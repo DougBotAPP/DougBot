@@ -189,7 +189,7 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "app",
         heading: "Vanuit de DougBot-app",
         blocks: [
-          "Installeer de app op de computer, open hem en meld je aan bij je werkruimte. Hij vraagt **Agents van <workspace> deze Mac laten gebruiken?** (deze pc op Windows, deze computer op Linux). Kies wie hem mag gebruiken en druk op **Toestaan**. Dat is alles.",
+          "Installeer de app op de computer, open hem en meld je aan bij je werkruimte. Hij vraagt **Agents van Acme deze Mac laten gebruiken?** (deze pc op Windows, deze computer op Linux). Kies wie hem mag gebruiken en druk op **Toestaan**. Dat is alles.",
           "Al aangemeld? Open **Voorkeuren\u00a0›\u00a0Algemeen** en druk op **Toestaan** in de rij van de werkruimte, in de eerste kaart. Staat hij er niet? Druk op **Werkruimte toevoegen…** onderaan die kaart en meld je aan.",
         ],
       },

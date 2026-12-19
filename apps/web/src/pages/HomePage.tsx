@@ -659,7 +659,7 @@ function MissionRow({ m, dir }: { m: Mission; dir: Dir }) {
       >
         <RowBody
           face={<AgentAvatar agentId={m.agentId} name={name} state="waiting" />}
-          title={<Trans i18nKey="home.mission" values={{ name }} components={{ b: <b /> }} {...TYPED_VALUES} />}
+          title={<Trans t={t} i18nKey="home.mission" values={{ name }} components={{ b: <b /> }} {...TYPED_VALUES} />}
           sub={m.title}
           meta={waitingText(t, m)}
           action={t("home.action.open")}

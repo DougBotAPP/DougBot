@@ -96,7 +96,7 @@ const ToolTile = memo(function ToolTile({ tool, line }: { tool: ToolShown; line:
           <RNText numberOfLines={1} style={[styles.name, { color: ink.ink }]}>
             {tool.label}
           </RNText>
-          <RNText numberOfLines={1} style={[styles.line, { color: ink.ink3 }]}>
+          <RNText numberOfLines={2} style={[styles.line, { color: ink.ink3 }]}>
             {line}
           </RNText>
         </View>

@@ -1293,6 +1293,7 @@
   padding: 24px 28px 0;
 }
 .dlp__bar > a {
+  text-decoration: none;
   display: inline-flex;
   border-radius: 6px;
 }

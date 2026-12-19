@@ -1971,6 +1971,7 @@ function ProfileDone({ agentIds }: { agentIds: string[] }) {
   if (agentIds.length === 0) return <>{t("browser.profiles.doneNone")}</>;
   return (
     <Trans
+      t={t}
       i18nKey={agentIds.length === 1 ? "browser.profiles.doneOne" : "browser.profiles.done"}
       components={{ names: <FacesList agentIds={agentIds} /> }}
     />
@@ -1995,6 +1996,7 @@ function ProfileWaitCover({ wait, waiter }: { wait: BrowserProfileWait; waiter: 
           <span className="brw-dim__l1">
             {holder.type === "agent" ? (
               <Trans
+                t={t}
                 i18nKey="browser.profiles.waiting"
                 values={{ profile: wait.name }}
                 components={{ who: <AgentWho agentId={holder.agentId} name={holderName} /> }}
@@ -2005,6 +2007,7 @@ function ProfileWaitCover({ wait, waiter }: { wait: BrowserProfileWait; waiter: 
           </span>
           <small>
             <Trans
+              t={t}
               i18nKey="browser.profiles.waitingNext"
               context={w.context}
               values={{ holder: holderName }}

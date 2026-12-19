@@ -845,6 +845,7 @@ function HeaderRows({
             </span>
           ) : (
             <Trans
+              t={t}
               i18nKey={line.says === "saved" ? "connectFlow.headers.saved" : "connectFlow.headers.dropping"}
               count={saved.length}
               components={{ names: <HeaderNames names={saved} /> }}

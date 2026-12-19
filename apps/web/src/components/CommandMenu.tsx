@@ -7,6 +7,7 @@ import { setDraftFor } from "@dougbot/client/lib/drafts";
 import { can, makesAgents } from "@dougbot/client/lib/permissions";
 import { settingsSectionNameKey } from "@dougbot/client/lib/personal-view";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { portalHere } from "@dougbot/client/lib/sidebar-items";
 import { labShape, showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
@@ -100,7 +101,7 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
       list.push({
         key: `a:${a.id}`,
         group: goTo,
-        label: a.name,
+        label: shownName(a.name),
         sub: a.role ? t("palette.agentRole", { role: a.role }) : t("palette.agent"),
         keywords: a.handle,
         mark: <AgentAvatar agentId={a.id} size="sm" name={a.name} />,

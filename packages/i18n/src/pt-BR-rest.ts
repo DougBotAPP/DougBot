@@ -22993,8 +22993,8 @@ export const ptBRRest = {
         shapeText: "Texto da forma",
       },
       placeholder: {
-        title: "Clique para adicionar um título",
-        text: "Clique para adicionar um texto",
+        title: "Adicione um título",
+        text: "Adicione um texto",
       },
       tools: {
         label: "Ferramentas da apresentação",

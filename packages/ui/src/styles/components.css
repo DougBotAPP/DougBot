@@ -3649,7 +3649,8 @@ html:not([data-pointer]) .ac-row:focus-visible {
   padding: 40px 24px;
   text-align: center;
   color: var(--ink-muted);
-  border: 1px dashed var(--line);
+  /* A quiet plate: dashed means "a file can land here". */
+  border: 1px solid var(--line);
   border-radius: var(--radius-md);
 }
 .ac-empty__icon {
@@ -10040,6 +10041,11 @@ html:not([data-pointer]) .ac-recur__day:focus-visible {
   flex: 1 1 280px;
   min-width: 0;
 }
+/* Only a sentence (the page's name is on its tab): the actions stand beside it while it fits on one line there, else
+   under it, never pressing it into a column. */
+.ac-pagehead__text:has(> .ac-pagehead__title > .settings__tabtitle) {
+  flex-basis: auto;
+}
 .ac-pagehead__titleline {
   display: flex;
   align-items: center;
@@ -10114,6 +10120,13 @@ html:not([data-pointer]) .ac-recur__day:focus-visible {
   }
   .ac-pagehead__actions > .ac-btn:not(.ac-btn--icon) {
     flex: 1 1 auto;
+  }
+  /* One small button alone (a "…") stays at the title's end, never on a row of its own. */
+  .ac-pagehead__row:has(> .ac-pagehead__actions > .ac-btn--icon:only-child) {
+    flex-wrap: nowrap;
+  }
+  .ac-pagehead__actions:has(> .ac-btn--icon:only-child) {
+    flex: none;
   }
   .ac-pagehead__actions .ac-btn__kbd {
     display: none;
@@ -11404,13 +11417,13 @@ html:not([data-pointer]) .ac-filter__option:focus-visible {
     translate: 0 calc(0.5lh - var(--cap-mid) - 50%);
   }
 }
+/* A row with a status note gives its room to the name and the note, never crushing the handle and the role to a stub. */
+.ac-suggest__item:has(> .ac-suggest__note) .ac-menu__desc {
+  display: none;
+}
 @media (max-width: 640px) {
   .ac-suggest {
     width: calc(100vw - 24px);
-  }
-  /* On narrow screens, a row with a status note gives its room to the name and note instead of crushing the handle to a stub. */
-  .ac-suggest__item:has(> .ac-suggest__note) .ac-menu__desc {
-    display: none;
   }
   .ac-toasts {
     left: 12px;

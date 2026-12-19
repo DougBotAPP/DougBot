@@ -12,6 +12,7 @@ import {
   runsTotals,
   runUsageRange,
 } from "@dougbot/client/lib/run-usage";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { Button, Card, Dialog, DialogBody, EmptyState, Icon, InfoHint, Segmented, Select, Toolbar } from "@dougbot/ui";
 import type { TFunction } from "i18next";
 import { Fragment, useMemo, useState } from "react";
@@ -133,7 +134,7 @@ export function RunUsageTab() {
           onValueChange={setAgentId}
           options={[
             { value: "all", label: t("runUsage.agentAll") },
-            ...dir.agents.map((a) => ({ value: a.id, label: a.name })),
+            ...dir.agents.map((a) => ({ value: a.id, label: shownName(a.name) })),
           ]}
         />
         <Segmented

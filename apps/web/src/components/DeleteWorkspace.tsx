@@ -121,6 +121,7 @@ export function DeleteWorkspaceDialog({
             </ul>
             <p className="small muted deletion-export">
               <Trans
+                t={t}
                 i18nKey="deleteOrg.export"
                 components={{
                   export: (

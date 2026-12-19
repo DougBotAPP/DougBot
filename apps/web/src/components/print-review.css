@@ -78,7 +78,7 @@ html:not([data-pointer]) .print-review__mark:focus-visible {
   padding-inline: var(--space-1);
   border-radius: var(--radius-full);
   background: var(--vd-accent, var(--action));
-  color: var(--on-ink, var(--on-action));
+  color: var(--vd-on-accent, var(--on-action));
   font-size: 11px;
   font-style: normal;
   font-weight: 700;
@@ -149,7 +149,7 @@ html:not([data-pointer]) .print-review__mark:focus-visible {
   padding-inline: var(--space-1);
   border-radius: var(--radius-full);
   background: var(--vd-accent, var(--action));
-  color: var(--on-ink, var(--on-action));
+  color: var(--vd-on-accent, var(--on-action));
   font-size: 12px;
   font-weight: 700;
   font-variant-numeric: tabular-nums;

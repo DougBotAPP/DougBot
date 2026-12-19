@@ -261,8 +261,8 @@ export const AI_FIXTURES: Fixture[] = [
   get(`/agents/${ID}/brain`, (m: RegExpMatchArray) => brainOf(m[1] ?? "")),
   get("/machines", {
     machines: [
-      { id: MAC, name: "MacBook Pro da Ana", online: true, mode: "user", pairedByUserId: ME_ID },
-      { id: SERVER, name: "Servidor do estúdio", online: true, mode: "system", pairedByUserId: ME_ID },
+      { id: MAC, name: "MacBook Pro da Ana", online: true, mode: "user", pairedByUserId: ME_ID, agents: [] },
+      { id: SERVER, name: "Servidor do estúdio", online: true, mode: "system", pairedByUserId: ME_ID, agents: [] },
     ],
   }),
 ];

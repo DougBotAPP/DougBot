@@ -594,7 +594,9 @@ function Proposal({ proposal }: { proposal: CalendarRange["proposals"][number] }
       status="waiting"
       aria-label={t("calendar.proposal")}
       avatar={actors.avatar(agent)}
-      who={<Trans i18nKey="calendar.proposes" values={{ name: actors.name(agent) }} components={[<b key="b" />]} />}
+      who={
+        <Trans t={t} i18nKey="calendar.proposes" values={{ name: actors.name(agent) }} components={[<b key="b" />]} />
+      }
       title={proposal.title}
       detail={[t("calendar.proposalDetail", { when, people }), proposal.note].filter(Boolean).join(" · ")}
       actions={

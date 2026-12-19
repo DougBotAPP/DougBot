@@ -279,12 +279,14 @@ export function DriveScreen({
         ) : list.isError && !list.data ? (
           <View style={styles.center}>
             <RNText style={[styles.centerText, { color: look.sub }]}>{t("mobile.drive.loadFailed")}</RNText>
-            <Button
-              variant="secondary"
-              size="sm"
-              label={t("mobile.common.retry")}
-              onPress={() => void list.refetch()}
-            />
+            <View>
+              <Button
+                variant="secondary"
+                size="sm"
+                label={t("mobile.common.retry")}
+                onPress={() => void list.refetch()}
+              />
+            </View>
           </View>
         ) : empty ? (
           filtered || folder ? (

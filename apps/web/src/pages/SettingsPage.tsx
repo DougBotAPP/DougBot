@@ -235,10 +235,12 @@ function Settings({
   const serverLacks =
     (section === "billing" && !server?.billingUrl) ||
     (section === "about" && !showsAbout(server)) ||
+    // Suporte and Pedidos de empresas are the server's to offer: no role opens them.
+    ((section === "support" || section === "companies") && !visible.some((s) => s.id === section)) ||
     (section === "developer" && !advancedOn);
   // What this server lacks (Sobre on the Cloud, a part of Sua conta in docs/adr/doug-0055-redesign-vidro.md) lands on
   // their account; what their role doesn't open, on their first section, which says why.
-  const lacksHere = (section === "billing" || section === "about") && serverLacks;
+  const lacksHere = section !== "developer" && serverLacks;
   const current = visible.some((s) => s.id === wanted)
     ? wanted
     : lacksHere && visible.some((s) => s.id === "account")

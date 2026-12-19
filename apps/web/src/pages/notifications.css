@@ -70,6 +70,10 @@
   flex-direction: column;
   gap: 12px;
 }
+/* The Doug stands over a request in its conversation. In this list, card under card, he stood on the words above. */
+.nt-wait__cards .rq__peek {
+  display: none;
+}
 .nt-wi {
   --nt-wi-side: 16px;
   position: relative;

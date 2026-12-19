@@ -186,7 +186,7 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
         id: "app",
         heading: "From the DougBot app",
         blocks: [
-          "Install the app on the computer, open it and sign in to your workspace. It asks **Let <workspace>'s agents use this Mac?** (this PC on Windows, this computer on Linux). Choose who can use it and press **Allow**. That's all.",
+          "Install the app on the computer, open it and sign in to your workspace. It asks **Let Acme's agents use this Mac?** (this PC on Windows, this computer on Linux). Choose who can use it and press **Allow**. That's all.",
           "Already signed in? Open **Preferences\u00a0›\u00a0General** and press **Allow** on the workspace's row in the first card. Not there? Press **Add a workspace…** at the bottom of that card and sign in.",
         ],
       },

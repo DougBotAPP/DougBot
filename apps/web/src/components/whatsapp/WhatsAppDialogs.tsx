@@ -26,6 +26,7 @@ import {
 } from "@dougbot/client";
 import { agentThinks } from "@dougbot/client/lib/brain";
 import { freeHandle, handleForName } from "@dougbot/client/lib/new-agent";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { whatsappQr } from "@dougbot/client/lib/whatsapp-shown";
 import { defaultVoiceOf, groupedVoices, voiceLine } from "@dougbot/client/lib/whatsapp-voices";
 import {
@@ -656,7 +657,7 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
                 // The agents the person's lists name, and the number's own one.
                 ...(agents.data ?? [])
                   .filter((a) => a.listed !== false || a.id === account.agentId)
-                  .map((a) => ({ value: a.id, label: a.name })),
+                  .map((a) => ({ value: a.id, label: shownName(a.name) })),
                 { value: "new", label: w.settings.newAgent },
               ]}
             />

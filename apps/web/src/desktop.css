@@ -598,7 +598,6 @@ html[data-desktop][data-theme] :is(.ac-dialog__scrim, .ac-mo__scrim),
 html[data-desktop][data-theme]
   :is(
     .ap-bar--float,
-    .ap-review__head,
     .newag__foot,
     .newag .onb__rail,
     .sidebar:not([data-rail="true"]) .sidebar__dock,

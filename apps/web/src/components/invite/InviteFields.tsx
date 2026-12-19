@@ -16,6 +16,7 @@ import {
 import { personalHelperRole } from "@dougbot/client/lib/personal-view";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { everyoneOf, isEveryone, sortRoles } from "@dougbot/client/lib/roles";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import {
   ChipField,
@@ -402,7 +403,7 @@ export function AgentsField({
       .sort((a, b) => a.name.localeCompare(b.name))
       .map((a) => ({
         value: a.id,
-        label: a.name,
+        label: shownName(a.name),
         leading: <AgentAvatar name={a.name} appearance={lookOf(a)} size="sm" />,
         description: a.role ?? "",
         group: agentsGroup,

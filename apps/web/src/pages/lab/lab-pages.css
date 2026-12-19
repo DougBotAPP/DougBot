@@ -159,10 +159,13 @@ html:not([data-pointer]) .lab-piece:focus-visible {
 }
 .lab-piece__meta {
   display: flex;
-  align-items: center;
   gap: 6px;
   color: var(--muted);
   font-size: 13px;
+}
+.lab-piece__meta > :last-child {
+  min-width: 0;
+  overflow-wrap: anywhere;
 }
 .lab-piece__chips {
   display: flex;
@@ -238,7 +241,7 @@ html:not([data-pointer]) .lab-rows__row:focus-visible {
   color: var(--ink);
   font-size: 15px;
   font-weight: 550;
-  overflow-wrap: anywhere;
+  overflow-wrap: break-word;
 }
 .lab-rows__detail {
   color: var(--muted);
@@ -257,6 +260,20 @@ html:not([data-pointer]) .lab-rows__row:focus-visible {
 .lab-rows__badge[data-tone="waiting"] {
   background: color-mix(in srgb, var(--agent) 16%, transparent);
   color: var(--ink);
+}
+/* On a phone the badge takes a line of its own under the words, from their edge: beside them it left a column a word
+   wide. */
+@media (max-width: 640px) {
+  .lab-rows__row:has(> .lab-rows__badge) {
+    display: grid;
+    align-items: start;
+    grid-template-columns: auto minmax(0, 1fr);
+    row-gap: 6px;
+  }
+  .lab-rows__row > .lab-rows__badge {
+    grid-column: 2;
+    justify-self: start;
+  }
 }
 .lab-rows__action {
   flex: none;

@@ -664,7 +664,9 @@ function ServiceRow({
       details={[
         meta.join(" · "),
         // The request headers a server by address is also sent, by name: their values are never shown.
-        sent.length > 0 && <Trans i18nKey="connectors.sendsToo" components={{ names: <HeaderNames names={sent} /> }} />,
+        sent.length > 0 && (
+          <Trans t={t} i18nKey="connectors.sendsToo" components={{ names: <HeaderNames names={sent} /> }} />
+        ),
         !item.needsReconnect && adds,
       ]}
       actions={

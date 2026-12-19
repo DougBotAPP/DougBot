@@ -337,7 +337,10 @@ function ServiceRow({ row, tone, editable }: { row: WalletRow; tone: string; edi
       : s && !s.on
         ? t("wallet.paidBy.off")
         : unit === "monthly"
-          ? t("wallet.count.monthly")
+          ? // The price on the line over it says "por mês" already.
+            price
+            ? null
+            : t("wallet.count.monthly")
           : t(`wallet.count.${unit}`, { count: row.calls, formatted: row.calls.toLocaleString(lang) });
   // Held at what was chosen until the answer comes back (ui-polish rule 29a).
   const checked = set.isPending && set.variables?.service === row.id ? set.variables.on : Boolean(s?.on && !own);
@@ -369,7 +372,7 @@ function ServiceRow({ row, tone, editable }: { row: WalletRow; tone: string; edi
       </span>
       <span className="ac-mediarow__body wallet-row__body">
         <span className="wallet-row__line">{line}</span>
-        <span className="wallet-row__count">{count}</span>
+        {count && <span className="wallet-row__count">{count}</span>}
       </span>
     </li>
   );

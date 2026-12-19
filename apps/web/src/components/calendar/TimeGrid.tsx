@@ -121,12 +121,28 @@ export function TimeGrid({
   }, [daysKey, loading]);
 
   // How tall each block and stack of runs is drawn: a name that wraps reaches past its slot, and what starts under it
-  // then goes beside it, never under it (`layoutDay`, `runStacks`). Set only when a height changed.
+  // then goes beside it, never under it (`layoutDay`, `runStacks`). Set only when a height changed. A stack put beside
+  // a meeting is narrow and short again, which would bring it back over the meeting: for the same items in the same
+  // width the tallest it was drawn holds. A column's width changes with no render of ours, so it is watched.
   const [heights, setHeights] = useState<ReadonlyMap<string, number>>(() => new Map());
+  const [width, setWidth] = useState(0);
+  useEffect(() => {
+    const el = scroller.current;
+    if (!el || typeof ResizeObserver === "undefined") return;
+    const watch = new ResizeObserver(() => setWidth(el.clientWidth));
+    watch.observe(el);
+    return () => watch.disconnect();
+  }, []);
+  const measuredFor = useRef<{ items: typeof items; days: string; width: number } | null>(null);
   useLayoutEffect(() => {
+    const was = measuredFor.current;
+    const same = was !== null && was.items === items && was.days === daysKey && was.width === width;
+    measuredFor.current = { items, days: daysKey, width };
     const drawn = new Map<string, number>();
-    for (const el of scroller.current?.querySelectorAll<HTMLElement>("[data-measure]") ?? [])
-      if (el.offsetHeight > 0) drawn.set(el.dataset.measure ?? "", el.offsetHeight);
+    for (const el of scroller.current?.querySelectorAll<HTMLElement>("[data-measure]") ?? []) {
+      const key = el.dataset.measure ?? "";
+      if (el.offsetHeight > 0) drawn.set(key, Math.max(el.offsetHeight, same ? (heights.get(key) ?? 0) : 0));
+    }
     const moved =
       drawn.size !== heights.size || [...drawn].some(([key, h]) => Math.abs((heights.get(key) ?? 0) - h) > 0.5);
     if (moved) setHeights(drawn);

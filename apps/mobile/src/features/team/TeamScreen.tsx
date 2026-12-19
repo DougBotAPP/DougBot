@@ -158,7 +158,7 @@ export function TeamScreen() {
                   </View>
                 ))}
               </View>
-              <Text variant="small" tone="muted" numberOfLines={1} style={styles.grow}>
+              <Text variant="small" tone="muted" style={styles.grow}>
                 {`${t("team.list.noChannel")}: ${outside.map((a) => a.name).join(", ")}`}
               </Text>
             </View>

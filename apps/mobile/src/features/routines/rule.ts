@@ -131,7 +131,7 @@ export function upcomingLabels(locale: string, rule: RecurrenceRule, from = new 
 }
 
 /** A next run on this phone's clock: "seg 20 out, 09:00". */
-export { nextLabel } from "@dougbot/client/lib/format";
+export { nextLabel, routineZone } from "@dougbot/client/lib/format";
 
 // ── The API's rule ⇄ the form's ────────────────────────────────────────────
 

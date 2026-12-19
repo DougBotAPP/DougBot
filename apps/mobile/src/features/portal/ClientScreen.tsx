@@ -414,9 +414,10 @@ const styles = StyleSheet.create({
   headName: { fontFamily: DB_FONTES.titulo800, fontSize: 17, lineHeight: 22, letterSpacing: -0.3 },
   headSub: { fontFamily: DB_FONTES.texto400, fontSize: 12, lineHeight: 16 },
   more: { width: 44, height: 44, alignItems: "center", justifyContent: "center" },
-  // The two switches on one row (`.btop`), the second pushed to the end.
+  // The two switches on one row (`.btop`), the second pushed to the end; on a row of its own where they don't fit (320).
   switches: {
     flexDirection: "row",
+    flexWrap: "wrap",
     alignItems: "center",
     justifyContent: "space-between",
     gap: 8,

@@ -30,7 +30,7 @@ function useNoteLinks(pages: WikiPageSummary[], open: (slug: string) => void): W
     const page = resolveWikiLink(pages, title);
     if (!page) return <span key={key}>{label}</span>;
     return (
-      <button key={key} type="button" className="wiki-link memo__link" onClick={() => open(page.slug)}>
+      <button key={key} type="button" className="wiki-link" onClick={() => open(page.slug)}>
         {label}
       </button>
     );

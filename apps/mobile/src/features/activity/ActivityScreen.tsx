@@ -503,7 +503,8 @@ function DecisionView({ item: n }: { item: AppNotification }) {
       thumb={leading ? null : noticeThumbPath(orgId, n)}
       title={title || kind.label}
       sub={sub}
-      badge={needLabel}
+      // What the button says itself ("Revisar gasto") isn't said again beside it.
+      badge={action && !decidable && need === "spend" ? "" : needLabel}
       action={action}
       onPress={openDetails}
       accessibilityLabel={[name, needLabel, title].filter(Boolean).join(", ")}

@@ -287,6 +287,25 @@ describe("Decisões (docs/adr/doug-0055-redesign-vidro.md §9)", () => {
     expect(s.calls.some((c) => c.method === "approvals.approve" && c.args[1] === "ap-merge")).toBe(true);
   });
 
+  test("what a row's button says isn't said again on a chip beside it", async () => {
+    await go(
+      state([
+        notification({
+          id: "n-limit",
+          kind: "usage_limit",
+          waiting: true,
+          actors: [{ type: "agent", id: ADA_ID }],
+          source: {},
+          latest: { text: "Ada chegou ao limite do mês." },
+          createdAt: ago(2),
+        }),
+      ]),
+    );
+    const row = document.querySelector<HTMLElement>('[data-n="n-limit"]') as HTMLElement;
+    expect(row.querySelector(".dc-row__act")?.textContent).toBe("Revisar limite");
+    expect(row.querySelector(".dc-row__need")).toBeNull();
+  });
+
   test("a click on a row opens its whole card under it, with every way to answer it, and another folds it", async () => {
     await go();
     const row = document.querySelector<HTMLElement>('[data-n="n-ap"]') as HTMLElement;

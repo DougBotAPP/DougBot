@@ -29,10 +29,10 @@ import { router } from "@/ui/navigation";
 import { useColors, useDirectory } from "../shared/hooks";
 import { agentLook } from "../shared/logic";
 import { PushedHeader } from "../shared/parts";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 import { openAgentFallback } from "./AgentFallbackScreen";
 import { EffortRamp, useBrainChoice, useEffortChoice } from "./EffortRamp";
 import { accountKindOf, advancedResetInput, agentChain } from "./logic";
-import { Note } from "./parts";
 
 /*
  * An agent's "Configuração avançada" on the phone (ADR 0086), the web's dialog over "Quem pensa" as a screen of its
@@ -130,7 +130,7 @@ export function AgentAdvancedScreen({ agentId }: { agentId: string }) {
         {brain.isPending ? (
           <ActivityIndicator color={c.muted} style={styles.loading} />
         ) : !view || !now ? (
-          <Note icon="x">{t("common.loadFailed")}</Note>
+          <RetryLine onRetry={() => void brain.refetch()} />
         ) : (
           <>
             {(kind || view.brain === "model") && !modelSetsEffort(view.brain, view.effectiveModel) ? (

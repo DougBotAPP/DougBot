@@ -85,3 +85,21 @@ html:not([data-pointer]) .team-now__row:focus-visible {
 .team-now__work {
   max-width: 100%;
 }
+
+/* A phone: what an idle agent is ("Disponível") ends the line, so a long role never makes a third one beside the face. */
+@media (max-width: 640px) {
+  .team-now__row:has(.team-now__now) .team-now__text {
+    flex: 1;
+    flex-direction: row;
+    justify-content: space-between;
+    gap: var(--space-3);
+  }
+  .team-now__name {
+    min-width: 0;
+  }
+  .team-now__now {
+    flex: none;
+    max-width: 45%;
+    color: var(--ink-muted);
+  }
+}

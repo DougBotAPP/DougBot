@@ -1701,7 +1701,7 @@ function NewAgentFlow({
               <span>
                 {role && role !== "custom"
                   ? `${roleName} · ${t(`newAgent.roles.${role}.desc`)}`
-                  : roleText || t("newAgent.roles.custom.name")}
+                  : roleText.trim() || <span className="muted">{t("agent.noRole")}</span>}
               </span>,
             )}
             {row(

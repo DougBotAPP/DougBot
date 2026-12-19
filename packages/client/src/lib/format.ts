@@ -268,18 +268,26 @@ export function sentAtLine(t: TFunction, locale: string, iso: string, now = new 
   });
 }
 
-/** A time ahead, weekday and time on this device's clock: "seg 20 out, 09:00". */
-export const nextLabel = (locale: string, iso: string) =>
+/**
+ * A time ahead, weekday and time: "seg 20 out, 09:00". On this device's clock, or in `timeZone` beside words that name
+ * the hour there (a routine's "toda segunda às 09:00" and its next runs are the same hour wherever it is read).
+ */
+export const nextLabel = (locale: string, iso: string, timeZone?: string) =>
   dateFormat(locale, {
     weekday: "short",
     day: "numeric",
     month: "short",
     hour: clockHour(locale),
     minute: "2-digit",
+    ...(timeZone ? { timeZone } : {}),
   })
     .format(new Date(iso))
     .replace(/\./g, "")
     .replace(/ de /g, " ");
+
+/** The zone a routine's clock runs in, as its rule says it. Undefined: none of its own, the reader's. */
+export const routineZone = (trigger: { type: string; timezone?: string | null }) =>
+  (trigger.type === "schedule" || trigger.type === "once") && trigger.timezone ? trigger.timezone : undefined;
 
 /** When something is coming: "hoje 18:00", "amanhã 09:00", "sex 10:00" within the week, then "12 out". */
 export function upcomingAt(t: TFunction, locale: string, iso: string, now = new Date()) {

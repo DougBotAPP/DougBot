@@ -635,7 +635,7 @@ export function AndroidFlow({
       : host && <WifiSteps pair={wifi} host={host} mac={computerKind(host.os) === "mac"} />;
   return (
     <>
-      <DialogBody className="dv-android">
+      <DialogBody className={hosts.length === 0 && way === "cable" ? undefined : "dv-android"}>
         {hosts.length === 0 && way === "cable" ? (
           <NeedsComputer text={t("devices.android.noComputer")} onConnect={onConnectComputer} />
         ) : (
