@@ -1278,6 +1278,11 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
     Object.keys(convs).forEach((k) => {
       const c = convs[k];
       if (!c || !Array.isArray(c.msgs)) return;
+      // Guardada enquanto o agente trabalhava: ninguém mais espera por ele nesta página.
+      if (c.agentBusy) {
+        c.agentBusy = false;
+        c.msgs.push({ role: "bot", type: "text", text: AGENT_STILL_WORKING });
+      }
       if (c.widgetId && !widgetById(c.widgetId)) c.widgetId = byTpl[c.widgetId] || null;
       c.msgs.forEach((m) => {
         if (!m) return;
@@ -5694,16 +5699,17 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
     const b = $("#chatbody");
     if (b) b.scrollTop = b.scrollHeight;
   }
+  const AGENT_STILL_WORKING =
+    "O agente ainda está trabalhando. Abra a conversa no DougBot ou envie outra mensagem para tentar de novo.";
   const CREATE_WIDGET_PROMPT = "Crie um widget para a Tela de Início.";
   function freshChat() {
     if (!HW.booted) return false;
     const convs = store.chat.convs,
       n = convs.novo;
     if (n && (n.msgs.length || n.widgetId || n.pending || n.building)) {
-      const nid = nextConversationId();
-      const copy = deep(n);
-      copy.id = nid;
-      convs[nid] = copy;
+      // A própria conversa muda de lugar, nunca uma cópia: quem espera o agente continua escrevendo nela.
+      n.id = nextConversationId();
+      convs[n.id] = n;
       convs.novo = {
         id: "novo",
         title: "Nova conversa",
@@ -5845,17 +5851,10 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
     } catch (_e) {}
     return "c-" + Date.now().toString(36) + "-" + Math.random().toString(36).slice(2, 12);
   }
+  // O que o agente muda num widget: a versão, o nome e a mudança que espera a pessoa permitir. Dados, situação e
+  // data mudam sozinhos quando a rotina de qualquer widget atualiza, e não são trabalho dele.
   function widgetSignature(v) {
-    return JSON.stringify([
-      v?.rev,
-      v?.specRev,
-      v?.name,
-      v?.permission,
-      v?.data,
-      v?.updatedAt,
-      v?.status,
-      v?.connectorState,
-    ]);
+    return JSON.stringify([v?.specRev, v?.title ?? v?.name, v?.pending ?? null]);
   }
   function agentWorkingHTML() {
     return (
@@ -5911,7 +5910,8 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
     return (data && data.widgets) || [];
   }
   async function sendAgentChat(conv, text) {
-    if (conv.agentBusy) {
+    // Todas as conversas falam com o agente na mesma DM: uma espera por vez, ou a resposta de uma cairia na outra.
+    if (Object.values(store.chat.convs).some((c) => c?.agentBusy)) {
       showToast("Só um instante: o agente está respondendo.");
       return;
     }
@@ -5957,14 +5957,15 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
         } catch (e) {
           if (e?.unauthorized) throw e;
         }
-        try {
-          (await fetchWidgetViews()).forEach((v) => {
-            if (v && v.id) conv._agentSeenWidgets[v.id] = widgetSignature(v);
-          });
-        } catch (e) {
-          if (e?.unauthorized) throw e;
-        }
         conv._agentInitialized = true;
+      }
+      // A cada pedido: o que mudou desde o anterior não é resposta a este.
+      try {
+        (await fetchWidgetViews()).forEach((v) => {
+          if (v && v.id) conv._agentSeenWidgets[v.id] = widgetSignature(v);
+        });
+      } catch (e) {
+        if (e?.unauthorized) throw e;
       }
       const posted = await postAgentChat(channelId, text);
       if (posted && posted.id) conv._agentSeenMsgs[posted.id] = true;
@@ -5978,9 +5979,11 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
           for (const v of views) {
             if (!v || !v.id) continue;
             const sig = widgetSignature(v);
-            if (conv._agentSeenWidgets[v.id] !== sig) {
+            const before = conv._agentSeenWidgets[v.id];
+            if (before !== sig) {
               conv._agentSeenWidgets[v.id] = sig;
-              if (!changedView) changedView = v;
+              // O widget novo vem antes de um que só mudou.
+              if (!changedView || !before) changedView = v;
             }
           }
         } catch (e) {
@@ -6030,7 +6033,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
                 mode: cw.connector.id === "pedidos" ? "bg" : "inline",
               });
             }
-            store.panelOpen = true;
+            if (store.chat.convs[store.chat.active] === conv) store.panelOpen = true;
             showToast("Widget criado pelo agente");
           } else {
             showToast("Widget atualizado pelo agente");
@@ -6041,7 +6044,7 @@ export function mountWidgets(root, { orgId, userId, locale, logo, onView }) {
         conv.msgs.push({
           role: "bot",
           type: "text",
-          text: "O agente ainda está trabalhando. Abra a conversa no DougBot ou envie outra mensagem para tentar de novo.",
+          text: AGENT_STILL_WORKING,
         });
       }
       store.scrollChat = true;
