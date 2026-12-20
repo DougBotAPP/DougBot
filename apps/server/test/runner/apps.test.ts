@@ -195,6 +195,108 @@ describe("the person's apps through agent-desktop (ADR 0258)", () => {
       expect(nativeControls({ ...button, ...change }, paths, true)[0]?.navigation).toBeUndefined();
   });
 
+  test("a named button can animate during review but the click waits for arrival", async () => {
+    const order: string[] = [];
+    let signalWaiting!: () => void;
+    const waiting = new Promise<void>((resolve) => {
+      signalWaiting = resolve;
+    });
+    let release!: (ok: boolean) => void;
+    const arrived = new Promise<boolean>((resolve) => {
+      release = resolve;
+    });
+    const fixture = setup(
+      {},
+      {
+        aim: async (ref, target, preview) => {
+          expect(ref).toBe("@s1:e1");
+          expect(target).toMatchObject({ x: 101, y: 54 });
+          order.push(preview ? "preview" : "waiting");
+          if (!preview) signalWaiting();
+          return preview || arrived;
+        },
+        onActed: () => order.push("click"),
+      },
+    );
+    const tree = {
+      role: "button",
+      name: "Pesquisar",
+      ref_id: "@s1:e1",
+      bounds: { x: 50, y: 34, width: 101, height: 40 },
+    };
+    fixture.setState({ reply: { ok: true, data: { app: "Mail", snapshot_id: "s1", tree, complete: true } } });
+    ok(
+      await fixture.apps.run(dev, {
+        command: "snapshot",
+        args: ["--app", "Mail"],
+        buttonLookup: true,
+        buttonName: "pesquisar",
+      }),
+    );
+    expect(order).toEqual(["preview"]);
+    fixture.setState({ reply: { ok: true, data: { action: "click", ref: "@s1:e1" } } });
+    const result = fixture.apps.run(dev, { command: "click", args: ["@s1:e1"] });
+    await waiting;
+    expect(order).toEqual(["preview", "waiting"]);
+    expect(fixture.calls().map((call) => call.args[0])).toEqual(["snapshot"]);
+    release(true);
+    ok(await result);
+    expect(order).toEqual(["preview", "waiting", "click"]);
+  });
+
+  test("no speculative cursor on duplicate names and no click on missing arrival", async () => {
+    const previews: string[] = [];
+    const fixture = setup(
+      {},
+      {
+        aim: async (ref, _target, preview) => {
+          if (preview) previews.push(ref);
+          return false;
+        },
+      },
+    );
+    const tree = {
+      role: "window",
+      children: [1, 2].map((n) => ({
+        role: "button",
+        name: "Search",
+        ref_id: `@s1:e${n}`,
+        bounds: { x: n * 100, y: 10, width: 60, height: 30 },
+      })),
+    };
+    fixture.setState({ reply: { ok: true, data: { app: "Mail", snapshot_id: "s1", tree, complete: true } } });
+    ok(
+      await fixture.apps.run(dev, {
+        command: "snapshot",
+        args: ["--app", "Mail"],
+        buttonLookup: true,
+        buttonName: "Search",
+      }),
+    );
+    expect(previews).toEqual([]);
+    expect(await errorCode(() => fixture.apps.run(dev, { command: "click", args: ["@s1:e1"] }))).toBe("not_allowed");
+    expect(fixture.calls()).toHaveLength(1);
+  });
+
+  test("desktop clicks without a usable destination require a fresh read", async () => {
+    let attempted = false;
+    const fixture = setup(
+      {},
+      {
+        platform: "linux",
+        env: { DISPLAY: ":99" },
+        aim: async () => {
+          attempted = true;
+          return true;
+        },
+      },
+    );
+    ok(await fixture.apps.run(dev, { command: "snapshot", args: ["--app", "Mail"] }));
+    expect(await errorCode(() => fixture.apps.run(dev, { command: "click", args: ["@s1abc:e1"] }))).toBe("not_allowed");
+    expect(attempted).toBe(false);
+    expect(fixture.calls()).toHaveLength(1);
+  });
+
   test("local click feedback uses the rounded center and never fires for a read", async () => {
     const events: unknown[] = [];
     const fixture = setup(

@@ -9,6 +9,7 @@ import { outsidePanel, SidebarRegion } from "../../electron/main/panel-hit";
 import { configurePaths } from "../../electron/main/paths";
 import {
   afterPoint,
+  aimClick,
   beginPointFlight,
   cueFrame,
   discardPointCue,
@@ -74,7 +75,10 @@ describe("floating screen pointer", () => {
     class Ring {
       closed?: () => void;
       destroyed = false;
-      webContents = { insertCSS: async (style: string) => styles.push(style) };
+      webContents = {
+        insertCSS: async (style: string) => styles.push(style),
+        capturePage: async () => ({ toBitmap: () => Buffer.from([5, 250, 156, 255]) }),
+      };
       bounds = { x: 0, y: 0, width: 168, height: 168 };
       setBounds(bounds: Electron.Rectangle) {
         this.bounds = { ...bounds, y: Math.max(0, bounds.y) };
@@ -178,16 +182,25 @@ describe("floating screen pointer", () => {
     await Bun.sleep(5);
     expect(styles.at(-1)).toContain("--edge:1");
     const scale = process.platform === "darwin" ? 1 : 2;
-    await showPointCue({ x: 810 * scale, y: 680 * scale }, "click");
+    const target = { x: 810 * scale, y: 680 * scale };
+    const arrival = aimClick("home/ref", target);
+    expect(aimClick("home/ref", target)).toBe(arrival);
+    expect(await arrival).toBe(true);
     expect(styles.at(-1)).toContain("--x: 810px; --y: 680px");
     expect(styles.at(-1)).toContain("--dx:89px; --dy:-679px");
-    expect(styles.at(-1)).toContain("--duration:311ms");
+    expect(styles.at(-1)).toContain("--duration:126ms");
     // A body default shadows the duration injected by Electron. Use var() fallbacks instead.
     const html = await Bun.file(join(import.meta.dir, "../../point.html")).text();
     expect(html).not.toMatch(/--duration\s*:/);
     expect(html).toContain("fly var(--duration");
     expect(styles.at(-1)).toContain("--flip-x:-1; --flip-y:-1");
-    expect(styles.at(-1)).toContain("--cursor:block; --tap:block");
+    expect(styles.at(-1)).toContain("--cursor:block; --tap:none");
+    const count = calls.length;
+    await showPointCue(target, "click");
+    expect(calls).toHaveLength(count);
+    expect(styles.at(-1)).toContain(".tap {display:block");
+    await showPointCue(target, "click");
+    expect(styles.at(-1)).toContain("--cursor:none");
     await showPointCue(undefined, "work");
     expect(styles.at(-1)).toContain("--cursor:none; --tap:none");
     expect(styles.at(-1)).toContain("--edge:1");

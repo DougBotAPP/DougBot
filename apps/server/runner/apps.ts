@@ -156,6 +156,10 @@ export function unpackTarGzCommand(
   return { file: "tar", args: ["-xzf", archive, "-C", into] };
 }
 
+function rounded(frame: ControlTarget) {
+  return { ...frame, x: Math.round(frame.x), y: Math.round(frame.y) };
+}
+
 export interface AppControlOptions {
   /** The runner's home: `bin/` for the download, `apps/<agent>/` when session storage is unavailable. */
   home: string;
@@ -169,6 +173,7 @@ export interface AppControlOptions {
   /** The apps in use changed (the menu bar's line). */
   onChange?: () => void;
   onPointed?: (target?: ControlTarget) => void;
+  aim?: (ref: string, target: ControlTarget, preview: boolean) => Promise<boolean>;
   onActed?: (action: "click" | "work", target?: ControlTarget) => void;
   /** Tests: how to start `agent-desktop` (default: the sidecar or the downloaded binary). */
   command?: string[];
@@ -302,7 +307,7 @@ export class AppControl {
   /** `apps.run`: one command for `agent`, after the checks. A failure the CLI reports is an answer, not a throw. */
   async run(
     agent: AgentScope,
-    req: { command: unknown; args: unknown; text?: unknown; buttonLookup?: true },
+    req: { command: unknown; args: unknown; text?: unknown; buttonLookup?: true; buttonName?: string },
     signal?: AbortSignal,
   ): Promise<AppsRunReply> {
     if (signal) checkActive(signal);
@@ -353,11 +358,13 @@ export class AppControl {
       };
     const revision = s.revision;
     const argv = [command, ...args, ...(text !== undefined ? ["--stdin"] : [])];
-    // Linux can query just the confirmed button via AT-SPI at click time.
+    // Linux retrieves only the matching button through AT-SPI when its name is known.
     if (
       command === "snapshot" &&
-      (req.buttonLookup !== true || (this.platform !== "linux" && !!acted)) &&
-      (this.opts.onPointed || acted) &&
+      (req.buttonLookup !== true ||
+        (this.platform !== "linux" && !!(acted || this.opts.aim)) ||
+        (this.opts.aim && !req.buttonName)) &&
+      (this.opts.onPointed || acted || this.opts.aim) &&
       !this.wayland
     )
       argv.push("--include-bounds");
@@ -375,6 +382,16 @@ export class AppControl {
       const snapshot = REF.exec(args[0] ?? "")?.[1];
       const saved = snapshot ? s.snapshots.get(snapshot) : undefined;
       if (!snapshot || !saved?.refs.has(args[0] ?? "")) throw new RunnerError("not_allowed", "Read the app again.");
+      const isClick = command === "click" || command === "double-click" || command === "right-click";
+      if (isClick && this.opts.aim && !frame && !this.wayland)
+        throw new RunnerError("not_allowed", "Read the button position before clicking.");
+      const aimed = isClick && frame && this.opts.aim ? rounded(frame) : undefined;
+      if (aimed && this.opts.aim) {
+        const arrived = await interruptible(this.opts.aim(args[0] ?? "", aimed, false), active);
+        checkActive(active);
+        if (!arrived || revision !== s.revision || saved !== s.snapshots.get(snapshot))
+          throw new RunnerError("not_allowed", "The pointer could not reach the control. Read the app again.");
+      }
       const expected = saved.window;
       if (expected) {
         const ref = args[0] ?? "";
@@ -384,7 +401,16 @@ export class AppControl {
           // A timeout may mean the app already handled the click. Never retry
           // through the CLI, even if the accessibility bus went away.
           const current = () => revision === s.revision && saved === s.snapshots.get(snapshot);
-          const sent = await this.identities.clickNavigation(app, expected, identity, ref, active, current, acted);
+          const sent = await this.identities.clickNavigation(
+            app,
+            expected,
+            identity,
+            ref,
+            active,
+            current,
+            acted,
+            aimed,
+          );
           checkActive(active);
           if (current()) s.snapshots.delete(snapshot);
           if (!sent)
@@ -471,7 +497,7 @@ export class AppControl {
     if (reading) {
       if (revision !== s.revision)
         throw new RunnerError("not_allowed", "The app was used again during this read. Read it again.");
-      return this.keepSnapshot(s, reply, command, active, state, app, root, req.buttonLookup === true);
+      return this.keepSnapshot(s, reply, command, active, state, app, root, req.buttonLookup === true, req.buttonName);
     }
     if (!isRecord(reply.data) || !this.matchesTarget(reply.data, app)) return invalidReply();
     if (POSITIONAL[command][0] === "ref") {
@@ -480,8 +506,7 @@ export class AppControl {
         if (typeof ref === "string" && ref.startsWith("@") && ref !== args[0]) return invalidReply();
       }
     }
-    if (!point && !READS.has(command) && revision === s.revision)
-      acted?.(frame && { ...frame, x: Math.round(frame.x), y: Math.round(frame.y) });
+    if (!point && !READS.has(command) && revision === s.revision) acted?.(frame && rounded(frame));
     if (point && revision === s.revision) {
       const { x, y } = reply.data;
       const frame = point.frames.get(args[0] ?? "");
@@ -619,6 +644,7 @@ export class AppControl {
     app?: string,
     root?: string,
     buttonLookup = false,
+    buttonName?: string,
   ): Promise<AppsRunReply> {
     const data = reply.data;
     if (!app || !isRecord(data) || typeof data.snapshot_id !== "string" || !/^[a-z0-9]{1,40}$/.test(data.snapshot_id)) {
@@ -628,7 +654,16 @@ export class AppControl {
     const previous = state.snapshots.get(id);
     state.snapshots.delete(id);
     const frames: PointFrames = new Map();
-    const issued = snapshotRefs(data, command, id, frames, root);
+    const lookup =
+      buttonLookup &&
+      this.opts.aim &&
+      !root &&
+      data.complete === true &&
+      typeof buttonName === "string" &&
+      buttonName.length <= 100
+        ? { name: buttonName.normalize("NFC").toLowerCase(), refs: [] as string[] }
+        : undefined;
+    const issued = snapshotRefs(data, command, id, frames, root, lookup);
     if (
       !issued ||
       !this.matchesTarget(data, app) ||
@@ -670,18 +705,33 @@ export class AppControl {
         (window.id !== previous.window.id || window.title !== previous.window.title)
       )
         return invalidReply();
+      const aimRef = lookup?.refs.length === 1 ? lookup.refs[0] : undefined;
+      const preview = (target: ControlTarget) => {
+        if (aimRef) void this.opts.aim?.(aimRef, rounded(target), true).catch(() => {});
+      };
+      const target = aimRef && frames.get(aimRef);
+      if (target) preview(target);
       const revision = state.revision;
       let controls = root ? previous?.controls : undefined;
       let windowKey = root ? previous?.windowKey : undefined;
       if (window && command === "snapshot" && !root && this.identities) {
         const refPaths = await readRefPaths(stateDir, id);
         checkActive(active);
+        const candidates = nativeControls(data.tree, refPaths, buttonLookup);
+        const selected = aimRef && candidates.find((c) => c.ref === aimRef);
+        // The only usable voice target is this unique button. Avoid reading geometry for the full tree.
         const probed = await this.identities.probe(
           app,
           window,
-          nativeControls(data.tree, refPaths, buttonLookup),
+          selected ? [selected] : candidates,
           active,
+          !!selected && !target,
         );
+        if (!target && aimRef && probed.frame?.width && probed.frame.height && state.revision === revision) {
+          const { x, y, width, height } = probed.frame;
+          frames.set(aimRef, { x, y, width, height });
+          preview(probed.frame);
+        }
         controls = probed.controls;
         windowKey = probed.windowKey;
       }
@@ -1001,6 +1051,7 @@ function snapshotRefs(
   id: string,
   frames: PointFrames,
   root?: string,
+  lookup?: { name: string; refs: string[] },
 ) {
   const refs = new Map<string, string | undefined>();
   const pending: { node: unknown; parent?: string }[] = [];
@@ -1048,6 +1099,13 @@ function snapshotRefs(
           frames.set(ref, { x: x + width / 2, y: y + height / 2, width, height });
         }
       }
+      if (
+        lookup &&
+        node.role === "button" &&
+        typeof node.name === "string" &&
+        node.name.normalize("NFC").toLowerCase() === lookup.name
+      )
+        lookup.refs.push(ref);
       refs.set(ref, parent);
       parent = ref;
     }

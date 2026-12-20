@@ -582,7 +582,7 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
               args,
               ...(text !== undefined ? { text } : {}),
               ...(command === "snapshot" && ctx.directVoiceCommand && ctx.controlLookup?.button
-                ? { buttonLookup: true as const }
+                ? { buttonLookup: true as const, buttonName: ctx.controlLookup.button }
                 : {}),
             },
             { signal: ctx.signal, timeoutMs: RUN_MS },

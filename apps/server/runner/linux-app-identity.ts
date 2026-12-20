@@ -68,6 +68,11 @@ def probe(request):
                 found.append(None)
         except Exception:
             found.append(None)
+    if click is None and cue and len(found) == 1 and found[0]:
+        try:
+            rect = call(bus, name, found[0], "org.a11y.atspi.Component", "GetExtents", GLib.Variant("(u)", (0,)))[0]
+        except Exception:
+            pass
     if click is not None:
         # Only the single object captured at read time can receive this action.
         # Check the bus, process, path, live name, role and state before DoAction.
@@ -82,13 +87,15 @@ def probe(request):
         state = call(bus, name, path, accessible, "GetState")[0][0]
         if state & required != required or state & defunct:
             return None
-        # Only the local overlay needs the screen rectangle. Never require
-        # geometry for a semantic action or use it to pick the click target.
+        # Recheck a previewed button before acting. Never use its
+        # geometry to choose the click target.
         if cue:
             try:
-                rect = bus.call_sync(name, path, "org.a11y.atspi.Component", "GetExtents", GLib.Variant("(u)", (0,)), None, Gio.DBusCallFlags.NONE, 8, None).unpack()[0]
+                rect = bus.call_sync(name, path, "org.a11y.atspi.Component", "GetExtents", GLib.Variant("(u)", (0,)), None, Gio.DBusCallFlags.NONE, 80 if isinstance(cue, list) else 8, None).unpack()[0]
             except Exception:
                 pass
+        if isinstance(cue, list) and (not rect or [int((2*rect[i]+rect[i+2]+1)//2) for i in range(2)] != cue):
+            return None
         flags = call(bus, name, window, accessible, "GetState")[0][0]
         if not flags & (1 << 1) or flags & (iconified | defunct) or label(name, window) != title:
             return None
@@ -234,8 +241,8 @@ export class LinuxAppIdentity {
     return (await this.probe(app, window, controls, signal)).controls;
   }
 
-  probe(app: string, window: Window, controls: Control[], signal: AbortSignal) {
-    return this.request(app, window, controls, signal);
+  probe(app: string, window: Window, controls: Control[], signal: AbortSignal, geometry = false) {
+    return this.request(app, window, controls, signal, undefined, geometry);
   }
 
   async clickNavigation(
@@ -246,12 +253,13 @@ export class LinuxAppIdentity {
     signal: AbortSignal,
     current: () => boolean,
     onClick?: (target?: ControlTarget) => void,
+    aimed?: ControlTarget,
   ) {
     if (!identity.navigation || identity.role !== "button") return false;
     const result = await this.request(app, window, [{ ...identity, ref }], signal, {
       key: identity.key,
       current,
-      cue: !!onClick,
+      cue: aimed ? [aimed.x, aimed.y] : !!onClick,
     });
     if (result.controls.get(ref)?.key !== identity.key) return false;
     onClick?.(result.frame);
@@ -263,7 +271,8 @@ export class LinuxAppIdentity {
     window: Window,
     controls: Control[],
     signal: AbortSignal,
-    click?: { key: string; current: () => boolean; cue: boolean },
+    click?: { key: string; current: () => boolean; cue: boolean | number[] },
+    geometry = false,
   ): Promise<NativeProbe> {
     const empty = (): NativeProbe => ({ controls: new Map() });
     const match = /^w-(\d+\.\d+)-org-a11y-atspi-accessible-(\d+)$/.exec(window.id);
@@ -281,7 +290,7 @@ export class LinuxAppIdentity {
         app,
         controls.map((control) => [control.path, control.digest, control.role]),
         click ? JSON.parse(click.key) : null,
-        click?.cue === true,
+        click?.cue ?? geometry,
       ]);
       const line = await new Promise<string | undefined>((resolve) => {
         const stop = () => this.dispose();

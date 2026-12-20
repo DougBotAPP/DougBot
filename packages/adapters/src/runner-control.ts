@@ -296,6 +296,7 @@ export type ControlRequest =
   | { type: "browser.stop"; agentId: string }
   /** The menu bar's Stop on "<Agent> is using <App>": that agent's next commands in the person's apps are refused. */
   | { type: "apps.stop"; agentId: string }
+  | { type: "apps.arrived"; ok: boolean }
   | { type: "apps.configure"; on: boolean }
   /** The person allowed the permission (or the app found it on): its wait ends here and on the server. */
   | { type: "permission.clear"; permission: OsPermission }
@@ -366,6 +367,7 @@ export interface ControlReplies {
   reconnect: { reconnecting: boolean };
   "browser.stop": { stopped: boolean };
   "apps.stop": { stopped: boolean };
+  "apps.arrived": undefined;
   "apps.configure": { on: boolean };
   "permission.clear": { cleared: boolean };
   "desktop.stop": { stopped: boolean };
@@ -401,6 +403,7 @@ export type ControlTarget = { x: number; y: number; width?: number; height?: num
 export type ControlEvent =
   | { kind: "status"; status: ControlStatus }
   | { kind: "apps.pointed"; target?: ControlTarget }
+  | { kind: "apps.aim"; id: string; ref: string; target: ControlTarget; preview: boolean }
   | { kind: "apps.acted"; action: "click" | "work"; target?: ControlTarget }
   | { kind: "job.started"; job: ControlJob }
   | { kind: "job.finished"; jobId: string; result: "ok" | "failed" | "refused" }

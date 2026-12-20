@@ -18,7 +18,7 @@ import type { RunnerInfo } from "../shared/types";
 import { type ComputerUseRow, RunnerAsks, rowsOf, speaksComputerUse, stopHomes } from "./computer-use";
 import { validHomeId } from "./ids";
 import { appDataDir, homeDir, isMac, orgsRoot, runnerBinary, sharedOrgsRoot } from "./paths";
-import { showPointCue } from "./point-cue";
+import { aimClick, showPointCue } from "./point-cue";
 import { sleep } from "./process";
 import { heldNow, moveDougBotHomes, PLAN_FILE } from "./runner-move";
 import { emit, emitTo, hasPage } from "./windows";
@@ -442,9 +442,24 @@ export class Runners {
     const runner = this.map.get(homeId);
     const asks = runner?.asks;
     if (asks && runner?.generation === generation && asks.take(line)) return;
-    if ((line.includes('"apps.pointed"') || line.includes('"apps.acted"')) && runner?.generation === generation) {
+    if (
+      (line.includes('"apps.aim"') || line.includes('"apps.pointed"') || line.includes('"apps.acted"')) &&
+      runner?.generation === generation
+    ) {
       try {
         const message = JSON.parse(line);
+        if (message?.type === "event" && message.event?.kind === "apps.aim") {
+          const { id, ref, target, preview } = message.event;
+          void aimClick(`${homeId}/${ref}`, target)
+            .catch(() => false)
+            .then((ok) => {
+              if (preview || this.map.get(homeId)?.generation !== generation) return;
+              try {
+                this.send(homeId, JSON.stringify({ type: "apps.arrived", id, ok }));
+              } catch {}
+            });
+          return;
+        }
         if (
           message?.type === "event" &&
           message.event?.kind === "apps.acted" &&
@@ -551,6 +566,7 @@ export class Runners {
     if (line.length > MAX_LINE || line.includes("\n")) throw "bad line";
     if (replyTo) {
       const request = JSON.parse(line) as { type?: unknown };
+      if (request.type === "apps.arrived") throw "Only the desktop can confirm cursor arrival";
       if (request.type === "apps.configure" && replyTo !== "prefs") throw "Open preferences to change app control";
       if (request.type === "desktop.resume" && replyTo !== "prefs" && replyTo !== "popover")
         throw "Resume from the tray or preferences";

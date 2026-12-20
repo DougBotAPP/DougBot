@@ -46,6 +46,8 @@ export function pointSpeech(
   let guardQuiet = 0;
   let silent = 0;
   let previousPower = 0;
+  let lastVoicedPower = 0;
+  let falling = 0;
   let active = false;
   let primed = false;
   let continuous = false;
@@ -70,6 +72,7 @@ export function pointSpeech(
     frames = [];
     tail = Buffer.alloc(0);
     voiced = quiet = guardQuiet = silent = previousPower = attempts = 0;
+    lastVoicedPower = falling = 0;
     active = primed = exhausted = continuous = false;
     gap = 0;
     interrupt = undefined;
@@ -169,7 +172,13 @@ export function pointSpeech(
     if (loud) {
       discard();
       voiced++;
+      // Three consecutive drops can put inference on the last voiced frame.
+      // Keep that entire frame. Any later voiced sample block discards this
+      // attempt, and neither silence counter advances until the next block.
+      falling = !quiet && power < lastVoicedPower * 0.6 ? falling + 1 : 0;
+      lastVoicedPower = power;
       quiet = guardQuiet = silent = 0;
+      if (canPrepareClick && !attempts && voiced >= 35 && falling >= 3 && power < 500 ** 2) prepare(true);
     } else if (voiced) {
       quiet++;
       guardQuiet = audible ? 0 : guardQuiet + 1;

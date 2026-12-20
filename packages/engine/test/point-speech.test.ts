@@ -514,3 +514,41 @@ test("a falling tail can start inference once at 40 ms but a continuation discar
   expect(jobs).toHaveLength(2);
   expect(submitted).toEqual([]);
 });
+
+test("decaying speech overlaps inference but never contributes to the correction clock", async () => {
+  for (const continued of [false, true]) {
+    const events: string[] = [];
+    const pcm: Uint8Array[] = [];
+    const detector = pointSpeech(
+      "org",
+      async (_, input) => {
+        pcm.push(input);
+        return "Click Search.";
+      },
+      () => {
+        events.push("lookup");
+        return () => events.push("cancel");
+      },
+      () => true,
+    );
+    detector.listen();
+    const tail = Buffer.alloc(960 * 3);
+    for (let i = 0; i < tail.length; i += 2) tail.writeInt16LE(i < 960 ? 1200 : i < 1920 ? 720 : 440, i);
+    detector.push(Buffer.concat([sound(40), tail]));
+    await tick();
+    expect(pcm).toHaveLength(1);
+    expect(Buffer.from(pcm[0] ?? []).subarray(40 * 960, 43 * 960)).toEqual(tail);
+    expect(events).toEqual([]);
+    if (continued) {
+      detector.push(sound(3));
+      detector.push(silence(3));
+      expect(events).toEqual([]);
+      continue;
+    }
+    detector.push(silence(17));
+    detector.whenQuiet(() => events.push("click"));
+    expect(events).toEqual(["lookup"]);
+    detector.push(silence(1));
+    expect(events).toEqual(["lookup", "click"]);
+  }
+});

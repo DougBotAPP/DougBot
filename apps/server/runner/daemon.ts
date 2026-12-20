@@ -85,7 +85,7 @@ import {
   systemLauncher,
   trustedNetworkLauncher,
 } from "./agent-users";
-import { AppControl } from "./apps";
+import { AppControl, type AppControlOptions } from "./apps";
 import { autoUpdateRefusal, fileDigest, restartForUpdate } from "./auto-update";
 import { BrainManager } from "./brain";
 import { CodexAppServers } from "./brain-codex-app";
@@ -416,6 +416,7 @@ export interface DaemonOptions {
   mode: "start" | "app";
   log: (line: string) => void;
   /** App mode: events for the desktop app. */
+  aim?: AppControlOptions["aim"];
   onEvent?: (event: ControlEvent) => void;
   /** Terminal mode: lines for the person (a folder request and the command that allows it). */
   print?: (line: string) => void;
@@ -1583,6 +1584,7 @@ export class RunnerDaemon implements RequestObserver {
       log,
       systemMode: config.mode === "system",
       accessibility: () => this.accessibilityOn(),
+      aim: this.opts.aim,
       onActed: (action, target) => this.emit({ kind: "apps.acted", action, target }),
       onPointed: (target) => this.emit({ kind: "apps.pointed", target }),
       ...(this.personalAppsState() !== undefined

@@ -98,7 +98,7 @@
       @media (prefers-reduced-motion: no-preference) {
         .rim { animation: var(--pulse,none) 1200ms ease-in-out both; }
         .pilot { animation: fly var(--duration,0ms) cubic-bezier(.27,.01,.16,1) both; }
-        .arrow { animation: press 220ms var(--duration,0ms) ease-out both; }
+        .arrow { animation: var(--press,press) 220ms var(--duration,0ms) ease-out both; }
         .badge { animation: arrive 165ms ease-out both; }
         .halo, .sight { animation: focus 220ms var(--duration,0ms) ease-out both; }
         .tap { animation: ripple 470ms var(--duration,0ms) ease-out both; }
