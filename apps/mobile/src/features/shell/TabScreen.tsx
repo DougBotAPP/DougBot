@@ -388,7 +388,7 @@ function SearchInPlace({
   children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const { scheme } = useTheme();
+  const { scheme, colors } = useTheme();
   const ink = glassInk(scheme);
   const simple = useSimpleMode();
   const reduced = useReducedMotion();
@@ -448,7 +448,7 @@ function SearchInPlace({
             styles.search,
             stacked ? styles.searchUnder : styles.searchOver,
             well,
-            open ? focusRim(scheme, simple) : null,
+            open ? focusRim(scheme, simple, colors.accent) : null,
             fieldStyle,
           ]}
         >
