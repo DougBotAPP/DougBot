@@ -206,6 +206,12 @@ export const RESET_ERASES = [
   "channel_members",
   "channel_permission_overrides",
   "channel_reads",
+  // Clear project work queues and private Cooking settings before their missions and projects.
+  "cooking_queue",
+  "cooking_agent_limits",
+  "cooking_boards",
+  "cooking_folders",
+  "cooking_policies",
   "messages",
   // A conversation's sessions and their summaries (docs/adr/doug-0056-conversation-sessions.md) go with its messages,
   // before its channel.
