@@ -74,6 +74,11 @@ describe("the request's dialog", () => {
     expect(dialog.querySelector(".email-letter__subject")?.textContent).toBe(
       "Fatura 42 da Acme: Marketing Digital 2026",
     );
+    // Its sender as a mailbox shows one, and the app's name is said beside the address, on no header of the card.
+    expect(dialog.querySelector(".email-letter__sender")?.textContent).toBe(
+      "Acme Financeirofinanceiro@acme.com · Resend",
+    );
+    expect(dialog.querySelector(".ap-review__act .ac-card__header")).toBeNull();
     expect(dialog.querySelector(".email-file")?.textContent).toMatch(/^Fatura_42\.pdfPDF · 9[13]\skB$/);
     expect(dialog.querySelector(".email-files__none")).toBeNull();
     expect(dialog.querySelector(".ac-facts")?.textContent).toContain("amanhã");
@@ -133,8 +138,6 @@ test("the dialog takes the window's sides and parts by its own room, clear of th
   const css = readFileSync(join(import.meta.dir, "../src/pages/approvals.css"), "utf8");
   expect(css).toMatch(/\.ac-details\.ap-dialog \{\s*width: min\(1180px, calc\(100% - 48px\)\);/);
   expect(css).toMatch(/\.ap-review__body \{\s*container-type: inline-size;/);
-  expect(css).toMatch(
-    /@container \(min-width: 780px\) \{\s*\.ap-review__cols\[data-reason\] \{\s*grid-template-columns:/,
-  );
+  expect(css).toMatch(/@container \(min-width: 780px\) \{\s*\.ap-review__cols \{\s*grid-template-columns:/);
   expect(css).toMatch(/max-height: calc\(100dvh - 136px\)/);
 });

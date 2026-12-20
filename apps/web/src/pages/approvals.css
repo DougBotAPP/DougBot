@@ -812,8 +812,9 @@ html:not([data-pointer]) .ap-li:focus-visible {
   gap: 16px;
   min-width: 0;
 }
-/* By the room it has, in the page's pane or the dialog: what it will do beside why the agent asks, with how
-   it got there under it; on a narrow one, or with no why, all under each other, the why first. */
+/* By the room it has, in the page's pane or the dialog: what it will do takes the column, and all that is about the
+   request (why, where, until when, how it got there) stands in a narrow one beside it. On a narrow one, all under each
+   other: the facts, the why, what it will do. */
 .ap-review__body {
   container-type: inline-size;
 }
@@ -824,18 +825,28 @@ html:not([data-pointer]) .ap-li:focus-visible {
   align-items: start;
 }
 @container (min-width: 780px) {
-  .ap-review__cols[data-reason] {
-    grid-template-columns: minmax(0, 1fr) minmax(300px, 36%);
-    grid-template-rows: auto 1fr;
+  .ap-review__cols {
+    grid-template-columns: minmax(0, 1fr) clamp(264px, 30%, 336px);
+    grid-template-rows: auto auto auto 1fr;
   }
-  .ap-review__cols[data-reason] > .ap-review__act {
-    grid-area: 1 / 1 / span 2;
+  .ap-review__cols > * {
+    grid-column: 2;
   }
-  .ap-review__cols[data-reason] > .ap-review__reason {
-    grid-area: 1 / 2;
+  .ap-review__cols > .ap-review__act {
+    grid-area: 1 / 1 / span 4;
   }
-  .ap-review__cols[data-reason] > .ap-review__path {
-    grid-area: 2 / 2;
+  .ap-review__cols > .ap-review__facts {
+    order: 1;
+    flex-direction: column;
+    margin: 0;
+    clip-path: none;
+  }
+  .ap-review__cols > .ap-review__facts .ac-facts__item {
+    padding: 0;
+    border: 0;
+  }
+  .ap-review__cols > .ap-review__path {
+    order: 2;
   }
 }
 /* How it got there is one quiet line on no card of its own; a click opens the steps. */
@@ -891,7 +902,12 @@ html:not([data-pointer]) .ap-review__foot button.ap-review__trail:focus-visible 
   overflow: visible;
 }
 .ap-review__act .email-letter__head {
+  gap: 12px 24px;
   padding: 0 0 12px;
+}
+.ap-review__act .email-letter__head .email-letter__subject {
+  font-size: 19px;
+  line-height: 26px;
 }
 .ap-review__act .email-letter > .email-files,
 .ap-review__act .email-letter > .email-files__none,

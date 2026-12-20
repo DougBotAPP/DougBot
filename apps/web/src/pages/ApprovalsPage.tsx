@@ -1002,11 +1002,11 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
 
   return (
     <div className="ap-review__body">
-      <FactStrip facts={facts} className="ap-review__facts" />
       <AheadLine approval={a} className="ap-card__ahead" />
       <Outcome approval={a} agent={agent} />
 
-      <div className="ap-review__cols" data-reason={said && !runsCode ? "" : undefined}>
+      <div className="ap-review__cols">
+        <FactStrip facts={facts} className="ap-review__facts" />
         {said && !runsCode && (
           <Card className="ap-review__card ap-review__reason">
             <CardHeader icon="message" title={t("approvals.review.why", { name })} />
@@ -1015,12 +1015,14 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
         )}
 
         <Card className="ap-review__card ap-review__act">
-          <CardHeader
-            icon={a.email ? "mail" : text ? "edit" : "approve"}
-            title={
-              a.email
-                ? t("approvals.review.email")
-                : text
+          {a.email ? (
+            // The email heads itself: its subject is the title.
+            <h3 className="ac-visually-hidden">{t("approvals.review.email")}</h3>
+          ) : (
+            <CardHeader
+              icon={text ? "edit" : "approve"}
+              title={
+                text
                   ? t(
                       p === "done"
                         ? "approvals.review.textDone"
@@ -1035,9 +1037,10 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
                           ? "approvals.review.valuesNot"
                           : "approvals.review.values",
                     )
-            }
-            subtitle={[via.name, target].filter(Boolean).join(" · ") || undefined}
-          />
+              }
+              subtitle={[via.name, target].filter(Boolean).join(" · ") || undefined}
+            />
+          )}
           <ApprovalDraftBlock
             approval={a}
             read={
