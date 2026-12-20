@@ -2,7 +2,7 @@
 
 - Status: Proposed
 - Date: 2026-10-26
-- Amended: 2026-12-20 (recordings instead of synthesis, see the addendum)
+- Amended: 2026-12-20 (recordings instead of synthesis; the conversation is silent, see the addenda)
 - Code: `packages/ui/src/sfx/*` (`@dougbot/ui/sfx`), `packages/client/src/lib/sounds.ts`, `apps/web/src/lib/sounds.ts`, `apps/mobile/src/lib/sounds.ts`
 
 ## Context
@@ -38,3 +38,12 @@ The product owner asked for new sounds in place of `tactile`, `sky` and `pixel`,
 5. **Phone app:** the files are bundled assets, so nothing is written to the cache.
 
 Changing a sound means replacing its file. The test checks that every style has every sound, that each is a short MP3 of that format and that no two in a style are the same.
+
+## Addendum of 2026-12-20 (2): the conversation is silent
+
+The product owner found a sound on every message tiring: one when sending, another when the agent answered. A sound now means that something deserves a look. This changes points 2 and 3 of the decision.
+
+1. **Sending plays nothing.** The `send` sound and its files are gone, which leaves seven sounds per style.
+2. **A conversation's messages play nothing**: an agent's answer (`agent_reply`), a direct message (`dm`) and a thread's reply (`thread_reply`). Their unread marks, notifications and pushes stay as they were.
+3. **What still plays:** what waits on the person (an approval, a question, a sign-in), a mention, work that finished or failed, and what the person did themselves (approving, refusing, stopping a run, creating an invitation). The background no longer has a rule of its own, since the only sound it left out was the conversation's.
+4. `reply` stays for one moment, the agent's first message on the phone's first day.
