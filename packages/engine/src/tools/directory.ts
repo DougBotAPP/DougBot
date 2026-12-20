@@ -27,7 +27,11 @@ export const DIRECTORY_MAX_CHARS = 100_000;
 export const FIND_DEFAULT = 8;
 export const FIND_MAX = 20;
 /** A match's input schema in the result, at most (characters). */
-const SCHEMA_CHARS = 1_500;
+const SCHEMA_CHARS = 1500;
+/** Hard upper bound on `fullCompactSchema` in gateway repair messages so huge connectors can't flood context. */
+const FULL_SCHEMA_CHARS = 10_000;
+/** Non-loaded matches whose compact input schema `find_tools` includes inline; later matches carry a parameter signature. */
+const FIND_SCHEMA_TOP = 3;
 /** Listed tools whose input an `EVERY_TOOL` search shows: the best matches only, so an answer stays small. */
 const EVERY_INPUTS = 3;
 
@@ -239,9 +243,17 @@ function unknownTool(
   if (others.length > 0) {
     return `${head}${end} ${others.join(", ")} ${others.length === 1 ? "is the same tool of another account" : "are the same tool of other accounts"}: never use it in this one's place unless that account is the one asked for.`;
   }
+  const alts = rankTools(
+    [...all.values()].filter((t) => !otherAccount(t.name, name)),
+    "",
+    name.replace(/_/g, " "),
+  )
+    .slice(0, 3)
+    .map((t) => `${t.name}${via(t.name)}`);
+  const altHint = alts.length > 0 ? ` Closest alternatives: ${alts.join(", ")}.` : "";
   return within
-    ? `${head} Find the exact name with ${within.prefix ? directoryName(within.prefix, "find") : ON_DEMAND_FIND}.`
-    : head;
+    ? `${head}${altHint} Find the exact name with ${within.prefix ? directoryName(within.prefix, "find") : ON_DEMAND_FIND}.`
+    : `${head}${altHint}`;
 }
 
 /**
@@ -448,6 +460,8 @@ export function presentTools(
 /** A tool's group: its scope's prefix (`drive:write` → `drive`), each custom connector on its own; "" = conversation. */
 export function toolGroupKey(tool: Pick<ToolDefinition, "scope" | "connectionId"> & { name?: string }) {
   if (tool.name && RARE_TOOLS.has(tool.name)) return RARE_GROUP;
+  if (tool.name && REVIEW_TOOLS.has(tool.name) && !tool.connectionId) return REVIEW_GROUP;
+  if (tool.name && PLACES_PEOPLE_TOOLS.has(tool.name) && !tool.connectionId) return PLACES_PEOPLE_GROUP;
   if (tool.name && DASHBOARD_TOOLS.has(tool.name) && !tool.connectionId) return DASHBOARD_GROUP;
   if (tool.name && HOME_WIDGET_TOOLS.has(tool.name) && !tool.connectionId) return HOME_WIDGET_GROUP;
   if (tool.name && KANBAN_TOOLS.has(tool.name) && !tool.connectionId) return KANBAN_GROUP;
@@ -456,6 +470,8 @@ export function toolGroupKey(tool: Pick<ToolDefinition, "scope" | "connectionId"
   if (tool.name && LIVE_FILE_TOOLS.has(tool.name) && !tool.connectionId) return LIVE_FILES_GROUP;
   if (tool.name && STRATEGY_TOOLS.has(tool.name) && !tool.connectionId) return STRATEGY_GROUP;
   if (tool.name && LOCAL_APPS_TOOLS.has(tool.name) && !tool.connectionId) return LOCAL_APPS_GROUP;
+  if (tool.name && CALENDAR_TOOLS_BY_NAME.has(tool.name) && !tool.connectionId) return "calendar";
+  if (tool.name && SETUP_TOOLS_BY_NAME.has(tool.name) && !tool.connectionId) return "setup";
   if (tool.name && DRIVE_TOOLS_BY_NAME.has(tool.name) && !tool.connectionId) return "drive";
   const prefix = tool.scope.split(":")[0] ?? "";
   return prefix.startsWith("custom") ? `custom:${tool.connectionId ?? prefix}` : prefix;
@@ -475,8 +491,14 @@ export const CORE_GROUPS: ReadonlySet<string> = new Set(["", "context", "memory"
 const CORE_TOOLS: ReadonlySet<string> = new Set([
   "read_wiki_page",
   "search_wiki",
-  "vault_list",
   "web_task",
+  // Core local computer & deliverable execution tools (only listed when granted): keeps everyday coding, file and
+  // proposal work in 1 hop instead of spending 2-4 discovery round-trips per task.
+  "run_code",
+  "read_file",
+  "write_file",
+  "list_files",
+  "create_artifact",
   // The Doug's door to every screen of the app (ADR 0137 amendment of 2026-11-07), listed to it alone: what a person
   // tells it in its DM to change is in hand from the first turn. Behind a search it depended on the tool-groups judge,
   // which on a server without Jev (a small model, `TOOL_GROUPS_TIMEOUT_MS`) often answers too late, and a self-hosted
@@ -524,8 +546,42 @@ export const RARE_TOOLS: ReadonlySet<string> = new Set([
   "send_feedback",
   "offer_feedback",
   "contact_support",
+  // Situational empty-scope tools: discoverable via find_tools or direct use_tool.
+  "ignore_usage_limit",
+  "release_waiting_agent",
+  "product_help",
+  "forget",
+  "get_summary",
+  "retry_thread",
+  "show_sector_card",
 ]);
-const RARE_GROUP = "more";
+export const RARE_GROUP = "more";
+
+/** Video and design review tools (docs/adr/doug-0010-design-review.md, video-reviews.ts): ~28 KB of schemas loaded on demand. */
+export const REVIEW_TOOLS: ReadonlySet<string> = new Set([
+  "send_for_review",
+  "set_review_timeline",
+  "send_design_for_review",
+  "edit_design",
+  "present_video_templates",
+  "set_review_brief",
+  "find_reviews",
+  "archive_review",
+  "read_review",
+  "analyze_reference_video",
+  "check_video_edit",
+]);
+export const REVIEW_GROUP = "review";
+
+/** Local places and company/people directory lookups: loaded on demand when the request asks for places or leads. */
+export const PLACES_PEOPLE_TOOLS: ReadonlySet<string> = new Set(["people_search", "place_search"]);
+export const PLACES_PEOPLE_GROUP = "places_people";
+
+/** Meeting history lookup belongs with calendar tools, not the everyday conversation core. */
+export const CALENDAR_TOOLS_BY_NAME: ReadonlySet<string> = new Set(["meeting_search_history"]);
+
+/** App catalog lookup belongs with workspace setup tools, not the everyday conversation core. */
+export const SETUP_TOOLS_BY_NAME: ReadonlySet<string> = new Set(["apps_catalog"]);
 
 /**
  * Boards and widgets (ADR 0135 §10): built-in for every agent (no scope), loaded when a run needs them, like a scope's
@@ -625,7 +681,7 @@ export const STRATEGY_GROUP = "strategy";
  * (docs/adr/doug-0171-draw-to-sign.md), whose definition up front in every run would outweigh the DM's size ceiling.
  * What it is for stays named in every run (`turnMeans`, `signLine` in capabilities.ts), and `use_tool` runs it.
  */
-export const DRIVE_TOOLS_BY_NAME: ReadonlySet<string> = new Set(["request_signature"]);
+export const DRIVE_TOOLS_BY_NAME: ReadonlySet<string> = new Set(["request_signature", "suggest_file"]);
 
 export const isCore = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId">) =>
   !RARE_TOOLS.has(tool.name) && (CORE_GROUPS.has(toolGroupKey(tool)) || CORE_TOOLS.has(tool.name));
@@ -647,7 +703,10 @@ export const ANSWER_TOOLS = ":answer";
 const GROUP_LABELS: Record<string, string> = {
   [ANSWER_TOOLS]: "Conversation, team, memory, skills, media and review",
   [RARE_GROUP]:
-    "More of the conversation (reading a channel or message by link, stickers, your status, reply style, threads, adding agents to channels, the agents' directory, stopping delegated work, your usage, instruction changes, your own settings, commit credit, feedback on this app)",
+    "More of the conversation (reading a channel or message by link, stickers, your status, reply style, threads, adding agents to channels, the agents' directory, stopping or releasing delegated work, your usage, instruction changes, your own settings, commit credit, approvals in words, third-party approvals, purchases, app connections, run goals, product help, feedback on this app)",
+  [REVIEW_GROUP]:
+    "Video and design review (sending cuts and designs for review, timelines, video templates, briefs, finding or archiving reviews)",
+  [PLACES_PEOPLE_GROUP]: "Places, companies and people (local places and maps, company owners and leads)",
   drive: "Files (Drive)",
   [DASHBOARD_GROUP]: "Dashboards and widgets (numbers and charts kept up to date, boards to share)",
   [HOME_WIDGET_GROUP]: "Douggy Widgets (private home screen widgets: list, create from a template, change and refresh)",
@@ -782,13 +841,30 @@ function onDemandTools(
 ): ToolDefinition[] {
   const groups = deferrableGroups(tools, true);
   const label = "other";
+  // Compact grouped index of on-demand tool names so models can call `use_tool` directly in 1 hop when they know the
+  // exact name, or batch searches with `queries`. Individual huge groups are truncated/skipped so one large connector
+  // never wipes out the rest of the catalog.
+  const catalogParts: string[] = [];
+  let catalogChars = 0;
+  for (const g of groups) {
+    const names = g.tools.map((t) => t.name);
+    let piece = `${g.key}{${names.join(",")}}`;
+    if (piece.length > 160) {
+      const head = names.slice(0, 4).join(",");
+      piece = `${g.key}{${head},+${names.length - 4}}`;
+    }
+    if (catalogChars + piece.length + 2 > 420) continue;
+    catalogParts.push(piece);
+    catalogChars += piece.length + 2;
+  }
+  const catalogHint = catalogParts.length > 0 ? ` Catalog: ${catalogParts.join("; ")}.` : "";
   // Its search lists a person's own connection's tools (only ever in that person's runs): its call is theirs to read.
   const personal = [...tools, ...loaded].find((t) => t.ownerUserId)?.ownerUserId;
   const find: ToolDefinition = {
     name: ON_DEMAND_FIND,
     description: every
       ? `Search all your tools${every.length ? ` (the conversation's and ${every.join(", ")})` : ""} by what you need to do; returns the best matches with their exact names, what each needs (input) and whether it asks a person's approval. Call one directly, or with \`${ON_DEMAND_USE}\`. It also tells which tools you aren't allowed to use yet and how to ask for them. Search before saying you can't do something.`
-      : `Search on-demand and loaded tools by task before saying you can't do something. Returns names, inputs, approval requirements and how to request missing permissions. Run a match with \`${ON_DEMAND_USE}\`.`,
+      : `Search on-demand and loaded tools by task (pass \`query\` or batch \`queries[]\`) before saying you can't do something. Returns names, inputs, guidance, approval rules and how to request missing access. Run any match (or any catalog tool directly) with \`${ON_DEMAND_USE}\`.${catalogHint}`,
     inputSchema: {
       type: "object",
       properties: {
@@ -796,46 +872,80 @@ function onDemandTools(
           type: "string",
           description: "What you need, in a few words (e.g. 'open a web page', 'create an issue', 'sentry errors').",
         },
+        queries: {
+          type: "array",
+          items: { type: "string" },
+          maxItems: 5,
+          description: "Optional batch of up to 5 short search queries to resolve in one call.",
+        },
         limit: {
           type: "integer",
           minimum: 1,
           maximum: FIND_MAX,
-          description: `How many matches (default ${FIND_DEFAULT}).`,
+          description: `How many matches per query (default ${FIND_DEFAULT}).`,
         },
       },
-      required: ["query"],
       additionalProperties: false,
     },
     scope: "",
     ...(personal ? { ownerUserId: personal } : {}),
-    execute: async (input, ctx) => ({
-      content: findTools(
-        tools,
-        "",
-        label,
-        input,
-        sensitive,
-        every ?? groups.map((g) => g.label),
-        ON_DEMAND_USE,
-        loaded,
-        await blocked?.(),
-        await (async () => {
-          const names = new Set([...tools, ...loaded].map((t) => t.name));
-          const teammates = reachesTeammates(names)
-            ? await import("../team").then((m) => m.teammateMeans(ctx)).catch(() => [])
-            : [];
-          const personal = await import("../workspace-mode")
-            .then((m) => m.isPersonalWorkspace(ctx.db, ctx.orgId))
-            .catch(() => false);
-          return turnMeans(names, teammates, personal);
-        })(),
-        every ? EVERY_INPUTS : 0,
-      ),
-    }),
+    execute: async (input, ctx) => {
+      const blockedNow = await blocked?.();
+      const names = new Set([...tools, ...loaded].map((t) => t.name));
+      const teammates = reachesTeammates(names)
+        ? await import("../team").then((m) => m.teammateMeans(ctx)).catch(() => [])
+        : [];
+      const isPersonal = await import("../workspace-mode")
+        .then((m) => m.isPersonalWorkspace(ctx.db, ctx.orgId))
+        .catch(() => false);
+      const means = turnMeans(names, teammates, isPersonal);
+      const guidanceOf = await import("../capabilities").then((m) => m.guidanceForTools).catch(() => undefined);
+      const noComputer = !names.has("run_code");
+      const singleQuery = typeof input.query === "string" ? input.query.trim() : "";
+      const batchQueries = Array.isArray(input.queries)
+        ? input.queries.map((q) => (typeof q === "string" ? q.trim() : "")).filter((q) => q.length > 0)
+        : [];
+      const queries = [...new Set([...(singleQuery ? [singleQuery] : []), ...batchQueries])].slice(0, 5);
+      if (queries.length === 0) {
+        return {
+          content: `Provide a non-empty \`query\` or \`queries\` array to search tools.`,
+          isError: true,
+        };
+      }
+      const seenRules = new Set<string>();
+      const sections = queries.map((q) =>
+        findTools(
+          tools,
+          "",
+          label,
+          { ...input, query: q },
+          sensitive,
+          every ?? groups.map((g) => g.label),
+          ON_DEMAND_USE,
+          loaded,
+          blockedNow,
+          means,
+          every ? EVERY_INPUTS : 0,
+          guidanceOf
+            ? (matched) => {
+                const fresh: string[] = [];
+                for (const rule of guidanceOf(matched, noComputer)) {
+                  if (!seenRules.has(rule)) {
+                    seenRules.add(rule);
+                    fresh.push(rule);
+                  }
+                }
+                return fresh;
+              }
+            : undefined,
+        ),
+      );
+      return { content: sections.join("\n\n---\n\n") };
+    },
   };
   const use: ToolDefinition = {
     name: ON_DEMAND_USE,
-    description: `Run one of your tools by the exact name \`${ON_DEMAND_FIND}\` gave you, with its input in \`arguments\`. Approvals and permissions are the tool's own.`,
+    description: `Run one of your tools by its exact name (from \`${ON_DEMAND_FIND}\` or its Catalog), with its input in \`arguments\`. Approvals and permissions are the tool's own.`,
     inputSchema: {
       type: "object",
       properties: {
@@ -903,9 +1013,109 @@ export function rankTools(tools: ToolDefinition[], prefix: string, query: string
     .map((s) => s.tool);
 }
 
+/** Short group title without long parenthetical glosses for the prompt's `- On demand:` line (keeps short qualifiers like `(Drive)` / `(writing)`). */
+export function promptGroupLabel(label: string): string {
+  return label
+    .replace(/\s*\([^)]{16,}\)/g, "")
+    .replace(/\s{2,}/g, " ")
+    .trim();
+}
+
+/** Concise group title for compact answering prompts. */
+export function shortGroupLabel(label: string): string {
+  const base = label.indexOf(" (") > 0 ? label.slice(0, label.indexOf(" (")) : label;
+  if (base === "More of the conversation") return "More";
+  if (base.startsWith("Live spreadsheets,")) return "Live files";
+  if (base.startsWith("Schedule, reminders,")) return "Schedule & routines";
+  if (base.startsWith("Conversation, team, memory")) return "Conversation & memory";
+  return base;
+}
+
+/** Max length from which `maxLength` carries no useful signal to the model (Gateway still enforces the real schema). */
+const WIRE_MAX_LENGTH_FROM = 4000;
+
+/**
+ * Lean JSON Schema sent to API models in `ModelRequest.tools`: strips `additionalProperties: false`,
+ * `minLength <= 1` and `maxLength >= 4000` while the Tool Gateway still validates every call against the tool's
+ * full `inputSchema`. Never used on `outputSchema` (structured output).
+ */
+export function apiToolSchema(schema: JsonSchema): JsonSchema {
+  const strip = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(strip);
+    if (!node || typeof node !== "object") return node;
+    const out: Record<string, unknown> = {};
+    for (const [key, value] of Object.entries(node)) {
+      if (key === "additionalProperties" && value === false) continue;
+      if (key === "minLength" && typeof value === "number" && value <= 1) continue;
+      if (key === "maxLength" && typeof value === "number" && value >= WIRE_MAX_LENGTH_FROM) continue;
+      out[key] =
+        key === "properties" && value && typeof value === "object"
+          ? Object.fromEntries(Object.entries(value).map(([name, s]) => [name, strip(s)]))
+          : key === "enum" || key === "required" || key === "const" || key === "default"
+            ? value
+            : strip(value);
+    }
+    return out;
+  };
+  return strip(schema) as JsonSchema;
+}
+
+/** Shrinks JSON Schema verbosity while keeping `required`, types, enums and descriptions up to `descMax` chars. */
+function trimSchemaNode(node: unknown, descMax: number, depth = 0): unknown {
+  if (depth > 5 || !node || typeof node !== "object") return node;
+  if (Array.isArray(node)) return node.map((v) => trimSchemaNode(v, descMax, depth + 1));
+  const out: Record<string, unknown> = {};
+  for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
+    if (k === "additionalProperties" && v === false) continue;
+    if (k === "minLength" && typeof v === "number" && v <= 1) continue;
+    if (k === "maxLength" && typeof v === "number" && v >= WIRE_MAX_LENGTH_FROM) continue;
+    if (k === "description" && typeof v === "string") {
+      out[k] = v.length > descMax ? cutText(v, descMax) : v;
+      continue;
+    }
+    out[k] =
+      k === "properties" && v && typeof v === "object"
+        ? Object.fromEntries(
+            Object.entries(v as Record<string, unknown>).map(([pk, pv]) => [
+              pk,
+              trimSchemaNode(pv, descMax, depth + 1),
+            ]),
+          )
+        : k === "enum" || k === "required" || k === "const" || k === "default"
+          ? v
+          : trimSchemaNode(v, descMax, depth + 1);
+  }
+  return out;
+}
+
+/** Compact one-line typed parameter signature (`req*: string, opt?: "a"|"b"`) for `find_tools` matches. */
+function paramSignature(schema: JsonSchema): string {
+  const props = (schema.properties ?? {}) as Record<string, { type?: string; enum?: unknown[] }>;
+  const req = new Set(Array.isArray(schema.required) ? schema.required : []);
+  const keys = Object.keys(props);
+  if (keys.length === 0) return "()";
+  const typeOf = (p: { type?: string; enum?: unknown[] } | undefined) => {
+    if (Array.isArray(p?.enum) && p.enum.length > 0 && p.enum.length <= 5) {
+      return p.enum.map((v) => JSON.stringify(v)).join("|");
+    }
+    return p?.type ?? "any";
+  };
+  const parts = keys.slice(0, 12).map((k) => `${k}${req.has(k) ? "*" : "?"}: ${typeOf(props[k])}`);
+  if (keys.length > 12) parts.push(`+${keys.length - 12}`);
+  return `(${parts.join(", ")})`;
+}
+
+/** Full trimmed input schema for gateway repair messages (`tool.invalid_input`), capped at `FULL_SCHEMA_CHARS`. */
+export function fullCompactSchema(schema: JsonSchema) {
+  const trimmed = trimSchemaNode(schema, 260) as JsonSchema;
+  const text = JSON.stringify({ ...(trimmed.required ? { required: trimmed.required } : {}), ...trimmed });
+  return text.length > FULL_SCHEMA_CHARS ? `${cutText(text, FULL_SCHEMA_CHARS)}…` : text;
+}
+
 /** A tool's input schema, short enough for a search result: `required` first, so the cut never takes it. */
 export function compactSchema(schema: JsonSchema) {
-  const text = JSON.stringify({ required: schema.required, ...schema });
+  const trimmed = trimSchemaNode(schema, 140) as JsonSchema;
+  const text = JSON.stringify({ ...(trimmed.required ? { required: trimmed.required } : {}), ...trimmed });
   return text.length > SCHEMA_CHARS ? `${cutText(text, SCHEMA_CHARS)}…` : text;
 }
 
@@ -962,6 +1172,7 @@ function findTools(
   blocked: Awaited<ReturnType<BlockedTools>> = { tools: [], ask: null },
   means: string[] = [],
   listedInputs = 0,
+  guidanceFor?: (matchedNames: ReadonlySet<string>) => string[],
 ) {
   const query = typeof input.query === "string" ? input.query : "";
   const limit = Math.min(Math.max(Number(input.limit) || FIND_DEFAULT, 1), FIND_MAX);
@@ -995,7 +1206,7 @@ function findTools(
   const withInput = new Set(matches.slice(0, listedInputs));
   const listedInput = (t: ToolDefinition) => (withInput.has(t) ? `\n  input: ${compactSchema(t.inputSchema)}` : "");
   if (ready.length > 0) {
-    const names = ready.map((t) => `- ${t.name}: ${cutText(t.description, 300)}${listedInput(t)}`);
+    const names = ready.map((t) => `- ${t.name}: ${cutText(t.description, 160)}${listedInput(t)}`);
     // A computer brain's harness may still list what it had when it started: `use_tool` runs these too.
     const them = ready.length > 1 ? "them" : "it";
     parts.push(
@@ -1003,12 +1214,24 @@ function findTools(
     );
   }
   if (more.length > 0) {
-    const lines = more.map((t) =>
-      listed.has(t)
-        ? `- ${t.name} (already in your tool list: call it directly): ${cutText(t.description, 300)}${listedInput(t)}`
-        : `- ${t.name}${sensitive(t) ? " (asks a person's approval; its input includes why)" : ""}: ${cutText(t.description, 300)}\n  input: ${compactSchema(t.inputSchema)}`,
-    );
+    let deferredSchemas = 0;
+    const lines = more.map((t) => {
+      if (listed.has(t)) {
+        return `- ${t.name} (already in your tool list: call it directly): ${cutText(t.description, 140)}${listedInput(t)}`;
+      }
+      const approval = sensitive(t) ? " (asks a person's approval; its input includes why)" : "";
+      const inline = deferredSchemas++ < FIND_SCHEMA_TOP;
+      const sig = paramSignature(t.inputSchema);
+      return inline
+        ? `- ${t.name}${approval}: ${cutText(t.description, 140)}\n  input: ${compactSchema(t.inputSchema)}`
+        : `- ${t.name}${approval}: ${cutText(t.description, 100)}${sig === "()" ? "" : ` ${sig}`}`;
+    });
     parts.push(`${label} tools for "${query}" (call one with ${useName}):\n${lines.join("\n")}`);
+    if (guidanceFor) {
+      const matchedNames = new Set(more.filter((t) => !listed.has(t)).map((t) => t.name));
+      const rules = matchedNames.size > 0 ? guidanceFor(matchedNames) : [];
+      if (rules.length > 0) parts.push(`Guidance for these tools:\n${rules.join("\n")}`);
+    }
   }
   parts.push(...notAllowedParts(notAllowed, blocked.ask), ...notes);
   if (general) parts.push(general);
@@ -1118,39 +1341,24 @@ export function turnMeans(names: ReadonlySet<string>, teammates: string[] = [], 
     out.push(`the web, with Firecrawl built in (nothing to install or connect): ${ways.join(", ")}`);
   } else if (names.has("web_search"))
     out.push("the web: `web_search` to search it, `web_fetch` to read any public page");
-  if (names.has("place_search"))
-    out.push("places: `place_search` for shops, restaurants and the like in an area, with ratings, photos and a map");
-  if (names.has("people_search"))
-    out.push("companies and people: `people_search` for leads, who owns a company and how to reach it");
+  if (names.has("place_search")) out.push("places (`place_search`): local businesses, ratings, map");
+  if (names.has("people_search")) out.push("companies/people (`people_search`): leads and contacts");
   if (names.has("browser_open") || names.has("browser_do"))
-    out.push(
-      "your browser (`browser_*`): any website or web app, search engines included, used as a person would, signed in to their account with their help (a service with no connector but a web version)",
-    );
+    out.push("your browser (`browser_*`): websites and web apps (a service with no connector but a web version)");
   if (names.has("person_browser_do"))
-    out.push(
-      "the person's own Chrome beside their DougBot panel (`person_browser_*`): the page in front of them and the sites they are signed in to, for what they ask you to do there",
-    );
-  if (names.has("run_code")) out.push("your computer's terminal (`run_code`): commands, scripts, files");
-  if (names.has("vault_list"))
-    out.push(
-      "the Vault (`vault_list`): logins, keys and contact details people saved for you, used without ever seeing a password or a key",
-    );
-  if (names.has("find_tools")) out.push("the tool directory (`find_tools`): tools for apps and services");
-  if (names.has("search_context"))
-    out.push("the workspace (`search_context`): memory, past messages and steps, who holds which login");
+    out.push("the person's Chrome (`person_browser_*`): their open tab and signed-in sites");
+  if (names.has("run_code")) out.push("terminal (`run_code`): commands, scripts, files");
+  if (names.has("vault_list")) out.push("Vault (`vault_list`): saved logins, keys and contacts");
+  if (names.has("find_tools")) out.push("tool directory (`find_tools`): apps and services");
+  if (names.has("search_context")) out.push("workspace (`search_context`): memory, past messages and logins");
   const handOver = HAND_OVER_TOOLS.filter((t) => names.has(t));
   if (handOver.length > 0)
     out.push(
       `hand a person a step only they can do (sign in, scan a QR code, a code, a captcha, approve, a key) with ${handOver.map((t) => `\`${t}\``).join(", ")}, then go on`,
     );
   if (names.has("request_connection"))
-    out.push(
-      "an app or service the workspace hasn't connected (`request_connection`): a Connect card, and you go on with the task by yourself once it's connected, never 'I don't have access'",
-    );
-  if (names.has("request_signature"))
-    out.push(
-      "a file the person has to sign (`request_signature`): they draw it on a Sign card and you go on with the signed PDF",
-    );
+    out.push("unconnected app (`request_connection`): Connect card, then resume automatically");
+  if (names.has("request_signature")) out.push("signature (`request_signature`): Sign card to collect a signed PDF");
   if (reachesTeammates(names))
     out.push(
       `${personal ? "your fellow agents" : "teammates"} (\`ask_agent\`, \`tell_agent\`)${teammates.length > 0 ? `: ${teammates.join("; ")}` : ": the ones whose role covers it"}`,

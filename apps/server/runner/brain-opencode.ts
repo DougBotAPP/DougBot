@@ -91,6 +91,7 @@ export interface OpencodeBrainTurnRequest {
   session: { id: string; resume: boolean };
   cwd?: string;
   model?: string;
+  effort?: string;
   system: string;
   prompt: string;
   mcp: { token: string; url?: string; tools?: string };
@@ -181,6 +182,7 @@ export function opencodeConfig(input: {
   freeTier?: boolean;
 }): string {
   return JSON.stringify({
+    agent: { title: { disable: true } },
     permission: input.chat ? OPENCODE_CHAT_PERMISSION : opencodePermissions(input.profile),
     ...(input.model ? { model: input.model, small_model: input.model } : {}),
     share: "disabled",
@@ -513,6 +515,8 @@ export interface OpencodeTurnInput {
   sessionId: string;
   cwd: string;
   model?: string;
+  /** Optional reasoning effort ("low" | "medium" | "high" | "max") forwarded via ACP `thought_level` when advertised. */
+  effort?: string;
   system: string;
   prompt: string;
   mcp: { token: string; url?: string };
@@ -950,14 +954,42 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
       s.sessionId = str(opened?.sessionId) || null;
       if (!s.sessionId) throw new Error("OpenCode didn't start a session");
     }
-    if (model && s.sessionId && !s.stopping) {
-      const options = Array.isArray(opened?.configOptions) ? opened.configOptions.filter(isRecord) : [];
-      if (str(options.find((o) => o.id === "model")?.currentValue) !== model) {
-        await setup(
-          conn.request("session/set_config_option", { sessionId: s.sessionId, configId: "model", value: model }),
+    if (s.sessionId && !s.stopping) {
+      let options = Array.isArray(opened?.configOptions) ? opened.configOptions.filter(isRecord) : [];
+      if (model && str(options.find((o) => o.id === "model")?.currentValue) !== model) {
+        const updated = await setup(
+          conn.request<Record<string, unknown> | null>("session/set_config_option", {
+            sessionId: s.sessionId,
+            configId: "model",
+            value: model,
+          }),
         ).catch((err: unknown) => {
           throw new Error(`OpenCode here doesn't offer ${model}: ${acpProblem(err).message}`);
         });
+        if (Array.isArray(updated?.configOptions)) options = updated.configOptions.filter(isRecord);
+      }
+      if (input.effort) {
+        const effortOpt = options.find(
+          (o) =>
+            o.category === "thought_level" ||
+            o.id === "thought_level" ||
+            o.id === "reasoning_effort" ||
+            o.id === "variant",
+        );
+        const optId = effortOpt ? str(effortOpt.id) : "";
+        const advertised = Array.isArray(effortOpt?.options)
+          ? effortOpt.options.map((v) => (isRecord(v) ? str(v.value) || str(v.id) : str(v))).filter(Boolean)
+          : [];
+        const supported = advertised.length === 0 || advertised.includes(input.effort);
+        if (optId && supported && str(effortOpt?.currentValue) !== input.effort) {
+          await setup(
+            conn.request("session/set_config_option", {
+              sessionId: s.sessionId,
+              configId: optId,
+              value: input.effort,
+            }),
+          ).catch(() => {});
+        }
       }
     }
 
@@ -1137,6 +1169,7 @@ export async function handleOpencodeBrainTurn(
       sessionId: req.session.id,
       cwd,
       ...(typeof req.model === "string" && req.model ? { model: req.model } : {}),
+      ...(typeof req.effort === "string" && req.effort ? { effort: req.effort } : {}),
       system: typeof req.system === "string" ? req.system : "",
       prompt: typeof req.prompt === "string" ? req.prompt : "",
       mcp: { token: req.mcp.token, ...(typeof req.mcp.url === "string" && req.mcp.url ? { url: req.mcp.url } : {}) },

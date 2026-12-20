@@ -63,7 +63,7 @@ const VERSIONS = ["1", "2"] as const;
 test("the turn's config: each profile's rules allow or deny, never ask; the chat lock; the model, the key, the free tier", () => {
   const work = JSON.parse(opencodeConfig({ profile: "work" }));
   expect(work.permission).toEqual({ "*": "allow", external_directory: "deny", question: "deny", execute: "deny" });
-  expect(work).toMatchObject({ share: "disabled", autoupdate: false });
+  expect(work).toMatchObject({ share: "disabled", autoupdate: false, agent: { title: { disable: true } } });
   // Our bridge goes with the session, never in the config.
   expect(work.mcp).toBeUndefined();
   expect(work.model).toBeUndefined();

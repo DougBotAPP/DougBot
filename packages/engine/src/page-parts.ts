@@ -279,8 +279,8 @@ export function pagePart(o: { url: string; text: string; headings: PageHeading[]
   let lastLine = -2;
   for (const i of hits) {
     if (shown >= FIND_HITS) break;
-    const from = Math.max(0, i - 1);
-    const to = Math.min(total - 1, i + 1);
+    const from = Math.max(0, i - 3);
+    const to = Math.min(total - 1, i + 4);
     const heading = under(o.headings, i + 1);
     const rows: string[] = [];
     for (let j = Math.max(from, lastLine + 1); j <= to; j++) {
