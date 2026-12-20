@@ -88,6 +88,7 @@ const QUERY_SYNONYMS: Record<string, readonly string[]> = {
   mensagem: ["message", "chat"],
   conversa: ["conversation", "message", "chat", "thread"],
   canal: ["channel"],
+  grupo: ["group", "conversation", "chat"],
   comentario: ["comment"],
   comentar: ["comment"],
   responder: ["reply", "send"],
