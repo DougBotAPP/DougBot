@@ -130,6 +130,7 @@ export interface PointerLiveSession {
 }
 
 export interface PointerVoiceStart {
+  machineId?: string;
   session: LiveSessionStart;
   channelId: string;
 }

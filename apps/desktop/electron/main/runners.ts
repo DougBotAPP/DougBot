@@ -557,6 +557,18 @@ export class Runners {
     return (data as { stopped?: unknown } | null)?.stopped === true;
   }
 
+  // Never infer a different computer from the agent's default or the last-used home.
+  voiceMachine(server: string, orgId: string) {
+    const ids = new Set<string>();
+    for (const runner of this.map.values()) {
+      if (!runner.child || !runner.asks) continue;
+      const config = readConfig(runner.dir);
+      if (config?.server === server && config.orgId === orgId && typeof config.machineId === "string")
+        ids.add(config.machineId);
+    }
+    return ids.size === 1 ? [...ids][0] : undefined;
+  }
+
   voiceHome(server: string, org: string, machineId: string) {
     const matches = [...this.map.values()].filter((r) => {
       if (!r.child || !r.asks) return false;

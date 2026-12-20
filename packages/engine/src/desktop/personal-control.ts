@@ -44,12 +44,18 @@ export function interactivePerson(ctx: ToolContext): Promise<string | null> {
           eq(agentRuns.agentId, ctx.agentId),
           eq(agentRuns.channelId, ctx.channelId),
           eq(agentRuns.background, false),
+          ctx.personalControl ? isNull(agentRuns.workId) : undefined,
           eq(messages.id, ctx.triggerMessageId),
           eq(messages.channelId, agentRuns.channelId),
         ),
       );
     if (!trigger?.person || !ownTyped(trigger)) return null;
     const { person, meta } = trigger;
+    if (
+      ctx.personalControl &&
+      (meta.via !== "call" || meta.personalControl !== true || meta.controlMachineId !== ctx.personalControl.machineId)
+    )
+      return null;
     if (meta.background || meta.routineBrief || meta.callSummary || meta.liveRoomId) return null;
     if (meta.via === "call" || meta.liveSessionId !== undefined) {
       const sessionId = meta.liveSessionId;

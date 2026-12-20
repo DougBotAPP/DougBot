@@ -62,6 +62,7 @@ export async function machineDesktopUseStatus(
   hub: Pick<MachineCaller, "status"> | undefined,
   orgId: string,
   machineId: string | null,
+  ownerUserId?: string,
 ): Promise<AgentDesktopUseStatus> {
   const none = (
     code: DesktopUseUnavailable,
@@ -79,6 +80,8 @@ export async function machineDesktopUseStatus(
   if (!machineId || !hub) return none("no_machine");
   const status = await hub.status(machineId);
   if (!status || status.id !== machineId || status.orgId !== orgId) return none("machine_removed", machineId);
+  if (ownerUserId && status.pairedByUserId !== undefined && status.pairedByUserId !== ownerUserId)
+    return none("not_ready", machineId);
   const mac = status.os === "darwin";
   if (
     mac &&

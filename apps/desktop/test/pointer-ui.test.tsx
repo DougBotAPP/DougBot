@@ -929,13 +929,16 @@ describe("Pointer overlay", () => {
               await until(() => document.querySelector(".pt-automatic button"));
             }
             expect(targetRequests).toEqual(exit === "button" ? [false] : [false, true]);
-            expect(get(".pt-dock .pt-live__lines").textContent).toBe("Compare");
-            expect(
-              container.querySelector(".pt-live__caption, .pt-live__focus, .pt-live [aria-label=Apontar]"),
-            ).toBeNull();
-            expect(get(".pt-live__face").getAttribute("aria-description")).toContain("setas");
+            const lines = host.platform === "mac" ? ".pt-dock .pt-live__lines" : ".pt-live__lines";
+            expect(get(lines).textContent).toContain("Compare");
+            if (host.platform === "mac") {
+              expect(
+                container.querySelector(".pt-live__caption, .pt-live__focus, .pt-live [aria-label=Apontar]"),
+              ).toBeNull();
+              expect(get(".pt-live__face").getAttribute("aria-description")).toContain("setas");
+            }
             await act(async () => emit?.({ type: "session.input_transcript.delta", delta: " os arquivos" }));
-            expect(get(".pt-dock .pt-live__lines").textContent).toBe("Compare os arquivos");
+            expect(get(lines).textContent).toContain("Compare os arquivos");
             if (exit === "unpinned") {
               expect(apps).toEqual([""]);
               expect(get(".pt-automatic button").textContent).toBe("Parar automático");
@@ -1048,7 +1051,8 @@ describe("Pointer overlay", () => {
             expect(stops).toBe(1);
           },
           (host) => {
-            if (exit === "unpinned") host.pointerHit = async () => null;
+            // On a Mac the shortcut follows the whole desktop even over VS Code.
+            if (exit === "disconnect" || exit === "escape") Object.assign(host, { platform: "windows" });
             const getTargets = host.pointerTargets.bind(host);
             host.pointerTargets = async (automatic = false) => {
               targetRequests.push(automatic);

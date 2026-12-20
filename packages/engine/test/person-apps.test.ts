@@ -5,6 +5,7 @@ import {
   actArgs,
   appsText,
   createApprovalGrantToolSource,
+  createDesktopToolSource,
   createPersonAppsToolSource,
   DESKTOP_SCOPE,
   decideApproval,
@@ -37,6 +38,7 @@ import {
   localDesktopCommand,
   spokenDesktopCommand,
 } from "../src/desktop/spoken-control";
+import { bridgeToolsFor, invokeToolForRun } from "../src/run-tools";
 import { fakeHub } from "./desktop-fixtures";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
@@ -68,11 +70,17 @@ const why = "Ana asked to edit the report in Mail, one action at a time.";
 async function appsSetup(opts?: {
   toolsOnDemand?: boolean;
   vectors?: boolean;
+  visual?: boolean;
+  reply?: NonNullable<Parameters<typeof setup>[0]>["reply"];
   enabled?: boolean;
   os?: string;
   onOtherSource?: () => void;
 }) {
   const holder: { hub?: MachineCaller } = {};
+  const hub: MachineCaller = {
+    status: (id) => (holder.hub as MachineCaller).status(id),
+    call: (id, request, o) => (holder.hub as MachineCaller).call(id, request, o),
+  };
   const source = createPersonAppsToolSource({
     enabled: opts?.enabled ?? true,
     guide: createAppGuide({
@@ -81,14 +89,10 @@ async function appsSetup(opts?: {
         throw new Error("offline");
       },
     }),
-    machines: {
-      hub: {
-        status: (id) => (holder.hub as MachineCaller).status(id),
-        call: (id, request, o) => (holder.hub as MachineCaller).call(id, request, o),
-      },
-    },
+    machines: { hub },
   });
   const toolSources = [source, createApprovalGrantToolSource({ pubsub: createMemoryPubSub() })];
+  if (opts?.visual) toolSources.push(createDesktopToolSource({ machines: { hub } }));
   if (opts?.onOtherSource)
     toolSources.push({
       name: "apps",
@@ -99,6 +103,7 @@ async function appsSetup(opts?: {
     });
   f = await setup({
     toolSources,
+    reply: opts?.reply,
     toolsOnDemand: opts?.toolsOnDemand,
     embeddings: opts?.vectors ? { kinds: ["context_item"] } : false,
   });
@@ -114,6 +119,13 @@ async function appsSetup(opts?: {
     access: { folders: [], tools: { claude: false, codex: false, commands: false } },
     executors: { apps: { available: true, code: "apps_opted_in" } },
   };
+  if (opts?.visual)
+    fake.s.status = {
+      ...fake.s.status,
+      pairedByUserId: f.owner.id,
+      access: { folders: [], tools: { claude: false, codex: false, commands: false, desktop: true } },
+      executors: { ...fake.s.status.executors, desktopUse: { available: true } },
+    };
   fake.s.respond = (r) =>
     r.op === "apps.run"
       ? r.command === "snapshot" || r.command === "find"
@@ -605,28 +617,158 @@ test("the local shortcut never uses pins, a relay's suggestion or a different pe
   expect(apps.runs()).toEqual([]);
 });
 
-test("Control tasks only offer personal app tools, including with on-demand discovery", async () => {
-  await appsSetup({ toolsOnDemand: true });
+const controlReply = (_req: unknown, n: number) =>
+  n === 1
+    ? { chunks: [], toolUses: [{ name: "desktop_do", input: { steps: [{ do: "press", key: "tab" }], why } }] }
+    : { chunks: ["Feito."] };
+
+async function postControl(controlMachineId?: string) {
   const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
   const liveSessionId = crypto.randomUUID();
-  await f.db
-    .insert(schema.liveVoiceSessions)
-    .values({
-      id: liveSessionId,
-      orgId: f.org.id,
-      userId: f.owner.id,
-      agentId: f.agent.id,
-      channelId: dm.id,
-      kind: "agent",
-      voice: "fake",
-    });
-  await postPersonMessage(f, f.owner.id, f.org.id, dm.id, {
-    body: "Abra o Mail e veja o último email",
-    meta: { via: "call", liveSessionId, personalControl: true },
+  await f.db.insert(schema.liveVoiceSessions).values({
+    id: liveSessionId,
+    orgId: f.org.id,
+    userId: f.owner.id,
+    agentId: f.agent.id,
+    channelId: dm.id,
+    kind: "agent",
+    voice: "fake",
   });
+  const message = await postPersonMessage(f, f.owner.id, f.org.id, dm.id, {
+    body: "Abra o Mail e veja o último email",
+    meta: { via: "call", liveSessionId, personalControl: true, controlMachineId },
+  });
+  const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, message.id));
+  if (!run) throw new Error("Missing voice run");
+  return { liveSessionId, id: { orgId: f.org.id, agentId: f.agent.id, runId: run.id, machineId: crypto.randomUUID() } };
+}
+
+test("unbound Control keeps personal apps but cannot select a screen even by name", async () => {
+  const apps = await appsSetup({ toolsOnDemand: true, visual: true });
+  const { id } = await postControl();
+  const result = await invokeToolForRun(f.jobDeps, id, {
+    id: "read",
+    name: "desktop_read",
+    input: { computer: apps.machineId },
+  });
+  expect(result.result.isError).toBe(true);
+  expect(apps.calls).toEqual([]);
   await drainOutbox(f.db, f.handlers);
   expect(f.provider.calls[0]?.request.tools?.map((t) => t.name).sort()).toEqual(["apps_act", "apps_list", "apps_read"]);
   expect(JSON.stringify(f.provider.calls[0]?.request.system)).toContain("Control mode");
+});
+
+test("voice Control pins visual and native calls through the executor, bridge and approval resume", async () => {
+  let visits = 0;
+  const apps = await appsSetup({
+    toolsOnDemand: true,
+    visual: true,
+    onOtherSource: () => visits++,
+    reply: controlReply,
+  });
+  const { id } = await postControl(apps.machineId);
+  const names = ["apps_act", "apps_list", "apps_read", "desktop_do", "desktop_read", "desktop_screenshot"];
+  expect((await bridgeToolsFor(f.jobDeps, id)).map((t) => t.name).sort()).toEqual(names);
+  const call = (name: string, input = {}) => invokeToolForRun(f.jobDeps, id, { id: crypto.randomUUID(), name, input });
+  for (const name of ["apps_list", "desktop_read", "desktop_screenshot"])
+    expect((await call(name)).result.isError).toBeFalsy();
+  expect(apps.calls.map((c) => c.op)).toEqual(["apps.run", "desktop.look", "desktop.capture", "write"]);
+  for (const name of [
+    "desktop_read",
+    "desktop_do",
+    "desktop_screenshot",
+    "apps_read",
+    "apps_act",
+    "find_tools",
+    "decide_approvals",
+  ])
+    expect((await call(name, { computer: "Other Mac" })).result.isError).toBe(true);
+  expect(apps.calls).toHaveLength(4);
+  await drainOutbox(f.db, f.handlers);
+  expect(f.provider.calls[0]?.request.tools?.map((t) => t.name).sort()).toEqual(names);
+  const [card] = await f.db.select().from(schema.approvals).where(eq(schema.approvals.runId, id.runId));
+  expect(card).toMatchObject({
+    params: { personalMachineId: apps.machineId },
+    approvers: { userIds: [f.owner.id], personal: true, required: true },
+  });
+  expect(apps.calls.some((c) => c.op === "desktop.act")).toBe(false);
+  if (!card) throw new Error("Missing owner approval");
+  await approve(card.id);
+  await drainOutbox(f.db, f.handlers);
+  expect(apps.calls.filter((c) => c.op === "desktop.act")).toHaveLength(1);
+  expect(visits).toBe(0);
+});
+
+test("Control never routes a personal screen request to the agent's available Linux desktop", async () => {
+  const mac = await appsSetup({ visual: true });
+  const linux = await pairMachine(f, f.owner.id, f.org.id, { name: "Linux", os: "linux" });
+  await f.db.update(schema.agents).set({ machineId: linux.machineId }).where(eq(schema.agents.id, f.agent.id));
+  const box = fakeHub({ machineId: linux.machineId, orgId: f.org.id });
+  const hubFor = (id: string) => (id === mac.machineId ? mac.hub : box.hub);
+  mac.holder.hub = {
+    status: (id) => hubFor(id).status(id),
+    call: (id, request, options) => hubFor(id).call(id, request, options),
+  };
+  const { id } = await postControl(mac.machineId);
+  const read = (input: { computer?: string }) =>
+    invokeToolForRun(f.jobDeps, id, { id: crypto.randomUUID(), name: "desktop_read", input });
+  expect((await read({})).result.isError).toBeFalsy();
+  expect((await read({ computer: linux.machineId })).result.isError).toBe(true);
+  mac.s.status = { ...mac.s.status, online: false };
+  expect((await read({})).result.isError).toBe(true);
+  expect(mac.calls.map((c) => c.op)).toEqual(["desktop.look"]);
+  expect(box.calls).toEqual([]);
+});
+
+test.each([crypto.randomUUID(), "invalid"])("Control never falls back from an unavailable pin %s", async (wrong) => {
+  const apps = await appsSetup({ visual: true });
+  const { id } = await postControl(wrong);
+  expect(await bridgeToolsFor(f.jobDeps, id)).toEqual([]);
+  expect((await invokeToolForRun(f.jobDeps, id, { id: "list", name: "apps_list", input: {} })).result.isError).toBe(
+    true,
+  );
+  expect(apps.calls).toEqual([]);
+});
+
+test("Control denies non-Mac, workspace, unowned and ended targets without fallback", async () => {
+  const apps = await appsSetup({ visual: true, reply: controlReply });
+  const { id, liveSessionId } = await postControl(apps.machineId);
+  const opted = apps.s.status;
+  for (const patch of [
+    { os: "linux" },
+    { pairedByUserId: crypto.randomUUID() },
+    { kind: "managed" },
+    { online: false },
+  ]) {
+    apps.s.status = { ...opted, ...patch };
+    expect(await bridgeToolsFor(f.jobDeps, id)).toEqual([]);
+  }
+  apps.s.status = {
+    ...opted,
+    access: { folders: [], tools: { claude: false, codex: false, commands: true, desktop: false } },
+  };
+  expect((await bridgeToolsFor(f.jobDeps, id)).map((t) => t.name).sort()).toEqual([
+    "apps_act",
+    "apps_list",
+    "apps_read",
+  ]);
+  apps.s.status = opted;
+  const workspace = async (belongsToWorkspace: boolean) =>
+    f.db.update(schema.machines).set({ belongsToWorkspace }).where(eq(schema.machines.id, apps.machineId));
+  await workspace(true);
+  expect(await bridgeToolsFor(f.jobDeps, id)).toEqual([]);
+  await workspace(false);
+  await drainOutbox(f.db, f.handlers);
+  const [card] = await f.db.select().from(schema.approvals).where(eq(schema.approvals.runId, id.runId));
+  if (!card) throw new Error("Missing owner approval");
+  await approve(card.id);
+  await f.db
+    .update(schema.liveVoiceSessions)
+    .set({ endedAt: new Date() })
+    .where(eq(schema.liveVoiceSessions.id, liveSessionId));
+  expect(await bridgeToolsFor(f.jobDeps, id)).toEqual([]);
+  await drainOutbox(f.db, f.handlers);
+  expect(apps.calls).toEqual([]);
 });
 
 test("on-demand voice points load the granted desktop group even if the judge would select nothing", async () => {

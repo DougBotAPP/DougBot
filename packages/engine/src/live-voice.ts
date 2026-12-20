@@ -846,7 +846,7 @@ interface Watch {
   socket: SidebandSocket | null;
   seconds: number | null;
   timers: ReturnType<typeof setTimeout>[];
-  setScreen?: (screen: ScreenRef | null, focusApp?: string) => void;
+  setScreen?: (screen: ScreenRef | null, focusApp?: string, privateCall?: boolean) => void;
   command?: (requestId: string, app: string, text: string) => Promise<void>;
   /** Runs once when the session ends (a call with one agent: its summary). */
   onEnd?: () => Promise<void>;
@@ -1761,7 +1761,7 @@ export async function setLiveSessionScreen(
     delete screen.surroundingText;
     for (const pin of screen.items ?? []) delete pin.surroundingText;
   }
-  watch.setScreen(screen, focusApp);
+  watch.setScreen(screen, focusApp, privateCall);
   return privateCall && focusApp ? agentId : undefined;
 }
 
@@ -3251,6 +3251,7 @@ export function agentCall(
   house?: {
     pointer?: boolean;
     desktopSubmitted: (id: string, replaced?: boolean) => void;
+    localAnswer?: (answer: string) => void;
     clarifyCommand: () => void;
     reviewSite?: (text: string, app: string) => void;
   },
@@ -3260,6 +3261,9 @@ export function agentCall(
   let selectionRevision = 0;
   let speechRevision = 0;
   let macControlEnabled = false;
+  let controlMachineId: string | undefined;
+  let localTurn = 0;
+  const controlMeta = () => ({ personalControl: true, ...(controlMachineId ? { controlMachineId } : {}) });
   let macControlTurn = -1;
   // A launch or a task spanning windows makes the initial pin stale.
   // Never send a subsequent "click it" to that old app.
@@ -3498,7 +3502,7 @@ export function agentCall(
     const posted = await deps.postMessage(brain.userId, brain.orgId, brain.channelId, askThatFits(ask), {
       via: "call",
       liveSessionId: sessionId,
-      ...(personal ? { personalControl: true } : {}),
+      ...(personal ? controlMeta() : {}),
       ...(pinned && pinned === screen ? { screen: pinned } : {}),
     });
     deps.wakeWorkers?.();
@@ -3518,7 +3522,7 @@ export function agentCall(
 
   const commands = new Map<string, { app: string; text: string; posted: Promise<void> }>();
   return {
-    async command(requestId: string, app: string, text: string) {
+    async command(requestId: string, app: string, text: string, localSpeech = false) {
       const personal = !!house?.pointer && macControlEnabled && app === (focus ?? MAC_DESKTOP);
       if (!deps.postMessage || (!personal && (!focus || focus !== app)) || screen)
         throw new ConflictError("Pin the application first");
@@ -3532,7 +3536,7 @@ export function agentCall(
       const task = personal && (!action || action.app !== app);
       if (
         !text.trim() ||
-        text.length > 200 ||
+        text.length > (personal && localSpeech ? 2000 : 200) ||
         (personal && requestedMacDestination(text)) ||
         (!task && (!action || action.app !== app)) ||
         declinedDesktopAction(text) ||
@@ -3544,15 +3548,27 @@ export function agentCall(
         spokenTrigger = undefined;
       }
       if (task) changedWindow = true;
+      const revision = ++localTurn;
+      const requestedAt = new Date(Date.now() - 1000);
       const posted = deps
         .postMessage(brain.userId, brain.orgId, brain.channelId, text, {
           via: "call",
           liveSessionId: sessionId,
-          ...(task
-            ? { personalControl: true }
-            : { desktopUtterance: true, desktopRequestId: requestId, desktopFocus: app }),
+          ...(task ? controlMeta() : { desktopUtterance: true, desktopRequestId: requestId, desktopFocus: app }),
         })
-        .then(() => deps.wakeWorkers?.());
+        .then(({ id }) => {
+          deps.wakeWorkers?.();
+          if (task && localSpeech) {
+            add("person", text);
+            if (/[?？]$/u.test(text))
+              void agentAnswer(deps, brain, id, requestedAt, () => {})
+                .then((answer) => {
+                  if (answer && watching.has(sessionId) && macControlEnabled && revision === localTurn)
+                    house?.localAnswer?.(spokenDelegationReply(answer));
+                })
+                .catch(() => {});
+          }
+        });
       commands.set(requestId, { app, text, posted });
       lastActivity = Date.now();
       return posted;
@@ -3577,7 +3593,14 @@ export function agentCall(
       spokenTrigger = undefined;
       return focus;
     },
-    enableMacControl(app: unknown) {
+    acceptsLocalMac() {
+      return !!house?.pointer && macControlEnabled && !focus && !screen;
+    },
+    enableMacControl(app: unknown, machineId?: unknown) {
+      localTurn++;
+      const next = typeof machineId === "string" && UUID_RE.test(machineId) ? machineId : undefined;
+      if (macControlEnabled && controlMachineId !== next) selectionRevision++;
+      controlMachineId = next;
       macControlEnabled = !screen && (focus ? app === focus : app === MAC_DESKTOP);
     },
     setScreen(next: ScreenRef | null, focusApp?: string) {
@@ -3592,6 +3615,7 @@ export function agentCall(
       screen = next;
     },
     localActivity: () => {
+      localTurn++;
       lastActivity = Date.now();
     },
     idleFor: () => Date.now() - lastActivity,
@@ -4190,6 +4214,9 @@ export function openHouseRelay(
   const call = brain
     ? agentCall(deps, id, brain, (event, role) => session.command(event, role), {
         pointer: setup.pointer,
+        localAnswer: (answer) => {
+          if (!ended && desktopListening && !session.muted()) session.converse(answer);
+        },
         reviewSite: (text, app) => {
           if (!ended && !session.muted())
             client.text(JSON.stringify({ type: "session.pointer.site", delta: text, app }));
@@ -4206,6 +4233,7 @@ export function openHouseRelay(
   // Replayed starts in handled audio must never arm the desktop again, even for a different control.
   let pinned: string | undefined;
   let desktopListening = false;
+  let privateControl = false;
   let previousLocalTurn = false;
   const feedback = pointerFeedback(!!setup.language?.startsWith("pt"));
   let clocked = false;
@@ -4301,7 +4329,8 @@ export function openHouseRelay(
           return;
         }
         if (call && event.type === "session.started") {
-          watch.setScreen = (screen, app) => {
+          watch.setScreen = (screen, app, privateCall) => {
+            privateControl = privateCall === true;
             points?.reset();
             listening = false;
             desktopListening = false;
@@ -4375,20 +4404,59 @@ export function openHouseRelay(
   // is told of them: the microphone's mute and unmute go to it too, never to the model (docs/adr/doug-0135-doug-wallet.md
   // §8.2).
   const relayed = !house.apiKey;
-  const command = (c: { type?: unknown; content?: unknown }) => {
+  const command = (c: { type?: unknown; content?: unknown; machineId?: unknown }) => {
     flushAudio();
     if (pointer && c.type === "session.pointer.browser") {
-      call?.enableMacControl(c.content);
+      call?.enableMacControl(privateControl ? c.content : undefined, c.machineId);
       return;
     }
     if (pointer && c.type === "session.pointer.local") {
-      desktopListening = !!pinned && c.content === pinned && !session.muted();
+      call?.localActivity();
+      desktopListening =
+        !session.muted() &&
+        ((!!pinned && c.content === pinned) || (c.content === MAC_DESKTOP && call?.acceptsLocalMac() === true));
       feedback.quiet();
       if (desktopListening) previousLocalTurn = true;
       points?.reset();
       delayed = listening = firstPin = pristine = false;
       client.text(JSON.stringify({ type: "session.pointer.local", active: desktopListening }));
       return;
+    }
+    if (
+      pointer &&
+      desktopListening &&
+      !pinned &&
+      call?.acceptsLocalMac() &&
+      !session.muted() &&
+      typeof c.content === "string"
+    ) {
+      if (c.type === "session.pointer.activity") {
+        call.localActivity();
+        return;
+      }
+      if (c.type === "session.pointer.utterance") {
+        const words = c.content.trim();
+        if (!words || words.length > 2000 || requestedMacDestination(words)) return;
+        call.localActivity();
+        if (declinedDesktopAction(words) || ambiguousDesktopAction(words)) {
+          client.text(JSON.stringify({ type: "session.command.ambiguous" }));
+          return;
+        }
+        // Only the locally transcribed user turn can become a task. The voice
+        // model may chat here, but any tool proposal it sends is discarded.
+        if (
+          /^(?:oi|olá|obrigad[oa]|valeu|tudo bem|bom dia|boa tarde|boa noite|hi|hello|thanks|thank you|good morning)[.!?, ]*$/iu.test(
+            words,
+          )
+        ) {
+          session.converse(words);
+          return;
+        }
+        void call.command(Bun.randomUUIDv7(), MAC_DESKTOP, words, true).catch(() => {
+          if (!ended) client.text(JSON.stringify({ type: "session.command.ambiguous" }));
+        });
+        return;
+      }
     }
     if (pointer && desktopListening && pinned && !session.muted() && typeof c.content === "string") {
       if (c.type === "session.pointer.talk") {
@@ -4405,6 +4473,7 @@ export function openHouseRelay(
       }
     }
     if (c.type === "session.input_audio.mute") {
+      call?.localActivity();
       desktopListening = false;
       firstPin = pristine = false;
       listening = false;

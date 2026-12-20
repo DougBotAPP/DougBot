@@ -27,6 +27,7 @@ import {
 } from "./cli-session/tool-catalog";
 import { announceConsultationChange, consultationCardThread, consultationOrigin } from "./consultations";
 import { mergeStrategies, type StrategyView, strategiesOf } from "./context/strategy";
+import { voiceControl } from "./desktop/control-session";
 import { NotFoundError } from "./errors";
 import { type MemoryUpdate, publishChannelEvent, publishMessageCreated, takeStepWords } from "./events";
 import { type PendingFeedbackOffer, pendingFeedbackOfferOf } from "./feedback-offers";
@@ -764,11 +765,14 @@ async function locate(db: Database, id: BridgeIdentity): Promise<Located> {
       },
     };
   }
-  const [run] = await db
-    .select()
+  const [located] = await db
+    .select({ run: agentRuns, meta: messages.meta })
     .from(agentRuns)
+    .leftJoin(messages, and(eq(messages.orgId, agentRuns.orgId), eq(messages.id, agentRuns.triggerMessageId)))
     .where(and(eq(agentRuns.id, id.runId), eq(agentRuns.orgId, id.orgId), eq(agentRuns.agentId, id.agentId)));
-  if (!run) throw new NotFoundError("Run not found");
+  if (!located) throw new NotFoundError("Run not found");
+  const { run, meta } = located;
+  const control = run.trigger === "dm" ? voiceControl(meta) : undefined;
   return {
     run,
     ctx: {
@@ -780,6 +784,7 @@ async function locate(db: Database, id: BridgeIdentity): Promise<Located> {
       threadRootId: run.threadRootId,
       triggerMessageId: run.triggerMessageId,
       replyInThread: run.replyInThread,
+      ...(control ? { personalControl: control } : {}),
       ...(id.machineId ? { bridge: { machineId: id.machineId } } : {}),
       // Tools on demand (ADR 0043): the same list the run's turns see.
       loadedGroups: loadedGroupsOf(run.transcript),
@@ -805,6 +810,7 @@ export async function bridgeToolsFor(deps: RunToolsDeps, id: BridgeIdentity): Pr
   // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md §4): few direct tools and `tool_call`.
   if (!id.taskId && (await cliSessionOn(deps.db, id.orgId, id.agentId))) {
     const catalog = await allBridgeTools(deps, id, {});
+    if (catalog.personalControl) return catalog.tools;
     return catalogList(catalog.tools, catalog.deferred, catalog.answering);
   }
   return (await allBridgeTools(deps, id)).tools;
@@ -819,10 +825,19 @@ async function allBridgeTools(
   deps: RunToolsDeps,
   id: BridgeIdentity,
   catalog?: { queries?: string[]; names?: string[]; limit?: number },
-): Promise<{ tools: BrainTool[]; notes: string[]; why: Map<string, string>; deferred?: boolean; answering?: boolean }> {
+): Promise<{
+  tools: BrainTool[];
+  notes: string[];
+  why: Map<string, string>;
+  deferred?: boolean;
+  answering?: boolean;
+  personalControl?: boolean;
+}> {
   const nothing = { notes: [], why: new Map<string, string>() };
   if (!deps.tools) return { tools: [], ...nothing };
   const { ctx, run } = await locate(deps.db, id);
+  if (ctx.personalControl)
+    return { tools: (await deps.tools.granted(ctx)).map((t) => brainToolOf(t)), personalControl: true, ...nothing };
   const answering = !!catalog && (run?.transcript as { answerCatalog?: boolean } | null)?.answerCatalog === true;
   const asked = catalog?.queries || catalog?.names ? await deps.tools.reach(ctx, catalog) : null;
   const listing: ToolListing = {};
@@ -890,9 +905,11 @@ export async function invokeToolForRun(
 ): Promise<BridgeCallResult> {
   const tools = deps.tools;
   if (!tools) return { result: { content: "No tools are available in this run.", isError: true }, code: "tool.none" };
+  const { ctx, run } = await locate(deps.db, id);
   // A CLI session's discovery tools (docs/adr/doug-0068-agent-as-cli-session.md §4): `tool_call` is the inner call,
   // through this same path; search and describe read the run's own list.
   if (
+    !ctx.personalControl &&
     (call.name === SEND_MESSAGE || call.name === AWAIT_EVENT || call.name === EDIT_INSTRUCTIONS) &&
     !id.taskId &&
     (await cliSessionOn(deps.db, id.orgId, id.agentId))
@@ -913,7 +930,12 @@ export async function invokeToolForRun(
     if (!inner.ok) return { result: { content: inner.error, isError: true }, code: "tool.invalid_input" };
     return invokeToolForRun(deps, id, { id: call.id, name: inner.name, input: inner.input });
   }
-  if (DISCOVERY_TOOLS.has(call.name) && !id.taskId && (await cliSessionOn(deps.db, id.orgId, id.agentId))) {
+  if (
+    !ctx.personalControl &&
+    DISCOVERY_TOOLS.has(call.name) &&
+    !id.taskId &&
+    (await cliSessionOn(deps.db, id.orgId, id.agentId))
+  ) {
     const input = (call.input && typeof call.input === "object" ? call.input : {}) as Record<string, unknown>;
     if (call.name === CATALOG_CALL) {
       const inner = unwrapToolCall(input);
@@ -931,7 +953,6 @@ export async function invokeToolForRun(
     const read = describeTools(all, input, why);
     return { result: { content: JSON.stringify(read.length > 0 ? read : { found: [] }) } };
   }
-  const { ctx, run } = await locate(deps.db, id);
   const input = (
     call.input && typeof call.input === "object" && !Array.isArray(call.input) ? call.input : {}
   ) as Record<string, unknown>;

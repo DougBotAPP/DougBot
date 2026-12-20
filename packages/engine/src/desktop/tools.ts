@@ -7,6 +7,7 @@ import {
   type PubSub,
 } from "@dougbot/adapters";
 import { recordAudit } from "../audit";
+import { UUID } from "../authority";
 import { handedBackSince, markPageRead, requirePageRead, waitIfPersonInControl } from "../browser/handoff";
 import { agentFolderPath, MAX_PAGE_TEXT, MAX_PLAN_STEPS } from "../browser/tools";
 import { DESKTOP_SCOPE, DESKTOP_TOOL_INFO } from "../browser/types";
@@ -330,7 +331,13 @@ export function createDesktopToolSource(deps: DesktopToolDeps): ToolSource {
     const { computers } = await workspaceDevices(ctx.db, ctx.orgId);
     const { machineId } = status;
     const comp = computers.find((computer) => computer.id === machineId);
-    if (!comp || !isPersonalMac(comp) || comp.kind !== status.kind || !comp.pairedByUserId)
+    if (
+      !comp ||
+      (ctx.personalControl && comp.belongsToWorkspace) ||
+      !isPersonalMac(comp) ||
+      comp.kind !== status.kind ||
+      !comp.pairedByUserId
+    )
       return { ok: false, text: OWNER_ONLY };
     const person = await interactivePerson(ctx);
     if (comp.pairedByUserId !== person) return { ok: false, text: OWNER_ONLY };
@@ -382,7 +389,7 @@ export function createDesktopToolSource(deps: DesktopToolDeps): ToolSource {
     const { mac, status } = target;
     if (mac && name === "desktop_do" && !approvedControl(ctx, input, mac)) return { ok: false, text: OWNER_ONLY };
     const plan = mac && name === "desktop_do" ? { planId: crypto.randomUUID() } : {};
-    const remoteMachineId = strArg(input.computer) ? status.machineId : undefined;
+    const remoteMachineId = ctx.personalControl || strArg(input.computer) ? status.machineId : undefined;
     const caller = hub;
     const { machineId, machineName } = status;
     // The right hand's desktop is the seat's its run works in, a person's own or the shared one (ADR 0175).
@@ -563,7 +570,14 @@ export function createDesktopToolSource(deps: DesktopToolDeps): ToolSource {
   async function macFor(input: Record<string, unknown>, ctx: ToolContext) {
     const asked = strArg(input.computer);
     let status: AgentDesktopUseStatus;
-    if (asked) {
+    if (ctx.personalControl) {
+      const id = ctx.personalControl.machineId;
+      const person = await interactivePerson(ctx);
+      if (!person || !id || !UUID.test(id)) return { ok: false as const, message: OWNER_ONLY };
+      status = await machineDesktopUseStatus(hub, ctx.orgId, id, person);
+      if (!status.available || status.os !== "darwin" || (asked && asked !== id && asked !== status.machineName))
+        return { ok: false as const, message: OWNER_ONLY };
+    } else if (asked) {
       const target = await resolveMacTarget(ctx, asked);
       if (!target.ok) return { ok: false as const, message: target.text };
       status = await machineDesktopUseStatus(hub, ctx.orgId, target.computer.id);
@@ -728,19 +742,23 @@ export function createDesktopToolSource(deps: DesktopToolDeps): ToolSource {
 
   return {
     name: "desktop",
+    personalControlSource: true,
     async tools(ctx) {
       if (!hub) return [];
       // Most agents have no desktop: the cached grants decide before any lookup. Without them (its own, or
       // Run code's) the gateway keeps these from the agent, and `find_tools` names them as not allowed yet.
       const granted = await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId);
-      if (!definitions.some((t) => isAllowed(accessWithNeeds(granted, t).state))) return definitions;
+      if (!definitions.some((t) => isAllowed(accessWithNeeds(granted, t).state)))
+        return ctx.personalControl ? [] : definitions;
       const gate = await gateOf(ctx, granted);
       if ("refused" in gate) return [];
-      const own = await agentDesktopUseStatus(ctx.db, hub, ctx.orgId, ctx.agentId);
-      const macs = await ownedMacs(ctx);
+      const pinned = ctx.personalControl ? await macFor({}, ctx) : undefined;
+      if (pinned && !pinned.ok) return [];
+      const own = pinned ? pinned.status : await agentDesktopUseStatus(ctx.db, hub, ctx.orgId, ctx.agentId);
+      const macs = pinned ? [] : await ownedMacs(ctx);
       const ownIsMac = own.available && own.os === "darwin";
       if (!own.available && macs.length === 0) return [];
-      if (ownIsMac) {
+      if (!pinned && ownIsMac) {
         const owned = await verifyMacOwner(ctx, own);
         if (!owned.ok && macs.length === 0) return [];
       }

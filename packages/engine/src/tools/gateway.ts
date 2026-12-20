@@ -59,6 +59,7 @@ import {
   maskCatalogResult,
 } from "../data-catalog";
 import { provenReadOnly } from "../databases/guard";
+import { personalSurface } from "../desktop/control-session";
 import { errorNumber, isUnexpectedError, ToolOffError } from "../errors";
 import { cutMarked, cutText, pgSafeJson, pgSafeText } from "../format";
 import { mergeReposOfCall, recordMergeDone, reposOfGithubCall } from "../git/repos";
@@ -784,6 +785,7 @@ export function createToolGateway(deps: {
 
   async function listAllTools(ctx: ToolContext, listing?: ToolListing, sources = deps.sources) {
     const byName = new Map<string, ToolDefinition>();
+    if (ctx.personalControl) sources = sources.filter((s) => s.personalApps || s.personalControlSource);
     // Sources are independent reads: all run at once, and the merge below keeps their order.
     const [agent, lists] = await Promise.all([
       getAgentCached(ctx.db, ctx.orgId, ctx.agentId),
@@ -793,6 +795,7 @@ export function createToolGateway(deps: {
     for (const list of lists) {
       for (const tool of list) {
         if (!TOOL_NAME.test(tool.name)) continue;
+        if (ctx.personalControl && !personalSurface(tool)) continue;
         if (rightHand && RIGHT_HAND_NOT_OFFERED.has(tool.name)) continue;
         const current = byName.get(tool.name);
         // A connected MCP server must not shadow one of our own tools just
@@ -805,6 +808,7 @@ export function createToolGateway(deps: {
 
   /** What every source that can says after reading again what may be missing for a call of `names`. */
   async function reread(ctx: ToolContext, names: readonly string[]): Promise<ToolReload> {
+    if (ctx.personalControl) return { reloaded: false, problems: [] };
     const answers = await Promise.all(deps.sources.map((source) => source.reload?.(ctx, names)));
     return {
       reloaded: answers.some((a) => a?.reloaded),
@@ -1069,6 +1073,7 @@ export function createToolGateway(deps: {
    */
   async function list(ctx: ToolContext, listing?: ToolListing): Promise<ToolDefinition[]> {
     const tools = await granted(ctx, undefined, listing);
+    if (ctx.personalControl) return tools;
     return presentTools(tools, isSensitive, ctx.loadedGroups, undefined, listing?.deferred);
   }
 
@@ -1802,7 +1807,7 @@ export function createToolGateway(deps: {
       }
       // A search that names an app whose listing failed: listed again before it answers, or told why it has no tools.
       let appsNotes: string[] = [];
-      if (FIND_TOOLS.test(call.name) && !all.has(call.name)) {
+      if (!ctx.personalControl && FIND_TOOLS.test(call.name) && !all.has(call.name)) {
         const queries = [
           ...(typeof call.input?.query === "string" && call.input.query.trim() ? [call.input.query.trim()] : []),
           ...(Array.isArray(call.input?.queries)
@@ -1838,7 +1843,7 @@ export function createToolGateway(deps: {
           directoryTool = resolved.find;
         }
       };
-      if (!nativeVoice) await resolveNamed();
+      if (!nativeVoice && !ctx.personalControl) await resolveNamed();
       // A tool of a connector whose listing came back empty or failed: listed again now, and the call goes on.
       let missing = "";
       if (unknownInDirectory) {

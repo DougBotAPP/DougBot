@@ -38,6 +38,8 @@ export interface ToolContext {
   toolUseId?: string;
   controlLookup?: { machineId: string; button?: string; scroll?: boolean };
   directVoiceCommand?: boolean;
+  /** A voice Control task. An absent pin permits only existing native app selection. */
+  personalControl?: { machineId?: string };
   /** Aborted when a person cancels the run: long tools (running code) stop early. */
   signal?: AbortSignal;
   /**
@@ -293,6 +295,7 @@ export interface ToolListing {
 export interface ToolSource {
   readonly name: string;
   readonly personalApps?: true;
+  readonly personalControlSource?: true;
   tools(ctx: ToolContext, listing?: ToolListing): Promise<ToolDefinition[]>;
   /**
    * A call named none of the run's tools, by one of `names`: a source that may be missing it for now (a connection

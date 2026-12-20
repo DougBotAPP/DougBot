@@ -93,6 +93,11 @@ export function requestedMacApp(text: string): string | undefined {
   return macApps.get(name.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/ app$/u, ""));
 }
 
+/** Only built-in destinations, never arbitrary hostnames or URL paths. */
+export function localFavorite(url: string) {
+  return [...sites.values()].some((host) => url === `https://${host}/`);
+}
+
 export function requestedMacDestination(text: string): string | undefined {
   return requestedMacApp(text) ?? requestedSite(text);
 }

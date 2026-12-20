@@ -293,7 +293,7 @@ function PointerSession({
       setLaunch({ call, app: (selected.controlApp ?? selected.app ?? "").trim() });
       return;
     }
-    if (host.platform === "mac" && mode === "quick") {
+    if (host.platform === "mac") {
       setLaunch({ call, app: "" });
       return;
     }

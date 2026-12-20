@@ -1142,9 +1142,12 @@ describe("a house voice session", () => {
     const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
     const m = model();
     const posted: string[] = [];
+    const metadata: unknown[] = [];
+    const machineId = crypto.randomUUID();
     const d = deps({
       house: { apiKey: "k", media: wallet().media, open: m.open },
-      postMessage: async (_user, _org, _dm, body) => {
+      postMessage: async (_user, _org, _dm, body, meta) => {
+        metadata.push(meta);
         posted.push(body);
         return { id: Bun.randomUUIDv7() };
       },
@@ -1171,7 +1174,8 @@ describe("a house voice session", () => {
     await tick();
     m.emit({ type: "session.updated" });
     await setLiveSessionScreen(d, f.owner.id, f.org.id, s.id, null, "Editor");
-    const enable = (content: string) => relay.message(JSON.stringify({ type: "session.pointer.browser", content }));
+    const enable = (content: string) =>
+      relay.message(JSON.stringify({ type: "session.pointer.browser", content, machineId }));
     const speak = (item_id: string) => m.emit({ type: "input_audio_buffer.speech_started", item_id });
     const final = (item_id: string, transcript: string) =>
       m.emit({ type: "conversation.item.input_audio_transcription.completed", item_id, transcript });
@@ -1218,6 +1222,19 @@ describe("a house voice session", () => {
     await prepareLiveCommand(d, f.owner.id, f.org.id, s.id, task);
     await prepareLiveCommand(d, f.owner.id, f.org.id, s.id, task);
     expect(posted).toEqual([task.text]);
+    expect(metadata[0]).toMatchObject({ personalControl: true, controlMachineId: machineId });
+    const local = (content: string) => relay.message(JSON.stringify({ type: "session.pointer.utterance", content }));
+    relay.message(JSON.stringify({ type: "session.pointer.local", content: "@mac-desktop" }));
+    local("Abra o Mail");
+    local("Veja o primeiro email");
+    delegate("duplicate-local");
+    await tick();
+    expect(posted).toEqual([task.text, "Veja o primeiro email"]);
+    expect(metadata[1]).toMatchObject({ personalControl: true, controlMachineId: machineId });
+    relay.message(JSON.stringify({ type: "session.input_audio.mute" }));
+    local("Abra a primeira mensagem");
+    await tick();
+    expect(posted).toHaveLength(2);
     enable("");
     await expect(
       prepareLiveCommand(d, f.owner.id, f.org.id, s.id, { ...task, requestId: crypto.randomUUID() }),

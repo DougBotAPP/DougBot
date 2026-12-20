@@ -179,6 +179,17 @@ export class AgentCall {
               this.endWait();
               this.o.onSpokenSite?.(e.delta, e.app);
             }
+            if (
+              e.type === "session.pointer.caption" &&
+              this.state.phase === "live" &&
+              this.state.micOn &&
+              e.delta &&
+              this.localMicrophone?.routing
+            ) {
+              this.endWait();
+              this.caption("me", e.delta, true);
+              return;
+            }
             if (e.type === "session.point.cancelled") {
               if (this.state.caption?.provisional) this.set({ caption: null });
               this.o.onSpokenCancel?.();
@@ -313,10 +324,10 @@ export class AgentCall {
     }
   }
 
-  pointerBrowser(app?: string) {
+  pointerBrowser(app?: string, machineId?: string) {
     const leg = this.leg;
     if (this.o.onSpokenSite && leg && "pointerBrowser" in leg && leg.session.engine !== "gemini")
-      leg.pointerBrowser(app ?? "");
+      leg.pointerBrowser(app ?? "", machineId);
   }
 
   get localMicrophone() {

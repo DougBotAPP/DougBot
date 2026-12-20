@@ -13,7 +13,7 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
-import { MAC_DESKTOP } from "@dougbot/adapters/requested-site";
+import { MAC_DESKTOP, requestedMacDestination } from "@dougbot/adapters/requested-site";
 import type { BrowserWindow } from "electron";
 import { pointedText } from "../shared/pointed-text";
 import type { PointerShortcutKind, PointerShortcutUpdate } from "../shared/pointer-shortcut";
@@ -23,6 +23,7 @@ import { goodId } from "./ids";
 import { register } from "./ipc";
 import { type IslandMessage, MESSAGE_EVENT as NOTCH_MESSAGE_EVENT } from "./island";
 import { LinuxCall } from "./linux-call";
+import { startMacVoice } from "./mac-voice";
 import { exists as notchExists } from "./notch";
 import { outsidePanel, SidebarRegion } from "./panel-hit";
 import { appRoot, inspectorBuild, isLinux, isMac, runnerRoot } from "./paths";
@@ -38,7 +39,7 @@ import {
 import { type ControlOutcome, controlRequest } from "./pointer-point";
 import { PointerReview } from "./pointer-review";
 import { PointerShortcuts } from "./pointer-shortcuts";
-import { reviewSite } from "./pointer-site";
+import { openDownloads, openLocalDestination, reviewSite } from "./pointer-site";
 import { appPage, isAppPage } from "./protocol";
 import { runners } from "./runners";
 import {
@@ -225,9 +226,12 @@ async function openSite(args: Json) {
         voice.app === call.app));
   return reviewSite(str(args.text), call?.pt ?? api().app.getLocale().startsWith("pt"), active);
 }
+let macVoice: ReturnType<typeof startMacVoice>;
 let localRevision = 0;
 function endLocalAudio() {
   localRevision++;
+  macVoice?.close();
+  macVoice = undefined;
   const active = localAudio;
   localAudio = undefined;
   if (active) void active.runner.ask({ type: "apps.localVoice", session: active.id, operation: "stop" });
@@ -238,6 +242,42 @@ async function localInput(args: Json) {
   if (args.operation === "stop") {
     endLocalAudio();
     return null;
+  }
+  if (isMac() && call.app === MAC_DESKTOP) {
+    if (args.operation === "start" && args.app === MAC_DESKTOP) {
+      endLocalAudio();
+      const worker = startMacVoice(call.pt);
+      macVoice = worker;
+      return worker && (await worker.started) && macVoice === worker && call === localCall && isVisible() ? true : null;
+    }
+    if (args.operation !== "audio" || !macVoice) return null;
+    const worker = macVoice;
+    const result = worker.frame(args.pcm);
+    if (!result || result === true || result.kind === "partial") return result;
+    if (requestedMacDestination(result.text) || openDownloads(result.text)) {
+      const revision = siteRevision;
+      const active = () => revision === siteRevision && worker === macVoice && call === localCall && isVisible();
+      // This is the on-device recognizer's final input. Remote transcripts never reach this branch.
+      void openLocalDestination(result.text, call.pt, active)
+        .catch(() => false)
+        .then((opened) => {
+          if (
+            !opened &&
+            active() &&
+            (openDownloads(result.text) || requestedMacDestination(result.text)?.startsWith("/"))
+          ) {
+            void api()
+              .dialog.showMessageBox({
+                type: "warning",
+                message: call.pt ? "Não consegui abrir no Mac." : "Couldn’t open on this Mac.",
+                detail: result.text,
+              })
+              .catch(() => {});
+          }
+        });
+      return { kind: "handled", text: result.text };
+    }
+    return result;
   }
   if (args.operation === "audio") {
     const active = localAudio;
@@ -971,7 +1011,8 @@ async function liveStart(args: Json) {
     endLocalAudio();
     localCall = { server, org: orgId, agentId, sessionId: str(session.id), pt: str(args.language).startsWith("pt") };
   }
-  return { session, channelId };
+  const machineId = isMac() ? runners.voiceMachine(server, orgId) : undefined;
+  return { session, channelId, ...(machineId ? { machineId } : {}) };
 }
 
 let cueSession = "";

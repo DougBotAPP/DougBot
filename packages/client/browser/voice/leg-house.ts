@@ -142,7 +142,13 @@ export class HouseLeg {
     this.local = new LocalMicrophone(
       session.id,
       (type, content) => this.send({ type, content }),
-      (delta) => handlers.event?.({ type: "session.point.caption", delta }),
+      (delta, local) => {
+        if (local) this.hush();
+        handlers.event?.({ type: local ? "session.pointer.caption" : "session.point.caption", delta });
+      },
+      (frame) => {
+        if (this.started && !this.ended && ws.readyState === WebSocket.OPEN) ws.send(frame);
+      },
     );
     this.ws = ws;
     this.ctx = ctx;
@@ -274,8 +280,8 @@ export class HouseLeg {
     this.playhead = 0;
   }
 
-  pointerBrowser(app: string) {
-    this.send({ type: "session.pointer.browser", content: app });
+  pointerBrowser(app: string, machineId?: string) {
+    this.send({ type: "session.pointer.browser", content: app, ...(machineId ? { machineId } : {}) });
   }
   private send(event: Record<string, unknown>) {
     const text = JSON.stringify(event);

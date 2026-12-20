@@ -50,6 +50,7 @@ export function useLiveVoice(
   const [updating, setUpdating] = useState(false);
   const automatic = useRef<string | undefined>(undefined);
   const armed = useRef(false);
+  const machineId = useRef<string | undefined>(undefined);
   const followDesktop = useRef<(call: AgentCall, app: string) => void>(() => {});
   const [autoApp, setAutoApp] = useState<string>();
   const [ready, setReady] = useState<string>();
@@ -62,16 +63,22 @@ export function useLiveVoice(
     (app?: string) => {
       cancel();
       const call = current.current?.call;
-      if (host.platform === "mac") call?.pointerBrowser(app);
+      if (host.platform === "mac") call?.pointerBrowser(app, machineId.current);
       const local = call?.localMicrophone;
       local?.stop();
-      if (host.platform !== "mac" && app && call?.getState().micOn)
-        local?.start(app, host.pointerLocalInput, () => {
-          if (current.current?.call !== call) return;
-          cancel();
-          automatic.current = undefined;
-          setAutoApp(undefined);
-        });
+      if (app && (host.platform !== "mac" || app === MAC_DESKTOP) && call?.getState().micOn)
+        local?.start(
+          app,
+          host.pointerLocalInput,
+          () => {
+            if (current.current?.call !== call) return;
+            if (host.platform === "mac") return;
+            cancel();
+            automatic.current = undefined;
+            setAutoApp(undefined);
+          },
+          app === MAC_DESKTOP,
+        );
       automatic.current = app;
       setAutoApp(app);
     },
@@ -103,6 +110,7 @@ export function useLiveVoice(
     onError(null);
     const { server, orgId, agentId } = target;
     const language = pt ? "pt-BR" : "en";
+    machineId.current = undefined;
     const call = new AgentCall({
       orgId,
       agentId,
@@ -152,7 +160,10 @@ export function useLiveVoice(
         liveVoice: {
           startVoice: async (_orgId, input) => {
             const result = await host.pointerLiveStart({ ...target, language, sdp: input.sdp });
-            if (current.current?.call === call && result.session.transport !== "offer") onChannel(result.channelId);
+            if (current.current?.call === call && result.session.transport !== "offer") {
+              machineId.current = result.machineId;
+              onChannel(result.channelId);
+            }
             return result.session;
           },
           endSession: (_orgId, sessionId) => host.pointerLiveEnd({ server, orgId, sessionId }),
@@ -174,11 +185,20 @@ export function useLiveVoice(
       );
     };
     const timer = setTimeout(fail, 24_000);
+    let activeMic = true;
     const unsubscribe = call.subscribe(() => {
       if (current.current?.call !== call) return;
       const next = call.getState();
       if (next.phase === "failed") return fail(next.error);
       if (next.phase === "ended") return stop();
+      if (!next.micOn && armed.current) cancel();
+      if (next.micOn && automatic.current === MAC_DESKTOP && !call.localMicrophone?.routing && activeMic === false) {
+        queueMicrotask(() => {
+          if (current.current?.call === call && automatic.current === MAC_DESKTOP && call.getState().micOn)
+            automate(MAC_DESKTOP);
+        });
+      }
+      activeMic = next.micOn;
       if (next.phase === "live") clearTimeout(timer);
       setState(next);
     });

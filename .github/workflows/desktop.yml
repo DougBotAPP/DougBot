@@ -448,6 +448,12 @@ jobs:
       - name: Compile the Mac screen helper
         shell: bash
         run: |
+          # SpeechAnalyzer needs the macOS 26 SDK. Keep the helper deployable on 13.
+          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
+          test -n "$xcode"
+          export DEVELOPER_DIR="$xcode/Contents/Developer"
+          sdk=$(xcrun --sdk macosx --show-sdk-version)
+          test "${sdk%%.*}" -ge 26
           for spec in arm64:arm64 x64:x86_64; do
             arch=${spec%%:*}
             cpu=${spec#*:}

@@ -79,3 +79,55 @@ test("only a current native approval opens the displayed bundle, and missing app
   expect(await review()).toBe(true);
   expect(opened).toEqual(["/Applications/Google Chrome.app", "/Applications/Google Chrome.app"]);
 });
+
+test("only on-device speech can launch a built-in app or favorite without a prompt", async () => {
+  const { openLocalDestination } = await import("../../electron/main/pointer-site");
+  const targets: string[] = [];
+  const prompts: string[] = [];
+  provideApi({
+    shell: {
+      openPath: async (path: string) => {
+        targets.push(path);
+        return "";
+      },
+      openExternal: async (url: string) => {
+        targets.push(url);
+      },
+    } as Electron.Shell,
+    dialog: {
+      showMessageBox: async (options: Electron.MessageBoxOptions) => {
+        prompts.push(options.detail ?? "");
+        return { response: 0, checkboxChecked: false };
+      },
+    } as Electron.Dialog,
+  });
+  await openLocalDestination("Abra o Mail", true, () => false);
+  await openLocalDestination("Abra o Calendário", true, () => true);
+  await openLocalDestination("Abra o YouTube", true, () => true);
+  await openLocalDestination("Abra example.org", true, () => true);
+  await openLocalDestination("Abra o Mail. Não, abra o Calendário.", true, () => true);
+  expect(targets).toEqual(["/System/Applications/Calendar.app", "https://youtube.com/"]);
+  expect(prompts).toEqual(["https://example.org/"]);
+});
+
+test("a single local request for Downloads uses the Mac folder and never a spoken path", async () => {
+  const { openLocalDestination } = await import("../../electron/main/pointer-site");
+  const opened: string[] = [];
+  provideApi({
+    app: { getPath: (name: string) => `/fixed/${name}` } as Electron.App,
+    shell: {
+      openPath: async (path: string) => {
+        opened.push(path);
+        return "";
+      },
+    } as Electron.Shell,
+  });
+  for (const command of [
+    "abra a pasta de downloads",
+    "Abra Downloads e apague tudo",
+    "abra /tmp/Downloads",
+    "não abra Downloads",
+  ])
+    await openLocalDestination(command, true, () => true);
+  expect(opened).toEqual(["/fixed/downloads"]);
+});

@@ -25,6 +25,116 @@ let stale = Failure("not_found", "The Mac window or control changed. Read the sc
 let unsupported = Failure("unsupported", "This control does not support the requested action.")
 let unconfirmed = Failure("not_found", "The app did not confirm the requested change. Read the screen again.")
 let protectedTarget = Failure("not_allowed", "The person at this Mac must operate this control.")
+
+// Speech 35xx ships with the macOS 26 SDK. A new compiler can target an older SDK.
+#if compiler(>=6.2) && canImport(Speech, _version: 3500)
+@preconcurrency import AVFAudio
+import Speech
+
+@available(macOS 26, *)
+func transcribe<Module: SpeechModule>(_ module: Module, text: @escaping (Module.Result) -> AttributedString) async throws {
+    guard let format = await SpeechAnalyzer.bestAvailableAudioFormat(compatibleWith: [module]),
+          let source = AVAudioFormat(commonFormat: .pcmFormatInt16, sampleRate: 24000, channels: 1, interleaved: false),
+          let converter = AVAudioConverter(from: source, to: format),
+          let frame = AVAudioPCMBuffer(pcmFormat: source, frameCapacity: 480),
+          let samples = frame.int16ChannelData?[0] else { throw unavailable }
+    frame.frameLength = 480
+    let analyzer = SpeechAnalyzer(modules: [module])
+    try await analyzer.prepareToAnalyze(in: format)
+    let (input, continuation) = AsyncStream<AnalyzerInput>.makeStream()
+    try await analyzer.start(inputSequence: input)
+    // Give dictation a silent baseline before the first syllable. Feed it
+    // directly to the analyzer so this adds no wall-clock wait to capture.
+    let warmup = AVAudioFrameCount(format.sampleRate / 2)
+    if let silence = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: warmup) {
+        silence.frameLength = warmup
+        for buffer in UnsafeMutableAudioBufferListPointer(silence.mutableAudioBufferList) {
+            if let bytes = buffer.mData { memset(bytes, 0, Int(buffer.mDataByteSize)) }
+        }
+        continuation.yield(AnalyzerInput(buffer: silence))
+    }
+    reply(["ready": true])
+    // Each volatile result replaces the current hypothesis. A final closes that range.
+    let output = Task {
+        do {
+            var previous = ""
+            for try await result in module.results {
+                let value = String(text(result).characters).trimmingCharacters(in: .whitespacesAndNewlines)
+                guard !value.isEmpty, result.isFinal || value != previous else { continue }
+                reply([result.isFinal ? "final" : "partial": value])
+                previous = result.isFinal ? "" : value
+            }
+        } catch {
+            exit(1)
+        }
+    }
+    // A finalization may need more input. Never block the PCM reader waiting
+    // for it. Serialize requests so that a busy analyzer cannot build a backlog.
+    let (pauses, signal) = AsyncStream<Void>.makeStream(bufferingPolicy: .bufferingNewest(1))
+    let finalizer = Task {
+        for await _ in pauses { try await analyzer.finalize(through: nil) }
+    }
+    do {
+        var quietFrames = 18
+        for try await line in FileHandle.standardInput.bytes.lines {
+            guard line.utf8.count == 1280, let data = Data(base64Encoded: line), data.count == 960 else { continue }
+            data.copyBytes(to: UnsafeMutableRawBufferPointer(start: samples, count: 960))
+            guard let buffer = AVAudioPCMBuffer(pcmFormat: format, frameCapacity: AVAudioFrameCount(format.sampleRate / 50)) else { throw unavailable }
+            var supplied = false
+            let status = converter.convert(to: buffer, error: nil) { _, flag in
+                if supplied {
+                    flag.pointee = .noDataNow
+                    return nil
+                }
+                supplied = true
+                flag.pointee = .haveData
+                return frame
+            }
+            guard status != .error else { throw unavailable }
+            if buffer.frameLength > 0 { continuation.yield(AnalyzerInput(buffer: buffer)) }
+
+            // Dictation can otherwise wait several seconds after speech. Ask once
+            // after 360 ms below roughly -38 dBFS. In noise, rely on Apple’s endpoint.
+            if UnsafeBufferPointer(start: samples, count: 480).contains(where: { $0.magnitude > 400 }) {
+                quietFrames = 0
+            } else if quietFrames < 18 {
+                quietFrames += 1
+                if quietFrames == 18 { signal.yield(()) }
+            }
+        }
+        signal.finish()
+        continuation.finish()
+        try await finalizer.value
+        try await analyzer.finalizeAndFinishThroughEndOfInput()
+        await output.value
+    } catch {
+        exit(1)
+    }
+}
+#endif
+
+if CommandLine.arguments.dropFirst().first == "--transcribe" {
+    #if compiler(>=6.2) && canImport(Speech, _version: 3500)
+    if #available(macOS 26, *), CommandLine.arguments.count == 3,
+       ["pt-BR", "en-US"].contains(CommandLine.arguments[2]) {
+        let locale = Locale(identifier: CommandLine.arguments[2])
+        // AssetInventory can report .supported even for locally installed dictation.
+        // Match the exact language and region and never request an installation.
+        if SpeechTranscriber.isAvailable,
+           let installed = await SpeechTranscriber.installedLocales.first(where: { $0.language == locale.language }),
+           let _ = try? await transcribe(SpeechTranscriber(locale: installed, preset: .progressiveTranscription), text: { $0.text }) {
+            exit(0)
+        }
+        if let installed = await DictationTranscriber.installedLocales.first(where: { $0.language == locale.language }),
+           let _ = try? await transcribe(DictationTranscriber(locale: installed, preset: .progressiveShortDictation), text: { $0.text }) {
+            exit(0)
+        }
+    }
+    #endif
+    reply(["ready": false])
+    exit(0)
+}
+
 let system = AXUIElementCreateSystemWide()
 var inputStartedAt = ProcessInfo.processInfo.systemUptime
 

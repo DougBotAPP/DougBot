@@ -1,4 +1,4 @@
-import { requestedMacDestination } from "@dougbot/adapters/requested-site";
+import { localFavorite, requestedMacDestination } from "@dougbot/adapters/requested-site";
 import { api } from "./api";
 
 let reviewing = false;
@@ -31,4 +31,22 @@ export async function reviewSite(text: string, pt: boolean, active: () => boolea
   } finally {
     reviewing = false;
   }
+}
+
+export function openDownloads(text: string) {
+  return /^(?:(?:doug[, ]+)?(?:abra|abre|abrir) (?:a )?(?:pasta (?:de )?)?downloads|(?:doug[, ]+)?open (?:the |my )?downloads(?: folder)?)[.!]?$/iu.test(
+    text.trim(),
+  );
+}
+
+/** Called only for a complete utterance from the local Mac speech process. */
+export async function openLocalDestination(text: string, pt: boolean, active: () => boolean) {
+  const destination = requestedMacDestination(text);
+  if (!active() || reviewing) return false;
+  if (openDownloads(text)) return (await api().shell.openPath(api().app.getPath("downloads"))) === "";
+  if (!destination) return false;
+  if (destination.startsWith("/")) return (await api().shell.openPath(destination)) === "";
+  if (!localFavorite(destination)) return reviewSite(text, pt, active);
+  await api().shell.openExternal(destination);
+  return true;
 }

@@ -10,6 +10,7 @@ import {
 } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, isNotNull, isNull, or, schema, sql } from "@dougbot/db";
 import { getAgentCached, workspaceHomeId } from "../agents";
+import { UUID } from "../authority";
 import { MAX_PAGE_TEXT } from "../browser/tools";
 import { DESKTOP_SCOPE } from "../browser/types";
 import { TtlCache } from "../cache";
@@ -211,9 +212,11 @@ export async function agentPersonAppsStatus(
   orgId: string,
   agentId: string,
   person?: string,
+  control?: ToolContext["personalControl"],
 ): Promise<PersonAppsStatus> {
   const no = (text: string) => ({ available: false as const, text });
   if (!hub) return no("Connected computers are not available on this server.");
+  if (control?.machineId !== undefined && !UUID.test(control.machineId)) return no(OWNER_ONLY);
   const { agents, machines } = schema;
   const computers = await db
     .select({ id: machines.id, kind: machines.kind, owner: machines.pairedByUserId, builtin: agents.builtin })
@@ -247,6 +250,8 @@ export async function agentPersonAppsStatus(
         isNull(agents.archivedAt),
         isNull(agents.deletedAt),
         inArray(machines.kind, ["connected", "host"]),
+        control ? and(eq(machines.os, "darwin"), eq(machines.belongsToWorkspace, false)) : undefined,
+        control?.machineId ? eq(machines.id, control.machineId) : undefined,
         person ? eq(machines.pairedByUserId, person) : isNotNull(machines.pairedByUserId),
         sql`${machines.executors}->>'mode' is distinct from 'system'`,
         isNotNull(machines.tokenHash),
@@ -262,6 +267,7 @@ export async function agentPersonAppsStatus(
       const status = await hub.status(machineId);
       if (!status || status.id !== machineId || status.orgId !== orgId) return no(REMOVED_COMPUTER_MESSAGE);
       if (
+        (control && status.os !== "darwin") ||
         status.kind !== computer.kind ||
         (status.pairedByUserId !== undefined && status.pairedByUserId !== computer.owner) ||
         status.mode === "system" ||
@@ -581,7 +587,7 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
     }
     const person = await interactivePerson(ctx);
     if (!person) return { refused: OWNER_ONLY };
-    const status = await agentPersonAppsStatus(ctx.db, hub, ctx.orgId, ctx.agentId, person);
+    const status = await agentPersonAppsStatus(ctx.db, hub, ctx.orgId, ctx.agentId, person, ctx.personalControl);
     if (!status.available) return { refused: status.text };
     return status.ownerUserId === person ? status : { refused: OWNER_ONLY };
   }

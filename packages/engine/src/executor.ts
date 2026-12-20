@@ -332,7 +332,7 @@ import { widgetRunWaitChanged } from "./dashboards/refresh-fire";
 import { WIDGET_FAILURES } from "./dashboards/types";
 import { DEFAULT_KNOWLEDGE, defaultKnowledgeCliSkills, standingWordsOf } from "./default-knowledge";
 import { deliverNotice, publishDelivery } from "./delivery";
-import { CONTROL_CONTEXT, personalSurface } from "./desktop/control-session";
+import { CONTROL_CONTEXT, personalSurface, voiceControl } from "./desktop/control-session";
 import {
   desktopCommandTopic,
   desktopReceipt,
@@ -2801,12 +2801,10 @@ async function executeRunInner(
       ? topTrigger
       : null;
   const control =
-    run.trigger === "dm" &&
-    !run.background &&
-    !run.workId &&
-    topTrigger?.meta.via === "call" &&
-    topTrigger.meta.personalControl === true &&
-    typeof topTrigger.meta.liveSessionId === "string";
+    run.trigger === "dm"
+      ? voiceControl((topTrigger ?? (await getMessage(db, run.orgId, run.triggerMessageId)))?.meta)
+      : undefined;
+  if (control) ctx.personalControl = control;
   const listGranted = async () => {
     if (!deps.tools) return { granted: [], nativeListing: false };
     if (control) {

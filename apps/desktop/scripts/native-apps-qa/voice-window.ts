@@ -91,7 +91,7 @@ function reply(cmd: string, args: Record<string, unknown>) {
       // A desktop without the optional recognizer keeps the approval flow.
       assert.equal(args.sessionId, "voice");
       assert.equal(args.operation, "start");
-      assert.equal(args.app, "Agenda");
+      assert.equal(args.app, process.platform === "darwin" && automatic ? "@mac-desktop" : "Agenda");
       assert.equal(args.pcm, undefined);
       return null;
     case "pointer_cancel_decision":
@@ -379,6 +379,14 @@ async function check() {
         "automatic shortcut",
         "document.querySelector('.pt-automatic button')?.getAttribute('aria-pressed')==='true'",
       );
+      if (process.platform === "darwin") {
+        assert.deepEqual(screens, [{ app: undefined, pins: [] }]);
+        await capture("automatic-mac");
+        await click(".pt-automatic button");
+        await until("closed Mac control", "window.qaTrack.readyState==='ended'");
+        console.log("PASS automatic Mac control", process.platform);
+        return;
+      }
       assert.deepEqual(screens, [{ app: "Agenda", pins: [] }]);
       await capture("automatic-shortcut");
       for (const event of [
