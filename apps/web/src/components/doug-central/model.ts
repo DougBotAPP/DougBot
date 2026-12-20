@@ -2,7 +2,6 @@ import { useDougCentral, useMe } from "@dougbot/client";
 import {
   type DougCentralDecision,
   type DougCentralWorkspace,
-  type MergedDougCentral,
   mergeDougCentralOverviews,
 } from "@dougbot/client/lib/doug-central";
 import type { DougCentralPlace } from "@dougbot/client/lib/doug-central-view";
@@ -33,12 +32,6 @@ export interface RemoteDoug {
   state: WorkspaceGroup["state"];
   /** Who it belongs to, under the name: the account's address or the server's name. */
   where: string;
-}
-
-export interface CentralModel {
-  /** Null while the first answer hasn't come. */
-  merged: MergedDougCentral | null;
-  remote: RemoteDoug[];
 }
 
 /**

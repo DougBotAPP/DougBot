@@ -22,6 +22,7 @@ import {
   getDougCentralBriefing,
   getDougCentralOverview,
   listMemberships,
+  portalOf,
   proposeChange,
   rankDougCentralRoute,
   readSector,
@@ -215,7 +216,7 @@ describe("Doug Central", () => {
     const onlyB = await getDougCentralOverview({ db: w.db, portal: w.portal }, w.ana.id, { only: w.b.id });
     expect(onlyB.workspaces.map((x) => x.orgId)).toEqual([w.b.id]);
     expect(onlyB.decisions.every((x) => x.orgId === w.b.id && x.kind !== "portal")).toBe(true);
-    const sector = (orgId: string) =>
+    const sector = async (orgId: string) =>
       readSector("portal", {
         db: w.db,
         orgId,
@@ -227,7 +228,7 @@ describe("Doug Central", () => {
         now: new Date(),
         since: new Date(Date.now() - 24 * HOUR),
         calendar: null,
-        portal: w.portal,
+        portal: await portalOf(w.db, w.portal, orgId),
       });
     expect(await sector(w.a.id)).not.toBeNull();
     expect(await sector(w.b.id)).toBeNull();

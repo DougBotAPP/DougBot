@@ -1,4 +1,4 @@
-import type { ApprovalPortal, PortalItem, PubSub } from "@dougbot/adapters";
+import type { PortalItem, PortalProvider, PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { assignDougColors, type DougColor, isDougColor } from "@dougbot/ui/brand/doug-colors";
 import {
@@ -10,7 +10,7 @@ import {
 import { approvalActionTitle } from "./approval-action-title";
 import { portalColumnOf } from "./approval-portal";
 import { portalClientNaming } from "./approval-portal-clients";
-import { portalHere } from "./approval-portal-tasks";
+import { portalOf } from "./approval-portal-source";
 import { type ApprovalView, listApprovals } from "./approvals";
 import { canTalkTo, speakerOf } from "./audience";
 import { listProposals } from "./context/proposals";
@@ -129,8 +129,8 @@ export interface DougCentralOverview {
 export interface DougCentralDeps {
   db: Database;
   pubsub?: PubSub;
-  /** The installation's approval portal: one workspace's (`portalHere`); null or absent: none. */
-  portal?: ApprovalPortal | null;
+  /** Each workspace's approval portal (`portalOf`, ADR doug-0214); null or absent: none. */
+  portal?: PortalProvider | null;
   now?: () => Date;
   /** Workspaces the apps don't list for this person (the bug reports' desk, `hidesBugDesk`). */
   hidden?: (membership: Membership) => boolean;
@@ -427,13 +427,13 @@ export async function workspaceDecisions(
 }
 
 /**
- * The Portal's posts a client asked to change, only in the workspace the installation's Portal belongs to
- * (`portalHere`, ADR 9001 §18) and without the clients that workspace hid: another workspace on the same server never
- * sees them.
+ * The Portal's posts a client asked to change in this workspace (`portalOf`, ADR doug-0214), without the clients that
+ * workspace hid: each workspace reads only its own portal.
  */
 async function portalAdjusting(deps: Pick<DougCentralDeps, "db" | "portal">, orgId: string): Promise<PortalItem[]> {
-  if (!deps.portal || !(await portalHere(deps.db, orgId))) return [];
-  const [items, naming] = await Promise.all([deps.portal.items(), portalClientNaming(deps.db, orgId)]);
+  const portal = await portalOf(deps.db, deps.portal, orgId);
+  if (!portal) return [];
+  const [items, naming] = await Promise.all([portal.items(), portalClientNaming(deps.db, orgId)]);
   return items.filter((i) => portalColumnOf(i) === "adjusting" && !naming.hidden.has(i.client));
 }
 

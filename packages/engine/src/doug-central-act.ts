@@ -1,9 +1,9 @@
-import type { ApprovalPortal, PubSub } from "@dougbot/adapters";
+import type { PortalProvider, PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, schema } from "@dougbot/db";
 import { approvalActionTitle } from "./approval-action-title";
 import { portalColumnOf } from "./approval-portal";
 import { portalClientNaming } from "./approval-portal-clients";
-import { portalHere } from "./approval-portal-tasks";
+import { portalOf } from "./approval-portal-source";
 import { decideApproval, listApprovals } from "./approvals";
 import { decideProposal, listProposals } from "./context/proposals";
 import { sha256 } from "./crypto";
@@ -41,7 +41,7 @@ export interface DougCentralActDeps {
   pubsub: PubSub;
   /** The narrow checks `postPersonMessage` makes with a judge; none, none. */
   judge?: Parameters<typeof postPersonMessage>[0]["judge"];
-  portal?: ApprovalPortal | null;
+  portal?: PortalProvider | null;
   now?: () => Date;
   /** A failure nobody wrote for the person (a bug, the database): reported here, and said as a plain failure. */
   onError?: (error: unknown, orgId: string) => void;
@@ -251,8 +251,9 @@ async function visibleDecision(
     return proposalTitle(p, agent?.name ?? null, lang);
   }
   const target = portalTargetOf(item.targetId);
-  if (!target || !deps.portal || !(await portalHere(deps.db, orgId))) throw gone();
-  const [items, naming] = await Promise.all([deps.portal.items(), portalClientNaming(deps.db, orgId)]);
+  const portal = target ? await portalOf(deps.db, deps.portal, orgId) : null;
+  if (!target || !portal) throw gone();
+  const [items, naming] = await Promise.all([portal.items(), portalClientNaming(deps.db, orgId)]);
   const post = items.find((i) => i.client === target.client && i.id === target.id);
   if (!post || portalColumnOf(post) !== "adjusting" || naming.hidden.has(post.client)) throw gone();
   return `${post.client} · ${post.title}`;
