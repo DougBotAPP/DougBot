@@ -1,5 +1,6 @@
 import { useAddVoiceReviewNote, useDecideVideoReview, type VideoReview, voiceFailure } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
+import { useLocalSearchParams } from "expo-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Alert, Pressable, StyleSheet, TextInput, View } from "react-native";
@@ -63,12 +64,18 @@ export function Decision({ review }: { review: VideoReview }) {
   const addVoice = useAddVoiceReviewNote(orgId, review.id);
   const { i18n } = useTranslation();
   const { recording, toggle } = useTapRecorder();
-  const [asking, setAsking] = useState(false);
+  // A feed shortcut opens the same form as the reviewer, only on the version the person tapped.
+  const { changes } = useLocalSearchParams<{ changes?: string }>();
+  const [asking, setAsking] = useState(changes === String(review.version));
   const [message, setMessage] = useState("");
   const unsent = unsentOf(review);
   const send = (decision: "approve" | "changes") =>
     decide.mutate(
-      { decision, ...(message.trim() ? { message: message.trim() } : {}) },
+      {
+        decision,
+        version: review.version,
+        ...(decision === "changes" && message.trim() ? { message: message.trim() } : {}),
+      },
       {
         onSuccess: () => {
           successHaptic();

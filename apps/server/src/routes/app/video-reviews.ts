@@ -8,6 +8,7 @@ import {
   designPage,
   designPagesZip,
   designSource,
+  dismissVideoReview,
   getMembership,
   getReviewTimeline,
   getVideoReview,
@@ -125,6 +126,9 @@ const Summary = z
     title: z.string(),
     client: z.string(),
     status: z.enum(["in_review", "changes", "approved", "archived"]),
+    excerpt: z.string().optional(),
+    poster: z.uuid().nullable().optional(),
+    dismissed: z.boolean().optional(),
     archivedReason: z.string().nullable().openapi({
       description: "Why the review was archived automatically (`files_removed`), or null.",
     }),
@@ -736,6 +740,26 @@ export function videoReviewRoutes(deps: AppDeps) {
   app.openapi(
     createRoute({
       method: "post",
+      path: "/organizations/{orgId}/video-reviews/{reviewId}/dismissal",
+      tags,
+      security,
+      summary: "Hide or restore a version in the signed-in person's review feed",
+      request: {
+        params: ReviewParams,
+        body: body(z.object({ version: z.number().int().positive(), dismissed: z.boolean() })),
+      },
+      responses: { ...noContent, ...errors },
+    }),
+    async (c) => {
+      const { orgId, reviewId } = c.req.valid("param");
+      await dismissVideoReview(reviews(), c.get("user").id, orgId, reviewId, c.req.valid("json"));
+      return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
       path: "/organizations/{orgId}/video-reviews/{reviewId}/decision",
       tags,
       security,
@@ -746,6 +770,7 @@ export function videoReviewRoutes(deps: AppDeps) {
         body: body(
           z.object({
             decision: z.enum(["approve", "changes"]),
+            version: z.number().int().positive().optional(),
             message: z.string().max(REVIEW_NOTE_CHARS).optional(),
             caption: z
               .string()

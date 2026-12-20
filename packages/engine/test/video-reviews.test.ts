@@ -13,6 +13,7 @@ import {
   decisionMessage,
   decisionShown,
   deleteReviewNote,
+  dismissVideoReview,
   FIND_REVIEWS_TOOL,
   findReviews,
   getArtifact,
@@ -93,6 +94,44 @@ describe("video review", () => {
     expect(timecode(0)).toBe("0:00.0");
     expect(timecode(83_400)).toBe("1:23.4");
     expect(timecode(3_725_000)).toBe("1:02:05.0");
+  });
+
+  test("dismissals follow one reviewer and version, and stale feed actions cannot decide a new cut", async () => {
+    f = await setup();
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    const { review } = await sendForReview(deps(), ctx(), {
+      artifactId: (await video("feed-v1.mp4")).id,
+      note: "Primeiro corte",
+    });
+    const mine = async (id = f.owner.id) => (await listVideoReviews(deps(), id, f.org.id))[0];
+    const hide = (dismissed: boolean) =>
+      dismissVideoReview(deps(), f.owner.id, f.org.id, review.id, { version: 1, dismissed });
+    const outsider = await addUser(f.db, "outsider");
+    await expect(
+      dismissVideoReview(deps(), outsider.id, f.org.id, review.id, { version: 1, dismissed: true }),
+    ).rejects.toThrow("No such review");
+    await hide(true);
+    await hide(true);
+    expect(await mine()).toMatchObject({
+      excerpt: "Primeiro corte",
+      dismissed: true,
+      status: "in_review",
+      updatedAt: review.updatedAt,
+    });
+    expect((await mine(bia.id))?.dismissed).toBe(false);
+    await hide(false);
+    expect((await mine())?.dismissed).toBe(false);
+    await hide(true);
+    await sendForReview(deps(), ctx(), {
+      reviewId: review.id,
+      artifactId: (await video("feed-v2.mp4")).id,
+      note: "Novo corte",
+    });
+    await expect(hide(true)).rejects.toThrow("no longer waiting");
+    await expect(
+      decideVideoReview(deps(), f.owner.id, f.org.id, review.id, { version: 1, decision: "approve" }),
+    ).rejects.toThrow("no longer waiting");
+    expect(await mine()).toMatchObject({ version: 2, dismissed: false, excerpt: "Novo corte", status: "in_review" });
   });
 
   test("an agent sends a video, people pin notes, changes go back to it, V2 comes, then approval", async () => {

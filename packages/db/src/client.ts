@@ -616,6 +616,13 @@ export const EXTRA_COLUMNS = [
     "updated_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "video_reviews_org_id_status_updated_at_index" ON "video_reviews" ("org_id", "status", "updated_at")`,
+  `CREATE TABLE IF NOT EXISTS "video_review_dismissals" (
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "user_id" text NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "review_id" uuid NOT NULL REFERENCES "video_reviews"("id") ON DELETE CASCADE,
+    "version" integer NOT NULL,
+    PRIMARY KEY ("org_id", "user_id", "review_id", "version")
+  )`,
   `CREATE TABLE IF NOT EXISTS "video_review_versions" (
     "id" uuid PRIMARY KEY,
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,

@@ -3670,6 +3670,7 @@ export interface ApiClient {
   videoReviews?: {
     list(orgId: string): Promise<{ reviews: VideoReviewSummary[] }>;
     get(orgId: string, reviewId: string): Promise<VideoReview>;
+    dismiss?(orgId: string, reviewId: string, input: { version: number; dismissed: boolean }): Promise<void>;
     /** A version's video for the player: the light copy for phones, or the original with `original` (HD). */
     videoUrl(orgId: string, reviewId: string, version: number, options?: { original?: boolean }): string;
     addNote(orgId: string, reviewId: string, input: VideoReviewNoteInput): Promise<VideoReviewNote>;
@@ -3678,7 +3679,7 @@ export interface ApiClient {
     decide(
       orgId: string,
       reviewId: string,
-      input: { decision: VideoReviewDecision; message?: string; caption?: string },
+      input: { decision: VideoReviewDecision; version?: number; message?: string; caption?: string },
     ): Promise<VideoReviewSummary>;
     /** A design version's slide, as a picture (`page` from 1); `w` requests a cached light preview. */
     pageUrl?(orgId: string, reviewId: string, version: number, page: number, options?: { w?: number }): string;

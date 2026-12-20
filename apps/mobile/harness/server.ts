@@ -17,7 +17,7 @@ import { TABS_FIXTURES } from "./areas/tabs";
 import { TOOLS_FIXTURES } from "./areas/tools";
 import { VOICE_AUDIO, VOICE_FIXTURES, WA_PICTURES } from "./areas/voice";
 import { readDefaults } from "./defaults";
-import { AURORA, FIXTURES as CORE, IMAGES, IPE, imageOfArtifact, ME, SESSION, VENTO } from "./fixtures";
+import { AURORA, FIXTURES as CORE, IMAGES, IPE, imageOfArtifact, ME, REVIEWS, SESSION, VENTO } from "./fixtures";
 
 /** Each area's answers (`areas/`) before the core's, so an area may answer a route the core answers too. */
 const FIXTURES = [
@@ -128,8 +128,10 @@ Bun.serve({
     }
     // A file's bytes and its picture (`…/artifacts/{id}/file`, `…/picture`): the sample picture behind it.
     const fileOf = path.match(/^\/api\/app\/organizations\/[^/]+\/artifacts\/([^/]+)\/(file|picture)$/);
-    if (fileOf) {
-      const svg = imageOfArtifact(fileOf[1] ?? "");
+    const slide = path.match(/^\/api\/app\/organizations\/[^/]+\/video-reviews\/([^/]+)\/versions\/(\d+)\/pages\/1$/);
+    if (fileOf || slide) {
+      const cover = slide && REVIEWS.find((r) => r.id === slide[1] && r.version === Number(slide[2]))?.cover;
+      const svg = imageOfArtifact(fileOf?.[1] ?? cover ?? "");
       if (!svg) return new Response("no", { status: 404, headers: cors(req) });
       return new Response(svg, { headers: { "content-type": "image/svg+xml", ...cors(req) } });
     }

@@ -12,6 +12,7 @@
 import type { Agent, Channel, DirectMessage, Member, SidebarFolder } from "@dougbot/client";
 import {
   RECENT_PREFETCH,
+  reviewFeedRows,
   runningAgents,
   useAgentGroups,
   useAgentStatuses,
@@ -2008,7 +2009,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   const localAppsWords = useLocalAppsWords();
   const marketplaceWords = useMarketplaceWords();
   // Revisão holds materials and decisions (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-27): its dot is both.
-  const inReview = (reviews.data ?? []).filter((r) => r.status === "in_review").length;
+  const inReview = reviewFeedRows(reviews.data ?? [], me.user.id, "all", false).length;
   const decisions = useDecisionsCount() ?? 0;
   const reviewWaits = [
     inReview > 0 ? t("lab.review.waitingMaterials", { count: inReview }) : "",

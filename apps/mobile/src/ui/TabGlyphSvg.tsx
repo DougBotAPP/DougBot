@@ -70,7 +70,7 @@ export function TabGlyphSvg({
           strokeLinejoin="round"
         >
           {selected ? (
-            <Path d={TAB_GLYPH_GEOMETRY.review.selectedBody} fill={color} fillRule="evenodd" />
+            <Path d={TAB_GLYPH_GEOMETRY.review.selectedBody} fill={color} fillRule="evenodd" stroke="none" />
           ) : (
             <>
               <Rect
