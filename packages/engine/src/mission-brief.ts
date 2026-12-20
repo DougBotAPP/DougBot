@@ -1,4 +1,6 @@
 import { and, type Database, desc, eq, inArray, isNull, schema } from "@dougbot/db";
+import { cookingConfig } from "./development/cooking-target";
+import { cookingGuidance, crewBrief } from "./development/crew";
 import { cutText } from "./format";
 import { MISSION_RULES } from "./mission-rules";
 import { missionCwd, onlyReadsWhileWriting, shortSha } from "./mission-worktree";
@@ -142,12 +144,19 @@ export async function missionBrief(db: Database, missionId: string): Promise<str
         : mission.worktreeState === "failed"
           ? "Preparing the mission's copy of the project failed: the people were asked to try again; don't start work."
           : null;
-  const guidance = [
-    ...(place ? [place] : []),
-    `You do this mission's work yourself on ${computer}. Use start_task for anything long (it runs in the background and wakes you here when it ends; don't wait or poll) and run_code for short commands; files with read_file and write_file. Keep the plan with update_plan (mark items doing, done or waiting_you as they move), report milestones with report, ask decisions only with ask_decision (blocking when you can't go on), request_review when there is something to show, and request_approval before any merge, deploy or rollback, then wait. The mission goes on by itself between people's messages: when your turn ends with plan items open and nothing waiting on a person, you are woken to go on. When you need something only a person can give (a credential, an access, an answer, a test only they can run), ask for it directly: ask_user with one clear question (request_secret for a credential, a blocking ask_decision for a choice, browser_ask_person or desktop_ask_person for a sign-in, a QR code or a code once the page or app is at that step), and mark that item waiting_you. A step that needs a person is never a reason to stop: do everything up to it, then hand it over. A list of what is missing is never how a turn ends. When every plan item is done, call complete_mission with what you delivered and what the person should check (files with upload_file first), then stop. Before the people start the mission, only read and plan.`,
-    `Mission rules: ${MISSION_RULES} When the mission folder is not a git repository (images, documents, files), skip branches, commits and pushes: work in plain folders and deliver results with the Drive or request_review.`,
-    "Commands people have: /stop, /pause, /summary, /plan.",
-  ];
+  const crew =
+    mission.status === "active" && mission.ownerId && mission.machineId === cookingConfig()?.machineId
+      ? await crewBrief(db, mission.orgId, mission.ownerId, mission.id)
+      : [];
+  const guidance =
+    mission.machineId === cookingConfig()?.machineId
+      ? [...cookingGuidance(crew, computer, folder)]
+      : [
+          ...(place ? [place] : []),
+          `You do this mission's work yourself on ${computer}. Use start_task for anything long (it runs in the background and wakes you here when it ends; don't wait or poll) and run_code for short commands; files with read_file and write_file. Keep the plan with update_plan (mark items doing, done or waiting_you as they move), report milestones with report, ask decisions only with ask_decision (blocking when you can't go on), request_review when there is something to show, and request_approval before any merge, deploy or rollback, then wait. The mission goes on by itself between people's messages: when your turn ends with plan items open and nothing waiting on a person, you are woken to go on. When you need something only a person can give (a credential, an access, an answer, a test only they can run), ask for it directly: ask_user with one clear question (request_secret for a credential, a blocking ask_decision for a choice, browser_ask_person or desktop_ask_person for a sign-in, a QR code or a code once the page or app is at that step), and mark that item waiting_you. A step that needs a person is never a reason to stop: do everything up to it, then hand it over. A list of what is missing is never how a turn ends. When every plan item is done, call complete_mission with what you delivered and what the person should check (files with upload_file first), then stop. Before the people start the mission, only read and plan.`,
+          `Mission rules: ${MISSION_RULES} When the mission folder is not a git repository (images, documents, files), skip branches, commits and pushes: work in plain folders and deliver results with the Drive or request_review.`,
+          "Commands people have: /stop, /pause, /summary, /plan.",
+        ];
   return [
     "# Mission in this thread",
     `Who can ask for work: ${owner?.name ?? "the owner"} (owner)${deciders.length ? `, ${deciders.join(", ")} (can decide)` : ""}.${

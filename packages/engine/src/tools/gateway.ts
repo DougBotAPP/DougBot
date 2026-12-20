@@ -59,6 +59,7 @@ import {
   maskCatalogResult,
 } from "../data-catalog";
 import { provenReadOnly } from "../databases/guard";
+import { cookingAgent } from "../development/cooking-target";
 import { errorNumber, isUnexpectedError, ToolOffError } from "../errors";
 import { cutMarked, cutText, pgSafeJson, pgSafeText } from "../format";
 import { mergeReposOfCall, recordMergeDone, reposOfGithubCall } from "../git/repos";
@@ -79,6 +80,8 @@ import {
   shouldScanToolForDlp,
 } from "../guardrails-dlp";
 import { HIDDEN_INSTRUCTIONS_CUE, hiddenHostsOf } from "../hidden-instructions";
+import { taskRequester } from "../machine-tasks";
+import { missionOfRun, runActsForMission } from "../mission-context";
 import { oneOffTaskOf } from "../once-tasks";
 import { recordRead } from "../outbound";
 import { ownerOnlyPerson, personalLostNote } from "../personal-use";
@@ -2191,7 +2194,31 @@ export function createToolGateway(deps: {
       const catalogAsks = asksForAccess(catalogEntryOf(await getDataCatalog(ctx.db, ctx.orgId), tool.connectionId))
         ? "The workspace's data catalog classifies this source as sensitive: a person approves every access."
         : null;
-      const forced = dlpAsks ?? mandatoryAsks ?? catalogAsks;
+      const project = tool.name === "run_code" && cookingAgent(ctx.orgId, ctx.agentId);
+      if (project) {
+        const mission = await missionOfRun(ctx);
+        if (
+          mission?.status !== "active" ||
+          mission.machineId !== project.machineId ||
+          mission.ownerId !== project.ownerId ||
+          !(await runActsForMission(ctx, mission)) ||
+          (await taskRequester(ctx)) !== project.ownerId ||
+          call.input.language !== "bash" ||
+          call.input.code !== "cooking-check-source" ||
+          call.input.keys ||
+          call.input.computer
+        )
+          return finish(
+            {
+              content:
+                "The active project mission only allows cooking-check-source without secrets or a device override.",
+              isError: true,
+            },
+            "refused",
+          );
+      }
+      const forced =
+        dlpAsks ?? mandatoryAsks ?? catalogAsks ?? (project ? "Project validation requires one-time approval." : null);
       // A speculative read never opens a card or consumes an approval. A normal call can ask in context.
       if (ctx.routineRead && (wouldAsk || forced || dlpFound)) {
         return finish({ content: "Routine read requires review. Use the normal tool flow.", isError: true }, "refused");

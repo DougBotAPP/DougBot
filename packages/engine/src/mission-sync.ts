@@ -1,6 +1,7 @@
 import { createHash } from "node:crypto";
 import { and, asc, desc, eq, inArray, lte, schema, sql } from "@dougbot/db";
 import { getAgentCached } from "./agents";
+import { cookingConfig, cookingScope } from "./development/cooking-target";
 import { cutText } from "./format";
 import { formatDuration, getTask, isAgentTask, type MachineTaskRow, taskEndNotice, taskSeconds } from "./machine-tasks";
 import { getMachineById } from "./machines";
@@ -51,7 +52,7 @@ const ORIGIN_CHARS = 600;
 
 /** `.dougbot/mission.md`: goal, the plan (from the latest version), rules, origin and what waits for people. */
 export function missionMarkdown(input: {
-  mission: Pick<MissionRow, "title" | "goal" | "status">;
+  mission: Pick<MissionRow, "title" | "goal" | "status"> & Partial<Pick<MissionRow, "machineId">>;
   items: schema.MissionPlanItem[];
   origin: string;
   waiting: string[];
@@ -77,7 +78,9 @@ export function missionMarkdown(input: {
     "- Ask decisions only with agentes.ask_decision.",
     "- Ask for a review with agentes.request_review when there is something to show.",
     "- Keep the plan with agentes.update_plan; report milestones with agentes.report.",
-    "- Work on the mission's branch (don't create or switch branches); commit work in progress after each step and push the branch now and then.",
+    input.mission.machineId && input.mission.machineId === cookingConfig()?.machineId
+      ? "- Isolated snapshot. No commits, pushes, deployment or shell. Validation only with cooking-check-source."
+      : "- Work on the mission's branch (don't create or switch branches); commit work in progress after each step and push the branch now and then.",
     "- Write what you learn and the next steps in .dougbot/notes.md.",
     "",
     "## People",
@@ -134,7 +137,7 @@ export function smallDiff(before: string, after: string, maxLines = 40) {
 
 async function agentScope(deps: MissionDeps, mission: MissionRow) {
   const agent = await getAgentCached(deps.db, mission.orgId, mission.agentId);
-  return { id: mission.agentId, handle: agent?.handle ?? "agent" };
+  return { id: mission.agentId, handle: agent?.handle ?? "agent", ...(await cookingScope(deps.db, mission)) };
 }
 
 async function readOnMachine(deps: MissionDeps, mission: MissionRow, path: string) {
@@ -214,6 +217,8 @@ export async function syncMissionFiles(deps: MissionDeps, missionId: string) {
   const mission = await getMissionRow(deps.db, missionId);
   if (!mission?.filesDirtyAt || !mission.machineId || !deps.hub) return { written: [] as string[] };
   // The mission's own folder once ready (ADR 0044); none while it is being prepared (written once ready).
+  if (mission.machineId === cookingConfig()?.machineId && mission.worktreeState !== "ready")
+    return { written: [] as string[] };
   const dir = missionFilesDir(mission);
   if (dir === null) {
     if (mission.worktreeState === "removed") {

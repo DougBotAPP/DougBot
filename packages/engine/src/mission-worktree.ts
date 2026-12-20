@@ -4,6 +4,7 @@ import { getAgentCached } from "./agents";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { caches, cachesEnabled } from "./cache";
+import { cookingConfig, cookingScope } from "./development/cooking-target";
 import { ConflictError } from "./errors";
 import { publishUserEvent } from "./events";
 import { cutTextEnd } from "./format";
@@ -129,7 +130,7 @@ export const shortSha = (sha: string) => sha.slice(0, 7);
 
 async function agentScope(deps: MissionDeps, mission: MissionRow) {
   const agent = await getAgentCached(deps.db, mission.orgId, mission.agentId);
-  return { id: mission.agentId, handle: agent?.handle ?? "agent" };
+  return { id: mission.agentId, handle: agent?.handle ?? "agent", ...(await cookingScope(deps.db, mission)) };
 }
 
 /**
@@ -252,7 +253,7 @@ export async function ensureMissionWorktree(
   const parsed = parseMissionWorktreeEnsured(reply);
   const got = {
     path: parsed?.path || path,
-    branch: parsed?.branch || branch,
+    branch: mission.machineId === cookingConfig()?.machineId ? null : parsed?.branch || branch,
     baseBranch: parsed?.baseBranch || null,
     baseSha: parsed?.baseSha || null,
     created: parsed?.created === true,

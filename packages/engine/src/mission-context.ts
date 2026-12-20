@@ -9,7 +9,18 @@ const { missions, missionParticipants } = schema;
 /** The open mission a run works in: its thread's, when the mission is this agent's (ADR 0029). */
 export type RunMission = Pick<
   typeof missions.$inferSelect,
-  "id" | "orgId" | "agentId" | "ownerId" | "machineId" | "status" | "executor" | "threadRootId" | "channelId" | "title"
+  | "repoDir"
+  | "commandApproval"
+  | "id"
+  | "orgId"
+  | "agentId"
+  | "ownerId"
+  | "machineId"
+  | "status"
+  | "executor"
+  | "threadRootId"
+  | "channelId"
+  | "title"
 >;
 
 export async function missionOfRun(
@@ -24,6 +35,8 @@ async function openMissionOf(ctx: Pick<ToolContext, "db" | "orgId" | "threadRoot
   const [row] = await ctx.db
     .select({
       id: missions.id,
+      repoDir: missions.repoDir,
+      commandApproval: missions.commandApproval,
       orgId: missions.orgId,
       agentId: missions.agentId,
       ownerId: missions.ownerId,

@@ -208,6 +208,9 @@ test("a model the ChatGPT sign-in refused stays out of that sign-in's later turn
     turn({ model: "gpt-6.2-sol", session: { id: SESSION, resume: false, machineId, cwd: "app" } });
   // The refusal is the turn's error: the executor takes it again in a fresh session.
   expect(await collect(brain.run(on("m-refused"), io()))).toMatchObject([{ type: "error", message: refusal }]);
+  const strict = new CodexBrain({ link: l, strictModel: true, mcp: async () => ({ token: "t" }) });
+  expect(await collect(strict.run(on("m-refused"), io()))).toMatchObject([{ type: "error", code: "model_refused" }]);
+  expect(l.sent).toHaveLength(1);
   expect(await collect(brain.run(on("m-refused"), io()))).toMatchObject([{ type: "done", text: "Feito." }]);
   expect(await collect(brain.run(on("m-other"), io()))).toMatchObject([{ type: "error" }]);
   expect(l.sent.map((r) => r.model)).toEqual(["gpt-6.2-sol", undefined, "gpt-6.2-sol"]);

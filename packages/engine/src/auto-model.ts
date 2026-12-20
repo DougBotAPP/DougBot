@@ -1,4 +1,4 @@
-import { type Database, type Executor, eq, rowsOf, schema, sql } from "@dougbot/db";
+import { type Database, type Executor, eq, schema } from "@dougbot/db";
 import {
   endpointModelId,
   isAutoModel,
@@ -9,7 +9,7 @@ import {
   parseCustomModel,
 } from "@dougbot/providers";
 import type { Agent } from "./agents";
-import { agentBrainSummaries, brainModelOptions, brainOf, CLAUDE_CODE_MODELS } from "./brain-settings";
+import { agentBrainSummaries, brainOf, CLAUDE_CODE_MODELS } from "./brain-settings";
 import type { BrainPlan } from "./brains/select";
 import type { BrainKind } from "./brains/types";
 import { caches } from "./cache";
@@ -199,14 +199,14 @@ export function fallbackChoice(source: Exclude<AutoChoice["source"], "judge" | "
 const ACTING =
   "acting for the person with tools (opening a site, taking a screenshot, clicking or filling in a page, running a command, changing files, sending something)";
 
-const TIER_CRITERIA: Record<ModelTier, string> = {
+export const TIER_CRITERIA: Record<ModelTier, string> = {
   small: `A quick, simple turn that only answers: a greeting or thanks, a short factual answer, a status, a yes/no. Little reasoning. Never ${ACTING}.`,
   medium: `Everyday work: an answer that needs some care, ${ACTING}, a few tool calls, a summary, an ordinary fix, document or routine check.`,
   large:
     "Hard or high-stakes work: deep reasoning, a long multi-step task, planning, a subtle bug, writing or reviewing substantial code, or a mistake would be costly.",
 };
 
-const EFFORT_CRITERIA: Record<AutoEffort, string> = {
+export const EFFORT_CRITERIA: Record<AutoEffort, string> = {
   low: "Answer right away: the task is clear and short.",
   medium: "Think enough for an ordinary task.",
   high: "Think carefully and check the work: the task is hard, ambiguous or long.",

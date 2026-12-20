@@ -55,6 +55,7 @@ import { cachesEnabled, hasOrgResource, memoizedRunRead, seedRunReadMemo } from 
 import { bindSession, boundSession, sessionBindingStatus } from "../cli-session/bindings";
 import { takeFirstTurn } from "../cli-session/first-turn";
 import { pieceOf } from "../cli-session/pieces";
+import { cookingAgent } from "../development/cooking-target";
 import { loadEndpointModels } from "../endpoints";
 import { freeTierLimit } from "../free-model-rotation";
 import type { ModelGateway } from "../gateway";
@@ -1824,7 +1825,10 @@ export async function resolveBrain(
     triggerMeta?: Record<string, unknown> | null;
   } = {},
 ): Promise<BrainPlan> {
-  const mission: MissionTurn | null = await missionTurnFor(deps.db, run).catch(() => null);
+  const mission: MissionTurn | null = await missionTurnFor(deps.db, run).catch((err) => {
+    if (cookingAgent(run.orgId, run.agentId)) throw err;
+    return null;
+  });
   // The right hand: the AI of the person whose DM this is, else the workspace's; on a plan, its computer and owner.
   const person = await rightHandPerson(deps.db, given, run);
   const thinker = options.thinker ?? (await thinkingAgent(deps.db, given, person));

@@ -3,6 +3,7 @@ import { and, desc, type Executor, eq, gte, inArray, rowsOf, schema, sql } from 
 import { publishApproval } from "./approvals";
 import type { BrainKind, BrainSession, BrainTurn, ToolResult } from "./brains/types";
 import { abortLocalRun, RUN_CANCEL_TOPIC } from "./cancel";
+import { cookingConfig, cookingScope } from "./development/cooking-target";
 import { publishChannelEvent, publishMessageCreated } from "./events";
 import type { RunIdentity } from "./executor";
 import { wakesLater } from "./follow-through";
@@ -183,6 +184,24 @@ export async function missionSession(
   brain: BrainKind,
   options: { fresh?: boolean; exceptRunId?: string | null } = {},
 ): Promise<BrainSession | undefined> {
+  const route = cookingConfig();
+  if (route && mission.machineId === route.machineId) {
+    const [bound] = await db.select().from(schema.missions).where(eq(schema.missions.id, mission.id));
+    if (
+      !bound ||
+      bound.machineId !== route.machineId ||
+      brain !== "codex" ||
+      bound.mainSessionId !== mission.mainSessionId
+    )
+      throw new Error("Invalid project session");
+    await cookingScope(db, bound);
+    return {
+      id: mission.mainSessionId,
+      resume: !options.fresh && (await sessionStarted(db, mission.id, mission.mainSessionId, options.exceptRunId)),
+      machineId: route.modelHost,
+      cwd: "",
+    };
+  }
   if (brain === "model" || !mission.machineId) return undefined;
   const resume = options.fresh
     ? false

@@ -149,6 +149,8 @@ export interface CodexBrainDeps {
   permissions?(turn: BrainTurn): Promise<BrainTurnRequest["permissions"] | undefined>;
   /** False for a background run: the runner keeps no Codex process for it after the turn. */
   keepAlive?: boolean;
+  /** Fail closed when policy was checked for a particular model. */
+  strictModel?: boolean;
   /**
    * Codex and OpenCode: the computer's own CLI servers for a `work` turn (docs/adr/doug-0152-cli-mcps.md), sent only
    * to a runner at `CLI_MCP_PROTOCOL`, never on a `chat` or `plan` turn.
@@ -330,6 +332,10 @@ export class CodexBrain implements Brain {
     const key =
       turn.model && turn.session ? `${this.kind}:${turn.account?.id ?? turn.session.machineId}:${turn.model}` : null;
     const refused = key !== null && (refusedModels.get(key) ?? 0) > Date.now();
+    if (refused && this.deps.strictModel) {
+      yield { type: "error", code: "model_refused", message: "The selected model was refused by this account." };
+      return;
+    }
     for await (const event of this.attempt(refused ? { ...turn, model: undefined } : turn, io)) {
       if (key && event.type === "error" && codexModelRefused(event.message)) {
         refusedModels.set(key, Date.now() + REFUSED_MODEL_MS);

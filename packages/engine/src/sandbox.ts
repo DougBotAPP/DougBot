@@ -11,6 +11,7 @@ import { managesAgent } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import type { WorkspaceComputer } from "./context";
+import { cookingAgent, cookingScope } from "./development/cooking-target";
 import { checkDeviceUse, noteDeviceInUse, pickDevice, seenAgo, waitHint, workspaceDevices } from "./device-resolve";
 import { ForbiddenError, NotFoundError } from "./errors";
 import { cutText, cutTextEnd } from "./format";
@@ -18,6 +19,7 @@ import { fullMachinePath } from "./machine-access";
 import { computerBackSoon, type MachineCaller } from "./machine-hub";
 import { createMachineSandboxProvider } from "./machine-provider";
 import { computerPreparing } from "./machine-provisioning";
+import { taskRequester } from "./machine-tasks";
 import {
   type ComputerTarget,
   computerTarget,
@@ -25,7 +27,7 @@ import {
   MachinePausedError,
   REMOVED_COMPUTER_MESSAGE,
 } from "./machines";
-import { missionOfRun } from "./mission-context";
+import { missionOfRun, runActsForMission } from "./mission-context";
 import { requirePermission } from "./organizations";
 import { isRightHand } from "./right-hand";
 import { machineScope, NO_HOME_MESSAGE, type ScopeContext, toolMachineId } from "./right-hand-seats";
@@ -164,6 +166,17 @@ export async function withSandbox<T>(
   options: { allowPaused?: boolean; computer?: string; label?: string } = {},
 ): Promise<T> {
   const [agent, mission] = await Promise.all([getAgentCached(deps.db, ctx.orgId, ctx.agentId), missionOfRun(ctx)]);
+  const route = cookingAgent(ctx.orgId, ctx.agentId);
+  if (
+    route &&
+    (!mission ||
+      mission.machineId !== route.machineId ||
+      mission.ownerId !== route.ownerId ||
+      mission.status !== "active" ||
+      !(await runActsForMission(ctx, mission)) ||
+      (await taskRequester(ctx)) !== route.ownerId)
+  )
+    throw new SandboxUnavailableError("Project tools require an active authorized mission.");
   const asked = options.computer?.trim();
   if (asked) {
     if (mission) {
@@ -182,7 +195,12 @@ export async function withSandbox<T>(
     return withMachine(
       deps,
       ctx,
-      { machineId: mission.machineId, handle: agent?.handle ?? "agent", name: agent?.name },
+      {
+        machineId: mission.machineId,
+        ...(route ? await cookingScope(ctx.db, mission) : {}),
+        handle: agent?.handle ?? "agent",
+        name: agent?.name,
+      },
       fn,
       options,
     );
@@ -255,7 +273,12 @@ async function withTargetComputer<T>(
 async function withMachine<T>(
   deps: SandboxDeps,
   ctx: ToolContext,
-  { machineId, handle, name }: { machineId: string; handle: string; name?: string },
+  {
+    machineId,
+    handle,
+    name,
+    cookingMissionId,
+  }: { cookingMissionId?: string; machineId: string; handle: string; name?: string },
   fn: (computer: ComputerHandle) => Promise<T>,
   options: { allowPaused?: boolean } = {},
 ): Promise<T> {
@@ -264,7 +287,13 @@ async function withMachine<T>(
     throw new SandboxUnavailableError("The agents' computers are turned off for this organization.");
   const machines = deps.machines;
   if (!machines) throw new SandboxUnavailableError("Connected computers are not available on this server.");
-  return withConnectedMachine(machines.hub, ctx, { machineId, handle, ...(name ? { name } : {}) }, fn, options);
+  return withConnectedMachine(
+    machines.hub,
+    ctx,
+    { machineId, handle, ...(cookingMissionId ? { cookingMissionId } : {}), ...(name ? { name } : {}) },
+    fn,
+    options,
+  );
 }
 
 /**
@@ -276,7 +305,11 @@ async function withMachine<T>(
 export async function withConnectedMachine<T>(
   hub: MachineCaller,
   ctx: ScopeContext & Pick<ToolContext, "signal">,
-  { machineId, device }: { machineId: string; handle?: string; name?: string; device?: boolean },
+  {
+    machineId,
+    device,
+    cookingMissionId,
+  }: { cookingMissionId?: string; machineId: string; handle?: string; name?: string; device?: boolean },
   fn: (computer: ComputerHandle) => Promise<T>,
   options: { allowPaused?: boolean } = {},
 ): Promise<T> {
@@ -303,7 +336,12 @@ export async function withConnectedMachine<T>(
     );
   }
   // The right hand's requests go to the seat its run works in (a person's own, the shared one), or nowhere (ADR 0175).
-  const provider = createMachineSandboxProvider(hub, await machineScope(hub, ctx, machineId), device);
+  const scope = await machineScope(hub, ctx, machineId);
+  const provider = createMachineSandboxProvider(
+    hub,
+    cookingMissionId ? Object.assign({}, scope, { cookingMissionId }) : scope,
+    device,
+  );
   return fn({ id: machineId, provider, ref: `machine:${machineId}`, machineId });
 }
 

@@ -1984,6 +1984,13 @@ export const envVars = {
     section: "Storage",
     example: "Storage VM",
   },
+  DOUG_COOKING_TARGET: {
+    schema: z.string().optional(),
+    description:
+      "Optional JSON binding for isolated development missions. Leave unset unless a separate project runner is provisioned. See docs/adr/doug-0216-native-development-deliveries.md.",
+    section: "Sandbox",
+    secret: true,
+  },
   HOST_COMPUTER_TOKEN: {
     schema: z
       .string()

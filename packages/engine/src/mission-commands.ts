@@ -27,6 +27,7 @@ import { getAgent } from "./agents";
 import { addApprovalRules, COMMAND_RULE_TOOL, coveringRules, decidesAgentApprovals } from "./approval-rules";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import { cookingConfig } from "./development/cooking-target";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishMessageCreated, publishUserEvent } from "./events";
 import { cutText } from "./format";
@@ -606,6 +607,7 @@ export async function setCommandApproval(
   requireAct(role, "change how commands are approved");
   requireOpen(mission);
   const from = commandApprovalOf(mission.commandApproval);
+  if (mission.machineId === cookingConfig()?.machineId && value !== "always") throw new ForbiddenError();
   if (from === value) return { commandApproval: value };
   await deps.db.transaction(async (tx) => {
     await tx
