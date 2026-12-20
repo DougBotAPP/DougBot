@@ -320,6 +320,10 @@ const Account = z
       description:
         "The team talks with the workspace's Doug on this number: a member's messages go to their own conversation with it, with all it can do there; everyone else stays with the number's agent or its people.",
     }),
+    agentsStartChats: z.boolean().openapi({
+      description:
+        "An agent may write first from this number to a phone number it never talked to, when a person asks it to. On by default.",
+    }),
     provider: z.enum(["evolution", "meta"]).openapi({
       description: "What carries it: the server's gateway (`evolution`) or Meta's own Cloud API.",
     }),
@@ -581,6 +585,10 @@ export function whatsappRoutes(deps: AppDeps) {
               .boolean()
               .optional()
               .openapi({ description: "Talk with the Doug on this number. 400 `whatsapp.no_doug` without one." }),
+            agentsStartChats: z
+              .boolean()
+              .optional()
+              .openapi({ description: "Whether agents may start conversations from this number when a person asks." }),
           }),
         ),
       },

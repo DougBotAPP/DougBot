@@ -39,12 +39,6 @@ export type WhatsAppToolDeps = WhatsAppDeps & {
   artifacts?: ArtifactDeps;
   mayStartChat?: (account: WhatsAppAccountRow) => Promise<boolean>;
   /**
-   * The only numbers (digits, country code first) an agent may start a conversation from
-   * (`WHATSAPP_AGENT_NEW_CHATS_FROM`, doug-0004 addendum 2026-11-24). Absent or empty: an agent starts none.
-   * `number=handle` keeps that number's new conversations to that one agent; a bare number, to any agent that sees it.
-   */
-  newChatsFrom?: string[];
-  /**
    * The AIs that merge a direction told in a chat into a number's instructions (`whatsapp_number_rules` `direction`),
    * as the app's "new direction" does. Absent: the agent sends the whole instructions.
    */
@@ -72,20 +66,14 @@ const when = (at: Date | null) => (at ? at.toISOString().slice(0, 16).replace("T
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 /** Case-insensitive "holds these words", accents as typed. */
 const ilike = (column: Parameters<typeof eq>[0], pattern: string) => sql`${column} ilike ${pattern}`;
-/** Whether this agent may start a conversation from this number: listed, and the number's own agent when one is named. */
-async function mayStartFrom(ctx: ToolContext, allowed: string[] | undefined, phone: string | null) {
-  if (!phone) return false;
-  const handles = (allowed ?? []).flatMap((entry) => {
-    const [number, handle] = entry.split("=").map((part) => part.trim());
-    return number === phone ? [(handle ?? "").replace(/^@/, "").toLowerCase()] : [];
-  });
-  if (handles.length === 0) return false;
-  if (handles.includes("")) return true;
-  const [agent] = await ctx.db
-    .select({ handle: schema.agents.handle })
-    .from(schema.agents)
-    .where(and(eq(schema.agents.id, ctx.agentId), eq(schema.agents.orgId, ctx.orgId)));
-  return agent !== undefined && handles.includes(agent.handle.toLowerCase());
+/**
+ * Whether someone asked for this run's message: the person it works for, or who set up the one-off task that sends it.
+ * Only then does an agent write first to a phone number (doug-0004 addendum 2026-12-20).
+ */
+async function askedBySomeone(ctx: ToolContext) {
+  return (
+    ((await runPerson(ctx.db, ctx.orgId, ctx.runId).catch(() => null)) ?? (await oneOffWhatsAppCreator(ctx))) !== null
+  );
 }
 const phoneOf = (jid: string) => (jid.endsWith("@s.whatsapp.net") ? `+${jid.split("@")[0]}` : null);
 
@@ -485,9 +473,17 @@ function sendTool(deps: WhatsAppToolDeps): ToolDefinition {
           else {
             // A conversation the number starts: a text opens it, then any file goes into it.
             if (!text) return { content: "A new conversation starts with a text.", isError: true };
-            if (!(await mayStartFrom(ctx, deps.newChatsFrom, account.phone))) {
+            // Any number the person sees, when they ask: the number's own switch is the only way out (doug-0004).
+            if (!account.agentsStartChats) {
               return {
-                content: `"${account.label}" may not start conversations for you: only the numbers this server allows, each for its own agent, do.`,
+                content: `"${account.label}" is set not to let agents start conversations (its settings on the WhatsApp page, or \`agentsStartChats\` of whatsapp_number_rules). Tell the person and offer to turn it on.`,
+                isError: true,
+              };
+            }
+            if (!(await askedBySomeone(ctx))) {
+              return {
+                content:
+                  "Nobody asked for this: an agent writes first to a phone number only when a person asks it to.",
                 isError: true,
               };
             }
@@ -1093,7 +1089,7 @@ function numberRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
   return {
     name: "whatsapp_number_rules",
     description:
-      'Read or change how the agent behaves on a WhatsApp number (its instructions, the direcionamento its agent follows there). Which agent answers the number is workspace_action set_whatsapp_agent. A team member who wants to talk with the Doug on WhatsApp ("quero falar com você pelo WhatsApp"): `teamDoug` true here, then whatsapp_link_me for their own WhatsApp; never make the Doug the number\'s agent for that, since the number\'s agent answers every contact. When the person you work for tells you, in any chat, how to act on WhatsApp (what to answer the people who write, tone, prices, what never to say, when to hand a conversation to a person), save it at once as `direction`, summarized in their language: it is merged into the number\'s instructions, keeping the rest, and saved. `instructions` replaces the whole text instead (read first). It also sets whether its agent answers, whether it answers by itself or only suggests, whether team members who write to it talk with the Doug, how long it stays quiet after a person writes from the phone, and its voice notes: the voice they are spoken in ("muda a sua voz no WhatsApp", "está robótica": `voice`, one of the names this tool lists) and whether it sends any. With nothing to change, it reads them. Only someone who manages connectors changes them.',
+      'Read or change how the agent behaves on a WhatsApp number (its instructions, the direcionamento its agent follows there). Which agent answers the number is workspace_action set_whatsapp_agent. A team member who wants to talk with the Doug on WhatsApp ("quero falar com você pelo WhatsApp"): `teamDoug` true here, then whatsapp_link_me for their own WhatsApp; never make the Doug the number\'s agent for that, since the number\'s agent answers every contact. When the person you work for tells you, in any chat, how to act on WhatsApp (what to answer the people who write, tone, prices, what never to say, when to hand a conversation to a person), save it at once as `direction`, summarized in their language: it is merged into the number\'s instructions, keeping the rest, and saved. `instructions` replaces the whole text instead (read first). It also sets whether its agent answers, whether it answers by itself or only suggests, whether team members who write to it talk with the Doug, whether agents may start conversations from it when someone asks (`agentsStartChats`), how long it stays quiet after a person writes from the phone, and its voice notes: the voice they are spoken in ("muda a sua voz no WhatsApp", "está robótica": `voice`, one of the names this tool lists) and whether it sends any. With nothing to change, it reads them. Only someone who manages connectors changes them.',
     scope: "",
     inputSchema: {
       type: "object",
@@ -1112,6 +1108,11 @@ function numberRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
           description: "auto: answers by itself; suggest: a person sends.",
         },
         teamDoug: { type: "boolean", description: "Whether team members who write to it talk with the Doug." },
+        agentsStartChats: {
+          type: "boolean",
+          description:
+            "Whether an agent, when a person asks, may write first from it to a phone number it never talked to.",
+        },
         quietMinutes: { type: "integer", minimum: 0, description: "Quiet after a person writes from the phone." },
         voiceNotes: { type: "boolean", description: "Whether its agent sends voice notes." },
         voice: {
@@ -1174,6 +1175,7 @@ function numberRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
           ...(typeof input.agentOn === "boolean" ? { agentOn: input.agentOn } : {}),
           ...(input.mode === "auto" || input.mode === "suggest" ? { agentMode: input.mode as "auto" | "suggest" } : {}),
           ...(typeof input.teamDoug === "boolean" ? { teamDoug: input.teamDoug } : {}),
+          ...(typeof input.agentsStartChats === "boolean" ? { agentsStartChats: input.agentsStartChats } : {}),
           ...(Object.keys(style).length > 0 ? { agentStyle: style } : {}),
         };
         const changed = Object.keys(patch).length > 0;
@@ -1196,6 +1198,7 @@ function numberRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
           `- its agent answers: ${account.agentOn && account.agentId ? "yes" : "no"}`,
           `- mode: ${account.agentMode === "suggest" ? "suggests, a person sends" : "answers by itself"}`,
           `- team members talk with the Doug: ${account.teamDoug ? "yes" : "no"}`,
+          `- agents may start conversations from it when asked: ${account.agentsStartChats ? "yes" : "no"}`,
           `- quiet after a person writes from the phone: ${account.agentQuietMinutes} minutes`,
           ...(voices
             ? [

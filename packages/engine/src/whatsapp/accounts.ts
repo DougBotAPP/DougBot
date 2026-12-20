@@ -132,6 +132,8 @@ export interface WhatsAppAccountView {
   ownAi: boolean;
   /** The team talks with the Doug on this number (`teamDougHere`, docs/adr/doug-0043-doug-on-whatsapp.md). */
   teamDoug: boolean;
+  /** An agent may write first from this number when a person asks (docs/adr/doug-0004, addendum 2026-12-20). */
+  agentsStartChats: boolean;
   /** What carries the number: the gateway, or Meta's own Cloud API. */
   provider: WhatsAppAccountRow["provider"];
   /** What the number answers by rule; null: nothing. */
@@ -335,6 +337,7 @@ function view(
     },
     ownAi: !isShared && row.agentId !== null && row.brain !== null,
     teamDoug: isShared ? true : row.teamDoug,
+    agentsStartChats: row.agentsStartChats,
     provider: row.provider,
     autoReply: isShared ? null : (row.autoReply ?? null),
     pixConfig: isShared ? null : (row.pixConfig ?? null),
@@ -654,6 +657,7 @@ export async function updateWhatsAppAccount(
     agentMode?: WhatsAppAgentMode;
     agentStyle?: Partial<WhatsAppAgentStyle>;
     teamDoug?: boolean;
+    agentsStartChats?: boolean;
     autoReply?: Partial<schema.WhatsAppAutoReplyConfig> | null;
     pixConfig?: schema.WhatsAppPixConfig | null;
     kanbanBoardId?: string | null;
@@ -705,6 +709,7 @@ export async function updateWhatsAppAccount(
     }
     set.teamDoug = input.teamDoug;
   }
+  if (input.agentsStartChats !== undefined) set.agentsStartChats = input.agentsStartChats;
   if (input.autoReply !== undefined) {
     set.autoReply = input.autoReply === null ? null : normalizeAutoReplyConfig(input.autoReply);
   }

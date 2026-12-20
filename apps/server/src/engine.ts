@@ -1116,11 +1116,6 @@ export function buildEngine(o: EngineOptions) {
         // The same count the app's own "new conversation" spends for this number (`whatsapp.new_chats_limit`).
         mayStartChat: async (account) =>
           (await adapters.rateLimiter.consume(`whatsapp-new:${account.id}`, WHATSAPP_NEW_CHATS_PER_NUMBER)).allowed,
-        // Only from the numbers the server allows (doug-0004 addendum 2026-11-24): none when unset.
-        newChatsFrom: (config.WHATSAPP_AGENT_NEW_CHATS_FROM ?? "")
-          .split(",")
-          .map((n) => n.trim())
-          .filter(Boolean),
         // A direction told in a chat is merged into a number's instructions by the AI that answers there.
         minds: { models: gateway, machines: machineHub },
       }),
