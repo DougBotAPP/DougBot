@@ -1211,14 +1211,20 @@
   "shell.sounds": {
     "value": "Sounds"
   },
-  "shell.soundTactile": {
-    "value": "Tactile"
+  "shell.soundDrop": {
+    "value": "Drop"
   },
-  "shell.soundSky": {
-    "value": "Sky"
+  "shell.soundHarp": {
+    "value": "Harp"
   },
-  "shell.soundPixel": {
-    "value": "Pixel"
+  "shell.soundKalimba": {
+    "value": "Kalimba"
+  },
+  "shell.soundCrystal": {
+    "value": "Crystal"
+  },
+  "shell.soundBreeze": {
+    "value": "Breeze"
   },
   "shell.soundOff": {
     "value": "Off"

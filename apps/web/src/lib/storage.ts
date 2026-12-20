@@ -134,7 +134,7 @@ export const STORAGE_KEYS = {
   accountChanged: "agentes.accountChanged",
   /** The app icon this browser's tabs show (lib/app-icon.ts, ADR 0179); the desktop app keeps its own. */
   appIcon: "agentes.appIcon",
-  /** The app's sounds on this device: "tactile" (default), "sky", "pixel" or "off" (lib/sounds.ts). */
+  /** The app's sounds on this device: a style of `@dougbot/ui/sfx` or "off" (lib/sounds.ts). */
   sounds: "agentes.sounds",
   /** In `sessionStore`, this tab's id; in `storage`, the tab the person used last (it plays sounds while hidden). */
   soundTab: "agentes.sounds.tab",

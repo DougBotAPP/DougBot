@@ -1,7 +1,7 @@
 /**
  * The app's sounds (ADR 0070): which one an event plays. The shared code only names the sound; each app plays
- * it (web: Web Audio; phone: a WAV in its cache, both synthesized by `@dougbot/ui/sfx`), after the person's
- * choice on that device (off, or a style).
+ * its file (web: Web Audio; phone: a bundled asset, both from `@dougbot/ui/sfx`), after the person's choice on
+ * that device (off, or a style).
  */
 import type { AppNotification, NotificationEvent, NotificationKind } from "../api/types";
 
