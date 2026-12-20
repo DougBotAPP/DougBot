@@ -17,7 +17,7 @@ export class MacUtterance {
   // recognition result should not start a second correction interval.
   audio(frame: Buffer) {
     for (let i = 0; i < frame.length; i += 2) {
-      if (Math.abs(frame.readInt16LE(i)) > 400) {
+      if (Math.abs(frame.readInt16LE(i)) > 583) {
         this.quietFrames = 0;
         return;
       }

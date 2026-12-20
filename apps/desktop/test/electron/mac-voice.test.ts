@@ -34,3 +34,17 @@ test("a late final uses silence already heard, but speech during the wait restar
   expect(text.take(900)).toEqual({ kind: "utterance", text: "Abra o Mail Não, abra o Safari" });
   expect(text.take(1300)).toBeUndefined();
 });
+
+test("low background noise does not restart the correction window while waiting on dictation", () => {
+  const text = new MacUtterance();
+  const noise = Buffer.alloc(960);
+  noise.writeInt16LE(-503, 0);
+  text.audio(Buffer.alloc(960, 8));
+  for (let i = 0; i < 18; i++) text.audio(noise);
+  text.push({ final: "Abra o Mail." }, 420);
+  expect(text.take(420)?.kind).toBe("utterance");
+  noise.writeInt16LE(-584, 0);
+  text.audio(noise);
+  text.push({ final: "Abra o Safari." }, 500);
+  expect(text.take(1000)?.kind).toBe("partial");
+});

@@ -94,8 +94,8 @@ func transcribe<Module: SpeechModule>(_ module: Module, text: @escaping (Module.
             if buffer.frameLength > 0 { continuation.yield(AnalyzerInput(buffer: buffer)) }
 
             // Dictation can otherwise wait several seconds after speech. Ask once
-            // after 360 ms below roughly -38 dBFS. In noise, rely on Apple’s endpoint.
-            if UnsafeBufferPointer(start: samples, count: 480).contains(where: { $0.magnitude > 400 }) {
+            // after 360 ms below roughly -35 dBFS. In noise, rely on Apple’s endpoint.
+            if UnsafeBufferPointer(start: samples, count: 480).contains(where: { $0.magnitude > 583 }) {
                 quietFrames = 0
             } else if quietFrames < 18 {
                 quietFrames += 1
