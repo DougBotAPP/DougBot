@@ -192,10 +192,10 @@ function skillRules(automatic: boolean, canCreate: boolean): string[] {
     "Skill rules:",
     '- Suggest a skill only when one of these signals is in the chat, and name it in "signal": "correction" when the user corrected how the agent does a class of task (its approach, the order of its steps, or the format, tone or length of that kind of result); "technique" when a technique, fix, workaround or debugging path that is not obvious worked and a later chat will need it; "outdated_skill" when a listed skill was used and turned out wrong, out of date or missing a step.',
     "- The work steps list the agent's tool calls in these turns, with the error of each failed one. Failed steps and the step that then worked show a lesson.",
-    "- A fact about the user or their environment goes to memory. How to do a class of task goes to a skill. A preference for one class of task belongs in its skill; a preference for every answer belongs in memory.",
+    "- A temporary instruction applies only to the present task and is not learned. A durable fact or simple lasting preference can be memory; a reusable procedure for a class of tasks can be a skill. Respect explicit requests and the selected confirmation mode.",
     "- When the user states or corrects rules for a kind of task and a skill already holds them (or was written in this chat), never copy those rules into long-term memory.",
     '- Skills marked noteOnly hold the person\'s own rules or were written in this chat: never rewrite them. Use "note" with skillId only if a clear pitfall or follow-up correction after the last write is missing from that skill; otherwise answer null.',
-    "- When a signal is in the chat, suggest the skill, also when it is short. Do not add a memory with the same procedure, format or rule instead: the skill holds it.",
+    "- Before suggesting a reusable procedure, check the listed skills and earlier skill questions for the same lesson. Update or note an appropriate existing skill; do not propose a duplicate. A simple preference alone is not a skill.",
     canCreate
       ? '- Prefer "update" of a listed skill whose canUpdate is true and noteOnly is false that covers the class of task. Use "create" only when no listed skill covers it.'
       : '- The agent has the most skills that it can have, so it cannot get a new skill. Never use "create". Use "update" of a listed skill whose canUpdate is true and noteOnly is false (or "note" for noteOnly) that covers the class of task. When no such skill covers it, answer null.',
@@ -226,7 +226,7 @@ export function memoryReviewPrompt(
     "- Never keep task progress, logs of completed work (such as a skill that was saved, or its id), the steps of a task, or temporary to-do items.",
     ...(skillInput
       ? [
-          `- How to do one class of task (its steps, commands, format, tone or a technique that worked) is not a memory, also when the user corrected it: the skill rules above decide whether to ${skillInput.automatic ? "save" : "ask to save"} it as a skill.`,
+          `- A reusable procedure for one class of task is not a memory, also when the user corrected it: the skill rules above decide whether to ${skillInput.automatic ? "save" : "ask to save"} it as a skill.`,
         ]
       : []),
     '- Write each memory as a short declarative fact with one fact per entry, such as "The user prefers short answers.", not as an instruction such as "Always answer briefly." Start a memory of more than one sentence with a short label and a colon, such as "Release notes: ...".',

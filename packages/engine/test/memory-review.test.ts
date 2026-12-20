@@ -1,4 +1,25 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { memoryReviewPrompt } from "../src/context/memory-review-prompt";
+
+test("both learning modes separate temporary requests from procedures and include prior suggestions", () => {
+  const agent = { name: "Example", role: "Editor", instructionsSummary: "" };
+  const base = { memories: [], limit: 5, essentialChars: 0 };
+  for (const automatic of [true, false]) {
+    const { prompt } = memoryReviewPrompt(agent, base, [], {
+      skills: [],
+      earlierSuggestions: ["Weekly column review"],
+      automatic,
+      canCreate: true,
+      workSteps: [],
+    });
+    expect(prompt).toContain("temporary instruction");
+    expect(prompt).toContain("simple preference alone");
+    expect(prompt).toContain("do not propose a duplicate");
+    expect(prompt).toContain("Weekly column review");
+  }
+  expect(memoryReviewPrompt(agent, base, []).prompt).not.toContain("<earlier_skill_questions>");
+});
+
 import { and, eq, schema } from "@dougbot/db";
 import {
   addChannelMember,
