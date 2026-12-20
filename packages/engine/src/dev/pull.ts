@@ -114,6 +114,8 @@ export interface DevPullView {
   baseBranch: string | null;
   /** The branch's tip on GitHub; null until it is pushed. */
   remoteSha: string | null;
+  /** The commits the branch has on GitHub past its base; null when GitHub didn't list them all. */
+  remoteCommits: string[] | null;
   compareUrl: string | null;
   pull: DevPullRequest | null;
   checks: DevCheck[];
@@ -401,6 +403,7 @@ async function readView(deps: DevDeps, mission: MissionRow): Promise<DevPullView
     branch: mission.branch,
     baseBranch: mission.baseBranch,
     remoteSha: null,
+    remoteCommits: null,
     compareUrl: null,
     pull: null,
     checks: [],
@@ -446,6 +449,7 @@ async function readView(deps: DevDeps, mission: MissionRow): Promise<DevPullView
   );
   const against = pull?.baseBranch || mission.baseBranch;
   return {
+    remoteCommits: remoteSha && against ? await commitsPast(gh, against, branch) : null,
     state: "ready",
     miss: null,
     repo: gh.repo,
@@ -461,6 +465,15 @@ async function readView(deps: DevDeps, mission: MissionRow): Promise<DevPullView
     previews,
     can,
   };
+}
+
+/** What GitHub's branch holds past its base: a commit there needs no sending, even when GitHub went further. */
+async function commitsPast(gh: DevGitHub, base: string, branch: string): Promise<string[] | null> {
+  const got = await gh.get<{ total_commits?: number; commits?: { sha?: string }[] }>(
+    `/compare/${branchPath(base)}...${branchPath(branch)}`,
+  );
+  const shas = (got?.commits ?? []).flatMap((c) => (typeof c.sha === "string" ? [c.sha] : []));
+  return got && shas.length === got.total_commits ? shas : null;
 }
 
 /** The mission for a change on GitHub, its repository and GitHub as its agent holds it for `act`. */
@@ -697,6 +710,25 @@ export async function rerunDevCheck(deps: DevDeps, userId: string, orgId: string
 }
 
 /**
+ * Before the agent is asked to fix a check, its folder takes the branch's commits GitHub has and it lacks (someone
+ * pushed one, or GitHub updated the branch with the base): the server's own fast-forward, since the computer's
+ * permissions may refuse the agent's `git pull`. Says what the agent must do itself when the folder can't follow.
+ */
+async function catchUp(deps: DevDeps, mission: MissionRow): Promise<string | null> {
+  const repo = mission.branch ? await repoOf(deps, mission) : null;
+  if (!repo || (await devBusy(deps, mission))) return null;
+  try {
+    await syncBranch(deps, mission, "pull", repo);
+    return null;
+  } catch (error) {
+    if (error instanceof ConflictError && error.code === "dev.stale") {
+      return "GitHub's branch has commits your folder lacks, and the folder has changes of its own: bring them in first.";
+    }
+    return null;
+  }
+}
+
+/**
  * `POST …/dev/missions/{id}/checks/{checkId}/fix`: the failed check and its log go to the mission's agent, behind the
  * person who asked. The conversation shows one line; the log reaches the agent as outside text.
  */
@@ -704,7 +736,8 @@ export async function fixDevCheck(deps: DevDeps, userId: string, orgId: string, 
   const { mission } = await devActor(deps, userId, orgId, missionId);
   requireOpen(mission);
   const { check, log } = await checkAt(deps, mission, id);
-  const head = `The check "${check.name.replace(/["\n]/g, " ")}" failed on this mission's branch (${mission.branch}). Find out why, fix it in the mission's folder, run the same check there, then commit and push.`;
+  const behind = await catchUp(deps, mission);
+  const head = `The check "${check.name.replace(/["\n]/g, " ")}" failed on this mission's branch (${mission.branch}). ${behind ? `${behind} ` : ""}Find out why, fix it in the mission's folder, run the same check there, then commit and push.`;
   const room = MISSION_LIMITS.sendText - head.length - 400;
   const out = await sendMissionMessage(
     deps.missions,

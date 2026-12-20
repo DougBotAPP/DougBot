@@ -255,6 +255,7 @@ const KNOWN = {
   "dev.stale": "devArea.errors.stale",
   "dev.timeout": "devArea.errors.timeout",
   "dev.folder": "devArea.errors.folder",
+  "dev.downloading": "devArea.errors.downloading",
   "dev.other_branch": "devArea.errors.otherBranch",
   "dev.nothing": "devArea.errors.nothing",
   "dev.no_repo": "devArea.errors.noRepo",

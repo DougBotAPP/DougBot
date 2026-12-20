@@ -81,6 +81,7 @@ export function devPull(over: Partial<DevPull> = {}, pull: Partial<NonNullable<D
     branch: "doug/frete-gratis",
     baseBranch: "main",
     remoteSha: HEAD,
+    remoteCommits: null,
     compareUrl: "https://github.com/acme/loja/compare/main...doug/frete-gratis",
     can: CAN,
     checks: [

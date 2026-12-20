@@ -9,6 +9,7 @@ export {
   getDevDiff,
 } from "./folder";
 export { DevGitHubError, type DevGitHubMiss } from "./github";
+export { devProject } from "./project";
 export {
   type DevCheck,
   type DevIssue,

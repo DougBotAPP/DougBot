@@ -870,6 +870,11 @@ function Merge({ mission: m, pull, onClose }: { mission: Mission; pull: DevPullR
   );
 }
 
+/** A log ends where the check failed: it opens there, its first lines are the runner setting up. */
+const toFailure = (el: HTMLPreElement | null) => {
+  if (el) el.scrollTop = el.scrollHeight;
+};
+
 function CheckLog({
   mission: m,
   agent,
@@ -913,7 +918,7 @@ function CheckLog({
           </Said>
         ) : (
           // biome-ignore lint/a11y/noNoninteractiveTabindex: a long log scrolls with the keys
-          <pre className="dev-log" tabIndex={0}>
+          <pre className="dev-log" tabIndex={0} ref={toFailure}>
             {log.data.log}
           </pre>
         )}

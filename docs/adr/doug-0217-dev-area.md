@@ -60,3 +60,22 @@ pull request: the mission's owner or someone who decides in it, while the missio
 - The phone's browser shows the four panes one at a time. The phone app keeps the mission's conversation as it was.
 - The idea of a cockpit for coding sessions was first proposed here by HelbertMoura (pull request 844). This one is
   built on missions, so it has no second list of sessions to keep in step.
+
+## Addendum 2026-12-20: what a real repository taught
+
+A request was taken from start to merge on a private repository with a real computer and GitHub Actions. Four things
+changed:
+
+- **A request brings its project.** Picking a GitHub repository the agent hasn't worked on yet downloads it to the
+  computer before the mission starts (`devProject` in `packages/engine/src/dev/project.ts`, `git.sync` into
+  `repos/<owner>/<name>`), so nobody types a folder. A download that takes longer than the wait says so
+  (`dev.downloading`) and the request can be sent again.
+- **"Liberar e começar" gives the agent GitHub.** A new agent holds no connector. When the request's agent lacks GitHub
+  and the person manages it, the form says so under the project and its button gives the agent the whole GitHub
+  connection in the same press, audited as `agent.access_changed` with the reason `dev_request`.
+- **"Enviar" counts only what GitHub lacks.** The branch's commits GitHub already has (`remoteCommits`, from GitHub's
+  compare) are never offered again, so a commit someone else pushed doesn't turn the next step into a false push.
+- **A check's fix starts from GitHub's branch.** Before the agent is asked to fix a failed check, the server
+  fast-forwards its folder to the branch on GitHub, as it does after "Atualizar com main": the computer's permissions
+  may refuse the agent's own `git pull`. When the folder has changes of its own, the agent is told to bring the commits
+  in first.

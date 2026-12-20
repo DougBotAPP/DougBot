@@ -8462,6 +8462,10 @@ export interface MissionCreateInput {
   threadId?: string;
   /** The repository on the computer, relative to the agent's folder. */
   folder?: string;
+  /** Its GitHub repository (`owner/name`): downloaded or updated on the computer before the agent plans. */
+  repo?: string;
+  /** With `repo`: gives the agent the workspace's GitHub when it lacks it. */
+  giveAccess?: boolean;
   /** Default: Claude Code when the computer has it, else the agent itself. */
   executor?: MissionExecutor;
   /** Default: low_risk_auto. */

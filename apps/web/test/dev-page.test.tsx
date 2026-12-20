@@ -3,6 +3,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
+import { ApiError } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { type DevScene, devChanges, devLoose, devPull, devScene } from "./dev-scene";
 import { ORG_ID } from "./fake-api";
@@ -168,10 +169,45 @@ describe("DEV (ADR doug-0217)", () => {
     await act(async () => void fireEvent.change(goal, { target: { value: "Filtro na busca" } }));
     await press(within(dialog()).getByRole("button", { name: "Começar o pedido" }));
     expect(asked).toHaveLength(1);
-    const { goal: said, folder } = asked[0] as { goal: string; folder?: string };
-    // Where the agent's own folder isn't known it is told the project by name.
-    expect(folder ? folder === "projetos/loja" : said.endsWith("Projeto: acme/loja")).toBe(true);
-    expect(said).toContain("Filtro na busca");
+    const { goal: said, folder, repo } = asked[0] as { goal: string; folder?: string; repo?: string };
+    // Where the agent's own folder isn't known, the repository comes to it first.
+    expect(folder ? folder === "projetos/loja" : repo === "acme/loja").toBe(true);
+    expect(said).toBe("Filtro na busca");
+  });
+
+  test("the first request brings a repository of GitHub's, and gives the agent GitHub in the same form", async () => {
+    const asked: { repo?: string; giveAccess?: boolean }[] = [];
+    await open({}, "", ({ api, state }) => {
+      api.missions.list = async () => ({ missions: [], counts: { active: 0, waitingYou: 0, closed: 0 } });
+      state.githubRepos = {
+        connected: true,
+        truncated: false,
+        accounts: [
+          {
+            login: "acme",
+            installationId: 1,
+            repositories: [{ fullName: "acme/vitrine", private: true, updatedAt: "2026-12-01T00:00:00Z" }],
+          },
+        ],
+      } as unknown as typeof state.githubRepos;
+      const create = api.missions.create;
+      api.missions.create = async (org, input) => {
+        asked.push(input);
+        if (!input.giveAccess) throw new ApiError(409, "dev.github_no_access", "No access");
+        return create(org, input);
+      };
+    });
+    await press(screen().getAllByRole("button", { name: "Novo pedido" })[0] as Element);
+    await press(within(dialog()).getByLabelText("Projeto"));
+    await press(screen().getByRole("option", { name: /acme\/vitrine/ }));
+    const goal = within(dialog()).getByRole("textbox", { name: "O que você quer que façam?" });
+    await act(async () => void fireEvent.change(goal, { target: { value: "Filtro na busca" } }));
+    await press(within(dialog()).getByRole("button", { name: "Começar o pedido" }));
+    expect(asked).toMatchObject([{ repo: "acme/vitrine" }]);
+    expect(asked[0]?.giveAccess).toBeUndefined();
+    expect(within(dialog()).getByRole("alert").textContent).toContain("ainda não tem acesso ao GitHub");
+    await press(within(dialog()).getByRole("button", { name: "Liberar e começar" }));
+    expect(asked[1]).toMatchObject({ repo: "acme/vitrine", giveAccess: true });
   });
 
   test("the list folded is a rail of faces, each saying its request and where it stands", async () => {

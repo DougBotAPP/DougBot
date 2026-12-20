@@ -95,6 +95,9 @@ const Pull = z
     branch: z.string().nullable(),
     baseBranch: z.string().nullable(),
     remoteSha: z.string().nullable().openapi({ description: "The branch's tip on GitHub; null until it is pushed." }),
+    remoteCommits: z.array(z.string()).nullable().openapi({
+      description: "The branch's commits on GitHub past its base; null when GitHub didn't list them all.",
+    }),
     compareUrl: z.string().nullable(),
     pull: z
       .object({
@@ -158,16 +161,11 @@ const CheckParams = MissionParams.extend({ checkId: z.string().min(1).max(200) }
 const Path = z.string().min(1).max(1000);
 const Sha = z.string().regex(/^[0-9a-f]{40,64}$/);
 
-/**
- * The DEV area (docs/adr/doug-0217-dev-area.md): what changed in a mission's folder, and its branch on GitHub. Read by
- * who may talk to the mission's agent; changed by the mission's owner or someone who can decide in it.
- */
-export function devRoutes(deps: AppDeps) {
+/** What the DEV area works with: missions, the workspace's GitHub and our git proxy. */
+export function devDeps(deps: AppDeps): DevDeps {
   const { db, adapters, config } = deps;
-  const app = createAppRouter(deps);
-  app.use("/organizations/*", requireSession(deps.auth));
   const github = githubAccess(deps);
-  const dev = (): DevDeps => ({
+  return {
     missions: {
       db,
       pubsub: adapters.pubsub,
@@ -179,7 +177,17 @@ export function devRoutes(deps: AppDeps) {
     },
     github: { db, connectors: github.connectors, http: github.http, app: github.app },
     git: { publicUrl: config.PUBLIC_URL, secret: config.DOUGBOT_SECRET },
-  });
+  };
+}
+
+/**
+ * The DEV area (docs/adr/doug-0217-dev-area.md): what changed in a mission's folder, and its branch on GitHub. Read by
+ * who may talk to the mission's agent; changed by the mission's owner or someone who can decide in it.
+ */
+export function devRoutes(deps: AppDeps) {
+  const app = createAppRouter(deps);
+  app.use("/organizations/*", requireSession(deps.auth));
+  const dev = () => devDeps(deps);
   const base = "/organizations/{orgId}/dev/missions/{missionId}" as const;
 
   app.openapi(

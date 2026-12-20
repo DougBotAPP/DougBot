@@ -63,6 +63,25 @@ export function devPicks(missions: readonly Mission[]): DevPick[] {
   return [...byId.values()];
 }
 
+/** A menu holds about a dozen; past it, the name goes with the request. */
+const REPOS_OFFERED = 10;
+
+/**
+ * What GitHub reaches that no request has touched yet, the last worked on first: the first request of a workspace has
+ * a project to name too.
+ */
+export function devRepoPicks(
+  picks: readonly DevPick[],
+  repos: readonly { fullName: string; updatedAt: string | null }[],
+): DevPick[] {
+  const known = new Set(picks.flatMap((p) => [p.id, p.name.toLowerCase()]));
+  return repos
+    .filter((r) => !known.has(r.fullName.toLowerCase()) && !known.has(lastPart(r.fullName).toLowerCase()))
+    .sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""))
+    .slice(0, REPOS_OFFERED)
+    .map((r) => ({ id: r.fullName.toLowerCase(), name: r.fullName, agentId: "", folders: [] }));
+}
+
 export type DevWord =
   | "plan"
   | "needsYou"
@@ -87,7 +106,8 @@ export function devWord(m: Mission): DevWord {
   if (m.status === "canceled") return "canceled";
   if (m.pull?.state === "merged") return "merged";
   if (m.status === "done") return "done";
-  if (m.status === "proposed") return "plan";
+  // Proposed with no plan yet: the agent is still reading the project to write it.
+  if (m.status === "proposed") return m.plan.total > 0 ? "plan" : "working";
   if (waitingParts(m).length > 0) return "needsYou";
   if (m.worktreeState === "preparing") return "preparing";
   if (m.runningTasks > 0) return "working";
@@ -175,9 +195,16 @@ export function devStep(folder: DevChanges | null | undefined, gh: DevPull | nul
   const loose = changes?.files.filter((f) => f.loose).length ?? 0;
   const onGitHub = gh?.state === "ready";
   if (loose > 0) return { kind: "commit", files: loose, push: onGitHub && gh.can.push };
-  if (changes && onGitHub && changes.commits.length > 0 && changes.head !== gh.remoteSha && pull?.state === "open") {
-    return { kind: "push", commits: changes.commits.length };
-  }
+  // Only what GitHub lacks: a branch someone else moved further holds this folder's commits already.
+  const onIt = onGitHub ? gh.remoteCommits : null;
+  const unsent = !changes
+    ? 0
+    : onIt
+      ? changes.commits.filter((c) => !onIt.includes(c.sha)).length
+      : changes.head !== gh?.remoteSha
+        ? changes.commits.length
+        : 0;
+  if (onGitHub && unsent > 0 && pull?.state === "open") return { kind: "push", commits: unsent };
   if (!onGitHub) return { kind: "nothing" };
   if (!pull || pull.state === "closed") {
     return (changes?.commits.length ?? 0) > 0 || (!changes && gh.remoteSha) ? { kind: "open" } : { kind: "nothing" };

@@ -122,6 +122,8 @@ export interface DevPull {
   baseBranch: string | null;
   /** The branch's tip on GitHub; null until it is pushed. */
   remoteSha: string | null;
+  /** The branch's commits on GitHub past its base; null when GitHub didn't list them all. */
+  remoteCommits: string[] | null;
   compareUrl: string | null;
   pull: DevPullRequest | null;
   checks: DevCheck[];

@@ -1700,6 +1700,16 @@ export const useChannelMembers = (orgId: string, channelId: string, enabled = tr
   return useQuery({ ...channelMembersQuery(api, orgId, channelId), enabled });
 };
 
+/** The groups an agent is in. */
+export const useAgentChannels = (orgId: string, agentId: string, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.agentChannels(orgId, agentId),
+    queryFn: () => api.agents.channels(orgId, agentId),
+    enabled,
+  });
+};
+
 /** Messages per page: the latest page, then older pages on scroll-up. */
 export const MESSAGES_PAGE = 100;
 /** A thread's root and replies, in one read. */

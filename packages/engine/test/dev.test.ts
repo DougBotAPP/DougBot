@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
-import type { MissionGitChanges, MissionGitRequest } from "@dougbot/adapters";
+import type { GitSyncRepo, MissionGitChanges, MissionGitRequest } from "@dougbot/adapters";
 import { MISSION_GIT_PROTOCOL } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import {
@@ -9,6 +9,7 @@ import {
   createApiKeyConnection,
   createMission,
   type DevDeps,
+  devProject,
   editDevValue,
   fixDevCheck,
   getDevChanges,
@@ -76,6 +77,9 @@ function fakeGitHub() {
       if (method === "GET") {
         if (path === "") return Response.json({ default_branch: "main", allow_rebase_merge: false });
         if (path.startsWith("/branches/")) return state.tip ? Response.json({ commit: { sha: state.tip } }) : no();
+        if (path.startsWith("/compare/")) {
+          return state.tip ? Response.json({ total_commits: 1, commits: [{ sha: state.tip }] }) : no();
+        }
         if (path === "/pulls") return Response.json(state.pull ? [state.pull] : []);
         if (path === "/pulls/12") return state.pull ? Response.json(state.pull) : no();
         if (path === "/pulls/12/reviews") return Response.json(state.reviews);
@@ -235,6 +239,7 @@ async function world(o: { scopes?: string[]; github?: boolean } = {}) {
   };
   const git: Git[] = [];
   const computer = { online: true, protocol: MISSION_GIT_PROTOCOL, refuse: null as string | null };
+  const sync = { asked: [] as { repo: string; dir: string }[], answer: {} as Partial<GitSyncRepo> };
   const real = f.machineHub as MachineHub;
   const gh = fakeGitHub();
   const hub = {
@@ -243,6 +248,12 @@ async function world(o: { scopes?: string[]; github?: boolean } = {}) {
       return s && { ...s, online: computer.online, protocol: computer.protocol };
     },
     call: async (id: string, request: { op: string }, options: object) => {
+      if (request.op === "git.sync") {
+        const [repo] = (request as unknown as { repos: { repo: string; dir: string }[] }).repos;
+        if (!repo) return { repos: [] };
+        sync.asked.push({ repo: repo.repo, dir: repo.dir });
+        return { repos: [{ repo: repo.repo, dir: repo.dir, status: "cloned", head: HEAD, ...sync.answer }] };
+      }
       if (request.op !== "mission.git") return real.call(id, request as never, options);
       const req = request as Git;
       git.push(req);
@@ -274,8 +285,49 @@ async function world(o: { scopes?: string[]; github?: boolean } = {}) {
       () => "ok",
       (e: { code?: string }) => e.code ?? String(e),
     );
-  return { view, branch, changes, git, computer, gh, deps, at, code };
+  return { view, branch, changes, git, computer, sync, gh, deps, at, code };
 }
+
+describe("the project of a request", () => {
+  const ask = (deps: DevDeps, giveAccess?: boolean, userId = f.owner.id) =>
+    createMission(f.missionDeps, userId, f.org.id, {
+      agentId: f.agent.id,
+      channelId: f.general.id,
+      goal: "Busca sem acento",
+      project: () => devProject(deps, userId, f.org.id, { agentId: f.agent.id, repo: REPO, giveAccess }),
+    });
+
+  test("comes to the agent's folder before it plans, and is in the list from the start", async () => {
+    const { deps, sync } = await world();
+    expect(await ask(deps)).toMatchObject({ repo: REPO, repoDir: "repos/acme/loja", status: "proposed" });
+    expect(sync.asked).toEqual([{ repo: REPO, dir: "repos/acme/loja" }]);
+  });
+
+  test("an agent without GitHub is refused with nothing posted, and who manages it gives it in the same step", async () => {
+    const { deps, sync, code } = await world({ scopes: [] });
+    const before = (await f.db.select().from(schema.messages)).length;
+    expect(await code(ask(deps))).toBe("dev.github_no_access");
+    const bia = await reader();
+    expect(await code(ask(deps, true, bia.id))).not.toBe("ok");
+    expect((await f.db.select().from(schema.messages)).length).toBe(before);
+    expect(sync.asked).toEqual([]);
+    expect(await ask(deps, true)).toMatchObject({ repo: REPO });
+    const scopes = (await f.db.select().from(schema.agentScopes)).map((s) => s.scope);
+    // What it had stays.
+    expect(scopes).toEqual(expect.arrayContaining(["sandbox:run", "connector:*"]));
+    expect((await f.db.select().from(schema.auditLog)).map((r) => r.action)).toContain("agent.access_changed");
+  });
+
+  test("a download that goes on or fails says so; one that only couldn't be updated is used as it is", async () => {
+    const { deps, sync, code } = await world();
+    sync.answer = { status: "cloning", head: undefined };
+    expect(await code(ask(deps))).toBe("dev.downloading");
+    sync.answer = { status: "failed", head: undefined, message: "No space left" };
+    expect(await code(ask(deps))).toBe("dev.folder");
+    sync.answer = { status: "failed", message: "Local changes" };
+    expect(await code(ask(deps))).toBe("ok");
+  });
+});
 
 describe("a mission's folder", () => {
   test("says what changed, keeps its repository for the list, and why there is nothing to read", async () => {
@@ -347,6 +399,7 @@ describe("the branch on GitHub", () => {
     expect(post?.body).toMatchObject({ title: "Frete grátis", head: branch, base: "main", draft: false });
     expect(JSON.stringify(post?.body)).toContain("Frete grátis acima de R$ 160");
     expect(opened.pull).toMatchObject({ number: 12, merge: "ready", methods: ["squash", "merge"] });
+    expect((await getDevPull(deps, ...at)).remoteCommits).toEqual([HEAD]);
     expect(await f.db.select().from(schema.githubItems)).toMatchObject([
       { repo: REPO, number: 12, authored: true, agentId: f.agent.id, threadId: view.threadId },
     ]);
@@ -446,6 +499,24 @@ describe("the branch on GitHub", () => {
     const toAgent = JSON.stringify(said.map((m) => m.meta.missionInbox ?? m.meta.notice ?? null));
     expect(toAgent).toContain("<external_data");
     expect(toAgent).toContain("TS2322");
+  });
+
+  test("before the agent fixes a check, its folder takes the commits GitHub has", async () => {
+    const { deps, at, gh, git, changes, computer } = await world();
+    gh.state.tip = NEXT;
+    gh.state.pull = pullOf();
+    gh.state.runs = [runOf()];
+    gh.state.log = "##[error]Process completed with exit code 1.";
+    await fixDevCheck(deps, ...at, "501");
+    expect(git.some((g) => g.action === "pull")).toBe(true);
+    expect(changes.head).toBe(NEXT);
+    const inbox = async () =>
+      JSON.stringify((await f.db.select().from(schema.messages)).map((m) => m.meta.missionInbox ?? null));
+    expect(await inbox()).not.toContain("changes of its own");
+    // A folder with its own changes can't follow by itself: the agent is told to bring them in.
+    computer.refuse = "stale";
+    await fixDevCheck(deps, ...at, "501");
+    expect(await inbox()).toContain("changes of its own: bring them in first");
   });
 
   test("says which way GitHub is missing, and never lends what the agent wasn't given", async () => {

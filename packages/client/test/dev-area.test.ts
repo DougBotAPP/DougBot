@@ -7,6 +7,7 @@ import {
   devForMe,
   devPicks,
   devProjects,
+  devRepoPicks,
   devStep,
   devWord,
   draggedValue,
@@ -56,7 +57,8 @@ describe("the list", () => {
   test("one word says what it needs, and only what waits for me is for me", () => {
     const waits = { ...mission().pending, decisions: 1 };
     const cases: [Partial<Mission>, string][] = [
-      [{ status: "proposed" }, "plan"],
+      [{ status: "proposed", plan: { ...mission().plan, total: 2 } }, "plan"],
+      [{ status: "proposed", plan: { ...mission().plan, total: 0 } }, "working"],
       [{ pending: waits, pull: pullOf() }, "needsYou"],
       [{ runningTasks: 1, pull: pullOf() }, "working"],
       [{ pull: pullOf() }, "ready"],
@@ -103,6 +105,33 @@ describe("the list", () => {
       },
     ]);
   });
+
+  test("the first request has a project to choose: what GitHub reaches, last worked on first, none twice", () => {
+    const repo = (fullName: string, day: number) => ({
+      fullName,
+      updatedAt: `2026-12-${String(day).padStart(2, "0")}`,
+    });
+    const reached = [
+      repo("acme/antigo", 1),
+      repo("acme/loja", 9),
+      { fullName: "acme/nunca", updatedAt: null },
+      repo("acme/site", 8),
+    ];
+    expect(devRepoPicks([], reached).map((p) => p.name)).toEqual([
+      "acme/loja",
+      "acme/site",
+      "acme/antigo",
+      "acme/nunca",
+    ]);
+    const picks = devPicks([mission({ id: "a", repo: "acme/Loja" })]);
+    expect(devRepoPicks(picks, reached).map((p) => p.name)).toEqual(["acme/site", "acme/antigo", "acme/nunca"]);
+    expect(
+      devRepoPicks(
+        [],
+        Array.from({ length: 30 }, (_, i) => repo(`acme/r${i}`, 2)),
+      ),
+    ).toHaveLength(10);
+  });
 });
 
 const folder = (o: Partial<NonNullable<DevChanges["changes"]>> = {}, busy = false): DevChanges => ({
@@ -137,6 +166,7 @@ const github = (pull: Partial<DevPullRequest> | null, o: Partial<DevPull> = {}):
   branch: "agentes/1/frete",
   baseBranch: "main",
   remoteSha: "a1",
+  remoteCommits: null,
   compareUrl: null,
   pull: pull && ({ number: 12, state: "open", draft: false, headSha: "a1", merge: "ready", ...pull } as DevPullRequest),
   checks: [],
@@ -155,6 +185,12 @@ describe("the next step", () => {
       folder({ head: "b2" }),
       github({}, { checks: [check("failed")] }),
       "push",
+    ],
+    [
+      "someone moved the branch further on GitHub: nothing to send, its checks say what is next",
+      folder(),
+      github({}, { remoteSha: "c3", remoteCommits: ["a1", "c3"], checks: [check("failed")] }),
+      "failed",
     ],
     ["no pull request yet", folder(), github(null, { remoteSha: null }), "open"],
     ["it was closed", folder(), github({ state: "closed" }), "open"],
@@ -177,6 +213,17 @@ describe("the next step", () => {
     ["nothing done yet", folder({ commits: [], files: [] }), github(null, { remoteSha: null }), "nothing"],
   ];
   for (const [name, f, g, kind] of cases) test(name, () => expect(devStep(f, g).kind).toBe(kind as never));
+
+  test("only the commits GitHub lacks are sent", () => {
+    const two = folder({
+      head: "b2",
+      commits: [
+        { sha: "a1", subject: "Frete", author: "Dev", at: "2026-12-20T00:00:00Z" },
+        { sha: "b2", subject: "Teste", author: "Dev", at: "2026-12-20T00:00:00Z" },
+      ],
+    });
+    expect(devStep(two, github({}, { remoteCommits: ["a1"] }))).toEqual({ kind: "push", commits: 1 });
+  });
 
   test("a commit goes to GitHub with it only where the agent may push", () => {
     expect(devStep(loose, github({}))).toEqual({ kind: "commit", files: 1, push: true });

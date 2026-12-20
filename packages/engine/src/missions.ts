@@ -1046,6 +1046,8 @@ export interface ProposeInput {
   goal: string;
   /** The repository on the machine, relative to the agent's folder. */
   repoDir?: string | null;
+  /** Its GitHub repository (`owner/name`), where known from the start. */
+  devRepo?: string | null;
   /** Who programs: default Claude Code when the computer has it, else our agent. */
   executor?: MissionExecutor | null;
   /** Default: the agent's (`agents.mission_command_approval`), else `low_risk_auto`. */
@@ -1120,6 +1122,7 @@ export async function proposeMission(deps: MissionDeps, input: ProposeInput) {
         findings,
         mainSessionId: crypto.randomUUID(),
         repoDir,
+        devRepo: input.devRepo ?? null,
         // Asked for, else the agent's default for new missions.
         commandApproval: input.commandApproval ?? agentMissionApproval(agent),
         createdBy: input.ownerId,
@@ -1197,6 +1200,8 @@ export async function createMission(
     channelId?: string | null;
     threadId?: string | null;
     repoDir?: string | null;
+    /** Makes the project ready (`devProject`), once the person may give this work and before anything is posted. */
+    project?: () => Promise<{ repo: string; repoDir: string | null }>;
     executor?: MissionExecutor | null;
     commandApproval?: CommandApproval | null;
   },
@@ -1231,6 +1236,7 @@ export async function createMission(
   const goal = clean(input.goal, MISSION_LIMITS.goal);
   const title = clean(input.title, MISSION_LIMITS.title) || autoThreadTitle(goal);
   if (!goal) throw new ValidationError("A mission needs a goal", "mission.invalid");
+  const project = await input.project?.();
   if (!rootId) {
     // The home: a new top-level message by the person (written directly: it routes to no agent).
     const [root] = await db
@@ -1259,7 +1265,8 @@ export async function createMission(
     threadRootId: rootId,
     title,
     goal,
-    repoDir: input.repoDir,
+    repoDir: project?.repoDir ?? input.repoDir,
+    devRepo: project?.repo ?? null,
     executor: input.executor ?? null,
     commandApproval: input.commandApproval ?? null,
   });
