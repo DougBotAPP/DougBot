@@ -10955,6 +10955,10 @@
       "attachments": "Allegati",
       "subject": "Oggetto",
       "noSubject": "(nessun oggetto)",
+      "replyTo": "Rispondi a",
+      "scheduled": "Programmata per {{when}}",
+      "unnamedFile": "File allegato",
+      "missingFile": "Il testo parla di un allegato, ma non c’è nessun file.",
       "toSender": "A chi ha inviato il messaggio",
       "toList": "A {{to}}",
       "answers": "Risponde a <b>“{{subject}}”</b>",
@@ -11291,8 +11295,6 @@
       "valuesDone": "Cosa ha fatto",
       "valuesNot": "Cosa avrebbe fatto",
       "trail": "Come ci è arrivato",
-      "showSteps": "Vedi ogni passo",
-      "hideSteps": "Nascondi i passi",
       "asked": "Ha chiesto un'approvazione",
       "grants": "{{name}} lo farà solo questa volta e con questi valori: {{doing}}."
     }

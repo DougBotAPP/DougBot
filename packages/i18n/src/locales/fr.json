@@ -10941,6 +10941,10 @@
       "attachments": "Pièces jointes",
       "subject": "Objet",
       "noSubject": "(sans objet)",
+      "replyTo": "Répondre à",
+      "scheduled": "Programmé pour {{when}}",
+      "unnamedFile": "Fichier joint",
+      "missingFile": "Le texte parle d’une pièce jointe, mais aucun fichier n’est joint.",
       "toSender": "À l’expéditeur du message",
       "toList": "À {{to}}",
       "answers": "Répond à <b>« {{subject}} »</b>",
@@ -11277,8 +11281,6 @@
       "valuesDone": "Ce qui a été fait",
       "valuesNot": "Ce qui aurait été fait",
       "trail": "Comment on en est arrivé là",
-      "showSteps": "Voir chaque étape",
-      "hideSteps": "Masquer les étapes",
       "asked": "A demandé une approbation",
       "grants": "{{name}} va {{doing}}, cette fois seulement, avec ces valeurs."
     }

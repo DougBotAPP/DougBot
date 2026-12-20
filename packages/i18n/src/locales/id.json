@@ -10220,6 +10220,10 @@
       "attachments": "Lampiran",
       "subject": "Subjek",
       "noSubject": "(tanpa subjek)",
+      "replyTo": "Balas ke",
+      "scheduled": "Dijadwalkan untuk {{when}}",
+      "unnamedFile": "File terlampir",
+      "missingFile": "Teks menyebut lampiran, tetapi tidak ada file yang disertakan.",
       "toSender": "Ke pengirim pesan",
       "toList": "Ke {{to}}",
       "answers": "Membalas <b>“{{subject}}”</b>",
@@ -10544,8 +10548,6 @@
       "valuesDone": "Yang dilakukan",
       "valuesNot": "Yang tadinya akan dilakukan",
       "trail": "Bagaimana sampai di sini",
-      "showSteps": "Lihat setiap langkah",
-      "hideSteps": "Sembunyikan langkah",
       "asked": "Meminta persetujuan",
       "grants": "{{name}} akan {{doing}}, kali ini saja, dengan nilai-nilai ini."
     }

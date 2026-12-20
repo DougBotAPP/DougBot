@@ -472,6 +472,15 @@ html:not([data-pointer]) .ap-mi__mission:focus-visible {
 }
 
 /* ── Details (in the DetailsDialog) ────────────────────────────────────── */
+/* It uses the window's sides (what it will do beside why and how), and stays clear of the notice island on top. */
+.ac-details.ap-dialog {
+  width: min(1180px, calc(100% - 48px));
+}
+@media (min-width: 761px) and (min-height: 720px) {
+  .ac-details.ap-dialog {
+    max-height: calc(100dvh - 136px);
+  }
+}
 .ap-dialog__who {
   font-weight: 600;
   color: var(--ink);
@@ -802,6 +811,117 @@ html:not([data-pointer]) .ap-li:focus-visible {
   flex-direction: column;
   gap: 16px;
   min-width: 0;
+}
+/* By the room it has, in the page's pane or the dialog: what it will do takes the column, and all that is about the
+   request (why, where, until when, how it got there) stands in a narrow one beside it. On a narrow one, all under each
+   other: the facts, the why, what it will do. */
+.ap-review__body {
+  container-type: inline-size;
+}
+.ap-review__cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+@container (min-width: 780px) {
+  .ap-review__cols {
+    grid-template-columns: minmax(0, 1fr) clamp(264px, 30%, 336px);
+    grid-template-rows: auto auto auto 1fr;
+  }
+  .ap-review__cols > * {
+    grid-column: 2;
+  }
+  .ap-review__cols > .ap-review__act {
+    grid-area: 1 / 1 / span 4;
+  }
+  .ap-review__cols > .ap-review__facts {
+    order: 1;
+    flex-direction: column;
+    margin: 0;
+    clip-path: none;
+  }
+  .ap-review__cols > .ap-review__facts .ac-facts__item {
+    padding: 0;
+    border: 0;
+  }
+  .ap-review__cols > .ap-review__path {
+    order: 2;
+  }
+}
+/* How it got there is one quiet line on no card of its own; a click opens the steps. */
+.ap-review__path {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.ap-review__path > .ap-review__foot {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.ap-review__foot button.ap-review__trail {
+  all: unset;
+  position: relative;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink2);
+}
+.ap-review__foot button.ap-review__trail:hover {
+  color: var(--ink);
+}
+html:not([data-pointer]) .ap-review__foot button.ap-review__trail:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+/* A finger's target past the line, up and down. */
+.ap-review__trail::after {
+  content: "";
+  position: absolute;
+  inset: -8px 0;
+}
+.ap-review__count {
+  font-weight: 400;
+  color: var(--muted);
+}
+.ap-review__trail .ac-icon {
+  transition: rotate 160ms ease;
+}
+.ap-review__trail[aria-expanded="true"] .ac-icon {
+  rotate: 180deg;
+}
+/* The email is the card: no box of its own in it. */
+.ap-review__act .email-letter {
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+.ap-review__act .email-letter__head {
+  gap: 12px 24px;
+  padding: 0 0 12px;
+}
+.ap-review__act .email-letter__head .email-letter__subject {
+  font-size: 19px;
+  line-height: 26px;
+}
+.ap-review__act .email-letter > .email-files,
+.ap-review__act .email-letter > .email-files__none,
+.ap-review__act .email-letter__when {
+  margin-inline: 0;
+}
+.ap-review__act .email-letter__body {
+  padding: 12px 0 0;
+  font-size: 15px;
+}
+.ap-review__act .email-letter__original {
+  margin-top: 12px;
+  border-top: 0;
+  border-radius: 8px;
 }
 .ap-review__facts .connector-icon,
 .ap-review__facts .ap-conn__own {

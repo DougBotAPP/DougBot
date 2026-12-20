@@ -11335,6 +11335,10 @@
       "attachments": "Załączniki",
       "subject": "Temat",
       "noSubject": "(bez tematu)",
+      "replyTo": "Odpowiedź do",
+      "scheduled": "Zaplanowano na {{when}}",
+      "unnamedFile": "Załączony plik",
+      "missingFile": "Tekst wspomina o załączniku, ale nie dołączono żadnego pliku.",
       "toSender": "Do nadawcy wiadomości",
       "toList": "Do {{to}}",
       "answers": "Odpowiedź na <b>„{{subject}}”</b>",
@@ -11675,8 +11679,6 @@
       "valuesDone": "Co zostało zrobione",
       "valuesNot": "Co zostałoby zrobione",
       "trail": "Jak do tego doszło",
-      "showSteps": "Zobacz każdy krok",
-      "hideSteps": "Ukryj kroki",
       "asked": "Poprosił o zgodę",
       "grants": "{{name}} zrobi to tylko ten raz i z tymi wartościami: {{doing}}."
     }

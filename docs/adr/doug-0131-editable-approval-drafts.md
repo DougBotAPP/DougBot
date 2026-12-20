@@ -63,3 +63,21 @@ editable messages on one card are stepped through one at a time. The phone app s
 - A tool that only comments (`add_issue_comment`) is not editable.
 - An edit made to an action approved ahead changes its hash: a routine's run that calls the tool with the agent's own
   text asks a person again.
+
+## Addendum, 2026-12-20: an email from any app shows as an email, with its files
+
+Only a workspace mailbox's request carried `email`. One sent by a connected app (a server by address such as Resend,
+Gmail through Composio) showed as a run of text, with its subject, recipients and attachments left out, so a person
+could not see whether the file was on it.
+
+- `connectorEmail` (`packages/engine/src/connector-email.ts`) reads the email from the call itself: a tool that sends,
+  answers or drafts a message (`isOutboundMessageTool`), every recipient an address, and a subject or a mail tool's
+  name. The words are the HTML's when there is one, since that is what the recipient reads. Anything else stays as it
+  was.
+- `ApprovalEmail.files` says each file's name, type, size and Drive id. A call that names a file only by the id its
+  service gave it is looked up in the same run's earlier answers **from that same connection**. Another tool's words
+  never name a file, and an answer that could name two names neither. The old `attachments` (names) stays for older
+  phone builds.
+- The apps say when the words speak of an attachment and no file goes (`missesFile`), before anyone approves. It is a
+  line, never a refusal.
+- Nothing about what runs changed: the stored params and `actionHash` are the same. No new column or table.

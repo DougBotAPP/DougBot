@@ -248,7 +248,7 @@ function whatsappPlan(row: Row): DraftPlan | null {
 }
 
 /** A connected app's own name for a tool: the call's name without what its connection adds. */
-function ownName(tool: string, connection: ConnectorConnection) {
+export function ownName(tool: string, connection: Pick<ConnectorConnection, "connector" | "label" | "toolPrefix">) {
   let prefix = toolPrefixOfConnection(connection);
   if (CONNECTOR_CATALOG[connection.connector]?.native) prefix = prefix.replace(/-/g, "_");
   const start = `${prefix.replace(/[^a-zA-Z0-9_-]/g, "_")}_`;
