@@ -3,18 +3,10 @@ import { VOICE_MAX_MS, VOICE_MIN_MS, voiceClock } from "@dougbot/client/lib/voic
 import type { VoiceFix } from "@dougbot/ui/voice-facts";
 import { Canvas, Fill, Shader } from "@shopify/react-native-skia";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  getRecordingPermissionsAsync,
-  type RecordingOptions,
-  RecordingPresets,
-  requestRecordingPermissionsAsync,
-  setAudioModeAsync,
-  useAudioRecorder,
-} from "expo-audio";
-import { File } from "expo-file-system";
+import { setAudioModeAsync, useAudioRecorder } from "expo-audio";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { ActivityIndicator, Alert, AppState, Linking, StyleSheet, View } from "react-native";
+import { ActivityIndicator, AppState, StyleSheet, View } from "react-native";
 import { GestureDetector, useExclusiveGestures, usePanGesture, useTapGesture } from "react-native-gesture-handler";
 import Animated, {
   cancelAnimation,
@@ -49,17 +41,10 @@ import {
   micReplay,
   pushLevel,
 } from "./player-rules";
+import { askMicrophone, RECORDING, removeFile } from "./recording";
 import { useVoiceAllowed } from "./useVoiceAllowed";
 import { type VoiceReviewOutcome, VoiceReviewSheet } from "./VoiceReviewSheet";
 
-/** Speech, small: one channel, levels on for the wave. */
-const RECORDING: RecordingOptions = {
-  ...RecordingPresets.HIGH_QUALITY,
-  sampleRate: 22_050,
-  numberOfChannels: 1,
-  bitRate: 48_000,
-  isMeteringEnabled: true,
-};
 /** The field's buttons and their inset (`Composer`'s numbers). */
 const { button: BUTTON, inset: INSET, gap: GAP, radius: RADIUS } = COMPOSER_FIELD;
 /** A press this long on the microphone is a hold (WhatsApp's); shorter, a tap that records hands free. */
@@ -106,14 +91,6 @@ export function holdAt(dx: number, dy: number): "hold" | "cancel" | "lock" {
   if (-dy >= SLIDE_LOCK) return "lock";
   return "hold";
 }
-
-const removeFile = (uri: string | null) => {
-  if (!uri) return;
-  try {
-    const f = new File(uri);
-    if (f.exists) f.delete();
-  } catch {}
-};
 
 /**
  * The microphone of the conversation's field (ADR 0100 and its addendum of 2026-11-24; the recording strip of
@@ -484,19 +461,9 @@ export function useDictation(input: {
         say("voice.limit");
         return false;
       }
-      const known = await getRecordingPermissionsAsync();
-      if (!known.granted) {
-        const answer = known.canAskAgain ? await requestRecordingPermissionsAsync() : known;
-        if (!answer.granted && !answer.canAskAgain) {
-          const { t: tr } = latest.current;
-          Alert.alert(tr("voice.micBlocked"), tr("voice.micBlockedHint"), [
-            { text: tr("voice.notNow"), style: "cancel" },
-            { text: tr("voice.openSettings"), onPress: () => void Linking.openSettings() },
-          ]);
-        }
-        // Asked now: the next touch records. A button outside the app was the touch: it goes on.
-        if (!asked || !answer.granted) return false;
-      }
+      const { granted, askedNow } = await askMicrophone(latest.current.t);
+      // Asked now: the next touch records. A button outside the app was the touch: it goes on.
+      if (!granted || (askedNow && !asked)) return false;
       haptics.medium();
       levels.value = [];
       all.current = [];
@@ -670,7 +637,7 @@ export function useDictation(input: {
   const active = phase !== "idle";
   const held = message && mic === "hold";
   const locked = message && mic === "locked";
-  const green = glassLook(scheme, "green", simple);
+  const green = glassLook(scheme, "green", simple, c);
 
   const micNode = (
     <MicKey

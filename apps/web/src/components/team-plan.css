@@ -44,7 +44,7 @@
 }
 .tp-chip[aria-pressed="true"] {
   background: var(--ink);
-  color: var(--raised);
+  color: var(--on-ink, var(--raised));
   box-shadow: none;
 }
 .tp-chip:disabled {

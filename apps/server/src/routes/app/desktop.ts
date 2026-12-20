@@ -14,6 +14,12 @@ const tags = ["Agent desktop"];
 
 const AgentParams = OrgParams.extend({ agentId: z.uuid() });
 
+const PeekQuery = SeatQuery.extend({
+  peek: z.literal("1").optional().openapi({
+    description: "Said on a card, a header or a profile: a computer in standby isn't woken for it.",
+  }),
+});
+
 const DesktopStatus = z
   .object({
     available: z.boolean(),
@@ -107,13 +113,14 @@ export function desktopRoutes(deps: AppDeps) {
       security,
       summary: "An agent's desktop: whether it can be shown and runs, who is in control, what this person may do",
       description: SEAT_NOTE,
-      request: { params: AgentParams, query: SeatQuery },
+      request: { params: AgentParams, query: PeekQuery },
       responses: { 200: json(DesktopStatus), ...errors },
     }),
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
-      const shared = c.req.valid("query").seat === SHARED_SEAT;
-      return c.json(await desktopStatus(desktopDeps(), c.get("user").id, orgId, agentId, shared), 200);
+      const { seat, peek } = c.req.valid("query");
+      const shared = seat === SHARED_SEAT;
+      return c.json(await desktopStatus(desktopDeps(), c.get("user").id, orgId, agentId, shared, peek === "1"), 200);
     },
   );
 

@@ -301,13 +301,30 @@ export async function agentAiState(
       : null;
   const policyBlock =
     violation && account
-      ? policyUnavailability(violation, account, accountState?.usage, nowMs, activeKind, activeModel)
+      ? policyUnavailability(
+          violation,
+          account,
+          accountState?.usage,
+          nowMs,
+          activeKind,
+          activeModel,
+          accountState?.policy?.maxWindowPercent,
+        )
       : null;
   const unavailable =
     policyBlock ??
     (machineId && !deps.machines
       ? null
-      : computerBrainUnavailable(activeKind, machineId, status, nowMs, account, true, undefined, activeModel));
+      : computerBrainUnavailable(
+          activeKind,
+          machineId,
+          status,
+          nowMs,
+          account,
+          true,
+          accountState?.usage,
+          activeModel,
+        ));
   if (!unavailable) return READY;
   if (unavailable.code !== "busy" && (await customReady())) return READY;
   // End-of-chain API fallback (`docs/adr/doug-0171-surgical-plan-control.md`): ready when an API model fallback has credentials.

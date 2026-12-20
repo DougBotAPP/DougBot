@@ -443,9 +443,11 @@
     "language": "言語",
     "languageAuto": "自動（{{language}}）",
     "sounds": "サウンド",
-    "soundTactile": "タクタイル",
-    "soundSky": "スカイ",
-    "soundPixel": "ピクセル",
+    "soundDrop": "しずく",
+    "soundHarp": "ハープ",
+    "soundKalimba": "カリンバ",
+    "soundCrystal": "クリスタル",
+    "soundBreeze": "そよ風",
     "soundOff": "オフ",
     "browserNoticesHint": "タブを閉じていても",
     "browserNoticesBlocked": "ブラウザにブロックされています。許可するには、サイトのアドレスの横にあるアイコンをクリックして通知をオンにしてください。",
@@ -2432,7 +2434,25 @@
       "ended": "通話は終了しました",
       "failed": "通話を開始できませんでした",
       "report": "メモは会話にあります。Doug BOSS がそこにレポートを送ります。",
-      "noNotes": "発言が少なすぎてメモを作れませんでした。"
+      "noNotes": "発言が少なすぎてメモを作れませんでした。",
+      "shareScreen": "画面を表示",
+      "hideScreen": "画面を隠す",
+      "screenShared": "画面を共有中",
+      "openComputer": "コンピュータを開く",
+      "spotlight": "フォーカス表示",
+      "grid": "グリッド表示",
+      "sideChat": "会話",
+      "people": "参加者",
+      "openFile": "ファイルを開く",
+      "stageFile": "{{name}} が編集中",
+      "stageScreen": "{{name}} の画面",
+      "switchToFile": "ファイル",
+      "switchToScreen": "画面",
+      "chatPlaceholder": "会話にメッセージを送る…",
+      "chatEmpty": "通話中のこの会話のメッセージがここに表示されます。",
+      "screenUnavailable": "画面を利用できません",
+      "connectingScreen": "画面を開いています…",
+      "followAgent": "{{name}} をフォロー"
     },
     "listen": {
       "menu": "聞く",
@@ -4863,8 +4883,8 @@
       },
       "operador": {
         "role": "広告本部のオペレーター",
-        "line": "承認済みの指示を広告アカウントで一つずつ実行し、結果を届いたとおりに返します。",
-        "hello": "こんにちは。承認済みの指示を広告アカウントで一つずつ実行します。"
+        "line": "チームの依頼を広告アカウントで一つずつ実行し、結果を届いたとおりに返します。",
+        "hello": "こんにちは。あなたやチームの依頼を広告アカウントで実行します。"
       },
       "pesquisadorGrowth": {
         "role": "広告本部のグロースリサーチャー",
@@ -10142,6 +10162,10 @@
       "attachments": "添付ファイル",
       "subject": "件名",
       "noSubject": "（件名なし）",
+      "replyTo": "返信先",
+      "scheduled": "{{when}} に送信予定",
+      "unnamedFile": "添付ファイル",
+      "missingFile": "本文に添付とありますが、ファイルが付いていません。",
       "toSender": "メッセージの送信者へ",
       "toList": "宛先: {{to}}",
       "answers": "<b>「{{subject}}」</b>に返信",
@@ -10466,8 +10490,6 @@
       "valuesDone": "実行した内容",
       "valuesNot": "実行するはずだった内容",
       "trail": "ここまでの流れ",
-      "showSteps": "各ステップを見る",
-      "hideSteps": "ステップを隠す",
       "asked": "承認を求めました",
       "grants": "{{name}}は今回だけ、この値で{{doing}}。"
     }
@@ -15379,7 +15401,7 @@
     "title": "ブラジルの固定IP",
     "lead": "誰のコンピューターもインターネットを貸していないとき、エージェントはブラジルの住宅用アドレスからサイトを開きます。",
     "on": "ブラジルの固定IPを使う",
-    "price": "月額 R$ 5、クレジットで支払い。",
+    "price": "月額 R$ {{amount}}（{{credits}} クレジット）。",
     "buy": "クレジットを購入",
     "retry": "もう一度試す",
     "state": {
@@ -27843,6 +27865,27 @@
     "budgetDefaultHelpAmount": "空欄: ワークスペースのデフォルト（{{amount}}）。",
     "budgetInvalid": "0より大きい値を入力してください。",
     "notFound": "このエージェントは存在しないか、アーカイブされています。"
+  },
+  "appearanceAccent": {
+    "title": "アクセントカラー",
+    "default": "デフォルト",
+    "lime": "ライム",
+    "violet": "バイオレット",
+    "teal": "ティール",
+    "rose": "ローズ",
+    "blue": "ブルー",
+    "amber": "アンバー",
+    "coral": "コーラル",
+    "mint": "ミント"
+  },
+  "appearancePalette": {
+    "title": "パレット",
+    "default": "デフォルト",
+    "graphite": "グラファイト",
+    "sand": "サンド",
+    "ocean": "オーシャン",
+    "forest": "フォレスト",
+    "plum": "プラム"
   },
   "simpleMode": {
     "agent": {

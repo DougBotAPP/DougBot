@@ -11,7 +11,7 @@ import {
   useSetStart,
 } from "@dougbot/client";
 import { type AppLocale, readyLocales } from "@dougbot/i18n/locale";
-import { SOUND_STYLES, type SoundStyle } from "@dougbot/ui/sfx";
+import { DEFAULT_SOUND_STYLE, SOUND_STYLES, type SoundStyle } from "@dougbot/ui/sfx";
 import { useFocusEffect } from "expo-router";
 import { useCallback, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -44,12 +44,14 @@ import { Page } from "./parts";
  */
 
 const SOUND_LABELS: Record<SoundStyle, string> = {
-  tactile: "mobile.me.soundTactile",
-  sky: "mobile.me.soundSky",
-  pixel: "mobile.me.soundPixel",
+  drop: "mobile.me.soundDrop",
+  harp: "mobile.me.soundHarp",
+  kalimba: "mobile.me.soundKalimba",
+  crystal: "mobile.me.soundCrystal",
+  breeze: "mobile.me.soundBreeze",
 };
 
-/** A sound style's name ("Tato"). */
+/** A sound style's name ("Gota"). */
 export function useSoundLabel() {
   const { t } = useTranslation();
   return (style: SoundStyle) => t(SOUND_LABELS[style]);
@@ -315,7 +317,7 @@ export function SoundsPage() {
           label={t("mobile.me.soundsOn")}
           hint={{ name: t("common.about", { label: t("mobile.me.soundsOn") }), text: t("mobile.me.soundsHint") }}
           toggle={sounds !== "off"}
-          onPress={() => setSoundChoice(sounds === "off" ? "tactile" : "off")}
+          onPress={() => setSoundChoice(sounds === "off" ? DEFAULT_SOUND_STYLE : "off")}
         />
       </GroupedList>
       {sounds !== "off" && (

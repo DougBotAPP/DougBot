@@ -2077,6 +2077,14 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       removeAgent: async () => {
         throw new ApiError(404, "not_found", "Not found");
       },
+      setRoomScreen: async () => {
+        throw new ApiError(404, "not_found", "Not found");
+      },
+      clearRoomStage: async () => {
+        throw new ApiError(404, "not_found", "Not found");
+      },
+      setSessionScreen: async (_orgId, _sessionId, on) => ({ screenOn: on }),
+      clearSessionStage: async () => {},
       startSession: async () => {
         throw new ApiError(404, "not_found", "Not found");
       },

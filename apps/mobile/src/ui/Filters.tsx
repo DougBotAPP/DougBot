@@ -59,7 +59,7 @@ export interface FiltersProps {
 export function Filters({ items, value, onChange, onHold, add }: FiltersProps) {
   const simple = useSimpleMode();
   const { colors, scheme } = useTheme();
-  const chosenLook = glassLook(scheme, "green", simple);
+  const chosenLook = glassLook(scheme, "green", simple, colors);
   const plain = glassLook(scheme, "plate", simple);
   const row = useRef<ScrollViewInstance>(null);
   const lefts = useRef(new Map<string, number>());

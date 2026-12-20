@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { createFakeVoiceOut, createFakeWhatsAppGateway, DEFAULT_VOICE_OUT_FEMALE } from "@dougbot/adapters";
 import { and, countQueries, eq, schema } from "@dougbot/db";
 import {
@@ -270,6 +270,38 @@ describe("the bridge: the agent in the workspace reads and writes WhatsApp", () 
     expect((await source.tools(ctx)).map((t) => t.name)).toContain("whatsapp_read");
   });
 
+  test("a failed read of the numbers is read again, and logged when it fails twice", async () => {
+    f = await setup();
+    await number();
+    // A database that refuses the first `failures` reads (a busy server), then answers.
+    const flaky = (failures: number) => {
+      let left = failures;
+      return new Proxy(f.db, {
+        get(target, key, receiver) {
+          if (key === "select" && left > 0) {
+            left--;
+            const refused = { from: () => ({ where: () => Promise.reject(new Error("canceling statement")) }) };
+            return () => refused;
+          }
+          return Reflect.get(target, key, receiver);
+        },
+      });
+    };
+    const source = createWhatsAppToolSource({ db: f.db, gateway: null, keyWrappers: [f.keyWrapper], hookBase: "x" });
+    const runId = Bun.randomUUIDv7();
+    const once = await source.tools(ctxFor({ db: flaky(1), runId }));
+    expect(once.map((t) => t.name)).toContain("whatsapp_read");
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(await source.tools(ctxFor({ db: flaky(2), runId }))).toEqual([]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]?.[0])).toContain("[whatsapp] the numbers could not be read");
+      expect(warn.mock.calls[0]?.[1]).toMatchObject({ orgId: f.org.id, agentId: f.agent.id, runId });
+    } finally {
+      warn.mockRestore();
+    }
+  });
+
   test("the number's agent sees its conversations, reads them as outside text, and finds words in them", async () => {
     f = await setup({ reply });
     const { deps, hears, account } = await number();
@@ -441,31 +473,48 @@ describe("the bridge: the agent in the workspace reads and writes WhatsApp", () 
     expect(elsewhere?.isError).toBe(true);
   });
 
-  test("a phone number starts a conversation, from an allowed number, within its count of new ones a day", async () => {
+  test("a person asks and a phone number starts a conversation, within its count of new ones a day", async () => {
     f = await setup({ reply });
-    const { deps, gateway, hears } = await number();
+    const { deps, account, gateway, hears } = await number();
     const { chatId } = await hears("oi");
     let left = 1;
-    const ctx = ctxFor({ runId: Bun.randomUUIDv7() });
-    // Only from a number the server allows: another one starts nothing and spends nothing.
-    const notListed = { ...deps, mayStartChat: async () => left-- > 0, newChatsFrom: ["5511999990001"] };
-    const refused = (await toolsFor(notListed, ctx)).find((t) => t.name === "whatsapp_send");
-    expect((await refused?.execute({ phone: "+34915550101", text: "Olá!" }, ctx))?.isError).toBe(true);
-    expect(left).toBe(1);
-    // A number kept to another agent starts nothing for this one either.
-    const elsewhere = { ...deps, mayStartChat: async () => left-- > 0, newChatsFrom: ["5511911112222=rosa"] };
-    const kept = (await toolsFor(elsewhere, ctx)).find((t) => t.name === "whatsapp_send");
-    const keptOut = await kept?.execute({ phone: "+34915550101", text: "Olá!" }, ctx);
-    expect(keptOut?.isError).toBe(true);
-    expect(keptOut?.content).toContain("may not start conversations");
+    const trigger = await insertMessage(f.db, {
+      orgId: f.org.id,
+      channelId: f.general.id,
+      author: { type: "person", userId: f.owner.id },
+      body: "entra em contato e veja se eles têm a tela",
+    });
+    const [run] = await f.db
+      .insert(schema.agentRuns)
+      .values({
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        threadRootId: trigger.id,
+        triggerMessageId: trigger.id,
+        trigger: "mention",
+        hop: 1,
+        status: "running",
+      })
+      .returning();
+    const ctx = ctxFor({ runId: run?.id ?? "", threadRootId: trigger.id, triggerMessageId: trigger.id });
+    const withCount = { ...deps, mayStartChat: async () => left-- > 0 };
+    // Nobody asked: nothing starts and nothing is spent.
+    const alone = ctxFor({ runId: Bun.randomUUIDv7() });
+    const unasked = (await toolsFor(withCount, alone)).find((t) => t.name === "whatsapp_send");
+    const refused = await unasked?.execute({ phone: "+34915550101", text: "Olá!" }, alone);
+    expect(refused?.isError).toBe(true);
+    expect(refused?.content).toContain("Nobody asked");
+    // The number's own switch, on until someone turns it off.
+    const send = (await toolsFor(withCount, ctx)).find((t) => t.name === "whatsapp_send");
+    const off = await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { agentsStartChats: false });
+    expect(off.agentsStartChats).toBe(false);
+    const kept = await send?.execute({ phone: "+34915550101", text: "Olá!" }, ctx);
+    expect(kept?.isError).toBe(true);
+    expect(kept?.content).toContain("agentsStartChats");
+    await updateWhatsAppAccount(deps, f.owner.id, f.org.id, account.id, { agentsStartChats: true });
     expect(left).toBe(1);
     expect(gateway.calls.filter((c) => c.op === "send")).toHaveLength(0);
-    const withCount = {
-      ...deps,
-      mayStartChat: async () => left-- > 0,
-      newChatsFrom: ["5511999990001=doug", `5511911112222=@${f.agent.handle.toUpperCase()}`],
-    };
-    const send = (await toolsFor(withCount, ctx)).find((t) => t.name === "whatsapp_send");
     // A number it already talks to goes into that conversation and spends nothing.
     const known = await send?.execute({ phone: "+55 11 99999-0000", text: "de novo" }, ctx);
     expect(known?.data?.whatsappChatId).toBe(chatId);
@@ -913,6 +962,8 @@ describe("who you are and the rules, by talking (doug-0043 addendum 2026-12-08)"
     // "Quero falar com você pelo WhatsApp": the team talks with the Doug there, the number's agent untouched.
     const numberRules = await toolOf(deps, ctx, "whatsapp_number_rules");
     expect(numberRules.description).toContain("set_whatsapp_agent");
+    const started = await numberRules.execute({ agentsStartChats: false }, ctx);
+    expect(started.content).toContain("start conversations from it when asked: no");
     expect((await numberRules.execute({ teamDoug: true }, ctx)).isError).toBeFalsy();
     const [row] = await f.db.select().from(schema.whatsappAccounts).where(eq(schema.whatsappAccounts.id, account.id));
     expect([row?.teamDoug, row?.agentId]).toEqual([true, null]);

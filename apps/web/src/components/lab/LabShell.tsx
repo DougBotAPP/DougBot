@@ -12,6 +12,7 @@
 import type { Agent, Channel, DirectMessage, Member, SidebarFolder } from "@dougbot/client";
 import {
   RECENT_PREFETCH,
+  reviewFeedRows,
   runningAgents,
   useAgentGroups,
   useAgentStatuses,
@@ -2009,7 +2010,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   const localAppsWords = useLocalAppsWords();
   const marketplaceWords = useMarketplaceWords();
   // Revisão holds materials and decisions (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-27): its dot is both.
-  const inReview = (reviews.data ?? []).filter((r) => r.status === "in_review").length;
+  const inReview = reviewFeedRows(reviews.data ?? [], me.user.id, "all", false).length;
   const decisions = useDecisionsCount() ?? 0;
   const reviewWaits = [
     inReview > 0 ? t("lab.review.waitingMaterials", { count: inReview }) : "",
@@ -2082,7 +2083,10 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
     { id: "usage", to: "/org/$orgId/settings/usage", icon: "chart", label: t("lab.usage") },
     ...page("calendar", "/org/$orgId/calendar", "calendar", t("shell.calendar")),
     // Reuniões (docs/adr/doug-0127-meetings-hub.md): the agenda and transcripts of the calls, beside the calendar.
-    ...page("calendar", "/org/$orgId/meetings", "video", "Reuniões").map((p) => ({ ...p, id: "meetings" })),
+    ...page("calendar", "/org/$orgId/meetings", "video", t("meetings.hub.title")).map((p) => ({
+      ...p,
+      id: "meetings",
+    })),
     ...page("dashboards", "/org/$orgId/dashboards", "chart", t("shell.dashboards")),
     ...(localAppsOn ? page("localApps", "/org/$orgId/apps", "layers", localAppsWords.title) : []),
     ...(homeWidgetsOn ? page("widgets", "/org/$orgId/widgets", "grid", t("widgets.tab")) : []),

@@ -84,7 +84,7 @@ Discord-style layout
 
 The glass (docs/adr/doug-0055-redesign-vidro.md; the owner's QA of 24 November 2026, each rule from a real defect)
 36. Nothing covers a conversation on a wide window: a side pane opened beside it (a thread, search, an agent's page, its tasks) stands beside it as its own column from 1280 (`SidePanel` with `dock`), floating over a scrim only on narrower windows. One right column at a time: the DM's side and the members column step aside while a pane is docked.
-37. Words on a solid block (today's date, a step's number, a filled badge) read `var(--on-ink, var(--bg))`, never `var(--bg)`: `--bg` is see-through inside the glass panels and the words vanish. Today and the current step are lime glass in both themes. `apps/web/test/vidro-rules.test.ts` holds it.
+37. Words on a solid block (today's date, a step's number, a filled badge) read `var(--on-ink, var(--bg))`, never `var(--bg)` nor `var(--raised)`: both are see-through inside the glass panels and the words vanish. Today and the current step are lime glass in both themes. `apps/web/test/vidro-rules.test.ts` holds it.
 38. A segmented control is sized through `--seg-h` and `--seg-in`, never a bare `height` or `padding` on its track: its chosen pill stands as far from the rim on every side and the words sit in its middle. Geometry rule `segpill` and the vidro rules test hold it.
 39. Every dropdown, select and right-click menu keeps rule 12 in the glass: 4 around the rows, 2 between, the corner the row's plus 4 (pill rows of 32 under a 20). A separator is a straight hairline between rows, never a border on a rounded row.
 40. A presence dot stands a little past its face's corner, in a 2 px ring of the ground, never over the face or the Doug's logo. Two faces standing for a group show no dot.
@@ -294,6 +294,20 @@ The window's own buttons (19 December 2026)
     bar's left end stays at 720 too, what floats from the window's top (a side pane, a scrim, a call's stage) starts at
     `--titlebar-h`, and a page outside a workspace adds `--desktop-strip-h` over its head.
     `apps/web/test/ui-sweep-css.test.ts` holds it. Look at it with `data-desktop="mac"` and `"windows"` at 1024 and 720.
+
+An answer in words (20 December 2026)
+89. Where an agent's card takes an answer in the person's own words, the field is `AnswerField` (phone `AnswerForm`):
+    ⌘/Ctrl+Enter sends and the keys show, the microphone stands at the row's end, and sending while it records sends
+    what was said. Never a bare textarea with buttons of its own. `apps/web/test/answer-field.test.tsx` holds it.
+
+An email is an email (20 December 2026)
+90. A request to send an email shows as the email, whichever app sends it (a mailbox, Resend, Gmail through Composio):
+    subject, sender (a face, the name over the address), to, then its files as tiles with type and size over its words, and a line when the words speak of an
+    attachment and none goes (`EmailFiles`, web and phone, the chat's card too). A file's glyph is of its name's first
+    line. A request's dialog uses the window's sides: what it will do in the wide column, with all about the request (why,
+    where, until when) in a narrow one beside it, parted by its own room, its top clear of the notice island. How it got there is one quiet line that opens on a click, never a card of its own. A time ahead is said by `upcomingAt`, never `whenAt` ("agora").
+    `apps/web/test/approval-email.test.tsx`, `packages/engine/test/connector-email.test.ts` and
+    `packages/client/test/approval-email.test.ts` hold it.
 
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing

@@ -1062,7 +1062,7 @@ html:not([data-pointer]) .routine-row__history:focus-visible {
 /* Dark's red, amber and blue are light: each takes its ink (the card's color on red, as a count does), not white. */
 .routine-runs__node--failed {
   background: var(--danger);
-  color: var(--raised);
+  color: var(--on-ink, var(--raised));
 }
 .routine-runs__node--skipped {
   background: var(--warn);

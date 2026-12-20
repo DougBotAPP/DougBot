@@ -443,9 +443,11 @@
     "language": "언어",
     "languageAuto": "자동({{language}})",
     "sounds": "사운드",
-    "soundTactile": "촉감",
-    "soundSky": "하늘",
-    "soundPixel": "픽셀",
+    "soundDrop": "물방울",
+    "soundHarp": "하프",
+    "soundKalimba": "칼림바",
+    "soundCrystal": "크리스털",
+    "soundBreeze": "산들바람",
     "soundOff": "끄기",
     "browserNoticesHint": "탭을 닫아도 받아요",
     "browserNoticesBlocked": "브라우저에서 차단했어요. 허용하려면 사이트 주소 옆 아이콘을 클릭하고 알림을 켜세요.",
@@ -2432,7 +2434,25 @@
       "ended": "통화가 끝났어요",
       "failed": "통화를 시작하지 못했어요",
       "report": "메모는 대화에 있어요. Doug BOSS가 보고서를 거기로 보내요.",
-      "noNotes": "나눈 말이 너무 적어서 메모가 없어요."
+      "noNotes": "나눈 말이 너무 적어서 메모가 없어요.",
+      "shareScreen": "화면 보기",
+      "hideScreen": "화면 숨기기",
+      "screenShared": "화면 공유 중",
+      "openComputer": "컴퓨터 열기",
+      "spotlight": "집중 보기",
+      "grid": "격자 보기",
+      "sideChat": "대화",
+      "people": "참여자",
+      "openFile": "파일 열기",
+      "stageFile": "{{name}} 편집 중",
+      "stageScreen": "{{name}}의 화면",
+      "switchToFile": "파일",
+      "switchToScreen": "화면",
+      "chatPlaceholder": "대화에 메시지 보내기…",
+      "chatEmpty": "통화하는 동안 이 대화의 메시지가 여기에 표시됩니다.",
+      "screenUnavailable": "화면을 사용할 수 없음",
+      "connectingScreen": "화면 여는 중…",
+      "followAgent": "{{name}} 따라가기"
     },
     "listen": {
       "menu": "듣기",
@@ -4858,8 +4878,8 @@
       },
       "operador": {
         "role": "광고 본부 운영자",
-        "line": "승인된 지시를 광고 계정에서 하나씩 실행하고 결과를 받은 그대로 돌려줘요.",
-        "hello": "안녕하세요. 승인된 지시를 광고 계정에서 하나씩 실행할게요."
+        "line": "팀이 요청한 일을 광고 계정에서 하나씩 실행하고 결과를 받은 그대로 돌려줘요.",
+        "hello": "안녕하세요. 팀이 요청한 일을 광고 계정에서 실행할게요."
       },
       "pesquisadorGrowth": {
         "role": "광고 본부 그로스 리서처",
@@ -10137,6 +10157,10 @@
       "attachments": "첨부 파일",
       "subject": "제목",
       "noSubject": "(제목 없음)",
+      "replyTo": "회신 주소",
+      "scheduled": "{{when}} 발송 예정",
+      "unnamedFile": "첨부 파일",
+      "missingFile": "본문에 첨부가 언급되어 있지만 첨부된 파일이 없습니다.",
       "toSender": "메시지를 보낸 사람에게",
       "toList": "받는 사람: {{to}}",
       "answers": "<b>“{{subject}}”</b>에 답장",
@@ -10461,8 +10485,6 @@
       "valuesDone": "한 일",
       "valuesNot": "하려던 일",
       "trail": "여기까지 온 과정",
-      "showSteps": "단계별로 보기",
-      "hideSteps": "단계 숨기기",
       "asked": "승인을 요청함",
       "grants": "{{name}}이(가) 이번 한 번만, 이 값으로 {{doing}}."
     }
@@ -15374,7 +15396,7 @@
     "title": "브라질 고정 IP",
     "lead": "누구의 컴퓨터도 인터넷을 빌려주지 않을 때 에이전트는 브라질의 가정용 주소로 사이트를 엽니다.",
     "on": "브라질 고정 IP 사용",
-    "price": "월 R$ 5, 크레딧으로 결제.",
+    "price": "월 R$ {{amount}} ({{credits}} 크레딧).",
     "buy": "크레딧 구매",
     "retry": "다시 시도",
     "state": {
@@ -27836,6 +27858,27 @@
     "budgetDefaultHelpAmount": "비워 두면 워크스페이스 기본값({{amount}})이 적용돼요.",
     "budgetInvalid": "0보다 큰 값을 입력하세요.",
     "notFound": "이 에이전트는 존재하지 않거나 보관되었어요."
+  },
+  "appearanceAccent": {
+    "title": "강조 색상",
+    "default": "기본값",
+    "lime": "라임",
+    "violet": "바이올렛",
+    "teal": "청록",
+    "rose": "로즈",
+    "blue": "파랑",
+    "amber": "앰버",
+    "coral": "코럴",
+    "mint": "민트"
+  },
+  "appearancePalette": {
+    "title": "팔레트",
+    "default": "기본값",
+    "graphite": "그래파이트",
+    "sand": "샌드",
+    "ocean": "오션",
+    "forest": "포레스트",
+    "plum": "플럼"
   },
   "simpleMode": {
     "agent": {

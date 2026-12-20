@@ -1,4 +1,4 @@
-import type { ApiClient } from "@dougbot/client";
+import type { ApiClient, LiveCallStageWork, RealtimeConnection } from "@dougbot/client";
 import { type MediaStream, mediaDevices } from "react-native-webrtc";
 import { callActive } from "./active";
 import { PhoneLeg } from "./leg";
@@ -22,6 +22,12 @@ export interface PhoneAgentCallState {
   /** How loud the agent is now, 0 to 1. */
   level: number;
   startedAt: number;
+  /** The server's voice session id (available as soon as the session opens). */
+  sessionId: string | null;
+  /** Whether the agent's computer screen is currently shared on the call stage. */
+  screenOn: boolean;
+  /** Live file currently shown on the call stage. */
+  stageWork: LiveCallStageWork | null;
   /** It handed work to the agent and the answer has not been told yet. */
   working: boolean;
   /** Why it ended on its own ("connection_lost", what OpenAI said); null while on, or ended by the person. */
@@ -44,6 +50,9 @@ export class PhoneAgentCall {
     lines: [],
     level: 0,
     startedAt: Date.now(),
+    sessionId: null,
+    screenOn: false,
+    stageWork: null,
     working: false,
     closedBy: null,
   };
@@ -55,6 +64,7 @@ export class PhoneAgentCall {
   private captionIdle: ReturnType<typeof setTimeout> | null = null;
   private hushed: ReturnType<typeof setTimeout> | null = null;
   private levels: ReturnType<typeof setInterval> | null = null;
+  private offEvent: (() => void) | null = null;
 
   constructor(
     private readonly o: {
@@ -64,6 +74,7 @@ export class PhoneAgentCall {
       channelId: string;
       language: string;
       rules?: string;
+      connection?: RealtimeConnection | null;
     },
   ) {}
 
@@ -85,8 +96,23 @@ export class PhoneAgentCall {
     for (const fn of this.listeners) fn();
   }
 
+  private onEvent(e: { type: string; [key: string]: unknown }) {
+    if (this.done) return;
+    const sessionId = this.state.sessionId ?? this.leg?.session?.id ?? null;
+    if (!sessionId || e.sessionId !== sessionId) return;
+    if (e.type === "live.screen" && e.agentId === this.o.agentId) {
+      this.set({ screenOn: Boolean(e.on) });
+    }
+    if (e.type === "live.stage") {
+      const work = (e.work as LiveCallStageWork | null | undefined) ?? null;
+      this.set({ stageWork: work });
+    }
+  }
+
   async start() {
     try {
+      this.offEvent =
+        this.o.connection?.onUserEvent((e) => this.onEvent(e as { type: string; [key: string]: unknown })) ?? null;
       this.mic = (await mediaDevices.getUserMedia({ audio: true, video: false })) as MediaStream;
       const track = this.mic.getAudioTracks()[0];
       if (!track) throw new Error("no microphone");
@@ -95,14 +121,17 @@ export class PhoneAgentCall {
       startCallAudio(this.state.route);
       this.leg = await PhoneLeg.open(
         track,
-        (sdp) =>
-          this.o.api.liveVoice.startSession(this.o.orgId, {
+        async (sdp) => {
+          const started = await this.o.api.liveVoice.startSession(this.o.orgId, {
             kind: "agent",
             sdp,
             agentId: this.o.agentId,
             channelId: this.o.channelId,
             language: this.o.language,
-          }),
+          });
+          if (!this.done) this.set({ sessionId: started.id });
+          return started;
+        },
         {
           event: (e) => {
             if (e.type === "session.started") this.set({ phase: "live", startedAt: Date.now() });
@@ -200,6 +229,33 @@ export class PhoneAgentCall {
     this.set({ route });
   }
 
+  /** Turns the agent's shared computer screen on or off in this 1:1 call. */
+  async setScreen(on: boolean) {
+    const sessionId = this.state.sessionId ?? this.leg?.session?.id;
+    if (!sessionId || this.done) return;
+    const prev = this.state.screenOn;
+    this.set({ screenOn: on });
+    try {
+      const res = await this.o.api.liveVoice.setSessionScreen(this.o.orgId, sessionId, on);
+      if (!this.done) this.set({ screenOn: res.screenOn });
+    } catch {
+      if (!this.done) this.set({ screenOn: prev });
+    }
+  }
+
+  /** Clears the live file currently staged on this 1:1 call. */
+  async clearStage() {
+    const sessionId = this.state.sessionId ?? this.leg?.session?.id;
+    if (!sessionId || this.done) return;
+    const prev = this.state.stageWork;
+    this.set({ stageWork: null });
+    try {
+      await this.o.api.liveVoice.clearSessionStage(this.o.orgId, sessionId);
+    } catch {
+      if (!this.done) this.set({ stageWork: prev });
+    }
+  }
+
   async stop() {
     if (this.done) return;
     const leg = this.leg;
@@ -210,6 +266,8 @@ export class PhoneAgentCall {
 
   private cleanup() {
     this.done = true;
+    this.offEvent?.();
+    this.offEvent = null;
     if (this.captionIdle) clearTimeout(this.captionIdle);
     if (this.hushed) clearTimeout(this.hushed);
     if (this.levels) clearInterval(this.levels);

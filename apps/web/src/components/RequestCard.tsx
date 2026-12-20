@@ -814,9 +814,10 @@ export function RequestNote({
 /** The keys a request's answers take: one to nine. */
 export const CHOICE_KEYS = 9;
 
-/** A field someone types in: a number there is their words, never a pick. */
+/** A field someone types in, or its own buttons (`AnswerField`): a key there is their words, never a pick. */
 export const typing = (el: EventTarget | null) =>
-  el instanceof HTMLElement && (el.isContentEditable || el.matches("input, textarea, select"));
+  el instanceof HTMLElement &&
+  (el.isContentEditable || el.matches("input, textarea, select") || el.closest(".answer") !== null);
 
 /**
  * Number keys pick an answer while the focus is anywhere in its card (a choice, Pular, Ver mais), never in a field

@@ -1,5 +1,6 @@
 import { type KeyWrapper, MAX_NOTIFY_BYTES, type PubSub, type ZimMedia } from "@dougbot/adapters";
-import { and, asc, type Database, desc, eq, inArray, isNull, lt, or, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, desc, eq, gte, inArray, isNull, lt, or, schema, sql } from "@dougbot/db";
+import { isLiveKind, type LiveKind } from "@dougbot/live";
 import {
   CREDIT_NANO_USD,
   DEFAULT_GEMINI_VOICE,
@@ -33,6 +34,7 @@ import type { ArtifactDeps } from "./artifacts";
 import { audienceSql, workingsOpenTo } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import { browserOnDesktop } from "./browser/handoff";
 import { addChannelMember, channelHasAgent, channelIncludesAgent, requireChannelAccess } from "./channels";
 import { commonInstructionsForOrg, groupInstructionsForAgent } from "./common-instructions";
 import { zoneOf } from "./context";
@@ -211,6 +213,10 @@ export interface LiveVoiceDeps {
     info(message: string, data?: Record<string, unknown>): void;
     warn(message: string, data?: Record<string, unknown>): void;
   };
+  /** How long a live file lingers on the call's stage after the agent stops editing it (default `LIVE_CALL_STAGE_LINGER_MS`). */
+  stageLingerMs?: number;
+  /** Whether an agent currently has an available desktop computer whose screen can be shared in a call. */
+  desktopAvailable?: (orgId: string, agentId: string) => Promise<boolean>;
   now?: () => Date;
 }
 
@@ -219,6 +225,75 @@ const AAD = (orgId: string) => `live-voice-key|${orgId}`;
 const UUID_RE = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 /** How long each kind of session may run before the server closes it. */
+/** How long a live file lingers on a call's stage after the agent leaves it, while the agent stays in the call. */
+export const LIVE_CALL_STAGE_LINGER_MS = 60_000;
+
+/**
+ * Calls where a participant explicitly turned an agent's shared screen off (`${callId}:${agentId}`): auto-share from
+ * `desktop_do`/`browser_do` stays off until the agent or a person explicitly turns screen sharing back on.
+ */
+const screenAutoOptOut = new Set<string>();
+/** Pending stage-linger timers keyed by `${orgId}:${agentId}`. */
+const stageLingers = new Map<string, { fileId: string; timer: ReturnType<typeof setTimeout> }>();
+
+const optOutKey = (callId: string, agentId: string) => `${callId}:${agentId}`;
+const lingerKey = (orgId: string, agentId: string) => `${orgId}:${agentId}`;
+
+function cancelStageLinger(orgId: string, agentId: string) {
+  const key = lingerKey(orgId, agentId);
+  const existing = stageLingers.get(key);
+  if (!existing) return;
+  clearTimeout(existing.timer);
+  stageLingers.delete(key);
+}
+
+/** Clears pending call-stage linger timers and opt-outs (tests). */
+export function clearLiveCallStageState() {
+  for (const entry of stageLingers.values()) clearTimeout(entry.timer);
+  stageLingers.clear();
+  screenAutoOptOut.clear();
+}
+
+const STAGE_KIND_LABEL: Record<LiveKind, string> = {
+  spreadsheet: "spreadsheet",
+  document: "document",
+  slides: "presentation",
+  canvas: "canvas",
+};
+
+/**
+ * Pushes a quiet status note into the agent's active live voice session(s) across all 3 voice engines (GPT-Live,
+ * House Qwen, Gemini Live), so the agent speaks naturally about what participants can see right now.
+ */
+async function tellActiveVoiceSessions(
+  deps: LiveVoiceDeps,
+  input: { orgId: string; agentId: string; roomId?: string; sessionId?: string; content: string },
+) {
+  const { orgId, agentId, roomId, sessionId, content } = input;
+  const rows = await deps.db
+    .select({ id: liveVoiceSessions.id })
+    .from(liveVoiceSessions)
+    .where(
+      and(
+        eq(liveVoiceSessions.orgId, orgId),
+        eq(liveVoiceSessions.agentId, agentId),
+        isNull(liveVoiceSessions.endedAt),
+        ...(sessionId ? [eq(liveVoiceSessions.id, sessionId)] : []),
+        ...(roomId ? [eq(liveVoiceSessions.callId, roomId)] : []),
+      ),
+    );
+  const frame = JSON.stringify({
+    type: "session.instructions.append",
+    delegation_id: null,
+    content,
+  });
+  for (const row of rows) {
+    try {
+      watching.get(row.id)?.socket?.send(frame);
+    } catch {}
+  }
+}
+
 export const LIVE_VOICE_MAX_SECONDS = { call: 60 * 60, agent: 60 * 60, listen: 6 * 60, sample: 30 } as const;
 /** A call with one agent hangs up by itself after this long without anyone speaking. */
 export const AGENT_CALL_IDLE_MS = 5 * 60_000;
@@ -788,6 +863,7 @@ async function settle(deps: LiveVoiceDeps, id: string, reason: string, reported?
   }
   const [row] = await deps.db.select().from(liveVoiceSessions).where(eq(liveVoiceSessions.id, id));
   if (!row || row.endedAt) return;
+  if (row.agentId) screenAutoOptOut.delete(optOutKey(row.id, row.agentId));
   const at = now(deps);
   const max = LIVE_VOICE_MAX_SECONDS[row.kind] + 60;
   const counted = reported ?? watch?.seconds ?? null;
@@ -1374,9 +1450,12 @@ async function openLiveSession(
     const aid = input.agentId as string;
     [agent = null] = await talkableAgents(deps, userId, orgId, cid, [aid]);
     if (!agent) throw new NotFoundError("Agent not found");
-    const [recent, shared] = await Promise.all([
+    const [recent, shared, hasComputer] = await Promise.all([
       recentLines(deps, orgId, cid, { limit: 15 }),
       voiceSharedContext(deps.db, orgId, agent),
+      deps.desktopAvailable
+        ? deps.desktopAvailable(orgId, agent.id).catch(() => undefined)
+        : Promise.resolve(undefined),
       // Only an agent with no voice yet is given one, and read again.
       isLiveVoice(agent.voice) ? null : keepLiveVoices(deps, orgId, [agent.id]),
     ]);
@@ -1390,6 +1469,7 @@ async function openLiveSession(
       recent,
       language: input.language ?? null,
       clock,
+      hasComputer,
       ...shared,
     });
     voice = liveVoiceFor(agent.id, agent.voice);
@@ -1402,7 +1482,7 @@ async function openLiveSession(
     channelId = room.channelId;
     [agent = null] = await talkableAgents(deps, userId, orgId, room.channelId, [input.agentId]);
     if (!agent) throw new NotFoundError("Agent not found");
-    const [all, people, channel, [settings], recent, callSoFar, shared] = await Promise.all([
+    const [all, people, channel, [settings], recent, callSoFar, shared, hasComputer] = await Promise.all([
       deps.db.select().from(agents).where(inArray(agents.id, room.agentIds)),
       namesOf(
         deps,
@@ -1416,6 +1496,9 @@ async function openLiveSession(
       recentLines(deps, orgId, room.channelId, { limit: 15 }),
       linesAsChat(deps, room.lines.slice(-40)),
       voiceSharedContext(deps.db, orgId, agent),
+      deps.desktopAvailable
+        ? deps.desktopAvailable(orgId, agent.id).catch(() => undefined)
+        : Promise.resolve(undefined),
     ]);
     const leader = all.find((a) => a.id === room.agentIds[0]);
     instructions = callInstructions({
@@ -1435,6 +1518,7 @@ async function openLiveSession(
       topic: room.topic,
       workspaceNotes: settings?.notes ?? null,
       agentNotes: all.find((a) => a.id === agent?.id)?.liveCallNotes ?? null,
+      hasComputer,
       ...shared,
     });
     voice = liveVoiceFor(agent.id, agent.voice);
@@ -1663,11 +1747,38 @@ async function whoNames(deps: LiveVoiceDeps, lines: Pick<LiveRoomLine, "who">[])
 
 export type Room = typeof liveVoiceRooms.$inferSelect;
 
+export interface LiveCallStageWork {
+  agentId: string;
+  fileId: string;
+  kind: LiveKind;
+}
+
+export type ActiveAgentCall =
+  | {
+      kind: "room";
+      roomId: string;
+      channelId: string;
+      screenOn: boolean;
+      stageWork: LiveCallStageWork | null;
+    }
+  | {
+      kind: "session";
+      sessionId: string;
+      channelId: string;
+      userId: string;
+      screenOn: boolean;
+      stageWork: LiveCallStageWork | null;
+    };
+
 export interface LiveRoomView {
   id: string;
   channelId: string;
   hostUserId: string | null;
   agentIds: string[];
+  /** Agents in the room currently sharing their desktop screen. */
+  screenAgentIds: string[];
+  /** Live file currently shown on the room's stage, or null. */
+  stageWork: LiveCallStageWork | null;
   /** What the call opens on: the host agent brings it up first. */
   topic: string | null;
   /** Who is in now (`phone`: from the phone app). */
@@ -1683,11 +1794,35 @@ export interface LiveRoomView {
 export const presentPeople = (room: Room, at: Date) =>
   room.people.filter((p) => !p.leftAt && at.getTime() - new Date(p.seenAt).getTime() < PERSON_GONE_MS);
 
+const screenAgentIdsOf = (room: Pick<Room, "status" | "agentIds" | "screenAgentIds">): string[] => {
+  if (room.status !== "live") return [];
+  const inRoom = new Set(room.agentIds);
+  return [...new Set((room.screenAgentIds ?? []).filter((id) => inRoom.has(id)))];
+};
+
+const stageWorkOf = (
+  room: Pick<Room, "status" | "agentIds" | "stageAgentId" | "stageFileId" | "stageKind">,
+): LiveCallStageWork | null => {
+  if (room.status !== "live") return null;
+  if (!room.stageAgentId || !room.stageFileId || !room.stageKind || !isLiveKind(room.stageKind)) return null;
+  if (!room.agentIds.includes(room.stageAgentId)) return null;
+  return { agentId: room.stageAgentId, fileId: room.stageFileId, kind: room.stageKind };
+};
+
+const sessionStageWorkOf = (
+  session: Pick<typeof liveVoiceSessions.$inferSelect, "agentId" | "stageFileId" | "stageKind">,
+): LiveCallStageWork | null => {
+  if (!session.agentId || !session.stageFileId || !session.stageKind || !isLiveKind(session.stageKind)) return null;
+  return { agentId: session.agentId, fileId: session.stageFileId, kind: session.stageKind };
+};
+
 const roomView = (room: Room, at: Date): LiveRoomView => ({
   id: room.id,
   channelId: room.channelId,
   hostUserId: room.hostUserId,
   agentIds: room.agentIds,
+  screenAgentIds: screenAgentIdsOf(room),
+  stageWork: stageWorkOf(room),
   topic: room.topic,
   people:
     room.status === "live"
@@ -1990,15 +2125,526 @@ export async function removeAgentFromLiveRoom(
   if (!can(membership, "post")) throw new ForbiddenError();
   if (!room.agentIds.includes(agentId)) return roomView(room, now(deps));
   const nextIds = room.agentIds.filter((id) => id !== agentId);
+  const hadScreen = (room.screenAgentIds ?? []).includes(agentId);
+  const hadStage = room.stageAgentId === agentId;
+  const nextScreenIds = (room.screenAgentIds ?? []).filter((id) => id !== agentId && nextIds.includes(id));
   const [updated] = await deps.db
     .update(liveVoiceRooms)
-    .set({ agentIds: nextIds })
+    .set({
+      agentIds: nextIds,
+      screenAgentIds: nextScreenIds,
+      ...(hadStage ? { stageAgentId: null, stageFileId: null, stageKind: null } : {}),
+    })
     .where(and(eq(liveVoiceRooms.id, room.id), eq(liveVoiceRooms.status, "live")))
     .returning();
   if (!updated) throw new NotFoundError("This call has ended", "live_room.ended");
   const tidy = await tidyRoom(deps, updated);
+  screenAutoOptOut.delete(optOutKey(tidy.room.id, agentId));
+  cancelStageLinger(orgId, agentId);
+  const present = presentPeople(tidy.room, now(deps));
+  if (hadScreen) {
+    await Promise.all(
+      present.map((p) =>
+        publishUserEvent(deps.pubsub, orgId, p.userId, {
+          type: "live.screen",
+          roomId: tidy.room.id,
+          channelId: tidy.room.channelId,
+          agentId,
+          on: false,
+        }),
+      ),
+    );
+  }
+  if (hadStage) {
+    await Promise.all(
+      present.map((p) =>
+        publishUserEvent(deps.pubsub, orgId, p.userId, {
+          type: "live.stage",
+          roomId: tidy.room.id,
+          channelId: tidy.room.channelId,
+          work: null,
+        }),
+      ),
+    );
+  }
   await announce(deps, tidy.room, true);
   return roomView(tidy.room, now(deps));
+}
+
+/**
+ * Active voice calls (rooms and 1:1 agent calls) this agent is currently participating in. Used by tools and live-file
+ * presence hooks so screen sharing and live-file stage updates reach every live call the agent is in.
+ */
+export async function activeCallsForAgent(
+  deps: LiveVoiceDeps,
+  orgId: string,
+  agentId: string,
+  channelId?: string,
+): Promise<ActiveAgentCall[]> {
+  const at = now(deps);
+  const cutoff = new Date(at.getTime() - (LIVE_VOICE_MAX_SECONDS.agent + 60) * 1000);
+  const [rooms, sessions] = await Promise.all([
+    deps.db
+      .select()
+      .from(liveVoiceRooms)
+      .where(
+        and(
+          eq(liveVoiceRooms.orgId, orgId),
+          eq(liveVoiceRooms.status, "live"),
+          ...(channelId ? [eq(liveVoiceRooms.channelId, channelId)] : []),
+        ),
+      ),
+    deps.db
+      .select()
+      .from(liveVoiceSessions)
+      .where(
+        and(
+          eq(liveVoiceSessions.orgId, orgId),
+          eq(liveVoiceSessions.kind, "agent"),
+          eq(liveVoiceSessions.agentId, agentId),
+          isNull(liveVoiceSessions.endedAt),
+          gte(liveVoiceSessions.startedAt, cutoff),
+          ...(channelId ? [eq(liveVoiceSessions.channelId, channelId)] : []),
+        ),
+      ),
+  ]);
+  const out: ActiveAgentCall[] = [];
+  for (const room of rooms) {
+    if (!room.agentIds.includes(agentId)) continue;
+    if (!presentPeople(room, at).length) continue;
+    out.push({
+      kind: "room",
+      roomId: room.id,
+      channelId: room.channelId,
+      screenOn: screenAgentIdsOf(room).includes(agentId),
+      stageWork: stageWorkOf(room),
+    });
+  }
+  for (const session of sessions) {
+    if (!session.userId || !session.channelId) continue;
+    out.push({
+      kind: "session",
+      sessionId: session.id,
+      channelId: session.channelId,
+      userId: session.userId,
+      screenOn: Boolean(session.screenOn),
+      stageWork: sessionStageWorkOf(session),
+    });
+  }
+  return out;
+}
+
+/**
+ * Turns an agent's desktop screen sharing on or off in its active voice calls (rooms and/or 1:1 agent calls),
+ * persisting the state and notifying every present participant with `live.screen`.
+ */
+export async function setLiveCallScreen(
+  deps: LiveVoiceDeps,
+  input: {
+    orgId: string;
+    agentId: string;
+    on: boolean;
+    roomId?: string;
+    sessionId?: string;
+    channelId?: string;
+    /** `auto`: skipped if a person manually turned sharing off in this call; `person` turning off sets opt-out. */
+    source?: "auto" | "agent" | "person";
+  },
+): Promise<{ updated: number }> {
+  const { orgId, agentId, on } = input;
+  const source = input.source ?? "agent";
+  const at = now(deps);
+  let updatedCount = 0;
+  const voiceNote = on
+    ? "Your computer screen is now shared live in this call. Participants who can view your computer can see what you do."
+    : "Your computer screen is no longer shared in this call.";
+
+  if (!input.sessionId) {
+    const rooms = await deps.db
+      .select()
+      .from(liveVoiceRooms)
+      .where(
+        and(
+          eq(liveVoiceRooms.orgId, orgId),
+          eq(liveVoiceRooms.status, "live"),
+          ...(input.roomId ? [eq(liveVoiceRooms.id, input.roomId)] : []),
+          ...(input.channelId ? [eq(liveVoiceRooms.channelId, input.channelId)] : []),
+        ),
+      );
+    for (const room of rooms) {
+      if (!room.agentIds.includes(agentId)) continue;
+      const present = presentPeople(room, at);
+      if (!present.length) continue;
+      const key = optOutKey(room.id, agentId);
+      if (source === "auto" && on && screenAutoOptOut.has(key)) continue;
+      if (source === "person" && !on) screenAutoOptOut.add(key);
+      else if (source !== "auto" && on) screenAutoOptOut.delete(key);
+      const current = screenAgentIdsOf(room);
+      const wasOn = current.includes(agentId);
+      if (wasOn === on) continue;
+      const next = on ? [...current, agentId] : current.filter((id) => id !== agentId);
+      const [saved] = await deps.db
+        .update(liveVoiceRooms)
+        .set({ screenAgentIds: next })
+        .where(and(eq(liveVoiceRooms.id, room.id), eq(liveVoiceRooms.status, "live")))
+        .returning();
+      if (!saved) continue;
+      updatedCount += 1;
+      await Promise.all(
+        present.map((p) =>
+          publishUserEvent(deps.pubsub, orgId, p.userId, {
+            type: "live.screen",
+            roomId: saved.id,
+            channelId: saved.channelId,
+            agentId,
+            on,
+          }),
+        ),
+      );
+      await announce(deps, saved, false);
+      await tellActiveVoiceSessions(deps, { orgId, agentId, roomId: saved.id, content: voiceNote });
+    }
+  }
+
+  if (!input.roomId) {
+    const cutoff = new Date(at.getTime() - (LIVE_VOICE_MAX_SECONDS.agent + 60) * 1000);
+    const sessions = await deps.db
+      .select()
+      .from(liveVoiceSessions)
+      .where(
+        and(
+          eq(liveVoiceSessions.orgId, orgId),
+          eq(liveVoiceSessions.kind, "agent"),
+          eq(liveVoiceSessions.agentId, agentId),
+          isNull(liveVoiceSessions.endedAt),
+          gte(liveVoiceSessions.startedAt, cutoff),
+          ...(input.sessionId ? [eq(liveVoiceSessions.id, input.sessionId)] : []),
+          ...(input.channelId ? [eq(liveVoiceSessions.channelId, input.channelId)] : []),
+        ),
+      );
+    for (const session of sessions) {
+      if (!session.userId || !session.channelId) continue;
+      const key = optOutKey(session.id, agentId);
+      if (source === "auto" && on && screenAutoOptOut.has(key)) continue;
+      if (source === "person" && !on) screenAutoOptOut.add(key);
+      else if (source !== "auto" && on) screenAutoOptOut.delete(key);
+      if (Boolean(session.screenOn) === on) continue;
+      const [saved] = await deps.db
+        .update(liveVoiceSessions)
+        .set({ screenOn: on })
+        .where(and(eq(liveVoiceSessions.id, session.id), isNull(liveVoiceSessions.endedAt)))
+        .returning();
+      if (!saved) continue;
+      updatedCount += 1;
+      await publishUserEvent(deps.pubsub, orgId, session.userId, {
+        type: "live.screen",
+        sessionId: saved.id,
+        channelId: session.channelId,
+        agentId,
+        on,
+      });
+      await tellActiveVoiceSessions(deps, { orgId, agentId, sessionId: saved.id, content: voiceNote });
+    }
+  }
+
+  return { updated: updatedCount };
+}
+
+/**
+ * Sets or clears the live file shown on the call's stage for every active call this agent is in. Clearing (`work: null`)
+ * only clears calls whose stage currently belongs to `agentId` (and `onlyFileId` when given), so another agent's or a
+ * newer file stays undisturbed.
+ */
+export async function setLiveCallStage(
+  deps: LiveVoiceDeps,
+  input: {
+    orgId: string;
+    agentId: string;
+    work: { fileId: string; kind: LiveKind } | null;
+    roomId?: string;
+    sessionId?: string;
+    channelId?: string;
+    /** When clearing, clear only if the stage currently shows this exact file id (used by linger expiry). */
+    onlyFileId?: string;
+  },
+): Promise<{ updated: number }> {
+  const { orgId, agentId, work, onlyFileId } = input;
+  if (work || !onlyFileId) cancelStageLinger(orgId, agentId);
+  const at = now(deps);
+  const fullWork: LiveCallStageWork | null = work ? { agentId, fileId: work.fileId, kind: work.kind } : null;
+  let updatedCount = 0;
+
+  let voiceNote = "The live file is no longer on the call's stage.";
+  if (work) {
+    const [artifact] = await deps.db
+      .select({ title: schema.artifacts.title })
+      .from(schema.artifacts)
+      .where(and(eq(schema.artifacts.id, work.fileId), eq(schema.artifacts.orgId, orgId)))
+      .limit(1);
+    const title = artifact?.title?.trim();
+    const kindWord = STAGE_KIND_LABEL[work.kind];
+    voiceNote = `Now shown live on the call's stage: ${kindWord}${title ? ` "${title}"` : ""}. Participants can follow your cursor there.`;
+  }
+
+  if (!input.sessionId) {
+    const rooms = await deps.db
+      .select()
+      .from(liveVoiceRooms)
+      .where(
+        and(
+          eq(liveVoiceRooms.orgId, orgId),
+          eq(liveVoiceRooms.status, "live"),
+          ...(input.roomId ? [eq(liveVoiceRooms.id, input.roomId)] : []),
+          ...(input.channelId ? [eq(liveVoiceRooms.channelId, input.channelId)] : []),
+        ),
+      );
+    for (const room of rooms) {
+      if (!room.agentIds.includes(agentId)) continue;
+      const present = presentPeople(room, at);
+      if (!present.length) continue;
+      if (!work) {
+        if (room.stageAgentId !== agentId) continue;
+        if (onlyFileId && room.stageFileId !== onlyFileId) continue;
+      } else if (room.stageAgentId === agentId && room.stageFileId === work.fileId && room.stageKind === work.kind) {
+        continue;
+      }
+      const [saved] = await deps.db
+        .update(liveVoiceRooms)
+        .set(
+          work
+            ? { stageAgentId: agentId, stageFileId: work.fileId, stageKind: work.kind }
+            : { stageAgentId: null, stageFileId: null, stageKind: null },
+        )
+        .where(and(eq(liveVoiceRooms.id, room.id), eq(liveVoiceRooms.status, "live")))
+        .returning();
+      if (!saved) continue;
+      updatedCount += 1;
+      await Promise.all(
+        present.map((p) =>
+          publishUserEvent(deps.pubsub, orgId, p.userId, {
+            type: "live.stage",
+            roomId: saved.id,
+            channelId: saved.channelId,
+            work: fullWork,
+          }),
+        ),
+      );
+      await announce(deps, saved, false);
+      await tellActiveVoiceSessions(deps, { orgId, agentId, roomId: saved.id, content: voiceNote });
+    }
+  }
+
+  if (!input.roomId) {
+    const cutoff = new Date(at.getTime() - (LIVE_VOICE_MAX_SECONDS.agent + 60) * 1000);
+    const sessions = await deps.db
+      .select()
+      .from(liveVoiceSessions)
+      .where(
+        and(
+          eq(liveVoiceSessions.orgId, orgId),
+          eq(liveVoiceSessions.kind, "agent"),
+          eq(liveVoiceSessions.agentId, agentId),
+          isNull(liveVoiceSessions.endedAt),
+          gte(liveVoiceSessions.startedAt, cutoff),
+          ...(input.sessionId ? [eq(liveVoiceSessions.id, input.sessionId)] : []),
+          ...(input.channelId ? [eq(liveVoiceSessions.channelId, input.channelId)] : []),
+        ),
+      );
+    for (const session of sessions) {
+      if (!session.userId || !session.channelId) continue;
+      if (!work) {
+        if (!session.stageFileId) continue;
+        if (onlyFileId && session.stageFileId !== onlyFileId) continue;
+      } else if (session.stageFileId === work.fileId && session.stageKind === work.kind) {
+        continue;
+      }
+      const [saved] = await deps.db
+        .update(liveVoiceSessions)
+        .set(work ? { stageFileId: work.fileId, stageKind: work.kind } : { stageFileId: null, stageKind: null })
+        .where(and(eq(liveVoiceSessions.id, session.id), isNull(liveVoiceSessions.endedAt)))
+        .returning();
+      if (!saved) continue;
+      updatedCount += 1;
+      await publishUserEvent(deps.pubsub, orgId, session.userId, {
+        type: "live.stage",
+        sessionId: saved.id,
+        channelId: session.channelId,
+        work: fullWork,
+      });
+      await tellActiveVoiceSessions(deps, { orgId, agentId, sessionId: saved.id, content: voiceNote });
+    }
+  }
+
+  return { updated: updatedCount };
+}
+
+/**
+ * Live-file presence hook: when an agent enters or edits a live file while in a voice call, puts that file on the
+ * call's stage; when it leaves, keeps the file on stage for `stageLingerMs` (default 60 s) so it never vanishes
+ * mid-explanation.
+ */
+export async function liveCallStageChanged(
+  deps: LiveVoiceDeps,
+  input: { orgId: string; agentId: string; fileId: string; kind: LiveKind; present: boolean },
+): Promise<void> {
+  const { orgId, agentId, fileId, kind, present } = input;
+  const key = lingerKey(orgId, agentId);
+  if (present) {
+    cancelStageLinger(orgId, agentId);
+    const calls = await activeCallsForAgent(deps, orgId, agentId);
+    if (!calls.length) return;
+    await setLiveCallStage(deps, { orgId, agentId, work: { fileId, kind } });
+    return;
+  }
+  cancelStageLinger(orgId, agentId);
+  const lingerMs = deps.stageLingerMs ?? LIVE_CALL_STAGE_LINGER_MS;
+  const timer = unref(
+    setTimeout(() => {
+      if (stageLingers.get(key)?.fileId !== fileId) return;
+      stageLingers.delete(key);
+      void setLiveCallStage(deps, { orgId, agentId, work: null, onlyFileId: fileId }).catch(() => {});
+    }, lingerMs),
+  );
+  stageLingers.set(key, { fileId, timer });
+}
+
+/**
+ * Hybrid auto-share for `desktop_do` / `browser_do`: turns on screen sharing automatically only when the agent is in
+ * an active call in this conversation, the work originated from the call (`meta.via === "call"`), no participant opted
+ * out manually, and (for browser tools) Chrome actually runs on the agent's desktop.
+ */
+export async function maybeAutoShareCallScreen(
+  deps: LiveVoiceDeps,
+  input: {
+    orgId: string;
+    agentId: string;
+    channelId: string;
+    triggerMessageId?: string;
+    requireBrowserOnDesktop?: boolean;
+  },
+): Promise<{ shared: boolean }> {
+  const { orgId, agentId, channelId, triggerMessageId, requireBrowserOnDesktop } = input;
+  if (!triggerMessageId) return { shared: false };
+  const calls = await activeCallsForAgent(deps, orgId, agentId, channelId);
+  if (!calls.length) return { shared: false };
+  const [msg] = await deps.db
+    .select({ meta: messages.meta })
+    .from(messages)
+    .where(and(eq(messages.orgId, orgId), eq(messages.id, triggerMessageId)))
+    .limit(1);
+  if ((msg?.meta as { via?: unknown } | null | undefined)?.via !== "call") return { shared: false };
+  if (requireBrowserOnDesktop && !(await browserOnDesktop(deps.db, orgId, agentId))) return { shared: false };
+  const { updated } = await setLiveCallScreen(deps, {
+    orgId,
+    agentId,
+    on: true,
+    channelId,
+    source: "auto",
+  });
+  return { shared: updated > 0 };
+}
+
+/** A participant toggles an agent's shared screen in a live voice room. */
+export async function setRoomAgentScreen(
+  deps: LiveVoiceDeps,
+  userId: string,
+  orgId: string,
+  roomId: string,
+  agentId: string,
+  on: boolean,
+): Promise<LiveRoomView> {
+  const room = await requireInRoom(deps, userId, orgId, roomId);
+  if (!room.agentIds.includes(agentId)) throw new NotFoundError("Agent not in this room", "live_voice.no_agent");
+  await setLiveCallScreen(deps, { orgId, agentId, on, roomId: room.id, source: "person" });
+  return roomView(await liveRoom(deps, orgId, room.id), now(deps));
+}
+
+/** A participant dismisses the live file currently shown on a voice room's stage. */
+export async function clearRoomStage(
+  deps: LiveVoiceDeps,
+  userId: string,
+  orgId: string,
+  roomId: string,
+): Promise<LiveRoomView> {
+  const room = await requireInRoom(deps, userId, orgId, roomId);
+  if (!room.stageAgentId && !room.stageFileId) return roomView(room, now(deps));
+  const stageAgentId = room.stageAgentId;
+  if (stageAgentId) cancelStageLinger(orgId, stageAgentId);
+  const [saved] = await deps.db
+    .update(liveVoiceRooms)
+    .set({ stageAgentId: null, stageFileId: null, stageKind: null })
+    .where(and(eq(liveVoiceRooms.id, room.id), eq(liveVoiceRooms.status, "live")))
+    .returning();
+  if (!saved) throw new NotFoundError("This call has ended", "live_room.ended");
+  const present = presentPeople(saved, now(deps));
+  await Promise.all(
+    present.map((p) =>
+      publishUserEvent(deps.pubsub, orgId, p.userId, {
+        type: "live.stage",
+        roomId: saved.id,
+        channelId: saved.channelId,
+        work: null,
+      }),
+    ),
+  );
+  await announce(deps, saved, false);
+  if (stageAgentId) {
+    await tellActiveVoiceSessions(deps, {
+      orgId,
+      agentId: stageAgentId,
+      roomId: saved.id,
+      content: "The live file is no longer on the call's stage.",
+    });
+  }
+  return roomView(saved, now(deps));
+}
+
+/** A participant toggles the agent's shared screen in their active 1:1 agent call (`kind: "agent"`). */
+export async function setAgentSessionScreen(
+  deps: LiveVoiceDeps,
+  userId: string,
+  orgId: string,
+  sessionId: string,
+  on: boolean,
+): Promise<{ screenOn: boolean }> {
+  const [row] = await deps.db
+    .select()
+    .from(liveVoiceSessions)
+    .where(
+      and(
+        eq(liveVoiceSessions.id, sessionId),
+        eq(liveVoiceSessions.orgId, orgId),
+        eq(liveVoiceSessions.userId, userId),
+        eq(liveVoiceSessions.kind, "agent"),
+        isNull(liveVoiceSessions.endedAt),
+      ),
+    );
+  if (!row?.agentId) throw new NotFoundError("Session not found");
+  await setLiveCallScreen(deps, { orgId, agentId: row.agentId, on, sessionId: row.id, source: "person" });
+  return { screenOn: on };
+}
+
+/** A participant dismisses the live file shown on their active 1:1 agent call's stage. */
+export async function clearAgentSessionStage(
+  deps: LiveVoiceDeps,
+  userId: string,
+  orgId: string,
+  sessionId: string,
+): Promise<void> {
+  const [row] = await deps.db
+    .select()
+    .from(liveVoiceSessions)
+    .where(
+      and(
+        eq(liveVoiceSessions.id, sessionId),
+        eq(liveVoiceSessions.orgId, orgId),
+        eq(liveVoiceSessions.userId, userId),
+        eq(liveVoiceSessions.kind, "agent"),
+        isNull(liveVoiceSessions.endedAt),
+      ),
+    );
+  if (!row?.agentId) throw new NotFoundError("Session not found");
+  await setLiveCallStage(deps, { orgId, agentId: row.agentId, work: null, sessionId: row.id });
 }
 
 /** Marks a person in (`join`) or alive; returns the room as it is after. */
@@ -2375,10 +3021,21 @@ export async function endRoom(
   const at = now(deps);
   const [room] = await deps.db
     .update(liveVoiceRooms)
-    .set({ status: "ended", endedAt: at })
+    .set({
+      status: "ended",
+      endedAt: at,
+      screenAgentIds: [],
+      stageAgentId: null,
+      stageFileId: null,
+      stageKind: null,
+    })
     .where(and(eq(liveVoiceRooms.id, roomId), eq(liveVoiceRooms.orgId, orgId), eq(liveVoiceRooms.status, "live")))
     .returning();
   if (!room) return null;
+  for (const agentId of room.agentIds) {
+    screenAutoOptOut.delete(optOutKey(room.id, agentId));
+    cancelStageLinger(orgId, agentId);
+  }
   await announce(deps, room, true);
   const author = userId ?? room.hostUserId ?? room.people.at(-1)?.userId ?? null;
   if (!author || !deps.postMessage || room.lines.length < 2) return room;

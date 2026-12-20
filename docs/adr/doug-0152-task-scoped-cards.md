@@ -55,7 +55,7 @@ message is a new request and gets a run of its own, beside the waiting task, whi
 - Web `ChatCards.tsx`: calm chat's question has a last row, "Outra resposta" (or "Responder" without choices), that
   opens a field on the card; the hint under it says to answer there or quote it (`question.answerHere`, replacing
   "answer in the chat below"). The full card already had its field.
-- Phone `cards.tsx`: the same row opens the free answer's sheet (`PromptForm`); the same hint.
+- Phone `cards.tsx`: the same row opens the free answer's sheet (`AnswerForm`); the same hint.
 - Web `ChannelPage.tsx`: `WORKING` (a run a new message steers into) is `thinking`, `queued`, `running`, so a message
   beside a card shows its own "pensando…" at once. The bar over the composer counts the agents at work beside a
   waiting card ("2 em andamento", `ask.bar.working`); under the last message both lines were already drawn.

@@ -2049,6 +2049,7 @@ export function NotificationsPage({
     const onKey = (e: globalThis.KeyboardEvent) => {
       const { cur: current, replying: open, handlers: h } = keyState.current;
       const target = e.target instanceof Element ? e.target : null;
+      if (embedded && !target?.closest(".dc--part")) return;
       if (e.key === "Escape" && open) {
         h.onCancel();
         return;
@@ -2066,7 +2067,7 @@ export function NotificationsPage({
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [pressKey]);
+  }, [pressKey, embedded]);
 
   const stateOf = (n: AppNotification): RowState => ({
     cur: cur === n.id,

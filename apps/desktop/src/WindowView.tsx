@@ -9,6 +9,7 @@ import { FirstRun } from "./windows/FirstRun";
 import { IphoneSetup } from "./windows/IphoneSetup";
 import { Framed, PairOffer, PermissionAskSheet, type PermissionResumed, Prepare } from "./windows/Pair";
 import { Pointer } from "./windows/Pointer";
+import { PointerShortcutsSetup } from "./windows/PointerShortcutsSetup";
 
 export { WindowError } from "./WindowError";
 
@@ -59,22 +60,30 @@ function Welcome() {
   const [prepare, setPrepare] = useState(() => readPref<PrepareFor | null>(PREPARE_PREF, null));
   const [permission, setPermission] = useState(() => readPref(PERMISSION_ASK_PREF, false));
   const [reopened, setReopened] = useState<PermissionResumed | null>(null);
+  const [shortcutsSetup, setShortcutsSetup] = useState(false);
   // Until the app says whether a setup waits: nothing, so the first run never flashes before it.
   const [resuming, setResuming] = useState(true);
   useEffect(() => {
     let live = true;
-    host
-      .setupState()
-      .then((s) => {
-        if (!live || !s?.resumed) return;
-        if (s.step === "prepare") setPrepare({ org: s.org, server: s.server, resumed: true });
-        if (s.step === "permission") {
-          setReopened({ permission: s.permission, ...(s.agent ? { agent: s.agent } : {}) });
-          setPermission(true);
-        }
-      })
-      .catch(() => {})
-      .finally(() => live && setResuming(false));
+    Promise.all([
+      host
+        .setupState()
+        .then((s) => {
+          if (!live || !s?.resumed) return;
+          if (s.step === "prepare") setPrepare({ org: s.org, server: s.server, resumed: true });
+          if (s.step === "permission") {
+            setReopened({ permission: s.permission, ...(s.agent ? { agent: s.agent } : {}) });
+            setPermission(true);
+          }
+        })
+        .catch(() => {}),
+      host
+        .takePointerSetup()
+        .then((pending) => {
+          if (live && pending) setShortcutsSetup(true);
+        })
+        .catch(() => {}),
+    ]).finally(() => live && setResuming(false));
     return () => {
       live = false;
     };
@@ -107,6 +116,12 @@ function Welcome() {
       writePref(PREPARE_PREF, null);
       setPrepare(ready);
     }
+    void host
+      .takePointerSetup()
+      .then((pending) => {
+        if (pending) setShortcutsSetup(true);
+      })
+      .catch(() => {});
     if (!readPref(IPHONE_SETUP_PREF, false)) return;
     writePref(IPHONE_SETUP_PREF, false);
     setIphone(true);
@@ -142,6 +157,17 @@ function Welcome() {
       </Framed>
     );
   if (resuming) return null;
+  if (shortcutsSetup)
+    return (
+      <Framed>
+        <PointerShortcutsSetup
+          onClose={() => {
+            setShortcutsSetup(false);
+            hide();
+          }}
+        />
+      </Framed>
+    );
   if (offer)
     return (
       <PairOffer
@@ -153,5 +179,5 @@ function Welcome() {
         }}
       />
     );
-  return <FirstRun />;
+  return <FirstRun onNeedsShortcuts={() => setShortcutsSetup(true)} />;
 }

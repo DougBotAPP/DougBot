@@ -111,7 +111,7 @@ import type { Spawn } from "./scope-gate";
 import { secretsEnvHash } from "./secrets";
 import { type ChildProcess, execFile, spawn } from "./spawn";
 import { claudeSessionExists, claudeSessionFile, type TaskSecrets, WRONG_SESSION_FLAG } from "./tasks";
-import { answerToolSearchHook, controlHooks, TOOL_SEARCH_HOOK } from "./tool-search";
+import { answerToolHook, controlHooks, mayBeOurHook } from "./tool-search";
 import { WORK_HOLD_LOW_MEM_QUIET_MS, WORK_HOLD_QUIET_MS, WorkHoldTracker } from "./work-hold";
 
 /**
@@ -1423,7 +1423,7 @@ export class ClaudeProcess {
         }
         // Nothing after a breach reaches the turn, not even what was already on its way.
         if (this.breach) return;
-        if (line.includes(TOOL_SEARCH_HOOK) && this.answerHook(line)) return;
+        if (mayBeOurHook(line) && this.answerHook(line)) return;
         if (this.onControl && line.includes('"control_request"') && this.refuseControl(line)) return;
         if (line.includes('"control_response"') && this.handleControlResponse(line)) return;
         if (line.includes('"task_')) this.noteTask(line);
@@ -1475,10 +1475,10 @@ export class ClaudeProcess {
     killTree(this.child, signal);
   }
 
-  /** Our own hook on its ToolSearch: answered in every mode, a locked or delegated one too (it only adds words). */
+  /** Our own hooks (`controlHooks`): answered in every mode, a locked or delegated one too (it only adds words). */
   private answerHook(line: string) {
     try {
-      const answer = answerToolSearchHook(JSON.parse(line) as Record<string, unknown>, this.tools);
+      const answer = answerToolHook(JSON.parse(line) as Record<string, unknown>, this.tools);
       if (answer) this.write(answer);
       return answer !== null;
     } catch {

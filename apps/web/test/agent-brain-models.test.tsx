@@ -331,8 +331,8 @@ describe("Quem pensa: a coding plan's models", () => {
         .filter((r) => r.group === "DeepSeek")
         .map((r) => [r.title, r.lines[0]]),
     ).toEqual([
-      ["DeepSeek V4 Pro", "Precisa da região Global no OpenCode."],
-      ["DeepSeek V4.1 Flash 1214", "Econômico"],
+      ["DeepSeek V4 Pro", "OpenCode Go"],
+      ["DeepSeek V4.1 Flash 1214", "OpenCode Go · Econômico"],
     ]);
     await pickRow(d, "DeepSeek V4.1 Flash 1214");
     await confirmScreen(d);

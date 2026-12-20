@@ -2446,7 +2446,7 @@ html:not([data-pointer]) .task-talk__summary:focus-visible {
   height: 18px;
   padding: 0 5px;
   background: var(--danger);
-  color: var(--raised);
+  color: var(--on-ink, var(--raised));
   font-size: 11.5px;
   font-weight: 700;
   font-variant-numeric: normal;

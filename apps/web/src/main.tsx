@@ -85,7 +85,7 @@ const api = createApiClient({
       }
     : undefined,
   // The extension's side panel keeps its own conversations with agents (doug-0078 addendum 2026-12-18).
-  ...(inExtension() ? { dmSurface: "chrome" as const } : {}),
+  ...(inExtension() ? { dmSurface: "chrome" as const } : inDesktopApp() ? { dmSurface: "desktop" as const } : {}),
 });
 const authConfig = api.account.authConfig();
 void authConfig.then(

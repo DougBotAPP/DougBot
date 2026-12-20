@@ -238,3 +238,15 @@ Work now follows its tab, as T3 Code keeps each thread to itself:
   the stretches the tab already carries.
 - A new CLI session of a tab (another AI, the tab opened again) reads its compacted stretches first
   (`tabCompacted`), when the newest messages don't hold the whole tab (doug-0092 addendum 2026-12-18).
+
+## Addendum 2026-12-20 — Parallel agent conversations
+
+Web, desktop and the browser panel open separate agent DMs. Existing shared history stays in the original web DM.
+Person-to-person DMs keep their address everywhere. Boot, reconnect and the saved snapshot use the same surface
+as opening the DM. Older native panels identify themselves through their extension origin.
+
+The tab strip creates a private DM channel for each new tab. Its stable channel ID scopes messages, drafts, live
+events, runs and model context. The directory lists those channels under one agent. Switching or closing a tab
+only changes the local selection. Each window remembers its selection and a fresh window restores the last choice
+on that device. Historical stretches in the original channel keep their existing continuation and naming rules.
+The native browser panel continues to use one thread per task inside its own DM.

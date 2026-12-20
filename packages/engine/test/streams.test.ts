@@ -780,6 +780,48 @@ describe("a browser card's view of the screen (ADR 0058 §7)", () => {
     expect(requests.at(-1)).toMatchObject({ start: true });
     expect(broker.count(f.agent.id, "desktop")).toBe(4);
   });
+
+  test("a call agent screen preview with wake starts a stopped desktop while staying watch-only and yielding to full viewers", async () => {
+    f = await setup();
+    const machine = await paired();
+    let off = true;
+    const { broker, requests } = brokerFor(machine, {
+      authorize: async (req) => ({
+        machineId: machine.machineId,
+        agent: { id: req.agentId, handle: "dev" },
+        switches: true,
+      }),
+      reply: async (request) => {
+        if (request.op === "desktop.session.start") {
+          off = false;
+          return { started: true };
+        }
+        if (request.op !== "stream.open") throw new Error(`unexpected ${request.op}`);
+        if (off && request.start !== true) {
+          throw new MachineRequestError("desktop_off", "The agent's desktop isn't running");
+        }
+        const link = broker.accept(fakeSocket().socket);
+        const hello = { type: "stream.hello", token: machine.token, streamId: request.streamId };
+        await broker.fromRunner(link, JSON.stringify(hello));
+        return { opened: true };
+      },
+    });
+    const viewer = fakeSocket();
+    const stream = broker.open(viewer.socket, {
+      ...input(WATCH, f.agent.id, f.owner.id),
+      preview: true,
+      wake: true,
+      switches: true,
+    });
+    await until(() => stream.runner !== null || viewer.closed !== null, "the waking preview stream");
+    expect(viewer.closed).toBeNull();
+    expect(stream.runner).not.toBeNull();
+    expect(requests[0]).toMatchObject({ op: "stream.open", kind: "desktop", mode: "watch", start: true });
+    // Still watch-only (cannot switch to control).
+    expect(broker.switches(stream)).toBe(false);
+    broker.switchWhere(() => true, "control");
+    expect(viewer.sent.filter((m) => typeof m === "string")).toEqual([]);
+  });
 });
 
 describe("who may open which stream, and where", () => {

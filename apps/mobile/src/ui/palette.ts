@@ -1,3 +1,4 @@
+import { type Accent, accentColors, type Palette, paletteColors } from "@dougbot/client/lib/appearance";
 import { type ShadowLayer, type ShadowName, type ThemeColors, shadows as tokenShadows } from "@dougbot/tokens";
 import { CORES_BOTS, dbTokens } from "../brand/tokens";
 import { SIMPLE_ACCENT, SIMPLE_SURFACES } from "./glass-look";
@@ -11,6 +12,9 @@ import { SIMPLE_ACCENT, SIMPLE_SURFACES } from "./glass-look";
 export type Scheme = "light" | "dark";
 
 export interface AppColors extends ThemeColors {
+  /** Explicit workspace overrides. Absent keeps the default glass and simple treatments. */
+  accent?: string;
+  palette?: NonNullable<ReturnType<typeof paletteColors>>;
   /** The grouped background (Settings-like screens, Atividade, sheets); white cards sit on it. */
   grouped: string;
   /** My own message bubble: the lime's wash over the glass (the site's own bubble, `--own-bubble`). */
@@ -264,6 +268,51 @@ export function simpleColors(base: AppColors, scheme: Scheme): AppColors {
     warn: alert,
     warnSoft: alertFill,
     ok: dark ? "#8BC8AC" : "#317256",
+  };
+}
+
+/** Apply member preferences without mutating the device theme or changing status colors. */
+export function workspaceColors(
+  base: AppColors,
+  scheme: Scheme,
+  simple: boolean,
+  accent?: Accent,
+  palette?: Palette,
+): AppColors {
+  const colors = simple ? simpleColors(base, scheme) : base;
+  const surfaces = simple && paletteColors(palette, scheme);
+  if (surfaces) {
+    const { pane, card, own } = surfaces;
+    Object.assign(colors, {
+      palette: surfaces,
+      faint: scheme === "dark" ? colors.muted : colors.faint,
+      bg: pane,
+      side: pane,
+      surface: pane,
+      grouped: pane,
+      pane,
+      raised: card,
+      surfaceRaised: card,
+      glassSolid: card,
+      glassCard: [card, card],
+      bubble: own,
+      bubbleTheirs: card,
+    });
+  }
+  const highlight = accentColors(accent, scheme);
+  if (!highlight) return colors;
+  const { fill, ink } = highlight;
+  return {
+    ...colors,
+    accent: fill,
+    chosen: withAlpha(fill, scheme === "dark" ? 0.16 : 0.12),
+    action: fill,
+    onAction: ink,
+    green: fill,
+    greenInk: ink,
+    greenText: fill,
+    focusColor: fill,
+    greenGlow: fill,
   };
 }
 

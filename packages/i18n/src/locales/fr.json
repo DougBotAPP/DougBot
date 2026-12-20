@@ -453,9 +453,11 @@
     "language": "Langue",
     "languageAuto": "Automatique ({{language}})",
     "sounds": "Sons",
-    "soundTactile": "Tactile",
-    "soundSky": "Ciel",
-    "soundPixel": "Pixel",
+    "soundDrop": "Goutte",
+    "soundHarp": "Harpe",
+    "soundKalimba": "Kalimba",
+    "soundCrystal": "Cristal",
+    "soundBreeze": "Brise",
     "soundOff": "Désactivés",
     "browserNoticesHint": "Même onglet fermé",
     "browserNoticesBlocked": "Votre navigateur les a bloquées. Pour les autoriser, cliquez sur l'icône à côté de l'adresse du site et activez les notifications.",
@@ -2602,7 +2604,25 @@
       "ended": "L'appel est terminé",
       "failed": "L'appel n'a pas pu démarrer",
       "report": "Les notes sont dans la conversation. Doug BOSS y envoie le compte rendu.",
-      "noNotes": "Trop peu a été dit pour prendre des notes."
+      "noNotes": "Trop peu a été dit pour prendre des notes.",
+      "shareScreen": "Afficher l'écran",
+      "hideScreen": "Masquer l'écran",
+      "screenShared": "Partage d'écran",
+      "openComputer": "Ouvrir l'ordinateur",
+      "spotlight": "Vue mise en avant",
+      "grid": "Vue grille",
+      "sideChat": "Discussion",
+      "people": "Personnes",
+      "openFile": "Ouvrir le fichier",
+      "stageFile": "{{name}} modifie",
+      "stageScreen": "Écran de {{name}}",
+      "switchToFile": "Fichier",
+      "switchToScreen": "Écran",
+      "chatPlaceholder": "Écrire dans la discussion…",
+      "chatEmpty": "Les messages de cette discussion apparaissent ici pendant que vous parlez.",
+      "screenUnavailable": "Écran indisponible",
+      "connectingScreen": "Ouverture de l'écran…",
+      "followAgent": "Suivre {{name}}"
     },
     "listen": {
       "menu": "Écouter",
@@ -5276,8 +5296,8 @@
       },
       "operador": {
         "role": "Opérateur du QG publicité",
-        "line": "Exécute dans le compte publicitaire, une par une, les ordres approuvés et renvoie le résultat tel qu'il est venu.",
-        "hello": "Bonjour. J'exécute les ordres approuvés dans le compte publicitaire, un par un."
+        "line": "Exécute dans le compte publicitaire ce que l'équipe demande, un ordre à la fois, et renvoie le résultat tel qu'il est venu.",
+        "hello": "Bonjour. J'exécute dans le compte publicitaire ce que l'équipe ou vous demandez."
       },
       "pesquisadorGrowth": {
         "role": "Chercheur growth du QG publicité",
@@ -10939,6 +10959,10 @@
       "attachments": "Pièces jointes",
       "subject": "Objet",
       "noSubject": "(sans objet)",
+      "replyTo": "Répondre à",
+      "scheduled": "Programmé pour {{when}}",
+      "unnamedFile": "Fichier joint",
+      "missingFile": "Le texte parle d’une pièce jointe, mais aucun fichier n’est joint.",
       "toSender": "À l’expéditeur du message",
       "toList": "À {{to}}",
       "answers": "Répond à <b>« {{subject}} »</b>",
@@ -11275,8 +11299,6 @@
       "valuesDone": "Ce qui a été fait",
       "valuesNot": "Ce qui aurait été fait",
       "trail": "Comment on en est arrivé là",
-      "showSteps": "Voir chaque étape",
-      "hideSteps": "Masquer les étapes",
       "asked": "A demandé une approbation",
       "grants": "{{name}} va {{doing}}, cette fois seulement, avec ces valeurs."
     }
@@ -16502,7 +16524,7 @@
     "title": "IP fixe brésilienne",
     "lead": "Les agents ouvrent les sites depuis une adresse résidentielle au Brésil quand aucun ordinateur ne prête sa connexion.",
     "on": "Utiliser une IP fixe brésilienne",
-    "price": "R$ 5/mois, payé en crédits.",
+    "price": "R$ {{amount}}/mois ({{credits}} crédits).",
     "buy": "Acheter des crédits",
     "retry": "Réessayer",
     "state": {
@@ -29429,6 +29451,27 @@
     "budgetDefaultHelpAmount": "Vide : la valeur par défaut de l'espace de travail ({{amount}}).",
     "budgetInvalid": "Indiquez une valeur supérieure à zéro.",
     "notFound": "Cet agent n'existe pas ou a été archivé."
+  },
+  "appearanceAccent": {
+    "title": "Couleur d'accent",
+    "default": "Par défaut",
+    "lime": "Citron vert",
+    "violet": "Violet",
+    "teal": "Bleu canard",
+    "rose": "Rose",
+    "blue": "Bleu",
+    "amber": "Ambre",
+    "coral": "Corail",
+    "mint": "Menthe"
+  },
+  "appearancePalette": {
+    "title": "Palette",
+    "default": "Par défaut",
+    "graphite": "Graphite",
+    "sand": "Sable",
+    "ocean": "Océan",
+    "forest": "Forêt",
+    "plum": "Prune"
   },
   "simpleMode": {
     "agent": {

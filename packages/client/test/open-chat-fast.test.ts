@@ -18,6 +18,7 @@ import {
   messagesServed,
   openConversation,
   REOPEN_NEWER_MS,
+  type WorkView,
 } from "../src/index";
 import { LiveQueryClient } from "../src/lib/live-query-client";
 
@@ -388,5 +389,79 @@ test("catchUpChannel reaches back to cover an earlier message with an in-flight 
   expect(asked[0]?.after).toBe(new Date(Date.parse(openMsg.createdAt) - 60_000).toISOString());
   expect(read.find((m) => m.id === "old-open")?.receipts?.handled[0]?.status).toBe("waiting_input");
   off();
+  qc.clear();
+});
+
+test("reopening a conversation with an active longWork reaches back to refresh the anchor when it finished", async () => {
+  const qc = new QueryClient();
+  const key = keys.messages("o1", "c1");
+  const liveWork: WorkView = {
+    id: "w1",
+    agentId: "a1",
+    channelId: "c1",
+    title: "Editar reels",
+    status: "live",
+    state: "working",
+    how: "agent",
+    anchorMessageId: "anchor",
+    threadId: "anchor",
+    homeThreadId: null,
+    runId: "r1",
+    requestedByUserId: "u1",
+    startedAt: "2026-11-08T18:00:00.000Z",
+    finishedAt: null,
+    nextUpdateAt: "2026-11-08T21:10:00.000Z",
+    estimateAt: null,
+    lastUpdate: { text: "Vídeo final montado e subindo.", at: "2026-11-08T20:55:00.000Z", seq: 2 },
+    question: null,
+    plan: [{ id: "p1", text: "Escolher tomadas", state: "doing" }],
+    issue: null,
+    resultMessageId: null,
+    queuePosition: null,
+    pausedUntil: null,
+    canceledByUserId: null,
+    canceledByAgentId: null,
+    errorCode: null,
+  };
+  const anchor = msg("anchor", {
+    author: { type: "agent", id: "a1" },
+    body: "Vou cuidar disso.",
+    createdAt: "2026-11-08T18:00:00.000Z",
+    longWork: liveWork,
+  });
+  const middle = msg("mid", { createdAt: "2026-11-08T20:50:00.000Z" });
+  let server: Message[] = [anchor, middle];
+  const { api, asked } = recordingApi(() => server);
+  const shown = () => new QueryObserver(qc, messagesQuery(api, "o1", "c1")).subscribe(() => {});
+  let close = openConversation(qc, "o1", "c1");
+  let off = shown();
+  await until(() => asked.length === 1 && qc.getQueryState(key)?.fetchStatus === "idle");
+  off();
+  close();
+
+  // While away (< REOPEN_NEWER_MS), the work completes and delivers the final video reply.
+  const doneWork: WorkView = {
+    ...liveWork,
+    status: "done",
+    state: null,
+    nextUpdateAt: null,
+    finishedAt: "2026-11-08T21:00:00.000Z",
+    resultMessageId: "delivery",
+  };
+  const delivery = msg("delivery", {
+    author: { type: "agent", id: "a1" },
+    agentRunId: "r1",
+    body: "Vídeo final entregue!",
+    meta: { workEnd: { id: "w1", status: "done" } },
+    createdAt: "2026-11-08T21:00:00.000Z",
+  });
+  server = [{ ...anchor, longWork: doneWork }, middle, delivery];
+  close = openConversation(qc, "o1", "c1");
+  off = shown();
+  await until(() => asked.length === 2 && qc.getQueryState(key)?.fetchStatus === "idle");
+  expect(asked[1]?.after).toBe(new Date(Date.parse(anchor.createdAt) - 60_000).toISOString());
+  expect(qc.getQueryData<Message[]>(key)?.find((m) => m.id === "anchor")?.longWork?.status).toBe("done");
+  off();
+  close();
   qc.clear();
 });

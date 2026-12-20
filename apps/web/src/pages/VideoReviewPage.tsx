@@ -58,7 +58,7 @@ import { TemplateGalleryDialog } from "@/components/video-review/TemplateGallery
 import { TimelineStudio } from "@/components/video-review/TimelineStudio";
 import { frameCode, type ReviewWords, timecode, useReviewWords } from "@/components/video-review/words";
 import { useToast } from "@/lib/toast";
-import { ReviewHome } from "./ReviewHome";
+import { ReviewHome, type ReviewPart } from "./ReviewHome";
 import "./video-review.css";
 
 /*
@@ -93,12 +93,10 @@ export function StatusChip({ status, w }: { status: VideoReviewSummary["status"]
   );
 }
 
-/**
- * Revisão: the first piece waiting, as the mock (`ReviewHome`, docs/adr/doug-0055-redesign-vidro.md), or with
- * `?view=list` the full list by who made it, kept one chip away.
- */
-export function VideoReviewsPage({ view }: { view?: "list" }) {
-  return view === "list" ? <ReviewList /> : <ReviewHome />;
+/** Both shells keep the complete library one click from the personal queue. */
+export function VideoReviewsPage({ view, part }: { view?: "list"; part?: ReviewPart }) {
+  const { org, me } = useOrg();
+  return view === "list" ? <ReviewList /> : <ReviewHome key={`${org.id}:${me.user.id}:${part}`} part={part} />;
 }
 
 const VIEW_KEY = "dougbot.review.view";

@@ -448,9 +448,11 @@
     "language": "Sprache",
     "languageAuto": "Automatisch ({{language}})",
     "sounds": "Töne",
-    "soundTactile": "Taktil",
-    "soundSky": "Himmel",
-    "soundPixel": "Pixel",
+    "soundDrop": "Tropfen",
+    "soundHarp": "Harfe",
+    "soundKalimba": "Kalimba",
+    "soundCrystal": "Kristall",
+    "soundBreeze": "Brise",
     "soundOff": "Aus",
     "browserNoticesHint": "Auch bei geschlossenem Tab",
     "browserNoticesBlocked": "Dein Browser hat sie blockiert. Um sie zu erlauben, klick auf das Symbol neben der Adresse der Website und schalte Benachrichtigungen ein.",
@@ -2517,7 +2519,25 @@
       "ended": "Der Anruf ist beendet",
       "failed": "Der Anruf konnte nicht starten",
       "report": "Die Notizen sind in der Unterhaltung. Doug BOSS schickt den Bericht dorthin.",
-      "noNotes": "Es wurde zu wenig für Notizen gesagt."
+      "noNotes": "Es wurde zu wenig für Notizen gesagt.",
+      "shareScreen": "Bildschirm zeigen",
+      "hideScreen": "Bildschirm ausblenden",
+      "screenShared": "Teilt Bildschirm",
+      "openComputer": "Computer öffnen",
+      "spotlight": "Fokusansicht",
+      "grid": "Rasteransicht",
+      "sideChat": "Unterhaltung",
+      "people": "Personen",
+      "openFile": "Datei öffnen",
+      "stageFile": "{{name}} bearbeitet",
+      "stageScreen": "Bildschirm von {{name}}",
+      "switchToFile": "Datei",
+      "switchToScreen": "Bildschirm",
+      "chatPlaceholder": "Nachricht an die Unterhaltung…",
+      "chatEmpty": "Nachrichten in dieser Unterhaltung erscheinen hier, während du sprichst.",
+      "screenUnavailable": "Bildschirm nicht verfügbar",
+      "connectingScreen": "Bildschirm wird geöffnet…",
+      "followAgent": "{{name}} folgen"
     },
     "listen": {
       "menu": "Anhören",
@@ -5102,8 +5122,8 @@
       },
       "operador": {
         "role": "Operator der Anzeigenzentrale",
-        "line": "Führt im Werbekonto die freigegebenen Anweisungen eine nach der anderen aus und gibt das Ergebnis genau so zurück, wie es kam.",
-        "hello": "Hallo. Ich führe die freigegebenen Anweisungen im Werbekonto aus, eine nach der anderen."
+        "line": "Führt im Werbekonto aus, was das Team anfragt, eine Anweisung nach der anderen, und gibt das Ergebnis genau so zurück, wie es kam.",
+        "hello": "Hallo. Ich führe im Werbekonto aus, was du oder das Team anfragt."
       },
       "pesquisadorGrowth": {
         "role": "Growth-Rechercheur der Anzeigenzentrale",
@@ -10558,6 +10578,10 @@
       "attachments": "Anhänge",
       "subject": "Betreff",
       "noSubject": "(kein Betreff)",
+      "replyTo": "Antwort an",
+      "scheduled": "Geplant für {{when}}",
+      "unnamedFile": "Angehängte Datei",
+      "missingFile": "Der Text erwähnt einen Anhang, aber es ist keine Datei dabei.",
       "toSender": "An den Absender der Nachricht",
       "toList": "An {{to}}",
       "answers": "Antwortet auf <b>„{{subject}}“</b>",
@@ -10886,8 +10910,6 @@
       "valuesDone": "Was passiert ist",
       "valuesNot": "Was passiert wäre",
       "trail": "Wie es dazu kam",
-      "showSteps": "Jeden Schritt ansehen",
-      "hideSteps": "Schritte ausblenden",
       "asked": "Hat um Freigabe gebeten",
       "grants": "{{name}} macht das nur dieses Mal und mit diesen Werten: {{doing}}."
     }
@@ -15949,7 +15971,7 @@
     "title": "Feste brasilianische IP",
     "lead": "Agenten öffnen Websites von einer Privatadresse in Brasilien, wenn kein Computer einer Person sein Internet leiht.",
     "on": "Feste brasilianische IP nutzen",
-    "price": "R$ 5/Monat, mit Credits bezahlt.",
+    "price": "R$ {{amount}}/Monat ({{credits}} Credits).",
     "buy": "Credits kaufen",
     "retry": "Erneut versuchen",
     "state": {
@@ -28611,6 +28633,27 @@
     "budgetDefaultHelpAmount": "Leer: der Standard des Workspace ({{amount}}).",
     "budgetInvalid": "Gib einen Wert über null ein.",
     "notFound": "Diesen Agenten gibt es nicht oder er wurde archiviert."
+  },
+  "appearanceAccent": {
+    "title": "Akzentfarbe",
+    "default": "Standard",
+    "lime": "Limette",
+    "violet": "Violett",
+    "teal": "Petrol",
+    "rose": "Rosa",
+    "blue": "Blau",
+    "amber": "Bernstein",
+    "coral": "Koralle",
+    "mint": "Minze"
+  },
+  "appearancePalette": {
+    "title": "Farbpalette",
+    "default": "Standard",
+    "graphite": "Graphit",
+    "sand": "Sand",
+    "ocean": "Ozean",
+    "forest": "Wald",
+    "plum": "Pflaume"
   },
   "simpleMode": {
     "agent": {

@@ -5,7 +5,9 @@ import {
   AGENT_STYLES,
   CHANNEL_BROWSER_MODES,
   CHANNEL_LEAD_MODES,
+  CHAT_ACCENTS,
   CHAT_OPEN_AT,
+  CHAT_PALETTES,
   CHAT_STYLES,
   CHAT_TEXT_SIZES,
   CHAT_TONES,
@@ -209,6 +211,8 @@ export const ChatPrefs = z
     fullMessages: z.boolean().optional().openapi({
       description: "Show messages in full without See more; absent: long messages are folded.",
     }),
+    accent: z.enum(CHAT_ACCENTS).optional(),
+    palette: z.enum(CHAT_PALETTES).optional(),
     simpleMode: z.boolean().optional().openapi({
       description: "Use simpler surfaces and fold routine report details for this member. Off by default.",
     }),

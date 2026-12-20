@@ -96,6 +96,28 @@ const railReview = () =>
 const decisionRows = () => [...document.querySelectorAll<HTMLElement>(".dc-section--first [data-n]")];
 
 describe("Revisão with decisions", () => {
+  test("a wide workspace shows the review queue and pending decisions side by side", async () => {
+    const original = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get() {
+        return this.classList.contains("rf-body") ? 950 : 0;
+      },
+    });
+    try {
+      const { main } = await go();
+      const reviews = within(main).getByRole("region", { name: "Para revisar" });
+      const decisions = within(main).getByRole("region", { name: "Decisões" });
+      expect(within(reviews).getByText("Vista Mar")).toBeTruthy();
+      expect(within(decisions).getByRole("group", { name: "Mostrar" })).toBeTruthy();
+      expect(decisionRows()).toHaveLength(2);
+      expect(within(main).queryByRole("tab", { name: /^Para revisar/ })).toBeNull();
+    } finally {
+      if (original) Object.defineProperty(HTMLElement.prototype, "clientWidth", original);
+      else Reflect.deleteProperty(HTMLElement.prototype, "clientWidth");
+    }
+  });
+
   test("both parts: it opens on Decisões, its rows are the Decisões page's; Materiais keeps the pieces", async () => {
     const { main } = await go();
     expect(within(main).getByRole("heading", { level: 1, name: "Revisão" })).toBeTruthy();
@@ -105,9 +127,9 @@ describe("Revisão with decisions", () => {
     expect(within(main).getAllByRole("heading", { level: 1 })).toHaveLength(1);
     expect(within(main).getByRole("group", { name: "Mostrar" })).toBeTruthy();
 
-    await act(async () => fireEvent.mouseDown(tab(/^Materiais/)));
+    await act(async () => fireEvent.mouseDown(tab(/^Para revisar/)));
     await settle(4);
-    expect(tab(/^Materiais/).getAttribute("aria-selected")).toBe("true");
+    expect(tab(/^Para revisar/).getAttribute("aria-selected")).toBe("true");
     expect(within(main).getByText("Vista Mar")).toBeTruthy();
     expect(within(main).getByText("Carrossel Aurora")).toBeTruthy();
     expect(decisionRows()).toHaveLength(0);
@@ -126,7 +148,7 @@ describe("Revisão with decisions", () => {
     expect(decisions).toBeGreaterThan(0);
     expect(label).toContain(`Decisões esperando você: ${decisions}`);
     expect(tab(/^Decisões/).textContent).toContain(String(decisions));
-    expect(tab(/^Materiais/).textContent).toContain("2");
+    expect(tab(/^Para revisar/).textContent).toContain("2");
   });
 
   test("Aprovar on a decision decides it as the card's own, and the row leaves the list", async () => {
@@ -146,13 +168,13 @@ describe("Revisão with decisions", () => {
 
   test("only pieces waiting: it opens on Materiais", async () => {
     await go({ notifications: [], approvals: false });
-    expect(tab(/^Materiais/).getAttribute("aria-selected")).toBe("true");
+    expect(tab(/^Para revisar/).getAttribute("aria-selected")).toBe("true");
     expect(screen().getByText("Vista Mar")).toBeTruthy();
   });
 
   test("nothing waits: each part says so, and the rail shows no dot", async () => {
     const { main } = await go({ notifications: [], approvals: false, reviews: [] });
-    expect(tab(/^Materiais/).getAttribute("aria-selected")).toBe("true");
+    expect(tab(/^Para revisar/).getAttribute("aria-selected")).toBe("true");
     expect(within(main).getByText("Nada para revisar")).toBeTruthy();
     expect(railReview()?.querySelector(".lab-rail__dot")).toBeNull();
     expect(railReview()?.getAttribute("aria-label")).toBe("Revisão");

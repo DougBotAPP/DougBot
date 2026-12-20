@@ -66,6 +66,7 @@ import {
   expectReply,
   guessedFrom,
   guessReceipt,
+  hasCachedActiveWork,
   isActiveStatus,
   isNotificationEvent,
   keys,
@@ -76,6 +77,7 @@ import {
   RealtimeConnection,
   type ReceiptsState,
   realtimeUrl,
+  reconcileChannelWorks,
   reconcileConsults,
   reconcileRuns,
   refreshMission,
@@ -119,7 +121,7 @@ import { checkAppVersion } from "@/lib/app-version";
 import { desktopNotice, desktopPlatform, inDesktopApp, thisMac } from "@/lib/desktop";
 import { inExtension, ticketedSocket } from "@/lib/extension";
 import { feedIsland, island } from "@/lib/island";
-import { notificationAudience } from "@/lib/sounds";
+import { notificationsAreMine } from "@/lib/sounds";
 import { useToast } from "@/lib/toast";
 import { countReconnect } from "@/lib/vitals";
 import { settleShownPushes } from "@/lib/web-push";
@@ -600,15 +602,14 @@ function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams:
         const settled = settledBy(event);
         if (settled) void thisMac.islandRead(orgId, settled).catch(() => {});
       }
-      // Its sound (ADR 0070): in one tab only, and in the background only what matters.
+      // Its sound (ADR 0070): in one tab only.
       if (isNotificationEvent(event) && event.type === "notification.upserted") {
-        const { mine, background } = notificationAudience();
-        const sound = mine ? soundForEvent(event, background) : null;
+        const sound = notificationsAreMine() ? soundForEvent(event) : null;
         if (sound) playSound(sound);
       }
       // Notifications in this browser (ADR 0071): what was read, done or snoozed closes there too; a drop in
       // the badge ("Marcar tudo como lido") has one tab ask the server which shown ones went stale.
-      if (isNotificationEvent(event)) settleShownPushes(orgId, event, notificationAudience().mine);
+      if (isNotificationEvent(event)) settleShownPushes(orgId, event, notificationsAreMine());
       // In the desktop app: what a phone would get pushed, shown by the app while its window is in the background,
       // unless the person turned that kind off (`alert`, ADR 0071 §8).
       if (
@@ -1012,6 +1013,7 @@ export async function reconcileChannelRuns(
   orgId: string,
   channelId: string,
   runIds?: string[],
+  qc?: ReturnType<typeof useQueryClient>,
 ): Promise<boolean> {
   const live = runsInChannel(store.get().streams, channelId).filter(
     (r) => !r.provisional && r.status !== "failed" && (!runIds || runIds.includes(r.runId)),
@@ -1025,7 +1027,8 @@ export async function reconcileChannelRuns(
       for (const r of live) if (!known.has(r.runId)) store.dismiss(r.runId);
       for (const r of live) if (known.has(r.runId)) store.touch(r.runId);
     } else store.reconcile(channelId, active, askedAt);
-    return live.some((r) => !active.some((a) => a.runId === r.runId));
+    const worksClosed = qc ? await reconcileChannelWorks(api, qc, orgId, channelId, active, askedAt) : false;
+    return live.some((r) => !active.some((a) => a.runId === r.runId)) || worksClosed;
   }
   // No endpoint yet: ask about each live run.
   let dropped = false;
@@ -1141,7 +1144,7 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
     const reconciledAt = Date.now();
     let firstSubscribeHandled = false;
     let sawDisconnect = false;
-    void reconcileChannelRuns(api, streams, orgId, channelId).then((dropped) => {
+    void reconcileChannelRuns(api, streams, orgId, channelId, undefined, qc).then((dropped) => {
       if (dropped) void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
     });
     const offStatus = connection.onStatus((status) => {
@@ -1155,9 +1158,10 @@ export function useChannelRealtime(orgId: string, channelId: string, enabled: bo
         !initial ||
         sawDisconnect ||
         Date.now() - reconciledAt >= 5_000 ||
-        runsInChannel(streams.get().streams, channelId).length > 0
+        runsInChannel(streams.get().streams, channelId).length > 0 ||
+        hasCachedActiveWork(qc, orgId, channelId)
       ) {
-        void reconcileChannelRuns(api, streams, orgId, channelId);
+        void reconcileChannelRuns(api, streams, orgId, channelId, undefined, qc);
       }
       catchUpLists(api, qc, streams, orgId, channelId);
       // The lines of its computers too: a `computer.queue` it missed leaves a wait's place unsaid.

@@ -5,6 +5,8 @@ const { organizationMembers } = schema;
 /** How a conversation's rows are drawn. Mirrored in packages/client/src/lib/chat-look.ts, which also holds the defaults. */
 export const CHAT_STYLES = ["comfortable", "left", "bubbles", "compact"] as const;
 export type ChatStyle = (typeof CHAT_STYLES)[number];
+export const CHAT_ACCENTS = ["default", "lime", "violet", "teal", "rose", "blue", "amber", "coral", "mint"] as const;
+export const CHAT_PALETTES = ["default", "graphite", "sand", "ocean", "forest", "plum"] as const;
 /** My bubbles in the Bolhas style: a light tint or the solid color. */
 export const CHAT_TONES = ["light", "strong"] as const;
 export type ChatTone = (typeof CHAT_TONES)[number];
@@ -51,6 +53,8 @@ export interface ChatPrefs {
   fullMessages?: boolean;
   /** Quieter surfaces and shorter routine cards, per member. */
   simpleMode?: boolean;
+  accent?: (typeof CHAT_ACCENTS)[number];
+  palette?: (typeof CHAT_PALETTES)[number];
   /**
    * "Always send" (ADR 0160 §12): a report an agent offers about the app goes with its reply, without asking. Kept
    * here because it is theirs alone, per workspace, on every device.
@@ -88,6 +92,8 @@ export function chatPrefsOf(stored: unknown): ChatPrefs {
     openAt: oneOf(CHAT_OPEN_AT, o.openAt),
     textSize: oneOf(CHAT_TEXT_SIZES, o.textSize),
     fullMessages: typeof o.fullMessages === "boolean" ? o.fullMessages : undefined,
+    accent: oneOf(CHAT_ACCENTS, o.accent),
+    palette: oneOf(CHAT_PALETTES, o.palette),
     simpleMode: typeof o.simpleMode === "boolean" ? o.simpleMode : undefined,
     feedbackAuto: typeof o.feedbackAuto === "boolean" ? o.feedbackAuto : undefined,
     advanced: typeof o.advanced === "boolean" ? o.advanced : undefined,

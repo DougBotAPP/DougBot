@@ -42,11 +42,15 @@ test("the kit and the app's base sheets share one cascade layer, so a page sheet
   // Fonts stay unlayered (they hold only @font-face), and the app rules that must outrank a page sheet's own (the
   // desktop app's, written as `html[data-desktop] …` over the pages', and DougBot's look, `doug.css`, then the
   // redesign's glass, `vidro.css` (docs/adr/doug-0055-redesign-vidro.md), and the lab's shape, `lab.css`, only under
-  // `html[data-shape="lab"]` (docs/adr/doug-0045-simple-mode.md), followed by the member's simple mode overrides.
-  expect(imports.at(-1)).toEqual({ file: "./simple-mode.css", layer: undefined });
+  // `html[data-shape="lab"]` (docs/adr/doug-0045-simple-mode.md), followed by the member's simple mode overrides and
+  // the accent they picked, which holds in either look.
+  expect(imports.slice(-2)).toEqual([
+    { file: "./simple-mode.css", layer: undefined },
+    { file: "./accent.css", layer: undefined },
+  ]);
   for (const i of imports.filter((i) => !i.layer))
     expect(i.file).toMatch(
-      /^@fontsource-variable\/|^\.\/(fonts|desktop|over-pages|lab|simple-mode)\.css$|^@dougbot\/ui\/(doug|vidro)\.css$/,
+      /^@fontsource-variable\/|^\.\/(fonts|desktop|over-pages|lab|simple-mode|accent)\.css$|^@dougbot\/ui\/(doug|vidro)\.css$/,
     );
 });
 

@@ -193,7 +193,7 @@ describe("back to the latest messages", () => {
   test("the round button sits at the bottom right, above the composer, riding the keyboard with it", () => {
     const screen = src("features/chat/ChatScreen.tsx");
     // In the composer's own dock, before the box: one view rides the keyboard and both move in the same frame.
-    const dock = screen.indexOf("style={styles.composerDock}");
+    const dock = screen.indexOf("style={[styles.composerDock, readingMissions");
     expect(dock).toBeGreaterThan(0);
     expect(screen.lastIndexOf("<KeyboardStickyView", dock)).toBeGreaterThan(
       screen.lastIndexOf("</Animated.View>", dock),

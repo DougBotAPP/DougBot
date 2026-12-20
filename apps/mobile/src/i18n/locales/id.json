@@ -1,4 +1,5 @@
 {
+  "compactChats": "Obrolan",
   "common": {
     "back": "Kembali",
     "cancel": "Batal",
@@ -9,6 +10,28 @@
     "openSettings": "Buka Pengaturan",
     "loading": "Memuat",
     "or": "atau"
+  },
+  "fold": {
+    "failed": "Gagal menyegarkan",
+    "loading": "Memeriksa…",
+    "empty": "Tidak ada yang tertunda",
+    "one": "1 item tertunda",
+    "many": "{{total}} item tertunda",
+    "resume": "Buka lipatan ponsel untuk melanjutkan.",
+    "refresh": "Segarkan",
+    "layout": "Mode meja",
+    "auto": "Otomatis",
+    "table": "Aktifkan secara manual",
+    "single": "Nonaktifkan",
+    "openDoug": "Buka Doug dalam mode meja",
+    "space": "Ruang tidak cukup. Buka percakapan dalam layar penuh dengan orientasi potret.",
+    "pending": "Tertunda",
+    "missions": "Misi",
+    "pendingHint": "Buka lipatan ponsel untuk melihat item tertunda.",
+    "missionsHint": "Buka lipatan ponsel untuk melihat misi.",
+    "missionCount": "Misi yang menunggu Anda",
+    "reply": "Balas",
+    "chats": "Percakapan"
   },
   "auth": {
     "demo": {

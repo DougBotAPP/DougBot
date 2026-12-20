@@ -1,15 +1,17 @@
 import { afterEach, expect, test } from "bun:test";
-import { DEFAULT_SOUND_STYLE } from "@dougbot/ui/sfx";
+import { DEFAULT_SOUND_STYLE, SOUNDS } from "@dougbot/ui/sfx";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
 let origAudioContext: unknown;
+let origFetch: typeof fetch;
 let origSetTimeout: typeof setTimeout;
 let origClearTimeout: typeof clearTimeout;
 
 afterEach(() => {
   if (origAudioContext !== undefined) (globalThis as { AudioContext?: unknown }).AudioContext = origAudioContext;
+  if (origFetch) globalThis.fetch = origFetch;
   if (origSetTimeout) globalThis.setTimeout = origSetTimeout;
   if (origClearTimeout) globalThis.clearTimeout = origClearTimeout;
 });
@@ -33,9 +35,8 @@ test("sounds suspend AudioContext after release delay, resume to play cues, and 
     createGain() {
       return { gain: { value: 0 }, connect: () => {} };
     }
-    createBuffer(_ch: number, len: number, _rate: number) {
-      const data = new Float32Array(len);
-      return { duration: 0.05, getChannelData: () => data };
+    async decodeAudioData(_bytes: ArrayBuffer) {
+      return { duration: 0.05 };
     }
     createBufferSource() {
       return {
@@ -57,6 +58,15 @@ test("sounds suspend AudioContext after release delay, resume to play cues, and 
   }
   (globalThis as { AudioContext?: unknown }).AudioContext = FakeAudioContext;
 
+  origFetch = globalThis.fetch;
+  const asked: string[] = [];
+  let online = true;
+  globalThis.fetch = (async (url: string) => {
+    asked.push(url);
+    if (!online) throw new TypeError("offline");
+    return new Response(new Uint8Array(8));
+  }) as unknown as typeof fetch;
+
   const { installSounds, setSoundChoice } = await import("@/lib/sounds");
   installSounds();
 
@@ -67,11 +77,26 @@ test("sounds suspend AudioContext after release delay, resume to play cues, and 
   await new Promise((r) => setTimeout(r, 20));
   expect(resumes).toBe(1);
   expect(currentState()).toBe("running");
+  // The style in use is read ahead, each sound once.
+  expect(asked.length).toBe(SOUNDS.length);
+  expect(asked.every((url) => url.includes(`/${DEFAULT_SOUND_STYLE}-`))).toBe(true);
 
   // Playing a cue resumes when suspended and schedules auto-suspend again.
   setSoundChoice(DEFAULT_SOUND_STYLE);
   await new Promise((r) => setTimeout(r, 20));
   expect(starts).toBe(1);
+  expect(asked.length).toBe(SOUNDS.length);
+
+  // A style whose files don't come stays quiet, and they are asked for again the next time.
+  await new Promise((r) => setTimeout(r, 160));
+  online = false;
+  setSoundChoice("harp");
+  await new Promise((r) => setTimeout(r, 160));
+  expect(starts).toBe(1);
+  online = true;
+  setSoundChoice("harp");
+  await new Promise((r) => setTimeout(r, 20));
+  expect(starts).toBe(2);
 
   // Wait past RELEASE_MS (1500ms + margin) and verify AudioContext suspended automatically.
   await new Promise((r) => setTimeout(r, 1650));

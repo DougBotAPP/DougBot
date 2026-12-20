@@ -1608,7 +1608,8 @@ describe("reading a conversation", () => {
     );
     // `focused` is the screen's own, read once above (the new-messages line goes with it too).
     expect(screen).toContain("const focused = useIsFocused();");
-    expect(reading).toContain("const inFront = useAppActive();");
+    expect(reading).toContain("const compactSurface = useCompactSurface();");
+    expect(reading).toContain("const inFront = useAppActive() && !compactSurface;");
     expect(reading).toContain("if (peeking || !focused || !inFront || !member || !postedNow || firstReadOn) return;");
     // Both are among what the effect runs again on: back on the screen, or back in the app, it reads.
     const again = reading.slice(reading.lastIndexOf("}, [")).replace(/\s+/g, " ");

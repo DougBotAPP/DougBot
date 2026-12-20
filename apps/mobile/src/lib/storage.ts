@@ -175,7 +175,7 @@ export const STORED = {
   invite: "invite",
   /** The request this phone made through a link, with the key that signs in once approved (features/auth/invite.ts). */
   joinAsked: "join-asked",
-  /** The app's sounds on this phone: "tactile" (default), "sky", "pixel" or "off" (lib/sounds.ts). */
+  /** The app's sounds on this phone: a style of `@dougbot/ui/sfx` or "off" (lib/sounds.ts). */
   sounds: "sounds",
   /** Pulling a conversation past its end opens its agent's or group's information: "off" turns it off (features/chat). */
   pullInfo: "pull-info",

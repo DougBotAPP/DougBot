@@ -1211,14 +1211,20 @@
   "shell.sounds": {
     "value": "Sounds"
   },
-  "shell.soundTactile": {
-    "value": "Tactile"
+  "shell.soundDrop": {
+    "value": "Drop"
   },
-  "shell.soundSky": {
-    "value": "Sky"
+  "shell.soundHarp": {
+    "value": "Harp"
   },
-  "shell.soundPixel": {
-    "value": "Pixel"
+  "shell.soundKalimba": {
+    "value": "Kalimba"
+  },
+  "shell.soundCrystal": {
+    "value": "Crystal"
+  },
+  "shell.soundBreeze": {
+    "value": "Breeze"
   },
   "shell.soundOff": {
     "value": "Off"
@@ -25622,6 +25628,18 @@
   "approval.email.noSubject": {
     "value": "(no subject)"
   },
+  "approval.email.replyTo": {
+    "value": "Reply to"
+  },
+  "approval.email.scheduled": {
+    "value": "Scheduled for {{when}}"
+  },
+  "approval.email.unnamedFile": {
+    "value": "Attached file"
+  },
+  "approval.email.missingFile": {
+    "value": "The text mentions an attachment, but no file goes with it."
+  },
   "approval.email.toSender": {
     "value": "To whoever sent the message"
   },
@@ -26455,12 +26473,6 @@
   },
   "approvals.review.trail": {
     "value": "How it got here"
-  },
-  "approvals.review.showSteps": {
-    "value": "See each step"
-  },
-  "approvals.review.hideSteps": {
-    "value": "Hide the steps"
   },
   "approvals.review.asked": {
     "value": "Asked for approval"
@@ -38433,7 +38445,7 @@
     "value": "Use a fixed Brazilian IP"
   },
   "fixedIp.price": {
-    "value": "R$ 5/month, paid with credits."
+    "value": "R$ {{amount}}/month ({{credits}} credits)."
   },
   "fixedIp.buy": {
     "value": "Buy credits"
@@ -69266,6 +69278,57 @@
   "agent.notFound": {
     "value": "This agent doesn't exist or was archived."
   },
+  "appearanceAccent.title": {
+    "value": "Accent color"
+  },
+  "appearanceAccent.default": {
+    "value": "Default"
+  },
+  "appearanceAccent.lime": {
+    "value": "Lime"
+  },
+  "appearanceAccent.violet": {
+    "value": "Violet"
+  },
+  "appearanceAccent.teal": {
+    "value": "Teal"
+  },
+  "appearanceAccent.rose": {
+    "value": "Rose"
+  },
+  "appearanceAccent.blue": {
+    "value": "Blue"
+  },
+  "appearanceAccent.amber": {
+    "value": "Amber"
+  },
+  "appearanceAccent.coral": {
+    "value": "Coral"
+  },
+  "appearanceAccent.mint": {
+    "value": "Mint"
+  },
+  "appearancePalette.title": {
+    "value": "Palette"
+  },
+  "appearancePalette.default": {
+    "value": "Default"
+  },
+  "appearancePalette.graphite": {
+    "value": "Graphite"
+  },
+  "appearancePalette.sand": {
+    "value": "Sand"
+  },
+  "appearancePalette.ocean": {
+    "value": "Ocean"
+  },
+  "appearancePalette.forest": {
+    "value": "Forest"
+  },
+  "appearancePalette.plum": {
+    "value": "Plum"
+  },
   "simpleMode.agent.does": {
     "value": "What it does"
   },
@@ -72028,5 +72091,59 @@
   },
   "promiseCheck.selfCancel.cancelled": {
     "value": "Cancelled by itself: they already answered"
+  },
+  "liveVoice.room.shareScreen": {
+    "value": "Show screen"
+  },
+  "liveVoice.room.hideScreen": {
+    "value": "Hide screen"
+  },
+  "liveVoice.room.screenShared": {
+    "value": "Sharing screen"
+  },
+  "liveVoice.room.openComputer": {
+    "value": "Open computer"
+  },
+  "liveVoice.room.spotlight": {
+    "value": "Focus view"
+  },
+  "liveVoice.room.grid": {
+    "value": "Grid view"
+  },
+  "liveVoice.room.sideChat": {
+    "value": "Conversation"
+  },
+  "liveVoice.room.people": {
+    "value": "People"
+  },
+  "liveVoice.room.openFile": {
+    "value": "Open file"
+  },
+  "liveVoice.room.stageFile": {
+    "value": "{{name}} is editing"
+  },
+  "liveVoice.room.stageScreen": {
+    "value": "{{name}}'s screen"
+  },
+  "liveVoice.room.switchToFile": {
+    "value": "File"
+  },
+  "liveVoice.room.switchToScreen": {
+    "value": "Screen"
+  },
+  "liveVoice.room.chatPlaceholder": {
+    "value": "Message the conversation…"
+  },
+  "liveVoice.room.chatEmpty": {
+    "value": "Messages in this conversation appear here while you talk."
+  },
+  "liveVoice.room.screenUnavailable": {
+    "value": "Screen unavailable"
+  },
+  "liveVoice.room.connectingScreen": {
+    "value": "Opening screen…"
+  },
+  "liveVoice.room.followAgent": {
+    "value": "Follow {{name}}"
   }
 }
