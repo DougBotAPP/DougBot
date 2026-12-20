@@ -89,7 +89,10 @@ function reviewGlyph(selected: boolean, color: string): string {
       color,
     );
   }
-  return webGroup(`<path d="${TAB_GLYPH_GEOMETRY.review.selectedBody}" fill="${color}" fill-rule="evenodd"/>`, color);
+  return webGroup(
+    `<path d="${TAB_GLYPH_GEOMETRY.review.selectedBody}" fill="${color}" fill-rule="evenodd" stroke="none"/>`,
+    color,
+  );
 }
 
 /** The redesign's own lines, on the bar's 24 grid (no scale). */

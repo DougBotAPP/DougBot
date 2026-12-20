@@ -22,6 +22,12 @@ export type VideoReviewStatus = "in_review" | "changes" | "approved" | "archived
 export type ReviewMedium = "video" | "design";
 
 export interface VideoReviewSummary {
+  /** A short preview of the caption, version note or brief. */
+  excerpt?: string;
+  /** A video's post cover when one was chosen. */
+  poster?: string | null;
+  /** In the personal list only, for the current version. */
+  dismissed?: boolean;
   id: string;
   medium: ReviewMedium;
   title: string;

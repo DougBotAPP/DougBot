@@ -1460,6 +1460,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       },
       deleteNote: (orgId, reviewId, noteId) =>
         request<void>(`${org(orgId)}/video-reviews/${enc(reviewId)}/notes/${enc(noteId)}`, { method: "DELETE" }),
+      dismiss: (orgId, reviewId, input) =>
+        request<void>(`${org(orgId)}/video-reviews/${enc(reviewId)}/dismissal`, { json: input }),
       decide: (orgId, reviewId, input) =>
         request<VideoReviewSummary>(`${org(orgId)}/video-reviews/${enc(reviewId)}/decision`, { json: input }),
       pageUrl: (orgId, reviewId, version, page, options) => {
