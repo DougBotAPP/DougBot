@@ -24,7 +24,7 @@ test("a toolbar's search closes to a circle only where a pointer hovers and the 
   const block = css.slice(start, css.indexOf("prefers-reduced-motion: reduce", start));
   expect(block).toContain(".ac-toolbar:not([data-stack]) > .ac-toolbar__search");
   expect(block).toContain("width: var(--closed);");
-  for (const open of [":hover", ":focus-within", "[data-filled]", ":not(:placeholder-shown)"])
-    expect(block).toContain(open);
+  for (const open of [":hover", ":focus-within", "[data-filled]"]) expect(block).toContain(open);
+  expect(block).not.toContain(":placeholder-shown");
   expect(css).toMatch(/@media \(hover: hover\) and \(min-width: 761px\) and \(prefers-reduced-motion: reduce\)/);
 });

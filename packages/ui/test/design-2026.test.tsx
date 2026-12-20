@@ -287,9 +287,11 @@ describe("list toolbars", () => {
     expect(container.querySelector(".ac-searchfield__hint")?.textContent).toBe("/");
     expect(body().queryByRole("button", { name: "Limpar busca" })).toBeNull();
     await act(async () => fireEvent.change(box, { target: { value: "login" } }));
+    expect(box.closest("[data-filled]")).toBeTruthy();
     expect(container.querySelector(".ac-searchfield__hint")).toBeNull();
     await act(async () => fireEvent.click(body().getByRole("button", { name: "Limpar busca" })));
     expect(box.value).toBe("");
+    expect(box.closest("[data-filled]")).toBeNull();
     const group = body().getByRole("group", { name: "Filtros" });
     const mine = within(group).getByRole("button", { name: "Minhas" });
     expect(mine.getAttribute("aria-pressed")).toBe("false");
@@ -297,6 +299,25 @@ describe("list toolbars", () => {
     await act(async () => fireEvent.click(mine));
     expect(mine.getAttribute("aria-pressed")).toBe("true");
     expect(container.querySelector(".ac-toolbar__actions")?.textContent).toBe("Novo");
+  });
+
+  test("an uncontrolled search stays open for its default text, edits and a form reset", async () => {
+    let calls = 0;
+    const { container } = render(
+      <form>
+        <SearchField defaultValue="texto" onInput={() => calls++} />
+      </form>,
+    );
+    const input = container.querySelector("input");
+    if (!input?.form) throw new Error("Missing search form");
+    const form = input.form;
+    expect(input.closest("[data-filled]")).toBeTruthy();
+    fireEvent.input(input, { target: { value: "" } });
+    expect(input.closest("[data-filled]")).toBeNull();
+    expect(calls).toBe(1);
+    await act(async () => form.reset());
+    expect(input.value).toBe("texto");
+    expect(input.closest("[data-filled]")).toBeTruthy();
   });
 
   test("one shape: ruler controls on the field surface; pressed and set chips are filled neutral; phones scroll the filters", async () => {

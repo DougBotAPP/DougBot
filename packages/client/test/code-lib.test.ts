@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { type CodeToken, codeLabel, formatJson, highlightCode } from "../src/lib/code";
+import { type CodeToken, codeLabel, codePreview, formatJson, highlightCode } from "../src/lib/code";
 
 const kinds = (line: CodeToken[] | undefined, kind: CodeToken["kind"]) =>
   (line ?? []).filter((t) => t.kind === kind).map((t) => t.text.trim());
@@ -124,5 +124,15 @@ describe("formatJson", () => {
     expect(hugeTok?.map((t) => t.text).join("")).toBe(huge);
     expect(kinds(hugeTok, "function")).toHaveLength(400);
     expect(kinds(hugeTok, "comment")).toEqual(["/* end */"]);
+  });
+});
+
+describe("a code preview", () => {
+  test("two lines past the fold fit, three leave the rest for full screen", () => {
+    const source = "/* first\nsecond\n*/\nconst answer = 42;\n";
+    const all = highlightCode(source, "ts");
+    expect(codePreview(source, "ts", 3)).toEqual({ count: 5, shown: all });
+    expect(codePreview(source, "ts", 2)).toEqual({ count: 5, shown: all.slice(0, 2) });
+    expect(codePreview("", "js", 14)).toEqual({ count: 1, shown: [[]] });
   });
 });

@@ -1997,7 +1997,9 @@ export function usePrefetchRecent(
   // biome-ignore lint/correctness/useExhaustiveDependencies: once the lists are in; later updates don't run it again
   useEffect(() => {
     if (!ready || !enabled) return;
-    const ids = recentConversations(channels.data ?? [], dms.data ?? [], count);
+    // The conversation already on screen loads its own page. Keep the same request budget for
+    // the next conversations, even when this one ranks first in the list.
+    const ids = recentConversations(channels.data ?? [], dms.data ?? [], count + 1);
     const lastIds = new Map<string, string | null>();
     for (const c of channels.data ?? []) lastIds.set(c.id, c.lastMessage?.id ?? null);
     for (const d of dms.data ?? []) lastIds.set(d.channelId, d.lastMessage?.id ?? null);
@@ -2005,9 +2007,11 @@ export function usePrefetchRecent(
     // together took the connection from the first screen's own reads and the conversation the person opened.
     let stopped = false;
     const run = async () => {
+      let remaining = count;
       for (const id of ids) {
-        if (stopped) return;
+        if (stopped || remaining <= 0) return;
         if (conversationKept(qc, orgId, id, lastIds.get(id) ?? null, whole)) continue;
+        remaining--;
         if (whole) prefetchConversation(qc, api, orgId, id);
         await qc.prefetchQuery(messagesQuery(api, orgId, id));
       }

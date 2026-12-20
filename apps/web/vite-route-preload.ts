@@ -33,6 +33,7 @@ interface BundleChunk {
   facadeModuleId: string | null;
   imports: string[];
   isEntry: boolean;
+  code?: string;
   viteMetadata?: { importedCss: Set<string> };
 }
 
@@ -81,14 +82,24 @@ export function preloadRoutes(): Plugin {
         const routes: [string, number[]][] = [];
         for (const chunk of chunks.values()) {
           const file = chunk.facadeModuleId ? routeFileOf(chunk.facadeModuleId) : null;
-          const pattern = file ? routePattern(file) : null;
+          if (!file) continue;
+          const pattern = routePattern(file);
           if (!pattern) continue;
           const own = new Set<string>();
           walk(chunk.fileName, own, first);
-          // Mega-routes (e.g. agent config with 200+ chunks) bloat index.html's inline ROUTE_FILES table; preload only their entry chunk.
+          // Limit the inline route table for pages with hundreds of imports.
           if (own.size > 45) {
+            // A direct conversation is a frequent cold start. Its tiny route facade only imports
+            // the page, so start the largest dependencies in parallel without listing the entire graph.
+            const largest = file.startsWith("org.$orgId.dm.")
+              ? [...own]
+                  .filter((name) => name !== chunk.fileName && (chunks.get(name)?.code?.length ?? 0) >= 32_768)
+                  .sort((a, b) => (chunks.get(b)?.code?.length ?? 0) - (chunks.get(a)?.code?.length ?? 0))
+                  .slice(0, 24)
+              : [];
             own.clear();
             own.add(chunk.fileName);
+            for (const name of largest) own.add(name);
           }
           const mine = [...own].flatMap((name) => [
             at(base + name),

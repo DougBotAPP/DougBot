@@ -104,6 +104,8 @@ describe("a face at rest keeps its material (BotPortrait)", () => {
     // The header's face of 36 was drawn first; the message's box is 24 (its picture drew over the gap to the bubble).
     seedBotPortrait(at(36), { src: "data:image/png;base64,BIG", left: -9, top: -9, width: 54, height: 54 });
     seedBotPortrait(at(24), { src: "data:image/png;base64,SMALL", left: -6, top: -6, width: 36, height: 36 });
+    const observer = globalThis.ResizeObserver;
+    Reflect.deleteProperty(globalThis, "ResizeObserver");
     const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
     Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 24 });
     try {
@@ -117,6 +119,31 @@ describe("a face at rest keeps its material (BotPortrait)", () => {
         "150%",
         "150%",
       ]);
+    } finally {
+      globalThis.ResizeObserver = observer;
+      if (own) Object.defineProperty(HTMLElement.prototype, "clientWidth", own);
+      else Reflect.deleteProperty(HTMLElement.prototype, "clientWidth");
+    }
+  });
+
+  test("mounting a row of portraits lets the observer size them without synchronous layout", () => {
+    const own = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
+    let reads = 0;
+    Object.defineProperty(HTMLElement.prototype, "clientWidth", {
+      configurable: true,
+      get() {
+        reads++;
+        return 36;
+      },
+    });
+    try {
+      render(
+        <div>
+          <BotPortrait bot={{ bot: "sony" }} />
+          <BotPortrait bot={{ bot: "rosa" }} />
+        </div>,
+      );
+      expect(reads).toBe(0);
     } finally {
       if (own) Object.defineProperty(HTMLElement.prototype, "clientWidth", own);
       else Reflect.deleteProperty(HTMLElement.prototype, "clientWidth");
