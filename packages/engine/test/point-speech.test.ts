@@ -467,3 +467,50 @@ test("navigation waits for all 360 ms and drops a partial click when speech resu
     expect(submitted).toEqual(resume ? [] : ["Clica no botão pesquisar."]);
   }
 });
+
+test("preparing navigation never releases a click before 360 ms, even on a split correction", async () => {
+  for (const mode of ["quiet", "correction", "mute", "late"]) {
+    const log: string[] = [];
+    const detector = pointSpeech(
+      "org",
+      async () => "Clica no botão pesquisar.",
+      () => {
+        log.push("lookup");
+        return () => log.push("cancel");
+      },
+      () => true,
+    );
+    detector.listen();
+    detector.push(Buffer.concat([sound(12), silence(7)]));
+    await tick();
+    expect(log).toEqual(["lookup"]);
+    if (mode !== "late") detector.whenQuiet(() => log.push("click"));
+    detector.push(silence(10));
+    if (mode === "mute") detector.reset();
+    const last = silence(1);
+    if (mode === "correction") last.writeInt16LE(500, 958);
+    detector.push(last.subarray(0, 959));
+    expect(log).not.toContain("click");
+    detector.push(last.subarray(959));
+    if (mode === "late") detector.whenQuiet(() => log.push("click"));
+    expect(log).toEqual(["lookup", mode === "quiet" || mode === "late" ? "click" : "cancel"]);
+  }
+});
+
+test("a falling tail can start inference once at 40 ms but a continuation discards it", async () => {
+  const { stream, jobs, submitted } = fixture();
+  const tail = Buffer.alloc(1920);
+  for (let i = 0; i < tail.length; i += 2) tail.writeInt16LE(i < 960 ? 245 : 180, i);
+  stream.listen();
+  stream.push(Buffer.concat([sound(12), tail]));
+  expect(jobs).toHaveLength(1);
+  jobs[0]?.resolve("Point to Apply.");
+  await tick();
+  expect(submitted).toEqual([]);
+  stream.push(Buffer.concat([sound(8), tail]));
+  expect(jobs[0]?.signal.aborted).toBe(true);
+  expect(jobs).toHaveLength(1);
+  stream.push(silence(2));
+  expect(jobs).toHaveLength(2);
+  expect(submitted).toEqual([]);
+});

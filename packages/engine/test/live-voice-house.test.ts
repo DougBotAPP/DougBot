@@ -1011,27 +1011,29 @@ describe("a house voice session", () => {
       "click",
       "negative",
       "search",
+      "searchCorrection",
       "scroll",
       "open",
     ]) {
       const m = model();
       const posted: string[] = [];
       const events: string[] = [];
-      const point =
-        mode === "search"
-          ? "Clica no botão pesquisar."
-          : mode === "scroll"
-            ? "Rola pra baixo."
-            : mode === "open"
-              ? "Abra a Calculadora."
-              : "Aponte para Aplicar.";
+      const search = mode === "search" || mode === "searchCorrection";
+      const trigger = Bun.randomUUIDv7();
+      const point = search
+        ? "Clica no botão pesquisar."
+        : mode === "scroll"
+          ? "Rola pra baixo."
+          : mode === "open"
+            ? "Abra a Calculadora."
+            : "Aponte para Aplicar.";
       const d = deps({
         house: { apiKey: "k", media: wallet().media, open: m.open },
         recognizePoint: async () =>
           mode === "click" ? "Clique em Aplicar." : mode === "negative" ? "Não aponte para Aplicar." : point,
         postMessage: async (_userId, _orgId, _channelId, body, meta) => {
           if (!meta.callSummary) posted.push(body);
-          return { id: Bun.randomUUIDv7() };
+          return { id: trigger };
         },
       });
       const s = await startLiveSession(d, f.owner.id, f.org.id, {
@@ -1065,12 +1067,24 @@ describe("a house voice session", () => {
       relay.message(sound);
       relay.message(Buffer.alloc(960 * 12));
       await tick();
-      if (["search", "scroll", "open"].includes(mode)) {
-        expect(posted).toEqual([]);
-        relay.message(Buffer.alloc(960 * 6));
+      if (search || mode === "scroll" || mode === "open") {
+        expect(posted).toEqual(search ? [point] : []);
+        if (search) {
+          await f.pubsub.publish(`desktop-command:${s.id}`, {
+            type: "desktop.ready",
+            owner: f.owner.id,
+            agentId: f.agent.id,
+            channelId: dm.id,
+            trigger,
+            approvalId: crypto.randomUUID(),
+          });
+          expect(events).not.toContain("session.point.ready");
+        }
+        relay.message(mode === "searchCorrection" ? sound : Buffer.alloc(960 * 6));
+        expect(events.includes("session.point.ready")).toBe(mode === "search");
         await tick();
       }
-      const early = ["late", "missing", "correction", "search", "scroll", "open"].includes(mode);
+      const early = search || ["late", "missing", "correction", "scroll", "open"].includes(mode);
       expect({ mode, posted }).toEqual({ mode, posted: early ? [point] : [] });
       expect(events.filter((type) => type === "session.speech.started")).toHaveLength(early ? 1 : 0);
       if (early || mode === "negative") {
@@ -1092,7 +1106,7 @@ describe("a house voice session", () => {
         });
         await tick();
         expect(posted).toEqual(early ? [point] : []);
-        expect(events.includes("session.point.cancelled")).toBe(mode === "correction");
+        expect(events.includes("session.point.cancelled")).toBe(mode === "correction" || mode === "searchCorrection");
         expect(events.filter((type) => type === "session.speech.started")).toHaveLength(early ? 1 : 0);
         if (mode === "late" || mode === "missing") {
           relay.message(Buffer.alloc(960 * 45));

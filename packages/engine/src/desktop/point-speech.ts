@@ -37,6 +37,7 @@ export function pointSpeech(
   orgId: string,
   recognize: PointRecognizer,
   submit: (words: string) => undefined | (() => void),
+  canPrepareClick?: (words: string) => boolean,
 ) {
   let frames: Buffer[] = [];
   let tail = Buffer.alloc(0);
@@ -77,9 +78,11 @@ export function pointSpeech(
   function commit() {
     if (!active || !candidate?.words) return;
     const words = candidate.words;
-    // Wait for the complete pause before proposing navigation. Only pointing may prepare early.
-    if (guardQuiet < finishAt && /\b(?:clique|clica|click|open|abr[ae]|rol[ae]|scroll)\b/iu.test(words)) return;
-    if (quiet < finishAt) {
+    // A named navigation button can be looked up while listening for a correction.
+    // The trigger still has to pass whenQuiet before it can arm an automatic click.
+    if (guardQuiet < finishAt && /\b(?:clique|clica|click|open|abr[ae]|rol[ae]|scroll)\b/iu.test(words)) {
+      if (guardQuiet < earlyPrepareAt || silent < 2 || !canPrepareClick?.(words)) return;
+    } else if (quiet < finishAt) {
       if (silent < silentTail || quiet < qualifiedReviewAt) return;
       if (quiet < reviewAt && !qualifiedEnding.test(words)) return;
     }
@@ -103,11 +106,12 @@ export function pointSpeech(
     }
   }
 
-  function prepare() {
+  function prepare(fading = false) {
     if ((!active && !primed) || exhausted || candidate || attempts >= 3 || voiced < 8) return;
-    // Start 40 ms sooner once the acoustic tail has faded. Reserve the last attempt
-    // for a longer pause so a short break between words cannot consume it.
-    if (quiet < prepareAt && (quiet < earlyPrepareAt || !silent || attempts === 2)) return;
+    // Speculate once on a falling tail. This changes only inference timing, never
+    // the audio sent to the recognizer or the pause required before dispatch.
+    if (!(fading && attempts === 0) && quiet < prepareAt && (quiet < earlyPrepareAt || !silent || attempts === 2))
+      return;
     attempts++;
     const input = frames.slice(0, frames.length - quiet);
     // Keep the acoustic tail constant even when recognition overlaps the last part of the pause.
@@ -172,8 +176,9 @@ export function pointSpeech(
       // Even below the silence threshold, a 12 dB rise can be the first
       // frame of the next word. Let that frame break the early-review streak.
       silent = power <= 70 ** 2 && !(silent && rising) ? silent + 1 : 0;
+      const fading = quiet === 2 && power < 200 ** 2 && power < previousPower * 0.6;
       previousPower = power;
-      if (quiet >= earlyPrepareAt && quiet <= prepareAt) prepare();
+      if (fading || (quiet >= earlyPrepareAt && quiet <= prepareAt)) prepare(fading);
 
       // An unclaimed segment must never turn into the next utterance.
       if (quiet >= separateAt && (!active || continuous)) {

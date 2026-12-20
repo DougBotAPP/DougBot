@@ -3505,38 +3505,43 @@ export function openHouseRelay(
   const audioMs = (pending = 0) => ((bytes - pending) * 500) / HOUSE_VOICE_SAMPLE_RATE;
   const points =
     setup.pointer && call && deps.recognizePoint && /^(?:pt|en)(?:[-_]|$)/iu.test(setup.language ?? "")
-      ? pointSpeech(orgId, deps.recognizePoint, (words) => {
-          if (ended || !pinned || session.muted()) return;
-          if (!listening) {
-            if (!clocked && !firstPin) return;
-            const initial = firstPin;
-            firstPin = false;
-            if (declinedDesktopAction(words) || ambiguousDesktopAction(words)) {
+      ? pointSpeech(
+          orgId,
+          deps.recognizePoint,
+          (words) => {
+            if (ended || !pinned || session.muted()) return;
+            if (!listening) {
+              if (!clocked && !firstPin) return;
+              const initial = firstPin;
+              firstPin = false;
+              if (declinedDesktopAction(words) || ambiguousDesktopAction(words)) {
+                awaitingFirstStart = initial;
+                handledThrough = audioMs();
+                return;
+              }
+              if (!localDesktopCommand(words, pinned)) return;
               awaitingFirstStart = initial;
-              handledThrough = audioMs();
-              return;
+              // The provider still owns the preceding item. Its final transcript
+              // and tool call cannot belong to this locally opened turn.
+              delayed = true;
+              const start = { type: "session.speech.started" };
+              call.event(start);
+              client.text(JSON.stringify(start));
             }
-            if (!localDesktopCommand(words, pinned)) return;
-            awaitingFirstStart = initial;
-            // The provider still owns the preceding item. Its final transcript
-            // and tool call cannot belong to this locally opened turn.
-            delayed = true;
-            const start = { type: "session.speech.started" };
-            call.event(start);
-            client.text(JSON.stringify(start));
-          }
-          const revoke = call.localPoint(words);
-          if (!revoke) return;
-          if (pointer) pointer.localPoints++;
-          // A caption for the caller only. It is neither the provider transcript
-          // nor a signal that the desktop may act.
-          client.text(JSON.stringify({ type: "session.point.caption", delta: words }));
-          handledThrough = audioMs();
-          listening = false;
-          return () => {
-            if (!ended && revoke()) client.text(JSON.stringify({ type: "session.point.cancelled" }));
-          };
-        })
+            const revoke = call.localPoint(words);
+            if (!revoke) return;
+            if (pointer) pointer.localPoints++;
+            // A caption for the caller only. It is neither the provider transcript
+            // nor a signal that the desktop may act.
+            client.text(JSON.stringify({ type: "session.point.caption", delta: words }));
+            handledThrough = audioMs();
+            listening = false;
+            return () => {
+              if (!ended && revoke()) client.text(JSON.stringify({ type: "session.point.cancelled" }));
+            };
+          },
+          (words) => !!pinned && localDesktopCommand(words, pinned)?.do === "click",
+        )
       : undefined;
   const session = houseSession(
     setup,
