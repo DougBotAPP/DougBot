@@ -610,3 +610,20 @@ search.
 The same tool of two accounts of one app (`photos_3_get_posts`, `photos_get_posts`) is never offered as "the exact
 name" of the other: an account that stopped working had its calls pointed at somebody else's (`otherAccount` in
 `tools/directory.ts`). The error says it is another account.
+
+## Addendum 2026-12-20: a tool called by its own name says how to run it
+
+**Context.** An agent with Supabase connected and allowed called `mcp__agentes__supabase_list_projects`, a name it had
+read in its instructions, and Claude Code answered "No such tool available" (issue #817). In a CLI session a connected
+app's tools run through `tool_call`, so Claude Code doesn't list them and refuses the call by itself: our server never
+hears of it, and the hook on `ToolSearch` (addendum 2026-12-15) has no search to answer. The agent told the person the
+connector was broken while its page said, rightly, that it was active.
+
+**Decision.** The runner registers a second hook, `PostToolBatch`, the only one Claude Code runs after such a call. When
+a round called a tool of ours that isn't listed, the answer names the exact `tool_call` (or `use_tool`, in a run that
+isn't a CLI session). Every other round gets an empty answer. Whether the agent may use the tool stays the gateway's to
+say. Another server's tools and Claude Code's own are left alone.
+
+**Checked** against the real Claude Code 2.1.175 and 2.1.351 with a stand-in for the model's API that calls the unlisted
+name: the error is the reported one, `PreToolUse`, `PostToolUse` and `PostToolUseFailure` don't run, and the words of
+`PostToolBatch` are in the model's next request.

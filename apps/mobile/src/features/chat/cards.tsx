@@ -88,9 +88,9 @@ import { chatHref } from "../links/logic";
 import { Face } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useNow, useOrgId, useWhen } from "../shared/hooks";
 import { agentLook, genderOf } from "../shared/logic";
-import { PromptForm } from "../shared/PromptForm";
 import { successHaptic, tapHaptic, useSurface } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
+import { AnswerForm } from "../voice/AnswerForm";
 import { type AskAnswer, AskCard, AskFoot, AskResult, useAskStore, WHERE_MARK, WhereLine } from "./asks";
 import { calmCardSurface } from "./bubble-glass";
 import { markName, parseInline, threadFaces } from "./logic";
@@ -821,10 +821,9 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
   // A free answer in a sheet: "Outra resposta" beside the choices, or the question's only button.
   const write = () =>
     sheet.open(
-      <PromptForm
+      <AnswerForm
         title={q.text}
-        placeholder={t("mobile.chat.question.placeholder")}
-        submitLabel={t("mobile.app.send")}
+        channelId={q.channelId}
         limit={{ max: MAX_MESSAGE_LENGTH, fix: t("mobile.choices.tooLongFix") }}
         onSubmit={(text) => answer({ text }).then(() => sheet.close())}
       />,

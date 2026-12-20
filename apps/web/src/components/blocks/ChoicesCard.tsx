@@ -11,9 +11,10 @@ import {
   pickChoice,
 } from "@dougbot/client/lib/choices";
 import { MAX_MESSAGE_LENGTH, tooLongRefusal } from "@dougbot/client/lib/message-length";
-import { Button, codeAndBold, overLimit, Spinner, Textarea } from "@dougbot/ui";
+import { Button, codeAndBold, overLimit, Spinner } from "@dougbot/ui";
 import { type KeyboardEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AnswerField } from "@/components/AnswerField";
 import { useOrg } from "@/components/org-context";
 import { CardSky, colorOf } from "@/components/Sky";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -26,7 +27,7 @@ import "./blocks.css";
  * An agent asks the person to pick (ADR 0124): options as big rows lettered A, B, C…, one question at a time. A click
  * (or its letter, or arrows and Enter) answers at once: it goes to the agent as the person's message, and the card
  * then shows what was picked to everyone. The last row, "Outra resposta", opens a field to write the answer instead,
- * sent with Enviar (or Enter). The app's own card, like a vote: a pick is an act of the person's.
+ * or to say it (`AnswerField`), sent with Enviar, Enter or ⌘/Ctrl+Enter. The app's own card, like a vote: a pick is an act of the person's.
  */
 export function ChoicesCard({ id, version }: { id: string; version?: number }) {
   const { t, i18n } = useTranslation();
@@ -128,10 +129,8 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
     setText(d.others[d.step] ?? "");
     setWriting(true);
   };
-  const tooLong = overLimit(text, limit);
-  const send = () => {
-    const words = text.trim();
-    if (words && !tooLong) pick(other, words);
+  const send = (words: string) => {
+    if (words && !overLimit(words, limit)) pick(other, words);
   };
   const go = (next: ChoiceDraft) => {
     setDraft(next);
@@ -238,37 +237,16 @@ export function ChoicesCard({ id, version }: { id: string; version?: number }) {
       </fieldset>
       {writing && (
         <div className="choices__write">
-          <Textarea
-            rows={2}
-            autoGrow
-            autoFocus
+          <AnswerField
+            channelId={a.channelId}
             value={text}
+            onChange={setText}
             limit={limit}
-            placeholder={t("question.placeholder")}
-            aria-label={t("question.placeholder")}
-            disabled={answer.isPending}
-            onChange={(e) => setText(e.target.value)}
-            onKeyDown={(e) => {
-              if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-                e.preventDefault();
-                send();
-              }
-            }}
+            disabled={false}
+            sending={answer.isPending}
+            onSend={send}
+            onCancel={closeWriting}
           />
-          <span className="choices__write-acts">
-            <Button
-              size="sm"
-              variant="primary"
-              disabled={!text.trim() || tooLong || answer.isPending}
-              loading={answer.isPending}
-              onClick={send}
-            >
-              {t("channel.send")}
-            </Button>
-            <Button size="sm" variant="ghost" disabled={answer.isPending} onClick={closeWriting}>
-              {t("common.cancel")}
-            </Button>
-          </span>
         </div>
       )}
       {questions.length > 1 && (
