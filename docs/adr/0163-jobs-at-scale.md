@@ -28,6 +28,10 @@ every other workspace's routines wait behind it.
    `FOR UPDATE … SKIP LOCKED` and checks the due condition again. It ranks every due job of the lane, however long
    one workspace's backlog is: the claim read them all before too, since the due condition's two states (pending, and
    a lease run out) can't come in order from the partial indexes, and it now sorts them by workspace as well.
+   Within a workspace's foreground queue, the first attempt to resume an unchanged personal pointer movement
+   approved with its version (ADR doug-0191) ranks 360 ms earlier. This lets a time-sensitive movement pass a
+   burst during the speech pause. Other workspaces still take turns and the original due time still determines
+   eligibility and measured wait. Clicks and retries keep their usual rank.
 2. **Runs hold no database connection while they wait.** Every transaction in the engine and the server (350 sites)
    was scanned for anything awaited besides the database, and the flagged ones read: none waits on a model, a tool
    or a computer. The gateway reserves the budget, streams outside any transaction, then settles; a call to a computer

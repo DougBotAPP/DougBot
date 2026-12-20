@@ -1,0 +1,116 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>DougBot</title>
+    <style>
+      body {
+        overflow: hidden;
+        pointer-events: none;
+        margin: 0;
+      }
+      main {
+        position: absolute;
+        left: var(--x, 50%);
+        top: var(--y, 50%);
+        width: 0;
+        height: 0;
+        color: #adff34;
+      }
+      .pulse,
+      .sight {
+        position: absolute;
+        inset: -65px;
+        border-radius: 50%;
+      }
+      .pulse {
+        background: radial-gradient(transparent 28%, #5af5d042 42%, #baff482e 50%, transparent 70%);
+        opacity: 0;
+      }
+      .sight {
+        inset: auto;
+        width: var(--w, 110px);
+        height: var(--h, 48px);
+        translate: -50% -50%;
+        border-radius: 0;
+        filter: drop-shadow(0 1px 2px #121e2659);
+      }
+      .sight i {
+        position: absolute;
+        width: min(16px, 36%);
+        height: min(16px, 36%);
+        border: solid currentColor;
+        border-width: 3px 0 0 3px;
+        border-radius: 11px 0 0;
+        filter: drop-shadow(0 1px #19201b) drop-shadow(0 -1px #19201b) drop-shadow(1px 0 #19201b) drop-shadow(-1px 0 #19201b);
+      }
+      .sight i:nth-child(2) { right: 0; transform: scaleX(-1); }
+      .sight i:nth-child(3) { bottom: 0; transform: scaleY(-1); }
+      .sight i:nth-child(4) { bottom: 0; right: 0; transform: scale(-1); }
+      .sight i:nth-child(n + 3) { color: #5af5d0; }
+      .doug {
+        position: absolute;
+        top: calc(var(--offset, 49px) * var(--side, -1) - 19px);
+        left: calc(-19px + var(--shift, 0px));
+        width: 38px;
+        height: 38px;
+        box-sizing: border-box;
+        border-radius: 36%;
+        background: linear-gradient(#101814,#101814) padding-box, linear-gradient(145deg,#efffa8,#adff34 45%,#5af5d0) border-box;
+        border: 1.5px solid transparent;
+        box-shadow: 0 3px 8px #111c2666, 0 0 0 1px #14211d;
+      }
+      .doug::before {
+        content: "";
+        position: absolute;
+        left: calc(50% - clamp(-8px, var(--shift, 0px), 8px));
+        top: calc(50% - 19px * var(--side, -1));
+        width: 6px;
+        height: 6px;
+        background: #101814;
+        border: solid currentColor;
+        border-width: 0 2px 2px 0;
+        transform: translate(-50%, -50%) rotate(calc(135deg + var(--side, -1) * 90deg));
+      }
+      .doug img {
+        position: absolute;
+        inset: 4px;
+        width: calc(100% - 8px);
+        height: calc(100% - 8px);
+      }
+      @media (prefers-reduced-motion: no-preference) {
+        .pulse { animation: pulse 620ms ease-out both; }
+        .sight { animation: settle 380ms cubic-bezier(.15,.83,.3,1) both; }
+        .doug { animation: land 300ms cubic-bezier(.18,.75,.24,1) both; }
+        .doug img { animation: look 560ms ease-in-out 310ms; }
+        main { animation: depart 160ms ease 1290ms forwards; }
+        main, main * { animation-play-state: var(--play, paused) !important; }
+      }
+      @keyframes pulse {
+        from { transform: scale(.54); opacity: .9; }
+        to { transform: scale(1.27); opacity: 0; }
+      }
+      @keyframes settle {
+        from { transform: scale(1.035); opacity: .48; }
+        58% { transform: scale(.99); opacity: 1; }
+        to { transform: scale(1); }
+      }
+      @keyframes land {
+        from { transform: translate(var(--dx, 0px), var(--dy, calc(12px * var(--side, -1)))) rotate(var(--tilt, 0deg)) scale(.78); opacity: .7; }
+        78% { transform: translateY(calc(-3px * var(--side, -1))) scale(1.05); opacity: 1; }
+        to { transform: none; }
+      }
+      @keyframes look { 40% { transform: translateY(calc(-2px * var(--side, -1))) rotate(-5deg); } }
+      @keyframes depart { to { opacity: 0; } }
+    </style>
+  </head>
+  <body aria-hidden="true">
+    <main>
+      <div class="pulse"></div>
+      <div class="sight">
+        <i></i><i></i><i></i><i></i>
+      </div>
+      <div class="doug"><img src="./resources/icons/app/night-tile.png" alt="" /></div>
+    </main>
+  </body>
+</html>

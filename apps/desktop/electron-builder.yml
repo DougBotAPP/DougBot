@@ -79,6 +79,8 @@ mac:
   gatekeeperAssess: false
   entitlements: build/Entitlements.plist
   entitlementsInherit: build/Entitlements.plist
+  binaries:
+    - Contents/Resources/bin/mac-desktop-helper
   icon: build/icons/app-icon.png
   darkModeSupport: true
   # Each language's usage descriptions (`InfoPlist.strings`) go to the bundle's Resources, where the Mac reads them.

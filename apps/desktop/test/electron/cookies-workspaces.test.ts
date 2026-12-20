@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import {
   type CookieEntry,
   type CookieJar,
@@ -10,6 +10,7 @@ import {
   sentTo,
   setCookieJar,
 } from "../../electron/main/cookies";
+import * as servers from "../../electron/main/servers";
 import * as w from "../../electron/main/workspaces";
 import type { Org, ServerWorkspaces } from "../../electron/shared/types";
 
@@ -277,4 +278,31 @@ describe("workspaces across servers", () => {
     expect(w.takeWelcomeMode()).toBe("add");
     expect(w.takeWelcomeMode()).toBeNull();
   });
+});
+
+test("only the dedicated voice bridge can reach a live session with the desktop cookies", async () => {
+  const server = "https://example.test";
+  const known = spyOn(servers, "get").mockReturnValue({ current: server, servers: [server] });
+  setCookieJar({ get: async () => [], remove: async () => {} });
+  try {
+    await expect(w.withSession(server, "POST", "/api/app/organizations/org/live-voice/sessions", null)).rejects.toBe(
+      "not allowed",
+    );
+    await expect(
+      w.voiceWithSession(server, "org", {
+        kind: "agent",
+        surface: "pointer",
+        agentId: "agent",
+        channelId: "dm",
+        language: "pt-BR",
+        transports: ["relay"],
+      }),
+    ).rejects.toBe("signed_out");
+    await expect(
+      w.voiceWithSession(server, "org", { kind: "screen", sessionId: "session", screen: null, focusApp: "Agenda" }),
+    ).rejects.toBe("signed_out");
+    expect(() => w.voiceWithSession(server, "org", { kind: "end", sessionId: "../session" })).toThrow();
+  } finally {
+    known.mockRestore();
+  }
 });

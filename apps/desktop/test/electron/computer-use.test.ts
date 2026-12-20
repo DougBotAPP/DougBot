@@ -1,5 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { COMPUTER_USE_STOP_PROTOCOL as WIRE } from "@dougbot/adapters/machine-protocol";
+import { provideApi } from "../../electron/main/api";
 import {
   COMPUTER_USE_STOP_PROTOCOL,
   computerUseItems,
@@ -8,11 +9,60 @@ import {
   sameRows,
   speaksComputerUse,
   stopChoiceOf,
+  stopHomes,
 } from "../../electron/main/computer-use";
+import { stopWithRetry } from "../../electron/main/personal-stop";
 import { menuTemplate, resetTray, setActions, setComputerUse } from "../../electron/main/tray";
 
 afterEach(() => {
+  provideApi(null);
   resetTray();
+});
+
+describe("personal control stop receipts", () => {
+  test("every home is asked immediately, even when one never responds", async () => {
+    const sent: string[] = [];
+    const slow = new RunnerAsks((line) => sent.push(JSON.parse(line).type), 20);
+    const ready = new RunnerAsks((line) => {
+      const request = JSON.parse(line);
+      sent.push(request.type);
+      ready.take(JSON.stringify({ type: "reply", id: request.id, ok: true, data: { stopped: true } }));
+    });
+    const pending = stopHomes([slow, ready]);
+    expect(sent).toEqual(["desktop.stop", "desktop.stop"]);
+    expect(await pending).toBe("unconfirmed");
+    expect(await stopHomes([ready, null])).toBe("unconfirmed");
+    expect(await stopHomes([ready, { ask: async () => ({ stopped: "true" }) }])).toBe("unconfirmed");
+    expect(await stopHomes([{ ask: async () => ({ stopped: false }) }, ready])).toBe("paused");
+    expect(await stopHomes([{ ask: async () => ({ stopped: false }) }])).toBe("idle");
+    expect(await stopHomes([])).toBe("idle");
+  });
+
+  test("a failed request retries only on explicit choice and a late failure cannot undo the next receipt", async () => {
+    const choices = [0, 1];
+    const prompts: string[] = [];
+    provideApi({
+      dialog: {
+        showMessageBox: async ({ message }: Electron.MessageBoxOptions) => {
+          prompts.push(message);
+          return { response: choices.shift() ?? 1 };
+        },
+      } as unknown as Electron.Dialog,
+    });
+    let attempts = 0;
+    await stopWithRetry("personal", async () => {
+      attempts++;
+      return "unconfirmed";
+    });
+    expect(attempts).toBe(2);
+    expect(prompts).toHaveLength(2);
+    const late = Promise.withResolvers<"unconfirmed">();
+    const old = stopWithRetry("personal", () => late.promise);
+    await stopWithRetry("personal", async () => "idle");
+    late.resolve("unconfirmed");
+    await old;
+    expect(prompts).toHaveLength(2);
+  });
 });
 
 describe("the tray's Stop on Computer Use", () => {
@@ -79,10 +129,18 @@ describe("the tray's Stop on Computer Use", () => {
     const chosen: string[] = [];
     setActions({ choose: (id) => chosen.push(id), clicked: () => {} });
     setComputerUse([{ homeId: "abc123", agentId: "a-1", agentName: "Ada", using: ["computer"] }]);
-    const l = { trayStopUse: "Parar {agent}", trayResume: "Retomar" };
+    const l = { trayStopUse: "Parar {agent}", trayResume: "Retomar", trayScreenStop: "Parar controle" };
     const working = menuTemplate(l, true);
+    expect(working.find((item) => item.label === "Parar controle")?.accelerator).toBeUndefined();
+    setActions({ choose: (id) => chosen.push(id), clicked: () => {}, stopRegistered: () => true });
+    expect(menuTemplate(l, true).find((item) => item.label === "Parar controle")).toMatchObject({
+      accelerator: "CommandOrControl+Alt+Shift+Space",
+      registerAccelerator: false,
+    });
+    setActions({ choose: (id) => chosen.push(id), clicked: () => {} });
     const labels = working.map((i) => i.label);
-    expect(labels.indexOf("Parar Ada")).toBe(labels.indexOf("Retomar") + 2);
+    expect(labels.indexOf("Parar controle")).toBe(labels.indexOf("Retomar") + 1);
+    expect(labels.indexOf("Parar Ada")).toBe(labels.indexOf("Parar controle") + 2);
     (working.find((i) => i.label === "Parar Ada")?.click as (() => void) | undefined)?.();
     expect(chosen).toEqual(["cu:abc123:a-1"]);
     expect(menuTemplate(l, false).map((i) => i.label)).not.toContain("Parar Ada");

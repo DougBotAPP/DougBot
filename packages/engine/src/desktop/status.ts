@@ -1,4 +1,4 @@
-import { DESKTOP_USE_PROTOCOL, MAC_DESKTOP_PROTOCOL } from "@dougbot/adapters";
+import { APPS_WAYLAND_OPT_IN, DESKTOP_USE_PROTOCOL, MAC_DESKTOP_PROTOCOL } from "@dougbot/adapters";
 import type { Database } from "@dougbot/db";
 import { getAgentCached } from "../agents";
 import type { MachineCaller, MachineStatus } from "../machine-hub";
@@ -42,6 +42,14 @@ export type AgentDesktopUseStatus =
       appsReason?: string | null;
     };
 
+export const appsOptedIn = (status: MachineStatus) =>
+  status.executors.apps?.available === true &&
+  (status.executors.apps.code === "apps_opted_in" ||
+    (status.os === "linux" && status.executors.apps.code === APPS_WAYLAND_OPT_IN));
+
+export const isPersonalMac = (machine: { os: string; kind?: string }) =>
+  machine.os === "darwin" && (machine.kind === "connected" || machine.kind === "host");
+
 /**
  * Whether `machineId` can serve desktop use right now:
  * - Linux (ADR 0062 §3): protocol >= 21, `desktop` and `commands` switches on, `desktopUse.available`.
@@ -70,7 +78,19 @@ export async function machineDesktopUseStatus(
   });
   if (!machineId || !hub) return none("no_machine");
   const status = await hub.status(machineId);
-  if (!status || status.orgId !== orgId) return none("machine_removed", machineId);
+  if (!status || status.id !== machineId || status.orgId !== orgId) return none("machine_removed", machineId);
+  const mac = status.os === "darwin";
+  if (
+    mac &&
+    (!isPersonalMac(status) ||
+      status.mode === "system" ||
+      status.executors.mode === "system" ||
+      status.pairedByUserId === null ||
+      status.paused ||
+      !status.online ||
+      (status.kind === "host" && status.executors.desktopUse?.code !== "personal_desktop_opted_in"))
+  )
+    return none("not_ready", machineId, status.name);
   const info = status.executors.desktopUse;
   const apps = status.executors.apps;
   const extra = {
@@ -79,7 +99,7 @@ export async function machineDesktopUseStatus(
     appsAvailable: apps ? apps.available : null,
     appsReason: apps?.reason ?? null,
   };
-  const isConnectedMac = status.os === "darwin" && status.kind === "connected";
+  const isConnectedMac = mac;
   const minProtocol = isConnectedMac ? MAC_DESKTOP_PROTOCOL : DESKTOP_USE_PROTOCOL;
   if (status.protocol < minProtocol) return none("outdated", machineId, status.name, extra);
   // Platform-unsupported desktop use (e.g. Windows reporting `desktopUse.available=false` / `desktop_use_linux`)

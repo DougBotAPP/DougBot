@@ -36,7 +36,7 @@ export interface ToolGroupChoice {
    * greeting or thanks, "chat_only" when the question limits its sources to the conversation, or "named_app"
    * when a short lookup names an app whose entire group is already loaded.
    */
-  source: "judge" | "timeout" | "error" | "none" | "small_talk" | "chat_only" | "named_app";
+  source: "desktop" | "judge" | "timeout" | "error" | "none" | "small_talk" | "chat_only" | "named_app";
   /** Groups loaded without asking (`keptToolGroups`). */
   kept: string[];
 }

@@ -1009,3 +1009,84 @@ test("dueKindCounts ignores orphaned processing agent_run jobs so claimJobs skip
   expect(resumed).toHaveLength(1);
   expect(resumed[0]?.kind).toBe("agent_run.execute");
 });
+
+test("an approved point can pass a recent burst within one workspace, without taking another's turn", async () => {
+  const [other] = await db.insert(schema.organizations).values({ name: "Other" }).returning();
+  if (!other) throw new Error("Missing workspace");
+  const now = new Date();
+  const add = (name: string, age: number, pointResume = false, workspace = orgId) =>
+    enqueue(db, {
+      orgId: workspace,
+      kind: "agent_run.execute",
+      payload: { name, pointResume },
+      runAt: new Date(now.getTime() - age),
+    });
+  await add("older", 361);
+  await add("burst", 200);
+  await add("point", 0, true);
+  await add("other", 0, false, other.id);
+  await add("future", -1, true);
+  const next = async (maxLong = 1) =>
+    (await claimJobs(db, { workerId: "one", now, batchSize: 1, maxLong })).map((j) => j.payload.name);
+  expect(await next(0)).toEqual([]);
+  expect(await next()).toEqual(["older"]);
+  expect(await next()).toEqual(["other"]);
+  expect(await next()).toEqual(["point"]);
+  expect(await next()).toEqual(["burst"]);
+  expect(await next()).toEqual([]);
+});
+
+test("the pointer preference cannot accelerate a retry or alter the measured queue wait", async () => {
+  const now = new Date();
+  const kind = "agent_run.execute";
+  await db.insert(schema.outbox).values([
+    { orgId, kind, payload: { name: "normal" }, nextAttemptAt: new Date(now.getTime() - 200) },
+    {
+      orgId,
+      kind,
+      payload: { name: "retry", pointResume: true },
+      attempts: 1,
+      nextAttemptAt: new Date(now.getTime() - 150),
+    },
+    { orgId, kind, payload: { name: "new", pointResume: true }, nextAttemptAt: new Date(now.getTime() - 10) },
+  ]);
+  const waits: number[] = [];
+  const claim = async () =>
+    (await claimJobs(db, { workerId: "one", now, batchSize: 1, onTiming: (_name, ms) => waits.push(ms) }))[0]?.payload
+      .name;
+  expect(await claim()).toBe("new");
+  expect(await claim()).toBe("normal");
+  expect(await claim()).toBe("retry");
+  expect(waits).toEqual([10, 200, 150]);
+});
+
+test.skipIf(!process.env.TEST_DATABASE_URL)(
+  "a locked point does not stall other work and only one worker gets it after release",
+  async () => {
+    const now = new Date();
+    const [point] = await db
+      .insert(schema.outbox)
+      .values({
+        orgId,
+        kind: "agent_run.execute",
+        payload: { pointResume: true },
+        nextAttemptAt: now,
+      })
+      .returning();
+    if (!point) throw new Error("Missing point");
+    for (const age of [200, 100])
+      await enqueue(db, job("agent_run.execute", { payload: { age }, runAt: new Date(now.getTime() - age) }));
+    const claim = (workerId: string) => claimJobs(db, { workerId, now, batchSize: 1 });
+    await db.transaction(async (tx) => {
+      await tx.select().from(schema.outbox).where(eq(schema.outbox.id, point.id)).for("update");
+      const [other] = await claim("other");
+      expect(other?.payload.age).toBe(200);
+    });
+    const [first] = await claim("first");
+    expect(first?.id).toBe(point.id);
+    expect(first?.attempts).toBe(1);
+    const [second] = await claim("second");
+    expect(second?.payload.age).toBe(100);
+    expect(await claim("last")).toEqual([]);
+  },
+);

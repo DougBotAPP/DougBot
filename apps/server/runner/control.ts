@@ -120,10 +120,14 @@ export class ControlServer {
         return d.browserStop(str(m.agentId));
       case "apps.stop":
         return d.appsStop(str(m.agentId));
+      case "apps.configure":
+        return d.appsConfigure(m.on);
       case "permission.clear":
         return d.permissionClear(m.permission);
       case "desktop.stop":
         return d.desktopStop();
+      case "desktop.resume":
+        return d.desktopResume();
       case "computerUse.list":
         return d.computerUseList();
       case "computerUse.stop":

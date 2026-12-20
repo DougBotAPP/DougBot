@@ -891,8 +891,8 @@ export function parsePermissionNeeds(v: unknown): PermissionNeed[] {
 
 /**
  * From this protocol on (ADR 0258): agents use the apps on the person's own computer through the pinned
- * `agent-desktop` CLI, which reads an app's accessibility tree and acts on its elements by ref without the person's
- * pointer or keyboard. `apps.run` runs one command of `APPS_COMMANDS`; the runner adds its own flags and refuses the
+ * `agent-desktop` CLI, which reads an app's accessibility tree and acts on its elements by ref.
+ * `apps.run` runs one command of `APPS_COMMANDS`; the runner adds its own flags and refuses the
  * rest. `hello.apps` says whether it can run here: a computer where agents work as the person's own user (never
  * system mode). The server never sends `apps.run` to an older runner.
  */
@@ -921,7 +921,7 @@ export const agentDesktopUrl = (target: AgentDesktopTarget) =>
   `https://github.com/vercel-labs/agent-desktop/releases/download/v${AGENT_DESKTOP_VERSION}/agent-desktop-v${AGENT_DESKTOP_VERSION}-${target}.tar.gz`;
 /**
  * The `agent-desktop` commands an `apps.run` may name: reads, and actions on a ref that go through the
- * accessibility API. Pointer and held-key commands, the clipboard, sessions, sandboxes and the MCP server are not
+ * accessibility API. Coordinate and held-key commands, the clipboard, sessions, sandboxes and the MCP server are not
  * here: they take the person's input or reach past one app.
  */
 export const APPS_COMMANDS = [
@@ -931,6 +931,7 @@ export const APPS_COMMANDS = [
   "find",
   "get",
   "is",
+  "hover",
   "click",
   "double-click",
   "right-click",
@@ -951,6 +952,7 @@ export const APPS_COMMANDS = [
   "close-app",
 ] as const;
 export type AppsCommand = (typeof APPS_COMMANDS)[number];
+export const APPS_WAYLAND_OPT_IN = "apps_opted_in_wayland";
 export const isAppsCommand = (v: unknown): v is AppsCommand =>
   typeof v === "string" && (APPS_COMMANDS as readonly string[]).includes(v);
 /** The largest parts of an `apps.run`. */
@@ -961,7 +963,22 @@ export const APPS_LIMITS = {
   arg: 500,
   /** Characters typed or set in one action (`agent-desktop` takes 10,000 bytes for `type`). */
   text: 4000,
+  pointMs: 120_000,
 } as const;
+
+export function isProtectedAppElement(node: Record<string, unknown>): boolean {
+  const protectedRole = (role: unknown) =>
+    typeof role === "string" && /password|secure|protected/i.test(role.split(":", 1)[0] ?? "");
+  return (
+    protectedRole(node.role) ||
+    protectedRole(node.subrole) ||
+    node.is_password === true ||
+    node.isPassword === true ||
+    node.protected === true ||
+    (Array.isArray(node.states) && node.states.some(protectedRole)) ||
+    (Array.isArray(node.path) && node.path.some(protectedRole))
+  );
+}
 /** `apps.run`'s answer: `agent-desktop`'s own result, or its failure as it said it (`retry`: whether repeating is safe). */
 export type AppsRunReply =
   | { ok: true; data: unknown }
@@ -3771,13 +3788,13 @@ export type MachineRequest = (
   /** Protocol 18: answered once the data socket for `streamId` got `stream.ready`. */
   | ({ op: "stream.open" } & StreamOpenRequest)
   /** Protocol 21: what the agent's desktop shows now (it starts when it isn't running). */
-  | { op: "desktop.look" }
+  | { op: "desktop.look"; planId?: string }
   /** Protocol 21: one action on the agent's desktop; with `settle`, the screen settles and the answer has a look. */
-  | { op: "desktop.act"; action: DesktopAction; settle: boolean }
+  | { op: "desktop.act"; action: DesktopAction; settle: boolean; planId?: string }
   /** Protocol 21: a JPEG of the screen, or of a region of it at its own size. */
-  | { op: "desktop.capture"; region?: DesktopRegion }
+  | { op: "desktop.capture"; region?: DesktopRegion; planId?: string }
   /** Protocol 21: the apps the agent can start. */
-  | { op: "desktop.apps" }
+  | { op: "desktop.apps"; planId?: string }
   /** Protocol 25: the text on the agent's screen, read on the computer. */
   | { op: "desktop.text" }
   /** `PERSON_APPS_PROTOCOL`: one `agent-desktop` command on the person's apps; `text` goes in on its stdin. */
@@ -4439,6 +4456,7 @@ export type RunnerFrame =
   | { type: "runner.state"; paused: RunnerPause }
   /** Protocol 10: what the machine allows changed (the person granted, removed, or turned a tool on or off). */
   | { type: "access.changed"; access: RunnerAccess }
+  | { type: "personalControl.changed"; apps: RunnerTerminalInfo; desktopUse: RunnerDesktopUseInfo }
   /**
    * Protocol 13: the accounts on the machine changed (signed in or removed from the desktop app, a sign-in
    * done, a status changed). Protocol 19: or their usage did (`ownUsage`: the computer's own sign-ins').
@@ -5093,6 +5111,8 @@ export function parseRunnerFrame(raw: string): RunnerFrame | null {
       const access = parseAccess(f.access);
       return access ? { type: "access.changed", access } : null;
     }
+    case "personalControl.changed":
+      return parsePersonalControl(f.apps, f.desktopUse);
     case "accounts.changed": {
       if (!Array.isArray(f.accounts)) return null;
       const ownUsage = parseOwnUsage(f.ownUsage);
@@ -5757,6 +5777,16 @@ export function parseAvailability(v: Record<string, unknown>): RunnerTerminalInf
     available: v.available === true,
     ...(reason !== undefined ? { reason } : {}),
     ...(code !== undefined ? { code } : {}),
+  };
+}
+
+export function parsePersonalControl(apps: unknown, desktopUse: unknown) {
+  if (!isObject(apps) || typeof apps.available !== "boolean") return null;
+  if (!isObject(desktopUse) || typeof desktopUse.available !== "boolean") return null;
+  return {
+    type: "personalControl.changed" as const,
+    apps: parseAvailability(apps),
+    desktopUse: parseAvailability(desktopUse),
   };
 }
 

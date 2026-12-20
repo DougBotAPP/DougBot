@@ -2,8 +2,10 @@ import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
   type PointerShortcutSettings,
+  SHORTCUT_AUTO,
   SHORTCUT_POINT,
   SHORTCUT_QUICK,
+  SHORTCUT_STOP,
   validPointShortcut,
 } from "../shared/pointer-shortcut";
 import { api } from "./api";
@@ -11,19 +13,30 @@ import { appConfigDir } from "./paths";
 import { writePrivate } from "./server-folder";
 import { emitTo, labelOf } from "./windows";
 
+// Linux has no Right Alt hold watcher. Keep the existing chord as a fallback.
+export const pointKey = process.platform === "linux" ? "F8" : SHORTCUT_POINT;
 const file = () => join(appConfigDir(), "pointer-shortcuts.json");
 
 export class PointerShortcuts {
   private readonly owned = new Set<string>();
-  private accelerator = SHORTCUT_POINT;
+  private accelerator = pointKey;
   private candidate: string | null = null;
   private detach?: () => void;
   private on = true;
 
-  constructor(private readonly activate: (mode: "quick" | "pointing") => void) {}
+  constructor(
+    private readonly activate: (mode: "quick" | "pointing" | "automatic") => void,
+    private readonly stop?: () => void,
+  ) {}
 
   get settings(): PointerShortcutSettings {
-    return { on: this.on, accelerator: this.accelerator, registered: this.owned.has(this.accelerator) };
+    return {
+      on: this.on,
+      accelerator: this.accelerator,
+      registered: this.owned.has(this.accelerator),
+      ...(this.on && this.accelerator !== SHORTCUT_AUTO && { autoRegistered: this.owned.has(SHORTCUT_AUTO) }),
+      stopRegistered: this.owned.has(SHORTCUT_STOP),
+    };
   }
 
   get editing() {
@@ -34,10 +47,10 @@ export class PointerShortcuts {
     try {
       const saved = JSON.parse(readFileSync(file(), "utf8"));
       this.on = saved?.on !== false;
-      this.accelerator = validPointShortcut(saved?.accelerator) ? saved.accelerator : SHORTCUT_POINT;
+      this.accelerator = validPointShortcut(saved?.accelerator) ? saved.accelerator : pointKey;
     } catch {
       this.on = true;
-      this.accelerator = SHORTCUT_POINT;
+      this.accelerator = pointKey;
     }
   }
 
@@ -46,8 +59,16 @@ export class PointerShortcuts {
     try {
       const ok = api().globalShortcut.register(accelerator, () => {
         if (!this.owned.has(accelerator)) return;
+        if (accelerator === SHORTCUT_STOP) return this.stop?.();
         if (this.editing) emitTo("prefs", "pointer://shortcut", accelerator);
-        else if (this.on) this.activate(accelerator === SHORTCUT_QUICK ? "quick" : "pointing");
+        else if (this.on)
+          this.activate(
+            accelerator === SHORTCUT_QUICK
+              ? "quick"
+              : accelerator === SHORTCUT_AUTO && accelerator !== this.accelerator
+                ? "automatic"
+                : "pointing",
+          );
       });
       if (ok) this.owned.add(accelerator);
       return ok;
@@ -61,9 +82,18 @@ export class PointerShortcuts {
   }
 
   install() {
-    if (!this.on) return;
-    this.register(SHORTCUT_QUICK);
-    this.register(this.accelerator);
+    if (this.on) {
+      this.register(SHORTCUT_QUICK);
+      this.register(SHORTCUT_AUTO);
+      this.register(this.accelerator);
+      if (this.accelerator === pointKey) this.register(SHORTCUT_POINT);
+    } else {
+      this.release(SHORTCUT_QUICK);
+      this.release(SHORTCUT_AUTO);
+      this.release(this.accelerator);
+      this.release(SHORTCUT_POINT);
+    }
+    if (this.stop) this.register(SHORTCUT_STOP);
   }
 
   uninstall() {
@@ -104,7 +134,13 @@ export class PointerShortcuts {
   }
 
   private releaseCandidate() {
-    if (this.candidate && this.candidate !== this.accelerator) this.release(this.candidate);
+    if (
+      this.candidate &&
+      this.candidate !== this.accelerator &&
+      this.candidate !== SHORTCUT_AUTO &&
+      !(this.accelerator === pointKey && this.candidate === SHORTCUT_POINT)
+    )
+      this.release(this.candidate);
   }
 
   private endPreview() {
@@ -130,9 +166,9 @@ export class PointerShortcuts {
     this.on = on;
     this.accelerator = accelerator;
     this.endPreview();
-    if (changing) this.release(previous);
-    if (on) this.install();
-    else this.uninstall();
+    if (changing && previous !== SHORTCUT_AUTO) this.release(previous);
+    if (changing && previous === pointKey && accelerator !== SHORTCUT_POINT) this.release(SHORTCUT_POINT);
+    this.install();
     return this.settings;
   }
 }

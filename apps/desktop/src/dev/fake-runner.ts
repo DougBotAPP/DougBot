@@ -271,6 +271,8 @@ export class FakeRunner {
   protocol = MACHINE_PROTOCOL;
   /** The agents using the screen or a browser here, listed by `computerUse.list` (protocol 80 on). */
   computerUse: ComputerUseAgent[] = [];
+  private macDesktopPaused = false;
+  private personalApps: "off" | "on" | "paused" = "off";
   /** The phones plugged into this computer: a Pixel an agent uses, an iPhone that needs Developer Mode. */
   phones: RunnerPhone[] = [
     {
@@ -405,6 +407,26 @@ export class FakeRunner {
         this.apps = this.apps.filter((u) => u.agentId !== msg.agentId);
         this.emit({ kind: "status", status: this.status() });
         return reply({ stopped: this.apps.length < before });
+      }
+      case "apps.configure": {
+        if (msg.on && this.personalApps === "paused") return fail("bad_request", "Resume app control explicitly");
+        this.personalApps = msg.on ? "on" : "off";
+        if (!msg.on) this.apps = [];
+        this.emit({ kind: "status", status: this.status() });
+        return reply({ on: msg.on });
+      }
+      case "desktop.stop":
+      case "desktop.resume": {
+        const stopping = msg.type === "desktop.stop";
+        const changeMac = s?.access.tools.desktop === true && this.macDesktopPaused !== stopping;
+        const changeApps = this.personalApps === (stopping ? "on" : "paused");
+        if (changeMac) this.macDesktopPaused = stopping;
+        if (changeApps) this.personalApps = stopping ? "paused" : "on";
+        if (stopping) this.apps = [];
+        const changed = changeMac || changeApps;
+        this.emit({ kind: "status", status: this.status() });
+        if (!stopping) return reply({ resumed: changed });
+        return reply({ stopped: this.personalApps === "paused" || s?.access.tools.desktop === true });
       }
       case "computerUse.list":
         if (this.protocol < COMPUTER_USE_STOP_PROTOCOL) return fail("bad_request", "unknown request");
@@ -656,6 +678,8 @@ export class FakeRunner {
       version: VERSION,
       protocol: this.protocol,
       paused: this.paused,
+      macDesktopPaused: this.macDesktopPaused,
+      personalApps: this.personalApps,
       executors: {
         claude: { version: "2.1.4 (Claude Code)", loggedIn: true, authMethod: "claude.ai", plan: "max" },
         codex: { version: "codex-cli 0.46.0" },

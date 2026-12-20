@@ -1,10 +1,14 @@
+export const SHORTCUT_AUTO = "Control+F8";
 export const SHORTCUT_QUICK = "Alt+Space";
 export const SHORTCUT_POINT = "Alt+Shift+Space";
+export const SHORTCUT_STOP = "CommandOrControl+Alt+Shift+Space";
 
 export interface PointerShortcutSettings {
   on: boolean;
   accelerator: string;
   registered: boolean;
+  stopRegistered: boolean;
+  autoRegistered?: boolean;
 }
 
 const functionKey = /^F(?:[1-9]|1\d|2[0-4])$/;
@@ -13,6 +17,7 @@ const modifiers = /^(?:Control\+)?(?:Alt\+)?(?:Shift\+)?(?:Super\+)?$/;
 
 export function validPointShortcut(value: unknown): value is string {
   if (typeof value !== "string" || value.length > 40 || value === SHORTCUT_QUICK) return false;
+  if (value === "Control+Alt+Shift+Space" || value === "Alt+Shift+Super+Space") return false;
   const parts = value.split("+");
   const key = parts.pop() ?? "";
   if (!modifiers.test(value.slice(0, value.length - key.length))) return false;

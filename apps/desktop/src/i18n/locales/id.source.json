@@ -335,6 +335,9 @@
   "tray.stopUse": {
     "value": "Stop {{agent}} from using this computer"
   },
+  "tray.stopUnconfirmed": {
+    "value": "Couldn’t confirm the stop. Control may still be active."
+  },
   "tray.anAgent": {
     "value": "an agent"
   },
@@ -354,7 +357,7 @@
     "value": "{{agent}} is using {{app}}"
   },
   "tray.apps.detail": {
-    "value": "Your mouse and keyboard stay yours"
+    "value": "Approved actions can move your pointer"
   },
   "tray.apps.stop": {
     "value": "Stop"
@@ -1714,6 +1717,18 @@
   },
   "tools.browserLogins": {
     "value": "Logins an agent makes stay on this {{device}}, in its folder. Use only test accounts or the agent's own."
+  },
+  "tools.appsName": {
+    "value": "App control"
+  },
+  "tools.appsDesc": {
+    "value": "Agents with permission can use accessibility features to read text and controls in your apps. You approve each action separately. App control must also be enabled on the server."
+  },
+  "tools.appsAsk": {
+    "value": "Turn on app control for {{org}}?"
+  },
+  "tools.appsAndScreen": {
+    "value": "App and screen control"
   },
   "notch.label": {
     "value": "Agents in the notch"

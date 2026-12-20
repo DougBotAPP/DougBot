@@ -1,7 +1,7 @@
 import type { EventEmitter } from "node:events";
-import { existsSync } from "node:fs";
+import { accessSync, constants, lstatSync, unlinkSync, writeFileSync } from "node:fs";
+import { lstat } from "node:fs/promises";
 import path from "node:path";
-import { createInterface } from "node:readline";
 import {
   type AgentScope,
   DESKTOP_LIMITS,
@@ -9,11 +9,23 @@ import {
   type DesktopLookReply,
   type DesktopPoint,
   type DesktopRegion,
+  MAX_FRAME_BYTES,
   type MachineReplies,
   type RunnerDesktopUseInfo,
 } from "@dougbot/adapters/machine-protocol";
-import { RunnerError } from "./errors";
-import { type ChildProcessWithoutNullStreams, spawn as runnerSpawn, spawnSync as runnerSpawnSync } from "./spawn";
+import { redactCommon } from "@dougbot/adapters/redact";
+import { type DesktopWhere, parseAction } from "./desktop";
+import { quote, screenText } from "./desktop-tree";
+import { errnoCode, RunnerError } from "./errors";
+import { readLines } from "./lines";
+import { hiddenIn, resolveForAgent } from "./paths";
+import { KeyedQueue } from "./queue";
+import { type ChildProcessWithoutNullStreams, spawn as runnerSpawn } from "./spawn";
+
+type ScreenSize = { width: number; height: number };
+type MacCapture = ScreenSize & { data: string; screen?: ScreenSize };
+type MacBox = DesktopRegion & { role: string; name: string; token?: string };
+type MacGuard = { inputAgeMs: number; observation?: string };
 
 export interface MacAxNode {
   role: string;
@@ -22,12 +34,15 @@ export interface MacAxNode {
   depth: number;
   enabled?: boolean;
   focused?: boolean;
+  checked?: boolean;
+  token?: string;
   bounds?: { x: number; y: number; width: number; height: number };
 }
 
 export interface MacLookRaw {
   app: string;
   title: string;
+  observation?: string;
   isDialog?: boolean;
   screen: { width: number; height: number };
   nodes: MacAxNode[];
@@ -35,12 +50,14 @@ export interface MacLookRaw {
 }
 
 export interface MacDesktopHelper {
+  guardsPhysicalInput?: boolean;
   check(): Promise<{ accessibility: boolean; screen: boolean; screenSize: { width: number; height: number } }>;
   idleSeconds(): Promise<number>;
-  look(): Promise<MacLookRaw>;
-  act(cmd: Record<string, unknown>): Promise<void>;
-  capture(region?: DesktopRegion): Promise<{ data: string; width: number; height: number }>;
-  apps(): Promise<{ id: string; name: string }[]>;
+  look(guard: MacGuard): Promise<MacLookRaw>;
+  act(cmd: Record<string, unknown>, guard: MacGuard): Promise<void>;
+  actAndLook?(cmd: Record<string, unknown>, guard: MacGuard): Promise<MacLookRaw>;
+  capture(region: DesktopRegion | undefined, guard: MacGuard): Promise<MacCapture>;
+  apps(guard: MacGuard): Promise<{ id: string; name: string }[]>;
   close(): void;
 }
 
@@ -53,6 +70,8 @@ export interface MacDesktopSession {
 
 export interface MacDesktopOptions {
   platform?: NodeJS.Platform;
+  home?: string;
+  execPath?: string;
   /** Override helper (used in unit tests without macOS / Swift). */
   helper?: MacDesktopHelper;
   /** Override availability probe (tests). */
@@ -103,6 +122,7 @@ const INTERACTIVE_ROLES = new Set([
   "slider",
   "row",
   "cell",
+  "window",
 ]);
 
 /** Session-ending targets refused even during an approved Mac Computer Use session. */
@@ -116,19 +136,20 @@ const SESSION_ENDING = new Set([
   "sleep",
   "lock screen",
   "switch user",
+  "force quit",
   "sair",
   "encerrar sessao",
+  "finalizar sessao",
   "desligar",
   "reiniciar",
   "repouso",
+  "entrar em repouso",
   "bloquear tela",
   "trocar usuario",
 ]);
 
-const SESSION_KEYS = new Set(["ctrl+cmd+q", "cmd+ctrl+q", "cmd+opt+eject", "ctrl+shift+eject", "ctrl+opt+cmd+eject"]);
-
-const plain = (s: string) =>
-  s
+const plain = (input: string) =>
+  input
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .toLowerCase()
@@ -136,7 +157,15 @@ const plain = (s: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-const mapRole = (axRole: string) => AX_ROLES[axRole] ?? axRole.replace(/^AX/i, "").toLowerCase();
+const mapRole = (axRole: string) =>
+  Object.hasOwn(AX_ROLES, axRole)
+    ? (AX_ROLES[axRole] as string)
+    : axRole
+        .replace(/^AX/i, "")
+        .replace(/[^a-z]/gi, "")
+        .toLowerCase();
+
+const labelOf = (text: string) => screenText(redactCommon(text));
 
 /** Formats raw AX nodes into `[ref=eN]` lines compatible with `observeSnapshot` (`packages/engine/src/screen/observation.ts`). */
 export function formatMacLook(
@@ -144,29 +173,30 @@ export function formatMacLook(
   nextRef: () => string,
 ): {
   reply: DesktopLookReply;
-  boxes: Map<string, { role: string; name: string; x: number; y: number; width: number; height: number }>;
+  boxes: Map<string, MacBox>;
 } {
   const refs: Record<string, { role: string; name: string }> = {};
-  const boxes = new Map<string, { role: string; name: string; x: number; y: number; width: number; height: number }>();
+  const boxes = new Map<string, MacBox>();
   const lines: string[] = [];
 
   for (const node of raw.nodes) {
     const role = mapRole(node.role);
-    const name = node.name.replace(/\s+/g, " ").trim();
-    const value = node.value?.replace(/\s+/g, " ").trim() ?? "";
+    const name = labelOf(node.name);
+    const value = labelOf(node.value ?? "");
     const interactive = INTERACTIVE_ROLES.has(role);
     if (!interactive && !name && !value) continue;
     const indent = "  ".repeat(Math.min(6, Math.max(0, node.depth)));
     let refTag = "";
-    if (interactive && node.bounds && node.bounds.width > 0 && node.bounds.height > 0) {
+    if (interactive && node.enabled !== false && node.bounds && node.bounds.width > 0 && node.bounds.height > 0) {
       const ref = nextRef();
       refs[ref] = { role, name };
-      boxes.set(ref, { role, name, ...node.bounds });
+      boxes.set(ref, { role, name, ...node.bounds, ...(node.token ? { token: node.token } : {}) });
       refTag = ` [ref=${ref}]`;
     }
-    const label = name ? ` "${name.replace(/"/g, '\\"')}"` : "";
+    const label = name ? ` ${quote(name)}` : "";
     const attrs: string[] = [];
     if (node.focused) attrs.push("focused");
+    if (node.checked !== undefined) attrs.push(node.checked ? "checked" : "unchecked");
     if (node.enabled === false) attrs.push("disabled");
     const attrText = attrs.length ? ` (${attrs.join(", ")})` : "";
     const valText = value && value !== name ? `: ${value}` : "";
@@ -179,430 +209,642 @@ export function formatMacLook(
       snapshot: lines.join("\n"),
       refs,
       address: `desktop://${appSlug}/${raw.isDialog ? "dialog" : "main"}`,
-      title: raw.title,
+      title: labelOf(raw.title),
       screen: raw.screen,
     },
     boxes,
   };
 }
 
-/** Spawns `swift mac-desktop-helper.swift` on macOS as a long-lived JSON-lines helper. */
-class SwiftMacHelper implements MacDesktopHelper {
-  private proc: ChildProcessWithoutNullStreams | null = null;
-  private queue: Promise<unknown> = Promise.resolve();
-  private waiters: ((line: string) => void)[] = [];
+const interrupted = () =>
+  new RunnerError(
+    "user_interrupted",
+    "Screen control was stopped on this Mac. Only the person at the Mac can resume it.",
+  );
+const unavailable = () => new RunnerError("desktop_unavailable", "The macOS desktop helper stopped responding.");
+const invalid = (message: string) => new RunnerError("bad_request", message);
+const changed = () => new RunnerError("not_found", "The Mac target cannot be verified. Read the screen again.");
+const PLAN_ID = /^[0-9a-f]{8}-[0-9a-f]{4}-[1-8][0-9a-f]{3}-[89ab][0-9a-f]{3}-[0-9a-f]{12}$/i;
 
-  constructor(private readonly scriptPath: string) {}
-
-  private ensure(): ChildProcessWithoutNullStreams {
-    if (this.proc && !this.proc.killed) return this.proc;
-    const proc = runnerSpawn("/usr/bin/swift", [this.scriptPath], { stdio: ["pipe", "pipe", "pipe"] });
-    const rl = createInterface({ input: proc.stdout });
-    (rl as unknown as EventEmitter).on("line", (line: string) => {
-      const next = this.waiters.shift();
-      next?.(line);
-    });
-    (proc as unknown as EventEmitter).on("exit", () => {
-      if (this.proc === proc) this.proc = null;
-      while (this.waiters.length > 0) {
-        this.waiters.shift()?.(
-          JSON.stringify({ ok: false, error: "macOS helper exited", code: "desktop_unavailable" }),
-        );
-      }
-    });
-    this.proc = proc;
-    return proc;
-  }
-
-  private call<T>(payload: Record<string, unknown>, timeoutMs = 20_000): Promise<T> {
-    const run = async (): Promise<T> => {
-      const proc = this.ensure();
-      const line = await new Promise<string>((resolve, reject) => {
-        const timer = setTimeout(() => {
-          reject(new RunnerError("internal", "macOS desktop helper timed out."));
-        }, timeoutMs);
-        this.waiters.push((raw) => {
-          clearTimeout(timer);
-          resolve(raw);
-        });
-        proc.stdin.write(`${JSON.stringify(payload)}\n`);
-      });
-      const parsed = JSON.parse(line) as { ok: boolean; data?: T; error?: string; code?: string };
-      if (!parsed.ok) {
-        const code =
-          parsed.code === "not_allowed" || parsed.code === "bad_request" || parsed.code === "desktop_unavailable"
-            ? parsed.code
-            : "desktop_unavailable";
-        throw new RunnerError(code, parsed.error || "macOS desktop helper failed.");
-      }
-      return parsed.data as T;
-    };
-    const next = this.queue.then(run, run);
-    this.queue = next.then(
-      () => undefined,
-      () => undefined,
-    );
-    return next;
-  }
-
-  check() {
-    return this.call<{ accessibility: boolean; screen: boolean; screenSize: { width: number; height: number } }>({
-      cmd: "check",
-    });
-  }
-
-  async idleSeconds() {
-    const r = await this.call<{ idleSeconds: number }>({ cmd: "idle" }, 5000);
-    return typeof r.idleSeconds === "number" ? r.idleSeconds : 9999;
-  }
-
-  look() {
-    return this.call<MacLookRaw>({ cmd: "look" });
-  }
-
-  async act(cmd: Record<string, unknown>) {
-    await this.call({ cmd: "act", ...cmd });
-  }
-
-  capture(region?: DesktopRegion) {
-    return this.call<{ data: string; width: number; height: number }>({
-      cmd: "capture",
-      ...(region ? { region } : {}),
-    });
-  }
-
-  async apps() {
-    const r = await this.call<{ apps: { id: string; name: string }[] }>({ cmd: "apps" });
-    return r.apps ?? [];
-  }
-
-  close() {
-    if (this.proc) {
-      try {
-        this.proc.kill("SIGTERM");
-      } catch {
-        // ignore
-      }
-      this.proc = null;
-    }
+function executable(file: string) {
+  try {
+    accessSync(file, constants.X_OK);
+    return lstatSync(file).isFile();
+  } catch {
+    return false;
   }
 }
 
-/**
- * Native macOS Computer Use manager (docs/adr/doug-0100-vps-to-mac-direct-bridge.md, ADR 0031 §7).
- * Implements `desktop.look`, `desktop.act`, `desktop.capture`, `desktop.apps` over native macOS
- * Accessibility + CoreGraphics + screencapture without Xvnc/XFCE.
- *
- * Guardrails:
- * - Single controller lock (`desktop_busy` for competing agents).
- * - Immediate pause on physical user input (`user_interrupted`).
- * - Instant stop via Desktop App Notch (`stopSession`).
- * - Refuses session-ending UI actions and shortcuts.
- */
+function helperCommand(execPath: string): [string, ...string[]] | null {
+  const binary = path.join(path.dirname(execPath), "mac-desktop-helper");
+  if (executable(binary)) return [binary];
+  const script = path.join(import.meta.dir, "mac-desktop-helper.swift");
+  if (/^bun(?:-debug)?$/.test(path.basename(execPath)) && lstatSync(script, { throwIfNoEntry: false })?.isFile()) {
+    return executable("/usr/bin/swift") ? ["/usr/bin/swift", script] : null;
+  }
+  return null;
+}
+
+class SwiftMacHelper implements MacDesktopHelper {
+  readonly guardsPhysicalInput = true;
+  private proc: ChildProcessWithoutNullStreams | null = null;
+  private pending: ((line: string | null) => void) | null = null;
+
+  constructor(private readonly command: [string, ...string[]]) {}
+
+  private ensure(): ChildProcessWithoutNullStreams {
+    if (this.proc) return this.proc;
+    const [file, ...args] = this.command;
+    const proc = runnerSpawn(file, args, {
+      stdio: ["pipe", "pipe", "pipe"],
+      env: { PATH: "/usr/bin:/bin:/usr/sbin:/sbin" },
+    });
+    this.proc = proc;
+    const failed = () => {
+      if (this.proc === proc) this.close();
+    };
+    const events = proc as unknown as EventEmitter;
+    events.once("error", failed);
+    events.once("exit", failed);
+    proc.stdin.on("error", failed);
+    proc.stdout.on("error", failed);
+    proc.stderr.resume();
+    readLines(
+      proc.stdout,
+      MAX_FRAME_BYTES,
+      (line) => {
+        if (this.proc !== proc) return;
+        if (!this.pending) return failed();
+        this.pending(line);
+      },
+      failed,
+    );
+    return proc;
+  }
+
+  private async call<T>(payload: Record<string, unknown>, timeoutMs = 20_000): Promise<T> {
+    if (this.pending) throw unavailable();
+    const proc = this.ensure();
+    const line = await new Promise<string>((resolve, reject) => {
+      const timer = setTimeout(() => this.close(), timeoutMs);
+      this.pending = (raw) => {
+        clearTimeout(timer);
+        this.pending = null;
+        if (raw === null) reject(unavailable());
+        else resolve(raw);
+      };
+      try {
+        proc.stdin.write(`${JSON.stringify(payload)}\n`);
+      } catch {
+        this.close();
+      }
+    });
+    let reply: { ok: boolean; data?: T; error?: string; code?: string };
+    try {
+      reply = JSON.parse(line);
+    } catch {
+      throw unavailable();
+    }
+    if (reply?.ok === true && reply.data != null) return reply.data;
+    switch (reply?.code) {
+      case "user_interrupted":
+        throw interrupted();
+      case "not_allowed":
+      case "bad_request":
+      case "not_found":
+      case "too_large":
+      case "unsupported":
+        throw new RunnerError(reply.code, reply.error || "macOS refused this request.");
+      default:
+        throw unavailable();
+    }
+  }
+
+  check() {
+    return this.call<{ accessibility: boolean; screen: boolean; screenSize: ScreenSize }>({ cmd: "check" });
+  }
+
+  async idleSeconds() {
+    return (await this.call<{ idleSeconds: number }>({ cmd: "idle" }, 5000)).idleSeconds;
+  }
+
+  look(guard: MacGuard) {
+    return this.call<MacLookRaw>({ ...guard, cmd: "look" });
+  }
+
+  async act(cmd: Record<string, unknown>, guard: MacGuard) {
+    const result = await this.call<{ done: boolean }>({ ...cmd, ...guard, cmd: "act", settle: false });
+    if (result.done !== true) throw unavailable();
+  }
+
+  async actAndLook(cmd: Record<string, unknown>, guard: MacGuard) {
+    const result = await this.call<{ done: boolean; look: MacLookRaw }>({ ...cmd, ...guard, cmd: "act", settle: true });
+    if (result.done !== true || !result.look) throw unavailable();
+    return result.look;
+  }
+
+  capture(region: DesktopRegion | undefined, guard: MacGuard) {
+    return this.call<MacCapture>({ ...guard, cmd: "capture", region });
+  }
+
+  async apps(guard: MacGuard) {
+    return (await this.call<{ apps: { id: string; name: string }[] }>({ ...guard, cmd: "apps" })).apps;
+  }
+
+  close() {
+    const proc = this.proc;
+    this.proc = null;
+    this.pending?.(null);
+    if (proc && !proc.killed && proc.exitCode === null) proc.kill("SIGKILL");
+  }
+}
+
+const MODIFIERS = new Map([
+  ["command", "cmd"],
+  ["cmd", "cmd"],
+  ["meta", "cmd"],
+  ["super", "cmd"],
+  ["ctrl", "ctrl"],
+  ["control", "ctrl"],
+  ["alt", "opt"],
+  ["option", "opt"],
+  ["opt", "opt"],
+  ["shift", "shift"],
+]);
+
+function macKey(key: string) {
+  if (typeof key !== "string" || key.length > DESKTOP_LIMITS.key || /[\r\n]/.test(key)) throw invalid("Invalid key.");
+  const parts = key
+    .toLowerCase()
+    .split("+")
+    .map((part) => part.trim());
+  const main = parts.pop() ?? "";
+  const modifiers = new Set<string>();
+  for (const part of parts) {
+    const modifier = MODIFIERS.get(part);
+    if (!modifier || modifiers.has(modifier)) throw invalid("Invalid key modifier.");
+    modifiers.add(modifier);
+  }
+  if (
+    main === "power" ||
+    main === "eject" ||
+    ((main === "esc" || main === "escape") && modifiers.has("cmd") && modifiers.has("opt")) ||
+    (main === "q" && modifiers.has("cmd") && (modifiers.has("ctrl") || modifiers.has("shift")))
+  ) {
+    throw new RunnerError("not_allowed", "Agents may not force quit, lock, log out or shut down this Mac.");
+  }
+  if (
+    !/^(?:[a-z0-9,./;'`=[\]\\-]|f(?:[1-9]|1[0-9]|20)|return|enter|tab|space|backspace|delete|escape|esc|home|end|pageup|pagedown|(?:arrow)?(?:up|down|left|right))$/.test(
+      main,
+    )
+  ) {
+    throw invalid("Unsupported macOS key.");
+  }
+  return [...modifiers, main].join("+");
+}
+
+function macAction(input: DesktopAction): DesktopAction {
+  if (input?.kind === "press") return { kind: "press", key: macKey(input.key) };
+  if (input?.kind === "launch" || input?.kind === "open_file") {
+    const value = input.kind === "launch" ? input.app : input.path;
+    if (
+      typeof value !== "string" ||
+      !value.trim() ||
+      value.length > DESKTOP_LIMITS.path ||
+      value.includes("\0") ||
+      /[\r\n]|^\s*(?:-|[a-z][a-z0-9+.-]*:)/i.test(value) ||
+      value.split(/[/\\]/).includes("..")
+    ) {
+      throw invalid("Expected an app id or a local document path.");
+    }
+    if (input.kind === "launch") {
+      if (/[/\\:]/.test(value) || value.startsWith(".")) throw invalid("Use an app id from desktop.apps.");
+      return { kind: "launch", app: value };
+    }
+  }
+  const action = parseAction(input);
+  if ((action.kind === "type" || action.kind === "fill") && action.text.includes("\0")) throw invalid("Invalid text.");
+  if (action.kind === "select" && (!action.value.trim() || action.value.includes("\0")))
+    throw invalid("Invalid option.");
+  return action;
+}
+
+async function documentPath(input: string, where?: DesktopWhere) {
+  if (!where) throw new RunnerError("not_allowed", "No folder was granted for this document.");
+  const found = await resolveForAgent(where.folder, where.grants, input);
+  if (!found.exists) throw new RunnerError("not_found", "The document does not exist.");
+  const stat = await lstat(found.abs);
+  if (
+    hiddenIn(found.root ?? where.folder, found.abs) ||
+    !stat.isFile() ||
+    (stat.mode & 0o111) !== 0 ||
+    !/\.(?:txt|md|rtf|pdf|csv|tsv|json|docx?|xlsx?|pptx?|od[stp]|pages|key|numbers|png|jpe?g|gif|webp|heic|tiff?|mov|mp[34]|m4[av]|wav)$/i.test(
+      found.abs,
+    )
+  ) {
+    throw new RunnerError(
+      "not_allowed",
+      "Only a regular, non-executable document, picture or media file can be opened.",
+    );
+  }
+  return found.abs;
+}
+
+function validateRegion(region: DesktopRegion, screen?: ScreenSize) {
+  if (
+    !region ||
+    ![region.x, region.y, region.width, region.height].every(Number.isSafeInteger) ||
+    region.x < 0 ||
+    region.y < 0 ||
+    region.width < 1 ||
+    region.height < 1 ||
+    region.x + region.width > (screen?.width ?? 65536) ||
+    region.y + region.height > (screen?.height ?? 65536)
+  ) {
+    throw invalid("The region must be a positive rectangle entirely inside the main display.");
+  }
+  return { x: region.x, y: region.y, width: region.width, height: region.height };
+}
+
+function checkTarget(name: string) {
+  const target = plain(name);
+  if (SESSION_ENDING.has(target) || /^(?:log out|finalizar sessao|encerrar sessao) /.test(target)) {
+    throw new RunnerError("not_allowed", "Agents may not log out, lock, sleep, or shut down this Mac.");
+  }
+}
+
+interface Session {
+  agentId: string;
+  agentName: string;
+  started: number;
+  lastActiveAt: number;
+  controller: AbortController;
+  queue: KeyedQueue;
+  boxes: Map<string, MacBox>;
+  screen?: ScreenSize;
+  observation?: string;
+  planId?: string;
+  inputSince?: number;
+  acted: boolean;
+  plans: Set<string>;
+}
+
 export class MacDesktopManager {
   private readonly platform: NodeJS.Platform;
   private readonly now: () => number;
-  private readonly sessionIdleMs: number;
-  private readonly onSessionChange?: (session: MacDesktopSession | null) => void;
-  private readonly log?: (line: string) => void;
+  private readonly monotonic: () => number;
+  private readonly stopFile?: string;
   private helper: MacDesktopHelper | null;
-  private readonly availableOverride?: () => RunnerDesktopUseInfo;
   private refCounter = 0;
-  private lastBoxes = new Map<
-    string,
-    { role: string; name: string; x: number; y: number; width: number; height: number }
-  >();
-  private session: {
-    agentId: string;
-    agentName: string;
-    startedAt: string;
-    lastActiveAt: number;
-    lastInputAt: number | null;
-  } | null = null;
+  private session: Session | null = null;
   private stoppedByUser = false;
 
-  constructor(opts: MacDesktopOptions = {}) {
+  constructor(private readonly opts: MacDesktopOptions = {}) {
     this.platform = opts.platform ?? process.platform;
     this.now = opts.now ?? Date.now;
-    this.sessionIdleMs = opts.sessionIdleMs ?? 5 * 60_000;
-    this.onSessionChange = opts.onSessionChange;
-    this.log = opts.log;
+    this.monotonic = opts.now ?? (() => performance.now());
     this.helper = opts.helper ?? null;
-    this.availableOverride = opts.available;
+    if (opts.home) {
+      this.stopFile = path.join(opts.home, "mac-desktop.paused");
+      try {
+        this.stoppedByUser = !!lstatSync(this.stopFile, { throwIfNoEntry: false });
+      } catch {
+        this.stoppedByUser = true;
+      }
+    }
+  }
+
+  get paused(): boolean {
+    return this.stoppedByUser;
   }
 
   get activeSession(): MacDesktopSession | null {
-    if (!this.session) return null;
-    if (this.now() - this.session.lastActiveAt > this.sessionIdleMs) {
+    const session = this.session;
+    if (!session) return null;
+    if (this.now() - session.lastActiveAt >= (this.opts.sessionIdleMs ?? 5 * 60_000)) {
       this.clearSession();
       return null;
     }
     return {
       active: true,
-      agentId: this.session.agentId,
-      agentName: this.session.agentName,
-      startedAt: this.session.startedAt,
+      agentId: session.agentId,
+      agentName: session.agentName,
+      startedAt: new Date(session.started).toISOString(),
     };
   }
 
   info(): RunnerDesktopUseInfo {
-    if (this.availableOverride) return this.availableOverride();
-    if (this.platform !== "darwin") {
-      return { available: false, reason: "Native macOS Computer Use is only available on macOS." };
-    }
-    if (this.helper) return { available: true };
-    const helperPath = path.join(import.meta.dir, "mac-desktop-helper.swift");
-    if (!existsSync(helperPath)) {
-      return { available: false, reason: "macOS desktop helper script is missing." };
-    }
-    const probe = runnerSpawnSync("/usr/bin/swift", ["--version"], { timeout: 3000 });
-    if (probe.error || probe.status !== 0) {
-      return {
-        available: false,
-        reason: "Install Xcode Command Line Tools (`xcode-select --install`) for macOS screen control.",
-      };
-    }
-    return { available: true };
+    if (this.paused)
+      return { available: false, reason: "Screen control is paused. Only the owner can resume it on this Mac." };
+    if (this.opts.available) return this.opts.available();
+    if (this.platform !== "darwin") return { available: false, reason: "Screen control requires macOS." };
+    if (this.helper || helperCommand(this.opts.execPath ?? process.execPath)) return { available: true };
+    return { available: false, reason: "The macOS desktop helper is missing or not executable." };
   }
 
   private getHelper(): MacDesktopHelper {
-    if (this.platform !== "darwin") {
-      throw new RunnerError("desktop_unavailable", "Native macOS Computer Use is only available on macOS.");
-    }
+    if (this.platform !== "darwin") throw new RunnerError("desktop_unavailable", "Screen control requires macOS.");
     if (this.helper) return this.helper;
-    const availability = this.info();
-    if (!availability.available) {
-      throw new RunnerError("desktop_unavailable", availability.reason ?? "macOS screen control is unavailable.");
-    }
-    const helperPath = path.join(import.meta.dir, "mac-desktop-helper.swift");
-    this.helper = new SwiftMacHelper(helperPath);
+    const command = helperCommand(this.opts.execPath ?? process.execPath);
+    if (!command) throw unavailable();
+    this.helper = new SwiftMacHelper(command);
     return this.helper;
   }
 
-  private claimSession(agent: AgentScope, allowResume = false) {
-    if (this.stoppedByUser && !allowResume) {
-      throw new RunnerError(
-        "user_interrupted",
-        "Paused immediately because the person at this Mac stopped screen control.",
-      );
-    }
+  private claimSession(agent: AgentScope): Session {
+    if (this.paused) throw interrupted();
+    if (!agent?.id) throw invalid("Screen control requires an agent.");
     const active = this.activeSession;
     if (active && active.agentId !== agent.id) {
-      throw new RunnerError(
-        "desktop_busy",
-        `This Mac's screen is currently in use by ${active.agentName || active.agentId}. Try again once they finish.`,
-      );
+      throw new RunnerError("desktop_busy", "This Mac's screen is currently in use by another agent.");
     }
-    const nowMs = this.now();
-    if (!this.session) {
-      this.stoppedByUser = false;
-      this.session = {
-        agentId: agent.id,
-        agentName: agent.name || agent.handle || "Agent",
-        startedAt: new Date(nowMs).toISOString(),
-        lastActiveAt: nowMs,
-        lastInputAt: null,
-      };
-      this.onSessionChange?.(this.activeSession);
-    } else {
-      this.session.lastActiveAt = nowMs;
+    const now = this.now();
+    if (this.session) {
+      this.session.lastActiveAt = now;
+      return this.session;
     }
+    const session: Session = {
+      agentId: agent.id,
+      agentName: agent.name || agent.handle || "Agent",
+      started: now,
+      lastActiveAt: now,
+      controller: new AbortController(),
+      queue: new KeyedQueue(),
+      boxes: new Map(),
+      acted: false,
+      plans: new Set(),
+    };
+    this.session = session;
+    this.opts.onSessionChange?.(this.activeSession);
+    return session;
   }
 
   private clearSession() {
-    if (!this.session) return;
+    const session = this.session;
     this.session = null;
-    this.onSessionChange?.(null);
+    session?.controller.abort(interrupted());
+    session?.boxes.clear();
+    this.helper?.close();
+    if (session) this.opts.onSessionChange?.(null);
   }
 
-  /** Stops the active session immediately (called from Desktop App Notch "Parar"). */
   stopSession(): boolean {
-    if (!this.session) return false;
+    const active = !!this.session;
+    const notify = !active && !this.paused;
     this.stoppedByUser = true;
     this.clearSession();
-    this.log?.("macOS Computer Use session stopped by user");
-    return true;
+    if (notify) this.opts.onSessionChange?.(null);
+    if (this.stopFile) {
+      try {
+        writeFileSync(this.stopFile, "", { flag: "wx", mode: 0o600 });
+      } catch (error) {
+        if (errnoCode(error) !== "EEXIST") {
+          this.opts.log?.("Failed to persist the Mac screen control pause; screen control remains paused.");
+          throw new RunnerError("internal", "Screen control stopped, but the pause could not be saved.");
+        }
+      }
+    }
+    this.opts.log?.("macOS Computer Use stopped by the person");
+    return active;
   }
 
-  /**
-   * The tray's Stop on one agent (`COMPUTER_USE_STOP_PROTOCOL`): this Mac's screen is let go if that agent holds it,
-   * and nobody else is held back (unlike `stopSession`, which stops screen control for every agent). Refusing that
-   * agent's next commands is the runner's (`ComputerUseStops`).
-   */
+  resumeSession(): void {
+    if (!this.paused) return;
+    if (this.stopFile) {
+      try {
+        unlinkSync(this.stopFile);
+      } catch (error) {
+        if (errnoCode(error) !== "ENOENT") throw new RunnerError("internal", "Could not resume Mac screen control.");
+      }
+    }
+    this.stoppedByUser = false;
+    this.opts.onSessionChange?.(null);
+  }
+
   release(agentId: string): boolean {
     if (this.session?.agentId !== agentId) return false;
     this.clearSession();
-    this.log?.("macOS Computer Use released for one agent by the person");
     return true;
   }
 
-  stopInput(_agentId: string) {
-    this.stopSession();
+  stopInput(agentId: string) {
+    if (this.session?.agentId === agentId) this.stopSession();
   }
 
   stopAll() {
     this.clearSession();
-    this.helper?.close();
   }
 
-  private async checkPhysicalInterruption(helper: MacDesktopHelper) {
-    if (this.stoppedByUser) {
-      throw new RunnerError(
-        "user_interrupted",
-        "Paused immediately because the person at this Mac stopped screen control.",
-      );
-    }
-    if (!this.session || this.session.lastInputAt === null) return;
-    const elapsedSec = (this.now() - this.session.lastInputAt) / 1000;
-    // Wait a small grace margin (0.3s) beyond our own synthetic CGEvent before checking physical idle time.
-    if (elapsedSec <= 0.3) return;
-    const idleSec = await helper.idleSeconds().catch(() => 9999);
-    // If physical HID idle time is strictly shorter than time since our last synthetic input, the human touched mouse/keyboard!
-    if (idleSec < elapsedSec - 0.15) {
-      this.stoppedByUser = true;
-      this.clearSession();
-      this.log?.(
-        `macOS Computer Use paused: physical input detected (idle ${idleSec.toFixed(2)}s < elapsed ${elapsedSec.toFixed(2)}s)`,
-      );
-      throw new RunnerError(
-        "user_interrupted",
-        "Paused immediately because physical mouse or keyboard input was detected on this Mac.",
-      );
-    }
-  }
-
-  private resolvePoint(at: DesktopPoint): { x: number; y: number; name?: string } {
-    if ("x" in at) return { x: Math.round(at.x), y: Math.round(at.y) };
-    const box = this.lastBoxes.get(at.ref);
-    if (!box) {
-      throw new RunnerError("not_found", `Element ${at.ref} is not on the current screen. Read the screen again.`);
-    }
-    return {
-      x: Math.round(box.x + box.width / 2),
-      y: Math.round(box.y + box.height / 2),
-      name: box.name,
-    };
-  }
-
-  private checkSessionEnding(action: DesktopAction, targetName?: string) {
-    if (targetName && SESSION_ENDING.has(plain(targetName))) {
-      throw new RunnerError(
-        "not_allowed",
-        `Refused "${targetName}": agents may not log out, lock, sleep, or shut down this Mac.`,
-      );
-    }
-    if (action.kind === "press" && SESSION_KEYS.has(action.key.trim().toLowerCase())) {
-      throw new RunnerError("not_allowed", `Refused key "${action.key}": agents may not lock or shut down this Mac.`);
-    }
-  }
-
-  async look(agent: AgentScope): Promise<DesktopLookReply> {
+  private async run<T>(
+    agent: AgentScope,
+    planId: string | undefined,
+    action: boolean,
+    work: (session: Session, helper: MacDesktopHelper, guard: () => MacGuard) => Promise<T>,
+  ): Promise<T> {
+    if (this.paused) throw interrupted();
+    if (planId !== undefined && (typeof planId !== "string" || !PLAN_ID.test(planId)))
+      throw invalid("Invalid desktop plan id.");
+    const plan = planId?.toLowerCase();
+    const submitted = this.monotonic();
     const helper = this.getHelper();
-    this.claimSession(agent, true);
-    const raw = await helper.look();
+    const session = this.claimSession(agent);
+    const { signal } = session.controller;
+    return session.queue.run(agent.id, async () => {
+      signal.throwIfAborted();
+      if (action && !plan && session.plans.size) throw changed();
+      if (session.planId !== plan) {
+        if (plan && session.plans.has(plan)) throw changed();
+        if (plan) session.plans.add(plan);
+        session.planId = plan;
+        session.inputSince = undefined;
+        session.acted = false;
+      }
+      if (plan || action) session.inputSince ??= submitted;
+      const since = session.inputSince ?? submitted;
+      const guard = (): MacGuard => ({ inputAgeMs: Math.max(0, Math.floor(this.monotonic() - since)) });
+      const cancel = new Promise<never>((_resolve, reject) => {
+        signal.onabort = () => reject(signal.reason);
+      });
+      try {
+        const checkInput = async () => {
+          const elapsed = guard().inputAgeMs / 1000;
+          if (elapsed > 0) {
+            const idle = await helper.idleSeconds();
+            signal.throwIfAborted();
+            if (!Number.isFinite(idle) || idle < elapsed) throw interrupted();
+          }
+        };
+        const execute = async () => {
+          if (!helper.guardsPhysicalInput) await checkInput();
+          signal.throwIfAborted();
+          const result = await work(session, helper, guard);
+          signal.throwIfAborted();
+          if (!helper.guardsPhysicalInput) await checkInput();
+          return result;
+        };
+        const result = await Promise.race([execute(), cancel]);
+        signal.throwIfAborted();
+        session.lastActiveAt = this.now();
+        return result;
+      } catch (error) {
+        signal.throwIfAborted();
+        if (error instanceof RunnerError && error.code === "user_interrupted") this.stopSession();
+        else if (!(error instanceof RunnerError) || error.code === "desktop_unavailable") this.clearSession();
+        throw error;
+      } finally {
+        signal.onabort = null;
+      }
+    });
+  }
+
+  private resolvePoint(session: Session, at: DesktopPoint) {
+    const box = "ref" in at ? session.boxes.get(at.ref) : null;
+    const point = box ? { x: box.x + box.width / 2, y: box.y + box.height / 2 } : at;
+    if (!("x" in point)) throw changed();
+    const x = Math.floor(point.x);
+    const y = Math.floor(point.y);
+    validateRegion({ x, y, width: 1, height: 1 }, session.screen);
+    if (box) checkTarget(box.name);
+    let bound = box;
+    for (const item of session.boxes.values()) {
+      if (x < item.x || y < item.y || x >= item.x + item.width || y >= item.y + item.height) continue;
+      checkTarget(item.name);
+      if (!box && item.role !== "window") {
+        if (bound) throw changed();
+        bound = item;
+      }
+    }
+    if (!bound?.token) throw changed();
+    return { x, y, token: bound.token, ...(!box ? { exact: true } : {}) };
+  }
+
+  private remember(session: Session, raw: MacLookRaw) {
+    session.controller.signal.throwIfAborted();
     const { reply, boxes } = formatMacLook(raw, () => `e${++this.refCounter}`);
-    this.lastBoxes = boxes;
+    session.boxes = boxes;
+    session.screen = raw.screen;
+    session.observation = raw.observation;
     return reply;
   }
 
-  async act(agent: AgentScope, action: DesktopAction, settle = true): Promise<MachineReplies["desktop.act"]> {
-    const helper = this.getHelper();
-    this.claimSession(agent);
-    await this.checkPhysicalInterruption(helper);
+  async look(agent: AgentScope, planId?: string): Promise<DesktopLookReply> {
+    return this.run(agent, planId, false, async (session, helper, guard) => {
+      const observation = planId && !session.acted ? session.observation : undefined;
+      return this.remember(session, await helper.look({ ...guard(), observation }));
+    });
+  }
 
-    let cmd: Record<string, unknown>;
-    switch (action.kind) {
+  private async command(
+    session: Session,
+    action: DesktopAction,
+    where?: DesktopWhere,
+  ): Promise<Record<string, unknown>> {
+    const { kind } = action;
+    switch (kind) {
       case "click":
       case "double_click":
       case "right_click":
       case "hover":
       case "focus":
       case "check":
-      case "uncheck": {
-        const pt = this.resolvePoint(action.at);
-        this.checkSessionEnding(action, pt.name);
-        cmd = {
-          kind: action.kind === "focus" || action.kind === "check" || action.kind === "uncheck" ? "click" : action.kind,
-          x: pt.x,
-          y: pt.y,
-        };
-        break;
-      }
+      case "uncheck":
+        return { kind, ...this.resolvePoint(session, action.at) };
       case "drag": {
-        const from = this.resolvePoint(action.from);
-        const to = this.resolvePoint(action.to);
-        this.checkSessionEnding(action, from.name);
-        cmd = { kind: "drag", fromX: from.x, fromY: from.y, toX: to.x, toY: to.y };
-        break;
+        const from = this.resolvePoint(session, action.from);
+        const to = this.resolvePoint(session, action.to);
+        return {
+          kind,
+          fromX: from.x,
+          fromY: from.y,
+          toX: to.x,
+          toY: to.y,
+          fromToken: from.token,
+          toToken: to.token,
+          ...(from.exact ? { fromExact: true } : {}),
+          ...(to.exact ? { toExact: true } : {}),
+        };
       }
       case "fill":
-      case "type": {
-        if (action.text.length > DESKTOP_LIMITS.text) {
-          throw new RunnerError("bad_request", `Text exceeds ${DESKTOP_LIMITS.text} characters.`);
-        }
-        const pt = action.at ? this.resolvePoint(action.at) : null;
-        this.checkSessionEnding(action, pt?.name);
-        cmd = { kind: action.kind, text: action.text, ...(pt ? { x: pt.x, y: pt.y } : {}) };
-        break;
-      }
-      case "press": {
-        this.checkSessionEnding(action);
-        cmd = { kind: "press", key: action.key };
-        break;
-      }
+      case "type":
+        return { kind, text: action.text, ...(action.at ? this.resolvePoint(session, action.at) : {}) };
+      case "press":
+      case "pause":
+        return { ...action };
       case "scroll": {
-        const delta = Math.max(50, Math.min(2000, Math.round(action.pixels)));
+        const delta = Math.min(2000, action.pixels);
         const dy = action.direction === "up" ? delta : action.direction === "down" ? -delta : 0;
         const dx = action.direction === "left" ? delta : action.direction === "right" ? -delta : 0;
-        cmd = { kind: "scroll", dx, dy };
-        break;
+        return { kind, dx, dy, ...(action.at ? this.resolvePoint(session, action.at) : {}) };
       }
-      case "pause":
-        cmd = { kind: "pause", ms: Math.min(DESKTOP_LIMITS.pauseMs, Math.max(0, Math.round(action.ms))) };
-        break;
       case "launch":
+        checkTarget(action.app);
+        return { kind, target: action.app };
       case "open_file":
-        cmd = { kind: action.kind, target: action.kind === "launch" ? action.app : action.path };
-        break;
-      case "select": {
-        const pt = this.resolvePoint(action.at);
-        this.checkSessionEnding(action, pt.name);
-        cmd = { kind: "click", x: pt.x, y: pt.y, value: action.value };
-        break;
+        return { kind, target: await documentPath(action.path, where) };
+      case "select":
+        checkTarget(action.value);
+        return { kind, value: action.value, ...this.resolvePoint(session, action.at) };
+    }
+  }
+
+  async act(
+    agent: AgentScope,
+    input: DesktopAction,
+    settle = true,
+    where?: DesktopWhere,
+    planId?: string,
+  ): Promise<MachineReplies["desktop.act"]> {
+    if (this.paused) throw interrupted();
+    const action = macAction(input);
+    const observation = this.session?.observation;
+    return this.run(agent, planId, true, async (session, helper, guard) => {
+      if (!session.screen && (action.kind === "drag" || ("at" in action && action.at && "x" in action.at))) {
+        session.screen = (await helper.check()).screenSize;
+        session.controller.signal.throwIfAborted();
       }
-    }
-
-    await helper.act(cmd);
-    if (this.session) {
-      const t = this.now();
-      this.session.lastInputAt = t;
-      this.session.lastActiveAt = t;
-    }
-
-    if (!settle) return {};
-    const raw = await helper.look();
-    const { reply, boxes } = formatMacLook(raw, () => `e${++this.refCounter}`);
-    this.lastBoxes = boxes;
-    return { look: reply };
+      const cmd = await this.command(session, action, where);
+      session.controller.signal.throwIfAborted();
+      const targeted = action.kind !== "launch" && action.kind !== "open_file" && action.kind !== "pause";
+      if (targeted && (!observation || observation !== session.observation)) throw changed();
+      const context = { ...guard(), observation: targeted ? observation : undefined };
+      if (settle && helper.actAndLook) {
+        const look = await helper.actAndLook(cmd, context);
+        session.acted = true;
+        return { look: this.remember(session, look) };
+      }
+      await helper.act(cmd, context);
+      session.controller.signal.throwIfAborted();
+      session.acted = true;
+      if (!targeted && action.kind !== "pause") {
+        session.boxes.clear();
+        session.observation = undefined;
+      }
+      if (!settle) return {};
+      return { look: this.remember(session, await helper.look(guard())) };
+    });
   }
 
-  async capture(agent: AgentScope, region?: DesktopRegion): Promise<MachineReplies["desktop.capture"]> {
-    const helper = this.getHelper();
-    this.claimSession(agent);
-    const shot = await helper.capture(region);
-    return {
-      data: shot.data,
-      width: shot.width,
-      height: shot.height,
-      screen: { width: shot.width, height: shot.height },
-      region: region ?? null,
-      marks: [],
-    };
+  async capture(agent: AgentScope, input?: DesktopRegion, planId?: string): Promise<MachineReplies["desktop.capture"]> {
+    if (this.paused) throw interrupted();
+    const region = input === undefined ? undefined : validateRegion(input);
+    return this.run(agent, planId, false, async (session, helper, guard) => {
+      if (region) {
+        session.screen ??= (await helper.check()).screenSize;
+        session.controller.signal.throwIfAborted();
+        validateRegion(region, session.screen);
+      }
+      const shot = await helper.capture(region, { ...guard(), observation: planId ? session.observation : undefined });
+      session.controller.signal.throwIfAborted();
+      const screen = shot.screen ?? session.screen ?? { width: shot.width, height: shot.height };
+      if (region) validateRegion(region, screen);
+      if (shot.width !== (region ?? screen).width || shot.height !== (region ?? screen).height || !shot.data)
+        throw unavailable();
+      session.screen = screen;
+      return { data: shot.data, width: shot.width, height: shot.height, screen, region: region ?? null, marks: [] };
+    });
   }
 
-  async apps(agent: AgentScope): Promise<MachineReplies["desktop.apps"]> {
-    const helper = this.getHelper();
-    this.claimSession(agent);
-    return { apps: await helper.apps() };
+  async apps(agent: AgentScope, planId?: string): Promise<MachineReplies["desktop.apps"]> {
+    return this.run(agent, planId, false, async (_session, helper, guard) => ({ apps: await helper.apps(guard()) }));
   }
 }

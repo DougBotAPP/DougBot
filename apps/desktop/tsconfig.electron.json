@@ -24,6 +24,7 @@
     "vite.config.ts",
     "scripts/verify-preload.ts",
     "scripts/install-electron.ts",
+    "scripts/native-apps-qa/voice-window.ts",
     "scripts/smoke-boot.ts"
   ]
 }

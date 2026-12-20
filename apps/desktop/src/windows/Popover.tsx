@@ -72,7 +72,7 @@ export function Popover() {
   const [pauseMenu, setPauseMenu] = useState(false);
   /** Which workspace's choices are open in the pause menu: "all" or a home's id. */
   const [pauseFor, setPauseFor] = useState<string | null>(null);
-  const [pending, run] = usePending<"resume" | "reconnect" | "plus">();
+  const [pending, run] = usePending<"resume" | "reconnect" | "plus" | `screen:${string}`>();
   const [confirmQuit, setConfirmQuit] = useState(false);
   const [now, setNow] = useState(() => Date.now());
   const card = useRef<HTMLElement>(null);
@@ -83,6 +83,20 @@ export function Popover() {
   const [nowBelow, setNowBelow] = useState(false);
 
   const homes = pairedHomes(snap);
+  const screenPauses = homes.filter(
+    (home) =>
+      home.status?.personalApps === "paused" || (home.status?.macDesktopPaused && home.status.access?.tools.desktop),
+  );
+  const screenUsers = homes.filter((home) => home.status?.personalApps === "on" || home.status?.macDesktop?.active);
+  const controlLabel = (home: Home, paused: boolean) => {
+    const screen = paused
+      ? home.status?.macDesktopPaused && home.status.access?.tools.desktop
+      : home.status?.macDesktop?.active;
+    const apps = home.status?.personalApps === (paused ? "paused" : "on");
+    return t(
+      apps ? (screen ? "desktop.tools.appsAndScreen" : "desktop.tools.appsName") : "desktop.tools.macDesktopName",
+    );
+  };
   const pause = combinedPause(homes.map((h) => h.status?.paused ?? { paused: false }));
   const pausedHomes = homes.filter((h) => h.status?.paused?.paused);
   const allPaused = pausedHomes.length === homes.length;
@@ -847,6 +861,62 @@ export function Popover() {
               {navigator.onLine ? t("desktop.tray.unreachableBody") : t("desktop.tray.offlineBody")}
             </Banner>
           )}
+          {screenUsers.map((home) => (
+            <Banner
+              key={`stop:${home.homeId}`}
+              icon="computer"
+              title={controlLabel(home, false)}
+              actions={
+                <Button
+                  size="sm"
+                  icon="stop"
+                  onClick={() =>
+                    void store
+                      .request(home.homeId, { type: "desktop.stop" })
+                      .then((reply) => {
+                        if (reply?.stopped !== true) toast(t("desktop.tray.stopUnconfirmed"), "alert");
+                        return store.refresh(home.homeId);
+                      })
+                      .catch(() => toast(t("desktop.tray.stopUnconfirmed"), "alert"))
+                  }
+                >
+                  {t("desktop.notch.stop")}
+                </Button>
+              }
+            >
+              {orgName(home)}
+            </Banner>
+          ))}
+          {screenPauses.map((home) => (
+            <Banner
+              key={home.homeId}
+              icon="pause"
+              title={`${controlLabel(home, true)} · ${t("desktop.status.paused")}`}
+              actions={
+                <Button
+                  size="sm"
+                  variant="ghost"
+                  icon="play"
+                  loading={pending === `screen:${home.homeId}`}
+                  disabled={pending !== null}
+                  onClick={() =>
+                    void run(`screen:${home.homeId}`, async () => {
+                      try {
+                        await store.request(home.homeId, { type: "desktop.resume" });
+                        await store.refresh(home.homeId);
+                      } catch {
+                        toast(t("desktop.common.error"), "alert");
+                      }
+                    })
+                  }
+                >
+                  {t("desktop.notch.resume")}
+                </Button>
+              }
+            >
+              {orgName(home)}
+            </Banner>
+          ))}
           {pause && (
             <Banner
               icon="pause"
@@ -1432,7 +1502,7 @@ function BrowserRow({ home, browser }: { home: Home; browser: ControlBrowser }) 
 
 /**
  * An agent using one of the person's apps here (ADR 0258): "<Agent> is using <App>", through the system's
- * accessibility (the person's mouse and keyboard stay theirs), with Parar: its next commands in the apps are refused.
+ * accessibility, with Parar: its next commands in the apps are refused.
  */
 function AppUseRow({ home, use }: { home: Home; use: ControlAppUse }) {
   const { t } = useTranslation();
@@ -1444,10 +1514,11 @@ function AppUseRow({ home, use }: { home: Home; use: ControlAppUse }) {
   const stop = async () => {
     setBusy(true);
     try {
-      await store.request(home.homeId, { type: "apps.stop", agentId: use.agentId });
+      const reply = await store.request(home.homeId, { type: "apps.stop", agentId: use.agentId });
+      if (reply?.stopped !== true) return toast(t("desktop.tray.stopUnconfirmed"), "alert");
       toast(t("desktop.tray.apps.stopped", { agent: agent.name }), "stop");
     } catch {
-      toast(t("desktop.common.error"), "alert");
+      toast(t("desktop.tray.stopUnconfirmed"), "alert");
     } finally {
       setBusy(false);
     }
@@ -1501,11 +1572,12 @@ function ComputerUseRow({ home, use, onStopped }: { home: Home; use: ComputerUse
   const stop = async () => {
     setBusy(true);
     try {
-      await store.request(home.homeId, { type: "computerUse.stop", agentId: use.agentId });
+      const reply = await store.request(home.homeId, { type: "computerUse.stop", agentId: use.agentId });
+      if (reply?.stopped !== true) return toast(t("desktop.tray.stopUnconfirmed"), "alert");
       toast(t("desktop.tray.computerUse.stopped", { agent: agent.name }), "stop");
       onStopped();
     } catch {
-      toast(t("desktop.common.error"), "alert");
+      toast(t("desktop.tray.stopUnconfirmed"), "alert");
     } finally {
       setBusy(false);
     }

@@ -7,11 +7,14 @@
 import { readdirSync, readFileSync, writeFileSync } from "node:fs";
 import { HOUSE_VOICE_URL } from "@dougbot/providers/live-voice";
 import { houseOpening, houseSession, houseSessionUpdate } from "../../src/live-voice-house";
-import { agentCallInstructions } from "../../src/live-voice-prompt";
+import { agentCallInstructions, voiceScreenNote } from "../../src/live-voice-prompt";
+import { desktopReadiness, microphoneFrame, microphoneSample } from "./microphone";
 
 const key = process.env.EMPIRIO_API_KEY ?? "";
 const dir = process.argv[2] ?? "/tmp";
 const make = process.argv.includes("--make");
+const desktopSubmission = process.argv.includes("--desktop-submission");
+const pointer = desktopSubmission || process.argv.includes("--pointer");
 const turn = process.env.TURN ? (JSON.parse(process.env.TURN) as object) : null;
 const QUESTIONS: Record<string, string> = {
   "simple-soma": "Quanto é dois mais dois?",
@@ -20,7 +23,8 @@ const QUESTIONS: Record<string, string> = {
   "work-tarefas": "Vê pra mim quantas tarefas abertas a gente tem hoje no quadro.",
 };
 const sleep = (ms: number) => new Promise((done) => setTimeout(done, ms));
-const CHUNK = 1920; // 40 ms
+const frame = microphoneFrame(process.env.FRAME_MS);
+const focus = pointer ? process.env.FOCUS_APP : undefined;
 
 function open(instructions: string, delegate: boolean, speakFirst: boolean) {
   const t0 = performance.now();
@@ -31,12 +35,14 @@ function open(instructions: string, delegate: boolean, speakFirst: boolean) {
   const log: { t: number; type: string }[] = [];
   const audio: Uint8Array[] = [];
   let said = "";
+  let heard = "";
+  let turns = 0;
   let raw = (_e: { type: string }) => {};
   const ws = new WebSocket(HOUSE_VOICE_URL, {
     headers: { Authorization: `Bearer ${key}` },
   } as unknown as string[]);
   const delegated: string[] = [];
-  const setup = { instructions, voice: "longanqian_v3.1", language: "pt-BR", delegate, speakFirst };
+  const setup = { instructions, voice: "longanqian_v3.1", language: "pt-BR", delegate, speakFirst, pointer };
   // As the server does it (`warmModel`): all of the opening at once. `ONE_BY_ONE=1`: each step after the last's answer.
   const begun = !process.env.ONE_BY_ONE;
   const upstream = (e: object) => {
@@ -48,8 +54,14 @@ function open(instructions: string, delegate: boolean, speakFirst: boolean) {
     setup,
     {
       upstream,
+      finalInput: () => mark("final"),
       event: (e) => {
         if (e.type === "session.started") mark("started");
+        if (e.type === "session.speech.started") turns++;
+        if (e.type === "session.input_transcript.delta" && e.delta?.trim()) {
+          heard = e.delta.trim();
+          mark("transcript");
+        }
         if (e.type === "session.output_transcript.delta") said += e.delta ?? "";
         if (e.type === "session.delegation.created" && e.delegation) {
           mark("delegated");
@@ -93,9 +105,12 @@ function open(instructions: string, delegate: boolean, speakFirst: boolean) {
     audio,
     delegated,
     said: () => said,
+    readiness: (end: number) => desktopReadiness(end, at, heard, turns, focus),
     reset: () => {
       for (const k of Object.keys(at)) if (k !== "started" && k !== "socket") delete at[k];
       said = "";
+      heard = "";
+      turns = 0;
       audio.length = 0;
       log.length = 0;
       delegated.length = 0;
@@ -155,7 +170,14 @@ console.log(
     turn:
       turn ??
       (
-        houseSessionUpdate({ instructions: "", voice: "", language: null, delegate: false, speakFirst: false }) as {
+        houseSessionUpdate({
+          instructions: "",
+          voice: "",
+          language: null,
+          delegate: true,
+          speakFirst: true,
+          pointer,
+        }) as {
           session: { audio: { input: { turn_detection: object } } };
         }
       ).session.audio.input.turn_detection,
@@ -164,37 +186,34 @@ console.log(
 await c.until("done", 20_000);
 await sleep(2500);
 
-/** The microphone, 40 ms at a time in real time, silence between questions. */
-const silence = new Uint8Array(CHUNK);
+if (focus) c.s.command({ type: "session.thinking.append", content: voiceScreenNote({ app: focus }) }, "user");
+const silence = new Uint8Array(frame.bytes);
 const only = process.env.ONLY?.split(",");
 for (const file of readdirSync(dir)
   .filter((f) => f.endsWith(".pcm") && (!only || only.includes(f.slice(0, -4))))
   .sort()) {
   c.reset();
-  let pcm = new Uint8Array(readFileSync(`${dir}/${file}`));
-  // The end of the speech is its last loud sample, not the file's end.
-  const v = new Int16Array(pcm.buffer, pcm.byteOffset, pcm.byteLength >> 1);
-  let last = v.length - 1;
-  while (last > 0 && Math.abs(v[last] ?? 0) < 500) last--;
-  pcm = pcm.slice(0, (last + 1) * 2);
-  let next = performance.now();
-  let end = 0;
-  for (let i = 0; i < 400; i++) {
-    const at = i * CHUNK;
-    if (at < pcm.length) {
-      const buf = new Uint8Array(CHUNK);
-      buf.set(pcm.subarray(at, at + CHUNK));
-      c.s.audioIn(buf);
-      if (at + CHUNK >= pcm.length) end = performance.now();
-    } else c.s.audioIn(silence);
-    if (end && c.at.done) break;
-    next += 40;
-    await sleep(Math.max(0, next - performance.now()));
+  const sample = microphoneSample(readFileSync(`${dir}/${file}`), frame);
+  const started = performance.now();
+  const end = started + sample.endMs;
+  for (let index = 0; index < sample.frames + 16000 / frame.ms; index++) {
+    await sleep(Math.max(0, started + (index + 1) * frame.ms - performance.now()));
+    c.s.audioIn(index < sample.frames ? sample.read(index) : silence);
+    if (
+      index + 1 >= sample.frames &&
+      c.at.done &&
+      (!pointer || c.at.transcript || performance.now() - c.at.done >= 1200)
+    )
+      break;
   }
   console.log(
     JSON.stringify({
       q: file.slice(0, -4),
+      frameMs: frame.ms,
       stopped: ms(c.at.stopped, end),
+      transcript: ms(c.at.transcript, end),
+      stopToTranscript: ms(c.at.transcript, c.at.stopped),
+      ...(pointer && c.readiness(end)),
       created: ms(c.at.created, end),
       firstAudio: ms(c.at.audio, end),
       args: ms(c.at.args, end),
@@ -207,14 +226,31 @@ for (const file of readdirSync(dir)
     const id = c.delegated[0];
     c.reset();
     const t = performance.now();
-    c.s.command({ type: "session.commentary.append", delegation_id: id, content: "São 12 tarefas abertas." });
-    await c.until("done", 15_000);
-    console.log(JSON.stringify({ resultToFirstAudio: ms(c.at.audio, t), said: c.said().trim() }));
+    if (desktopSubmission) c.s.desktopSubmitted(id);
+    else
+      c.s.command({
+        type: "session.commentary.append",
+        delegation_id: id,
+        content: pointer ? "Simulação de teste. Nenhuma ação foi executada." : "São 12 tarefas abertas.",
+      });
+    while (!c.at.done && performance.now() - t < 15_000) {
+      c.s.audioIn(silence);
+      await sleep(frame.ms);
+    }
+    console.log(
+      JSON.stringify({
+        ...(desktopSubmission && { silent: !c.at.created && !c.at.audio && !c.said().trim() }),
+        resultToResponse: ms(c.at.created, t),
+        resultToFirstAudio: ms(c.at.audio, t),
+        resultToDone: ms(c.at.done, t),
+        said: c.said().trim(),
+      }),
+    );
   }
   // The playback would take this long: the person doesn't talk over it.
-  for (let i = 0; i < 75; i++) {
+  for (let index = 0; index * frame.ms < 3000; index++) {
     c.s.audioIn(silence);
-    await sleep(40);
+    await sleep(frame.ms);
   }
 }
 console.log(JSON.stringify({ usd: c.s.cost().costNanoUsd / 1e9 }));

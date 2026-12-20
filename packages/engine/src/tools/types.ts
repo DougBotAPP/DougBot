@@ -36,6 +36,8 @@ export interface ToolContext {
   replyInThread?: boolean;
   /** The model's id of this tool call (set by the gateway): live output events refer to it. */
   toolUseId?: string;
+  controlLookup?: { machineId: string; button?: string; scroll?: boolean };
+  directVoiceCommand?: boolean;
   /** Aborted when a person cancels the run: long tools (running code) stop early. */
   signal?: AbortSignal;
   /**
@@ -290,6 +292,7 @@ export interface ToolListing {
 /** Supplies tools for a run. The gateway filters them by the agent's scopes. */
 export interface ToolSource {
   readonly name: string;
+  readonly personalApps?: true;
   tools(ctx: ToolContext, listing?: ToolListing): Promise<ToolDefinition[]>;
   /**
    * A call named none of the run's tools, by one of `names`: a source that may be missing it for now (a connection

@@ -27,12 +27,14 @@ export function inView(point: Point, panel: Size, viewport: Size): Point {
   return { x: fit(point.x, viewport.width - panel.width), y: fit(point.y, viewport.height - panel.height) };
 }
 
-export function placePanel(targets: ScreenHitRect[], panel: Size, viewport: Size): Point {
+export function placePanel(targets: ScreenHitRect[], panel: Size, viewport: Size, preferred?: Point): Point {
   const anchor = targets.at(-1);
-  if (!anchor) return inView({ x: (viewport.width - panel.width) / 2, y: viewport.height * 0.22 }, panel, viewport);
+  if (!anchor)
+    return inView(preferred ?? { x: (viewport.width - panel.width) / 2, y: viewport.height * 0.22 }, panel, viewport);
   const centerX = anchor.x + (anchor.width - panel.width) / 2;
   const centerY = anchor.y + (anchor.height - panel.height) / 2;
   const choices = [
+    ...(preferred ? [preferred] : []),
     { x: centerX, y: anchor.y + anchor.height + GAP },
     { x: centerX, y: anchor.y - panel.height - GAP },
     { x: anchor.x + anchor.width + GAP, y: centerY },
