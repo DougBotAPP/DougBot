@@ -1,4 +1,4 @@
-import { and, type Database, eq, inArray, isNull, schema } from "@dougbot/db";
+import { and, type Database, eq, gt, inArray, isNull, schema } from "@dougbot/db";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { openSecret, sealSecret } from "../crypto";
 import { ValidationError } from "../errors";
@@ -6,7 +6,7 @@ import { oneLine } from "../mail/text";
 import { assertPublicHttpsUrl, outboundFetch, type ResolveHost } from "../net-guard";
 import type { ConnectorDeps } from "./connections";
 
-const { oauthClients, connectorConnections } = schema;
+const { oauthClients, oauthStates, connectorConnections } = schema;
 
 /**
  * MCP-native OAuth (MCP authorization spec): discovery from the server's
@@ -251,7 +251,8 @@ export function oauthScope(meta: AuthServerMetadata, scopes: string[]): string |
  * Only a registration made for this redirect URI and under this instance's name counts: a server sends the code
  * back only to a redirect URI it registered (one made before this server's address changed is refused), and shows
  * the name on its consent screen. Another one still in use stays as it is, for the connections that renew with it;
- * one nobody uses is replaced in place.
+ * one nobody uses is replaced in place, unless an authorization started with it can still come back (`oauth_states`):
+ * its code is good only for the client that asked, so that row steps aside and the new registration gets its own.
  */
 export async function ensureOAuthClient(
   deps: McpOAuthDeps,
@@ -286,8 +287,28 @@ export async function ensureOAuthClient(
   const ours = (r: OAuthClientRow) => r.redirectUri === input.redirectUri && r.clientName === name;
   const current = rows.find(ours);
   if (current && used.has(current.id)) return current;
+  // Used or not: one just claimed is still exchanging its code.
+  const open = rows.length
+    ? new Set(
+        (
+          await deps.db
+            .select({ id: oauthStates.oauthClientId })
+            .from(oauthStates)
+            .where(
+              and(
+                inArray(
+                  oauthStates.oauthClientId,
+                  rows.map((r) => r.id),
+                ),
+                gt(oauthStates.expiresAt, deps.now?.() ?? new Date()),
+              ),
+            )
+        ).map((r) => r.id),
+      )
+    : new Set<string | null>();
+  const replaceable = (r: OAuthClientRow) => !used.has(r.id) && !open.has(r.id);
   // The row a new registration goes in: ours, else one nobody renews with (registered for another address or name).
-  const existing = current ?? rows.find((r) => !used.has(r.id));
+  const existing = current && replaceable(current) ? current : rows.find(replaceable);
   const methods = meta.code_challenge_methods_supported;
   if (methods && !methods.includes("S256")) return null;
   // A server that takes a Client ID Metadata Document and that this server's admin listed (`MCP_CIMD_ISSUERS`): our
@@ -350,6 +371,10 @@ export async function ensureOAuthClient(
   const wrapper = deps.keyWrappers[0];
   if (!wrapper) throw new Error("no key wrapper");
   const sealed = body.client_secret ? await sealSecret(wrapper, body.client_secret, clientAad(orgId, id)) : null;
+  // Ours with an authorization still open gives up its name, the only thing that makes it the one to reuse.
+  if (current && current.id !== existing?.id) {
+    await deps.db.update(oauthClients).set({ clientName: null }).where(eq(oauthClients.id, current.id));
+  }
   if (existing) {
     const [updated] = await deps.db
       .update(oauthClients)
