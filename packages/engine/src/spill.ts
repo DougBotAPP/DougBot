@@ -1,8 +1,8 @@
 import type { PlanUsage } from "@dougbot/adapters";
-import { and, type Executor, eq, inArray, isNull, ne, or, schema, sql } from "@dougbot/db";
+import { type AccountRunOrigin, and, type Executor, eq, inArray, isNull, ne, or, schema, sql } from "@dougbot/db";
 import { isAutoModel } from "@dougbot/providers";
 import { autoPlanModel, claudeCodeModel, NEXT_ACCOUNT_KINDS, planOf } from "@dougbot/providers/plans";
-import { policyViolation, usedPercentOf } from "./account-policy";
+import { ceilingWindow, policyViolation, usedPercentOf } from "./account-policy";
 import type { Agent } from "./agents";
 import { effectiveFallbackMode } from "./brains/fallback-chain";
 import {
@@ -172,6 +172,7 @@ export async function nextAccountPlan(
   tried: readonly string[],
   options: {
     room?: (usage: PlanUsage | null, accountId: string) => boolean;
+    origin?: AccountRunOrigin;
     forPerson?: string | null;
     own?: string;
   } = {},
@@ -230,22 +231,20 @@ export async function nextAccountPlan(
     const usage = (r.usage as PlanUsage | null) ?? null;
     const model = isAutoModel(plan.model) ? autoPlanModel(undefined, plan.model, usage) : plan.model;
     const why = computerBrainUnavailable(plan.kind, machineId, status, now, account, true, usage, model);
+    const violation = policyViolation(
+      r,
+      { agentId: agent.id, origin: options.origin, model },
+      usedPercentOf(usage, now, plan.kind, model),
+    );
+    if (violation && violation !== "ceiling") continue;
+    const ceiling = ceilingWindow(usage, r.policy?.maxWindowPercent, now, plan.kind, model);
     const limited = why?.code === "plan_limit";
-    if (limited || tried.includes(r.id)) {
+    if (limited || ceiling || tried.includes(r.id)) {
       if (!chain.some((c) => sameSeat(c, r))) chain.push(r);
-      const at = Date.parse(why?.resetsAt ?? "");
-      if (limited && at > now && (earliest === null || at < earliest)) earliest = at;
+      const at = Math.max(Date.parse(why?.resetsAt ?? "") || 0, Date.parse(ceiling?.resetsAt ?? "") || 0);
+      if ((!ceiling || ceiling.resetsAt) && at > now && (earliest === null || at < earliest)) earliest = at;
     }
-    if (why || tried.includes(r.id) || triedRows.some((t) => sameSeat(t, r))) continue;
-    if (
-      policyViolation(
-        r,
-        { agentId: agent.id, model: model ?? plan.model },
-        usedPercentOf(usage, now, plan.kind, model ?? plan.model),
-      ) !== null
-    ) {
-      continue;
-    }
+    if (why || violation || tried.includes(r.id) || triedRows.some((t) => sameSeat(t, r))) continue;
     if (providerFailureHeld(accountFailureKey(machineId, plan.kind, r.id), now)) continue;
     if (options.room && !options.room(usage, r.id)) continue;
     const { unavailable: _, usage: _usage, ...rest } = plan;
@@ -278,6 +277,7 @@ export interface AccountReturn {
   label: string;
   /** A coding plan's provider (OpenCode Go, Z.ai…), when the account is one. */
   provider?: string;
+  ceiling?: { percent: number; window: string };
   /** At its limit now (this process's cache or its stored reading, `planLimitOf`). */
   limited: boolean;
   /** When the limit resets, when known and ahead; null otherwise. */
@@ -306,6 +306,8 @@ export async function accountReturns(
       label: machineAccounts.label,
       provider: machineAccounts.provider,
       usage: machineAccounts.usage,
+      policy: machineAccounts.policy,
+      standInModel: machineAccounts.standInModel,
     })
     .from(machineAccounts)
     .where(
@@ -321,15 +323,22 @@ export async function accountReturns(
     const r = byId.get(id);
     if (!r) return [];
     const kind = r.kind as BrainKind;
-    const limit = planLimitOf(machineId, kind, r.id, (r.usage as PlanUsage | null) ?? null, now, models[r.id]);
+    const model = r.id in models ? models[r.id] : r.standInModel;
+    const limit = planLimitOf(machineId, kind, r.id, r.usage, now, model);
+    const ceiling = ceilingWindow(r.usage, r.policy?.maxWindowPercent, now, kind, model);
+    const capReset = ceiling?.resetsAt ? Date.parse(ceiling.resetsAt) : null;
+    const until = ceiling && capReset === null ? null : Math.max(limit?.until ?? 0, capReset ?? 0);
     return [
       {
         accountId: r.id,
         kind,
         label: r.label,
         ...(r.provider ? { provider: r.provider } : {}),
-        limited: limit !== null,
-        resetsAt: limit?.until && limit.until > now ? new Date(limit.until).toISOString() : null,
+        limited: limit !== null || !!ceiling,
+        ...(ceiling && r.policy?.maxWindowPercent && (!limit?.until || limit.until <= (capReset ?? 0))
+          ? { ceiling: { percent: r.policy.maxWindowPercent, window: ceiling.kind } }
+          : {}),
+        resetsAt: until && until > now ? new Date(until).toISOString() : null,
       },
     ];
   });

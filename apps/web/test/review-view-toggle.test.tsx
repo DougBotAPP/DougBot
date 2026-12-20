@@ -5,7 +5,7 @@ setupDom();
 
 import type { ApiClient, VideoReviewSummary } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, ENG_ID, ORG_ID, seedLegacyState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 /* The review list, as a list or as big icons (like Finder); the choice is kept for next time. */
@@ -31,7 +31,7 @@ const summary = (): VideoReviewSummary =>
   }) as unknown as VideoReviewSummary;
 
 const go = async () => {
-  const api = createFakeApi(seedState()) as ApiClient;
+  const api = createFakeApi(seedLegacyState()) as ApiClient;
   api.videoReviews = { ...api.videoReviews, list: async () => ({ reviews: [summary()] }) } as ApiClient["videoReviews"];
   await renderApp(`/org/${ORG_ID}/review?view=list`, { api });
   await settle(10);

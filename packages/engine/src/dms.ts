@@ -31,8 +31,11 @@ export type DmTarget = { userId: string } | { agentId: string };
  * extension's side panel keeps a conversation of its own with each agent, its sessions and history apart from the one
  * the apps open. Its DM key carries `CHROME_DM_PART`; the apps never list it, the panel lists only it.
  */
-export type DmSurface = "chrome";
-export const DM_SURFACES = ["chrome"] as const;
+export const DM_SURFACES = ["chrome", "desktop"] as const;
+export type DmSurface = (typeof DM_SURFACES)[number];
+const TAB_PART = "|x:tab:";
+const agentKey = (userId: string, agentId: string, surface?: DmSurface) =>
+  keyOf([`u:${userId}`, `a:${agentId}`, ...(surface ? [`x:${surface}`] : [])]);
 export const CHROME_DM_PART = "x:chrome";
 
 /** True for the key of a person's conversation with an agent in the browser extension. */
@@ -129,7 +132,7 @@ export async function openDm(
   actorId: string,
   orgId: string,
   target: DmTarget,
-  options: { pubsub?: PubSub; surface?: DmSurface } = {},
+  options: { pubsub?: PubSub; surface?: DmSurface; tabId?: string } = {},
 ) {
   const membership = await requirePermission(db, actorId, orgId, "post");
   let other: string;
@@ -150,12 +153,11 @@ export async function openDm(
       blockedAgent = agent;
     other = `a:${target.agentId}`;
   }
-  // A person's DMs are the same everywhere; an agent's has its own conversation in the browser extension.
-  const dmKey = keyOf([
-    `u:${actorId}`,
-    other,
-    ...(options.surface === "chrome" && "agentId" in target ? [CHROME_DM_PART] : []),
-  ]);
+  // A tab gets a durable channel so posting, steering, streaming and CLI resume all use the same address.
+  const dmKey =
+    "agentId" in target
+      ? agentKey(actorId, target.agentId, options.surface) + (options.tabId ? TAB_PART + options.tabId : "")
+      : keyOf([`u:${actorId}`, other]);
   const existing = async () =>
     (
       await db
@@ -259,9 +261,31 @@ export async function openPersonAgentDm(db: Executor, orgId: string, userId: str
 /** The DM key of a conversation between a person and an agent. */
 export const personAgentDmKey = (userId: string, agentId: string) => keyOf([`u:${userId}`, `a:${agentId}`]);
 
-/** Either of a person's conversations with an agent: the apps' one or the browser extension's (`CHROME_DM_PART`). */
-export const isPersonAgentDmKey = (dmKey: string | null | undefined, userId: string, agentId: string) =>
-  dmKey === personAgentDmKey(userId, agentId) || dmKey === keyOf([`u:${userId}`, `a:${agentId}`, CHROME_DM_PART]);
+export const isPersonAgentDmKey = (dmKey: string | null | undefined, userId: string, agentId: string) => {
+  const base = dmKey?.split(TAB_PART)[0];
+  return (
+    base === personAgentDmKey(userId, agentId) ||
+    DM_SURFACES.some((surface) => base === agentKey(userId, agentId, surface))
+  );
+};
+
+/** The tab directory never changes which tab is in front. Include the original DM for its first title. */
+export async function dmTabs(db: Database, userId: string, orgId: string, agentId: string, surface?: DmSurface) {
+  await requirePermission(db, userId, orgId, "read");
+  const base = agentKey(userId, agentId, surface);
+  const rows = await db.execute(sql`
+    select c.id, c.created_at as "startedAt", n.title as name, left(m.body, 80) as title, m.id is not null as used
+    from channels c join channel_members cm on cm.channel_id=c.id and cm.user_id=${userId}
+    left join conversation_session_names n on n.org_id=c.org_id and n.channel_id=c.id and n.tab='first'
+    left join lateral (select id, body from messages where org_id=c.org_id and channel_id=c.id
+      and thread_id is null and deleted_at is null and author_type='person' order by created_at,id limit 1) m on true
+    where c.org_id=${orgId}::uuid and c.kind='dm' and c.archived_at is null
+      and (c.dm_key=${base} or starts_with(c.dm_key,${base + TAB_PART}))
+    order by c.created_at desc`);
+  return rowsOf<{ id: string; startedAt: Date | string; name: string | null; title: string | null; used: boolean }>(
+    rows,
+  ).map((row) => ({ ...row, startedAt: new Date(row.startedAt).toISOString() }));
+}
 
 /** The DM key of a conversation between two agents (`ask_agent`, ADR 0034): no person in it. */
 export const agentDmKey = (a: string, b: string) => keyOf([`a:${a}`, `a:${b}`]);
@@ -389,9 +413,10 @@ export async function listDms(
   await requirePermission(db, actorId, orgId, "read");
   // The browser extension lists its own conversations with agents and every DM with a person; the apps never list the
   // extension's (addendum 2026-12-18 of doug-0078).
-  const chrome = sql`coalesce(${channels.dmKey}, '') like ${`%|${CHROME_DM_PART}`}`;
-  const withAgent = sql`coalesce(${channels.dmKey}, '') like '%a:%'`;
-  const here = surface === "chrome" ? sql`(${chrome} or not ${withAgent})` : sql`not ${chrome}`;
+  const key = sql`coalesce(${channels.dmKey}, '')`;
+  const here = surface
+    ? sql`(${key} like ${`%|x:${surface}`} or ${key} not like '%a:%')`
+    : sql`${key} not like '%|x:%'`;
   const mine = await db
     .select({ id: channels.id, createdAt: channels.createdAt, createdByUserId: channels.createdByUserId })
     .from(channels)

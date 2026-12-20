@@ -236,7 +236,7 @@ export interface MediaProxy {
 export interface ZimMediaProxy {
   get(orgId: string): Promise<MediaProxy>;
   /** 402 `no_credit`, 409 `none_available` as `ZimMediaError`s. Idempotent. */
-  on(orgId: string): Promise<MediaProxy>;
+  on(orgId: string, monthlyCredits?: number): Promise<MediaProxy>;
   off(orgId: string): Promise<MediaProxy>;
   replace(orgId: string, reason?: "blocked" | "unreachable"): Promise<MediaProxy>;
 }
@@ -537,7 +537,7 @@ export function createZimMediaOver(
     },
     proxy: {
       get: (orgId) => json("GET", `${org(orgId)}/proxy`),
-      on: (orgId) => json("PUT", `${org(orgId)}/proxy`, {}),
+      on: (orgId, monthlyCredits) => json("PUT", `${org(orgId)}/proxy`, { monthlyCredits }),
       off: (orgId) => json("DELETE", `${org(orgId)}/proxy`),
       replace: (orgId, reason) => json("POST", `${org(orgId)}/proxy/replace`, reason ? { reason } : {}),
     },

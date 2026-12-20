@@ -159,7 +159,9 @@ export function createStreamSockets(deps: { db: Database; auth: Auth; config: Co
         });
       }
       // A browser card's view of the screen (ADR 0058 §7) only watches, so it never takes a mode change either.
+      // `wake=1` with `preview=1` keeps watch-only/yield rules while starting a stopped desktop (agent call screen).
       const preview = request.kind === "desktop" && q.get("preview") === "1";
+      const wake = preview && q.get("wake") === "1";
       if (preview && request.mode !== "watch") return new Response("A preview only watches", { status: 400 });
       const switches = !preview && request.kind === "desktop" && q.get("switch") === "1";
       const data: ViewerSocketData = {
@@ -172,6 +174,7 @@ export function createStreamSockets(deps: { db: Database; auth: Auth; config: Co
           sessionToken: user.sessionToken,
           ...(switches ? { switches } : {}),
           ...(preview ? { preview } : {}),
+          ...(wake ? { wake } : {}),
           ...(request.kind === "phone" && q.get("text") === "1" ? { text: true } : {}),
           ...(request.kind !== "phone" && q.get("seat") === SHARED_SEAT ? { shared: true } : {}),
         },

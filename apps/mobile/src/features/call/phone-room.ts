@@ -1,10 +1,10 @@
-import type { ApiClient, LiveRoomLine, LiveVoiceRoom, RealtimeConnection } from "@dougbot/client";
+import type { ApiClient, LiveCallStageWork, LiveRoomLine, LiveVoiceRoom, RealtimeConnection } from "@dougbot/client";
 import type { FloorAgent } from "@dougbot/client/lib/live-floor";
 import { LiveHost, type Who, whoOf } from "@dougbot/client/lib/live-host";
 import { type MediaStream, type MediaStreamTrack, mediaDevices, RTCPeerConnection } from "react-native-webrtc";
 import { callActive } from "./active";
 import { PhoneLeg } from "./leg";
-import { levelsFromStats, TALKING_LEVEL } from "./logic";
+import { applyRoomScreenEvent, applyRoomStageEvent, levelsFromStats, TALKING_LEVEL } from "./logic";
 import { type CallRoute, setCallRoute, startCallAudio, stopCallAudio } from "./route";
 
 /**
@@ -191,6 +191,24 @@ export class PhoneRoom {
     return next;
   }
 
+  /** Turns an agent's shared computer screen on or off for everyone in the room. */
+  async setAgentScreen(agentId: string, on: boolean) {
+    const room = this.state.room;
+    if (!room) return null;
+    const next = await this.o.api.liveVoice.setRoomScreen(this.o.orgId, room.id, agentId, on);
+    await this.applyRoom(next);
+    return next;
+  }
+
+  /** Clears the live file currently staged on the call. */
+  async clearStage() {
+    const room = this.state.room;
+    if (!room) return null;
+    const next = await this.o.api.liveVoice.clearRoomStage(this.o.orgId, room.id);
+    await this.applyRoom(next);
+    return next;
+  }
+
   /** Leaves; the others go on (the host's place passes to the next person). */
   async leave() {
     const room = this.state.room;
@@ -259,6 +277,13 @@ export class PhoneRoom {
         this.line(line);
       }
     if (e.type === "live.working") this.set({ working: { ...this.state.working, [String(e.agentId)]: Boolean(e.on) } });
+    if (e.type === "live.screen") {
+      this.set({ room: applyRoomScreenEvent(room, String(e.agentId), Boolean(e.on)) });
+    }
+    if (e.type === "live.stage") {
+      const work = (e.work as LiveCallStageWork | null | undefined) ?? null;
+      this.set({ room: applyRoomStageEvent(room, work) });
+    }
     if (e.type === "live.answer" && this.isHost)
       this.host?.answerArrived({
         agentId: String(e.agentId),

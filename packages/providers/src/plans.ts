@@ -604,6 +604,9 @@ export const SHARED_SIGN_INS: Readonly<Record<"claude_code" | "codex" | "antigra
  */
 export const NEXT_ACCOUNT_KINDS: readonly string[] = ["claude_code", "codex"];
 
+/** Explicit order across all of one person's computers and providers, primary included. */
+export const STAND_IN_ORDER_MAX = 12;
+
 /** Whether a new sign-in of an account (its CLI's kind, and a coding plan's `provider`) is made for all agents. */
 export const sharedSignIn = (kind: string, provider?: string | null) =>
   isPlanId(provider)

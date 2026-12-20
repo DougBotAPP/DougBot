@@ -442,6 +442,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "whatsapp_chats" ADD COLUMN IF NOT EXISTS "member_user_id" text`,
   // The team talks with the Doug on a number (docs/adr/doug-0043-doug-on-whatsapp.md).
   `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "team_doug" boolean NOT NULL DEFAULT false`,
+  // Agents write first from a number when a person asks (docs/adr/doug-0004-whatsapp-bridge.md, addendum 2026-12-20).
+  `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "agents_start_chats" boolean NOT NULL DEFAULT true`,
   // The agent's voice notes (docs/adr/doug-0004-whatsapp-bridge.md, addendum 2026-11-15).
   `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "agent_voice_notes" boolean NOT NULL DEFAULT true`,
   `ALTER TABLE "whatsapp_accounts" ADD COLUMN IF NOT EXISTS "agent_voice" text`,
@@ -597,6 +599,15 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "live_voice_sessions" ADD COLUMN IF NOT EXISTS "credits" integer NOT NULL DEFAULT 0`,
   // Gemini Live (docs/adr/doug-0157-gemini-live-voice.md): each agent's voice of it.
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "gemini_voice" text`,
+  // Call screen sharing and live-file stage (ADR doug-0006): which agents share their desktop and which live file sits
+  // on the call's stage, in rooms and 1:1 agent calls.
+  `ALTER TABLE "live_voice_rooms" ADD COLUMN IF NOT EXISTS "screen_agent_ids" jsonb NOT NULL DEFAULT '[]'::jsonb`,
+  `ALTER TABLE "live_voice_rooms" ADD COLUMN IF NOT EXISTS "stage_agent_id" uuid`,
+  `ALTER TABLE "live_voice_rooms" ADD COLUMN IF NOT EXISTS "stage_file_id" uuid`,
+  `ALTER TABLE "live_voice_rooms" ADD COLUMN IF NOT EXISTS "stage_kind" text`,
+  `ALTER TABLE "live_voice_sessions" ADD COLUMN IF NOT EXISTS "screen_on" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "live_voice_sessions" ADD COLUMN IF NOT EXISTS "stage_file_id" uuid`,
+  `ALTER TABLE "live_voice_sessions" ADD COLUMN IF NOT EXISTS "stage_kind" text`,
   // Videos agents send for the team's review, their versions and the notes on them (docs/adr/doug-0007-video-review.md).
   `CREATE TABLE IF NOT EXISTS "video_reviews" (
     "id" uuid PRIMARY KEY,
@@ -614,6 +625,13 @@ export const EXTRA_COLUMNS = [
     "updated_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
   `CREATE INDEX IF NOT EXISTS "video_reviews_org_id_status_updated_at_index" ON "video_reviews" ("org_id", "status", "updated_at")`,
+  `CREATE TABLE IF NOT EXISTS "video_review_dismissals" (
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "user_id" text NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "review_id" uuid NOT NULL REFERENCES "video_reviews"("id") ON DELETE CASCADE,
+    "version" integer NOT NULL,
+    PRIMARY KEY ("org_id", "user_id", "review_id", "version")
+  )`,
   `CREATE TABLE IF NOT EXISTS "video_review_versions" (
     "id" uuid PRIMARY KEY,
     "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,

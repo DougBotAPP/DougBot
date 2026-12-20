@@ -12,6 +12,7 @@
 import type { Agent, Channel, DirectMessage, Member, SidebarFolder } from "@dougbot/client";
 import {
   RECENT_PREFETCH,
+  reviewFeedRows,
   runningAgents,
   useAgentGroups,
   useAgentStatuses,
@@ -28,6 +29,7 @@ import {
 } from "@dougbot/client";
 import { canTalk, hiddenAgentIds } from "@dougbot/client/lib/audience";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
+import { simpleModeOf } from "@dougbot/client/lib/chat-look";
 import { formatTime } from "@dougbot/client/lib/format";
 import { GROUP_MARK } from "@dougbot/client/lib/group-faces";
 import {
@@ -236,7 +238,7 @@ export function LabSidebar() {
   const drawer = useNavDrawer();
   const compact = useMediaQuery(COMPACT_QUERY);
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
-  useSpecularPointer(!compact && !inDesktopApp());
+  useSpecularPointer(!compact && !inDesktopApp() && !simpleModeOf(org.chatPrefs));
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<Kind>("all");
   // The search is a glyph at the tabs' end until asked for, then a field in the tabs' place (the owner, 8 December
@@ -2008,7 +2010,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   const localAppsWords = useLocalAppsWords();
   const marketplaceWords = useMarketplaceWords();
   // Revisão holds materials and decisions (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-27): its dot is both.
-  const inReview = (reviews.data ?? []).filter((r) => r.status === "in_review").length;
+  const inReview = reviewFeedRows(reviews.data ?? [], me.user.id, "all", false).length;
   const decisions = useDecisionsCount() ?? 0;
   const reviewWaits = [
     inReview > 0 ? t("lab.review.waitingMaterials", { count: inReview }) : "",
@@ -2028,14 +2030,15 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   const mainGroupRef = useRef<HTMLDivElement>(null);
   const endGroupRef = useRef<HTMLDivElement>(null);
   const railSelector = '.lab-rail__button[data-status="active"], .lab-rail__button[aria-expanded="true"]';
-  const mainLens = useSlidingIndicator(mainGroupRef, railSelector, "y", !inline && !compact, [
+  const animateRail = !inline && !compact && !simpleModeOf(org.chatPrefs);
+  const mainLens = useSlidingIndicator(mainGroupRef, railSelector, "y", animateRail, [
     hiddenTools.length,
     portalOn,
     homeWidgetsOn,
     whatsappHere,
     railChoice?.join(),
   ]);
-  const endLens = useSlidingIndicator(endGroupRef, railSelector, "y", !inline && !compact, [unread]);
+  const endLens = useSlidingIndicator(endGroupRef, railSelector, "y", animateRail, [unread]);
   if (!inline && compact) return null;
 
   const page = (id: string, to: string, icon: IconName, label: string, count?: number): RailPage[] =>
@@ -2080,8 +2083,10 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
     { id: "usage", to: "/org/$orgId/settings/usage", icon: "chart", label: t("lab.usage") },
     ...page("calendar", "/org/$orgId/calendar", "calendar", t("shell.calendar")),
     // Reuniões (docs/adr/doug-0127-meetings-hub.md): the agenda and transcripts of the calls, beside the calendar.
-    ...page("calendar", "/org/$orgId/meetings", "video", "Reuniões").map((p) => ({ ...p, id: "meetings" })),
-    ...page("dashboards", "/org/$orgId/dashboards", "chart", t("shell.dashboards")),
+    ...page("calendar", "/org/$orgId/meetings", "video", t("meetings.hub.title")).map((p) => ({
+      ...p,
+      id: "meetings",
+    })),
     ...(localAppsOn ? page("localApps", "/org/$orgId/apps", "layers", localAppsWords.title) : []),
     ...(homeWidgetsOn ? page("widgets", "/org/$orgId/widgets", "grid", t("widgets.tab")) : []),
     ...(mediaOn ? page("media", "/org/$orgId/media", "image", t("shell.media")) : []),
@@ -2094,8 +2099,8 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   return (
     <nav ref={railRef} className={cx("lab-rail", inline && "lab-rail--inline")} aria-label={t("lab.pages")}>
       {!inline && <RailLabel rail={railRef} />}
-      <div ref={mainGroupRef} className="lab-rail__group" data-has-lens={(!inline && mainLens.active) || undefined}>
-        {!inline && <RailLens lens={mainLens} />}
+      <div ref={mainGroupRef} className="lab-rail__group" data-has-lens={(animateRail && mainLens.active) || undefined}>
+        {animateRail && <RailLens lens={mainLens} />}
         {pages.map((p) => (
           <Link
             key={p.id}
@@ -2163,9 +2168,9 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
       <div
         ref={endGroupRef}
         className="lab-rail__group lab-rail__end"
-        data-has-lens={(!inline && endLens.active) || undefined}
+        data-has-lens={(animateRail && endLens.active) || undefined}
       >
-        {!inline && <RailLens lens={endLens} />}
+        {animateRail && <RailLens lens={endLens} />}
         {/* From the top: the usage of every AI connected (one icon, its card on hover), Configurações, the notifications, the face (the owner, 27
             November 2026). */}
         <RailUsage inline={inline} />

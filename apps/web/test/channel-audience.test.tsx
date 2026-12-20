@@ -5,7 +5,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { NewChannelDialog } from "@/components/NewChannelDialog";
-import { ADMIN_ROLE_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
+import { ADMIN_ROLE_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedLegacyState, type seedState } from "./fake-api";
 import { fromHeader } from "./header-menu";
 import { renderApp, renderPage, screen, settle } from "./render";
 
@@ -13,7 +13,7 @@ afterEach(() => cleanup());
 
 const click = (el: Element) => act(async () => fireEvent.click(el));
 const go = async (channel: string) => {
-  const state = seedState();
+  const state = seedLegacyState();
   await renderApp(`/org/${ORG_ID}/c/${channel}`, { api: createFakeApi(state) });
   await settle(8);
   return state;
@@ -121,7 +121,7 @@ describe("a channel for departments or roles (ADR 0125)", () => {
 describe("a group conversation in a personal workspace (ADR 0159)", () => {
   /** The seeded workspace as a personal one; `alone`: Walter its only member. */
   const personal = (alone: boolean) => {
-    const state = seedState();
+    const state = seedLegacyState();
     const org = state.me?.organizations[0];
     if (org) org.mode = "personal";
     if (alone) state.members = state.members.filter((m) => m.userId === state.me?.user.id);

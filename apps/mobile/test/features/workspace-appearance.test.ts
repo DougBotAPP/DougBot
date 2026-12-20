@@ -62,3 +62,12 @@ describe("workspace appearance", () => {
     }
   });
 });
+
+test("tab search uses the workspace accent and the portal supplies its own outline strokes", () => {
+  const tab = readFileSync(join(import.meta.dir, "../../src/features/shell/TabScreen.tsx"), "utf8");
+  expect(tab).toContain("focusRim(scheme, simple, colors.accent)");
+  const glyph = readFileSync(join(import.meta.dir, "../../src/ui/TabGlyphSvg.tsx"), "utf8");
+  for (const path of ["roof", "outlineBody"]) {
+    expect(glyph).toContain(`d={TAB_GLYPH_GEOMETRY.portal.${path}} fill="none" stroke={color}`);
+  }
+});

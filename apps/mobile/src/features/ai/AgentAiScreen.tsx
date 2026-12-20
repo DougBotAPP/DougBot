@@ -31,6 +31,7 @@ import {
   GroupedList,
   GroupedRow,
   ProviderLogo,
+  SearchField,
   Text,
   useReducedMotion,
   useToast,
@@ -51,6 +52,8 @@ import {
   accountSaved,
   agentAccounts,
   agentChain,
+  MODEL_SEARCH_FROM,
+  matchesModelQuery,
   modelInput,
   modelRows,
   modelSections,
@@ -390,11 +393,14 @@ export function AgentModelScreen({ agentId, scope }: { agentId: string; scope?: 
   const g = agentGrammar(dir.agentById.get(agentId)?.name ?? "");
   const brain = useAgentBrain(orgId, agentId, true, false, scope);
   const { busy, save } = useSaveBrain(agentId, scope);
+  const [query, setQuery] = useState("");
   // Opened straight from a link too: the plans' lists come with it.
   useModels();
   const view = brain.data;
   const plan = view ? brainPlan(view) : undefined;
   const rows = view ? modelRows(t, view, plan) : [];
+  const searchable = rows.length > MODEL_SEARCH_FROM;
+  const shown = searchable && query.trim() ? rows.filter((r) => matchesModelQuery(r, query)) : rows;
   const freeHint = planFreeHint(t, plan);
   // A model without a maker of its own wears its plan's mark, else its brain's.
   const mark = (plan && view?.accounts.find((a) => a.id === view.account)?.provider) || (view?.brain ?? "");
@@ -405,6 +411,7 @@ export function AgentModelScreen({ agentId, scope }: { agentId: string; scope?: 
       <PushedHeader title={t("agentPage.work.brain.planModel")} solid={false} grouped />
       <ScrollView
         contentInsetAdjustmentBehavior="automatic"
+        keyboardShouldPersistTaps="handled"
         contentContainerStyle={[styles.in, { paddingBottom: insets.bottom + 24 }]}
       >
         {brain.isPending ? (
@@ -412,39 +419,57 @@ export function AgentModelScreen({ agentId, scope }: { agentId: string; scope?: 
         ) : !view || view.brain === "model" ? (
           <RetryLine onRetry={() => void brain.refetch()} />
         ) : (
-          modelSections(rows).map((s) => (
-            <Fragment key={s.maker ?? ""}>
-              {s.maker ? <GroupedHeader>{providerLabel(s.maker)}</GroupedHeader> : null}
-              <GroupedList>
-                {s.rows.map((r) => (
-                  <View key={r.value}>
-                    <GroupedRow
-                      label={r.label}
-                      {...(r.sub ? { sub: r.sub } : {})}
-                      {...(r.note ? { hint: { name: t("common.about", { label: r.label }), text: r.note } } : {})}
-                      {...(isAuto(r.value)
-                        ? { icon: "sparkle" as const }
-                        : { leading: <ProviderLogo id={r.maker ?? mark} size="sm" /> })}
-                      checked={r.checked}
-                      disabled={busy || !view.canEdit}
-                      onPress={() => {
-                        if (r.checked) return;
-                        const ai = aiChoiceOf(view);
-                        const done = t("agentPage.work.saved.brain", {
-                          ...g,
-                          brain: ai === "key" ? r.label : thinksWith(t, ai, r.label),
-                        });
-                        void save(modelInput(r.value, view), done);
-                      }}
-                    />
-                    {r.checked && fixed && !modelSetsEffort(view.brain, r.value) ? (
-                      <ModelEffort agentId={agentId} scope={scope} view={view} />
-                    ) : null}
-                  </View>
-                ))}
-              </GroupedList>
-            </Fragment>
-          ))
+          <>
+            {searchable ? (
+              <View style={styles.search}>
+                <SearchField
+                  value={query}
+                  onChangeText={setQuery}
+                  placeholder={t("brain.picker.search")}
+                  autoCorrect={false}
+                />
+              </View>
+            ) : null}
+            {shown.length === 0 ? (
+              <Text variant="footnote" tone="muted" style={styles.emptySearch}>
+                {t("channel.detailsEmpty", { q: query.trim() })}
+              </Text>
+            ) : (
+              modelSections(shown).map((s) => (
+                <Fragment key={s.maker ?? ""}>
+                  {s.maker ? <GroupedHeader>{providerLabel(s.maker)}</GroupedHeader> : null}
+                  <GroupedList>
+                    {s.rows.map((r) => (
+                      <View key={r.value}>
+                        <GroupedRow
+                          label={r.label}
+                          {...(r.sub ? { sub: r.sub } : {})}
+                          {...(r.note ? { hint: { name: t("common.about", { label: r.label }), text: r.note } } : {})}
+                          {...(isAuto(r.value)
+                            ? { icon: "sparkle" as const }
+                            : { leading: <ProviderLogo id={r.maker ?? mark} size="sm" /> })}
+                          checked={r.checked}
+                          disabled={busy || !view.canEdit}
+                          onPress={() => {
+                            if (r.checked) return;
+                            const ai = aiChoiceOf(view);
+                            const done = t("agentPage.work.saved.brain", {
+                              ...g,
+                              brain: ai === "key" ? r.label : thinksWith(t, ai, r.label),
+                            });
+                            void save(modelInput(r.value, view), done);
+                          }}
+                        />
+                        {r.checked && fixed && !modelSetsEffort(view.brain, r.value) ? (
+                          <ModelEffort agentId={agentId} scope={scope} view={view} />
+                        ) : null}
+                      </View>
+                    ))}
+                  </GroupedList>
+                </Fragment>
+              ))
+            )}
+          </>
         )}
         {view && freeHint ? <Note icon="info">{freeHint}</Note> : null}
       </ScrollView>
@@ -458,6 +483,8 @@ const styles = StyleSheet.create({
   hero: { alignItems: "center", gap: 10, paddingTop: 6, paddingBottom: 4 },
   center: { textAlign: "center" },
   loading: { marginTop: 16 },
+  search: { marginBottom: 12 },
+  emptySearch: { textAlign: "center", marginTop: 20 },
   meter: { paddingHorizontal: 14, paddingVertical: 12, gap: 10 },
   // A list without a header keeps a header's room above it.
   advanced: { marginTop: 20 },

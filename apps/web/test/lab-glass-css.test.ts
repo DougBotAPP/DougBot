@@ -26,7 +26,7 @@ describe("lab glassmorphic surface, clearance and motion", () => {
     expect(last(atRule(css, "@media (min-width: 601px)"), bubble, "--bubble-w")).toBe("var(--simple-bubble-width)");
   });
 
-  test("simple mode removes the glass layers and keeps the primary action and sent messages neutral", async () => {
+  test("simple mode removes the glass layers and keeps conversation surfaces neutral and reserves lime for actions", async () => {
     const sheet = topLevel(await builtCss("src/styles.css"));
     const root = 'html[data-shape="lab"][data-simple-mode]';
     const vars = new Map(declarations(sheet, root));
@@ -41,8 +41,8 @@ describe("lab glassmorphic surface, clearance and motion", () => {
       expect(vars.get(token)).toBe("none");
     for (const selector of [root, `${root}[data-theme="light"]`]) {
       const palette = new Map(declarations(sheet, selector));
-      for (const token of ["--lab-mine", "--lab-theirs", "--lab-lime-bg", "--lab-composer-bg"]) {
-        const hex = palette.get(token) ?? "";
+      for (const token of ["--lab-ground", "--lab-pane", "--lab-mine", "--lab-theirs", "--lab-composer-bg"]) {
+        const hex = (palette.get(token) ?? "").replace(/^#(.)(.)(.)$/, "#$1$1$2$2$3$3");
         expect(hex).toMatch(/^#[a-f\d]{6}$/i);
         const channels =
           hex
@@ -51,6 +51,8 @@ describe("lab glassmorphic surface, clearance and motion", () => {
             ?.map((pair) => Number.parseInt(pair, 16)) ?? [];
         expect(Math.max(...channels) - Math.min(...channels)).toBeLessThan(20);
       }
+      expect(palette.get("--lab-lime-bg")).toBe(selector === root ? "#d2f780" : "#c5f563");
+      expect(palette.get("--lab-lime-ink")).toBe("#15160f");
       expect(palette.get("--lab-mine")).not.toBe(palette.get("--lab-theirs"));
     }
     const resets = rules(sheet)
@@ -68,10 +70,26 @@ describe("lab glassmorphic surface, clearance and motion", () => {
     const root = 'html[data-simple-mode][data-shape="lab"]';
     const theirs = `${root} .channel__messages .ac-msg[data-look="bubbles"]:not(.ac-msg--own, .ac-msg--mentions-me) .ac-msg__text`;
     const mine = `${root} .channel__messages .ac-msg--own[data-look="bubbles"] .ac-msg__text`;
-    expect(last(sheet, theirs, "background")).toBe("var(--lab-theirs)");
+    expect(last(sheet, theirs, "background")).toBe("var(--lab-pane)");
+    expect(last(sheet, theirs, "border-color")).toMatch(/^(transparent|#0000)$/);
     expect(last(sheet, mine, "background")).toBe("var(--lab-mine)");
     for (const selector of [mine, theirs]) expect(last(sheet, selector, "box-shadow")).toBe("none");
     expect(last(sheet, `${root} .ac-composer::before`, "backdrop-filter")).toBe("none");
+  });
+
+  test("simple mode stops idle motion and shows navigation changes immediately", async () => {
+    const sheet = topLevel(await builtCss("src/styles.css"));
+    const simpleRules = rules(sheet).filter((rule) =>
+      rule.selectors.every((selector) => selector.includes("[data-simple-mode]")),
+    );
+    const targets = (property: string) =>
+      simpleRules
+        .filter((rule) => rule.declarations.some(([key, value]) => key === property && value === "none"))
+        .flatMap((rule) => rule.selectors);
+    for (const target of [".lab-rail__button", ".lab-side__row", ".lab-sessions__tab", ".ac-composer"])
+      expect(targets("transition").some((selector) => selector.includes(target))).toBe(true);
+    for (const target of [".ac-avatar--bot", ".ac-msg--enter"])
+      expect(targets("animation").some((selector) => selector.includes(target))).toBe(true);
   });
 
   test("light mode defines white specular tokens instead of dark --dg-luz reflections", async () => {

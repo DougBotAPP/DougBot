@@ -15,6 +15,9 @@ import { AppLockOverlay, AppLockProvider, useAppLock } from "@/features/app-lock
 import { Entering } from "@/features/auth/Entering";
 import { forgetInvite, loadPendingInvite, waitingAsk } from "@/features/auth/invite";
 import { resumesAsk } from "@/features/auth/invite-steps";
+import { CompactSummary, useCompactSurface } from "@/features/chat/CompactSummary";
+import { FoldSession } from "@/features/chat/FoldSession";
+import { type CoverIntent, coverAction, type LayoutChoice } from "@/features/chat/fold-layout";
 import { setAppBackdropRef } from "@/features/launch/backdrop-ref";
 import { LaunchSplash } from "@/features/launch/LaunchSplash";
 import { launchPhaseOf } from "@/features/launch/launch-words";
@@ -31,7 +34,7 @@ import { catchGlobalErrors, setErrorScope, startErrorReports } from "@/lib/error
 import { keepLastCrash } from "@/lib/last-crash";
 import { newWorkspaceDone, newWorkspaceMade, newWorkspaceShown, useNewWorkspaceAsk } from "@/lib/new-workspace";
 import { enteringShown, firstRunMounted, suspendedOf } from "@/lib/org-choice";
-import { useServer } from "@/lib/server";
+import { usePlace, useServer } from "@/lib/server";
 import { installUiThreadGuard } from "@/lib/ui-thread-errors";
 import { AppProviders } from "@/providers/AppProviders";
 import { useAppFonts } from "@/providers/fonts";
@@ -283,7 +286,31 @@ function GateContent({
   pressWaiting: boolean;
 }) {
   const appLock = useAppLock();
+  const compact = useCompactSurface();
+  const session = useSession();
+  const place = usePlace();
+  const owner = signedIn && session.user && orgState ? JSON.stringify([place, session.user.id, orgState.orgId]) : null;
+  const summary = compact && inApp && !!orgState && ready && !launching;
   const covered = baseCovered || appLock.locked || appLock.privacyCurtain;
+  const [intent, setIntent] = useState<CoverIntent | null>(null);
+  const [choice, choose] = useState<LayoutChoice>("auto");
+  const previousOwner = useRef(owner);
+  const consumed = useRef<CoverIntent | null>(null);
+  const blocked =
+    covered || !ready || launching || !!suspended || !!accountDeletionDueAt || !!down || entering || firstRun;
+  useEffect(() => {
+    if (owner !== previousOwner.current) {
+      previousOwner.current = owner;
+      choose("auto");
+    }
+    const action = coverAction(intent, owner, compact, blocked);
+    if (!intent || action.keep) return;
+    setIntent(null);
+    if (action.open && consumed.current !== intent) {
+      consumed.current = intent;
+      router.navigate(action.open);
+    }
+  }, [intent, owner, compact, blocked]);
 
   return (
     <>
@@ -293,18 +320,33 @@ function GateContent({
         ref={appViewRef}
         collapsable={false}
         style={{ flex: 1 }}
-        accessibilityElementsHidden={covered}
-        importantForAccessibility={covered ? "no-hide-descendants" : "auto"}
+        pointerEvents={summary ? "none" : "auto"}
+        accessibilityElementsHidden={covered || summary}
+        importantForAccessibility={covered || summary ? "no-hide-descendants" : "auto"}
       >
-        <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colorsBg } }}>
-          <Stack.Protected guard={inApp} redirectTo="/sign-in">
-            <Stack.Screen name="(app)" />
-          </Stack.Protected>
-          <Stack.Protected guard={!inApp} redirectTo="/">
-            <Stack.Screen name="(auth)" />
-          </Stack.Protected>
-        </Stack>
+        <FoldSession.Provider value={{ choice, choose }}>
+          <Stack screenOptions={{ headerShown: false, contentStyle: { backgroundColor: colorsBg } }}>
+            <Stack.Protected guard={inApp} redirectTo="/sign-in">
+              <Stack.Screen name="(app)" />
+            </Stack.Protected>
+            <Stack.Protected guard={!inApp} redirectTo="/">
+              <Stack.Screen name="(auth)" />
+            </Stack.Protected>
+          </Stack>
+        </FoldSession.Provider>
       </View>
+      {summary && orgState ? (
+        covered ? (
+          <View style={[StyleSheet.absoluteFill, { backgroundColor: colorsBg }]} />
+        ) : (
+          <CompactSummary
+            key={owner ?? orgState.orgId}
+            orgId={orgState.orgId}
+            selected={intent?.owner === owner ? intent.route : null}
+            pick={(route) => setIntent(route && owner ? { owner, route } : null)}
+          />
+        )
+      ) : null}
       {/* No workspace to open yet (none, or one still being set up): the first run, over the navigator (a waiting
           invitation is accepted instead). */}
       {firstRun ? (

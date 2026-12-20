@@ -11,6 +11,28 @@
     "loading": "Yükleniyor",
     "or": "veya"
   },
+  "fold": {
+    "failed": "Yenilenemedi",
+    "loading": "Kontrol ediliyor…",
+    "empty": "Bekleyen öğe yok",
+    "one": "1 bekleyen öğe",
+    "many": "{{total}} bekleyen öğe",
+    "resume": "Devam etmek için telefonunuzu açın.",
+    "refresh": "Yenile",
+    "layout": "Masa modu",
+    "auto": "Otomatik",
+    "table": "Elle aç",
+    "single": "Kapat",
+    "openDoug": "Doug’ı masa modunda aç",
+    "space": "Yeterli alan yok. Sohbeti dikey tam ekranda açın.",
+    "pending": "Bekleyenler",
+    "missions": "Görevler",
+    "pendingHint": "Bekleyen öğeleri görmek için telefonunuzu açın.",
+    "missionsHint": "Görevleri görmek için telefonunuzu açın.",
+    "missionCount": "Sizi bekleyen görevler",
+    "reply": "Yanıtla",
+    "chats": "Sohbetler"
+  },
   "auth": {
     "demo": {
       "welcome": "Nasıl başlamak istersin?",

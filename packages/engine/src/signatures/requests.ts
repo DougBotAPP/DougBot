@@ -1,3 +1,4 @@
+import { isIP } from "node:net";
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, schema, sql } from "@dougbot/db";
 import { type DocBlock, readBlock, readDocument } from "@dougbot/live";
@@ -102,7 +103,7 @@ export function createSignatureToolSource(deps: Omit<SignatureDeps, "db">): Tool
   const tool: ToolDefinition = {
     name: REQUEST_SIGNATURE_TOOL,
     description:
-      "When a file you made or changed for the person has to be signed by them (a contract, an agreement, a form, a letter), call this once it's ready instead of telling them to print, sign and scan it. It posts a Sign card in this conversation: they draw their signature in a box and send it, and the server puts it on the file with their name and the date, and saves the signed PDF here. Your run pauses until then and you go on by yourself with what you said in `next` (the signed file's id comes with it). `file`: a PDF or a document of the Drive. On a PDF, say where the signature line is: `page` and the box `x`, `y`, `width`, `height` as fractions of the page as seen (0 to 1, from its top-left corner), right above the line; look at the page first. On a document, `at`: the id of the block the signature goes after (the 'Assinatura' line), else it goes at the end. Only the person you work for signs.",
+      "When a file you made or changed for the person has to be signed by them (a contract, an agreement, a form, a letter), call this once it's ready instead of telling them to print, sign and scan it. It posts a Sign card in this conversation: they draw, upload or choose a suggested signature and confirm it, and the server adds it with their name, time, IP and request ID, and saves the signed PDF here. Your run pauses until then and you go on by yourself with what you said in `next` (the signed file's id comes with it). `file`: a PDF or a document of the Drive. On a PDF, say where the signature line is: `page` and the box `x`, `y`, `width`, `height` as fractions of the page as seen (0 to 1, from its top-left corner), right above the line; look at the page first. On a document, `at`: the id of the block the signature goes after (the 'Assinatura' line), else it goes at the end. Only the person you work for signs.",
     scope: "",
     inputSchema: {
       type: "object",
@@ -347,7 +348,7 @@ async function requestSignature(
   });
   return {
     content:
-      "Posted the Sign card: the person draws their signature on it. You wait here and go on by yourself once it's signed, with the signed PDF. Don't ask them to sign in words too.",
+      "Posted the Sign card: the person chooses their signature on it. You wait here and go on by yourself once it's signed, with the signed PDF. Don't ask them to sign in words too.",
     data: { pause: { kind: "signature", id: signatureWaitId(id) }, actionCard: { messageId: message.id } },
   };
 }
@@ -511,16 +512,43 @@ function signedName(title: string, locale: string) {
 
 /** The date under the signature, in the signer's language and time zone (an unknown zone: UTC). */
 export function signatureDate(when: Date, locale: string, timeZone?: string | null) {
-  const zone = (() => {
-    try {
-      return timeZone ? new Intl.DateTimeFormat("en", { timeZone }).resolvedOptions().timeZone : "UTC";
-    } catch {
-      return "UTC";
-    }
-  })();
+  const zone = signatureZone(timeZone);
   return new Intl.DateTimeFormat(locale, { day: "2-digit", month: "2-digit", year: "numeric", timeZone: zone }).format(
     when,
   );
+}
+
+function signatureZone(timeZone?: string | null) {
+  try {
+    return timeZone ? new Intl.DateTimeFormat("en", { timeZone }).resolvedOptions().timeZone : "UTC";
+  } catch {
+    return "UTC";
+  }
+}
+
+export function signatureCaption(
+  name: string,
+  id: string,
+  ip: string | null,
+  when: Date,
+  locale: string,
+  timeZone?: string | null,
+) {
+  const zone = signatureZone(timeZone);
+  const time = new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    second: "2-digit",
+    timeZone: zone,
+    timeZoneName: "longOffset",
+  }).format(when);
+  const pt = locale.startsWith("pt");
+  return [
+    (pt ? "Assinado por " : "Signed by ") + name.replace(/\s+/g, " ").trim(),
+    `DougBot · ${signatureDate(when, locale, zone)} ${time}`,
+    `IP: ${ip ?? (pt ? "indisponível" : "unavailable")}`,
+    `ID: ${id}`,
+  ];
 }
 
 /** A document's blocks with the signature after `at` (none, or gone: at the end), its name and date under it. */
@@ -544,18 +572,27 @@ const SIGNATURE_ASSET = "signature";
  */
 export async function signRequest(
   deps: SignatureDeps,
-  input: { orgId: string; userId: string; requestId: string; png: Uint8Array; timeZone?: string | null },
+  input: { orgId: string; userId: string; requestId: string; png: Uint8Array; ip?: string; timeZone?: string | null },
 ): Promise<SignatureRequestCard> {
   const row = await openRequestOf(deps.db, input.orgId, input.userId, input.requestId);
   const image = signatureImage(input.png);
   // Held while the file is written: a second tap, or the request ending meanwhile, finds it taken.
   const held = await claim(deps.db, row.id, "waiting", "signing");
   if (!held) throw new ConflictError("This request was already answered or ended", "signature.closed");
+  const signedAt = new Date();
+  const ip = input.ip && isIP(input.ip) ? input.ip : null;
   let signed: { id: string; title: string; sha256: string };
   try {
     const [person] = await deps.db.select({ name: users.name }).from(users).where(eq(users.id, input.userId));
     const locale = await personLocale(deps.db, input.userId);
-    const caption = [person?.name?.trim() || "", signatureDate(new Date(), locale, input.timeZone)].filter(Boolean);
+    const caption = signatureCaption(
+      person?.name?.trim() || input.userId,
+      row.id,
+      ip,
+      signedAt,
+      locale,
+      input.timeZone,
+    );
     const actor = agentActor(row);
     let bytes: Uint8Array;
     if (row.fileKind === "pdf") {
@@ -606,7 +643,14 @@ export async function signRequest(
     actor: { type: "person", id: input.userId },
     action: "signature.signed",
     target: { type: "artifact", id: row.fileId },
-    details: { requestId: row.id, signedFileId: signed.id, sha256: signed.sha256, kind: row.fileKind },
+    details: {
+      ip,
+      signedAt: signedAt.toISOString(),
+      requestId: row.id,
+      signedFileId: signed.id,
+      sha256: signed.sha256,
+      kind: row.fileKind,
+    },
   });
   const task = await askedFor(deps.db, row);
   const what = `The person signed "${row.fileTitle}". The signed PDF is file ${signed.id} ("${signed.title}"), saved in this conversation`;

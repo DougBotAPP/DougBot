@@ -2,6 +2,7 @@ import { Button, Dialog, DialogBody, DialogFooter, Icon, Kbd, Switch } from "@do
 import { type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  type PointerShortcutKind,
   type PointerShortcutSettings,
   pointShortcutFromKey,
   SHORTCUT_POINT,
@@ -14,7 +15,7 @@ import { hintFor, PrefRow } from "../../ui/settings";
 import { useToast } from "../../ui/Toast";
 import "./pointer-shortcut.css";
 
-function useKeys() {
+export function useShortcutKeys() {
   const { t } = useTranslation();
   const { platform } = useHost();
   const mac = platform === "mac";
@@ -35,9 +36,9 @@ export function PointerShortcutRow() {
   const { t } = useTranslation();
   const host = useHost();
   const toast = useToast();
-  const keys = useKeys();
+  const keys = useShortcutKeys();
   const [settings, setSettings] = useState<PointerShortcutSettings | null>(null);
-  const [editor, setEditor] = useState<"record" | "test" | null>(null);
+  const [editor, setEditor] = useState<{ kind: PointerShortcutKind; mode: "record" | "test" } | null>(null);
   const [busy, setBusy] = useState(false);
   useEffect(() => {
     let live = true;
@@ -57,7 +58,7 @@ export function PointerShortcutRow() {
   const toggle = async (on: boolean) => {
     setBusy(true);
     try {
-      setSettings(await host.setPointerShortcuts(on));
+      setSettings(await host.setPointerShortcuts({ on }));
     } catch {
       toast(t("desktop.common.error"), "alert");
     } finally {
@@ -65,18 +66,30 @@ export function PointerShortcutRow() {
     }
   };
 
-  const title = t("desktop.prefs.pointer.title");
-  const label = keys(settings?.accelerator ?? SHORTCUT_POINT).join(" + ");
+  const toggleHold = async (holdToPoint: boolean) => {
+    setBusy(true);
+    try {
+      setSettings(await host.setPointerShortcuts({ holdToPoint }));
+    } catch {
+      toast(t("desktop.common.error"), "alert");
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const pointTitle = t("desktop.prefs.pointer.title");
+  const quickTitle = t("desktop.prefs.pointer.quickTitle");
+  const altKey = keys("Alt")[0];
+  const holdTitle = t("desktop.prefs.pointer.holdTitle", { key: altKey });
+  const pointLabel = keys(settings?.accelerator ?? SHORTCUT_POINT).join(" + ");
+  const quickLabel = keys(settings?.quickAccelerator ?? SHORTCUT_QUICK).join(" + ");
   const disabled = !settings?.on || busy;
-  const hint =
-    host.platform === "linux"
-      ? t("desktop.prefs.pointer.hintLinux")
-      : t("desktop.prefs.pointer.hint", { key: keys("Alt")[0], quick: keys(SHORTCUT_QUICK).join(" + ") });
+  const hasHold = host.platform !== "linux";
   return (
     <>
       <PrefRow
-        title={title}
-        hint={hintFor(t, title, hint)}
+        title={pointTitle}
+        hint={hintFor(t, pointTitle, t("desktop.prefs.pointer.hint"))}
         htmlFor="pointer-shortcuts"
         desc={settings?.on && !settings.registered && t("desktop.prefs.pointer.unavailable")}
         end={
@@ -84,19 +97,19 @@ export function PointerShortcutRow() {
             <Button
               size="sm"
               icon="edit"
-              aria-label={t("desktop.prefs.pointer.edit", { keys: label })}
+              aria-label={t("desktop.prefs.pointer.edit", { keys: pointLabel })}
               aria-haspopup="dialog"
               disabled={disabled}
-              onClick={() => setEditor("record")}
+              onClick={() => setEditor({ kind: "point", mode: "record" })}
             >
-              {label}
+              {pointLabel}
             </Button>
             <Button
               size="sm"
               variant="ghost"
               aria-haspopup="dialog"
               disabled={disabled}
-              onClick={() => setEditor("test")}
+              onClick={() => setEditor({ kind: "point", mode: "test" })}
             >
               {t("desktop.prefs.pointer.test")}
             </Button>
@@ -110,10 +123,56 @@ export function PointerShortcutRow() {
           </div>
         }
       />
+      <PrefRow
+        title={quickTitle}
+        hint={hintFor(t, quickTitle, t("desktop.prefs.pointer.quickHint"))}
+        desc={settings?.on && !settings.quickRegistered && t("desktop.prefs.pointer.unavailable")}
+        end={
+          <div className="dk-shortcut-actions">
+            <Button
+              size="sm"
+              icon="edit"
+              aria-label={t("desktop.prefs.pointer.editQuick", { keys: quickLabel })}
+              aria-haspopup="dialog"
+              disabled={disabled}
+              onClick={() => setEditor({ kind: "quick", mode: "record" })}
+            >
+              {quickLabel}
+            </Button>
+            <Button
+              size="sm"
+              variant="ghost"
+              aria-haspopup="dialog"
+              disabled={disabled}
+              onClick={() => setEditor({ kind: "quick", mode: "test" })}
+            >
+              {t("desktop.prefs.pointer.test")}
+            </Button>
+          </div>
+        }
+      />
+      {hasHold && (
+        <PrefRow
+          title={holdTitle}
+          hint={hintFor(t, holdTitle, t("desktop.prefs.pointer.holdHint", { key: altKey }))}
+          htmlFor="pointer-hold"
+          end={
+            <Switch
+              id="pointer-hold"
+              aria-describedby="pointer-hold-hint"
+              checked={!!settings?.holdToPoint}
+              disabled={disabled}
+              onCheckedChange={toggleHold}
+            />
+          }
+        />
+      )}
       {editor && settings && (
         <ShortcutEditor
-          current={settings.accelerator}
-          test={editor === "test"}
+          kind={editor.kind}
+          current={editor.kind === "quick" ? settings.quickAccelerator : settings.accelerator}
+          other={editor.kind === "quick" ? settings.accelerator : settings.quickAccelerator}
+          test={editor.mode === "test"}
           onClose={() => setEditor(null)}
           onSave={(value) => {
             setSettings(value);
@@ -127,19 +186,23 @@ export function PointerShortcutRow() {
 
 type Phase = "checking" | "ready" | "tested" | "unavailable" | "error";
 
-function ShortcutEditor({
+export function ShortcutEditor({
+  kind,
   current,
+  other,
   test,
   onClose,
   onSave,
 }: {
+  kind: PointerShortcutKind;
   current: string;
+  other: string;
   test: boolean;
   onClose: () => void;
   onSave: (value: PointerShortcutSettings) => void;
 }) {
   const { t } = useTranslation();
-  const keys = useKeys();
+  const keys = useShortcutKeys();
   const host = useHost();
   const toast = useToast();
   const field = useRef<HTMLButtonElement>(null);
@@ -148,6 +211,7 @@ function ShortcutEditor({
   const [held, setHeld] = useState("");
   const [phase, setPhase] = useState<Phase>("checking");
   const [saving, setSaving] = useState(false);
+  const fallback = kind === "quick" ? SHORTCUT_QUICK : SHORTCUT_POINT;
   const checking = phase === "checking";
   const recording = !draft || phase === "unavailable" || phase === "error";
   const ready = !!draft && (phase === "ready" || phase === "tested");
@@ -161,7 +225,7 @@ function ShortcutEditor({
 
   const select = (accelerator: string) => {
     clearHeld();
-    if (accelerator && !validPointShortcut(accelerator)) {
+    if (accelerator && !validPointShortcut(accelerator, other)) {
       setDraft("");
       setPhase("unavailable");
       return;
@@ -183,14 +247,14 @@ function ShortcutEditor({
     return () => {
       unsubscribe();
       window.removeEventListener("blur", close);
-      void host.previewPointerShortcut(null).catch(() => {});
+      void host.previewPointerShortcut(null, kind).catch(() => {});
     };
-  }, [host]);
+  }, [host, kind]);
   useEffect(() => {
     if (!checking) return;
     let live = true;
     host
-      .previewPointerShortcut(draft)
+      .previewPointerShortcut(draft, kind)
       .then((ok) => {
         if (live) setPhase(ok ? "ready" : "unavailable");
       })
@@ -200,7 +264,7 @@ function ShortcutEditor({
     return () => {
       live = false;
     };
-  }, [checking, draft, host]);
+  }, [checking, draft, host, kind]);
 
   const handleKey = (event: KeyboardEvent<HTMLButtonElement>) => {
     if (!recording || event.key === "Escape" || event.key === "Tab") return;
@@ -212,19 +276,25 @@ function ShortcutEditor({
       return;
     }
     if (event.type === "keydown") pending.current = pointShortcutFromKey(event);
-    setHeld(validPointShortcut(pending.current) ? pending.current : shortcutModifiers(event).join("+"));
+    setHeld(validPointShortcut(pending.current, other) ? pending.current : shortcutModifiers(event).join("+"));
   };
 
   const save = async () => {
     if (!ready || saving) return;
     if (openPointer) {
       onClose();
-      void host.pointerOpen("pointing").catch(() => toast(t("desktop.common.error"), "alert"));
+      void host
+        .pointerOpen(kind === "quick" ? "quick" : "pointing")
+        .catch(() => toast(t("desktop.common.error"), "alert"));
       return;
     }
     setSaving(true);
     try {
-      onSave(await host.setPointerShortcuts(true, draft));
+      onSave(
+        await host.setPointerShortcuts(
+          kind === "quick" ? { on: true, quickAccelerator: draft } : { on: true, accelerator: draft },
+        ),
+      );
     } catch (error) {
       setSaving(false);
       setPhase(error === "shortcut_unavailable" ? "unavailable" : "error");
@@ -241,7 +311,7 @@ function ShortcutEditor({
           ? t("desktop.prefs.pointer.success")
           : draft
             ? t("desktop.prefs.pointer.verify")
-            : t("desktop.prefs.pointer.help", { example: keys("Alt+R").join(" + ") });
+            : t("desktop.prefs.pointer.help", { example: keys("Control+Shift+Space").join(" + ") });
 
   return (
     <Dialog
@@ -249,7 +319,7 @@ function ShortcutEditor({
       onOpenChange={(open) => {
         if (!open && !saving) onClose();
       }}
-      title={t("desktop.prefs.pointer.dialog")}
+      title={t(kind === "quick" ? "desktop.prefs.pointer.dialogQuick" : "desktop.prefs.pointer.dialog")}
       closeLabel={t("desktop.common.close")}
       initialFocus={field}
       width={440}
@@ -261,7 +331,9 @@ function ShortcutEditor({
           data-phase={phase}
           aria-label={
             showing.length
-              ? t("desktop.prefs.pointer.edit", { keys: showing.join(" + ") })
+              ? t(kind === "quick" ? "desktop.prefs.pointer.editQuick" : "desktop.prefs.pointer.edit", {
+                  keys: showing.join(" + "),
+                })
               : t("desktop.prefs.pointer.record")
           }
           aria-describedby="pointer-shortcut-status"
@@ -292,8 +364,8 @@ function ShortcutEditor({
       </DialogBody>
       <DialogFooter
         note={
-          (draft || current) !== SHORTCUT_POINT ? (
-            <Button variant="ghost" disabled={saving} onClick={() => select(SHORTCUT_POINT)}>
+          (draft || current) !== fallback && validPointShortcut(fallback, other) ? (
+            <Button variant="ghost" disabled={saving} onClick={() => select(fallback)}>
               {t("desktop.prefs.pointer.restore")}
             </Button>
           ) : undefined
@@ -303,7 +375,9 @@ function ShortcutEditor({
           {t("desktop.common.cancel")}
         </Button>
         <Button variant="primary" disabled={!ready} loading={saving} onClick={save}>
-          {openPointer ? t("desktop.prefs.pointer.title") : t("desktop.prefs.general.save")}
+          {openPointer
+            ? t(kind === "quick" ? "desktop.prefs.pointer.quickTitle" : "desktop.prefs.pointer.title")
+            : t("desktop.prefs.general.save")}
         </Button>
       </DialogFooter>
     </Dialog>

@@ -261,7 +261,8 @@ export const CODEX_DIRECT_MCP_CONFIG = `features.code_mode.direct_only_tool_name
  * A `chat` turn's `-c` overrides: no approvals (`exec` forces it anyway), no web search, no `AGENTS.md`, and our
  * bridge's tools offered to the model directly. `agents.enabled=false` drops the `collaboration` tools the catalog
  * turns on for gpt-6 although `multi_agent_v2` is off: a `spawn_agent` emits no item, and the sub-agent it starts
- * calls our bridge unseen by the kill. Codex 0.164.0 refuses an unknown value for each of these keys.
+ * calls our bridge unseen by the kill. Codex 0.164.0 refuses an unknown value for each of these keys. No
+ * `request_user_input` either: nobody answers it here, the model asks in its reply.
  */
 export const CODEX_CHAT_CONFIG = [
   'approval_policy="never"',
@@ -269,12 +270,39 @@ export const CODEX_CHAT_CONFIG = [
   "project_doc_max_bytes=0",
   CODEX_DIRECT_MCP_CONFIG,
   "agents.enabled=false",
+  "tools.experimental_request_user_input.enabled=false",
 ];
 
 /**
- * The runtime kill of a `chat` turn: an item that is neither the model's words, its own list of steps, a warning nor
- * a call to our bridge (a command, a file change, a web search, a sub-agent, `exec`'s own…) is a breach, at its first
- * event (`item.started` comes before a command runs). Null for anything else.
+ * What a `chat` turn's instructions end with: the catalog's models are offered `exec` whatever is off, and their own
+ * habit is to bundle calls in it, a round lost each time (`CODEX_CHAT_OFF` keeps its host off).
+ */
+export const CODEX_CHAT_NOTE = `# Codex's own tools
+
+\`exec\` and \`wait\` are turned off here: they only answer that the code-mode host is disabled. Call the \`mcp__${CODEX_MCP_SERVER}\` tools directly, several in the same turn when none depends on another.`;
+
+/**
+ * Codex's own tools a `chat` turn may name without being stopped: none runs, reads or writes anything of the
+ * computer. Codex reports them since 0.178.0 (`tool_call` items, with the tool's name); before that it ran them
+ * the same and said nothing. `exec` and `wait` only answer that their host is off (`code_mode_host` in
+ * `CODEX_CHAT_OFF`), so no call inside them is made; `update_plan` is the model's own steps; `tool_search` looks
+ * through the tools of the turn, our bridge's; the others are words to the person, which also come as its message.
+ */
+const CODEX_CHAT_INERT: ReadonlySet<string> = new Set([
+  "exec",
+  "wait",
+  "update_plan",
+  "tool_search",
+  "request_user_input",
+  "request_user_input_async",
+  "send_message_to_user_async",
+]);
+
+/**
+ * The runtime kill of a `chat` turn: an item that is neither the model's words, its own list of steps, a warning, a
+ * call to our bridge nor one of `CODEX_CHAT_INERT` (a command, a file change, a web search, a sub-agent, a tool by
+ * any other name…) is a breach, at its first event (`item.started` comes before a command runs). Null for anything
+ * else. What it answers names the tool.
  */
 export function codexChatBreach(ev: Record<string, unknown>): string | null {
   if (ev.type !== "item.started" && ev.type !== "item.updated" && ev.type !== "item.completed") return null;
@@ -284,8 +312,10 @@ export function codexChatBreach(ev: Record<string, unknown>): string | null {
   // `update_plan`: the steps the model wrote for itself, shown as the run's plan. It runs, reads and writes nothing.
   if (item.type === "todo_list") return null;
   if (item.type === "mcp_tool_call" && item.server === CODEX_MCP_SERVER) return null;
+  if (item.type === "tool_call" && typeof item.tool === "string" && CODEX_CHAT_INERT.has(item.tool)) return null;
   const what = typeof item.type === "string" ? item.type.slice(0, 64) : "unknown";
-  return `Codex used a tool of its own (${what}), so the turn stopped.`;
+  const tool = [item.server, item.tool].filter((v) => typeof v === "string" && v).join("/");
+  return `Codex used a tool of its own (${tool ? `${what}: ${tool.slice(0, 64)}` : what}), so the turn stopped.`;
 }
 
 /**
@@ -1371,7 +1401,9 @@ export async function handleCodexBrainTurn(
         ...(req.requireResume === true ? { requireResume: true } : {}),
         cwd,
         ...(typeof req.model === "string" && req.model ? { model: req.model } : {}),
-        system: typeof req.system === "string" ? req.system : "",
+        system: [typeof req.system === "string" ? req.system : "", ...(chat ? [CODEX_CHAT_NOTE] : [])]
+          .filter(Boolean)
+          .join("\n\n"),
         prompt: typeof req.prompt === "string" ? req.prompt : "",
         mcp: {
           token: req.mcp.token,

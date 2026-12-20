@@ -610,7 +610,7 @@ html:not([data-pointer]) .lf-stack:focus-visible {
 }
 .lf-cur__arrow path {
   fill: var(--peer);
-  stroke: var(--pane);
+  stroke: var(--on-ink, var(--pane));
   stroke-width: 1.2;
   stroke-linejoin: round;
 }
@@ -618,7 +618,7 @@ html:not([data-pointer]) .lf-stack:focus-visible {
   filter: drop-shadow(1px 1px 0 rgba(10, 20, 40, 0.3));
 }
 .lf-cur__edge {
-  fill: var(--pane);
+  fill: var(--on-ink, var(--pane));
 }
 .lf-cur__body {
   fill: var(--peer);

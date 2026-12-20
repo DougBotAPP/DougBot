@@ -2,6 +2,7 @@ import {
   filterReviews,
   firstTab,
   mixedIn,
+  type ReviewFeedFilter,
   type ReviewWho,
   reviewTabsByWho,
   teamPeople,
@@ -12,42 +13,209 @@ import {
 import { Image } from "expo-image";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { RefreshControl, StyleSheet, View } from "react-native";
+import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import {
   Button,
   Chip,
+  Count,
   EmptyState,
   Filters,
   GroupedList,
   GroupedRow,
+  type HeaderAction,
   IconButton,
   PersonAvatar,
   PULL_TINT,
-  PullOrbit,
   Segmented,
   SkeletonList,
+  Text,
 } from "@/ui";
 import { router } from "@/ui/navigation";
-import { GlassChips, GlassLabel, GlassSegment } from "../portal/glass-parts";
-import { matches } from "../search/logic";
+import { SCREEN_X, TOUCH } from "@/ui/rhythm";
+import { ActivityScreen } from "../activity/ActivityScreen";
+import { useDecisions } from "../activity/useDecisions";
 import { AgentFace, Face } from "../shared/Face";
 import { useColors, useDirectory, useMeId, useOrgId, usePullRefresh, useWhen } from "../shared/hooks";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { RetryLine } from "../shared/TeamSkyEmpty";
-import { useTabHeader } from "../shared/tabHeader";
+
 import { TabScreen } from "../shell/TabScreen";
 import { DESIGN_THUMB_WIDTH, designCoverUrl, reviewThumbnailKind } from "./design-logic";
+import { reviewFeed } from "./feed";
 import { statusIcon, statusTone } from "./logic";
 import { ownSource, useReviewWords } from "./media";
-import { FeaturedReview } from "./ReviewFeature";
+import { openReview } from "./open";
+import { ReviewCards } from "./ReviewCards";
+import { ReviewTabIcon } from "./ReviewTabIcon";
 import { openSendWork } from "./SendWorkScreen";
 import { filterRow, pickInRow, type RowState } from "./team-logic";
 
-/** The Revisão tab's chips (the redesign's `rev`): what waits to be seen, what went back with changes, what passed. */
-type Chip3 = "open" | "changes" | "approved";
+export function ReviewsScreen({ tab = false }: { tab?: boolean }) {
+  return tab ? <ReviewTab /> : <FullList />;
+}
 
-/** Opens one video's Revisor. */
-export const openReview = (id: string) => router.push(`/review/${id}`);
+function ReviewTab() {
+  const w = useReviewWords();
+  const { t } = useTranslation();
+  const meId = useMeId() ?? "";
+  const reviews = useVideoReviews(useOrgId());
+  const decisions = useDecisions();
+  const pull = usePullRefresh(reviews.refetch);
+  const [deciding, setDeciding] = useState(false);
+  const [history, setHistory] = useState(false);
+  const [filter, setFilter] = useState<ReviewFeedFilter>("all");
+  const [query, setQuery] = useState("");
+  const rows = reviews.data ?? [];
+  const feed = reviewFeed(rows, meId, filter, history, query);
+  const mine = reviewTabsByWho(rows, meId).find((tab) => tab.key === "mine")?.waiting ?? 0;
+  const tabs = (
+    <ReviewTabs
+      deciding={deciding}
+      onChange={setDeciding}
+      materials={history ? t("lab.review.materials") : w.filters.open}
+      reviews={reviews.data && meId ? feed.total : null}
+      decisions={decisions.state === "ready" ? decisions.count : null}
+    />
+  );
+  const send: HeaderAction = { icon: "plus", sf: "plus", label: w.team.send, onPress: () => openSendWork() };
+  if (deciding)
+    return (
+      <ActivityScreen
+        renderTab={({ actions, ...props }) => (
+          <TabScreen title={w.title} below={tabs} actions={[...(actions ?? []), send]} {...props} />
+        )}
+      />
+    );
+  const toggleHistory = () => {
+    setHistory(!history);
+    setFilter("all");
+    setQuery("");
+  };
+  const fullList = () => router.push("/review");
+  const labels = {
+    ...w.feed,
+    approved: t("mobile.vidro.board.review.approved"),
+    changes: w.status.changes,
+  };
+  const loading = reviews.isLoading || (!meId && !reviews.isError);
+  const filters = feed.filters.map(({ key, count }) => ({
+    key,
+    label: labels[key],
+    ...(key === "all" ? {} : { count }),
+  }));
+  return (
+    <TabScreen
+      title={history ? w.feed.history : w.title}
+      actions={[
+        { icon: "sliders", sf: "slider.horizontal.3", label: w.feed.list, onPress: fullList },
+        {
+          icon: history ? "back" : "clock",
+          sf: history ? "chevron.left" : "clock",
+          label: history ? w.back : w.feed.history,
+          onPress: toggleHistory,
+        },
+        send,
+      ]}
+      find={{ query, onQuery: setQuery }}
+      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />}
+      below={
+        <>
+          {tabs}
+          {reviews.data && meId ? (
+            <Filters
+              items={
+                mine && !history
+                  ? [...filters, { key: "mine", label: w.team.tabs.mine, count: mine, divider: true }]
+                  : filters
+              }
+              value={filter}
+              onChange={(key) => (key === "mine" ? fullList() : setFilter(key as ReviewFeedFilter))}
+            />
+          ) : null}
+        </>
+      }
+    >
+      <View style={styles.feed}>
+        {reviews.isError ? <RetryLine onRetry={() => void reviews.refetch()} /> : null}
+        {loading ? (
+          <SkeletonList rows={4} />
+        ) : !reviews.data && reviews.isError ? null : feed.shown.length ? (
+          <ReviewCards key={`${history}:${filter}:${query}`} rows={feed.shown} meId={meId} />
+        ) : query.trim() ? (
+          <EmptyState size="inline" title={t("mobile.find.nothing", { q: query.trim() })} />
+        ) : (
+          <EmptyState
+            size="page"
+            agent
+            title={history ? w.feed.emptyHistory : w.empty}
+            action={
+              filter !== "all" ? (
+                <Button variant="secondary" label={w.feed.all} onPress={() => setFilter("all")} />
+              ) : history ? (
+                <Button variant="secondary" label={w.back} onPress={toggleHistory} />
+              ) : (
+                <Button variant="primary" label={w.team.send} onPress={send.onPress} />
+              )
+            }
+          />
+        )}
+      </View>
+    </TabScreen>
+  );
+}
+
+function ReviewTabs({
+  deciding,
+  onChange,
+  materials,
+  reviews,
+  decisions,
+}: {
+  deciding: boolean;
+  onChange: (value: boolean) => void;
+  materials: string;
+  reviews: number | null;
+  decisions: number | null;
+}) {
+  const { t } = useTranslation();
+  const c = useColors();
+  const options = [
+    { label: materials, count: reviews, decisions: false },
+    { label: t("mobile.vidro.place.decisions"), count: decisions, decisions: true },
+  ];
+  return (
+    <View accessibilityRole="tablist" style={[styles.tabs, { borderBottomColor: c.line }]}>
+      {options.map((option) => {
+        const selected = deciding === option.decisions;
+        const tint = selected ? c.greenText : c.muted;
+        return (
+          <Pressable
+            key={option.label}
+            onPress={() => onChange(option.decisions)}
+            accessibilityRole="tab"
+            accessibilityState={{ selected }}
+            style={[styles.tab, { borderBottomColor: selected ? tint : "transparent" }]}
+          >
+            <ReviewTabIcon decisions={option.decisions} color={tint} />
+            <Text variant="title" tone={selected ? "ink" : "muted"} style={styles.tabLabel}>
+              {option.label}
+            </Text>
+            {option.count !== null ? (
+              <Count
+                value={option.count}
+                size={12}
+                inverted
+                fill={selected ? c.chosen : c.plate}
+                color={tint}
+                max={99}
+              />
+            ) : null}
+          </Pressable>
+        );
+      })}
+    </View>
+  );
+}
 
 /**
  * Revisão on the phone, by who made the work (docs/adr/doug-0015-team-work-review.md, the web's tabs): Meus ajustes
@@ -55,9 +223,8 @@ export const openReview = (id: string) => router.push(`/review/${id}`);
  * Equipe's people, Vídeos or Peças where the tab holds both, and Para revisar or Todos. "Mandar para revisão" sends
  * one's own work. A row opens the work's Revisor.
  */
-export function ReviewsScreen({ tab = false }: { tab?: boolean }) {
+function FullList() {
   const w = useReviewWords();
-  const { t } = useTranslation();
   const orgId = useOrgId();
   const meId = useMeId() ?? "";
   const reviews = useVideoReviews(orgId);
@@ -75,9 +242,6 @@ export function ReviewsScreen({ tab = false }: { tab?: boolean }) {
   }, [reviews.isSuccess, meId]);
   const shownWho = tabs.some((x) => x.key === who) ? who : "agents";
   const [row, setRow] = useState<RowState>({ person: null, medium: "all", status: "open" });
-  const [chip, setChip] = useState<Chip3>("open");
-  // Procurar in place (the Revisão tab): the pieces whose title, agent or sender holds what is typed.
-  const [query, setQuery] = useState("");
   const people = teamPeople(everything, meId);
   const person = shownWho === "team" && people.some((p) => p.id === row.person) ? row.person : null;
   const mixed = mixedIn(everything, shownWho, meId);
@@ -95,11 +259,6 @@ export function ReviewsScreen({ tab = false }: { tab?: boolean }) {
     },
   );
   const send = () => openSendWork();
-  const tabHeader = useTabHeader();
-  const header = {
-    ...tabHeader,
-    actions: [{ icon: "plus" as const, sf: "plus" as const, label: w.team.send, onPress: send }, ...tabHeader.actions],
-  };
   const empty =
     shownWho === "mine"
       ? { title: w.team.emptyMine, text: w.team.emptyMineText }
@@ -147,106 +306,6 @@ export function ReviewsScreen({ tab = false }: { tab?: boolean }) {
       )}
     </View>
   );
-  // The Revisão tab in the redesign (docs/adr/doug-0057-redesign-vidro-celular.md, rule 15): chips over the list, the first
-  // piece to see opened in place (its timeline, its notes, Aprovar and Comentar no vídeo), the rest under it.
-  if (tab) {
-    const chosen = filterReviews(
-      everything,
-      { who: shownWho, person, medium, status: chip === "open" ? "open" : "all" },
-      meId,
-    )
-      .filter((r) => chip === "open" || r.status === chip)
-      .filter((r) => matches(query, r.title, r.agent?.name, r.sender?.name));
-    const featured = chip === "open" ? chosen[0] : undefined;
-    const rest = featured ? chosen.slice(1) : chosen;
-    // Equipe's people and Vídeos or Peças stay a row of their own, only where the list is long enough to need them (the
-    // mockups' Revisão has the status chips alone); the status is the chips'.
-    const narrow =
-      (reviews.data?.length ?? 0) > NARROW_AFTER ? filters.items.filter((x) => !x.key.startsWith("status:")) : [];
-    const narrowValue = filters.value.filter((x) => !x.startsWith("status:"));
-    const below = (
-      <View>
-        {tabs.length > 1 && tabs.some((x) => x.key !== "agents" && x.waiting > 0) ? (
-          <View style={styles.who}>
-            <GlassSegment
-              value={shownWho}
-              onChange={(v) => setWho(v as ReviewWho)}
-              items={tabs.map((x) => ({
-                key: x.key,
-                label: x.waiting > 0 ? `${w.team.tabs[x.key]} · ${x.waiting}` : w.team.tabs[x.key],
-              }))}
-            />
-          </View>
-        ) : null}
-        <GlassChips
-          value={chip}
-          onChange={(k) => setChip(k as Chip3)}
-          items={[
-            { key: "open", label: t("mobile.vidro.board.review.toSee"), count: open },
-            { key: "changes", label: w.status.changes },
-            { key: "approved", label: t("mobile.vidro.board.review.approved") },
-          ]}
-        />
-        {narrow.length > 0 ? (
-          <View style={styles.narrow}>
-            <Filters items={narrow} value={narrowValue} onChange={(key) => setRow((r) => pickInRow(r, key))} />
-          </View>
-        ) : null}
-      </View>
-    );
-    return (
-      <TabScreen
-        title={w.title}
-        {...header}
-        find={{ query, onQuery: setQuery }}
-        refreshControl={
-          <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />
-        }
-        pullMark={<PullOrbit refreshing={pull.refreshing} />}
-        below={reviews.isLoading || (reviews.isError && !reviews.data) ? null : below}
-      >
-        <View style={styles.in}>
-          {reviews.isLoading ? (
-            <SkeletonList rows={4} />
-          ) : reviews.isError && !reviews.data ? (
-            <RetryLine onRetry={() => void reviews.refetch()} />
-          ) : chosen.length === 0 && query.trim() ? (
-            <EmptyState size="inline" title={t("mobile.find.nothing", { q: query.trim() })} />
-          ) : chosen.length === 0 ? (
-            <EmptyState
-              size="page"
-              agent
-              title={chip === "open" ? empty.title : chip === "changes" ? w.team.emptyChanges : w.team.emptyApproved}
-              subtitle={
-                chip === "open" ? empty.text : chip === "changes" ? w.team.emptyChangesText : w.team.emptyApprovedText
-              }
-              action={
-                chip === "open" && shownWho === "team" ? (
-                  <Button variant="primary" icon="plus" label={w.team.send} onPress={send} />
-                ) : undefined
-              }
-            />
-          ) : (
-            <>
-              {featured ? (
-                <FeaturedReview review={featured} canDecide={shownWho !== "mine"} onOpen={openReview} />
-              ) : null}
-              {rest.length > 0 ? (
-                <View>
-                  {featured ? <GlassLabel inset={16}>{t("mobile.vidro.board.review.others")}</GlassLabel> : null}
-                  <GroupedList>
-                    {rest.map((r) => (
-                      <ReviewRow key={r.id} review={r} mine={r.sender?.id === meId} />
-                    ))}
-                  </GroupedList>
-                </View>
-              ) : null}
-            </>
-          )}
-        </View>
-      </TabScreen>
-    );
-  }
   return (
     <PushedLargeTitle
       title={w.title}
@@ -330,14 +389,27 @@ function ReviewRow({ review: r, mine }: { review: VideoReviewSummary; mine: bool
   );
 }
 
-/** Past this many pieces the list offers its narrower filters (who sent it, videos or pieces). */
-const NARROW_AFTER = 6;
-
 const styles = StyleSheet.create({
   // The pills reach the screen's edges (they scroll sideways), past the list's side margin.
   row: { marginHorizontal: -16 },
-  who: { paddingHorizontal: 16, paddingBottom: 10, flexDirection: "row" },
-  narrow: { paddingBottom: 10 },
+  feed: { paddingHorizontal: SCREEN_X, paddingTop: 8, gap: 12 },
+  tabs: {
+    flexDirection: "row",
+    marginHorizontal: SCREEN_X,
+    marginBottom: 8,
+    borderBottomWidth: StyleSheet.hairlineWidth,
+  },
+  tab: {
+    flex: 1,
+    flexDirection: "row",
+    alignItems: "center",
+    justifyContent: "center",
+    minHeight: TOUCH,
+    gap: 6,
+    paddingVertical: 8,
+    borderBottomWidth: 2,
+  },
+  tabLabel: { flexShrink: 1, textAlign: "center" },
   in: { paddingHorizontal: 16, gap: 16 },
   chip: { marginTop: 6 },
   cover: { width: 36, height: 45, borderRadius: 6 },

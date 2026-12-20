@@ -11,6 +11,28 @@
     "loading": "Laden",
     "or": "of"
   },
+  "fold": {
+    "failed": "Vernieuwen mislukt",
+    "loading": "Controleren…",
+    "empty": "Niets in behandeling",
+    "one": "1 openstaand item",
+    "many": "{{total}} openstaande items",
+    "resume": "Klap je telefoon open om door te gaan.",
+    "refresh": "Vernieuwen",
+    "layout": "Tafelmodus",
+    "auto": "Automatisch",
+    "table": "Handmatig aanzetten",
+    "single": "Uitzetten",
+    "openDoug": "Doug in tafelmodus openen",
+    "space": "Onvoldoende ruimte. Open het gesprek op volledig scherm in de staande stand.",
+    "pending": "Openstaand",
+    "missions": "Missies",
+    "pendingHint": "Klap je telefoon open om openstaande items te zien.",
+    "missionsHint": "Klap je telefoon open om missies te zien.",
+    "missionCount": "Openstaande missies",
+    "reply": "Beantwoorden",
+    "chats": "Gesprekken"
+  },
   "auth": {
     "demo": {
       "welcome": "Hoe wil je beginnen?",

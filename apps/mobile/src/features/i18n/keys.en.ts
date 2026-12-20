@@ -1381,9 +1381,11 @@ export const featureKeysEn = {
     pullInfo: "Pull for information",
     pullInfoHint: "In a conversation, pull up past the latest message to open the agent's or the group's information.",
     soundStyle: "Style",
-    soundTactile: "Tactile",
-    soundSky: "Sky",
-    soundPixel: "Pixel",
+    soundDrop: "Drop",
+    soundHarp: "Harp",
+    soundKalimba: "Kalimba",
+    soundCrystal: "Crystal",
+    soundBreeze: "Breeze",
     signOut: "Sign out",
     signOutConfirm: "Sign out of this account?",
     signOutConfirmText: "To come back, sign in again with your e-mail.",
@@ -1431,9 +1433,8 @@ export const featureKeysEn = {
     workspaceMoreServers_other: "{{count}} more, on other servers",
     /** The last row of your agents on Você: the Agents tab. */
     allAgents: "See all",
-    /** The group of what you work on (tasks, routines, wiki, drive, dashboards, memory). */
+    /** The group of what you work on (tasks, routines, wiki, drive, memory). */
     work: "Work",
-    dashboards: "Dashboards",
     agentStyle: "How agents talk",
     workspaces: "Workspaces",
     workspacesIn: "You're in",

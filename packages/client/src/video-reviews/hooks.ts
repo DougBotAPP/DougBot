@@ -87,11 +87,18 @@ export const useAddVoiceReviewNote = (orgId: string, reviewId: string) =>
 export const useDeleteReviewNote = (orgId: string, reviewId: string) =>
   useReviewChange(orgId, reviewId, (api, noteId: string) => reviewsOf(api).deleteNote(orgId, reviewId, noteId));
 
+export const useDismissReview = (orgId: string, reviewId: string) =>
+  useReviewChange(orgId, reviewId, (api, input: { version: number; dismissed: boolean }) => {
+    const dismiss = reviewsOf(api).dismiss;
+    if (!dismiss) throw new Error("Personal review history unavailable");
+    return dismiss(orgId, reviewId, input);
+  });
+
 export const useDecideVideoReview = (orgId: string, reviewId: string) =>
   useReviewChange(
     orgId,
     reviewId,
-    (api, input: { decision: VideoReviewDecision; message?: string; caption?: string }) =>
+    (api, input: { decision: VideoReviewDecision; version?: number; message?: string; caption?: string }) =>
       reviewsOf(api).decide(orgId, reviewId, input),
   );
 

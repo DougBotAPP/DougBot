@@ -9,6 +9,7 @@ import { PointerShortcuts } from "../../electron/main/pointer-shortcuts";
 import { registerPage, resetPages } from "../../electron/main/windows";
 import { CHANNELS } from "../../electron/shared/commands";
 import {
+  LEGACY_SHORTCUT_POINT,
   pointShortcutFromKey,
   SHORTCUT_POINT,
   SHORTCUT_QUICK,
@@ -23,9 +24,11 @@ test("the Option symbol is not the physical letter, and shifted digits still use
   expect(pointShortcutFromKey({ ...stroke, key: "Alt", code: "AltLeft" })).toBeNull();
   expect(pointShortcutFromKey({ ...stroke, code: "KeyZ", key: "y", ctrlKey: true })).toBe("Control+Alt+Y");
   expect(pointShortcutFromKey({ ...stroke, altKey: false, code: "F8", key: "F8" })).toBe("F8");
-  for (const valid of ["Alt+R", "Shift+Super+8", "F8", "Control+Alt+Up", SHORTCUT_POINT]) {
+  for (const valid of ["Alt+R", "Shift+Super+8", "F8", "Control+Alt+Up", SHORTCUT_POINT, SHORTCUT_QUICK]) {
     expect(validPointShortcut(valid)).toBe(true);
   }
+  expect(validPointShortcut(SHORTCUT_QUICK, SHORTCUT_QUICK)).toBe(false);
+  expect(validPointShortcut(SHORTCUT_POINT, SHORTCUT_QUICK)).toBe(true);
   for (const invalid of [
     null,
     1,
@@ -44,7 +47,6 @@ test("the Option symbol is not the physical letter, and shifted digits still use
     "Super+Q",
     "Alt+R+X",
     "Alt+®",
-    SHORTCUT_QUICK,
   ]) {
     expect(validPointShortcut(invalid)).toBe(false);
   }
@@ -98,7 +100,21 @@ describe("pointing shortcuts on this computer", () => {
     rmSync(home, { force: true, recursive: true });
   });
 
-  test("the real registered callback tests in Preferences, then activates only the saved key after a restart", () => {
+  test("defaults avoid Alt and keep Right Alt hold off until opted in", () => {
+    expect(SHORTCUT_POINT).not.toContain("Alt");
+    expect(SHORTCUT_QUICK).not.toContain("Alt");
+    expect(shortcuts.settings).toEqual({
+      on: true,
+      accelerator: SHORTCUT_POINT,
+      quickAccelerator: SHORTCUT_QUICK,
+      holdToPoint: false,
+      configured: false,
+      registered: true,
+      quickRegistered: true,
+    });
+  });
+
+  test("the real registered callback tests both shortcuts in Preferences, then activates only saved keys after restart", () => {
     expect(shortcuts.preview("")).toBe(true);
     callbacks.get(SHORTCUT_POINT)?.();
     expect(shortcuts.preview("Alt+R")).toBe(true);
@@ -107,27 +123,63 @@ describe("pointing shortcuts on this computer", () => {
     expect(events).toEqual(
       [SHORTCUT_POINT, "Alt+R"].map((payload) => [CHANNELS.event, { event: "pointer://shortcut", payload }]),
     );
-    expect(shortcuts.save(true, "Alt+R")).toEqual({ on: true, accelerator: "Alt+R", registered: true });
+    expect(shortcuts.save({ on: true, accelerator: "Alt+R" })).toEqual({
+      on: true,
+      accelerator: "Alt+R",
+      quickAccelerator: SHORTCUT_QUICK,
+      holdToPoint: false,
+      configured: true,
+      registered: true,
+      quickRegistered: true,
+    });
     expect(ignored).toEqual([true, false]);
     expect([...callbacks.keys()]).toEqual([SHORTCUT_QUICK, "Alt+R"]);
+
+    // Quick ask shortcut is also independently customizable.
+    expect(shortcuts.preview("F9", "quick")).toBe(true);
+    expect(shortcuts.save({ on: true, quickAccelerator: "F9", holdToPoint: true })).toEqual({
+      on: true,
+      accelerator: "Alt+R",
+      quickAccelerator: "F9",
+      holdToPoint: true,
+      configured: true,
+      registered: true,
+      quickRegistered: true,
+    });
+    expect([...callbacks.keys()]).toEqual(["Alt+R", "F9"]);
+
     callbacks.get("Alt+R")?.();
-    callbacks.get(SHORTCUT_QUICK)?.();
+    callbacks.get("F9")?.();
     expect(activated).toEqual(["pointing", "quick"]);
+
     shortcuts.uninstall();
     shortcuts = new PointerShortcuts(() => {});
     shortcuts.load();
     shortcuts.install();
-    expect([...callbacks.keys()]).toEqual([SHORTCUT_QUICK, "Alt+R"]);
-    shortcuts.save(false);
+    expect([...callbacks.keys()]).toEqual(["F9", "Alt+R"]);
+    expect(shortcuts.settings.holdToPoint).toBe(true);
+    expect(shortcuts.settings.configured).toBe(true);
+
+    shortcuts.save({ on: false });
     shortcuts = new PointerShortcuts(() => {});
     shortcuts.load();
     shortcuts.install();
     expect(callbacks.size).toBe(0);
-    expect(shortcuts.settings).toEqual({ on: false, accelerator: "Alt+R", registered: false });
-    shortcuts.save(true);
+    expect(shortcuts.settings).toEqual({
+      on: false,
+      accelerator: "Alt+R",
+      quickAccelerator: "F9",
+      holdToPoint: true,
+      configured: true,
+      registered: false,
+      quickRegistered: false,
+    });
+
+    shortcuts.save({ on: true });
     expect(callbacks.has("Alt+R")).toBe(true);
-    shortcuts.save(true, SHORTCUT_POINT);
-    expect([...callbacks.keys()]).toEqual([SHORTCUT_QUICK, SHORTCUT_POINT]);
+    expect(callbacks.has("F9")).toBe(true);
+    shortcuts.save({ on: true, accelerator: SHORTCUT_POINT, quickAccelerator: SHORTCUT_QUICK });
+    expect([...callbacks.keys()]).toEqual([SHORTCUT_POINT, SHORTCUT_QUICK]);
   });
 
   test("cancel, blur, reload, crash and close leave no temporary binding or listener", () => {
@@ -149,27 +201,46 @@ describe("pointing shortcuts on this computer", () => {
     }
   });
 
-  test("reserved, occupied or unwritable changes never take down the current shortcut", () => {
+  test("reserved, colliding, occupied or unwritable changes never take down the current shortcuts", () => {
     for (const invalid of [SHORTCUT_QUICK, "R", "Alt+T", "Alt+Z"]) {
-      expect(shortcuts.preview(invalid)).toBe(false);
-      expect(() => shortcuts.save(true, invalid)).toThrow();
+      expect(shortcuts.preview(invalid, "point")).toBe(false);
+      expect(() => shortcuts.save({ on: true, accelerator: invalid })).toThrow();
     }
+    expect(shortcuts.preview(SHORTCUT_POINT, "quick")).toBe(false);
+    expect(() => shortcuts.save({ on: true, quickAccelerator: SHORTCUT_POINT })).toThrow();
+
     mkdirSync(appConfigDir(), { recursive: true });
     mkdirSync(join(appConfigDir(), "pointer-shortcuts.json"));
-    expect(() => shortcuts.save(true, "F8")).toThrow("shortcut_save_failed");
+    expect(() => shortcuts.save({ on: true, accelerator: "F8" })).toThrow("shortcut_save_failed");
     expect([...callbacks.keys()]).toEqual([SHORTCUT_QUICK, SHORTCUT_POINT]);
     expect(shortcuts.settings.accelerator).toBe(SHORTCUT_POINT);
   });
 
-  test("a saved key taken at startup can be replaced, and corrupted preferences use defaults", () => {
+  test("legacy Alt+Shift+Space migrates to new default while custom keys stay, and corrupted preferences use defaults", () => {
     mkdirSync(appConfigDir(), { recursive: true });
+    shortcuts.uninstall();
+    writeFileSync(
+      join(appConfigDir(), "pointer-shortcuts.json"),
+      JSON.stringify({ on: true, accelerator: LEGACY_SHORTCUT_POINT }),
+    );
+    shortcuts.load();
+    expect(shortcuts.settings.accelerator).toBe(SHORTCUT_POINT);
+    expect(shortcuts.settings.quickAccelerator).toBe(SHORTCUT_QUICK);
+    expect(shortcuts.settings.holdToPoint).toBe(false);
+    expect(shortcuts.settings.configured).toBe(false);
+
+    writeFileSync(join(appConfigDir(), "pointer-shortcuts.json"), JSON.stringify({ on: true, accelerator: "F8" }));
+    shortcuts.load();
+    expect(shortcuts.settings.accelerator).toBe("F8");
+    expect(shortcuts.settings.configured).toBe(false);
+
     for (const value of ['{"on":true,"accelerator":"Alt+T"}', '{"accelerator":"R"}', "{"]) {
       shortcuts.uninstall();
       writeFileSync(join(appConfigDir(), "pointer-shortcuts.json"), value);
       shortcuts.load();
       shortcuts.install();
       expect(shortcuts.settings.registered).toBe(!value.includes("Alt+T"));
-      expect(shortcuts.save(true, "F8").registered).toBe(true);
+      expect(shortcuts.save({ on: true, accelerator: "F8" }).registered).toBe(true);
     }
   });
 });

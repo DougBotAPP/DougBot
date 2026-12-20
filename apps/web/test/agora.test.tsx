@@ -9,7 +9,17 @@ import type { AgentStatus, AgentWork, ManagedTask, PendingReturn, TaskManagerVie
 import { formatTime } from "@dougbot/client/lib/format";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { colorOf } from "@/components/Sky";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, type FakeState, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
+import {
+  ADA_ID,
+  ATLAS_ID,
+  createFakeApi,
+  ENG_ID,
+  type FakeState,
+  GENERAL_ID,
+  ORG_ID,
+  seedLegacyState,
+  seedState,
+} from "./fake-api";
 import { notification } from "./fakes/notifications";
 import { renderApp, screen, settle, showIn } from "./render";
 
@@ -186,7 +196,7 @@ async function go(state: FakeState) {
 
 describe("the button", () => {
   test("at the foot with the person, before the gear: the task manager's icon at rest, its tip says nobody works", async () => {
-    await go(seedState());
+    await go(seedLegacyState());
     // The redesign (docs/adr/doug-0055-redesign-vidro.md): Agora, the bell (with something unread) and the gear sit
     // beside the person at the sidebar's foot.
     const row = nav().querySelector(".sidebar__me-acts") as HTMLElement;
@@ -200,7 +210,7 @@ describe("the button", () => {
   });
 
   test("work running: the orbit in the longest-running agent's tones; amber wins once something waits on you", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.agentStatuses = [
       status(ADA_ID, { working: true, work: work({ since: ago(5) }) }),
       status(ATLAS_ID, { working: true, work: work({ since: ago(30) }) }),
@@ -229,7 +239,7 @@ describe("the list", () => {
   test("what waits on you, who works, what's on hold: one line a row, its words whole in its tip", async () => {
     // Its return's own time, read back: one taken again later can fall in the next minute.
     const view = busy();
-    const state = seedState({ taskManager: view });
+    const state = seedLegacyState({ taskManager: view });
     await go(state);
     await click(agora());
     const heads = within(list())
@@ -267,7 +277,7 @@ describe("the list", () => {
   });
 
   test("a row opens its place: a hand-off at the reply that handed it, a wait on you at its card", async () => {
-    const state = seedState({ taskManager: busy() });
+    const state = seedLegacyState({ taskManager: busy() });
     const { router } = await go(state);
     await click(agora());
     await click(rowOf("Atlas ajudando a Ada").querySelector(".tm-hit") as HTMLElement);
@@ -284,7 +294,7 @@ describe("the list", () => {
   test("⋯: Ver passos, Continuar agora, Cancelar retorno; Parar asks in the row, then reads parando… and does nothing", async () => {
     // Its return's own time, read back: one taken again later can fall in the next minute.
     const view = busy();
-    const state = seedState({ taskManager: view });
+    const state = seedLegacyState({ taskManager: view });
     const { router } = await go(state);
     await click(agora());
 
@@ -326,7 +336,7 @@ describe("the list", () => {
 
   test("nothing on: it says so, and the task manager is one click away", async () => {
     await go(
-      seedState({
+      seedLegacyState({
         taskManager: {
           tasks: [],
           ended: [],
@@ -342,7 +352,7 @@ describe("the list", () => {
   });
 
   test("work only where the reader can't list it: never 'nobody works' under an orbiting button", async () => {
-    const state = seedState({
+    const state = seedLegacyState({
       taskManager: {
         tasks: [],
         ended: [],
@@ -362,7 +372,7 @@ describe("the list", () => {
 
   test("what else waits on you leads to Esperando você, with the sidebar's count", async () => {
     // A request to join and nothing of the agents': the button is amber, and the list says why.
-    const state = seedState({
+    const state = seedLegacyState({
       taskManager: { tasks: [], ended: [], hidden: { total: 0, working: 0, byAgent: {} }, computers: [], activity: {} },
     });
     state.notifications = [notification({ id: "n-join", kind: "join_request", waiting: true })];
@@ -379,7 +389,7 @@ describe("the list", () => {
     cleanup();
 
     // Ada's approval waits on me among three things: under her row, the line counts them all, as the sidebar does.
-    const more = seedState({ taskManager: busy() });
+    const more = seedLegacyState({ taskManager: busy() });
     more.notifications = ["n-approval", "n-join", "n-proposal"].map((id) =>
       notification({ id, kind: id === "n-join" ? "join_request" : "approval", waiting: true }),
     );
@@ -394,7 +404,7 @@ describe("the list", () => {
     cleanup();
 
     // Only its own row's card waits: nothing more to lead to.
-    const one = seedState({ taskManager: busy() });
+    const one = seedLegacyState({ taskManager: busy() });
     one.notifications = [
       notification({ id: "n-approval", kind: "approval", waiting: true, source: { messageId: "m-card" } }),
     ];
@@ -405,7 +415,7 @@ describe("the list", () => {
 
     // An admin decides two approvals whose inbox items only the agents' responsável gets, and a request to join waits
     // too: two rows, one inbox item, and the line still leads to it.
-    const admin = seedState({
+    const admin = seedLegacyState({
       taskManager: {
         ...busy(),
         tasks: [
@@ -441,7 +451,7 @@ describe("the list", () => {
   });
 
   test("worst case: long names, long titles, many rows, in English with 12-hour times", async () => {
-    const state = seedState({ taskManager: busy() });
+    const state = seedLegacyState({ taskManager: busy() });
     const long = "Bartolomeu Constantino de Albuquerque e Vasconcelos";
     for (const a of state.agents) if (a.id === ATLAS_ID) a.name = long;
     const view = state.taskManager as TaskManagerView;
@@ -511,7 +521,7 @@ describe("the rail and the Mac app", () => {
   });
 
   test("the rail: Agora leads the card at its foot, then the bell and me (the toggle is on top, under Início)", async () => {
-    await go(seedState());
+    await go(seedLegacyState());
     await click(within(nav()).getByRole("button", { name: "Minimizar barra lateral" }));
     try {
       expect(nav().dataset.rail).toBe("true");

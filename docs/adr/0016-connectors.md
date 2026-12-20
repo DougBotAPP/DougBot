@@ -70,3 +70,11 @@ GitHub's remote MCP server renamed its tools (`issue_read`, `issue_write`, `pull
 ## Addendum (2026-11-12): a server's `destructiveHint` suggests, our verbs lock
 
 A server marks a harmless tool (moving a task) `destructiveHint` as easily as a dangerous one, and a locked tool asked on every call for good. The annotation now only suggests: the tool starts at `approval` with reason `destructive_hint` and `sensitive = false`, so an admin can give it any level, and "Aprovar sempre" and the agent's approvals level apply as for any tool that asks. The lock comes only from our own rules: a sensitive verb in the name (`verb_sensitive`; with the hint, one of those words in any position of the name), Composio's meta tools, and a Composio toolkit's actions, whose hint is our rule for them (ADR 0107 §5) and is enforced on every call. A hint that arrives after an admin chose `read` or `write` moves the tool back to `approval` once, still unlocked. The `destructive_hint_suggests` migration unlocks the rows stored for the hint alone and keeps their level, by the same word rule as the classifier.
+
+## Addendum 2026-12-20: an open authorization keeps its client
+
+With no connection using it, each new authorization registered DougBot again and wrote the new client over the old row.
+An authorization started before and approved after (a second tab, a second try) then traded its code as a client that
+never asked for it, and the server refused it after the person had approved. A row that an unexpired `oauth_states` row
+names is never written over: it gives up its name, and the new registration gets a row of its own
+(`ensureOAuthClient`). The row is free again once the authorization's ten minutes are over.

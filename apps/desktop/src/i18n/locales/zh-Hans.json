@@ -701,8 +701,7 @@
   "prefs": {
     "pointer": {
       "title": "指向屏幕内容",
-      "hint": "也可以按住右侧的 {{key}} 键来指向屏幕内容。按 {{quick}} 可打开快速提问。",
-      "hintLinux": "使用快捷键在其他应用中选择项目或区域。",
+      "hint": "使用快捷键在其他应用中选择项目或区域。",
       "edit": "更改快捷键：{{keys}}",
       "test": "测试",
       "dialog": "指向屏幕内容的快捷键",
@@ -712,7 +711,17 @@
       "success": "快捷键有效！",
       "unavailable": "此快捷键不可用，请尝试其他组合。",
       "restore": "恢复默认值",
-      "space": "空格"
+      "space": "空格",
+      "quickTitle": "快速提问",
+      "quickHint": "打开悬浮输入框，无需切换应用即可提问。",
+      "holdTitle": "按住右侧 {{key}} 键指向屏幕",
+      "holdHint": "可选。默认关闭，以免影响使用右侧 {{key}} 键输入 ? 等符号的键盘。",
+      "editQuick": "更改快速提问快捷键：{{keys}}",
+      "dialogQuick": "快速提问快捷键",
+      "setupTitle": "选择快捷键",
+      "setupLead": "设置从任意应用打开 DougBot 的快捷键。之后可随时在偏好设置中更改。",
+      "setupConfirm": "使用这些快捷键",
+      "setupDisable": "停用快捷键"
     },
     "nav": {
       "label": "分区",

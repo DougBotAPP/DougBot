@@ -21,7 +21,7 @@ const View = z
 
 /**
  * The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md): a residential address the workspace rents from the credit
- * wallet, R$ 5 a month in credits, that its agents' web traffic leaves through when no person's computer lends its
+ * wallet, paid monthly in credits, that its agents' web traffic leaves through when no person's computer lends its
  * internet. These routes never answer the proxy's address or credentials.
  */
 export function fixedIpRoutes(deps: AppDeps) {
@@ -70,7 +70,9 @@ export function fixedIpRoutes(deps: AppDeps) {
       description: on
         ? "Needs `configure`. Not enough credits answers 200 with `status: no_credit`; no address free, `none_available`. Where the server has none, 400 `fixed_ip.unavailable`. Recorded in the audit log."
         : "Needs `configure`. Recorded in the audit log.",
-      request: on ? { params: OrgParams, body: body(z.object({})) } : { params: OrgParams },
+      request: on
+        ? { params: OrgParams, body: body(z.object({ monthlyCredits: z.number().int().positive().optional() })) }
+        : { params: OrgParams },
       responses: { 200: json(View), ...errors },
     });
 
@@ -80,7 +82,9 @@ export function fixedIpRoutes(deps: AppDeps) {
       const userId = c.get("user").id;
       const { orgId } = c.req.valid("param");
       if (!f) throw new ValidationError("This server has no fixed IP", "fixed_ip.unavailable");
-      return c.json(await f.set(userId, orgId, on), 200);
+      // Older clients always displayed 500 credits and sent an empty object.
+      const quote = on ? ((await c.req.json<{ monthlyCredits?: number }>()).monthlyCredits ?? 500) : undefined;
+      return c.json(await f.set(userId, orgId, on, quote), 200);
     });
   }
 

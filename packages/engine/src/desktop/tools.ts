@@ -69,6 +69,8 @@ export interface DesktopToolDeps {
   publicUrl?: string;
   /** Whether `PERSON_APPS_ENABLED` is active on this server (used for actionable diagnostics on Windows/macOS). */
   personAppsEnabled?: boolean;
+  /** Called best-effort when an agent acts on its own desktop (`desktop_do`), e.g. to auto-share its screen in a call. */
+  onUseDesktop?: (ctx: ToolContext) => void | Promise<void>;
 }
 
 /** Driving a desktop runs commands (a terminal window, "Open Terminal Here"): only for agents that may run code. */
@@ -450,6 +452,9 @@ export function createDesktopToolSource(deps: DesktopToolDeps): ToolSource {
   async function plan(ctx: ToolContext, steps: ScreenStep[], computer?: string): Promise<ToolOutput> {
     const linked = await linkFor(ctx, computer);
     if (!linked.ok) return { content: linked.text, isError: true };
+    if (!linked.remoteMachineId && deps.onUseDesktop) {
+      void Promise.resolve(deps.onUseDesktop(ctx)).catch(() => {});
+    }
     const key = await seenKey(ctx, linked.remoteMachineId);
     let paused: ToolOutput | null = null;
     // A take over that begins and ends within one step leaves no open handoff to see: it is checked too.

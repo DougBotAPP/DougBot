@@ -8,7 +8,7 @@ setupDom();
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import i18next from "i18next";
 import { brainDialog, brainRows, brainScreen, mainButton, openAiSelect, payWith, toScreen } from "./ai-picker";
-import { ADA_ID, createFakeApi, fakeMachinesOf, ORG_ID, seedState, withRightHand } from "./fake-api";
+import { ADA_ID, createFakeApi, fakeMachinesOf, ORG_ID, seedLegacyState, seedState, withRightHand } from "./fake-api";
 import { shownText } from "./hint";
 import { renderApp, screen, settle } from "./render";
 
@@ -53,7 +53,9 @@ const click = async (el: Element) => {
 };
 
 async function open(who: Who, path: string, accounts: AiAccounts["accounts"] = []) {
-  const state = seedState({ authConfig: who === "selfhost" ? {} : { billingUrl: "https://billing.example.com" } });
+  const state = seedLegacyState({
+    authConfig: who === "selfhost" ? {} : { billingUrl: "https://billing.example.com" },
+  });
   if (path.endsWith("right_hand")) withRightHand(state);
   const held = who === "owner" || who === "member" || who === "selfhost";
   const me = state.me;
@@ -280,7 +282,7 @@ describe("what a plan's panel never says on the Cloud", () => {
     standing?: OrgStanding,
     setup: Partial<ComputerSetup> = { state: "ready", since: new Date().toISOString() },
   ) {
-    const state = seedState({ authConfig: { billingUrl: "https://billing.example.com" } });
+    const state = seedLegacyState({ authConfig: { billingUrl: "https://billing.example.com" } });
     if (state.me && standing) state.me.organizations = state.me.organizations.map((o) => ({ ...o, standing }));
     for (const a of state.agents) if (a.id === ADA_ID) a.ownerUserId = state.me?.user.id ?? null;
     state.aiStatus = { any: false, agents: [{ agentId: ADA_ID, state: "no_ai", reason: "no_key" }] };

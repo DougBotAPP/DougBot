@@ -16,7 +16,7 @@ import {
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { noteKindOf } from "@/components/video-review/TimelineStudio";
 import { barsOf } from "@/components/video-review/WaveformCanvas";
-import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, ENG_ID, ORG_ID, seedLegacyState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 /*
@@ -183,7 +183,7 @@ const TEMPLATES = [
 ] as unknown as VideoTemplateView[];
 
 const go = async (r: VideoReview, timeline: VideoTimelineProject | null, path = `?tab=timeline`) => {
-  const api = createFakeApi(seedState()) as ApiClient;
+  const api = createFakeApi(seedLegacyState()) as ApiClient;
   const notes: VideoReviewNoteInput[] = [];
   const decisions: string[] = [];
   api.videoReviews = {
@@ -346,7 +346,7 @@ test("worst case: a long title, 25 clips on one track and no notes still lays ou
 test("Sony's styles open from the review list with their previews, shape and techniques", async () => {
   const { main } = await go(review(), SONY_TIMELINE, "");
   cleanup();
-  const api = createFakeApi(seedState()) as ApiClient;
+  const api = createFakeApi(seedLegacyState()) as ApiClient;
   api.videoReviews = {
     ...api.videoReviews,
     list: async () => ({ reviews: [review()] }),

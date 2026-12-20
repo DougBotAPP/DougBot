@@ -1041,3 +1041,47 @@ describe("overflow navigation in narrow windows", () => {
     expect(el.scrollLeft).toBe(0);
   });
 });
+
+test("parallel tabs switch message channels without ever resetting or reopening a session", async () => {
+  const state = seedState();
+  withChatPrefs(state, { advanced: false });
+  const base = seedDm(state, { type: "agent", id: ADA_ID }, { body: "Only in the original" });
+  const api = createFakeApi(state);
+  const server = fakeSessions([]);
+  api.sessions = server.api;
+  const entries = [{ id: base, name: null, title: "Original", used: true, startedAt: tick() }];
+  api.dms.tabs = async () => ({ tabs: entries.slice() });
+  api.dms.open = async (_org, _target, key) => {
+    expect(key).toBeTruthy();
+    const id = "independent";
+    entries.push({ id, title: "Separate", name: null, used: true, startedAt: tick() });
+    state.messages.push({
+      ...(state.messages.find((m) => m.channelId === base) as Message),
+      id: "reply-2",
+      channelId: id,
+      body: "Only in the other tab",
+    });
+    return { channelId: id };
+  };
+  await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api });
+  await settle(12);
+  expect(names()).toEqual(["Original"]);
+  await press(plus("Ada"));
+  expect(tabs()).toHaveLength(2);
+  expect(document.querySelector("main")?.textContent).toContain("Only in the other tab");
+  expect(document.querySelector("main")?.textContent).not.toContain("Only in the original");
+  await press(tabs()[0] as HTMLElement);
+  expect(document.querySelector("main")?.textContent).toContain("Only in the original");
+  expect(document.querySelector("main")?.textContent).not.toContain("Only in the other tab");
+  await press(tabs()[1] as HTMLElement);
+  expect(document.querySelector("main")?.textContent).toContain("Only in the other tab");
+  cleanup();
+  await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api });
+  await settle(12);
+  expect(active()).toBe("Separate");
+  expect(names()).toEqual(["Original", "Separate"]);
+  await press(closeOf(tabs()[1] as HTMLElement) as HTMLElement);
+  expect(active()).toBe("Original");
+  expect(names()).toEqual(["Original"]);
+  expect(server.calls).toEqual({ start: 0, reopen: [], rename: [] });
+});

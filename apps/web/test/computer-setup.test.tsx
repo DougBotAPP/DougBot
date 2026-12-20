@@ -6,7 +6,7 @@ setupDom();
 import type { ComputerSetup, Machine } from "@dougbot/client";
 import { en, ptBR } from "@dougbot/i18n";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ENG_ID, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, fakeMachinesOf, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { hintOf, shownText } from "./hint";
 import { renderApp, screen, settle } from "./render";
 
@@ -41,7 +41,7 @@ const WORKSPACE_COMPUTER: Partial<Machine> & { name: string } = {
 
 /** Acme where the workspace's computer is ready (Ada on it). */
 async function readyWorkspace(path: string, patch: Partial<Machine> = {}) {
-  const state = seedState();
+  const state = seedLegacyState();
   const api = createFakeApi(state);
   const machines = fakeMachinesOf.get(api) as NonNullable<ReturnType<typeof fakeMachinesOf.get>>;
   const m = machines.pair({ ...WORKSPACE_COMPUTER, ...patch });
@@ -56,7 +56,7 @@ async function readyWorkspace(path: string, patch: Partial<Machine> = {}) {
 async function open(
   path: string,
   setup: Partial<ComputerSetup> | null,
-  state = seedState(),
+  state = seedLegacyState(),
   api = createFakeApi(state),
 ) {
   const machines = fakeMachinesOf.get(api) as NonNullable<ReturnType<typeof fakeMachinesOf.get>>;
@@ -521,7 +521,7 @@ describe("Configurações → Computadores: the workspace's own computer", () =>
     cleanup();
 
     // None of the agents the lines name on the team: nothing over the steps; the head's chip says where it is, once.
-    const strangers = seedState();
+    const strangers = seedLegacyState();
     strangers.agents = strangers.agents.map((a) => ({ ...a, handle: `${a.handle}-2` }));
     await open(`/org/${ORG_ID}/settings/computers`, { state: "preparing", step: "starting" }, strangers);
     expect(card().querySelector(".setup-says")).toBeNull();

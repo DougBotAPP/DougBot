@@ -41,9 +41,16 @@ describe("the glass's rules in every stylesheet", () => {
     }
   });
 
-  test("words on an ink block read --on-ink: --bg and --surface turn see-through inside the glass panels and the words vanished", () => {
-    const found = sheets.flatMap(({ path, css }) =>
-      [...css.matchAll(/(?<![-\w])color:\s*var\(--(bg|surface)(?=[,)\s])/g)].map((m) => `${path}: ${m[0]}`),
+  test("words on an ink block read --on-ink: the ground's tokens turn see-through inside the glass panels and the words vanished", () => {
+    // A picked option's letter (A, B, C) read --raised: an answered question card showed an empty white square.
+    const seeThrough = "bg|surface|pane|raised|raised-2|surface-raised";
+    const inked = new RegExp(`(?<![-\\w])(?:color|stroke):\\s*["']?var\\(--(?:${seeThrough})(?=[,)\\s])`, "g");
+    const icons = ["extra.ts"].map((name) => {
+      const path = `packages/ui/src/icons/${name}`;
+      return { path, css: readFileSync(join(ROOT, path), "utf8") };
+    });
+    const found = [...sheets, ...icons].flatMap(({ path, css }) =>
+      [...css.matchAll(inked)].map((m) => `${path}: ${m[0]}`),
     );
     expect(found).toEqual([]);
   });

@@ -1,4 +1,4 @@
-import { getMembership } from "@dougbot/engine";
+import { DM_SURFACES, getMembership } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { shareRequestSession } from "../../auth";
 import { apiError } from "../../http/errors";
@@ -57,6 +57,7 @@ export function bootRoutes(deps: AppDeps, ask: (request: Request) => Promise<Res
       request: {
         params: OrgParams,
         query: z.object({
+          surface: z.enum(DM_SURFACES).optional(),
           parts: z
             .string()
             .max(400)
@@ -93,6 +94,8 @@ export function bootRoutes(deps: AppDeps, ask: (request: Request) => Promise<Res
       const base = new URL(c.req.url);
       const read = async (part: BootPart) => {
         const url = new URL(`/api/app/organizations/${encodeURIComponent(orgId)}${BOOT_PARTS[part]}`, base);
+        const { surface } = c.req.valid("query");
+        if (part === "dms" && surface) url.searchParams.set("surface", surface);
         try {
           const sub = new Request(url.href, { method: "GET", headers });
           shareRequestSession(c.req.raw.headers, sub.headers);

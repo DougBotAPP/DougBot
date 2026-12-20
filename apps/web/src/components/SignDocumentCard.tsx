@@ -12,9 +12,11 @@ import {
   pngBase64,
   SIGNATURE_INK,
   SIGNATURE_PEN,
+  type SignatureMethod,
+  signatureMethods,
   strokePath,
 } from "@dougbot/client/lib/signature-pad";
-import { Button, Dialog, DialogBody, DialogFooter, EventPillAction } from "@dougbot/ui";
+import { Button, Dialog, DialogBody, DialogFooter, EventPillAction, Segmented } from "@dougbot/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
@@ -24,6 +26,7 @@ import { useOrg } from "@/components/org-context";
 import { RequestDone, RequestOpen, useExpired } from "@/components/RequestCard";
 import { useDirectory } from "@/hooks/useDirectory";
 import { inlineWords } from "@/lib/markdown";
+import { suggestedSignature, uploadedSignature } from "./signature-image";
 import "./sign-document.css";
 
 /**
@@ -123,7 +126,7 @@ export function SignDocumentCardView({ message, card }: { message: Message; card
       >
         {title}
       </RequestOpen>
-      {mine && (
+      {mine && drawing && (
         <SignatureDialog
           open={drawing}
           title={title}
@@ -154,7 +157,25 @@ function SignatureDialog({
   onSigned: (request: SignatureRequest) => void;
 }) {
   const { t } = useTranslation();
-  const { org } = useOrg();
+  const { org, me } = useOrg();
+  const [method, setMethod] = useState<SignatureMethod>("draw");
+  const [upload, setUpload] = useState<string | null>(null);
+  const [suggestion, setSuggestion] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
+  const file = useRef<HTMLInputElement>(null);
+  const preview = method === "suggest" ? suggestion : upload;
+  const choose = async (image: File) => {
+    setReading(true);
+    setError(null);
+    setUpload(null);
+    try {
+      setUpload(await uploadedSignature(image));
+    } catch {
+      setError(t("actionCard.sign_document.invalidImage"));
+    } finally {
+      setReading(false);
+    }
+  };
   const api = useApi();
   const [strokes, setStrokes] = useState<PadStroke[]>([]);
   const [error, setError] = useState<string | null>(null);
@@ -172,9 +193,9 @@ function SignatureDialog({
     },
     onError: (err) => setError(errorText(t, err)),
   });
-  const ready = hasSignature(strokes);
+  const ready = method === "draw" ? hasSignature(strokes) : !!preview && !reading;
   const send = () => {
-    const png = signaturePng(strokes);
+    const png = method === "draw" ? signaturePng(strokes) : preview && pngBase64(preview);
     if (png) sign.mutate(png);
   };
   return (
@@ -182,13 +203,56 @@ function SignatureDialog({
       open={open}
       onOpenChange={(o) => !o && !sign.isPending && onClose()}
       title={title}
-      description={t("actionCard.sign_document.hint")}
+      description={t("actionCard.sign_document.notice")}
       closeLabel={t("common.close")}
       width={560}
-      unsaved={strokes.length > 0}
+      unsaved={strokes.length > 0 || !!upload}
     >
       <DialogBody>
-        <SignaturePad strokes={strokes} onChange={setStrokes} disabled={sign.isPending} />
+        <div className="sign-options">
+          <Segmented<SignatureMethod>
+            block
+            size="sm"
+            label={t("actionCard.sign_document.method")}
+            value={method}
+            disabled={sign.isPending || reading}
+            options={signatureMethods.map((value) => ({ value, label: t(`actionCard.sign_document.${value}`) }))}
+            onValueChange={(value) => {
+              setMethod(value);
+              setError(null);
+              if (value === "suggest") {
+                const png = suggestedSignature(me.user.name);
+                setSuggestion(png);
+                if (!png) setError(t("actionCard.sign_document.noSuggestion"));
+              }
+            }}
+          />
+          {method === "draw" ? (
+            <SignaturePad strokes={strokes} onChange={setStrokes} disabled={sign.isPending} />
+          ) : (
+            <div className="sign-pad sign-preview">
+              {preview ? (
+                <img src={preview} alt={t("actionCard.sign_document.pad")} />
+              ) : method === "upload" ? (
+                <Button type="button" onClick={() => file.current?.click()} loading={reading}>
+                  {t("actionCard.sign_document.choose")}
+                </Button>
+              ) : null}
+            </div>
+          )}
+          <input
+            ref={file}
+            type="file"
+            hidden
+            accept="image/png,image/jpeg"
+            aria-label={t("actionCard.sign_document.choose")}
+            onChange={(e) => {
+              const image = e.target.files?.[0];
+              e.target.value = "";
+              if (image) void choose(image);
+            }}
+          />
+        </div>
         {error && (
           <p className="sign-card__error" role="alert">
             {error}
@@ -196,9 +260,16 @@ function SignatureDialog({
         )}
       </DialogBody>
       <DialogFooter>
-        <Button type="button" onClick={() => setStrokes([])} disabled={strokes.length === 0 || sign.isPending}>
-          {t("actionCard.sign_document.clear")}
-        </Button>
+        {method === "draw" && (
+          <Button type="button" onClick={() => setStrokes([])} disabled={strokes.length === 0 || sign.isPending}>
+            {t("actionCard.sign_document.clear")}
+          </Button>
+        )}
+        {method === "upload" && upload && (
+          <Button type="button" disabled={sign.isPending} onClick={() => setUpload(null)}>
+            {t("actionCard.sign_document.clear")}
+          </Button>
+        )}
         <Button type="button" variant="primary" onClick={send} disabled={!ready} loading={sign.isPending}>
           {t("actionCard.sign_document.send")}
         </Button>

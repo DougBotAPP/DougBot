@@ -12,6 +12,7 @@
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import type { BrowserWindow } from "electron";
+import type { PointerShortcutKind, PointerShortcutUpdate } from "../shared/pointer-shortcut";
 import { api } from "./api";
 import { goodId } from "./ids";
 import { register } from "./ipc";
@@ -106,6 +107,7 @@ let holdPollInFlight = false;
 let holdDownSince: number | null = null;
 let openedByHold = false;
 let selectionLocked = false;
+let setupPending = false;
 
 /** Minimum hold duration (ms) before Right Option / Right Alt activates Point Mode, avoiding accidental AltGr taps. */
 export const HOLD_ACTIVATE_MS = 140;
@@ -113,6 +115,15 @@ export const HOLD_ACTIVATE_MS = 140;
 export const window = (): BrowserWindow | null => (win && !win.isDestroyed() ? win : null);
 export const isVisible = (): boolean => window()?.isVisible() === true;
 export const shortcutsEnabled = (): boolean => shortcuts.settings.on;
+export const needsSetup = (): boolean => !shortcuts.settings.configured;
+export const requestSetup = (): void => {
+  setupPending = true;
+};
+export const takeSetupPending = (): boolean => {
+  const pending = setupPending;
+  setupPending = false;
+  return pending;
+};
 
 /** Parses `GET …/agents` into a sorted list with the right-hand agent (Doug) first. */
 export function parseAgents(body: unknown): PointerAgent[] {
@@ -566,7 +577,12 @@ async function resolveDmChannel(
   existing?: string | null,
 ): Promise<string> {
   if (existing && goodId(existing)) return existing;
-  const dmRes = await withSession(server, "POST", `/api/app/organizations/${orgId}/dms`, JSON.stringify({ agentId }));
+  const dmRes = await withSession(
+    server,
+    "POST",
+    `/api/app/organizations/${orgId}/dms`,
+    JSON.stringify({ agentId, surface: "desktop" }),
+  );
   if (dmRes.status < 200 || dmRes.status >= 300) throw `dm_failed_${dmRes.status}`;
   const parsed = JSON.parse(dmRes.body) as { channelId?: unknown };
   if (typeof parsed.channelId !== "string" || !goodId(parsed.channelId)) throw "bad_channel";
@@ -798,7 +814,7 @@ export function installShortcuts(): void {
   shortcuts.install();
   if (!shortcutsEnabled()) return;
   prepareScreenHitWorker();
-  startHoldWatcher();
+  if (shortcuts.settings.holdToPoint) startHoldWatcher();
 }
 
 /** Unregisters global shortcuts on quit or when turned off in Preferences. */
@@ -808,19 +824,26 @@ export function uninstallShortcuts(): void {
   shortcuts.uninstall();
 }
 
-/** Enables or disables the global shortcuts from Preferences. */
-export function setShortcutsEnabled(on: boolean, accelerator?: unknown) {
+/** Updates pointer shortcut settings from Preferences or first-run setup. */
+export function setShortcuts(update: PointerShortcutUpdate) {
   const wasOn = shortcutsEnabled();
-  const settings = shortcuts.save(on, accelerator);
-  if (on && !wasOn) {
-    prepareScreenHitWorker();
-    startHoldWatcher();
-  } else if (!on) {
-    stopHoldWatcher();
+  const settings = shortcuts.save(update);
+  if (settings.on && !wasOn) prepareScreenHitWorker();
+  if (settings.on && settings.holdToPoint) startHoldWatcher();
+  else stopHoldWatcher();
+  if (!settings.on) {
     disposeScreenHitWorkers();
     hide();
   }
   return settings;
+}
+
+/** Enables or disables the global shortcuts from Preferences. */
+export function setShortcutsEnabled(on: boolean, accelerator?: unknown) {
+  return setShortcuts({
+    on,
+    ...(accelerator !== undefined ? { accelerator: accelerator as string } : {}),
+  });
 }
 
 /** Registers all IPC commands for the floating pointer overlay and triggers from other app windows. */
@@ -918,22 +941,50 @@ export function registerCommands(openMainUrl: (url: URL) => Promise<void>): void
     },
     pointerOnly,
   );
-  register("pointer_open", (args) => open(args.mode === "quick" ? "quick" : "pointing"), ["popover", "prefs", LABEL]);
+  register("pointer_open", (args) => open(args.mode === "quick" ? "quick" : "pointing"), [
+    "popover",
+    "prefs",
+    "welcome",
+    LABEL,
+  ]);
   register(
     "pointer_shortcuts_set",
     (args) => {
-      if (typeof args.on !== "boolean") throw "invalid_shortcut";
-      return setShortcutsEnabled(args.on, args.accelerator);
+      const update: PointerShortcutUpdate = {};
+      if (args.on !== undefined) {
+        if (typeof args.on !== "boolean") throw "invalid_shortcut";
+        update.on = args.on;
+      }
+      if (args.accelerator !== undefined) update.accelerator = args.accelerator as string;
+      if (args.quickAccelerator !== undefined) update.quickAccelerator = args.quickAccelerator as string;
+      if (args.holdToPoint !== undefined) {
+        if (typeof args.holdToPoint !== "boolean") throw "invalid_shortcut";
+        update.holdToPoint = args.holdToPoint;
+      }
+      if (args.configured !== undefined) {
+        if (typeof args.configured !== "boolean") throw "invalid_shortcut";
+        update.configured = args.configured;
+      }
+      return setShortcuts(update);
     },
-    ["prefs"],
+    ["prefs", "welcome"],
   );
-  register("pointer_shortcuts_get", () => shortcuts.settings, ["prefs"]);
-  register("pointer_shortcut_preview", (args) => shortcuts.preview(args.accelerator), ["prefs"]);
+  register("pointer_shortcuts_get", () => shortcuts.settings, ["prefs", "welcome"]);
+  register(
+    "pointer_shortcut_preview",
+    (args) => {
+      const kind: PointerShortcutKind = args.kind === "quick" ? "quick" : "point";
+      return shortcuts.preview(args.accelerator, kind);
+    },
+    ["prefs", "welcome"],
+  );
+  register("pointer_setup_take", () => takeSetupPending(), ["welcome"]);
 }
 
 /** For tests. */
 export function resetPointer(): void {
   stopHoldWatcher();
+  setupPending = false;
   win = null;
   shortcuts.uninstall();
   shortcuts = new PointerShortcuts(activateShortcut);

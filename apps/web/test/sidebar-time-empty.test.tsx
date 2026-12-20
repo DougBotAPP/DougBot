@@ -4,7 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { cleanup, within } from "@testing-library/react";
-import { ADA_ID, ATLAS_ID, createFakeApi, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, ATLAS_ID, createFakeApi, GENERAL_ID, ORG_ID, seedLegacyState, type seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 /**
@@ -33,7 +33,7 @@ const rows = () =>
 
 describe("Time is never a bare heading", () => {
   test("a new workspace's agents with no AI yet are listed, each with a quiet “sem IA” before its role", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.aiStatus = {
       any: false,
       agents: state.agents.map((a) => ({ agentId: a.id, state: "no_ai" as const, reason: "no_key" as const })),
@@ -47,7 +47,7 @@ describe("Time is never a bare heading", () => {
   });
 
   test("an agent with an AI keeps its role alone", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.aiStatus = {
       any: true,
       agents: [
@@ -62,7 +62,7 @@ describe("Time is never a bare heading", () => {
   });
 
   test("with no agent at all, Time holds Novo agente for who may create one", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.agents = state.agents.filter((a) => a.builtin === "right_hand");
     await go(state);
     expect(rows()).toEqual([]);
@@ -70,7 +70,7 @@ describe("Time is never a bare heading", () => {
   });
 
   test("with every agent hidden from my list, Time points at the rest on Equipe", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.sidebarView = {
       agentSort: "recent",
       showAllAgents: false,

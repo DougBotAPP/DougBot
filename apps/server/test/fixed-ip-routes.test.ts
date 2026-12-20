@@ -62,3 +62,16 @@ test("a server without the wallet: unavailable, nothing to turn on", async () =>
   expect(refused.status).toBe(400);
   expect(((await refused.json()) as { error: { code: string } }).error.code).toBe("fixed_ip.unavailable");
 });
+
+test("the wallet quotes 1,990 credits while off and only that quote authorizes a debit", async () => {
+  const media = createFakeZimMediaProxy({ credits: 2000, monthlyCredits: 1990 });
+  const { owner, orgId, base } = await start(media);
+  expect(await (await owner(base)).json()).toMatchObject({ on: false, monthlyCredits: 1990 });
+  for (const json of [{}, { monthlyCredits: 500 }]) {
+    expect((await owner(base, { method: "PUT", json })).status).toBe(400);
+  }
+  expect(media.credits.has(orgId)).toBe(false);
+  const result = await owner(base, { method: "PUT", json: { monthlyCredits: 1990 } });
+  expect(await result.json()).toMatchObject({ status: "on", monthlyCredits: 1990 });
+  expect(media.credits.get(orgId)).toBe(10);
+});

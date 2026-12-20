@@ -16,6 +16,7 @@ import {
   meAsAdmin,
   ORG_ID,
   seedDm,
+  seedLegacyState,
   seedState,
   withRightHand,
 } from "./fake-api";
@@ -45,7 +46,7 @@ const click = async (el: Element, rounds = 6) => {
 
 describe("the right hand's row in the sidebar", () => {
   test("the first row of Fixado, above the pinned agents, with its label as a tag; never under the people", async () => {
-    const state = withRightHand(seedState());
+    const state = withRightHand(seedLegacyState());
     seedDm(state, { type: "agent", id: LODI_ID }, { ago: 2 });
     seedDm(state, { type: "agent", id: ADA_ID }, { ago: 5 });
     state.sidebarView = {
@@ -75,7 +76,7 @@ describe("the right hand's row in the sidebar", () => {
   });
 
   test("alone in Fixado, it offers no first agent to a member who can't create one", async () => {
-    const state = withRightHand(seedState({ agents: [] }));
+    const state = withRightHand(seedLegacyState({ agents: [] }));
     const org = state.me?.organizations[0];
     if (org) org.role = "member";
     await go(state);
@@ -86,7 +87,7 @@ describe("the right hand's row in the sidebar", () => {
   });
 
   test("Novo until it is first opened, then its label; its DM's unread count when it answered", async () => {
-    const state = withRightHand(seedState());
+    const state = withRightHand(seedLegacyState());
     await go(state);
     expect(pinRow()?.textContent).toContain("Novo");
     await click(pinRow() as HTMLElement);
@@ -95,7 +96,7 @@ describe("the right hand's row in the sidebar", () => {
     cleanup();
     localStorage.clear();
     // Its DM opened any other way (the onboarding, Mensagem on its card): gone all the same.
-    const { router } = await go(withRightHand(seedState()));
+    const { router } = await go(withRightHand(seedLegacyState()));
     expect(pinRow()?.textContent).toContain("Novo");
     await act(async () => {
       await router.navigate({ to: "/org/$orgId/dm/agent/$agentId", params: { orgId: ORG_ID, agentId: LODI_ID } });
@@ -104,7 +105,7 @@ describe("the right hand's row in the sidebar", () => {
     expect(pinRow()?.textContent).not.toContain("Novo");
     cleanup();
     // Remembered in this browser.
-    const again = withRightHand(seedState());
+    const again = withRightHand(seedLegacyState());
     seedDm(again, { type: "agent", id: LODI_ID }, { unread: 2 });
     await go(again);
     expect(pinRow()?.querySelector(".sidebar__item-meta")).toBeNull();
@@ -139,7 +140,7 @@ describe("the right hand elsewhere", () => {
   });
 
   test("its DM says what it is and that nothing changes without you", async () => {
-    await go(withRightHand(seedState()), `dm/agent/${LODI_ID}`);
+    await go(withRightHand(seedLegacyState()), `dm/agent/${LODI_ID}`);
     const header = document.querySelector(".channel__header") as HTMLElement;
     // As the language writes it; the line's first letter goes up in CSS (no case change on translated text).
     const topic = header.querySelector(".channel__topic[data-right-hand]");
@@ -262,7 +263,7 @@ describe("the right hand elsewhere", () => {
   });
 
   test("Doug's page: its name, the lock line and its audit link", async () => {
-    await go(withRightHand(seedState()), `agents/${LODI_ID}`);
+    await go(withRightHand(seedLegacyState()), `agents/${LODI_ID}`);
     expect(screen().getByRole("heading", { name: "Doug" })).toBeTruthy();
     const body = document.querySelector(".page") as HTMLElement;
     expect(body.textContent).toContain("Na barra lateral ele aparece sempre como “CEO · braço direito”.");
@@ -275,7 +276,7 @@ describe("the right hand elsewhere", () => {
   test("its Computador row opens the viewer's own place, and where it has none stays and says why", async () => {
     const page = async (desktop: { available: boolean; reason: string | null }) => {
       cleanup();
-      const api = createFakeApi(withRightHand(seedState()));
+      const api = createFakeApi(withRightHand(seedLegacyState()));
       fakeBrowserOf.get(api)?.desktops.set(LODI_ID, desktop);
       await renderApp(`/org/${ORG_ID}/agents/${LODI_ID}`, { api });
       await settle(8);
@@ -308,7 +309,7 @@ describe("the right hand elsewhere", () => {
   });
 
   test("Mudar visual: the face and the choices in the dialog's body, Cancelar and Salvar in its footer", async () => {
-    await go(withRightHand(seedState()), `agents/${LODI_ID}`);
+    await go(withRightHand(seedLegacyState()), `agents/${LODI_ID}`);
     await click(screen().getByRole("button", { name: "Mudar o visual do Doug" }));
     const dialog = screen().getByRole("dialog", { name: "Mudar visual" });
     const body = dialog.querySelector(":scope > .ac-dialog__body") as HTMLElement;
@@ -319,7 +320,7 @@ describe("the right hand elsewhere", () => {
   });
 
   test("renaming it there saves the name and its @", async () => {
-    const { state } = await go(withRightHand(seedState()), `agents/${LODI_ID}`);
+    const { state } = await go(withRightHand(seedLegacyState()), `agents/${LODI_ID}`);
     const name = screen().getByRole("textbox", { name: "Nome e visual" });
     await act(async () => fireEvent.change(name, { target: { value: "Bento" } }));
     await act(async () => fireEvent.blur(name));

@@ -244,7 +244,7 @@ describe("Mac desktop web performance regressions", () => {
     expect(labCss).toContain('html[data-shape="lab"] .ac-composer[data-sendable]');
 
     const labShell = readFileSync(path.join(ROOT, "apps/web/src/components/lab/LabShell.tsx"), "utf8");
-    expect(labShell).toContain("useSpecularPointer(!compact && !inDesktopApp())");
+    expect(labShell).toContain("useSpecularPointer(!compact && !inDesktopApp() && !simpleModeOf(org.chatPrefs))");
 
     const sessionTabs = readFileSync(path.join(ROOT, "apps/web/src/components/lab/SessionTabs.tsx"), "utf8");
     expect(sessionTabs).toContain("enabled: closedMenuOpen && closed.length > 0");

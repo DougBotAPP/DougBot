@@ -4,7 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { cleanup, within } from "@testing-library/react";
-import { createFakeApi, fakePortalOf, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, fakePortalOf, ORG_ID, seedLegacyState } from "./fake-api";
 import type { FakePortal } from "./fakes/portal";
 import { portalItem } from "./fakes/portal";
 import { renderApp, screen, settle } from "./render";
@@ -22,7 +22,7 @@ const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOSt
  * workspace; false is an older server, which kept one portal for one workspace (`portalHere`).
  */
 async function go(path: string, here: boolean) {
-  const state = seedState({ authConfig: { approvalPortal: true } });
+  const state = seedLegacyState({ authConfig: { approvalPortal: true } });
   const org = state.me?.organizations[0];
   if (org) org.portal = here;
   const api = createFakeApi(state);

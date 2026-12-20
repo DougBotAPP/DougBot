@@ -410,6 +410,7 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
   // The team talks with the Doug through this number (docs/adr/doug-0043-doug-on-whatsapp.md): a setting of the number,
   // as on the phone. A server that doesn't know it tells nothing, and nothing is asked.
   const [teamDoug, setTeamDoug] = useState(account.teamDoug ?? false);
+  const [startsChats, setStartsChats] = useState(account.agentsStartChats ?? true);
   const createAgent = useCreateAgent(org.id);
   const [newName, setNewName] = useState("");
   const [instructions, setInstructions] = useState(account.instructions ?? "");
@@ -492,6 +493,9 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
           : {}),
         ...(board !== (account.kanbanBoardId ?? null) ? { kanbanBoardId: board } : {}),
         ...(account.teamDoug !== undefined && teamDoug !== account.teamDoug ? { teamDoug } : {}),
+        ...(account.agentsStartChats !== undefined && startsChats !== account.agentsStartChats
+          ? { agentsStartChats: startsChats }
+          : {}),
       },
       {
         onSuccess: () => {
@@ -637,6 +641,15 @@ export function NumberDialog({ account, onClose }: { account: WhatsAppAccount; o
           {account.teamDoug !== undefined && (
             <SettingRow title={w.doug.title} hint={{ name: w.doug.about, text: w.doug.hint }} htmlFor="wa-team-doug">
               <Switch id="wa-team-doug" checked={teamDoug} onCheckedChange={setTeamDoug} />
+            </SettingRow>
+          )}
+          {account.agentsStartChats !== undefined && (
+            <SettingRow
+              title={w.startsChats.title}
+              hint={{ name: w.startsChats.about, text: w.startsChats.hint }}
+              htmlFor="wa-starts-chats"
+            >
+              <Switch id="wa-starts-chats" checked={startsChats} onCheckedChange={setStartsChats} />
             </SettingRow>
           )}
           {!account.shared && <SharedWorkspacesField orgId={org.id} accountId={account.id} />}

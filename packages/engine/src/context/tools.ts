@@ -2011,7 +2011,12 @@ export async function retrieveForRun(
     const live = new Map(readable.map((i) => [i.id, i]));
     const docs = readable
       .filter((i) => i.trust === "high" && !i.disputed && !isAccess(i))
-      .map((i) => ({ id: i.id, title: i.title, body: `${cutText(i.content, 1600)} ${i.subjectKey}` }));
+      .map((i) => ({
+        id: i.id,
+        title: i.title,
+        body: `${cutText(i.content, 1600)} ${i.subjectKey}`,
+        humanLesson: humanLesson(i),
+      }));
     const ranked = recallRank(
       docs,
       query,
@@ -2050,7 +2055,8 @@ export async function retrieveForRun(
     } else {
       // Context on demand (ADR 0043): a long item goes in cut short; `expand` opens it in full by its id.
       // A how-to's method is the point: it gets the room a pinned item does.
-      const room = item.pinned || isHowTo(item) ? 600 : MEMORY_ITEM_CHARS;
+      // A correction quotes the old answer first. Include the actual fix (up to 500 characters).
+      const room = humanLesson(item) ? 680 : item.pinned || isHowTo(item) ? 600 : MEMORY_ITEM_CHARS;
       shown = content.length > room ? `${cutText(content, room)}… [more with expand]` : content;
     }
     const labeled = `- ${itemLabel(item, speakers.get(item.id))}${item.pinned ? " (pinned)" : ""} ${itemText(item, shown)} (id ${item.id})`;
@@ -2171,6 +2177,8 @@ const ACCESS_IN_PROMPT = 8;
 export const MEMORY_BUDGET_CHARS = 3500;
 /** One item's content in the prompt, at most (pinned ones: 600). */
 const MEMORY_ITEM_CHARS = 240;
+const humanLesson = (item: ContextItem) =>
+  item.kind === "lesson" && item.trust === "high" && item.verified && !item.disputed && personSaid(item);
 
 /** Two items of the same family that share this much (`overlap`) say the same thing: only the newest goes in. */
 const SAME_ITEM = 0.7;
