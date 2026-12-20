@@ -557,15 +557,25 @@ export class Runners {
     return (data as { stopped?: unknown } | null)?.stopped === true;
   }
 
+  voiceHome(server: string, org: string) {
+    const matches = [...this.map.values()].filter((r) => {
+      if (!r.child || !r.asks) return false;
+      const config = readConfig(r.dir);
+      return config?.server === server && config.orgId === org && config.personalApps === "on";
+    });
+    return matches.length === 1 ? matches[0]?.asks : undefined;
+  }
+
   async stopPersonalControl() {
     const homes = [...this.map.values()].filter((runner) => runner.child || pairedHome(runner.dir));
     return stopHomes(homes.map((runner) => (runner.child ? runner.asks : null)));
   }
 
   send(homeId: string, line: string, replyTo?: PageLabel): void {
-    if (line.length > MAX_LINE || line.includes("\n")) throw "bad line";
+    if (line.length > MAX_LINE || /[\r\n]/.test(line)) throw "bad line";
     if (replyTo) {
       const request = JSON.parse(line) as { type?: unknown };
+      if (request.type === "apps.localVoice") throw "Only the desktop can authorize local voice input";
       if (request.type === "apps.arrived") throw "Only the desktop can confirm cursor arrival";
       if (request.type === "apps.configure" && replyTo !== "prefs") throw "Open preferences to change app control";
       if (request.type === "desktop.resume" && replyTo !== "prefs" && replyTo !== "popover")

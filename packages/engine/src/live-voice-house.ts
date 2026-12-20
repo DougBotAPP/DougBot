@@ -351,6 +351,23 @@ export function houseSession(
       }
     },
 
+    converse(words: string, receipt?: string) {
+      if (closed || !started || muted || !setup.pointer) return;
+      if (receipt && answering) return;
+      if (receipt)
+        message(
+          `Desktop result confirmed. Reply with this short status only, without calling tools: ${receipt}`,
+          "user",
+        );
+      else if (words.trim())
+        message(
+          `Conversation only. Do not call tools or claim actions. Respond briefly in the speaker's language to: ${words}`,
+          "user",
+        );
+      else return;
+      answer();
+    },
+
     desktopSubmitted(id: string, replaced = false) {
       if (closed || !setup.pointer || !delegated.has(id)) return;
       out.upstream({

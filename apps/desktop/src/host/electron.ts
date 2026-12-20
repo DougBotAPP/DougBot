@@ -204,6 +204,8 @@ export function createElectronHost(): Host {
     pointerLiveStart: (input) => invoke<PointerVoiceStart>("pointer_live_start", { ...input }),
     pointerLiveScreen: (input, pins) => invoke<void>("pointer_live_screen", { ...input, pins }),
     pointerLiveCommand: (input) => invoke<boolean>("pointer_live_command", { ...input }),
+    pointerLocalInput: (input) =>
+      invoke<Awaited<ReturnType<Host["pointerLocalInput"]>>>("pointer_local_input", { ...input }),
     pointerLiveEnd: (input) => invoke<void>("pointer_live_end", { ...input }),
     pointerPanel: (rect, voice, zones, sidebar) => invoke<void>("pointer_panel", { rect, voice, zones, sidebar }),
     pointerCancelDecision: () => invoke<void>("pointer_cancel_decision"),

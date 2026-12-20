@@ -555,6 +555,7 @@ export interface Host {
   pointerLiveCommand(
     input: PointerLiveSession & { focusApp: string; requestId: string; text: string },
   ): Promise<boolean>;
+  pointerLocalInput: import("@dougbot/client/browser/voice/local-input").LocalInput;
   pointerLiveEnd(input: PointerLiveSession): Promise<void>;
   pointerPanel(rect: ScreenHitRect | null, voice?: boolean, zones?: ScreenHitRect[], sidebar?: boolean): Promise<void>;
   pointerCancelDecision(): Promise<void>;

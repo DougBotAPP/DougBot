@@ -35,6 +35,7 @@ import {
   type RunnerTools,
 } from "@dougbot/adapters/machine-protocol";
 import { redactCommon } from "@dougbot/adapters/redact";
+import type { ControlIn } from "@dougbot/adapters/runner-control";
 import {
   type ActivityEntry,
   type ActivitySaid,
@@ -136,6 +137,7 @@ import { Holds } from "./holds";
 import { IphoneSetup, type IphoneSetupOptions } from "./iphone-setup";
 import { currentProcess, isCompiled, selfCommand } from "./launch";
 import { goneServers, pruneGitCache } from "./leftovers";
+import { localRecognizer, localVoice, type VoiceResult } from "./local-voice";
 import { tailLines } from "./logfile";
 import { adoptLoginPath } from "./login-path";
 import { LoopbackGuard, loopbackEndpoints, runnerEndpoints } from "./loopback-guard";
@@ -2869,6 +2871,76 @@ export class RunnerDaemon implements RequestObserver {
   permissionClear(permission: unknown): { cleared: boolean } {
     if (!isOsPermission(permission)) throw new ControlError("bad_request", "Unknown permission");
     return { cleared: this.permissionNeeds.clear(permission) };
+  }
+
+  private localInput?: { id: string; stream: ReturnType<typeof localVoice>; result?: VoiceResult };
+
+  async voiceInput(m: Extract<ControlIn, { type: "apps.localVoice" }>) {
+    const idle = { active: false };
+    if (!m.session || typeof m.session !== "string") return idle;
+    const pending = this.localInput;
+    if (m.operation === "stop" || m.operation === "audio") {
+      if (!pending || pending.id !== m.session) return idle;
+      if (
+        m.operation === "audio" &&
+        typeof m.pcm === "string" &&
+        m.pcm.length === 1280 &&
+        pending.stream.push(Buffer.from(m.pcm, "base64"))
+      ) {
+        const result = pending.result;
+        pending.result = undefined;
+        return { active: true, result };
+      }
+      pending.stream.stop();
+      this.localInput = undefined;
+      return idle;
+    }
+    const session = this.session,
+      config = this.config;
+    const agent = this.agents.find((a) => a.id === m.agentId);
+    if (
+      m.operation !== "start" ||
+      !agent ||
+      !config ||
+      !session ||
+      !this.opts.aim ||
+      process.platform !== "linux" ||
+      session.apps.wayland ||
+      !m.org ||
+      config.orgId !== m.org ||
+      config.server !== m.server ||
+      !m.app ||
+      !/^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,63}$/.test(m.app)
+    )
+      return idle;
+    const revision = this.controlRevision;
+    const allowed = () =>
+      this.session === session &&
+      this.config === config &&
+      this.connState === "online" &&
+      !this.stopping &&
+      !this.pauseState().paused &&
+      this.controlRevision === revision &&
+      this.personalAppsState() === "on" &&
+      !this.computerUse.isStopped(agent.id) &&
+      this.agents.some((a) => a.id === agent.id);
+    const asr = localRecognizer(path.join(os.homedir(), ".dougbot-runner", "voice"));
+    if (!allowed() || !(await asr.ready().catch(() => false)) || !allowed() || pending !== this.localInput) return idle;
+    pending?.stream.stop();
+    const id = m.session;
+    const stream = localVoice({
+      app: m.app,
+      org: m.org,
+      agent,
+      apps: session.apps,
+      allowed,
+      recognize: asr.recognize,
+      report: (result) => {
+        if (this.localInput?.id === id) this.localInput.result = result;
+      },
+    });
+    this.localInput = { id, stream };
+    return { active: true };
   }
 
   private personalAppsState(): ControlStatus["personalApps"] {

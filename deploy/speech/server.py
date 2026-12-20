@@ -14,6 +14,7 @@ import json
 import os
 import re
 import signal
+import socketserver
 import subprocess
 import sys
 import tempfile
@@ -325,7 +326,38 @@ def load(speech, threads):
     log(event="ready", threads=threads, took=round(time.monotonic() - started, 1))
 
 
+def desktop(directory):
+    """Only the signed-in desktop user can connect. No TCP listener or external requests."""
+    import fcntl
+    import stat
+
+    os.umask(0o077)
+    os.makedirs(directory, mode=0o700, exist_ok=True)
+    info = os.lstat(directory)
+    if not stat.S_ISDIR(info.st_mode) or info.st_uid != os.getuid() or info.st_mode & 0o077:
+        raise PermissionError("Use a private voice directory owned by this user")
+    path = os.path.join(directory, "point.sock")
+    with open(os.path.join(directory, "point.lock"), "a") as lock:
+        fcntl.flock(lock, fcntl.LOCK_EX | fcntl.LOCK_NB)
+        if os.path.lexists(path):
+            if not stat.S_ISSOCK(os.lstat(path).st_mode):
+                raise FileExistsError(path)
+            os.unlink(path)
+        with socketserver.ThreadingUnixStreamServer(path, Handler) as server:
+            server.daemon_threads = True
+            server.speech = Speech(None, Gate(2, 0, 0), 0.7, point_only=True)
+            load(server.speech, 4)
+            if server.speech.models is None:
+                raise RuntimeError("Could not start desktop recognition")
+            try:
+                server.serve_forever()
+            finally:
+                os.unlink(path)
+
+
 def main():
+    if len(sys.argv) == 3 and sys.argv[1] == "--desktop":
+        return desktop(sys.argv[2])
     workers = env("SPEECH_WORKERS", 2)
     gate = Gate(workers, env("SPEECH_QUEUE", 4), env("SPEECH_WAIT_SECONDS", 3, float))
     speech = Speech(None, gate, env("SPEECH_LANGUAGE_MIN", 0.7, float), os.environ.get("SPEECH_API_KEY", ""),

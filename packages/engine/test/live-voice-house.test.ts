@@ -101,6 +101,17 @@ describe("the translation between GPT-Live's events and the model's", () => {
     return { s, up, events, audio };
   }
 
+  test("local receipts speak only on an active unmuted Pointer", () => {
+    const { s, up } = bridge({ pointer: true });
+    s.open();
+    s.fromModel(JSON.stringify({ type: "session.updated" }));
+    s.converse("", "Cliquei.");
+    expect(JSON.stringify(up)).toContain("Cliquei.");
+    s.command({ type: "session.input_audio.mute" });
+    const before = up.length;
+    s.converse("Como vai?");
+    expect(up).toHaveLength(before);
+  });
   test("the session opens with its voice, the language, the tool to hand work, and says it started", () => {
     const { s, up, events } = bridge();
     s.open();
@@ -1125,6 +1136,69 @@ describe("a house voice session", () => {
       await tick();
     }
   }, 30000);
+
+  test("desktop navigation takes exclusive audio ownership and Qwen gets occasional results only", async () => {
+    f = await setup();
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+    const m = model();
+    const posted: string[] = [];
+    const d = deps({
+      house: { apiKey: "k", media: wallet().media, open: m.open },
+      postMessage: async (_user, _org, _dm, body) => {
+        posted.push(body);
+        return { id: Bun.randomUUIDv7() };
+      },
+    });
+    const s = await startLiveSession(d, f.owner.id, f.org.id, {
+      kind: "agent",
+      agentId: f.agent.id,
+      channelId: dm.id,
+      transports: ["relay"],
+      surface: "pointer",
+      language: "pt-BR",
+    });
+    if (s.transport !== "relay") throw new Error(s.transport);
+    const acks: boolean[] = [];
+    const relay = openHouseRelay(d, s.ticket, {
+      text(data) {
+        const e = JSON.parse(data);
+        if (e.type === "session.pointer.local") acks.push(e.active);
+      },
+      binary() {},
+      close() {},
+    });
+    if (!relay) throw new Error("Missing relay");
+    await tick();
+    m.emit({ type: "session.updated" });
+    m.emit({ type: "response.done", response: { id: "hi", output: [] } });
+    const send = (kind: string, content: string) =>
+      relay.message(JSON.stringify({ type: `session.pointer.${kind}`, content }));
+    send("local", "Editor");
+    await setLiveSessionScreen(d, f.owner.id, f.org.id, s.id, null, "Editor");
+    send("local", "Editor");
+    expect(acks).toEqual([false, true]);
+    const start = m.sent.length;
+    relay.message(Buffer.alloc(1920, 8));
+    expect(m.sent).toHaveLength(start);
+    send("feedback", "click");
+    expect(JSON.stringify(m.sent.slice(start))).toContain("Cliquei.");
+    m.emit({ type: "response.done", response: { id: "ack", output: [] } });
+    const after = m.sent.length;
+    send("feedback", "click");
+    expect(m.sent).toHaveLength(after);
+    send("talk", "Como vai?");
+    expect(JSON.stringify(m.sent.slice(after))).toContain("Como vai?");
+    m.emit({
+      type: "response.done",
+      response: { id: "talk", output: [{ type: "function_call", name: WORK_TOOL, call_id: "oops" }] },
+    });
+    await tick();
+    expect(posted).toEqual([]);
+    relay.message(JSON.stringify({ type: "session.input_audio.mute" }));
+    send("local", "Editor");
+    expect(acks.at(-1)).toBe(false);
+    relay.close();
+  });
 
   test("pinned local recognition can only point, drops old work and vetoes a missed refusal", async () => {
     f = await setup();

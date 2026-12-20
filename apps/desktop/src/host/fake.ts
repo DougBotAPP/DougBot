@@ -986,6 +986,7 @@ export function createFakeHost(
     },
     pointerLiveScreen: async () => {},
     pointerLiveCommand: async () => true,
+    pointerLocalInput: async () => null,
     pointerLiveEnd: async () => {},
     pointerPanel: async () => {},
     pointerTargets: async () => ({

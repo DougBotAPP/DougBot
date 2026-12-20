@@ -59,10 +59,20 @@ export function useLiveVoice(
   const automate = useCallback(
     (app?: string) => {
       cancel();
+      const call = current.current?.call;
+      const local = call?.localMicrophone;
+      local?.stop();
+      if (app && call?.getState().micOn)
+        local?.start(app, host.pointerLocalInput, () => {
+          if (current.current?.call !== call) return;
+          cancel();
+          automatic.current = undefined;
+          setAutoApp(undefined);
+        });
       automatic.current = app;
       setAutoApp(app);
     },
-    [cancel],
+    [cancel, host],
   );
   const dispose = useCallback(() => {
     const active = current.current;
@@ -102,7 +112,7 @@ export function useLiveVoice(
         if (current.current?.call === call) cancel();
       },
       onSpokenAction: (action) => {
-        if (current.current?.call !== call || !automatic.current) return;
+        if (current.current?.call !== call || !automatic.current || call.localMicrophone?.routing) return;
         if (!action) {
           cancel();
           armed.current = call.getState().micOn;

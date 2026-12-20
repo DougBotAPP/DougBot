@@ -121,6 +121,8 @@ export class ControlServer {
         return d.browserStop(str(m.agentId));
       case "apps.stop":
         return d.appsStop(str(m.agentId));
+      case "apps.localVoice":
+        return d.voiceInput(m);
       case "apps.configure":
         return d.appsConfigure(m.on);
       case "permission.clear":

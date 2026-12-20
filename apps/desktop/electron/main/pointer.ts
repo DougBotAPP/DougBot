@@ -10,17 +10,20 @@
  *   and an optional cropped PNG screenshot, then polls replies and live agent status inline.
  */
 import { execFile } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { existsSync } from "node:fs";
 import { join } from "node:path";
 import type { BrowserWindow } from "electron";
 import { pointedText } from "../shared/pointed-text";
 import { api } from "./api";
+import type { RunnerAsks } from "./computer-use";
 import { goodId } from "./ids";
 import { register } from "./ipc";
 import { type IslandMessage, MESSAGE_EVENT as NOTCH_MESSAGE_EVENT } from "./island";
 import { LinuxCall } from "./linux-call";
 import { exists as notchExists } from "./notch";
 import { outsidePanel, SidebarRegion } from "./panel-hit";
-import { appRoot, inspectorBuild, isLinux, isMac } from "./paths";
+import { appRoot, inspectorBuild, isLinux, isMac, runnerRoot } from "./paths";
 import { stopPersonalControl } from "./personal-stop";
 import {
   afterPoint,
@@ -34,6 +37,7 @@ import { type ControlOutcome, controlRequest } from "./pointer-point";
 import { PointerReview } from "./pointer-review";
 import { PointerShortcuts } from "./pointer-shortcuts";
 import { appPage, isAppPage } from "./protocol";
+import { runners } from "./runners";
 import {
   captureRegions,
   disposeScreenHitWorkers,
@@ -184,7 +188,87 @@ function yieldPointer(operation: "click" | "point") {
   target.blur();
 }
 
+let localCall:
+  | { server: string; org: string; agentId: string; sessionId: string; app?: string; pt: boolean }
+  | undefined;
+let localAudio: { id: string; runner: RunnerAsks; sessionId: string } | undefined;
+let localRevision = 0;
+function endLocalAudio() {
+  localRevision++;
+  const active = localAudio;
+  localAudio = undefined;
+  if (active) void active.runner.ask({ type: "apps.localVoice", session: active.id, operation: "stop" });
+}
+async function localInput(args: Json) {
+  const call = localCall;
+  if (!call || call.sessionId !== args.sessionId || args.sessionId !== cueSession || !isVisible()) return null;
+  if (args.operation === "stop") {
+    endLocalAudio();
+    return null;
+  }
+  if (args.operation === "audio") {
+    const active = localAudio;
+    if (!active || active.sessionId !== args.sessionId || typeof args.pcm !== "string" || args.pcm.length !== 1280)
+      return null;
+    const reply = await active.runner.ask({
+      type: "apps.localVoice",
+      session: active.id,
+      operation: "audio",
+      pcm: args.pcm,
+    });
+    if (active !== localAudio || !isVisible() || !isRecord(reply) || reply.active !== true) return null;
+    return reply.result ?? true;
+  }
+  if (
+    args.operation !== "start" ||
+    !call.app ||
+    args.app !== call.app ||
+    !isLinux() ||
+    isWayland() ||
+    !existsSync(join(runnerRoot(), "voice", "point.sock"))
+  )
+    return null;
+  endLocalAudio();
+  const version = localRevision;
+  const runner = runners.voiceHome(call.server, call.org);
+  if (!runner) return null;
+  const app = call.app;
+  const answer = await api().dialog.showMessageBox({
+    type: "question",
+    message: call.pt
+      ? `Permitir controle local de ${app} nesta chamada?`
+      : `Allow local control of ${app} for this call?`,
+    detail: call.pt
+      ? "Enquanto você fala, o Doug pode ler os controles deste app localmente, apontar e clicar em botões de navegação por voz, sem pedir a cada clique. Encerre o automático para parar."
+      : "While you speak, Doug can read this app’s controls locally, point and click navigation buttons by voice without asking for each click. Turn off automatic control to stop.",
+    buttons: call.pt ? ["Cancelar", "Permitir"] : ["Cancel", "Allow"],
+    cancelId: 0,
+    defaultId: 0,
+  });
+  if (answer.response !== 1 || version !== localRevision || call !== localCall || !isVisible())
+    throw "local_control_cancelled";
+  const id = randomUUID();
+  const result = await runner.ask({
+    type: "apps.localVoice",
+    session: id,
+    operation: "start",
+    server: call.server,
+    org: call.org,
+    agentId: call.agentId,
+    app,
+  });
+  if (!isRecord(result) || result.active !== true || version !== localRevision || call !== localCall || !isVisible()) {
+    void runner.ask({ type: "apps.localVoice", session: id, operation: "stop" });
+    throw "local_control_unavailable";
+  }
+  localAudio = { id, runner, sessionId: call.sessionId };
+  yieldPointer("click");
+  return true;
+}
+
 const resetPoint = () => {
+  endLocalAudio();
+  localCall = undefined;
   generation++;
   restoreLayer?.();
   discardPointCue();
@@ -832,6 +916,10 @@ async function liveStart(args: Json) {
   if (!isRecord(session) || (session.transport !== "offer" && !goodId(str(session.id)))) throw "bad_session";
   if (sequence === generation && isVisible() && session.transport !== "offer")
     pointReview.bind({ server, orgId, agentId, channelId }, since);
+  if (sequence === generation && isVisible() && session.transport === "relay" && session.engine !== "gemini") {
+    endLocalAudio();
+    localCall = { server, org: orgId, agentId, sessionId: str(session.id), pt: str(args.language).startsWith("pt") };
+  }
   return { session, channelId };
 }
 
@@ -840,6 +928,11 @@ let cueUpdate = 0;
 async function liveUpdate(args: Json, kind: "screen" | "end") {
   const sessionId = str(args.sessionId);
   if (kind === "screen" && (!isVisible() || !Array.isArray(args.pins))) throw "bad_pins";
+  if (localCall?.sessionId === sessionId) {
+    endLocalAudio();
+    if (kind === "end") localCall = undefined;
+    else localCall.app = undefined;
+  }
   const focusApp = kind === "screen" ? str(args.focusApp) : "";
   if (focusApp && (!Array.isArray(args.pins) || args.pins.length || focusApp.length > 64)) throw "bad_pins";
   const sequence = generation;
@@ -860,6 +953,8 @@ async function liveUpdate(args: Json, kind: "screen" | "end") {
   if (response.status < 200 || response.status >= 300) throw `voice_failed_${response.status}`;
   if (focusApp && JSON.parse(response.body)?.focusApp !== focusApp) throw "focus_not_confirmed";
   if (kind === "screen" && sequence === generation && update === cueUpdate && isVisible()) {
+    if (localCall?.sessionId === sessionId && localCall.server === args.server && localCall.org === args.orgId)
+      localCall.app = focusApp;
     if (focusApp) void startControlCue().catch(() => {});
     else discardPointCue();
   }
@@ -1148,6 +1243,7 @@ export function registerCommands(openMainUrl: (url: URL) => Promise<void>): void
     pointerOnly,
   );
   register("pointer_cancel_decision", () => pointReview.cancelDecision(), pointerOnly);
+  register("pointer_local_input", localInput, pointerOnly);
   register("pointer_live_start", liveStart, pointerOnly);
   register("pointer_live_screen", (args) => liveUpdate(args, "screen"), pointerOnly);
   register(

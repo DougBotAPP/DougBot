@@ -304,10 +304,23 @@ export class AppControl {
     if (states.some((state) => state.use)) this.opts.onChange?.();
   }
 
+  /** Start the AT-SPI helper before speech, without reading any window. */
+  warmNavigation() {
+    this.identities?.prepare();
+    this.readyBinary();
+  }
+
   /** `apps.run`: one command for `agent`, after the checks. A failure the CLI reports is an answer, not a throw. */
   async run(
     agent: AgentScope,
-    req: { command: unknown; args: unknown; text?: unknown; buttonLookup?: true; buttonName?: string },
+    req: {
+      command: unknown;
+      args: unknown;
+      text?: unknown;
+      buttonLookup?: true;
+      buttonName?: string | Promise<string | undefined>;
+      localNavigation?: () => boolean;
+    },
     signal?: AbortSignal,
   ): Promise<AppsRunReply> {
     if (signal) checkActive(signal);
@@ -322,6 +335,22 @@ export class AppControl {
     const s = this.state(agentId);
     const active = signal ? AbortSignal.any([signal, s.stop.signal]) : s.stop.signal;
     const { command, args, text, app, root } = this.checked(s, req);
+    if (req.localNavigation) {
+      const ref = args[0] ?? "";
+      const id = REF.exec(ref)?.[1];
+      const saved = id ? s.snapshots.get(id) : undefined;
+      if (
+        !this.opts.aim ||
+        !req.localNavigation() ||
+        !saved?.window ||
+        !saved.controls?.get(ref)?.navigation ||
+        s.point?.snapshot !== id ||
+        !s.point?.frames.has(ref) ||
+        s.point.expires <= this.now() ||
+        (command !== "click" && command !== "hover")
+      )
+        throw new RunnerError("not_allowed", "The local navigation target could not be verified.");
+    }
     const point = command === "hover" ? s.point : undefined;
     const frame = s.point && s.point.expires > this.now() ? s.point.frames.get(args[0] ?? "") : undefined;
     const acted =
@@ -400,7 +429,10 @@ export class AppControl {
         if (identity?.navigation && command === "click" && this.identities && !this.wayland) {
           // A timeout may mean the app already handled the click. Never retry
           // through the CLI, even if the accessibility bus went away.
-          const current = () => revision === s.revision && saved === s.snapshots.get(snapshot);
+          const current = () =>
+            revision === s.revision &&
+            saved === s.snapshots.get(snapshot) &&
+            (!req.localNavigation || req.localNavigation());
           const sent = await this.identities.clickNavigation(
             app,
             expected,
@@ -469,6 +501,8 @@ export class AppControl {
         }
       }
     }
+    if (req.localNavigation && (!point || !req.localNavigation()))
+      throw new RunnerError("not_allowed", "Local control is unavailable.");
     if (point && (point.expires <= this.now() || revision !== s.revision))
       throw new RunnerError("not_allowed", "Read the app again before pointing.");
     const out = await this.spawn(
@@ -495,9 +529,12 @@ export class AppControl {
     }
     if (command === "list-apps" || command === "list-windows") return filterOwnEntries(reply, command);
     if (reading) {
+      const name = req.buttonName instanceof Promise ? await interruptible(req.buttonName, active) : req.buttonName;
+      checkActive(active);
+      if (req.buttonName instanceof Promise && !name) return invalidReply();
       if (revision !== s.revision)
         throw new RunnerError("not_allowed", "The app was used again during this read. Read it again.");
-      return this.keepSnapshot(s, reply, command, active, state, app, root, req.buttonLookup === true, req.buttonName);
+      return this.keepSnapshot(s, reply, command, active, state, app, root, req.buttonLookup === true, name);
     }
     if (!isRecord(reply.data) || !this.matchesTarget(reply.data, app)) return invalidReply();
     if (POSITIONAL[command][0] === "ref") {

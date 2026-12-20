@@ -2884,6 +2884,9 @@ export function agentCall(
       focus = focusApp;
       screen = next;
     },
+    localActivity: () => {
+      lastActivity = Date.now();
+    },
     idleFor: () => Date.now() - lastActivity,
     lines: () => said.map((l) => ({ ...l, text: l.text.trim() })).filter((l) => l.text),
     /** Nobody spoke yet: GPT-Live may wait for a sound before its first words. */
@@ -3490,6 +3493,10 @@ export function openHouseRelay(
   // after it has supplied a sample clock, except for a first pin spanning all audible input.
   // Replayed starts in handled audio must never arm the desktop again, even for a different control.
   let pinned: string | undefined;
+  let desktopListening = false;
+  let previousLocalTurn = false;
+  let lastFeedback = -Infinity;
+  let feedbackIndex = 0;
   let clocked = false;
   let pristine = true;
   let firstPin = false;
@@ -3548,6 +3555,11 @@ export function openHouseRelay(
     {
       upstream: (event) => upstream?.send(JSON.stringify(event)),
       event: (event: LiveDialectEvent, startMs) => {
+        if (event.type === "session.speech.started" && pointer && !desktopListening) previousLocalTurn = false;
+        if ((desktopListening || previousLocalTurn) && event.type === "session.delegation.created") {
+          if (event.delegation) session.desktopSubmitted(event.delegation.id, true);
+          return;
+        }
         if (event.type === "session.speech.started" && pointer) {
           const timestamp = typeof startMs === "number" && Number.isFinite(startMs) && startMs >= 0;
           pointer.starts++;
@@ -3581,6 +3593,7 @@ export function openHouseRelay(
           watch.setScreen = (screen, app) => {
             points?.reset();
             listening = false;
+            desktopListening = false;
             pinned = screen ? undefined : app;
             firstPin = pristine && !!pinned && !session.muted();
             pristine = false;
@@ -3614,11 +3627,12 @@ export function openHouseRelay(
           }
           listening = false;
         }
-        call?.event(event);
+        if (!desktopListening && !previousLocalTurn) call?.event(event);
         if (event.type === "session.closed") finish(event.reason ?? "closed");
       },
       finalInput(transcript) {
-        if (!ended && !delayed) call?.event({ type: "session.input_transcript.final", transcript });
+        if (!ended && !delayed && !desktopListening && !previousLocalTurn)
+          call?.event({ type: "session.input_transcript.final", transcript });
       },
       audio: (pcm) => {
         if (!ended && !delayed) client.binary(pcm);
@@ -3650,9 +3664,51 @@ export function openHouseRelay(
   // is told of them: the microphone's mute and unmute go to it too, never to the model (docs/adr/doug-0135-doug-wallet.md
   // §8.2).
   const relayed = !house.apiKey;
-  const command = (c: { type?: unknown }) => {
+  const command = (c: { type?: unknown; content?: unknown }) => {
     flushAudio();
+    if (pointer && c.type === "session.pointer.local") {
+      desktopListening = !!pinned && c.content === pinned && !session.muted();
+      if (desktopListening) previousLocalTurn = true;
+      points?.reset();
+      delayed = listening = firstPin = pristine = false;
+      client.text(JSON.stringify({ type: "session.pointer.local", active: desktopListening }));
+      return;
+    }
+    if (pointer && desktopListening && pinned && !session.muted() && typeof c.content === "string") {
+      if (c.type === "session.pointer.talk") {
+        call?.localActivity();
+        session.converse(c.content.slice(0, 500));
+        return;
+      }
+      if (c.type === "session.pointer.feedback") {
+        call?.localActivity();
+        const pt = setup.language?.startsWith("pt");
+        const lines = pt
+          ? ["Cliquei. Confere se ficou certo?", "Pronto, cliquei.", "Cliquei. Dá uma olhada."]
+          : ["I clicked it. Does that look right?", "Done, I clicked it."];
+        const line =
+          c.content === "click"
+            ? lines[feedbackIndex % lines.length]
+            : c.content === "hover"
+              ? pt
+                ? "Tá aqui."
+                : "Right here."
+              : c.content === "failed"
+                ? pt
+                  ? "Não consegui confirmar. Pode conferir?"
+                  : "I couldn't confirm it. Could you check?"
+                : undefined;
+        const now = performance.now();
+        if (line && now - lastFeedback >= 8000) {
+          lastFeedback = now;
+          if (c.content === "click") feedbackIndex++;
+          session.converse("", line);
+        }
+        return;
+      }
+    }
     if (c.type === "session.input_audio.mute") {
+      desktopListening = false;
       firstPin = pristine = false;
       listening = false;
       points?.reset();
@@ -3755,7 +3811,7 @@ export function openHouseRelay(
           command(JSON.parse(data));
         } catch {}
       } else {
-        if (!session.started() || session.muted() || session.closed()) return;
+        if (desktopListening || !session.started() || session.muted() || session.closed()) return;
         // A microphone can send silence while the desktop pins its app. Don't
         // accept a suffix if even one earlier sample exceeded the quiet floor.
         if (points && pristine) {

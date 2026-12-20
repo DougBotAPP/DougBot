@@ -1,5 +1,6 @@
 import type { HouseLiveSession } from "../../src/api/types";
 import type { LegHandlers, LiveEvent } from "./leg";
+import { LocalMicrophone } from "./local-input";
 
 /**
  * One house voice or Gemini Live session (docs/adr/doug-0036-house-voice.md, docs/adr/doug-0157-gemini-live-voice.md):
@@ -130,6 +131,7 @@ export class HouseLeg {
   private opening = true;
   private closedEarly = false;
 
+  readonly local: LocalMicrophone;
   private constructor(
     session: HouseLiveSession,
     ws: WebSocket,
@@ -137,6 +139,11 @@ export class HouseLeg {
     private readonly handlers: LegHandlers,
   ) {
     this.session = session;
+    this.local = new LocalMicrophone(
+      session.id,
+      (type, content) => this.send({ type, content }),
+      (delta) => handlers.event?.({ type: "session.point.caption", delta }),
+    );
     this.ws = ws;
     this.ctx = ctx;
     this.out = ctx.createMediaStreamDestination();
@@ -183,7 +190,8 @@ export class HouseLeg {
             numberOfOutputs: 0,
           });
           leg.capture.port.onmessage = (e) => {
-            if (leg.started && ws.readyState === WebSocket.OPEN) ws.send(e.data as ArrayBuffer);
+            if (leg.started && ws.readyState === WebSocket.OPEN && !leg.local.frame(e.data))
+              ws.send(e.data as ArrayBuffer);
           };
           leg.replaceInput(input);
         });
@@ -213,6 +221,10 @@ export class HouseLeg {
     try {
       event = JSON.parse(data) as LiveEvent;
     } catch {
+      return;
+    }
+    if (event.type === "session.pointer.local") {
+      this.local.acknowledge(event.active === true);
       return;
     }
     if (event.type === "session.started") {
@@ -269,6 +281,7 @@ export class HouseLeg {
   }
 
   hear(on: boolean) {
+    if (!on) this.local.stop(true);
     this.send({ type: on ? "session.input_audio.unmute" : "session.input_audio.mute" });
   }
   instruct(content: string) {
@@ -295,6 +308,7 @@ export class HouseLeg {
       this.closedEarly = true;
       return;
     }
+    this.local.stop();
     this.ended = true;
     this.hush();
     this.handlers.closed?.(reason);
@@ -302,6 +316,7 @@ export class HouseLeg {
 
   /** Asks the server to close it (it settles the credits), waits a moment, and lets go of the audio. */
   close(end: (sessionId: string) => Promise<void>) {
+    this.local.stop();
     this.closing ??= (async () => {
       if (this.started && this.ws.readyState === WebSocket.OPEN) {
         this.ws.send(JSON.stringify({ type: "session.close" }));

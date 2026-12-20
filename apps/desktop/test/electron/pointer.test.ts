@@ -449,6 +449,7 @@ sys.modules["gi.repository"] = Record(Atspi=Record(get_desktop=lambda index: des
     for (const command of [
       "pointer_focus",
       "pointer_panel",
+      "pointer_local_input",
       "pointer_live_start",
       "pointer_live_screen",
       "pointer_live_end",

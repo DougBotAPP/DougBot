@@ -302,6 +302,11 @@ export class AgentCall {
     }
   }
 
+  get localMicrophone() {
+    const leg = this.leg;
+    if (this.o.prioritizeMic && leg && "local" in leg && leg.session.engine !== "gemini") return leg.local;
+    return undefined;
+  }
   // A disabled capture track still produces silence. Tell the pointer relay to
   // discard a pending recognition instead of treating that silence as consent.
   private pointerInput(on: boolean) {
