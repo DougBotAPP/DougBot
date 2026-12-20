@@ -1182,3 +1182,32 @@ describe("precedence: what a server or a workspace has of its own always wins ov
     expect(await gateway({ navigatorInceptionKey: "inception-server" }).navigatorSource(fx.org.id)).toBe("server");
   });
 });
+
+describe("live voice relay parity: Mac, Windows, self-host and mobile", () => {
+  test("ws.ts upgrades the voice relay for both house voice and Gemini Live (servers without house voice included)", () => {
+    const ws = readFileSync(join(ROOT, "apps/server/src/realtime/ws.ts"), "utf8");
+    expect(ws).toContain("deps.liveVoice?.house || deps.liveVoice?.gemini");
+  });
+
+  test("the phone app carries the native VoiceRelay module (iOS & Android) and negotiates relay + WebRTC in calls and rooms", () => {
+    const mobile = (file: string) => join(ROOT, "apps/mobile", file);
+    for (const file of [
+      "modules/voice-relay/expo-module.config.json",
+      "modules/voice-relay/ios/VoiceRelay.podspec",
+      "modules/voice-relay/ios/VoiceRelayModule.swift",
+      "modules/voice-relay/android/build.gradle",
+      "modules/voice-relay/android/src/main/AndroidManifest.xml",
+      "modules/voice-relay/android/src/main/java/app/dougbot/voicerelay/VoiceRelayModule.kt",
+      "src/features/call/relay-native.ts",
+      "src/features/call/leg-relay.ts",
+    ]) {
+      expect([file, existsSync(mobile(file))]).toEqual([file, true]);
+    }
+    const agentCall = readFileSync(mobile("src/features/call/phone-agent-call.ts"), "utf8");
+    const phoneRoom = readFileSync(mobile("src/features/call/phone-room.ts"), "utf8");
+    expect(agentCall).toContain("openPhoneVoiceLeg");
+    expect(agentCall).toContain("startVoice");
+    expect(phoneRoom).toContain("openPhoneVoiceLeg");
+    expect(phoneRoom).toContain("startVoice");
+  });
+});
