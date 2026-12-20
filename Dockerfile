@@ -80,7 +80,9 @@ LABEL org.opencontainers.image.source="https://github.com/DougBotAPP/dougbot"
 WORKDIR /app
 # ffmpeg makes the light copy of a video in review for phones (docs/adr/doug-0007-video-review.md); without it the
 # apps play the original.
-RUN apt-get update  && apt-get install -y --no-install-recommends ffmpeg  && rm -rf /var/lib/apt/lists/*
+# poppler-utils (`pdftoppm`) turns a PDF into one picture per page for the design review; a few MB. Where it is missing
+# the server falls back to Ghostscript or, on a Mac, its own renderer (packages/adapters/src/document-pages.ts).
+RUN apt-get update  && apt-get install -y --no-install-recommends ffmpeg poppler-utils  && rm -rf /var/lib/apt/lists/*
 # The Doug's browser on the server (docs/adr/doug-0062-doug-server-browser.md): Debian's Chromium and the pinned
 # agent-browser release, checked against its SHA-256 (AGENT_BROWSER_VERSION and AGENT_BROWSER_SHA256 in
 # packages/adapters/src/machine-protocol.ts; a test holds them equal). SERVER_BROWSER=off leaves them unused.

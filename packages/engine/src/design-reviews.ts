@@ -1,5 +1,6 @@
+import { type DocumentPagesError, documentKind } from "@dougbot/adapters";
 import { and, type Database, eq, isNull, schema } from "@dougbot/db";
-import { type ArtifactActor, createFileArtifact, storedFileOfArtifact } from "./artifacts";
+import { type ArtifactActor, createFileArtifact, fileBytesOf, storedFileOfArtifact } from "./artifacts";
 import { caches, cachesEnabled } from "./cache";
 import { checkDesignPage, type DesignFinding, findingLines } from "./design-check";
 import { DESIGN_EDITS, editDesign } from "./design-edit";
@@ -112,16 +113,14 @@ export async function sendDesignForReview(
     threadId: replyThreadOf(ctx),
     runId: ctx.runId,
   };
-  const pages = [...new Set(input.pages)];
-  if (pages.length === 0) throw new ValidationError("Send at least one slide", "video_review.no_pages");
-  if (pages.length > DESIGN_PAGES) {
+  const asked = [...new Set(input.pages)];
+  if (asked.length === 0) throw new ValidationError("Send at least one slide", "video_review.no_pages");
+  if (asked.length > DESIGN_PAGES) {
     throw new ValidationError(`At most ${DESIGN_PAGES} slides a piece`, "video_review.too_many_pages");
   }
-  for (const id of pages) {
-    const file = await storedFileOfArtifact(deps.artifacts, actor, ctx.orgId, id);
-    if (!PICTURE_NAME.test(file.name)) {
-      throw new ValidationError(`${file.name} is not a picture (.png, .jpg, .webp)`, "video_review.not_picture");
-    }
+  const pages = await slidesOf(deps, ctx, actor, asked);
+  if (pages.length > DESIGN_PAGES) {
+    throw new ValidationError(`At most ${DESIGN_PAGES} slides a piece`, "video_review.too_many_pages");
   }
   const html = input.sourceArtifactId ? await checkSource(deps, actor, ctx.orgId, input.sourceArtifactId) : null;
   // The page as drawn (doug-0010, addendum 2026-12-09): what is plainly broken stays with the agent; the rest goes
@@ -230,6 +229,71 @@ export async function sendDesignForReview(
   };
 }
 
+/** A document's pages are named after the file, without its extension. */
+const baseName = (name: string) => name.replace(/\.[a-z0-9]+$/i, "").slice(0, 80) || "documento";
+
+/**
+ * The slides' picture files, in order. A PDF among them (doug-0010 addendum 2026-12-20) is turned
+ * into one picture per page by the programs on this server, each page stored as a file of its own in the
+ * conversation, and takes the document's place; a picture stays as it is. Anything else is refused.
+ */
+async function slidesOf(
+  deps: VideoReviewDeps,
+  ctx: Pick<ToolContext, "orgId" | "channelId" | "threadRootId" | "triggerMessageId" | "agentId" | "runId">,
+  actor: ArtifactActor,
+  ids: string[],
+): Promise<string[]> {
+  const slides: string[] = [];
+  for (const [at, id] of ids.entries()) {
+    const file = await storedFileOfArtifact(deps.artifacts, actor, ctx.orgId, id);
+    if (PICTURE_NAME.test(file.name)) {
+      slides.push(id);
+      continue;
+    }
+    const kind = documentKind(file.name);
+    if (!kind) {
+      throw new ValidationError(
+        `${file.name} is not a picture (.png, .jpg, .webp) or a PDF`,
+        "video_review.not_picture",
+      );
+    }
+    if (!deps.documentPages) {
+      throw new ValidationError(
+        `This server does not turn ${file.name} into slides (DOCUMENT_PAGES=off). Send one picture per page instead.`,
+        "video_review.document_off",
+      );
+    }
+    // What the slides before it and the files after it leave: a document too long fails before more is made.
+    const room = DESIGN_PAGES - slides.length - (ids.length - 1 - at);
+    const source = await fileBytesOf(deps.artifacts, actor, ctx.orgId, id);
+    let pictures: Uint8Array[];
+    try {
+      pictures = await deps.documentPages.convert(source.bytes, file.name, { maxPages: Math.max(1, room) });
+    } catch (error) {
+      if (error instanceof Error && error.name === "DocumentPagesError") {
+        const e = error as DocumentPagesError;
+        throw new ValidationError(e.message, `video_review.document_${e.code}`);
+      }
+      throw error;
+    }
+    const base = baseName(file.name);
+    const digits = Math.max(2, String(pictures.length).length);
+    for (const [i, bytes] of pictures.entries()) {
+      const number = String(i + 1).padStart(digits, "0");
+      const made = await createFileArtifact(deps.artifacts, actor, ctx.orgId, {
+        title: `${base} · ${number}`,
+        name: `${base} ${number}.png`,
+        bytes,
+        contentType: "image/png",
+        channelId: ctx.channelId,
+        threadId: replyThreadOf(ctx),
+      });
+      slides.push(made.id);
+    }
+  }
+  return slides;
+}
+
 /** The editable page must be one HTML file, small enough, with nothing loaded from elsewhere: its text. */
 async function checkSource(
   deps: VideoReviewDeps,
@@ -264,7 +328,7 @@ function sendDesignTool(deps: VideoReviewDeps): ToolDefinition {
   return {
     name: SEND_DESIGN_FOR_REVIEW_TOOL,
     description:
-      'Send a design piece you made (a post, a carousel, a cover, a thumbnail) for the team\'s review: they see the slides, pin notes on a point of a slide, can open the piece in the editor and fix things by hand (move, resize, rewrite, swap a photo), and approve it or ask for changes; the answer comes back to this conversation with every note, its slide and point, and the page to work from. `pages`: the slides as pictures (PNG or JPG at the final size), one file per slide, in order, uploaded here first with `upload_file` (attach: false); never one sheet with every slide side by side. `source_artifact_id`: the HTML the slides were drawn from, so people can edit it: one file, every photo, logo and font inlined as data: URLs (nothing loaded by address), each slide a `<section class="slide">` (or `data-slide`) at its final size, and each thing someone may want to move or change marked `data-layer="Name"` (title, photo, logo, button...). The page is checked as drawn before the team sees it: a text cut at the slide\'s edge or hidden in its box, text that can\'t be read on its background, or slides that don\'t match the pictures come back to you to fix (mark an element `data-check="off"` when that is on purpose, like a word bleeding off the edge), and smaller points come back with the link. For the next version after changes were asked, pass its `review_id`: never open a second review for the same piece. `note` says in a line what it is or what changed. Then post the link this answers with to the people who review, in your reply: the conversation shows it as the post itself (the client\'s profile, the slides to swipe, Aprovar and Pedir ajuste), so the slides need no other file on the reply. When someone asked you for the piece (a person or another agent), give them the link: whoever passes the piece on posts that same link.',
+      'Send a design piece you made (a post, a carousel, a cover, a thumbnail) for the team\'s review: they see the slides, pin notes on a point of a slide, can open the piece in the editor and fix things by hand (move, resize, rewrite, swap a photo), and approve it or ask for changes; the answer comes back to this conversation with every note, its slide and point, and the page to work from. `pages`: the slides as pictures (PNG or JPG at the final size), one file per slide, in order, uploaded here first with `upload_file` (attach: false); never one sheet with every slide side by side. A PDF may stand in for its slides: the server turns each page into a slide, in order (at most 60 pages in all), where it has the tools for it. `source_artifact_id`: the HTML the slides were drawn from, so people can edit it: one file, every photo, logo and font inlined as data: URLs (nothing loaded by address), each slide a `<section class="slide">` (or `data-slide`) at its final size, and each thing someone may want to move or change marked `data-layer="Name"` (title, photo, logo, button...). The page is checked as drawn before the team sees it: a text cut at the slide\'s edge or hidden in its box, text that can\'t be read on its background, or slides that don\'t match the pictures come back to you to fix (mark an element `data-check="off"` when that is on purpose, like a word bleeding off the edge), and smaller points come back with the link. For the next version after changes were asked, pass its `review_id`: never open a second review for the same piece. `note` says in a line what it is or what changed. Then post the link this answers with to the people who review, in your reply: the conversation shows it as the post itself (the client\'s profile, the slides to swipe, Aprovar and Pedir ajuste), so the slides need no other file on the reply. When someone asked you for the piece (a person or another agent), give them the link: whoever passes the piece on posts that same link.',
     scope: "",
     inputSchema: {
       type: "object",

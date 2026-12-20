@@ -3,6 +3,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import {
   type BlobStore,
+  type DocumentPages,
   type FileBackup,
   firstWords,
   type ImagePreview,
@@ -126,6 +127,8 @@ export interface VideoReviewDeps {
   lightCopy?: LightCopy | null;
   /** Makes a design slide's light preview (WebP/JPEG via ffmpeg); absent: the apps receive the original. */
   imagePreview?: ImagePreview | null;
+  /** Turns a PDF or an office file sent as a slide into one picture per page (doug-0010 addendum 2026-12-20); absent: refused. */
+  documentPages?: DocumentPages | null;
   /** The approval portal, where an approved design piece goes (doug-0010 §8); absent: the agent delivers it. */
   portal?: PortalProvider | null;
   /** Copies made from a file on disk (a master of up to 2 GB): the light one and the post's (doug-0012). */

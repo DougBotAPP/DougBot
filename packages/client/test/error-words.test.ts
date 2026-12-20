@@ -570,6 +570,7 @@ const PLAIN_LINE = new Set([
   "video_review.no_words",
   "video_review.not_author",
   "video_review.not_open",
+  "video_review.document_off",
   "video_review.not_page",
   "video_review.not_picture",
   "video_review.not_video",

@@ -15,6 +15,7 @@
     "typecheck": "bun run --filter '*' typecheck",
     "lint": "biome check .",
     "format": "biome check --write .",
+    "doctor:documents": "bun scripts/doctor-documents.ts",
     "check:boundaries": "bun scripts/check-boundaries.ts",
     "check:licenses": "bun scripts/check-licenses.ts",
     "check:migrations": "bun scripts/check-migrations.ts",

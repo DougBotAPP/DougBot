@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { type DocumentPages, DocumentPagesError, documentKind } from "@dougbot/adapters";
 import { and, desc, eq, schema } from "@dougbot/db";
 import {
   addReviewNote,
@@ -443,5 +444,84 @@ describe("design review", () => {
     const store = await f.artifactDeps.blobs.forConfig(f.org.id, ver?.storageConfigId ?? null);
     const stored = await store.get(previewKey(ver?.blobKey ?? "", 720));
     expect(stored?.body).toEqual(WEBP);
+  });
+});
+
+describe("a PDF as slides (doug-0010 addendum 2026-12-20)", () => {
+  /** A converter that makes `pages` pictures of any document, or fails the way the real one does. */
+  const converter = (pages: number, fail?: DocumentPagesError): DocumentPages => ({
+    kindOf: documentKind,
+    status: () => ({ enabled: true, pdf: null, tools: [], hints: [] }),
+    async convert(_bytes, name, { maxPages }) {
+      if (fail) throw fail;
+      if (pages > maxPages) throw new DocumentPagesError("too_many_pages", `${name} has more than ${maxPages} pages`);
+      return Array.from({ length: pages }, (_, i) => new Uint8Array([...PNG, i]));
+    },
+  });
+  const withPages = (documentPages: DocumentPages | null | undefined): VideoReviewDeps => ({
+    ...deps(),
+    documentPages,
+  });
+  const pdf = (name = "Venda 32 slides.pdf") => file(name, new TextEncoder().encode("%PDF-1.4"), "application/pdf");
+
+  test("each page becomes a slide, in order, stored as a picture of its own", async () => {
+    f = await setup();
+    const doc = await pdf();
+    const sent = await sendDesignForReview(withPages(converter(32)), ctx(), { pages: [doc.id], title: "Deck" });
+    const view = await getVideoReview(deps(), f.owner.id, f.org.id, sent.review.id);
+    expect(view.versions[0]?.pages).toHaveLength(32);
+    const rows = await f.db.select().from(schema.artifactVersions).where(eq(schema.artifactVersions.orgId, f.org.id));
+    const names = rows.map((r) => r.fileName).filter((n): n is string => !!n && n.startsWith("Venda 32 slides "));
+    expect(names).toContain("Venda 32 slides 01.png");
+    expect(names).toContain("Venda 32 slides 32.png");
+    expect(names.every((n) => n.endsWith(".png"))).toBe(true);
+  });
+
+  test("pictures and a document mix in the order given", async () => {
+    f = await setup();
+    const cover = await picture("capa.png");
+    const doc = await pdf("miolo.pdf");
+    const back = await picture("fim.png");
+    const sent = await sendDesignForReview(withPages(converter(3)), ctx(), {
+      pages: [cover.id, doc.id, back.id],
+      title: "Mix",
+    });
+    const view = await getVideoReview(deps(), f.owner.id, f.org.id, sent.review.id);
+    expect(view.versions[0]?.pages).toHaveLength(5);
+  });
+
+  test("a document that would pass 60 slides with the others is refused, naming the limit", async () => {
+    f = await setup();
+    const cover = await picture("capa.png");
+    const doc = await pdf();
+    await expect(
+      sendDesignForReview(withPages(converter(60)), ctx(), { pages: [cover.id, doc.id], title: "Cheio" }),
+    ).rejects.toMatchObject({ code: "video_review.document_too_many_pages" });
+  });
+
+  test("the converter's refusal reaches the agent with its words and a code, and no review is made", async () => {
+    f = await setup();
+    const doc = await pdf();
+    const noTool = new DocumentPagesError("no_tool", "This server has no PDF renderer. Install poppler-utils.");
+    await expect(
+      sendDesignForReview(withPages(converter(1, noTool)), ctx(), { pages: [doc.id] }),
+    ).rejects.toMatchObject({
+      code: "video_review.document_no_tool",
+      message: expect.stringContaining("poppler-utils"),
+    });
+    const reviews = await f.db.select().from(schema.videoReviews).where(eq(schema.videoReviews.orgId, f.org.id));
+    expect(reviews).toHaveLength(0);
+  });
+
+  test("a server with documents turned off says so, and the tool names what it takes", async () => {
+    f = await setup();
+    const doc = await pdf();
+    await expect(sendDesignForReview(withPages(null), ctx(), { pages: [doc.id] })).rejects.toMatchObject({
+      code: "video_review.document_off",
+    });
+    const slide = await file("a.html", new TextEncoder().encode("<p>x</p>"), "text/html");
+    await expect(sendDesignForReview(withPages(converter(1)), ctx(), { pages: [slide.id] })).rejects.toMatchObject({
+      code: "video_review.not_picture",
+    });
   });
 });

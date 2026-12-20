@@ -2,6 +2,7 @@ import {
   type Adapters,
   type BrainTurnRequest,
   type CliMcpEngine,
+  createDocumentPages,
   createFfmpegAvatarGif,
   createFfmpegImagePreview,
   createFfmpegLightCopy,
@@ -655,6 +656,14 @@ export function buildEngine(o: EngineOptions) {
   };
   const measurePage = o.serverBrowser?.measurePage?.bind(o.serverBrowser);
   const pageWork = o.serverBrowser?.pageWork?.bind(o.serverBrowser);
+  const documentPages = config.NODE_ENV === "test" ? null : createDocumentPages({ env: documentEnv(config) });
+  if (documentPages) {
+    const found = documentPages.status();
+    o.log?.info("documents as slides", {
+      pdf: found.pdf?.id ?? "none",
+      ...(found.hints.length > 0 ? { install: found.hints.join(" ") } : {}),
+    });
+  }
   // Videos agents send for the team's review (docs/adr/doug-0007-video-review.md); voice notes use the speech chain.
   const videoReviews: VideoReviewDeps = {
     db,
@@ -667,6 +676,10 @@ export function buildEngine(o: EngineOptions) {
     lightCopy: createFfmpegLightCopy(),
     // Light slide previews for design reviews, made once and cached beside the artifact version.
     imagePreview: createFfmpegImagePreview(),
+    // A PDF sent as a slide becomes one picture per page, by the converters on this machine, looked
+    // for when a document arrives (doug-0010 addendum 2026-12-20). Not in this server's own tests: they are about the
+    // review, and a machine's tools would make them differ.
+    documentPages,
     portal: agentsPortal,
     // Where a person is told of the changes asked of them: the workspace's WhatsApp numbers (doug-0012 §11). With no
     // gateway too: a number of Meta's Cloud API needs none.
@@ -1940,4 +1953,27 @@ export function jevRelayOn(
   } catch {
     return false;
   }
+}
+
+/** The settings the document converters read (`createDocumentPages`), from the parsed config. */
+function documentEnv(
+  config: Pick<
+    Config,
+    | "DOCUMENT_PAGES"
+    | "DOCUMENT_PDF_ENGINE"
+    | "PDFTOPPM_PATH"
+    | "GHOSTSCRIPT_PATH"
+    | "DOCUMENT_TIMEOUT_SECONDS"
+    | "DOCUMENT_MEMORY_MB"
+  >,
+): Record<string, string | undefined> {
+  return {
+    ...process.env,
+    DOCUMENT_PAGES: config.DOCUMENT_PAGES,
+    DOCUMENT_PDF_ENGINE: config.DOCUMENT_PDF_ENGINE,
+    PDFTOPPM_PATH: config.PDFTOPPM_PATH,
+    GHOSTSCRIPT_PATH: config.GHOSTSCRIPT_PATH,
+    DOCUMENT_TIMEOUT_SECONDS: String(config.DOCUMENT_TIMEOUT_SECONDS),
+    DOCUMENT_MEMORY_MB: String(config.DOCUMENT_MEMORY_MB),
+  };
 }

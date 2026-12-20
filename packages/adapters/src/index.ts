@@ -32,6 +32,7 @@ export * from "./composio";
 export { parseAddressList } from "./composio-mail";
 export * from "./composio-relay";
 export * from "./database";
+export * from "./document-pages";
 export * from "./email";
 export * from "./error-reports";
 export * from "./error-scrub";

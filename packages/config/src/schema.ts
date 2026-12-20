@@ -626,6 +626,42 @@ export const envVars = {
       "Absolute path to `ffmpeg` (POSIX or Windows) for video previews, audio durations, animated agent pictures and WhatsApp media prep. Unset: `ffmpeg` on the PATH, a `bin/` beside the running program, Homebrew (`/opt/homebrew/bin/ffmpeg`, `/usr/local/bin/ffmpeg`) on macOS, or standard install folders on Windows.",
     section: "Server",
   },
+  DOCUMENT_PAGES: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("on"),
+    description:
+      "A PDF sent as a design piece's slide becomes one picture per page (docs/adr/doug-0010-design-review.md, addendum 2026-12-20), made by programs on this machine: `pdftoppm` (poppler), Ghostscript, or macOS's own PDF renderer. Each is looked for when a document arrives, so installing one needs no restart; `bun run doctor:documents` lists what this machine has. `off` refuses a PDF as a slide.",
+    section: "Server",
+  },
+  DOCUMENT_PDF_ENGINE: {
+    schema: z.enum(["auto", "pdftoppm", "ghostscript", "macos"]).default("auto"),
+    description:
+      "The PDF renderer to use. `auto` takes the first found of `pdftoppm`, Ghostscript and macOS's own; a name uses that one alone.",
+    section: "Server",
+  },
+  PDFTOPPM_PATH: {
+    schema: z.string().regex(ABSOLUTE_PATH, "must be an absolute path").optional(),
+    description: "Absolute path to `pdftoppm` (poppler-utils). Unset: the PATH, then the usual folders.",
+    section: "Server",
+  },
+  GHOSTSCRIPT_PATH: {
+    schema: z.string().regex(ABSOLUTE_PATH, "must be an absolute path").optional(),
+    description: "Absolute path to Ghostscript (`gs`). Unset: the PATH, then the usual folders.",
+    section: "Server",
+  },
+  DOCUMENT_TIMEOUT_SECONDS: {
+    schema: z.coerce.number().int().min(10).max(900).default(120),
+    description: "Longest one document may take to become pages, in seconds. Past it the converter is stopped.",
+    section: "Server",
+  },
+  DOCUMENT_MEMORY_MB: {
+    schema: z.coerce.number().int().min(0).max(65536).default(0),
+    description:
+      "Memory limit for each converter, in MB (Linux and macOS, by `ulimit -v`). 0: none; a container's own limit applies.",
+    section: "Server",
+  },
   SERVER_BROWSER_SESSIONS: {
     schema: z.coerce.number().int().min(1).max(32).default(3),
     description:
