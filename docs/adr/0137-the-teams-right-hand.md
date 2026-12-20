@@ -698,3 +698,26 @@ What a CLI was stopped at is now kept in the run, for every CLI: an `error` step
 `tools_not_locked`) with the runner's message, which names the tool, or `lockedStandIn.breach` on the `context` step when
 the next account took the turn. The line the person reads stays the same. A turn stopped after it already called our
 tools still goes to no other account: what it did would be done again.
+
+## Addendum (2026-12-20, DougBot fork): Codex 0.178 names every tool it was asked for (§4)
+
+Codex's catalog makes its models `code_mode_only`, so they are offered `exec` whatever the turn turns off, and a request
+with several steps makes them bundle our tools' calls in it. `code_mode_host` off makes that call answer "code-mode host
+is disabled" and nothing more; the model then calls our tools directly. Up to 0.177 `codex exec --json` said nothing of
+it. Since 0.178.0 it reports every call without an item of its own as a `tool_call` item with the tool's name, and the
+kill took the dead `exec` for a breach: the right hand stopped before answering on any computer whose Codex updated.
+
+Checked on 0.174.0 and 0.179.0 with the runner's own switches against a mock of the Responses API:
+
+- **Passes**, by its exact name (`CODEX_CHAT_INERT`): `exec` and `wait` (no host, so nothing inside them is called),
+  `update_plan` (reported as a `tool_call` too, not only as a `todo_list`), `tool_search` (only the turn's own tools,
+  which are our bridge's), `request_user_input`, `request_user_input_async` and `send_message_to_user_async` (words,
+  which also come as the model's message).
+- **Still ends the turn:** any other name (`exec_command`, `apply_patch`, `view_image`, one Codex doesn't have) and every
+  item kind that was a breach before. `exec` passes only while `code_mode_host` is in `CODEX_CHAT_OFF`; a test ties both.
+- **The message names the tool** (`tool_call: apply_patch`), kept in the run's steps.
+- **The model is told** that `exec` and `wait` are off and to call our tools directly (`CODEX_CHAT_NOTE`, at the end of
+  a new thread's instructions), so it loses no round to it, and `request_user_input` is off
+  (`tools.experimental_request_user_input.enabled=false`): nobody answers it here.
+
+The runner doesn't hold Codex to a version: that Codex is the person's own program, updated by their package manager.
