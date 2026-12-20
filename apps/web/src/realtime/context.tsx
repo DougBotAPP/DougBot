@@ -119,7 +119,7 @@ import { checkAppVersion } from "@/lib/app-version";
 import { desktopNotice, desktopPlatform, inDesktopApp, thisMac } from "@/lib/desktop";
 import { inExtension, ticketedSocket } from "@/lib/extension";
 import { feedIsland, island } from "@/lib/island";
-import { notificationAudience } from "@/lib/sounds";
+import { notificationsAreMine } from "@/lib/sounds";
 import { useToast } from "@/lib/toast";
 import { countReconnect } from "@/lib/vitals";
 import { settleShownPushes } from "@/lib/web-push";
@@ -600,15 +600,14 @@ function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams:
         const settled = settledBy(event);
         if (settled) void thisMac.islandRead(orgId, settled).catch(() => {});
       }
-      // Its sound (ADR 0070): in one tab only, and in the background only what matters.
+      // Its sound (ADR 0070): in one tab only.
       if (isNotificationEvent(event) && event.type === "notification.upserted") {
-        const { mine, background } = notificationAudience();
-        const sound = mine ? soundForEvent(event, background) : null;
+        const sound = notificationsAreMine() ? soundForEvent(event) : null;
         if (sound) playSound(sound);
       }
       // Notifications in this browser (ADR 0071): what was read, done or snoozed closes there too; a drop in
       // the badge ("Marcar tudo como lido") has one tab ask the server which shown ones went stale.
-      if (isNotificationEvent(event)) settleShownPushes(orgId, event, notificationAudience().mine);
+      if (isNotificationEvent(event)) settleShownPushes(orgId, event, notificationsAreMine());
       // In the desktop app: what a phone would get pushed, shown by the app while its window is in the background,
       // unless the person turned that kind off (`alert`, ADR 0071 §8).
       if (
