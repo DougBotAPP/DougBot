@@ -150,7 +150,7 @@ test("a channel: gray when read, full ink and bold with the edge pill when unrea
   ]);
   expect([value(".sidebar__unread", "background"), value(".sidebar__unread", "color")]).toEqual([
     "var(--danger)",
-    "var(--raised)",
+    "var(--on-ink, var(--raised))",
   ]);
   // A category's name is in normal case, 13px and muted, quieter than any unread channel; a part's title too.
   const label = ".sidebar__section--category .sidebar__section-head .sidebar__label";
