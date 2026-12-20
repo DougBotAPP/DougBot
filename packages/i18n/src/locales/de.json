@@ -10560,6 +10560,10 @@
       "attachments": "Anhänge",
       "subject": "Betreff",
       "noSubject": "(kein Betreff)",
+      "replyTo": "Antwort an",
+      "scheduled": "Geplant für {{when}}",
+      "unnamedFile": "Angehängte Datei",
+      "missingFile": "Der Text erwähnt einen Anhang, aber es ist keine Datei dabei.",
       "toSender": "An den Absender der Nachricht",
       "toList": "An {{to}}",
       "answers": "Antwortet auf <b>„{{subject}}“</b>",
@@ -10888,8 +10892,6 @@
       "valuesDone": "Was passiert ist",
       "valuesNot": "Was passiert wäre",
       "trail": "Wie es dazu kam",
-      "showSteps": "Jeden Schritt ansehen",
-      "hideSteps": "Schritte ausblenden",
       "asked": "Hat um Freigabe gebeten",
       "grants": "{{name}} macht das nur dieses Mal und mit diesen Werten: {{doing}}."
     }

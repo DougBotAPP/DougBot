@@ -10139,6 +10139,10 @@
       "attachments": "첨부 파일",
       "subject": "제목",
       "noSubject": "(제목 없음)",
+      "replyTo": "회신 주소",
+      "scheduled": "{{when}} 발송 예정",
+      "unnamedFile": "첨부 파일",
+      "missingFile": "본문에 첨부가 언급되어 있지만 첨부된 파일이 없습니다.",
       "toSender": "메시지를 보낸 사람에게",
       "toList": "받는 사람: {{to}}",
       "answers": "<b>“{{subject}}”</b>에 답장",
@@ -10463,8 +10467,6 @@
       "valuesDone": "한 일",
       "valuesNot": "하려던 일",
       "trail": "여기까지 온 과정",
-      "showSteps": "단계별로 보기",
-      "hideSteps": "단계 숨기기",
       "asked": "승인을 요청함",
       "grants": "{{name}}이(가) 이번 한 번만, 이 값으로 {{doing}}."
     }

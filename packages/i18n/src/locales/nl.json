@@ -10611,6 +10611,10 @@
       "attachments": "Bijlagen",
       "subject": "Onderwerp",
       "noSubject": "(geen onderwerp)",
+      "replyTo": "Antwoorden aan",
+      "scheduled": "Gepland voor {{when}}",
+      "unnamedFile": "Bijgevoegd bestand",
+      "missingFile": "De tekst noemt een bijlage, maar er gaat geen bestand mee.",
       "toSender": "Aan de afzender van het bericht",
       "toList": "Aan {{to}}",
       "answers": "Beantwoordt <b>“{{subject}}”</b>",
@@ -10943,8 +10947,6 @@
       "valuesDone": "Wat er gebeurd is",
       "valuesNot": "Wat er zou zijn gebeurd",
       "trail": "Hoe het zover kwam",
-      "showSteps": "Elke stap bekijken",
-      "hideSteps": "Stappen verbergen",
       "asked": "Vroeg om goedkeuring",
       "grants": "{{name}} gaat {{doing}}, alleen deze keer en met deze waarden."
     }

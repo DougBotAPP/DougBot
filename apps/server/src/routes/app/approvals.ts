@@ -50,6 +50,18 @@ export const ApprovalEmail = z
     cc: z.array(z.string()),
     bcc: z.array(z.string()),
     attachments: z.array(z.string()).optional(),
+    files: z
+      .array(
+        z.object({
+          name: z.string().openapi({ description: "Empty: nothing says it." }),
+          contentType: z.string().nullable(),
+          bytes: z.number().nullable(),
+          artifactId: z.string().nullable().openapi({ description: "The Drive file it is, when it is one." }),
+        }),
+      )
+      .optional(),
+    replyTo: z.array(z.string()).optional(),
+    scheduledAt: z.string().optional().openapi({ description: "When it would be sent, as the call says it." }),
     subject: z.string(),
     body: z.string().openapi({ description: "The text, cut after 1500 characters." }),
     original: z
@@ -131,7 +143,8 @@ export const Approval = z
     connector: z.string().nullable().openapi({ example: "github" }),
     connectorAccount: z.string().nullable().openapi({ example: "acme" }),
     email: ApprovalEmail.nullable().openapi({
-      description: "The email itself, for mail drafts and sends (From, To, Subject, text); null otherwise.",
+      description:
+        "The email itself (From, To, Subject, text, files), for a mailbox's and a connected app's drafts and sends; null otherwise.",
     }),
     why: z
       .string()

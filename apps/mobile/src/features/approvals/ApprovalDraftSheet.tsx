@@ -18,6 +18,7 @@ import { Pressable, StyleSheet, TextInput, View } from "react-native";
 import { Button, Chip, IconButton, Locked, Sheet, Text, useFieldText, useTheme } from "@/ui";
 import { useColors, useOrgId } from "../shared/hooks";
 import { TextArea } from "../shared/TextArea";
+import { EmailFiles } from "./parts";
 
 /** What approving an edited message does: save a draft, post it, or send it. */
 function editedKind(approval: Pick<Approval, "tool" | "email">): "save" | "publish" | "send" {
@@ -126,6 +127,7 @@ export function ApprovalDraftPreview({
               {entry.values.subject}
             </Text>
           ) : null}
+          {approval.email ? <EmailFiles email={{ ...approval.email, body: entry.values.body }} /> : null}
           <Text variant="small" tone="ink2" numberOfLines={4}>
             {entry.values.body}
           </Text>
@@ -172,6 +174,7 @@ export function ApprovalDraftPreview({
                   {to}
                 </Text>
               ) : null}
+              {approval.email ? <EmailFiles email={{ ...approval.email, body: entry.values.body }} /> : null}
 
               {editable.from && editable.from.options.length > 0 ? (
                 <View style={styles.fieldGroup}>

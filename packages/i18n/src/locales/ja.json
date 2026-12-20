@@ -10144,6 +10144,10 @@
       "attachments": "添付ファイル",
       "subject": "件名",
       "noSubject": "（件名なし）",
+      "replyTo": "返信先",
+      "scheduled": "{{when}} に送信予定",
+      "unnamedFile": "添付ファイル",
+      "missingFile": "本文に添付とありますが、ファイルが付いていません。",
       "toSender": "メッセージの送信者へ",
       "toList": "宛先: {{to}}",
       "answers": "<b>「{{subject}}」</b>に返信",
@@ -10468,8 +10472,6 @@
       "valuesDone": "実行した内容",
       "valuesNot": "実行するはずだった内容",
       "trail": "ここまでの流れ",
-      "showSteps": "各ステップを見る",
-      "hideSteps": "ステップを隠す",
       "asked": "承認を求めました",
       "grants": "{{name}}は今回だけ、この値で{{doing}}。"
     }

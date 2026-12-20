@@ -16,6 +16,7 @@ import { Button, Field, FormStack, Icon, Input, Locked, Select, Textarea } from 
 import type { TFunction } from "i18next";
 import { Fragment, type ReactNode, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { EmailFiles } from "@/components/EmailFiles";
 import { useOrg } from "@/components/org-context";
 import { useOverflows } from "@/hooks/useOverflows";
 import { useReveal } from "@/hooks/useReveal";
@@ -127,6 +128,7 @@ function SavedDraft({
           {edited}
           {entry.editable.subject && entry.values.subject && <b className="rq-mail__subject">{entry.values.subject}</b>}
           {to && <span className="rq-mail__to">{to}</span>}
+          {approval.email && <EmailFiles email={{ ...approval.email, body: entry.values.body }} />}
           <MailWords text={entry.values.body} />
         </div>
       )}
@@ -219,6 +221,7 @@ function DraftForm({ approval, entry }: { approval: Approval; entry: DraftEntry 
               ))}
             </p>
           )}
+          {approval.email && <EmailFiles email={{ ...approval.email, body: values.body }} />}
           {editable.from && (
             <Field label={t("approval.draft.from")}>
               <Select
