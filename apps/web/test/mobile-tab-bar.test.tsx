@@ -129,7 +129,7 @@ describe("mobile web bottom tab bar — parity with iPhone app", () => {
     expect(mobilePlaceOfPath(`/org/${ORG_ID}/settings/devices`, true)).toBe("tools");
   });
 
-  test("navigates the four tabs and the top bar's bell, updates the active pill, and shows counts from @dougbot/client", async () => {
+  test("navigates the five tabs and the top bar's bell, updates the active pill, and shows counts from @dougbot/client", async () => {
     onPhone();
     const now = new Date().toISOString();
     const state = withChatPrefs(
@@ -197,7 +197,7 @@ describe("mobile web bottom tab bar — parity with iPhone app", () => {
     const bar = () => document.querySelector(".vd-tabbar.ac-tabbar") as HTMLElement;
     const labels = () => [...bar().querySelectorAll(".ac-tabbar__label")].map((el) => el.textContent?.trim() ?? "");
 
-    expect(labels()).toEqual(["Conversas", "Gestão", "Revisão", "Ferramentas"]);
+    expect(labels()).toEqual(["Chats", "Cooking", "Gestão", "Revisão", "Mais"]);
     expect(
       within(bar())
         .getByRole("link", { name: /^Conversas/ })
@@ -219,6 +219,11 @@ describe("mobile web bottom tab bar — parity with iPhone app", () => {
     ).toBe("1");
     // Conversas page renders the conversations roster directly on a phone browser.
     expect(document.querySelector(".vd-roster")).not.toBeNull();
+
+    await click(within(bar()).getByRole("link", { name: "Let's Get Cooking" }));
+    await settle(8);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/cooking`);
+    expect(bar().querySelector('[aria-current="page"]')?.getAttribute("data-place")).toBe("cooking");
 
     // Tap each remaining tab and verify route + active indicator index.
     await click(within(bar()).getByRole("link", { name: /^Gestão/ }));
@@ -293,6 +298,55 @@ describe("mobile web bottom tab bar — parity with iPhone app", () => {
     expect(hiddenWidgets.more).not.toContain("widgets");
   });
 
+  test("Cooking is a personal navigation choice, persisted without hiding Tasks", async () => {
+    onPhone();
+    const state = withChatPrefs(seedState(), { simpleMode: true });
+    const show = async (path: string) => {
+      cleanup();
+      await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi(state) });
+      await settle(10);
+    };
+    const toggle = () => within(document.body).getByRole("switch", { name: "Mostrar Let's Get Cooking" });
+    const tab = () => document.querySelector('.ac-tabbar [data-place="cooking"]');
+    try {
+      await show("settings/start");
+      expect(toggle().getAttribute("aria-checked")).toBe("true");
+      await click(toggle());
+      expect(tab()).toBeNull();
+      await show("tools");
+      expect(document.querySelector(".tools-page .cook-entry")).toBeNull();
+      expect(document.querySelector('.tools-page a[href$="/issues"]')).not.toBeNull();
+      await show("settings/start");
+      expect(toggle().getAttribute("aria-checked")).toBe("false");
+      await click(toggle());
+      expect(tab()).not.toBeNull();
+    } finally {
+      localStorage.removeItem(`dougbot.cookingEntry.${state.me?.user.id}.${ORG_ID}`);
+    }
+  });
+  for (const route of ["home", "tools"]) {
+    test(`Cooking entry in phone ${route} opens projects without tasks and respects workspace visibility`, async () => {
+      onPhone();
+      const state = withChatPrefs(seedState(), { simpleMode: true });
+      const path = `/org/${ORG_ID}/${route}`;
+      const { router } = await renderApp(path, { api: createFakeApi(state) });
+      await settle(10);
+      const find = () =>
+        document.querySelector<HTMLAnchorElement>(
+          route === "home" ? ".vd-roster .cook-entry" : ".tools-page .cook-entry",
+        );
+      expect(find()?.textContent).toContain("Let's Get Cooking");
+      await click(find() as HTMLAnchorElement);
+      await settle(8);
+      expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/cooking`);
+      cleanup();
+      const hidden = withChatPrefs(seedState(), { simpleMode: true });
+      if (hidden.me?.organizations[0]) hidden.me.organizations[0].hiddenTools = ["issues"];
+      await renderApp(path, { api: createFakeApi(hidden) });
+      await settle(8);
+      expect(find()).toBeNull();
+    });
+  }
   test("Ferramentas shows Widgets only when HOME_WIDGETS is enabled and not hidden, and keeps the Ferramentas tab active on /widgets", async () => {
     onPhone();
     const offState = withChatPrefs(seedState({ authConfig: { homeWidgets: false } }), {});

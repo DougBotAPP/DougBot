@@ -1,0 +1,594 @@
+.cook {
+  height: 100%;
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  container-type: inline-size;
+  padding: var(--page-top) var(--page-x);
+  gap: var(--space-4);
+  overflow-wrap: anywhere;
+}
+.cook-head,
+.cook-row,
+.cook-choices,
+.cook-choices label,
+.cook-item,
+.cook-live {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  flex-wrap: wrap;
+  min-width: 0;
+}
+.cook-head,
+.cook-row {
+  justify-content: space-between;
+}
+.cook-head h1 {
+  font-size: var(--fs-xl, 1.5rem);
+  margin: 0;
+}
+.cook-space {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--line);
+}
+.cook-rail,
+.cook-body,
+.cook-pane,
+.cook-dock,
+.cook-list,
+.cook-section {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  gap: var(--space-4);
+}
+.cook-rail {
+  border-block-start: 1px solid var(--line);
+  padding-top: var(--space-3);
+  gap: var(--space-2);
+}
+.cook-composer,
+.cook-editor {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  min-width: 0;
+}
+.cook-composer {
+  padding: var(--space-4);
+  border-radius: var(--radius-md);
+  border: 1px solid var(--line);
+  background: var(--surface);
+}
+.cook-composer:focus-within {
+  border-color: var(--muted);
+}
+.cook-tip,
+.cook-leader,
+.cook-specialties label {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.cook-tip {
+  justify-content: space-between;
+  color: var(--muted);
+  font-size: 0.925em;
+}
+.cook-leader {
+  align-items: end;
+}
+.cook-leader > svg {
+  margin-block-end: var(--space-3);
+}
+.cook-leader > :last-child {
+  min-width: 0;
+}
+.cook-specialties {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 200px), 1fr));
+  gap: var(--space-2);
+}
+.cook-specialties label {
+  min-height: var(--touch-target);
+  cursor: pointer;
+}
+.cook-space .cook-pane,
+.cook-space .cook-dock,
+.cook-space .cook-body {
+  overflow: visible;
+  max-height: none;
+  min-height: auto;
+  flex: none;
+}
+.cook-composer .cook-row button {
+  max-width: 100%;
+  white-space: normal;
+  overflow-wrap: anywhere;
+  min-height: var(--touch-target);
+  height: auto;
+}
+@container (max-width: 580px) {
+  .cook-composer {
+    padding: var(--space-3);
+    gap: var(--space-2);
+  }
+
+  .cook-composer textarea {
+    min-height: calc(4 * var(--space-6));
+  }
+}
+.cook-list {
+  gap: var(--space-2);
+  min-height: auto;
+}
+.cook-item {
+  flex-wrap: nowrap;
+  gap: var(--space-1);
+}
+.cook-list button[aria-pressed] {
+  flex: 1;
+  min-width: 0;
+  text-align: start;
+  justify-content: flex-start;
+  height: auto;
+  min-height: var(--touch-target);
+  padding-block: var(--space-2);
+  white-space: normal;
+  overflow-wrap: anywhere;
+  transition: background-color 180ms ease;
+}
+.cook-list button[aria-pressed="true"] {
+  background: var(--raised);
+  box-shadow: inset 3px 0 var(--ink);
+}
+.cook-pane {
+  animation: cook-enter 180ms ease-out;
+}
+.cook-body {
+  overflow-y: auto;
+  flex: 1;
+  padding-block: var(--space-4);
+}
+.cook-dock,
+.cook-section {
+  border-top: 1px solid var(--line);
+  padding-top: var(--space-4);
+  gap: var(--space-2);
+  min-height: auto;
+}
+.cook-dock {
+  flex-shrink: 0;
+  max-height: 58%;
+  min-height: 0;
+  overflow: auto;
+}
+.cook-choices {
+  gap: var(--space-4);
+}
+.cook-choices label {
+  min-height: var(--touch-target);
+}
+.cook-section ol {
+  margin: 0;
+  padding-inline-start: var(--space-6);
+}
+.cook-note {
+  color: var(--muted);
+  font-size: 0.925em;
+}
+.cook-message {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.cook-live[data-moving="true"]::before {
+  content: "";
+  border-radius: 50%;
+  background: currentColor;
+  width: var(--space-2);
+  height: var(--space-2);
+  animation: cook-live 1.5s ease-in-out infinite alternate;
+}
+@keyframes cook-live {
+  to {
+    opacity: 0.4;
+  }
+}
+@keyframes cook-enter {
+  from {
+    opacity: 0.5;
+  }
+}
+@container (max-width: 700px) {
+  .cook-project > * {
+    flex: 1 1 140px;
+  }
+  .cook-project {
+    align-items: end;
+  }
+  .cook-rail {
+    padding-inline-end: 0;
+
+    border-right: 0;
+    flex: none;
+    gap: var(--space-2);
+  }
+  .cook-pane {
+    padding-inline-start: 0;
+  }
+  .cook-rail,
+  .cook-pane,
+  .cook-body,
+  .cook-dock {
+    height: auto;
+    min-height: auto;
+    overflow: visible;
+    flex: none;
+    max-height: none;
+  }
+  .cook-head h1 {
+    font-size: 1.15rem;
+  }
+  .cook-head .cook-row {
+    justify-content: flex-start;
+  }
+}
+@media (prefers-reduced-motion: reduce) {
+  .cook-pane,
+  .cook-live[data-moving="true"]::before,
+  .cook-list button[aria-pressed] {
+    animation: none;
+    transition: none;
+  }
+}
+.cook-switch {
+  display: flex;
+  gap: var(--space-3);
+  align-items: end;
+  justify-content: space-between;
+  flex-wrap: wrap;
+}
+.cook-switch > .cook-row {
+  align-items: end;
+  justify-content: start;
+  flex: 1 1 280px;
+}
+.cook-switch > .cook-row > :first-child {
+  flex: 1 1 140px;
+  min-width: 0;
+  max-width: 320px;
+}
+.cook-board {
+  display: grid;
+  grid-template-columns: repeat(4, minmax(0, 1fr));
+  gap: var(--space-3);
+  overflow: auto;
+  align-items: start;
+}
+.cook-column,
+.cook-card,
+.cook-card-open {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  text-align: start;
+  overflow-wrap: anywhere;
+}
+.cook-card {
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md, 12px);
+  padding: var(--space-3);
+}
+.cook-card-open {
+  font: inherit;
+  color: inherit;
+  background: none;
+  border: 0;
+  cursor: pointer;
+  padding: 0;
+}
+.cook-card-open:hover strong {
+  text-decoration: underline;
+}
+.cook-preview {
+  display: -webkit-box;
+  -webkit-line-clamp: 2;
+  -webkit-box-orient: vertical;
+  overflow: hidden;
+  color: var(--muted);
+}
+@container (max-width: 1100px) {
+  .cook-board {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container (max-width: 580px) {
+  .cook-board {
+    grid-template-columns: 1fr;
+  }
+  .cook-switch > .cook-row > :first-child {
+    flex-basis: 124px;
+  }
+  .cook-switch > .cook-row {
+    flex-wrap: nowrap;
+  }
+  .cook-switch > * {
+    max-width: 100%;
+  }
+}
+.cook-shell {
+  display: grid;
+  grid-template-columns: minmax(184px, 20%) minmax(0, 1fr);
+  flex: 1;
+  min-height: 0;
+  border-top: 1px solid var(--line);
+}
+.cook-main,
+.cook-projects,
+.cook-path {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  gap: var(--space-3);
+}
+.cook-projects {
+  padding: var(--space-4) var(--space-4) 0 0;
+  border-inline-end: 1px solid var(--line);
+}
+.cook-directory {
+  overflow: auto;
+  min-height: 0;
+}
+.cook-directory button[aria-pressed] {
+  flex: none;
+  width: 100%;
+}
+.cook-path {
+  gap: var(--space-1);
+  white-space: normal;
+  overflow-wrap: anywhere;
+}
+.cook-main {
+  padding: var(--space-4) 0 0 var(--space-4);
+  overflow: auto;
+}
+.cook-selected {
+  font-size: var(--fs-lg);
+}
+.cook-mobile-project {
+  display: none;
+}
+@container (max-width: 980px) {
+  .cook-shell {
+    display: block;
+    overflow: auto;
+  }
+  .cook-main {
+    padding-inline-start: 0;
+    overflow: visible;
+  }
+  .cook-selected,
+  .cook-projects {
+    display: none;
+  }
+  .cook-mobile-project {
+    display: flex;
+    max-width: 100%;
+  }
+  .cook-mobile-project button {
+    max-width: 100%;
+    height: auto;
+    min-height: var(--touch-target);
+    white-space: normal;
+    overflow-wrap: anywhere;
+  }
+  .cook-space,
+  .cook-body,
+  .cook-rail,
+  .cook-dock,
+  .cook-board {
+    overflow: visible;
+    height: auto;
+    max-height: none;
+    min-height: auto;
+  }
+}
+@container (max-width: 580px) {
+  .cook-main,
+  .cook-editor,
+  .cook-tip {
+    gap: var(--space-2);
+  }
+  .cook-main,
+  .cook-space {
+    padding-block-start: var(--space-2);
+  }
+  .cook-composer textarea {
+    height: calc(4 * var(--space-6));
+    resize: vertical;
+  }
+
+  .cook-composer .cook-row:last-child button {
+    flex: 1 1 100%;
+  }
+}
+
+@container (max-width: 338px) {
+  .cook-main,
+  .cook-tip,
+  .cook-editor,
+  .cook-switch,
+  .cook-composer {
+    gap: var(--space-1);
+  }
+  .cook-space,
+  .cook-main {
+    padding-block-start: var(--space-1);
+  }
+  .cook-composer {
+    padding: var(--space-2);
+  }
+  .cook-composer textarea {
+    height: calc(3 * var(--space-6));
+    min-height: calc(3 * var(--space-6));
+  }
+}
+
+.cook-staff-grid {
+  display: grid;
+  grid-template-columns: minmax(270px, 2fr) minmax(0, 3fr);
+  gap: var(--space-4);
+}
+.cook-roster,
+.cook-profile,
+.cook-person > button span {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.cook-profile {
+  gap: var(--space-3);
+  overflow-wrap: anywhere;
+  border-inline-start: 1px solid var(--line);
+  padding-inline-start: var(--space-4);
+}
+.cook-profile strong svg {
+  vertical-align: middle;
+}
+.cook-staff-fields,
+.cook-staff-modes {
+  display: grid;
+  grid-template-columns: minmax(0, 1.5fr) minmax(0, 1fr);
+  gap: var(--space-2);
+}
+.cook-staff-fields > * {
+  min-width: 0;
+}
+.cook-staff-modes {
+  grid-template-columns: repeat(3, auto);
+  padding: 3px;
+  background: var(--surface);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  gap: 2px;
+}
+.cook-staff-modes button {
+  padding-inline: 4px;
+}
+.cook-person,
+.cook-person > button,
+.cook-person label {
+  display: flex;
+  align-items: center;
+}
+.cook-person {
+  border-radius: var(--radius-md);
+  border-inline-start: 3px solid transparent;
+}
+.cook-person > button {
+  flex: 1;
+  justify-content: space-between;
+  text-align: start;
+  background: none;
+  color: inherit;
+  font: inherit;
+  border: none;
+  gap: var(--space-3);
+  cursor: pointer;
+  padding: 8px 10px;
+}
+.cook-person > button span {
+  flex: 1;
+}
+.cook-person small {
+  color: var(--muted);
+}
+.cook-person label {
+  cursor: pointer;
+  justify-content: center;
+  width: 44px;
+  min-height: 48px;
+}
+.cook-staff button:not([role="checkbox"]) {
+  min-height: 44px;
+}
+.cook-person:hover,
+.cook-person[data-current="true"] {
+  background: var(--surface);
+}
+.cook-person[data-current="true"] {
+  border-color: currentColor;
+}
+.cook-setting {
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.cook-back {
+  display: none;
+}
+@media (max-width: 760px) {
+  .cook-staff-grid {
+    display: block;
+  }
+  .cook-back {
+    display: block;
+  }
+  .cook-profile {
+    border: 0;
+    padding: 0;
+  }
+  .cook-staff-grid[data-open="true"] .cook-roster,
+  .cook-staff-grid[data-open="false"] .cook-profile {
+    display: none;
+  }
+  .cook-person[data-current="true"] {
+    border-color: transparent;
+  }
+}
+@media (max-width: 450px) {
+  .cook-staff-fields {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+.cook-branch {
+  min-width: 0;
+}
+.cook-child {
+  display: grid;
+  gap: var(--space-1);
+  text-align: start;
+  background: transparent;
+  color: inherit;
+  border: 0;
+  border-inline-start: 1px solid var(--line);
+  margin-inline-start: var(--space-3);
+  padding: var(--space-2) var(--space-3);
+  width: calc(100% - var(--space-3));
+  min-height: 44px;
+  font-size: 0.94em;
+  line-height: 1.35;
+  cursor: pointer;
+  overflow-wrap: anywhere;
+}
+.cook-child small {
+  color: var(--muted);
+  font-size: 0.91em;
+}
+.cook-child:hover,
+.cook-child[aria-current] {
+  background: var(--surface);
+  border-color: currentColor;
+}
+.cook-child[aria-current] {
+  font-weight: 600;
+}

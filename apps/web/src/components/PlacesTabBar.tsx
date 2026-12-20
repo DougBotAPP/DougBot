@@ -5,6 +5,8 @@ import { lazy, Suspense, useCallback, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useAfterBoot } from "@/lib/after-boot";
 import { inDesktopApp } from "@/lib/desktop-env";
+import { CookingMark } from "./cooking/CookingEntry";
+import { useCookingEntry } from "./cooking/useCookingEntry";
 import { type MobileTabId, mobileTabItems } from "./mobile-tab-items";
 import { useNavDrawer } from "./NavDrawer";
 import { useOrg } from "./org-context";
@@ -49,12 +51,13 @@ function useKeyboardOpen(enabled: boolean): boolean {
 const ZERO_COUNTS: Record<MobileTabId, number> = { conversations: 0, portal: 0, review: 0, tools: 0 };
 
 /**
- * The phone browser's floating iOS Liquid Glass tab bar: exact same four places, order, names, glyphs, and
+ * The phone browser's floating iOS Liquid Glass tab bar: the same core places, order, names, glyphs, and
  * deferred `@dougbot/client` badge counts as the iPhone app. Only shown in phone browsers (`compact && !inDesktopApp()`);
  * desktop keeps its sidebar unchanged and never loads badge queries.
  */
 export function PlacesTabBar() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const cooking = useCookingEntry();
   const { org } = useOrg();
   const drawer = useNavDrawer();
   const shown = Boolean(drawer?.compact && !inDesktopApp());
@@ -80,6 +83,19 @@ export function PlacesTabBar() {
 
   const items = mobileTabItems(t, org.id, pathname, counts, { portalOn, lab });
 
+  if (cooking.visible) {
+    for (const item of items) {
+      if (item.id === "conversations") item.label = "Chats";
+      if (item.id === "tools") item.label = i18n.language.startsWith("pt") ? "Mais" : "More";
+    }
+    items.splice(1, 0, {
+      id: "cooking",
+      label: t("missions.cooking.title"),
+      href: `/org/${org.id}/cooking`,
+      active: pathname === `/org/${org.id}/cooking`,
+      glyph: "tools", // The custom link below supplies the Cooking mark.
+    });
+  }
   return (
     <>
       {badgesReady && (
@@ -91,11 +107,33 @@ export function PlacesTabBar() {
         items={items}
         label={t("places.nav")}
         hidden={keyboardOpen}
-        renderLink={(item, props) => (
-          <Link key={item.id} to={item.href as never} {...props}>
-            {props.children}
-          </Link>
-        )}
+        renderLink={(item, props) => {
+          const label =
+            item.id === "conversations"
+              ? t("places.conversations")
+              : item.id === "tools"
+                ? t("places.tools")
+                : item.label;
+          return (
+            <Link
+              key={item.id}
+              to={item.href as never}
+              {...props}
+              aria-label={item.badgeLabel ? `${label}, ${item.badgeLabel}` : label}
+            >
+              {item.id === "cooking" ? (
+                <>
+                  <span className="ac-tabbar__icon" aria-hidden="true">
+                    <CookingMark size={20} />
+                  </span>
+                  <span className="ac-tabbar__label places__label">Cooking</span>
+                </>
+              ) : (
+                props.children
+              )}
+            </Link>
+          );
+        }}
       />
     </>
   );

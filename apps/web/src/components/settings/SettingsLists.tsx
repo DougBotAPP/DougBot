@@ -21,6 +21,8 @@ import { Link } from "@tanstack/react-router";
 import { Fragment, type ReactNode, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { CookingMark } from "@/components/cooking/CookingEntry";
+import { useCookingEntry } from "@/components/cooking/useCookingEntry";
 import { type ThemePreference, useTheme } from "@/lib/theme";
 import { useToast } from "@/lib/toast";
 import { useOrg } from "../org-context";
@@ -42,6 +44,7 @@ type Row = {
   /** The word or count on the right, before the chevron (the mock's "Mudar ›", "3 ›"). */
   value?: ReactNode;
   icon?: IconName;
+  mark?: ReactNode;
   section?: string;
   to?: string;
   search?: Record<string, string>;
@@ -55,10 +58,8 @@ type Row = {
 function rowInner(r: Row) {
   return (
     <>
-      {r.icon && (
-        <span className="vd-menu__icon">
-          <Icon name={r.icon} size={18} />
-        </span>
+      {(r.icon || r.mark) && (
+        <span className="vd-menu__icon">{r.mark ?? (r.icon && <Icon name={r.icon} size={18} />)}</span>
       )}
       <span className="vd-menu__text">
         <span className="vd-menu__title">{r.title}</span>
@@ -261,7 +262,10 @@ function BrandDialog({ open, onOpenChange }: { open: boolean; onOpenChange: (ope
 
 /** The mock's six rows: the company's three (who configures), then my approvals, the theme and my notifications. */
 function GeneralRows() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const cooking = useCookingEntry();
+  const pt = i18n.language.startsWith("pt");
+  const cookingLabel = (pt ? "Mostrar " : "Show ") + t("missions.cooking.title");
   const { org } = useOrg();
   const theme = useTheme();
   const prefs = useSetChatPrefs(org.id);
@@ -394,6 +398,28 @@ function GeneralRows() {
             ),
           },
           ...choices,
+          {
+            id: "cooking",
+            mark: <CookingMark size={20} />,
+            title: cookingLabel,
+            sub: !cooking.allowed
+              ? pt
+                ? "Oculto pela administração deste workspace."
+                : "Hidden by this workspace’s administrator."
+              : pt
+                ? "Exibe atalhos em Conversas, Ferramentas, Tarefas e na barra. Só afeta a sua conta neste dispositivo."
+                : "Shows shortcuts in Chats, Tools, Tasks and navigation for your account on this device.",
+            control: (
+              <Switch
+                aria-label={cookingLabel}
+                disabled={!cooking.allowed}
+                checked={cooking.visible}
+                onCheckedChange={(on) => {
+                  if (!cooking.setVisible(on)) toast.show(t("simpleMode.toggle.failed"), "error");
+                }}
+              />
+            ),
+          },
           {
             id: "notifications",
             section: "notifications",

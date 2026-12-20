@@ -18,6 +18,7 @@ import { Icon, type IconName, PageHeader } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useMemo } from "react";
 import { useTranslation } from "react-i18next";
+import { CookingEntry } from "@/components/cooking/CookingEntry";
 import { useLocalAppsWords } from "@/components/local-apps/words";
 import { useMarketplaceWords } from "@/components/marketplace/words";
 import { useOrg } from "@/components/org-context";
@@ -112,6 +113,7 @@ function today() {
 export function ToolsPage() {
   const { t } = useTranslation();
   const { org } = useOrg();
+
   const localApps = useLocalAppsWords();
   const marketplace = useMarketplaceWords();
   const hidden = useHiddenTools();
@@ -233,6 +235,7 @@ export function ToolsPage() {
           </button>
         }
       />
+      {first.includes("issues") && <CookingEntry />}
       <ul className="tools-grid">{first.map(tile)}</ul>
       {more.length > 0 && (
         <>

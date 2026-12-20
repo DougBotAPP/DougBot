@@ -1,3 +1,5 @@
+import { CookingEntry, CookingMark } from "@/components/cooking/CookingEntry";
+import { useCookingEntry } from "@/components/cooking/useCookingEntry";
 /*
  * The lab's shape for the workspace (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26, and the list's clean pass
  * of its addendum 2026-12-08): on the left one list of conversations (the workspace's switcher with a quiet "+" and the
@@ -855,7 +857,19 @@ export function LabSidebar() {
   const rowOf = (r: Row) => (
     <ConversationRow key={r.key} row={r} onPrefetch={prefetch} menu={renderMenu} entries={renderEntries} />
   );
+  const cookingVisible = useCookingEntry().visible;
   const createItems = [
+    ...(cookingVisible
+      ? [
+          <MenuItem
+            key="cooking"
+            leading={<CookingMark size={18} />}
+            onSelect={() => void navigate({ to: "/org/$orgId/cooking", params: { orgId } })}
+          >
+            {t("missions.cooking.title")}
+          </MenuItem>,
+        ]
+      : []),
     <MenuItem key="message" icon="message" onSelect={openPalette}>
       {t("shell.sidebarMenu.newMessage")}
     </MenuItem>,
@@ -1110,6 +1124,7 @@ export function LabSidebar() {
       </div>
 
       <div ref={scrollRef} className={cx("lab-side__scroll", listArrived && "ac-after-skeleton")}>
+        {cookingVisible && !searching && <CookingEntry />}
         {listLoading && <ConversationsLoading />}
         {doug && <DougHero row={doug} onPrefetch={prefetch} />}
         {/* On Todas the strip is there with nothing pinned too (out of sight, `data-empty`): where a row dragged up
@@ -2018,6 +2033,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   const whatsappHere = whatsappShown(whatsapp) && shown("whatsapp");
   const whatsappCount = whatsappHere ? whatsappWaiting(whatsapp) : 0;
   const unread = useNotificationCount(orgId).data?.unread ?? 0;
+  const cookingVisible = useCookingEntry().visible;
   const railChoice = useSidebarView(orgId).rail;
   const [customizing, setCustomizing] = useState(false);
   // Novidades (docs/adr/doug-0166-novidades.md): what changed, under "…", with a dot on "…" while some is unseen.
@@ -2086,7 +2102,17 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
     ...(homeWidgetsOn ? page("widgets", "/org/$orgId/widgets", "grid", t("widgets.tab")) : []),
     ...(mediaOn ? page("media", "/org/$orgId/media", "image", t("shell.media")) : []),
   ];
-  const { bar: pages, more } = railSplit(allPages, railChoice);
+  const { bar, more } = railSplit(allPages, railChoice);
+  // Project work is a direct destination even when Tasks lives in More.
+  const pages = [...bar];
+  if (cookingVisible)
+    pages.splice(1, 0, {
+      id: "cooking",
+      mark: <CookingMark />,
+      to: "/org/$orgId/cooking",
+      icon: "code",
+      label: t("missions.cooking.title"),
+    });
   const others = me.organizations.length - 1;
   const go = (to: string, params: Record<string, string> = {}) =>
     void navigate({ to, params: { orgId, ...params } } as never);
@@ -2128,6 +2154,11 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
             </button>
           }
         >
+          {cookingVisible && (
+            <MenuItem leading={<CookingMark size={18} />} onSelect={() => go("/org/$orgId/cooking")}>
+              {t("missions.cooking.title")}
+            </MenuItem>
+          )}
           {more.map((p) => (
             <MenuItem key={p.id} icon={p.icon} onSelect={() => go(p.to, p.params)}>
               {p.label}

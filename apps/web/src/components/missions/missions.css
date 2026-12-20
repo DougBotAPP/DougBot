@@ -1721,3 +1721,49 @@ html:not([data-pointer]) .mi-quiet:focus-visible {
 .mi-setup__now {
   margin: 12px 0 0;
 }
+
+/* Project queues restart numbering for each project. */
+.mi-cooking {
+  margin: 0;
+  padding-inline-start: var(--space-6);
+  list-style: decimal;
+}
+.mi-cooking__row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--action-clear);
+  padding-block: var(--space-1);
+}
+.mi-cooking__row .ac-link {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mi-cooking__runs {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.mi-cooking__review {
+  display: grid;
+  gap: var(--space-3);
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.mi-cooking__review > * {
+  min-width: 0;
+}
+.mi-cooking__runs .mi-cooking__row > span {
+  flex-shrink: 0;
+  max-width: 50%;
+}
+@media (max-width: 480px) {
+  .mi-cooking__runs .mi-cooking__row {
+    align-items: flex-start;
+    flex-direction: column;
+    padding-block: var(--space-2);
+  }
+  .mi-cooking__runs .mi-cooking__row > span {
+    max-width: 100%;
+  }
+}

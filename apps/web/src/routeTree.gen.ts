@@ -51,6 +51,7 @@ import { Route as OrgOrgIdIndexRouteImport } from './routes/org.$orgId.index'
 import { Route as OrgOrgIdAiRouteImport } from './routes/org.$orgId.ai'
 import { Route as OrgOrgIdApprovalsRouteImport } from './routes/org.$orgId.approvals'
 import { Route as OrgOrgIdCalendarRouteImport } from './routes/org.$orgId.calendar'
+import { Route as OrgOrgIdCookingRouteImport } from './routes/org.$orgId.cooking'
 import { Route as OrgOrgIdDriveRouteImport } from './routes/org.$orgId.drive'
 import { Route as OrgOrgIdHomeRouteImport } from './routes/org.$orgId.home'
 import { Route as OrgOrgIdMarketplaceRouteImport } from './routes/org.$orgId.marketplace'
@@ -309,6 +310,11 @@ const OrgOrgIdApprovalsRoute = OrgOrgIdApprovalsRouteImport.update({
 const OrgOrgIdCalendarRoute = OrgOrgIdCalendarRouteImport.update({
   id: '/calendar',
   path: '/calendar',
+  getParentRoute: () => OrgOrgIdRoute,
+} as any)
+const OrgOrgIdCookingRoute = OrgOrgIdCookingRouteImport.update({
+  id: '/cooking',
+  path: '/cooking',
   getParentRoute: () => OrgOrgIdRoute,
 } as any)
 const OrgOrgIdDriveRoute = OrgOrgIdDriveRouteImport.update({
@@ -608,6 +614,7 @@ export interface FileRoutesByFullPath {
   '/org/$orgId/ai': typeof OrgOrgIdAiRoute
   '/org/$orgId/approvals': typeof OrgOrgIdApprovalsRoute
   '/org/$orgId/calendar': typeof OrgOrgIdCalendarRoute
+  '/org/$orgId/cooking': typeof OrgOrgIdCookingRoute
   '/org/$orgId/drive': typeof OrgOrgIdDriveRoute
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
   '/org/$orgId/marketplace': typeof OrgOrgIdMarketplaceRoute
@@ -700,6 +707,7 @@ export interface FileRoutesByTo {
   '/org/$orgId/ai': typeof OrgOrgIdAiRoute
   '/org/$orgId/approvals': typeof OrgOrgIdApprovalsRoute
   '/org/$orgId/calendar': typeof OrgOrgIdCalendarRoute
+  '/org/$orgId/cooking': typeof OrgOrgIdCookingRoute
   '/org/$orgId/drive': typeof OrgOrgIdDriveRoute
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
   '/org/$orgId/marketplace': typeof OrgOrgIdMarketplaceRoute
@@ -794,6 +802,7 @@ export interface FileRoutesById {
   '/org/$orgId/ai': typeof OrgOrgIdAiRoute
   '/org/$orgId/approvals': typeof OrgOrgIdApprovalsRoute
   '/org/$orgId/calendar': typeof OrgOrgIdCalendarRoute
+  '/org/$orgId/cooking': typeof OrgOrgIdCookingRoute
   '/org/$orgId/drive': typeof OrgOrgIdDriveRoute
   '/org/$orgId/home': typeof OrgOrgIdHomeRoute
   '/org/$orgId/marketplace': typeof OrgOrgIdMarketplaceRoute
@@ -889,6 +898,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/ai'
     | '/org/$orgId/approvals'
     | '/org/$orgId/calendar'
+    | '/org/$orgId/cooking'
     | '/org/$orgId/drive'
     | '/org/$orgId/home'
     | '/org/$orgId/marketplace'
@@ -981,6 +991,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/ai'
     | '/org/$orgId/approvals'
     | '/org/$orgId/calendar'
+    | '/org/$orgId/cooking'
     | '/org/$orgId/drive'
     | '/org/$orgId/home'
     | '/org/$orgId/marketplace'
@@ -1074,6 +1085,7 @@ export interface FileRouteTypes {
     | '/org/$orgId/ai'
     | '/org/$orgId/approvals'
     | '/org/$orgId/calendar'
+    | '/org/$orgId/cooking'
     | '/org/$orgId/drive'
     | '/org/$orgId/home'
     | '/org/$orgId/marketplace'
@@ -1463,6 +1475,13 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof OrgOrgIdCalendarRouteImport
       parentRoute: typeof OrgOrgIdRoute
     }
+    '/org/$orgId/cooking': {
+      id: '/org/$orgId/cooking'
+      path: '/cooking'
+      fullPath: '/org/$orgId/cooking'
+      preLoaderRoute: typeof OrgOrgIdCookingRouteImport
+      parentRoute: typeof OrgOrgIdRoute
+    }
     '/org/$orgId/drive': {
       id: '/org/$orgId/drive'
       path: '/drive'
@@ -1813,6 +1832,7 @@ interface OrgOrgIdRouteChildren {
   OrgOrgIdAiRoute: typeof OrgOrgIdAiRoute
   OrgOrgIdApprovalsRoute: typeof OrgOrgIdApprovalsRoute
   OrgOrgIdCalendarRoute: typeof OrgOrgIdCalendarRoute
+  OrgOrgIdCookingRoute: typeof OrgOrgIdCookingRoute
   OrgOrgIdDriveRoute: typeof OrgOrgIdDriveRoute
   OrgOrgIdHomeRoute: typeof OrgOrgIdHomeRoute
   OrgOrgIdMarketplaceRoute: typeof OrgOrgIdMarketplaceRoute
@@ -1869,6 +1889,7 @@ const OrgOrgIdRouteChildren: OrgOrgIdRouteChildren = {
   OrgOrgIdAiRoute: OrgOrgIdAiRoute,
   OrgOrgIdApprovalsRoute: OrgOrgIdApprovalsRoute,
   OrgOrgIdCalendarRoute: OrgOrgIdCalendarRoute,
+  OrgOrgIdCookingRoute: OrgOrgIdCookingRoute,
   OrgOrgIdDriveRoute: OrgOrgIdDriveRoute,
   OrgOrgIdHomeRoute: OrgOrgIdHomeRoute,
   OrgOrgIdMarketplaceRoute: OrgOrgIdMarketplaceRoute,

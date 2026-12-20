@@ -109,6 +109,7 @@ export function NewMissionDialog({
         reason: e.reason ?? null,
         canManage: e.canManage === true,
         machine: e.machine,
+        projectFolders: e.projectFolders,
         executors: e.executors ?? [],
         defaultExecutor: e.defaultExecutor,
         commandApproval: e.commandApproval,
@@ -139,8 +140,14 @@ export function NewMissionDialog({
     dir.agentById.get(blocked.find((a) => a.canManage)?.id ?? "") ?? dir.agents.find((a) => canTalk(a));
   const none = eligible.isSuccess && agents.length === 0;
   const goalId = useId();
+  const folderHint = useId();
+  const [selection, setSelection] = useState({ target: "", folder: "" });
+  const target = [org.id, agent?.id, machine?.id].join("/");
+  const folders = agent?.projectFolders;
+  const folder = selection.target === target && folders?.includes(selection.folder) ? selection.folder : "";
+  const needsFolder = Boolean(folders && !folder);
   const submit = async () => {
-    if (!agent || !goal.trim() || overLimit(goal, goalLimit)) return;
+    if (needsFolder || !agent || !goal.trim() || overLimit(goal, goalLimit)) return;
     setError(null);
     let where = channelId;
     if (home === "dm") {
@@ -156,7 +163,11 @@ export function NewMissionDialog({
         agentId: agent.id,
         goal: goal.trim(),
         channelId: where,
-        ...(pickedApproval ? { commandApproval: pickedApproval } : {}),
+        ...(folders
+          ? { folder, commandApproval: "always" as const }
+          : pickedApproval
+            ? { commandApproval: pickedApproval }
+            : {}),
         ...(executor ? { executor } : {}),
       },
       {
@@ -231,7 +242,10 @@ export function NewMissionDialog({
                 <Select
                   aria-label={t("missions.new.agent")}
                   value={agent?.id}
-                  onValueChange={setAgentId}
+                  onValueChange={(id) => {
+                    setAgentId(id);
+                    setSelection({ target: "", folder: "" });
+                  }}
                   placeholder={eligible.isPending ? "…" : undefined}
                   options={[...agents, ...blocked].map((a) => ({
                     value: a.id,
@@ -315,11 +329,31 @@ export function NewMissionDialog({
               />
             </div>
           )}
-          {!none && (
-            <div className="ac-field">
-              <span className="ac-field__label">{t("missions.commandApproval.label")}</span>
-              <CommandApprovalSelect value={approval} onChange={setApproval} />
-            </div>
+          {folders ? (
+            <fieldset
+              style={{ border: 0, padding: 0, margin: 0, minWidth: 0 }}
+              className="ac-field"
+              aria-describedby={folderHint}
+            >
+              <legend className="ac-field__label">{t("missions.cooking.projectFolder")}</legend>
+              <Select
+                aria-label={t("missions.cooking.projectFolder")}
+                value={folder || undefined}
+                placeholder={t("missions.cooking.chooseFolder")}
+                options={folders.map((value) => ({ value, label: value }))}
+                onValueChange={(value) => setSelection({ target, folder: value })}
+              />
+              <span id={folderHint} className="ac-field__hint">
+                {t("missions.cooking.folderHint")}
+              </span>
+            </fieldset>
+          ) : (
+            !none && (
+              <div className="ac-field">
+                <span className="ac-field__label">{t("missions.commandApproval.label")}</span>
+                <CommandApprovalSelect value={approval} onChange={setApproval} />
+              </div>
+            )
           )}
           <div className="ac-field">
             <span className="ac-hintline">
@@ -378,7 +412,9 @@ export function NewMissionDialog({
         <Button onClick={() => onOpenChange(false)}>{t("common.cancel")}</Button>
         <Button
           variant="primary"
-          disabled={!goal.trim() || overLimit(goal, goalLimit) || !agent || (home === "channel" && !channelId)}
+          disabled={
+            needsFolder || !goal.trim() || overLimit(goal, goalLimit) || !agent || (home === "channel" && !channelId)
+          }
           loading={create.isPending}
           onClick={() => void submit()}
         >

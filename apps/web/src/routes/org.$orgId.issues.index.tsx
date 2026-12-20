@@ -16,12 +16,15 @@ export const Route = createFileRoute("/org/$orgId/issues/")({
     ...(search.view === "missions" ? { view: "missions" as const } : {}),
   }),
   component: function Issues() {
-    const { view } = Route.useSearch();
+    const { view, project } = Route.useSearch();
     const navigate = useNavigate();
     return (
       <Main>
         {view === "missions" ? (
-          <MissionsView onBack={() => void navigate({ to: ".", search: {} as never })} />
+          <MissionsView
+            projectId={project}
+            onBack={() => void navigate({ to: ".", search: (project ? { project } : {}) as never })}
+          />
         ) : (
           <IssuesPage />
         )}

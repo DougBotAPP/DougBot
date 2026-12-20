@@ -286,6 +286,15 @@ const type = (value: string) =>
   act(async () => fireEvent.change(within(side()).getByRole("searchbox", { name: "Buscar" }), { target: { value } }));
 
 describe("the workspace's line", () => {
+  test("Cooking has a named shortcut in conversations and the rail", async () => {
+    const { router } = await go(scene());
+    const entry = within(side()).getByRole("link", { name: "Let's Get Cooking" });
+    expect(entry.textContent).toContain("Central de desenvolvimento");
+    expect(document.querySelector('.lab-rail a[href$="/cooking"] .cook-mark')).not.toBeNull();
+    await click(entry);
+    await settle(8);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/cooking`);
+  });
   test("the switcher, one quiet + and the toggle; the + starts everything new, a category too", async () => {
     await go(scene());
     const top = side().querySelector(".lab-side__top") as HTMLElement;
@@ -298,6 +307,7 @@ describe("the workspace's line", () => {
     expect(within(side()).queryByRole("button", { name: "Opções da lista" })).toBeNull();
     await pressMenu(within(top).getByRole("button", { name: "Novo" }));
     expect(items(screen().getByRole("menu", { name: "Novo" }))).toEqual([
+      "Let's Get Cooking",
       "Nova mensagem",
       "Novo grupo",
       "Criar agente",

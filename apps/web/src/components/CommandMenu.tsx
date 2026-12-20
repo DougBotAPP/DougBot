@@ -16,6 +16,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { CookingMark } from "@/components/cooking/CookingEntry";
+import { useCookingEntry } from "@/components/cooking/useCookingEntry";
 import { useInviteDialog } from "@/components/invite/InviteDialog";
 import { useMarketplaceWords } from "@/components/marketplace/words";
 import { NewChannelDialog } from "@/components/NewChannelDialog";
@@ -45,6 +47,7 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
   const dir = useDirectory(org.id);
   const channels = useChannels(org.id);
   const server = useAuthConfig().data;
+  const cookingVisible = useCookingEntry().visible;
   const hiddenTools = useHiddenTools();
   const mediaOn = useMediaOn();
   const homeWidgetsOn = useHomeWidgetsOn();
@@ -155,6 +158,9 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
       ...(toolAllowed("issues")
         ? [{ key: "issues", to: "/org/$orgId/issues", icon: "issues" as const, label: t("shell.issues") }]
         : []),
+      ...(cookingVisible
+        ? [{ key: "cooking", to: "/org/$orgId/cooking", icon: "code" as const, label: t("missions.cooking.title") }]
+        : []),
       ...(toolAllowed("kanban")
         ? [{ key: "kanban", to: "/org/$orgId/kanban", icon: "table" as const, label: t("shell.kanban") }]
         : []),
@@ -215,7 +221,7 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
         group: goTo,
         label: p.label,
         sub: t("palette.page"),
-        mark: <Icon name={p.icon} size={16} />,
+        mark: p.key === "cooking" ? <CookingMark size={18} /> : <Icon name={p.icon} size={16} />,
         // Every page here takes only the org id.
         onSelect: () => void navigate({ to: p.to as "/org/$orgId/issues", params: { orgId } }),
       });
@@ -431,6 +437,7 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
     me.organizations,
     org,
     server,
+    cookingVisible,
     hiddenTools,
     mediaOn,
     homeWidgetsOn,

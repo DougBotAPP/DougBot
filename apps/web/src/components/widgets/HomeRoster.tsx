@@ -11,6 +11,7 @@ import { Link } from "@tanstack/react-router";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentDoingLine } from "@/components/AgentDoingLine";
+import { CookingEntry } from "@/components/cooking/CookingEntry";
 import { useNavDrawer } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { ChannelPhoto } from "@/components/ProfilePhotoView";
@@ -60,6 +61,7 @@ export function HomeRoster() {
     new Intl.DateTimeFormat(i18n.language, { hour: "2-digit", minute: "2-digit" }).format(new Date(iso));
   return (
     <div className="vd-roster">
+      <CookingEntry />
       {doug && (
         <section aria-label={t("places.fixed")}>
           <h2 className="vd-roster__title">{t("places.fixed")}</h2>

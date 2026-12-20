@@ -1,0 +1,65 @@
+.cook-mark {
+  flex: none;
+  vertical-align: middle;
+}
+.cook-entry {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  gap: 10px;
+  padding: 12px;
+  border-radius: var(--radius-md);
+  min-height: 44px;
+  color: var(--ink);
+  background: var(--surface);
+  border: 1px solid var(--line);
+  text-decoration: none;
+}
+.cook-entry:hover,
+.cook-entry[data-status="active"] {
+  background: var(--raised);
+  border-color: var(--muted);
+}
+.cook-entry:focus-visible {
+  outline: 2px solid currentColor;
+  outline-offset: -2px;
+}
+.cook-entry__mark {
+  display: grid;
+  place-items: center;
+  flex: none;
+  width: 40px;
+  height: 40px;
+  border-radius: 12px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--db-verde-acento) 17%, var(--raised));
+}
+.cook-entry__label {
+  display: grid;
+  flex: 1;
+  min-width: 0;
+  gap: 2px;
+  overflow-wrap: anywhere;
+  line-height: 1.3;
+}
+.cook-entry__label strong {
+  font-size: 16px;
+  font-weight: 600;
+}
+.cook-entry__label small {
+  font-size: 13px;
+  color: var(--muted);
+}
+.sidebar .cook-entry {
+  padding: 9px;
+  margin-block-end: var(--space-2);
+}
+.cook-entry[data-compact] {
+  justify-content: center;
+  padding: 0;
+  border-color: transparent;
+  background: transparent;
+}
+.tools-page .cook-entry {
+  margin-block-start: var(--space-2);
+}

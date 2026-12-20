@@ -9,6 +9,7 @@ import type {
   BrainKind,
   BrainOption,
   CommandApproval,
+  CookingBoard,
   MachineTask,
   Mission,
   MissionBrain,
@@ -26,6 +27,8 @@ import { clone, type MockContext, mockId, perOrg } from "./context";
 
 interface Store {
   missions: Mission[];
+  boards: Map<string, CookingBoard>;
+  cooking: Map<string, string>;
   tasks: MachineTask[];
   decisions: MissionDecision[];
   reviews: MissionReview[];
@@ -53,6 +56,8 @@ export function createFakeMissions(
   const store = perOrg(
     async (): Promise<Store> => ({
       missions: [],
+      boards: new Map(),
+      cooking: new Map(),
       tasks: [],
       decisions: [],
       reviews: [],
@@ -82,7 +87,61 @@ export function createFakeMissions(
       participants: clone((await store(orgId)).people.get(m.id) ?? []),
     };
   };
+  const cookingQueue: ApiClient["missions"]["cookingQueue"] = async (orgId) => {
+    const { missions, cooking } = await store(orgId);
+    const me = await ctx.lookup.me();
+    const mine = missions.filter((m) => m.status === "proposed" && m.ownerId === me?.user.id);
+    return {
+      executions: [...cooking].flatMap(([missionId, projectId]) => {
+        const m = missions.find((m) => m.id === missionId && m.ownerId === me?.user.id);
+        if (!m || (m.status !== "active" && m.status !== "paused" && m.status !== "awaiting_close")) return [];
+        return [
+          { missionId, projectId, threadId: m.threadId, channelId: m.channelId, title: m.title, status: m.status },
+        ];
+      }),
+      items: [...cooking].flatMap(([missionId, projectId]) => {
+        const mission = mine.find((m) => m.id === missionId);
+        if (!mission) return [];
+        const { title, channelId, threadId } = mission;
+        return [{ missionId, projectId, title, channelId, threadId }];
+      }),
+      candidates: mine.filter((m) => !cooking.has(m.id)).map((m) => ({ missionId: m.id, title: m.title })),
+    };
+  };
   return {
+    cookingQueue,
+    bindCookingFolder: async (orgId, input) => {
+      log("missions.bindCookingFolder", orgId, input);
+      return { projectId: input.projectId, folderId: "folderId" in input ? input.folderId : crypto.randomUUID() };
+    },
+    cookingBoard: async (orgId, projectId) =>
+      clone((await store(orgId)).boards.get(projectId) ?? { projectId, revision: 0, cards: [] }),
+    saveCookingBoard: async (orgId, input) => {
+      const boards = (await store(orgId)).boards;
+      if ((boards.get(input.projectId)?.revision ?? 0) !== input.revision) throw new Error("Board changed");
+      const saved = clone({ ...input, revision: input.revision + 1 });
+      boards.set(input.projectId, saved);
+      return clone(saved);
+    },
+    cookingIntern: async () => {
+      throw new Error("Intern requests require a configured test handler");
+    },
+    startCooking: async (orgId, id, review) => {
+      log("missions.startCooking", orgId, id, review);
+      const m = await find(orgId, id);
+      if (m.status !== "proposed" || (await store(orgId)).cooking.get(id) !== review.projectId)
+        throw new ApiError(409, "mission.wrong_status", "changed");
+      touch(m, { status: "active", startedAt: ctx.now().toISOString() });
+      return clone(m);
+    },
+    changeCookingQueue: async (orgId, change) => {
+      log("missions.changeCookingQueue", orgId, change);
+      const { cooking } = await store(orgId);
+      if (change.action === "remove") cooking.delete(change.missionId);
+      else if (change.action === "add") cooking.set(change.missionId, change.projectId);
+      else throw new Error("Queue policy changes require a configured test handler");
+      return cookingQueue(orgId);
+    },
     list: async (orgId, query = {}) => {
       const open = (m: Mission) => ["proposed", "active", "paused", "awaiting_close"].includes(m.status);
       const waiting = (m: Mission) =>

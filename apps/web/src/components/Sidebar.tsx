@@ -111,6 +111,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { CookingEntry } from "@/components/cooking/CookingEntry";
 import { useAskApp } from "@/hooks/useAskApp";
 import { useDecisionsCount } from "@/hooks/useDecisionsCount";
 import { useDirectory } from "@/hooks/useDirectory";
@@ -1142,6 +1143,7 @@ export function Sidebar() {
       >
         {/* DougBot: the pinned faces lead the list and scroll away with it (like a chat app's pinned chats), so the
             list below gets the room. */}
+        <CookingEntry compact={rail} />
         {heroRow}
         {fixedBlock}
         {/* The rail leads with the faces (the owner, 24 November 2026): the agents, the Doug first, then the groups. */}

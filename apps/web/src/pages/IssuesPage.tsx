@@ -16,6 +16,7 @@ import {
   useIssueProjects,
   useIssues,
   useIssuesView,
+  useMissionList,
   useSetIssuesView,
   useTaskUnread,
 } from "@dougbot/client";
@@ -177,6 +178,13 @@ export function IssuesPage() {
   const [dragged, setDragged] = useState<Issue | null>(null);
   const search = useDeferredValue(q.trim());
   const [projectParam, setProjectParam] = useProjectParam();
+  const activeMissions = useMissionList(org.id, { status: "open", limit: 1 }).data?.counts.active ?? 0;
+  const showMissionsLine = !projectParam && activeMissions > 0;
+  const openMissions = () =>
+    void navigate({
+      to: ".",
+      search: ((prev: Record<string, unknown>) => ({ ...prev, view: "missions" })) as never,
+    });
   const projectsQuery = useIssueProjects(org.id);
   const project = projectOfFilter(projectsQuery.data?.projects, projectParam);
   const projectAction = useIssueProjectAction(org.id);
@@ -270,26 +278,22 @@ export function IssuesPage() {
               </>
             }
             actions={
-              // The empty state takes over this button: one way in, in the middle of the page.
-              !noIssues &&
-              adds && (
-                <Button variant="primary" icon="plus" kbd={["N"]} onClick={() => setCreating({ columnId: null })}>
-                  {t("issues.new")}
-                </Button>
-              )
+              <>
+                {!showMissionsLine && (
+                  <Button icon="flag" onClick={openMissions}>
+                    {t("missions.title")}
+                  </Button>
+                )}
+                {!noIssues && adds && (
+                  <Button variant="primary" icon="plus" kbd={["N"]} onClick={() => setCreating({ columnId: null })}>
+                    {t("issues.new")}
+                  </Button>
+                )}
+              </>
             }
           />
           <StalledNow issues={all} onOpen={toggle} />
-          {!projectParam && (
-            <MissionsLine
-              onOpen={() =>
-                void navigate({
-                  to: ".",
-                  search: ((prev: Record<string, unknown>) => ({ ...prev, view: "missions" })) as never,
-                })
-              }
-            />
-          )}
+          {showMissionsLine && <MissionsLine active={activeMissions} onOpen={openMissions} />}
           <Toolbar
             label={t("issues.filters")}
             search={
