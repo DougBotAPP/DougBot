@@ -6,7 +6,7 @@ setupDom();
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { DM_SIDE_NARROW_QUERY } from "@/hooks/useMembersColumn";
 import { narrowForDock } from "./dock-window";
-import { createFakeApi, fakeAgentBrain, LODI_ID, ORG_ID, seedDm, seedState, withRightHand } from "./fake-api";
+import { createFakeApi, fakeAgentBrain, LODI_ID, ORG_ID, seedDm, seedLegacyState, withRightHand } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 const afterThis: (() => void)[] = [];
@@ -46,7 +46,7 @@ const groups = () =>
 const row = (name: RegExp) => screen().getByRole("button", { name });
 
 test("Doug's old settings address opens Doug's page: three groups, the face opens the look, the fallback AI is one row that opens", async () => {
-  const state = withRightHand(seedState(), { brain: { kind: "claude_code", model: "Sonnet" } });
+  const state = withRightHand(seedLegacyState(), { brain: { kind: "claude_code", model: "Sonnet" } });
   const api = createFakeApi(state);
   let onPlan = true;
   api.agents.brain = async (_org, id, scope) =>
@@ -125,7 +125,7 @@ test("Doug's old settings address opens Doug's page: three groups, the face open
 });
 
 test("a member's Doug page has nothing of the workspace's: Sua IA is one row that opens, and connects their plan from its dialog", async () => {
-  const state = withRightHand(seedState());
+  const state = withRightHand(seedLegacyState());
   const me = state.me?.organizations[0];
   if (me) me.role = "member";
   const api = createFakeApi(state);
@@ -157,7 +157,7 @@ test("a member's Doug page has nothing of the workspace's: Sua IA is one row tha
 });
 
 test("Sua IA on a plan of mine: the dialog goes back to the workspace's AI, and the row says so", async () => {
-  const state = withRightHand(seedState());
+  const state = withRightHand(seedLegacyState());
   const api = createFakeApi(state);
   const key = { provider: "openai", label: "OpenAI da Acme" };
   let own = true;
@@ -198,7 +198,7 @@ test("Sua IA on a plan of mine: the dialog goes back to the workspace's AI, and 
 });
 
 test("a plan's model is a line that opens its list, in Sua IA and in the workspace's AI: picked, then used", async () => {
-  const state = withRightHand(seedState(), { brain: { kind: "claude_code", model: "Sonnet" } });
+  const state = withRightHand(seedLegacyState(), { brain: { kind: "claude_code", model: "Sonnet" } });
   const api = createFakeApi(state);
   const model: Record<string, string | null> = { mine: null, workspace: null };
   api.agents.brain = async (_org, id, scope) =>
@@ -251,7 +251,7 @@ test("a plan's model is a line that opens its list, in Sua IA and in the workspa
 });
 
 test("OpenCode in Sua IA shows a model search box and distinguishes OpenCode Go from OpenCode Zen and Grátis", async () => {
-  const state = withRightHand(seedState());
+  const state = withRightHand(seedLegacyState());
   const api = createFakeApi(state);
   const opencodeAcct = {
     id: "acc-oc",
@@ -320,7 +320,7 @@ test("OpenCode in Sua IA shows a model search box and distinguishes OpenCode Go 
 });
 
 test("Poderes do workspace is one row for everyone that opens what only Doug does", async () => {
-  const state = withRightHand(seedState());
+  const state = withRightHand(seedLegacyState());
   const me = state.me?.organizations[0];
   if (me) me.role = "member";
   await renderApp(`/org/${ORG_ID}/agents/${LODI_ID}`, { api: createFakeApi(state) });
@@ -340,7 +340,7 @@ test("Poderes do workspace is one row for everyone that opens what only Doug doe
 });
 
 test("Doug's page has three tabs: its settings, what it may use on the agent page's own access tab, and what it keeps for the viewer", async () => {
-  const state = withRightHand(seedState());
+  const state = withRightHand(seedLegacyState());
   await renderApp(`/org/${ORG_ID}/agents/${LODI_ID}`, { api: createFakeApi(state) });
   await settle(8);
   const tabs = () => within(screen().getByRole("tablist", { name: "Seções do Doug" })).getAllByRole("tab");
@@ -365,7 +365,7 @@ test("Doug's page has three tabs: its settings, what it may use on the agent pag
 });
 
 test("the worst case keeps its shape: a very long account and owner name stay under the row's name, whole", async () => {
-  const state = withRightHand(seedState(), { brain: { kind: "claude_code", model: "Sonnet" } });
+  const state = withRightHand(seedLegacyState(), { brain: { kind: "claude_code", model: "Sonnet" } });
   const long = "Assinatura corporativa compartilhada do time de operações e atendimento da América Latina";
   const owner = state.members.find((m) => m.userId !== state.me?.user.id);
   if (owner) owner.name = "Maximiliana-Bernardette Albuquerque";
@@ -397,7 +397,7 @@ describe("the agent's page beside its conversation", () => {
   // sidebar's own Ajustes tab, agent-sidebar.test.tsx).
   const openPanel = async () => {
     afterThis.push(narrowForDock([DM_SIDE_NARROW_QUERY]));
-    const state = withRightHand(seedState());
+    const state = withRightHand(seedLegacyState());
     seedDm(state, { type: "agent", id: LODI_ID });
     await renderApp(`/org/${ORG_ID}/dm/agent/${LODI_ID}`, { api: createFakeApi(state) });
     await settle(8);

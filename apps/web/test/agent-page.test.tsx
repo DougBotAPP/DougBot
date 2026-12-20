@@ -15,7 +15,7 @@ import {
   runMatches,
   type Saved,
 } from "@/lib/agent-edit";
-import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, NOW, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, NOW, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { hintOf, shownText } from "./hint";
 import { renderApp, screen, settle } from "./render";
 
@@ -24,7 +24,7 @@ afterEach(() => cleanup());
 const DESIGN_ID = "00000000-0000-4000-8000-0000000000c9";
 
 /** Ajustes at Visão geral by default: the agent's lean page is `lean-agents.test.tsx`'s (docs/adr/doug-0017-agents-lean.md). */
-const go = async (query = "?tab=overview", state = seedState()) => {
+const go = async (query = "?tab=overview", state = seedLegacyState()) => {
   const r = await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}${query}`, { api: createFakeApi(state) });
   await settle(8);
   return { ...r, state };
@@ -59,7 +59,7 @@ const hintText = (inside: HTMLElement, label: string) => {
 };
 const CONTEXT_RULE =
   "O contexto da Acme (o que a empresa faz, regras da casa) entra antes deste texto em toda conversa: escreva aqui só o que é da Ada.";
-const asMember = (state = seedState()) => {
+const asMember = (state = seedLegacyState()) => {
   if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
   return state;
 };
@@ -374,7 +374,7 @@ describe("agent page: a plan's limits where the budget was (ADR 0063 §5)", () =
   };
   /** Ada thinks with Claude Team; `spent`: what she spent through the API this month. */
   const onPlan = (spent: number, usage: PlanUsage | null = LIMITS) => {
-    const state = seedState();
+    const state = seedLegacyState();
     const ada = state.agents.find((a) => a.id === ADA_ID);
     if (ada) {
       ada.brain = {
@@ -569,7 +569,7 @@ describe("agent page: inline editing and the save bar", () => {
   });
 
   test("its copies in the person's other workspaces, trained as one; an agent of its handle joins with one click", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     const copy = (n: number, orgName: string) => ({
       agentId: `00000000-0000-4000-8000-00000000d${n}00`,
       orgId: `00000000-0000-4000-8000-00000000e${n}00`,

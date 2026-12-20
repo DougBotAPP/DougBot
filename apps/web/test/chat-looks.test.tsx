@@ -20,6 +20,7 @@ import {
   NOW,
   ORG_ID,
   seedDm,
+  seedLegacyState,
   seedState,
   withChatPrefs,
 } from "./fake-api";
@@ -61,7 +62,7 @@ async function openChannel(prefs?: ChatPrefs, personal = false) {
 }
 
 async function openDm(prefs?: ChatPrefs) {
-  const state = seedState();
+  const state = seedLegacyState();
   const channelId = seedDm(state, { type: "agent", id: ADA_ID }, { body: "x" });
   state.messages = [
     ...state.messages.filter((m) => m.channelId !== channelId),
@@ -396,7 +397,7 @@ describe("Sua conta › Conversa", () => {
   });
 
   test("a server from before the choice shows no card", async () => {
-    await openSettings(seedState());
+    await openSettings(seedLegacyState());
     expect(screen().queryByRole("radiogroup", { name: "Tamanho do texto" })).toBeNull();
   });
 });

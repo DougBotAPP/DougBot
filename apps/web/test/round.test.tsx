@@ -7,13 +7,23 @@ import { join } from "node:path";
 import { modelChoices } from "@dougbot/client/lib/providers";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { channelNameError, toChannelName } from "@/components/NewChannelDialog";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState, withChatPrefs } from "./fake-api";
+import {
+  ADA_ID,
+  ATLAS_ID,
+  createFakeApi,
+  ENG_ID,
+  ORG_ID,
+  seedDm,
+  seedLegacyState,
+  seedState,
+  withChatPrefs,
+} from "./fake-api";
 import { proceed, startAs } from "./new-agent-flow";
 import { endExit, exitsLast, renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
-const go = async (path: string, state = seedState(), api = createFakeApi(state)) => {
+const go = async (path: string, state = seedLegacyState(), api = createFakeApi(state)) => {
   const r = await renderApp(`/org/${ORG_ID}/${path}`, { api });
   await settle(5);
   const socket = r.sockets.last();
@@ -48,7 +58,7 @@ describe("a person's message carries its check", () => {
 
 describe("sidebar: no agent twice", () => {
   test("an agent's DM is its row under Agentes, with its unread; 'Mensagens diretas' lists the people", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     seedDm(state, { type: "agent", id: ADA_ID }, { ago: 1, unread: 3 });
     seedDm(state, { type: "person", id: "u-joao" }, { ago: 5, unread: 1 });
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
@@ -82,7 +92,7 @@ const newChannel = async () => {
 describe("Criar grupo", () => {
   /** Opens "Criar canal" in a workspace with `count` agents. */
   const openWith = async (count: number) => {
-    const state = seedState();
+    const state = seedLegacyState();
     const [first] = state.agents;
     for (let i = state.agents.length; first && i < count; i++) {
       state.agents.push({ ...first, id: `agent-${i}`, name: `Agente ${i}`, handle: `agente${i}` });

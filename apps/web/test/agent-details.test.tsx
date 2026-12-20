@@ -4,7 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedDm, seedLegacyState, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -12,7 +12,7 @@ afterEach(() => cleanup());
 /** I (Walter) am a member; Ada was kept to João, her owner, before every agent
  * answered the whole team: she answers me, but how she works stays his, so I see her public card. */
 const outside = () => {
-  const state = seedState();
+  const state = seedLegacyState();
   if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
   const ada = state.agents.find((a) => a.id === ADA_ID);
   if (ada) {

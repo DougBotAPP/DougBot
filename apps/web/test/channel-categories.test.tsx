@@ -5,7 +5,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, createEvent, fireEvent, within } from "@testing-library/react";
-import { createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedLegacyState, type seedState } from "./fake-api";
 import { endExit, exitsLast, renderApp, screen, settle } from "./render";
 
 afterEach(() => {
@@ -15,7 +15,7 @@ afterEach(() => {
 });
 
 /** Acme on a channel (#general unless `channel` says), on `api` (the fake one on `state` unless given). */
-const go = async (state = seedState(), { api = createFakeApi(state), channel = GENERAL_ID } = {}) => {
+const go = async (state = seedLegacyState(), { api = createFakeApi(state), channel = GENERAL_ID } = {}) => {
   await renderApp(`/org/${ORG_ID}/c/${channel}`, { api });
   await settle(8);
   return state;
@@ -69,7 +69,7 @@ describe("the channels' order in the sidebar (ADR 0080)", () => {
   });
 
   test("nothing drags until the categories load", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     const api = createFakeApi(state);
     api.chat.categories = () => new Promise(() => {});
     await go(state, { api });
@@ -77,7 +77,7 @@ describe("the channels' order in the sidebar (ADR 0080)", () => {
   });
 
   test("a member drags only the channels they created", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     const me = state.me;
     if (me?.organizations[0]) me.organizations[0].role = "member";
     for (const c of state.channels) c.createdByUserId = c.id === GENERAL_ID ? me?.user.id : "u-joao";
@@ -143,7 +143,7 @@ describe("Criar grupo in a category made there (ADR 0080)", () => {
   });
 
   test("from a category's '+', it starts chosen and the channel lands there", async () => {
-    const seeded = seedState();
+    const seeded = seedLegacyState();
     seeded.channelCategories = [{ id: "cat-produto", name: "Produto", position: 0 }];
     for (const c of seeded.channels) if (c.id === ENG_ID) c.categoryId = "cat-produto";
     const state = await go(seeded);
@@ -181,7 +181,7 @@ describe("what a dialog makes or renames is never taken by itself, while it is s
   };
 
   test("Criar grupo: the channel being made, in the list before Criar is answered", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     const api = createFakeApi(state);
     // A new list on each read, as the server sends: the fake's own array would read as unchanged.
     const readChannels = api.chat.channels;
@@ -220,7 +220,7 @@ describe("what a dialog makes or renames is never taken by itself, while it is s
   });
 
   test("Nova categoria: the category being made, in the list before Criar is answered", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     const api = createFakeApi(state);
     // After Criar, the categories are read again before the channels.
     const readChannels = api.chat.channels;
@@ -250,7 +250,7 @@ describe("what a dialog makes or renames is never taken by itself, while it is s
   });
 
   test("Mover › Criar: the name it opened with stays while the category is made", async () => {
-    const seeded = seedState();
+    const seeded = seedLegacyState();
     seeded.channelCategories = [{ id: "cat-engenharia", name: "Engenharia", position: 0 }];
     const api = createFakeApi(seeded);
     const readChannels = api.chat.channels;
@@ -290,7 +290,7 @@ describe("what a dialog makes or renames is never taken by itself, while it is s
   });
 
   test("Renomear categoria: its new name in the list once saved", async () => {
-    const seeded = seedState();
+    const seeded = seedLegacyState();
     seeded.channelCategories = [{ id: "cat-produto", name: "Produto", position: 0 }];
     await go(seeded);
     exitsLast();
@@ -309,7 +309,7 @@ describe("what a dialog makes or renames is never taken by itself, while it is s
 const ENGINEERING = "00000000-0000-4000-8000-0000000000f1";
 /** Acme with the category Engenharia: #eng, #design and #alerts (2 unread) in it; #general in none. */
 function withCategory() {
-  const state = seedState();
+  const state = seedLegacyState();
   state.channelCategories = [{ id: ENGINEERING, name: "Engenharia", position: 0 }];
   const eng = state.channels.find((c) => c.id === ENG_ID);
   if (!eng) throw new Error("no #eng");
@@ -409,7 +409,7 @@ describe("a category in the sidebar (ADR 0080)", () => {
 
   test("another workspace has its own, also when you switch to it with the sidebar on screen", async () => {
     const BETA_ID = "00000000-0000-4000-8000-0000000000b2";
-    const state = seedState();
+    const state = seedLegacyState();
     state.me?.organizations.push({ id: BETA_ID, name: "Beta", role: "owner" });
     const { router } = await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(state) });
     await settle(8);

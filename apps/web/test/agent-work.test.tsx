@@ -17,6 +17,7 @@ import {
   NOW,
   ORG_ID,
   seedDm,
+  seedLegacyState,
   seedState,
 } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -75,7 +76,7 @@ const agentRow = (id: string) => nav().querySelector(`[data-agent-row="${id}"]`)
 
 describe("the sidebar's agents", () => {
   test("whom it helps, its orbit, a blue face, and Agentes counts it; what waits on you leaves the muted role (the mock)", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.agentStatuses = [
       status(ATLAS_ID, { presence: "busy", working: true, work: work({ forAgentId: ADA_ID }) }),
       status(ADA_ID, { work: work({ state: "you", ask: "approval", since: ago(3), channelId: ENG_ID }) }),
@@ -105,7 +106,7 @@ describe("the sidebar's agents", () => {
   });
 
   test("an agent free again reads Disponível, never amber Ausente; its role comes back", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.agentStatuses = [status(ATLAS_ID, { presence: "away", activeAt: ago(120) })];
     await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(state) });
     await settle(8);
@@ -117,7 +118,7 @@ describe("the sidebar's agents", () => {
   });
 
   test("a routine at work shows only the working face and keeps its normal subtitle; other states stay", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.agentStatuses = [
       status(ATLAS_ID, {
         presence: "busy",
@@ -159,7 +160,7 @@ describe("the sidebar's agents", () => {
 
 describe("a return it set (ADR 0037 addendum)", () => {
   test("free with a return: 'retorno às 00:32' in the quiet tone, its face Disponível, where in its title", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     const at = new Date(Date.now() + 33 * 60_000).toISOString();
     state.agentStatuses = [
       status(ATLAS_ID, { work: work({ state: "later", at, since: at, count: 0 }) }),
@@ -194,7 +195,7 @@ describe("a return it set (ADR 0037 addendum)", () => {
 describe("the worst case (break-ui, measured by CI's geometry step)", () => {
   test("long names, an unread count beside the line, an hour and a half: one line, no time in the row", async () => {
     desktop();
-    const state = seedState();
+    const state = seedLegacyState();
     const ada = state.agents.find((a) => a.id === ADA_ID);
     const atlas = state.agents.find((a) => a.id === ATLAS_ID);
     if (!ada || !atlas) throw new Error("no agents");
@@ -217,7 +218,7 @@ describe("the worst case (break-ui, measured by CI's geometry step)", () => {
 
 describe("two blues on small faces", () => {
   test("at work (three dots) beside out of office (the arrow, asleep): each keeps its own mark", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.agentStatuses = [
       status(ATLAS_ID, { presence: "busy", working: true, work: work({ forAgentId: ADA_ID }) }),
       status(ADA_ID, {
@@ -276,7 +277,7 @@ describe("a thread's chip", () => {
     return state;
   };
   const withThread = async (over: Partial<ThreadInfo>) => {
-    const state = replied(seedState());
+    const state = replied(seedLegacyState());
     const api = createFakeApi(state);
     // "Responder" opened it: its replies live in the panel and the channel shows its line.
     await state.openThread?.(ORG_ID, "m-1", new Date(NOW.getTime() - 31 * 60_000).toISOString());

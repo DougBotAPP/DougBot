@@ -67,7 +67,9 @@ const sameKeys = (a: readonly string[] | null, b: readonly string[]) =>
   a !== null && a.length === b.length && a.every((k, i) => k === b[i]);
 
 const prefersReducedMotion = () =>
-  typeof window !== "undefined" && window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
+  typeof window !== "undefined" &&
+  (document.documentElement.hasAttribute("data-simple-mode") ||
+    window.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true);
 
 /** Updates `scrollLeft` immediately without fighting CSS `scroll-behavior: smooth`. */
 function setInstantScrollLeft(el: HTMLElement, next: number) {

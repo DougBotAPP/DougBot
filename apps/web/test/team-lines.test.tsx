@@ -5,7 +5,17 @@ setupDom();
 
 import type { Agent } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, ATLAS_ID, createFakeApi, GENERAL_ID, meWithRole, ORG_ID, seedState, withRightHand } from "./fake-api";
+import {
+  ADA_ID,
+  ATLAS_ID,
+  createFakeApi,
+  GENERAL_ID,
+  meWithRole,
+  ORG_ID,
+  seedLegacyState,
+  seedState,
+  withRightHand,
+} from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => {
@@ -60,7 +70,7 @@ const drag = async (from: Element, to: Element) => {
 const BIA = "00000000-0000-4000-8000-0000000000b7";
 /** Ada reports to Atlas; Doug is the workspace's right hand. */
 const lined = () => {
-  const state = withRightHand(seedState());
+  const state = withRightHand(seedLegacyState());
   const ada = state.agents.find((a) => a.id === ADA_ID);
   if (ada) ada.reportsToAgentId = ATLAS_ID;
   return state;
@@ -235,7 +245,7 @@ describe("Responde a, by clicking (ADR 0148 addendum)", () => {
   });
 
   test("Lista: the row's menu has Responde a, the way without a mouse", async () => {
-    const state = await team(withRightHand(seedState()), "list");
+    const state = await team(withRightHand(seedLegacyState()), "list");
     const button = screen().getByRole("button", { name: "Opções de Ada" });
     button.focus();
     await act(async () => {
@@ -255,7 +265,7 @@ describe("Responde a, by clicking (ADR 0148 addendum)", () => {
  * listed.
  */
 const unreached = () => {
-  const state = withRightHand(seedState());
+  const state = withRightHand(seedLegacyState());
   meWithRole(state, ["manage_agents"]);
   const atlas = state.agents.find((a) => a.id === ATLAS_ID);
   if (atlas) atlas.canManage = false;

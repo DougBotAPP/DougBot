@@ -15,7 +15,7 @@ import type {
 } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { fillQuickReply, parsePixAmount, quickReplyFor } from "@/components/whatsapp/composer-rules";
-import { ADA_ID, createFakeApi, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ORG_ID, seedLegacyState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 /**
@@ -146,7 +146,7 @@ interface Setup {
 
 /** The app on the WhatsApp screen, over a number that keeps what it is told and writes down every call. */
 async function go(setup: Setup = {}) {
-  const api = createFakeApi(seedState());
+  const api = createFakeApi(seedLegacyState());
   const calls: [string, ...unknown[]][] = [];
   const of = (name: string) => calls.filter((call) => call[0] === name).map((call) => call.slice(1));
   const note = (...call: [string, ...unknown[]]) => void calls.push(call);

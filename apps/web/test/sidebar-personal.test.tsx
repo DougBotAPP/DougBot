@@ -4,7 +4,16 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ENG_ID, fakePortalOf, ORG_ID, seedState, withRightHand } from "./fake-api";
+import {
+  ADA_ID,
+  createFakeApi,
+  ENG_ID,
+  fakePortalOf,
+  ORG_ID,
+  seedLegacyState,
+  type seedState,
+  withRightHand,
+} from "./fake-api";
 import { type FakePortal, portalItem } from "./fakes/portal";
 import { renderApp, screen, settle } from "./render";
 
@@ -36,7 +45,7 @@ afterEach(() => {
 type State = ReturnType<typeof seedState>;
 /** Acme as a personal workspace, nothing waiting for me; `alone`: João isn't a member. */
 const personal = ({ alone = false }: { alone?: boolean } = {}) => {
-  const state = seedState();
+  const state = seedLegacyState();
   const org = state.me?.organizations[0];
   if (org) org.mode = "personal";
   for (const a of state.approvals) a.status = "approved";
@@ -429,7 +438,7 @@ describe("a personal workspace's sidebar", () => {
 
   test("a team's sidebar (docs/adr/doug-0055-redesign-vidro.md): the brand on top, the small search, the five places, Clientes and Time, me at the foot", async () => {
     // The portal's workspace, with a client whose room is #eng: Clientes, then Time, as the mock.
-    const state = seedState({ authConfig: { approvalPortal: true } });
+    const state = seedLegacyState({ authConfig: { approvalPortal: true } });
     const api = createFakeApi(state);
     (fakePortalOf.get(api) as FakePortal).items = [portalItem({ id: "p1", client: "eng", title: "Post" })];
     await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
@@ -452,7 +461,7 @@ describe("a personal workspace's sidebar", () => {
 
 describe("the workspace switcher (docs/adr/doug-0055-redesign-vidro.md, the approved placement)", () => {
   test("its list: every workspace, the current one checked, the others one click away, and adding one", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     const me = state.me;
     if (me)
       me.organizations = [

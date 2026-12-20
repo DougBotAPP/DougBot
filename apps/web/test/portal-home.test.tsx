@@ -5,7 +5,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { pinClockInDescribe } from "./clock";
-import { createFakeApi, fakePortalOf, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, fakePortalOf, ORG_ID, seedLegacyState } from "./fake-api";
 import type { FakePortal } from "./fakes/portal";
 import { agencyMembers, fillAgency } from "./fakes/portal-agency";
 import { renderApp, settle } from "./render";
@@ -27,7 +27,7 @@ const withReply = (portal: FakePortal) => {
 };
 
 const go = async (path = "portal", seed: (portal: FakePortal) => void = withReply, embedded = false) => {
-  const state = seedState({ authConfig: { approvalPortal: true, approvalPortalEmbedded: embedded } });
+  const state = seedLegacyState({ authConfig: { approvalPortal: true, approvalPortalEmbedded: embedded } });
   const like = state.members[0];
   if (like) state.members.push(...agencyMembers(like));
   const api = createFakeApi(state);

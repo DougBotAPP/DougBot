@@ -7,7 +7,7 @@ import { join } from "node:path";
 import type { AiAccounts, AiComputer, PlanUsage } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { declarations, topLevel } from "./built-css";
-import { ADA_ID, ATLAS_ID, createFakeApi, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, ATLAS_ID, createFakeApi, fakeMachinesOf, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { renderApp, screen, settle, withCollapsedSidebar } from "./render";
 
 // DougBot: the full sidebar has the person on top, opening the workspace's full-screen menu; the account's own menu
@@ -60,7 +60,7 @@ const TEAM: AiAccounts["accounts"][number] = {
 type State = ReturnType<typeof seedState>;
 
 /** Ada and Atlas think with Walter's Claude Team, and nothing went through the API this month. */
-function onPlans(state: State = seedState()) {
+function onPlans(state: State = seedLegacyState()) {
   state.spentUsd = { [ADA_ID]: 0, [ATLAS_ID]: 0 };
   for (const a of state.agents)
     a.brain = { kind: "claude_code", model: "Sonnet", account: "Claude Team", usage: used(12, 40) };
@@ -305,12 +305,12 @@ const px = (value: string | undefined) => Number.parseFloat(value ?? "");
 
 describe("the account card", () => {
   test("with a line under the name, the face starts at its capitals; a name alone centres on the face", async () => {
-    await go("settings", seedState());
+    await go("settings", seedLegacyState());
     expect(account().classList.contains("ac-faceline")).toBe(true);
     expect(account().querySelector(".sidebar__user-name")?.classList.contains("ac-captop")).toBe(true);
     cleanup();
     // How you appear isn't known yet: no line under the name.
-    const api = createFakeApi(seedState());
+    const api = createFakeApi(seedLegacyState());
     api.orgs.people = () => new Promise<never>(() => {});
     await renderApp(`/org/${ORG_ID}/settings`, { api });
     await settle(6);

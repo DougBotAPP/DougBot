@@ -6,7 +6,7 @@ setupDom();
 import type { Message } from "@dougbot/client";
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { DESKTOP_QUERY } from "@/components/NavDrawer";
-import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedLegacyState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 let media: { mockRestore: () => void } | null = null;
@@ -32,7 +32,7 @@ async function openThread() {
         removeEventListener: () => {},
       }) as unknown as MediaQueryList,
   );
-  const state = seedState();
+  const state = seedLegacyState();
   const reply: Message = {
     id: "m-reply",
     channelId: ENG_ID,

@@ -31,7 +31,7 @@ import { renderApp, screen, settle } from "./render";
 afterEach(() => cleanup());
 
 type State = ReturnType<typeof seedState>;
-const go = async (path: string, state: State = withChatPrefs(seedState(), {})) => {
+const go = async (path: string, state: State = seedState()) => {
   const r = await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi(state) });
   await settle(8);
   return r;
@@ -44,6 +44,29 @@ const railNames = () =>
   );
 
 describe("the shell", () => {
+  for (const platform of ["web", "windows", "mac"]) {
+    test(`the default Doug conversation on ${platform} has the current sidebar, header and page rail`, async () => {
+      const host = window as { __agentesDesktop?: unknown; __TAURI_INTERNALS__?: unknown };
+      if (platform !== "web") {
+        host.__agentesDesktop = { platform, engine: "electron", version: "0.6.0" };
+        host.__TAURI_INTERNALS__ = { invoke: async (cmd: string) => (cmd === "this_mac" ? { orgs: [] } : {}) };
+      }
+      try {
+        const state = withRightHand(seedState());
+        seedDm(state, { type: "agent", id: LODI_ID });
+        await go(`dm/agent/${LODI_ID}`, state);
+        expect(document.documentElement.dataset.shape).toBe("lab");
+        expect(document.querySelector(".shell[data-shape='lab'] .lab-side")).toBeTruthy();
+        expect(document.querySelector(".lab-head .channel__title")?.textContent).toBe("Doug");
+        expect(rail()).toBeTruthy();
+        expect(Boolean(document.querySelector(".titlebar"))).toBe(platform !== "web");
+      } finally {
+        delete host.__agentesDesktop;
+        delete host.__TAURI_INTERNALS__;
+      }
+    });
+  }
+
   test("the conversations on the left, the pages in the rail, nothing the lab doesn't have", async () => {
     await go("home");
     expect(document.documentElement.dataset.shape).toBe("lab");
@@ -84,7 +107,7 @@ describe("the shell", () => {
   });
 
   test("a personal workspace gets the same sidebar and rail", async () => {
-    const state = withChatPrefs(seedState(), {});
+    const state = seedState();
     const org = state.me?.organizations[0];
     if (org) org.mode = "personal";
     await go("home", state);
@@ -139,7 +162,7 @@ describe("the rail, as each person wants it (addendum 2026-12-08)", () => {
   });
 
   test("Personalizar a barra lateral: Drive on the bar, Marketplace under …, saved for the person", async () => {
-    const state = withChatPrefs(seedState(), {});
+    const state = seedState();
     await go("home", state);
     await act(async () =>
       fireEvent.click(within(await more()).getByRole("menuitem", { name: "Personalizar a barra lateral" })),
@@ -168,7 +191,7 @@ describe("the rail, as each person wants it (addendum 2026-12-08)", () => {
   });
 
   test("a saved choice opens as it was, a page under … still one click away", async () => {
-    const state = withChatPrefs(seedState(), {});
+    const state = seedState();
     state.sidebarView = { agentSort: "recent", showAllAgents: false, pins: null, rail: ["routines", "issues"] };
     await go("home", state);
     expect(railNames().slice(0, 4)).toEqual(["Início", "Rotinas", "Tarefas", "Mais"]);
@@ -226,7 +249,7 @@ const key = (provider: string, label = provider): State["credentials"][number] =
   revokedAt: null,
 });
 const onPlan = async (path: string, accounts: AiAccounts["accounts"] = [TEAM], credentials?: State["credentials"]) => {
-  const state = withChatPrefs(seedState(), {});
+  const state = seedState();
   for (const a of state.agents) a.brain = { kind: "claude_code", model: "Sonnet", account: "Claude Team" };
   if (credentials) state.credentials = credentials;
   const api = createFakeApi(state);
@@ -294,7 +317,7 @@ const partsUsed = (fiveHour: number, sevenDay: number) => ({
 
 describe("the usage button above Configurações", () => {
   test("nothing connected and no usage or credits: no button", async () => {
-    const state = withChatPrefs(seedState(), {});
+    const state = seedState();
     state.credentials = [];
     const api = withPlanUsage(state, { month: "2026-10", money: false, accounts: [], api: [] });
     await renderApp(`/org/${ORG_ID}/home`, { api });
@@ -304,7 +327,7 @@ describe("the usage button above Configurações", () => {
 
   test("several accounts stay one icon above Configurações, its dot at the tightest level; click and card Ver detalhes navigate to Uso", async () => {
     const nowIso = new Date().toISOString();
-    const state = withChatPrefs(seedState(), {});
+    const state = seedState();
     state.credentials = [key("deepseek"), key("gemini")];
     const api = withPlanUsage(
       state,
@@ -405,7 +428,7 @@ describe("the usage button above Configurações", () => {
   });
 
   test("six makers are still the one icon, the card listing them all", async () => {
-    const state = withChatPrefs(seedState(), {});
+    const state = seedState();
     state.credentials = [];
     const makers = ["claude_code", "codex", "antigravity", "grok", "cursor", "opencode"] as const;
     const accounts = makers.map((kind, i) => ({
@@ -446,7 +469,7 @@ describe("the usage button above Configurações", () => {
   });
 
   test("tight API spend alone renders the button with a critical dot", async () => {
-    const state = withChatPrefs(seedState(), {});
+    const state = seedState();
     state.credentials = [];
     const api = withPlanUsage(state, {
       month: "2026-10",
@@ -462,7 +485,7 @@ describe("the usage button above Configurações", () => {
 
   test("handles long account names and multiple limited models cleanly in the breakdown card", async () => {
     const nowIso = new Date().toISOString();
-    const state = withChatPrefs(seedState(), {});
+    const state = seedState();
     state.credentials = [key("custom", "OpenRouter Enterprise Workspace Key Extremely Long Label Name That Wraps")];
     const api = withPlanUsage(state, {
       month: "2026-10",
@@ -637,7 +660,7 @@ describe("the list", () => {
   });
 
   test("a category of my own is a tab beside Não lidas, with only what I put in it", async () => {
-    const state = withChatPrefs(seedState(), {});
+    const state = seedState();
     state.sidebarView = {
       agentSort: "recent",
       showAllAgents: false,
@@ -663,7 +686,7 @@ describe("the list", () => {
 
 describe("a category of my own, made in one dialog", () => {
   test("Nova categoria: its name and the conversations it holds, then a tab with only those", async () => {
-    const state = withChatPrefs(seedState(), {});
+    const state = seedState();
     await go("home", state);
     const pressMenu = async (button: HTMLElement) =>
       act(async () => {

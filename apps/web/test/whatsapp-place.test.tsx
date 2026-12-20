@@ -5,7 +5,7 @@ setupDom();
 
 import type { ApiClient, WhatsAppAccount, WhatsAppOverview } from "@dougbot/client";
 import { act, cleanup, fireEvent } from "@testing-library/react";
-import { createFakeApi, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, ORG_ID, seedLegacyState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 /**
@@ -23,7 +23,7 @@ const number = (over: Partial<WhatsAppAccount> = {}) =>
   ({ id: "0193e0a0-0000-7000-8000-00000000a001", label: "Comercial", status: "connected", ...over }) as WhatsAppAccount;
 
 async function go(path: string, overview: WhatsAppOverview, hiddenTools: string[] = []) {
-  const state = seedState();
+  const state = seedLegacyState();
   const org = state.me?.organizations.find((o) => o.id === ORG_ID);
   if (org) org.hiddenTools = hiddenTools;
   const api = createFakeApi(state);
@@ -85,7 +85,7 @@ describe("connecting the first number", () => {
   async function empty(made: WhatsAppAccount) {
     const accounts: WhatsAppAccount[] = [];
     const asked: string[] = [];
-    const api = createFakeApi(seedState());
+    const api = createFakeApi(seedLegacyState());
     (api as { whatsapp?: unknown }).whatsapp = {
       overview: async () => ({ on: true, manage: true, accounts: [...accounts] }),
       chats: async () => ({ chats: [], next: null }),

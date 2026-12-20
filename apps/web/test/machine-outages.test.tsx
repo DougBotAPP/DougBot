@@ -5,7 +5,17 @@ setupDom();
 
 import type { MachineOutages } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, fakeMachinesOf, ORG_ID, seedDm, seedState } from "./fake-api";
+import {
+  ADA_ID,
+  ATLAS_ID,
+  createFakeApi,
+  ENG_ID,
+  fakeMachinesOf,
+  ORG_ID,
+  seedDm,
+  seedLegacyState,
+  type seedState,
+} from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 const MAC = "00000000-0000-4000-8000-0000000009aa";
@@ -63,7 +73,7 @@ function outages(): MachineOutages {
 }
 
 function setup(data: MachineOutages = outages()) {
-  const state = seedState();
+  const state = seedLegacyState();
   const api = createFakeApi(state);
   fakeMachinesOf.get(api)?.setOutages(data);
   return { state, api };

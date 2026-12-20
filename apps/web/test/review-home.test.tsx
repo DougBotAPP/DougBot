@@ -5,7 +5,7 @@ setupDom();
 
 import type { ApiClient, VideoReview } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, ENG_ID, ORG_ID, seedLegacyState } from "./fake-api";
 import { onScreen, renderApp, screen, settle } from "./render";
 
 afterEach(() => {
@@ -70,7 +70,7 @@ const go = async (path = `/org/${ORG_ID}/review`) => {
     review({ id: PIECE, medium: "design", title: "Carrossel Aurora", cover: "p1", notes: [], version: 1 }),
     review({ id: DONE, title: "Teaser antigo", status: "approved", notes: [] }),
   ];
-  const api = createFakeApi(seedState()) as ApiClient;
+  const api = createFakeApi(seedLegacyState()) as ApiClient;
   const calls: string[] = [];
   api.videoReviews = {
     list: async () => ({ reviews: [...reviews] }),
