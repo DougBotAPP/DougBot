@@ -41,6 +41,7 @@ import {
   lateRepliesIn,
   MESSAGES_PAGE,
   messageLiveRef,
+  type OlderPages,
   OPEN_THREAD,
   QUIET_AFTER_MS,
   runsInChannel,
@@ -72,6 +73,7 @@ import {
   useMessages,
   useMissionControl,
   useModels,
+  useOlderPages,
   usePlaceChannel,
   usePostMessage,
   useRoster,
@@ -870,8 +872,6 @@ const OPEN_SETTLE_MS = 500;
 const OPEN_DECIDE_MS = 6000;
 /** Older messages per scroll-up page. */
 const OLDER_PAGE = 50;
-/** Older pages a channel already loaded, and whether there are no more. */
-type OlderPages = { pages: MessageType[]; done: boolean };
 /** Same limit as the server (`MAX_MESSAGE_ATTACHMENTS`). */
 const MAX_ATTACHMENTS = 10;
 
@@ -1599,12 +1599,13 @@ function ChannelView({
     if (messages.data) live.seed(messages.data);
   }, [messages.data, live]);
 
-  // Older pages, loaded on scroll-up. Kept in the query cache, so they belong to this session: signing
-  // out clears them, and they never show to whoever signs in next in the same tab.
-  const olderKey = keys.olderPages(org.id, channel.id);
-  const [older, setOlder] = useState<MessageType[]>(() => qc.getQueryData<OlderPages>(olderKey)?.pages ?? []);
+  // Older pages, loaded on scroll-up or carried for a reopened session tab. Stored in the query cache and read
+  // reactively so `agent.work`, `meta.workEnd` and active-run reconciliation immediately update older anchors too.
+  const olderKey = useMemo(() => keys.olderPages(org.id, channel.id), [org.id, channel.id]);
+  const olderData = useOlderPages(org.id, channel.id);
+  const older = olderData.pages;
   const [olderState, setOlderState] = useState<"idle" | "loading" | "error" | "done">(() =>
-    qc.getQueryData<OlderPages>(olderKey)?.done ? "done" : "idle",
+    olderData.done ? "done" : "idle",
   );
   const anchor = useRef<{ height: number; top: number } | null>(null);
   // "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): only conversations with an agent have sessions;
@@ -1646,11 +1647,13 @@ function ChannelView({
         // Keep what's on screen where it is: remember the distance from the bottom.
         const el = scroller.current;
         if (el) anchor.current = { height: el.scrollHeight, top: el.scrollTop };
-        setOlder((prev) => {
+        qc.setQueryData<OlderPages>(olderKey, (cur) => {
+          const prev = cur?.pages ?? [];
+          const freshById = new Map(page.map((m) => [m.id, m]));
           const known = new Set(prev.map((m) => m.id));
-          const next = [...page.filter((m) => !known.has(m.id)), ...prev];
-          qc.setQueryData<OlderPages>(olderKey, { pages: next, done: page.length < limit });
-          return next;
+          const updated = prev.map((m) => freshById.get(m.id) ?? m);
+          const next = [...page.filter((m) => !known.has(m.id)), ...updated];
+          return { pages: next, done: page.length < limit };
         });
         setOlderState(page.length < limit ? "done" : "idle");
       })
@@ -1678,20 +1681,41 @@ function ChannelView({
     api.sessions
       .messages(org.id, channel.id, sessionId)
       .then(({ messages: carried }) =>
-        setOlder((prev) => {
+        qc.setQueryData<OlderPages>(olderKey, (cur) => {
+          const prev = cur?.pages ?? [];
           const page = channelMessages.data ?? [];
-          const known = new Set([...prev, ...page].map((m) => m.id));
-          // Older than the latest page only: the page itself holds everything after its first message.
+          const inPage = new Set(page.map((m) => m.id));
           const pageStart = page[0]?.createdAt ?? "";
-          const missing = carried.filter((m) => !known.has(m.id) && (!pageStart || m.createdAt < pageStart));
-          if (missing.length === 0) return prev;
-          return [...prev, ...missing].sort((a, b) => a.createdAt.localeCompare(b.createdAt));
+          // Older than the latest page only: the page itself holds everything after its first message.
+          const relevant = carried.filter((m) => !inPage.has(m.id) && (!pageStart || m.createdAt < pageStart));
+          if (relevant.length === 0) return cur ?? { pages: prev, done: false };
+          const freshById = new Map(relevant.map((m) => [m.id, m]));
+          const known = new Set(prev.map((m) => m.id));
+          const refreshed = prev.map((m) => freshById.get(m.id) ?? m);
+          const added = relevant.filter((m) => !known.has(m.id));
+          const next =
+            added.length > 0
+              ? [...refreshed, ...added].sort((a, b) => a.createdAt.localeCompare(b.createdAt))
+              : refreshed;
+          return { pages: next, done: cur?.done ?? false };
         }),
       )
       .catch(() => {
         carriedFor.current = null;
       });
-  }, [thread, session, api.sessions, pageFull, sessionFloor, oldestLoaded, org.id, channel.id, channelMessages.data]);
+  }, [
+    thread,
+    session,
+    api.sessions,
+    pageFull,
+    sessionFloor,
+    oldestLoaded,
+    org.id,
+    channel.id,
+    channelMessages.data,
+    olderKey,
+    qc,
+  ]);
   // biome-ignore lint/correctness/useExhaustiveDependencies: runs when older rows were prepended
   useLayoutEffect(() => {
     const el = scroller.current;
@@ -2455,6 +2479,16 @@ function ChannelView({
     () => (thread ? background.active : conversationWorks(channelList?.visible ?? [], null).active),
     [thread, background, channelList?.visible],
   );
+  // Safety net for background works left showing after a missed WebSocket event while the tab stayed visible:
+  // reconcile against `/active-runs` once a minute while any active work strip is mounted (zero traffic when none).
+  const activeWorkKey = activeLongWorks.map((w) => `${w.id}:${w.runId ?? ""}`).join(",");
+  useEffect(() => {
+    if (!activeWorkKey) return;
+    const timer = setInterval(() => {
+      void reconcileChannelRuns(api, live, org.id, channel.id, undefined, qc);
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, [activeWorkKey, api, live, org.id, channel.id, qc]);
   const startSession = useStartSession(org.id, channel.id);
   const waitingHere = useMemo(
     () => (isMember ? waitingAway(waitingOnMe, channel.id, thread?.id ?? null, loadedIds, sessionFloor) : []),
@@ -5725,7 +5759,7 @@ function LiveRunStatus({ run }: { run: LiveRun }) {
   if (!isQuiet(run)) return null;
   const recheck = () => {
     setChecking(true);
-    void reconcileChannelRuns(api, liveStore, org.id, run.channelId, [run.runId])
+    void reconcileChannelRuns(api, liveStore, org.id, run.channelId, [run.runId], qc)
       .then((dropped) => {
         if (dropped) void qc.invalidateQueries({ queryKey: keys.messages(org.id, run.channelId) });
       })

@@ -16,10 +16,12 @@ import {
   type MessageMedia,
   type MessagePin,
   messagesServed,
+  type OlderPages,
   OPEN_THREAD,
   type ReceiptsState,
   type ReplyRef,
   type RunConsultation,
+  reconcileChannelWorks,
   replyingUnder,
   type SearchHit,
   sendHelpers,
@@ -42,6 +44,7 @@ import {
   useMessages,
   useMissionControl,
   useMostTalkedAgents,
+  useOlderPages,
   usePins,
   usePostMessage,
   usePrefetchMessages,
@@ -635,8 +638,9 @@ function Chat({
 
   // ── Messages ──
   const top = useMessages(orgId, channelId, readable && !isThread);
+  const qc = useQueryClient();
   // Read from the server by this app, not a copy from the disk (redrawn with every change of `top`).
-  const topServed = messagesServed(useQueryClient(), orgId, channelId);
+  const topServed = messagesServed(qc, orgId, channelId);
   const threadMessages = useThreadMessages(orgId, isThread && readable ? channelId : undefined, threadId ?? "");
   const channelThreads = useChannelTopics(orgId, channelId, readable && !isThread);
   // Every thread with replies is a link under its root (as on the web): agents asked in the
@@ -650,8 +654,10 @@ function Chat({
       ),
     [channelThreads.data],
   );
-  const [older, setOlder] = useState<Message[]>([]);
-  const [olderDone, setOlderDone] = useState(false);
+  const olderKey = useMemo(() => keys.olderPages(orgId, channelId), [orgId, channelId]);
+  const olderData = useOlderPages(orgId, channelId);
+  const older = olderData.pages;
+  const olderDone = olderData.done;
   // Nova sessão (the redesign's pencil): only for conversations with an agent; person-to-person chats have no sessions.
   const session = useChatSessions(orgId, channelId, readable && controls.sessions);
   const newSession = useNewSession(orgId, channelId);
@@ -722,6 +728,20 @@ function Chat({
     () => conversationWorks(list, threadId ?? null),
     [list, threadId],
   );
+  const activeWorkKey = activeLongWorks.map((w) => `${w.id}:${w.runId ?? ""}`).join(",");
+  useEffect(() => {
+    if (!activeWorkKey) return;
+    const timer = setInterval(() => {
+      const askedAt = Date.now();
+      api.agents
+        .activeRuns(orgId, channelId)
+        .then((active) => {
+          if (active) void reconcileChannelWorks(api, qc, orgId, channelId, active, askedAt);
+        })
+        .catch(() => {});
+    }, 60_000);
+    return () => clearInterval(timer);
+  }, [activeWorkKey, api, qc, orgId, channelId]);
   const runs = useMemo(
     () => runsHere.filter((run) => !backgroundIds.has(run.runId) && (isThread || !keptBefore.has(run.runId))),
     [runsHere, isThread, keptBefore, backgroundIds],
@@ -1322,12 +1342,11 @@ function Chat({
   const fetchOlder = useCallback((): boolean => {
     if (isThread || olderDone || fetchingOlder.current || !top.data) return false;
     const oldest = older[0] ?? top.data[0];
+    const hitFloor = Boolean(oldest && floor && oldest.createdAt <= floor);
     // A short copy from the disk is no start: the page read from the server says (`olderStep`).
-    const step = olderStep(
-      { length: top.data.length, served: topServed, page: MESSAGES_PAGE },
-      Boolean(oldest && floor && oldest.createdAt <= floor),
-    );
-    if (step === "start") setOlderDone(true);
+    const step = olderStep({ length: top.data.length, served: topServed, page: MESSAGES_PAGE }, hitFloor);
+    if (step === "start" && !hitFloor)
+      qc.setQueryData<OlderPages>(olderKey, (cur) => ({ pages: cur?.pages ?? [], done: true }));
     if (step !== "fetch" || !oldest) return false;
     fetchingOlder.current = true;
     setLoadingOlder(true);
@@ -1335,8 +1354,14 @@ function Chat({
     api.chat
       .messages(orgId, channelId, { before: oldest.createdAt, limit: MESSAGES_PAGE })
       .then((page) => {
-        setOlder((prev) => [...page, ...prev]);
-        if (page.length < MESSAGES_PAGE) setOlderDone(true);
+        qc.setQueryData<OlderPages>(olderKey, (cur) => {
+          const prev = cur?.pages ?? [];
+          const freshById = new Map(page.map((m) => [m.id, m]));
+          const known = new Set(prev.map((m) => m.id));
+          const updated = prev.map((m) => freshById.get(m.id) ?? m);
+          const next = [...page.filter((m) => !known.has(m.id)), ...updated];
+          return { pages: next, done: page.length < MESSAGES_PAGE };
+        });
       })
       .catch(() => setOlderFailed(true))
       .finally(() => {
@@ -1344,7 +1369,7 @@ function Chat({
         setLoadingOlder(false);
       });
     return true;
-  }, [api, orgId, channelId, isThread, olderDone, top.data, topServed, older, floor]);
+  }, [api, qc, olderKey, orgId, channelId, isThread, olderDone, top.data, topServed, older, floor]);
   // The list's own asks (reaching the top, a layout) stop after a page failed: without a connection they would ask
   // again at every layout. "Try again" on the row asks again.
   const loadOlder = useCallback(() => {
@@ -1416,7 +1441,6 @@ function Chat({
     setQuote(null);
     return localMeta(quote, dir.nameOf(quote.author), files);
   };
-  const qc = useQueryClient();
   const voiceRefused = useCallback(
     (reason: VoiceRefusal) => toast({ title: t(reason === "limit" ? "voice.limit" : "voice.notSent"), icon: "x" }),
     [t, toast],

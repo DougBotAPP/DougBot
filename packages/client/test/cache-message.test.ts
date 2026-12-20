@@ -1,14 +1,17 @@
 import { expect, test } from "bun:test";
 import { QueryClient, QueryObserver } from "@tanstack/react-query";
-import type { ApiClient, Message, ThreadInfo } from "../src/index";
+import type { ApiClient, Message, OlderPages, ThreadInfo, WorkView } from "../src/index";
 import {
   cacheMessage,
+  cacheMessageWork,
   cacheReceipts,
   catchUpChannel,
+  hasCachedActiveWork,
   keys,
   loadThreadRange,
   messagesQuery,
   outbox,
+  reconcileChannelWorks,
   refreshRepliedThread,
   repliedThread,
   startThreadCache,
@@ -255,4 +258,193 @@ test("catching up a channel adds what its open lists lack and keeps what they ho
   }
   expect(qc.getQueryData<Message[]>(keys.messages("o1", "c1"))?.at(-1)).toBe(live);
   for (const off of open) off();
+});
+
+const liveWork = (over: Partial<WorkView> = {}): WorkView => ({
+  id: "w1",
+  agentId: "sony",
+  channelId: "c1",
+  title: "Editar reels",
+  status: "live",
+  state: "working",
+  how: "agent",
+  anchorMessageId: "anchor",
+  threadId: "anchor",
+  homeThreadId: null,
+  runId: "r1",
+  requestedByUserId: "u1",
+  startedAt: "2026-10-16T01:00:00.000Z",
+  finishedAt: null,
+  nextUpdateAt: "2026-10-16T04:10:00.000Z",
+  estimateAt: null,
+  lastUpdate: { text: "Vídeo final montado e subindo.", at: "2026-10-16T04:00:00.000Z", seq: 3 },
+  question: null,
+  plan: [{ id: "s1", text: "Escolher tomadas", state: "doing" }],
+  issue: null,
+  resultMessageId: null,
+  queuePosition: null,
+  pausedUntil: null,
+  canceledByUserId: null,
+  canceledByAgentId: null,
+  errorCode: null,
+  ...over,
+});
+
+test("cacheMessageWork and cacheMessage(meta.workEnd) update anchors in both latest page and olderPages, without closing reopened works", () => {
+  const qc = new QueryClient();
+  const anchor = msg({
+    id: "anchor",
+    author: { type: "agent", id: "sony" },
+    body: "Vou cuidar disso.",
+    createdAt: "2026-10-16T01:00:00.000Z",
+    longWork: liveWork(),
+  });
+  qc.setQueryData<OlderPages>(keys.olderPages("o1", "c1"), { pages: [anchor], done: false });
+  qc.setQueryData<Message[]>(keys.messages("o1", "c1"), [msg({ id: "recent" })]);
+  expect(hasCachedActiveWork(qc, "o1", "c1")).toBe(true);
+
+  // 1. A matching delivery message (`meta.workEnd`) closes the stale anchor in `olderPages`.
+  cacheMessage(
+    qc,
+    "o1",
+    msg({
+      id: "delivery",
+      author: { type: "agent", id: "sony" },
+      agentRunId: "r1",
+      body: "Vídeo final entregue!",
+      meta: { workEnd: { id: "w1", status: "done" } },
+      createdAt: "2026-10-16T04:05:00.000Z",
+    }),
+  );
+  expect(qc.getQueryData<OlderPages>(keys.olderPages("o1", "c1"))?.pages[0]?.longWork).toMatchObject({
+    status: "done",
+    state: null,
+    resultMessageId: "delivery",
+  });
+  expect(hasCachedActiveWork(qc, "o1", "c1")).toBe(false);
+
+  // 2. Reopened work (`runId: "r2"`): an older failed `workEnd` (from `r1` or with `continuedRunId`) NEVER closes it.
+  const reopened = liveWork({ runId: "r2", status: "live", state: "working" });
+  cacheMessageWork(qc, "o1", "c1", reopened);
+  expect(qc.getQueryData<OlderPages>(keys.olderPages("o1", "c1"))?.pages[0]?.longWork?.status).toBe("live");
+
+  cacheMessage(
+    qc,
+    "o1",
+    msg({
+      id: "old-fail",
+      author: { type: "agent", id: "sony" },
+      agentRunId: "r1",
+      body: "Interrompido.",
+      meta: { workEnd: { id: "w1", status: "failed", continuedRunId: "r2" } },
+      createdAt: "2026-10-16T04:06:00.000Z",
+    }),
+  );
+  expect(qc.getQueryData<OlderPages>(keys.olderPages("o1", "c1"))?.pages[0]?.longWork?.status).toBe("live");
+  expect(hasCachedActiveWork(qc, "o1", "c1")).toBe(true);
+
+  // 3. `agent.work` (`status: "done"`) updates `olderPages` directly.
+  cacheMessageWork(qc, "o1", "c1", {
+    ...reopened,
+    status: "done",
+    state: null,
+    finishedAt: "2026-10-16T04:20:00.000Z",
+  });
+  expect(qc.getQueryData<OlderPages>(keys.olderPages("o1", "c1"))?.pages[0]?.longWork?.status).toBe("done");
+  expect(hasCachedActiveWork(qc, "o1", "c1")).toBe(false);
+});
+
+test("catchUpChannel refreshes longWork on already-known anchors and reaches back to active works", async () => {
+  const qc = new QueryClient();
+  const anchor = msg({
+    id: "anchor",
+    author: { type: "agent", id: "sony" },
+    body: "Vou cuidar disso.",
+    createdAt: "2026-10-16T01:00:00.000Z",
+    longWork: liveWork(),
+  });
+  const newer = msg({ id: "m2", createdAt: "2026-10-16T04:00:00.000Z" });
+  qc.setQueryData(keys.messages("o1", "c1"), [anchor, newer]);
+  const off = new QueryObserver(qc, {
+    queryKey: keys.messages("o1", "c1"),
+    queryFn: async () => [],
+    staleTime: Number.POSITIVE_INFINITY,
+  }).subscribe(() => {});
+
+  const seenAfter: (string | undefined)[] = [];
+  const doneAnchor: Message = {
+    ...anchor,
+    longWork: liveWork({ status: "done", state: null, finishedAt: "2026-10-16T04:01:00.000Z" }),
+  };
+  const api = {
+    chat: {
+      messages: async (_o: string, _c: string, options: { after?: string }) => {
+        seenAfter.push(options.after);
+        return [doneAnchor, newer];
+      },
+    },
+  } as unknown as ApiClient;
+
+  await catchUpChannel(api, qc, "o1", "c1");
+  expect(seenAfter[0]).toBe(new Date(Date.parse(anchor.createdAt) - 60_000).toISOString());
+  expect(qc.getQueryData<Message[]>(keys.messages("o1", "c1"))?.[0]?.longWork?.status).toBe("done");
+  off();
+});
+
+test("reconcileChannelWorks refreshes stale active works in olderPages when runId is no longer in active-runs", async () => {
+  const qc = new QueryClient();
+  const anchor = msg({
+    id: "anchor",
+    author: { type: "agent", id: "sony" },
+    body: "Vou cuidar disso.",
+    createdAt: "2026-10-16T01:00:00.000Z",
+    longWork: liveWork(),
+  });
+  qc.setQueryData<OlderPages>(keys.olderPages("o1", "c1"), { pages: [anchor], done: false });
+  qc.setQueryData<Message[]>(keys.messages("o1", "c1"), [msg({ id: "latest" })]);
+
+  // 1. Fresh anchor returned as `done` from server -> updates `olderPages` without needing `api.agents.run`.
+  let runLookups = 0;
+  const apiDone = {
+    chat: {
+      messages: async () => [
+        { ...anchor, longWork: liveWork({ status: "done", state: null, finishedAt: "2026-10-16T04:05:00.000Z" }) },
+      ],
+    },
+    agents: {
+      run: async () => {
+        runLookups++;
+        return { run: { id: "r1", status: "done", finishedAt: "2026-10-16T04:05:00.000Z" }, steps: [] };
+      },
+    },
+  } as unknown as ApiClient;
+  expect(await reconcileChannelWorks(apiDone, qc, "o1", "c1", [], Date.parse("2026-10-16T04:10:00.000Z"))).toBe(true);
+  expect(runLookups).toBe(0);
+  expect(qc.getQueryData<OlderPages>(keys.olderPages("o1", "c1"))?.pages[0]?.longWork?.status).toBe("done");
+
+  // 2. Older server fallback: anchor still says `live`, but `api.agents.run` confirms `status: "done"` -> closes cleanly.
+  qc.setQueryData<OlderPages>(keys.olderPages("o1", "c1"), { pages: [anchor], done: false });
+  const apiLegacy = {
+    chat: { messages: async () => [anchor] },
+    agents: {
+      run: async () => {
+        runLookups++;
+        return { run: { id: "r1", status: "done", finishedAt: "2026-10-16T04:05:00.000Z" }, steps: [] };
+      },
+    },
+  } as unknown as ApiClient;
+  expect(await reconcileChannelWorks(apiLegacy, qc, "o1", "c1", [], Date.parse("2026-10-16T04:10:00.000Z"))).toBe(true);
+  expect(runLookups).toBe(1);
+  expect(qc.getQueryData<OlderPages>(keys.olderPages("o1", "c1"))?.pages[0]?.longWork?.status).toBe("done");
+
+  // 3. Brand-new work started after `askedAt - 2s` is left untouched (no premature drop during race).
+  const brandNew = msg({
+    id: "anchor-new",
+    author: { type: "agent", id: "sony" },
+    createdAt: "2026-10-16T04:10:00.000Z",
+    longWork: liveWork({ id: "w2", anchorMessageId: "anchor-new", runId: "r2", startedAt: "2026-10-16T04:09:59.000Z" }),
+  });
+  qc.setQueryData<OlderPages>(keys.olderPages("o1", "c1"), { pages: [brandNew], done: false });
+  expect(await reconcileChannelWorks(apiDone, qc, "o1", "c1", [], Date.parse("2026-10-16T04:10:00.000Z"))).toBe(false);
+  expect(qc.getQueryData<OlderPages>(keys.olderPages("o1", "c1"))?.pages[0]?.longWork?.status).toBe("live");
 });
