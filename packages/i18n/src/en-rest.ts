@@ -258,8 +258,8 @@ export const enRest = {
       },
       operador: {
         role: "Operator of the ads HQ",
-        line: "Carries out the approved orders in the ad account, one by one, and returns the result exactly as it came.",
-        hello: "Hi. I carry out the approved orders in the ad account, one by one.",
+        line: "Carries out in the ad account what the team asks, one order at a time, and returns the result exactly as it came.",
+        hello: "Hi. I carry out in the ad account what you or the team asks.",
       },
       pesquisadorGrowth: {
         role: "Growth researcher of the ads HQ",
