@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
 import { APPS_LIMITS } from "@dougbot/adapters/machine-protocol";
+import { navigationButton } from "@dougbot/adapters/voice-navigation";
 import { spawn } from "./spawn";
 
 const IDLE_MS = Math.max(30_000, APPS_LIMITS.pointMs);
@@ -29,7 +30,7 @@ def label(name, path):
     return call(bus, name, path, "org.freedesktop.DBus.Properties", "Get", name_variant)[0]
 
 def probe(request):
-    name, window, title, app, controls = request
+    name, window, title, app, controls, click = request
     pid = call(bus, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetConnectionUnixProcessID", GLib.Variant("(s)", (name,)))[0]
     if os.path.basename(os.readlink("/proc/%d/exe" % pid)) != app:
         return None
@@ -65,6 +66,27 @@ def probe(request):
                 found.append(None)
         except Exception:
             found.append(None)
+    if click is not None:
+        # Only the single object captured at read time can receive this action.
+        # Check the bus, process, path, live name, role and state before DoAction.
+        if len(found) != 1 or not found[0] or controls[0][2] != "button" or click != [bus_guid, pid, found[0]]:
+            return None
+        path = found[0]
+        action = "org.a11y.atspi.Action"
+        first = GLib.Variant("(i)", (0,))
+        if call(bus, name, path, action, "GetName", first)[0] != "click":
+            return None
+        required = visible | (1 << 25) | (1 << 24) | (1 << 8)  # showing, sensitive, enabled
+        state = call(bus, name, path, accessible, "GetState")[0][0]
+        if state & required != required or state & defunct:
+            return None
+        flags = call(bus, name, window, accessible, "GetState")[0][0]
+        if not flags & (1 << 1) or flags & (iconified | defunct) or label(name, window) != title:
+            return None
+        if hashlib.sha256(label(name, path).encode()).hexdigest() != controls[0][1]:
+            return None
+        if not call(bus, name, path, action, "DoAction", first)[0]:
+            return None
     return [bus_guid, pid, found]
 
 for line in sys.stdin:
@@ -76,14 +98,14 @@ for line in sys.stdin:
 `;
 
 type Window = { id: string; title: string };
-type Control = { path: number[]; digest: string; ref: string; role: "button" | "textfield" };
+type Control = { navigation?: true; path: number[]; digest: string; ref: string; role: "button" | "textfield" };
 export type NativeIdentity = Omit<Control, "ref"> & { key: string };
 export interface NativeProbe {
   windowKey?: string;
   controls: Map<string, NativeIdentity>;
 }
 
-export function nativeControls(tree: unknown, refPaths?: ReadonlyMap<string, readonly number[]>) {
+export function nativeControls(tree: unknown, refPaths?: ReadonlyMap<string, readonly number[]>, buttonLookup = false) {
   const buttons: Control[] = [];
   const fields: Control[] = [];
   let remaining = 128;
@@ -100,6 +122,16 @@ export function nativeControls(tree: unknown, refPaths?: ReadonlyMap<string, rea
       const controlPath = exact && exact.length <= 10 ? [...exact] : path;
       const list = node.role === "button" ? buttons : fields;
       list.push({
+        ...(buttonLookup &&
+        exact &&
+        exact.length > 0 &&
+        exact.length <= 10 &&
+        node.role === "button" &&
+        navigationButton(node.name) &&
+        Array.isArray(node.available_actions) &&
+        node.available_actions.includes("Click")
+          ? { navigation: true as const }
+          : {}),
         path: controlPath,
         role: node.role,
         digest: createHash("sha256").update(node.name).digest("hex"),
@@ -185,12 +217,35 @@ export class LinuxAppIdentity {
     return (await this.probe(app, window, controls, signal)).controls;
   }
 
-  async probe(app: string, window: Window, controls: Control[], signal: AbortSignal): Promise<NativeProbe> {
+  probe(app: string, window: Window, controls: Control[], signal: AbortSignal) {
+    return this.request(app, window, controls, signal);
+  }
+
+  async clickNavigation(
+    app: string,
+    window: Window,
+    identity: NativeIdentity,
+    ref: string,
+    signal: AbortSignal,
+    current: () => boolean,
+  ) {
+    if (!identity.navigation || identity.role !== "button") return false;
+    const result = await this.request(app, window, [{ ...identity, ref }], signal, { key: identity.key, current });
+    return result.controls.get(ref)?.key === identity.key;
+  }
+
+  private async request(
+    app: string,
+    window: Window,
+    controls: Control[],
+    signal: AbortSignal,
+    click?: { key: string; current: () => boolean },
+  ): Promise<NativeProbe> {
     const empty = (): NativeProbe => ({ controls: new Map() });
     const match = /^w-(\d+\.\d+)-org-a11y-atspi-accessible-(\d+)$/.exec(window.id);
     if (!match || window.title.length > 1024 || signal.aborted) return empty();
     const run = async (): Promise<NativeProbe> => {
-      if (signal.aborted) return empty();
+      if (signal.aborted || (click && !click.current())) return empty();
       this.prepare();
       const child = this.child;
       if (!child?.stdin || this.pending) return empty();
@@ -201,6 +256,7 @@ export class LinuxAppIdentity {
         window.title,
         app,
         controls.map((control) => [control.path, control.digest, control.role]),
+        click ? JSON.parse(click.key) : null,
       ]);
       const line = await new Promise<string | undefined>((resolve) => {
         const stop = () => this.dispose();
@@ -230,6 +286,7 @@ export class LinuxAppIdentity {
           const control = controls[index];
           if (control && typeof item === "string" && /^\/org\/a11y\/atspi\/accessible\/\d+$/.test(item)) {
             result.set(control.ref, {
+              ...(control.navigation ? { navigation: true as const } : {}),
               role: control.role,
               path: control.path,
               digest: control.digest,

@@ -575,7 +575,16 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
           if (current.wayland && command === "hover") return { refused: WAYLAND_GUIDE };
           const reply = await caller.call<"apps.run">(
             status.machineId,
-            { op: "apps.run", agent, command, args, ...(text !== undefined ? { text } : {}) },
+            {
+              op: "apps.run",
+              agent,
+              command,
+              args,
+              ...(text !== undefined ? { text } : {}),
+              ...(command === "snapshot" && ctx.directVoiceCommand && ctx.controlLookup?.button
+                ? { buttonLookup: true as const }
+                : {}),
+            },
             { signal: ctx.signal, timeoutMs: RUN_MS },
           );
           return { ...current, reply };

@@ -292,11 +292,15 @@ async function bridge(binary: string, rounds: number, click: boolean, voice: boo
         }
         assert.equal(method, "POST");
         beforeSend?.();
-        assert.equal(path, click ? `${base}/approve` : `${base}/approve-point`);
-        const { pointVersion } = JSON.parse(body ?? "{}");
-        if (click) assert.equal(body, "{}");
+        assert.equal(path, click ? `${base}/approve-click` : `${base}/approve-point`);
+        const { pointVersion, clickVersion } = JSON.parse(body ?? "{}");
+        if (click) assert.match(clickVersion, /^[a-f0-9]{64}$/);
         else assert.match(pointVersion, /^[a-f0-9]{64}$/);
-        const view = await decideApproval(fixture, owner.id, org.id, id, { decision: "approve", pointVersion });
+        const view = await decideApproval(fixture, owner.id, org.id, id, {
+          decision: "approve",
+          pointVersion,
+          clickVersion,
+        });
         return { status: 200, body: JSON.stringify(view) };
       });
       const [message] = card.approval.messageId

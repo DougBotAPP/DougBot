@@ -90,6 +90,7 @@ export const Approval = z
   .object({
     id: z.uuid(),
     pointVersion: PointVersion.optional(),
+    clickVersion: PointVersion.optional(),
     runId: z.uuid().nullable().openapi({ description: "Null when a mission's executor asked (`missionId`)." }),
     missionId: z.uuid().nullable(),
     agentId: z.uuid(),
@@ -382,6 +383,32 @@ export function approvalRoutes(deps: AppDeps) {
         {
           decision: "approve",
           pointVersion: c.req.valid("json").pointVersion,
+        },
+      );
+      return c.json(view, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/approvals/{approvalId}/approve-click",
+      tags,
+      security,
+      summary: "Approve a single unchanged personal button click",
+      request: { params: ApprovalParams, body: body(z.object({ clickVersion: PointVersion }).strict()) },
+      responses: { 200: json(Approval), ...errors },
+    }),
+    async (c) => {
+      const { orgId, approvalId } = c.req.valid("param");
+      const view = await decideApproval(
+        { db, pubsub: adapters.pubsub, wakeWorkers: deps.wakeWorkers },
+        c.get("user").id,
+        orgId,
+        approvalId,
+        {
+          decision: "approve",
+          clickVersion: c.req.valid("json").clickVersion,
         },
       );
       return c.json(view, 200);

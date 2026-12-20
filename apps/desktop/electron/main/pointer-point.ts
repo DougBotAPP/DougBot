@@ -12,7 +12,7 @@ type Request = (
 ) => Promise<{ status: number; body: string }>;
 type Candidate = { approvalId: string; messageId: string };
 type Card = {
-  pointVersion?: string;
+  controlVersion?: string;
   label: string;
   machine: string;
   ref: string;
@@ -89,13 +89,18 @@ function pointCard(value: unknown, binding: Binding, candidate: Candidate): Card
   };
   if (value.params.do === "point") {
     const version = value.pointVersion;
-    return typeof version === "string" && /^[a-f0-9]{64}$/u.test(version) ? { ...card, pointVersion: version } : card;
+    return typeof version === "string" && /^[a-f0-9]{64}$/u.test(version) ? { ...card, controlVersion: version } : card;
   }
   const [, computer, app, button] =
     /^([^·"\\]{1,48}) · ([^·"\\]{1,64}) · button "([^·"\\]{1,100})"$/u.exec(label) ?? [];
   if (!computer || !app || !button || [computer, app, button].some((part) => !part.trim() || part !== part.trim()))
     return null;
-  return { ...card, click: { computer, app, button } };
+  const version = value.clickVersion;
+  return {
+    ...card,
+    click: { computer, app, button },
+    ...(typeof version === "string" && /^[a-f0-9]{64}$/u.test(version) ? { controlVersion: version } : {}),
+  };
 }
 
 export class PointerPointReview {
@@ -217,7 +222,7 @@ export class PointerPointReview {
       previous.approvalId === candidate.approvalId &&
       previous.messageId === candidate.messageId &&
       previous.label === card.label &&
-      previous.pointVersion === card.pointVersion &&
+      previous.controlVersion === card.controlVersion &&
       previous.machine === card.machine &&
       previous.owner === card.owner &&
       previous.ref === card.ref &&
@@ -266,9 +271,9 @@ export class PointerPointReview {
     this.pending = null;
     this.deciding = true;
     try {
-      // Updated servers compare this exact point under the approval row lock.
-      // Clicks, refusals and older servers still need a separate authenticated read.
-      const guarded = action === "point" && decision === "approve" && pending.pointVersion;
+      // Updated servers compare this exact action under the approval row lock.
+      // Refusals and older servers still need a separate authenticated read.
+      const guarded = decision === "approve" && pending.controlVersion;
       const card = guarded ? pending : await this.read(binding, pending);
       if (
         version !== this.version ||
@@ -282,11 +287,11 @@ export class PointerPointReview {
         card.until !== pending.until
       )
         throw new Error("point_expired");
-      const route = guarded ? "approve-point" : decision;
+      const route = guarded ? `approve-${action}` : decision;
       const path = `/api/app/organizations/${binding.orgId}/approvals/${pending.approvalId}/${route}`;
       this.closed = pending.approvalId;
       if (decision === "approve") yieldPointer?.();
-      const payload = guarded ? JSON.stringify({ pointVersion: guarded }) : "{}";
+      const payload = guarded ? JSON.stringify({ [`${action}Version`]: guarded }) : "{}";
       const result = await this.request(binding.server, "POST", path, payload, () => {
         if (version !== this.version || pending.until <= Date.now() || !visible()) throw new Error("point_expired");
       });

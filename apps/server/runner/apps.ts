@@ -301,7 +301,7 @@ export class AppControl {
   /** `apps.run`: one command for `agent`, after the checks. A failure the CLI reports is an answer, not a throw. */
   async run(
     agent: AgentScope,
-    req: { command: unknown; args: unknown; text?: unknown },
+    req: { command: unknown; args: unknown; text?: unknown; buttonLookup?: true },
     signal?: AbortSignal,
   ): Promise<AppsRunReply> {
     if (signal) checkActive(signal);
@@ -339,7 +339,10 @@ export class AppControl {
       };
     const revision = s.revision;
     const argv = [command, ...args, ...(text !== undefined ? ["--stdin"] : [])];
-    if (command === "snapshot" && this.opts.onPointed && !this.wayland) argv.push("--include-bounds");
+    // A semantic button lookup never draws the pointer cue. Avoid fetching
+    // screen coordinates for every accessible element in the window.
+    if (command === "snapshot" && req.buttonLookup !== true && this.opts.onPointed && !this.wayland)
+      argv.push("--include-bounds");
     if (point) argv.push("--headed", "--timeout-ms", this.platform === "linux" ? "0" : String(POINT_TIMEOUT_MS));
     else if (!READS.has(command) && POSITIONAL[command][0] === "ref") argv.push("--timeout-ms", "0");
     const prepareIdentity = (command === "snapshot" && !root) || command === "list-apps" || command === "list-windows";
@@ -359,6 +362,24 @@ export class AppControl {
         const ref = args[0] ?? "";
         const identity = saved.controls?.get(ref);
         let verified = false;
+        if (identity?.navigation && command === "click" && this.identities && !this.wayland) {
+          // A timeout may mean the app already handled the click. Never retry
+          // through the CLI, even if the accessibility bus went away.
+          const current = () => revision === s.revision && saved === s.snapshots.get(snapshot);
+          const sent = await this.identities.clickNavigation(app, expected, identity, ref, active, current);
+          checkActive(active);
+          if (current()) s.snapshots.delete(snapshot);
+          if (!sent)
+            return {
+              ok: false,
+              error: {
+                code: "STALE_REF",
+                message: "The navigation click could not be confirmed. Check the app before trying again.",
+                retry: "unsafe",
+              },
+            };
+          return { ok: true, data: { app, ref, action: "click" } };
+        }
         if (identity) {
           const current = await this.identities?.probe(app, expected, [{ ...identity, ref }], active);
           checkActive(active);
@@ -432,7 +453,7 @@ export class AppControl {
     if (reading) {
       if (revision !== s.revision)
         throw new RunnerError("not_allowed", "The app was used again during this read. Read it again.");
-      return this.keepSnapshot(s, reply, command, active, state, app, root);
+      return this.keepSnapshot(s, reply, command, active, state, app, root, req.buttonLookup === true);
     }
     if (!isRecord(reply.data) || !this.matchesTarget(reply.data, app)) return invalidReply();
     if (POSITIONAL[command][0] === "ref") {
@@ -577,6 +598,7 @@ export class AppControl {
     stateDir: string,
     app?: string,
     root?: string,
+    buttonLookup = false,
   ): Promise<AppsRunReply> {
     const data = reply.data;
     if (!app || !isRecord(data) || typeof data.snapshot_id !== "string" || !/^[a-z0-9]{1,40}$/.test(data.snapshot_id)) {
@@ -634,7 +656,12 @@ export class AppControl {
       if (window && command === "snapshot" && !root && this.identities) {
         const refPaths = await readRefPaths(stateDir, id);
         checkActive(active);
-        const probed = await this.identities.probe(app, window, nativeControls(data.tree, refPaths), active);
+        const probed = await this.identities.probe(
+          app,
+          window,
+          nativeControls(data.tree, refPaths, buttonLookup),
+          active,
+        );
         controls = probed.controls;
         windowKey = probed.windowKey;
       }

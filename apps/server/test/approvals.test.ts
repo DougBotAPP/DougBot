@@ -366,6 +366,18 @@ test("the pointer approves exactly the personal point displayed, with its versio
     expect((await submit()).status).toBe(409);
     await change({ title, params });
   }
+  const click = { ...params, do: "click" };
+  await change({ params: click, title: 'Click once: Laptop · Editor · button "Search"' });
+  const readClick = async () => ((await (await owner(url)).json()) as { clickVersion?: string }).clickVersion;
+  const clickVersion = await readClick();
+  expect(clickVersion).toMatch(/^[a-f0-9]{64}$/);
+  expect(await version()).toBeUndefined();
+  const approveClick = () => owner(`${url}/approve-click`, { json: { clickVersion } });
+  expect((await submit({ pointVersion: clickVersion })).status).toBe(409);
+  await change({ params: { ...click, ref: "@snapshot:e11" } });
+  expect((await approveClick()).status).toBe(409);
+  await change({ params, title });
+  expect((await approveClick()).status).toBe(409);
   await change({ createdAt: new Date(Date.now() - 121000) });
   expect((await submit({ pointVersion: await version() })).status).toBe(409);
   await change({ createdAt });

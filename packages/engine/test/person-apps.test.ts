@@ -788,7 +788,10 @@ for (const mode of ["typed", "voice", "voice refusal", "voice refusal with feedb
     const steps = await f.db.select().from(schema.agentRunSteps).where(eq(schema.agentRunSteps.runId, run.id));
     expect(steps.some((step) => step.kind === "model_call")).toBe(false);
     if (voice) expect(visits).toBe(0);
+    const { clickVersion } = await getApproval(f.db, f.owner.id, f.org.id, card.id);
+    expect(clickVersion).toMatch(/^[a-f0-9]{64}$/);
     await decideApproval(f, f.owner.id, f.org.id, card.id, {
+      ...(approve ? { clickVersion } : {}),
       decision: approve ? "approve" : "refuse",
       ...(feedback ? { reason: "Explain the other options." } : {}),
     });
@@ -902,6 +905,9 @@ test("direct voice checks native access afresh without opening unrelated sources
   expect(result.type).toBe("approval");
   expect(apps.runs().map((entry) => entry.command)).toEqual(["snapshot"]);
   if (result.type !== "approval") throw new Error("Missing card");
+  expect(apps.runs()[0]).toMatchObject({ buttonLookup: true });
+  const { clickVersion } = await getApproval(f.db, f.owner.id, f.org.id, result.approval.id);
+  expect(clickVersion).toBeUndefined(); // This unposted card has no message binding.
   const approval = await approve(result.approval.id);
   apps.s.status.executors = {};
   expect(await apps.tools.executeApproved(apps.ctx, approval)).toMatchObject({ isError: true });

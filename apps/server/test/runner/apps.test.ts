@@ -185,6 +185,44 @@ describe("the person's apps through agent-desktop (ADR 0258)", () => {
     ]);
   });
 
+  test("native navigation needs an exact driver path and an actionable navigation button", () => {
+    const button = { role: "button", name: "Pesquisar", ref_id: "@s1:e1", available_actions: ["Click"] };
+    const paths = new Map([[button.ref_id, [0, 3]]]);
+    expect(nativeControls(button, paths, true)[0]?.navigation).toBe(true);
+    expect(nativeControls(button, paths)[0]?.navigation).toBeUndefined();
+    expect(nativeControls(button, undefined, true)[0]?.navigation).toBeUndefined();
+    for (const change of [{ name: "Publish" }, { role: "textfield" }, { available_actions: ["Focus"] }])
+      expect(nativeControls({ ...button, ...change }, paths, true)[0]?.navigation).toBeUndefined();
+  });
+
+  test("a failed native navigation cannot fall through to a second click", async () => {
+    const fixture = setup({}, { platform: "linux", env: { DISPLAY: ":99" } });
+    const window = { id: "w-1.0-org-a11y-atspi-accessible-14", title: "Search" };
+    const tree = { role: "button", name: "Pesquisar", ref_id: "@s1:e1", available_actions: ["Click"] };
+    const stateDir = path.join(fixture.home, "apps", dev.id, "snapshots", "s1");
+    mkdirSync(stateDir, { recursive: true });
+    writeFileSync(path.join(stateDir, "refmap.json"), JSON.stringify({ inner: { "@e1": { path: [0, 6] } } }));
+    const ids = (fixture.apps as unknown as { identities: LinuxAppIdentity }).identities;
+    ids.probe = async (_app, _win, controls) => ({
+      controls: new Map(controls.map((c) => [c.ref, { ...c, key: "test" }])),
+    });
+    let calls = 0;
+    ids.clickNavigation = async (_app, _win, identity, ref, _signal, current) => {
+      expect(current()).toBe(true);
+      expect(identity.path).toEqual([0, 6]);
+      expect(ref).toBe(tree.ref_id);
+      calls++;
+      return false;
+    };
+    fixture.setState({ reply: { ok: true, data: { app: "Mail", snapshot_id: "s1", window, tree } } });
+    ok(await fixture.apps.run(dev, { command: "snapshot", args: ["--app", "Mail"], buttonLookup: true }));
+    const click = { command: "click", args: [tree.ref_id] };
+    expect(await fixture.apps.run(dev, click)).toMatchObject({ ok: false, error: { retry: "unsafe" } });
+    expect(await errorCode(() => fixture.apps.run(dev, click))).toBe("not_allowed");
+    expect(calls).toBe(1);
+    expect(fixture.calls().map((call) => call.args[0])).toEqual(["snapshot"]);
+  });
+
   test("Linux refmap paths and window identity verify hover without spawning list-windows", async () => {
     const fixture = setup({}, { platform: "linux", env: { DISPLAY: ":99" } });
     const window = { id: "w-1.0-org-a11y-atspi-accessible-14", title: "Settings" };
@@ -295,6 +333,9 @@ describe("the person's apps through agent-desktop (ADR 0258)", () => {
     );
     const bounds = { x: -180, y: 50, width: 120, height: 32 };
     const tree = { role: "window", bounds, children: [{ role: "button", ref_id: "@s1:e1", bounds }] };
+    fixture.setState({ reply: { ok: true, data: { app: "Mail", snapshot_id: "s1", tree } } });
+    ok(await fixture.apps.run(dev, { command: "snapshot", args: ["--app", "Mail"], buttonLookup: true }));
+    expect(fixture.calls().at(-1)?.args).not.toContain("--include-bounds");
     for (const x of [-120, -90]) {
       fixture.setState({ reply: { ok: true, data: { app: "Mail", snapshot_id: "s1", tree } } });
       const result = await fixture.apps.run(dev, { command: "snapshot", args: ["--app", "Mail"] });

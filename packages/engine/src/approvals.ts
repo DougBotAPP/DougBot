@@ -123,6 +123,7 @@ export interface ApprovalView {
   /** Whether the person asking may approve or refuse it. */
   canDecide: boolean;
   pointVersion?: string;
+  clickVersion?: string;
   /** The agent's owner at request time (they and admins may decide). */
   ownerUserId: string | null;
   /** When the approved action ran (null: not yet, or never). */
@@ -545,8 +546,8 @@ export function scalarParams(params: Record<string, unknown>) {
 }
 
 // A precondition, not a credential. Only the single named owner can use it and the
-// locked row must still describe the exact point the desktop inspected.
-function pointVersion(a: Approval) {
+// locked row must still describe the exact action the desktop inspected.
+function controlVersion(a: Approval, action: "point" | "click") {
   const named = a.approvers;
   if (
     a.status !== "pending" ||
@@ -561,7 +562,7 @@ function pointVersion(a: Approval) {
     !named.personal ||
     named.userIds.length !== 1 ||
     named.userIds[0] !== a.ownerUserId ||
-    a.params.do !== "point" ||
+    a.params.do !== action ||
     typeof a.params.ref !== "string" ||
     typeof a.params.personalMachineId !== "string" ||
     Object.keys(a.params).length !== 3
@@ -581,6 +582,7 @@ function pointVersion(a: Approval) {
         a.expiresAt,
         a.params.personalMachineId,
         a.params.ref,
+        ...(action === "click" ? [action] : []),
         a.actionHash,
         approvalActionTitle(a),
       ]),
@@ -612,7 +614,11 @@ export const approvalView = (a: Approval, canDecide = false, routine = false): A
   supersededById: a.supersededById ?? null,
   reason: a.reason,
   canDecide: canDecide && a.status === "pending",
-  ...(canDecide && a.tool === "apps_act" && { pointVersion: pointVersion(a) }),
+  ...(canDecide &&
+    a.tool === "apps_act" &&
+    (a.params.do === "click"
+      ? { clickVersion: controlVersion(a, "click") }
+      : { pointVersion: controlVersion(a, "point") })),
   ownerUserId: a.ownerUserId,
   executedAt: a.executedAt ? a.executedAt.toISOString() : null,
   result: resultOf(a),
@@ -1128,6 +1134,7 @@ export async function decideApproval(
     via?: string;
     edits?: ApprovalEdits;
     pointVersion?: string;
+    clickVersion?: string;
   },
 ): Promise<ApprovalView> {
   if (input.edits !== undefined && input.decision !== "approve") {
@@ -1167,10 +1174,11 @@ export async function decideApproval(
     throw new ConflictError("This request can't be approved for good", "approval.always_unavailable");
   }
 
+  const control = input.clickVersion !== undefined ? "click" : input.pointVersion !== undefined ? "point" : null;
   const outcome = await db.transaction(async (tx) => {
     const [row] = await tx.select().from(approvals).where(eq(approvals.id, approvalId)).for("update");
     if (row?.status !== "pending") return { error: "This request was already decided" as const };
-    if (input.pointVersion !== undefined) {
+    if (control) {
       const now = deps.now?.() ?? new Date();
       if (
         input.decision !== "approve" ||
@@ -1182,7 +1190,8 @@ export async function decideApproval(
         row.createdAt > now ||
         row.expiresAt <= now ||
         now.getTime() - row.createdAt.getTime() >= APPS_LIMITS.pointMs ||
-        pointVersion(row) !== input.pointVersion
+        (input.clickVersion !== undefined && input.pointVersion !== undefined) ||
+        controlVersion(row, control) !== (input.clickVersion ?? input.pointVersion)
       )
         throw new ConflictError("The point changed or expired", "approval.point_changed");
     }
@@ -1218,7 +1227,7 @@ export async function decideApproval(
       )
       .where(eq(approvals.id, approvalId))
       .returning();
-    await enqueueResume(tx, row, input.pointVersion !== undefined && updated?.status === "approved");
+    await enqueueResume(tx, row, control !== null && updated?.status === "approved");
     const always = !expired && kind ? { connectionId: row.connectionId, ...kind } : null;
     if (always) {
       // The agent changed hands since it asked: what its old owner approves for good is dropped with the handover
@@ -1252,9 +1261,9 @@ export async function decideApproval(
     if (updated) await auditDecision(tx, updated, expired ? null : actorId, always, via, edit?.changed);
     return expired ? { error: "This request has expired" as const, row: updated } : { row: updated };
   });
-  // The decision, audit and resume job have committed together. A verified pointer
-  // movement can resume while the approval fans out to the channel and inbox.
-  if (input.pointVersion !== undefined && outcome.row?.status === "approved") deps.wakeWorkers?.();
+  // The decision, audit and resume job have committed together. A verified desktop
+  // action can resume while the approval fans out to the channel and inbox.
+  if (control && outcome.row?.status === "approved") deps.wakeWorkers?.();
   if (outcome.row) await publishApproval(deps, outcome.row, "approval.decided");
   if (outcome.error || !outcome.row) throw new ConflictError(outcome.error ?? "approval vanished");
   // A refusal (with its reason) becomes an outcome and a lesson for the agent.

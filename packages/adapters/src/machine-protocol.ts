@@ -3798,7 +3798,7 @@ export type MachineRequest = (
   /** Protocol 25: the text on the agent's screen, read on the computer. */
   | { op: "desktop.text" }
   /** `PERSON_APPS_PROTOCOL`: one `agent-desktop` command on the person's apps; `text` goes in on its stdin. */
-  | { op: "apps.run"; command: AppsCommand; args: string[]; text?: string }
+  | { op: "apps.run"; command: AppsCommand; args: string[]; text?: string; buttonLookup?: true }
   /** Protocol 45: a one-use key the request's agent's Vault values are sealed to (ADR 0144). */
   | { op: "vault.key" }
   /** `requestId` and `publicKey`: what the answer is sealed to (`madePasswordAad`). */

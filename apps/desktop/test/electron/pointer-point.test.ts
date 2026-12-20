@@ -303,3 +303,22 @@ test("the approvals page covers both the panel and voice session, including the 
   review.clear();
   expect(review.pageSince(new Date(now).toISOString())).toBeUndefined();
 });
+
+test("a click uses only its own conditional route and never falls back after a stale card", async () => {
+  const { card, body, now } = scenario();
+  const clickVersion = "b".repeat(64);
+  const review = new PointerPointReview(async (_server, method, path, payload, beforeSend) => {
+    expect(method).toBe("POST");
+    expect(path).toBe("/api/app/organizations/org/approvals/move/approve-click");
+    expect(JSON.parse(payload ?? "")).toEqual({ clickVersion });
+    beforeSend?.();
+    return { status: 409, body: "{}" };
+  });
+  review.bind(target, now);
+  card.title = `Click once: ${label}`;
+  card.params.do = "click";
+  const shown = await review.inspect(target, { ...body, cards: { approvals: [{ ...card, clickVersion }] } });
+  expect(shown?.click?.button).toBe("Aplicar");
+  await expect(review.decideClick(shown?.token ?? "", "approve", visible)).rejects.toThrow("point_unconfirmed");
+  await expect(review.decideClick(shown?.token ?? "", "approve", visible)).rejects.toThrow("point_expired");
+});
