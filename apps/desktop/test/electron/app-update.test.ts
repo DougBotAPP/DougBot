@@ -18,7 +18,13 @@ import {
   updateOf,
 } from "../../electron/main/app-update";
 import { type Caller, checked, thisMac } from "../../electron/main/main-window";
-import { FEED_URL, installUpdate, provideUpdater, watchUpdate } from "../../electron/main/updater";
+import {
+  FEED_URL,
+  installUpdate,
+  provideUpdater,
+  watchUpdate,
+  windowsInstallDirectory,
+} from "../../electron/main/updater";
 import { WINDOW_COMMANDS } from "../../electron/shared/commands";
 
 const OWN = "https://team.example";
@@ -197,6 +203,59 @@ describe("Update now, from a window", () => {
     expect(differential).toBe(true);
     expect(logged).toHaveLength(1);
     expect(logged[0]?.[0]).toBe("[updater] install failed:");
+  });
+  test("windowsInstallDirectory targets the running packaged exe's folder on Windows only", () => {
+    expect(
+      windowsInstallDirectory("win32", false, "C:\\Users\\Ana Silva\\AppData\\Local\\Programs\\DougBot\\DougBot.exe"),
+    ).toBe("C:\\Users\\Ana Silva\\AppData\\Local\\Programs\\DougBot");
+    expect(windowsInstallDirectory("win32", false, "D:\\Apps\\DougBot\\DougBot.exe")).toBe("D:\\Apps\\DougBot");
+    expect(
+      windowsInstallDirectory("win32", true, "C:\\repo\\node_modules\\electron\\dist\\electron.exe"),
+    ).toBeUndefined();
+    expect(
+      windowsInstallDirectory("darwin", false, "/Applications/DougBot.app/Contents/MacOS/DougBot"),
+    ).toBeUndefined();
+    expect(windowsInstallDirectory("linux", false, "/opt/DougBot/dougbot")).toBeUndefined();
+    expect(windowsInstallDirectory("win32", false, "")).toBeUndefined();
+  });
+
+  test("Windows NSIS installer skips wizard pages on --updated, refreshes shortcuts, and launches the installed exe directly", () => {
+    const nsh = readFileSync(join(import.meta.dir, "../../build/installer/installer.nsh"), "utf8");
+    // Welcome and Finish are skipped on both Tauri bridge (/UPDATE) and electron-updater (--updated).
+    const skip = nsh.slice(
+      nsh.indexOf("Function BridgeSkipPage"),
+      nsh.indexOf("FunctionEnd", nsh.indexOf("Function BridgeSkipPage")),
+    );
+    expect(skip).toContain('$BridgeUpdate == "1"');
+    expect(skip).toContain("${isUpdated}");
+
+    // Existing per-machine-only installs stay per machine instead of creating a duplicate per-user copy.
+    const mode = nsh.slice(
+      nsh.indexOf("!macro customInstallMode"),
+      nsh.indexOf("!macroend", nsh.indexOf("!macro customInstallMode")),
+    );
+    expect(mode).toContain('$hasPerMachineInstallation == "1"');
+    expect(mode).toContain('$isForceMachineInstall "1"');
+    expect(mode).toContain('$isForceCurrentInstall "1"');
+
+    // Quoted /D=<path with spaces> from Node spawn is stripped before files are touched (both silent and GUI paths).
+    expect(nsh).toContain("Function SanitizeInstDir");
+    expect(nsh).toContain("Call SanitizeInstDir");
+    expect(nsh).toContain("!define MUI_PAGE_CUSTOMFUNCTION_PRE InstFilesPre");
+
+    // customInstall refreshes existing shortcuts, launches $BridgeExe directly (never stale $launchLink),
+    // auto-closes on --updated, and avoids double-launching during silent /S installs.
+    const install = nsh.slice(
+      nsh.indexOf("!macro customInstall\n"),
+      nsh.indexOf("!macroend", nsh.indexOf("!macro customInstall\n")),
+    );
+    expect(install).toContain('CreateShortCut "$newStartMenuLink" "$appExe"');
+    expect(install).toContain('CreateShortCut "$newDesktopLink" "$appExe"');
+    expect(install).toContain('StrCpy $launchLink "$BridgeExe"');
+    expect(install).toMatch(/\$\{If\} \$BridgeUpdate == "1"\s+\$\{OrIf\} \$\{isUpdated\}\s+SetAutoClose true/);
+    expect(install).toContain("${ElseIf} ${isUpdated}");
+    expect(install).toContain("${AndIfNot} ${Silent}");
+    expect(install).toContain('${StdUtils.ExecShellAsUser} $0 "$BridgeExe" "open" "--updated"');
   });
 });
 
