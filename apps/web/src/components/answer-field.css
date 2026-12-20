@@ -1,0 +1,80 @@
+/* An answer in words on an agent's card (AnswerField.tsx): the field, then one row: Enviar, Cancelar and the keys, the
+   microphone at its end. While it records, the take stands in their place, so the card keeps its height. */
+.answer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  min-width: 0;
+  container: answer / inline-size;
+}
+.answer .ac-input {
+  width: 100%;
+}
+.answer__acts {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: var(--control-h-sm);
+}
+.answer__acts > .ac-btn {
+  flex: none;
+}
+.answer__mic {
+  margin-inline-start: auto;
+  touch-action: none;
+  -webkit-touch-callout: none;
+}
+.answer__keys {
+  display: inline-flex;
+  gap: var(--space-1);
+  color: var(--muted);
+}
+/* Its keys mean nothing on a touch screen or in a narrow card. */
+@container answer (max-width: 300px) {
+  .answer__keys {
+    display: none;
+  }
+}
+@media (pointer: coarse) {
+  .answer__keys {
+    display: none;
+  }
+}
+.answer__take {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+.answer__take > .ac-btn {
+  flex: none;
+}
+.answer__take .ac-composer__wave {
+  margin-inline: 0;
+}
+.answer__time {
+  flex: none;
+  font-size: var(--text-base);
+  font-weight: 600;
+  font-variant-numeric: tabular-nums;
+}
+.answer__reading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  font-size: 13px;
+  color: var(--muted);
+}
+/* The narrowest card (a phone at 320) has no room for both: the take gets a row of its own under Enviar. */
+@container answer (max-width: 240px) {
+  .answer__acts:has(> .answer__take) {
+    flex-wrap: wrap;
+  }
+  .answer__acts:has(> .answer__take) > .ac-btn,
+  .answer__take {
+    flex: 1 0 100%;
+  }
+}
