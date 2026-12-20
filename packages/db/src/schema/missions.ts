@@ -76,6 +76,16 @@ export interface MissionInboxEntry {
   at: string;
 }
 
+/** A mission's pull request in a list: its number, where it stands and how its checks go. */
+export interface MissionPull {
+  number: number;
+  title: string;
+  url: string;
+  state: "open" | "closed" | "merged";
+  draft: boolean;
+  checks: "none" | "running" | "passed" | "failed";
+}
+
 export const missions = pgTable(
   "missions",
   {
@@ -122,6 +132,10 @@ export const missions = pgTable(
     worktreeError: text(),
     /** Why it is `failed`: `setup | ensure | branch_missing`; validated in code (null otherwise). */
     worktreeFailReason: text(),
+    /** The GitHub repository of its folder (`owner/name`), as the folder last said (docs/adr/doug-0217-dev-area.md). */
+    devRepo: text(),
+    /** Its branch's pull request as last read, for the lists (the DEV area reads GitHub itself). */
+    devPull: jsonb().$type<MissionPull>(),
     /** Interrupted mission tasks resume by themselves when the machine comes back. */
     resumeTasks: boolean().notNull().default(true),
     /**

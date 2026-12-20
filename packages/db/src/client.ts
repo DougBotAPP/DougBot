@@ -3448,6 +3448,10 @@ export const EXTRA_COLUMNS = [
   )`,
   `CREATE INDEX IF NOT EXISTS "doug_councils_history" ON "doug_councils" ("user_id", "created_at")`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "doug_councils_active" ON "doug_councils" ("user_id") WHERE "status" IN ('queued','running')`,
+  // The DEV area: a mission's GitHub repository and pull request, for its lists (docs/adr/doug-0217-dev-area.md).
+  `ALTER TABLE "missions" ADD COLUMN IF NOT EXISTS "dev_repo" text`,
+  `ALTER TABLE "missions" ADD COLUMN IF NOT EXISTS "dev_pull" jsonb`,
+  `CREATE INDEX IF NOT EXISTS "missions_org_branch_idx" ON "missions" ("org_id", "branch") WHERE "branch" IS NOT NULL`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

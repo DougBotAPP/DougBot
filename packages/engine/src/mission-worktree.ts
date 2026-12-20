@@ -498,7 +498,7 @@ async function queueItem(deps: MissionDeps, mission: MissionRow, input: ItemInpu
 }
 
 /** A turn of the mission's main session runs now (its run in the home thread). */
-async function mainTurnRunning(db: Executor, mission: Pick<MissionRow, "threadRootId" | "agentId">) {
+export async function mainTurnRunning(db: Executor, mission: Pick<MissionRow, "threadRootId" | "agentId">) {
   const [row] = await db
     .select({ id: agentRuns.id })
     .from(agentRuns)

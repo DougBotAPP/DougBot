@@ -628,6 +628,10 @@ export interface MissionView {
   worktreeError: string | null;
   /** Why it is `failed`: the setup, making the copy (`ensure`), or the branch gone (`branch_missing`); null otherwise. */
   worktreeFailReason: WorktreeFailReason | null;
+  /** The GitHub repository of its folder (`owner/name`), once read (docs/adr/doug-0217-dev-area.md). */
+  repo: string | null;
+  /** Its branch's pull request, as last read from GitHub. */
+  pull: schema.MissionPull | null;
   resumeTasks: boolean;
   /** "Pedir aprovação de comandos". */
   commandApproval: CommandApproval;
@@ -797,6 +801,8 @@ export async function missionViews(
       worktreeState: worktreeStateOf(r.worktreeState),
       worktreeError: r.worktreeError,
       worktreeFailReason: r.worktreeState === "failed" ? worktreeFailReasonOf(r.worktreeFailReason) : null,
+      repo: r.devRepo,
+      pull: r.devPull,
       resumeTasks: r.resumeTasks,
       commandApproval: commandApprovalOf(r.commandApproval),
       plan: {

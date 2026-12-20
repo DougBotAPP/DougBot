@@ -7693,6 +7693,17 @@ export interface Mission {
   worktreeError?: string | null;
   /** Why it is `failed` (`branch_missing`: the branch is gone, trying again starts over); null otherwise. */
   worktreeFailReason?: MissionSetupMeta["reason"] | null;
+  /** The GitHub repository of its folder (`owner/name`), once the DEV area read it. */
+  repo?: string | null;
+  /** Its branch's pull request, as last read from GitHub. */
+  pull?: {
+    number: number;
+    title: string;
+    url: string;
+    state: "open" | "closed" | "merged";
+    draft: boolean;
+    checks: "none" | "running" | "passed" | "failed";
+  } | null;
 }
 
 export type MissionWorktreeState = "none" | "preparing" | "ready" | "failed" | "removed";

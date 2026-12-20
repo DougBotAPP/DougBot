@@ -75,12 +75,15 @@ export function NewMissionDialog({
   initialGoal = "",
   initialAgentId,
   initialChannelId,
+  inDev,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialGoal?: string;
   initialAgentId?: string;
   initialChannelId?: string;
+  /** Asked from the DEV area (doug-0217): it opens there, not as a thread. */
+  inDev?: boolean;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -164,6 +167,8 @@ export function NewMissionDialog({
           onOpenChange(false);
           setGoal("");
           toast.show(t("missions.new.created", { name: agent.name }));
+          if (inDev)
+            return void navigate({ to: "/org/$orgId/dev", params: { orgId: org.id }, search: { m: mission.id } });
           void navigate({
             to: "/org/$orgId/threads/$threadId",
             params: { orgId: org.id, threadId: mission.threadId },
@@ -183,8 +188,8 @@ export function NewMissionDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={t("missions.new.title")}
-      description={t("missions.new.text")}
+      title={t(inDev ? "devArea.new" : "missions.new.title")}
+      description={t(inDev ? "devArea.emptyText" : "missions.new.text")}
       closeLabel={t("common.close")}
     >
       <Locked when={create.isPending}>
@@ -361,12 +366,14 @@ export function NewMissionDialog({
               <span>{t("missions.new.offline", { name: machine.name })}</span>
             </div>
           )}
-          <div className="mi-notes ac-iconline">
-            <Icon name="bolt" size={14} />
-            <span>
-              {t("missions.new.commandHint")} <code className="mi-mono">{MISSION_COMMAND}</code>
-            </span>
-          </div>
+          {!inDev && (
+            <div className="mi-notes ac-iconline">
+              <Icon name="bolt" size={14} />
+              <span>
+                {t("missions.new.commandHint")} <code className="mi-mono">{MISSION_COMMAND}</code>
+              </span>
+            </div>
+          )}
           {error && (
             <p className="ac-field__error" role="alert">
               {error}

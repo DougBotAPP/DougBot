@@ -1,0 +1,280 @@
+/* DEV's list (docs/adr/doug-0217-dev-area.md): the conversations' card, holding projects and their missions. */
+.dev-side__top {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  min-height: 32px;
+  padding: 0 var(--space-1) 0 var(--space-2);
+}
+.dev-side__title {
+  margin: 0;
+  font-family: var(--db-f-titulo);
+  font-size: 18px;
+  line-height: 24px;
+  font-weight: 700;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+}
+.dev-side__new {
+  display: flex;
+  flex: none;
+  gap: var(--space-2);
+}
+.dev-side__new > .ac-btn:first-child {
+  flex: 1;
+}
+.dev-side__search {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 32px;
+  flex: none;
+  padding: 0 var(--space-3);
+  border-radius: 12px;
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--faint);
+}
+.dev-side__search:focus-within {
+  box-shadow: var(--focus-ring);
+}
+.dev-side__search > input {
+  flex: 1;
+  min-width: 0;
+  height: 100%;
+  padding: 0;
+  border: 0;
+  outline: 0;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+}
+.dev-side__scroll {
+  flex: 1;
+  min-height: 0;
+  margin: var(--space-2) calc(-1 * var(--space-2)) 0;
+  padding: 0 var(--space-2) var(--space-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+  scrollbar-width: none;
+}
+.dev-side__scroll::-webkit-scrollbar {
+  display: none;
+}
+.dev-side__scroll ul {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dev-side__scroll section + section,
+.dev-side__scroll section + .dev-side__project {
+  margin-top: var(--space-4);
+}
+.dev-side__heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0 var(--space-2) var(--space-2);
+  font-size: 13px;
+  line-height: 20px;
+  font-weight: 500;
+  color: var(--faint);
+}
+.dev-side__count {
+  display: grid;
+  place-items: center;
+  min-width: 20px;
+  height: 20px;
+  padding: 0 var(--space-1);
+  box-sizing: border-box;
+  border-radius: 999px;
+  background: color-mix(in srgb, var(--vd-accent) 16%, transparent);
+  color: var(--accent-text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.dev-side__project + .dev-side__project {
+  margin-top: var(--space-2);
+}
+.dev-side__fold {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 32px;
+  padding: 0 var(--space-2);
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 600;
+  text-align: left;
+}
+.dev-side__fold:hover {
+  background: var(--lab-lens-hover-bg);
+}
+.dev-side__fold > .ac-icon {
+  flex: none;
+  color: var(--faint);
+  transition: rotate var(--dur-fast) var(--out);
+}
+.dev-side__fold[aria-expanded="true"] > .ac-icon {
+  rotate: 90deg;
+}
+.dev-side__fold > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dev-side__fold > small {
+  color: var(--faint);
+  font-size: 13px;
+  font-weight: 400;
+}
+.dev-side__row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  min-height: 48px;
+  padding: var(--space-2);
+  border-radius: 14px;
+  color: var(--ink);
+  text-decoration: none;
+}
+a.dev-side__row:hover {
+  background: var(--lab-lens-hover-bg);
+  box-shadow: var(--lab-lens-hover-shadow);
+}
+.dev-side__row[data-chosen] {
+  background: var(--lab-lens-bg);
+  box-shadow: var(--lab-lens-shadow);
+}
+html:not([data-pointer]) :is(.dev-side__row, .dev-side__fold):focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.dev-side__row > .ac-avatar {
+  flex: none;
+}
+.dev-side__row--mine > .ac-icon {
+  flex: none;
+  width: 24px;
+  margin-top: 2px;
+  color: var(--accent-text);
+}
+.dev-side__text {
+  flex: 1;
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+}
+.dev-side__text > b {
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.dev-side__text > small {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--faint);
+}
+.dev-side__text em {
+  flex: none;
+  font-style: normal;
+}
+.dev-side__text em.is-lit {
+  color: var(--accent-text);
+}
+.dev-side__text em.is-bad {
+  color: var(--danger);
+}
+.dev-side__text code {
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+.dev-side__none {
+  margin: 0;
+  padding: var(--space-4) var(--space-2);
+  color: var(--faint);
+  font-size: 14px;
+}
+@media (max-width: 760px) {
+  .dev-side__search,
+  .dev-side__fold {
+    min-height: 44px;
+  }
+  .dev-side__search > input {
+    font-size: 16px;
+  }
+}
+
+/* Issues to pick from, in a dialog the list opens. */
+.dev-issues__find {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.dev-issues {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  min-height: 160px;
+  margin: 0 calc(-1 * var(--space-2));
+  padding: 0;
+  list-style: none;
+}
+.dev-issues__row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  width: 100%;
+  min-height: 48px;
+  padding: var(--space-2);
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  text-align: left;
+}
+.dev-issues__row:hover {
+  background: var(--lab-lens-hover-bg);
+}
+.dev-issues__row > .ac-icon {
+  flex: none;
+  margin-top: 2px;
+  color: var(--accent-text);
+}
+.dev-issues__row > span {
+  min-width: 0;
+  display: flex;
+  flex-direction: column;
+  overflow-wrap: anywhere;
+}
+.dev-issues__row b {
+  font-weight: 550;
+}
+.dev-issues__row small,
+.dev-issues__none {
+  color: var(--faint);
+  font-size: 13px;
+}
+.dev-issues__none {
+  margin: 0;
+  padding: var(--space-4) 0;
+}

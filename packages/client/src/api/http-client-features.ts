@@ -14,6 +14,7 @@ import type {
 } from "../conversation/types";
 import { createCrmApi } from "../crm/api";
 import { createDashboardsApi } from "../dashboards/api";
+import type { DevChanges, DevCheck, DevDiff, DevIssue, DevPull } from "../dev/types";
 import { createKanbanApi } from "../kanban/api";
 import type { SignatureRequest } from "../lib/action-cards";
 import type {
@@ -2683,6 +2684,33 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request<WalletView>(`${org(orgId)}/wallet/services/${enc(serviceId)}`, { method: "PUT", json: { on } }),
       history: (orgId) => request<WalletHistory>(`${org(orgId)}/wallet/history`),
     },
+    dev: ((): NonNullable<HttpApi["dev"]> => {
+      const one = (orgId: string, missionId: string) => `${org(orgId)}/dev/missions/${enc(missionId)}`;
+      return {
+        changes: (orgId, missionId) => request<DevChanges>(`${one(orgId, missionId)}/changes`),
+        diff: (orgId, missionId, file) => request<DevDiff>(`${one(orgId, missionId)}/diff`, { query: { file } }),
+        edit: (orgId, missionId, edit) => request<void>(`${one(orgId, missionId)}/edit`, { json: edit }),
+        discard: (orgId, missionId, files) => request<void>(`${one(orgId, missionId)}/discard`, { json: { files } }),
+        commit: (orgId, missionId, input) =>
+          request<DevChanges & { pushed: boolean }>(`${one(orgId, missionId)}/commit`, { json: input }),
+        pull: (orgId, missionId) => request<DevPull>(`${one(orgId, missionId)}/pull`),
+        openPull: (orgId, missionId, input) => request<DevPull>(`${one(orgId, missionId)}/pull`, { json: input }),
+        merge: (orgId, missionId, input) => request<DevPull>(`${one(orgId, missionId)}/pull/merge`, { json: input }),
+        update: (orgId, missionId, input) => request<DevPull>(`${one(orgId, missionId)}/pull/update`, { json: input }),
+        checkLog: (orgId, missionId, checkId) =>
+          request<{ check: DevCheck; log: string }>(`${one(orgId, missionId)}/checks/${enc(checkId)}/log`),
+        rerun: (orgId, missionId, checkId) =>
+          request<DevPull>(`${one(orgId, missionId)}/checks/${enc(checkId)}/rerun`, { json: {} }),
+        fix: (orgId, missionId, checkId) =>
+          request<{ delivered: boolean }>(`${one(orgId, missionId)}/checks/${enc(checkId)}/fix`, { json: {} }),
+        issues: async (orgId, { agentId, repo, q }) =>
+          (
+            await request<{ issues: DevIssue[] }>(`${org(orgId)}/dev/issues`, {
+              query: { agentId, repo, q: q || undefined },
+            })
+          ).issues,
+      };
+    })(),
     aiGovernance: {
       inventory: (orgId) => request<{ systems: AiSystemSummary[] }>(`${org(orgId)}/ai-governance/inventory`),
       system: (orgId, agentId) => request<AiSystemCard>(`${org(orgId)}/ai-governance/agents/${enc(agentId)}`),

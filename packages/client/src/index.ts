@@ -31,6 +31,8 @@ export * from "./conversation/types";
 export * from "./crm";
 export * from "./dashboards";
 export * from "./desktop";
+export * from "./dev/queries";
+export * from "./dev/types";
 export * from "./doug-central/council";
 export * from "./doug-central/day";
 export * from "./doug-central/queries";

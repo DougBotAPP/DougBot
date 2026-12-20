@@ -71,6 +71,7 @@ import { dashboardRoutes } from "./routes/app/dashboards";
 import { databaseRoutes } from "./routes/app/databases";
 import { deliveryApprovalRoutes } from "./routes/app/delivery-approvals";
 import { desktopRoutes } from "./routes/app/desktop";
+import { devRoutes } from "./routes/app/dev";
 import { deviceWaitRoutes } from "./routes/app/device-waits";
 import { dmRoutes } from "./routes/app/dms";
 import { dougCentralRoutes } from "./routes/app/doug-central";
@@ -381,6 +382,7 @@ export function createApp(options: AppOptions) {
     mountApp(issueRoutes(deps));
     mountApp(threadRoutes(deps));
     mountApp(missionRoutes(deps));
+    mountApp(devRoutes(deps));
     mountApp(wikiRoutes(deps));
     mountApp(routineRoutes(deps));
     mountApp(calendarRoutes(deps));

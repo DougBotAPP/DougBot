@@ -67,10 +67,9 @@ export function MissionThreadHeader({ thread, mission: m }: { thread: ThreadInfo
   const plan = useMissionPlan(org.id, m.id);
   const tasks = useThreadTasks(org.id, m.threadId);
   const people = useMissionParticipants(org.id, m.id);
-  const control = useMissionControl(org.id);
   const api = useApi();
   const approveAll = useMissionAct(org.id, m.id, () => api.missions.approveProvisional(org.id, m.id));
-  const [dialog, setDialog] = useState<"share" | "close" | "sessions" | "settings" | null>(null);
+  const [dialog, setDialog] = useState<MissionDialog | "sessions" | null>(null);
   const compact = useCompactOnScroll();
   const open = isOpenMission(m);
   const offline = Boolean(m.machine && !m.machine.online);
@@ -89,23 +88,7 @@ export function MissionThreadHeader({ thread, mission: m }: { thread: ThreadInfo
   const preparing = open && m.worktreeState === "preparing";
   const setupFailed = open && m.worktreeState === "failed";
   const agentName = dir.agentById.get(m.agentId)?.name ?? "";
-  const act = (action: MissionControl) =>
-    control.mutate(
-      { missionId: m.id, action },
-      {
-        onSuccess: (out) => {
-          if (action === "stop") {
-            toast.show(t("missions.toast.stopped", { count: out.canceledTasks ?? 0 }), "info", {
-              label: t("missions.actions.resume"),
-              run: () => act("resume"),
-            });
-          } else toast.show(t(`missions.toast.${action}`));
-        },
-        onError: (error) => toast.show(errorText(t, error), "error"),
-      },
-    );
   const who = [...(people.data?.owner ? [people.data.owner] : []), ...(people.data?.participants ?? [])];
-  const menu = open && (m.canAct || m.canManage);
   const itemsLabel = t("missions.itemsLabel", { done: m.plan.done, count: m.plan.total });
   const strip = (
     <span className="mh__items">
@@ -193,53 +176,7 @@ export function MissionThreadHeader({ thread, mission: m }: { thread: ThreadInfo
                 <span className="mh__files-label">{t("missions.pinned.files")}</span>
               </Button>
             )}
-            <Menu
-              align="end"
-              label={t("missions.menu.label")}
-              trigger={<Button size="sm" variant="ghost" iconOnly icon="more" aria-label={t("missions.pinned.more")} />}
-            >
-              {/* Actions only, each saying what it does; the settings are in their own dialog. */}
-              {menu && m.canAct && (m.status === "active" || m.status === "awaiting_close") && (
-                <MenuItem icon="pause" description={t("missions.menu.pauseHint")} onSelect={() => act("pause")}>
-                  {t("missions.menu.pause")}
-                </MenuItem>
-              )}
-              {menu && m.canAct && m.status === "paused" && (
-                <MenuItem icon="play" description={t("missions.menu.resumeHint")} onSelect={() => act("resume")}>
-                  {t("missions.menu.resume")}
-                </MenuItem>
-              )}
-              {menu && m.canAct && m.status !== "proposed" && (
-                <MenuItem icon="stop" description={t("missions.menu.stopHint")} onSelect={() => act("stop")}>
-                  {t("missions.menu.stop")}
-                </MenuItem>
-              )}
-              <MenuItem icon="members" description={t("missions.menu.shareHint")} onSelect={() => setDialog("share")}>
-                {t("missions.menu.share")}
-              </MenuItem>
-              {open && m.canManage && (
-                <MenuItem
-                  icon="archive"
-                  danger
-                  description={t("missions.menu.closeHint")}
-                  onSelect={() => setDialog("close")}
-                >
-                  {t("missions.menu.close")}
-                </MenuItem>
-              )}
-              {open && (
-                <>
-                  <MenuSeparator />
-                  <MenuItem
-                    icon="settings"
-                    hint={t(`missions.commandApproval.${m.commandApproval}` as const)}
-                    onSelect={() => setDialog("settings")}
-                  >
-                    {t("missions.menu.settings")}
-                  </MenuItem>
-                </>
-              )}
-            </Menu>
+            <MissionMenu mission={m} onDialog={setDialog} />
           </div>
         </div>
       </div>
@@ -319,17 +256,106 @@ export function MissionThreadHeader({ thread, mission: m }: { thread: ThreadInfo
           {m.role === "owner" && <PickComputer mission={m} />}
         </div>
       )}
-      <ShareMissionDialog mission={m} open={dialog === "share"} onOpenChange={(o) => setDialog(o ? "share" : null)} />
-      {m.canManage && (
-        <CloseMissionDialog mission={m} open={dialog === "close"} onOpenChange={(o) => setDialog(o ? "close" : null)} />
-      )}
       {dialog === "sessions" && <SessionsDialog mission={m} tasks={sessions} onClose={() => setDialog(null)} />}
+      <MissionDialogs mission={m} dialog={dialog} onDialog={setDialog} />
+    </header>
+  );
+}
+
+/** What a mission's menu opens. */
+export type MissionDialog = "share" | "close" | "settings";
+
+/** A mission's "…": pause, resume, stop, share, close and its settings, wherever the mission is the page's subject. */
+export function MissionMenu({ mission: m, onDialog }: { mission: Mission; onDialog: (dialog: MissionDialog) => void }) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const toast = useToast();
+  const control = useMissionControl(org.id);
+  const open = isOpenMission(m);
+  const menu = open && (m.canAct || m.canManage);
+  const act = (action: MissionControl) =>
+    control.mutate(
+      { missionId: m.id, action },
+      {
+        onSuccess: (out) => {
+          if (action === "stop") {
+            toast.show(t("missions.toast.stopped", { count: out.canceledTasks ?? 0 }), "info", {
+              label: t("missions.actions.resume"),
+              run: () => act("resume"),
+            });
+          } else toast.show(t(`missions.toast.${action}`));
+        },
+        onError: (error) => toast.show(errorText(t, error), "error"),
+      },
+    );
+  return (
+    <Menu
+      align="end"
+      label={t("missions.menu.label")}
+      trigger={<Button size="sm" variant="ghost" iconOnly icon="more" aria-label={t("missions.pinned.more")} />}
+    >
+      {/* Actions only, each saying what it does; the settings are in their own dialog. */}
+      {menu && m.canAct && (m.status === "active" || m.status === "awaiting_close") && (
+        <MenuItem icon="pause" description={t("missions.menu.pauseHint")} onSelect={() => act("pause")}>
+          {t("missions.menu.pause")}
+        </MenuItem>
+      )}
+      {menu && m.canAct && m.status === "paused" && (
+        <MenuItem icon="play" description={t("missions.menu.resumeHint")} onSelect={() => act("resume")}>
+          {t("missions.menu.resume")}
+        </MenuItem>
+      )}
+      {menu && m.canAct && m.status !== "proposed" && (
+        <MenuItem icon="stop" description={t("missions.menu.stopHint")} onSelect={() => act("stop")}>
+          {t("missions.menu.stop")}
+        </MenuItem>
+      )}
+      <MenuItem icon="members" description={t("missions.menu.shareHint")} onSelect={() => onDialog("share")}>
+        {t("missions.menu.share")}
+      </MenuItem>
+      {open && m.canManage && (
+        <MenuItem icon="archive" danger description={t("missions.menu.closeHint")} onSelect={() => onDialog("close")}>
+          {t("missions.menu.close")}
+        </MenuItem>
+      )}
+      {open && (
+        <>
+          <MenuSeparator />
+          <MenuItem
+            icon="settings"
+            hint={t(`missions.commandApproval.${m.commandApproval}` as const)}
+            onSelect={() => onDialog("settings")}
+          >
+            {t("missions.menu.settings")}
+          </MenuItem>
+        </>
+      )}
+    </Menu>
+  );
+}
+
+/** The dialogs `MissionMenu` opens. */
+export function MissionDialogs({
+  mission: m,
+  dialog,
+  onDialog,
+}: {
+  mission: Mission;
+  dialog: string | null;
+  onDialog: (dialog: MissionDialog | null) => void;
+}) {
+  return (
+    <>
+      <ShareMissionDialog mission={m} open={dialog === "share"} onOpenChange={(o) => onDialog(o ? "share" : null)} />
+      {m.canManage && (
+        <CloseMissionDialog mission={m} open={dialog === "close"} onOpenChange={(o) => onDialog(o ? "close" : null)} />
+      )}
       <MissionSettingsDialog
         mission={m}
         open={dialog === "settings"}
-        onOpenChange={(o) => setDialog(o ? "settings" : null)}
+        onOpenChange={(o) => onDialog(o ? "settings" : null)}
       />
-    </header>
+    </>
   );
 }
 

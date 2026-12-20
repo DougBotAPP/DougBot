@@ -278,6 +278,7 @@ export * from "./desktop";
 export * from "./desktop/person-apps";
 export * from "./desktop/pointer";
 export * from "./desktop/tools";
+export * from "./dev";
 export * from "./device-links";
 export * from "./device-resolve";
 export * from "./device-tools";

@@ -2,6 +2,7 @@ import { agentFallbackEn } from "./agent-fallback";
 import { aiGovEn, type LooseWords } from "./ai-gov";
 import { centralToolsEn } from "./central-tools";
 import { creativeReviewEn } from "./creative-review";
+import { devAreaEn } from "./dev-area";
 import { impactReviewEn } from "./impact-review";
 import { scrollTestEn } from "./scroll-test";
 import { strategyCardEn } from "./strategy-card";
@@ -5698,6 +5699,7 @@ export const enRest = {
   },
   /** The strategy's card in the chat (docs/adr/doug-0173-strategy-in-force.md). Loosely typed: see `ai-gov.ts`. */
   strategyCard: strategyCardEn as LooseWords,
+  devArea: devAreaEn as unknown as LooseWords,
   inlineProposal: {
     group: "Change proposed by {{name}}",
     groupMany: "{{name}}'s change proposal for {{count}} agents",
@@ -27220,6 +27222,7 @@ export const enRest = {
       team_day: "How the team's day went, up to {{day}}",
       autonomy_loop:
         "I stopped working on this on my own. It came back {{count}} times in a day ({{title}}). Tell me how you want it handled.",
+      dev_check_fix: "The “{{name}}” check failed on the pull request. Please fix it.",
       mission_plan: "Plan for “{{title}}” on {{computer}}",
       mission_planNoComputer: "Plan for “{{title}}”",
       mission_decision: "Decision: {{question}}",
@@ -29123,5 +29126,5 @@ export const enRest = {
     start: {
       hint: "Opens with every workspace's Doug together",
     },
-  },
+  } as unknown as LooseWords,
 };

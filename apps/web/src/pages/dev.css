@@ -1,0 +1,908 @@
+/*
+ * DEV (docs/adr/doug-0217-dev-area.md): a mission's conversation, what runs, its code and its pull request. Two glass
+ * panels with the shell's gap between them, as a conversation and its docked thread; what fits beside what is
+ * `data-fit` on the page, from its own width.
+ */
+@media (min-width: 761px) {
+  [data-theme] .shell__pages:has(> .devpage) {
+    border-color: transparent;
+    background: none;
+    box-shadow: none;
+    overflow: visible;
+  }
+  [data-theme] .shell__pages:has(> .devpage)::before {
+    content: none;
+  }
+  [data-theme] .devpage > .dev-work {
+    border: 1.5px solid transparent;
+    border-radius: 24px;
+    background:
+      var(--vd-glass) padding-box,
+      linear-gradient(var(--vd-base), var(--vd-base)) padding-box,
+      var(--vd-rim) border-box;
+    box-shadow: var(--vd-shadow);
+  }
+}
+/* Its panels end where the list beside them ends: the room a page leaves under itself isn't for these. */
+[data-theme] .shell__pages > .shell__main.devpage {
+  margin-bottom: 0;
+}
+.shell__main.devpage {
+  display: flex;
+  gap: 12px;
+  min-height: 0;
+  overflow: visible;
+}
+.dev-work {
+  position: relative;
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+}
+.dev-work--empty > .ac-empty {
+  margin: auto;
+}
+
+/* Head */
+.dev-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-3);
+  min-height: 64px;
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3) var(--space-2) var(--space-4);
+  border-bottom: 1px solid var(--vd-hair);
+}
+.dev-head > .ac-avatar {
+  flex: none;
+}
+.dev-head__text {
+  flex: 1;
+  min-width: 0;
+}
+.dev-head__title {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 650;
+  letter-spacing: -0.01em;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.dev-head__where {
+  display: flex;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0;
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 16px;
+}
+.dev-head__where > .ac-icon {
+  flex: none;
+}
+.devpage code {
+  font-family: var(--font-mono);
+}
+.dev-head__where > code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dev-head__end {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: var(--space-2);
+}
+.dev-head__people {
+  display: grid;
+  place-items: center;
+  height: 32px;
+  padding: 0 var(--space-1);
+  border: 0;
+  border-radius: 12px;
+  background: none;
+}
+.dev-panes {
+  flex: none;
+  padding: var(--space-2) var(--space-3);
+}
+
+/* The panes */
+.dev-body {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.dev-talk {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+  position: relative;
+}
+/* The conversation is a page of its own elsewhere: here it is a column of this panel, with no glass of its own. */
+.dev-talk > .shell__main,
+.dev-talk > .shell__main--chat {
+  flex: 1;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  background: none;
+  box-shadow: none;
+}
+[data-fit="wide"] .dev-body > .dev-talk {
+  flex: 0 0 42%;
+  border-right: 1px solid var(--vd-hair);
+}
+/* A column this narrow has no room to give away beside the words. */
+.devpage .dev-talk .ac-msg[data-look="bubbles"] .ac-msg__text {
+  --bubble-w: 100%;
+}
+.devpage .dev-talk .ac-msg--own[data-look="bubbles"] > .ac-msg__body {
+  --own-max: 100%;
+}
+/* With no room past the bubble, its bar stands on the bubble's own first line, on a ground that covers it. */
+@media not ((hover: none) or (pointer: coarse)) {
+  html[data-shape="lab"]
+    .devpage
+    .dev-talk
+    .ac-msg[data-look="bubbles"]:not(.ac-msg--own)
+    > .ac-msg__body
+    > .ac-msg__actions {
+    right: 6px;
+    left: auto;
+    border-radius: 12px;
+    background: var(--vd-base);
+  }
+}
+.dev-stage {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.dev-stage__code {
+  flex: 1 1 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.dev-stage[data-view="result"] > .dev-stage__code {
+  flex: 1 1 0;
+}
+.dev-stage__code[hidden],
+.dev-term[hidden] {
+  display: none;
+}
+.dev-stage[data-view="split"] > .dev-stage__code {
+  border-top: 1px solid var(--vd-hair);
+}
+.dev-code {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+
+/* What runs */
+.dev-result {
+  flex: 1 1 0;
+  min-width: 0;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.dev-result[data-compact]:not([data-live]) {
+  flex: none;
+}
+.dev-result > .ac-empty {
+  margin: auto;
+}
+.dev-result[data-compact] > .ac-empty {
+  margin: 0 auto;
+  padding: var(--space-4);
+}
+.dev-result__bar {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+}
+.dev-result__said {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  color: var(--faint);
+  font-size: 13px;
+}
+.dev-result__said[data-bad] {
+  color: var(--danger);
+}
+.dev-result__end {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+  margin-left: auto;
+}
+.dev-result__screen {
+  flex: 1;
+  min-height: 0;
+  margin: 0 var(--space-3) var(--space-3);
+  display: grid;
+  place-items: center;
+  border-radius: 14px;
+  background: var(--vd-base);
+  overflow: hidden;
+}
+.dev-result__screen > .lv-screen__inner {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  min-height: 0;
+}
+.dev-result__screen :is(.dt-stage, .dt-screen, canvas) {
+  width: 100%;
+  height: 100%;
+  max-width: 100%;
+  max-height: 100%;
+  object-fit: contain;
+}
+
+/* Tabs over the code */
+.dev-tabs {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-bottom: 1px solid var(--vd-hair);
+}
+.dev-tabs__list {
+  display: flex;
+  min-width: 0;
+  gap: var(--space-1);
+}
+.dev-tab {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  height: 32px;
+  padding: 0 var(--space-3);
+  border: 0;
+  border-radius: 12px;
+  background: none;
+  color: var(--faint);
+  font: inherit;
+  font-size: 14px;
+  font-weight: 550;
+  white-space: nowrap;
+}
+.dev-tab:hover {
+  color: var(--ink);
+}
+.dev-tab.is-on {
+  background: var(--vd-pill);
+  box-shadow: var(--vd-pill-shadow);
+  color: var(--ink);
+}
+.dev-tabs__side {
+  color: var(--faint);
+  font-size: 12px;
+  text-align: right;
+}
+html:not([data-pointer])
+  :is(.dev-tab, .dev-files__row, .dev-file__head > button, .dev-line__n, .dev-head__people, .dev-value):focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+/* The patch */
+.dev-diff {
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.dev-diff__note {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: var(--space-3) var(--space-4);
+  color: var(--faint);
+  font-size: 13px;
+}
+.dev-file {
+  content-visibility: auto;
+  contain-intrinsic-size: auto 320px;
+  border-bottom: 1px solid var(--vd-hair);
+}
+.dev-file__head {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  margin: 0;
+  background: var(--vd-base);
+  font-weight: 400;
+}
+.dev-file__head > button {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  width: 100%;
+  min-height: 40px;
+  padding: var(--space-2) var(--space-4);
+  border: 0;
+  background: var(--vd-chip);
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+.dev-file__head .ac-icon {
+  flex: none;
+  color: var(--faint);
+  transition: rotate var(--dur-fast) var(--out);
+}
+.dev-file__head > [aria-expanded="true"] > .ac-icon {
+  rotate: 90deg;
+}
+.dev-file__name,
+.dev-files__name {
+  flex: 1;
+  min-width: 0;
+  font-family: var(--font-mono);
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.dev-file__name > b,
+.dev-files__name > b {
+  font-weight: 600;
+}
+.dev-file__name > small,
+.dev-files__name > small {
+  color: var(--faint);
+  font-size: 12px;
+}
+.dev-file__more {
+  margin: var(--space-2) var(--space-4);
+}
+.dev-pm {
+  display: inline-flex;
+  flex: none;
+  gap: var(--space-2);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+.dev-pm > :is(ins, del) {
+  text-decoration: none;
+}
+.dev-pm > ins {
+  color: var(--ok);
+}
+.dev-pm > del {
+  color: var(--danger);
+}
+.dev-lines {
+  padding: var(--space-1) 0;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 20px;
+}
+.dev-line {
+  display: grid;
+  grid-template-columns: 48px 16px minmax(0, 1fr);
+}
+.dev-line--add {
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+}
+.dev-line--del {
+  background: color-mix(in srgb, var(--danger) 12%, transparent);
+}
+.dev-line__n {
+  padding: 0 var(--space-2) 0 0;
+  border: 0;
+  background: none;
+  color: var(--faint);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+  text-align: right;
+  user-select: none;
+}
+button.dev-line__n:hover {
+  color: var(--ink);
+  text-decoration: underline;
+}
+.dev-line__sign {
+  color: var(--faint);
+  user-select: none;
+}
+.dev-line__code {
+  min-width: 0;
+  padding-right: var(--space-3);
+  color: var(--ink);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  tab-size: 2;
+}
+.dev-line--hunk > .dev-line__code {
+  grid-column: 1 / -1;
+  padding: var(--space-1) var(--space-4);
+  color: var(--faint);
+}
+/* A note is about the line, no part of it: it stands on the panel's ground, under the code. */
+.dev-line__under {
+  grid-column: 1 / -1;
+  min-width: 0;
+  padding: var(--space-2) var(--space-3) var(--space-3) 64px;
+  background: var(--vd-base);
+  font-family: var(--font-sans);
+}
+.dev-comment {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+.dev-comment__foot {
+  display: flex;
+  flex-wrap: wrap;
+  justify-content: flex-end;
+  gap: var(--space-2);
+}
+.dev-note {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-radius: 12px;
+  background: var(--vd-chip);
+  font-size: 13px;
+}
+.dev-note + .dev-note {
+  margin-top: var(--space-2);
+}
+.dev-note > a {
+  color: var(--ink);
+  font-weight: 600;
+}
+.dev-note > p {
+  margin: 0;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+/* A number to drag: the brand's lime under it, filled once it changed. */
+.dev-value {
+  padding: 0 2px;
+  border-radius: 4px;
+  box-shadow: inset 0 -1.5px 0 var(--vd-accent);
+  cursor: ew-resize;
+  touch-action: none;
+  user-select: none;
+}
+.dev-value:hover {
+  background: color-mix(in srgb, var(--vd-accent) 24%, transparent);
+}
+.dev-value.is-new {
+  background: var(--vd-accent);
+  color: var(--vd-on-green);
+}
+
+/* Terminal */
+.dev-term {
+  flex: 1;
+  min-height: 0;
+  display: flex;
+}
+.dev-term > .ac-empty {
+  margin: auto;
+}
+.dev-term__box {
+  flex: 1;
+  min-width: 0;
+  min-height: 0;
+  margin: var(--space-3);
+  font-family: var(--font-mono);
+  color: var(--ink);
+  caret-color: var(--vd-accent);
+  overflow: hidden;
+}
+.dev-term__box .xterm-viewport {
+  background: none !important;
+}
+
+/* Foot */
+.dev-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-4);
+  min-height: 32px;
+  box-sizing: border-box;
+  padding: var(--space-1) var(--space-4);
+  border-top: 1px solid var(--vd-hair);
+  color: var(--faint);
+  font-size: 12px;
+}
+.dev-foot > span {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-1);
+  min-width: 0;
+}
+.dev-foot code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dev-foot b {
+  color: var(--ink);
+  font-weight: 550;
+}
+.dev-foot__end {
+  margin-left: auto;
+}
+
+/* The pull request */
+.dev-pull {
+  position: relative;
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 300px;
+  min-height: 0;
+  box-sizing: border-box;
+  border-radius: 24px;
+  overflow: hidden;
+}
+[data-fit="mid"] .dev-pull {
+  width: 280px;
+}
+.dev-pull--inline {
+  flex: 1;
+  width: auto;
+  border-radius: 0;
+}
+.dev-pull > * {
+  flex-shrink: 0;
+}
+.dev-pull__head {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-4) var(--space-4) var(--space-2);
+}
+.dev-pull__title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink);
+}
+.dev-pull__title > h2 {
+  margin: 0;
+  font-size: 16px;
+  line-height: 24px;
+  font-weight: 650;
+}
+.dev-pull__title a {
+  color: inherit;
+  text-decoration: none;
+}
+.dev-pull__title a:hover {
+  text-decoration: underline;
+}
+.dev-pull__title > .dev-pm {
+  margin-left: auto;
+}
+.dev-pull__branch {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+  margin: 0 0 var(--space-1);
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 16px;
+}
+.dev-pull__branch > code {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dev-pull__branch > code:first-child {
+  color: var(--ink);
+}
+.dev-pull > .dev-pull__body {
+  flex: 1 1 0;
+  min-height: 0;
+  padding: var(--space-2) var(--space-4) var(--space-4);
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.dev-pull__body > section + section {
+  margin-top: var(--space-4);
+}
+.dev-pull__heading {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-height: 32px;
+  margin: 0;
+  color: var(--faint);
+  font-size: 13px;
+  font-weight: 500;
+}
+.dev-pull__heading > small {
+  font-size: 13px;
+  font-weight: 400;
+}
+.dev-pull__heading > .ac-btn {
+  margin-left: auto;
+}
+.dev-pull__note {
+  margin: var(--space-2) 0 0;
+  color: var(--faint);
+  font-size: 13px;
+}
+.dev-files,
+.dev-commits,
+.dev-checks,
+.dev-reviews,
+.dev-paths {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dev-files > li {
+  display: flex;
+  align-items: center;
+  margin: 0 calc(-1 * var(--space-2));
+}
+.dev-files__row {
+  display: flex;
+  flex: 1;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  min-height: 32px;
+  padding: var(--space-1) var(--space-2);
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: left;
+}
+.dev-files__row:hover {
+  background: var(--lab-lens-hover-bg);
+}
+.dev-files__row > i {
+  flex: none;
+  width: 12px;
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  font-style: normal;
+  text-align: center;
+}
+.dev-files__row > i[data-status="A"] {
+  color: var(--ok);
+}
+.dev-files__row > i[data-status="D"] {
+  color: var(--danger);
+}
+.dev-commits > li {
+  display: flex;
+  align-items: baseline;
+  gap: var(--space-3);
+  padding: var(--space-1) 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+.dev-commits > li > code {
+  flex: none;
+  color: var(--faint);
+  font-size: 12px;
+}
+.dev-commits > li > span {
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dev-checks > li {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-3);
+  padding: var(--space-2) 0;
+  color: var(--faint);
+}
+.dev-checks > li > :first-child {
+  flex: none;
+  margin-top: 2px;
+}
+.dev-checks > [data-status="passed"] > .ac-icon {
+  color: var(--ok);
+}
+.dev-checks > [data-status="failed"] > .ac-icon {
+  color: var(--danger);
+}
+.dev-checks__text {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.dev-checks__text > b {
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 20px;
+  font-weight: 550;
+}
+.dev-checks__text > small {
+  font-size: 12px;
+  line-height: 16px;
+}
+.dev-checks__do {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-3);
+}
+.dev-reviews > li {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-1);
+  padding: var(--space-3) 0;
+  font-size: 13px;
+  line-height: 20px;
+}
+.dev-reviews > li + li {
+  border-top: 1px solid var(--vd-hair);
+}
+.dev-reviews p {
+  margin: 0;
+}
+.dev-reviews__who {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 var(--space-2);
+  color: var(--faint);
+}
+.dev-reviews__who > a {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+.dev-reviews__who > [data-state="approved"] {
+  color: var(--ok);
+}
+.dev-reviews__who > [data-state="changes_requested"] {
+  color: var(--danger);
+}
+.dev-reviews code {
+  color: var(--faint);
+  font-size: 12px;
+  overflow-wrap: anywhere;
+}
+.dev-reviews__body {
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dev-reviews > li > .ac-btn {
+  margin-top: var(--space-1);
+}
+.dev-pull__foot {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border-top: 1px solid var(--vd-hair);
+}
+.dev-pull__said {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0 var(--space-1);
+  color: var(--faint);
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+.dev-pull__said.is-bad {
+  color: var(--danger);
+}
+.dev-said {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  padding: var(--space-2) 0;
+  color: var(--faint);
+  font-size: 13px;
+  line-height: 20px;
+}
+.dev-said > p {
+  margin: 0;
+  overflow-wrap: anywhere;
+}
+.dev-pull__foot > .dev-said {
+  padding: var(--space-1);
+}
+.dev-paths {
+  max-height: 240px;
+  overflow-y: auto;
+  font-size: 13px;
+  line-height: 24px;
+}
+.dev-paths code {
+  font-family: var(--font-mono);
+  overflow-wrap: anywhere;
+}
+.dev-log {
+  max-height: 60vh;
+  margin: 0;
+  padding: var(--space-3);
+  border-radius: 12px;
+  background: var(--vd-chip);
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  white-space: pre-wrap;
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.dev-wait {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+}
+
+@media (max-width: 760px) {
+  .dev-head {
+    padding-inline: var(--space-2);
+  }
+  .dev-tab,
+  .dev-files__row,
+  .dev-file__head > button {
+    min-height: 44px;
+  }
+  .dev-line {
+    grid-template-columns: 40px 12px minmax(0, 1fr);
+  }
+  .dev-line__under {
+    padding-left: 52px;
+  }
+  .dev-line__n {
+    font-size: 12px;
+  }
+  /* The tab bar's room goes inside what scrolls, never under the whole page: the panes glide under its glass. */
+  [data-theme] .shell:has(.vd-tabbar) .shell__main.devpage {
+    padding-bottom: 0;
+  }
+  [data-theme]
+    .shell:has(.vd-tabbar)
+    .devpage
+    :is(.dev-talk, .dev-diff, .dev-result, .dev-term, .dev-pull--inline > .dev-pull__foot, .dev-pull__body:last-child) {
+    padding-bottom: var(--vd-tabbar-room);
+  }
+}
+
+/* A notice stands above the panel's button, never on it: what it says is often what that button does next. */
+[data-theme] body:has(.dev-pull__foot) .ac-toasts {
+  bottom: 168px;
+}

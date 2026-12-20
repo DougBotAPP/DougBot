@@ -156,7 +156,7 @@ export function proxyBaseAt(base: string, server: string | undefined) {
 }
 
 /** The proxy URL must be ours: http(s), a `/api/git/` path, no credentials in it. */
-function checkProxy(proxy: GitSyncRequest["proxy"] | undefined, server?: string) {
+export function checkProxy(proxy: GitSyncRequest["proxy"] | undefined, server?: string) {
   if (!proxy || typeof proxy.base !== "string" || typeof proxy.token !== "string") {
     throw new RunnerError("bad_request", "proxy is required");
   }
@@ -273,7 +273,7 @@ function why(run: GitRun, fallback: string) {
 }
 
 /** Writes a credential (mode 600, in folders only the runner reads) and returns its file. */
-function writeSecret(file: string, token: string) {
+export function writeSecret(file: string, token: string) {
   mkdirSync(path.dirname(file), { recursive: true, mode: 0o700 });
   writeFileSync(file, token, { mode: 0o600 });
   chmodSync(file, 0o600);

@@ -128,6 +128,21 @@ const Mission = z
       description:
         "Why the copy is `failed`: setup (the install failed), ensure (it couldn't be made), branch_missing (the mission's branch is gone: trying again starts over); null otherwise.",
     }),
+    repo: z
+      .string()
+      .nullable()
+      .openapi({ description: "The GitHub repository of its folder (`owner/name`), once read." }),
+    pull: z
+      .object({
+        number: z.number(),
+        title: z.string(),
+        url: z.string(),
+        state: z.enum(["open", "closed", "merged"]),
+        draft: z.boolean(),
+        checks: z.enum(["none", "running", "passed", "failed"]),
+      })
+      .nullable()
+      .openapi({ description: "Its branch's pull request, as last read from GitHub (the DEV area)." }),
     resumeTasks: z.boolean(),
     commandApproval: CommandApproval,
     plan: z.object({

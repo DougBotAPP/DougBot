@@ -19,6 +19,7 @@ import type {
 } from "../conversation/types";
 import type { CrmApi } from "../crm/api";
 import type { DashboardsApi } from "../dashboards/api";
+import type { DevApi } from "../dev/types";
 import type { KanbanApi } from "../kanban/api";
 import type { SignatureRequest } from "../lib/action-cards";
 import type { AiGovernanceApi } from "../lib/ai-governance-types";
@@ -2602,6 +2603,8 @@ export interface ApiClient {
    * history. 404 `wallet.off` on a server without a wallet (`AuthConfig.wallet` null).
    */
   wallet?: WalletApi;
+  /** The DEV area: a mission's code on its computer and its branch on GitHub (docs/adr/doug-0217-dev-area.md). */
+  dev?: DevApi;
   /**
    * Doug Central (docs/adr/doug-0212-doug-central.md): every workspace of the person's, through each one's Doug.
    * Optional: a client built before it has none; an older server answers 404.

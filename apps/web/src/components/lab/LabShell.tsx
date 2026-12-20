@@ -65,6 +65,7 @@ import { railSplit } from "@dougbot/client/lib/rail-pages";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { pinOfKey, placeAmong } from "@dougbot/client/lib/sidebar-view";
+import { devModeOn } from "@dougbot/client/lib/simple-mode";
 import { badgeCount, looksUnread } from "@dougbot/client/lib/unread";
 import { whatsappShown, whatsappWaiting } from "@dougbot/client/lib/whatsapp-shown";
 import {
@@ -2056,6 +2057,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
       : []),
     ...(portalOn ? page("portal", "/org/$orgId/portal", "approve", t("shell.portal")) : []),
     ...page("issues", "/org/$orgId/issues", "issues", t("shell.issues")),
+    ...(devModeOn(org) ? page("dev", "/org/$orgId/dev", "code", t("devArea.title")) : []),
     ...(whatsappHere
       ? [
           {

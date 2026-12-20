@@ -7,7 +7,7 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 87;
+export const MACHINE_PROTOCOL_VERSION = 88;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** Protocol 76 (ADR doug-0100): native macOS automation ops (`mac.*`) and macOS ScreenSurface desktop use. */
 export const MAC_AUTOMATION_PROTOCOL = 76;
@@ -2594,6 +2594,93 @@ export interface MissionWorktreeEnsured {
   copied: string[];
 }
 
+/**
+ * From this protocol on (docs/adr/doug-0217-dev-area.md): `mission.git`, what the DEV area reads and does in a
+ * mission's own folder with the runner's hardened git. An older runner is asked to update.
+ */
+export const MISSION_GIT_PROTOCOL = 88;
+
+/** Largest pieces of a `mission.git` answer or request. */
+export const MISSION_GIT_LIMITS = {
+  files: 300,
+  commits: 50,
+  /** The whole patch, and one file's. */
+  patch: 600_000,
+  filePatch: 120_000,
+  message: 2000,
+  /** A value changed on a line (`edit`). */
+  value: 200,
+  discard: 300,
+} as const;
+
+/**
+ * `mission.git` (protocol 88): `path` is the mission's folder, relative to the agent's. `changes` reads, `diff` is the
+ * patch from the base with what isn't committed and new files; `edit` changes one
+ * value on one line, only while the line still holds it (`from` at `column`); `discard` takes files back to the last
+ * commit; `commit` takes every change but the files `ensure` copied; `push` sends the mission's branch through our
+ * proxy, never forced; `pull` fast-forwards it to what GitHub has.
+ */
+export type MissionGitRequest =
+  | ({ action: "changes"; path: string } & MissionGitBase)
+  | ({ action: "diff"; path: string; file?: string } & MissionGitBase)
+  | { action: "edit"; path: string; file: string; line: number; column: number; from: string; to: string }
+  | { action: "discard"; path: string; files: string[] }
+  | { action: "commit"; path: string; message: string; author: { name: string; email: string } }
+  | ({ action: "push" | "pull"; path: string; branch: string } & MissionGitRemote);
+
+/**
+ * What the changes are counted from: the commit the mission started at, or where it last met `baseBranch` on GitHub
+ * when that is later (a branch brought up to date doesn't show the others' work as its own).
+ */
+export interface MissionGitBase {
+  base?: string;
+  baseBranch?: string;
+}
+
+/** Where `push` and `pull` go: our proxy for the workspace's GitHub connection, and this agent's credential there. */
+export interface MissionGitRemote {
+  repo: string;
+  proxy: { base: string; token: string };
+}
+
+/** One file that changed since `base`. `loose`: it has changes no commit has yet. */
+export interface MissionGitFile {
+  path: string;
+  /** Renamed from. */
+  from?: string;
+  /** Added, modified, deleted, renamed. */
+  status: "A" | "M" | "D" | "R";
+  /** Null for a binary file. */
+  additions: number | null;
+  deletions: number | null;
+  loose: boolean;
+}
+
+export interface MissionGitCommit {
+  sha: string;
+  subject: string;
+  author: string;
+  at: string;
+}
+
+/** `changes` answer, and what every other action but `diff` answers once done. */
+export interface MissionGitChanges {
+  branch: string;
+  head: string;
+  /** The GitHub repository the folder's `origin` is (`owner/name`); null when it is no GitHub repository. */
+  repo: string | null;
+  files: MissionGitFile[];
+  /** More files changed than `MISSION_GIT_LIMITS.files`. */
+  more: boolean;
+  /** Since `base`, newest first. */
+  commits: MissionGitCommit[];
+}
+
+export interface MissionGitDiff {
+  patch: string;
+  truncated: boolean;
+}
+
 /** `git.sync` (protocol 11): clone or update an agent's checkouts through our proxy. */
 export interface GitSyncRequest {
   /** Our proxy for the org's GitHub connection (`…/api/git/{orgId}/{connectionId}/`) and this agent's credential there. */
@@ -3666,6 +3753,7 @@ export type MachineRequest = (
   | ({ op: "git.sync" } & GitSyncRequest)
   /** Protocol 14: the mission's worktree (ADR 0044). */
   | ({ op: "mission.worktree" } & MissionWorktreeRequest)
+  | ({ op: "mission.git" } & MissionGitRequest)
   /**
    * Protocol 10: the request's agent asks for a folder outside its own. The
    * runner shows it to the person and answers right away (`pending`, or
@@ -3929,6 +4017,7 @@ export const MACHINE_OPS: readonly MachineOp[] = [
   "brain.prewarm",
   "git.sync",
   "mission.worktree",
+  "mission.git",
   "access.request",
   "access.reduce",
   "access.allow",
@@ -4090,6 +4179,7 @@ export interface MachineReplies {
   "git.sync": { repos: GitSyncRepo[] };
   /** `remove` answers `{ removed }` (`false`: the folder was already gone). */
   "mission.worktree": Partial<MissionWorktreeEnsured> & { removed?: boolean };
+  "mission.git": { changes?: MissionGitChanges; diff?: MissionGitDiff };
   "access.request": { requestId: string; status: "pending" | "granted" };
   "access.reduce": { access: RunnerAccess };
   "access.allow": { access: RunnerAccess };
@@ -4275,6 +4365,8 @@ export type MachineErrorCode =
    * whose top level is outside the agent's folder is `outside_workspace`.
    */
   | "not_git"
+  /** Protocol 88: what `mission.git` was asked to act on changed since it was read. Read it again. */
+  | "stale"
   /**
    * The agent's browser isn't open (never opened, idle shutdown, Stop): a
    * stream can't start until a command opens it. Older runners say
@@ -4641,6 +4733,47 @@ export function parseMissionWorktreeEnsured(data: unknown): MissionWorktreeEnsur
           .slice(0, 100)
           .map((p) => p.slice(0, 300))
       : [],
+  };
+}
+
+/** Protocol 88: a `mission.git` answer's changes, checked (null when they aren't). */
+export function parseMissionGitChanges(data: unknown): MissionGitChanges | null {
+  const c = isObject(data) ? data.changes : undefined;
+  if (!isObject(c) || !isString(c.branch) || !isSha(c.head) || !Array.isArray(c.files) || !Array.isArray(c.commits)) {
+    return null;
+  }
+  const count = (v: unknown) => (typeof v === "number" && Number.isInteger(v) && v >= 0 ? v : null);
+  return {
+    branch: c.branch.slice(0, 200),
+    head: c.head,
+    repo: isGitRepoName(c.repo) ? c.repo : null,
+    files: c.files.slice(0, MISSION_GIT_LIMITS.files).flatMap((f): MissionGitFile[] => {
+      if (!isObject(f) || !isString(f.path) || !f.path) return [];
+      const status = (["A", "M", "D", "R"] as const).find((s) => s === f.status) ?? "M";
+      return [
+        {
+          path: f.path.slice(0, 1000),
+          ...(isString(f.from) && f.from ? { from: f.from.slice(0, 1000) } : {}),
+          status,
+          additions: count(f.additions),
+          deletions: count(f.deletions),
+          loose: f.loose === true,
+        },
+      ];
+    }),
+    more: c.more === true,
+    commits: c.commits.slice(0, MISSION_GIT_LIMITS.commits).flatMap((k): MissionGitCommit[] =>
+      isObject(k) && isSha(k.sha)
+        ? [
+            {
+              sha: k.sha,
+              subject: isString(k.subject) ? k.subject.slice(0, 300) : "",
+              author: isString(k.author) ? k.author.slice(0, 200) : "",
+              at: isString(k.at) && !Number.isNaN(Date.parse(k.at)) ? k.at : new Date(0).toISOString(),
+            },
+          ]
+        : [],
+    ),
   };
 }
 

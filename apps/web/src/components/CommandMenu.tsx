@@ -9,7 +9,7 @@ import { settingsSectionNameKey } from "@dougbot/client/lib/personal-view";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { portalHere } from "@dougbot/client/lib/sidebar-items";
-import { labShape, showsAdvanced } from "@dougbot/client/lib/simple-mode";
+import { devModeOn, labShape, showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import { Avatar, CommandPalette, Icon, type PaletteItem } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
@@ -155,6 +155,9 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
         : []),
       ...(homeWidgetsOn && toolAllowed("widgets")
         ? [{ key: "widgets", to: "/org/$orgId/widgets", icon: "grid" as const, label: t("widgets.tab") }]
+        : []),
+      ...(devModeOn(org)
+        ? [{ key: "dev", to: "/org/$orgId/dev", icon: "code" as const, label: t("devArea.title") }]
         : []),
       ...(toolAllowed("routines")
         ? [{ key: "routines", to: "/org/$orgId/routines", icon: "routines" as const, label: t("shell.routines") }]
