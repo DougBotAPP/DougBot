@@ -67,6 +67,7 @@ import { inPlaceClick } from "@/lib/navigate";
 import { useToast } from "@/lib/toast";
 import { useLiveSlice, useLiveStore } from "@/realtime/context";
 import { AgentAvatar } from "./AgentAvatar";
+import { AnswerField } from "./AnswerField";
 import { useOpenAgentPanel } from "./agent-panel-context";
 import { SiteIcon } from "./browser/SiteIcon";
 import { useOrg } from "./org-context";
@@ -521,7 +522,6 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
   const [writing, setWriting] = useState(false);
   const [text, setText] = useState("");
   const limit = useTextLimit(MAX_MESSAGE_LENGTH, "choices.tooLongFix");
-  const tooLong = overLimit(text, limit);
   const reopen = useRef<HTMLButtonElement>(null);
   // Refused because it ended (someone answered, its run stopped): the card closes here, even if no event came.
   const [ended, setEnded] = useState(false);
@@ -592,8 +592,15 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
   // last line, opening a field to write one. For someone else, it says who it waits for and nothing else.
   const mine = !done && questionWaitsOn(current, me.user.id);
   const choices = current.choices ?? [];
-  const send = () => {
-    if (text.trim() && !tooLong && !busy) answer.mutate({ text: text.trim() });
+  const send = (words: string) => {
+    if (words && !overLimit(words, limit) && !busy) answer.mutate({ text: words });
+  };
+  const closeWriting = () => {
+    setWriting(false);
+    setText("");
+    setError(null);
+    // The button leaves with the field: focus goes back to the one that opened it.
+    requestAnimationFrame(() => reopen.current?.focus());
   };
   const pick = (choice: string | undefined) => {
     if (choice !== undefined && !busy) answer.mutate({ choice });
@@ -607,21 +614,15 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
   ) : null;
   const field = writing && (
     <div className="rq__field">
-      <Textarea
-        rows={2}
-        autoGrow
-        autoFocus
+      <AnswerField
+        channelId={question.channelId}
         value={text}
+        onChange={setText}
         limit={limit}
-        placeholder={t("question.placeholder")}
-        aria-label={t("question.placeholder")}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            send();
-          }
-        }}
+        disabled={busy && !(answer.isPending && "text" in answer.variables)}
+        sending={answer.isPending && "text" in answer.variables}
+        onSend={send}
+        onCancel={closeWriting}
       />
     </div>
   );
@@ -649,15 +650,6 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
           field,
           reopen,
           onOpen: () => setWriting(true),
-          onSend: send,
-          canSend: Boolean(text.trim()) && !tooLong && !busy,
-          sending: answer.isPending && "text" in answer.variables,
-          onCancel: () => {
-            setWriting(false);
-            setText("");
-            setError(null);
-            requestAnimationFrame(() => reopen.current?.focus());
-          },
         }}
       />
     );
@@ -695,35 +687,7 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
       }
       actions={
         mine &&
-        (writing ? (
-          <>
-            <Button
-              type="submit"
-              variant="primary"
-              size="sm"
-              disabled={
-                !text.trim() || tooLong || skip.isPending || (answer.isPending && !("text" in answer.variables))
-              }
-              loading={answer.isPending && "text" in answer.variables}
-            >
-              {t("channel.send")}
-            </Button>
-            <Button
-              variant="ghost"
-              size="sm"
-              disabled={busy}
-              onClick={() => {
-                setWriting(false);
-                setText("");
-                setError(null);
-                // The button leaves with the field: focus goes back to the one that opened it.
-                requestAnimationFrame(() => reopen.current?.focus());
-              }}
-            >
-              {t("common.cancel")}
-            </Button>
-          </>
-        ) : choices.length > 1 ? (
+        (writing ? undefined : choices.length > 1 ? (
           <RequestKeys count={choices.length} />
         ) : choices.length === 0 ? (
           <Button ref={reopen} variant="primary" size="sm" onClick={() => setWriting(true)}>
@@ -739,22 +703,17 @@ export function QuestionCard({ question }: { question: AgentQuestion }) {
         )
       }
       what={current.text}
-      onSubmit={writing ? send : undefined}
       locked={busy}
     />
   );
 }
 
-/** The calm card's own answer in words: the row that opens the field, the field, and its send and cancel. */
+/** The calm card's own answer in words: the row that opens the field, and the field. */
 type CalmWrite = {
   open: boolean;
   field: ReactNode;
   reopen: RefObject<HTMLButtonElement | null>;
   onOpen: () => void;
-  onSend: () => void;
-  canSend: boolean;
-  sending: boolean;
-  onCancel: () => void;
 };
 
 /**
@@ -869,23 +828,7 @@ function CalmQuestion({
           </ul>
         )}
         {write.open ? (
-          <form
-            className="q-card__write"
-            onSubmit={(e) => {
-              e.preventDefault();
-              write.onSend();
-            }}
-          >
-            {write.field}
-            <div className="q-card__write-actions">
-              <Button type="submit" variant="primary" size="sm" disabled={!write.canSend} loading={write.sending}>
-                {t("channel.send")}
-              </Button>
-              <Button variant="ghost" size="sm" disabled={busy} onClick={write.onCancel}>
-                {t("common.cancel")}
-              </Button>
-            </div>
-          </form>
+          <div className="q-card__write">{write.field}</div>
         ) : (
           <button
             ref={write.reopen}

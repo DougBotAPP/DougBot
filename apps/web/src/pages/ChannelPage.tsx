@@ -293,7 +293,6 @@ import {
   PixelSpinner,
   SavedNote,
   Spinner,
-  type VoiceNotice,
   type VoiceTake,
 } from "@dougbot/ui";
 import { answerRefs, withoutStrayDirectives } from "@dougbot/ui/answer/cards";
@@ -499,7 +498,6 @@ import {
 } from "@/components/WorkingLine";
 import { WhatsAppMark } from "@/components/whatsapp/WhatsAppMark";
 import { requestHeaderSearch } from "@/hooks/header-search-context";
-import { useAskApp } from "@/hooks/useAskApp";
 import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { readDraftAttachments, useComposerDraft, writeDraftAttachments } from "@/hooks/useComposerDraft";
 import { useDictation } from "@/hooks/useDictation";
@@ -510,6 +508,7 @@ import { useMentionSearch } from "@/hooks/useMentionSearch";
 import { usePrefersReducedMotion } from "@/hooks/usePrefersReducedMotion";
 import { useAgentLines } from "@/hooks/usePresence";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
+import { useVoiceNotice } from "@/hooks/useVoiceNotice";
 import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { TYPED_VALUES } from "@/i18n";
 import { afterBoot, useQuietAfter } from "@/lib/after-boot";
@@ -518,7 +517,7 @@ import { dropPendingAnnotatedPage, usePendingAnnotatedPage } from "@/lib/annotat
 import { takeTypeAhead } from "@/lib/arrival-typing";
 import { onChannelDetails, takeChannelDetails } from "@/lib/channel-details";
 import { copyText, selectingIn } from "@/lib/context-menu";
-import { desktopPlatform, thisMac, useDocumentTitle } from "@/lib/desktop";
+import { useDocumentTitle } from "@/lib/desktop";
 import { dropBesidePage, inExtension, useExtensionPage } from "@/lib/extension";
 import { holdOnScreen } from "@/lib/island";
 import { composes, typingInField } from "@/lib/keys";
@@ -1513,7 +1512,6 @@ function ChannelView({
       .map((a) => a.id);
 
   const toast = useToast();
-  const askApp = useAskApp();
   const qc = useQueryClient();
   const post = usePostMessage(org.id, channel.id, {
     me: { id: me.user.id },
@@ -3530,6 +3528,7 @@ function ChannelView({
       .finally(() => clearInterval(uploading));
     if (sentFiles.length > 0) dropFiles((f) => !sentFiles.includes(f));
   };
+  const voiceNotice = useVoiceNotice();
   const voice: ComposerVoice | undefined =
     voiceOn && !chrome?.locked && !missionReply
       ? {
@@ -3543,19 +3542,7 @@ function ChannelView({
           // message comes); the throttle makes it one frame every 3 s, and holds the upload's while they write.
           onRecording: () => sendTyping(undefined, "voice"),
           onTake: (take) => sendTake(take),
-          onNotice: (notice: VoiceNotice) => {
-            if (notice === "blocked") {
-              // In the Mac app the way out opens right there: System Settings on the microphone's list.
-              if (desktopPlatform() === "mac")
-                toast.show(t("voice.blockedMac"), "error", {
-                  label: t("voice.openMacSettings"),
-                  run: () => askApp(() => thisMac.openMicrophoneSettings()),
-                });
-              else toast.show(t("voice.blockedWeb"), "error");
-            } else {
-              toast.show(t(`voice.${notice}`), notice === "deleted" ? undefined : "error");
-            }
-          },
+          onNotice: voiceNotice,
           labels: { ...voiceLabels(t), review: t("voiceReview.open") },
           onReview: (take) => setReviewTake(take),
         }

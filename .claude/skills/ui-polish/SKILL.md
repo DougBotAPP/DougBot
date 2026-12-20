@@ -295,6 +295,11 @@ The window's own buttons (19 December 2026)
     `--titlebar-h`, and a page outside a workspace adds `--desktop-strip-h` over its head.
     `apps/web/test/ui-sweep-css.test.ts` holds it. Look at it with `data-desktop="mac"` and `"windows"` at 1024 and 720.
 
+An answer in words (20 December 2026)
+89. Where an agent's card takes an answer in the person's own words, the field is `AnswerField` (phone `AnswerForm`):
+    ⌘/Ctrl+Enter sends and the keys show, the microphone stands at the row's end, and sending while it records sends
+    what was said. Never a bare textarea with buttons of its own. `apps/web/test/answer-field.test.tsx` holds it.
+
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
     (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words
