@@ -7,6 +7,7 @@ import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useOrg } from "@/components/org-context";
 import { useWorkspaceGroups } from "@/hooks/useWorkspaceGroups";
+import { DougCentralSwitchRow } from "./doug-central/SwitchEntry";
 import { openElsewhere, useWorkspaceLook } from "./WorkspaceSwitcher";
 
 /** Popover menu and workspace list, loaded lazily on first click of the workspace pill. */
@@ -58,6 +59,8 @@ function WorkspaceSwitcherList({ onDone }: { onDone: () => void }) {
       }));
   return (
     <div className="vd-wsmenu__in">
+      {/* Doug Central first, over every workspace (docs/adr/doug-0212-doug-central.md, addendum 2026-12-18). */}
+      <DougCentralSwitchRow me={me} onDone={onDone} />
       <div className="vd-wsmenu__head">
         <b>{t("places.workspaces.title")}</b>
         <span>{rows.length}</span>

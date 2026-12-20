@@ -1,4 +1,6 @@
 import type { ChatPrefs } from "../lib/chat-look";
+import type { DougCentralDay, DougCentralTaskRef } from "../lib/doug-central-day";
+import type { CentralCouncil, CouncilBoard } from "../lib/doug-council";
 import { humanCheckHeaders } from "../lib/human-check";
 import { withoutTrailingSlashes } from "../lib/server";
 import { getRealtimeSeedHooks } from "../realtime/seed-hooks";
@@ -447,6 +449,20 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
     cliMcps: lazyNamespace(loadFeatures, "cliMcps"),
     media: lazyNamespace(loadFeatures, "media"),
     wallet: lazyNamespace(loadFeatures, "wallet"),
+    dougCentral: lazyNamespace(loadFeatures, "dougCentral", {
+      audioUrl: (orgId) => `${base}/api/app/doug-central/briefing/${enc(orgId)}/audio`,
+    }),
+    dougCouncil: {
+      read: () => request<CouncilBoard>("/api/app/doug-central/councils"),
+      start: (input) => request<CentralCouncil>("/api/app/doug-central/councils", { json: input }),
+      cancel: (id) =>
+        request<CentralCouncil>(`/api/app/doug-central/councils/${enc(id)}/cancel`, { method: "POST", json: {} }),
+    },
+    dougCentralDay: {
+      read: (from, to) => request<DougCentralDay>("/api/app/doug-central/day", { query: { from, to } }),
+      completeTask: ({ orgId, id }) =>
+        request<DougCentralTaskRef>("/api/app/doug-central/tasks/complete", { json: { orgId, id } }),
+    },
     aiGovernance: lazyNamespace(loadFeatures, "aiGovernance"),
     portal: lazyNamespace(loadFeatures, "portal", {
       pictureUrl: (orgId, fileId) => `${base}${org(orgId)}/portal/pictures/${enc(fileId)}`,

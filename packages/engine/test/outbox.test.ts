@@ -511,35 +511,33 @@ test("createOutboxPump: long jobs hold at most the slots quick jobs keep for the
   expect((await rows()).every((r) => r.status === "done")).toBe(true);
 });
 
-test("createOutboxPump: routines hold at most half of the long slots; a person's run and quick jobs find theirs", async () => {
-  let release: () => void = () => {};
-  const held = new Promise<void>((r) => {
-    release = r;
-  });
-  const pump = createOutboxPump(
-    db,
-    { "routine.run": () => held, "agent_run.execute": () => held, "message.posted": () => held },
-    { workerId: "w", maxInFlight: 6, quickSlots: 2 },
-  );
-  for (let i = 0; i < 5; i++) await enqueue(db, job("routine.run"));
-  expect(await pump.pump()).toBe(2);
-  expect(await pump.pump()).toBe(0);
-  for (let i = 0; i < 3; i++) await enqueue(db, job("agent_run.execute"));
-  expect(await pump.pump()).toBe(2);
-  for (let i = 0; i < 3; i++) await enqueue(db, job("message.posted"));
-  expect(await pump.pump()).toBe(2);
-  const running = (await rows()).filter((r) => r.status === "processing").map((r) => r.kind);
-  expect(running.sort()).toEqual([
-    "agent_run.execute",
-    "agent_run.execute",
-    "message.posted",
-    "message.posted",
-    "routine.run",
-    "routine.run",
-  ]);
-  release();
-  await pump.idle();
-});
+test.each(["routine.run", "doug_council.run"])(
+  "createOutboxPump: %s holds at most half of the long slots, leaving room for a person's run and quick jobs",
+  async (kind) => {
+    let release: () => void = () => {};
+    const held = new Promise<void>((r) => {
+      release = r;
+    });
+    const pump = createOutboxPump(
+      db,
+      { [kind]: () => held, "agent_run.execute": () => held, "message.posted": () => held },
+      { workerId: "w", maxInFlight: 6, quickSlots: 2 },
+    );
+    for (let i = 0; i < 5; i++) await enqueue(db, job(kind));
+    expect(await pump.pump()).toBe(2);
+    expect(await pump.pump()).toBe(0);
+    for (let i = 0; i < 3; i++) await enqueue(db, job("agent_run.execute"));
+    expect(await pump.pump()).toBe(2);
+    for (let i = 0; i < 3; i++) await enqueue(db, job("message.posted"));
+    expect(await pump.pump()).toBe(2);
+    const running = (await rows()).filter((r) => r.status === "processing").map((r) => r.kind);
+    expect(running.sort()).toEqual(
+      ["agent_run.execute", "agent_run.execute", "message.posted", "message.posted", kind, kind].sort(),
+    );
+    release();
+    await pump.idle();
+  },
+);
 
 test("createOutboxPump under load: 400 routines and 60 agent runs, quick jobs still go at once, every lane within its cap", async () => {
   const live = { all: 0, long: 0, background: 0, runs: 0 };

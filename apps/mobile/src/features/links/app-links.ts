@@ -1,5 +1,6 @@
 import type { ApiClient, MessageCard } from "@dougbot/client";
 import { messagePath } from "@dougbot/client/lib/message-links";
+import { CENTRAL_PATH, centralFromUrl } from "../doug-central/logic";
 import { isClientSlug, isPortalId } from "../portal/model";
 import { isSafeId } from "../shared/logic";
 import { chatHref, notificationHref } from "./logic";
@@ -214,6 +215,8 @@ export function appLinkFromUrl(url: string): AppLink {
   const path = match[1] || "/";
   const query = match[2] ?? "";
   if (OWN_PATHS.test(path)) return { href: query ? `${path}?${query}` : path };
+  // Doug Central is the account's, not a workspace's: its own screen (docs/adr/doug-0212-doug-central.md).
+  if (/^\/central\/?$/.test(path)) return { href: centralFromUrl(query ? `${path}?${query}` : path) ?? CENTRAL_PATH };
   const q = queryOf(query);
   if (/^\/onboarding\/?$/.test(path)) return { href: q.account === "delete" ? "/account-delete" : "/" };
   const web = { web: query ? `${path}?${query}` : path };

@@ -1160,6 +1160,7 @@ export const desktopPtBR = {
     goTasks: "Tarefas",
     goWiki: "Wiki",
     goDrive: "Drive",
+    goDougCentral: "Doug Central",
     window: "Janela",
     minimize: "Minimizar",
     zoom: "Zoom",

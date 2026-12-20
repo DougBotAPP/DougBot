@@ -1,5 +1,6 @@
 import { Platform } from "react-native";
 import { openOwnPage } from "@/features/ai/parts";
+import { centralFromUrl } from "@/features/doug-central/logic";
 import { appLinkFromUrl } from "@/features/links/app-links";
 import { rememberLink } from "@/features/links/pending";
 import { SHARE_ROUTE } from "@/features/share/inbox";
@@ -12,7 +13,7 @@ import { pressTalk, talkHref } from "@/features/shortcuts/pending";
  * `agenteschat://` from an older server), before expo-router reads it: the website's address becomes the app's
  * screen (`appLinkFromUrl`), and a page the app has no screen for opens in the browser, the app staying where it was
  * (on its start at launch). What another app shared
- * through the system's share sheet opens "Compartilhar com…". `dougbot://talk` is "Falar com o agente"
+ * through the system's share sheet opens "Compartilhar com…"; a link to Doug Central opens it (`centralFromUrl`). `dougbot://talk` is "Falar com o agente"
  * (docs/adr/doug-0126-talk-from-the-button.md): any site can open that link, so only one with a proof made on this
  * phone starts by itself; any other opens the same screen waiting for a tap.
  */
@@ -27,6 +28,13 @@ export function redirectSystemPath({ path, initial }: { path: string; initial: b
       // Android hands a button's old link over again when the app opens from its recents: its proof is spent.
       if (Platform.OS === "android" && initial && talk.proof !== null && !proved) return "/";
       return talkHref(pressTalk(talk.ask, proved));
+    }
+    // Doug Central (`dougbot://central?ws=…`, the website's `/central`): its screen, `ws` only when it is an id
+    // (docs/adr/doug-0212-doug-central.md); signed out, after the sign-in.
+    const central = centralFromUrl(path);
+    if (central) {
+      rememberLink(central);
+      return central;
     }
     const link = appLinkFromUrl(path);
     if (!link) return path;

@@ -3431,6 +3431,23 @@ export const EXTRA_COLUMNS = [
     "created_at" timestamp with time zone NOT NULL DEFAULT now(),
     "updated_at" timestamp with time zone NOT NULL DEFAULT now()
   )`,
+  // Doug Central's choices, the person's own across their workspaces (docs/adr/doug-0212-doug-central.md).
+  `ALTER TABLE "users" ADD COLUMN IF NOT EXISTS "doug_central" jsonb NOT NULL DEFAULT '{}'::jsonb`,
+  `CREATE TABLE IF NOT EXISTS "doug_councils" (
+    "id" uuid PRIMARY KEY,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE CASCADE,
+    "user_id" text NOT NULL REFERENCES "users"("id") ON DELETE CASCADE,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "status" text NOT NULL,
+    "question" text NOT NULL,
+    "share_opinions" boolean NOT NULL,
+    "members" jsonb NOT NULL,
+    "agreement" text,
+    "disagreement" text,
+    "conclusion" text
+  )`,
+  `CREATE INDEX IF NOT EXISTS "doug_councils_history" ON "doug_councils" ("user_id", "created_at")`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "doug_councils_active" ON "doug_councils" ("user_id") WHERE "status" IN ('queued','running')`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

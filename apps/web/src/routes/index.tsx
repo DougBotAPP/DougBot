@@ -1,4 +1,5 @@
 import { authConfigQuery, meQuery } from "@dougbot/client/boot";
+import { startsInDougCentral } from "@dougbot/client/lib/doug-central-view";
 import { createFileRoute, redirect } from "@tanstack/react-router";
 import { landingIn, showsCompanyRequests } from "@/app/guards";
 import { inDesktopApp } from "@/lib/desktop-env";
@@ -14,6 +15,7 @@ import { CompaniesPage } from "@/pages/CompaniesPage";
  * on to Settings › AI accounts, where the server's owner finds Jev's key, after signing in if need be. `?open=password`
  * (the desktop app's "Add a password") opens the add-a-password dialog in the workspace (`?account=password`).
  * `?open=devices` (the desktop app's expired pair link) goes on to Settings › Devices, where a new link is made.
+ * With Doug Central on and chosen to open the app, `/central` instead of a workspace.
  */
 export const Route = createFileRoute("/")({
   validateSearch: (search: Record<string, unknown>): { open?: "jev" | "password" | "devices" } =>
@@ -44,6 +46,8 @@ export const Route = createFileRoute("/")({
     if (search.open === "password") {
       throw redirect({ to: "/org/$orgId", params: { orgId: landing.orgId }, search: { account: "password" } as never });
     }
+    // Whoever chose to open the app in Doug Central lands there (docs/adr/doug-0212-doug-central.md §8).
+    if (startsInDougCentral(me)) throw redirect({ to: "/central" });
     if (!preload) showWorkspace(null);
     throw redirect({ to: "/org/$orgId", params: { orgId: landing.orgId } });
   },

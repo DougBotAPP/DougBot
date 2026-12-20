@@ -25,6 +25,9 @@ import type { AiGovernanceApi } from "../lib/ai-governance-types";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { WorkKind } from "../lib/copy-craft";
 import type { ApprovedDelivery } from "../lib/delivery-kit";
+import type { DougCentralApi } from "../lib/doug-central";
+import type { DougCentralDayApi } from "../lib/doug-central-day";
+import type { DougCouncilApi } from "../lib/doug-council";
 import type { OnboardingStepId } from "../lib/onboarding";
 import type { PageAnnotation, PageRef, PageViewport } from "../lib/page-ref";
 import type { LegacyPrefsPatch, LodiPrefs, LodiPrefsPatch } from "../lib/right-hand-prefs";
@@ -2599,6 +2602,13 @@ export interface ApiClient {
    * history. 404 `wallet.off` on a server without a wallet (`AuthConfig.wallet` null).
    */
   wallet?: WalletApi;
+  /**
+   * Doug Central (docs/adr/doug-0212-doug-central.md): every workspace of the person's, through each one's Doug.
+   * Optional: a client built before it has none; an older server answers 404.
+   */
+  dougCentral?: DougCentralApi;
+  dougCouncil?: DougCouncilApi;
+  dougCentralDay?: DougCentralDayApi;
   /** AI governance (docs/adr/doug-0152-auditable-ai-governance.md, part 2): inventory, reviews and incidents. */
   aiGovernance?: AiGovernanceApi;
   portal?: {

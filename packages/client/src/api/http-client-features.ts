@@ -1,3 +1,4 @@
+import type { DougColor } from "@dougbot/ui/brand/doug-colors";
 import { createCalibrationApi } from "../calibration/api";
 import { createCliMcpsApi } from "../cli-mcps/api";
 import type {
@@ -31,6 +32,15 @@ import type {
   AiSystemSummary,
 } from "../lib/ai-governance-types";
 import type { ApprovedDelivery } from "../lib/delivery-kit";
+import type {
+  DougCentralActivity,
+  DougCentralBriefing,
+  DougCentralDecisionKind,
+  DougCentralOverview,
+  DougCentralPrefs,
+  DougCentralRoute,
+  DougCentralSendResult,
+} from "../lib/doug-central";
 import { humanCheckHeaders } from "../lib/human-check";
 import type { OnboardingStepId } from "../lib/onboarding";
 import { lodiPrefsOf } from "../lib/right-hand-prefs";
@@ -2637,6 +2647,35 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         }),
       topupStatus: (orgId, id) =>
         request<{ topup: MediaTopup; balance: number }>(`${org(orgId)}/media/topups/${enc(id)}`),
+    },
+    dougCentral: {
+      overview: () => request<DougCentralOverview>("/api/app/doug-central"),
+      activity: () => request<DougCentralActivity>("/api/app/doug-central/activity"),
+      briefing: () => request<DougCentralBriefing>("/api/app/doug-central/briefing"),
+      audioUrl: (orgId) => `${base}/api/app/doug-central/briefing/${enc(orgId)}/audio`,
+      route: (text) => request<DougCentralRoute>("/api/app/doug-central/route", { json: { text } }),
+      dispatch: async (input) =>
+        (await request<{ results: DougCentralSendResult[] }>("/api/app/doug-central/dispatch", { json: input }))
+          .results,
+      decide: (input) =>
+        request<{ orgId: string; kind: DougCentralDecisionKind; targetId: string; status: string }>(
+          "/api/app/doug-central/decisions/decide",
+          { json: input },
+        ),
+      delegate: async (input) =>
+        (
+          await request<{ results: DougCentralSendResult[] }>("/api/app/doug-central/decisions/delegate", {
+            json: input,
+          })
+        ).results,
+      setPrefs: (patch) => request<DougCentralPrefs>("/api/app/doug-central/prefs", { method: "PUT", json: patch }),
+      setColor: (orgId, color) =>
+        color
+          ? request<{ color: DougColor | null }>(`/api/app/doug-central/colors/${enc(orgId)}`, {
+              method: "PUT",
+              json: { color },
+            })
+          : request<{ color: DougColor | null }>(`/api/app/doug-central/colors/${enc(orgId)}`, { method: "DELETE" }),
     },
     wallet: {
       view: (orgId) => request<WalletView>(`${org(orgId)}/wallet`),

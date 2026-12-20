@@ -98,6 +98,7 @@ export type ClaimedJob = OutboxJob & { long: boolean; background: boolean };
  * indexing, push, email) never waits behind them. Every other kind is quick. Background work is long too.
  */
 export const LONG_JOB_KINDS = [
+  "doug_council.run",
   "agent_run.execute",
   "routine.run",
   "autonomy.later",
@@ -130,8 +131,8 @@ export const LONG_JOB_KINDS = [
 
 const longJobSql = inArray(outbox.kind, LONG_JOB_KINDS);
 const LONG_KINDS = new Set(LONG_JOB_KINDS);
-/** The only kinds `backgroundJobSql` can take (both long). */
-const BACKGROUND_KINDS = new Set(["routine.run", "agent_run.execute"]);
+/** The only kinds `backgroundJobSql` can take (all long). */
+const BACKGROUND_KINDS = new Set(["routine.run", "agent_run.execute", "doug_council.run"]);
 
 /**
  * Kinds only a process serving the app runs (`SERVER_ROLE=all`), never a worker: a push waits while its person has the
@@ -151,11 +152,11 @@ const runOfJob = payloadId("runId");
 /**
  * Background work (ADR 0053 §10): a routine firing (`routine.run`), or the execution of a routine's
  * background run (`agent_run.execute` of a run with `agent_runs.background`). A person's message never
- * waits behind it: it holds at most half of a worker's long slots. Both kinds are in `LONG_JOB_KINDS`.
+ * waits behind it: it holds at most half of a worker's long slots. Councils share that limit. All are in `LONG_JOB_KINDS`.
  * A widget's test before it is made (a draft, ADR 0135 §16) isn't: its creator watches the preview build, so its
  * routine's firing and its run take a person's slots.
  */
-const backgroundJobSql = sql`((${outbox.kind} = 'routine.run' and not exists (
+const backgroundJobSql = sql`(${outbox.kind} = 'doug_council.run' or (${outbox.kind} = 'routine.run' and not exists (
     select 1 from ${schema.routineRuns} rr join ${schema.dashboardWidgets} w on w.routine_id = rr.routine_id and w.draft
     where rr.id = ${payloadId("routineRunId")}))
   or (${outbox.kind} = 'agent_run.execute' and exists (
