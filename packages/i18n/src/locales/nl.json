@@ -17667,6 +17667,11 @@
         "2": "Afbeeldingen, video's, stemmen en marketingmateriaal maken",
         "ask": "Alles wat credits kost, vraagt eerst om je goedkeuring"
       },
+      "elevenlabs": {
+        "1": "Stemmen, agents en hun gesprekken bekijken",
+        "2": "Spraak maken en spraakagents instellen",
+        "ask": "Een agent verwijderen vraagt altijd om je goedkeuring"
+      },
       "semrush": {
         "1": "Zoekwoorden, domeinen en backlinks onderzoeken"
       },
@@ -17937,6 +17942,7 @@
       "millionsend": "E-mailcampagnes, lijsten en contacten.",
       "frameio": "Bestanden, versies, reacties en reviewlinks.",
       "zimstudio": "Afbeeldingen, video's, stemmen en marketingmateriaal, betaald met Zim Studio-credits.",
+      "elevenlabs": "Stemmen, spraak en spraakagents, betaald met ElevenLabs-credits.",
       "semrush": "Data over zoekwoorden, domeinen en backlinks.",
       "ahrefs": "Data over zoekwoorden, backlinks en sites.",
       "wix": "Sites, CMS, winkels en boekingen.",

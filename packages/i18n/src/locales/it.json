@@ -18171,6 +18171,11 @@
         "2": "Creare immagini, video, voci e contenuti di marketing",
         "ask": "Tutto ciò che consuma crediti chiede prima la tua approvazione"
       },
+      "elevenlabs": {
+        "1": "Vedere le voci, gli agenti e le loro conversazioni",
+        "2": "Generare parlato e configurare agenti vocali",
+        "ask": "Eliminare un agente chiede sempre la tua approvazione"
+      },
       "semrush": {
         "1": "Analizzare parole chiave, domini e backlink"
       },
@@ -18446,6 +18451,7 @@
       "millionsend": "Campagne email, liste e contatti.",
       "frameio": "File, versioni, commenti e link di revisione.",
       "zimstudio": "Immagini, video, voci e contenuti di marketing, pagati con i crediti di Zim Studio.",
+      "elevenlabs": "Voci, parlato e agenti vocali, pagati con i crediti di ElevenLabs.",
       "semrush": "Dati su parole chiave, domini e backlink.",
       "ahrefs": "Dati su parole chiave, backlink e siti.",
       "wix": "Siti, CMS, negozi e prenotazioni.",

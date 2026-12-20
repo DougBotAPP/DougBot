@@ -18709,6 +18709,11 @@
         "2": "Twórz obrazy, filmy, głosy i materiały marketingowe",
         "ask": "Wszystko, co zużywa kredyty, najpierw prosi o Twoją zgodę"
       },
+      "elevenlabs": {
+        "1": "Zobacz głosy, agentów i ich rozmowy",
+        "2": "Generuj mowę i konfiguruj agentów głosowych",
+        "ask": "Usunięcie agenta zawsze prosi o Twoją zgodę"
+      },
       "semrush": {
         "1": "Analiza słów kluczowych, domen i linków zwrotnych"
       },
@@ -18989,6 +18994,7 @@
       "millionsend": "Kampanie e-mailowe, listy i kontakty.",
       "frameio": "Pliki, wersje, komentarze i linki do recenzji.",
       "zimstudio": "Obrazy, filmy, głosy i materiały marketingowe opłacane kredytami Zim Studio.",
+      "elevenlabs": "Głosy, mowa i agenci głosowi opłacani kredytami ElevenLabs.",
       "semrush": "Dane o słowach kluczowych, domenach i linkach zwrotnych.",
       "ahrefs": "Dane o słowach kluczowych, linkach zwrotnych i witrynach.",
       "wix": "Witryny, CMS, sklepy i rezerwacje.",

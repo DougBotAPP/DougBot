@@ -17514,6 +17514,11 @@
         "2": "Görsel, video, ses ve pazarlama içeriği üret",
         "ask": "Kredi harcayan her şey önce onayını ister"
       },
+      "elevenlabs": {
+        "1": "Sesleri, ajanları ve konuşmalarını gör",
+        "2": "Konuşma üret ve sesli ajanları ayarla",
+        "ask": "Bir ajanı silmek her zaman onayını ister"
+      },
       "semrush": {
         "1": "Anahtar kelime, alan adı ve geri bağlantı araştırır"
       },
@@ -17784,6 +17789,7 @@
       "millionsend": "E-posta kampanyaları, listeler ve kişiler.",
       "frameio": "Dosyalar, sürümler, yorumlar ve inceleme bağlantıları.",
       "zimstudio": "Zim Studio kredisiyle ödenen görseller, videolar, sesler ve pazarlama içerikleri.",
+      "elevenlabs": "ElevenLabs kredisiyle ödenen sesler, konuşma ve sesli ajanlar.",
       "semrush": "Anahtar kelime, alan adı ve geri bağlantı verileri.",
       "ahrefs": "Anahtar kelime, geri bağlantı ve site verileri.",
       "wix": "Siteler, CMS, mağazalar ve rezervasyonlar.",

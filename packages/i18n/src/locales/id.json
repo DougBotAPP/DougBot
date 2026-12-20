@@ -17072,6 +17072,11 @@
         "2": "Buat gambar, video, suara, dan materi pemasaran",
         "ask": "Semua yang memakai kredit selalu minta persetujuanmu dulu"
       },
+      "elevenlabs": {
+        "1": "Lihat suara, agen, dan percakapannya",
+        "2": "Buat ucapan dan atur agen suara",
+        "ask": "Menghapus agen selalu minta persetujuanmu"
+      },
       "semrush": {
         "1": "Meriset kata kunci, domain, dan backlink"
       },
@@ -17337,6 +17342,7 @@
       "millionsend": "Kampanye email, daftar, dan kontak.",
       "frameio": "File, versi, komentar, dan tautan review.",
       "zimstudio": "Gambar, video, suara, dan materi pemasaran, dibayar dengan kredit Zim Studio.",
+      "elevenlabs": "Suara, ucapan, dan agen suara, dibayar dengan kredit ElevenLabs.",
       "semrush": "Data kata kunci, domain, dan backlink.",
       "ahrefs": "Data kata kunci, backlink, dan situs.",
       "wix": "Situs, CMS, toko, dan pemesanan.",

@@ -42066,6 +42066,15 @@
   "connectors.can.zimstudio.ask": {
     "value": "Anything that spends credits asks for your approval first"
   },
+  "connectors.can.elevenlabs.1": {
+    "value": "See voices, agents and their conversations"
+  },
+  "connectors.can.elevenlabs.2": {
+    "value": "Make speech and set up voice agents"
+  },
+  "connectors.can.elevenlabs.ask": {
+    "value": "Deleting an agent always asks for your approval"
+  },
   "connectors.can.semrush.1": {
     "value": "Research keywords, domains and backlinks"
   },
@@ -42668,6 +42677,9 @@
   },
   "connectors.descriptions.zimstudio": {
     "value": "Images, videos, voices and marketing pieces, paid in Zim Studio credits."
+  },
+  "connectors.descriptions.elevenlabs": {
+    "value": "Voices, speech and voice agents, paid in ElevenLabs credits."
   },
   "connectors.descriptions.semrush": {
     "value": "Keyword, domain and backlink data."

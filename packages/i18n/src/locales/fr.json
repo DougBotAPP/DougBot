@@ -18157,6 +18157,11 @@
         "2": "Créer des images, des vidéos, des voix et des contenus marketing",
         "ask": "Tout ce qui dépense des crédits demande d'abord votre accord"
       },
+      "elevenlabs": {
+        "1": "Voir les voix, les agents et leurs conversations",
+        "2": "Générer de la parole et configurer des agents vocaux",
+        "ask": "Supprimer un agent demande toujours votre accord"
+      },
       "semrush": {
         "1": "Rechercher des mots-clés, domaines et backlinks"
       },
@@ -18432,6 +18437,7 @@
       "millionsend": "Campagnes e-mail, listes et contacts.",
       "frameio": "Fichiers, versions, commentaires et liens de relecture.",
       "zimstudio": "Images, vidéos, voix et contenus marketing, payés en crédits Zim Studio.",
+      "elevenlabs": "Voix, parole et agents vocaux, payés en crédits ElevenLabs.",
       "semrush": "Données sur les mots-clés, domaines et backlinks.",
       "ahrefs": "Données sur les mots-clés, backlinks et sites.",
       "wix": "Sites, CMS, boutiques et réservations.",

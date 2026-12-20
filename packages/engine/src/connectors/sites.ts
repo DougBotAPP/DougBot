@@ -55,6 +55,7 @@ export const CONNECTOR_SITES: Record<string, readonly string[]> = {
   webflow: ["webflow.com/dashboard"],
   zapier: ["zapier.com/app"],
   canva: ["canva.com"],
+  elevenlabs: ["elevenlabs.io/app"],
   gitlab: ["gitlab.com"],
   neon: ["console.neon.tech"],
   netlify: ["app.netlify.com"],

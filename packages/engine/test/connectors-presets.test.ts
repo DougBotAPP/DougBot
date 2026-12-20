@@ -39,6 +39,10 @@ describe("one-click MCP connectors", () => {
     expect(catalogConnector("geração de mídia")?.id).toBe("zimstudio");
     expect(catalogConnector("geracao de midia")?.id).toBe("zimstudio");
     expect(catalogConnector("Media generation")?.id).toBe("zimstudio");
+    expect(catalogConnector("ElevenLabs")?.id).toBe("elevenlabs");
+    expect(catalogConnector("texto para fala")?.id).toBe("elevenlabs");
+    expect(catalogConnector("Geracao de voz")?.id).toBe("elevenlabs");
+    expect(catalogConnector("text to speech")?.id).toBe("elevenlabs");
     // An id or a name still wins over an alias, and a word no preset answers to finds nothing.
     expect(catalogConnector("notion")?.id).toBe("notion");
     expect(catalogConnector("geração de planilha")).toBeNull();

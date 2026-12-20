@@ -37,6 +37,7 @@ const CONNECTOR_CLASSES: Record<string, DataClass[]> = {
   gamma: ["files"],
   frameio: ["files"],
   zimstudio: ["files"],
+  elevenlabs: ["files", "messaging"],
   sanity: ["files"],
   contentful: ["files"],
   webflow: ["files"],

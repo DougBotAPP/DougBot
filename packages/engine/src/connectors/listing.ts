@@ -78,6 +78,7 @@ export const CONNECTOR_BRANDS: Record<string, { file: string; color: string | nu
   millionsend: { file: "millionsend", color: null },
   frameio: { file: "frameio", color: "#5B53FF" },
   zimstudio: { file: "zimstudio", color: "#8B2BE8" },
+  elevenlabs: { file: "elevenlabs", color: null },
   semrush: { file: "semrush", color: "#FF642D" },
   ahrefs: { file: "ahrefs", color: "#FF8800" },
   wix: { file: "wix", color: null },

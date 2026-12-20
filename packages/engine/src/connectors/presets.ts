@@ -6,7 +6,8 @@ import { canonicalResource } from "./oauth-mcp";
  * OAuth with Dynamic Client Registration (no app of ours to register). Each
  * was checked (2026-10-15, and 2026-10-28 from GitLab on): the server
  * answers 401 with OAuth, its authorization server publishes a
- * `registration_endpoint` and PKCE S256.
+ * `registration_endpoint` and PKCE S256 (or, with no registration at all, takes
+ * a Client ID Metadata Document: ElevenLabs, ADR 0016 addendum 2026-12-20 (2)).
  * They connect like any custom MCP server; after the OAuth, our suggested
  * classification (read tools free, writes approved, destructive ones need
  * approval) is applied at once, and admins can change it.
@@ -1129,6 +1130,18 @@ export const MCP_PRESETS: readonly McpPreset[] = [
       "sondar_video",
       "ver_direcao_de_arte",
     ],
+  },
+  {
+    // Checked 2026-12-20: 401 with OAuth, PKCE S256, no registration endpoint but a Client ID Metadata Document
+    // (`cimdClientId` in oauth-mcp.ts). The global environment; workspaces in a data residency region connect their
+    // region's server (api.eu.residency.elevenlabs.io and the others) as a custom server.
+    id: "elevenlabs",
+    category: "marketing",
+    label: "ElevenLabs",
+    description: "ElevenLabs voices, speech and voice agents, paid in ElevenLabs credits.",
+    icon: "elevenlabs",
+    serverUrl: "https://api.elevenlabs.io/v1/mcp",
+    aliases: ["text to speech", "texto para fala", "voice generation", "geração de voz", "voice agents"],
   },
   {
     id: "millionsend",
