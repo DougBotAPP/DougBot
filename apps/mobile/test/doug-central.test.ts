@@ -344,6 +344,9 @@ describe("talking to the Dougs", () => {
 describe("the look (docs/adr/doug-0057-redesign-vidro-celular.md)", () => {
   const files = [
     "DougCentralScreen.tsx",
+    "Day.tsx",
+    "Council.tsx",
+    "ToolList.tsx",
     "DougMark.tsx",
     "Roster.tsx",
     "Triage.tsx",
@@ -369,6 +372,24 @@ describe("the look (docs/adr/doug-0057-redesign-vidro-celular.md)", () => {
     // The corner above the head (rule 7): top and right, never bottom.
     expect(mark).toMatch(/top: -/);
     expect(mark).not.toMatch(/bottom: -/);
+  });
+
+  test("the account owns the draft, inactive tabs don't fetch, and opinions stay selectable plain text", () => {
+    const central = read("src/features/doug-central/DougCentralScreen.tsx");
+    const council = read("src/features/doug-central/Council.tsx");
+    const day = read("src/features/doug-central/Day.tsx");
+    expect(central).toContain("key={useMeId()}");
+    expect(central).toContain('panel === "day" ? <Day');
+    expect(central).toContain('enabled={panel === "council"}');
+    expect(council).toContain("useDougCouncil(enabled)");
+    expect(council).toContain('accessibilityRole="checkbox"');
+    expect(council).toContain("checked={shareOpinions}");
+    expect(council).toContain("<Text selectable>{member.answer}</Text>");
+    expect(council).toContain("<Text selectable>{member.revision}</Text>");
+    expect(council).not.toMatch(/WebView|Markdown|openLink/);
+    expect(day).toContain("useDougCentralDay(from.toISOString(), to.toISOString())");
+    expect(day).toContain("{ orgId: task.orgId, id: task.id }");
+    expect(day).toContain("task.canComplete");
   });
 
   test("the workspace's name sits small and quiet under each Doug", () => {

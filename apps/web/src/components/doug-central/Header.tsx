@@ -1,6 +1,6 @@
 import { dougPulse } from "@dougbot/client/lib/doug-central-view";
 import { DougTileLogo, Icon, Popover } from "@dougbot/ui";
-import { useState } from "react";
+import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ListenButton } from "./Briefing";
 import type { CentralWorkspace, RemoteDoug } from "./model";
@@ -16,12 +16,14 @@ export function CentralHeader({
   onEnter,
   onRemote,
   onListen,
+  children,
 }: {
   workspaces: CentralWorkspace[];
   remote: RemoteDoug[];
   onEnter: (orgId: string) => void;
   onRemote: (doug: RemoteDoug) => void;
   onListen: () => void;
+  children?: ReactNode;
 }) {
   const { t } = useTranslation();
   const [open, setOpen] = useState(false);
@@ -102,6 +104,7 @@ export function CentralHeader({
           </div>
         )}
       </Popover>
+      {children}
       <ListenButton onOpen={onListen} />
     </header>
   );

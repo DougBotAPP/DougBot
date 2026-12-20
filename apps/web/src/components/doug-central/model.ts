@@ -15,6 +15,7 @@ import type { WorkspaceGroup } from "@/lib/workspaces";
 export const HERE = "here";
 
 export type CentralWorkspace = DougCentralWorkspace & { source: string };
+export type LocalWorkspaces = ReadonlyMap<string, CentralWorkspace>;
 export type CentralDecision = DougCentralDecision & { source: string };
 
 /**

@@ -72110,6 +72110,144 @@
   "promiseCheck.selfCancel.cancelled": {
     "value": "Cancelled by itself: they already answered"
   },
+  "centralTools.overview": {
+    "value": "Overview"
+  },
+  "centralTools.day": {
+    "value": "My day"
+  },
+  "centralTools.tasks": {
+    "value": "My tasks"
+  },
+  "centralTools.agenda": {
+    "value": "Calendar"
+  },
+  "centralTools.today": {
+    "value": "Today"
+  },
+  "centralTools.earlier": {
+    "value": "Previous day"
+  },
+  "centralTools.later": {
+    "value": "Next day"
+  },
+  "centralTools.overdue": {
+    "value": "Overdue"
+  },
+  "centralTools.upcoming": {
+    "value": "Coming up"
+  },
+  "centralTools.noDate": {
+    "value": "No date"
+  },
+  "centralTools.emptyDay": {
+    "value": "No events on this day."
+  },
+  "centralTools.emptyTasks": {
+    "value": "You're all caught up."
+  },
+  "centralTools.complete": {
+    "value": "Complete {{title}}"
+  },
+  "centralTools.completed": {
+    "value": "Task completed"
+  },
+  "centralTools.completeFailed": {
+    "value": "Couldn't complete the task."
+  },
+  "centralTools.allDay": {
+    "value": "All day"
+  },
+  "centralTools.conflict": {
+    "value": "Time conflict"
+  },
+  "centralTools.all": {
+    "value": "All workspaces"
+  },
+  "centralTools.filter": {
+    "value": "Filter by workspace"
+  },
+  "centralTools.partialDay": {
+    "value": "Some workspaces didn't respond. The list may be incomplete."
+  },
+  "centralTools.council": {
+    "value": "Council"
+  },
+  "centralTools.question": {
+    "value": "What do you want to decide?"
+  },
+  "centralTools.placeholder": {
+    "value": "Should we launch earlier?"
+  },
+  "centralTools.select": {
+    "value": "Choose 2 or 3 agents. The first brings the answers together."
+  },
+  "centralTools.privacy": {
+    "value": "Agents debate the question and their opinions. Only you can see the result."
+  },
+  "centralTools.share": {
+    "value": "Allow the AI models in the selected workspaces to receive the question and anonymous opinions."
+  },
+  "centralTools.start": {
+    "value": "Ask the council"
+  },
+  "centralTools.cancel": {
+    "value": "Stop consultation"
+  },
+  "centralTools.insufficient": {
+    "value": "You need at least two available agents to ask the council."
+  },
+  "centralTools.history": {
+    "value": "Recent consultations"
+  },
+  "centralTools.opinions": {
+    "value": "Opinions"
+  },
+  "centralTools.revision": {
+    "value": "After discussion"
+  },
+  "centralTools.agreement": {
+    "value": "Common ground"
+  },
+  "centralTools.disagreement": {
+    "value": "Disagreements"
+  },
+  "centralTools.conclusion": {
+    "value": "Recommendation"
+  },
+  "centralTools.pending": {
+    "value": "Waiting for an opinion"
+  },
+  "centralTools.missing": {
+    "value": "No response"
+  },
+  "centralTools.lead": {
+    "value": "Moderator"
+  },
+  "centralTools.submitFailed": {
+    "value": "Couldn't start the consultation. Check the participants and try again."
+  },
+  "centralTools.cancelFailed": {
+    "value": "Couldn't stop the consultation."
+  },
+  "centralTools.status.queued": {
+    "value": "Queued"
+  },
+  "centralTools.status.running": {
+    "value": "Consulting in the background"
+  },
+  "centralTools.status.done": {
+    "value": "Complete"
+  },
+  "centralTools.status.partial": {
+    "value": "Partial result"
+  },
+  "centralTools.status.failed": {
+    "value": "No responses"
+  },
+  "centralTools.status.cancelled": {
+    "value": "Cancelled"
+  },
   "dougCentral.title": {
     "value": "Doug Central"
   },

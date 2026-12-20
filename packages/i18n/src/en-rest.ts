@@ -1,5 +1,6 @@
 import { agentFallbackEn } from "./agent-fallback";
 import { aiGovEn, type LooseWords } from "./ai-gov";
+import { centralToolsEn } from "./central-tools";
 import { creativeReviewEn } from "./creative-review";
 import { impactReviewEn } from "./impact-review";
 import { scrollTestEn } from "./scroll-test";
@@ -28939,6 +28940,7 @@ export const enRest = {
     },
   } as unknown as LooseWords,
   /** Doug Central, every workspace's Doug in one place (docs/adr/doug-0212-doug-central.md). */
+  centralTools: centralToolsEn,
   dougCentral: {
     title: "Doug Central",
     yourDougs_one: "Your Dougs · {{count}} workspace",

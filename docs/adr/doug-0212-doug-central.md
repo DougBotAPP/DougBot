@@ -197,3 +197,28 @@ workspace; it now reads it only in the workspace it belongs to (`portalHere`), l
 - **The iPad.** The app still declares `ios.supportsTablet: false`, so an iPad runs it as a phone. The layout above
   is ready for it and already serves Android tablets; turning the iPad on is the owner's decision, since it changes
   what the store reviews and the screenshots it asks for.
+
+## Addendum 2026-12-20 — My day and Council
+
+The web, desktop and mobile apps put **Overview**, **My day** and **Council** in the same Central. The last two
+use the signed-in account on this server. Another account's tiles in the switcher grant no access.
+
+**My day** gathers the person's open assignments and the events they created or were invited to, except declined
+invitations. Each workspace reads independently under §1. The person sees which workspace owns each item, can filter
+by workspace, and gets a warning on an incomplete read. The apps use the same local calendar day, recurrence times,
+overlap check and deadline groups. Completing a task locks the assignment, checks the person's permission again and
+uses the workspace's usual issue update. There is only one copy of the task.
+
+**Council** is an explicit exception to §1 for a question and the resulting arguments. The person chooses two or
+three agents they may talk to. Across workspaces they must confirm sharing with those agents' AI providers before
+the request is accepted. Each receives the question and its own public role. The first agent compares the numbered
+opinions, without participant or workspace identifiers. A material disagreement allows one round of replies and a
+final recommendation that can preserve dissent. Text the person includes in the question goes to every participant.
+The job cannot read chats, tools, memories or the person's day, post messages, approve work or execute the advice.
+
+The server returns a ticket immediately. A background job in the first agent's workspace runs the first opinions in
+parallel, rechecks access before each round and charges each agent's own AI. Councils share the background limit
+with routines. Each person can have one in progress and retains the latest ten under their account. A turn gets
+45 seconds and the consultation expires after four minutes including queue time. Missing replies leave a partial
+report where possible. Cancellation prevents further writes. A report is visible only to its requester while they
+still have access to every participant.

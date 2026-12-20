@@ -1,5 +1,6 @@
 import {
   bugReportDesk,
+  cancelCouncil,
   createBriefingAudioCache,
   DOUG_CENTRAL_BODY_MAX,
   DOUG_CENTRAL_DELEGATE_MAX,
@@ -10,6 +11,7 @@ import {
   delegateDougCentralDecisions,
   dispatchDougCentralMessage,
   dougCentralChapterAudio,
+  getCouncilBoard,
   getDougCentralActivity,
   getDougCentralBriefing,
   getDougCentralOverview,
@@ -17,7 +19,9 @@ import {
   memoryJudging,
   saveDougCentralPrefs,
   setDougCentralColor,
+  startCouncil,
   suggestDougCentralRoute,
+  TooManyError,
 } from "@dougbot/engine";
 import { DOUG_COLORS } from "@dougbot/ui/brand/doug-colors";
 import { DOUG_CENTRAL_DECISION_KINDS, DOUG_CENTRAL_RISKS } from "@dougbot/ui/doug-central";
@@ -36,6 +40,22 @@ import {
 } from "./context";
 
 const tags = ["Doug Central"];
+
+const Seat = z.object({ orgId: z.uuid(), agentId: z.uuid(), model: z.string().min(1) });
+const Candidate = Seat.extend({ name: z.string(), role: z.string() });
+const Council = z
+  .object({
+    id: z.uuid(),
+    question: z.string(),
+    createdAt: z.string(),
+    status: z.enum(["queued", "running", "done", "partial", "failed", "cancelled"]),
+    members: z.array(Candidate.extend({ answer: z.string().nullable(), revision: z.string().nullable() })),
+    agreement: z.string().nullable(),
+    disagreement: z.string().nullable(),
+    conclusion: z.string().nullable(),
+  })
+  .openapi("CentralCouncil");
+const Board = z.object({ candidates: z.array(Candidate), councils: z.array(Council) }).openapi("CouncilBoard");
 
 const Color = z.enum(DOUG_COLORS).openapi("DougColor");
 const Standing = z.enum(["active", "hold", "suspended", "deleting"]).openapi({
@@ -477,6 +497,58 @@ export function dougCentralRoutes(deps: AppDeps) {
       if (!saved) return apiError(c, 404, "doug_central.not_member", "That workspace isn't one of yours");
       return c.json(saved, 200);
     },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/doug-central/councils",
+      tags,
+      security,
+      summary: "My available advisors and recent private councils",
+      responses: { 200: json(Board), ...errors },
+    }),
+    async (c) => c.json(await getCouncilBoard(readDeps(), c.get("user").id), 200),
+  );
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/doug-central/councils",
+      tags,
+      security,
+      summary: "Ask two or three agents for independent opinions and a recommendation in the background",
+      request: {
+        body: body(
+          z.object({
+            question: z.string().trim().min(1).max(2000),
+            members: z.array(Seat).min(2).max(3),
+            shareOpinions: z
+              .boolean()
+              .describe("Explicit consent to share anonymous opinions across the selected workspaces."),
+          }),
+        ),
+      },
+      responses: { 202: json(Council), ...errors },
+    }),
+    async (c) => {
+      const userId = c.get("user").id;
+      if (!(await adapters.rateLimiter.consume(`doug-council:${userId}`, { limit: 12, windowMs: 3600000 })).allowed) {
+        throw new TooManyError("Try another council later");
+      }
+      return c.json(await startCouncil(readDeps(), userId, c.req.valid("json")), 202);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/doug-central/councils/{id}/cancel",
+      tags,
+      security,
+      summary: "Cancel my pending council",
+      request: { params: z.object({ id: z.uuid() }) },
+      responses: { 200: json(Council), ...errors },
+    }),
+    async (c) => c.json(await cancelCouncil(readDeps(), c.get("user").id, c.req.valid("param").id), 200),
   );
 
   return app;

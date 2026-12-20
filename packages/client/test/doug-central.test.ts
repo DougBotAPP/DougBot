@@ -145,3 +145,32 @@ describe("Doug Central's API", () => {
     expect(calls[8]?.body).toEqual({ color: "blue" });
   });
 });
+
+test("the private council uses the account routes and sends only the selected seats", async () => {
+  const calls: { url: string; method: string; body?: unknown }[] = [];
+  const api = createHttpApi({
+    baseUrl: "https://doug.example",
+    fetch: async (url: string, init: RequestInit) => {
+      calls.push({ url, method: init.method ?? "GET", body: init.body ? JSON.parse(String(init.body)) : undefined });
+      return new Response("{}", { status: 200, headers: { "content-type": "application/json" } });
+    },
+  });
+  const input = {
+    question: "Launch?",
+    members: [
+      { orgId: "a", agentId: "1", model: "Sonnet" },
+      { orgId: "b", agentId: "2", model: "Gemini" },
+    ],
+    shareOpinions: true,
+  };
+  if (!api.dougCouncil) throw new Error("Missing council client");
+  await api.dougCouncil.read();
+  await api.dougCouncil.start(input);
+  await api.dougCouncil.cancel("a/b");
+  const url = "https://doug.example/api/app/doug-central/councils";
+  expect(calls).toEqual([
+    { url, method: "GET", body: undefined },
+    { url, method: "POST", body: input },
+    { url: `${url}/a%2Fb/cancel`, method: "POST", body: {} },
+  ]);
+});

@@ -26,6 +26,8 @@ import type { ChatPrefs } from "../lib/chat-look";
 import type { WorkKind } from "../lib/copy-craft";
 import type { ApprovedDelivery } from "../lib/delivery-kit";
 import type { DougCentralApi } from "../lib/doug-central";
+import type { DougCentralDayApi } from "../lib/doug-central-day";
+import type { DougCouncilApi } from "../lib/doug-council";
 import type { OnboardingStepId } from "../lib/onboarding";
 import type { PageAnnotation, PageRef, PageViewport } from "../lib/page-ref";
 import type { LegacyPrefsPatch, LodiPrefs, LodiPrefsPatch } from "../lib/right-hand-prefs";
@@ -2595,6 +2597,8 @@ export interface ApiClient {
    * Optional: a client built before it has none; an older server answers 404.
    */
   dougCentral?: DougCentralApi;
+  dougCouncil?: DougCouncilApi;
+  dougCentralDay?: DougCentralDayApi;
   /** AI governance (docs/adr/doug-0152-auditable-ai-governance.md, part 2): inventory, reviews and incidents. */
   aiGovernance?: AiGovernanceApi;
   portal?: {

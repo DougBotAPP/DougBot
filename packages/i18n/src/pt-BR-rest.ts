@@ -1,5 +1,6 @@
 import { agentFallbackPtBR } from "./agent-fallback";
 import { aiGovPtBR } from "./ai-gov";
+import { centralToolsPtBR } from "./central-tools";
 import { creativeReviewPtBR } from "./creative-review";
 import { impactReviewPtBR } from "./impact-review";
 import type { LocaleStrings } from "./plurals";
@@ -28652,6 +28653,7 @@ export const ptBRRest = {
     },
   },
   /** Doug Central, every workspace's Doug in one place (docs/adr/doug-0212-doug-central.md). */
+  centralTools: centralToolsPtBR,
   dougCentral: {
     title: "Doug Central",
     yourDougs_one: "Seus Dougs · {{count}} workspace",
