@@ -6,6 +6,7 @@
  * the app again.
  */
 import { createRequire } from "node:module";
+import { win32 } from "node:path";
 import { emitTo } from "./windows";
 
 /**
@@ -21,6 +22,22 @@ const CHECK_WAIT_MS = 30_000;
 export const PROGRESS_EVENT = "update://progress";
 
 type UpdaterModule = typeof import("electron-updater");
+type NsisAutoUpdater = UpdaterModule["autoUpdater"] & { installDirectory?: string };
+
+/**
+ * The folder of the packaged Windows executable currently running, or undefined elsewhere (dev mode, macOS, Linux).
+ * Passed to `NsisUpdater.installDirectory` (`/D=<dir>`) so an update replaces the running copy in place even if its
+ * folder differs from `HKCU\...\InstallLocation` or the default per-user path.
+ */
+export function windowsInstallDirectory(
+  platform: NodeJS.Platform = process.platform,
+  defaultApp: boolean = process.defaultApp === true,
+  execPath: string = process.execPath,
+): string | undefined {
+  if (platform !== "win32" || defaultApp || !execPath) return undefined;
+  const dir = win32.dirname(execPath);
+  return dir && dir !== execPath ? dir : undefined;
+}
 
 interface Cancellable {
   cancel(): void;
@@ -78,6 +95,9 @@ async function updater(): Promise<{
     autoUpdater.disableDifferentialDownload = true;
     autoUpdater.autoDownload = false;
     autoUpdater.autoInstallOnAppQuit = false;
+    autoUpdater.autoRunAppAfterInstall = true;
+    const installDir = windowsInstallDirectory();
+    if (installDir) (autoUpdater as NsisAutoUpdater).installDirectory = installDir;
     configured = autoUpdater;
   }
   return { autoUpdater, CancellationToken: module.CancellationToken };

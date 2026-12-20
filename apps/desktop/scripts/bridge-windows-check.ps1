@@ -131,17 +131,27 @@ if ($ElectronSetup) {
     Set-ItemProperty "HKCU:\Software\Classes\agenteschat\shell\open\command" -Name "(default)" -Value $expectedLegacy
     Assert-LinkHandlers $expectedLegacy
   }
-  $upgrade = Start-Process $ElectronSetup -ArgumentList "/S --updated" -PassThru
+  # Simulate a stale Start menu shortcut pointing elsewhere: the update must refresh it and launch $newExe directly.
+  $staleShortcut = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk)
+  $staleShortcut.TargetPath = Join-Path $work "stale-old-dougbot.exe"
+  $staleShortcut.Save()
+  # Run with the exact interactive arguments electron-updater passes (`--updated --force-run`, without `/S`):
+  # Welcome and Finish must be skipped, the installer must close on its own, and the upgraded app must reopen itself.
+  $upgrade = Start-Process $ElectronSetup -ArgumentList "--updated --force-run" -PassThru
   if (-not $upgrade.WaitForExit(240000) -or $upgrade.ExitCode -ne 0) { Fail "Electron upgrade failed" }
   $installed = (Get-Item $newExe).VersionInfo.ProductVersion
   if ($installed -notin @($env:VERSION, "${env:VERSION}.0")) { Fail "installed Electron $installed, expected $env:VERSION" }
+  $refreshedTarget = (New-Object -ComObject WScript.Shell).CreateShortcut($lnk).TargetPath
+  if ($refreshedTarget -ne $newExe) { Fail "the Start menu shortcut stayed stale ($refreshedTarget) after upgrade" }
   Assert-LinkHandlers $expectedLegacy
   foreach ($folder in @($data, $serverData, $legacyData)) {
     if ((Get-Content (Join-Path $folder "bridge-sentinel.txt")) -ne "keep") { Fail "the Electron upgrade lost data" }
   }
-  Start-Process $newExe
+  $deadline = (Get-Date).AddSeconds(60)
+  while (-not (Get-Process DougBot -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $newExe }) -and (Get-Date) -lt $deadline) { Start-Sleep 1 }
+  if (-not (Get-Process DougBot -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $newExe })) { Fail "upgraded app did not reopen on its own" }
   Start-Sleep 20
   if (-not (Get-Process DougBot -ErrorAction SilentlyContinue | Where-Object { $_.Path -eq $newExe })) { Fail "upgraded app did not stay open" }
   Assert-LinkHandlers $expectedLegacy
-  Write-Host "ok: Electron $env:VERSION opened after the signed handoff, data intact, legacy owner checked ($LegacyOwner)"
+  Write-Host "ok: Electron $env:VERSION reopened itself after the signed handoff, shortcut refreshed, data intact, legacy owner checked ($LegacyOwner)"
 }

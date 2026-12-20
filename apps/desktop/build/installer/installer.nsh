@@ -22,12 +22,19 @@ Var BridgeArgs
 Var BridgeExe
 !endif
 
-; Never the "for all users / only me" page: this installer is only ever per user.
+; Never the "for all users / only me" page: a fresh install is always per user, while an existing per-machine-only
+; install stays per machine so an update upgrades it in place instead of leaving a second copy behind.
 !macro customInstallMode
-  StrCpy $isForceCurrentInstall "1"
+  ${If} $hasPerMachineInstallation == "1"
+  ${AndIf} $hasPerUserInstallation == "0"
+    StrCpy $isForceMachineInstall "1"
+  ${Else}
+    StrCpy $isForceCurrentInstall "1"
+  ${EndIf}
 !macroend
 
 !macro customInit
+  Call SanitizeInstDir
   StrCpy $BridgeUpdate "0"
   StrCpy $BridgeArgs ""
   ${GetParameters} $R0
@@ -55,8 +62,24 @@ Var BridgeExe
 !macroend
 
 !ifndef BUILD_UNINSTALLER
+; Node's spawn quotes `/D=<dir>` when the path has spaces, and electron-builder's GetDParameter keeps the trailing
+; quote; strip surrounding quotes from $INSTDIR before files are touched.
+Function SanitizeInstDir
+  Push $R0
+  StrCpy $R0 $INSTDIR 1
+  ${If} $R0 == '"'
+    StrCpy $INSTDIR $INSTDIR "" 1
+  ${EndIf}
+  StrCpy $R0 $INSTDIR 1 -1
+  ${If} $R0 == '"'
+    StrCpy $INSTDIR $INSTDIR -1
+  ${EndIf}
+  Pop $R0
+FunctionEnd
+
 Function BridgeSkipPage
   ${If} $BridgeUpdate == "1"
+  ${OrIf} ${isUpdated}
     Abort
   ${EndIf}
 FunctionEnd
@@ -157,17 +180,42 @@ FunctionEnd
 
 !macro customInstall
   StrCpy $BridgeExe "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
+  ; Refresh existing shortcuts so a kept shortcut can never keep pointing at an older copy in another folder.
+  SetOutPath $INSTDIR
+  ${If} ${FileExists} "$newStartMenuLink"
+    CreateShortCut "$newStartMenuLink" "$appExe" "" "$appExe" 0 "" "" "${APP_DESCRIPTION}"
+    ClearErrors
+    WinShell::SetLnkAUMI "$newStartMenuLink" "${APP_ID}"
+  ${EndIf}
+  ${If} ${FileExists} "$newDesktopLink"
+    CreateShortCut "$newDesktopLink" "$appExe" "" "$appExe" 0 "" "" "${APP_DESCRIPTION}"
+    ClearErrors
+    WinShell::SetLnkAUMI "$newDesktopLink" "${APP_ID}"
+  ${EndIf}
+  ; Always launch the newly installed executable directly, never via a shortcut that might point elsewhere.
+  StrCpy $launchLink "$BridgeExe"
   !insertmacro dougbotSchemeOn "dougbot"
   ; What an earlier version of this app wrote for agentes.chat's scheme goes (doug-0207).
   !insertmacro dougbotLegacySchemeOff "$INSTDIR\${APP_EXECUTABLE_FILENAME}"
   ${If} $BridgeUpdate == "1"
+  ${OrIf} ${isUpdated}
     SetAutoClose true
   ${EndIf}
   Call RemoveTauriInstall
-  ; The Tauri updater asked for a restart (`/R`, always, in the passive mode it uses): the app opens again, as the
-  ; person who is signed in, with the arguments the old one had. The finish page, which does it otherwise, is skipped.
+  ; Keep an existing login entry pointed at this installed executable.
+  ReadRegStr $R4 HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "DougBot"
+  ${If} $R4 != ""
+    WriteRegStr HKCU "Software\Microsoft\Windows\CurrentVersion\Run" "DougBot" '"$BridgeExe" --autostart'
+  ${EndIf}
+  ; Tauri's updater (`/UPDATE /R`) and electron-updater's interactive update (`--updated`, non-silent) skip the
+  ; finish page and reopen the newly installed executable directly. Silent updates (`/S --force-run`) are launched
+  ; by electron-builder's installSection right after customInstall, so skip here to avoid a double launch.
   ${If} $BridgeUpdate == "1"
     ${StdUtils.ExecShellAsUser} $0 "$BridgeExe" "open" "$BridgeArgs"
+  ${ElseIf} ${isUpdated}
+  ${AndIfNot} ${Silent}
+    HideWindow
+    ${StdUtils.ExecShellAsUser} $0 "$BridgeExe" "open" "--updated"
   ${EndIf}
 !macroend
 
@@ -339,7 +387,11 @@ LangString runApp ${LANG_RUSSIAN} "Открыть ${PRODUCT_NAME}"
 
 ; "Installing" or, from the app's update, "Updating"; the page moves on to the finish page by itself.
 !macro customPageAfterChangeDir
+  !define MUI_PAGE_CUSTOMFUNCTION_PRE InstFilesPre
   !define MUI_PAGE_CUSTOMFUNCTION_SHOW InstFilesShow
+  Function InstFilesPre
+    Call SanitizeInstDir
+  FunctionEnd
   Function InstFilesShow
     ${if} ${isUpdated}
     ${orIf} $BridgeUpdate == "1"
