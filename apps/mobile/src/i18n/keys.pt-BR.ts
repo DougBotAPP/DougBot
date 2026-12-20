@@ -6,6 +6,7 @@ import type { LocaleStrings } from "@dougbot/i18n/plurals";
  * into the shared resources at runtime. `keys.en.ts` must have exactly the same shape (typed below).
  */
 export const mobilePtBR = {
+  compactChats: "Chats",
   common: {
     back: "Voltar",
     cancel: "Cancelar",

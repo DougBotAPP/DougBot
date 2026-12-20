@@ -1,5 +1,5 @@
 import type { ViewStyle } from "react-native";
-import type { Scheme } from "./palette";
+import type { AppColors, Scheme } from "./palette";
 
 /**
  * The glass of the redesign (docs/adr/doug-0057-redesign-vidro-celular.md and docs/adr/doug-0045-simple-mode.md
@@ -195,23 +195,33 @@ export const SIMPLE_SURFACES: Record<Scheme, Record<GlassKind, GlassLook>> = {
   },
 };
 
-export function glassLook(scheme: Scheme, kind: GlassKind, simple = false): GlassLook {
+export function glassLook(scheme: Scheme, kind: GlassKind, simple = false, colors?: AppColors): GlassLook {
+  if (kind === "green" && colors?.accent) {
+    const edge = colors.accent;
+    return simple ? flat(edge, edge, colors.greenInk) : specular(edge, edge, edge, edge, edge, colors.greenInk);
+  }
+  if (simple && colors?.palette && (kind === "own" || kind === "card")) {
+    const solid = colors.palette[kind];
+    return { ...SIMPLE_SURFACES[scheme][kind], solid, fill: [solid, solid] };
+  }
   if (simple) return SIMPLE_SURFACES[scheme][kind];
   return (scheme === "dark" ? DARK : LIGHT)[kind];
 }
 
 /** Directional lime focus rim for recessed input wells (`SearchField`, `TabScreen` inline search). */
-export const focusRim = (scheme: Scheme, simple = false): GlassRim =>
-  simple
-    ? uniformRim(SIMPLE_ACCENT[scheme])
-    : scheme === "dark"
-      ? rim(
-          "rgba(184, 255, 51, 0.62)",
-          "rgba(184, 255, 51, 0.42)",
-          "rgba(184, 255, 51, 0.32)",
-          "rgba(184, 255, 51, 0.48)",
-        )
-      : rim("rgba(62, 107, 0, 0.42)", "rgba(62, 107, 0, 0.32)", "rgba(62, 107, 0, 0.28)", "rgba(62, 107, 0, 0.36)");
+export const focusRim = (scheme: Scheme, simple = false, accent?: string): GlassRim =>
+  accent
+    ? uniformRim(accent)
+    : simple
+      ? uniformRim(SIMPLE_ACCENT[scheme])
+      : scheme === "dark"
+        ? rim(
+            "rgba(184, 255, 51, 0.62)",
+            "rgba(184, 255, 51, 0.42)",
+            "rgba(184, 255, 51, 0.32)",
+            "rgba(184, 255, 51, 0.48)",
+          )
+        : rim("rgba(62, 107, 0, 0.42)", "rgba(62, 107, 0, 0.32)", "rgba(62, 107, 0, 0.28)", "rgba(62, 107, 0, 0.36)");
 
 /** A glass piece's own box: its rim as a per-side border, its corner, its fill clipped to it. */
 export const glassBox = (look: GlassLook, radius: number): ViewStyle => ({

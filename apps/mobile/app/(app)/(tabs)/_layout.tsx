@@ -57,9 +57,14 @@ export default function TabsLayout() {
         ? { fontSize: iosSize, fontWeight: "500" as const }
         : null;
   const simple = useSimpleMode();
-  const lime = simple ? colors.ink : TAB_LIME[scheme];
+  const lime = colors.accent ?? (simple ? colors.ink : TAB_LIME[scheme]);
   const stage = simple ? colors.bg : stageLook(scheme).base;
-  const { backgroundColor, indicatorColor } = nativeTabBarChrome(Platform.OS, liquidHere, stage, TAB_INDICATOR[scheme]);
+  const { backgroundColor, indicatorColor } = nativeTabBarChrome(
+    Platform.OS,
+    liquidHere,
+    stage,
+    colors.accent ? colors.chosen : TAB_INDICATOR[scheme],
+  );
   return (
     <NativeTabs
       tintColor={lime}
@@ -75,7 +80,7 @@ export default function TabsLayout() {
       indicatorColor={simple ? colors.chosen : indicatorColor}
       labelVisibilityMode="labeled"
       // iOS 26: reading down a list, the bar folds to the current tab and comes back on the way up (the system's own).
-      minimizeBehavior="onScrollDown"
+      minimizeBehavior={simple ? "never" : "onScrollDown"}
       // The system's tab bars give no haptic on a tab change; the app's did, and keeps it.
       screenListeners={{
         tabPress: () => {

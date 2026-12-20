@@ -851,9 +851,9 @@ export function Composer({
  */
 /** Tactile lime round button at the composer's end: live voice waveform when idle or voice-off mic hint. */
 function GreenCircleButton({ label, icon, onPress }: { label: string; icon: "mic" | "waveform"; onPress: () => void }) {
-  const { scheme } = useTheme();
+  const { scheme, colors } = useTheme();
   const simple = useSimpleMode();
-  const look = glassLook(scheme, "green", simple);
+  const look = glassLook(scheme, "green", simple, colors);
   return (
     <PressScale
       to={0.9}
@@ -891,7 +891,7 @@ function SendButton({
   const light = useLightMotion();
   const press = { ...motion.press, reduceMotion: ReduceMotion.Never };
   const simple = useSimpleMode();
-  const look = glassLook(scheme, "green", simple);
+  const look = glassLook(scheme, "green", simple, colors);
   const mode = useSharedValue(stop ? 1 : 0);
   const ring = useSharedValue(0);
   const pressed = useSharedValue(0);

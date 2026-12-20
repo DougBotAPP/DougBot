@@ -58,6 +58,8 @@ export interface ChatPrefs {
   fullMessages?: boolean;
   /** Quieter surfaces and routine reports with the details folded. Independent of Dev mode. */
   simpleMode?: boolean;
+  accent?: import("./appearance").Accent;
+  palette?: import("./appearance").Palette;
   /** "Always send": a report an agent offers about the app goes with its reply, without asking me. */
   feedbackAuto?: boolean;
   /** Início's sections I hid ("Personalizar"). */

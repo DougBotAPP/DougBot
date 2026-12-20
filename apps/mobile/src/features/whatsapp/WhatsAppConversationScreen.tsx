@@ -1299,8 +1299,8 @@ function StickerPicture({ message: m, accountId }: { message: WhatsAppMessage; a
 /** The round button at the pill's end in the green glass: send once there are words, or a locked take. */
 function RoundButton({ glyph, label, onPress }: { glyph: "mic" | "send"; label: string; onPress: () => void }) {
   const simple = useSimpleMode();
-  const { scheme } = useTheme();
-  const green = glassLook(scheme, "green", simple);
+  const { scheme, colors } = useTheme();
+  const green = glassLook(scheme, "green", simple, colors);
   return (
     <Pressable
       onPress={onPress}
