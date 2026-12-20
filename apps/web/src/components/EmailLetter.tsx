@@ -1,17 +1,20 @@
 import type { ApprovalEmail } from "@dougbot/client";
+import { emailScheduled } from "@dougbot/client/lib/approval-email";
 import { Icon } from "@dougbot/ui";
 import { useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { useReveal } from "@/hooks/useReveal";
+import { EmailFiles } from "./EmailFiles";
 import "./email-letter.css";
 
 /**
- * The email an approval writes, as it will be: De (the mailbox and its provider), Para, Assunto, the
+ * The email an approval writes, as it will be: its subject, De (the mailbox and its provider), Para, its files, the
  * text (folded to a few lines until "Ver mais" opens it in place, unless `full`) and the message it answers. Never
  * the raw values.
  */
 export function EmailLetter({ email, full }: { email: ApprovalEmail; full?: boolean }) {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const scheduled = emailScheduled(t, i18n.language, email);
   const [open, setOpen] = useState(false);
   const words = useRef<HTMLDivElement>(null);
   const reveal = useReveal(words, open);
@@ -21,6 +24,7 @@ export function EmailLetter({ email, full }: { email: ApprovalEmail; full?: bool
     [t("approval.email.to"), email.to],
     [t("approval.email.cc"), email.cc],
     [t("approval.email.bcc"), email.bcc],
+    [t("approval.email.replyTo"), email.replyTo ?? []],
   ];
   return (
     <div className="email-letter">
@@ -29,7 +33,9 @@ export function EmailLetter({ email, full }: { email: ApprovalEmail; full?: bool
           <dt>{t("approval.email.from")}</dt>
           <dd>
             <b>{email.from || email.mailbox}</b>
-            {email.provider && <span className="email-letter__muted"> · {email.provider}</span>}
+            {email.provider && email.provider !== (email.from || email.mailbox) && (
+              <span className="email-letter__muted"> · {email.provider}</span>
+            )}
           </dd>
         </div>
         {people.map(([label, list]) =>
@@ -46,13 +52,14 @@ export function EmailLetter({ email, full }: { email: ApprovalEmail; full?: bool
           <dt>{t("approval.email.subject")}</dt>
           <dd className="email-letter__subject">{email.subject || t("approval.email.noSubject")}</dd>
         </div>
-        {email.attachments && email.attachments.length > 0 && (
-          <div className="email-letter__row">
-            <dt>{t("approval.email.attachments")}</dt>
-            <dd>{email.attachments.join(", ")}</dd>
-          </div>
-        )}
       </dl>
+      {scheduled && (
+        <p className="email-letter__when ac-iconline">
+          <Icon name="clock" size={14} />
+          <span>{scheduled}</span>
+        </p>
+      )}
+      <EmailFiles email={email} />
       {email.body && (
         <div ref={words} className="email-letter__body" data-folded={folded ? "" : undefined}>
           {email.body}

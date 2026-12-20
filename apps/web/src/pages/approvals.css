@@ -472,6 +472,15 @@ html:not([data-pointer]) .ap-mi__mission:focus-visible {
 }
 
 /* ── Details (in the DetailsDialog) ────────────────────────────────────── */
+/* It uses the window's sides (what it will do beside why and how), and stays clear of the notice island on top. */
+.ac-details.ap-dialog {
+  width: min(1180px, calc(100% - 48px));
+}
+@media (min-width: 761px) and (min-height: 720px) {
+  .ac-details.ap-dialog {
+    max-height: calc(100dvh - 136px);
+  }
+}
 .ap-dialog__who {
   font-weight: 600;
   color: var(--ink);
@@ -802,6 +811,58 @@ html:not([data-pointer]) .ap-li:focus-visible {
   flex-direction: column;
   gap: 16px;
   min-width: 0;
+}
+/* By the room it has, in the page's pane or the dialog: what it will do beside why the agent asks and how it got
+   there; on a narrow one all three under each other, the why first. */
+.ap-review__body {
+  container-type: inline-size;
+}
+.ap-review__cols {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: 16px;
+  align-items: start;
+}
+@container (min-width: 780px) {
+  .ap-review__cols {
+    grid-template-columns: minmax(0, 1fr) minmax(300px, 36%);
+    grid-template-rows: auto 1fr;
+  }
+  .ap-review__act {
+    grid-area: 1 / 1 / span 2;
+  }
+  .ap-review__reason {
+    grid-area: 1 / 2;
+  }
+  .ap-review__path {
+    grid-area: 1 / 2 / span 2;
+  }
+  .ap-review__cols[data-reason] > .ap-review__path {
+    grid-area: 2 / 2;
+  }
+}
+/* The email is the card: no box of its own in it. */
+.ap-review__act .email-letter {
+  border-radius: 0;
+  box-shadow: none;
+  overflow: visible;
+}
+.ap-review__act .email-letter__head {
+  padding: 0 0 12px;
+}
+.ap-review__act .email-letter > .email-files,
+.ap-review__act .email-letter > .email-files__none,
+.ap-review__act .email-letter__when {
+  margin-inline: 0;
+}
+.ap-review__act .email-letter__body {
+  padding: 12px 0 0;
+  font-size: 15px;
+}
+.ap-review__act .email-letter__original {
+  margin-top: 12px;
+  border-top: 0;
+  border-radius: 8px;
 }
 .ap-review__facts .connector-icon,
 .ap-review__facts .ap-conn__own {

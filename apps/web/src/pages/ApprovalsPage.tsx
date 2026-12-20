@@ -37,7 +37,7 @@ import {
   lowerFirst,
   nextLabel,
   relativeTime,
-  whenAt,
+  upcomingAt,
 } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { simpleScreens } from "@dougbot/client/lib/simple-mode";
@@ -911,7 +911,7 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
           label: a.canDecide ? t("approvals.review.deadline") : t("approvals.review.decides"),
           // Until when it is valid, never the time left (ADR 0273).
           value: a.canDecide
-            ? whenAt(t, i18n.language, a.expiresAt)
+            ? upcomingAt(t, i18n.language, a.expiresAt)
             : waits
               ? t("approval.waitingFor", { name: waits })
               : t("approval.waitingAdmin"),
@@ -1006,135 +1006,137 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
       <AheadLine approval={a} className="ap-card__ahead" />
       <Outcome approval={a} agent={agent} />
 
-      {said && !runsCode && (
-        <Card className="ap-review__card">
-          <CardHeader icon="message" title={t("approvals.review.why", { name })} />
-          {said}
-        </Card>
-      )}
-
-      <Card className="ap-review__card">
-        <CardHeader
-          icon={a.email ? "mail" : text ? "edit" : "approve"}
-          title={
-            a.email
-              ? t("approvals.review.email")
-              : text
-                ? t(
-                    p === "done"
-                      ? "approvals.review.textDone"
-                      : never
-                        ? "approvals.review.textNot"
-                        : "approvals.review.text",
-                  )
-                : t(
-                    p === "done" || p === "failed"
-                      ? "approvals.review.valuesDone"
-                      : never
-                        ? "approvals.review.valuesNot"
-                        : "approvals.review.values",
-                  )
-          }
-          subtitle={[via.name, target].filter(Boolean).join(" · ") || undefined}
-        />
-        <ApprovalDraftBlock
-          approval={a}
-          read={
-            a.email ? (
-              <EmailLetter email={a.email} full />
-            ) : text ? (
-              <div>
-                <div ref={textBox} className={cx("ap-review__text", folded && "is-folded")}>
-                  <Markdown source={text.text} variant="message" />
-                </div>
-                {folded && (
-                  <button
-                    type="button"
-                    className="ac-link folded-body__more"
-                    onClick={() => {
-                      reveal();
-                      setUnfold(true);
-                    }}
-                  >
-                    {t("channel.long.more")}
-                  </button>
-                )}
-              </div>
-            ) : (
-              <>
-                {runsCode && said}
-                <ExactAction approval={a} bare />
-              </>
-            )
-          }
-        />
-        {pr && (
-          <a className="ap-link" href={pr} target="_blank" rel="noreferrer">
-            {t("approvals.panel.openPr")}
-          </a>
+      <div className="ap-review__cols" data-reason={said && !runsCode ? "" : undefined}>
+        {said && !runsCode && (
+          <Card className="ap-review__card ap-review__reason">
+            <CardHeader icon="message" title={t("approvals.review.why", { name })} />
+            {said}
+          </Card>
         )}
-      </Card>
 
-      <Card className="ap-review__card">
-        <CardHeader
-          icon="layers"
-          title={t("approvals.review.trail")}
-          subtitle={
-            around
-              ? [t("chat.work.steps", { count: track.length }), durationMs ? formatDuration(t, durationMs) : ""]
-                  .filter(Boolean)
-                  .join(" · ")
-              : undefined
-          }
-          action={
-            lines.length + afterLines.length > 0 ? (
-              <Button variant="ghost" size="sm" aria-expanded={steps} onClick={() => setSteps((o) => !o)}>
-                {steps ? t("approvals.review.hideSteps") : t("approvals.review.showSteps")}
-              </Button>
-            ) : undefined
-          }
-        />
-        <StepTrack
-          steps={track}
-          className="ap-review__track"
-          more={(count) => t("chat.work.steps", { count })}
-          onMore={() => setSteps(true)}
-          aria-label={t("approvals.review.trail")}
-        />
-        {steps && run.data && around && (
-          <TaskStepsBlock
-            steps={[...around.before, ...around.after]}
-            run={run.data.run}
-            working={false}
-            agentName={name}
-            color={colorOf(agent)}
+        <Card className="ap-review__card ap-review__act">
+          <CardHeader
+            icon={a.email ? "mail" : text ? "edit" : "approve"}
+            title={
+              a.email
+                ? t("approvals.review.email")
+                : text
+                  ? t(
+                      p === "done"
+                        ? "approvals.review.textDone"
+                        : never
+                          ? "approvals.review.textNot"
+                          : "approvals.review.text",
+                    )
+                  : t(
+                      p === "done" || p === "failed"
+                        ? "approvals.review.valuesDone"
+                        : never
+                          ? "approvals.review.valuesNot"
+                          : "approvals.review.values",
+                    )
+            }
+            subtitle={[via.name, target].filter(Boolean).join(" · ") || undefined}
           />
-        )}
-        {tech && text && (
-          <pre className="ap-code ap-review__tech">
-            <code>{`${a.tool}\n${JSON.stringify(a.params ?? {}, null, 2)}`}</code>
-          </pre>
-        )}
-        {(channel || (text && !simple)) && (
-          <p className="ac-card__foot ap-review__foot">
-            {channel && (
-              <Link
-                className="ap-link"
-                to="/org/$orgId/c/$channelId"
-                params={{ orgId: org.id, channelId: a.channelId }}
-                search={{ m: a.messageId ?? a.threadId ?? undefined }}
-              >
-                {t("approvals.panel.viewChannel", { channel })}
-              </Link>
-            )}
-            {text && !simple && (
-              <button type="button" className="ap-link" aria-expanded={tech} onClick={() => setTech((o) => !o)}>
-                {t("approvals.technical")}
-              </button>
-            )}
-          </p>
-        )}
-      </Card>
+          <ApprovalDraftBlock
+            approval={a}
+            read={
+              a.email ? (
+                <EmailLetter email={a.email} full />
+              ) : text ? (
+                <div>
+                  <div ref={textBox} className={cx("ap-review__text", folded && "is-folded")}>
+                    <Markdown source={text.text} variant="message" />
+                  </div>
+                  {folded && (
+                    <button
+                      type="button"
+                      className="ac-link folded-body__more"
+                      onClick={() => {
+                        reveal();
+                        setUnfold(true);
+                      }}
+                    >
+                      {t("channel.long.more")}
+                    </button>
+                  )}
+                </div>
+              ) : (
+                <>
+                  {runsCode && said}
+                  <ExactAction approval={a} bare />
+                </>
+              )
+            }
+          />
+          {pr && (
+            <a className="ap-link" href={pr} target="_blank" rel="noreferrer">
+              {t("approvals.panel.openPr")}
+            </a>
+          )}
+        </Card>
+
+        <Card className="ap-review__card ap-review__path">
+          <CardHeader
+            icon="layers"
+            title={t("approvals.review.trail")}
+            subtitle={
+              around
+                ? [t("chat.work.steps", { count: track.length }), durationMs ? formatDuration(t, durationMs) : ""]
+                    .filter(Boolean)
+                    .join(" · ")
+                : undefined
+            }
+            action={
+              lines.length + afterLines.length > 0 ? (
+                <Button variant="ghost" size="sm" aria-expanded={steps} onClick={() => setSteps((o) => !o)}>
+                  {steps ? t("approvals.review.hideSteps") : t("approvals.review.showSteps")}
+                </Button>
+              ) : undefined
+            }
+          />
+          <StepTrack
+            steps={track}
+            className="ap-review__track"
+            more={(count) => t("chat.work.steps", { count })}
+            onMore={() => setSteps(true)}
+            aria-label={t("approvals.review.trail")}
+          />
+          {steps && run.data && around && (
+            <TaskStepsBlock
+              steps={[...around.before, ...around.after]}
+              run={run.data.run}
+              working={false}
+              agentName={name}
+              color={colorOf(agent)}
+            />
+          )}
+          {tech && text && (
+            <pre className="ap-code ap-review__tech">
+              <code>{`${a.tool}\n${JSON.stringify(a.params ?? {}, null, 2)}`}</code>
+            </pre>
+          )}
+          {(channel || (text && !simple)) && (
+            <p className="ac-card__foot ap-review__foot">
+              {channel && (
+                <Link
+                  className="ap-link"
+                  to="/org/$orgId/c/$channelId"
+                  params={{ orgId: org.id, channelId: a.channelId }}
+                  search={{ m: a.messageId ?? a.threadId ?? undefined }}
+                >
+                  {t("approvals.panel.viewChannel", { channel })}
+                </Link>
+              )}
+              {text && !simple && (
+                <button type="button" className="ap-link" aria-expanded={tech} onClick={() => setTech((o) => !o)}>
+                  {t("approvals.technical")}
+                </button>
+              )}
+            </p>
+          )}
+        </Card>
+      </div>
     </div>
   );
 }
@@ -1396,6 +1398,7 @@ function ApprovalDetails({
         }
       }}
       closeLabel={t("approvals.panel.close")}
+      size="lg"
       className="ap-dialog"
       eyebrow={t("approvals.panel.eyebrow")}
       icon={

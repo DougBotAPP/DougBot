@@ -6430,6 +6430,10 @@ export const enRest = {
       attachments: "Files",
       subject: "Subject",
       noSubject: "(no subject)",
+      replyTo: "Reply to",
+      scheduled: "Scheduled for {{when}}",
+      unnamedFile: "Attached file",
+      missingFile: "The text mentions an attachment, but no file goes with it.",
       /** A connector's reply: who it goes to is the message's sender, not in its call. */
       toSender: "To whoever sent the message",
       toList: "To {{to}}",

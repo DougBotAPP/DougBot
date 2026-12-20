@@ -25628,6 +25628,18 @@
   "approval.email.noSubject": {
     "value": "(no subject)"
   },
+  "approval.email.replyTo": {
+    "value": "Reply to"
+  },
+  "approval.email.scheduled": {
+    "value": "Scheduled for {{when}}"
+  },
+  "approval.email.unnamedFile": {
+    "value": "Attached file"
+  },
+  "approval.email.missingFile": {
+    "value": "The text mentions an attachment, but no file goes with it."
+  },
   "approval.email.toSender": {
     "value": "To whoever sent the message"
   },

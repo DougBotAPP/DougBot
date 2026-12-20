@@ -3078,11 +3078,26 @@ export interface ApprovalEmail {
   bcc: string[];
   /** Names of the files that go with it. */
   attachments?: string[];
+  /** The same files, with what is known of each (absent from an older server). */
+  files?: ApprovalEmailFile[];
+  /** Where answers go, when that isn't who it comes from. */
+  replyTo?: string[];
+  /** When the service would send it, as the call says it; absent: at once. */
+  scheduledAt?: string;
   subject: string;
   /** The text, cut after 1500 characters. */
   body: string;
   /** The message it answers or forwards (its sender may be unknown). */
   original: { subject: string; from: string | null } | null;
+}
+
+export interface ApprovalEmailFile {
+  /** Empty: nothing says it. */
+  name: string;
+  contentType: string | null;
+  bytes: number | null;
+  /** The Drive file it is, when it is one. */
+  artifactId: string | null;
 }
 
 /** Who asked when nobody was watching (`approvals.origin`). */

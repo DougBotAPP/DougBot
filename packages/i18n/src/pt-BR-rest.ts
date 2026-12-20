@@ -6304,6 +6304,10 @@ export const ptBRRest = {
       attachments: "Anexos",
       subject: "Assunto",
       noSubject: "(sem assunto)",
+      replyTo: "Responder para",
+      scheduled: "Agendado para {{when}}",
+      unnamedFile: "Arquivo anexado",
+      missingFile: "O texto fala em anexo, mas nenhum arquivo vai junto.",
       /** A connector's reply: who it goes to is the message's sender, not in its call. */
       toSender: "Para quem enviou a mensagem",
       toList: "Para {{to}}",
