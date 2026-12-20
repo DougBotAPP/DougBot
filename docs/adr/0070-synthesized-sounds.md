@@ -27,12 +27,12 @@ Sounds could be recorded or generated as files, or computed. Generated sound eff
 - Rendering costs a few milliseconds per sound on the web (once) and more on the phone (once per style, one sound per tick).
 - Push notifications on the phone keep the system sound. A custom push sound would need the files bundled into the app, which is left for later.
 
-## Addendum of 2026-12-20: recordings, four new styles
+## Addendum of 2026-12-20: recordings, five new styles
 
 The product owner asked for new sounds in place of `tactile`, `sky` and `pixel`, made with ElevenLabs' sound effects. This replaces points 1, 2 and 5 above and the first and third consequences. Which event plays what, when, and whose choice it is stay as they were.
 
-1. **The sounds are files.** Each is an MP3 (mono, 44.1 kHz, 128 kbit/s, no tags) in `packages/ui/src/sfx/files/<style>-<sound>.mp3`, about 350 KB for all 32. Nothing calls a service: the files ship with the app.
-2. **Four styles, the same eight sounds.** `drop` (water and bubbles) is the default, then `harp` (plucked strings), `click` (fine switches and latches) and `breeze` (felt and air). A choice kept from before names a style that no longer exists and reads as the default. "Off" stays off.
+1. **The sounds are files.** Each is an MP3 (mono, 44.1 kHz, 128 kbit/s, no tags) in `packages/ui/src/sfx/files/<style>-<sound>.mp3`, about 478 KB for all 40. Nothing calls a service: the files ship with the app.
+2. **Five styles, the same eight sounds.** `drop` (water and bubbles) is the default, then `harp` (plucked strings), `kalimba` (plucked metal on wood), `crystal` (a light touch on a glass) and `breeze` (felt and air). A choice kept from before names a style that no longer exists and reads as the default. "Off" stays off.
 3. **How they were made.** Asked for a whole gesture ("two notes, low then high"), the generator gave one hit or a burst of them, so most events sounded alike, which is why generated sounds were rejected before. It does give good single hits. Each sound is arranged from those: one hit per note, tuned by resampling to E major, placed in time, and leveled against the others. No oscillator or noise is added. Every style draws the same gestures, so an event is known by its shape in any of them: `reply` goes up, `error` goes down, `attention` says it twice, `done` climbs four steps.
 4. **Web and desktop app:** the chosen style's files are read once the person's first gesture turns audio on, then kept decoded. One that doesn't come is silence, asked for again the next time it plays. They are never inlined, since the page's policy refuses to fetch a data address.
 5. **Phone app:** the files are bundled assets, so nothing is written to the cache.

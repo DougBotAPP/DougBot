@@ -46,7 +46,8 @@ import { Page } from "./parts";
 const SOUND_LABELS: Record<SoundStyle, string> = {
   drop: "mobile.me.soundDrop",
   harp: "mobile.me.soundHarp",
-  click: "mobile.me.soundClick",
+  kalimba: "mobile.me.soundKalimba",
+  crystal: "mobile.me.soundCrystal",
   breeze: "mobile.me.soundBreeze",
 };
 

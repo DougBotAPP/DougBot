@@ -1217,8 +1217,11 @@
   "shell.soundHarp": {
     "value": "Harp"
   },
-  "shell.soundClick": {
-    "value": "Click"
+  "shell.soundKalimba": {
+    "value": "Kalimba"
+  },
+  "shell.soundCrystal": {
+    "value": "Crystal"
   },
   "shell.soundBreeze": {
     "value": "Breeze"

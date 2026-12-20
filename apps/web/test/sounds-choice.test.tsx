@@ -22,10 +22,10 @@ test("Sua conta › Sons: every style and none in one select, which a phone show
   await act(async () => fireEvent.click(pick));
   await settle(2);
   const options = screen().getAllByRole("option");
-  expect(options.map((o) => o.textContent)).toEqual(["Gota", "Harpa", "Clique", "Brisa", "Sem som"]);
+  expect(options.map((o) => o.textContent)).toEqual(["Gota", "Harpa", "Kalimba", "Cristal", "Brisa", "Sem som"]);
   expect(options.length).toBe(SOUND_STYLES.length + 1);
-  await act(async () => fireEvent.click(options[2] as Element));
+  await act(async () => fireEvent.click(options[3] as Element));
   await settle(2);
-  expect(soundChoice()).toBe("click");
-  expect(pick.textContent).toBe("Clique");
+  expect(soundChoice()).toBe("crystal");
+  expect(pick.textContent).toBe("Cristal");
 });

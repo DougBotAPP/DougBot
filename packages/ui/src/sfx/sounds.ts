@@ -4,8 +4,8 @@
  * address (`urls.ts`), the phone app as bundled assets.
  */
 
-/** The looks a person picks from (Settings): water, strings, fine switches, soft air. */
-export const SOUND_STYLES = ["drop", "harp", "click", "breeze"] as const;
+/** The looks a person picks from (Settings): water, strings, wood and metal, glass, soft air. */
+export const SOUND_STYLES = ["drop", "harp", "kalimba", "crystal", "breeze"] as const;
 export type SoundStyle = (typeof SOUND_STYLES)[number];
 export const DEFAULT_SOUND_STYLE: SoundStyle = "drop";
 

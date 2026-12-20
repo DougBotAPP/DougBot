@@ -46,12 +46,12 @@ export const CHANGELOG: readonly ChangeEntry[] = [
     kind: "new",
     icon: "sound",
     pt: {
-      title: "Quatro sons novos",
-      body: "Escolha entre Gota, Harpa, Clique e Brisa nas preferências da sua conta.",
+      title: "Cinco sons novos",
+      body: "Escolha entre Gota, Harpa, Kalimba, Cristal e Brisa nas preferências da sua conta.",
     },
     en: {
-      title: "Four new sounds",
-      body: "Choose Drop, Harp, Click or Breeze in your account preferences.",
+      title: "Five new sounds",
+      body: "Choose Drop, Harp, Kalimba, Crystal or Breeze in your account preferences.",
     },
   },
   {

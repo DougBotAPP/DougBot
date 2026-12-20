@@ -3122,8 +3122,11 @@
   "me.soundHarp": {
     "value": "Harp"
   },
-  "me.soundClick": {
-    "value": "Click"
+  "me.soundKalimba": {
+    "value": "Kalimba"
+  },
+  "me.soundCrystal": {
+    "value": "Crystal"
   },
   "me.soundBreeze": {
     "value": "Breeze"

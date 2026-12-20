@@ -73,7 +73,8 @@ import { LanguageSelect } from "./LanguageSelect";
 const SOUND_OPTIONS = [
   { value: "drop", label: "shell.soundDrop" },
   { value: "harp", label: "shell.soundHarp" },
-  { value: "click", label: "shell.soundClick" },
+  { value: "kalimba", label: "shell.soundKalimba" },
+  { value: "crystal", label: "shell.soundCrystal" },
   { value: "breeze", label: "shell.soundBreeze" },
   { value: "off", label: "shell.soundOff" },
 ] as const satisfies readonly { value: SoundChoice; label: string }[];
