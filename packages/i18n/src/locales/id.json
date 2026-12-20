@@ -4888,8 +4888,8 @@
       },
       "operador": {
         "role": "Operator markas iklan",
-        "line": "Menjalankan perintah yang disetujui di akun iklan satu per satu, lalu mengembalikan hasilnya persis seperti yang datang.",
-        "hello": "Hai. Aku menjalankan perintah yang disetujui di akun iklan, satu per satu."
+        "line": "Menjalankan di akun iklan apa yang diminta tim, satu perintah setiap kali, lalu mengembalikan hasilnya persis seperti yang datang.",
+        "hello": "Hai. Aku menjalankan di akun iklan apa yang diminta kamu atau tim."
       },
       "pesquisadorGrowth": {
         "role": "Peneliti growth markas iklan",

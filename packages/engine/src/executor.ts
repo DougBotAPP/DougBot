@@ -10234,6 +10234,7 @@ async function executeRunInner(
           (sentinelOnly || (!emptyExempt && executedCountInTurn > 0 && !text && !anythingPosted)),
         unreached,
         judged: owesAnswer && !capped ? judged : "",
+        outsider: triggerMessage?.authorType !== "person" && fromApp(await authority().catch(() => null)),
         mission: Boolean(plan.missionId),
         // A mission's card already asking a person brings it back too.
         wakesLater: async () =>
@@ -10320,6 +10321,7 @@ async function executeRunInner(
         unreached: "unreached",
         untried: "untried",
         leave: "leave",
+        turned_away: "turned_away",
         secret: "secret",
         unbacked: "unbacked",
         open_request: "open_request",
@@ -10369,8 +10371,9 @@ async function executeRunInner(
       if (decision.outcome === "continue" && decision.nudge) {
         // A give-up judged untried is held back, not dropped (`held`): it reads as unseen, and goes out if nothing
         // better comes.
-        // So is a reply instinct mode sends back to do what it asked leave for (`leave`).
-        const held = decision.rule === "untried" || decision.rule === "leave";
+        // So is a reply instinct mode sends back to do what it asked leave for (`leave`), and one that turned the
+        // request away for who sent it (`turned_away`).
+        const held = decision.rule === "untried" || decision.rule === "leave" || decision.rule === "turned_away";
         if (held) t.held = text;
         const nudge = held ? heldNudge(decision.nudge) : decision.nudge;
         appendUserText(t, nudge);
@@ -10385,6 +10388,7 @@ async function executeRunInner(
           decision.rule === "answer" ||
           decision.rule === "untried" ||
           decision.rule === "leave" ||
+          decision.rule === "turned_away" ||
           decision.rule === "secret" ||
           decision.rule === "unbacked" ||
           decision.rule === "tool_names" ||

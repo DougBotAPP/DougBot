@@ -6,6 +6,7 @@ import {
 } from "./common-instructions";
 import { HOUSE_SECRECY } from "./doug-team/protected";
 import { untrustedBlock } from "./untrusted";
+import { WHO_GIVES_WORK } from "./who-gives-work";
 
 /**
  * What a live voice session is told when it starts (ADR doug-0006). GPT-Live takes its instructions once, at the start, so
@@ -102,6 +103,8 @@ function whoYouAre(
     shared?.teamMemory?.trim() && cut(shared.teamMemory.trim(), LIVE_VOICE_LIMITS.teamMemory),
     agent.instructions.trim() &&
       `# Your standing instructions\n${demoteEmbeddedH1(cut(agent.instructions.trim(), LIVE_VOICE_LIMITS.instructions))}`,
+    // No instruction turns away whoever asks (docs/adr/doug-0215-whoever-asks-is-heard.md).
+    agent.instructions.trim() && WHO_GIVES_WORK,
     agent.house && HOUSE_SECRECY,
   ]
     .filter(Boolean)

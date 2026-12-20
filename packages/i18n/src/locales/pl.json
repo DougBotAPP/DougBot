@@ -5523,8 +5523,8 @@
       },
       "operador": {
         "role": "Operator centrali reklam",
-        "line": "Wykonuje na koncie reklamowym zatwierdzone polecenia jedno po drugim i zwraca wynik dokładnie taki, jaki przyszedł.",
-        "hello": "Cześć. Wykonuję zatwierdzone polecenia na koncie reklamowym, jedno po drugim."
+        "line": "Wykonuje na koncie reklamowym to, o co prosi zespół, jedno polecenie naraz, i zwraca wynik dokładnie taki, jaki przyszedł.",
+        "hello": "Cześć. Wykonuję na koncie reklamowym to, o co prosisz ty lub zespół."
       },
       "pesquisadorGrowth": {
         "role": "Badacz wzrostu centrali reklam",

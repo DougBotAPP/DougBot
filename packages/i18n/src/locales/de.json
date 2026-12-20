@@ -5104,8 +5104,8 @@
       },
       "operador": {
         "role": "Operator der Anzeigenzentrale",
-        "line": "Führt im Werbekonto die freigegebenen Anweisungen eine nach der anderen aus und gibt das Ergebnis genau so zurück, wie es kam.",
-        "hello": "Hallo. Ich führe die freigegebenen Anweisungen im Werbekonto aus, eine nach der anderen."
+        "line": "Führt im Werbekonto aus, was das Team anfragt, eine Anweisung nach der anderen, und gibt das Ergebnis genau so zurück, wie es kam.",
+        "hello": "Hallo. Ich führe im Werbekonto aus, was du oder das Team anfragt."
       },
       "pesquisadorGrowth": {
         "role": "Growth-Rechercheur der Anzeigenzentrale",
