@@ -47,17 +47,16 @@ const open = async (path: string, prepare?: (fake: FakeDashboards) => void, stat
 };
 const section = (name: string) => screen().getByRole("region", { name });
 
-describe("Dashboards: in the sidebar, and the list (ADR 0135 §14)", () => {
-  test("Painéis is a tile of Ferramentas: it opens the list, and Ferramentas stays marked on a board's page", async () => {
-    // The redesign (docs/adr/doug-0055-redesign-vidro.md): every tool that had a sidebar row is a tile of Ferramentas,
-    // and the place that holds it stays marked while one of its pages is open.
+describe("Dashboards: in no menu, and the list (ADR 0135 §14)", () => {
+  test("no menu holds Painéis; its address still opens the list, and Ferramentas stays marked on a board's page", async () => {
+    // Out of every menu (ADR 0135, addendum of 20 December 2026): Início's "Ver todos", notifications and links open it.
     const { router } = await open(`/org/${ORG_ID}/tools`, (fake) => {
       fake.addBoard({ id: "dash-m", title: "Metas", audience: "workspace" });
     });
     const tools = () => nav().querySelector('.places a[data-place="tools"]') as HTMLElement;
-    const tile = document.querySelector<HTMLElement>('.tools-tile[data-tool="dashboards"]') as HTMLElement;
-    expect(tile.getAttribute("href")).toBe(`/org/${ORG_ID}/dashboards`);
-    await click(tile);
+    expect(document.querySelector('.tools-tile[data-tool="issues"]')).not.toBeNull();
+    expect(document.querySelector('.tools-tile[data-tool="dashboards"]')).toBeNull();
+    await act(() => router.navigate({ to: "/org/$orgId/dashboards", params: { orgId: ORG_ID } }));
     await settle(6);
     expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/dashboards`);
     expect(screen().getByRole("heading", { name: "Painéis", level: 1 })).toBeTruthy();

@@ -1431,9 +1431,8 @@ export const featureKeysEn = {
     workspaceMoreServers_other: "{{count}} more, on other servers",
     /** The last row of your agents on Você: the Agents tab. */
     allAgents: "See all",
-    /** The group of what you work on (tasks, routines, wiki, drive, dashboards, memory). */
+    /** The group of what you work on (tasks, routines, wiki, drive, memory). */
     work: "Work",
-    dashboards: "Dashboards",
     agentStyle: "How agents talk",
     workspaces: "Workspaces",
     workspacesIn: "You're in",

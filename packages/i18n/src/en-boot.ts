@@ -332,7 +332,6 @@ export const enBoot = {
       routines: "What agents do on their own, on time",
       calendar: "Meetings and deadlines",
       team: "Who's who: people, agents and their groups",
-      dashboards: "Numbers and charts the agents keep up to date",
       taskManager: "What each agent does now, and stop what you need",
       /** In a personal workspace (ADR 0159): one person (maybe a family) and their agents, no team. */
       approvalsPersonal: "What your agents ask you to allow",
@@ -342,7 +341,6 @@ export const enBoot = {
       wikiPersonal: "Notes your agents can read",
       calendarPersonal: "Your appointments and deadlines",
       teamPersonal: "Your agents, and who else is here",
-      dashboardsPersonal: "Numbers and charts your agents keep up to date",
       taskManagerPersonal: "What your agents do now, and stop what you need",
       /** In a personal workspace's More (ADR 0159), where Início lives. */
       homePersonal: "Your day: what waits for you and what your agents are doing",
@@ -471,7 +469,6 @@ export const enBoot = {
     threads: "Threads",
     routines: "Recurring tasks",
     team: "Team",
-    dashboards: "Dashboards",
     kanban: "Boards",
     taskManager: "Agent activity",
     calendar: "Calendar",
@@ -1262,7 +1259,6 @@ export const enBoot = {
       calendar: "Calendar",
       team: "Team",
       driveHint: "everything the team made",
-      dashboardsHint: "the week's numbers",
       mediaHint: "images and videos",
       issuesIdle: "nothing in progress",
       routinesIdle: "none switched on",

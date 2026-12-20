@@ -29,6 +29,11 @@ describe("the rail's pages (doug-0045's addendum of 2026-12-08)", () => {
     expect(ids(more)).toEqual(["review", "team"]);
   });
 
+  test("Painéis is no page of the rail; one a person had put on it is left out (ADR 0135, 20 December 2026)", () => {
+    expect(RAIL_PAGES as readonly string[]).not.toContain("dashboards");
+    expect(ids(railSplit(all, ["dashboards", "drive"]).bar)).toEqual(["home", "drive"]);
+  });
+
   test("a page goes on (at the end) and comes off; Início never moves", () => {
     const on = withRailPage(null, "drive", true);
     expect(on).toEqual([...RAIL_DEFAULT.filter((id) => id !== "home"), "drive"]);

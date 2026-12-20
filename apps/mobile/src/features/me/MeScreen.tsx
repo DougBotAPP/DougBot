@@ -58,14 +58,14 @@ import { useChangePhoto } from "./parts";
 import { useWorkspacesAcross, WorkspaceMark } from "./WorkspacesPages";
 
 /** The rows of Você's Work group. */
-type WorkRow = "issues" | "proposals" | "routines" | "wiki" | "drive" | "dashboards" | "memory" | "team";
+type WorkRow = "issues" | "proposals" | "routines" | "wiki" | "drive" | "memory" | "team";
 /** A team's workspace: Team is a row of Agents. Threads open from their conversation (ADR doug-0018). */
-const TEAM_WORK: WorkRow[] = ["issues", "proposals", "routines", "wiki", "drive", "dashboards", "memory"];
+const TEAM_WORK: WorkRow[] = ["issues", "proposals", "routines", "wiki", "drive", "memory"];
 /**
  * A personal workspace (ADR 0159): what its sidebar keeps in sight first, then the rest of its More; Team (no row in
  * Agents) lives here, last. Threads aren't a place of their own (ADR doug-0018).
  */
-const PERSONAL_WORK: WorkRow[] = ["routines", "drive", "issues", "proposals", "wiki", "dashboards", "memory", "team"];
+const PERSONAL_WORK: WorkRow[] = ["routines", "drive", "issues", "proposals", "wiki", "memory", "team"];
 
 /** Opens a screen over this page with the platform's push (back comes here). */
 const open = (href: string) => router.push(href as never);
@@ -85,7 +85,7 @@ const PHOTO_BADGE_AT = ((PHOTO + 6) / 2) * (1 - Math.SQRT1_2) - PHOTO_BADGE / 2;
  * and workspace (a tap edits your account), and under it your status (ADR 0084). Then grouped lists on the grouped
  * gray, one value per row, each kind of row on its own colored tile: the workspace as one row (where you are, how many
  * more and the unread elsewhere, opening the list by server, ADR 0154) with the workspace's settings under it; your
- * agents, alive; your work (Tarefas, Propostas, Rotinas, Wiki, Drive, Painéis, Memória); alerts and approvals; look
+ * agents, alive; your work (Tarefas, Propostas, Rotinas, Wiki, Drive, Memória); alerts and approvals; look
  * and sound (Aparência, the app icon, Sons, the conversation, how agents talk, Idioma); Sobre; Sair alone in red. Sons,
  * Aparência and Idioma change in their row through the app's picker. A settings page is opened many times a day, so
  * nothing here animates beyond the rows' press highlight and the platform's push, and no list or card casts a shadow.
@@ -205,16 +205,6 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
         label={t("mobile.me.drive")}
         chevron
         onPress={() => open("/drive")}
-      />
-    ),
-    dashboards: (
-      <GroupedRow
-        key="dashboards"
-        icon="chart"
-        tint="fucsia"
-        label={t("mobile.me.dashboards")}
-        chevron
-        onPress={() => open("/dashboards")}
       />
     ),
     memory: (

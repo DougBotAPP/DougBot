@@ -1259,7 +1259,6 @@
     "workspaceMoreServers_other": "ほか{{count}}個（複数の別サーバー）",
     "allAgents": "すべて表示",
     "work": "仕事",
-    "dashboards": "ダッシュボード",
     "agentStyle": "エージェントの話し方",
     "workspaces": "ワークスペース",
     "workspacesIn": "参加中",

@@ -151,8 +151,9 @@ describe.skip("the tools on top", () => {
     await toRail();
     expect(rows()).toEqual(["Início", "Esperando você", "Tarefas", "Quadros"]);
     const tiles = await openTools();
-    expect(tileIds(tiles)).toEqual(expect.arrayContaining(["issues", "routines", "drive", "calendar", "dashboards"]));
-    expect(tiles.find((t) => t.dataset.tool === "dashboards")?.getAttribute("href")).toBe(`/org/${ORG_ID}/dashboards`);
+    expect(tileIds(tiles)).toEqual(expect.arrayContaining(["issues", "routines", "drive", "calendar"]));
+    // Painéis left every menu (ADR 0135, addendum of 20 December 2026).
+    expect(tileIds(tiles)).not.toContain("dashboards");
     // Personalizar stays in the rail's More.
     await toRail();
     await click(nav().querySelector(".sidebar__more") as HTMLElement);
@@ -222,18 +223,16 @@ describe.skip("the tools on top", () => {
     expect(listed()).toEqual(["Tarefas", "Quadros", "Wiki", "Drive"]);
   });
 
-  test("Painéis and the task manager are tools like the rest: Sempre brings them into the list, each line one row", async () => {
+  test("the task manager is a tool like the rest: Sempre brings it into the list; Painéis is not one", async () => {
     const state = await go(noneWaiting());
     const dialog = await openSetup();
-    expect([...dialog.querySelectorAll(".sidebar-setup__name")].map((n) => n.textContent)).toEqual(
-      expect.arrayContaining(["Painéis", "Atividade dos agentes"]),
-    );
+    const names = [...dialog.querySelectorAll(".sidebar-setup__name")].map((n) => n.textContent);
+    expect(names).toContain("Atividade dos agentes");
+    expect(names).not.toContain("Painéis");
     expect(chosen(dialog, "Atividade dos agentes")).toBe("Em Mais");
     await choose(dialog, "Atividade dos agentes", "Sempre");
-    await choose(dialog, "Painéis", "Sempre");
     expect(sent(state)).toContainEqual(["taskManager", "always"]);
-    expect(sent(state)).toContainEqual(["dashboards", "always"]);
-    expect(listed()).toEqual(expect.arrayContaining(["Painéis", "Atividade dos agentes"]));
+    expect(listed()).toContain("Atividade dos agentes");
     expect(dialog.querySelector(".ac-dialog__foot-note")).toBeNull();
   });
 
@@ -371,7 +370,6 @@ describe.skip("the tools on top", () => {
           "routines",
           "calendar",
           "team",
-          "dashboards",
           "taskManager",
         ],
       ]);
@@ -421,7 +419,6 @@ describe.skip("the tools on top", () => {
         "routines",
         "calendar",
         "team",
-        "dashboards",
         "taskManager",
       ]);
     });
