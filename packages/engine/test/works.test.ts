@@ -1345,6 +1345,58 @@ test("Continuar on a work its AI provider cut off goes on from its end, once; ot
   await expect(continueRun(deps(), f.owner.id, f.org.id, budget.run.id)).rejects.toThrow("can't be continued");
 });
 
+test("endWork: a background work that failed with no_ai after a CLI/timeout error surfaces the real reason, not 'sem uma IA disponível'", async () => {
+  f = await setup();
+  const run = await working("@dev checa o serviço");
+  const { work } = await moved(run);
+  await addRunStep(f.db, run, "error", {
+    reason: "brain_unavailable",
+    code: "timeout",
+    message: "OpenCode timed out: request timed out",
+  });
+  await f.db.update(schema.agentRuns).set({ status: "failed", error: "no_ai" }).where(eq(schema.agentRuns.id, run.id));
+  await endWork(deps(), { ...run, workId: work.id, error: "no_ai" }, "failed");
+  const [closed] = await f.db.select().from(schema.agentWorks).where(eq(schema.agentWorks.id, work.id));
+  const end = (await messages()).find((m) => m.id === closed?.resultMessageId);
+  expect(end?.meta.workEnd).toMatchObject({
+    status: "failed",
+    errorCode: "run.computer_timeout",
+  });
+
+  // CLI failure step (e.g. opencode_failed) preserves the CLI detail in errorParams.
+  const runCli = await working("@dev roda o opencode");
+  const { work: workCli } = await moved(runCli);
+  await addRunStep(f.db, runCli, "error", {
+    reason: "brain_unavailable",
+    code: "opencode_failed",
+    message: "OpenCode ended without an answer: upstream 503 unavailable",
+  });
+  await f.db
+    .update(schema.agentRuns)
+    .set({ status: "failed", error: "no_ai" })
+    .where(eq(schema.agentRuns.id, runCli.id));
+  await endWork(deps(), { ...runCli, workId: workCli.id, error: "no_ai" }, "failed");
+  const [closedCli] = await f.db.select().from(schema.agentWorks).where(eq(schema.agentWorks.id, workCli.id));
+  const endCli = (await messages()).find((m) => m.id === closedCli?.resultMessageId);
+  expect(endCli?.meta.workEnd).toMatchObject({
+    status: "failed",
+    errorCode: "run.cli_failed",
+    errorParams: { detail: expect.stringContaining("upstream 503 unavailable") },
+  });
+
+  // Genuine no_ai with no underlying CLI failure step still records run.no_ai.
+  const run2 = await working("@dev outra tarefa");
+  const { work: work2 } = await moved(run2);
+  await f.db.update(schema.agentRuns).set({ status: "failed", error: "no_ai" }).where(eq(schema.agentRuns.id, run2.id));
+  await endWork(deps(), { ...run2, workId: work2.id, error: "no_ai" }, "failed");
+  const [closed2] = await f.db.select().from(schema.agentWorks).where(eq(schema.agentWorks.id, work2.id));
+  const end2 = (await messages()).find((m) => m.id === closed2?.resultMessageId);
+  expect(end2?.meta.workEnd).toMatchObject({
+    status: "failed",
+    errorCode: "run.no_ai",
+  });
+});
+
 test("a work's card from a DM stays with who reads the DM until someone shows it to everyone", async () => {
   f = await setup();
   const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });

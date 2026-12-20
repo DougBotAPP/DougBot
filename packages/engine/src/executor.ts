@@ -5953,7 +5953,8 @@ async function executeRunInner(
         await addRunStep(db, run, "error", { reason: "brain_unavailable", code: u.code, message: u.message });
         options.failed?.(new BrainFailure(u.code, u.message, true));
       }
-      const said = line === "cli_failed" ? cliWords({ code: u.code, message: u.message }) : "";
+      const said =
+        line === "cli_failed" ? cliWords({ code: u.code, message: u.message }) || cliErrorWords(u.message) : "";
       // A model "Automático" picked is never named: the card names "Automático" (docs/adr/doug-0122).
       const picked = autoBrain && ownModel !== null;
       const named = picked ? AUTOMATIC_PICK : ownModel?.label;

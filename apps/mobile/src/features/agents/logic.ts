@@ -1,6 +1,7 @@
 import type {
   Agent,
   AgentAccess,
+  AgentBrain,
   AgentForYouItem,
   AgentSkill,
   AgentUsage,
@@ -9,8 +10,11 @@ import type {
   Routine,
 } from "@dougbot/client";
 import { asksAt, levelOf, resourcesOf } from "@dougbot/client/lib/access-levels";
+import { modelRows } from "@dougbot/client/lib/brain-picker";
 import { formatMonth, formatPercent, formatUsd } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
+import { brainPlan } from "@dougbot/client/lib/plans";
+import { mineStatus } from "@dougbot/client/lib/right-hand";
 import type { ExactAi } from "@dougbot/client/lib/simple-mode";
 import type { WorkItem } from "@dougbot/client/lib/working";
 import type { TFunction } from "i18next";
@@ -97,6 +101,30 @@ export function aiValue(t: TFunction, ai: ExactAi): string {
   return [ai.ai, ai.model, ai.effort ? t(`agentPage.work.brain.effortsLower.${ai.effort}`) : null]
     .filter((p): p is string => Boolean(p))
     .join(" · ");
+}
+
+/**
+ * What the right hand's "Modelo" row shows in Informações and Perfil: the viewer's own AI (`mineStatus`, ADR 0137 §11)
+ * with its chosen model (e.g. "OpenCode 2 · DeepSeek V4.1 Flash Free"), or the workspace's AI when they use that,
+ * never a phantom "Claude" from the base agent row. Returns null while the personal brain view is still loading.
+ */
+export function rightHandAiLabel(
+  t: TFunction,
+  view: AgentBrain | undefined,
+  meId: string,
+  platform: boolean,
+  agent: Pick<Agent, "brain">,
+): string | null {
+  const status = mineStatus(view, meId, platform, agent.brain?.maker);
+  if (!status || !view) return null;
+  if (status.kind === "own") {
+    const label = status.label ?? t(`aiAccounts.connect.${status.brain}`);
+    const model = modelRows(t, view, brainPlan(view)).find((r) => r.checked)?.label ?? view.effectiveModel ?? undefined;
+    return [label, model].filter(Boolean).join(" · ");
+  }
+  if (status.kind === "key") return status.label ?? t("rightHand.settings.mineKeyName");
+  if (status.kind === "plan") return t(`aiAccounts.connect.${status.brain}`);
+  return t("rightHand.settings.mineNobody");
 }
 
 /**

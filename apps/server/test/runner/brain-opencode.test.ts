@@ -83,6 +83,7 @@ test("the turn's config: each profile's rules allow or deny, never ask; the chat
   });
   const keyed = JSON.parse(opencodeConfig({ profile: "work", key: true }));
   expect(keyed.provider.opencode.options.apiKey).toBe("{env:OPENCODE_API_KEY}");
+  expect(keyed.provider["opencode-go"].options.apiKey).toBe("{env:OPENCODE_API_KEY}");
   // A key reaches OpenCode's providers alone: the computer's others stay out of the session.
   expect(keyed.enabled_providers).toEqual(["opencode", "opencode-go"]);
   expect(work.enabled_providers).toBeUndefined();
@@ -970,14 +971,54 @@ test.skipIf(!posix)(
     await runOpencodeTurn({ ...base, prompt: "RETRY_ONCE_OK" }, opts);
     expect(events.at(-1)).toEqual({ type: "done", text: "Recovered.", session: { id: SESSION } });
 
-    // Repeated timeout retries every 80ms: 2nd+ must not keep extending silence -> cuts with code "timeout".
+    // Repeated timeout retries every 80ms: 2nd+ must not keep extending silence -> cuts with code "timeout"
+    // and keeps the provider's timeout reason.
     events.length = 0;
     await runOpencodeTurn({ ...base, runId: run(2), prompt: "RETRY_LOOP" }, opts);
     expect(events.at(-1)).toMatchObject({
       type: "error",
       code: "timeout",
+      message: expect.stringContaining("request timed out"),
       retryable: true,
       worked: false,
+    });
+
+    // Free-tier / rate limit retry with a long backoff cuts right away as plan_limit (never silently waiting 5 min).
+    events.length = 0;
+    const t0 = Date.now();
+    await runOpencodeTurn({ ...base, runId: run(3), prompt: "RETRY_LIMIT" }, { ...opts, silenceMs: 5_000 });
+    expect(Date.now() - t0).toBeLessThan(3_000);
+    expect(events.slice(-2)).toMatchObject([
+      { type: "limit" },
+      {
+        type: "error",
+        code: "plan_limit",
+        message: expect.stringContaining("Free usage limit reached."),
+        worked: false,
+      },
+    ]);
+
+    // Auth retry cuts right away as not_logged_in with the provider's message.
+    events.length = 0;
+    const t1 = Date.now();
+    await runOpencodeTurn({ ...base, runId: run(4), prompt: "RETRY_AUTH" }, { ...opts, silenceMs: 5_000 });
+    expect(Date.now() - t1).toBeLessThan(3_000);
+    expect(events.at(-1)).toMatchObject({
+      type: "error",
+      code: "not_logged_in",
+      message: "401 Invalid API key",
+    });
+
+    // Huge Retry-After backoff cuts right away instead of hanging the turn for an hour.
+    events.length = 0;
+    const t2 = Date.now();
+    await runOpencodeTurn({ ...base, runId: run(5), prompt: "RETRY_HUGE_BACKOFF" }, { ...opts, silenceMs: 5_000 });
+    expect(Date.now() - t2).toBeLessThan(3_000);
+    expect(events.at(-1)).toMatchObject({
+      type: "error",
+      code: "opencode_failed",
+      message: "Upstream busy, retry in 1 hour",
+      retryable: true,
     });
   },
   20_000,

@@ -24,7 +24,16 @@ import { lineLocale } from "./requester";
 import { personCanPost } from "./routine-state";
 import { ACTIVE_RUN_STATUSES, passedOnTo } from "./run-inbox";
 import { deliverNoticeToRun } from "./run-resume";
-import { type AgentRun, continuableEnd, isTerminal, personStopOf, replyThreadOf, runErrorDetail } from "./runs";
+import {
+  type AgentRun,
+  cliFailureText,
+  continuableEnd,
+  isTerminal,
+  NO_AI,
+  personStopOf,
+  replyThreadOf,
+  runErrorDetail,
+} from "./runs";
 import { runStretchOf } from "./stretch";
 import { nameConversation } from "./thread-assess";
 import { maskCredentials } from "./tool-detail";
@@ -1072,9 +1081,35 @@ export async function endWork(
     let resultId = report?.id ?? null;
     let end: Message | null = null;
     if (!resultId && !quiet) {
+      // A right-hand CLI failure/timeout stored under `no_ai` keeps its real cause in the `brain_unavailable` step:
+      // surface that reason on the work-end card instead of claiming the agent has no AI connected.
+      const underlying =
+        status === "failed" && run.error === NO_AI
+          ? await tx
+              .select({ data: agentRunSteps.data })
+              .from(agentRunSteps)
+              .where(
+                and(
+                  eq(agentRunSteps.runId, run.id),
+                  eq(agentRunSteps.kind, "error"),
+                  sql`${agentRunSteps.data}->>'reason' = 'brain_unavailable'`,
+                ),
+              )
+              .orderBy(desc(agentRunSteps.seq))
+              .limit(1)
+              .then(([step]) => {
+                const code = typeof step?.data?.code === "string" ? step.data.code : "";
+                const message = typeof step?.data?.message === "string" ? step.data.message : "";
+                if (!code) return null;
+                const cli = cliFailureText({ code, message });
+                return runErrorDetail(cli ?? code);
+              })
+          : null;
       const detail =
         status === "failed"
-          ? (runErrorDetail(run.error) ?? (emptyAfterFailure ? { errorCode: "run.brain_interrupted" } : null))
+          ? (underlying ??
+            runErrorDetail(run.error) ??
+            (emptyAfterFailure ? { errorCode: "run.brain_interrupted" } : null))
           : null;
       const minutes = Math.max(1, Math.round((now.getTime() - work.startedAt.getTime()) / 60_000));
       const stop = personStopOf(run.error);

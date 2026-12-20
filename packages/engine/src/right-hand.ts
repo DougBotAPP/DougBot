@@ -856,6 +856,6 @@ export function rightHandNoAiReason(code: string, scope?: ModelScope): NoAiCardR
   if (code === "not_logged_in") return "not_signed_in";
   if (code === "cli_missing" || code.endsWith("_missing")) return "cli_missing";
   // Only a failure that may pass is left (a retryable one): its card offers "Responder agora" once it can think. The
-  // plan's CLI failing is its own, not its computer's.
-  return isCliFailure(code) ? "cli_failed" : "computer_failed";
+  // plan's CLI failing (or timing out waiting on its provider) is its own, not its computer's.
+  return isCliFailure(code) || code === "timeout" ? "cli_failed" : "computer_failed";
 }

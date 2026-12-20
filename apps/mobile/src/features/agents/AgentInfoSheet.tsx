@@ -5,6 +5,7 @@ import {
   useAiStatus,
   useMemory,
   useModels,
+  usePlatformKey,
   useRoutines,
   useUpdateAgent,
 } from "@dougbot/client";
@@ -44,7 +45,7 @@ import { openAgentLook } from "./AgentLookScreen";
 import { openAgentPermissions, openAgentSettings, openAgentSkills, useRemoveAgent } from "./elsewhere";
 import { useHouseLine } from "./HouseTexts";
 import { openAgentInstructions } from "./InstructionsScreen";
-import { agentRoutinesCount, aiValue, enabledSkillsCount, permissionsSummary } from "./logic";
+import { agentRoutinesCount, aiValue, enabledSkillsCount, permissionsSummary, rightHandAiLabel } from "./logic";
 
 /** Opens an agent's "Informações" sheet (pulling its conversation past the end, `EndPull.tsx`). */
 export const openAgentInfo = (agentId: string) =>
@@ -81,7 +82,8 @@ export function AgentInfoSheet({ id }: { id: string }) {
   const edits = !rightHand && (mine || managesAgent(agent) || editsAgent(agent));
   const models = useModels().data?.models;
   const aiStatus = useAiStatus(orgId).data;
-  const brain = useAgentBrain(orgId, id, picksAi && !rightHand).data;
+  const brain = useAgentBrain(orgId, id, details && (picksAi || rightHand)).data;
+  const platform = usePlatformKey(orgId).data === true;
   const access = useAgentAccess(orgId, id, details && manages);
   const skills = useAgentSkills(orgId, id, details && !rightHand);
   const routines = useRoutines(orgId);
@@ -101,7 +103,7 @@ export function AgentInfoSheet({ id }: { id: string }) {
   const perms = permissionsSummary(access.data);
   const enabledSkills = enabledSkillsCount(skills.data);
   const routinesCount = agentRoutinesCount(routines.data, id);
-  const ai = aiValue(
+  const fallbackAi = aiValue(
     t,
     exactAi(agent, {
       t,
@@ -110,6 +112,10 @@ export function AgentInfoSheet({ id }: { id: string }) {
       effort: brain?.effort ?? null,
     }),
   );
+  const ai = rightHand
+    ? (rightHandAiLabel(t, brain, meId ?? "", platform, agent) ??
+      (agent.brain && agent.brain.kind !== "model" ? fallbackAi : ""))
+    : fallbackAi;
   const instructions = (agent.instructions ?? "").trim();
   const settings = () => leaveFor(() => (rightHand ? openRightHandSettings() : openAgentSettings(id)));
   return (
@@ -168,7 +174,12 @@ export function AgentInfoSheet({ id }: { id: string }) {
               icon="cpu"
               label={t("agentPage.fields.model")}
               {...(ai ? { sub: ai } : {})}
-              {...(picksAi ? { chevron: true, onPress: () => leaveFor(() => openChangeAi(id)) } : {})}
+              {...(rightHand || picksAi
+                ? {
+                    chevron: true,
+                    onPress: () => leaveFor(() => (rightHand ? openRightHandSettings() : openChangeAi(id))),
+                  }
+                : {})}
             />
             {picksAi && !rightHand ? (
               <GroupedRow
