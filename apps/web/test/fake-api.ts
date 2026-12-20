@@ -966,6 +966,14 @@ function fakeDlpScan(text: string, dlp: WorkspaceGuardrailsConfig["dlp"]) {
   return { matched: findings.length > 0, findings, redacted };
 }
 
+/** Only compatibility tests should omit the preferences sent by GET /me. */
+export function seedLegacyState(overrides: Partial<FakeState> = {}): FakeState {
+  const state = seedState();
+  const org = state.me?.organizations[0];
+  if (org) delete org.chatPrefs;
+  return { ...state, ...overrides };
+}
+
 export function seedState(overrides: Partial<FakeState> = {}): FakeState {
   const walter: Member = {
     userId: "u-walter",
@@ -1005,7 +1013,9 @@ export function seedState(overrides: Partial<FakeState> = {}): FakeState {
       user: { id: walter.userId, name: walter.name, email: walter.email, image: null },
       // On, so the chat tests read the tool blocks; off (the server's default) is tool-activity.test.tsx's.
       // Technical, so they read what a call got and gave; simple (the default) is said by the tests that set it.
-      organizations: [{ id: ORG_ID, name: "Acme", role: "owner", showActivity: true, agentStyle: "technical" }],
+      organizations: [
+        { id: ORG_ID, name: "Acme", role: "owner", chatPrefs: {}, showActivity: true, agentStyle: "technical" },
+      ],
     },
     members: [walter, joao],
     agents: [agent(ADA_ID, "Ada", "Dev", "u-joao", 40), agent(ATLAS_ID, "Atlas", "Ops", "u-joao", 20)],

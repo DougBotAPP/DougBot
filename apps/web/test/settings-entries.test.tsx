@@ -4,7 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { createFakeApi, LODI_ID, ORG_ID, seedState, withRightHand } from "./fake-api";
+import { createFakeApi, LODI_ID, ORG_ID, seedLegacyState, seedState, withRightHand } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 /* A team's settings (docs/adr/doug-0055-redesign-vidro.md, doug-0045's addendum): the five sections, then Desenvolvedor
@@ -14,7 +14,7 @@ import { renderApp, screen, settle } from "./render";
 afterEach(() => cleanup());
 
 type State = ReturnType<typeof seedState>;
-const go = async (path: string, state: State = seedState()) => {
+const go = async (path: string, state: State = seedLegacyState()) => {
   const r = await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi(state) });
   await settle(6);
   return { ...r, state };
@@ -29,7 +29,7 @@ const chosen = () => document.querySelector(`${STRIP} [role="tab"][aria-selected
 
 describe("the list", () => {
   test("a team's: Geral, Pessoas e agentes, Governança, Apps conectados, IA e plano, Sua conta, then Desenvolvedor", async () => {
-    await go("settings", seedState({ authConfig: { cloud: false } }));
+    await go("settings", seedLegacyState({ authConfig: { cloud: false } }));
     expect(rows()).toEqual([
       "Geral",
       "Pessoas e agentes",
@@ -52,7 +52,7 @@ describe("the list", () => {
   });
 
   test("a member keeps the entries they open, each with only their tabs", async () => {
-    const state = seedState({ authConfig: { cloud: true } });
+    const state = seedLegacyState({ authConfig: { cloud: true } });
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
     await go("settings/connectors", state);
     expect(rows()).toEqual([
@@ -99,7 +99,7 @@ describe("every old address opens its new home", () => {
   ];
   for (const [section, entry, tab] of homes)
     test(`/settings/${section} → ${entry}${tab ? ` › ${tab}` : ""}`, async () => {
-      const { router } = await go(`settings/${section}`, seedState({ authConfig: { cloud: false } }));
+      const { router } = await go(`settings/${section}`, seedLegacyState({ authConfig: { cloud: false } }));
       expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/settings/${section}`);
       expect(marked()).toBe(entry);
       expect(chosen()).toBe(tab);

@@ -7,7 +7,7 @@ import { PHONE_STORES } from "@dougbot/client/lib/phone-stores";
 import { connectLink } from "@dougbot/client/lib/server";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { encode } from "uqr";
-import { createFakeApi, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { renderApp, screen, settle, showIn } from "./render";
 
 afterEach(() => {
@@ -342,7 +342,7 @@ describe("the iPhone app through TestFlight", () => {
   // Meu Início, where the old home lives: Conversas holds nothing but its widgets and list (docs/adr/doug-0055, R2-10).
   test("Meu Início: one line to the apps, gone for good once closed", async () => {
     window.localStorage.clear();
-    const state = seedState();
+    const state = seedLegacyState();
     await renderApp(`/org/${ORG_ID}/dashboards/home`, { api: createFakeApi(state) });
     await settle(6);
     const line = screen().getByRole("region", { name: "Use o DougBot no Mac, no Windows e no iPhone" });

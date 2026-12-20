@@ -7,7 +7,7 @@ import type { PortalPostNote } from "@dougbot/client";
 import { ApiError, keys, PORTAL_JOB_POLL_MS } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { resolvePortalLink } from "@/components/portal/portal-link";
-import { createFakeApi, fakePortalOf, meWithRole, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, fakePortalOf, meWithRole, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { notification } from "./fakes/notifications";
 import { type FakePortal, portalCard, portalItem } from "./fakes/portal";
 import { renderApp, screen, settle } from "./render";
@@ -21,7 +21,7 @@ afterEach(() => {
 type State = ReturnType<typeof seedState>;
 /** A server with an approval portal (ADR 9001). */
 const withPortal = (over: Parameters<typeof seedState>[0] = {}) =>
-  seedState({ ...over, authConfig: { approvalPortal: true } });
+  seedLegacyState({ ...over, authConfig: { approvalPortal: true } });
 /**
  * Two clients: one with a card in each of the team's columns and a post waiting for approval, sent back, scheduled
  * and published; one with a single post the client approved, not scheduled yet.
@@ -948,7 +948,7 @@ describe("Portal in the sidebar", () => {
   });
 
   test("a server with no portal keeps the place, with no dot: it opens Em breve", async () => {
-    await go("issues", quiet(seedState()));
+    await go("issues", quiet(seedLegacyState()));
     expect(places()).toContain("portal");
     expect(portalPlace()?.querySelector(".places__dot, .places__count")).toBeNull();
   });

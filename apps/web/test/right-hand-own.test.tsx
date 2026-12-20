@@ -4,7 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { createFakeApi, type FakeState, LODI_ID, ORG_ID, seedState, withRightHand } from "./fake-api";
+import { createFakeApi, type FakeState, LODI_ID, ORG_ID, seedLegacyState, withRightHand } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 /**
@@ -36,7 +36,7 @@ const on = (own: ReturnType<typeof within>, name: string) =>
   own.getByRole("switch", { name }).getAttribute("aria-checked");
 
 test("an admin sets when each card comes and stops either with its row's switch, and sees no switch of a feature not built", async () => {
-  const state = withRightHand(seedState());
+  const state = withRightHand(seedLegacyState());
   const own = await open(state);
   const day = own.getByRole("group", { name: "Resumo do dia" });
   const week = own.getByRole("group", { name: "Semana da equipe" });
@@ -78,7 +78,7 @@ test("an admin sets when each card comes and stops either with its row's switch,
 });
 
 test("each feature the server has shows its switch: the person's own, and the workspace's for who configures it", async () => {
-  const state = withRightHand(seedState());
+  const state = withRightHand(seedLegacyState());
   state.teamWeek = { switches: ["digest", "reminders", "teamWatch", "welcomePeople"], remindOff: true };
   const own = await open(state);
   const names = own.getAllByRole("switch").map((s) => s.getAttribute("aria-label"));
@@ -117,7 +117,7 @@ test("each feature the server has shows its switch: the person's own, and the wo
 });
 
 test("someone who administers nothing has the daily card and their own switches only", async () => {
-  const state = withRightHand(seedState());
+  const state = withRightHand(seedLegacyState());
   if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
   state.teamWeek = { switches: ["digest", "teamWatch", "welcomePeople"] };
   const own = await open(state);
@@ -131,7 +131,7 @@ test("someone who administers nothing has the daily card and their own switches 
 });
 
 test("on a server from before the two cards, a stop and a start are saved in the words it knows", async () => {
-  const state = withRightHand(seedState());
+  const state = withRightHand(seedLegacyState());
   // What that server answers: its one card (here the daily, in place of the weekly) and none of the new fields.
   state.teamWeek = { weekOff: undefined, dayOff: undefined, off: false, daily: true, hour: 9 } as FakeState["teamWeek"];
   const own = await open(state);

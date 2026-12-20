@@ -6,7 +6,7 @@ setupDom();
 import { keys, messagesQuery } from "@dougbot/client";
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { narrowForDock } from "./dock-window";
-import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedDm, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedDm, seedLegacyState, seedState } from "./fake-api";
 import { headerSearchBox, renderApp, screen, settle } from "./render";
 
 const afterThis: (() => void)[] = [];
@@ -40,7 +40,7 @@ const results = () => screen().queryByRole("complementary", { name: "Resultados 
 const row = (id: string) => document.querySelector(`article[data-message-id="${id}"]`) as HTMLElement;
 
 const seeded = () => {
-  const state = seedState();
+  const state = seedLegacyState();
   const at = new Date().toISOString();
   state.messages.push(
     {

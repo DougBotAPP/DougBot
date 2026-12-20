@@ -41,7 +41,7 @@ const { sheetLocale } = await import("@dougbot/live/spreadsheet");
 const { closeAllLiveRooms } = await import("@dougbot/client/live");
 const { act, cleanup, fireEvent, waitFor, within } = await import("@testing-library/react");
 const { relocalize } = await import("@/components/live/LiveCover");
-const { ADA_ID, createFakeApi, fakeLiveOf, ORG_ID, seedState } = await import("./fake-api");
+const { ADA_ID, createFakeApi, fakeLiveOf, ORG_ID, seedLegacyState } = await import("./fake-api");
 const { renderApp, renderPage, screen, settle } = await import("./render");
 const { ArtifactCard } = await import("@/components/artifacts/ArtifactCard");
 const { ArtifactViewerProvider } = await import("@/components/artifacts/ArtifactViewer");
@@ -80,7 +80,7 @@ const openMenu = async (trigger: HTMLElement) => {
 };
 
 function setup() {
-  const state = seedState();
+  const state = seedLegacyState();
   const api = createFakeApi(state);
   const live = fakeLiveOf.get(api);
   if (!live) throw new Error("the fake API has no live fake");

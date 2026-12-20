@@ -4,13 +4,13 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { notification } from "./fakes/notifications";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
-const go = async (path: string, state = seedState()) => {
+const go = async (path: string, state = seedLegacyState()) => {
   const r = await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi(state) });
   await settle(8);
   return { ...r, state };
@@ -23,7 +23,7 @@ const type = (el: Element, value: string) => act(async () => fireEvent.change(el
 
 /** Ada was deleted: out of the team, named only by what she left (ADR 0082). */
 const adaDeleted = () => {
-  const state = seedState();
+  const state = seedLegacyState();
   state.agents = state.agents.filter((a) => a.id !== ADA_ID);
   state.former = [{ id: ADA_ID, name: "Ada", role: "Dev", appearance: null, deleted: true }];
   return state;
