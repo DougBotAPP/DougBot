@@ -57,7 +57,6 @@ import {
   withSidebarPlace,
 } from "../lib/sidebar-items";
 import { repinAgent, SIDEBAR_VIEW_DEFAULT, unpinAgents } from "../lib/sidebar-view";
-import { playSound } from "../lib/sounds";
 import type { TeamWeekAct } from "../lib/team-week";
 import { threadStartOf } from "../lib/threads";
 import { upsertMessage, withLocalCopies } from "../lib/timeline";
@@ -2541,7 +2540,6 @@ export function postMessageMutation(
         ),
       );
       options.onOptimistic?.(local);
-      playSound("send");
       return { local };
     },
     onSuccess: (message, input, ctx) => {
@@ -2650,7 +2648,6 @@ export function useSendVoice(
         createdAt: new Date().toISOString(),
       };
       qc.setQueryData<Message[]>(key, (list) => upsertMessage(list, local));
-      playSound("send");
       const waiting = (on: boolean) =>
         qc.setQueryData<Message[]>(key, (list) =>
           list?.map((m) =>

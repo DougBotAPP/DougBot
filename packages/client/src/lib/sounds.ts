@@ -6,7 +6,7 @@
 import type { AppNotification, NotificationEvent, NotificationKind } from "../api/types";
 
 /** Same names as `SOUNDS` in `@dougbot/ui/sfx`. */
-export type SoundName = "send" | "reply" | "done" | "attention" | "approved" | "error" | "stop" | "mention";
+export type SoundName = "reply" | "done" | "attention" | "approved" | "error" | "stop" | "mention";
 
 let player: ((name: SoundName) => void) | null = null;
 
@@ -23,6 +23,10 @@ export function playSound(name: SoundName) {
   }
 }
 
+/**
+ * Only what matters has a sound: something waits on you, someone called you, work ended or went wrong. The
+ * conversation itself is silent (`dm`, `thread_reply`, `agent_reply`), and so is sending a message.
+ */
 const BY_KIND: Partial<Record<NotificationKind, SoundName>> = {
   approval: "attention",
   agent_question: "attention",
@@ -41,9 +45,6 @@ const BY_KIND: Partial<Record<NotificationKind, SoundName>> = {
   right_hand_paused: "attention",
   app_created: "done",
   mention: "mention",
-  dm: "reply",
-  thread_reply: "reply",
-  agent_reply: "reply",
   mission_finished: "done",
   routine_finished: "done",
   routine_alert: "attention",
@@ -57,30 +58,21 @@ const BY_KIND: Partial<Record<NotificationKind, SoundName>> = {
   widget_failed: "error",
 };
 
-/** In the background only what matters plays: something waits on you, someone called you, work ended. */
-const FOREGROUND_ONLY = new Set<SoundName>(["reply"]);
-
 /**
  * The sound for a notification that just arrived (`notification.upserted`): new and unread, once per group (a
  * merge into one already there plays nothing), or none.
  */
 export function soundForNotification(
   n: Pick<AppNotification, "kind" | "waiting" | "count" | "readAt" | "doneAt">,
-  background: boolean,
 ): SoundName | null {
   if (n.readAt || n.doneAt || n.count > 1) return null;
-  const sound = BY_KIND[n.kind] ?? (n.waiting ? "attention" : null);
-  if (!sound || (background && FOREGROUND_ONLY.has(sound))) return null;
-  return sound;
+  return BY_KIND[n.kind] ?? (n.waiting ? "attention" : null);
 }
 
 /**
  * The sound for a `notification.upserted` event: none for what is not news (`alert: false`: the person's own undo,
  * or a kind they turned off), so undoing a big clear stays silent.
  */
-export function soundForEvent(
-  event: Extract<NotificationEvent, { type: "notification.upserted" }>,
-  background: boolean,
-): SoundName | null {
-  return event.alert === false ? null : soundForNotification(event.notification, background);
+export function soundForEvent(event: Extract<NotificationEvent, { type: "notification.upserted" }>): SoundName | null {
+  return event.alert === false ? null : soundForNotification(event.notification);
 }

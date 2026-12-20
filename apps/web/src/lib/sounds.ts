@@ -121,11 +121,9 @@ const markActive = () => {
   if (document.visibilityState === "visible") storage.set(STORAGE_KEYS.soundTab, TAB_ID);
 };
 
-/** Whether a notification's sound is this tab's to play, and with the window behind others (`background`). */
-export function notificationAudience(): { mine: boolean; background: boolean } {
-  const background = document.visibilityState !== "visible" || !document.hasFocus();
-  return { mine: document.visibilityState === "visible" || storage.get(STORAGE_KEYS.soundTab) === TAB_ID, background };
-}
+/** Whether a notification's sound is this tab's to play. */
+export const notificationsAreMine = () =>
+  document.visibilityState === "visible" || storage.get(STORAGE_KEYS.soundTab) === TAB_ID;
 
 /** Once at start: the player for the shared code, and audio switched on by the person's first gesture. */
 export function installSounds() {
