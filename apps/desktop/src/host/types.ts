@@ -93,6 +93,7 @@ export interface PointerMessage {
 }
 
 export interface PointerPollResult {
+  macReview?: boolean;
   outcome?: { token: string; status: "sent" | "unconfirmed" };
   point?: {
     approvalId?: string;

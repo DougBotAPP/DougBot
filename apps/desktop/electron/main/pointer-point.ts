@@ -103,6 +103,32 @@ function pointCard(value: unknown, binding: Binding, candidate: Candidate): Card
   };
 }
 
+// Complex plans need the full approval details in the main window. Expose
+// only a navigation hint, never a token the automatic path could accept.
+export function needsMacReview(body: unknown, channel: string, agent: string, machine: string, since: number) {
+  if (!record(body) || !record(body.cards) || !Array.isArray(body.cards.approvals) || !id(machine)) return false;
+  const candidate = latest(body, since);
+  if (!candidate) return false;
+  return body.cards.approvals.some(
+    (card: unknown) =>
+      record(card) &&
+      card.id === candidate.approvalId &&
+      card.messageId === candidate.messageId &&
+      card.agentId === agent &&
+      card.channelId === channel &&
+      card.scope === "desktop:use" &&
+      (card.tool === "desktop_do" || card.tool === "apps_act") &&
+      card.status === "pending" &&
+      card.canDecide === true &&
+      card.routineId === null &&
+      card.runAt === null &&
+      typeof card.expiresAt === "string" &&
+      Date.parse(card.expiresAt) > Date.now() &&
+      record(card.params) &&
+      card.params.personalMachineId === machine,
+  );
+}
+
 export class PointerPointReview {
   private binding: Binding | null = null;
   private pending: Pending | null = null;

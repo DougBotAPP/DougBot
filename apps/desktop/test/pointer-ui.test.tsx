@@ -910,6 +910,7 @@ describe("Pointer overlay", () => {
       let holdRead: Promise<void> | undefined;
       let pointReads = 0;
       const apps: string[] = [];
+      let macReview = false;
       let card:
         | {
             approvalId: string;
@@ -969,6 +970,16 @@ describe("Pointer overlay", () => {
               await type("Veja os horários livres amanhã");
               await key("Enter", {}, input());
               expect(remote).toHaveBeenCalledTimes(1);
+              const chat = spyOn(host, "pointerOpenChat");
+              macReview = true;
+              await act(async () => emit?.({ type: "session.point.changed" }));
+              const reviewButton = Array.from(container.querySelectorAll("button")).find((b) =>
+                b.textContent?.includes("Revisar ação"),
+              );
+              expect(reviewButton).toBeDefined();
+              await act(async () => reviewButton?.click());
+              expect(chat).toHaveBeenCalledTimes(1);
+              expect(actions).toEqual([]);
               expect(track.enabled).toBe(true);
               await key("Escape");
               expect(stops).toBe(1);
@@ -1092,7 +1103,7 @@ describe("Pointer overlay", () => {
                 holdRead = undefined;
                 if (pending) await pending;
               }
-              return { messages: [], working: false, statusText: null, point };
+              return { messages: [], working: false, statusText: null, point, macReview };
             };
             host.pointerDecidePoint = async () => {
               actions.push("point");

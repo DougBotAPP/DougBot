@@ -36,7 +36,7 @@ import {
   preparePointCue,
   startControlCue,
 } from "./point-cue";
-import { type ControlOutcome, controlRequest } from "./pointer-point";
+import { type ControlOutcome, controlRequest, needsMacReview } from "./pointer-point";
 import { PointerReview } from "./pointer-review";
 import { PointerShortcuts } from "./pointer-shortcuts";
 import { openDownloads, openLocalDestination, reviewSite } from "./pointer-site";
@@ -113,6 +113,7 @@ export interface PointerMessage {
 }
 
 export interface PointerPollResult {
+  macReview?: boolean;
   outcome?: ControlOutcome;
   point?: { approvalId?: string; token: string; label: string; until: number };
   messages: PointerMessage[];
@@ -1259,8 +1260,16 @@ export async function poll(
   if (!goodId(orgId) || !goodId(channelId)) throw "bad_conversation";
   const revision = ++latestPoll;
   const sequence = generation;
+  const control =
+    mode &&
+    localCall?.app === MAC_DESKTOP &&
+    localCall.server === server &&
+    localCall.org === orgId &&
+    localCall.agentId === agentId
+      ? localCall
+      : undefined;
   const [msgRes, statusRes] = await Promise.all([
-    (mode === "point"
+    (mode === "point" || control
       ? pointCardsWithSession(server, orgId, channelId, pointReview.pageSince(sinceIso))
       : withSession(server, "GET", `/api/app/organizations/${orgId}/channels/${channelId}/messages`, null)
     ).catch(() => null),
@@ -1292,6 +1301,13 @@ export async function poll(
     messages,
     working: status.working || activeReceipt,
     statusText: status.statusText,
+    ...(control &&
+    control === localCall &&
+    !point &&
+    sinceIso &&
+    needsMacReview(parsedMsgs, channelId, agentId, runners.voiceMachine(server, orgId) ?? "", Date.parse(sinceIso))
+      ? { macReview: true }
+      : {}),
     ...(point ? { point } : {}),
     ...(outcome ? { outcome } : {}),
   };
@@ -1509,7 +1525,7 @@ export function registerCommands(openMainUrl: (url: URL) => Promise<void>): void
         typeof args.path === "string" ? args.path : null,
       );
       if (!url) throw "bad_conversation";
-      hide();
+      if (!voicePanel || localCall?.app !== MAC_DESKTOP || localCall.sessionId !== cueSession) hide();
       await openMainUrl(url);
     },
     pointerOnly,

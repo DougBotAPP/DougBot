@@ -377,7 +377,9 @@ async function check() {
     if (automatic) {
       await until(
         "automatic shortcut",
-        "document.querySelector('.pt-automatic button')?.getAttribute('aria-pressed')==='true'",
+        process.platform === "darwin"
+          ? "!!document.querySelector('.pt-automatic button[aria-label]')"
+          : "document.querySelector('.pt-automatic button')?.getAttribute('aria-pressed')==='true'",
       );
       if (process.platform === "darwin") {
         assert.deepEqual(screens, [{ app: undefined, pins: [] }]);

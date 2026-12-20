@@ -1,4 +1,4 @@
-import { requestedMacDestination } from "@dougbot/adapters/requested-site";
+import { MAC_DESKTOP, requestedMacDestination } from "@dougbot/adapters/requested-site";
 import { navigationButton } from "@dougbot/adapters/voice-navigation";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { Button, Icon, type IconName, matchesWords, SearchSelect, Spinner, Tip } from "@dougbot/ui";
@@ -144,6 +144,7 @@ function PointerSession({
   const [channel, setChannel] = useState<string | null>(null);
   const [since, setSince] = useState<string>();
   const [messages, setMessages] = useState<PointerMessage[]>([]);
+  const [reviewSession, setReviewSession] = useState<string>();
   const [pointCard, setPointCard] = useState<PointerPollResult["point"]>();
   const [decidingPoint, setDecidingPoint] = useState(false);
   const [notice, setNotice] = useState<ControlNotice>();
@@ -450,6 +451,7 @@ function PointerSession({
         void poll("push");
         return;
       }
+      setReviewSession(result?.macReview ? (live.call?.sessionId ?? undefined) : undefined);
       setPointCard((previous) => (previous?.token === result?.point?.token ? previous : result?.point));
       const outcome = result?.outcome;
       if (outcome && waitingForAction)
@@ -473,7 +475,7 @@ function PointerSession({
       refreshPoint.current = null;
       clearTimeout(timer);
     };
-  }, [host, channel, since, selected, sending, calling, decidingPoint, waitingForAction]);
+  }, [host, channel, since, selected, sending, calling, decidingPoint, waitingForAction, live.call]);
 
   // A ready signal can arrive without the channel refresh. Start an authenticated read
   // immediately, unless a push is already fetching the same card.
@@ -967,7 +969,20 @@ function PointerSession({
               <CallBar
                 notice={notice}
                 onPrepared={setNotice}
-                approval={approval ? { title: approvalTitle, body: approval } : undefined}
+                approval={
+                  approval
+                    ? { title: approvalTitle, body: approval }
+                    : reviewSession && reviewSession === live.call?.sessionId && live.autoApp === MAC_DESKTOP
+                      ? {
+                          title: pt ? "Aguardando você" : "Waiting for you",
+                          body: (
+                            <Button size="sm" variant="primary" onClick={() => openChat()}>
+                              {pt ? "Revisar ação no Doug" : "Review action in Doug"}
+                            </Button>
+                          ),
+                        }
+                      : undefined
+                }
                 voice={live}
                 grip={grip}
                 name={name}

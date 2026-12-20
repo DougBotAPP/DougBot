@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { PointerPointReview } from "../../electron/main/pointer-point";
+import { needsMacReview, PointerPointReview } from "../../electron/main/pointer-point";
 
 const target = { server: "https://personal.example", orgId: "org", agentId: "doug", channelId: "dm" };
 const visible = () => true;
@@ -321,4 +321,23 @@ test("a click uses only its own conditional route and never falls back after a s
   expect(shown?.click?.button).toBe("Aplicar");
   await expect(review.decideClick(shown?.token ?? "", "approve", visible)).rejects.toThrow("point_unconfirmed");
   await expect(review.decideClick(shown?.token ?? "", "approve", visible)).rejects.toThrow("point_expired");
+});
+
+test("a Mac plan can surface a link to the full review but never an automatic decision", async () => {
+  const { card, body, now, review } = scenario();
+  const plan = { ...card, tool: "desktop_do", params: { personalMachineId: "laptop", steps: [] } };
+  const payload = (changes = {}) => ({ ...body, cards: { approvals: [{ ...plan, ...changes }] } });
+  const show = (changes = {}) => needsMacReview(payload(changes), "dm", "doug", "laptop", now);
+  expect(show()).toBe(true);
+  expect(await review.inspect(target, payload())).toBeUndefined();
+  for (const changes of [
+    { channelId: "other" },
+    { agentId: "other" },
+    { canDecide: false },
+    { status: "approved" },
+    { params: { personalMachineId: "other" } },
+    { expiresAt: new Date(now - 1).toISOString() },
+  ])
+    expect(show(changes)).toBe(false);
+  expect(needsMacReview(payload(), "dm", "doug", "laptop", now + 1)).toBe(false);
 });
