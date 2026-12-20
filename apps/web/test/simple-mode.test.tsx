@@ -78,12 +78,13 @@ describe("the settings", () => {
     expect(toggle().getAttribute("aria-checked")).toBe("false");
     expect(root.hasAttribute("data-simple-mode")).toBe(false);
     const rail = document.querySelector("nav.lab-rail");
-    expect(rail).toBeTruthy();
+    expect(rail?.querySelector(".lab-rail__lens")).toBeTruthy();
     await click(toggle());
     expect(toggle().getAttribute("aria-checked")).toBe("true");
     expect(root.hasAttribute("data-simple-mode")).toBe(true);
     expect(root.dataset.textSize).toBe("xl");
     expect(document.querySelector("nav.lab-rail")).toBe(rail);
+    expect(rail?.querySelector(".lab-rail__lens")).toBeNull();
     expect(rows()).toContain("Desenvolvedor");
     expect(state.me?.organizations[0]?.chatPrefs).toEqual({ advanced: true, textSize: "xl", simpleMode: true });
     cleanup();
@@ -93,6 +94,7 @@ describe("the settings", () => {
     expect(root.hasAttribute("data-simple-mode")).toBe(true);
     await click(toggle());
     expect(root.hasAttribute("data-simple-mode")).toBe(false);
+    expect(document.querySelector(".lab-rail__lens")).toBeTruthy();
     expect(state.me?.organizations[0]?.chatPrefs).toEqual({ advanced: true, textSize: "xl", simpleMode: false });
   });
 

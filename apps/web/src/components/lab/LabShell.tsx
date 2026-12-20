@@ -28,6 +28,7 @@ import {
 } from "@dougbot/client";
 import { canTalk, hiddenAgentIds } from "@dougbot/client/lib/audience";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
+import { simpleModeOf } from "@dougbot/client/lib/chat-look";
 import { formatTime } from "@dougbot/client/lib/format";
 import { GROUP_MARK } from "@dougbot/client/lib/group-faces";
 import {
@@ -236,7 +237,7 @@ export function LabSidebar() {
   const drawer = useNavDrawer();
   const compact = useMediaQuery(COMPACT_QUERY);
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
-  useSpecularPointer(!compact && !inDesktopApp());
+  useSpecularPointer(!compact && !inDesktopApp() && !simpleModeOf(org.chatPrefs));
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<Kind>("all");
   // The search is a glyph at the tabs' end until asked for, then a field in the tabs' place (the owner, 8 December
@@ -2028,14 +2029,15 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   const mainGroupRef = useRef<HTMLDivElement>(null);
   const endGroupRef = useRef<HTMLDivElement>(null);
   const railSelector = '.lab-rail__button[data-status="active"], .lab-rail__button[aria-expanded="true"]';
-  const mainLens = useSlidingIndicator(mainGroupRef, railSelector, "y", !inline && !compact, [
+  const animateRail = !inline && !compact && !simpleModeOf(org.chatPrefs);
+  const mainLens = useSlidingIndicator(mainGroupRef, railSelector, "y", animateRail, [
     hiddenTools.length,
     portalOn,
     homeWidgetsOn,
     whatsappHere,
     railChoice?.join(),
   ]);
-  const endLens = useSlidingIndicator(endGroupRef, railSelector, "y", !inline && !compact, [unread]);
+  const endLens = useSlidingIndicator(endGroupRef, railSelector, "y", animateRail, [unread]);
   if (!inline && compact) return null;
 
   const page = (id: string, to: string, icon: IconName, label: string, count?: number): RailPage[] =>
@@ -2094,8 +2096,8 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   return (
     <nav ref={railRef} className={cx("lab-rail", inline && "lab-rail--inline")} aria-label={t("lab.pages")}>
       {!inline && <RailLabel rail={railRef} />}
-      <div ref={mainGroupRef} className="lab-rail__group" data-has-lens={(!inline && mainLens.active) || undefined}>
-        {!inline && <RailLens lens={mainLens} />}
+      <div ref={mainGroupRef} className="lab-rail__group" data-has-lens={(animateRail && mainLens.active) || undefined}>
+        {animateRail && <RailLens lens={mainLens} />}
         {pages.map((p) => (
           <Link
             key={p.id}
@@ -2163,9 +2165,9 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
       <div
         ref={endGroupRef}
         className="lab-rail__group lab-rail__end"
-        data-has-lens={(!inline && endLens.active) || undefined}
+        data-has-lens={(animateRail && endLens.active) || undefined}
       >
-        {!inline && <RailLens lens={endLens} />}
+        {animateRail && <RailLens lens={endLens} />}
         {/* From the top: the usage of every AI connected (one icon, its card on hover), Configurações, the notifications, the face (the owner, 27
             November 2026). */}
         <RailUsage inline={inline} />

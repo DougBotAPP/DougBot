@@ -1,34 +1,34 @@
 /* Keep the workspace's layout, tools and focus rings. The same surface tokens follow the member into panels. */
 html[data-shape="lab"][data-simple-mode] {
-  --lab-ground: #101113;
-  --lab-pane: #151618;
-  --lab-raised: #1b1d1f;
-  --lab-theirs: #222427;
-  --lab-mine: #343b44;
-  --lab-composer-bg: #25272a;
+  --lab-ground: #121212;
+  --lab-pane: #171717;
+  --lab-raised: #1d1d1d;
+  --lab-theirs: #202020;
+  --lab-mine: #2b2c26;
+  --lab-composer-bg: #212121;
   --lab-hair: #ffffff14;
-  --lab-active: #303338;
-  --lab-hover: #282a2d;
-  --lab-lime-bg: #e3e6e9;
-  --lab-lime-ink: #17191c;
-  --vd-accent: #bbcee3;
-  --simple-status: #8bc8ac;
+  --lab-active: #292a24;
+  --lab-hover: #232323;
+  --lab-lime-bg: #d2f780;
+  --lab-lime-ink: #15160f;
+  --vd-accent: #d2f780;
+  --simple-status: #bbdc75;
   --simple-alert: #efbd77;
 }
 html[data-shape="lab"][data-simple-mode][data-theme="light"] {
-  --lab-ground: #eceef0;
+  --lab-ground: #efefec;
   --lab-pane: #fff;
-  --lab-raised: #f8f9fa;
-  --lab-theirs: #f2f3f5;
-  --lab-mine: #e1e7ef;
-  --lab-composer-bg: #f3f4f6;
-  --lab-hair: #15191e17;
-  --lab-active: #e2e5e9;
-  --lab-hover: #eceef1;
-  --lab-lime-bg: #30343b;
-  --lab-lime-ink: #fff;
-  --vd-accent: #3c5974;
-  --simple-status: #317256;
+  --lab-raised: #fafaf8;
+  --lab-theirs: #f3f3f0;
+  --lab-mine: #edefdf;
+  --lab-composer-bg: #f5f5f2;
+  --lab-hair: #15151517;
+  --lab-active: #ebede2;
+  --lab-hover: #f2f2ef;
+  --lab-lime-bg: #c5f563;
+  --lab-lime-ink: #15160f;
+  --vd-accent: #496200;
+  --simple-status: #516d11;
   --simple-alert: #86520f;
 }
 
@@ -46,7 +46,7 @@ html[data-shape="lab"][data-simple-mode] {
   --lab-ground-art: none;
   --lab-control: var(--lab-theirs);
   --lab-float-bg: var(--lab-raised);
-  --lab-mine-rim: var(--lab-hair);
+  --lab-mine-rim: transparent;
   --lab-mine-glass: var(--lab-mine);
   --lab-theirs-glass: var(--lab-theirs);
   --lab-sheen: none;
@@ -399,12 +399,66 @@ html[data-simple-mode][data-shape="lab"]
   .channel__messages
   .ac-msg[data-look="bubbles"]:not(.ac-msg--own, .ac-msg--mentions-me)
   .ac-msg__text {
-  border-color: var(--lab-hair);
-  background: var(--lab-theirs);
+  border-color: transparent;
+  background: var(--lab-pane);
   box-shadow: none;
 }
 html[data-simple-mode][data-shape="lab"] .channel__messages .ac-msg--own[data-look="bubbles"] .ac-msg__text {
   border-color: var(--lab-mine-rim);
   background: var(--lab-mine);
   box-shadow: none;
+}
+
+/* Keep selection and focus on the control itself. Progress indicators still run. */
+html[data-shape="lab"][data-simple-mode]
+:is(
+  .lab-side__doug,
+  .lab-side__row,
+  .lab-side__face,
+  .lab-side__rail-face,
+  .lab-side__pin,
+  .lab-side__search,
+  .lab-side__new > .ac-icon,
+  .lab-side__filter,
+  .lab-side__tablist > button,
+  .lab-side__part-chevron,
+  .lab-side__row-more,
+  .lab-rail__button,
+  .lab-rail__button > .ac-icon,
+  .lab-rail-label,
+  .lab-sessions__tab,
+  .lab-sessions__select,
+  .lab-sessions__btn,
+  .lab-sessions__close,
+  .lab-head__pill,
+  .lab-head__brain,
+  .settings__link,
+  .ac-composer,
+  .ac-composer .ac-btn,
+  .lab-mural__tile,
+  .lab-side__part[data-open] > .lab-side__part-body > .lab-side__item
+) {
+  transition: none;
+}
+html[data-shape="lab"][data-simple-mode]
+  :is(
+    .lab-side__doug:hover .lab-side__face,
+    .lab-side__new:hover > .ac-icon,
+    .lab-rail__button:hover > .ac-icon,
+    .lab-side__row:active,
+    .lab-side__doug:active,
+    .lab-rail__button:active,
+    .lab-head .dm-who:active .lab-head__pill,
+    .lab-sessions__tab:active:not(:disabled),
+    .ac-composer__send.ac-btn:active:not(:disabled)
+  ) {
+  transform: none;
+}
+html[data-shape="lab"][data-simple-mode] .lab-side__tablist {
+  scroll-behavior: auto;
+}
+html[data-shape="lab"][data-simple-mode] .ac-msg--enter,
+html[data-shape="lab"][data-simple-mode] .ac-avatar--bot[data-estado] > .ac-bot:not(.ac-bot--vivo),
+html[data-shape="lab"][data-simple-mode] :is(.ac-popover, .ac-menu)[data-state][data-side] {
+  animation: none;
 }

@@ -1,5 +1,6 @@
 import type { Actor, RunBotState } from "@dougbot/client";
 import { agentStateIn, botStateIn, createFinishTracker } from "@dougbot/client";
+import { simpleModeOf } from "@dougbot/client/lib/chat-look";
 import { type AgentFace, agentFaceWord, isOutOfOffice } from "@dougbot/client/lib/presence";
 import { splitAtNames } from "@dougbot/client/lib/text";
 import {
@@ -204,6 +205,8 @@ function StaticAgentAvatar({
       presence={resolvedPresence}
       presenceLabel={presenceLabel}
       {...rest}
+      staticSvg={rest.staticSvg || simpleModeOf(org.chatPrefs)}
+      parado={simpleModeOf(org.chatPrefs) || rest.parado}
     />
   );
 }
@@ -263,6 +266,8 @@ function SubscribedAgentAvatar({
       presence={resolvedPresence}
       presenceLabel={presenceLabel ?? (wantPresence && shown ? agentFaceWord(t, shown.presence) : undefined)}
       {...rest}
+      staticSvg={rest.staticSvg || simpleModeOf(org.chatPrefs)}
+      parado={simpleModeOf(org.chatPrefs) || rest.parado}
     />
   );
 }

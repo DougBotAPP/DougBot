@@ -303,7 +303,11 @@ function OrgLayout() {
                   <ConnectAiProvider>
                     {/* One new agent's dialog for every way in (ADR 0164): the sidebar, the pages and the menus. */}
                     <NewAgentProvider>
-                      <div className="shell" data-shape={lab ? "lab" : undefined} data-arrives={arrives || undefined}>
+                      <div
+                        className="shell"
+                        data-shape={lab ? "lab" : undefined}
+                        data-arrives={(!simpleMode && arrives) || undefined}
+                      >
                         <RefetchBar />
                         <PaletteHost />
                         <LeaveChannelHost />
