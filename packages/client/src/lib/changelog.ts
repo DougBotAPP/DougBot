@@ -41,6 +41,20 @@ export const CHANGE_BODY_MAX = 90;
 /** Newest first. A new entry goes on top. */
 export const CHANGELOG: readonly ChangeEntry[] = [
   {
+    id: "2026-12-20-new-sounds",
+    date: "2026-12-20",
+    kind: "new",
+    icon: "sound",
+    pt: {
+      title: "Quatro sons novos",
+      body: "Escolha entre Gota, Harpa, Clique e Brisa nas preferências da sua conta.",
+    },
+    en: {
+      title: "Four new sounds",
+      body: "Choose Drop, Harp, Click or Breeze in your account preferences.",
+    },
+  },
+  {
     id: "2026-12-18-whatsapp-keep-draft",
     date: "2026-12-18",
     kind: "fixed",

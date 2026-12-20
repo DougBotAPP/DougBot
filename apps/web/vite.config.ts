@@ -62,10 +62,11 @@ export default defineConfig({
   build: {
     outDir: "dist",
     sourcemap: false,
-    // Keep unused woff2 unicode subsets (e.g. cyrillic-ext) and grain texture out of inline base64 data URIs.
+    // Keep unused woff2 unicode subsets (e.g. cyrillic-ext), the grain texture and the app's sounds (fetched only when
+    // they play, which the page's policy refuses for a data URI) out of inline base64 data URIs.
     assetsInlineLimit: (filePath) => {
       const clean = filePath.split("?")[0] ?? "";
-      return clean.endsWith(".woff2") || clean.endsWith("vidro-grain.png") ? false : undefined;
+      return /\.(?:woff2|mp3)$/.test(clean) || clean.endsWith("vidro-grain.png") ? false : undefined;
     },
     rolldownOptions: {
       input: {

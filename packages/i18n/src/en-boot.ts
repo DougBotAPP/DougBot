@@ -500,9 +500,10 @@ export const enBoot = {
     language: "Language",
     languageAuto: "Automatic ({{language}})",
     sounds: "Sounds",
-    soundTactile: "Tactile",
-    soundSky: "Sky",
-    soundPixel: "Pixel",
+    soundDrop: "Drop",
+    soundHarp: "Harp",
+    soundClick: "Click",
+    soundBreeze: "Breeze",
     soundOff: "Off",
     browserNoticesHint: "Even with the tab closed",
     browserNoticesBlocked:

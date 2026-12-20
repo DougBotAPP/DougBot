@@ -57,6 +57,7 @@ Third-party software keeps its own license. The license texts are next to what t
   LICENSES.chromium.html) are shipped beside the app's own files in every build.
 - packages/engine/assets/fonts: the Onest and Martian Mono fonts (SIL Open Font License 1.1),
   embedded in exported PDFs.
+- packages/ui/src/sfx/files: the app's sounds, arranged from sound effects generated with ElevenLabs.
 - apps/server/runner/assets/start/clock.woff2.b64: a subset of the JetBrains Mono font (SIL Open
   Font License 1.1, Copyright 2020 The JetBrains Mono Project Authors), the clock of the agent
   browser's start page.

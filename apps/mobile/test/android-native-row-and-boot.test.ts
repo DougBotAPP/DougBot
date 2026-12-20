@@ -98,9 +98,6 @@ describe("Build 44 native boot, font bundling, disk avatar cache, and zero-alloc
     const splash = read("src/features/launch/LaunchSplash.tsx");
     expect(splash).toContain('reduced ? null : getVidroEffect("vidro-orb"');
     expect(splash).toContain('Platform.OS === "android" && reduced');
-
-    const sounds = read("src/lib/sounds.ts");
-    expect(sounds).toContain("8000");
   });
 
   test("AndroidStageView pre-renders radial glows onto reusable 128x256 bitmap with zero onDraw allocations", () => {

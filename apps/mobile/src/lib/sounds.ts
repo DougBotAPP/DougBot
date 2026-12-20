@@ -1,19 +1,59 @@
 import { type SoundName, setSoundPlayer } from "@dougbot/client/lib/sounds";
-import { DEFAULT_SOUND_STYLE, isSoundStyle, renderSound, SOUNDS, type SoundStyle, wavBytes } from "@dougbot/ui/sfx";
+import { DEFAULT_SOUND_STYLE, isSoundStyle, type SoundStyle } from "@dougbot/ui/sfx";
 import { type AudioPlayer, createAudioPlayer, setAudioModeAsync } from "expo-audio";
-import { File, Paths } from "expo-file-system";
 import { useEffect, useSyncExternalStore } from "react";
 import { readValueSync, STORED, writeValue } from "./storage";
 
 /**
- * The app's sounds on the phone (ADR 0070): synthesized by `@dougbot/ui/sfx` into WAV files in the cache
- * (made once per style, again only if the system clears them), played low, mixed with the person's music and
- * silent in silent mode. The choice (a style, or off) belongs to this phone.
+ * The app's sounds on the phone (ADR 0070): the files of `@dougbot/ui/sfx`, bundled with the app,
+ * played low, mixed with the person's music and silent in silent mode. The choice (a style, or off) belongs to this phone.
  */
 export type SoundChoice = SoundStyle | "off";
 
-/** Bump when the synth changes: new files instead of the old sounds. */
-const VERSION = 1;
+/** Each sound's file, named one by one: Metro bundles only what a `require` names in full. */
+const FILES: Record<SoundStyle, Record<SoundName, number>> = {
+  drop: {
+    send: require("@dougbot/ui/sfx/files/drop-send.mp3"),
+    reply: require("@dougbot/ui/sfx/files/drop-reply.mp3"),
+    done: require("@dougbot/ui/sfx/files/drop-done.mp3"),
+    attention: require("@dougbot/ui/sfx/files/drop-attention.mp3"),
+    approved: require("@dougbot/ui/sfx/files/drop-approved.mp3"),
+    error: require("@dougbot/ui/sfx/files/drop-error.mp3"),
+    stop: require("@dougbot/ui/sfx/files/drop-stop.mp3"),
+    mention: require("@dougbot/ui/sfx/files/drop-mention.mp3"),
+  },
+  harp: {
+    send: require("@dougbot/ui/sfx/files/harp-send.mp3"),
+    reply: require("@dougbot/ui/sfx/files/harp-reply.mp3"),
+    done: require("@dougbot/ui/sfx/files/harp-done.mp3"),
+    attention: require("@dougbot/ui/sfx/files/harp-attention.mp3"),
+    approved: require("@dougbot/ui/sfx/files/harp-approved.mp3"),
+    error: require("@dougbot/ui/sfx/files/harp-error.mp3"),
+    stop: require("@dougbot/ui/sfx/files/harp-stop.mp3"),
+    mention: require("@dougbot/ui/sfx/files/harp-mention.mp3"),
+  },
+  click: {
+    send: require("@dougbot/ui/sfx/files/click-send.mp3"),
+    reply: require("@dougbot/ui/sfx/files/click-reply.mp3"),
+    done: require("@dougbot/ui/sfx/files/click-done.mp3"),
+    attention: require("@dougbot/ui/sfx/files/click-attention.mp3"),
+    approved: require("@dougbot/ui/sfx/files/click-approved.mp3"),
+    error: require("@dougbot/ui/sfx/files/click-error.mp3"),
+    stop: require("@dougbot/ui/sfx/files/click-stop.mp3"),
+    mention: require("@dougbot/ui/sfx/files/click-mention.mp3"),
+  },
+  breeze: {
+    send: require("@dougbot/ui/sfx/files/breeze-send.mp3"),
+    reply: require("@dougbot/ui/sfx/files/breeze-reply.mp3"),
+    done: require("@dougbot/ui/sfx/files/breeze-done.mp3"),
+    attention: require("@dougbot/ui/sfx/files/breeze-attention.mp3"),
+    approved: require("@dougbot/ui/sfx/files/breeze-approved.mp3"),
+    error: require("@dougbot/ui/sfx/files/breeze-error.mp3"),
+    stop: require("@dougbot/ui/sfx/files/breeze-stop.mp3"),
+    mention: require("@dougbot/ui/sfx/files/breeze-mention.mp3"),
+  },
+};
+
 const VOLUME = 0.45;
 const REPEAT_MS = 150;
 
@@ -36,26 +76,17 @@ export function setSoundChoice(next: SoundChoice) {
   choice = next;
   void writeValue(STORED.sounds, next);
   for (const cb of listeners) cb();
-  if (next !== "off") {
-    play("mention");
-    warm(next);
-  }
+  play("mention");
 }
 
 const players = new Map<string, AudioPlayer>();
 const lastPlayed = new Map<SoundName, number>();
 
-function fileFor(style: SoundStyle, name: SoundName) {
-  const file = new File(Paths.cache, `sound-${VERSION}-${style}-${name}.wav`);
-  if (!file.exists) file.write(wavBytes(renderSound(style, name)));
-  return file;
-}
-
 function playerFor(style: SoundStyle, name: SoundName) {
   const key = `${style}/${name}`;
   let player = players.get(key);
   if (!player) {
-    player = createAudioPlayer({ uri: fileFor(style, name).uri });
+    player = createAudioPlayer(FILES[style][name]);
     player.volume = VOLUME;
     players.set(key, player);
   }
@@ -76,23 +107,7 @@ function play(name: SoundName) {
   }
 }
 
-/** The style's files made ahead, one per tick, so the first sound of each isn't late. */
-function warm(style: SoundStyle) {
-  let i = 0;
-  const next = () => {
-    const name = SOUNDS[i++];
-    if (!name || choice !== style) return;
-    try {
-      fileFor(style, name);
-    } catch {
-      return;
-    }
-    setTimeout(next, 0);
-  };
-  setTimeout(next, 0);
-}
-
-/** In the signed-in app: the player for the shared code, the audio session, the files made after the start. */
+/** In the signed-in app: the player for the shared code, the audio session. */
 export function useSounds() {
   useEffect(() => {
     void setAudioModeAsync({
@@ -101,12 +116,6 @@ export function useSounds() {
       shouldPlayInBackground: false,
     }).catch(() => {});
     setSoundPlayer(play);
-    const timer = setTimeout(() => {
-      if (choice !== "off") warm(choice);
-    }, 8000);
-    return () => {
-      clearTimeout(timer);
-      setSoundPlayer(null);
-    };
+    return () => setSoundPlayer(null);
   }, []);
 }

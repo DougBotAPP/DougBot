@@ -1,10 +1,11 @@
 import { type SoundName, setSoundPlayer } from "@dougbot/client/lib/sounds";
-import { DEFAULT_SOUND_STYLE, isSoundStyle, renderSound, SAMPLE_RATE, type SoundStyle } from "@dougbot/ui/sfx";
+import { DEFAULT_SOUND_STYLE, isSoundStyle, SOUNDS, type SoundStyle } from "@dougbot/ui/sfx";
+import { soundUrl } from "@dougbot/ui/sfx/urls";
 import { STORAGE_KEYS, sessionStore, storage } from "./storage";
 
 /**
- * The app's sounds on the web and in the desktop app (ADR 0070): synthesized once per sound, played through
- * Web Audio, low. The choice (a style, or off) belongs to this device, like the theme.
+ * The app's sounds on the web and in the desktop app (ADR 0070): each file read once, played through Web Audio,
+ * low. The choice (a style, or off) belongs to this device, like the theme.
  */
 export type SoundChoice = SoundStyle | "off";
 
@@ -31,11 +32,12 @@ export function setSoundChoice(next: SoundChoice) {
   storage.set(STORAGE_KEYS.sounds, next);
   window.dispatchEvent(new Event(CHANGE_EVENT));
   play("mention");
+  readAhead();
 }
 
 let ctx: AudioContext | null = null;
 let out: GainNode | null = null;
-const buffers = new Map<string, AudioBuffer>();
+const buffers = new Map<string, Promise<AudioBuffer>>();
 const lastPlayed = new Map<SoundName, number>();
 let unlocked = false;
 /** Suspend the AudioContext this long after the last sound ends so idle tabs release audio hardware (ADR 0228). */
@@ -68,12 +70,21 @@ function buffer(c: AudioContext, style: SoundStyle, name: SoundName) {
   const key = `${style}/${name}`;
   let b = buffers.get(key);
   if (!b) {
-    const samples = renderSound(style, name);
-    b = c.createBuffer(1, samples.length, SAMPLE_RATE);
-    b.getChannelData(0).set(samples);
+    b = fetch(soundUrl(style, name)).then(async (file) => {
+      if (!file.ok) throw new Error(`sound ${key}: ${file.status}`);
+      return c.decodeAudioData(await file.arrayBuffer());
+    });
     buffers.set(key, b);
+    // One that didn't come (offline) is asked for again the next time it plays.
+    b.catch(() => buffers.delete(key));
   }
   return b;
+}
+
+/** The chosen style's files read before they are needed, so the first of each isn't late. */
+function readAhead() {
+  if (choice === "off" || !ctx || !unlocked) return;
+  for (const name of SOUNDS) buffer(ctx, choice, name).catch(() => {});
 }
 
 function play(name: SoundName) {
@@ -84,8 +95,7 @@ function play(name: SoundName) {
   const now = performance.now();
   if (now - (lastPlayed.get(name) ?? -Infinity) < REPEAT_MS) return;
   lastPlayed.set(name, now);
-  const sound = buffer(c, choice, name);
-  const start = () => {
+  const start = (sound: AudioBuffer) => {
     if (!out || c.state !== "running" || performance.now() - now > LATE_MS) return;
     const source = c.createBufferSource();
     source.buffer = sound;
@@ -94,8 +104,11 @@ function play(name: SoundName) {
     playingUntil = Math.max(playingUntil, c.currentTime + sound.duration);
     releaseLater(c);
   };
-  if (c.state === "running") start();
-  else c.resume().then(start, () => {});
+  const running = c.state === "running" ? undefined : c.resume();
+  Promise.all([buffer(c, choice, name), running]).then(
+    ([sound]) => start(sound),
+    () => {},
+  );
 }
 
 /**
@@ -127,6 +140,7 @@ export function installSounds() {
       .then(() => {
         if (c.state !== "running") return;
         unlocked = true;
+        readAhead();
         window.removeEventListener("pointerdown", unlock, true);
         window.removeEventListener("keydown", unlock, true);
         // Suspend right away after unlock until a real cue needs audio output.

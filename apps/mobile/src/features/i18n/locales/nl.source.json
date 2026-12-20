@@ -3116,14 +3116,17 @@
   "me.soundStyle": {
     "value": "Style"
   },
-  "me.soundTactile": {
-    "value": "Tactile"
+  "me.soundDrop": {
+    "value": "Drop"
   },
-  "me.soundSky": {
-    "value": "Sky"
+  "me.soundHarp": {
+    "value": "Harp"
   },
-  "me.soundPixel": {
-    "value": "Pixel"
+  "me.soundClick": {
+    "value": "Click"
+  },
+  "me.soundBreeze": {
+    "value": "Breeze"
   },
   "me.signOut": {
     "value": "Sign out"

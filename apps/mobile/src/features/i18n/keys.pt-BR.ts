@@ -1352,9 +1352,10 @@ export const featureKeysPtBR = {
     pullInfoHint:
       "Numa conversa, puxe para cima depois da última mensagem para abrir as informações do agente ou do grupo.",
     soundStyle: "Estilo",
-    soundTactile: "Tato",
-    soundSky: "Céu",
-    soundPixel: "Pixel",
+    soundDrop: "Gota",
+    soundHarp: "Harpa",
+    soundClick: "Clique",
+    soundBreeze: "Brisa",
     signOut: "Sair",
     signOutConfirm: "Sair desta conta?",
     signOutConfirmText: "Para voltar, entre de novo com o seu e-mail.",

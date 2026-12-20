@@ -492,9 +492,10 @@ export const ptBRBoot = {
     language: "Idioma",
     languageAuto: "Automático ({{language}})",
     sounds: "Sons",
-    soundTactile: "Tato",
-    soundSky: "Céu",
-    soundPixel: "Pixel",
+    soundDrop: "Gota",
+    soundHarp: "Harpa",
+    soundClick: "Clique",
+    soundBreeze: "Brisa",
     soundOff: "Sem som",
     browserNoticesHint: "Mesmo com a aba fechada",
     browserNoticesBlocked:
