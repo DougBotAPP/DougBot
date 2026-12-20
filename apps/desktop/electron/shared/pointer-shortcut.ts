@@ -1,18 +1,35 @@
-export const SHORTCUT_QUICK = "Alt+Space";
-export const SHORTCUT_POINT = "Alt+Shift+Space";
+export const SHORTCUT_POINT = "Control+Shift+Space";
+export const SHORTCUT_QUICK = "Control+Shift+D";
+export const LEGACY_SHORTCUT_POINT = "Alt+Shift+Space";
+export const LEGACY_SHORTCUT_QUICK = "Alt+Space";
+
+export type PointerShortcutKind = "point" | "quick";
 
 export interface PointerShortcutSettings {
   on: boolean;
   accelerator: string;
+  quickAccelerator: string;
+  holdToPoint: boolean;
+  configured: boolean;
   registered: boolean;
+  quickRegistered: boolean;
+}
+
+export interface PointerShortcutUpdate {
+  on?: boolean;
+  accelerator?: string;
+  quickAccelerator?: string;
+  holdToPoint?: boolean;
+  configured?: boolean;
 }
 
 const functionKey = /^F(?:[1-9]|1\d|2[0-4])$/;
 const ordinaryKey = /^(?:[A-Z0-9]|Space|Up|Down|Left|Right|Home|End|PageUp|PageDown)$/;
 const modifiers = /^(?:Control\+)?(?:Alt\+)?(?:Shift\+)?(?:Super\+)?$/;
 
-export function validPointShortcut(value: unknown): value is string {
-  if (typeof value !== "string" || value.length > 40 || value === SHORTCUT_QUICK) return false;
+export function validPointShortcut(value: unknown, other?: string | null): value is string {
+  if (typeof value !== "string" || value.length > 40) return false;
+  if (other && value === other) return false;
   const parts = value.split("+");
   const key = parts.pop() ?? "";
   if (!modifiers.test(value.slice(0, value.length - key.length))) return false;

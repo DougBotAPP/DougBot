@@ -762,11 +762,17 @@ export const desktopPtBR = {
   prefs: {
     pointer: {
       title: "Apontar na tela",
-      hint: "Você também pode segurar a tecla {{key}} direita para apontar. {{quick}} abre a pergunta rápida.",
-      hintLinux: "Use o atalho para selecionar um item ou uma área em outro aplicativo.",
+      hint: "Use o atalho para selecionar um item ou uma área em outro aplicativo.",
+      quickTitle: "Pergunta rápida",
+      quickHint: "Abre uma barra flutuante para perguntar sem sair do aplicativo atual.",
+      holdTitle: "Segurar {{key}} direita para apontar",
+      holdHint:
+        "Opcional. Fica desativado por padrão para não interferir em teclados que usam {{key}} direita em símbolos como ?.",
       edit: "Alterar atalho: {{keys}}",
+      editQuick: "Alterar atalho de pergunta rápida: {{keys}}",
       test: "Testar",
       dialog: "Atalho para apontar na tela",
+      dialogQuick: "Atalho para pergunta rápida",
       record: "Pressione o novo atalho",
       help: "Use uma combinação como {{example}} ou uma tecla de função como F8.",
       verify: "Pressione o atalho acima para testar aqui.",
@@ -774,6 +780,11 @@ export const desktopPtBR = {
       unavailable: "Atalho indisponível. Tente outra combinação.",
       restore: "Restaurar padrão",
       space: "Espaço",
+      setupTitle: "Escolha seus atalhos",
+      setupLead:
+        "Defina quais teclas abrem o DougBot em qualquer aplicativo. Você pode mudar isso depois em Preferências.",
+      setupConfirm: "Usar estes atalhos",
+      setupDisable: "Desativar atalhos",
     },
     nav: {
       label: "Seções",

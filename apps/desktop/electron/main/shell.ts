@@ -215,4 +215,8 @@ export function openFirstWindows(started: BootResult): void {
   appIcon.show();
   ui.prewarmPopover();
   pointer.installShortcuts();
+  if (!atLogin && !resume && servers.current() !== null && pointer.needsSetup()) {
+    pointer.requestSetup();
+    ui.present("welcome");
+  }
 }
