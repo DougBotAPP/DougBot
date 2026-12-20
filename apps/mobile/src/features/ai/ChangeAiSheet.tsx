@@ -36,7 +36,7 @@ import { can } from "@dougbot/client/lib/permissions";
 import { modelChoices, providerLabel } from "@dougbot/client/lib/providers";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
@@ -98,29 +98,21 @@ export function ChangeAiSheet({
   const dir = useDirectory();
   const meId = useMeId();
   const agent = dir.agentById.get(agentId);
+  const rightHand = isRightHand(agent);
   const may = mayPickModel(agent, meId, can(org, "manage_agents"));
   const brain = useAgentBrain(orgId, agentId, may);
   const g = agentGrammar(agent?.name ?? "");
 
+  // The right hand's AI lives in its own settings screen: go straight there instead of showing a dead-end notice.
+  useEffect(() => {
+    if (!rightHand) return;
+    onClose();
+    setTimeout(() => openRightHandSettings(), 0);
+  }, [rightHand, onClose]);
+
   let body: React.ReactNode;
   if (!agent) body = dir.loading ? <ActivityIndicator /> : <Note icon="x">{t("common.loadFailed")}</Note>;
-  else if (isRightHand(agent))
-    body = (
-      <>
-        <Text variant="body" tone="muted">
-          {t("mobile.aiPanel.sheet.rightHand", g)}
-        </Text>
-        <Button
-          variant="secondary"
-          wide
-          label={t("mobile.aiPanel.sheet.openSettings")}
-          onPress={() => {
-            onClose();
-            openRightHandSettings();
-          }}
-        />
-      </>
-    );
+  else if (rightHand) body = <ActivityIndicator style={styles.loading} />;
   else if (!may) body = <Note icon="lock">{t("brain.picker.readOnly")}</Note>;
   else if (brain.isPending) body = <ActivityIndicator style={styles.loading} />;
   else if (!brain.data) body = <RetryLine onRetry={() => void brain.refetch()} />;

@@ -9,6 +9,7 @@ import {
   modelSetsEffort,
 } from "@dougbot/client/lib/brain-advanced";
 import {
+  matchesModelQuery,
   mayChangeAi,
   mayPickModel,
   modelPickerModels,
@@ -200,9 +201,9 @@ function LabPickerBody({
         ...g,
         rows: modelPickerModels(t, i18n.language, view, tile, g.account, choices, apiModel),
       }));
-  const needle = q.trim().toLowerCase();
+  const needle = q.trim();
   const shown = groups
-    .map((g) => ({ ...g, rows: needle ? g.rows.filter((r) => r.label.toLowerCase().includes(needle)) : g.rows }))
+    .map((g) => ({ ...g, rows: needle ? g.rows.filter((r) => matchesModelQuery(r, needle)) : g.rows }))
     .filter((g) => g.rows.length);
   // The row just picked is checked at once, before the saved brain comes back, so the effort opens under it now.
   const [picked, setPicked] = useState<{ tile: string; key: string } | null>(null);

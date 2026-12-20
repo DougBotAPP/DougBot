@@ -115,7 +115,7 @@ describe("an agent's page in simple mode", () => {
     expect(screen).toContain("const simpleMode = !showsAdvanced(org);");
     expect(screen).toContain("onEdit: () => openAgentInstructions(id)");
     expect(screen).toContain("onConnect: () => openAgentAccess(id)");
-    expect(screen).toContain("onChange: () => openChangeAi(id)");
+    expect(screen).toContain("onChange: () => (rightHand ? openRightHandSettings() : openChangeAi(id))");
     expect(screen).toContain("exactAiLine(");
     // The mock's profile (face, name, what it does, Conversar and Ligar, Pode usar, Como trabalha) is all there is in
     // simple mode: no "Avançado" under it and no "···" over it; Modo Dev shows the rest of the page.

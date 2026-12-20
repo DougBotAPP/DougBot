@@ -250,6 +250,75 @@ test("a plan's model is a line that opens its list, in Sua IA and in the workspa
   }
 });
 
+test("OpenCode in Sua IA shows a model search box and distinguishes OpenCode Go from OpenCode Zen and Grátis", async () => {
+  const state = withRightHand(seedState());
+  const api = createFakeApi(state);
+  const opencodeAcct = {
+    id: "acc-oc",
+    kind: "opencode",
+    label: "OpenCode 2",
+    ownerId: state.me?.user.id,
+    mine: true,
+    status: "active",
+    shared: false,
+    usedBy: ["Doug"],
+    provider: "zen",
+    keyHint: "Ab12",
+  } as never;
+  api.agents.brain = async (_org, id, scope) =>
+    fakeAgentBrain(id, {
+      scope: scope ?? "mine",
+      brain: "opencode",
+      account: "acc-oc",
+      effectiveModel: "opencode/deepseek-v4.1-flash-free",
+      accounts: [opencodeAcct],
+      options: [
+        {
+          kind: "opencode",
+          available: true,
+          models: [
+            { value: "opencode/deepseek-v4.1-flash-free", label: "DeepSeek V4.1 Flash Free", free: true },
+            { value: "opencode/deepseek-v4.1-flash", label: "DeepSeek V4.1 Flash" },
+            { value: "opencode/glm-5.3", label: "GLM-5.3" },
+          ],
+          defaultModel: null,
+        },
+      ],
+      canUsePlans: true,
+      canEdit: true,
+    });
+  await renderApp(`/org/${ORG_ID}/agents/${LODI_ID}`, { api });
+  await settle(8);
+  await act(async () => fireEvent.click(row(/^Sua IA/)));
+  await settle(4);
+  const dialog = screen().getByRole("dialog");
+  await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: /^Modelo/ })));
+  await settle(4);
+  const modelDialog = screen().getByRole("dialog");
+  const search = within(modelDialog).getByRole("searchbox", { name: "Buscar modelos" });
+  expect(search).toBeTruthy();
+
+  // Accent-insensitive search for "gratis" finds the free model, not the paid Zen or Go ones.
+  await act(async () => fireEvent.change(search, { target: { value: "gratis deepseek" } }));
+  await settle(2);
+  const freeLabels = [...modelDialog.querySelectorAll(".arrival-have__title")].map((el) => el.textContent);
+  expect(freeLabels).toEqual(["DeepSeek V4.1 Flash Free"]);
+
+  // Searching "deepseek go" finds the OpenCode Go subscription model (labeled OpenCode Go).
+  await act(async () => fireEvent.change(search, { target: { value: "deepseek go" } }));
+  await settle(2);
+  const goRows = [...modelDialog.querySelectorAll(".bd-pick")];
+  expect(goRows.length).toBeGreaterThan(0);
+  expect(goRows.every((el) => el.textContent?.includes("OpenCode Go"))).toBe(true);
+
+  // Searching "deepseek zen" finds the OpenCode Zen credit-balance model (labeled OpenCode Zen).
+  await act(async () => fireEvent.change(search, { target: { value: "deepseek zen" } }));
+  await settle(2);
+  const zenRows = [...modelDialog.querySelectorAll(".bd-pick")];
+  expect(zenRows).toHaveLength(1);
+  expect(zenRows[0]?.textContent).toContain("OpenCode Zen");
+});
+
 test("Poderes do workspace is one row for everyone that opens what only Doug does", async () => {
   const state = withRightHand(seedState());
   const me = state.me?.organizations[0];
