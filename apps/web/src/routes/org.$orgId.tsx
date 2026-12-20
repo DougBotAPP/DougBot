@@ -374,9 +374,9 @@ function OrgLayout() {
                             </Suspense>
                           )}
                           <div className="shell__pages">
-                            {/* Voice rooms and Ouvir (ADR doug-0006): a call goes on while the person moves around. */}
-                            <DeferredLiveVoiceProvider>
-                              <ComputerDialogProvider>
+                            {/* Voice rooms and Ouvir (ADR doug-0006): inside ComputerDialogProvider so call tiles can open an agent's computer. */}
+                            <ComputerDialogProvider>
+                              <DeferredLiveVoiceProvider>
                                 <DetailsHost>
                                   {deferredReady && (
                                     <Suspense fallback={null}>
@@ -388,8 +388,8 @@ function OrgLayout() {
                                     <Outlet />
                                   </KeptChannels>
                                 </DetailsHost>
-                              </ComputerDialogProvider>
-                            </DeferredLiveVoiceProvider>
+                              </DeferredLiveVoiceProvider>
+                            </ComputerDialogProvider>
                           </div>
                         </div>
                         {lab && !focused && <OrgLabRailSlot />}

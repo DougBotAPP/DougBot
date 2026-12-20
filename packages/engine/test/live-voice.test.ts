@@ -3,12 +3,16 @@ import { userTopic } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import { LIVE_VOICE_NANO_USD_PER_SECOND, liveVoiceFor } from "@dougbot/providers/live-voice";
 import {
+  activeCallsForAgent,
   addAgentsToLiveRoom,
   addLiveLines,
   agentAnswer,
   askFromLiveRoom,
   askOf,
   callInstructions,
+  channelLiveRoom,
+  clearAgentSessionStage,
+  clearRoomStage,
   createChannel,
   endLiveRoom,
   endLiveSession,
@@ -26,7 +30,11 @@ import {
   removeAgentFromLiveRoom,
   removeLiveVoiceKey,
   saveLiveVoiceKey,
+  setAgentSessionScreen,
+  setLiveCallScreen,
+  setLiveCallStage,
   setLiveFloor,
+  setRoomAgentScreen,
   speakable,
   startLiveSession,
   updateAgent,
@@ -879,5 +887,153 @@ describe("person-to-person DM calls and inviting agents mid-call", () => {
     // Removing the agent drops it from the room and announces the update.
     const removed = await removeAgentFromLiveRoom(d, bia.id, f.org.id, room.id, f.agent.id);
     expect(removed.agentIds).toEqual([]);
+  });
+
+  test("call screen sharing and live-file stage persist across rooms and 1:1 sessions, broadcast realtime events, and clean up on agent removal or call end", async () => {
+    f = await setup();
+    const fake = openai();
+    const d = deps(fake.fetch);
+    await saveLiveVoiceKey(d, f.owner.id, f.org.id, KEY);
+    const bia = await addMember(f.db, f.org.id, "member", "Bia");
+    await f.db.insert(schema.channelMembers).values({ orgId: f.org.id, channelId: f.general.id, userId: bia.id });
+    const [otherAgent] = await f.db
+      .insert(schema.agents)
+      .values({ orgId: f.org.id, handle: "lia", name: "Lia", model: "fake-model" })
+      .returning();
+    if (!otherAgent) throw new Error("no second agent");
+    const ownerEvents: Record<string, unknown>[] = [];
+    const biaEvents: Record<string, unknown>[] = [];
+    f.pubsub.subscribe(userTopic(f.org.id, f.owner.id), (e) => ownerEvents.push(e as Record<string, unknown>));
+    f.pubsub.subscribe(userTopic(f.org.id, bia.id), (e) => biaEvents.push(e as Record<string, unknown>));
+
+    const room = await joinLiveRoom(d, f.owner.id, f.org.id, f.general.id, { agentIds: [f.agent.id, otherAgent.id] });
+    expect(room.screenAgentIds).toEqual([]);
+    expect(room.stageWork).toBeNull();
+    await joinLiveRoom(d, bia.id, f.org.id, f.general.id, { agentIds: [] });
+
+    // Agent is reported as active in the room.
+    expect(await activeCallsForAgent(d, f.org.id, f.agent.id)).toEqual([
+      { kind: "room", roomId: room.id, channelId: f.general.id, screenOn: false, stageWork: null },
+    ]);
+
+    // Turning screen on persists and notifies every present participant.
+    const on = await setLiveCallScreen(d, { orgId: f.org.id, agentId: f.agent.id, on: true });
+    expect(on.updated).toBe(1);
+    expect(
+      ownerEvents.some(
+        (e) => e.type === "live.screen" && e.roomId === room.id && e.agentId === f.agent.id && e.on === true,
+      ),
+    ).toBe(true);
+    expect(
+      biaEvents.some(
+        (e) => e.type === "live.screen" && e.roomId === room.id && e.agentId === f.agent.id && e.on === true,
+      ),
+    ).toBe(true);
+    const live = await channelLiveRoom(d, bia.id, f.org.id, f.general.id);
+    expect(live?.screenAgentIds).toEqual([f.agent.id]);
+
+    // Putting a live file on stage persists and cannot be cleared by another agent.
+    const fileId = Bun.randomUUIDv7();
+    const staged = await setLiveCallStage(d, {
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      work: { fileId, kind: "spreadsheet" },
+    });
+    expect(staged.updated).toBe(1);
+    expect(
+      biaEvents.some(
+        (e) =>
+          e.type === "live.stage" &&
+          e.roomId === room.id &&
+          (e.work as { fileId?: string; kind?: string } | null)?.fileId === fileId,
+      ),
+    ).toBe(true);
+    const notCleared = await setLiveCallStage(d, { orgId: f.org.id, agentId: otherAgent.id, work: null });
+    expect(notCleared.updated).toBe(0);
+    expect((await channelLiveRoom(d, f.owner.id, f.org.id, f.general.id))?.stageWork).toEqual({
+      agentId: f.agent.id,
+      fileId,
+      kind: "spreadsheet",
+    });
+
+    // Participant controls validate room membership and agent presence.
+    await expect(setRoomAgentScreen(d, f.owner.id, f.org.id, room.id, Bun.randomUUIDv7(), true)).rejects.toMatchObject({
+      code: "live_voice.no_agent",
+    });
+    const cleared = await clearRoomStage(d, bia.id, f.org.id, room.id);
+    expect(cleared.stageWork).toBeNull();
+
+    // Removing the sharing agent clears both its screen and its stage file.
+    await setLiveCallStage(d, {
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      work: { fileId, kind: "document" },
+    });
+    const removed = await removeAgentFromLiveRoom(d, f.owner.id, f.org.id, room.id, f.agent.id);
+    expect(removed.screenAgentIds).toEqual([]);
+    expect(removed.stageWork).toBeNull();
+    expect(
+      biaEvents.some(
+        (e) => e.type === "live.screen" && e.roomId === room.id && e.agentId === f.agent.id && e.on === false,
+      ),
+    ).toBe(true);
+
+    // 1:1 agent call (`kind: "agent"`) supports active lookup, screen and stage updates, and ownership checks.
+    const agentDm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    const oneToOne = await webrtc(d, { kind: "agent", sdp: "v=0", channelId: agentDm.id, agentId: f.agent.id });
+    const calls = await activeCallsForAgent(d, f.org.id, f.agent.id, agentDm.id);
+    expect(calls).toEqual([
+      {
+        kind: "session",
+        sessionId: oneToOne.id,
+        channelId: agentDm.id,
+        userId: f.owner.id,
+        screenOn: false,
+        stageWork: null,
+      },
+    ]);
+    await setLiveCallScreen(d, { orgId: f.org.id, agentId: f.agent.id, on: true, channelId: agentDm.id });
+    expect(
+      ownerEvents.some(
+        (e) => e.type === "live.screen" && e.sessionId === oneToOne.id && e.agentId === f.agent.id && e.on === true,
+      ),
+    ).toBe(true);
+    const file2 = Bun.randomUUIDv7();
+    await setLiveCallStage(d, {
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      work: { fileId: file2, kind: "slides" },
+      channelId: agentDm.id,
+    });
+    expect(await activeCallsForAgent(d, f.org.id, f.agent.id, agentDm.id)).toEqual([
+      {
+        kind: "session",
+        sessionId: oneToOne.id,
+        channelId: agentDm.id,
+        userId: f.owner.id,
+        screenOn: true,
+        stageWork: { agentId: f.agent.id, fileId: file2, kind: "slides" },
+      },
+    ]);
+
+    // Another member cannot control someone else's 1:1 session.
+    await expect(setAgentSessionScreen(d, bia.id, f.org.id, oneToOne.id, false)).rejects.toThrow();
+    await expect(clearAgentSessionStage(d, bia.id, f.org.id, oneToOne.id)).rejects.toThrow();
+    expect(await setAgentSessionScreen(d, f.owner.id, f.org.id, oneToOne.id, false)).toEqual({ screenOn: false });
+    await clearAgentSessionStage(d, f.owner.id, f.org.id, oneToOne.id);
+    expect(await activeCallsForAgent(d, f.org.id, f.agent.id, agentDm.id)).toEqual([
+      {
+        kind: "session",
+        sessionId: oneToOne.id,
+        channelId: agentDm.id,
+        userId: f.owner.id,
+        screenOn: false,
+        stageWork: null,
+      },
+    ]);
+
+    await endLiveSession(d, f.owner.id, f.org.id, oneToOne.id);
+    expect(await activeCallsForAgent(d, f.org.id, f.agent.id, agentDm.id)).toEqual([]);
+    await endLiveRoom(d, f.owner.id, f.org.id, room.id);
   });
 });

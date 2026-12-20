@@ -1099,6 +1099,14 @@ export interface ApiClient {
     addAgents(orgId: string, roomId: string, agentIds: string[]): Promise<LiveVoiceRoom>;
     /** Removes an agent from an ongoing voice room (ADR doug-0006). */
     removeAgent(orgId: string, roomId: string, agentId: string): Promise<LiveVoiceRoom>;
+    /** Turns an agent's shared desktop screen on or off in an ongoing voice room. */
+    setRoomScreen(orgId: string, roomId: string, agentId: string, on: boolean): Promise<LiveVoiceRoom>;
+    /** Dismisses the live file currently shown on a voice room's stage. */
+    clearRoomStage(orgId: string, roomId: string): Promise<LiveVoiceRoom>;
+    /** Turns the agent's shared desktop screen on or off in an active 1:1 agent voice call. */
+    setSessionScreen(orgId: string, sessionId: string, on: boolean): Promise<{ screenOn: boolean }>;
+    /** Dismisses the live file shown on an active 1:1 agent voice call's stage. */
+    clearSessionStage(orgId: string, sessionId: string): Promise<void>;
     ping(orgId: string, roomId: string): Promise<LiveVoiceRoom>;
     leave(orgId: string, roomId: string): Promise<void>;
     end(orgId: string, roomId: string): Promise<{ room: LiveVoiceRoom | null }>;
@@ -4019,7 +4027,7 @@ export interface ApiClient {
    * starts it when it isn't running; control and "Devolver" are the browser's screen routes with `desktop`.
    */
   desktop: {
-    status(orgId: string, agentId: string, seat?: Seat): Promise<DesktopStatus>;
+    status(orgId: string, agentId: string, seat?: Seat, peek?: boolean): Promise<DesktopStatus>;
     /** A recent picture of the agent's screen; never starts a stopped one. 403 for who may not watch it. */
     picture(orgId: string, agentId: string, seat?: Seat): Promise<DesktopPictureView>;
     /** What the agent keeps running there (ADR 0176); 403 for who may not watch its computer. */
