@@ -10527,8 +10527,6 @@
       "valuesDone": "已做的事",
       "valuesNot": "本将要做的事",
       "trail": "来龙去脉",
-      "showSteps": "查看每一步",
-      "hideSteps": "隐藏步骤",
       "asked": "请求了批准",
       "grants": "{{name}}将仅此一次、按这些值{{doing}}。"
     }

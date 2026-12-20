@@ -26474,12 +26474,6 @@
   "approvals.review.trail": {
     "value": "How it got here"
   },
-  "approvals.review.showSteps": {
-    "value": "See each step"
-  },
-  "approvals.review.hideSteps": {
-    "value": "Hide the steps"
-  },
   "approvals.review.asked": {
     "value": "Asked for approval"
   },

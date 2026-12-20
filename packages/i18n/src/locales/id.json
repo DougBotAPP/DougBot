@@ -10548,8 +10548,6 @@
       "valuesDone": "Yang dilakukan",
       "valuesNot": "Yang tadinya akan dilakukan",
       "trail": "Bagaimana sampai di sini",
-      "showSteps": "Lihat setiap langkah",
-      "hideSteps": "Sembunyikan langkah",
       "asked": "Meminta persetujuan",
       "grants": "{{name}} akan {{doing}}, kali ini saja, dengan nilai-nilai ini."
     }

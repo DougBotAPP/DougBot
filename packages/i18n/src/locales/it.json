@@ -11295,8 +11295,6 @@
       "valuesDone": "Cosa ha fatto",
       "valuesNot": "Cosa avrebbe fatto",
       "trail": "Come ci è arrivato",
-      "showSteps": "Vedi ogni passo",
-      "hideSteps": "Nascondi i passi",
       "asked": "Ha chiesto un'approvazione",
       "grants": "{{name}} lo farà solo questa volta e con questi valori: {{doing}}."
     }

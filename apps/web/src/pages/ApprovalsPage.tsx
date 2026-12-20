@@ -859,7 +859,7 @@ function UndoChip({ approval: a }: { approval: Approval }) {
 /**
  * The request itself, under its head (the page's pane) or inside the details dialog: its facts, the outcome once
  * decided, why the agent asks, what it will write (an email as the email, a long text as it will read, else its
- * values), and how it got there (the run's steps as a track, unfolding into the reply's tool block).
+ * values), and one line of how it got there, which opens the run's steps.
  */
 function ReviewBody({ approval: a, channel }: { approval: Approval; channel: string }) {
   const { t, i18n } = useTranslation();
@@ -1076,33 +1076,50 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
           )}
         </Card>
 
-        <Card className="ap-review__card ap-review__path">
-          <CardHeader
-            icon="layers"
-            title={t("approvals.review.trail")}
-            subtitle={
-              around
-                ? [t("chat.work.steps", { count: track.length }), durationMs ? formatDuration(t, durationMs) : ""]
+        {/* One quiet line: how it got there matters only to who asks, so it opens on a click. */}
+        <div className="ap-review__path">
+          <p className="ap-review__foot">
+            <button
+              type="button"
+              className="ap-review__trail"
+              aria-expanded={steps}
+              onClick={() => setSteps((o) => !o)}
+            >
+              <span>{t("approvals.review.trail")}</span>
+              {around && (
+                <span className="ap-review__count">
+                  {[t("chat.work.steps", { count: track.length }), durationMs ? formatDuration(t, durationMs) : ""]
                     .filter(Boolean)
-                    .join(" · ")
-                : undefined
-            }
-            action={
-              lines.length + afterLines.length > 0 ? (
-                <Button variant="ghost" size="sm" aria-expanded={steps} onClick={() => setSteps((o) => !o)}>
-                  {steps ? t("approvals.review.hideSteps") : t("approvals.review.showSteps")}
-                </Button>
-              ) : undefined
-            }
-          />
-          <StepTrack
-            steps={track}
-            className="ap-review__track"
-            more={(count) => t("chat.work.steps", { count })}
-            onMore={() => setSteps(true)}
-            aria-label={t("approvals.review.trail")}
-          />
-          {steps && run.data && around && (
+                    .join(" · ")}
+                </span>
+              )}
+              <Icon name="chevronDown" size={14} />
+            </button>
+            {channel && (
+              <Link
+                className="ap-link"
+                to="/org/$orgId/c/$channelId"
+                params={{ orgId: org.id, channelId: a.channelId }}
+                search={{ m: a.messageId ?? a.threadId ?? undefined }}
+              >
+                {t("approvals.panel.viewChannel", { channel })}
+              </Link>
+            )}
+            {text && !simple && (
+              <button type="button" className="ap-link" aria-expanded={tech} onClick={() => setTech((o) => !o)}>
+                {t("approvals.technical")}
+              </button>
+            )}
+          </p>
+          {steps && (
+            <StepTrack
+              steps={track}
+              className="ap-review__track"
+              more={(count) => t("chat.work.steps", { count })}
+              aria-label={t("approvals.review.trail")}
+            />
+          )}
+          {steps && run.data && around && lines.length + afterLines.length > 0 && (
             <TaskStepsBlock
               steps={[...around.before, ...around.after]}
               run={run.data.run}
@@ -1116,26 +1133,7 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
               <code>{`${a.tool}\n${JSON.stringify(a.params ?? {}, null, 2)}`}</code>
             </pre>
           )}
-          {(channel || (text && !simple)) && (
-            <p className="ac-card__foot ap-review__foot">
-              {channel && (
-                <Link
-                  className="ap-link"
-                  to="/org/$orgId/c/$channelId"
-                  params={{ orgId: org.id, channelId: a.channelId }}
-                  search={{ m: a.messageId ?? a.threadId ?? undefined }}
-                >
-                  {t("approvals.panel.viewChannel", { channel })}
-                </Link>
-              )}
-              {text && !simple && (
-                <button type="button" className="ap-link" aria-expanded={tech} onClick={() => setTech((o) => !o)}>
-                  {t("approvals.technical")}
-                </button>
-              )}
-            </p>
-          )}
-        </Card>
+        </div>
       </div>
     </div>
   );

@@ -81,7 +81,10 @@ describe("the request's dialog", () => {
     // What it will do, why and how: one grid, for the sheet to set side by side by its room.
     const cols = dialog.querySelector(".ap-review__cols");
     expect(cols?.querySelector(":scope > .ap-review__act .email-letter") === null).toBe(false);
-    expect(cols?.querySelector(":scope > .ap-review__path") === null).toBe(false);
+    // How it got there is one line, with no card and no track until it is opened.
+    const path = cols?.querySelector(":scope > .ap-review__path") as HTMLElement;
+    expect(path.children).toHaveLength(1);
+    expect(path.textContent).toMatch(/^Como chegou aqui4 passos · 1 minVer a conversa em #eng$/);
   });
 
   test("its words speak of an attachment and none goes: said before anyone approves", async () => {
@@ -130,6 +133,8 @@ test("the dialog takes the window's sides and parts by its own room, clear of th
   const css = readFileSync(join(import.meta.dir, "../src/pages/approvals.css"), "utf8");
   expect(css).toMatch(/\.ac-details\.ap-dialog \{\s*width: min\(1180px, calc\(100% - 48px\)\);/);
   expect(css).toMatch(/\.ap-review__body \{\s*container-type: inline-size;/);
-  expect(css).toMatch(/@container \(min-width: 780px\) \{\s*\.ap-review__cols \{\s*grid-template-columns:/);
+  expect(css).toMatch(
+    /@container \(min-width: 780px\) \{\s*\.ap-review__cols\[data-reason\] \{\s*grid-template-columns:/,
+  );
   expect(css).toMatch(/max-height: calc\(100dvh - 136px\)/);
 });

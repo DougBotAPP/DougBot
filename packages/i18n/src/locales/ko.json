@@ -10467,8 +10467,6 @@
       "valuesDone": "한 일",
       "valuesNot": "하려던 일",
       "trail": "여기까지 온 과정",
-      "showSteps": "단계별로 보기",
-      "hideSteps": "단계 숨기기",
       "asked": "승인을 요청함",
       "grants": "{{name}}이(가) 이번 한 번만, 이 값으로 {{doing}}."
     }

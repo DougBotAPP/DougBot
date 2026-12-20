@@ -6965,8 +6965,6 @@ export const ptBRRest = {
       valuesDone: "O que fez",
       valuesNot: "O que ia fazer",
       trail: "Como chegou aqui",
-      showSteps: "Ver cada passo",
-      hideSteps: "Esconder os passos",
       asked: "Pediu autorização",
       grants: "{{name}} vai {{doing}}, só desta vez e com estes valores.",
     },

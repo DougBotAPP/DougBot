@@ -10947,8 +10947,6 @@
       "valuesDone": "Wat er gebeurd is",
       "valuesNot": "Wat er zou zijn gebeurd",
       "trail": "Hoe het zover kwam",
-      "showSteps": "Elke stap bekijken",
-      "hideSteps": "Stappen verbergen",
       "asked": "Vroeg om goedkeuring",
       "grants": "{{name}} gaat {{doing}}, alleen deze keer en met deze waarden."
     }

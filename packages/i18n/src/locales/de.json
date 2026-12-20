@@ -10892,8 +10892,6 @@
       "valuesDone": "Was passiert ist",
       "valuesNot": "Was passiert wäre",
       "trail": "Wie es dazu kam",
-      "showSteps": "Jeden Schritt ansehen",
-      "hideSteps": "Schritte ausblenden",
       "asked": "Hat um Freigabe gebeten",
       "grants": "{{name}} macht das nur dieses Mal und mit diesen Werten: {{doing}}."
     }

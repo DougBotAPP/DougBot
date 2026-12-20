@@ -812,8 +812,8 @@ html:not([data-pointer]) .ap-li:focus-visible {
   gap: 16px;
   min-width: 0;
 }
-/* By the room it has, in the page's pane or the dialog: what it will do beside why the agent asks and how it got
-   there; on a narrow one all three under each other, the why first. */
+/* By the room it has, in the page's pane or the dialog: what it will do beside why the agent asks, with how
+   it got there under it; on a narrow one, or with no why, all under each other, the why first. */
 .ap-review__body {
   container-type: inline-size;
 }
@@ -824,22 +824,65 @@ html:not([data-pointer]) .ap-li:focus-visible {
   align-items: start;
 }
 @container (min-width: 780px) {
-  .ap-review__cols {
+  .ap-review__cols[data-reason] {
     grid-template-columns: minmax(0, 1fr) minmax(300px, 36%);
     grid-template-rows: auto 1fr;
   }
-  .ap-review__act {
+  .ap-review__cols[data-reason] > .ap-review__act {
     grid-area: 1 / 1 / span 2;
   }
-  .ap-review__reason {
+  .ap-review__cols[data-reason] > .ap-review__reason {
     grid-area: 1 / 2;
-  }
-  .ap-review__path {
-    grid-area: 1 / 2 / span 2;
   }
   .ap-review__cols[data-reason] > .ap-review__path {
     grid-area: 2 / 2;
   }
+}
+/* How it got there is one quiet line on no card of its own; a click opens the steps. */
+.ap-review__path {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  min-width: 0;
+}
+.ap-review__path > .ap-review__foot {
+  margin: 0;
+  font-size: 12.5px;
+  line-height: 18px;
+}
+.ap-review__foot button.ap-review__trail {
+  all: unset;
+  position: relative;
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 6px;
+  border-radius: 8px;
+  cursor: pointer;
+  font-weight: 600;
+  color: var(--ink2);
+}
+.ap-review__foot button.ap-review__trail:hover {
+  color: var(--ink);
+}
+html:not([data-pointer]) .ap-review__foot button.ap-review__trail:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+/* A finger's target past the line, up and down. */
+.ap-review__trail::after {
+  content: "";
+  position: absolute;
+  inset: -8px 0;
+}
+.ap-review__count {
+  font-weight: 400;
+  color: var(--muted);
+}
+.ap-review__trail .ac-icon {
+  transition: rotate 160ms ease;
+}
+.ap-review__trail[aria-expanded="true"] .ac-icon {
+  rotate: 180deg;
 }
 /* The email is the card: no box of its own in it. */
 .ap-review__act .email-letter {

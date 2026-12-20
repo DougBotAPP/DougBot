@@ -7084,8 +7084,6 @@ export const enRest = {
       valuesDone: "What it did",
       valuesNot: "What it would have done",
       trail: "How it got here",
-      showSteps: "See each step",
-      hideSteps: "Hide the steps",
       asked: "Asked for approval",
       grants: "{{name}} will {{doing}}, this once, with these values.",
     },
