@@ -196,3 +196,18 @@ set up a number in any workspace of the server saw them, heard them and could an
 - **A voice nobody can tell about is refused** outside the owner's workspaces (the list didn't come, an id it doesn't
   have). The last list the provider gave is kept through a failure, so a number keeps its voice then.
 - A server whose voice Doug Wallet pays never had them: its relay speaks only in the recommended ones (doug-0135).
+
+## Addendum 2026-12-20: a person asks, the agent writes first, from any number
+
+`WHATSAPP_AGENT_NEW_CHATS_FROM` (addendum 2026-11-24) let an agent start a conversation only from numbers listed on the
+server. No screen showed it and no server had it filled in, so every "ask this shop if they have it" ended in a refusal
+the person could do nothing about. The variable is gone.
+
+- **Any number the run sees starts one**, in every workspace and installation, when someone asked: the run works for a
+  person, or sends the one-off task a person set up (doug-0153). A run nobody is behind (a ronda, a recurring routine)
+  writes only into conversations a number already has.
+- **Each number has its switch**, `whatsapp_accounts.agents_start_chats`, on by default: in the number's settings on the
+  web and the phone, `agentsStartChats` of `PATCH …/whatsapp/accounts/{id}` and of `whatsapp_number_rules`. Off, the
+  agent says where to turn it on.
+- What guards the number stays: at most 20 new conversations a day each, the app's own count, and the approval card for
+  an agent whose Approvals ask.
