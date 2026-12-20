@@ -58,6 +58,13 @@ describe("what Save sends", () => {
     expect(patchOf(old, draftOf(old))).toEqual({});
   });
 
+  test("agents starting conversations: sent when changed, never by a server that doesn't offer it", () => {
+    const a = saved({ agentsStartChats: true });
+    expect(patchOf(a, { ...draftOf(a), agentsStartChats: false })).toEqual({ agentsStartChats: false });
+    expect(changed(a, draftOf(a))).toBe(false);
+    expect(draftOf(saved()).agentsStartChats).toBeNull();
+  });
+
   test("only people answer: the agent goes and stops answering", () => {
     const a = saved();
     const draft = chooseAgent(draftOf(a), null);
