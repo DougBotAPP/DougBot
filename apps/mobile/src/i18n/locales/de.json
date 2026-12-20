@@ -11,6 +11,28 @@
     "loading": "Wird geladen",
     "or": "oder"
   },
+  "fold": {
+    "failed": "Aktualisierung fehlgeschlagen",
+    "loading": "Wird geprüft…",
+    "empty": "Nichts ausstehend",
+    "one": "1 offener Eintrag",
+    "many": "{{total}} offene Einträge",
+    "resume": "Klappe zum Fortfahren dein Telefon auf.",
+    "refresh": "Aktualisieren",
+    "layout": "Tischmodus",
+    "auto": "Automatisch",
+    "table": "Manuell aktivieren",
+    "single": "Ausschalten",
+    "openDoug": "Doug im Tischmodus öffnen",
+    "space": "Zu wenig Platz. Öffne den Chat im Hochformat im Vollbildmodus.",
+    "pending": "Ausstehend",
+    "missions": "Missionen",
+    "pendingHint": "Klappe dein Telefon auf, um offene Einträge zu sehen.",
+    "missionsHint": "Klappe dein Telefon auf, um Missionen zu sehen.",
+    "missionCount": "Offene Missionen",
+    "reply": "Antworten",
+    "chats": "Unterhaltungen"
+  },
   "auth": {
     "demo": {
       "welcome": "Wie möchtest du starten?",
