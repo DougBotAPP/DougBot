@@ -11,6 +11,28 @@
     "loading": "Chargement",
     "or": "ou"
   },
+  "fold": {
+    "failed": "Échec de l’actualisation",
+    "loading": "Vérification…",
+    "empty": "Rien en attente",
+    "one": "1 élément en attente",
+    "many": "{{total}} éléments en attente",
+    "resume": "Dépliez le téléphone pour continuer.",
+    "refresh": "Actualiser",
+    "layout": "Mode table",
+    "auto": "Automatique",
+    "table": "Activer manuellement",
+    "single": "Désactiver",
+    "openDoug": "Ouvrir Doug en mode table",
+    "space": "Espace insuffisant. Ouvrez la conversation en plein écran en mode portrait.",
+    "pending": "En attente",
+    "missions": "Vos missions",
+    "pendingHint": "Dépliez le téléphone pour voir les éléments en attente.",
+    "missionsHint": "Dépliez le téléphone pour voir les missions.",
+    "missionCount": "Missions en attente",
+    "reply": "Répondre",
+    "chats": "Discussions"
+  },
   "auth": {
     "demo": {
       "welcome": "Comment souhaitez-vous commencer ?",

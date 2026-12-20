@@ -11,6 +11,28 @@
     "loading": "正在加载",
     "or": "或"
   },
+  "fold": {
+    "failed": "刷新失败",
+    "loading": "正在检查…",
+    "empty": "暂无待办事项",
+    "one": "1 个待办事项",
+    "many": "{{total}} 个待办事项",
+    "resume": "请展开手机以继续。",
+    "refresh": "刷新",
+    "layout": "桌面支撑模式",
+    "auto": "自动",
+    "table": "手动开启",
+    "single": "关闭",
+    "openDoug": "以桌面支撑模式打开 Doug",
+    "space": "空间不足。请竖屏全屏打开对话。",
+    "pending": "待办",
+    "missions": "任务",
+    "pendingHint": "展开手机查看待办事项。",
+    "missionsHint": "展开手机查看任务。",
+    "missionCount": "待处理的任务",
+    "reply": "回复",
+    "chats": "对话"
+  },
   "auth": {
     "demo": {
       "welcome": "你想如何开始？",

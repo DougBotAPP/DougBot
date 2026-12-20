@@ -11,6 +11,28 @@
     "loading": "불러오는 중",
     "or": "또는"
   },
+  "fold": {
+    "failed": "새로고침 실패",
+    "loading": "확인 중…",
+    "empty": "대기 중인 항목 없음",
+    "one": "대기 항목 1개",
+    "many": "대기 항목 {{total}}개",
+    "resume": "계속하려면 휴대전화를 펼치세요.",
+    "refresh": "새로고침",
+    "layout": "탁상 모드",
+    "auto": "자동",
+    "table": "수동으로 켜기",
+    "single": "끄기",
+    "openDoug": "탁상 모드로 Doug 열기",
+    "space": "공간이 부족합니다. 세로 방향 전체 화면으로 대화를 여세요.",
+    "pending": "대기 중",
+    "missions": "미션",
+    "pendingHint": "대기 항목을 보려면 휴대전화를 펼치세요.",
+    "missionsHint": "미션을 보려면 휴대전화를 펼치세요.",
+    "missionCount": "대기 중인 미션",
+    "reply": "답장",
+    "chats": "대화"
+  },
   "auth": {
     "demo": {
       "welcome": "어떻게 시작할까요?",
