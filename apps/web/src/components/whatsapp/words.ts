@@ -250,6 +250,11 @@ const en = {
     about: "About talking with Doug",
     hint: "Team members who write to this number talk with Doug as they do in the app. Mark who is on the team in their conversation. Everyone else stays as it is.",
   },
+  startsChats: {
+    title: "Agents can start conversations",
+    about: "About agents starting conversations",
+    hint: "When you ask, an agent writes first from this number to someone new. At most 20 new conversations a day, so WhatsApp doesn't block the number.",
+  },
   who: {
     label: "Who this contact is",
     none: "Someone outside",
@@ -691,6 +696,11 @@ const ptBR: typeof en = {
     title: "Falar com o Doug por este número",
     about: "Sobre falar com o Doug",
     hint: "Quem é da equipe e escreve para este número conversa com o Doug como no app. Marque quem é da equipe na conversa dessa pessoa. Os outros contatos seguem como estão.",
+  },
+  startsChats: {
+    title: "Agentes podem começar conversas",
+    about: "Sobre agentes começarem conversas",
+    hint: "Quando você pede, o agente escreve primeiro por este número para alguém novo. No máximo 20 conversas novas por dia, para o WhatsApp não bloquear o número.",
   },
   who: {
     label: "Quem é este contato",

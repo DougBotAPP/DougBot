@@ -145,6 +145,11 @@ export const whatsappAccounts = pgTable(
      * messages go to their conversation with the right hand, whatever answers everyone else here.
      */
     teamDoug: boolean().notNull().default(false),
+    /**
+     * An agent may write first from this number to a phone number it never talked to, when a person asks
+     * (docs/adr/doug-0004-whatsapp-bridge.md, addendum 2026-12-20). On unless someone turns it off.
+     */
+    agentsStartChats: boolean().notNull().default(true),
     /** What carries the number: the gateway (Evolution) or Meta's own Cloud API. */
     provider: text().$type<"evolution" | "meta">().notNull().default("evolution"),
     /** What the number answers by rule. Null: nothing. */
