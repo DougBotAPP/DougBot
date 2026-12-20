@@ -1076,9 +1076,36 @@ describe("custom MCP servers", () => {
     // Every connection to that server gone: the server may have dropped the client ("Unrecognized
     // client_id"), so the next connect registers again and replaces the row in place.
     await revokeConnection(f.db, f.owner.id, f.org.id, connection.id);
+    // Nothing started with it can come back any more.
+    await f.db.update(schema.oauthStates).set({ expiresAt: new Date(0) });
     await connectCustomServer(deps, f.owner.id, f.org.id, { serverUrl: SERVER });
     expect(auth.seen.registrations).toBe(2);
     expect(await f.db.select().from(schema.oauthClients)).toHaveLength(1);
+  });
+
+  test("an authorization still open finishes as the client it was started with, whatever is started after it", async () => {
+    f = await setup();
+    const mcp = ticketsMcp();
+    let n = 0;
+    const auth = oauthServer({ register: () => Response.json({ client_id: `dcr-client-${++n}` }, { status: 201 }) });
+    const deps = depsOf(f, { connect: mcp.connect, http: auth.http });
+    const start = async () => {
+      const started = await connectCustomServer(deps, f.owner.id, f.org.id, { serverUrl: SERVER });
+      if (started.status !== "oauth") throw new Error(`expected oauth, got ${started.status}`);
+      return new URL(started.authorizeUrl).searchParams;
+    };
+    const finish = (asked: URLSearchParams) => {
+      auth.seen.challenge = asked.get("code_challenge") ?? "";
+      return completeOAuth(deps, { id: f.owner.id }, { state: asked.get("state") ?? "", code: "code-1" });
+    };
+    // Two tabs, nothing connected yet: the second registers again, and the person approves the first.
+    const first = await start();
+    const second = await start();
+    expect(second.get("client_id")).not.toBe(first.get("client_id"));
+    await finish(first);
+    expect(auth.seen.tokenForms.at(-1)?.get("client_id")).toBe(first.get("client_id"));
+    await finish(second);
+    expect(auth.seen.tokenForms.at(-1)?.get("client_id")).toBe(second.get("client_id"));
   });
 
   test("a client registered for another address or under another name: a new one, the old kept for its connections", async () => {
@@ -1119,6 +1146,7 @@ describe("custom MCP servers", () => {
     expect(auth.seen.tokenForms.at(-1)?.get("client_id")).toBe("dcr-client-1");
     // A row registered before the name and address were kept (the upstream name), in use: also left alone.
     await f.db.update(schema.oauthClients).set({ redirectUri: null, clientName: null });
+    await f.db.update(schema.oauthStates).set({ expiresAt: new Date(0) });
     await connectCustomServer(after, f.owner.id, f.org.id, { serverUrl: SERVER });
     expect(auth.seen.registrations).toBe(3);
     const rows = await f.db.select().from(schema.oauthClients);

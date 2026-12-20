@@ -274,7 +274,7 @@
   height: 18px;
   border-radius: 6px;
   box-shadow: inset 0 0 0 1.6px var(--faint);
-  color: var(--raised);
+  color: var(--on-ink, var(--raised));
 }
 .poll__option[aria-pressed="true"] .poll__box {
   background: var(--ink);
@@ -366,7 +366,7 @@
 .choices__picked .choices__letter {
   background: var(--ink);
   box-shadow: none;
-  color: var(--raised);
+  color: var(--on-ink, var(--raised));
 }
 .choices__label {
   font-size: 14px;

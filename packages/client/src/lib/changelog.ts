@@ -12,7 +12,10 @@ export type ChangeKind = "new" | "better" | "fixed";
 export interface ChangeWords {
   /** What changed, as a person would say it ("Aprovações entendem o que você escreve"). */
   title: string;
-  /** One short sentence on what it means for the reader (at most `CHANGE_BODY_MAX` characters). */
+  /**
+   * One short sentence on what it means for the reader (at most `CHANGE_BODY_MAX` characters). It says so when the change
+   * works only in one app or needs an administrator to turn it on ("No app do celular, …").
+   */
   body: string;
   /** What the person would say to use it, in their words ("Pode aprovar todos"). */
   example?: string;

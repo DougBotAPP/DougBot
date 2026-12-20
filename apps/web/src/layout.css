@@ -1871,7 +1871,7 @@ html:not([data-pointer]) .member-row--add:focus-visible {
   height: 18px;
   padding: 0 5px;
   background: var(--danger);
-  color: var(--raised);
+  color: var(--on-ink, var(--raised));
   font-size: 11.5px;
   font-weight: 700;
   font-variant-numeric: normal;
@@ -5582,7 +5582,7 @@ html:not([data-pointer]) .catalog-tile:focus-visible {
   place-items: center;
   background: var(--ok);
   /* The card's color, as a count on red is: dark's green is light, and white on it didn't read. */
-  color: var(--raised);
+  color: var(--on-ink, var(--raised));
   box-shadow: 0 0 0 2px var(--raised);
 }
 .catalog-icon__check .ac-icon {
@@ -14615,7 +14615,7 @@ html:not([data-pointer]) .channel__latest-btn.ac-btn:focus-visible {
 }
 .channel__latest-count[data-mention] {
   background: var(--danger);
-  color: var(--raised);
+  color: var(--on-ink, var(--raised));
 }
 @media (prefers-reduced-motion: no-preference) {
   .channel__latest {
@@ -16445,7 +16445,7 @@ html:not([data-pointer]) .composer-page--annotate:focus-visible {
   box-shadow: inset 0 0 0 1px var(--line2);
 }
 .xr-join__steps li[data-on] {
-  color: var(--raised);
+  color: var(--on-ink, var(--raised));
   background: var(--ink);
   box-shadow: none;
 }
