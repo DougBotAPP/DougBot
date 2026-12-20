@@ -1,4 +1,5 @@
 import { channelTopic, type KeyWrapper, MAX_NOTIFY_BYTES, type PubSub, type ZimMedia } from "@dougbot/adapters";
+import { MAC_DESKTOP, requestedSite } from "@dougbot/adapters/requested-site";
 import { and, asc, type Database, desc, eq, gte, inArray, isNull, lt, or, schema, sql } from "@dougbot/db";
 import { isLiveKind, type LiveKind } from "@dougbot/live";
 import {
@@ -3251,12 +3252,15 @@ export function agentCall(
     pointer?: boolean;
     desktopSubmitted: (id: string, replaced?: boolean) => void;
     clarifyCommand: () => void;
+    reviewSite?: (text: string, app: string) => void;
   },
 ) {
   let screen: ScreenRef | null | undefined;
   let focus: string | undefined;
   let selectionRevision = 0;
   let speechRevision = 0;
+  let macControlEnabled = false;
+  let macControlTurn = -1;
   let spokenTrigger: string | undefined;
   // What the person said since the last ask, a piece per turn of theirs (`askOf` takes the latest).
   let heard: string[] = [];
@@ -3333,8 +3337,6 @@ export function agentCall(
     const ask = local ? transcript : heard.at(-1)?.trim();
     if (
       !house?.pointer ||
-      !deps.postMessage ||
-      !app ||
       screen ||
       turn <= 0 ||
       (local ? transcribedTurn === turn : transcribedTurn !== turn) ||
@@ -3344,9 +3346,17 @@ export function agentCall(
       vetoedTurn === turn ||
       !ask ||
       ask !== transcript ||
-      !watching.get(sessionId)?.setScreen ||
-      !(local ? localDesktopCommand(ask, app) : anticipatedDesktopPoint(ask, app))
+      !watching.get(sessionId)?.setScreen
     )
+      return;
+    if (!local && macControlTurn === turn && house.reviewSite && requestedSite(ask)) {
+      // The final transcript owns this turn even if a tool call is already waiting for it.
+      claimedTurn = turn;
+      anticipated = { turn, posted: Promise.resolve() };
+      if (macControlEnabled) house.reviewSite(ask, app ?? MAC_DESKTOP);
+      return true;
+    }
+    if (!app || !deps.postMessage || !(local ? localDesktopCommand(ask, app) : anticipatedDesktopPoint(ask, app)))
       return;
     claimedTurn = turn;
     const posted = postDesktop(ask, app, turn);
@@ -3436,6 +3446,16 @@ export function agentCall(
       return;
     }
     if (!deps.postMessage) return;
+    // A site command without a matching final (missing item ID, mute or changed pin)
+    // cannot open locally, and must not silently run in the chat browser either.
+    if (
+      house?.pointer &&
+      macControlTurn === turn &&
+      (!macControlEnabled || speechRevision !== selectionRevision || requestedSite(ask))
+    ) {
+      house.desktopSubmitted(delegationId, true);
+      return;
+    }
     if (house?.pointer && replacement?.turn === turn && spokenDesktopCommand(ask, replacement.app)) {
       house.desktopSubmitted(delegationId, true);
       return;
@@ -3468,6 +3488,7 @@ export function agentCall(
     const posted = await deps.postMessage(brain.userId, brain.orgId, brain.channelId, askThatFits(ask), {
       via: "call",
       liveSessionId: sessionId,
+      ...(house?.pointer && macControlTurn === turn && macControlEnabled ? { personalControl: true } : {}),
       ...(pinned && pinned === screen ? { screen: pinned } : {}),
     });
     deps.wakeWorkers?.();
@@ -3535,7 +3556,11 @@ export function agentCall(
       spokenTrigger = undefined;
       return focus;
     },
+    enableMacControl(app: unknown) {
+      macControlEnabled = !screen && (focus ? app === focus : app === MAC_DESKTOP);
+    },
     setScreen(next: ScreenRef | null, focusApp?: string) {
+      macControlEnabled = false;
       spokenTrigger = undefined;
       if (!next && !screen && !focusApp && !focus) return;
       const note = focusApp ? voiceScreenNote({ app: focusApp }) : voiceScreenNote(next);
@@ -3567,6 +3592,7 @@ export function agentCall(
       if (house && e.type === "session.speech.started") {
         spokenTrigger = undefined;
         speechTurn++;
+        if (macControlEnabled) macControlTurn = speechTurn;
         speechRevision = selectionRevision;
         for (const ready of transcriptWaiters) ready();
       }
@@ -4142,6 +4168,10 @@ export function openHouseRelay(
   const call = brain
     ? agentCall(deps, id, brain, (event, role) => session.command(event, role), {
         pointer: setup.pointer,
+        reviewSite: (text, app) => {
+          if (!ended && !session.muted())
+            client.text(JSON.stringify({ type: "session.pointer.site", delta: text, app }));
+        },
         desktopSubmitted: (callId, replaced) => session.desktopSubmitted(callId, replaced),
         clarifyCommand: () => {
           if (!ended) client.text(JSON.stringify({ type: "session.command.ambiguous" }));
@@ -4325,6 +4355,10 @@ export function openHouseRelay(
   const relayed = !house.apiKey;
   const command = (c: { type?: unknown; content?: unknown }) => {
     flushAudio();
+    if (pointer && c.type === "session.pointer.browser") {
+      call?.enableMacControl(c.content);
+      return;
+    }
     if (pointer && c.type === "session.pointer.local") {
       desktopListening = !!pinned && c.content === pinned && !session.muted();
       feedback.quiet();

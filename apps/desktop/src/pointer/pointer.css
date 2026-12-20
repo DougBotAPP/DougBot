@@ -692,11 +692,12 @@ body:has(.pt-root[data-capturing]) {
 }
 .pt-panel[data-quick] .pt-grip {
   position: absolute;
-  inset: 0 25% auto;
-  height: 14px;
+  inset: 0 18% auto;
+  height: var(--space-4);
 }
 .pt-panel[data-quick] .pt-grip::before {
-  height: 3px;
+  width: calc(var(--space-6) * 2);
+  background: var(--pt-muted);
 }
 .pt-panel[data-quick] .pt-input {
   grid-area: input;

@@ -555,13 +555,17 @@ export interface Host {
     language: string;
     sdp?: string | null;
   }): Promise<PointerVoiceStart>;
-  pointerLiveScreen(input: PointerLiveSession & { focusApp?: string }, pins: ScreenHitTarget[]): Promise<void>;
+  pointerLiveScreen(
+    input: PointerLiveSession & { focusApp?: string; macControl?: boolean },
+    pins: ScreenHitTarget[],
+  ): Promise<void>;
   pointerLiveCommand(
     input: PointerLiveSession & { focusApp: string; requestId: string; text: string },
   ): Promise<boolean>;
   pointerLocalInput: import("@dougbot/client/browser/voice/local-input").LocalInput;
   pointerLiveEnd(input: PointerLiveSession): Promise<void>;
   pointerPanel(rect: ScreenHitRect | null, voice?: boolean, zones?: ScreenHitRect[], sidebar?: boolean): Promise<void>;
+  pointerOpenSite(text: string, voice?: { sessionId: string; app: string }): Promise<boolean>;
   pointerCancelDecision(): Promise<void>;
   pointerDecidePoint(token: string, decision: "approve" | "refuse"): Promise<void>;
   pointerDecideClick(token: string, decision: "approve" | "refuse"): Promise<void>;

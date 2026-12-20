@@ -1,3 +1,4 @@
+import { requestedSite } from "@dougbot/adapters/requested-site";
 import { navigationButton } from "@dougbot/adapters/voice-navigation";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { Button, Icon, type IconName, matchesWords, SearchSelect, Spinner, Tip } from "@dougbot/ui";
@@ -27,8 +28,8 @@ const MAX_LENGTH = 4000;
 const QUICK_CARD_CHECK_MS = 150;
 const READY_READ_GRACE_MS = 80;
 const MODES: [IconName, string, string][] = [
-  ["pointerTool", "Me mostra", "Show me"],
-  ["play", "Faça por mim", "Do it for me"],
+  ["pointerTool", "OLHA ISSO", "LOOK AT THIS"],
+  ["play", "CONTROLE", "CONTROL"],
 ];
 const QUICK = [
   ["list", "desktop.pointer.quick.summarize"],
@@ -279,22 +280,38 @@ function PointerSession({
     };
   }, [host, targets, calling, chosen]);
   const [launch, setLaunch] = useState<{ call: NonNullable<typeof live.call>; app: string }>();
-  useEffect(() => {
-    if (mode !== "automatic" || !initial || launched.current) return;
-    launched.current = true;
-    const { workspace, agent, value } =
-      options.find((option) => option.workspace === initial.workspace && option.agent.isRightHand) ?? initial;
-    setChosen(value);
+  const startControl = (option: NonNullable<typeof initial>) => {
+    const { workspace, agent, value } = option;
     const call = live.start({ server: workspace.server, orgId: workspace.orgId, agentId: agent.id });
     if (!call) return;
+    liveCall.current = call;
+    setChosen(value);
+    const selected = pins[0]?.hit;
+    if (selected) {
+      review.clear();
+      setPins([]);
+      setLaunch({ call, app: (selected.controlApp ?? selected.app ?? "").trim() });
+      return;
+    }
     void host
       .pointerHit(cursor.x, cursor.y, true)
       .catch(() => null)
       .then((hit) => {
-        const app = (hit?.controlApp ?? hit?.app ?? "").trim();
-        setLaunch({ call, app });
+        if (liveCall.current === call) setLaunch({ call, app: (hit?.controlApp ?? hit?.app ?? "").trim() });
       });
-  }, [mode, initial, options, host, cursor, live]);
+  };
+  const liveCall = useRef(live.call);
+  useLayoutEffect(() => {
+    liveCall.current = live.call;
+  }, [live.call]);
+  const launchShortcut = useEffectEvent(startControl);
+  useEffect(() => {
+    if (mode !== "automatic" || !initial || launched.current) return;
+    launched.current = true;
+    launchShortcut(
+      options.find((option) => option.workspace === initial.workspace && option.agent.isRightHand) ?? initial,
+    );
+  }, [mode, initial, options]);
   useEffect(() => {
     if (!launch) return;
     if (launch.call !== live.call) return setLaunch(undefined);
@@ -302,8 +319,9 @@ function PointerSession({
     setLaunch(undefined);
     if (live.focusApp || !live.state.micOn || live.updating || pins.length || pointing) return;
     if (canFocusApp(launch.app)) void live.share([], launch.app, true);
+    else if (host.platform === "mac") void live.share([], undefined, true);
     else setError(pt ? "Aponte para um app para ativar o automático." : "Point at an app to enable automatic control.");
-  }, [launch, live, pins.length, pointing, pt]);
+  }, [launch, live, pins.length, pointing, pt, host.platform]);
   const [docked, setDocked] = usePref("pointer.sidebar", false);
   const [room, setRoom] = useState(() => window.innerWidth >= 600 && window.innerHeight >= 480);
   useLayoutEffect(() => {
@@ -355,16 +373,8 @@ function PointerSession({
     current?.agent.isRightHand
   );
   const busy = sending || dictating || calling || review.capturing;
-  const showPrompt = targets?.wayland
-    ? pt
-      ? "Me guia pelo nome dos controles, sem clicar, para"
-      : "Guide me by control name, without clicking, to"
-    : pt
-      ? "Me mostra com o mouse, sem clicar, como"
-      : "Show me with the mouse, without clicking, how to";
-  const doPrompt = pt ? "Faça por mim:" : "Do this for me:";
   const needsReview = review.required && !review.current;
-  const incomplete = (text: string) => !text || text === showPrompt || text === doPrompt;
+
   const tooLong = draft.length > MAX_LENGTH && Array.from(draft.trim()).length > MAX_LENGTH;
   const disconnected = targets && !current;
 
@@ -602,7 +612,19 @@ function PointerSession({
   };
   const submit = async (prompt = draft) => {
     const text = prompt.trim();
-    if (incomplete(text) || busy || !destination || !current || Array.from(text).length > MAX_LENGTH) return;
+    if (!text || busy || !destination || !current || Array.from(text).length > MAX_LENGTH) return;
+    if (host.platform === "mac" && !pins.length && !chat && requestedSite(text)) {
+      setSending(true);
+      setError(null);
+      try {
+        if (await host.pointerOpenSite(text)) setDraft("");
+      } catch {
+        setError(pt ? "Não consegui abrir o site." : "Couldn’t open the website.");
+      } finally {
+        setSending(false);
+      }
+      return;
+    }
     if (needsReview) {
       setDraft(prompt);
       await review.capture();
@@ -1069,7 +1091,7 @@ function PointerSession({
                         : t("desktop.pointer.send")
                     }
                     loading={sending || !targets || review.capturing}
-                    disabled={!current || incomplete(draft.trim()) || tooLong || review.capturing}
+                    disabled={!current || !draft.trim() || tooLong || review.capturing}
                     onClick={() => void submit()}
                   />
                 )}
@@ -1083,16 +1105,7 @@ function PointerSession({
                   : [...MODES, ...(pins.length ? (expandedPin === pins[0]?.id ? QUICK : QUICK.slice(0, 1)) : [])]
                 ).map((entry) => {
                   const [icon] = entry;
-                  const prompt =
-                    entry.length === 2
-                      ? t(entry[1])
-                      : targets?.wayland && icon === "pointerTool"
-                        ? pt
-                          ? "Me guia"
-                          : "Guide me"
-                        : pt
-                          ? entry[1]
-                          : entry[2];
+                  const prompt = entry.length === 2 ? t(entry[1]) : pt ? entry[1] : entry[2];
                   return (
                     <Button
                       key={icon}
@@ -1101,10 +1114,14 @@ function PointerSession({
                       icon={icon}
                       aria-label={prompt}
                       disabled={!current}
-                      onClick={() => {
-                        if (icon === "pointerTool" || icon === "play") {
-                          setDraft(`${icon === "pointerTool" ? showPrompt : doPrompt} `);
-                          focus();
+                      onClick={(event) => {
+                        if (icon === "play") {
+                          if (current) startControl(current);
+                        } else if (icon === "pointerTool") {
+                          prior.current = pins;
+                          setOrigin(event.detail ? { x: event.clientX, y: event.clientY } : cursor);
+                          setError(null);
+                          setPointing(true);
                         } else void submit(prompt);
                       }}
                     >

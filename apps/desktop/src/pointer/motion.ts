@@ -75,7 +75,7 @@ export function usePanelMotion(pointing: boolean, pins: Pin[], passThrough?: Hos
   const drag = useRef<Drag | null>(null);
   const placement = useRef<Placement | null>(null);
   const floating = useRef<Placement | null>(null);
-  const livePosition = useRef<Point | undefined>(undefined);
+  const manualPosition = useRef<Point | undefined>(undefined);
   const anchors = useRef<ScreenHitRect[]>([]);
   const clipped = sidebar && pins.length === 0;
   const publish = useCallback(() => {
@@ -101,7 +101,7 @@ export function usePanelMotion(pointing: boolean, pins: Pin[], passThrough?: Hos
     const old = placement.current;
     if (!node || !old) return;
     old.point = inView(point, old.size, viewport());
-    if (node.hasAttribute("data-live")) livePosition.current = old.point;
+    manualPosition.current = old.point;
     node.style.transform = translate(old.point);
     if (!drag.current) publish();
   };
@@ -135,7 +135,7 @@ export function usePanelMotion(pointing: boolean, pins: Pin[], passThrough?: Hos
       const old = placement.current ?? floating.current;
       floating.current = null;
       const live = node.hasAttribute("data-live");
-      if (!live) livePosition.current = undefined;
+
       const point =
         old && !live
           ? inView(
@@ -150,7 +150,7 @@ export function usePanelMotion(pointing: boolean, pins: Pin[], passThrough?: Hos
               anchors.current,
               size,
               bounds,
-              live ? (livePosition.current ?? { x: (bounds.width - size.width) / 2, y: 16 }) : undefined,
+              manualPosition.current ?? (live ? { x: (bounds.width - size.width) / 2, y: 16 } : undefined),
             );
       const target = anchors.current.at(-1);
       const above = !live && (old?.above ?? (!!target && point.y + size.height <= target.y));
@@ -231,6 +231,7 @@ export function usePanelMotion(pointing: boolean, pins: Pin[], passThrough?: Hos
     window.addEventListener("resize", layout);
     const abort = () => {
       if (placement.current && drag.current) {
+        manualPosition.current = drag.current.origin;
         placement.current.point = drag.current.origin;
         node.style.transform = translate(drag.current.origin);
         drag.current = null;

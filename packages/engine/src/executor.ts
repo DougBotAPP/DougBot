@@ -332,6 +332,7 @@ import { widgetRunWaitChanged } from "./dashboards/refresh-fire";
 import { WIDGET_FAILURES } from "./dashboards/types";
 import { DEFAULT_KNOWLEDGE, defaultKnowledgeCliSkills, standingWordsOf } from "./default-knowledge";
 import { deliverNotice, publishDelivery } from "./delivery";
+import { CONTROL_CONTEXT, personalSurface } from "./desktop/control-session";
 import {
   desktopCommandTopic,
   desktopReceipt,
@@ -2799,8 +2800,19 @@ async function executeRunInner(
     directDesktopInput(topTrigger)
       ? topTrigger
       : null;
+  const control =
+    run.trigger === "dm" &&
+    !run.background &&
+    !run.workId &&
+    topTrigger?.meta.via === "call" &&
+    topTrigger.meta.personalControl === true &&
+    typeof topTrigger.meta.liveSessionId === "string";
   const listGranted = async () => {
     if (!deps.tools) return { granted: [], nativeListing: false };
+    if (control) {
+      const allowed = await deps.tools.granted(ctx);
+      return { granted: allowed.filter(personalSurface), nativeListing: false };
+    }
     if (voiceCandidate) {
       const native = await deps.tools.granted({ ...ctx, directVoiceCommand: true });
       if (directDesktopCall(voiceCandidate, native)) return { granted: native, nativeListing: true };
@@ -2874,7 +2886,8 @@ async function executeRunInner(
     !isRightHand(agent) &&
     (agent?.brain === "model" || readAnswerTurn);
   if (answering) ctx.loadedGroups = [ANSWER_TOOLS];
-  const toolsForTurn = () => presentTools(granted, isSensitive, ctx.loadedGroups, undefined, listing?.deferred);
+  const toolsForTurn = () =>
+    control ? granted : presentTools(granted, isSensitive, ctx.loadedGroups, undefined, listing?.deferred);
   // A cold server alone must not lower an automatic model's effort floor.
   const hasTools = granted.length > 0 || listing?.deferred === true;
   let tools = toolsForTurn();
@@ -2989,7 +3002,7 @@ async function executeRunInner(
   // The judge's answer is awaited where the tools are needed: the context is read meanwhile (`CONTEXT_TOOLS`).
   // Also runs without a judge so self-hosted/VPS workspaces keep `toolsOnDemand` active instead of dumping all tools.
   const judging: Promise<void> | null =
-    needsContext && deps.toolsOnDemand && !cliPure && hasTools && !every
+    needsContext && deps.toolsOnDemand && !cliPure && hasTools && !every && !control
       ? (async () => {
           if (voiceDesktop) {
             const groups = [toolGroupKey({ scope: DESKTOP_SCOPE })];
@@ -3756,6 +3769,7 @@ async function executeRunInner(
     const issueId = context.issueId;
     if (issueId) later(() => linkRunToIssue({ db, pubsub: deps.pubsub }, run, issueId));
     const system: ContextBlock[] = [...context.system];
+    if (control) system.push({ turn: true, text: CONTROL_CONTEXT });
     if (contextDeps && context.stats.truncated) {
       // Long thread: the summary stands in for what didn't fit. One already written is read as it is and rewritten
       // beside the run (what it misses is the newest messages, which the run reads whole). A thread's first one is
@@ -7568,6 +7582,7 @@ async function executeRunInner(
     // A routed run skips it: the router already waited for the burst, its trigger is the last message of it.
     if (
       deps.quietMs &&
+      !control &&
       !reviewed &&
       !(desktopCall && triggerMessage?.meta.via === "call" && triggerMessage.meta.desktopUtterance === true) &&
       run.turns === 0 &&

@@ -258,13 +258,14 @@ describe("Pointer overlay", () => {
       ]);
     }));
 
-  test("Wayland offers a guide by name instead of promising a physical mouse move", () =>
+  test("Look at this enters targeting without a draft on Wayland", () =>
     overlay(
       async ({ host, select, click, input, get }) => {
         const ask = spyOn(host, "pointerAsk");
         await select();
-        await click("Me guia");
-        expect(input().value).toContain("nome dos controles, sem clicar");
+        await click("OLHA ISSO");
+        await select(400);
+        expect(input().value).toBe("");
         expect(get<HTMLButtonElement>('[aria-label="Enviar"]').disabled).toBe(true);
         expect(ask).not.toHaveBeenCalled();
       },
@@ -274,7 +275,7 @@ describe("Pointer overlay", () => {
       },
     ));
 
-  test("guide and delegate are editable drafts, never instant permission or a send", () =>
+  test("look at this selects a region without drafting or sending", () =>
     overlay(async ({ host, select, click, input, get, type, key }) => {
       const ask = spyOn(host, "pointerAsk");
       await select();
@@ -282,14 +283,10 @@ describe("Pointer overlay", () => {
       await click("Mais ações");
       expect(get('[aria-label="Explicar"]').textContent).toContain("Explicar");
       await click("Mais ações");
-      await click("Me mostra");
-      expect(input().value).toContain("com o mouse, sem clicar");
+      await click("OLHA ISSO");
+      await key("Escape");
+      expect(input().value).toBe("");
       expect(get<HTMLButtonElement>('[aria-label="Enviar"]').disabled).toBe(true);
-      await key("Enter", {}, input());
-      await type("");
-      await click("Faça por mim");
-      expect(input().value).toBe("Faça por mim: ");
-      await key("Enter", {}, input());
       expect(ask).not.toHaveBeenCalled();
       await type(`${input().value}abra o calendário`);
       await click("Enviar");
@@ -873,7 +870,7 @@ describe("Pointer overlay", () => {
     }
   });
 
-  test.each(["escape", "disconnect"])(
+  test.each(["escape", "disconnect", "button", "unpinned"])(
     "automatic mode acts once on matching spoken cards and stops on %s",
     async (exit) => {
       let stops = 0;
@@ -924,9 +921,21 @@ describe("Pointer overlay", () => {
         | undefined;
       try {
         await overlay(
-          async ({ get, key }) => {
-            // The fake host opens the ordinary pointer before the automatic shortcut.
-            expect(targetRequests).toEqual([false, true]);
+          async ({ get, key, select, click, input }) => {
+            if (exit === "button") {
+              await select();
+              expect(input().value).toBe("");
+              await click("CONTROLE");
+              await until(() => document.querySelector(".pt-automatic button"));
+            }
+            expect(targetRequests).toEqual(exit === "button" ? [false] : [false, true]);
+            if (exit === "unpinned") {
+              expect(apps).toEqual([""]);
+              expect(get(".pt-automatic button").textContent).toBe("Parar automático");
+              await key("Escape");
+              expect(stops).toBe(1);
+              return;
+            }
             expect(apps).toEqual(["VS Code"]);
             expect(get(".pt-automatic button").textContent).toBe("Parar automático");
             const command = async (button?: string, mismatch = false, interrupt = false, changed = true) => {
@@ -1004,19 +1013,21 @@ describe("Pointer overlay", () => {
             expect(stops).toBe(1);
           },
           (host) => {
+            if (exit === "unpinned") host.pointerHit = async () => null;
             const getTargets = host.pointerTargets.bind(host);
             host.pointerTargets = async (automatic = false) => {
               targetRequests.push(automatic);
               return { ...(await getTargets()), partial: automatic };
             };
-            host.onPointerOpen = (listener) => {
-              listener({
-                mode: "automatic",
-                display: { x: 0, y: 0, width: 900, height: 600 },
-                cursor: { x: 120, y: 80 },
-              });
-              return () => {};
-            };
+            if (exit !== "button")
+              host.onPointerOpen = (listener) => {
+                listener({
+                  mode: "automatic",
+                  display: { x: 0, y: 0, width: 900, height: 600 },
+                  cursor: { x: 120, y: 80 },
+                });
+                return () => {};
+              };
             host.pointerLiveStart = async () => ({
               channelId: "dm",
               session: {
@@ -1063,6 +1074,27 @@ describe("Pointer overlay", () => {
       }
     },
   );
+
+  test("explicit typed site requests on Mac stay local even when cancelled", () =>
+    overlay(
+      async ({ host, type, click, input }) => {
+        const ask = spyOn(host, "pointerAsk");
+        const open = spyOn(host, "pointerOpenSite").mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+        await type("Abra o YouTube");
+        await click("Enviar");
+        expect(input().value).toBe("Abra o YouTube");
+        await click("Enviar");
+        expect(input().value).toBe("");
+        expect(open).toHaveBeenCalledTimes(2);
+        expect(ask).not.toHaveBeenCalled();
+      },
+      (host) => {
+        host.onPointerOpen = (listener) => {
+          listener({ mode: "quick", cursor: { x: 20, y: 20 }, display: { x: 0, y: 0, width: 900, height: 600 } });
+          return () => {};
+        };
+      },
+    ));
 
   test("quick mode recovers from an empty workspace, limits text and clears it on a new session", async () => {
     let open: ((payload: PointerOpenPayload) => void) | undefined;

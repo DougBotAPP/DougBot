@@ -13,6 +13,7 @@ import { execFile } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { MAC_DESKTOP } from "@dougbot/adapters/requested-site";
 import type { BrowserWindow } from "electron";
 import { pointedText } from "../shared/pointed-text";
 import type { PointerShortcutKind, PointerShortcutUpdate } from "../shared/pointer-shortcut";
@@ -37,6 +38,7 @@ import {
 import { type ControlOutcome, controlRequest } from "./pointer-point";
 import { PointerReview } from "./pointer-review";
 import { PointerShortcuts } from "./pointer-shortcuts";
+import { reviewSite } from "./pointer-site";
 import { appPage, isAppPage } from "./protocol";
 import { runners } from "./runners";
 import {
@@ -201,6 +203,28 @@ let localCall:
     }
   | undefined;
 let localAudio: { id: string; runner: RunnerAsks; sessionId: string } | undefined;
+let siteRevision = 0;
+async function openSite(args: Json) {
+  const call = localCall;
+  const voice = args.voice;
+  const revision = siteRevision;
+  const sequence = generation;
+  const update = cueUpdate;
+  const active = () =>
+    isMac() &&
+    isVisible() &&
+    sequence === generation &&
+    revision === siteRevision &&
+    (voice === undefined ||
+      (isRecord(voice) &&
+        !!call?.app &&
+        call === localCall &&
+        update === cueUpdate &&
+        voice.sessionId === call.sessionId &&
+        cueSession === call.sessionId &&
+        voice.app === call.app));
+  return reviewSite(str(args.text), call?.pt ?? api().app.getLocale().startsWith("pt"), active);
+}
 let localRevision = 0;
 function endLocalAudio() {
   localRevision++;
@@ -964,6 +988,13 @@ async function liveUpdate(args: Json, kind: "screen" | "end") {
     }
   }
   const focusApp = kind === "screen" ? str(args.focusApp) : "";
+  const macControl =
+    kind === "screen" &&
+    isMac() &&
+    args.macControl === true &&
+    !focusApp &&
+    Array.isArray(args.pins) &&
+    !args.pins.length;
   if (focusApp && (!Array.isArray(args.pins) || args.pins.length || focusApp.length > 64)) throw "bad_pins";
   const sequence = generation;
   if (kind === "end" && cueSession === sessionId) {
@@ -997,12 +1028,12 @@ async function liveUpdate(args: Json, kind: "screen" | "end") {
   if (focusApp && confirmed?.focusApp !== focusApp) throw "focus_not_confirmed";
   if (kind === "screen" && sequence === generation && update === cueUpdate && isVisible()) {
     if (localCall?.sessionId === sessionId && localCall.server === args.server && localCall.org === args.orgId) {
-      localCall.app = focusApp;
+      localCall.app = macControl ? MAC_DESKTOP : focusApp;
       const target = confirmed?.local;
       if (localNavigation && isRecord(target) && goodId(str(target.machineId)) && goodId(str(target.scopeId)))
         localCall.binding = { machineId: str(target.machineId), scopeId: str(target.scopeId) };
     }
-    if (focusApp) void startControlCue().catch(() => {});
+    if (focusApp || macControl) void startControlCue().catch(() => {});
     else discardPointCue();
   }
 }
@@ -1296,7 +1327,15 @@ export function registerCommands(openMainUrl: (url: URL) => Promise<void>): void
     },
     pointerOnly,
   );
-  register("pointer_cancel_decision", () => pointReview.cancelDecision(), pointerOnly);
+  register("pointer_open_site", openSite, pointerOnly);
+  register(
+    "pointer_cancel_decision",
+    () => {
+      siteRevision++;
+      return pointReview.cancelDecision();
+    },
+    pointerOnly,
+  );
   register("pointer_local_input", localInput, pointerOnly);
   register("pointer_live_start", liveStart, pointerOnly);
   register("pointer_live_screen", (args) => liveUpdate(args, "screen"), pointerOnly);

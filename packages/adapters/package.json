@@ -9,6 +9,7 @@
     ".": "./src/index.ts",
     "./point-speech": "./src/point-speech.ts",
     "./voice-navigation": "./src/voice-navigation.ts",
+    "./requested-site": "./src/requested-site.ts",
     "./machine-protocol": "./src/machine-protocol.ts",
     "./runner-control": "./src/runner-control.ts",
     "./command-policy": "./src/command-policy.ts",

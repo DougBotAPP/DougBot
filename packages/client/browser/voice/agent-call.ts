@@ -55,6 +55,7 @@ export class AgentCall {
       relayOrigin?: string;
       onPointChange?: () => void;
       onConnectionLost?: () => void;
+      onSpokenSite?: (text: string, app: string) => void;
       onSpokenCancel?: () => void;
       onSpokenAction?: (action?: { app: string; approvalId: string }) => void;
       prioritizeMic?: boolean;
@@ -168,6 +169,16 @@ export class AgentCall {
           event: (e) => {
             if (this.done) return;
             if (e.type === "session.started") this.set({ phase: "live", startedAt: Date.now() });
+            if (
+              e.type === "session.pointer.site" &&
+              this.state.phase === "live" &&
+              this.state.micOn &&
+              typeof e.delta === "string" &&
+              typeof e.app === "string"
+            ) {
+              this.endWait();
+              this.o.onSpokenSite?.(e.delta, e.app);
+            }
             if (e.type === "session.point.cancelled") {
               if (this.state.caption?.provisional) this.set({ caption: null });
               this.o.onSpokenCancel?.();
@@ -300,6 +311,12 @@ export class AgentCall {
     } catch {
       return;
     }
+  }
+
+  pointerBrowser(app?: string) {
+    const leg = this.leg;
+    if (this.o.onSpokenSite && leg && "pointerBrowser" in leg && leg.session.engine !== "gemini")
+      leg.pointerBrowser(app ?? "");
   }
 
   get localMicrophone() {

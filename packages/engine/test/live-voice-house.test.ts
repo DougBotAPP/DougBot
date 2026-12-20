@@ -1137,6 +1137,82 @@ describe("a house voice session", () => {
     }
   }, 30000);
 
+  test("automatic browser claims final site requests before or after a delegation, once per turn", async () => {
+    f = await setup();
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+    const m = model();
+    const posted: string[] = [];
+    const d = deps({
+      house: { apiKey: "k", media: wallet().media, open: m.open },
+      postMessage: async (_user, _org, _dm, body) => {
+        posted.push(body);
+        return { id: Bun.randomUUIDv7() };
+      },
+    });
+    const s = await startLiveSession(d, f.owner.id, f.org.id, {
+      kind: "agent",
+      agentId: f.agent.id,
+      channelId: dm.id,
+      transports: ["relay"],
+      surface: "pointer",
+      language: "pt-BR",
+    });
+    if (s.transport !== "relay") throw new Error(s.transport);
+    const requests: string[] = [];
+    const relay = openHouseRelay(d, s.ticket, {
+      text(data) {
+        const e = JSON.parse(data);
+        if (e.type === "session.pointer.site") requests.push(e.delta);
+      },
+      binary() {},
+      close() {},
+    });
+    if (!relay) throw new Error("Missing relay");
+    await tick();
+    m.emit({ type: "session.updated" });
+    await setLiveSessionScreen(d, f.owner.id, f.org.id, s.id, null, "Editor");
+    const enable = (content: string) => relay.message(JSON.stringify({ type: "session.pointer.browser", content }));
+    const speak = (item_id: string) => m.emit({ type: "input_audio_buffer.speech_started", item_id });
+    const final = (item_id: string, transcript: string) =>
+      m.emit({ type: "conversation.item.input_audio_transcription.completed", item_id, transcript });
+    const delegate = (call_id: string) =>
+      m.emit({
+        type: "response.done",
+        response: { id: call_id, output: [{ type: "function_call", name: WORK_TOOL, call_id }] },
+      });
+    enable("Other");
+    speak("wrong");
+    final("wrong", "abre google.com");
+    enable("Editor");
+    speak("early");
+    delegate("first");
+    final("early", "Abra o YouTube.");
+    await tick();
+    speak("late");
+    final("late", "open example.org");
+    delegate("second");
+    delegate("duplicate");
+    await tick();
+    speak("missing-id");
+    m.emit({ type: "conversation.item.input_audio_transcription.completed", transcript: "open google.com" });
+    delegate("missing-id");
+    await tick();
+    speak("disabled");
+    enable("");
+    final("disabled", "abre github.com");
+    delegate("third");
+    await tick();
+    await setLiveSessionScreen(d, f.owner.id, f.org.id, s.id, null);
+    enable("@mac-desktop");
+    speak("unpinned");
+    final("unpinned", "Abra github.com");
+    delegate("unpinned");
+    await tick();
+    expect(requests).toEqual(["Abra o YouTube.", "open example.org", "Abra github.com"]);
+    expect(posted).toEqual([]);
+    relay.close();
+  });
+
   test("desktop navigation takes exclusive audio ownership and Qwen gets occasional results only", async () => {
     f = await setup();
     const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);

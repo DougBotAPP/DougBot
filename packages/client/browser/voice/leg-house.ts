@@ -274,6 +274,9 @@ export class HouseLeg {
     this.playhead = 0;
   }
 
+  pointerBrowser(app: string) {
+    this.send({ type: "session.pointer.browser", content: app });
+  }
   private send(event: Record<string, unknown>) {
     const text = JSON.stringify(event);
     if (this.started && this.ws.readyState === WebSocket.OPEN) this.ws.send(text);

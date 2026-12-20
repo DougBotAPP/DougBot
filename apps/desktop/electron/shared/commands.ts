@@ -84,6 +84,7 @@ export const WINDOW_COMMANDS: Readonly<Record<WindowLabel, readonly string[]>> =
     "pointer_review",
     "pointer_discard",
     "pointer_targets",
+    "pointer_open_site",
     "pointer_cancel_decision",
     "pointer_local_input",
     "pointer_live_start",

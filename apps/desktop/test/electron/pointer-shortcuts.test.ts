@@ -100,6 +100,22 @@ describe("pointing shortcuts on this computer", () => {
     rmSync(home, { force: true, recursive: true });
   });
 
+  test("automatic voice and emergency stop remain distinct during shortcut editing", () => {
+    shortcuts.uninstall();
+    shortcuts = new PointerShortcuts(
+      (mode) => activated.push(mode),
+      () => activated.push("stop"),
+    );
+    shortcuts.install();
+    callbacks.get("Control+F8")?.();
+    shortcuts.preview("");
+    callbacks.get("CommandOrControl+Alt+Shift+Space")?.();
+    shortcuts.save({ on: false });
+    expect(callbacks.has("Control+F8")).toBe(false);
+    callbacks.get("CommandOrControl+Alt+Shift+Space")?.();
+    expect(activated).toEqual(["automatic", "stop", "stop"]);
+  });
+
   test("defaults avoid Alt and keep Right Alt hold off until opted in", () => {
     expect(SHORTCUT_POINT).not.toContain("Alt");
     expect(SHORTCUT_QUICK).not.toContain("Alt");

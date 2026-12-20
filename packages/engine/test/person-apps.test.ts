@@ -605,6 +605,30 @@ test("the local shortcut never uses pins, a relay's suggestion or a different pe
   expect(apps.runs()).toEqual([]);
 });
 
+test("Control tasks only offer personal app tools, including with on-demand discovery", async () => {
+  await appsSetup({ toolsOnDemand: true });
+  const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+  const liveSessionId = crypto.randomUUID();
+  await f.db
+    .insert(schema.liveVoiceSessions)
+    .values({
+      id: liveSessionId,
+      orgId: f.org.id,
+      userId: f.owner.id,
+      agentId: f.agent.id,
+      channelId: dm.id,
+      kind: "agent",
+      voice: "fake",
+    });
+  await postPersonMessage(f, f.owner.id, f.org.id, dm.id, {
+    body: "Abra o Mail e veja o último email",
+    meta: { via: "call", liveSessionId, personalControl: true },
+  });
+  await drainOutbox(f.db, f.handlers);
+  expect(f.provider.calls[0]?.request.tools?.map((t) => t.name).sort()).toEqual(["apps_act", "apps_list", "apps_read"]);
+  expect(JSON.stringify(f.provider.calls[0]?.request.system)).toContain("Control mode");
+});
+
 test("on-demand voice points load the granted desktop group even if the judge would select nothing", async () => {
   let visits = 0;
   const apps = await appsSetup({ toolsOnDemand: true, vectors: true, onOtherSource: () => visits++ });

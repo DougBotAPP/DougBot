@@ -1087,6 +1087,7 @@ export function createFakeHost(
     pointerDecideClick: async () => {
       throw new Error("point_expired");
     },
+    pointerOpenSite: async () => false,
     pointerCancelDecision: async () => {},
     pointerDecidePoint: async () => {
       throw new Error("point_expired");

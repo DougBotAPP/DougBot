@@ -1,3 +1,4 @@
+import { MAC_DESKTOP, requestedSite } from "@dougbot/adapters/requested-site";
 import { AgentCall, type AgentCallState } from "@dougbot/client/browser/voice/agent-call";
 import { Button, DougFace, DougVoiceHalo, Icon, Spinner } from "@dougbot/ui";
 import {
@@ -60,9 +61,10 @@ export function useLiveVoice(
     (app?: string) => {
       cancel();
       const call = current.current?.call;
+      if (host.platform === "mac") call?.pointerBrowser(app);
       const local = call?.localMicrophone;
       local?.stop();
-      if (app && call?.getState().micOn)
+      if (host.platform !== "mac" && app && call?.getState().micOn)
         local?.start(app, host.pointerLocalInput, () => {
           if (current.current?.call !== call) return;
           cancel();
@@ -110,6 +112,20 @@ export function useLiveVoice(
         onError(pt ? "A conexão caiu. Inicie a voz novamente." : "Connection lost. Start voice again."),
       onSpokenCancel: () => {
         if (current.current?.call === call) cancel();
+      },
+      onSpokenSite: (text, app) => {
+        if (
+          host.platform !== "mac" ||
+          current.current?.call !== call ||
+          !armed.current ||
+          automatic.current !== app ||
+          !call.sessionId
+        )
+          return;
+        armed.current = false;
+        void host.pointerOpenSite(text, { sessionId: call.sessionId, app }).catch(() => {
+          if (current.current?.call === call) onError(pt ? "Não consegui abrir o site." : "Couldn't open the website.");
+        });
       },
       onSpokenAction: (action) => {
         if (current.current?.call !== call || !automatic.current || call.localMicrophone?.routing) return;
@@ -175,13 +191,19 @@ export function useLiveVoice(
     onError(null);
     try {
       await host.pointerLiveScreen(
-        { server, orgId, sessionId, ...(app ? { focusApp: app } : {}) },
+        {
+          server,
+          orgId,
+          sessionId,
+          ...(app ? { focusApp: app } : {}),
+          ...(auto && !app && host.platform === "mac" ? { macControl: true } : {}),
+        },
         app ? [] : pins.map(({ hit }) => hit),
       );
       if (active === current.current) {
         active.call.dismissCommandHint();
         setFocusApp(app);
-        if (auto && app) automate(app);
+        if (auto && (app || host.platform === "mac")) automate(app ?? MAC_DESKTOP);
         setShared(app ? [] : pins);
         if (app) releasePins(pins);
         else if (shared.length) releasePins(shared.filter((pin) => !pins.includes(pin)));
@@ -475,6 +497,10 @@ function QuickCommand({
     setError(null);
     if (request.current?.text !== command) request.current = { text: command, id: crypto.randomUUID() };
     try {
+      if (host.platform === "mac" && requestedSite(command)) {
+        if (await host.pointerOpenSite(command, { sessionId, app })) close();
+        return;
+      }
       const ok = await host.pointerLiveCommand({
         server: target.server,
         orgId: target.orgId,
@@ -983,14 +1009,16 @@ export function CallBar({
             onStream={setStream}
           />
         )}
-        {!editing && quick && focusApp && (!approval || voice.autoApp) && (
+        {!editing && ((quick && focusApp) || voice.autoApp === MAC_DESKTOP) && (!approval || voice.autoApp) && (
           <div className="pt-automatic">
             <Button
               size="sm"
               variant={voice.autoApp ? "primary" : "ghost"}
               aria-pressed={!!voice.autoApp}
               disabled={!state.micOn}
-              onClick={() => voice.automate(voice.autoApp ? undefined : focusApp)}
+              onClick={() =>
+                voice.autoApp === MAC_DESKTOP ? voice.stop() : voice.automate(voice.autoApp ? undefined : focusApp)
+              }
             >
               {voice.autoApp ? (pt ? "Parar automático" : "Stop automatic control") : pt ? "Automático" : "Automatic"}
             </Button>
