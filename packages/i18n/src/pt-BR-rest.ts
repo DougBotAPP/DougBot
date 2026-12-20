@@ -5266,6 +5266,14 @@ export const ptBRRest = {
     },
     /** The Sign card (`request_signature`, docs/adr/doug-0171-draw-to-sign.md): a white box to draw a signature in. */
     sign_document: {
+      noSuggestion: "Não foi possível gerar uma sugestão para esse nome. Desenhe ou escolha uma imagem.",
+      method: "Como quer assinar?",
+      draw: "Desenhar",
+      upload: "Imagem",
+      suggest: "Sugestão",
+      choose: "Escolher imagem",
+      invalidImage: "Use uma imagem PNG ou JPG de até 10 MB com a assinatura visível.",
+      notice: "Ao assinar, você autoriza o DougBot a incluir seu nome, IP, data, hora e ID da assinatura no PDF.",
       title: "Assinar {{name}}",
       sign: "Assinar",
       decline: "Não assinar",
