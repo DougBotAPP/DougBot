@@ -336,6 +336,14 @@ export function usageSummaryRoutes(deps: AppDeps) {
                   at: z.string(),
                   turn: z.number().int().nullable(),
                   model: z.string().nullable(),
+                  provider: z.string().optional(),
+                  account: z
+                    .object({ label: z.string(), plan: z.string().nullable(), workspace: z.string().nullable() })
+                    .optional(),
+                  resumed: z.boolean().optional(),
+                  route: z
+                    .enum(["limit", "ceiling", "near", "extra", "provider", "reserve", "restart", "afterWait"])
+                    .optional(),
                   inputTokens: z.number().int(),
                   outputTokens: z.number().int(),
                   cacheReadTokens: z.number().int(),

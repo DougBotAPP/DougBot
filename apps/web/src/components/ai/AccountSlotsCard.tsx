@@ -6,7 +6,13 @@ import type {
   MachineAccountRole,
 } from "@dougbot/client";
 import { keys, useAiAccounts, useApi, useSetAccountPolicy } from "@dougbot/client";
-import { breakableEmail, standInLevels, standInLevelText, stuckAtLimit } from "@dougbot/client/lib/ai-accounts";
+import {
+  accountTitle,
+  breakableEmail,
+  standInLevels,
+  standInLevelText,
+  stuckAtLimit,
+} from "@dougbot/client/lib/ai-accounts";
 import {
   canAssignAccount,
   ceilingReservedPercent,
@@ -23,13 +29,15 @@ import {
   planModelValue,
   planName,
   planOf,
+  STAND_IN_ORDER_MAX,
   type StandInEffort,
   standInEfforts,
 } from "@dougbot/client/lib/plans";
 import { Button, Card, CardHeader, Checkbox, Field, PlanMeter, ProviderLogo, Select } from "@dougbot/ui";
+import { blockingWindow, usageForModel } from "@dougbot/ui/plan-state";
 import { useQueryClient } from "@tanstack/react-query";
 import type { TFunction } from "i18next";
-import { Fragment, useId, useState } from "react";
+import { Fragment, useEffect, useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useConnectAi, useMayConnectAi } from "@/components/ConnectAi";
 import { ErrorState, LoadingList } from "@/components/Loading";
@@ -95,7 +103,7 @@ function slotBadgeText(t: TFunction, slot: SlottedAccount<SlottedMachineAccount>
   }
   if (slot.role === "isolated") return t("aiCockpit.isolatedBadge");
   if (slot.role === "paused") return t("aiCockpit.pausedBadge");
-  return t("aiCockpit.roleQueue");
+  return t("aiCockpit.unplaced");
 }
 
 function originLabel(t: TFunction, origin: AccountRunOrigin): string {
@@ -134,6 +142,10 @@ export function AccountSlotsCard({
 
   const [openId, setOpenId] = useState<string | null>(null);
   const [reordering, setReordering] = useState(false);
+  useEffect(() => {
+    // The cockpit GET only reads stored numbers. The runner throttles probes and sends machine.updated.
+    void api.machines.refreshAccountUsage(org.id).catch(() => undefined);
+  }, [api, org.id]);
 
   const resolved = data ?? accountsQuery.data;
   if (!data && accountsQuery.isPending) return <LoadingList count={3} avatar={false} />;
@@ -149,29 +161,26 @@ export function AccountSlotsCard({
     computerId === "all" ? allAccounts : allAccounts.filter((account) => account.machineId === computerId);
   const partition = partitionAccountSlots(visible);
   const allQueuePartition = partitionAccountSlots(allAccounts);
-  const myQueueSlots = allQueuePartition.queue.filter((s) => s.account.mine && s.account.movable !== false);
-  const myQueueIds = myQueueSlots.map((s) => s.account.id);
+  // movable describes automatic moves within one CLI. Saving the explicit order replaces it for every CLI.
+  const myQueueIds = allQueuePartition.queue.filter((s) => s.account.mine).map((s) => s.account.id);
+  const visibleIds = partition.queue.filter((s) => s.account.mine).map((s) => s.account.id);
+  const full = myQueueIds.length >= STAND_IN_ORDER_MAX;
   const ladder = escalationLadderSteps(partition.queue);
   const firstActiveIdx = ladder.findIndex((s) => s.state === "active");
   const busy = reordering || policyMutation.isPending;
 
-  const invalidateAll = () => {
-    void qc.invalidateQueries({ queryKey: keys.aiCockpit(org.id) });
-    void qc.invalidateQueries({ queryKey: keys.aiAccounts(org.id) });
-  };
+  const invalidateAll = () => qc.invalidateQueries({ queryKey: keys.aiAccounts(org.id) });
 
   const handleMove = async (accountId: string, delta: -1 | 1) => {
-    const idx = myQueueIds.indexOf(accountId);
-    const target = idx + delta;
-    if (idx < 0 || target < 0 || target >= myQueueIds.length) return;
+    const neighbor = visibleIds[visibleIds.indexOf(accountId) + delta];
+    if (!neighbor) return;
     const nextIds = [...myQueueIds];
-    const [moved] = nextIds.splice(idx, 1);
-    if (!moved) return;
-    nextIds.splice(target, 0, moved);
+    nextIds[myQueueIds.indexOf(accountId)] = neighbor;
+    nextIds[myQueueIds.indexOf(neighbor)] = accountId;
     setReordering(true);
     try {
       await api.machines.setStandInOrder(org.id, nextIds);
-      invalidateAll();
+      await invalidateAll();
     } catch (err) {
       toast.show(errorText(t, err));
     } finally {
@@ -184,7 +193,7 @@ export function AccountSlotsCard({
     setReordering(true);
     try {
       await api.machines.recheckAccount(org.id, account.id);
-      invalidateAll();
+      await invalidateAll();
       toast.show(t("aiAccounts.page.rechecked", { label: slotAccountName(t, account) }));
     } catch (err) {
       toast.show(errorText(t, err));
@@ -197,7 +206,7 @@ export function AccountSlotsCard({
     setReordering(true);
     try {
       await api.machines.setStandInOrder(org.id, myQueueIds, { [accountId]: nextEffort });
-      invalidateAll();
+      await invalidateAll();
     } catch (err) {
       toast.show(errorText(t, err));
     } finally {
@@ -208,21 +217,23 @@ export function AccountSlotsCard({
   const applyPolicy = async (accountId: string, input: AccountPolicyInput) => {
     try {
       await policyMutation.mutateAsync({ accountId, input });
-      invalidateAll();
+      await invalidateAll();
       toast.show(t("aiCockpit.policySaved"));
     } catch (err) {
       toast.show(errorText(t, err));
     }
   };
 
+  const meterText = planMeterText(t, i18n.language);
   const renderSlotRow = (slot: SlottedAccount<SlottedMachineAccount>) => {
     const account = slot.account;
     const label = slotAccountName(t, account);
     const owner = accountOwner(t, account);
     const emailOrOwner = account.email ? breakableEmail(account.email) : owner;
     const isExpanded = openId === account.id;
-    const myIdx = myQueueIds.indexOf(account.id);
-    const canReorder = account.mine && account.movable !== false && slot.role === "queue" && myIdx >= 0;
+    const myIdx = visibleIds.indexOf(account.id);
+    const canReorder = myIdx >= 0;
+    const unplaced = account.mine && slot.role === "queue" && slot.queueSlot === null;
     const inlineLevels = canReorder ? standInLevels(account) : [];
     const currentOrigins: AccountRunOrigin[] =
       account.policy?.allowedOrigins && account.policy.allowedOrigins.length > 0
@@ -230,6 +241,10 @@ export function AccountSlotsCard({
         : [...ALL_ORIGINS];
     const originRestricted = currentOrigins.length < ALL_ORIGINS.length;
     const currentCeiling = account.policy?.maxWindowPercent ?? null;
+    const blocker =
+      account.usage && currentCeiling !== null
+        ? blockingWindow(usageForModel(account.usage, account.kind, account.standInModel), currentCeiling)
+        : undefined;
     const efforts = standInEfforts(account.kind);
     const modelOpts = reserveModelOptions(t, account, modelOptionsByKind);
     const subParts = [
@@ -255,6 +270,12 @@ export function AccountSlotsCard({
         </div>
 
         {subParts.length > 0 && <div className="slots-sub">{subParts.join(" · ")}</div>}
+        {account.kind === "antigravity" && <div className="slots-sub">{t("aiCockpit.antigravityQuota")}</div>}
+        {account.status !== "active" ? (
+          <div className="slots-sub">{t("aiCockpit.signInNeeded")}</div>
+        ) : unplaced && full ? (
+          <div className="slots-sub">{t("aiCockpit.queueFull")}</div>
+        ) : null}
 
         {(currentCeiling !== null || originRestricted || account.standInModel) && (
           <div className="slots-tags">
@@ -273,11 +294,27 @@ export function AccountSlotsCard({
 
         {account.usage && (account.usage.windows.length > 0 || account.usage.limited) && (
           <div className="slots-meter">
-            <PlanMeter usage={account.usage} text={planMeterText(t, i18n.language)} compact />
+            <PlanMeter usage={account.usage} text={meterText} compact={account.kind !== "antigravity"} />
+            {blocker && (
+              <div className="slots-sub">
+                {[
+                  t("aiCockpit.queueState.ceiling"),
+                  meterText.window(blocker),
+                  blocker.resetsAt && meterText.resets(blocker.resetsAt),
+                ]
+                  .filter(Boolean)
+                  .join(" · ")}
+              </div>
+            )}
           </div>
         )}
 
         <div className="slots-acts">
+          {unplaced && account.status === "active" && !full && (
+            <Button size="sm" disabled={busy} onClick={() => void applyPolicy(account.id, { accountRole: "queue" })}>
+              {t("aiCockpit.joinQueue")}
+            </Button>
+          )}
           {connectAi && !hold && canAssignAccount(account) && (
             <Button
               size="sm"
@@ -321,7 +358,7 @@ export function AccountSlotsCard({
                 variant="ghost"
                 icon="arrowDown"
                 aria-label={t("usageViews.standIn.down", { label })}
-                disabled={busy || myIdx >= myQueueIds.length - 1}
+                disabled={busy || myIdx >= visibleIds.length - 1}
                 onClick={() => void handleMove(account.id, 1)}
               />
             </span>
@@ -366,7 +403,7 @@ export function AccountSlotsCard({
                   ]}
                 />
               </Field>
-              {slot.queueSlot !== 1 && account.movable && (
+              {slot.role === "queue" && slot.queueSlot !== 1 && account.status === "active" && (!unplaced || !full) && (
                 <div>
                   <Button size="sm" disabled={busy} onClick={() => void applyPolicy(account.id, { makePrimary: true })}>
                     {t("aiCockpit.makePrimary")}
@@ -539,9 +576,9 @@ export function AccountSlotsCard({
             {ladder.map((step, i) => {
               const slotLabel =
                 step.queueSlot === 1
-                  ? t("aiCockpit.primaryBadge")
+                  ? t("aiCockpit.primaryShort")
                   : t("aiCockpit.reserveBadge", { n: step.reserveIndex ?? i });
-              const accountLabel = slotAccountName(t, step.account);
+              const accountLabel = accountTitle({ ...step.account, label: slotAccountName(t, step.account) });
               const isNextActive = i === firstActiveIdx;
               const isBlocked = step.state !== "active";
               return (
@@ -560,7 +597,10 @@ export function AccountSlotsCard({
                       slot: slotLabel,
                       label: accountLabel,
                     })}
-                    {step.ceilingPercent !== null ? ` · ${step.ceilingPercent}%` : ""}
+                    {step.ceilingPercent !== null
+                      ? ` · ${t("aiCockpit.ceilingMarker", { pct: step.ceilingPercent })}`
+                      : ""}
+                    {(isNextActive || isBlocked) && ` · ${t(`aiCockpit.queueState.${step.state}`)}`}
                   </span>
                 </Fragment>
               );

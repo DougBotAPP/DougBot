@@ -234,7 +234,22 @@ describe("usage run by run", () => {
       workspace: "/Users/w/agentes",
       exec: true,
     });
-    await f.db.update(schema.agents).set({ machineId, brain: "codex" }).where(eq(schema.agents.id, f.agent.id));
+    const accountId = crypto.randomUUID();
+    await f.db.insert(schema.machineAccounts).values({
+      id: accountId,
+      orgId: f.org.id,
+      createdBy: f.owner.id,
+      machineId,
+      kind: "codex",
+      label: "Work",
+      plan: "team",
+      orgName: "Studio",
+      shared: true,
+    });
+    await f.db
+      .update(schema.agents)
+      .set({ machineId, brain: "codex", brainAccountId: accountId })
+      .where(eq(schema.agents.id, f.agent.id));
     const status = (id: string): MachineStatus => ({
       id,
       orgId: f.org.id,
@@ -268,6 +283,20 @@ describe("usage run by run", () => {
       [69_100, 90_000, 0],
     ]);
     expect([detail.run.usage.inputTokens, detail.run.usage.cacheReadTokens]).toEqual([69_100, 90_000]);
+    expect(detail.calls[0]).toMatchObject({
+      provider: "ChatGPT",
+      model: "gpt-5.5",
+      resumed: false,
+      account: { label: "Work", plan: "team", workspace: "Studio" },
+    });
+    const colleague = await addMember(f.db, f.org.id, "member", "bia");
+    await f.db
+      .insert(schema.channelMembers)
+      .values({ orgId: f.org.id, channelId: f.general.id, userId: colleague.id })
+      .onConflictDoNothing();
+    const shared = await runUsageDetail(f.db, colleague.id, f.org.id, r.id);
+    expect(shared.calls[0]?.provider).toBe("ChatGPT");
+    expect(shared.calls[0]?.account).toBeUndefined();
   });
 
   test("consolidates agent consultation handoffs (single-hop and multi-hop) under the originating task", async () => {

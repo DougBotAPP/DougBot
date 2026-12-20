@@ -390,7 +390,12 @@ export function createFakeMachines(ctx: MockContext, log: (method: string, ...ar
           ...(input.standInModel !== undefined ? { standInModel: input.standInModel } : {}),
           ...(input.standInEffort !== undefined ? { standInEffort: input.standInEffort } : {}),
           ...(input.policy !== undefined ? { policy: input.policy ? clone(input.policy) : null } : {}),
-          useOrder: nextRole === "queue" ? (input.makePrimary ? 1 : (cur.useOrder ?? 999)) : null,
+          useOrder:
+            nextRole === "queue"
+              ? input.makePrimary
+                ? 1
+                : (cur.useOrder ?? (input.accountRole === "queue" ? 999 : null))
+              : null,
         };
         const nextAccounts = ai.accounts.map((a) => (a.id === accountId ? updated : a));
         const queueSorted = nextAccounts

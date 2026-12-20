@@ -147,6 +147,25 @@ export const planOwn = (w: Pick<PlanMeterWindow, "kind">) => w.kind !== "other";
 export const planFull = (usage: { windows: readonly PlanMeterWindow[] }, now = Date.now()) =>
   planWindows(usage, now).some((w) => planOwn(w) && w.used >= 100);
 
+/** Every blocking window has to clear. A reset on a different window cannot fill in an unknown time. */
+function lastReset(windows: readonly PlanMeterWindow[]) {
+  let last: PlanMeterWindow | undefined;
+  let latest = 0;
+  for (const window of windows) {
+    const at = Date.parse(window.resetsAt ?? "");
+    if (!Number.isFinite(at)) return { ...window, resetsAt: undefined };
+    if (at > latest) {
+      last = window;
+      latest = at;
+    }
+  }
+  return last;
+}
+
+export function blockingWindow(usage: PlanMeterUsage, threshold: number, now = Date.now()) {
+  return lastReset(planWindows(usage, now).filter((w) => planOwn(w) && w.used >= threshold));
+}
+
 /**
  * Where the plan stands: at its limit (a window is full, or it refused a
  * request and no full window has reset since), almost (`PLAN_ALMOST`), or fine.
@@ -161,8 +180,7 @@ export function planState(
   const refused = usage.limited === true && !usage.windows.some((w) => planOwn(w) && w.usedPercent >= 100);
   const used = rows[0]?.used ?? 0;
   if (full.length === 0 && !refused) return { state: used >= PLAN_ALMOST ? "almost" : "ok", until: null, used };
-  const resets = full.flatMap((w) => (w.resetsAt ? [w.resetsAt] : []));
-  const until = full.length > 0 && resets.length === full.length ? (resets.sort().at(-1) ?? null) : null;
+  const until = lastReset(full)?.resetsAt ?? null;
   return { state: "limited", until, used };
 }
 
@@ -255,8 +273,8 @@ export function planLine(usage: PlanMeterUsage, text: PlanMeterText, now = Date.
   if (!top && state !== "limited") return null;
   const reset = (w?: PlanMeterWindow) => (w?.resetsAt && !passed(w.resetsAt, now) ? text.resets(w.resetsAt) : null);
   const join = (parts: (string | null)[]) => parts.filter(Boolean).join(" · ");
-  // At the limit the plan is asked again every few minutes (`planCheckedAt`): how long ago that was always shows then.
-  const at = planCheckedAt(usage) ?? usage.at;
+  // A probe request (checkedAt) need not have returned a new reading.
+  const at = usage.at;
   const old = now - Date.parse(at);
   const stale = old > PLAN_STALE_MS;
   return {

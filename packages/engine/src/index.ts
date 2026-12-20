@@ -2,6 +2,7 @@ export * from "./access";
 export * from "./account-contacts";
 export {
   accountRoleOf,
+  ceilingWindow,
   isAccountRunOrigin,
   isMachineAccountRole,
   normalizeAccountPolicy,
@@ -11,7 +12,6 @@ export {
   readAccountPolicy,
   readAgentBrainChain,
   usedPercentOf,
-  windowResetsAtOf,
 } from "./account-policy";
 export * from "./admin-asks";
 export * from "./admin-commands";

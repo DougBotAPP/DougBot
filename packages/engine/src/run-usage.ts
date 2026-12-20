@@ -288,11 +288,17 @@ export async function runsUsage(
   return { from: filter.from.toISOString(), to: filter.to.toISOString(), truncated, money: reader.money, runs };
 }
 
+const CALL_ROUTES = ["limit", "ceiling", "near", "extra", "provider", "reserve", "restart", "afterWait"] as const;
+
 /** One model call of a run: a turn, its model and its tokens. */
 export interface RunModelCall {
   at: string;
   turn: number | null;
   model: string | null;
+  provider?: string;
+  account?: { label: string; plan: string | null; workspace: string | null };
+  resumed?: boolean;
+  route?: (typeof CALL_ROUTES)[number];
   inputTokens: number;
   outputTokens: number;
   cacheReadTokens: number;
@@ -329,9 +335,24 @@ export async function runUsageDetail(
   const list = await runsUsage(db, userId, orgId, { from: now, to: now, runId, limit: 1 });
   const run = list.runs[0];
   if (!run) throw new NotFoundError("Run not found");
-  type StepRow = { kind: string; data: Record<string, unknown> | string; created_at: string | Date };
+  type StepRow = {
+    kind: string;
+    data: Record<string, unknown> | string;
+    created_at: string | Date;
+    account_label: string | null;
+    plan: string | null;
+    workspace: string | null;
+    provider: string | null;
+  };
   const steps = rowsOf<StepRow>(
-    await db.execute(sql`select s.kind::text as kind, s.data, s.created_at from ${agentRunSteps} s
+    // Resolve only the reader's own sign-in. Account names and workspaces stay out of shared step data.
+    await db.execute(sql`select s.kind::text as kind, s.data, s.created_at,
+      a.label as account_label, a.plan, a.org_name as workspace, u.provider
+      from ${agentRunSteps} s
+      left join ${schema.machineAccounts} a on s.kind = 'model_call' and a.org_id = s.org_id
+        and a.created_by = ${userId} and ${!run.hidden} and a.id::text = s.data->>'accountId'
+      left join ${usageRecords} u on s.kind = 'model_call' and u.run_id = s.run_id and u.org_id = s.org_id
+        and u.id::text = s.data->>'usageRecordId'
       where s.run_id = ${runId}::uuid and s.org_id = ${orgId}::uuid and s.kind in ('model_call', 'tool_call', 'tool_result')
       order by s.seq limit ${RUN_STEPS_MAX * 3}`),
   );
@@ -352,7 +373,13 @@ export async function runUsageDetail(
       // A turn cut by a person or a restart records no usage: its tokens are in the run's total all the same.
       if (data.inputTokens === undefined && data.outputTokens === undefined) continue;
       if (calls.length >= RUN_STEPS_MAX) continue;
+      const provider = s.provider ?? (typeof data.provider === "string" ? data.provider : null);
+      const route = !run.hidden && CALL_ROUTES.find((r) => r === data.route);
       calls.push({
+        ...(!run.hidden && provider ? { provider } : {}),
+        ...(s.account_label ? { account: { label: s.account_label, plan: s.plan, workspace: s.workspace } } : {}),
+        ...(!run.hidden && typeof data.resumed === "boolean" ? { resumed: data.resumed } : {}),
+        ...(route ? { route } : {}),
         at: iso(s.created_at) as string,
         turn: typeof data.turn === "number" ? data.turn : null,
         model: typeof data.model === "string" ? data.model : null,

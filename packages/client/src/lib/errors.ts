@@ -700,6 +700,7 @@ const KNOWN = {
   "device.not_found": "errors.said.gone",
   "account.not_found": "errors.said.gone",
   "account.invalid": "errors.said.gone",
+  "account.queue_full": "aiCockpit.queueFull",
   "action.not_found": "errors.said.gone",
   "action.target_gone": "errors.said.gone",
   "action_card.not_found": "errors.said.gone",
