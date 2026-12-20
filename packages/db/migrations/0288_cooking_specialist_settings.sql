@@ -1,0 +1,1 @@
+ALTER TABLE "cooking_queue" ADD COLUMN "crew_settings" jsonb;

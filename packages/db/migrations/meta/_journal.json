@@ -1954,6 +1954,48 @@
       "when": 1794960000000,
       "tag": "0282_routine_runs_status_index",
       "breakpoints": true
+    },
+    {
+      "idx": 281,
+      "version": "7",
+      "when": 1797718292614,
+      "tag": "0283_cooking_queue",
+      "breakpoints": true
+    },
+    {
+      "idx": 282,
+      "version": "7",
+      "when": 1797728836944,
+      "tag": "0284_cooking_policies",
+      "breakpoints": true
+    },
+    {
+      "idx": 283,
+      "version": "7",
+      "when": 1797729221521,
+      "tag": "0285_cooking_boards",
+      "breakpoints": true
+    },
+    {
+      "idx": 284,
+      "version": "7",
+      "when": 1797745884526,
+      "tag": "0286_cooking_agent_limits",
+      "breakpoints": true
+    },
+    {
+      "idx": 285,
+      "version": "7",
+      "when": 1797749202040,
+      "tag": "0287_cooking_mission_crew",
+      "breakpoints": true
+    },
+    {
+      "idx": 286,
+      "version": "7",
+      "when": 1797751434185,
+      "tag": "0288_cooking_specialist_settings",
+      "breakpoints": true
     }
   ]
 }
