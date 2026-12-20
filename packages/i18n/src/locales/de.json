@@ -3353,7 +3353,33 @@
       "handed": "Die Mission gehört jetzt {{name}}.",
       "handedNeedsComputer": "Die Mission gehört jetzt {{name}} und ist pausiert, bis ein Computer gewählt ist."
     },
-    "waitingCloud": "Missionen starten, sobald {{computer}} bereit ist."
+    "waitingCloud": "Missionen starten, sobald {{computer}} bereit ist.",
+    "cooking": {
+      "projectFolder": "Projektordner (erforderlich)",
+      "chooseFolder": "Freigegebenen Ordner wählen",
+      "folderHint": "Die Mission nutzt diesen Ordner auf dem ausgewählten Rechner. Jeder Befehl erfordert deine Zustimmung.",
+      "folder": "Missionsordner",
+      "defaultFolder": "Standardordner des ausführenden Rechners",
+      "queue": "Warteschlange",
+      "execution": "Ausführung",
+      "review": "Prüfung",
+      "reviewTitle": "Prüfung · {{title}}",
+      "start": "Freigeben und starten",
+      "unavailable": "Kein Rechner",
+      "blocked": "Prüfe vor dem Start den vollständigen Plan und den Rechner im Chat.",
+      "effect": "Mit dem Start erlaubst du der Mission, im Rahmen ihrer Berechtigungen zu arbeiten und Code zu ändern. Die Warteschlange ist nach Projekten gruppiert. Die Mission behält ihren ursprünglichen Ordner.",
+      "title": "Let's Get Cooking",
+      "description": "Ordne deine Missionen nach Projekt. Das Hinzufügen zur Warteschlange startet die Mission nicht.",
+      "chooseProject": "Projekt wählen",
+      "noProject": "Keine aktiven Projekte",
+      "unavailableProject": "Projekt nicht verfügbar",
+      "mission": "Vorgeschlagene Mission",
+      "chooseMission": "Mission wählen",
+      "noMission": "Keine Vorschläge verfügbar",
+      "add": "Zur Warteschlange hinzufügen",
+      "remove": "Aus Warteschlange entfernen · {{title}}",
+      "empty": "Deine Warteschlange ist leer."
+    }
   },
   "wiki": {
     "editor": {
@@ -19885,7 +19911,8 @@
       "codexWindows": "Codex programmiert Missionen unter Windows noch nicht: Wähl Claude Code, den Agenten selbst oder einen anderen Computer.",
       "invalidExecutor": "Wähl, wer programmiert: Claude Code, Codex oder der Agent.",
       "rateLimited": "Die Mission hat in der letzten Stunde zu viel gemacht. Warte kurz und versuch es noch einmal.",
-      "pausedStuck": "Die Mission wurde pausiert, weil sie nicht mehr vorankam."
+      "pausedStuck": "Die Mission wurde pausiert, weil sie nicht mehr vorankam.",
+      "reviewChanged": "Prüfe vor dem Start den Ordner und den vollständigen Plan im Chat. Der Vorschlag könnte sich geändert haben."
     },
     "thread": {
       "contextNotVisible": "Nicht alle in dieser Unterhaltung können sehen, woher diese Nachrichten stammen.",

@@ -3341,7 +3341,33 @@
       "handed": "Misyon artık {{name}} kişisinde.",
       "handedNeedsComputer": "Misyon artık {{name}} kişisinde ve bir bilgisayar seçene kadar duraklatıldı."
     },
-    "waitingCloud": "Misyonlar {{computer}} hazır olunca başlar."
+    "waitingCloud": "Misyonlar {{computer}} hazır olunca başlar.",
+    "cooking": {
+      "projectFolder": "Proje klasörü (zorunlu)",
+      "chooseFolder": "Yetkili klasör seç",
+      "folderHint": "Görev seçilen bilgisayarda bu klasörü kullanır. Her komut onayınızı gerektirir.",
+      "folder": "Görev klasörü",
+      "defaultFolder": "Yürütücünün varsayılan klasörü",
+      "queue": "Kuyruk",
+      "execution": "Yürütme",
+      "review": "İnceleme",
+      "reviewTitle": "İnceleme · {{title}}",
+      "start": "Onayla ve başlat",
+      "unavailable": "Bilgisayar yok",
+      "blocked": "Başlamadan önce sohbetten tüm planı ve bilgisayarı kontrol edin.",
+      "effect": "Başlatma, izinler dahilindeki kod değişiklikleriyle birlikte çalışmaya yetki verir. Kuyruk projeye göre gruplanır. Görev asıl klasörünü korur.",
+      "title": "Let's Get Cooking",
+      "description": "Görevleri projeye göre düzenleyin. Kuyruğa eklemek görevi başlatmaz.",
+      "chooseProject": "Proje seç",
+      "noProject": "Etkin proje yok",
+      "unavailableProject": "Proje kullanılamıyor",
+      "mission": "Önerilen görev",
+      "chooseMission": "Görev seç",
+      "noMission": "Kullanılabilir öneri yok",
+      "add": "Kuyruğa ekle",
+      "remove": "Kuyruktan çıkar · {{title}}",
+      "empty": "Kuyruğunuz boş."
+    }
   },
   "wiki": {
     "editor": {
@@ -19825,7 +19851,8 @@
       "codexWindows": "Codex henüz Windows'ta misyon programlamıyor: Claude Code'u, ajanın kendisini veya başka bir bilgisayarı seçin.",
       "invalidExecutor": "Kimin programlayacağını seçin: Claude Code, Codex veya ajan.",
       "rateLimited": "Misyon son bir saatte çok fazla şey yaptı. Biraz bekleyip tekrar deneyin.",
-      "pausedStuck": "Misyon ilerlemeyi bıraktığı için duraklatıldı."
+      "pausedStuck": "Misyon ilerlemeyi bıraktığı için duraklatıldı.",
+      "reviewChanged": "Başlamadan önce sohbette klasörü ve tüm planı kontrol edin. Öneri değişmiş olabilir."
     },
     "thread": {
       "contextNotVisible": "Bu konuşmadaki herkes bu mesajların nereden geldiğini göremiyor.",

@@ -124,7 +124,7 @@ export const mobileEn = {
     review: "Review",
     risks: "Risks",
     scope:
-      "One review on this mission’s Codex account. No extra slot. Only your question is shared. Closing dismisses the reply.",
+      "One review on this mission’s ChatGPT account. No extra slot. Only your question is shared. Closing dismisses the reply.",
     question: "What would you like reviewed?",
     consultFailed: "Review interrupted. Check whether the mission is active.",
     consult: "Ask specialist",

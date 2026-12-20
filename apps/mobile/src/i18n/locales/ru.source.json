@@ -634,5 +634,548 @@
   },
   "appLock.toast.pinRemoved": {
     "value": "App PIN removed"
+  },
+  "cook.inherit": {
+    "value": "Lead’s model"
+  },
+  "cook.local": {
+    "value": "Local auto"
+  },
+  "cook.jevReview": {
+    "value": "Jev unavailable. Review profiles using Jev or select Lead only."
+  },
+  "cook.jevOff": {
+    "value": "Jev is unavailable in this workspace."
+  },
+  "cook.jevCost": {
+    "value": "Jev may use credits. Only metadata is sent. On failure we use the lead’s model and high effort for code or risks, medium otherwise. Manual choices are preserved."
+  },
+  "cook.uses.model": {
+    "value": "Jev model"
+  },
+  "cook.uses.effort": {
+    "value": "Jev effort"
+  },
+  "cook.uses.both": {
+    "value": "Jev model and effort"
+  },
+  "cook.searchThreads": {
+    "value": "Search project, folder or mission"
+  },
+  "cook.newRequest": {
+    "value": "New request"
+  },
+  "cook.modes.solo": {
+    "value": "Lead only"
+  },
+  "cook.modes.auto": {
+    "value": "Automatic"
+  },
+  "cook.modes.manual": {
+    "value": "Manual"
+  },
+  "cook.goBack": {
+    "value": "Back"
+  },
+  "cook.skills": {
+    "value": "Skills"
+  },
+  "cook.skillsByRole.frontend": {
+    "value": "Responsive layout, screen states, focus and accessibility."
+  },
+  "cook.skillsByRole.backend": {
+    "value": "API contracts, transactions, data and error handling."
+  },
+  "cook.skillsByRole.qa": {
+    "value": "Bug reproduction, regressions and acceptance criteria."
+  },
+  "cook.skillsByRole.tests": {
+    "value": "Deterministic tests, edge cases and fixtures."
+  },
+  "cook.skillsByRole.review": {
+    "value": "Correctness, maintainability and change review."
+  },
+  "cook.skillsByRole.risks": {
+    "value": "Permissions, data exposure and dependencies."
+  },
+  "cook.context": {
+    "value": "Context received"
+  },
+  "cook.contextHint": {
+    "value": "Gets your directions and the question with snippets sent by the lead. No tools or folder access. Leaves after responding."
+  },
+  "cook.direction": {
+    "value": "Individual directions"
+  },
+  "cook.directionHint": {
+    "value": "What should they deliver? Avoid secrets."
+  },
+  "cook.delivery": {
+    "value": "Deliverable"
+  },
+  "cook.advice": {
+    "value": "Advice"
+  },
+  "cook.code": {
+    "value": "Code"
+  },
+  "cook.codeHint": {
+    "value": "Generates code for the lead to review and apply to the isolated copy."
+  },
+  "cook.model": {
+    "value": "Model"
+  },
+  "cook.dynamic": {
+    "value": "Automatic"
+  },
+  "cook.effort": {
+    "value": "Effort"
+  },
+  "cook.low": {
+    "value": "Low"
+  },
+  "cook.medium": {
+    "value": "Medium"
+  },
+  "cook.high": {
+    "value": "High"
+  },
+  "cook.jev": {
+    "value": "Automatic model or effort selection may use your Jev balance if configured. Metadata only, no code."
+  },
+  "cook.billing": {
+    "value": "One call per role on your Codex subscription."
+  },
+  "cook.saveProfile": {
+    "value": "Save profile"
+  },
+  "cook.soloHint": {
+    "value": "The lead handles this mission without delegating."
+  },
+  "cook.selection": {
+    "value": "Selected · {{count}}/{{max}}"
+  },
+  "cook.clear": {
+    "value": "Clear"
+  },
+  "cook.selectAll": {
+    "value": "All"
+  },
+  "cook.profile": {
+    "value": "Configure {{name}}"
+  },
+  "cook.autoHint": {
+    "value": "The lead chooses whom to call. One call per role on your Codex subscription."
+  },
+  "cook.applyCrew": {
+    "value": "Apply team · {{total}}"
+  },
+  "cook.used": {
+    "value": "Requested"
+  },
+  "cook.guideCrew": {
+    "value": "Set specialties, directions and deliverables for this mission."
+  },
+  "cook.autoCrew": {
+    "value": "Lead chooses"
+  },
+  "cook.confirmAuto": {
+    "value": "Let the lead choose"
+  },
+  "cook.relinkSolo": {
+    "value": "Linking will not apply the draft team."
+  },
+  "cook.crewTitle": {
+    "value": "Mission team"
+  },
+  "cook.solo": {
+    "value": "Lead only"
+  },
+  "cook.optional": {
+    "value": "The permanent team and limits are optional. Choose the lead and temporary specialists in the request."
+  },
+  "cook.permanent": {
+    "value": "Permanent team and queue"
+  },
+  "cook.guide": {
+    "value": "Guide"
+  },
+  "cook.welcome": {
+    "value": "Choose a project · Pick a lead · Write a request"
+  },
+  "cook.guideCopy": {
+    "value": "Link a folder to work in an isolated copy. Check the folder and plan before approving the start. Each command requires your approval."
+  },
+  "cook.guideTeam": {
+    "value": "Limit missions per project and projects per agent."
+  },
+  "cook.writeGoal": {
+    "value": "Write request"
+  },
+  "cook.leader": {
+    "value": "Lead"
+  },
+  "cook.temporary": {
+    "value": "Temporary team"
+  },
+  "cook.oneSpecialist": {
+    "value": "+1 specialist"
+  },
+  "cook.specialists": {
+    "value": "+{{total}} specialists"
+  },
+  "cook.activity": {
+    "value": "Missions and queue"
+  },
+  "cook.unqueue": {
+    "value": "Remove from queue"
+  },
+  "cook.confirmUnqueue": {
+    "value": "Remove this proposal from the queue? The conversation and plan will be kept."
+  },
+  "cook.withdraw": {
+    "value": "Remove"
+  },
+  "cook.unqueueError": {
+    "value": "Still queued. Refresh and try again."
+  },
+  "cook.folderChanged": {
+    "value": "Different folder"
+  },
+  "cook.navigation": {
+    "value": "Navigation"
+  },
+  "cook.show": {
+    "value": "Show Let’s Get Cooking"
+  },
+  "cook.showHelp": {
+    "value": "Show shortcuts in the tab bar, Chats, Tools and Tasks. Only for your account on this device."
+  },
+  "cook.central": {
+    "value": "Development workspace"
+  },
+  "cook.subtitle": {
+    "value": "Projects, teams and queues"
+  },
+  "cook.find": {
+    "value": "Find a project or folder"
+  },
+  "cook.new": {
+    "value": "+ New"
+  },
+  "cook.folder": {
+    "value": "Project folder"
+  },
+  "cook.bind": {
+    "value": "Link folder"
+  },
+  "cook.switchFolder": {
+    "value": "Change folder"
+  },
+  "cook.createFolder": {
+    "value": "Create and link new folder"
+  },
+  "cook.isolation": {
+    "value": "Missions use isolated copies. The original folder is preserved."
+  },
+  "cook.bindFailed": {
+    "value": "Check open missions or existing links and try again."
+  },
+  "cook.limits": {
+    "value": "Agent limits"
+  },
+  "cook.limitHint": {
+    "value": "How many projects can each agent handle at once? Set 1 to 16. Each project keeps its own context."
+  },
+  "cook.runningProjects": {
+    "value": "Active projects · {{total}}"
+  },
+  "cook.configured": {
+    "value": "Current limit · {{max}}"
+  },
+  "cook.noLimit": {
+    "value": "No limit set"
+  },
+  "cook.saved": {
+    "value": "Saved"
+  },
+  "cook.saveFailed": {
+    "value": "Could not save. Try again."
+  },
+  "cook.teamBlock": {
+    "value": "This agent is outside the project team."
+  },
+  "cook.agentBlock": {
+    "value": "This agent reached the project limit."
+  },
+  "cook.internHint": {
+    "value": "Start or resume a mission in this project to call a specialist."
+  },
+  "cook.team": {
+    "value": "Team and queue"
+  },
+  "cook.teamHint": {
+    "value": "Choose teams and agents for this project. Folder access is still required."
+  },
+  "cook.all": {
+    "value": "All eligible"
+  },
+  "cook.eligible": {
+    "value": "Available agents · {{total}}"
+  },
+  "cook.manual": {
+    "value": "Manual"
+  },
+  "cook.free": {
+    "value": "Any order"
+  },
+  "cook.fifo": {
+    "value": "FIFO"
+  },
+  "cook.manualHint": {
+    "value": "You set the order and approve each start."
+  },
+  "cook.fifoHint": {
+    "value": "Oldest request first, after your approval."
+  },
+  "cook.limit": {
+    "value": "Concurrent missions, including paused ones"
+  },
+  "cook.less": {
+    "value": "Lower limit"
+  },
+  "cook.more": {
+    "value": "Raise limit"
+  },
+  "cook.save": {
+    "value": "Save"
+  },
+  "cook.up": {
+    "value": "Move up"
+  },
+  "cook.down": {
+    "value": "Move down"
+  },
+  "cook.behind": {
+    "value": "Another proposal comes first."
+  },
+  "cook.full": {
+    "value": "Concurrency limit reached."
+  },
+  "cook.interns": {
+    "value": "On-demand interns"
+  },
+  "cook.dismissed": {
+    "value": "{{name}} finished and left the mission."
+  },
+  "cook.frontend": {
+    "value": "Frontend"
+  },
+  "cook.backend": {
+    "value": "Backend"
+  },
+  "cook.qa": {
+    "value": "QA"
+  },
+  "cook.tests": {
+    "value": "Tests"
+  },
+  "cook.review": {
+    "value": "Review"
+  },
+  "cook.risks": {
+    "value": "Risks"
+  },
+  "cook.scope": {
+    "value": "One review on this mission’s ChatGPT account. No extra slot. Only your question is shared. Closing dismisses the reply."
+  },
+  "cook.question": {
+    "value": "What would you like reviewed?"
+  },
+  "cook.consultFailed": {
+    "value": "Review interrupted. Check whether the mission is active."
+  },
+  "cook.consult": {
+    "value": "Ask specialist"
+  },
+  "cook.reconnecting": {
+    "value": "Reconnecting…"
+  },
+  "cook.interrupted": {
+    "value": "Interrupted"
+  },
+  "cook.waiting": {
+    "value": "Waiting for approval"
+  },
+  "cook.working": {
+    "value": "Working"
+  },
+  "cook.pause": {
+    "value": "Pause"
+  },
+  "cook.resume": {
+    "value": "Resume"
+  },
+  "cook.support": {
+    "value": "Call for support"
+  },
+  "cook.newProject": {
+    "value": "Create project"
+  },
+  "cook.boardFull": {
+    "value": "This board has reached its limit of 250 cards."
+  },
+  "cook.missing": {
+    "value": "Some agents or teams are unavailable. Clear the selection and choose again."
+  },
+  "cook.newHint": {
+    "value": "You can start planning. Connect an authorized folder on the runner to run missions."
+  },
+  "cook.notes": {
+    "value": "Notes"
+  },
+  "cook.card": {
+    "value": "Card"
+  },
+  "cook.title": {
+    "value": "Title"
+  },
+  "cook.ideas": {
+    "value": "Ideas"
+  },
+  "cook.planned": {
+    "value": "Planned"
+  },
+  "cook.doing": {
+    "value": "In progress"
+  },
+  "cook.done": {
+    "value": "Done"
+  },
+  "cook.bug": {
+    "value": "Bug"
+  },
+  "cook.milestone": {
+    "value": "Milestone"
+  },
+  "cook.feature": {
+    "value": "Feature"
+  },
+  "cook.note": {
+    "value": "Note"
+  },
+  "cook.stage": {
+    "value": "Stage"
+  },
+  "cook.write": {
+    "value": "Write notes"
+  },
+  "cook.conflict": {
+    "value": "Could not save. Copy your edits and refresh before trying again."
+  },
+  "cook.confirmDelete": {
+    "value": "Permanently delete this content?"
+  },
+  "cook.remove": {
+    "value": "Delete"
+  },
+  "cook.begin": {
+    "value": "Where would you like to start?"
+  },
+  "cook.newCard": {
+    "value": "New card"
+  },
+  "cook.edit": {
+    "value": "Edit"
+  },
+  "cook.draft": {
+    "value": "Use as draft"
+  },
+  "cook.append": {
+    "value": "Append"
+  },
+  "cook.replace": {
+    "value": "Replace"
+  },
+  "cook.missions": {
+    "value": "Missions"
+  },
+  "cook.board": {
+    "value": "Board"
+  },
+  "cook.view": {
+    "value": "{{name}} · View missions"
+  },
+  "cook.taskChat": {
+    "value": "Task conversation"
+  },
+  "cook.ask": {
+    "value": "Request plan"
+  },
+  "cook.goal": {
+    "value": "What would you like to do in {{name}}?"
+  },
+  "cook.fromTask": {
+    "value": "Use goal from task #{{number}}"
+  },
+  "cook.empty": {
+    "value": "No missions in this project yet."
+  },
+  "cook.noAccess": {
+    "value": "No agent has access to this project folder."
+  },
+  "cook.offline": {
+    "value": "Executor offline."
+  },
+  "cook.fallback": {
+    "value": "Could not load Cooking."
+  },
+  "cook.created": {
+    "value": "Plan requested. Link its conversation to the project."
+  },
+  "cook.relink": {
+    "value": "Link to project"
+  },
+  "cook.open": {
+    "value": "Open conversation"
+  },
+  "cook.plan": {
+    "value": "Review plan"
+  },
+  "cook.pending": {
+    "value": "Plan pending"
+  },
+  "cook.active": {
+    "value": "In progress"
+  },
+  "cook.paused": {
+    "value": "Paused"
+  },
+  "cook.awaiting_close": {
+    "value": "Awaiting completion"
+  },
+  "cook.error": {
+    "value": "Check conversations before retrying."
+  },
+  "cook.approval": {
+    "value": "Every command requires your approval."
+  },
+  "cook.copy": {
+    "value": "Isolated copy · {{folder}}"
+  },
+  "cook.project": {
+    "value": "Project"
+  },
+  "cook.noProjects": {
+    "value": "No projects available."
+  },
+  "cook.retry": {
+    "value": "Refresh"
+  },
+  "cook.changes": {
+    "value": "Request changes"
+  },
+  "cook.loading": {
+    "value": "Loading…"
   }
 }

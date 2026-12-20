@@ -72091,5 +72091,80 @@
   },
   "promiseCheck.selfCancel.cancelled": {
     "value": "Cancelled by itself: they already answered"
+  },
+  "missions.cooking.projectFolder": {
+    "value": "Project folder (required)"
+  },
+  "missions.cooking.chooseFolder": {
+    "value": "Choose an authorized folder"
+  },
+  "missions.cooking.folderHint": {
+    "value": "The mission uses this folder on the selected computer. Each command requires your approval."
+  },
+  "missions.cooking.folder": {
+    "value": "Mission folder"
+  },
+  "missions.cooking.defaultFolder": {
+    "value": "Default executor folder"
+  },
+  "missions.cooking.queue": {
+    "value": "Queue"
+  },
+  "missions.cooking.execution": {
+    "value": "Execution"
+  },
+  "missions.cooking.review": {
+    "value": "Review"
+  },
+  "missions.cooking.reviewTitle": {
+    "value": "Review · {{title}}"
+  },
+  "missions.cooking.start": {
+    "value": "Approve and start"
+  },
+  "missions.cooking.unavailable": {
+    "value": "No computer"
+  },
+  "missions.cooking.blocked": {
+    "value": "Check the full plan and computer in the conversation before starting."
+  },
+  "missions.cooking.effect": {
+    "value": "Starting authorizes the mission to work, including code changes within its permissions. The project groups the queue. The mission keeps its original folder."
+  },
+  "missions.cooking.title": {
+    "value": "Let's Get Cooking"
+  },
+  "missions.cooking.description": {
+    "value": "Organize your missions by project. Adding a mission to the queue does not start it."
+  },
+  "missions.cooking.chooseProject": {
+    "value": "Choose a project"
+  },
+  "missions.cooking.noProject": {
+    "value": "No active projects"
+  },
+  "missions.cooking.unavailableProject": {
+    "value": "Project unavailable"
+  },
+  "missions.cooking.mission": {
+    "value": "Proposed mission"
+  },
+  "missions.cooking.chooseMission": {
+    "value": "Choose a mission"
+  },
+  "missions.cooking.noMission": {
+    "value": "No available proposals"
+  },
+  "missions.cooking.add": {
+    "value": "Add to queue"
+  },
+  "missions.cooking.remove": {
+    "value": "Remove from queue · {{title}}"
+  },
+  "missions.cooking.empty": {
+    "value": "Your queue is empty."
+  },
+  "errors.mission.reviewChanged": {
+    "value": "Check the folder and full plan in the conversation before starting. The proposal may have changed."
   }
 }

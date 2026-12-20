@@ -3487,7 +3487,33 @@
       "handed": "Ora la missione è di {{name}}.",
       "handedNeedsComputer": "Ora la missione è di {{name}} ed è in pausa finché non sceglie un computer."
     },
-    "waitingCloud": "Le missioni partono quando {{computer}} è pronto."
+    "waitingCloud": "Le missioni partono quando {{computer}} è pronto.",
+    "cooking": {
+      "projectFolder": "Cartella del progetto (obbligatoria)",
+      "chooseFolder": "Scegli una cartella autorizzata",
+      "folderHint": "La missione usa questa cartella sul computer selezionato. Ogni comando richiede la tua approvazione.",
+      "folder": "Cartella della missione",
+      "defaultFolder": "Cartella predefinita dell’esecutore",
+      "queue": "Coda",
+      "execution": "Esecuzione",
+      "review": "Revisione",
+      "reviewTitle": "Revisione · {{title}}",
+      "start": "Approva e avvia",
+      "unavailable": "Nessun computer",
+      "blocked": "Controlla il piano completo e il computer nella conversazione prima di iniziare.",
+      "effect": "L’avvio autorizza l’esecuzione della missione, incluse le modifiche al codice consentite. La coda è organizzata per progetto. La missione mantiene la cartella originale.",
+      "title": "Let's Get Cooking",
+      "description": "Organizza le missioni per progetto. Aggiungere una missione alla coda non la avvia.",
+      "chooseProject": "Scegli un progetto",
+      "noProject": "Nessun progetto attivo",
+      "unavailableProject": "Progetto non disponibile",
+      "mission": "Missione proposta",
+      "chooseMission": "Scegli una missione",
+      "noMission": "Nessuna proposta disponibile",
+      "add": "Aggiungi alla coda",
+      "remove": "Rimuovi dalla coda · {{title}}",
+      "empty": "La coda è vuota."
+    }
   },
   "wiki": {
     "editor": {
@@ -20516,7 +20542,8 @@
       "codexWindows": "Codex non programma ancora missioni su Windows: scegli Claude Code, l'agente stesso o un altro computer.",
       "invalidExecutor": "Scegli chi programma: Claude Code, Codex o l'agente.",
       "rateLimited": "La missione ha fatto troppo nell'ultima ora. Aspetta un po' e riprova.",
-      "pausedStuck": "La missione è in pausa perché aveva smesso di avanzare."
+      "pausedStuck": "La missione è in pausa perché aveva smesso di avanzare.",
+      "reviewChanged": "Controlla la cartella e il piano completo nella conversazione prima di iniziare. La proposta potrebbe essere cambiata."
     },
     "thread": {
       "contextNotVisible": "Non tutti in questa conversazione possono vedere da dove vengono questi messaggi.",

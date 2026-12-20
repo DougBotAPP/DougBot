@@ -3204,7 +3204,33 @@
       "handed": "이제 미션은 {{name}} 님의 것이에요.",
       "handedNeedsComputer": "이제 미션은 {{name}} 님의 것이고, 컴퓨터를 고를 때까지 일시 중지돼요."
     },
-    "waitingCloud": "{{computer}}이(가) 준비되면 미션이 시작돼요."
+    "waitingCloud": "{{computer}}이(가) 준비되면 미션이 시작돼요.",
+    "cooking": {
+      "projectFolder": "프로젝트 폴더(필수)",
+      "chooseFolder": "승인된 폴더 선택",
+      "folderHint": "미션은 선택한 컴퓨터의 이 폴더를 사용합니다. 명령마다 승인이 필요합니다.",
+      "folder": "미션 폴더",
+      "defaultFolder": "실행기 기본 폴더",
+      "queue": "대기열",
+      "execution": "실행",
+      "review": "검토",
+      "reviewTitle": "검토 · {{title}}",
+      "start": "승인 후 시작",
+      "unavailable": "컴퓨터 없음",
+      "blocked": "시작하기 전에 대화에서 전체 계획과 컴퓨터를 확인하세요.",
+      "effect": "시작하면 권한 범위 내의 코드 변경을 포함한 미션 작업을 승인합니다. 대기열은 프로젝트별로 묶이며 미션은 원래 폴더를 유지합니다.",
+      "title": "Let's Get Cooking",
+      "description": "프로젝트별로 미션을 정리하세요. 대기열에 추가해도 미션은 시작되지 않습니다.",
+      "chooseProject": "프로젝트 선택",
+      "noProject": "활성 프로젝트 없음",
+      "unavailableProject": "프로젝트 사용 불가",
+      "mission": "제안된 미션",
+      "chooseMission": "미션 선택",
+      "noMission": "사용 가능한 제안 없음",
+      "add": "대기열에 추가",
+      "remove": "대기열에서 제거 · {{title}}",
+      "empty": "대기열이 비어 있습니다."
+    }
   },
   "wiki": {
     "editor": {
@@ -19242,7 +19268,8 @@
       "codexWindows": "Codex는 아직 Windows에서 미션을 프로그래밍하지 못해요. Claude Code, 에이전트 자신 또는 다른 컴퓨터를 고르세요.",
       "invalidExecutor": "프로그래밍할 주체를 고르세요: Claude Code, Codex 또는 에이전트.",
       "rateLimited": "미션이 지난 1시간 동안 너무 많은 작업을 했어요. 잠시 기다렸다가 다시 시도하세요.",
-      "pausedStuck": "진행이 멈춰서 미션을 일시 중지했어요."
+      "pausedStuck": "진행이 멈춰서 미션을 일시 중지했어요.",
+      "reviewChanged": "시작하기 전에 대화에서 폴더와 전체 계획을 확인하세요. 제안이 변경되었을 수 있습니다."
     },
     "thread": {
       "contextNotVisible": "이 대화에 있는 모든 사람이 이 메시지의 출처를 볼 수 있는 건 아니에요.",

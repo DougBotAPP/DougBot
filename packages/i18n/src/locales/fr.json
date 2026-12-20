@@ -3475,7 +3475,33 @@
       "handed": "La mission appartient désormais à {{name}}.",
       "handedNeedsComputer": "La mission appartient désormais à {{name}} et reste en pause jusqu'au choix d'un ordinateur."
     },
-    "waitingCloud": "Les missions démarrent dès que {{computer}} est prêt."
+    "waitingCloud": "Les missions démarrent dès que {{computer}} est prêt.",
+    "cooking": {
+      "projectFolder": "Dossier du projet (obligatoire)",
+      "chooseFolder": "Choisissez un dossier autorisé",
+      "folderHint": "La mission utilise ce dossier sur l’ordinateur choisi. Chaque commande nécessite votre accord.",
+      "folder": "Dossier de la mission",
+      "defaultFolder": "Dossier par défaut de l’exécuteur",
+      "queue": "File d’attente",
+      "execution": "Exécution",
+      "review": "Revue",
+      "reviewTitle": "Revue · {{title}}",
+      "start": "Approuver et démarrer",
+      "unavailable": "Aucun ordinateur",
+      "blocked": "Vérifiez le plan complet et l’ordinateur dans la discussion avant de démarrer.",
+      "effect": "Le démarrage autorise l’exécution de la mission, y compris les modifications de code permises. La file est organisée par projet. La mission conserve son dossier d’origine.",
+      "title": "Let's Get Cooking",
+      "description": "Organisez vos missions par projet. L’ajout à la file ne démarre pas la mission.",
+      "chooseProject": "Choisissez un projet",
+      "noProject": "Aucun projet actif",
+      "unavailableProject": "Projet indisponible",
+      "mission": "Mission proposée",
+      "chooseMission": "Choisissez une mission",
+      "noMission": "Aucune proposition disponible",
+      "add": "Ajouter à la file",
+      "remove": "Retirer de la file · {{title}}",
+      "empty": "Votre file est vide."
+    }
   },
   "wiki": {
     "editor": {
@@ -20502,7 +20528,8 @@
       "codexWindows": "Codex ne programme pas encore de missions sous Windows : choisissez Claude Code, l'agent lui-même ou un autre ordinateur.",
       "invalidExecutor": "Choisissez qui programme : Claude Code, Codex ou l'agent.",
       "rateLimited": "La mission en a trop fait au cours de la dernière heure. Patientez un peu et réessayez.",
-      "pausedStuck": "La mission s'est mise en pause car elle n'avançait plus."
+      "pausedStuck": "La mission s'est mise en pause car elle n'avançait plus.",
+      "reviewChanged": "Vérifiez le dossier et le plan complet dans la discussion avant de démarrer. La proposition a pu changer."
     },
     "thread": {
       "contextNotVisible": "Tout le monde dans cette conversation ne peut pas voir d'où viennent ces messages.",

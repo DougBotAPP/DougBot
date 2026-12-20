@@ -3359,7 +3359,33 @@
       "handed": "De missie is nu van {{name}}.",
       "handedNeedsComputer": "De missie is nu van {{name}} en gepauzeerd tot die persoon een computer kiest."
     },
-    "waitingCloud": "Missies starten zodra {{computer}} klaar is."
+    "waitingCloud": "Missies starten zodra {{computer}} klaar is.",
+    "cooking": {
+      "projectFolder": "Projectmap (verplicht)",
+      "chooseFolder": "Kies een toegestane map",
+      "folderHint": "De missie gebruikt deze map op de gekozen computer. Elk commando vereist je goedkeuring.",
+      "folder": "Missiemap",
+      "defaultFolder": "Standaardmap van de uitvoerder",
+      "queue": "Wachtrij",
+      "execution": "Uitvoering",
+      "review": "Beoordeling",
+      "reviewTitle": "Beoordeling · {{title}}",
+      "start": "Goedkeuren en starten",
+      "unavailable": "Geen computer",
+      "blocked": "Controleer eerst het volledige plan en de computer in het gesprek.",
+      "effect": "Met de start geef je toestemming voor het werk, inclusief codewijzigingen binnen de rechten. Het project groepeert de wachtrij. De missie behoudt de oorspronkelijke map.",
+      "title": "Let's Get Cooking",
+      "description": "Orden missies per project. Toevoegen aan de wachtrij start de missie niet.",
+      "chooseProject": "Kies een project",
+      "noProject": "Geen actieve projecten",
+      "unavailableProject": "Project niet beschikbaar",
+      "mission": "Voorgestelde missie",
+      "chooseMission": "Kies een missie",
+      "noMission": "Geen voorstellen beschikbaar",
+      "add": "Aan wachtrij toevoegen",
+      "remove": "Uit wachtrij halen · {{title}}",
+      "empty": "Je wachtrij is leeg."
+    }
   },
   "wiki": {
     "editor": {
@@ -19978,7 +20004,8 @@
       "codexWindows": "Codex programmeert nog geen missies op Windows: kies Claude Code, de agent zelf of een andere computer.",
       "invalidExecutor": "Kies wie programmeert: Claude Code, Codex of de agent.",
       "rateLimited": "De missie heeft het afgelopen uur te veel gedaan. Wacht even en probeer het opnieuw.",
-      "pausedStuck": "De missie is gepauzeerd omdat hij niet meer vooruitkwam."
+      "pausedStuck": "De missie is gepauzeerd omdat hij niet meer vooruitkwam.",
+      "reviewChanged": "Controleer de map en het volledige plan in het gesprek voordat je begint. Het voorstel kan zijn gewijzigd."
     },
     "thread": {
       "contextNotVisible": "Niet iedereen in dit gesprek kan zien waar deze berichten vandaan komen.",

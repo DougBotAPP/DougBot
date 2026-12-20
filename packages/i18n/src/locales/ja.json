@@ -3207,7 +3207,33 @@
       "handed": "ミッションは{{name}}のものになりました。",
       "handedNeedsComputer": "ミッションは{{name}}のものになりました。{{name}}がコンピューターを選ぶまで一時停止します。"
     },
-    "waitingCloud": "{{computer}}の準備ができしだい、ミッションが始まります。"
+    "waitingCloud": "{{computer}}の準備ができしだい、ミッションが始まります。",
+    "cooking": {
+      "projectFolder": "プロジェクトフォルダ（必須）",
+      "chooseFolder": "許可済みフォルダを選択",
+      "folderHint": "ミッションは選択したコンピュータのこのフォルダを使用します。各コマンドに承認が必要です。",
+      "folder": "ミッションフォルダ",
+      "defaultFolder": "実行環境の既定フォルダ",
+      "queue": "キュー",
+      "execution": "実行",
+      "review": "レビュー",
+      "reviewTitle": "レビュー · {{title}}",
+      "start": "承認して開始",
+      "unavailable": "コンピュータなし",
+      "blocked": "開始前に会話で計画全体とコンピュータを確認してください。",
+      "effect": "開始すると、権限内でのコード変更を含むミッションの作業を許可します。キューはプロジェクト別にまとまり、ミッションは元のフォルダを使い続けます。",
+      "title": "Let's Get Cooking",
+      "description": "ミッションをプロジェクト別に整理します。キューに追加しただけでは開始しません。",
+      "chooseProject": "プロジェクトを選択",
+      "noProject": "進行中のプロジェクトなし",
+      "unavailableProject": "プロジェクトを利用できません",
+      "mission": "提案されたミッション",
+      "chooseMission": "ミッションを選択",
+      "noMission": "利用可能な提案はありません",
+      "add": "キューに追加",
+      "remove": "キューから外す · {{title}}",
+      "empty": "キューは空です。"
+    }
   },
   "wiki": {
     "editor": {
@@ -19247,7 +19273,8 @@
       "codexWindows": "CodexはまだWindowsでミッションをプログラミングできません。Claude Code、エージェント自身、または別のコンピューターを選んでください。",
       "invalidExecutor": "プログラミングの担当を選んでください: Claude Code、Codex、またはエージェント。",
       "rateLimited": "この1時間でミッションの処理が多すぎました。少し待ってからお試しください。",
-      "pausedStuck": "進展がなくなったため、ミッションは一時停止しました。"
+      "pausedStuck": "進展がなくなったため、ミッションは一時停止しました。",
+      "reviewChanged": "開始前に会話でフォルダと計画全体を確認してください。提案が変わっている可能性があります。"
     },
     "thread": {
       "contextNotVisible": "この会話の参加者全員が、これらのメッセージの出どころを見られるわけではありません。",

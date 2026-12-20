@@ -3221,7 +3221,33 @@
       "handed": "Misi sekarang milik {{name}}.",
       "handedNeedsComputer": "Misi sekarang milik {{name}} dan dijeda sampai ia memilih komputer."
     },
-    "waitingCloud": "Misi dimulai setelah {{computer}} siap."
+    "waitingCloud": "Misi dimulai setelah {{computer}} siap.",
+    "cooking": {
+      "projectFolder": "Folder proyek (wajib)",
+      "chooseFolder": "Pilih folder yang diizinkan",
+      "folderHint": "Misi menggunakan folder ini di komputer yang dipilih. Setiap perintah memerlukan persetujuan Anda.",
+      "folder": "Folder misi",
+      "defaultFolder": "Folder bawaan mesin pelaksana",
+      "queue": "Antrean",
+      "execution": "Eksekusi",
+      "review": "Tinjauan",
+      "reviewTitle": "Tinjauan · {{title}}",
+      "start": "Setujui dan mulai",
+      "unavailable": "Tidak ada komputer",
+      "blocked": "Periksa rencana lengkap dan komputer dalam percakapan sebelum memulai.",
+      "effect": "Memulai berarti mengizinkan misi bekerja, termasuk mengubah kode sesuai izin. Antrean dikelompokkan per proyek. Misi tetap memakai folder asalnya.",
+      "title": "Let's Get Cooking",
+      "description": "Atur misi berdasarkan proyek. Menambahkan misi ke antrean tidak akan memulainya.",
+      "chooseProject": "Pilih proyek",
+      "noProject": "Tidak ada proyek aktif",
+      "unavailableProject": "Proyek tidak tersedia",
+      "mission": "Misi yang diusulkan",
+      "chooseMission": "Pilih misi",
+      "noMission": "Tidak ada usulan yang tersedia",
+      "add": "Tambahkan ke antrean",
+      "remove": "Keluarkan dari antrean · {{title}}",
+      "empty": "Antrean Anda kosong."
+    }
   },
   "wiki": {
     "editor": {
@@ -19347,7 +19373,8 @@
       "codexWindows": "Codex belum bisa memprogram misi di Windows: pilih Claude Code, agen itu sendiri, atau komputer lain.",
       "invalidExecutor": "Pilih siapa yang memprogram: Claude Code, Codex, atau agen.",
       "rateLimited": "Misi melakukan terlalu banyak hal dalam satu jam terakhir. Tunggu sebentar lalu coba lagi.",
-      "pausedStuck": "Misi dijeda karena berhenti mengalami kemajuan."
+      "pausedStuck": "Misi dijeda karena berhenti mengalami kemajuan.",
+      "reviewChanged": "Periksa folder dan rencana lengkap dalam percakapan sebelum memulai. Usulan mungkin telah berubah."
     },
     "thread": {
       "contextNotVisible": "Tidak semua orang di percakapan ini bisa melihat asal pesan-pesan ini.",

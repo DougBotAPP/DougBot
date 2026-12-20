@@ -3213,7 +3213,33 @@
       "handed": "专项任务现在归 {{name}} 所有。",
       "handedNeedsComputer": "专项任务现在归 {{name}} 所有，并会暂停，直到对方选择一台电脑。"
     },
-    "waitingCloud": "{{computer}} 准备就绪后，专项任务就会开始。"
+    "waitingCloud": "{{computer}} 准备就绪后，专项任务就会开始。",
+    "cooking": {
+      "projectFolder": "项目文件夹（必填）",
+      "chooseFolder": "选择已授权的文件夹",
+      "folderHint": "任务将使用所选计算机上的此文件夹。每条命令都需要你批准。",
+      "folder": "任务文件夹",
+      "defaultFolder": "执行器默认文件夹",
+      "queue": "队列",
+      "execution": "执行",
+      "review": "审查",
+      "reviewTitle": "审查 · {{title}}",
+      "start": "批准并开始",
+      "unavailable": "无计算机",
+      "blocked": "开始前，请在对话中检查完整计划和计算机。",
+      "effect": "开始即授权任务执行工作，包括在权限范围内修改代码。队列按项目分组，任务仍使用原文件夹。",
+      "title": "Let's Get Cooking",
+      "description": "按项目整理任务。加入队列不会自动开始任务。",
+      "chooseProject": "选择项目",
+      "noProject": "没有活跃项目",
+      "unavailableProject": "项目不可用",
+      "mission": "提议的任务",
+      "chooseMission": "选择任务",
+      "noMission": "暂无可用提案",
+      "add": "加入队列",
+      "remove": "移出队列 · {{title}}",
+      "empty": "队列为空。"
+    }
   },
   "wiki": {
     "editor": {
@@ -19340,7 +19366,8 @@
       "codexWindows": "Codex 暂时还不能在 Windows 上为专项任务编程：请选择 Claude Code、智能体本身或另一台电脑。",
       "invalidExecutor": "请选择由谁编程：Claude Code、Codex 或智能体。",
       "rateLimited": "专项任务在过去一小时内操作过多，请稍等后重试。",
-      "pausedStuck": "专项任务已暂停，因为它停止了进展。"
+      "pausedStuck": "专项任务已暂停，因为它停止了进展。",
+      "reviewChanged": "开始前，请在对话中检查文件夹和完整计划。提案可能已变更。"
     },
     "thread": {
       "contextNotVisible": "这段对话中并非所有人都能看到这些消息的来源。",

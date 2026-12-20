@@ -3471,7 +3471,33 @@
       "handed": "Ahora la misión es de {{name}}.",
       "handedNeedsComputer": "Ahora la misión es de {{name}} y está en pausa hasta que elija una computadora."
     },
-    "waitingCloud": "Las misiones empiezan cuando {{computer}} esté lista."
+    "waitingCloud": "Las misiones empiezan cuando {{computer}} esté lista.",
+    "cooking": {
+      "projectFolder": "Carpeta del proyecto (obligatoria)",
+      "chooseFolder": "Elige una carpeta autorizada",
+      "folderHint": "La misión usa esta carpeta en el equipo seleccionado. Cada comando requiere tu aprobación.",
+      "folder": "Carpeta de la misión",
+      "defaultFolder": "Carpeta predeterminada del ejecutor",
+      "queue": "Cola",
+      "execution": "Ejecución",
+      "review": "Revisión",
+      "reviewTitle": "Revisión · {{title}}",
+      "start": "Aprobar e iniciar",
+      "unavailable": "Sin equipo de ejecución",
+      "blocked": "Revisa el plan completo y el equipo en la conversación antes de empezar.",
+      "effect": "Al iniciar, autorizas la ejecución de la misión, incluidos los cambios de código permitidos. El proyecto agrupa la cola. La misión conserva su carpeta original.",
+      "title": "Let's Get Cooking",
+      "description": "Organiza tus misiones por proyecto. Añadir una misión a la cola no la inicia.",
+      "chooseProject": "Elige un proyecto",
+      "noProject": "Sin proyectos activos",
+      "unavailableProject": "Proyecto no disponible",
+      "mission": "Misión propuesta",
+      "chooseMission": "Elige una misión",
+      "noMission": "No hay propuestas disponibles",
+      "add": "Añadir a la cola",
+      "remove": "Quitar de la cola · {{title}}",
+      "empty": "La cola está vacía."
+    }
   },
   "wiki": {
     "editor": {
@@ -20449,7 +20475,8 @@
       "codexWindows": "Codex todavía no programa misiones en Windows: elige Claude Code, el propio agente u otra computadora.",
       "invalidExecutor": "Elige quién programa: Claude Code, Codex o el agente.",
       "rateLimited": "La misión hizo demasiado en la última hora. Espera un poco e intenta de nuevo.",
-      "pausedStuck": "La misión se pausó porque dejó de avanzar."
+      "pausedStuck": "La misión se pausó porque dejó de avanzar.",
+      "reviewChanged": "Revisa la carpeta y el plan completo en la conversación antes de empezar. La propuesta puede haber cambiado."
     },
     "thread": {
       "contextNotVisible": "No todos en esta conversación pueden ver de dónde vienen estos mensajes.",

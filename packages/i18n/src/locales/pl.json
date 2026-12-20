@@ -3613,7 +3613,33 @@
       "handed": "Misja należy teraz do {{name}}.",
       "handedNeedsComputer": "Misja należy teraz do {{name}} i jest wstrzymana, dopóki nie zostanie wybrany komputer."
     },
-    "waitingCloud": "Misje ruszą, gdy {{computer}} będzie gotowy."
+    "waitingCloud": "Misje ruszą, gdy {{computer}} będzie gotowy.",
+    "cooking": {
+      "projectFolder": "Folder projektu (wymagany)",
+      "chooseFolder": "Wybierz dozwolony folder",
+      "folderHint": "Misja używa tego folderu na wybranym komputerze. Każde polecenie wymaga Twojej zgody.",
+      "folder": "Folder misji",
+      "defaultFolder": "Domyślny folder wykonawcy",
+      "queue": "Kolejka",
+      "execution": "Wykonanie",
+      "review": "Przegląd",
+      "reviewTitle": "Przegląd · {{title}}",
+      "start": "Zatwierdź i rozpocznij",
+      "unavailable": "Brak komputera",
+      "blocked": "Przed startem sprawdź pełny plan i komputer w rozmowie.",
+      "effect": "Start zezwala na pracę, w tym zmiany kodu w ramach uprawnień. Projekt grupuje kolejkę. Misja zachowuje swój folder.",
+      "title": "Let's Get Cooking",
+      "description": "Grupuj misje według projektu. Dodanie do kolejki nie uruchamia misji.",
+      "chooseProject": "Wybierz projekt",
+      "noProject": "Brak aktywnych projektów",
+      "unavailableProject": "Projekt niedostępny",
+      "mission": "Proponowana misja",
+      "chooseMission": "Wybierz misję",
+      "noMission": "Brak dostępnych propozycji",
+      "add": "Dodaj do kolejki",
+      "remove": "Usuń z kolejki · {{title}}",
+      "empty": "Kolejka jest pusta."
+    }
   },
   "wiki": {
     "editor": {
@@ -21092,7 +21118,8 @@
       "codexWindows": "Codex nie programuje jeszcze misji na Windowsie: wybierz Claude Code, samego agenta albo inny komputer.",
       "invalidExecutor": "Wybierz, kto programuje: Claude Code, Codex czy agent.",
       "rateLimited": "Misja zrobiła za dużo w ostatniej godzinie. Poczekaj chwilę i spróbuj ponownie.",
-      "pausedStuck": "Misja została wstrzymana, bo przestała posuwać się naprzód."
+      "pausedStuck": "Misja została wstrzymana, bo przestała posuwać się naprzód.",
+      "reviewChanged": "Przed startem sprawdź folder i pełny plan w rozmowie. Propozycja mogła się zmienić."
     },
     "thread": {
       "contextNotVisible": "Nie wszyscy w tej rozmowie widzą, skąd pochodzą te wiadomości.",

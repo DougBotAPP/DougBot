@@ -130,7 +130,7 @@ export const mobilePtBR = {
     review: "Revisão",
     risks: "Riscos",
     scope:
-      "Uma consulta no Codex da missão, sem ocupar outra vaga. Só recebe a pergunta. O parecer fica nesta tela até fechar.",
+      "Uma consulta na conta do ChatGPT da missão, sem ocupar outra vaga. Só recebe a pergunta. O parecer fica nesta tela até fechar.",
     question: "Dê instruções e inclua o trecho a revisar.",
     consultFailed: "A consulta não terminou. Confira se a missão está ativa.",
     consult: "Consultar especialista",
