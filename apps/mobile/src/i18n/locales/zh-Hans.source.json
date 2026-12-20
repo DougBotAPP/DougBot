@@ -1,4 +1,7 @@
 {
+  "compactChats": {
+    "value": "Chats"
+  },
   "common.back": {
     "value": "Back"
   },

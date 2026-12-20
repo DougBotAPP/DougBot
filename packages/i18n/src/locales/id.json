@@ -27945,6 +27945,27 @@
     "budgetInvalid": "Gunakan nilai lebih dari nol.",
     "notFound": "Agen ini tidak ada atau sudah diarsipkan."
   },
+  "appearanceAccent": {
+    "title": "Warna aksen",
+    "default": "Bawaan",
+    "lime": "Limau",
+    "violet": "Ungu",
+    "teal": "Hijau kebiruan",
+    "rose": "Merah muda",
+    "blue": "Biru",
+    "amber": "Amber",
+    "coral": "Koral",
+    "mint": "Mint"
+  },
+  "appearancePalette": {
+    "title": "Palet",
+    "default": "Bawaan",
+    "graphite": "Grafit",
+    "sand": "Pasir",
+    "ocean": "Samudra",
+    "forest": "Hutan",
+    "plum": "Prem"
+  },
   "simpleMode": {
     "agent": {
       "does": "Yang dikerjakan",

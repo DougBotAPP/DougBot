@@ -29300,6 +29300,27 @@
     "budgetInvalid": "Usa un valor mayor que cero.",
     "notFound": "Este agente no existe o fue archivado."
   },
+  "appearanceAccent": {
+    "title": "Color de acento",
+    "default": "Predeterminado",
+    "lime": "Lima",
+    "violet": "Violeta",
+    "teal": "Turquesa",
+    "rose": "Rosa",
+    "blue": "Azul",
+    "amber": "Ámbar",
+    "coral": "Coral",
+    "mint": "Menta"
+  },
+  "appearancePalette": {
+    "title": "Paleta",
+    "default": "Predeterminada",
+    "graphite": "Grafito",
+    "sand": "Arena",
+    "ocean": "Océano",
+    "forest": "Bosque",
+    "plum": "Ciruela"
+  },
   "simpleMode": {
     "agent": {
       "does": "Qué hace",

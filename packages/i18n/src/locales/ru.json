@@ -30074,6 +30074,27 @@
     "budgetInvalid": "Укажите значение больше нуля.",
     "notFound": "Этого агента нет или он в архиве."
   },
+  "appearanceAccent": {
+    "title": "Цвет акцента",
+    "default": "По умолчанию",
+    "lime": "Лаймовый",
+    "violet": "Фиолетовый",
+    "teal": "Бирюзовый",
+    "rose": "Розовый",
+    "blue": "Синий",
+    "amber": "Янтарный",
+    "coral": "Коралловый",
+    "mint": "Мятный"
+  },
+  "appearancePalette": {
+    "title": "Палитра",
+    "default": "По умолчанию",
+    "graphite": "Графит",
+    "sand": "Песок",
+    "ocean": "Океан",
+    "forest": "Лес",
+    "plum": "Слива"
+  },
   "simpleMode": {
     "agent": {
       "does": "Что делает",

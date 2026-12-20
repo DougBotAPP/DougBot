@@ -18,6 +18,7 @@
       "app.name",
       "appIcon.faces.normal",
       "appIcon.names.night",
+      "appearanceAccent.coral",
       "approval.email.cc",
       "approvals.panel.admin",
       "apps.consent.workspace",
@@ -464,6 +465,7 @@
       "appIcon.color",
       "appIcon.faces.normal",
       "appIcon.names.night",
+      "appearanceAccent.coral",
       "approval.email.cc",
       "approvals.panel.admin",
       "approvals.trait.reversible",
@@ -871,6 +873,10 @@
       "appIcon.colors.orange",
       "appIcon.faces.normal",
       "appIcon.names.night",
+      "appearanceAccent.rose",
+      "appearanceAccent.violet",
+      "appearancePalette.graphite",
+      "appearancePalette.title",
       "approval.change.message",
       "approval.draft.body",
       "approval.email.cc",
@@ -1540,6 +1546,7 @@
       "appIcon.colors.pink",
       "appIcon.faces.normal",
       "appIcon.names.night",
+      "appearancePalette.sand",
       "approval.draft.bcc",
       "approval.email.bcc",
       "approval.email.cc",
@@ -2157,6 +2164,7 @@
       "aiGov.classes.email",
       "app.name",
       "appIcon.names.night",
+      "appearanceAccent.lime",
       "approval.email.cc",
       "approval.originShort.routine",
       "approvals.panel.admin",
@@ -2697,6 +2705,9 @@
       "aiGov.reviews.status.open",
       "app.name",
       "appIcon.names.night",
+      "appearanceAccent.amber",
+      "appearanceAccent.mint",
+      "appearanceAccent.violet",
       "approval.draft.bcc",
       "approval.email.bcc",
       "approval.email.cc",
@@ -4232,6 +4243,8 @@
       "aiGov.incidents.fields.status",
       "app.name",
       "appIcon.names.night",
+      "appearanceAccent.amber",
+      "appearanceAccent.mint",
       "approval.draft.bcc",
       "approval.email.bcc",
       "approval.email.cc",
@@ -4977,6 +4990,7 @@
       "aiGov.card.model",
       "app.name",
       "appIcon.names.night",
+      "appearancePalette.ocean",
       "apps.created.agent",
       "appsDownload.android",
       "appsDownload.appStore",
@@ -5631,14 +5645,27 @@
     ]
   },
   "mobile-base": {
-    "pt-BR": ["appLock.biometric.faceId", "appLock.biometric.touchId", "auth.where.cloud", "push.ask.minutes"],
-    "es": ["appLock.biometric.faceId", "appLock.biometric.touchId", "auth.where.cloud", "push.ask.minutes"],
+    "pt-BR": [
+      "appLock.biometric.faceId",
+      "appLock.biometric.touchId",
+      "auth.where.cloud",
+      "compactChats",
+      "push.ask.minutes"
+    ],
+    "es": [
+      "appLock.biometric.faceId",
+      "appLock.biometric.touchId",
+      "auth.where.cloud",
+      "compactChats",
+      "push.ask.minutes"
+    ],
     "fr": [
       "a11y.agent",
       "a11y.agentPlain",
       "appLock.biometric.faceId",
       "appLock.biometric.touchId",
       "auth.where.cloud",
+      "compactChats",
       "push.ask.minutes"
     ],
     "de": [
@@ -5647,7 +5674,8 @@
       "appLock.biometric.touchId",
       "auth.connect.on",
       "auth.server.line",
-      "auth.where.cloud"
+      "auth.where.cloud",
+      "compactChats"
     ],
     "it": [
       "appLock.biometric.faceId",
@@ -5667,6 +5695,7 @@
       "auth.connect.on",
       "auth.server.line",
       "auth.where.cloud",
+      "compactChats",
       "push.ask.minutes"
     ],
     "ja": ["appLock.biometric.faceId", "appLock.biometric.touchId", "auth.server.placeholder", "auth.where.cloud"],
