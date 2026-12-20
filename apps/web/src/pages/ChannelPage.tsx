@@ -315,7 +315,6 @@ import {
   type RefObject,
   type SetStateAction,
   Suspense,
-  startTransition,
   useCallback,
   useContext,
   useDeferredValue,
@@ -2034,7 +2033,13 @@ function ChannelView({
     // A drag selecting text past the top edge scrolls up too: the person is reading.
     const upByPerson = at - lastUpGesture.current < GESTURE_MS || (byPerson && selectingIn(el));
     if (byPerson) datePill.current?.poke();
-    if (byPerson && top < 240) loadOlder();
+    // Consume the already fetched page before requesting another one.
+    if (
+      byPerson &&
+      top < 240 &&
+      (!height || !el.querySelector(".channel__window-sentinel") || typeof IntersectionObserver === "undefined")
+    )
+      loadOlder();
     if (upByPerson && previousTop !== null && top < previousTop) {
       letGo();
       return;
@@ -3898,6 +3903,13 @@ function ChannelView({
           toggle: () => (profileInPane ? askProfileClose("pane") : toggleColumn(dmSidebar)),
         }
       : null;
+  // The setup checklist belongs above the first message. A long history mounted from its tail
+  // should not render its sky, connectors or controls until those first messages are in reach.
+  const windowIntro = !adjustThreadId && chrome?.introAfterLoad && serverRead;
+  // Reserve the column's final width while its controls load. Otherwise every line wraps again
+  // when the panel arrives. A linked settings page opens immediately.
+  const sideReady = useQuietAfter(Boolean(side?.docked), 200);
+  const sidePending = <aside className="members-side dm-side" aria-hidden="true" />;
   // The page under the pane closed itself: the whole pane, or only the page as another tab took its place.
   const closeFromPane = () => {
     const leaving = paneClosing.current === "tab";
@@ -4037,6 +4049,7 @@ function ChannelView({
                             <section
                               ref={scroller}
                               className="channel__messages"
+                              data-tail-ready={opensAtEnd && secondaryReady ? "" : undefined}
                               data-dm-agent={chrome?.dmAgentId ? "" : undefined}
                               data-look={look.style}
                               data-faces={look.faces ? undefined : "false"}
@@ -4065,7 +4078,9 @@ function ChannelView({
                               {/* A session someone started opens clean: its line shows only below messages of this same view
                                 (the Timeline's `sessionStart`), never as the first thing on the screen: earlier sessions are
                                 behind "Sessões anteriores". */}
-                              {inNewSession || (chrome?.introAfterLoad && messages.isLoading) ? null : intro}
+                              {inNewSession || windowIntro || (chrome?.introAfterLoad && messages.isLoading)
+                                ? null
+                                : intro}
                               {messages.isLoading && <LoadingConversation />}
                               {messages.isError && !messages.data && (
                                 <Suspense fallback={null}>
@@ -4121,6 +4136,7 @@ function ChannelView({
                                 ) : (
                                   <>
                                     <Timeline
+                                      intro={windowIntro && !inNewSession ? intro : undefined}
                                       items={timeline}
                                       ready={serverRead}
                                       slots={slots}
@@ -4135,7 +4151,7 @@ function ChannelView({
                                       consultGroups={consultGroups}
                                       seenId={thread ? null : seenId}
                                       marks={contextMarkIds}
-                                      progressive={opensAtEnd && older.length === 0}
+                                      progressive={(opensAtEnd || !!focusMessageId) && older.length === 0}
                                       sessionStart={sessionStart}
                                       lateLines={lateLines}
                                     />
@@ -4688,14 +4704,18 @@ function ChannelView({
                       )
                     )}
                     {panelDocked ? null : side && dmAgent && side.docked && !dmSidebar.sheet ? (
-                      <Suspense fallback={null}>
-                        <LazyAgentSidebar
-                          agent={dmAgent}
-                          channelId={channel.id}
-                          onHide={side.toggle}
-                          {...(paneSettings ? { settings: paneSettings } : {})}
-                        />
-                      </Suspense>
+                      sideReady || profileInPane ? (
+                        <Suspense fallback={sidePending}>
+                          <LazyAgentSidebar
+                            agent={dmAgent}
+                            channelId={channel.id}
+                            onHide={side.toggle}
+                            {...(paneSettings ? { settings: paneSettings } : {})}
+                          />
+                        </Suspense>
+                      ) : (
+                        sidePending
+                      )
                     ) : (
                       !chrome &&
                       membersColumn.column && (
@@ -4997,13 +5017,16 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
   );
 });
 
-/** Initial rows mounted before idle window expansion; smaller on initial browser paint to curb LCP/TBT. */
-const INITIAL_WINDOW = 10;
+/** Start with the latest turns. Only fill in more when the viewport needs them. */
+const INITIAL_WINDOW = 6;
+/** Prepare the preceding rows before the person reaches the top of the mounted history. */
+const HISTORY_AHEAD_PX = 640;
 /** Window slice kept mounted at rest and added upward on scroll-up. */
 const WINDOW_STEP = 20;
 
 const Timeline = memo(function Timeline({
   items: originalItems,
+  intro,
   ready,
   slots,
   runKeys,
@@ -5022,6 +5045,7 @@ const Timeline = memo(function Timeline({
   lateLines,
 }: {
   items: ReturnType<typeof buildTimeline>;
+  intro?: ReactNode;
   /** The first page loaded: rows from then on slide in. */
   ready: boolean;
   /** The agents' blocks at work (`chat/run-slots.ts`). */
@@ -5057,7 +5081,7 @@ const Timeline = memo(function Timeline({
    * message after it (or at the end), once per run (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-11-22).
    */
   lateLines?: readonly { at: string; key: string; line: ReactNode }[];
-  /** It opens at its end: only the trailing window mounts immediately, expanding upward via top sentinel. */
+  /** Mount the tail and any linked row immediately, expanding upward via the top sentinel. */
   progressive?: boolean;
 }) {
   const { t, i18n } = useTranslation();
@@ -5065,47 +5089,29 @@ const Timeline = memo(function Timeline({
   const initialWindow = !progressive
     ? Number.POSITIVE_INFINITY
     : !(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT &&
+        typeof IntersectionObserver !== "undefined" &&
         !focusMessageId &&
         !divider?.key
       ? INITIAL_WINDOW
       : WINDOW_STEP;
   const [limit, setLimit] = useState(initialWindow);
   const sentinelRef = useRef<HTMLDivElement>(null);
-  const scrollAnchorRef = useRef<number | null>(null);
-  const lastExpandRef = useRef(0);
+  const scrollAnchorRef = useRef<{ top: number; height: number } | null>(null);
   /** The first mounted row's key: rows arriving at the end never push it out (`chat/timeline-window.ts`). */
   const keptRef = useRef<string | null>(null);
   /** Bumped when the window is set again (opened, trimmed at rest): the start may then move forward. */
   const [trims, setTrims] = useState(0);
 
-  // biome-ignore lint/correctness/useExhaustiveDependencies: reset visible window whenever channel or progressive mode changes
+  // Starting with the state we already have shouldn't remount the tail after the first layout.
+  const windowFor = useRef({ channelId, progressive });
   useEffect(() => {
+    if (windowFor.current.channelId === channelId && windowFor.current.progressive === progressive) return;
+    windowFor.current = { channelId, progressive };
     setLimit(initialWindow);
     keptRef.current = null;
     setTrims((n) => n + 1);
     scrollAnchorRef.current = null;
-    lastExpandRef.current = 0;
-  }, [channelId, progressive]);
-
-  useEffect(() => {
-    if (!progressive || initialWindow >= WINDOW_STEP) return;
-    let cancelled = false;
-    let timer: ReturnType<typeof setTimeout> | null = null;
-    const raf = requestAnimationFrame(() => {
-      if (cancelled) return;
-      timer = setTimeout(() => {
-        if (cancelled) return;
-        const cur = scroller?.current;
-        if (cur) scrollAnchorRef.current = cur.scrollHeight;
-        startTransition(() => setLimit((n) => Math.max(n, WINDOW_STEP)));
-      }, 80);
-    });
-    return () => {
-      cancelled = true;
-      cancelAnimationFrame(raf);
-      if (timer !== null) clearTimeout(timer);
-    };
-  }, [progressive, initialWindow, scroller]);
+  }, [channelId, progressive, initialWindow]);
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: `trims` lets the start move forward after a trim at rest
   const from = useMemo(() => {
@@ -5128,34 +5134,51 @@ const Timeline = memo(function Timeline({
   }, [progressive, items, from]);
   const overflows = progressive && windowOverflows(items.length, from, WINDOW_STEP);
 
+  // If the latest turns are short, fill the screen before paint. For long answers there is no timed second
+  // mount competing with the first keystroke. The sentinel asks for more only as the reader approaches it.
+  useLayoutEffect(() => {
+    const box = scroller?.current ?? sentinelRef.current?.parentElement;
+    if (!box || from === 0 || limit >= WINDOW_STEP || !box.clientHeight) return;
+    // Six short rows may just miss the viewport. Grow in steps so one missing line never costs
+    // a full page of markdown and controls on the opening frame.
+    if (box.scrollHeight <= box.clientHeight) setLimit(Math.min(WINDOW_STEP, limit * 2));
+  }, [from, limit, scroller]);
+
   useEffect(() => {
     const el = sentinelRef.current;
-    if (!el || from === 0 || typeof IntersectionObserver === "undefined") return;
+    const box = scroller?.current;
+    if (!el || !box || from === 0 || typeof IntersectionObserver === "undefined") return;
     let pendingRaf = 0;
     const io = new IntersectionObserver(
       (list) => {
-        if (!list.some((e) => e.isIntersecting) || pendingRaf) return;
-        const box = scroller?.current;
-        if (box && (box.scrollHeight <= box.clientHeight || box.scrollTop > 360)) return;
-        const now = performance.now();
-        if (now - lastExpandRef.current < 300) return;
+        // The agent's intro may stand above the sentinel. Its intersection, not the scroller's absolute
+        // offset, tells us when the reader is close. An offset veto would lose the only crossing on a slow scroll.
+        if (!list.at(-1)?.isIntersecting) {
+          if (pendingRaf) cancelAnimationFrame(pendingRaf);
+          pendingRaf = 0;
+          return;
+        }
+        if (pendingRaf) return;
         pendingRaf = requestAnimationFrame(() => {
           pendingRaf = 0;
-          const cur = scroller?.current;
-          if (cur && (cur.scrollHeight <= cur.clientHeight || cur.scrollTop > 240)) return;
-          lastExpandRef.current = performance.now();
-          if (cur) scrollAnchorRef.current = cur.scrollHeight;
-          setLimit((n) => n + WINDOW_STEP);
+          if (!box.clientHeight) return;
+          scrollAnchorRef.current = { top: box.scrollTop, height: box.scrollHeight };
+          // A linked row can hold more than the nominal limit. Expand from the actual first row.
+          // On arrival a short tail can already be in the margin. Fill the margin in smaller
+          // steps while at the end, but keep a whole page ahead of an active reader.
+          const atEnd = box.scrollHeight - box.clientHeight - box.scrollTop < 2;
+          const step = atEnd && items.length - from < WINDOW_STEP ? INITIAL_WINDOW : WINDOW_STEP;
+          setLimit((n) => Math.max(n, items.length - from) + step);
         });
       },
-      { root: scroller?.current ?? null, rootMargin: "320px 0px" },
+      { root: box, rootMargin: `${HISTORY_AHEAD_PX}px 0px 0px` },
     );
     io.observe(el);
     return () => {
       io.disconnect();
       if (pendingRaf) cancelAnimationFrame(pendingRaf);
     };
-  }, [from, scroller]);
+  }, [from, items.length, scroller]);
 
   // The window gives its extra rows back only at rest: 350 ms after the last scroll, at the list's end. A trim timed
   // from the first scroll would land inside the glide to a new message, the jump `chat/timeline-window.ts` avoids.
@@ -5185,12 +5208,14 @@ const Timeline = memo(function Timeline({
 
   // biome-ignore lint/correctness/useExhaustiveDependencies: restore scrollTop once older rows prepend when `from` decreases
   useLayoutEffect(() => {
-    const prevH = scrollAnchorRef.current;
-    if (prevH === null) return;
+    const before = scrollAnchorRef.current;
+    if (!before) return;
     scrollAnchorRef.current = null;
     const box = scroller?.current;
-    if (box && box.scrollHeight > prevH) {
-      box.scrollTop += box.scrollHeight - prevH;
+    // Chromium may have already anchored the visible row. Adding the growth to its new offset
+    // would count the prepend twice and send a reader straight back to the end.
+    if (box && box.scrollHeight > before.height) {
+      box.scrollTop = before.top + (box.scrollHeight - before.height);
     }
   }, [from, scroller]);
   const secondaryReady = useContext(SecondaryReadyContext);
@@ -5454,6 +5479,7 @@ const Timeline = memo(function Timeline({
       <ConsultGroupsProvider value={consultGroups}>
         <StopsProvider value={stops}>
           <ThreadReplyingProvider channelId={channelId}>
+            {from === 0 || typeof IntersectionObserver === "undefined" ? intro : null}
             {from > 0 && (
               <div
                 ref={sentinelRef}

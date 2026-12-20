@@ -32,6 +32,52 @@ function setup(width = 800) {
 }
 
 describe("a row of choices too wide for its place", () => {
+  test("the plate follows a growing sibling and the track alone scrolls to the chosen item", () => {
+    const native = globalThis.ResizeObserver;
+    const watched = new Set<Element>();
+    let measure: (() => void) | undefined;
+    globalThis.ResizeObserver = class extends native {
+      constructor(answer: ResizeObserverCallback) {
+        super(answer);
+        measure = () => answer([], this);
+      }
+      override observe(el: Element) {
+        watched.add(el);
+      }
+    };
+    try {
+      const view = render(
+        <Segmented
+          label="Filtro"
+          value="b"
+          onValueChange={() => {}}
+          options={[
+            { value: "a", label: "Tudo" },
+            { value: "b", label: "Pessoas" },
+          ]}
+        />,
+      );
+      const track = view.getByRole("radiogroup");
+      const button = view.getByRole("radio", { name: "Pessoas" });
+      const plate = track.querySelector<HTMLElement>(".ac-seg__pill");
+      expect(watched.has(view.getByRole("radio", { name: "Tudo" }))).toBe(true);
+      let left = 60;
+      Object.defineProperty(track, "clientWidth", { value: 160 });
+      Object.defineProperty(button, "offsetLeft", { get: () => left });
+      Object.defineProperty(button, "offsetWidth", { value: 90 });
+      measure?.();
+      expect(plate?.style.getPropertyValue("--x")).toBe("60px");
+      expect(plate?.style.getPropertyValue("--w")).toBe("90px");
+      expect(track.scrollLeft).toBe(0);
+      left = 120;
+      measure?.();
+      expect(plate?.style.getPropertyValue("--x")).toBe("120px");
+      expect(track.scrollLeft).toBe(50);
+    } finally {
+      globalThis.ResizeObserver = native;
+    }
+  });
+
   test("the up-and-down wheel slides it sideways", () => {
     const { track } = setup();
     fireEvent.wheel(track, { deltaY: 100 });

@@ -6,6 +6,8 @@ import { requestRealtime } from "@/realtime/DeferredRealtimeProvider";
 
 /** Direct message with a person (sidebar "Mensagens diretas"). */
 export const Route = createFileRoute("/org/$orgId/dm/person/$userId")({
+  // As in a channel, a ready conversation can replace its skeleton immediately.
+  pendingMinMs: 0,
   // `?m=<message>` opens the DM at that message (a search hit); `?thread=` is the one in its panel, `?agent=` the
   // agent's page there instead.
   validateSearch: (

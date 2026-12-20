@@ -10279,14 +10279,7 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
       background-color 0.15s var(--out),
       box-shadow 0.15s var(--out);
   }
-  .ac-toolbar:not([data-stack])
-    > .ac-toolbar__search
-    > .ac-searchfield:not(
-      :hover,
-      :focus-within,
-      [data-filled],
-      :has(> .ac-searchfield__input:not(:placeholder-shown))
-    ) {
+  .ac-toolbar:not([data-stack]) > .ac-toolbar__search > .ac-searchfield:not(:hover, :focus-within, [data-filled]) {
     width: var(--closed);
     border-radius: calc(var(--closed) / 2);
     cursor: pointer;
@@ -10294,14 +10287,7 @@ html:not([data-pointer]) .ac-grouphead__title > button:focus-visible {
   .ac-toolbar:not([data-stack]) > .ac-toolbar__search > .ac-searchfield .ac-searchfield__icon {
     transition: left 420ms var(--vd-glide, cubic-bezier(0.3, 1.25, 0.45, 1));
   }
-  .ac-toolbar:not([data-stack])
-    > .ac-toolbar__search
-    > .ac-searchfield:not(
-      :hover,
-      :focus-within,
-      [data-filled],
-      :has(> .ac-searchfield__input:not(:placeholder-shown))
-    ) {
+  .ac-toolbar:not([data-stack]) > .ac-toolbar__search > .ac-searchfield:not(:hover, :focus-within, [data-filled]) {
     & .ac-searchfield__icon {
       left: calc((var(--closed) - 16px) / 2);
     }

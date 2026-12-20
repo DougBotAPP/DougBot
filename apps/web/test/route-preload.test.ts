@@ -127,3 +127,31 @@ describe("a route's page loads beside the app (vite-route-preload.ts)", () => {
     expect(linksAt("/login")).toEqual([]);
   });
 });
+
+test("large DM routes preload a bounded set of big dependencies, leaving other large pages alone", () => {
+  const parts = Array.from({ length: 60 }, (_, i) => ({
+    type: "chunk",
+    fileName: `part-${i}.js`,
+    code: "x".repeat(i === 0 ? 500 : 33_000 + i),
+    imports: [],
+  }));
+  const route = (file: string) => ({
+    type: "chunk",
+    fileName: `${file}.js`,
+    facadeModuleId: `/repo/apps/web/src/routes/org.$orgId.${file}.tsx?tsr-split=component`,
+    imports: parts.map((p) => p.fileName),
+  });
+  const hook = preloadRoutes().transformIndexHtml as unknown as {
+    handler: (html: string, ctx: { bundle: unknown }) => string;
+  };
+  const bundle = [...parts, route("dm.agent.$agentId"), route("settings")];
+  const list = JSON.parse(hook.handler(ROUTE_FILES, { bundle })) as { files: string[]; routes: [string, number[]][] };
+  const at = (path: string) =>
+    list.routes.filter(([p]) => new RegExp(p).test(path)).flatMap(([, ids]) => ids.map((i) => list.files[i]));
+  const dm = at("/org/one/dm/agent/two");
+  expect(dm).toHaveLength(25);
+  expect(dm[0]).toBe("/dm.agent.$agentId.js");
+  expect(dm).toContain("/part-59.js");
+  expect(dm).not.toContain("/part-0.js");
+  expect(at("/org/one/settings")).toEqual(["/settings.js"]);
+});

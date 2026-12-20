@@ -655,3 +655,51 @@ describe("rich answers (docs/adr/doug-0054-rich-answers.md)", () => {
     clearMarkdownCache();
   });
 });
+
+describe("long code in the conversation", () => {
+  test("the whole source stays searchable while only the first screen needs tokens", async () => {
+    const original = globalThis.IntersectionObserver;
+    let enter: (page: Element) => void = () => {};
+    const watched = new Set<Element>();
+    let closed = false;
+    globalThis.IntersectionObserver = class {
+      constructor(cb: IntersectionObserverCallback) {
+        enter = (page) =>
+          cb(
+            [{ target: page, isIntersecting: true } as IntersectionObserverEntry],
+            this as unknown as IntersectionObserver,
+          );
+      }
+      observe(el: Element) {
+        watched.add(el);
+      }
+      unobserve(el: Element) {
+        watched.delete(el);
+      }
+      disconnect() {
+        closed = true;
+      }
+    } as unknown as typeof IntersectionObserver;
+    try {
+      const source = ["/* start", ...Array.from({ length: 600 }, (_, i) => String(i)), "end */ const n = 2;", ""].join(
+        "\n",
+      );
+      const view = render(<MessageBody body={`\`\`\`ts\n${source}\n\`\`\``} />);
+      const code = view.container.querySelector("pre code") as HTMLElement;
+      expect(code.textContent).toBe(source);
+      expect(code.querySelectorAll(".code-line").length).toBeLessThan(80);
+      const last = code.querySelector(".code-page:last-child") as HTMLElement;
+      expect(watched.has(last)).toBe(true);
+      await act(async () => enter(last));
+      expect(watched.has(last)).toBe(false);
+      expect(last.querySelector(".code-tok--comment")).toBeTruthy();
+      expect(last.querySelector(".code-tok--keyword")?.textContent).toBe("const");
+      expect(code.textContent).toBe(source);
+      view.rerender(<MessageBody body={"```ts\nlet changed = 1;\n```"} />);
+      expect(code.textContent).toBe("let changed = 1;");
+      expect(closed).toBe(true);
+    } finally {
+      globalThis.IntersectionObserver = original;
+    }
+  });
+});

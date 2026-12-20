@@ -78,3 +78,9 @@ test("the newest rows are never skipped: a message I send is its own height when
   expect(last(topLevel(css), newest, "content-visibility")).toBe("visible");
   expect(last(topLevel(css), ".channel__messages .ac-msg", "content-visibility")).toBe("auto");
 });
+
+test("the first scroll on a narrow screen uses the real heights of the recent messages after opening", () => {
+  const recent = ".channel__messages[data-tail-ready] > .ac-msg:nth-last-child(-n + 12 of .ac-msg)";
+  expect(last(atRule(css, "@media (max-width: 760px)"), recent, "content-visibility")).toBe("visible");
+  expect(last(topLevel(css), recent, "content-visibility")).toBeUndefined();
+});

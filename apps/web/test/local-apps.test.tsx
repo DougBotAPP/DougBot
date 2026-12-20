@@ -7,6 +7,7 @@ setupDom();
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { csvEscape } from "@/components/local-apps/AppDataInspector";
 import { localAppsWords } from "@/components/local-apps/words";
+import { createI18n, loadI18n } from "@/i18n";
 import { ATLAS_ID, createFakeApi, ENG_ID, fakeLocalAppsOf, ORG_ID, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
@@ -53,14 +54,29 @@ const pickMenu = async (scope: HTMLElement, triggerName: string | RegExp, itemNa
 };
 
 describe("mini-apps words & brand", () => {
+  test("sidebar labels and templates are complete with only the startup language", async () => {
+    const full = createI18n();
+    for (const lang of ["pt-BR", "en", "de"] as const) {
+      const first = await loadI18n(lang);
+      const words = localAppsWords(first, lang);
+      expect(words.saveAsApp).toBe(localAppsWords(full, lang).saveAsApp);
+      expect(words.meta.count(12)).toContain("12");
+      expect(words.removed("ABC")).toContain("ABC");
+      expect(words.versions.revision(17)).toContain("17");
+      expect(words.connectors.label(3)).toContain("3");
+      expect(first.hasResourceBundle(lang === "de" ? "en" : "de", "translation")).toBe(false);
+    }
+  });
+
   test("provides pt-BR and en copy with DougBot brand and no semicolons", () => {
-    expect(localAppsWords("pt-BR").saveAsApp).toBe("Salvar como app");
-    expect(localAppsWords("en").saveAsApp).toBe("Save as app");
-    expect(localAppsWords("de").saveAsApp).toBe("Als App speichern");
-    expect(localAppsWords("xx").saveAsApp).toBe("Save as app");
+    const instance = createI18n();
+    expect(localAppsWords(instance, "pt-BR").saveAsApp).toBe("Salvar como app");
+    expect(localAppsWords(instance, "en").saveAsApp).toBe("Save as app");
+    expect(localAppsWords(instance, "de").saveAsApp).toBe("Als App speichern");
+    expect(localAppsWords(instance, "xx").saveAsApp).toBe("Save as app");
 
     for (const lang of ["pt-BR", "en"]) {
-      for (const text of strings(localAppsWords(lang))) {
+      for (const text of strings(localAppsWords(instance, lang))) {
         expect(text).not.toContain(";");
         expect(text.toLowerCase()).not.toContain("agentes.chat");
       }

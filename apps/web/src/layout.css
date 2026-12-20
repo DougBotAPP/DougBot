@@ -3039,6 +3039,15 @@ html:not([data-pointer]) .artifact-table__sort:focus-visible {
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
+.code-pages,
+.code-page {
+  display: block;
+}
+/* Wrapped code can skip layout below the fold. For unwrapped text every line contributes
+   to the horizontal scroll range, even before its syntax colours are needed. */
+[data-wrap="true"] > code > .code-pages > .code-page {
+  content-visibility: auto;
+}
 .code-line--numbered {
   display: block;
   padding: 0 20px 0 56px;
@@ -7048,6 +7057,14 @@ html:not([data-pointer]) .tr-ok:focus-visible {
 .channel__messages .ac-msg:has(.ac-msg__actions[data-open="true"], [aria-expanded="true"]),
 .channel__messages > .ac-msg:nth-last-of-type(-n + 3) {
   content-visibility: visible;
+}
+/* On narrow screens rewrapping a skipped reply during the first scroll can move the text by
+   several lines. Once the chat has painted, lay out the last two batches at their real height.
+   Count messages only, so day headings and the loading marker never displace a reply. */
+@media (max-width: 760px) {
+  .channel__messages[data-tail-ready] > .ac-msg:nth-last-child(-n + 12 of .ac-msg) {
+    content-visibility: visible;
+  }
 }
 .channel__messages {
   padding-top: 28px;
