@@ -16524,7 +16524,7 @@
     "title": "IP fisso brasiliano",
     "lead": "Gli agenti aprono i siti da un indirizzo residenziale in Brasile quando nessun computer presta la sua connessione.",
     "on": "Usa un IP fisso brasiliano",
-    "price": "R$ 5/mese, pagato con i crediti.",
+    "price": "R$ {{amount}}/mese ({{credits}} crediti).",
     "buy": "Compra crediti",
     "retry": "Riprova",
     "state": {

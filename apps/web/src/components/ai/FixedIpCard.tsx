@@ -1,5 +1,5 @@
 import type { FixedIp } from "@dougbot/client";
-import { useFixedIp, useSetFixedIp } from "@dougbot/client";
+import { fixedIpPrice, useFixedIp, useSetFixedIp } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { Button, Card, CardFooter, CardHeader, List, Switch } from "@dougbot/ui";
 import type { TFunction } from "i18next";
@@ -12,17 +12,18 @@ import { useToast } from "@/lib/toast";
 
 /**
  * Configurações › Uso: the fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md), a residential address the agents' web
- * traffic leaves through when nobody's computer lends its internet, R$ 5 a month in credits. Its switch and what the
+ * traffic leaves through when nobody's computer lends its internet, paid monthly in credits. Its switch and what the
  * wallet said; nothing where the server has none.
  */
 export function FixedIpCard() {
   const { t, i18n } = useTranslation();
   const { org } = useOrg();
   const fixed = useFixedIp(org.id);
-  const set = useSetFixedIp(org.id);
+  const set = useSetFixedIp(org.id, fixed.data?.monthlyCredits);
   const toast = useToast();
   const id = useId();
   const view = fixed.data;
+  const price = fixedIpPrice(view?.monthlyCredits, i18n.language);
   if (!view?.available) return null;
   const change = (on: boolean) => set.mutate(on, { onError: (e) => toast.show(errorText(t, e)) });
   const stuck = view.on && view.status !== "on";
@@ -37,7 +38,7 @@ export function FixedIpCard() {
           control={
             <Switch
               checked={view.on}
-              disabled={!view.editable || set.isPending}
+              disabled={!view.editable || set.isPending || (!view.on && !price)}
               onCheckedChange={change}
               aria-label={t("fixedIp.on")}
             />
@@ -45,11 +46,11 @@ export function FixedIpCard() {
         />
       </List>
       <CardFooter>
-        {t("fixedIp.price")} <CreditsLink>{t("fixedIp.buy")}</CreditsLink>
+        {price ? t("fixedIp.price", price) : t("fixedIp.unavailable")} <CreditsLink>{t("fixedIp.buy")}</CreditsLink>
         {stuck && view.editable && (
           <>
             {" · "}
-            <Button variant="link" loading={set.isPending} onClick={() => change(true)}>
+            <Button variant="link" disabled={!price} loading={set.isPending} onClick={() => change(true)}>
               {t("fixedIp.retry")}
             </Button>
           </>

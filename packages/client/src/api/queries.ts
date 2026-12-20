@@ -514,11 +514,12 @@ export const useFixedIp = (orgId: string, enabled = true) => {
   });
 };
 /** Turns the fixed IP on (the wallet charges the first month) or off (`configure`). */
-export const useSetFixedIp = (orgId: string) => {
+export const useSetFixedIp = (orgId: string, monthlyCredits?: number | null) => {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (on: boolean): Promise<FixedIp> => api.fixedIp.set(orgId, on),
+    mutationFn: (on: boolean): Promise<FixedIp> => api.fixedIp.set(orgId, on, monthlyCredits ?? undefined),
+    onError: () => qc.invalidateQueries({ queryKey: keys.fixedIp(orgId) }),
     onSuccess: (view) => {
       qc.setQueryData(keys.fixedIp(orgId), view);
       // The first month came out of the credits.

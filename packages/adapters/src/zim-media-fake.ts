@@ -69,8 +69,9 @@ export function createFakeZimMediaProxy(
       step("get", orgId);
       return view(orgId);
     },
-    async on(orgId) {
+    async on(orgId, quote) {
       step("on", orgId);
+      if ((quote ?? 500) !== monthlyCredits) throw new ZimMediaError("Price changed", 412, "price_changed");
       if (state.has(orgId)) return view(orgId);
       const balance = credits.get(orgId) ?? options.credits ?? 1000;
       if (balance < monthlyCredits) throw new ZimMediaError("Sem créditos", 402, "no_credit", monthlyCredits, balance);

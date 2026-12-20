@@ -16046,7 +16046,7 @@
     "title": "Vast Braziliaans IP",
     "lead": "Agenten openen sites vanaf een woonadres in Brazilië als niemands computer zijn internet uitleent.",
     "on": "Vast Braziliaans IP gebruiken",
-    "price": "R$ 5/maand, betaald met credits.",
+    "price": "R$ {{amount}}/maand ({{credits}} credits).",
     "buy": "Credits kopen",
     "retry": "Opnieuw proberen",
     "state": {

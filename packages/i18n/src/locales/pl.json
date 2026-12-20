@@ -17025,7 +17025,7 @@
     "title": "Stałe brazylijskie IP",
     "lead": "Agenci otwierają strony z domowego adresu w Brazylii, gdy żaden komputer nie użycza swojego internetu.",
     "on": "Używaj stałego brazylijskiego IP",
-    "price": "R$ 5/miesiąc, płatne kredytami.",
+    "price": "R$ {{amount}}/miesiąc ({{credits}} kredytów).",
     "buy": "Kup kredyty",
     "retry": "Spróbuj ponownie",
     "state": {

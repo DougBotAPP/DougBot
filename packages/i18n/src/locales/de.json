@@ -15953,7 +15953,7 @@
     "title": "Feste brasilianische IP",
     "lead": "Agenten öffnen Websites von einer Privatadresse in Brasilien, wenn kein Computer einer Person sein Internet leiht.",
     "on": "Feste brasilianische IP nutzen",
-    "price": "R$ 5/Monat, mit Credits bezahlt.",
+    "price": "R$ {{amount}}/Monat ({{credits}} Credits).",
     "buy": "Credits kaufen",
     "retry": "Erneut versuchen",
     "state": {

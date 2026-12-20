@@ -1830,8 +1830,11 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
     },
     fixedIp: {
       get: (orgId) => request<FixedIp>(`${org(orgId)}/fixed-ip`),
-      set: (orgId, on) =>
-        request<FixedIp>(`${org(orgId)}/fixed-ip`, on ? { method: "PUT", json: {} } : { method: "DELETE" }),
+      set: (orgId, on, monthlyCredits) =>
+        request<FixedIp>(
+          `${org(orgId)}/fixed-ip`,
+          on ? { method: "PUT", json: { monthlyCredits } } : { method: "DELETE" },
+        ),
     },
     houseAi: {
       get: (orgId) => request<HouseAi>(`${org(orgId)}/house-ai`),

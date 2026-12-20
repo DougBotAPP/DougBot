@@ -12971,7 +12971,7 @@ export const enRest = {
     title: "Fixed Brazilian IP",
     lead: "Agents open websites from a residential address in Brazil when nobody's computer lends its internet.",
     on: "Use a fixed Brazilian IP",
-    price: "R$ 5/month, paid with credits.",
+    price: "R$ {{amount}}/month ({{credits}} credits).",
     buy: "Buy credits",
     retry: "Try again",
     state: {

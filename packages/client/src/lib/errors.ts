@@ -61,6 +61,7 @@ const KNOWN = {
   "live_voice.no_gemini_key": "liveVoice.errors.noGeminiKey",
   "live_voice.gemini_app": "liveVoice.errors.geminiApp",
   "house_ai.unavailable": "houseAi.unavailable",
+  "fixed_ip.price_changed": "fixedIp.unavailable",
   "fixed_ip.unavailable": "fixedIp.unavailable",
   "live_voice.bad_limit": "liveVoice.errors.badLimit",
   "live_voice.agent_forbidden": "liveVoice.errors.agentForbidden",
