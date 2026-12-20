@@ -10,6 +10,7 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { promisify } from "node:util";
+import type { HoldControl } from "../shared/pointer-shortcut";
 import { api } from "./api";
 import { isLinux, isMac, isWindows } from "./paths";
 
@@ -409,6 +410,25 @@ async function hitTestWindows(x: number, y: number, ownPid: number, scaleFactor 
 }
 
 const requireModule = createRequire(import.meta.url);
+
+const virtualKeys: Record<HoldControl["key"], number> = {
+  RightAlt: 0xa5,
+  Mouse4: 5,
+  Mouse5: 6,
+  F6: 117,
+  F7: 118,
+  F8: 119,
+  F9: 120,
+  F10: 121,
+  F11: 122,
+  F12: 123,
+};
+export function windowsHoldDown(read: KeyState, key: HoldControl["key"]) {
+  // AltGr also presses Control. A modified function key belongs to the foreground app.
+  if (key === "RightAlt" ? !rightAltDown(read) : (read(virtualKeys[key]) & 0x8000) === 0) return false;
+  const modifiers = key === "RightAlt" ? [0x11] : [0x10, 0x11, 0x12, 0x5b, 0x5c];
+  return !modifiers.some((vk) => (read(vk) & 0x8000) !== 0);
+}
 type KeyState = (virtualKey: number) => number;
 let getKeyState: KeyState | null | undefined;
 
@@ -416,7 +436,7 @@ export function rightAltDown(readKey: KeyState): boolean {
   return (readKey(0xa5) & 0x8000) !== 0;
 }
 
-export function windowsRightAltPressed(): boolean {
+export function windowsTriggerPressed(key: HoldControl["key"]): boolean {
   if (!isWindows()) return false;
   if (getKeyState === undefined) {
     try {
@@ -426,20 +446,20 @@ export function windowsRightAltPressed(): boolean {
       getKeyState = null;
     }
   }
-  return getKeyState !== null && rightAltDown(getKeyState);
+  return getKeyState !== null && windowsHoldDown(getKeyState, key);
 }
 
 /**
  * Cross-platform hold-to-point modifier check:
  * - macOS: Right Option (`kVK_RightOption = 61`) via `CGEventSourceKeyState`.
- * - Windows: Right Alt (`VK_RMENU = 0xA5`) via `GetAsyncKeyState`.
+ * - Windows: the selected trigger via `GetAsyncKeyState`.
  */
-export async function isHoldTriggerPressed(): Promise<boolean> {
+export async function isHoldTriggerPressed(key: HoldControl["key"] = "RightAlt"): Promise<boolean> {
   if (isMac()) {
     const mac = await import("./mac-native");
     return mac.rightOptionPressed();
   }
-  if (isWindows()) return windowsRightAltPressed();
+  if (isWindows()) return windowsTriggerPressed(key);
   return false;
 }
 

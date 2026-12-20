@@ -111,6 +111,31 @@ describe("Preferences: shortcut for pointing at the screen", () => {
     }
   };
 
+  test("Windows lets a person configure a trigger without silently opting in", () =>
+    pane(
+      "selfhost",
+      <PointerShortcutRow />,
+      ready,
+      async (root, host) => {
+        const toggle = root.querySelector<HTMLButtonElement>("#pointer-trigger-toggle");
+        expect(toggle).toBeTruthy();
+        expect(root.querySelector("#pointer-trigger-key")?.textContent).toContain("Right Alt");
+        expect(root.querySelector("#pointer-trigger-delay")?.textContent).toContain("140 ms");
+        await act(async () => toggle?.click());
+        expect((await host.pointerShortcuts()).holdControl?.toggle).toBe(true);
+        expect((await host.pointerShortcuts()).holdToPoint).toBe(false);
+        await act(async () => root.querySelector<HTMLButtonElement>("#pointer-hold")?.click());
+        const settings = await host.pointerShortcuts();
+        expect(settings.holdToPoint).toBe(true);
+        expect(settings.holdControl?.toggle).toBe(true);
+      },
+      {
+        host: (host) => {
+          Object.assign(host, { platform: "windows" });
+        },
+      },
+    ));
+
   test("Option + R is tested by the global callback, not by typing the symbol, before and after saving", () =>
     pane("selfhost", <PointerShortcutRow />, ready, async (root, host) => {
       let nativePress: ((accelerator: string) => void) | undefined;

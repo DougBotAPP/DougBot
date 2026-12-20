@@ -12,7 +12,13 @@
 import { execFile } from "node:child_process";
 import { join } from "node:path";
 import type { BrowserWindow } from "electron";
-import type { PointerShortcutKind, PointerShortcutUpdate } from "../shared/pointer-shortcut";
+import {
+  defaultHold,
+  type HoldControl,
+  type PointerShortcutKind,
+  type PointerShortcutUpdate,
+  parseHold,
+} from "../shared/pointer-shortcut";
 import { api } from "./api";
 import { goodId } from "./ids";
 import { register } from "./ipc";
@@ -110,7 +116,7 @@ let selectionLocked = false;
 let setupPending = false;
 
 /** Minimum hold duration (ms) before Right Option / Right Alt activates Point Mode, avoiding accidental AltGr taps. */
-export const HOLD_ACTIVATE_MS = 140;
+export const HOLD_ACTIVATE_MS = defaultHold.delay;
 
 export const window = (): BrowserWindow | null => (win && !win.isDestroyed() ? win : null);
 export const isVisible = (): boolean => window()?.isVisible() === true;
@@ -378,13 +384,17 @@ export function stepHoldState(
   pressed: boolean,
   now: number,
   state: { downSince: number | null; visible: boolean; openedByHold: boolean; locked: boolean },
+  control: HoldControl = defaultHold,
 ): "open" | "hide" | null {
   if (pressed) {
     if (state.downSince === null) return null;
-    if (!state.visible && now - state.downSince >= HOLD_ACTIVATE_MS) return "open";
+    if (now - state.downSince < control.delay) return null;
+    if (control.toggle && state.locked) return null;
+    if (!state.visible) return "open";
+    if (control.toggle) return "hide";
     return null;
   }
-  if (state.visible && state.openedByHold && !state.locked) return "hide";
+  if (!control.toggle && state.visible && state.openedByHold && !state.locked) return "hide";
   return null;
 }
 
@@ -394,7 +404,8 @@ function startHoldWatcher(): void {
   holdTimer = setInterval(() => {
     if (holdPollInFlight) return;
     holdPollInFlight = true;
-    void isHoldTriggerPressed()
+    const control = process.platform === "win32" ? (shortcuts.settings.holdControl ?? defaultHold) : defaultHold;
+    void isHoldTriggerPressed(control.key)
       .then(async (pressed) => {
         if (holdTimer === null) return;
         if (!pressed) waitForRelease = false;
@@ -409,13 +420,19 @@ function startHoldWatcher(): void {
         } else {
           holdDownSince = null;
         }
-        const action = stepHoldState(pressed, now, {
-          downSince: holdDownSince,
-          visible: isVisible(),
-          openedByHold,
-          locked: selectionLocked,
-        });
-        if (action === "open") await open("pointing", true);
+        const action = stepHoldState(
+          pressed,
+          now,
+          {
+            downSince: holdDownSince,
+            visible: isVisible(),
+            openedByHold,
+            locked: selectionLocked,
+          },
+          control,
+        );
+        if (control.toggle && action) waitForRelease = true;
+        if (action === "open") await open("pointing", !control.toggle);
         else if (action === "hide") hide();
       })
       .catch(() => {})
@@ -829,6 +846,10 @@ export function setShortcuts(update: PointerShortcutUpdate) {
   const wasOn = shortcutsEnabled();
   const settings = shortcuts.save(update);
   if (settings.on && !wasOn) prepareScreenHitWorker();
+  if (update.holdControl !== undefined) {
+    holdDownSince = null;
+    waitForRelease = true;
+  }
   if (settings.on && settings.holdToPoint) startHoldWatcher();
   else stopHoldWatcher();
   if (!settings.on) {
@@ -957,6 +978,11 @@ export function registerCommands(openMainUrl: (url: URL) => Promise<void>): void
       }
       if (args.accelerator !== undefined) update.accelerator = args.accelerator as string;
       if (args.quickAccelerator !== undefined) update.quickAccelerator = args.quickAccelerator as string;
+      if (args.holdControl !== undefined) {
+        const control = parseHold(args.holdControl);
+        if (process.platform !== "win32" || !control) throw "invalid_shortcut";
+        update.holdControl = control;
+      }
       if (args.holdToPoint !== undefined) {
         if (typeof args.holdToPoint !== "boolean") throw "invalid_shortcut";
         update.holdToPoint = args.holdToPoint;
