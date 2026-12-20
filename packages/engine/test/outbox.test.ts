@@ -1048,7 +1048,7 @@ test("the pointer preference cannot accelerate a retry or alter the measured que
       attempts: 1,
       nextAttemptAt: new Date(now.getTime() - 150),
     },
-    { orgId, kind, payload: { name: "new", pointResume: true }, nextAttemptAt: new Date(now.getTime() - 10) },
+    { orgId, kind, payload: { name: "new", pointLookup: true }, nextAttemptAt: new Date(now.getTime() - 10) },
   ]);
   const waits: number[] = [];
   const claim = async () =>

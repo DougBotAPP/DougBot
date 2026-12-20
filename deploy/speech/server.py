@@ -90,7 +90,7 @@ class Models:
     """Parakeet and the language guess, loaded once for every worker, on one pool of `threads` ONNX Runtime threads: a
     recording alone gets them all, recordings at once share them."""
 
-    def __init__(self, threads):
+    def __init__(self, threads, point_only=False):
         # Match the container when running directly. NumPy reads these on first
         # import and otherwise competes with the ONNX pool for every short clip.
         os.environ.setdefault("OPENBLAS_NUM_THREADS", "1")
@@ -111,6 +111,9 @@ class Models:
         self.parakeet = onnx_asr.load_model(
             "nemo-parakeet-tdt-0.6b-v3", f"{MODELS}/parakeet", quantization="int8", sess_options=options, providers=cpu
         )
+        if point_only:
+            self.words(np.zeros(2 * RATE, np.float32))
+            return
         self.features = WhisperPreprocessorNumpy("whisper80")
         self.encoder = rt.InferenceSession(f"{MODELS}/whisper/encoder_model.onnx", options, providers=cpu)
         self.short_encoder = rt.InferenceSession(f"{MODELS}/whisper/encoder_model_int8.onnx", options, providers=cpu)
@@ -183,7 +186,8 @@ def failure(status, code, message):
 
 
 class Speech:
-    def __init__(self, models, gate, language_min, key=""):
+    def __init__(self, models, gate, language_min, key="", *, point_only=False):
+        self.point_only = point_only
         self.models = models
         self.gate = gate
         self.language_min = language_min
@@ -275,6 +279,8 @@ class Handler(BaseHTTPRequestHandler):
         speech = self.server.speech
         if self.path not in ("/v1/audio/transcriptions", "/v1/warm", "/v1/audio/point"):
             return self.send(*failure(404, "not_found", "Not found"))
+        if speech.point_only and self.path == "/v1/audio/transcriptions":
+            return self.send(*failure(404, "not_found", "Not found"))
         given = self.headers.get("Authorization", "").encode("latin-1")
         if speech.key and not hmac.compare_digest(given, f"Bearer {speech.key}".encode()):
             return self.send(*failure(401, "invalid_api_key", "Wrong or missing key"))
@@ -311,7 +317,7 @@ def load(speech, threads):
     the same files again, taking the shared machine's CPU each time for nothing."""
     started = time.monotonic()
     try:
-        speech.models = Models(threads)
+        speech.models = Models(threads, point_only=speech.point_only)
     except Exception:
         traceback.print_exc()
         log(event="load_failed")
@@ -322,7 +328,8 @@ def load(speech, threads):
 def main():
     workers = env("SPEECH_WORKERS", 2)
     gate = Gate(workers, env("SPEECH_QUEUE", 4), env("SPEECH_WAIT_SECONDS", 3, float))
-    speech = Speech(None, gate, env("SPEECH_LANGUAGE_MIN", 0.7, float), os.environ.get("SPEECH_API_KEY", ""))
+    speech = Speech(None, gate, env("SPEECH_LANGUAGE_MIN", 0.7, float), os.environ.get("SPEECH_API_KEY", ""),
+                    point_only="--point-only" in sys.argv[1:])
     server = ThreadingHTTPServer(("", 8000), Handler)
     server.speech = speech
     # As PID 1 without an init, Python would ignore SIGTERM.

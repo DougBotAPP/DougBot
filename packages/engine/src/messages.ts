@@ -37,6 +37,7 @@ import {
 } from "./cache";
 import { resolveChannelLead } from "./channel-lead";
 import { postRefusal, requireChannelAccess } from "./channels";
+import { localDesktopCommand } from "./desktop/spoken-control";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import {
   type DecidedBy,
@@ -942,6 +943,20 @@ export async function insertMessageWithRuns(
       : sql`exists (select 1 from ${channels} kc where kc.id = ${input.channelId}::uuid
           and kc.kind ${sql.raw(not ? "not in" : "in")} (${sql.raw(kinds.map((k) => `'${k}'`).join(", "))}))`;
   const kindIs = (...kinds: string[]) => kindCheck(kinds, false);
+  // Give target lookup the same bounded head start as the approved action.
+  // This is a scheduling hint only. The executor still validates the command and permissions.
+  const pointLookup =
+    person &&
+    origin === "app" &&
+    !threadId &&
+    !files &&
+    !media &&
+    !mentions.length &&
+    input.meta?.via === "call" &&
+    input.meta.desktopUtterance === true &&
+    typeof input.meta.liveSessionId === "string" &&
+    typeof input.meta.desktopFocus === "string" &&
+    localDesktopCommand(body, input.meta.desktopFocus);
   const kindIsNot = (...kinds: string[]) => kindCheck(kinds, true);
   const kindMay = (...kinds: string[]) => kind === undefined || kinds.includes(kind);
   const rows = rowsOf<RawMessage>(
@@ -1369,7 +1384,7 @@ export async function insertMessageWithRuns(
       )}
       ), jobs as (
         insert into ${outbox} (id, org_id, kind, payload, dedupe_key, max_attempts)
-        select gen_random_uuid(), ${input.orgId}::uuid, 'agent_run.execute', jsonb_build_object('runId', r.id),
+        select gen_random_uuid(), ${input.orgId}::uuid, 'agent_run.execute', jsonb_build_object('runId', r.id)${pointLookup ? sql` || case when ${kindIs("dm")} then '{"pointLookup":true}'::jsonb else '{}'::jsonb end` : sql``},
           'agent_run.execute:' || r.id, 4 from runs r
         union all
         select gen_random_uuid(), ${input.orgId}::uuid, 'agent_run.execute', jsonb_build_object('runId', a.run_id),

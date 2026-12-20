@@ -128,6 +128,17 @@ class Point(Server):
                 return error.code, json.loads(error.read())
 
     @unittest.skipIf(np is None, "needs numpy")
+    def test_point_only_rejects_long_recordings_and_keeps_its_slot(self):
+        self.start(Fake(), workers=1, key="key")
+        self.speech.point_only = True
+        self.assertEqual(self.transcribe(key="key")[0], 404)
+        self.assertEqual(self.call("/health", method="GET")[0], 200)
+        audio = np.array([3, 6, 9] * 8000, dtype="<i2").tobytes()
+        self.assertEqual(self.point(audio, "wrong")[0], 401)
+        self.assertEqual(self.point(audio)[0], 200)
+        self.assertEqual(self.models.guessed, 0)
+
+    @unittest.skipIf(np is None, "needs numpy")
     def test_short_pcm_is_authenticated_resampled_and_never_queued(self):
         self.start(Fake(), workers=1, key="key")
         audio = np.array([3, 6, 9] * 8000, dtype="<i2").tobytes()

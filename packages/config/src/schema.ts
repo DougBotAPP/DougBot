@@ -1389,8 +1389,21 @@ export const envVars = {
       .transform((on) => (on ? "on" : "off") as "on" | "off")
       .default("off"),
     description:
-      "Enable short microphone clips from pinned Portuguese and English Qwen Pointer calls on your own Parakeet service at LOCAL_SPEECH_URL/audio/point. Local transcripts can request pointing, navigation clicks, scrolling and opening supported apps through the normal approval flow. Requires the bundled speech service.",
+      "Enable short microphone clips from pinned Portuguese and English Qwen Pointer calls on your own Parakeet service at LOCAL_SPEECH_POINTER_URL or LOCAL_SPEECH_URL. Local transcripts can request pointing, navigation clicks, scrolling and opening supported apps through the normal approval flow. Requires the bundled speech service.",
     section: "Chat",
+  },
+  LOCAL_SPEECH_POINTER_URL: {
+    schema: z.url().optional(),
+    description:
+      "Dedicated Parakeet endpoint for pinned voice commands when LOCAL_SPEECH_POINTER is on. The speech-pointer Compose profile runs it separately from dictation and voice notes. Leave unset to share LOCAL_SPEECH_URL.",
+    section: "Chat",
+    example: "http://speech-pointer:8000/v1",
+  },
+  LOCAL_SPEECH_POINTER_API_KEY: {
+    schema: z.string().optional(),
+    description: "Bearer key for the dedicated Pointer service. The dictation key is never forwarded to this endpoint.",
+    section: "Chat",
+    secret: true,
   },
   LOCAL_SPEECH_WARM: {
     schema: z

@@ -274,7 +274,7 @@ case "$*" in
 "run --rm --network none --entrypoint cat dougbot:current "*) cat "$state/team" 2>/dev/null ;;
 "build "*" -") cat >"$state/dockerfile" && tag dougbot:next sha256:versioned ;;
 "build "*" deploy/speech") [[ ! -f $state/speech-fails ]] && echo "\${4#*=}" >"$state/speech-label" ;;
-"compose up --detach speech") [[ ! -f $state/speech-down ]] ;;
+"compose up --detach speech"*) [[ ! -f $state/speech-down ]] ;;
 "compose up --detach --wait "*) [[ ! -f $state/unhealthy ]] ;;
 "build "*) { [[ ! -f .source-offer/commit.tar ]] || git get-tar-commit-id <.source-offer/commit.tar >"$state/exported"; } && tag dougbot:next sha256:new ;;
 "tag "*) tag "$3" "$(id_of "$2" || echo "$2")" ;;
@@ -452,6 +452,16 @@ esac
       expect({ code: run.code }).toEqual({ code: 0 });
       expect(run.out).toContain(said);
       expect(run.out).toContain("is live");
+    }
+
+    for (const services of ["speech-pointer", "speech speech-pointer"]) {
+      const dedicated = withSpeech();
+      writeFileSync(join(dedicated.state, "services"), `postgres\ndougbot\n${services.split(" ").join("\n")}\n`);
+      const result = dedicated.deploy([commits.second]);
+      expect(result.code).toBe(0);
+      expect(result.calls).toContain("docker compose up --detach --wait --wait-timeout 150 postgres dougbot");
+      expect(result.calls).toContain(`docker compose up --detach ${services}`);
+      expect(result.calls.filter((call) => call === build)).toHaveLength(1);
     }
 
     // An app that doesn't get healthy goes back without speech, which is neither built nor started.

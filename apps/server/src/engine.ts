@@ -1605,6 +1605,10 @@ export function buildEngine(o: EngineOptions) {
           }
         : null;
   // Live voice (ADR 9003): sessions opened with each workspace's own key; turns judged by its small model.
+  const pointerUrl = config.LOCAL_SPEECH_POINTER_URL ?? config.LOCAL_SPEECH_URL;
+  const pointerKey = config.LOCAL_SPEECH_POINTER_URL
+    ? config.LOCAL_SPEECH_POINTER_API_KEY
+    : config.LOCAL_SPEECH_API_KEY;
   const liveVoice: LiveVoiceDeps = {
     db,
     pubsub: adapters.pubsub,
@@ -1615,8 +1619,8 @@ export function buildEngine(o: EngineOptions) {
     // through DougBot's wallet relay where it lists it (docs/adr/doug-0135-doug-wallet.md §8.2).
     house: houseVoice,
     recognizePoint:
-      config.LOCAL_SPEECH_POINTER === "on" && config.LOCAL_SPEECH_URL
-        ? createPointRecognizer(config.LOCAL_SPEECH_URL, config.LOCAL_SPEECH_API_KEY, o.speechFetch)
+      config.LOCAL_SPEECH_POINTER === "on" && pointerUrl
+        ? createPointRecognizer(pointerUrl, pointerKey, o.speechFetch)
         : undefined,
     // Gemini Live (docs/adr/doug-0157-gemini-live-voice.md): on every server, with each workspace's Gemini key, and the
     // server's own `LIVE_VOICE_GEMINI_KEY` for workspaces without one.

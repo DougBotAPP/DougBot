@@ -137,7 +137,9 @@ test("a server of one's own that asked for it hears when someone is about to rec
 });
 
 test("installing the local dictation server alone does not opt Pointer audio in", async () => {
-  t = await createTestServer({ env: { LOCAL_SPEECH_URL: "http://speech.test/v1" } });
+  t = await createTestServer({
+    env: { LOCAL_SPEECH_URL: "http://speech.test/v1", LOCAL_SPEECH_POINTER_URL: "http://pointer.test/v1" },
+  });
   expect(t.engine.liveVoice.recognizePoint).toBeUndefined();
 });
 
@@ -166,6 +168,29 @@ test("the Pointer opt-in uses the installation's dedicated recognizer for the ca
   expect(result).toBe("Aponte para Salvar.");
   expect(calls).toEqual(["http://speech.test/v1/audio/point"]);
 });
+
+for (const dedicatedKey of [undefined, "pointer-secret"]) {
+  test(`Pointer isolates the dictation pool and its credentials (dedicated key: ${!!dedicatedKey})`, async () => {
+    const calls: [string, string | null][] = [];
+    t = await createTestServer({
+      env: {
+        LOCAL_SPEECH_URL: "http://speech.test/v1",
+        LOCAL_SPEECH_API_KEY: "dictation-secret",
+        LOCAL_SPEECH_POINTER: "on",
+        LOCAL_SPEECH_POINTER_URL: "http://pointer.test/v1",
+        ...(dedicatedKey ? { LOCAL_SPEECH_POINTER_API_KEY: dedicatedKey } : {}),
+      },
+      speechFetch: (async (url: string | URL | Request, init?: RequestInit) => {
+        calls.push([String(url), new Headers(init?.headers).get("authorization")]);
+        return new Response(null, { status: 503 });
+      }) as unknown as typeof fetch,
+    });
+    expect(await t.engine.liveVoice.recognizePoint?.("org", new Uint8Array(960), new AbortController().signal)).toBe(
+      "",
+    );
+    expect(calls).toEqual([["http://pointer.test/v1/audio/point", dedicatedKey ? "Bearer pointer-secret" : null]]);
+  });
+}
 
 test("with no engine there is no voice", async () => {
   const { owner, orgId } = await start({});

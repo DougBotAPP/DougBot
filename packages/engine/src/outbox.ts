@@ -286,12 +286,12 @@ function claimWhere(db: Database, options: ClaimOptions, now: Date, filter: SQL,
   // ponytail: every due job of the lane is read and sorted by workspace (the claim read them all before turns too: the
   // due condition's two states can't come in order from the partial indexes); about 60 ms for 100,000 on PGlite. Past
   // backlogs like that, an index on (workspace, due) and a lateral per workspace.
-  // A verified, time-sensitive pointer resume can pass one speech pause's worth of
+  // A pinned control lookup or verified pointer resume can pass one speech pause's worth of
   // new work in its own workspace. Real due times still drive eligibility, timing
   // and ties between workspaces. Retries and expired leases get no preference.
   const rankAt = foreground
     ? sql`case when ${outbox.kind} = 'agent_run.execute' and ${outbox.attempts} = 0
-        and ${outbox.payload}->'pointResume' = 'true'::jsonb
+        and (${outbox.payload}->'pointResume' = 'true'::jsonb or ${outbox.payload}->'pointLookup' = 'true'::jsonb)
         then ${outbox.nextAttemptAt} - interval '360 milliseconds' else ${outbox.nextAttemptAt} end`
     : sql`${outbox.nextAttemptAt}`;
   const room = limit * 2 + 64;

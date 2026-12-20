@@ -649,6 +649,11 @@ test("on-demand voice points load the granted desktop group even if the judge wo
       commands: apps.runs().map((r) => r.command),
     }).toEqual({ status: "waiting_approval", models: 0, judges: [], commands: ["snapshot"] });
     if (!run) throw new Error("Missing voice run");
+    const [lookup] = await f.db
+      .select()
+      .from(schema.outbox)
+      .where(eq(schema.outbox.dedupeKey, `agent_run.execute:${run.id}`));
+    expect(lookup?.payload).toEqual({ runId: run.id, pointLookup: true });
     const [card] = await f.db.select().from(schema.approvals).where(eq(schema.approvals.runId, run.id));
     expect(card?.params).toEqual({ do: "point", ref: "@s1abc:e1", personalMachineId: apps.machineId });
     if (!card) throw new Error("Missing voice approval");
