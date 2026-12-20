@@ -56,7 +56,9 @@ final class TestForm: NSObject {
 
     // A CoreGraphics warp need not deliver mouseEntered. Observe the actual system
     // cursor independently and record only transitions into a control's screen rect.
-    private var last = NSEvent.mouseLocation
+    // A preceding fixture can leave the cursor over this window before it appears.
+    // Record its initial control so the first hover must target a different one.
+    private var last: NSPoint?
     @objc func sampleCursor(_ timer: Timer) {
         guard let window = content.window else { return }
         let point = NSEvent.mouseLocation
@@ -167,7 +169,8 @@ DispatchQueue.main.async {
     } else {
         app.activate(ignoringOtherApps: true)
     }
-    _ = Timer.scheduledTimer(timeInterval: 0.008, target: form, selector: #selector(TestForm.sampleCursor(_:)),
+    let cursorTimer = Timer.scheduledTimer(timeInterval: 0.008, target: form, selector: #selector(TestForm.sampleCursor(_:)),
                          userInfo: nil, repeats: true)
+    cursorTimer.fire()
 }
 app.run()

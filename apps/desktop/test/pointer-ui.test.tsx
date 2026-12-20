@@ -921,7 +921,7 @@ describe("Pointer overlay", () => {
         | undefined;
       try {
         await overlay(
-          async ({ get, key, select, click, input }) => {
+          async ({ get, key, select, click, input, host, type, container }) => {
             if (exit === "button") {
               await select();
               expect(input().value).toBe("");
@@ -929,9 +929,44 @@ describe("Pointer overlay", () => {
               await until(() => document.querySelector(".pt-automatic button"));
             }
             expect(targetRequests).toEqual(exit === "button" ? [false] : [false, true]);
+            expect(get(".pt-dock .pt-live__lines").textContent).toBe("Compare");
+            expect(
+              container.querySelector(".pt-live__caption, .pt-live__focus, .pt-live [aria-label=Apontar]"),
+            ).toBeNull();
+            expect(get(".pt-live__face").getAttribute("aria-description")).toContain("setas");
+            await act(async () => emit?.({ type: "session.input_transcript.delta", delta: " os arquivos" }));
+            expect(get(".pt-dock .pt-live__lines").textContent).toBe("Compare os arquivos");
             if (exit === "unpinned") {
               expect(apps).toEqual([""]);
               expect(get(".pt-automatic button").textContent).toBe("Parar automático");
+              await click("Desligar microfone");
+              expect(track.enabled).toBe(false);
+              expect(get(".pt-automatic button").getAttribute("aria-label")).toBe("Encerrar chamada");
+              await click("Ligar microfone");
+              const open = spyOn(host, "pointerOpenSite").mockResolvedValueOnce(false).mockResolvedValueOnce(true);
+              const remote = spyOn(host, "pointerLiveCommand");
+              await click("Comando rápido");
+              expect(track.enabled).toBe(false);
+              expect(get(".pt-command header bdi").textContent).toBe("Mac");
+              expect(container.textContent).not.toContain("@mac-desktop");
+              await type("Clique no botão");
+              await click("Preparar");
+              expect(get(".pt-command [role=alert]").textContent).toContain("Qual botão?");
+              expect(open).not.toHaveBeenCalled();
+              await type("Abra o Safari");
+              await key("Enter", {}, input());
+              expect(input().value).toBe("Abra o Safari");
+              expect(open).toHaveBeenCalledWith("Abra o Safari", { sessionId: "voice", app: "@mac-desktop" });
+              await type("Abra o YouTube");
+              await click("Preparar");
+              expect(open).toHaveBeenCalledTimes(2);
+              expect(remote).not.toHaveBeenCalled();
+              expect(track.enabled).toBe(true);
+              await click("Comando rápido");
+              await type("Veja os horários livres amanhã");
+              await key("Enter", {}, input());
+              expect(remote).toHaveBeenCalledTimes(1);
+              expect(track.enabled).toBe(true);
               await key("Escape");
               expect(stops).toBe(1);
               return;

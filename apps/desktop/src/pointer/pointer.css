@@ -2129,3 +2129,51 @@ body:has(.pt-root[data-capturing]) {
 .pt-automatic .ac-btn {
   flex-shrink: 0;
 }
+
+.pt-panel[data-live]:has(.pt-live[data-automatic]) {
+  width: min(384px, calc(100vw - var(--space-6)));
+}
+.pt-live[data-automatic] .pt-console {
+  width: 100%;
+}
+.pt-live[data-automatic] .pt-dock {
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-2) var(--space-2) 0;
+}
+.pt-live[data-automatic] .pt-live__status {
+  max-width: none;
+  padding: 0;
+}
+.pt-live[data-automatic] .pt-live__status::before {
+  display: none;
+}
+.pt-live[data-automatic] .pt-live__words {
+  font: 500 12px / 1.3 var(--font-sans);
+  color: #b6c4bd;
+}
+.pt-live[data-automatic] .pt-live__status .pt-live__lines {
+  width: 100%;
+  max-height: 2lh;
+  font: 550 var(--control-fs-md) / 1.3 var(--font-sans);
+}
+.pt-live__status .pt-live__lines[data-speaker="agent"] {
+  color: var(--pt-mint);
+}
+.pt-dock .pt-automatic {
+  padding: 0;
+}
+.pt-live[data-automatic] .pt-dock .ac-btn {
+  flex: none;
+}
+.pt-live__face:focus-visible {
+  outline: 2px solid var(--pt-lime);
+  outline-offset: -2px;
+}
+@media (max-width: 360px) {
+  .pt-live[data-automatic] .pt-dock {
+    gap: var(--space-1);
+  }
+  .pt-live[data-automatic] .pt-live__words bdi {
+    display: none;
+  }
+}

@@ -18,14 +18,21 @@ const sites = new Map([
 ]);
 
 /** One explicit request. Never infer a host from an arbitrary app name or a fragment of a longer task. */
-export function requestedSite(text: string): string | undefined {
+function commandOf(text: string): string | undefined {
   if (text.length > 512 || /[\r\n]/u.test(text)) return;
-  const command = text
+  return text
     .trim()
     .replace(/[.!?]+$/u, "")
     .replace(/^(?:hey |ei )?(?:doug|dougbot)[, ]+/iu, "")
-    .replace(/^(?:por favor|please)[, ]+/iu, "")
-    .replace(/(?:,? +)(?:por favor|please|pra mim|para mim|no navegador|no meu mac|in my browser|on my mac)$/iu, "");
+    .replace(/^(?:por favor|please)[, ]+/iu, "");
+}
+
+export function requestedSite(text: string): string | undefined {
+  const command = commandOf(text)?.replace(
+    /(?:,? +)(?:por favor|please|pra mim|para mim|no navegador|no meu mac|in my browser|on my mac)$/iu,
+    "",
+  );
+  if (!command) return;
   const target =
     /^(?:(?:pode |você pode )?(?:abr[ae]|abrir|acesse|acessa|entre (?:em|no|na)|entra (?:em|no|na)) +(?:o |a )?(?:site (?:d[aoe] )?)?|(?:(?:can|could) you )?(?:open|visit|go to) +(?:the )?(?:website )?)(.+)$/iu.exec(
       command,
@@ -42,4 +49,50 @@ export function requestedSite(text: string): string | undefined {
   const { domain, isIcann } = parse(host);
   if (!domain || !isIcann) return;
   return new URL(`https://${host}${match[2] ?? "/"}`).href;
+}
+
+// Only these installed bundles can reach the native launcher. No path or argument comes from the transcript.
+const macApps = new Map<string, string>([
+  ["mail", "/System/Applications/Mail.app"],
+  ["calendar", "/System/Applications/Calendar.app"],
+  ["calendario", "/System/Applications/Calendar.app"],
+  ["notes", "/System/Applications/Notes.app"],
+  ["notas", "/System/Applications/Notes.app"],
+  ["maps", "/System/Applications/Maps.app"],
+  ["mapas", "/System/Applications/Maps.app"],
+  ["music", "/System/Applications/Music.app"],
+  ["musica", "/System/Applications/Music.app"],
+  ["apple music", "/System/Applications/Music.app"],
+  ["finder", "/System/Library/CoreServices/Finder.app"],
+  ["safari", "/Applications/Safari.app"],
+  ["chrome", "/Applications/Google Chrome.app"],
+  ["google chrome", "/Applications/Google Chrome.app"],
+  ["textedit", "/System/Applications/TextEdit.app"],
+  ["text edit", "/System/Applications/TextEdit.app"],
+  ["editor de texto", "/System/Applications/TextEdit.app"],
+  ["calculator", "/System/Applications/Calculator.app"],
+  ["calculadora", "/System/Applications/Calculator.app"],
+  ["reminders", "/System/Applications/Reminders.app"],
+  ["lembretes", "/System/Applications/Reminders.app"],
+  ["messages", "/System/Applications/Messages.app"],
+  ["mensagens", "/System/Applications/Messages.app"],
+  ["photos", "/System/Applications/Photos.app"],
+  ["fotos", "/System/Applications/Photos.app"],
+]);
+
+export function requestedMacApp(text: string): string | undefined {
+  const command = commandOf(text)
+    ?.replace(/,? +(?:por favor|please|pra mim|para mim)$/iu, "")
+    .replace(/,? +(?:no (?:meu )?mac|on (?:my )?mac)$/iu, "");
+  if (!command) return;
+  const name =
+    /^(?:(?:(?:você |voce )?pode )?(?:abr[ae]|abrir) +(?:(?:o|a|os|as) )?(?:(?:app|aplicativo) )?|(?:(?:can|could) you )?(?:open|launch) +(?:the )?(?:app )?)(.+?)$/iu.exec(
+      command,
+    )?.[1];
+  if (!name) return;
+  return macApps.get(name.toLowerCase().normalize("NFD").replace(/\p{M}/gu, "").replace(/ app$/u, ""));
+}
+
+export function requestedMacDestination(text: string): string | undefined {
+  return requestedMacApp(text) ?? requestedSite(text);
 }

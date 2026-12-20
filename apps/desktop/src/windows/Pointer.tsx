@@ -1,4 +1,4 @@
-import { requestedSite } from "@dougbot/adapters/requested-site";
+import { requestedMacDestination } from "@dougbot/adapters/requested-site";
 import { navigationButton } from "@dougbot/adapters/voice-navigation";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { Button, Icon, type IconName, matchesWords, SearchSelect, Spinner, Tip } from "@dougbot/ui";
@@ -291,6 +291,10 @@ function PointerSession({
       review.clear();
       setPins([]);
       setLaunch({ call, app: (selected.controlApp ?? selected.app ?? "").trim() });
+      return;
+    }
+    if (host.platform === "mac" && mode === "quick") {
+      setLaunch({ call, app: "" });
       return;
     }
     void host
@@ -613,13 +617,13 @@ function PointerSession({
   const submit = async (prompt = draft) => {
     const text = prompt.trim();
     if (!text || busy || !destination || !current || Array.from(text).length > MAX_LENGTH) return;
-    if (host.platform === "mac" && !pins.length && !chat && requestedSite(text)) {
+    if (host.platform === "mac" && !pins.length && !chat && requestedMacDestination(text)) {
       setSending(true);
       setError(null);
       try {
         if (await host.pointerOpenSite(text)) setDraft("");
       } catch {
-        setError(pt ? "Não consegui abrir o site." : "Couldn’t open the website.");
+        setError(pt ? "Não consegui abrir no Mac." : "Couldn’t open on this Mac.");
       } finally {
         setSending(false);
       }

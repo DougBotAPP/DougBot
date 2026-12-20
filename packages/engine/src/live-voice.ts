@@ -1,5 +1,5 @@
 import { channelTopic, type KeyWrapper, MAX_NOTIFY_BYTES, type PubSub, type ZimMedia } from "@dougbot/adapters";
-import { MAC_DESKTOP, requestedSite } from "@dougbot/adapters/requested-site";
+import { MAC_DESKTOP, requestedMacDestination } from "@dougbot/adapters/requested-site";
 import { and, asc, type Database, desc, eq, gte, inArray, isNull, lt, or, schema, sql } from "@dougbot/db";
 import { isLiveKind, type LiveKind } from "@dougbot/live";
 import {
@@ -3261,6 +3261,9 @@ export function agentCall(
   let speechRevision = 0;
   let macControlEnabled = false;
   let macControlTurn = -1;
+  // A launch or a task spanning windows makes the initial pin stale.
+  // Never send a subsequent "click it" to that old app.
+  let changedWindow = false;
   let spokenTrigger: string | undefined;
   // What the person said since the last ask, a piece per turn of theirs (`askOf` takes the latest).
   let heard: string[] = [];
@@ -3349,13 +3352,17 @@ export function agentCall(
       !watching.get(sessionId)?.setScreen
     )
       return;
-    if (!local && macControlTurn === turn && house.reviewSite && requestedSite(ask)) {
+    if (!local && macControlTurn === turn && house.reviewSite && requestedMacDestination(ask)) {
       // The final transcript owns this turn even if a tool call is already waiting for it.
       claimedTurn = turn;
       anticipated = { turn, posted: Promise.resolve() };
-      if (macControlEnabled) house.reviewSite(ask, app ?? MAC_DESKTOP);
+      if (macControlEnabled) {
+        changedWindow = true;
+        house.reviewSite(ask, app ?? MAC_DESKTOP);
+      }
       return true;
     }
+    if (macControlTurn === turn && (changedWindow || !macControlEnabled)) return;
     if (!app || !deps.postMessage || !(local ? localDesktopCommand(ask, app) : anticipatedDesktopPoint(ask, app)))
       return;
     claimedTurn = turn;
@@ -3451,7 +3458,7 @@ export function agentCall(
     if (
       house?.pointer &&
       macControlTurn === turn &&
-      (!macControlEnabled || speechRevision !== selectionRevision || requestedSite(ask))
+      (!macControlEnabled || speechRevision !== selectionRevision || requestedMacDestination(ask))
     ) {
       house.desktopSubmitted(delegationId, true);
       return;
@@ -3477,6 +3484,7 @@ export function agentCall(
       house?.pointer &&
       current &&
       spoken === ask &&
+      !(macControlTurn === turn && changedWindow) &&
       speechRevision === selectionRevision &&
       !screen &&
       spokenDesktopCommand(ask, app);
@@ -3485,10 +3493,12 @@ export function agentCall(
       house.desktopSubmitted(delegationId);
       return;
     }
+    const personal = house?.pointer && macControlTurn === turn && macControlEnabled;
+    if (personal) changedWindow = true;
     const posted = await deps.postMessage(brain.userId, brain.orgId, brain.channelId, askThatFits(ask), {
       via: "call",
       liveSessionId: sessionId,
-      ...(house?.pointer && macControlTurn === turn && macControlEnabled ? { personalControl: true } : {}),
+      ...(personal ? { personalControl: true } : {}),
       ...(pinned && pinned === screen ? { screen: pinned } : {}),
     });
     deps.wakeWorkers?.();
@@ -3509,27 +3519,38 @@ export function agentCall(
   const commands = new Map<string, { app: string; text: string; posted: Promise<void> }>();
   return {
     async command(requestId: string, app: string, text: string) {
-      if (!deps.postMessage || !focus || focus !== app || screen) throw new ConflictError("Pin the application first");
+      const personal = !!house?.pointer && macControlEnabled && app === (focus ?? MAC_DESKTOP);
+      if (!deps.postMessage || (!personal && (!focus || focus !== app)) || screen)
+        throw new ConflictError("Pin the application first");
       const previous = commands.get(requestId);
       if (previous) {
         if (previous.app !== app || previous.text !== text) throw new ConflictError("Command already submitted");
         return previous.posted;
       }
       if (commands.size >= 256) throw new ConflictError("Call command limit reached");
-      const action = spokenDesktopCommand(text, app);
-      if (!action || action.app !== app || declinedDesktopAction(text) || ambiguousDesktopAction(text))
+      const action = focus && !(personal && changedWindow) ? spokenDesktopCommand(text, app) : null;
+      const task = personal && (!action || action.app !== app);
+      if (
+        !text.trim() ||
+        text.length > 200 ||
+        (personal && requestedMacDestination(text)) ||
+        (!task && (!action || action.app !== app)) ||
+        declinedDesktopAction(text) ||
+        ambiguousDesktopAction(text)
+      )
         throw new ValidationError("Give one clear point or click command.", "live_voice.invalid_command");
       if (house?.pointer && speechTurn > 0) {
         replacement = { turn: speechTurn, app };
         spokenTrigger = undefined;
       }
+      if (task) changedWindow = true;
       const posted = deps
         .postMessage(brain.userId, brain.orgId, brain.channelId, text, {
           via: "call",
           liveSessionId: sessionId,
-          desktopUtterance: true,
-          desktopRequestId: requestId,
-          desktopFocus: app,
+          ...(task
+            ? { personalControl: true }
+            : { desktopUtterance: true, desktopRequestId: requestId, desktopFocus: app }),
         })
         .then(() => deps.wakeWorkers?.());
       commands.set(requestId, { app, text, posted });
@@ -3561,6 +3582,7 @@ export function agentCall(
     },
     setScreen(next: ScreenRef | null, focusApp?: string) {
       macControlEnabled = false;
+      changedWindow = false;
       spokenTrigger = undefined;
       if (!next && !screen && !focusApp && !focus) return;
       const note = focusApp ? voiceScreenNote({ app: focusApp }) : voiceScreenNote(next);

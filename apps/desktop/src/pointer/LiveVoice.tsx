@@ -1,4 +1,4 @@
-import { MAC_DESKTOP, requestedSite } from "@dougbot/adapters/requested-site";
+import { MAC_DESKTOP, requestedMacDestination } from "@dougbot/adapters/requested-site";
 import { AgentCall, type AgentCallState } from "@dougbot/client/browser/voice/agent-call";
 import { Button, DougFace, DougVoiceHalo, Icon, Spinner } from "@dougbot/ui";
 import {
@@ -50,6 +50,7 @@ export function useLiveVoice(
   const [updating, setUpdating] = useState(false);
   const automatic = useRef<string | undefined>(undefined);
   const armed = useRef(false);
+  const followDesktop = useRef<(call: AgentCall, app: string) => void>(() => {});
   const [autoApp, setAutoApp] = useState<string>();
   const [ready, setReady] = useState<string>();
   const cancel = useCallback(() => {
@@ -123,9 +124,15 @@ export function useLiveVoice(
         )
           return;
         armed.current = false;
-        void host.pointerOpenSite(text, { sessionId: call.sessionId, app }).catch(() => {
-          if (current.current?.call === call) onError(pt ? "Não consegui abrir o site." : "Couldn't open the website.");
-        });
+        void host
+          .pointerOpenSite(text, { sessionId: call.sessionId, app })
+          .then((opened) => {
+            if (opened) followDesktop.current(call, app);
+          })
+          .catch(() => {
+            if (current.current?.call === call)
+              onError(pt ? "Não consegui abrir no Mac." : "Couldn’t open on this Mac.");
+          });
       },
       onSpokenAction: (action) => {
         if (current.current?.call !== call || !automatic.current || call.localMicrophone?.routing) return;
@@ -216,7 +223,20 @@ export function useLiveVoice(
       if (active === current.current) setUpdating(false);
     }
   };
+  useLayoutEffect(() => {
+    followDesktop.current = (call, app) => {
+      if (
+        host.platform === "mac" &&
+        app !== MAC_DESKTOP &&
+        current.current?.call === call &&
+        automatic.current === app
+      ) {
+        void share([], undefined, true);
+      }
+    };
+  });
   return {
+    followDesktop,
     state,
     call: current.current?.call,
     target: current.current?.target,
@@ -228,6 +248,7 @@ export function useLiveVoice(
     focusApp,
     autoApp,
     automate,
+    cancel,
     ready,
     consume: () => setReady(undefined),
   };
@@ -376,6 +397,7 @@ const commandStarts = (pt: boolean) =>
   ] as const;
 
 function QuickCommand({
+  onOpen,
   initialText,
   onPrepared,
   pointer,
@@ -388,6 +410,7 @@ function QuickCommand({
   onStream,
   commandWave,
 }: {
+  onOpen(): void;
   initialText?: string;
   pointer?: { id: number; started: number };
   onPrepared(notice: ControlNotice): void;
@@ -402,7 +425,7 @@ function QuickCommand({
 }) {
   const host = useHost();
   const [text, setText] = useState(initialText ?? "");
-  const starts = commandStarts(pt);
+  const starts = app === MAC_DESKTOP ? [] : commandStarts(pt);
   const empty = !text.trim();
   const incomplete = empty || starts.some(({ prefix }) => prefix.trim() === text.trim());
   const [error, setError] = useState<string | null>(null);
@@ -497,8 +520,18 @@ function QuickCommand({
     setError(null);
     if (request.current?.text !== command) request.current = { text: command, id: crypto.randomUUID() };
     try {
-      if (host.platform === "mac" && requestedSite(command)) {
-        if (await host.pointerOpenSite(command, { sessionId, app })) close();
+      if (host.platform === "mac" && requestedMacDestination(command)) {
+        if (await host.pointerOpenSite(command, { sessionId, app })) {
+          close();
+          onOpen();
+        }
+        return;
+      }
+      if (
+        app === MAC_DESKTOP &&
+        /^(?:clique|clica|click)(?: (?:no|o|the|on the))? (?:botão|button)[.!]?$/iu.test(command)
+      ) {
+        setError(pt ? "Qual botão? Escreva o nome dele." : "Which button? Type its name.");
         return;
       }
       const ok = await host.pointerLiveCommand({
@@ -510,7 +543,13 @@ function QuickCommand({
         text: command,
       });
       if (ok) {
-        onPrepared({ session: sessionId, token: request.current.id, status: "finding", draft: { app, text: command } });
+        if (app !== MAC_DESKTOP)
+          onPrepared({
+            session: sessionId,
+            token: request.current.id,
+            status: "finding",
+            draft: { app, text: command },
+          });
         close();
       } else setError(pt ? "Nenhuma ação solicitada. Revise o comando." : "No action requested. Review your command.");
     } catch {
@@ -533,7 +572,7 @@ function QuickCommand({
     >
       <header>
         <div>
-          <bdi title={app}>{app}</bdi>
+          <bdi>{app === MAC_DESKTOP ? "Mac" : app}</bdi>
           <span role="status" data-recording={recording || undefined}>
             {recording ? (
               <>
@@ -610,7 +649,15 @@ function QuickCommand({
               setText(event.target.value);
               setError(null);
             }}
-            placeholder={pt ? "Aponte para Aplicar" : "Point to Apply"}
+            placeholder={
+              app === MAC_DESKTOP
+                ? pt
+                  ? "Abra o YouTube"
+                  : "Open YouTube"
+                : pt
+                  ? "Aponte para Aplicar"
+                  : "Point to Apply"
+            }
           />
           <Button
             type="submit"
@@ -634,7 +681,7 @@ function QuickCommand({
         title={dismiss}
         aria-label={dismiss}
       />
-      {incomplete && !pressing && !busy && !sending && (
+      {starts.length > 0 && incomplete && !pressing && !busy && !sending && (
         <fieldset className="pt-command__starts" aria-label={pt ? "Começar comando" : "Start a command"}>
           {starts.map(({ label, icon, prefix }) => (
             <Button
@@ -802,13 +849,16 @@ export function CallBar({
   const [draft, setDraft] = useState<{ app: string; text?: string; pointer?: { id: number; started: number } }>();
   const commandWave = useRef<HTMLCanvasElement>(null);
   const [stream, setStream] = useState<MediaStream>();
-  const quick = !!focusApp && !updating && !pins.length && state?.phase === "live" && voice.target;
-  const editing = quick && draft?.app === focusApp;
+  const automatic = useHost().platform === "mac" && !!voice.autoApp;
+  const desktop = voice.autoApp === MAC_DESKTOP;
+  const commandApp = voice.autoApp ?? focusApp;
+  const quick = !!commandApp && !updating && !pins.length && state?.phase === "live" && voice.target;
+  const editing = quick && draft?.app === commandApp;
   useEffect(() => {
     if (state?.ambiguousCommand && (editing || approval)) call?.dismissCommandHint();
   }, [editing, approval, call, state?.ambiguousCommand]);
   const revision =
-    quick && notice?.status === "unavailable" && notice.draft?.app === focusApp ? notice.draft : undefined;
+    quick && notice?.status === "unavailable" && notice.draft?.app === commandApp ? notice.draft : undefined;
   useEffect(() => {
     if (!editing) setDraft(undefined);
   }, [editing]);
@@ -828,35 +878,51 @@ export function CallBar({
       ? "Conferir texto em uso"
       : "Review shared text";
   const waiting = listening && !speaking && state.micOn && state.voiceWait;
+  const stopLabel = pt ? "Parar automático" : "Stop automatic control";
+  const endLabel = pt ? "Encerrar chamada" : "End call";
+  const moveLabel = pt ? "Arraste ou use as setas para mover" : "Drag or use arrow keys to move";
   const suggested = state.ambiguousCommand?.button;
-  const label = !listening
-    ? pt
-      ? "Conectando…"
-      : "Connecting…"
-    : speaking
+  const label =
+    automatic && waiting === "slow"
       ? pt
-        ? "Falando"
-        : "Speaking"
-      : waiting
+        ? "Aguardando…"
+        : "Waiting…"
+      : !listening
         ? pt
-          ? "Pensando"
-          : "Thinking"
-        : state.micOn
+          ? "Conectando…"
+          : "Connecting…"
+        : speaking
           ? pt
-            ? "Ouvindo"
-            : "Listening"
-          : pt
-            ? "Mudo"
-            : "Mic off";
+            ? "Falando"
+            : "Speaking"
+          : waiting
+            ? pt
+              ? "Pensando"
+              : "Thinking"
+            : state.micOn
+              ? pt
+                ? "Ouvindo"
+                : "Listening"
+              : pt
+                ? "Mudo"
+                : "Mic off";
   return (
     <div
       className="pt-live"
+      data-automatic={automatic || undefined}
       data-muted={(!stream && !speaking && !state.micOn) || undefined}
       data-speaking={speaking || undefined}
       data-wait={waiting || undefined}
     >
       <div className="pt-console" data-editing={editing || undefined}>
-        <button type="button" className="pt-live__face" {...grip} aria-label={pt ? `Mover ${name}` : `Move ${name}`}>
+        <button
+          type="button"
+          className="pt-live__face"
+          {...grip}
+          title={moveLabel}
+          aria-description={moveLabel}
+          aria-label={pt ? `Mover ${name}` : `Move ${name}`}
+        >
           <VoiceFace
             call={call}
             commandWave={commandWave}
@@ -874,14 +940,22 @@ export function CallBar({
               data-measure={`${name !== "Doug" ? `${name} · ` : ""}${pt ? "Pensando" : "Listening"}`}
             >
               {approval && <strong>{approval.title}</strong>}
+              {automatic && !approval && (
+                <div className="pt-live__lines" data-speaker={state.caption?.who} dir="auto">
+                  <span>{state.caption?.text || focusApp || "Mac"}</span>
+                </div>
+              )}
               <div className="pt-live__words" role="status">
                 {!listening && <Spinner size={12} />}
                 <span>
-                  {name !== "Doug" ? `${name} · ` : ""}
+                  {!automatic && name !== "Doug" ? `${name} · ` : ""}
                   {label}
+                  {automatic && state.caption?.text && (
+                    <bdi> · {state.caption.who === "agent" ? name : focusApp || "Mac"}</bdi>
+                  )}
                 </span>
               </div>
-              {focusApp && !approval && (
+              {focusApp && !automatic && !approval && (
                 <button
                   type="button"
                   className="pt-live__focus"
@@ -932,11 +1006,11 @@ export function CallBar({
                 </div>
               )}
             </div>
-            {quick && focusApp && !approval && (
+            {quick && commandApp && !approval && (
               <Button
                 size="sm"
                 variant="ghost"
-                icon="bolt"
+                icon={automatic ? "edit" : "bolt"}
                 disabled={notice?.status === "finding" || notice?.status === "waiting"}
                 title={pt ? "Clique para escrever ou segure para ditar" : "Click to type or hold to dictate"}
                 aria-label={pt ? "Comando rápido" : "Quick command"}
@@ -946,12 +1020,16 @@ export function CallBar({
                   const panel = event.currentTarget.closest(".pt-console");
                   if (!panel?.setPointerCapture) return;
                   panel.setPointerCapture(event.pointerId);
-                  setDraft({ app: focusApp, pointer: { id: event.pointerId, started: event.timeStamp } });
+                  if (automatic) voice.cancel();
+                  setDraft({ app: commandApp, pointer: { id: event.pointerId, started: event.timeStamp } });
                 }}
-                onClick={() => setDraft({ app: focusApp })}
+                onClick={() => {
+                  if (automatic) voice.cancel();
+                  setDraft({ app: commandApp });
+                }}
               />
             )}
-            {!approval && (
+            {!approval && !automatic && (
               <Button
                 title={pt ? "Apontar na tela" : "Point at screen"}
                 variant="ghost"
@@ -980,28 +1058,39 @@ export function CallBar({
                     : "Unmute microphone"
               }
               onClick={() => {
-                voice.automate();
+                if (automatic) voice.cancel();
+                else voice.automate();
                 call.toggleMic();
               }}
             />
-            <Button
-              size="sm"
-              variant="danger"
-              icon="hangUp"
-              aria-label={pt ? "Encerrar chamada" : "End call"}
-              onClick={voice.stop}
-            />
+            {automatic && (
+              <div className="pt-automatic">
+                <Button
+                  size="sm"
+                  variant={desktop ? "danger" : "ghost"}
+                  icon={desktop ? "stop" : "pause"}
+                  title={desktop ? endLabel : stopLabel}
+                  aria-label={desktop ? endLabel : stopLabel}
+                  aria-pressed={desktop ? undefined : true}
+                  onClick={() => (desktop ? voice.stop() : voice.automate())}
+                >
+                  <span className="ac-visually-hidden">{stopLabel}</span>
+                </Button>
+              </div>
+            )}
+            {!desktop && <Button size="sm" variant="danger" icon="hangUp" aria-label={endLabel} onClick={voice.stop} />}
           </div>
         )}
-        {editing && focusApp && quick && (
+        {editing && commandApp && quick && (
           <QuickCommand
+            onOpen={() => voice.followDesktop.current(call, commandApp)}
             onPrepared={onPrepared}
             initialText={draft?.text}
             pointer={draft?.pointer}
             hangUp={voice.stop}
             key={call.sessionId}
             call={call}
-            app={focusApp}
+            app={commandApp}
             target={quick}
             pt={pt}
             close={() => setDraft(undefined)}
@@ -1009,18 +1098,16 @@ export function CallBar({
             onStream={setStream}
           />
         )}
-        {!editing && ((quick && focusApp) || voice.autoApp === MAC_DESKTOP) && (!approval || voice.autoApp) && (
+        {!editing && !automatic && quick && focusApp && (!approval || voice.autoApp) && (
           <div className="pt-automatic">
             <Button
               size="sm"
               variant={voice.autoApp ? "primary" : "ghost"}
               aria-pressed={!!voice.autoApp}
               disabled={!state.micOn}
-              onClick={() =>
-                voice.autoApp === MAC_DESKTOP ? voice.stop() : voice.automate(voice.autoApp ? undefined : focusApp)
-              }
+              onClick={() => voice.automate(voice.autoApp ? undefined : focusApp)}
             >
-              {voice.autoApp ? (pt ? "Parar automático" : "Stop automatic control") : pt ? "Automático" : "Automatic"}
+              {voice.autoApp ? stopLabel : pt ? "Automático" : "Automatic"}
             </Button>
             <span>{pt ? "Navegar por voz" : "Voice navigation"}</span>
           </div>
@@ -1144,7 +1231,7 @@ export function CallBar({
           )}
         </div>
       )}
-      {waiting === "slow" && !editing && !approval && !state.caption?.text && !state.ambiguousCommand && (
+      {!automatic && waiting === "slow" && !editing && !approval && !state.caption?.text && !state.ambiguousCommand && (
         <div className="pt-live__caption pt-live__delay">
           <span role="status">{pt ? "A voz está demorando" : "Voice is taking longer"}</span>
           {quick && focusApp && notice?.status !== "finding" && notice?.status !== "waiting" && (
@@ -1154,7 +1241,7 @@ export function CallBar({
           )}
         </div>
       )}
-      {state.caption?.text && (
+      {state.caption?.text && (!automatic || !!approval) && (
         <div className="pt-live__caption" data-speaker={state.caption.who}>
           <strong>
             {state.caption.who === "agent" ? (
