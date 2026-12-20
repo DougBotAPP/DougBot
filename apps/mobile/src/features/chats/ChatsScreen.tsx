@@ -90,6 +90,7 @@ import { useCategoryMenus } from "../categories/menus";
 import { SetupNotice } from "../computer/SetupWait";
 import { HomeWidgets } from "../home/HomeWidgets";
 import { SectionLabel } from "../home/SectionLabel";
+import { CookingEntry } from "../issues/CookingEntry";
 import { chatHref } from "../links/logic";
 import { useOpenStart } from "../me/useStart";
 import { useOpenDm } from "../new/useOpenDm";
@@ -104,8 +105,9 @@ import { useConversations, useHiddenAgents, useWorkingNow } from "../shared/quer
 import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { SheetHostProvider } from "../shared/SheetHost";
 import { useTabHeader } from "../shared/tabHeader";
-import { searchTabShown } from "../shell/places";
+import { searchTabShown, withCooking } from "../shell/places";
 import { TabScreen, TabTop, TitleRow, tabHeaderHeight, tabRootEnd } from "../shell/TabScreen";
+import { useCookingVisibility } from "../shell/useCookingVisibility";
 import { useTabPlaces } from "../shell/useTabPlaces";
 import { usePresenceOf } from "../status/hooks";
 import { AndroidAppUpdateNotice } from "../updates/AndroidAppUpdateNotice";
@@ -214,7 +216,7 @@ function Home() {
   useOpenStart(focused);
   // The bar holds DougBot's signature alone: Buscar is one of the tools, "+" is in their "Mais".
   const header = useTabHeader();
-  const places = useTabPlaces();
+  const places = withCooking(useTabPlaces(), useCookingVisibility().visible);
   // Procurar in place: the roster and the messages that match, as the words come; a chip keeps one kind.
   const [query, setQuery] = useState("");
   const [kind, setKind] = useState<SearchFilter>("all");
@@ -675,7 +677,14 @@ function Home() {
       // Where Buscar is the system's search tab beside the tab bar: no second search at the top.
       noSearch={lab && searchTabShown(liquidHere, places.length)}
       {...(todayStripNode && !showHero ? { above: todayStripNode } : {})}
-      below={query.trim() ? undefined : labChips}
+      below={
+        query.trim() ? undefined : (
+          <>
+            {labChips}
+            <CookingEntry home />
+          </>
+        )
+      }
       aboveWithScroll={
         showHero && heroModel
           ? (scrollY) => (
@@ -1067,7 +1076,12 @@ function Home() {
               {searching ? <View style={styles.searchChips}>{searchChips}</View> : null}
             </View>
           ) : null}
-          {searching ? undefined : labChips}
+          {searching ? undefined : (
+            <>
+              {labChips}
+              <CookingEntry home />
+            </>
+          )}
         </Animated.View>
         <Animated.View style={bodyIn}>
           {searching ? (

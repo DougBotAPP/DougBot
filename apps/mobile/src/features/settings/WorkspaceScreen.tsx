@@ -20,6 +20,7 @@ import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, haptics } from "
 import { router } from "@/ui/navigation";
 import { OrgAvatar } from "../shared/OrgAvatar";
 import { devSectionShown, screenSectionLabelKey, screenSections } from "../shell/settings-sheet";
+import { CookingSwitch } from "./CookingSwitch";
 import { usePersonalView } from "./hooks";
 import {
   areaValues,
@@ -75,6 +76,7 @@ function TeamSettingsList() {
   const company = visibleSections(org).some((s) => s.id === "general");
   return (
     <SettingsPage title={t("settings.title")}>
+      <CookingSwitch />
       <SimpleModeSwitch />
       <Gap />
       <GroupedList>
@@ -136,6 +138,7 @@ function PersonalSettingsList({ others }: { others: number | undefined }) {
   const values = useAreaValues(main);
   return (
     <SettingsPage title={t("settings.title")}>
+      <CookingSwitch />
       <SimpleModeSwitch />
       <Gap />
       <GroupedList>

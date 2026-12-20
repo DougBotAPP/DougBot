@@ -44,6 +44,7 @@ import {
 import { mediaRowAxis } from "@/ui/media-row";
 import { useOpenMotion } from "@/ui/motion/light";
 import { router } from "@/ui/navigation";
+import { CookingEntry } from "../issues/CookingEntry";
 import { mayCreate } from "../new/logic";
 import { Face } from "../shared/Face";
 import { FirstUse } from "../shared/FirstUse";
@@ -181,6 +182,7 @@ function Tasks() {
           </View>
         ) : null}
       </View>
+      <CookingEntry project={project} />
       <MissionsRow />
     </>
   );

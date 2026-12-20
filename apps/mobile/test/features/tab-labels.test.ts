@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { androidActivePillFrame } from "../../src/features/shell/android-tab-bar-logic";
 import {
+  cookingVisibilityKey,
   floatingTabWords,
   iosCompactTabLabel,
   iosTabLabelSize,
@@ -10,6 +11,7 @@ import {
   PLACES,
   tabLabelSize,
   tabTriggerAccessibilityLabel,
+  withCooking,
 } from "../../src/features/shell/places";
 
 const PT = ["Conversas", "Gestão", "Revisão", "Ferramentas"];
@@ -171,4 +173,21 @@ describe("floating navigation", () => {
   test("room for full names when the window grows", () => {
     expect(floatingTabWords(tabs, 138, 1.3, "Mais", "Chats").labels).toEqual(PT);
   });
+});
+
+test("Cooking is a distinct second tab, leaving five visible targets and search in the header", () => {
+  const tabs = withCooking(PLACES.map((p, i) => ({ ...p, label: PT[i] ?? "" })));
+  expect(tabs.map((t) => t.route)).toEqual(["(chats)", "cook", "portal", "reviews", "tools"]);
+  for (const width of [320, 390]) {
+    const { slotWidth } = androidActivePillFrame(1, tabs.length, width - 30);
+    expect(slotWidth).toBeGreaterThanOrEqual(44);
+    expect(floatingTabWords(tabs, slotWidth, 1.5, "Mais", "Chats").labels[1]).toBe("Cooking");
+  }
+});
+
+test("hiding Cooking preserves the original places and isolates preferences by member and workspace", () => {
+  expect(withCooking(PLACES, false)).toEqual(PLACES);
+  expect(cookingVisibilityKey("a", "org")).not.toBe(cookingVisibilityKey("b", "org"));
+  expect(cookingVisibilityKey("a", "org")).not.toBe(cookingVisibilityKey("a", "other"));
+  expect(cookingVisibilityKey("a.b", "c")).not.toBe(cookingVisibilityKey("a", "b.c"));
 });

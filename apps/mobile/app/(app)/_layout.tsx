@@ -231,6 +231,7 @@ function AppStack() {
       <Stack.Screen name="agents" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="threads" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="missions" options={{ ...pushed, ...scrollUnder }} />
+      <Stack.Screen name="cooking" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="calendar" options={{ ...pushed, ...scrollUnder }} />
       <Stack.Screen name="search" options={{ ...pushed, ...scrollUnder }} />
       {/* What waits on the person, from the top bar's bell (out of the tab bar since 4 December 2026). */}

@@ -245,6 +245,16 @@ describe("a personal workspace's settings on the phone (ADR 0159 §3): one short
     );
   });
 
+  test("Cooking navigation is available once in quick settings, either workspace and account appearance", () => {
+    const sheet = src("shell/SettingsSheet.tsx");
+    expect(sheet.match(/<CookingSwitch/g)).toHaveLength(1);
+    expect(sheet).toMatch(/<CookingSwitch sheet \/>\s*<SimpleModeSwitch sheet \/>/);
+    const settings = src("settings/WorkspaceScreen.tsx");
+    expect(settings.match(/<CookingSwitch \/>\s*<SimpleModeSwitch \/>/g)).toHaveLength(2);
+    expect(src("me/MeScreen.tsx")).toContain('open("/me/appearance")');
+    expect(src("me/PreferencePages.tsx").match(/<CookingSwitch/g)).toHaveLength(1);
+  });
+
   test("the settings screen picks the short list in a personal workspace; a team's keeps its groups", () => {
     const screen = src("settings/WorkspaceScreen.tsx");
     expect(screen).toContain("if (personal) return <PersonalSettingsList others={others} />;");

@@ -35,6 +35,7 @@ import {
   useTheme,
   useToast,
 } from "@/ui";
+import { CookingSwitch } from "../settings/CookingSwitch";
 import { RetryLine } from "../shared/TeamSkyEmpty";
 import { Page } from "./parts";
 
@@ -356,6 +357,7 @@ export function AppearancePage() {
           />
         ))}
       </GroupedList>
+      <CookingSwitch />
     </Page>
   );
 }

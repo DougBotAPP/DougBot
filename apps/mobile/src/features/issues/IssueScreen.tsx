@@ -69,6 +69,7 @@ import { openConnectAi } from "../ai/NoAiCard";
 import { CardSheet } from "../blocks/CardSheet";
 import { MessageText } from "../chat/MessageText";
 import { IssueWorkLine, useShareWork } from "../chat/WorkLine";
+import { CookingEntry } from "../issues/CookingEntry";
 import { chatHref } from "../links/logic";
 import { confirmAction } from "../settings/parts";
 import { Face } from "../shared/Face";
@@ -187,9 +188,10 @@ function IssueView({ number, focusId }: { number: number; focusId: string | null
           contentContainerStyle={styles.scroll}
         >
           <Head issue={i} />
+          <CookingEntry project={i.project} issue={number} />
+          <ConversationRow issue={i} onOpen={() => openConversation(i)} />
           <WorkCard issue={i} />
           <IssueWorkLine issue={i} style={styles.section} />
-          <ConversationRow issue={i} onOpen={() => openConversation(i)} />
           <Description issue={i} />
           <Criteria issue={i} />
           <Linked issue={i} />
@@ -261,9 +263,14 @@ function ConversationRow({ issue, onOpen }: { issue: Issue; onOpen: () => void }
           ))}
         </View>
       ) : null}
-      <Text variant="body" style={[styles.bold, styles.grow]} numberOfLines={1}>
-        {label}
-      </Text>
+      <View style={styles.grow}>
+        <Text variant="body" style={styles.bold}>
+          {t("mobile.cook.taskChat")}
+        </Text>
+        <Text tone="muted" variant="small">
+          {label}
+        </Text>
+      </View>
       {state ? (
         <Text variant="small" tone="muted">
           {state}

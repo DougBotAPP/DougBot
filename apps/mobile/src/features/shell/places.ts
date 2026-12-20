@@ -254,6 +254,16 @@ export function tabRootEnd(os: string, safeBottom: number): number {
   return TAB_ROOT_GAP;
 }
 
+export const cookingVisibilityKey = (account: string, orgId: string) =>
+  `cooking.navigation.${account.length}.${account}.${orgId}`;
+
+/** A real development tab alongside the existing places. The cover uses the in-list shortcut. */
+export function withCooking<T extends { place: Place }>(places: readonly T[], visible = true) {
+  if (!visible) return [...places];
+  const cook = { place: "cooking", route: "cook", label: "Cooking", badge: undefined, a11y: undefined } as const;
+  return places.flatMap<T | typeof cook>((p) => (p.place === "chats" ? [p, cook] : [p]));
+}
+
 /** A fully resolved place in the tab bar: route, icons, localized label, badge and screen-reader detail. */
 export interface ResolvedPlace extends PlaceItem {
   place: Place;
@@ -292,7 +302,7 @@ export function resolvedPlaces(t: TFunction, counts: Record<Place, number>, port
 /** The visible text can be shorter than the name VoiceOver/TalkBack reads. Use the measured
  * slot after padding, gaps and the separate search button. Keep at least 10 dp on screen. */
 export function floatingTabWords(
-  tabs: readonly Pick<ResolvedPlace, "place" | "label">[],
+  tabs: readonly { place: Place | "cooking"; label: string }[],
   slotWidth: number,
   fontScale: number,
   more: string,

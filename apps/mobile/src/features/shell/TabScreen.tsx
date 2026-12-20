@@ -51,7 +51,8 @@ import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { useMyFace } from "../shared/tabHeader";
 import { HeaderStatusPill } from "./HeaderStatusPill";
 import { HeaderUsageRing } from "./HeaderUsageRing";
-import { NOTICES_ROUTE, PLACES, searchTabShown, tabRootEnd } from "./places";
+import { NOTICES_ROUTE, PLACES, searchTabShown, tabRootEnd, withCooking } from "./places";
+import { useCookingVisibility } from "./useCookingVisibility";
 import { useNoticesButton } from "./useTabPlaces";
 
 export { TOP_BOTTOM, TOP_GAP, TOP_ROW, tabHeaderHeight, tabRootEnd };
@@ -574,6 +575,7 @@ export function useTabScroll() {
 }
 
 export interface TabScreenProps {
+  keyboard?: boolean;
   title: string;
   /**
    * The owner's pass of 4 December 2026 (Conversas): the large title, the search a round glass button in the top bar
@@ -610,6 +612,7 @@ export interface TabScreenProps {
  * under the top bar and clear of the system's tab bar. Agents inside stop moving while the tab is not on show.
  */
 export function TabScreen({
+  keyboard = false,
   title,
   actions,
   noSearch,
@@ -639,7 +642,7 @@ export function TabScreen({
   // its title (`SearchUnderTitle`): never from the top bar, which keeps the bell, the face and the name's room.
   const underSearch = large && search && !noSearch ? search : null;
   const headerH = tabHeaderHeight(safe.top);
-  const hasSearchTab = searchTabShown(liquidHere, PLACES.length);
+  const hasSearchTab = searchTabShown(liquidHere, withCooking(PLACES, useCookingVisibility().visible).length);
   const simple = useSimpleMode();
   const underBarGlow = simple ? null : tabBarUnderGlowLayout(Platform.OS, Platform.Version, hasSearchTab);
   const headIn = useEntranceStyle(0, focused);
@@ -665,7 +668,8 @@ export function TabScreen({
           scrollEnabled={scrollEnabled}
           refreshControl={pull.refreshControl}
           contentInsetAdjustmentBehavior="never"
-          keyboardDismissMode="on-drag"
+          automaticallyAdjustKeyboardInsets={keyboard}
+          keyboardDismissMode={keyboard ? "interactive" : "on-drag"}
           keyboardShouldPersistTaps="handled"
           contentContainerStyle={{
             paddingTop: headerH,

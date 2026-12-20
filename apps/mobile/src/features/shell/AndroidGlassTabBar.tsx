@@ -12,6 +12,7 @@ import { useLightMotion } from "@/ui/motion/light";
 import { SIMPLE_LAYOUT, useSimpleMode } from "@/ui/simple-mode";
 import { TabGlyphSvg } from "@/ui/TabGlyphSvg";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
+import { CookingGlyph } from "../issues/CookingGlyph";
 import {
   ANDROID_TAB_PILL_GAP,
   ANDROID_TAB_PILL_PAD_X,
@@ -30,7 +31,9 @@ import {
   SEARCH_TAB_ROUTE,
   TAB_INDICATOR,
   TAB_LIME,
+  withCooking,
 } from "./places";
+import { useCookingVisibility } from "./useCookingVisibility";
 
 export interface AndroidGlassTabBarProps extends BottomTabBarProps {
   tabs: readonly ResolvedPlace[];
@@ -45,11 +48,15 @@ const LENS_SPRING = { damping: 20, stiffness: 280, mass: 1, reduceMotion: Reduce
  * thread, and Buscar a round glass button apart beside it, as iOS 26 draws its own. No shadow: the glass edge is a
  * light bevel, brighter on top. The places, words, badges and colors are the ones every bar shares (`useTabPlaces`).
  */
-export function AndroidGlassTabBar({ state, emitter, navigateToTab, insets, tabs }: AndroidGlassTabBarProps) {
+export function AndroidGlassTabBar({ state, emitter, navigateToTab, insets, tabs: places }: AndroidGlassTabBarProps) {
   const { t } = useTranslation();
   const { scheme, colors } = useTheme();
   const motion = useLightMotion();
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, width } = useWindowDimensions();
+  const tabs = withCooking(
+    places,
+    useCookingVisibility().visible && (width >= 300 || state.routes[state.index]?.name === "cook"),
+  );
   const simple = useSimpleMode();
   const moves = motion && !simple;
   const lime = colors.accent ?? (simple ? colors.ink : TAB_LIME[scheme]);
@@ -101,9 +108,21 @@ export function AndroidGlassTabBar({ state, emitter, navigateToTab, insets, tabs
   const searchFocused = activeRouteName === SEARCH_TAB_ROUTE;
 
   return (
-    <View pointerEvents="box-none" style={[styles.wrap, { paddingBottom: androidTabBarBottom(insets.bottom) }]}>
-      <View pointerEvents="box-none" style={styles.row}>
-        <Glass liquid intensity={55} tint={tint} style={[styles.pill, bevel]}>
+    <View
+      pointerEvents="box-none"
+      style={[
+        styles.wrap,
+        simple && {
+          paddingHorizontal: 4,
+          backgroundColor: colors.bg,
+          borderTopWidth: StyleSheet.hairlineWidth,
+          borderTopColor: colors.line,
+        },
+        { paddingBottom: androidTabBarBottom(insets.bottom) },
+      ]}
+    >
+      <View pointerEvents="box-none" style={[styles.row, simple && { gap: 0 }]}>
+        <Glass solid={simple} liquid intensity={55} tint={tint} style={[styles.pill, bevel]}>
           <View onLayout={onPillLayout} accessibilityRole="tablist" style={styles.track}>
             {slotWidth > 0 ? (
               <Animated.View
@@ -129,7 +148,14 @@ export function AndroidGlassTabBar({ state, emitter, navigateToTab, insets, tabs
                   onPress={() => press(tab.route)}
                   accessibilityRole="tab"
                   accessibilityState={{ selected: focused }}
-                  accessibilityLabel={tab.a11y ? `${tab.label}, ${tab.a11y}` : tab.label}
+                  aria-selected={focused}
+                  accessibilityLabel={
+                    tab.place === "cooking"
+                      ? t("missions.cooking.title")
+                      : tab.a11y
+                        ? `${tab.label}, ${tab.a11y}`
+                        : tab.label
+                  }
                   style={({ pressed }) => [
                     styles.item,
                     simple && styles.simpleLens,
@@ -138,7 +164,16 @@ export function AndroidGlassTabBar({ state, emitter, navigateToTab, insets, tabs
                   ]}
                 >
                   <View style={styles.iconBox}>
-                    <TabGlyphSvg glyph={tab.glyph} selected={focused} color={focused ? lime : colors.ink2} size={22} />
+                    {tab.place === "cooking" ? (
+                      <CookingGlyph color={simple ? colors.ink : focused ? lime : colors.ink2} size={22} />
+                    ) : (
+                      <TabGlyphSvg
+                        glyph={tab.glyph}
+                        selected={focused}
+                        color={simple ? colors.ink : focused ? lime : colors.ink2}
+                        size={22}
+                      />
+                    )}
                     {tab.badge ? (
                       <View style={[styles.badge, { backgroundColor: TAB_BADGE.background, borderColor: badgeRing }]}>
                         <RNText
@@ -176,7 +211,13 @@ export function AndroidGlassTabBar({ state, emitter, navigateToTab, insets, tabs
             accessibilityLabel={t("mobile.find.title")}
             style={({ pressed }) => [styles.orbPress, pressed ? styles.pressed : null]}
           >
-            <Glass liquid intensity={55} tint={tint} style={[styles.orb, bevel]}>
+            <Glass
+              solid={simple}
+              liquid
+              intensity={55}
+              tint={tint}
+              style={[styles.orb, bevel, simple && styles.simpleLens]}
+            >
               {searchFocused ? <View style={[StyleSheet.absoluteFill, { backgroundColor: indicator }]} /> : null}
               <Icon name="search" size={22} color={searchFocused ? lime : colors.ink2} />
             </Glass>
@@ -216,7 +257,7 @@ const styles = StyleSheet.create({
     alignItems: "center",
     gap: ANDROID_SEARCH_ORB_GAP,
   },
-  simpleEdge: { borderRadius: SIMPLE_LAYOUT.fieldRadius, borderWidth: 1 },
+  simpleEdge: { borderRadius: 0, borderWidth: 0 },
   simpleLens: { borderRadius: SIMPLE_LAYOUT.buttonRadius, borderColor: "transparent", borderTopColor: "transparent" },
   pill: {
     flex: 1,

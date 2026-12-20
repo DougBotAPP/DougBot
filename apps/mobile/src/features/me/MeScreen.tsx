@@ -30,8 +30,6 @@ import {
   PixelOrbit,
   SCREEN_X,
   Text,
-  THEME_PREFERENCES,
-  type ThemePreference,
   useTheme,
   WithPresence,
 } from "@/ui";
@@ -248,15 +246,6 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
       })),
     }).then((key) => {
       if (key) setSoundChoice(key as SoundChoice);
-    });
-  };
-  const pickTheme = () => {
-    void pickOne({
-      title: t("mobile.me.appearance"),
-      value: theme.preference,
-      options: THEME_PREFERENCES.map((choice) => ({ key: choice, label: t(`places.settings.theme.${choice}`) })),
-    }).then((key) => {
-      if (key) theme.setPreference(key as ThemePreference);
     });
   };
   const pickLanguage = () =>
@@ -501,8 +490,7 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
               tint="violeta"
               label={t("mobile.me.appearance")}
               value={themeValue}
-              menu
-              onPress={pickTheme}
+              onPress={() => open("/me/appearance")}
             />
             {/* The app icon (ADR 0179): only where this build carries the others. */}
             {appIcon.supported && appIcon.icon ? (

@@ -1,11 +1,12 @@
 import { useIssues, useOverview, useRoutines } from "@dougbot/client";
 import { labShape } from "@dougbot/client/lib/simple-mode";
+import { router } from "expo-router";
 import { memo, useCallback, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, StyleSheet, View } from "react-native";
 import { DB_FONTES } from "@/brand/tokens";
 import { useOrg } from "@/providers/org";
-import { EmptyState, Icon, useTheme } from "@/ui";
+import { Button, EmptyState, Icon, useTheme } from "@/ui";
 import { GlassCard } from "@/ui/GlassCard";
 import { glassInk } from "@/ui/glass-look";
 import { PressScale } from "@/ui/PressScale";
@@ -14,10 +15,12 @@ import { CHROME_MAX_SCALE } from "@/ui/type-scale";
 import { todayGlance } from "../calendar/agenda";
 import { useAgenda } from "../calendar/hooks";
 import { openTool, type ToolShown, useAllTools } from "../chats/AllSheet";
+import { CookingMark } from "../issues/CookingGlyph";
 import { matches } from "../search/logic";
 import { useOrgId } from "../shared/hooks";
 import { TabScreen } from "./TabScreen";
 import { toolLiveLine, toolTiles } from "./tools";
+import { useCookingVisibility } from "./useCookingVisibility";
 
 /**
  * Ferramentas (rule 15): every tool that isn't one of the five places, as glass tiles two to a row: Tarefas, Rotinas,
@@ -26,6 +29,7 @@ import { toolLiveLine, toolTiles } from "./tools";
  */
 export function ToolsScreen() {
   const { t } = useTranslation();
+  const { colors } = useTheme();
   const { tools } = useAllTools({ whatsappCount: true });
   // What a tile knows now (the mockups' "4 fazendo agora", "6 automáticas"): the same reads the pages make.
   const orgId = useOrgId();
@@ -51,15 +55,49 @@ export function ToolsScreen() {
   const shown: ToolShown[] = lab
     ? [...tools, { key: "memory", href: "/notes", icon: "brain", label: t("lab.memory"), count: 0 }]
     : tools;
+  const cooking =
+    useCookingVisibility().visible &&
+    matches(query, t("missions.cooking.title"), t("mobile.cook.subtitle"), t("mobile.cook.central"), "dev");
+  const showSearch = matches(query, t("mobile.find.title"));
   const tiles = toolTiles(shown, lab)
     .map((tool) => ({ tool, line: toolLiveLine(t, tool, facts) ?? t(`mobile.vidro.toolLine.${tool.key}`) }))
     .filter(({ tool, line }) => matches(query, tool.label, line));
   return (
     <TabScreen title={t("mobile.vidro.place.tools")} find={{ query, onQuery: setQuery }}>
-      {tiles.length === 0 && query.trim() ? (
+      {!cooking && !showSearch && tiles.length === 0 && query.trim() ? (
         <EmptyState size="inline" title={t("mobile.find.nothing", { q: query.trim() })} />
       ) : (
         <View style={styles.grid}>
+          {cooking && (
+            <PressScale
+              accessibilityRole="button"
+              accessibilityLabel={t("missions.cooking.title")}
+              onPress={() => router.navigate("/cook")}
+              style={{ width: "100%" }}
+            >
+              <GlassCard radius={22} style={styles.cooking}>
+                <CookingMark />
+                <View style={{ flex: 1 }}>
+                  <RNText style={[styles.name, { color: colors.ink, fontSize: 16 }]}>
+                    {t("missions.cooking.title")}
+                  </RNText>
+                  <RNText style={[styles.line, { color: colors.ink2 }]}>{t("mobile.cook.central")}</RNText>
+                </View>
+                <Icon name="right" size={16} color={colors.ink2} />
+              </GlassCard>
+            </PressScale>
+          )}
+          {showSearch && (
+            <View style={{ width: "100%" }}>
+              <Button
+                wide
+                variant="secondary"
+                icon="search"
+                label={t("mobile.find.title")}
+                onPress={() => router.push("/search")}
+              />
+            </View>
+          )}
           {tiles.map(({ tool, line }) => (
             <ToolTile key={tool.key} tool={tool} line={line} />
           ))}
@@ -93,7 +131,7 @@ const ToolTile = memo(function ToolTile({ tool, line }: { tool: ToolShown; line:
           ) : null}
         </View>
         <View style={styles.words}>
-          <RNText numberOfLines={1} style={[styles.name, { color: ink.ink }]}>
+          <RNText numberOfLines={2} style={[styles.name, { color: ink.ink }]}>
             {tool.label}
           </RNText>
           <RNText numberOfLines={2} style={[styles.line, { color: ink.ink3 }]}>
@@ -109,7 +147,8 @@ const styles = StyleSheet.create({
   grid: { flexDirection: "row", flexWrap: "wrap", paddingHorizontal: SCREEN_X, gap: 12 },
   // Two to a row: half the row less the gap.
   cell: { width: "47.5%", flexGrow: 1 },
-  tile: { minHeight: 122, padding: CARD_PAD },
+  cooking: { flexDirection: "row", alignItems: "center", gap: 12, padding: CARD_PAD },
+  tile: { flex: 1, minHeight: 122, padding: CARD_PAD },
   head: { flexDirection: "row", alignItems: "flex-start" },
   glyph: { width: 36, height: 36, alignItems: "center", justifyContent: "center" },
   count: { marginLeft: "auto", fontFamily: DB_FONTES.titulo800, fontSize: 20, lineHeight: 24, letterSpacing: -0.6 },

@@ -3,6 +3,7 @@ import { RefreshControl } from "react-native";
 import { SkeletonList } from "@/ui";
 import { ConversationRowView } from "../chats/ConversationRowView";
 import { threadRows, threadSections } from "../chats/logic";
+import { CookingEntry } from "../issues/CookingEntry";
 import { usePullRefresh } from "../shared/hooks";
 import { PushedLargeTitle } from "../shared/PushedLargeTitle";
 import { useConversations } from "../shared/queries";
@@ -27,6 +28,7 @@ export function MissionsScreen() {
       title={t("missions.title")}
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} />}
     >
+      <CookingEntry />
       {list.loading ? (
         <SkeletonList rows={3} />
       ) : list.failed && rows.length === 0 ? (

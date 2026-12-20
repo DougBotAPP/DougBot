@@ -17,6 +17,7 @@ import { useReducedMotion, useTheme } from "@/ui";
 import { SIMPLE_LAYOUT, useSimpleMode } from "@/ui/simple-mode";
 import { TabGlyphSvg } from "@/ui/TabGlyphSvg";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
+import { CookingGlyph } from "../issues/CookingGlyph";
 import {
   floatingTabWords,
   type ResolvedPlace,
@@ -25,7 +26,9 @@ import {
   WEB_TAB_BAR_HEIGHT,
   WEB_TAB_BAR_SIDE_INSET,
   webTabBarBottom,
+  withCooking,
 } from "./places";
+import { useCookingVisibility } from "./useCookingVisibility";
 
 export interface WebTabBarProps extends BottomTabBarProps {
   tabs: readonly ResolvedPlace[];
@@ -40,10 +43,14 @@ const LENS_SPRING = { damping: 20, stiffness: 240, mass: 1 } as const;
  * Imitates iOS 26's floating glass tab pill with a spring-gliding Vidro Lima refractive active lens at the
  * bottom of the screen, respecting the bottom safe area while reusing shared routes, icons, labels and badges.
  */
-export function WebTabBar({ state, emitter, navigateToTab, insets, tabs }: WebTabBarProps) {
+export function WebTabBar({ state, emitter, navigateToTab, insets, tabs: places }: WebTabBarProps) {
   const { scheme, colors } = useTheme();
   const { t } = useTranslation();
-  const { fontScale } = useWindowDimensions();
+  const { fontScale, width } = useWindowDimensions();
+  const tabs = withCooking(
+    places,
+    useCookingVisibility().visible && (width >= 300 || state.routes[state.index]?.name === "cook"),
+  );
   const simple = useSimpleMode();
   const reduced = useReducedMotion() || simple;
   const lime = colors.accent ?? (simple ? colors.ink : TAB_LIME[scheme]);
@@ -145,7 +152,13 @@ export function WebTabBar({ state, emitter, navigateToTab, insets, tabs }: WebTa
               accessibilityRole="tab"
               accessibilityState={{ selected: focused }}
               aria-selected={focused}
-              accessibilityLabel={tab.a11y ? `${tab.label}, ${tab.a11y}` : tab.label}
+              accessibilityLabel={
+                tab.place === "cooking"
+                  ? t("missions.cooking.title")
+                  : tab.a11y
+                    ? `${tab.label}, ${tab.a11y}`
+                    : tab.label
+              }
               style={({ pressed }) => [
                 styles.item,
                 simple && { borderRadius: SIMPLE_LAYOUT.buttonRadius },
@@ -154,7 +167,11 @@ export function WebTabBar({ state, emitter, navigateToTab, insets, tabs }: WebTa
               ]}
             >
               <View style={styles.iconBox}>
-                <TabGlyphSvg glyph={tab.glyph} selected={focused} color={focused ? lime : colors.ink2} size={22} />
+                {tab.place === "cooking" ? (
+                  <CookingGlyph color={focused ? lime : colors.ink2} size={22} />
+                ) : (
+                  <TabGlyphSvg glyph={tab.glyph} selected={focused} color={focused ? lime : colors.ink2} size={22} />
+                )}
                 {tab.badge ? (
                   <View style={[styles.badge, { backgroundColor: TAB_BADGE.background, borderColor: badgeRing }]}>
                     <RNText

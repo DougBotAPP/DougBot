@@ -14,6 +14,7 @@ import { glassInk } from "@/ui/glass-look";
 import { goBack, router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
 import { SIMPLE_LAYOUT, useSimpleMode } from "@/ui/simple-mode";
+import { CookingSwitch } from "../settings/CookingSwitch";
 import { simpleSections, visibleSections } from "../settings/logic";
 import { SimpleModeSwitch } from "../settings/SimpleModeSwitch";
 import { useAreaValues } from "../settings/WorkspaceScreen";
@@ -114,6 +115,7 @@ export function SettingsSheet() {
           </GlassCard>
         </PressScale>
       </View>
+      <CookingSwitch sheet />
       <SimpleModeSwitch sheet />
       <GlassMenu>
         {/* The mockup's bubble for Sua conta (the person's own place), as its `conta`. */}

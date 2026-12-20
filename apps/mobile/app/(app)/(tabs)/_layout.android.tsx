@@ -40,6 +40,7 @@ export default function AndroidTabsLayout() {
       {PLACES.map((p) => (
         <Tabs.Screen key={p.route} name={p.route} />
       ))}
+      <Tabs.Screen name="cook" />
       <Tabs.Screen name={SEARCH_TAB_ROUTE} options={{ href: null }} />
       {HIDDEN_TAB_ROUTES.map((route) => (
         <Tabs.Screen key={route} name={route} options={{ href: null }} />

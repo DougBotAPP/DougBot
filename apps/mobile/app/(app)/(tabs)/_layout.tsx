@@ -12,7 +12,9 @@ import {
   TAB_LIME,
   tabLabelSize,
   tabTriggerAccessibilityLabel,
+  withCooking,
 } from "@/features/shell/places";
+import { useCookingVisibility } from "@/features/shell/useCookingVisibility";
 import { useTabPlaces } from "@/features/shell/useTabPlaces";
 import { recordAction } from "@/lib/breadcrumbs";
 import { TAB_BADGE } from "@/lib/nav";
@@ -40,10 +42,12 @@ import { tabGlyphFamily } from "@/ui/tabIcons";
 export default function TabsLayout() {
   const { t } = useTranslation();
   const { scheme, colors } = useTheme();
-  const tabs = useTabPlaces();
+  const tabs = withCooking(useTabPlaces(), useCookingVisibility().visible);
   const withSearch = searchTabShown(liquidHere, tabs.length);
   const moreLabel = t("shell.more");
-  const barLabels = tabs.map((tab) => (withSearch ? iosCompactTabLabel(tab.place, tab.label, moreLabel) : tab.label));
+  const barLabels = tabs.map((tab) =>
+    tab.place === "cooking" ? tab.label : iosCompactTabLabel(tab.place, tab.label, moreLabel),
+  );
   // Android's words grow with the phone's text size only as far as each fits its place (`tabLabelSize`).
   // On iOS 26 beside Search, compacting overlong labels and sizing with `iosTabLabelSize` keeps the Liquid Glass
   // selection capsule inside each tab slot instead of overlapping adjacent red badges.
@@ -91,6 +95,19 @@ export default function TabsLayout() {
     >
       {tabs.map((tab, i) => {
         const barLabel = barLabels[i] ?? tab.label;
+        if (tab.place === "cooking")
+          return (
+            <NativeTabs.Trigger
+              key={tab.route}
+              name={tab.route}
+              accessibilityLabel={t("missions.cooking.title")}
+              disableAutomaticContentInsets
+              contentStyle={{ backgroundColor: stage }}
+            >
+              <NativeTabs.Trigger.Icon sf={{ default: "flame", selected: "flame.fill" }} />
+              <NativeTabs.Trigger.Label>{tab.label}</NativeTabs.Trigger.Label>
+            </NativeTabs.Trigger>
+          );
         const a11y = tabTriggerAccessibilityLabel(tab.label, barLabel, tab.a11y);
         return (
           <NativeTabs.Trigger
@@ -135,6 +152,7 @@ export default function TabsLayout() {
           contentStyle={{ backgroundColor: stage }}
         />
       )}
+      {tabs.some((tab) => tab.place === "cooking") ? null : <NativeTabs.Trigger name="cook" hidden />}
       {HIDDEN_TAB_ROUTES.map((route) => (
         <NativeTabs.Trigger
           key={route}
