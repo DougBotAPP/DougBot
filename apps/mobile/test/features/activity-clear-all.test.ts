@@ -9,7 +9,7 @@ const src = (f: string) => readFileSync(new URL(`../../src/${f}`, import.meta.ur
 
 test("what the person brings back (the undo of Clear all) rings nothing on the phone; news does", () => {
   const events = src("features/shared/userEvents.ts");
-  expect(events).toContain("soundForEvent(event, ");
+  expect(events).toContain("soundForEvent(event)");
   expect(events).not.toContain("soundForNotification(");
   const notification = {
     id: "n1",
@@ -19,8 +19,8 @@ test("what the person brings back (the undo of Clear all) rings nothing on the p
     doneAt: null,
     snoozedUntil: null,
   } as Parameters<typeof soundForEvent>[0]["notification"];
-  expect(soundForEvent({ type: "notification.upserted", notification, alert: false }, false)).toBeNull();
-  expect(soundForEvent({ type: "notification.upserted", notification }, false)).toBe("mention");
+  expect(soundForEvent({ type: "notification.upserted", notification, alert: false })).toBeNull();
+  expect(soundForEvent({ type: "notification.upserted", notification })).toBe("mention");
 });
 
 test("Clear all shows in Tudo only, and only with something beyond what waits on the person", () => {

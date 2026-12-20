@@ -1,4 +1,4 @@
-import { planState } from "@dougbot/ui/plan-state";
+import { PLAN_CRITICAL, planState, usageForModel } from "@dougbot/ui/plan-state";
 import type { AiAccounts, AiCockpitAgent, MachineAccount } from "../api/types";
 
 export const MAX_ASSIGNMENTS = 100;
@@ -56,14 +56,11 @@ export function partitionAccountSlots<T extends MachineAccount>(accounts: readon
   const queuePlaced = accounts
     .filter((a) => (a.accountRole ?? "queue") === "queue" && typeof a.useOrder === "number")
     .sort((a, b) => (a.useOrder ?? 0) - (b.useOrder ?? 0))
-    .map(
-      (account, idx): SlottedAccount<T> => ({
-        account,
-        role: "queue",
-        queueSlot: idx + 1,
-        reserveIndex: idx === 0 ? null : idx,
-      }),
-    );
+    .map((account): SlottedAccount<T> => {
+      // Filtering to one computer must never promote its first visible reserve.
+      const position = account.useOrder ?? 1;
+      return { account, role: "queue", queueSlot: position, reserveIndex: position > 1 ? position - 1 : null };
+    });
 
   const placedIds = new Set(queuePlaced.map((s) => s.account.id));
   const unplacedQueue = accounts
@@ -114,7 +111,7 @@ export interface EscalationStep<T extends MachineAccount = MachineAccount> {
   reserveIndex: number | null;
   usedPercent: number | null;
   ceilingPercent: number | null;
-  state: "active" | "ceiling" | "limited" | "signed_out";
+  state: "active" | "ceiling" | "near" | "limited" | "signed_out";
 }
 
 /**
@@ -127,13 +124,15 @@ export function escalationLadderSteps<T extends MachineAccount>(
 ): EscalationStep<T>[] {
   return queue.map((slot) => {
     const a = slot.account;
-    const used = a.usage && a.usage.windows.length > 0 ? planState(a.usage, now).used : null;
+    const usage = a.usage && usageForModel(a.usage, a.kind, a.standInModel);
+    const reading = usage && planState(usage, now);
+    const used = usage?.windows.length ? (reading?.used ?? null) : null;
     const ceiling = typeof a.policy?.maxWindowPercent === "number" ? a.policy.maxWindowPercent : null;
     let state: EscalationStep<T>["state"] = "active";
     if (a.status !== "active") state = "signed_out";
-    else if (a.usage?.limited || (used !== null && used >= 100)) state = "limited";
+    else if (reading?.state === "limited") state = "limited";
     else if (ceiling !== null && used !== null && used >= ceiling) state = "ceiling";
-    else if (used !== null && used >= 90) state = "ceiling";
+    else if (used !== null && used >= PLAN_CRITICAL) state = "near";
     return {
       account: a,
       queueSlot: slot.queueSlot ?? 1,

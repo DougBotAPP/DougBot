@@ -491,6 +491,9 @@ const CORE_TOOLS: ReadonlySet<string> = new Set([
   "person_browser_hand_over",
   // Interactive web apps: create_app is offered up front when LOCAL_APPS is enabled; editing/data tools load on demand.
   "create_app",
+  // Live call stage tools: offered only while the agent is in an active voice call, so ready on turn 1 when it is.
+  "share_call_screen",
+  "show_call_file",
 ]);
 
 /**
@@ -639,7 +642,9 @@ export const isStableTool = (tool: Pick<ToolDefinition, "name" | "scope" | "conn
   !canDeferForAnswer(tool) &&
   tool.name !== ON_DEMAND_FIND &&
   tool.name !== ON_DEMAND_USE &&
-  tool.name !== PASS_TOOL;
+  tool.name !== PASS_TOOL &&
+  tool.name !== "share_call_screen" &&
+  tool.name !== "show_call_file";
 
 /** Persist this choice with the loaded groups, so search, execution and a resumed turn agree on the list. */
 export const ANSWER_TOOLS = ":answer";

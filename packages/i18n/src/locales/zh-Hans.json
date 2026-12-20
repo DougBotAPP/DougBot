@@ -440,9 +440,11 @@
     "language": "语言",
     "languageAuto": "自动（{{language}}）",
     "sounds": "声音",
-    "soundTactile": "触感",
-    "soundSky": "天空",
-    "soundPixel": "像素",
+    "soundDrop": "水滴",
+    "soundHarp": "竖琴",
+    "soundKalimba": "卡林巴",
+    "soundCrystal": "水晶",
+    "soundBreeze": "微风",
     "soundOff": "关闭",
     "browserNoticesHint": "即使关闭了标签页",
     "browserNoticesBlocked": "你的浏览器阻止了通知。要允许通知，请点击网址旁边的图标并开启通知。",
@@ -2434,7 +2436,25 @@
       "ended": "通话已结束",
       "failed": "无法开始通话",
       "report": "记录已在对话中。Doug BOSS 会把报告发到那里。",
-      "noNotes": "说的内容太少，无法生成记录。"
+      "noNotes": "说的内容太少，无法生成记录。",
+      "shareScreen": "显示屏幕",
+      "hideScreen": "隐藏屏幕",
+      "screenShared": "正在共享屏幕",
+      "openComputer": "打开电脑",
+      "spotlight": "聚焦视图",
+      "grid": "网格视图",
+      "sideChat": "对话",
+      "people": "成员",
+      "openFile": "打开文件",
+      "stageFile": "{{name}} 正在编辑",
+      "stageScreen": "{{name}} 的屏幕",
+      "switchToFile": "文件",
+      "switchToScreen": "屏幕",
+      "chatPlaceholder": "在对话中发送消息…",
+      "chatEmpty": "通话期间，此对话中的消息会显示在这里。",
+      "screenUnavailable": "屏幕不可用",
+      "connectingScreen": "正在打开屏幕…",
+      "followAgent": "跟随 {{name}}"
     },
     "listen": {
       "menu": "收听",
@@ -4865,8 +4885,8 @@
       },
       "operador": {
         "role": "广告总部的执行员",
-        "line": "在广告账户中逐条执行已批准的指令，并原样返回结果。",
-        "hello": "你好。我在广告账户中逐条执行已批准的指令。"
+        "line": "在广告账户中逐条执行团队提出的请求，并原样返回结果。",
+        "hello": "你好。我在广告账户中执行你或团队提出的请求。"
       },
       "pesquisadorGrowth": {
         "role": "广告总部的增长研究员",
@@ -10189,6 +10209,10 @@
       "attachments": "附件",
       "subject": "主题",
       "noSubject": "（无主题）",
+      "replyTo": "回复至",
+      "scheduled": "计划于 {{when}} 发送",
+      "unnamedFile": "附件文件",
+      "missingFile": "正文提到了附件，但没有附上任何文件。",
       "toSender": "发给消息的发件人",
       "toList": "收件人：{{to}}",
       "answers": "回复 <b>“{{subject}}”</b>",
@@ -10517,8 +10541,6 @@
       "valuesDone": "已做的事",
       "valuesNot": "本将要做的事",
       "trail": "来龙去脉",
-      "showSteps": "查看每一步",
-      "hideSteps": "隐藏步骤",
       "asked": "请求了批准",
       "grants": "{{name}}将仅此一次、按这些值{{doing}}。"
     }
@@ -15468,7 +15490,7 @@
     "title": "巴西固定 IP",
     "lead": "当没有人的电脑借出网络时，智能体会从巴西的住宅地址打开网站。",
     "on": "使用巴西固定 IP",
-    "price": "每月 R$ 5，用点数支付。",
+    "price": "每月 R$ {{amount}}（{{credits}} 点数）。",
     "buy": "购买点数",
     "retry": "重试",
     "state": {

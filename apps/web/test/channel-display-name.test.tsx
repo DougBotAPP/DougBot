@@ -4,7 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, ENG_ID, ORG_ID, seedLegacyState, type seedState } from "./fake-api";
 import { fromHeader } from "./header-menu";
 import { renderApp, screen, settle } from "./render";
 
@@ -13,7 +13,7 @@ afterEach(() => cleanup());
 const ICON = "data:image/png;base64,iVBORw0KGgo=";
 const click = (el: Element) => act(async () => fireEvent.click(el));
 const go = async (edit?: (state: ReturnType<typeof seedState>) => void) => {
-  const state = seedState();
+  const state = seedLegacyState();
   edit?.(state);
   await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
   await settle(8);

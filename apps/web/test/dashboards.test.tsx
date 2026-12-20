@@ -14,6 +14,7 @@ import {
   fakeDashboardsOf,
   NOW,
   ORG_ID,
+  seedLegacyState,
   seedState,
   withRightHand,
 } from "./fake-api";
@@ -33,7 +34,7 @@ const key = async (el: Element, k: string) => {
 const nav = () => document.getElementById("app-nav") as HTMLElement;
 
 /** The fake backend with boards the test adds before the app reads them. */
-function setup(prepare?: (fake: FakeDashboards) => void, state: FakeState = seedState()) {
+function setup(prepare?: (fake: FakeDashboards) => void, state: FakeState = seedLegacyState()) {
   const api = createFakeApi(state);
   const fake = fakeDashboardsOf.get(api) as FakeDashboards;
   prepare?.(fake);

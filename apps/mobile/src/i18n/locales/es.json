@@ -11,6 +11,28 @@
     "loading": "Cargando",
     "or": "o"
   },
+  "fold": {
+    "failed": "No se pudo actualizar",
+    "loading": "Comprobando…",
+    "empty": "Nada pendiente",
+    "one": "1 elemento pendiente",
+    "many": "{{total}} elementos pendientes",
+    "resume": "Abre el teléfono para continuar.",
+    "refresh": "Actualizar",
+    "layout": "Modo de mesa",
+    "auto": "Automático",
+    "table": "Activar manualmente",
+    "single": "Desactivar",
+    "openDoug": "Abrir Doug en modo de mesa",
+    "space": "Falta espacio. Abre la conversación a pantalla completa en vertical.",
+    "pending": "Pendientes",
+    "missions": "Misiones",
+    "pendingHint": "Abre el teléfono para ver los pendientes.",
+    "missionsHint": "Abre el teléfono para ver las misiones.",
+    "missionCount": "Misiones pendientes",
+    "reply": "Responder",
+    "chats": "Conversaciones"
+  },
   "auth": {
     "demo": {
       "welcome": "¿Cómo quieres empezar?",

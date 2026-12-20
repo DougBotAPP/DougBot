@@ -209,7 +209,9 @@ const rowRoom = (row: HTMLElement) => {
 export function attachSideDrag(scroller: HTMLElement, options: () => SideDragOptions): SideDrag {
   const doc = scroller.ownerDocument;
   const win = doc.defaultView ?? window;
-  const still = () => win.matchMedia?.("(prefers-reduced-motion: reduce)").matches ?? false;
+  const still = () =>
+    doc.documentElement.hasAttribute("data-simple-mode") ||
+    win.matchMedia?.("(prefers-reduced-motion: reduce)").matches === true;
   const now = () => win.performance.now();
   let press: Press | null = null;
   let drag: Drag | null = null;

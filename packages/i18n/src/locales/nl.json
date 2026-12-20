@@ -445,9 +445,11 @@
     "language": "Taal",
     "languageAuto": "Automatisch ({{language}})",
     "sounds": "Geluiden",
-    "soundTactile": "Tactiel",
-    "soundSky": "Lucht",
-    "soundPixel": "Pixel",
+    "soundDrop": "Druppel",
+    "soundHarp": "Harp",
+    "soundKalimba": "Kalimba",
+    "soundCrystal": "Kristal",
+    "soundBreeze": "Bries",
     "soundOff": "Uit",
     "browserNoticesHint": "Ook als het tabblad dicht is",
     "browserNoticesBlocked": "Je browser heeft ze geblokkeerd. Klik op het icoon naast het adres van de site en zet meldingen aan om ze toe te staan.",
@@ -2519,7 +2521,25 @@
       "ended": "De oproep is beëindigd",
       "failed": "De oproep kon niet starten",
       "report": "De notities staan in het gesprek. Doug BOSS stuurt het verslag daarheen.",
-      "noNotes": "Er is te weinig gezegd voor notities."
+      "noNotes": "Er is te weinig gezegd voor notities.",
+      "shareScreen": "Scherm tonen",
+      "hideScreen": "Scherm verbergen",
+      "screenShared": "Deelt scherm",
+      "openComputer": "Computer openen",
+      "spotlight": "Focusweergave",
+      "grid": "Rasterweergave",
+      "sideChat": "Gesprek",
+      "people": "Mensen",
+      "openFile": "Bestand openen",
+      "stageFile": "{{name}} bewerkt",
+      "stageScreen": "Scherm van {{name}}",
+      "switchToFile": "Bestand",
+      "switchToScreen": "Scherm",
+      "chatPlaceholder": "Bericht aan het gesprek…",
+      "chatEmpty": "Berichten in dit gesprek verschijnen hier terwijl je praat.",
+      "screenUnavailable": "Scherm niet beschikbaar",
+      "connectingScreen": "Scherm openen…",
+      "followAgent": "{{name}} volgen"
     },
     "listen": {
       "menu": "Beluisteren",
@@ -5104,8 +5124,8 @@
       },
       "operador": {
         "role": "Uitvoerder van de advertenties",
-        "line": "Voert in het advertentieaccount de goedgekeurde opdrachten een voor een uit en geeft het resultaat precies zo terug als het kwam.",
-        "hello": "Hoi. Ik voer de goedgekeurde opdrachten in het advertentieaccount een voor een uit."
+        "line": "Voert in het advertentieaccount uit wat het team vraagt, één opdracht tegelijk, en geeft het resultaat precies zo terug als het kwam.",
+        "hello": "Hoi. Ik voer in het advertentieaccount uit wat jij of het team vraagt."
       },
       "pesquisadorGrowth": {
         "role": "Growth-onderzoeker van de advertenties",
@@ -10605,6 +10625,10 @@
       "attachments": "Bijlagen",
       "subject": "Onderwerp",
       "noSubject": "(geen onderwerp)",
+      "replyTo": "Antwoorden aan",
+      "scheduled": "Gepland voor {{when}}",
+      "unnamedFile": "Bijgevoegd bestand",
+      "missingFile": "De tekst noemt een bijlage, maar er gaat geen bestand mee.",
       "toSender": "Aan de afzender van het bericht",
       "toList": "Aan {{to}}",
       "answers": "Beantwoordt <b>“{{subject}}”</b>",
@@ -10937,8 +10961,6 @@
       "valuesDone": "Wat er gebeurd is",
       "valuesNot": "Wat er zou zijn gebeurd",
       "trail": "Hoe het zover kwam",
-      "showSteps": "Elke stap bekijken",
-      "hideSteps": "Stappen verbergen",
       "asked": "Vroeg om goedkeuring",
       "grants": "{{name}} gaat {{doing}}, alleen deze keer en met deze waarden."
     }
@@ -16038,7 +16060,7 @@
     "title": "Vast Braziliaans IP",
     "lead": "Agenten openen sites vanaf een woonadres in Brazilië als niemands computer zijn internet uitleent.",
     "on": "Vast Braziliaans IP gebruiken",
-    "price": "R$ 5/maand, betaald met credits.",
+    "price": "R$ {{amount}}/maand ({{credits}} credits).",
     "buy": "Credits kopen",
     "retry": "Opnieuw proberen",
     "state": {

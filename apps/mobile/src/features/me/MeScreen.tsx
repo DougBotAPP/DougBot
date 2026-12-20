@@ -4,6 +4,7 @@ import { howToAlert, latestLabel } from "@dougbot/client/lib/server-outdated";
 import { setSupportCameFrom, supportContactOf } from "@dougbot/client/lib/support";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
 import { isAppLocale, localeInfo, readyLocales } from "@dougbot/i18n/locale";
+import { SOUND_STYLES } from "@dougbot/ui/sfx";
 import Constants from "expo-constants";
 import { usePathname } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
@@ -227,7 +228,7 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
   // Sons, Aparência and Idioma change in their row through the app's picker (the one in use checked, the languages
   // searchable), never a screen of their own for one pick.
   const pickSound = () => {
-    const choices: SoundChoice[] = ["tactile", "sky", "pixel", "off"];
+    const choices: SoundChoice[] = [...SOUND_STYLES, "off"];
     void pickOne({
       title: t("mobile.me.sounds"),
       value: sounds,

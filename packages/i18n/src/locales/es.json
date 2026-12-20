@@ -450,9 +450,11 @@
     "language": "Idioma",
     "languageAuto": "Automático ({{language}})",
     "sounds": "Sonidos",
-    "soundTactile": "Táctil",
-    "soundSky": "Cielo",
-    "soundPixel": "Píxel",
+    "soundDrop": "Gota",
+    "soundHarp": "Arpa",
+    "soundKalimba": "Kalimba",
+    "soundCrystal": "Cristal",
+    "soundBreeze": "Brisa",
     "soundOff": "Desactivados",
     "browserNoticesHint": "Incluso con la pestaña cerrada",
     "browserNoticesBlocked": "Tu navegador las bloqueó. Para permitirlas, haz clic en el ícono junto a la dirección del sitio y activa las notificaciones.",
@@ -2594,7 +2596,25 @@
       "ended": "La llamada terminó",
       "failed": "No se pudo iniciar la llamada",
       "report": "Las notas están en la conversación. Doug BOSS envía el informe ahí.",
-      "noNotes": "Se habló muy poco para tomar notas."
+      "noNotes": "Se habló muy poco para tomar notas.",
+      "shareScreen": "Mostrar pantalla",
+      "hideScreen": "Ocultar pantalla",
+      "screenShared": "Compartiendo pantalla",
+      "openComputer": "Abrir computadora",
+      "spotlight": "Vista enfocada",
+      "grid": "Cuadrícula",
+      "sideChat": "Conversación",
+      "people": "Personas",
+      "openFile": "Abrir archivo",
+      "stageFile": "{{name}} está editando",
+      "stageScreen": "Pantalla de {{name}}",
+      "switchToFile": "Archivo",
+      "switchToScreen": "Pantalla",
+      "chatPlaceholder": "Enviar mensaje a la conversación…",
+      "chatEmpty": "Los mensajes de esta conversación aparecen aquí mientras hablas.",
+      "screenUnavailable": "Pantalla no disponible",
+      "connectingScreen": "Abriendo pantalla…",
+      "followAgent": "Seguir a {{name}}"
     },
     "listen": {
       "menu": "Escuchar",
@@ -5268,8 +5288,8 @@
       },
       "operador": {
         "role": "Operador del cuartel de anuncios",
-        "line": "Ejecuta en la cuenta de anuncios, una por una, las órdenes aprobadas y devuelve el resultado tal como llegó.",
-        "hello": "Hola. Ejecuto en la cuenta de anuncios las órdenes aprobadas, una por una."
+        "line": "Ejecuta en la cuenta de anuncios lo que pide el equipo, una orden a la vez, y devuelve el resultado tal como llegó.",
+        "hello": "Hola. Ejecuto en la cuenta de anuncios lo que tú o el equipo pidan."
       },
       "pesquisadorGrowth": {
         "role": "Investigador de growth del cuartel de anuncios",
@@ -10929,6 +10949,10 @@
       "attachments": "Adjuntos",
       "subject": "Asunto",
       "noSubject": "(sin asunto)",
+      "replyTo": "Responder a",
+      "scheduled": "Programado para {{when}}",
+      "unnamedFile": "Archivo adjunto",
+      "missingFile": "El texto menciona un adjunto, pero no va ningún archivo.",
       "toSender": "Para quien envió el mensaje",
       "toList": "Para {{to}}",
       "answers": "Responde <b>“{{subject}}”</b>",
@@ -11261,8 +11285,6 @@
       "valuesDone": "Lo que hizo",
       "valuesNot": "Lo que iba a hacer",
       "trail": "Cómo llegó aquí",
-      "showSteps": "Ver cada paso",
-      "hideSteps": "Ocultar los pasos",
       "asked": "Pidió aprobación",
       "grants": "{{name}} va a {{doing}}, solo esta vez y con estos valores."
     }
@@ -16447,7 +16469,7 @@
     "title": "IP fija brasileña",
     "lead": "Los agentes abren sitios desde una dirección residencial en Brasil cuando ningún computador de alguien presta su internet.",
     "on": "Usar IP fija brasileña",
-    "price": "R$ 5/mes, pagado con créditos.",
+    "price": "R$ {{amount}}/mes ({{credits}} créditos).",
     "buy": "Comprar créditos",
     "retry": "Intentar de nuevo",
     "state": {

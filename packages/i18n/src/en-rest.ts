@@ -258,8 +258,8 @@ export const enRest = {
       },
       operador: {
         role: "Operator of the ads HQ",
-        line: "Carries out the approved orders in the ad account, one by one, and returns the result exactly as it came.",
-        hello: "Hi. I carry out the approved orders in the ad account, one by one.",
+        line: "Carries out in the ad account what the team asks, one order at a time, and returns the result exactly as it came.",
+        hello: "Hi. I carry out in the ad account what you or the team asks.",
       },
       pesquisadorGrowth: {
         role: "Growth researcher of the ads HQ",
@@ -5366,6 +5366,14 @@ export const enRest = {
     },
     /** The Sign card (`request_signature`, docs/adr/doug-0171-draw-to-sign.md): a white box to draw a signature in. */
     sign_document: {
+      noSuggestion: "Unable to generate a suggestion for this name. Draw or choose an image.",
+      method: "How would you like to sign?",
+      draw: "Draw",
+      upload: "Image",
+      suggest: "Suggestion",
+      choose: "Choose image",
+      invalidImage: "Use a PNG or JPG up to 10 MB with a visible signature.",
+      notice: "By signing, you allow DougBot to include your name, IP, date, time and signature ID in the PDF.",
       title: "Sign {{name}}",
       sign: "Sign",
       decline: "Don't sign",
@@ -6430,6 +6438,10 @@ export const enRest = {
       attachments: "Files",
       subject: "Subject",
       noSubject: "(no subject)",
+      replyTo: "Reply to",
+      scheduled: "Scheduled for {{when}}",
+      unnamedFile: "Attached file",
+      missingFile: "The text mentions an attachment, but no file goes with it.",
       /** A connector's reply: who it goes to is the message's sender, not in its call. */
       toSender: "To whoever sent the message",
       toList: "To {{to}}",
@@ -7080,8 +7092,6 @@ export const enRest = {
       valuesDone: "What it did",
       valuesNot: "What it would have done",
       trail: "How it got here",
-      showSteps: "See each step",
-      hideSteps: "Hide the steps",
       asked: "Asked for approval",
       grants: "{{name}} will {{doing}}, this once, with these values.",
     },
@@ -7224,6 +7234,7 @@ export const enRest = {
     computerFilter: "Computer",
     allComputers: "All computers",
     primaryBadge: "Account #1 · Primary",
+    primaryShort: "Primary",
     reserveBadge: "Reserve #{{n}}",
     isolatedBadge: "Isolated · Dedicated",
     pausedBadge: "Paused",
@@ -7233,6 +7244,18 @@ export const enRest = {
     makePrimary: "Set as Account #1",
     roleLabel: "Account role",
     roleQueue: "Reserve queue",
+    unplaced: "Outside the queue",
+    joinQueue: "Add to queue",
+    queueFull: "The queue holds 12 accounts including the primary. Isolate or pause one to make room.",
+    signInNeeded: "Sign in again to use this account.",
+    antigravityQuota: "Antigravity has separate quotas for each model group, independent of the Gemini app.",
+    queueState: {
+      active: "Next in line",
+      ceiling: "Cap reached",
+      near: "Near the limit",
+      limited: "At limit",
+      signed_out: "Signed out",
+    },
     roleIsolated: "Isolated only",
     rolePaused: "Paused here",
     ceilingLabel: "Usage ceiling inside app",
@@ -12948,7 +12971,7 @@ export const enRest = {
     title: "Fixed Brazilian IP",
     lead: "Agents open websites from a residential address in Brazil when nobody's computer lends its internet.",
     on: "Use a fixed Brazilian IP",
-    price: "R$ 5/month, paid with credits.",
+    price: "R$ {{amount}}/month ({{credits}} credits).",
     buy: "Buy credits",
     retry: "Try again",
     state: {
@@ -13049,6 +13072,24 @@ export const enRest = {
       failed: "The call couldn't start",
       report: "The notes are in the conversation. Doug BOSS sends the report there.",
       noNotes: "Too little was said for notes.",
+      shareScreen: "Show screen",
+      hideScreen: "Hide screen",
+      screenShared: "Sharing screen",
+      openComputer: "Open computer",
+      spotlight: "Focus view",
+      grid: "Grid view",
+      sideChat: "Conversation",
+      people: "People",
+      openFile: "Open file",
+      stageFile: "{{name}} is editing",
+      stageScreen: "{{name}}'s screen",
+      switchToFile: "File",
+      switchToScreen: "Screen",
+      chatPlaceholder: "Message the conversation…",
+      chatEmpty: "Messages in this conversation appear here while you talk.",
+      screenUnavailable: "Screen unavailable",
+      connectingScreen: "Opening screen…",
+      followAgent: "Follow {{name}}",
     },
     listen: {
       menu: "Listen",
@@ -19986,6 +20027,18 @@ export const enRest = {
       title: "Run",
       calls: "Model calls: {{n}}",
       noCalls: "No model call with tokens.",
+      newSession: "New session",
+      resume: "Session resumed",
+      route: {
+        limit: "Switched at the plan limit",
+        ceiling: "Switched at the DougBot cap",
+        near: "Switched near the limit",
+        extra: "Switched to avoid paid extra usage",
+        provider: "Switched after a provider failure",
+        reserve: "Backup account",
+        restart: "Continued after a restart",
+        afterWait: "Continued after waiting",
+      },
       tools: "Tools: {{n}}",
       noTools: "No tool called.",
       tool: "Tool",
@@ -27219,21 +27272,24 @@ export const enRest = {
       plan_limit_cut: "I stopped at the {{plan}} plan's limit. I'll pick up where I left off {{when}}, when it resets.",
       plan_limit_cut_unknown:
         "I stopped at the {{plan}} plan's limit. I'll pick up where I left off as soon as it resets.",
-      plan_limit_wait:
-        "The {{plan}} plan hit its limit. I'll answer {{when}}, when it resets. If it's freed sooner on {{plan}}, I'll notice and answer right away.",
+      plan_ceiling_wait:
+        "The {{plan}} account reached the {{percent}}% cap {{window}} set in DougBot. I'll try again {{when}}.",
+      plan_ceiling_wait_unknown:
+        "The {{plan}} account reached the {{percent}}% cap {{window}} set in DougBot. There's no confirmed reset time yet.",
+      plan_limit_wait: "The {{plan}} plan hit its limit. I'll try again {{when}} or sooner if usage becomes available.",
       plan_limit_wait_unknown: "The {{plan}} plan hit its limit. I'll answer as soon as it resets.",
       /** The run went on with the next account of the order at its plan's limit (ADR 0041 §6). */
       plan_account_moved: "The {{from}} account hit its limit. I'm going on with the {{to}} account.",
+      plan_account_moved_ceiling: "The {{from}} account reached the cap set in DougBot. I'm continuing on {{to}}.",
       /** The same, for long work at the pause line (99%) of its account. */
       plan_account_moved_line: "The {{from}} account is near its limit. I'm going on with the {{to}} account.",
       /** The same, for long work that would go on into its account's paid extra usage. */
       plan_account_moved_extra:
         "The {{from}} account would go into paid extra usage. I'm going on with the {{to}} account.",
       /** Every account of the order at its limit: `accounts` of them, `when` the first resets. */
-      plan_limit_all_wait:
-        "All {{accounts}} {{plan}} accounts hit their limit. I'll answer {{when}}, when the first one resets.",
+      plan_limit_all_wait: "All {{accounts}} accounts reached their limits. I'll try {{plan}} again {{when}}.",
       plan_limit_all_wait_unknown:
-        "All {{accounts}} {{plan}} accounts hit their limit. I'll answer as soon as one resets.",
+        "All {{accounts}} accounts reached their limits. I'll try again when one becomes available.",
       /** A model's own limit on a plan whose models each have one (OpenCode Go): the others still answer. */
       plan_model_limit_wait:
         "{{model}} hit its own limit on {{plan}}. The plan's other models keep working: change {{agent}}'s model or wait for it to reset {{when}}.",

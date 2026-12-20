@@ -7,7 +7,7 @@ import { type Agent, ApiError } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { changedKeys, type Saved } from "@/lib/agent-edit";
 import { handleAfterRename } from "@/lib/new-agent";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedLegacyState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -28,13 +28,13 @@ const text = () => document.body.textContent ?? "";
 
 /** Ada as an earlier rename left her: Claudio, @claudio, still named by @ada. */
 function renamedState() {
-  const state = seedState();
+  const state = seedLegacyState();
   const ada = state.agents.find((a) => a.id === ADA_ID) as Agent;
   Object.assign(ada, { name: "Claudio", handle: "claudio", previousHandles: ["ada"] });
   return state;
 }
 
-async function settings(state = seedState(), api = createFakeApi(state)) {
+async function settings(state = seedLegacyState(), api = createFakeApi(state)) {
   await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings`, { api });
   await settle(8);
   return state;
@@ -78,7 +78,7 @@ describe("renaming an agent on its page", () => {
   });
 
   test("an @ taken by another agent, one it had, or a person is refused with a free one; Salvar waits", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     // Atlas was Zeus: @zeus still names it.
     Object.assign(state.agents.find((a) => a.id === ATLAS_ID) as Agent, { previousHandles: ["zeus"] });
     await settings(state);
@@ -123,7 +123,7 @@ describe("renaming an agent on its page", () => {
   });
 
   test("the server refusing an @ the page couldn't know (an archived agent's) says so in words", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     const api = createFakeApi(state);
     api.agents.update = async () => {
       throw new ApiError(409, "agent.handle_taken", "@nina is already taken", { handle: "nina", suggestion: "nina-2" });

@@ -3078,11 +3078,26 @@ export interface ApprovalEmail {
   bcc: string[];
   /** Names of the files that go with it. */
   attachments?: string[];
+  /** The same files, with what is known of each (absent from an older server). */
+  files?: ApprovalEmailFile[];
+  /** Where answers go, when that isn't who it comes from. */
+  replyTo?: string[];
+  /** When the service would send it, as the call says it; absent: at once. */
+  scheduledAt?: string;
   subject: string;
   /** The text, cut after 1500 characters. */
   body: string;
   /** The message it answers or forwards (its sender may be unknown). */
   original: { subject: string; from: string | null } | null;
+}
+
+export interface ApprovalEmailFile {
+  /** Empty: nothing says it. */
+  name: string;
+  contentType: string | null;
+  bytes: number | null;
+  /** The Drive file it is, when it is one. */
+  artifactId: string | null;
 }
 
 /** Who asked when nobody was watching (`approvals.origin`). */
@@ -4622,6 +4637,15 @@ export interface MemoryUpdate {
   /** For `proposed`: every proposal on the card, one per agent and kind of change. */
   proposalIds?: string[];
   canDecide?: boolean;
+}
+
+/** One independent conversation in an agent’s tab strip. Its id is the channel address. */
+export interface DmTab {
+  id: string;
+  startedAt: string;
+  name: string | null;
+  title: string | null;
+  used: boolean;
 }
 
 /** Who a direct message is with. */
@@ -10024,6 +10048,10 @@ export interface RunUsageList {
 export interface RunUsageDetail {
   run: RunUsage;
   calls: {
+    provider?: string;
+    account?: { label: string; plan: string | null; workspace: string | null };
+    resumed?: boolean;
+    route?: "limit" | "ceiling" | "near" | "extra" | "provider" | "reserve" | "restart" | "afterWait";
     at: string;
     turn: number | null;
     model: string | null;
@@ -12018,6 +12046,12 @@ export interface LiveRoomLine {
   text: string;
 }
 
+export interface LiveCallStageWork {
+  agentId: string;
+  fileId: string;
+  kind: "spreadsheet" | "document" | "slides" | "canvas";
+}
+
 /** A conversation's voice room: people and agents on one call (ADR doug-0006). */
 export interface LiveVoiceRoom {
   id: string;
@@ -12025,6 +12059,10 @@ export interface LiveVoiceRoom {
   /** Whose app runs the agents' voices. */
   hostUserId: string | null;
   agentIds: string[];
+  /** Agents in this room currently sharing their desktop screen. */
+  screenAgentIds?: string[];
+  /** Live file currently on the room's stage, or null. */
+  stageWork?: LiveCallStageWork | null;
   /** What the call opens on: the host agent brings it up first. */
   topic: string | null;
   /** `phone`: in from the phone app. */

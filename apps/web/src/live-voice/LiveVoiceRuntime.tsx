@@ -1,4 +1,4 @@
-import type { Agent, Message } from "@dougbot/client";
+import type { Agent, DesktopViewState, Message } from "@dougbot/client";
 import { useApi } from "@dougbot/client";
 import { mayAsk } from "@dougbot/client/lib/audience";
 import { errorText } from "@dougbot/client/lib/errors";
@@ -8,21 +8,39 @@ import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { playSound } from "@dougbot/client/lib/sounds";
 import { Avatar, Button, Checkbox, Dialog, DialogBody, DialogFooter, Icon, Textarea } from "@dougbot/ui";
 import { Link, useNavigate } from "@tanstack/react-router";
-import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import {
+  lazy,
+  type ReactNode,
+  Suspense,
+  useCallback,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+  useSyncExternalStore,
+} from "react";
 import { createPortal } from "react-dom";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
+import { useOpenComputer } from "@/components/computer/open";
+import { openLivePage } from "@/components/live/open";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useRealtimeConnection } from "@/realtime/context";
 import { AgentCall } from "./agent-call";
+import type { CallPanelAgent, CallPanelPerson } from "./CallChatPanel";
 import { useFloatDrag } from "./float-drag";
-import { CaptionsIcon, HandsetIcon, MicOffIcon } from "./icons";
+import { CaptionsIcon, HandsetIcon, MicOffIcon, ScreenOffIcon, ScreenShareIcon } from "./icons";
 import { ListenCall } from "./listen";
 import { VoicePreview } from "./preview";
 import { type Caption, RoomCall, type Who } from "./room";
+import { type StageWorkView, useStageWork } from "./stage-work";
 import { VoiceWave } from "./VoiceWave";
 import "./live-voice.css";
+
+const LazyAgentScreen = lazy(() => import("./AgentScreen").then((m) => ({ default: m.AgentScreen })));
+const LazyCallWorkView = lazy(() => import("./CallWorkView").then((m) => ({ default: m.CallWorkView })));
+const LazyCallChatPanel = lazy(() => import("./CallChatPanel").then((m) => ({ default: m.CallChatPanel })));
 
 /*
  * Live voice in the web app (ADR doug-0006): a voice room per conversation, laid out like a video meeting (a tile per
@@ -92,7 +110,10 @@ export function LiveVoiceRuntimeHost({
   const [room, setRoom] = useState<{ call: RoomCall; channelId: string; title: string; n: number } | null>(null);
   const [minimized, setMinimized] = useState(false);
   const [listen, setListen] = useState<ListenSession | null>(null);
-  const [agentCall, setAgentCall] = useState<{ call: AgentCall; agentId: string; n: number } | null>(null);
+  const [agentCall, setAgentCall] = useState<{ call: AgentCall; agentId: string; channelId: string; n: number } | null>(
+    null,
+  );
+  const [agentMinimized, setAgentMinimized] = useState(false);
   const language = speechLanguage(i18n.language);
   const floorAgents = useMemo<FloorAgent[]>(
     () => [...dir.agentById.values()].map((a) => ({ id: a.id, name: a.name, handle: a.handle })),
@@ -124,14 +145,15 @@ export function LiveVoiceRuntimeHost({
 
   const callAgent = useCallback(
     (agentId: string, channelId: string) => {
+      setAgentMinimized(false);
       if (agentCall && agentCall.agentId === agentId && agentCall.call.getState().phase !== "ended") return;
       void agentCall?.call.stop();
       void listen?.call.stop();
-      const call = new AgentCall({ api, orgId: org.id, agentId, channelId, language });
-      setAgentCall((was) => ({ call, agentId, n: (was?.n ?? 0) + 1 }));
+      const call = new AgentCall({ api, orgId: org.id, agentId, channelId, language, connection });
+      setAgentCall((was) => ({ call, agentId, channelId, n: (was?.n ?? 0) + 1 }));
       void call.start();
     },
-    [agentCall, listen, api, org.id, language],
+    [agentCall, listen, api, org.id, language, connection],
   );
 
   const startListen = useCallback(
@@ -204,14 +226,25 @@ export function LiveVoiceRuntimeHost({
         />
       )}
       {listen && <ListenBar session={listen} onClose={() => setListen(null)} />}
-      {agentCall && (
-        <AgentCallBar
-          key={agentCall.n}
-          call={agentCall.call}
-          agentId={agentCall.agentId}
-          onClose={() => setAgentCall(null)}
-        />
-      )}
+      {agentCall &&
+        (agentMinimized ? (
+          <AgentCallBar
+            key={agentCall.n}
+            call={agentCall.call}
+            agentId={agentCall.agentId}
+            onExpand={() => setAgentMinimized(false)}
+            onClose={() => setAgentCall(null)}
+          />
+        ) : (
+          <AgentCallStage
+            key={agentCall.n}
+            call={agentCall.call}
+            agentId={agentCall.agentId}
+            channelId={agentCall.channelId}
+            onMinimize={() => setAgentMinimized(true)}
+            onClose={() => setAgentCall(null)}
+          />
+        ))}
     </>
   );
 }
@@ -246,7 +279,13 @@ function useGlow(call: RoomCall | ListenCall | AgentCall, who: Who | null) {
   useEffect(() => {
     let frame = 0;
     const tick = () => {
-      const level = who ? (call instanceof RoomCall ? call.level(who) : call.loudness()) : 0;
+      const level = who
+        ? "level" in call
+          ? (call as RoomCall).level(who)
+          : who.startsWith("agent:")
+            ? (call as ListenCall | AgentCall).loudness()
+            : 0
+        : 0;
       const el = ref.current;
       if (el) {
         el.style.setProperty("--lv-level", level.toFixed(3));
@@ -260,7 +299,103 @@ function useGlow(call: RoomCall | ListenCall | AgentCall, who: Who | null) {
   return ref;
 }
 
-function RoomStage({
+type StageSpotlight =
+  | { kind: "file"; view: Extract<StageWorkView, { status: "ready" }> }
+  | { kind: "screen"; agentId: string }
+  | null;
+
+/**
+ * Coordinates what holds the Spotlight area when screens and/or a live file are active on a call:
+ * - A newly staged live file opens in Spotlight automatically so cells/slides/text are legible.
+ * - A shared agent screen renders inside its tile in grid view and expands to Spotlight when pinned (or switched to).
+ * - When both a live file and a shared screen are active, the user can flip between them with one click.
+ */
+function useStageFocus(screenAgentIds: readonly string[], stageWorkView: StageWorkView) {
+  const [pinnedScreenId, setPinnedScreenId] = useState<string | null>(null);
+  const [prefer, setPrefer] = useState<"file" | "screen">("file");
+  const fileId = stageWorkView.status === "ready" ? stageWorkView.work.fileId : null;
+  const lastFileId = useRef<string | null>(null);
+
+  useEffect(() => {
+    if (fileId && fileId !== lastFileId.current) {
+      setPrefer("file");
+    }
+    lastFileId.current = fileId;
+  }, [fileId]);
+
+  useEffect(() => {
+    if (pinnedScreenId && !screenAgentIds.includes(pinnedScreenId)) {
+      setPinnedScreenId(null);
+    }
+  }, [pinnedScreenId, screenAgentIds]);
+
+  const hasFile = stageWorkView.status === "ready";
+  const activeScreenId =
+    pinnedScreenId && screenAgentIds.includes(pinnedScreenId) ? pinnedScreenId : (screenAgentIds[0] ?? null);
+  const hasBoth = hasFile && activeScreenId !== null;
+
+  let spotlight: StageSpotlight = null;
+  if (hasFile && (!activeScreenId || prefer === "file")) {
+    spotlight = { kind: "file", view: stageWorkView };
+  } else if (hasFile && activeScreenId && prefer === "screen") {
+    spotlight = { kind: "screen", agentId: activeScreenId };
+  } else if (pinnedScreenId && screenAgentIds.includes(pinnedScreenId)) {
+    spotlight = { kind: "screen", agentId: pinnedScreenId };
+  }
+
+  const toggleScreenSpotlight = useCallback(
+    (agentId: string) => {
+      if (spotlight?.kind === "screen" && spotlight.agentId === agentId) {
+        setPinnedScreenId(null);
+        if (hasFile) setPrefer("file");
+      } else {
+        setPinnedScreenId(agentId);
+        setPrefer("screen");
+      }
+    },
+    [spotlight, hasFile],
+  );
+
+  const selectMode = useCallback(
+    (mode: "file" | "screen") => {
+      setPrefer(mode);
+      if (mode === "screen" && activeScreenId) setPinnedScreenId(activeScreenId);
+    },
+    [activeScreenId],
+  );
+
+  return { spotlight, hasBoth, activeScreenId, toggleScreenSpotlight, selectMode };
+}
+
+function StageSwitcher({ mode, onSelect }: { mode: "file" | "screen"; onSelect: (mode: "file" | "screen") => void }) {
+  const { t } = useTranslation();
+  return (
+    <div className="lv-switch" role="tablist">
+      <button
+        type="button"
+        role="tab"
+        aria-selected={mode === "file"}
+        className="lv-switch__btn"
+        data-active={mode === "file" || undefined}
+        onClick={() => onSelect("file")}
+      >
+        {t("liveVoice.room.switchToFile")}
+      </button>
+      <button
+        type="button"
+        role="tab"
+        aria-selected={mode === "screen"}
+        className="lv-switch__btn"
+        data-active={mode === "screen" || undefined}
+        onClick={() => onSelect("screen")}
+      >
+        {t("liveVoice.room.switchToScreen")}
+      </button>
+    </div>
+  );
+}
+
+export function RoomStage({
   call,
   title,
   minimized,
@@ -278,13 +413,35 @@ function RoomStage({
   const { org, me } = useOrg();
   const dir = useDirectory(org.id);
   const live = useLiveVoiceActions();
+  const openComputer = useOpenComputer();
+  const navigate = useNavigate();
   const state = useCall(call);
   const now = useNow();
   const [captionsOn, setCaptionsOn] = useState(true);
   const [confirmEnd, setConfirmEnd] = useState(false);
   const [inviting, setInviting] = useState(false);
   const [invitingAgent, setInvitingAgent] = useState(false);
+  const [sideTab, setSideTab] = useState<"chat" | "people" | null>(null);
   const room = state.room;
+  const screenAgentIds = useMemo(() => room?.screenAgentIds ?? [], [room?.screenAgentIds]);
+  const stageWorkView = useStageWork(org.id, room?.stageWork ?? null);
+  const focus = useStageFocus(screenAgentIds, stageWorkView);
+
+  const openAgentComputer = useCallback(
+    (agentId: string) => {
+      onMinimize(true);
+      openComputer(agentId);
+    },
+    [onMinimize, openComputer],
+  );
+  const openStagedFile = useCallback(
+    (fileId: string) => {
+      onMinimize(true);
+      openLivePage(navigate, org.id, fileId);
+    },
+    [onMinimize, navigate, org.id],
+  );
+
   const people = room?.people.map((p) => p.userId) ?? [me.user.id];
   const ordered = [me.user.id, ...people.filter((u) => u !== me.user.id)];
   const agents = (room?.agentIds ?? []).flatMap((id) => {
@@ -362,13 +519,94 @@ function RoomStage({
   const tiles = ordered.length + agents.length;
   const columns = tiles <= 1 ? 1 : tiles <= 4 ? 2 : tiles <= 9 ? 3 : 4;
   const recent = captionsOn ? state.captions.filter((c) => now - c.at < 9000).slice(-2) : [];
+  const spotlightAgent =
+    focus.spotlight?.kind === "screen" ? (dir.agentById.get(focus.spotlight.agentId) ?? null) : null;
+
+  const panelPeople: CallPanelPerson[] = ordered.map((userId) => {
+    const person = dir.memberById.get(userId);
+    return {
+      id: userId,
+      name: userId === me.user.id ? t("liveVoice.you") : (person?.name ?? ""),
+      image: person?.image,
+      isMe: userId === me.user.id,
+      isHost: room?.hostUserId === userId,
+      muted: userId === me.user.id && !state.micOn,
+    };
+  });
+  const panelAgents: CallPanelAgent[] = agents.map((agent) => ({
+    id: agent.id,
+    name: agent.name,
+    role: agent.role,
+    sharing: screenAgentIds.includes(agent.id),
+    working: state.working[agent.id],
+    holder: state.holder === agent.id,
+    voice: host ? state.agentVoices[agent.id] : undefined,
+  }));
+
+  const participantTiles = (compact: boolean) => (
+    <>
+      {ordered.map((userId) => {
+        const person = dir.memberById.get(userId);
+        return (
+          <Tile
+            key={userId}
+            call={call}
+            who={`person:${userId}`}
+            name={userId === me.user.id ? t("liveVoice.you") : (person?.name ?? "")}
+            muted={userId === me.user.id && !state.micOn}
+            compact={compact}
+            face={
+              <Avatar name={person?.name ?? ""} imageUrl={person?.image ?? undefined} size={compact ? "md" : "xl"} />
+            }
+          />
+        );
+      })}
+      {agents.map((agent) => {
+        const sharing = screenAgentIds.includes(agent.id);
+        const inSpotlight = focus.spotlight?.kind === "screen" && focus.spotlight.agentId === agent.id;
+        return (
+          <Tile
+            key={agent.id}
+            call={call}
+            who={`agent:${agent.id}`}
+            name={agent.name}
+            role={compact ? undefined : agent.role}
+            holder={state.holder === agent.id}
+            working={state.working[agent.id]}
+            voice={host ? state.agentVoices[agent.id] : undefined}
+            compact={compact}
+            screen={sharing && !inSpotlight && !compact ? { agentId: agent.id, on: true } : undefined}
+            sharing={sharing}
+            spotlighted={inSpotlight}
+            face={<AgentAvatar agentId={agent.id} name={agent.name} size={compact ? "md" : "xl"} />}
+            onToggleScreen={
+              room && !compact ? () => void call.setAgentScreen(agent.id, !sharing).catch(() => {}) : undefined
+            }
+            onSpotlight={sharing ? () => focus.toggleScreenSpotlight(agent.id) : undefined}
+            onOpenComputer={sharing && !compact ? () => openAgentComputer(agent.id) : undefined}
+            onGive={!compact ? () => call.give(state.holder === agent.id ? null : agent.id) : undefined}
+            onRemove={!compact ? () => void call.removeAgent(agent.id).catch(() => {}) : undefined}
+          />
+        );
+      })}
+    </>
+  );
 
   return createPortal(
-    <div className="lv-stage" role="dialog" aria-modal="true" aria-label={t("liveVoice.room.title")}>
+    <div
+      className="lv-stage"
+      data-side={sideTab !== null || undefined}
+      role="dialog"
+      aria-modal="true"
+      aria-label={t("liveVoice.room.title")}
+    >
       <header className="lv-top">
         <span className="lv-top__title">
           {title || t("liveVoice.room.title")}
           <span className="lv-top__time">{elapsed(room?.startedAt, now)}</span>
+          {focus.hasBoth && focus.spotlight && (
+            <StageSwitcher mode={focus.spotlight.kind} onSelect={focus.selectMode} />
+          )}
         </span>
         <span className="lv-top__acts">
           {state.phase === "joining" && <span className="lv-top__note">{t("liveVoice.room.joining")}</span>}
@@ -378,24 +616,50 @@ function RoomStage({
                 size="sm"
                 variant="ghost"
                 icon="agent"
+                className="lv-top__invite"
                 aria-label={t("liveVoice.room.inviteAgent")}
                 title={t("liveVoice.room.inviteAgent")}
                 onClick={() => setInvitingAgent(true)}
               >
-                {t("liveVoice.room.inviteAgent")}
+                <span className="lv-top__btn-text">{t("liveVoice.room.inviteAgent")}</span>
               </Button>
               <Button
                 size="sm"
                 variant="ghost"
                 icon="personAdd"
+                className="lv-top__invite"
                 aria-label={t("liveVoice.room.invite")}
                 title={t("liveVoice.room.invite")}
                 onClick={() => setInviting(true)}
               >
-                {t("liveVoice.room.invite")}
+                <span className="lv-top__btn-text">{t("liveVoice.room.invite")}</span>
               </Button>
             </>
           )}
+          <Button
+            size="sm"
+            variant="ghost"
+            iconOnly
+            icon="members"
+            className="lv-top__toggle"
+            data-active={sideTab === "people" || undefined}
+            aria-pressed={sideTab === "people"}
+            aria-label={t("liveVoice.room.people")}
+            title={t("liveVoice.room.people")}
+            onClick={() => setSideTab((cur) => (cur === "people" ? null : "people"))}
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            iconOnly
+            icon="sidebar"
+            className="lv-top__toggle"
+            data-active={sideTab === "chat" || undefined}
+            aria-pressed={sideTab === "chat"}
+            aria-label={t("liveVoice.room.sideChat")}
+            title={t("liveVoice.room.sideChat")}
+            onClick={() => setSideTab((cur) => (cur === "chat" ? null : "chat"))}
+          />
           <Button
             size="sm"
             variant="ghost"
@@ -407,35 +671,59 @@ function RoomStage({
           />
         </span>
       </header>
-      <div className="lv-grid" style={{ ["--lv-cols" as string]: columns }}>
-        {ordered.map((userId) => {
-          const person = dir.memberById.get(userId);
-          return (
-            <Tile
-              key={userId}
-              call={call}
-              who={`person:${userId}`}
-              name={userId === me.user.id ? t("liveVoice.you") : (person?.name ?? "")}
-              muted={userId === me.user.id && !state.micOn}
-              face={<Avatar name={person?.name ?? ""} imageUrl={person?.image ?? undefined} size="xl" />}
+      <div className="lv-body" data-side={sideTab !== null || undefined}>
+        <div className="lv-main">
+          {focus.spotlight ? (
+            <div className="lv-spotlight">
+              <div className="lv-spotlight__stage">
+                {focus.spotlight.kind === "file" ? (
+                  <Suspense fallback={null}>
+                    <LazyCallWorkView
+                      key={focus.spotlight.view.work.fileId}
+                      work={focus.spotlight.view.work}
+                      artifact={focus.spotlight.view.artifact}
+                      kind={focus.spotlight.view.kind}
+                      agentName={dir.anyAgent(focus.spotlight.view.work.agentId)?.name ?? ""}
+                      onOpenFile={openStagedFile}
+                      onClose={() => void call.clearStage().catch(() => {})}
+                    />
+                  </Suspense>
+                ) : spotlightAgent ? (
+                  <ScreenSpotlight
+                    agent={spotlightAgent}
+                    working={state.working[spotlightAgent.id]}
+                    onGrid={() => focus.toggleScreenSpotlight(spotlightAgent.id)}
+                    onOpenComputer={() => openAgentComputer(spotlightAgent.id)}
+                    onStopScreen={() => void call.setAgentScreen(spotlightAgent.id, false).catch(() => {})}
+                  />
+                ) : null}
+              </div>
+              <div className="lv-spotlight__rail">{participantTiles(true)}</div>
+            </div>
+          ) : (
+            <div className="lv-grid" style={{ ["--lv-cols" as string]: columns }}>
+              {participantTiles(false)}
+            </div>
+          )}
+        </div>
+        {sideTab && (
+          <Suspense fallback={null}>
+            <LazyCallChatPanel
+              channelId={call.channelId}
+              tab={sideTab}
+              onTab={setSideTab}
+              onClose={() => setSideTab(null)}
+              people={panelPeople}
+              agents={panelAgents}
+              onToggleScreen={room ? (agentId, on) => void call.setAgentScreen(agentId, on).catch(() => {}) : undefined}
+              onOpenComputer={openAgentComputer}
+              onGiveWord={(agentId) => call.give(state.holder === agentId ? null : agentId)}
+              onRemoveAgent={(agentId) => void call.removeAgent(agentId).catch(() => {})}
+              onInvitePeople={room ? () => setInviting(true) : undefined}
+              onInviteAgent={room ? () => setInvitingAgent(true) : undefined}
             />
-          );
-        })}
-        {agents.map((agent) => (
-          <Tile
-            key={agent.id}
-            call={call}
-            who={`agent:${agent.id}`}
-            name={agent.name}
-            role={agent.role}
-            holder={state.holder === agent.id}
-            working={state.working[agent.id]}
-            voice={host ? state.agentVoices[agent.id] : undefined}
-            face={<AgentAvatar agentId={agent.id} name={agent.name} size="xl" />}
-            onGive={() => call.give(state.holder === agent.id ? null : agent.id)}
-            onRemove={() => void call.removeAgent(agent.id).catch(() => {})}
-          />
-        ))}
+          </Suspense>
+        )}
       </div>
       <VoiceWave read={call.spectrum} className="lv-wave--stage" />
       <div className="lv-captions" aria-live="polite">
@@ -539,6 +827,70 @@ function RoomStage({
   );
 }
 
+function ScreenSpotlight({
+  agent,
+  working,
+  onGrid,
+  onOpenComputer,
+  onStopScreen,
+}: {
+  agent: Agent;
+  working?: boolean;
+  onGrid: () => void;
+  onOpenComputer: () => void;
+  onStopScreen: () => void;
+}) {
+  const { t } = useTranslation();
+  const [viewState, setViewState] = useState<DesktopViewState | null>(null);
+  const live = viewState === "live";
+  const failed = viewState === "forbidden" || viewState === "unavailable" || viewState === "outdated";
+
+  return (
+    <section className="lv-screen-spot" aria-label={t("liveVoice.room.stageScreen", { name: agent.name })}>
+      <header className="lv-screen-spot__bar">
+        <span className="lv-screen-spot__info">
+          <AgentAvatar agentId={agent.id} name={agent.name} size="xs" running={working} />
+          <span className="lv-screen-spot__title">{t("liveVoice.room.stageScreen", { name: agent.name })}</span>
+          {working && <span className="lv-screen-spot__chip">{t("liveVoice.room.working")}</span>}
+        </span>
+        <span className="lv-screen-spot__acts">
+          <Button size="sm" variant="ghost" icon="grid" onClick={onGrid}>
+            {t("liveVoice.room.grid")}
+          </Button>
+          <Button size="sm" variant="ghost" icon="external" className="lv-screen-spot__open" onClick={onOpenComputer}>
+            {t("liveVoice.room.openComputer")}
+          </Button>
+          <Button
+            size="sm"
+            variant="ghost"
+            iconOnly
+            aria-label={t("liveVoice.room.hideScreen")}
+            title={t("liveVoice.room.hideScreen")}
+            onClick={onStopScreen}
+          >
+            <ScreenOffIcon />
+          </Button>
+        </span>
+      </header>
+      <div className="lv-screen-spot__body">
+        <div className="lv-tile__screen" data-live={live || undefined}>
+          <Suspense fallback={null}>
+            <LazyAgentScreen agentId={agent.id} name={agent.name} working={working} onView={setViewState} />
+          </Suspense>
+        </div>
+        {!live && (
+          <div className="lv-screen-spot__fallback">
+            <AgentAvatar agentId={agent.id} name={agent.name} size="xl" running={working} />
+            <span className="lv-screen-spot__status">
+              {failed ? t("liveVoice.room.screenUnavailable") : t("liveVoice.room.connectingScreen")}
+            </span>
+          </div>
+        )}
+      </div>
+    </section>
+  );
+}
+
 function Tile({
   call,
   who,
@@ -549,10 +901,17 @@ function Tile({
   holder,
   working,
   voice,
+  compact = false,
+  screen,
+  sharing = false,
+  spotlighted = false,
+  onToggleScreen,
+  onSpotlight,
+  onOpenComputer,
   onGive,
   onRemove,
 }: {
-  call: RoomCall;
+  call: RoomCall | AgentCall;
   who: Who;
   name: string;
   role?: string;
@@ -562,33 +921,120 @@ function Tile({
   /** Working on something asked during the call. */
   working?: boolean;
   voice?: "connecting" | "live" | "failed";
+  compact?: boolean;
+  screen?: { agentId: string; on: boolean };
+  sharing?: boolean;
+  spotlighted?: boolean;
+  onToggleScreen?: () => void;
+  onSpotlight?: () => void;
+  onOpenComputer?: () => void;
   onGive?: () => void;
   onRemove?: () => void;
 }) {
   const { t } = useTranslation();
   const ref = useGlow(call, who);
+  const [screenState, setScreenState] = useState<DesktopViewState | null>(null);
+  const screenActive = Boolean(screen?.on);
+
+  useEffect(() => {
+    if (!screenActive) setScreenState(null);
+  }, [screenActive]);
+
+  const screenLive = screenActive && screenState === "live";
+  const screenFailed =
+    screenActive && (screenState === "forbidden" || screenState === "unavailable" || screenState === "outdated");
+
   return (
-    <div ref={ref} className="lv-tile" data-holder={holder || undefined} data-voice={voice}>
-      <div className="lv-tile__face">{face}</div>
+    <div
+      ref={ref}
+      className="lv-tile"
+      data-holder={holder || undefined}
+      data-voice={voice}
+      data-compact={compact || undefined}
+      data-screen={screenLive || undefined}
+    >
+      {screenActive && screen && (
+        <div className="lv-tile__screen" data-live={screenLive || undefined}>
+          <Suspense fallback={null}>
+            <LazyAgentScreen agentId={screen.agentId} name={name} working={working} onView={setScreenState} />
+          </Suspense>
+        </div>
+      )}
+      {!screenLive && <div className="lv-tile__face">{face}</div>}
       <div className="lv-tile__name">
         {muted && (
           <span className="lv-tile__muted" role="img" aria-label={t("liveVoice.room.muted")}>
             <MicOffIcon />
           </span>
         )}
-        <span>{name}</span>
-        {role && <span className="lv-tile__role">{role}</span>}
+        {screenLive ? (
+          <span className="lv-tile__screen-badge">
+            <span className="lv-tile__live-dot" aria-hidden="true" />
+            <span>{name}</span>
+            <span className="lv-tile__sep" aria-hidden="true">
+              ·
+            </span>
+            <span className="lv-tile__screen-word">{t("liveVoice.room.screenShared")}</span>
+          </span>
+        ) : (
+          <>
+            <span className="lv-tile__badge">{name}</span>
+            {role && !compact && <span className="lv-tile__role">{role}</span>}
+            {sharing && compact && <span className="lv-tile__screen-pill">{t("liveVoice.room.switchToScreen")}</span>}
+          </>
+        )}
       </div>
       {holder && <span className="lv-tile__chip">{t("liveVoice.room.word")}</span>}
       {working && !holder && <span className="lv-tile__chip lv-tile__chip--muted">{t("liveVoice.room.working")}</span>}
+      {screenActive && !screenLive && !screenFailed && !holder && !working && (
+        <span className="lv-tile__chip lv-tile__chip--muted">{t("liveVoice.room.connectingScreen")}</span>
+      )}
+      {screenFailed && (
+        <span className="lv-tile__chip lv-tile__chip--bad">{t("liveVoice.room.screenUnavailable")}</span>
+      )}
       {voice === "connecting" && (
         <span className="lv-tile__chip lv-tile__chip--muted">{t("liveVoice.room.connecting")}</span>
       )}
       {voice === "failed" && (
         <span className="lv-tile__chip lv-tile__chip--bad">{t("liveVoice.room.voiceFailed")}</span>
       )}
-      {(onGive || onRemove) && (
+      {(onToggleScreen || onSpotlight || onOpenComputer || onGive || onRemove) && (
         <span className="lv-tile__acts">
+          {onSpotlight && (
+            <button
+              type="button"
+              className="lv-tile__icon"
+              aria-label={spotlighted ? t("liveVoice.room.grid") : t("liveVoice.room.spotlight")}
+              title={spotlighted ? t("liveVoice.room.grid") : t("liveVoice.room.spotlight")}
+              onClick={onSpotlight}
+            >
+              <Icon name={spotlighted ? "grid" : "expand"} />
+            </button>
+          )}
+          {onOpenComputer && (
+            <button
+              type="button"
+              className="lv-tile__icon"
+              aria-label={t("liveVoice.room.openComputer")}
+              title={t("liveVoice.room.openComputer")}
+              onClick={onOpenComputer}
+            >
+              <Icon name="external" />
+            </button>
+          )}
+          {onToggleScreen && (
+            <button
+              type="button"
+              className="lv-tile__icon"
+              data-on={sharing || undefined}
+              aria-pressed={sharing}
+              aria-label={sharing ? t("liveVoice.room.hideScreen") : t("liveVoice.room.shareScreen")}
+              title={sharing ? t("liveVoice.room.hideScreen") : t("liveVoice.room.shareScreen")}
+              onClick={onToggleScreen}
+            >
+              {sharing ? <ScreenOffIcon /> : <ScreenShareIcon />}
+            </button>
+          )}
           {onGive && (
             <button type="button" className="lv-tile__give" onClick={onGive}>
               {holder ? t("liveVoice.room.takeWord") : t("liveVoice.room.giveWord")}
@@ -1010,11 +1456,330 @@ export function StartCallDialog({
 // ── A call with one agent ─────────────────────────────────────────────────────
 
 /**
- * The call bar of a call with one agent: small, at the top, so the conversation stays in sight
- * and shows the agent's work while the person talks. The agent's face lights with its voice; the latest words show
- * under its name. The person drags it anywhere in the window by any part but its buttons; the place is remembered.
+ * Full-stage 1:1 call with one agent: pairs the two tiles (you + agent, with live computer screen and Spotlight
+ * live-file stage) beside a collapsible conversation panel so you can watch the agent work and read its reports
+ * without leaving the call. Minimizes into the draggable `AgentCallBar` pill whenever you want to browse the app.
  */
-function AgentCallBar({ call, agentId, onClose }: { call: AgentCall; agentId: string; onClose: () => void }) {
+export function AgentCallStage({
+  call,
+  agentId,
+  channelId,
+  onMinimize,
+  onClose,
+}: {
+  call: AgentCall;
+  agentId: string;
+  channelId: string;
+  onMinimize: () => void;
+  onClose: () => void;
+}) {
+  const { t } = useTranslation();
+  const { org, me } = useOrg();
+  const dir = useDirectory(org.id);
+  const openComputer = useOpenComputer();
+  const navigate = useNavigate();
+  const state = useSyncExternalStore(call.subscribe, call.getState);
+  const now = useNow();
+  const [captionsOn, setCaptionsOn] = useState(true);
+  const [sideTab, setSideTab] = useState<"chat" | "people" | null>(() =>
+    typeof window !== "undefined" && window.innerWidth >= 1024 ? "chat" : null,
+  );
+  const agent = dir.agentById.get(agentId);
+  const name = agent?.name ?? "";
+  const screenAgentIds = useMemo(() => (state.screenOn ? [agentId] : []), [state.screenOn, agentId]);
+  const stageWorkView = useStageWork(org.id, state.stageWork);
+  const focus = useStageFocus(screenAgentIds, stageWorkView);
+
+  useEffect(() => {
+    if (state.phase !== "ended") return;
+    const timer = setTimeout(onClose, 1200);
+    return () => clearTimeout(timer);
+  }, [state.phase, onClose]);
+
+  const openAgentComputer = useCallback(() => {
+    onMinimize();
+    openComputer(agentId);
+  }, [onMinimize, openComputer, agentId]);
+
+  const openStagedFile = useCallback(
+    (fileId: string) => {
+      onMinimize();
+      openLivePage(navigate, org.id, fileId);
+    },
+    [onMinimize, navigate, org.id],
+  );
+
+  if (state.phase === "ended" || state.phase === "failed") {
+    return createPortal(
+      <div
+        className="lv-stage lv-stage--done"
+        role="dialog"
+        aria-modal="true"
+        aria-label={t("liveVoice.agentCall.title", { name })}
+      >
+        <div className="lv-done">
+          {state.phase === "failed" ? <Icon name="alert" /> : <HandsetIcon hangUp />}
+          <h2>{state.phase === "failed" ? t("liveVoice.room.failed") : t("liveVoice.room.ended")}</h2>
+          {state.phase === "failed" && <p>{errorText(t, state.error)}</p>}
+          <Button variant="primary" onClick={onClose}>
+            {t("common.close")}
+          </Button>
+        </div>
+      </div>,
+      document.body,
+    );
+  }
+
+  const mePerson = dir.memberById.get(me.user.id);
+  const recent = captionsOn ? state.captions.filter((c) => now - c.at < 9000).slice(-2) : [];
+  const inSpotlight = focus.spotlight?.kind === "screen" && focus.spotlight.agentId === agentId;
+  const startedIso = new Date(state.startedAt).toISOString();
+
+  const panelPeople: CallPanelPerson[] = [
+    {
+      id: me.user.id,
+      name: t("liveVoice.you"),
+      image: mePerson?.image,
+      isMe: true,
+      muted: !state.micOn,
+    },
+  ];
+  const panelAgents: CallPanelAgent[] = [
+    {
+      id: agentId,
+      name,
+      role: agent?.role,
+      sharing: state.screenOn,
+    },
+  ];
+
+  const participantTiles = (compact: boolean) => (
+    <>
+      <Tile
+        call={call}
+        who={`person:${me.user.id}`}
+        name={t("liveVoice.you")}
+        muted={!state.micOn}
+        compact={compact}
+        face={
+          <Avatar name={mePerson?.name ?? ""} imageUrl={mePerson?.image ?? undefined} size={compact ? "md" : "xl"} />
+        }
+      />
+      <Tile
+        call={call}
+        who={`agent:${agentId}`}
+        name={name}
+        role={compact ? undefined : agent?.role}
+        compact={compact}
+        screen={state.screenOn && !inSpotlight && !compact ? { agentId, on: true } : undefined}
+        sharing={state.screenOn}
+        spotlighted={inSpotlight}
+        face={<AgentAvatar agentId={agentId} name={name} size={compact ? "md" : "xl"} />}
+        onToggleScreen={state.sessionId && !compact ? () => void call.setScreen(!state.screenOn) : undefined}
+        onSpotlight={state.screenOn ? () => focus.toggleScreenSpotlight(agentId) : undefined}
+        onOpenComputer={state.screenOn && !compact ? openAgentComputer : undefined}
+      />
+    </>
+  );
+
+  return createPortal(
+    <div
+      className="lv-stage"
+      data-side={sideTab !== null || undefined}
+      role="dialog"
+      aria-modal="true"
+      aria-label={t("liveVoice.agentCall.title", { name })}
+    >
+      <header className="lv-top">
+        <span className="lv-top__title">
+          {t("liveVoice.agentCall.title", { name })}
+          {state.phase === "live" && <span className="lv-top__time">{elapsed(startedIso, now)}</span>}
+          {focus.hasBoth && focus.spotlight && (
+            <StageSwitcher mode={focus.spotlight.kind} onSelect={focus.selectMode} />
+          )}
+        </span>
+        <span className="lv-top__acts">
+          {state.phase === "connecting" && (
+            <span className="lv-top__note">{t("liveVoice.agentCall.connecting", { name })}</span>
+          )}
+          <Button
+            size="sm"
+            variant="ghost"
+            iconOnly
+            icon="members"
+            className="lv-top__toggle"
+            data-active={sideTab === "people" || undefined}
+            aria-pressed={sideTab === "people"}
+            aria-label={t("liveVoice.room.people")}
+            title={t("liveVoice.room.people")}
+            onClick={() => setSideTab((cur) => (cur === "people" ? null : "people"))}
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            iconOnly
+            icon="sidebar"
+            className="lv-top__toggle"
+            data-active={sideTab === "chat" || undefined}
+            aria-pressed={sideTab === "chat"}
+            aria-label={t("liveVoice.room.sideChat")}
+            title={t("liveVoice.room.sideChat")}
+            onClick={() => setSideTab((cur) => (cur === "chat" ? null : "chat"))}
+          />
+          <Button
+            size="sm"
+            variant="ghost"
+            iconOnly
+            icon="fullscreenExit"
+            aria-label={t("liveVoice.room.minimize")}
+            title={t("liveVoice.room.minimize")}
+            onClick={onMinimize}
+          />
+        </span>
+      </header>
+      <div className="lv-body" data-side={sideTab !== null || undefined}>
+        <div className="lv-main">
+          {focus.spotlight ? (
+            <div className="lv-spotlight">
+              <div className="lv-spotlight__stage">
+                {focus.spotlight.kind === "file" ? (
+                  <Suspense fallback={null}>
+                    <LazyCallWorkView
+                      key={focus.spotlight.view.work.fileId}
+                      work={focus.spotlight.view.work}
+                      artifact={focus.spotlight.view.artifact}
+                      kind={focus.spotlight.view.kind}
+                      agentName={name}
+                      onOpenFile={openStagedFile}
+                      onClose={() => void call.clearStage()}
+                    />
+                  </Suspense>
+                ) : agent ? (
+                  <ScreenSpotlight
+                    agent={agent}
+                    onGrid={() => focus.toggleScreenSpotlight(agentId)}
+                    onOpenComputer={openAgentComputer}
+                    onStopScreen={() => void call.setScreen(false)}
+                  />
+                ) : null}
+              </div>
+              <div className="lv-spotlight__rail">{participantTiles(true)}</div>
+            </div>
+          ) : (
+            <div
+              className="lv-grid lv-grid--duo"
+              data-has-screen={state.screenOn || undefined}
+              style={{ ["--lv-cols" as string]: 1 }}
+            >
+              {participantTiles(false)}
+            </div>
+          )}
+        </div>
+        {sideTab && (
+          <Suspense fallback={null}>
+            <LazyCallChatPanel
+              channelId={channelId}
+              tab={sideTab}
+              onTab={setSideTab}
+              onClose={() => setSideTab(null)}
+              people={panelPeople}
+              agents={panelAgents}
+              onToggleScreen={state.sessionId ? (_id, on) => void call.setScreen(on) : undefined}
+              onOpenComputer={openAgentComputer}
+            />
+          </Suspense>
+        )}
+      </div>
+      <VoiceWave read={call.spectrum} className="lv-wave--stage" />
+      <div className="lv-captions" aria-live="polite">
+        {recent.map((c: Caption) => (
+          <p
+            key={c.n ?? `${c.who}-${c.at}`}
+            className={c.live ? "lv-captions__line lv-captions__line--live" : "lv-captions__line"}
+          >
+            <b>{c.who.startsWith("agent:") ? name : t("liveVoice.you")}</b> {c.text}
+          </p>
+        ))}
+      </div>
+      <footer className="lv-bar">
+        <span className="lv-bar__side">
+          {state.phase === "connecting"
+            ? t("liveVoice.agentCall.connecting", { name })
+            : state.micOn
+              ? t("liveVoice.agentCall.listening")
+              : t("liveVoice.room.muted")}
+        </span>
+        <span className="lv-bar__main">
+          <button
+            type="button"
+            className="lv-round"
+            data-off={!state.micOn || undefined}
+            aria-pressed={!state.micOn}
+            aria-label={state.micOn ? t("liveVoice.room.micOff") : t("liveVoice.room.micOn")}
+            title={state.micOn ? t("liveVoice.room.micOff") : t("liveVoice.room.micOn")}
+            onClick={() => call.toggleMic()}
+          >
+            {state.micOn ? <Icon name="mic" /> : <MicOffIcon />}
+          </button>
+          {state.sessionId && (
+            <button
+              type="button"
+              className="lv-round"
+              data-on={state.screenOn || undefined}
+              aria-pressed={state.screenOn}
+              aria-label={state.screenOn ? t("liveVoice.room.hideScreen") : t("liveVoice.room.shareScreen")}
+              title={state.screenOn ? t("liveVoice.room.hideScreen") : t("liveVoice.room.shareScreen")}
+              onClick={() => void call.setScreen(!state.screenOn)}
+            >
+              {state.screenOn ? <ScreenOffIcon /> : <ScreenShareIcon />}
+            </button>
+          )}
+          <button
+            type="button"
+            className="lv-round"
+            data-on={captionsOn || undefined}
+            aria-pressed={captionsOn}
+            aria-label={t("liveVoice.room.captions")}
+            title={t("liveVoice.room.captions")}
+            onClick={() => setCaptionsOn((v) => !v)}
+          >
+            <CaptionsIcon />
+          </button>
+          <button
+            type="button"
+            className="lv-round lv-round--leave"
+            aria-label={t("liveVoice.agentCall.hangUp")}
+            title={t("liveVoice.agentCall.hangUp")}
+            onClick={() => {
+              void call.stop();
+              onClose();
+            }}
+          >
+            <HandsetIcon hangUp />
+          </button>
+        </span>
+        <span className="lv-bar__side lv-bar__side--end" />
+      </footer>
+    </div>,
+    document.body,
+  );
+}
+
+/**
+ * The minimized call bar of a call with one agent: small, draggable, so the person can browse the rest of the app
+ * while talking and expand back to the full stage at any time.
+ */
+export function AgentCallBar({
+  call,
+  agentId,
+  onExpand,
+  onClose,
+}: {
+  call: AgentCall;
+  agentId: string;
+  onExpand?: () => void;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const dir = useDirectory(org.id);
@@ -1038,9 +1803,11 @@ function AgentCallBar({ call, agentId, onClose }: { call: AgentCall; agentId: st
           ? t("liveVoice.room.ended")
           : state.caption
             ? state.caption.text
-            : state.micOn
-              ? t("liveVoice.agentCall.listening")
-              : t("liveVoice.room.muted");
+            : state.screenOn
+              ? t("liveVoice.room.screenShared")
+              : state.micOn
+                ? t("liveVoice.agentCall.listening")
+                : t("liveVoice.room.muted");
   const done = state.phase === "failed" || state.phase === "ended";
   return createPortal(
     <section
@@ -1070,6 +1837,17 @@ function AgentCallBar({ call, agentId, onClose }: { call: AgentCall; agentId: st
           {line}
         </span>
       </div>
+      {!done && onExpand && (
+        <Button
+          size="sm"
+          variant="ghost"
+          iconOnly
+          icon="expand"
+          aria-label={t("liveVoice.room.open")}
+          title={t("liveVoice.room.open")}
+          onClick={onExpand}
+        />
+      )}
       {!done && (
         <button
           type="button"

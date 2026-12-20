@@ -1,30 +1,45 @@
-import type { ApiClient } from "@dougbot/client";
+import type { ApiClient, LiveCallStageWork, RealtimeConnection } from "@dougbot/client";
 import { openVoiceLeg, type VoiceLeg } from "./leg";
+import type { Caption } from "./room";
 import { foldBands } from "./voice-wave";
 
 /**
  * A call with one agent (ADR doug-0006): the microphone and the agent's voice go between this
- * browser and OpenAI; the server hands what is asked to the agent in its conversation and gives its answer back to the
- * voice, so the chat shows the work while the person talks. This side only carries the audio and the captions.
+ * browser and the voice engine; the server hands what is asked to the agent in its conversation and gives its answer back to the
+ * voice, so the chat shows the work while the person talks. Also carries live screen-share and staged-file updates
+ * over the user realtime socket so 1:1 calls share the full stage with voice rooms.
  */
 
 export interface AgentCallState {
   phase: "connecting" | "live" | "ended" | "failed";
   error: unknown;
   micOn: boolean;
+  /** The server's voice session id (available as soon as the session opens). */
+  sessionId: string | null;
+  /** Whether the agent's computer screen is currently shared on the call stage. */
+  screenOn: boolean;
+  /** Live file currently shown on the call stage (edited or explicitly presented by the agent). */
+  stageWork: LiveCallStageWork | null;
   /** What the agent is saying now, or what the person just said. */
   caption: { who: "agent" | "me"; text: string } | null;
+  /** Rolling captions for the full call stage. */
+  captions: Caption[];
   startedAt: number;
 }
 
 const CAPTION_IDLE_MS = 1400;
+const MAX_CAPTIONS = 30;
 
 export class AgentCall {
   private state: AgentCallState = {
     phase: "connecting",
     error: null,
     micOn: true,
+    sessionId: null,
+    screenOn: false,
+    stageWork: null,
     caption: null,
+    captions: [],
     startedAt: Date.now(),
   };
   private listeners = new Set<() => void>();
@@ -37,10 +52,26 @@ export class AgentCall {
   private frame = 0;
   private done = false;
   private captionIdle: ReturnType<typeof setTimeout> | null = null;
+  private captionSeq = 0;
+  private offEvent: (() => void) | null = null;
 
   constructor(
-    private readonly o: { api: ApiClient; orgId: string; agentId: string; channelId: string; language: string },
+    private readonly o: {
+      api: ApiClient;
+      orgId: string;
+      agentId: string;
+      channelId: string;
+      language: string;
+      connection?: RealtimeConnection | null;
+    },
   ) {}
+
+  get channelId() {
+    return this.o.channelId;
+  }
+  get agentId() {
+    return this.o.agentId;
+  }
 
   subscribe = (fn: () => void) => {
     this.listeners.add(fn);
@@ -70,20 +101,40 @@ export class AgentCall {
     for (const fn of this.listeners) fn();
   }
 
+  private onEvent(e: { type: string; [key: string]: unknown }) {
+    if (this.done) return;
+    const sessionId = this.state.sessionId ?? this.leg?.session?.id ?? null;
+    if (!sessionId || e.sessionId !== sessionId) return;
+    if (e.type === "live.screen" && e.agentId === this.o.agentId) {
+      this.set({ screenOn: Boolean(e.on) });
+    }
+    if (e.type === "live.stage") {
+      const work = (e.work as LiveCallStageWork | null | undefined) ?? null;
+      this.set({ stageWork: work });
+    }
+  }
+
   async start() {
     try {
+      this.offEvent =
+        this.o.connection?.onUserEvent((e) => this.onEvent(e as { type: string; [key: string]: unknown })) ?? null;
       this.ctx = new AudioContext();
       // The microphone and the session at once: neither waits for the other.
       this.leg = await openVoiceLeg(
         this.openMic(),
-        (extra) =>
-          this.o.api.liveVoice.startVoice(this.o.orgId, {
+        async (extra) => {
+          const started = await this.o.api.liveVoice.startVoice(this.o.orgId, {
             ...extra,
             kind: "agent",
             agentId: this.o.agentId,
             channelId: this.o.channelId,
             language: this.o.language,
-          }),
+          });
+          if ("id" in started && typeof started.id === "string" && !this.done) {
+            this.set({ sessionId: started.id });
+          }
+          return started;
+        },
         {
           event: (e) => {
             if (e.type === "session.started") this.set({ phase: "live", startedAt: Date.now() });
@@ -106,10 +157,40 @@ export class AgentCall {
           delegation: () => {},
         },
       );
+      if (!this.done && !this.state.sessionId && this.leg.session?.id) {
+        this.set({ sessionId: this.leg.session.id });
+      }
       if (this.done) void this.leg.close((id) => this.o.api.liveVoice.endSession(this.o.orgId, id));
     } catch (error) {
       this.set({ phase: "failed", error });
       this.cleanup();
+    }
+  }
+
+  /** Turns the agent's shared computer screen on or off in this 1:1 call. */
+  async setScreen(on: boolean) {
+    const sessionId = this.state.sessionId ?? this.leg?.session?.id;
+    if (!sessionId || this.done) return;
+    const prev = this.state.screenOn;
+    this.set({ screenOn: on });
+    try {
+      const res = await this.o.api.liveVoice.setSessionScreen(this.o.orgId, sessionId, on);
+      if (!this.done) this.set({ screenOn: res.screenOn });
+    } catch {
+      if (!this.done) this.set({ screenOn: prev });
+    }
+  }
+
+  /** Clears the live file currently shown on this 1:1 call's stage. */
+  async clearStage() {
+    const sessionId = this.state.sessionId ?? this.leg?.session?.id;
+    if (!sessionId || this.done) return;
+    const prev = this.state.stageWork;
+    this.set({ stageWork: null });
+    try {
+      await this.o.api.liveVoice.clearSessionStage(this.o.orgId, sessionId);
+    } catch {
+      if (!this.done) this.set({ stageWork: prev });
     }
   }
 
@@ -133,10 +214,24 @@ export class AgentCall {
   private caption(who: "agent" | "me", delta: string) {
     const was = this.state.caption;
     const text = was && was.who === who ? `${was.text}${delta}` : delta.trimStart();
+    const trimmed = text.length > 220 ? `…${text.slice(-220)}` : text;
+    const targetWho = who === "agent" ? (`agent:${this.o.agentId}` as const) : ("person:me" as const);
+    const now = Date.now();
+    const list = [...this.state.captions];
+    const last = list[list.length - 1];
+    if (last && last.who === targetWho && last.live) {
+      list[list.length - 1] = { ...last, text: trimmed, at: now };
+    } else {
+      if (last?.live) list[list.length - 1] = { ...last, live: false };
+      list.push({ who: targetWho, text: trimmed, at: now, live: true, n: ++this.captionSeq });
+    }
     // The latest words only: a caption line, not a transcript (the chat has the work).
-    this.set({ caption: { who, text: text.length > 220 ? `…${text.slice(-220)}` : text } });
+    this.set({ caption: { who, text: trimmed }, captions: list.slice(-MAX_CAPTIONS) });
     if (this.captionIdle) clearTimeout(this.captionIdle);
-    this.captionIdle = setTimeout(() => this.set({ caption: null }), CAPTION_IDLE_MS * 3);
+    this.captionIdle = setTimeout(() => {
+      const next = this.state.captions.map((c) => (c.live ? { ...c, live: false } : c));
+      this.set({ caption: null, captions: next });
+    }, CAPTION_IDLE_MS * 3);
   }
 
   toggleMic() {
@@ -169,9 +264,11 @@ export class AgentCall {
 
   private cleanup() {
     this.done = true;
+    this.offEvent?.();
+    this.offEvent = null;
     cancelAnimationFrame(this.frame);
     if (this.captionIdle) clearTimeout(this.captionIdle);
-    for (const t of this.mic?.getTracks() ?? []) t.stop();
+    for (const t of this.mic?.getAudioTracks() ?? []) t.stop();
     this.audio?.pause();
     void this.ctx?.close().catch(() => {});
   }

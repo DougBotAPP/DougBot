@@ -12,7 +12,16 @@ import { renderApp, screen, settle } from "./render";
 const proto = HTMLCanvasElement.prototype as unknown as Record<string, unknown>;
 const kept = { getContext: proto.getContext, toDataURL: proto.toDataURL, Path2D: globalThis.Path2D };
 beforeAll(() => {
-  const ctx = new Proxy({}, { get: () => () => {}, set: () => true });
+  const ctx = new Proxy(
+    {},
+    {
+      get: (_, key) => () => {
+        if (key === "measureText") return { width: 340 };
+        if (key === "getImageData") return { data: new Uint8ClampedArray(40).fill(100) };
+      },
+      set: () => true,
+    },
+  );
   proto.getContext = () => ctx;
   proto.toDataURL = () => "data:image/png;base64,iVBORw0KGgo=";
   (globalThis as { Path2D: unknown }).Path2D = function Path2D() {
@@ -108,6 +117,41 @@ describe("an agent's Sign card (docs/adr/doug-0171-draw-to-sign.md)", () => {
     expect(done.textContent).toContain("Assinado");
     expect(within(done).getByRole("button", { name: "Abrir" })).toBeTruthy();
   });
+
+  for (const method of ["Imagem", "Sugestão"]) {
+    test(`${method} previews the mark and requires explicit confirmation`, async () => {
+      const state = seedState();
+      state.messages.push(card("u-walter"));
+      await open(state);
+      await click(within(cardRow()).getByRole("button", { name: "Assinar" }));
+      const box = screen().getByRole("dialog", { name: "Assinar Contrato.pdf" });
+      expect(box.textContent).toContain("IP");
+      const send = within(box).getByRole("button", { name: "Assinar e enviar" }) as HTMLButtonElement;
+      await click(within(box).getByRole("radio", { name: method }));
+      if (method === "Imagem") {
+        const input = box.querySelector('input[type="file"]') as HTMLInputElement;
+        const change = async (type: string) =>
+          act(async () => {
+            fireEvent.change(input, { target: { files: [new File(["img"], "signature", { type })] } });
+          });
+        await change("image/svg+xml");
+        expect(within(box).getByRole("alert").textContent).toContain("PNG");
+        expect(send.disabled).toBe(true);
+        const original = globalThis.createImageBitmap;
+        try {
+          globalThis.createImageBitmap = async () => ({ width: 200, height: 100, close() {} }) as ImageBitmap;
+          await change("image/jpeg");
+        } finally {
+          globalThis.createImageBitmap = original;
+        }
+      }
+      expect(box.querySelector(".sign-preview img")?.getAttribute("src")).toStartWith("data:image/png;base64,");
+      expect(send.disabled).toBe(false);
+      expect(state.calls.some((c) => c.method === "signatures.sign")).toBe(false);
+      await click(send);
+      expect(state.calls.some((c) => c.method === "signatures.sign" && c.args[2] === true)).toBe(true);
+    });
+  }
 
   test("Não assinar answers no; someone else's card reads whose signature it waits on, with no buttons", async () => {
     const state = seedState();

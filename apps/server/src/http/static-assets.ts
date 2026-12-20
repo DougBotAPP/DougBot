@@ -41,6 +41,7 @@ const CONTENT_TYPES: Record<string, string> = {
   ".avif": "image/avif",
   ".woff": "font/woff",
   ".wasm": "application/wasm",
+  ".mp3": "audio/mpeg",
 };
 
 export interface ParsedAcceptEncoding {

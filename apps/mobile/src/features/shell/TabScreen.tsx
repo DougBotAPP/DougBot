@@ -287,17 +287,31 @@ export function TitleRow({
   const wellLook = glassLook(scheme, "well", simple);
   const well = { ...wellLook.rim, borderWidth: wellLook.rimWidth, backgroundColor: wellLook.solid };
   const measured = useTitleFit(title, search ? (actions?.length ?? 0) : null);
+  const buttons = (actions ?? []).map((a) => (
+    <Pressable
+      key={a.label}
+      onPress={a.onPress}
+      disabled={a.disabled}
+      accessibilityRole="button"
+      accessibilityLabel={a.label}
+      hitSlop={6}
+      style={styles.action}
+    >
+      <Icon name={a.icon} size={18} color={ink.ink2} />
+    </Pressable>
+  ));
   if (large)
     return (
       // Whole, never cut with "…" (rule 17): it wraps when it must.
-      <View style={styles.largeRow}>
+      <View style={[styles.largeRow, { flexDirection: "row", alignItems: "center" }]}>
         <RNText
           accessibilityRole="header"
           maxFontSizeMultiplier={TITLE_MAX_SCALE}
-          style={[styles.largeTitle, { color: ink.ink }]}
+          style={[styles.largeTitle, { color: ink.ink, flex: 1 }]}
         >
           {title}
         </RNText>
+        {buttons}
       </View>
     );
   const fit = measured;
@@ -312,19 +326,7 @@ export function TitleRow({
       >
         {title}
       </RNText>
-      {(actions ?? []).map((a) => (
-        <Pressable
-          key={a.label}
-          onPress={a.onPress}
-          disabled={a.disabled}
-          accessibilityRole="button"
-          accessibilityLabel={a.label}
-          hitSlop={6}
-          style={styles.action}
-        >
-          <Icon name={a.icon} size={18} color={ink.ink2} />
-        </Pressable>
-      ))}
+      {buttons}
     </>
   );
   if (find && search)
@@ -388,7 +390,7 @@ function SearchInPlace({
   children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const { scheme } = useTheme();
+  const { scheme, colors } = useTheme();
   const ink = glassInk(scheme);
   const simple = useSimpleMode();
   const reduced = useReducedMotion();
@@ -448,7 +450,7 @@ function SearchInPlace({
             styles.search,
             stacked ? styles.searchUnder : styles.searchOver,
             well,
-            open ? focusRim(scheme, simple) : null,
+            open ? focusRim(scheme, simple, colors.accent) : null,
             fieldStyle,
           ]}
         >

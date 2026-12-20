@@ -3116,14 +3116,20 @@
   "me.soundStyle": {
     "value": "Style"
   },
-  "me.soundTactile": {
-    "value": "Tactile"
+  "me.soundDrop": {
+    "value": "Drop"
   },
-  "me.soundSky": {
-    "value": "Sky"
+  "me.soundHarp": {
+    "value": "Harp"
   },
-  "me.soundPixel": {
-    "value": "Pixel"
+  "me.soundKalimba": {
+    "value": "Kalimba"
+  },
+  "me.soundCrystal": {
+    "value": "Crystal"
+  },
+  "me.soundBreeze": {
+    "value": "Breeze"
   },
   "me.signOut": {
     "value": "Sign out"

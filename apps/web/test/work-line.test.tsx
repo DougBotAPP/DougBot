@@ -3,9 +3,10 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import type { Message, WorkView } from "@dougbot/client";
+import { ApiError, keys, type Message, type OlderPages, type WorkView } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { fakeSockets } from "./fake-socket";
 import { renderApp, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -277,5 +278,150 @@ describe("quiet work line with plan & completion (ADR doug-0101)", () => {
     const strip = document.querySelector(".active-work-strip") as HTMLElement;
     expect(strip).toBeTruthy();
     expect(strip.textContent).toContain("Pausado · retomo quando o computador voltar");
+  });
+});
+
+describe("completed background work clears from ActiveWorkStrip even when anchor is in older pages (calm mode)", () => {
+  const calmAnchorWork = (over: Partial<WorkView> = {}) =>
+    work({
+      title: "",
+      status: "live",
+      state: "working",
+      question: null,
+      startedAt: new Date(Date.now() - 181 * 60_000).toISOString(),
+      lastUpdate: {
+        text: "Vídeo final montado e subindo. Falta só a checagem de entrada da revisão.",
+        at: new Date(Date.now() - 2 * 60_000).toISOString(),
+        seq: 4,
+      },
+      plan: [
+        { id: "p1", text: "Baixar e ler brutos, LUT e mapa", state: "done" },
+        { id: "p2", text: "Escolher tomadas pela copy e cortar na forma de onda", state: "doing" },
+      ],
+      ...over,
+    });
+
+  async function openCalmWithOlderAnchor(
+    options: {
+      activeRuns?: { runId: string; agentId: string; channelId: string; threadId: string | null; status: string }[];
+      serverAnchor?: WorkView;
+    } = {},
+  ) {
+    const state = seedState();
+    if (state.me) {
+      state.me.organizations = state.me.organizations.map((o) => ({
+        ...o,
+        showActivity: false,
+        agentStyle: "simple",
+      }));
+    }
+    state.messages = state.messages.filter((m) => m.channelId !== ENG_ID);
+    const liveView = calmAnchorWork();
+    const anchorTime = new Date(Date.now() - 181 * 60_000).toISOString();
+    const olderAnchor = message("anchor", null, "Vou cuidar disso.", {
+      longWork: liveView,
+      createdAt: anchorTime,
+    });
+    const latestMsg = message("m-recent", null, "Aprendi a fazer isso.", {
+      createdAt: new Date(Date.now() - 60_000).toISOString(),
+    });
+    state.messages.push(latestMsg);
+    const api = createFakeApi(state);
+    const baseMessages = api.chat.messages;
+    api.chat.messages = async (orgId, channelId, opts) => {
+      if (opts?.after && Date.parse(opts.after) <= Date.parse(anchorTime)) {
+        return [{ ...olderAnchor, longWork: options.serverAnchor ?? liveView }];
+      }
+      return baseMessages(orgId, channelId, opts);
+    };
+    api.agents.activeRuns = async () =>
+      (options.activeRuns ?? [
+        { runId: "r1", agentId: ADA_ID, channelId: ENG_ID, threadId: null, status: "running" },
+      ]) as Awaited<ReturnType<typeof api.agents.activeRuns>>;
+    const sockets = fakeSockets();
+    rendered = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, {
+      api,
+      createSocket: sockets.factory,
+    });
+    await act(async () => {
+      rendered.services.queryClient.setQueryData<OlderPages>(keys.olderPages(ORG_ID, ENG_ID), {
+        pages: [olderAnchor],
+        done: false,
+      });
+      sockets.last().open();
+    });
+    await settle(6);
+    const pushEvent = (event: Record<string, unknown>) =>
+      act(async () => {
+        sockets.last().push({ type: "event", channelId: ENG_ID, event: { channelId: ENG_ID, ...event } });
+      });
+    const confirmSubscribed = () =>
+      act(async () => {
+        sockets.last().push({ type: "subscribed", channelId: ENG_ID });
+      });
+    return { api, liveView, pushEvent, confirmSubscribed, sockets };
+  }
+
+  test("agent.work(done) clears an active work whose anchor lives in olderPages", async () => {
+    const { liveView, pushEvent } = await openCalmWithOlderAnchor();
+    const strip = document.querySelector(".active-work-strip") as HTMLElement;
+    expect(strip).toBeTruthy();
+    expect(strip.textContent).toContain("Escolher tomadas pela copy e cortar na forma de onda");
+
+    await pushEvent({
+      type: "agent.work",
+      threadId: null,
+      agentId: ADA_ID,
+      runId: "r1",
+      work: {
+        ...liveView,
+        status: "done",
+        state: null,
+        finishedAt: new Date().toISOString(),
+        resultMessageId: "m-end",
+      },
+    });
+    await settle(4);
+    expect(document.querySelector(".active-work-strip")).toBeNull();
+  });
+
+  test("message.created with meta.workEnd clears an active work in olderPages even if agent.work was missed", async () => {
+    const { pushEvent } = await openCalmWithOlderAnchor();
+    expect(document.querySelector(".active-work-strip")).toBeTruthy();
+
+    await pushEvent({
+      type: "message.created",
+      messageId: "m-video",
+      message: message("m-video", null, "Vídeo final entregue!", {
+        agentRunId: "r1",
+        meta: { workEnd: { id: "w1", status: "done" } },
+      }),
+    });
+    await settle(4);
+    expect(document.querySelector(".active-work-strip")).toBeNull();
+  });
+
+  test("reconciling against active-runs clears a stale olderPages work when both agent.work and workEnd were missed", async () => {
+    const doneView = calmAnchorWork({ status: "done", state: null, finishedAt: new Date().toISOString() });
+    const { confirmSubscribed } = await openCalmWithOlderAnchor({ activeRuns: [], serverAnchor: doneView });
+    expect(document.querySelector(".active-work-strip")).toBeTruthy();
+    await confirmSubscribed();
+    await settle(6);
+    expect(document.querySelector(".active-work-strip")).toBeNull();
+  });
+
+  test("clicking Stop on an already-finished work (409) silently refreshes and clears the strip without an error toast", async () => {
+    const doneView = calmAnchorWork({ status: "done", state: null, finishedAt: new Date().toISOString() });
+    const { api } = await openCalmWithOlderAnchor({ serverAnchor: doneView });
+    api.agents.cancelRun = async () => {
+      throw new ApiError(409, "run_finished", "Run already finished");
+    };
+    const strip = document.querySelector(".active-work-strip") as HTMLElement;
+    expect(strip).toBeTruthy();
+    const stopBtn = within(strip).getByRole("button", { name: /Parar trabalho/ });
+    await act(async () => fireEvent.click(stopBtn));
+    await settle(6);
+    expect(document.querySelector(".active-work-strip")).toBeNull();
+    expect(rendered.services.toasts.get().filter((x) => x.tone === "error")).toHaveLength(0);
   });
 });

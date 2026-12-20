@@ -67,7 +67,7 @@
           const orgMatch = !isPublic && !hasAs ? /^\/org\/([^/?#]+)/.exec(location.pathname) : null;
           if (orgMatch) {
             const orgId = orgMatch[1];
-            fire(`/api/app/organizations/${orgId}/boot`);
+            if (window.parent === window) fire(`/api/app/organizations/${orgId}/boot${window.__agentesDesktop ? "?surface=desktop" : ""}`);
             if (/^\/org\/[^/?#]+\/routines\/?$/.test(location.pathname)) {
               fire(`/api/app/organizations/${orgId}/routines`);
             }

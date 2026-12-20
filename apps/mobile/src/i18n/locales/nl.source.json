@@ -29,6 +29,66 @@
   "common.or": {
     "value": "or"
   },
+  "fold.failed": {
+    "value": "Could not refresh"
+  },
+  "fold.loading": {
+    "value": "Checking…"
+  },
+  "fold.empty": {
+    "value": "Nothing waiting for you"
+  },
+  "fold.one": {
+    "value": "1 pending item"
+  },
+  "fold.many": {
+    "value": "{{total}} pending items"
+  },
+  "fold.resume": {
+    "value": "Open your phone to continue."
+  },
+  "fold.refresh": {
+    "value": "Refresh"
+  },
+  "fold.layout": {
+    "value": "Tabletop mode"
+  },
+  "fold.auto": {
+    "value": "Automatic"
+  },
+  "fold.table": {
+    "value": "Turn on manually"
+  },
+  "fold.single": {
+    "value": "Turn off"
+  },
+  "fold.openDoug": {
+    "value": "Open Doug in tabletop mode"
+  },
+  "fold.space": {
+    "value": "Not enough room for tabletop. Open the conversation full screen in portrait."
+  },
+  "fold.pending": {
+    "value": "Pending"
+  },
+  "fold.missions": {
+    "value": "Missions"
+  },
+  "fold.pendingHint": {
+    "value": "Open your phone to see pending items."
+  },
+  "fold.missionsHint": {
+    "value": "Open your phone to see missions."
+  },
+  "fold.missionCount": {
+    "value": "Missions waiting for you"
+  },
+  "fold.reply": {
+    "value": "Reply"
+  },
+  "fold.chats": {
+    "value": "Conversations"
+  },
   "auth.demo.welcome": {
     "value": "How would you like to start?"
   },
@@ -293,6 +353,33 @@
   "auth.where.tagline": {
     "value": "Where people and AI agents work together."
   },
+  "auth.where.ownContinue": {
+    "value": "Continue on {{host}}"
+  },
+  "auth.where.ownOther": {
+    "value": "Another server"
+  },
+  "auth.where.cloud": {
+    "value": "DougBot Cloud"
+  },
+  "auth.where.cloudText": {
+    "value": "Invitation only."
+  },
+  "auth.where.cloudSignIn": {
+    "value": "Sign in to DougBot Cloud"
+  },
+  "auth.where.neither": {
+    "value": "Have neither?"
+  },
+  "auth.where.cloudFor": {
+    "value": "For people invited there, and companies the DougBot team set up."
+  },
+  "auth.where.cloudOnly": {
+    "value": "If your company wasn't set up by the DougBot team and you weren't invited, your email won't work here."
+  },
+  "auth.where.findQr": {
+    "value": "Where's the QR code?"
+  },
   "org.noneTitle": {
     "value": "You're not in a workspace yet"
   },
@@ -436,33 +523,6 @@
   },
   "picker.none": {
     "value": "Nothing matches “{{text}}”."
-  },
-  "auth.where.ownContinue": {
-    "value": "Continue on {{host}}"
-  },
-  "auth.where.ownOther": {
-    "value": "Another server"
-  },
-  "auth.where.cloud": {
-    "value": "DougBot Cloud"
-  },
-  "auth.where.cloudText": {
-    "value": "Invitation only."
-  },
-  "auth.where.cloudSignIn": {
-    "value": "Sign in to DougBot Cloud"
-  },
-  "auth.where.neither": {
-    "value": "Have neither?"
-  },
-  "auth.where.cloudFor": {
-    "value": "For people invited there, and companies the DougBot team set up."
-  },
-  "auth.where.cloudOnly": {
-    "value": "If your company wasn't set up by the DougBot team and you weren't invited, your email won't work here."
-  },
-  "auth.where.findQr": {
-    "value": "Where's the QR code?"
   },
   "appLock.title": {
     "value": "App lock"

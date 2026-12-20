@@ -38,6 +38,11 @@ export interface StreamInput {
   switches?: boolean;
   /** A browser card's view (ADR 0058 §7): watch only, never starts the desktop, yields to full viewers. */
   preview?: boolean;
+  /**
+   * Paired with `preview`: watch only and still yields to full viewers, but starts a stopped desktop session (an agent
+   * showing its screen during a call).
+   */
+  wake?: boolean;
   /** A phone's screen for the phone app: its pictures go as base64 text frames (React Native draws them so). */
   text?: boolean;
   /** The right hand's shared seat (ADR 0175) is asked for, not the person's own; it means nothing for another agent. */
@@ -291,8 +296,8 @@ export function createStreamBroker(deps: StreamBrokerDeps) {
     s.switches = s.request.kind === "desktop" && s.switches && target.switches === true && !s.preview;
     const { machineId, agent } = target;
     const held = target.held === true;
-    // A card's view never starts a stopped screen: only someone opening it does.
-    const starts = s.request.kind === "desktop" && !held && !s.preview ? { start: true } : {};
+    // A card's view never starts a stopped screen unless `wake` was asked (e.g. an agent sharing its screen in a call).
+    const starts = s.request.kind === "desktop" && !held && (!s.preview || s.wake) ? { start: true } : {};
     const request = {
       op: "stream.open",
       streamId: s.id,
@@ -320,7 +325,7 @@ export function createStreamBroker(deps: StreamBrokerDeps) {
       } catch (error) {
         if (!(error instanceof MachineRequestError && error.code === "desktop_off") || s.closed) throw error;
         if (held) return close(s, STREAM_CLOSE.refused, "held");
-        if (s.preview) return close(s, STREAM_CLOSE.refused, "desktop_off");
+        if (s.preview && !s.wake) return close(s, STREAM_CLOSE.refused, "desktop_off");
         // A runner from before desktops stayed on ignores `start`: it starts, then opens.
         await deps.hub.call(machineId, { op: "desktop.session.start", agent }, { timeoutMs: limits.openTimeoutMs });
         if (!s.closed) await open();
@@ -463,6 +468,7 @@ export function createStreamBroker(deps: StreamBrokerDeps) {
         ...(input.text ? { text: true } : {}),
         switches: input.switches === true && input.preview !== true,
         ...(input.preview ? { preview: true } : {}),
+        ...(input.preview && input.wake ? { wake: true } : {}),
         ...(input.shared ? { shared: true } : {}),
         wanted: null,
         switching: false,

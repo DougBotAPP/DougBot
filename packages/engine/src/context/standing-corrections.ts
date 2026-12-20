@@ -1,4 +1,4 @@
-import { and, type Database, eq, isNull, schema } from "@dougbot/db";
+import { and, type Database, eq, isNull, schema, sql } from "@dougbot/db";
 import { requireChannelAccess } from "../channels";
 import { NotFoundError, ValidationError } from "../errors";
 import type { Judge } from "../judge";
@@ -67,17 +67,19 @@ export async function rememberCorrection(
   const scope: StandingScope = keptHere ? "conversation" : input.scope;
   const work = input.scope === "work" ? (input.work ?? null) : null;
   const said = excerpt(text, 500);
-  const content =
+  const direction =
     scope === "conversation"
-      ? `From now on in this conversation${work ? `, in ${WORK_PROMPT[work]}` : ""}: ${said} (a person's correction of your reply "${excerpt(message.body, 120)}")`
+      ? `From now on in this conversation${work ? `, in ${WORK_PROMPT[work]}` : ""}: ${said}`
       : // Nothing of the conversation goes with it: only the person's own words and the kind of work.
         `From now on, whenever you write ${WORK_PROMPT[work as StandingWork]}: ${said}`;
+  const quote = " (a person's correction of your reply ";
+  const content = scope === "conversation" ? `${direction}${quote}"${excerpt(message.body, 120)}")` : direction;
   const channelIds = scope === "conversation" ? [message.channelId] : [];
   const subjectKey = normalizeSubject(`correction ${scope} ${work ?? ""} ${text}`.slice(0, 120));
   return db.transaction(async (tx) => {
     // The same correction kept twice (a second tap, both apps) is the one rule.
     const [same] = await tx
-      .select({ id: contextItems.id, channelIds: contextItems.channelIds })
+      .select({ id: contextItems.id })
       .from(contextItems)
       .where(
         and(
@@ -87,10 +89,15 @@ export async function rememberCorrection(
           eq(contextItems.status, "active"),
           eq(contextItems.createdById, userId),
           eq(contextItems.subjectKey, subjectKey),
+          // Normalized subjects lose word order and the end of long corrections.
+          scope === "conversation"
+            ? sql`starts_with(${contextItems.content}, ${direction + quote})`
+            : eq(contextItems.content, content),
+          eq(contextItems.channelIds, channelIds),
           isNull(contextItems.supersededBy),
         ),
       );
-    if (same && same.channelIds.join() === channelIds.join()) return { ruleId: same.id, scope, work, keptHere };
+    if (same) return { ruleId: same.id, scope, work, keptHere };
     const item = await insertContextItem(tx, {
       orgId,
       kind: "rule",

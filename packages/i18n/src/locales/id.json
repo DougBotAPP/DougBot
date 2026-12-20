@@ -440,9 +440,11 @@
     "language": "Bahasa",
     "languageAuto": "Otomatis ({{language}})",
     "sounds": "Suara",
-    "soundTactile": "Taktil",
-    "soundSky": "Langit",
-    "soundPixel": "Piksel",
+    "soundDrop": "Tetes",
+    "soundHarp": "Harpa",
+    "soundKalimba": "Kalimba",
+    "soundCrystal": "Kristal",
+    "soundBreeze": "Semilir",
     "soundOff": "Mati",
     "browserNoticesHint": "Bahkan saat tab ditutup",
     "browserNoticesBlocked": "Browsermu memblokirnya. Untuk mengizinkan, klik ikon di samping alamat situs dan aktifkan notifikasi.",
@@ -2430,7 +2432,25 @@
       "ended": "Panggilan berakhir",
       "failed": "Panggilan tidak bisa dimulai",
       "report": "Catatan ada di percakapan. Doug BOSS mengirim laporannya di sana.",
-      "noNotes": "Terlalu sedikit yang dibicarakan untuk dicatat."
+      "noNotes": "Terlalu sedikit yang dibicarakan untuk dicatat.",
+      "shareScreen": "Tampilkan layar",
+      "hideScreen": "Sembunyikan layar",
+      "screenShared": "Berbagi layar",
+      "openComputer": "Buka komputer",
+      "spotlight": "Tampilan fokus",
+      "grid": "Tampilan kisi",
+      "sideChat": "Percakapan",
+      "people": "Orang",
+      "openFile": "Buka berkas",
+      "stageFile": "{{name}} sedang mengedit",
+      "stageScreen": "Layar {{name}}",
+      "switchToFile": "Berkas",
+      "switchToScreen": "Layar",
+      "chatPlaceholder": "Kirim pesan ke percakapan…",
+      "chatEmpty": "Pesan di percakapan ini muncul di sini saat kamu berbicara.",
+      "screenUnavailable": "Layar tidak tersedia",
+      "connectingScreen": "Membuka layar…",
+      "followAgent": "Ikuti {{name}}"
     },
     "listen": {
       "menu": "Dengarkan",
@@ -4882,8 +4902,8 @@
       },
       "operador": {
         "role": "Operator markas iklan",
-        "line": "Menjalankan perintah yang disetujui di akun iklan satu per satu, lalu mengembalikan hasilnya persis seperti yang datang.",
-        "hello": "Hai. Aku menjalankan perintah yang disetujui di akun iklan, satu per satu."
+        "line": "Menjalankan di akun iklan apa yang diminta tim, satu perintah setiap kali, lalu mengembalikan hasilnya persis seperti yang datang.",
+        "hello": "Hai. Aku menjalankan di akun iklan apa yang diminta kamu atau tim."
       },
       "pesquisadorGrowth": {
         "role": "Peneliti growth markas iklan",
@@ -10214,6 +10234,10 @@
       "attachments": "Lampiran",
       "subject": "Subjek",
       "noSubject": "(tanpa subjek)",
+      "replyTo": "Balas ke",
+      "scheduled": "Dijadwalkan untuk {{when}}",
+      "unnamedFile": "File terlampir",
+      "missingFile": "Teks menyebut lampiran, tetapi tidak ada file yang disertakan.",
       "toSender": "Ke pengirim pesan",
       "toList": "Ke {{to}}",
       "answers": "Membalas <b>“{{subject}}”</b>",
@@ -10538,8 +10562,6 @@
       "valuesDone": "Yang dilakukan",
       "valuesNot": "Yang tadinya akan dilakukan",
       "trail": "Bagaimana sampai di sini",
-      "showSteps": "Lihat setiap langkah",
-      "hideSteps": "Sembunyikan langkah",
       "asked": "Meminta persetujuan",
       "grants": "{{name}} akan {{doing}}, kali ini saja, dengan nilai-nilai ini."
     }
@@ -15473,7 +15495,7 @@
     "title": "IP tetap Brasil",
     "lead": "Agen membuka situs dari alamat rumahan di Brasil saat tidak ada komputer orang yang meminjamkan internetnya.",
     "on": "Gunakan IP tetap Brasil",
-    "price": "R$ 5/bulan, dibayar dengan kredit.",
+    "price": "R$ {{amount}}/bulan ({{credits}} kredit).",
     "buy": "Beli kredit",
     "retry": "Coba lagi",
     "state": {

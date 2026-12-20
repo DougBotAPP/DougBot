@@ -346,7 +346,9 @@ async function tasks(q: SectorInput): Promise<SectorCard | null> {
 
 /** Revisão: pieces the agents sent that wait for the team's review. */
 async function review(q: SectorInput): Promise<SectorCard | null> {
-  const list = (await listVideoReviews({ db: q.db }, q.personId, q.orgId)).filter((r) => r.status === "in_review");
+  const list = (await listVideoReviews({ db: q.db }, q.personId, q.orgId)).filter(
+    (r) => r.status === "in_review" && r.sender?.id !== q.personId && !r.dismissed,
+  );
   if (list.length === 0) return null;
   const w = q.words;
   const first = list[0];

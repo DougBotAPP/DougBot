@@ -645,7 +645,29 @@ export const FIXTURES: Fixture[] = [
             },
           ]
         : [];
-    return { ...r, versions: [{ version: r.version, artifactId: r.artifactId, createdAt: r.updatedAt }], notes };
+    return {
+      ...r,
+      links: [],
+      brief: "",
+      versions: [
+        {
+          version: r.version,
+          artifactId: r.artifactId,
+          createdAt: r.updatedAt,
+          pages: r.medium === "design" ? [r.cover] : [],
+        },
+      ],
+      notes: notes.map((note) => ({
+        ...note,
+        attachments: [],
+        endMs: null,
+        page: null,
+        kind: null,
+        x: null,
+        y: null,
+        voice: false,
+      })),
+    };
   }),
   get(`/artifacts/${ID}`, (m: RegExpMatchArray) => ARTIFACTS[m[1] ?? ""] ?? {}),
   // A file's short-lived link: this server's own `…/file` (the sample picture behind it), on the address it was asked

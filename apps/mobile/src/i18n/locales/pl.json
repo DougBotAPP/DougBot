@@ -11,6 +11,28 @@
     "loading": "Ładowanie",
     "or": "lub"
   },
+  "fold": {
+    "failed": "Nie udało się odświeżyć",
+    "loading": "Sprawdzanie…",
+    "empty": "Brak oczekujących elementów",
+    "one": "1 oczekujący element",
+    "many": "Oczekujące elementy ({{total}})",
+    "resume": "Rozłóż telefon, aby kontynuować.",
+    "refresh": "Odśwież",
+    "layout": "Tryb stołowy",
+    "auto": "Automatycznie",
+    "table": "Włącz ręcznie",
+    "single": "Wyłącz",
+    "openDoug": "Otwórz Doug w trybie stołowym",
+    "space": "Za mało miejsca. Otwórz rozmowę na pełnym ekranie w pionie.",
+    "pending": "Oczekujące",
+    "missions": "Misje",
+    "pendingHint": "Rozłóż telefon, aby zobaczyć oczekujące elementy.",
+    "missionsHint": "Rozłóż telefon, aby zobaczyć misje.",
+    "missionCount": "Oczekujące misje",
+    "reply": "Odpowiedz",
+    "chats": "Rozmowy"
+  },
   "auth": {
     "demo": {
       "welcome": "Jak chcesz zacząć?",

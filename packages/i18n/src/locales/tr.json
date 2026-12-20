@@ -445,9 +445,11 @@
     "language": "Dil",
     "languageAuto": "Otomatik ({{language}})",
     "sounds": "Sesler",
-    "soundTactile": "Dokunsal",
-    "soundSky": "Gökyüzü",
-    "soundPixel": "Piksel",
+    "soundDrop": "Damla",
+    "soundHarp": "Arp",
+    "soundKalimba": "Kalimba",
+    "soundCrystal": "Kristal",
+    "soundBreeze": "Esinti",
     "soundOff": "Kapalı",
     "browserNoticesHint": "Sekme kapalıyken bile",
     "browserNoticesBlocked": "Tarayıcınız bunları engelledi. İzin vermek için sitenin adresinin yanındaki simgeye tıklayın ve bildirimleri açın.",
@@ -2513,7 +2515,25 @@
       "ended": "Arama sona erdi",
       "failed": "Arama başlatılamadı",
       "report": "Notlar sohbette. Doug BOSS raporu oraya gönderir.",
-      "noNotes": "Not almak için çok az şey konuşuldu."
+      "noNotes": "Not almak için çok az şey konuşuldu.",
+      "shareScreen": "Ekranı göster",
+      "hideScreen": "Ekranı gizle",
+      "screenShared": "Ekran paylaşıyor",
+      "openComputer": "Bilgisayarı aç",
+      "spotlight": "Odak görünümü",
+      "grid": "Izgara görünümü",
+      "sideChat": "Sohbet",
+      "people": "Kişiler",
+      "openFile": "Dosyayı aç",
+      "stageFile": "{{name}} düzenliyor",
+      "stageScreen": "{{name}} ekranı",
+      "switchToFile": "Dosya",
+      "switchToScreen": "Ekran",
+      "chatPlaceholder": "Sohbete mesaj yaz…",
+      "chatEmpty": "Bu sohbetteki mesajlar konuşurken burada görünür.",
+      "screenUnavailable": "Ekran kullanılamıyor",
+      "connectingScreen": "Ekran açılıyor…",
+      "followAgent": "{{name}} takip et"
     },
     "listen": {
       "menu": "Dinle",
@@ -5077,8 +5097,8 @@
       },
       "operador": {
         "role": "Reklam merkezinin operatörü",
-        "line": "Onaylanan talimatları reklam hesabında tek tek uygular ve sonucu tam geldiği gibi geri verir.",
-        "hello": "Merhaba. Onaylanan talimatları reklam hesabında tek tek uygularım."
+        "line": "Ekibin istediğini reklam hesabında tek tek uygular ve sonucu tam geldiği gibi geri verir.",
+        "hello": "Merhaba. Senin veya ekibin istediğini reklam hesabında uygularım."
       },
       "pesquisadorGrowth": {
         "role": "Reklam merkezinin büyüme araştırmacısı",
@@ -10525,6 +10545,10 @@
       "attachments": "Ekler",
       "subject": "Konu",
       "noSubject": "(konu yok)",
+      "replyTo": "Yanıt adresi",
+      "scheduled": "{{when}} için planlandı",
+      "unnamedFile": "Ekli dosya",
+      "missingFile": "Metinde ekten söz ediliyor ama ekli dosya yok.",
       "toSender": "Mesajı gönderen kişiye",
       "toList": "Alıcı: {{to}}",
       "answers": "<b>“{{subject}}”</b> e-postasını yanıtlar",
@@ -10853,8 +10877,6 @@
       "valuesDone": "Yaptığı şey",
       "valuesNot": "Yapacak olduğu şey",
       "trail": "Buraya nasıl gelindi",
-      "showSteps": "Her adımı gör",
-      "hideSteps": "Adımları gizle",
       "asked": "Onay istedi",
       "grants": "{{name}} yalnızca bu seferlik ve bu değerlerle şunu yapacak: {{doing}}."
     }
@@ -15889,7 +15911,7 @@
     "title": "Sabit Brezilya IP'si",
     "lead": "Kimsenin bilgisayarı internetini ödünç vermediğinde ajanlar siteleri Brezilya'daki bir ev adresinden açar.",
     "on": "Sabit Brezilya IP'si kullan",
-    "price": "Ayda R$ 5, kredilerle ödenir.",
+    "price": "Ayda R$ {{amount}} ({{credits}} kredi).",
     "buy": "Kredi satın al",
     "retry": "Tekrar dene",
     "state": {

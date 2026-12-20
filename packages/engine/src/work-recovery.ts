@@ -3,6 +3,7 @@ import { and, asc, type Database, desc, type Executor, eq, gte, inArray, isNull,
 import { serverText } from "@dougbot/i18n";
 import { recordAudit } from "./audit";
 import { RUNNER_RESTARTING } from "./brains/claude-code";
+import { invalidateChannelLatest } from "./cache";
 import { hasUnrecoveredFailure, type RunStepSummary } from "./continuation";
 import { kickParkedWakes } from "./dispatch";
 import { publishChannelEvent, publishMessageCreated } from "./events";
@@ -1085,6 +1086,7 @@ async function continueInterruptedTarget(
     }).catch(() => {});
   }
   if (created.freshWork) {
+    invalidateChannelLatest(created.freshWork.orgId, created.freshWork.channelId);
     if (created.freshWork.issueId) {
       await setWorkIssueState(deps, created.freshWork, {
         update: serverText(created.locale, "chat.body.work_computer_resumed"),

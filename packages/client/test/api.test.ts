@@ -759,3 +759,22 @@ describe("push devices (ADR 0035, ADR 0071)", () => {
     expect(JSON.parse(String(calls.at(-1)?.init.body))).toEqual({ ids: ["n1", "n2"] });
   });
 });
+
+test("agent DMs use the same surface at boot, on refresh and when opening a tab", async () => {
+  for (const surface of ["desktop", "chrome"] as const) {
+    const path = "/api/app/organizations/org";
+    const { fetch, calls } = fakeFetch({
+      [`${path}/boot?surface=${surface}`]: { status: 200, body: { parts: {} } },
+      [`${path}/dms?surface=${surface}`]: { status: 200, body: { dms: [] } },
+      [`${path}/dms/agent/tabs?surface=${surface}`]: { status: 200, body: { tabs: [] } },
+      [`POST ${path}/dms`]: { status: 200, body: { channelId: "channel" } },
+    });
+    const api = createApiClient({ fetch, dmSurface: surface });
+    await api.orgs.boot?.("org");
+    await api.dms.list("org");
+    await api.dms.tabs?.("org", "agent");
+    await api.dms.open("org", { agentId: "agent" }, "tab");
+    expect(calls).toHaveLength(4);
+    expect(JSON.parse(String(calls[3]?.init.body))).toEqual({ agentId: "agent", surface, tabId: "tab" });
+  }
+});

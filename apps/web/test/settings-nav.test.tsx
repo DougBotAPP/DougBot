@@ -4,7 +4,7 @@ import { domWindow, setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { createFakeApi, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => {
@@ -22,7 +22,7 @@ const openWorkspaceMenu = async () => {
   await act(() => new Promise((r) => setTimeout(r, 30)));
   return within(screen().getByRole("dialog")).getByRole("menu", { name: "Menu do workspace Acme" });
 };
-const go = async (path: string, state = seedState()) => {
+const go = async (path: string, state = seedLegacyState()) => {
   const r = await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi(state) });
   await settle(6);
   return { ...r, state };
@@ -67,7 +67,7 @@ describe("finding the settings", () => {
       [undefined, true],
       [false, false],
     ] as const) {
-      const state = seedState();
+      const state = seedLegacyState();
       if (state.me && can === false) state.me.user.canCreateWorkspace = false;
       await go("issues", state);
       await openWorkspaceMenu();
@@ -80,7 +80,7 @@ describe("finding the settings", () => {
   });
 
   test("members see only what they can open", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
     await go("issues", state);
     const menu = await openWorkspaceMenu();
