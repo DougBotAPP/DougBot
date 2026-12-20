@@ -10,6 +10,7 @@ export const RAIL_PAGES = [
   "review",
   "portal",
   "issues",
+  "dev",
   "whatsapp",
   "marketplace",
   "apps",
@@ -32,6 +33,8 @@ export const RAIL_DEFAULT: readonly RailPage[] = [
   "review",
   "portal",
   "issues",
+  // Here only with Modo Dev on (docs/adr/doug-0217-dev-area.md).
+  "dev",
   "whatsapp",
   "marketplace",
   "apps",

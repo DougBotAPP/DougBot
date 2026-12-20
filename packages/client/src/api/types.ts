@@ -7693,6 +7693,19 @@ export interface Mission {
   worktreeError?: string | null;
   /** Why it is `failed` (`branch_missing`: the branch is gone, trying again starts over); null otherwise. */
   worktreeFailReason?: MissionSetupMeta["reason"] | null;
+  /** The GitHub repository of its folder (`owner/name`), once the DEV area read it. */
+  repo?: string | null;
+  /** Its branch's pull request, as last read from GitHub. */
+  pull?: {
+    number: number;
+    title: string;
+    url: string;
+    state: "open" | "closed" | "merged";
+    draft: boolean;
+    checks: "none" | "running" | "passed" | "failed";
+    /** Whether GitHub would merge it, as last read. */
+    merge?: "ready" | "conflict" | "behind" | "blocked" | "checking";
+  } | null;
 }
 
 export type MissionWorktreeState = "none" | "preparing" | "ready" | "failed" | "removed";
@@ -8449,6 +8462,10 @@ export interface MissionCreateInput {
   threadId?: string;
   /** The repository on the computer, relative to the agent's folder. */
   folder?: string;
+  /** Its GitHub repository (`owner/name`): downloaded or updated on the computer before the agent plans. */
+  repo?: string;
+  /** With `repo`: gives the agent the workspace's GitHub when it lacks it. */
+  giveAccess?: boolean;
   /** Default: Claude Code when the computer has it, else the agent itself. */
   executor?: MissionExecutor;
   /** Default: low_risk_auto. */

@@ -9,6 +9,7 @@ import {
   decideJoinRequest,
   decideReview,
   decideSuggestion,
+  devProject,
   eligibleMissionAgents,
   getMission,
   getMissionBrain,
@@ -61,6 +62,7 @@ import {
   requireSession,
   security,
 } from "./context";
+import { devDeps } from "./dev";
 import { BrainKind, CommandApproval, MissionBrain } from "./schemas";
 
 const tags = ["Missions"];
@@ -128,6 +130,22 @@ const Mission = z
       description:
         "Why the copy is `failed`: setup (the install failed), ensure (it couldn't be made), branch_missing (the mission's branch is gone: trying again starts over); null otherwise.",
     }),
+    repo: z
+      .string()
+      .nullable()
+      .openapi({ description: "The GitHub repository of its folder (`owner/name`), once read." }),
+    pull: z
+      .object({
+        number: z.number(),
+        title: z.string(),
+        url: z.string(),
+        state: z.enum(["open", "closed", "merged"]),
+        draft: z.boolean(),
+        checks: z.enum(["none", "running", "passed", "failed"]),
+        merge: z.enum(["ready", "conflict", "behind", "blocked", "checking"]).optional(),
+      })
+      .nullable()
+      .openapi({ description: "Its branch's pull request, as last read from GitHub (the DEV area)." }),
     resumeTasks: z.boolean(),
     commandApproval: CommandApproval,
     plan: z.object({
@@ -427,6 +445,12 @@ export function missionRoutes(deps: AppDeps) {
             folder: z.string().max(300).optional().openapi({
               description: "The repository on the computer, relative to the agent's folder.",
             }),
+            repo: z.string().max(200).optional().openapi({
+              description: "Its GitHub repository (`owner/name`): downloaded or updated on the computer first.",
+            }),
+            giveAccess: z.boolean().optional().openapi({
+              description: "With `repo`: gives the agent the workspace's GitHub when it lacks it (who manages it).",
+            }),
             executor: Executor.optional().openapi({
               description: "Default: Claude Code when the computer has it, else the agent itself.",
             }),
@@ -438,8 +462,15 @@ export function missionRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
-      const { folder, ...input } = c.req.valid("json");
-      const mission = await createMission(missions(), c.get("user").id, orgId, { ...input, repoDir: folder });
+      const { folder, repo, giveAccess, ...input } = c.req.valid("json");
+      const userId = c.get("user").id;
+      const mission = await createMission(missions(), userId, orgId, {
+        ...input,
+        repoDir: folder,
+        ...(repo
+          ? { project: () => devProject(devDeps(deps), userId, orgId, { agentId: input.agentId, repo, giveAccess }) }
+          : {}),
+      });
       return c.json(after(mission), 201);
     },
   );

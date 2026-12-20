@@ -233,6 +233,8 @@ button.mi-pill--need:hover {
   max-width: 640px;
   padding: 0;
   overflow: hidden;
+  /* It stands in a thread, a phone and the DEV area's narrow conversation: it gives way by its own room. */
+  container: mi-plan / inline-size;
 }
 .mi-plan__head {
   padding: 16px 16px 4px;
@@ -245,7 +247,7 @@ button.mi-pill--need:hover {
   letter-spacing: -0.03em;
   color: var(--ink);
 }
-@media (max-width: 480px) {
+@container mi-plan (max-width: 480px) {
   .mi-plan__head h3 {
     font-size: 20px;
     line-height: 1.2;
@@ -426,6 +428,20 @@ a.mi-ref:hover code {
 .mi-plan__who {
   width: auto;
   min-width: min(160px, 100%);
+}
+/* Too narrow for a label and a select side by side: the select goes under its label, as wide as the card. */
+@container mi-plan (max-width: 360px) {
+  .mi-plan__metas {
+    grid-template-columns: minmax(0, 1fr);
+  }
+  .mi-plan__meta {
+    grid-template-columns: minmax(0, 1fr);
+    justify-items: stretch;
+    row-gap: 4px;
+  }
+  .mi-plan__who {
+    min-width: 0;
+  }
 }
 .mi-plan__foot {
   display: flex;

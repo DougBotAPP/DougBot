@@ -2,6 +2,7 @@ import { agentFallbackPtBR } from "./agent-fallback";
 import { aiGovPtBR } from "./ai-gov";
 import { centralToolsPtBR } from "./central-tools";
 import { creativeReviewPtBR } from "./creative-review";
+import { devAreaPtBR } from "./dev-area";
 import { impactReviewPtBR } from "./impact-review";
 import type { LocaleStrings } from "./plurals";
 import { scrollTestPtBR } from "./scroll-test";
@@ -5586,6 +5587,7 @@ export const ptBRRest = {
   },
   /** The strategy's card in the chat (docs/adr/doug-0173-strategy-in-force.md). Loosely typed: see `ai-gov.ts`. */
   strategyCard: strategyCardPtBR as LocaleStrings,
+  devArea: devAreaPtBR as LocaleStrings,
   inlineProposal: {
     group: "Proposta de mudança de {{name}}",
     groupMany: "Proposta de mudança de {{name}} para {{count}} agentes",
@@ -26962,6 +26964,7 @@ export const ptBRRest = {
       team_day: "Como foi o dia do time, até {{day}}",
       autonomy_loop:
         "Parei de trabalhar nisso por conta própria. Voltou {{count}} vezes em um dia ({{title}}). Me diz como você quer que eu trate.",
+      dev_check_fix: "O check “{{name}}” falhou no PR. Corrija, por favor.",
       mission_plan: "Plano para “{{title}}” no {{computer}}",
       mission_planNoComputer: "Plano para “{{title}}”",
       mission_decision: "Decisão: {{question}}",

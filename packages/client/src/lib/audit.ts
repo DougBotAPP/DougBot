@@ -183,6 +183,17 @@ const PORTAL_CLIENT_AUDIT: Record<string, "made" | "renamed" | "hidden" | "shown
     "portal.client_logo_removed": "logoRemoved",
   };
 
+const DEV_ACTIONS = [
+  "edited",
+  "discarded",
+  "committed",
+  "pushed",
+  "pull_opened",
+  "pull_merged",
+  "pull_updated",
+  "check_rerun",
+] as const;
+
 /** "Usou o Gmail", "Criou uma tarefa", "Aprovou um pedido", "Criou uma rotina". */
 export function auditPhrase(t: TFunction, row: AuditRow, locale?: string): string {
   if (row.action === TOOL_CALL) {
@@ -254,6 +265,11 @@ export function auditPhrase(t: TFunction, row: AuditRow, locale?: string): strin
   if (area === "vault") {
     const what = VAULT_ACTIONS.find((s) => s === rest);
     if (what) return t(`audit.change.vault.${what}`);
+  }
+  // The DEV area (docs/adr/doug-0217-dev-area.md): what a person did to a mission's code with their own hands.
+  if (area === "dev") {
+    const what = DEV_ACTIONS.find((s) => s === rest);
+    if (what) return t(`devArea.audit.${what}`);
   }
   const last = (rest.split("_").at(-1) ?? "").replace("cancelled", "canceled");
   const verb = VERBS.find((v) => v === last) ?? "other";

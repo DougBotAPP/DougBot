@@ -46,6 +46,9 @@ const PRESENTING = /[?&]present=(true|1)(&|$)/;
 
 const LazySidebar = lazy(() => import("@/components/Sidebar").then((m) => ({ default: m.Sidebar })));
 const LazyLabSidebar = lazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.LabSidebar })));
+/** DEV has its own list in the conversations' place (docs/adr/doug-0217-dev-area.md). */
+const DEV_PATH = /^\/org\/[^/]+\/dev\/?$/;
+const LazyDevSidebar = lazy(() => import("@/components/dev/DevSidebar").then((m) => ({ default: m.DevSidebar })));
 const LazyPageRail = lazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.PageRail })));
 const LazyCommandMenu = lazy(() => import("@/components/CommandMenu").then((m) => ({ default: m.CommandMenu })));
 const LazyTabLinkBridge = lazy(() => import("@/components/PageBits").then((m) => ({ default: m.TabLinkBridge })));
@@ -75,10 +78,11 @@ const LazyShellWorkOverlays = lazy(() =>
 /** Mounts LabSidebar immediately on desktop and only once the mobile drawer opens on compact viewports. */
 function OrgLabSidebarSlot() {
   const drawer = useNavDrawer();
+  const dev = useRouterState({ select: (s) => DEV_PATH.test(s.location.pathname) });
   if (drawer?.compact && !drawer.open) return null;
   return (
     <Suspense fallback={drawer?.compact ? null : <nav className="sidebar lab-side" aria-hidden="true" />}>
-      <LazyLabSidebar />
+      {dev ? <LazyDevSidebar /> : <LazyLabSidebar />}
     </Suspense>
   );
 }

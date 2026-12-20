@@ -1,6 +1,6 @@
 import { gunzipSync } from "node:zlib";
 import { DELETE_BRANCHES_POINTER, NO_TERMINAL_COMMANDS, otherBranchPointer } from "@dougbot/adapters/command-policy";
-import { and, type Database, eq, isNull, schema } from "@dougbot/db";
+import { and, type Database, eq, inArray, isNull, schema } from "@dougbot/db";
 import { recordAudit } from "../audit";
 import { connectorScope } from "../connectors/catalog";
 import { type ConnectorDeps, GITHUB_APP_AUTH } from "../connectors/connections";
@@ -25,7 +25,7 @@ import { appMissMessage } from "./github-call";
 import { parseReceivePackRequest, pkt, type RefCommand, readPack, walkToOld, ZERO_OID } from "./pack";
 import { agentRepositoryList, repoInList } from "./repos";
 
-const { machines, agents, connectorConnections } = schema;
+const { machines, agents, connectorConnections, missions } = schema;
 
 export const GIT_SCOPES = {
   read: connectorScope("github", "git.read"),
@@ -94,7 +94,13 @@ export type RefVerdict =
   | { grant: string }
   | { refused: string; kind: "tag" | "delete" | "ref" | "create" };
 
-export function refRule(cmd: RefCommand, handle: string, previousHandles: string[] = []): RefVerdict {
+export function refRule(
+  cmd: RefCommand,
+  handle: string,
+  previousHandles: string[] = [],
+  /** Branches of this agent's own missions (docs/adr/doug-0217-dev-area.md): its own work, as `agentes/{handle}/…`. */
+  missionBranches: ReadonlySet<string> = new Set(),
+): RefVerdict {
   if (cmd.ref.startsWith("refs/tags/")) return { refused: "tags can't be pushed by agents", kind: "tag" };
   if (cmd.newOid === ZERO_OID) return { refused: `branches are deleted with ${DELETE_BRANCHES_TOOL}`, kind: "delete" };
   for (const h of [handle, ...previousHandles]) {
@@ -102,9 +108,37 @@ export function refRule(cmd: RefCommand, handle: string, previousHandles: string
     if (cmd.ref.startsWith(own) && cmd.ref.length > own.length) return { ok: true };
   }
   const branch = cmd.ref.startsWith("refs/heads/") ? cmd.ref.slice("refs/heads/".length) : "";
+  if (missionBranches.has(branch)) return { ok: true };
   if (!validBranch(branch)) return { refused: `agents push only to branches agentes/${handle}/…`, kind: "ref" };
   if (cmd.oldOid === ZERO_OID) return { refused: `agents create only branches agentes/${handle}/…`, kind: "create" };
   return { grant: branch };
+}
+
+/**
+ * Which of these refs are branches of this agent's missions still open (`agentes/{short id}/…`, ADR 0044): the server
+ * named them, for this agent's work alone, and a mission that ended pushes nothing more.
+ */
+async function missionBranchesOf(
+  db: Database,
+  who: { orgId: string; agentId: string },
+  refs: readonly string[],
+): Promise<Set<string>> {
+  const names = refs
+    .filter((r) => /^refs\/heads\/agentes\/[0-9a-f]{8}\/./.test(r))
+    .map((r) => r.slice("refs/heads/".length));
+  if (names.length === 0) return new Set();
+  const rows = await db
+    .select({ branch: missions.branch })
+    .from(missions)
+    .where(
+      and(
+        eq(missions.orgId, who.orgId),
+        eq(missions.agentId, who.agentId),
+        inArray(missions.branch, names),
+        inArray(missions.status, ["active", "paused", "awaiting_close"]),
+      ),
+    );
+  return new Set(rows.flatMap((r) => (r.branch ? [r.branch] : [])));
 }
 
 /**
@@ -379,10 +413,15 @@ async function proxyGit(
   }
   const reasons = new Map<string, string>();
   const told = new Set<string>();
+  const missionBranches = await missionBranchesOf(
+    deps.db,
+    claims,
+    request.commands.map((c) => c.ref),
+  );
   /** Someone else's branches by ref: pushed with a grant, or named once to the agent. */
   const others = new Map<string, string>();
   for (const cmd of request.commands) {
-    const verdict = refRule(cmd, agent.handle, agent.previousHandles);
+    const verdict = refRule(cmd, agent.handle, agent.previousHandles, missionBranches);
     if ("refused" in verdict) {
       reasons.set(cmd.ref, verdict.refused);
       told.add(verdict.kind === "delete" ? DELETE_BRANCHES_POINTER : verdict.refused);

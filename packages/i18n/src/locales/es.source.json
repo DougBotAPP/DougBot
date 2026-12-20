@@ -23924,6 +23924,645 @@
   "strategyCard.redo": {
     "value": "Redo"
   },
+  "devArea.title": {
+    "value": "DEV"
+  },
+  "devArea.list": {
+    "value": "Coding work"
+  },
+  "devArea.new": {
+    "value": "New request"
+  },
+  "devArea.start": {
+    "value": "Start the request"
+  },
+  "devArea.goal": {
+    "value": "What do you want done?"
+  },
+  "devArea.goalExample": {
+    "value": "E.g. free shipping from $160 on, with a test for the limit."
+  },
+  "devArea.lead": {
+    "value": "Who leads"
+  },
+  "devArea.otherProject": {
+    "value": "Another project"
+  },
+  "devArea.inProject": {
+    "value": "Project: {{name}}"
+  },
+  "devArea.openList": {
+    "value": "See the requests"
+  },
+  "devArea.seeAll": {
+    "value": "See all {{count}}"
+  },
+  "devArea.seeLess": {
+    "value": "See fewer"
+  },
+  "devArea.search": {
+    "value": "Find by name or branch"
+  },
+  "devArea.noMatch": {
+    "value": "Nothing with that name"
+  },
+  "devArea.forMe": {
+    "value": "For me"
+  },
+  "devArea.projects": {
+    "value": "Projects"
+  },
+  "devArea.noProject": {
+    "value": "No project"
+  },
+  "devArea.ended": {
+    "value": "Ended"
+  },
+  "devArea.emptyTitle": {
+    "value": "Ask for something and follow the code here"
+  },
+  "devArea.emptyText": {
+    "value": "Each request gets its own branch, conversation, checks and pull request."
+  },
+  "devArea.emptyViewer": {
+    "value": "When someone asks an agent for code, it shows here."
+  },
+  "devArea.gone": {
+    "value": "This request isn't here anymore"
+  },
+  "devArea.word.plan": {
+    "value": "Plan ready"
+  },
+  "devArea.word.needsYou": {
+    "value": "Needs you"
+  },
+  "devArea.word.working": {
+    "value": "Working"
+  },
+  "devArea.word.preparing": {
+    "value": "Preparing"
+  },
+  "devArea.word.paused": {
+    "value": "Paused"
+  },
+  "devArea.word.failed": {
+    "value": "Check failed"
+  },
+  "devArea.word.checking": {
+    "value": "Checking"
+  },
+  "devArea.word.ready": {
+    "value": "Ready"
+  },
+  "devArea.word.conflict": {
+    "value": "Has conflicts"
+  },
+  "devArea.word.behind": {
+    "value": "Out of date"
+  },
+  "devArea.word.blocked": {
+    "value": "Needs review"
+  },
+  "devArea.word.open": {
+    "value": "PR open"
+  },
+  "devArea.word.draft": {
+    "value": "Draft"
+  },
+  "devArea.word.merged": {
+    "value": "Merged"
+  },
+  "devArea.word.noPull": {
+    "value": "No PR"
+  },
+  "devArea.word.done": {
+    "value": "Done"
+  },
+  "devArea.word.canceled": {
+    "value": "Canceled"
+  },
+  "devArea.view": {
+    "value": "What to show"
+  },
+  "devArea.code": {
+    "value": "Code"
+  },
+  "devArea.split": {
+    "value": "Split"
+  },
+  "devArea.result": {
+    "value": "Result"
+  },
+  "devArea.conversation": {
+    "value": "Conversation"
+  },
+  "devArea.changes": {
+    "value": "Changes"
+  },
+  "devArea.terminal": {
+    "value": "Terminal"
+  },
+  "devArea.pull": {
+    "value": "PR"
+  },
+  "devArea.against": {
+    "value": "against {{branch}}"
+  },
+  "devArea.screen": {
+    "value": "{{name}}'s screen"
+  },
+  "devArea.openScreen": {
+    "value": "Use the screen"
+  },
+  "devArea.watch": {
+    "value": "Watch the screen"
+  },
+  "devArea.preview.ready": {
+    "value": "Open {{name}}"
+  },
+  "devArea.preview.building": {
+    "value": "{{name}} is being built"
+  },
+  "devArea.preview.failed": {
+    "value": "{{name}} failed"
+  },
+  "devArea.nothingRuns": {
+    "value": "See it running"
+  },
+  "devArea.nothingRunsText": {
+    "value": "{{name}} starts the project and leaves it open in the browser."
+  },
+  "devArea.run": {
+    "value": "Run the project"
+  },
+  "devArea.runAsk": {
+    "value": "Run this branch's project and leave it open in the browser for me to see."
+  },
+  "devArea.asked": {
+    "value": "Asked {{name}}"
+  },
+  "devArea.folder.not_started": {
+    "value": "The code shows here once the work starts"
+  },
+  "devArea.folder.preparing": {
+    "value": "Preparing a copy of the project"
+  },
+  "devArea.folder.failed": {
+    "value": "The copy of the project couldn't be made"
+  },
+  "devArea.folder.removed": {
+    "value": "This work ended and its copy was removed"
+  },
+  "devArea.folder.no_git": {
+    "value": "This project's folder has no git"
+  },
+  "devArea.folder.no_computer": {
+    "value": "This work has no computer"
+  },
+  "devArea.folder.offline": {
+    "value": "{{computer}} is offline"
+  },
+  "devArea.folder.outdated": {
+    "value": "{{computer}} needs DougBot's update"
+  },
+  "devArea.folder.unreadable": {
+    "value": "The project's folder couldn't be read"
+  },
+  "devArea.noChanges": {
+    "value": "No changes yet"
+  },
+  "devArea.noChangesText": {
+    "value": "What {{name}} changes shows here as it happens."
+  },
+  "devArea.writing": {
+    "value": "{{name}} is writing"
+  },
+  "devArea.truncated": {
+    "value": "This is too much to show at once. The rest is in the branch."
+  },
+  "devArea.moreFiles": {
+    "value": "Only the first {{count}} files are here"
+  },
+  "devArea.binary": {
+    "value": "Not a text file"
+  },
+  "devArea.noText": {
+    "value": "Only its name or its mode changed"
+  },
+  "devArea.away": {
+    "value": "The files show here once the computer answers."
+  },
+  "devArea.fileFate.A": {
+    "value": "New"
+  },
+  "devArea.fileFate.M": {
+    "value": "Changed"
+  },
+  "devArea.fileFate.D": {
+    "value": "Removed"
+  },
+  "devArea.fileFate.R": {
+    "value": "Renamed"
+  },
+  "devArea.wasNamed": {
+    "value": "was {{path}}"
+  },
+  "devArea.filesCount": {
+    "value": {
+      "one": "{{count}} file",
+      "other": "{{count}} files"
+    }
+  },
+  "devArea.foldAll": {
+    "value": "Fold all"
+  },
+  "devArea.openAll": {
+    "value": "Open all"
+  },
+  "devArea.showLines": {
+    "value": {
+      "one": "Show {{count}} line",
+      "other": "Show {{count}} lines"
+    }
+  },
+  "devArea.comment": {
+    "value": "Comment on line {{line}}"
+  },
+  "devArea.commentPlaceholder": {
+    "value": "What should change here?"
+  },
+  "devArea.cancel": {
+    "value": "Cancel"
+  },
+  "devArea.drag": {
+    "value": "Drag to change {{value}}"
+  },
+  "devArea.lower": {
+    "value": "Lower"
+  },
+  "devArea.raise": {
+    "value": "Raise"
+  },
+  "devArea.use": {
+    "value": "Use {{value}}"
+  },
+  "devArea.saved": {
+    "value": "{{from}} became {{to}}"
+  },
+  "devArea.inBranch": {
+    "value": "In the branch"
+  },
+  "devArea.notSaved": {
+    "value": "Not committed"
+  },
+  "devArea.commits": {
+    "value": "Commits"
+  },
+  "devArea.discard": {
+    "value": "Discard"
+  },
+  "devArea.discardTitle": {
+    "value": {
+      "one": "Discard the changes in {{count}} file?",
+      "other": "Discard the changes in {{count}} files?"
+    }
+  },
+  "devArea.discardText": {
+    "value": {
+      "one": "It goes back to the last commit. This can't be undone.",
+      "other": "They go back to the last commit. This can't be undone."
+    }
+  },
+  "devArea.discarded": {
+    "value": "Changes discarded"
+  },
+  "devArea.commitPlaceholder": {
+    "value": "What changed (optional)"
+  },
+  "devArea.commitPush": {
+    "value": "Commit and push"
+  },
+  "devArea.commit": {
+    "value": "Commit"
+  },
+  "devArea.committed": {
+    "value": "Committed"
+  },
+  "devArea.noPush": {
+    "value": "{{name}} can't push to GitHub. The commit stays on the computer."
+  },
+  "devArea.pushed": {
+    "value": "Sent to GitHub"
+  },
+  "devArea.push": {
+    "value": {
+      "one": "Push {{count}} commit",
+      "other": "Push {{count}} commits"
+    }
+  },
+  "devArea.open": {
+    "value": "Open PR"
+  },
+  "devArea.opened": {
+    "value": "PR #{{number}} opened"
+  },
+  "devArea.openDraft": {
+    "value": "Open as draft"
+  },
+  "devArea.checking": {
+    "value": "Checking {{done}} of {{total}}"
+  },
+  "devArea.checkingMerge": {
+    "value": "GitHub is checking"
+  },
+  "devArea.failedCheck": {
+    "value": "{{name}} failed"
+  },
+  "devArea.failing": {
+    "value": {
+      "one": "{{count}} failed",
+      "other": "{{count}} failed"
+    }
+  },
+  "devArea.fix": {
+    "value": "Ask {{name}} to fix it"
+  },
+  "devArea.log": {
+    "value": "See the log"
+  },
+  "devArea.rerun": {
+    "value": "Run again"
+  },
+  "devArea.rerunning": {
+    "value": "Running again"
+  },
+  "devArea.conflict": {
+    "value": "It conflicts with {{branch}}"
+  },
+  "devArea.resolve": {
+    "value": "Ask {{name}} to resolve it"
+  },
+  "devArea.resolveAsk": {
+    "value": "This branch conflicts with {{branch}} on GitHub. Bring {{branch}} in, resolve the conflicts and push."
+  },
+  "devArea.behind": {
+    "value": "{{branch}} has moved on"
+  },
+  "devArea.update": {
+    "value": "Update the branch"
+  },
+  "devArea.updated": {
+    "value": "Branch updated"
+  },
+  "devArea.blocked": {
+    "value": "GitHub is waiting for a review"
+  },
+  "devArea.isDraft": {
+    "value": "It's a draft on GitHub"
+  },
+  "devArea.onGithub": {
+    "value": "See on GitHub"
+  },
+  "devArea.merge": {
+    "value": "Merge PR #{{number}}"
+  },
+  "devArea.mergeTitle": {
+    "value": "Merge PR #{{number}} into {{branch}}?"
+  },
+  "devArea.mergeText": {
+    "value": {
+      "one": "{{count}} file changes in {{branch}}.",
+      "other": "{{count}} files change in {{branch}}."
+    }
+  },
+  "devArea.method": {
+    "value": "How to merge"
+  },
+  "devArea.stillAsked": {
+    "value": "Changes {{names}} asked for are still open."
+  },
+  "devArea.methods.squash": {
+    "value": "One commit"
+  },
+  "devArea.methods.merge": {
+    "value": "Merge commit"
+  },
+  "devArea.methods.rebase": {
+    "value": "Rebase"
+  },
+  "devArea.merged": {
+    "value": "PR #{{number}} merged"
+  },
+  "devArea.closed": {
+    "value": "Closed"
+  },
+  "devArea.noPullYet": {
+    "value": "No pull request"
+  },
+  "devArea.review": {
+    "value": "Review"
+  },
+  "devArea.checks": {
+    "value": "Checks"
+  },
+  "devArea.noChecks": {
+    "value": "No checks on this branch"
+  },
+  "devArea.noReview": {
+    "value": "No reviews or comments yet"
+  },
+  "devArea.toAgent": {
+    "value": "Ask {{name}} to handle it"
+  },
+  "devArea.toAgentAsk": {
+    "value": "{{who}} commented on {{where}} in the pull request: “{{text}}”. Handle it and push."
+  },
+  "devArea.thePull": {
+    "value": "the PR"
+  },
+  "devArea.reviewState.approved": {
+    "value": "approved"
+  },
+  "devArea.reviewState.changes_requested": {
+    "value": "asked for changes"
+  },
+  "devArea.reviewState.commented": {
+    "value": "commented"
+  },
+  "devArea.reviewState.dismissed": {
+    "value": "dismissed"
+  },
+  "devArea.checkState.queued": {
+    "value": "Queued"
+  },
+  "devArea.checkState.running": {
+    "value": "Running"
+  },
+  "devArea.checkState.passed": {
+    "value": "Passed"
+  },
+  "devArea.checkState.failed": {
+    "value": "Failed"
+  },
+  "devArea.checkState.skipped": {
+    "value": "Skipped"
+  },
+  "devArea.checkState.canceled": {
+    "value": "Canceled"
+  },
+  "devArea.logTitle": {
+    "value": "{{name}}'s log"
+  },
+  "devArea.noRepo": {
+    "value": "This project isn't on GitHub"
+  },
+  "devArea.noRepoText": {
+    "value": "The code stays on the computer, with every commit."
+  },
+  "devArea.github.not_connected": {
+    "value": "Connect GitHub to open the PR from here"
+  },
+  "devArea.github.repo_not_allowed": {
+    "value": "{{name}} can't reach {{repo}}"
+  },
+  "devArea.github.no_access": {
+    "value": "{{name}} has no access to GitHub"
+  },
+  "devArea.github.not_installed": {
+    "value": "DougBot's app isn't installed on {{repo}}"
+  },
+  "devArea.github.unreachable": {
+    "value": "GitHub didn't answer"
+  },
+  "devArea.connect": {
+    "value": "Connect GitHub"
+  },
+  "devArea.access": {
+    "value": "Change access"
+  },
+  "devArea.retry": {
+    "value": "Try again"
+  },
+  "devArea.issues": {
+    "value": "Issues on GitHub"
+  },
+  "devArea.issuesShort": {
+    "value": "Issues"
+  },
+  "devArea.issuesText": {
+    "value": "Pick one and it becomes the request."
+  },
+  "devArea.issuesSearch": {
+    "value": "Search issues"
+  },
+  "devArea.noIssues": {
+    "value": "No open issues"
+  },
+  "devArea.project": {
+    "value": "Project"
+  },
+  "devArea.stop": {
+    "value": "Stop"
+  },
+  "devArea.terminalEnded": {
+    "value": "The terminal closed"
+  },
+  "devArea.terminalFailed": {
+    "value": "The terminal didn't open"
+  },
+  "devArea.terminalRefused": {
+    "value": "You can't open a terminal on this computer"
+  },
+  "devArea.terminalOpen": {
+    "value": "Open a terminal"
+  },
+  "devArea.terminalText": {
+    "value": "It opens on {{computer}}, in this branch's folder."
+  },
+  "devArea.audit.edited": {
+    "value": "Changed a value in the code"
+  },
+  "devArea.audit.discarded": {
+    "value": "Discarded changes in the code"
+  },
+  "devArea.audit.committed": {
+    "value": "Made a commit"
+  },
+  "devArea.audit.pushed": {
+    "value": "Pushed a branch to GitHub"
+  },
+  "devArea.audit.pull_opened": {
+    "value": "Opened a pull request"
+  },
+  "devArea.audit.pull_merged": {
+    "value": "Merged a pull request"
+  },
+  "devArea.audit.pull_updated": {
+    "value": "Updated a pull request's branch"
+  },
+  "devArea.audit.check_rerun": {
+    "value": "Ran a check again"
+  },
+  "devArea.errors.notAllowed": {
+    "value": "Only who works with this agent sees its code."
+  },
+  "devArea.errors.busy": {
+    "value": "The agent is writing now. Try again when it ends."
+  },
+  "devArea.errors.stale": {
+    "value": "This changed in the meantime. Look again and repeat."
+  },
+  "devArea.errors.timeout": {
+    "value": "The computer took too long to answer."
+  },
+  "devArea.errors.folder": {
+    "value": "The computer couldn't do it: {{why}}"
+  },
+  "devArea.errors.otherBranch": {
+    "value": "The folder is on another branch."
+  },
+  "devArea.errors.nothing": {
+    "value": "There is nothing to commit."
+  },
+  "devArea.errors.noRepo": {
+    "value": "This project isn't on GitHub."
+  },
+  "devArea.errors.noBranch": {
+    "value": "This work has no branch yet."
+  },
+  "devArea.errors.noCommits": {
+    "value": "The branch has no commits yet."
+  },
+  "devArea.errors.checkGone": {
+    "value": "This check isn't there anymore."
+  },
+  "devArea.errors.checkNoRerun": {
+    "value": "Only GitHub Actions checks run again from here."
+  },
+  "devArea.errors.folderState": {
+    "value": "The project's folder can't be read now."
+  },
+  "devArea.errors.notConnected": {
+    "value": "Connect GitHub first."
+  },
+  "devArea.errors.repoNotAllowed": {
+    "value": "This agent can't reach this repository."
+  },
+  "devArea.errors.noAccess": {
+    "value": "This agent has no access for that on GitHub."
+  },
+  "devArea.errors.notInstalled": {
+    "value": "DougBot's app isn't installed on this repository."
+  },
+  "devArea.errors.unreachable": {
+    "value": "GitHub didn't answer. Try again."
+  },
+  "devArea.errors.missing": {
+    "value": "GitHub doesn't find this anymore."
+  },
+  "devArea.errors.refused": {
+    "value": "GitHub refused: {{why}}"
+  },
   "inlineProposal.group": {
     "value": "Change proposed by {{name}}"
   },
@@ -67400,6 +68039,9 @@
   },
   "chat.body.autonomy_loop": {
     "value": "I stopped working on this on my own. It came back {{count}} times in a day ({{title}}). Tell me how you want it handled."
+  },
+  "chat.body.dev_check_fix": {
+    "value": "The “{{name}}” check failed on the pull request. Please fix it."
   },
   "chat.body.mission_plan": {
     "value": "Plan for “{{title}}” on {{computer}}"

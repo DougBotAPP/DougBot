@@ -52,6 +52,7 @@ import { isGitInternalPath, touchesGitInternals } from "./git-guard";
 import type { MacAutomationRunner } from "./mac-automation";
 import type { MacDesktopManager } from "./mac-desktop";
 import { type McpTaskInfo, redactDeep } from "./mcp";
+import { missionGit } from "./mission-git";
 import { missionWorktree } from "./mission-worktree";
 import { permissionOfOutput, screenRefused } from "./os-permissions";
 import { agentWorkspace, hiddenIn, isInside, resolveForAgent } from "./paths";
@@ -187,6 +188,7 @@ export const OP_ROUTES: Readonly<Record<MachineOp, "machine" | "agent">> = {
   "brain.prewarm": "agent",
   "git.sync": "agent",
   "mission.worktree": "agent",
+  "mission.git": "agent",
   "access.request": "machine",
   "access.reduce": "machine",
   "access.allow": "machine",
@@ -1065,6 +1067,18 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
         throw new RunnerError("paused", PAUSED);
       }
       return missionWorktree(ctx.workspaceReal, req);
+    case "mission.git":
+      // The runner's own git again: reading, and what a person does from the DEV area, so no "commands" switch.
+      if (!req.agent) throw new RunnerError("bad_request", "A mission's folder belongs to an agent");
+      return missionGit(
+        {
+          folder: ctx.workspaceReal,
+          agentId: req.agent.id,
+          ...(ctx.gitDir ? { gitDir: ctx.gitDir } : {}),
+          ...(ctx.server ? { server: ctx.server } : {}),
+        },
+        req,
+      );
     case "exec":
       return doExec(ctx, req, scope, secrets);
     case "read":
@@ -1949,6 +1963,9 @@ function describeOp(req: MachineRequest): string {
     }
     case "mission.worktree":
       return `mission.worktree ${String(req.action ?? "")} ${String(req.path ?? "")}`;
+    case "mission.git":
+      // Never a message or a value: the action and the folder.
+      return `mission.git ${String(req.action ?? "")} ${String(req.path ?? "")}`;
     case "access.request":
       return `access.request ${String(req.path ?? "")}`;
     case "browser.act": {

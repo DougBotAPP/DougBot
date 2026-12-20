@@ -401,3 +401,68 @@ test("missions API: the copy of the project (ADR 0044) — DTO fields, setup fai
   expect(((await closed.json()) as Record<string, unknown>).worktreeState).toBe("removed");
   expect(worktree.at(-1)).toMatchObject({ action: "remove", deleteBranch: true });
 });
+
+test("DEV area API (ADR doug-0217): session and same origin; what a reader sees and only who decides changes", async () => {
+  t = await createTestServer({ env: { ALLOW_SIGNUP: "true" }, reply: () => ({ chunks: ["ok"] }) });
+  const owner = browser(t);
+  await signUp(owner, "owner@example.com");
+  const { orgId, channelId, agentId } = await seedOrg(owner);
+  const api = (path: string, init?: Parameters<typeof owner>[1]) =>
+    owner(`/api/app/organizations/${orgId}${path}`, init);
+  const paired = await pairComputer(t, api, { ...RUNNER, exec: true }, { name: "MacBook" });
+  await api(`/agents/${agentId}/computer/target`, { method: "PUT", json: { machineId: paired.machineId } });
+  await fakeRunner().hello(paired.token);
+  const mission = (await (
+    await api("/missions", { json: { agentId, channelId, goal: "Build our mobile app", title: "Mobile app" } })
+  ).json()) as Mission;
+  const dev = `/dev/missions/${mission.id}`;
+  const code = async (res: Response) => ((await res.json()) as { error: { code: string } }).error.code;
+
+  const anon = browser(t);
+  for (const path of [`${dev}/changes`, `${dev}/diff`, `${dev}/pull`]) {
+    expect((await anon(`/api/app/organizations/${orgId}${path}`)).status).toBe(401);
+  }
+  expect((await api(`${dev}/commit`, { json: {}, origin: "https://evil.example" })).status).toBe(403);
+
+  // No copy of a project yet, and no GitHub: said as a state, never an error.
+  const changes = await api(`${dev}/changes`);
+  expect(changes.status).toBe(200);
+  expect(await changes.json()).toMatchObject({ state: "not_started", changes: null });
+  const pull = await api(`${dev}/pull`);
+  expect(pull.status).toBe(200);
+  expect(await pull.json()).toMatchObject({ pull: null, checks: [], previews: [] });
+
+  // What the screen sends is checked before anything reaches the computer or GitHub.
+  expect((await api(`${dev}/discard`, { json: { files: [] } })).status).toBe(400);
+  expect((await api(`${dev}/edit`, { json: { file: "a.ts", line: 0, column: 0, from: "1", to: "2" } })).status).toBe(
+    400,
+  );
+  const merge = { number: 1, headSha: "a".repeat(40), method: "squash" };
+  expect((await api(`${dev}/pull/merge`, { json: { ...merge, headSha: "main" } })).status).toBe(400);
+  expect((await api(`${dev}/pull/merge`, { json: merge })).status).toBeGreaterThanOrEqual(400);
+
+  // Someone who only reads the channel sees the same and changes nothing.
+  const bia = browser(t);
+  await signUp(bia, "bia@example.com");
+  const { url } = (await (
+    await api("/invitations", { json: { email: "bia@example.com", role: "member" } })
+  ).json()) as { url: string };
+  await bia(`/api/app/invitations/${url.split("/invite/")[1]}/accept`, { json: {} });
+  const asBia = (path: string, init?: Parameters<typeof bia>[1]) => bia(`/api/app/organizations/${orgId}${path}`, init);
+  expect((await asBia(`${dev}/changes`)).status).toBe(200);
+  for (const [path, json] of [
+    ["commit", { push: true }],
+    ["discard", { files: ["a.ts"] }],
+    ["edit", { file: "a.ts", line: 1, column: 0, from: "1", to: "2" }],
+    ["pull", {}],
+    ["pull/merge", merge],
+  ] as const) {
+    const refused = await asBia(`${dev}/${path}`, { json });
+    expect([path, refused.status]).toEqual([path, 403]);
+  }
+
+  // Another workspace's mission isn't there.
+  const other = await api(`/dev/missions/${crypto.randomUUID()}/changes`);
+  expect(other.status).toBe(404);
+  expect(await code(other)).toContain("not_found");
+});

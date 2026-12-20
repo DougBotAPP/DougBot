@@ -72,9 +72,12 @@ export function parsePatch(patch: string): PatchLine[] {
   const out: PatchLine[] = [];
   let oldN = 0;
   let newN = 0;
-  for (const raw of patch.replace(/\r\n?/g, "\n").split("\n")) {
-    if (raw.startsWith("--- ") || raw.startsWith("+++ ") || raw.startsWith("diff ") || raw.startsWith("index "))
-      continue;
+  const all = patch.replace(/\r\n?/g, "\n").split("\n");
+  for (const [i, raw] of all.entries()) {
+    if (raw.startsWith("diff ") || raw.startsWith("index ")) continue;
+    // A file's header is the pair; alone, `+++ i` is an added `++ i` and `--- x` a removed SQL comment.
+    if (raw.startsWith("--- ") && (out.length === 0 || all[i + 1]?.startsWith("+++ "))) continue;
+    if (raw.startsWith("+++ ") && (out.length === 0 || all[i - 1]?.startsWith("--- "))) continue;
     const hunk = raw.match(/^@@ -(\d+)(?:,\d+)? \+(\d+)(?:,\d+)? @@(.*)$/);
     if (hunk) {
       oldN = Number(hunk[1]);

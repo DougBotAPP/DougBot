@@ -1,16 +1,20 @@
 import type { CommandApproval, Mission, MissionExecutor, MissionParticipantRole } from "@dougbot/client";
 import {
+  ApiError,
   cacheMission,
   keys,
   refreshMission,
+  useAgentChannels,
   useChannels,
   useCloseMission,
   useCreateMission,
   useDecideJoin,
   useEligibleAgents,
+  useGitHubRepos,
   useMissionJoinRequests,
   useMissionParticipants,
 } from "@dougbot/client";
+import { devPicks, devRepoPicks } from "@dougbot/client/dev";
 import { canTalk } from "@dougbot/client/lib/audience";
 import { computerNameOf } from "@dougbot/client/lib/computer";
 import { errorText } from "@dougbot/client/lib/errors";
@@ -64,6 +68,8 @@ import "./missions.css";
  * comment, handing it over; the computer never moves by itself).
  */
 
+/** The project's choice that is none of the ones known here. */
+const OTHER_PROJECT = "other";
 /** The composer command (English, like the server's). */
 const MISSION_COMMAND = "/mission";
 
@@ -75,12 +81,20 @@ export function NewMissionDialog({
   initialGoal = "",
   initialAgentId,
   initialChannelId,
+  inDev,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   initialGoal?: string;
   initialAgentId?: string;
   initialChannelId?: string;
+  /** Asked from the DEV area (doug-0217): its project first, and it opens there, not as a thread. */
+  inDev?: {
+    /** The requests whose projects it offers. */
+    missions: Mission[];
+    /** The project chosen as it opens (`projectOf`); left out, the last one worked on. */
+    project?: string;
+  };
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -118,16 +132,33 @@ export function NewMissionDialog({
   const agents = choices.filter((a) => a.eligible);
   const blocked = choices.filter((a) => !a.eligible);
   const [goal, setGoal] = useState(initialGoal);
-  const goalLimit = useTextLimit(2000);
-  const [agentId, setAgentId] = useState(initialAgentId ?? "");
+  // The project's name goes with the goal where its folder isn't known: it keeps its room.
+  const goalLimit = useTextLimit(inDev ? 1800 : 2000);
+  const picks = useMemo(() => devPicks(inDev?.missions ?? []), [inDev]);
+  const [projectId, setProjectId] = useState(inDev?.project ?? picks[0]?.id);
+  // What GitHub reaches and no request touched yet: the first one has a project to choose too.
+  const github = useGitHubRepos(org.id, open && Boolean(inDev));
+  const repos = useMemo(
+    () => devRepoPicks(picks, inDev ? (github.data?.accounts.flatMap((a) => a.repositories) ?? []) : []),
+    [picks, github.data, inDev],
+  );
+  const project = [...picks, ...repos].find((p) => p.id === projectId);
+  const [agentId, setAgentId] = useState(initialAgentId ?? project?.agentId ?? "");
   const memberChannels = (channels.data ?? []).filter((c) => c.isMember);
-  const [home, setHome] = useState<"channel" | "dm">(initialChannelId || memberChannels.length ? "channel" : "dm");
-  const [channelId, setChannelId] = useState(initialChannelId ?? memberChannels[0]?.id ?? "");
+  const [pickedHome, setHome] = useState<"channel" | "dm">("channel");
+  const [pickedChannel, setChannelId] = useState(initialChannelId);
   const [error, setError] = useState<string | null>(null);
+  /** The agent GitHub refused for want of access: who manages it gives it here, and the request goes on. */
+  const [lacksGitHub, setLacksGitHub] = useState<string | null>(null);
   // Autonomia: the agent's default for new missions until the person picks one.
   const [pickedApproval, setApproval] = useState<CommandApproval | null>(null);
   // The one asked for when it can run a mission, else the first that can.
   const agent = agents.find((a) => a.id === agentId) ?? agents[0];
+  // It lives only where the agent already is: in a group without it the server refuses the request.
+  const works = useAgentChannels(org.id, agent?.id ?? "", open && Boolean(agent));
+  const homes = works.data ? memberChannels.filter((c) => works.data.some((w) => w.id === c.id)) : memberChannels;
+  const home = homes.length > 0 ? pickedHome : "dm";
+  const channelId = (homes.find((c) => c.id === pickedChannel) ?? homes[0])?.id ?? "";
   const machine = agent?.machine ?? null;
   const approval: CommandApproval = pickedApproval ?? agent?.commandApproval ?? "low_risk_auto";
   // "Quem programa": only who can work on that computer; default Claude Code when it's there, else the agent.
@@ -139,6 +170,9 @@ export function NewMissionDialog({
     dir.agentById.get(blocked.find((a) => a.canManage)?.id ?? "") ?? dir.agents.find((a) => canTalk(a));
   const none = eligible.isSuccess && agents.length === 0;
   const goalId = useId();
+  // Only a pick of GitHub's is a repository: it comes to the agent's own place for it before the plan.
+  const ownRepo = project && /^[^/\s]+\/[^/\s]+$/.test(project.name) ? project.name : null;
+  const asksAccess = Boolean(agent && lacksGitHub === agent.id);
   const submit = async () => {
     if (!agent || !goal.trim() || overLimit(goal, goalLimit)) return;
     setError(null);
@@ -151,10 +185,15 @@ export function NewMissionDialog({
         return;
       }
     }
+    // A folder is only good for the agent that has it, on the computer it was seen on; else the agent is told its name.
+    const folder = project?.folders.find((f) => f.agentId === agent.id && f.machineId === agent.machine?.id)?.folder;
+    const repo = ownRepo && (!folder || folder.toLowerCase() === `repos/${ownRepo.toLowerCase()}`) ? ownRepo : null;
+    const named = project && !folder && !repo ? `\n\n${t("devArea.inProject", { name: project.name })}` : "";
     create.mutate(
       {
         agentId: agent.id,
-        goal: goal.trim(),
+        goal: `${goal.trim()}${named}`,
+        ...(repo ? { repo, ...(asksAccess ? { giveAccess: true } : {}) } : folder ? { folder } : {}),
         channelId: where,
         ...(pickedApproval ? { commandApproval: pickedApproval } : {}),
         ...(executor ? { executor } : {}),
@@ -164,15 +203,22 @@ export function NewMissionDialog({
           onOpenChange(false);
           setGoal("");
           toast.show(t("missions.new.created", { name: agent.name }));
+          if (inDev)
+            return void navigate({ to: "/org/$orgId/dev", params: { orgId: org.id }, search: { m: mission.id } });
           void navigate({
             to: "/org/$orgId/threads/$threadId",
             params: { orgId: org.id, threadId: mission.threadId },
           });
         },
-        onError: (e) => setError(errorText(t, e)),
+        onError: (e) => {
+          if (agent.canManage && e instanceof ApiError && e.code === "dev.github_no_access") {
+            setLacksGitHub(agent.id);
+          } else setError(errorText(t, e));
+        },
       },
     );
   };
+  const leadWords = t(inDev ? "devArea.lead" : "missions.new.agent");
   const approvalsNote = (
     <span className="ac-iconline">
       <Icon name="shield" size={14} />
@@ -183,22 +229,56 @@ export function NewMissionDialog({
     <Dialog
       open={open}
       onOpenChange={onOpenChange}
-      title={t("missions.new.title")}
-      description={t("missions.new.text")}
+      title={t(inDev ? "devArea.new" : "missions.new.title")}
+      description={t(inDev ? "devArea.emptyText" : "missions.new.text")}
       closeLabel={t("common.close")}
     >
       <Locked when={create.isPending}>
         <DialogBody>
+          {picks.length + repos.length > 0 && (
+            <div className="ac-field">
+              <span className="ac-field__label">{t("devArea.project")}</span>
+              <Select
+                aria-label={t("devArea.project")}
+                value={projectId}
+                placeholder={t("devArea.pickProject")}
+                onValueChange={(v) => {
+                  setProjectId(v);
+                  const lead = picks.find((p) => p.id === v)?.agentId;
+                  if (lead) setAgentId(lead);
+                }}
+                options={[
+                  ...picks.map((p) => ({ value: p.id, label: p.name })),
+                  ...repos.map((p) => ({
+                    value: p.id,
+                    label: p.name,
+                    // Told apart only from projects already worked on.
+                    ...(picks.length > 0 ? { group: "GitHub" } : {}),
+                  })),
+                  { value: OTHER_PROJECT, label: t("devArea.otherProject") },
+                ]}
+              />
+            </div>
+          )}
+          {create.isPending && ownRepo ? (
+            <div className="mi-notes" role="status">
+              {t("devArea.bringing")}
+            </div>
+          ) : asksAccess && !error ? (
+            <div className="mi-notes" role="alert">
+              {t("devArea.needsGitHub", { name: agent?.name ?? "" })}
+            </div>
+          ) : null}
           <div className="ac-field">
             <label className="ac-field__label" htmlFor={goalId}>
-              {t("missions.new.goal")}
+              {t(inDev ? "devArea.goal" : "missions.new.goal")}
             </label>
             <Textarea
               id={goalId}
               rows={3}
               value={goal}
               limit={goalLimit}
-              placeholder={t("missions.new.goalPlaceholder")}
+              placeholder={t(inDev ? "devArea.goalExample" : "missions.new.goalPlaceholder")}
               onChange={(e) => setGoal(e.target.value)}
             />
           </div>
@@ -227,9 +307,9 @@ export function NewMissionDialog({
           ) : (
             <div className={names ? "mi-grid2" : undefined}>
               <div className="ac-field">
-                <span className="ac-field__label">{t("missions.new.agent")}</span>
+                <span className="ac-field__label">{leadWords}</span>
                 <Select
-                  aria-label={t("missions.new.agent")}
+                  aria-label={leadWords}
                   value={agent?.id}
                   onValueChange={setAgentId}
                   placeholder={eligible.isPending ? "…" : undefined}
@@ -329,16 +409,18 @@ export function NewMissionDialog({
               </InfoHint>
             </span>
             <div style={{ display: "flex", gap: 8, flexWrap: "wrap", alignItems: "center" }}>
-              <Segmented
-                size="sm"
-                label={t("missions.new.home")}
-                value={home}
-                onValueChange={setHome}
-                options={[
-                  { value: "channel", label: t("missions.new.channel") },
-                  { value: "dm", label: t("missions.new.dm") },
-                ]}
-              />
+              {homes.length > 0 && (
+                <Segmented
+                  size="sm"
+                  label={t("missions.new.home")}
+                  value={home}
+                  onValueChange={setHome}
+                  options={[
+                    { value: "channel", label: t("missions.new.channel") },
+                    { value: "dm", label: t("missions.new.dm") },
+                  ]}
+                />
+              )}
               {home === "channel" ? (
                 <div style={{ flex: 1, minWidth: 160 }}>
                   <Select
@@ -347,7 +429,7 @@ export function NewMissionDialog({
                     value={channelId || undefined}
                     onValueChange={setChannelId}
                     placeholder={t("missions.new.pickChannel")}
-                    options={memberChannels.map((c) => ({ value: c.id, label: `#${c.name}` }))}
+                    options={homes.map((c) => ({ value: c.id, label: `#${c.name}` }))}
                   />
                 </div>
               ) : (
@@ -361,12 +443,14 @@ export function NewMissionDialog({
               <span>{t("missions.new.offline", { name: machine.name })}</span>
             </div>
           )}
-          <div className="mi-notes ac-iconline">
-            <Icon name="bolt" size={14} />
-            <span>
-              {t("missions.new.commandHint")} <code className="mi-mono">{MISSION_COMMAND}</code>
-            </span>
-          </div>
+          {!inDev && (
+            <div className="mi-notes ac-iconline">
+              <Icon name="bolt" size={14} />
+              <span>
+                {t("missions.new.commandHint")} <code className="mi-mono">{MISSION_COMMAND}</code>
+              </span>
+            </div>
+          )}
           {error && (
             <p className="ac-field__error" role="alert">
               {error}
@@ -382,7 +466,7 @@ export function NewMissionDialog({
           loading={create.isPending}
           onClick={() => void submit()}
         >
-          {t("missions.new.start")}
+          {t(asksAccess ? "devArea.allowStart" : inDev ? "devArea.start" : "missions.new.start")}
         </Button>
       </DialogFooter>
     </Dialog>
