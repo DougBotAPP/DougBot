@@ -182,6 +182,7 @@ export function MenuBarActions({ orgId }: { orgId: string }) {
       goTasks: to(`${org}/issues`),
       goWiki: to(`${org}/wiki`),
       goDrive: to(`${org}/drive`),
+      goDougCentral: to("/central"),
       orgSettings: to(`${org}/settings`),
     };
     const w = window as { __agentesMenu?: (action: string, arg?: string) => void };

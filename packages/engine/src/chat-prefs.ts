@@ -1,4 +1,5 @@
 import { and, type Executor, eq, schema, sql } from "@dougbot/db";
+import { DOUG_COLORS, type DougColor } from "@dougbot/ui/brand/doug-colors";
 
 const { organizationMembers } = schema;
 
@@ -74,6 +75,11 @@ export interface ChatPrefs {
    * "Grupos"). Kept here for the same reason (theirs alone, per workspace, every device); an empty name goes back to it.
    */
   groupsName?: string;
+  /**
+   * This workspace's Doug color in Doug Central (docs/adr/doug-0212-doug-central.md); absent, the default
+   * (`assignDougColors`). Kept here for the same reason (theirs alone, per workspace, every device).
+   */
+  dougColor?: DougColor;
 }
 
 /** A groups name at most this long: a section's heading, one line in the sidebar. */
@@ -101,6 +107,7 @@ export function chatPrefsOf(stored: unknown): ChatPrefs {
       typeof o.groupsName === "string" && o.groupsName.trim()
         ? o.groupsName.trim().slice(0, GROUPS_NAME_MAX)
         : undefined,
+    dougColor: oneOf(DOUG_COLORS, o.dougColor),
     homeHidden: Array.isArray(o.homeHidden)
       ? [...new Set(o.homeHidden.filter((s): s is HomeSection => HOME_SECTIONS.includes(s as HomeSection)))]
       : undefined,

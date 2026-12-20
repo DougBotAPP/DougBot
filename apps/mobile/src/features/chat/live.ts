@@ -45,6 +45,7 @@ import {
   openConversation,
   type ReactionCount,
   type ReceiptsState,
+  reconcileChannelWorks,
   reconcileConsults,
   reconcileRuns,
   refreshRepliedThread,
@@ -455,7 +456,9 @@ export function useChatLive(orgId: string, channelId: string, enabled: boolean):
       api.agents
         .activeRuns(orgId, channelId)
         .then((active) => {
-          if (alive && active) dispatch({ type: "reconcile", channelId, active, at: Date.now(), askedAt });
+          if (!alive || !active) return;
+          dispatch({ type: "reconcile", channelId, active, at: Date.now(), askedAt });
+          void reconcileChannelWorks(api, qc, orgId, channelId, active, askedAt);
         })
         .catch(() => {});
     };

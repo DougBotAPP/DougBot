@@ -969,6 +969,33 @@ test("a chat turn's kill: anything but the model's words or our bridge's calls",
   expect(codexChatBreach({ type: "item.completed", item: {} })).toContain("unknown");
 });
 
+// The items Codex 0.179.0 emitted for each call, against a mock of the Responses API with these same switches.
+test("a chat turn's kill on Codex 0.178 and later: a tool that does nothing passes, any other is named", () => {
+  for (const tool of [
+    "exec",
+    "wait",
+    "update_plan",
+    "tool_search",
+    "request_user_input_async",
+    "send_message_to_user_async",
+  ]) {
+    for (const type of ["item.started", "item.completed"]) {
+      expect(codexChatBreach({ type, item: { id: "item_1", type: "tool_call", tool } })).toBeNull();
+    }
+  }
+  // `exec` passes only because its host is off: with it on, what a cell calls would run.
+  expect(CODEX_CHAT_OFF).toContain("code_mode_host");
+  for (const tool of ["exec_command", "apply_patch", "view_image", "local_shell", "spawn_agent", "mcp__x__exec"]) {
+    expect(codexChatBreach({ type: "item.completed", item: { id: "item_1", type: "tool_call", tool } })).toContain(
+      `(tool_call: ${tool})`,
+    );
+  }
+  expect(codexChatBreach({ type: "item.completed", item: { type: "tool_call" } })).toContain("(tool_call)");
+  expect(
+    codexChatBreach({ type: "item.started", item: { type: "mcp_tool_call", server: "codex", tool: "read" } }),
+  ).toContain("(mcp_tool_call: codex/read)");
+});
+
 test("a chat turn's folder: one per agent, emptied every turn", () => {
   const home = tempDir("codex-chat-");
   dirs.push(home);
@@ -1028,6 +1055,38 @@ test.skipIf(!posix)(
       const cwd = args1[args1.indexOf("-C") + 1] as string;
       expect(cwd).toBe(chatFolder(home, AGENT.id));
       expect(args1).toContain("--ignore-user-config");
+      // Told to call our tools directly: `exec` is offered to it and answers nothing.
+      expect(readFileSync(path.join(fake, "args-0"), "utf8")).toContain("`exec` and `wait` are turned off here");
+
+      // Codex 0.179 bundling calls in `exec`: the call fails closed and the turn goes on to its answer.
+      const bundling = path.join(root, "codex-exec");
+      const cell = { id: "item_1", type: "tool_call", tool: "exec" };
+      const ours = { id: "item_2", type: "mcp_tool_call", server: CODEX_MCP_SERVER, tool: "portal_board" };
+      const bundled = [
+        { type: "thread.started", thread_id: "th_exec" },
+        { type: "item.started", item: cell },
+        { type: "item.completed", item: cell },
+        { type: "item.started", item: ours },
+        { type: "item.completed", item: ours },
+        { type: "item.completed", item: { id: "m1", type: "agent_message", text: "pong" } },
+        { type: "turn.completed", usage: { input_tokens: 1, output_tokens: 1 } },
+      ];
+      writeFileSync(
+        bundling,
+        ["#!/bin/sh", "cat > /dev/null", "cat <<'EOF'", ...bundled.map((e) => JSON.stringify(e)), "EOF"].join("\n"),
+      );
+      chmodSync(bundling, 0o755);
+      events.length = 0;
+      await handleCodexBrainTurn(
+        { ...ctx, bin: bundling },
+        {
+          ...req,
+          runId: RUN.replace(/1$/, "4"),
+          session: { id: SESSION.replace(/.$/, "8"), resume: false },
+        },
+        { signal, emit: (e) => events.push(e) },
+      );
+      expect(events.at(-1)).toMatchObject({ type: "done", text: "pong" });
 
       // A turn that writes its own list of steps goes on to its answer, the list shown as its plan.
       const planning = path.join(root, "codex-plan");

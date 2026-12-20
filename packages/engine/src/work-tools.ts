@@ -38,14 +38,14 @@ export const workStartsNote = `Your background work's turn came: go on with it n
 const planSchema = {
   type: "array",
   maxItems: WORK_LIMITS.planMax,
-  description: "Your plan as steps; resend the whole list to change it.",
+  description: "Plan steps; resend whole list to update.",
   items: {
     type: "object",
     properties: {
       text: { type: "string", minLength: 1, maxLength: 140 },
       state: { type: "string", enum: ["todo", "doing", "done"] },
       // No maxLength: a longer detail is cut to `WORK_LIMITS.planDetailMax` when stored (works.ts), never refused.
-      detail: { type: "string", description: 'What the step found or used: "18 posts".' },
+      detail: { type: "string", description: 'Outcome/count, e.g. "18 posts".' },
     },
     required: ["text"],
     additionalProperties: false,
@@ -103,7 +103,7 @@ export async function workMayStart(ctx: ToolContext) {
 export function createWorkToolSource(deps: { pubsub?: PubSub }): ToolSource {
   const move: ToolDefinition = {
     name: WORK_IN_BACKGROUND_TOOL,
-    description: `Move this to long work so the chat stays free for other messages. Use first for work taking >2 min or several tool rounds; never for a quick answer, and never poll your own work. \`say\`: short confirmation in their language ("Entendido, vou com a 1ª."), no plan, no "in the background", no time; the status line below tracks progress and links the task card, and approvals or questions land here in chat. \`title\`: short name (opens a Tasks card, in progress until done; \`card_issue\` links an existing issue instead; \`description\` sets its body). \`estimate_minutes\`: expected minutes. Keep working: post progress with ${POST_UPDATE_TOOL}; your final message is your report.`,
+    description: `Move work taking >2 min or several rounds to the background so chat stays free (never for quick answers, and never poll your own work). \`say\`: brief confirmation in their language, no plan/time/"in the background". \`title\`: card name (\`card_issue\` links an existing issue). Keep working, update via ${POST_UPDATE_TOOL}, report in your final reply.`,
     scope: "",
     inputSchema: {
       type: "object",
@@ -155,7 +155,7 @@ export function createWorkToolSource(deps: { pubsub?: PubSub }): ToolSource {
   };
   const update: ToolDefinition = {
     name: POST_UPDATE_TOOL,
-    description: `Only in background work (after ${WORK_IN_BACKGROUND_TOOL}): update the progress card in the conversation and the task's history with one short progress line (what's done, what's next), at most every 5 minutes. \`next_update_minutes\` (5–20, default 10) is your next promise: keep it. \`plan\` replaces your plan's steps. \`estimate_minutes\`: what is left, when your first estimate changed. \`important\` for a blocker, an early result or a changed plan (still at most one a minute). Plain text, no markdown, no mentions.`,
+    description: `Background work only (after ${WORK_IN_BACKGROUND_TOOL}): post one short plain-text progress line (no markdown/mentions), at most every 5 min. \`next_update_minutes\` (5–20, default 10) sets the next update; \`plan\` replaces steps; \`important\` marks blockers/early results.`,
     scope: "",
     inputSchema: {
       type: "object",

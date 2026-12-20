@@ -1,5 +1,6 @@
 import { declineSignature, SIGNATURE_LIMITS, signRequest } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
+import { requestIp } from "../../http/client-ip";
 import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
 
 const tags = ["Chat"];
@@ -69,6 +70,7 @@ export function signatureRoutes(deps: AppDeps) {
           userId: c.get("user").id,
           requestId,
           png: new Uint8Array(Buffer.from(png.replace(/^data:image\/png;base64,/, ""), "base64")),
+          ip: requestIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES),
           timeZone: timeZone ?? null,
         },
       );

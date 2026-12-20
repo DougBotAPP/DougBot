@@ -448,3 +448,43 @@ export const organizationJoinCodeEvents = pgTable(
   },
   (t) => [index().on(t.mailbox, t.at), index().on(t.at)],
 );
+
+/** Private to the requester. The moderator's workspace owns the job and its lifetime (ADR doug-0212). */
+export const dougCouncils = pgTable(
+  "doug_councils",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    orgId: uuid()
+      .notNull()
+      .references(() => organizations.id, { onDelete: "cascade" }),
+    userId: text()
+      .notNull()
+      .references(() => users.id, { onDelete: "cascade" }),
+    createdAt: timestamp({ withTimezone: true }).defaultNow().notNull(),
+    status: text().$type<"queued" | "running" | "done" | "partial" | "failed" | "cancelled">().notNull(),
+    question: text().notNull(),
+    shareOpinions: boolean().notNull(),
+    members: jsonb()
+      .$type<
+        {
+          orgId: string;
+          agentId: string;
+          name: string;
+          role: string;
+          model: string;
+          answer: string | null;
+          revision: string | null;
+        }[]
+      >()
+      .notNull(),
+    agreement: text(),
+    disagreement: text(),
+    conclusion: text(),
+  },
+  (t) => [
+    index("doug_councils_history").on(t.userId, t.createdAt),
+    uniqueIndex("doug_councils_active").on(t.userId).where(sql`${t.status} in ('queued','running')`),
+  ],
+);

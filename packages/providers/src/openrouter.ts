@@ -322,6 +322,9 @@ interface Usage {
   prompt_tokens?: number;
   completion_tokens?: number;
   prompt_tokens_details?: { cached_tokens?: number; cache_write_tokens?: number };
+  /** DeepSeek and OpenAI-compatible gateways report automatic prefix cache hits at the top level of `usage`. */
+  prompt_cache_hit_tokens?: number;
+  prompt_cache_miss_tokens?: number;
   /** In credits, which are US dollars. */
   cost?: number;
   is_byok?: boolean;
@@ -508,16 +511,24 @@ const effortSupport = new Map<string, readonly string[]>();
 
 function toBody(request: ModelRequest, compatible: boolean, id?: string, session?: string) {
   const claude = !compatible && isClaude(request.model);
-  const reasoning = compatible ? undefined : reasoningFor(request.effort, modelInfo(request.model));
+  const info = modelInfo(request.model) ?? (id ? modelInfo(`${id}:${request.model}`) : undefined);
+  const reasoning = compatible ? undefined : reasoningFor(request.effort, info);
   // A workspace endpoint (#432): Chat Completions' own `reasoning_effort`, which OpenAI, vLLM, LiteLLM and most gateways
-  // take. `none` is left out, since not every model can turn thinking off, and so is a request with no effort.
-  // Inception's Mercury turns thinking off with its own word, `instant`.
+  // take. Known catalog models on compatible gateways (e.g. OpenDesign DeepSeek V4.1 Flash) map through `reasoningFor`
+  // so `none` picks their lowest supported effort (`low`) instead of defaulting to high thinking, and `medium` maps to
+  // a supported value without a 400 retry. Unknown custom endpoints keep `none` omitted unless Inception (`instant`).
+  const mappedCompatible =
+    compatible && info && (info.reasoning || (info.efforts?.length ?? 0) > 0)
+      ? reasoningFor(request.effort, { ...info, reasoning: true })
+      : undefined;
   const reasoningEffort =
     compatible && request.effort === "none" && id === "inception"
       ? "instant"
-      : compatible && request.effort && request.effort !== "none"
-        ? request.effort
-        : undefined;
+      : compatible && mappedCompatible && "effort" in mappedCompatible
+        ? mappedCompatible.effort
+        : compatible && request.effort && request.effort !== "none"
+          ? request.effort
+          : undefined;
   return {
     model: request.model,
     messages: toMessages(request, compatible),
@@ -567,11 +578,13 @@ function mergeDetail(into: Raw[], d: Raw) {
 }
 
 function usageOf(u: Usage): ModelUsage {
-  const cached = u.prompt_tokens_details?.cached_tokens ?? 0;
-  const written = u.prompt_tokens_details?.cache_write_tokens ?? 0;
+  const prompt = Math.max(0, u.prompt_tokens ?? 0);
+  const rawCached = u.prompt_tokens_details?.cached_tokens || u.prompt_cache_hit_tokens || 0;
+  const cached = Math.min(prompt, Math.max(0, rawCached));
+  const written = Math.min(Math.max(0, prompt - cached), Math.max(0, u.prompt_tokens_details?.cache_write_tokens ?? 0));
   return {
-    inputTokens: Math.max(0, (u.prompt_tokens ?? 0) - cached - written),
-    outputTokens: u.completion_tokens ?? 0,
+    inputTokens: Math.max(0, prompt - cached - written),
+    outputTokens: Math.max(0, u.completion_tokens ?? 0),
     cacheReadTokens: cached,
     cacheWriteTokens: written,
   };

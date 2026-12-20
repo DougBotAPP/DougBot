@@ -64,6 +64,16 @@ export {
 } from "./brain/portrait.js";
 export { BRAND_MARK_URL, BRAND_NAME, brandName, PIXEL_ART, setClientProductName, subscribeBrand } from "./brand/doug";
 export {
+  assignDougColors,
+  DOUG_COLOR_HEX,
+  DOUG_COLORS,
+  type DougColor,
+  defaultDougColorForOrg,
+  dougLogoSvg,
+  dougLogoUrl,
+  isDougColor,
+} from "./brand/doug-colors";
+export {
   type DougBotEstado,
   type DougBotForma,
   type DougBotNome,
@@ -235,6 +245,7 @@ export {
   DougWalker,
 } from "./components/DougScenes";
 export { DougStage } from "./components/DougStage";
+export { DougTileLogo, type DougTileLogoProps } from "./components/DougTileLogo";
 export { DougVoiceHalo, type DougVoiceHaloProps } from "./components/DougVoiceHalo";
 export { drawEffort, EffortPixels, type EffortStep } from "./components/EffortPixels";
 export { drawEffortBar, EffortSlider, type EffortSliderStep } from "./components/EffortSlider";

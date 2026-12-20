@@ -159,6 +159,7 @@ export const RESET_TOMBSTONES = ["agents", "right_hand_seats", "instance_app_slu
  * `MESSAGE_BATCH` at a time and then whatever came meanwhile.
  */
 export const RESET_ERASES = [
+  "doug_councils",
   // Another workspace's computers brought in (docs/adr/doug-0160-cross-machine-agent-channels.md): the owner brings them again.
   "account_machine_links",
   "integration_app_channels",
@@ -343,6 +344,7 @@ export const RESET_ERASES = [
   "video_reference_blueprints",
   "video_review_notes",
   "video_review_rounds",
+  "video_review_dismissals",
   "video_review_versions",
   "video_reviews",
   // A group's autopilot settings (docs/adr/doug-0161-whatsapp-group-autopilot.md), before the chats they belong to.

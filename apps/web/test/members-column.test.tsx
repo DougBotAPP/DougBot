@@ -8,7 +8,17 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { COMPACT_QUERY, DESKTOP_QUERY } from "@/components/NavDrawer";
 import { TABLET_QUERY } from "@/components/Sidebar";
 import { STORAGE_KEYS } from "@/lib/storage";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, type FakeState, ORG_ID, seedState, withRightHand } from "./fake-api";
+import {
+  ADA_ID,
+  ATLAS_ID,
+  createFakeApi,
+  ENG_ID,
+  type FakeState,
+  ORG_ID,
+  seedLegacyState,
+  seedState,
+  withRightHand,
+} from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 let media: { mockRestore: () => void } | null = null;
@@ -67,7 +77,7 @@ const row = (within: HTMLElement, name: string) =>
  * The channel, with its members column opened before (it starts closed since the redesign,
  * docs/adr/doug-0055-redesign-vidro.md); `fresh`: as a person who never chose.
  */
-const open = async (state: FakeState = seedState(), fresh = false) => {
+const open = async (state: FakeState = seedLegacyState(), fresh = false) => {
   const ada = state.agents.find((a) => a.id === ADA_ID);
   if (ada) (ada as { appearance?: unknown }).appearance = { color: "amber", accessory: "hat" };
   const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state), freshColumns: fresh });
@@ -258,7 +268,7 @@ describe("the members column", () => {
   test("an agent out of its plan: one short line with no emoji, the whole line on hover and on its card", async () => {
     widthIs(DESKTOP_QUERY);
     const until = new Date(Date.now() + 60_000).toISOString();
-    const state = seedState({
+    const state = seedLegacyState({
       agentStatuses: [
         {
           agentId: ADA_ID,
@@ -285,7 +295,7 @@ describe("the members column", () => {
   test("agents out of office or paused sit under Offline, faded as the people there, saying why; a run brings one back", async () => {
     widthIs(DESKTOP_QUERY);
     const until = new Date(Date.now() + 60_000).toISOString();
-    const state = seedState({
+    const state = seedLegacyState({
       agentStatuses: [
         {
           agentId: ADA_ID,
@@ -532,7 +542,7 @@ describe("the members column's edges", () => {
 
 describe("answering without a mention, as true for my own messages as who picks them", () => {
   const withRouting = async (mine: NonNullable<AiStatus["routing"]>["mine"]) => {
-    const state = seedState({
+    const state = seedLegacyState({
       aiStatus: {
         any: true,
         agents: [],

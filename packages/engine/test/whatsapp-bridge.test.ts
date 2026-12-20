@@ -1,4 +1,4 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { createFakeVoiceOut, createFakeWhatsAppGateway, DEFAULT_VOICE_OUT_FEMALE } from "@dougbot/adapters";
 import { and, countQueries, eq, schema } from "@dougbot/db";
 import {
@@ -268,6 +268,38 @@ describe("the bridge: the agent in the workspace reads and writes WhatsApp", () 
     expect(empty).toEqual({ result: [], queries: 1 });
     await number();
     expect((await source.tools(ctx)).map((t) => t.name)).toContain("whatsapp_read");
+  });
+
+  test("a failed read of the numbers is read again, and logged when it fails twice", async () => {
+    f = await setup();
+    await number();
+    // A database that refuses the first `failures` reads (a busy server), then answers.
+    const flaky = (failures: number) => {
+      let left = failures;
+      return new Proxy(f.db, {
+        get(target, key, receiver) {
+          if (key === "select" && left > 0) {
+            left--;
+            const refused = { from: () => ({ where: () => Promise.reject(new Error("canceling statement")) }) };
+            return () => refused;
+          }
+          return Reflect.get(target, key, receiver);
+        },
+      });
+    };
+    const source = createWhatsAppToolSource({ db: f.db, gateway: null, keyWrappers: [f.keyWrapper], hookBase: "x" });
+    const runId = Bun.randomUUIDv7();
+    const once = await source.tools(ctxFor({ db: flaky(1), runId }));
+    expect(once.map((t) => t.name)).toContain("whatsapp_read");
+    const warn = spyOn(console, "warn").mockImplementation(() => {});
+    try {
+      expect(await source.tools(ctxFor({ db: flaky(2), runId }))).toEqual([]);
+      expect(warn).toHaveBeenCalledTimes(1);
+      expect(String(warn.mock.calls[0]?.[0])).toContain("[whatsapp] the numbers could not be read");
+      expect(warn.mock.calls[0]?.[1]).toMatchObject({ orgId: f.org.id, agentId: f.agent.id, runId });
+    } finally {
+      warn.mockRestore();
+    }
   });
 
   test("the number's agent sees its conversations, reads them as outside text, and finds words in them", async () => {

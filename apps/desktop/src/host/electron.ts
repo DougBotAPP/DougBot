@@ -221,10 +221,11 @@ export function createElectronHost(): Host {
     pointerOpenChat: (server, orgId, agentId, channelId, path) =>
       invoke<void>("pointer_open_chat", { server, orgId, agentId, channelId, path: path ?? null }),
     pointerOpen: (mode) => invoke<void>("pointer_open", { mode }),
-    setPointerShortcuts: (on, accelerator) =>
-      invoke<PointerShortcutSettings>("pointer_shortcuts_set", { on, accelerator }),
+    setPointerShortcuts: (update) => invoke<PointerShortcutSettings>("pointer_shortcuts_set", { ...update }),
     pointerShortcuts: () => invoke<PointerShortcutSettings>("pointer_shortcuts_get"),
-    previewPointerShortcut: (accelerator) => invoke<boolean>("pointer_shortcut_preview", { accelerator }),
+    previewPointerShortcut: (accelerator, kind = "point") =>
+      invoke<boolean>("pointer_shortcut_preview", { accelerator, kind }),
+    takePointerSetup: () => invoke<boolean>("pointer_setup_take"),
     onPointerShortcut: (cb) => subscribe<string>("pointer://shortcut", cb),
     onPointerOpen: (cb) => {
       stopBuffering?.();

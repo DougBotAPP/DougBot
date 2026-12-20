@@ -948,6 +948,14 @@ describe("the desktop's REST and keep-alive", () => {
       available: true,
     });
     expect(wanted).toEqual([`${machine.machineId}:view`, `${machine.machineId}:view`]);
+    // Peeking (card, header, profile) never wakes a computer in standby.
+    expect(await desktopStatus({ db: f.db, hub: asleep }, f.owner.id, f.org.id, f.agent.id, false, true)).toMatchObject(
+      {
+        available: false,
+        reason: "offline",
+      },
+    );
+    expect(wanted).toEqual([`${machine.machineId}:view`, `${machine.machineId}:view`]);
   });
 
   test("a browser card's view of the screen is audited as watching, marked as the card's", async () => {

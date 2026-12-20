@@ -9,7 +9,6 @@ import {
   usePortalToSchedule,
   useRoutines,
   useSetChatPrefs,
-  useSetStart,
   useWorkingRuns,
 } from "@dougbot/client";
 import { canTalk, listsAgent } from "@dougbot/client/lib/audience";
@@ -33,7 +32,7 @@ import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { dayPart } from "@dougbot/client/lib/welcome";
 import { WORKING_POLL_MS, type WorkItem, workByAgent, workingNow } from "@dougbot/client/lib/working";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
-import { Button, EmptyState, GroupHeading, Icon, Menu, MenuCheckboxItem, PageHeader, Select } from "@dougbot/ui";
+import { Button, EmptyState, GroupHeading, Icon, Menu, MenuCheckboxItem, PageHeader } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { lazy, type ReactNode, Suspense, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
@@ -44,6 +43,7 @@ import { useNotificationOpener } from "@/components/NotificationOpen";
 import { Face, Headline, SystemFace } from "@/components/NotificationParts";
 import { useOrg } from "@/components/org-context";
 import { usePortalOn } from "@/components/SidebarSetup";
+import { StartChoice as StartSelect } from "@/components/settings/StartChoice";
 import { useFirstRun } from "@/components/useFirstRun";
 import { HomeMural } from "@/components/widgets/HomeMural";
 
@@ -342,44 +342,18 @@ export function HomePage() {
   );
 }
 
-/** "Ao abrir o app": Início, where I left off, or one of my channels (ADR 0108). */
+/**
+ * "Ao abrir o app": Início, where I left off, one of my channels or, with two or more workspaces, Doug Central (ADR
+ * 0108, docs/adr/doug-0212-doug-central.md). The same choice as in Ajustes › Sua conta, with its label beside it here.
+ */
 function StartChoice() {
   const { t } = useTranslation();
-  const { org } = useOrg();
-  const channels = useChannels(org.id);
-  const dms = useDms(org.id);
-  const set = useSetStart(org.id);
-  const dmIds = new Set((dms.data ?? []).map((d) => d.channelId));
-  const options = [
-    { value: "home", label: t("home.start.home") },
-    { value: "last", label: t("home.start.last") },
-    ...(channels.data ?? [])
-      .filter((c) => c.isMember && !dmIds.has(c.id))
-      .map((c) => ({ value: `c:${c.id}`, label: `#${c.name}`, group: t("home.start.channels") })),
-  ];
-  const start = org.start;
-  const chosen = start?.page === "channel" ? `c:${start.channelId}` : (start?.page ?? "home");
-  // A channel I'm no longer in opens Início: the choice says so.
-  const value = options.some((o) => o.value === chosen) ? chosen : "home";
   return (
     <div className="home-start">
       <span className="home-start__label" aria-hidden="true">
         {t("home.start.label")}
       </span>
-      <Select
-        size="sm"
-        align="end"
-        aria-label={t("home.start.label")}
-        value={value}
-        options={options}
-        onValueChange={(v) =>
-          set.mutate(
-            v.startsWith("c:")
-              ? { page: "channel", channelId: v.slice(2) }
-              : { page: v === "last" ? "last" : "home", channelId: null },
-          )
-        }
-      />
+      <StartSelect />
     </div>
   );
 }

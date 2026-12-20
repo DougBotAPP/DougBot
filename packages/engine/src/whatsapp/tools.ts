@@ -1287,6 +1287,35 @@ function groupRulesTool(deps: WhatsAppToolDeps): ToolDefinition {
 }
 
 /**
+ * The workspace's numbers, as a run's tool list needs them: read once more when the first read fails (a busy
+ * database), and logged when that fails too. Before, a failed read left every `whatsapp_*` tool out of the run with
+ * nothing in the server's log, and the agent said it had no WhatsApp.
+ */
+async function listedNumbers(ctx: Pick<ToolContext, "db" | "orgId" | "agentId" | "runId">) {
+  const { whatsappAccounts } = schema;
+  const read = () =>
+    ctx.db
+      .select({ agentId: whatsappAccounts.agentId, people: whatsappAccounts.people })
+      .from(whatsappAccounts)
+      .where(eq(whatsappAccounts.orgId, ctx.orgId));
+  try {
+    return await read();
+  } catch {
+    try {
+      return await read();
+    } catch (error) {
+      console.warn("[whatsapp] the numbers could not be read: the run lists no WhatsApp tools", {
+        orgId: ctx.orgId,
+        agentId: ctx.agentId,
+        runId: ctx.runId,
+        error,
+      });
+      return [];
+    }
+  }
+}
+
+/**
  * The WhatsApp tools for a run: listed only when the agent may see a number. A run nobody is behind (a routine) reads
  * and may leave reply suggestions (`whatsapp_suggest`); sending (`whatsapp_send`) needs a person behind the run as
  * well as their approval, or a one-off task's message a person approved ahead.
@@ -1297,12 +1326,7 @@ export function createWhatsAppToolSource(deps: WhatsAppToolDeps | null): ToolSou
     async tools(ctx) {
       if (!deps || !ctx.runId) return [];
       // Only the audience is needed to list tools. Executing a tool still reads current access and its own data.
-      const { whatsappAccounts } = schema;
-      const numbers = await ctx.db
-        .select({ agentId: whatsappAccounts.agentId, people: whatsappAccounts.people })
-        .from(whatsappAccounts)
-        .where(eq(whatsappAccounts.orgId, ctx.orgId))
-        .catch(() => []);
+      const numbers = await listedNumbers(ctx);
       if (numbers.length === 0) return [];
       const person = await personOf(ctx);
       const creator = !person || ctx.background ? await oneOffWhatsAppCreator(ctx).catch(() => null) : null;

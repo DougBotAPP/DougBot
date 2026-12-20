@@ -824,7 +824,7 @@ export async function renameSession(
   title: string,
   options: { pubsub?: PubSub } = {},
 ) {
-  await requireSessionStarter(db, userId, orgId, channelId);
+  const place = await requireSessionStarter(db, userId, orgId, channelId);
   const name = sessionTitleOf(title);
   if (name.length > TITLE_MAX)
     throw new ValidationError(`A tab's name has at most ${TITLE_MAX} characters`, "session.title_too_long", {
@@ -833,7 +833,8 @@ export async function renameSession(
   const rows = await rowsOf(db, orgId, channelId);
   const row = sessionId === null ? null : rows.find((r) => r.id === sessionId);
   // The first session is listed only once a boundary closed it.
-  if (sessionId === null ? rows.length === 0 : !row) throw new NotFoundError("Session not found");
+  if (sessionId === null ? rows.length === 0 && !place.channel.dmKey?.includes("|x:tab:") : !row)
+    throw new NotFoundError("Session not found");
   const tab = row ? tabResolver(rows)(row) : FIRST_TAB;
   const where = and(
     eq(conversationSessionNames.orgId, orgId),

@@ -64,6 +64,8 @@ import {
   requesterOf,
 } from "./dispatch";
 import { isAgentOnlyDm } from "./dms";
+import { COUNCIL_JOB } from "./doug-council";
+import { runCouncil } from "./doug-council-run";
 import { DOUG_TEAM_SKILLS_JOB } from "./doug-team/create";
 import { installDougSkills } from "./doug-team/skills-job";
 import { EDITOR_FINAL_JOB, EDITOR_SEND_JOB, runEditorFinal, runEditorSend } from "./editor-delivery";
@@ -1042,6 +1044,13 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
         threadRootId: String(job.payload.threadRootId),
       });
       if (res.results.length > 0) await publishListChanged(deps.pubsub, orgOf(job), "memory");
+    },
+    [COUNCIL_JOB]: async (job) => {
+      await runCouncil(
+        { db: deps.db, gateway: deps.gateway, machines: deps.sandbox?.machines?.hub ?? null },
+        orgOf(job),
+        String(job.payload.councilId),
+      );
     },
     // A session the pencil closed, compacted into its summary and memory (docs/adr/doug-0056-conversation-sessions.md,
     // addendum 2026-11-21): a key's model, else an agent's plan. A failed try says so on the row and retries.

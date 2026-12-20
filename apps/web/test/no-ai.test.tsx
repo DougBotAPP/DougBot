@@ -17,6 +17,7 @@ import {
   meWithRole,
   NOW,
   ORG_ID,
+  seedLegacyState,
   seedState,
   withRightHand,
 } from "./fake-api";
@@ -61,12 +62,12 @@ const walters = (state: State, ...agentIds: string[]) => {
 };
 
 const withCard = (noAi: Record<string, unknown> = {}, status = aiStatus(false, ADA_ID, ATLAS_ID)) => {
-  const state = seedState({ aiStatus: status });
+  const state = seedLegacyState({ aiStatus: status });
   state.messages.push(card(noAi));
   return state;
 };
 
-const open = async (state: State = seedState(), path = `c/${ENG_ID}`) => {
+const open = async (state: State = seedLegacyState(), path = `c/${ENG_ID}`) => {
   const api = createFakeApi(state);
   const r = await renderApp(`/org/${ORG_ID}/${path}`, { api });
   await settle(5);
@@ -297,7 +298,7 @@ describe("no AI connected: above the composer", () => {
     ai: (machines: Machines) => Parameters<Machines["setAiAccounts"]>[0],
     seed?: (state: ReturnType<typeof seedState>) => void,
   ) => {
-    const state = seedState({ aiStatus: { any: false, agents: [] } });
+    const state = seedLegacyState({ aiStatus: { any: false, agents: [] } });
     state.agents = [];
     seed?.(state);
     const api = createFakeApi(state);
@@ -540,7 +541,7 @@ describe("no AI connected: above the composer", () => {
   });
 
   test("the agent's page, for an agent of the person's on Codex: 'Sem IA' and the cell open the narrow dialog for her", async () => {
-    const state = walters(seedState({ aiStatus: aiStatus(true, ADA_ID) }), ADA_ID);
+    const state = walters(seedLegacyState({ aiStatus: aiStatus(true, ADA_ID) }), ADA_ID);
     const ada = state.agents.find((a) => a.id === ADA_ID);
     if (ada) ada.brain = { kind: "codex", model: null };
     await open(state, `agents/${ADA_ID}?tab=overview`);
@@ -1647,7 +1648,7 @@ describe("Tentar de novo under my message an agent couldn't answer", () => {
    * it; Atlas fails on a refused key, his row with its fix and its ×. In German too.
    */
   const worstCase = async (german: boolean) => {
-    const seeded = seedState({ aiStatus: aiStatus(true) });
+    const seeded = seedLegacyState({ aiStatus: aiStatus(true) });
     const ada = seeded.agents.find((a) => a.id === ADA_ID);
     if (ada) ada.name = LONG_NAME;
     const { socket, state, services } = await open(seeded);

@@ -711,8 +711,7 @@
   "prefs": {
     "pointer": {
       "title": "Ekranda işaretle",
-      "hint": "İşaretlemek için sağ {{key}} tuşunu da basılı tutabilirsiniz. {{quick}} hızlı soruyu açar.",
-      "hintLinux": "Başka bir uygulamada bir öğe veya alan seçmek için kısayolu kullanın.",
+      "hint": "Başka bir uygulamada bir öğe veya alan seçmek için kısayolu kullanın.",
       "edit": "Kısayolu değiştir: {{keys}}",
       "test": "Dene",
       "dialog": "Ekranda işaretleme kısayolu",
@@ -722,7 +721,17 @@
       "success": "Kısayol çalışıyor!",
       "unavailable": "Kısayol kullanılamıyor. Başka bir tuş birleşimi deneyin.",
       "restore": "Varsayılana dön",
-      "space": "Boşluk"
+      "space": "Boşluk",
+      "quickTitle": "Hızlı sor",
+      "quickHint": "Uygulama değiştirmeden sormak için yüzen bir çubuk açar.",
+      "holdTitle": "İşaretlemek için sağ {{key}} tuşuna basılı tut",
+      "holdHint": "İsteğe bağlı. ? gibi semboller için sağ {{key}} kullanan klavyeleri etkilememesi için varsayılan olarak kapalıdır.",
+      "editQuick": "Hızlı sor kısayolunu değiştir: {{keys}}",
+      "dialogQuick": "Hızlı sor kısayolu",
+      "setupTitle": "Kısayollarınızı seçin",
+      "setupLead": "Herhangi bir uygulamadan DougBot’u açacak tuşları seçin. Bunu daha sonra Tercihler’den değiştirebilirsiniz.",
+      "setupConfirm": "Bu kısayolları kullan",
+      "setupDisable": "Kısayolları kapat"
     },
     "nav": {
       "label": "Bölümler",
@@ -1081,6 +1090,7 @@
     "goTasks": "Görevler",
     "goWiki": "Wiki",
     "goDrive": "Drive",
+    "goDougCentral": "Doug Central",
     "window": "Pencere",
     "minimize": "Küçült",
     "zoom": "Büyüt",

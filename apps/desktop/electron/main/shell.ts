@@ -219,4 +219,8 @@ export function openFirstWindows(started: BootResult): void {
   // The app icon picked on this computer (ADR 0179).
   appIcon.show();
   ui.prewarmPopover();
+  if (!atLogin && !resume && servers.current() !== null && pointer.needsSetup()) {
+    pointer.requestSetup();
+    ui.present("welcome");
+  }
 }

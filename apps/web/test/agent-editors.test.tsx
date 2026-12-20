@@ -13,8 +13,8 @@ import {
   LODI_ID,
   meWithRole,
   ORG_ID,
+  seedLegacyState,
   seedRoles,
-  seedState,
   withRightHand,
 } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -31,7 +31,7 @@ const SUPPORT_ID = "role-support";
 
 /** Acme with a "Suporte" role that gives nothing past posting; Ada is João's and answers everyone. I am Walter. */
 function acme(editors?: AgentEditors) {
-  const state = seedState();
+  const state = seedLegacyState();
   const [admin, everyone] = seedRoles() as [OrgRole, OrgRole];
   const support = { ...admin, id: SUPPORT_ID, name: "Suporte", icon: "person", color: "teal", position: 1 };
   state.roles = [admin, { ...support, permissions: ["post"], hoist: false }, { ...everyone, position: 2 }];

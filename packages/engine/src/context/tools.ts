@@ -245,6 +245,13 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         additionalProperties: false,
       },
       async execute(input, ctx) {
+        if (!deps.search) {
+          return {
+            content:
+              "Workspace search index is unavailable in this environment (check local workspace files with list_files or wiki with read_wiki_page instead).",
+            isError: true,
+          };
+        }
         const [{ channels, own: ownScope, asker }, person, reader, workingsOpen] = await Promise.all([
           recallScope(ctx),
           personRequester(ctx),
@@ -366,7 +373,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
     {
       name: "save_how_to",
       description:
-        "Save how you got something non-trivial working (retries, an API, a script) for next time: purpose, exact command/parameters/paths and any secret's key name (never its value). Write the method only, without private conversation details; facts go to remember, a task's rules to its skill. Reusing a key replaces it. Save on your own before answering.",
+        "Save a reusable technical method you got working (command, params, paths, secret key name—never values) before answering. Skip private chat details; facts go to remember, task rules to skills. Reusing `key` replaces it.",
       scope: "memory:write",
       inputSchema: {
         type: "object",
@@ -702,7 +709,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
     {
       name: "remember",
       description:
-        'Save on your own: general preferences and a lasting fact about the company, its people or its systems (host/port/user/key path: a note). Cite basis (person_said/found), write as a fact ("Ana wants short answers"), not an order; skip one-offs. A rule for one task goes in its skill (create_skill/update_skill), how you got something working in save_how_to. "Don\'t do X / do Y": preference with replacement (everywhere: true if global). Lasting send/permission rules: kind rule. "Everyone, remember…": for: "team". Never secrets.',
+        'Save a lasting fact, preference, decision, note or standing rule (`kind: "rule"`); never secrets/one-offs. Set `basis` (`person_said`/`found`), write as fact. "Don\'t do X / do Y": preference with replacement (everywhere: true if global). Task rules go in skills; team-wide: `for: "team"`.',
       scope: "memory:write",
       inputSchema: {
         type: "object",
@@ -718,7 +725,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             type: "string",
             enum: ["this_workspace", "all_workspaces"],
             description:
-              "Agents in several workspaces: this_workspace for company business (clients, people, numbers, files), all_workspaces for craft; default keeps facts here.",
+              "this_workspace for company business (clients, people, numbers, files), all_workspaces for craft; default keeps facts here.",
           },
         },
         required: ["content"],
@@ -1641,10 +1648,8 @@ async function saveForTeam(
  * What a memory is about, apart from its plain title (shown to people, in their language): the same thing saved again,
  * from any conversation, lands on the same key and replaces or strengthens the old one.
  */
-const PLAIN_TITLE =
-  "Plain line a non-coder understands, in conversation language, no paths/code/ids; put details in content.";
-const KEY_DESCRIPTION =
-  "Short stable English key, technical words welcome ('northwind api models'; terms use the term). Same topic reuses the key; distinct topics never share one.";
+const PLAIN_TITLE = "Plain non-technical summary in chat language (no paths/ids).";
+const KEY_DESCRIPTION = "Short stable English topic key (reuse on updates).";
 
 /**
  * A new memory, or a new version of one: a receipt with Undo, its line the plain summary (the title). The same thing
@@ -2006,7 +2011,12 @@ export async function retrieveForRun(
     const live = new Map(readable.map((i) => [i.id, i]));
     const docs = readable
       .filter((i) => i.trust === "high" && !i.disputed && !isAccess(i))
-      .map((i) => ({ id: i.id, title: i.title, body: `${cutText(i.content, 1600)} ${i.subjectKey}` }));
+      .map((i) => ({
+        id: i.id,
+        title: i.title,
+        body: `${cutText(i.content, 1600)} ${i.subjectKey}`,
+        humanLesson: humanLesson(i),
+      }));
     const ranked = recallRank(
       docs,
       query,
@@ -2045,7 +2055,8 @@ export async function retrieveForRun(
     } else {
       // Context on demand (ADR 0043): a long item goes in cut short; `expand` opens it in full by its id.
       // A how-to's method is the point: it gets the room a pinned item does.
-      const room = item.pinned || isHowTo(item) ? 600 : MEMORY_ITEM_CHARS;
+      // A correction quotes the old answer first. Include the actual fix (up to 500 characters).
+      const room = humanLesson(item) ? 680 : item.pinned || isHowTo(item) ? 600 : MEMORY_ITEM_CHARS;
       shown = content.length > room ? `${cutText(content, room)}… [more with expand]` : content;
     }
     const labeled = `- ${itemLabel(item, speakers.get(item.id))}${item.pinned ? " (pinned)" : ""} ${itemText(item, shown)} (id ${item.id})`;
@@ -2166,6 +2177,8 @@ const ACCESS_IN_PROMPT = 8;
 export const MEMORY_BUDGET_CHARS = 3500;
 /** One item's content in the prompt, at most (pinned ones: 600). */
 const MEMORY_ITEM_CHARS = 240;
+const humanLesson = (item: ContextItem) =>
+  item.kind === "lesson" && item.trust === "high" && item.verified && !item.disputed && personSaid(item);
 
 /** Two items of the same family that share this much (`overlap`) say the same thing: only the newest goes in. */
 const SAME_ITEM = 0.7;

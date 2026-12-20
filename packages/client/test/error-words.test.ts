@@ -409,6 +409,13 @@ const PLAIN_LINE = new Set([
   "app.sso_invalid",
   "app.too_many",
   "copy_craft.work_missing",
+  // Doug Central's routes refuse these in their own schema first (docs/adr/doug-0212-doug-central.md):
+  // the engine's check is for a caller that skips the route.
+  "doug_central.body_empty",
+  "doug_central.body_too_long",
+  "doug_central.no_target",
+  "doug_central.reason_too_long",
+  "doug_central.too_many",
   "local_app.binding_not_found",
   "local_app.collection_full",
   "local_app.edit_ambiguous",

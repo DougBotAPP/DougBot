@@ -31,9 +31,15 @@ export * from "./conversation/types";
 export * from "./crm";
 export * from "./dashboards";
 export * from "./desktop";
+export * from "./doug-central/council";
+export * from "./doug-central/day";
+export * from "./doug-central/queries";
 export * from "./kanban";
 export * from "./lib/bot-state";
 export * from "./lib/client-custom";
+export * from "./lib/doug-central";
+export * from "./lib/doug-central-day";
+export * from "./lib/doug-council";
 export * from "./lib/doug-team";
 export * from "./lib/generation-look";
 export * from "./lib/slash-commands";
@@ -80,6 +86,6 @@ export {
 export * from "./whatsapp/types";
 
 /** The client the web app uses: the real backend on the same origin (`/api/health`, `/api/app/*`). */
-export function createApiClient(options: { fetch?: FetchLike; dmSurface?: "chrome" } = {}): ApiClient {
+export function createApiClient(options: { fetch?: FetchLike; dmSurface?: "chrome" | "desktop" } = {}): ApiClient {
   return createHttpApi({ fetch: options.fetch, ...(options.dmSurface ? { dmSurface: options.dmSurface } : {}) });
 }

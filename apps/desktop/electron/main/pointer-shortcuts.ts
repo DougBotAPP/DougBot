@@ -1,7 +1,10 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  LEGACY_SHORTCUT_POINT,
+  type PointerShortcutKind,
   type PointerShortcutSettings,
+  type PointerShortcutUpdate,
   SHORTCUT_AUTO,
   SHORTCUT_POINT,
   SHORTCUT_QUICK,
@@ -13,14 +16,18 @@ import { appConfigDir } from "./paths";
 import { writePrivate } from "./server-folder";
 import { emitTo, labelOf } from "./windows";
 
-// Linux has no Right Alt hold watcher. Keep the existing chord as a fallback.
-export const pointKey = process.platform === "linux" ? "F8" : SHORTCUT_POINT;
+export const pointKey = SHORTCUT_POINT;
 const file = () => join(appConfigDir(), "pointer-shortcuts.json");
+const FALLBACK_QUICK = "Control+Shift+E";
 
 export class PointerShortcuts {
   private readonly owned = new Set<string>();
-  private accelerator = pointKey;
+  private accelerator = SHORTCUT_POINT;
+  private quickAccelerator = SHORTCUT_QUICK;
+  private holdToPoint = false;
+  private configured = false;
   private candidate: string | null = null;
+  private editorTarget: "prefs" | "welcome" | null = null;
   private detach?: () => void;
   private on = true;
 
@@ -31,11 +38,22 @@ export class PointerShortcuts {
 
   get settings(): PointerShortcutSettings {
     return {
+      ...(this.stop
+        ? {
+            stopRegistered: this.owned.has(SHORTCUT_STOP),
+            autoRegistered:
+              this.owned.has(SHORTCUT_AUTO) &&
+              this.accelerator !== SHORTCUT_AUTO &&
+              this.quickAccelerator !== SHORTCUT_AUTO,
+          }
+        : {}),
       on: this.on,
       accelerator: this.accelerator,
+      quickAccelerator: this.quickAccelerator,
+      holdToPoint: this.holdToPoint,
+      configured: this.configured,
       registered: this.owned.has(this.accelerator),
-      ...(this.on && this.accelerator !== SHORTCUT_AUTO && { autoRegistered: this.owned.has(SHORTCUT_AUTO) }),
-      stopRegistered: this.owned.has(SHORTCUT_STOP),
+      quickRegistered: this.owned.has(this.quickAccelerator),
     };
   }
 
@@ -47,10 +65,21 @@ export class PointerShortcuts {
     try {
       const saved = JSON.parse(readFileSync(file(), "utf8"));
       this.on = saved?.on !== false;
-      this.accelerator = validPointShortcut(saved?.accelerator) ? saved.accelerator : pointKey;
+      this.configured = saved?.configured === true;
+      this.holdToPoint = saved?.holdToPoint === true;
+      const rawPoint =
+        !this.configured && saved?.accelerator === LEGACY_SHORTCUT_POINT ? SHORTCUT_POINT : saved?.accelerator;
+      this.accelerator = validPointShortcut(rawPoint) ? rawPoint : SHORTCUT_POINT;
+      const defaultQuick = validPointShortcut(SHORTCUT_QUICK, this.accelerator) ? SHORTCUT_QUICK : FALLBACK_QUICK;
+      this.quickAccelerator = validPointShortcut(saved?.quickAccelerator, this.accelerator)
+        ? saved.quickAccelerator
+        : defaultQuick;
     } catch {
       this.on = true;
-      this.accelerator = pointKey;
+      this.configured = false;
+      this.holdToPoint = false;
+      this.accelerator = SHORTCUT_POINT;
+      this.quickAccelerator = SHORTCUT_QUICK;
     }
   }
 
@@ -60,10 +89,10 @@ export class PointerShortcuts {
       const ok = api().globalShortcut.register(accelerator, () => {
         if (!this.owned.has(accelerator)) return;
         if (accelerator === SHORTCUT_STOP) return this.stop?.();
-        if (this.editing) emitTo("prefs", "pointer://shortcut", accelerator);
+        if (this.editing && this.editorTarget) emitTo(this.editorTarget, "pointer://shortcut", accelerator);
         else if (this.on)
           this.activate(
-            accelerator === SHORTCUT_QUICK
+            accelerator === this.quickAccelerator
               ? "quick"
               : accelerator === SHORTCUT_AUTO && accelerator !== this.accelerator
                 ? "automatic"
@@ -83,44 +112,42 @@ export class PointerShortcuts {
 
   install() {
     if (this.on) {
-      this.register(SHORTCUT_QUICK);
-      this.register(SHORTCUT_AUTO);
+      this.register(this.quickAccelerator);
+      if (this.stop) this.register(SHORTCUT_AUTO);
       this.register(this.accelerator);
-      if (this.accelerator === pointKey) this.register(SHORTCUT_POINT);
-    } else {
-      this.release(SHORTCUT_QUICK);
-      this.release(SHORTCUT_AUTO);
-      this.release(this.accelerator);
-      this.release(SHORTCUT_POINT);
     }
     if (this.stop) this.register(SHORTCUT_STOP);
   }
 
   uninstall() {
     this.endPreview();
-    for (const accelerator of this.owned) this.release(accelerator);
+    for (const accelerator of [...this.owned]) this.release(accelerator);
   }
 
-  preview(accelerator: unknown): boolean {
+  preview(accelerator: unknown, kind: PointerShortcutKind = "point"): boolean {
     if (accelerator === null) {
       this.endPreview();
       return true;
     }
-    if (!this.on || (accelerator !== "" && !validPointShortcut(accelerator))) return false;
-    if (accelerator === this.candidate) return true;
+    const other = kind === "quick" ? this.accelerator : this.quickAccelerator;
+    if (accelerator !== "" && !validPointShortcut(accelerator, other)) return false;
+    if (accelerator === this.candidate && this.editing) return true;
     if (!this.editing) {
-      const prefs = api().BrowserWindow.getFocusedWindow();
-      if (!prefs || labelOf(prefs.webContents) !== "prefs") return false;
-      const contents = prefs.webContents;
+      const focused = api().BrowserWindow.getFocusedWindow();
+      const target = focused ? labelOf(focused.webContents) : null;
+      if (!focused || (target !== "prefs" && target !== "welcome")) return false;
+      if (!this.on && target !== "welcome") return false;
+      const contents = focused.webContents;
       const stop = () => this.endPreview();
-      prefs.once("blur", stop);
-      prefs.once("closed", stop);
+      focused.once("blur", stop);
+      focused.once("closed", stop);
       contents.once("did-start-loading", stop);
       contents.once("render-process-gone", stop);
       contents.setIgnoreMenuShortcuts(true);
+      this.editorTarget = target;
       this.detach = () => {
-        prefs.off("blur", stop);
-        prefs.off("closed", stop);
+        focused.off("blur", stop);
+        focused.off("closed", stop);
         contents.off("did-start-loading", stop);
         contents.off("render-process-gone", stop);
         if (!contents.isDestroyed()) contents.setIgnoreMenuShortcuts(false);
@@ -135,40 +162,82 @@ export class PointerShortcuts {
 
   private releaseCandidate() {
     if (
+      !(this.stop && this.on && this.candidate === SHORTCUT_AUTO) &&
       this.candidate &&
       this.candidate !== this.accelerator &&
-      this.candidate !== SHORTCUT_AUTO &&
-      !(this.accelerator === pointKey && this.candidate === SHORTCUT_POINT)
-    )
+      this.candidate !== this.quickAccelerator
+    ) {
       this.release(this.candidate);
+    }
   }
 
   private endPreview() {
     this.releaseCandidate();
     this.candidate = null;
+    this.editorTarget = null;
     this.detach?.();
     this.detach = undefined;
   }
 
-  save(on: boolean, accelerator: unknown = this.accelerator) {
-    if (!validPointShortcut(accelerator)) throw "invalid_shortcut";
-    const previous = this.accelerator;
-    const alreadyOwned = this.owned.has(accelerator);
-    const changing = accelerator !== previous;
-    if (on && (changing || this.on) && !this.register(accelerator)) throw "shortcut_unavailable";
+  save(update: PointerShortcutUpdate): PointerShortcutSettings {
+    const nextOn = update.on ?? this.on;
+    const nextAccelerator = update.accelerator !== undefined ? update.accelerator : this.accelerator;
+    const nextQuick = update.quickAccelerator !== undefined ? update.quickAccelerator : this.quickAccelerator;
+    const nextHold = update.holdToPoint ?? this.holdToPoint;
+    const nextConfigured = update.configured ?? true;
+
+    if (!validPointShortcut(nextAccelerator, nextQuick) || !validPointShortcut(nextQuick, nextAccelerator)) {
+      throw "invalid_shortcut";
+    }
+
+    const prevAccelerator = this.accelerator;
+    const prevQuick = this.quickAccelerator;
+    const newlyOwned: string[] = [];
+    const changingPoint = nextAccelerator !== prevAccelerator;
+    const changingQuick = nextQuick !== prevQuick;
+
+    if (nextOn) {
+      if ((changingPoint || this.on) && !this.owned.has(nextAccelerator)) {
+        if (!this.register(nextAccelerator)) throw "shortcut_unavailable";
+        newlyOwned.push(nextAccelerator);
+      }
+      if ((changingQuick || this.on) && !this.owned.has(nextQuick)) {
+        if (!this.register(nextQuick)) {
+          for (const key of newlyOwned) this.release(key);
+          throw "shortcut_unavailable";
+        }
+        newlyOwned.push(nextQuick);
+      }
+    }
+
     try {
       mkdirSync(appConfigDir(), { recursive: true });
-      writePrivate(file(), JSON.stringify({ on, accelerator }), true);
+      writePrivate(
+        file(),
+        JSON.stringify({
+          on: nextOn,
+          accelerator: nextAccelerator,
+          quickAccelerator: nextQuick,
+          holdToPoint: nextHold,
+          configured: nextConfigured,
+        }),
+        true,
+      );
     } catch {
-      if (!alreadyOwned) this.release(accelerator);
+      for (const key of newlyOwned) this.release(key);
       throw "shortcut_save_failed";
     }
-    this.on = on;
-    this.accelerator = accelerator;
+
+    this.on = nextOn;
+    this.accelerator = nextAccelerator;
+    this.quickAccelerator = nextQuick;
+    this.holdToPoint = nextHold;
+    this.configured = nextConfigured;
     this.endPreview();
-    if (changing && previous !== SHORTCUT_AUTO) this.release(previous);
-    if (changing && previous === pointKey && accelerator !== SHORTCUT_POINT) this.release(SHORTCUT_POINT);
-    this.install();
+    if (changingPoint && prevAccelerator !== nextQuick) this.release(prevAccelerator);
+    if (changingQuick && prevQuick !== nextAccelerator) this.release(prevQuick);
+    if (nextOn) this.install();
+    else for (const key of [...this.owned]) if (key !== SHORTCUT_STOP) this.release(key);
     return this.settings;
   }
 }

@@ -721,8 +721,7 @@
   "prefs": {
     "pointer": {
       "title": "Wskaż na ekranie",
-      "hint": "Aby wskazać element, możesz też przytrzymać prawy klawisz {{key}}. Skrót {{quick}} otwiera szybkie pytanie.",
-      "hintLinux": "Użyj skrótu, aby zaznaczyć element lub obszar w innej aplikacji.",
+      "hint": "Użyj skrótu, aby zaznaczyć element lub obszar w innej aplikacji.",
       "edit": "Zmień skrót: {{keys}}",
       "test": "Sprawdź",
       "dialog": "Skrót do wskazywania na ekranie",
@@ -732,7 +731,17 @@
       "success": "Skrót działa!",
       "unavailable": "Skrót niedostępny. Wypróbuj inną kombinację.",
       "restore": "Przywróć domyślny",
-      "space": "Spacja"
+      "space": "Spacja",
+      "quickTitle": "Szybkie pytanie",
+      "quickHint": "Otwiera pływający pasek, aby zapytać bez przełączania aplikacji.",
+      "holdTitle": "Przytrzymaj prawy {{key}}, aby wskazać",
+      "holdHint": "Opcjonalne. Domyślnie wyłączone, aby nie przeszkadzać klawiaturom używającym prawego {{key}} do znaków takich jak ?.",
+      "editQuick": "Zmień skrót szybkiego pytania: {{keys}}",
+      "dialogQuick": "Skrót do szybkiego pytania",
+      "setupTitle": "Wybierz skróty",
+      "setupLead": "Wybierz klawisze otwierające DougBot w dowolnej aplikacji. Możesz je później zmienić w Preferencjach.",
+      "setupConfirm": "Użyj tych skrótów",
+      "setupDisable": "Wyłącz skróty"
     },
     "nav": {
       "label": "Sekcje",
@@ -1093,6 +1102,7 @@
     "goTasks": "Zadania",
     "goWiki": "Wiki",
     "goDrive": "Drive",
+    "goDougCentral": "Doug Central",
     "window": "Okno",
     "minimize": "Minimalizuj",
     "zoom": "Powiększ",

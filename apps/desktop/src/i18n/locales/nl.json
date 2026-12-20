@@ -711,8 +711,7 @@
   "prefs": {
     "pointer": {
       "title": "Aanwijzen op het scherm",
-      "hint": "Je kunt ook de rechter {{key}}-toets ingedrukt houden om iets aan te wijzen. Met {{quick}} open je de snelle vraag.",
-      "hintLinux": "Gebruik de sneltoets om een onderdeel of gebied in een andere app te selecteren.",
+      "hint": "Gebruik de sneltoets om een onderdeel of gebied in een andere app te selecteren.",
       "edit": "Sneltoets wijzigen: {{keys}}",
       "test": "Testen",
       "dialog": "Sneltoets voor aanwijzen",
@@ -722,7 +721,17 @@
       "success": "De sneltoets werkt!",
       "unavailable": "Sneltoets niet beschikbaar. Probeer een andere combinatie.",
       "restore": "Standaard herstellen",
-      "space": "Spatie"
+      "space": "Spatie",
+      "quickTitle": "Snel vragen",
+      "quickHint": "Opent een zwevende balk om te vragen zonder van app te wisselen.",
+      "holdTitle": "Rechter {{key}} ingedrukt houden om aan te wijzen",
+      "holdHint": "Optioneel. Standaard uit zodat toetsenborden die rechter {{key}} voor symbolen zoals ? gebruiken niet worden gestoord.",
+      "editQuick": "Sneltoets voor snel vragen wijzigen: {{keys}}",
+      "dialogQuick": "Sneltoets voor snel vragen",
+      "setupTitle": "Kies je sneltoetsen",
+      "setupLead": "Kies welke toetsen DougBot vanuit elke app openen. Je kunt dit later wijzigen in Voorkeuren.",
+      "setupConfirm": "Deze sneltoetsen gebruiken",
+      "setupDisable": "Sneltoetsen uitschakelen"
     },
     "nav": {
       "label": "Onderdelen",
@@ -1081,6 +1090,7 @@
     "goTasks": "Taken",
     "goWiki": "Wiki",
     "goDrive": "Drive",
+    "goDougCentral": "Doug Central",
     "window": "Venster",
     "minimize": "Minimaliseer",
     "zoom": "Zoom",

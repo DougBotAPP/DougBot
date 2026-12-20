@@ -154,6 +154,7 @@ describe("request_signature", () => {
       userId: f.owner.id,
       requestId: request.id,
       png: drawing(),
+      ip: "2001:db8::1",
       timeZone: "America/Sao_Paulo",
     });
     expect(card).toMatchObject({ state: "signed", resumed: true, signedFile: { title: "Contrato (assinado)" } });
@@ -172,7 +173,18 @@ describe("request_signature", () => {
     const contents = page.dict.get("Contents");
     expect(contents?.k === "arr" && contents.v.length).toBe(3);
     const [audit] = await f.db.select().from(schema.auditLog).where(eq(schema.auditLog.action, "signature.signed"));
-    expect(audit?.details).toMatchObject({ requestId: request.id, signedFileId: signedId });
+    expect(audit?.details).toMatchObject({
+      requestId: request.id,
+      signedFileId: signedId,
+      ip: "2001:db8::1",
+      signedAt: expect.any(String),
+    });
+    const text = latin1(signed.bytes);
+    expect(text).toContain("Assinado por ");
+    expect(text).toContain("DougBot");
+    expect(text).toMatch(/\d{2}:\d{2}:\d{2} GMT-03:00/);
+    expect(text).toContain("IP: 2001:db8::1");
+    expect(text).toContain(`ID: ${request.id}`);
 
     // Answered: signing again is refused, and the day's end finds nothing to end.
     await expect(

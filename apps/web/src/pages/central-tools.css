@@ -1,0 +1,291 @@
+.dgc__page {
+  container: central / inline-size;
+}
+.dgc:not([data-view="overview"]) .dgc__page {
+  padding-bottom: calc(var(--space-6) + env(safe-area-inset-bottom, 0px));
+}
+.dgc-head__views {
+  flex: none;
+  -webkit-app-region: no-drag;
+}
+@container central (max-width: 54rem) {
+  .dgc-head {
+    flex-wrap: wrap;
+  }
+  .dgc-head__views {
+    order: 1;
+    flex-basis: 100%;
+  }
+  .dgc-head__views > .ac-seg__item {
+    flex: 1 0 auto;
+    padding-inline: var(--space-2);
+  }
+}
+
+.dgc-tool,
+.dgc-day__tasks,
+.dgc-council__card,
+.dgc-council__report {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  overflow-wrap: anywhere;
+}
+.dgc-tool__title {
+  margin: 0;
+  font: 760 20px / 1.25 var(--db-f-titulo);
+}
+.dgc-day__lists,
+.dgc-council {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 22rem), 1fr));
+  align-items: start;
+  gap: var(--space-6);
+}
+.dgc-tool__empty,
+.dgc-council__card,
+.dgc-day__group,
+.dgc-day__rows.vd-card {
+  margin: 0;
+  padding: var(--card-pad, var(--space-4));
+  border-radius: var(--radius-lg);
+}
+.dgc-tool__empty {
+  text-align: center;
+  font-size: 14px;
+  color: var(--vd-ink-2);
+}
+.dgc-tool__workspace {
+  min-width: 0;
+  gap: var(--space-1);
+  color: var(--vd-ink-2);
+  font-size: 13px;
+  line-height: 1.35;
+}
+
+/* The calendar and the queue use the same local date and workspace. */
+.dgc-day__bar,
+.dgc-day__steps,
+.dgc-day__meta,
+.dgc-council__name,
+.dgc-council__when {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.dgc-day__bar {
+  gap: var(--space-3);
+}
+.dgc-day__bar h2 {
+  flex: 1 1 max-content;
+}
+.dgc-day__bar .ac-select {
+  flex: 0 1 16rem;
+  min-width: 0;
+}
+@container central (max-width: 43rem) {
+  .dgc-day__bar h2 {
+    flex-basis: 100%;
+  }
+  .dgc-day__bar .ac-select {
+    flex-grow: 1;
+  }
+}
+.dgc-day__rows {
+  list-style: none;
+  margin: 0;
+  padding: 0;
+}
+.dgc-day__rows.vd-card {
+  padding-block: var(--space-2);
+}
+.dgc-day__rows > li + li {
+  border-top: 1px solid var(--vd-hair);
+}
+.dgc-day__rows > li:nth-child(n + 25) {
+  content-visibility: auto;
+  contain-intrinsic-block-size: auto 5rem;
+}
+.dgc-day__event,
+.dgc-day__task {
+  display: grid;
+  gap: var(--space-1);
+  padding-block: var(--row-py);
+  font-size: 15px;
+  line-height: 1.35;
+}
+.dgc-day__event,
+.dgc-day__line a {
+  color: inherit;
+  text-decoration: none;
+  border-radius: var(--radius-sm);
+}
+.dgc-day__event {
+  margin-inline: calc(-1 * var(--space-2));
+  padding-inline: var(--space-2);
+}
+.dgc-day__event:hover {
+  background: var(--vd-pill);
+}
+.dgc-day__line a {
+  font-weight: 700;
+}
+.dgc-day__line a:hover {
+  text-decoration: underline;
+}
+.dgc-day__event:focus-visible,
+.dgc-day__line a:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.dgc-day__time {
+  color: var(--vd-ink-2);
+  font-size: 13px;
+  font-weight: 600;
+}
+.dgc-day__conflict,
+.dgc-tool [data-late] {
+  color: var(--danger);
+}
+.dgc-day__conflict {
+  display: inline-block;
+  margin-inline-start: var(--space-2);
+}
+.dgc-day__group {
+  padding-bottom: var(--space-2);
+}
+.dgc-day__line .ac-check {
+  position: relative;
+  margin: 0;
+  font: inherit;
+}
+@media (pointer: coarse) {
+  .dgc-day__line {
+    gap: var(--space-4);
+  }
+  .dgc-day__line .ac-check::after {
+    content: "";
+    position: absolute;
+    inset: 50% auto auto 50%;
+    translate: -50% -50%;
+    width: var(--touch-target);
+    height: var(--touch-target);
+  }
+}
+.dgc-day__meta {
+  gap: var(--space-1) var(--space-3);
+  font-size: 13px;
+  color: var(--vd-ink-2);
+}
+.dgc-day__meta time {
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+/* Ordered selection and reports. The recipients stay readable even with a long workspace or model name. */
+.dgc-council__card,
+.dgc-council__report {
+  container-type: inline-size;
+}
+.dgc-council__choices {
+  min-width: 0;
+  margin: 0;
+  border: 0;
+  padding: 0;
+}
+.dgc-council__choices legend {
+  margin-bottom: var(--space-2);
+  padding: 0;
+  color: var(--vd-ink-2);
+  font-size: 14px;
+}
+.dgc-council__agents {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 16rem), 1fr));
+  gap: var(--space-2);
+  max-height: min(45dvh, 23rem);
+  overflow-y: auto;
+}
+.dgc-council__choices > :not(legend) + .dgc-council__agents {
+  margin-top: var(--space-2);
+}
+.dgc-council__agent,
+.dgc-council__share {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  border-radius: var(--control-r-md);
+  padding: var(--row-py) var(--space-3);
+  background: var(--vd-pill);
+  cursor: pointer;
+}
+.dgc-council__share {
+  align-items: flex-start;
+  font-size: 14px;
+  line-height: 1.4;
+}
+.dgc-council__agent[data-full="true"] {
+  cursor: default;
+  color: var(--vd-ink-2);
+}
+.dgc-council__agent[data-checked="true"],
+.dgc-council__agent[data-full="false"]:hover {
+  background: var(--vd-chosen);
+}
+.dgc-council__agent[data-checked="true"] {
+  box-shadow: inset 0 0 0 1px var(--vd-accent);
+}
+.dgc-council__member {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  flex: 1;
+  min-width: 0;
+  gap: var(--space-1);
+}
+.dgc-council__name {
+  line-height: 1.3;
+}
+.dgc-council__name strong,
+.dgc-council__model {
+  min-width: 0;
+  overflow: hidden;
+  white-space: nowrap;
+  text-overflow: ellipsis;
+}
+.dgc-council__source {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1) var(--space-2);
+}
+.dgc-council__model {
+  font-weight: 600;
+}
+.dgc-council__when {
+  color: var(--vd-ink-2);
+  font-size: 13px;
+}
+.dgc-council__status {
+  font-size: 14px;
+  font-weight: 600;
+}
+.dgc-council__report p {
+  margin: var(--space-1) 0 0;
+  font-size: 14px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.dgc-council__opinions {
+  border-radius: var(--control-r-md);
+  background: var(--vd-pill);
+  box-shadow: inset 0 0 0 1px var(--vd-hair);
+}
+.dgc-council__opinion + .dgc-council__opinion {
+  padding-top: var(--space-3);
+  border-top: 1px solid var(--vd-hair);
+}
+.dgc-council__opinion h4 {
+  margin-top: var(--space-3);
+}

@@ -782,9 +782,6 @@
   "shell.moreWhat.team": {
     "value": "Who's who: people, agents and their groups"
   },
-  "shell.moreWhat.dashboards": {
-    "value": "Numbers and charts the agents keep up to date"
-  },
   "shell.moreWhat.taskManager": {
     "value": "What each agent does now, and stop what you need"
   },
@@ -808,9 +805,6 @@
   },
   "shell.moreWhat.teamPersonal": {
     "value": "Your agents, and who else is here"
-  },
-  "shell.moreWhat.dashboardsPersonal": {
-    "value": "Numbers and charts your agents keep up to date"
   },
   "shell.moreWhat.taskManagerPersonal": {
     "value": "What your agents do now, and stop what you need"
@@ -1135,9 +1129,6 @@
   },
   "shell.team": {
     "value": "Team"
-  },
-  "shell.dashboards": {
-    "value": "Dashboards"
   },
   "shell.kanban": {
     "value": "Boards"
@@ -3007,9 +2998,6 @@
   },
   "places.tiles.driveHint": {
     "value": "everything the team made"
-  },
-  "places.tiles.dashboardsHint": {
-    "value": "the week's numbers"
   },
   "places.tiles.mediaHint": {
     "value": "images and videos"
@@ -38445,7 +38433,7 @@
     "value": "Use a fixed Brazilian IP"
   },
   "fixedIp.price": {
-    "value": "R$ 5/month, paid with credits."
+    "value": "R$ {{amount}}/month ({{credits}} credits)."
   },
   "fixedIp.buy": {
     "value": "Buy credits"
@@ -72091,5 +72079,779 @@
   },
   "promiseCheck.selfCancel.cancelled": {
     "value": "Cancelled by itself: they already answered"
+  },
+  "liveVoice.room.shareScreen": {
+    "value": "Show screen"
+  },
+  "liveVoice.room.hideScreen": {
+    "value": "Hide screen"
+  },
+  "liveVoice.room.screenShared": {
+    "value": "Sharing screen"
+  },
+  "liveVoice.room.openComputer": {
+    "value": "Open computer"
+  },
+  "liveVoice.room.spotlight": {
+    "value": "Focus view"
+  },
+  "liveVoice.room.grid": {
+    "value": "Grid view"
+  },
+  "liveVoice.room.sideChat": {
+    "value": "Conversation"
+  },
+  "liveVoice.room.people": {
+    "value": "People"
+  },
+  "liveVoice.room.openFile": {
+    "value": "Open file"
+  },
+  "liveVoice.room.stageFile": {
+    "value": "{{name}} is editing"
+  },
+  "liveVoice.room.stageScreen": {
+    "value": "{{name}}'s screen"
+  },
+  "liveVoice.room.switchToFile": {
+    "value": "File"
+  },
+  "liveVoice.room.switchToScreen": {
+    "value": "Screen"
+  },
+  "liveVoice.room.chatPlaceholder": {
+    "value": "Message the conversation…"
+  },
+  "liveVoice.room.chatEmpty": {
+    "value": "Messages in this conversation appear here while you talk."
+  },
+  "liveVoice.room.screenUnavailable": {
+    "value": "Screen unavailable"
+  },
+  "liveVoice.room.connectingScreen": {
+    "value": "Opening screen…"
+  },
+  "liveVoice.room.followAgent": {
+    "value": "Follow {{name}}"
+  },
+  "errors.dougCentral.notMember": {
+    "value": "You're not in this workspace anymore."
+  },
+  "errors.dougCentral.noDoug": {
+    "value": "This workspace has no Doug right now."
+  },
+  "errors.dougCentral.adjustNeedsReason": {
+    "value": "Say what to change so the agent can adjust it."
+  },
+  "errors.dougCentral.adjustProposal": {
+    "value": "To change a proposal, hand it to the Doug."
+  },
+  "errors.dougCentral.portalNotDecided": {
+    "value": "The client asked for this change on the Portal. Answer it there or hand it to the Doug."
+  },
+  "errors.dougCentral.decisionNotFound": {
+    "value": "This decision isn't waiting on you anymore. It may have been decided already."
+  },
+  "errors.dougCentral.audioUnavailable": {
+    "value": "Reading aloud isn't available here. Read the text instead."
+  },
+  "errors.dougCentral.audioRateLimited": {
+    "value": "Too many recordings for now. Read the text or try again later."
+  },
+  "centralTools.overview": {
+    "value": "Overview"
+  },
+  "centralTools.day": {
+    "value": "My day"
+  },
+  "centralTools.tasks": {
+    "value": "My tasks"
+  },
+  "centralTools.agenda": {
+    "value": "Calendar"
+  },
+  "centralTools.today": {
+    "value": "Today"
+  },
+  "centralTools.earlier": {
+    "value": "Previous day"
+  },
+  "centralTools.later": {
+    "value": "Next day"
+  },
+  "centralTools.overdue": {
+    "value": "Overdue"
+  },
+  "centralTools.upcoming": {
+    "value": "Coming up"
+  },
+  "centralTools.noDate": {
+    "value": "No date"
+  },
+  "centralTools.emptyDay": {
+    "value": "No events on this day."
+  },
+  "centralTools.emptyTasks": {
+    "value": "You're all caught up."
+  },
+  "centralTools.complete": {
+    "value": "Complete {{title}}"
+  },
+  "centralTools.completed": {
+    "value": "Task completed"
+  },
+  "centralTools.completeFailed": {
+    "value": "Couldn't complete the task."
+  },
+  "centralTools.allDay": {
+    "value": "All day"
+  },
+  "centralTools.conflict": {
+    "value": "Time conflict"
+  },
+  "centralTools.all": {
+    "value": "All workspaces"
+  },
+  "centralTools.filter": {
+    "value": "Filter by workspace"
+  },
+  "centralTools.partialDay": {
+    "value": "Some workspaces didn't respond. The list may be incomplete."
+  },
+  "centralTools.council": {
+    "value": "Council"
+  },
+  "centralTools.question": {
+    "value": "What do you want to decide?"
+  },
+  "centralTools.placeholder": {
+    "value": "Should we launch earlier?"
+  },
+  "centralTools.select": {
+    "value": "Choose 2 or 3 agents. The first brings the answers together."
+  },
+  "centralTools.privacy": {
+    "value": "Agents debate the question and their opinions. Only you can see the result."
+  },
+  "centralTools.share": {
+    "value": "Allow the AI models in the selected workspaces to receive the question and anonymous opinions."
+  },
+  "centralTools.start": {
+    "value": "Ask the council"
+  },
+  "centralTools.cancel": {
+    "value": "Stop consultation"
+  },
+  "centralTools.insufficient": {
+    "value": "You need at least two available agents to ask the council."
+  },
+  "centralTools.history": {
+    "value": "Recent consultations"
+  },
+  "centralTools.opinions": {
+    "value": "Opinions"
+  },
+  "centralTools.revision": {
+    "value": "After discussion"
+  },
+  "centralTools.agreement": {
+    "value": "Common ground"
+  },
+  "centralTools.disagreement": {
+    "value": "Disagreements"
+  },
+  "centralTools.conclusion": {
+    "value": "Recommendation"
+  },
+  "centralTools.pending": {
+    "value": "Waiting for an opinion"
+  },
+  "centralTools.missing": {
+    "value": "No response"
+  },
+  "centralTools.lead": {
+    "value": "Moderator"
+  },
+  "centralTools.submitFailed": {
+    "value": "Couldn't start the consultation. Check the participants and try again."
+  },
+  "centralTools.cancelFailed": {
+    "value": "Couldn't stop the consultation."
+  },
+  "centralTools.status.queued": {
+    "value": "Queued"
+  },
+  "centralTools.status.running": {
+    "value": "Consulting in the background"
+  },
+  "centralTools.status.done": {
+    "value": "Complete"
+  },
+  "centralTools.status.partial": {
+    "value": "Partial result"
+  },
+  "centralTools.status.failed": {
+    "value": "No responses"
+  },
+  "centralTools.status.cancelled": {
+    "value": "Cancelled"
+  },
+  "dougCentral.title": {
+    "value": "Doug Central"
+  },
+  "dougCentral.yourDougs": {
+    "value": {
+      "one": "Your Dougs · {{count}} workspace",
+      "other": "Your Dougs · {{count}} workspaces"
+    }
+  },
+  "dougCentral.dougFallback": {
+    "value": "Doug"
+  },
+  "dougCentral.open": {
+    "value": "Open Doug Central"
+  },
+  "dougCentral.back": {
+    "value": "Back to Doug Central"
+  },
+  "dougCentral.loading": {
+    "value": "Gathering your Dougs"
+  },
+  "dougCentral.loadFailed": {
+    "value": "Couldn't read your workspaces just now."
+  },
+  "dougCentral.retry": {
+    "value": "Try again"
+  },
+  "dougCentral.notOnServer": {
+    "value": "Doug Central isn't available here yet. Ask whoever set this up to update it."
+  },
+  "dougCentral.pending": {
+    "value": {
+      "one": "{{count}} decision waiting",
+      "other": "{{count}} decisions waiting"
+    }
+  },
+  "dougCentral.working": {
+    "value": {
+      "one": "{{count}} task in progress",
+      "other": "{{count}} tasks in progress"
+    }
+  },
+  "dougCentral.switcher.label": {
+    "value": "Switch between Doug Central and your workspaces"
+  },
+  "dougCentral.switcher.enter": {
+    "value": "Go to a workspace"
+  },
+  "dougCentral.switcher.note": {
+    "value": "Agents and recurring tasks keep working when you switch workspaces."
+  },
+  "dougCentral.switcher.elsewhere": {
+    "value": "Another account"
+  },
+  "dougCentral.switcher.signedOut": {
+    "value": "Signed out"
+  },
+  "dougCentral.switcher.offline": {
+    "value": "Can't be reached"
+  },
+  "dougCentral.listen.button": {
+    "value": "Listen to the round"
+  },
+  "dougCentral.listen.chapters": {
+    "value": {
+      "one": "{{count}} chapter",
+      "other": "{{count}} chapters"
+    }
+  },
+  "dougCentral.listen.title": {
+    "value": "The round"
+  },
+  "dougCentral.listen.subtitle": {
+    "value": "What each Doug has to tell you"
+  },
+  "dougCentral.listen.play": {
+    "value": "Play"
+  },
+  "dougCentral.listen.pause": {
+    "value": "Pause"
+  },
+  "dougCentral.listen.progress": {
+    "value": "Progress of the round"
+  },
+  "dougCentral.listen.readInstead": {
+    "value": "Voice isn't available here, so here is what each Doug would say."
+  },
+  "dougCentral.listen.loading": {
+    "value": "Preparing the round"
+  },
+  "dougCentral.listen.failed": {
+    "value": "Couldn't prepare the round. Try again in a moment."
+  },
+  "dougCentral.listen.audioFailed": {
+    "value": "This chapter's audio didn't load. Read it below."
+  },
+  "dougCentral.listen.goTo": {
+    "value": "Go to this Doug"
+  },
+  "dougCentral.listen.empty": {
+    "value": "Nothing to tell yet."
+  },
+  "dougCentral.listen.unavailable": {
+    "value": "Couldn't read this workspace just now."
+  },
+  "dougCentral.roster.label": {
+    "value": "Your Dougs"
+  },
+  "dougCentral.roster.enter": {
+    "value": "Open the workspace {{workspace}}"
+  },
+  "dougCentral.roster.talk": {
+    "value": "Talk to the Doug in {{workspace}}"
+  },
+  "dougCentral.roster.color": {
+    "value": "Change color"
+  },
+  "dougCentral.roster.colorTitle": {
+    "value": "Doug's color"
+  },
+  "dougCentral.roster.colorDefault": {
+    "value": "Default color"
+  },
+  "dougCentral.roster.colorFailed": {
+    "value": "Couldn't change the color. Try again."
+  },
+  "dougCentral.roster.colors.green": {
+    "value": "Green"
+  },
+  "dougCentral.roster.colors.pink": {
+    "value": "Pink"
+  },
+  "dougCentral.roster.colors.orange": {
+    "value": "Orange"
+  },
+  "dougCentral.roster.colors.violet": {
+    "value": "Violet"
+  },
+  "dougCentral.roster.colors.cyan": {
+    "value": "Cyan"
+  },
+  "dougCentral.roster.colors.blue": {
+    "value": "Blue"
+  },
+  "dougCentral.roster.colors.yellow": {
+    "value": "Yellow"
+  },
+  "dougCentral.roster.colors.white": {
+    "value": "White"
+  },
+  "dougCentral.roster.pulse.decisions": {
+    "value": {
+      "one": "{{count}} decision for you",
+      "other": "{{count}} decisions for you"
+    }
+  },
+  "dougCentral.roster.pulse.working": {
+    "value": {
+      "one": "Working on {{count}} task",
+      "other": "Working on {{count}} tasks"
+    }
+  },
+  "dougCentral.roster.pulse.dougWorking": {
+    "value": "Working now"
+  },
+  "dougCentral.roster.pulse.unread": {
+    "value": {
+      "one": "{{count}} unread message",
+      "other": "{{count}} unread messages"
+    }
+  },
+  "dougCentral.roster.pulse.idle": {
+    "value": "All quiet"
+  },
+  "dougCentral.roster.pulse.unavailable": {
+    "value": "Couldn't read it just now"
+  },
+  "dougCentral.roster.pulse.suspended": {
+    "value": "Suspended"
+  },
+  "dougCentral.roster.pulse.deleting": {
+    "value": "Being deleted"
+  },
+  "dougCentral.roster.pulse.hold": {
+    "value": "Agents on hold"
+  },
+  "dougCentral.roster.pulse.noDoug": {
+    "value": "No Doug here yet"
+  },
+  "dougCentral.triage.label": {
+    "value": "What needs you"
+  },
+  "dougCentral.triage.tabs.decisions": {
+    "value": "Decisions"
+  },
+  "dougCentral.triage.tabs.inProgress": {
+    "value": "In progress"
+  },
+  "dougCentral.triage.tabs.done": {
+    "value": "Done"
+  },
+  "dougCentral.triage.select": {
+    "value": "Select"
+  },
+  "dougCentral.triage.cancelSelect": {
+    "value": "Cancel"
+  },
+  "dougCentral.triage.selected": {
+    "value": {
+      "one": "{{count}} selected",
+      "other": "{{count}} selected"
+    }
+  },
+  "dougCentral.triage.selectAll": {
+    "value": "Select all"
+  },
+  "dougCentral.triage.delegateSelected": {
+    "value": "Delegate to the Dougs"
+  },
+  "dougCentral.triage.queue": {
+    "value": "Next up"
+  },
+  "dougCentral.triage.keys": {
+    "value": "Use the arrow keys to move between decisions"
+  },
+  "dougCentral.triage.previous": {
+    "value": "Previous decision"
+  },
+  "dougCentral.triage.next": {
+    "value": "Next decision"
+  },
+  "dougCentral.triage.kinds.approval": {
+    "value": "Approval"
+  },
+  "dougCentral.triage.kinds.proposal": {
+    "value": "Proposed change"
+  },
+  "dougCentral.triage.kinds.portal": {
+    "value": "Client request"
+  },
+  "dougCentral.triage.due.overdue": {
+    "value": "Overdue"
+  },
+  "dougCentral.triage.due.byTime": {
+    "value": "By {{time}}"
+  },
+  "dougCentral.triage.due.byDate": {
+    "value": "By {{date}}"
+  },
+  "dougCentral.triage.sensitive": {
+    "value": "Sensitive action"
+  },
+  "dougCentral.triage.outside": {
+    "value": "Written by someone outside the team"
+  },
+  "dougCentral.triage.review": {
+    "value": "Read the draft before deciding"
+  },
+  "dougCentral.triage.from": {
+    "value": "From {{agent}}"
+  },
+  "dougCentral.triage.openPlace.conversation": {
+    "value": "Open the conversation"
+  },
+  "dougCentral.triage.openPlace.proposals": {
+    "value": "Open the proposals"
+  },
+  "dougCentral.triage.openPlace.portal": {
+    "value": "Open on the Portal"
+  },
+  "dougCentral.triage.approve": {
+    "value": "Approve"
+  },
+  "dougCentral.triage.adjust": {
+    "value": "Ask for changes"
+  },
+  "dougCentral.triage.delegate": {
+    "value": "Delegate to Doug"
+  },
+  "dougCentral.triage.refuse": {
+    "value": "Decline"
+  },
+  "dougCentral.triage.more": {
+    "value": "More actions"
+  },
+  "dougCentral.triage.done.approve": {
+    "value": "Approved"
+  },
+  "dougCentral.triage.done.adjust": {
+    "value": "Sent back with your changes"
+  },
+  "dougCentral.triage.done.delegate": {
+    "value": "Handed to the Doug"
+  },
+  "dougCentral.triage.done.refuse": {
+    "value": "Declined"
+  },
+  "dougCentral.triage.failed": {
+    "value": "Couldn't do that. Try again."
+  },
+  "dougCentral.triage.empty.title": {
+    "value": "You're all caught up."
+  },
+  "dougCentral.triage.empty.body": {
+    "value": "The Dougs will tell you when a decision comes up. Meanwhile they keep working."
+  },
+  "dougCentral.triage.empty.follow": {
+    "value": {
+      "one": "Follow {{count}} task",
+      "other": "Follow {{count}} tasks"
+    }
+  },
+  "dougCentral.triage.empty.history": {
+    "value": "See what's done"
+  },
+  "dougCentral.triage.unavailable": {
+    "value": {
+      "one": "{{count}} workspace couldn't be read just now. Its decisions show up as soon as it answers.",
+      "other": "{{count}} workspaces couldn't be read just now. Their decisions show up as soon as they answer."
+    }
+  },
+  "dougCentral.triage.activity.emptyInProgress": {
+    "value": "Nothing in progress right now."
+  },
+  "dougCentral.triage.activity.emptyDone": {
+    "value": "Nothing finished yet today."
+  },
+  "dougCentral.triage.activity.hidden": {
+    "value": {
+      "one": "{{count}} more task you can't see",
+      "other": "{{count}} more tasks you can't see"
+    }
+  },
+  "dougCentral.triage.activity.open": {
+    "value": "Open"
+  },
+  "dougCentral.triage.activity.routine": {
+    "value": "Recurring task"
+  },
+  "dougCentral.triage.activity.background": {
+    "value": "In the background"
+  },
+  "dougCentral.triage.activity.betweenAgents": {
+    "value": "Between agents"
+  },
+  "dougCentral.triage.activity.unnamed": {
+    "value": "Task with no name"
+  },
+  "dougCentral.confirm.cancel": {
+    "value": "Cancel"
+  },
+  "dougCentral.confirm.approveTitle": {
+    "value": "Approve this action?"
+  },
+  "dougCentral.confirm.approveBody": {
+    "value": "This action is sensitive. Once you approve, the agent carries it out in {{workspace}}."
+  },
+  "dougCentral.confirm.approveReview": {
+    "value": "The agent sends the draft as it is. Read it before approving."
+  },
+  "dougCentral.confirm.approveConfirm": {
+    "value": "Approve"
+  },
+  "dougCentral.confirm.adjustTitle": {
+    "value": "Ask for changes"
+  },
+  "dougCentral.confirm.adjustLabel": {
+    "value": "What should change?"
+  },
+  "dougCentral.confirm.adjustPlaceholder": {
+    "value": "Say what to change, in your own words"
+  },
+  "dougCentral.confirm.adjustSend": {
+    "value": "Send to the agent"
+  },
+  "dougCentral.confirm.delegateTitle": {
+    "value": "Delegate to the Doug"
+  },
+  "dougCentral.confirm.delegateLabel": {
+    "value": "Instructions for the Doug (optional)"
+  },
+  "dougCentral.confirm.delegatePlaceholder": {
+    "value": "For example: check the numbers before answering"
+  },
+  "dougCentral.confirm.delegateNote": {
+    "value": "Delegating doesn't approve anything sensitive. The Doug asks you again before anything goes out."
+  },
+  "dougCentral.confirm.delegateSend": {
+    "value": "Delegate"
+  },
+  "dougCentral.confirm.delegateEach": {
+    "value": {
+      "one": "{{count}} decision",
+      "other": "{{count}} decisions"
+    }
+  },
+  "dougCentral.confirm.refuseTitle": {
+    "value": "Decline this?"
+  },
+  "dougCentral.confirm.refuseLabel": {
+    "value": "Why? (optional)"
+  },
+  "dougCentral.confirm.refuseConfirm": {
+    "value": "Decline"
+  },
+  "dougCentral.composer.placeholder": {
+    "value": "Write to your Dougs"
+  },
+  "dougCentral.composer.placeholderOne": {
+    "value": "Write to the Doug in {{workspace}}"
+  },
+  "dougCentral.composer.label": {
+    "value": "Message to the Dougs"
+  },
+  "dougCentral.composer.routeLabel": {
+    "value": "Who gets it"
+  },
+  "dougCentral.composer.auto": {
+    "value": "Automatic"
+  },
+  "dougCentral.composer.autoHint": {
+    "value": "Doug Central suggests who gets it. You confirm before it goes."
+  },
+  "dougCentral.composer.several": {
+    "value": "Several Dougs"
+  },
+  "dougCentral.composer.severalCount": {
+    "value": {
+      "one": "{{count}} Doug",
+      "other": "{{count}} Dougs"
+    }
+  },
+  "dougCentral.composer.all": {
+    "value": "All Dougs"
+  },
+  "dougCentral.composer.send": {
+    "value": "Send"
+  },
+  "dougCentral.composer.confirmTitle": {
+    "value": "Send to these Dougs?"
+  },
+  "dougCentral.composer.suggested": {
+    "value": "Doug Central suggests"
+  },
+  "dougCentral.composer.noSuggestion": {
+    "value": "No Doug stood out for this message. Pick who gets it."
+  },
+  "dougCentral.composer.isolation": {
+    "value": "Each Doug gets only the message sent to it."
+  },
+  "dougCentral.composer.confirmSend": {
+    "value": {
+      "one": "Send to {{count}} Doug",
+      "other": "Send to {{count}} Dougs"
+    }
+  },
+  "dougCentral.composer.pickOne": {
+    "value": "Pick at least one Doug."
+  },
+  "dougCentral.composer.tooMany": {
+    "value": "Send to {{count}} Dougs at most at once."
+  },
+  "dougCentral.composer.cantTalk": {
+    "value": "Can't get messages right now"
+  },
+  "dougCentral.composer.reasons.name": {
+    "value": "You named its workspace"
+  },
+  "dougCentral.composer.reasons.agent": {
+    "value": "You named one of its agents"
+  },
+  "dougCentral.composer.reasons.decision": {
+    "value": "It has a decision about this"
+  },
+  "dougCentral.composer.reasons.all": {
+    "value": "You asked for everyone"
+  },
+  "dougCentral.composer.results.title": {
+    "value": "The Dougs' answers"
+  },
+  "dougCentral.composer.results.isolation": {
+    "value": "Each Doug got only its own message."
+  },
+  "dougCentral.composer.results.sent": {
+    "value": "Delivered"
+  },
+  "dougCentral.composer.results.failed": {
+    "value": "Didn't go"
+  },
+  "dougCentral.composer.results.openChat": {
+    "value": "Open the conversation"
+  },
+  "dougCentral.composer.results.close": {
+    "value": "Close"
+  },
+  "dougCentral.composer.voice": {
+    "value": "Talk live"
+  },
+  "dougCentral.composer.voicePick": {
+    "value": "Pick one Doug to talk live."
+  },
+  "dougCentral.composer.voiceUnavailable": {
+    "value": "Live voice isn't set up for this workspace. Write instead, or turn it on in the workspace's settings."
+  },
+  "dougCentral.chat.openWorkspace": {
+    "value": "Open workspace"
+  },
+  "dougCentral.chat.back": {
+    "value": "Back"
+  },
+  "dougCentral.chat.switchTo": {
+    "value": "Talk to the Doug in {{workspace}}"
+  },
+  "dougCentral.chat.empty": {
+    "value": "No messages with this Doug yet. Say hi."
+  },
+  "dougCentral.chat.noDm": {
+    "value": "This Doug's conversation isn't ready yet. Open the workspace to start it."
+  },
+  "dougCentral.chat.cantTalk": {
+    "value": "You can't write to this Doug right now."
+  },
+  "dougCentral.chat.loadFailed": {
+    "value": "Couldn't load this conversation. Try again in a moment."
+  },
+  "dougCentral.chat.you": {
+    "value": "You"
+  },
+  "dougCentral.chat.sendFailed": {
+    "value": "Didn't send. Try again."
+  },
+  "dougCentral.offer.title": {
+    "value": "All your Dougs in one place"
+  },
+  "dougCentral.offer.body": {
+    "value": {
+      "one": "You're in {{count}} workspace. Doug Central brings each one's Doug together so you decide and delegate without switching.",
+      "other": "You're in {{count}} workspaces. Doug Central brings each one's Doug together so you decide and delegate without switching."
+    }
+  },
+  "dougCentral.offer.privacy": {
+    "value": "Each workspace stays separate. Nothing from one reaches another."
+  },
+  "dougCentral.offer.enable": {
+    "value": "Turn on Doug Central"
+  },
+  "dougCentral.offer.notNow": {
+    "value": "Not now"
+  },
+  "dougCentral.offer.close": {
+    "value": "Close"
+  },
+  "dougCentral.offer.failed": {
+    "value": "Couldn't save that. Try again."
+  },
+  "dougCentral.start.hint": {
+    "value": "Opens with every workspace's Doug together"
   }
 }

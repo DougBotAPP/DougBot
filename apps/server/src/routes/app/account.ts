@@ -21,6 +21,7 @@ import {
   createOrganization,
   type DeletionDeps,
   deriveSecret,
+  dougCentralView,
   getOrganization,
   hasPassword,
   hidesBugDesk,
@@ -247,6 +248,17 @@ const Me = z
         description:
           "A newer DougBot server is out than this one runs (docs/adr/doug-0071-outdated-server-notice.md): the apps show it to whoever owns or configures a workspace here until the server is updated. Absent for everyone else, on DougBot's own servers, with `SERVER_UPDATE_CHECK=off`, and while this server is the newest.",
       }),
+    dougCentral: z
+      .object({
+        enabled: z.boolean(),
+        offerDismissed: z.boolean(),
+        startHere: z.boolean(),
+        shouldOffer: z.boolean(),
+      })
+      .openapi({
+        description:
+          "Doug Central (docs/adr/doug-0212-doug-central.md): whether it is on, its offer was refused, the apps open in it, and whether to offer it now (two or more workspaces to work in, not on, never refused). Here so the apps open in the right place at once; `PUT /doug-central/prefs` changes it.",
+      }),
   })
   .openapi("Me");
 
@@ -351,6 +363,10 @@ export function accountRoutes(deps: AppDeps) {
       },
       // The installation's code, shown in Support: only a signed-in person reads it, never the sign-in screen.
       clientCode: config.DOUG_CLIENT_CODE ?? null,
+      dougCentral: dougCentralView(
+        account.dougCentral,
+        memberships.filter((m) => !hidesBugDesk(bugReportDesk(config), m)),
+      ),
       // The bug reports' workspace is only `/reportabug` for whoever just reports there (docs/adr/doug-0064-report-a-bug.md).
       organizations: memberships
         .filter((m) => !hidesBugDesk(bugReportDesk(config), m))

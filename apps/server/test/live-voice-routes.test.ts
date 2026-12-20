@@ -266,10 +266,44 @@ test("person-to-person room routes: create, join, ping, signal, invite agent rej
   const after = (await (await apiAna(`/channels/${channelId}/live-room`)).json()) as { room: unknown };
   expect(after.room).toBeNull();
 
-  // OpenAPI exposes the new agent invite/remove paths.
+  // OpenAPI exposes the new agent invite/remove and call screen/stage paths.
   const doc = (await (await t.app.request("/api/openapi.json")).json()) as { paths: Record<string, unknown> };
   expect(doc.paths["/app/organizations/{orgId}/live-rooms/{roomId}/agents"]).toBeTruthy();
   expect(doc.paths["/app/organizations/{orgId}/live-rooms/{roomId}/agents/{agentId}"]).toBeTruthy();
+  expect(doc.paths["/app/organizations/{orgId}/live-rooms/{roomId}/screen"]).toBeTruthy();
+  expect(doc.paths["/app/organizations/{orgId}/live-rooms/{roomId}/stage"]).toBeTruthy();
+  expect(doc.paths["/app/organizations/{orgId}/live-voice/sessions/{sessionId}/screen"]).toBeTruthy();
+  expect(doc.paths["/app/organizations/{orgId}/live-voice/sessions/{sessionId}/stage"]).toBeTruthy();
+});
+
+test("room screen and stage routes validate agent presence and clear stage", async () => {
+  t = await createTestServer();
+  const ana = browser(t);
+  await signUp(ana, "ana@acme.test");
+  const { orgId, channelId, agentId } = await seedOrg(ana);
+  const api = (path: string, init?: Parameters<typeof ana>[1]) => ana(`/api/app/organizations/${orgId}${path}`, init);
+
+  const started = await api(`/channels/${channelId}/live-room`, { json: { agentIds: [] } });
+  expect(started.status).toBe(200);
+  const room = (await started.json()) as { id: string; screenAgentIds: string[]; stageWork: unknown };
+  expect(room.screenAgentIds).toEqual([]);
+  expect(room.stageWork).toBeNull();
+
+  // Toggling screen for an agent not in the room fails with 404 live_voice.no_agent.
+  const missing = await api(`/live-rooms/${room.id}/screen`, { json: { agentId, on: true } });
+  expect(missing.status).toBe(404);
+  expect(((await missing.json()) as { error: { code: string } }).error.code).toBe("live_voice.no_agent");
+
+  // Dismissing an empty stage is idempotent 200.
+  const cleared = await api(`/live-rooms/${room.id}/stage`, { method: "DELETE" });
+  expect(cleared.status).toBe(200);
+  expect(((await cleared.json()) as { stageWork: unknown }).stageWork).toBeNull();
+
+  // Unknown 1:1 session returns 404.
+  const missingSess = await api(`/live-voice/sessions/${Bun.randomUUIDv7()}/screen`, { json: { on: true } });
+  expect(missingSess.status).toBe(404);
+
+  expect((await api(`/live-rooms/${room.id}/leave`, { json: {} })).status).toBe(204);
 });
 
 test("a long meeting through the app: long speech is taken whole, and the notes carry the transcript as a file", async () => {

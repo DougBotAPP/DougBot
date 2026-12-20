@@ -5,7 +5,7 @@ setupDom();
 
 import type { OrgRole } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADMIN_ROLE_ID, createFakeApi, ORG_ID, seedRoles, seedState } from "./fake-api";
+import { ADMIN_ROLE_ID, createFakeApi, ORG_ID, seedLegacyState, seedRoles, seedState } from "./fake-api";
 import { shownText } from "./hint";
 import { renderApp, screen, settle } from "./render";
 
@@ -17,7 +17,7 @@ afterEach(() => cleanup());
 type State = ReturnType<typeof seedState>;
 /** Acme as a personal workspace (Walter, its owner, and João). */
 const personal = () => {
-  const state = seedState();
+  const state = seedLegacyState();
   const org = state.me?.organizations[0];
   if (org) org.mode = "personal";
   return state;
@@ -153,7 +153,7 @@ describe("a personal workspace's settings list", () => {
   });
 
   test("a team's settings are the five sections (docs/adr/doug-0055-redesign-vidro.md) and Governança (docs/adr/doug-0136-guardrails-and-governance.md), in a team's words", async () => {
-    await go(seedState());
+    await go(seedLegacyState());
     expect(nav().querySelector(".settings__group-label")).toBeNull();
     expect(within(nav()).queryByRole("button", { name: "Avançado" })).toBeNull();
     // The seed's server sends no choice (doug-0045: everything shows): Modo Dev's Desenvolvedor too.

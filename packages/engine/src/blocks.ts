@@ -497,28 +497,22 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
     name: SHOW_BLOCK_TOOL,
     // The manual comes on first use (a call without html), not in every request (token-trim B2).
     description:
-      "Show an interactive block in your reply (an email/WhatsApp/post draft with `channel_draft`, `compare`, `checklist`, `meeting_actions`, simulator, filter, form). Picks come back to you. Use it on your own whenever using something beats reading about it. No approval needed: the block has no external access. Plain numbers stay a table or a chart, reports and documents stay files, and a question with plain choices is ask_choices. Call first with only `title` for the manual, then with `spec`. To edit, include block_id.",
+      "Show an interactive block (`channel_draft`, `compare`, `checklist`, `meeting_actions`, simulator, form). Use it on your own whenever using something beats reading about it. No approval needed. Plain numbers stay a table or a chart, reports and documents stay files, and a question with plain choices is ask_choices. Call with only `title` first for the manual, then `spec` (`block_id` to replace).",
     scope: "",
     inputSchema: {
       type: "object",
       properties: {
-        title: { type: "string", minLength: 1, maxLength: 200, description: "What it is, in the person's language" },
-        subtitle: { type: "string", maxLength: 120, description: "A short line: where the data comes from and when" },
-        spec: {
-          type: "object",
-          description: "The block: data, state, compute, parts, whatIf and send (see the manual)",
-        },
-        html: {
-          type: "string",
-          description: "Only when no part can show it: your own page, which runs only when a person presses it",
-        },
+        title: { type: "string", minLength: 1, maxLength: 200, description: "Title in user's language" },
+        subtitle: { type: "string", maxLength: 120, description: "Short source/date line" },
+        spec: { type: "object", description: "Block spec (data, state, compute, parts, whatIf, send)" },
+        html: { type: "string", description: "Self-contained HTML fallback when parts can't express it" },
         uses: {
           type: "array",
           items: { type: "string", maxLength: 160 },
           maxItems: 32,
-          description: "Optional capabilities for HTML blocks saved as Mini-Apps: 'state' and/or '<connector>:<tool>'",
+          description: "HTML Mini-App capabilities",
         },
-        block_id: { type: "string", minLength: 36, maxLength: 36, description: "A block of yours to replace" },
+        block_id: { type: "string", minLength: 36, maxLength: 36, description: "Existing block id to replace" },
       },
       required: ["title"],
       additionalProperties: false,
@@ -564,7 +558,7 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
   const startPoll: ToolDefinition = {
     name: START_POLL_TOOL,
     description:
-      "Start a vote among the people in this conversation: they mark options, everyone sees the votes come in, and the result reaches you when it closes (at closes_in_hours, or as soon as everyone has voted). Use it when a group has to decide; for one person's choice use ask_user or a block.",
+      "Start a group vote in this conversation; results wake you when it closes (`closes_in_hours` or all voted). For one person's choice use ask_user or ask_choices.",
     scope: "",
     inputSchema: {
       type: "object",
@@ -620,12 +614,12 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
   const askChoices: ToolDefinition = {
     name: ASK_CHOICES_TOOL,
     description:
-      'Ask the person to pick between a few clear options on a one-click card (lettered A, B, C…) instead of listing them in your reply: which way to go, which fix, now or later. Up to 5 related decisions in one card (questions), each also taking a written answer: never add an "Other" option. Never for an open question, a secret (request_secret) or an approval of a sensitive action (that action asks by itself). The pick reaches you as their next message; to stop mid-work for an answer, use ask_user. After calling, at most one short line and end your turn: don\'t repeat the options in your text.',
+      'One-click choice card (up to 5 questions, custom text built-in—no "Other"). Never for an open question, a secret (request_secret) or an approval of a sensitive action; use ask_user to pause mid-work. At most 1 intro line (don\'t repeat options) and end turn.',
     scope: "",
     inputSchema: {
       type: "object",
       properties: {
-        title: { type: "string", minLength: 1, maxLength: 120, description: "A few words: what is being decided" },
+        title: { type: "string", minLength: 1, maxLength: 120, description: "Short decision title" },
         questions: {
           type: "array",
           minItems: 1,
@@ -642,7 +636,7 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
                   type: "object",
                   properties: {
                     label: { type: "string", minLength: 1, maxLength: 120 },
-                    description: { type: "string", maxLength: 200, description: "One short line, when it helps" },
+                    description: { type: "string", maxLength: 200 },
                   },
                   required: ["label"],
                   additionalProperties: false,

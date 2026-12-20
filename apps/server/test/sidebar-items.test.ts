@@ -61,8 +61,10 @@ test("a stored tools' order is never trusted as is: unknown tools dropped, repea
 });
 
 test("a saved layout holding a removed tool and an unknown one reads as the tools this build knows", () => {
-  expect(sidebarItemsOf({ forum: "always", from_a_newer_server: "more", wiki: "always" })).toEqual({ wiki: "always" });
-  expect(sidebarToolOrderOf(["forum", "drive", "from_a_newer_server"])).toEqual([
+  expect(
+    sidebarItemsOf({ forum: "always", dashboards: "always", from_a_newer_server: "more", wiki: "always" }),
+  ).toEqual({ wiki: "always" });
+  expect(sidebarToolOrderOf(["forum", "dashboards", "drive", "from_a_newer_server"])).toEqual([
     "drive",
     ...SIDEBAR_ITEMS.filter((i) => i !== "drive"),
   ]);
@@ -299,7 +301,6 @@ test("the tools' order: each person's own, per workspace, every tool once, besid
     "routines",
     "calendar",
     "team",
-    "dashboards",
     "taskManager",
   ];
   const saved = await put({ order: driveFirst });

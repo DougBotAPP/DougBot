@@ -24,7 +24,13 @@
  */
 import type { OsPermission } from "@dougbot/adapters/machine-protocol";
 import { CLOUD_SERVER, isLoopback, readInstance, type ServerCheck } from "@dougbot/client/lib/server";
-import { pointShortcutFromKey, SHORTCUT_POINT, validPointShortcut } from "../../electron/shared/pointer-shortcut";
+import {
+  type PointerShortcutSettings,
+  pointShortcutFromKey,
+  SHORTCUT_POINT,
+  SHORTCUT_QUICK,
+  validPointShortcut,
+} from "../../electron/shared/pointer-shortcut";
 import type { Candidate } from "../control/first-run";
 import {
   isTunnelFailure,
@@ -304,7 +310,17 @@ export function createFakeHost(
       screen?: { app: string; label?: string; text?: string } | null;
     }>
   >();
-  let fakePointerShortcuts = { on: true, accelerator: SHORTCUT_POINT, registered: true, stopRegistered: true };
+  let fakePointerShortcuts: PointerShortcutSettings = {
+    on: true,
+    accelerator: SHORTCUT_POINT,
+    quickAccelerator: SHORTCUT_QUICK,
+    holdToPoint: false,
+    configured: true,
+    registered: true,
+    quickRegistered: true,
+    stopRegistered: true,
+  };
+  let fakePointerSetupPending = false;
   let preview: string | null = null;
   const thisMacListeners = new Set<(id: number, request: ThisMacRequest) => void>();
   const thisMacReplies = new Map<number, (reply: { ok: boolean; data: unknown }) => void>();
@@ -1089,14 +1105,37 @@ export function createFakeHost(
       host.window = "pointer";
       for (const l of devListeners) l();
     },
-    setPointerShortcuts: async (on, accelerator = fakePointerShortcuts.accelerator) => {
-      fakePointerShortcuts = { ...fakePointerShortcuts, on, accelerator, registered: on };
+    setPointerShortcuts: async (update) => {
+      const nextOn = update.on ?? fakePointerShortcuts.on;
+      const nextAccelerator = update.accelerator ?? fakePointerShortcuts.accelerator;
+      const nextQuick = update.quickAccelerator ?? fakePointerShortcuts.quickAccelerator;
+      const nextHold = update.holdToPoint ?? fakePointerShortcuts.holdToPoint;
+      const nextConfigured = update.configured ?? true;
+      if (!validPointShortcut(nextAccelerator, nextQuick) || !validPointShortcut(nextQuick, nextAccelerator)) {
+        throw "invalid_shortcut";
+      }
+      fakePointerShortcuts = {
+        on: nextOn,
+        accelerator: nextAccelerator,
+        quickAccelerator: nextQuick,
+        holdToPoint: nextHold,
+        configured: nextConfigured,
+        registered: nextOn,
+        quickRegistered: nextOn,
+        stopRegistered: true,
+      };
       return fakePointerShortcuts;
     },
     pointerShortcuts: async () => fakePointerShortcuts,
-    previewPointerShortcut: async (accelerator) => {
+    previewPointerShortcut: async (accelerator, kind = "point") => {
       preview = accelerator;
-      return !accelerator || validPointShortcut(accelerator);
+      const other = kind === "quick" ? fakePointerShortcuts.accelerator : fakePointerShortcuts.quickAccelerator;
+      return !accelerator || validPointShortcut(accelerator, other);
+    },
+    takePointerSetup: async () => {
+      const pending = fakePointerSetupPending;
+      fakePointerSetupPending = false;
+      return pending;
     },
     onPointerShortcut: (cb) => {
       const onKey = (event: KeyboardEvent) => {

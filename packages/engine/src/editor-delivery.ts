@@ -423,7 +423,7 @@ export async function decidePersonVideo(
     throw new ConflictError("This video is with the client already", "editor_delivery.with_client");
   }
   const stamp = new Date();
-  await deps.db
+  const [decided] = await deps.db
     .update(videoReviews)
     .set({
       status: input.decision === "approve" ? "approved" : "changes",
@@ -431,7 +431,15 @@ export async function decidePersonVideo(
       decidedAt: stamp,
       updatedAt: stamp,
     })
-    .where(eq(videoReviews.id, review.id));
+    .where(
+      and(
+        eq(videoReviews.id, review.id),
+        eq(videoReviews.version, review.version),
+        eq(videoReviews.status, review.status),
+      ),
+    )
+    .returning({ id: videoReviews.id });
+  if (!decided) throw new ConflictError("This version is no longer waiting", "video_review.not_open");
   if (notes.length > 0) {
     await deps.db
       .update(videoReviewNotes)

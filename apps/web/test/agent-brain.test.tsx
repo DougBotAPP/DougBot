@@ -15,6 +15,7 @@ import {
   fakeBrowserOf,
   fakeMachinesOf,
   ORG_ID,
+  seedLegacyState,
   seedState,
 } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
@@ -32,7 +33,7 @@ const click = async (el: Element) => {
   await settle(2);
 };
 
-async function open(state = seedState(), api = createFakeApi(state)) {
+async function open(state = seedLegacyState(), api = createFakeApi(state)) {
   const { services } = await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=overview`, { api });
   await settle(8);
   return { state, api, services };
@@ -79,7 +80,7 @@ describe("Como trabalha under the name", () => {
       expect(screen().getByRole("button", { name: word }).getAttribute("aria-haspopup")).toBe("dialog");
     // Configurações no longer has "Quem pensa": it lives in the sentence.
     cleanup();
-    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings`, { api: createFakeApi(seedState()) });
+    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings`, { api: createFakeApi(seedLegacyState()) });
     await settle(8);
     expect(document.getElementById("agp-sec-brain")).toBeNull();
     expect(screen().getByRole("navigation", { name: "Seções das configurações" }).textContent).not.toContain(
@@ -128,7 +129,7 @@ describe("Quem pensa: a coding plan's models", () => {
     over: Partial<MachineAccount> = {},
     planModels?: FakeState["planModels"],
   ) {
-    const state = seedState();
+    const state = seedLegacyState();
     if (planModels) state.planModels = planModels;
     const api = createFakeApi(state);
     pairMac(api, true);
@@ -248,7 +249,7 @@ describe("Onde trabalha and the browser (their dialogs)", () => {
     { cloud = false, granted = false } = {},
   ) => {
     cleanup();
-    const state = seedState();
+    const state = seedLegacyState();
     if (granted) state.scopes[ADA_ID] = [...(state.scopes[ADA_ID] ?? []), { connectionId: null, scope: "browser:use" }];
     const api = createFakeApi(state);
     const machines = fakeMachinesOf.get(api);
@@ -333,7 +334,7 @@ describe("Quem pensa: the draft", () => {
 describe("Quem pensa: Automático", () => {
   /** Ada thinks with Claude Code on the MacBook (as given). */
   async function onClaude(patch: Partial<AgentBrain> = {}) {
-    const state = seedState();
+    const state = seedLegacyState();
     const api = createFakeApi(state);
     pairMac(api, true);
     await api.sandbox.setTarget(ORG_ID, ADA_ID, "machine_1");
@@ -352,7 +353,7 @@ describe("Quem pensa: Automático", () => {
 
 describe("Velocidade (ADR 0149)", () => {
   async function onChatGpt(patch: Partial<AgentBrain> = {}, line?: Partial<NonNullable<Agent["brain"]>>) {
-    const state = seedState();
+    const state = seedLegacyState();
     const api = createFakeApi(state);
     pairMac(api, true);
     await api.sandbox.setTarget(ORG_ID, ADA_ID, "machine_1");

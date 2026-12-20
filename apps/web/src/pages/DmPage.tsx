@@ -30,6 +30,7 @@ import { focusSearchSoon, HeaderSearch } from "@/components/search/HeaderSearch"
 import { AgentTasksPill } from "@/components/tasks/AgentTasksPanel";
 import { requestHeaderSearch } from "@/hooks/header-search-context";
 import { useDirectory } from "@/hooks/useDirectory";
+import { useDmTabs } from "@/hooks/useDmTabs";
 import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { rightHandSeen } from "@/lib/storage";
 import { ChannelPage, type DmSideControl } from "./ChannelPage";
@@ -64,6 +65,12 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
   const dmData = knownDm ? { channelId: knownDm.channelId, dm: knownDm } : dm.data;
 
   const agent = "agentId" in target ? dir.agentById.get(target.agentId) : undefined;
+  const parallel = useDmTabs(
+    me.user.id,
+    org.id,
+    labShape(org) && agent && canTalk(agent) ? agent.id : undefined,
+    dmData?.channelId,
+  );
   const person = "userId" in target ? dir.memberById.get(target.userId) : undefined;
   const stored = agent?.name ?? person?.name ?? knownDm?.with.name ?? "";
   // An agent named in capitals reads as a name here as in its row and its messages (`shownName`).
@@ -95,7 +102,9 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
       </main>
     );
   }
-  if (!dmData || (!agent && !person && !knownDm && dir.loading)) return <ChannelSkeleton dm={kind} />;
+  if (parallel && "error" in parallel) return <ErrorState error={parallel.error} onRetry={parallel.retry} />;
+  if (parallel === null || !dmData || (!agent && !person && !knownDm && dir.loading))
+    return <ChannelSkeleton dm={kind} />;
 
   const owner = agent?.ownerUserId ? dir.memberById.get(agent.ownerUserId) : undefined;
   const role = agent ? agent.role || `@${agent.handle}` : "";
@@ -138,7 +147,7 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
               <h1 className="channel__title lab-head__name">{name}</h1>
             </div>
           </DmWho>
-          {talkableAgent && agent && <SessionTabs channelId={dmData.channelId} name={name} />}
+          {talkableAgent && agent && <SessionTabs channelId={dmData.channelId} name={name} parallel={parallel} />}
           <div className="lab-head__end">
             {/* The model picker stays in calm chat too (docs/adr/doug-0046, addendum 2026-12-09): which AI answers is
                 a choice the person makes, not a trace of the work. */}
@@ -240,12 +249,13 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
       </header>
     );
   };
+  const activeChannel = parallel?.active ?? dmData.channelId;
   return (
     <ChannelPage
-      channelId={dmData.channelId}
+      channelId={activeChannel}
       focusMessageId={focusMessageId}
       fallback={{
-        id: dmData.channelId,
+        id: activeChannel,
         name,
         topic: "",
         visibility: "private",
@@ -254,11 +264,16 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
       }}
       chrome={{
         header,
+        newTab: parallel?.create,
+        takeInitial: parallel?.takeInitial,
         composerTarget: name,
         ...(rightHand && agent
           ? {
               composerLabel: `${t("channel.composerDm")} · ${t("rightHand.composerHint")}`,
-              intro: <RightHandIntro agent={agent} channelId={dmData.channelId} />,
+              intro:
+                activeChannel === dmData.channelId ? (
+                  <RightHandIntro agent={agent} channelId={activeChannel} />
+                ) : undefined,
             }
           : setup && agent
             ? { intro: <AgentSetupIntro agent={agent} />, introAfterLoad: true }

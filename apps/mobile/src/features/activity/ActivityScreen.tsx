@@ -32,7 +32,7 @@ import { usageCapNoticeLine } from "@dougbot/client/lib/usage-caps";
 import { useQueryClient } from "@tanstack/react-query";
 import { useLocalSearchParams } from "expo-router";
 import type { TFunction } from "i18next";
-import { memo, useEffect, useMemo, useState } from "react";
+import { memo, type ReactNode, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, RefreshControl, StyleSheet, View } from "react-native";
 import Animated, { FadeIn, FadeOut, LayoutAnimationConfig, LinearTransition } from "react-native-reanimated";
@@ -81,7 +81,7 @@ import { Tile } from "../shared/parts";
 import { useWaitingApprovals } from "../shared/queries";
 import { SheetHostProvider, useSheet } from "../shared/SheetHost";
 import { RetryLine } from "../shared/TeamSkyEmpty";
-import { SmallSearchField } from "../shell/TabScreen";
+import { SmallSearchField, type TabScreenProps } from "../shell/TabScreen";
 import { UsageLimitActions } from "../usage/people";
 import { DecisionDetailSheet } from "./DecisionDetailSheet";
 import { DecisionRow } from "./DecisionRow";
@@ -109,6 +109,11 @@ import {
 import { useNoticeTitle } from "./noticeTitle";
 import { QuickDecisions } from "./QuickDecisions";
 
+interface ActivityScreenProps {
+  /** The review tab owns the header and scroll view. Keep the same inbox, sheets and actions in either place. */
+  renderTab?: (props: Pick<TabScreenProps, "children" | "find" | "actions" | "refreshControl">) => ReactNode;
+}
+
 /**
  * Atividade: what waits on you on top as the chat's request cards (who asks, the kind, the exact request, why, and the
  * decision on the card: Aprovar · Recusar, the page's one primary on the first card), or, with nothing waiting, the sky
@@ -117,11 +122,11 @@ import { QuickDecisions } from "./QuickDecisions";
  * carry no counts). Swipe a row right to mark read or unread, left for "Feito" (a toast offers Desfazer). Tapping opens
  * where it happened. Loading: rows of the list's own shape; a load that failed is one gray line over what was kept.
  */
-export function ActivityScreen() {
+export function ActivityScreen(props: ActivityScreenProps) {
   return (
     // "Pronto para agendar" opens its sheet over the page.
     <SheetHostProvider>
-      <ActivityPage />
+      <ActivityPage {...props} />
     </SheetHostProvider>
   );
 }
@@ -131,7 +136,7 @@ type View_ = DecisionChip | "history" | "done";
 
 const filterOf = (view: View_): ActivityFilter => (view === "history" ? "all" : view === "done" ? "done" : "waiting");
 
-function ActivityPage() {
+function ActivityPage({ renderTab }: ActivityScreenProps) {
   const { t } = useTranslation();
   const orgId = useOrgId();
   // `?filter=waiting`: opened from Conversas' "Esperando você" (Tudo; each visit with it does). `all` and `done` open
@@ -139,7 +144,8 @@ function ActivityPage() {
   const params = useLocalSearchParams<{ filter?: string; at?: string }>();
   // The lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26, §3): this place is Notificações, the
   // history alone; a decision is made on its card in the conversation, which a notice opens.
-  const lab = labShape(useOrg().org);
+  const org = useOrg().org;
+  const lab = !renderTab && labShape(org);
   const [view, setView] = useState<View_>(
     params.filter === "all" || (lab && params.filter !== "done")
       ? "history"
@@ -200,27 +206,11 @@ function ActivityPage() {
   const deciding = view !== "done" && !lab;
   const inHistory = view === "history" || view === "done";
   const failed = list.isError && !list.data;
-  return (
-    // Pushed from the top bar's button (the owner, 4 December 2026: out of the tab bar), with its way back; the small
-    // title and the small search beside it (rule 5), "Limpar tudo" in the bar.
-    <PushedLargeTitle
-      title={lab ? t("notifications.title") : t("mobile.vidro.place.decisions")}
-      keyboard
-      aside={<SmallSearchField value={query} onChangeText={setQuery} placeholder={t("mobile.vidro.search")} />}
-      {...(clearAll
-        ? {
-            right: (
-              <IconButton
-                icon={clearAll.icon}
-                label={clearAll.label}
-                disabled={clearAll.disabled ?? false}
-                onPress={clearAll.onPress}
-              />
-            ),
-          }
-        : {})}
-      refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />}
-    >
+  const refreshControl = (
+    <RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />
+  );
+  const content = (
+    <>
       <Filters
         items={
           lab
@@ -337,7 +327,7 @@ function ActivityPage() {
           ))}
         </View>
       ))}
-      {list.hasNextPage && (!deciding || lab) ? (
+      {list.hasNextPage && (!deciding || lab || renderTab) ? (
         <Pressable
           onPress={() => void list.fetchNextPage()}
           accessibilityRole="button"
@@ -348,6 +338,44 @@ function ActivityPage() {
           </Text>
         </Pressable>
       ) : null}
+    </>
+  );
+  if (renderTab) {
+    const history: HeaderAction = {
+      icon: inHistory ? "back" : "clock",
+      sf: inHistory ? "chevron.left" : "clock",
+      label: inHistory ? t("mobile.vidro.place.decisions") : t("mobile.vidro.places.seeHistory"),
+      onPress: () => setView(inHistory ? "all" : "history"),
+    };
+    return renderTab({
+      children: content,
+      find: { query, onQuery: setQuery },
+      actions: clearAll ? [history, clearAll] : [history],
+      refreshControl,
+    });
+  }
+  return (
+    // Pushed from the top bar's button (the owner, 4 December 2026: out of the tab bar), with its way back; the small
+    // title and the small search beside it (rule 5), "Limpar tudo" in the bar.
+    <PushedLargeTitle
+      title={lab ? t("notifications.title") : t("mobile.vidro.place.decisions")}
+      keyboard
+      aside={<SmallSearchField value={query} onChangeText={setQuery} placeholder={t("mobile.vidro.search")} />}
+      {...(clearAll
+        ? {
+            right: (
+              <IconButton
+                icon={clearAll.icon}
+                label={clearAll.label}
+                disabled={clearAll.disabled ?? false}
+                onPress={clearAll.onPress}
+              />
+            ),
+          }
+        : {})}
+      refreshControl={refreshControl}
+    >
+      {content}
     </PushedLargeTitle>
   );
 }

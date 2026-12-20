@@ -9,7 +9,7 @@ import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { mondayOf } from "@/pages/CalendarPage";
 import { splitCriteria } from "@/pages/IssuesPage";
 import { pinClockInDescribe } from "./clock";
-import { ADA_ID, ATLAS_ID, createFakeApi, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, ATLAS_ID, createFakeApi, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { nextCronRun, parseSchedulePhrase } from "./fakes/planning";
 import { renderApp, screen, settle } from "./render";
 
@@ -30,7 +30,7 @@ const pick = async (combobox: HTMLElement, option: string | RegExp) => {
   await click(within(screen().getByRole("listbox")).getByRole("option", { name: option }));
   await settle(3);
 };
-const go = async (path: string, api = createFakeApi(seedState())) => {
+const go = async (path: string, api = createFakeApi(seedLegacyState())) => {
   const r = await renderApp(`/org/${ORG_ID}/${path}`, { api });
   await settle(8);
   return { ...r, api };
@@ -171,7 +171,7 @@ describe("Issues (board and list)", () => {
   });
 
   test("Filtro: who has it and the priority, as chips; the search; the list from Exibição", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     await go("issues", createFakeApi(state));
     const filterMenu = async (name: string) => {
       const trigger = screen().getByRole("button", { name });

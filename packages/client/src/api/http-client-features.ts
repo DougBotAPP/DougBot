@@ -1,3 +1,4 @@
+import type { DougColor } from "@dougbot/ui/brand/doug-colors";
 import { createCalibrationApi } from "../calibration/api";
 import { createCliMcpsApi } from "../cli-mcps/api";
 import type {
@@ -31,6 +32,15 @@ import type {
   AiSystemSummary,
 } from "../lib/ai-governance-types";
 import type { ApprovedDelivery } from "../lib/delivery-kit";
+import type {
+  DougCentralActivity,
+  DougCentralBriefing,
+  DougCentralDecisionKind,
+  DougCentralOverview,
+  DougCentralPrefs,
+  DougCentralRoute,
+  DougCentralSendResult,
+} from "../lib/doug-central";
 import { humanCheckHeaders } from "../lib/human-check";
 import type { OnboardingStepId } from "../lib/onboarding";
 import { lodiPrefsOf } from "../lib/right-hand-prefs";
@@ -1286,8 +1296,10 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request<void>(`${org(orgId)}/agents/${enc(agentId)}/browser-profile/request`, { json: {} }),
     },
     desktop: {
-      status: (orgId, agentId, seat) =>
-        request<DesktopStatus>(`${org(orgId)}/agents/${enc(agentId)}/desktop`, { query: seat ? { seat } : {} }),
+      status: (orgId, agentId, seat, peek) =>
+        request<DesktopStatus>(`${org(orgId)}/agents/${enc(agentId)}/desktop`, {
+          query: { ...(seat ? { seat } : {}), ...(peek ? { peek: "1" } : {}) },
+        }),
       picture: (orgId, agentId, seat) =>
         request<DesktopPictureView>(`${org(orgId)}/agents/${enc(agentId)}/desktop/picture`, {
           query: seat ? { seat } : {},
@@ -1460,6 +1472,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       },
       deleteNote: (orgId, reviewId, noteId) =>
         request<void>(`${org(orgId)}/video-reviews/${enc(reviewId)}/notes/${enc(noteId)}`, { method: "DELETE" }),
+      dismiss: (orgId, reviewId, input) =>
+        request<void>(`${org(orgId)}/video-reviews/${enc(reviewId)}/dismissal`, { json: input }),
       decide: (orgId, reviewId, input) =>
         request<VideoReviewSummary>(`${org(orgId)}/video-reviews/${enc(reviewId)}/decision`, { json: input }),
       pageUrl: (orgId, reviewId, version, page, options) => {
@@ -1830,8 +1844,11 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
     },
     fixedIp: {
       get: (orgId) => request<FixedIp>(`${org(orgId)}/fixed-ip`),
-      set: (orgId, on) =>
-        request<FixedIp>(`${org(orgId)}/fixed-ip`, on ? { method: "PUT", json: {} } : { method: "DELETE" }),
+      set: (orgId, on, monthlyCredits) =>
+        request<FixedIp>(
+          `${org(orgId)}/fixed-ip`,
+          on ? { method: "PUT", json: { monthlyCredits } } : { method: "DELETE" },
+        ),
     },
     houseAi: {
       get: (orgId) => request<HouseAi>(`${org(orgId)}/house-ai`),
@@ -1872,6 +1889,14 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request<LiveVoiceRoom>(`${org(orgId)}/live-rooms/${enc(roomId)}/agents/${enc(agentId)}`, {
           method: "DELETE",
         }),
+      setRoomScreen: (orgId, roomId, agentId, on) =>
+        request<LiveVoiceRoom>(`${org(orgId)}/live-rooms/${enc(roomId)}/screen`, { json: { agentId, on } }),
+      clearRoomStage: (orgId, roomId) =>
+        request<LiveVoiceRoom>(`${org(orgId)}/live-rooms/${enc(roomId)}/stage`, { method: "DELETE" }),
+      setSessionScreen: (orgId, sessionId, on) =>
+        request<{ screenOn: boolean }>(`${org(orgId)}/live-voice/sessions/${enc(sessionId)}/screen`, { json: { on } }),
+      clearSessionStage: (orgId, sessionId) =>
+        request<void>(`${org(orgId)}/live-voice/sessions/${enc(sessionId)}/stage`, { method: "DELETE" }),
       ping: (orgId, roomId) => request<LiveVoiceRoom>(`${org(orgId)}/live-rooms/${enc(roomId)}/ping`, { json: {} }),
       leave: (orgId, roomId) => request<void>(`${org(orgId)}/live-rooms/${enc(roomId)}/leave`, { json: {} }),
       end: (orgId, roomId) =>
@@ -2622,6 +2647,35 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         }),
       topupStatus: (orgId, id) =>
         request<{ topup: MediaTopup; balance: number }>(`${org(orgId)}/media/topups/${enc(id)}`),
+    },
+    dougCentral: {
+      overview: () => request<DougCentralOverview>("/api/app/doug-central"),
+      activity: () => request<DougCentralActivity>("/api/app/doug-central/activity"),
+      briefing: () => request<DougCentralBriefing>("/api/app/doug-central/briefing"),
+      audioUrl: (orgId) => `${base}/api/app/doug-central/briefing/${enc(orgId)}/audio`,
+      route: (text) => request<DougCentralRoute>("/api/app/doug-central/route", { json: { text } }),
+      dispatch: async (input) =>
+        (await request<{ results: DougCentralSendResult[] }>("/api/app/doug-central/dispatch", { json: input }))
+          .results,
+      decide: (input) =>
+        request<{ orgId: string; kind: DougCentralDecisionKind; targetId: string; status: string }>(
+          "/api/app/doug-central/decisions/decide",
+          { json: input },
+        ),
+      delegate: async (input) =>
+        (
+          await request<{ results: DougCentralSendResult[] }>("/api/app/doug-central/decisions/delegate", {
+            json: input,
+          })
+        ).results,
+      setPrefs: (patch) => request<DougCentralPrefs>("/api/app/doug-central/prefs", { method: "PUT", json: patch }),
+      setColor: (orgId, color) =>
+        color
+          ? request<{ color: DougColor | null }>(`/api/app/doug-central/colors/${enc(orgId)}`, {
+              method: "PUT",
+              json: { color },
+            })
+          : request<{ color: DougColor | null }>(`/api/app/doug-central/colors/${enc(orgId)}`, { method: "DELETE" }),
     },
     wallet: {
       view: (orgId) => request<WalletView>(`${org(orgId)}/wallet`),

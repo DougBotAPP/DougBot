@@ -65,6 +65,9 @@ const LazyDeletingBanner = lazy(() => import("@/components/Standing").then((m) =
 const LazyShellTopBanners = lazy(() =>
   import("@/components/ShellDeferredBanners").then((m) => ({ default: m.ShellTopBanners })),
 );
+const LazyDougCentralOffer = lazy(() =>
+  import("@/components/doug-central/Offer").then((m) => ({ default: m.DougCentralOfferHost })),
+);
 const LazyShellWorkOverlays = lazy(() =>
   import("@/components/ShellDeferredBanners").then((m) => ({ default: m.ShellWorkOverlays })),
 );
@@ -339,7 +342,11 @@ function OrgLayout() {
                   <ConnectAiProvider>
                     {/* One new agent's dialog for every way in (ADR 0164): the sidebar, the pages and the menus. */}
                     <NewAgentProvider>
-                      <div className="shell" data-shape={lab ? "lab" : undefined} data-arrives={arrives || undefined}>
+                      <div
+                        className="shell"
+                        data-shape={lab ? "lab" : undefined}
+                        data-arrives={(!simpleMode && arrives) || undefined}
+                      >
                         <RefetchBar />
                         <PaletteHost />
                         <LeaveChannelHost />
@@ -373,10 +380,16 @@ function OrgLayout() {
                               <LazyShellTopBanners />
                             </Suspense>
                           )}
+                          {/* Doug Central's offer, once there are two workspaces to gather (doug-0212 §8). */}
+                          {deferredReady && !focused && me.dougCentral?.shouldOffer && (
+                            <Suspense fallback={null}>
+                              <LazyDougCentralOffer workspaces={me.organizations.length} />
+                            </Suspense>
+                          )}
                           <div className="shell__pages">
-                            {/* Voice rooms and Ouvir (ADR doug-0006): a call goes on while the person moves around. */}
-                            <DeferredLiveVoiceProvider>
-                              <ComputerDialogProvider>
+                            {/* Voice rooms and Ouvir (ADR doug-0006): inside ComputerDialogProvider so call tiles can open an agent's computer. */}
+                            <ComputerDialogProvider>
+                              <DeferredLiveVoiceProvider>
                                 <DetailsHost>
                                   {deferredReady && (
                                     <Suspense fallback={null}>
@@ -388,8 +401,8 @@ function OrgLayout() {
                                     <Outlet />
                                   </KeptChannels>
                                 </DetailsHost>
-                              </ComputerDialogProvider>
-                            </DeferredLiveVoiceProvider>
+                              </DeferredLiveVoiceProvider>
+                            </ComputerDialogProvider>
                           </div>
                         </div>
                         {lab && !focused && <OrgLabRailSlot />}

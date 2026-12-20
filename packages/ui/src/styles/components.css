@@ -14584,6 +14584,41 @@ html:not([data-pointer]) .ac-foldrow__head:focus-visible {
   overflow-wrap: anywhere;
 }
 
+/* A workspace's Doug in Doug Central (`DougTileLogo`, docs/adr/doug-0212-doug-central.md): the logo in its color, and
+   a ring in that color while it works, breathing only for who allows motion. */
+.db-doug-tile {
+  position: relative;
+  display: inline-block;
+  flex: none;
+  width: var(--doug-tile-size);
+  height: var(--doug-tile-size);
+  border-radius: 28%;
+}
+.db-doug-tile__logo {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border-radius: inherit;
+  object-fit: contain;
+}
+.db-doug-tile__live {
+  position: absolute;
+  inset: -3px;
+  border-radius: 32%;
+  box-shadow: 0 0 0 2px var(--doug-tile-color);
+  pointer-events: none;
+}
+@media (prefers-reduced-motion: no-preference) {
+  .db-doug-tile__live {
+    animation: db-doug-tile-live 1.6s ease-in-out infinite;
+  }
+}
+@keyframes db-doug-tile-live {
+  50% {
+    opacity: 0.35;
+  }
+}
+
 /* The official logo as an image (`DougLogoImage`) fills the box it is drawn in (a mark, an avatar), never its own
    1024: here, not in vidro.css, because every app that draws the kit's marks and avatars draws it. */
 .db-logo {

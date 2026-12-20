@@ -20,7 +20,6 @@ const LABELS: Record<ToolKey, string> = {
   portal: "Portal",
   team: "Agentes",
   routines: "Rotinas",
-  dashboards: "Painéis",
   marketplace: "Marketplace",
   wiki: "Wiki",
   drive: "Drive",

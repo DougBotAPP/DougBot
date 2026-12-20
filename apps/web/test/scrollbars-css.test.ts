@@ -119,11 +119,15 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".lab-sessions__strip": "strip",
   ".kb-table-wrap": "content",
   ".cp-chips": "strip",
+  ".dgc-mininav": "strip",
+  ".dgc-roster[data-count=5] .dgc-roster__list": "strip",
   ".ig-strip": "strip",
   // The video studio's tracks, wider than their box once zoomed in (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
   ".vr-tl-scroll": "content",
   // The picture viewer's thumbnails, swiped or stepped through with its arrows.
   ".lightbox__strip": "strip",
+  // The call spotlight participant rail scrolls sideways on narrow viewports.
+  ".lv-spotlight__rail": "content",
   // The apps inspector's data table scrolls sideways.
   ".la-insp-table-wrap": "content",
 };

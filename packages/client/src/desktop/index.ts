@@ -114,17 +114,22 @@ export function desktopSwitch(s: {
   return null;
 }
 
-/** The agent's screen as this person sees it; `poll`: ask again this often (nothing else says when it is handed back). */
+/**
+ * The agent's screen as this person sees it; `poll`: ask again this often (nothing else says when it is handed back).
+ * `wake`: a view that opens the computer, which wakes one in standby, so it asks afresh as it opens. Everything else (a
+ * card, a header, a profile) only peeks.
+ */
 export const useDesktopStatus = (
   orgId: string,
   agentId: string,
-  options: { enabled?: boolean; poll?: number | false } = {},
+  options: { enabled?: boolean; poll?: number | false; wake?: boolean } = {},
 ) => {
   const api = useApi();
   const seat = useSeat(agentId);
   return useQuery({
     queryKey: keys.agentDesktop(orgId, screenId(agentId, seat)),
-    queryFn: () => api.desktop.status(orgId, agentId, seat),
+    queryFn: () => api.desktop.status(orgId, agentId, seat, !options.wake),
+    ...(options.wake ? { refetchOnMount: "always" as const } : {}),
     enabled: options.enabled ?? true,
     retry: false,
     refetchInterval: options.poll ?? false,

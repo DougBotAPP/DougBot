@@ -3,6 +3,8 @@ import {
   addLiveLines,
   askFromLiveRoom,
   channelLiveRoom,
+  clearAgentSessionStage,
+  clearRoomStage,
   endLiveRoom,
   endLiveSession,
   inviteToLiveRoom,
@@ -26,11 +28,13 @@ import {
   saveLiveCallNotes,
   saveLiveVoiceKey,
   savePhoneLine,
+  setAgentSessionScreen,
   setLiveFloor,
   setLiveSessionScreen,
   setLiveVoiceEngine,
   setLiveVoiceMonthlyCredits,
   setPhoneEngine,
+  setRoomAgentScreen,
   startLiveSession,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
@@ -149,12 +153,24 @@ const Line = z.object({
   text: z.string(),
 });
 
+const StageWork = z
+  .object({
+    agentId: z.uuid(),
+    fileId: z.uuid(),
+    kind: z.enum(["spreadsheet", "document", "slides", "canvas"]),
+  })
+  .openapi("LiveStageWork");
+
 const Room = z
   .object({
     id: z.uuid(),
     channelId: z.uuid(),
     hostUserId: z.string().nullable().openapi({ description: "Whose app runs the agents' voices." }),
     agentIds: z.array(z.uuid()),
+    screenAgentIds: z
+      .array(z.uuid())
+      .openapi({ description: "Agents in the room currently sharing their desktop screen." }),
+    stageWork: StageWork.nullable().openapi({ description: "Live file currently shown on the room's stage, or null." }),
     topic: z.string().nullable(),
     people: z.array(
       z.object({
@@ -883,6 +899,79 @@ export function liveVoiceRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, roomId, agentId } = c.req.valid("param");
       return c.json(await removeAgentFromLiveRoom(live(), c.get("user").id, orgId, roomId, agentId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/live-rooms/{roomId}/screen",
+      tags,
+      security,
+      summary: "Turn an agent's shared desktop screen on or off in an ongoing voice call",
+      request: {
+        params: RoomParams,
+        body: body(z.object({ agentId: z.uuid(), on: z.boolean() })),
+      },
+      responses: { 200: json(Room), ...errors },
+    }),
+    async (c) => {
+      const { orgId, roomId } = c.req.valid("param");
+      const { agentId, on } = c.req.valid("json");
+      return c.json(await setRoomAgentScreen(live(), c.get("user").id, orgId, roomId, agentId, on), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "delete",
+      path: "/organizations/{orgId}/live-rooms/{roomId}/stage",
+      tags,
+      security,
+      summary: "Dismiss the live file currently shown on a voice call's stage",
+      request: { params: RoomParams },
+      responses: { 200: json(Room), ...errors },
+    }),
+    async (c) => {
+      const { orgId, roomId } = c.req.valid("param");
+      return c.json(await clearRoomStage(live(), c.get("user").id, orgId, roomId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/live-voice/sessions/{sessionId}/screen",
+      tags,
+      security,
+      summary: "Turn the agent's shared desktop screen on or off in an active 1:1 agent voice call",
+      request: {
+        params: SessionParams,
+        body: body(z.object({ on: z.boolean() })),
+      },
+      responses: { 200: json(z.object({ screenOn: z.boolean() })), ...errors },
+    }),
+    async (c) => {
+      const { orgId, sessionId } = c.req.valid("param");
+      const { on } = c.req.valid("json");
+      return c.json(await setAgentSessionScreen(live(), c.get("user").id, orgId, sessionId, on), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "delete",
+      path: "/organizations/{orgId}/live-voice/sessions/{sessionId}/stage",
+      tags,
+      security,
+      summary: "Dismiss the live file shown on an active 1:1 agent voice call's stage",
+      request: { params: SessionParams },
+      responses: { 204: { description: "Cleared" }, ...errors },
+    }),
+    async (c) => {
+      const { orgId, sessionId } = c.req.valid("param");
+      await clearAgentSessionStage(live(), c.get("user").id, orgId, sessionId);
+      return c.body(null, 204);
     },
   );
 

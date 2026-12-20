@@ -337,6 +337,8 @@ export interface BrowserToolDeps {
   vault?: VaultDeps;
   /** Drive storage: lets `browser_screenshot` on a shared browser profile persist a shared screenshot when `share: true`. */
   artifacts?: ArtifactDeps;
+  /** Called best-effort when an agent acts in its own browser (`browser_do`/`browser_open`), e.g. to auto-share its desktop in a call. */
+  onUseBrowser?: (ctx: ToolContext) => void | Promise<void>;
 }
 
 /** One report per computer and kind of Chrome failure this often, at most: an agent may try again and again. */
@@ -1354,6 +1356,9 @@ export function createBrowserToolSource(
     }
     const linked = await linkFor(ctx, { computer: options.computer });
     if (!linked.ok) return { content: linked.text, isError: true };
+    if (!linked.remoteMachineId && deps.onUseBrowser) {
+      void Promise.resolve(deps.onUseBrowser(ctx)).catch(() => {});
+    }
     // A secret is typed only on the site the person gave it for: found before anything runs.
     const sites = new Map<string, string>();
     const logins = new Set<string>();

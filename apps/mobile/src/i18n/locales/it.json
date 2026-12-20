@@ -11,6 +11,28 @@
     "loading": "Caricamento",
     "or": "oppure"
   },
+  "fold": {
+    "failed": "Aggiornamento non riuscito",
+    "loading": "Verifica…",
+    "empty": "Niente in sospeso",
+    "one": "1 elemento in sospeso",
+    "many": "{{total}} elementi in sospeso",
+    "resume": "Apri il telefono per continuare.",
+    "refresh": "Aggiorna",
+    "layout": "Modalità da tavolo",
+    "auto": "Automatica",
+    "table": "Attiva manualmente",
+    "single": "Disattiva",
+    "openDoug": "Apri Doug in modalità da tavolo",
+    "space": "Spazio insufficiente. Apri la conversazione a schermo intero in verticale.",
+    "pending": "In sospeso",
+    "missions": "Missioni",
+    "pendingHint": "Apri il telefono per vedere gli elementi in sospeso.",
+    "missionsHint": "Apri il telefono per vedere le missioni.",
+    "missionCount": "Missioni in attesa",
+    "reply": "Rispondi",
+    "chats": "Conversazioni"
+  },
   "auth": {
     "demo": {
       "welcome": "Come vuoi iniziare?",

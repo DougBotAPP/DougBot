@@ -25,6 +25,9 @@ import type { AiGovernanceApi } from "../lib/ai-governance-types";
 import type { ChatPrefs } from "../lib/chat-look";
 import type { WorkKind } from "../lib/copy-craft";
 import type { ApprovedDelivery } from "../lib/delivery-kit";
+import type { DougCentralApi } from "../lib/doug-central";
+import type { DougCentralDayApi } from "../lib/doug-central-day";
+import type { DougCouncilApi } from "../lib/doug-council";
 import type { OnboardingStepId } from "../lib/onboarding";
 import type { PageAnnotation, PageRef, PageViewport } from "../lib/page-ref";
 import type { LegacyPrefsPatch, LodiPrefs, LodiPrefsPatch } from "../lib/right-hand-prefs";
@@ -272,6 +275,7 @@ import type {
   DlpTestInput,
   DlpTestResult,
   DmRead,
+  DmTab,
   DmTarget,
   DougTeamAnswer,
   DriveFolder,
@@ -1054,7 +1058,7 @@ export interface ApiClient {
   /** The fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md): its switch and what the credit wallet said. */
   fixedIp: {
     get(orgId: string): Promise<FixedIp>;
-    set(orgId: string, on: boolean): Promise<FixedIp>;
+    set(orgId: string, on: boolean, monthlyCredits?: number): Promise<FixedIp>;
   };
   /** Live voice with GPT-Live (ADR doug-0006): the workspace's key, sessions, and voice rooms with people and agents. */
   liveVoice: {
@@ -1098,6 +1102,14 @@ export interface ApiClient {
     addAgents(orgId: string, roomId: string, agentIds: string[]): Promise<LiveVoiceRoom>;
     /** Removes an agent from an ongoing voice room (ADR doug-0006). */
     removeAgent(orgId: string, roomId: string, agentId: string): Promise<LiveVoiceRoom>;
+    /** Turns an agent's shared desktop screen on or off in an ongoing voice room. */
+    setRoomScreen(orgId: string, roomId: string, agentId: string, on: boolean): Promise<LiveVoiceRoom>;
+    /** Dismisses the live file currently shown on a voice room's stage. */
+    clearRoomStage(orgId: string, roomId: string): Promise<LiveVoiceRoom>;
+    /** Turns the agent's shared desktop screen on or off in an active 1:1 agent voice call. */
+    setSessionScreen(orgId: string, sessionId: string, on: boolean): Promise<{ screenOn: boolean }>;
+    /** Dismisses the live file shown on an active 1:1 agent voice call's stage. */
+    clearSessionStage(orgId: string, sessionId: string): Promise<void>;
     ping(orgId: string, roomId: string): Promise<LiveVoiceRoom>;
     leave(orgId: string, roomId: string): Promise<void>;
     end(orgId: string, roomId: string): Promise<{ room: LiveVoiceRoom | null }>;
@@ -2437,13 +2449,14 @@ export interface ApiClient {
   dms: {
     /** My direct conversations, with unread counts. */
     list(orgId: string): Promise<DirectMessage[]>;
+    tabs?(orgId: string, agentId: string): Promise<{ tabs: DmTab[] }>;
     /** The agents I write to (the last 30 days): first the most, and first the latest; an older server has no such address. */
     mostTalked(orgId: string): Promise<{ talked: string[]; recent: string[] }>;
     /**
      * The DM channel with a person or an agent, created on first use; `dm`: it as the list has it (none from an older
      * server, or while it isn't in the list yet).
      */
-    open(orgId: string, target: DmTarget): Promise<{ channelId: string; dm?: DirectMessage }>;
+    open(orgId: string, target: DmTarget, tabId?: string): Promise<{ channelId: string; dm?: DirectMessage }>;
     /** Marks a channel or DM read up to now. */
     markRead(orgId: string, channelId: string): Promise<void>;
     /** Where the other people of a DM stopped reading ("Visto"); empty for any other channel. */
@@ -2589,6 +2602,13 @@ export interface ApiClient {
    * history. 404 `wallet.off` on a server without a wallet (`AuthConfig.wallet` null).
    */
   wallet?: WalletApi;
+  /**
+   * Doug Central (docs/adr/doug-0212-doug-central.md): every workspace of the person's, through each one's Doug.
+   * Optional: a client built before it has none; an older server answers 404.
+   */
+  dougCentral?: DougCentralApi;
+  dougCouncil?: DougCouncilApi;
+  dougCentralDay?: DougCentralDayApi;
   /** AI governance (docs/adr/doug-0152-auditable-ai-governance.md, part 2): inventory, reviews and incidents. */
   aiGovernance?: AiGovernanceApi;
   portal?: {
@@ -3668,6 +3688,7 @@ export interface ApiClient {
   videoReviews?: {
     list(orgId: string): Promise<{ reviews: VideoReviewSummary[] }>;
     get(orgId: string, reviewId: string): Promise<VideoReview>;
+    dismiss?(orgId: string, reviewId: string, input: { version: number; dismissed: boolean }): Promise<void>;
     /** A version's video for the player: the light copy for phones, or the original with `original` (HD). */
     videoUrl(orgId: string, reviewId: string, version: number, options?: { original?: boolean }): string;
     addNote(orgId: string, reviewId: string, input: VideoReviewNoteInput): Promise<VideoReviewNote>;
@@ -3676,7 +3697,7 @@ export interface ApiClient {
     decide(
       orgId: string,
       reviewId: string,
-      input: { decision: VideoReviewDecision; message?: string; caption?: string },
+      input: { decision: VideoReviewDecision; version?: number; message?: string; caption?: string },
     ): Promise<VideoReviewSummary>;
     /** A design version's slide, as a picture (`page` from 1); `w` requests a cached light preview. */
     pageUrl?(orgId: string, reviewId: string, version: number, page: number, options?: { w?: number }): string;
@@ -4016,7 +4037,7 @@ export interface ApiClient {
    * starts it when it isn't running; control and "Devolver" are the browser's screen routes with `desktop`.
    */
   desktop: {
-    status(orgId: string, agentId: string, seat?: Seat): Promise<DesktopStatus>;
+    status(orgId: string, agentId: string, seat?: Seat, peek?: boolean): Promise<DesktopStatus>;
     /** A recent picture of the agent's screen; never starts a stopped one. 403 for who may not watch it. */
     picture(orgId: string, agentId: string, seat?: Seat): Promise<DesktopPictureView>;
     /** What the agent keeps running there (ADR 0176); 403 for who may not watch its computer. */

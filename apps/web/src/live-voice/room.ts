@@ -1,4 +1,4 @@
-import type { ApiClient, LiveRoomLine, LiveVoiceRoom, RealtimeConnection } from "@dougbot/client";
+import type { ApiClient, LiveCallStageWork, LiveRoomLine, LiveVoiceRoom, RealtimeConnection } from "@dougbot/client";
 import {
   addressed,
   afterAgent,
@@ -163,6 +163,9 @@ export class RoomCall {
     };
   };
   getState = () => this.state;
+  get channelId() {
+    return this.o.channelId;
+  }
   private set(patch: Partial<RoomCallState>) {
     this.state = { ...this.state, ...patch };
     for (const fn of this.listeners) fn();
@@ -260,6 +263,24 @@ export class RoomCall {
     return next;
   }
 
+  /** Turns an agent's shared computer screen on or off for everyone in the room. */
+  async setAgentScreen(agentId: string, on: boolean) {
+    const room = this.state.room;
+    if (!room) return null;
+    const next = await this.o.api.liveVoice.setRoomScreen(this.o.orgId, room.id, agentId, on);
+    await this.applyRoom(next);
+    return next;
+  }
+
+  /** Clears the live file currently staged on the call. */
+  async clearStage() {
+    const room = this.state.room;
+    if (!room) return null;
+    const next = await this.o.api.liveVoice.clearRoomStage(this.o.orgId, room.id);
+    await this.applyRoom(next);
+    return next;
+  }
+
   /** Leaves; the others go on (the host's place passes to the next person). */
   async leave() {
     const room = this.state.room;
@@ -319,6 +340,21 @@ export class RoomCall {
     if (e.type === "live.signal") void this.onSignal(String(e.from), e.data as Signal);
     if (e.type === "live.lines") for (const line of e.lines as LiveRoomLine[]) this.heard(line);
     if (e.type === "live.working") this.set({ working: { ...this.state.working, [String(e.agentId)]: Boolean(e.on) } });
+    if (e.type === "live.screen") {
+      const agentId = String(e.agentId);
+      const on = Boolean(e.on);
+      const current = room.screenAgentIds ?? [];
+      const next = on
+        ? current.includes(agentId) || !room.agentIds.includes(agentId)
+          ? current
+          : [...current, agentId]
+        : current.filter((id) => id !== agentId);
+      this.set({ room: { ...room, screenAgentIds: next } });
+    }
+    if (e.type === "live.stage") {
+      const work = (e.work as LiveCallStageWork | null | undefined) ?? null;
+      this.set({ room: { ...room, stageWork: work } });
+    }
     if (e.type === "live.answer" && this.isHost) {
       this.answers.push({
         agentId: String(e.agentId),
