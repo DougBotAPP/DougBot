@@ -272,6 +272,7 @@ import type {
   DlpTestInput,
   DlpTestResult,
   DmRead,
+  DmTab,
   DmTarget,
   DougTeamAnswer,
   DriveFolder,
@@ -2437,13 +2438,14 @@ export interface ApiClient {
   dms: {
     /** My direct conversations, with unread counts. */
     list(orgId: string): Promise<DirectMessage[]>;
+    tabs?(orgId: string, agentId: string): Promise<{ tabs: DmTab[] }>;
     /** The agents I write to (the last 30 days): first the most, and first the latest; an older server has no such address. */
     mostTalked(orgId: string): Promise<{ talked: string[]; recent: string[] }>;
     /**
      * The DM channel with a person or an agent, created on first use; `dm`: it as the list has it (none from an older
      * server, or while it isn't in the list yet).
      */
-    open(orgId: string, target: DmTarget): Promise<{ channelId: string; dm?: DirectMessage }>;
+    open(orgId: string, target: DmTarget, tabId?: string): Promise<{ channelId: string; dm?: DirectMessage }>;
     /** Marks a channel or DM read up to now. */
     markRead(orgId: string, channelId: string): Promise<void>;
     /** Where the other people of a DM stopped reading ("Visto"); empty for any other channel. */
