@@ -1,4 +1,4 @@
-import { cacheMessageMeta, type Message, useApi } from "@dougbot/client";
+import { cacheMessageMeta, type Message, useApi, useMe } from "@dougbot/client";
 import { type SignatureRequest, type SignDocumentCard, signDocumentState } from "@dougbot/client/lib/action-cards";
 import { errorText } from "@dougbot/client/lib/errors";
 import {
@@ -10,19 +10,21 @@ import {
   type PadStroke,
   SIGNATURE_INK,
   SIGNATURE_PEN,
+  signatureMethods,
   strokePath,
 } from "@dougbot/client/lib/signature-pad";
 import { ImageFormat, PaintStyle, Skia, StrokeCap, StrokeJoin } from "@shopify/react-native-skia";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type GestureResponderEvent, StyleSheet, View } from "react-native";
+import { type GestureResponderEvent, Image, StyleSheet, View } from "react-native";
 import Svg, { Path } from "react-native-svg";
 import { useOrg } from "@/providers/org";
-import { Button, EventPillAction, EventPillText, Sheet, Text } from "@/ui";
+import { Button, EventPillAction, EventPillText, Segmented, Sheet, Text } from "@/ui";
 import { router } from "@/ui/navigation";
 import { AskDone, AskWaiting } from "../chat/asks";
 import { useDirectory, useMeId } from "../shared/hooks";
+import { pickSignature, suggestedSignature } from "./signature-image";
 
 /**
  * The Sign card (`request_signature`, docs/adr/doug-0171-draw-to-sign.md), as on the web: for the person it was asked
@@ -130,7 +132,7 @@ export function SignDocument({ message, card }: { message: Message; card: SignDo
           ) : null
         }
       />
-      {mine ? (
+      {mine && drawing ? (
         <SignSheet
           open={drawing}
           title={title}
@@ -175,8 +177,25 @@ function SignSheet({
     },
     onError: (err) => setError(errorText(t, err)),
   });
+  const name = useMe().data?.user.name ?? "";
+  const [method, setMethod] = useState("draw");
+  const [upload, setUpload] = useState<string | null>(null);
+  const [suggestion, setSuggestion] = useState<string | null>(null);
+  const [reading, setReading] = useState(false);
+  const preview = method === "suggest" ? suggestion : upload;
+  const choose = async () => {
+    setReading(true);
+    setError(null);
+    try {
+      setUpload(await pickSignature());
+    } catch {
+      setError(t("actionCard.sign_document.invalidImage"));
+    } finally {
+      setReading(false);
+    }
+  };
   const send = () => {
-    const png = signaturePng(strokes);
+    const png = method === "draw" ? signaturePng(strokes) : preview;
     if (png) sign.mutate(png);
   };
   return (
@@ -186,29 +205,66 @@ function SignSheet({
           {title}
         </Text>
         <Text variant="footnote" tone="muted">
-          {t("actionCard.sign_document.hint")}
+          {t("actionCard.sign_document.notice")}
         </Text>
-        <SignaturePad strokes={strokes} onChange={setStrokes} disabled={sign.isPending} />
+        <Segmented
+          wide
+          value={method}
+          items={signatureMethods.map((key) => ({ key, label: t(`actionCard.sign_document.${key}`) }))}
+          onChange={(key) => {
+            if (sign.isPending || reading) return;
+            setError(null);
+            setMethod(key);
+            if (key === "suggest") {
+              const png = suggestedSignature(name);
+              setSuggestion(png);
+              if (!png) setError(t("actionCard.sign_document.noSuggestion"));
+            }
+          }}
+        />
+        {method === "draw" ? (
+          <SignaturePad strokes={strokes} onChange={setStrokes} disabled={sign.isPending} />
+        ) : (
+          <View style={[styles.pad, styles.preview]}>
+            {preview ? (
+              <Image
+                source={{ uri: `data:image/png;base64,${preview}` }}
+                resizeMode="contain"
+                accessibilityLabel={t("actionCard.sign_document.pad")}
+                style={styles.image}
+              />
+            ) : method === "upload" ? (
+              <Button
+                variant="primary"
+                label={t("actionCard.sign_document.choose")}
+                loading={reading}
+                onPress={choose}
+              />
+            ) : null}
+          </View>
+        )}
         {error ? (
           <Text variant="footnote" tone="danger" accessibilityRole="alert">
             {error}
           </Text>
         ) : null}
         <View style={styles.actions}>
-          <View style={styles.action}>
-            <Button
-              variant="secondary"
-              label={t("actionCard.sign_document.clear")}
-              onPress={() => setStrokes([])}
-              disabled={strokes.length === 0 || sign.isPending}
-            />
-          </View>
+          {method !== "suggest" && (
+            <View style={styles.action}>
+              <Button
+                variant="secondary"
+                label={t("actionCard.sign_document.clear")}
+                onPress={() => (method === "draw" ? setStrokes([]) : setUpload(null))}
+                disabled={(method === "draw" ? strokes.length === 0 : !upload) || sign.isPending}
+              />
+            </View>
+          )}
           <View style={styles.action}>
             <Button
               variant="primary"
               label={t("actionCard.sign_document.send")}
               onPress={send}
-              disabled={!hasSignature(strokes)}
+              disabled={method === "draw" ? !hasSignature(strokes) : !preview}
               loading={sign.isPending}
             />
           </View>
@@ -331,6 +387,8 @@ const styles = StyleSheet.create({
     backgroundColor: "rgba(23, 23, 22, 0.18)",
   },
   hint: { position: "absolute", left: 24, bottom: "31%", color: "#6b6b66" },
+  preview: { alignItems: "center", justifyContent: "center" },
+  image: { width: "88%", height: "80%" },
   actions: { flexDirection: "row", gap: 8 },
   action: { flex: 1 },
 });
