@@ -28007,6 +28007,27 @@
     "budgetInvalid": "请输入大于零的值。",
     "notFound": "该智能体不存在或已归档。"
   },
+  "appearanceAccent": {
+    "title": "强调色",
+    "default": "默认",
+    "lime": "青柠",
+    "violet": "紫罗兰",
+    "teal": "蓝绿",
+    "rose": "玫瑰",
+    "blue": "蓝色",
+    "amber": "琥珀",
+    "coral": "珊瑚",
+    "mint": "薄荷"
+  },
+  "appearancePalette": {
+    "title": "配色",
+    "default": "默认",
+    "graphite": "石墨",
+    "sand": "沙色",
+    "ocean": "海洋",
+    "forest": "森林",
+    "plum": "梅子"
+  },
   "simpleMode": {
     "agent": {
       "does": "做什么",

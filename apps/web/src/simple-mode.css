@@ -408,21 +408,3 @@ html[data-simple-mode][data-shape="lab"] .channel__messages .ac-msg--own[data-lo
   background: var(--lab-mine);
   box-shadow: none;
 }
-
-.appearance-swatch {
-  inline-size: var(--space-4);
-  block-size: var(--space-4);
-  border-radius: var(--radius-item);
-  border: 1px solid color-mix(in srgb, currentColor 40%, transparent);
-  background-color: var(--lab-pane);
-}
-
-html[data-custom-accent][data-shape="lab"] .vd-tabbar.ac-tabbar .ac-tabbar__item[aria-current="page"] {
-  color: var(--vd-accent);
-}
-html[data-custom-accent][data-shape="lab"] .ac-switch[data-state="checked"]:not(:disabled) {
-  background-color: var(--lab-lime-bg);
-}
-html[data-custom-accent][data-shape="lab"] .ac-switch[data-state="checked"]:not(:disabled) .ac-switch__thumb {
-  background-color: var(--lab-lime-ink);
-}

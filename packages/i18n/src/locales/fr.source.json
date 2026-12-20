@@ -69266,6 +69266,57 @@
   "agent.notFound": {
     "value": "This agent doesn't exist or was archived."
   },
+  "appearanceAccent.title": {
+    "value": "Accent color"
+  },
+  "appearanceAccent.default": {
+    "value": "Default"
+  },
+  "appearanceAccent.lime": {
+    "value": "Lime"
+  },
+  "appearanceAccent.violet": {
+    "value": "Violet"
+  },
+  "appearanceAccent.teal": {
+    "value": "Teal"
+  },
+  "appearanceAccent.rose": {
+    "value": "Rose"
+  },
+  "appearanceAccent.blue": {
+    "value": "Blue"
+  },
+  "appearanceAccent.amber": {
+    "value": "Amber"
+  },
+  "appearanceAccent.coral": {
+    "value": "Coral"
+  },
+  "appearanceAccent.mint": {
+    "value": "Mint"
+  },
+  "appearancePalette.title": {
+    "value": "Palette"
+  },
+  "appearancePalette.default": {
+    "value": "Default"
+  },
+  "appearancePalette.graphite": {
+    "value": "Graphite"
+  },
+  "appearancePalette.sand": {
+    "value": "Sand"
+  },
+  "appearancePalette.ocean": {
+    "value": "Ocean"
+  },
+  "appearancePalette.forest": {
+    "value": "Forest"
+  },
+  "appearancePalette.plum": {
+    "value": "Plum"
+  },
   "simpleMode.agent.does": {
     "value": "What it does"
   },

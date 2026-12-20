@@ -28774,6 +28774,27 @@
     "budgetInvalid": "Gebruik een waarde groter dan nul.",
     "notFound": "Deze agent bestaat niet of is gearchiveerd."
   },
+  "appearanceAccent": {
+    "title": "Accentkleur",
+    "default": "Standaard",
+    "lime": "Limoen",
+    "violet": "Violet",
+    "teal": "Blauwgroen",
+    "rose": "Roze",
+    "blue": "Blauw",
+    "amber": "Amber",
+    "coral": "Koraal",
+    "mint": "Mint"
+  },
+  "appearancePalette": {
+    "title": "Palet",
+    "default": "Standaard",
+    "graphite": "Grafiet",
+    "sand": "Zand",
+    "ocean": "Oceaan",
+    "forest": "Bos",
+    "plum": "Pruim"
+  },
   "simpleMode": {
     "agent": {
       "does": "Wat het doet",

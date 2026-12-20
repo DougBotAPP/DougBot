@@ -27837,6 +27837,27 @@
     "budgetInvalid": "0보다 큰 값을 입력하세요.",
     "notFound": "이 에이전트는 존재하지 않거나 보관되었어요."
   },
+  "appearanceAccent": {
+    "title": "강조 색상",
+    "default": "기본값",
+    "lime": "라임",
+    "violet": "바이올렛",
+    "teal": "청록",
+    "rose": "로즈",
+    "blue": "파랑",
+    "amber": "앰버",
+    "coral": "코럴",
+    "mint": "민트"
+  },
+  "appearancePalette": {
+    "title": "팔레트",
+    "default": "기본값",
+    "graphite": "그래파이트",
+    "sand": "샌드",
+    "ocean": "오션",
+    "forest": "포레스트",
+    "plum": "플럼"
+  },
   "simpleMode": {
     "agent": {
       "does": "하는 일",

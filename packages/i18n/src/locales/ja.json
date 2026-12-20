@@ -27844,6 +27844,27 @@
     "budgetInvalid": "0より大きい値を入力してください。",
     "notFound": "このエージェントは存在しないか、アーカイブされています。"
   },
+  "appearanceAccent": {
+    "title": "アクセントカラー",
+    "default": "デフォルト",
+    "lime": "ライム",
+    "violet": "バイオレット",
+    "teal": "ティール",
+    "rose": "ローズ",
+    "blue": "ブルー",
+    "amber": "アンバー",
+    "coral": "コーラル",
+    "mint": "ミント"
+  },
+  "appearancePalette": {
+    "title": "パレット",
+    "default": "デフォルト",
+    "graphite": "グラファイト",
+    "sand": "サンド",
+    "ocean": "オーシャン",
+    "forest": "フォレスト",
+    "plum": "プラム"
+  },
   "simpleMode": {
     "agent": {
       "does": "していること",
