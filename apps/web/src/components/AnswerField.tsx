@@ -38,6 +38,7 @@ export function AnswerField({
   limit,
   disabled,
   sending,
+  placeholder,
   onSend,
   onCancel,
 }: {
@@ -48,10 +49,13 @@ export function AnswerField({
   limit: TextLimit;
   disabled: boolean;
   sending: boolean;
+  /** What the field asks, where "your answer" isn't it. */
+  placeholder?: string;
   onSend: (words: string) => void;
   onCancel: () => void;
 }) {
   const { t, i18n } = useTranslation();
+  const asks = placeholder ?? t("question.placeholder");
   const { org } = useOrg();
   const api = useApi();
   const toast = useToast();
@@ -178,8 +182,8 @@ export function AnswerField({
         autoFocus
         value={value}
         limit={limit}
-        placeholder={t("question.placeholder")}
-        aria-label={t("question.placeholder")}
+        placeholder={asks}
+        aria-label={asks}
         disabled={disabled || sending}
         onChange={(e) => onChange(e.target.value)}
       />

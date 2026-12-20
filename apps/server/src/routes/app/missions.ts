@@ -140,6 +140,7 @@ const Mission = z
         state: z.enum(["open", "closed", "merged"]),
         draft: z.boolean(),
         checks: z.enum(["none", "running", "passed", "failed"]),
+        merge: z.enum(["ready", "conflict", "behind", "blocked", "checking"]).optional(),
       })
       .nullable()
       .openapi({ description: "Its branch's pull request, as last read from GitHub (the DEV area)." }),

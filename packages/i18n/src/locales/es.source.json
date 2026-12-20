@@ -23933,6 +23933,33 @@
   "devArea.new": {
     "value": "New request"
   },
+  "devArea.start": {
+    "value": "Start the request"
+  },
+  "devArea.goal": {
+    "value": "What do you want done?"
+  },
+  "devArea.goalExample": {
+    "value": "E.g. free shipping from $160 on, with a test for the limit."
+  },
+  "devArea.lead": {
+    "value": "Who leads"
+  },
+  "devArea.otherProject": {
+    "value": "Another project"
+  },
+  "devArea.inProject": {
+    "value": "Project: {{name}}"
+  },
+  "devArea.openList": {
+    "value": "See the requests"
+  },
+  "devArea.seeAll": {
+    "value": "See all {{count}}"
+  },
+  "devArea.seeLess": {
+    "value": "See fewer"
+  },
   "devArea.search": {
     "value": "Find by name or branch"
   },
@@ -23986,6 +24013,15 @@
   },
   "devArea.word.ready": {
     "value": "Ready"
+  },
+  "devArea.word.conflict": {
+    "value": "Has conflicts"
+  },
+  "devArea.word.behind": {
+    "value": "Out of date"
+  },
+  "devArea.word.blocked": {
+    "value": "Needs review"
   },
   "devArea.word.open": {
     "value": "PR open"
@@ -24113,6 +24149,36 @@
   "devArea.noText": {
     "value": "Only its name or its mode changed"
   },
+  "devArea.away": {
+    "value": "The files show here once the computer answers."
+  },
+  "devArea.fileFate.A": {
+    "value": "New"
+  },
+  "devArea.fileFate.M": {
+    "value": "Changed"
+  },
+  "devArea.fileFate.D": {
+    "value": "Removed"
+  },
+  "devArea.fileFate.R": {
+    "value": "Renamed"
+  },
+  "devArea.wasNamed": {
+    "value": "was {{path}}"
+  },
+  "devArea.filesCount": {
+    "value": {
+      "one": "{{count}} file",
+      "other": "{{count}} files"
+    }
+  },
+  "devArea.foldAll": {
+    "value": "Fold all"
+  },
+  "devArea.openAll": {
+    "value": "Open all"
+  },
   "devArea.showLines": {
     "value": {
       "one": "Show {{count}} line",
@@ -24125,14 +24191,20 @@
   "devArea.commentPlaceholder": {
     "value": "What should change here?"
   },
-  "devArea.send": {
-    "value": "Send to {{name}}"
-  },
   "devArea.cancel": {
     "value": "Cancel"
   },
   "devArea.drag": {
     "value": "Drag to change {{value}}"
+  },
+  "devArea.lower": {
+    "value": "Lower"
+  },
+  "devArea.raise": {
+    "value": "Raise"
+  },
+  "devArea.use": {
+    "value": "Use {{value}}"
   },
   "devArea.saved": {
     "value": "{{from}} became {{to}}"
@@ -24156,7 +24228,10 @@
     }
   },
   "devArea.discardText": {
-    "value": "They go back to the last commit. This can't be undone."
+    "value": {
+      "one": "It goes back to the last commit. This can't be undone.",
+      "other": "They go back to the last commit. This can't be undone."
+    }
   },
   "devArea.discarded": {
     "value": "Changes discarded"
@@ -24172,6 +24247,9 @@
   },
   "devArea.committed": {
     "value": "Committed"
+  },
+  "devArea.noPush": {
+    "value": "{{name}} can't push to GitHub. The commit stays on the computer."
   },
   "devArea.pushed": {
     "value": "Sent to GitHub"
@@ -24199,6 +24277,12 @@
   },
   "devArea.failedCheck": {
     "value": "{{name}} failed"
+  },
+  "devArea.failing": {
+    "value": {
+      "one": "{{count}} failed",
+      "other": "{{count}} failed"
+    }
   },
   "devArea.fix": {
     "value": "Ask {{name}} to fix it"
@@ -24253,6 +24337,9 @@
   },
   "devArea.method": {
     "value": "How to merge"
+  },
+  "devArea.stillAsked": {
+    "value": "Changes {{names}} asked for are still open."
   },
   "devArea.methods.squash": {
     "value": "One commit"
@@ -24359,6 +24446,9 @@
   "devArea.issues": {
     "value": "Issues on GitHub"
   },
+  "devArea.issuesShort": {
+    "value": "Issues"
+  },
   "devArea.issuesText": {
     "value": "Pick one and it becomes the request."
   },
@@ -24371,8 +24461,14 @@
   "devArea.project": {
     "value": "Project"
   },
+  "devArea.stop": {
+    "value": "Stop"
+  },
   "devArea.terminalEnded": {
     "value": "The terminal closed"
+  },
+  "devArea.terminalFailed": {
+    "value": "The terminal didn't open"
   },
   "devArea.terminalRefused": {
     "value": "You can't open a terminal on this computer"

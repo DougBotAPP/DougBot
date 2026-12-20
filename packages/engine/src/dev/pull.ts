@@ -379,7 +379,8 @@ async function keepPull(deps: { db: Database; pubsub?: PubSub }, mission: Missio
   await publishMissionEvent(deps, mission, "pull");
 }
 /** jsonb gives keys back in an order of its own. */
-const sorted = (p: schema.MissionPull | null) => p && [p.number, p.title, p.url, p.state, p.draft, p.checks];
+const sorted = (p: schema.MissionPull | null) =>
+  p && [p.number, p.title, p.url, p.state, p.draft, p.checks, p.merge ?? null];
 
 const reads = new Map<string, Promise<DevPullView>>();
 
@@ -440,6 +441,7 @@ async function readView(deps: DevDeps, mission: MissionRow): Promise<DevPullView
       state: pull.state,
       draft: pull.draft,
       checks: checksWord(checks),
+      merge: pull.merge,
     },
   );
   const against = pull?.baseBranch || mission.baseBranch;
@@ -838,6 +840,7 @@ export async function noteDevGitHubEvent(
           state: p.merged === true ? "merged" : p.state === "closed" ? "closed" : "open",
           draft: p.draft === true,
           checks: mission.devPull?.number === p.number ? mission.devPull.checks : "none",
+          merge: mergeWord(p as RawPull),
         });
       }
       await publishMissionEvent(deps, mission, "pull");

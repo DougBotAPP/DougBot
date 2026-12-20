@@ -2,7 +2,7 @@ import type { Mission } from "../api/types";
 import { type PatchLine, parsePatch } from "../lib/artifacts";
 import { type CodeToken, codeHighlighter } from "../lib/code";
 import { isOpenMission, waitingParts } from "../lib/missions";
-import type { DevChanges, DevCheck, DevPull } from "./types";
+import type { DevChanges, DevCheck, DevPull, DevReview } from "./types";
 
 /**
  * The DEV area's rules, with no screen in them (docs/adr/doug-0217-dev-area.md): how missions sit under their
@@ -39,6 +39,30 @@ export function devProjects(missions: readonly Mission[]): DevProject[] {
   return [...byId.values()];
 }
 
+/** A project a request can be about: who worked on it last, and where each of them has it. */
+export interface DevPick {
+  id: string;
+  name: string;
+  agentId: string;
+  /** Each agent's own folder of it, good only on the computer it was seen on. */
+  folders: { agentId: string; machineId: string | null; folder: string }[];
+}
+
+export function devPicks(missions: readonly Mission[]): DevPick[] {
+  const byId = new Map<string, DevPick>();
+  for (const m of missions) {
+    const { id, name } = projectOf(m);
+    if (!name) continue;
+    const pick = byId.get(id) ?? { id, name: m.repo ?? name, agentId: m.agentId, folders: [] };
+    byId.set(id, pick);
+    if (m.repo) pick.name = m.repo;
+    if (m.repoDir && !pick.folders.some((f) => f.agentId === m.agentId)) {
+      pick.folders.push({ agentId: m.agentId, machineId: m.machine?.id ?? null, folder: m.repoDir });
+    }
+  }
+  return [...byId.values()];
+}
+
 export type DevWord =
   | "plan"
   | "needsYou"
@@ -48,6 +72,9 @@ export type DevWord =
   | "failed"
   | "checking"
   | "ready"
+  | "conflict"
+  | "behind"
+  | "blocked"
   | "open"
   | "draft"
   | "merged"
@@ -66,16 +93,37 @@ export function devWord(m: Mission): DevWord {
   if (m.runningTasks > 0) return "working";
   if (m.status === "paused") return "paused";
   if (m.pull?.state === "open") {
-    if (m.pull.checks === "failed") return "failed";
-    if (m.pull.draft) return "draft";
-    if (m.pull.checks === "running") return "checking";
-    return m.pull.checks === "passed" ? "ready" : "open";
+    // The order of `devStep`: the list, the head and the panel's button never say two things of one pull request.
+    const { checks, draft, merge } = m.pull;
+    if (merge === "conflict") return "conflict";
+    if (checks === "failed") return "failed";
+    if (checks === "running" || merge === "checking") return "checking";
+    if (draft) return "draft";
+    if (merge === "behind" || merge === "blocked") return merge;
+    return checks === "passed" || merge === "ready" ? "ready" : "open";
   }
   return "noPull";
 }
 
-/** What waits for this person: a decision, a plan to start, a pull request to merge or one whose checks failed. */
-export const DEV_FOR_ME: readonly DevWord[] = ["needsYou", "plan", "ready", "failed"];
+/** The mission with its pull request as GitHub says it now, over what the lists last kept of it. */
+export function withPull(m: Mission, gh: DevPull | null | undefined): Mission {
+  if (gh?.state !== "ready") return m;
+  const p = gh.pull;
+  if (!p) return m.pull ? { ...m, pull: null } : m;
+  const some = (is: (c: DevCheck) => boolean) => gh.checks.some(is);
+  const checks = some((c) => c.status === "failed")
+    ? "failed"
+    : some(moving)
+      ? "running"
+      : gh.checks.length > 0
+        ? "passed"
+        : "none";
+  const { number, title, url, state, draft, merge } = p;
+  return { ...m, pull: { number, title, url, state, draft, checks, merge } };
+}
+
+/** What waits for this person: a decision, a plan to start, a pull request to merge or one something holds back. */
+export const DEV_FOR_ME: readonly DevWord[] = ["needsYou", "plan", "ready", "failed", "conflict", "behind"];
 
 export function devForMe(missions: readonly Mission[]): { mission: Mission; word: DevWord }[] {
   return missions.flatMap((mission) => {
@@ -145,6 +193,22 @@ export function devStep(folder: DevChanges | null | undefined, gh: DevPull | nul
   return { kind: pull.merge === "blocked" ? "blocked" : "merge" };
 }
 
+const CHECK_ORDER: readonly DevCheck["status"][] = ["failed", "running", "queued", "canceled", "passed", "skipped"];
+
+/** What asks for someone first, then what is still on its way, then the rest; GitHub's order within each. */
+export const checksInOrder = (checks: readonly DevCheck[]): DevCheck[] =>
+  [...checks].sort((a, b) => CHECK_ORDER.indexOf(a.status) - CHECK_ORDER.indexOf(b.status));
+
+/** Who asked for changes and hasn't come back with another word since: merging goes over them. */
+export function askedChanges(reviews: readonly DevReview[]): string[] {
+  const last = new Map<string, DevReview["state"]>();
+  for (const r of [...reviews].sort((a, b) => a.at.localeCompare(b.at))) {
+    // A plain comment takes nothing back.
+    if (r.state !== "commented") last.set(r.login, r.state);
+  }
+  return [...last].flatMap(([login, state]) => (state === "changes_requested" ? [login] : []));
+}
+
 /** Changes with the folder's files, whatever was read: the patch is asked again only when this moves. */
 export const changesStamp = (c: DevChanges | null | undefined): string =>
   c?.changes
@@ -163,6 +227,10 @@ export interface DevPatchFile {
   removed: number;
   /** A binary file, or one whose content the patch leaves out. */
   binary: boolean;
+  /** What happened to the file itself; null: only its lines changed. */
+  fate: "added" | "deleted" | "renamed" | null;
+  /** Its path before it was renamed. */
+  from: string | null;
 }
 
 /** A path as git writes it in a header: quoted when it has odd characters, after its `a/` or `b/`. */
@@ -212,6 +280,7 @@ export function patchFiles(patch: string): DevPatchFile[] {
       "";
     if (!path) continue;
     const lines = hunks < 0 ? [] : parsePatch(block.slice(hunks));
+    const from = named("rename from");
     out.push({
       path,
       ...splitPath(path),
@@ -219,6 +288,14 @@ export function patchFiles(patch: string): DevPatchFile[] {
       added: lines.filter((l) => l.kind === "add").length,
       removed: lines.filter((l) => l.kind === "del").length,
       binary: /^(Binary files |GIT binary patch)/m.test(head),
+      fate: from
+        ? "renamed"
+        : /^new file mode /m.test(head)
+          ? "added"
+          : /^deleted file mode /m.test(head)
+            ? "deleted"
+            : null,
+      from,
     });
   }
   return out;

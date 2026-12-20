@@ -1,8 +1,11 @@
 import { describe, expect, test } from "bun:test";
 import type { Mission } from "../src/api/types";
 import {
+  askedChanges,
   changesStamp,
+  checksInOrder,
   devForMe,
+  devPicks,
   devProjects,
   devStep,
   devWord,
@@ -10,8 +13,9 @@ import {
   fileTokens,
   patchFiles,
   pullSettling,
+  withPull,
 } from "../src/dev/logic";
-import type { DevChanges, DevCheck, DevPull, DevPullRequest } from "../src/dev/types";
+import type { DevChanges, DevCheck, DevPull, DevPullRequest, DevReview } from "../src/dev/types";
 
 const mission = (o: Partial<Mission> = {}) =>
   ({
@@ -60,6 +64,9 @@ describe("the list", () => {
       [{ pull: pullOf({ checks: "running" }) }, "checking"],
       [{ pull: pullOf({ checks: "none" }) }, "open"],
       [{ pull: pullOf({ draft: true }) }, "draft"],
+      [{ pull: pullOf({ merge: "conflict" }) }, "conflict"],
+      [{ pull: pullOf({ merge: "behind" }) }, "behind"],
+      [{ pull: pullOf({ merge: "blocked" }) }, "blocked"],
       [{ status: "done", pull: pullOf({ state: "merged" }) }, "merged"],
       [{}, "noPull"],
     ];
@@ -69,8 +76,32 @@ describe("the list", () => {
       "needsYou",
       "ready",
       "failed",
+      "conflict",
+      "behind",
     ]);
     expect(devForMe([mission({ canAct: false, pull: pullOf() })])).toEqual([]);
+  });
+
+  test("a new request offers each project once, with the folder of each agent that has it", () => {
+    const at = (id: string) => ({ id }) as Mission["machine"];
+    expect(
+      devPicks([
+        mission({ id: "a", agentId: "junin", repo: "acme/loja", machine: at("mac") }),
+        mission({ id: "b", agentId: "nilo", repo: "acme/loja", repoDir: "outra/loja", machine: at("pc") }),
+        mission({ id: "c", agentId: "junin", repo: "acme/loja", machine: at("mac") }),
+        mission({ id: "d", agentId: "nilo", repoDir: "" }),
+      ]),
+    ).toEqual([
+      {
+        id: expect.any(String) as unknown as string,
+        name: "acme/loja",
+        agentId: "junin",
+        folders: [
+          { agentId: "junin", machineId: "mac", folder: "repos/loja" },
+          { agentId: "nilo", machineId: "pc", folder: "outra/loja" },
+        ],
+      },
+    ]);
   });
 });
 
@@ -160,6 +191,32 @@ describe("the next step", () => {
     expect(pullSettling(github({}))).toBe(false);
   });
 
+  test("the list's word is the button's: what GitHub says now goes over what was kept", () => {
+    const kept = mission({ pull: pullOf() });
+    expect(devWord(withPull(kept, github({ merge: "conflict" }, { checks: [check("running")] })))).toBe("conflict");
+    expect(devWord(withPull(kept, github({}, { checks: [check("passed"), check("failed")] })))).toBe("failed");
+    expect(withPull(kept, github(null)).pull).toBeNull();
+    expect(withPull(kept, github(null, { state: "no_github" }))).toBe(kept);
+    expect(withPull(kept, undefined)).toBe(kept);
+  });
+
+  test("checks that ask for someone come first, then what still runs", () => {
+    const given = (["passed", "running", "failed", "skipped", "queued"] as const).map(check);
+    expect(checksInOrder(given).map((c) => c.status)).toEqual(["failed", "running", "queued", "passed", "skipped"]);
+  });
+
+  test("who asked for changes stands until they approve or it is dismissed; a comment takes nothing back", () => {
+    const said = (login: string, state: DevReview["state"], minute: number) =>
+      ({ id: minute, login, state, body: "", url: "", at: `2026-12-20T10:0${minute}:00Z` }) as DevReview;
+    const reviews = [
+      said("ana", "approved", 3),
+      said("lia", "changes_requested", 1),
+      said("ana", "changes_requested", 0),
+      said("lia", "commented", 4),
+    ];
+    expect(askedChanges(reviews)).toEqual(["lia"]);
+  });
+
   test("the patch is read again only when the files moved", () => {
     expect(changesStamp(folder())).toBe(changesStamp(folder()));
     expect(changesStamp(folder())).not.toBe(changesStamp(loose));
@@ -207,6 +264,8 @@ deleted file mode 100644
       ["", "novo.ts", 0, 0, false],
       ["", "fim.ts", 0, 1, false],
     ]);
+    expect(files.map((f) => f.fate)).toEqual([null, null, "added", "renamed", "deleted"]);
+    expect(files[3]?.from).toBe("velho.ts");
     expect(files[0]?.lines.at(3)).toMatchObject({
       kind: "add",
       new: 9,

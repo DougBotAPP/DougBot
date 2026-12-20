@@ -116,6 +116,76 @@ describe("DEV (ADR doug-0217)", () => {
     expect(document.querySelector('.dev-file[data-path="src/frete.ts"]')).toBeTruthy();
   });
 
+  test("the list, the head and the button say one thing of a pull request, as GitHub has it now", async () => {
+    await open({ pull: devPull({}, { merge: "conflict" }) });
+    const row = document.querySelector(".dev-side__row[data-chosen]") as HTMLElement;
+    expect(row.textContent).toContain("Tem conflito");
+    expect(document.querySelector(".dev-head")?.textContent).toContain("Tem conflito");
+    expect(within(panel()).getByRole("button", { name: "Pedir para Junin resolver" })).toBeTruthy();
+    expect(document.querySelector(".dev-head")?.textContent).not.toContain("Pronto");
+  });
+
+  test("merging over a review that asked for changes says whose it is", async () => {
+    await open();
+    await press(within(panel()).getByRole("button", { name: "Juntar PR #81" }));
+    expect(dialog().textContent).toContain("As mudanças que lia pediu ainda estão em aberto.");
+  });
+
+  test("when nothing can be read the failure is said once, with one way to try again", async () => {
+    await open({}, "", ({ api }) => {
+      const fail = async () => Promise.reject(new Error("down"));
+      Object.assign(api.dev as object, { changes: fail, pull: fail });
+    });
+    expect(within(panel()).getAllByRole("button", { name: "Tentar de novo" })).toHaveLength(1);
+  });
+
+  test("the address names the request the page chose, so reloading or sharing it opens the same one", async () => {
+    const { router } = (await open()) as unknown as { router: { state: { location: { search: { m?: string } } } } };
+    expect(router.state.location.search.m).toBeTruthy();
+  });
+
+  test("the panes are tabs the arrows walk, each with the panel it opens", async () => {
+    await open();
+    const tabs = [...document.querySelectorAll<HTMLElement>(".dev-tabs [role=tab]")];
+    expect(tabs.map((t) => t.tabIndex).sort()).toEqual([-1, 0]);
+    const on = tabs.find((t) => t.getAttribute("aria-selected") === "true") as HTMLElement;
+    expect(document.getElementById(on.getAttribute("aria-controls") ?? "")?.getAttribute("role")).toBe("tabpanel");
+  });
+
+  test("a new request: its project and who leads come first, and the folder goes with who has it", async () => {
+    const asked: unknown[] = [];
+    await open({}, "", ({ api }) => {
+      const create = api.missions.create;
+      api.missions.create = async (org, input) => {
+        asked.push(input);
+        return create(org, input);
+      };
+    });
+    await press(document.querySelectorAll(".dev-side__new button")[0] as Element);
+    expect(within(dialog()).getByLabelText("Projeto").textContent).toContain("acme/loja");
+    expect(within(dialog()).getByLabelText("Quem lidera").textContent).toContain("Junin");
+    const goal = within(dialog()).getByRole("textbox", { name: "O que você quer que façam?" });
+    await act(async () => void fireEvent.change(goal, { target: { value: "Filtro na busca" } }));
+    await press(within(dialog()).getByRole("button", { name: "Começar o pedido" }));
+    expect(asked).toHaveLength(1);
+    const { goal: said, folder } = asked[0] as { goal: string; folder?: string };
+    // Where the agent's own folder isn't known it is told the project by name.
+    expect(folder ? folder === "projetos/loja" : said.endsWith("Projeto: acme/loja")).toBe(true);
+    expect(said).toContain("Filtro na busca");
+  });
+
+  test("the list folded is a rail of faces, each saying its request and where it stands", async () => {
+    await open();
+    await press(
+      within(document.querySelector(".dev-side") as HTMLElement).getByRole("button", {
+        name: "Minimizar barra lateral",
+      }),
+    );
+    const rail = document.querySelector(".lab-side--rail.dev-side") as HTMLElement;
+    expect(within(rail).getByRole("link", { name: /Campanha de frete: Pronto/ })).toBeTruthy();
+    expect(within(rail).getByRole("button", { name: "Novo pedido" })).toBeTruthy();
+  });
+
   test("the computer is off: said by its name, with no buttons that would fail", async () => {
     await open({ changes: devChanges({ state: "offline", changes: null }) });
     expect(document.querySelector(".dev-work")?.textContent).toContain("Mac mini está desligado");
@@ -135,7 +205,7 @@ describe("DEV (ADR doug-0217)", () => {
     await press(document.querySelectorAll(".dev-side__new button")[1] as Element);
     expect(called(scene, "issues")[0]).toMatchObject({ repo: "acme/loja" });
     await press(within(dialog()).getByText("Cupom aceita letra minúscula"));
-    const goal = within(dialog()).getByLabelText(/Objetivo/) as HTMLTextAreaElement;
+    const goal = within(dialog()).getByRole("textbox", { name: "O que você quer que façam?" }) as HTMLTextAreaElement;
     expect(goal.value).toContain("Cupom aceita letra minúscula");
     expect(goal.value).toContain("https://github.com/acme/loja/issues/88");
   });

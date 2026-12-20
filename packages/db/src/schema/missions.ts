@@ -84,6 +84,8 @@ export interface MissionPull {
   state: "open" | "closed" | "merged";
   draft: boolean;
   checks: "none" | "running" | "passed" | "failed";
+  /** Whether GitHub would merge it, as last read; absent on one kept before this was. */
+  merge?: "ready" | "conflict" | "behind" | "blocked" | "checking";
 }
 
 export const missions = pgTable(

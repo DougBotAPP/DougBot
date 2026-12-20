@@ -9,8 +9,9 @@ import {
   useDevActions,
   useDevCheckLog,
 } from "@dougbot/client";
-import { type DevStep, devStep, splitPath } from "@dougbot/client/dev";
+import { askedChanges, checksInOrder, type DevStep, devStep, splitPath } from "@dougbot/client/dev";
 import { errorText } from "@dougbot/client/lib/errors";
+import { timeAgo } from "@dougbot/client/lib/format";
 import {
   Button,
   Chip,
@@ -29,7 +30,9 @@ import { Link } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { GitHubMark } from "@/components/GitHubMark";
+import { useMissionControls } from "@/components/missions/MissionHeader";
 import { useOrg } from "@/components/org-context";
+import { copyText } from "@/lib/context-menu";
 import { useToast } from "@/lib/toast";
 import { PlusMinus } from "./DevDiff";
 
@@ -46,7 +49,9 @@ export function DevPullPanel({
   folder,
   gh,
   error,
+  folderError,
   onRetry,
+  onRetryFolder,
   onFile,
   onTell,
 }: {
@@ -54,13 +59,16 @@ export function DevPullPanel({
   agent: string;
   folder: DevChanges | undefined;
   gh: DevPull | undefined;
+  /** GitHub's read failed and nothing of it is here. */
   error: unknown;
+  folderError: unknown;
   onRetry: () => void;
+  onRetryFolder: () => void;
   onFile: (path: string) => void;
   onTell: (body: string) => Promise<boolean>;
 }) {
   const { t } = useTranslation();
-  const [tab, setTab] = useState<Tab>("changes");
+  const [chosen, setTab] = useState<Tab>("changes");
   const [asking, setAsking] = useState<Asking | null>(null);
   const pull = gh?.pull ?? null;
   const branch = folder?.changes?.branch ?? gh?.branch ?? m.branch;
@@ -68,12 +76,22 @@ export function DevPullPanel({
   const failing = gh?.checks.filter((c) => c.status === "failed").length ?? 0;
   const talks = (pull?.reviews.length ?? 0) + (pull?.comments.length ?? 0);
   const close = () => setAsking(null);
+  // Nothing of GitHub's to look at: the changes stand alone, with no tabs over them.
+  const tabbed = gh ? gh.state === "ready" || gh.state === "no_branch" : !error && Boolean(m.repo);
+  const tab = tabbed ? chosen : "changes";
+  const named = gh?.state === "no_repo" || (!gh && !error && !m.repo) ? "changes" : "github";
   return (
     <>
       <header className="dev-pull__head">
         <div className="dev-pull__title">
-          <GitHubMark size={18} />
-          {pull ? (
+          {named === "github" ? <GitHubMark size={18} /> : <Icon name="code" size={18} />}
+          {named === "changes" ? (
+            <h2>{t("devArea.changes")}</h2>
+          ) : !gh && !error ? (
+            <Skeleton width="45%" height={16} />
+          ) : !gh || gh.state === "no_github" ? (
+            <h2>GitHub</h2>
+          ) : pull ? (
             <>
               <h2>
                 <a href={pull.url} target="_blank" rel="noreferrer">
@@ -108,8 +126,7 @@ export function DevPullPanel({
             )}
           </p>
         )}
-        {/* Nothing of GitHub's to look at: the changes stand alone, with no tabs over them. */}
-        {gh?.state !== "no_repo" && (
+        {tabbed && (
           <Segmented
             block
             size="sm"
@@ -118,33 +135,43 @@ export function DevPullPanel({
             onValueChange={setTab}
             options={[
               { value: "changes", label: t("devArea.changes") },
-              { value: "checks", label: t("devArea.checks"), count: failing },
+              {
+                value: "checks",
+                label: (
+                  <>
+                    {t("devArea.checks")}
+                    {failing > 0 && (
+                      <span className="dev-pull__failing">
+                        <span aria-hidden="true">{failing}</span>
+                        <span className="ac-visually-hidden">{t("devArea.failing", { count: failing })}</span>
+                      </span>
+                    )}
+                  </>
+                ),
+              },
               { value: "review", label: t("devArea.review"), count: talks },
             ]}
           />
         )}
       </header>
       <div className="dev-pull__body">
-        {tab === "changes" || gh?.state === "no_repo" ? (
+        {tab === "changes" ? (
           <Changes
             mission={m}
             folder={folder}
+            error={folderError}
             agent={agent}
+            // With GitHub's read gone too, the foot's one button asks for both again.
+            onRetry={error ? undefined : onRetryFolder}
             onFile={onFile}
             onDiscard={(files) => setAsking({ kind: "discard", files })}
           />
         ) : !gh ? (
-          error ? (
-            <Said icon="alert" action={<Button onClick={onRetry}>{t("devArea.retry")}</Button>}>
-              {errorText(t, error)}
-            </Said>
-          ) : (
-            <Ghosts />
-          )
+          <Ghosts />
         ) : tab === "checks" ? (
           <Checks mission={m} gh={gh} onLog={(check) => setAsking({ kind: "log", check })} />
         ) : (
-          <Reviews pull={pull} agent={agent} onTell={m.canAct ? onTell : undefined} />
+          <Reviews pull={pull} agent={agent} onFile={onFile} onTell={m.canAct ? onTell : undefined} />
         )}
       </div>
       <Foot
@@ -152,14 +179,21 @@ export function DevPullPanel({
         agent={agent}
         folder={folder}
         gh={gh}
-        onRetry={onRetry}
+        error={error}
+        onRetry={() => {
+          onRetry();
+          if (folderError) onRetryFolder();
+        }}
         onTell={onTell}
         onMerge={() => setAsking({ kind: "merge" })}
-        onLog={(check) => setAsking({ kind: "log", check })}
+        // The list of checks has each one's log beside it already.
+        onLog={tab === "checks" ? undefined : (check) => setAsking({ kind: "log", check })}
       />
       {asking?.kind === "discard" && <Discard mission={m} files={asking.files} onClose={close} />}
       {asking?.kind === "merge" && pull && <Merge mission={m} pull={pull} onClose={close} />}
-      {asking?.kind === "log" && <CheckLog mission={m} check={asking.check} onClose={close} />}
+      {asking?.kind === "log" && (
+        <CheckLog mission={m} agent={agent} check={asking.check} reruns={Boolean(gh?.can.rerun)} onClose={close} />
+      )}
     </>
   );
 }
@@ -169,20 +203,50 @@ export function DevPullPanel({
 function Changes({
   mission: m,
   folder,
+  error,
   agent,
+  onRetry,
   onFile,
   onDiscard,
 }: {
   mission: Mission;
   folder: DevChanges | undefined;
+  error: unknown;
   agent: string;
+  onRetry?: () => void;
   onFile: (path: string) => void;
   onDiscard: (files: string[]) => void;
 }) {
   const { t } = useTranslation();
-  if (!folder) return <Ghosts />;
+  const retry = <Button onClick={onRetry}>{t("devArea.retry")}</Button>;
+  if (!folder) {
+    return error ? (
+      <Said icon="computer" action={onRetry && retry}>
+        {t("devArea.away")}
+      </Said>
+    ) : (
+      <Ghosts />
+    );
+  }
   const c = folder.changes;
-  if (!c) return <Said icon="code">{t(`devArea.folder.${folder.state}`, { computer: m.machine?.name ?? "" })}</Said>;
+  if (!c) {
+    // Why they aren't here is said once, where the code would be; this says what to expect of the list.
+    const { state } = folder;
+    if (state === "offline" || state === "outdated" || state === "unreadable") {
+      return (
+        <Said icon="computer" action={state === "unreadable" && retry}>
+          {t("devArea.away")}
+        </Said>
+      );
+    }
+    return (
+      <Said icon="code">
+        {state === "not_started" || state === "preparing"
+          ? t("devArea.noChangesText", { name: agent })
+          : t("devArea.noChanges")}
+      </Said>
+    );
+  }
   const loose = c.files.filter((f) => f.loose);
   const saved = c.files.filter((f) => !f.loose);
   const drops = m.canAct && folder.state === "ready" && !folder.busy;
@@ -196,7 +260,7 @@ function Changes({
           <h3 className="dev-pull__heading">
             {t("devArea.notSaved")} <small>{loose.length}</small>
             {drops && (
-              <Button size="sm" variant="ghost" onClick={() => onDiscard(loose.map((f) => f.path))}>
+              <Button size="sm" onClick={() => onDiscard(loose.map((f) => f.path))}>
                 {t("devArea.discard")}
               </Button>
             )}
@@ -223,6 +287,7 @@ function Changes({
               <li key={k.sha}>
                 <code>{k.sha.slice(0, 7)}</code>
                 <span>{k.subject}</span>
+                <time dateTime={k.at}>{timeAgo(t, k.at)}</time>
               </li>
             ))}
           </ul>
@@ -251,14 +316,17 @@ function Files({
             <button type="button" className="dev-files__row" onClick={() => onFile(f.path)} title={f.path}>
               <span className="dev-files__name">
                 <b>{name}</b> {dir && <small>{dir}</small>}
+                {f.from && <small className="dev-from">{t("devArea.wasNamed", { path: f.from })}</small>}
               </span>
               <PlusMinus added={f.additions} removed={f.deletions} />
-              <i data-status={f.status}>{f.status}</i>
+              <i data-status={f.status} title={t(`devArea.fileFate.${f.status}`)}>
+                <span aria-hidden="true">{f.status}</span>
+                <span className="ac-visually-hidden">{t(`devArea.fileFate.${f.status}`)}</span>
+              </i>
             </button>
             {onDiscard && (
               <Button
                 size="sm"
-                variant="ghost"
                 iconOnly
                 icon="undo"
                 aria-label={`${t("devArea.discard")}: ${f.path}`}
@@ -289,26 +357,24 @@ function Checks({ mission: m, gh, onLog }: { mission: Mission; gh: DevPull; onLo
   const { org } = useOrg();
   const toast = useToast();
   const { rerun } = useDevActions(org.id, m.id);
-  if (gh.state === "no_github") return <Miss gh={gh} agent="" mission={m} />;
   if (gh.checks.length === 0) return <Said icon="checks">{t("devArea.noChecks")}</Said>;
   return (
     <ul className="dev-checks">
-      {gh.checks.map((c) => (
-        <li key={c.id} data-status={c.status}>
+      {checksInOrder(gh.checks).map((c) => (
+        <li key={c.id} className="ac-iconline" data-status={c.status}>
           {c.status === "running" ? <Spinner size={16} /> : <Icon name={CHECK_ICON[c.status]} size={16} />}
           <div className="dev-checks__text">
             <b>{c.name}</b>
             <small>{c.summary ?? t(`devArea.checkState.${c.status}`)}</small>
             <span className="dev-checks__do">
               {c.actions && (c.status === "passed" || c.status === "failed") && (
-                <Button size="sm" variant="link" onClick={() => onLog(c)}>
+                <Button size="sm" onClick={() => onLog(c)}>
                   {t("devArea.log")}
                 </Button>
               )}
               {c.actions && m.canAct && gh.can.rerun && (c.status === "failed" || c.status === "canceled") && (
                 <Button
                   size="sm"
-                  variant="link"
                   disabled={rerun.isPending}
                   onClick={() =>
                     rerun.mutate(c.id, {
@@ -321,7 +387,7 @@ function Checks({ mission: m, gh, onLog }: { mission: Mission; gh: DevPull; onLo
                 </Button>
               )}
               {!c.actions && c.url && (
-                <Button size="sm" variant="link" asChild>
+                <Button size="sm" asChild>
                   <a href={c.url} target="_blank" rel="noreferrer">
                     {t("devArea.onGithub")}
                   </a>
@@ -338,16 +404,18 @@ function Checks({ mission: m, gh, onLog }: { mission: Mission; gh: DevPull; onLo
 function Reviews({
   pull,
   agent,
+  onFile,
   onTell,
 }: {
   pull: DevPullRequest | null;
   agent: string;
+  onFile: (path: string) => void;
   onTell?: (body: string) => Promise<boolean>;
 }) {
   const { t } = useTranslation();
   const rows = pull
     ? [
-        ...pull.reviews.map((r) => ({ ...r, key: `r${r.id}`, where: null as string | null, state: r.state })),
+        ...pull.reviews.map((r) => ({ ...r, key: `r${r.id}`, path: null, where: null, state: r.state })),
         ...pull.comments.map((c) => ({
           ...c,
           key: `c${c.id}`,
@@ -366,8 +434,13 @@ function Reviews({
               {r.login}
             </a>
             {r.state && <span data-state={r.state}>{t(`devArea.reviewState.${r.state}`)}</span>}
+            <time dateTime={r.at}>{timeAgo(t, r.at)}</time>
           </p>
-          {r.where && <code>{r.where}</code>}
+          {r.path && (
+            <button type="button" className="dev-reviews__where" onClick={() => onFile(r.path)}>
+              <code>{r.where}</code>
+            </button>
+          )}
           {r.body && <p className="dev-reviews__body">{r.body}</p>}
           {onTell && r.body && r.state !== "approved" && pull?.state === "open" && (
             <Button
@@ -447,6 +520,7 @@ function Foot({
   agent,
   folder,
   gh,
+  error,
   onRetry,
   onTell,
   onMerge,
@@ -456,15 +530,17 @@ function Foot({
   agent: string;
   folder: DevChanges | undefined;
   gh: DevPull | undefined;
+  error: unknown;
   onRetry: () => void;
   onTell: (body: string) => Promise<boolean>;
   onMerge: () => void;
-  onLog: (check: DevCheck) => void;
+  onLog?: (check: DevCheck) => void;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
   const act = useDevActions(org.id, m.id);
+  const mission = useMissionControls(m);
   const [message, setMessage] = useState("");
   const [telling, setTelling] = useState(false);
   const failed = (e: unknown) => toast.show(errorText(t, e), "error");
@@ -490,16 +566,27 @@ function Foot({
       },
     );
 
-  if (gh?.state === "no_github" && step.kind === "nothing") {
-    return (
-      <footer className="dev-pull__foot">
-        <Miss gh={gh} agent={agent} mission={m} onRetry={onRetry} />
-      </footer>
-    );
-  }
-  const said = footWords((key, options) => t(key as "devArea.busy", options) as string, step, { agent, base });
+  // GitHub out of reach is said here once, with its way back, over whatever can still be done on the computer.
+  const miss =
+    gh?.state === "no_github" ? (
+      <Miss gh={gh} agent={agent} mission={m} onRetry={onRetry} />
+    ) : !gh && error ? (
+      <Said icon="alert" action={<Button onClick={onRetry}>{t("devArea.retry")}</Button>}>
+        {errorText(t, error)}
+      </Said>
+    ) : null;
+  const stuck = gh?.state === "ready" && !gh.can.push && (step.kind === "commit" || step.kind === "push");
+  const said = stuck
+    ? t("devArea.noPush", { name: agent })
+    : footWords((key, options) => t(key as "devArea.writing", options) as string, step, { agent, base });
   let action: ReactNode = null;
-  if (!m.canAct) action = pull?.state === "open" ? onGitHub : null;
+  if (step.kind === "busy") {
+    action = m.canAct && (
+      <Button block icon="stop" loading={mission.pending} onClick={() => mission.act("stop")}>
+        {t("devArea.stop")}
+      </Button>
+    );
+  } else if (!m.canAct) action = pull?.state === "open" ? onGitHub : null;
   else if (step.kind === "commit") {
     action = (
       <>
@@ -540,7 +627,7 @@ function Foot({
         <Button block variant="primary" icon="gitPull" loading={act.openPull.isPending} onClick={() => open(false)}>
           {t("devArea.open")}
         </Button>
-        <Button block variant="ghost" disabled={act.openPull.isPending} onClick={() => open(true)}>
+        <Button block disabled={act.openPull.isPending} onClick={() => open(true)}>
           {t("devArea.openDraft")}
         </Button>
       </>
@@ -568,8 +655,8 @@ function Foot({
         >
           {t("devArea.fix", { name: agent })}
         </Button>
-        {check.actions && (
-          <Button block variant="ghost" onClick={() => onLog(check)}>
+        {check.actions && onLog && (
+          <Button block onClick={() => onLog(check)}>
             {t("devArea.log")}
           </Button>
         )}
@@ -616,11 +703,11 @@ function Foot({
   } else if (step.kind === "blocked" || step.kind === "draft" || step.kind === "merge" || step.kind === "behind") {
     action = onGitHub;
   }
-  if (!said && !action) {
+  if (!miss && !said && !action) {
     if (gh?.state !== "no_repo") return null;
     return (
       <footer className="dev-pull__foot">
-        <p className="dev-pull__said">
+        <p className="dev-pull__said ac-iconline">
           {t("devArea.noRepo")}. {t("devArea.noRepoText")}
         </p>
       </footer>
@@ -628,8 +715,11 @@ function Foot({
   }
   return (
     <footer className="dev-pull__foot">
+      {miss}
       {said && (
-        <p className={cx("dev-pull__said", (step.kind === "failed" || step.kind === "conflict") && "is-bad")}>
+        <p
+          className={cx("dev-pull__said ac-iconline", (step.kind === "failed" || step.kind === "conflict") && "is-bad")}
+        >
           {(step.kind === "checking" || step.kind === "busy") && <Spinner size={14} />}
           {(step.kind === "failed" || step.kind === "conflict") && <Icon name="alert" size={14} />}
           {step.kind === "merged" && <Icon name="check" size={14} />}
@@ -682,7 +772,7 @@ function Discard({ mission: m, files, onClose }: { mission: Mission; files: stri
       open
       onOpenChange={(o) => !o && onClose()}
       title={t("devArea.discardTitle", { count: files.length })}
-      description={t("devArea.discardText")}
+      description={t("devArea.discardText", { count: files.length })}
       closeLabel={t("common.close")}
     >
       <DialogBody>
@@ -724,6 +814,7 @@ function Merge({ mission: m, pull, onClose }: { mission: Mission; pull: DevPullR
   // The tip the person saw as it opened: a commit that lands meanwhile is refused by the server, never merged unseen.
   const [seen] = useState({ number: pull.number, headSha: pull.headSha });
   const [method, setMethod] = useState<DevMergeMethod>(pull.methods[0] ?? "merge");
+  const asked = askedChanges(pull.reviews);
   return (
     <Dialog
       open
@@ -732,15 +823,23 @@ function Merge({ mission: m, pull, onClose }: { mission: Mission; pull: DevPullR
       description={t("devArea.mergeText", { count: pull.files, branch: pull.baseBranch })}
       closeLabel={t("common.close")}
     >
-      {pull.methods.length > 1 && (
+      {(pull.methods.length > 1 || asked.length > 0) && (
         <DialogBody>
-          <Segmented
-            block
-            label={t("devArea.method")}
-            value={method}
-            onValueChange={setMethod}
-            options={pull.methods.map((v) => ({ value: v, label: t(`devArea.methods.${v}`) }))}
-          />
+          {asked.length > 0 && (
+            <p className="dev-pull__said is-asked ac-iconline">
+              <Icon name="alert" size={14} />
+              <span>{t("devArea.stillAsked", { names: asked.join(", ") })}</span>
+            </p>
+          )}
+          {pull.methods.length > 1 && (
+            <Segmented
+              block
+              label={t("devArea.method")}
+              value={method}
+              onValueChange={setMethod}
+              options={pull.methods.map((v) => ({ value: v, label: t(`devArea.methods.${v}`) }))}
+            />
+          )}
         </DialogBody>
       )}
       <DialogFooter>
@@ -771,10 +870,32 @@ function Merge({ mission: m, pull, onClose }: { mission: Mission; pull: DevPullR
   );
 }
 
-function CheckLog({ mission: m, check, onClose }: { mission: Mission; check: DevCheck; onClose: () => void }) {
+function CheckLog({
+  mission: m,
+  agent,
+  check,
+  reruns,
+  onClose,
+}: {
+  mission: Mission;
+  agent: string;
+  check: DevCheck;
+  reruns: boolean;
+  onClose: () => void;
+}) {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const toast = useToast();
   const log = useDevCheckLog(org.id, m.id, check.id);
+  const { fix, rerun } = useDevActions(org.id, m.id);
+  const broken = m.canAct && check.status === "failed";
+  const then = (words: string) => ({
+    onSuccess: () => {
+      toast.show(words);
+      onClose();
+    },
+    onError: (e: unknown) => toast.show(errorText(t, e), "error"),
+  });
   return (
     <Dialog
       open
@@ -787,17 +908,54 @@ function CheckLog({ mission: m, check, onClose }: { mission: Mission; check: Dev
         {log.isPending ? (
           <Ghosts />
         ) : log.isError ? (
-          <p className="dev-pull__said">{errorText(t, log.error)}</p>
+          <Said icon="alert" action={<Button onClick={() => void log.refetch()}>{t("devArea.retry")}</Button>}>
+            {errorText(t, log.error)}
+          </Said>
         ) : (
-          <pre className="dev-log">{log.data.log}</pre>
+          // biome-ignore lint/a11y/noNoninteractiveTabindex: a long log scrolls with the keys
+          <pre className="dev-log" tabIndex={0}>
+            {log.data.log}
+          </pre>
         )}
       </DialogBody>
+      <DialogFooter>
+        {check.url && (
+          <Button icon="external" asChild>
+            <a href={check.url} target="_blank" rel="noreferrer">
+              {t("devArea.onGithub")}
+            </a>
+          </Button>
+        )}
+        {log.data && (
+          <Button icon="copy" onClick={() => void copyText(log.data.log, () => toast.show(t("common.copied")))}>
+            {t("common.copy")}
+          </Button>
+        )}
+        {broken && reruns && (
+          <Button
+            icon="refresh"
+            loading={rerun.isPending}
+            onClick={() => rerun.mutate(check.id, then(t("devArea.rerunning")))}
+          >
+            {t("devArea.rerun")}
+          </Button>
+        )}
+        {broken && (
+          <Button
+            variant="primary"
+            loading={fix.isPending}
+            onClick={() => fix.mutate(check.id, then(t("devArea.asked", { name: agent })))}
+          >
+            {t("devArea.fix", { name: agent })}
+          </Button>
+        )}
+      </DialogFooter>
     </Dialog>
   );
 }
 
 const Said = ({ icon, action, children }: { icon: IconName; action?: ReactNode; children: ReactNode }) => (
-  <div className="dev-said">
+  <div className="dev-said ac-iconline">
     <Icon name={icon} size={20} />
     <p>{children}</p>
     {action}

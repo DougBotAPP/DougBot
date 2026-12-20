@@ -8,7 +8,7 @@ import {
   patchFiles,
 } from "@dougbot/client/dev";
 import { errorText } from "@dougbot/client/lib/errors";
-import { Button, cx, EmptyState, Icon, Skeleton, Textarea } from "@dougbot/ui";
+import { Button, cx, EmptyState, Icon, Skeleton } from "@dougbot/ui";
 import {
   type KeyboardEvent,
   memo,
@@ -21,11 +21,15 @@ import {
   useState,
 } from "react";
 import { useTranslation } from "react-i18next";
+import { AnswerField } from "@/components/AnswerField";
 import { useOrg } from "@/components/org-context";
+import { useTextLimit } from "@/hooks/useTextLimit";
 import { useToast } from "@/lib/toast";
 
 /** A file past this many lines opens folded: it is one press away and doesn't hold the rest back. */
 const FOLD_OVER = 400;
+/** From this many files on, they fold and open together. */
+const FOLD_ALL_FROM = 8;
 /** How far a drag goes for one notch, in pixels. */
 const NOTCH = 8;
 const NO_COMMENTS: DevComment[] = [];
@@ -45,6 +49,7 @@ export function DevDiff({
   error,
   comments = NO_COMMENTS,
   jump,
+  alone,
   onTell,
   onRetry,
 }: {
@@ -54,6 +59,8 @@ export function DevDiff({
   error: unknown;
   comments?: DevComment[];
   jump: { path: string; at: number } | null;
+  /** The pull request's panel isn't beside it: what that says of the folder is said here. */
+  alone: boolean;
   onTell: Tell;
   onRetry: () => void;
 }) {
@@ -67,6 +74,7 @@ export function DevDiff({
   const { mutateAsync } = edit;
   const files = useMemo(() => patchFiles(diff.data?.patch ?? ""), [diff.data?.patch]);
   const list = useRef<HTMLDivElement>(null);
+  const [all, setAll] = useState<{ open: boolean } | null>(null);
   const change = useCallback<Change>(
     async (at) => {
       try {
@@ -106,14 +114,15 @@ export function DevDiff({
         title={t(`devArea.folder.${folder.state}`, { computer: m.machine?.name ?? "" })}
         actions={folder.state === "unreadable" && <Button onClick={onRetry}>{t("devArea.retry")}</Button>}
       >
-        {folder.why ?? undefined}
+        {/* What git said of a copy it couldn't make; of the rest, its words are the system's and not a person's. */}
+        {folder.state === "failed" ? (folder.why ?? undefined) : undefined}
       </EmptyState>
     );
   }
   if (!has) {
     return (
       <EmptyState size="panel" icon="code" title={t("devArea.noChanges")}>
-        {t("devArea.noChangesText", { name: agent })}
+        {alone ? t("devArea.noChangesText", { name: agent }) : undefined}
       </EmptyState>
     );
   }
@@ -131,7 +140,15 @@ export function DevDiff({
   const drags = m.canAct && folder.state === "ready" && !folder.busy;
   return (
     <div className="dev-diff" ref={list}>
-      {folder.busy && (
+      {files.length > FOLD_ALL_FROM && (
+        <div className="dev-diff__bar">
+          <span>{t("devArea.filesCount", { count: files.length })}</span>
+          <Button size="sm" onClick={() => setAll({ open: all?.open === false })}>
+            {t(all?.open === false ? "devArea.openAll" : "devArea.foldAll")}
+          </Button>
+        </div>
+      )}
+      {alone && folder.busy && (
         <p className="dev-diff__note">
           <Icon name="edit" size={14} />
           {t("devArea.writing", { name: agent })}
@@ -143,6 +160,8 @@ export function DevDiff({
           file={f}
           comments={comments}
           agent={agent}
+          channelId={m.channelId}
+          all={all}
           wanted={jump?.path === f.path ? jump.at : 0}
           onTell={m.canAct ? onTell : undefined}
           onChange={drags ? change : undefined}
@@ -162,6 +181,8 @@ const FileDiff = memo(function FileDiff({
   file: f,
   comments,
   agent,
+  channelId,
+  all,
   wanted,
   onTell,
   onChange,
@@ -169,6 +190,9 @@ const FileDiff = memo(function FileDiff({
   file: DevPatchFile;
   comments: DevComment[];
   agent: string;
+  channelId: string;
+  /** Every file folded or opened at once, by the bar over them. */
+  all: { open: boolean } | null;
   /** Someone asked for this file: it opens. */
   wanted: number;
   onTell?: Tell;
@@ -177,6 +201,7 @@ const FileDiff = memo(function FileDiff({
   const { t } = useTranslation();
   const [open, setOpen] = useState(f.lines.length <= FOLD_OVER);
   const [writing, setWriting] = useState<number | null>(null);
+  const [tuning, setTuning] = useState<{ line: number; token: DevToken } | null>(null);
   const body = useId();
   const tokens = useMemo(() => (open ? fileTokens(f) : []), [open, f]);
   const notes = useMemo(() => {
@@ -189,6 +214,10 @@ const FileDiff = memo(function FileDiff({
   useEffect(() => {
     if (wanted) setOpen(true);
   }, [wanted]);
+  const long = f.lines.length > FOLD_OVER;
+  useEffect(() => {
+    if (all) setOpen(all.open && !long);
+  }, [all, long]);
   // One stop for Tab in a file; the arrows go from line to line.
   const walk = (e: KeyboardEvent<HTMLElement>) => {
     if (e.key !== "ArrowDown" && e.key !== "ArrowUp") return;
@@ -207,13 +236,17 @@ const FileDiff = memo(function FileDiff({
         <button type="button" aria-expanded={open} aria-controls={body} onClick={() => setOpen((o) => !o)}>
           <Icon name="chevronRight" size={14} />
           <span className="dev-file__name">
-            <b>{f.name}</b> {f.dir && <small>{f.dir}</small>}
+            <b>{f.name}</b> {f.dir && <small title={f.path}>{f.dir}</small>}
+            {f.from && <small className="dev-from">{t("devArea.wasNamed", { path: f.from })}</small>}
           </span>
+          {f.fate && f.fate !== "renamed" && (
+            <span className="dev-file__fate">{t(`devArea.fileFate.${f.fate === "added" ? "A" : "D"}`)}</span>
+          )}
           <PlusMinus added={f.added} removed={f.removed} />
         </button>
       </h3>
-      {!open && f.lines.length > FOLD_OVER && (
-        <Button size="sm" variant="ghost" className="dev-file__more" onClick={() => setOpen(true)}>
+      {!open && long && (
+        <Button size="sm" className="dev-file__more" onClick={() => setOpen(true)}>
           {t("devArea.showLines", { count: f.lines.length })}
         </Button>
       )}
@@ -264,6 +297,7 @@ const FileDiff = memo(function FileDiff({
                           ? (to) => onChange({ file: f.path, line: n, column: k.column, from: k.text, to })
                           : undefined
                       }
+                      onTap={() => setTuning({ line: i, token: k })}
                     />
                   ))}
                 </code>
@@ -276,10 +310,20 @@ const FileDiff = memo(function FileDiff({
                 )}
                 {writing === i && onTell && n !== null && (
                   <CommentBox
-                    line={n}
-                    agent={agent}
+                    channelId={channelId}
+                    where={`${f.path}:${n}`}
                     onClose={() => setWriting(null)}
                     onSend={(text) => onTell(`\`${f.path}:${n}\`\n\`\`\`\n${line.text}\n\`\`\`\n${text}`)}
+                  />
+                )}
+                {tuning?.line === i && onChange && n !== null && (
+                  <Stepper
+                    key={tuning.token.column}
+                    from={tuning.token.text}
+                    onClose={() => setTuning(null)}
+                    onChange={(to) =>
+                      onChange({ file: f.path, line: n, column: tuning.token.column, from: tuning.token.text, to })
+                    }
                   />
                 )}
               </div>
@@ -324,74 +368,136 @@ function GitHubNote({ comment: c, agent, onTell }: { comment: DevComment; agent:
 }
 
 function CommentBox({
-  line,
-  agent,
+  channelId,
+  where,
   onClose,
   onSend,
 }: {
-  line: number;
-  agent: string;
+  channelId: string;
+  /** `file:line`, over the field. */
+  where: string;
   onClose: () => void;
   onSend: (text: string) => Promise<boolean>;
 }) {
   const { t } = useTranslation();
   const [text, setText] = useState("");
   const [sending, setSending] = useState(false);
-  const send = async () => {
-    if (!text.trim() || sending) return;
+  const limit = useTextLimit(4000);
+  const send = async (words: string) => {
     setSending(true);
-    if (await onSend(text.trim())) onClose();
+    if (await onSend(words)) onClose();
     else setSending(false);
   };
   return (
-    <form
+    // biome-ignore lint/a11y/noStaticElementInteractions: Esc closes it from any of its controls
+    <div
       className="dev-line__under dev-comment"
-      onSubmit={(e) => {
-        e.preventDefault();
-        void send();
+      onKeyDown={(e) => {
+        // The lines' own arrows aren't this field's.
+        e.stopPropagation();
+        if (e.key === "Escape" && !e.defaultPrevented && !e.nativeEvent.isComposing) onClose();
       }}
     >
-      <Textarea
-        autoFocus
-        rows={2}
+      <code className="dev-comment__where">{where}</code>
+      <AnswerField
+        channelId={channelId}
         value={text}
-        aria-label={t("devArea.comment", { line })}
+        onChange={setText}
+        limit={limit}
+        disabled={false}
+        sending={sending}
         placeholder={t("devArea.commentPlaceholder")}
-        onChange={(e) => setText(e.target.value)}
-        onKeyDown={(e) => {
-          if (e.key === "Escape") {
-            e.stopPropagation();
-            onClose();
-          }
-          if (e.key === "Enter" && !e.shiftKey && !e.nativeEvent.isComposing) {
-            e.preventDefault();
-            void send();
-          }
-        }}
+        onSend={(words) => void send(words)}
+        onCancel={onClose}
       />
-      <div className="dev-comment__foot">
-        <Button size="sm" variant="ghost" onClick={onClose}>
-          {t("devArea.cancel")}
-        </Button>
-        <Button size="sm" type="submit" loading={sending} disabled={!text.trim()}>
-          {t("devArea.send", { name: agent })}
-        </Button>
-      </div>
-    </form>
+    </div>
   );
 }
 
-function Token({ token: k, onChange }: { token: DevToken; onChange?: (to: string) => Promise<boolean> }) {
-  if (onChange) return <Value key={k.text} from={k.text} onChange={onChange} />;
+/** A number changed by a finger, which can't hover nor drag without scrolling: its steps as buttons, under its line. */
+function Stepper({
+  from,
+  onClose,
+  onChange,
+}: {
+  from: string;
+  onClose: () => void;
+  onChange: (to: string) => Promise<boolean>;
+}) {
+  const { t } = useTranslation();
+  const [now, setNow] = useState(from);
+  const [saving, setSaving] = useState(false);
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: one number's controls, named by it
+    <div className="dev-line__under dev-step" role="group" aria-label={t("devArea.drag", { value: from })}>
+      <Button
+        size="sm"
+        iconOnly
+        icon="dash"
+        aria-label={t("devArea.lower")}
+        disabled={saving || Number(now) === 0}
+        onClick={() => setNow(draggedValue(now, -1))}
+      />
+      <output>{now}</output>
+      <Button
+        size="sm"
+        iconOnly
+        icon="plus"
+        aria-label={t("devArea.raise")}
+        disabled={saving}
+        onClick={() => setNow(draggedValue(now, 1))}
+      />
+      <span className="dev-step__end">
+        <Button size="sm" disabled={saving} onClick={onClose}>
+          {t("devArea.cancel")}
+        </Button>
+        <Button
+          size="sm"
+          variant="primary"
+          loading={saving}
+          disabled={now === from}
+          onClick={async () => {
+            setSaving(true);
+            await onChange(now);
+            onClose();
+          }}
+        >
+          {t("devArea.use", { value: now })}
+        </Button>
+      </span>
+    </div>
+  );
+}
+
+function Token({
+  token: k,
+  onChange,
+  onTap,
+}: {
+  token: DevToken;
+  onChange?: (to: string) => Promise<boolean>;
+  onTap: () => void;
+}) {
+  if (onChange) return <Value key={k.text} from={k.text} onChange={onChange} onTap={onTap} />;
   return k.kind === "plain" ? k.text : <span className={`code-tok--${k.kind}`}>{k.text}</span>;
 }
 
 /** A number in the code that is dragged, or moved with the arrows: the file is written when it is let go. */
-function Value({ from, onChange }: { from: string; onChange: (to: string) => Promise<boolean> }) {
+function Value({
+  from,
+  onChange,
+  onTap,
+}: {
+  from: string;
+  onChange: (to: string) => Promise<boolean>;
+  /** A finger on it: the page scrolls under a drag, so its steps open under the line. */
+  onTap: () => void;
+}) {
   const { t } = useTranslation();
   const [now, setNow] = useState(from);
   const drag = useRef<{ x: number; start: string } | null>(null);
   const saving = useRef(false);
+  const finger = useRef(false);
   const save = async (to: string) => {
     if (to === from || saving.current) return;
     saving.current = true;
@@ -410,10 +516,13 @@ function Value({ from, onChange }: { from: string; onChange: (to: string) => Pro
       tabIndex={0}
       className={cx("dev-value", now !== from && "is-new")}
       aria-label={t("devArea.drag", { value: from })}
+      aria-valuemin={0}
       aria-valuenow={Number(now)}
+      aria-valuetext={now}
       title={t("devArea.drag", { value: from })}
       onPointerDown={(e) => {
-        if (e.button !== 0 || saving.current) return;
+        finger.current = e.pointerType === "touch";
+        if (finger.current || e.button !== 0 || saving.current) return;
         e.preventDefault();
         e.currentTarget.focus();
         e.currentTarget.setPointerCapture?.(e.pointerId);
@@ -428,6 +537,7 @@ function Value({ from, onChange }: { from: string; onChange: (to: string) => Pro
         drag.current = null;
         setNow(from);
       }}
+      onClick={() => finger.current && onTap()}
       onBlur={() => !drag.current && void save(now)}
       onKeyDown={(e) => {
         const step = { ArrowRight: 1, ArrowUp: 1, ArrowLeft: -1, ArrowDown: -1, PageUp: 10, PageDown: -10 }[e.key];

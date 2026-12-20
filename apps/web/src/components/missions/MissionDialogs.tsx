@@ -11,6 +11,7 @@ import {
   useMissionJoinRequests,
   useMissionParticipants,
 } from "@dougbot/client";
+import { devPicks } from "@dougbot/client/dev";
 import { canTalk } from "@dougbot/client/lib/audience";
 import { computerNameOf } from "@dougbot/client/lib/computer";
 import { errorText } from "@dougbot/client/lib/errors";
@@ -64,6 +65,8 @@ import "./missions.css";
  * comment, handing it over; the computer never moves by itself).
  */
 
+/** The project's choice that is none of the ones known here. */
+const OTHER_PROJECT = "other";
 /** The composer command (English, like the server's). */
 const MISSION_COMMAND = "/mission";
 
@@ -82,8 +85,13 @@ export function NewMissionDialog({
   initialGoal?: string;
   initialAgentId?: string;
   initialChannelId?: string;
-  /** Asked from the DEV area (doug-0217): it opens there, not as a thread. */
-  inDev?: boolean;
+  /** Asked from the DEV area (doug-0217): its project first, and it opens there, not as a thread. */
+  inDev?: {
+    /** The requests whose projects it offers. */
+    missions: Mission[];
+    /** The project chosen as it opens (`projectOf`); left out, the last one worked on. */
+    project?: string;
+  };
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -121,8 +129,12 @@ export function NewMissionDialog({
   const agents = choices.filter((a) => a.eligible);
   const blocked = choices.filter((a) => !a.eligible);
   const [goal, setGoal] = useState(initialGoal);
-  const goalLimit = useTextLimit(2000);
-  const [agentId, setAgentId] = useState(initialAgentId ?? "");
+  // The project's name goes with the goal where its folder isn't known: it keeps its room.
+  const goalLimit = useTextLimit(inDev ? 1800 : 2000);
+  const picks = useMemo(() => devPicks(inDev?.missions ?? []), [inDev]);
+  const [projectId, setProjectId] = useState(inDev?.project ?? picks[0]?.id ?? "");
+  const project = picks.find((p) => p.id === projectId);
+  const [agentId, setAgentId] = useState(initialAgentId ?? project?.agentId ?? "");
   const memberChannels = (channels.data ?? []).filter((c) => c.isMember);
   const [home, setHome] = useState<"channel" | "dm">(initialChannelId || memberChannels.length ? "channel" : "dm");
   const [channelId, setChannelId] = useState(initialChannelId ?? memberChannels[0]?.id ?? "");
@@ -154,10 +166,14 @@ export function NewMissionDialog({
         return;
       }
     }
+    // A folder is only good for the agent that has it, on the computer it was seen on; else the agent is told its name.
+    const folder = project?.folders.find((f) => f.agentId === agent.id && f.machineId === agent.machine?.id)?.folder;
+    const named = project && !folder ? `\n\n${t("devArea.inProject", { name: project.name })}` : "";
     create.mutate(
       {
         agentId: agent.id,
-        goal: goal.trim(),
+        goal: `${goal.trim()}${named}`,
+        ...(folder ? { folder } : {}),
         channelId: where,
         ...(pickedApproval ? { commandApproval: pickedApproval } : {}),
         ...(executor ? { executor } : {}),
@@ -178,6 +194,7 @@ export function NewMissionDialog({
       },
     );
   };
+  const leadWords = t(inDev ? "devArea.lead" : "missions.new.agent");
   const approvalsNote = (
     <span className="ac-iconline">
       <Icon name="shield" size={14} />
@@ -194,16 +211,35 @@ export function NewMissionDialog({
     >
       <Locked when={create.isPending}>
         <DialogBody>
+          {picks.length > 0 && (
+            <div className="ac-field">
+              <span className="ac-field__label">{t("devArea.project")}</span>
+              <Select
+                aria-label={t("devArea.project")}
+                value={projectId || OTHER_PROJECT}
+                onValueChange={(v) => {
+                  const next = v === OTHER_PROJECT ? "" : v;
+                  setProjectId(next);
+                  const lead = picks.find((p) => p.id === next)?.agentId;
+                  if (lead) setAgentId(lead);
+                }}
+                options={[
+                  ...picks.map((p) => ({ value: p.id, label: p.name })),
+                  { value: OTHER_PROJECT, label: t("devArea.otherProject") },
+                ]}
+              />
+            </div>
+          )}
           <div className="ac-field">
             <label className="ac-field__label" htmlFor={goalId}>
-              {t("missions.new.goal")}
+              {t(inDev ? "devArea.goal" : "missions.new.goal")}
             </label>
             <Textarea
               id={goalId}
               rows={3}
               value={goal}
               limit={goalLimit}
-              placeholder={t("missions.new.goalPlaceholder")}
+              placeholder={t(inDev ? "devArea.goalExample" : "missions.new.goalPlaceholder")}
               onChange={(e) => setGoal(e.target.value)}
             />
           </div>
@@ -232,9 +268,9 @@ export function NewMissionDialog({
           ) : (
             <div className={names ? "mi-grid2" : undefined}>
               <div className="ac-field">
-                <span className="ac-field__label">{t("missions.new.agent")}</span>
+                <span className="ac-field__label">{leadWords}</span>
                 <Select
-                  aria-label={t("missions.new.agent")}
+                  aria-label={leadWords}
                   value={agent?.id}
                   onValueChange={setAgentId}
                   placeholder={eligible.isPending ? "…" : undefined}
@@ -389,7 +425,7 @@ export function NewMissionDialog({
           loading={create.isPending}
           onClick={() => void submit()}
         >
-          {t("missions.new.start")}
+          {t(inDev ? "devArea.start" : "missions.new.start")}
         </Button>
       </DialogFooter>
     </Dialog>

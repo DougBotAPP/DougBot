@@ -18,7 +18,12 @@ the branches well and hide what the work looks like running; a chat does the opp
    and the pull request. It is a view over missions: it keeps no list, state or permission of its own, and what starts
    in it is a mission like any other. It stands in the rail of whoever has Modo Dev on.
 2. **The list speaks of the work, not of git.** Requests by repository, each with one word (Espera você, Trabalhando,
-   Check falhou, Pronto), and on top only what waits on the person reading it. The branch is there, second.
+   Check falhou, Pronto), and on top only what waits on the person reading it. The branch is there, second. The word follows the order of the
+   panel's next step, and what GitHub said last, whether it would merge included, is kept on the mission: the list, the
+   page's head and the button never say two things of one pull request. Folded, and from the start on a tablet, the
+   list is a rail of faces with a mark on those that need someone.
+   A new request asks for its project and who leads it first. The project's folder goes with the request only for the
+   agent that has it, on the computer it was seen on; another agent is told the project's name and finds it.
 3. **The folder is read where it is.** `mission.git` (protocol 88) is one operation of the runner with a closed set of
    actions: changes, diff, edit, discard, commit, sync. It takes no command and leaves the mission's folder for
    nothing. A computer that is off, old or still preparing is a state the page says, not an error.
@@ -30,7 +35,8 @@ the branches well and hide what the work looks like running; a chat does the opp
    way to grant it. The commit's author is the agent; a person's email is never written to a repository.
 6. **A merge is the person's decision, on the commit they saw.** The number, the head commit and the method go with it
    and GitHub refuses when the branch moved. There is no approval card for it: pressing the button is the approval, and
-   the audit log keeps who did it, like every change made here.
+   the audit log keeps who did it, like every change made here. A review that asked for changes and still stands is said
+   in that question, by name.
 7. **Services reach the page through GitHub.** Checks of any service show as they are reported, and those of GitHub
    Actions also have their log and can run again. Previews come from GitHub's deployments (Vercel, Netlify, Cloudflare,
    Render and whatever else registers one), so none of them needs a connector. Open issues become requests.

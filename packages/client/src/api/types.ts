@@ -7703,6 +7703,8 @@ export interface Mission {
     state: "open" | "closed" | "merged";
     draft: boolean;
     checks: "none" | "running" | "passed" | "failed";
+    /** Whether GitHub would merge it, as last read. */
+    merge?: "ready" | "conflict" | "behind" | "blocked" | "checking";
   } | null;
 }
 

@@ -385,7 +385,11 @@ describe("the branch on GitHub", () => {
     ]);
     expect(read.previews).toEqual([{ name: "Preview", url: "https://frete.preview.test", state: "ready" }]);
     expect(read.pull).toMatchObject({ merge: "blocked", reviews: [{ login: "bia", state: "changes_requested" }] });
-    expect((await getMission(f.missionDeps, f.owner.id, f.org.id, view.id)).pull?.checks).toBe("failed");
+    // The list says the same from what was kept: what failed, and that GitHub holds the merge.
+    expect((await getMission(f.missionDeps, f.owner.id, f.org.id, view.id)).pull).toMatchObject({
+      checks: "failed",
+      merge: "blocked",
+    });
     expect(gh.calls.every((c) => c.auth === `Bearer ${TOKEN}`)).toBe(true);
   });
 

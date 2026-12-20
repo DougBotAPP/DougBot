@@ -1,6 +1,6 @@
 import { type Mission, useDevIssues } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
-import { Dialog, DialogBody, Icon, Input, Select } from "@dougbot/ui";
+import { Button, Dialog, DialogBody, Icon, Input, Select, Skeleton } from "@dougbot/ui";
 import { useDeferredValue, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
@@ -13,7 +13,7 @@ export function DevIssues({
 }: {
   missions: Mission[];
   onClose: () => void;
-  onPick: (goal: string, agentId: string) => void;
+  onPick: (picked: { goal: string; agentId: string; repo: string }) => void;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
@@ -35,12 +35,15 @@ export function DevIssues({
       <DialogBody>
         <div className="dev-issues__find">
           {repos.size > 1 && (
-            <Select
-              aria-label={t("devArea.project")}
-              value={repo}
-              onValueChange={setRepo}
-              options={[...repos.keys()].map((r) => ({ value: r, label: r }))}
-            />
+            <div className="ac-field">
+              <span className="ac-field__label">{t("devArea.project")}</span>
+              <Select
+                aria-label={t("devArea.project")}
+                value={repo}
+                onValueChange={setRepo}
+                options={[...repos.keys()].map((r) => ({ value: r, label: r }))}
+              />
+            </div>
           )}
           <Input
             type="search"
@@ -51,21 +54,35 @@ export function DevIssues({
           />
         </div>
         {issues.isError ? (
-          <p className="dev-issues__none">{errorText(t, issues.error)}</p>
+          <div className="dev-issues__none">
+            <p>{errorText(t, issues.error)}</p>
+            <Button onClick={() => void issues.refetch()}>{t("devArea.retry")}</Button>
+          </div>
+        ) : issues.isPending ? (
+          <ul className="dev-issues" aria-hidden="true">
+            {[70, 55, 80].map((w) => (
+              <li key={w} className="dev-issues__row">
+                <Skeleton width={`${w}%`} height={14} />
+              </li>
+            ))}
+          </ul>
         ) : issues.data?.length === 0 ? (
           <p className="dev-issues__none">{t("devArea.noIssues")}</p>
         ) : (
-          <ul className="dev-issues" aria-busy={issues.isPending || undefined}>
-            {(issues.data ?? []).map((i) => (
+          <ul className="dev-issues">
+            {issues.data.map((i) => (
               <li key={i.number}>
                 <button
                   type="button"
-                  className="dev-issues__row"
+                  className="dev-issues__row ac-iconline"
                   onClick={() =>
-                    onPick(
-                      [`${i.title} (#${i.number})`, i.body.trim().slice(0, 1400), i.url].filter(Boolean).join("\n\n"),
+                    onPick({
+                      goal: [`${i.title} (#${i.number})`, i.body.trim().slice(0, 1400), i.url]
+                        .filter(Boolean)
+                        .join("\n\n"),
                       agentId,
-                    )
+                      repo,
+                    })
                   }
                 >
                   <Icon name="issue" size={16} />

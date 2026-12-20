@@ -2187,6 +2187,9 @@ html:not([data-pointer]) .ac-eventpill__action:focus-visible {
 .ac-chip--done {
   color: var(--success);
 }
+.ac-chip--error {
+  color: var(--danger);
+}
 .ac-chip--info {
   background: var(--agent-soft);
   color: var(--info);

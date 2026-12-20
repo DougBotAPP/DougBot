@@ -116,11 +116,11 @@ describe("the shell", () => {
     expect(document.querySelector(".sidebar__end")).toBeNull();
   });
 
-  test("Modo Dev gets the same bar (one for everyone, addendum 2026-12-08)", async () => {
+  test("Modo Dev gets the same bar, with DEV on it (doug-0217)", async () => {
     await go("home", withChatPrefs(seedState(), { advanced: true }));
     expect(document.documentElement.dataset.shape).toBe("lab");
     expect(document.querySelector(".lab-side")).toBeTruthy();
-    expect(railNames().slice(0, 5)).toEqual(["Início", "Tarefas", "Marketplace", "Apps", "Mais"]);
+    expect(railNames().slice(0, 5)).toEqual(["Início", "Tarefas", "DEV", "Marketplace", "Apps"]);
   });
 });
 
@@ -175,7 +175,16 @@ describe("the rail, as each person wants it (addendum 2026-12-08)", () => {
     await act(async () => fireEvent.click(within(row("drive")).getByRole("radio", { name: "Sempre" })));
     await act(async () => fireEvent.click(within(row("marketplace")).getByRole("radio", { name: "Em Mais" })));
     await settle(4);
-    expect(state.sidebarView?.rail).toEqual(["review", "portal", "issues", "whatsapp", "apps", "widgets", "drive"]);
+    expect(state.sidebarView?.rail).toEqual([
+      "review",
+      "portal",
+      "issues",
+      "dev",
+      "whatsapp",
+      "apps",
+      "widgets",
+      "drive",
+    ]);
     expect(railNames().slice(0, 5)).toEqual(["Início", "Tarefas", "Apps", "Drive", "Mais"]);
     // Drive up past Apps.
     await act(async () =>

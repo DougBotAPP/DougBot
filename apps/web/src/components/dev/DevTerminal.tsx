@@ -26,6 +26,7 @@ export function DevTerminal({ mission: m, dir, shown }: { mission: Mission; dir:
   const fit = useRef<(() => void) | null>(null);
   const [round, setRound] = useState(0);
   const [ended, setEnded] = useState<"closed" | "refused" | null>(null);
+  const [broke, setBroke] = useState<Error | null>(null);
   // Where it opens is settled as it opens: the folder read again mustn't start another one.
   const folder = useRef(dir);
   folder.current = dir;
@@ -53,13 +54,16 @@ export function DevTerminal({ mission: m, dir, shown }: { mission: Mission; dir:
     term.loadAddon(fitting);
     term.open(el);
     fitting.fit();
-    const url = socketUrl(window.location.origin, "/api/terminal", {
-      orgId: org.id,
-      agentId: m.agentId,
-      cols: term.cols,
-      rows: term.rows,
-    });
-    const socket = createSocket(url) as unknown as WebSocket;
+    let socket: WebSocket;
+    try {
+      const size = { cols: term.cols, rows: term.rows };
+      const url = socketUrl(window.location.origin, "/api/terminal", { orgId: org.id, agentId: m.agentId, ...size });
+      socket = createSocket(url) as unknown as WebSocket;
+    } catch (error) {
+      term.dispose();
+      setBroke(error instanceof Error ? error : new Error(String(error)));
+      return;
+    }
     socket.binaryType = "arraybuffer";
     const bytes = new TextEncoder();
     const send = (text: string) => socket.readyState === 1 && socket.send(bytes.encode(text));
@@ -101,6 +105,8 @@ export function DevTerminal({ mission: m, dir, shown }: { mission: Mission; dir:
     if (shown) fit.current?.();
   }, [shown]);
 
+  // For the boundary around it, which says so and offers it again.
+  if (broke) throw broke;
   if (ended) {
     return (
       <EmptyState

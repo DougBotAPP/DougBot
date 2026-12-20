@@ -23,14 +23,18 @@
 .dev-side__new > .ac-btn:first-child {
   flex: 1;
 }
+/* The bar of the Mac and Windows apps has this button already. */
+html[data-desktop] .dev-side__top [data-sidebar-toggle] {
+  display: none;
+}
 .dev-side__search {
   display: flex;
   align-items: center;
   gap: var(--space-2);
-  height: 32px;
+  height: var(--control-h-sm);
   flex: none;
   padding: 0 var(--space-3);
-  border-radius: 12px;
+  border-radius: 10px;
   background: var(--vd-pill);
   box-shadow: var(--vd-pill-shadow);
   color: var(--faint);
@@ -106,7 +110,7 @@
   align-items: center;
   gap: var(--space-2);
   width: 100%;
-  min-height: 32px;
+  min-height: var(--control-h-sm);
   padding: 0 var(--space-2);
   border: 0;
   border-radius: 10px;
@@ -166,7 +170,6 @@ html:not([data-pointer]) :is(.dev-side__row, .dev-side__fold):focus-visible {
 .dev-side__row--mine > .ac-icon {
   flex: none;
   width: 24px;
-  margin-top: 2px;
   color: var(--accent-text);
 }
 .dev-side__text {
@@ -181,12 +184,38 @@ html:not([data-pointer]) :is(.dev-side__row, .dev-side__fold):focus-visible {
   font-weight: 550;
   overflow-wrap: anywhere;
 }
+.dev-side__row--mine > .ac-icon.is-bad {
+  color: var(--danger);
+}
+.dev-side__more {
+  margin: var(--space-2);
+}
+/* On the rail: the ones that wait for me, on their face's corner. */
+.dev-side__mark {
+  position: absolute;
+  right: 6px;
+  bottom: 6px;
+  width: 10px;
+  height: 10px;
+  box-sizing: content-box;
+  border: 2px solid var(--vd-base);
+  border-radius: 50%;
+  background: var(--vd-accent);
+}
+.dev-side__mark.is-bad {
+  background: var(--danger);
+}
 .dev-side__text > small {
+  min-width: 0;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--faint);
+  overflow-wrap: anywhere;
+}
+.dev-side__row:not(.dev-side__row--mine) .dev-side__text > small {
   display: flex;
   flex-wrap: wrap;
   gap: 0 var(--space-2);
-  font-size: 12px;
-  line-height: 16px;
   color: var(--faint);
 }
 .dev-side__text em {
@@ -199,11 +228,15 @@ html:not([data-pointer]) :is(.dev-side__row, .dev-side__fold):focus-visible {
 .dev-side__text em.is-bad {
   color: var(--danger);
 }
+/* One line: whole on the page it opens. */
 .dev-side__text code {
   min-width: 0;
+  max-width: 100%;
   font-family: var(--font-mono);
   font-size: 11px;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 .dev-side__none {
   margin: 0;
@@ -212,6 +245,10 @@ html:not([data-pointer]) :is(.dev-side__row, .dev-side__fold):focus-visible {
   font-size: 14px;
 }
 @media (max-width: 760px) {
+  /* A drawer over the page stands on its own solid ground. */
+  html[data-shape="lab"] .shell .sidebar.lab-side.dev-side {
+    background: var(--vd-base);
+  }
   .dev-side__search,
   .dev-side__fold {
     min-height: 44px;
@@ -236,6 +273,10 @@ html:not([data-pointer]) :is(.dev-side__row, .dev-side__fold):focus-visible {
   padding: 0;
   list-style: none;
 }
+html:not([data-pointer]) .dev-issues__row:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
 .dev-issues__row {
   display: flex;
   align-items: flex-start;
@@ -256,8 +297,6 @@ html:not([data-pointer]) :is(.dev-side__row, .dev-side__fold):focus-visible {
   background: var(--lab-lens-hover-bg);
 }
 .dev-issues__row > .ac-icon {
-  flex: none;
-  margin-top: 2px;
   color: var(--accent-text);
 }
 .dev-issues__row > span {
@@ -277,4 +316,7 @@ html:not([data-pointer]) :is(.dev-side__row, .dev-side__fold):focus-visible {
 .dev-issues__none {
   margin: 0;
   padding: var(--space-4) 0;
+}
+.dev-issues__none > p {
+  margin: 0 0 var(--space-3);
 }

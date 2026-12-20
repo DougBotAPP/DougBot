@@ -265,15 +265,13 @@ export function MissionThreadHeader({ thread, mission: m }: { thread: ThreadInfo
 /** What a mission's menu opens. */
 export type MissionDialog = "share" | "close" | "settings";
 
-/** A mission's "…": pause, resume, stop, share, close and its settings, wherever the mission is the page's subject. */
-export function MissionMenu({ mission: m, onDialog }: { mission: Mission; onDialog: (dialog: MissionDialog) => void }) {
+/** Pauses, resumes or stops a mission and says so, a stop with its way back. */
+export function useMissionControls(m: Mission) {
   const { t } = useTranslation();
   const { org } = useOrg();
   const toast = useToast();
   const control = useMissionControl(org.id);
-  const open = isOpenMission(m);
-  const menu = open && (m.canAct || m.canManage);
-  const act = (action: MissionControl) =>
+  const act = (action: MissionControl): void =>
     control.mutate(
       { missionId: m.id, action },
       {
@@ -288,6 +286,15 @@ export function MissionMenu({ mission: m, onDialog }: { mission: Mission; onDial
         onError: (error) => toast.show(errorText(t, error), "error"),
       },
     );
+  return { act, pending: control.isPending };
+}
+
+/** A mission's "…": pause, resume, stop, share, close and its settings, wherever the mission is the page's subject. */
+export function MissionMenu({ mission: m, onDialog }: { mission: Mission; onDialog: (dialog: MissionDialog) => void }) {
+  const { t } = useTranslation();
+  const { act } = useMissionControls(m);
+  const open = isOpenMission(m);
+  const menu = open && (m.canAct || m.canManage);
   return (
     <Menu
       align="end"
