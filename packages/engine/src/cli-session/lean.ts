@@ -5,6 +5,7 @@ import { memoryReviewSettingsOf } from "../context/memory-review";
 import { houseSkillFiles, skillBodyOf } from "../doug-team/protected";
 import { runsCode } from "../skills";
 import { T3_CODER_HEADING } from "../t3-code/playbook";
+import { WHO_GIVES_WORK_HEADING } from "../who-gives-work";
 import { contextSections } from "./turn-context";
 
 /**
@@ -72,6 +73,8 @@ const exactly = (heading: string) => new RegExp(`^${heading.replace(/[.*+?^${}()
 /** Sections that always stay, in this order of priority: who the agent is and how it works (doug-0068 §12, doug-0098). */
 const FIRST = [
   /^Your (own )?instructions/i,
+  // Anyone may give it work, whatever the instructions say (docs/adr/doug-0215-whoever-asks-is-heard.md).
+  exactly(WHO_GIVES_WORK_HEADING),
   // What the agent is for, a few lines (docs/adr/doug-0162-agent-goal.md).
   /^Your goal$/i,
   /^The house's material$/i,

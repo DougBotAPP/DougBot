@@ -258,8 +258,8 @@ export const ptBRRest = {
       },
       operador: {
         role: "Operador do QG de Tráfego",
-        line: "Executa na conta de anúncios, uma por uma, as ordens aprovadas do MARK, e devolve o resultado exatamente como veio.",
-        hello: "Oi. Eu executo na conta de anúncios as ordens aprovadas, uma por uma.",
+        line: "Executa na conta de anúncios o que o time pede, uma ordem por vez, e devolve o resultado exatamente como veio.",
+        hello: "Oi. Eu executo na conta de anúncios o que você ou o time pedir.",
       },
       pesquisadorGrowth: {
         role: "Pesquisador de Growth do QG de Tráfego",
