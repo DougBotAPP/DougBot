@@ -674,7 +674,7 @@ export function voiceWithSession(
         sdp?: string;
         transports: string[];
       }
-    | { kind: "screen"; sessionId: string; screen: unknown; focusApp?: string }
+    | { kind: "screen"; sessionId: string; screen: unknown; focusApp?: string; localNavigation?: true }
     | { kind: "command"; sessionId: string; requestId: string; focusApp: string; text: string }
     | { kind: "end"; sessionId: string },
 ): Promise<SiteAnswer> {
@@ -689,7 +689,7 @@ export function voiceWithSession(
     request.kind === "command"
       ? { requestId: request.requestId, focusApp: request.focusApp, text: request.text }
       : request.kind === "screen"
-        ? { screen: request.screen, focusApp: request.focusApp }
+        ? { screen: request.screen, focusApp: request.focusApp, localNavigation: request.localNavigation }
         : {};
   return sessionRequest(server, "POST", `${path}/${request.sessionId}/${request.kind}`, JSON.stringify(body));
 }

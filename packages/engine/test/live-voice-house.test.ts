@@ -677,7 +677,7 @@ describe("a house voice session", () => {
       type: "conversation.item.create",
       item: { type: "function_call_output", call_id: "exact", output: expect.stringContaining("unverified") },
     });
-    const short = async (id: string, change?: () => Promise<void>, transcript = "Clique em Aplicar.") => {
+    const short = async (id: string, change?: () => Promise<unknown>, transcript = "Clique em Aplicar.") => {
       m.emit({ type: "input_audio_buffer.speech_started", item_id: id });
       if (change) await change();
       m.emit({
@@ -1181,7 +1181,10 @@ describe("a house voice session", () => {
     relay.message(Buffer.alloc(1920, 8));
     expect(m.sent).toHaveLength(start);
     send("feedback", "click");
-    expect(JSON.stringify(m.sent.slice(start))).toContain("Cliquei.");
+    send("feedback", "hover");
+    expect(m.sent).toHaveLength(start);
+    send("feedback", "failed");
+    expect(JSON.stringify(m.sent.slice(start))).toContain("Não consegui confirmar.");
     m.emit({ type: "response.done", response: { id: "ack", output: [] } });
     const after = m.sent.length;
     send("feedback", "click");

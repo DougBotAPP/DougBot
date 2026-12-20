@@ -298,6 +298,8 @@ export type ControlRequest =
   | { type: "apps.stop"; agentId: string }
   | {
       type: "apps.localVoice";
+      machineId?: string;
+      scopeId?: string;
       session: string;
       operation: "start" | "audio" | "stop";
       pcm?: string;

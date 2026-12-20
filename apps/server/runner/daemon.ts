@@ -2897,7 +2897,19 @@ export class RunnerDaemon implements RequestObserver {
     }
     const session = this.session,
       config = this.config;
-    const agent = this.agents.find((a) => a.id === m.agentId);
+    // Only the main process can supply a server-confirmed seat. Connected
+    // personal runners do not list seats hosted on the workspace computer.
+    const { scopeId, agentId } = m;
+    if (
+      !scopeId ||
+      !agentId ||
+      ![agentId, scopeId].every(
+        (id) => typeof id === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id),
+      )
+    )
+      return idle;
+    const seat = scopeId !== agentId;
+    const agent = seat ? { id: scopeId, handle: "doug" } : this.agents.find((a) => a.id === m.agentId && !a.rightHand);
     if (
       m.operation !== "start" ||
       !agent ||
@@ -2907,6 +2919,8 @@ export class RunnerDaemon implements RequestObserver {
       process.platform !== "linux" ||
       session.apps.wayland ||
       !m.org ||
+      !m.machineId ||
+      config.machineId !== m.machineId ||
       config.orgId !== m.org ||
       config.server !== m.server ||
       !m.app ||
@@ -2923,7 +2937,8 @@ export class RunnerDaemon implements RequestObserver {
       this.controlRevision === revision &&
       this.personalAppsState() === "on" &&
       !this.computerUse.isStopped(agent.id) &&
-      this.agents.some((a) => a.id === agent.id);
+      !this.computerUse.isStopped(agentId) &&
+      (seat || this.agents.some((a) => a.id === agent.id));
     const asr = localRecognizer(path.join(os.homedir(), ".dougbot-runner", "voice"));
     if (!allowed() || !(await asr.ready().catch(() => false)) || !allowed() || pending !== this.localInput) return idle;
     pending?.stream.stop();

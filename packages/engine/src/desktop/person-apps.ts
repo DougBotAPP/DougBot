@@ -9,14 +9,14 @@ import {
   permissionWaitText,
 } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, isNotNull, isNull, or, schema, sql } from "@dougbot/db";
-import { workspaceHomeId } from "../agents";
+import { getAgentCached, workspaceHomeId } from "../agents";
 import { MAX_PAGE_TEXT } from "../browser/tools";
 import { DESKTOP_SCOPE } from "../browser/types";
 import { TtlCache } from "../cache";
 import { callWhenBack, type MachineCaller, MachineRequestError } from "../machine-hub";
 import { REMOVED_COMPUTER_MESSAGE } from "../machines";
 import { RIGHT_HAND } from "../right-hand";
-import { machineScope } from "../right-hand-seats";
+import { machineScope, seatOn } from "../right-hand-seats";
 import { getSandboxSettings, SANDBOX_SCOPE, SandboxUnavailableError } from "../sandbox";
 import { APPROVAL_DETAIL_CHARS } from "../tools/gateway";
 import { canonicalJson, type JsonSchema } from "../tools/json-schema";
@@ -496,6 +496,47 @@ export function actArgs(
     return { command, args: [ref, "--direction", direction, "--amount", String(amount)] };
   }
   return { command, args: [ref] };
+}
+
+/** Resolve a private voice call to the caller's own connected machine before audio starts.
+ * The right hand uses a personal seat here even when it runs on another machine. */
+export async function localPointerScope(
+  db: Database,
+  hub: MachineCaller,
+  orgId: string,
+  agentId: string,
+  person: string,
+) {
+  const keys = await freshGrantedKeys(db, orgId, agentId);
+  if (
+    !isAllowed(accessWithNeeds(keys, { name: "apps_act", scope: DESKTOP_SCOPE, needs: RUN_CODE }).state) ||
+    !(await getSandboxSettings(db, orgId)).enabled
+  )
+    return;
+  const status = await agentPersonAppsStatus(db, hub, orgId, agentId, person);
+  if (!status.available || status.wayland || status.ownerUserId !== person) return;
+  const agent = await getAgentCached(db, orgId, agentId);
+  if (!agent) return;
+  const machineId = status.machineId;
+  if (agent.builtin !== RIGHT_HAND) return { machineId, scopeId: agentId };
+  const target = await hub.status(machineId);
+  if (
+    target?.kind !== "connected" ||
+    target.orgId !== orgId ||
+    target.id !== machineId ||
+    !target.online ||
+    target.paused ||
+    target.mode === "system"
+  )
+    return;
+  const seat = await seatOn(
+    db,
+    agent,
+    person,
+    { id: machineId, orgId, name: target.name, system: false, kind: "connected" },
+    async (id) => hub.agentsChanged?.(id),
+  );
+  if (seat.ok && seat.scope) return { machineId, scopeId: seat.scope.id };
 }
 
 export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource {

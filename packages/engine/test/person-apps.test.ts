@@ -11,15 +11,18 @@ import {
   decideApprovals,
   drainOutbox,
   enableCaches,
+  ensureRightHand,
   getApproval,
   grantScopes,
   indexSource,
   insertContextItem,
+  localPointerScope,
   type MachineCaller,
   MachineOfflineError,
   openPersonAgentDm,
   postPersonMessage,
   SANDBOX_SCOPE,
+  seatOf,
 } from "../src";
 import { createAppGuide } from "../src/desktop/app-guide";
 import { interactivePerson } from "../src/desktop/personal-control";
@@ -1651,4 +1654,23 @@ test("an absent local navigation button cannot be replaced by a model guess", as
   expect(apps.runs().map((r) => r.command)).toEqual(["snapshot"]);
   expect(f.provider.calls).toHaveLength(0);
   expect(await f.db.select().from(schema.approvals)).toHaveLength(0);
+});
+
+test("local Pointer binds the connected machine to the caller's own Doug seat", async () => {
+  const { hub, machineId, s } = await appsSetup({ os: "linux" });
+  const { db, org, owner } = f;
+  expect(await localPointerScope(db, hub, org.id, f.agent.id, owner.id)).toEqual({ machineId, scopeId: f.agent.id });
+  const agentId = await ensureRightHand(db, org.id);
+  if (!agentId) throw new Error("Missing right hand");
+  await db.update(schema.agents).set({ machineId: null }).where(eq(schema.agents.id, agentId));
+  await grantScopes(db, org.id, agentId, [
+    { connectionId: null, scope: DESKTOP_SCOPE },
+    { connectionId: null, scope: SANDBOX_SCOPE },
+  ]);
+  const seat = await seatOf(db, org.id, owner.id);
+  if (!seat) throw new Error("Missing personal seat");
+  expect(await localPointerScope(db, hub, org.id, agentId, owner.id)).toEqual({ machineId, scopeId: seat.id });
+  expect(await localPointerScope(db, hub, org.id, agentId, "not-owner")).toBeUndefined();
+  s.status = { ...s.status, paused: { until: null, timezone: null } };
+  expect(await localPointerScope(db, hub, org.id, agentId, owner.id)).toBeUndefined();
 });

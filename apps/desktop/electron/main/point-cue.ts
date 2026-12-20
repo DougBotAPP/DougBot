@@ -325,11 +325,13 @@ async function present(target?: Destination, action?: "work" | "aim" | "idle") {
     const fits = actual.width >= desired.width && actual.height >= desired.height;
     const mode = action === "idle" ? "aim" : action && !destination ? "edge" : (action ?? "point");
     const duration =
-      live && from ? Math.round(Math.min(50, 16 + Math.hypot(start.x - from.x, start.y - from.y) * 0.03)) : 0;
+      live && from ? Math.round(Math.min(32, 12 + Math.hypot(start.x - from.x, start.y - from.y) * 0.02)) : 0;
     const css = cueStyle(start, display, actual, fits ? frame : undefined, fits && !live ? from : undefined, mode);
+    // Keep the full-screen rim static. Re-centering its masked radial gradient
+    // on every aim repaints the entire display before the arrow can arrive.
     if (live)
       await slot.paint(
-        `${css}html body {animation:none;--travel:${duration}ms} body .rim {animation:none} body .pilot {animation:none}`,
+        `${css}html body {animation:none;--travel:${duration}ms} body .rim {animation:none;will-change:opacity} body .rim::after {display:none} body main {will-change:transform} body .pilot {animation:none}`,
       );
     else await cue.webContents.insertCSS(css);
     if (sequence !== revision) return false;

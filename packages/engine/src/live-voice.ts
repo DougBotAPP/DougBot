@@ -78,6 +78,7 @@ import { RELAY_MUTE, RELAY_UNMUTE, type RelayVoiceClient } from "./live-voice-wa
 import { readableBody, readableWords } from "./message-preview";
 import { MAX_MESSAGE_LENGTH } from "./messages";
 import { can, getMembership, requirePermission } from "./organizations";
+import { pointerFeedback } from "./pointer-feedback";
 import { rightHandId } from "./right-hand";
 import { isTerminal } from "./runs";
 import { cleanScreenRef, type ScreenRef, type ScreenRefInput } from "./screen-ref";
@@ -1639,6 +1640,7 @@ async function activeAgentWatch(deps: LiveVoiceDeps, userId: string, orgId: stri
   if (!watch?.socket || !watch.setScreen) throw new ConflictError("The call is not connected");
   return {
     watch,
+    agentId: row.agentId,
     privateCall: !!row.agentId && channel.kind === "dm" && channel.dmKey === personAgentDmKey(userId, row.agentId),
   };
 }
@@ -1665,7 +1667,7 @@ export async function setLiveSessionScreen(
   input: ScreenRefInput | null,
   focusApp?: string,
 ) {
-  const { watch } = await activeAgentWatch(deps, userId, orgId, id);
+  const { watch, privateCall, agentId } = await activeAgentWatch(deps, userId, orgId, id);
   if (!watch.setScreen || watching.get(id) !== watch) throw new ConflictError("The call is not connected");
   if (focusApp !== undefined && (input !== null || !validVoiceApp(focusApp)))
     throw new ValidationError("Select one application by name without screen text.", "live_voice.invalid_app");
@@ -1675,6 +1677,7 @@ export async function setLiveSessionScreen(
     for (const pin of screen.items ?? []) delete pin.surroundingText;
   }
   watch.setScreen(screen, focusApp);
+  return privateCall && focusApp ? agentId : undefined;
 }
 
 /** The app ended a session: OpenAI is asked to close it, and the server settles it once it says so (or soon after). */
@@ -3495,8 +3498,7 @@ export function openHouseRelay(
   let pinned: string | undefined;
   let desktopListening = false;
   let previousLocalTurn = false;
-  let lastFeedback = -Infinity;
-  let feedbackIndex = 0;
+  const feedback = pointerFeedback(!!setup.language?.startsWith("pt"));
   let clocked = false;
   let pristine = true;
   let firstPin = false;
@@ -3668,6 +3670,7 @@ export function openHouseRelay(
     flushAudio();
     if (pointer && c.type === "session.pointer.local") {
       desktopListening = !!pinned && c.content === pinned && !session.muted();
+      feedback.quiet();
       if (desktopListening) previousLocalTurn = true;
       points?.reset();
       delayed = listening = firstPin = pristine = false;
@@ -3677,33 +3680,14 @@ export function openHouseRelay(
     if (pointer && desktopListening && pinned && !session.muted() && typeof c.content === "string") {
       if (c.type === "session.pointer.talk") {
         call?.localActivity();
+        feedback.quiet();
         session.converse(c.content.slice(0, 500));
         return;
       }
       if (c.type === "session.pointer.feedback") {
         call?.localActivity();
-        const pt = setup.language?.startsWith("pt");
-        const lines = pt
-          ? ["Cliquei. Confere se ficou certo?", "Pronto, cliquei.", "Cliquei. Dá uma olhada."]
-          : ["I clicked it. Does that look right?", "Done, I clicked it."];
-        const line =
-          c.content === "click"
-            ? lines[feedbackIndex % lines.length]
-            : c.content === "hover"
-              ? pt
-                ? "Tá aqui."
-                : "Right here."
-              : c.content === "failed"
-                ? pt
-                  ? "Não consegui confirmar. Pode conferir?"
-                  : "I couldn't confirm it. Could you check?"
-                : undefined;
-        const now = performance.now();
-        if (line && now - lastFeedback >= 8000) {
-          lastFeedback = now;
-          if (c.content === "click") feedbackIndex++;
-          session.converse("", line);
-        }
+        const line = feedback.result(c.content);
+        if (line) session.converse("", line);
         return;
       }
     }

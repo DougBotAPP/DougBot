@@ -557,11 +557,16 @@ export class Runners {
     return (data as { stopped?: unknown } | null)?.stopped === true;
   }
 
-  voiceHome(server: string, org: string) {
+  voiceHome(server: string, org: string, machineId: string) {
     const matches = [...this.map.values()].filter((r) => {
       if (!r.child || !r.asks) return false;
       const config = readConfig(r.dir);
-      return config?.server === server && config.orgId === org && config.personalApps === "on";
+      return (
+        config?.server === server &&
+        config.orgId === org &&
+        config.machineId === machineId &&
+        config.personalApps === "on"
+      );
     });
     return matches.length === 1 ? matches[0]?.asks : undefined;
   }

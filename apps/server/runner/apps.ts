@@ -529,12 +529,24 @@ export class AppControl {
     }
     if (command === "list-apps" || command === "list-windows") return filterOwnEntries(reply, command);
     if (reading) {
+      // Overlap the private refmap read with local recognition. No reference is
+      // published or previewed until the transcript and revision both match.
+      const id = isRecord(reply.data) ? reply.data.snapshot_id : undefined;
+      const paths =
+        req.buttonName instanceof Promise &&
+        this.identities &&
+        command === "snapshot" &&
+        !root &&
+        typeof id === "string" &&
+        /^[a-z0-9]{1,40}$/.test(id)
+          ? readRefPaths(state, id)
+          : undefined;
       const name = req.buttonName instanceof Promise ? await interruptible(req.buttonName, active) : req.buttonName;
       checkActive(active);
       if (req.buttonName instanceof Promise && !name) return invalidReply();
       if (revision !== s.revision)
         throw new RunnerError("not_allowed", "The app was used again during this read. Read it again.");
-      return this.keepSnapshot(s, reply, command, active, state, app, root, req.buttonLookup === true, name);
+      return this.keepSnapshot(s, reply, command, active, state, app, root, req.buttonLookup === true, name, paths);
     }
     if (!isRecord(reply.data) || !this.matchesTarget(reply.data, app)) return invalidReply();
     if (POSITIONAL[command][0] === "ref") {
@@ -682,6 +694,7 @@ export class AppControl {
     root?: string,
     buttonLookup = false,
     buttonName?: string,
+    paths?: ReturnType<typeof readRefPaths>,
   ): Promise<AppsRunReply> {
     const data = reply.data;
     if (!app || !isRecord(data) || typeof data.snapshot_id !== "string" || !/^[a-z0-9]{1,40}$/.test(data.snapshot_id)) {
@@ -752,7 +765,7 @@ export class AppControl {
       let controls = root ? previous?.controls : undefined;
       let windowKey = root ? previous?.windowKey : undefined;
       if (window && command === "snapshot" && !root && this.identities) {
-        const refPaths = await readRefPaths(stateDir, id);
+        const refPaths = await (paths ?? readRefPaths(stateDir, id));
         checkActive(active);
         const candidates = nativeControls(data.tree, refPaths, buttonLookup);
         const selected = aimRef && candidates.find((c) => c.ref === aimRef);

@@ -189,7 +189,15 @@ function yieldPointer(operation: "click" | "point") {
 }
 
 let localCall:
-  | { server: string; org: string; agentId: string; sessionId: string; app?: string; pt: boolean }
+  | {
+      server: string;
+      org: string;
+      agentId: string;
+      sessionId: string;
+      app?: string;
+      binding?: { scopeId: string; machineId: string };
+      pt: boolean;
+    }
   | undefined;
 let localAudio: { id: string; runner: RunnerAsks; sessionId: string } | undefined;
 let localRevision = 0;
@@ -222,6 +230,7 @@ async function localInput(args: Json) {
   if (
     args.operation !== "start" ||
     !call.app ||
+    !call.binding ||
     args.app !== call.app ||
     !isLinux() ||
     isWayland() ||
@@ -230,7 +239,8 @@ async function localInput(args: Json) {
     return null;
   endLocalAudio();
   const version = localRevision;
-  const runner = runners.voiceHome(call.server, call.org);
+  const binding = call.binding;
+  const runner = runners.voiceHome(call.server, call.org, binding.machineId);
   if (!runner) return null;
   const app = call.app;
   const answer = await api().dialog.showMessageBox({
@@ -255,6 +265,7 @@ async function localInput(args: Json) {
     server: call.server,
     org: call.org,
     agentId: call.agentId,
+    ...binding,
     app,
   });
   if (!isRecord(result) || result.active !== true || version !== localRevision || call !== localCall || !isVisible()) {
@@ -931,7 +942,10 @@ async function liveUpdate(args: Json, kind: "screen" | "end") {
   if (localCall?.sessionId === sessionId) {
     endLocalAudio();
     if (kind === "end") localCall = undefined;
-    else localCall.app = undefined;
+    else {
+      localCall.app = undefined;
+      localCall.binding = undefined;
+    }
   }
   const focusApp = kind === "screen" ? str(args.focusApp) : "";
   if (focusApp && (!Array.isArray(args.pins) || args.pins.length || focusApp.length > 64)) throw "bad_pins";
@@ -942,19 +956,36 @@ async function liveUpdate(args: Json, kind: "screen" | "end") {
     discardPointCue();
   }
   const update = kind === "screen" ? ++cueUpdate : cueUpdate;
+  const localNavigation =
+    focusApp &&
+    localCall?.sessionId === sessionId &&
+    isLinux() &&
+    !isWayland() &&
+    existsSync(join(runnerRoot(), "voice", "point.sock"));
   if (kind === "screen") cueSession = sessionId;
   const response = await voiceWithSession(
     str(args.server),
     str(args.orgId),
     kind === "end"
       ? { kind, sessionId }
-      : { kind, sessionId, screen: pointedScreen(args.pins as ScreenHitTarget[]), ...(focusApp ? { focusApp } : {}) },
+      : {
+          kind,
+          sessionId,
+          screen: pointedScreen(args.pins as ScreenHitTarget[]),
+          ...(focusApp ? { focusApp } : {}),
+          ...(localNavigation ? { localNavigation: true as const } : {}),
+        },
   );
   if (response.status < 200 || response.status >= 300) throw `voice_failed_${response.status}`;
-  if (focusApp && JSON.parse(response.body)?.focusApp !== focusApp) throw "focus_not_confirmed";
+  const confirmed = focusApp ? JSON.parse(response.body) : undefined;
+  if (focusApp && confirmed?.focusApp !== focusApp) throw "focus_not_confirmed";
   if (kind === "screen" && sequence === generation && update === cueUpdate && isVisible()) {
-    if (localCall?.sessionId === sessionId && localCall.server === args.server && localCall.org === args.orgId)
+    if (localCall?.sessionId === sessionId && localCall.server === args.server && localCall.org === args.orgId) {
       localCall.app = focusApp;
+      const target = confirmed?.local;
+      if (localNavigation && isRecord(target) && goodId(str(target.machineId)) && goodId(str(target.scopeId)))
+        localCall.binding = { machineId: str(target.machineId), scopeId: str(target.scopeId) };
+    }
     if (focusApp) void startControlCue().catch(() => {});
     else discardPointCue();
   }

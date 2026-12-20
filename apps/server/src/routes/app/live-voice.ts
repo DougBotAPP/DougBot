@@ -12,6 +12,7 @@ import {
   type LiveVoiceDeps,
   leaveLiveRoom,
   liveVoiceView,
+  localPointerScope,
   NotFoundError,
   type PhoneDeps,
   phoneLineView,
@@ -443,22 +444,39 @@ export function liveVoiceRoutes(deps: AppDeps) {
         "Only the caller can replace this context. Send screen pins as untrusted context, or screen null with focusApp to pin only an application name. Send screen null alone to clear both. Surrounding text is discarded. Neither choice authorizes actions.",
       request: {
         params: SessionParams,
-        body: body(z.object({ screen: ScreenRefInput.nullable(), focusApp: z.string().min(1).max(64).optional() })),
+        body: body(
+          z.object({
+            screen: ScreenRefInput.nullable(),
+            focusApp: z.string().min(1).max(64).optional(),
+            localNavigation: z.literal(true).optional(),
+          }),
+        ),
       },
       responses: {
-        200: json(z.object({ ok: z.literal(true), focusApp: z.string().optional() })),
+        200: json(
+          z.object({
+            ok: z.literal(true),
+            focusApp: z.string().optional(),
+            local: z.object({ machineId: z.uuid(), scopeId: z.uuid() }).optional(),
+          }),
+        ),
         ...errors,
         ...tooMany,
       },
     }),
     async (c) => {
       const { orgId, sessionId } = c.req.valid("param");
-      const { screen, focusApp } = c.req.valid("json");
+      const { screen, focusApp, localNavigation } = c.req.valid("json");
       const user = c.get("user");
       if ((screen || focusApp) && !(await allowed(`live-voice-screen:${user.id}`, SCREEN_UPDATES)))
         return apiError(c, 429, "rate_limited", "Too many tries. Wait a minute.");
-      await setLiveSessionScreen(live(), user.id, orgId, sessionId, screen, focusApp);
-      return c.json({ ok: true as const, ...(focusApp ? { focusApp } : {}) }, 200);
+      const agentId = await setLiveSessionScreen(live(), user.id, orgId, sessionId, screen, focusApp);
+      const hub = deps.extras?.sandbox?.machines?.hub;
+      const local =
+        localNavigation && agentId && hub && deps.config.PERSON_APPS_ENABLED
+          ? await localPointerScope(deps.db, hub, orgId, agentId, user.id).catch(() => undefined)
+          : undefined;
+      return c.json({ ok: true as const, ...(focusApp ? { focusApp } : {}), ...(local ? { local } : {}) }, 200);
     },
   );
 

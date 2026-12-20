@@ -212,6 +212,8 @@ describe("floating screen pointer", () => {
     const baseline = calls.length;
     await startControlCue();
     expect(styles.at(-1)).toContain("html body {animation:none");
+    expect(styles.at(-1)).toContain("body .rim::after {display:none}");
+    expect(styles.at(-1)).toContain("body main {will-change:transform}");
     expect(styles.at(-1)).toContain("--cursor:block");
     await Bun.sleep(1550);
     await startControlCue();
