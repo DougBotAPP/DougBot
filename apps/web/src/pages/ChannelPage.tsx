@@ -777,6 +777,8 @@ export interface DmSideControl {
 
 /** Header and empty state of a channel, or of a DM (same layout). */
 export interface ChannelChrome {
+  newTab?: (initial?: string) => Promise<void>;
+  takeInitial?: (id: string) => string | undefined;
   /** A page's own header; a function gets the header search's way into its results and the sidebar (a DM's). */
   header?: ReactNode | ((h: { onSearch: () => void; side: DmSideControl | null; searching: boolean }) => ReactNode);
   emptyText?: string;
@@ -1553,6 +1555,11 @@ function ChannelView({
     },
   });
   const { send, retry } = sendHelpers(post);
+  // A slash command's first message goes through the new channel's composer exactly once.
+  useEffect(() => {
+    const initial = chrome?.takeInitial?.(channel.id);
+    if (initial) send(initial, null);
+  }, [channel.id, chrome?.takeInitial, send]);
   const sendVoice = useSendVoice(org.id, channel.id, {
     me: { id: me.user.id },
     onRefused: (error) =>
@@ -2887,6 +2894,14 @@ function ChannelView({
       }
       case "new":
       case "clear":
+        if (chrome?.newTab) {
+          try {
+            await chrome.newTab(chatCmd.arg ? `${commandPrefix}${chatCmd.arg}` : undefined);
+          } catch (error) {
+            toast.show(errorText(t, error), "error");
+          }
+          return true;
+        }
         startSession.mutate(undefined, {
           onSuccess: () => {
             setSlashCard(null);

@@ -1,8 +1,8 @@
 /*
  * The lab's session tabs in a conversation's header (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26), on
  * production's conversation sessions (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-10): the
- * conversation's sessions as a browser's tabs. Each tab is a chain of sessions (`sessionRootKey`), so going to one
- * reopens its latest session and the tabs keep their order; "+" opens a new one at the end; "×" closes a tab (the one in
+ * conversation's sessions as a browser's tabs. New tabs select a private channel locally. Historical tabs still
+ * reopen their latest stretch (`sessionRootKey`); "+" opens a new one at the end; "×" closes a tab (the one in
  * front gives way to its right neighbour, else its left), nothing is deleted and a closed tab with anything in it is
  * listed under "⌄", which opens it again as a tab. Which tabs are open is kept on this device. A tab's menu (a right
  * click, the menu key) renames it for everyone in the conversation (addendum 2026-12-11), as F2 and a double click do,
@@ -47,10 +47,11 @@ import {
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { RenameField } from "@/components/RenameField";
+import { type DmTabs, tabSessions } from "@/hooks/useDmTabs";
 import { type MenuEntry, openContextMenu } from "@/lib/context-menu";
 import { storedSessionTabs, storeSessionTabs } from "@/lib/session-tabs-store";
 import { useToast } from "@/lib/toast";
-import { useStreamsStructural } from "@/realtime/context";
+import { useChannelRealtime, useStreamsStructural } from "@/realtime/context";
 import { useOrg } from "../org-context";
 
 /** A run at work: an inactive tab it belongs to shows a dot. */
@@ -107,19 +108,25 @@ function scrollTabIntoView(strip: HTMLElement, tabEl: HTMLElement, behavior: Scr
   tabEl.scrollIntoView?.({ block: "nearest", inline: "center", behavior });
 }
 
-export function SessionTabs({ channelId, name }: { channelId: string; name: string }) {
-  // A conversation's tabs are its own: another conversation starts from what it kept.
-  return <SessionTabStrip key={channelId} channelId={channelId} name={name} />;
+function BackgroundTab({ orgId, channelId }: { orgId: string; channelId: string }) {
+  useChannelRealtime(orgId, channelId, true);
+  return null;
 }
 
-function SessionTabStrip({ channelId, name }: { channelId: string; name: string }) {
+type TabProps = { channelId: string; name: string; parallel?: DmTabs };
+export function SessionTabs({ channelId, name, parallel }: TabProps) {
+  // A conversation's tabs are its own: another conversation starts from what it kept.
+  return <SessionTabStrip key={channelId} channelId={channelId} name={name} parallel={parallel} />;
+}
+
+function SessionTabStrip({ channelId, name, parallel }: TabProps) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const api = useApi();
   const toast = useToast();
   const userId = me.user.id;
   const sessions = useSessions(org.id, channelId);
-  const loaded = useMessages(org.id, channelId, true).data;
+  const loaded = useMessages(org.id, parallel?.active ?? channelId, true).data;
   const start = useStartSession(org.id, channelId);
   const reopen = useReopenSession(org.id, channelId);
   const rename = useRenameSession(org.id, channelId);
@@ -128,7 +135,18 @@ function SessionTabStrip({ channelId, name }: { channelId: string; name: string 
   const [kept, setKept] = useState<string[] | null>(() => storedSessionTabs(userId, org.id, channelId));
   // The tab in front being closed: left out while the switch away from it is on its way.
   const [closing, setClosing] = useState<string | null>(null);
-  const list = useMemo(() => sessions.data ?? [], [sessions.data]);
+  const list = useMemo(
+    () => (parallel ? tabSessions(sessions.data ?? [], channelId, parallel) : (sessions.data ?? [])),
+    [sessions.data, parallel, channelId],
+  );
+  const child = (s: ConversationSession) => (s.id && parallel?.entries.some((t) => t.id === s.id) ? s.id : null);
+  const firstPost = loaded?.find((m) => !m.local && !m.threadId && m.author.type === "person");
+  const needsTitle = parallel?.entries.find((t) => t.id === parallel.active)?.used === false && Boolean(firstPost);
+  const activeId = parallel?.active;
+  // biome-ignore lint/correctness/useExhaustiveDependencies: refresh once on the first persisted message.
+  useEffect(() => {
+    if (needsTitle) parallel?.refresh();
+  }, [needsTitle, activeId]);
   const { tabs, closed, openKeys, currentRoot } = useMemo(
     () => resolveSessionTabs({ sessions: list, storedKeys: kept, closing }),
     [list, kept, closing],
@@ -155,15 +173,25 @@ function SessionTabStrip({ channelId, name }: { channelId: string; name: string 
       .sort()
       .join(","),
   );
+  const workingChannels = useStreamsStructural((s) =>
+    Object.values(s.runs)
+      .filter((r) => !r.threadId && AT_WORK.has(r.status))
+      .map((r) => r.channelId)
+      .sort()
+      .join(","),
+  );
   const busyRoots = useMemo(() => {
     const roots = new Set<string>();
+    const legacy = sessions.data ?? [];
+    if (parallel) for (const id of workingChannels.split(",")) if (id) roots.add(id);
     for (const runId of runIds ? runIds.split(",") : []) {
-      const home = sessionOfRun(list, runId);
+      const home = sessionOfRun(legacy, runId) ?? legacy.find((s) => s.current);
+      if (!home && parallel) roots.add(FIRST_SESSION_KEY);
       const full = home && list.find((s) => s.id === home.id && s.startedAt === home.startedAt);
       if (full) roots.add(sessionRootKey(full, list));
     }
     return roots;
-  }, [runIds, list]);
+  }, [runIds, list, sessions.data, parallel, workingChannels]);
 
   // Past the width the tabs scroll sideways: edge fades, scroll arrows, pointer panning, wheel scroll, and menu access.
   const stripRef = useRef<HTMLDivElement>(null);
@@ -323,7 +351,7 @@ function SessionTabStrip({ channelId, name }: { channelId: string; name: string 
   const current = list.find((s) => s.current) ?? null;
   const fresh = sessionFresh(current, loaded);
   // A switch of tab shows at once and goes to the server in order (`useReopenSession`): only a "+" on its way holds.
-  const busy = start.isPending;
+  const busy = start.isPending || parallel?.busy || (parallel && !sessions.data);
   const failed = (e: unknown) => toast.show(errorText(t, e), "error");
   const titleOf = (tab: SessionTab) => {
     const s = tab.session;
@@ -338,9 +366,25 @@ function SessionTabStrip({ channelId, name }: { channelId: string; name: string 
   // A lone tab closes only when it is an empty new one and there is somewhere to go back to.
   const closable = tabs.length > 1 || (tabs.length === 1 && fresh && closed.length > 0);
 
+  const activate = (s: ConversationSession, rollback?: () => void) => {
+    const id = child(s);
+    if (parallel && (id || sessions.data?.some((item) => item.current && item.id === s.id) || !sessions.data?.length)) {
+      parallel.select(id ?? channelId);
+      setClosing(null);
+      return;
+    }
+    reopen.mutate(s.id, {
+      onSuccess: () => parallel?.select(channelId),
+      onError: (e) => {
+        rollback?.();
+        failed(e);
+      },
+      onSettled: () => setClosing(null),
+    });
+  };
   const goTo = (tab: SessionTab) => {
     if (tab.current || !tab.session || busy) return;
-    reopen.mutate(tab.session.id, { onError: failed });
+    activate(tab.session);
   };
   const close = (tab: SessionTab) => {
     if (!closable || busy) return;
@@ -355,16 +399,11 @@ function SessionTabStrip({ channelId, name }: { channelId: string; name: string 
     const before = openKeys;
     keep(nextTab ? rest : openSessionTab(rest, sessionRootKey(target, list)));
     setClosing(tab.rootKey);
-    reopen.mutate(target.id, {
-      onError: (e) => {
-        keep(before);
-        failed(e);
-      },
-      onSettled: () => setClosing(null),
-    });
+    activate(target, () => keep(before));
   };
   // A tab is named once it has a session (a conversation that never had a boundary has none to name).
-  const nameable = (tab: SessionTab) => Boolean(tab.session && api.sessions?.rename);
+  const nameable = (tab: SessionTab) =>
+    Boolean(tab.session && api.sessions?.rename && (!parallel || tab.session.id || sessions.data?.length));
   const named = (tab: SessionTab, typed: string | null) => {
     setRenaming(null);
     const s = tab.session;
@@ -372,7 +411,9 @@ function SessionTabStrip({ channelId, name }: { channelId: string; name: string 
     const next = typed.replace(/\s+/g, " ").trim();
     // Unchanged: nothing to ask. Blank gives a named tab back its first line.
     if (next === (sessionTitle(s)?.trim() ?? "") && (next !== "" || !s.name)) return;
-    rename.mutate({ sessionId: s.id, title: next }, { onError: failed });
+    const id = child(s);
+    if (id && parallel) void parallel.rename(id, next).catch(failed);
+    else rename.mutate({ sessionId: s.id, title: next }, { onError: failed });
   };
   const menuOf = (tab: SessionTab): MenuEntry[] => [
     ...(nameable(tab)
@@ -405,13 +446,15 @@ function SessionTabStrip({ channelId, name }: { channelId: string; name: string 
     if (entries.length) openContextMenu(x, y, entries, undefined, opener);
   };
   const newTab = () =>
-    start.mutate(undefined, {
-      onSuccess: ({ session }) => {
-        if (session) keep(openSessionTab(openKeys, sessionRootKey(session, [session])));
-        document.querySelector<HTMLTextAreaElement>(".ac-composer textarea")?.focus();
-      },
-      onError: failed,
-    });
+    parallel
+      ? void parallel.create().catch(failed)
+      : start.mutate(undefined, {
+          onSuccess: ({ session }) => {
+            if (session) keep(openSessionTab(openKeys, sessionRootKey(session, [session])));
+            document.querySelector<HTMLTextAreaElement>(".ac-composer textarea")?.focus();
+          },
+          onError: failed,
+        });
   const onStripKey = (e: KeyboardEvent<HTMLDivElement>) => {
     if (!["ArrowLeft", "ArrowRight", "Home", "End"].includes(e.key)) return;
     const el = stripRef.current;
@@ -436,6 +479,10 @@ function SessionTabStrip({ channelId, name }: { channelId: string; name: string 
 
   return (
     <div className="lab-sessions" data-overflowing={overflowing || undefined}>
+      {parallel &&
+        [...new Set(tabs.map((tab) => (tab.session && child(tab.session)) || channelId))]
+          .filter((id) => id !== parallel.active)
+          .map((id) => <BackgroundTab key={id} orgId={org.id} channelId={id} />)}
       {overflowing && (
         <button
           type="button"
@@ -627,7 +674,7 @@ function SessionTabStrip({ channelId, name }: { channelId: string; name: string 
               description={formatShortDate(i18n.language, s.startedAt)}
               onSelect={() => {
                 keep(openSessionTab(openKeys, sessionRootKey(s, list)));
-                reopen.mutate(s.id, { onError: failed });
+                activate(s);
               }}
             >
               {listTitle(s)}

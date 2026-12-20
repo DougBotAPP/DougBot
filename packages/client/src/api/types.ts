@@ -4624,6 +4624,15 @@ export interface MemoryUpdate {
   canDecide?: boolean;
 }
 
+/** One independent conversation in an agent’s tab strip. Its id is the channel address. */
+export interface DmTab {
+  id: string;
+  startedAt: string;
+  name: string | null;
+  title: string | null;
+  used: boolean;
+}
+
 /** Who a direct message is with. */
 export type DmTarget = { agentId: string } | { userId: string };
 
