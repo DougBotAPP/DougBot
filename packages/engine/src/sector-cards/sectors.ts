@@ -370,6 +370,7 @@ async function review(q: SectorInput): Promise<SectorCard | null> {
 
 /** Portal: approved posts nobody scheduled yet, and the changes clients asked for. */
 async function portal(q: SectorInput): Promise<SectorCard | null> {
+  // Resolved per workspace by `cards.ts` (`portalOf`, ADR doug-0214).
   if (!q.portal) return null;
   const [toSchedule, items] = await Promise.all([portalToSchedule(q.portal), q.portal.items()]);
   const adjusting = items.filter((i) => portalColumnOf(i) === "adjusting");

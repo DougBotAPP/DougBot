@@ -1,13 +1,18 @@
+import { useMe } from "@dougbot/client";
+import { centralWorkspaces, showsDougCentralEntry } from "@dougbot/client/lib/doug-central-view";
+import type { Href } from "expo-router";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, ScrollView, StyleSheet, useWindowDimensions, View } from "react-native";
 import { CORES_BOTS } from "@/brand/tokens";
 import { useOrg } from "@/providers/org";
 import { Count, SheetScreen, Text, useTheme } from "@/ui";
+import { DougLogo } from "@/ui/DougLogo";
 import { GlassMenu, GlassMenuRow } from "@/ui/GlassMenu";
 import { glassLook } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { useSimpleMode } from "@/ui/simple-mode";
+import { CENTRAL_PATH } from "../doug-central/logic";
 import { goBack } from "../shared/parts";
 import { useOpenWorkspaceRow, useWorkspacesAcross, WorkspaceMark } from "./WorkspacesPages";
 import { switcherRows } from "./workspaces-logic";
@@ -24,6 +29,7 @@ export function WorkspacesSheet() {
   const { groups } = useWorkspacesAcross();
   const open = useOpenWorkspaceRow();
   const { orgId } = useOrg();
+  const me = useMe().data;
   const { height } = useWindowDimensions();
   const rows = switcherRows(groups, orgId);
   const cap = Math.round(height * 0.62);
@@ -41,6 +47,24 @@ export function WorkspacesSheet() {
         </Text>
         <Text variant="eyebrow">{String(rows.length)}</Text>
       </View>
+      {me && showsDougCentralEntry(me) ? (
+        // Doug Central first, above the workspaces it gathers (docs/adr/doug-0212-doug-central.md, addendum of the
+        // phone): every workspace's Doug in one screen.
+        <GlassMenu>
+          <GlassMenuRow
+            key="central"
+            leading={<DougLogo size={38} />}
+            label={t("dougCentral.title")}
+            strong
+            sub={t("dougCentral.yourDougs", { count: centralWorkspaces(me).length })}
+            trailing={null}
+            onPress={() => {
+              goBack();
+              router.push(CENTRAL_PATH as Href);
+            }}
+          />
+        </GlassMenu>
+      ) : null}
       <List long={rows.length * ROW > cap} cap={cap}>
         <GlassMenu>
           {rows.map((r) => (

@@ -73,6 +73,7 @@ import { deliveryApprovalRoutes } from "./routes/app/delivery-approvals";
 import { desktopRoutes } from "./routes/app/desktop";
 import { deviceWaitRoutes } from "./routes/app/device-waits";
 import { dmRoutes } from "./routes/app/dms";
+import { dougCentralRoutes } from "./routes/app/doug-central";
 import { feedbackRoutes, registerFeedbackFiles, registerFeedbackInbox } from "./routes/app/feedback";
 import { fixedIpRoutes } from "./routes/app/fixed-ip";
 import { gifKeyRoutes } from "./routes/app/gif-key";
@@ -428,6 +429,7 @@ export function createApp(options: AppOptions) {
     mountApp(walletRoutes(deps));
     mountApp(fixedIpRoutes(deps));
     mountApp(instinctRoutes(deps));
+    mountApp(dougCentralRoutes(deps));
     mountApp(xRepliesRoutes(deps));
     mountApp(agentMailRoutes(deps));
     mountApp(commonInstructionsRoutes(deps));

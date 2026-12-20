@@ -19089,6 +19089,16 @@
       "serviceUnavailable": "Layanan kredit tidak menjawab saat ini. Coba lagi sebentar lagi.",
       "unknownService": "Itu bukan layanan yang dibayar dompet."
     },
+    "dougCentral": {
+      "notMember": "Kamu sudah tidak ada di ruang kerja ini.",
+      "noDoug": "Ruang kerja ini sedang tidak punya Doug.",
+      "adjustNeedsReason": "Sebutkan apa yang perlu diubah agar agen bisa menyesuaikannya.",
+      "adjustProposal": "Untuk mengubah usulan, serahkan ke Doug.",
+      "portalNotDecided": "Klien meminta perubahan ini di Portal. Jawab di sana atau serahkan ke Doug.",
+      "decisionNotFound": "Keputusan ini sudah tidak menunggumu. Mungkin sudah diputuskan.",
+      "audioUnavailable": "Fitur membaca dengan suara tidak tersedia di sini. Baca teksnya saja.",
+      "audioRateLimited": "Terlalu banyak rekaman untuk saat ini. Baca teksnya atau coba lagi nanti."
+    },
     "media": {
       "off": "GIF dan stiker dinonaktifkan di ruang kerja ini.",
       "notFound": "GIF itu sudah tidak tersedia. Pilih yang lain.",
@@ -29392,6 +29402,219 @@
       "hint_reply": "Terkirim hanya jika mereka belum membalas saat itu",
       "hint_file": "Terkirim hanya jika mereka belum mengirim file saat itu",
       "cancelled": "Batal sendiri: mereka sudah membalas"
+    }
+  },
+  "dougCentral": {
+    "title": "Doug Central",
+    "yourDougs_other": "Doug kamu · {{count}} ruang kerja",
+    "dougFallback": "Doug",
+    "open": "Buka Doug Central",
+    "back": "Kembali ke Doug Central",
+    "loading": "Mengumpulkan Doug kamu",
+    "loadFailed": "Ruang kerja kamu tidak bisa dibaca sekarang.",
+    "retry": "Coba lagi",
+    "notOnServer": "Doug Central belum tersedia di sini. Minta orang yang memasangnya untuk memperbarui.",
+    "pending_other": "{{count}} keputusan menunggu",
+    "working_other": "{{count}} tugas sedang berjalan",
+    "switcher": {
+      "label": "Beralih antara Doug Central dan ruang kerja kamu",
+      "enter": "Masuk ke ruang kerja",
+      "note": "Agen dan tugas berulang tetap bekerja saat kamu berpindah ruang kerja.",
+      "elsewhere": "Akun lain",
+      "signedOut": "Sudah keluar",
+      "offline": "Tidak terjangkau"
+    },
+    "listen": {
+      "button": "Dengarkan ronda",
+      "chapters_other": "{{count}} bab",
+      "title": "Ronda",
+      "subtitle": "Yang ingin disampaikan tiap Doug",
+      "play": "Putar",
+      "pause": "Jeda",
+      "progress": "Kemajuan ronda",
+      "readInstead": "Suara tidak tersedia di sini, jadi inilah yang akan dikatakan tiap Doug.",
+      "loading": "Menyiapkan ronda",
+      "failed": "Ronda tidak bisa disiapkan. Coba lagi sebentar lagi.",
+      "audioFailed": "Audio bab ini tidak termuat. Baca di bawah.",
+      "goTo": "Ke Doug ini",
+      "empty": "Belum ada yang perlu diceritakan.",
+      "unavailable": "Ruang kerja ini tidak bisa dibaca sekarang."
+    },
+    "roster": {
+      "label": "Doug kamu",
+      "enter": "Buka ruang kerja {{workspace}}",
+      "talk": "Bicara dengan Doug di {{workspace}}",
+      "color": "Ganti warna",
+      "colorTitle": "Warna Doug",
+      "colorDefault": "Warna bawaan",
+      "colorFailed": "Warna tidak bisa diganti. Coba lagi.",
+      "colors": {
+        "green": "Hijau",
+        "pink": "Merah muda",
+        "orange": "Oranye",
+        "violet": "Ungu",
+        "cyan": "Sian",
+        "blue": "Biru",
+        "yellow": "Kuning",
+        "white": "Putih"
+      },
+      "pulse": {
+        "decisions_other": "{{count}} keputusan untukmu",
+        "working_other": "Mengerjakan {{count}} tugas",
+        "dougWorking": "Sedang bekerja",
+        "unread_other": "{{count}} pesan belum dibaca",
+        "idle": "Semua tenang",
+        "unavailable": "Tidak bisa dibaca sekarang",
+        "suspended": "Ditangguhkan",
+        "deleting": "Sedang dihapus",
+        "hold": "Agen dijeda",
+        "noDoug": "Belum ada Doug di sini"
+      }
+    },
+    "triage": {
+      "label": "Yang butuh kamu",
+      "tabs": {
+        "decisions": "Keputusan",
+        "inProgress": "Berjalan",
+        "done": "Selesai"
+      },
+      "select": "Pilih",
+      "cancelSelect": "Batal",
+      "selected_other": "{{count}} dipilih",
+      "selectAll": "Pilih semua",
+      "delegateSelected": "Serahkan ke para Doug",
+      "queue": "Berikutnya",
+      "keys": "Gunakan tombol panah untuk berpindah antarkeputusan",
+      "previous": "Keputusan sebelumnya",
+      "next": "Keputusan berikutnya",
+      "kinds": {
+        "approval": "Persetujuan",
+        "proposal": "Perubahan yang diusulkan",
+        "portal": "Permintaan klien"
+      },
+      "due": {
+        "overdue": "Terlambat",
+        "byTime": "Sebelum {{time}}",
+        "byDate": "Sebelum {{date}}"
+      },
+      "sensitive": "Tindakan sensitif",
+      "outside": "Ditulis oleh orang di luar tim",
+      "review": "Baca drafnya sebelum memutuskan",
+      "from": "Dari {{agent}}",
+      "openPlace": {
+        "conversation": "Buka percakapan",
+        "proposals": "Buka usulan",
+        "portal": "Buka di Portal"
+      },
+      "approve": "Setujui",
+      "adjust": "Minta perubahan",
+      "delegate": "Serahkan ke Doug",
+      "refuse": "Tolak",
+      "more": "Tindakan lain",
+      "done": {
+        "approve": "Disetujui",
+        "adjust": "Dikembalikan dengan perubahanmu",
+        "delegate": "Diserahkan ke Doug",
+        "refuse": "Ditolak"
+      },
+      "failed": "Tidak bisa dilakukan. Coba lagi.",
+      "empty": {
+        "title": "Semuanya sudah beres.",
+        "body": "Para Doug akan memberi tahu saat ada keputusan. Sementara itu mereka tetap bekerja.",
+        "follow_other": "Ikuti {{count}} tugas",
+        "history": "Lihat yang sudah selesai"
+      },
+      "unavailable_other": "{{count}} ruang kerja tidak bisa dibaca sekarang. Keputusannya muncul begitu ruang kerja itu menjawab.",
+      "activity": {
+        "emptyInProgress": "Tidak ada yang berjalan sekarang.",
+        "emptyDone": "Belum ada yang selesai hari ini.",
+        "hidden_other": "{{count}} tugas lagi yang tidak bisa kamu lihat",
+        "open": "Buka",
+        "routine": "Tugas berulang",
+        "background": "Di latar belakang",
+        "betweenAgents": "Antaragen",
+        "unnamed": "Tugas tanpa nama"
+      }
+    },
+    "confirm": {
+      "cancel": "Batal",
+      "approveTitle": "Setujui tindakan ini?",
+      "approveBody": "Tindakan ini sensitif. Setelah kamu setujui, agen menjalankannya di {{workspace}}.",
+      "approveReview": "Agen mengirim draf apa adanya. Baca sebelum menyetujui.",
+      "approveConfirm": "Setujui",
+      "adjustTitle": "Minta perubahan",
+      "adjustLabel": "Apa yang perlu diubah?",
+      "adjustPlaceholder": "Tulis apa yang perlu diubah dengan kata-katamu sendiri",
+      "adjustSend": "Kirim ke agen",
+      "delegateTitle": "Serahkan ke Doug",
+      "delegateLabel": "Instruksi untuk Doug (opsional)",
+      "delegatePlaceholder": "Misalnya: cek angkanya sebelum menjawab",
+      "delegateNote": "Menyerahkan tidak menyetujui apa pun yang sensitif. Doug akan bertanya lagi sebelum ada yang dikirim.",
+      "delegateSend": "Serahkan",
+      "delegateEach_other": "{{count}} keputusan",
+      "refuseTitle": "Tolak ini?",
+      "refuseLabel": "Kenapa? (opsional)",
+      "refuseConfirm": "Tolak"
+    },
+    "composer": {
+      "placeholder": "Tulis ke Doug kamu",
+      "placeholderOne": "Tulis ke Doug di {{workspace}}",
+      "label": "Pesan untuk para Doug",
+      "routeLabel": "Siapa yang menerima",
+      "auto": "Otomatis",
+      "autoHint": "Doug Central menyarankan siapa yang menerima. Kamu konfirmasi sebelum dikirim.",
+      "several": "Beberapa Doug",
+      "severalCount_other": "{{count}} Doug",
+      "all": "Semua Doug",
+      "send": "Kirim",
+      "confirmTitle": "Kirim ke Doug ini?",
+      "suggested": "Saran Doug Central",
+      "noSuggestion": "Tidak ada Doug yang menonjol untuk pesan ini. Pilih siapa yang menerima.",
+      "isolation": "Setiap Doug hanya menerima pesan yang dikirim kepadanya.",
+      "confirmSend_other": "Kirim ke {{count}} Doug",
+      "pickOne": "Pilih setidaknya satu Doug.",
+      "tooMany": "Kirim ke paling banyak {{count}} Doug sekaligus.",
+      "cantTalk": "Tidak bisa menerima pesan sekarang",
+      "reasons": {
+        "name": "Kamu menyebut ruang kerjanya",
+        "agent": "Kamu menyebut salah satu agennya",
+        "decision": "Ada keputusan tentang ini",
+        "all": "Kamu meminta semuanya"
+      },
+      "results": {
+        "title": "Jawaban para Doug",
+        "isolation": "Setiap Doug hanya menerima pesannya sendiri.",
+        "sent": "Terkirim",
+        "failed": "Tidak terkirim",
+        "openChat": "Buka percakapan",
+        "close": "Tutup"
+      },
+      "voice": "Suara langsung",
+      "voicePick": "Pilih satu Doug untuk bicara langsung.",
+      "voiceUnavailable": "Suara langsung belum diatur untuk ruang kerja ini. Tulis saja, atau nyalakan di pengaturan ruang kerja."
+    },
+    "chat": {
+      "openWorkspace": "Buka ruang kerja",
+      "back": "Kembali",
+      "switchTo": "Bicara dengan Doug di {{workspace}}",
+      "empty": "Belum ada pesan dengan Doug ini. Sapa dulu.",
+      "noDm": "Percakapan dengan Doug ini belum siap. Buka ruang kerja untuk memulainya.",
+      "cantTalk": "Kamu tidak bisa menulis ke Doug ini sekarang.",
+      "loadFailed": "Percakapan ini tidak bisa dimuat. Coba lagi sebentar lagi.",
+      "you": "Kamu",
+      "sendFailed": "Tidak terkirim. Coba lagi."
+    },
+    "offer": {
+      "title": "Semua Doug kamu di satu tempat",
+      "body_other": "Kamu ada di {{count}} ruang kerja. Doug Central mengumpulkan Doug dari tiap ruang kerja agar kamu bisa memutuskan dan menyerahkan tanpa berpindah.",
+      "privacy": "Setiap ruang kerja tetap terpisah. Tidak ada yang berpindah dari satu ke yang lain.",
+      "enable": "Nyalakan Doug Central",
+      "notNow": "Nanti saja",
+      "close": "Tutup",
+      "failed": "Tidak bisa disimpan. Coba lagi."
+    },
+    "start": {
+      "hint": "Dibuka dengan Doug dari tiap ruang kerja sekaligus"
     }
   }
 }

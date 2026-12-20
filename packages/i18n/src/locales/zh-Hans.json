@@ -19082,6 +19082,16 @@
       "serviceUnavailable": "积分服务现在没有响应。请稍后再试。",
       "unknownService": "这不是钱包支付的服务。"
     },
+    "dougCentral": {
+      "notMember": "你已不在这个工作区中。",
+      "noDoug": "这个工作区现在没有 Doug。",
+      "adjustNeedsReason": "请说明要改什么，让智能体来调整。",
+      "adjustProposal": "要修改提案，请交给 Doug。",
+      "portalNotDecided": "客户在门户中提出了这项修改。请在那里回复，或交给 Doug。",
+      "decisionNotFound": "这项决定已不再等待你。它可能已经做出了。",
+      "audioUnavailable": "这里无法朗读。请阅读文字。",
+      "audioRateLimited": "目前录音太多。请阅读文字或稍后再试。"
+    },
     "media": {
       "off": "此工作区已关闭 GIF 和贴纸。",
       "notFound": "那个 GIF 已不可用，请换一个。",
@@ -29454,6 +29464,219 @@
       "hint_reply": "只有对方到时仍未回复才发送",
       "hint_file": "只有对方到时仍未发送文件才发送",
       "cancelled": "已自动取消：对方已经回复"
+    }
+  },
+  "dougCentral": {
+    "title": "Doug Central",
+    "yourDougs_other": "你的 Doug · {{count}} 个工作区",
+    "dougFallback": "Doug",
+    "open": "打开 Doug Central",
+    "back": "返回 Doug Central",
+    "loading": "正在召集你的 Doug",
+    "loadFailed": "暂时无法读取你的工作区。",
+    "retry": "重试",
+    "notOnServer": "这里暂时还不能使用 Doug Central。请让安装它的人更新。",
+    "pending_other": "{{count}} 项决定在等待",
+    "working_other": "{{count}} 个任务进行中",
+    "switcher": {
+      "label": "在 Doug Central 和你的工作区之间切换",
+      "enter": "进入一个工作区",
+      "note": "切换工作区时，智能体和重复任务会继续工作。",
+      "elsewhere": "其他账号",
+      "signedOut": "已退出登录",
+      "offline": "无法连接"
+    },
+    "listen": {
+      "button": "收听巡查",
+      "chapters_other": "{{count}} 个章节",
+      "title": "巡查",
+      "subtitle": "每个 Doug 要告诉你的事",
+      "play": "播放",
+      "pause": "暂停",
+      "progress": "巡查进度",
+      "readInstead": "这里无法使用语音，以下是每个 Doug 要说的内容。",
+      "loading": "正在准备巡查",
+      "failed": "无法准备巡查。请稍后重试。",
+      "audioFailed": "这个章节的音频没有加载。请阅读下面的文字。",
+      "goTo": "前往这个 Doug",
+      "empty": "暂时没有要说的。",
+      "unavailable": "暂时无法读取这个工作区。"
+    },
+    "roster": {
+      "label": "你的 Doug",
+      "enter": "打开工作区 {{workspace}}",
+      "talk": "和 {{workspace}} 的 Doug 交谈",
+      "color": "更改颜色",
+      "colorTitle": "Doug 的颜色",
+      "colorDefault": "默认颜色",
+      "colorFailed": "无法更改颜色。请重试。",
+      "colors": {
+        "green": "绿色",
+        "pink": "粉色",
+        "orange": "橙色",
+        "violet": "紫色",
+        "cyan": "青色",
+        "blue": "蓝色",
+        "yellow": "黄色",
+        "white": "白色"
+      },
+      "pulse": {
+        "decisions_other": "{{count}} 项待你决定",
+        "working_other": "正在处理 {{count}} 个任务",
+        "dougWorking": "正在工作",
+        "unread_other": "{{count}} 条未读消息",
+        "idle": "一切平静",
+        "unavailable": "暂时无法读取",
+        "suspended": "已停用",
+        "deleting": "正在删除",
+        "hold": "智能体已暂停",
+        "noDoug": "这里还没有 Doug"
+      }
+    },
+    "triage": {
+      "label": "需要你处理的事",
+      "tabs": {
+        "decisions": "决定",
+        "inProgress": "进行中",
+        "done": "已完成"
+      },
+      "select": "选择",
+      "cancelSelect": "取消",
+      "selected_other": "已选择 {{count}} 项",
+      "selectAll": "全选",
+      "delegateSelected": "交给各个 Doug",
+      "queue": "接下来",
+      "keys": "使用方向键在决定之间切换",
+      "previous": "上一项决定",
+      "next": "下一项决定",
+      "kinds": {
+        "approval": "批准",
+        "proposal": "提议的修改",
+        "portal": "客户请求"
+      },
+      "due": {
+        "overdue": "已逾期",
+        "byTime": "{{time}} 前",
+        "byDate": "{{date}} 前"
+      },
+      "sensitive": "敏感操作",
+      "outside": "由团队外的人撰写",
+      "review": "决定前先阅读草稿",
+      "from": "来自 {{agent}}",
+      "openPlace": {
+        "conversation": "打开对话",
+        "proposals": "打开提案",
+        "portal": "在门户中打开"
+      },
+      "approve": "批准",
+      "adjust": "要求修改",
+      "delegate": "交给 Doug",
+      "refuse": "拒绝",
+      "more": "更多操作",
+      "done": {
+        "approve": "已批准",
+        "adjust": "已附上你的修改退回",
+        "delegate": "已交给 Doug",
+        "refuse": "已拒绝"
+      },
+      "failed": "无法完成。请重试。",
+      "empty": {
+        "title": "你已处理完所有事项。",
+        "body": "有需要决定的事时，Doug 会通知你。在此期间，它们会继续工作。",
+        "follow_other": "查看 {{count}} 个任务",
+        "history": "查看已完成的事"
+      },
+      "unavailable_other": "暂时无法读取 {{count}} 个工作区。它们一回应，相关决定就会出现。",
+      "activity": {
+        "emptyInProgress": "目前没有进行中的事。",
+        "emptyDone": "今天还没有完成的事。",
+        "hidden_other": "还有 {{count}} 个你看不到的任务",
+        "open": "打开",
+        "routine": "重复任务",
+        "background": "在后台",
+        "betweenAgents": "智能体之间",
+        "unnamed": "未命名任务"
+      }
+    },
+    "confirm": {
+      "cancel": "取消",
+      "approveTitle": "批准此操作？",
+      "approveBody": "此操作较为敏感。批准后，智能体会在 {{workspace}} 中执行。",
+      "approveReview": "智能体会按原样发送草稿。批准前请先阅读。",
+      "approveConfirm": "批准",
+      "adjustTitle": "要求修改",
+      "adjustLabel": "需要修改什么？",
+      "adjustPlaceholder": "用你自己的话说明要改什么",
+      "adjustSend": "发送给智能体",
+      "delegateTitle": "交给 Doug",
+      "delegateLabel": "给 Doug 的说明（可选）",
+      "delegatePlaceholder": "例如：回复前先核对数字",
+      "delegateNote": "交给 Doug 不会批准任何敏感操作。发送任何内容前，Doug 会再次询问你。",
+      "delegateSend": "委派",
+      "delegateEach_other": "{{count}} 项决定",
+      "refuseTitle": "拒绝这一项？",
+      "refuseLabel": "原因（可选）",
+      "refuseConfirm": "拒绝"
+    },
+    "composer": {
+      "placeholder": "给你的 Doug 们写消息",
+      "placeholderOne": "给 {{workspace}} 的 Doug 写消息",
+      "label": "发给 Doug 的消息",
+      "routeLabel": "接收者",
+      "auto": "自动",
+      "autoHint": "Doug Central 会建议由谁接收。发送前由你确认。",
+      "several": "多个 Doug",
+      "severalCount_other": "{{count}} 个 Doug",
+      "all": "所有 Doug",
+      "send": "发送",
+      "confirmTitle": "发送给这些 Doug？",
+      "suggested": "Doug Central 建议",
+      "noSuggestion": "没有特别适合这条消息的 Doug。请选择接收者。",
+      "isolation": "每个 Doug 只会收到发给它的消息。",
+      "confirmSend_other": "发送给 {{count}} 个 Doug",
+      "pickOne": "请至少选择一个 Doug。",
+      "tooMany": "一次最多发送给 {{count}} 个 Doug。",
+      "cantTalk": "目前无法接收消息",
+      "reasons": {
+        "name": "你提到了它的工作区",
+        "agent": "你提到了它的一个智能体",
+        "decision": "它有与此相关的决定",
+        "all": "你要求发给所有人"
+      },
+      "results": {
+        "title": "各个 Doug 的回复",
+        "isolation": "每个 Doug 只收到了自己的消息。",
+        "sent": "已送达",
+        "failed": "未发送",
+        "openChat": "打开对话",
+        "close": "关闭"
+      },
+      "voice": "实时语音",
+      "voicePick": "选择一个 Doug 进行实时对话。",
+      "voiceUnavailable": "这个工作区还没有设置实时语音。请改用文字，或在工作区设置中开启。"
+    },
+    "chat": {
+      "openWorkspace": "打开工作区",
+      "back": "返回",
+      "switchTo": "和 {{workspace}} 的 Doug 交谈",
+      "empty": "还没有和这个 Doug 的消息。打个招呼吧。",
+      "noDm": "和这个 Doug 的对话还没准备好。打开工作区来开始。",
+      "cantTalk": "你现在无法给这个 Doug 写消息。",
+      "loadFailed": "无法加载这个对话。请稍后重试。",
+      "you": "你",
+      "sendFailed": "未发送。请重试。"
+    },
+    "offer": {
+      "title": "所有 Doug 集中在一处",
+      "body_other": "你加入了 {{count}} 个工作区。Doug Central 把每个工作区的 Doug 集中起来，让你无需切换就能决定和委派。",
+      "privacy": "每个工作区保持独立。一个工作区的内容不会进入另一个。",
+      "enable": "开启 Doug Central",
+      "notNow": "以后再说",
+      "close": "关闭",
+      "failed": "无法保存。请重试。"
+    },
+    "start": {
+      "hint": "打开时集中显示每个工作区的 Doug"
     }
   }
 }

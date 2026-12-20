@@ -7,6 +7,7 @@ import { seesAgentDetails } from "./audience";
 import { BRAIN_NAMES, isComputerBrain } from "./brains/types";
 import { listChannels } from "./channels";
 import type { WorkspaceComputer } from "./context";
+import { DOUG_CENTRAL_PROMPT, dougCentralPrefsOf } from "./doug-central-prefs";
 import { DOUG_RIGHT_HAND, dougAgent } from "./doug-team";
 import { brandMissing } from "./doug-team/brand";
 import { withMissingSkills } from "./doug-team/protected";
@@ -199,7 +200,7 @@ export async function rightHandPrompt(
   const { orgId, agent, personId } = input;
   const membership = await getMembership(db, personId, orgId);
   const [person, team, people, channels, budgets, apps, workspace, computers, self, personal] = await Promise.all([
-    db.select({ name: users.name }).from(users).where(eq(users.id, personId)),
+    db.select({ name: users.name, dougCentral: users.dougCentral }).from(users).where(eq(users.id, personId)),
     db
       .select()
       .from(agents)
@@ -514,6 +515,8 @@ export async function rightHandPrompt(
     ...laneBlocks,
     rightHandTools(input.computer ?? "none"),
     input.inDm ? ownComputersLine(own) : "",
+    // Someone who runs their workspaces from Doug Central (docs/adr/doug-0212-doug-central.md): how to answer them here.
+    input.inDm && dougCentralPrefsOf(person[0]?.dougCentral).enabled ? DOUG_CENTRAL_PROMPT : "",
     input.inDm
       ? "# Where you are\nYour private conversation with this person: answer every message. Nobody else reads it."
       : "# Where you are\nA channel others read, where you were called by name or the message came to you as one of its members: answer briefly, and pass when it is another agent's job. Never paste budgets or other agents' apps here, and offer to set things up in your DM with this person.",
