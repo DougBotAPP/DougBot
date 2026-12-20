@@ -1,5 +1,5 @@
 import { createHash } from "node:crypto";
-import type { ApprovalPortal, PortalCard, PortalList, PubSub, VideoCopies } from "@dougbot/adapters";
+import type { ApprovalPortal, PortalCard, PortalList, PortalProvider, PubSub, VideoCopies } from "@dougbot/adapters";
 import { and, desc, eq, gte, isNull, ne, or, schema, sql } from "@dougbot/db";
 import { sheetPlain, sheetTag } from "@dougbot/ui/blocks/card-sheet";
 import {
@@ -26,9 +26,9 @@ import {
 import { PORTAL_SEND_FILES, personPortalReader, portalAuthorOf, sendForApproval } from "./approval-portal";
 import { portalClientNaming } from "./approval-portal-clients";
 import { withoutFinance } from "./approval-portal-private";
+import { portalOf } from "./approval-portal-source";
 import {
   type PortalTaskDeps,
-  portalHere,
   portalTaskRefs,
   startPortalAgent,
   syncPortalTaskForItem,
@@ -283,8 +283,8 @@ export interface BlockPipelineExecuteResult {
 export interface ContentPipelineDeps extends ArtifactDeps {
   pubsub: PubSub;
   judge?: Judge;
-  /** The whole portal: what a person reads of it is narrowed here, by their role (ADR 9001 §21). */
-  portal?: ApprovalPortal | null;
+  /** The workspaces' portals, whole: what a person reads of it is narrowed here, by their role (ADR 9001 §21). */
+  portal?: PortalProvider | null;
   log?: PortalTaskDeps["log"];
   now?: () => Date;
   /** Smaller copies of long videos sent to the client's approval, as the portal's own send makes them. */
@@ -691,7 +691,7 @@ async function loadContext(
     producers: [],
     portalActive: false,
     portal: null,
-    rawPortal: deps.portal ?? null,
+    rawPortal: null,
     clients: [],
     listsByClient: {},
     cards: [],
@@ -735,9 +735,10 @@ async function loadContext(
   }));
   base.producers = [...base.eligibleAgents.map(agentToProducer), ...personProducers];
 
-  base.portalActive = Boolean(deps.portal && (await portalHere(deps.db, orgId)));
-  if (base.portalActive && deps.portal) {
-    const portal = can(membership, "administrator") ? deps.portal : withoutFinance(deps.portal);
+  base.rawPortal = await portalOf(deps.db, deps.portal, orgId);
+  base.portalActive = Boolean(base.rawPortal);
+  if (base.rawPortal) {
+    const portal = can(membership, "administrator") ? base.rawPortal : withoutFinance(base.rawPortal);
     base.portal = portal;
     await loadPortal(deps, orgId, base, portal).catch((error) => {
       // The portal not answering leaves the panel with what doesn't need it: a hand-off still works.
@@ -1739,7 +1740,7 @@ export async function executeBlockPipeline(
   const { action } = input;
   if (action === "none" || action === "revise") throw new ValidationError("Nothing to do for this step");
   if (isPortalAction(action)) {
-    if (!deps.portal || !(await portalHere(deps.db, orgId)) || !ctx.portal) {
+    if (!ctx.portal) {
       throw new NotFoundError("Approval portal is not available in this workspace", "portal.off");
     }
     if (!ctx.canAssignWork) throw new ForbiddenError("You need permission to assign work in Gestão");

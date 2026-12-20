@@ -133,6 +133,12 @@
     "resume": "Ajanları sürdür",
     "stopUse": "{{agent}} için bu bilgisayarın kullanımını durdur",
     "anAgent": "bir ajan",
+    "computerUse": {
+      "title": "{{agent}} bu bilgisayarı kullanıyor",
+      "screen": "Ekranda",
+      "browser": "Tarayıcıda",
+      "stopped": "{{agent}} bu bilgisayarı kullanmayı bıraktı"
+    },
     "apps": {
       "title": "{{agent}}, {{app}} uygulamasını kullanıyor",
       "detail": "Fare ve klavye sizde kalır",
@@ -192,13 +198,7 @@
     "quitTitle": "DougBot'ten çıkılsın mı?",
     "quitBody": "Uygulama kapalıyken ajanlar bu {{device}} üzerinde çalışamaz. Zaten çalışanlar biter ve uygulamayı yeniden açtığınızda sonucu gönderir.",
     "quitHereBody": "DougBot bu {{device}} üzerinde durur: uygulamayı yeniden açana kadar ne burada, ne telefonunuzda ne de ekip arkadaşlarınızın cihazlarında kimse onu kullanamaz.",
-    "quitConfirm": "Çık",
-    "computerUse": {
-      "title": "{{agent}} bu bilgisayarı kullanıyor",
-      "screen": "Ekranda",
-      "browser": "Tarayıcıda",
-      "stopped": "{{agent}} bu bilgisayarı kullanmayı bıraktı"
-    }
+    "quitConfirm": "Çık"
   },
   "first": {
     "addTitle": "Çalışma alanı ekle",
@@ -207,6 +207,9 @@
   },
   "start": {
     "browser": "Google kaydını tarayıcıda tamamla",
+    "openHere": "DougBot’u yalnızca bu cihazda aç ({{device}})",
+    "openPublic": "DougBot’u aç ve mydoug.app üzerinde yayınla",
+    "options": "Erişim ve gizlilik",
     "google": "Google ile kaydol ve mydoug.app’te yayımla",
     "local": "Yerel hesap kullan",
     "publish": "Google ile oturum açmadan önce DougBot, HTTPS trafiğini yöneten Cloudflare üzerinden internete açılır.",
@@ -290,17 +293,21 @@
     "emailNeeded": "E-postanızı yazın, ör. ana@example.com.",
     "reach": "Telefonunuzdan ve ekip arkadaşlarınızdan erişin",
     "reachText": "Bağlantı yöntemini seçip erişimi açın. Adresi değiştirmek için önce erişimi kapatın.",
+    "managed": "Her yerden · DougBot alan adı",
+    "managedText": "Tailscale veya kendi alan adınız gerekmez. Bağlantı, HTTPS işlemlerini yürüten Cloudflare üzerinden geçer.",
+    "privateNetwork": "Yalnızca kendi Tailscale ağımda",
+    "privateNetworkText": "Bağlantı cihazlarınız arasında kalır. Her cihazda Tailscale gerekir.",
     "reachOff": "Tailscale bağlı değil.",
     "reachOffTerminal": "Tailscale bağlı değil. Terminalden bağlayın:",
     "reachTray": "Tailscale bağlı değil. Saatin yanındaki simgesinden bağlayın.",
     "reachMissing": "Ücretsiz olan Tailscale gerekiyor.",
     "reachChecking": "Tailscale'in bağlı olup olmadığı kontrol ediliyor…",
     "reachStage": {
+      "tunnel": "DougBot HTTPS adresi kontrol ediliyor…",
       "sharing": "Tailscale'den paylaşması isteniyor…",
       "approve": "Tailscale, ağınızda HTTPS'nin açılmasını istiyor. Onun sayfasından açın: gerisi kendiliğinden devam eder.",
       "restarting": "DougBot yeni adresinde yeniden başlatılıyor…",
-      "signingIn": "Yeni adreste yeniden giriş yapılıyor…",
-      "tunnel": "DougBot HTTPS adresi kontrol ediliyor…"
+      "signingIn": "Yeni adreste yeniden giriş yapılıyor…"
     },
     "approveOpen": "Tailscale sayfasını aç",
     "approveStop": "Beklemeyi bırak",
@@ -332,17 +339,17 @@
       "retry": "Tercihler'de tekrar dene"
     },
     "reason": {
+      "unavailable": "DougBot adresi yanıt vermedi. Bağlantınızı kontrol edip tekrar deneyin.",
+      "capacity": "Şu anda kullanılabilir DougBot adresi yok. Daha sonra tekrar deneyin.",
+      "suspended": "DougBot bu adresi askıya aldı. Destek ekibiyle iletişime geçin.",
+      "owner_required": "Erişimi açmadan önce bu bilgisayarda sunucu sahibinin hesabını oluşturun.",
       "https": "Tailscale ağınızda HTTPS kapalı",
       "serve": "Bu {{device}} üzerindeki Tailscale paylaşım yapamıyor",
       "operator": "Tailscale önce sizin izninizi istiyor",
       "stopped": "adresi beklemeyi bıraktınız",
       "start": "DougBot yeni adresinde yeniden yanıt vermedi",
       "notConnected": "Tailscale bu {{device}} üzerinde bağlı değil",
-      "back": "Cihazlarınızdan erişim kapatıldıktan sonra DougBot bu {{device}} üzerinde yeniden yanıt vermedi.",
-      "unavailable": "DougBot adresi yanıt vermedi. Bağlantınızı kontrol edip tekrar deneyin.",
-      "capacity": "Şu anda kullanılabilir DougBot adresi yok. Daha sonra tekrar deneyin.",
-      "suspended": "DougBot bu adresi askıya aldı. Destek ekibiyle iletişime geçin.",
-      "owner_required": "Erişimi açmadan önce bu bilgisayarda sunucu sahibinin hesabını oluşturun."
+      "back": "Cihazlarınızdan erişim kapatıldıktan sonra DougBot bu {{device}} üzerinde yeniden yanıt vermedi."
     },
     "serveFix": "Tailscale'i tailscale.com adresinden yükleyin.",
     "connectTray": "Saatin yanındaki simgesinden bağlayın.",
@@ -360,11 +367,7 @@
     "notRunningText": "Terminalden kuruldu, konumu {{path}}. Başlatmak için bunu terminalde çalıştırın, sonra tekrar deneyin:",
     "running": "DougBot bu {{device}} üzerinde zaten çalışıyor",
     "runningText": "Onu bu uygulama çalıştırıyor. Giriş yapmak için açın.",
-    "openIt": "Aç",
-    "managed": "Her yerden · DougBot alan adı",
-    "managedText": "Tailscale veya kendi alan adınız gerekmez. Bağlantı, HTTPS işlemlerini yürüten Cloudflare üzerinden geçer.",
-    "privateNetwork": "Yalnızca kendi Tailscale ağımda",
-    "privateNetworkText": "Bağlantı cihazlarınız arasında kalır. Her cihazda Tailscale gerekir."
+    "openIt": "Aç"
   },
   "link": {
     "question": "Bu workspace uygulamada açılsın mı?",
@@ -392,6 +395,7 @@
     "ownHere": "Sunucunuz · bu {{device}} üzerinde",
     "hereOnly": "Burada çalışıyor · yalnızca bu {{device}} üzerinde",
     "hereTailnet": "Burada çalışıyor · Tailscale ağınızda",
+    "hereManaged": "Burada çalışıyor · DougBot alan adı",
     "open": "Aç",
     "openNow": "Şu an açık",
     "openNewWindow": "Yeni pencerede aç",
@@ -413,8 +417,7 @@
     "signedOutDone": "{{host}} sunucusundan çıkış yaptın",
     "removeFromApp": "Bu uygulamadan kaldır",
     "newsOne": "1 yeni bildirim",
-    "newsMany": "{{n}} yeni bildirim",
-    "hereManaged": "Burada çalışıyor · DougBot alan adı"
+    "newsMany": "{{n}} yeni bildirim"
   },
   "server": {
     "title": "Bu {{device}} üzerindeki DougBot",
@@ -426,6 +429,8 @@
     "restarting": "Yeniden başlıyor",
     "onlyHere": "Çalışıyor · yalnızca bu {{device}} üzerinde",
     "onTailnet": "Çalışıyor · Tailscale ağınızda",
+    "fromAnywhere": "Çalışıyor · her yerden erişilebilir",
+    "tunnelDown": "Çalışıyor · DougBot adresi kullanılamıyor",
     "tailnetDown": "Çalışıyor · Tailscale bu {{device}} üzerinde bağlı değil",
     "address": "Adres",
     "data": "Veriler",
@@ -505,7 +510,7 @@
     "restoreUnreadable": "O yedek açılamıyor. Diğerini dene.",
     "erase": "Sil ve baştan başla…",
     "eraseTitle": "DougBot bu {{device}} üzerinde silinsin mi?",
-    "eraseBody": "Çalışma alanları, onları kullanan herkes için her cihazda kaybolur. Verileri {{path}} konumuna taşınır ve orada kalır. Ajanlarının bu {{device}} üzerinde tuttukları, örneğin tarayıcıları ve oturum açmaları, silinir. Ajanların ~/agentes içindeki dosyaları senindir ve oldukları yerde kalır. Sonra onu yeni bir sahiple yeniden kurarsın.",
+    "eraseBody": "Çalışma alanları, onları kullanan herkes için her cihazda kaybolur. Verileri {{path}} konumuna taşınır ve orada kalır. Ajanlarının bu {{device}} üzerinde tuttukları, örneğin tarayıcıları ve oturum açmaları, silinir. Ajanların ~/dougbot içindeki dosyaları senindir ve oldukları yerde kalır. Sonra onu yeni bir sahiple yeniden kurarsın.",
     "eraseConfirm": "Sil",
     "erased": "Silindi. Eski verileri {{path}} konumunda.",
     "eraseMoveFailed": "Veriler taşınamadı, bu yüzden hiçbir şey silinmedi ve veriler {{path}} konumunda duruyor. Yeniden başlatana kadar durdurulmuş kalır.",
@@ -524,9 +529,7 @@
     "keepAwake": "Hizmet verirken uyumaz",
     "keepAwakeText": "DougBot burada çalıştığı sürece bu {{device}} uyanık kalır. Uyanık kalması için DougBot'i başlat.",
     "keepOn": "Tamam",
-    "keepOff": "Henüz değil",
-    "fromAnywhere": "Çalışıyor · her yerden erişilebilir",
-    "tunnelDown": "Çalışıyor · DougBot adresi kullanılamıyor"
+    "keepOff": "Henüz değil"
   },
   "moveToApps": {
     "title": "DougBot Uygulamalar’a taşınsın mı?",
@@ -1082,5 +1085,70 @@
     "bringAllToFront": "Tümünü öne getir",
     "help": "Yardım",
     "downloaded": "İndirme tamamlandı"
+  },
+  "pointer": {
+    "pin": {
+      "remove": "Kaldır {{number}}: {{what}}"
+    },
+    "sendFailed": "Gönderilemedi. Tekrar dene.",
+    "openFailed": "DougBot açılamadı.",
+    "working": "{{name}} çalışıyor…",
+    "notchUnavailable": "Notch kullanılamıyor.",
+    "followUp": "Sormaya devam et…",
+    "askItems": "Bu {{n}} öğe hakkında…",
+    "askThis": "Bunun hakkında sor…",
+    "write": "Mesaj yaz…",
+    "addSelection": "Seçim ekle",
+    "point": "Ekranda göster",
+    "stopAndTranscribe": "Durdur ve yazıya dök",
+    "dictate": "Dikte et",
+    "switchAgent": "Ajanı değiştir: {{name}}",
+    "findAgent": "Ajan bul",
+    "findAgentHint": "Ad veya çalışma alanı",
+    "agents": "Ajanlar",
+    "noAgents": "Ajan bulunamadı",
+    "movePanel": "Paneli taşı",
+    "toNotch": "Notch’ta devam et",
+    "openInApp": "DougBot’ta aç",
+    "close": "Kapat",
+    "signIn": "Bir DougBot çalışma alanına giriş yap.",
+    "tooLong": "En fazla 4.000 karakter kullan.",
+    "retry": "Tekrar dene",
+    "cancelDictation": "Dikteyi iptal et",
+    "listening": "Dinliyor…",
+    "startingMic": "Mikrofon açılıyor…",
+    "transcribing": "Yazıya dökülüyor…",
+    "message": "Mesaj",
+    "send": "Gönder",
+    "quick": {
+      "summarize": "Özetle",
+      "explain": "Açıkla",
+      "changed": "Ne değişti?",
+      "reply": "Yanıt taslağı",
+      "compare": "Karşılaştır",
+      "summarizeAll": "Hepsini özetle",
+      "crossCheck": "Çapraz kontrol"
+    },
+    "screen": "Ekran",
+    "area": "Seçili alan",
+    "ask": "Sor",
+    "undo": "Geri al",
+    "clickOrDrag": "Tıkla veya sürükle",
+    "add": "Ekle",
+    "agent": "Ajan",
+    "copyFailed": "Kopyalanamadı. Metni seçip elle kopyala.",
+    "taskTitle": "Konuşmadan görev",
+    "taskFailed": "Görev oluşturulamadı. Tekrar dene.",
+    "paste": "Uygulamaya yapıştır",
+    "task": "Görev #{{number}}",
+    "createTask": "Görev oluştur",
+    "copy": "Kopyala",
+    "copied": "Kopyalandı",
+    "conversation": "Konuşma",
+    "thinking": "Düşünüyor…",
+    "toEnd": "Sona git",
+    "unheard": "Sesini duyamadım. Tekrar dikte et.",
+    "transcribeFailed": "Yazıya dökülemedi. Tekrar dene.",
+    "micDenied": "Dikte etmek için mikrofon erişimine izin ver."
   }
 }

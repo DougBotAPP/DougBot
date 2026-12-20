@@ -129,6 +129,45 @@ const openDm = async (state: FakeState) => {
 const teamCard = () => screen().getByRole("group", { name: "Propõe um time" });
 
 describe("answers to tap", () => {
+  test("the owner's first task takes one tap without competing with setup questions", async () => {
+    const state = lodiDm(true);
+    const question = state.messages.find((m) => m.id === "m-question");
+    if (!question) throw new Error("Missing DM");
+    question.meta = {
+      bodyCode: "first_task_ask",
+      replyChips: {
+        choices: ["Criar uma campanha", "Escrever uma resposta a um cliente", "Pesquisar meus concorrentes"],
+        multiple: false,
+        step: 1,
+        of: 1,
+      },
+    };
+    state.aiStatus = { any: true, agents: [{ agentId: LODI_ID, state: "ready" }] };
+    await openDm(state);
+    expect(document.body.textContent).toContain("O que vamos fazer primeiro?");
+    expect(document.querySelector(".setup-cl")).toBeNull();
+    expect(calls(state, "chat.post")).toHaveLength(0);
+    await click(button("Criar uma campanha"));
+    expect(calls(state, "chat.post").map((c) => (c.args[2] as { body: string }).body)).toEqual(["Criar uma campanha"]);
+    expect(screen().queryByRole("button", { name: "Pesquisar meus concorrentes" })).toBeNull();
+  });
+
+  test("without AI the first task keeps Connect in reach without auto-sending anything", async () => {
+    const state = lodiDm(true);
+    const question = state.messages.find((m) => m.id === "m-question");
+    if (!question) throw new Error("Missing DM");
+    question.meta = {
+      bodyCode: "first_task_ask",
+      replyChips: { choices: ["Criar uma campanha"], multiple: false, step: 1, of: 1 },
+    };
+    state.aiStatus = { any: false, agents: [{ agentId: LODI_ID, state: "no_ai" }] };
+    await openDm(state);
+    expect(screen().getByText("Conectar uma IA para o time")).toBeTruthy();
+    expect(document.querySelector(".setup-cl")).toBeNull();
+    expect(calls(state, "chat.post")).toHaveLength(0);
+    expect(button("Criar uma campanha")).toBeTruthy();
+  });
+
   test("several picked go as one message, in the order listed; Pergunta 2 de 3", async () => {
     const state = lodiDm(true);
     await openDm(state);

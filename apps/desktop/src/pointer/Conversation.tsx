@@ -1,6 +1,7 @@
 import { Button, codeAndBold, Icon, SwapLabel } from "@dougbot/ui";
 import { parseMarkdown, plainLine } from "@dougbot/ui/markdown";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
+import { useTranslation } from "react-i18next";
 import { useHost } from "../app";
 import type { PointerCreateTaskResult, PointerMessage, ScreenHitTarget } from "../host/types";
 import { prefersReducedMotion } from "../notch/spring-motion";
@@ -52,7 +53,6 @@ export function Activity({ voice = false }: { voice?: boolean }) {
 }
 
 interface Actions {
-  pt: boolean;
   server: string;
   orgId: string;
   agentId: string;
@@ -63,7 +63,6 @@ interface Actions {
 function ReplyActions({
   message,
   context,
-  pt,
   server,
   orgId,
   agentId,
@@ -73,6 +72,7 @@ function ReplyActions({
   message: PointerMessage;
   context: ScreenHitTarget[];
 }) {
+  const { t } = useTranslation();
   const host = useHost();
   const [copied, setCopied] = useState(false);
   const [creating, setCreating] = useState(false);
@@ -92,11 +92,7 @@ function ReplyActions({
       } else await navigator.clipboard.writeText(message.body);
       setCopied(true);
     } catch {
-      onError(
-        pt
-          ? "Não foi possível copiar. Selecione o texto e copie manualmente."
-          : "Couldn’t copy. Select the text and copy it manually.",
-      );
+      onError(t("desktop.pointer.copyFailed"));
     }
   };
 
@@ -105,7 +101,7 @@ function ReplyActions({
     if (creating) return;
     onError(null);
     setCreating(true);
-    const subject = plainLine(message.body, 110) || (pt ? "Tarefa da conversa" : "Task from conversation");
+    const subject = plainLine(message.body, 110) || t("desktop.pointer.taskTitle");
     const lines = context.map(
       (item, index) =>
         `- ${context.length > 1 ? `#${index + 1} ` : ""}**${item.app}**${item.label ? `: ${item.label}` : ""}`,
@@ -121,7 +117,7 @@ function ReplyActions({
         }),
       );
     } catch {
-      onError(pt ? "Não foi possível criar a tarefa. Tente de novo." : "Couldn’t create the task. Try again.");
+      onError(t("desktop.pointer.taskFailed"));
     } finally {
       setCreating(false);
     }
@@ -130,7 +126,7 @@ function ReplyActions({
   return (
     <div className="pt-actions">
       <Button variant="ghost" size="sm" icon="reply" onClick={() => void copy(true)}>
-        {pt ? "Colar no app" : "Paste in app"}
+        {t("desktop.pointer.paste")}
       </Button>
       <Button
         variant="ghost"
@@ -139,14 +135,14 @@ function ReplyActions({
         loading={creating}
         onClick={() => void createTask()}
       >
-        {task ? `${pt ? "Tarefa" : "Task"} #${task.number}` : pt ? "Criar tarefa" : "Create task"}
+        {task ? t("desktop.pointer.task", { number: task.number }) : t("desktop.pointer.createTask")}
       </Button>
       <Button variant="ghost" size="sm" onClick={() => void copy(false)}>
         <SwapLabel
           icon="copy"
           altIcon="check"
-          label={pt ? "Copiar" : "Copy"}
-          alt={pt ? "Copiado" : "Copied"}
+          label={t("desktop.pointer.copy")}
+          alt={t("desktop.pointer.copied")}
           showAlt={copied}
         />
       </Button>
@@ -176,7 +172,7 @@ export function Conversation({
   const last = messages.at(-1);
   const latest = last && (turns.get(last.id)?.key ?? last.id);
   const mine = last?.authorType === "person";
-  const { pt } = actions;
+  const { t } = useTranslation();
   const previous = useRef<string>(undefined);
   useLayoutEffect(() => {
     const list = stream.current;
@@ -194,7 +190,7 @@ export function Conversation({
       <div
         className="pt-messages"
         role="log"
-        aria-label={pt ? "Conversa" : "Conversation"}
+        aria-label={t("desktop.pointer.conversation")}
         ref={stream}
         onScroll={(event) => {
           const list = event.currentTarget;
@@ -232,7 +228,7 @@ export function Conversation({
         {working && (
           <div role="status" className="pt-working">
             <Activity />
-            <span key={status}>{status || (pt ? "Analisando…" : "Thinking…")}</span>
+            <span key={status}>{status || t("desktop.pointer.thinking")}</span>
           </div>
         )}
       </div>
@@ -241,7 +237,7 @@ export function Conversation({
           size="sm"
           className="pt-jump"
           icon="arrowDown"
-          aria-label={pt ? "Ir ao fim" : "Jump to latest"}
+          aria-label={t("desktop.pointer.toEnd")}
           onClick={() =>
             stream.current?.scrollTo({
               top: stream.current.scrollHeight,

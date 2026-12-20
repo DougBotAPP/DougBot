@@ -1,5 +1,5 @@
 /**
- * The server here's folder (`~/.dougbot`), as `agentes-server` keeps it, and everything the app does to it that
+ * The server here's folder (`~/.dougbot`), as `dougbot-server` keeps it, and everything the app does to it that
  * needs no running process: its settings (`.env`), its secrets, the copies of the server the app carries (one per
  * app version, the previous one kept so an update that doesn't start goes back), backups, and the erase's order.
  */
@@ -37,7 +37,7 @@ export const NIGHTLY_HOUR = "030000";
 /** The folder's data, as a backup holds it: database, files, settings. */
 export const DATA_PARTS = ["db", "files", ".env"] as const;
 
-/** A data folder, laid out as `agentes-server` keeps it, plus the files only the app writes there. */
+/** A data folder, laid out as `dougbot-server` keeps it, plus the files only the app writes there. */
 export class Folder {
   constructor(readonly path: string) {}
   env = () => join(this.path, ".env");
@@ -434,10 +434,11 @@ export function updateFromAfter(
 
 /** A backup's name: `dougbot-<YYYY-MM-DD-HHMMSS>.tar.gz`. */
 export const BACKUP_PREFIX = "dougbot-";
-/** What app versions before December 2026 named them (docs/adr/doug-0206-own-folders.md): still listed, restored and pruned. */
+/** What app versions before December 2026 named them (docs/adr/doug-0206-own-folders.md): still listed and restorable. */
 const LEGACY_BACKUP_PREFIX = "agentes-";
 const isBackupName = (name: string): boolean =>
-  (name.startsWith(BACKUP_PREFIX) || name.startsWith(LEGACY_BACKUP_PREFIX)) && name.endsWith(".tar.gz");
+  (name.startsWith(BACKUP_PREFIX) || name.startsWith(LEGACY_BACKUP_PREFIX)) &&
+  /^\d{4}-\d{2}-\d{2}-\d{6}\.tar\.gz$/.test(name.slice(name.indexOf("-") + 1));
 
 /** When a backup was made, from its name (`YYYY-MM-DD-HHMMSS`); null for a name that isn't a backup's. */
 export const backupStamp = (name: string): string | null =>
@@ -455,6 +456,11 @@ export function backupFiles(dir: string): Array<{ at: number; path: string }> {
     .filter((name) => isBackupName(name) && isFile(join(dir, name)))
     .map((name) => ({ at: modified(join(dir, name)), path: join(dir, name) }))
     .sort((a, b) => b.at - a.at);
+}
+
+export function pruneBackups(dir: string): void {
+  const own = backupFiles(dir).filter((file) => basename(file.path).startsWith(BACKUP_PREFIX));
+  for (const old of own.slice(KEEP_BACKUPS)) rmSync(old.path, { force: true });
 }
 
 const pad = (n: number, width = 2): string => String(n).padStart(width, "0");

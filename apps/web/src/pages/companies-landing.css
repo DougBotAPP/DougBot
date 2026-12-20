@@ -146,8 +146,7 @@ html:not([data-pointer]) .lp-lang:focus-within {
 .lp-brand,
 .lp-lang,
 .lp-kicker,
-.lp-command button,
-.lp .lp-note {
+.lp-command button {
   display: inline-flex;
   align-items: center;
   justify-content: center;
@@ -545,11 +544,6 @@ html:not([data-pointer]) .lp-lang:focus-within {
 .lp-actions .ac-btn {
   margin: 4px;
 }
-.lp .lp-note {
-  margin: 14px auto 0;
-  font-size: 15px;
-  color: var(--lp-muted);
-}
 #lp-dialog {
   position: relative;
   max-width: 470px;
@@ -855,13 +849,6 @@ html:not([data-pointer]) .lp-lang:focus-within {
   .lp-pitch .ac-btn:not(.ac-btn--primary) {
     flex: 1;
     padding: 6px 4px;
-  }
-  .lp .lp-note {
-    font-size: 12px;
-    margin-top: 12px;
-  }
-  .lp-note .ac-icon {
-    align-self: flex-start;
   }
   .lp h2 {
     font-size: 34px;

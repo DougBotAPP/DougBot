@@ -14,8 +14,8 @@ import { toScheduleRows } from "./schedule";
 import { type PortalWords, portalWords } from "./words";
 
 /**
- * Whether the server's approval portal is this workspace's (ADR 9001 §18), as the web's sidebar decides it: the
- * server has one and the workspace didn't turn it off. Off, the Portal tab says so instead of a board.
+ * Whether the workspace has a portal (docs/adr/doug-0214-every-workspace-has-gestao.md), as the web's sidebar decides
+ * it. Without one the tab says so instead of a board.
  */
 export function usePortalOn(): boolean {
   const { org } = useOrg();

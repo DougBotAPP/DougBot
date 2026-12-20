@@ -93,6 +93,7 @@ import {
   onceRule,
   presetOf,
   type RulePreset,
+  routineZone,
   ruleSentence,
   runLabel,
   toApiRule,
@@ -545,12 +546,15 @@ function Form({ routine, initialAgentId }: { routine: Routine | undefined; initi
         { type: "update", id: routine.id, patch },
         {
           onSuccess: (saved) => {
-            const next = (saved as Routine | undefined)?.nextRunAt;
+            const now = saved as Routine | undefined;
+            const next = now?.nextRunAt;
             successHaptic();
             toast({
               ...toastParts(
                 next
-                  ? t("routines.form.saved", { next: t("routines.next", { when: nextLabel(i18n.language, next) }) })
+                  ? t("routines.form.saved", {
+                      next: t("routines.next", { when: nextLabel(i18n.language, next, routineZone(now.trigger)) }),
+                    })
                   : t("routines.form.savedNoNext"),
               ),
               agentId: d.agentId,

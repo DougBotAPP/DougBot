@@ -20,11 +20,16 @@ describe("the docs say their language on the document", () => {
     await renderApp("/docs/install-on-a-server", { api: createFakeApi(seedState({ me: null })) });
     await settle(6);
     expect(document.documentElement.lang).toBe("pt-BR");
+    expect(document.body.textContent).toContain("endereço HTTPS público");
+    expect(document.body.textContent).toContain("https://dougbot.app/install/vps | sh");
+    expect(document.body.textContent).toContain("https://dougbot.app/install | sh");
     fireEvent.click(screen().getByRole("combobox", { name: "Idioma" }));
     fireEvent.click(await screen().findByRole("option", { name: "English" }));
     await settle(6);
     expect(screen().getByRole("heading", { level: 1 }).textContent).toBe("Install DougBot on a server");
     expect(document.documentElement.lang).toBe("en");
+    expect(document.body.textContent).toContain("public HTTPS address");
+    expect(document.body.textContent).toContain("https://dougbot.app/install/vps/en | sh");
     cleanup();
     expect(document.documentElement.lang).not.toBe("en");
   });

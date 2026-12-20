@@ -166,13 +166,9 @@ export function hostOrgHomes(home = runnerHome()): string[] {
   });
 }
 
-/**
- * The folder the agents' own folders go under when none is given: `~/dougbot`, or `~/agentes` on a computer that
- * already has it, so agents connected before the rename keep their folders (docs/adr/doug-0044-dougbot-official-repo.md).
- */
+/** New workspaces only. Pairing and host mode keep the workspace recorded in each existing config. */
 export function defaultWorkBase(home: string = os.homedir()): string {
-  const before = path.join(home, "agentes");
-  return existsSync(before) ? before : path.join(home, "dougbot");
+  return path.join(home, "dougbot");
 }
 
 /** Expands a leading `~` and makes the path absolute. */

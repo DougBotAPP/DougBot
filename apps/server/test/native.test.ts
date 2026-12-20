@@ -26,7 +26,7 @@ import {
 import { memoryUpgrade } from "./memory-upgrade";
 
 /**
- * `agentes-server` as people run it: a real process on a folder of its own, its database built in.
+ * `dougbot-server` as people run it: a real process on a folder of its own, its database built in.
  * Each start migrates the folder on PGlite, so the steps share one folder and run in order.
  */
 
@@ -36,7 +36,7 @@ let data = "";
 let port = 0;
 let url = "";
 beforeAll(() => {
-  root = mkdtempSync(join(os.tmpdir(), "agentes-native-"));
+  root = mkdtempSync(join(os.tmpdir(), "dougbot-native-"));
   data = join(root, "data");
   port = freePort();
   url = `http://127.0.0.1:${port}`;
@@ -101,7 +101,7 @@ async function getWithHost(host: string, path = "/api/health", accept = "*/*") {
   return { status: Number(text.split(" ")[1]), location: /^location: (.*)$/im.exec(text)?.[1]?.trim() ?? null };
 }
 
-/** `agentes-server <args> --data <dir>` to its end. */
+/** `dougbot-server <args> --data <dir>` to its end. */
 async function command(args: string[], dir = data, env: Record<string, string> = {}) {
   const child = Bun.spawn([process.execPath, NATIVE, ...args, "--data", dir], {
     env: { ...process.env, ...env },
@@ -293,6 +293,11 @@ test("telemetry prints the next usage report, sends nothing, and waits while the
 }, 120_000);
 
 test("as a service it isn't started again after an exit that retrying can't fix", () => {
+  const service = serviceDefinition("/home/ana/.dougbot", "systemd");
+  expect(service.unit).toBe("dougbot-server");
+  expect(service.label).toBe("app.dougbot.server");
+  expect(service.program[0]).toEndWith("/bin/dougbot-server");
+  expect(service.args).toEqual(["--data", "/home/ana/.dougbot"]);
   // systemd skips the codes; launchd starts again after anything but 0, so the server exits 0 under it.
   expect(systemdUnitText(serviceDefinition("/home/ana/.dougbot", "systemd"), "default.target")).toContain(
     "RestartPreventExitStatus=0 4 6",
@@ -327,6 +332,39 @@ test("version names what it runs", async () => {
   expect(await child.exited).toBe(0);
   expect(out).toMatchObject({ pgMajor: PG_MAJOR, pglite: PGLITE_VERSION });
 });
+
+test("the native default leaves a foreign installation alone and reopens older DougBot data in place", async () => {
+  const home = join(root, "home");
+  const legacy = join(home, ".agentes");
+  const current = join(home, ".dougbot");
+  mkdirSync(legacy, { recursive: true });
+  const settings = "# agentes.chat on this computer\nAGENTES_SECRET=x\n";
+  writeFileSync(join(legacy, ".env"), settings);
+  writeFileSync(join(legacy, "owner-key"), "other");
+  const checked = async (...args: string[]) => {
+    const child = Bun.spawn([process.execPath, NATIVE, "db", "check", ...args], {
+      env: { ...process.env, HOME: home, USERPROFILE: home },
+      stdout: "pipe",
+      stderr: "pipe",
+    });
+    const output = await new Response(child.stdout).text();
+    expect(await child.exited).toBe(1);
+    return JSON.parse(output).error as string;
+  };
+  expect(await checked()).toContain(current);
+  expect(readFileSync(join(legacy, ".env"), "utf8")).toBe(settings);
+  expect(readdirSync(legacy).sort()).toEqual([".env", "owner-key"]);
+  rmSync(current, { recursive: true, force: true });
+  writeFileSync(
+    join(legacy, ".env"),
+    "# DougBot on this computer, with its database built in (agentes-server). The guide:\n",
+  );
+  expect(await checked()).toContain(legacy);
+  expect(existsSync(current)).toBe(false);
+  expect(await checked("--data", current)).toContain(current);
+  expect(await checked()).toContain(current);
+  expect(await checked("--data", legacy)).toContain(legacy);
+}, 60_000);
 
 test("a folder made before the DougBot names keeps its AGENTES_SECRET: read as the secret, never a new one (doug-0210)", async () => {
   const older = join(root, "older-secret");

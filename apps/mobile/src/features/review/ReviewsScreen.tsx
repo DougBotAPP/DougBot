@@ -216,10 +216,12 @@ export function ReviewsScreen({ tab = false }: { tab?: boolean }) {
             <EmptyState
               size="page"
               agent
-              title={empty.title}
-              subtitle={empty.text}
+              title={chip === "open" ? empty.title : chip === "changes" ? w.team.emptyChanges : w.team.emptyApproved}
+              subtitle={
+                chip === "open" ? empty.text : chip === "changes" ? w.team.emptyChangesText : w.team.emptyApprovedText
+              }
               action={
-                shownWho === "team" ? (
+                chip === "open" && shownWho === "team" ? (
                   <Button variant="primary" icon="plus" label={w.team.send} onPress={send} />
                 ) : undefined
               }

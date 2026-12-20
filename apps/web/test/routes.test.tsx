@@ -56,7 +56,7 @@ describe("route guards", () => {
     const { router } = await renderApp("/", { api: createFakeApi(state) });
     expect(router.state.location.pathname).toBe("/onboarding");
     await settle(6);
-    expect(screen().getByRole("heading", { name: "Monte sua equipe de IA." })).toBeTruthy();
+    expect(screen().getByRole("heading", { name: "Comece com o Doug" })).toBeTruthy();
   });
 
   test("a workspace still being set up resumes in the onboarding for its owner, at its next step; never for someone invited", async () => {
@@ -73,7 +73,7 @@ describe("route guards", () => {
       expect(router.state.location.pathname).toBe("/onboarding");
       // At its company, its next step: never the question that would make another workspace.
       expect(screen().getByRole("heading", { name: "Sua empresa." })).toBeTruthy();
-      expect(screen().queryByRole("heading", { name: "Monte sua equipe de IA." })).toBeNull();
+      expect(screen().queryByRole("heading", { name: "Comece com o Doug" })).toBeNull();
       cleanup();
     }
     const { router } = await renderApp(`/org/${ORG_ID}/drive`, { api: as("member") });

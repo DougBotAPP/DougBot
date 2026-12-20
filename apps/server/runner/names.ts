@@ -82,3 +82,11 @@ export const RUNNER_BUNDLE = NAMES.bundle;
 
 /** The desktop app's per-home launchd agents: `<prefix><home id>` (ADR doug-0100). */
 export const desktopLaunchdPrefix = (names: RunnerNames = DOUGBOT_NAMES) => `${names.launchdLabel}.desktop.`;
+
+/** A system upgrade can rename just the launcher and keep its existing users and workspace roots. */
+export function workerProduct(file: string | undefined) {
+  return dougbotNames(file) && path.dirname(file ?? "") !== LEGACY_NAMES.systemDir ? "dougbot" : "agentes";
+}
+export const RUNNER_PRODUCT = workerProduct(process.argv[1]);
+export const AGENT_WORKER_HOMES = `/var/lib/${RUNNER_PRODUCT}-runner-agents`;
+export const GROK_ACCOUNT_HOMES = `/var/lib/${RUNNER_PRODUCT}-runner-grok`;

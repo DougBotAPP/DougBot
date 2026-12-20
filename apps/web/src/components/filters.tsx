@@ -1,3 +1,4 @@
+import { shownName } from "@dougbot/client/lib/shown-name";
 import type { FilterOption } from "@dougbot/ui";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
@@ -12,7 +13,7 @@ export function useActorFilterOptions(): FilterOption[] {
   return [
     ...dir.agents.map((a) => ({
       value: `agent:${a.id}`,
-      label: a.name,
+      label: shownName(a.name),
       group: t("drive.agents"),
       leading: <AgentAvatar agentId={a.id} size="sm" name={a.name} />,
     })),

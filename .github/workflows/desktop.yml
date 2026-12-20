@@ -318,7 +318,7 @@ jobs:
         run: |
           bun scripts/native-package.ts folders --out "$RUNNER_TEMP/native"
           rm -rf native
-          mv "$RUNNER_TEMP"/native/agentes/* native
+          mv "$RUNNER_TEMP"/native/dougbot/* native
           test -s native/server/native.js
           test -s native/web/index.html
           du -sh native/server native/web native/licenses/npm

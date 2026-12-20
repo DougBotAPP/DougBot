@@ -341,9 +341,16 @@ function WaitCard({ host, title, sub }: { host?: Agentish | null; title: string;
 
 /** The admin's note to someone turned down, in their words, as typed. */
 function Reason({ text }: { text: string }) {
+  const { t } = useTranslation();
   return (
     <p className="invite__reason">
-      <Trans i18nKey="invite.ask.reasonSaid" values={{ reason: text }} components={{ b: <b /> }} {...TYPED_VALUES} />
+      <Trans
+        t={t}
+        i18nKey="invite.ask.reasonSaid"
+        values={{ reason: text }}
+        components={{ b: <b /> }}
+        {...TYPED_VALUES}
+      />
     </p>
   );
 }

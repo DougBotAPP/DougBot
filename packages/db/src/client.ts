@@ -75,6 +75,14 @@ const CONCURRENT_INDEX = /^\s*(?:create(?:\s+unique)?|drop)\s+index\s+concurrent
 export async function migrateInSteps(db: unknown, folder: string, upTo?: number) {
   // Both of Drizzle's Postgres migrators are `dialect.migrate(readMigrationFiles(config), session, config)`.
   const { dialect, session } = db as { dialect: PgDialect; session: PgSession };
+  // 0001 is immutable. Only retire its helper if this very run creates it. During a rolling upgrade the
+  // previous server still calls it, and both versions must serialize partition creation on the same lock.
+  const fresh =
+    upTo === undefined &&
+    rowsOf<{ fresh: boolean }>(
+      await session.execute(sql`select to_regclass('messages') is null and
+      to_regprocedure('agenteschat_ensure_message_partitions(integer)') is null as fresh`),
+    )[0]?.fresh;
   const all = readMigrationFiles({ migrationsFolder: folder }).slice(0, upTo);
   // Drizzle's migrate with its transaction taken away: each statement, then the migration's record, commits alone.
   const outside = Object.create(session, { transaction: { value: (run: (tx: PgSession) => unknown) => run(session) } });
@@ -87,6 +95,7 @@ export async function migrateInSteps(db: unknown, folder: string, upTo?: number)
     await dialect.migrate(all.slice(0, end), alone(end - 1) ? outside : session, { migrationsFolder: folder });
   }
   // This fork's own columns and tables, outside Drizzle's journal so the project's migrations keep their numbers.
+  if (fresh) await session.execute(sql`drop function if exists agenteschat_ensure_message_partitions(integer)`);
   if (upTo === undefined) await applyExtraSchema(db as Database, all.map((m) => m.hash).join());
 }
 
@@ -195,6 +204,44 @@ ON CONFLICT DO NOTHING`;
 
 /** Idempotent: a database that has them already is left as it is. */
 export const EXTRA_COLUMNS = [
+  `DO $partition_setup$
+  BEGIN
+    IF to_regprocedure('dougbot_ensure_message_partitions(integer)') IS NULL THEN
+      IF to_regprocedure('agenteschat_ensure_message_partitions(integer)') IS NOT NULL THEN
+        CREATE FUNCTION dougbot_ensure_message_partitions(months_ahead integer DEFAULT 2)
+          RETURNS integer LANGUAGE sql AS 'SELECT agenteschat_ensure_message_partitions($1)';
+      ELSE
+        CREATE FUNCTION dougbot_ensure_message_partitions(months_ahead integer DEFAULT 2)
+        RETURNS integer
+        LANGUAGE plpgsql
+        AS $$
+        DECLARE
+          first_month timestamp := date_trunc('month', now() AT TIME ZONE 'UTC');
+          month_start timestamp;
+          partition_name text;
+          created integer := 0;
+        BEGIN
+          PERFORM pg_advisory_xact_lock(hashtext('dougbot.message_partitions'));
+          FOR i IN 0..months_ahead LOOP
+            month_start := first_month + make_interval(months => i);
+            partition_name := format('messages_%s', to_char(month_start, 'YYYY_MM'));
+            IF to_regclass(partition_name) IS NULL THEN
+              EXECUTE format(
+                'CREATE TABLE %I PARTITION OF "messages" FOR VALUES FROM (%L) TO (%L)',
+                partition_name,
+                (month_start AT TIME ZONE 'UTC'),
+                ((month_start + interval '1 month') AT TIME ZONE 'UTC')
+              );
+              created := created + 1;
+            END IF;
+          END LOOP;
+          RETURN created;
+        END;
+        $$;
+      END IF;
+    END IF;
+  END;
+  $partition_setup$`,
   `CREATE TABLE IF NOT EXISTS "tunnel_relay_installations" (
     "id" uuid PRIMARY KEY NOT NULL,
     "secret_hash" text NOT NULL,
@@ -1691,6 +1738,14 @@ export const EXTRA_COLUMNS = [
     "catalog" jsonb NOT NULL,
     "fetched_at" timestamp with time zone DEFAULT now() NOT NULL,
     CONSTRAINT "instance_media_catalog_one_row" CHECK ("instance_media_catalog"."id" = 1)
+  )`,
+  // The workspace the approval portal's bridge belongs to (docs/adr/doug-0214-every-workspace-has-gestao.md): one row for
+  // the whole installation, no tenant's.
+  `CREATE TABLE IF NOT EXISTS "instance_portal_bridge" (
+    "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+    "workspace_id" uuid NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    CONSTRAINT "instance_portal_bridge_one_row" CHECK ("id" = 1)
   )`,
   // The newest DougBot server as this installation last heard it (docs/adr/doug-0071-outdated-server-notice.md): one
   // row for the whole installation, no tenant's.
@@ -3456,7 +3511,7 @@ function createPgliteDatabase(folder: string): DatabaseHandle {
  */
 export async function ensureMessagePartitions(db: Database, monthsAhead = 2): Promise<number> {
   const result = await db.execute<{ created: number }>(
-    sql`select agenteschat_ensure_message_partitions(${monthsAhead}::int) as created`,
+    sql`select dougbot_ensure_message_partitions(${monthsAhead}::int) as created`,
   );
   const rows = rowsOf<{ created: number }>(result);
   return Number(rows[0]?.created ?? 0);

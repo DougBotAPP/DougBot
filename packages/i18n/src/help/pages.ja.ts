@@ -98,7 +98,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "やり直す・アンインストールする",
         blocks: [
           "DougBot がこのコンピューターに保存するものは、すべてアプリの中ではなくホームフォルダ内のフォルダにあります。そのため、アプリをゴミ箱に入れても何も削除されず、動いている DougBot も止まりません。",
-          "やり直すには、**環境設定\u00a0›\u00a0サーバー** で **消去してやり直す…** を押します。このコンピューターの DougBot が止まり、保存されているものはすべてホームフォルダ内の新しいフォルダ (名前は `DougBot erased` とその日の日付) に移動して、削除するまでそこに残ります。エージェントがこのコンピューターに保存していたもの (ブラウザやサインイン情報など) は `.dougbot-runner` から削除されます。そのワークスペースは、使っている全員が使えなくなります。そのあとウェルカムウィンドウが開き、新しいオーナーアカウントでセットアップし直します。ホームフォルダの `dougbot` または `agentes` にあるエージェントのファイルは、そのままの場所に残ります。",
+          "やり直すには、**環境設定\u00a0›\u00a0サーバー** で **消去してやり直す…** を押します。このコンピューターの DougBot が止まり、保存されているものはすべてホームフォルダ内の新しいフォルダ (名前は `DougBot erased` とその日の日付) に移動して、削除するまでそこに残ります。エージェントがこのコンピューターに保存していたもの (ブラウザやサインイン情報など) は `.dougbot-runner` から削除されます。そのワークスペースは、使っている全員が使えなくなります。そのあとウェルカムウィンドウが開き、新しいオーナーアカウントでセットアップし直します。ホームフォルダの `dougbot` にあるエージェントのファイルは、そのままの場所に残ります。",
           "あとで元に戻すには、アプリを終了し、新しい `.dougbot` フォルダがあれば別の場所に移してから、`DougBot erased` フォルダの名前を `.dougbot` に変更し、アプリを開いてこのコンピューターでもう一度セットアップします。ワークスペースとオーナーは元のままで始まります。エージェントがこのコンピューターに保存していたものは戻らないため、エージェントはもう一度サインインする必要があります。",
           "DougBot をこのコンピューターから完全に取り除くには:",
           {
@@ -106,7 +106,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
               "**環境設定\u00a0›\u00a0一般** で **ログイン時に開く** をオフにします。",
               "アプリを終了します。ウィンドウを閉じるだけでは終了しません。Mac では、Dock のアイコンをクリックしてから、画面上部の DougBot メニューで **DougBotを終了** を選ぶか、⌘Q を押します。Windows と Linux では、時計の横にある DougBot のアイコンをクリックし、**DougBotを終了** を選びます。**DougBotを終了しますか？** と聞かれたら、**終了** を押します。",
               "アプリを削除します。Mac ではゴミ箱に入れます。Windows と Linux では、ほかのアプリと同じようにアンインストールします。",
-              "ホームフォルダにある次のフォルダを削除します。あなたのデータが入っていて、削除すると元に戻せないので、あとで必要になりそうなら先にほかの場所へバックアップを取っておいてください。`.dougbot` (メッセージ、ファイル、アカウント、設定、バックアップ)、すべての `DougBot erased` フォルダ、`.dougbot-runner` (エージェントがこのコンピューターに保存しているもの。ブラウザやサインイン情報など)、`dougbot` または `agentes` (エージェントのファイル)。名前がドットで始まるフォルダは隠れています。Mac では、Finder でホームフォルダを開き、⇧⌘. (Shift、Command、ピリオドキー) を押すと表示されます。",
+              "ホームフォルダにある次のフォルダを削除します。あなたのデータが入っていて、削除すると元に戻せないので、あとで必要になりそうなら先にほかの場所へバックアップを取っておいてください。`.dougbot` (メッセージ、ファイル、アカウント、設定、バックアップ)、すべての `DougBot erased` フォルダ、`.dougbot-runner` (エージェントがこのコンピューターに保存しているもの。ブラウザやサインイン情報など)、`dougbot` (エージェントのファイル)。名前がドットで始まるフォルダは隠れています。Mac では、Finder でホームフォルダを開き、⇧⌘. (Shift、Command、ピリオドキー) を押すと表示されます。",
               "アプリ自体のフォルダを削除します。入っているのはアプリの設定、ウィンドウのサインイン情報、ログだけです。Mac: `~/Library` の Application Support、Caches、HTTPStorages、Logs、Preferences、WebKit フォルダ内で名前が `app.dougbot.desktop` で始まるものすべてと、`~/Library/LaunchAgents` の `DougBot.plist`。Windows: `%APPDATA%\\app.dougbot.desktop` と `%LOCALAPPDATA%\\app.dougbot.desktop`。Linux: `~/.config/app.dougbot.desktop` と `~/.local/share/app.dougbot.desktop`。Mac でこれらのフォルダを開くには、Finder で ⇧⌘G を押してパス (`~/Library/Caches` など) を入力します。",
             ],
           },
@@ -127,12 +127,12 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
             list: ["アプリを終了してから、アプリに入っているサーバーでデータベースをダンプします。Mac の場合:"],
           },
           {
-            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.dougbot/app/current/server/native.js db dump --data ~/.dougbot --out agentes.sql',
+            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.dougbot/app/current/server/native.js db dump --data ~/.dougbot --out dougbot.sql',
           },
           {
             list: [
               "[サーバーに DougBot をインストール](/help/install-on-a-server)しますが、まだ起動しません: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`。その `.env` の `DOUGBOT_SECRET` を、セットアップが作った値の代わりに `~/.dougbot/.env` の `DOUGBOT_SECRET`（古いバージョンが作ったフォルダーでは `AGENTES_SECRET`） の値にしてから、データベースだけを起動します: `docker compose up -d postgres`。",
-              "ダンプを読み込みます: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`。",
+              "ダンプを読み込みます: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < dougbot.sql`。",
               "`docker compose up -d` で起動し、完全なガイドのとおりに `~/.dougbot/files` をコピーして、これまでどおりサインインします。",
             ],
           },
@@ -149,7 +149,7 @@ export const helpJa: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "app",
         heading: "DougBot アプリから",
         blocks: [
-          "そのコンピューターにアプリをインストールして開き、ワークスペースにサインインします。**<workspace>のエージェントにこのMacを使わせますか？** と聞かれます (Windows ではこのPC、Linux ではこのコンピューター)。使える人を選んで **許可** を押せば、それで完了です。",
+          "そのコンピューターにアプリをインストールして開き、ワークスペースにサインインします。**AcmeのエージェントにこのMacを使わせますか？** と聞かれます (Windows ではこのPC、Linux ではこのコンピューター)。使える人を選んで **許可** を押せば、それで完了です。",
           "すでにサインインしている場合は、**環境設定\u00a0›\u00a0一般** を開き、最初のカードにあるワークスペースの行で **許可** を押します。見つからなければ、そのカードのいちばん下にある **ワークスペースを追加…** を押してサインインします。",
         ],
       },

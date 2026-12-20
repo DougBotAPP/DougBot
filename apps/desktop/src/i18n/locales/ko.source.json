@@ -536,6 +536,15 @@
   "start.browser": {
     "value": "Finish signing up with Google in your browser"
   },
+  "start.openHere": {
+    "value": "Open DougBot only on this {{device}}"
+  },
+  "start.openPublic": {
+    "value": "Open DougBot and publish on mydoug.app"
+  },
+  "start.options": {
+    "value": "Access and privacy"
+  },
   "start.google": {
     "value": "Sign up with Google and publish on mydoug.app"
   },
@@ -761,6 +770,18 @@
   "here.reachText": {
     "value": "Choose how to connect, then turn on access. To change the address, turn access off first."
   },
+  "here.managed": {
+    "value": "From anywhere · DougBot domain"
+  },
+  "here.managedText": {
+    "value": "No Tailscale or domain of your own needed. Traffic goes through Cloudflare, which handles HTTPS."
+  },
+  "here.privateNetwork": {
+    "value": "Only on my Tailscale network"
+  },
+  "here.privateNetworkText": {
+    "value": "Traffic stays between your devices. Each device needs Tailscale."
+  },
   "here.reachOff": {
     "value": "Tailscale isn't connected."
   },
@@ -775,6 +796,9 @@
   },
   "here.reachChecking": {
     "value": "Checking whether Tailscale is connected…"
+  },
+  "here.reachStage.tunnel": {
+    "value": "Checking the DougBot HTTPS address…"
   },
   "here.reachStage.sharing": {
     "value": "Asking Tailscale to share it…"
@@ -856,6 +880,18 @@
   },
   "here.fail.retry": {
     "value": "Try again in Preferences"
+  },
+  "here.reason.unavailable": {
+    "value": "The DougBot address didn't respond. Check your connection and try again."
+  },
+  "here.reason.capacity": {
+    "value": "No DougBot addresses are available right now. Try again later."
+  },
+  "here.reason.suspended": {
+    "value": "DougBot suspended this address. Contact support."
+  },
+  "here.reason.owner_required": {
+    "value": "Set up the server owner’s account on this computer before turning on access."
   },
   "here.reason.https": {
     "value": "HTTPS is off on your Tailscale network"
@@ -998,6 +1034,9 @@
   "servers.hereTailnet": {
     "value": "Runs here · on your Tailscale network"
   },
+  "servers.hereManaged": {
+    "value": "Runs here · DougBot domain"
+  },
   "servers.open": {
     "value": "Open"
   },
@@ -1090,6 +1129,12 @@
   },
   "server.onTailnet": {
     "value": "Running · on your Tailscale network"
+  },
+  "server.fromAnywhere": {
+    "value": "Running · reachable from anywhere"
+  },
+  "server.tunnelDown": {
+    "value": "Running · DougBot address unavailable"
   },
   "server.tailnetDown": {
     "value": "Running · Tailscale isn't connected on this {{device}}"
@@ -1329,7 +1374,7 @@
     "value": "Erase DougBot on this {{device}}?"
   },
   "server.eraseBody": {
-    "value": "Its workspaces go for everyone who uses them, on every device. Its data moves to {{path}} and stays there. What its agents kept on this {{device}}, such as their browsers and sign-ins, is deleted. The agents' files in ~/agentes are yours and stay where they are. Then you set it up again with a new owner."
+    "value": "Its workspaces go for everyone who uses them, on every device. Its data moves to {{path}} and stays there. What its agents kept on this {{device}}, such as their browsers and sign-ins, is deleted. The agents' files in ~/dougbot are yours and stay where they are. Then you set it up again with a new owner."
   },
   "server.eraseConfirm": {
     "value": "Erase it"
@@ -2798,40 +2843,181 @@
   "menu.downloaded": {
     "value": "Download complete"
   },
-  "here.managed": {
-    "value": "From anywhere · DougBot domain"
+  "pointer.pin.remove": {
+    "value": "Remove {{number}}: {{what}}"
   },
-  "here.managedText": {
-    "value": "No Tailscale or domain of your own needed. Traffic goes through Cloudflare, which handles HTTPS."
+  "pointer.sendFailed": {
+    "value": "Couldn’t send. Try again."
   },
-  "here.privateNetwork": {
-    "value": "Only on my Tailscale network"
+  "pointer.openFailed": {
+    "value": "Couldn’t open DougBot."
   },
-  "here.privateNetworkText": {
-    "value": "Traffic stays between your devices. Each device needs Tailscale."
+  "pointer.working": {
+    "value": "{{name}} is working…"
   },
-  "here.reachStage.tunnel": {
-    "value": "Checking the DougBot HTTPS address…"
+  "pointer.notchUnavailable": {
+    "value": "Notch is unavailable."
   },
-  "here.reason.unavailable": {
-    "value": "The DougBot address didn't respond. Check your connection and try again."
+  "pointer.followUp": {
+    "value": "Ask a follow-up…"
   },
-  "here.reason.capacity": {
-    "value": "No DougBot addresses are available right now. Try again later."
+  "pointer.askItems": {
+    "value": "About these {{n}} items…"
   },
-  "here.reason.suspended": {
-    "value": "DougBot suspended this address. Contact support."
+  "pointer.askThis": {
+    "value": "Ask about this…"
   },
-  "here.reason.owner_required": {
-    "value": "Set up the server owner’s account on this computer before turning on access."
+  "pointer.write": {
+    "value": "Write a message…"
   },
-  "servers.hereManaged": {
-    "value": "Runs here · DougBot domain"
+  "pointer.addSelection": {
+    "value": "Add selection"
   },
-  "server.fromAnywhere": {
-    "value": "Running · reachable from anywhere"
+  "pointer.point": {
+    "value": "Point at screen"
   },
-  "server.tunnelDown": {
-    "value": "Running · DougBot address unavailable"
+  "pointer.stopAndTranscribe": {
+    "value": "Stop and transcribe"
+  },
+  "pointer.dictate": {
+    "value": "Dictate"
+  },
+  "pointer.switchAgent": {
+    "value": "Switch agent: {{name}}"
+  },
+  "pointer.findAgent": {
+    "value": "Find agent"
+  },
+  "pointer.findAgentHint": {
+    "value": "Name or workspace"
+  },
+  "pointer.agents": {
+    "value": "Agents"
+  },
+  "pointer.noAgents": {
+    "value": "No agents found"
+  },
+  "pointer.movePanel": {
+    "value": "Move panel"
+  },
+  "pointer.toNotch": {
+    "value": "Continue in Notch"
+  },
+  "pointer.openInApp": {
+    "value": "Open in DougBot"
+  },
+  "pointer.close": {
+    "value": "Close"
+  },
+  "pointer.signIn": {
+    "value": "Sign in to a DougBot workspace."
+  },
+  "pointer.tooLong": {
+    "value": "Use up to 4,000 characters."
+  },
+  "pointer.retry": {
+    "value": "Retry"
+  },
+  "pointer.cancelDictation": {
+    "value": "Cancel dictation"
+  },
+  "pointer.listening": {
+    "value": "Listening…"
+  },
+  "pointer.startingMic": {
+    "value": "Starting mic…"
+  },
+  "pointer.transcribing": {
+    "value": "Transcribing…"
+  },
+  "pointer.message": {
+    "value": "Message"
+  },
+  "pointer.send": {
+    "value": "Send"
+  },
+  "pointer.quick.summarize": {
+    "value": "Summarize"
+  },
+  "pointer.quick.explain": {
+    "value": "Explain"
+  },
+  "pointer.quick.changed": {
+    "value": "What changed?"
+  },
+  "pointer.quick.reply": {
+    "value": "Draft reply"
+  },
+  "pointer.quick.compare": {
+    "value": "Compare"
+  },
+  "pointer.quick.summarizeAll": {
+    "value": "Summarize all"
+  },
+  "pointer.quick.crossCheck": {
+    "value": "Cross-check"
+  },
+  "pointer.screen": {
+    "value": "Screen"
+  },
+  "pointer.area": {
+    "value": "Selected area"
+  },
+  "pointer.ask": {
+    "value": "Ask"
+  },
+  "pointer.undo": {
+    "value": "Undo"
+  },
+  "pointer.clickOrDrag": {
+    "value": "Click or drag"
+  },
+  "pointer.add": {
+    "value": "Add"
+  },
+  "pointer.agent": {
+    "value": "Agent"
+  },
+  "pointer.copyFailed": {
+    "value": "Couldn’t copy. Select the text and copy it manually."
+  },
+  "pointer.taskTitle": {
+    "value": "Task from conversation"
+  },
+  "pointer.taskFailed": {
+    "value": "Couldn’t create the task. Try again."
+  },
+  "pointer.paste": {
+    "value": "Paste in app"
+  },
+  "pointer.task": {
+    "value": "Task #{{number}}"
+  },
+  "pointer.createTask": {
+    "value": "Create task"
+  },
+  "pointer.copy": {
+    "value": "Copy"
+  },
+  "pointer.copied": {
+    "value": "Copied"
+  },
+  "pointer.conversation": {
+    "value": "Conversation"
+  },
+  "pointer.thinking": {
+    "value": "Thinking…"
+  },
+  "pointer.toEnd": {
+    "value": "Jump to latest"
+  },
+  "pointer.unheard": {
+    "value": "I didn’t hear you. Try dictating again."
+  },
+  "pointer.transcribeFailed": {
+    "value": "Couldn’t transcribe. Try again."
+  },
+  "pointer.micDenied": {
+    "value": "Allow microphone access to dictate."
   }
 }

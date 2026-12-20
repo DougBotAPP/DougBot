@@ -304,6 +304,21 @@ describe("the menu's banners say only what matters there", () => {
       (el) => banners(el).length > 0,
     ));
 
+  test("DougBot stopped or not starting here: one way on, in its banner, never a second Start in the header", async () => {
+    for (const [phase, way] of [
+      ["stopped", "Start it"],
+      ["failing", "Try again"],
+    ] as const)
+      await withMenu(
+        (el) => {
+          const buttons = [...el.querySelectorAll("button")].map((b) => b.textContent?.trim());
+          expect(buttons.filter((b) => b === "Start it" || b === "Try again")).toEqual([way]);
+        },
+        createFakeHost("popover", "here", { here: { phase } }),
+        (el) => banners(el).length > 0,
+      );
+  });
+
   test("no internet: what already started keeps going", async () => {
     const host = createFakeHost("popover", "here");
     Object.defineProperty(navigator, "onLine", { configurable: true, get: () => false });

@@ -23,3 +23,53 @@ test("DougBot's names share nothing with the earlier ones, which are agentes.cha
     expect(DOUGBOT_NAMES[key]).not.toContain("agentes");
   }
 });
+
+test("new system installs isolate worker homes and converted launchers keep their existing workers", async () => {
+  const { workerProduct } = await import("../../runner/names");
+  expect(workerProduct("/opt/dougbot-runner/dougbot-runner.mjs")).toBe("dougbot");
+  expect(workerProduct("/opt/agentes-runner/dougbot-runner.mjs")).toBe("agentes");
+  expect(workerProduct("/opt/agentes-runner/agentes-runner.mjs")).toBe("agentes");
+});
+
+test("under the new bundle, the runner uses DougBot's system, Mac and Windows service names", () => {
+  const result = Bun.spawnSync({
+    cmd: [
+      process.execPath,
+      "-e",
+      `process.argv[1] = "dougbot-runner.mjs";
+       const names = await import("./names");
+       const users = await import("./agent-users");
+       const shared = await import("./shared-folder");
+       const service = await import("./service");
+       const config = await import("./config");
+       const install = await import("./install-script");
+       const cmd = users.containersCommand({id:"a1b2c3d4",user:"ag-a1b2c3d4",uid:21003},true,false);
+       console.log(JSON.stringify([
+         cmd.includes("--unit=dougbot-containers-21003.service"),
+         cmd.some(line => line.includes(".slice/dougbot-containers-")),
+         service.SYSTEM_UNIT_PATH, service.LAUNCHD_LABEL, service.WINDOWS_TASK,
+         config.SYSTEM_RUNNER_HOME, install.SYSTEM_BROWSER_DIR, service.AGENT_TMP_ROOT,
+         names.AGENT_WORKER_HOMES, names.GROK_ACCOUNT_HOMES, users.GIT_CACHE_DIR, users.ACCOUNT_STORES,
+         shared.SHARED_DIR, shared.SHARED_GROUP
+       ]));`,
+    ],
+    cwd: `${import.meta.dir}/../../runner`,
+  });
+  expect(result.exitCode).toBe(0);
+  expect(JSON.parse(result.stdout.toString())).toEqual([
+    true,
+    true,
+    "/etc/systemd/system/dougbot-runner.service",
+    "app.dougbot.runner",
+    "dougbot-runner",
+    "/var/lib/dougbot-runner",
+    "/opt/dougbot-runner/browser",
+    "/var/lib/dougbot-runner-tmp",
+    "/var/lib/dougbot-runner-agents",
+    "/var/lib/dougbot-runner-grok",
+    "/var/cache/dougbot-git",
+    "/var/lib/dougbot-claude",
+    "/srv/dougbot/shared",
+    "dougbot-shared",
+  ]);
+});

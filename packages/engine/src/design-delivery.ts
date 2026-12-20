@@ -1,5 +1,6 @@
-import type { ApprovalPortal, PortalCard } from "@dougbot/adapters";
+import type { ApprovalPortal, PortalCard, PortalProvider } from "@dougbot/adapters";
 import { and, type Database, desc, eq, inArray, isNull, or, schema, sql } from "@dougbot/db";
+import { portalOf } from "./approval-portal-source";
 import { enqueue } from "./outbox";
 import { isPortalVideoName } from "./portal-send-verify";
 import type { VideoReviewDeps } from "./video-reviews";
@@ -509,7 +510,7 @@ export async function queueDesignDelivery(db: Database, orgId: string, reviewId:
 }
 
 type DeliveryDeps = Pick<VideoReviewDeps, "db" | "pubsub" | "artifacts" | "videoCopies"> & {
-  portal: ApprovalPortal | null;
+  portal: PortalProvider | null;
 };
 
 async function setDelivery(db: Database, reviewId: string, delivery: DesignDelivery | null) {
@@ -601,11 +602,12 @@ export async function attachCoverToPendingVideoReview(
  */
 export async function deliverDesign(deps: DeliveryDeps, reviewId: string, version: number): Promise<void> {
   const [review] = await deps.db.select().from(videoReviews).where(eq(videoReviews.id, reviewId));
-  if (review?.medium !== "design" || !review.portalClient || !deps.portal) return;
+  if (review?.medium !== "design" || !review.portalClient) return;
   if (review.status !== "approved" || review.version !== version) return;
   const done = (review.delivery ?? null) as DesignDelivery | null;
   if (done && done.state !== "sending" && done.state !== "failed") return;
-  const portal = deps.portal;
+  const portal = await portalOf(deps.db, deps.portal, review.orgId);
+  if (!portal) return;
   const client = review.portalClient;
   const [v] = await deps.db
     .select()

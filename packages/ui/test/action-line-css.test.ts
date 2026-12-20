@@ -50,4 +50,8 @@ test("a dialog's foot never holds a button wider than the dialog: its words end 
   // a line (the action line).
   expect(rule(".ac-dialog__foot-acts")).toContain("max-width: 100%");
   expect(rule(".ac-dialog__foot-acts")).toContain("flex: none");
+  // A lone ghost reaches past its group by its plate: held to the group's width it lost its last letters ("Canc…").
+  expect(css).toContain("  max-width: calc(100% + var(--ghost-plate));");
+  // The ⓘ after a dialog's sentence never stands alone on a line.
+  expect(rule(".ac-dialog__desc-aside")).toContain("white-space: nowrap");
 });

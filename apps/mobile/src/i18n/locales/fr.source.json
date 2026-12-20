@@ -26,6 +26,66 @@
   "common.or": {
     "value": "or"
   },
+  "auth.demo.welcome": {
+    "value": "How would you like to start?"
+  },
+  "auth.demo.try": {
+    "value": "Meet Doug without signing in"
+  },
+  "auth.demo.example": {
+    "value": "Demo with fictional data"
+  },
+  "auth.demo.intro": {
+    "value": "Hi, I’m Doug!"
+  },
+  "auth.demo.prompt": {
+    "value": "What would you like me to do with this note?"
+  },
+  "auth.demo.meeting": {
+    "value": "Meeting with Lia"
+  },
+  "auth.demo.note": {
+    "value": "Bia will send the quote for the window display today. If Lia approves by Friday, Caio can install it on Monday."
+  },
+  "auth.demo.askTasks": {
+    "value": "Make a checklist"
+  },
+  "auth.demo.askDraft": {
+    "value": "Draft a message to Lia"
+  },
+  "auth.demo.tasks": {
+    "value": "Who’s doing what"
+  },
+  "auth.demo.quote": {
+    "value": "Bia sends the quote today."
+  },
+  "auth.demo.approve": {
+    "value": "Lia approves the quote by Friday."
+  },
+  "auth.demo.install": {
+    "value": "Once approved, Caio installs the display on Monday."
+  },
+  "auth.demo.draft": {
+    "value": "Draft for Lia"
+  },
+  "auth.demo.message": {
+    "value": "Hi Lia! Bia will send you the quote for the window display today. Could you get back to us by Friday? With your approval, Caio can install it on Monday."
+  },
+  "auth.demo.start": {
+    "value": "How to get started with Doug"
+  },
+  "auth.demo.computer": {
+    "value": "Start on your computer"
+  },
+  "auth.demo.download": {
+    "value": "Open this address on your computer to install DougBot for free."
+  },
+  "auth.demo.copy": {
+    "value": "Copy installation link"
+  },
+  "auth.demo.copyFailed": {
+    "value": "Couldn’t copy the link. Touch and hold the address to copy it."
+  },
   "auth.skyLabel": {
     "value": "Sky with agents"
   },

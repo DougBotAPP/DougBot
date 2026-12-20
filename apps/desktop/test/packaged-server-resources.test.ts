@@ -3,7 +3,7 @@ import { existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync
 import { createRequire } from "node:module";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
-import { EXTERNAL } from "../../../scripts/native-package";
+import { EXTERNAL, packageFolder } from "../../../scripts/native-package";
 
 const REPO = resolve(import.meta.dir, "../../..");
 const DESKTOP = join(REPO, "apps/desktop");
@@ -132,6 +132,7 @@ describe("packaged server node_modules resources", () => {
 
     // login-check must run against the packaged app's resources across all 3 OSes, never the pre-pack staging dir.
     expect(yml).not.toMatch(/login-check\.ts[^\n]*apps\/desktop\/resources\/native/);
+    expect(yml).toContain(`mv "$RUNNER_TEMP"/native/${packageFolder("*")} native`);
     expect(yml).toContain('bun apps/desktop/scripts/server-smoke.ts "$RES/bin/agentes-runner" "$RES"');
     expect(yml).toContain('bun apps/desktop/scripts/server-smoke.ts "$RES/bin/agentes-runner.exe" "$RES"');
     expect(yml).toMatch(/login-check\.ts\s+"\$RES\/bin\/agentes-runner"\s+"\$RES"\s+"\$APP\/Contents\/MacOS\/DougBot"/);

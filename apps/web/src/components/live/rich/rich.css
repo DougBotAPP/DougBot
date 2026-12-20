@@ -80,11 +80,12 @@
   content: attr(data-n) ".";
 }
 
-/* An empty box's hint, in the box's own color made quiet, where the caret will be. */
+/* An empty box's hint, in the box's own color made quiet, where the caret will be. In a box whose words stand on its
+   foot (a title slide) a hint of two lines grows up, never down over the box under it. */
 .rt-empty::after {
   content: attr(data-placeholder);
   position: absolute;
-  inset-block-start: 0;
+  inset-block: var(--rt-hint-inset, 0 auto);
   inset-inline: 0;
   padding-inline-start: inherit;
   color: var(--rt-placeholder, currentColor);

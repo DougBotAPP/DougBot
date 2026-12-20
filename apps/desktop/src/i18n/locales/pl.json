@@ -137,6 +137,12 @@
     "resume": "Wznów agentów",
     "stopUse": "Zatrzymaj korzystanie z tego komputera przez {{agent}}",
     "anAgent": "agent",
+    "computerUse": {
+      "title": "{{agent}} korzysta z tego komputera",
+      "screen": "Na ekranie",
+      "browser": "W przeglądarce",
+      "stopped": "{{agent}} nie korzysta już z tego komputera"
+    },
     "apps": {
       "title": "{{agent}} używa aplikacji {{app}}",
       "detail": "Mysz i klawiatura zostają Twoje",
@@ -198,13 +204,7 @@
     "quitTitle": "Zakończyć DougBot?",
     "quitBody": "Agenci nie mogą korzystać z tego urządzenia ({{device}}), gdy aplikacja jest zamknięta. To, co już działa, skończy się i wyśle wynik, gdy znowu ją otworzysz.",
     "quitHereBody": "DougBot zatrzymuje się na tym urządzeniu ({{device}}): nikt nie może z niego korzystać, ani tutaj, ani z twojego telefonu, ani z telefonów zespołu, dopóki znowu nie otworzysz aplikacji.",
-    "quitConfirm": "Zakończ",
-    "computerUse": {
-      "title": "{{agent}} korzysta z tego komputera",
-      "screen": "Na ekranie",
-      "browser": "W przeglądarce",
-      "stopped": "{{agent}} nie korzysta już z tego komputera"
-    }
+    "quitConfirm": "Zakończ"
   },
   "first": {
     "addTitle": "Dodaj przestrzeń roboczą",
@@ -213,6 +213,9 @@
   },
   "start": {
     "browser": "Dokończ rejestrację Google w przeglądarce",
+    "openHere": "Otwórz DougBot tylko tutaj ({{device}})",
+    "openPublic": "Otwórz DougBot i opublikuj go w mydoug.app",
+    "options": "Dostęp i prywatność",
     "google": "Rejestracja Google i publikacja w mydoug.app",
     "local": "Użyj konta lokalnego",
     "publish": "Przed logowaniem przez Google Twój DougBot będzie dostępny w internecie przez Cloudflare, które obsługuje HTTPS.",
@@ -296,17 +299,21 @@
     "emailNeeded": "Wpisz swój e-mail, na przykład ana@example.com.",
     "reach": "Dostęp z telefonu i dla zespołu",
     "reachText": "Wybierz sposób połączenia i włącz dostęp. Aby zmienić adres, najpierw wyłącz dostęp.",
+    "managed": "Z dowolnego miejsca · domena DougBot",
+    "managedText": "Nie potrzebujesz Tailscale ani własnej domeny. Połączenie przechodzi przez Cloudflare, które obsługuje HTTPS.",
+    "privateNetwork": "Tylko w mojej sieci Tailscale",
+    "privateNetworkText": "Połączenie pozostaje między twoimi urządzeniami. Każde wymaga Tailscale.",
     "reachOff": "Tailscale nie jest połączony.",
     "reachOffTerminal": "Tailscale nie jest połączony. Połącz go w terminalu:",
     "reachTray": "Tailscale nie jest połączony. Połącz go z ikony obok zegara.",
     "reachMissing": "Wymaga Tailscale, który jest darmowy.",
     "reachChecking": "Sprawdzanie, czy Tailscale jest połączony…",
     "reachStage": {
+      "tunnel": "Sprawdzanie adresu HTTPS DougBot…",
       "sharing": "Prośba do Tailscale o udostępnienie…",
       "approve": "Tailscale prosi o włączenie HTTPS w twojej sieci. Włącz je na jego stronie: reszta zrobi się sama.",
       "restarting": "Ponowne uruchamianie DougBot pod nowym adresem…",
-      "signingIn": "Ponowne logowanie pod nowym adresem…",
-      "tunnel": "Sprawdzanie adresu HTTPS DougBot…"
+      "signingIn": "Ponowne logowanie pod nowym adresem…"
     },
     "approveOpen": "Otwórz stronę Tailscale",
     "approveStop": "Przestań czekać",
@@ -338,17 +345,17 @@
       "retry": "Spróbuj ponownie w Preferencjach"
     },
     "reason": {
+      "unavailable": "Adres DougBot nie odpowiada. Sprawdź połączenie i spróbuj ponownie.",
+      "capacity": "Obecnie nie ma wolnych adresów DougBot. Spróbuj później.",
+      "suspended": "DougBot zawiesił ten adres. Skontaktuj się z pomocą techniczną.",
+      "owner_required": "Zanim włączysz dostęp, utwórz na tym komputerze konto właściciela serwera.",
       "https": "HTTPS jest wyłączone w twojej sieci Tailscale",
       "serve": "Tailscale na tym urządzeniu ({{device}}) nie może tego udostępnić",
       "operator": "Tailscale najpierw potrzebuje twojego pozwolenia",
       "stopped": "przerwano oczekiwanie na adres",
       "start": "DougBot nie odpowiedział ponownie pod nowym adresem",
       "notConnected": "Tailscale nie jest połączony na tym urządzeniu ({{device}})",
-      "back": "DougBot nie odpowiedział ponownie na tym urządzeniu ({{device}}) po wyłączeniu dostępu z twoich urządzeń.",
-      "unavailable": "Adres DougBot nie odpowiada. Sprawdź połączenie i spróbuj ponownie.",
-      "capacity": "Obecnie nie ma wolnych adresów DougBot. Spróbuj później.",
-      "suspended": "DougBot zawiesił ten adres. Skontaktuj się z pomocą techniczną.",
-      "owner_required": "Zanim włączysz dostęp, utwórz na tym komputerze konto właściciela serwera."
+      "back": "DougBot nie odpowiedział ponownie na tym urządzeniu ({{device}}) po wyłączeniu dostępu z twoich urządzeń."
     },
     "serveFix": "Zainstaluj Tailscale z tailscale.com.",
     "connectTray": "Połącz go przez jego ikonę obok zegara.",
@@ -366,11 +373,7 @@
     "notRunningText": "Został zainstalowany z terminala, w {{path}}. Aby go uruchomić, wpisz to w terminalu i spróbuj ponownie:",
     "running": "DougBot już działa na tym urządzeniu ({{device}})",
     "runningText": "Uruchamia go ta aplikacja. Otwórz go, aby się zalogować.",
-    "openIt": "Otwórz",
-    "managed": "Z dowolnego miejsca · domena DougBot",
-    "managedText": "Nie potrzebujesz Tailscale ani własnej domeny. Połączenie przechodzi przez Cloudflare, które obsługuje HTTPS.",
-    "privateNetwork": "Tylko w mojej sieci Tailscale",
-    "privateNetworkText": "Połączenie pozostaje między twoimi urządzeniami. Każde wymaga Tailscale."
+    "openIt": "Otwórz"
   },
   "link": {
     "question": "Otworzyć ten workspace w aplikacji?",
@@ -398,6 +401,7 @@
     "ownHere": "Twój serwer · na tym urządzeniu ({{device}})",
     "hereOnly": "Działa tutaj · tylko na tym urządzeniu ({{device}})",
     "hereTailnet": "Działa tutaj · w twojej sieci Tailscale",
+    "hereManaged": "Działa tutaj · domena DougBot",
     "open": "Otwórz",
     "openNow": "Otwórz teraz",
     "openNewWindow": "Otwórz w nowym oknie",
@@ -421,8 +425,7 @@
     "signedOutDone": "Wylogowano z {{host}}",
     "removeFromApp": "Usuń z tej aplikacji",
     "newsOne": "1 nowe powiadomienie",
-    "newsMany": "Nowe powiadomienia: {{n}}",
-    "hereManaged": "Działa tutaj · domena DougBot"
+    "newsMany": "Nowe powiadomienia: {{n}}"
   },
   "server": {
     "title": "DougBot na tym urządzeniu ({{device}})",
@@ -434,6 +437,8 @@
     "restarting": "Uruchamia się ponownie",
     "onlyHere": "Działa · tylko na tym urządzeniu ({{device}})",
     "onTailnet": "Działa · w twojej sieci Tailscale",
+    "fromAnywhere": "Działa · dostęp z dowolnego miejsca",
+    "tunnelDown": "Działa · adres DougBot niedostępny",
     "tailnetDown": "Działa · Tailscale nie jest połączony na tym urządzeniu ({{device}})",
     "address": "Adres",
     "data": "Dane",
@@ -513,7 +518,7 @@
     "restoreUnreadable": "Tej kopii nie da się otworzyć. Spróbuj drugiej.",
     "erase": "Wymaż i zacznij od nowa…",
     "eraseTitle": "Wymazać DougBot na tym urządzeniu ({{device}})?",
-    "eraseBody": "Jego przestrzenie robocze znikną dla wszystkich, którzy z nich korzystają, na każdym urządzeniu. Jego dane trafią do {{path}} i tam zostaną. To, co jego agenci trzymali na tym urządzeniu ({{device}}), na przykład ich przeglądarki i logowania, zostanie usunięte. Pliki agentów w ~/agentes są twoje i zostają tam, gdzie są. Potem skonfigurujesz go od nowa z nowym właścicielem.",
+    "eraseBody": "Jego przestrzenie robocze znikną dla wszystkich, którzy z nich korzystają, na każdym urządzeniu. Jego dane trafią do {{path}} i tam zostaną. To, co jego agenci trzymali na tym urządzeniu ({{device}}), na przykład ich przeglądarki i logowania, zostanie usunięte. Pliki agentów w ~/dougbot są twoje i zostają tam, gdzie są. Potem skonfigurujesz go od nowa z nowym właścicielem.",
     "eraseConfirm": "Wymaż",
     "erased": "Wymazano. Stare dane są w {{path}}.",
     "eraseMoveFailed": "Nie udało się przenieść danych, więc nic nie zostało wymazane i nadal są w {{path}}. Pozostaje zatrzymany, dopóki nie uruchomisz go ponownie.",
@@ -532,9 +537,7 @@
     "keepAwake": "Nie usypia, gdy działa jako serwer",
     "keepAwakeText": "Ten {{device}} nie usypia, dopóki działa tu DougBot. Uruchom DougBot, aby nie usypiał.",
     "keepOn": "Gotowe",
-    "keepOff": "Jeszcze nie",
-    "fromAnywhere": "Działa · dostęp z dowolnego miejsca",
-    "tunnelDown": "Działa · adres DougBot niedostępny"
+    "keepOff": "Jeszcze nie"
   },
   "moveToApps": {
     "title": "Przenieść DougBota do Aplikacji?",
@@ -1094,5 +1097,70 @@
     "bringAllToFront": "Przenieś wszystko na wierzch",
     "help": "Pomoc",
     "downloaded": "Pobieranie zakończone"
+  },
+  "pointer": {
+    "pin": {
+      "remove": "Usuń {{number}}: {{what}}"
+    },
+    "sendFailed": "Nie udało się wysłać. Spróbuj ponownie.",
+    "openFailed": "Nie udało się otworzyć DougBot.",
+    "working": "{{name}} pracuje…",
+    "notchUnavailable": "Notch jest niedostępny.",
+    "followUp": "Pytaj dalej…",
+    "askItems": "O tych elementach ({{n}})…",
+    "askThis": "Zapytaj o to…",
+    "write": "Napisz wiadomość…",
+    "addSelection": "Dodaj zaznaczenie",
+    "point": "Wskaż na ekranie",
+    "stopAndTranscribe": "Zatrzymaj i przepisz",
+    "dictate": "Dyktuj",
+    "switchAgent": "Zmień agenta: {{name}}",
+    "findAgent": "Znajdź agenta",
+    "findAgentHint": "Nazwa lub przestrzeń robocza",
+    "agents": "Agenci",
+    "noAgents": "Nie znaleziono agentów",
+    "movePanel": "Przesuń panel",
+    "toNotch": "Kontynuuj w Notch",
+    "openInApp": "Otwórz w DougBot",
+    "close": "Zamknij",
+    "signIn": "Zaloguj się do przestrzeni roboczej DougBot.",
+    "tooLong": "Użyj maksymalnie 4000 znaków.",
+    "retry": "Spróbuj ponownie",
+    "cancelDictation": "Anuluj dyktowanie",
+    "listening": "Słucham…",
+    "startingMic": "Włączanie mikrofonu…",
+    "transcribing": "Przepisywanie…",
+    "message": "Wiadomość",
+    "send": "Wyślij",
+    "quick": {
+      "summarize": "Streść",
+      "explain": "Wyjaśnij",
+      "changed": "Co się zmieniło?",
+      "reply": "Przygotuj odpowiedź",
+      "compare": "Porównaj",
+      "summarizeAll": "Streść wszystko",
+      "crossCheck": "Zestaw dane"
+    },
+    "screen": "Ekran",
+    "area": "Zaznaczony obszar",
+    "ask": "Zapytaj",
+    "undo": "Cofnij",
+    "clickOrDrag": "Kliknij lub przeciągnij",
+    "add": "Dodaj",
+    "agent": "Agent",
+    "copyFailed": "Nie udało się skopiować. Zaznacz tekst i skopiuj go ręcznie.",
+    "taskTitle": "Zadanie z rozmowy",
+    "taskFailed": "Nie udało się utworzyć zadania. Spróbuj ponownie.",
+    "paste": "Wklej w aplikacji",
+    "task": "Zadanie #{{number}}",
+    "createTask": "Utwórz zadanie",
+    "copy": "Kopiuj",
+    "copied": "Skopiowano",
+    "conversation": "Rozmowa",
+    "thinking": "Myśli…",
+    "toEnd": "Przejdź na koniec",
+    "unheard": "Nie słychać Twojego głosu. Podyktuj jeszcze raz.",
+    "transcribeFailed": "Nie udało się przepisać. Spróbuj ponownie.",
+    "micDenied": "Zezwól na dostęp do mikrofonu, aby dyktować."
   }
 }

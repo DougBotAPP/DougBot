@@ -559,7 +559,7 @@
   }
   /* A hold's button has a row of its own here: it takes its whole height. */
   :is(.hold-banner, .ai-limit) > .outage__acts {
-    margin-block: 0;
+    margin-block: var(--space-1) 0;
   }
   /* A ghost shows only its words: at the end they stop on the padding line, where the × above stops. */
   .outage__acts > .ac-btn--ghost:last-child {

@@ -721,6 +721,19 @@ export function createApp(options: AppOptions) {
       c.body(installScript, 200, { "content-type": "text/x-shellscript; charset=utf-8", "cache-control": "no-store" }),
     );
   }
+  // Same installer, fixed switches only. The last line still starts it, so a truncated download runs nothing.
+  for (const [path, lang] of [
+    ["/install/vps", "pt"],
+    ["/install/vps/en", "en"],
+  ] as const) {
+    const script = installScript.replace(
+      "#!/bin/sh",
+      `#!/bin/sh\n# Public HTTPS through Cloudflare\nset -- --vps --lang ${lang} "$@"`,
+    );
+    app.get(path, (c) =>
+      c.body(script, 200, { "content-type": "text/x-shellscript; charset=utf-8", "cache-control": "no-store" }),
+    );
+  }
   // The help pages moved to the public docs site: old links (`?lang=` or the browser's language) land on the same
   // page there; the browser keeps the #section across the redirect. Vary: a 301 is cached, by browsers and by a CDN
   // in front, and without `?lang=` the target is the browser's language.

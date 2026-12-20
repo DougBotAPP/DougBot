@@ -6681,15 +6681,15 @@
       },
       "self": {
         "title": "내 서버에서 쓰고 싶으신가요?",
-        "lead": "무료입니다. Linux 서버의 터미널에 이것을 붙여 넣으세요:",
+        "lead": "터미널의 비공개 링크를 열어 계정을 만드세요. 이 링크는 공유하지 마세요.",
         "guide": "설치 안내",
-        "apps": "앱 다운로드",
+        "apps": "컴퓨터에서 체험하기",
         "jump": "내 서버에서 실행하기"
       },
       "hero": {
         "eyebrow": "오픈 소스 · 무료 셀프 호스팅",
         "title": "AI 팀 전체를 거느린 여러분의 오른팔.",
-        "lead": "Doug는 여러분의 CEO예요. 운영을 맡고, 경영부터 에이전시까지 전문가 팀을 이끌어요. 여러분의 서버에 무료로 설치하거나, 저희 팀이 회사에 직접 도입해 드려요.",
+        "lead": "Doug는 관리부터 창작까지 AI 팀을 이끕니다. 컴퓨터에서 체험하거나 회사 설치를 저희 팀에 맡기세요.",
         "hello": "안녕하세요, Doug예요.",
         "talk": "Doug와 대화하기",
         "ask": "무엇부터 할까요?",
@@ -6757,11 +6757,12 @@
       "start": {
         "eyebrow": "오픈 소스",
         "title": "직접, 무료로 설치하세요.",
-        "lead": "DougBot은 오픈 소스(AGPL-3.0)예요. 여러분의 서버에서 여러분의 데이터로 운영하고, 모든 컴퓨터에 앱을 설치하세요.",
+        "lead": "Mac, Windows 또는 Linux에서 이름과 이메일을 입력하고 이 컴퓨터에서만 DougBot을 여세요. Docker는 필요 없습니다.",
         "label": "설치할 곳",
         "server": "서버",
-        "serverTitle": "내 서버나 VPS에",
-        "serverNote": "설치 프로그램이 몇 가지를 물어보고(Enter를 누르면 기본값), 새 버전이 나오면 서버가 알아서 업데이트돼요.",
+        "serverTitle": "Linux VPS에 설치",
+        "vps": "이 명령은 별도의 질문 없이 Cloudflare를 통해 mydoug.app에 공개 HTTPS 주소를 만듭니다. 에이전트용 컴퓨터는 설정하지 않습니다.",
+        "serverNote": "안내에 따라 설치하거나 비공개로 설치하기(Tailscale 또는 이 기기만)",
         "desktopTitle": "{{system}}용 앱",
         "docs": "문서"
       },
@@ -7210,14 +7211,14 @@
   },
   "onboarding": {
     "first": {
-      "title": "AI 팀을 꾸려 보세요.",
+      "title": "Doug와 시작하기",
       "lead": "이 공간은 누구를 위한 건가요?",
       "personal": "개인",
       "personalText": "나와 Doug만.",
       "pro": "업무",
       "proText": "회사, 동료, 그리고 에이전트.",
       "companyTitle": "회사 정보.",
-      "companyLead": "Doug는 팀을 꾸리기 전에 이것을 읽어요.",
+      "companyLead": "Doug가 이 정보를 바탕으로 첫 결과를 회사에 맞게 조정합니다.",
       "shortcut": "공개 바로가기(선택 사항)",
       "reserve": "예약",
       "shortcutHint": "이 서버의 영구 이름입니다. 기존 주소도 계속 사용할 수 있습니다.",
@@ -7238,10 +7239,21 @@
       "pickHere": "이미 팀에 있음",
       "pickCrew_other": "팀의 전문가 {{count}}명과 함께 합류합니다",
       "skip": "건너뛰기",
-      "aiTitle": "플랜을 연결하세요.",
-      "aiLead": "구독 중인 플랜을 쓰거나 무료로 시작하거나 API 키를 연결하세요.",
+      "aiTitle": "Doug가 어떤 AI를 사용할까요?",
+      "aiLead": "기존 요금제, 무료 옵션 또는 API 키를 사용하세요.",
       "next": "다음",
-      "opening": "DougBot을 여는 중…"
+      "opening": "DougBot을 여는 중…",
+      "changeBusiness": "눌러서 변경",
+      "hello": "안녕하세요, {{name}}입니다.",
+      "hello_female": "안녕하세요, {{name}}입니다.",
+      "solo": "Doug만으로 시작하기",
+      "chooseTeam": "내 팀 선택하기",
+      "week": "이번 주 계획 세우기",
+      "notes": "메모 정리하기",
+      "compare": "두 가지 옵션 비교하기",
+      "campaign": "캠페인 기획하기",
+      "customer": "고객 답변 작성하기",
+      "competition": "경쟁사 조사하기"
     },
     "stepsLabel": "시작 단계",
     "deleteLink": "이 워크스페이스 삭제",
@@ -18420,32 +18432,32 @@
       "supabase": {
         "1": "Supabase 프로젝트에서 SQL Editor를 열고 아래 명령을 실행하세요(비밀번호는 바꾸세요).",
         "2": "Project Settings → Database에서 URI 연결 문자열을 복사하세요.",
-        "3": "그 안의 사용자와 비밀번호를 agentes_leitura와 정한 비밀번호로 바꿔서 여기에 붙여넣으세요."
+        "3": "그 안의 사용자와 비밀번호를 dougbot_leitura와 정한 비밀번호로 바꿔서 여기에 붙여넣으세요."
       },
       "neon": {
         "1": "Neon 프로젝트에서 SQL Editor를 열고 아래 명령을 실행하세요(비밀번호는 바꾸세요).",
         "2": "Connect에서 데이터베이스 주소를 복사하세요.",
-        "3": "그 안의 사용자와 비밀번호를 agentes_leitura와 정한 비밀번호로 바꿔서 여기에 붙여넣으세요."
+        "3": "그 안의 사용자와 비밀번호를 dougbot_leitura와 정한 비밀번호로 바꿔서 여기에 붙여넣으세요."
       },
       "railway": {
         "1": "Postgres 서비스에서 Data → Query를 열고 아래 명령을 실행하세요(비밀번호는 바꾸세요).",
         "2": "Variables에서 `DATABASE_PUBLIC_URL`을 복사하세요(`DATABASE_URL`은 내부용이라 여기서는 작동하지 않아요).",
-        "3": "그 안의 사용자와 비밀번호를 agentes_leitura와 정한 비밀번호로 바꿔서 여기에 붙여넣으세요."
+        "3": "그 안의 사용자와 비밀번호를 dougbot_leitura와 정한 비밀번호로 바꿔서 여기에 붙여넣으세요."
       },
       "rds": {
         "1": "평소 쓰는 도구로 데이터베이스에 연결해 아래 명령을 실행하세요(비밀번호는 바꾸세요).",
         "2": "Connectivity & security에서 엔드포인트를 복사하세요. 데이터베이스는 5432 포트로 공개 접근이 가능해야 해요.",
-        "3": "postgres://agentes_leitura:password@endpoint:5432/database 형식으로 주소를 만들어 여기에 붙여넣으세요."
+        "3": "postgres://dougbot_leitura:password@endpoint:5432/database 형식으로 주소를 만들어 여기에 붙여넣으세요."
       },
       "render": {
         "1": "데이터베이스 페이지의 PSQL 명령으로 연결해 아래 명령을 실행하세요(비밀번호는 바꾸세요).",
         "2": "Connections에서 External Database URL을 복사하세요.",
-        "3": "그 안의 사용자와 비밀번호를 agentes_leitura와 정한 비밀번호로 바꿔서 여기에 붙여넣으세요."
+        "3": "그 안의 사용자와 비밀번호를 dougbot_leitura와 정한 비밀번호로 바꿔서 여기에 붙여넣으세요."
       },
       "other": {
         "1": "데이터베이스 관리자에게 아래 명령을 실행해 달라고 하세요(비밀번호는 직접 정하게 하세요).",
         "2": "서버의 공개 주소, 포트, 데이터베이스 이름도 알려 달라고 하세요.",
-        "3": "postgres://agentes_leitura:password@server:5432/database 형식으로 주소를 만들어 여기에 붙여넣으세요."
+        "3": "postgres://dougbot_leitura:password@server:5432/database 형식으로 주소를 만들어 여기에 붙여넣으세요."
       }
     },
     "howAll": "모든 데이터베이스를 읽으려면 (Postgres 14 이상).",
@@ -27230,7 +27242,7 @@
       "action_update_skills": "스킬 업데이트",
       "action_approvals": "내 승인을 기다리는 요청",
       "welcome_member": "방금 {{org}}에 들어오셨네요. **여기서 어떤 일을 맡고 있나요?** 알려주시면 첫 에이전트를 함께 만들어 드릴게요.",
-      "first_task_ask": "실제 일부터 시작해요. **매주 하는 귀찮은 일 하나를 알려주세요.** 지금 여기서 바로 처리할게요. 마음에 들면 매주 제가 맡아서 할게요.",
+      "first_task_ask": "**무엇부터 할까요?** 작업을 선택하거나 여기에 요청을 입력하세요.",
       "action_open_page": "화면 열기",
       "phone_call_self": "{{to}}(으)로 나에게 거는 중",
       "phone_call_someone": "{{name}}에게 거는 중",

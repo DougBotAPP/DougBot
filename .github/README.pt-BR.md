@@ -8,7 +8,7 @@
 
 <p align="center"><b>O workspace open source onde o seu time e os agentes de IA trabalham juntos, e o trabalho sai pronto.</b></p>
 
-<p align="center">Instale grátis no seu próprio servidor, ou deixe o nosso time implementar na sua empresa.</p>
+<p align="center"><a href="https://dougbot.app/download"><b>Teste no seu computador</b></a>, instale grátis no seu servidor ou peça a implementação para sua empresa.</p>
 
 <p align="center">
   <a href="https://github.com/DougBotAPP/dougbot/blob/main/LICENSE"><img alt="Licença: AGPL-3.0" src="https://img.shields.io/badge/licen%C3%A7a-AGPL--3.0-9CFA05?style=flat-square"></a>
@@ -45,16 +45,19 @@ gente do time: cada um tem um papel, um responsável e um limite de gasto, traba
 antes de qualquer coisa sensível. O **Doug**, braço direito de cada pessoa, toca o time com você: monta o time, divide
 o trabalho, cobra prazos e só te chama para o que importa.
 
-## Dois jeitos de ter o DougBot
+## Como começar
+
+**Para testar no seu computador**, [baixe o app para Mac, Windows ou Linux](https://dougbot.app/download).
+Preencha nome e e-mail e escolha abrir o DougBot só neste computador. O acesso pela internet vem desligado.
+O DougBot roda enquanto o app estiver aberto, sem Docker nem servidor separado.
 
 <table>
   <tr>
     <td width="50%" valign="top">
       <b>Instale no seu servidor, grátis</b><br><br>
-      Open source sob a AGPL-3.0: sem chave de licença e sem limite de pessoas. Um comando instala no seu servidor
-      Linux, e daí em diante ele se atualiza sozinho.<br><br>
-      <code>curl -fsSL https://dougbot.app/install | sh</code><br><br>
-      <a href="#instalar-no-seu-servidor"><b>Como instalar →</b></a>
+      Para manter o DougBot ligado, use uma VPS Linux. Escolha um endereço HTTPS público em um comando
+      ou siga a instalação guiada para manter o acesso privado.<br><br>
+      <a href="#instalar-no-seu-servidor"><b>Ver os comandos →</b></a>
     </td>
     <td width="50%" valign="top">
       <b>Deixe o nosso time implementar</b><br><br>
@@ -188,41 +191,49 @@ clientes aprovam pelo celular deles, sem conta.
 
 ## Instalar no seu servidor
 
-No servidor, rode:
+### VPS Linux com endereço público
+
+Numa VPS nova, rode o comando abaixo. Ele cria um **endereço HTTPS público** via Cloudflare, sem precisar de
+domínio próprio ou abrir portas de entrada. O instalador prepara o Docker se faltar, sem perguntas, e deixa
+desligado o computador dos agentes.
+
+```sh
+curl -fsSL https://dougbot.app/install/vps | sh
+```
+
+Se o terminal fechar, rode o mesmo comando para recuperar o acesso. Se o servidor estiver funcionando, ele continua no ar sem reiniciar.
+
+Abra o **link privado do proprietário** que aparece no terminal. Crie sua conta com Google ou e-mail e senha.
+Nunca compartilhe esse link. Depois do cadastro, apague o arquivo `.env.owner-link` na pasta da instalação
+e envie convites para o time.
+
+### Instalação guiada ou privada
 
 ```sh
 curl -fsSL https://dougbot.app/install | sh
 ```
 
-O instalador fala português do Brasil ou inglês, pelo idioma do servidor, e português quando ele não diz nenhum. Para
-escolher, acrescente `-s -- --lang pt` (ou `en`).
+Na pergunta sobre acesso, pressione Enter para manter o DougBot só no servidor. Use o túnel SSH que o instalador
+mostra para abrir o DougBot no seu computador. Para acesso privado em vários aparelhos, escolha
+[Tailscale](https://tailscale.com). Para forçar o português, acrescente `-s -- --lang pt` depois de `sh`.
 
-**O que você precisa**
+**O que você precisa para as duas opções**
 
-- **Um servidor Linux de 64 bits**, x64 ou arm64. Para começar com um time pequeno: 2 vCPUs, 4 GB de RAM e 20 GB de
-  disco. Alpine e outros sistemas com musl seguem o passo a passo manual. Um Mac com Docker Desktop, OrbStack ou
-  Colima serve para experimentar, e no Windows ele roda dentro do WSL 2.
-- **Nada mais instalado.** O instalador prepara o Docker e o plugin Compose quando faltam (pergunta antes) e baixa o
-  Bun com que roda o assistente. Sem conta nem token do GitHub: a imagem, `ghcr.io/dougbotapp/dougbot` (amd64 e
-  arm64), é pública.
-- **Um jeito de entrar, para o celular e o time.** Uma conta grátis no [Tailscale](https://tailscale.com) (HTTPS
-  privado, sem domínio e sem porta aberta), ou um domínio apontado para o servidor, com as portas 80 e 443 abertas.
-  Sem nenhum dos dois, o DougBot fica só no servidor, o que basta para experimentar.
+- Um servidor Linux de 64 bits (x64 ou arm64). Para um time pequeno, comece com 2 vCPUs, 4 GB de RAM e 20 GB de
+  disco. Alpine e outros sistemas com musl seguem o passo a passo manual.
+- Acesso ao Docker ou permissão para instalá-lo. Se o `sudo` pedir senha, use a instalação guiada.
+  O instalador baixa o Bun e usa a imagem pública `ghcr.io/dougbotapp/dougbot`, sem conta nem token do GitHub.
 
-**O que ele pergunta** (Enter aceita o padrão)
+**O que o assistente pergunta na instalação guiada** (Enter aceita o padrão)
 
-1. Como as pessoas chegam ao DougBot: pelo Tailscale (aperte 1 e depois Enter na pergunta da chave, e entre pelo link
-   ou QR code que aparece), por um domínio público com HTTPS, ou só nesta máquina. Enter sozinho fica com só nesta
-   máquina: o assistente mostra o túnel SSH que abre o DougBot do seu computador, e rodar de novo depois deixa escolher
-   o Tailscale ou um domínio.
+1. Como entrar no DougBot. Além das opções privadas, você pode escolher um domínio do DougBot ou um domínio próprio.
 2. E-mail para convites e redefinição de senha: deixar para depois, ou usar SMTP ou uma API compatível com a Resend.
 3. Se este servidor também vai ser o computador dos seus agentes, e se instala o que as telas e os navegadores deles
    precisam.
 4. Se envia estatísticas de uso anônimas: só contagens, nunca mensagens, arquivos, nomes ou sites.
 
-No fim ele mostra o endereço do seu DougBot e um QR code para o app do celular, com os links dos apps de iPhone,
-Android e computador. Abra o endereço e crie a primeira conta: ela vira a dona do servidor, e depois dela as pessoas
-entram por convite. Então coloque a sua IA: uma chave de API, ou o plano que você já paga.
+Siga as instruções do terminal para criar a conta do proprietário. Depois, convide seu time e conecte sua IA
+com uma chave de API ou o plano que você já paga.
 
 **Ele se atualiza sozinho.** A cada 5 minutos o serviço `updater` procura uma versão nova. Ele a instala, deixa os
 agentes pararem no próximo passo e volta para a versão anterior se a nova não subir bem. `AUTO_UPDATE=off` no `.env`
@@ -256,8 +267,6 @@ tem o do Android como APK. Aponte qualquer um deles para o seu servidor com o QR
   fazer nada.
 - **Guarde uma cópia do `.env`**, separada do banco: o `DOUGBOT_SECRET` dele criptografa as chaves guardadas no
   banco, e sem ele elas não podem ser lidas.
-- **Só quer experimentar no seu computador?** O app de computador para Mac e Windows roda o DougBot no próprio
-  computador, sem Docker.
 
 </details>
 

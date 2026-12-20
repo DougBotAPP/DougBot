@@ -1,6 +1,7 @@
 import { sql } from "drizzle-orm";
 import {
   boolean,
+  check,
   index,
   integer,
   jsonb,
@@ -17,8 +18,8 @@ import { organizations } from "./tenancy";
 
 /**
  * The approval portal kept in this server (docs/adr/doug-0031-embedded-approval-portal.md): the clients a team makes
- * work for, the posts it sends them, the board's cards, the schedule's lists and labels. Only the installation's
- * portal workspace reads or writes them, and every row carries its `org_id`. Created by `EXTRA_COLUMNS`
+ * work for, the posts it sends them, the board's cards, the schedule's lists and labels. Every workspace has its own
+ * (docs/adr/doug-0214-every-workspace-has-gestao.md), and every row carries its `org_id`. Created by `EXTRA_COLUMNS`
  * (`packages/db/src/client.ts`), outside the numbered migrations, as every table of this instance's own features.
  */
 
@@ -578,4 +579,20 @@ export const portalCardEvents = pgTable(
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [index("portal_card_events_org_card").on(t.orgId, t.cardId, t.createdAt)],
+);
+
+/**
+ * The workspace the installation's bridge belongs to (`APPROVAL_PORTAL_URL`,
+ * docs/adr/doug-0214-every-workspace-has-gestao.md): one row for the whole installation, written the first time it is
+ * asked. No foreign key: a workspace that was deleted never hands the bridge's clients to another. Created by
+ * `EXTRA_COLUMNS`.
+ */
+export const instancePortalBridge = pgTable(
+  "instance_portal_bridge",
+  {
+    id: integer().primaryKey().default(1),
+    workspaceId: uuid().notNull(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check("instance_portal_bridge_one_row", sql`${t.id} = 1`)],
 );

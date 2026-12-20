@@ -2725,8 +2725,8 @@ export interface ApiClient {
     deleteComment(orgId: string, cardId: string, commentId: string): Promise<PortalCard>;
     /**
      * The installation's own portal's clients (docs/adr/doug-0031-embedded-approval-portal.md): each with its contacts,
-     * and the address of its link for whoever may manage the portal (`assign_work`). Empty on a server that keeps a
-     * bridge's portal (`AuthConfig.approvalPortalEmbedded`), where the client routes answer 404 `portal.off`.
+     * and the address of its link for whoever may manage the portal (`assign_work`). Empty in the
+     * workspace a bridge serves (`portalEmbeddedHere`), where the client routes answer 404 `portal.off`.
      */
     clients(orgId: string): Promise<PortalClientsList>;
     /** Makes a client, or changes the one `client` names (its name, contacts, colour). */

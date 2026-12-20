@@ -4,7 +4,7 @@ import path from "node:path";
 import { boxLine } from "./box";
 import { DEFAULT_AGENT_UID_RANGE, pairedConfig, runnerHome, updateConfig } from "./config";
 import { thisRunner } from "./launch";
-import { DOUGBOT_NAMES, desktopLaunchdPrefix, LEGACY_NAMES, type RunnerNames } from "./names";
+import { DOUGBOT_NAMES, desktopLaunchdPrefix, LEGACY_NAMES, RUNNER_PRODUCT, type RunnerNames } from "./names";
 import type { ScopeKind } from "./scope-gate";
 import {
   homeBusy,
@@ -96,15 +96,15 @@ export const agentCgroup = (uid: number) => path.join(AGENTS_CGROUP, agentSlice(
  * agent's own at `<uid>`, in a folder only root can reach. Its /tmp is `<uid>/tmp` there too, in that tmpfs or
  * (`agentTmpOnDisk`) bound from `AGENT_DISK_TMP_ROOT`.
  */
-export const AGENT_RAM_ROOT = "/run/agentes-runner-tmp";
+export const AGENT_RAM_ROOT = `/run/${RUNNER_PRODUCT}-runner-tmp`;
 /** Each agent's own /var/tmp (`<uid>/var-tmp`): on disk as the computer's is, in a folder only root can reach. */
-export const AGENT_TMP_ROOT = "/var/lib/agentes-runner-tmp";
+export const AGENT_TMP_ROOT = `/var/lib/${RUNNER_PRODUCT}-runner-tmp`;
 /**
  * The agents' /tmp on disk (`agentTmpOnDisk`), in a folder only root can reach: a filesystem of their own, `image`,
  * made anew at every boot and mounted at `fs`, each agent's /tmp `fs/<uid>`. On the system disk: never under the
  * workspace's paths, which the Cloud keeps on a data disk that moves and backups copy.
  */
-export const AGENT_DISK_TMP_ROOT = "/var/cache/agentes-runner-tmp";
+export const AGENT_DISK_TMP_ROOT = `/var/cache/${RUNNER_PRODUCT}-runner-tmp`;
 export const agentTmp = (uid: number) => path.join(AGENT_RAM_ROOT, String(uid), "tmp");
 /**
  * systemd-tmpfiles' lines for them: what agents leave goes after 10 days, 30 in /var/tmp, as in a stock system (the

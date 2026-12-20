@@ -1141,3 +1141,54 @@ html:not([data-pointer]) .team-line__toggle:focus-visible {
   color: var(--muted);
   font-size: 13px;
 }
+
+/* The table in a narrow card (a phone, a tablet beside the sidebar): each row stacks, who it is over what is known of
+   it, side by side while it fits. What says "none" leaves, and the columns' names with it. */
+.team-table-card {
+  container: team-table / inline-size;
+}
+@container team-table (max-width: 720px) {
+  .team-table,
+  .team-table tbody,
+  .team-table .team-table__section,
+  .team-table .team-table__section th {
+    display: block;
+  }
+  .team-table thead {
+    display: none;
+  }
+  .team-table .team-table__row {
+    position: relative;
+    display: flex;
+    flex-wrap: wrap;
+    align-items: center;
+    gap: 4px 12px;
+    padding: 12px 16px;
+    border-bottom: 1px solid var(--line);
+  }
+  .team-table .team-table__row:last-child {
+    border-bottom: 0;
+  }
+  .team-table .team-table__row > td {
+    max-width: none;
+    min-width: 0;
+    padding: 0;
+    border: 0;
+  }
+  .team-table .team-table__row > td:first-child {
+    flex: 1 1 100%;
+  }
+  .team-table .team-table__row:has(> .team-table__menu) > td:first-child {
+    padding-inline-end: 40px;
+  }
+  .team-table .team-table__row > td:has(> .muted:only-child),
+  .team-table .team-table__row > td:empty {
+    display: none;
+  }
+  .team-table .team-table__row > .team-table__menu {
+    position: absolute;
+    top: 12px;
+    right: 12px;
+    width: auto;
+  }
+}

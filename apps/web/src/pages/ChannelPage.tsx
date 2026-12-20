@@ -4642,7 +4642,12 @@ function ChannelView({
                       dmAgent &&
                       dmSidebar.sheet && (
                         <Suspense fallback={null}>
-                          <LazyAgentSidebar agent={dmAgent} onClose={dmSidebar.closeSheet} channelId={channel.id} />
+                          <LazyAgentSidebar
+                            agent={dmAgent}
+                            onClose={() => (profileInPane ? askProfileClose("pane") : dmSidebar.closeSheet())}
+                            channelId={channel.id}
+                            {...(paneSettings ? { settings: paneSettings } : {})}
+                          />
                         </Suspense>
                       )
                     )}
@@ -6279,6 +6284,7 @@ function ActivityBar({
             <span className="ac-typing__text">
               {/* What it asks is the agent's or a person's own text: shown as written, never read as markup. */}
               <Trans
+                t={t}
                 i18nKey={`ask.bar.${ask.kind}` as const}
                 values={{ name: askName, what: ask.what }}
                 components={{ b: <b /> }}
@@ -6410,6 +6416,7 @@ function ActivityBar({
                 {ask ? (
                   // What it asks is the agent's or a person's own text: shown as written, never read as markup.
                   <Trans
+                    t={t}
                     i18nKey={`ask.bar.${ask.kind}` as const}
                     values={{ name: askName, what: ask.what }}
                     components={{ b: <b /> }}

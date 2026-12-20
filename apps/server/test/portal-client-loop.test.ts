@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { sendForgottenMarks } from "@dougbot/engine";
-import { type Browser, browser, createTestServer, seedOrg, signUp, type TestServer } from "./harness";
+import { type Browser, browser, createTestServer, portalIn, seedOrg, signUp, type TestServer } from "./harness";
 
 // The client's page in the team portal's structure (docs/adr/doug-0105-client-portal-loop.md §4): a post opened,
 // points marked as drafts with words, prints and links, sent as one request the team reads in full, a new version
@@ -41,7 +41,7 @@ async function start() {
     await api("/portal-clients/padaria-aurora", { method: "PUT", json: { name: "Padaria Aurora" } })
   ).json()) as { client: { link: string } };
   const token = client.link.split("/").at(-1) as string;
-  const portal = t.adapters.approvalPortal as NonNullable<typeof t.adapters.approvalPortal>;
+  const portal = await portalIn(t);
   const page = async () => (await (await t.app.request(`/p/api/${token}`)).json()) as Page;
   const post = async (path: string, body: unknown) =>
     t.app.request(`/p/api/${token}${path}`, {

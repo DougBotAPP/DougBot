@@ -10,7 +10,14 @@ import {
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { aiStateOf, noAiCardShown } from "@dougbot/client/lib/no-ai";
 import { can } from "@dougbot/client/lib/permissions";
-import { introCards, introLeadKey, isRightHand, offersTeamSetup, welcomeOpen } from "@dougbot/client/lib/right-hand";
+import {
+  firstTaskOpen,
+  introCards,
+  introLeadKey,
+  isRightHand,
+  offersTeamSetup,
+  welcomeOpen,
+} from "@dougbot/client/lib/right-hand";
 import { modeKey } from "@dougbot/client/lib/workspace-mode";
 import { WAVE_SECONDS } from "@dougbot/ui/agent/stickers";
 import { type ReactNode, useState } from "react";
@@ -63,15 +70,16 @@ export function RightHandIntro({ agent, channelId, waveFrom }: { agent: Agent; c
   const messages = useMessages(orgId, channelId).data;
   // Its stored greeting of someone who joined asks what they look after: until they answer, nothing else here asks.
   const welcomed = welcomeOpen(messages, org?.role === "owner");
+  const guided = !held && firstTaskOpen(messages);
   const cards = introCards({
     noAi: noAi && aiKnown,
     aiKnown,
     askStyle: org?.agentStyle === null,
     held,
     noAiCard: messages?.some((m) => noAiCardShown(m.meta)),
-    checklist,
+    checklist: guided ? "none" : checklist,
     answered: useTeamAnswered(orgId, team),
-    welcomed,
+    welcomed: welcomed || guided,
   });
   const send = useSendAnswer(channelId);
   return (
@@ -109,11 +117,13 @@ export function RightHandIntro({ agent, channelId, waveFrom }: { agent: Agent; c
       </View>
       <View style={styles.text}>
         <Text variant="body" style={styles.bold}>
-          {t(modeKey(org, "rightHand.intro.greeting"), agentGrammar(agent.name))}
+          {t(guided ? "onboarding.first.hello" : modeKey(org, "rightHand.intro.greeting"), agentGrammar(agent.name))}
         </Text>
-        <Text variant="body" tone="ink2">
-          {t(modeKey(org, introLeadKey(held, team.length > 0)))}
-        </Text>
+        {!guided && (
+          <Text variant="body" tone="ink2">
+            {t(modeKey(org, introLeadKey(held, team.length > 0)))}
+          </Text>
+        )}
         {waveFrom !== undefined ? (
           <View style={styles.sticker} accessibilityElementsHidden importantForAccessibility="no-hide-descendants">
             <StickerCanvas
@@ -150,7 +160,7 @@ export function RightHandIntro({ agent, channelId, waveFrom }: { agent: Agent; c
             }
           />
         )}
-        <FirstRunCard agent={agent} channelId={channelId} />
+        {!guided && <FirstRunCard agent={agent} channelId={channelId} />}
         {(cards.includes("style") || styled) && <StyleCard picked={styled} onPicked={setStyled} />}
         {offersTeamSetup({
           noAi,
@@ -160,7 +170,7 @@ export function RightHandIntro({ agent, channelId, waveFrom }: { agent: Agent; c
           cards,
           held,
           checklist,
-          welcomed,
+          welcomed: welcomed || guided,
         }) ? (
           <View>
             <Text variant="small" tone="muted">

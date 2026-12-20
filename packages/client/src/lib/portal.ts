@@ -80,9 +80,9 @@ export const PORTAL_STATUS_LOOK: Record<
 };
 
 /**
- * The names the team gave clients (ADR 9001, addendum 2026-11-18), as the last overview read said them. One map for
- * the app: the portal is one workspace's (§18), and every screen that names a client reads the overview, which keeps
- * this up to date (`rememberPortalClientNames`).
+ * The names the team gave clients (ADR 9001, addendum 2026-11-18), as the overview on screen says them. One map for
+ * the app: one workspace is open at a time, and every screen that names a client reads its overview, which keeps this
+ * the open workspace's (`rememberPortalClientNames`).
  */
 const teamNames = new Map<string, string>();
 

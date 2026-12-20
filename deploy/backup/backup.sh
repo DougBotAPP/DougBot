@@ -9,10 +9,10 @@
 #   backup.sh list        the backups in the bucket
 #   backup.sh fetch NAME  one part of one, to stdout
 #
-# One backup is the parts of one stamp, each named agentes-<stamp>…: the app's database
-# (agentes-<stamp>.dump), the WhatsApp gateway's databases on the same Postgres
-# (agentes-<stamp>.evogo_auth.dump, …), the files volume at BACKUP_FILES_DIR (agentes-<stamp>.files.tar.gz)
-# and, with BACKUP_SECRET=on and an age key only, the master secret (agentes-<stamp>.secret.age).
+# One backup is the parts of one stamp, each named dougbot-<stamp>…: the app's database
+# (dougbot-<stamp>.dump), the WhatsApp gateway's databases on the same Postgres
+# (dougbot-<stamp>.evogo_auth.dump, …), the files volume at BACKUP_FILES_DIR (dougbot-<stamp>.files.tar.gz)
+# and, with BACKUP_SECRET=on and an age key only, the master secret (dougbot-<stamp>.secret.age).
 set -eu
 
 if [ -z "${S3_BACKUP_BUCKET:-}" ]; then
@@ -37,8 +37,8 @@ tmp=${TMPDIR:-/tmp}
 # This service's backups only, at the top of the bucket: anything else there is left alone. Every part
 # counts, encrypted (.age) or not, so a bucket that switches encryption keeps its retention.
 dumps() {
-  rclone "$@" --max-depth 1 --include 'agentes-*.dump' --include 'agentes-*.dump.age' \
-    --include 'agentes-*.tar.gz' --include 'agentes-*.tar.gz.age' --include 'agentes-*.secret.age' "$bucket"
+  rclone "$@" --max-depth 1 --include 'dougbot-*.dump' --include 'dougbot-*.dump.age' \
+    --include 'dougbot-*.tar.gz' --include 'dougbot-*.tar.gz.age' --include 'dougbot-*.secret.age' "$bucket"
 }
 
 # Another database of the same server: DATABASE_URL with its name changed.
@@ -70,9 +70,9 @@ case "${1:-}" in
   now)
     stamp=$(date -u +%Y%m%d-%H%M%S)
     failed=0
-    echo "backup: dumping the database to agentes-${stamp}.dump"
-    (umask 077 && pg_dump --format=custom --file="$tmp/agentes.dump" "$DATABASE_URL")
-    upload "$tmp/agentes.dump" "agentes-${stamp}.dump"
+    echo "backup: dumping the database to dougbot-${stamp}.dump"
+    (umask 077 && pg_dump --format=custom --file="$tmp/dougbot.dump" "$DATABASE_URL")
+    upload "$tmp/dougbot.dump" "dougbot-${stamp}.dump"
 
     # The WhatsApp gateway's databases (evogo_auth, evogo_users), which hold its numbers' sessions.
     if ! others=$(psql "$DATABASE_URL" -tAqc "select datname from pg_database where datname like 'evogo\_%' order by 1"); then
@@ -81,9 +81,9 @@ case "${1:-}" in
       others=
     fi
     for db in $others; do
-      if (umask 077 && pg_dump --format=custom --file="$tmp/agentes.$db.dump" "$(db_url "$db")") &&
-        upload "$tmp/agentes.$db.dump" "agentes-${stamp}.$db.dump"; then :; else
-        rm -f "$tmp/agentes.$db.dump" "$tmp/agentes.$db.dump.age"
+      if (umask 077 && pg_dump --format=custom --file="$tmp/dougbot.$db.dump" "$(db_url "$db")") &&
+        upload "$tmp/dougbot.$db.dump" "dougbot-${stamp}.$db.dump"; then :; else
+        rm -f "$tmp/dougbot.$db.dump" "$tmp/dougbot.$db.dump.age"
         echo "backup: couldn't back up the database $db" >&2
         failed=$((failed + 1))
       fi
@@ -94,9 +94,9 @@ case "${1:-}" in
     # (apps/server/src/temp-dir.ts): gigabytes that mean nothing to another server.
     files=${BACKUP_FILES_DIR:-/data/files}
     if [ "${BACKUP_FILES:-on}" != off ] && [ -d "$files" ] && { [ ! -r "$files" ] || [ ! -x "$files" ] || [ -n "$(ls -A "$files")" ]; }; then
-      if [ -r "$files" ] && [ -x "$files" ] && (umask 077 && tar -czf "$tmp/agentes.files.tar.gz" --exclude=./.tmp -C "$files" .) &&
-        upload "$tmp/agentes.files.tar.gz" "agentes-${stamp}.files.tar.gz"; then :; else
-        rm -f "$tmp/agentes.files.tar.gz" "$tmp/agentes.files.tar.gz.age"
+      if [ -r "$files" ] && [ -x "$files" ] && (umask 077 && tar -czf "$tmp/dougbot.files.tar.gz" --exclude=./.tmp -C "$files" .) &&
+        upload "$tmp/dougbot.files.tar.gz" "dougbot-${stamp}.files.tar.gz"; then :; else
+        rm -f "$tmp/dougbot.files.tar.gz" "$tmp/dougbot.files.tar.gz.age"
         echo "backup: couldn't back up the files in $files (readable by this service's user? the compose file runs it as the app's)" >&2
         failed=$((failed + 1))
       fi
@@ -109,12 +109,12 @@ case "${1:-}" in
         echo "backup: BACKUP_SECRET=on needs BACKUP_AGE_RECIPIENT: the secret never leaves in clear, so it is not backed up" >&2
       elif [ -z "$secret" ]; then
         echo "backup: BACKUP_SECRET=on, but this service has no DOUGBOT_SECRET: the secret is not backed up" >&2
-      elif (umask 077 && printf '%s\n' "$secret" | age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" >"$tmp/agentes.secret.age") &&
-        rclone copyto "$tmp/agentes.secret.age" "${bucket}/agentes-${stamp}.secret.age"; then
-        rm -f "$tmp/agentes.secret.age"
-        echo "backup: agentes-${stamp}.secret.age uploaded"
+      elif (umask 077 && printf '%s\n' "$secret" | age --encrypt --recipient "$BACKUP_AGE_RECIPIENT" >"$tmp/dougbot.secret.age") &&
+        rclone copyto "$tmp/dougbot.secret.age" "${bucket}/dougbot-${stamp}.secret.age"; then
+        rm -f "$tmp/dougbot.secret.age"
+        echo "backup: dougbot-${stamp}.secret.age uploaded"
       else
-        rm -f "$tmp/agentes.secret.age"
+        rm -f "$tmp/dougbot.secret.age"
         echo "backup: couldn't back up the secret" >&2
         failed=$((failed + 1))
       fi
@@ -122,10 +122,10 @@ case "${1:-}" in
 
     dumps delete --min-age "${BACKUP_RETENTION_DAYS:-14}d"
     if [ "$failed" -gt 0 ]; then
-      echo "backup: agentes-${stamp} is missing $failed part(s), see above" >&2
+      echo "backup: dougbot-${stamp} is missing $failed part(s), see above" >&2
       exit 1
     fi
-    echo "backup: agentes-${stamp} complete"
+    echo "backup: dougbot-${stamp} complete"
     ;;
   list)
     dumps lsl

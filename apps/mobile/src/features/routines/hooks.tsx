@@ -22,7 +22,7 @@ import { useDirectory, useMeId, useOrgId } from "../shared/hooks";
 import { type ActionItem, ActionList, copyText, errorHaptic, successHaptic } from "../shared/parts";
 import { useSheet } from "../shared/SheetHost";
 import { isInbox, isRunning, nextLine, RUN_SLOTS, routineTitle, runCaption, toastParts } from "./logic";
-import { fromApiRule, nextLabel, ruleSentence } from "./rule";
+import { fromApiRule, nextLabel, routineZone, ruleSentence } from "./rule";
 
 /** Rotinas' words and actions, shared by the list, a routine's screen and the form. */
 
@@ -114,7 +114,7 @@ export function useNextText() {
             when: n.m ? t("routines.hoursMinutes", { h: n.h, m: n.m }) : t("format.inHours", { count: n.h }),
           });
         case "at":
-          return t("routines.next", { when: nextLabel(i18n.language, n.iso) });
+          return t("routines.next", { when: nextLabel(i18n.language, n.iso, routineZone(r.trigger)) });
       }
     },
     [t, i18n.language],

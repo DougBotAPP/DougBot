@@ -15,7 +15,7 @@ export function useAskApp(): (ask: () => Promise<unknown>) => void {
     (ask) => {
       const failed = () => toast.show(t("browser.card.openFailed"), "error");
       ask().catch((err: unknown) => {
-        if (!/^unknown /.test(err instanceof Error ? err.message : String(err))) return failed();
+        if (!/^(?:\w*Error: )?unknown /.test(String(err))) return failed();
         toast.show(t("machines.thisMac.outdated"), "error", {
           label: t("machines.thisMac.update"),
           run: () => void thisMac.openPrefs("updates").catch(failed),

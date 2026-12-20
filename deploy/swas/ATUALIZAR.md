@@ -1,9 +1,13 @@
 # Atualizar todos os clientes do DougBot (SWAS)
 
 `doug-atualizar-clientes` leva **todos** os clientes de `/opt/doug-clientes/clientes.tsv` para a mesma imagem
-`agentes-zim:doug-<sha>`, um de cada vez. A imagem é a que a instância principal **está rodando agora**
+`dougbot:doug-<sha>`, um de cada vez. A imagem é a que a instância principal **está rodando agora**
 (`docker inspect` do container `DOUG_PRINCIPAL_CONTAINER`): uma imagem que já passou pela produção, não "a mais recente
 que existe na máquina". Este script não compila nada.
+
+O contêiner principal padrão é `dougbot-dougbot-1`. Se ele não existir, o script reconhece
+a imagem local do DougBot no antigo `agentes-chat-agentes-1`. Para escolher explicitamente
+a origem, defina `DOUG_PRINCIPAL_CONTAINER`. Prefira imagens com tags imutáveis para a volta.
 
 ## O que ele faz com cada cliente
 
@@ -46,7 +50,7 @@ que existe na máquina". Este script não compila nada.
    `waiting`), manda o sinal de novo, espera o `ready`, **apaga o primeiro backup** e **o refaz**: o disco nunca guarda
    dois dumps. Se o sinal não chega ao servidor, troca com o backup que tem; se o ponto de parada nem veio da primeira
    vez (o limite de `DOUG_PARADA_TIMEOUT_S`), a troca já seguia assim mesmo e não há segunda conferência.
-7. **Troca.** `mv` do `.env` novo; `docker compose run --rm --no-deps agentes migrate` **sempre**, antes do
+7. **Troca.** `mv` do `.env` novo; `docker compose run --rm --no-deps dougbot migrate` **sempre**, antes do
    `docker compose up -d` (`migrate` é idempotente: sem nada a fazer, não faz nada; assim não importa de que jeito o
    `.env` desliga as migrações do boot: `false`, `0`, `off`, `no`, `n`, `disabled`, em qualquer caixa).
    **Prazos.** `migrate`, `pg_dump` e cada `up -d` rodam sob `timeout` (`DOUG_MIGRATE_TIMEOUT_S` 900,
@@ -77,14 +81,26 @@ que existe na máquina". Este script não compila nada.
 - **Sem porta** (a coluna `porta` do registro é `-`, `0` ou vazia, e o `.env` não tem `DOUG_HOST_PORT`): **só uma
   defesa**, para um registro escrito à mão; o instalador não gera esse caso e ele não é um modo suportado. O script
   então usa o mesmo fetch que o `HEALTHCHECK` da imagem faz, por dentro, com
-  `docker compose exec -T agentes bun -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/api/health')…"`,
+  `docker compose exec -T dougbot bun -e "fetch('http://127.0.0.1:' + (process.env.PORT || 3000) + '/api/health')…"`,
   que serve também para o `/api/openapi.json`. O servidor tem de estar rodando para o `exec`.
 - Todo `docker compose` do script (o `exec` inclusive) roda com a entrada em `/dev/null`: nenhum come a entrada do script.
 
 O **banco não é restaurado sozinho**. Se a versão nova já migrou o esquema antes de falhar, a imagem anterior pode não
 subir sobre ele: então o cliente aparece como *falhou* e o backup (caminho no log) é a volta.
-Restaurar, com o servidor do cliente parado:
-`docker compose exec -T postgres pg_restore -U agentes -d agentes --clean --if-exists < /opt/doug-clientes/backups/<codigo>/<arquivo>`.
+Para restaurar, pare o servidor da aplicação e mantenha só o Postgres do destino rodando.
+Na pasta do cliente, confirme o projeto, o banco e o usuário. Confira o dump e faça um
+backup do estado atual antes de substituir dados. O comando de restauração abaixo
+**substitui objetos existentes** e dá a propriedade dos objetos ao usuário do destino.
+
+```sh
+set -eu
+docker compose exec -T postgres sh -ec 'psql -X -w -U "$POSTGRES_USER" -d "$POSTGRES_DB" -c "SELECT current_user, current_database()"'
+docker compose exec -T postgres pg_restore --list < "${DUMP:?caminho do dump do cliente}"
+docker compose exec -T postgres sh -ec 'exec pg_restore --single-transaction --exit-on-error --clean --if-exists --no-owner --no-acl -U "$POSTGRES_USER" -d "$POSTGRES_DB"' < "$DUMP"
+```
+
+Recupere também `dados/files` e o mesmo segredo mestre do `.env` antes de iniciar o servidor.
+O dump do aplicativo não inclui as sessões do WhatsApp nem a conta do bot de reuniões.
 
 ### Script morto no meio da troca
 
@@ -164,11 +180,11 @@ do container principal) tem de ter a forma de uma imagem: `tag`, `repositório:t
 | --- | --- |
 | `DOUG_CLIENTES_DIR` | `/opt/doug-clientes` |
 | `DOUG_CLIENT_QUOTA_GB` | `40` |
-| `DOUG_IMAGE_REPO` | `agentes-zim` |
-| `DOUG_PRINCIPAL_CONTAINER` | `agentes-chat-agentes-1` |
+| `DOUG_IMAGE_REPO` | `dougbot` |
+| `DOUG_PRINCIPAL_CONTAINER` | `dougbot-dougbot-1` |
 | `DOUG_PRINCIPAL_UNIT` | `doug-atualizar.service` |
-| `DOUG_SERVER_SERVICE`, `DOUG_DB_SERVICE` | `agentes`, `postgres` (serviços do `compose.yml` do cliente) |
-| `DOUG_DB_USER`, `DOUG_DB_NAME` | `agentes`, `agentes` |
+| `DOUG_SERVER_SERVICE`, `DOUG_DB_SERVICE` | serviço detectado por cliente (`dougbot` ou o antigo `agentes`), `postgres` |
+| `DOUG_DB_USER`, `DOUG_DB_NAME` | `POSTGRES_USER` e `POSTGRES_DB` do contêiner daquele cliente |
 | `DOUG_PARADA_TIMEOUT_S` | `900` |
 | `DOUG_SAUDE_TIMEOUT_S` | `300` |
 | `DOUG_MIGRATE_TIMEOUT_S` | `900` (`0` sem prazo) |
@@ -218,7 +234,7 @@ do container principal) tem de ter a forma de uma imagem: `tag`, `repositório:t
 O `SIGUSR2` só pára o **servidor**: os agentes que rodam no servidor terminam o turno e retomam depois da troca; as
 mensagens das pessoas continuam entrando. Este script **não atualiza o runner** dos computadores conectados (as máquinas
 onde os agentes rodam Claude Code ou Codex): ele roda lá, fora das stacks. Quando a imagem nova traz um runner diferente,
-cada computador atualiza no seu tempo com `install.sh --when-idle` (ou `dougbot-runner service install --when-idle`; `agentes-runner` num computador instalado antes do nome DougBot, que só passa aos nomes do DougBot quando o serviço é instalado de novo sem `--when-idle`), que
+cada computador atualiza no seu tempo com `install.sh --when-idle` (ou `dougbot-runner service install --when-idle`), que
 manda `SIGUSR2` ao runner: ele recusa turnos novos (`restarting`), deixa os que rodam terminarem e reinicia sozinho
 (saída 75). O servidor novo espera o runner voltar sem barulho no chat. Um runner mais antigo que o ADR trata o `SIGUSR2`
 como fim do processo; por isso a atualização do runner de cada cliente é uma etapa à parte, depois desta.
@@ -246,10 +262,10 @@ exata, igual à da atualização da instância principal, em `/etc/sudoers.d/dou
 `sudo visudo -f`):
 
 ```
-agentes ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block doug-atualizar-clientes.service
+dougbot ALL=(root) NOPASSWD: /usr/bin/systemctl start --no-block doug-atualizar-clientes.service
 ```
 
-(troque `agentes` pela conta de operação). Uso: `sudo systemctl start --no-block doug-atualizar-clientes.service`, e o
+(troque `dougbot` pela conta de operação). Uso: `sudo systemctl start --no-block doug-atualizar-clientes.service`, e o
 andamento em `journalctl -u doug-atualizar-clientes -f`. Essa regra dispara sempre a imagem da instância principal, para
 todos os clientes. **Não** dê sudo para `doug-atualizar-clientes` com argumentos livres: `--so`, `--exceto` e a tag viram
 comandos de root para quem tiver a regra. Uma atualização parcial se faz como root, direto no script.
@@ -258,7 +274,7 @@ comandos de root para quem tiver a regra. Uma atualização parcial se faz como 
 
 - Os clientes precisam rodar uma imagem que já conhece o ADR doug-0005 (o `SIGUSR2` do aviso de troca): o script
   confere isso por cliente e, se não, troca sem avisar. Os clientes novos nascem com a imagem atual, então vale.
-- O script supõe, no `compose.yml` do cliente, os serviços `agentes` e `postgres`, o projeto `doug-<codigo>` e
+- O script supõe, no `compose.yml` do cliente, os serviços `dougbot` (antes `agentes`) e `postgres`, o projeto `doug-<codigo>` e
   `DOUG_IMAGE` no `.env`; se o instalador usar outros nomes, ajuste `DOUG_SERVER_SERVICE` e `DOUG_DB_SERVICE` na unidade.
   A imagem tem de ter o `bun` (a do DougBot tem: é o que o `HEALTHCHECK` usa), para o health sem porta publicada.
 

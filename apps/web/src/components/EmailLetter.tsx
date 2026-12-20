@@ -75,6 +75,7 @@ export function EmailLetter({ email, full }: { email: ApprovalEmail; full?: bool
           <Icon name="reply" size={14} />
           <span>
             <Trans
+              t={t}
               i18nKey={
                 email.verb === "forward"
                   ? email.original.from

@@ -4,7 +4,7 @@
  */
 
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync } from "node:fs";
+import { existsSync, lstatSync, readFileSync } from "node:fs";
 import { isIP } from "node:net";
 import { join } from "node:path";
 import { parseArgs } from "node:util";
@@ -86,6 +86,8 @@ export interface Options {
   /** `--lang`: the language asked for by flag or DOUGBOT_SETUP_LANG (`detectLang` also reads the locale). */
   lang?: Lang;
   mydoug?: boolean;
+  /** A fresh VPS or a rerun of its public setup. Never convert an existing private server. */
+  vps?: boolean;
   network?: (typeof NETWORKS)[number];
   tailscaleKey?: string;
   tailscaleTag: string;
@@ -119,6 +121,7 @@ export interface Options {
 const OPTIONS = {
   lang: { type: "string" },
   mydoug: { type: "boolean" },
+  vps: { type: "boolean" },
   network: { type: "string" },
   "tailscale-key": { type: "string" },
   "tailscale-tag": { type: "string" },
@@ -180,9 +183,10 @@ export function parseOptions(
   const asked = askedLang(argv, env);
   if (asked !== undefined && !parseLang(asked)) return { error: words.langEnv };
   // Publishing a server without asking requires the explicit shortcut on the command line.
-  const mydoug = values.mydoug === true;
+  const vps = values.vps === true;
+  const mydoug = vps || values.mydoug === true;
   const network = text("network") ?? (mydoug ? "dougbot" : undefined);
-  if (mydoug && network !== "dougbot") return { error: words.mydoug };
+  if (mydoug && network !== "dougbot") return { error: vps ? words.vps : words.mydoug };
   if (network !== undefined && !isOneOf(network, NETWORKS)) return { error: words.network };
   const email = text("email");
   if (email !== undefined && !isOneOf(email, EMAIL_CHOICES)) return { error: words.email };
@@ -221,6 +225,7 @@ export function parseOptions(
     options: {
       ...(lang ? { lang } : {}),
       ...(mydoug ? { mydoug } : {}),
+      ...(vps ? { vps } : {}),
       ...(network ? { network } : {}),
       ...optional("tailscaleKey", text("tailscale-key")),
       tailscaleTag: text("tailscale-tag") ?? DEFAULT_TAG,
@@ -1502,33 +1507,54 @@ export function appOnThisMachine(content: string | null): string {
  * service reads (a copy of `HOST_TOKEN_FILE` it owns).
  */
 export const SIMPLE_USER_NAME = "dougbot";
-/** The user simple mode made before the DougBot name: a machine that has its runner keeps it, agents' files and all. */
 export const LEGACY_SIMPLE_USER = "agentes";
-export const simpleUserOn = (exists: (path: string) => boolean) =>
-  // Its runner under either name: one that took DougBot's names (docs/adr/doug-0211-runner-names.md) stays this user's.
-  [".agentes-runner", ".dougbot-runner"].some((dir) => exists(`/home/${LEGACY_SIMPLE_USER}/${dir}`))
-    ? LEGACY_SIMPLE_USER
-    : SIMPLE_USER_NAME;
-export const SIMPLE_USER = simpleUserOn(existsSync);
-export const SIMPLE_HOME = `/home/${SIMPLE_USER}`;
-/**
- * The runner's names (docs/adr/doug-0211-runner-names.md): DougBot's on every computer the installer sets up now; the
- * earlier ones where a runner installed before still has them, until its service is installed again
- * (`apps/server/runner/service-move.ts`). The runner picks the same by the name of its own file
- * (`apps/server/runner/names.ts`).
- */
+
+/** Keep these in sync with the computer installers and runner/names.ts. */
 export const RUNNER_NAMES = {
   dougbot: { command: "dougbot-runner", dir: ".dougbot-runner", bundle: "dougbot-runner.mjs" },
   legacy: { command: "agentes-runner", dir: ".agentes-runner", bundle: "agentes-runner.mjs" },
 } as const;
 export type RunnerNames = (typeof RUNNER_NAMES)[keyof typeof RUNNER_NAMES];
-/** In a home, DougBot's unless the earlier runner is there (its file in its folder) and DougBot's folder isn't. */
-export const runnerNamesIn = (home: string, exists: (path: string) => boolean): RunnerNames =>
-  exists(join(home, RUNNER_NAMES.legacy.dir, RUNNER_NAMES.legacy.bundle)) &&
-  !exists(join(home, RUNNER_NAMES.dougbot.dir))
+// A folder, launcher or config alone may belong to agentes.chat. Old DougBot bundles contain the service description.
+function runnerFile(file: string): string | null {
+  try {
+    const stat = lstatSync(file);
+    return stat.isFile() && stat.size <= 64 * 1024 * 1024 ? readFileSync(file, "utf8") : null;
+  } catch {
+    return null;
+  }
+}
+
+export function runnerNamesIn(
+  home: string,
+  exists: (file: string) => boolean = existsSync,
+  read = runnerFile,
+): RunnerNames {
+  const current = join(home, RUNNER_NAMES.dougbot.dir);
+  const old = join(home, RUNNER_NAMES.legacy.dir);
+  return !exists(join(current, RUNNER_NAMES.dougbot.bundle)) &&
+    !exists(join(current, "config.json")) &&
+    read(join(old, RUNNER_NAMES.legacy.bundle))?.includes("DougBot runner")
     ? RUNNER_NAMES.legacy
     : RUNNER_NAMES.dougbot;
-export const SIMPLE_RUNNER_NAMES = runnerNamesIn(SIMPLE_HOME, existsSync);
+}
+
+// Never give a new server's token to a user chosen by a file in that user's own home.
+export function simpleUserOn(exists: (file: string) => boolean = existsSync, read = runnerFile) {
+  const old = `/home/${LEGACY_SIMPLE_USER}`;
+  if (
+    exists(`/home/${SIMPLE_USER_NAME}/${RUNNER_NAMES.dougbot.dir}/${RUNNER_NAMES.dougbot.bundle}`) ||
+    (!exists(join(old, RUNNER_NAMES.dougbot.dir, RUNNER_NAMES.dougbot.bundle)) &&
+      runnerNamesIn(old, exists, read) !== RUNNER_NAMES.legacy)
+  )
+    return SIMPLE_USER_NAME;
+  const token = envValue(read(".env"), "HOST_COMPUTER_TOKEN");
+  return token && token === read(join(old, HOST_TOKEN_FILE))?.trim() ? LEGACY_SIMPLE_USER : SIMPLE_USER_NAME;
+}
+
+export const SIMPLE_USER = simpleUserOn();
+export const SIMPLE_HOME = `/home/${SIMPLE_USER}`;
+export const SIMPLE_RUNNER_NAMES = runnerNamesIn(SIMPLE_HOME);
 export const SIMPLE_RUNNER_HOME = `${SIMPLE_HOME}/${SIMPLE_RUNNER_NAMES.dir}`;
 export const SIMPLE_TOKEN_FILE = `${SIMPLE_HOME}/${HOST_TOKEN_FILE}`;
 
@@ -1857,7 +1883,7 @@ export function hostRunnerNames(
 }
 
 /** The runner's home on a Mac for the person running the setup, as the computers' installer picks it. */
-export const macRunnerHome = (home: string, names: RunnerNames, env = process.env.AGENTES_RUNNER_HOME) =>
+export const macRunnerHome = (home: string, names: RunnerNames, env = dougbotEnv(process.env, "DOUGBOT_RUNNER_HOME")) =>
   env || join(home, names.dir);
 
 export function computerFiles(
@@ -1867,13 +1893,14 @@ export function computerFiles(
   names: RunnerNames = simple ? SIMPLE_RUNNER_NAMES : RUNNER_NAMES.dougbot,
   exists: (path: string) => boolean = existsSync,
 ) {
+  const unit: string = names.command;
   if (simple) {
     const runner = `${SIMPLE_HOME}/${names.dir}`;
     return {
-      unit: names.command as string,
-      service: `${SIMPLE_HOME}/.config/systemd/user/${names.command}.service`,
+      unit,
+      service: `${SIMPLE_HOME}/.config/systemd/user/${unit}.service`,
       bundle: `${runner}/${names.bundle}`,
-      command: `${runner}/bin/${names.command}`,
+      command: `${runner}/bin/${unit}`,
       log: null,
     };
   }

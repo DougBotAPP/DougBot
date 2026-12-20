@@ -6,9 +6,9 @@
 # /etc/dougbot/admin.key, and lets the runner's user run the door alone with sudo. Running it again is safe.
 set -euo pipefail
 [ "$(id -u)" = 0 ] || { echo "Run it with sudo."; exit 1; }
-APP=${1:?the compose folder, such as /opt/agentes-chat}
+APP=${1:?the compose folder, such as /opt/dougbot}
 ORG=${2:?the workspace id}
-RUNNER_USER=${3:-agentes}
+RUNNER_USER=${3:-dougbot}
 HERE=$(cd "$(dirname "$0")" && pwd)
 id "$RUNNER_USER" >/dev/null
 
@@ -17,18 +17,19 @@ install -d -o root -g root -m 0755 /etc/dougbot
 install -d -o root -g root -m 0700 /var/lib/dougbot-admin
 
 cd "$APP"
+docker compose config --services | grep -qx dougbot || { echo "No dougbot service in $APP."; exit 1; }
 if ! grep -q '^ADMIN_COMMAND_KEY=' .env; then
   cp -p .env ".env.antes-admin-$(date +%Y%m%d-%H%M)"
   echo "ADMIN_COMMAND_KEY=$(openssl rand -base64 48 | tr -d '\n')" >>.env
-  docker compose up -d agentes >/dev/null
+  docker compose up -d dougbot >/dev/null
   echo "ADMIN_COMMAND_KEY added; waiting for the app"
   for _ in $(seq 1 36); do
-    [ "$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q agentes)" 2>/dev/null)" = healthy ] && break
+    [ "$(docker inspect -f '{{.State.Health.Status}}' "$(docker compose ps -q dougbot)" 2>/dev/null)" = healthy ] && break
     sleep 5
   done
 fi
 
-LINES=$(docker compose exec -T agentes bun /app/apps/server/src/main.ts admin-key "$ORG")
+LINES=$(docker compose exec -T dougbot bun /app/apps/server/src/main.ts admin-key "$ORG")
 [ -n "$LINES" ] || { echo "No key lines came back for $ORG."; exit 1; }
 KEYS=/etc/dougbot/admin.key
 touch "$KEYS" && chown root:root "$KEYS" && chmod 0600 "$KEYS"

@@ -26,10 +26,16 @@
 .frun__top-end {
   display: flex;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-2);
+  min-width: 0;
+}
+.frun__top-end > :not(.frun__me) {
+  min-width: 0;
 }
 
 .frun__me {
+  flex: none;
   display: grid;
   place-items: center;
   border: 0;
@@ -356,6 +362,21 @@ html:not([data-pointer]) .frun__pick:focus-visible {
 .frun__fields {
   display: grid;
   gap: var(--space-4);
+}
+
+.frun__custom {
+  width: min(100%, 440px);
+  margin-top: var(--space-4);
+}
+
+.frun__custom summary {
+  cursor: pointer;
+  padding-block: var(--space-2);
+}
+
+.frun__custom .frun__fields {
+  text-align: start;
+  margin-top: var(--space-2);
 }
 
 .frun__shortcut {
@@ -747,6 +768,15 @@ html:not([data-pointer]) .frun__pick:focus-visible {
 }
 
 @media (max-width: 560px) {
+  .frun__head:has(.frun__dots) {
+    padding-top: var(--space-2);
+    gap: var(--space-3);
+  }
+
+  .frun__main {
+    padding-top: var(--space-4);
+  }
+
   .frun__cards {
     grid-template-columns: minmax(0, 1fr);
   }

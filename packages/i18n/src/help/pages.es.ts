@@ -98,7 +98,7 @@ export const helpEs: Partial<Record<HelpSlug, HelpDocument>> = {
         heading: "Empezar de nuevo o desinstalar",
         blocks: [
           "Todo lo que DougBot guarda en esta computadora está en carpetas de tu carpeta personal, no dentro de la app. Por eso, mover la app a la Papelera no borra nada de eso, y no detiene DougBot si está en marcha.",
-          "Para empezar de nuevo, pulsa **Borrar y empezar de nuevo…** en **Preferencias\u00a0›\u00a0Servidores**. DougBot se detiene aquí y todo lo que guarda pasa a una carpeta nueva en tu carpeta personal, llamada `DougBot erased` con la fecha del día, donde queda hasta que la borres. Lo que sus agentes guardaban en esta computadora, como sus navegadores e inicios de sesión, se borra de `.dougbot-runner`. Sus espacios de trabajo desaparecen para todos los que los usan. Luego se abre la ventana de bienvenida y lo configuras de nuevo con una nueva cuenta de propietario. Los archivos de los agentes, en `dougbot` o `agentes` en tu carpeta personal, se quedan donde están.",
+          "Para empezar de nuevo, pulsa **Borrar y empezar de nuevo…** en **Preferencias\u00a0›\u00a0Servidores**. DougBot se detiene aquí y todo lo que guarda pasa a una carpeta nueva en tu carpeta personal, llamada `DougBot erased` con la fecha del día, donde queda hasta que la borres. Lo que sus agentes guardaban en esta computadora, como sus navegadores e inicios de sesión, se borra de `.dougbot-runner`. Sus espacios de trabajo desaparecen para todos los que los usan. Luego se abre la ventana de bienvenida y lo configuras de nuevo con una nueva cuenta de propietario. Los archivos de los agentes, en `dougbot` en tu carpeta personal, se quedan donde están.",
           "Para recuperarlo más tarde, sal de la app, aparta una carpeta `.dougbot` más nueva si la hay, cambia el nombre de la carpeta `DougBot erased` a `.dougbot`, abre la app y configúralo otra vez en esta computadora. Vuelve con sus espacios de trabajo y su propietario como estaban. Lo que sus agentes guardaban en esta computadora no vuelve, así que tienen que iniciar sesión de nuevo.",
           "Para quitar DougBot de esta computadora por completo:",
           {
@@ -106,7 +106,7 @@ export const helpEs: Partial<Record<HelpSlug, HelpDocument>> = {
               "Desactiva **Abrir al iniciar sesión** en **Preferencias\u00a0›\u00a0General**.",
               "Sal de la app. Cerrar su ventana no basta. En una Mac, haz clic en su ícono del Dock y elige **Salir de DougBot** en el menú DougBot, arriba en la pantalla, o pulsa ⌘Q. En Windows y Linux, haz clic en el ícono de DougBot junto al reloj y elige **Salir de DougBot**. Si pregunta **¿Salir de DougBot?**, pulsa **Salir**.",
               "Borra la app. En una Mac, muévela a la Papelera. En Windows y Linux, desinstálala como cualquier otra app.",
-              "Borra estas carpetas de tu carpeta personal. Contienen tus datos, y una vez borrados no vuelven, así que guarda antes una copia en otro lugar si quizá los quieras: `.dougbot` (mensajes, archivos, cuentas, ajustes y copias), cada carpeta `DougBot erased`, `.dougbot-runner` (lo que los agentes guardan en esta computadora, como sus navegadores e inicios de sesión) y `dougbot` o `agentes` (los archivos de los agentes). Las carpetas cuyo nombre empieza por un punto están ocultas. En una Mac, abre tu carpeta personal en el Finder y pulsa ⇧⌘. (Mayúsculas, Comando y la tecla del punto) para verlas.",
+              "Borra estas carpetas de tu carpeta personal. Contienen tus datos, y una vez borrados no vuelven, así que guarda antes una copia en otro lugar si quizá los quieras: `.dougbot` (mensajes, archivos, cuentas, ajustes y copias), cada carpeta `DougBot erased`, `.dougbot-runner` (lo que los agentes guardan en esta computadora, como sus navegadores e inicios de sesión) y `dougbot` (los archivos de los agentes). Las carpetas cuyo nombre empieza por un punto están ocultas. En una Mac, abre tu carpeta personal en el Finder y pulsa ⇧⌘. (Mayúsculas, Comando y la tecla del punto) para verlas.",
               "Borra las carpetas de la propia app. Solo contienen sus ajustes, las sesiones de su ventana y sus registros. En una Mac: todo lo que empiece por `app.dougbot.desktop` en las carpetas Application Support, Caches, HTTPStorages, Logs, Preferences y WebKit de `~/Library`, y `DougBot.plist` en `~/Library/LaunchAgents`. En Windows: `%APPDATA%\\app.dougbot.desktop` y `%LOCALAPPDATA%\\app.dougbot.desktop`. En Linux: `~/.config/app.dougbot.desktop` y `~/.local/share/app.dougbot.desktop`. En una Mac, para abrir una de estas carpetas, pulsa ⇧⌘G en el Finder y escribe su ruta, como `~/Library/Caches`.",
             ],
           },
@@ -129,12 +129,12 @@ export const helpEs: Partial<Record<HelpSlug, HelpDocument>> = {
             ],
           },
           {
-            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.dougbot/app/current/server/native.js db dump --data ~/.dougbot --out agentes.sql',
+            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.dougbot/app/current/server/native.js db dump --data ~/.dougbot --out dougbot.sql',
           },
           {
             list: [
               "[Instala DougBot en un servidor](/help/install-on-a-server) sin iniciarlo todavía: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. En su `.env`, pon en `DOUGBOT_SECRET` el valor de `DOUGBOT_SECRET` (`AGENTES_SECRET` en una carpeta de una versión anterior) de `~/.dougbot/.env`, en lugar del que creó la configuración, y luego inicia solo la base de datos: `docker compose up -d postgres`.",
-              "Carga la exportación: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`.",
+              "Carga la exportación: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < dougbot.sql`.",
               "Inícialo con `docker compose up -d`, copia `~/.dougbot/files` en él como muestra la guía completa, e inicia sesión como antes.",
             ],
           },
@@ -189,7 +189,7 @@ export const helpEs: Partial<Record<HelpSlug, HelpDocument>> = {
         id: "app",
         heading: "Desde la app de DougBot",
         blocks: [
-          "Instala la app en la computadora, ábrela e inicia sesión en tu espacio de trabajo. Te pregunta **¿Dejar que los agentes de <workspace> usen esta Mac?** (esta PC en Windows, esta computadora en Linux). Elige quién puede usarla y pulsa **Permitir**. Eso es todo.",
+          "Instala la app en la computadora, ábrela e inicia sesión en tu espacio de trabajo. Te pregunta **¿Dejar que los agentes de Acme usen esta Mac?** (esta PC en Windows, esta computadora en Linux). Elige quién puede usarla y pulsa **Permitir**. Eso es todo.",
           "¿Ya iniciaste sesión? Abre **Preferencias\u00a0›\u00a0General** y pulsa **Permitir** en la fila del espacio de trabajo, en la primera tarjeta. ¿No aparece? Pulsa **Agregar un espacio de trabajo…** al final de esa tarjeta e inicia sesión.",
         ],
       },

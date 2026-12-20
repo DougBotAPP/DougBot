@@ -11,7 +11,8 @@
   align-items: center;
   gap: 8px;
   margin: 0 0 8px;
-  padding: 8px 8px 8px 12px;
+  /* The × stands at the top right on its own, so options that wrap never push it alone onto a row of its own. */
+  padding: 8px 44px 8px 12px;
   border: 0;
   box-sizing: border-box;
   min-width: 0;
@@ -70,7 +71,9 @@
   white-space: nowrap;
 }
 .ask-dock__close {
-  flex: none;
+  position: absolute;
+  top: 8px;
+  right: 8px;
 }
 /*
  * The card whole over the dock while the mouse rests on the request (AskPeek): the kit's floating layer (`.ac-glass`,

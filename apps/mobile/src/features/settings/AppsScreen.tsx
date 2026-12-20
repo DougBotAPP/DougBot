@@ -9,10 +9,10 @@ import { ActivityIndicator, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { GroupedFooter, GroupedHeader, GroupedList, GroupedRow, ProviderLogo, useToast } from "@/ui";
 import { router } from "@/ui/navigation";
-import { Note } from "../ai/parts";
 import { FirstUse } from "../shared/FirstUse";
 import { useColors } from "../shared/hooks";
 import { errorHaptic, Loaded, successHaptic } from "../shared/parts";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 import { CommandBlock, chooseAction, confirmAction, Gap, SettingsPage } from "./parts";
 
 /**
@@ -37,7 +37,7 @@ export function AppsScreen() {
       <SettingsPage title={title}>
         {list.isError ? (
           <View style={styles.note}>
-            <Note icon="x">{t("common.loadFailed")}</Note>
+            <RetryLine onRetry={() => void list.refetch()} />
           </View>
         ) : (
           <ActivityIndicator color={c.muted} style={styles.loading} />

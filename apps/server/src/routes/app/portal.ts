@@ -1,4 +1,5 @@
 import {
+  type ApprovalPortal,
   ApprovalPortalError,
   createFfmpegVideoCopies,
   PORTAL_CARD_STATES,
@@ -40,17 +41,17 @@ import {
   personPortalReader,
   portalAgentWork,
   portalAuthorOf,
-  portalBelongsTo,
   portalBoard,
   portalCardThread,
   portalClientLogoFile,
   portalClientNaming,
   portalClientSettingsOf,
-  portalHere,
+  portalEmbeddedOf,
   portalItemThumbnail,
   portalLogoPath,
   portalNoticeActorOf,
   portalNoticeSettingsOf,
+  portalOf,
   portalOverview,
   portalPipeline,
   portalPlan,
@@ -447,11 +448,14 @@ export function portalRoutes(deps: AppDeps) {
   /** Each card's manual workflow state in this workspace. */
   const workflowsOf = (orgId: string) => cardWorkflowsForOrg(db, orgId);
   const portalOff = <C extends Context>(c: C) => apiError(c, 404, "portal.off", "This server has no approval portal");
-  // The portal is one workspace's operation (ADR 9001 §18): every other workspace on this server answers as if there
-  // were none, so a second business never sees the first one's clients and posts.
+  /**
+   * The workspace's own portal (docs/adr/doug-0214-every-workspace-has-gestao.md): a second business on this server
+   * has another, and never sees the first one's clients and posts (ADR 9001 §18).
+   */
+  const portalIn = (orgId: string) => portalOf(db, adapters.approvalPortal, orgId);
   const onlyItsWorkspace = async (c: Context, next: () => Promise<void>) => {
     const orgId = /\/organizations\/([^/]+)\/portal(?:\/|$)/.exec(c.req.path)?.[1];
-    if (orgId && !(await portalHere(db, orgId))) return portalOff(c);
+    if (orgId && z.uuid().safeParse(orgId).success && !(await portalIn(orgId))) return portalOff(c);
     await next();
   };
   app.use("/organizations/:orgId/portal", onlyItsWorkspace);
@@ -470,10 +474,10 @@ export function portalRoutes(deps: AppDeps) {
    * everyone else, in every read and every change. Null: this server has no portal.
    */
   const portalFor = async (c: Context<AppEnv>) => {
-    const portal = adapters.approvalPortal;
-    if (!portal) return null;
     const orgId = c.req.param("orgId");
-    const membership = orgId ? await getMembership(db, c.get("user").id, orgId) : null;
+    const portal = orgId ? await portalIn(orgId) : null;
+    if (!portal || !orgId) return null;
+    const membership = await getMembership(db, c.get("user").id, orgId);
     return can(membership, "administrator") ? portal : withoutFinance(portal);
   };
 
@@ -506,7 +510,7 @@ export function portalRoutes(deps: AppDeps) {
     leadBefore: string | null,
     lead: string | null,
   ) => {
-    const portal = adapters.approvalPortal;
+    const portal = await portalIn(orgId);
     if (!portal) return;
     const taskDeps = { db, pubsub: adapters.pubsub, log: deps.log };
     try {
@@ -1375,10 +1379,7 @@ export function portalRoutes(deps: AppDeps) {
   // ── The strategic schedule (ADR 9001 §8) ──────────────────────────────────────────────────────────────────────
 
   /** One typed handler for a portal call: off, the call, or the portal's refusal as an answer. */
-  const guarded = async <C extends Context<AppEnv>, T>(
-    c: C,
-    run: (portal: NonNullable<typeof adapters.approvalPortal>) => Promise<T>,
-  ) => {
+  const guarded = async <C extends Context<AppEnv>, T>(c: C, run: (portal: ApprovalPortal) => Promise<T>) => {
     const portal = await portalFor(c);
     if (!portal) return { ok: false as const, response: portalOff(c) };
     try {
@@ -1881,7 +1882,7 @@ export function portalRoutes(deps: AppDeps) {
       const out = await guarded(c, async (portal) => {
         const known = (await portalOverview(portal)).map((s) => s.client);
         const made = await makePortalBoard(db, orgId, { name, as, known }, user.id);
-        if (adapters.approvalPortalEmbedded) {
+        if (await embeddedIn(orgId)) {
           await upsertPortalClient(clientDeps(), orgId, { client: made.client, name: made.name }, user.id);
         }
         return made;
@@ -2162,21 +2163,12 @@ export function portalRoutes(deps: AppDeps) {
 
   // ---------- the installation's own portal: its clients and their links ----------
 
-  // Who may see the clients and their links: only where this server keeps its own portal (a bridge's clients live at
-  // that service). Every route below answers `404 portal.off` on a server with a bridge or with no portal.
-  const ownPortal = () => Boolean(adapters.approvalPortalEmbedded && adapters.approvalPortal);
+  // Who may see the clients and their links: only where this server keeps the workspace's portal (a bridge's clients
+  // live at that service). Every route below answers `404 portal.off` elsewhere.
+  const embeddedIn = (orgId: string) =>
+    portalEmbeddedOf(db, adapters.approvalPortal, orgId, adapters.approvalPortalEmbedded);
   const clientDeps = () => ({ db, publicUrl: config.PUBLIC_URL, secret: config.DOUGBOT_SECRET });
-  /**
-   * The portal is one workspace's (ADR 9001 §18, `portalBelongsTo`): every other workspace on the same server answers
-   * `404 portal.off` on each of these, so a second business never sees or makes a client of the first. Read on every
-   * request, not cached: a client made here is the workspace's from then on.
-   */
-  const itsPortal = async <C extends Context>(c: C, orgId: string) => {
-    if (!ownPortal() || !(await portalBelongsTo(db, orgId))) {
-      return portalOff(c);
-    }
-    return null;
-  };
+  const itsPortal = async <C extends Context>(c: C, orgId: string) => ((await embeddedIn(orgId)) ? null : portalOff(c));
   /** What a change of a client or its link leaves in the log (audit.ts): who, what, and which one. */
   const auditClient = async (
     orgId: string,
@@ -2470,11 +2462,9 @@ export function portalRoutes(deps: AppDeps) {
         target: { type: "portal_post", id: `${client}/${itemId}` },
         details: { ...(input.postUrl ? { postUrl: input.postUrl } : {}) },
       });
-      if (adapters.approvalPortal) {
-        await syncPortalTaskForItem({ db, pubsub: adapters.pubsub, log: deps.log }, adapters.approvalPortal, orgId, {
-          client,
-          itemId,
-        });
+      const portal = await portalIn(orgId);
+      if (portal) {
+        await syncPortalTaskForItem({ db, pubsub: adapters.pubsub, log: deps.log }, portal, orgId, { client, itemId });
       }
       return c.body(null, 204);
     },

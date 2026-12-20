@@ -699,7 +699,13 @@ jobs:
             echo "::error::/screen.html pulled #root" >&2
             exit 1
           fi
-          curl -fs "$URL/runner/agentes-runner.mjs" -o runner.mjs
+          curl -fs "$URL/runner/dougbot-runner.mjs" -o runner.mjs
+          curl -fs "$URL/runner/agentes-runner.mjs" | cmp - runner.mjs
+          docker compose exec -T postgres pg_dump -U dougbot -d dougbot --schema-only --no-comments > schema.sql
+          if grep -qi agentes schema.sql; then
+            echo "::error::New DougBot database has legacy SQL identifiers" >&2
+            exit 1
+          fi
           test "$(head -1 runner.mjs)" = '#!/usr/bin/env node'
           curl -fs "$URL/install" | cmp - install.sh
           # New containers on the same volumes, migrations first: the organization must still be there.
@@ -721,8 +727,15 @@ jobs:
           docker compose run -d --name s3 --entrypoint sh backup -c \
             'mkdir -p /tmp/s3/backups && exec rclone serve s3 --auth-key ci-key,ci-secret --addr :8080 /tmp/s3'
           docker compose run --rm backup now
-          # One backup also lists the gateway databases and the files archive. Restore the app's dump.
-          name=$(docker compose run --rm -T backup list | awk '{print $NF}' | grep -Ex 'agentes-[0-9]{8}-[0-9]{6}\.dump')
+          docker exec s3 touch /tmp/s3/backups/agentes-20990101-030000.dump
+          docker compose run --rm -T backup list > backups.txt
+          if grep -q 'agentes-' backups.txt; then
+            echo "::error::Backup list includes another installation" >&2
+            exit 1
+          fi
+          # The gateway and files can have parts of their own under the same stamp.
+          name=$(awk '{print $NF}' backups.txt | grep -Ex 'dougbot-[0-9]{8}-[0-9]{6}\.dump')
+          test "$(wc -l <<<"$name")" -eq 1
           docker compose run --rm -T backup fetch "$name" > ci.dump
           test -s ci.dump
           docker compose exec -T postgres createdb -U dougbot restored
@@ -974,7 +987,7 @@ jobs:
           TAG: ${{ github.ref_name }}
         run: |
           cd "$RUNNER_TEMP/native"
-          gh release upload "$TAG" agentes-native-*.tar.gz native.json native.json.sig --clobber --repo "$GITHUB_REPOSITORY"
+          gh release upload "$TAG" dougbot-native-*.tar.gz native.json native.json.sig --clobber --repo "$GITHUB_REPOSITORY"
 
   # The one check to require once branch protection is on: red when any job failed or was
   # cancelled; a skipped job is fine (nothing it covers changed).

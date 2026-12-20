@@ -1,8 +1,7 @@
 /**
- * `agentes-server`: DougBot with nothing else to install (native mode, ADR 0060 §2). One program
+ * `dougbot-server`: DougBot with nothing else to install (native mode, ADR 0060 §2). One program
  * whose database is built in (PGlite: `DATABASE_URL=pglite:///<folder>`), keeping everything in one
- * folder, `--data` (`~/.dougbot` by default: DougBot's own, never `~/.agentes`, where agentes.chat keeps its server;
- * docs/adr/doug-0206-own-folders.md):
+ * folder, `--data` (`~/.dougbot` by default):
  *
  *   .env             the settings, mode 600; variables already in the environment win over it
  *   db/              the database
@@ -41,6 +40,7 @@ import {
 import { passwordLinkByEmail, passwordLinkNobody, passwordLinkNote } from "@dougbot/engine";
 import { INSTALL_DOCS_URL } from "@dougbot/i18n/help";
 import { envEntries, upsertEnv } from "@dougbot/setup/src/lib";
+import { nativeDataFolder } from "../../../scripts/native-package-data";
 import { expandHome } from "../runner/config";
 import { acquireLock, type LockResult } from "../runner/lock";
 import { RotatingFile } from "../runner/logfile";
@@ -69,38 +69,38 @@ const LOCK_FILE = "server.lock";
 
 /**
  * The installed package around this file: `<package>/server/lib/native.js` once bundled, next to
- * `<package>/web` and `<package>/bin/agentes-server` (`scripts/native-package.ts`).
+ * `<package>/web` and `<package>/bin/dougbot-server` (`scripts/native-package.ts`).
  */
 const PACKAGE = resolve(import.meta.dir, "..", "..");
 
-const USAGE = `agentes-server ${version}: DougBot on this computer, with its database built in.
+const USAGE = `dougbot-server ${version}: DougBot on this computer, with its database built in.
 
 Usage:
-  agentes-server [--data <folder>] [--until-stdin-ends]
+  dougbot-server [--data <folder>] [--until-stdin-ends]
       Runs DougBot until it's stopped (Ctrl-C, or the end of stdin with --until-stdin-ends).
       The folder (default ~/.dougbot) keeps everything. A new one gets its settings, in .env, the
-      first time.
-  agentes-server migrate [--data <folder>]
+      first time. Recognized DougBot installs in ~/.agentes continue there. Use --data to choose explicitly.
+  dougbot-server migrate [--data <folder>]
       Updates the database to this version, then exits.
-  agentes-server db dump [--data <folder>] [--out <file>]
+  dougbot-server db dump [--data <folder>] [--out <file>]
       The whole database as SQL (to the screen without --out). psql restores it into the
       Postgres of the Docker install.
-  agentes-server db restore [--data <folder>] --in <file>
+  dougbot-server db restore [--data <folder>] --in <file>
       Puts a dump into a folder with no database yet, or with one this version can't open (an
       upgrade: that one moves to backups/).
-  agentes-server db check [--data <folder>]
+  dougbot-server db check [--data <folder>]
       Opens the database and prints what wrote it.
-  agentes-server telemetry [--data <folder>]
+  dougbot-server telemetry [--data <folder>]
       Prints the next anonymous usage report, exactly, and sends nothing. TELEMETRY=off in the
       folder's .env turns the report off.
-  agentes-server password-link <email> [--data <folder>]
+  dougbot-server password-link <email> [--data <folder>]
       Prints a link that sets a new password for that account, once, within an hour, for
       whoever forgot theirs on a server that sends no email. Stop the server first.
-  agentes-server version
-  agentes-server service install|uninstall|status [--data <folder>]
+  dougbot-server version
+  dougbot-server service install|uninstall|status [--data <folder>]
       Starts it with this computer: at login on macOS, and from boot on Linux.
 
-Exit codes: 0 stopped, 1 an error, 3 another agentes-server uses the folder, 4 the database needs
+Exit codes: 0 stopped, 1 an error, 3 another dougbot-server uses the folder, 4 the database needs
 an upgrade (db dump with the previous version, then db restore with this one), 5 the port is taken,
 6 another build (such as agentes.chat) migrated the database, so this one never opens it.`;
 
@@ -119,7 +119,7 @@ export function nativeFiles(dir: string) {
 /** Where a restore builds the new database, and where it waits once complete, before taking `db`'s place. */
 const restoreFolders = (db: string) => ({ building: `${db}.new`, complete: `${db}.restored` });
 
-const ENV_HEADER = `# DougBot on this computer, with its database built in (agentes-server). The guide:
+const ENV_HEADER = `# DougBot on this computer, with its database built in (dougbot-server). The guide:
 # ${INSTALL_DOCS_URL}. DOUGBOT_SECRET encrypts the keys stored in the database: it
 # travels with the folder in a backup, and changing it makes them unreadable.
 `;
@@ -267,7 +267,7 @@ function lockFolder(dir: string): LockResult {
 }
 
 const lockedMessage = (dir: string, pid: number) =>
-  `Another agentes-server is using ${dir} (pid ${pid}). Stop it first, or use another folder (--data).`;
+  `Another dougbot-server is using ${dir} (pid ${pid}). Stop it first, or use another folder (--data).`;
 
 const PARENT_CHECK_MS = 2000;
 
@@ -312,7 +312,7 @@ function stopWhenStdinEnds(): { up: () => void } {
   };
 }
 
-/** `agentes-server [--data <dir>]`: runs until SIGTERM or SIGINT (`startServer` drains and exits). */
+/** `dougbot-server [--data <dir>]`: runs until SIGTERM or SIGINT (`startServer` drains and exits). */
 async function run(dir: string, untilStdinEnds = false): Promise<number> {
   const stdin = untilStdinEnds ? stopWhenStdinEnds() : null;
   const files = nativeFiles(dir);
@@ -439,7 +439,7 @@ async function check(dir: string): Promise<number> {
   return EXIT.ok;
 }
 
-/** `agentes-server telemetry`: the next usage report on stdout, as `main.ts telemetry` prints it; sends nothing. */
+/** `dougbot-server telemetry`: the next usage report on stdout, as `main.ts telemetry` prints it; sends nothing. */
 async function telemetry(dir: string): Promise<number> {
   const lock = lockFolder(dir);
   if (!lock.ok) return fail(EXIT.locked, lockedMessage(dir, lock.holder.pid));
@@ -458,7 +458,7 @@ async function telemetry(dir: string): Promise<number> {
 }
 
 /**
- * `agentes-server password-link <email>` (ADR 0158): a new-password link for that account, printed. With the server
+ * `dougbot-server password-link <email>` (ADR 0158): a new-password link for that account, printed. With the server
  * stopped: its database is the folder's, and only one process opens it.
  */
 async function passwordLink(dir: string, email: string): Promise<number> {
@@ -493,7 +493,7 @@ export function serviceDefinition(dir: string, manager: "systemd" | "launchd"): 
   return {
     ...SERVICE_NAMES,
     description: "DougBot",
-    program: [join(PACKAGE, "bin", "agentes-server")],
+    program: [join(PACKAGE, "bin", "dougbot-server")],
     args: ["--data", dir],
     env: [[SERVICE_ENV, manager]],
     // Stopped on purpose, a database that needs its upgrade or one another build migrated: starting again
@@ -548,7 +548,7 @@ function service(action: string | undefined, dir: string): number {
   const d = serviceDefinition(dir, process.platform === "darwin" ? "launchd" : "systemd");
   const print = (line: string) => console.log(line);
   if (process.platform !== "linux" && process.platform !== "darwin") {
-    return fail(EXIT.error, "agentes-server runs as a service on macOS and Linux.");
+    return fail(EXIT.error, "dougbot-server runs as a service on macOS and Linux.");
   }
   const legacy = legacyServiceOf(dir);
   if (action === "status") {
@@ -596,9 +596,18 @@ async function runCommand(argv: string[]): Promise<number> {
     return fail(EXIT.error, `${(error as Error).message}\n\n${USAGE}`);
   }
   const { command, values } = parsed;
-  const dir = expandHome(values.data ?? DEFAULT_DATA);
   try {
-    switch (command.join(" ")) {
+    const action = command.join(" ");
+    if (action === "version") {
+      console.log(JSON.stringify({ version, pgMajor: PG_MAJOR, pglite: PGLITE_VERSION }));
+      return EXIT.ok;
+    }
+    if (action === "help") {
+      console.log(USAGE);
+      return EXIT.ok;
+    }
+    const dir = values.data === undefined ? nativeDataFolder(os.homedir()) : expandHome(values.data);
+    switch (action) {
       case "":
         return await run(dir, values["until-stdin-ends"] === true);
       case "migrate":
@@ -611,12 +620,6 @@ async function runCommand(argv: string[]): Promise<number> {
         return await check(dir);
       case "telemetry":
         return await telemetry(dir);
-      case "version":
-        console.log(JSON.stringify({ version, pgMajor: PG_MAJOR, pglite: PGLITE_VERSION }));
-        return EXIT.ok;
-      case "help":
-        console.log(USAGE);
-        return EXIT.ok;
       default:
         if (command[0] === "service" && command.length <= 2) return service(command[1], dir);
         if (command[0] === "password-link" && command.length === 2) return await passwordLink(dir, command[1] ?? "");

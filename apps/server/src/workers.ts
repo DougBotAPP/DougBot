@@ -1,10 +1,10 @@
 import type {
   AgentMailAdapter,
-  ApprovalPortal,
   BlobStore,
   ErrorReporter,
   KeyWrapper,
   LiveActivitySender,
+  PortalProvider,
   PubSub,
   SandboxLauncher,
 } from "@dougbot/adapters";
@@ -217,7 +217,7 @@ export interface WorkerDeps {
   /** People's mailboxes (ADR 0038): IMAP polling for routines, and Composio account checks. */
   mail?: { deps: MailDeps; pollSeconds: number };
   /** The approval portal (ADR 9001): its cards and their tasks are kept in step; absent: no portal. */
-  approvalPortal?: ApprovalPortal;
+  approvalPortal?: PortalProvider;
   /** The portal is this server's own (docs/adr/doug-0031): a workspace with no client has nothing put in step. */
   approvalPortalEmbedded?: boolean;
   /** Connectors of our own (ADR 0170): Telegram bots without a webhook are polled. */
@@ -1045,15 +1045,11 @@ export function startWorkers(deps: WorkerDeps) {
   if (portal) {
     // One-off idempotent backfill after boot: logs dry-run counts first, then aligns existing portal task statuses
     // without blocking boot (docs/adr/doug-0102-portal-task-status-sync.md).
-    void backfillPortalTaskStatusesOnce(
-      { db, pubsub: deps.pubsub, log, embedded: Boolean(deps.approvalPortalEmbedded) },
-      portal,
-    ).catch((error) => log.warn("approval portal: task status backfill failed", { error: String(error) }));
+    void backfillPortalTaskStatusesOnce({ db, pubsub: deps.pubsub, log }, portal).catch((error) =>
+      log.warn("approval portal: task status backfill failed", { error: String(error) }),
+    );
     every("portalTasks", WORKER_INTERVALS_MS.portalTasks, async () => {
-      const r = await portalTasksTick(
-        { db, pubsub: deps.pubsub, log, embedded: Boolean(deps.approvalPortalEmbedded) },
-        portal,
-      );
+      const r = await portalTasksTick({ db, pubsub: deps.pubsub, log }, portal);
       if (r && r.created + r.toTasks + r.toCards + r.changes.length > 0) {
         log.info("approval portal: cards and tasks put in step", {
           created: r.created,

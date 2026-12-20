@@ -720,7 +720,9 @@ html:not([data-pointer]) .portal-files__open:focus-visible {
 .portal-edge {
   position: sticky;
   z-index: 1;
-  bottom: 0;
+  /* The page's own edge: a sticky box's offset stops inside the page's padding, where a phone keeps its tab bar's room,
+     and the strip cut the cards in the middle of the screen. */
+  bottom: calc(-1 * var(--vd-tabbar-room, 0px));
   height: var(--feather);
   margin: calc(-1 * var(--feather)) calc(-1 * var(--board-bleed)) 0;
   background: linear-gradient(to top, var(--canvas), transparent 70%);
@@ -1001,7 +1003,7 @@ html:not([data-pointer]) .portal-files__open:focus-visible {
 }
 .plan-cal__day[data-today] .plan-cal__num {
   background: var(--ink);
-  color: var(--pane);
+  color: var(--on-ink, var(--bg));
   font-weight: 650;
 }
 .plan-cal__chips {

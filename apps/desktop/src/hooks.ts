@@ -16,6 +16,7 @@ import {
   updateStateOf,
 } from "./control/version";
 import type { AppInfo, WindowName } from "./host/types";
+import { readPref, writePref } from "./preferences";
 
 /**
  * The iPhones on this Mac's Wi-Fi that trust it, from its server (`GET …/wifi-iphones`, for who may manage the Mac),
@@ -225,45 +226,18 @@ export function agentOf(home: Home | undefined, agent: { id: string; name: strin
 
 /** A small per-viewer preference kept in the web view's storage (survives restarts). */
 export function usePref<T>(key: string, fallback: T): [T, (value: T) => void] {
-  const read = (): T => {
-    try {
-      const raw = localStorage.getItem(`agentes.desktop.${key}`);
-      return raw === null ? fallback : (JSON.parse(raw) as T);
-    } catch {
-      return fallback;
-    }
-  };
-  const [value, setValue] = useState<T>(read);
+  const [value, setValue] = useState<T>(() => readPref(key, fallback));
   const set = useCallback(
     (v: T) => {
       setValue(v);
-      try {
-        localStorage.setItem(`agentes.desktop.${key}`, JSON.stringify(v));
-      } catch {
-        // Not kept; still applies now.
-      }
+      writePref(key, v);
     },
     [key],
   );
   return [value, set];
 }
 
-export function readPref<T>(key: string, fallback: T): T {
-  try {
-    const raw = localStorage.getItem(`agentes.desktop.${key}`);
-    return raw === null ? fallback : (JSON.parse(raw) as T);
-  } catch {
-    return fallback;
-  }
-}
-
-export function writePref<T>(key: string, value: T) {
-  try {
-    localStorage.setItem(`agentes.desktop.${key}`, JSON.stringify(value));
-  } catch {
-    // ignore
-  }
-}
+export { readPref, writePref };
 
 /** Preferences, on `tab` when given: the window reads the tab it is asked for when it shows (`Prefs`). */
 export function useOpenPrefs() {

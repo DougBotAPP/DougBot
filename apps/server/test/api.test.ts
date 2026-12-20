@@ -124,6 +124,7 @@ describe("sign-up policy (self-host)", () => {
         // The tools an admin took out of the sidebar for everyone, and whether the approval portal is this workspace's.
         hiddenTools: [],
         portal: false,
+        portalEmbedded: false,
       },
     ] as never);
   });

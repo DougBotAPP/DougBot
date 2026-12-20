@@ -310,7 +310,7 @@ const insideOrTmp = (scope: CommandScope, p: string) => {
  * (`<this>/<the agent's user>`). The agent's commands run as that user too, so only these rules keep its
  * model from reading them.
  */
-export const AGENT_WORKER_HOMES = "/var/lib/agentes-runner-agents";
+export const AGENT_WORKER_HOMES = "/var/lib/dougbot-runner-agents";
 
 /**
  * System mode: Grok Build's account folders (`<this>/<account id>`, 0700, the agent's user's only while lent to it).
@@ -318,7 +318,7 @@ export const AGENT_WORKER_HOMES = "/var/lib/agentes-runner-agents";
  * folder above `GROK_HOME`, so each of them must be open to the agent's user (0755). Its folder names (account ids)
  * are listable.
  */
-export const GROK_ACCOUNT_HOMES = "/var/lib/agentes-runner-grok";
+export const GROK_ACCOUNT_HOMES = "/var/lib/dougbot-runner-grok";
 
 /**
  * System mode's runner home (`install.sh --system`), and the state of the server's own computer
@@ -380,6 +380,8 @@ const SECRET_DIRS = [
   ".agentes-runner",
   path.basename(AGENT_WORKER_HOMES),
   path.basename(GROK_ACCOUNT_HOMES),
+  "agentes-runner-agents",
+  "agentes-runner-grok",
   SYSTEM_RUNNER_HOME.slice(1),
   LEGACY_SYSTEM_RUNNER_HOME.slice(1),
   ".config/gh",
@@ -1179,6 +1181,8 @@ export const SECRET_BASH_DENY_RULES: readonly string[] = [
   ".agentes-runner",
   path.basename(AGENT_WORKER_HOMES),
   path.basename(GROK_ACCOUNT_HOMES),
+  "agentes-runner-agents",
+  "agentes-runner-grok",
   SYSTEM_RUNNER_HOME.slice(1),
   LEGACY_SYSTEM_RUNNER_HOME.slice(1),
   ".git-credentials",

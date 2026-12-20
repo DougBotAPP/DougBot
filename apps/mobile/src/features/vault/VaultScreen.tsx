@@ -29,11 +29,11 @@ import {
   Text,
 } from "@/ui";
 import { router } from "@/ui/navigation";
-import { Note } from "../ai/parts";
 import { FirstUse } from "../shared/FirstUse";
 import { useNow, useOrgId, usePullRefresh } from "../shared/hooks";
 import { pickOne, showActionSheet } from "../shared/PickerSheet";
 import { ScreenTopBar } from "../shared/ScreenTopBar";
+import { RetryLine } from "../shared/TeamSkyEmpty";
 import {
   CATEGORY_COLOR,
   connectionLine,
@@ -185,7 +185,7 @@ export function VaultScreen({ start = "home" }: { start?: VaultView } = {}) {
         {!data ? (
           vault.isError ? (
             <View style={styles.note}>
-              <Note icon="x">{t("common.loadFailed")}</Note>
+              <RetryLine onRetry={() => void vault.refetch()} />
             </View>
           ) : (
             <ActivityIndicator color={look.sub} style={styles.loading} />

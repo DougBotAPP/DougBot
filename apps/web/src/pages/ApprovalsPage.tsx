@@ -309,9 +309,11 @@ export function ApprovalsPage({
     const pane = document.querySelector<HTMLElement>(".ap-review");
     if (!pane) return;
     pane.scrollTop = 0;
+    // The first request, opened by nobody, never takes the page down past its title and its list.
+    if (!openId) return;
     const rect = pane.getBoundingClientRect();
     if (rect.top < 0 || rect.top > window.innerHeight * 0.7) pane.scrollIntoView?.({ block: "start" });
-  }, [selectedId]);
+  }, [selectedId, openId]);
   const selectedCard = selected ? cardOf.get(selected.id) : undefined;
   const select = (id: string) => {
     if (id !== selectedId) setRefusing(null);
@@ -425,6 +427,7 @@ export function ApprovalsPage({
               </span>
               <span className="ap-waiters__text">
                 <Trans
+                  t={t}
                   i18nKey="approvals.waiters"
                   count={waiters.length}
                   values={{
@@ -519,6 +522,7 @@ export function ApprovalsPage({
                         <div className="ap-group__head">
                           <span className="ap-group__who">
                             <Trans
+                              t={t}
                               i18nKey="approvals.groupHead"
                               count={items.length}
                               values={{ name: agent?.name ?? t("channel.unknownAgent") }}
@@ -690,6 +694,7 @@ function ReqRow({ approval: a, selected, onOpen }: { approval: Approval; selecte
         <span className="ap-li__line">
           {live ? (
             <Trans
+              t={t}
               i18nKey="notifications.wait.wants"
               values={{ name, action: lead ? lowerFirst(lead, i18n.language) : approvalDoing(t, a, i18n.language) }}
               components={{ b: <b /> }}

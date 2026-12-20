@@ -98,6 +98,7 @@ export function MembersSheet({
       <button
         type="button"
         className="members-sheet__scrim"
+        data-no-tip=""
         tabIndex={-1}
         aria-label={t("common.close")}
         onClick={onClose}

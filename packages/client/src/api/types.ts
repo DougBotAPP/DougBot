@@ -415,8 +415,8 @@ export interface AuthConfig {
   /** The server has an approval portal (ADR 9001): the apps show Portal; absent or false: none. */
   approvalPortal?: boolean;
   /**
-   * The portal is this server's own (docs/adr/doug-0031-embedded-approval-portal.md), not a bridge's: the workspace
-   * manages its clients and their links here (`GET …/portal-clients`). Absent from an older server.
+   * Every workspace's portal is kept by this server (docs/adr/doug-0031-embedded-approval-portal.md), none by a
+   * bridge. Read it through `portalEmbeddedHere` (lib/sidebar-items), since a newer server says it per workspace.
    */
   approvalPortalEmbedded?: boolean;
   /** The server generates images and videos from a credit wallet (ADR doug-0011): the apps show Mídia. */
@@ -721,10 +721,16 @@ export interface OrgSummary {
   /** From `GET /me`: the sidebar's tools an admin took out of this workspace for everyone. Absent: none. */
   hiddenTools?: string[];
   /**
-   * From `GET /me`: the server's approval portal is this workspace's (ADR 9001 §18). Absent from an older server, which
-   * shows the portal wherever the server has one (`AuthConfig.approvalPortal`).
+   * From `GET /me`: the workspace has a portal, as every one does (docs/adr/doug-0214-every-workspace-has-gestao.md).
+   * False: an older server, which kept one portal for one workspace. Absent: one older still, which shows it wherever
+   * the server has one (`AuthConfig.approvalPortal`).
    */
   portal?: boolean;
+  /**
+   * From `GET /me`: the portal is kept by this server, not by a bridge, so the workspace manages its clients and their
+   * links here (`GET …/portal-clients`). Absent from an older server: read it with `portalEmbeddedHere`.
+   */
+  portalEmbedded?: boolean;
 }
 
 /** Who a workspace is for (ADR 0159): the server's `WORKSPACE_MODES`. */

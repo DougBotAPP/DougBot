@@ -131,6 +131,12 @@
     "resume": "Lanjutkan agen",
     "stopUse": "Hentikan {{agent}} menggunakan komputer ini",
     "anAgent": "seorang agen",
+    "computerUse": {
+      "title": "{{agent}} sedang menggunakan komputer ini",
+      "screen": "Di layar",
+      "browser": "Di browser",
+      "stopped": "{{agent}} berhenti menggunakan komputer ini"
+    },
     "apps": {
       "title": "{{agent}} sedang menggunakan {{app}}",
       "detail": "Mouse dan keyboard tetap milik Anda",
@@ -189,13 +195,7 @@
     "quitTitle": "Keluar dari DougBot?",
     "quitBody": "Agen tidak bisa memakai {{device}} ini selama aplikasi tertutup. Yang sudah berjalan akan selesai dan mengirim hasilnya saat kamu membukanya lagi.",
     "quitHereBody": "DougBot berhenti di {{device}} ini: tidak ada yang bisa memakainya, di sini, di ponselmu, atau di ponsel rekan timmu, sampai kamu membuka aplikasinya lagi.",
-    "quitConfirm": "Keluar",
-    "computerUse": {
-      "title": "{{agent}} sedang menggunakan komputer ini",
-      "screen": "Di layar",
-      "browser": "Di browser",
-      "stopped": "{{agent}} berhenti menggunakan komputer ini"
-    }
+    "quitConfirm": "Keluar"
   },
   "first": {
     "addTitle": "Tambah ruang kerja",
@@ -204,6 +204,9 @@
   },
   "start": {
     "browser": "Selesaikan pendaftaran Google di browser",
+    "openHere": "Buka DougBot hanya di {{device}} ini",
+    "openPublic": "Buka DougBot dan publikasikan di mydoug.app",
+    "options": "Akses dan privasi",
     "google": "Daftar via Google dan terbitkan di mydoug.app",
     "local": "Gunakan akun lokal",
     "publish": "Sebelum masuk dengan Google, DougBot Anda dapat diakses melalui internet lewat Cloudflare yang menangani HTTPS.",
@@ -287,17 +290,21 @@
     "emailNeeded": "Tulis emailmu, misalnya ana@example.com.",
     "reach": "Akses dari ponselmu dan rekan tim",
     "reachText": "Pilih cara terhubung, lalu aktifkan akses. Untuk mengubah alamat, nonaktifkan akses dulu.",
+    "managed": "Dari mana saja · domain DougBot",
+    "managedText": "Tidak perlu Tailscale atau domain sendiri. Koneksi melewati Cloudflare yang menangani HTTPS.",
+    "privateNetwork": "Hanya di jaringan Tailscale saya",
+    "privateNetworkText": "Koneksi hanya antarperangkatmu. Setiap perangkat memerlukan Tailscale.",
     "reachOff": "Tailscale belum terhubung.",
     "reachOffTerminal": "Tailscale belum terhubung. Hubungkan di terminal:",
     "reachTray": "Tailscale belum terhubung. Hubungkan dari ikonnya di dekat jam.",
     "reachMissing": "Butuh Tailscale, yang gratis.",
     "reachChecking": "Memeriksa apakah Tailscale terhubung…",
     "reachStage": {
+      "tunnel": "Memeriksa alamat HTTPS DougBot…",
       "sharing": "Meminta Tailscale untuk membagikannya…",
       "approve": "Tailscale meminta HTTPS diaktifkan di jaringanmu. Aktifkan di halamannya: sisanya berjalan sendiri.",
       "restarting": "Memulai ulang DougBot di alamat barunya…",
-      "signingIn": "Masuk lagi di alamat baru…",
-      "tunnel": "Memeriksa alamat HTTPS DougBot…"
+      "signingIn": "Masuk lagi di alamat baru…"
     },
     "approveOpen": "Buka halaman Tailscale",
     "approveStop": "Berhenti menunggu",
@@ -329,17 +336,17 @@
       "retry": "Coba lagi di Preferensi"
     },
     "reason": {
+      "unavailable": "Alamat DougBot tidak merespons. Periksa koneksi dan coba lagi.",
+      "capacity": "Saat ini tidak ada alamat DougBot yang tersedia. Coba lagi nanti.",
+      "suspended": "DougBot menangguhkan alamat ini. Hubungi dukungan.",
+      "owner_required": "Buat akun pemilik server di komputer ini sebelum mengaktifkan akses.",
       "https": "HTTPS mati di jaringan Tailscale-mu",
       "serve": "Tailscale di {{device}} ini tidak bisa membagikannya",
       "operator": "Tailscale butuh izinmu dulu",
       "stopped": "kamu berhenti menunggu alamat",
       "start": "DougBot tidak merespons lagi di alamat barunya",
       "notConnected": "Tailscale tidak terhubung di {{device}} ini",
-      "back": "DougBot tidak merespons lagi di {{device}} ini setelah akses dari perangkatmu dimatikan.",
-      "unavailable": "Alamat DougBot tidak merespons. Periksa koneksi dan coba lagi.",
-      "capacity": "Saat ini tidak ada alamat DougBot yang tersedia. Coba lagi nanti.",
-      "suspended": "DougBot menangguhkan alamat ini. Hubungi dukungan.",
-      "owner_required": "Buat akun pemilik server di komputer ini sebelum mengaktifkan akses."
+      "back": "DougBot tidak merespons lagi di {{device}} ini setelah akses dari perangkatmu dimatikan."
     },
     "serveFix": "Pasang Tailscale dari tailscale.com.",
     "connectTray": "Hubungkan lewat ikonnya di dekat jam.",
@@ -357,11 +364,7 @@
     "notRunningText": "Dipasang dari terminal, di {{path}}. Untuk menjalankannya, jalankan ini di terminal, lalu coba lagi:",
     "running": "DougBot sudah berjalan di {{device}} ini",
     "runningText": "Aplikasi ini yang menjalankannya. Buka untuk masuk.",
-    "openIt": "Buka",
-    "managed": "Dari mana saja · domain DougBot",
-    "managedText": "Tidak perlu Tailscale atau domain sendiri. Koneksi melewati Cloudflare yang menangani HTTPS.",
-    "privateNetwork": "Hanya di jaringan Tailscale saya",
-    "privateNetworkText": "Koneksi hanya antarperangkatmu. Setiap perangkat memerlukan Tailscale."
+    "openIt": "Buka"
   },
   "link": {
     "question": "Buka workspace ini di aplikasi?",
@@ -389,6 +392,7 @@
     "ownHere": "Servermu · di {{device}} ini",
     "hereOnly": "Berjalan di sini · hanya di {{device}} ini",
     "hereTailnet": "Berjalan di sini · di jaringan Tailscale-mu",
+    "hereManaged": "Berjalan di sini · domain DougBot",
     "open": "Buka",
     "openNow": "Buka sekarang",
     "openNewWindow": "Buka di jendela baru",
@@ -409,8 +413,7 @@
     "signedOutDone": "Kamu keluar dari {{host}}",
     "removeFromApp": "Hapus dari aplikasi ini",
     "newsOne": "1 notifikasi baru",
-    "newsMany": "{{n}} notifikasi baru",
-    "hereManaged": "Berjalan di sini · domain DougBot"
+    "newsMany": "{{n}} notifikasi baru"
   },
   "server": {
     "title": "DougBot di {{device}} ini",
@@ -422,6 +425,8 @@
     "restarting": "Memulai ulang",
     "onlyHere": "Berjalan · hanya di {{device}} ini",
     "onTailnet": "Berjalan · di jaringan Tailscale-mu",
+    "fromAnywhere": "Berjalan · bisa diakses dari mana saja",
+    "tunnelDown": "Berjalan · alamat DougBot tidak tersedia",
     "tailnetDown": "Berjalan · Tailscale tidak terhubung di {{device}} ini",
     "address": "Alamat",
     "data": "Data",
@@ -501,7 +506,7 @@
     "restoreUnreadable": "Cadangan itu tidak bisa dibuka. Coba yang lain.",
     "erase": "Hapus dan mulai dari awal…",
     "eraseTitle": "Hapus DougBot di {{device}} ini?",
-    "eraseBody": "Ruang kerjanya hilang bagi semua orang yang memakainya, di perangkat apa pun. Datanya dipindahkan ke {{path}} dan tetap di sana. Yang disimpan para agennya di {{device}} ini, seperti browser dan login mereka, dihapus. File para agen di ~/agentes milikmu dan tetap di tempatnya. Lalu kamu menyiapkannya lagi dengan pemilik baru.",
+    "eraseBody": "Ruang kerjanya hilang bagi semua orang yang memakainya, di perangkat apa pun. Datanya dipindahkan ke {{path}} dan tetap di sana. Yang disimpan para agennya di {{device}} ini, seperti browser dan login mereka, dihapus. File para agen di ~/dougbot milikmu dan tetap di tempatnya. Lalu kamu menyiapkannya lagi dengan pemilik baru.",
     "eraseConfirm": "Hapus",
     "erased": "Sudah dihapus. Data lamanya ada di {{path}}.",
     "eraseMoveFailed": "Datanya tidak bisa dipindahkan, jadi tidak ada yang dihapus dan datanya tetap di {{path}}. DougBot tetap berhenti sampai kamu menjalankannya lagi.",
@@ -520,9 +525,7 @@
     "keepAwake": "Tidak tidur selama melayani",
     "keepAwakeText": "{{device}} ini tetap terjaga selama DougBot berjalan di sini. Jalankan DougBot agar tetap terjaga.",
     "keepOn": "Selesai",
-    "keepOff": "Belum",
-    "fromAnywhere": "Berjalan · bisa diakses dari mana saja",
-    "tunnelDown": "Berjalan · alamat DougBot tidak tersedia"
+    "keepOff": "Belum"
   },
   "moveToApps": {
     "title": "Pindahkan DougBot ke Aplikasi?",
@@ -1076,5 +1079,70 @@
     "bringAllToFront": "Bawa semua ke depan",
     "help": "Bantuan",
     "downloaded": "Unduhan selesai"
+  },
+  "pointer": {
+    "pin": {
+      "remove": "Hapus {{number}}: {{what}}"
+    },
+    "sendFailed": "Gagal mengirim. Coba lagi.",
+    "openFailed": "Tidak bisa membuka DougBot.",
+    "working": "{{name}} sedang bekerja…",
+    "notchUnavailable": "Notch tidak tersedia.",
+    "followUp": "Lanjutkan bertanya…",
+    "askItems": "Tentang {{n}} item ini…",
+    "askThis": "Tanyakan tentang ini…",
+    "write": "Tulis pesan…",
+    "addSelection": "Tambah pilihan",
+    "point": "Tunjuk di layar",
+    "stopAndTranscribe": "Berhenti dan transkripsikan",
+    "dictate": "Dikte",
+    "switchAgent": "Ganti agen: {{name}}",
+    "findAgent": "Cari agen",
+    "findAgentHint": "Nama atau ruang kerja",
+    "agents": "Agen",
+    "noAgents": "Agen tidak ditemukan",
+    "movePanel": "Pindahkan panel",
+    "toNotch": "Lanjutkan di Notch",
+    "openInApp": "Buka di DougBot",
+    "close": "Tutup",
+    "signIn": "Masuk ke ruang kerja DougBot.",
+    "tooLong": "Maksimal 4.000 karakter.",
+    "retry": "Coba lagi",
+    "cancelDictation": "Batalkan dikte",
+    "listening": "Mendengarkan…",
+    "startingMic": "Membuka mikrofon…",
+    "transcribing": "Mentranskripsikan…",
+    "message": "Pesan",
+    "send": "Kirim",
+    "quick": {
+      "summarize": "Ringkas",
+      "explain": "Jelaskan",
+      "changed": "Apa yang berubah?",
+      "reply": "Buat balasan",
+      "compare": "Bandingkan",
+      "summarizeAll": "Ringkas semua",
+      "crossCheck": "Cocokkan"
+    },
+    "screen": "Layar",
+    "area": "Area terpilih",
+    "ask": "Tanya",
+    "undo": "Urungkan",
+    "clickOrDrag": "Klik atau seret",
+    "add": "Tambah",
+    "agent": "Agen",
+    "copyFailed": "Gagal menyalin. Pilih teksnya dan salin sendiri.",
+    "taskTitle": "Tugas dari percakapan",
+    "taskFailed": "Gagal membuat tugas. Coba lagi.",
+    "paste": "Tempel di app",
+    "task": "Tugas #{{number}}",
+    "createTask": "Buat tugas",
+    "copy": "Salin",
+    "copied": "Tersalin",
+    "conversation": "Percakapan",
+    "thinking": "Berpikir…",
+    "toEnd": "Ke paling akhir",
+    "unheard": "Suaramu tidak terdengar. Coba dikte lagi.",
+    "transcribeFailed": "Gagal mentranskripsikan. Coba lagi.",
+    "micDenied": "Izinkan akses mikrofon untuk mendikte."
   }
 }

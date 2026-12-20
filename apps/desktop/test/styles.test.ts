@@ -56,3 +56,13 @@ describe("switch rows", () => {
     expect(rule(".dk-crow:has(> .dk-crow__end > .ac-switch) .dk-crow__title")).toContain("font-weight: 400;");
   });
 });
+
+describe("a window of 600", () => {
+  test("a sheet's buttons stay in sight, and the popover's title wraps instead of being cut", async () => {
+    const css = await Bun.file(new URL("../src/styles.css", import.meta.url).pathname).text();
+    const rule = (selector: string) => css.split(`\n${selector} {`)[1]?.split("}")[0] ?? "";
+    expect(rule(".dk-fr__sheet > .dk-fr__acts")).toContain("position: sticky;");
+    expect(rule(".dk-ph__text b")).toContain("overflow-wrap: anywhere;");
+    expect(rule(".dk-ph__text b")).not.toContain("nowrap");
+  });
+});

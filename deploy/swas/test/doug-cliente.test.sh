@@ -72,17 +72,22 @@ case "$*" in
     grep -vx "$4" "$FAKE_REDES/$3" >"$FAKE_REDES/$3.t" || true
     mv "$FAKE_REDES/$3.t" "$FAKE_REDES/$3"
     ;;
-  "images "*) echo "agentes-zim:doug-abc1234" ;;
+  "ps -aq --filter label=com.docker.compose.project="*) echo "${FAKE_PROJECT:-}" ;;
+  "images "*) echo "${FAKE_IMAGE:-dougbot:doug-abc1234}" ;;
   "image inspect "*) [[ -z ${FAKE_NO_IMAGE:-} ]] || exit 1 ;;
   "inspect "*) if [[ -n ${FAKE_PROXY_PARADO:-} ]]; then echo false; else echo true; fi ;;
   *" up -d"*)
     [[ -z ${FAKE_UP_FALHA:-} ]] || exit 1
-    [[ "$*" != *"up -d agentes"* || -z ${FAKE_UP_AGENTES_FALHA:-} ]] || exit 1
+    [[ "$*" != *"up -d dougbot"* || -z ${FAKE_UP_DOUGBOT_FALHA:-} ]] || exit 1
     # Uma sub-rede que mudou: o Compose não recria uma rede com o proxy ligado.
     if [[ -n ${FAKE_UP_FALHA_COM_PROXY:-} && -n $projeto && -f $FAKE_REDES/$projeto ]] && grep -q . "$FAKE_REDES/$projeto"; then
       exit 1
     fi
-    [[ -z $projeto || -f $FAKE_REDES/$projeto ]] || : >"$FAKE_REDES/$projeto"
+    if [[ -n $projeto ]]; then
+      [[ -f $FAKE_REDES/$projeto ]] || : >"$FAKE_REDES/$projeto"
+      mkdir -p "$5/dados/postgres/18/docker"
+      echo 18 >"$5/dados/postgres/18/docker/PG_VERSION"
+    fi
     ;;
   *" down"*)
     [[ -z ${FAKE_DOWN_FAIL:-} ]] || exit 1
@@ -196,7 +201,7 @@ novo_ambiente() {
   : >"$DOUG_ETC_DIR/subuid"
   : >"$DOUG_ETC_DIR/subgid"
   unset FAKE_NO_IMAGE FAKE_HEALTH_FAIL FAKE_CADDY_FAIL FAKE_DUMP_FAIL FAKE_RUNNING FAKE_CURL_SLEEP FAKE_OPENSSL_FAIL DOUG_PROXY_RELOAD FAKE_NET_FAIL DOUG_PROXY_CONTAINER DOUG_PROXY_SITES_DIR
-  unset FAKE_CONNECT_FAIL FAKE_CONNECT_FAIL_REDE FAKE_DISCONNECT_FAIL FAKE_NET_LS FAKE_NET_SUBNETS FAKE_IP_ROUTE FAKE_UP_FALHA FAKE_UP_AGENTES_FALHA FAKE_UP_FALHA_COM_PROXY FAKE_DOWN_FAIL
+  unset FAKE_CONNECT_FAIL FAKE_CONNECT_FAIL_REDE FAKE_DISCONNECT_FAIL FAKE_NET_LS FAKE_NET_SUBNETS FAKE_IP_ROUTE FAKE_UP_FALHA FAKE_UP_DOUGBOT_FALHA FAKE_UP_FALHA_COM_PROXY FAKE_DOWN_FAIL
   unset FAKE_TAR_FAIL FAKE_ID_ROOT FAKE_CHOWN_FAIL FAKE_PROXY_PARADO FAKE_ADAPT_CEGO FAKE_ADAPT_FALHA FAKE_SITES_DIR DOUG_UID_BASE DOUG_PROXY_CADDYFILE DOUG_PROXY_SITES_GRUPO
   # Os testes de Caddy abaixo são do modo próprio; o modo externo tem o seu grupo.
   export DOUG_PROXY_MODE=proprio
@@ -249,8 +254,8 @@ done < <(sed -nE 's/^#? ?([A-Z][A-Z0-9_]+)=.*/\1/p' "$MODELO" | sort -u)
 if [[ -z $desconhecidas ]]; then ok "cliente.env.example só tem variáveis do schema (e as do DougBot/compose)"; else falha "variáveis fora do schema:" "$desconhecidas"; fi
 arquivo_tem_linha "$MODELO" '^DOUG_CLIENT_CODE=' && ok "o modelo tem DOUG_CLIENT_CODE" || falha "o modelo tem DOUG_CLIENT_CODE"
 arquivo_tem_linha "$MODELO" '^DOUG_IMAGE=' && ok "o modelo tem DOUG_IMAGE" || falha "o modelo tem DOUG_IMAGE"
-arquivo_tem_linha "$SWAS/compose.cliente.yml" '^  agentes:' && arquivo_tem_linha "$SWAS/compose.cliente.yml" '^  postgres:' \
-  && ok "o compose tem os serviços agentes e postgres" || falha "o compose tem os serviços agentes e postgres"
+arquivo_tem_linha "$SWAS/compose.cliente.yml" '^  dougbot:' && arquivo_tem_linha "$SWAS/compose.cliente.yml" '^  postgres:' \
+  && ok "o compose tem os serviços dougbot e postgres" || falha "o compose tem os serviços dougbot e postgres"
 arquivo_contem "$SWAS/compose.cliente.yml" './dados/postgres:' && arquivo_contem "$SWAS/compose.cliente.yml" './dados/files:' \
   && ok "os volumes ficam em dados/" || falha "os volumes ficam em dados/"
 arquivo_contem "$SWAS/compose.cliente.yml" '${DOUG_MEMORY:-' && ok "o limite de memória vem de variável com padrão" || falha "o limite de memória vem de variável com padrão"
@@ -263,14 +268,14 @@ done
 for v in 'FIRECRAWL_LOCAL: "${FIRECRAWL_LOCAL:-on}"' \
   'WHATSAPP_GATEWAY_URL: "${WHATSAPP_GATEWAY_URL:-http://whatsapp:8080}"' \
   'WHATSAPP_GATEWAY_KEY: "${WHATSAPP_GATEWAY_KEY:-${POSTGRES_PASSWORD}}"' \
-  'WHATSAPP_HOOK_URL: "${WHATSAPP_HOOK_URL:-http://agentes:3000}"' \
+  'WHATSAPP_HOOK_URL: "${WHATSAPP_HOOK_URL:-http://dougbot:3000}"' \
   'MEETING_BRIDGE_URL: "${MEETING_BRIDGE_URL:-http://meeting-egress:8090}"' \
   'MEETING_BRIDGE_KEY: "${MEETING_BRIDGE_KEY:-${POSTGRES_PASSWORD}}"' \
   'GLOBAL_API_KEY: "${WHATSAPP_GATEWAY_KEY:-${POSTGRES_PASSWORD}}"'; do
   arquivo_contem "$C" "$v" && ok "o compose liga ${v%%:*}" || falha "o compose liga ${v%%:*}"
 done
 arquivo_contem "$C" './dados/whatsapp:/app/dbdata' && ok "a sessão do WhatsApp fica em dados/ (dentro da cota)" || falha "a sessão do WhatsApp fica em dados/"
-! arquivo_tem_linha "$C" '^volumes:' && ok "nenhum volume nomeado: tudo do cliente fica em dados/" || falha "nenhum volume nomeado: tudo do cliente fica em dados/"
+arquivo_contem "$C" '${DOUG_MEETING_VOLUME:-doug-${DOUG_CLIENT_CODE}-meeting-account}' && ok "o bot mantém o volume antigo onde não há DOUG_MEETING_VOLUME" || falha "o bot mantém o volume antigo"
 if python3 -c 'import yaml' 2>/dev/null; then
   confere "o meeting-bot só está na rede interna meeting-media, sem porta" python3 -c '
 import sys, yaml
@@ -280,7 +285,7 @@ assert s["meeting-bot"]["networks"] == ["meeting-media"] and n["meeting-media"][
 assert set(s["meeting-egress"]["networks"]) == {"cliente", "meeting-media"}
 for nome in ("whatsapp-db", "whatsapp"): assert s[nome]["networks"] == ["cliente"]
 for nome, v in s.items():
-    assert nome == "agentes" or "ports" not in v, nome
+    assert nome == "dougbot" or "ports" not in v, nome
     assert nome == "whatsapp-db" or ("mem_limit" in v and v["mem_limit"] == v["memswap_limit"]), nome
     assert "cpus" in v, nome
 ' "$C"
@@ -294,7 +299,8 @@ arquivo_contem "$SWAS/caddy/Caddyfile" 'import /etc/caddy/clientes/*.caddy' && o
 
 echo "novo: simulação (--dry-run)"
 novo_ambiente simulacao
-rodar novo 064 padaria-aurora "Padaria Aurora" --dry-run
+FAKE_IMAGE=dougbot:current rodar novo 064 padaria-aurora "Padaria Aurora" --dry-run
+contem "$SAIDA" "dougbot:current" && ok "usa a imagem local current se não há tag de versão" || falha "imagem current" "$SAIDA"
 [[ $CODIGO_SAIDA == 0 ]] && ok "--dry-run termina bem" || falha "--dry-run termina bem" "$SAIDA"
 contem "$SAIDA" "[simulação]" && ok "--dry-run diz o que faria" || falha "--dry-run diz o que faria"
 contem "$SAIDA" "padaria-aurora.dougbot.app" && ok "--dry-run mostra o endereço" || falha "--dry-run mostra o endereço"
@@ -346,7 +352,11 @@ arquivo_contem "$CADDY" "padaria-aurora.dougbot.app {" && arquivo_contem "$CADDY
 arquivo_contem "$FAKE_LOG" "caddy reload" && ok "recarrega o Caddy" || falha "recarrega o Caddy"
 contem "$SAIDA" "https://padaria-aurora.dougbot.app/owner#claim=" && ok "mostra o link do dono" || falha "mostra o link do dono"
 
+arquivo_tem_linha "$P/.env" '^DOUG_MEETING_VOLUME=doug-064-meeting-account-.+' && ok "um novo cliente ganha seu próprio volume do bot" || falha "volume do bot do novo cliente"
+
 echo "novo: recusas"
+FAKE_PROJECT=outro rodar novo 065 cafe-sol "Café Sol"
+[[ $CODIGO_SAIDA != 0 && ! -d $DOUG_CLIENTES_DIR/065-cafe-sol ]] && contem "$SAIDA" "já tem contêineres" && ok "recusa projeto Docker em uso" || falha "recusa projeto Docker em uso" "$SAIDA"
 tsv_antes=$(cat "$REGISTRO")
 log_antes=$(wc -l <"$FAKE_LOG")
 rodar novo 064 outra-padaria "Outra Padaria"
@@ -418,6 +428,7 @@ rodar iniciar 064
 rodar parar 099
 [[ $CODIGO_SAIDA != 0 ]] && contem "$SAIDA" "não está em" && ok "parar recusa cliente que não existe" || falha "parar recusa cliente que não existe" "$SAIDA"
 rodar backup 064
+arquivo_contem "$FAKE_LOG" "pg_dump -Fc -U dougbot -d dougbot" && ok "dump do novo banco" || falha "dump do novo banco"
 B=$(ls "$DOUG_CLIENTES_DIR"/backups/064/manual-*.dump 2>/dev/null | head -1)
 [[ -n $B && $(stat -c %a "$B") == 600 && $(cat "$B") == "PGDMP falso" ]] && ok "backup grava o dump em backups/<codigo>/ (chmod 600)" || falha "backup grava o dump em backups/<codigo>/" "$SAIDA"
 [[ $(stat -c %a "$DOUG_CLIENTES_DIR/backups") == 700 && $(stat -c %a "$DOUG_CLIENTES_DIR/backups/064") == 700 ]] && ok "backups/ e backups/<codigo>/ são 700" || falha "backups/ e backups/<codigo>/ são 700"
@@ -446,22 +457,22 @@ dump_linha=$(grep -n 'pg_dump' "$FAKE_LOG" | tail -1 | cut -d: -f1)
 down_linha=$(grep -n ' down' "$FAKE_LOG" | tail -1 | cut -d: -f1)
 ((dump_linha < down_linha)) && ok "o backup acontece antes de derrubar" || falha "o backup acontece antes de derrubar"
 # A janela de escrita: o servidor para antes do dump (o Postgres fica no ar para ele).
-stop_linha=$(grep -n 'compose -p doug-064 .* stop agentes$' "$FAKE_LOG" | tail -1 | cut -d: -f1)
-[[ -n $stop_linha ]] && ((stop_linha < dump_linha)) && ok "remover para o servidor (stop agentes) antes do dump" || falha "remover para o servidor (stop agentes) antes do dump" "$stop_linha $dump_linha"
+stop_linha=$(grep -n 'compose -p doug-064 .* stop dougbot$' "$FAKE_LOG" | tail -1 | cut -d: -f1)
+[[ -n $stop_linha ]] && ((stop_linha < dump_linha)) && ok "remover para o servidor (stop dougbot) antes do dump" || falha "remover para o servidor (stop dougbot) antes do dump" "$stop_linha $dump_linha"
 ! grep -q 'compose -p doug-064 .* stop$\|compose -p doug-064 .* stop postgres' "$FAKE_LOG" && ok "só o servidor para antes do dump, o Postgres fica no ar" || falha "só o servidor para antes do dump, o Postgres fica no ar"
 # Backup que falha: não remove, e o servidor volta antes de sair.
 : >"$FAKE_LOG"
 FAKE_DUMP_FAIL=1 rodar remover 065 --sim
 [[ $CODIGO_SAIDA != 0 && -d $DOUG_CLIENTES_DIR/065-cafe-sol ]] && grep -q '^065' "$REGISTRO" && ok "se o backup falha, nada é removido" || falha "se o backup falha, nada é removido" "$SAIDA"
-stop_l=$(grep -n 'compose -p doug-065 .* stop agentes$' "$FAKE_LOG" | head -1 | cut -d: -f1)
+stop_l=$(grep -n 'compose -p doug-065 .* stop dougbot$' "$FAKE_LOG" | head -1 | cut -d: -f1)
 dump_l=$(grep -n 'pg_dump' "$FAKE_LOG" | head -1 | cut -d: -f1)
-volta_l=$(grep -n 'compose -p doug-065 .* up -d agentes$' "$FAKE_LOG" | tail -1 | cut -d: -f1)
-[[ -n $stop_l && -n $dump_l && -n $volta_l ]] && ((stop_l < dump_l && dump_l < volta_l)) && ! grep -q 'compose -p doug-065 .* down' "$FAKE_LOG" && ok "backup que falha: o servidor é religado (up -d agentes) e nada é derrubado" || falha "backup que falha: o servidor é religado" "$stop_l $dump_l $volta_l"
+volta_l=$(grep -n 'compose -p doug-065 .* up -d dougbot$' "$FAKE_LOG" | tail -1 | cut -d: -f1)
+[[ -n $stop_l && -n $dump_l && -n $volta_l ]] && ((stop_l < dump_l && dump_l < volta_l)) && ! grep -q 'compose -p doug-065 .* down' "$FAKE_LOG" && ok "backup que falha: o servidor é religado (up -d dougbot) e nada é derrubado" || falha "backup que falha: o servidor é religado" "$stop_l $dump_l $volta_l"
 contem "$SAIDA" "religuei o servidor" && ok "a saída diz que religou o servidor" || falha "a saída diz que religou o servidor" "$SAIDA"
 # Cliente parado de propósito: se a remoção falhar, ele não volta ao ar sozinho.
 : >"$FAKE_LOG"
 FAKE_RUNNING=0 FAKE_DUMP_FAIL=1 rodar remover 065 --sim
-[[ $CODIGO_SAIDA != 0 ]] && ! grep -q 'compose -p doug-065 .* up -d agentes$' "$FAKE_LOG" && ! contem "$SAIDA" "religuei o servidor" && contem "$SAIDA" "já estava parado" && ok "remover que falha não religa um cliente que já estava parado" || falha "remover que falha não religa um cliente que já estava parado" "$SAIDA"
+[[ $CODIGO_SAIDA != 0 ]] && ! grep -q 'compose -p doug-065 .* up -d dougbot$' "$FAKE_LOG" && ! contem "$SAIDA" "religuei o servidor" && contem "$SAIDA" "já estava parado" && ok "remover que falha não religa um cliente que já estava parado" || falha "remover que falha não religa um cliente que já estava parado" "$SAIDA"
 # --apagar-dados.
 echo "segredo do arquivo do cliente" >"$DOUG_CLIENTES_DIR/065-cafe-sol/dados/files/nota.txt"
 rodar remover 065 --apagar-dados --dry-run
@@ -498,7 +509,7 @@ arquivo_tem_linha "$MODELO" '^TRUSTED_PROXIES=__REDE__\.0/24$' && ok "TRUSTED_PR
 arquivo_tem_linha "$SWAS/compose.cliente.yml" 'user: "\$\{DOUG_UID:\?[^}]*\}:\$\{DOUG_UID\}"' && ok "o compose roda o servidor com o uid do cliente (DOUG_UID)" || falha "o compose roda o servidor com o uid do cliente (DOUG_UID)"
 arquivo_contem "$SWAS/compose.cliente.yml" 'subnet: "${DOUG_REDE' && arquivo_contem "$SWAS/compose.cliente.yml" '.0/24"' && ok "o compose fixa a sub-rede do cliente (ipam, DOUG_REDE)" || falha "o compose fixa a sub-rede do cliente (ipam, DOUG_REDE)"
 # Um serviço por linha: o postgres define a âncora (max-size), os outros cinco a usam.
-servicos_compose=$(grep -cE '^  [a-z-]+:$' <(sed -n '/^services:/,/^networks:/p' "$SWAS/compose.cliente.yml"))
+servicos_compose=$(grep -cE '^  [a-z-]+:$' <(sed -n '/^services:/,/^volumes:/p' "$SWAS/compose.cliente.yml"))
 [[ $servicos_compose == 6 && $(grep -c 'max-size: "10m"\|logging: \*logs' "$SWAS/compose.cliente.yml") == "$servicos_compose" ]] && ok "o compose limita o log de todos os $servicos_compose serviços (max-size)" || falha "o compose limita o log de todos os serviços (max-size)" "$servicos_compose serviços"
 arquivo_contem "$SWAS/caddy/Caddyfile" 'admin unix//run/caddy-admin/admin.sock' && ! arquivo_contem "$SWAS/caddy/Caddyfile" 'localhost:2019' && ok "o admin do Caddy é um socket Unix, não uma porta" || falha "o admin do Caddy é um socket Unix, não uma porta"
 arquivo_contem "$SWAS/caddy/compose.yml" 'caddy-admin:/run/caddy-admin' && ok "o socket fica num volume do Docker" || falha "o socket fica num volume do Docker"
@@ -640,7 +651,7 @@ export DOUG_PROXY_RELOAD="docker exec proxy-teste caddy reload --config /etc/cad
 rodar novo 064 padaria-aurora "Padaria Aurora" --imagem agentes-zim:doug-abc1234
 [[ $CODIGO_SAIDA == 0 ]] && ok "novo no modo externo termina bem" || falha "novo no modo externo termina bem" "$SAIDA"
 SITE=$DOUG_PROXY_SITES_DIR/padaria-aurora.caddy
-arquivo_contem "$SITE" "reverse_proxy doug-064-agentes:3000" && ! arquivo_contem "$SITE" "127.0.0.1" && ok "o upstream é o contêiner do cliente pelo nome, não o loopback" || falha "o upstream é o contêiner do cliente pelo nome, não o loopback" "$(cat "$SITE" 2>/dev/null)"
+arquivo_contem "$SITE" "reverse_proxy doug-064-dougbot:3000" && ! arquivo_contem "$SITE" "127.0.0.1" && ok "o upstream é o contêiner do cliente pelo nome, não o loopback" || falha "o upstream é o contêiner do cliente pelo nome, não o loopback" "$(cat "$SITE" 2>/dev/null)"
 [[ ! -e $DOUG_CADDY_DIR/clientes/padaria-aurora.caddy ]] && ok "o arquivo vai para DOUG_PROXY_SITES_DIR, não para a pasta do repositório" || falha "o arquivo vai para DOUG_PROXY_SITES_DIR"
 [[ $(stat -c %a "$SITE") == 600 && $(stat -c %a "$DOUG_PROXY_SITES_DIR") == 700 ]] && ok "o arquivo do site (600) e a pasta (700) são só do root: a lista dos sites é a dos clientes" || falha "o arquivo do site (600) e a pasta (700) são só do root" "$(stat -c %a "$SITE" "$DOUG_PROXY_SITES_DIR")"
 arquivo_contem "$FAKE_LOG" "network connect --ip 10.64.64.2 doug-064 proxy-teste" && ok "liga o contêiner do proxy à rede doug-064 com o endereço .2 da rede do cliente" || falha "liga o contêiner do proxy à rede doug-064" "$(grep network "$FAKE_LOG")"
@@ -659,7 +670,7 @@ rodar novo 064 padaria-aurora "Padaria Aurora"
 [[ $CODIGO_SAIDA == 0 ]] && ! arquivo_contem "$FAKE_LOG" "network connect" && ok "com o proxy já na rede, a retomada não liga de novo" || falha "com o proxy já na rede, a retomada não liga de novo" "$SAIDA"
 # Segundo cliente: rede própria.
 rodar novo 065 cafe-sol "Café Sol" --imagem agentes-zim:doug-abc1234
-arquivo_contem "$FAKE_LOG" "network connect --ip 10.64.65.2 doug-065 proxy-teste" && arquivo_contem "$DOUG_PROXY_SITES_DIR/cafe-sol.caddy" "doug-065-agentes:3000" && ok "cada cliente tem a sua rede e o seu upstream" || falha "cada cliente tem a sua rede e o seu upstream" "$SAIDA"
+arquivo_contem "$FAKE_LOG" "network connect --ip 10.64.65.2 doug-065 proxy-teste" && arquivo_contem "$DOUG_PROXY_SITES_DIR/cafe-sol.caddy" "doug-065-dougbot:3000" && ok "cada cliente tem a sua rede e o seu upstream" || falha "cada cliente tem a sua rede e o seu upstream" "$SAIDA"
 # A rede não liga: nada é registrado.
 FAKE_NET_FAIL=1 rodar novo 066 loja-lua "Loja Lua" --imagem agentes-zim:doug-abc1234
 [[ $CODIGO_SAIDA != 0 ]] && contem "$SAIDA" "não consegui ligar o contêiner proxy-teste" && ! grep -q '^066' "$REGISTRO" && [[ ! -e $DOUG_PROXY_SITES_DIR/loja-lua.caddy ]] && ok "se o proxy não liga à rede, não publica nem registra" || falha "se o proxy não liga à rede, não publica nem registra" "$SAIDA"
@@ -687,7 +698,7 @@ esta_na_rede 067 proxy-teste && ok "o proxy está na rede do 067 antes da remoç
 FAKE_NET_FAIL=1 rodar remover 067 --sim
 [[ $CODIGO_SAIDA != 0 && -d $DOUG_CLIENTES_DIR/067-padaria-sol ]] && grep -q '^067' "$REGISTRO" && ! grep -q 'compose -p doug-067 .* down' "$FAKE_LOG" && ok "se não desconecta a rede, remover não derruba nada" || falha "se não desconecta a rede, remover não derruba nada" "$SAIDA"
 contem "$SAIDA" "religar-proxy" && ok "a falha do remover cita o religar-proxy" || falha "a falha do remover cita o religar-proxy" "$SAIDA"
-contem "$SAIDA" "religuei o servidor" && grep -q 'compose -p doug-067 .* up -d agentes$' "$FAKE_LOG" && ok "e o servidor, parado para o backup, volta" || falha "e o servidor, parado para o backup, volta" "$SAIDA"
+contem "$SAIDA" "religuei o servidor" && grep -q 'compose -p doug-067 .* up -d dougbot$' "$FAKE_LOG" && ok "e o servidor, parado para o backup, volta" || falha "e o servidor, parado para o backup, volta" "$SAIDA"
 # religar-proxy: o contêiner do proxy foi recriado e perdeu as redes.
 rodar novo 069 mercado-sol "Mercado Sol" --imagem agentes-zim:doug-abc1234
 esvazia_redes
@@ -788,6 +799,34 @@ rodar compose 064
 rodar compose 099
 [[ $CODIGO_SAIDA != 0 ]] && contem "$SAIDA" "não está em" && ok "compose recusa cliente que não existe" || falha "compose recusa cliente que não existe" "$SAIDA"
 
+echo "compatibilidade com o cliente antigo"
+novo_ambiente antigo
+modo_externo
+FAKE_HEALTH_FAIL=1 rodar novo 064 padaria-aurora "Padaria Aurora"
+P=$DOUG_CLIENTES_DIR/064-padaria-aurora
+sed -i 's/^DOUGBOT_SECRET=/AGENTES_SECRET=/; /^DOUG_MEETING_VOLUME=/d' "$P/.env"
+sed -i '/image:/!s/dougbot/agentes/g; s/${DOUG_MEETING_VOLUME:-doug-${DOUG_CLIENT_CODE}-meeting-account}/doug-${DOUG_CLIENT_CODE}-meeting-account/' "$P/compose.yml"
+env_antes=$(cat "$P/.env")
+rodar novo 064 padaria-aurora "Padaria Aurora"
+[[ $CODIGO_SAIDA == 0 ]] && arquivo_contem "$DOUG_PROXY_SITES_DIR/padaria-aurora.caddy" 'doug-064-agentes:3000' && ok "retomar mantém o alias do cliente antigo" || falha "retomar mantém o alias" "$SAIDA"
+rodar compose 064
+[[ $CODIGO_SAIDA == 0 && $(cat "$P/.env") == "$env_antes" ]] && contem "$SAIDA" "usuário agentes, banco agentes" && ok "reinstala sem trocar segredo ou volume" || falha "reinstalar o cliente antigo" "$SAIDA"
+for v in '  agentes:' 'DOUG_COMPOSE_SERVICE: agentes' 'http://agentes:3000' 'doug-${DOUG_CLIENT_CODE}-agentes' 'POSTGRES_USER: agentes' 'POSTGRES_DB: agentes' 'postgres://agentes:${POSTGRES_PASSWORD}@postgres:5432/agentes' 'PGUSER: agentes' 'PGDATABASE: agentes' 'postgresql://agentes:' 'ghcr.io/dougbotapp/whatsapp'; do
+  arquivo_contem "$P/compose.yml" "$v" && ok "preserva $v" || falha "preserva $v"
+done
+rodar backup 064
+[[ $CODIGO_SAIDA == 0 ]] && arquivo_contem "$FAKE_LOG" "pg_dump -Fc -U agentes -d agentes" && ok "backup do cliente antigo" || falha "backup do cliente antigo" "$SAIDA"
+FAKE_DUMP_FAIL=1 rodar remover 064 --sim
+[[ $CODIGO_SAIDA != 0 ]] && arquivo_tem_linha "$FAKE_LOG" ' stop agentes$' && arquivo_tem_linha "$FAKE_LOG" ' up -d agentes$' && ok "a volta religa o serviço antigo" || falha "a volta religa o serviço antigo" "$SAIDA"
+rm "$P/dados/postgres/18/docker/PG_VERSION"
+: >"$FAKE_LOG"
+rodar backup 064
+[[ $CODIGO_SAIDA != 0 ]] && contem "$SAIDA" "PG_VERSION" && ! arquivo_contem "$FAKE_LOG" "up -d" && ok "backup não inicia um banco novo se o volume sumiu" || falha "volume ausente" "$SAIDA"
+echo 18 >"$P/dados/postgres/18/docker/PG_VERSION"
+sed -i 's|./dados/postgres:|outro-volume:|' "$P/compose.yml"
+rodar compose 064
+[[ $CODIGO_SAIDA != 0 ]] && arquivo_contem "$P/compose.yml" 'outro-volume:' && ok "não troca um volume não reconhecido" || falha "recusa volume desconhecido" "$SAIDA"
+
 echo "novo: --imagem com um .env que já existe"
 novo_ambiente imagem
 FAKE_HEALTH_FAIL=1 rodar novo 064 padaria-aurora "Padaria Aurora" --imagem agentes-zim:doug-abc1234
@@ -802,7 +841,8 @@ echo "disco: a cota de todos os clientes"
 novo_ambiente disco
 livre=$(df -Pk "$TMP" | awk 'NR == 2 { print $4 }')
 # Uma cota de 60% do que há livre: um cliente cabe, o segundo (o prometido soma 120%) não.
-export DOUG_CLIENT_QUOTA_GB=$(awk -v l="$livre" 'BEGIN { printf "%.6f", l * 0.6 / 1048576 }')
+export DOUG_CLIENT_QUOTA_GB
+DOUG_CLIENT_QUOTA_GB=$(awk -v l="$livre" 'BEGIN { printf "%.6f", l * 0.6 / 1048576 }')
 rodar novo 064 padaria-aurora "Padaria Aurora" --imagem agentes-zim:doug-abc1234
 [[ $CODIGO_SAIDA == 0 ]] && ok "o primeiro cliente cabe na cota" || falha "o primeiro cliente cabe na cota" "$SAIDA"
 rodar novo 065 cafe-sol "Café Sol" --imagem agentes-zim:doug-abc1234
@@ -946,7 +986,7 @@ novo_ambiente openssl
 FAKE_OPENSSL_FAIL=1 rodar novo 064 padaria-aurora "Padaria Aurora" --imagem agentes-zim:doug-abc1234
 [[ $CODIGO_SAIDA != 0 ]] && contem "$SAIDA" "openssl não gerou" && ok "openssl que falha diz que foi o openssl (e sai com erro)" || falha "openssl que falha diz que foi o openssl" "$SAIDA"
 novo_ambiente menores
-for ruim in -x --force 'a b' 'agentes zim:doug' 'img;rm'; do
+for ruim in -x --force 'a b' 'dougbot zim:doug' 'img;rm'; do
   rodar novo 064 padaria-aurora "Padaria Aurora" --imagem "$ruim"
   [[ $CODIGO_SAIDA != 0 ]] && ok "recusa --imagem '$ruim'" || falha "recusa --imagem '$ruim'" "$SAIDA"
 done
@@ -965,7 +1005,8 @@ rodar novo 070 mercado-lua "Mercado Lua" --imagem agentes-zim:doug-abc1234
 [[ $CODIGO_SAIDA == 0 ]] && ok "o mesmo código e slug continuam o cliente começado" || falha "o mesmo código e slug continuam o cliente começado" "$SAIDA"
 novo_ambiente reserva2
 livre=$(df -Pk "$TMP" | awk 'NR == 2 { print $4 }')
-export DOUG_CLIENT_QUOTA_GB=$(awk -v l="$livre" 'BEGIN { printf "%.6f", l * 0.6 / 1048576 }')
+export DOUG_CLIENT_QUOTA_GB
+DOUG_CLIENT_QUOTA_GB=$(awk -v l="$livre" 'BEGIN { printf "%.6f", l * 0.6 / 1048576 }')
 FAKE_HEALTH_FAIL=1 rodar novo 064 padaria-aurora "Padaria Aurora" --imagem agentes-zim:doug-abc1234
 [[ ! -s $REGISTRO ]] && ok "o primeiro cliente caiu antes do registro" || falha "o primeiro cliente caiu antes do registro"
 rodar novo 065 cafe-sol "Café Sol" --imagem agentes-zim:doug-abc1234
@@ -1240,19 +1281,19 @@ P=$DOUG_CLIENTES_DIR/064-padaria-aurora
 echo conteudo >"$P/dados/files/n.txt"
 : >"$FAKE_LOG"
 FAKE_TAR_FAIL=1 rodar remover 064 --apagar-dados --sim
-st=$(grep -n 'compose -p doug-064 .* stop agentes$' "$FAKE_LOG" | head -1 | cut -d: -f1)
-vo=$(grep -n 'compose -p doug-064 .* up -d agentes$' "$FAKE_LOG" | tail -1 | cut -d: -f1)
-[[ $CODIGO_SAIDA != 0 && -n $st && -n $vo ]] && ((st < vo)) && ! grep -q 'compose -p doug-064 .* down' "$FAKE_LOG" && ok "tar que falha com --apagar-dados: o servidor é religado (up -d agentes) e nada é derrubado" || falha "tar que falha: o servidor é religado" "$SAIDA | $st $vo"
+st=$(grep -n 'compose -p doug-064 .* stop dougbot$' "$FAKE_LOG" | head -1 | cut -d: -f1)
+vo=$(grep -n 'compose -p doug-064 .* up -d dougbot$' "$FAKE_LOG" | tail -1 | cut -d: -f1)
+[[ $CODIGO_SAIDA != 0 && -n $st && -n $vo ]] && ((st < vo)) && ! grep -q 'compose -p doug-064 .* down' "$FAKE_LOG" && ok "tar que falha com --apagar-dados: o servidor é religado (up -d dougbot) e nada é derrubado" || falha "tar que falha: o servidor é religado" "$SAIDA | $st $vo"
 contem "$SAIDA" "religuei o servidor" && contem "$SAIDA" "nada foi removido" && ok "a mensagem diz o que aconteceu: religou e nada foi removido" || falha "a mensagem diz o que aconteceu" "$SAIDA"
 [[ -f $P/dados/files/n.txt && -d $P && -f $DOUG_PROXY_SITES_DIR/padaria-aurora.caddy ]] && grep -q '^064' "$REGISTRO" && esta_na_rede 064 proxy-teste && ok "a pasta, o site, o registro e a ligação do proxy ficam como estavam" || falha "a pasta, o site, o registro e a ligação do proxy ficam como estavam"
 ! ls "$DOUG_CLIENTES_DIR"/backups/064/*-files.tar* >/dev/null 2>&1 && ok "o tar que falhou não deixa arquivo (nem .parcial)" || falha "o tar que falhou não deixa arquivo" "$(ls "$DOUG_CLIENTES_DIR/backups/064")"
 : >"$FAKE_LOG"
 FAKE_DOWN_FAIL=1 rodar remover 064 --sim
 dw=$(grep -n 'compose -p doug-064 .* down' "$FAKE_LOG" | head -1 | cut -d: -f1)
-vo=$(grep -n 'compose -p doug-064 .* up -d agentes$' "$FAKE_LOG" | tail -1 | cut -d: -f1)
+vo=$(grep -n 'compose -p doug-064 .* up -d dougbot$' "$FAKE_LOG" | tail -1 | cut -d: -f1)
 [[ $CODIGO_SAIDA != 0 && -n $dw && -n $vo ]] && ((dw < vo)) && contem "$SAIDA" "religuei o servidor" && ok "o down que falha também religa o servidor" || falha "o down que falha também religa o servidor" "$SAIDA | $dw $vo"
 esta_na_rede 064 proxy-teste && [[ -f $DOUG_PROXY_SITES_DIR/padaria-aurora.caddy ]] && grep -q '^064' "$REGISTRO" && ok "o proxy, desligado da rede para o down, volta a ela; o site e o registro ficam" || falha "o proxy volta à rede depois do down que falhou"
-FAKE_DOWN_FAIL=1 FAKE_UP_AGENTES_FALHA=1 rodar remover 064 --sim
+FAKE_DOWN_FAIL=1 FAKE_UP_DOUGBOT_FALHA=1 rodar remover 064 --sim
 [[ $CODIGO_SAIDA != 0 ]] && contem "$SAIDA" "NÃO consegui religar o servidor de 064" && contem "$SAIDA" "doug-cliente iniciar 064" && ok "se nem religar dá, a mensagem diz que o servidor continua parado e o que fazer" || falha "se nem religar dá, a mensagem diz que o servidor continua parado" "$SAIDA"
 rodar remover 064 --sim
 [[ $CODIGO_SAIDA == 0 ]] && ! contem "$SAIDA" "religando-o" && ok "uma remoção que dá certo não religa nada" || falha "uma remoção que dá certo não religa nada" "$SAIDA"
@@ -1295,9 +1336,9 @@ FAKE_NET_LS="abc" FAKE_NET_SUBNETS="doug-064 10.64.64.0/24" FAKE_IP_ROUTE="10.64
 echo "menores: alias, pasta dos sites, grupo do proxy, documentação"
 novo_ambiente menores2
 modo_externo
-arquivo_contem "$SWAS/compose.cliente.yml" 'aliases: ["doug-${DOUG_CLIENT_CODE}-agentes"]' && ok "o compose dá ao servidor um alias fixo com o código na rede do cliente" || falha "o compose dá ao servidor um alias fixo"
+arquivo_contem "$SWAS/compose.cliente.yml" 'aliases: ["doug-${DOUG_CLIENT_CODE}-dougbot"]' && ok "o compose dá ao servidor um alias fixo com o código na rede do cliente" || falha "o compose dá ao servidor um alias fixo"
 rodar novo 064 padaria-aurora "Padaria Aurora" --imagem agentes-zim:doug-abc1234
-arquivo_contem "$DOUG_PROXY_SITES_DIR/padaria-aurora.caddy" "reverse_proxy doug-064-agentes:3000" && ! arquivo_contem "$DOUG_PROXY_SITES_DIR/padaria-aurora.caddy" "agentes-1" && ok "o upstream é o alias, não o nome do contêiner que o Compose escolhe" || falha "o upstream é o alias"
+arquivo_contem "$DOUG_PROXY_SITES_DIR/padaria-aurora.caddy" "reverse_proxy doug-064-dougbot:3000" && ! arquivo_contem "$DOUG_PROXY_SITES_DIR/padaria-aurora.caddy" "dougbot-1" && ok "o upstream é o alias, não o nome do contêiner que o Compose escolhe" || falha "o upstream é o alias"
 export DOUG_PROXY_SITES_DIR=$A/sites-grupo DOUG_PROXY_SITES_GRUPO=proxygrp
 rodar novo 065 cafe-sol "Café Sol" --imagem agentes-zim:doug-abc1234
 [[ $(stat -c %a "$DOUG_PROXY_SITES_DIR") == 750 && $(stat -c %a "$DOUG_PROXY_SITES_DIR/cafe-sol.caddy") == 640 ]] && grep -qF "root:proxygrp $DOUG_PROXY_SITES_DIR $DOUG_PROXY_SITES_DIR/cafe-sol.caddy" "$FAKE_CHOWN_LOG" && ok "com DOUG_PROXY_SITES_GRUPO a pasta é 750 e o arquivo 640, de root:<grupo> (só root e o grupo do proxy)" || falha "com DOUG_PROXY_SITES_GRUPO a pasta é 750 e o arquivo 640" "$(stat -c %a "$DOUG_PROXY_SITES_DIR") $(cat "$FAKE_CHOWN_LOG")"

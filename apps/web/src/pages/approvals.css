@@ -769,13 +769,11 @@ html:not([data-pointer]) .ap-li:focus-visible {
     bottom: 0;
   }
 }
-/* A MediaRow: the agent and who asked from where on the face's line, the action under them. */
+/* A MediaRow: the agent and who asked from where on the face's line, the action under them. It scrolls with the
+   request: pinned, it needed a plate of its own, a square block over the glass. The list beside it keeps saying which
+   request is open. */
 .ap-review__head {
-  position: sticky;
-  top: 0;
-  z-index: 3;
   padding: 18px 0 12px;
-  background: var(--bg);
 }
 .ap-review__by,
 .ap-review__title {
@@ -934,12 +932,22 @@ html:not([data-pointer]) .ap-li:focus-visible {
     border-left: 0;
     border-top: 1px solid var(--line);
   }
-  .ap-bar {
-    flex-wrap: wrap;
-  }
   .ap-bar__text {
     flex-basis: 100%;
     white-space: normal;
+  }
+}
+
+/* Stacked under the list, or in a short window, the request is read down to its decision: a bar floating there stood
+   over its title and its words. */
+@media (max-width: 940px), (max-height: 559px) {
+  .ap-review {
+    min-height: 0;
+  }
+  .ap-review > .ap-bar--float {
+    position: relative;
+    bottom: auto;
+    margin-top: 0;
   }
 }
 

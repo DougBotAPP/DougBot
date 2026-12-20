@@ -11,6 +11,28 @@
     "or": "lub"
   },
   "auth": {
+    "demo": {
+      "welcome": "Jak chcesz zacząć?",
+      "try": "Poznaj Douga bez logowania",
+      "example": "Demo z fikcyjnymi danymi",
+      "intro": "Cześć, tu Doug!",
+      "prompt": "Co mam zrobić z tą notatką?",
+      "meeting": "Spotkanie z Lią",
+      "note": "Bia wyśle dziś wycenę witryny sklepowej. Jeśli Lia zatwierdzi ją do piątku, Caio zamontuje witrynę w poniedziałek.",
+      "askTasks": "Uporządkuj zadania",
+      "askDraft": "Napisz do Lii",
+      "tasks": "Podział zadań",
+      "quote": "Bia wysyła dziś wycenę.",
+      "approve": "Lia zatwierdza wycenę do piątku.",
+      "install": "Po akceptacji Caio montuje witrynę w poniedziałek.",
+      "draft": "Wersja robocza dla Lii",
+      "message": "Cześć, Lia! Bia wyśle Ci dziś wycenę witryny. Czy możesz dać nam znać do piątku? Jeśli się zgodzisz, Caio zamontuje witrynę w poniedziałek.",
+      "start": "Jak zacząć korzystać z Douga",
+      "computer": "Zacznij na komputerze",
+      "download": "Otwórz ten adres na komputerze, aby bezpłatnie zainstalować DougBot.",
+      "copy": "Kopiuj link do instalacji",
+      "copyFailed": "Nie udało się skopiować. Przytrzymaj adres, aby go skopiować."
+    },
     "skyLabel": "Niebo z agentami",
     "social": {
       "failed": "Nie udało się teraz zalogować. Spróbuj ponownie.",

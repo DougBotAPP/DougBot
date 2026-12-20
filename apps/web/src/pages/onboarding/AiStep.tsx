@@ -96,9 +96,8 @@ export function AiStep({
   const mayPair = can(org, "pair_computers");
   const account = useAccountMachines(orgId, !done && mayPair);
   const ids = agents.map((a) => a.id);
-  // Read for the first agent other than the right hand, which never has a computer (ADR 0160 addendum), as the
-  // dialog reads it; the right hand alone reads its own.
-  const reader = agents.find((a) => !isRightHand(a)) ?? agents[0];
+  // The dialog reads the first agent whose plan this person can connect, then Doug's own view if he's alone.
+  const reader = agents.find((a) => !isRightHand(a) && a.ownerUserId === me.user.id) ?? agents.find(isRightHand);
   const poll = done ? false : GATES_POLL_MS;
   const gates = usePlanGates(orgId, reader?.id, poll);
   useComputerSetup(orgId, true, poll);
@@ -142,7 +141,8 @@ export function AiStep({
         </div>
       </>
     );
-  const needsComputer = reader !== undefined && gates.gateOf("claude").state === "missing";
+  const computer = gates.gateOf("zen").state;
+  const missing = computer === "missing";
   const assign =
     mayPair &&
     account.data?.some((machine) => machine.state === "native") &&
@@ -151,8 +151,18 @@ export function AiStep({
   return (
     <>
       <div className="onb__answer">
+        <ConnectChoices
+          settingUp
+          mayAddKey={can(org, "manage_credentials")}
+          computer={computer}
+          assignComputer={assign}
+          onComputer={mayPair ? openComputers : undefined}
+          onPick={(choice) =>
+            connect?.open({ ...connectRequest(choice, ids), ...(onConnected ? { onConnected } : {}) })
+          }
+        />
         {assign ? (
-          !needsComputer && (
+          !missing && (
             <Button icon="computer" onClick={openComputers}>
               {t("computers.agents.title")}
             </Button>
@@ -160,15 +170,6 @@ export function AiStep({
         ) : (
           <FirstComputer />
         )}
-        <ConnectChoices
-          mayAddKey={can(org, "manage_credentials")}
-          needsComputer={needsComputer}
-          assignComputer={assign}
-          onComputer={mayPair ? openComputers : undefined}
-          onPick={(choice) =>
-            connect?.open({ ...connectRequest(choice, ids), ...(onConnected ? { onConnected } : {}) })
-          }
-        />
       </div>
       <p className="onb__skip">
         <span className="muted">{t("arrival.connect.without")}</span>

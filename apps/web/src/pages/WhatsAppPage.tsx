@@ -46,6 +46,7 @@ import {
 import { canTalk } from "@dougbot/client/lib/audience";
 import { formatBytes } from "@dougbot/client/lib/files";
 import { clockAt, dayLabel, formatTime } from "@dougbot/client/lib/format";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { documentAsMedia, mediaKindOf } from "@dougbot/client/lib/whatsapp-media-kind";
 import { whatsappSender } from "@dougbot/client/lib/whatsapp-runs";
 import {
@@ -1269,7 +1270,7 @@ function Conversation({
             out.push({
               key: `wa-agent:${a.id}`,
               insert: a.handle,
-              label: a.name,
+              label: shownName(a.name),
               description: [`@${a.handle}`, a.role ? t("issues.agentRole", { role: a.role }) : null]
                 .filter(Boolean)
                 .join(" · "),
@@ -2147,13 +2148,22 @@ function Conversation({
         )}
       </section>
       {crmOpen && chat && !chat.group && (
-        <WhatsAppCrmPanel
-          chatId={chatId}
-          fallbackName={chat.name}
-          fallbackPhone={chat.phone}
-          fallbackJid={chatId}
-          onClose={onToggleCrm}
-        />
+        <>
+          <button
+            type="button"
+            className="wa-dossier-backdrop"
+            data-no-tip=""
+            aria-label={w.dossier.backdropClose}
+            onClick={onToggleCrm}
+          />
+          <WhatsAppCrmPanel
+            chatId={chatId}
+            fallbackName={chat.name}
+            fallbackPhone={chat.phone}
+            fallbackJid={chatId}
+            onClose={onToggleCrm}
+          />
+        </>
       )}
     </div>
   );
@@ -2712,6 +2722,7 @@ function WhatsAppNumbers({ accountId, chatId, onPick, onConnect }: WhatsAppPlace
           <button
             type="button"
             className="wa-dossier-backdrop"
+            data-no-tip=""
             aria-label={w.dossier.backdropClose}
             onClick={toggleDossier}
           />

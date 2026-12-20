@@ -77,17 +77,21 @@ export function useSetPortalAfterApprove(orgId: string) {
   });
 }
 
+/** Every screen names a client through `portalClientName`: the team's names come with the overview on screen. */
+const withClientNames = (overview: PortalOverview) => {
+  rememberPortalClientNames(overview);
+  return overview;
+};
+
 /** The approval portal's clients with their counts per column (ADR 9001): any member. */
 export const usePortalOverview = (orgId: string, enabled = true) => {
   const api = useApi();
   return useQuery({
     queryKey: keys.portalOverview(orgId),
-    queryFn: async () => {
-      const overview = await portalOf(api).overview(orgId);
-      // Every screen names a client through `portalClientName`: the team's names come with this read.
-      rememberPortalClientNames(overview);
-      return overview;
-    },
+    queryFn: () => portalOf(api).overview(orgId),
+    // As it is shown, not as it is read: going back to another workspace shows the overview kept for it, and the names
+    // are that workspace's again at once.
+    select: withClientNames,
     enabled,
     staleTime: 30_000,
     refetchInterval: (q) => (isPortalOff(q.state.error) ? false : PORTAL_REFRESH_MS),

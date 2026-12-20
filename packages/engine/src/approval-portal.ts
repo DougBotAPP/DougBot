@@ -12,6 +12,7 @@ import {
   type PortalClientColor,
   type PortalItem,
   type PortalJob,
+  type PortalProvider,
   type PortalState,
   type PortalStatus,
   type PortalType,
@@ -39,7 +40,8 @@ import {
   type ReviewsOf,
 } from "./approval-portal-plan";
 import { type CardReview, cardReviews } from "./approval-portal-reviews";
-import { cancelPortalTask, portalHere, syncPortalTaskForItem } from "./approval-portal-tasks";
+import { portalEmbeddedOf, portalOf } from "./approval-portal-source";
+import { cancelPortalTask, syncPortalTaskForItem } from "./approval-portal-tasks";
 import {
   type ArtifactActor,
   type ArtifactDeps,
@@ -815,15 +817,13 @@ export const EDIT_PORTAL_POST_TOOL = "edit_portal_post";
 
 export interface PortalToolDeps {
   /** null: this server has no approval portal, and the tools aren't listed. */
-  portal: ApprovalPortal | null;
+  portal: PortalProvider | null;
   artifacts: ArtifactDeps;
   /** ffmpeg's copies: a large video goes up as its post copy (`portalFileBytes`); absent, the original. */
   videoCopies?: VideoCopies | null;
-  /** Whether the portal is the run's workspace's (ADR 9001 §18); `portalHere` unless a test says otherwise. */
-  here?: (ctx: ToolContext) => Promise<boolean>;
   /**
-   * On a server that keeps its own portal (`approvalPortalEmbedded`), the clients and their links: the tool that adds
-   * one with its contacts and its link, docs/adr/doug-0031-embedded-approval-portal.md. Absent on a bridge's portal.
+   * The clients and their links, for a workspace whose portal this server keeps (`portalEmbeddedOf`): the tool that
+   * adds one with its contacts and its link, docs/adr/doug-0031-embedded-approval-portal.md. Never on a bridge's portal.
    */
   clients?: { publicUrl: string; secret: string };
   /** Polling window for `settled()` (tests shorten this; production keeps 20 s / 1 s). */
@@ -2487,10 +2487,10 @@ export function createPortalToolSource(deps: PortalToolDeps): ToolSource {
   return {
     name: "approval-portal",
     async tools(ctx) {
-      const portal = deps.portal;
-      if (!portal || !ctx.runId) return [];
-      // Another workspace on this server is another operation: the portal's clients aren't its (ADR 9001 §18).
-      if (!(await (deps.here ?? ((c) => portalHere(c.db as Database, c.orgId)))(ctx))) return [];
+      if (!deps.portal || !ctx.runId) return [];
+      // The run's workspace's own portal: another workspace on this server is another operation (ADR 9001 §18).
+      const portal = await portalOf(ctx.db as Database, deps.portal, ctx.orgId);
+      if (!portal) return [];
       // A routine reads (it tells each person their day). Its plan and card changes are listed for the run-policy
       // table to judge: refused to routines, but the right hand's own at "never" reach them (ADR 9005 §7). The
       // sends to a client stay with runs a person is behind.
@@ -2510,8 +2510,10 @@ export function createPortalToolSource(deps: PortalToolDeps): ToolSource {
         editPostTool(deps, portal),
         deletePostTool(portal),
         archiveTool(portal),
-        // The clients of the installation's own portal, and their links: only where this server keeps one.
-        ...(deps.clients ? [clientsTool(deps), clientFileTool(deps)] : []),
+        // The clients of the workspace's own portal, and their links: only where this server keeps it.
+        ...(deps.clients && (await portalEmbeddedOf(ctx.db as Database, deps.portal, ctx.orgId, true))
+          ? [clientsTool(deps), clientFileTool(deps)]
+          : []),
       ];
     },
   };

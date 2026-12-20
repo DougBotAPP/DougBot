@@ -12,6 +12,7 @@ import {
 } from "@dougbot/adapters";
 import { and, asc, type Database, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { cleanupFailedSend, portalColumnOf } from "./approval-portal";
+import { portalOf } from "./approval-portal-source";
 import { storedFileOfArtifact } from "./artifacts";
 import { afterApproveOf, type DesignDelivery } from "./design-delivery";
 import { ConflictError, ValidationError } from "./errors";
@@ -570,7 +571,8 @@ export async function setReviewPost(
   const cover = patch.coverOk === true && post.cover ? post.cover : undefined;
   const caption = patch.captionOk === true && post.caption ? post.caption : undefined;
   if (cover || caption) {
-    await syncReviewPostToCard(deps.db, deps.portal, orgId, review.id, userId, { cover, caption }).catch(() => {});
+    const portal = await portalOf(deps.db, deps.portal, orgId);
+    await syncReviewPostToCard(deps.db, portal, orgId, review.id, userId, { cover, caption }).catch(() => {});
   }
   return post;
 }
@@ -588,7 +590,7 @@ export async function sendPostToClient(
 ) {
   const review = await requireVideoReview(deps.db, userId, orgId, reviewId);
   await requirePermission(deps.db, userId, orgId, "assign_work");
-  if (!deps.portal || !review.portalClient) {
+  if (!review.portalClient || !(await portalOf(deps.db, deps.portal, orgId))) {
     throw new ValidationError("This video's task is not a post of the portal", "editor_delivery.no_portal");
   }
   if (review.status !== "approved")
@@ -729,9 +731,9 @@ export async function runEditorSend(
   payload: { reviewId: string; version: number; kind: "post" | "version"; by?: string },
 ): Promise<void> {
   const [review] = await deps.db.select().from(videoReviews).where(eq(videoReviews.id, payload.reviewId));
-  if (!review?.portalClient || !deps.portal) return;
+  const portal = review?.portalClient ? await portalOf(deps.db, deps.portal, review.orgId) : null;
+  if (!review?.portalClient || !portal) return;
   if (review.version !== payload.version || review.status !== "approved") return;
-  const portal = deps.portal;
   const client = review.portalClient;
   const done = (review.delivery ?? null) as DesignDelivery | null;
   const [by] = payload.by

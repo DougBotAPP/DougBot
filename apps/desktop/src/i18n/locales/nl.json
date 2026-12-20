@@ -133,6 +133,12 @@
     "resume": "De agents hervatten",
     "stopUse": "Gebruik van deze computer door {{agent}} stoppen",
     "anAgent": "een agent",
+    "computerUse": {
+      "title": "{{agent}} gebruikt deze computer",
+      "screen": "Op het scherm",
+      "browser": "In de browser",
+      "stopped": "{{agent}} gebruikt deze computer niet meer"
+    },
     "apps": {
       "title": "{{agent}} gebruikt {{app}}",
       "detail": "Je muis en toetsenbord blijven van jou",
@@ -192,13 +198,7 @@
     "quitTitle": "DougBot afsluiten?",
     "quitBody": "Agents kunnen deze {{device}} niet gebruiken terwijl de app gesloten is. Wat al draait, wordt afgemaakt en stuurt het resultaat zodra je de app weer opent.",
     "quitHereBody": "DougBot stopt op deze {{device}}: niemand kan het gebruiken, hier, op je telefoon of die van je teamgenoten, tot je de app weer opent.",
-    "quitConfirm": "Afsluiten",
-    "computerUse": {
-      "title": "{{agent}} gebruikt deze computer",
-      "screen": "Op het scherm",
-      "browser": "In de browser",
-      "stopped": "{{agent}} gebruikt deze computer niet meer"
-    }
+    "quitConfirm": "Afsluiten"
   },
   "first": {
     "addTitle": "Een werkruimte toevoegen",
@@ -207,6 +207,9 @@
   },
   "start": {
     "browser": "Voltooi de Google-registratie in je browser",
+    "openHere": "DougBot alleen op deze {{device}} openen",
+    "openPublic": "DougBot openen en publiceren op mydoug.app",
+    "options": "Toegang en privacy",
     "google": "Via Google registreren en op mydoug.app delen",
     "local": "Een lokaal account gebruiken",
     "publish": "Voordat je inlogt met Google, wordt je DougBot online bereikbaar via Cloudflare, dat HTTPS verzorgt.",
@@ -290,17 +293,21 @@
     "emailNeeded": "Schrijf je e-mailadres, zoals ana@example.com.",
     "reach": "Bereik het vanaf je telefoon en je teamgenoten",
     "reachText": "Kies hoe je verbinding maakt en schakel toegang in. Schakel toegang eerst uit om het adres te wijzigen.",
+    "managed": "Overal · DougBot-domein",
+    "managedText": "Geen Tailscale of eigen domein nodig. De verbinding loopt via Cloudflare, dat HTTPS verzorgt.",
+    "privateNetwork": "Alleen op mijn Tailscale-netwerk",
+    "privateNetworkText": "De verbinding blijft tussen je apparaten. Elk apparaat heeft Tailscale nodig.",
     "reachOff": "Tailscale is niet verbonden.",
     "reachOffTerminal": "Tailscale is niet verbonden. Verbind het in de terminal:",
     "reachTray": "Tailscale is niet verbonden. Verbind het via het pictogram naast de klok.",
     "reachMissing": "Heeft Tailscale nodig, dat gratis is.",
     "reachChecking": "Controleren of Tailscale verbonden is…",
     "reachStage": {
+      "tunnel": "Het HTTPS-adres van DougBot wordt gecontroleerd…",
       "sharing": "Tailscale vragen om het te delen…",
       "approve": "Tailscale vraagt om HTTPS aan te zetten in je netwerk. Zet het aan op de pagina ervan: de rest gaat vanzelf.",
       "restarting": "DougBot opnieuw starten op het nieuwe adres…",
-      "signingIn": "Opnieuw inloggen op het nieuwe adres…",
-      "tunnel": "Het HTTPS-adres van DougBot wordt gecontroleerd…"
+      "signingIn": "Opnieuw inloggen op het nieuwe adres…"
     },
     "approveOpen": "De pagina van Tailscale openen",
     "approveStop": "Stoppen met wachten",
@@ -332,17 +339,17 @@
       "retry": "Opnieuw proberen in Voorkeuren"
     },
     "reason": {
+      "unavailable": "Het DougBot-adres reageert niet. Controleer je verbinding en probeer het opnieuw.",
+      "capacity": "Er zijn nu geen DougBot-adressen beschikbaar. Probeer het later opnieuw.",
+      "suspended": "DougBot heeft dit adres geblokkeerd. Neem contact op met de klantenservice.",
+      "owner_required": "Maak op deze computer het account van de eigenaar van de server aan voordat je toegang inschakelt.",
       "https": "HTTPS staat uit op je Tailscale-netwerk",
       "serve": "Tailscale op deze {{device}} kan het niet delen",
       "operator": "Tailscale heeft eerst je toestemming nodig",
       "stopped": "je bent gestopt met wachten op het adres",
       "start": "DougBot reageerde niet meer op het nieuwe adres",
       "notConnected": "Tailscale is niet verbonden op deze {{device}}",
-      "back": "DougBot reageerde niet opnieuw op deze {{device}} nadat toegang vanaf je apparaten was uitgezet.",
-      "unavailable": "Het DougBot-adres reageert niet. Controleer je verbinding en probeer het opnieuw.",
-      "capacity": "Er zijn nu geen DougBot-adressen beschikbaar. Probeer het later opnieuw.",
-      "suspended": "DougBot heeft dit adres geblokkeerd. Neem contact op met de klantenservice.",
-      "owner_required": "Maak op deze computer het account van de eigenaar van de server aan voordat je toegang inschakelt."
+      "back": "DougBot reageerde niet opnieuw op deze {{device}} nadat toegang vanaf je apparaten was uitgezet."
     },
     "serveFix": "Installeer Tailscale via tailscale.com.",
     "connectTray": "Verbind het via het pictogram bij de klok.",
@@ -360,11 +367,7 @@
     "notRunningText": "Het is geïnstalleerd via de terminal, in {{path}}. Voer dit uit in de terminal om het te starten en probeer het dan opnieuw:",
     "running": "DougBot draait al op deze {{device}}",
     "runningText": "Deze app draait het. Open het om in te loggen.",
-    "openIt": "Openen",
-    "managed": "Overal · DougBot-domein",
-    "managedText": "Geen Tailscale of eigen domein nodig. De verbinding loopt via Cloudflare, dat HTTPS verzorgt.",
-    "privateNetwork": "Alleen op mijn Tailscale-netwerk",
-    "privateNetworkText": "De verbinding blijft tussen je apparaten. Elk apparaat heeft Tailscale nodig."
+    "openIt": "Openen"
   },
   "link": {
     "question": "Deze workspace openen in de app?",
@@ -392,6 +395,7 @@
     "ownHere": "Je server · op deze {{device}}",
     "hereOnly": "Draait hier · alleen op deze {{device}}",
     "hereTailnet": "Draait hier · op je Tailscale-netwerk",
+    "hereManaged": "Draait hier · DougBot-domein",
     "open": "Openen",
     "openNow": "Nu open",
     "openNewWindow": "Openen in nieuw venster",
@@ -413,8 +417,7 @@
     "signedOutDone": "Je bent afgemeld bij {{host}}",
     "removeFromApp": "Uit deze app verwijderen",
     "newsOne": "1 nieuwe melding",
-    "newsMany": "{{n}} nieuwe meldingen",
-    "hereManaged": "Draait hier · DougBot-domein"
+    "newsMany": "{{n}} nieuwe meldingen"
   },
   "server": {
     "title": "DougBot op deze {{device}}",
@@ -426,6 +429,8 @@
     "restarting": "Start opnieuw",
     "onlyHere": "Draait · alleen op deze {{device}}",
     "onTailnet": "Draait · op je Tailscale-netwerk",
+    "fromAnywhere": "Actief · overal bereikbaar",
+    "tunnelDown": "Actief · DougBot-adres niet beschikbaar",
     "tailnetDown": "Draait · Tailscale is niet verbonden op deze {{device}}",
     "address": "Adres",
     "data": "Gegevens",
@@ -505,7 +510,7 @@
     "restoreUnreadable": "Die back-up gaat niet open. Probeer de andere.",
     "erase": "Wissen en opnieuw beginnen…",
     "eraseTitle": "DougBot op deze {{device}} wissen?",
-    "eraseBody": "Zijn werkruimtes verdwijnen voor iedereen die ze gebruikt, op elk apparaat. Zijn gegevens gaan naar {{path}} en blijven daar. Wat zijn agenten op deze {{device}} bewaarden, zoals hun browsers en aanmeldingen, wordt verwijderd. De bestanden van de agenten in ~/agentes zijn van jou en blijven waar ze zijn. Daarna stel je het opnieuw in met een nieuwe eigenaar.",
+    "eraseBody": "Zijn werkruimtes verdwijnen voor iedereen die ze gebruikt, op elk apparaat. Zijn gegevens gaan naar {{path}} en blijven daar. Wat zijn agenten op deze {{device}} bewaarden, zoals hun browsers en aanmeldingen, wordt verwijderd. De bestanden van de agenten in ~/dougbot zijn van jou en blijven waar ze zijn. Daarna stel je het opnieuw in met een nieuwe eigenaar.",
     "eraseConfirm": "Wissen",
     "erased": "Gewist. De oude gegevens staan in {{path}}.",
     "eraseMoveFailed": "De gegevens konden niet worden verplaatst, dus er is niets gewist en ze staan nog in {{path}}. Het blijft gestopt tot je het weer start.",
@@ -524,9 +529,7 @@
     "keepAwake": "Slaapt niet zolang hij serveert",
     "keepAwakeText": "Deze {{device}} blijft wakker zolang DougBot hier draait. Start DougBot om hem wakker te houden.",
     "keepOn": "Klaar",
-    "keepOff": "Nog niet",
-    "fromAnywhere": "Actief · overal bereikbaar",
-    "tunnelDown": "Actief · DougBot-adres niet beschikbaar"
+    "keepOff": "Nog niet"
   },
   "moveToApps": {
     "title": "DougBot naar Apps verplaatsen?",
@@ -1082,5 +1085,70 @@
     "bringAllToFront": "Alles naar voorgrond",
     "help": "Help",
     "downloaded": "Download voltooid"
+  },
+  "pointer": {
+    "pin": {
+      "remove": "{{number}} verwijderen: {{what}}"
+    },
+    "sendFailed": "Verzenden mislukt. Probeer het opnieuw.",
+    "openFailed": "DougBot kon niet worden geopend.",
+    "working": "{{name}} is bezig…",
+    "notchUnavailable": "Notch is niet beschikbaar.",
+    "followUp": "Vraag verder…",
+    "askItems": "Over deze {{n}} items…",
+    "askThis": "Vraag hier iets over…",
+    "write": "Schrijf een bericht…",
+    "addSelection": "Selectie toevoegen",
+    "point": "Op het scherm aanwijzen",
+    "stopAndTranscribe": "Stoppen en uitschrijven",
+    "dictate": "Dicteren",
+    "switchAgent": "Van agent wisselen: {{name}}",
+    "findAgent": "Agent zoeken",
+    "findAgentHint": "Naam of werkruimte",
+    "agents": "Agents",
+    "noAgents": "Geen agents gevonden",
+    "movePanel": "Paneel verplaatsen",
+    "toNotch": "Verder in Notch",
+    "openInApp": "Openen in DougBot",
+    "close": "Sluiten",
+    "signIn": "Log in bij een DougBot-werkruimte.",
+    "tooLong": "Gebruik maximaal 4.000 tekens.",
+    "retry": "Opnieuw proberen",
+    "cancelDictation": "Dicteren annuleren",
+    "listening": "Luistert…",
+    "startingMic": "Microfoon openen…",
+    "transcribing": "Uitschrijven…",
+    "message": "Bericht",
+    "send": "Verzenden",
+    "quick": {
+      "summarize": "Samenvatten",
+      "explain": "Uitleggen",
+      "changed": "Wat is er veranderd?",
+      "reply": "Antwoord opstellen",
+      "compare": "Vergelijken",
+      "summarizeAll": "Alles samenvatten",
+      "crossCheck": "Kruiscontrole"
+    },
+    "screen": "Scherm",
+    "area": "Geselecteerd gebied",
+    "ask": "Vragen",
+    "undo": "Ongedaan maken",
+    "clickOrDrag": "Klik of sleep",
+    "add": "Toevoegen",
+    "agent": "Agent",
+    "copyFailed": "Kopiëren mislukt. Selecteer de tekst en kopieer die zelf.",
+    "taskTitle": "Taak uit gesprek",
+    "taskFailed": "De taak kon niet worden gemaakt. Probeer het opnieuw.",
+    "paste": "In app plakken",
+    "task": "Taak #{{number}}",
+    "createTask": "Taak maken",
+    "copy": "Kopiëren",
+    "copied": "Gekopieerd",
+    "conversation": "Gesprek",
+    "thinking": "Denkt na…",
+    "toEnd": "Naar het einde",
+    "unheard": "Ik heb je niet gehoord. Dicteer het nog eens.",
+    "transcribeFailed": "Uitschrijven mislukt. Probeer het opnieuw.",
+    "micDenied": "Geef toegang tot de microfoon om te dicteren."
   }
 }

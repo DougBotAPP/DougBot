@@ -14,6 +14,7 @@ import {
 } from "@dougbot/client/lib/connect-routines";
 import { capitalize } from "@dougbot/client/lib/format";
 import { browserTimezone } from "@dougbot/client/lib/routines";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { Icon, Select, Skeleton, SkeletonGroup, Switch } from "@dougbot/ui";
 import { useQueryClient } from "@tanstack/react-query";
 import { useId, useMemo, useState } from "react";
@@ -202,7 +203,7 @@ export function RoutineOfferRow({ offer, waitsForAccess = false }: { offer: Rout
             onValueChange={offer.setAgent}
             options={offer.agents.map((a) => ({
               value: a.id,
-              label: a.name,
+              label: shownName(a.name),
               description: a.role || undefined,
               leading: <AgentAvatar agentId={a.id} name={a.name} size="sm" />,
             }))}

@@ -11,7 +11,7 @@
  */
 import type { VideoReviewStatus, VideoReviewSummary } from "@dougbot/client";
 import { useNotificationCount, useVideoReviews } from "@dougbot/client";
-import { Button, EmptyState, Icon, TabPanel, Tabs } from "@dougbot/ui";
+import { Button, cx, EmptyState, Icon, TabPanel, Tabs } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -74,7 +74,7 @@ export function LabReview({ part }: { part?: ReviewPart }) {
           </span>
           <span className="lab-piece__words">
             <span className="lab-piece__title">{r.title}</span>
-            <span className="lab-piece__meta">
+            <span className={cx("lab-piece__meta", (r.agent || r.sender) && "ac-iconline")}>
               {r.agent ? (
                 <AgentAvatar agentId={r.agent.id} size="xs" name={r.agent.name} />
               ) : r.sender ? (

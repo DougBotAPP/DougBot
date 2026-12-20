@@ -97,7 +97,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         heading: "Começar de novo ou desinstalar",
         blocks: [
           "Tudo o que o DougBot guarda neste computador fica em pastas da sua pasta pessoal, não dentro do app. Por isso, mandar o app para a Lixeira não apaga nada disso, e não para o DougBot se ele estiver rodando.",
-          "Para começar de novo, aperte **Apagar e começar de novo…** em **Preferências\u00a0›\u00a0Servidores**. Ele para o DougBot aqui e leva tudo o que ele guarda para uma pasta nova na sua pasta pessoal, chamada `DougBot erased` com a data do dia, onde fica até você apagar. O que os agentes dele guardavam neste computador, como os navegadores e logins deles, é apagado de `.dougbot-runner`. Os workspaces dele somem para todos que os usam. Depois a janela de boas-vindas abre, e você configura de novo, com uma nova conta de dono. Os arquivos dos agentes, em `dougbot` ou `agentes` na sua pasta pessoal, ficam onde estão.",
+          "Para começar de novo, aperte **Apagar e começar de novo…** em **Preferências\u00a0›\u00a0Servidores**. Ele para o DougBot aqui e leva tudo o que ele guarda para uma pasta nova na sua pasta pessoal, chamada `DougBot erased` com a data do dia, onde fica até você apagar. O que os agentes dele guardavam neste computador, como os navegadores e logins deles, é apagado de `.dougbot-runner`. Os workspaces dele somem para todos que os usam. Depois a janela de boas-vindas abre, e você configura de novo, com uma nova conta de dono. Os arquivos dos agentes, em `dougbot` na sua pasta pessoal, ficam onde estão.",
           "Para trazer de volta depois, saia do app, tire do caminho uma pasta `.dougbot` mais nova, se houver, renomeie a pasta `DougBot erased` para `.dougbot`, abra o app e configure de novo neste computador. Ele volta com os workspaces e o dono como estavam. O que os agentes guardavam neste computador não volta, então eles precisam entrar de novo nas contas.",
           "Para tirar o DougBot deste computador por completo:",
           {
@@ -105,7 +105,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
               "Desligue **Abrir ao iniciar a sessão** em **Preferências\u00a0›\u00a0Geral**.",
               "Saia do app. Fechar a janela não basta. Num Mac, clique no ícone dele no Dock e escolha **Sair do DougBot** no menu DougBot, no alto da tela, ou aperte ⌘Q. No Windows e no Linux, clique no ícone do DougBot perto do relógio e escolha **Sair do DougBot**. Se ele perguntar **Sair do DougBot?**, aperte **Sair**.",
               "Apague o app. Num Mac, mande para a Lixeira. No Windows e no Linux, desinstale como qualquer outro app.",
-              "Apague estas pastas da sua pasta pessoal. Elas guardam os seus dados, e depois de apagados eles não voltam, então guarde um backup em outro lugar antes se puder querer de volta: `.dougbot` (mensagens, arquivos, contas, ajustes e backups), toda pasta `DougBot erased`, `.dougbot-runner` (o que os agentes guardam neste computador, como os navegadores e logins deles) e `dougbot` ou `agentes` (os arquivos dos agentes). Pastas cujo nome começa com ponto ficam ocultas. Num Mac, abra a sua pasta pessoal no Finder e aperte ⇧⌘. (Shift, Command e a tecla de ponto) para mostrá-las.",
+              "Apague estas pastas da sua pasta pessoal. Elas guardam os seus dados, e depois de apagados eles não voltam, então guarde um backup em outro lugar antes se puder querer de volta: `.dougbot` (mensagens, arquivos, contas, ajustes e backups), toda pasta `DougBot erased`, `.dougbot-runner` (o que os agentes guardam neste computador, como os navegadores e logins deles) e `dougbot` (os arquivos dos agentes). Pastas cujo nome começa com ponto ficam ocultas. Num Mac, abra a sua pasta pessoal no Finder e aperte ⇧⌘. (Shift, Command e a tecla de ponto) para mostrá-las.",
               "Apague as pastas do próprio app. Elas guardam só os ajustes dele, os logins da janela e os registros. Num Mac: tudo cujo nome começa com `app.dougbot.desktop` nas pastas Application Support, Caches, HTTPStorages, Logs, Preferences e WebKit de `~/Library`, e `DougBot.plist` em `~/Library/LaunchAgents`. No Windows: `%APPDATA%\\app.dougbot.desktop` e `%LOCALAPPDATA%\\app.dougbot.desktop`. No Linux: `~/.config/app.dougbot.desktop` e `~/.local/share/app.dougbot.desktop`. Num Mac, para abrir uma dessas pastas, aperte ⇧⌘G no Finder e digite o caminho dela, como `~/Library/Caches`.",
             ],
           },
@@ -126,12 +126,12 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
             list: ["Feche o app e exporte o banco de dados com a cópia do servidor que vem no próprio app. Num Mac:"],
           },
           {
-            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.dougbot/app/current/server/native.js db dump --data ~/.dougbot --out agentes.sql',
+            code: 'BUN_BE_BUN=1 "$(find /Applications/DougBot.app/Contents -type f -name agentes-runner)" \\\n  ~/.dougbot/app/current/server/native.js db dump --data ~/.dougbot --out dougbot.sql',
           },
           {
             list: [
               "[Instale o DougBot num servidor](/help/install-on-a-server) sem iniciar ainda: `curl -fsSL https://dougbot.app/install | sh -s -- --no-start`. No `.env` dele, coloque em `DOUGBOT_SECRET` o valor de `DOUGBOT_SECRET` (`AGENTES_SECRET` numa pasta criada por uma versão anterior) de `~/.dougbot/.env`, no lugar do que a configuração criou, e depois suba só o banco de dados: `docker compose up -d postgres`.",
-              "Carregue a exportação: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < agentes.sql`.",
+              "Carregue a exportação: `docker compose exec -T postgres psql -U dougbot -d dougbot -v ON_ERROR_STOP=1 < dougbot.sql`.",
               "Inicie com `docker compose up -d`, copie `~/.dougbot/files` para ele como o guia completo mostra e entre como antes.",
             ],
           },
@@ -186,7 +186,7 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
         id: "app",
         heading: "Pelo app do DougBot",
         blocks: [
-          "Instale o app no computador, abra e entre no seu workspace. Ele pergunta **Deixar os agentes de <workspace> usarem este Mac?** (este PC no Windows, este computador no Linux). Escolha quem pode usar e aperte **Permitir**. Só isso.",
+          "Instale o app no computador, abra e entre no seu workspace. Ele pergunta **Deixar os agentes de Acme usarem este Mac?** (este PC no Windows, este computador no Linux). Escolha quem pode usar e aperte **Permitir**. Só isso.",
           "Já entrou? Abra **Preferências\u00a0›\u00a0Geral** e aperte **Permitir** na linha do workspace, no primeiro cartão. Não está lá? Aperte **Adicionar um workspace…** no fim desse cartão e entre.",
         ],
       },

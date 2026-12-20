@@ -127,7 +127,7 @@ html:not([data-pointer]) .channel__icon.ac-btn:focus-visible {
   padding: 0 4px;
   font-size: 10px;
   font-weight: 700;
-  color: var(--pane);
+  color: var(--on-ink, var(--bg));
   background: var(--ink2);
   box-shadow: 0 0 0 2px var(--pane);
 }

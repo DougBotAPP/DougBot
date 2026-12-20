@@ -18,8 +18,8 @@ afterEach(() => {
 const ago = (minutes: number) => new Date(Date.now() - minutes * 60_000).toISOString();
 
 /**
- * A server with the approval portal and a client who asked for a change. `here`: whether this workspace is the one
- * the portal belongs to (one per server, ADR 9001 §18; `portalHere`).
+ * A server with the approval portal and a client who asked for a change. `here`: what the server says of this
+ * workspace; false is an older server, which kept one portal for one workspace (`portalHere`).
  */
 async function go(path: string, here: boolean) {
   const state = seedState({ authConfig: { approvalPortal: true } });

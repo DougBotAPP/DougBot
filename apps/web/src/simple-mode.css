@@ -140,7 +140,6 @@ html[data-simple-mode][data-shape="lab"]
     .vd-tabbar,
     .vd-boot__frost,
     .ap-bar--float,
-    .ap-review__head,
     .portal-pipeline .portal-card[data-client-color],
     .portal-edge,
     .wiki-minigraph__label,
@@ -178,7 +177,6 @@ html[data-simple-mode][data-shape="lab"]
 html[data-simple-mode]
   :is(
     .ap-bar--float,
-    .ap-review__head,
     .newag__foot,
     .agp-tabs__bar,
     .agp-savebar,

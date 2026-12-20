@@ -441,7 +441,7 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
         const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
         // Everything that goes and everything that stays, in that order.
         expect(dialog.textContent).toContain(
-          "Its workspaces go for everyone who uses them, on every device. Its data moves to ~/DougBot erased 2026\u201111\u201114 and stays there. What its agents kept on this Mac, such as their browsers and sign-ins, is deleted. The agents' files in ~/agentes are yours and stay where they are. Then you set it up again with a new owner.",
+          "Its workspaces go for everyone who uses them, on every device. Its data moves to ~/DougBot erased 2026\u201111\u201114 and stays there. What its agents kept on this Mac, such as their browsers and sign-ins, is deleted. The agents' files in ~/dougbot are yours and stay where they are. Then you set it up again with a new owner.",
         );
         await act(async () => buttonIn(dialog, "Erase it")?.click());
         await until(() => dialog.querySelector('[role="alert"]'));
@@ -660,7 +660,7 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
         const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
         // The dialog is described by the sentence alone; its ⓘ ends the sentence's line, outside the description.
         expect(describedBy(dialog)).toBe("Sign in with the account you want to add, then click Authorize.");
-        const info = dialog.querySelector(".ac-dialog__desc > button.ac-hint");
+        const info = dialog.querySelector(".ac-dialog__desc > .ac-dialog__desc-aside > button.ac-hint");
         expect(info).toBeTruthy();
         expect(document.getElementById(dialog.getAttribute("aria-describedby") ?? "")?.contains(info)).toBe(false);
         expect(info?.getAttribute("aria-label")).toBe("About the wrong account");

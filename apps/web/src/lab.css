@@ -56,10 +56,22 @@ html[data-shape="lab"] .shell {
 html[data-shape="lab"] .ac-dialog__scrim {
   background: rgba(0, 0, 0, 0.55);
 }
+/* What floats with its blur off stands on a solid ground (rule 58). */
+html[data-shape="lab"] {
+  --vd-float-solid: 100%;
+}
+html[data-shape="lab"] :is(.drive-selbar, .drive-uploads) {
+  background: var(--lab-pane);
+}
 
-/* Tactile lime CTAs keep a crisp white top specular inset and no outer neon glow. Focused buttons keep their ring. */
+/* Tactile lime CTAs keep a crisp white top specular inset and no outer neon glow. Focused buttons keep their ring. One
+   that is off is never lit (its quiet look is vidro.css's); one that is loading is. */
 html[data-shape="lab"]
-:is(.ac-btn--primary, .vd-voice, .ac-composer__send.ac-btn:is([data-ready], [data-mode="stop"])):not(:focus-visible) {
+:is(
+  .ac-btn--primary:not(:where(:disabled, [aria-disabled="true"]):where(:not(.ac-btn--loading))),
+  .vd-voice,
+  .ac-composer__send.ac-btn:is([data-ready], [data-mode="stop"])
+):not(:focus-visible) {
   background: var(--lab-lime-bg);
   color: var(--lab-lime-ink);
   box-shadow: var(--lab-lime-shadow);
@@ -1955,10 +1967,12 @@ html[data-shape="lab"] .lab-head .dm-who {
   flex: none;
   position: relative;
   width: auto;
+  /* A name as long as a campaign's wraps in its pill instead of running over the model and the pane. */
+  max-width: 50%;
   min-height: 0;
   margin: 0;
   padding: 0;
-  border-radius: 999px;
+  border-radius: 20px;
   background: transparent;
   box-shadow: none;
 }
@@ -1974,17 +1988,19 @@ html[data-shape="lab"] .lab-head__pill {
   display: flex;
   align-items: center;
   gap: 8px;
-  height: 40px;
-  padding: 0 18px 0 8px;
-  border-radius: 999px;
+  min-height: 40px;
+  box-sizing: border-box;
+  padding: 2px 18px 2px 8px;
+  border-radius: 20px;
   background: var(--lab-lens-bg);
   box-shadow: var(--lab-lens-shadow);
 }
 html[data-shape="lab"] .lab-head__name {
+  min-width: 0;
   margin: 0;
   font-size: 17px;
-  line-height: 1;
-  white-space: nowrap;
+  line-height: 20px;
+  overflow-wrap: anywhere;
 }
 /* The header gives way from the words in, never past its fixed parts: the tab's icon, the "+" and the pills' ends stay,
    the session's title leaves a narrow header and the model's name ends in "…" (its whole name is the button's label).
@@ -2246,6 +2262,10 @@ html:not([data-pointer]) .lab-sessions__close:focus-visible {
     min-width: 0;
     padding: 0;
   }
+  /* With no session beside it, the name has the header but the way back and the pane's button. */
+  html .shell[data-shape="lab"] .channel__header.lab-head:not(:has(.lab-sessions__title)) .dm-who {
+    max-width: calc(100% - 104px);
+  }
   [data-shape="lab"] .lab-head .lab-head__pill > .ac-avatar {
     margin-inline-end: 0;
   }
@@ -2407,13 +2427,6 @@ html:not([data-pointer]) .lab-sessions__close:focus-visible {
   border-radius: 12px;
   box-shadow: inset 0 0 0 1px var(--line);
 }
-.memo__link {
-  border: 0;
-  padding: 0;
-  background: transparent;
-  font: inherit;
-  cursor: pointer;
-}
 @media (max-width: 760px) {
   .memo {
     flex-direction: column;
@@ -2506,7 +2519,9 @@ html[data-desktop][data-shape="lab"] .lab-side__rail-toggle {
 
 /* The agent's side beside a conversation: its scrollbar near the pane's right edge rather than inside the pane's padding,
    and its thumb drawn only while it scrolls (`data-scrolling`, lib/scrolling-mark.ts), not merely under the pointer.
-   The pane gives 10 px of its right padding to the scroller, and the scroller's content keeps its place. */
+   The pane gives 10 px of its right padding to the scroller, and the scroller's content keeps its place: 10 from the
+   scroller's end with its scrollbar there or not (100cqw is the pane's inner width, 100% the scroller's less its own
+   padding and the scrollbar), or a pane with nothing to scroll had 14 at its left and 6 at its right. */
 @media (min-width: 761px) {
   html[data-shape="lab"] .dm-side:not(.dm-side--float) {
     padding-right: 4px;
@@ -2515,7 +2530,7 @@ html[data-desktop][data-shape="lab"] .lab-side__rail-toggle {
     padding-right: 2px;
   }
   html[data-shape="lab"] .members-side.dm-side:not(.dm-side--float) > .dm-side__scroll > * {
-    margin-inline-end: 0;
+    margin-inline-end: max(0px, calc(100% + 10px - 100cqw));
   }
 }
 html[data-shape="lab"] .dm-side__scroll:not([data-scrolling]) {

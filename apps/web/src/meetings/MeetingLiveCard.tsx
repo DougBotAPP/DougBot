@@ -99,7 +99,7 @@ export function MeetingLiveCard({ card }: { card: MeetingCard }) {
       )}
       {active && session?.transparencyPostedAt && (
         <small style={{ display: "block", marginTop: 6, opacity: 0.72 }}>
-          <Trans i18nKey="meetings.card.lateJoiners" components={{ code: <code className="ac-inlinecode" /> }} />
+          <Trans t={t} i18nKey="meetings.card.lateJoiners" components={{ code: <code className="ac-inlinecode" /> }} />
         </small>
       )}
 

@@ -228,8 +228,6 @@ html[data-desktop="windows"] .titlebar {
   min-width: 0;
   height: 32px;
   padding: 0 10px 0 12px;
-  /* Centred on the window, not on the room between the paddings (the Mac's buttons take more on the left). */
-  transform: translateX(calc((var(--titlebar-end-pad) - var(--titlebar-lights)) / 2));
   border: 0;
   border-radius: 999px;
   background: var(--vd-pill);
@@ -261,6 +259,14 @@ html[data-desktop="windows"] .titlebar {
 .titlebar__search:hover {
   background: var(--vd-chosen);
   color: var(--vd-ink-2);
+}
+/* Centred on the window, not on the room between the paddings (the Mac's buttons take more on the left), only where the
+   left end at its longest (78 + the buttons' pill + a workspace's 240) stops before the middle's 420: on a narrower
+   window the shift laid the search over the workspace's name. */
+@media (min-width: 1340px) {
+  .titlebar__search {
+    translate: calc((var(--titlebar-end-pad) - var(--titlebar-lights)) / 2);
+  }
 }
 html:not([data-pointer]) .titlebar__search:focus-visible {
   outline: 2px solid var(--vd-accent);
@@ -324,10 +330,13 @@ html:not([data-pointer]) .winbtns__btn:focus-visible {
 }
 @media (max-width: 760px) {
   .titlebar {
-    --titlebar-lights: 8px;
     grid-template-columns: minmax(0, auto) minmax(0, 1fr) auto;
     gap: 6px;
-    padding-inline: 8px;
+    padding-right: 8px;
+  }
+  /* The Mac draws its own buttons over the left end at every width: only there their room stays. */
+  html:is([data-desktop="windows"], [data-desktop="linux"], [data-fullscreen]) .titlebar {
+    --titlebar-lights: 8px;
   }
   html[data-desktop="windows"] .titlebar {
     padding-right: 0;
@@ -336,7 +345,6 @@ html:not([data-pointer]) .winbtns__btn:focus-visible {
     gap: 4px;
   }
   .titlebar__search {
-    transform: none;
     padding-inline: 8px;
   }
   .titlebar__search-keys {
@@ -416,8 +424,26 @@ html[data-desktop]
    title bar, and the window's buttons stay drawn on top of it: it starts under them, as the onboarding's rail does,
    instead of the workspace card sitting behind them. */
 @media (max-width: 760px) {
-  html:is([data-desktop="mac"], [data-desktop="windows"]):not([data-fullscreen]) .shell .sidebar {
+  html:is([data-desktop="mac"], [data-desktop="windows"]):not([data-fullscreen]) .shell .sidebar,
+  html:is([data-desktop="mac"], [data-desktop="windows"])[data-shape]:not([data-fullscreen]) .shell .sidebar.lab-side {
     padding-top: calc(var(--titlebar-h) + 8px);
+  }
+  /* It floats over the page's words and its blur is off here: a solid ground under the glass. */
+  html[data-desktop][data-shape] .shell .sidebar.lab-side {
+    background-color: var(--vd-base);
+  }
+}
+
+/* What floats from the window's top (a side pane, its scrim, a call's stage) starts under the bar, as the page does: over it, a pane
+   took the place of Windows' minimize, maximize and close, and stood under the Mac's. A pane docked beside a
+   conversation is in the page, and a live file's hangs from its work area. */
+html:is([data-desktop="mac"], [data-desktop="windows"]):not([data-fullscreen])
+:is(.thread-panel:not(.thread-panel--docked, .lf-talk), .thread-panel__scrim, .lv-stage) {
+  top: var(--titlebar-h);
+}
+@media (max-width: 1279px) {
+  html:is([data-desktop="mac"], [data-desktop="windows"]):not([data-fullscreen]) .thread-panel.thread-panel--docked {
+    top: var(--titlebar-h);
   }
 }
 
@@ -598,7 +624,6 @@ html[data-desktop][data-theme] :is(.ac-dialog__scrim, .ac-mo__scrim),
 html[data-desktop][data-theme]
   :is(
     .ap-bar--float,
-    .ap-review__head,
     .newag__foot,
     .newag .onb__rail,
     .sidebar:not([data-rail="true"]) .sidebar__dock,
