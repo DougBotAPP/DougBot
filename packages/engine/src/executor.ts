@@ -2144,6 +2144,32 @@ async function executeRunInner(
   } | null = null;
   /** A parked outage that is a spent quota says so beside `outage` (the apps don't call the provider down). */
   const quotaWait = () => (transcript?.outage?.quota ? { quota: transcript.outage.quota } : {});
+  let workClosed = false;
+  let workChecked = false;
+  /**
+   * Closes the run's background work (if any) once, before `message.created` / `run.finished` go out, so HTTP reads
+   * triggered by the delivery message never see a stale live `agent_works` row. Reads the run row from DB only when
+   * the caller doesn't already have the committed `AgentRun` (e.g. `transitionRun` result).
+   */
+  const closeWorkNow = async (status: "done" | "failed" | "canceled", endedRun?: AgentRun | null) => {
+    if (workClosed) return null;
+    let target = endedRun ?? null;
+    if (target) {
+      workChecked = true;
+    } else {
+      if (workChecked && !run.workId) return null;
+      workChecked = true;
+      const [row] = await db.select().from(agentRuns).where(eq(agentRuns.id, run.id));
+      target = row ?? null;
+    }
+    if (!target?.workId) return null;
+    run.workId = target.workId;
+    workClosed = true;
+    return endWork({ db, pubsub: deps.pubsub }, target, status).catch((err) => {
+      addRunStep(db, run, "error", { reason: "work_end_failed", message: String(err) }).catch(() => {});
+      return null;
+    });
+  };
   /** `outage`: parked on a provider outage (`parkOutage`), the apps say the provider is down, not that it asks. */
   const finished = async (
     status: "done" | "failed" | "waiting_approval" | "waiting_input" | "canceled",
@@ -2234,15 +2260,14 @@ async function executeRunInner(
       ...(usage ? { usage } : {}),
     });
     // Long work (ADR 0121): a wait pauses its promise (the card that stopped it is the update); an end goes home.
-    if (run.workId) {
-      const workDeps = { db, pubsub: deps.pubsub };
-      if (status === "waiting_approval" || status === "waiting_input") {
+    if (status === "waiting_approval" || status === "waiting_input") {
+      if (run.workId) {
+        const workDeps = { db, pubsub: deps.pubsub };
         await saveActiveMs().catch(() => {});
         await pauseWorkTimer(workDeps, run).catch(() => {});
-      } else {
-        const [ended] = await db.select().from(agentRuns).where(eq(agentRuns.id, run.id));
-        if (ended) await endWork(workDeps, ended, status).catch(() => {});
       }
+    } else {
+      await closeWorkNow(status);
     }
     // Its line ends with the run (checked on read); the apps refresh now (ADR 0084 §11).
     await announceAgentStatus(deps.pubsub, run.orgId, run.agentId).catch(() => {});
@@ -2469,6 +2494,7 @@ async function executeRunInner(
       ...(brainFailure ? { failure: brainFailure } : {}),
     });
     if (failed) await closeRoutine({ status: "failed", ...(ledger ?? routineFailureEnd(reason)) });
+    await closeWorkNow("failed", failed);
     await publishChannelEvent(deps.pubsub, event("failed", reason));
     await finished("failed", reason);
     // An archived agent answers nobody, nor does a paused workspace or agent; any other failure leaves the
@@ -2642,6 +2668,21 @@ async function executeRunInner(
     }
     if (row.workId) bg = { background: true };
     await loadWorkHome();
+  };
+  /**
+   * Brings local run/work state in line with DB after a move to background in this process or through the MCP bridge
+   * on another replica. When `checkDb` is true (right before closing), checks `agent_runs.work_id` once even if local
+   * `run.workId` is still null.
+   */
+  const ensureWorkAdopted = async (checkDb = false) => {
+    if (takeLocalMove(run.id) || (run.workId && workHome?.id !== run.workId)) {
+      await adoptWork();
+      return;
+    }
+    if (checkDb && !run.workId && !run.background) {
+      const [row] = await db.select({ workId: agentRuns.workId }).from(agentRuns).where(eq(agentRuns.id, run.id));
+      if (row?.workId) await adoptWork();
+    }
   };
   /** Where a closing message goes: a work's report home (where it was asked), else where the run answers. */
   const workThread = () => (workHome ? workHome.homeThreadId : replyThreadId);
@@ -4214,6 +4255,7 @@ async function executeRunInner(
       // Stopped by a person: "stopped" with who. Any other stop (a pause, a delete, the next slot) is
       // closed by whoever stopped it, with its own reason.
       if (by) await closeRoutine({ status: "canceled", code: "stopped", byUserId: by });
+      await closeWorkNow("canceled");
       await publishChannelEvent(deps.pubsub, event("canceled"));
       await finished("canceled");
       return;
@@ -4249,7 +4291,7 @@ async function executeRunInner(
     if (partial.trim() && t.messages.at(-1)?.role !== "assistant")
       t.messages.push({ role: "assistant", content: [{ type: "text", text: partial.trim() }] });
     const note = stopNote(person?.name, stopper?.name);
-    const message = await db.transaction(async (tx) => {
+    const { message, canceledRow } = await db.transaction(async (tx) => {
       // What rides on the reply (files, memory, its browser's trail).
       const carried = takeMemoryUpdates(t);
       // A line about pages that hid instructions rides on a reply and makes no message of its own: stopped to read a
@@ -4274,12 +4316,14 @@ async function executeRunInner(
       t.postedUpTo = t.messages.length;
       if (m) t.postedCount++;
       await addRunStep(tx, run, "error", { ...stopStep, ...(m ? { messageId: m.id } : {}) });
-      await tx
+      const [canceledRow] = await tx
         .update(agentRuns)
         .set({ ...(m ? { replyMessageId: m.id } : {}), transcript: storedTranscript(t), updatedAt: new Date() })
-        .where(eq(agentRuns.id, run.id));
-      return m;
+        .where(eq(agentRuns.id, run.id))
+        .returning();
+      return { message: m, canceledRow: canceledRow ?? null };
     });
+    await closeWorkNow("canceled", canceledRow);
     const [view] = message ? await withWikiLinks(db, run.orgId, [messageView(message)]) : [];
     if (view) await publishMessageCreated(deps.pubsub, view);
     await publishChannelEvent(deps.pubsub, event("canceled"));
@@ -4827,11 +4871,12 @@ async function executeRunInner(
     meta: Record<string, unknown> = {},
   ) => {
     await deferred;
+    await ensureWorkAdopted(true);
     const t = transcript as Transcript;
     // Long work (ADR 0121): this closing line is its report, home; out of steps or stuck, it didn't finish.
     const unfinished = code === "step_limit" ? "run.too_many_tool_calls" : code === "stuck" ? "run.stuck" : undefined;
     const held = t.held || t.heldWording;
-    const posted = await db.transaction(async (tx) => {
+    const { posted, done } = await db.transaction(async (tx) => {
       const lead = held ? await post(tx, workThread(), held, withFallback(t, takeMemoryUpdates(t))) : null;
       if (lead) {
         t.postedCount++;
@@ -4855,15 +4900,20 @@ async function executeRunInner(
         transcript: storedTranscript(t),
       });
       if (!done) throw new PermanentJobError("run changed state while executing");
-      return [lead, m];
+      return { posted: [lead, m], done };
     });
+    const closedWork = await closeWorkNow("done", done);
     for (const m of posted) {
-      if (m && cachesEnabled()) {
-        caches.recentMessages.set(`${m.orgId}:${m.id}`, m);
-        if (m.meta.readOutside === true) markOrgResource(m.orgId, "readOutsideMessages");
-        invalidateChannelLatest(m.orgId, m.channelId);
+      const published =
+        m && closedWork && closedWork.resultMessageId === m.id && !m.meta.workEnd
+          ? { ...m, meta: { ...m.meta, workEnd: { id: closedWork.id, status: closedWork.status } } }
+          : m;
+      if (published && cachesEnabled()) {
+        caches.recentMessages.set(`${published.orgId}:${published.id}`, published);
+        if (published.meta.readOutside === true) markOrgResource(published.orgId, "readOutsideMessages");
+        invalidateChannelLatest(published.orgId, published.channelId);
       }
-      const [view] = m ? await withWikiLinks(db, run.orgId, [messageView(m)]) : [];
+      const [view] = published ? await withWikiLinks(db, run.orgId, [messageView(published)]) : [];
       if (view) await publishMessageCreated(deps.pubsub, view, { orgId: run.orgId });
     }
     await publishChannelEvent(deps.pubsub, event("done"));
@@ -4939,6 +4989,7 @@ async function executeRunInner(
     });
     const done = await transitionRun(db, run.id, "running", "done", { error: null, transcript: storedTranscript(t) });
     if (!done) throw new PermanentJobError("run changed state while executing");
+    await closeWorkNow("done", done);
     // Said nothing at all: the apps drop its "thinking" and show nobody is answering.
     if (silent) await publishChannelEvent(deps.pubsub, { type: "agent.passed", ...where });
     await publishChannelEvent(deps.pubsub, event("done"));
@@ -6356,6 +6407,7 @@ async function executeRunInner(
     partial: string,
   ) => {
     await deferred;
+    await ensureWorkAdopted(true);
     const t = transcript as Transcript;
     const name = isComputerBrain(from) ? BRAIN_NAMES[from] : "Claude Code";
     // A reply it held back (`held`, `heldWording`) is still part of what it said; never its line on the way again
@@ -6381,7 +6433,7 @@ async function executeRunInner(
       await saveTranscript(db, t);
       return fail(`brain_interrupted: ${why}`, { code: failure.code, detail: why });
     }
-    const reply = await db.transaction(async (tx) => {
+    const { reply, done } = await db.transaction(async (tx) => {
       const m = await post(tx, workThread(), said ? `${said}\n\n${note}` : note, {
         ...(takeMemoryUpdates(t) ?? {}),
         brainInterrupted: { brain: from, code: failure.code, message: why, text: said, tools: executed },
@@ -6396,8 +6448,9 @@ async function executeRunInner(
         transcript: storedTranscript(t),
       });
       if (!done) throw new PermanentJobError("run changed state while executing");
-      return m;
+      return { reply: m, done };
     });
+    await closeWorkNow("done", done);
     const [view] = await withWikiLinks(db, run.orgId, [messageView(reply)]);
     if (view) await publishMessageCreated(deps.pubsub, view);
     await publishChannelEvent(deps.pubsub, event("done"));
@@ -7206,7 +7259,7 @@ async function executeRunInner(
   };
   /** Whether a move made in this turn (taken now) left the work waiting in line. */
   const workWaitsInLine = async () => {
-    if (takeLocalMove(run.id)) await adoptWork();
+    await ensureWorkAdopted(true);
     return Boolean(run.workId && (await workQueued(db, run.workId)));
   };
   /** At a turn's end a queued work parks instead of ending: told to go on when its turn in line comes. */
@@ -7507,7 +7560,7 @@ async function executeRunInner(
       }
       // Long work (ADR 0121): a move its own tool made in this process is taken now; a work past its caps waits in
       // line here, between steps; an API-model work hands its job back now and then (the job lease has a ceiling).
-      if (takeLocalMove(run.id)) await adoptWork();
+      await ensureWorkAdopted();
       if (run.workId && (await workQueued(db, run.workId))) return parkInWorkQueue();
       if (run.workId && plan.kind === "model" && Date.now() - claimedAt > WORK_JOB_YIELD_MS) return yieldWorkJob();
       // Long work near its limit parks here, between steps: nothing is in flight and the next step reads on.
@@ -9242,6 +9295,7 @@ async function executeRunInner(
       ]);
       moveReason = undefined;
       if (counted[0]) run = counted[0];
+      await ensureWorkAdopted();
       // A computer brain's call through the bridge paused the run during the turn: it waits now.
       if (turnPlan.kind !== "model" && (run.status === "waiting_approval" || run.status === "waiting_input")) {
         delete transcript.stageFinished;
@@ -10487,26 +10541,32 @@ async function executeRunInner(
         return { message, done };
       });
       prof.mark("persist");
+      const closedWork = await closeWorkNow("done", done);
       if (reply) {
-        const [view] = await withWikiLinks(db, run.orgId, [messageView(reply)]);
+        const publishedReply =
+          closedWork && closedWork.resultMessageId === reply.id && !reply.meta.workEnd
+            ? { ...reply, meta: { ...reply.meta, workEnd: { id: closedWork.id, status: closedWork.status } } }
+            : reply;
+        const [view] = await withWikiLinks(db, run.orgId, [messageView(publishedReply)]);
         if (cachesEnabled()) {
-          caches.recentMessages.set(`${reply.orgId}:${reply.id}`, reply);
-          if (reply.meta.readOutside === true) markOrgResource(reply.orgId, "readOutsideMessages");
-          if (reply.body.includes("card=")) markOrgResource(reply.orgId, "portalCardLinks");
+          caches.recentMessages.set(`${publishedReply.orgId}:${publishedReply.id}`, publishedReply);
+          if (publishedReply.meta.readOutside === true) markOrgResource(publishedReply.orgId, "readOutsideMessages");
+          if (publishedReply.body.includes("card=")) markOrgResource(publishedReply.orgId, "portalCardLinks");
           const isPlainReply =
             view &&
-            !reply.threadId &&
-            !reply.meta.replyTo &&
-            !reply.meta.notice &&
-            !reply.meta.mediaAfter &&
-            !reply.meta.artifacts &&
-            !reply.meta.consulted &&
-            !reply.body.includes("[[") &&
-            !run.workId;
+            !publishedReply.threadId &&
+            !publishedReply.meta.replyTo &&
+            !publishedReply.meta.notice &&
+            !publishedReply.meta.mediaAfter &&
+            !publishedReply.meta.artifacts &&
+            !publishedReply.meta.consulted &&
+            !publishedReply.body.includes("[[") &&
+            !run.workId &&
+            !done.workId;
           if (isPlainReply) {
-            appendChannelLatestView(reply.orgId, reply.channelId, view);
+            appendChannelLatestView(publishedReply.orgId, publishedReply.channelId, view);
           } else {
-            invalidateChannelLatest(reply.orgId, reply.channelId);
+            invalidateChannelLatest(publishedReply.orgId, publishedReply.channelId);
           }
         }
         if (view) await publishMessageCreated(deps.pubsub, view, { orgId: run.orgId });

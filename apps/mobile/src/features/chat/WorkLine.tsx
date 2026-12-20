@@ -1,4 +1,14 @@
-import { type Issue, keys, type Message, useApi, useApprovals, useChannels, type WorkView } from "@dougbot/client";
+import {
+  ApiError,
+  type Issue,
+  keys,
+  type Message,
+  refreshWorkAnchor,
+  useApi,
+  useApprovals,
+  useChannels,
+  type WorkView,
+} from "@dougbot/client";
 import { workApproval } from "@dougbot/client/lib/approval-card";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { heldBack } from "@dougbot/client/lib/issues";
@@ -60,9 +70,20 @@ function useWorkActions(work: WorkView, inUpdatesThread = false) {
   const agent = dir.agentById.get(work.agentId);
   const org = useOrgMaybe()?.org;
   const stop = useMutation({
-    mutationFn: (runId: string) => api.agents.cancelRun(orgId, runId),
+    mutationFn: async (runId: string) => {
+      try {
+        await api.agents.cancelRun(orgId, runId);
+      } catch (err) {
+        // 409 `run_finished`: the work already ended on the server; settle silently and refresh its anchor.
+        if (err instanceof ApiError && err.status === 409) return;
+        throw err;
+      }
+    },
     onError: () => toast({ title: t("work.stopFailed"), icon: "info" }),
-    onSettled: () => void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", work.channelId] }),
+    onSettled: () => {
+      void refreshWorkAnchor(api, qc, orgId, work);
+      void qc.invalidateQueries({ queryKey: ["org", orgId, "channel", work.channelId] });
+    },
   });
   const ctx = {
     locale: i18n.language || "pt-BR",
