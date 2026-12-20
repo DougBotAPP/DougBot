@@ -334,7 +334,7 @@ describe("bottom anchoring", () => {
     // The person scrolls up.
     log.scrollTop = 100;
     await act(async () => {
-      fireEvent.wheel(log);
+      fireEvent.wheel(log, { deltaY: -120 });
       fireEvent.scroll(log);
     });
     await push(socket, {

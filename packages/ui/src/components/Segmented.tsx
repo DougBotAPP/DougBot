@@ -1,4 +1,4 @@
-import { type CSSProperties, type ReactNode, useLayoutEffect, useRef, useState } from "react";
+import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { cx } from "../cx";
 import { useStripScroll } from "../hooks/useStripScroll";
 import { Button, type ButtonProps } from "./Button";
@@ -51,35 +51,33 @@ export function Segmented<V extends string>({
   const refs = useRef<(HTMLButtonElement | null)[]>([]);
   const track = useRef<HTMLDivElement>(null);
   useStripScroll(track);
-  const [pill, setPill] = useState<{ x: number; w: number } | null>(null);
+  const pill = useRef<HTMLSpanElement>(null);
   const chosen = options.findIndex((o) => o.value === value);
   const index = Math.max(0, chosen);
-  // Measured after every render (labels and counts change the width; same values keep the state),
-  // and again when the chosen item resizes (fonts loading, a count arriving).
+  // Counts, labels and fonts can move the selection even when its own size is unchanged.
+  const keys = JSON.stringify(options.map((option) => option.value));
+  // biome-ignore lint/correctness/useExhaustiveDependencies: a replaced button needs its own observation
   useLayoutEffect(() => {
-    const el = refs.current[index];
-    if (!el) return;
-    const measure = () =>
-      setPill((p) =>
-        p && p.x === el.offsetLeft && p.w === el.offsetWidth ? p : { x: el.offsetLeft, w: el.offsetWidth },
-      );
-    measure();
-    if (typeof ResizeObserver === "undefined") return;
-    const ro = new ResizeObserver(measure);
-    ro.observe(el);
-    return () => ro.disconnect();
-  });
-  // A track too narrow for its options scrolls sideways: the chosen one is brought into it, by the track's own
-  // scroll, so the page never moves (as in Tabs).
-  useLayoutEffect(() => {
-    const el = refs.current[index];
+    const el = refs.current[chosen];
     const list = track.current;
-    if (!el || !list) return;
-    const item = el.getBoundingClientRect();
-    const strip = list.getBoundingClientRect();
-    if (item.left < strip.left) list.scrollLeft -= strip.left - item.left;
-    else if (item.right > strip.right) list.scrollLeft += item.right - strip.right;
-  }, [index]);
+    const plate = pill.current;
+    if (!el || !list || !plate) return;
+    const measure = () => {
+      const x = el.offsetLeft;
+      const w = el.offsetWidth;
+      const left = list.scrollLeft;
+      const right = left + list.clientWidth;
+      plate.style.setProperty("--x", `${x}px`);
+      plate.style.setProperty("--w", `${w}px`);
+      if (x < left) list.scrollLeft = x;
+      else if (x + w > right) list.scrollLeft = left + x + w - right;
+    };
+    if (typeof ResizeObserver === "undefined") return measure();
+    const ro = new ResizeObserver(measure);
+    ro.observe(list);
+    for (const button of refs.current) if (button) ro.observe(button);
+    return () => ro.disconnect();
+  }, [chosen, keys]);
   const move = (step: number) => {
     if (disabled) return;
     for (let k = 1; k < options.length; k++) {
@@ -109,13 +107,7 @@ export function Segmented<V extends string>({
         }
       }}
     >
-      {pill && chosen >= 0 && (
-        <span
-          className="ac-seg__pill"
-          aria-hidden="true"
-          style={{ "--x": `${pill.x}px`, "--w": `${pill.w}px` } as CSSProperties}
-        />
-      )}
+      {chosen >= 0 && <span ref={pill} className="ac-seg__pill" aria-hidden="true" />}
       {options.map((o, i) => (
         // biome-ignore lint/a11y/useSemanticElements: a roving-focus radio group of buttons (arrow keys), styled as a segmented control
         <button

@@ -1,29 +1,13 @@
-import { useEffect, useId, useMemo, useRef, useState } from "react";
+import { useId, useMemo, useRef } from "react";
 import { kitSvg, stillFaceSpec } from "../brand/bot-still";
 import DougBot, { type DougBotEstado, type DougBotOpcoes } from "../brand/dougbot-avatar.js";
 import { cx } from "../cx";
 import { useDocumentFundo } from "../hooks/useDocumentFundo";
+import { useFaceWidth } from "../hooks/useFaceWidth";
 
 /** Each drawing's picture once, kept: faces alike get the same address, so the browser decodes it once. */
 const pictures = new Map<string, string>();
 const staticPictures = new Map<string, string>();
-const faceCallbacks = new WeakMap<Element, (width: number) => void>();
-let faceObserver: ResizeObserver | null = null;
-
-function sharedFaceObserver(): ResizeObserver | null {
-  if (faceObserver) return faceObserver;
-  if (typeof ResizeObserver === "undefined") return null;
-  faceObserver = new ResizeObserver((entries) => {
-    for (const entry of entries) {
-      const cb = faceCallbacks.get(entry.target);
-      if (!cb) continue;
-      const w = entry.contentBoxSize?.[0]?.inlineSize ?? entry.contentRect.width ?? 0;
-      if (w > 0) cb(Math.round(w));
-    }
-  });
-  return faceObserver;
-}
-
 function pictureOf(svg: string): string {
   let url = pictures.get(svg);
   if (!url) {
@@ -73,20 +57,7 @@ export function BotFace({
 }) {
   const claro = useDocumentFundo() === "claro";
   const box = useRef<HTMLSpanElement>(null);
-  const [px, setPx] = useState(guess);
-  // Read by a single shared observer, which reports after layout and before the frame is painted: reading
-  // `clientWidth` or creating per-face ResizeObservers across a busy chat thread wastes layout and observer overhead.
-  useEffect(() => {
-    const el = box.current;
-    const ro = el ? sharedFaceObserver() : null;
-    if (!el || !ro) return;
-    faceCallbacks.set(el, setPx);
-    ro.observe(el);
-    return () => {
-      faceCallbacks.delete(el);
-      ro.unobserve(el);
-    };
-  }, []);
+  const px = useFaceWidth(box) ?? guess;
   // At work its body bobs (doug.css): the drawing itself in the page. Otherwise a picture of it: the browser draws it
   // once and every face alike shares it. From 44 px it stays drawn in the page, crisp while it is scaled.
   const live = estado === "trabalhando" || px >= 44;

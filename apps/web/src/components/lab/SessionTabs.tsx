@@ -224,7 +224,7 @@ function SessionTabStrip({ channelId, name, parallel }: TabProps) {
       const width = el.clientWidth;
       const prev = lastWidthRef.current;
       lastWidthRef.current = width;
-      if (prev !== null && width !== prev && el.scrollWidth > width + 1) {
+      if (width !== prev && el.scrollWidth > width + 1) {
         const active = el.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
         if (active && !isTabVisibleInStrip(el, active)) {
           scrollTabIntoView(el, active, "auto");
@@ -246,13 +246,13 @@ function SessionTabStrip({ channelId, name, parallel }: TabProps) {
       setInstantScrollLeft(el, next);
       syncMore();
     };
-    syncMore();
-    lastWidthRef.current = el.clientWidth;
+    lastWidthRef.current = null;
     el.addEventListener("scroll", syncMore, { passive: true });
     el.addEventListener("wheel", onWheel, { passive: false });
     window.addEventListener("resize", onResize);
     const watch = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(onResize);
-    watch?.observe(el);
+    if (watch) watch.observe(el);
+    else onResize();
     return () => {
       el.removeEventListener("scroll", syncMore);
       el.removeEventListener("wheel", onWheel);
@@ -265,13 +265,18 @@ function SessionTabStrip({ channelId, name, parallel }: TabProps) {
   // biome-ignore lint/correctness/useExhaustiveDependencies: looked at again when the tab in front or the tabs change.
   useLayoutEffect(() => {
     const el = stripRef.current;
-    const active = el?.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
-    if (el && active) {
-      const behavior: ScrollBehavior = !didMountRef.current || prefersReducedMotion() ? "auto" : "smooth";
+    // ResizeObserver handles the initial strip after layout, including an overflowing first selection.
+    if (!didMountRef.current) {
+      didMountRef.current = true;
+      return;
+    }
+    if (!el || el.scrollWidth <= el.clientWidth + 1) return;
+    const active = el.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]');
+    if (active) {
+      const behavior: ScrollBehavior = prefersReducedMotion() ? "auto" : "smooth";
       scrollTabIntoView(el, active, behavior);
       syncMore();
     }
-    didMountRef.current = true;
   }, [currentRoot, tabKeys, syncMore]);
 
   if (!api.sessions) return null;

@@ -172,7 +172,9 @@ export function useAutoGrow(ref: RefObject<HTMLTextAreaElement | null>, value: s
     // A height the measured way left behind would pin the box.
     if (sizedRef.current) el.style.height = "";
     el.style.setProperty("field-sizing", "content");
-    if (!before.minHeight) el.style.minHeight = rowsFloor(el);
+    // Native sizing already leaves a line for the caret. For a one-row box (the composer),
+    // keep the stylesheet's minimum and avoid a computed-style read on every conversation switch.
+    if (!before.minHeight && el.rows !== 1) el.style.minHeight = rowsFloor(el);
     return () => {
       nativeRef.current = false;
       if (before.sizing) el.style.setProperty("field-sizing", before.sizing);

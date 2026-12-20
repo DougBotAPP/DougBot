@@ -8,32 +8,37 @@ import { shownName } from "@dougbot/client/lib/shown-name";
 import { labShape } from "@dougbot/client/lib/simple-mode";
 import { Avatar, Button, EmptyState, MenuItem } from "@dougbot/ui";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import { type ReactNode, useEffect } from "react";
+import { lazy, type ReactNode, Suspense, useEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { ChannelSkeleton } from "@/chat/ChannelSkeleton";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { AgentDoingLine } from "@/components/AgentDoingLine";
-import { AgentSetupIntro, useSetupSteps } from "@/components/AgentSetup";
 import { useAgentPanelShown, useOpenAgentPanel } from "@/components/agent-panel-context";
 import { LabModelPickerButton } from "@/components/ai/LabModelPicker";
 import { ModelPickerButton } from "@/components/ai/ModelPicker";
 import { ConversationPill } from "@/components/ConversationPill";
 import { ComputerButton } from "@/components/computer/ComputerDialog";
 import { ErrorState } from "@/components/Loading";
+import { LoadingConversation } from "@/components/LoadingPrimitives";
 import { SessionTabs } from "@/components/lab/SessionTabs";
 import { COMPACT_QUERY, NavBack, useMediaQuery } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
 import { ProfileTrigger } from "@/components/ProfileCard";
-import { RightHandIntro } from "@/components/RightHandIntro";
 import { focusSearchSoon, HeaderSearch } from "@/components/search/HeaderSearch";
 import { AgentTasksPill } from "@/components/tasks/AgentTasksPanel";
 import { requestHeaderSearch } from "@/hooks/header-search-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useDmTabs } from "@/hooks/useDmTabs";
+import { useSetupSteps } from "@/hooks/useSetupSteps";
 import { useHeaderSearch } from "@/hooks/useWorkspaceSearch";
 import { rightHandSeen } from "@/lib/storage";
 import { ChannelPage, type DmSideControl } from "./ChannelPage";
+
+// The greetings include setup dialogs for AI and connectors. A conversation opened at its tail
+// needs none of those modules until the greeting itself is on screen.
+const AgentSetupIntro = lazy(() => import("@/components/AgentSetup").then((m) => ({ default: m.AgentSetupIntro })));
+const RightHandIntro = lazy(() => import("@/components/RightHandIntro").then((m) => ({ default: m.RightHandIntro })));
 
 /** A direct message with an agent or a person: the channel layout with its own header and empty state. */
 export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMessageId?: string }) {
@@ -272,11 +277,20 @@ export function DmPage({ target, focusMessageId }: { target: DmTarget; focusMess
               composerLabel: `${t("channel.composerDm")} · ${t("rightHand.composerHint")}`,
               intro:
                 activeChannel === dmData.channelId ? (
-                  <RightHandIntro agent={agent} channelId={activeChannel} />
+                  <Suspense fallback={<LoadingConversation count={1} />}>
+                    <RightHandIntro agent={agent} channelId={activeChannel} />
+                  </Suspense>
                 ) : undefined,
             }
           : setup && agent
-            ? { intro: <AgentSetupIntro agent={agent} />, introAfterLoad: true }
+            ? {
+                intro: (
+                  <Suspense fallback={<LoadingConversation count={1} />}>
+                    <AgentSetupIntro agent={agent} />
+                  </Suspense>
+                ),
+                introAfterLoad: true,
+              }
             : {}),
         dm: true,
         dmAgentId: agent?.id,

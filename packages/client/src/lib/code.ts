@@ -141,15 +141,30 @@ const CALL_PAREN_Y = /\s*\(/y;
 const SPACE_RE = /\s/;
 const WORD_CHAR_RE = /[\w$]/;
 
-/** The code's lines as tokens. Plain text (no language) comes back as one plain token per line. */
-export function highlightCode(text: string, lang: string): CodeToken[][] {
-  const lines = text.split("\n");
+/** A card only needs its first lines on opening. Keep block comments across later slices. */
+export function codeHighlighter(lang: string) {
   const key = lang.trim().toLowerCase();
-  if (!key) return lines.map((l) => [{ kind: "plain", text: l }]);
-  if (key === "diff" || key === "patch") return lines.map(diffLine);
+  if (!key) return (text: string): CodeToken[] => [{ kind: "plain", text }];
+  if (key === "diff" || key === "patch") return diffLine;
   const syntax = SYNTAX[ALIAS[key] ?? key] ?? C_LIKE;
   const state = { inBlock: false };
-  return lines.map((l) => tokenizeLine(l, syntax, state));
+  return (line: string) => tokenizeLine(line, syntax, state);
+}
+
+/** The code's lines as tokens. Plain text (no language) comes back as one plain token per line. */
+export function highlightCode(text: string, lang: string): CodeToken[][] {
+  return text.split("\n").map(codeHighlighter(lang));
+}
+
+/** The phone shows up to two extra lines to avoid a fold. Count the rest without tokenizing them. */
+export function codePreview(text: string, lang: string, limit: number) {
+  let count = 1;
+  let end = -1;
+  for (let at = text.indexOf("\n"); at !== -1; at = text.indexOf("\n", at + 1)) {
+    if (count === limit) end = at;
+    count++;
+  }
+  return { count, shown: highlightCode(count > limit + 2 ? text.slice(0, end) : text, lang) };
 }
 
 function diffLine(line: string): CodeToken[] {
