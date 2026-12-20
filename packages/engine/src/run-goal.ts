@@ -114,7 +114,7 @@ export function createGoalToolSource(): ToolSource {
   const tool: ToolDefinition = {
     name: SET_GOAL_TOOL,
     description:
-      "Writes down, before work of more than two steps, what the person wants and how anyone would know it's done: 1 to 3 checks about the result itself (a file saved in the Drive, the email sent to Ana, the total matches the bank statement), never the steps you'll take. Treat each way of doing it as a try so when one fails you switch while the goal stays, and check each item before saying it's done. Never for a quick answer; call it again only when the person changes what they want.",
+      "Writes down, before work of more than two steps, what the person wants and 1–3 concrete verifiable `done_when` checks (results, not steps). Never for a quick answer; update only if the request changes.",
     scope: "",
     inputSchema: {
       type: "object",
