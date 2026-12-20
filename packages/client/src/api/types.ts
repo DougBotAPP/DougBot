@@ -10025,6 +10025,10 @@ export interface RunUsageList {
 export interface RunUsageDetail {
   run: RunUsage;
   calls: {
+    provider?: string;
+    account?: { label: string; plan: string | null; workspace: string | null };
+    resumed?: boolean;
+    route?: "limit" | "ceiling" | "near" | "extra" | "provider" | "reserve" | "restart" | "afterWait";
     at: string;
     turn: number | null;
     model: string | null;

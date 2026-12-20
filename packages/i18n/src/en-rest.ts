@@ -7224,6 +7224,7 @@ export const enRest = {
     computerFilter: "Computer",
     allComputers: "All computers",
     primaryBadge: "Account #1 · Primary",
+    primaryShort: "Primary",
     reserveBadge: "Reserve #{{n}}",
     isolatedBadge: "Isolated · Dedicated",
     pausedBadge: "Paused",
@@ -7233,6 +7234,18 @@ export const enRest = {
     makePrimary: "Set as Account #1",
     roleLabel: "Account role",
     roleQueue: "Reserve queue",
+    unplaced: "Outside the queue",
+    joinQueue: "Add to queue",
+    queueFull: "The queue holds 12 accounts including the primary. Isolate or pause one to make room.",
+    signInNeeded: "Sign in again to use this account.",
+    antigravityQuota: "Antigravity has separate quotas for each model group, independent of the Gemini app.",
+    queueState: {
+      active: "Next in line",
+      ceiling: "Cap reached",
+      near: "Near the limit",
+      limited: "At limit",
+      signed_out: "Signed out",
+    },
     roleIsolated: "Isolated only",
     rolePaused: "Paused here",
     ceilingLabel: "Usage ceiling inside app",
@@ -19986,6 +19999,18 @@ export const enRest = {
       title: "Run",
       calls: "Model calls: {{n}}",
       noCalls: "No model call with tokens.",
+      newSession: "New session",
+      resume: "Session resumed",
+      route: {
+        limit: "Switched at the plan limit",
+        ceiling: "Switched at the DougBot cap",
+        near: "Switched near the limit",
+        extra: "Switched to avoid paid extra usage",
+        provider: "Switched after a provider failure",
+        reserve: "Backup account",
+        restart: "Continued after a restart",
+        afterWait: "Continued after waiting",
+      },
       tools: "Tools: {{n}}",
       noTools: "No tool called.",
       tool: "Tool",
@@ -27219,21 +27244,24 @@ export const enRest = {
       plan_limit_cut: "I stopped at the {{plan}} plan's limit. I'll pick up where I left off {{when}}, when it resets.",
       plan_limit_cut_unknown:
         "I stopped at the {{plan}} plan's limit. I'll pick up where I left off as soon as it resets.",
-      plan_limit_wait:
-        "The {{plan}} plan hit its limit. I'll answer {{when}}, when it resets. If it's freed sooner on {{plan}}, I'll notice and answer right away.",
+      plan_ceiling_wait:
+        "The {{plan}} account reached the {{percent}}% cap {{window}} set in DougBot. I'll try again {{when}}.",
+      plan_ceiling_wait_unknown:
+        "The {{plan}} account reached the {{percent}}% cap {{window}} set in DougBot. There's no confirmed reset time yet.",
+      plan_limit_wait: "The {{plan}} plan hit its limit. I'll try again {{when}} or sooner if usage becomes available.",
       plan_limit_wait_unknown: "The {{plan}} plan hit its limit. I'll answer as soon as it resets.",
       /** The run went on with the next account of the order at its plan's limit (ADR 0041 §6). */
       plan_account_moved: "The {{from}} account hit its limit. I'm going on with the {{to}} account.",
+      plan_account_moved_ceiling: "The {{from}} account reached the cap set in DougBot. I'm continuing on {{to}}.",
       /** The same, for long work at the pause line (99%) of its account. */
       plan_account_moved_line: "The {{from}} account is near its limit. I'm going on with the {{to}} account.",
       /** The same, for long work that would go on into its account's paid extra usage. */
       plan_account_moved_extra:
         "The {{from}} account would go into paid extra usage. I'm going on with the {{to}} account.",
       /** Every account of the order at its limit: `accounts` of them, `when` the first resets. */
-      plan_limit_all_wait:
-        "All {{accounts}} {{plan}} accounts hit their limit. I'll answer {{when}}, when the first one resets.",
+      plan_limit_all_wait: "All {{accounts}} accounts reached their limits. I'll try {{plan}} again {{when}}.",
       plan_limit_all_wait_unknown:
-        "All {{accounts}} {{plan}} accounts hit their limit. I'll answer as soon as one resets.",
+        "All {{accounts}} accounts reached their limits. I'll try again when one becomes available.",
       /** A model's own limit on a plan whose models each have one (OpenCode Go): the others still answer. */
       plan_model_limit_wait:
         "{{model}} hit its own limit on {{plan}}. The plan's other models keep working: change {{agent}}'s model or wait for it to reset {{when}}.",

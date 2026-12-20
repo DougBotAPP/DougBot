@@ -423,6 +423,59 @@ test("only still-eligible agents can be saved after account rules change", async
   });
 });
 
+test("the web order keeps Gemini and can add Business without replacing the primary", async () => {
+  const state = await openCockpit([
+    accountRow("gem", {
+      label: "Gemini",
+      kind: "antigravity",
+      movable: false,
+      plan: null,
+      usage: {
+        source: "probe",
+        at: new Date().toISOString(),
+        windows: [
+          { kind: "seven_day", usedPercent: 100 },
+          { kind: "other", label: "Claude and GPT models · 7d", usedPercent: 35 },
+        ],
+      },
+    }),
+    accountRow("plus", { label: "ChatGPT", kind: "codex", movable: true, useOrder: 2, plan: "plus" }),
+    accountRow("claude", {
+      label: "Claude",
+      movable: true,
+      useOrder: 3,
+      policy: { maxWindowPercent: 80 },
+      usage: {
+        source: "probe",
+        at: new Date().toISOString(),
+        windows: [
+          { kind: "five_hour", usedPercent: 67, resetsAt: new Date(Date.now() + 3600_000).toISOString() },
+          { kind: "seven_day", usedPercent: 90, resetsAt: new Date(Date.now() + 3 * 86400_000).toISOString() },
+        ],
+      },
+    }),
+    accountRow("team", { label: "ChatGPT", kind: "codex", movable: true, useOrder: null, plan: "team" }),
+  ]);
+  expect(state.calls.some((c) => c.method === "machines.refreshAccountUsage")).toBe(true);
+  const row = (id: string) => within(document.querySelector<HTMLElement>(`[data-account-id="${id}"]`) as HTMLElement);
+  expect(row("team").getByText("Fora da fila")).toBeTruthy();
+  expect(row("claude").getByText(/Teto atingido · Semana/)).toBeTruthy();
+  expect(row("gem").getByText(/Só Claude and GPT/)).toBeTruthy();
+  await click(row("team").getByRole("button", { name: /Incluir na fila/ }));
+  expect(state.calls.filter((c) => c.method === "machines.setAccountPolicy").at(-1)?.args).toEqual([
+    ORG_ID,
+    "team",
+    { accountRole: "queue" },
+  ]);
+  expect(row("team").getByText("Reserva #3")).toBeTruthy();
+  await click(row("plus").getByRole("button", { name: /Descer/ }));
+  expect(state.calls.filter((c) => c.method === "machines.setStandInOrder").at(-1)?.args).toEqual([
+    ORG_ID,
+    ["gem", "claude", "plus", "team"],
+  ]);
+  expect(row("gem").getByRole("button", { name: /Descer/ })).toBeTruthy();
+});
+
 test("surgical cockpit renders slot badges, guardrail inspector, escalation ladder, and batch actions", async () => {
   const state = await openCockpit([
     accountRow("c1", { label: "Claude Principal", useOrder: 1 }),
