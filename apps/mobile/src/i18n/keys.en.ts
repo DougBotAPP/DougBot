@@ -2,6 +2,7 @@ import type { Widen } from "@dougbot/i18n/widen";
 
 /** The app's own strings in English, the source: every other language follows this shape. */
 export const mobileEn = {
+  compactChats: "Chats",
   common: {
     back: "Back",
     cancel: "Cancel",

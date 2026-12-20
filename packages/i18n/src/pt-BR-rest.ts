@@ -27665,6 +27665,27 @@ export const ptBRRest = {
     budgetInvalid: "Use um valor maior que zero.",
     notFound: "Este agente não existe ou foi arquivado.",
   },
+  appearanceAccent: {
+    title: "Cor de destaque",
+    default: "Padrão",
+    lime: "Lima",
+    violet: "Violeta",
+    teal: "Turquesa",
+    rose: "Rosa",
+    blue: "Azul",
+    amber: "Âmbar",
+    coral: "Coral",
+    mint: "Menta",
+  },
+  appearancePalette: {
+    title: "Paleta",
+    default: "Padrão",
+    graphite: "Grafite",
+    sand: "Areia",
+    ocean: "Oceano",
+    forest: "Floresta",
+    plum: "Ameixa",
+  },
   simpleMode: {
     agent: {
       does: "O que faz",

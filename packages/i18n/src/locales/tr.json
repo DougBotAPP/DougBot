@@ -28543,6 +28543,27 @@
     "budgetInvalid": "Sıfırdan büyük bir değer girin.",
     "notFound": "Bu ajan yok ya da arşivlendi."
   },
+  "appearanceAccent": {
+    "title": "Vurgu rengi",
+    "default": "Varsayılan",
+    "lime": "Misket limonu",
+    "violet": "Menekşe",
+    "teal": "Camgöbeği",
+    "rose": "Gül",
+    "blue": "Mavi",
+    "amber": "Kehribar",
+    "coral": "Mercan",
+    "mint": "Nane"
+  },
+  "appearancePalette": {
+    "title": "Palet",
+    "default": "Varsayılan",
+    "graphite": "Grafit",
+    "sand": "Kum",
+    "ocean": "Okyanus",
+    "forest": "Orman",
+    "plum": "Erik"
+  },
   "simpleMode": {
     "agent": {
       "does": "Ne yapar",

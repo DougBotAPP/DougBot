@@ -643,7 +643,7 @@ function RowBody({
   // A table or code in someone else's bubble takes the conversation's width, out to the screen's margin: at a bubble's
   // own width a table showed two of its columns on a phone (the web's bubble widens the same way).
   const wide = useMemo(() => bubbled && Boolean(body) && hasWideBlock(body ?? ""), [bubbled, body]);
-  const { scheme } = useTheme();
+  const { scheme, colors } = useTheme();
   const roles = useRoles(orgId).data?.roles;
   const member = m.author.type === "person" && m.author.id ? dir.memberById.get(m.author.id) : undefined;
   const roleColor = member ? memberRoleColor(member, roles ?? []) : undefined;
@@ -726,7 +726,7 @@ function RowBody({
   if (onRight) {
     // Tom forte keeps the brand's green bubble; any other tone is the redesign's glass.
     const strongMine = look.tone === "strong";
-    const myGlass = bubbleGlass(scheme, true, simple);
+    const myGlass = bubbleGlass(scheme, true, simple, colors);
     // In a group, "Você · 09:12" over the first of a run of my rows, as anyone's name over theirs (rule 12); a DM's two
     // sides already say who spoke.
     const meLine = bubbled && look.names && (run === "start" || run === "solo") && !m.local;
@@ -1023,7 +1023,7 @@ function RowBody({
   const tinted = mentionsMe ? [c.bg, `${c.amber}${bubbled ? "21" : "17"}`] : null;
   // Someone else's bubble, a person's or an agent's: the redesign's neutral glass (a mention of me keeps its amber
   // tint). Everyone speaks in bubbles (docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-04).
-  const theirsGlass = bubbled && !mentionsMe ? bubbleGlass(scheme, false, simple) : null;
+  const theirsGlass = bubbled && !mentionsMe ? bubbleGlass(scheme, false, simple, colors) : null;
   const behindWords = tinted ?? [theirsGlass?.base ?? c.bg];
   const messageWords = body ? (
     <MessageText

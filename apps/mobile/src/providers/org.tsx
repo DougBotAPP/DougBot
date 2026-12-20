@@ -139,7 +139,13 @@ export function OrgProvider({ children }: { children: ReactNode }) {
 function WorkspaceContext({ value, children }: { value: OrgGate; children: ReactNode }) {
   return (
     <OrgContext.Provider value={value}>
-      <WorkspaceAppearance simple={simpleModeOf(value.state?.org?.chatPrefs)}>{children}</WorkspaceAppearance>
+      <WorkspaceAppearance
+        accent={value.state?.org?.chatPrefs?.accent}
+        palette={value.state?.org?.chatPrefs?.palette}
+        simple={simpleModeOf(value.state?.org?.chatPrefs)}
+      >
+        {children}
+      </WorkspaceAppearance>
     </OrgContext.Provider>
   );
 }

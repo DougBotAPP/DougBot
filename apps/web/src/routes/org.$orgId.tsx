@@ -1,4 +1,5 @@
 import { keys, labShape, type Me, useBoot, useMe } from "@dougbot/client/boot";
+import { accentColors, paletteColors } from "@dougbot/client/lib/appearance";
 import { simpleModeOf } from "@dougbot/client/lib/chat-look";
 import { membershipIn, settingUp } from "@dougbot/client/lib/guards";
 import { can } from "@dougbot/client/lib/permissions";
@@ -33,6 +34,7 @@ import { notePlace } from "@/lib/return-to";
 import { rememberNonSettings } from "@/lib/settings-return";
 import { rememberPlace, showWorkspace } from "@/lib/start";
 import { STORAGE_KEYS, storage } from "@/lib/storage";
+import { useTheme } from "@/lib/theme";
 import { markFirstRows } from "@/lib/vitals";
 import { DeferredLiveVoiceProvider } from "@/live-voice/DeferredLiveVoiceProvider";
 import { DeferredRealtimeProvider } from "@/realtime/DeferredRealtimeProvider";
@@ -234,6 +236,9 @@ function OrgLayout() {
   }, [restart, navigate]);
   // Keep the same conversations, sessions and page rail in either appearance, including in floating panels.
   const lab = labShape(membership);
+  const { resolved } = useTheme();
+  const accent = membership?.chatPrefs?.accent;
+  const palette = membership?.chatPrefs?.palette;
   const simpleMode = simpleModeOf(membership?.chatPrefs);
   useLayoutEffect(() => {
     const root = document.documentElement;
@@ -245,6 +250,37 @@ function OrgLayout() {
       delete root.dataset.shape;
     };
   }, [lab, simpleMode]);
+  useLayoutEffect(() => {
+    const root = document.documentElement;
+    const action = accentColors(accent, resolved);
+    const colors = simpleMode ? paletteColors(palette, resolved) : null;
+    root.toggleAttribute("data-custom-accent", Boolean(action));
+    const tokens: Record<string, string> = {};
+    if (action)
+      Object.assign(tokens, {
+        "--vd-accent": action.fill,
+        "--lab-lime-bg": action.fill,
+        "--lab-lime-ink": action.ink,
+        "--vd-green": action.fill,
+        "--vd-on-green": action.ink,
+        "--focus-color": action.fill,
+      });
+    if (colors)
+      Object.assign(tokens, {
+        "--lab-pane": colors.pane,
+        "--lab-ground": colors.pane,
+        "--lab-theirs": colors.card,
+        "--lab-raised": colors.card,
+        "--lab-composer-bg": colors.card,
+        "--lab-mine": colors.own,
+        "--lab-active": colors.own,
+      });
+    for (const [name, value] of Object.entries(tokens)) root.style.setProperty(name, value);
+    return () => {
+      root.removeAttribute("data-custom-accent");
+      for (const name of Object.keys(tokens)) root.style.removeProperty(name);
+    };
+  }, [accent, palette, resolved, simpleMode]);
   // Taking the skeleton's place (ShellGhost): what fills the panels fades up over its shapes, the conversations first.
   const [arrives] = useState(ghostOnScreen);
   // The banners and the overlays come at the first quiet moment after the first screen (`afterBoot`).

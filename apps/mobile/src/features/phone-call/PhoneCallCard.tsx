@@ -42,7 +42,7 @@ export const PhoneCallCard = memo(function PhoneCallCard({ call }: { call: Phone
 export function CallCardView({ call, name }: { call: PhoneCall; name: string | null }) {
   const { t } = useTranslation();
   const simple = useSimpleMode();
-  const { scheme } = useTheme();
+  const { scheme, colors } = useTheme();
   const ink = glassInk(scheme);
   const api = useApi();
   const { orgId } = useOrg();
@@ -54,7 +54,7 @@ export function CallCardView({ call, name }: { call: PhoneCall; name: string | n
   const [ctrlError, setCtrlError] = useState<string | null>(null);
 
   const live = !callOver(call.status);
-  const green = glassLook(scheme, "green", simple);
+  const green = glassLook(scheme, "green", simple, colors);
   const who = name ? `${name} · ${call.to}` : call.to;
   const minutes = call.seconds ? Math.max(1, Math.round(call.seconds / 60)) : 0;
 

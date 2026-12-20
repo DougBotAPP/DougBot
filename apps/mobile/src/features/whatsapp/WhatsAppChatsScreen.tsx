@@ -64,7 +64,7 @@ export function WhatsAppChatsScreen({ accountId }: { accountId: string }) {
   const wa = useWa();
   const simple = useSimpleMode();
   const { colors, scheme } = useTheme();
-  const green = glassLook(scheme, "green", simple);
+  const green = glassLook(scheme, "green", simple, colors);
   const orgId = useOrgId();
   const insets = useSafeAreaInsets();
   const dir = useDirectory();
