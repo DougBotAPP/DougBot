@@ -5,6 +5,9 @@ import { keys } from "./keys";
 import type {
   BrainKind,
   CommandApproval,
+  CookingBoard,
+  CookingChange,
+  CookingReview,
   MachineTask,
   Mission,
   MissionControl,
@@ -27,6 +30,7 @@ export function cacheMission(qc: QC, orgId: string, mission: Mission) {
   qc.setQueryData(keys.mission(orgId, mission.id), mission);
   qc.setQueryData(keys.threadMission(orgId, mission.threadId), mission);
   void qc.invalidateQueries({ queryKey: [...keys.missions(orgId), "list"] });
+  void qc.invalidateQueries({ queryKey: cookingKey(orgId) });
   void qc.invalidateQueries({ queryKey: keys.threads(orgId), predicate: (q) => q.queryKey[3] !== "one" });
 }
 
@@ -43,6 +47,82 @@ export function useMissionList(orgId: string, query: MissionListQuery = { status
     enabled,
     staleTime: 15_000,
     placeholderData: (previous) => previous,
+  });
+}
+
+const cookingKey = (orgId: string) => [...keys.issueProjects(orgId), "cooking"] as const;
+
+const boardKey = (orgId: string, projectId: string) =>
+  [...keys.issueProjects(orgId), "cooking-board", projectId] as const;
+export function useBindCookingFolder(orgId: string) {
+  const api = useApi(),
+    qc = useQueryClient();
+  return useMutation({
+    mutationFn: (input: Parameters<typeof api.missions.bindCookingFolder>[1]) =>
+      api.missions.bindCookingFolder(orgId, input),
+    retry: false,
+    onSuccess: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: cookingKey(orgId) }),
+        qc.invalidateQueries({ queryKey: [...keys.missions(orgId), "eligible"] }),
+      ]);
+    },
+  });
+}
+export function useCookingBoard(orgId: string, projectId?: string | null) {
+  const api = useApi();
+  return useQuery({
+    queryKey: boardKey(orgId, projectId ?? ""),
+    enabled: Boolean(projectId),
+    queryFn: () => api.missions.cookingBoard(orgId, projectId ?? ""),
+    staleTime: 0,
+    retry: false,
+  });
+}
+export function useSaveCookingBoard(orgId: string) {
+  const api = useApi(),
+    qc = useQueryClient();
+  return useMutation({
+    mutationFn: (board: CookingBoard) => api.missions.saveCookingBoard(orgId, board),
+    retry: false,
+    onSettled: (_saved, _error, input) => qc.invalidateQueries({ queryKey: boardKey(orgId, input.projectId) }),
+  });
+}
+export function useCookingQueue(orgId: string, enabled = true) {
+  const api = useApi();
+  return useQuery({
+    queryKey: cookingKey(orgId),
+    queryFn: () => api.missions.cookingQueue(orgId),
+    refetchInterval: 15_000,
+    enabled,
+    staleTime: 0,
+  });
+}
+
+export function useStartCooking(orgId: string) {
+  const api = useApi(),
+    qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ missionId, review }: { missionId: string; review: CookingReview }) =>
+      api.missions.startCooking(orgId, missionId, review),
+    retry: false,
+    onSettled: async () => {
+      await Promise.all([
+        qc.invalidateQueries({ queryKey: cookingKey(orgId) }),
+        qc.invalidateQueries({ queryKey: keys.missions(orgId) }),
+        qc.invalidateQueries({ queryKey: keys.threads(orgId) }),
+      ]);
+    },
+  });
+}
+
+export function useCookingChange(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (change: CookingChange) => api.missions.changeCookingQueue(orgId, change),
+    // A reply can arrive after a switch of accounts. Reload with the current session.
+    onSuccess: () => qc.invalidateQueries({ queryKey: cookingKey(orgId) }),
   });
 }
 
@@ -215,6 +295,7 @@ export function refreshMission(qc: QC, orgId: string, missionId: string, parts?:
   void qc.invalidateQueries({ queryKey: keys.mission(orgId, missionId) });
   void qc.invalidateQueries({ queryKey: [...keys.missions(orgId), "thread"] });
   void qc.invalidateQueries({ queryKey: [...keys.missions(orgId), "list"] });
+  void qc.invalidateQueries({ queryKey: cookingKey(orgId) });
   if (!parts) void qc.invalidateQueries({ queryKey: [...keys.missions(orgId), "part", missionId] });
   else for (const p of parts) void qc.invalidateQueries({ queryKey: keys.missionPart(orgId, missionId, p) });
 }

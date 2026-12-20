@@ -11387,6 +11387,34 @@ export const enRest = {
       "Only its creator, the agent's owner, whoever can edit the agent, admins and the people in the conversation see this.",
   },
   missions: {
+    cooking: {
+      projectFolder: "Project folder (required)",
+      chooseFolder: "Choose an authorized folder",
+      folderHint: "The mission uses this folder on the selected computer. Each command requires your approval.",
+
+      folder: "Mission folder",
+      defaultFolder: "Default executor folder",
+      queue: "Queue",
+      execution: "Execution",
+      review: "Review",
+      reviewTitle: "Review · {{title}}",
+      start: "Approve and start",
+      unavailable: "No computer",
+      blocked: "Check the full plan and computer in the conversation before starting.",
+      effect:
+        "Starting authorizes the mission to work, including code changes within its permissions. The project groups the queue. The mission keeps its original folder.",
+      title: "Let's Get Cooking",
+      description: "Organize your missions by project. Adding a mission to the queue does not start it.",
+      chooseProject: "Choose a project",
+      noProject: "No active projects",
+      unavailableProject: "Project unavailable",
+      mission: "Proposed mission",
+      chooseMission: "Choose a mission",
+      noMission: "No available proposals",
+      add: "Add to queue",
+      remove: "Remove from queue · {{title}}",
+      empty: "Your queue is empty.",
+    },
     chip: "Mission · {{done}} of {{count}}",
     join: {
       ask: "Ask to join",
@@ -17534,6 +17562,8 @@ export const enRest = {
         "The program on the computer is too old for missions: update the DougBot app there, or run its install command again.",
       exists: "This thread already has a mission.",
       closed: "This mission is closed.",
+      reviewChanged:
+        "Check the folder and full plan in the conversation before starting. The proposal may have changed.",
       wrongStatus: "The mission isn't in a state that allows this.",
       paused: "The mission is paused.",
       invalid: "Give the mission a goal.",

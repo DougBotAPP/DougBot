@@ -7712,6 +7712,83 @@ export interface MissionCounts {
   closed: number;
 }
 
+export interface CookingReview {
+  expectedRepoDir: string;
+  projectId: string;
+  agentId: string;
+  planVersion: number;
+  machineId: string;
+  executor: string;
+  commandApproval: string;
+  title: string;
+}
+export interface CookingCard {
+  id: string;
+  title: string;
+  notes: string;
+  kind: "bug" | "feature" | "milestone" | "note";
+  stage: "ideas" | "planned" | "doing" | "done";
+  missionId?: string;
+}
+export interface CookingBoard {
+  projectId: string;
+  revision: number;
+  cards: CookingCard[];
+}
+export interface CookingPolicy {
+  projectId: string;
+  agentIds: string[];
+  groupIds: string[];
+  memberIds: string[];
+  order: "manual" | "fifo";
+  concurrency: number;
+}
+export type CookingSpecialty = "frontend" | "backend" | "qa" | "tests" | "review" | "risks";
+export type CookingCrewSetting = {
+  jev?: "model" | "effort" | "both";
+  specialty: CookingSpecialty;
+  direction?: string;
+  delivery?: "code" | "advice";
+  model?: string;
+  effort?: "low" | "medium" | "high";
+};
+export interface CookingQueue {
+  crewJev?: boolean;
+  crewModels?: string[];
+  crewEnabled?: boolean;
+  folders?: { id: string; name: string; ready?: boolean }[];
+  bindings?: { projectId: string; folderId: string }[];
+  agentLimits?: { agentId: string; maxProjects: number; activeProjects: number }[];
+  policies?: CookingPolicy[];
+  executions: (CookingQueue["items"][number] & { status: "active" | "paused" | "awaiting_close" })[];
+  items: {
+    missionId: string;
+    projectId: string;
+    title: string;
+    threadId: string;
+    channelId: string;
+    autoCrew?: boolean;
+    crewSettings?: CookingCrewSetting[];
+    crew?: CookingSpecialty[];
+    consulted?: CookingSpecialty[];
+    blockedBy?: "agent" | "order" | "capacity" | "team";
+  }[];
+  candidates: { missionId: string; title: string }[];
+}
+export type CookingChange =
+  | { action: "agentLimit"; agentId: string; maxProjects: number }
+  | ({ action: "configure" } & Omit<CookingPolicy, "memberIds">)
+  | { action: "move"; projectId: string; missionId: string; direction: "up" | "down" }
+  | {
+      action: "add";
+      missionId: string;
+      projectId: string;
+      autoCrew?: boolean;
+      crewSettings?: CookingCrewSetting[];
+      crew?: CookingSpecialty[];
+    }
+  | { action: "remove"; missionId: string };
+
 export interface MissionList {
   missions: Mission[];
   counts: MissionCounts;
@@ -7735,6 +7812,7 @@ export type MissionIneligibleReason = "no_computer" | "exec_off" | "runner_outda
 
 /** An agent for "Nova missão": whether it can run a mission for you, and why not. */
 export interface MissionEligibleAgent {
+  projectFolders?: string[];
   agentId: string;
   handle: string;
   name: string;

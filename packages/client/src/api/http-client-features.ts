@@ -184,6 +184,8 @@ import type {
   ConnectOutcome,
   ConnectorCatalog,
   ConsultationConversation,
+  CookingBoard,
+  CookingQueue,
   CostlyDecision,
   CreatedPersonalToken,
   Credential,
@@ -2877,6 +2879,28 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
     missions: ((): HttpApi["missions"] => {
       const one = (orgId: string, missionId: string) => `${org(orgId)}/missions/${enc(missionId)}`;
       return {
+        bindCookingFolder: (orgId, input) =>
+          request<{ projectId: string; folderId: string }>(`${org(orgId)}/missions/cooking/folder`, {
+            method: "POST",
+            json: input,
+          }),
+        cookingBoard: (orgId, projectId) =>
+          request<CookingBoard>(`${org(orgId)}/missions/cooking/boards/${encodeURIComponent(projectId)}`),
+        saveCookingBoard: (orgId, { projectId, revision, cards }) =>
+          request<CookingBoard>(`${org(orgId)}/missions/cooking/boards/${encodeURIComponent(projectId)}`, {
+            method: "PUT",
+            json: { revision, cards },
+          }),
+        cookingIntern: (orgId, missionId, input) =>
+          request<{ name: string; answer: string; dismissed: true }>(`${one(orgId, missionId)}/cooking-interns`, {
+            method: "POST",
+            json: input,
+          }),
+        startCooking: (orgId, missionId, review) =>
+          request<Mission>(`${one(orgId, missionId)}/cooking-start`, { method: "POST", json: review }),
+        cookingQueue: (orgId) => request<CookingQueue>(`${org(orgId)}/missions/cooking`),
+        changeCookingQueue: (orgId, change) =>
+          request<CookingQueue>(`${org(orgId)}/missions/cooking`, { method: "POST", json: change }),
         list: (orgId, query = {}) =>
           request<MissionList>(`${org(orgId)}/missions`, {
             query: {

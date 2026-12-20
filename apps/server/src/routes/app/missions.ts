@@ -1,9 +1,12 @@
 import {
   acceptDelivery,
   approveProvisionalDecisions,
+  changeCookingQueue,
   checkDeliveryItem,
   chooseDecision,
   closeMission,
+  cookingBoard,
+  cookingQueue,
   createMission,
   decideCommand,
   decideJoinRequest,
@@ -37,6 +40,7 @@ import {
   resumeMission,
   retryBlockedCommand,
   retryMissionWorktree,
+  saveCookingBoard,
   sendMissionMessage,
   setAgentMissionApproval,
   setCommandApproval,
@@ -63,6 +67,95 @@ import {
 } from "./context";
 import { BrainKind, CommandApproval, MissionBrain } from "./schemas";
 
+const BoardParams = OrgParams.extend({ projectId: z.uuid() });
+const BoardBody = z.strictObject({
+  revision: z.number().int().min(0).max(2147483646),
+  cards: z
+    .array(
+      z.strictObject({
+        id: z.uuid().toLowerCase(),
+        title: z.string().trim().min(1).max(160),
+        notes: z.string().max(8000),
+        kind: z.enum(["bug", "feature", "milestone", "note"]),
+        stage: z.enum(["ideas", "planned", "doing", "done"]),
+        missionId: z.uuid().toLowerCase().optional(),
+      }),
+    )
+    .max(250),
+});
+const BoardView = BoardBody.extend({ projectId: z.uuid() });
+const CookingCandidate = z.object({ missionId: z.uuid(), title: z.string() });
+const CookingPolicy = z.strictObject({
+  projectId: z.uuid(),
+  agentIds: z.array(z.uuid()).max(500),
+  groupIds: z.array(z.uuid()).max(500),
+  order: z.enum(["manual", "fifo"]),
+  concurrency: z.number().int().min(1).max(16),
+});
+const Specialty = z.enum(["frontend", "backend", "qa", "tests", "review", "risks"]);
+const CrewSetting = z.strictObject({
+  jev: z.enum(["model", "effort", "both"]).optional(),
+  specialty: Specialty,
+  direction: z.string().trim().max(800).optional(),
+  delivery: z.enum(["advice", "code"]).optional(),
+  model: z.string().min(1).max(100).optional(),
+  effort: z.enum(["low", "medium", "high"]).optional(),
+});
+const CookingQueue = z.object({
+  crewJev: z.boolean().optional(),
+  crewModels: z.array(z.string()).optional(),
+  crewEnabled: z.boolean().optional(),
+  folders: z.array(z.object({ id: z.string(), name: z.string(), ready: z.boolean().optional() })).optional(),
+  bindings: z.array(z.object({ projectId: z.uuid(), folderId: z.string() })).optional(),
+  agentLimits: z
+    .array(z.object({ agentId: z.uuid(), maxProjects: z.number().int(), activeProjects: z.number().int() }))
+    .optional(),
+  policies: z.array(CookingPolicy.extend({ memberIds: z.array(z.uuid()) })).optional(),
+  items: z.array(
+    CookingCandidate.extend({
+      autoCrew: z.boolean().optional(),
+      crewSettings: z.array(CrewSetting).optional(),
+      crew: z.array(Specialty).optional(),
+      consulted: z.array(Specialty).optional(),
+      blockedBy: z.enum(["agent", "order", "capacity", "team"]).optional(),
+      projectId: z.uuid(),
+      channelId: z.uuid(),
+      threadId: z.uuid(),
+    }),
+  ),
+  candidates: z.array(CookingCandidate),
+  executions: z.array(
+    CookingCandidate.extend({
+      autoCrew: z.boolean().optional(),
+      crewSettings: z.array(CrewSetting).optional(),
+      crew: z.array(Specialty).optional(),
+      consulted: z.array(Specialty).optional(),
+      projectId: z.uuid(),
+      channelId: z.uuid(),
+      threadId: z.uuid(),
+      status: z.enum(["active", "paused", "awaiting_close"]),
+    }),
+  ),
+});
+const CookingChange = z.discriminatedUnion("action", [
+  z.strictObject({ action: z.literal("agentLimit"), agentId: z.uuid(), maxProjects: z.number().int().min(1).max(16) }),
+  CookingPolicy.extend({ action: z.literal("configure") }),
+  z.strictObject({
+    action: z.literal("move"),
+    projectId: z.uuid(),
+    missionId: z.uuid(),
+    direction: z.enum(["up", "down"]),
+  }),
+  z.strictObject({
+    action: z.literal("add"),
+    autoCrew: z.boolean().optional(),
+    crewSettings: z.array(CrewSetting).max(Specialty.options.length).optional(),
+    crew: z.array(Specialty).max(Specialty.options.length).optional(),
+    missionId: z.uuid(),
+    projectId: z.uuid(),
+  }),
+  z.strictObject({ action: z.literal("remove"), missionId: z.uuid() }),
+]);
 const tags = ["Missions"];
 const Status = z.enum(["proposed", "active", "paused", "done", "canceled", "awaiting_close"]).openapi({
   description: "awaiting_close: every plan item is done and nothing runs; it waits for its owner to conclude it.",
@@ -303,6 +396,7 @@ const JoinRequest = z
 
 const EligibleAgent = z
   .object({
+    projectFolders: z.array(z.string()).optional(),
     agentId: z.uuid(),
     handle: z.string(),
     name: z.string(),
@@ -352,6 +446,65 @@ export function missionRoutes(deps: AppDeps) {
     deps.wakeWorkers?.();
     return value;
   };
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/missions/cooking/boards/{projectId}",
+      tags,
+      security,
+      summary: "My private project planning board",
+      request: { params: BoardParams },
+      responses: { 200: json(BoardView, "Private board"), ...errors },
+    }),
+    async (c) => {
+      const { orgId, projectId } = c.req.valid("param");
+      return c.json(await cookingBoard(db, c.get("user").id, orgId, projectId), 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/missions/cooking/boards/{projectId}",
+      tags,
+      security,
+      summary: "Save a private project board at its reviewed revision",
+      request: { params: BoardParams, body: body(BoardBody) },
+      responses: { 200: json(BoardView, "Saved board"), ...errors },
+    }),
+    async (c) => {
+      const { orgId, projectId } = c.req.valid("param");
+      return c.json(await saveCookingBoard(db, c.get("user").id, orgId, { projectId, ...c.req.valid("json") }), 200);
+    },
+  );
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/missions/cooking",
+      tags,
+      security,
+      summary: "Let's Get Cooking: my queued proposals and available missions",
+      request: { params: OrgParams },
+      responses: { 200: json(CookingQueue, "My queue"), ...errors },
+    }),
+    async (c) => c.json(await cookingQueue(db, c.get("user").id, c.req.valid("param").orgId, missions().judge), 200),
+  );
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/missions/cooking",
+      tags,
+      security,
+      summary: "Change my planning queue without starting a mission",
+      request: { params: OrgParams, body: body(CookingChange) },
+      responses: { 200: json(CookingQueue, "My updated queue"), ...errors },
+    }),
+    async (c) =>
+      c.json(
+        await changeCookingQueue(missions(), c.get("user").id, c.req.valid("param").orgId, c.req.valid("json")),
+        200,
+      ),
+  );
 
   app.openapi(
     createRoute({
@@ -521,6 +674,39 @@ export function missionRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, taskId } = c.req.valid("param");
       return c.json(await getTaskOutput(missions(), c.get("user").id, orgId, taskId, c.req.valid("query")), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/missions/{missionId}/cooking-start",
+      tags,
+      security,
+      summary: "Approve and start one reviewed proposal from my project queue",
+      request: {
+        params: MissionParams,
+        body: body(
+          z.strictObject({
+            projectId: z.uuid(),
+            agentId: z.uuid(),
+            expectedRepoDir: z.string().max(300),
+            planVersion: z.number().int().nonnegative(),
+            machineId: z.uuid(),
+            executor: Executor,
+            commandApproval: z.string(),
+            title: z.string(),
+          }),
+        ),
+      },
+      responses: { 200: json(Mission), ...errors },
+    }),
+    async (c) => {
+      const { orgId, missionId } = c.req.valid("param");
+      return c.json(
+        after(await startMission(missions(), c.get("user").id, orgId, missionId, c.req.valid("json"))),
+        200,
+      );
     },
   );
 

@@ -246,6 +246,10 @@ import type {
   ConnectOutcome,
   ConnectorCatalog,
   ConsultationConversation,
+  CookingBoard,
+  CookingChange,
+  CookingQueue,
+  CookingReview,
   CostlyDecision,
   CreatedPersonalToken,
   Credential,
@@ -2760,6 +2764,20 @@ export interface ApiClient {
   live: LiveApi;
   /** Missions (ADR 0029): long work by the agent's executor on a connected computer, in one thread. */
   missions: {
+    bindCookingFolder(
+      orgId: string,
+      input: { projectId: string } & ({ folderId: string } | { create: true }),
+    ): Promise<{ projectId: string; folderId: string }>;
+    cookingBoard(orgId: string, projectId: string): Promise<CookingBoard>;
+    saveCookingBoard(orgId: string, input: CookingBoard): Promise<CookingBoard>;
+    cookingIntern(
+      orgId: string,
+      missionId: string,
+      input: { question: string; specialty: "frontend" | "backend" | "qa" | "review" | "tests" | "risks" },
+    ): Promise<{ name: string; answer: string; dismissed: true }>;
+    startCooking(orgId: string, missionId: string, review: CookingReview): Promise<Mission>;
+    cookingQueue(orgId: string): Promise<CookingQueue>;
+    changeCookingQueue(orgId: string, change: CookingChange): Promise<CookingQueue>;
     /** Missions you can see (the Missões tab), most recently changed first, with the counts for the tabs. */
     list(orgId: string, query?: MissionListQuery): Promise<MissionList>;
     /** "Nova missão": agents that can run a mission for you. */

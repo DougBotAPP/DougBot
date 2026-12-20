@@ -260,6 +260,7 @@ const KNOWN = {
   "mission.codex_windows": "errors.mission.codexWindows",
   "mission.exists": "errors.mission.exists",
   "mission.closed": "errors.mission.closed",
+  "mission.review_changed": "errors.mission.reviewChanged",
   "mission.wrong_status": "errors.mission.wrongStatus",
   "mission.paused": "errors.mission.paused",
   // Apps can't connect to a workspace on hold (`apps/grants.ts`, `apps/oauth.ts`).

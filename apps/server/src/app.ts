@@ -66,6 +66,8 @@ import {
   readOnlyWhileDeleting,
   requireSession,
 } from "./routes/app/context";
+import { cookingFolderRoutes } from "./routes/app/cooking-folders";
+import { cookingInternRoutes } from "./routes/app/cooking-interns";
 import { crmRoutes } from "./routes/app/crm";
 import { dashboardRoutes } from "./routes/app/dashboards";
 import { databaseRoutes } from "./routes/app/databases";
@@ -379,6 +381,8 @@ export function createApp(options: AppOptions) {
     mountApp(issueRoutes(deps));
     mountApp(threadRoutes(deps));
     mountApp(missionRoutes(deps));
+    mountApp(cookingFolderRoutes(deps));
+    mountApp(cookingInternRoutes(deps));
     mountApp(wikiRoutes(deps));
     mountApp(routineRoutes(deps));
     mountApp(calendarRoutes(deps));
