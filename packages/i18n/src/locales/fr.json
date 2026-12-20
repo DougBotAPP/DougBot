@@ -16504,7 +16504,7 @@
     "title": "IP fixe brésilienne",
     "lead": "Les agents ouvrent les sites depuis une adresse résidentielle au Brésil quand aucun ordinateur ne prête sa connexion.",
     "on": "Utiliser une IP fixe brésilienne",
-    "price": "R$ 5/mois, payé en crédits.",
+    "price": "R$ {{amount}}/mois ({{credits}} crédits).",
     "buy": "Acheter des crédits",
     "retry": "Réessayer",
     "state": {

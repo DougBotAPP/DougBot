@@ -12951,7 +12951,7 @@ export const ptBRRest = {
     title: "IP fixo brasileiro",
     lead: "Os agentes abrem sites de um endereço residencial no Brasil quando nenhum computador de alguém empresta a internet.",
     on: "Usar IP fixo brasileiro",
-    price: "R$ 5/mês, pago com créditos.",
+    price: "R$ {{amount}}/mês ({{credits}} créditos).",
     buy: "Comprar créditos",
     retry: "Tentar de novo",
     state: {

@@ -16453,7 +16453,7 @@
     "title": "IP fija brasileña",
     "lead": "Los agentes abren sitios desde una dirección residencial en Brasil cuando ningún computador de alguien presta su internet.",
     "on": "Usar IP fija brasileña",
-    "price": "R$ 5/mes, pagado con créditos.",
+    "price": "R$ {{amount}}/mes ({{credits}} créditos).",
     "buy": "Comprar créditos",
     "retry": "Intentar de nuevo",
     "state": {

@@ -1,5 +1,5 @@
 import type { FixedIp } from "@dougbot/client";
-import { useFixedIp, useSetFixedIp } from "@dougbot/client";
+import { fixedIpPrice, useFixedIp, useSetFixedIp } from "@dougbot/client";
 import type { TFunction } from "i18next";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
@@ -11,17 +11,18 @@ import { UsageCard } from "./parts";
 
 /**
  * Uso: the fixed Brazilian IP (docs/adr/doug-0075-ip-fixo.md), as the web's card in Configurações › Uso: a residential
- * address the agents' web traffic leaves through when nobody's computer lends its internet, R$ 5 a month in credits.
+ * address the agents' web traffic leaves through when nobody's computer lends its internet, paid monthly in credits.
  * Its switch for who configures the workspace, its state for everyone; nothing where the server has none.
  */
 export function FixedIpCard() {
   const { t, i18n } = useTranslation();
   const { orgId } = useOrg();
   const fixed = useFixedIp(orgId);
-  const set = useSetFixedIp(orgId);
+  const set = useSetFixedIp(orgId, fixed.data?.monthlyCredits);
   const failed = useErrorToast();
   const openCredits = useOpenCredits();
   const view = fixed.data;
+  const price = fixedIpPrice(view?.monthlyCredits, i18n.language);
   if (!view?.available) return null;
   const on = (set.isPending ? set.variables : undefined) ?? view.on;
   const stuck = view.on && view.status !== "on";
@@ -32,8 +33,12 @@ export function FixedIpCard() {
       hint={{ name: t("common.about", { label: t("fixedIp.title") }), text: t("fixedIp.lead") }}
     >
       <View style={styles.stack}>
-        {view.editable ? (
-          <Toggle label={t("fixedIp.on")} value={on} onChange={(next) => set.mutate(next, { onError: failed })} />
+        {view.editable && (view.on || price) ? (
+          <Toggle
+            label={t("fixedIp.on")}
+            value={on}
+            onChange={(next) => !set.isPending && set.mutate(next, { onError: failed })}
+          />
         ) : null}
         {view.on ? (
           <Text variant="small" tone={stuck ? "danger" : "muted"}>
@@ -41,7 +46,7 @@ export function FixedIpCard() {
           </Text>
         ) : null}
         <Text variant="small" tone="muted">
-          {t("fixedIp.price")}
+          {price ? t("fixedIp.price", price) : t("fixedIp.unavailable")}
         </Text>
         {openCredits || (stuck && view.editable) ? (
           <View style={styles.actions}>
@@ -53,7 +58,7 @@ export function FixedIpCard() {
                 size="sm"
                 variant="primary"
                 label={t("fixedIp.retry")}
-                disabled={set.isPending}
+                disabled={set.isPending || !price}
                 onPress={() => set.mutate(true, { onError: failed })}
               />
             ) : null}

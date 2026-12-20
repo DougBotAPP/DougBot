@@ -38415,7 +38415,7 @@
     "value": "Use a fixed Brazilian IP"
   },
   "fixedIp.price": {
-    "value": "R$ 5/month, paid with credits."
+    "value": "R$ {{amount}}/month ({{credits}} credits)."
   },
   "fixedIp.buy": {
     "value": "Buy credits"

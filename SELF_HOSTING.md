@@ -394,7 +394,7 @@ nothing from this.
 
 With Doug Wallet (Configuration, below: on out of the box through DougBot, or a wallet service of your own with
 `ZIM_MEDIA_URL` and `ZIM_MEDIA_SECRET`), owners and admins find **IP fixo
-brasileiro** in Settings › Usage (and on the phone's Usage screen): a residential address in Brazil, R$ 5 a month
+brasileiro** in Settings › Usage (and on the phone's Usage screen): a residential address in Brazil, billed monthly at the displayed rate,
 paid from the workspace's Doug Wallet credits. When nobody's computer lends its internet, the workspace's own
 computers (this server's, the managed one, one marked the workspace's) and the server's own reads and browser
 open websites through it, on ports 80 and 443 and public addresses only, with the same exceptions as a lent

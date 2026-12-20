@@ -15479,7 +15479,7 @@
     "title": "IP tetap Brasil",
     "lead": "Agen membuka situs dari alamat rumahan di Brasil saat tidak ada komputer orang yang meminjamkan internetnya.",
     "on": "Gunakan IP tetap Brasil",
-    "price": "R$ 5/bulan, dibayar dengan kredit.",
+    "price": "R$ {{amount}}/bulan ({{credits}} kredit).",
     "buy": "Beli kredit",
     "retry": "Coba lagi",
     "state": {
