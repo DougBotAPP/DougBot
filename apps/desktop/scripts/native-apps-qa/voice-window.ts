@@ -87,6 +87,13 @@ function reply(cmd: string, args: Record<string, unknown>) {
     case "pointer_live_screen":
       screens.push({ app: args.focusApp, pins: args.pins });
       return;
+    case "pointer_local_input":
+      // A desktop without the optional recognizer keeps the approval flow.
+      assert.equal(args.sessionId, "voice");
+      assert.equal(args.operation, "start");
+      assert.equal(args.app, "Agenda");
+      assert.equal(args.pcm, undefined);
+      return null;
     case "pointer_cancel_decision":
       return;
     case "pointer_live_end":
@@ -247,11 +254,25 @@ async function checkCorners() {
           assert(Number.isInteger(size) && size >= 168);
           const pixel = (dip: number) => Math.floor(((dip + 0.5) * size) / 168);
           const alpha = (left: number, top: number) => pixels[4 * (pixel(top) * size + pixel(left)) + 3] ?? 0;
-          if ([-14, 0, 14].every((delta) => alpha((x === -3 ? 143 : 25) + delta, y === -3 ? 116 : 51) > 200)) {
-            assert.equal(alpha(x - bounds.x, y - bounds.y), 0);
+          // The arrow tip stays at the target. Both the arrow and its 78×32
+          // badge flip inward independently on the two axes.
+          const left = x - bounds.x;
+          const top = y - bounds.y;
+          const dx = x === -3 ? -1 : 1;
+          const dy = y === -3 ? -1 : 1;
+          const badgeX = left + dx * 62;
+          const badgeY = top + (dy === 1 ? 40 : -38);
+          const arrowX = left + dx * 8;
+          const arrowY = top + dy * 8;
+          const arrow = 4 * (pixel(arrowY) * size + pixel(arrowX));
+          const green = (pixels[arrow + 1] ?? 0) > 205 && (pixels[arrow] ?? 255) < 90 && alpha(arrowX, arrowY) > 200;
+          if (
+            green &&
+            [-34, 0, 34].every((offset) => alpha(badgeX + offset, badgeY) > 200) &&
+            [-13, 13].every((offset) => alpha(badgeX, badgeY + offset) > 200)
+          )
             break;
-          }
-          assert(performance.now() < deadline, `face clipped at corner ${x},${y}`);
+          assert(performance.now() < deadline, `arrow or badge clipped at corner ${x},${y}`);
         }
         await cue.webContents.removeInsertedCSS(style);
       }
