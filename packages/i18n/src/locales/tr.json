@@ -10531,6 +10531,10 @@
       "attachments": "Ekler",
       "subject": "Konu",
       "noSubject": "(konu yok)",
+      "replyTo": "Yanıt adresi",
+      "scheduled": "{{when}} için planlandı",
+      "unnamedFile": "Ekli dosya",
+      "missingFile": "Metinde ekten söz ediliyor ama ekli dosya yok.",
       "toSender": "Mesajı gönderen kişiye",
       "toList": "Alıcı: {{to}}",
       "answers": "<b>“{{subject}}”</b> e-postasını yanıtlar",
@@ -10859,8 +10863,6 @@
       "valuesDone": "Yaptığı şey",
       "valuesNot": "Yapacak olduğu şey",
       "trail": "Buraya nasıl gelindi",
-      "showSteps": "Her adımı gör",
-      "hideSteps": "Adımları gizle",
       "asked": "Onay istedi",
       "grants": "{{name}} yalnızca bu seferlik ve bu değerlerle şunu yapacak: {{doing}}."
     }

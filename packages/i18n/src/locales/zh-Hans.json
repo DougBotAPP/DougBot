@@ -10195,6 +10195,10 @@
       "attachments": "附件",
       "subject": "主题",
       "noSubject": "（无主题）",
+      "replyTo": "回复至",
+      "scheduled": "计划于 {{when}} 发送",
+      "unnamedFile": "附件文件",
+      "missingFile": "正文提到了附件，但没有附上任何文件。",
       "toSender": "发给消息的发件人",
       "toList": "收件人：{{to}}",
       "answers": "回复 <b>“{{subject}}”</b>",
@@ -10523,8 +10527,6 @@
       "valuesDone": "已做的事",
       "valuesNot": "本将要做的事",
       "trail": "来龙去脉",
-      "showSteps": "查看每一步",
-      "hideSteps": "隐藏步骤",
       "asked": "请求了批准",
       "grants": "{{name}}将仅此一次、按这些值{{doing}}。"
     }
