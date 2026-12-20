@@ -130,6 +130,7 @@
     "pauseHintServer": "已在运行的任务会正常结束。服务器保持在线。",
     "resume": "恢复智能体",
     "stopUse": "停止 {{agent}} 使用这台电脑",
+    "stopUnconfirmed": "无法确认是否已停止。控制可能仍在继续。",
     "anAgent": "一个智能体",
     "computerUse": {
       "title": "{{agent}} 正在使用这台电脑",
@@ -139,7 +140,7 @@
     },
     "apps": {
       "title": "{{agent}} 正在使用 {{app}}",
-      "detail": "鼠标和键盘仍归你使用",
+      "detail": "已批准的操作可能会移动鼠标指针",
       "stop": "停止",
       "stopped": "{{agent}} 已停止使用你的应用"
     },
@@ -633,6 +634,10 @@
     "browserName": "浏览器",
     "browserDesc": "在智能体自己的浏览器中为它们打开网站，不使用你的登录信息。",
     "browserLogins": "智能体的登录信息会保存在这台 {{device}} 上它的文件夹中。请只使用测试账号或智能体自己的账号。",
+    "appsName": "应用控制",
+    "appsDesc": "有权限的智能体可以通过辅助功能读取你应用中的文本和控件信息。每项操作都需要你单独批准。服务器上也必须启用应用控制。",
+    "appsAsk": "为 {{org}} 开启应用控制？",
+    "appsAndScreen": "应用和屏幕控制",
     "macAutomationName": "macOS 自动化",
     "macAutomationDesc": "允许智能体打开应用、运行快捷指令、读取剪贴板以及运行已批准的 AppleScript。",
     "macDesktopName": "屏幕控制",

@@ -4,8 +4,10 @@ import { useTranslation } from "react-i18next";
 import {
   type PointerShortcutSettings,
   pointShortcutFromKey,
+  SHORTCUT_AUTO,
   SHORTCUT_POINT,
   SHORTCUT_QUICK,
+  SHORTCUT_STOP,
   shortcutModifiers,
   validPointShortcut,
 } from "../../../electron/shared/pointer-shortcut";
@@ -19,6 +21,7 @@ function useKeys() {
   const { platform } = useHost();
   const mac = platform === "mac";
   const labels: Record<string, string> = {
+    CommandOrControl: mac ? "Cmd" : "Ctrl",
     Control: "Ctrl",
     Alt: mac ? "Option" : "Alt",
     Super: mac ? "Cmd" : platform === "windows" ? "Win" : "Super",
@@ -32,7 +35,7 @@ function useKeys() {
 }
 
 export function PointerShortcutRow() {
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
   const host = useHost();
   const toast = useToast();
   const keys = useKeys();
@@ -79,6 +82,23 @@ export function PointerShortcutRow() {
         hint={hintFor(t, title, hint)}
         htmlFor="pointer-shortcuts"
         desc={settings?.on && !settings.registered && t("desktop.prefs.pointer.unavailable")}
+        under={
+          <>
+            {settings?.autoRegistered !== undefined && (
+              <small>
+                {i18n.language.startsWith("pt") ? "Voz automática" : "Automatic voice control"}{" "}
+                <Kbd>{keys(SHORTCUT_AUTO).join(" + ")}</Kbd>
+                {!settings.autoRegistered && t("desktop.prefs.pointer.unavailable")}
+              </small>
+            )}
+            {settings?.stopRegistered && (
+              <small>
+                {t("desktop.notch.stop")} · {t("desktop.tools.appsAndScreen")}{" "}
+                <Kbd>{keys(SHORTCUT_STOP).join(" + ")}</Kbd>
+              </small>
+            )}
+          </>
+        }
         end={
           <div className="dk-shortcut-actions">
             <Button

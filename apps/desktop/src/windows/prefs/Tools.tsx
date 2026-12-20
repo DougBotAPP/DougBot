@@ -18,11 +18,13 @@ import { type Home, orgName, pairedHomes } from "../../control/store";
 import { CLI_INSTALL, toolsHere } from "../../control/this-mac";
 import { usePending } from "../../hooks";
 import { CommandCopy, OrgTile } from "../../ui/bits";
+import { MissingControlGrant } from "../../ui/permissions";
 import { CardTitle, hintFor, PrefCard, PrefHead, PrefRow } from "../../ui/settings";
 import { useToast } from "../../ui/Toast";
 import { ToolAccounts } from "./Accounts";
 
 type Cli = "claude" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
+type WorkspaceTool = "commands" | "apps";
 
 /** The coding programs agents think with, each with a switch of its own. */
 const CLIS: { tool: Cli; kind: string }[] = [
@@ -38,10 +40,6 @@ const CLIS: { tool: Cli; kind: string }[] = [
 /** A program's switch; one a runner stored no switch for follows Codex's, as the runner and the server read it. */
 export const cliOn = (tools: RunnerTools, tool: Cli) => (tools[tool] ?? tools.codex) === true;
 
-/**
- * The coding programs and the browser are for the whole computer: every organization gets the same switch. Commands
- * are each organization's own, since they reach everything the person can on this computer.
- */
 export function Tools() {
   const { t } = useTranslation();
   const host = useHost();
@@ -51,8 +49,13 @@ export function Tools() {
   const homes = pairedHomes(snap);
   const { tools } = toolsHere(homes);
   const executors: ControlStatus["executors"] = homes.find((h) => h.status)?.status?.executors ?? {};
-  // Turning Commands on asks first, every time: what they reach is said once more before it happens.
-  const [asking, setAsking] = useState<Home | null>(null);
+  const [asking, setAsking] = useState<{ home: Home; tool: WorkspaceTool } | null>(null);
+  const target = homes.find(
+    (home) =>
+      home.homeId === asking?.home.homeId &&
+      home.status?.org?.id === asking.home.status?.org?.id &&
+      (asking.tool !== "apps" || home.status?.personalApps === "off"),
+  );
 
   // One change at a time: its switch, and the others, wait for it.
   const [pending, run] = usePending<string>();
@@ -64,17 +67,30 @@ export function Tools() {
         toast(t("desktop.common.error"), "alert");
       }
     });
-  const setCommands = (home: Home, on: boolean) =>
-    run(`commands:${home.homeId}`, async () => {
+  const setWorkspaceTool = (home: Home, tool: WorkspaceTool, on: boolean) =>
+    run(`${tool}:${home.homeId}`, async () => {
       try {
-        await store.request(home.homeId, { type: "tools.set", tool: "commands", on });
-        if (on) toast(t("desktop.prefs.tools.commandsOn"), "code");
+        if (tool === "apps") {
+          await store.request(home.homeId, { type: "apps.configure", on });
+          await store.refresh(home.homeId);
+        } else {
+          await store.request(home.homeId, { type: "tools.set", tool, on });
+          if (on) toast(t("desktop.prefs.tools.commandsOn"), "code");
+        }
       } catch {
         toast(t("desktop.common.error"), "alert");
       }
       setAsking(null);
     });
-  const flipCommands = (home: Home, on: boolean) => (on ? setAsking(home) : void setCommands(home, false));
+  const resume = (home: Home) =>
+    run(`resume:${home.homeId}`, async () => {
+      try {
+        await store.request(home.homeId, { type: "desktop.resume" });
+        await store.refresh(home.homeId);
+      } catch {
+        toast(t("desktop.common.error"), "alert");
+      }
+    });
   // Each organization's runner keeps its own list: all look again, so each server hears of the install too.
   const checkAgain = (cli: Cli, name: string, command: boolean) =>
     run(`check:${cli}`, async () => {
@@ -232,42 +248,81 @@ export function Tools() {
     );
   };
 
-  const commandsSwitch = (home: Home, id: string) => (
-    <Switch
-      id={id}
-      aria-describedby="tool-commands-hint"
-      checked={home.access?.tools.commands === true}
-      disabled={!home.access || pending !== null}
-      onCheckedChange={(on) => flipCommands(home, on)}
-    />
+  const screenPaused = (home: Home) =>
+    host.platform === "mac" && home.status?.macDesktopPaused && home.access?.tools.desktop;
+  const screenOnly = homes.filter((home) => screenPaused(home) && home.status?.personalApps !== "paused");
+  const screenEnabled = homes.some((home) => home.access?.tools.desktop && !home.status?.macDesktopPaused);
+  const appsEnabled = homes.some((home) => home.status?.personalApps === "on");
+  const paused = (home: Home, detail?: string) => (
+    <div key={home.homeId} className="dk-ver__acts">
+      <Chip icon="pause" tone="waiting" id={`paused-${home.homeId}`}>
+        {t("desktop.status.paused")}
+      </Chip>
+      {detail}
+      <Button
+        size="sm"
+        icon="play"
+        aria-label={`${t("desktop.notch.resume")} · ${orgName(home)}`}
+        loading={pending === `resume:${home.homeId}`}
+        disabled={pending !== null}
+        onClick={() => void resume(home)}
+      >
+        {t("desktop.notch.resume")}
+      </Button>
+    </div>
   );
-  // One organization: its switch on the Commands row itself. Several: a row of their own each.
-  const only = homes.length === 1 ? homes[0] : undefined;
+  const workspaceTool = (tool: WorkspaceTool, icon: IconName, title: string, about: string) => {
+    const available = tool === "apps" ? homes.filter((home) => home.status?.personalApps !== undefined) : homes;
+    if (tool === "apps" && !available.length) return null;
+    const only = homes.length === 1 ? available[0] : undefined;
+    const id = `tool-${tool}`;
+    const appPaused = (home: Home) => tool === "apps" && home.status?.personalApps === "paused";
+    const pauseLine = (home: Home) =>
+      appPaused(home) && paused(home, screenPaused(home) ? t("desktop.tools.appsAndScreen") : undefined);
+    const toggle = (home: Home) => (
+      <Switch
+        id={only ? id : `${id}-${home.homeId}`}
+        aria-describedby={appPaused(home) ? `paused-${home.homeId} ${id}-hint` : `${id}-hint`}
+        checked={
+          tool === "commands"
+            ? home.access?.tools.commands === true
+            : home.status?.personalApps === "on" || appPaused(home)
+        }
+        disabled={(tool === "commands" && !home.access) || pending !== null}
+        onCheckedChange={(on) => (on ? setAsking({ home, tool }) : void setWorkspaceTool(home, tool, false))}
+      />
+    );
+    return (
+      <PrefRow
+        lead={logo(icon)}
+        htmlFor={id}
+        title={title}
+        hint={hintFor(t, title, about)}
+        end={only && toggle(only)}
+        under={
+          only
+            ? pauseLine(only)
+            : available.map((home) => (
+                <PrefRow
+                  key={home.homeId}
+                  lead={<OrgTile logo={home.logo} />}
+                  htmlFor={`${id}-${home.homeId}`}
+                  title={orgName(home)}
+                  end={toggle(home)}
+                  under={pauseLine(home)}
+                />
+              ))
+        }
+      />
+    );
+  };
 
   return (
     <>
       <PrefHead title={t("desktop.prefs.tools.title")} lead={t("desktop.prefs.tools.lead")} />
       <PrefCard>
         {CLIS.map(cliRow)}
-        <PrefRow
-          lead={logo("code")}
-          htmlFor="tool-commands"
-          title={t("desktop.tools.commandsName")}
-          hint={hintFor(t, t("desktop.tools.commandsName"), t("desktop.tools.commandsAbout"))}
-          end={only && commandsSwitch(only, "tool-commands")}
-          under={
-            !only &&
-            homes.map((h) => (
-              <PrefRow
-                key={h.homeId}
-                lead={<OrgTile logo={h.logo} />}
-                htmlFor={`tool-commands-${h.homeId}`}
-                title={orgName(h)}
-                end={commandsSwitch(h, `tool-commands-${h.homeId}`)}
-              />
-            ))
-          }
-        />
+        {workspaceTool("commands", "code", t("desktop.tools.commandsName"), t("desktop.tools.commandsAbout"))}
         <PrefRow
           lead={logo("globe")}
           htmlFor="tool-browser"
@@ -287,8 +342,10 @@ export function Tools() {
             />
           }
         />
+        {workspaceTool("apps", "grid", t("desktop.tools.appsName"), t("desktop.tools.appsDesc"))}
         {host.platform === "mac" && (
           <>
+            {appsEnabled && <MissingControlGrant permission="accessibility" />}
             <PrefRow
               lead={logo("code")}
               htmlFor="tool-mac-automation"
@@ -309,6 +366,7 @@ export function Tools() {
               htmlFor="tool-mac-desktop"
               title={t("desktop.tools.macDesktopName")}
               hint={hintFor(t, t("desktop.tools.macDesktopName"), t("desktop.tools.macDesktopDesc"))}
+              under={screenOnly.length > 0 && screenOnly.map((home) => paused(home, orgName(home)))}
               end={
                 <Switch
                   id="tool-mac-desktop"
@@ -319,6 +377,8 @@ export function Tools() {
                 />
               }
             />
+            {!appsEnabled && screenEnabled && <MissingControlGrant permission="accessibility" />}
+            {screenEnabled && <MissingControlGrant permission="screen" />}
           </>
         )}
       </PrefCard>
@@ -345,10 +405,12 @@ export function Tools() {
       </PrefCard>
 
       <Dialog
-        open={!!asking}
+        open={!!target}
         onOpenChange={(open) => !open && pending === null && setAsking(null)}
-        title={t("desktop.tools.commandsAsk", { org: asking ? orgName(asking) : "" })}
-        description={t("desktop.tools.commandsReach")}
+        title={t(asking?.tool === "apps" ? "desktop.tools.appsAsk" : "desktop.tools.commandsAsk", {
+          org: target ? orgName(target) : "",
+        })}
+        description={t(asking?.tool === "apps" ? "desktop.tools.appsDesc" : "desktop.tools.commandsReach")}
         closeLabel={t("desktop.common.close")}
         width={440}
       >
@@ -356,7 +418,11 @@ export function Tools() {
           <Button variant="ghost" disabled={pending !== null} onClick={() => setAsking(null)}>
             {t("desktop.common.cancel")}
           </Button>
-          <Button variant="primary" loading={pending !== null} onClick={() => asking && void setCommands(asking, true)}>
+          <Button
+            variant="primary"
+            loading={pending !== null}
+            onClick={() => target && asking && void setWorkspaceTool(target, asking.tool, true)}
+          >
             {t("desktop.tools.commandsTurnOn")}
           </Button>
         </DialogFooter>

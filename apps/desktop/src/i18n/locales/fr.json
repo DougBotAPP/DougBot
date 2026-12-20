@@ -134,6 +134,7 @@
     "pauseHintServer": "Ce qui tourne déjà se termine normalement. Le serveur reste en ligne.",
     "resume": "Relancer les agents",
     "stopUse": "Empêcher {{agent}} d'utiliser cet ordinateur",
+    "stopUnconfirmed": "Impossible de confirmer l’arrêt. Le contrôle est peut-être encore actif.",
     "anAgent": "un agent",
     "computerUse": {
       "title": "{{agent}} utilise cet ordinateur",
@@ -143,7 +144,7 @@
     },
     "apps": {
       "title": "{{agent}} utilise {{app}}",
-      "detail": "Votre souris et votre clavier restent à vous",
+      "detail": "Les actions approuvées peuvent déplacer le pointeur",
       "stop": "Arrêter",
       "stopped": "{{agent}} n'utilise plus vos apps"
     },
@@ -641,6 +642,10 @@
     "browserName": "Navigateur",
     "browserDesc": "Ouvre des sites pour les agents dans leur propre navigateur, sans vos identifiants.",
     "browserLogins": "Les connexions faites par un agent restent sur ce {{device}}, dans son dossier. N'utilisez que des comptes de test ou ceux de l'agent.",
+    "appsName": "Contrôle des applications",
+    "appsDesc": "Les agents autorisés peuvent utiliser les fonctions d’accessibilité pour lire le texte et les commandes de vos applications. Vous approuvez chaque action séparément. Le contrôle des applications doit aussi être activé sur le serveur.",
+    "appsAsk": "Activer le contrôle des applications pour {{org}} ?",
+    "appsAndScreen": "Contrôle des applications et de l’écran",
     "macAutomationName": "Automatisation macOS",
     "macAutomationDesc": "Permet aux agents d’ouvrir des apps, lancer des Raccourcis, lire le presse-papiers et exécuter un AppleScript approuvé.",
     "macDesktopName": "Contrôle de l’écran",

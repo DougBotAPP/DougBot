@@ -14604,6 +14604,58 @@ html:not([data-pointer]) .ac-foldrow__head:focus-visible {
   border-radius: 24%;
 }
 
+.ac-voice-halo {
+  display: inline-grid;
+  position: relative;
+  isolation: isolate;
+  vertical-align: middle;
+  flex: none;
+  width: fit-content;
+  height: fit-content;
+}
+.ac-voice-halo__rays {
+  --voice-power: var(--voice-level);
+  position: absolute;
+  z-index: var(--z-under);
+  inset: -34%;
+  width: 168%;
+  height: 168%;
+  pointer-events: none;
+  stroke: currentColor;
+  background: radial-gradient(
+    closest-side,
+    transparent 55%,
+    color-mix(in srgb, currentColor 14%, transparent) 73%,
+    transparent
+  );
+  color: var(--db-verde-acento, var(--agent));
+  opacity: 0;
+  transition: opacity 120ms ease-out;
+}
+.ac-voice-halo[data-active] > .ac-voice-halo__rays {
+  opacity: calc(0.35 + var(--voice-power) * 0.65);
+}
+.ac-voice-halo__rays > path {
+  stroke-dashoffset: calc(0.98 * (1 - var(--voice-power)));
+  transition: stroke-dashoffset 80ms ease-out;
+}
+.ac-voice-halo__rays > path:nth-child(3n) {
+  transition-duration: 140ms;
+}
+.ac-voice-halo__rays > path:nth-child(4n) {
+  stroke: color-mix(in srgb, currentColor 64%, var(--ink));
+  transition-duration: 200ms;
+}
+@media (prefers-reduced-motion: reduce) {
+  .ac-voice-halo__rays {
+    --voice-power: 0.2;
+    transition: none;
+  }
+  .ac-voice-halo__rays > path {
+    transition: none;
+  }
+}
+
 /* ── SlideToApprove: high-risk slide-to-confirm track (zero idle cost, full keyboard support) ── */
 .ac-slide {
   --slide-h: var(--control-h-sm);

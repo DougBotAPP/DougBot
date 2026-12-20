@@ -1,5 +1,5 @@
-import { type KeyboardEvent, type MouseEvent, type PointerEvent, useLayoutEffect, useRef } from "react";
-import type { ScreenHitRect } from "../host/types";
+import { type KeyboardEvent, type MouseEvent, type PointerEvent, useCallback, useLayoutEffect, useRef } from "react";
+import type { Host, ScreenHitRect } from "../host/types";
 import { mix, prefersReducedMotion, springKeyframes } from "../notch/spring-motion";
 import { inView, type Pin, type Point, placePanel, type Size } from "./selection";
 
@@ -57,11 +57,41 @@ export function dismiss(root: HTMLElement | null, close: () => void) {
 type Placement = { point: Point; size: Size; above: boolean };
 type Drag = { origin: Point; start: Point; pointerId: number };
 
-export function usePanelMotion(pointing: boolean, pins: Pin[]) {
+const voiceRows = ".pt-live > *, .pt-foot > :not(.pt-live)";
+
+function voiceZones(panel: HTMLElement, point: Point) {
+  const rows = panel.querySelectorAll<HTMLElement>(voiceRows);
+  const zones: ScreenHitRect[] = [];
+  for (const row of rows) {
+    if (!row.offsetWidth || !row.offsetHeight) continue;
+    if (row.offsetParent !== panel) return undefined;
+    zones.push({ x: point.x + row.offsetLeft, y: point.y + row.offsetTop, ...dimensions(row) });
+  }
+  return zones;
+}
+
+export function usePanelMotion(pointing: boolean, pins: Pin[], passThrough?: Host["pointerPanel"], sidebar = false) {
   const panel = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const placement = useRef<Placement | null>(null);
+  const floating = useRef<Placement | null>(null);
+  const livePosition = useRef<Point | undefined>(undefined);
   const anchors = useRef<ScreenHitRect[]>([]);
+  const clipped = sidebar && pins.length === 0;
+  const publish = useCallback(() => {
+    const position = placement.current;
+    if (!passThrough || !position) return;
+    const node = panel.current;
+    const voice = node?.hasAttribute("data-live");
+    void passThrough(
+      drag.current || node?.querySelector('.pt-agents [aria-expanded="true"]')
+        ? null
+        : { ...position.point, ...position.size },
+      voice,
+      node && voice && !drag.current ? voiceZones(node, position.point) : undefined,
+      clipped || (sidebar && node?.hasAttribute("data-wayland")),
+    ).catch(() => {});
+  }, [passThrough, clipped, sidebar]);
   useLayoutEffect(() => {
     if (pointing || !placement.current) anchors.current = pins.map((pin) => pin.hit.rect);
   }, [pins, pointing]);
@@ -71,7 +101,9 @@ export function usePanelMotion(pointing: boolean, pins: Pin[]) {
     const old = placement.current;
     if (!node || !old) return;
     old.point = inView(point, old.size, viewport());
+    if (node.hasAttribute("data-live")) livePosition.current = old.point;
     node.style.transform = translate(old.point);
+    if (!drag.current) publish();
   };
 
   const cancelMove = () => {
@@ -84,22 +116,50 @@ export function usePanelMotion(pointing: boolean, pins: Pin[]) {
 
   useLayoutEffect(() => {
     const node = panel.current;
-    if (pointing || !node) return;
+    if (pointing || !node) {
+      floating.current = null;
+      return;
+    }
     const layers = new Map<HTMLElement, { top: number; height: number }>();
     const layout = () => {
       const size = dimensions(node);
       const bounds = viewport();
-      const old = placement.current;
-      const point = old
-        ? inView({ x: old.point.x, y: old.point.y + (old.above ? old.size.height - size.height : 0) }, size, bounds)
-        : placePanel(anchors.current, size, bounds);
+      if (sidebar) {
+        node.removeAttribute("data-above");
+        const point = { x: bounds.width - size.width - 12, y: 12 };
+        node.style.transform = translate(point);
+        placement.current = { point, size, above: false };
+        publish();
+        return;
+      }
+      const old = placement.current ?? floating.current;
+      floating.current = null;
+      const live = node.hasAttribute("data-live");
+      if (!live) livePosition.current = undefined;
+      const point =
+        old && !live
+          ? inView(
+              {
+                x: old.point.x + (old.size.width - size.width) / 2,
+                y: old.point.y + (old.above ? old.size.height - size.height : 0),
+              },
+              size,
+              bounds,
+            )
+          : placePanel(
+              anchors.current,
+              size,
+              bounds,
+              live ? (livePosition.current ?? { x: (bounds.width - size.width) / 2, y: 16 }) : undefined,
+            );
       const target = anchors.current.at(-1);
-      const above = old?.above ?? (!!target && point.y + size.height <= target.y);
+      const above = !live && (old?.above ?? (!!target && point.y + size.height <= target.y));
       node.toggleAttribute("data-above", above);
       node.style.transform = translate(point);
       placement.current = { point, size, above };
+      publish();
       const glass = node.querySelector<HTMLElement>(".pt-glass");
-      const heightChanged = old && old.size.height !== size.height && size.height > 0;
+      const heightChanged = !live && old && old.size.height !== size.height && size.height > 0;
       const delta = old ? old.point.y - point.y : 0;
       if (heightChanged && glass) {
         const transform = new DOMMatrixReadOnly(getComputedStyle(glass).transform);
@@ -139,23 +199,56 @@ export function usePanelMotion(pointing: boolean, pins: Pin[]) {
     layout();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(layout);
     observer?.observe(node);
+    const observedRows = new Set<HTMLElement>();
+    const refreshRows = () => {
+      if (!observer) return;
+      const current = new Set(node.hasAttribute("data-live") ? node.querySelectorAll<HTMLElement>(voiceRows) : []);
+      for (const row of observedRows) {
+        if (current.has(row)) continue;
+        observer.unobserve(row);
+        observedRows.delete(row);
+      }
+      for (const row of current) {
+        if (observedRows.has(row)) continue;
+        observer.observe(row);
+        observedRows.add(row);
+      }
+    };
+    refreshRows();
+    const changes =
+      observer && typeof MutationObserver !== "undefined"
+        ? new MutationObserver((records) => {
+            refreshRows();
+            if (records.some((record) => record.attributeName === "aria-expanded")) publish();
+          })
+        : null;
+    changes?.observe(node, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["data-live", "aria-expanded"],
+    });
     window.addEventListener("resize", layout);
     const abort = () => {
       if (placement.current && drag.current) {
         placement.current.point = drag.current.origin;
         node.style.transform = translate(drag.current.origin);
         drag.current = null;
+        publish();
       }
     };
     window.addEventListener("blur", abort);
     return () => {
+      changes?.disconnect();
       observer?.disconnect();
       window.removeEventListener("resize", layout);
       window.removeEventListener("blur", abort);
       drag.current = null;
+      if (!sidebar && !node.hasAttribute("data-live")) floating.current = placement.current;
       placement.current = null;
+      if (passThrough) void passThrough(null).catch(() => {});
     };
-  }, [pointing]);
+  }, [pointing, passThrough, publish, sidebar]);
 
   const grip = {
     onPointerDown(event: PointerEvent<HTMLButtonElement>) {
@@ -166,6 +259,7 @@ export function usePanelMotion(pointing: boolean, pins: Pin[]) {
         origin: placement.current.point,
         pointerId: event.pointerId,
       };
+      publish();
     },
     onPointerMove(event: PointerEvent<HTMLButtonElement>) {
       const active = drag.current;
@@ -177,6 +271,7 @@ export function usePanelMotion(pointing: boolean, pins: Pin[]) {
     },
     onLostPointerCapture() {
       drag.current = null;
+      publish();
     },
     onPointerCancel: cancelMove,
     onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {

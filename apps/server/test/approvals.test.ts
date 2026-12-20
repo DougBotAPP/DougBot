@@ -22,9 +22,11 @@ const github: ToolSource = {
 };
 
 let t: TestServer;
+const pointEvents: string[] = [];
 beforeEach(async () => {
   merged.length = 0;
   t = await createTestServer({
+    workers: () => pointEvents.push("wake"),
     toolSources: [github],
     reply: (req) => {
       const last = JSON.stringify(req.messages.at(-1)?.content);
@@ -266,4 +268,110 @@ test("approvals API: the right hand approves for me, within what I set (ADR 0139
   expect(await set.json()).toMatchObject({ enabled: true, newAgents: false, guidance: "Nada duplicado." });
   const undo = `/api/app/organizations/${orgId}/right-hand-decisions/${crypto.randomUUID()}/undo`;
   expect((await ana(undo, { json: {} })).status).toBe(404);
+});
+
+test("the pointer approves exactly the personal point displayed, with its version checked under lock", async () => {
+  const owner = browser(t);
+  await signUp(owner, "pointer@example.com");
+  const ownerId = ((await (await owner("/api/app/me")).json()) as { user: { id: string } }).user.id;
+  const { orgId, channelId, agentId } = await seedOrg(owner);
+  const id = crypto.randomUUID();
+  const messageId = crypto.randomUUID();
+  const start = Date.now() - 1000;
+  await t.db.insert(schema.messages).values(
+    Array.from({ length: 60 }, (_, i) => ({
+      orgId,
+      channelId,
+      authorType: "agent" as const,
+      authorAgentId: agentId,
+      body: "Previous message ".repeat(50),
+      createdAt: new Date(start + i),
+    })),
+  );
+  await t.db.insert(schema.messages).values({
+    id: messageId,
+    createdAt: new Date(start + 60),
+    orgId,
+    channelId,
+    authorType: "agent",
+    authorAgentId: agentId,
+    body: "Point",
+    meta: { approvalId: id },
+  });
+  const createdAt = new Date();
+  const params = { do: "point", ref: "@snapshot:e10", personalMachineId: crypto.randomUUID() };
+  const title = 'Move your mouse without clicking: Laptop · Editor · button "Apply"';
+  await t.db.insert(schema.approvals).values({
+    id,
+    orgId,
+    channelId,
+    agentId,
+    ownerUserId: ownerId,
+    messageId,
+    createdAt,
+    threadRootId: crypto.randomUUID(),
+    toolUseId: "point",
+    tool: "apps_act",
+    scope: "desktop:use",
+    actionHash: "hash",
+    title,
+    params,
+    expiresAt: new Date(Date.now() + 300000),
+    approvers: {
+      required: true,
+      personal: true,
+      userIds: [ownerId],
+      label: "Owner",
+      requestedBy: ownerId,
+      requesterDecides: true,
+    },
+  });
+  const url = `/api/app/organizations/${orgId}/approvals/${id}`;
+  const version = async () => ((await (await owner(url)).json()) as { pointVersion?: string }).pointVersion;
+  const pointVersion = await version();
+  expect(pointVersion).toMatch(/^[a-f0-9]{64}$/);
+  const path = `/api/app/organizations/${orgId}/channels/${channelId}/messages?include=approvals`;
+  const page = async (offset?: number) => {
+    const response = await owner(
+      offset === undefined ? path : `${path}&approvalSince=${new Date(start + offset).toISOString()}`,
+    );
+    return (await response.json()) as { messages: { id: string }[] };
+  };
+  const full = await page(0);
+  expect(full.messages).toHaveLength(50);
+  expect(full.messages.at(-1)?.id).toBe(messageId);
+  expect(await page(60)).toMatchObject({ messages: [{ id: messageId }], cards: { approvals: [{ id, pointVersion }] } });
+  expect(await page(61)).toMatchObject({ messages: [], cards: { approvals: [] } });
+  expect((await page()).messages).toHaveLength(50);
+  expect((await owner(`${path}&approvalSince=invalid`)).status).toBe(400);
+  pointEvents.length = 0;
+  const publish = t.adapters.pubsub.publish.bind(t.adapters.pubsub);
+  t.adapters.pubsub.publish = async (topic, event) => {
+    if (event.type === "approval.decided" && !pointEvents.includes("published")) pointEvents.push("published");
+    return publish(topic, event);
+  };
+  const submit = (json: Record<string, unknown> = { pointVersion }) => owner(`${url}/approve-point`, { json });
+  expect((await submit({})).status).toBe(400);
+  expect((await submit({ pointVersion, always: true })).status).toBe(400);
+  const change = async (patch: Partial<typeof schema.approvals.$inferInsert>) => {
+    await t.db.update(schema.approvals).set(patch).where(eq(schema.approvals.id, id));
+  };
+  for (const patch of [
+    { params: { ...params, ref: "@snapshot:e11" } },
+    { params: { ...params, personalMachineId: crypto.randomUUID() } },
+    { params: { ...params, do: "click" } },
+    { title: title.replace("Apply", "Cancel") },
+  ]) {
+    await change(patch);
+    expect((await submit()).status).toBe(409);
+    await change({ title, params });
+  }
+  await change({ createdAt: new Date(Date.now() - 121000) });
+  expect((await submit({ pointVersion: await version() })).status).toBe(409);
+  await change({ createdAt });
+  expect(pointEvents).toEqual([]);
+  expect((await submit()).status).toBe(200);
+  expect((await submit()).status).toBe(409);
+  expect(await version()).toBeUndefined();
+  expect(pointEvents).toEqual(["wake", "published"]);
 });

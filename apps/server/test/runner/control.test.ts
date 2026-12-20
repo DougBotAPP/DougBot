@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, rmdirSync, writeFileSync } from "node:fs";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { COMPUTER_USE_STOPPED, MACHINE_PROTOCOL_VERSION, type ServerFrame } from "@dougbot/adapters/machine-protocol";
@@ -9,6 +9,7 @@ import type { Dial, Socket, SocketHandlers } from "../../runner/connection";
 import { EXIT_LOCKED, type RunControlOptions, runControl } from "../../runner/control";
 import { DEFAULT_LIMITS, RunnerDaemon } from "../../runner/daemon";
 import { RUNNER_VERSION } from "../../runner/errors";
+import { MacDesktopManager } from "../../runner/mac-desktop";
 import { ORG_LOGO_MAX_BYTES, orgLogoPath } from "../../runner/org-logo";
 import type { FetchFn } from "../../runner/pairing";
 import { askStandby, standbyAcked } from "../../runner/standby";
@@ -741,6 +742,142 @@ test("apps.stop on control refuses that agent's app commands", async () => {
   const c = control(home);
   await c.connect();
   expect(await c.data({ type: "apps.stop", agentId: AGENT.id })).toEqual({ stopped: true });
+});
+
+test("retry saves an interrupted app pause after the first disk write fails, even with no active operation", async () => {
+  const { home } = pairedHome({ personalApps: "on" });
+  const local = control(home);
+  await local.connect();
+  const blocked = `${configPath(home)}.${process.pid}.tmp`;
+  mkdirSync(blocked);
+  expect((await local.request({ type: "desktop.stop" })).ok).toBe(false);
+  expect(await local.data({ type: "status" })).toMatchObject({ personalApps: "paused" });
+  expect(readStoredConfig(home)?.personalApps).toBe("on");
+  rmdirSync(blocked);
+  expect(await local.data({ type: "desktop.stop" })).toEqual({ stopped: true });
+  expect(readStoredConfig(home)?.personalApps).toBe("paused");
+  expect(await local.data({ type: "desktop.stop" })).toEqual({ stopped: true });
+});
+
+test("personal apps require local opt-in, survive a restart paused and forget consent on unpair", async () => {
+  const { home } = pairedHome();
+  const local = control(home);
+  const socket = await local.connect();
+  expect(socket.of("hello")[0]).toMatchObject({ apps: { available: false, code: "apps_disabled" } });
+  expect(await local.data({ type: "status" })).toMatchObject({ personalApps: "off" });
+  socket.frame({ type: "request", id: "apps-off", op: "apps.run", agent: AGENT, command: "list-apps", args: [] });
+  await waitFor(() => socket.sent.some((frame) => frame.id === "apps-off"));
+  expect(socket.sent.find((frame) => frame.id === "apps-off")).toMatchObject({
+    ok: false,
+    error: { code: "not_allowed" },
+  });
+  expect((await local.request({ type: "apps.configure", on: "true" })).ok).toBe(false);
+  expect(await local.data({ type: "apps.configure", on: true })).toEqual({ on: true });
+  expect(readStoredConfig(home)?.personalApps).toBe("on");
+  expect(socket.of("personalControl.changed").at(-1)).toMatchObject({
+    apps: { available: expect.any(Boolean) },
+    desktopUse: { available: expect.any(Boolean) },
+  });
+  expect(await local.data({ type: "desktop.stop" })).toEqual({ stopped: true });
+  expect(socket.of("personalControl.changed").at(-1)).toMatchObject({
+    apps: { available: false, code: "apps_paused" },
+  });
+  expect(local.sockets).toHaveLength(1);
+  expect(socket.closed).toBe(false);
+  expect(readStoredConfig(home)?.personalApps).toBe("paused");
+  local.input.end();
+  await local.done;
+  const restarted = control(home);
+  const secondSocket = await restarted.connect();
+  expect(secondSocket.of("hello")[0]).toMatchObject({ apps: { available: false, code: "apps_paused" } });
+  await restarted.data({ type: "resume" });
+  expect((await restarted.request({ type: "apps.configure", on: true })).ok).toBe(false);
+  expect(await restarted.data({ type: "status" })).toMatchObject({ personalApps: "paused" });
+  secondSocket.frame({
+    type: "request",
+    id: "apps-paused",
+    op: "apps.run",
+    agent: AGENT,
+    command: "list-apps",
+    args: [],
+  });
+  await waitFor(() => secondSocket.sent.some((frame) => frame.id === "apps-paused"));
+  expect(secondSocket.sent.find((frame) => frame.id === "apps-paused")).toMatchObject({
+    ok: false,
+    error: { code: "not_allowed" },
+  });
+  expect(await restarted.data({ type: "desktop.resume" })).toEqual({ resumed: true });
+  expect(secondSocket.of("personalControl.changed").at(-1)?.apps).not.toMatchObject({ code: "apps_paused" });
+  expect(restarted.sockets).toHaveLength(1);
+  expect(await restarted.data({ type: "status" })).toMatchObject({ personalApps: "on" });
+  await restarted.data({ type: "apps.configure", on: false });
+  expect(await restarted.data({ type: "desktop.resume" })).toEqual({ resumed: false });
+  expect(readStoredConfig(home)?.personalApps).toBeUndefined();
+  await restarted.data({ type: "apps.configure", on: true });
+  await restarted.data({ type: "unpair" });
+  expect(readStoredConfig(home)?.personalApps).toBeUndefined();
+});
+
+test("the embedded server's own loopback home can opt in, never a remote or disguised host", async () => {
+  for (const server of ["http://127.0.0.1:4317", "https://agentes.test", "http://127.0.0.1:4317@bad.test"]) {
+    const { home } = pairedHome({ managedBy: "host", server });
+    const local = control(home);
+    await local.connect();
+    const embedded = server === "http://127.0.0.1:4317";
+    expect((await local.request({ type: "apps.configure", on: true })).ok).toBe(embedded);
+    expect(readStoredConfig(home)?.personalApps).toBe(embedded ? "on" : undefined);
+    local.input.end();
+    await local.done;
+  }
+});
+
+test("a runner not owned by the desktop app never accepts the local opt-in", async () => {
+  const { home } = pairedHome({ managedBy: undefined });
+  const local = control(home);
+  await local.connect();
+  expect((await local.request({ type: "apps.configure", on: true })).ok).toBe(false);
+  expect(readStoredConfig(home)?.personalApps).toBeUndefined();
+});
+
+test("only local desktop.resume with screen access releases a Mac stop", async () => {
+  const { home } = pairedHome({ managedBy: "host", server: "http://127.0.0.1:4317" });
+  const size = { width: 900, height: 640 };
+  const manager = new MacDesktopManager({
+    home,
+    platform: "darwin",
+    helper: {
+      check: async () => ({ accessibility: true, screen: true, screenSize: size }),
+      idleSeconds: async () => 99,
+      look: async () => ({ app: "Notes", title: "Memo", screen: size, nodes: [] }),
+      act: async () => {},
+      capture: async () => {
+        throw new Error("no capture expected");
+      },
+      apps: async () => [],
+      close() {},
+    },
+  });
+  const local = control(home, { macDesktop: manager });
+  const socket = await local.connect();
+  expect(socket.of("hello")[0]?.desktopUse).not.toMatchObject({ code: "personal_desktop_opted_in" });
+  await manager.look(AGENT);
+  expect(await local.data({ type: "desktop.stop" })).toEqual({ stopped: true });
+  expect(socket.of("personalControl.changed").at(-1)).toMatchObject({ desktopUse: { available: false } });
+  await local.data({ type: "resume" });
+  expect(await local.data({ type: "status" })).toMatchObject({ macDesktopPaused: true, macDesktop: null });
+  expect(await local.data({ type: "desktop.resume" })).toEqual({ resumed: false });
+  await local.data({ type: "tools.set", tool: "desktop", on: true });
+  expect(manager.paused).toBe(true);
+  expect(await local.data({ type: "desktop.resume" })).toEqual({ resumed: true });
+  expect(socket.of("personalControl.changed").at(-1)).toMatchObject({
+    desktopUse: { available: true, code: "personal_desktop_opted_in" },
+    apps: { available: false, code: "apps_disabled" },
+  });
+  expect(local.sockets).toHaveLength(1);
+  expect(await local.data({ type: "status" })).toMatchObject({ macDesktopPaused: false, macDesktop: null });
+  expect(await local.data({ type: "desktop.resume" })).toEqual({ resumed: false });
+  expect(await local.data({ type: "desktop.stop" })).toEqual({ stopped: true });
+  expect(manager.paused).toBe(true);
 });
 
 test("computerUse.stop from the tray refuses only that agent's screen and browser, and nothing is killed", async () => {

@@ -5,13 +5,15 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { provideApi } from "../../electron/main/api";
 import { appConfigDir, configurePaths } from "../../electron/main/paths";
-import { PointerShortcuts } from "../../electron/main/pointer-shortcuts";
+import { PointerShortcuts, pointKey } from "../../electron/main/pointer-shortcuts";
 import { registerPage, resetPages } from "../../electron/main/windows";
 import { CHANNELS } from "../../electron/shared/commands";
 import {
   pointShortcutFromKey,
+  SHORTCUT_AUTO,
   SHORTCUT_POINT,
   SHORTCUT_QUICK,
+  SHORTCUT_STOP,
   validPointShortcut,
 } from "../../electron/shared/pointer-shortcut";
 
@@ -35,6 +37,9 @@ test("the Option symbol is not the physical letter, and shifted digits still use
     "Alt",
     "Shift+R",
     "Shift+Space",
+    "Control+Alt+Shift+Space",
+    "Alt+Shift+Super+Space",
+    SHORTCUT_STOP,
     "+F8",
     "F25",
     "Alt+Alt+R",
@@ -51,6 +56,24 @@ test("the Option symbol is not the physical letter, and shifted digits still use
 });
 
 describe("pointing shortcuts on this computer", () => {
+  test("recording a new pointing key cannot take over emergency stop", () => {
+    let stops = 0;
+    shortcuts.uninstall();
+    shortcuts = new PointerShortcuts(
+      (mode) => activated.push(mode),
+      () => stops++,
+    );
+    shortcuts.install();
+    expect(shortcuts.preview("Alt+R")).toBe(true);
+    callbacks.get(SHORTCUT_STOP)?.();
+    expect(stops).toBe(1);
+    expect(events).toHaveLength(0);
+    shortcuts.save(true, "Alt+R");
+    callbacks.get(SHORTCUT_STOP)?.();
+    expect(stops).toBe(2);
+    expect(activated).toHaveLength(0);
+  });
+
   let home: string;
   let shortcuts: PointerShortcuts;
   let prefs: EventEmitter;
@@ -107,27 +130,34 @@ describe("pointing shortcuts on this computer", () => {
     expect(events).toEqual(
       [SHORTCUT_POINT, "Alt+R"].map((payload) => [CHANNELS.event, { event: "pointer://shortcut", payload }]),
     );
-    expect(shortcuts.save(true, "Alt+R")).toEqual({ on: true, accelerator: "Alt+R", registered: true });
+    expect(shortcuts.save(true, "Alt+R")).toEqual({
+      on: true,
+      accelerator: "Alt+R",
+      registered: true,
+      autoRegistered: true,
+      stopRegistered: false,
+    });
     expect(ignored).toEqual([true, false]);
-    expect([...callbacks.keys()]).toEqual([SHORTCUT_QUICK, "Alt+R"]);
+    expect([...callbacks.keys()]).toEqual([SHORTCUT_QUICK, SHORTCUT_AUTO, "Alt+R"]);
     callbacks.get("Alt+R")?.();
     callbacks.get(SHORTCUT_QUICK)?.();
-    expect(activated).toEqual(["pointing", "quick"]);
+    callbacks.get(SHORTCUT_AUTO)?.();
+    expect(activated).toEqual(["pointing", "quick", "automatic"]);
     shortcuts.uninstall();
     shortcuts = new PointerShortcuts(() => {});
     shortcuts.load();
     shortcuts.install();
-    expect([...callbacks.keys()]).toEqual([SHORTCUT_QUICK, "Alt+R"]);
+    expect([...callbacks.keys()]).toEqual([SHORTCUT_QUICK, SHORTCUT_AUTO, "Alt+R"]);
     shortcuts.save(false);
     shortcuts = new PointerShortcuts(() => {});
     shortcuts.load();
     shortcuts.install();
     expect(callbacks.size).toBe(0);
-    expect(shortcuts.settings).toEqual({ on: false, accelerator: "Alt+R", registered: false });
+    expect(shortcuts.settings).toEqual({ on: false, accelerator: "Alt+R", registered: false, stopRegistered: false });
     shortcuts.save(true);
     expect(callbacks.has("Alt+R")).toBe(true);
-    shortcuts.save(true, SHORTCUT_POINT);
-    expect([...callbacks.keys()]).toEqual([SHORTCUT_QUICK, SHORTCUT_POINT]);
+    shortcuts.save(true, pointKey);
+    expect([...callbacks.keys()]).toEqual([...new Set([SHORTCUT_QUICK, SHORTCUT_AUTO, pointKey, SHORTCUT_POINT])]);
   });
 
   test("cancel, blur, reload, crash and close leave no temporary binding or listener", () => {
@@ -138,15 +168,64 @@ describe("pointing shortcuts on this computer", () => {
       () => contents.emit("render-process-gone"),
       () => prefs.emit("closed"),
     ]) {
-      shortcuts.preview("F8");
+      shortcuts.preview("F9");
       shortcuts.preview("Alt+R");
-      expect(callbacks.has("F8")).toBe(false);
+      expect(callbacks.has("F9")).toBe(false);
       end();
       expect(shortcuts.editing).toBe(false);
       expect(prefs.listenerCount("blur")).toBe(0);
       expect(contents.listenerCount("render-process-gone")).toBe(0);
-      expect([...callbacks.keys()]).toEqual([SHORTCUT_QUICK, SHORTCUT_POINT]);
+      expect([...callbacks.keys()]).toEqual([...new Set([SHORTCUT_QUICK, SHORTCUT_AUTO, pointKey, SHORTCUT_POINT])]);
     }
+  });
+
+  test("emergency stop stays registered while pointing is off, including on restart", () => {
+    let stops = 0;
+    const make = () =>
+      new PointerShortcuts(
+        (mode) => activated.push(mode),
+        () => stops++,
+      );
+    shortcuts.uninstall();
+    shortcuts = make();
+    shortcuts.install();
+    expect(shortcuts.save(false).stopRegistered).toBe(true);
+    expect([...callbacks.keys()]).toEqual([SHORTCUT_STOP]);
+    callbacks.get(SHORTCUT_STOP)?.();
+    shortcuts.uninstall();
+    expect(callbacks.size).toBe(0);
+    shortcuts = make();
+    shortcuts.load();
+    shortcuts.install();
+    expect([...callbacks.keys()]).toEqual([SHORTCUT_STOP]);
+    callbacks.get(SHORTCUT_STOP)?.();
+    expect(stops).toBe(2);
+    expect(activated).toHaveLength(0);
+  });
+
+  test("a previously customized pointing key never starts a voice session", () => {
+    shortcuts.save(true, SHORTCUT_AUTO);
+    callbacks.get(SHORTCUT_AUTO)?.();
+    expect(activated).toEqual(["pointing"]);
+    shortcuts.save(true, pointKey);
+    callbacks.get(pointKey)?.();
+    callbacks.get(SHORTCUT_AUTO)?.();
+    expect(activated).toEqual(["pointing", "pointing", "automatic"]);
+  });
+
+  test("a busy emergency key is never claimed or released by the app", () => {
+    shortcuts.uninstall();
+    const otherOwner = () => {};
+    callbacks.set(SHORTCUT_STOP, otherOwner);
+    shortcuts = new PointerShortcuts(
+      () => {},
+      () => {},
+    );
+    shortcuts.install();
+    expect(shortcuts.settings.stopRegistered).toBe(false);
+    expect(shortcuts.save(false).stopRegistered).toBe(false);
+    shortcuts.uninstall();
+    expect(callbacks.get(SHORTCUT_STOP)).toBe(otherOwner);
   });
 
   test("reserved, occupied or unwritable changes never take down the current shortcut", () => {
@@ -157,8 +236,8 @@ describe("pointing shortcuts on this computer", () => {
     mkdirSync(appConfigDir(), { recursive: true });
     mkdirSync(join(appConfigDir(), "pointer-shortcuts.json"));
     expect(() => shortcuts.save(true, "F8")).toThrow("shortcut_save_failed");
-    expect([...callbacks.keys()]).toEqual([SHORTCUT_QUICK, SHORTCUT_POINT]);
-    expect(shortcuts.settings.accelerator).toBe(SHORTCUT_POINT);
+    expect([...callbacks.keys()]).toEqual([...new Set([SHORTCUT_QUICK, SHORTCUT_AUTO, pointKey, SHORTCUT_POINT])]);
+    expect(shortcuts.settings.accelerator).toBe(pointKey);
   });
 
   test("a saved key taken at startup can be replaced, and corrupted preferences use defaults", () => {

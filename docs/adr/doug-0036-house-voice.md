@@ -98,3 +98,9 @@ own or the owner's OpenAI speech key). Before, a server that gained `EMPIRIO_API
 choice onto the house voice, paid in credits, including those that had brought a key and paid nothing; with an empty
 wallet their calls stopped. A key of one's own comes before the wallet (docs/adr/doug-0135-doug-wallet.md §1).
 Picking the house voice still works with a key (`liveVoiceEngineOf`).
+
+## Addendum 2026-12-15 — Qwen Audio 3.1 Realtime Flash by default
+
+This replaces the December 6 default. Where the house voice is available, a workspace with no explicit voice
+selection uses Qwen and pays from its wallet, even with a saved GPT-Live key. An empty wallet or a reached limit
+blocks that call. Selecting GPT-Live still uses the workspace's own key first. Explicit voice selections are preserved.

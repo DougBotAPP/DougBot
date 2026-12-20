@@ -854,3 +854,66 @@
   color: var(--faint);
   font-size: inherit;
 }
+
+/* The stage stays in its own cell, including while full screen. Grow into unused space first. */
+.ac-dialog.cmp-dialog.has-chat {
+  --cmp-chat-width: clamp(304px, 30vw, 424px);
+  display: grid;
+  grid-template: auto auto minmax(0, 1fr) / minmax(0, 1fr) var(--cmp-chat-width);
+}
+.cmp-dialog.has-chat > :is(.ac-dialog__head, .ac-sky-strip) {
+  grid-column: 1 / -1;
+}
+@media (min-width: 721px) {
+  .ac-dialog.cmp-dialog.has-chat:not(.is-full) {
+    width: min(96vw, var(--cmp-screen) + 40px + var(--cmp-chat-width));
+  }
+}
+.cmp-dialog .cmp-chat-toggle[aria-expanded="true"] {
+  color: var(--ink);
+}
+.cmp-chat {
+  display: flex;
+  flex-direction: column;
+  min-height: 0;
+  min-width: 0;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  margin: var(--dialog-pad);
+  margin-inline-start: 0;
+  border-radius: var(--radius-section);
+  background: var(--sunken);
+  overflow: auto;
+  overflow-wrap: anywhere;
+}
+.cmp-chat__log {
+  flex: 1;
+  overflow: auto;
+  overscroll-behavior: contain;
+  color: var(--muted);
+}
+.cmp-chat__row {
+  color: var(--ink);
+  font-size: 14px;
+}
+.cmp-chat__row + .cmp-chat__row {
+  margin-top: var(--space-3);
+}
+.cmp-chat__row[data-mine] {
+  margin-inline-start: auto;
+  width: fit-content;
+  max-width: 90%;
+  background: var(--raised);
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--radius-md);
+}
+@media (max-width: 720px) {
+  .ac-dialog.cmp-dialog.has-chat {
+    grid-template: auto auto minmax(0, 1fr) minmax(0, 1fr) / minmax(0, 1fr);
+  }
+  .cmp-chat {
+    margin: 0 var(--dialog-pad) var(--dialog-pad);
+    padding: var(--space-2);
+    gap: var(--space-2);
+  }
+}

@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="pt-BR">
+<meta charset="utf-8">
+<meta http-equiv="Content-Security-Policy" content="default-src 'none'; script-src 'unsafe-inline'; style-src 'unsafe-inline'; form-action 'none'; base-uri 'none'">
+<title>Central de trabalho</title>
+<style>
+  body { margin: 60px auto; width: 640px; font: 18px system-ui; color: #14203b }
+  button, input, select { font: inherit; margin: 8px; padding: 8px }
+  label, output { display: block; margin-top: 16px }
+  output { font-weight: bold; color: #086450 }
+</style>
+<main>
+  <section id="filter" hidden>
+    <h1>Fila de atendimento</h1>
+    <button>Todos</button><button>Urgentes</button><button>Arquivados</button>
+    <ul></ul>
+  </section>
+  <section id="settings" hidden>
+    <h1>Preferências de alertas</h1>
+    <form>
+      <label>Nome de exibição <input id="display" value="Ana"></label>
+      <label>Frequência <select id="frequency"><option>Diária</option><option>Semanal</option><option>Mensal</option></select></label>
+      <label><input id="email" type="checkbox" checked> E-mail</label>
+      <label><input id="push" type="checkbox"> Celular</label>
+      <button type="submit">Salvar</button><button type="reset">Restaurar</button>
+    </form>
+  </section>
+  <section id="ticket" hidden>
+    <h1>Distribuição de chamados</h1>
+    <button>Abrir T-172</button><button>Abrir T-127</button><button>Abrir T-217</button>
+    <form hidden>
+      <h2></h2>
+      <label>Responsável <select id="owner"><option>Caio</option><option>Lia</option><option>Ivo</option></select></label>
+      <button type="submit">Confirmar atribuição</button>
+    </form>
+  </section>
+  <output></output>
+</main>
+<script>
+  const field = (selector) => document.querySelector(selector);
+  const show = (text) => { field('output').textContent = text; };
+  const tickets = [['T-172', 'Urgentes'], ['T-127', 'Arquivados'], ['T-217', 'Urgentes']];
+  function filterBy(group) {
+    const list = field('#filter ul');
+    list.replaceChildren();
+    for (const [ticket, category] of tickets) {
+      if (group !== 'Todos' && group !== category) continue;
+      const item = document.createElement('li');
+      item.textContent = ticket;
+      list.append(item);
+    }
+    show(`${group}: ${list.innerText.trim().split('\n').join(', ')}`);
+  }
+  for (const button of document.querySelectorAll('#filter button')) {
+    button.onclick = () => filterBy(button.textContent);
+  }
+  field('#settings form').onsubmit = (event) => {
+    event.preventDefault();
+    const active = ['#email', '#push'].filter((id) => field(id).checked).map((id) => field(id).parentNode.innerText.trim());
+    show(`Salvo: ${field('#display').value} | ${field('#frequency').value} | ${active.join(', ')}`);
+  };
+  const assignment = field('#ticket form');
+  for (const button of document.querySelectorAll('#ticket > button')) {
+    button.onclick = () => {
+      assignment.hidden = false;
+      assignment.reset();
+      field('h2').textContent = button.textContent.split(' ')[1];
+    };
+  }
+  assignment.onsubmit = (event) => {
+    event.preventDefault();
+    show(`Atribuído: ${field('h2').textContent} → ${field('#owner').value}`);
+    assignment.hidden = true;
+  };
+</script>
+</html>

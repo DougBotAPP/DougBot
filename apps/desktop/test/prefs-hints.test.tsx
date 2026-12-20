@@ -33,7 +33,7 @@ async function pane(
   scenario: Scenario,
   view: ReactNode,
   ready: (el: HTMLElement) => unknown,
-  check: (el: HTMLElement, host: FakeHost, opened: string[]) => Promise<void> | void,
+  check: (el: HTMLElement, host: FakeHost, opened: string[], store: DesktopStore) => Promise<void> | void,
   options: { someCommands?: boolean; here?: HereOptions; host?: (host: FakeHost) => void } = {},
 ) {
   const host = createFakeHost("prefs", scenario, { someCommands: options.someCommands, here: options.here });
@@ -57,7 +57,7 @@ async function pane(
       ),
     );
     await until(() => ready(el));
-    await check(el, host, opened);
+    await check(el, host, opened, store);
   } finally {
     await act(async () => root.unmount());
     el.remove();
@@ -110,6 +110,22 @@ describe("Preferences: shortcut for pointing at the screen", () => {
     }
   };
 
+  test("a shortcut owned by another app is not advertised as emergency stop", () =>
+    pane(
+      "selfhost",
+      <PointerShortcutRow />,
+      ready,
+      async (root) => {
+        expect(root.textContent).not.toContain("Cmd + Option + Shift + Space");
+      },
+      {
+        host: (host) => {
+          const read = host.pointerShortcuts;
+          host.pointerShortcuts = async () => ({ ...(await read()), stopRegistered: false });
+        },
+      },
+    ));
+
   test("Option + R is tested by the global callback, not by typing the symbol, before and after saving", () =>
     pane("selfhost", <PointerShortcutRow />, ready, async (root, host) => {
       let nativePress: ((accelerator: string) => void) | undefined;
@@ -120,6 +136,7 @@ describe("Preferences: shortcut for pointing at the screen", () => {
         };
       };
       const optionR = { code: "KeyR", key: "®", altKey: true };
+      expect(root.textContent).toContain("Cmd + Option + Shift + Space");
       await act(async () => buttonIn(root, "Option + Shift + Space")?.click());
       await press(optionR);
       expect(recorder()?.textContent).toBe("OptionR");
@@ -171,6 +188,7 @@ describe("Preferences: shortcut for pointing at the screen", () => {
       expect((await host.pointerShortcuts()).accelerator).toBe("Alt+Shift+Space");
       await act(async () => control(root)?.click());
       expect((await host.pointerShortcuts()).on).toBe(false);
+      expect(root.textContent).toContain("Ctrl + Alt + Shift + Space");
       expect(buttonIn(root, "Test")?.disabled).toBe(true);
     }));
 });
@@ -488,7 +506,7 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
       },
     ));
 
-  test("Tools: each tool on one line with its ⓘ and its state; Commands one switch per workspace", () =>
+  test("Tools: each tool has its ⓘ and state, Commands and App control have a switch per workspace", () =>
     pane(
       "selfhost",
       <Tools />,
@@ -537,6 +555,10 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
             hint: "Opens websites for the agents in a browser of their own, without your logins. Logins an agent makes stay on this Mac, in its folder. Use only test accounts or the agent's own.",
           },
           {
+            title: "App control",
+            hint: "Agents with permission can use accessibility features to read text and controls in your apps. You approve each action separately. App control must also be enabled on the server.",
+          },
+          {
             title: "macOS automation",
             hint: "Lets agents open apps, run Shortcuts, read the clipboard and run approved AppleScript.",
           },
@@ -547,14 +569,18 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
         ]);
         const [claude] = card.querySelectorAll(".dk-crow");
         expect(claude?.querySelector(".ac-hintline > .ac-chip")?.textContent).toBe("Connected");
-        // One switch per workspace under Commands, named after it; no warning in sight.
-        const orgs = [...card.querySelectorAll(".dk-crow__under > .dk-crow")].map((r) => [
-          r.querySelector(".dk-crow__title")?.textContent,
-          r.querySelector('[role="switch"]')?.getAttribute("aria-checked"),
-        ]);
-        expect(orgs).toEqual([
+        const orgs = (tool: string) =>
+          [...card.querySelectorAll(`[role="switch"][id^="tool-${tool}-"]`)].map((control) => [
+            control.closest(".dk-crow")?.querySelector(".dk-crow__title")?.textContent,
+            control.getAttribute("aria-checked"),
+          ]);
+        expect(orgs("commands")).toEqual([
           ["Acme", "true"],
           ["Horizonte", "true"],
+        ]);
+        expect(orgs("apps")).toEqual([
+          ["Acme", "false"],
+          ["Horizonte", "false"],
         ]);
         // Every warning sits behind its ⓘ.
         expect(card.querySelectorAll(".dk-honest")).toHaveLength(0);
@@ -619,7 +645,7 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
       async (el) => {
         const switchOf = (org: string) =>
           [...el.querySelectorAll(".dk-crow__under > .dk-crow")]
-            .find((r) => r.querySelector(".dk-crow__title")?.textContent === org)
+            .find((r) => r.querySelector('label[for^="tool-commands-"]')?.textContent === org)
             ?.querySelector('[role="switch"]') as HTMLButtonElement;
         expect(switchOf("Horizonte").getAttribute("aria-checked")).toBe("false");
         await act(async () => switchOf("Horizonte").click());
@@ -633,6 +659,164 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
         expect(switchOf("Acme").getAttribute("aria-checked")).toBe("true");
       },
       { someCommands: true },
+    ));
+
+  test("Mac control shows only missing permissions for enabled tools, rechecking after Settings", () =>
+    pane(
+      "here",
+      <Tools />,
+      (el) => el.querySelector("#tool-apps"),
+      async (el, host) => {
+        const apps = el.querySelector("#tool-apps") as HTMLButtonElement;
+        const screen = el.querySelector("#tool-mac-desktop") as HTMLButtonElement;
+        const accessibility = () => el.querySelector<HTMLButtonElement>('button[aria-label*="needs Accessibility"]');
+        const recording = () => el.querySelector<HTMLButtonElement>('button[aria-label*="needs Screen Recording"]');
+        expect(accessibility()).toBeNull();
+        expect(recording()).toBeNull();
+        await act(async () => apps.click());
+        await until(() => document.querySelector('[role="dialog"]'));
+        const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+        await act(async () => buttonIn(dialog, "Turn on")?.click());
+        await until(() => !apps.disabled && accessibility());
+        expect(recording()).toBeNull();
+        expect(host.mac.panes).toEqual([]);
+        expect(host.mac.screenAsks).toBe(0);
+        await act(async () => accessibility()?.click());
+        expect(host.mac.panes).toEqual(["accessibility"]);
+        host.mac.accessibility = true;
+        const focus = () =>
+          act(async () => {
+            window.dispatchEvent(new window.Event("focus"));
+          });
+        await focus();
+        await until(() => !accessibility());
+        await act(async () => screen.click());
+        await until(() => !screen.disabled && recording());
+        expect(host.mac.screenAsks).toBe(0);
+        await act(async () => recording()?.click());
+        expect(host.mac.screenAsks).toBe(1);
+        host.mac.screen = true;
+        host.mac.accessibility = false;
+        await focus();
+        await until(() => !recording() && accessibility());
+        await act(async () => apps.click());
+        await until(() => !apps.disabled && apps.getAttribute("aria-checked") === "false");
+        await until(accessibility);
+        expect(
+          screen.compareDocumentPosition(accessibility() as HTMLElement) & Node.DOCUMENT_POSITION_FOLLOWING,
+        ).toBeTruthy();
+        await act(async () => screen.click());
+        await until(() => !accessibility());
+      },
+    ));
+
+  for (const platform of ["windows", "linux"] as const) {
+    test(`Tools on ${platform}: app control asks before enabling, cancellation changes nothing and off is immediate`, () =>
+      pane(
+        "here",
+        <Tools />,
+        (el) => el.querySelector("#tool-apps"),
+        async (el) => {
+          expect(el.querySelector("#tool-mac-desktop")).toBeNull();
+          const toggle = el.querySelector("#tool-apps") as HTMLButtonElement;
+          expect(toggle.getAttribute("aria-checked")).toBe("false");
+          const dialog = () => document.querySelector<HTMLElement>('[role="dialog"]');
+          await act(async () => toggle.click());
+          await until(dialog);
+          expect(dialog()?.textContent).toContain("Turn on app control for Acme?");
+          expect(describedBy(toggle)).toContain("accessibility features");
+          expect(dialog()?.textContent).toContain("You approve each action separately.");
+          expect(dialog()?.textContent).toContain("App control must also be enabled on the server.");
+          await act(async () => buttonIn(dialog() as HTMLElement, "Cancel")?.click());
+          await until(() => !dialog());
+          expect(toggle.getAttribute("aria-checked")).toBe("false");
+          await act(async () => toggle.click());
+          await until(dialog);
+          await act(async () => buttonIn(dialog() as HTMLElement, "Turn on")?.click());
+          await until(() => !toggle.disabled && toggle.getAttribute("aria-checked") === "true");
+          await act(async () => toggle.click());
+          expect(dialog()).toBeNull();
+          await until(() => !toggle.disabled && toggle.getAttribute("aria-checked") === "false");
+        },
+        { host: (host) => Object.assign(host, { platform }) },
+      ));
+  }
+
+  test("Tools: app control is hidden for a workspace that doesn't report the capability", () =>
+    pane(
+      "selfhost",
+      <Tools />,
+      (el) => el.querySelectorAll('[role="switch"][id^="tool-commands-"]').length === 2,
+      async (el, host) => {
+        const switches = el.querySelectorAll('[role="switch"][id^="tool-apps-"]');
+        expect(switches).toHaveLength(1);
+        expect(switches[0]?.closest(".dk-crow")?.textContent).toContain("Horizonte");
+        await act(async () => host.removeRunner(switches[0]?.id.slice("tool-apps-".length) as string));
+        await until(() => !row(el, "App control"));
+        expect(el.querySelector("#tool-commands")).toBeTruthy();
+      },
+      {
+        host: (host) => {
+          const [old] = host.runners.keys();
+          const onLine = host.onLine;
+          host.onLine = (receive) =>
+            onLine((homeId, line) =>
+              receive(
+                homeId,
+                homeId === old
+                  ? JSON.stringify(JSON.parse(line), (key, value) => (key === "personalApps" ? undefined : value))
+                  : line,
+              ),
+            );
+        },
+      },
+    ));
+
+  test("Tools: pausing keeps app control enabled, and resuming only restores grants for that workspace", () =>
+    pane(
+      "selfhost",
+      <Tools />,
+      (el) => el.querySelectorAll('[role="switch"][id^="tool-apps-"]').length === 2,
+      async (el, host, _opened, store) => {
+        const [other, homeId] = host.runners.keys();
+        if (!other || !homeId) throw new Error("missing test workspace");
+        const toggle = el.querySelector(`#tool-apps-${homeId}`) as HTMLButtonElement;
+        const state = (id: string) => store.getSnapshot().homes.find((home) => home.homeId === id)?.status;
+        const stop = async () => {
+          await act(async () => {
+            await store.request(homeId, { type: "desktop.stop" });
+          });
+          await until(() => buttonIn(el, "Resume"));
+          expect(toggle.getAttribute("aria-checked")).toBe("true");
+          expect(describedBy(toggle)).toContain("Paused");
+        };
+        await act(async () => toggle.click());
+        await until(() => document.querySelector('[role="dialog"]'));
+        const dialog = document.querySelector('[role="dialog"]') as HTMLElement;
+        expect(dialog.textContent).toContain("Turn on app control for Horizonte?");
+        expect(state(homeId)?.personalApps).toBe("off");
+        await act(async () => buttonIn(dialog, "Turn on")?.click());
+        await until(() => !toggle.disabled && state(homeId)?.personalApps === "on");
+        expect(state(other)?.personalApps).toBe("off");
+        await stop();
+        await act(async () => buttonIn(el, "Resume")?.click());
+        await until(() => !toggle.disabled && !buttonIn(el, "Resume"));
+        expect(state(homeId)?.personalApps).toBe("on");
+        expect(state(homeId)?.access?.tools.desktop).not.toBe(true);
+        await act(async () => {
+          await store.request(homeId, { type: "tools.set", tool: "desktop", on: true });
+        });
+        await stop();
+        expect(el.textContent).toContain("App and screen control");
+        await act(async () => toggle.click());
+        await until(() => !toggle.disabled && state(homeId)?.personalApps === "off");
+        expect(state(homeId)?.macDesktopPaused).toBe(true);
+        await act(async () => buttonIn(el, "Resume")?.click());
+        await until(() => !buttonIn(el, "Resume"));
+        expect(state(homeId)?.macDesktopPaused).toBe(false);
+        expect(state(homeId)?.personalApps).toBe("off");
+        expect(state(other)?.personalApps).toBe("off");
+      },
     ));
 
   test("Tools › accounts: what the card is for behind its title's ⓘ; signing in, the wrong account behind one", () =>

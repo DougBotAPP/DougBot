@@ -1,351 +1,688 @@
 #!/usr/bin/env swift
-// Native macOS Computer Use helper (docs/adr/doug-0100-vps-to-mac-direct-bridge.md, ADR 0031 §7).
-// Communicates over stdin/stdout JSON lines using Apple Accessibility (AXUIElement),
-// CoreGraphics (CGEvent, idle time), AppKit (NSWorkspace), and screencapture.
-// No Xvnc, no XFCE, no third-party dependencies.
-
-import Foundation
 import AppKit
 import ApplicationServices
-import CoreGraphics
+import CoreImage
+import CoreMedia
+import Foundation
+import ScreenCaptureKit
+import UniformTypeIdentifiers
 
-struct HelperReply: Encodable {
-    let ok: Bool
-    let data: [String: AnyCodable]?
-    let error: String?
-    let code: String?
-}
+typealias Object = [String: Any]
 
-struct AnyCodable: Encodable {
-    let value: Any
+struct Failure: Error {
+    let code: String
+    let message: String
 
-    init(_ value: Any) {
-        self.value = value
-    }
-
-    func encode(to encoder: Encoder) throws {
-        var container = encoder.singleValueContainer()
-        switch value {
-        case let v as Bool:
-            try container.encode(v)
-        case let v as Int:
-            try container.encode(v)
-        case let v as Double:
-            try container.encode(v)
-        case let v as String:
-            try container.encode(v)
-        case let v as [Any]:
-            try container.encode(v.map { AnyCodable($0) })
-        case let v as [String: Any]:
-            try container.encode(v.mapValues { AnyCodable($0) })
-        default:
-            try container.encodeNil()
-        }
+    init(_ code: String, _ message: String) {
+        self.code = code
+        self.message = message
     }
 }
 
-func writeReply(_ reply: HelperReply) {
-    let encoder = JSONEncoder()
-    if let data = try? encoder.encode(reply), let text = String(data: data, encoding: .utf8) {
-        FileHandle.standardOutput.write((text + "\n").data(using: .utf8)!)
-    }
+let invalid = Failure("bad_request", "Invalid macOS desktop command or parameters.")
+let unavailable = Failure("desktop_unavailable", "macOS could not complete this request.")
+let stale = Failure("not_found", "The Mac window or control changed. Read the screen again before starting a new plan.")
+let unsupported = Failure("unsupported", "This control does not support the requested action.")
+let unconfirmed = Failure("not_found", "The app did not confirm the requested change. Read the screen again.")
+let protectedTarget = Failure("not_allowed", "The person at this Mac must operate this control.")
+let system = AXUIElementCreateSystemWide()
+var inputStartedAt = ProcessInfo.processInfo.systemUptime
+
+func integer(_ raw: Any?, _ range: ClosedRange<Int>) throws -> Int {
+    guard let number = raw as? NSNumber, CFGetTypeID(number) != CFBooleanGetTypeID(),
+          range.contains(number.intValue), number.doubleValue == Double(number.intValue) else { throw invalid }
+    return number.intValue
 }
 
-func screenSize() -> (width: Int, height: Int) {
+func text(_ raw: Any?, max: Int = 4000, empty: Bool = false) throws -> String {
+    guard let value = raw as? String, value.utf16.count <= max, !value.contains("\0"),
+          empty || !value.isEmpty else { throw invalid }
+    return value
+}
+
+func screenSize() -> [String: Int] {
     let bounds = CGDisplayBounds(CGMainDisplayID())
-    return (Int(bounds.width), Int(bounds.height))
+    return ["width": Int(bounds.width), "height": Int(bounds.height)]
 }
+
+let inputEvents: [CGEventType] = [.mouseMoved, .leftMouseDown, .rightMouseDown, .otherMouseDown,
+                                  .leftMouseDragged, .rightMouseDragged, .scrollWheel, .keyDown, .flagsChanged]
 
 func idleSeconds() -> Double {
-    let events: [CGEventType] = [.mouseMoved, .leftMouseDown, .rightMouseDown, .keyDown, .scrollWheel]
-    var best = Double.greatestFiniteMagnitude
-    for ev in events {
-        let secs = CGEventSource.secondsSinceLastEventType(.combinedSessionState, eventType: ev)
-        if secs >= 0 && secs < best {
-            best = secs
-        }
+    inputEvents.map { CGEventSource.secondsSinceLastEventType(.hidSystemState, eventType: $0) }.min() ?? 0
+}
+
+func checkInput() throws {
+    let elapsed = ProcessInfo.processInfo.systemUptime - inputStartedAt
+    guard idleSeconds() >= elapsed else {
+        throw Failure("user_interrupted", "Screen control stopped after physical input.")
     }
-    return best == Double.greatestFiniteMagnitude ? 9999.0 : best
 }
 
-func axString(_ el: AXUIElement, _ attr: String) -> String? {
-    var val: AnyObject?
-    let err = AXUIElementCopyAttributeValue(el, attr as CFString, &val)
-    guard err == .success, let str = val as? String else { return nil }
-    return str
-}
-
-func axBool(_ el: AXUIElement, _ attr: String) -> Bool? {
-    var val: AnyObject?
-    let err = AXUIElementCopyAttributeValue(el, attr as CFString, &val)
-    guard err == .success, let num = val as? NSNumber else { return nil }
-    return num.boolValue
-}
-
-func axBounds(_ el: AXUIElement) -> [String: Int]? {
-    var posVal: AnyObject?
-    var sizeVal: AnyObject?
-    guard AXUIElementCopyAttributeValue(el, kAXPositionAttribute as CFString, &posVal) == .success,
-          AXUIElementCopyAttributeValue(el, kAXSizeAttribute as CFString, &sizeVal) == .success,
-          let posAx = posVal, let sizeAx = sizeVal else {
-        return nil
+func requireAccessibility() throws {
+    guard AXIsProcessTrusted() else {
+        throw Failure("not_allowed", "Accessibility permission is required.")
     }
-    var point = CGPoint.zero
-    var size = CGSize.zero
-    if AXValueGetValue(posAx as! AXValue, .cgPoint, &point) &&
-       AXValueGetValue(sizeAx as! AXValue, .cgSize, &size) {
-        return [
-            "x": Int(point.x),
-            "y": Int(point.y),
-            "width": max(0, Int(size.width)),
-            "height": max(0, Int(size.height)),
-        ]
-    }
-    return nil
 }
 
-func collectNodes(_ el: AXUIElement, depth: Int, maxDepth: Int, maxNodes: Int, out: inout [[String: Any]]) {
-    if depth > maxDepth || out.count >= maxNodes { return }
-    let role = axString(el, kAXRoleAttribute) ?? ""
-    let title = axString(el, kAXTitleAttribute) ?? axString(el, kAXDescriptionAttribute) ?? ""
-    let value = axString(el, kAXValueAttribute) ?? ""
-    let enabled = axBool(el, kAXEnabledAttribute) ?? true
-    let focused = axBool(el, kAXFocusedAttribute) ?? false
-    if !role.isEmpty {
-        var item: [String: Any] = [
-            "role": role,
-            "name": String(title.prefix(200)),
-            "depth": depth,
-            "enabled": enabled,
-            "focused": focused,
-        ]
-        if !value.isEmpty {
+func attribute(_ element: AXUIElement, _ name: String) -> CFTypeRef? {
+    var value: CFTypeRef?
+    guard AXUIElementCopyAttributeValue(element, name as CFString, &value) == .success else { return nil }
+    return value
+}
+
+func axElement(_ value: CFTypeRef?) -> AXUIElement? {
+    guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+    return (value as! AXUIElement)
+}
+
+func axBounds(_ position: CFTypeRef?, _ size: CFTypeRef?) -> CGRect? {
+    guard let position, let size, CFGetTypeID(position) == AXValueGetTypeID(),
+          CFGetTypeID(size) == AXValueGetTypeID() else { return nil }
+    var origin = CGPoint.zero
+    var extent = CGSize.zero
+    guard AXValueGetValue(position as! AXValue, .cgPoint, &origin), AXValueGetValue(size as! AXValue, .cgSize, &extent),
+          [origin.x, origin.y, extent.width, extent.height].allSatisfy({ abs($0) < 1_000_000 }),
+          extent.width > 0, extent.height > 0 else { return nil }
+    return CGRect(origin: origin, size: extent).integral
+}
+
+func axTitle(_ element: AXUIElement) -> String {
+    (attribute(element, kAXTitleAttribute) as? String) ?? (attribute(element, kAXDescriptionAttribute) as? String) ?? ""
+}
+
+func application(_ element: AXUIElement) throws -> NSRunningApplication {
+    var pid: pid_t = 0
+    guard AXUIElementGetPid(element, &pid) == .success, pid > 0,
+          let app = NSRunningApplication(processIdentifier: pid) else { throw stale }
+    return app
+}
+
+let reservedApps: Set<String> = ["app.dougbot.desktop", "com.apple.systempreferences", "com.apple.securityagent",
+                                 "com.apple.usernotificationcenter", "com.apple.loginwindow", "com.apple.passwords"]
+
+func checkApp(_ app: NSRunningApplication) throws {
+    if reservedApps.contains(app.bundleIdentifier?.lowercased() ?? "") { throw protectedTarget }
+}
+
+func checkName(_ title: String) throws {
+    let name = title.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "en_US_POSIX"))
+        .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ".…")))
+    if ["log out", "logout", "shut down", "shutdown", "restart", "reboot", "sleep", "lock screen", "switch user",
+        "force quit", "sair", "encerrar sessao", "finalizar sessao", "desligar", "reiniciar", "repouso",
+        "entrar em repouso", "bloquear tela", "trocar usuario"].contains(name)
+        || name.hasPrefix("log out ") || name.hasPrefix("finalizar sessao ") || name.hasPrefix("encerrar sessao ") {
+        throw protectedTarget
+    }
+}
+
+func checkControl(_ element: AXUIElement) throws {
+    guard (attribute(element, kAXSubroleAttribute) as? String) != "AXSecureTextField",
+          (attribute(element, kAXEnabledAttribute) as? NSNumber)?.boolValue != false else { throw protectedTarget }
+    try checkName(axTitle(element))
+}
+
+struct Target {
+    let element: AXUIElement
+    let bounds: CGRect
+    let role: String
+    let title: String
+
+    func same(as other: Target) -> Bool {
+        CFEqual(element, other.element) && role == other.role && title == other.title && bounds == other.bounds
+    }
+
+    func matches(_ current: AXUIElement) -> Bool {
+        CFEqual(element, current) && role == (attribute(current, kAXRoleAttribute) as? String)
+            && title == axTitle(current)
+            && bounds == axBounds(attribute(current, kAXPositionAttribute), attribute(current, kAXSizeAttribute))
+    }
+}
+
+struct Observation {
+    let id = UUID().uuidString
+    let front: AXUIElement
+    let window: Target
+    let focus: Target?
+    let targets: [Target]
+    let display = CGMainDisplayID()
+    let screen = CGDisplayBounds(CGMainDisplayID())
+}
+
+var observed: Observation?
+
+func verifiedObservation(_ request: Object) throws -> Observation {
+    guard let saved = observed, request["observation"] as? String == saved.id,
+          CGMainDisplayID() == saved.display, CGDisplayBounds(saved.display) == saved.screen,
+          let front = axElement(attribute(system, kAXFocusedApplicationAttribute)), CFEqual(front, saved.front),
+          let window = axElement(attribute(front, kAXFocusedWindowAttribute)), saved.window.matches(window) else { throw stale }
+    try checkApp(application(front))
+    return saved
+}
+
+let snapshotKeys = [kAXRoleAttribute, kAXSubroleAttribute, kAXTitleAttribute, kAXDescriptionAttribute,
+                    kAXEnabledAttribute, kAXFocusedAttribute, kAXPositionAttribute, kAXSizeAttribute,
+                    kAXValueAttribute, kAXChildrenAttribute]
+
+func collect(_ element: AXUIElement, depth: Int, remaining: inout Int, nodes: inout [Object], targets: inout [Target]) {
+    guard depth <= 12, remaining > 0 else { return }
+    remaining -= 1
+    var raw: CFArray?
+    guard AXUIElementCopyMultipleAttributeValues(element, snapshotKeys as CFArray, AXCopyMultipleAttributeOptions(rawValue: 0), &raw) == .success,
+          let values = raw as? [AnyObject], values.count == snapshotKeys.count else { return }
+    let properties = Dictionary(uniqueKeysWithValues: zip(snapshotKeys, values))
+    if let role = properties[kAXRoleAttribute] as? String {
+        let title = (properties[kAXTitleAttribute] as? String) ?? (properties[kAXDescriptionAttribute] as? String) ?? ""
+        let secure = (properties[kAXSubroleAttribute] as? String) == "AXSecureTextField"
+        let enabled = !secure && (properties[kAXEnabledAttribute] as? NSNumber)?.boolValue != false
+        var item: Object = ["role": role, "name": String(title.prefix(200)), "depth": depth, "enabled": enabled,
+                            "focused": (properties[kAXFocusedAttribute] as? NSNumber)?.boolValue ?? false]
+        if !secure, let value = properties[kAXValueAttribute] as? String, !value.isEmpty {
             item["value"] = String(value.prefix(500))
         }
-        if let bounds = axBounds(el) {
-            item["bounds"] = bounds
+        if ["AXCheckBox", "AXRadioButton"].contains(role), let value = properties[kAXValueAttribute] as? NSNumber,
+           (0...1).contains(value.intValue) { item["checked"] = value.boolValue }
+        if enabled, let bounds = axBounds(properties[kAXPositionAttribute], properties[kAXSizeAttribute]) {
+            item["token"] = String(targets.count)
+            targets.append(Target(element: element, bounds: bounds, role: role, title: title))
+            item["bounds"] = ["x": Int(bounds.minX), "y": Int(bounds.minY), "width": Int(bounds.width), "height": Int(bounds.height)]
         }
-        out.append(item)
+        nodes.append(item)
+        if secure { return }
     }
-    var childrenVal: AnyObject?
-    if AXUIElementCopyAttributeValue(el, kAXChildrenAttribute as CFString, &childrenVal) == .success,
-       let children = childrenVal as? [AXUIElement] {
+    if let children = properties[kAXChildrenAttribute] as? [AXUIElement] {
         for child in children {
-            if out.count >= maxNodes { break }
-            collectNodes(child, depth: depth + 1, maxDepth: maxDepth, maxNodes: maxNodes, out: &out)
+            if remaining <= 0 { break }
+            collect(child, depth: depth + 1, remaining: &remaining, nodes: &nodes, targets: &targets)
         }
     }
 }
 
-func handleLook() -> HelperReply {
-    guard AXIsProcessTrusted() else {
-        return HelperReply(ok: false, data: nil, error: "Accessibility permission is required.", code: "not_allowed")
-    }
-    let front = NSWorkspace.shared.frontmostApplication
-    let appName = front?.localizedName ?? "Desktop"
-    let pid = front?.processIdentifier ?? 0
-    var nodes: [[String: Any]] = []
-    var winTitle = ""
-    var isDialog = false
-    if pid > 0 {
-        let axApp = AXUIElementCreateApplication(pid)
-        var winVal: AnyObject?
-        if AXUIElementCopyAttributeValue(axApp, kAXFocusedWindowAttribute as CFString, &winVal) == .success,
-           let win = winVal {
-            let axWin = win as! AXUIElement
-            winTitle = axString(axWin, kAXTitleAttribute) ?? ""
-            let subrole = axString(axWin, kAXSubroleAttribute) ?? ""
-            isDialog = subrole.lowercased().contains("dialog") || subrole.lowercased().contains("sheet")
-            collectNodes(axWin, depth: 0, maxDepth: 6, maxNodes: 250, out: &nodes)
-        }
-    }
-    let size = screenSize()
-    return HelperReply(
-        ok: true,
-        data: [
-            "app": AnyCodable(appName),
-            "title": AnyCodable(winTitle),
-            "isDialog": AnyCodable(isDialog),
-            "screen": AnyCodable(["width": size.width, "height": size.height]),
-            "nodes": AnyCodable(nodes),
-            "idleSeconds": AnyCodable(idleSeconds()),
-        ],
-        error: nil,
-        code: nil
-    )
-}
-
-func postMouse(_ type: CGEventType, x: Double, y: Double, button: CGMouseButton = .left, clickCount: Int64 = 1) {
-    let pt = CGPoint(x: x, y: y)
-    guard let ev = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: pt, mouseButton: button) else { return }
-    ev.setIntegerValueField(.mouseEventClickState, value: clickCount)
-    ev.post(tap: .cghidEventTap)
-}
-
-func postText(_ text: String) {
-    for scalar in text.unicodeScalars {
-        var ch = UniChar(scalar.value & 0xffff)
-        if let down = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: true) {
-            down.keyboardSetUnicodeString(stringLength: 1, unicodeString: &ch)
-            down.post(tap: .cghidEventTap)
-        }
-        if let up = CGEvent(keyboardEventSource: nil, virtualKey: 0, keyDown: false) {
-            up.keyboardSetUnicodeString(stringLength: 1, unicodeString: &ch)
-            up.post(tap: .cghidEventTap)
-        }
-    }
-}
-
-func handleAct(_ req: [String: Any]) -> HelperReply {
-    guard AXIsProcessTrusted() else {
-        return HelperReply(ok: false, data: nil, error: "Accessibility permission is required.", code: "not_allowed")
-    }
-    guard let kind = req["kind"] as? String else {
-        return HelperReply(ok: false, data: nil, error: "Missing action kind.", code: "bad_request")
-    }
-    let x = (req["x"] as? NSNumber)?.doubleValue
-    let y = (req["y"] as? NSNumber)?.doubleValue
-    switch kind {
-    case "click":
-        guard let x = x, let y = y else { return HelperReply(ok: false, data: nil, error: "Missing point", code: "bad_request") }
-        postMouse(.mouseMoved, x: x, y: y)
-        postMouse(.leftMouseDown, x: x, y: y)
-        postMouse(.leftMouseUp, x: x, y: y)
-    case "double_click":
-        guard let x = x, let y = y else { return HelperReply(ok: false, data: nil, error: "Missing point", code: "bad_request") }
-        postMouse(.leftMouseDown, x: x, y: y, clickCount: 1)
-        postMouse(.leftMouseUp, x: x, y: y, clickCount: 1)
-        postMouse(.leftMouseDown, x: x, y: y, clickCount: 2)
-        postMouse(.leftMouseUp, x: x, y: y, clickCount: 2)
-    case "right_click":
-        guard let x = x, let y = y else { return HelperReply(ok: false, data: nil, error: "Missing point", code: "bad_request") }
-        postMouse(.rightMouseDown, x: x, y: y, button: .right)
-        postMouse(.rightMouseUp, x: x, y: y, button: .right)
-    case "hover":
-        guard let x = x, let y = y else { return HelperReply(ok: false, data: nil, error: "Missing point", code: "bad_request") }
-        postMouse(.mouseMoved, x: x, y: y)
-    case "type", "fill":
-        if let x = x, let y = y {
-            postMouse(.leftMouseDown, x: x, y: y)
-            postMouse(.leftMouseUp, x: x, y: y)
-        }
-        if let text = req["text"] as? String {
-            postText(text)
-        }
-    case "scroll":
-        let dy = Int32((req["dy"] as? NSNumber)?.intValue ?? 0)
-        let dx = Int32((req["dx"] as? NSNumber)?.intValue ?? 0)
-        if let ev = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2, wheel1: dy, wheel2: dx, wheel3: 0) {
-            ev.post(tap: .cghidEventTap)
-        }
-    case "drag":
-        guard let fx = (req["fromX"] as? NSNumber)?.doubleValue,
-              let fy = (req["fromY"] as? NSNumber)?.doubleValue,
-              let tx = (req["toX"] as? NSNumber)?.doubleValue,
-              let ty = (req["toY"] as? NSNumber)?.doubleValue else {
-            return HelperReply(ok: false, data: nil, error: "Missing drag points", code: "bad_request")
-        }
-        postMouse(.leftMouseDown, x: fx, y: fy)
-        postMouse(.leftMouseDragged, x: tx, y: ty)
-        postMouse(.leftMouseUp, x: tx, y: ty)
-    case "pause":
-        let ms = min(10_000, max(0, (req["ms"] as? NSNumber)?.intValue ?? 200))
-        Thread.sleep(forTimeInterval: Double(ms) / 1000.0)
-    default:
-        break
-    }
-    return HelperReply(ok: true, data: ["done": AnyCodable(true)], error: nil, code: nil)
-}
-
-func handleCapture(_ req: [String: Any]) -> HelperReply {
-    guard CGPreflightScreenCaptureAccess() else {
-        return HelperReply(ok: false, data: nil, error: "Screen Recording permission is required.", code: "not_allowed")
-    }
-    let tmp = URL(fileURLWithPath: NSTemporaryDirectory()).appendingPathComponent("dougbot-cap-\(UUID().uuidString).jpg")
-    defer { try? FileManager.default.removeItem(at: tmp) }
-    var args = ["-x", "-t", "jpg"]
-    if let region = req["region"] as? [String: Any],
-       let x = (region["x"] as? NSNumber)?.intValue,
-       let y = (region["y"] as? NSNumber)?.intValue,
-       let w = (region["width"] as? NSNumber)?.intValue,
-       let h = (region["height"] as? NSNumber)?.intValue {
-        args.append(contentsOf: ["-R", "\(x),\(y),\(w),\(h)"])
-    }
-    args.append(tmp.path)
-    let proc = Process()
-    proc.executableURL = URL(fileURLWithPath: "/usr/sbin/screencapture")
-    proc.arguments = args
-    do {
-        try proc.run()
-        proc.waitUntilExit()
-        guard proc.terminationStatus == 0, let bytes = try? Data(contentsOf: tmp) else {
-            return HelperReply(ok: false, data: nil, error: "screencapture failed.", code: "desktop_unavailable")
-        }
-        let size = screenSize()
-        return HelperReply(
-            ok: true,
-            data: [
-                "data": AnyCodable(bytes.base64EncodedString()),
-                "width": AnyCodable(size.width),
-                "height": AnyCodable(size.height),
-            ],
-            error: nil,
-            code: nil
-        )
-    } catch {
-        return HelperReply(ok: false, data: nil, error: error.localizedDescription, code: "desktop_unavailable")
-    }
-}
-
-func handleApps() -> HelperReply {
-    let fm = FileManager.default
-    let dirs = ["/Applications", "/System/Applications", NSHomeDirectory() + "/Applications"]
-    var apps: [[String: Any]] = []
-    var seen = Set<String>()
-    for dir in dirs {
-        guard let entries = try? fm.contentsOfDirectory(atPath: dir) else { continue }
-        for entry in entries.sorted() where entry.hasSuffix(".app") {
-            let name = String(entry.dropLast(4))
-            if seen.insert(name.lowercased()).inserted {
-                apps.append(["id": name, "name": name])
+func look(_ request: Object = [:]) throws -> Object {
+    try requireAccessibility()
+    let previous = request["observation"] == nil ? nil : try verifiedObservation(request)
+    var next: Observation?
+    var targets: [Target] = []
+    var nodes: [Object] = []
+    var title = ""
+    var appName = "Desktop"
+    var dialog = false
+    if let front = axElement(attribute(system, kAXFocusedApplicationAttribute)) {
+        let app = try application(front)
+        appName = app.localizedName ?? appName
+        if !reservedApps.contains(app.bundleIdentifier?.lowercased() ?? ""),
+           let window = axElement(attribute(front, kAXFocusedWindowAttribute)) {
+            title = String(axTitle(window).prefix(500))
+            let subrole = (attribute(window, kAXSubroleAttribute) as? String) ?? ""
+            dialog = subrole.contains("Dialog") || subrole.contains("Sheet")
+            var remaining = 250
+            collect(window, depth: 0, remaining: &remaining, nodes: &nodes, targets: &targets)
+            if let root = targets.first, CFEqual(root.element, window) {
+                let focus = axElement(attribute(front, kAXFocusedUIElementAttribute)).flatMap { focused in
+                    targets.first { CFEqual($0.element, focused) }
+                }
+                next = Observation(front: front, window: root, focus: focus, targets: targets)
             }
         }
     }
-    return HelperReply(ok: true, data: ["apps": AnyCodable(apps)], error: nil, code: nil)
+    if let previous {
+        guard let next, CFEqual(previous.front, next.front), previous.window.same(as: next.window),
+              previous.display == next.display, previous.screen == next.screen,
+              previous.targets.count == next.targets.count,
+              zip(previous.targets, next.targets).allSatisfy({ $0.0.same(as: $0.1) }) else { throw stale }
+        switch (previous.focus, next.focus) {
+        case (nil, nil): break
+        case let (before?, after?) where before.same(as: after): break
+        default: throw stale
+        }
+    }
+    observed = next
+    var result: Object = ["app": appName, "title": title, "isDialog": dialog, "screen": screenSize(), "nodes": nodes]
+    if let next { result["observation"] = next.id }
+    return result
 }
 
-while let line = readLine(strippingNewline: true) {
-    if line.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { continue }
-    guard let data = line.data(using: .utf8),
-          let req = try? JSONSerialization.jsonObject(with: data) as? [String: Any],
-          let cmd = req["cmd"] as? String else {
-        writeReply(HelperReply(ok: false, data: nil, error: "Invalid request JSON", code: "bad_request"))
-        continue
+func point(_ request: Object, prefix: String = "") throws -> CGPoint {
+    let bounds = CGDisplayBounds(CGMainDisplayID())
+    guard bounds.width >= 1, bounds.height >= 1 else { throw unavailable }
+    let horizontal = try integer(request[prefix.isEmpty ? "x" : prefix + "X"], 0...(Int(bounds.width) - 1))
+    let vertical = try integer(request[prefix.isEmpty ? "y" : prefix + "Y"], 0...(Int(bounds.height) - 1))
+    return CGPoint(x: horizontal, y: vertical)
+}
+
+func hitTest(_ point: CGPoint, in observation: Observation) throws -> AXUIElement {
+    var found: AXUIElement?
+    guard AXUIElementCopyElementAtPosition(system, Float(point.x), Float(point.y), &found) == .success,
+          let hit = found else { throw stale }
+    guard CFEqual(hit, observation.window.element) || axElement(attribute(hit, kAXWindowAttribute)).map({ CFEqual($0, observation.window.element) }) == true else { throw stale }
+    try checkApp(application(hit))
+    try checkControl(hit)
+    return hit
+}
+
+func target(_ request: Object, at point: CGPoint, prefix: String = "") throws -> AXUIElement {
+    let observation = try verifiedObservation(request)
+    guard let token = request[prefix.isEmpty ? "token" : prefix + "Token"] as? String,
+          let index = Int(token), observation.targets.indices.contains(index) else { throw stale }
+    let saved = observation.targets[index]
+    guard saved.bounds.contains(point), saved.matches(saved.element) else { throw stale }
+    let hit = try hitTest(point, in: observation)
+    if CFEqual(hit, saved.element) { return hit }
+    guard request[prefix.isEmpty ? "exact" : prefix + "Exact"] as? Bool != true,
+          observation.targets.contains(where: { $0.matches(hit) }) else { throw stale }
+    var current = hit
+    for _ in 0..<14 {
+        if CFEqual(current, saved.element) {
+            try checkControl(current)
+            return current
+        }
+        guard let parent = axElement(attribute(current, kAXParentAttribute)) else { break }
+        current = parent
     }
-    switch cmd {
-    case "check":
-        let size = screenSize()
-        writeReply(HelperReply(
-            ok: true,
-            data: [
-                "accessibility": AnyCodable(AXIsProcessTrusted()),
-                "screen": AnyCodable(CGPreflightScreenCaptureAccess()),
-                "screenSize": AnyCodable(["width": size.width, "height": size.height]),
-            ],
-            error: nil,
-            code: nil
-        ))
-    case "idle":
-        writeReply(HelperReply(ok: true, data: ["idleSeconds": AnyCodable(idleSeconds())], error: nil, code: nil))
-    case "look":
-        writeReply(handleLook())
-    case "act":
-        writeReply(handleAct(req))
-    case "capture":
-        writeReply(handleCapture(req))
-    case "apps":
-        writeReply(handleApps())
+    throw stale
+}
+
+func checkKeyboardFocus(_ request: Object, clicked: AXUIElement? = nil) throws {
+    let observation = try verifiedObservation(request)
+    guard let focus = axElement(attribute(observation.front, kAXFocusedUIElementAttribute)) else { throw stale }
+    if let clicked {
+        guard CFEqual(clicked, focus) else { throw stale }
+    } else {
+        guard observation.focus?.matches(focus) == true else { throw stale }
+    }
+    try checkControl(focus)
+}
+
+func postMouse(_ type: CGEventType, at point: CGPoint, button: CGMouseButton = .left, count: Int64 = 1) throws {
+    guard let event = CGEvent(mouseEventSource: nil, mouseType: type, mouseCursorPosition: point, mouseButton: button) else { throw unavailable }
+    event.setIntegerValueField(.mouseEventClickState, value: count)
+    event.post(tap: .cgSessionEventTap)
+}
+
+func click(_ point: CGPoint, right: Bool = false, double: Bool = false) throws {
+    let button: CGMouseButton = right ? .right : .left
+    for count in 1...(double ? 2 : 1) {
+        try checkInput()
+        try postMouse(right ? .rightMouseDown : .leftMouseDown, at: point, button: button, count: Int64(count))
+        try postMouse(right ? .rightMouseUp : .leftMouseUp, at: point, button: button, count: Int64(count))
+    }
+}
+
+let keyCodes: [String: CGKeyCode] = [
+    "a": 0, "s": 1, "d": 2, "f": 3, "h": 4, "g": 5, "z": 6, "x": 7, "c": 8, "v": 9, "b": 11,
+    "q": 12, "w": 13, "e": 14, "r": 15, "y": 16, "t": 17, "1": 18, "2": 19, "3": 20, "4": 21,
+    "6": 22, "5": 23, "=": 24, "9": 25, "7": 26, "-": 27, "8": 28, "0": 29, "]": 30, "o": 31,
+    "u": 32, "[": 33, "i": 34, "p": 35, "enter": 36, "return": 36, "l": 37, "j": 38, "'": 39,
+    "k": 40, ";": 41, "\\": 42, ",": 43, "/": 44, "n": 45, "m": 46, ".": 47, "tab": 48,
+    "space": 49, "`": 50, "backspace": 51, "esc": 53, "escape": 53, "home": 115, "end": 119,
+    "pageup": 116, "pagedown": 121, "delete": 117, "left": 123, "right": 124, "down": 125, "up": 126,
+    "arrowleft": 123, "arrowright": 124, "arrowdown": 125, "arrowup": 126,
+    "f1": 122, "f2": 120, "f3": 99, "f4": 118, "f5": 96, "f6": 97, "f7": 98, "f8": 100, "f9": 101,
+    "f10": 109, "f11": 103, "f12": 111, "f13": 105, "f14": 107, "f15": 113, "f16": 106, "f17": 64,
+    "f18": 79, "f19": 80, "f20": 90,
+]
+
+func postKey(_ code: CGKeyCode, flags: CGEventFlags = [], unicode: [UniChar] = []) throws {
+    guard let down = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: true),
+          let up = CGEvent(keyboardEventSource: nil, virtualKey: code, keyDown: false) else { throw unavailable }
+    for event in [down, up] {
+        event.flags = flags
+        if !unicode.isEmpty { event.keyboardSetUnicodeString(stringLength: unicode.count, unicodeString: unicode) }
+        event.post(tap: .cgSessionEventTap)
+    }
+}
+
+func press(_ key: String, request: Object) throws {
+    var parts = key.lowercased().components(separatedBy: "+")
+    guard let name = parts.popLast(), let code = keyCodes[name] else { throw invalid }
+    var flags: CGEventFlags = []
+    for part in parts {
+        switch part {
+        case "cmd": flags.insert(.maskCommand)
+        case "ctrl": flags.insert(.maskControl)
+        case "opt": flags.insert(.maskAlternate)
+        case "shift": flags.insert(.maskShift)
+        default: throw invalid
+        }
+    }
+    if flags.contains(.maskCommand) && ((name == "q" && !flags.isDisjoint(with: [.maskControl, .maskShift]))
+        || (code == 53 && flags.contains(.maskAlternate))) {
+        throw protectedTarget
+    }
+    try checkKeyboardFocus(request)
+    try checkInput()
+    try postKey(code, flags: flags)
+}
+
+func typeText(_ value: String, request: Object, clicked: AXUIElement?) throws {
+    try checkKeyboardFocus(request, clicked: clicked)
+    var chunk: [UniChar] = []
+    for scalar in value.unicodeScalars {
+        let units = String(scalar).utf16
+        if chunk.count + units.count > 20 {
+            try checkInput()
+            try postKey(0, unicode: chunk)
+            chunk.removeAll(keepingCapacity: true)
+        }
+        chunk.append(contentsOf: units)
+    }
+    try checkInput()
+    if !chunk.isEmpty { try postKey(0, unicode: chunk) }
+}
+
+func confirm(_ condition: () -> Bool) throws {
+    for _ in 0..<20 {
+        if condition() { return }
+        try checkInput()
+        Thread.sleep(forTimeInterval: 0.015)
+    }
+    throw unconfirmed
+}
+
+func perform(_ element: AXUIElement, _ action: String) throws {
+    try checkInput()
+    guard AXUIElementPerformAction(element, action as CFString) == .success else { throw unsupported }
+}
+
+func fill(_ element: AXUIElement, with value: String) throws {
+    guard let role = attribute(element, kAXRoleAttribute) as? String,
+          ["AXTextField", "AXTextArea", "AXSearchField", "AXComboBox"].contains(role) else { throw unsupported }
+    try checkInput()
+    guard AXUIElementSetAttributeValue(element, kAXValueAttribute as CFString, value as CFString) == .success else { throw unsupported }
+    try confirm { (attribute(element, kAXValueAttribute) as? String) == value }
+}
+
+func check(_ element: AXUIElement, desired: Bool) throws {
+    let role = attribute(element, kAXRoleAttribute) as? String
+    guard role == "AXCheckBox" || (desired && role == "AXRadioButton"),
+          let state = attribute(element, kAXValueAttribute) as? NSNumber, (0...1).contains(state.intValue) else { throw unsupported }
+    if state.boolValue == desired { return }
+    try perform(element, kAXPressAction)
+    try confirm { (attribute(element, kAXValueAttribute) as? NSNumber)?.intValue == (desired ? 1 : 0) }
+}
+
+func selectOption(_ element: AXUIElement, value: String) throws {
+    let role = attribute(element, kAXRoleAttribute) as? String
+    guard role == "AXPopUpButton" || role == "AXComboBox" else { throw unsupported }
+    try checkName(value)
+    func selected() -> Bool { (attribute(element, kAXValueAttribute) as? String) == value }
+    if selected() { return }
+    try perform(element, role == "AXPopUpButton" ? kAXPressAction : kAXShowMenuAction)
+    var options: [AXUIElement] = []
+    try confirm {
+        guard let children = attribute(element, kAXChildrenAttribute) as? [AXUIElement] else { return false }
+        for child in children.prefix(32) {
+            let role = attribute(child, kAXRoleAttribute) as? String
+            if role == "AXMenu" || role == "AXList" {
+                options = (attribute(child, kAXChildrenAttribute) as? [AXUIElement]) ?? []
+                if !options.isEmpty { return true }
+            }
+        }
+        return false
+    }
+    guard options.count <= 500 else { throw unsupported }
+    let matches = options.filter { axTitle($0) == value }
+    guard matches.count == 1, let option = matches.first else {
+        throw Failure("not_found", "The list has no unique option with that name.")
+    }
+    try checkControl(option)
+    try perform(option, kAXPressAction)
+    try confirm(selected)
+}
+
+func applications() -> [String: URL] {
+    let roots = ["/Applications", "/System/Applications", "/System/Applications/Utilities", NSHomeDirectory() + "/Applications"]
+    let keys: Set<URLResourceKey> = [.isApplicationKey, .isSymbolicLinkKey]
+    var apps: [String: URL] = [:]
+    for root in roots {
+        guard let entries = try? FileManager.default.contentsOfDirectory(at: URL(fileURLWithPath: root),
+            includingPropertiesForKeys: Array(keys), options: [.skipsHiddenFiles]) else { continue }
+        for url in entries where url.pathExtension == "app" {
+            let name = url.deletingPathExtension().lastPathComponent
+            guard apps[name] == nil, !name.hasPrefix("-"), !name.contains(":"), !name.contains("\n"),
+                  let properties = try? url.resourceValues(forKeys: keys), properties.isApplication == true,
+                  properties.isSymbolicLink == false, let identifier = Bundle(url: url)?.bundleIdentifier,
+                  !reservedApps.contains(identifier.lowercased()) else { continue }
+            apps[name] = url
+        }
+    }
+    return apps
+}
+
+func openTarget(_ target: String, launch: Bool) throws {
+    guard !target.hasPrefix("-"), !target.contains("\n"), !target.contains("\r") else { throw invalid }
+    let url: URL
+    if launch {
+        guard let app = applications()[target] else { throw Failure("not_found", "Use an app id from desktop.apps.") }
+        url = app
+    } else {
+        guard target.hasPrefix("/"), !target.hasPrefix("//") else { throw invalid }
+        url = URL(fileURLWithPath: target)
+        let keys: Set<URLResourceKey> = [.isRegularFileKey, .isExecutableKey, .isSymbolicLinkKey, .isAliasFileKey, .contentTypeKey]
+        guard url.resolvingSymlinksInPath().path == target, let properties = try? url.resourceValues(forKeys: keys),
+              properties.isRegularFile == true, properties.isSymbolicLink == false, properties.isAliasFile == false,
+              properties.isExecutable == false, let type = properties.contentType,
+              !type.conforms(to: .executable), !type.conforms(to: .script), !type.conforms(to: .application) else { throw protectedTarget }
+    }
+    try checkInput()
+    guard NSWorkspace.shared.open(url) else { throw Failure("not_found", "macOS could not open this app or document.") }
+}
+
+func act(_ request: Object) throws -> Object {
+    let kind = try text(request["kind"], max: 32)
+    try requireAccessibility()
+    switch kind {
+    case "click", "double_click", "right_click", "hover", "focus", "fill", "select", "check", "uncheck":
+        let location = try point(request)
+        let element = try target(request, at: location)
+        try checkInput()
+        switch kind {
+        case "hover":
+            try postMouse(.mouseMoved, at: location)
+        case "focus":
+            guard (attribute(element, kAXRoleAttribute) as? String) == "AXWindow" else { throw unsupported }
+            let app = try application(element)
+            guard app.activate(options: []) else { throw unsupported }
+            try perform(element, kAXRaiseAction)
+        case "fill":
+            try fill(element, with: text(request["text"], empty: true))
+        case "select":
+            guard request["token"] != nil else { throw invalid }
+            try selectOption(element, value: text(request["value"]))
+        case "check", "uncheck":
+            try check(element, desired: kind == "check")
+        default:
+            try click(location, right: kind == "right_click", double: kind == "double_click")
+        }
+    case "type":
+        let value = try text(request["text"])
+        var clicked: AXUIElement?
+        if request["x"] != nil || request["y"] != nil {
+            let location = try point(request)
+            let element = try target(request, at: location)
+            try click(location)
+            clicked = element
+            try confirm {
+                guard let focused = axElement(attribute(system, kAXFocusedUIElementAttribute)) else { return false }
+                return CFEqual(focused, element)
+            }
+        }
+        try typeText(value, request: request, clicked: clicked)
+    case "press":
+        try press(text(request["key"], max: 64), request: request)
+    case "scroll":
+        let horizontal = try integer(request["dx"], -2000...2000)
+        let vertical = try integer(request["dy"], -2000...2000)
+        guard (horizontal == 0) != (vertical == 0),
+              let event = CGEvent(scrollWheelEvent2Source: nil, units: .pixel, wheelCount: 2,
+                                  wheel1: Int32(vertical), wheel2: Int32(horizontal), wheel3: 0) else { throw invalid }
+        if request["x"] != nil || request["y"] != nil {
+            let location = try point(request)
+            _ = try target(request, at: location)
+            event.location = location
+        } else {
+            let observation = try verifiedObservation(request)
+            let visible = observation.window.bounds.intersection(observation.screen)
+            guard !visible.isEmpty else { throw stale }
+            let location = CGPoint(x: visible.midX, y: visible.midY)
+            let hit = try hitTest(location, in: observation)
+            guard observation.targets.contains(where: { $0.matches(hit) }) else { throw stale }
+            event.location = location
+        }
+        try checkInput()
+        event.post(tap: .cgSessionEventTap)
+    case "drag":
+        let start = try point(request, prefix: "from")
+        let end = try point(request, prefix: "to")
+        _ = try target(request, at: start, prefix: "from")
+        _ = try target(request, at: end, prefix: "to")
+        try checkInput()
+        try postMouse(.leftMouseDown, at: start)
+        try postMouse(.leftMouseDragged, at: end)
+        try postMouse(.leftMouseUp, at: end)
+    case "launch", "open_file":
+        try openTarget(text(request["target"], max: kind == "launch" ? 1024 : 4096), launch: kind == "launch")
+        observed = nil
+    case "pause":
+        let milliseconds = try integer(request["ms"], 0...10_000)
+        Thread.sleep(forTimeInterval: Double(milliseconds) / 1000)
     default:
-        writeReply(HelperReply(ok: false, data: nil, error: "Unknown command \(cmd)", code: "bad_request"))
+        throw invalid
+    }
+    var result: Object = ["done": true]
+    if request["settle"] as? Bool == true {
+        if kind != "pause" { Thread.sleep(forTimeInterval: 0.035) }
+        try checkInput()
+        result["look"] = try look()
+    }
+    return result
+}
+
+final class FirstFrame: NSObject, SCStreamOutput {
+    private let continuation: AsyncStream<CGImage>.Continuation
+    private var sent = false
+
+    init(_ continuation: AsyncStream<CGImage>.Continuation) {
+        self.continuation = continuation
+        super.init()
+    }
+
+    func stream(_ stream: SCStream, didOutputSampleBuffer sampleBuffer: CMSampleBuffer, of type: SCStreamOutputType) {
+        guard !sent, type == .screen, sampleBuffer.isValid,
+              let attachments = CMSampleBufferGetSampleAttachmentsArray(sampleBuffer, createIfNecessary: false) as? [[SCStreamFrameInfo: Any]],
+              let status = attachments.first?[.status] as? Int, status == SCFrameStatus.complete.rawValue,
+              let buffer = CMSampleBufferGetImageBuffer(sampleBuffer) else { return }
+        let frame = CIImage(cvPixelBuffer: buffer)
+        guard let image = CIContext().createCGImage(frame, from: frame.extent) else { return }
+        sent = true
+        continuation.yield(image)
+        continuation.finish()
+    }
+}
+
+func captureImage(_ filter: SCContentFilter, _ configuration: SCStreamConfiguration) async throws -> CGImage {
+    if #available(macOS 14.0, *) {
+        return try await SCScreenshotManager.captureImage(contentFilter: filter, configuration: configuration)
+    }
+    let (frames, continuation) = AsyncStream<CGImage>.makeStream(bufferingPolicy: .bufferingOldest(1))
+    let frame = FirstFrame(continuation)
+    let stream = SCStream(filter: filter, configuration: configuration, delegate: nil)
+    try stream.addStreamOutput(frame, type: .screen, sampleHandlerQueue: DispatchQueue(label: "app.dougbot.capture"))
+    defer { try? stream.removeStreamOutput(frame, type: .screen) }
+    try await stream.startCapture()
+    DispatchQueue.global().asyncAfter(deadline: .now() + 3) { continuation.finish() }
+    var iterator = frames.makeAsyncIterator()
+    let image = await iterator.next()
+    try await stream.stopCapture()
+    guard let image else { throw unavailable }
+    return image
+}
+
+func capture(_ request: Object) async throws -> Object {
+    let displayID = CGMainDisplayID()
+    let bounds = CGDisplayBounds(displayID)
+    guard bounds.width >= 1, bounds.height >= 1 else { throw unavailable }
+    let width = Int(bounds.width)
+    let height = Int(bounds.height)
+    var rect = bounds
+    if let raw = request["region"] {
+        guard let region = raw as? Object else { throw invalid }
+        let left = try integer(region["x"], 0...(width - 1))
+        let top = try integer(region["y"], 0...(height - 1))
+        let columns = try integer(region["width"], 1...(width - left))
+        let rows = try integer(region["height"], 1...(height - top))
+        rect = CGRect(x: left, y: top, width: columns, height: rows)
+    }
+    guard CGPreflightScreenCaptureAccess() else {
+        throw Failure("not_allowed", "Screen Recording permission is required.")
+    }
+    let content = try await SCShareableContent.excludingDesktopWindows(false, onScreenWindowsOnly: true)
+    guard let display = content.displays.first(where: { $0.displayID == displayID }),
+          CGDisplayBounds(displayID) == bounds else { throw unavailable }
+    let filter = SCContentFilter(display: display, excludingWindows: [])
+    let configuration = SCStreamConfiguration()
+    configuration.sourceRect = rect
+    configuration.width = Int(rect.width)
+    configuration.height = Int(rect.height)
+    configuration.showsCursor = false
+    try checkInput()
+    let image = try await captureImage(filter, configuration)
+    guard image.width == Int(rect.width), image.height == Int(rect.height), CGMainDisplayID() == displayID,
+          CGDisplayBounds(displayID) == bounds else { throw unavailable }
+    let bitmap = NSBitmapImageRep(cgImage: image)
+    guard let jpeg = bitmap.representation(using: .jpeg, properties: [.compressionFactor: 0.74]) else { throw unavailable }
+    guard jpeg.count < 6_000_000 else { throw Failure("too_large", "Request a smaller region of the screen.") }
+    return ["data": jpeg.base64EncodedString(), "width": image.width, "height": image.height,
+            "screen": ["width": width, "height": height]]
+}
+
+func handle(_ request: Object) async throws -> Object {
+    switch request["cmd"] as? String {
+    case "check":
+        return ["accessibility": AXIsProcessTrusted(), "screen": CGPreflightScreenCaptureAccess(), "screenSize": screenSize()]
+    case "idle":
+        return ["idleSeconds": idleSeconds()]
+    case "look":
+        try checkInput()
+        return try look(request)
+    case "act":
+        try checkInput()
+        return try act(request)
+    case "capture":
+        try checkInput()
+        if request["observation"] != nil { _ = try verifiedObservation(request) }
+        return try await capture(request)
+    case "apps":
+        try checkInput()
+        return ["apps": applications().keys.sorted().map { ["id": $0, "name": $0] }]
+    default:
+        throw invalid
+    }
+}
+
+func reply(_ response: Object) {
+    guard var data = try? JSONSerialization.data(withJSONObject: response, options: [.withoutEscapingSlashes]) else { return }
+    data.append(10)
+    FileHandle.standardOutput.write(data)
+}
+
+AXUIElementSetMessagingTimeout(system, 0.5)
+while let line = readLine() {
+    let received = ProcessInfo.processInfo.systemUptime
+    var guarded = false
+    do {
+        guard line.utf8.count <= 64 * 1024,
+              let request = try? JSONSerialization.jsonObject(with: Data(line.utf8)) as? Object else { throw invalid }
+        guarded = ["act", "look", "capture", "apps"].contains(request["cmd"] as? String ?? "")
+        inputStartedAt = received - Double(try integer(request["inputAgeMs"] ?? 0, 0...Int.max)) / 1000
+        let result = try await handle(request)
+        if guarded { try checkInput() }
+        reply(["ok": true, "data": result])
+    } catch {
+        var failure = error as? Failure ?? unavailable
+        if guarded {
+            do { try checkInput() } catch { failure = error as? Failure ?? unavailable }
+        }
+        reply(["ok": false, "error": failure.message, "code": failure.code])
     }
 }

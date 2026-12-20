@@ -14,6 +14,25 @@ import { validHomeId } from "./ids";
 export const COMPUTER_USE_STOP_PROTOCOL = 80;
 /** How long the menu waits for a runner's answer before it takes none. */
 export const ASK_MS = 3000;
+
+export type StopOutcome = "paused" | "idle" | "unconfirmed";
+
+export async function stopHomes(homes: readonly (Pick<RunnerAsks, "ask"> | null)[]): Promise<StopOutcome> {
+  const replies = await Promise.all(
+    homes.map(async (home) => {
+      try {
+        const reply = await home?.ask({ type: "desktop.stop" });
+        if (typeof reply === "object" && reply && "stopped" in reply && typeof reply.stopped === "boolean")
+          return reply.stopped;
+      } catch {
+        return null;
+      }
+      return null;
+    }),
+  );
+  if (replies.includes(null)) return "unconfirmed";
+  return replies.includes(true) ? "paused" : "idle";
+}
 /** The id a request from the main process carries, so its reply is taken here and never reaches the windows. */
 const ASK_PREFIX = "tray-";
 /** An agent's id as the menu carries it (a UUID, or another short id of letters, digits and dashes). */

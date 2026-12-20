@@ -284,6 +284,7 @@ export async function rememberKinds(
 // this module.
 const ASKING_TOOLS = new Set([
   "request_approval",
+  "apps_act",
   REQUEST_PERMISSION_TOOL,
   "send_feedback",
   "contact_support",
@@ -775,12 +776,18 @@ export function createToolGateway(deps: {
     return listing.deferred && names.some((n) => !found.has(n)) ? allTools(ctx) : found;
   }
 
-  async function listAllTools(ctx: ToolContext, listing?: ToolListing) {
+  async function personalAppTools(ctx: ToolContext) {
+    const sources = deps.sources.filter((source) => source.personalApps);
+    if (sources.length !== 1) return new Map<string, ToolDefinition>();
+    return withListingMemo(() => listAllTools(ctx, undefined, sources));
+  }
+
+  async function listAllTools(ctx: ToolContext, listing?: ToolListing, sources = deps.sources) {
     const byName = new Map<string, ToolDefinition>();
     // Sources are independent reads: all run at once, and the merge below keeps their order.
     const [agent, lists] = await Promise.all([
       getAgentCached(ctx.db, ctx.orgId, ctx.agentId),
-      Promise.all(deps.sources.map((source) => source.tools(ctx, listing))),
+      Promise.all(sources.map((source) => source.tools(ctx, listing))),
     ]);
     const rightHand = isRightHand(agent);
     for (const list of lists) {
@@ -818,7 +825,13 @@ export function createToolGateway(deps: {
    * `heldBack` collects the names its scopes grant that the run's policy refused.
    */
   async function granted(ctx: ToolContext, heldBack?: string[], listing?: ToolListing): Promise<ToolDefinition[]> {
-    return withListingMemo(async () => grantedFor(ctx, await authorityOf(ctx), undefined, heldBack, listing));
+    return withListingMemo(async () => {
+      const [authority, known] = await Promise.all([
+        authorityOf(ctx),
+        ctx.directVoiceCommand ? personalAppTools(ctx) : undefined,
+      ]);
+      return grantedFor(ctx, authority, known, heldBack, listing);
+    });
   }
 
   /** `known`: this call's `allTools`, when already read. */
@@ -1606,7 +1619,10 @@ export function createToolGateway(deps: {
       params: approval.params,
     });
     // A connector that couldn't be listed a moment ago must not lose an action a person approved.
-    const tool = (await allToolsWith(ctx, approval.tool)).get(approval.tool);
+    const personalAction =
+      approval.tool === "apps_act" && !approval.connectionId && typeof approval.params.personalMachineId === "string";
+    const listed = personalAction ? await personalAppTools(ctx) : await allToolsWith(ctx, approval.tool);
+    const tool = listed.get(approval.tool);
     // Why the approved action can't run any more; null = it may.
     const refusal = async (): Promise<string | null> => {
       if (expected !== approval.actionHash) return "Approval does not match the action";
@@ -1621,7 +1637,17 @@ export function createToolGateway(deps: {
         return `Not allowed: this agent lost the scope ${access.of.scope} since the approval. An admin can give it back on the agent's page in Tools and access (in Portuguese, Ferramentas e acesso); then asking again runs it`;
       // Rules about the arguments again: a repository or recipient may have been removed while waiting.
       const check = await checkToolCall(tool, approval.params, ctx);
-      return check.ok ? null : check.message;
+      if (!check.ok) return check.message;
+      if (
+        check.data?.personalMachineId &&
+        (approval.params.personalMachineId !== check.data.personalMachineId ||
+          approval.runId !== ctx.runId ||
+          !approval.approvers?.personal ||
+          !approval.approvers.required ||
+          approval.decidedByUserId !== approval.requestedByUserId)
+      )
+        return "This action needs its own confirmation from the owner of this computer.";
+      return null;
     };
     let output: ToolOutput;
     let outside = false;
@@ -1719,10 +1745,11 @@ export function createToolGateway(deps: {
     granted,
     reach,
 
-    async invoke(ctx: ToolContext, raw: ToolCall): Promise<InvokeResult> {
+    invoke: async function invoke(ctx: ToolContext, raw: ToolCall): Promise<InvokeResult> {
       // The model's arguments land in jsonb and text columns (steps, approvals, the audit): a NUL would fail them.
       const requested = { ...raw, input: pgSafeJson(raw.input) };
       // Who is behind the run decides what it may do: listing already hid refused tools, this is the call.
+      const nativeVoice = ctx.directVoiceCommand && (raw.name === "apps_act" || raw.name === "apps_read");
       // The global use_tool names the same target as a direct call. A connector's own directory can
       // resolve a shorthand in several ways, so it still needs all tools, as do broad searches and approval replay.
       const name = bareName(requested.name);
@@ -1739,7 +1766,7 @@ export function createToolGateway(deps: {
       const query = name === ON_DEMAND_FIND && ctx.loadedGroups != null ? requested.input.query : null;
       const search = typeof query === "string" && query.trim() ? { queries: [query] } : undefined;
       const [listed, authority] = await Promise.all([
-        full ? allTools(ctx, search) : toolsForNames(ctx, [target]),
+        nativeVoice ? personalAppTools(ctx) : full ? allTools(ctx, search) : toolsForNames(ctx, [target]),
         authorityOf(ctx),
       ]);
       let all = listed;
@@ -1792,7 +1819,7 @@ export function createToolGateway(deps: {
           directoryTool = resolved.find;
         }
       };
-      await resolveNamed();
+      if (!nativeVoice) await resolveNamed();
       // A tool of a connector whose listing came back empty or failed: listed again now, and the call goes on.
       let missing = "";
       if (unknownInDirectory) {
@@ -2191,7 +2218,17 @@ export function createToolGateway(deps: {
       const catalogAsks = asksForAccess(catalogEntryOf(await getDataCatalog(ctx.db, ctx.orgId), tool.connectionId))
         ? "The workspace's data catalog classifies this source as sensitive: a person approves every access."
         : null;
-      const forced = dlpAsks ?? mandatoryAsks ?? catalogAsks;
+      const check = await checkToolCall(tool, call.input, ctx);
+      if (!check.ok) return finish({ content: check.message, isError: true, data: check.data ?? {} }, "refused");
+      const personalMachineId =
+        !tool.connectionId && (tool.name === "apps_act" || tool.name === "desktop_do")
+          ? check.data?.personalMachineId
+          : undefined;
+      const personalDesktop =
+        personalMachineId && tool.name === "desktop_do"
+          ? "Only the computer's owner can confirm this screen action on its card."
+          : null;
+      const forced = dlpAsks ?? mandatoryAsks ?? catalogAsks ?? personalDesktop;
       // A speculative read never opens a card or consumes an approval. A normal call can ask in context.
       if (ctx.routineRead && (wouldAsk || forced || dlpFound)) {
         return finish({ content: "Routine read requires review. Use the normal tool flow.", isError: true }, "refused");
@@ -2208,9 +2245,6 @@ export function createToolGateway(deps: {
         }
         why = why ? `${why}\n\n${forced}` : forced;
       }
-      // The call's arguments (GitHub repositories, mail folders and recipients…), before running or asking anyone.
-      const check = await checkToolCall(tool, call.input, ctx);
-      if (!check.ok) return finish({ content: check.message, isError: true, data: check.data ?? {} }, "refused");
       // A brain's own merge is refused with "ask with run_code and why": whether it may run alone is the computer's to
       // say, so that one command goes there first. Held after all, it asks with this why, whatever the computer offered.
       const script = askedByWhy ? tool.rememberCommand?.(call.input) : null;
@@ -2407,15 +2441,79 @@ export function createToolGateway(deps: {
             ? await consultationOrigin(ctx.db, ctx.orgId, ctx.runId)
             : null;
         const workOrigin = !origin && ctx.runId ? await workHomePlace(ctx.db, ctx.orgId, ctx.runId) : null;
+        let pointLabel =
+          personalMachineId && tool.name === "apps_act" && call.input.do === "point" ? check.data?.pointLabel : null;
+        let clickLabel =
+          personalMachineId && tool.name === "apps_act" && call.input.do === "click" ? check.data?.clickLabel : null;
+        const scroll = ctx.directVoiceCommand && call.input.do === "scroll" && call.input.ref === undefined;
+        const namedClick = call.input.do === "click" && typeof call.input.button === "string";
+        if (
+          typeof personalMachineId === "string" &&
+          tool.name === "apps_act" &&
+          (scroll || namedClick || (call.input.do === "point" && call.input.guide !== undefined))
+        ) {
+          const lookup = await invoke(
+            {
+              ...ctx,
+              controlLookup: {
+                machineId: personalMachineId,
+                scroll,
+                button: namedClick ? String(call.input.button) : undefined,
+              },
+            },
+            {
+              toolUseId: crypto.randomUUID(),
+              name: "apps_read",
+              input: scroll || namedClick ? { app: call.input.app } : { app: call.input.app, guide: call.input.guide },
+            },
+          );
+          const ref =
+            lookup.type === "result" &&
+            !lookup.output.isError &&
+            lookup.output.data?.[scroll ? "scrollRef" : namedClick ? "clickRef" : "pointRef"];
+          if (typeof ref !== "string")
+            return finish(
+              {
+                content: namedClick
+                  ? "No unique exact button available. Ask for clarification or use apps_read separately. No click requested."
+                  : "No unique control available. Ask for clarification or use apps_read separately. No movement requested.",
+                isError: true,
+              },
+              "refused",
+            );
+          const exact = scroll
+            ? { do: "scroll", ref, direction: call.input.direction, app: call.input.app }
+            : { do: namedClick ? "click" : "point", ref };
+          const verified = await checkToolCall(tool, exact, ctx);
+          if (
+            !verified.ok ||
+            verified.data?.personalMachineId !== personalMachineId ||
+            (!scroll && typeof verified.data[namedClick ? "clickLabel" : "pointLabel"] !== "string")
+          )
+            return finish(
+              { content: "The control or computer is no longer available. No action requested.", isError: true },
+              "refused",
+            );
+          if (namedClick) clickLabel = verified.data.clickLabel;
+          else pointLabel = verified.data.pointLabel;
+          call = { ...call, input: exact };
+        } else if (typeof clickLabel === "string" && call.input.app !== undefined) {
+          call = { ...call, input: { do: "click", ref: call.input.ref } };
+        }
+        const params = personalMachineId ? { ...call.input, personalMachineId } : call.input;
         const asked = tool.approvers
-          ? await tool.approvers(
-              call.input,
-              ctx,
-              authority ? (authority.personId ?? routineCreatorOf(authority)) : null,
-            )
+          ? await tool.approvers(params, ctx, authority ? (authority.personId ?? routineCreatorOf(authority)) : null)
           : null;
         if (asked && !asked.ok) return finish({ content: asked.message, isError: true }, "refused");
+        if (personalMachineId && !asked?.approvers?.personal)
+          return finish({ content: "The computer's owner could not be verified.", isError: true }, "refused");
         const described = tool.describe?.(call.input) ?? { title: `${tool.name}`, detail: canonicalJson(call.input) };
+        const title =
+          typeof pointLabel === "string"
+            ? `Move your mouse without clicking: ${pointLabel}`
+            : typeof clickLabel === "string"
+              ? `Click once: ${clickLabel}`
+              : described.title;
         const connectionId = tool.connectionId ?? null;
         const [approval] = await ctx.db
           .insert(approvals)
@@ -2432,12 +2530,9 @@ export function createToolGateway(deps: {
             tool: tool.name,
             scope: tool.scope,
             connectionId,
-            params: call.input,
-            actionHash: actionHash({ tool: tool.name, scope: tool.scope, connectionId, params: call.input }),
-            title: cutMarked(
-              approvalActionTitle({ tool: tool.name, title: described.title, why, params: call.input }),
-              300,
-            ),
+            params,
+            actionHash: actionHash({ tool: tool.name, scope: tool.scope, connectionId, params }),
+            title: cutMarked(approvalActionTitle({ tool: tool.name, title, why, params: call.input }), 300),
             detail: cutMarked(described.detail ?? "", APPROVAL_DETAIL_CHARS),
             why,
             origin: authority ? approvalOrigin(authority) : null,
@@ -2470,6 +2565,11 @@ export function createToolGateway(deps: {
         return { type: "approval", approval: row };
       };
       if (approves) {
+        if (ctx.controlLookup)
+          return finish(
+            { content: "This read needs a separate approval. Use apps_read first.", isError: true },
+            "refused",
+          );
         // A card of a run doing a routine's job (its own run, or one its report or a teammate's answer woke:
         // `ownJobBrief`) offers "Sempre nesta rotina" where the action can be its own: the narrower word for the same
         // job. Not for an agent that always asks: its routine's own actions ask too.

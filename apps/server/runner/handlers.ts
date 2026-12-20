@@ -420,6 +420,8 @@ export interface HandlerContext {
   desktopUse?: DesktopManager;
   /** `PERSON_APPS_PROTOCOL`: the person's apps through `agent-desktop` (ADR 0258); without it `apps.run` is refused. */
   apps?: AppControl;
+  personalAppsAllowed?: () => boolean;
+  personalControlRevision?: () => number;
   /** Protocol 76 (ADR doug-0100): native macOS automation (darwin only). */
   macAutomation?: MacAutomationRunner;
   /** Protocol 76 (ADR doug-0100, ADR 0031 §7): native macOS Computer Use (darwin only, no Xvnc/XFCE). */
@@ -767,6 +769,7 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
   if ((req.op === "brain.turn" || req.op === "brain.prewarm") && ctx.restarting?.())
     throw new RunnerError("restarting", RESTARTING);
   ctx.computerUse?.check(req.op, req.agent ? String(req.agent.id) : undefined);
+  const controlRevision = ctx.personalControlRevision?.();
   if (req.op === "pause.set") {
     if (!ctx.setPause) throw new RunnerError("unsupported", "This runner can't be paused from the apps.");
     const by = requireString(req.by, "by");
@@ -885,6 +888,23 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
   if (req.op === "vault.password") {
     return { box: await sealMadePassword(req, req.agent?.id) } satisfies MachineReplies["vault.password"];
   }
+  // `apps.run` uses neither folder grants nor the agent workspace; skip their filesystem checks
+  // while still yielding once so an immediate pause, stop, or cancel in the same turn wins.
+  if (req.op === "apps.run") {
+    await Promise.resolve();
+    if (scope.signal.aborted) throw new RunnerError("internal", "Canceled");
+    if (ctx.paused?.() || ctx.personalControlRevision?.() !== controlRevision) throw new RunnerError("paused", PAUSED);
+    ctx.computerUse?.check(req.op, req.agent ? String(req.agent.id) : undefined);
+    if (!ctx.apps) throw new RunnerError("unsupported", "Agents can't use the person's apps on this computer");
+    if (!req.agent) throw new RunnerError("bad_request", "Using apps belongs to an agent");
+    if (ctx.personalAppsAllowed?.() !== true || ctx.systemMode?.()) {
+      throw new RunnerError(
+        "not_allowed",
+        "App control is off or paused on this computer. Only its owner can enable it locally.",
+      );
+    }
+    return ctx.apps.run(req.agent, req, scope.signal);
+  }
   // Protocol 10: the folders this agent may use besides its own.
   if (ctx.access && req.agent) ctx = { ...ctx, grants: await realFoldersFor(ctx.access(), String(req.agent.id)) };
   if (req.op === "task.start" || req.op === "task.status" || req.op === "task.cancel" || req.op === "task.output") {
@@ -985,15 +1005,20 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
     req.op === "desktop.look" ||
     req.op === "desktop.act" ||
     req.op === "desktop.capture" ||
+    req.op === "desktop.apps"
+  ) {
+    if (scope.signal.aborted) throw new RunnerError("internal", "Canceled");
+    if (ctx.paused?.() || ctx.personalControlRevision?.() !== controlRevision) throw new RunnerError("paused", PAUSED);
+    ctx.computerUse?.check(req.op, req.agent ? String(req.agent.id) : undefined);
+  }
+  if (
+    req.op === "desktop.look" ||
+    req.op === "desktop.act" ||
+    req.op === "desktop.capture" ||
     req.op === "desktop.apps" ||
     req.op === "desktop.text"
   ) {
     return handleDesktopUse(ctx, req);
-  }
-  if (req.op === "apps.run") {
-    if (!ctx.apps) throw new RunnerError("unsupported", "Agents can't use the person's apps on this computer");
-    if (!req.agent) throw new RunnerError("bad_request", "Using apps belongs to an agent");
-    return ctx.apps.run(req.agent, req, scope.signal);
   }
   if (req.op === "t3.stop") {
     if (!ctx.t3Code) throw new RunnerError("unsupported", "T3 Code orchestration is not available on this runner");
@@ -1167,7 +1192,7 @@ function handleDesktopUse(
 ) {
   if (!req.agent) throw new RunnerError("bad_request", "A desktop belongs to an agent");
   if (ctx.macDesktop) {
-    if (ctx.access && ctx.access().tools.desktop !== true) {
+    if (ctx.access?.().tools.desktop !== true) {
       throw new RunnerError(
         "not_allowed",
         "Screen control is turned off on this computer. Turn it on in Preferences › Tools.",
@@ -1175,13 +1200,22 @@ function handleDesktopUse(
     }
     switch (req.op) {
       case "desktop.look":
-        return ctx.macDesktop.look(req.agent);
+        return ctx.macDesktop.look(req.agent, req.planId);
       case "desktop.act":
-        return ctx.macDesktop.act(req.agent, req.action, req.settle !== false);
+        return ctx.macDesktop.act(
+          req.agent,
+          req.action,
+          req.settle !== false,
+          {
+            folder: ctx.workspaceReal,
+            grants: ctx.grants,
+          },
+          req.planId,
+        );
       case "desktop.capture":
-        return ctx.macDesktop.capture(req.agent, req.region);
+        return ctx.macDesktop.capture(req.agent, req.region, req.planId);
       case "desktop.apps":
-        return ctx.macDesktop.apps(req.agent);
+        return ctx.macDesktop.apps(req.agent, req.planId);
       case "desktop.text":
         throw new RunnerError("unsupported", "desktop.text is not used on macOS");
     }
@@ -2224,7 +2258,8 @@ export class RequestRunner {
       req.op === "desktop.look" ||
       req.op === "desktop.act" ||
       req.op === "desktop.capture" ||
-      req.op === "desktop.text";
+      req.op === "desktop.text" ||
+      req.op === "apps.run";
     const startedAt = Date.now();
     if (!timed) this.log(describeRequest(req));
     this.observe(() => this.observer?.started(id, req));
@@ -2256,11 +2291,13 @@ export class RequestRunner {
         return { ok: false, error };
       })
       .then((outcome) => {
+        this.observe(() => this.observer?.finished(id, req, outcome));
+        this.reply(id, outcome);
         if (timed) {
           const data = outcome.ok && isRecordLike(outcome.data) ? outcome.data : null;
           // An input batch says how many events the browser didn't confirm.
           const unconfirmed = typeof data?.failed === "number" && data.failed > 0 ? data.failed : 0;
-          const failed = !outcome.ok || data?.success === false;
+          const failed = !outcome.ok || data?.success === false || data?.ok === false;
           const setup = browserSetupOf(data?.setup);
           const notes = [
             failed ? "failed" : unconfirmed ? `failed: ${unconfirmed}` : "",
@@ -2269,8 +2306,6 @@ export class RequestRunner {
           const note = notes.length > 0 ? ` (${notes.join(", ")})` : "";
           this.log(`${describeRequest(req)} ${Date.now() - startedAt}ms${note}`);
         }
-        this.observe(() => this.observer?.finished(id, req, outcome));
-        this.reply(id, outcome);
       })
       .finally(() => {
         this.inflight.delete(id);
