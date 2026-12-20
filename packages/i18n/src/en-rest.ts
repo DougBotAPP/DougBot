@@ -27950,6 +27950,27 @@ export const enRest = {
     budgetInvalid: "Use a value greater than zero.",
     notFound: "This agent doesn't exist or was archived.",
   },
+  appearanceAccent: {
+    title: "Accent color",
+    default: "Default",
+    lime: "Lime",
+    violet: "Violet",
+    teal: "Teal",
+    rose: "Rose",
+    blue: "Blue",
+    amber: "Amber",
+    coral: "Coral",
+    mint: "Mint",
+  },
+  appearancePalette: {
+    title: "Palette",
+    default: "Default",
+    graphite: "Graphite",
+    sand: "Sand",
+    ocean: "Ocean",
+    forest: "Forest",
+    plum: "Plum",
+  },
   simpleMode: {
     agent: {
       does: "What it does",

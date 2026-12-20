@@ -96,6 +96,22 @@ describe("the settings", () => {
     expect(state.me?.organizations[0]?.chatPrefs).toEqual({ advanced: true, textSize: "xl", simpleMode: false });
   });
 
+  test("accent and simple surfaces follow the member and leave no colors on exit", async () => {
+    const root = document.documentElement;
+    await go("settings/start", withChatPrefs(seedState(), { simpleMode: true, palette: "graphite", accent: "violet" }));
+    expect(root.hasAttribute("data-custom-accent")).toBe(true);
+    expect(root.style.getPropertyValue("--vd-accent")).toBe("#D0B9FF");
+    expect(root.style.getPropertyValue("--lab-pane")).toBe("#14171C");
+    expect(document.querySelector('[data-row="accent"]')?.textContent).toContain("Violeta");
+    await click(screen().getByRole("switch", { name: "Modo simples" }));
+    expect(document.querySelector('[data-row="palette"]')).toBeNull();
+    expect(root.style.getPropertyValue("--lab-pane")).toBe("");
+    expect(root.style.getPropertyValue("--vd-accent")).toBe("#D0B9FF");
+    cleanup();
+    expect(root.hasAttribute("data-custom-accent")).toBe(false);
+    expect(root.style.getPropertyValue("--vd-accent")).toBe("");
+  });
+
   test("without Dev mode the same switch comes first and a refused save rolls the look back", async () => {
     const api = createFakeApi(simple());
     api.orgs.setChatPrefs = async () => {

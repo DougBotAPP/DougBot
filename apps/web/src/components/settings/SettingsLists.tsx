@@ -11,6 +11,8 @@ import {
   useSettings,
   useSkills,
 } from "@dougbot/client";
+import { ACCENTS, accentColors, PALETTES, paletteColors } from "@dougbot/client/lib/appearance";
+import { simpleModeOf } from "@dougbot/client/lib/chat-look";
 import { can } from "@dougbot/client/lib/permissions";
 import { DEV_ROWS, devModeOn } from "@dougbot/client/lib/simple-mode";
 import { Dialog, DialogBody, Icon, type IconName, Menu, MenuRadioGroup, Switch } from "@dougbot/ui";
@@ -262,6 +264,70 @@ function GeneralRows() {
   const { t } = useTranslation();
   const { org } = useOrg();
   const theme = useTheme();
+  const prefs = useSetChatPrefs(org.id);
+  const toast = useToast();
+  const choices: Row[] = [];
+  if (org.chatPrefs !== undefined) {
+    const onError = () => toast.show(t("simpleMode.toggle.failed"), "error");
+    const selected = org.chatPrefs;
+    function choice<T extends string>(
+      id: string,
+      title: string,
+      options: readonly T[],
+      current: T,
+      name: (value: T) => string,
+      swatch: (value: T) => string | undefined,
+      save: (value: T) => void,
+    ): Row {
+      return {
+        id,
+        title,
+        value: name(current),
+        menu: (row) => (
+          <Menu trigger={row} align="end" label={title}>
+            <MenuRadioGroup
+              label={title}
+              value={current}
+              onValueChange={(value) => {
+                const next = options.find((item) => item === value);
+                if (next && next !== current && !prefs.isPending) save(next);
+              }}
+              options={options.map((value) => ({
+                value,
+                label: name(value),
+                leading: (
+                  <span aria-hidden="true" className="appearance-swatch" style={{ backgroundColor: swatch(value) }} />
+                ),
+              }))}
+            />
+          </Menu>
+        ),
+      };
+    }
+    if (simpleModeOf(selected))
+      choices.push(
+        choice(
+          "palette",
+          t("appearancePalette.title"),
+          PALETTES,
+          selected.palette ?? "default",
+          (value) => t(`appearancePalette.${value}`),
+          (value) => paletteColors(value, theme.resolved)?.own,
+          (palette) => prefs.mutate({ palette }, { onError }),
+        ),
+      );
+    choices.push(
+      choice(
+        "accent",
+        t("appearanceAccent.title"),
+        ACCENTS,
+        selected.accent ?? "default",
+        (value) => t(`appearanceAccent.${value}`),
+        (value) => accentColors(value, theme.resolved)?.fill,
+        (accent) => prefs.mutate({ accent }, { onError }),
+      ),
+    );
+  }
   const configures = can(org, "configure");
   const settings = useSettings(org.id);
   const notices = useNoticePrefs(org.id);
@@ -327,6 +393,7 @@ function GeneralRows() {
               </Menu>
             ),
           },
+          ...choices,
           {
             id: "notifications",
             section: "notifications",

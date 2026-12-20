@@ -670,7 +670,7 @@ export function useDictation(input: {
   const active = phase !== "idle";
   const held = message && mic === "hold";
   const locked = message && mic === "locked";
-  const green = glassLook(scheme, "green", simple);
+  const green = glassLook(scheme, "green", simple, c);
 
   const micNode = (
     <MicKey

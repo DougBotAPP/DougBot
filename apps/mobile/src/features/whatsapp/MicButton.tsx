@@ -97,8 +97,8 @@ export function MicButton({
     ],
   }));
   const simple = useSimpleMode();
-  const { scheme } = useTheme();
-  const green = glassLook(scheme, "green", simple);
+  const { scheme, colors } = useTheme();
+  const green = glassLook(scheme, "green", simple, colors);
 
   return (
     <GestureDetector gesture={pan}>

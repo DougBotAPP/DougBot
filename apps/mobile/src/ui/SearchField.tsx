@@ -54,7 +54,7 @@ export function SearchField({
   const open = useOpenMotion();
   const look = glassLook(scheme, raised ? "card" : "well", simple);
   const [focused, setFocused] = useState(false);
-  const rim = focused ? focusRim(scheme, simple) : look.rim;
+  const rim = focused ? focusRim(scheme, simple, colors.accent) : look.rim;
   const { t } = useTranslation();
   const input = useRef<TextInputInstance | null>(null);
   useImperativeHandle(ref, () => input.current as TextInputInstance, []);

@@ -6,6 +6,7 @@ import { WebTabBar } from "@/features/shell/WebTabBar";
 import { recordAction } from "@/lib/breadcrumbs";
 import { haptics, useTheme } from "@/ui";
 import { stageLook } from "@/ui/glass-look";
+import { useSimpleMode } from "@/ui/simple-mode";
 
 /**
  * Web-only tab layout (`_layout.web.tsx`, resolved by expo-router on web while iOS and Android keep `_layout.tsx`'s
@@ -14,9 +15,10 @@ import { stageLook } from "@/ui/glass-look";
  * labels, badges and active state (`useTabPlaces`) as the native bar.
  */
 export default function WebTabsLayout() {
-  const { scheme } = useTheme();
+  const { scheme, colors } = useTheme();
+  const simple = useSimpleMode();
   const tabs = useTabPlaces();
-  const stage = stageLook(scheme).base;
+  const stage = simple ? colors.bg : stageLook(scheme).base;
   const renderTabBar = useCallback((props: BottomTabBarProps) => <WebTabBar {...props} tabs={tabs} />, [tabs]);
   return (
     <Tabs

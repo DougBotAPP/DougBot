@@ -75,6 +75,23 @@ test("how conversations look: only what the person chose, each person's own, mer
   expect(await prefsOf(owner)).toMatchObject({ simpleMode: false, advanced: true, textSize: "xl" });
   expect(await prefsOf(member)).toEqual({ simpleMode: true });
 
+  expect((await put(member, { accent: "#00ff00" })).status).toBe(400);
+  expect((await put(member, { palette: "unlisted" })).status).toBe(400);
+  for (const [accent, palette] of [
+    ["blue", "ocean"],
+    ["amber", "forest"],
+    ["coral", "plum"],
+    ["mint", "sand"],
+  ] as const) {
+    expect((await put(member, { accent, palette })).status).toBe(200);
+    expect(await prefsOf(member)).toEqual({ simpleMode: true, accent, palette });
+  }
+  expect((await put(member, { accent: "violet", palette: "sand" })).status).toBe(200);
+  expect(await prefsOf(member)).toEqual({ simpleMode: true, accent: "violet", palette: "sand" });
+  expect((await prefsOf(owner))?.accent).toBeUndefined();
+  await put(member, { accent: "default" });
+  expect(await prefsOf(member)).toEqual({ simpleMode: true, accent: "default", palette: "sand" });
+
   const stranger = browser(t);
   await signUp(stranger, "stranger@example.com");
   expect((await put(stranger, { dmStyle: "left" })).status).toBe(403);

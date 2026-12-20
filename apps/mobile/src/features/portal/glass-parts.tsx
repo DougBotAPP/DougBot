@@ -55,8 +55,8 @@ const GlassChip = memo(function GlassChip({
   onPress: (key: string) => void;
 }) {
   const simple = useSimpleMode();
-  const { scheme } = useTheme();
-  const look = glassLook(scheme, on ? "green" : "clear", simple);
+  const { scheme, colors } = useTheme();
+  const look = glassLook(scheme, on ? "green" : "clear", simple, colors);
   const ink = glassInk(scheme);
   const label = item.count ? `${item.label} · ${item.count}` : item.label;
   return (

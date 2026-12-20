@@ -288,3 +288,26 @@ export function resolvedPlaces(t: TFunction, counts: Record<Place, number>, port
     return { ...item, place: p.place, route: p.route, sf: p.sf, glyph: p.glyph };
   });
 }
+
+/** The visible text can be shorter than the name VoiceOver/TalkBack reads. Use the measured
+ * slot after padding, gaps and the separate search button. Keep at least 10 dp on screen. */
+export function floatingTabWords(
+  tabs: readonly Pick<ResolvedPlace, "place" | "label">[],
+  slotWidth: number,
+  fontScale: number,
+  more: string,
+  chats: string,
+) {
+  const scale = Number.isFinite(fontScale) && fontScale > 0 ? fontScale : 1;
+  const room = Math.max(1, slotWidth - TAB_LABEL_SIDE * 2);
+  const preferred = Math.max(TAB_LABEL_FLOOR, 10 * scale);
+  const labels = tabs.map(({ place, label }) => {
+    if (labelEms(label) * preferred <= room) return label;
+    if (place === "tools") return iosCompactTabLabel(place, label, more);
+    if (place === "chats" && chats.trim() && labelEms(chats) < labelEms(label)) return chats;
+    return label;
+  });
+  const widest = Math.max(1, ...labels.map(labelEms));
+  const size = Math.max(TAB_LABEL_FLOOR, Math.min(preferred, room / widest));
+  return { labels, fontSize: size / scale };
+}

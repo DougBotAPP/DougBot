@@ -25,9 +25,9 @@ export function OptionTile({
   style?: StyleProp<ViewStyle>;
 }) {
   const simple = useSimpleMode();
-  const { scheme } = useTheme();
-  const look = glassLook(scheme, pressed ? "well" : "card", simple);
-  const checkLook = glassLook(scheme, "green", simple);
+  const { scheme, colors } = useTheme();
+  const look = glassLook(scheme, pressed ? "well" : "card", simple, colors);
+  const checkLook = glassLook(scheme, "green", simple, colors);
   const flat = style ? StyleSheet.flatten(style) : undefined;
   const innerOverride: ViewStyle | null = flat
     ? {
