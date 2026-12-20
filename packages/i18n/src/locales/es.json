@@ -5274,8 +5274,8 @@
       },
       "operador": {
         "role": "Operador del cuartel de anuncios",
-        "line": "Ejecuta en la cuenta de anuncios, una por una, las órdenes aprobadas y devuelve el resultado tal como llegó.",
-        "hello": "Hola. Ejecuto en la cuenta de anuncios las órdenes aprobadas, una por una."
+        "line": "Ejecuta en la cuenta de anuncios lo que pide el equipo, una orden a la vez, y devuelve el resultado tal como llegó.",
+        "hello": "Hola. Ejecuto en la cuenta de anuncios lo que tú o el equipo pidan."
       },
       "pesquisadorGrowth": {
         "role": "Investigador de growth del cuartel de anuncios",

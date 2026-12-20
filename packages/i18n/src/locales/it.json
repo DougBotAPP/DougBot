@@ -5299,8 +5299,8 @@
       },
       "operador": {
         "role": "Operatore degli annunci",
-        "line": "Esegue nell'account pubblicitario, uno per uno, gli ordini approvati e restituisce il risultato esattamente com'è arrivato.",
-        "hello": "Ciao. Eseguo nell'account pubblicitario gli ordini approvati, uno per uno."
+        "line": "Esegue nell'account pubblicitario ciò che chiede il team, un ordine alla volta, e restituisce il risultato esattamente com'è arrivato.",
+        "hello": "Ciao. Eseguo nell'account pubblicitario quello che chiedi tu o il team."
       },
       "pesquisadorGrowth": {
         "role": "Ricercatore growth degli annunci",

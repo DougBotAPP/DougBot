@@ -5278,8 +5278,8 @@
       },
       "operador": {
         "role": "Opérateur du QG publicité",
-        "line": "Exécute dans le compte publicitaire, une par une, les ordres approuvés et renvoie le résultat tel qu'il est venu.",
-        "hello": "Bonjour. J'exécute les ordres approuvés dans le compte publicitaire, un par un."
+        "line": "Exécute dans le compte publicitaire ce que l'équipe demande, un ordre à la fois, et renvoie le résultat tel qu'il est venu.",
+        "hello": "Bonjour. J'exécute dans le compte publicitaire ce que l'équipe ou vous demandez."
       },
       "pesquisadorGrowth": {
         "role": "Chercheur growth du QG publicité",

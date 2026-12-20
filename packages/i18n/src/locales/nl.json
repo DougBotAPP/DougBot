@@ -5110,8 +5110,8 @@
       },
       "operador": {
         "role": "Uitvoerder van de advertenties",
-        "line": "Voert in het advertentieaccount de goedgekeurde opdrachten een voor een uit en geeft het resultaat precies zo terug als het kwam.",
-        "hello": "Hoi. Ik voer de goedgekeurde opdrachten in het advertentieaccount een voor een uit."
+        "line": "Voert in het advertentieaccount uit wat het team vraagt, één opdracht tegelijk, en geeft het resultaat precies zo terug als het kwam.",
+        "hello": "Hoi. Ik voer in het advertentieaccount uit wat jij of het team vraagt."
       },
       "pesquisadorGrowth": {
         "role": "Growth-onderzoeker van de advertenties",

@@ -5083,8 +5083,8 @@
       },
       "operador": {
         "role": "Reklam merkezinin operatörü",
-        "line": "Onaylanan talimatları reklam hesabında tek tek uygular ve sonucu tam geldiği gibi geri verir.",
-        "hello": "Merhaba. Onaylanan talimatları reklam hesabında tek tek uygularım."
+        "line": "Ekibin istediğini reklam hesabında tek tek uygular ve sonucu tam geldiği gibi geri verir.",
+        "hello": "Merhaba. Senin veya ekibin istediğini reklam hesabında uygularım."
       },
       "pesquisadorGrowth": {
         "role": "Reklam merkezinin büyüme araştırmacısı",
