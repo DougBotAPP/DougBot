@@ -7106,6 +7106,7 @@ export const ptBRRest = {
     computerFilter: "Computador",
     allComputers: "Todos os computadores",
     primaryBadge: "Conta #1 · Titular",
+    primaryShort: "Titular",
     reserveBadge: "Reserva #{{n}}",
     isolatedBadge: "Isolada · Dedicada",
     pausedBadge: "Pausada",
@@ -7115,6 +7116,18 @@ export const ptBRRest = {
     makePrimary: "Tornar Conta #1",
     roleLabel: "Papel da conta",
     roleQueue: "Fila de reserva",
+    unplaced: "Fora da fila",
+    joinQueue: "Incluir na fila",
+    queueFull: "A fila tem 12 contas, incluindo a titular. Isole ou pause uma para abrir espaço.",
+    signInNeeded: "Entre de novo para usar esta conta.",
+    antigravityQuota: "As cotas do Antigravity são independentes do app Gemini e variam por grupo de modelos.",
+    queueState: {
+      active: "Próxima na fila",
+      ceiling: "Teto atingido",
+      near: "Perto do limite",
+      limited: "No limite",
+      signed_out: "Desconectada",
+    },
     roleIsolated: "Isolada (só manual)",
     rolePaused: "Pausada aqui",
     ceilingLabel: "Teto de uso no aplicativo",
@@ -19834,6 +19847,18 @@ export const ptBRRest = {
       title: "Execução",
       calls: "Chamadas ao modelo: {{n}}",
       noCalls: "Nenhuma chamada ao modelo com tokens.",
+      newSession: "Nova sessão",
+      resume: "Sessão retomada",
+      route: {
+        limit: "Troca por limite do plano",
+        ceiling: "Troca por teto do DougBot",
+        near: "Troca por proximidade do limite",
+        extra: "Troca para evitar uso extra pago",
+        provider: "Troca por falha do provedor",
+        reserve: "Conta reserva",
+        restart: "Retomada após reinício",
+        afterWait: "Retomada após espera",
+      },
       tools: "Ferramentas: {{n}}",
       noTools: "Nenhuma ferramenta chamada.",
       tool: "Ferramenta",
@@ -26957,20 +26982,25 @@ export const ptBRRest = {
       brain_interrupted: "O {{brain}} parou antes de terminar. Já feito, sem repetir: {{tools}}.",
       plan_limit_cut: "Parei no limite do plano do {{plan}}. Continuo de onde parei {{when}}, quando ele renovar.",
       plan_limit_cut_unknown: "Parei no limite do plano do {{plan}}. Continuo de onde parei assim que ele renovar.",
+      plan_ceiling_wait:
+        "A conta {{plan}} atingiu o teto de {{percent}}% {{window}} definido no DougBot. Vou tentar de novo {{when}}.",
+      plan_ceiling_wait_unknown:
+        "A conta {{plan}} atingiu o teto de {{percent}}% {{window}} definido no DougBot. Ainda não há horário de renovação confirmado.",
       plan_limit_wait:
-        "O plano do {{plan}} chegou ao limite. Respondo {{when}}, quando ele renovar. Se ele for liberado antes no {{plan}}, eu percebo e respondo na hora.",
+        "O plano do {{plan}} chegou ao limite. Vou tentar de novo {{when}} ou antes, se houver saldo disponível.",
       plan_limit_wait_unknown: "O plano do {{plan}} chegou ao limite. Respondo assim que ele renovar.",
       /** The run went on with the next account of the order at its plan's limit (ADR 0041 §6). */
       plan_account_moved: "A conta {{from}} chegou ao limite. Sigo na conta {{to}}.",
+      plan_account_moved_ceiling: "A conta {{from}} atingiu o teto definido no DougBot. Sigo na conta {{to}}.",
       /** The same, for long work at the pause line (99%) of its account. */
       plan_account_moved_line: "A conta {{from}} está perto do limite. Sigo na conta {{to}}.",
       /** The same, for long work that would go on into its account's paid extra usage. */
       plan_account_moved_extra: "A conta {{from}} entraria no uso extra pago. Sigo na conta {{to}}.",
       /** Every account of the order at its limit: `accounts` of them, `when` the first resets. */
       plan_limit_all_wait:
-        "As {{accounts}} contas do {{plan}} chegaram ao limite. Respondo {{when}}, quando a primeira renovar.",
+        "As {{accounts}} contas atingiram seus limites. A próxima tentativa está prevista para o {{plan}} {{when}}.",
       plan_limit_all_wait_unknown:
-        "As {{accounts}} contas do {{plan}} chegaram ao limite. Respondo assim que uma renovar.",
+        "As {{accounts}} contas atingiram seus limites. Vou tentar de novo quando uma delas estiver disponível.",
       plan_model_limit_wait:
         "O {{model}} chegou ao limite dele no {{plan}}. Os outros modelos do plano seguem funcionando: troque o modelo de {{agent}} ou espere ele renovar {{when}}.",
       plan_model_limit_wait_unknown:

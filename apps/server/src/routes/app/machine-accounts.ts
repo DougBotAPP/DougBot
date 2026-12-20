@@ -19,6 +19,7 @@ import {
   takeBackPlan,
   ValidationError,
 } from "@dougbot/engine";
+import { STAND_IN_ORDER_MAX } from "@dougbot/providers/plans";
 import { createRoute, z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
 import {
@@ -464,7 +465,7 @@ export function machineAccountRoutes(deps: AppDeps) {
         params: OrgParams,
         body: body(
           z.object({
-            accountIds: z.array(z.uuid()).max(12),
+            accountIds: z.array(z.uuid()).max(STAND_IN_ORDER_MAX),
             efforts: z.record(z.uuid(), BrainEffort.nullable()).optional(),
             models: z.record(z.uuid(), z.string().max(80).nullable()).optional(),
           }),

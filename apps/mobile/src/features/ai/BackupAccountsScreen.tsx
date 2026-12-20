@@ -1,11 +1,12 @@
 import type { AiAccounts, BrainEffort } from "@dougbot/client";
 import { keys, useAiAccounts, useApi } from "@dougbot/client";
-import { accountLogin, standInLevels, standInLevelText } from "@dougbot/client/lib/ai-accounts";
+import { accountLogin, accountTitle, standInLevels, standInLevelText } from "@dougbot/client/lib/ai-accounts";
 import { errorText } from "@dougbot/client/lib/errors";
 import { brandOf } from "@dougbot/client/lib/plan-usage";
-import { planState } from "@dougbot/ui/plan-state";
+import { STAND_IN_ORDER_MAX } from "@dougbot/client/lib/plans";
+import { planState, usageForModel } from "@dougbot/ui/plan-state";
 import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, ScrollView, StyleSheet, View } from "react-native";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
@@ -31,12 +32,18 @@ export function BackupAccountsScreen() {
   const c = useColors();
   const insets = useSafeAreaInsets();
   const ai = useAiAccounts(orgId);
+  useEffect(() => {
+    void api.machines.refreshAccountUsage(orgId).catch(() => undefined);
+  }, [api, orgId]);
   const [busy, setBusy] = useState(false);
   const mine = (ai.data?.accounts ?? []).filter((a) => a.mine);
   const order = mine
     .filter((a) => typeof a.useOrder === "number")
     .sort((a, b) => (a.useOrder ?? 0) - (b.useOrder ?? 0));
-  const rest = mine.filter((a) => !order.includes(a));
+  const rest = mine.filter(
+    (a) => !order.includes(a) && a.status === "active" && (a.accountRole ?? "queue") === "queue",
+  );
+  const full = order.length >= STAND_IN_ORDER_MAX;
 
   const save = async (next: Account[], efforts?: Record<string, BrainEffort | null>) => {
     if (busy) return;
@@ -65,13 +72,19 @@ export function BackupAccountsScreen() {
     void save(next);
   };
   const line = (a: Account) =>
-    [accountLogin(t, a) ?? brandOf(a), a.computer, a.usage ? `${planState(a.usage).used}%` : null]
+    [
+      accountLogin(t, a) ?? brandOf(a),
+      a.computer,
+      a.usage ? `${planState(usageForModel(a.usage, a.kind, a.standInModel)).used}%` : null,
+      a.status === "signed_out" ? t("aiCockpit.signInNeeded") : null,
+      a.kind === "antigravity" ? t("aiCockpit.antigravityQuota") : null,
+    ]
       .filter(Boolean)
       .join(" · ");
   const add = async () => {
     const picked = await pickOne({
       title: t("usageViews.standIn.add"),
-      options: rest.map((a) => ({ key: a.id, label: a.label, sub: line(a), subLines: 2 })),
+      options: rest.map((a) => ({ key: a.id, label: accountTitle(a), sub: line(a), subLines: 3 })),
     });
     const account = rest.find((a) => a.id === picked);
     if (account) void save([...order, account]);
@@ -95,7 +108,7 @@ export function BackupAccountsScreen() {
         title={t("usageViews.standIn.title")}
         solid={false}
         grouped
-        {...(rest.length > 0
+        {...(rest.length > 0 && !full
           ? {
               right: (
                 <IconButton
@@ -113,6 +126,11 @@ export function BackupAccountsScreen() {
         contentContainerStyle={[styles.in, { paddingBottom: insets.bottom + 24 }]}
       >
         {ai.isLoading ? <ActivityIndicator color={c.muted} /> : null}
+        {full && rest.length > 0 ? (
+          <Text variant="small" tone="muted">
+            {t("aiCockpit.queueFull")}
+          </Text>
+        ) : null}
         {ai.isError ? <RetryLine onRetry={() => void ai.refetch()} /> : null}
         {ai.isSuccess && order.length === 0 ? (
           <Text variant="small" tone="muted">
@@ -126,7 +144,7 @@ export function BackupAccountsScreen() {
                 key={a.id}
                 media
                 leading={<ProviderLogo id={a.provider ?? a.kind} size="sm" />}
-                label={`${i + 1}. ${a.label}`}
+                label={`${i + 1}. ${accountTitle(a)}`}
                 labelLines={2}
                 sub={line(a)}
                 subLines={3}

@@ -55,6 +55,7 @@ import {
   planModel,
   planModelById,
   planOf,
+  STAND_IN_ORDER_MAX,
   speedFits,
   standInEfforts,
 } from "@dougbot/providers/plans";
@@ -2407,8 +2408,7 @@ export async function setAccountServes(
   return { serves, agentIds: changed.agentIds };
 }
 
-/** The most accounts a stand-in order holds. */
-export const STAND_IN_ORDER_MAX = 12;
+export { STAND_IN_ORDER_MAX };
 
 /**
  * `PUT …/ai-accounts/stand-in-order` (ADR doug-0003, addenda 2026-11-14 and 2026-11-20): the caller's own accounts in
@@ -2613,18 +2613,20 @@ export async function setAccountPolicy(
         // Preserve existing relative position inside the caller's contiguous queue slots.
         const before = otherQueue.filter((r) => (r.useOrder ?? 0) < (target.useOrder ?? 0)).length;
         orderedIds.splice(before, 0, accountId);
-      } else if (orderedIds.length < STAND_IN_ORDER_MAX) {
+      } else if (input.accountRole === "queue") {
         orderedIds.push(accountId);
       }
     }
-    const capped = orderedIds.slice(0, STAND_IN_ORDER_MAX);
+    if (orderedIds.length > STAND_IN_ORDER_MAX) {
+      throw new ValidationError("The reserve queue is full", "account.queue_full");
+    }
     // Clear existing use_order across owned accounts to renumber cleanly 1..K without gaps.
     await tx
       .update(machineAccounts)
       .set({ useOrder: null })
       .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.createdBy, userId)));
     const now = new Date();
-    for (const [i, id] of capped.entries()) {
+    for (const [i, id] of orderedIds.entries()) {
       await tx
         .update(machineAccounts)
         .set({
@@ -2641,7 +2643,7 @@ export async function setAccountPolicy(
         })
         .where(and(eq(machineAccounts.orgId, orgId), eq(machineAccounts.id, id)));
     }
-    if (!capped.includes(accountId)) {
+    if (!orderedIds.includes(accountId)) {
       await tx
         .update(machineAccounts)
         .set({

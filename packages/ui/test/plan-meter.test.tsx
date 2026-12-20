@@ -18,7 +18,7 @@ import {
   planWindowSections,
   planWindows,
 } from "../src";
-import { planBinding, usageForModel } from "../src/plan-state";
+import { blockingWindow, planBinding, usageForModel } from "../src/plan-state";
 
 afterEach(() => cleanup());
 
@@ -255,13 +255,31 @@ test("compact says how old its numbers are from 10 minutes, and out of date past
   });
 });
 
-test("at the limit the age always shows, from the last time the plan was asked again", () => {
+test("a cap waits for every binding window, excluding expired and unrelated quotas", () => {
+  const usage = {
+    at: at(-HOUR),
+    windows: [
+      { kind: "five_hour", usedPercent: 95, resetsAt: at(HOUR) },
+      { kind: "seven_day", usedPercent: 84, resetsAt: at(48 * HOUR) },
+      { kind: "monthly", usedPercent: 100, resetsAt: at(-1) },
+      { kind: "other", label: "Claude and GPT models · 7d", usedPercent: 100, resetsAt: at(72 * HOUR) },
+    ],
+  };
+  expect(blockingWindow(usage, 80, NOW)?.resetsAt).toBe(at(48 * HOUR));
+  expect(blockingWindow(usage, 90, NOW)?.resetsAt).toBe(at(HOUR));
+  expect(blockingWindow(usage, 100, NOW)).toBeUndefined();
+  expect(
+    blockingWindow({ ...usage, windows: [...usage.windows, { kind: "monthly", usedPercent: 86 }] }, 80, NOW),
+  ).toMatchObject({ kind: "monthly", resetsAt: undefined });
+});
+
+test("at the limit the age shows the last reading even after another probe request", () => {
   const full: PlanMeterUsage = {
     windows: [{ kind: "seven_day", usedPercent: 100, resetsAt: at(2 * 86_400_000) }],
     at: at(-3 * HOUR),
     checkedAt: at(-4 * 60_000),
   };
-  expect(planLine(full, text, NOW)).toMatchObject({ state: "limited", stale: false, age: "atualizado 11:56" });
+  expect(planLine(full, text, NOW)).toMatchObject({ state: "limited", stale: false, age: "atualizado 09:00" });
   expect(planLine({ ...full, checkedAt: undefined, at: at(-60_000) }, text, NOW)?.age).toBe("atualizado 11:59");
   // With room, a fresh reading says nothing of its age.
   expect(planLine({ windows: [{ kind: "five_hour", usedPercent: 30 }], at: at(-60_000) }, text, NOW)?.age).toBeNull();
