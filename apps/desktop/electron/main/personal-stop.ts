@@ -2,6 +2,7 @@ import { api } from "./api";
 import type { StopOutcome } from "./computer-use";
 import { labels } from "./menus";
 import { systemNotify } from "./notify";
+import { discardPointCue } from "./point-cue";
 import { runners } from "./runners";
 
 const pending = new Map<string, AbortController>();
@@ -16,6 +17,7 @@ export async function stopWithRetry(key: string, send: () => Promise<StopOutcome
       const result = await send().catch(() => "unconfirmed");
       if (current.signal.aborted) return;
       const text = labels();
+      if (key === "personal" && result !== "unconfirmed") discardPointCue();
       if (result === "paused") {
         await systemNotify("DougBot", text.trayControlPaused ?? "App and screen control paused");
         return;

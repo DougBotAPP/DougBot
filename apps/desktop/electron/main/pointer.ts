@@ -22,7 +22,14 @@ import { exists as notchExists } from "./notch";
 import { outsidePanel, SidebarRegion } from "./panel-hit";
 import { appRoot, inspectorBuild, isLinux, isMac } from "./paths";
 import { stopPersonalControl } from "./personal-stop";
-import { afterPoint, beginPointFlight, discardPointCue, preparePointCue } from "./point-cue";
+import {
+  afterPoint,
+  beginPointFlight,
+  cancelPointCue,
+  discardPointCue,
+  preparePointCue,
+  startControlCue,
+} from "./point-cue";
 import { type ControlOutcome, controlRequest } from "./pointer-point";
 import { PointerReview } from "./pointer-review";
 import { PointerShortcuts } from "./pointer-shortcuts";
@@ -828,11 +835,21 @@ async function liveStart(args: Json) {
   return { session, channelId };
 }
 
+let cueSession = "";
+let cueUpdate = 0;
 async function liveUpdate(args: Json, kind: "screen" | "end") {
   const sessionId = str(args.sessionId);
   if (kind === "screen" && (!isVisible() || !Array.isArray(args.pins))) throw "bad_pins";
   const focusApp = kind === "screen" ? str(args.focusApp) : "";
   if (focusApp && (!Array.isArray(args.pins) || args.pins.length || focusApp.length > 64)) throw "bad_pins";
+  const sequence = generation;
+  if (kind === "end" && cueSession === sessionId) {
+    cueUpdate++;
+    cueSession = "";
+    discardPointCue();
+  }
+  const update = kind === "screen" ? ++cueUpdate : cueUpdate;
+  if (kind === "screen") cueSession = sessionId;
   const response = await voiceWithSession(
     str(args.server),
     str(args.orgId),
@@ -842,10 +859,9 @@ async function liveUpdate(args: Json, kind: "screen" | "end") {
   );
   if (response.status < 200 || response.status >= 300) throw `voice_failed_${response.status}`;
   if (focusApp && JSON.parse(response.body)?.focusApp !== focusApp) throw "focus_not_confirmed";
-  if (focusApp && isVisible()) {
-    try {
-      preparePointCue(Date.now() + 120_000);
-    } catch {}
+  if (kind === "screen" && sequence === generation && update === cueUpdate && isVisible()) {
+    if (focusApp) void startControlCue().catch(() => {});
+    else discardPointCue();
   }
 }
 
@@ -1163,7 +1179,7 @@ export function registerCommands(openMainUrl: (url: URL) => Promise<void>): void
       try {
         await pointReview.decide(str(args.token), args.decision, isVisible, () => yieldPointer("point"));
       } finally {
-        if (args.decision === "refuse") discardPointCue();
+        if (args.decision === "refuse") cancelPointCue();
       }
     },
     pointerOnly,

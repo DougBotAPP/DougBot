@@ -552,3 +552,31 @@ test("decaying speech overlaps inference but never contributes to the correction
     expect(events).toEqual(["lookup", "click"]);
   }
 });
+
+test("a fading tail can start button lookup on the first silent frame while the next syllable still cancels it", async () => {
+  for (const correction of [false, true]) {
+    const events: string[] = [];
+    const detector = pointSpeech(
+      "org",
+      async () => "Click Search.",
+      () => {
+        events.push("lookup");
+        return () => events.push("cancel");
+      },
+      () => true,
+    );
+    detector.listen();
+    const tail = silence(4);
+    for (let i = 0; i < tail.length; i += 2) tail.writeInt16LE(i < 960 ? 250 : 120, i);
+    detector.push(Buffer.concat([sound(12), tail]));
+    await tick();
+    expect(events).toEqual([]);
+    detector.push(silence(1));
+    expect(events).toEqual(["lookup"]);
+    detector.whenQuiet(() => events.push("click"));
+    detector.push(correction ? sound(1) : silence(12));
+    expect(events).not.toContain("click");
+    detector.push(silence(1));
+    expect(events).toEqual(["lookup", correction ? "cancel" : "click"]);
+  }
+});

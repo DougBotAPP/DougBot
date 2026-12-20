@@ -9,6 +9,7 @@ let previous: (Electron.Point & { expires: number }) | undefined;
 let launch: (Electron.Point & { expires: number }) | undefined;
 
 export function beginPointFlight() {
+  if (resident) return;
   const mouse = api().screen.getCursorScreenPoint();
   launch = { ...mouse, expires: performance.now() + 1600 };
   // Acknowledge approval while the native action runs. Never wait for paint.
@@ -28,6 +29,8 @@ export function beginPointFlight() {
 
 let active: BrowserWindow | null = null;
 let prepared: ReturnType<typeof createCue> | null = null;
+let resident: ReturnType<typeof createCue> | null = null;
+let revision = 0;
 let pending: (() => void) | null = null;
 
 export function afterPoint(restore: () => void) {
@@ -82,6 +85,7 @@ function createCue(start: Electron.Point, timeout: number) {
   let tracking: ReturnType<typeof setInterval> | undefined;
   cue.once("closed", () => {
     if (active === cue) active = null;
+    if (resident?.cue === cue) resident = null;
     if (prepared?.cue === cue) prepared = null;
     clearTimeout(deadline);
     clearInterval(tracking);
@@ -90,7 +94,24 @@ function createCue(start: Electron.Point, timeout: number) {
   cue.setAlwaysOnTop(true, "screen-saver");
   if (isMac()) cue.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true, skipTransformProcessType: true });
   const ready = cue.loadURL(appPage("point.html")).catch(hide);
+  let style: string | undefined;
+  let pulse: string | undefined;
   return {
+    keep() {
+      clearTimeout(deadline);
+    },
+    async paint(css: string, tap = false) {
+      const key = await cue.webContents.insertCSS(css);
+      if (cue.isDestroyed()) return;
+      const old = tap ? pulse : style;
+      if (tap) pulse = key;
+      else {
+        style = key;
+        if (pulse) void cue.webContents.removeInsertedCSS(pulse).catch(() => {});
+        pulse = undefined;
+      }
+      if (old) void cue.webContents.removeInsertedCSS(old).catch(() => {});
+    },
     cue,
     hide,
     expire,
@@ -106,6 +127,7 @@ function createCue(start: Electron.Point, timeout: number) {
 }
 
 export function preparePointCue(until: number) {
+  if (resident) return;
   const lifetime = Math.min(120_000, until - Date.now());
   if (!Number.isFinite(lifetime) || lifetime <= 0) return;
   if (flight && active && !active.isDestroyed()) return;
@@ -115,7 +137,23 @@ export function preparePointCue(until: number) {
   prepared.cue.setBounds(api().screen.getDisplayNearestPoint(mouse).bounds);
 }
 
+export async function startControlCue() {
+  if (resident && !resident.cue.isDestroyed()) return;
+  const mouse = api().screen.getCursorScreenPoint();
+  resident = prepared ?? createCue(mouse, 1250);
+  prepared = null;
+  resident.keep();
+  await present(undefined, "idle");
+}
+
+export function cancelPointCue() {
+  if (!resident) discardPointCue();
+  else flight = undefined;
+}
+
 export function discardPointCue() {
+  revision++;
+  resident = null;
   flight = undefined;
   launch = previous = undefined;
   if (active && !active.isDestroyed()) active.destroy();
@@ -225,60 +263,82 @@ export async function showPointCue(target?: Destination, action?: "click" | "wor
     aimed.target.y === target.y
   ) {
     // The cursor is already at rest. Only the pulse belongs after execution.
-    await active.webContents.insertCSS(
-      "body main .tap {display:block; animation-delay:0ms} body main .arrow {animation-name:press; animation-delay:0ms}",
-    );
+    const pulse =
+      "body main .tap {display:block; animation-delay:0ms} body main .arrow {animation-name:press; animation-delay:0ms}";
+    if (resident) await resident.paint(pulse, true);
+    else await active.webContents.insertCSS(pulse);
     return;
   }
+  if (resident && (!target || action === "click")) return;
   // An old runner or an expired overlay must never start a second flight after a click.
   return action === "click" ? present(undefined, "work") : present(target, action);
 }
 
-async function present(target?: Destination, action?: "work" | "aim") {
+async function present(target?: Destination, action?: "work" | "aim" | "idle") {
+  const sequence = ++revision;
+  const live = resident;
   const now = performance.now();
   const origin = previous && previous.expires > now ? previous : launch;
   launch = undefined;
   pending?.();
   const { screen } = api();
   const mouse = screen.getCursorScreenPoint();
-  if (active && !active.isDestroyed()) active.destroy();
+  if (active && active !== live?.cue && !active.isDestroyed()) active.destroy();
   if (target !== undefined && (!Number.isSafeInteger(target?.x) || !Number.isSafeInteger(target?.y)))
-    return discardPointCue();
+    return live ? false : discardPointCue();
   const destination = target && (isMac() ? target : screen.screenToDipPoint({ x: target.x, y: target.y }));
   const delta = destination ? Math.hypot(mouse.x - destination.x, mouse.y - destination.y) : 0;
-  if (!action && delta > 8) return discardPointCue();
+  if (!action && delta > 8) return live ? false : discardPointCue();
   const start = action && destination ? destination : mouse;
   const { bounds: display, scaleFactor } = screen.getDisplayNearestPoint(start);
   const inside = (p: Electron.Point) =>
     p.x >= display.x && p.y >= display.y && p.x < display.x + display.width && p.y < display.y + display.height;
-  if (!inside(start)) return discardPointCue();
-  const slot = prepared ?? createCue(mouse, 1250);
+  if (!inside(start)) return live ? false : discardPointCue();
+  const slot = live ?? prepared ?? createCue(mouse, 1250);
   prepared = null;
   const { cue, hide } = slot;
   active = cue;
-  slot.expire(1250);
+  if (!live) slot.expire(1250);
   const moved = () => {
-    if (action) return false;
+    if (action || live) return false;
     const current = screen.getCursorScreenPoint();
     return Math.hypot(current.x - start.x, current.y - start.y) > 8;
   };
   await slot.ready;
+  if (sequence !== revision) return false;
   if (cue.isDestroyed() || moved()) return hide();
   try {
     const frame = !action && delta <= 1.5 ? cueFrame(target, isMac() ? 1 : scaleFactor, start, display) : undefined;
     const source = origin && origin.expires > now ? origin : action ? mouse : undefined;
     const from = source && inside(source) ? source : undefined;
     const desired = action || target ? display : cueBounds(start, display, frame, from);
-    cue.setBounds(desired);
+    const bounds = cue.getBounds();
+    if (
+      !live ||
+      bounds.width !== desired.width ||
+      bounds.height !== desired.height ||
+      bounds.x !== desired.x ||
+      bounds.y !== desired.y
+    )
+      cue.setBounds(desired);
     const actual = cue.getBounds();
     const fits = actual.width >= desired.width && actual.height >= desired.height;
-    const mode = action && !destination ? "edge" : (action ?? "point");
-    await cue.webContents.insertCSS(
-      cueStyle(start, display, actual, fits ? frame : undefined, fits ? from : undefined, mode),
-    );
+    const mode = action === "idle" ? "aim" : action && !destination ? "edge" : (action ?? "point");
+    const duration =
+      live && from ? Math.round(Math.min(50, 16 + Math.hypot(start.x - from.x, start.y - from.y) * 0.03)) : 0;
+    const css = cueStyle(start, display, actual, fits ? frame : undefined, fits && !live ? from : undefined, mode);
+    if (live)
+      await slot.paint(
+        `${css}html body {animation:none;--travel:${duration}ms} body .rim {animation:none} body .pilot {animation:none}`,
+      );
+    else await cue.webContents.insertCSS(css);
+    if (sequence !== revision) return false;
     if (cue.isDestroyed() || moved()) return hide();
-    previous = mode === "edge" ? undefined : { x: start.x, y: start.y, expires: performance.now() + 2400 };
-    slot.show(moved);
+    previous =
+      mode === "edge" ? undefined : { x: start.x, y: start.y, expires: live ? Infinity : performance.now() + 2400 };
+    if (live) {
+      if (!cue.isVisible()) cue.showInactive();
+    } else slot.show(moved);
     if (action === "aim") {
       // Check the actual rendered arrow, not a timer or the system mouse.
       const x = start.x - actual.x;
@@ -290,11 +350,13 @@ async function present(target?: Destination, action?: "work" | "aim") {
         height: 6,
       };
       const deadline = performance.now() + 800;
-      await new Promise((resolve) =>
-        setTimeout(resolve, from ? aimDuration(Math.hypot(from.x - start.x, from.y - start.y)) : 0),
-      );
+      // Request the compositor frame one tick early. Its pixels still have to
+      // contain the arrow, and the transition must finish before we acknowledge.
+      const travel = live ? duration : from ? aimDuration(Math.hypot(from.x - start.x, from.y - start.y)) : 0;
+      const settled = performance.now() + travel;
+      await new Promise((resolve) => setTimeout(resolve, Math.max(0, travel - 16)));
       while (!cue.isDestroyed() && performance.now() < deadline) {
-        if (cue.isDestroyed() || active !== cue) return false;
+        if (sequence !== revision || cue.isDestroyed() || active !== cue) return false;
         const pixels = (await cue.webContents.capturePage(rect)).toBitmap();
         let green = 0;
         for (let i = 0; i < pixels.length; i += 4)
@@ -306,10 +368,10 @@ async function present(target?: Destination, action?: "work" | "aim") {
           )
             green++;
         if (green * 8 >= pixels.length && green > 0) {
-          await new Promise((resolve) => setTimeout(resolve, 20));
-          return active === cue && !cue.isDestroyed() && cue.isVisible();
+          await new Promise((resolve) => setTimeout(resolve, Math.max(16, settled - performance.now())));
+          return sequence === revision && active === cue && !cue.isDestroyed() && cue.isVisible();
         }
-        await new Promise((resolve) => setTimeout(resolve, 16));
+        await new Promise((resolve) => setTimeout(resolve, 4));
       }
       return false;
     }

@@ -84,7 +84,7 @@ export function pointSpeech(
     // A named navigation button can be looked up while listening for a correction.
     // The trigger still has to pass whenQuiet before it can arm an automatic click.
     if (guardQuiet < finishAt && /\b(?:clique|clica|click|open|abr[ae]|rol[ae]|scroll)\b/iu.test(words)) {
-      if (guardQuiet < earlyPrepareAt || silent < 2 || !canPrepareClick?.(words)) return;
+      if (guardQuiet < earlyPrepareAt || !silent || !canPrepareClick?.(words)) return;
     } else if (quiet < finishAt) {
       if (silent < silentTail || quiet < qualifiedReviewAt) return;
       if (quiet < reviewAt && !qualifiedEnding.test(words)) return;

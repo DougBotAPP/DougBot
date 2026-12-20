@@ -38,8 +38,8 @@
       main {
         display: var(--cursor,none);
         position: absolute;
-        left: var(--x);
-        top: var(--y);
+        left: 0; top: 0;
+        transform: translate3d(var(--x),var(--y),0);
         width: 0;
         height: 0;
       }
@@ -96,6 +96,7 @@
       body, body * { animation-play-state: var(--play,paused) !important; }
       body { animation: leave 180ms ease 1250ms forwards; }
       @media (prefers-reduced-motion: no-preference) {
+        main { transition: transform var(--travel,0ms) cubic-bezier(.2,.05,.18,1); }
         .rim { animation: var(--pulse,none) 1200ms ease-in-out both; }
         .pilot { animation: fly var(--duration,0ms) cubic-bezier(.27,.01,.16,1) both; }
         .arrow { animation: var(--press,press) 220ms var(--duration,0ms) ease-out both; }

@@ -15,6 +15,7 @@ import {
   discardPointCue,
   preparePointCue,
   showPointCue,
+  startControlCue,
 } from "../../electron/main/point-cue";
 import {
   chatUrlFor,
@@ -72,11 +73,13 @@ describe("floating screen pointer", () => {
     let moveWhileLoading = false;
     const calls: string[] = [];
     const styles: string[] = [];
+    const removed: number[] = [];
     class Ring {
       closed?: () => void;
       destroyed = false;
       webContents = {
         insertCSS: async (style: string) => styles.push(style),
+        removeInsertedCSS: async (key: number) => removed.push(key),
         capturePage: async () => ({ toBitmap: () => Buffer.from([5, 250, 156, 255]) }),
       };
       bounds = { x: 0, y: 0, width: 168, height: 168 };
@@ -204,6 +207,24 @@ describe("floating screen pointer", () => {
     await showPointCue(undefined, "work");
     expect(styles.at(-1)).toContain("--cursor:none; --tap:none");
     expect(styles.at(-1)).toContain("--edge:1");
+    discardPointCue();
+    expect(calls.at(-1)).toBe("closed");
+    const baseline = calls.length;
+    await startControlCue();
+    expect(styles.at(-1)).toContain("html body {animation:none");
+    expect(styles.at(-1)).toContain("--cursor:block");
+    await Bun.sleep(1550);
+    await startControlCue();
+    preparePointCue(Date.now() + 5000);
+    beginPointFlight();
+    expect(await aimClick("session/one", target)).toBe(true);
+    expect(styles.at(-1)).toContain("--edge:1");
+    await showPointCue(target, "click");
+    await showPointCue(undefined, "work");
+    expect(await aimClick("session/two", { x: 400 * scale, y: 330 * scale })).toBe(true);
+    expect(styles.at(-1)).toContain("--x: 400px; --y: 330px");
+    expect(removed).toHaveLength(3);
+    expect(calls.slice(baseline)).toEqual(["pass", "shown"]);
     discardPointCue();
     expect(calls.at(-1)).toBe("closed");
   });
