@@ -1401,7 +1401,6 @@ export const featureKeysPtBR = {
     workspaceMoreServers_other: "Mais {{count}}, em outros servidores",
     allAgents: "Ver todos",
     work: "Trabalho",
-    dashboards: "Painéis",
     agentStyle: "Como os agentes falam",
     workspaces: "Workspaces",
     workspacesIn: "Você está em",

@@ -15,7 +15,6 @@ export const SIDEBAR_ITEMS: readonly SidebarItem[] = [
   "routines",
   "calendar",
   "team",
-  "dashboards",
   "taskManager",
 ];
 
@@ -39,7 +38,6 @@ export const SIDEBAR_DEFAULTS: Record<SidebarItem, SidebarPlace> = {
   calendar: "more",
   // DougBot: in More; the agents' list already ends with "Mais N agentes na Equipe".
   team: "more",
-  dashboards: "more",
   taskManager: "more",
 };
 
@@ -65,7 +63,6 @@ export const PERSONAL_SIDEBAR_DEFAULTS: Record<SidebarItem, SidebarPlace> = {
   routines: "more",
   calendar: "more",
   team: "more",
-  dashboards: "more",
   taskManager: "more",
 };
 
@@ -90,7 +87,6 @@ export const PERSONAL_SIDEBAR_ITEMS: readonly SidebarItem[] = [
   "threads",
   "team",
   "wiki",
-  "dashboards",
   "taskManager",
 ];
 

@@ -782,9 +782,6 @@
   "shell.moreWhat.team": {
     "value": "Who's who: people, agents and their groups"
   },
-  "shell.moreWhat.dashboards": {
-    "value": "Numbers and charts the agents keep up to date"
-  },
   "shell.moreWhat.taskManager": {
     "value": "What each agent does now, and stop what you need"
   },
@@ -808,9 +805,6 @@
   },
   "shell.moreWhat.teamPersonal": {
     "value": "Your agents, and who else is here"
-  },
-  "shell.moreWhat.dashboardsPersonal": {
-    "value": "Numbers and charts your agents keep up to date"
   },
   "shell.moreWhat.taskManagerPersonal": {
     "value": "What your agents do now, and stop what you need"
@@ -1135,9 +1129,6 @@
   },
   "shell.team": {
     "value": "Team"
-  },
-  "shell.dashboards": {
-    "value": "Dashboards"
   },
   "shell.kanban": {
     "value": "Boards"
@@ -3007,9 +2998,6 @@
   },
   "places.tiles.driveHint": {
     "value": "everything the team made"
-  },
-  "places.tiles.dashboardsHint": {
-    "value": "the week's numbers"
   },
   "places.tiles.mediaHint": {
     "value": "images and videos"

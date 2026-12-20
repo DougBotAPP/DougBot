@@ -143,7 +143,6 @@ describe("a personal workspace's sidebar", () => {
       "Quadros",
       "Equipe",
       "Wiki",
-      "Painéis",
       "Atividade dos agentes",
     ]);
     expect(within(menu).getByRole("button", { name: /Ir para…/ })).toBeTruthy();

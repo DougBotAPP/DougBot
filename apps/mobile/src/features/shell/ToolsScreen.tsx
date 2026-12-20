@@ -21,7 +21,7 @@ import { toolLiveLine, toolTiles } from "./tools";
 
 /**
  * Ferramentas (rule 15): every tool that isn't one of the five places, as glass tiles two to a row: Tarefas, Rotinas,
- * Arquivos, Agenda, WhatsApp, Painéis, Mídia and Time first, then everything that used to be in Início's "Mais" and
+ * Arquivos, Agenda, WhatsApp, Mídia and Time first, then everything that used to be in Início's "Mais" and
  * the old Ajustes tab (rule 2: nothing deleted, it moves). A count where something waits. Plain views, no blur.
  */
 export function ToolsScreen() {
