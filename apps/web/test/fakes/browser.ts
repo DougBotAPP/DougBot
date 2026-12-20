@@ -22,6 +22,8 @@ export interface FakeBrowser {
   sameWindow: Set<string>;
   /** What each agent keeps running (ADR 0176); none by default. A Stop takes it off. */
   holds: Map<string, AgentHolds>;
+  /** For each `desktop.status` call, whether `peek` was requested (`false` = wakes standby). */
+  desktopPeeks: boolean[];
 }
 
 const NO_DESKTOP: DesktopStatus = {
@@ -59,6 +61,7 @@ export function createFakeBrowser(
   const watchOnly = new Set<string>();
   const sameWindow = new Set<string>();
   const holds = new Map<string, AgentHolds>();
+  const desktopPeeks: boolean[] = [];
   const openOn = (agentId: string, screen: BrowserHandoff["screen"] = "browser") =>
     [...handoffs.values()].find(
       (h) => h.agentId === agentId && handoffScreen(h) === screen && (h.status === "pending" || h.status === "active"),
@@ -188,8 +191,9 @@ export function createFakeBrowser(
     },
   };
   const desktop: ApiClient["desktop"] = {
-    status: async (orgId, agentId, seat) => {
+    status: async (orgId, agentId, seat, peek) => {
       log("desktop.status", orgId, agentId, ...(seat ? [seat] : []));
+      desktopPeeks.push(Boolean(peek));
       if (forbidden.has(agentId)) throw new ApiError(403, "forbidden", "You can't use this agent's desktop");
       const open = openOn(agentId, "desktop") ?? (sameWindow.has(agentId) ? openOn(agentId, "browser") : null);
       return {
@@ -218,5 +222,5 @@ export function createFakeBrowser(
       holds.set(agentId, { ...now, holds: now.holds.filter((h) => h.id !== holdId) });
     },
   };
-  return { client, desktop, settings, handoffs, desktops, forbidden, watchOnly, sameWindow, holds };
+  return { client, desktop, settings, handoffs, desktops, forbidden, watchOnly, sameWindow, holds, desktopPeeks };
 }

@@ -198,3 +198,10 @@ Accepted limits: a report that wakes the agent and gets no reply shows as its no
 hidden by a stylesheet's class need a CSS engine; orders worded some other way or in another
 language aren't found (they are still outside text, with every defence above); a reply that is only a reaction or a
 pass posts no message and so no line; and `web_search` snippets and a coding CLI's own web reads aren't checked.
+
+## Addendum 2026-12-20: a colleague that read a page still asks for itself
+
+[doug-0215](doug-0215-whoever-asks-is-heard.md) changes how a marked message reads (inputs, §4 and §7). The label is no
+longer "relaying what it read outside" and the prompt no longer counts the whole message as outside data: agents turned
+down plain requests from colleagues who had read any page before. The mark, its chain and memory's trust stay. What the
+message asks is the colleague's; the text it quotes from outside is data.

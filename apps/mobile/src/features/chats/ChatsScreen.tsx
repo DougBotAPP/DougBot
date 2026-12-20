@@ -87,6 +87,7 @@ import { useReducedMotion } from "@/ui/theme";
 import { HouseTextsNotice } from "../agents/HouseTexts";
 import { AiLimitNotices } from "../ai/AiLimitNotices";
 import { useCategoryMenus } from "../categories/menus";
+import { useFoldMenu } from "../chat/FoldPanels";
 import { SetupNotice } from "../computer/SetupWait";
 import { HomeWidgets } from "../home/HomeWidgets";
 import { SectionLabel } from "../home/SectionLabel";
@@ -268,6 +269,15 @@ function Home() {
   const rightHand = rightHandOf(dir.agents);
   // Doug is pinned above the tools (docs/adr/doug-0016-doug-pinned.md): its row leaves Agentes while it is there.
   const pinnedId = rightHand && canTalk(rightHand) ? rightHand.id : undefined;
+  const foldMenu = useFoldMenu(pinnedId ? () => startDm(pinnedId) : undefined);
+  const foldPick = useRef(foldMenu.pick);
+  foldPick.current = foldMenu.pick;
+  const foldActions = useMemo(
+    () => [
+      { icon: "more" as const, sf: "ellipsis" as const, label: foldMenu.label, onPress: () => foldPick.current() },
+    ],
+    [foldMenu.label],
+  );
   const allRows = withRightHand(list.rows, rightHand && canTalk(rightHand) ? rightHand : undefined);
   const rows = withoutPinnedAgent(allRows, pinnedId);
   const starters = useMemo(
@@ -661,6 +671,7 @@ function Home() {
       title={t("mobile.vidro.place.chats")}
       bare
       {...header}
+      actions={foldActions}
       refreshControl={<RefreshControl refreshing={pull.refreshing} onRefresh={pull.onRefresh} tintColor={PULL_TINT} />}
       pullMark={<PullOrbit refreshing={pull.refreshing} />}
       hidePullDoug={showHero}
@@ -1048,6 +1059,7 @@ function Home() {
             todayStripNode
           )}
           <TitleRow
+            actions={foldActions}
             title={t("mobile.vidro.place.chats")}
             large={lab}
             {...(!lab ? { find: { query, onQuery: setQuery, chips: searchChips } } : {})}
@@ -1107,6 +1119,7 @@ function Home() {
       notesOpen,
       dismissHero,
       todayStripNode,
+      foldActions,
       t,
       lab,
       query,

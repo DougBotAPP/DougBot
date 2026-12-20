@@ -35,3 +35,17 @@ export const CaptionsIcon = () => (
     <path d="M10 10.5a2 2 0 1 0 0 3M17 10.5a2 2 0 1 0 0 3" />
   </svg>
 );
+
+export const ScreenShareIcon = () => (
+  <svg aria-hidden="true" {...base}>
+    <rect x="2.5" y="4" width="19" height="13" rx="2.5" />
+    <path d="M8 20h8M12 17v3M12 8v5M9.5 10.5 12 8l2.5 2.5" />
+  </svg>
+);
+
+export const ScreenOffIcon = () => (
+  <svg aria-hidden="true" {...base}>
+    <path d="M3 3l18 18" />
+    <path d="M8 20h8M12 17v3M6 4h13a2.5 2.5 0 0 1 2.5 2.5v8a2.5 2.5 0 0 1-.4 1.35M2.5 7.5v7A2.5 2.5 0 0 0 5 17h9.5" />
+  </svg>
+);

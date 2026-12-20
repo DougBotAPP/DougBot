@@ -1,5 +1,5 @@
-/* The email a mail approval writes: its subject, who it goes from and to (each label above its value, never beside it),
-   the text (folded), the message it answers. */
+/* The email a request writes: its subject, its sender, who it goes to (each label above its value, never beside it), its
+   files, the text (folded), the message it answers. */
 .email-letter {
   display: flex;
   flex-direction: column;
@@ -33,13 +33,48 @@
   order: -1;
   flex-basis: 100%;
 }
-.email-letter__row:has(.email-letter__subject) dt {
+.email-letter__row:has(.email-letter__subject) dt,
+.email-letter__from dt {
   position: absolute;
   width: 1px;
   height: 1px;
   overflow: hidden;
   clip-path: inset(50%);
   white-space: nowrap;
+}
+/* The sender as a mailbox shows one: a face, the name over the address. It needs no label either. */
+.email-letter__from {
+  flex-basis: 100%;
+}
+.email-letter__from dd {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+.email-letter__face {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 50%;
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--line);
+  font-size: 13.5px;
+  font-weight: 650;
+  color: var(--ink);
+}
+.email-letter__sender {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  line-height: 18px;
+}
+/* With no room for the name beside it, the face gives way. */
+@container (max-width: 420px) {
+  .email-letter__face {
+    display: none;
+  }
 }
 .email-letter__head dd {
   margin: 0;
@@ -56,7 +91,86 @@
 }
 .email-letter__head .email-letter__subject {
   color: var(--ink);
+  font-size: 16px;
+  line-height: 22px;
   font-weight: 650;
+}
+/* Its files stand over its words: a long email never hides whether the file goes with it. */
+.email-letter > .email-files,
+.email-letter > .email-files__none,
+.email-letter__when {
+  margin: 12px 14px 0;
+}
+.email-letter__when {
+  gap: 6px;
+  font-size: 13px;
+  line-height: 18px;
+  color: var(--ink2);
+}
+.email-files {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.email-files > li {
+  min-width: 0;
+  max-width: 100%;
+}
+.email-file {
+  all: unset;
+  box-sizing: border-box;
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  max-width: 100%;
+  padding: 8px 12px;
+  border-radius: 14px;
+  background: var(--sunken);
+  box-shadow: inset 0 0 0 1px var(--line);
+}
+button.email-file {
+  cursor: pointer;
+}
+button.email-file:hover .email-file__name {
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+html:not([data-pointer]) button.email-file:focus-visible {
+  box-shadow: var(--focus-ring);
+}
+/* A glyph of the name's first line, never a square beside it: a long name wraps to as many lines as it takes. */
+.email-file__icon {
+  flex: none;
+  display: inline-flex;
+  color: var(--ink);
+}
+.email-file__words {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+.email-file__name {
+  font-size: 13.5px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--ink);
+  overflow-wrap: anywhere;
+}
+.email-file__note {
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--muted);
+}
+.email-files__none {
+  gap: 6px;
+  margin: 0;
+  font-size: 13px;
+  line-height: 18px;
+  font-weight: 600;
+  color: var(--warn);
 }
 .email-letter__body {
   padding: 11px 14px;

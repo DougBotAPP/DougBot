@@ -5,7 +5,7 @@ setupDom();
 
 import { keys } from "@dougbot/client";
 import { act, cleanup, fireEvent } from "@testing-library/react";
-import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => {
@@ -100,7 +100,7 @@ describe("search filters (ADR 0123)", () => {
   });
 
   test("a DM's message opens in the DM and a thread reply in its thread, each at the message", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     state.dms.push({ channelId: "dm-ada", with: { type: "agent", id: ADA_ID, name: "Ada", handle: "ada" } });
     state.channelMembers["dm-ada"] = [
       { type: "person", id: state.me?.user.id ?? "" },

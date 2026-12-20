@@ -344,6 +344,7 @@ export const RESET_ERASES = [
   "video_reference_blueprints",
   "video_review_notes",
   "video_review_rounds",
+  "video_review_dismissals",
   "video_review_versions",
   "video_reviews",
   // A group's autopilot settings (docs/adr/doug-0161-whatsapp-group-autopilot.md), before the chats they belong to.

@@ -1528,7 +1528,6 @@
     "workspaceMoreServers_other": "Ещё {{count}}, на других серверах",
     "allAgents": "Показать всех",
     "work": "Работа",
-    "dashboards": "Дашборды",
     "agentStyle": "Как общаются агенты",
     "workspaces": "Рабочие пространства",
     "workspacesIn": "Вы состоите в",

@@ -5,6 +5,7 @@ import {
   deliverNoticeToRun,
   insertMessage,
   listSessions,
+  openDm,
   openPersonAgentDm,
   postPersonMessage,
   reopenSession,
@@ -179,4 +180,37 @@ describe("tabs keep their own work", () => {
     const shown = await sessionMessages(f.db, f.owner.id, f.org.id, dm.id, current?.id ?? "");
     expect(shown.map((m) => m.id)).toContain(delivered.message.id);
   });
+});
+
+test("the same agent can work concurrently in web, desktop, extension and a second web tab", async () => {
+  f = await setup({ reply: () => ({ chunks: ["ok"] }) });
+  const open = (options: Parameters<typeof openDm>[4]) =>
+    openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id }, options);
+  const channels = [
+    await open({}),
+    await open({ surface: "desktop" }),
+    await open({ surface: "chrome" }),
+    await open({ tabId: crypto.randomUUID() }),
+  ] as const;
+  const turns = [];
+  for (const [i, dm] of channels.entries()) {
+    const run = await say(dm.id, `private-task-${i}`);
+    await setStatus(run.id, "running");
+    turns.push({ i, dm, run });
+  }
+  await startSession(f.db, f.owner.id, f.org.id, channels[2].id);
+  for (const { i, dm, run } of turns) {
+    await answer(dm.id, run.id, `private-answer-${i}`);
+    await setStatus(run.id, "done");
+  }
+  for (const { i, dm } of turns) {
+    if (i === 2) continue;
+    const next = await say(dm.id, "Pode continuar");
+    const history = await contextOf(next);
+    for (const { i: j } of turns) {
+      expect(history.includes(`private-task-${j}`)).toBe(i === j);
+      expect(history.includes(`private-answer-${j}`)).toBe(i === j);
+    }
+    expect(await listSessions(f.db, f.owner.id, f.org.id, dm.id)).toEqual([]);
+  }
 });

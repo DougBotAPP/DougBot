@@ -29,6 +29,7 @@ export function ScreenPage({
   orgId,
   agentId,
   preview = false,
+  wake = false,
   onEvent,
   onGone,
   ref,
@@ -37,6 +38,7 @@ export function ScreenPage({
   orgId: string;
   agentId: string;
   preview?: boolean;
+  wake?: boolean;
   onEvent: (event: ScreenEvent) => void;
   /** The page's process ended: mount it again. */
   onGone: () => void;
@@ -57,7 +59,11 @@ export function ScreenPage({
     <WebView
       ref={web}
       source={{
-        uri: screenPageUrl(server, orgId, agentId, { ...(preview ? { preview } : {}), ...(seat ? { seat } : {}) }),
+        uri: screenPageUrl(server, orgId, agentId, {
+          ...(preview ? { preview } : {}),
+          ...(wake ? { wake } : {}),
+          ...(seat ? { seat } : {}),
+        }),
       }}
       originWhitelist={[new URL(server).origin]}
       onShouldStartLoadWithRequest={(request) => screenPageStays(server, request.url)}

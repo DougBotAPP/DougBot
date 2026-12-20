@@ -31,6 +31,9 @@ describe("the five places", () => {
   test("every old sidebar tool is a tile; the ones a workspace lacks or hid leave", () => {
     expect(TOOL_TILES).toContain("routines");
     expect(TOOL_TILES).toContain("taskManager");
+    // Painéis left every menu (ADR 0135, addendum of 20 December 2026); its address still belongs to Ferramentas.
+    expect(TOOL_TILES as readonly string[]).not.toContain("dashboards");
+    expect(placeOfPath("/org/o/dashboards")).toBe("tools");
     const tiles = toolTilesHere(["wiki"], { media: false, whatsapp: true });
     expect(tiles).not.toContain("wiki");
     expect(tiles).not.toContain("media");

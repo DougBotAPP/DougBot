@@ -297,7 +297,7 @@ const ACTION_PROP = {
     type: "string",
     maxLength: 120,
     description:
-      "Short plain-language action for people, in their language (e.g. 'Somar os pagamentos de ontem no Mercado Pago'), never 'run Bash/Python/Node code' or a script name. Include whenever asking for approval or using Vault keys.",
+      "Plain-language action in the user's language (never 'run code/script'). Include when asking approval or using Vault keys.",
   },
 } as const;
 
@@ -406,14 +406,13 @@ function timeoutOf(input: Record<string, unknown>, fallback: number, max: number
  * Sessions live per folder, and each agent has its own folder there.
  */
 export function claudeCodeSentence(sessionId: string, tasks = false, managed = false) {
-  // Each agent is its own OS user there and a sign-in reaches only what the runner starts, never the agent's shell.
   if (managed) {
-    return `\`claude\` in run_code has no sign-in on this computer, on purpose: "not logged in" there says nothing about any plan, so never ask anyone to sign in because of it.${tasks ? ' For a job for Claude Code, use start_task with executor "claude".' : ""}`;
+    return `\`claude\` in run_code has no sign-in here: never ask anyone to sign in because of it.${tasks ? ' Use start_task with executor "claude" instead.' : ""}`;
   }
-  const run = `Claude Code (\`claude\`), when installed and the work suits it: one session per conversation, \`claude -p --session-id ${sessionId} "<task>"\` the first time, then \`claude -p --resume ${sessionId} "<follow-up>"\` (no such conversation: --session-id again); add \`--permission-mode acceptEdits\`, never --dangerously-skip-permissions unless the person asks.`;
+  const run = `Claude Code (\`claude\`): \`claude -p --session-id ${sessionId} "<task>"\` then \`claude -p --resume ${sessionId} "<follow-up>"\` with \`--permission-mode acceptEdits\`, never --dangerously-skip-permissions unless the person asks.`;
   return tasks
-    ? `${run} Work of more than a couple of minutes: use start_task with executor "claude" instead (background, same session; you are woken when it ends). run_code is for short commands.`
-    : `${run} Give it a long timeout_seconds and pass on what it reports.`;
+    ? `${run} For long work (>2m), use start_task with executor "claude".`
+    : `${run} Set a long timeout_seconds.`;
 }
 
 /**
@@ -468,29 +467,25 @@ export function computerSentence(info: ComputerInfo) {
   const os = info.os === "darwin" ? "macOS" : info.os === "windows" ? "Windows" : info.os === "linux" ? "Linux" : "";
   return [
     info.managed
-      ? `Runs on "${info.name}"${os ? ` (${os})` : ""}, this workspace's own computer, always on: a real machine (not an isolated sandbox) with its own internet and tools; commands run in your folder there as your own user.`
-      : `Runs on the connected computer "${info.name}"${os ? ` (${os})` : ""}: a real machine (not an isolated sandbox) with its own internet and tools; commands run in its workspace folder as the runner's user.`,
+      ? `Runs on "${info.name}"${os ? ` (${os})` : ""}, this workspace's own computer, always on (your folder).`
+      : `Runs on the connected computer "${info.name}"${os ? ` (${os})` : ""} (workspace folder).`,
     info.online
-      ? "It is online now."
+      ? "Online."
       : info.managed
-        ? "It isn't answering right now: calls fail until it is back (usually within minutes); tell the people."
-        : "It is offline now: calls fail until its owner starts the runner; tell the people.",
+        ? "Not answering right now (calls fail until back); tell the people."
+        : "Offline now (calls fail until its owner starts the runner); tell the people.",
     info.paused
       ? `${pausedMessage(info.name, info.paused.until, info.paused.timezone)} Tell the people when they ask for work there.`
       : "",
-    info.execAllowed ? "" : "Commands are turned off on it (files and uploads only).",
-    info.execAllowed && info.os === "windows" ? "Commands run in cmd.exe there: use Windows commands." : "",
-    info.folders.length > 0
-      ? `Besides your own folder, its owner allowed you these folders (use their absolute paths): ${info.folders.slice(0, 20).join(", ")}.`
-      : "",
+    info.execAllowed ? "" : "Commands turned off (files/uploads only).",
+    info.execAllowed && info.os === "windows" ? "Runs in cmd.exe (use Windows commands)." : "",
+    info.folders.length > 0 ? `Extra allowed folders (absolute paths): ${info.folders.slice(0, 20).join(", ")}.` : "",
     info.protocol < ACCESS_PROTOCOL
       ? ""
       : info.managed
-        ? `Paths outside your folder${info.execAllowed ? ", your home (to read)" : ""}${info.folders.length > 0 ? " and those" : ""} are refused.`
-        : "Paths outside your folder (and those) are refused; ask for another folder with request_folder_access.",
-    info.execAllowed
-      ? "Asked about something on it, find out yourself first: the tool's CLI non-interactively (--help, --json, -p) or a tool for that question (`npx ccusage`: Claude Code's token use and cost); an interactive-only command is no dead end. Never read or show credential files, tokens, keys or .env files. Hand work back only when it truly needs the person (a sign-in, a password, their screen), saying exactly what to do."
-      : "",
+        ? `Paths outside your folder${info.execAllowed ? ", home (read)" : ""}${info.folders.length > 0 ? " and those" : ""} are refused.`
+        : "Other paths are refused; use request_folder_access.",
+    info.execAllowed ? "Use non-interactive CLI flags; never read/show credentials, tokens, keys or .env files." : "",
   ]
     .filter(Boolean)
     .join(" ");
@@ -956,7 +951,7 @@ export function createSandboxToolSource(
   ): ToolDefinition[] => [
     {
       name: "run_code",
-      description: `Run Python, Node.js or bash code. ${computerSentence(computerInfo)}${computerInfo.kind === "machine" && computerInfo.execAllowed && sessionId ? ` ${claudeCodeSentence(sessionId, tasksOn(computerInfo), computerInfo.managed)}` : ""}${computerInfo.kind === "machine" && computerInfo.execAllowed && !tasksOn(computerInfo) ? ` Its runner is too old for background tasks. ${runnerUpdateWay({ kind: computerInfo.managed ? "managed" : null })}` : ""} Returns exit code, stdout and stderr. Default timeout ${execTimeout} s, at most ${maxTimeout} s.${deps.vault ? " `keys`: Vault keys (vault_list's variable names) set in this command's environment only (`$NAME`, `os.environ`, `process.env`); never print them (output shows [secret:NAME]). A routine's own run uses the keys its creator allowed and asks a person for any other; a run started by what a routine read gets none." : ""}`,
+      description: `Run Python, Node.js or bash code. ${computerSentence(computerInfo)}${computerInfo.kind === "machine" && computerInfo.execAllowed && sessionId ? ` ${claudeCodeSentence(sessionId, tasksOn(computerInfo), computerInfo.managed)}` : ""}${computerInfo.kind === "machine" && computerInfo.execAllowed && !tasksOn(computerInfo) ? ` Runner too old for background tasks. ${runnerUpdateWay({ kind: computerInfo.managed ? "managed" : null })}` : ""} Default timeout ${execTimeout} s, at most ${maxTimeout} s.${deps.vault ? " `keys`: Vault env var names from vault_list (never printed)." : ""}`,
       scope: SANDBOX_SCOPE,
       readsOutside: true,
       sensitive: requireApproval,
@@ -975,8 +970,7 @@ export function createSandboxToolSource(
                   type: "array",
                   maxItems: MAX_RUN_KEYS,
                   items: { type: "string", maxLength: 64 },
-                  description:
-                    "Vault keys this command uses, by variable name (`OPENAI_API_KEY`, as vault_list shows them): set in its environment only, never saved on the computer.",
+                  description: "Vault env var names from vault_list (injected in env only).",
                 },
               }
             : {}),
@@ -1268,7 +1262,7 @@ export function createSandboxToolSource(
     },
     {
       name: "upload_file",
-      description: `Share a file from your computer in this conversation: it goes to the Drive as is, attached to your reply. Any file up to ${ARTIFACT_LIMITS.heldFileBytes / 1024 / 1024} MB; a folder goes as a .zip, never through you. artifact_id: a new version of that upload (not of an image, a video or a recording). The path is in your workspace (copy files in first with run_code). A text file as a native document, table, page or diagram: export_file. A video you edited is reviewed, not attached: upload it with attach false, then send_for_review with its artifact_id (next version: review_id). What a model generated (generate_video, generate_image) stays a file. Other copies (a master, the stills) also go with attach false, named in words: several files on one reply read as options.`,
+      description: `Share a file from your computer in this channel or conversation: it goes to the Drive as is, attached to your reply. Any file up to ${ARTIFACT_LIMITS.heldFileBytes / 1024 / 1024} MB; a folder goes as a .zip, never through you. artifact_id: a new version of that upload (not of an image, a video or a recording). The path is in your workspace (copy files in first with run_code). A text file as a native document, table, page or diagram: export_file. A video you edited is reviewed, not attached: upload it with attach false, then send_for_review with its artifact_id (next version: review_id). What a model generated (generate_video, generate_image) stays a file. Other copies (a master, the stills) also go with attach false, named in words: several files on one reply read as options.`,
       scope: SANDBOX_SCOPE,
       inputSchema: {
         type: "object",

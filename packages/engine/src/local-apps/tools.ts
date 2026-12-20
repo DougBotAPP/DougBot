@@ -311,7 +311,10 @@ export function createLocalAppsToolSource(deps: LocalAppsToolsDeps): ToolSource 
         name: { type: "string", description: `App display name (max ${LOCAL_APP_NAME_MAX} chars).` },
         slug: { type: "string", description: "Optional preferred URL slug (checked for availability, not published)." },
         html: { type: "string", description: "Optional complete self-contained HTML document (<= 2 MB)." },
-        manifest: MANIFEST_SCHEMA,
+        manifest: {
+          type: "object",
+          description: "Optional app manifest v1 (omitting html returns the full SDK manual & manifest spec).",
+        },
         channelId: { type: "string", description: "Optional channel UUID where the app artifact is created." },
       },
       required: ["name"],

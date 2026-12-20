@@ -13,7 +13,6 @@ export type SoundChoice = SoundStyle | "off";
 /** Each sound's file, named one by one: Metro bundles only what a `require` names in full. */
 const FILES: Record<SoundStyle, Record<SoundName, number>> = {
   drop: {
-    send: require("@dougbot/ui/sfx/files/drop-send.mp3"),
     reply: require("@dougbot/ui/sfx/files/drop-reply.mp3"),
     done: require("@dougbot/ui/sfx/files/drop-done.mp3"),
     attention: require("@dougbot/ui/sfx/files/drop-attention.mp3"),
@@ -23,7 +22,6 @@ const FILES: Record<SoundStyle, Record<SoundName, number>> = {
     mention: require("@dougbot/ui/sfx/files/drop-mention.mp3"),
   },
   harp: {
-    send: require("@dougbot/ui/sfx/files/harp-send.mp3"),
     reply: require("@dougbot/ui/sfx/files/harp-reply.mp3"),
     done: require("@dougbot/ui/sfx/files/harp-done.mp3"),
     attention: require("@dougbot/ui/sfx/files/harp-attention.mp3"),
@@ -33,7 +31,6 @@ const FILES: Record<SoundStyle, Record<SoundName, number>> = {
     mention: require("@dougbot/ui/sfx/files/harp-mention.mp3"),
   },
   kalimba: {
-    send: require("@dougbot/ui/sfx/files/kalimba-send.mp3"),
     reply: require("@dougbot/ui/sfx/files/kalimba-reply.mp3"),
     done: require("@dougbot/ui/sfx/files/kalimba-done.mp3"),
     attention: require("@dougbot/ui/sfx/files/kalimba-attention.mp3"),
@@ -43,7 +40,6 @@ const FILES: Record<SoundStyle, Record<SoundName, number>> = {
     mention: require("@dougbot/ui/sfx/files/kalimba-mention.mp3"),
   },
   crystal: {
-    send: require("@dougbot/ui/sfx/files/crystal-send.mp3"),
     reply: require("@dougbot/ui/sfx/files/crystal-reply.mp3"),
     done: require("@dougbot/ui/sfx/files/crystal-done.mp3"),
     attention: require("@dougbot/ui/sfx/files/crystal-attention.mp3"),
@@ -53,7 +49,6 @@ const FILES: Record<SoundStyle, Record<SoundName, number>> = {
     mention: require("@dougbot/ui/sfx/files/crystal-mention.mp3"),
   },
   breeze: {
-    send: require("@dougbot/ui/sfx/files/breeze-send.mp3"),
     reply: require("@dougbot/ui/sfx/files/breeze-reply.mp3"),
     done: require("@dougbot/ui/sfx/files/breeze-done.mp3"),
     attention: require("@dougbot/ui/sfx/files/breeze-attention.mp3"),

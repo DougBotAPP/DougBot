@@ -711,8 +711,7 @@
   "prefs": {
     "pointer": {
       "title": "Pointer à l’écran",
-      "hint": "Vous pouvez aussi maintenir la touche {{key}} de droite pour pointer. {{quick}} ouvre la question rapide.",
-      "hintLinux": "Utilisez le raccourci pour sélectionner un élément ou une zone dans une autre application.",
+      "hint": "Utilisez le raccourci pour sélectionner un élément ou une zone dans une autre application.",
       "edit": "Modifier le raccourci : {{keys}}",
       "test": "Tester",
       "dialog": "Raccourci pour pointer à l’écran",
@@ -722,7 +721,17 @@
       "success": "Le raccourci fonctionne !",
       "unavailable": "Raccourci indisponible. Essayez une autre combinaison.",
       "restore": "Par défaut",
-      "space": "Espace"
+      "space": "Espace",
+      "quickTitle": "Question rapide",
+      "quickHint": "Ouvre une barre flottante pour poser une question sans changer d’application.",
+      "holdTitle": "Maintenir {{key}} droite pour pointer",
+      "holdHint": "Facultatif. Désactivé par défaut pour ne pas gêner les claviers qui utilisent {{key}} droite pour des symboles comme ?.",
+      "editQuick": "Modifier le raccourci de question rapide : {{keys}}",
+      "dialogQuick": "Raccourci pour question rapide",
+      "setupTitle": "Choisissez vos raccourcis",
+      "setupLead": "Choisissez les touches qui ouvrent DougBot depuis n’importe quelle app. Modifiable dans Préférences.",
+      "setupConfirm": "Utiliser ces raccourcis",
+      "setupDisable": "Désactiver les raccourcis"
     },
     "nav": {
       "label": "Sections",

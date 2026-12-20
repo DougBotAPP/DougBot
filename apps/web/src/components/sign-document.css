@@ -45,3 +45,20 @@
   margin: var(--space-2) 0 0;
   color: var(--danger);
 }
+.sign-options {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+}
+.sign-preview {
+  display: grid;
+  place-items: center;
+  padding: var(--space-4);
+  touch-action: auto;
+}
+.sign-preview img {
+  position: absolute;
+  width: 88%;
+  height: 80%;
+  object-fit: contain;
+}

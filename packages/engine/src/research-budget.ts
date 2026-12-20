@@ -194,6 +194,8 @@ const PROTECTED_TOOLS: ReadonlySet<string> = new Set([
   "update_issue",
   "write_file",
   "edit_file",
+  "read_file",
+  "list_files",
   // Communication, hand-off, and run control
   "hand_off",
   "post_message",
@@ -243,11 +245,9 @@ const KNOWN_RESEARCH_CATEGORY: Readonly<Record<string, ResearchCategory>> = {
   history_search: "memory",
   history_read: "memory",
   read_conversation: "memory",
-  // Document, file, wiki, and board reads
+  // Document, wiki, and board reads (local workspace file navigation stays unprotected for multi-file coding/audits)
   read_artifact: "document",
   read_document: "document",
-  read_file: "document",
-  list_files: "document",
   read_wiki_page: "document",
   read_spreadsheet: "document",
   read_presentation: "document",

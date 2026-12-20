@@ -3,6 +3,24 @@
  * is this instance's own, so its words live beside it, in Portuguese and English: any other language reads English.
  */
 const en = {
+  feed: {
+    stale: "This version changed. Reopen the piece from the queue.",
+    updated: (time: string) => `Updated at ${time}`,
+    all: "All",
+    video: "Videos",
+    design: "Designs",
+    dismiss: "Discard",
+    dismissHint: "Hide this version only for you? You can restore it from history.",
+    dismissed: "Discarded",
+    restore: "Restore",
+    history: "History",
+    changes: "Request changes",
+    emptyHistory: "No reviews here yet",
+    approveConfirm: "Approve this version for the team? This may send the work to the client.",
+    list: "Full list",
+    undone: "Back in your queue",
+    hidden: "Removed from your queue",
+  },
   title: "Review",
   meta: "Videos and pieces by the team and its agents, waiting on review",
   back: "Back to Review",
@@ -483,6 +501,24 @@ const en = {
 export type ReviewWords = typeof en;
 
 const ptBR: ReviewWords = {
+  feed: {
+    stale: "A versão mudou. Abra a peça de novo na fila.",
+    updated: (time: string) => `Atualizado às ${time}`,
+    all: "Tudo",
+    video: "Vídeos",
+    design: "Artes",
+    dismiss: "Descartar",
+    dismissHint: "Ocultar esta versão só para você? Dá para restaurar pelo histórico.",
+    dismissed: "Descartadas",
+    restore: "Restaurar",
+    history: "Histórico",
+    changes: "Pedir ajustes",
+    emptyHistory: "Nenhuma revisão aqui ainda",
+    approveConfirm: "Aprovar esta versão para a equipe? A peça poderá ser enviada ao cliente.",
+    list: "Lista completa",
+    undone: "De volta à sua fila",
+    hidden: "Peça removida da sua fila",
+  },
   title: "Revisão",
   meta: "Vídeos e peças da equipe e dos agentes, esperando revisão",
   back: "Voltar à Revisão",

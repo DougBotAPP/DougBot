@@ -18,6 +18,8 @@ import {
   modelSetsEffort,
 } from "@dougbot/client/lib/brain-advanced";
 import {
+  MODEL_SEARCH_FROM,
+  matchesModelQuery,
   mayPickModel,
   modelPickerModels,
   modelPickerSave,
@@ -60,9 +62,6 @@ import { useAgentThinks } from "@/hooks/useAgentThinks";
 import { fullLook, lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
 import "./model-picker.css";
-
-/** Past this many models the list gets a search field. */
-const SEARCH_FROM = 8;
 
 /**
  * The agent's AI and model, changed in place (a DM's header, its profile card, its side panel): a button saying what
@@ -364,7 +363,7 @@ function PickerBody({
   const account = tile?.accounts.find((a) => a.id === accountId) ?? tile?.accounts[0];
   const rows = tile ? modelPickerModels(t, i18n.language, view, tile, account, choices, apiModel) : [];
   const [q, setQ] = useState("");
-  const shown = q.trim() ? rows.filter((r) => r.label.toLowerCase().includes(q.trim().toLowerCase())) : rows;
+  const shown = q.trim() ? rows.filter((r) => matchesModelQuery(r, q)) : rows;
   const checked = rows.find((r) => r.checked);
   const effortOn = tile?.current && checked && !checked.auto && !modelSetsEffort(tile.kind, checked.value);
   const pick = (row: PickerModel) => (tile ? pickOn(tile, account, row) : undefined);
@@ -475,7 +474,7 @@ function PickerBody({
           )}
         </div>
       )}
-      {rows.length > SEARCH_FROM && (
+      {rows.length > MODEL_SEARCH_FROM && (
         <Input
           className="mp__search"
           value={q}

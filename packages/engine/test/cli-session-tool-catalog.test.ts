@@ -104,6 +104,28 @@ test("the catalog: direct tools and the discovery tools; search ranks names firs
   expect(unwrapToolCall({ name: "web_search", arguments: [1] }).ok).toBe(false);
 });
 
+test("a search in Portuguese for a group's conversation finds the WhatsApp tools first", () => {
+  const connected = "The workspace's WhatsApp numbers are already connected here, through its own gateway.";
+  const all = [
+    ...ALL,
+    tool(
+      "whatsapp_conversations",
+      `List the latest conversations on the workspace's WhatsApp numbers you may see: who, the last message. ${connected} Read one with whatsapp_read.`,
+    ),
+    tool(
+      "whatsapp_read",
+      `Read one WhatsApp conversation (its id from whatsapp_conversations): its latest messages, who wrote each. ${connected}`,
+    ),
+    tool(
+      "list_artifacts",
+      "List Drive files you can see, newest first, with where each came from (#channel, DM, Drive), its folder and who made it. By default it includes the conversations (DMs, private channels) you share with the person who asked.",
+    ),
+  ];
+  // "grupo" said nothing before: the Drive's list came first and the agent said it had no WhatsApp.
+  const names = searchTools(all, { query: "ler conversa grupo" }).map((t) => t.name);
+  expect(names[0]).toStartWith("whatsapp_");
+});
+
 test("questions leave the authoring schemas in discovery and retain priority, mail and permission tools", () => {
   const all = [
     tool("permission_prompt", "Ask about a command"),

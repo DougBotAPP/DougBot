@@ -1296,8 +1296,10 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request<void>(`${org(orgId)}/agents/${enc(agentId)}/browser-profile/request`, { json: {} }),
     },
     desktop: {
-      status: (orgId, agentId, seat) =>
-        request<DesktopStatus>(`${org(orgId)}/agents/${enc(agentId)}/desktop`, { query: seat ? { seat } : {} }),
+      status: (orgId, agentId, seat, peek) =>
+        request<DesktopStatus>(`${org(orgId)}/agents/${enc(agentId)}/desktop`, {
+          query: { ...(seat ? { seat } : {}), ...(peek ? { peek: "1" } : {}) },
+        }),
       picture: (orgId, agentId, seat) =>
         request<DesktopPictureView>(`${org(orgId)}/agents/${enc(agentId)}/desktop/picture`, {
           query: seat ? { seat } : {},
@@ -1470,6 +1472,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       },
       deleteNote: (orgId, reviewId, noteId) =>
         request<void>(`${org(orgId)}/video-reviews/${enc(reviewId)}/notes/${enc(noteId)}`, { method: "DELETE" }),
+      dismiss: (orgId, reviewId, input) =>
+        request<void>(`${org(orgId)}/video-reviews/${enc(reviewId)}/dismissal`, { json: input }),
       decide: (orgId, reviewId, input) =>
         request<VideoReviewSummary>(`${org(orgId)}/video-reviews/${enc(reviewId)}/decision`, { json: input }),
       pageUrl: (orgId, reviewId, version, page, options) => {
@@ -1840,8 +1844,11 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
     },
     fixedIp: {
       get: (orgId) => request<FixedIp>(`${org(orgId)}/fixed-ip`),
-      set: (orgId, on) =>
-        request<FixedIp>(`${org(orgId)}/fixed-ip`, on ? { method: "PUT", json: {} } : { method: "DELETE" }),
+      set: (orgId, on, monthlyCredits) =>
+        request<FixedIp>(
+          `${org(orgId)}/fixed-ip`,
+          on ? { method: "PUT", json: { monthlyCredits } } : { method: "DELETE" },
+        ),
     },
     houseAi: {
       get: (orgId) => request<HouseAi>(`${org(orgId)}/house-ai`),
@@ -1882,6 +1889,14 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         request<LiveVoiceRoom>(`${org(orgId)}/live-rooms/${enc(roomId)}/agents/${enc(agentId)}`, {
           method: "DELETE",
         }),
+      setRoomScreen: (orgId, roomId, agentId, on) =>
+        request<LiveVoiceRoom>(`${org(orgId)}/live-rooms/${enc(roomId)}/screen`, { json: { agentId, on } }),
+      clearRoomStage: (orgId, roomId) =>
+        request<LiveVoiceRoom>(`${org(orgId)}/live-rooms/${enc(roomId)}/stage`, { method: "DELETE" }),
+      setSessionScreen: (orgId, sessionId, on) =>
+        request<{ screenOn: boolean }>(`${org(orgId)}/live-voice/sessions/${enc(sessionId)}/screen`, { json: { on } }),
+      clearSessionStage: (orgId, sessionId) =>
+        request<void>(`${org(orgId)}/live-voice/sessions/${enc(sessionId)}/stage`, { method: "DELETE" }),
       ping: (orgId, roomId) => request<LiveVoiceRoom>(`${org(orgId)}/live-rooms/${enc(roomId)}/ping`, { json: {} }),
       leave: (orgId, roomId) => request<void>(`${org(orgId)}/live-rooms/${enc(roomId)}/leave`, { json: {} }),
       end: (orgId, roomId) =>

@@ -123,22 +123,11 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
     // The lab's shape (docs/adr/doug-0045-simple-mode.md, addendum 2026-11-26): the pages it has no place for stay
     // out of the palette too (their addresses still open them), and a note opens in Memória.
     const lab = labShape(org);
-    const LAB_OUT: readonly string[] = [
-      "waiting",
-      "approvals",
-      "proposals",
-      "task-manager",
-      "dashboards",
-      "ai",
-      "members",
-    ];
+    const LAB_OUT: readonly string[] = ["waiting", "approvals", "proposals", "task-manager", "ai", "members"];
     const toolAllowed = (k: string) => !hiddenTools.includes(k);
     const pages = [
       { key: "home", to: "/org/$orgId/home", icon: "home" as const, label: t("shell.home") },
       { key: "notifications", to: "/org/$orgId/notifications", icon: "bell" as const, label: t("shell.notifications") },
-      ...(toolAllowed("dashboards")
-        ? [{ key: "dashboards", to: "/org/$orgId/dashboards", icon: "chart" as const, label: t("dashboards.title") }]
-        : []),
       ...(toolAllowed("waiting")
         ? [{ key: "waiting", to: "/org/$orgId/waiting", icon: "question" as const, label: t("shell.waiting") }]
         : []),
@@ -184,7 +173,7 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
         ? [
             { key: "calendar", to: "/org/$orgId/calendar", icon: "calendar" as const, label: t("shell.calendar") },
             // Reuniões (docs/adr/doug-0127-meetings-hub.md): shown wherever the calendar is.
-            { key: "meetings", to: "/org/$orgId/meetings", icon: "video" as const, label: "Reuniões" },
+            { key: "meetings", to: "/org/$orgId/meetings", icon: "video" as const, label: t("meetings.hub.title") },
           ]
         : []),
       ...(toolAllowed("drive")

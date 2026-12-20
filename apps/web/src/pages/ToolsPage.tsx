@@ -31,7 +31,7 @@ export type ToolsGridId = ToolTile | "vault" | "computer";
 
 /**
  * Primary tools shown on Ferramentas' first grid, matching the iPhone app's order:
- * Tarefas, Rotinas, Arquivos, Agenda, WhatsApp, Painéis, Mídia, Time, Senhas e acessos, Computador.
+ * Tarefas, Rotinas, Arquivos, Agenda, WhatsApp, Mídia, Time, Senhas e acessos, Computador.
  */
 export const PRIMARY_TOOLS: readonly ToolsGridId[] = [
   "issues",
@@ -39,7 +39,6 @@ export const PRIMARY_TOOLS: readonly ToolsGridId[] = [
   "drive",
   "calendar",
   "whatsapp",
-  "dashboards",
   "media",
   "team",
   "vault",
@@ -107,7 +106,7 @@ function today() {
 /**
  * Ferramentas (docs/adr/doug-0055-redesign-vidro.md): every tool as a glass tile with its name, live status line,
  * and count where something waits in it. Primary grid matches the iPhone app's tools (Tarefas, Rotinas, Arquivos,
- * Agenda, WhatsApp, Painéis, Mídia, Time, Senhas e acessos, Computador); remaining tools sit under "Mais".
+ * Agenda, WhatsApp, Mídia, Time, Senhas e acessos, Computador); remaining tools sit under "Mais".
  */
 export function ToolsPage() {
   const { t } = useTranslation();

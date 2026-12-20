@@ -1,6 +1,6 @@
 import { inflateSync } from "node:zlib";
 import type { PdfImage } from "../office/pdf-images";
-import { escapePdfString } from "../pdf";
+import { escapePdfString, textWidth } from "../pdf";
 
 /**
  * A drawn signature put on a page of a PDF someone sent (docs/adr/doug-0171-draw-to-sign.md), in pure TypeScript, as
@@ -760,11 +760,16 @@ export function stampPdf(original: Uint8Array, input: StampInput): Uint8Array {
   const sh = turned ? w : h;
   ops.push(`${fmt(sw)} 0 0 ${fmt(-sh)} ${fmt(-sw / 2)} ${fmt(sh / 2)} cm /${imageName} Do`, "Q");
   if (fontId !== null) {
-    const size = clamp(Math.min(9, seenH / 70), 6, 9);
+    const size = clamp(Math.min(8, seenH / 70), 6, 8);
+    const height = size * 1.3 * caption.length;
+    const top = by + bh + height + 2 <= seenH ? by + bh : Math.max(0, iy - height - 2);
+    const width = Math.min(seenW - 8, Math.max(bw, 200));
+    const left = Math.max(4, Math.min(bx, seenW - width - 4));
     caption.forEach((line, k) => {
-      const baseline = by + bh + size * 1.3 * (k + 1);
+      const baseline = top + size * 1.3 * (k + 1);
+      const fit = Math.min(1, width / Math.max(1, textWidth(line, "F1", size)));
       ops.push(
-        `BT 0.35 g /${fontName} ${fmt(size)} Tf 1 0 0 -1 ${fmt(bx)} ${fmt(baseline)} Tm (${escapePdfString(line)}) Tj ET`,
+        `BT 0.35 g /${fontName} ${fmt(size)} Tf ${fmt(fit)} 0 0 -1 ${fmt(left)} ${fmt(baseline)} Tm (${escapePdfString(line)}) Tj ET`,
       );
     });
   }

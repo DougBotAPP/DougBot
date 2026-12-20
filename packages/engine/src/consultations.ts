@@ -241,7 +241,7 @@ export function createAskAgentToolSource(
 ): ToolSource {
   const tool: ToolDefinition = {
     name: ASK_AGENT_TOOL,
-    description: `${ASK_TEAM_EXAMPLE} Ask only for expertise you lack. Give full context since they cannot see this chat. They answer privately with their tools for the same person. Never repeat a request they already received directly or here. The call returns at once. Continue your part and report what you asked and found. Their answer wakes you even after your turn. Use ask_user for people and tell_agent to hand off work.`,
+    description: `${ASK_TEAM_EXAMPLE} Ask only for expertise you lack with full context (they can't see this chat); never repeat a request they already received. Returns immediately and wakes you with their reply. Use ask_user for people, tell_agent for full hand-offs.`,
     scope: "",
     inputSchema: {
       type: "object",

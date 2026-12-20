@@ -138,30 +138,19 @@ export function createConnectionRequestToolSource(deps: { pubsub?: PubSub; catal
   const tool: ToolDefinition = {
     name: REQUEST_CONNECTION_TOOL,
     description:
-      "When the task needs an app or service this workspace hasn't connected (Google Ads, HubSpot, Notion, Google Drive…), call this instead of saying you have no access or stopping. It posts a one-tap Connect card in this conversation (it opens the app's own connect dialog; whoever can't connect apps sees who can, and they are asked) and your run pauses. Once it's connected you go on by yourself, here, with what you said in `next`: the person never asks again. A day with nobody connecting it ends the wait. Not for a key a command needs (request_secret), nor for an app that is connected but not given to you (request_permission).",
+      "Post a Connect card for an unconnected app/service and pause until connected, then resume with `next`. Write 1 brief line in the language of the person's latest message alongside the call stating you lack access and will resume once connected. Not for keys (request_secret) or existing connections (request_permission).",
     scope: "",
     inputSchema: {
       type: "object",
       properties: {
-        service: {
-          type: "string",
-          minLength: 1,
-          maxLength: 80,
-          description: "The app or service by name or id (Google Ads, HubSpot, notion).",
-        },
+        service: { type: "string", minLength: 1, maxLength: 80, description: "App/service name or id." },
         why: {
           type: "string",
           minLength: 1,
           maxLength: 300,
-          description:
-            "One short line on the card for the person, in their language: what you need it for ('Para puxar os gastos da campanha de março.').",
+          description: "Short reason on the card in the language of the person's latest message.",
         },
-        next: {
-          type: "string",
-          minLength: 1,
-          maxLength: 500,
-          description: "What you'll do once it's connected, in your words: you read it again when you go on.",
-        },
+        next: { type: "string", minLength: 1, maxLength: 500, description: "What you will do once connected." },
       },
       required: ["service", "why", "next"],
       additionalProperties: false,

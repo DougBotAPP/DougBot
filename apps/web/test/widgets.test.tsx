@@ -14,6 +14,7 @@ import {
   fakeDashboardsOf,
   LODI_ID,
   ORG_ID,
+  seedLegacyState,
   seedState,
   withRightHand,
 } from "./fake-api";
@@ -53,7 +54,7 @@ const ORDERS: WidgetSpec = { kind: "bars", labels: ["Novos", "Enviados", "Atrasa
 const BUILDS: WidgetSpec = { kind: "line", labels: ["1", "2", "3"], values: [6.1, 4.9, 3.9] };
 
 /** My Home with its two tiles and three widgets of Ada's: sales (S), orders (S), builds (M, failed). */
-function setup(state: FakeState = seedState()) {
+function setup(state: FakeState = seedLegacyState()) {
   const api = createFakeApi(state);
   const fake = fakeDashboardsOf.get(api) as FakeDashboards;
   const home = fake.addBoard({

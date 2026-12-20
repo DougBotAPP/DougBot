@@ -6,7 +6,7 @@ setupDom();
 import { type AppNotification, keys } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ideaHeadline } from "../src/pages/Decisions";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, fakePortalOf, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, fakePortalOf, ORG_ID, seedLegacyState } from "./fake-api";
 import { notification } from "./fakes/notifications";
 import { type FakePortal, portalCard, portalItem } from "./fakes/portal";
 import { renderApp, screen, settle } from "./render";
@@ -67,7 +67,7 @@ function inbox(): AppNotification[] {
 
 /** The seed with the inbox, the merge carrying a carousel's picture, and the deploy decided. */
 function state(notifications = inbox()) {
-  const s = seedState({ notifications, authConfig: { approvalPortal: true } });
+  const s = seedLegacyState({ notifications, authConfig: { approvalPortal: true } });
   for (const a of s.approvals) {
     if (a.id === "ap-merge") a.params = { type: "carousel", artifact_ids: [PICTURE] };
     if (a.id === "ap-deploy") a.status = "approved";

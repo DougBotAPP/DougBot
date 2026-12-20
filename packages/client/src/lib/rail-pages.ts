@@ -21,7 +21,6 @@ export const RAIL_PAGES = [
   "usage",
   "calendar",
   "meetings",
-  "dashboards",
   "localApps",
   "media",
 ] as const;

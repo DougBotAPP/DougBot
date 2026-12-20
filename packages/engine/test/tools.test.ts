@@ -117,9 +117,9 @@ describe("Tool Gateway", () => {
       },
     });
     expect(await call("rm_rf", {})).toMatchObject({ output: { isError: true, content: "Unknown tool rm_rf" } });
-    expect(await call("github_get_pr", { repo: "a/b" })).toMatchObject({
-      output: { isError: true, content: "Invalid input: input.pr: required" },
-    });
+    const badPr = await call("github_get_pr", { repo: "a/b" });
+    expect(badPr).toMatchObject({ output: { isError: true } });
+    expect(badPr.type === "result" ? badPr.output.content : "").toStartWith("Invalid input: input.pr: required");
     expect(await call("github_broken", { repo: "a/b", pr: 1 })).toMatchObject({
       output: { isError: true, content: "Tool failed: upstream 502" },
     });

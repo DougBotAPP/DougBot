@@ -782,9 +782,6 @@
   "shell.moreWhat.team": {
     "value": "Who's who: people, agents and their groups"
   },
-  "shell.moreWhat.dashboards": {
-    "value": "Numbers and charts the agents keep up to date"
-  },
   "shell.moreWhat.taskManager": {
     "value": "What each agent does now, and stop what you need"
   },
@@ -808,9 +805,6 @@
   },
   "shell.moreWhat.teamPersonal": {
     "value": "Your agents, and who else is here"
-  },
-  "shell.moreWhat.dashboardsPersonal": {
-    "value": "Numbers and charts your agents keep up to date"
   },
   "shell.moreWhat.taskManagerPersonal": {
     "value": "What your agents do now, and stop what you need"
@@ -1135,9 +1129,6 @@
   },
   "shell.team": {
     "value": "Team"
-  },
-  "shell.dashboards": {
-    "value": "Dashboards"
   },
   "shell.kanban": {
     "value": "Boards"
@@ -3007,9 +2998,6 @@
   },
   "places.tiles.driveHint": {
     "value": "everything the team made"
-  },
-  "places.tiles.dashboardsHint": {
-    "value": "the week's numbers"
   },
   "places.tiles.mediaHint": {
     "value": "images and videos"
@@ -25628,6 +25616,18 @@
   "approval.email.noSubject": {
     "value": "(no subject)"
   },
+  "approval.email.replyTo": {
+    "value": "Reply to"
+  },
+  "approval.email.scheduled": {
+    "value": "Scheduled for {{when}}"
+  },
+  "approval.email.unnamedFile": {
+    "value": "Attached file"
+  },
+  "approval.email.missingFile": {
+    "value": "The text mentions an attachment, but no file goes with it."
+  },
   "approval.email.toSender": {
     "value": "To whoever sent the message"
   },
@@ -26461,12 +26461,6 @@
   },
   "approvals.review.trail": {
     "value": "How it got here"
-  },
-  "approvals.review.showSteps": {
-    "value": "See each step"
-  },
-  "approvals.review.hideSteps": {
-    "value": "Hide the steps"
   },
   "approvals.review.asked": {
     "value": "Asked for approval"
@@ -38415,7 +38409,7 @@
     "value": "Use a fixed Brazilian IP"
   },
   "fixedIp.price": {
-    "value": "R$ 5/month, paid with credits."
+    "value": "R$ {{amount}}/month ({{credits}} credits)."
   },
   "fixedIp.buy": {
     "value": "Buy credits"
@@ -47505,30 +47499,6 @@
   },
   "errors.wallet.unknownService": {
     "value": "That isn't a service the wallet pays for."
-  },
-  "errors.dougCentral.notMember": {
-    "value": "You're not in this workspace anymore."
-  },
-  "errors.dougCentral.noDoug": {
-    "value": "This workspace has no Doug right now."
-  },
-  "errors.dougCentral.adjustNeedsReason": {
-    "value": "Say what to change so the agent can adjust it."
-  },
-  "errors.dougCentral.adjustProposal": {
-    "value": "To change a proposal, hand it to the Doug."
-  },
-  "errors.dougCentral.portalNotDecided": {
-    "value": "The client asked for this change on the Portal. Answer it there or hand it to the Doug."
-  },
-  "errors.dougCentral.decisionNotFound": {
-    "value": "This decision isn't waiting on you anymore. It may have been decided already."
-  },
-  "errors.dougCentral.audioUnavailable": {
-    "value": "Reading aloud isn't available here. Read the text instead."
-  },
-  "errors.dougCentral.audioRateLimited": {
-    "value": "Too many recordings for now. Read the text or try again later."
   },
   "errors.media.off": {
     "value": "GIFs and stickers are off in this workspace."
@@ -72085,6 +72055,84 @@
   },
   "promiseCheck.selfCancel.cancelled": {
     "value": "Cancelled by itself: they already answered"
+  },
+  "liveVoice.room.shareScreen": {
+    "value": "Show screen"
+  },
+  "liveVoice.room.hideScreen": {
+    "value": "Hide screen"
+  },
+  "liveVoice.room.screenShared": {
+    "value": "Sharing screen"
+  },
+  "liveVoice.room.openComputer": {
+    "value": "Open computer"
+  },
+  "liveVoice.room.spotlight": {
+    "value": "Focus view"
+  },
+  "liveVoice.room.grid": {
+    "value": "Grid view"
+  },
+  "liveVoice.room.sideChat": {
+    "value": "Conversation"
+  },
+  "liveVoice.room.people": {
+    "value": "People"
+  },
+  "liveVoice.room.openFile": {
+    "value": "Open file"
+  },
+  "liveVoice.room.stageFile": {
+    "value": "{{name}} is editing"
+  },
+  "liveVoice.room.stageScreen": {
+    "value": "{{name}}'s screen"
+  },
+  "liveVoice.room.switchToFile": {
+    "value": "File"
+  },
+  "liveVoice.room.switchToScreen": {
+    "value": "Screen"
+  },
+  "liveVoice.room.chatPlaceholder": {
+    "value": "Message the conversation…"
+  },
+  "liveVoice.room.chatEmpty": {
+    "value": "Messages in this conversation appear here while you talk."
+  },
+  "liveVoice.room.screenUnavailable": {
+    "value": "Screen unavailable"
+  },
+  "liveVoice.room.connectingScreen": {
+    "value": "Opening screen…"
+  },
+  "liveVoice.room.followAgent": {
+    "value": "Follow {{name}}"
+  },
+  "errors.dougCentral.notMember": {
+    "value": "You're not in this workspace anymore."
+  },
+  "errors.dougCentral.noDoug": {
+    "value": "This workspace has no Doug right now."
+  },
+  "errors.dougCentral.adjustNeedsReason": {
+    "value": "Say what to change so the agent can adjust it."
+  },
+  "errors.dougCentral.adjustProposal": {
+    "value": "To change a proposal, hand it to the Doug."
+  },
+  "errors.dougCentral.portalNotDecided": {
+    "value": "The client asked for this change on the Portal. Answer it there or hand it to the Doug."
+  },
+  "errors.dougCentral.decisionNotFound": {
+    "value": "This decision isn't waiting on you anymore. It may have been decided already."
+  },
+  "errors.dougCentral.audioUnavailable": {
+    "value": "Reading aloud isn't available here. Read the text instead."
+  },
+  "errors.dougCentral.audioRateLimited": {
+    "value": "Too many recordings for now. Read the text or try again later."
   },
   "centralTools.overview": {
     "value": "Overview"

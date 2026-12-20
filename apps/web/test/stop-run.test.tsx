@@ -10,7 +10,7 @@ import { HOVER_OPEN_MS } from "@/components/ProfileCard";
 import { runContext } from "@/components/StopRun";
 import { createI18n } from "@/i18n";
 import { requestAgentPanel } from "@/lib/agent-panel-ask";
-import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedLegacyState, type seedState } from "./fake-api";
 import { headerSearchBox, renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
@@ -18,7 +18,7 @@ afterEach(() => cleanup());
 const ids = { threadId: null, runId: "r-live", agentId: ADA_ID };
 
 const open = async (configure?: (s: ReturnType<typeof seedState>) => void) => {
-  const state = seedState();
+  const state = seedLegacyState();
   configure?.(state);
   const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
   await settle(5);

@@ -268,14 +268,13 @@ describe("mobile web bottom tab bar — parity with iPhone app", () => {
     ).toBe(`/org/${ORG_ID}/settings/devices`);
   });
 
-  test("ToolsPage primary grid matches the 10 iPhone app tools in order", () => {
+  test("ToolsPage primary grid matches the iPhone app tools in order", () => {
     expect(PRIMARY_TOOLS).toEqual([
       "issues",
       "routines",
       "drive",
       "calendar",
       "whatsapp",
-      "dashboards",
       "media",
       "team",
       "vault",

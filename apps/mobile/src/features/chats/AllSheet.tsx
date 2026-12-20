@@ -125,7 +125,6 @@ export function useAllTools({ whatsappCount }: { whatsappCount: boolean }) {
     // "Time" (the mockups' Ferramentas): agents and people, the page it opens.
     team: t("mobile.vidro.toolName.team"),
     routines: t("routines.title"),
-    dashboards: t("mobile.me.dashboards"),
     marketplace: marketplaceWords(i18n.language).title,
     wiki: t("wiki.title"),
     drive: t("mobile.me.drive"),

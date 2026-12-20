@@ -32,6 +32,7 @@ import { ACCESS_COLUMNS, managesAgent, managesAgentSql, managesRoutinesOf, REACH
 import { recordAudit } from "./audit";
 import { actingFor, byHand } from "./audit-chain";
 import { approvalCardVia } from "./card-via";
+import { connectorEmail, mailboxFiles, namedFiles, type ReadEmail } from "./connector-email";
 import { CONNECTOR_CATALOG } from "./connectors/catalog";
 import { toolPrefixOfConnection } from "./connectors/connections";
 import { isCustom } from "./connectors/custom";
@@ -88,6 +89,21 @@ export interface ApprovalEmail extends MailPreview {
   /** The mailbox it goes through, and its provider's name ("iCloud", "Gmail"; null: unknown). */
   mailbox: string;
   provider: string | null;
+  /** The files that go with it, as `attachments` names them, with what is known of each. */
+  files?: ApprovalEmailFile[];
+  /** Where answers go, when that isn't who it comes from. */
+  replyTo?: string[];
+  /** When the service would send it, as the call says it (a date, or words); absent: at once. */
+  scheduledAt?: string;
+}
+
+export interface ApprovalEmailFile {
+  /** Empty: nothing says it. */
+  name: string;
+  contentType: string | null;
+  bytes: number | null;
+  /** The Drive file it is, when it is one. */
+  artifactId: string | null;
 }
 
 export interface ApprovalView {
@@ -222,6 +238,7 @@ async function approvalContexts(db: Database, rows: Approval[]): Promise<Map<str
             connector: connectorConnections.connector,
             label: connectorConnections.label,
             account: connectorConnections.accountLabel,
+            toolPrefix: connectorConnections.toolPrefix,
             ownerUserId: connectorConnections.ownerUserId,
           })
           .from(connectorConnections)
@@ -274,6 +291,41 @@ async function approvalContexts(db: Database, rows: Approval[]): Promise<Map<str
     : [];
   const connectionOf = new Map(connections.map((c) => [c.id, c]));
   const mailboxOf = new Map(mailboxes.map((m) => [m.id, m]));
+  const emails = new Map<string, ReadEmail>();
+  for (const row of rows) {
+    const mailbox = row.connectionId ? mailboxOf.get(row.connectionId) : undefined;
+    const connection = row.connectionId ? connectionOf.get(row.connectionId) : undefined;
+    const own = mailbox ? approvalEmail(row, mailbox) : null;
+    const email = own
+      ? { ...own, files: mailboxFiles(row, own.attachments ?? []) }
+      : connection
+        ? // A person's own connection goes by the name others read it by.
+          connectorEmail(row, {
+            ...connection,
+            ...(connection.ownerUserId
+              ? { label: auditLabel({ ...connection, accountLabel: connection.account }), account: null }
+              : {}),
+            toolPrefix: toolPrefixOfConnection(connection),
+          })
+        : null;
+    if (email) emails.set(row.id, email);
+  }
+  const filesOf = await namedFiles(
+    db,
+    rows.flatMap((row) => {
+      const email = emails.get(row.id);
+      return email ? [{ row, files: email.files }] : [];
+    }),
+  );
+  const emailOf = (row: Approval): ApprovalEmail | null => {
+    const { files: _, attachments: __, ...email } = emails.get(row.id) ?? {};
+    if (!emails.has(row.id)) return null;
+    const files = filesOf.get(row.id) ?? [];
+    return {
+      ...(email as ApprovalEmail),
+      ...(files.length ? { files, attachments: files.map((f) => f.name).filter(Boolean) } : {}),
+    };
+  };
   const issueOfRun = new Map(runs.map((r) => [r.id, issueRows.find((i) => i.id === r.issueId) ?? null]));
   for (const row of rows) {
     // The narration of every turn before this approval's step.
@@ -302,7 +354,7 @@ async function approvalContexts(db: Database, rows: Approval[]): Promise<Map<str
             },
           }
         : {}),
-      email: mailbox ? approvalEmail(row, mailbox) : null,
+      email: emailOf(row),
       issue: row.runId ? (issueOfRun.get(row.runId) ?? null) : null,
       trail: trail.slice(-12),
     });

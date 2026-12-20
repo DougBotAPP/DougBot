@@ -33,17 +33,7 @@ describe("the sidebar's defaults by the workspace's mode (ADR 0159)", () => {
     expect(inSight(true)).toEqual(["portal", "media"]);
     expect(sidebarDefaults(true).approvals).toBe("auto");
     expect(inSidebarList(sidebarPlace({}, "approvals", true), 2)).toBe(true);
-    for (const id of [
-      "routines",
-      "drive",
-      "calendar",
-      "issues",
-      "threads",
-      "team",
-      "wiki",
-      "dashboards",
-      "taskManager",
-    ] as const)
+    for (const id of ["routines", "drive", "calendar", "issues", "threads", "team", "wiki", "taskManager"] as const)
       expect(sidebarPlace({}, id, true)).toBe("more");
   });
 

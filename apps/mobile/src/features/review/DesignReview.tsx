@@ -672,7 +672,11 @@ export function DesignReview({ review }: { review: VideoReview }) {
           />
         ) : null}
       </Sheet>
-      {open ? <Decision review={review} /> : <Decided review={review} version={version} actions={dockActions} />}
+      {open ? (
+        <Decision key={review.version} review={review} />
+      ) : (
+        <Decided review={review} version={version} actions={dockActions} />
+      )}
     </View>
   );
 }

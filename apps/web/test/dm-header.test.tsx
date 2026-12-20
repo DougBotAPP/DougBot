@@ -14,6 +14,7 @@ import {
   LODI_ID,
   ORG_ID,
   seedDm,
+  seedLegacyState,
   seedState,
   withRightHand,
 } from "./fake-api";
@@ -66,7 +67,7 @@ describe("who the DM is with, one button", () => {
   });
 
   test("an agent's line keeps one line; the button over it shows the whole of it in its tip", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     const ada = state.agents.find((a) => a.id === ADA_ID);
     if (ada) ada.role = "Engenheira de plataforma, infraestrutura, deploys e observabilidade de tudo";
     const header = await go(state, `dm/agent/${ADA_ID}`);
@@ -89,7 +90,7 @@ describe("who the DM is with, one button", () => {
 
 describe("the header's glyphs, one group after who it is with", () => {
   test("an agent's: the face and the name, then the search and the side panel's toggle, in an action line", async () => {
-    const header = await go(seedState(), `dm/agent/${ADA_ID}`);
+    const header = await go(seedLegacyState(), `dm/agent/${ADA_ID}`);
     const line = header.querySelector(":scope > .ac-actline.channel__line") as HTMLElement;
     expect(header.querySelectorAll(":scope > :not(.nav-toggle, .channel__line)")).toHaveLength(0);
     expect(line.firstElementChild?.matches(".dm-who")).toBe(true);
@@ -100,7 +101,7 @@ describe("the header's glyphs, one group after who it is with", () => {
   });
 
   test("a person's: the face, the name and the email, then the search", async () => {
-    const header = await go(seedState(), "dm/person/u-joao");
+    const header = await go(seedLegacyState(), "dm/person/u-joao");
     const acts = header.querySelector(":scope > .channel__line > .channel__acts") as HTMLElement;
     expect(within(acts).getByRole("button", { name: "Buscar" })).toBeTruthy();
     expect(header.querySelector(".dm-who .channel__topic")?.textContent).toBe("joao@acme.com.br");
@@ -109,7 +110,7 @@ describe("the header's glyphs, one group after who it is with", () => {
 
 describe("the DM's search is the channel's, held to the DM", () => {
   const seeded = () => {
-    const state = seedState();
+    const state = seedLegacyState();
     const dm = seedDm(state, { type: "agent", id: ADA_ID }, { body: "zebra na DM" });
     state.messages.push({
       id: "m-general",
@@ -183,10 +184,10 @@ describe("where Doug's name comes from", () => {
   };
 
   test("its profile card and its page tell it while it keeps its name", async () => {
-    const card = await cardOf(withRightHand(seedState()));
+    const card = await cardOf(withRightHand(seedLegacyState()));
     expect(card.textContent).toContain(story);
     cleanup();
-    const header = await go(withRightHand(seedState()), `dm/agent/${LODI_ID}`);
+    const header = await go(withRightHand(seedLegacyState()), `dm/agent/${LODI_ID}`);
     await click(within(header).getByRole("button", { name: "Perfil de Doug" }));
     expect(document.body.textContent).toContain(story);
   });
@@ -200,7 +201,7 @@ describe("where Doug's name comes from", () => {
 
 describe("the profile in the panel closes", () => {
   const PANEL = { name: "Perfil da Ada" };
-  const openAda = async (state = seedState()) => {
+  const openAda = async (state = seedLegacyState()) => {
     narrowDm();
     const header = await go(state, `dm/agent/${ADA_ID}`);
     const trigger = within(header).getByRole("button", { name: "Perfil de Ada" });
@@ -292,7 +293,7 @@ describe("the profile in the panel is part of the address", () => {
 
   test("opening adds it, a tab picked inside replaces it, and Back and Forward close and reopen it", async () => {
     narrowDm();
-    const { router } = await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api: createFakeApi(seedState()) });
+    const { router } = await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api: createFakeApi(seedLegacyState()) });
     await settle(8);
     const header = document.querySelector(".channel__header") as HTMLElement;
     await click(within(header).getByRole("button", { name: "Perfil de Ada" }));
@@ -319,7 +320,7 @@ describe("the profile in the panel is part of the address", () => {
   test("a reload, or Back from another page, opens it at its tab", async () => {
     narrowDm();
     const { router } = await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}?agent=${ADA_ID}&agentTab=memory`, {
-      api: createFakeApi(seedState()),
+      api: createFakeApi(seedLegacyState()),
     });
     await settle(8);
     expect(panel()).toBeTruthy();
@@ -334,7 +335,7 @@ describe("the profile in the panel is part of the address", () => {
 
   test("on a wide window the address opens the sidebar's Ajustes at that tab", async () => {
     await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}?agent=${ADA_ID}&agentTab=memory`, {
-      api: createFakeApi(seedState()),
+      api: createFakeApi(seedLegacyState()),
     });
     await settle(8);
     expect(panel()).toBeNull();
@@ -357,7 +358,7 @@ describe("agent-only calls and sessions stay off human-only conversations, while
   };
 
   test("a person DM keeps the person-to-person voice call button, but hides Nova sessão, Sessões anteriores and Doug phone calls", async () => {
-    const state = withRightHand(seedState());
+    const state = withRightHand(seedLegacyState());
     const header = await go(state, "dm/person/u-joao");
     // Regular person-to-person audio call stays in the composer.
     expect(screen().getByRole("button", { name: "Começar chamada de voz" })).toBeTruthy();
@@ -372,7 +373,7 @@ describe("agent-only calls and sessions stay off human-only conversations, while
   });
 
   test("a reachable agent DM shows Nova sessão, agent call, Sessões anteriores and Doug phone calls", async () => {
-    const state = withRightHand(seedState());
+    const state = withRightHand(seedLegacyState());
     const header = await go(state, `dm/agent/${ADA_ID}`);
     expect(screen().getByRole("button", { name: "Ligar para Ada" })).toBeTruthy();
     expect(within(header).getByRole("button", { name: "Nova sessão" })).toBeTruthy();
@@ -383,7 +384,7 @@ describe("agent-only calls and sessions stay off human-only conversations, while
   });
 
   test("an unreachable agent DM hides agent call, Nova sessão, Sessões anteriores and Doug phone calls", async () => {
-    const state = withRightHand(seedState());
+    const state = withRightHand(seedLegacyState());
     const ada = state.agents.find((a) => a.id === ADA_ID);
     if (ada) {
       ada.canTalk = false;

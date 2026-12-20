@@ -24,6 +24,7 @@ import {
   fakeMachinesOf,
   ORG_ID,
   seedDm,
+  seedLegacyState,
   seedState,
   withRightHand,
 } from "./fake-api";
@@ -50,7 +51,7 @@ afterEach(() => {
   setSystemTime();
 });
 
-const seeded = seedState();
+const seeded = seedLegacyState();
 const ME = seeded.me?.user.id ?? "";
 const OTHER = seeded.members.find((m) => m.userId !== ME)?.userId ?? "";
 const KEY = `${STORAGE_KEYS.dmSidebar}.${ME}.${ORG_ID}`;
@@ -66,7 +67,7 @@ interface Options {
   prepare?: (api: ApiClient) => Promise<void>;
 }
 
-const openDm = async ({ state = seedState(), desktop, forbidden, agentId = ADA_ID, prepare }: Options = {}) => {
+const openDm = async ({ state = seedLegacyState(), desktop, forbidden, agentId = ADA_ID, prepare }: Options = {}) => {
   const api = createFakeApi(state);
   await prepare?.(api);
   const fake = fakeBrowserOf.get(api);
@@ -117,7 +118,7 @@ describe("the toggle", () => {
 
   /** The seeded workspace as a personal one (ADR 0159). */
   const personalState = () => {
-    const state = seedState();
+    const state = seedLegacyState();
     const org = state.me?.organizations[0];
     if (org) org.mode = "personal";
     return state;
@@ -454,7 +455,7 @@ describe("what the viewer sees", () => {
 
   test("the public card's viewer: only the head", async () => {
     widthIs(DM_SIDE_WIDE_QUERY);
-    const state = seedState();
+    const state = seedLegacyState();
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
     const ada = state.agents.find((a) => a.id === ADA_ID);
     if (ada) {
@@ -548,7 +549,7 @@ describe("what the viewer sees", () => {
 describe("Como pensa", () => {
   const thinks = async (speed?: "fast") => {
     widthIs(DM_SIDE_WIDE_QUERY);
-    const state = seedState();
+    const state = seedLegacyState();
     const ada = state.agents.find((a) => a.id === ADA_ID);
     if (ada) ada.brain = { kind: "codex", model: "GPT-6.1 Sol", ...(speed ? { speed } : {}) };
     await openDm({ state });

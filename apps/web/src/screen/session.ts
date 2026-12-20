@@ -77,6 +77,7 @@ export class ScreenSession {
       agentId: string;
       base: Parameters<typeof desktopSocketUrl>[0];
       preview?: boolean;
+      wake?: boolean;
       seat?: Parameters<typeof desktopSocketUrl>[1]["seat"];
     },
     private readonly deps: ScreenDeps,
@@ -164,13 +165,13 @@ export class ScreenSession {
     const holding = heldPicture(this.target) !== null || holdPicture(this.target);
     this.end();
     if (!holding) this.say("connecting");
-    const { orgId, agentId, base, preview, seat } = this.place;
+    const { orgId, agentId, base, preview, wake, seat } = this.place;
     const mode = this.want.mode;
     const socket = this.deps.createSocket(
       desktopSocketUrl(
         base,
         preview
-          ? { orgId, agentId, mode: "watch", preview: true, seat }
+          ? { orgId, agentId, mode: "watch", preview: true, wake: wake === true, seat }
           : { orgId, agentId, mode, switches: true, seat },
       ),
     );
@@ -199,7 +200,8 @@ export class ScreenSession {
     clearInterval(this.looking);
     clearTimeout(this.switchTimer);
     const preview = this.place.preview === true;
-    const next = desktopCloseState(e.code, e.reason, { preview });
+    const wake = this.place.wake === true;
+    const next = desktopCloseState(e.code, e.reason, { preview, wake });
     // A card's screen that keeps dropping says so, and the card shows the frames.
     const spent = preview && next.retry !== "never" && this.attempts >= PREVIEW_RETRIES;
     if (e.code !== DESKTOP_CLOSE.controlEnded || !holdPicture(this.target)) {

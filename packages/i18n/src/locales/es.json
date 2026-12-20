@@ -297,7 +297,6 @@
       "routines": "Lo que los agentes hacen solos, a su hora",
       "calendar": "Reuniones y plazos",
       "team": "Quién es quién: personas, agentes y sus grupos",
-      "dashboards": "Números y gráficos que los agentes mantienen al día",
       "taskManager": "Lo que cada agente hace ahora, y detener lo que necesites",
       "approvalsPersonal": "Lo que tus agentes te piden permitir",
       "proposalsPersonal": "Lo que tus agentes proponen cambiar",
@@ -306,7 +305,6 @@
       "wikiPersonal": "Notas que tus agentes pueden leer",
       "calendarPersonal": "Tus citas y plazos",
       "teamPersonal": "Tus agentes, y quién más está aquí",
-      "dashboardsPersonal": "Números y gráficos que tus agentes mantienen al día",
       "taskManagerPersonal": "Lo que hacen tus agentes ahora, y detener lo que necesites",
       "homePersonal": "Tu día: lo que te espera y lo que hacen tus agentes"
     },
@@ -426,7 +424,6 @@
     "threads": "Hilos",
     "routines": "Tareas que se repiten",
     "team": "Equipo",
-    "dashboards": "Paneles",
     "kanban": "Tableros",
     "taskManager": "Actividad de los agentes",
     "calendar": "Calendario",
@@ -1234,7 +1231,6 @@
       "calendar": "Agenda",
       "team": "Equipo",
       "driveHint": "todo lo que hizo el equipo",
-      "dashboardsHint": "los números de la semana",
       "mediaHint": "imágenes y videos",
       "issuesIdle": "nada en curso",
       "routinesIdle": "ninguna activada",
@@ -2600,7 +2596,25 @@
       "ended": "La llamada terminó",
       "failed": "No se pudo iniciar la llamada",
       "report": "Las notas están en la conversación. Doug BOSS envía el informe ahí.",
-      "noNotes": "Se habló muy poco para tomar notas."
+      "noNotes": "Se habló muy poco para tomar notas.",
+      "shareScreen": "Mostrar pantalla",
+      "hideScreen": "Ocultar pantalla",
+      "screenShared": "Compartiendo pantalla",
+      "openComputer": "Abrir computadora",
+      "spotlight": "Vista enfocada",
+      "grid": "Cuadrícula",
+      "sideChat": "Conversación",
+      "people": "Personas",
+      "openFile": "Abrir archivo",
+      "stageFile": "{{name}} está editando",
+      "stageScreen": "Pantalla de {{name}}",
+      "switchToFile": "Archivo",
+      "switchToScreen": "Pantalla",
+      "chatPlaceholder": "Enviar mensaje a la conversación…",
+      "chatEmpty": "Los mensajes de esta conversación aparecen aquí mientras hablas.",
+      "screenUnavailable": "Pantalla no disponible",
+      "connectingScreen": "Abriendo pantalla…",
+      "followAgent": "Seguir a {{name}}"
     },
     "listen": {
       "menu": "Escuchar",
@@ -5274,8 +5288,8 @@
       },
       "operador": {
         "role": "Operador del cuartel de anuncios",
-        "line": "Ejecuta en la cuenta de anuncios, una por una, las órdenes aprobadas y devuelve el resultado tal como llegó.",
-        "hello": "Hola. Ejecuto en la cuenta de anuncios las órdenes aprobadas, una por una."
+        "line": "Ejecuta en la cuenta de anuncios lo que pide el equipo, una orden a la vez, y devuelve el resultado tal como llegó.",
+        "hello": "Hola. Ejecuto en la cuenta de anuncios lo que tú o el equipo pidan."
       },
       "pesquisadorGrowth": {
         "role": "Investigador de growth del cuartel de anuncios",
@@ -10935,6 +10949,10 @@
       "attachments": "Adjuntos",
       "subject": "Asunto",
       "noSubject": "(sin asunto)",
+      "replyTo": "Responder a",
+      "scheduled": "Programado para {{when}}",
+      "unnamedFile": "Archivo adjunto",
+      "missingFile": "El texto menciona un adjunto, pero no va ningún archivo.",
       "toSender": "Para quien envió el mensaje",
       "toList": "Para {{to}}",
       "answers": "Responde <b>“{{subject}}”</b>",
@@ -11267,8 +11285,6 @@
       "valuesDone": "Lo que hizo",
       "valuesNot": "Lo que iba a hacer",
       "trail": "Cómo llegó aquí",
-      "showSteps": "Ver cada paso",
-      "hideSteps": "Ocultar los pasos",
       "asked": "Pidió aprobación",
       "grants": "{{name}} va a {{doing}}, solo esta vez y con estos valores."
     }
@@ -16453,7 +16469,7 @@
     "title": "IP fija brasileña",
     "lead": "Los agentes abren sitios desde una dirección residencial en Brasil cuando ningún computador de alguien presta su internet.",
     "on": "Usar IP fija brasileña",
-    "price": "R$ 5/mes, pagado con créditos.",
+    "price": "R$ {{amount}}/mes ({{credits}} créditos).",
     "buy": "Comprar créditos",
     "retry": "Intentar de nuevo",
     "state": {

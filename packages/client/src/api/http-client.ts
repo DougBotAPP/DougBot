@@ -35,6 +35,7 @@ import type {
   DeviceAccount,
   DirectMessage,
   DmRead,
+  DmTab,
   FormerAgent,
   Health,
   Instance,
@@ -128,7 +129,7 @@ function lazyNamespace<K extends keyof FeatureApis & keyof HttpApi>(
  * `dmSurface`: `chrome` in the browser extension's side panel, whose conversations with agents are its own
  * (docs/adr/doug-0078-browser-extension.md, addendum 2026-12-18): its DM list and the DMs it opens are those.
  */
-export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome" } = {}): HttpApi {
+export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome" | "desktop" } = {}): HttpApi {
   const dmSurface = options.dmSurface;
   const request = createRequester(options);
   const files = createFileRequester(options);
@@ -199,7 +200,7 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
       get: (orgId) => request<Organization>(org(orgId)),
       boot: (orgId, parts) =>
         request<WorkspaceBoot>(`${org(orgId)}/boot`, {
-          query: parts?.length ? { parts: parts.join(",") } : undefined,
+          query: { parts: parts?.length ? parts.join(",") : undefined, surface: dmSurface },
           askAgainAfterMs: ASK_AGAIN_MS,
         }),
       members: async (orgId) => (await request<{ members: Member[] }>(`${org(orgId)}/members`)).members,
@@ -329,9 +330,11 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
       list: async (orgId) =>
         (await request<{ dms: DirectMessage[] }>(`${org(orgId)}/dms`, { query: { surface: dmSurface } })).dms,
       mostTalked: (orgId) => request<{ talked: string[]; recent: string[] }>(`${org(orgId)}/me/most-talked-agents`),
-      open: (orgId, target) =>
+      tabs: (orgId, agentId) =>
+        request<{ tabs: DmTab[] }>(`${org(orgId)}/dms/${enc(agentId)}/tabs`, { query: { surface: dmSurface } }),
+      open: (orgId, target, tabId) =>
         request<{ channelId: string; dm?: DirectMessage }>(`${org(orgId)}/dms`, {
-          json: dmSurface && "agentId" in target ? { ...target, surface: dmSurface } : target,
+          json: "agentId" in target ? { ...target, surface: dmSurface, tabId } : target,
         }),
       markRead: (orgId, channelId) => request<void>(`${org(orgId)}/channels/${enc(channelId)}/read`, { json: {} }),
       reads: async (orgId, channelId) =>

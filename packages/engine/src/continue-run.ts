@@ -4,6 +4,7 @@ import { recordAudit } from "./audit";
 import { messageRoot, runAuthority } from "./authority";
 import { AUTO_CONTINUE_MAX, autoContinueLine } from "./auto-continue";
 import { runBrainOf } from "./brains/select";
+import { invalidateChannelLatest } from "./cache";
 import { canceledBy, mayStopRun, runRequester } from "./cancel";
 import { catchUpText } from "./catch-up";
 import { ANSWER_ANYWAY_MS, type ClosedNote } from "./catch-up-triage";
@@ -309,6 +310,7 @@ async function startContinuation(deps: { db: Database; pubsub?: PubSub }, c: Con
   });
   if (!created) return null;
   if (work) {
+    invalidateChannelLatest(orgId, work.channelId);
     if (work.issueId) await setWorkIssueState(deps, work, {}).catch(() => null);
     await announceWork(deps.pubsub, db, orgId, work.id).catch(() => {});
   }

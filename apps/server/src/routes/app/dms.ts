@@ -1,6 +1,7 @@
 import {
   DM_SURFACES,
   dmReads,
+  dmTabs,
   listDms,
   markChannelRead,
   mostTalkedAgents,
@@ -13,6 +14,7 @@ import {
   body,
   createAppRouter,
   errors,
+  fromExtensionPanel,
   iso,
   json,
   noContent,
@@ -71,7 +73,7 @@ const dmView = (d: Awaited<ReturnType<typeof listDms>>[number]) => ({
 
 const Surface = z.enum(DM_SURFACES).optional().openapi({
   description:
-    "`chrome`: the browser extension's side panel, which keeps a conversation of its own with each agent (its sessions and history apart). Absent: the apps' conversations, which never include the extension's.",
+    "Agent conversations for the browser panel (`chrome`), desktop app (`desktop`) or web and mobile (absent). Person-to-person DMs are shared.",
 });
 
 /** Direct conversations (person↔person, person↔agent). In an agent DM the agent answers every message. */
@@ -92,8 +94,46 @@ export function dmRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { surface } = c.req.valid("query");
-      const dms = await listDms(db, c.get("user").id, c.req.valid("param").orgId, undefined, surface);
+      const dms = await listDms(
+        db,
+        c.get("user").id,
+        c.req.valid("param").orgId,
+        undefined,
+        fromExtensionPanel(c.req.raw.headers) ? "chrome" : surface,
+      );
       return c.json({ dms: dms.map(dmView) }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/dms/{agentId}/tabs",
+      tags,
+      security,
+      summary: "List independent conversations with an agent",
+      request: { params: OrgParams.extend({ agentId: z.uuid() }), query: z.object({ surface: Surface }) },
+      responses: {
+        200: json(
+          z.object({
+            tabs: z.array(
+              z.object({
+                id: z.uuid(),
+                startedAt: z.string(),
+                title: z.string().nullable(),
+                name: z.string().nullable(),
+                used: z.boolean(),
+              }),
+            ),
+          }),
+        ),
+        ...errors,
+      },
+    }),
+    async (c) => {
+      const { orgId, agentId } = c.req.valid("param");
+      const surface = fromExtensionPanel(c.req.raw.headers) ? "chrome" : c.req.valid("query").surface;
+      return c.json({ tabs: await dmTabs(db, c.get("user").id, orgId, agentId, surface) }, 200);
     },
   );
 
@@ -125,17 +165,23 @@ export function dmRoutes(deps: AppDeps) {
         "`dm`: the conversation as `GET …/dms` lists it, so an app shows it there without asking again; none while it isn't in that list yet (an empty one the other person opened). While the workspace is being deleted, a conversation it has opens as it is and a new one is refused (`org.deleting`).",
       request: {
         params: OrgParams,
-        body: body(z.union([z.object({ userId: z.string() }), z.object({ agentId: z.uuid(), surface: Surface })])),
+        body: body(
+          z.union([
+            z.object({ userId: z.string() }),
+            z.object({ agentId: z.uuid(), surface: Surface, tabId: z.uuid().optional() }),
+          ]),
+        ),
       },
       responses: { 200: json(z.object({ channelId: z.uuid(), dm: Dm.optional() })), ...errors },
     }),
     async (c) => {
       const userId = c.get("user").id;
       const { orgId } = c.req.valid("param");
-      const { surface, ...target } = { surface: undefined, ...c.req.valid("json") };
+      const { surface, tabId, ...target } = { surface: undefined, tabId: undefined, ...c.req.valid("json") };
       const channel = await openDm(db, userId, orgId, target, {
         pubsub: adapters.pubsub,
-        ...(surface ? { surface } : {}),
+        surface: fromExtensionPanel(c.req.raw.headers) ? "chrome" : surface,
+        tabId,
       });
       const [dm] = await listDms(db, userId, orgId, channel.id);
       return c.json({ channelId: channel.id, ...(dm ? { dm: dmView(dm) } : {}) }, 200);

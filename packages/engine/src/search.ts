@@ -463,6 +463,7 @@ export async function searchVisible(
     "after" | "before" | "messages" | "sort" | "visibleIssueScopes" | "visibleFileScopes" | "minTextRank" | "signal"
   >,
 ): Promise<SearchHit[]> {
+  if (!deps.search) return [];
   // A list by date ranks by no vector: no embedding to pay for. A provider that fails or is slow leaves the words.
   const embedded =
     input.text.trim() && (input.sort ?? "relevance") === "relevance"

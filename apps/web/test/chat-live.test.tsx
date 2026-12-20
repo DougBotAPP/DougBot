@@ -5,12 +5,12 @@ setupDom();
 
 import { ApiError } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, GENERAL_ID, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
-const open = async (state = seedState(), path = `c/${ENG_ID}`) => {
+const open = async (state = seedLegacyState(), path = `c/${ENG_ID}`) => {
   const r = await renderApp(`/org/${ORG_ID}/${path}`, { api: createFakeApi(state) });
   await settle(5);
   const socket = r.sockets.last();
@@ -1091,13 +1091,13 @@ describe("empty conversations", () => {
 });
 
 test("a DM's head: the name with a line under it rises to the face's top, a person's as an agent's", async () => {
-  await open(seedState(), "dm/person/u-joao");
+  await open(seedLegacyState(), "dm/person/u-joao");
   await settle(4);
   const person = screen().getByRole("heading", { level: 1, name: "João" });
   expect(person.className).toBe("channel__title ac-captop");
   expect(person.nextElementSibling?.textContent).toBe("joao@acme.com.br");
   cleanup();
-  await open(seedState(), `dm/agent/${ADA_ID}`);
+  await open(seedLegacyState(), `dm/agent/${ADA_ID}`);
   await settle(4);
   const ada = screen().getByRole("heading", { level: 1, name: "Ada" });
   expect(ada.className).toBe("channel__title ac-captop");
@@ -1117,7 +1117,7 @@ describe("direct messages with an agent", () => {
   });
 
   test("a plan thinks for the agent: the DM header says its model by that plan, with its mark", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     const ada = state.agents.find((a) => a.id === ADA_ID);
     if (ada) ada.brain = { kind: "claude_code", model: "Sonnet", computer: "MacBook" };
     await open(state, `dm/agent/${ADA_ID}`);
@@ -1132,7 +1132,7 @@ describe("direct messages with an agent", () => {
     expect(brain.querySelector(".ac-brand[data-mark='claude']")).not.toBeNull();
     cleanup();
     // Who doesn't see its computer (a member) reads whose plan it is.
-    const member = seedState();
+    const member = seedLegacyState();
     const codex = member.agents.find((a) => a.id === ADA_ID);
     if (codex) codex.brain = { kind: "codex", model: "GPT-6 Sol" };
     await open(member, `dm/agent/${ADA_ID}`);
@@ -1144,7 +1144,7 @@ describe("direct messages with an agent", () => {
   });
 
   test("sidebar agent → DM via POST /dms: header with role, owner and model; empty state; the agent answers without a mention", async () => {
-    const state = seedState();
+    const state = seedLegacyState();
     await open(state, `dm/agent/${ADA_ID}`);
     await settle(4);
     expect(state.calls.find((c) => c.method === "dms.open")?.args).toEqual([ORG_ID, { agentId: ADA_ID }]);
@@ -1490,7 +1490,7 @@ test.each([true, false])(
         ? ({ matches: reduced, addEventListener() {}, removeEventListener() {} } as unknown as MediaQueryList)
         : real.call(window, query);
     try {
-      const state = seedState();
+      const state = seedLegacyState();
       const before = "Hoje tem cappuccino em dobro até as 16h no Café Aurora. ☕";
       const after = before.replace("até as 16h", "o dia todo");
       const sent = Date.now() - 4000;

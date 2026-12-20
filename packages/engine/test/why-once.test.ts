@@ -192,9 +192,11 @@ describe("one reason, `why`", () => {
 
   test("a call wrong in two ways hears both at once: its field and `why`", async () => {
     f = await setup({ permissionTools: true });
-    expect(await invoke("request_permission", { permission: "issues:write", reason: "Need it." })).toMatchObject({
-      output: { content: `Invalid input: input.reason: not allowed. ${WHY_REFUSAL}`, isError: true },
-    });
+    const res = await invoke("request_permission", { permission: "issues:write", reason: "Need it." });
+    expect(res).toMatchObject({ output: { isError: true } });
+    expect(res?.type === "result" ? res.output.content : "").toStartWith(
+      `Invalid input: input.reason: not allowed. ${WHY_REFUSAL}`,
+    );
     expect(await f.db.select().from(schema.approvals).where(eq(schema.approvals.orgId, f.org.id))).toEqual([]);
   });
 

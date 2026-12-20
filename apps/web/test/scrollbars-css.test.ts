@@ -126,6 +126,8 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".vr-tl-scroll": "content",
   // The picture viewer's thumbnails, swiped or stepped through with its arrows.
   ".lightbox__strip": "strip",
+  // The call spotlight participant rail scrolls sideways on narrow viewports.
+  ".lv-spotlight__rail": "content",
   // The apps inspector's data table scrolls sideways.
   ".la-insp-table-wrap": "content",
 };

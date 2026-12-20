@@ -300,7 +300,6 @@
       "routines": "Co agenci robią sami, o czasie",
       "calendar": "Spotkania i terminy",
       "team": "Kto jest kim: ludzie, agenci i ich grupy",
-      "dashboards": "Liczby i wykresy, które agenci utrzymują w aktualności",
       "taskManager": "Co teraz robi każdy agent i zatrzymywanie tego, co trzeba",
       "approvalsPersonal": "O co twoi agenci proszą cię o zgodę",
       "proposalsPersonal": "Co twoi agenci proponują zmienić",
@@ -309,7 +308,6 @@
       "wikiPersonal": "Notatki, które twoi agenci mogą czytać",
       "calendarPersonal": "Twoje spotkania i terminy",
       "teamPersonal": "Twoi agenci i kto jeszcze tu jest",
-      "dashboardsPersonal": "Liczby i wykresy, które twoi agenci utrzymują w aktualności",
       "taskManagerPersonal": "Co teraz robią twoi agenci i zatrzymywanie tego, co trzeba",
       "homePersonal": "Twój dzień: co na ciebie czeka i co robią twoi agenci"
     },
@@ -431,7 +429,6 @@
     "threads": "Wątki",
     "routines": "Zadania cykliczne",
     "team": "Zespół",
-    "dashboards": "Dashboardy",
     "kanban": "Tablice",
     "taskManager": "Aktywność agentów",
     "calendar": "Kalendarz",
@@ -1269,7 +1266,6 @@
       "calendar": "Kalendarz",
       "team": "Zespół",
       "driveHint": "wszystko, co zrobił zespół",
-      "dashboardsHint": "liczby tygodnia",
       "mediaHint": "obrazy i wideo",
       "issuesIdle": "nic w toku",
       "routinesIdle": "żadna nie włączona",
@@ -2693,7 +2689,25 @@
       "ended": "Rozmowa się zakończyła",
       "failed": "Nie udało się rozpocząć rozmowy",
       "report": "Notatki są w konwersacji. Doug BOSS wyśle tam raport.",
-      "noNotes": "Powiedziano za mało, żeby zrobić notatki."
+      "noNotes": "Powiedziano za mało, żeby zrobić notatki.",
+      "shareScreen": "Pokaż ekran",
+      "hideScreen": "Ukryj ekran",
+      "screenShared": "Udostępnia ekran",
+      "openComputer": "Otwórz komputer",
+      "spotlight": "Widok skupienia",
+      "grid": "Widok siatki",
+      "sideChat": "Rozmowa",
+      "people": "Osoby",
+      "openFile": "Otwórz plik",
+      "stageFile": "{{name}} edytuje",
+      "stageScreen": "Ekran {{name}}",
+      "switchToFile": "Plik",
+      "switchToScreen": "Ekran",
+      "chatPlaceholder": "Napisz w rozmowie…",
+      "chatEmpty": "Wiadomości z tej rozmowy pojawiają się tutaj podczas rozmowy głosowej.",
+      "screenUnavailable": "Ekran niedostępny",
+      "connectingScreen": "Otwieranie ekranu…",
+      "followAgent": "Śledź {{name}}"
     },
     "listen": {
       "menu": "Posłuchaj",
@@ -5523,8 +5537,8 @@
       },
       "operador": {
         "role": "Operator centrali reklam",
-        "line": "Wykonuje na koncie reklamowym zatwierdzone polecenia jedno po drugim i zwraca wynik dokładnie taki, jaki przyszedł.",
-        "hello": "Cześć. Wykonuję zatwierdzone polecenia na koncie reklamowym, jedno po drugim."
+        "line": "Wykonuje na koncie reklamowym to, o co prosi zespół, jedno polecenie naraz, i zwraca wynik dokładnie taki, jaki przyszedł.",
+        "hello": "Cześć. Wykonuję na koncie reklamowym to, o co prosisz ty lub zespół."
       },
       "pesquisadorGrowth": {
         "role": "Badacz wzrostu centrali reklam",
@@ -11335,6 +11349,10 @@
       "attachments": "Załączniki",
       "subject": "Temat",
       "noSubject": "(bez tematu)",
+      "replyTo": "Odpowiedź do",
+      "scheduled": "Zaplanowano na {{when}}",
+      "unnamedFile": "Załączony plik",
+      "missingFile": "Tekst wspomina o załączniku, ale nie dołączono żadnego pliku.",
       "toSender": "Do nadawcy wiadomości",
       "toList": "Do {{to}}",
       "answers": "Odpowiedź na <b>„{{subject}}”</b>",
@@ -11675,8 +11693,6 @@
       "valuesDone": "Co zostało zrobione",
       "valuesNot": "Co zostałoby zrobione",
       "trail": "Jak do tego doszło",
-      "showSteps": "Zobacz każdy krok",
-      "hideSteps": "Ukryj kroki",
       "asked": "Poprosił o zgodę",
       "grants": "{{name}} zrobi to tylko ten raz i z tymi wartościami: {{doing}}."
     }
@@ -17023,7 +17039,7 @@
     "title": "Stałe brazylijskie IP",
     "lead": "Agenci otwierają strony z domowego adresu w Brazylii, gdy żaden komputer nie użycza swojego internetu.",
     "on": "Używaj stałego brazylijskiego IP",
-    "price": "R$ 5/miesiąc, płatne kredytami.",
+    "price": "R$ {{amount}}/miesiąc ({{credits}} kredytów).",
     "buy": "Kup kredyty",
     "retry": "Spróbuj ponownie",
     "state": {

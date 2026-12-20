@@ -206,7 +206,6 @@
   gap: var(--space-2);
   max-height: min(45dvh, 23rem);
   overflow-y: auto;
-  scrollbar-width: thin;
 }
 .dgc-council__choices > :not(legend) + .dgc-council__agents {
   margin-top: var(--space-2);

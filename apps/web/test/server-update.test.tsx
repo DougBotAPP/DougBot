@@ -8,7 +8,7 @@ import { keys } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { resetOutdatedHidden } from "@/components/ServerOutdated";
 import { resetServerUpdateFlow, updaterCommand } from "@/components/ServerUpdate";
-import { createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
+import { createFakeApi, ENG_ID, ORG_ID, seedLegacyState, type seedState } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 // The sidebar's foot (docs/adr/doug-0063-update-from-the-app.md): Uso for everyone, and the installation owner's update
@@ -51,7 +51,7 @@ const nav = () => document.getElementById("app-nav") as HTMLElement;
 const foot = () => nav().querySelector(".sidebar__footbar") as HTMLElement;
 
 test("Uso is at the foot for every member; the update only when the owner has one", async () => {
-  await go(seedState());
+  await go(seedLegacyState());
   const uso = within(foot()).getByRole("button", { name: "IA e uso" });
   expect(within(foot()).queryByRole("button", { name: "Atualizar o DougBot" })).toBeNull();
   await click(uso);
@@ -59,7 +59,7 @@ test("Uso is at the foot for every member; the update only when the owner has on
 });
 
 test("a newer DougBot: the dialog says from where to where and what changed, and asks the updater", async () => {
-  const { state, services } = await go(seedState({ serverUpdate: available() }));
+  const { state, services } = await go(seedLegacyState({ serverUpdate: available() }));
   await click(within(foot()).getByRole("button", { name: "Atualizar o DougBot" }));
   const dialog = screen().getByRole("dialog", { name: "Atualizar o DougBot" });
   expect(dialog.textContent).toContain("Da versão 1111111 para a 2222222");
@@ -92,7 +92,7 @@ test("a newer DougBot: the dialog says from where to where and what changed, and
 });
 
 test("no updater on the machine: the command comes from the server address, never private GitHub, and no button to press", async () => {
-  await go(seedState({ serverUpdate: available({ updater: false, current: null }) }));
+  await go(seedLegacyState({ serverUpdate: available({ updater: false, current: null }) }));
   await click(within(foot()).getByRole("button", { name: "Atualizar o DougBot" }));
   const dialog = screen().getByRole("dialog", { name: "Atualizar o DougBot" });
   expect(dialog.textContent).toContain("Versão nova: 2222222");
@@ -106,7 +106,7 @@ test("no updater on the machine: the command comes from the server address, neve
 
   cleanup();
   await go(
-    seedState({
+    seedLegacyState({
       serverUpdate: available({ updater: false, current: null }),
       instance: { url: "https://meu.servidor.example" },
     }),

@@ -26,6 +26,7 @@ import {
   type ArtifactDeps,
   type AudioBankHit,
   type AudioBankQuery,
+  agentDesktopUseStatus,
   agentPicturePollHandler,
   agentScopeFromDb,
   approvalsLevelOf,
@@ -97,6 +98,7 @@ import {
   createJevKey,
   createJobHandlers,
   createKanbanToolSource,
+  createLiveCallStageToolSource,
   createLiveDocs,
   createLiveFileToolSource,
   createLlmJudge,
@@ -187,6 +189,7 @@ import {
   type Judge,
   type LiveDeps,
   type LiveVoiceDeps,
+  liveCallStageChanged,
   locksTurn,
   MACHINE_CALIBRATION_JOB,
   type MailDeps,
@@ -197,6 +200,7 @@ import {
   type MeetingDeps,
   type MeetingHubDeps,
   machineCalibrationHandler,
+  maybeAutoShareCallScreen,
   mediaPollHandler,
   messageRouter,
   missionTurnPermissions,
@@ -763,10 +767,16 @@ export function buildEngine(o: EngineOptions) {
   media.machines = machineHub;
   // Live files (ADR 0196): the documents this process hosts, for people's sockets and for agents' tools, which may run
   // in any process. A change crosses processes through the database and pub/sub, so it names this one (`replicaId`).
+  // Late-bound live voice deps so live-file presence, browser/desktop auto-share and call tools reach liveVoice
+  // without circular initialization order.
+  let liveVoiceRef: LiveVoiceDeps | null = null;
   const liveDeps: LiveDeps = {
     ...artifacts,
     pubsub: adapters.pubsub,
     replicaId: machineHub.replicaId,
+    onAgentPresence: (event) => {
+      if (liveVoiceRef) return liveCallStageChanged(liveVoiceRef, event);
+    },
     // To the server's log (nowhere in tests), errors as errors where that log has them.
     log: {
       info: (message: string, data?: Record<string, unknown>) => o.log?.info(message, data),
@@ -886,6 +896,16 @@ export function buildEngine(o: EngineOptions) {
     errors: o.errors,
     vault,
     artifacts,
+    onUseBrowser: (ctx) => {
+      if (!liveVoiceRef) return;
+      return maybeAutoShareCallScreen(liveVoiceRef, {
+        orgId: ctx.orgId,
+        agentId: ctx.agentId,
+        channelId: ctx.channelId,
+        triggerMessageId: ctx.triggerMessageId,
+        requireBrowserOnDesktop: true,
+      }).then(() => {});
+    },
   });
   // The Doug's `web_task` (docs/adr/doug-0062-doug-server-browser.md): a fast navigator plans, Jev finds and checks,
   // in the Doug's seat when it has one for the run, else in the server's own browser.
@@ -1273,7 +1293,18 @@ export function buildEngine(o: EngineOptions) {
         vision,
         publicUrl: config.PUBLIC_URL,
         personAppsEnabled: config.PERSON_APPS_ENABLED,
+        onUseDesktop: (ctx) => {
+          if (!liveVoiceRef) return;
+          return maybeAutoShareCallScreen(liveVoiceRef, {
+            orgId: ctx.orgId,
+            agentId: ctx.agentId,
+            channelId: ctx.channelId,
+            triggerMessageId: ctx.triggerMessageId,
+          }).then(() => {});
+        },
       }),
+      // Live call stage tools (`share_call_screen`, `show_call_file`): offered only while the agent is in a call.
+      createLiveCallStageToolSource({ liveVoice: () => liveVoiceRef, hub: machineHub }),
       // The person's own apps on their connected computer (ADR 0258): off by default (`PERSON_APPS_ENABLED=true` to enable).
       ...(config.PERSON_APPS_ENABLED
         ? [createPersonAppsToolSource({ machines: { hub: machineHub }, pubsub: adapters.pubsub, enabled: true })]
@@ -1638,8 +1669,10 @@ export function buildEngine(o: EngineOptions) {
       postPersonMessage({ db, pubsub: adapters.pubsub }, userId, orgId, channelId, { body, meta, attachments }),
     // A long call's whole transcript is a file of its conversation.
     artifacts,
+    desktopAvailable: async (orgId, agentId) => (await agentDesktopUseStatus(db, machineHub, orgId, agentId)).available,
     log: o.log,
   };
+  liveVoiceRef = liveVoice;
   // The wallet's page for the voices (§9): a GPT-Live key of the workspace's own wins; a minute's price in credits.
   walletOwn["gpt-live"] = (orgId) => gptLiveOwnKey(liveVoice, orgId);
   walletPrice["gpt-live"] = async (pricing) => ({
