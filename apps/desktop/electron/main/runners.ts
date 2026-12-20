@@ -442,9 +442,17 @@ export class Runners {
     const runner = this.map.get(homeId);
     const asks = runner?.asks;
     if (asks && runner?.generation === generation && asks.take(line)) return;
-    if (line.includes('"apps.pointed"') && runner?.generation === generation) {
+    if ((line.includes('"apps.pointed"') || line.includes('"apps.acted"')) && runner?.generation === generation) {
       try {
         const message = JSON.parse(line);
+        if (
+          message?.type === "event" &&
+          message.event?.kind === "apps.acted" &&
+          (message.event.action === "click" || message.event.action === "work")
+        ) {
+          void showPointCue(message.event.target, message.event.action).catch(() => {});
+          return;
+        }
         if (message?.type === "event" && message.event?.kind === "apps.pointed") {
           void showPointCue(message.event.target).catch(() => {});
           return;

@@ -17,7 +17,7 @@ import {
   type OsPermission,
   type RunnerTerminalInfo,
 } from "@dougbot/adapters/machine-protocol";
-import type { ControlAppUse } from "@dougbot/adapters/runner-control";
+import type { ControlAppUse, ControlTarget } from "@dougbot/adapters/runner-control";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { LinuxAppIdentity, type NativeIdentity, nativeControls } from "./linux-app-identity";
@@ -168,7 +168,8 @@ export interface AppControlOptions {
   accessibility?: () => Promise<boolean | null>;
   /** The apps in use changed (the menu bar's line). */
   onChange?: () => void;
-  onPointed?: (target?: { x: number; y: number; width?: number; height?: number }) => void;
+  onPointed?: (target?: ControlTarget) => void;
+  onActed?: (action: "click" | "work", target?: ControlTarget) => void;
   /** Tests: how to start `agent-desktop` (default: the sidecar or the downloaded binary). */
   command?: string[];
   /** The runner's executable (the sidecar sits next to it). */
@@ -317,6 +318,19 @@ export class AppControl {
     const active = signal ? AbortSignal.any([signal, s.stop.signal]) : s.stop.signal;
     const { command, args, text, app, root } = this.checked(s, req);
     const point = command === "hover" ? s.point : undefined;
+    const frame = s.point && s.point.expires > this.now() ? s.point.frames.get(args[0] ?? "") : undefined;
+    const acted =
+      this.opts.onActed &&
+      ((target?: ControlTarget) => {
+        if (active.aborted) return;
+        // A broken local notification cannot turn an already executed action into a retry.
+        try {
+          this.opts.onActed?.(
+            command === "click" || command === "double-click" || command === "right-click" ? "click" : "work",
+            target,
+          );
+        } catch {}
+      });
     if (
       command === "hover" &&
       (!point || point.expires <= this.now() || point.snapshot !== REF.exec(args[0] ?? "")?.[1])
@@ -339,9 +353,13 @@ export class AppControl {
       };
     const revision = s.revision;
     const argv = [command, ...args, ...(text !== undefined ? ["--stdin"] : [])];
-    // A semantic button lookup never draws the pointer cue. Avoid fetching
-    // screen coordinates for every accessible element in the window.
-    if (command === "snapshot" && req.buttonLookup !== true && this.opts.onPointed && !this.wayland)
+    // Linux can query just the confirmed button via AT-SPI at click time.
+    if (
+      command === "snapshot" &&
+      (req.buttonLookup !== true || (this.platform !== "linux" && !!acted)) &&
+      (this.opts.onPointed || acted) &&
+      !this.wayland
+    )
       argv.push("--include-bounds");
     if (point) argv.push("--headed", "--timeout-ms", this.platform === "linux" ? "0" : String(POINT_TIMEOUT_MS));
     else if (!READS.has(command) && POSITIONAL[command][0] === "ref") argv.push("--timeout-ms", "0");
@@ -366,7 +384,7 @@ export class AppControl {
           // A timeout may mean the app already handled the click. Never retry
           // through the CLI, even if the accessibility bus went away.
           const current = () => revision === s.revision && saved === s.snapshots.get(snapshot);
-          const sent = await this.identities.clickNavigation(app, expected, identity, ref, active, current);
+          const sent = await this.identities.clickNavigation(app, expected, identity, ref, active, current, acted);
           checkActive(active);
           if (current()) s.snapshots.delete(snapshot);
           if (!sent)
@@ -462,6 +480,8 @@ export class AppControl {
         if (typeof ref === "string" && ref.startsWith("@") && ref !== args[0]) return invalidReply();
       }
     }
+    if (!point && !READS.has(command) && revision === s.revision)
+      acted?.(frame && { ...frame, x: Math.round(frame.x), y: Math.round(frame.y) });
     if (point && revision === s.revision) {
       const { x, y } = reply.data;
       const frame = point.frames.get(args[0] ?? "");

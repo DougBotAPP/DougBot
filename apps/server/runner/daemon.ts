@@ -1583,6 +1583,7 @@ export class RunnerDaemon implements RequestObserver {
       log,
       systemMode: config.mode === "system",
       accessibility: () => this.accessibilityOn(),
+      onActed: (action, target) => this.emit({ kind: "apps.acted", action, target }),
       onPointed: (target) => this.emit({ kind: "apps.pointed", target }),
       ...(this.personalAppsState() !== undefined
         ? { needs: (p, trigger, agentId) => void this.permissionNeeds.add(p, trigger, agentId) }

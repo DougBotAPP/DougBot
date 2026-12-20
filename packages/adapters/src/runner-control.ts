@@ -397,9 +397,11 @@ export type ControlErrorCode =
   | "internal";
 
 /** Something happened; the app updates its view. */
+export type ControlTarget = { x: number; y: number; width?: number; height?: number };
 export type ControlEvent =
   | { kind: "status"; status: ControlStatus }
-  | { kind: "apps.pointed"; target?: { x: number; y: number } }
+  | { kind: "apps.pointed"; target?: ControlTarget }
+  | { kind: "apps.acted"; action: "click" | "work"; target?: ControlTarget }
   | { kind: "job.started"; job: ControlJob }
   | { kind: "job.finished"; jobId: string; result: "ok" | "failed" | "refused" }
   | { kind: "activity"; entry: ActivityEntry }

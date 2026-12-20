@@ -7,7 +7,14 @@ import { provideApi } from "../../electron/main/api";
 import { readElementSnapshot } from "../../electron/main/mac-native";
 import { outsidePanel, SidebarRegion } from "../../electron/main/panel-hit";
 import { configurePaths } from "../../electron/main/paths";
-import { afterPoint, cueFrame, discardPointCue, preparePointCue, showPointCue } from "../../electron/main/point-cue";
+import {
+  afterPoint,
+  beginPointFlight,
+  cueFrame,
+  discardPointCue,
+  preparePointCue,
+  showPointCue,
+} from "../../electron/main/point-cue";
 import {
   chatUrlFor,
   HOLD_ACTIVATE_MS,
@@ -166,6 +173,26 @@ describe("floating screen pointer", () => {
     await showPointCue();
     expect(styles.at(-1)).toContain("--x: 167px; --y: 1px; --side: 1; --shift: -24px");
     await showPointCue({ x: 0, y: 0 });
+    preparePointCue(Date.now() + 5000);
+    beginPointFlight();
+    await Bun.sleep(5);
+    expect(styles.at(-1)).toContain("--edge:1");
+    const scale = process.platform === "darwin" ? 1 : 2;
+    await showPointCue({ x: 810 * scale, y: 680 * scale }, "click");
+    expect(styles.at(-1)).toContain("--x: 810px; --y: 680px");
+    expect(styles.at(-1)).toContain("--dx:89px; --dy:-679px");
+    expect(styles.at(-1)).toContain("--duration:311ms");
+    // A body default shadows the duration injected by Electron. Use var() fallbacks instead.
+    const html = await Bun.file(join(import.meta.dir, "../../point.html")).text();
+    expect(html).not.toMatch(/--duration\s*:/);
+    expect(html).toContain("fly var(--duration");
+    expect(styles.at(-1)).toContain("--flip-x:-1; --flip-y:-1");
+    expect(styles.at(-1)).toContain("--cursor:block; --tap:block");
+    await showPointCue(undefined, "work");
+    expect(styles.at(-1)).toContain("--cursor:none; --tap:none");
+    expect(styles.at(-1)).toContain("--edge:1");
+    discardPointCue();
+    expect(calls.at(-1)).toBe("closed");
   });
   test.skipIf(process.platform !== "linux" || !Bun.which("python3"))(
     "AT-SPI finds elements beyond the sibling scan limit and keeps a bounded fallback",

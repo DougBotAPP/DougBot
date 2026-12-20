@@ -140,7 +140,7 @@ const isWayland = () => isLinux() && (!!process.env.WAYLAND_DISPLAY || process.e
 let voicePanel = false;
 let restoreLayer: (() => void) | null = null;
 function yieldPointer(operation: "click" | "point") {
-  if (operation === "point") beginPointFlight();
+  beginPointFlight();
   const target = window();
   if (!target || !isLinux() || linuxCall?.wayland) return;
   restoreLayer?.();
@@ -842,6 +842,11 @@ async function liveUpdate(args: Json, kind: "screen" | "end") {
   );
   if (response.status < 200 || response.status >= 300) throw `voice_failed_${response.status}`;
   if (focusApp && JSON.parse(response.body)?.focusApp !== focusApp) throw "focus_not_confirmed";
+  if (focusApp && isVisible()) {
+    try {
+      preparePointCue(Date.now() + 120_000);
+    } catch {}
+  }
 }
 
 /** Sends the question to the agent's DM with `screen` context (single or multi-pin) and an optional cropped screenshot. */
@@ -1048,7 +1053,7 @@ export async function poll(
           mode === "point" ? pointReview.outcome(conversation, parsedMsgs) : undefined,
         ])
       : [];
-  if (point && !point.click) {
+  if (point) {
     try {
       preparePointCue(point.until);
     } catch {}

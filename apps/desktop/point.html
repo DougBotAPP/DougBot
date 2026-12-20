@@ -4,113 +4,138 @@
     <meta charset="utf-8" />
     <title>DougBot</title>
     <style>
+      @font-face {
+        font-family: Onest;
+        src: url("./node_modules/@fontsource-variable/onest/files/onest-latin-wght-normal.woff2") format("woff2");
+        font-weight: 100 900;
+      }
       body {
+        --lime: #9cfa05;
+        --ink: #10130f;
         overflow: hidden;
         pointer-events: none;
         margin: 0;
       }
+      .rim, .rim::before, .rim::after { position: fixed; inset: 0; border-radius: 17px; }
+      .rim {
+        opacity: var(--edge, 0);
+        box-shadow: inset 0 0 0 2px #a5ff22, inset 0 0 12px #9cfa0566,
+          inset 0 0 42px #9cfa0542, inset 0 0 100px #9cfa0514;
+      }
+      .rim::before {
+        content: "";
+        background: radial-gradient(circle, #b3ff44a6 0 1px, transparent 1.3px) 0 0 / 6px 6px;
+        mask-image: linear-gradient(black,transparent 21px,transparent calc(100% - 21px),black),
+          linear-gradient(90deg,black,transparent 21px,transparent calc(100% - 21px),black);
+      }
+      .rim::after {
+        content: "";
+        background: radial-gradient(ellipse at var(--x) var(--y), #faffb4 0%, #c4ff54 27%, transparent 58%);
+        border: 3px solid transparent;
+        mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+        mask-composite: exclude;
+      }
       main {
+        display: var(--cursor,none);
         position: absolute;
-        left: var(--x, 50%);
-        top: var(--y, 50%);
+        left: var(--x);
+        top: var(--y);
         width: 0;
         height: 0;
-        color: #adff34;
       }
-      .pulse,
-      .sight {
+      .sight, .tap, .halo {
         position: absolute;
-        inset: -65px;
+        translate: -50% -50%;
         border-radius: 50%;
       }
-      .pulse {
-        background: radial-gradient(transparent 28%, #5af5d042 42%, #baff482e 50%, transparent 70%);
-        opacity: 0;
-      }
       .sight {
-        inset: auto;
-        width: var(--w, 110px);
-        height: var(--h, 48px);
-        translate: -50% -50%;
-        border-radius: 0;
-        filter: drop-shadow(0 1px 2px #121e2659);
+        display: var(--sight,none);
+        width: var(--w);
+        height: var(--h);
+        border-radius: 12px;
+        border: 2px solid var(--lime);
+        box-shadow: 0 0 0 1px #0e190fa6, 0 2px 16px #91ec0240;
       }
-      .sight i {
-        position: absolute;
-        width: min(16px, 36%);
-        height: min(16px, 36%);
-        border: solid currentColor;
-        border-width: 3px 0 0 3px;
-        border-radius: 11px 0 0;
-        filter: drop-shadow(0 1px #19201b) drop-shadow(0 -1px #19201b) drop-shadow(1px 0 #19201b) drop-shadow(-1px 0 #19201b);
+      .halo {
+        width: 46px; height: 46px;
+        background: radial-gradient(#abff2666, #abff261f 56%, transparent 70%);
       }
-      .sight i:nth-child(2) { right: 0; transform: scaleX(-1); }
-      .sight i:nth-child(3) { bottom: 0; transform: scaleY(-1); }
-      .sight i:nth-child(4) { bottom: 0; right: 0; transform: scale(-1); }
-      .sight i:nth-child(n + 3) { color: #5af5d0; }
-      .doug {
+      .tap {
+        display: var(--tap,none);
+        width: 52px; height: 52px;
+        border: 2px solid var(--lime);
+        box-shadow: 0 0 0 1px #17210466, inset 0 0 14px #9cfa0577;
+      }
+      .pilot { position: absolute; }
+      .arrow {
         position: absolute;
-        top: calc(var(--offset, 49px) * var(--side, -1) - 19px);
-        left: calc(-19px + var(--shift, 0px));
-        width: 38px;
-        height: 38px;
+        left: -4px; top: -4px;
+        width: 34px; height: 36px;
+        transform-origin: 4px 4px;
+        scale: var(--flip-x,1) var(--flip-y,1);
+        filter: drop-shadow(0 2px 3px #0b130d4d);
+      }
+      .badge {
+        position: absolute;
+        left: var(--tag-x); top: var(--tag-y);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
         box-sizing: border-box;
-        border-radius: 36%;
-        background: linear-gradient(#101814,#101814) padding-box, linear-gradient(145deg,#efffa8,#adff34 45%,#5af5d0) border-box;
-        border: 1.5px solid transparent;
-        box-shadow: 0 3px 8px #111c2666, 0 0 0 1px #14211d;
+        width: 78px;
+        height: 32px;
+        font: 650 14px/1 Onest, sans-serif;
+        letter-spacing: -.3px;
+        background: linear-gradient(165deg,#262d23,var(--ink) 70%);
+        color: #fff;
+        border-radius: 16px;
+        box-shadow: 0 0 0 1.5px #acff32, 0 2px 5px #11180f4d, 0 6px 15px #10170e33;
       }
-      .doug::before {
-        content: "";
-        position: absolute;
-        left: calc(50% - clamp(-8px, var(--shift, 0px), 8px));
-        top: calc(50% - 19px * var(--side, -1));
-        width: 6px;
-        height: 6px;
-        background: #101814;
-        border: solid currentColor;
-        border-width: 0 2px 2px 0;
-        transform: translate(-50%, -50%) rotate(calc(135deg + var(--side, -1) * 90deg));
-      }
-      .doug img {
-        position: absolute;
-        inset: 4px;
-        width: calc(100% - 8px);
-        height: calc(100% - 8px);
-      }
+      .badge img { width: 22px; height: 22px; border-radius: 7px; }
+      body, body * { animation-play-state: var(--play,paused) !important; }
+      body { animation: leave 180ms ease 1250ms forwards; }
       @media (prefers-reduced-motion: no-preference) {
-        .pulse { animation: pulse 620ms ease-out both; }
-        .sight { animation: settle 380ms cubic-bezier(.15,.83,.3,1) both; }
-        .doug { animation: land 300ms cubic-bezier(.18,.75,.24,1) both; }
-        .doug img { animation: look 560ms ease-in-out 310ms; }
-        main { animation: depart 160ms ease 1290ms forwards; }
-        main, main * { animation-play-state: var(--play, paused) !important; }
+        .rim { animation: var(--pulse,none) 1200ms ease-in-out both; }
+        .pilot { animation: fly var(--duration,0ms) cubic-bezier(.27,.01,.16,1) both; }
+        .arrow { animation: press 220ms var(--duration,0ms) ease-out both; }
+        .badge { animation: arrive 165ms ease-out both; }
+        .halo, .sight { animation: focus 220ms var(--duration,0ms) ease-out both; }
+        .tap { animation: ripple 470ms var(--duration,0ms) ease-out both; }
       }
-      @keyframes pulse {
-        from { transform: scale(.54); opacity: .9; }
-        to { transform: scale(1.27); opacity: 0; }
+      @keyframes fly {
+        from { transform: translate(var(--dx),var(--dy)); }
+        50% { transform: translate(calc(var(--dx) * .5 + var(--bend-x)),calc(var(--dy) * .5 + var(--bend-y))); }
+        to { transform: translate(0,0); }
       }
-      @keyframes settle {
-        from { transform: scale(1.035); opacity: .48; }
-        58% { transform: scale(.99); opacity: 1; }
-        to { transform: scale(1); }
+      @keyframes arrive { from { opacity: 0; transform: scale(.88); } }
+      @keyframes breathe {
+        0%,18%,78% { opacity: var(--edge); }
+        52%,100% { opacity: calc(var(--edge) * .72); }
       }
-      @keyframes land {
-        from { transform: translate(var(--dx, 0px), var(--dy, calc(12px * var(--side, -1)))) rotate(var(--tilt, 0deg)) scale(.78); opacity: .7; }
-        78% { transform: translateY(calc(-3px * var(--side, -1))) scale(1.05); opacity: 1; }
-        to { transform: none; }
+      @keyframes focus { from { opacity: 0; transform: scale(1.15); } }
+      @keyframes press { 35% { transform: scale(.79); } 75% { transform: scale(1.045); } }
+      @keyframes ripple {
+        from { opacity: 0; transform: scale(.15); }
+        14% { opacity: 1; }
+        to { opacity: 0; transform: scale(1.36); }
       }
-      @keyframes look { 40% { transform: translateY(calc(-2px * var(--side, -1))) rotate(-5deg); } }
-      @keyframes depart { to { opacity: 0; } }
+      @keyframes leave { to { opacity: 0; } }
     </style>
   </head>
   <body aria-hidden="true">
+    <div class="rim"></div>
     <main>
-      <div class="pulse"></div>
-      <div class="sight">
-        <i></i><i></i><i></i><i></i>
+      <div class="sight"></div>
+      <div class="halo"></div>
+      <div class="tap"></div>
+      <div class="pilot">
+        <svg class="arrow" viewBox="0 0 34 36" fill="none">
+          <path d="M4 4 29 16.3 17.6 19.2 12.5 31Z" fill="#9cfa05" stroke="#10130f" stroke-width="2.6" stroke-linejoin="round"/>
+          <path d="m6.3 6.7 18.9 9.1-9 2.2" stroke="#e6ffac" stroke-width="1.3" stroke-linejoin="round"/>
+        </svg>
+        <span class="badge"><img src="./resources/icons/app/night-tile.png" alt="" />Doug</span>
       </div>
-      <div class="doug"><img src="./resources/icons/app/night-tile.png" alt="" /></div>
     </main>
   </body>
 </html>

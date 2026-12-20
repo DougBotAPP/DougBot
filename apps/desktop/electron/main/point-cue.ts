@@ -5,10 +5,24 @@ import { appPage } from "./protocol";
 
 const SIZE = 168;
 type Destination = Electron.Point & Partial<Electron.Size>;
+let previous: (Electron.Point & { expires: number }) | undefined;
 let launch: (Electron.Point & { expires: number }) | undefined;
 
 export function beginPointFlight() {
-  launch = { ...api().screen.getCursorScreenPoint(), expires: performance.now() + 1600 };
+  const mouse = api().screen.getCursorScreenPoint();
+  launch = { ...mouse, expires: performance.now() + 1600 };
+  // Acknowledge approval while the native action runs. Never wait for paint.
+  const slot = prepared;
+  if (!slot) return;
+  slot.expire(1600);
+  void slot.ready
+    .then(async () => {
+      if (prepared !== slot || slot.cue.isDestroyed()) return;
+      slot.cue.setBounds(api().screen.getDisplayNearestPoint(mouse).bounds);
+      await slot.cue.webContents.insertCSS("body { --edge:1; }");
+      if (prepared === slot && !slot.cue.isDestroyed()) slot.cue.showInactive();
+    })
+    .catch(() => {});
 }
 
 let active: BrowserWindow | null = null;
@@ -94,11 +108,14 @@ export function preparePointCue(until: number) {
   const lifetime = Math.min(120_000, until - Date.now());
   if (!Number.isFinite(lifetime) || lifetime <= 0) return;
   if (prepared) return prepared.expire(lifetime);
-  prepared = createCue(api().screen.getCursorScreenPoint(), lifetime);
+  const mouse = api().screen.getCursorScreenPoint();
+  prepared = createCue(mouse, lifetime);
+  prepared.cue.setBounds(api().screen.getDisplayNearestPoint(mouse).bounds);
 }
 
 export function discardPointCue() {
-  launch = undefined;
+  launch = previous = undefined;
+  if (active && !active.isDestroyed()) active.destroy();
   prepared?.hide();
   prepared = null;
 }
@@ -144,70 +161,75 @@ export function cueStyle(
   bounds: Electron.Rectangle,
   frame?: Electron.Size,
   from?: Electron.Point,
+  mode: "point" | "click" | "work" | "edge" = "point",
 ) {
   const left = Math.max(bounds.x, display.x);
   const right = Math.min(bounds.x + bounds.width, display.x + display.width);
   const shift = Math.max(left + 25, Math.min(start.x, right - 25)) - start.x;
   const offset = frame ? Math.round(frame.height / 2) + 32 : 49;
   const below = start.y - display.y < offset + 31;
-  const flightX = from ? from.x - start.x - shift : 0;
-  const flightY = from ? from.y - start.y - (below ? offset : -offset) : 0;
-  const style = frame ? `--w: ${frame.width + 10}px; --h: ${frame.height + 10}px; --offset: ${offset}px;` : "";
-  const flight = from ? `--dx: ${flightX}px; --dy: ${flightY}px; --tilt: ${flightX > 0 ? -14 : 14}deg;` : "";
-  return `body { --x: ${start.x - bounds.x}px; --y: ${start.y - bounds.y}px; --side: ${below ? 1 : -1}; --shift: ${shift}px; ${style} ${flight} --play: running; }`;
+  const dx = from ? from.x - start.x : 0;
+  const dy = from ? from.y - start.y : 0;
+  const distance = Math.hypot(dx, dy);
+  const duration = distance < 8 ? 0 : Math.round(Math.min(340, 140 + distance * 0.25));
+  const bend = Math.min(42, distance * 0.09);
+  const tagLeft = start.x + 126 > right;
+  const tagAbove = start.y + 70 > Math.min(display.y + display.height, bounds.y + bounds.height);
+  const style = frame && mode === "point" ? `--w: ${frame.width + 10}px; --h: ${frame.height + 10}px;` : "";
+  return `body { --x: ${start.x - bounds.x}px; --y: ${start.y - bounds.y}px; --side: ${below ? 1 : -1}; --shift: ${shift}px;
+    ${style} --dx:${dx}px; --dy:${dy}px; --duration:${duration}ms;
+    --bend-x:${Math.round((dy * bend) / (distance || 1))}px; --bend-y:${Math.round((-dx * bend) / (distance || 1))}px;
+    --flip-x:${tagLeft ? -1 : 1}; --flip-y:${tagAbove ? -1 : 1};
+    --tag-x:${tagLeft ? -101 : 23}px; --tag-y:${tagAbove ? -54 : 24}px;
+    --edge:${bounds.width === display.width && bounds.height === display.height ? 1 : 0};
+    --cursor:${mode === "edge" ? "none" : "block"}; --tap:${mode === "click" ? "block" : "none"};
+    --sight:${mode === "point" && frame ? "block" : "none"}; --pulse:breathe; --play: running; }`;
 }
 
-export async function showPointCue(target?: Destination) {
-  const origin = launch;
+export async function showPointCue(target?: Destination, action?: "click" | "work") {
+  const now = performance.now();
+  const origin = previous && previous.expires > now ? previous : launch;
   launch = undefined;
   pending?.();
   const { screen } = api();
-  const start = screen.getCursorScreenPoint();
+  const mouse = screen.getCursorScreenPoint();
   if (active && !active.isDestroyed()) active.destroy();
-  let aligned = false;
-  if (target !== undefined) {
-    if (!Number.isSafeInteger(target?.x) || !Number.isSafeInteger(target?.y)) return discardPointCue();
-    const destination = isMac() ? target : screen.screenToDipPoint(target);
-    aligned = Math.hypot(start.x - destination.x, start.y - destination.y) <= 1.5;
-    if (Math.hypot(start.x - destination.x, start.y - destination.y) > 8) return discardPointCue();
-  }
-  const slot = prepared ?? createCue(start, 1250);
+  if (target !== undefined && (!Number.isSafeInteger(target?.x) || !Number.isSafeInteger(target?.y)))
+    return discardPointCue();
+  const destination = target && (isMac() ? target : screen.screenToDipPoint({ x: target.x, y: target.y }));
+  const delta = destination ? Math.hypot(mouse.x - destination.x, mouse.y - destination.y) : 0;
+  if (!action && delta > 8) return discardPointCue();
+  const start = action && destination ? destination : mouse;
+  const { bounds: display, scaleFactor } = screen.getDisplayNearestPoint(start);
+  const inside = (p: Electron.Point) =>
+    p.x >= display.x && p.y >= display.y && p.x < display.x + display.width && p.y < display.y + display.height;
+  if (!inside(start)) return discardPointCue();
+  const slot = prepared ?? createCue(mouse, 1250);
   prepared = null;
   const { cue, hide } = slot;
   active = cue;
   slot.expire(1250);
   const moved = () => {
+    if (action) return false;
     const current = screen.getCursorScreenPoint();
     return Math.hypot(current.x - start.x, current.y - start.y) > 8;
   };
   await slot.ready;
   if (cue.isDestroyed() || moved()) return hide();
   try {
-    const { bounds: display, scaleFactor } = screen.getDisplayNearestPoint(start);
-    const frame = aligned ? cueFrame(target, isMac() ? 1 : scaleFactor, start, display) : undefined;
-    const distance = origin && Math.hypot(origin.x - start.x, origin.y - start.y);
-    const from =
-      origin &&
-      origin.expires > performance.now() &&
-      distance &&
-      distance > 90 &&
-      origin.x >= display.x &&
-      origin.y >= display.y &&
-      origin.x < display.x + display.width &&
-      origin.y < display.y + display.height
-        ? {
-            x: start.x + Math.round((origin.x - start.x) * Math.min(1, 880 / distance)),
-            y: start.y + Math.round((origin.y - start.y) * Math.min(1, 880 / distance)),
-          }
-        : undefined;
-    const desired = cueBounds(start, display, frame, from);
+    const frame = !action && delta <= 1.5 ? cueFrame(target, isMac() ? 1 : scaleFactor, start, display) : undefined;
+    const source = origin && origin.expires > now ? origin : action ? mouse : undefined;
+    const from = source && inside(source) ? source : undefined;
+    const desired = action || target ? display : cueBounds(start, display, frame, from);
     cue.setBounds(desired);
     const actual = cue.getBounds();
     const fits = actual.width >= desired.width && actual.height >= desired.height;
+    const mode = action && !destination ? "edge" : (action ?? "point");
     await cue.webContents.insertCSS(
-      cueStyle(start, display, actual, fits ? frame : undefined, fits ? from : undefined),
+      cueStyle(start, display, actual, fits ? frame : undefined, fits ? from : undefined, mode),
     );
     if (cue.isDestroyed() || moved()) return hide();
+    previous = mode === "edge" ? undefined : { x: start.x, y: start.y, expires: performance.now() + 2400 };
     slot.show(moved);
   } catch {
     hide();

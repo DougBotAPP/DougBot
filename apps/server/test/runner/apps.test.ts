@@ -27,7 +27,7 @@ import {
   parseEnvelope,
   unpackTarGzCommand,
 } from "../../runner/apps";
-import { LinuxAppIdentity, nativeControls } from "../../runner/linux-app-identity";
+import { controlFrame, LinuxAppIdentity, nativeControls } from "../../runner/linux-app-identity";
 import { errorCode, removeDirs, tempDir, waitFor } from "./helpers";
 
 const dirs: string[] = [];
@@ -195,8 +195,34 @@ describe("the person's apps through agent-desktop (ADR 0258)", () => {
       expect(nativeControls({ ...button, ...change }, paths, true)[0]?.navigation).toBeUndefined();
   });
 
+  test("local click feedback uses the rounded center and never fires for a read", async () => {
+    const events: unknown[] = [];
+    const fixture = setup(
+      {},
+      {
+        onActed: (action, target) => {
+          events.push({ action, target });
+          throw new Error("overlay unavailable");
+        },
+      },
+    );
+    const bounds = { x: -180, y: 50, width: 121, height: 33 };
+    const tree = { role: "button", ref_id: "@s1:e1", bounds };
+    fixture.setState({ reply: { ok: true, data: { app: "Mail", snapshot_id: "s1", tree } } });
+    ok(await fixture.apps.run(dev, { command: "snapshot", args: ["--app", "Mail"] }));
+    expect(events).toHaveLength(0);
+    fixture.setState({ reply: { ok: true, data: { action: "click", ref: "@s1:e1" } } });
+    ok(await fixture.apps.run(dev, { command: "click", args: ["@s1:e1"] }));
+    const target = controlFrame([-180, 50, 121, 33]);
+    expect(target).toEqual({ x: -119, y: 67, width: 121, height: 33 });
+    expect(events).toEqual([{ action: "click", target }]);
+    expect(controlFrame([0, 0, -1, 33])).toBeUndefined();
+    expect(controlFrame([NaN, 0, 1, 1])).toBeUndefined();
+  });
+
   test("a failed native navigation cannot fall through to a second click", async () => {
-    const fixture = setup({}, { platform: "linux", env: { DISPLAY: ":99" } });
+    let acted = 0;
+    const fixture = setup({}, { platform: "linux", env: { DISPLAY: ":99" }, onActed: () => acted++ });
     const window = { id: "w-1.0-org-a11y-atspi-accessible-14", title: "Search" };
     const tree = { role: "button", name: "Pesquisar", ref_id: "@s1:e1", available_actions: ["Click"] };
     const stateDir = path.join(fixture.home, "apps", dev.id, "snapshots", "s1");
@@ -220,6 +246,7 @@ describe("the person's apps through agent-desktop (ADR 0258)", () => {
     expect(await fixture.apps.run(dev, click)).toMatchObject({ ok: false, error: { retry: "unsafe" } });
     expect(await errorCode(() => fixture.apps.run(dev, click))).toBe("not_allowed");
     expect(calls).toBe(1);
+    expect(acted).toBe(0);
     expect(fixture.calls().map((call) => call.args[0])).toEqual(["snapshot"]);
   });
 

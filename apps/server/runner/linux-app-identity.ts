@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import type { EventEmitter } from "node:events";
 import { existsSync } from "node:fs";
 import { APPS_LIMITS } from "@dougbot/adapters/machine-protocol";
+import type { ControlTarget } from "@dougbot/adapters/runner-control";
 import { navigationButton } from "@dougbot/adapters/voice-navigation";
 import { spawn } from "./spawn";
 
@@ -30,7 +31,8 @@ def label(name, path):
     return call(bus, name, path, "org.freedesktop.DBus.Properties", "Get", name_variant)[0]
 
 def probe(request):
-    name, window, title, app, controls, click = request
+    name, window, title, app, controls, click, cue = request
+    rect = None
     pid = call(bus, "org.freedesktop.DBus", "/org/freedesktop/DBus", "org.freedesktop.DBus", "GetConnectionUnixProcessID", GLib.Variant("(s)", (name,)))[0]
     if os.path.basename(os.readlink("/proc/%d/exe" % pid)) != app:
         return None
@@ -80,6 +82,13 @@ def probe(request):
         state = call(bus, name, path, accessible, "GetState")[0][0]
         if state & required != required or state & defunct:
             return None
+        # Only the local overlay needs the screen rectangle. Never require
+        # geometry for a semantic action or use it to pick the click target.
+        if cue:
+            try:
+                rect = bus.call_sync(name, path, "org.a11y.atspi.Component", "GetExtents", GLib.Variant("(u)", (0,)), None, Gio.DBusCallFlags.NONE, 8, None).unpack()[0]
+            except Exception:
+                pass
         flags = call(bus, name, window, accessible, "GetState")[0][0]
         if not flags & (1 << 1) or flags & (iconified | defunct) or label(name, window) != title:
             return None
@@ -87,7 +96,7 @@ def probe(request):
             return None
         if not call(bus, name, path, action, "DoAction", first)[0]:
             return None
-    return [bus_guid, pid, found]
+    return [bus_guid, pid, found, rect]
 
 for line in sys.stdin:
     try:
@@ -100,7 +109,15 @@ for line in sys.stdin:
 type Window = { id: string; title: string };
 type Control = { navigation?: true; path: number[]; digest: string; ref: string; role: "button" | "textfield" };
 export type NativeIdentity = Omit<Control, "ref"> & { key: string };
+export function controlFrame(rect: unknown): ControlTarget | undefined {
+  if (!Array.isArray(rect) || rect.length !== 4 || !rect.every(Number.isSafeInteger)) return;
+  const [x, y, width, height] = rect;
+  if (Math.abs(x) > 100000 || Math.abs(y) > 100000 || width <= 0 || height <= 0 || width > 4096 || height > 2048)
+    return;
+  return { x: Math.round(x + width / 2), y: Math.round(y + height / 2), width, height };
+}
 export interface NativeProbe {
+  frame?: ControlTarget;
   windowKey?: string;
   controls: Map<string, NativeIdentity>;
 }
@@ -228,10 +245,17 @@ export class LinuxAppIdentity {
     ref: string,
     signal: AbortSignal,
     current: () => boolean,
+    onClick?: (target?: ControlTarget) => void,
   ) {
     if (!identity.navigation || identity.role !== "button") return false;
-    const result = await this.request(app, window, [{ ...identity, ref }], signal, { key: identity.key, current });
-    return result.controls.get(ref)?.key === identity.key;
+    const result = await this.request(app, window, [{ ...identity, ref }], signal, {
+      key: identity.key,
+      current,
+      cue: !!onClick,
+    });
+    if (result.controls.get(ref)?.key !== identity.key) return false;
+    onClick?.(result.frame);
+    return true;
   }
 
   private async request(
@@ -239,7 +263,7 @@ export class LinuxAppIdentity {
     window: Window,
     controls: Control[],
     signal: AbortSignal,
-    click?: { key: string; current: () => boolean },
+    click?: { key: string; current: () => boolean; cue: boolean },
   ): Promise<NativeProbe> {
     const empty = (): NativeProbe => ({ controls: new Map() });
     const match = /^w-(\d+\.\d+)-org-a11y-atspi-accessible-(\d+)$/.exec(window.id);
@@ -257,6 +281,7 @@ export class LinuxAppIdentity {
         app,
         controls.map((control) => [control.path, control.digest, control.role]),
         click ? JSON.parse(click.key) : null,
+        click?.cue === true,
       ]);
       const line = await new Promise<string | undefined>((resolve) => {
         const stop = () => this.dispose();
@@ -280,7 +305,7 @@ export class LinuxAppIdentity {
       try {
         const parsed = JSON.parse(line);
         if (!Array.isArray(parsed)) return empty();
-        const [guid, pid, paths] = parsed;
+        const [guid, pid, paths, rect] = parsed;
         if (typeof guid !== "string" || !guid || !Number.isSafeInteger(pid) || !Array.isArray(paths)) return empty();
         for (const [index, item] of paths.entries()) {
           const control = controls[index];
@@ -294,7 +319,7 @@ export class LinuxAppIdentity {
             });
           }
         }
-        return { windowKey: JSON.stringify([guid, pid, windowPath]), controls: result };
+        return { windowKey: JSON.stringify([guid, pid, windowPath]), controls: result, frame: controlFrame(rect) };
       } catch {
         return empty();
       }
