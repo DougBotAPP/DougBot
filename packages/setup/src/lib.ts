@@ -622,6 +622,7 @@ const COMPOSE_MEMORY = {
   WHATSAPP_MEMORY: 1024,
   MEETING_BOT_MEMORY: 2048,
   SPEECH_MEMORY: 4096,
+  SPEECH_POINTER_MEMORY: 2048,
   EMBEDDINGS_MEMORY: 3072,
 } as const;
 /** The updater's and meeting-egress's limits, fixed in docker-compose.yml (256m each), in MiB. */
@@ -660,6 +661,7 @@ export function memoryEntries(content: string | null, memory: number): Record<st
   const profiles = list(envValue(content, "COMPOSE_PROFILES"));
   const optional =
     (profiles.includes("speech") ? (set("SPEECH_MEMORY") ?? COMPOSE_MEMORY.SPEECH_MEMORY) : 0) +
+    (profiles.includes("speech-pointer") ? (set("SPEECH_POINTER_MEMORY") ?? COMPOSE_MEMORY.SPEECH_POINTER_MEMORY) : 0) +
     (profiles.includes("embeddings") ? (set("EMBEDDINGS_MEMORY") ?? COMPOSE_MEMORY.EMBEDDINGS_MEMORY) : 0);
   const chosen: Record<keyof typeof COMPOSE_MEMORY, number> = { ...COMPOSE_MEMORY };
   chosen.POSTGRES_MEMORY = set("POSTGRES_MEMORY") ?? Math.min(2048, Math.max(512, Math.floor(machine / 8)));

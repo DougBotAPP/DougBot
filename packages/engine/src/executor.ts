@@ -200,7 +200,7 @@ import {
 } from "./brains/types";
 import { agentBrowserProfiles } from "./browser/profiles";
 import { browsersPrompt } from "./browser/tools";
-import { BROWSER_SCOPE } from "./browser/types";
+import { BROWSER_SCOPE, DESKTOP_SCOPE } from "./browser/types";
 import { typingLogFor, waitForBurst } from "./burst";
 import {
   caches,
@@ -332,6 +332,15 @@ import { widgetRunWaitChanged } from "./dashboards/refresh-fire";
 import { WIDGET_FAILURES } from "./dashboards/types";
 import { DEFAULT_KNOWLEDGE, defaultKnowledgeCliSkills, standingWordsOf } from "./default-knowledge";
 import { deliverNotice, publishDelivery } from "./delivery";
+import { CONTROL_CONTEXT, personalSurface, voiceControl } from "./desktop/control-session";
+import {
+  desktopCommandTopic,
+  desktopReceipt,
+  directDesktopCall,
+  directDesktopInput,
+  localDesktopCommand,
+  reviewedDesktopCommand,
+} from "./desktop/spoken-control";
 import { personalComputer } from "./devices";
 import { kickParkedWakes } from "./dispatch";
 import { isAgentOnlyDm } from "./dms";
@@ -2771,7 +2780,44 @@ async function executeRunInner(
   const cliPure = agent?.cliSession === true && brainOf(agent.brain) !== "model";
   const canDiscover = cliPure || ctx.loadedGroups != null || (needsContext && deps.toolsOnDemand);
   const listing: ToolListing | undefined = canDiscover ? {} : undefined;
-  const [{ trigger, question, chatOnly }, granted, reviewSettings, initialAi] = await Promise.all([
+  // A standalone voice command and its one pending native action need no
+  // connector discovery. Scope the restriction to this listing so any model
+  // fallback can still request the normal tool list.
+  const pendingVoice = transcript?.pending?.calls.length === 1 ? transcript.pending.calls[0] : undefined;
+  const voiceCandidate =
+    agent &&
+    brainOf(agent.brain) === "model" &&
+    run.trigger === "dm" &&
+    !run.background &&
+    !run.workId &&
+    topTrigger?.meta.via === "call" &&
+    ((needsContext && run.turns === 0) ||
+      (run.turns === 1 &&
+        pendingVoice?.name === "apps_act" &&
+        pendingVoice.approvalId &&
+        !pendingVoice.bridged &&
+        pendingVoice.toolUseId.startsWith("desktop_"))) &&
+    directDesktopInput(topTrigger)
+      ? topTrigger
+      : null;
+  const control =
+    run.trigger === "dm"
+      ? voiceControl((topTrigger ?? (await getMessage(db, run.orgId, run.triggerMessageId)))?.meta)
+      : undefined;
+  if (control) ctx.personalControl = control;
+  const listGranted = async () => {
+    if (!deps.tools) return { granted: [], nativeListing: false };
+    if (control) {
+      const allowed = await deps.tools.granted(ctx);
+      return { granted: allowed.filter(personalSurface), nativeListing: false };
+    }
+    if (voiceCandidate) {
+      const native = await deps.tools.granted({ ...ctx, directVoiceCommand: true });
+      if (directDesktopCall(voiceCandidate, native)) return { granted: native, nativeListing: true };
+    }
+    return { granted: await deps.tools.granted(ctx, heldBack, listing), nativeListing: false };
+  };
+  const [{ trigger, question, chatOnly }, { granted, nativeListing }, reviewSettings, initialAi] = await Promise.all([
     (!needsContext
       ? Promise.resolve([])
       : topTrigger
@@ -2798,7 +2844,7 @@ async function executeRunInner(
           : "";
       const chatOnly = asksFromChatOnly(question);
       // Only a new run reads memory, and never one an app's message started (`appRun` below).
-      if (said && !transcript && deps.context && !chatOnly) {
+      if (said && !transcript && deps.context && !chatOnly && !voiceCandidate) {
         const memory = deps.context;
         void (said.authorType === "person" ? Promise.resolve(false) : authority().then(fromApp, () => true)).then(
           (app) => app || warmMemoryQuery(memory, run.orgId, said.body),
@@ -2806,9 +2852,7 @@ async function executeRunInner(
       }
       return { trigger: said, question, chatOnly };
     }),
-    deps.tools
-      ? prof.time("tools", () => deps.tools?.granted(ctx, heldBack, listing) ?? Promise.resolve([]))
-      : Promise.resolve([]),
+    deps.tools ? prof.time("tools", listGranted) : listGranted(),
     memoryReviewSettingsOf(db, run.orgId).catch(() => ({
       interval: 0 as const,
       skillLearning: "automatic" as const,
@@ -2840,7 +2884,8 @@ async function executeRunInner(
     !isRightHand(agent) &&
     (agent?.brain === "model" || readAnswerTurn);
   if (answering) ctx.loadedGroups = [ANSWER_TOOLS];
-  const toolsForTurn = () => presentTools(granted, isSensitive, ctx.loadedGroups, undefined, listing?.deferred);
+  const toolsForTurn = () =>
+    control ? granted : presentTools(granted, isSensitive, ctx.loadedGroups, undefined, listing?.deferred);
   // A cold server alone must not lower an automatic model's effort floor.
   const hasTools = granted.length > 0 || listing?.deferred === true;
   let tools = toolsForTurn();
@@ -2871,6 +2916,10 @@ async function executeRunInner(
     recentRead ??= recentForJudge(db, run).catch(() => [] as string[]);
     return recentRead;
   };
+  // The voice relay already supplied a standalone desktop request. Route only
+  // with the owner's granted native tools. The actual call is checked again
+  // after context, steering and the run's brain have been resolved.
+  const voiceDesktop = needsContext && nativeListing;
   // Small talk ("oi", "valeu"): nothing to size, so neither judge below is asked (docs/adr/doug-0037). A "sim" or an
   // "ok" to the agent's own question is the go-ahead for work, sized like any request (doug-0052, addendum 2026-11-24).
   const smallTalkWords =
@@ -2894,6 +2943,7 @@ async function executeRunInner(
   // choice is applied once the brain is known, before the first model call. Never blocks: no answer in time
   // is medium/medium.
   const askAuto = (): Promise<AutoChoice> => {
+    if (voiceDesktop) return Promise.resolve(fallbackChoice("desktop"));
     if (!judge) return threadPick().then((previous) => stickyChoice(fallbackChoice("none"), previous, { cacheTtl }));
     return Promise.all([recentMessages(), inMission(db, run).catch(() => false), threadPick()])
       .then(([recent, mission, previous]) =>
@@ -2950,8 +3000,15 @@ async function executeRunInner(
   // The judge's answer is awaited where the tools are needed: the context is read meanwhile (`CONTEXT_TOOLS`).
   // Also runs without a judge so self-hosted/VPS workspaces keep `toolsOnDemand` active instead of dumping all tools.
   const judging: Promise<void> | null =
-    needsContext && deps.toolsOnDemand && !cliPure && hasTools && !every
+    needsContext && deps.toolsOnDemand && !cliPure && hasTools && !every && !control
       ? (async () => {
+          if (voiceDesktop) {
+            const groups = [toolGroupKey({ scope: DESKTOP_SCOPE })];
+            toolChoice = { groups, scores: {}, source: "desktop", kept: [] };
+            ctx.loadedGroups = groups;
+            tools = presentTools(granted, isSensitive, groups);
+            return;
+          }
           const smallTalk = await smallTalkKnown;
           const app = judge && question && !chatOnly && !smallTalk ? namedAppGroup(question, granted) : null;
           const lookup = app && !trigger?.meta.via && simpleAppLookup(question);
@@ -3018,6 +3075,7 @@ async function executeRunInner(
   if (
     needsContext &&
     deps.quickAck &&
+    !voiceDesktop &&
     judge &&
     trigger &&
     asker &&
@@ -3067,7 +3125,7 @@ async function executeRunInner(
         // By default (`statusJudge` off, doug-0098) and in CLI sessions (§12), status lines come deterministically
         // from sticky work (`task`, `mission`, `routine`) and `followWork` with zero judge calls.
         const pick =
-          deps.statusJudge && judge && !cliPure
+          deps.statusJudge && judge && !cliPure && !voiceDesktop
             ? await askRunStatus(judge, {
                 orgId: run.orgId,
                 agentId: agent.id,
@@ -3660,7 +3718,7 @@ async function executeRunInner(
                   agentId: agent.id,
                   channelId: run.channelId,
                   // Keep standing instructions and preferences. Only a nonempty query searches other sources.
-                  text: chatOnly ? "" : (trigger?.body ?? ""),
+                  text: voiceDesktop || chatOnly ? "" : (trigger?.body ?? ""),
                   known: agentInstructions(agent),
                   // A person's own preferences come in for the runs they are behind (ADR 0120).
                   personIds: personId ? [personId] : [],
@@ -3683,7 +3741,7 @@ async function executeRunInner(
                 { db, search: contextDeps },
                 {
                   orgId: run.orgId,
-                  text: trigger?.body ?? "",
+                  text: voiceDesktop || chatOnly ? "" : (trigger?.body ?? ""),
                   channelText: channelRow?.topic ?? "",
                   reader: async () => ({
                     type: "agent",
@@ -3709,6 +3767,7 @@ async function executeRunInner(
     const issueId = context.issueId;
     if (issueId) later(() => linkRunToIssue({ db, pubsub: deps.pubsub }, run, issueId));
     const system: ContextBlock[] = [...context.system];
+    if (control) system.push({ turn: true, text: CONTROL_CONTEXT });
     if (contextDeps && context.stats.truncated) {
       // Long thread: the summary stands in for what didn't fit. One already written is read as it is and rewritten
       // beside the run (what it misses is the newest messages, which the run reads whole). A thread's first one is
@@ -4089,6 +4148,7 @@ async function executeRunInner(
     if (!askingForRoom) await widgetRunWaitChanged({ db, pubsub: deps.pubsub }, run).catch(() => {});
   }
   // Resuming after approvals: run what was approved, report what was refused.
+  let controlReceipt: string | null = null;
   if (transcript.pending) {
     // Read before this resume adds steps: what its other runs here did since it paused (`whileHeld`).
     const meanwhile = await whileHeld(db, run).catch(() => null);
@@ -4158,12 +4218,31 @@ async function executeRunInner(
         }
         // Approved before a request its run asked ahead of it on its card was refused or expired: it doesn't run.
         const before = approval?.status === "approved" && !approval.executedAt ? await notRunAfter(db, approval) : null;
+        const directRequest =
+          approval &&
+          !meanwhile &&
+          !call.bridged &&
+          transcript.pending.calls.length === 1 &&
+          call.name === "apps_act" &&
+          call.toolUseId === approval.toolUseId &&
+          run.turns === 1 &&
+          run.trigger === "dm" &&
+          !run.background &&
+          !run.workId &&
+          approval.runId === run.id &&
+          triggerMessage?.id === run.triggerMessageId
+            ? triggerMessage
+            : null;
         if (approval && before) {
           result = { content: notRunText(before), isError: true };
           const kept = await markNotRun(db, approval.id, before);
           if (kept) await publishApproval({ db, pubsub: deps.pubsub }, kept, "approval.decided").catch(() => {});
         } else if (approval?.status === "approved" && deps.tools) {
           const output = await deps.tools.executeApproved(ctx, approval);
+          if (directRequest)
+            controlReceipt = output.isError
+              ? desktopReceipt(directRequest, approval, undefined, "unconfirmed")
+              : desktopReceipt(directRequest, approval, output.data?.desktopSent);
           result = { content: output.content, isError: output.isError === true };
           // What the approved call made (a generated picture in its frame, a file, a connected app's view) goes on the
           // run's next reply, as any call's does.
@@ -4176,6 +4255,8 @@ async function executeRunInner(
           // Replaced by its newer request (`supersedeApprovals`): nothing was decided here.
           result = { isError: false, content: mootText };
         } else {
+          if (directRequest && approval?.status === "refused")
+            controlReceipt = desktopReceipt(directRequest, approval, undefined, "refused");
           result = toolResultFor(approval, approval?.status === "refused" ? decider : undefined);
         }
       }
@@ -7474,10 +7555,34 @@ async function executeRunInner(
       )
     : null;
   try {
+    const desktopTrigger =
+      plan.kind === "model" &&
+      run.turns === 0 &&
+      run.trigger === "dm" &&
+      !run.background &&
+      !run.workId &&
+      !runMeta.planMode &&
+      triggerMessage?.id === run.triggerMessageId &&
+      triggerMessage.body === triggerText
+        ? triggerMessage
+        : null;
+    const desktopCall = desktopTrigger && directDesktopCall(desktopTrigger, tools);
+    const reviewed = desktopTrigger && reviewedDesktopCommand(desktopTrigger);
+    // If a local navigation target disappeared, the model must not try a different control.
+    const navigation =
+      desktopCall &&
+      desktopCall.input.do !== "point" &&
+      desktopTrigger?.meta.via === "call" &&
+      typeof desktopTrigger.meta.desktopFocus === "string" &&
+      localDesktopCommand(desktopTrigger.body, desktopTrigger.meta.desktopFocus);
+    let unavailable = false;
     // A person who writes in a few messages gets one answer: what they add in the next seconds is read with the first.
     // A routed run skips it: the router already waited for the burst, its trigger is the last message of it.
     if (
       deps.quietMs &&
+      !control &&
+      !reviewed &&
+      !(desktopCall && triggerMessage?.meta.via === "call" && triggerMessage.meta.desktopUtterance === true) &&
       run.turns === 0 &&
       !run.background &&
       run.trigger !== "router" &&
@@ -7649,7 +7754,35 @@ async function executeRunInner(
       if (plan.kind === "model" && (run.background || unattended || deps.runClock === "all")) {
         appendUserText(transcript, runClockLine(activeMs(), run.turns, maxTurns));
       }
-      const listedTurnTools = firstTurn ? tools : await listRunTools(deps, ctx, cliPure);
+      const localTurn = firstTurn && !steered && !readIds.size && plan.kind === "model";
+      const localCall = localTurn ? desktopCall : null;
+      const missed = (unavailable || (localTurn && !desktopCall)) && !steered && !readIds.size ? reviewed : null;
+      if (missed) {
+        await deps.pubsub
+          ?.publish(desktopCommandTopic(missed.sessionId), {
+            type: "desktop.unavailable",
+            requestId: missed.requestId,
+            owner: missed.owner,
+            channelId: run.channelId,
+            agentId: run.agentId,
+          })
+          .catch(() => {});
+      }
+      const receipt =
+        unavailable && navigation && !steered && !readIds.size
+          ? /^(?:(?:please|doug),? )?(?:open|click|scroll) /iu.test(triggerText)
+            ? "I could not confirm one available target. Please check the app and try again."
+            : "Não consegui confirmar um destino disponível. Confira o aplicativo e tente novamente."
+          : missed
+            ? missed.unavailable
+            : localTurn && triggerMessage?.body === triggerText
+              ? controlReceipt
+              : null;
+      // Steering or a missing receipt can put the first turn back on the
+      // model path. Give it the full current listing, as on later turns.
+      const listedTurnTools =
+        firstTurn && (!nativeListing || localCall || receipt) ? tools : await listRunTools(deps, ctx, cliPure);
+      unavailable = false;
       // API models never receive `finish_stage`, even if a computer-brain agent fell back to a model after listing.
       const turnTools = plan.kind === "model" ? listedTurnTools.filter((t) => !isFinishStage(t.name)) : listedTurnTools;
       firstTurn = false;
@@ -7657,7 +7790,7 @@ async function executeRunInner(
         ? {
             deps: { db, pubsub: deps.pubsub, judge, statusJudge: deps.statusJudge === true && !cliPure },
             tools: deps.tools,
-            ctx,
+            ctx: localCall && triggerMessage?.meta.via === "call" ? { ...ctx, directVoiceCommand: true } : ctx,
             where,
             turnTools,
           }
@@ -8276,7 +8409,22 @@ async function executeRunInner(
         }
         // Clear per-run read memoization before invoking the brain so retries or later turns always read fresh DB state.
         clearRunReadMemo();
-        result = await thinkOnce(
+        const nextStep: typeof thinkOnce = receipt
+          ? async () => ({
+              content: [{ type: "text", text: receipt }],
+              toolCalls: [],
+              stopReason: "end_turn",
+              executedCount: 0,
+            })
+          : localCall
+            ? async () => ({
+                content: [{ type: "tool_use", ...localCall }],
+                toolCalls: [localCall],
+                stopReason: "tool_use",
+                executedCount: 0,
+              })
+            : thinkOnce;
+        result = await nextStep(
           // A CLI session's turns go to its work log as they stream (docs/adr/doug-0068-agent-as-cli-session.md §9).
           sessionTurn.bound ? recordedBrain(catalogBrain(brain), db, run) : brain,
           sessionTurn.turn,
@@ -9231,7 +9379,7 @@ async function executeRunInner(
         await saveTranscript(db, transcript);
         await kickKeyLine(db, run.orgId, passedLine);
       }
-      prof.mark(`model#${run.turns + 1}`);
+      prof.mark(`${localCall || receipt ? "desktop" : "model"}#${run.turns + 1}`);
       if (result.imagesLeftOut) transcript.filesTextOnly = true;
       if (result.timings) prof.brain.push(result.timings);
       await deferred;
@@ -9283,28 +9431,32 @@ async function executeRunInner(
           .set({ turns: sql`${agentRuns.turns} + 1` })
           .where(eq(agentRuns.id, run.id))
           .returning(),
-        addRunStep(db, run, "model_call", {
-          model: result.model,
-          ...(turnPlan.kind !== "model"
-            ? {
-                provider:
-                  turnPlan.kind === "antigravity" ? "Antigravity" : planName(turnPlan.kind, turnPlan.account?.provider),
-                accountId: turnPlan.account?.id,
-                resumed: turnPlan.session?.resume,
-              }
-            : {}),
-          ...(route ? { route } : {}),
-          ...(ranItself > 0 ? { executed: ranItself } : {}),
-          ...(toolSearches > 0 ? { toolSearches } : {}),
-          stopReason: result.stopReason,
-          usageRecordId: result.usageRecordId,
-          costNanoUsd: result.costNanoUsd,
-          ...result.usage,
-          thinking: result.thinking,
-          turn,
-          ...(narration ? { narration: cutText(narration, 4000) } : {}),
-          ...(prefix ? { prefix } : {}),
-        }),
+        localCall || receipt
+          ? undefined
+          : addRunStep(db, run, "model_call", {
+              model: result.model,
+              ...(turnPlan.kind !== "model"
+                ? {
+                    provider:
+                      turnPlan.kind === "antigravity"
+                        ? "Antigravity"
+                        : planName(turnPlan.kind, turnPlan.account?.provider),
+                    accountId: turnPlan.account?.id,
+                    resumed: turnPlan.session?.resume,
+                  }
+                : {}),
+              ...(route ? { route } : {}),
+              ...(ranItself > 0 ? { executed: ranItself } : {}),
+              ...(toolSearches > 0 ? { toolSearches } : {}),
+              stopReason: result.stopReason,
+              usageRecordId: result.usageRecordId,
+              costNanoUsd: result.costNanoUsd,
+              ...result.usage,
+              thinking: result.thinking,
+              turn,
+              ...(narration ? { narration: cutText(narration, 4000) } : {}),
+              ...(prefix ? { prefix } : {}),
+            }),
       ]);
       moveReason = undefined;
       if (counted[0]) run = counted[0];
@@ -9341,6 +9493,14 @@ async function executeRunInner(
         const blockedInResearch = (use: (typeof orderedUses)[number]) =>
           turnPlan.kind === "model" && isBlockedInSynthesis(transcript.researchBudget, use, scopeByName);
         const handleToolOutcome = async (use: (typeof orderedUses)[number], outcome: InvokeResult) => {
+          if (
+            (reviewed || navigation) &&
+            localCall &&
+            use.id === localCall.id &&
+            outcome.type === "result" &&
+            outcome.output.isError
+          )
+            unavailable = true;
           // The shutdown aborted it while it ran: its error may hide work it already did.
           const cutShort = shuttingDown();
           await absorbToolOutcome(use, outcome);
@@ -9628,6 +9788,27 @@ async function executeRunInner(
           if (view) await publishMessageCreated(deps.pubsub, view);
         }
         await publishPauseCards(deps, run, posted.pause);
+        const direct = waiting.length === 1 ? waiting[0] : undefined;
+        if (
+          localCall &&
+          (localCall.input.do === "point" || localCall.input.do === "click") &&
+          direct?.toolUseId === localCall.id &&
+          desktopTrigger?.meta.via === "call" &&
+          typeof desktopTrigger.meta.liveSessionId === "string" &&
+          desktopTrigger.meta.desktopFocus &&
+          !reviewed
+        ) {
+          await deps.pubsub
+            ?.publish(desktopCommandTopic(desktopTrigger.meta.liveSessionId), {
+              type: "desktop.ready",
+              owner: desktopTrigger.authorUserId,
+              agentId: run.agentId,
+              channelId: run.channelId,
+              trigger: desktopTrigger.id,
+              approvalId: direct.id,
+            })
+            .catch(() => {});
+        }
         const waitingFor =
           asks.length > 0 || secretAsks.length > 0 || waits.length > 0 ? "waiting_input" : "waiting_approval";
         await publishChannelEvent(deps.pubsub, event(waitingFor));

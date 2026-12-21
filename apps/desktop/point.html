@@ -1,0 +1,142 @@
+<!doctype html>
+<html lang="pt-BR">
+  <head>
+    <meta charset="utf-8" />
+    <title>DougBot</title>
+    <style>
+      @font-face {
+        font-family: Onest;
+        src: url("./node_modules/@fontsource-variable/onest/files/onest-latin-wght-normal.woff2") format("woff2");
+        font-weight: 100 900;
+      }
+      body {
+        --lime: #9cfa05;
+        --ink: #10130f;
+        overflow: hidden;
+        pointer-events: none;
+        margin: 0;
+      }
+      .rim, .rim::before, .rim::after { position: fixed; inset: 0; border-radius: 17px; }
+      .rim {
+        opacity: var(--edge, 0);
+        box-shadow: inset 0 0 0 2px #a5ff22, inset 0 0 12px #9cfa0566,
+          inset 0 0 42px #9cfa0542, inset 0 0 100px #9cfa0514;
+      }
+      .rim::before {
+        content: "";
+        background: radial-gradient(circle, #b3ff44a6 0 1px, transparent 1.3px) 0 0 / 6px 6px;
+        mask-image: linear-gradient(black,transparent 21px,transparent calc(100% - 21px),black),
+          linear-gradient(90deg,black,transparent 21px,transparent calc(100% - 21px),black);
+      }
+      .rim::after {
+        content: "";
+        background: radial-gradient(ellipse at var(--x) var(--y), #faffb4 0%, #c4ff54 27%, transparent 58%);
+        border: 3px solid transparent;
+        mask: linear-gradient(#000 0 0) content-box, linear-gradient(#000 0 0);
+        mask-composite: exclude;
+      }
+      main {
+        display: var(--cursor,none);
+        position: absolute;
+        left: 0; top: 0;
+        transform: translate3d(var(--x),var(--y),0);
+        width: 0;
+        height: 0;
+      }
+      .sight, .tap, .halo {
+        position: absolute;
+        translate: -50% -50%;
+        border-radius: 50%;
+      }
+      .sight {
+        display: var(--sight,none);
+        width: var(--w);
+        height: var(--h);
+        border-radius: 12px;
+        border: 2px solid var(--lime);
+        box-shadow: 0 0 0 1px #0e190fa6, 0 2px 16px #91ec0240;
+      }
+      .halo {
+        width: 46px; height: 46px;
+        background: radial-gradient(#abff2666, #abff261f 56%, transparent 70%);
+      }
+      .tap {
+        display: var(--tap,none);
+        width: 52px; height: 52px;
+        border: 2px solid var(--lime);
+        box-shadow: 0 0 0 1px #17210466, inset 0 0 14px #9cfa0577;
+      }
+      .pilot { position: absolute; }
+      .arrow {
+        position: absolute;
+        left: -4px; top: -4px;
+        width: 34px; height: 36px;
+        transform-origin: 4px 4px;
+        scale: var(--flip-x,1) var(--flip-y,1);
+        filter: drop-shadow(0 2px 3px #0b130d4d);
+      }
+      .badge {
+        position: absolute;
+        left: var(--tag-x); top: var(--tag-y);
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 4px;
+        box-sizing: border-box;
+        width: 78px;
+        height: 32px;
+        font: 650 14px/1 Onest, sans-serif;
+        letter-spacing: -.3px;
+        background: linear-gradient(165deg,#262d23,var(--ink) 70%);
+        color: #fff;
+        border-radius: 16px;
+        box-shadow: 0 0 0 1.5px #acff32, 0 2px 5px #11180f4d, 0 6px 15px #10170e33;
+      }
+      .badge img { width: 22px; height: 22px; border-radius: 7px; }
+      body, body * { animation-play-state: var(--play,paused) !important; }
+      body { animation: leave 180ms ease 1250ms forwards; }
+      @media (prefers-reduced-motion: no-preference) {
+        main { transition: transform var(--travel,0ms) cubic-bezier(.2,.05,.18,1); }
+        .rim { animation: var(--pulse,none) 1200ms ease-in-out both; }
+        .pilot { animation: fly var(--duration,0ms) cubic-bezier(.27,.01,.16,1) both; }
+        .arrow { animation: var(--press,press) 220ms var(--duration,0ms) ease-out both; }
+        .badge { animation: arrive 165ms ease-out both; }
+        .halo, .sight { animation: focus 220ms var(--duration,0ms) ease-out both; }
+        .tap { animation: ripple 470ms var(--duration,0ms) ease-out both; }
+      }
+      @keyframes fly {
+        from { transform: translate(var(--dx),var(--dy)); }
+        50% { transform: translate(calc(var(--dx) * .5 + var(--bend-x)),calc(var(--dy) * .5 + var(--bend-y))); }
+        to { transform: translate(0,0); }
+      }
+      @keyframes arrive { from { opacity: 0; transform: scale(.88); } }
+      @keyframes breathe {
+        0%,18%,78% { opacity: var(--edge); }
+        52%,100% { opacity: calc(var(--edge) * .72); }
+      }
+      @keyframes focus { from { opacity: 0; transform: scale(1.15); } }
+      @keyframes press { 35% { transform: scale(.79); } 75% { transform: scale(1.045); } }
+      @keyframes ripple {
+        from { opacity: 0; transform: scale(.15); }
+        14% { opacity: 1; }
+        to { opacity: 0; transform: scale(1.36); }
+      }
+      @keyframes leave { to { opacity: 0; } }
+    </style>
+  </head>
+  <body aria-hidden="true">
+    <div class="rim"></div>
+    <main>
+      <div class="sight"></div>
+      <div class="halo"></div>
+      <div class="tap"></div>
+      <div class="pilot">
+        <svg class="arrow" viewBox="0 0 34 36" fill="none">
+          <path d="M4 4 29 16.3 17.6 19.2 12.5 31Z" fill="#9cfa05" stroke="#10130f" stroke-width="2.6" stroke-linejoin="round"/>
+          <path d="m6.3 6.7 18.9 9.1-9 2.2" stroke="#e6ffac" stroke-width="1.3" stroke-linejoin="round"/>
+        </svg>
+        <span class="badge"><img src="./resources/icons/app/night-tile.png" alt="" />Doug</span>
+      </div>
+    </main>
+  </body>
+</html>

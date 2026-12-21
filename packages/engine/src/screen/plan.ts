@@ -230,6 +230,7 @@ export interface PlanDeps {
   last?: ScreenObservation | null;
   /** What the agent last saw of this screen (what the report's changes are counted from). */
   before?: ScreenObservation | null;
+  onFinalClick?: (prior: ScreenObservation, checking: ScreenObservation | null) => void;
   /** The judge may look at images (Jev's vision): the fallback for targets the text lacks. */
   vision?: boolean;
   /**
@@ -957,6 +958,8 @@ export async function runPlan(deps: PlanDeps, steps: ScreenStep[]): Promise<Plan
       await runStep(step, report);
       // The action went through; what follows only checks it.
       report.ran = true;
+      const finalClick = index === steps.length - 1 && step.do === "click" && prior && !report.dismissed;
+      if (finalClick && !step.expect?.trim()) deps.onFinalClick?.(prior, null);
       if (step.expect?.trim()) {
         const condition = step.expect.trim();
         // A judge that can't answer at all (none on the workspace's keys, or it failed) leaves the step unchecked,
@@ -970,6 +973,7 @@ export async function runPlan(deps: PlanDeps, steps: ScreenStep[]): Promise<Plan
             }),
           );
         let after = screen ?? (await look());
+        if (finalClick) deps.onFinalClick?.(prior, after);
         let check = await judgeOn(after);
         // Not true yet: the page may still be on its way (a submit that navigates later, a server's answer).
         const until = now() + (deps.expectGraceMs ?? EXPECT_GRACE_MS);

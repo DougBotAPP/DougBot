@@ -15,9 +15,10 @@ import { basename, dirname, join, resolve } from "node:path";
 import { promisify } from "node:util";
 import type { PageLabel } from "../shared/commands";
 import type { RunnerInfo } from "../shared/types";
-import { type ComputerUseRow, RunnerAsks, rowsOf, speaksComputerUse } from "./computer-use";
+import { type ComputerUseRow, RunnerAsks, rowsOf, speaksComputerUse, stopHomes } from "./computer-use";
 import { validHomeId } from "./ids";
 import { appDataDir, homeDir, isMac, orgsRoot, runnerBinary, sharedOrgsRoot } from "./paths";
+import { aimClick, showPointCue } from "./point-cue";
 import { sleep } from "./process";
 import { heldNow, moveDougBotHomes, PLAN_FILE } from "./runner-move";
 import { emit, emitTo, hasPage } from "./windows";
@@ -441,6 +442,38 @@ export class Runners {
     const runner = this.map.get(homeId);
     const asks = runner?.asks;
     if (asks && runner?.generation === generation && asks.take(line)) return;
+    if (
+      (line.includes('"apps.aim"') || line.includes('"apps.pointed"') || line.includes('"apps.acted"')) &&
+      runner?.generation === generation
+    ) {
+      try {
+        const message = JSON.parse(line);
+        if (message?.type === "event" && message.event?.kind === "apps.aim") {
+          const { id, ref, target, preview } = message.event;
+          void aimClick(`${homeId}/${ref}`, target)
+            .catch(() => false)
+            .then((ok) => {
+              if (preview || this.map.get(homeId)?.generation !== generation) return;
+              try {
+                this.send(homeId, JSON.stringify({ type: "apps.arrived", id, ok }));
+              } catch {}
+            });
+          return;
+        }
+        if (
+          message?.type === "event" &&
+          message.event?.kind === "apps.acted" &&
+          (message.event.action === "click" || message.event.action === "work")
+        ) {
+          void showPointCue(message.event.target, message.event.action).catch(() => {});
+          return;
+        }
+        if (message?.type === "event" && message.event?.kind === "apps.pointed") {
+          void showPointCue(message.event.target).catch(() => {});
+          return;
+        }
+      } catch {}
+    }
     if (line.includes('"hello"') || (line.includes('"reply"') && line.includes('"id"'))) {
       try {
         const value: unknown = JSON.parse(line);
@@ -524,8 +557,47 @@ export class Runners {
     return (data as { stopped?: unknown } | null)?.stopped === true;
   }
 
+  // Never infer a different computer from the agent's default or the last-used home.
+  voiceMachine(server: string, orgId: string) {
+    const ids = new Set<string>();
+    for (const runner of this.map.values()) {
+      if (!runner.child || !runner.asks) continue;
+      const config = readConfig(runner.dir);
+      if (config?.server === server && config.orgId === orgId && typeof config.machineId === "string")
+        ids.add(config.machineId);
+    }
+    return ids.size === 1 ? [...ids][0] : undefined;
+  }
+
+  voiceHome(server: string, org: string, machineId: string) {
+    const matches = [...this.map.values()].filter((r) => {
+      if (!r.child || !r.asks) return false;
+      const config = readConfig(r.dir);
+      return (
+        config?.server === server &&
+        config.orgId === org &&
+        config.machineId === machineId &&
+        config.personalApps === "on"
+      );
+    });
+    return matches.length === 1 ? matches[0]?.asks : undefined;
+  }
+
+  async stopPersonalControl() {
+    const homes = [...this.map.values()].filter((runner) => runner.child || pairedHome(runner.dir));
+    return stopHomes(homes.map((runner) => (runner.child ? runner.asks : null)));
+  }
+
   send(homeId: string, line: string, replyTo?: PageLabel): void {
-    if (line.length > MAX_LINE || line.includes("\n")) throw "bad line";
+    if (line.length > MAX_LINE || /[\r\n]/.test(line)) throw "bad line";
+    if (replyTo) {
+      const request = JSON.parse(line) as { type?: unknown };
+      if (request.type === "apps.localVoice") throw "Only the desktop can authorize local voice input";
+      if (request.type === "apps.arrived") throw "Only the desktop can confirm cursor arrival";
+      if (request.type === "apps.configure" && replyTo !== "prefs") throw "Open preferences to change app control";
+      if (request.type === "desktop.resume" && replyTo !== "prefs" && replyTo !== "popover")
+        throw "Resume from the tray or preferences";
+    }
     const runner = this.map.get(homeId);
     if (!runner) throw "unknown home";
     const stdin = runner.child?.stdin;

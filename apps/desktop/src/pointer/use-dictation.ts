@@ -1,10 +1,11 @@
-import { useCallback, useEffect, useRef, useState } from "react";
+import { type PointerEvent, useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost } from "../app";
 import type { PointerTranscribeInput } from "../host/types";
 
 type Destination = Pick<PointerTranscribeInput, "server" | "orgId" | "agentId" | "channelId">;
 type VoiceState = "idle" | "starting" | "recording" | "transcribing";
+const HOLD_MS = 350;
 
 function stopStream(stream?: MediaStream) {
   for (const track of stream?.getTracks() ?? []) track.stop();
@@ -31,8 +32,13 @@ export function useDictation(
   const started = useRef(0);
   const attempt = useRef(0);
   const recorder = useRef<MediaRecorder | null>(null);
+  const press = useRef<{ id: number; start: number } | null>(null);
+  const [held, setHeld] = useState(false);
+  const threshold = useRef<ReturnType<typeof setTimeout> | undefined>(undefined);
 
   const discard = useCallback(() => {
+    clearTimeout(threshold.current);
+    press.current = null;
     attempt.current++;
     if (recorder.current) {
       recorder.current.onstop = null;
@@ -48,12 +54,21 @@ export function useDictation(
     return () => clearInterval(timer);
   }, [state]);
 
-  const cancel = () => {
+  const cancel = useCallback(() => {
     discard();
+    setHeld(false);
     setState("idle");
-  };
+  }, [discard]);
 
-  const toggle = async () => {
+  useEffect(() => {
+    const blur = () => {
+      if (press.current) cancel();
+    };
+    window.addEventListener("blur", blur);
+    return () => window.removeEventListener("blur", blur);
+  }, [cancel]);
+
+  const toggle = async (input?: MediaStream) => {
     if (!target) return;
     const current = attempt.current;
     const transcribe = async (blob?: Blob) => {
@@ -91,7 +106,7 @@ export function useDictation(
       setState("starting");
       let stream: MediaStream | undefined;
       try {
-        stream = await navigator.mediaDevices.getUserMedia({ audio: true });
+        stream = input ?? (await navigator.mediaDevices.getUserMedia({ audio: true }));
         if (attempt.current !== current) {
           stopStream(stream);
           return;
@@ -121,5 +136,48 @@ export function useDictation(
     setState("recording");
   };
 
-  return { state, toggle, cancel, time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}` };
+  const pressMic = (event: PointerEvent<HTMLButtonElement>) => {
+    if (!target || press.current || !event.isPrimary || event.button !== 0 || state !== "idle") return;
+    const dock = event.currentTarget.parentElement;
+    if (!dock?.setPointerCapture) return;
+    dock.setPointerCapture(event.pointerId);
+    press.current = { id: event.pointerId, start: event.timeStamp };
+    threshold.current = setTimeout(() => setHeld(true), HOLD_MS);
+    void toggle();
+  };
+  const releaseMic = (event: PointerEvent) => {
+    const active = press.current;
+    if (!active || active.id !== event.pointerId) return;
+    press.current = null;
+    clearTimeout(threshold.current);
+    setHeld(false);
+    if (event.timeStamp - active.start < HOLD_MS) {
+      const bounds = event.currentTarget.closest(".pt-panel")?.getBoundingClientRect();
+      if (
+        bounds &&
+        (event.clientX < bounds.left ||
+          event.clientX > bounds.right ||
+          event.clientY < bounds.top ||
+          event.clientY > bounds.bottom)
+      )
+        cancel();
+      return;
+    }
+    if (state === "recording") void toggle();
+    else cancel();
+  };
+  const interruptMic = (event: PointerEvent) => {
+    if (press.current?.id === event.pointerId) cancel();
+  };
+
+  return {
+    pressMic,
+    held,
+    capture: { onPointerUp: releaseMic, onPointerCancel: interruptMic, onLostPointerCapture: interruptMic },
+    state,
+    toggle,
+    cancel,
+    stream: state === "recording" ? recorder.current?.stream : undefined,
+    time: `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`,
+  };
 }

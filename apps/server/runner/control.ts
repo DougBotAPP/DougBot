@@ -1,3 +1,4 @@
+import { randomUUID } from "node:crypto";
 import { createInterface } from "node:readline";
 import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters/machine-protocol";
 import {
@@ -120,10 +121,16 @@ export class ControlServer {
         return d.browserStop(str(m.agentId));
       case "apps.stop":
         return d.appsStop(str(m.agentId));
+      case "apps.localVoice":
+        return d.voiceInput(m);
+      case "apps.configure":
+        return d.appsConfigure(m.on);
       case "permission.clear":
         return d.permissionClear(m.permission);
       case "desktop.stop":
         return d.desktopStop();
+      case "desktop.resume":
+        return d.desktopResume();
       case "computerUse.list":
         return d.computerUseList();
       case "computerUse.stop":
@@ -213,10 +220,28 @@ export async function runControl(opts: RunControlOptions): Promise<number> {
   }
 
   let stopping: Promise<void> | null = null;
+  const arrivals = new Map<string, (ok: boolean) => void>();
   const daemon = new RunnerDaemon({
     ...opts.daemon,
     home: opts.home,
     mode: "app",
+    aim(ref, target, preview) {
+      if (stopping) return Promise.resolve(false);
+      const id = randomUUID();
+      return new Promise<boolean>((resolve) => {
+        if (preview) resolve(true);
+        else {
+          const timeout = setTimeout(() => finish(false), 1500);
+          const finish = (ok: boolean) => {
+            clearTimeout(timeout);
+            arrivals.delete(id);
+            resolve(ok);
+          };
+          arrivals.set(id, finish);
+        }
+        write({ type: "event", event: { kind: "apps.aim", id, ref, target, preview } });
+      });
+    },
     onEvent: (event) => {
       if (!stopping) write({ type: "event", event });
     },
@@ -240,6 +265,10 @@ export async function runControl(opts: RunControlOptions): Promise<number> {
       continue;
     }
     const msg = parseControlIn(line);
+    if (msg?.type === "apps.arrived") {
+      arrivals.get(msg.id)?.(msg.ok === true);
+      continue;
+    }
     if (!msg) {
       opts.daemon.log(`control: ignored a line that isn't a request (${line.slice(0, 80)})`);
       continue;

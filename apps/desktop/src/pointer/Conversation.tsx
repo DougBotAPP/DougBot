@@ -3,8 +3,60 @@ import { parseMarkdown, plainLine } from "@dougbot/ui/markdown";
 import { memo, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost } from "../app";
-import type { PointerCreateTaskResult, PointerMessage, ScreenHitTarget } from "../host/types";
+import type { PointerCreateTaskResult, PointerMessage, PointerPollResult, ScreenHitTarget } from "../host/types";
 import { prefersReducedMotion } from "../notch/spring-motion";
+
+const pointRoles = new Map<string, [string, string]>([
+  ["button", ["Botão", "Button"]],
+  ["checkbox", ["Caixa de seleção", "Checkbox"]],
+  ["radio", ["Opção", "Option"]],
+  ["switch", ["Interruptor", "Switch"]],
+  ["tab", ["Aba", "Tab"]],
+  ["link", ["Link", "Link"]],
+  ["menu", ["Menu", "Menu"]],
+  ["menuitem", ["Item de menu", "Menu item"]],
+  ["textbox", ["Campo de texto", "Text field"]],
+  ["searchbox", ["Busca", "Search field"]],
+  ["slider", ["Controle deslizante", "Slider"]],
+  ["combobox", ["Lista suspensa", "Dropdown"]],
+  ["listbox", ["Lista", "List"]],
+  ["option", ["Opção", "Option"]],
+  ["treeitem", ["Item", "Item"]],
+  ["spinbutton", ["Campo numérico", "Number field"]],
+]);
+
+export function PointDestination({
+  card,
+  pt,
+}: {
+  card: Pick<NonNullable<PointerPollResult["point"]>, "click" | "label">;
+  pt: boolean;
+}) {
+  const [, computer, app, role, name] =
+    /^([^·"\\]{1,48}) · ([^·"\\]{1,64}) · ([^·"\\]{1,32}) "([^"\\]{1,100})"$/u.exec(card.label) ?? [];
+  const target = card.click ?? (computer && app && role && name ? { computer, app, button: name } : null);
+  if (!target) return <bdi dir="auto">{card.label}</bdi>;
+  const key = role
+    ?.toLowerCase()
+    .replace(/^ax|[ _-]/g, "")
+    .replace(/^(pushbutton|botão)$/, "button")
+    .replace(/^(textfield|edit)$/, "textbox");
+  const kind = key && (pointRoles.get(key)?.[pt ? 0 : 1] ?? (pt ? "Controle" : "Control"));
+  return (
+    <section className="pt-confirm__target">
+      <Icon name={card.click ? "pointerTool" : "fullscreen"} size={18} />
+      <bdi dir="auto">{target.button}</bdi>
+      <span>
+        {!card.click && kind && (
+          <>
+            <bdi dir="auto">{kind}</bdi> ·{" "}
+          </>
+        )}
+        <bdi dir="auto">{target.app}</bdi> · <bdi dir="auto">{target.computer}</bdi>
+      </span>
+    </section>
+  );
+}
 
 const Reply = memo(function Reply({ body }: { body: string }) {
   return parseMarkdown(body, { ranges: true, breaks: true, answers: true }).map((block) => {
@@ -172,7 +224,8 @@ export function Conversation({
   const last = messages.at(-1);
   const latest = last && (turns.get(last.id)?.key ?? last.id);
   const mine = last?.authorType === "person";
-  const { t } = useTranslation();
+  const { t, i18n } = useTranslation();
+  const pt = i18n.language.startsWith("pt");
   const previous = useRef<string>(undefined);
   useLayoutEffect(() => {
     const list = stream.current;
@@ -200,6 +253,24 @@ export function Conversation({
         {messages.map((message) => {
           const turn = turns.get(message.id);
           if (turn?.pins.length) context = turn.pins;
+          if (message.control) {
+            const click = message.control.action === "click";
+            return (
+              <div key={message.id} className="pt-control-history">
+                <Icon name="pointerTool" size={14} />
+                <span>
+                  {click
+                    ? pt
+                      ? "Pedido de clique"
+                      : "Click requested"
+                    : pt
+                      ? "Pedido para apontar"
+                      : "Pointing requested"}
+                </span>
+                <PointDestination card={message.control} pt={pt} />
+              </div>
+            );
+          }
           if (!message.body.trim()) return null;
           if (message.authorType === "person") {
             const app = turn?.pins[0]?.app ?? message.screen?.app;

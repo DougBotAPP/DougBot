@@ -7,13 +7,14 @@ import {
   useMachineOutages,
 } from "@dougbot/client";
 import { asksMe, type ComputerSurface, cantShow, liveSubLine, surfaceOf } from "@dougbot/client/lib/agent-computer";
-import { managesAgent } from "@dougbot/client/lib/audience";
+import { canTalk, managesAgent } from "@dougbot/client/lib/audience";
 import { computerName, READY_FLASH_MS, WORKSPACE_COMPUTER_KIND } from "@dougbot/client/lib/computer";
 import { clockAt } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { computerKind, isPaused } from "@dougbot/client/lib/machines";
 import { can } from "@dougbot/client/lib/permissions";
 import { useSeat } from "@dougbot/client/lib/seat-context";
+import { shownName } from "@dougbot/client/lib/shown-name";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { Button, ComputerPortrait, cx, Dialog, Icon, SkyStrip } from "@dougbot/ui";
 import { useNavigate } from "@tanstack/react-router";
@@ -32,6 +33,7 @@ import { SwitchComputerDialog } from "../MachineOutages";
 import { useOrg } from "../org-context";
 import { colorOf } from "../Sky";
 import { SetupWait, useWaitReader } from "../WorkspaceComputer";
+import { ComputerChat } from "./ComputerChat";
 import { CantShowCover, ScreenNotice, Stage } from "./covers";
 import { type AgentComputerView, useAgentComputer } from "./facts";
 import { DialogHead, DialogHeadContext, type DialogHeadSlots, type KeptPicture } from "./head";
@@ -185,12 +187,20 @@ export function ComputerDialog({ agent, open, onClose }: { agent: Agent; open: b
   const picture = useRef<KeptPicture | null>(null);
   useFullScreen(full, setFull);
   // Its shared place says so wherever the dialog names whose computer it is.
-  const name = useSeat(agent.id) ? t("rightHand.sharedName", { name: agent.name }) : agent.name;
+  const seat = useSeat(agent.id);
+  const [chat, setChat] = useState(false);
+  const draft = useRef("");
+  const chatToggle = useRef<HTMLButtonElement>(null);
+  const offersChat =
+    !seat && canTalk(agent) && view.ready && !view.forbidden && (surface === "screen" || surface === "page");
+  const chatting = offersChat && chat;
+  const chatLabel = t("dm.title", { name: shownName(agent.name) });
+  const name = seat ? t("rightHand.sharedName", { name: agent.name }) : agent.name;
   const g = agentGrammar(agent.name, name);
   const who = { name, appearance: lookOf(agent) };
   const handoff = view.facts?.handoff ?? null;
   const mine = controlledBy(handoff, me.user.id);
-  const screenOnly = full && surface === "screen";
+  const screenOnly = full && surface === "screen" && !chatting;
   const bar = useBar(screenOnly, mine);
   const locked = useKeyboardLock(screenOnly && mine);
   const color = colorOf(agent);
@@ -229,6 +239,20 @@ export function ComputerDialog({ agent, open, onClose }: { agent: Agent; open: b
         <>
           {/* What the agent keeps running there (ADR 0176), whatever the stage shows. */}
           {view.ready && !view.forbidden && <KeptRunningButton agentId={agent.id} />}
+          {offersChat && (
+            <Button
+              size="sm"
+              variant="ghost"
+              iconOnly
+              icon="message"
+              ref={chatToggle}
+              className="cmp-chat-toggle ac-btn--glyph"
+              aria-label={chatLabel}
+              title={chatLabel}
+              aria-expanded={chatting}
+              onClick={() => setChat(!chat)}
+            />
+          )}
           <span ref={setActs} className="cmp-acts ac-acts" />
         </>
       }
@@ -236,6 +260,7 @@ export function ComputerDialog({ agent, open, onClose }: { agent: Agent; open: b
       width={1280}
       className={cx(
         "cmp-dialog",
+        chatting && "has-chat",
         full && "is-full",
         screenOnly && "is-screen-only",
         bar === "none" && "is-bar-hidden",
@@ -243,7 +268,11 @@ export function ComputerDialog({ agent, open, onClose }: { agent: Agent; open: b
       )}
       onEscapeKeyDown={(e) => {
         // Keyboard Lock in control: Esc is the computer's; holding it leaves full screen, as the browser says.
-        if (locked.current && document.fullscreenElement) e.preventDefault();
+        if (chatting && document.activeElement?.closest(".cmp-chat")) {
+          e.preventDefault();
+          setChat(false);
+          chatToggle.current?.focus();
+        } else if (locked.current && document.fullscreenElement) e.preventDefault();
         else if (full) {
           e.preventDefault();
           setFull(false);
@@ -261,6 +290,7 @@ export function ComputerDialog({ agent, open, onClose }: { agent: Agent; open: b
         slots={{ sub, actions: acts, full, setFull, setAsk, say: (text) => say(text, true), picture }}
         onLeave={close}
       />
+      {chatting && <ComputerChat agentId={agent.id} label={chatLabel} draft={draft} />}
     </Dialog>
   );
 }

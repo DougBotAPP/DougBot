@@ -249,7 +249,7 @@ export type SeatRefusal = "no_home" | "not_home" | "not_system" | "no_seat";
  * desktop kept), before its first request. `make` off (reading a screen's state): a seat that doesn't exist yet is
  * not made, and its scope is null.
  */
-async function seatOn(
+export async function seatOn(
   db: Executor,
   agent: { orgId: string; handle: string; name: string },
   userId: string,

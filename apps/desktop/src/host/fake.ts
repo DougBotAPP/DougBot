@@ -318,6 +318,7 @@ export function createFakeHost(
     configured: true,
     registered: true,
     quickRegistered: true,
+    stopRegistered: true,
   };
   let fakePointerSetupPending = false;
   let preview: string | null = null;
@@ -983,7 +984,27 @@ export function createFakeHost(
       return null;
     },
     pointerHide: async () => {},
+    pointerVisible: async () => true,
+    pointerFocus: async () => {},
     pointerLocked: async () => {},
+    pointerReview: async ({ rects, previous }) => {
+      const sample =
+        "data:image/png;base64,iVBORw0KGgoAAAANSUhEUgAAAAEAAAABCAQAAAC1HAwCAAAAC0lEQVR42mNk+A8AAQUBAScY42YAAAAASUVORK5CYII=";
+      return {
+        id: crypto.randomUUID(),
+        expires: Date.now() + 120000,
+        items: rects.map(() => ({ before: sample, ...(previous ? { after: sample, changed: 0 } : {}) })),
+      };
+    },
+    pointerDiscard: async () => {},
+    pointerLiveStart: async () => {
+      throw new Error("offline");
+    },
+    pointerLiveScreen: async () => {},
+    pointerLiveCommand: async () => true,
+    pointerLocalInput: async () => null,
+    pointerLiveEnd: async () => {},
+    pointerPanel: async () => {},
     pointerTargets: async () => ({
       workspaces: [
         {
@@ -1063,6 +1084,14 @@ export function createFakeHost(
       title: input.title,
       path: `/org/${input.orgId}/issues/42`,
     }),
+    pointerDecideClick: async () => {
+      throw new Error("point_expired");
+    },
+    pointerOpenSite: async () => false,
+    pointerCancelDecision: async () => {},
+    pointerDecidePoint: async () => {
+      throw new Error("point_expired");
+    },
     pointerPoll: async (_server, _orgId, channelId) => {
       const msgs = fakePointerMessages.get(channelId) ?? [];
       const working = msgs.at(-1)?.authorType === "person";
@@ -1094,6 +1123,7 @@ export function createFakeHost(
         configured: nextConfigured,
         registered: nextOn,
         quickRegistered: nextOn,
+        stopRegistered: true,
       };
       return fakePointerShortcuts;
     },

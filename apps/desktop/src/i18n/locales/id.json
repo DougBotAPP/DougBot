@@ -130,6 +130,7 @@
     "pauseHintServer": "Yang sudah berjalan selesai seperti biasa. Server tetap menyala.",
     "resume": "Lanjutkan agen",
     "stopUse": "Hentikan {{agent}} menggunakan komputer ini",
+    "stopUnconfirmed": "Penghentian belum terkonfirmasi. Kontrol mungkin masih aktif.",
     "anAgent": "seorang agen",
     "computerUse": {
       "title": "{{agent}} sedang menggunakan komputer ini",
@@ -139,7 +140,7 @@
     },
     "apps": {
       "title": "{{agent}} sedang menggunakan {{app}}",
-      "detail": "Mouse dan keyboard tetap milik Anda",
+      "detail": "Tindakan yang disetujui dapat menggerakkan kursor",
       "stop": "Hentikan",
       "stopped": "{{agent}} berhenti menggunakan aplikasi Anda"
     },
@@ -633,6 +634,10 @@
     "browserName": "Browser",
     "browserDesc": "Membuka situs web untuk agen di browser milik mereka sendiri, tanpa login-mu.",
     "browserLogins": "Login yang dibuat agen tetap di {{device}} ini, di foldernya. Pakai hanya akun uji atau akun milik agen itu sendiri.",
+    "appsName": "Kontrol aplikasi",
+    "appsDesc": "Agen yang memiliki izin dapat menggunakan fitur aksesibilitas untuk membaca teks dan kontrol di aplikasi Anda. Anda menyetujui setiap tindakan satu per satu. Kontrol aplikasi juga harus diaktifkan di server.",
+    "appsAsk": "Nyalakan kontrol aplikasi untuk {{org}}?",
+    "appsAndScreen": "Kontrol aplikasi dan layar",
     "macAutomationName": "Automasi macOS",
     "macAutomationDesc": "Memungkinkan agen membuka aplikasi, menjalankan Pintasan, membaca papan klip, dan menjalankan AppleScript yang disetujui.",
     "macDesktopName": "Kontrol layar",

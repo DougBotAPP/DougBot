@@ -15,6 +15,7 @@
  */
 import { readFile } from "node:fs/promises";
 import { extname, isAbsolute, join, relative, resolve, sep } from "node:path";
+import { CAPTURE_WORKLET } from "@dougbot/client/browser/voice/leg-house";
 import { api } from "./api";
 import { appRoot } from "./paths";
 
@@ -23,13 +24,10 @@ export const HOST = "app";
 
 /** The CSP of the app's own pages. */
 export const LOCAL_CSP =
-  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: wss: http://127.0.0.1:* http://localhost:*; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'none'";
+  "default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data: blob:; font-src 'self' data:; connect-src 'self' https: wss: http://127.0.0.1:* http://localhost:* ws://127.0.0.1:* ws://localhost:*; object-src 'none'; base-uri 'none'; frame-src 'none'; form-action 'none'";
 
 /** The same for the development server (`electron-vite dev`), which needs its own scripts and socket. */
-export const DEV_CSP = LOCAL_CSP.replace(
-  "script-src 'self'",
-  "script-src 'self' 'unsafe-inline' 'unsafe-eval'",
-).replace("connect-src 'self'", "connect-src 'self' ws://127.0.0.1:* ws://localhost:*");
+export const DEV_CSP = LOCAL_CSP.replace("script-src 'self'", "script-src 'self' 'unsafe-inline' 'unsafe-eval'");
 
 export const MIME: Readonly<Record<string, string>> = {
   ".html": "text/html; charset=utf-8",
@@ -76,7 +74,7 @@ export const devUrl = (): string | null => {
 };
 
 /** The address of one of the app's own pages, on the packed pages or (in development) the Vite server. */
-export function appPage(page: "index.html" | "cover.html" | "widget.html" = "index.html"): string {
+export function appPage(page: "index.html" | "cover.html" | "widget.html" | "point.html" = "index.html"): string {
   const dev = devUrl();
   return dev ? `${dev}/${page}` : `${SCHEME}://${HOST}/${page}`;
 }
@@ -155,6 +153,9 @@ export async function answer(
     return new Response(null, { status: 405, headers: { Allow: "GET, HEAD" } });
   const file = assetPath(options.root ?? rendererRoot(), request.url);
   if (!file) return new Response(null, { status: 403, headers: { "Cache-Control": "no-store" } });
+  if (new URL(request.url).pathname === "/voice-capture.js") {
+    return new Response(method === "HEAD" ? null : CAPTURE_WORKLET, { headers: headersFor(file) });
+  }
   let bytes: Buffer;
   try {
     bytes = await (options.read ?? readFile)(file);

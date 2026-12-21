@@ -58,7 +58,7 @@ describe("memory limits fit the machine", () => {
   const unlimitedOk = new Set(["caddy", "tailscale", "backup"]);
 
   test("every long-running service but the proxies has a memory limit, Postgres included", () => {
-    const missing = limits({ COMPOSE_PROFILES: "tailscale,https,backup,speech,embeddings" })
+    const missing = limits({ COMPOSE_PROFILES: "tailscale,https,backup,speech,speech-pointer,embeddings" })
       .filter((l) => l.mib === null && !unlimitedOk.has(l.name))
       .map((l) => l.name);
     expect(missing).toEqual([]);
@@ -88,6 +88,14 @@ describe("memory limits fit the machine", () => {
     const env = { COMPOSE_PROFILES: "speech", ...memoryEntries("COMPOSE_PROFILES=speech\n", 12 * GiB) };
     const sum = limits(env).reduce((total, l) => total + (l.mib ?? 0), 0);
     expect(sum).toBeLessThanOrEqual(12 * 1024 - headroom(12 * 1024));
+  });
+
+  test("dedicated Pointer capacity counts separately from the speech service", () => {
+    const profiles = "speech,speech-pointer";
+    const env = { COMPOSE_PROFILES: profiles, ...memoryEntries(`COMPOSE_PROFILES=${profiles}\n`, 16 * GiB) };
+    const each = limits(env);
+    expect(each).toContainEqual({ name: "speech-pointer", mib: 2048 });
+    expect(each.reduce((total, l) => total + (l.mib ?? 0), 0)).toBeLessThanOrEqual(16 * 1024 - headroom(16 * 1024));
   });
 
   test("a limit the .env sets is never replaced, and still counts against the others", () => {

@@ -97,9 +97,12 @@ const DraftEdits = z
   })
   .openapi("ApprovalDraftEdits");
 
+const PointVersion = z.string().regex(/^[a-f0-9]{64}$/);
 export const Approval = z
   .object({
     id: z.uuid(),
+    pointVersion: PointVersion.optional(),
+    clickVersion: PointVersion.optional(),
     runId: z.uuid().nullable().openapi({ description: "Null when a mission's executor asked (`missionId`)." }),
     missionId: z.uuid().nullable(),
     agentId: z.uuid(),
@@ -369,6 +372,59 @@ export function approvalRoutes(deps: AppDeps) {
       );
       deps.wakeWorkers?.();
       return c.json(result, 200);
+    },
+  );
+
+  // A separate route ensures an older server can never silently ignore the precondition.
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/approvals/{approvalId}/approve-point",
+      tags,
+      security,
+      summary: "Approve a single unchanged personal pointer movement without clicking",
+      request: { params: ApprovalParams, body: body(z.object({ pointVersion: PointVersion }).strict()) },
+      responses: { 200: json(Approval), ...errors },
+    }),
+    async (c) => {
+      const { orgId, approvalId } = c.req.valid("param");
+      const view = await decideApproval(
+        { db, pubsub: adapters.pubsub, wakeWorkers: deps.wakeWorkers },
+        c.get("user").id,
+        orgId,
+        approvalId,
+        {
+          decision: "approve",
+          pointVersion: c.req.valid("json").pointVersion,
+        },
+      );
+      return c.json(view, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/approvals/{approvalId}/approve-click",
+      tags,
+      security,
+      summary: "Approve a single unchanged personal button click",
+      request: { params: ApprovalParams, body: body(z.object({ clickVersion: PointVersion }).strict()) },
+      responses: { 200: json(Approval), ...errors },
+    }),
+    async (c) => {
+      const { orgId, approvalId } = c.req.valid("param");
+      const view = await decideApproval(
+        { db, pubsub: adapters.pubsub, wakeWorkers: deps.wakeWorkers },
+        c.get("user").id,
+        orgId,
+        approvalId,
+        {
+          decision: "approve",
+          clickVersion: c.req.valid("json").clickVersion,
+        },
+      );
+      return c.json(view, 200);
     },
   );
 

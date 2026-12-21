@@ -189,7 +189,7 @@ services:
       # Docker's socket already, which is more than this.
       - DAC_OVERRIDE
 
-  speech:
+  speech: &speech
     logging: *logging
     # Voice messages' words on this machine (ADR 0100, deploy/speech): Parakeet for the 25 European languages it
     # knows, the language heard in the audio. Another language, or every worker taken, goes to the next engine in
@@ -208,6 +208,7 @@ services:
     networks: [speech]
     # What it may take from the machine the app and Postgres share. Over the memory, it restarts rather than swaps.
     cpus: "${SPEECH_CPUS:-4}"
+    cpuset: "${SPEECH_CPUSET:-}"
     mem_limit: "${SPEECH_MEMORY:-4g}"
     memswap_limit: "${SPEECH_MEMORY:-4g}"
     restart: unless-stopped
@@ -226,6 +227,21 @@ services:
     read_only: true
     tmpfs:
       - /tmp
+
+  speech-pointer:
+    <<: *speech
+    profiles: ["speech-pointer"]
+    command: ["--point-only"]
+    environment:
+      SPEECH_API_KEY: "${LOCAL_SPEECH_POINTER_API_KEY:-}"
+      SPEECH_WORKERS: "2"
+      SPEECH_THREADS: "${SPEECH_POINTER_THREADS:-2}"
+      SPEECH_QUEUE: "0"
+    mem_limit: "${SPEECH_POINTER_MEMORY:-2g}"
+    memswap_limit: "${SPEECH_POINTER_MEMORY:-2g}"
+    cpu_shares: 2048
+    cpuset: "${SPEECH_POINTER_CPUSET:-}"
+    cpus: "${SPEECH_POINTER_CPUS:-4}"
 
   embeddings:
     logging: *logging

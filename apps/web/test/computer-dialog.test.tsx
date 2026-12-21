@@ -19,7 +19,7 @@ import { SeatContext } from "@dougbot/client/lib/seat-context";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ComputerDialog } from "@/components/computer/ComputerDialog";
 import { useChannelRealtime } from "@/realtime/context";
-import { ADA_ID, createFakeApi, ENG_ID, fakeBrowserOf, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, createFakeApi, ENG_ID, fakeBrowserOf, fakeMachinesOf, ORG_ID, seedDm, seedState } from "./fake-api";
 import { fakeSockets } from "./fake-socket";
 import { renderApp, renderPage, screen, settle } from "./render";
 
@@ -362,6 +362,85 @@ describe("the computer dialog, live", () => {
     expect(box().querySelector(".cmp-body")?.lastElementChild).toBe(row);
   });
 
+  test("the DM beside the screen uses its own live channel and leaves the screen connected", async () => {
+    const b = await backend();
+    const channelId = seedDm(b.state, { type: "agent", id: ADA_ID }, { body: "A página abriu" });
+    const ada = await adaOf(b);
+    await renderPage(<ComputerDialog agent={ada} open onClose={() => {}} />, {
+      api: b.api,
+      org: true,
+      createSocket: b.sockets.factory,
+    });
+    await settle(8);
+    const socket = b.sockets.realtime.last();
+    await act(async () => socket.open());
+    const stage = box().querySelector(".dsk");
+    expect(stage).toBeTruthy();
+    const toggle = view().getByRole("button", { name: "Mensagem direta com Ada" });
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    await click(toggle);
+    const chat = within(view().getByRole("complementary"));
+    expect(chat.getByText("A página abriu")).toBeTruthy();
+    const input = chat.getByRole("textbox");
+    fireEvent.change(input, { target: { value: "Abra o relatório" } });
+    await click(chat.getByRole("button", { name: "Enviar" }));
+    expect(calls(b, "chat.post")).toEqual([[ORG_ID, channelId, expect.objectContaining({ body: "Abra o relatório" })]]);
+    const message = {
+      ...b.state.messages.find((m) => m.channelId === channelId),
+      id: "answer",
+      body: "Relatório aberto",
+      createdAt: new Date().toISOString(),
+    };
+    await act(async () =>
+      socket.push({
+        type: "event",
+        channelId,
+        event: { type: "message.created", channelId, messageId: message.id, message },
+      }),
+    );
+    await settle(4);
+    expect(chat.getByText("Relatório aberto")).toBeTruthy();
+    fireEvent.change(input, { target: { value: "Rascunho" } });
+    await click(toggle);
+    expect(view().queryByRole("complementary")).toBeNull();
+    await click(toggle);
+    expect(view().getByDisplayValue("Rascunho")).toBeTruthy();
+    expect(box().querySelector(".dsk")).toBe(stage);
+    expect(b.sockets.screens).toHaveLength(1);
+    expect(b.sockets.screens[0]?.closed).toBe(false);
+  });
+
+  test("only opens a new DM on demand and keeps the browser in place", async () => {
+    const b = await dialog({ desktop: { available: false, reason: "no_desktop" }, browser: true });
+    const page = box().querySelector(".brw-ac.is-surface");
+    expect(page).toBeTruthy();
+    expect(calls(b, "dms.open")).toHaveLength(0);
+    const toggle = view().getByRole("button", { name: "Mensagem direta com Ada" });
+    await click(toggle);
+    expect(calls(b, "dms.open")).toEqual([[ORG_ID, { agentId: ADA_ID }]]);
+    const input = within(view().getByRole("complementary")).getByRole("textbox");
+    await act(async () => input.focus());
+    await act(async () => fireEvent.keyDown(input, { key: "Escape" }));
+    expect(view().queryByRole("complementary")).toBeNull();
+    expect(document.activeElement).toBe(toggle);
+    expect(b.closed()).toBe(0);
+    expect(box().querySelector(".brw-ac.is-surface")).toBe(page);
+  });
+
+  test("watching a computer does not grant permission to talk", async () => {
+    const b = await backend();
+    const ada = await adaOf(b);
+    await renderPage(<ComputerDialog agent={{ ...ada, canTalk: false }} open onClose={() => {}} />, {
+      api: b.api,
+      org: true,
+      createSocket: b.sockets.factory,
+    });
+    await settle(8);
+    expect(box().querySelector(".dsk")).toBeTruthy();
+    expect(view().queryByRole("button", { name: "Mensagem direta com Ada" })).toBeNull();
+    expect(calls(b, "dms.open")).toHaveLength(0);
+  });
+
   test("opened for an agent's shared place: named for it, and what it reads and shows is that place", async () => {
     const b = await backend();
     const ada = await adaOf(b);
@@ -376,6 +455,7 @@ describe("the computer dialog, live", () => {
     expect(screen().getByRole("dialog", { name: "Computador da Ada (compartilhado)" })).toBeTruthy();
     const status = calls(b, "desktop.status");
     expect(status.length).toBeGreaterThan(0);
+    expect(document.querySelector(".cmp-chat-toggle")).toBeNull();
     expect(status.every((args) => args[2] === SHARED_SEAT)).toBe(true);
     expect(b.sockets.screens.at(-1)?.url).toContain("seat=shared");
   });
@@ -710,6 +790,7 @@ describe("the computer dialog, self-host", () => {
   test("not allowed: someone who may not watch it reads so", async () => {
     await dialog({ forbidden: true });
     expect(box().textContent).toContain("Você não pode ver este computador.");
+    expect(box().querySelector(".cmp-chat-toggle")).toBeNull();
   });
 });
 

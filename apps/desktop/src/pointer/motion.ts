@@ -1,5 +1,5 @@
-import { type KeyboardEvent, type MouseEvent, type PointerEvent, useLayoutEffect, useRef } from "react";
-import type { ScreenHitRect } from "../host/types";
+import { type KeyboardEvent, type MouseEvent, type PointerEvent, useCallback, useLayoutEffect, useRef } from "react";
+import type { Host, ScreenHitRect } from "../host/types";
 import { mix, prefersReducedMotion, springKeyframes } from "../notch/spring-motion";
 import { inView, type Pin, type Point, placePanel, type Size } from "./selection";
 
@@ -57,11 +57,57 @@ export function dismiss(root: HTMLElement | null, close: () => void) {
 type Placement = { point: Point; size: Size; above: boolean };
 type Drag = { origin: Point; start: Point; pointerId: number };
 
-export function usePanelMotion(pointing: boolean, pins: Pin[]) {
+const voiceRows = ".pt-live > *, .pt-foot > :not(.pt-live)";
+
+function voiceZones(panel: HTMLElement, point: Point) {
+  const rows = panel.querySelectorAll<HTMLElement>(voiceRows);
+  const zones: ScreenHitRect[] = [];
+  for (const row of rows) {
+    if (!row.offsetWidth || !row.offsetHeight) continue;
+    if (row.offsetParent !== panel) return undefined;
+    zones.push({ x: point.x + row.offsetLeft, y: point.y + row.offsetTop, ...dimensions(row) });
+  }
+  return zones;
+}
+
+const positionKey = "pointer.floating.position";
+function savedPosition() {
+  try {
+    const point = JSON.parse(localStorage.getItem(positionKey) ?? "null");
+    if (Number.isFinite(point?.x) && Number.isFinite(point?.y)) return { x: point.x as number, y: point.y as number };
+  } catch {}
+}
+export function usePanelMotion(
+  pointing: boolean,
+  pins: Pin[],
+  passThrough?: Host["pointerPanel"],
+  sidebar = false,
+  compact = false,
+  remember = false,
+) {
+  const dragged = useRef(false);
   const panel = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const placement = useRef<Placement | null>(null);
+  const floating = useRef<Placement | null>(null);
+  const manualPosition = useRef<Point | undefined>(undefined);
   const anchors = useRef<ScreenHitRect[]>([]);
+  const clipped = sidebar && pins.length === 0;
+  const publish = useCallback(() => {
+    const position = placement.current;
+    if (!passThrough || !position) return;
+    const node = panel.current;
+    const voice = node?.hasAttribute("data-live");
+    void passThrough(
+      drag.current || node?.querySelector('.pt-agents [aria-expanded="true"]')
+        ? null
+        : { ...position.point, ...position.size },
+      voice,
+      node && voice && !drag.current ? voiceZones(node, position.point) : undefined,
+      clipped || (sidebar && node?.hasAttribute("data-wayland")),
+      compact,
+    ).catch(() => {});
+  }, [passThrough, clipped, sidebar, compact]);
   useLayoutEffect(() => {
     if (pointing || !placement.current) anchors.current = pins.map((pin) => pin.hit.rect);
   }, [pins, pointing]);
@@ -71,7 +117,9 @@ export function usePanelMotion(pointing: boolean, pins: Pin[]) {
     const old = placement.current;
     if (!node || !old) return;
     old.point = inView(point, old.size, viewport());
+    manualPosition.current = old.point;
     node.style.transform = translate(old.point);
+    if (!drag.current) publish();
   };
 
   const cancelMove = () => {
@@ -84,22 +132,53 @@ export function usePanelMotion(pointing: boolean, pins: Pin[]) {
 
   useLayoutEffect(() => {
     const node = panel.current;
-    if (pointing || !node) return;
+    if (pointing || !node) {
+      floating.current = null;
+      return;
+    }
     const layers = new Map<HTMLElement, { top: number; height: number }>();
     const layout = () => {
       const size = dimensions(node);
       const bounds = viewport();
-      const old = placement.current;
-      const point = old
-        ? inView({ x: old.point.x, y: old.point.y + (old.above ? old.size.height - size.height : 0) }, size, bounds)
-        : placePanel(anchors.current, size, bounds);
+      if (sidebar) {
+        node.removeAttribute("data-above");
+        const point = { x: bounds.width - size.width - 12, y: 12 };
+        node.style.transform = translate(point);
+        placement.current = { point, size, above: false };
+        publish();
+        return;
+      }
+      const old = placement.current ?? (compact && manualPosition.current ? null : floating.current);
+      if (remember && !old && !manualPosition.current) manualPosition.current = savedPosition();
+      if (compact && !old && !manualPosition.current)
+        manualPosition.current = { x: bounds.width - size.width - 32, y: bounds.height - size.height - 96 };
+      floating.current = null;
+      const live = node.hasAttribute("data-live");
+
+      const point =
+        old && !live
+          ? inView(
+              {
+                x: old.point.x + (old.size.width - size.width) / 2,
+                y: old.point.y + (old.above ? old.size.height - size.height : 0),
+              },
+              size,
+              bounds,
+            )
+          : placePanel(
+              compact ? [] : anchors.current,
+              size,
+              bounds,
+              manualPosition.current ?? (live ? { x: (bounds.width - size.width) / 2, y: 16 } : undefined),
+            );
       const target = anchors.current.at(-1);
-      const above = old?.above ?? (!!target && point.y + size.height <= target.y);
+      const above = !live && (old?.above ?? (!!target && point.y + size.height <= target.y));
       node.toggleAttribute("data-above", above);
       node.style.transform = translate(point);
       placement.current = { point, size, above };
+      publish();
       const glass = node.querySelector<HTMLElement>(".pt-glass");
-      const heightChanged = old && old.size.height !== size.height && size.height > 0;
+      const heightChanged = !live && old && old.size.height !== size.height && size.height > 0;
       const delta = old ? old.point.y - point.y : 0;
       if (heightChanged && glass) {
         const transform = new DOMMatrixReadOnly(getComputedStyle(glass).transform);
@@ -139,44 +218,91 @@ export function usePanelMotion(pointing: boolean, pins: Pin[]) {
     layout();
     const observer = typeof ResizeObserver === "undefined" ? null : new ResizeObserver(layout);
     observer?.observe(node);
+    const observedRows = new Set<HTMLElement>();
+    const refreshRows = () => {
+      if (!observer) return;
+      const current = new Set(node.hasAttribute("data-live") ? node.querySelectorAll<HTMLElement>(voiceRows) : []);
+      for (const row of observedRows) {
+        if (current.has(row)) continue;
+        observer.unobserve(row);
+        observedRows.delete(row);
+      }
+      for (const row of current) {
+        if (observedRows.has(row)) continue;
+        observer.observe(row);
+        observedRows.add(row);
+      }
+    };
+    refreshRows();
+    const changes =
+      observer && typeof MutationObserver !== "undefined"
+        ? new MutationObserver((records) => {
+            refreshRows();
+            if (records.some((record) => record.attributeName === "aria-expanded")) publish();
+          })
+        : null;
+    changes?.observe(node, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ["data-live", "aria-expanded"],
+    });
     window.addEventListener("resize", layout);
     const abort = () => {
       if (placement.current && drag.current) {
+        manualPosition.current = drag.current.origin;
         placement.current.point = drag.current.origin;
         node.style.transform = translate(drag.current.origin);
         drag.current = null;
+        publish();
       }
     };
     window.addEventListener("blur", abort);
     return () => {
+      changes?.disconnect();
       observer?.disconnect();
       window.removeEventListener("resize", layout);
       window.removeEventListener("blur", abort);
       drag.current = null;
+      if (!sidebar && !node.hasAttribute("data-live")) floating.current = placement.current;
       placement.current = null;
+      if (passThrough) void passThrough(null).catch(() => {});
     };
-  }, [pointing]);
+  }, [pointing, passThrough, publish, sidebar, compact, remember]);
+
+  const save = () => {
+    if (!remember || !manualPosition.current) return;
+    try {
+      localStorage.setItem(positionKey, JSON.stringify(manualPosition.current));
+    } catch {}
+  };
 
   const grip = {
     onPointerDown(event: PointerEvent<HTMLButtonElement>) {
       if (!placement.current || event.button !== 0 || !event.isPrimary) return;
+      dragged.current = false;
       event.currentTarget.setPointerCapture(event.pointerId);
       drag.current = {
         start: { x: event.clientX, y: event.clientY },
         origin: placement.current.point,
         pointerId: event.pointerId,
       };
+      publish();
     },
     onPointerMove(event: PointerEvent<HTMLButtonElement>) {
       const active = drag.current;
       if (!active || active.pointerId !== event.pointerId) return;
+      if (!dragged.current && Math.hypot(event.clientX - active.start.x, event.clientY - active.start.y) < 4) return;
+      dragged.current = true;
       move({
         x: active.origin.x + event.clientX - active.start.x,
         y: active.origin.y + event.clientY - active.start.y,
       });
     },
     onLostPointerCapture() {
+      if (drag.current && dragged.current) save();
       drag.current = null;
+      publish();
     },
     onPointerCancel: cancelMove,
     onKeyDown(event: KeyboardEvent<HTMLButtonElement>) {
@@ -188,11 +314,12 @@ export function usePanelMotion(pointing: boolean, pins: Pin[]) {
         x: point.x + (event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0),
         y: point.y + (event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0),
       });
+      save();
     },
     onClick(event: MouseEvent<HTMLButtonElement>) {
       if (event.detail === 1 || !placement.current) return;
       move(placePanel(anchors.current, placement.current.size, viewport()));
     },
   };
-  return { panel, grip, cancelMove };
+  return { panel, grip, cancelMove, dragged };
 }
