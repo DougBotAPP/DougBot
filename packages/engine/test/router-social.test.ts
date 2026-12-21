@@ -310,7 +310,12 @@ describe("an agent reacts to a purely social message nobody answers, with the em
       ),
     });
     await addOps();
-    await said(f.owner.id, "boa noite pessoal", minutesAgo(3));
+    // Alone with the team the first greeting already gets an answer (ADR 0137 §5).
+    await addBia();
+    const night = await said(f.owner.id, "boa noite pessoal", minutesAgo(3));
+    await drainOutbox(f.db, handlersOf());
+    expect(await runsOn(night.id)).toEqual([]);
+    expect((await reactionsOn(night.id)).map((r) => r.reaction)).toEqual(["🌙"]);
     const insist = await post(f.owner.id, "alô???");
     await drainOutbox(f.db, handlersOf());
     expect(await reactionsOn(insist.id)).toEqual([]);
