@@ -57,6 +57,12 @@ export interface JudgeAnswer {
   box?: JudgeBox;
   /** `text`: concise plain-string answer (LLM judge only; omitted on Jev). */
   text?: string;
+  /**
+   * `noul`: the model gave no number for it (missing, a word, out of shape). `noul` still reads 0 for callers that
+   * default to "no"; a caller that must tell "no" from "couldn't read" checks this (the ronda, ADR 9004 addendum
+   * 2026-12-17).
+   */
+  unread?: true;
 }
 
 export interface JudgeRequest {
@@ -124,6 +130,10 @@ export const judgeCallOf = (error: unknown): Partial<JudgeCallTags> =>
   (error as { judgeCall?: JudgeCallTags } | null)?.judgeCall ?? {};
 
 const clamp = (n: unknown) => (typeof n === "number" && Number.isFinite(n) ? Math.min(1, Math.max(0, n)) : 0);
+
+/** A Noul's answer from what a model wrote: 0 and `unread` when it isn't a number. */
+const noulOf = (n: unknown): JudgeAnswer =>
+  typeof n === "number" && Number.isFinite(n) ? { noul: clamp(n) } : { noul: 0, unread: true };
 
 /** Whether a request needs a model that sees images (an image in it, or a `box` question). */
 export const judgeSeesImages = (request: Pick<JudgeRequest, "images" | "questions">) =>
@@ -212,7 +222,7 @@ export function createJevJudge(options: {
       for (const [id, q] of Object.entries(request.questions)) {
         const a = body.answers?.[id];
         const confidence = typeof a?.confidence === "number" ? { confidence: clamp(a.confidence) } : {};
-        if (q.type === "noul") out[id] = { noul: clamp(a?.noul) };
+        if (q.type === "noul") out[id] = noulOf(a?.noul);
         else if (q.type === "box") out[id] = { box: boxOf(a?.box), ...confidence };
         else if (q.type === "text") {
           const text = typeof a?.text === "string" ? cutText(a.text.trim(), q.maxChars ?? 240) : "";
@@ -320,7 +330,7 @@ export function createLlmJudge(deps: {
         } else if (q.type === "text") {
           const raw = typeof parsed[id] === "string" ? parsed[id].trim() : "";
           out[id] = { text: raw ? cutText(raw, q.maxChars ?? 240) : "" };
-        } else out[id] = { noul: clamp(parsed[id]) };
+        } else out[id] = noulOf(parsed[id]);
       }
       return out;
     },
@@ -336,6 +346,11 @@ export function withJudgeFallback(
   primary: Judge,
   fallback: Judge,
   primaryOn: (orgId?: string) => boolean = () => true,
+  /**
+   * Whether `primary` is set up for the workspace even while paused (`JevOrgSource.there`): its failure, or its pause
+   * after one, is a failed judge, not an absent one (`judgeWasTried`). `primaryOn` by default.
+   */
+  primaryThere: (orgId?: string) => boolean = primaryOn,
 ): Judge {
   return {
     get name() {
@@ -345,15 +360,35 @@ export function withJudgeFallback(
       return primaryOn(orgId) ? judgeNameFor(primary, orgId) : judgeNameFor(fallback, orgId);
     },
     async ask(request) {
+      // Read before asking: a failure (a 429, an outage) pauses the key on its way out.
+      const there = primaryThere(request.orgId);
       try {
         return await primary.ask(request);
       } catch (error) {
         if (request.calibrated) throw error;
-        return fallback.ask(request);
+        try {
+          return await fallback.ask(request);
+        } catch (late) {
+          // Jev was there for this workspace and failed: the fallback's own error ("no small model") must not read as
+          // a workspace with no judge at all (`judgeWasTried`); nor does Jev's pause after a failure (`JevOffError`
+          // while it is there). Past the platform's cap Jev is turned away by policy: that stays "no judge".
+          // Read again after: a first call fills what was not known yet (a wallet not asked in this process).
+          const tried = there || primaryThere(request.orgId);
+          if (tried && !refusedByPolicy(error) && late && typeof late === "object" && Object.isExtensible(late)) {
+            Object.assign(late, { judgeTried: true });
+          }
+          throw late;
+        }
       }
     },
   };
 }
+
+/** Jev turned away by policy: past the platform's AI cap for the month (`platformCapJudge`). */
+const refusedByPolicy = (error: unknown) => error instanceof Error && error.message === "platform_cap";
+
+/** Whether a judge error came after a judge that was there was asked and failed (`withJudgeFallback`). */
+export const judgeWasTried = (error: unknown) => (error as { judgeTried?: unknown } | null)?.judgeTried === true;
 
 // ── The judgments the product uses ────────────────────────────────────────────
 

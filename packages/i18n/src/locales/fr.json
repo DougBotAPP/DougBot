@@ -15963,6 +15963,7 @@
       "previous_running": "Sautée : la précédente était encore en cours",
       "ronda_nothing": "Ignorée : rien n'a changé depuis la dernière ronde",
       "ronda_quiet": "Ignorée : rien qui vaille d'agir",
+      "ronda_judge_down": "Ignorée : impossible d'évaluer ce qui a changé, la prochaine ronde le revoit",
       "previous_waiting": "Sautée : la précédente attendait encore quelqu'un",
       "waiting_computer": "Sautée : en attente de l'ordinateur de l'agent",
       "waiting_plan": "Sautée : en attente de l'abonnement",

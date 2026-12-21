@@ -14877,6 +14877,7 @@
       "previous_running": "スキップ: 前回の実行がまだ続いていました",
       "ronda_nothing": "スキップ：前回の巡回から変化なし",
       "ronda_quiet": "スキップ：対応すべきことなし",
+      "ronda_judge_down": "スキップ：変化を判断できませんでした。次の巡回で再確認します",
       "previous_waiting": "スキップ: 前回の実行がまだ回答を待っていました",
       "waiting_computer": "スキップ: エージェントのコンピューターを待機中でした",
       "waiting_plan": "スキップ: プラン待ちでした",

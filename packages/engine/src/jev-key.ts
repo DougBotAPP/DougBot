@@ -154,6 +154,12 @@ export interface JevOrgSource {
   usable(): boolean;
   /** The way a call goes now; null when none (no key, the wallet empty, off or unserved, or skipped for now). */
   way(): Promise<JevWay | null>;
+  /**
+   * Whether Jev is set up for this workspace, paused for an outage or a rate limit or not: false only for what lasts
+   * until someone acts (no key, a key refused or out of credit, the wallet empty or not serving Jev). A judge that
+   * fails while this holds failed; without it there is no judge (ADR 9004 addendum 2026-12-17).
+   */
+  there(): boolean;
 }
 
 /** A fixed key (evals, tests), or the installation's. */
@@ -231,7 +237,11 @@ export function jevStateOf(status: number, body?: unknown, via: JevVia = "typesa
   const words = `${typeof detail === "string" ? detail : `${detail?.error_type ?? ""} ${detail?.message ?? ""}`} ${
     typeof b?.error?.message === "string" ? b.error.message : ""
   }`;
-  if (status === 402 || CREDIT_WORDS.test(words)) return "no_credit";
+  if (status === 402) return "no_credit";
+  // A rate limit or an outage passes whatever its words say ("add credits" in a 429 is no empty account).
+  if (status === 429) return "rate_limited";
+  if (status >= 500) return "down";
+  if (CREDIT_WORDS.test(words)) return "no_credit";
   if (via === "openrouter") {
     if (status === 403 && /key limit/i.test(words)) return "no_credit";
     if (status === 403 && /flagged|moderation/i.test(words)) return null;
@@ -239,8 +249,6 @@ export function jevStateOf(status: number, body?: unknown, via: JevVia = "typesa
   }
   // 403 is TypeSafe's answer to a request without a key (probed 2026-10-26), and OpenRouter's to a key it won't serve.
   if (status === 401 || status === 403) return "invalid";
-  if (status === 429) return "rate_limited";
-  if (status >= 500) return "down";
   return null;
 }
 
@@ -520,10 +528,13 @@ export function createJevKey(deps: {
 
   // ── Doug Wallet, per workspace (docs/adr/doug-0135-doug-wallet.md §8.4) ──────────────────────────────────────
   const wallet = deps.wallet ?? null;
-  /** Each workspace's last `ready` answer, and when an empty wallet skips it until. */
+  /**
+   * Each workspace's last `ready` answer, and when an empty wallet skips it until. `seen`: the wallet said `ready` for
+   * it once in this process, so a relay away since is an outage, not a wallet that was never there (`there`).
+   */
   const orgs = new Map<
     string,
-    { ready: WalletReady | null; at: number; asking: Promise<WalletReady> | null; skip: number }
+    { ready: WalletReady | null; at: number; asking: Promise<WalletReady> | null; skip: number; seen: boolean }
   >();
   /** The relay's outages and limits, as a key's: three outages in a row skip it a minute, for every workspace. */
   let relayDowns = 0;
@@ -531,7 +542,7 @@ export function createJevKey(deps: {
   const memoOf = (orgId: string) => {
     let memo = orgs.get(orgId);
     if (!memo) {
-      memo = { ready: null, at: Number.NEGATIVE_INFINITY, asking: null, skip: 0 };
+      memo = { ready: null, at: Number.NEGATIVE_INFINITY, asking: null, skip: 0, seen: false };
       orgs.set(orgId, memo);
     }
     return memo;
@@ -545,6 +556,7 @@ export function createJevKey(deps: {
       .catch((): WalletReady => "unavailable")
       .then((ready) => {
         memo.ready = ready;
+        if (ready === "ready") memo.seen = true;
         memo.at = now();
         return ready;
       })
@@ -647,6 +659,15 @@ export function createJevKey(deps: {
       }
       if (!wallet || walletSkipped(orgId) || (await walletReady(orgId)) !== "ready") return null;
       return wallet.mode === "relay" ? relayWay(orgId) : null;
+    },
+    there() {
+      if (current() !== null) return state !== "invalid" && state !== "no_credit";
+      if (!wallet) return false;
+      // Ready, or a relay away for now after it was ready in this process. Not asked yet, a relay never reached, an
+      // empty wallet, off or not serving Jev: not there. A first call that fills the memo is read after it too
+      // (`withJudgeFallback` asks `there` before and after).
+      const memo = memoOf(orgId);
+      return memo.ready === "ready" || (memo.ready === "unavailable" && memo.seen);
     },
   });
 

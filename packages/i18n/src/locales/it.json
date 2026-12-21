@@ -15981,6 +15981,7 @@
       "previous_running": "Saltata: la precedente era ancora in esecuzione",
       "ronda_nothing": "Saltata: nulla è cambiato dall'ultima ronda",
       "ronda_quiet": "Saltata: niente per cui valesse agire",
+      "ronda_judge_down": "Saltata: non è stato possibile valutare cosa è cambiato, il prossimo giro lo riguarda",
       "previous_waiting": "Saltata: la precedente aspettava ancora qualcuno",
       "waiting_computer": "Saltata: in attesa del computer dell'agente",
       "waiting_plan": "Saltata: in attesa del piano",

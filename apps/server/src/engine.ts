@@ -564,6 +564,7 @@ export function buildEngine(o: EngineOptions) {
       ),
       withJudgmentLog(llmJudge, db),
       (orgId) => (orgId === undefined ? jevKey.usable() : jevKey.forOrg(orgId).usable()),
+      (orgId) => (orgId === undefined ? jevKey.usable() : jevKey.forOrg(orgId).there()),
     );
   }
   // Screenshots go only to Jev's vision model: with a fake judge (tests) nothing looks at them.

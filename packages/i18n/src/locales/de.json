@@ -15430,6 +15430,7 @@
       "previous_running": "Übersprungen: Die vorherige lief noch",
       "ronda_nothing": "Übersprungen: seit dem letzten Rundgang hat sich nichts geändert",
       "ronda_quiet": "Übersprungen: nichts, was sich zu tun lohnte",
+      "ronda_judge_down": "Übersprungen: Änderungen konnten nicht bewertet werden, der nächste Rundgang prüft sie erneut",
       "previous_waiting": "Übersprungen: Die vorherige wartete noch auf jemanden",
       "waiting_computer": "Übersprungen: wartet auf den Computer des Agenten",
       "waiting_plan": "Übersprungen: wartet auf das Abo",

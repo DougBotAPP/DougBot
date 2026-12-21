@@ -37066,6 +37066,9 @@
   "routines.code.ronda_quiet": {
     "value": "Skipped: nothing worth acting on"
   },
+  "routines.code.ronda_judge_down": {
+    "value": "Skipped: couldn't weigh what changed, the next check reads it again"
+  },
   "routines.code.previous_waiting": {
     "value": "Skipped: the previous one was still waiting for someone"
   },
