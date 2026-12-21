@@ -475,7 +475,7 @@ export function registerDevTools(deps: AppsToolDeps, p: AppPrincipal, tool: Regi
       scope: "write",
       title: "Open a change's pull request",
       description:
-        "Commits what isn't committed, sends the branch to GitHub and opens its pull request, or updates the open one. It never merges.",
+        "Commits what isn't committed, sends the branch to GitHub and opens its pull request, or updates the open one. Merging stays with the person, in DougBot or on GitHub.",
       input: z.object({ id: MISSION, draft: z.boolean().optional() }).strict(),
       readOnly: false,
       destructive: true,

@@ -19,10 +19,10 @@ and to ask from the terminal they are in, as other tools of this kind let them.
    the computer's owner allowed for that agent. Allowing one stays where it was, on the computer itself (the app, or
    `dougbot-runner folders allow`): no page, tool or app widens it. Only who connected the computer, or an
    administrator, sees its folders.
-2. **The agent never works in the folder.** A mission there gets a copy (a git worktree) kept in the runner's folder, on
+2. **The agent never works in the folder.** A mission there gets a copy (a git worktree) kept in the agent's folder, on
    a branch of its own, from what is committed. What the person has open and not committed stays theirs, and the plan
    says it isn't in the copy. With no git there is no copy, so there is no mission.
-3. **The work enters by a person's press.** "Trazer para a pasta" commits what is left and merges the mission's branch
+3. **The work enters by a person's press.** "Trazer para a minha pasta" commits what is left and merges the mission's branch
    into the one checked out there. A conflict, or changes of theirs in the way, leaves the folder exactly as it was and
    names the files. A pull request is still there when the project is on GitHub.
 4. Protocol 89 (`mission.git` `projects` and `land`). An older runner answers "update this computer".
