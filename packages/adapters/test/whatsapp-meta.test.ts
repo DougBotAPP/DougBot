@@ -172,7 +172,7 @@ describe("createMetaCloudGateway", () => {
     const sent = await gateway.sendText(TOKEN, {
       to: "5511999990000:4@s.whatsapp.net",
       text: "Olá mundo",
-      replyTo: "wamid.ORIG1",
+      replyTo: { id: "wamid.ORIG1", sender: "5511999990000@s.whatsapp.net", text: "" },
     });
 
     expect(sent.id).toBe("wamid.TEXT1");
@@ -207,7 +207,7 @@ describe("createMetaCloudGateway", () => {
       mimeType: "image/jpeg",
       fileName: "photo.jpg",
       caption: "Veja isso",
-      replyTo: "wamid.PREV",
+      replyTo: { id: "wamid.PREV", sender: "5511999990000@s.whatsapp.net", text: "" },
     });
 
     expect(imageResult.id).toBe("wamid.FILE1");

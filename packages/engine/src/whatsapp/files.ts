@@ -30,6 +30,7 @@ import {
   type WhatsAppAccountRow,
   whatsappFiles,
   whatsappMedia,
+  whatsappQuoteOf,
 } from "./accounts";
 import { notByRule } from "./auto-reply";
 import { storeWhatsAppMessage } from "./inbound";
@@ -447,7 +448,7 @@ export async function deliverWhatsAppFile(
       const mentions = kind !== "audio" && file.mentions?.length ? file.mentions : undefined;
       const token = await accountToken(deps, account);
       const gateway = gatewayForAccount(deps, account);
-      const send = () =>
+      const send = async () =>
         gateway.sendFile(token, {
           to: chat.jid,
           kind,
@@ -455,7 +456,7 @@ export async function deliverWhatsAppFile(
           mimeType: ready.mimeType,
           fileName,
           ...(caption ? { caption } : {}),
-          ...(replyTo ? { replyTo } : {}),
+          replyTo: await whatsappQuoteOf(deps.db, account, chat.jid, replyTo),
           ...(mentions?.length ? { mentions } : {}),
           ...(ready.gif ? { gif: true } : {}),
           ...(file.voice ? { voice: true } : {}),

@@ -8,6 +8,7 @@ import {
   WhatsAppGatewayError,
   waveformFromPcm,
   whatsappFileMessage,
+  whatsappQuotedFile,
   whatsappWaveOf,
 } from "../src";
 
@@ -79,13 +80,35 @@ describe("calls to the gateway", () => {
     const { gateway, asked } = evolution({
       "/send/text": { body: { message: "success", data: { Info: { ID: "3EB0SENT", Timestamp: AT } } } },
     });
-    const sent = await gateway.sendText("tok", { to: "5511999990000@s.whatsapp.net", text: "oi", replyTo: "3EB0AAA" });
+    const sent = await gateway.sendText("tok", {
+      to: "5511999990000@s.whatsapp.net",
+      text: "oi",
+      replyTo: { id: "3EB0AAA", sender: "5511999990000:4@s.whatsapp.net", text: "bom dia" },
+    });
     expect(sent).toEqual({ id: "3EB0SENT", at: new Date(AT) });
     expect(asked[0]?.body).toEqual({
       number: "5511999990000@s.whatsapp.net",
       text: "oi",
-      quoted: { messageId: "3EB0AAA" },
+      quoted: { messageId: "3EB0AAA", participant: "5511999990000@s.whatsapp.net", text: "bom dia" },
     });
+  });
+
+  test("a quote with no author never goes out: every phone would show it as its own person's", async () => {
+    const { gateway, asked } = evolution({
+      "/send/text": { body: { message: "success", data: { Info: { ID: "3EB0SENT", Timestamp: AT } } } },
+    });
+    await gateway.sendText("tok", { to: "1@g.us", text: "oi", replyTo: { id: "3EB0AAA", sender: "", text: "" } });
+    expect(asked[0]?.body).toEqual({ number: "1@g.us", text: "oi" });
+  });
+
+  test("a quoted file goes without its own context, and one meant to be seen once doesn't go", () => {
+    const imageMessage = { URL: "https://mmg.whatsapp.net/x/y", caption: "praia", contextInfo: { stanzaID: "OLD" } };
+    const file = { imageMessage: { URL: imageMessage.URL, caption: "praia" } };
+    expect(whatsappQuotedFile({ imageMessage })).toEqual(file);
+    expect(whatsappQuotedFile({ ephemeralMessage: { message: { imageMessage } } })).toEqual(file);
+    expect(whatsappQuotedFile({ viewOnceMessageV2: { message: { imageMessage } } })).toBeNull();
+    expect(whatsappQuotedFile({ imageMessage: { ...imageMessage, viewOnce: true } })).toBeNull();
+    expect(whatsappQuotedFile(null)).toBeNull();
   });
 
   test("the gateway's refusal carries its status and words; no answer is status 0", async () => {

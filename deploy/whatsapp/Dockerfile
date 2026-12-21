@@ -7,6 +7,8 @@
 # status-message calls, as Evolution Go 0.7.3 did. A newer whatsmeow is a new WHATSMEOW_VERSION. voice-waveform.patch
 # gives a voice message its bars, measured from the recording as WhatsApp's own apps do: the fork sent none with an
 # uploaded file and a fixed fake with a link, so a voice note arrived without its waveform (addendum 2026-12-09).
+# quoted-message.patch makes a reply say who wrote the message it answers and carry it: the fork sent both empty, so in
+# a group every phone showed the reply as quoting its own person (addendum 2026-12-21).
 # The compiler runs on this machine's own platform and builds for the other one (xx: the target's C libraries, with
 # clang): under emulation it stopped for good on arm64, most times (doug-0044, addendum 2026-12-19).
 FROM --platform=$BUILDPLATFORM tonistiigi/xx:1.9.0@sha256:c64defb9ed5a91eacb37f96ccc3d4cd72521c4bd18d5442905b95e2226b0e707 AS xx
@@ -20,10 +22,10 @@ RUN apk add --no-cache git clang lld
 WORKDIR /build
 RUN git init -q . && git remote add origin "$EVOLUTION_GO_REPO" \
   && git fetch -q --depth 1 origin "$EVOLUTION_GO_COMMIT" && git checkout -q FETCH_HEAD
-COPY whatsmeow-api.patch voice-waveform.patch /tmp/
+COPY whatsmeow-api.patch voice-waveform.patch quoted-message.patch /tmp/
 # The fork's go.mod points whatsmeow at its submodule; the module's own release replaces it, checked against
 # sum.golang.org like every other module.
-RUN git apply /tmp/whatsmeow-api.patch /tmp/voice-waveform.patch \
+RUN git apply /tmp/whatsmeow-api.patch /tmp/voice-waveform.patch /tmp/quoted-message.patch \
   && go mod edit -dropreplace go.mau.fi/whatsmeow -droprequire go.mau.fi/whatsmeow \
   && go get "go.mau.fi/whatsmeow@$WHATSMEOW_VERSION" && go mod tidy && go mod download
 ARG TARGETPLATFORM
