@@ -9696,7 +9696,8 @@
       "pull_opened": "풀 리퀘스트를 열었어요",
       "pull_merged": "풀 리퀘스트를 병합했어요",
       "pull_updated": "풀 리퀘스트의 브랜치를 업데이트했어요",
-      "check_rerun": "검사를 다시 실행했어요"
+      "check_rerun": "검사를 다시 실행했어요",
+      "landed": "작업을 프로젝트 폴더로 가져왔어요"
     },
     "errors": {
       "notAllowed": "이 에이전트와 함께 일하는 사람만 코드를 볼 수 있어요.",
@@ -9724,7 +9725,11 @@
       "teamRepeated": "에이전트는 팀에 한 번만 들어가고, 리더는 이미 들어 있어요.",
       "teamGone": "팀의 에이전트 하나가 더는 여기에 없어요.",
       "teamNotCallable": "리더가 {{name}}을(를) 부를 수 없어요. 에이전트 페이지에서 바꾸거나 다른 에이전트를 고르세요.",
-      "teamInvalid": "에이전트마다 하는 일과 내놓는 것을 고르세요."
+      "teamInvalid": "에이전트마다 하는 일과 내놓는 것을 고르세요.",
+      "notYourComputer": "이 컴퓨터를 연결한 사람이나 관리자만 이 컴퓨터의 폴더에서 작업해요.",
+      "notLocal": "이 프로젝트는 내 폴더에 있지 않아요.",
+      "folderNotAllowed": "{{folder}}은(는) {{computer}}에서 이 에이전트에게 허용된 폴더의 git 프로젝트가 아니에요.",
+      "folderOutdated": "내 폴더에서 작업하려면 {{computer}}에 DougBot 업데이트가 필요해요."
     },
     "home": {
       "title": "무엇을 만들까요?",
@@ -9733,6 +9738,29 @@
       "sending": "파일을 보내는 중…",
       "sendingOf": "파일 {{total}}개 중 {{at}}번째를 보내는 중…",
       "tooMany": "요청마다 파일은 {{max}}개까지예요."
+    },
+    "local": {
+      "group": "{{computer}}의 폴더",
+      "another": "컴퓨터의 폴더…",
+      "copy": "작업은 복사본에서 이루어져요. 가져오기 전까지 내 폴더는 바뀌지 않아요.",
+      "loose_other": "복사본은 마지막 커밋에서 시작해요. 커밋하지 않은 파일 {{count}}개는 빠져요.",
+      "allowTitle": "{{name}}에게 폴더 허용",
+      "allowHere": "앱의 환경설정에서 고르면 목록에 나타나요.",
+      "allowApp": "{{computer}}에서 DougBot의 환경설정 › 폴더를 열어 허용하세요. 목록에 나타나요.",
+      "allowTerminal": "{{computer}}의 터미널에서 프로젝트 경로와 함께:",
+      "allowOpen": "폴더 고르기",
+      "path": "~/projects/my-site",
+      "noGit": "{{computer}}에서 허용된 폴더에 git 프로젝트가 없어요.",
+      "outdated": "내 폴더에서 작업하려면 {{computer}}에 DougBot 업데이트가 필요해요.",
+      "pick": "시작하려면 폴더나 다른 프로젝트를 고르세요.",
+      "land": "내 폴더로 가져오기",
+      "landText": "프로젝트 폴더의 {{branch}}에 들어가요.",
+      "landed": "내 폴더의 {{branch}}에 들어왔어요.",
+      "conflict": "내 폴더의 {{branch}}와(과) 충돌해요: {{files}}",
+      "resolveAsk": "이 브랜치가 프로젝트 폴더의 {{branch}}와(과) 충돌해요. 복사본에서 {{branch}}을(를) 이 브랜치에 병합하고 충돌을 해결한 뒤 커밋하세요.",
+      "localChanges": "그곳에서 커밋하지 않고 바꾼 파일이 있어요: {{files}}. 커밋하거나 되돌리고 다시 시도하세요.",
+      "inProgress": "폴더에서 병합이나 리베이스가 진행 중이에요. 마치고 다시 시도하세요.",
+      "noBranch": "폴더가 어떤 브랜치에도 있지 않아요. 브랜치로 바꾸고 다시 시도하세요."
     },
     "team": {
       "title": "팀",

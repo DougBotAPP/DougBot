@@ -30,6 +30,13 @@ export {
   getDevDiff,
 } from "./folder";
 export { DevGitHubError, type DevGitHubMiss } from "./github";
+export {
+  type DevLocalProjects,
+  type DevLocalState,
+  devLocalProject,
+  landDevBranch,
+  listDevProjects,
+} from "./local";
 export { devProject } from "./project";
 export {
   type DevCheck,

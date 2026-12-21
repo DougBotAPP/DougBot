@@ -5,6 +5,7 @@ import { fedByRoutine, runAuthorityById, UUID } from "./authority";
 import { BROWSER_SCOPE, DESKTOP_SCOPE } from "./browser/types";
 import { machineRule, mayUseDevice } from "./devices";
 import type { MachineCaller } from "./machine-hub";
+import { holdingFolders } from "./mission-folder";
 import { personBehindCall } from "./requester";
 import { isRightHand, isRightHandId, RIGHT_HAND, soleReader } from "./right-hand";
 import { SANDBOX_SCOPE } from "./sandbox-scope";
@@ -410,7 +411,7 @@ export async function screenPersonOf(
 }
 
 export type ScopeContext = Pick<ToolContext, "orgId" | "agentId"> &
-  Partial<Pick<ToolContext, "channelId" | "runId" | "triggerMessageId">> & { db: Database };
+  Partial<Pick<ToolContext, "channelId" | "runId" | "triggerMessageId" | "threadRootId">> & { db: Database };
 
 /**
  * The computer an agent's tools act on: its own, or for the right hand, which is on none (ADR 0137 §1), the
@@ -437,7 +438,12 @@ export async function machineScope(
 ): Promise<AgentScope> {
   const agent = await getAgentCached(ctx.db, ctx.orgId, ctx.agentId);
   if (!isRightHand(agent)) {
-    return { id: ctx.agentId, handle: agent?.handle ?? "agent", ...(agent?.name ? { name: agent.name } : {}) };
+    return {
+      id: ctx.agentId,
+      handle: agent?.handle ?? "agent",
+      ...(agent?.name ? { name: agent.name } : {}),
+      ...(await holdingFolders(ctx.db, ctx)),
+    };
   }
   const status = await hub.status(machineId);
   const connected = status?.kind === "connected";

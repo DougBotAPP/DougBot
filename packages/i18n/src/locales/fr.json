@@ -10484,7 +10484,8 @@
       "pull_opened": "A ouvert une pull request",
       "pull_merged": "A mergé une pull request",
       "pull_updated": "A mis à jour la branch d'une pull request",
-      "check_rerun": "A relancé un check"
+      "check_rerun": "A relancé un check",
+      "landed": "A intégré le travail dans le dossier du projet"
     },
     "errors": {
       "notAllowed": "Seules les personnes qui travaillent avec cet agent voient son code.",
@@ -10512,7 +10513,11 @@
       "teamRepeated": "Chaque agent rejoint l'équipe une seule fois, et qui dirige en fait déjà partie.",
       "teamGone": "Un agent de l'équipe n'est plus là.",
       "teamNotCallable": "Qui dirige ne peut pas appeler {{name}}. Changez-le sur sa page ou choisissez un autre agent.",
-      "teamInvalid": "Choisissez ce que chaque agent fait et rend."
+      "teamInvalid": "Choisissez ce que chaque agent fait et rend.",
+      "notYourComputer": "Seule la personne qui a connecté cet ordinateur, ou un administrateur, travaille dans ses dossiers.",
+      "notLocal": "Ce projet n'est pas dans l'un de vos dossiers.",
+      "folderNotAllowed": "{{folder}} n'est pas un projet git dans un dossier autorisé pour cet agent sur {{computer}}.",
+      "folderOutdated": "{{computer}} doit mettre à jour DougBot pour travailler dans l'un de vos dossiers."
     },
     "home": {
       "title": "Que construisons-nous ?",
@@ -10521,6 +10526,31 @@
       "sending": "Envoi des fichiers…",
       "sendingOf": "Envoi du fichier {{at}} sur {{total}}…",
       "tooMany": "Jusqu'à {{max}} fichiers par demande."
+    },
+    "local": {
+      "group": "Dossiers sur {{computer}}",
+      "another": "Un dossier de l'ordinateur…",
+      "copy": "Le travail se fait dans une copie. Votre dossier ne change que lorsque vous l'y intégrez.",
+      "loose_one": "La copie part du dernier commit. {{count}} fichier sans commit reste de côté.",
+      "loose_many": "La copie part du dernier commit. {{count}} de fichiers sans commit restent de côté.",
+      "loose_other": "La copie part du dernier commit. {{count}} fichiers sans commit restent de côté.",
+      "allowTitle": "Autorisez le dossier pour {{name}}",
+      "allowHere": "Choisissez-le dans les Préférences de l'app et il apparaît dans la liste.",
+      "allowApp": "Sur {{computer}}, ouvrez DougBot dans Préférences › Dossiers et autorisez-le. Il apparaît dans la liste.",
+      "allowTerminal": "Dans le terminal de {{computer}}, avec le chemin du projet :",
+      "allowOpen": "Choisir le dossier",
+      "path": "~/projets/site",
+      "noGit": "Les dossiers autorisés sur {{computer}} ne contiennent aucun projet avec git.",
+      "outdated": "{{computer}} doit mettre à jour DougBot pour travailler dans l'un de vos dossiers.",
+      "pick": "Choisissez un dossier, ou un autre projet, pour commencer.",
+      "land": "Intégrer dans mon dossier",
+      "landText": "Le travail arrive dans {{branch}}, dans le dossier du projet.",
+      "landed": "C'est dans votre dossier, sur {{branch}}.",
+      "conflict": "En conflit avec {{branch}} dans votre dossier : {{files}}",
+      "resolveAsk": "Cette branche est en conflit avec {{branch}} dans le dossier du projet. Fusionne {{branch}} dans cette branche ici, dans ta copie, résous les conflits et fais un commit.",
+      "localChanges": "Vous y avez modifié ces fichiers sans commit : {{files}}. Faites un commit ou annulez les changements, puis réessayez.",
+      "inProgress": "Votre dossier est au milieu d'un merge ou d'un rebase. Terminez-le et réessayez.",
+      "noBranch": "Votre dossier n'est sur aucune branche. Passez sur l'une d'elles et réessayez."
     },
     "team": {
       "title": "Équipe",

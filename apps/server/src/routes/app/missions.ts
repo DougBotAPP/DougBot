@@ -12,6 +12,7 @@ import {
   decideJoinRequest,
   decideReview,
   decideSuggestion,
+  devLocalProject,
   devProject,
   eligibleMissionAgents,
   getMission,
@@ -34,6 +35,7 @@ import {
   machineTaskView,
   missionSummary,
   opineDecision,
+  outsideOwnFolder,
   pauseMission,
   removeCommandRule,
   removeParticipant,
@@ -494,7 +496,8 @@ export function missionRoutes(deps: AppDeps) {
             channelId: z.uuid().optional().openapi({ description: "Where it starts (a new thread there)." }),
             threadId: z.uuid().optional().openapi({ description: "Or the thread that becomes its home." }),
             folder: z.string().max(300).optional().openapi({
-              description: "The repository on the computer, relative to the agent's folder.",
+              description:
+                "The repository on the computer: relative to the agent's folder, or in full in a folder allowed for it.",
             }),
             repo: z.string().max(200).optional().openapi({
               description: "Its GitHub repository (`owner/name`): downloaded or updated on the computer first.",
@@ -530,7 +533,9 @@ export function missionRoutes(deps: AppDeps) {
         repoDir: folder,
         ...(repo
           ? { project: () => devProject(devDeps(deps), userId, orgId, { agentId: input.agentId, repo, giveAccess }) }
-          : {}),
+          : folder && outsideOwnFolder(folder, input.agentId)
+            ? { project: () => devLocalProject(devDeps(deps), userId, orgId, { agentId: input.agentId, folder }) }
+            : {}),
       });
       return c.json(after(mission), 201);
     },

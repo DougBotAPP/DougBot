@@ -72,6 +72,12 @@ test("the turn's config: each profile's rules allow or deny, never ask; the chat
   for (const rules of [work.permission, plan, OPENCODE_CHAT_PERMISSION]) {
     expect(Object.values(rules).every((v) => v === "allow" || v === "deny")).toBe(true);
   }
+  // Its shell has no sandbox: a mission's held folder (doug-0220) is denied by its words, after the shell's own allow.
+  const held = JSON.parse(opencodeConfig({ profile: "work", held: ["/home/ana/loja"] })).permission;
+  expect(Object.entries(held.bash)).toEqual([
+    ["*", "allow"],
+    ["*/home/ana/loja*", "deny"],
+  ]);
   const chat = JSON.parse(opencodeConfig({ profile: "work", chat: true, model: "opencode/glm-5.3" }));
   expect(chat.permission).toEqual({ "*": "deny", [`${BRIDGE}*`]: "allow" });
   expect(chat).toMatchObject({ model: "opencode/glm-5.3", small_model: "opencode/glm-5.3" });

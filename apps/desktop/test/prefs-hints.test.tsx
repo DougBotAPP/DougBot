@@ -272,6 +272,12 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
               "Optional. Off by default so it does not interfere with keyboards that use right Option for symbols like ?.",
             line: null,
           },
+          {
+            title: "The doug command in the terminal",
+            hint: "Ask for code changes, see what changed and open the pull request from the terminal.",
+            switch: "Ask for code changes, see what changed and open the pull request from the terminal.",
+            line: null,
+          },
           { title: "Show in the menu bar", hint: null, switch: null, line: null },
           {
             title: "Keep this Mac available in the background",
@@ -305,6 +311,50 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
         expect(el.textContent).not.toContain("Each one has its own folders and tasks");
       },
     ));
+
+  test("General: turning the doug command on says the next step, and one already there is named and left alone", async () => {
+    const title = "The doug command in the terminal";
+    const press = (el: HTMLElement) => act(async () => el.querySelector<HTMLElement>("#doug-command")?.click());
+    await pane(
+      "selfhost",
+      <General />,
+      (el) => row(el, title),
+      async (el) => {
+        await press(el);
+        await until(() => row(el, title)?.line === "Ready. In a new terminal, run doug login.");
+        await press(el);
+        await until(() => row(el, title)?.line === null);
+      },
+    );
+    await pane(
+      "selfhost",
+      <General />,
+      (el) => row(el, title),
+      async (el) => {
+        await press(el);
+        const line = "This computer already has another doug command, at /opt/tools/bin/doug.";
+        await until(() => row(el, title)?.line === line);
+        expect(el.querySelector("#doug-command")?.getAttribute("aria-checked")).toBe("false");
+      },
+      {
+        host: (host) => {
+          host.setDougCommand = async () => ({ path: null, foreign: "/opt/tools/bin/doug" });
+        },
+      },
+    );
+    // A build that doesn't carry it says nothing of it.
+    await pane(
+      "selfhost",
+      <General />,
+      (el) => row(el, "Show the agents in the notch"),
+      (el) => expect(row(el, title)).toBeFalsy(),
+      {
+        host: (host) => {
+          host.dougCommand = async () => null;
+        },
+      },
+    );
+  });
 
   test("General: a screen without a notch has where the island goes, in the menu bar until chosen; with a notch it doesn't ask", async () => {
     const title = "Position on the screen";

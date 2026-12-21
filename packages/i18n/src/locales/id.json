@@ -9777,7 +9777,8 @@
       "pull_opened": "Membuka pull request",
       "pull_merged": "Me-merge pull request",
       "pull_updated": "Memperbarui branch pull request",
-      "check_rerun": "Menjalankan ulang sebuah check"
+      "check_rerun": "Menjalankan ulang sebuah check",
+      "landed": "Memasukkan hasil kerja ke folder proyek"
     },
     "errors": {
       "notAllowed": "Hanya yang bekerja dengan agen ini yang melihat kodenya.",
@@ -9805,7 +9806,11 @@
       "teamRepeated": "Tiap agen masuk tim satu kali, dan yang memimpin sudah ada di dalamnya.",
       "teamGone": "Satu agen di tim sudah tidak ada di sini.",
       "teamNotCallable": "Yang memimpin tidak boleh memanggil {{name}}. Ubah di halamannya atau pilih agen lain.",
-      "teamInvalid": "Pilih tugas dan hasil tiap agen."
+      "teamInvalid": "Pilih tugas dan hasil tiap agen.",
+      "notYourComputer": "Hanya yang menghubungkan komputer ini, atau administrator, yang bekerja di foldernya.",
+      "notLocal": "Proyek ini tidak ada di foldermu.",
+      "folderNotAllowed": "{{folder}} bukan proyek git di folder yang diizinkan untuk agen ini di {{computer}}.",
+      "folderOutdated": "{{computer}} perlu pembaruan DougBot untuk bekerja di foldermu."
     },
     "home": {
       "title": "Apa yang kita buat?",
@@ -9814,6 +9819,29 @@
       "sending": "Mengirim file…",
       "sendingOf": "Mengirim file {{at}} dari {{total}}…",
       "tooMany": "Hingga {{max}} file per permintaan."
+    },
+    "local": {
+      "group": "Folder di {{computer}}",
+      "another": "Folder di komputer…",
+      "copy": "Pekerjaan dilakukan di salinan. Foldermu baru berubah saat kamu memasukkannya.",
+      "loose_other": "Salinan dimulai dari commit terakhir. {{count}} file tanpa commit tidak ikut.",
+      "allowTitle": "Izinkan folder untuk {{name}}",
+      "allowHere": "Pilih di Preferensi aplikasi, lalu folder muncul di daftar.",
+      "allowApp": "Di {{computer}}, buka DougBot di Preferensi › Folder dan izinkan. Folder muncul di daftar.",
+      "allowTerminal": "Di terminal {{computer}}, dengan path proyeknya:",
+      "allowOpen": "Pilih folder",
+      "path": "~/proyek/situs",
+      "noGit": "Folder yang diizinkan di {{computer}} tidak punya proyek dengan git.",
+      "outdated": "{{computer}} perlu pembaruan DougBot untuk bekerja di foldermu.",
+      "pick": "Pilih folder, atau proyek lain, untuk mulai.",
+      "land": "Masukkan ke folderku",
+      "landText": "Masuk ke {{branch}}, di folder proyek.",
+      "landed": "Sudah ada di foldermu, di {{branch}}.",
+      "conflict": "Konflik dengan {{branch}} di foldermu: {{files}}",
+      "resolveAsk": "Branch ini konflik dengan {{branch}} di folder proyek. Gabungkan {{branch}} ke branch ini di salinanmu, selesaikan konfliknya, lalu commit.",
+      "localChanges": "Kamu mengubah file ini di sana tanpa commit: {{files}}. Commit atau batalkan, lalu coba lagi.",
+      "inProgress": "Foldermu sedang di tengah merge atau rebase. Selesaikan dan coba lagi.",
+      "noBranch": "Foldermu tidak berada di branch mana pun. Pindah ke salah satu dan coba lagi."
     },
     "team": {
       "title": "Tim",

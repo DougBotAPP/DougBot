@@ -19,6 +19,7 @@
       },
       "devDependencies": {
         "@dougbot/adapters": "workspace:*",
+        "@dougbot/cli": "workspace:*",
         "@dougbot/client": "workspace:*",
         "@dougbot/i18n": "workspace:*",
         "@dougbot/ui": "workspace:*",
@@ -253,6 +254,13 @@
         "@electric-sql/pglite": "0.5.8",
         "@types/mailparser": "^3.9.0",
         "@types/nodemailer": "^8.0.2",
+      },
+    },
+    "packages/cli": {
+      "name": "@dougbot/cli",
+      "version": "0.1.0",
+      "dependencies": {
+        "@dougbot/setup": "workspace:*",
       },
     },
     "packages/client": {
@@ -627,6 +635,8 @@
     "@config-plugins/react-native-webrtc": ["@config-plugins/react-native-webrtc@15.0.2", "", { "peerDependencies": { "expo": ">=56" } }, "sha512-sH4T7Z4P2RowV91k9CEwEr0unn+396NBexxCNZwRXuJXwguDU1qZWpE6fcwN0730B8uiS83F7+CLTyhpC7qRHQ=="],
 
     "@dougbot/adapters": ["@dougbot/adapters@workspace:packages/adapters"],
+
+    "@dougbot/cli": ["@dougbot/cli@workspace:packages/cli"],
 
     "@dougbot/client": ["@dougbot/client@workspace:packages/client"],
 

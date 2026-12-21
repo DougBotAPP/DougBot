@@ -69,6 +69,19 @@ export function agentFolders(access: RunnerAccess | null | undefined, agentId: s
   return access.folders.filter((f) => grantedTo(f, agentId)).map((f) => f.path);
 }
 
+/**
+ * Whether a folder written in full is in one of these (`agentFolders`), as the server reads it: the runner checks the
+ * real path again before anything opens there. Windows and the Mac take any case.
+ */
+export function insideFolders(folders: readonly string[], path: string, os?: string | null) {
+  const plain = (p: string) => {
+    const slashed = p.replace(/\\/g, "/").replace(/\/+$/, "");
+    return os === "linux" ? slashed : slashed.toLowerCase();
+  };
+  const at = plain(path);
+  return folders.some((f) => at === plain(f) || at.startsWith(`${plain(f)}/`));
+}
+
 const toolRequestKey = (machineId: string, tool: string) => `device-tool:${machineId}:${tool}`;
 /** One inbox row per computer and program for its owner (`device.cli_request`, `askMachineCliInstall`). */
 export const cliRequestKey = (machineId: string, tool: string) => `device-cli:${machineId}:${tool}`;
@@ -388,6 +401,10 @@ export function pathInOwnFolder(path: string, agentId: string) {
   const last = at.lastIndexOf(true);
   return last < 0 ? path : parts.slice(last + 1).join("/");
 }
+
+/** A folder outside the agent's own, written in full (`/workspace/…` is the agent's under another name). */
+export const outsideOwnFolder = (path: string, agentId: string) =>
+  isAbsoluteMachinePath(pathInOwnFolder(path, agentId)) && !/^\/workspace(\/|$)/.test(path);
 
 /**
  * A path written in full, for the runner to check against the agent's folder, allowed folders and home; null for any

@@ -54,7 +54,7 @@ export const MISSION_FINDINGS_SCHEMA = {
       kind: {
         enum: ["read", "data", "decision"],
         description:
-          "read: code or files you read; data: numbers from analytics, logs, errors; decision: the one open question that is the person's",
+          "read: code or files you read; data: numbers from analytics, logs, errors; decision: the one open question that is the person's, written as a question (none when nothing is open)",
       },
       text: { type: "string", minLength: 1, maxLength: MISSION_LIMITS.findingText },
       refs: {

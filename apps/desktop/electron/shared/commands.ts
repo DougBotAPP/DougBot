@@ -150,6 +150,8 @@ export const WINDOW_COMMANDS: Readonly<Record<WindowLabel, readonly string[]>> =
     "compat_set",
     "notch_set",
     "notch_info",
+    "doug_command_get",
+    "doug_command_set",
     "autostart_get",
     "autostart_set",
     "background_service_get",

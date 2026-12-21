@@ -2,14 +2,16 @@ import {
   type DevChanges,
   type DevCheck,
   type DevFile,
+  type DevLand,
   type DevMergeMethod,
   type DevPull,
   type DevPullRequest,
   type Mission,
   useDevActions,
   useDevCheckLog,
+  useDevProjects,
 } from "@dougbot/client";
-import { askedChanges, checksInOrder, type DevStep, devStep, splitPath } from "@dougbot/client/dev";
+import { askedChanges, checksInOrder, type DevStep, devLanding, devStep, splitPath } from "@dougbot/client/dev";
 import { errorText } from "@dougbot/client/lib/errors";
 import { timeAgo } from "@dougbot/client/lib/format";
 import {
@@ -579,8 +581,12 @@ function Foot({
   const said = stuck
     ? t("devArea.noPush", { name: agent })
     : footWords((key, options) => t(key as "devArea.writing", options) as string, step, { agent, base });
+  // The project is the person's own folder: with no GitHub, bringing the work into it is the one thing to do.
+  const landing = devLanding(m, folder);
+  const alone = landing !== null && gh?.state !== "ready";
   let action: ReactNode = null;
-  if (step.kind === "busy") {
+  if (alone) action = null;
+  else if (step.kind === "busy") {
     action = m.canAct && (
       <Button block icon="stop" loading={mission.pending} onClick={() => mission.act("stop")}>
         {t("devArea.stop")}
@@ -703,6 +709,16 @@ function Foot({
   } else if (step.kind === "blocked" || step.kind === "draft" || step.kind === "merge" || step.kind === "behind") {
     action = onGitHub;
   }
+  if (landing) {
+    return (
+      <footer className="dev-pull__foot">
+        {miss}
+        {!alone && said && <FootSaid step={step}>{said}</FootSaid>}
+        {action}
+        <Landing mission={m} agent={agent} landing={landing} primary={alone} onTell={onTell} />
+      </footer>
+    );
+  }
   if (!miss && !said && !action) {
     if (gh?.state !== "no_repo") return null;
     return (
@@ -716,18 +732,112 @@ function Foot({
   return (
     <footer className="dev-pull__foot">
       {miss}
-      {said && (
-        <p
-          className={cx("dev-pull__said ac-iconline", (step.kind === "failed" || step.kind === "conflict") && "is-bad")}
-        >
-          {(step.kind === "checking" || step.kind === "busy") && <Spinner size={14} />}
-          {(step.kind === "failed" || step.kind === "conflict") && <Icon name="alert" size={14} />}
-          {step.kind === "merged" && <Icon name="check" size={14} />}
-          {said}
-        </p>
-      )}
+      {said && <FootSaid step={step}>{said}</FootSaid>}
       {action}
     </footer>
+  );
+}
+
+function FootSaid({ step, children }: { step: DevStep; children: ReactNode }) {
+  const bad = step.kind === "failed" || step.kind === "conflict";
+  return (
+    <p className={cx("dev-pull__said ac-iconline", bad && "is-bad")}>
+      {(step.kind === "checking" || step.kind === "busy") && <Spinner size={14} />}
+      {bad && <Icon name="alert" size={14} />}
+      {step.kind === "merged" && <Icon name="check" size={14} />}
+      {children}
+    </p>
+  );
+}
+
+/**
+ * The work into the person's own folder (docs/adr/doug-0220-local-folder-and-cli.md): what is in the way of it stays said
+ * here, the folder as it was, until it is tried again.
+ */
+function Landing({
+  mission: m,
+  agent,
+  landing,
+  primary,
+  onTell,
+}: {
+  mission: Mission;
+  agent: string;
+  landing: { kind: "land" | "landed"; branch: string };
+  primary: boolean;
+  onTell: (body: string) => Promise<boolean>;
+}) {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const toast = useToast();
+  const { land } = useDevActions(org.id, m.id);
+  // Only who connected the computer, or an admin, changes its folders: for anyone else there is no button.
+  const mine = useDevProjects(org.id, m.agentId, m.repoDir).data?.state;
+  const [held, setHeld] = useState<DevLand | null>(null);
+  const [telling, setTelling] = useState(false);
+  if (landing.kind === "landed") {
+    return (
+      <p className="dev-pull__said ac-iconline">
+        <Icon name="check" size={14} />
+        {t("devArea.local.landed", { branch: landing.branch })}
+      </p>
+    );
+  }
+  if (!m.canAct || !mine || mine === "not_yours") return null;
+  const files = held ? held.files.slice(0, 3).join(", ") + (held.files.length > 3 ? "…" : "") : "";
+  const why =
+    held?.state === "conflict"
+      ? t("devArea.local.conflict", { branch: held.branch, files })
+      : held?.state === "local_changes"
+        ? t("devArea.local.localChanges", { files })
+        : held?.state === "in_progress"
+          ? t("devArea.local.inProgress")
+          : held?.state === "no_branch"
+            ? t("devArea.local.noBranch")
+            : null;
+  return (
+    <>
+      {why ? (
+        <p className="dev-pull__said ac-iconline is-bad" role="alert">
+          <Icon name="alert" size={14} />
+          {why}
+        </p>
+      ) : (
+        primary &&
+        landing.branch && <p className="dev-pull__said">{t("devArea.local.landText", { branch: landing.branch })}</p>
+      )}
+      {held?.state === "conflict" && (
+        <Button
+          block
+          variant="primary"
+          loading={telling}
+          onClick={async () => {
+            setTelling(true);
+            if (await onTell(t("devArea.local.resolveAsk", { branch: held.branch }))) setHeld(null);
+            setTelling(false);
+          }}
+        >
+          {t("devArea.resolve", { name: agent })}
+        </Button>
+      )}
+      <Button
+        block
+        variant={primary && held?.state !== "conflict" ? "primary" : "default"}
+        icon="folder"
+        loading={land.isPending}
+        onClick={() =>
+          land.mutate(undefined, {
+            onSuccess: ({ land: got }) => {
+              // Landed is said by the line that takes this button's place.
+              setHeld(got.state === "landed" || got.state === "already" ? null : got);
+            },
+            onError: (e) => toast.show(errorText(t, e), "error"),
+          })
+        }
+      >
+        {t("devArea.local.land")}
+      </Button>
+    </>
   );
 }
 

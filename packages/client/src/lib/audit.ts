@@ -188,6 +188,7 @@ const DEV_ACTIONS = [
   "discarded",
   "committed",
   "pushed",
+  "landed",
   "pull_opened",
   "pull_merged",
   "pull_updated",

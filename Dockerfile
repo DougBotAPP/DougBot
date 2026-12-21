@@ -17,8 +17,10 @@ RUN rm -rf .source-offer \
  && cp apps/web/dist/runner/agentes-runner.mjs apps/web/dist/runner/dougbot-runner.mjs
 # The runner under both its names (apps/server/runner/names.ts): a computer's update fetches the one it runs as.
 # DougBot: the setup the installer runs, served at /install/setup.js so it matches this image
-# (docs/adr/doug-0044-dougbot-official-repo.md).
-RUN bun build packages/setup/src/index.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/install/setup.js
+# (docs/adr/doug-0044-dougbot-official-repo.md), and the `doug` command, at /install/doug.js
+# (docs/adr/doug-0220-local-folder-and-cli.md).
+RUN bun build packages/setup/src/index.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/install/setup.js \
+ && bun build packages/cli/src/index.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/install/doug.js
 # The Doug team's texts, when the build context has them (`.doug-texts/texts.json`, never in git:
 # docs/adr/doug-0063-protected-house-material.md, addendum 2026-12-03): taken out of the code tree into /doug-texts.
 # Only the bundle the cleaning made goes in. Without a file, or with a broken, incomplete or original one, the image
