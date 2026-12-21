@@ -973,3 +973,51 @@ test("the excerpt keeps the whole measurement within 288 UTF-16 units including 
       expect(page).toContain(excerpt ?? "");
     }
 });
+
+// f2f4f598dd, 7e77fd842e: the limit can be well past the opening matches, or just below a setting.
+test("a later measurement remains readable after twenty matching lines, with its original line numbers", () => {
+  const values = lines.filter(
+    (s) => /\b\d+ (?:minutes|seconds|hours|days|characters|GB|MB)\b/.test(s) && s.length < 150,
+  );
+  expect(values.length).toBeGreaterThan(15);
+  for (const value of values) {
+    const find = value.trim().match(/[a-zA-Z]{4,}/)?.[0];
+    if (!find) throw Error(value);
+    const earlier = lines.find((s) => s.includes(find) && s !== value && !/\d/.test(s) && s.length < 120);
+    if (!earlier) continue;
+    for (const n of [20, 32, 90, 119]) {
+      const prefix = [...Array<string>(n).fill(earlier), ...Array<string>(8).fill("")];
+      const text = [...prefix, value].join("\n");
+      const page = { url: url.href, text, headings: [], pick: { find }, budget: 20000 };
+      const part = pagePart(page);
+      expect(part.text).toContain(`\n${prefix.length + 1}: ${value}`);
+      expect(part.text).toContain("first 20 below");
+      expect(pagePreview(part.text)).toContain(value.trim().replace(/\s+/g, " "));
+      expect(pagePart(page, page)).toEqual(part);
+      for (const budget of [256, 2000, 4096, 8000]) {
+        const small = pagePart({ ...page, budget });
+        expect(small.text.length).toBeLessThanOrEqual(budget);
+      }
+    }
+  }
+});
+
+test("a setting on its own line keeps its indented default, with no text from an unrelated setting", () => {
+  const names = new Set(guide.match(/\b[A-Z]+_[A-Z_]{6,}\b/g));
+  expect(names.size).toBeGreaterThan(20);
+  for (const find of [...names].slice(0, 24)) {
+    const description = lines.filter((s) => s.length > 35 && s.length < 110 && !s.includes(find)).slice(0, 4);
+    for (const n of [0, 1, 2]) {
+      const rows = [
+        find,
+        ...description.map((s) => `    ${s}`),
+        ...Array<string>(n).fill(""),
+        "    Default: 30 seconds",
+      ];
+      const page = { url: url.href, headings: [], pick: { find }, budget: 20000 };
+      const read = (body: string[]) => pagePart({ ...page, text: body.join("\n") }).text;
+      expect(read(rows)).toContain(`${rows.length}:     Default: 30 seconds`);
+      expect(read([...rows.slice(0, 5), "Next", "    Default: 30 seconds"])).not.toContain("Default: 30 seconds");
+    }
+  }
+});

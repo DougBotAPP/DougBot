@@ -497,6 +497,21 @@ function excerptsFor(
       while ((o.headings[next]?.line ?? Infinity) <= i + 1) next++;
       const heading = o.headings[next - 1];
       let to = Math.min(total - 1, i + 4);
+      // Reference manuals often set a name on its own line, then indent the
+      // description and the default underneath. Stop at the next peer.
+      const line = lines[i] ?? "";
+      if (expand && line.length <= 120 && fold(line) === phrase) {
+        const indent = line.search(/\S/);
+        for (let j = i + 1; j <= i + 8 && j < total; j++) {
+          const row = lines[j] ?? "";
+          if (!row.trim()) continue;
+          if (row.search(/\S/) <= indent) break;
+          if (j > to && /^\s*(?:default|padrão|valor padrão)\s*:/i.test(row)) {
+            to = j;
+            expanded = true;
+          }
+        }
+      }
       if (expand && heading) {
         // A code example often names a setting and the last paragraph of the section explains its limits.
         const end = (o.headings[next]?.line ?? total + 1) - 2;
@@ -524,10 +539,10 @@ function excerptsFor(
       lastLine = to;
       shown++;
     }
-    return { blocks, shown, used, expanded };
+    return { blocks, shown, used, expanded, lastLine };
   };
   const draft = excerpts(hits.length <= FIND_HITS);
-  const { blocks, shown, used } =
+  const { blocks, shown, used, lastLine } =
     draft.expanded && (draft.shown < hits.length || draft.used > room) ? excerpts(false) : draft;
   const more = count - shown;
   const header = `Page: ${o.url}\n${count} line${count === 1 ? "" : "s"} of ${total} say "${compactSpaces(o.pick.find ?? "")}"`;
@@ -543,6 +558,25 @@ function excerptsFor(
       refs += ref;
     }
     hint += `${refs})`;
+    // A common term can have pages of introductory mentions before its limit.
+    // Spend only spare space after the original windows and their navigation.
+    const note = " (also showing later matches with numbers)";
+    let spare = Math.min(room - used, o.budget - header.length - hint.length - note.length - used - 1);
+    let last = lastLine;
+    for (const i of hits.slice(shown)) {
+      if (spare < 32) break;
+      if (i <= last) continue;
+      const from = Math.max(i - 1, last + 1);
+      const rows = lines.slice(from, i + 3);
+      if (rows.some((s) => s.length > 200)) continue;
+      if (!/(?<![\w.,])\d+(?:[.,]\d+)? +\p{L}{2}/u.test(`${lines[i]} ${lines[i + 1] ?? ""}`)) continue;
+      const block = rows.flatMap((s, j) => (s.trim() ? [`${from + j + 1}: ${s}`] : [])).join("\n");
+      if (block.length + 2 > spare) continue;
+      blocks.push(block);
+      spare -= block.length + 2;
+      last = i + 2;
+    }
+    if (last > lastLine) hint += note;
   }
   return {
     complete: !more && used <= room,
