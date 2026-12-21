@@ -1156,3 +1156,52 @@ test("a large plain read can spend its remaining budget on complete measurements
     for (const [i, row] of rows.entries()) expect(selected).toContain(`\n${offset + i + 1}: ${row}`);
   }
 });
+
+// b3d5c4e7c4, dc8290bcd0, 7e77fd842e: manuals can put the limit below a long contents list.
+// The map and media must survive the selection without becoming a source for quotations.
+test("complete measurements in a manual keep navigation separate from the numbered evidence", () => {
+  const page = "https://github.com/DougBotAPP/dougbot/blob/main/SELF_HOSTING.md";
+  const opening = lines.filter((s) => !/\d/.test(s) && s.length > 35 && s.length < 150);
+  const title = "Reference for service configuration and operating limits";
+  const intro = opening.slice(0, 100);
+  const paragraph = opening.slice(0, 10).join(" ");
+  expect(paragraph.length).toBeGreaterThan(400);
+  const media = "\n\nMedia found on page:\n- https://example.org/image.png";
+  for (const [en, pt] of [
+    ["seconds", "segundos"],
+    ["bytes", "bytes"],
+    ["digits", "dígitos"],
+    ["bits", "bits"],
+    ["octets", "octetos"],
+  ] as const) {
+    for (const ask of [
+      `Cite o trecho literal com o limite em ${pt}.`,
+      `Give the exact quote with the value in ${en}.`,
+    ]) {
+      const measure = pageMeasurement(`Read ${page}. ${ask}`)?.(page);
+      expect(measure).toBeDefined();
+      for (const extra of [media, ""])
+        for (const gap of [" ", "\n", "\r\n "]) {
+          const line = `${paragraph} 125 ${en} or less and at least 64${gap}${en}.`;
+          const text = [`# ${title}`, ...intro, "## Limits", line].join("\n");
+          const opts = { url: page, text, headings: pageHeadings(text), extra, budget: 4096 };
+          const shown = longPageText({ ...opts, measure });
+          const expected = `125 ${en} or less and at least 64 ${en}.`;
+          expect(shown.length).toBeLessThanOrEqual(opts.budget);
+          expect(shown).toContain("selected excerpts");
+          expect(shown).toContain(`\n\nMap of the page (line: heading):\n1: ${title}`);
+          expect(shown.endsWith(extra)).toBe(true);
+          expect(pagePreview(shown)).toContain(expected);
+          expect(pagePreview(shown)).not.toContain(title);
+          expect(pagePreview(shown)).not.toContain("image.png");
+          expect(missingPageQuote(ask, `“${title}”`, reading(shown, { url: page }))).toBe(true);
+          expect(missingPageQuote(ask, `“${expected}”`, reading(shown, { url: page }))).toBe(false);
+          for (const budget of [256, 400, paragraph.length]) {
+            const small = { ...opts, budget };
+            expect(longPageText({ ...small, measure })).toBe(longPageText(small));
+          }
+        }
+    }
+  }
+  expect(pageMeasurement(`Read ${page}. Cite o máximo em dígitos e caracteres.`)).toBeUndefined();
+});

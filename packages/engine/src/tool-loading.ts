@@ -117,7 +117,7 @@ export function directPageLookup(message: string, tools: readonly ToolDefinition
   const request = words.replace(/\b(?:nao |do not |don't )(\w+)\b/g, (whole, verb) => (asksForWork(verb) ? "" : whole));
   return (
     /[?？](?:$|\s)/.test(words) &&
-    !mentionsLocalTools(words) &&
+    !mentionsLocalTools(words.replace(/\b(?:configuravel|configuraveis|configurable)\b/g, " ")) &&
     !/[@`$]|\b(?:chat|conversa|wiki|issues?|tarefas?|portal|gestao|cards?|quadros? (?:de projetos|do cliente|de tarefas)|boards?|cronograma|email|mail|calendario|calendar|agenda|drive|monitor|monitore|avise|notify|login|sign in|reuniao|reunioes|meetings?|calls?|chamadas?|transcri(?:cao|coes)|transcripts?|marcas?|brands?|planilhas?|spreadsheets?|slides?|artefatos?|artifacts?)\b/.test(
       words,
     ) &&

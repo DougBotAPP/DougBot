@@ -689,3 +689,29 @@ test("4ed2c214ea: X alone selects the app, while formulas, dimensions and other 
     expect(queryNames(query)("X")).toBe(false);
   }
 });
+
+// 587cc16f32: asking for a configurable limit in public documentation isn't a request to configure a machine.
+test("a configurable value in a manual leaves local configuration and mixed tasks on the regular path", async () => {
+  const web = await createWebToolSource().tools({} as ToolContext);
+  for (const prefix of ["Leia", "Check", "Use web_fetch para consultar"]) {
+    for (const q of [
+      "Qual o mínimo configurável em dígitos?",
+      "Quais os limites configuráveis?",
+      "What is the configurable limit in digits?",
+    ]) {
+      const body = `${prefix} https://docs.python.org/3/library/stdtypes.html — ${q}`;
+      expect(directPageLookup(body, web)).toBe(true);
+      for (const local of [
+        "Compare com a configuração.",
+        "Check the config.",
+        "Check my configuration.",
+        "Configure it.",
+        "Use o terminal.",
+        "Salve o arquivo.",
+        "Veja o configurável local.",
+      ]) {
+        expect(directPageLookup(`${body} ${local}`, web)).toBe(false);
+      }
+    }
+  }
+});

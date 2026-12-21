@@ -147,6 +147,7 @@ const UNITS = [
   "bytes",
   "bits",
   "octets|octetos",
+  "digits|dígitos|digitos",
   "characters|caracteres",
   "pixels",
   "milliseconds|milissegundos",
@@ -196,10 +197,6 @@ export function longPageText(o: {
   const address = `Page: ${o.url}\n`;
   if (address.length + body.length + extra.length <= o.budget) return address + body + extra;
   const lines = pageLines(o.text);
-  if (o.measure && !extra && !o.headings.length) {
-    const part = measuredLines(o.text, lines, o.measure, o.url, o.budget);
-    if (part) return part;
-  }
   const how =
     'Read more with web_fetch on the same url and one of: `section` (heading), `find` (words) or `lines` ("120-180").';
   const header = (k: number) =>
@@ -210,6 +207,12 @@ export function longPageText(o: {
   const mapRoom = Math.min(MAP_CHARS, Math.floor(available / 2) - title.length);
   const map = mapRoom > 100 ? mapLines(o.headings, mapRoom) : [];
   const mapBlock = map.length ? title + map.join("\n") : "";
+  // Keep the map and media intact. A partial page can have headings past its retained text.
+  if (o.measure && (map.length || (!extra && !o.headings.length)) && (o.headings.at(-1)?.line ?? 0) <= lines.length) {
+    const budget = o.budget - mapBlock.length - extra.length;
+    const part = measuredLines(o.text, lines, o.measure, o.url, budget, o.headings);
+    if (part) return part + mapBlock + extra;
+  }
   const room = Math.max(0, available - mapBlock.length);
   let k = 0;
   let used = 0;
@@ -222,7 +225,14 @@ export function longPageText(o: {
 
 // A table of contents can fill the opening. Use numbered passages only when
 // all matching lines fit without clipping and the unit is unambiguous.
-function measuredLines(text: string, lines: string[], measure: RegExp, url: string, budget: number) {
+function measuredLines(
+  text: string,
+  lines: string[],
+  measure: RegExp,
+  url: string,
+  budget: number,
+  headings: PageHeading[],
+) {
   const hits = new Map<number, number>();
   // A full read has more room than find. Still bound the number of windows before building them.
   const limit = Math.max(FIND_HITS, Math.floor(budget / HIT_LINE_CHARS));
@@ -233,7 +243,8 @@ function measuredLines(text: string, lines: string[], measure: RegExp, url: stri
     if (!match[1]) continue;
     while (start + (lines[i]?.length ?? 0) < match.index) start += (lines[i++]?.length ?? 0) + 1;
     const word = match[1].toLowerCase();
-    if ((unit && word !== unit) || (lines[i]?.length ?? 0) > HIT_LINE_CHARS) return;
+    // HTML often puts several values in a single paragraph. Keep the whole row or use the opening.
+    if ((unit && word !== unit) || (lines[i]?.length ?? 0) > (headings.length ? budget : HIT_LINE_CHARS)) return;
     // The following line is context. Never clip a wrapped unit in it.
     if (match[0].includes("\n") && (lines[i + 1]?.length ?? 0) > CONTEXT_LINE_CHARS) return;
     unit = word;
@@ -241,7 +252,7 @@ function measuredLines(text: string, lines: string[], measure: RegExp, url: stri
     if (hits.size > limit) return;
   }
   if (!hits.size) return;
-  const part = excerptsFor({ url, headings: [], pick: { find: unit }, budget, measure }, lines, hits, unit);
+  const part = excerptsFor({ url, headings, pick: { find: unit }, budget, measure }, lines, hits, unit);
   if (part.complete && part.text.length <= budget) return part.text;
 }
 
@@ -597,7 +608,7 @@ function excerptsFor(
       for (let j = Math.max(from, lastLine + 1); j <= to; j++) {
         const raw = lines[j] ?? "";
         const at = matches.get(j) ?? -1;
-        const shownLine = at >= 0 ? around(raw, at) : cutMarked(raw, CONTEXT_LINE_CHARS);
+        const shownLine = at < 0 ? cutMarked(raw, CONTEXT_LINE_CHARS) : o.measure ? raw : around(raw, at);
         if (shownLine.trim()) rows.push(`${j + 1}: ${shownLine}`);
       }
       if (!rows.length) {

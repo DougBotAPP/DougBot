@@ -80,14 +80,16 @@ export function pagePreview(text: string) {
  * A line reference, the map and an echoed search (even a successful one) aren't source text. */
 function passages(content: string): string[] {
   const text = content.replace(/^<external_data source="[^"]*">\n/, "").split("\n</external_data>", 1)[0] ?? "";
-  const body = text.replace(/^Page: [^\n]+\n/, "");
+  const body =
+    text
+      .replace(/^Page: [^\n]+\n/, "")
+      .split(/\n\n(?:Map of the page \(line: heading\):|Media found on page:|\[Cut at line )/, 1)[0] ?? "";
   if (MISS.test(body)) return [];
   const find = FIND.test(body);
   if (!find && (body !== text || !/^\d+: /.test(body))) {
     const source = body
       .replace(/^(?:Lines |Section "[^\n]*", lines )\d+-\d+ of \d+:\n/, "")
-      .replace(/^This page is long: [^\n]+\n\n/, "")
-      .split(/\n\n(?:Map of the page \(line: heading\):|Media found on page:|\[Cut at line )/, 1)[0];
+      .replace(/^This page is long: [^\n]+\n\n/, "");
     return source ? [flat(source)] : [];
   }
   const lines = body.split(/\r?\n/);
