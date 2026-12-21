@@ -891,7 +891,7 @@ test("a correction can point back to a measured passage only in the remaining do
       };
       for (const reply of [draft, `“${first}” “the draft trails off at ${q}..."`]) {
         const suggestion = check(full, reply);
-        expect(suggestion?.source, q).toBe(order.indexOf(input.url) + 1);
+        expect(suggestion?.source, q).toBe(order.indexOf(input.url ?? "") + 1);
         expect(suggestion?.text).toContain(q);
         expect(suggestion?.text.length).toBeLessThanOrEqual(288);
         expect(passage.replace(/\s+/g, " ")).toContain(suggestion?.text ?? "");
