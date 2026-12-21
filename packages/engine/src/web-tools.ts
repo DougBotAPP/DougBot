@@ -1283,6 +1283,17 @@ const pickOf = (input: Record<string, unknown>): PagePick => {
 /** How long a page read is kept for its parts, and how much this server keeps of them at once. */
 const KEPT_PAGE_MS = 15 * 60_000;
 const KEPT_PAGES_CHARS = 12_000_000;
+// Bound the keys and metadata too, even for empty or one-character responses.
+const KEPT_ADDRESSES = 4096;
+
+function retainedPage(page: KeptPage): KeptPage {
+  if (page.body.length <= KEPT_PAGE_CHARS) return page;
+  const body = cutText(page.body, KEPT_PAGE_CHARS);
+  // A cut inside a heading loses that heading. A cut just before its newline keeps it.
+  let complete = page.body[body.length] === "\n" || page.body.startsWith("\r\n", body.length) ? 1 : 0;
+  for (let i = body.indexOf("\n"); i >= 0; i = body.indexOf("\n", i + 1)) complete++;
+  return { ...page, body, headings: page.headings.filter((h) => h.line <= complete) };
+}
 
 /**
  * Pages read in this process, by workspace and address, for the parts asked next. Another server process reads the
@@ -1311,15 +1322,15 @@ export class ReadPages {
   }
 
   set(orgId: string, urls: string[], page: KeptPage) {
-    const kept = page.body.length > KEPT_PAGE_CHARS ? { ...page, body: cutText(page.body, KEPT_PAGE_CHARS) } : page;
+    const kept = retainedPage(page);
     for (const url of new Set(urls)) {
       const key = `${orgId} ${url}`;
       this.drop(key);
       this.entries.set(key, { page: kept, until: this.now() + this.ttlMs });
-      this.chars += kept.body.length;
+      this.chars += Math.max(1, kept.body.length);
     }
     for (const [key] of this.entries) {
-      if (this.chars <= this.maxChars) break;
+      if (this.chars <= this.maxChars && this.entries.size <= KEPT_ADDRESSES) break;
       this.drop(key);
     }
   }
@@ -1328,7 +1339,7 @@ export class ReadPages {
     const hit = this.entries.get(key);
     if (!hit) return;
     this.entries.delete(key);
-    this.chars -= hit.page.body.length;
+    this.chars -= Math.max(1, hit.page.body.length);
   }
 }
 
