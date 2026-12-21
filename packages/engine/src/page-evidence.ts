@@ -124,7 +124,8 @@ function measuredExcerpt(quote: string, parts: readonly string[]) {
     for (const match of part.matchAll(quantity)) {
       if (!wanted.has(match[0])) continue;
       const start = Math.max(0, match.index - 184);
-      const end = match.index + match[0].length + 44;
+      // Unicode letters may occupy two UTF-16 units. Trim the following context first.
+      const end = Math.min(start + 288, match.index + match[0].length + 44);
       const left = start ? part.indexOf(" ", start - 1) + 1 : 0;
       const right = end < part.length ? part.lastIndexOf(" ", end) : part.length;
       if (left > match.index || right < match.index + match[0].length) continue;

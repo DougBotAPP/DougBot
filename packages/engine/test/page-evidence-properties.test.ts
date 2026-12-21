@@ -952,3 +952,24 @@ test("every rare word pair in reverse order finds the same lines as a linear sca
   }
   expect(checked).toBeGreaterThan(10);
 });
+
+test("the excerpt keeps the whole measurement within 288 UTF-16 units including supplementary letters", () => {
+  const first = "https://www.gnu.org/licenses/agpl-3.0.html";
+  const second = "https://www.gnu.org/licenses/gpl-3.0.html";
+  const lead = "GNU AFFERO GENERAL PUBLIC LICENSE";
+  const request = `Give the exact quote from each source. ${first} ${second}`;
+  for (const n of [1, 12, 20])
+    for (const width of [2, 12, 23, 24]) {
+      const q = `-${"1".repeat(n)}.${"2".repeat(12)} ${"𐐀".repeat(width)}`;
+      const page = `${"a ".repeat(120)}${q} ${"b ".repeat(120)}`;
+      const calls = [
+        ...reading(lead, { url: first }, "one"),
+        ...reading(untrustedBlock("web_fetch", `Page: ${second}\n${page}`), { url: second }, "two"),
+      ];
+      const gap = pageQuoteGap(request, `“${lead}” “incorrect lead ${q}”`, calls);
+      const excerpt = typeof gap === "object" ? gap.excerpt?.text : undefined;
+      expect(excerpt).toContain(q);
+      expect(excerpt?.length).toBeLessThanOrEqual(288);
+      expect(page).toContain(excerpt ?? "");
+    }
+});
