@@ -50,8 +50,8 @@ export const budgetPercent = (spentNanoUsd: number, budgetNanoUsd: number) =>
   budgetNanoUsd <= 0 ? (spentNanoUsd > 0 ? 100 : 0) : Math.round((spentNanoUsd / budgetNanoUsd) * 1000) / 10;
 
 /** Web tools have agent usage rows for their payer's statement, outside the agent's model budget (ADR 0109). */
-export const agentModelUsage = () =>
-  sql`(${usageRecords.kind} = 'agent' and ${usageRecords.provider} <> ${WEB_USAGE_PROVIDER})`;
+export const nonWebUsage = () => sql`${usageRecords.provider} <> ${WEB_USAGE_PROVIDER}`;
+export const agentModelUsage = () => sql`(${usageRecords.kind} = 'agent' and ${nonWebUsage()})`;
 
 /**
  * This month's spend and effective budget of every active agent, in
@@ -140,13 +140,7 @@ export async function usageSummary(db: Database, actorId: string, orgId: string,
     })
     .from(usageRecords)
     .innerJoin(agents, eq(agents.id, usageRecords.agentId))
-    .where(
-      and(
-        eq(usageRecords.orgId, orgId),
-        gte(usageRecords.createdAt, since),
-        sql`${usageRecords.provider} <> ${WEB_USAGE_PROVIDER}`,
-      ),
-    )
+    .where(and(eq(usageRecords.orgId, orgId), gte(usageRecords.createdAt, since), nonWebUsage()))
     .groupBy(usageRecords.agentId, agents.handle);
   return rows.map((r) => ({
     agentId: r.agentId ?? "",

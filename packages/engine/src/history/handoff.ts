@@ -7,6 +7,7 @@ import { inChannelRun } from "../run-scope";
 import { replyThreadOf } from "../runs";
 import { redactCredentials, scrubSignIns } from "../tool-detail";
 import { neutralizeUntrusted } from "../untrusted";
+import { agentModelUsage } from "../usage";
 import {
   type ConversationScope,
   type HistoryMessageRow,
@@ -708,7 +709,7 @@ export async function classifyHandoffReason(
   if (flags.accountMove || plan.account?.standsInFor) return "account_switch";
 
   const conversation = replyThreadOf(run) ?? run.channelId;
-  const { agentRuns, usageRecords } = schema;
+  const { agentRuns } = schema;
 
   const [prevRun] = await db
     .select({
@@ -746,16 +747,7 @@ export async function classifyHandoffReason(
     return "busy_parallel";
   }
 
-  const [prevUsage] = await db
-    .select({
-      machineId: usageRecords.machineId,
-      accountId: usageRecords.brainAccountId,
-    })
-    .from(usageRecords)
-    .where(and(eq(usageRecords.orgId, run.orgId), eq(usageRecords.runId, prevRun.id)))
-    .orderBy(desc(usageRecords.createdAt))
-    .limit(1);
-
+  const prevUsage = await lastModelCall(db, run.orgId, prevRun.id);
   if (prevUsage?.machineId && plan.session?.machineId && prevUsage.machineId !== plan.session.machineId) {
     return "machine_switch";
   }
@@ -779,6 +771,18 @@ export async function classifyHandoffReason(
   if (busyOther) return "busy_parallel";
 
   return "rotation";
+}
+
+/** Web reads and other services may be billed after the model has finished. */
+async function lastModelCall(db: Executor, orgId: string, runId: string) {
+  const { usageRecords } = schema;
+  const [call] = await db
+    .select({ model: usageRecords.model, machineId: usageRecords.machineId, accountId: usageRecords.brainAccountId })
+    .from(usageRecords)
+    .where(and(eq(usageRecords.orgId, orgId), eq(usageRecords.runId, runId), agentModelUsage()))
+    .orderBy(desc(usageRecords.createdAt), desc(usageRecords.id))
+    .limit(1);
+  return call;
 }
 
 /** A run's AI as the line under its reply names it: the computer brain's name, or the API model's label. */
@@ -805,7 +809,7 @@ export async function brainSwitchOf(
   now: { kind: string; model?: string | null },
 ): Promise<{ from: string; to: string } | null> {
   const conversation = replyThreadOf(run) ?? run.channelId;
-  const { agentRuns, usageRecords } = schema;
+  const { agentRuns } = schema;
   const [prev] = await db
     .select({ id: agentRuns.id, brain: agentRuns.brain })
     .from(agentRuns)
@@ -822,16 +826,7 @@ export async function brainSwitchOf(
     .orderBy(desc(agentRuns.createdAt))
     .limit(1);
   if (!prev?.brain) return null;
-  const modelOf = async () => {
-    const [used] = await db
-      .select({ model: usageRecords.model })
-      .from(usageRecords)
-      .where(and(eq(usageRecords.orgId, run.orgId), eq(usageRecords.runId, prev.id)))
-      .orderBy(desc(usageRecords.createdAt))
-      .limit(1);
-    return used?.model ?? null;
-  };
-  const prevModel = prev.brain === "model" ? await modelOf() : null;
+  const prevModel = prev.brain === "model" ? (await lastModelCall(db, run.orgId, prev.id))?.model : null;
   const from = brainLabel(prev.brain, prevModel);
   const to = brainLabel(now.kind, now.model);
   return from === to ? null : { from, to };
