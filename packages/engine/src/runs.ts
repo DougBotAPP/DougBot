@@ -348,7 +348,7 @@ const UNEXPLAINED = /^(?:provider error|provider rejected the request \([^)]*\)|
  * something to repeat; without it the apps say only that it answered with an error.
  */
 export function providerFailureOf(error: ProviderError) {
-  const found = providerCause(error);
+  const found = error.quota?.none && !error.platformKey ? "model_unavailable" : providerCause(error);
   const ours = error.platformKey && found !== null && OUR_KEY_CAUSES.has(found);
   return {
     cause: ours ? "ours" : (found ?? "said"),

@@ -105,7 +105,7 @@ export function quotaToWaitFor(error: ProviderError, lacked: boolean, keys: stri
   const own = lacked ? undefined : error.quota;
   const [other] = awaitingQuota(keys);
   const sooner = other?.renews !== undefined && (own?.retryAt === undefined || other.renews < own.retryAt);
-  if (!other || (own && !sooner)) return error.quota ? error : null;
+  if (!other || (own && !sooner)) return own ? error : null;
   const waits = new ProviderError("daily limit of a model reached at the provider", true, 429);
   waits.quota = other.renews === undefined ? {} : { retryAt: other.renews };
   waits.provider = error.provider;

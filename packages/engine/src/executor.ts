@@ -1613,7 +1613,8 @@ const userFacing = (error: unknown): string | null => {
   // The message says what to do ("Add an API key…"); the UI shows it translated by its code (`runErrorDetail`).
   if (error instanceof MissingCredentialError) return error.message;
   if (error instanceof ValidationError || error instanceof NotFoundError) return error.message;
-  if (error instanceof ProviderError && !error.retryable) return providerFailureText("provider_error", error);
+  if (error instanceof ProviderError && (!error.retryable || error.quota?.none))
+    return providerFailureText("provider_error", error);
   return null;
 };
 
@@ -1749,6 +1750,16 @@ const toolResultFor = (approval: Approval | undefined, by?: string | null): { co
  * failed tries in a row park it (as many as each of its jobs' attempts, `maxAttempts: 4`).
  */
 export const OUTAGE_PARK = { ladderMinutes: [2, 15, 30, 60], maxMs: 24 * 60 * 60_000, tries: 4 } as const;
+
+/** A renewal in the last minute still gets its full wait. A wake in the past would spin on a spent quota. */
+export function outageWakeAt(now: number, since: number, n: number, personInLine: boolean, retryAt?: number) {
+  const end = since + OUTAGE_PARK.maxMs;
+  if (now >= end) return null;
+  if (retryAt && retryAt > now) return Math.min(end, retryAt);
+  const step = OUTAGE_PARK.ladderMinutes[Math.min(n, OUTAGE_PARK.ladderMinutes.length - 1)] ?? 60;
+  const minutes = personInLine ? Math.min(step, KEY_LINE_PERSON_MINUTES) : step;
+  return Math.min(end, now + minutes * 60_000);
+}
 
 /** The job that resumes a run parked on an outage, once per park (`parkOutage`). */
 export const outageJobKey = (runId: string, waitId: string) => `agent_run.execute:${runId}:outage:${waitId}`;
@@ -3972,18 +3983,14 @@ async function executeRunInner(
   const parkOutage = async (error: unknown, line?: string, anothers?: boolean): Promise<boolean> => {
     const t = transcript as Transcript;
     const message = error instanceof Error ? error.message : String(error);
-    const since = t.outage?.since ?? Date.now();
+    const now = Date.now();
+    const since = t.outage?.since ?? now;
     const n = t.outage?.n ?? 0;
-    if (Date.now() - since >= OUTAGE_PARK.maxMs) return false;
-    const waitId = Bun.randomUUIDv7();
     const people = Boolean(t.roomPeople) || (!run.background && run.hop <= 1 && viaRoutine === null);
-    const step = OUTAGE_PARK.ladderMinutes[Math.min(n, OUTAGE_PARK.ladderMinutes.length - 1)] ?? 60;
-    const minutes = line && people ? Math.min(step, KEY_LINE_PERSON_MINUTES) : step;
     const quota = error instanceof ProviderError ? error.quota : undefined;
-    // A daily quota with a known end waits for it, never past the day a run waits at most.
-    const reset =
-      quota?.retryAt && quota.retryAt > Date.now() ? Math.min(quota.retryAt, since + OUTAGE_PARK.maxMs - 60_000) : 0;
-    const at = reset || Date.now() + minutes * 60_000;
+    const at = outageWakeAt(now, since, n, Boolean(line && people), quota?.retryAt);
+    if (at === null) return false;
+    const waitId = Bun.randomUUIDv7();
     const noteId = t.outage?.noteId;
     // The next wake tries every stand-in afresh.
     if (plan.kind === "model") delete t.failoverTried;
