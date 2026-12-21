@@ -1403,7 +1403,7 @@ export async function buildRunContext(
     ...others.map((m) => ({ id: m.agentId as string, handle: m.agentHandle as string })),
     ...(named.length > TEAM_IN_PROMPT ? [] : named.map((a) => ({ id: a.id, handle: a.handle }))),
   ];
-  const machineIds = [...new Set([agent.id, ...here, ...named.map((a) => a.id)])];
+  const machineIds = [agent.id, ...listed.map((a) => a.id)];
   // Every agent in the live status block is already in this roster. Read their computers once.
   const machines =
     machineIds.length >= 2
