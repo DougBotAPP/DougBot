@@ -283,3 +283,17 @@ settings. Tabs opened with "+" were not on the phone either. An agent's conversa
 4. **A new window opens on the conversation said to last** (`lastAt` in `GET …/dms/{agentId}/tabs`), whichever device
    it was said on. The window keeps its own choice from then on. The tab directory is read again when a tab is opened
    or written in elsewhere.
+
+## Addendum 2026-12-21 (3): a conversation's link opens that conversation, in the app
+
+Someone whose conversations had been split asked the agent for the earlier one. It sent the link, which opened in the
+browser instead of the app, and nothing told either of them where earlier conversations are.
+
+1. **`/c/<channel>` opens the conversation it names.** On the web and the desktop a link, a notice or a search hit to an
+   agent's tab opens the agent's DM with that tab in front (`OpenDm` in `ChannelPage.tsx`, `frontDmTab`), and one to the
+   agent's own conversation leaves the tab that was in front. Every place that asks whose DM a channel is counts the
+   tabs (`dmOfChannel`).
+2. **A link to a page of a workspace the person is in opens in place**, at whatever address of the server it was
+   written with (`atThisServer`, by the workspace's id): a server answers at several, and an agent writes the one it
+   knows. Never a new tab, nor the browser outside the desktop app or the phone.
+3. **The help says how to go back** (`conversations` in the help pages, which agents read with `product_help`).
