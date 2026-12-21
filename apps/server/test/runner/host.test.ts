@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, rmSync, statSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { readStoredConfig } from "../../runner/config";
+import { readStoredConfig, writeConfig } from "../../runner/config";
 import { TOKEN_REFUSED_EXIT } from "../../runner/connection";
 import { EXIT_LOCKED } from "../../runner/control";
 import { defaultHostState, HostComputer, type HostOptions, LOCKED_EXITS_REPORTED } from "../../runner/host";
@@ -145,6 +145,19 @@ test("a home per organization (mode 600, kept by the host) and a runner in each;
   rmSync(file);
   await host.sync();
   expect(server.sent[2]?.body.have).toEqual([B]);
+});
+
+test("app opt-in survives a sync but never transfers to another computer", async () => {
+  const { host, server, home } = makeHost();
+  server.answer([org(A, MA, "agm_a")]);
+  await host.sync();
+  writeConfig({ ...readStoredConfig(home(A)), personalApps: "on" }, home(A));
+  server.answer([org(A, MA)]);
+  await host.sync();
+  expect(readStoredConfig(home(A))?.personalApps).toBe("on");
+  server.answer([org(A, MB, "agm_b")]);
+  await host.sync();
+  expect(readStoredConfig(home(A))?.personalApps).toBeUndefined();
 });
 
 test("an organization no longer served stops its runner; a runner that stops starts again", async () => {

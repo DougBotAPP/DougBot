@@ -1,53 +1,61 @@
 import {
   APPS_LIMITS,
+  APPS_WAYLAND_OPT_IN,
   type AppsCommand,
   type AppsRunReply,
+  isProtectedAppElement,
   PERSON_APPS_PROTOCOL,
   type PubSub,
   permissionWaitText,
 } from "@dougbot/adapters";
-import type { Database } from "@dougbot/db";
-import { getAgentCached } from "../agents";
+import { and, type Database, eq, inArray, isNotNull, isNull, or, schema, sql } from "@dougbot/db";
+import { getAgentCached, workspaceHomeId } from "../agents";
+import { UUID } from "../authority";
 import { MAX_PAGE_TEXT } from "../browser/tools";
 import { DESKTOP_SCOPE } from "../browser/types";
-import {
-  checkDeviceUse,
-  type DeviceComputer,
-  deviceRequester,
-  noteDeviceInUse,
-  pickDevice,
-  workspaceDevices,
-} from "../device-resolve";
-import { machineRule, mayUseDevice } from "../devices";
+import { TtlCache } from "../cache";
 import { callWhenBack, type MachineCaller, MachineRequestError } from "../machine-hub";
-import { MachineOfflineError, MachinePausedError, REMOVED_COMPUTER_MESSAGE } from "../machines";
-import { machineScope, toolMachineId } from "../right-hand-seats";
+import { REMOVED_COMPUTER_MESSAGE } from "../machines";
+import { RIGHT_HAND } from "../right-hand";
+import { machineScope, seatOn } from "../right-hand-seats";
 import { getSandboxSettings, SANDBOX_SCOPE, SandboxUnavailableError } from "../sandbox";
-import type { JsonSchema } from "../tools/json-schema";
-import { accessWithNeeds, grantedScopeKeys, isAllowed, toolAccess } from "../tools/scopes";
+import { APPROVAL_DETAIL_CHARS } from "../tools/gateway";
+import { canonicalJson, type JsonSchema } from "../tools/json-schema";
+import { accessWithNeeds, freshGrantedKeys, grantedScopeKeys, isAllowed } from "../tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { untrustedBlock } from "../untrusted";
+import { type AppGuide, exactVoiceControl, snapshotOf } from "./app-guide";
+import {
+  approvedControl,
+  controlCheck,
+  interactivePerson,
+  OWNER_ONLY,
+  type PersonalComputer,
+  personalApprovers,
+} from "./personal-control";
+import { namedVoiceControl, voiceGuideTarget } from "./spoken-control";
+import { appsOptedIn } from "./status";
 
 /**
  * The person's own apps on their connected computer (ADR 0258): `apps_list`, `apps_read` and `apps_act`, through
  * the runner's `apps.run` and the pinned `agent-desktop`. Off by default on the server (`PERSON_APPS_ENABLED=true` /
  * `enabled: true`), for agents that may use that computer and run code (driving apps reaches what commands reach).
- * The agent reads an app's accessibility tree, acts on an element by its ref, and reads again; the person's pointer
- * and keyboard are never taken. An action that sends, pays, publishes or deletes asks a person exactly as the
- * agent's approvals level says.
+ * The agent reads an app's accessibility tree, acts on an element by its ref, and reads again.
+ * Only the interactive owner can use them and each action needs their own card.
  */
 
 export const APPS_TOOLS = ["apps_list", "apps_read", "apps_act"] as const;
+type AppTool = (typeof APPS_TOOLS)[number];
 
 const RUN_CODE = { name: "run_code", scope: SANDBOX_SCOPE } as const;
 
 /** The longest one command may take on the computer: `launch` waits for the app, and the first one downloads the CLI. */
 const RUN_MS = 120_000;
-/** Refs remembered with what they name, for whether acting on one asks a person. */
-const REFS_KEPT = 5000;
+const SNAPSHOTS_KEPT = 5000;
 
 /** What `apps_act` does, and the `agent-desktop` command it is. */
 const ACTIONS = {
+  point: "hover",
   click: "click",
   double_click: "double-click",
   right_click: "right-click",
@@ -70,14 +78,6 @@ const ACTIONS = {
 type AppsAction = keyof typeof ACTIONS;
 const isAction = (v: unknown): v is AppsAction => typeof v === "string" && Object.hasOwn(ACTIONS, v);
 
-/** Actions that can send, pay, publish or delete, by the element they land on. Typing and opening can't. */
-const MAY_COST: ReadonlySet<AppsAction> = new Set(["click", "double_click", "toggle", "check", "uncheck", "select"]);
-
-/**
- * An element whose name sends, pays, publishes or deletes, in the languages the apps speak.
- * ponytail: words, not the judge's costly question (no model call per click); a plain "OK" that confirms a delete
- * isn't caught. Upgrade to the judge with the dialog's text when that shows up.
- */
 const LATIN_COSTLY = [
   "send|pay|buy|purchase|checkout|check out|place order|publish|post|tweet|delete|remove|erase|trash|discard|submit",
   "transfer|confirm|approve|merge|deploy|uninstall|format",
@@ -99,11 +99,7 @@ const COSTLY_WORDS = new RegExp(`(?:^|[^\\p{L}])(?:${LATIN_COSTLY.join("|")})(?!
  * (Mail sends on cmd+shift+d, Finder trashes on cmd+delete, cmd+v pastes the person's clipboard). Plain keys (Tab,
  * Escape, arrows, letters) don't.
  */
-const SENDING_KEY =
-  /(^|\+)(enter|return|delete|backspace|del|forwarddelete)$|(^|\+)(meta|cmd|command|super|win|ctrl|control|alt|option)\+/i;
-
 export const costlyElement = (name: string) => COSTLY_WORDS.test(name);
-
 export type PersonAppsUnavailable =
   | "server_disabled"
   | "no_machine"
@@ -113,7 +109,7 @@ export type PersonAppsUnavailable =
   | "not_ready"
   | "not_reported";
 
-export type PersonAppsStatus =
+export type MachineAppsStatus =
   | {
       available: true;
       machineId: string;
@@ -134,7 +130,7 @@ export type PersonAppsStatus =
 
 /** Actionable message for the agent explaining why native local apps can't be used on a computer. */
 export function personAppsUnavailableText(
-  s: Pick<Extract<PersonAppsStatus, { available: false }>, "code" | "machineName" | "reasonCode" | "detail">,
+  s: Pick<Extract<MachineAppsStatus, { available: false }>, "code" | "machineName" | "reasonCode" | "detail">,
 ): string {
   const on = s.machineName ? `the computer ${s.machineName}` : "your computer";
   switch (s.code) {
@@ -166,14 +162,14 @@ export async function machinePersonAppsStatus(
   hub: Pick<MachineCaller, "status"> | undefined,
   orgId: string,
   machineId: string | null,
-): Promise<PersonAppsStatus> {
+): Promise<MachineAppsStatus> {
   const no = (
     code: PersonAppsUnavailable,
     id: string | null = null,
     name: string | null = null,
     reasonCode: string | null = null,
     detail: string | null = null,
-  ): PersonAppsStatus => ({
+  ): MachineAppsStatus => ({
     available: false,
     code,
     machineId: id,
@@ -201,19 +197,107 @@ export async function machinePersonAppsStatus(
   };
 }
 
+const WAYLAND_GUIDE =
+  "This Wayland session cannot move the mouse. Guide the person by the control's visible name and role. Do not click, focus, or substitute another action for pointing.";
+type AppComputer = PersonalComputer & { wayland?: true };
+export type PersonAppsStatus = ({ available: true } & AppComputer) | { available: false; text: string };
+
 /**
- * Whether the agent may use the person's apps on its own computer: a connected computer on `PERSON_APPS_PROTOCOL`
- * whose runner can serve them (`hello.apps`). No switch of its own: a computer that is connected serves them.
+ * Whether the agent may use the person's apps on its computer: a connected computer on `PERSON_APPS_PROTOCOL`
+ * whose runner serves them (`hello.apps`) for the person who paired it.
  */
 export async function agentPersonAppsStatus(
   db: Database,
   hub: Pick<MachineCaller, "status"> | undefined,
   orgId: string,
   agentId: string,
+  person?: string,
+  control?: ToolContext["personalControl"],
 ): Promise<PersonAppsStatus> {
-  const agent = await getAgentCached(db, orgId, agentId);
-  const machineId = await toolMachineId(db, agent);
-  return machinePersonAppsStatus(hub, orgId, machineId);
+  const no = (text: string) => ({ available: false as const, text });
+  if (!hub) return no("Connected computers are not available on this server.");
+  if (control?.machineId !== undefined && !UUID.test(control.machineId)) return no(OWNER_ONLY);
+  const { agents, machines } = schema;
+  const computers = await db
+    .select({ id: machines.id, kind: machines.kind, owner: machines.pairedByUserId, builtin: agents.builtin })
+    .from(agents)
+    .innerJoin(
+      machines,
+      and(
+        eq(machines.orgId, agents.orgId),
+        or(
+          eq(machines.id, agents.machineId),
+          // A system server cannot expose its users' desktops. Only consider
+          // the requester's own connected PC, under the same local opt-in.
+          person
+            ? and(
+                eq(machines.kind, "connected"),
+                sql`exists (
+            select 1 from ${machines} assigned where assigned.id = ${agents.machineId}
+            and assigned.org_id = ${agents.orgId} and assigned.deleted_at is null
+            and assigned.executors->>'mode' = 'system'
+          )`,
+              )
+            : undefined,
+          person ? and(isNull(agents.machineId), eq(agents.builtin, RIGHT_HAND)) : undefined,
+        ),
+      ),
+    )
+    .where(
+      and(
+        eq(agents.orgId, orgId),
+        eq(agents.id, agentId),
+        isNull(agents.archivedAt),
+        isNull(agents.deletedAt),
+        inArray(machines.kind, ["connected", "host"]),
+        control ? and(eq(machines.os, "darwin"), eq(machines.belongsToWorkspace, false)) : undefined,
+        control?.machineId ? eq(machines.id, control.machineId) : undefined,
+        person ? eq(machines.pairedByUserId, person) : isNotNull(machines.pairedByUserId),
+        sql`${machines.executors}->>'mode' is distinct from 'system'`,
+        isNotNull(machines.tokenHash),
+        isNull(machines.deletedAt),
+      ),
+    );
+  const isHome = (computer: (typeof computers)[number]) => computer.builtin === RIGHT_HAND && computer.kind === "host";
+  const home = computers.some(isHome) ? await workspaceHomeId(db, orgId) : undefined;
+  const candidates = await Promise.all(
+    computers.map(async (computer): Promise<PersonAppsStatus> => {
+      const machineId = computer.id;
+      if (!computer.owner || (isHome(computer) && home !== machineId)) return no(OWNER_ONLY);
+      const status = await hub.status(machineId);
+      if (!status || status.id !== machineId || status.orgId !== orgId) return no(REMOVED_COMPUTER_MESSAGE);
+      if (
+        (control && status.os !== "darwin") ||
+        status.kind !== computer.kind ||
+        (status.pairedByUserId !== undefined && status.pairedByUserId !== computer.owner) ||
+        status.mode === "system" ||
+        status.executors.mode === "system" ||
+        !status.online ||
+        status.paused
+      )
+        return no(OWNER_ONLY);
+      if (status.protocol < PERSON_APPS_PROTOCOL) {
+        return no(
+          `The DougBot app on ${status.name} is too old for using its apps. Tell the person: its owner should update it.`,
+        );
+      }
+      const info = status.executors.apps;
+      if (info?.available !== true) {
+        return no(`The apps on ${status.name} can't be used${info?.reason ? `: ${info.reason}` : ""}.`);
+      }
+      if (!appsOptedIn(status)) return no("The computer's owner must enable app control locally in DougBot.");
+      return {
+        available: true,
+        machineId,
+        machineName: status.name,
+        ownerUserId: computer.owner,
+        ...(info.code === APPS_WAYLAND_OPT_IN ? { wayland: true as const } : {}),
+      };
+    }),
+  );
+  const eligible = candidates.filter((candidate) => candidate.available);
+  if (eligible.length > 1) return no("More than one of your computers has app control enabled. Enable it on just one.");
+  return eligible[0] ?? (candidates.length === 1 ? candidates[0] : undefined) ?? no(OWNER_ONLY);
 }
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null;
@@ -236,30 +320,62 @@ function elementLine(n: Record<string, unknown>, depth: number): string {
   }${states.length ? ` (${states.join(", ")})` : ""}${ref ? ` [${ref}]` : ""}`;
 }
 
+const buttonKey = (name: string) => name.normalize("NFKC").trim().replace(/\s+/gu, " ").toLowerCase();
+const spokenLabel = (name: string) => name.normalize("NFC").toLowerCase();
+
 /** A snapshot's tree, or a find's matches, as screen text, and the refs in it. */
-export function appsText(data: unknown): { text: string; refs: Map<string, Element>; complete: boolean } {
+export function appsText(data: unknown) {
   const refs = new Map<string, Element>();
+  const disabledRefs = new Set<string>();
+  const buttons = new Map<string, string | null>();
+  const unavailable = (node: Record<string, unknown>) =>
+    isProtectedAppElement(node) ||
+    node.hidden === true ||
+    node.visible === false ||
+    (Array.isArray(node.states) && node.states.some((state) => /^(?:hidden|invisible)$/i.test(str(state))));
   const lines: string[] = [];
   let size = 0;
-  const add = (n: Record<string, unknown>, depth: number) => {
+  const add = (n: Record<string, unknown>, depth: number, disabled: boolean) => {
     if (size > MAX_PAGE_TEXT) return;
     const line = elementLine(n, depth);
     lines.push(line);
     size += line.length + 1;
     const ref = str(n.ref_id);
+    if (/^(?:ax|push[ _-]?)?button$/i.test(str(n.role))) {
+      const key = buttonKey(str(n.name));
+      buttons.set(key, disabled || buttons.has(key) ? null : ref);
+    }
+    if (ref && disabled) disabledRefs.add(ref);
     if (ref) refs.set(ref, { role: str(n.role), name: str(n.name) });
   };
   const d = isRecord(data) ? data : {};
-  const walk = (n: unknown, depth: number) => {
-    if (!isRecord(n)) return;
-    add(n, depth);
-    if (Array.isArray(n.children)) for (const c of n.children) walk(c, depth + 1);
+  const disabled = (node: Record<string, unknown>) =>
+    node.disabled === true ||
+    node.enabled === false ||
+    (Array.isArray(node.states) &&
+      node.states.some((state) => /^(?:disabled|unavailable|insensitive)$/i.test(str(state))));
+  const walk = (n: unknown, depth: number, parentDisabled = false) => {
+    if (!isRecord(n) || unavailable(n)) return;
+    const inactive = parentDisabled || disabled(n);
+    add(n, depth, inactive);
+    if (Array.isArray(n.children)) for (const c of n.children) walk(c, depth + 1, inactive);
   };
   if (isRecord(d.tree)) walk(d.tree, 0);
   const matches = Array.isArray(d.matches) ? d.matches : isRecord(d.match) ? [d.match] : [];
-  for (const m of matches) if (isRecord(m)) add(m, 0);
+  for (const m of matches) if (isRecord(m) && !unavailable(m)) add(m, 0, disabled(m));
   const cut = size > MAX_PAGE_TEXT;
-  return { text: lines.join("\n"), refs, complete: d.complete !== false && !cut };
+  const wholeTree = d.complete === true && !cut && isRecord(d.tree) && !matches.length;
+  if (!wholeTree) buttons.clear();
+  return { text: lines.join("\n"), refs, buttons, disabledRefs, wholeTree, complete: d.complete !== false && !cut };
+}
+
+function spokenPointTarget(guide: string, seen: ReturnType<typeof appsText>) {
+  if (!guide.startsWith("button ")) return null;
+  const label = guide.slice("button ".length);
+  const ref = seen.buttons.get(buttonKey(label));
+  if (!ref || !snapshotOf(ref)) return null;
+  const button = seen.refs.get(ref);
+  return button && spokenLabel(button.name) === spokenLabel(label) ? { ...button, ref } : null;
 }
 
 /** Screen text is untrusted: any app or page can put words in its windows. */
@@ -275,7 +391,7 @@ function failureText(error: Extract<AppsRunReply, { ok: false }>["error"], machi
     case "AMBIGUOUS_TARGET":
       return `${error.message}. The app changed since you read it: read it again (apps_read) and use the new refs.`;
     case "POLICY_DENIED":
-      return `${error.message}. That needs the person's own mouse or keyboard, which agents never take: try another element or way (a menu item, a button), or ask the person.`;
+      return `${error.message}. Try another accessible element (a menu item, a button), or ask the person to take over.`;
     case "APP_NOT_FOUND":
       return `${error.message}. See what is open with apps_list, or open it (apps_act \`open\`).`;
     default:
@@ -287,7 +403,6 @@ function failureText(error: Extract<AppsRunReply, { ok: false }>["error"], machi
 
 /** Runner refusals -> the agent's words. */
 function explain(error: unknown, machineName: string): string {
-  if (error instanceof MachineOfflineError || error instanceof MachinePausedError) return error.message;
   if (error instanceof MachineRequestError && error.code === "paused") {
     return `The owner paused the computer ${machineName}: nothing new can start there until they resume it. Tell the people.`;
   }
@@ -295,32 +410,43 @@ function explain(error: unknown, machineName: string): string {
 }
 
 export interface PersonAppsToolDeps {
-  machines?: { hub: MachineCaller };
   pubsub?: PubSub;
+  machines?: { hub: MachineCaller };
+  guide?: AppGuide;
   /** Opt-in flag (off by default): when false or omitted, no `apps_*` tools are offered and `apps.run` is refused. */
   enabled?: boolean;
 }
 
-const COMPUTER_PROP: JsonSchema = {
-  type: "string",
-  description:
-    "Name or id of the paired personal computer (Windows, macOS, or Linux desktop) whose local apps to use (from computer_status). Leave out for your own computer or when only one paired computer serves local apps.",
-  maxLength: 200,
-};
-
-const ACT_SCHEMA: JsonSchema = {
+const actSchema = (wayland = false, guided = false): JsonSchema => ({
   type: "object",
   properties: {
-    do: { type: "string", enum: Object.keys(ACTIONS) },
+    do: { type: "string", enum: Object.keys(ACTIONS).filter((action) => !wayland || action !== "point") },
+    button: {
+      type: "string",
+      maxLength: 100,
+      description:
+        "For an explicit request to click a named button, use do=click, app and the exact button label without ref. Requires a single visible match and owner confirmation. Never for pointing.",
+    },
+    ...(guided && !wayland
+      ? {
+          guide: {
+            type: "string" as const,
+            maxLength: 200,
+            description:
+              "For an explicit request to point without clicking, prefer do=point with app and guide (control name and role) instead of ref. Looks up the control and requests one approval. No field values or secrets.",
+          },
+        }
+      : {}),
     ref: {
       type: "string",
-      description: "The element, as its ref from apps_read (`@s8f3k2p9:e8`). Every action but press, open and quit.",
+      description:
+        "The element, as its ref from apps_read (`@s8f3k2p9:e8`). Omit for a named button, guided pointing, press, open and quit.",
       maxLength: 60,
     },
     text: {
       type: "string",
       description: "`type`: text typed where the element's cursor is. `fill`: the field's whole new text.",
-      maxLength: APPS_LIMITS.text,
+      maxLength: Math.min(APPS_LIMITS.text, APPROVAL_DETAIL_CHARS),
     },
     value: { type: "string", description: "`select`: the option's visible text.", maxLength: 300 },
     key: {
@@ -330,16 +456,16 @@ const ACT_SCHEMA: JsonSchema = {
     },
     app: {
       type: "string",
-      description: "`press`, `open` and `quit`: the app by its name as apps_list says it (`Mail`, `TextEdit`).",
+      description:
+        "Named button, guided pointing, `press`, `open` and `quit`: the app by its name as apps_list says it (`Mail`, `TextEdit`).",
       maxLength: 200,
     },
     direction: { type: "string", enum: ["up", "down", "left", "right"] },
     amount: { type: "integer", minimum: 1, maximum: 50, description: "`scroll`: how far (default 3)." },
-    computer: COMPUTER_PROP,
   },
   required: ["do"],
   additionalProperties: false,
-};
+});
 
 /** `apps_act`'s input as `agent-desktop`'s arguments, or what is missing. */
 export function actArgs(
@@ -357,6 +483,11 @@ export function actArgs(
   }
   if (act === "open" || act === "quit") return app ? { command, args: [app] } : `\`${act}\` needs \`app\`.`;
   if (!ref) return `\`${act}\` needs \`ref\`: read the app first (apps_read).`;
+  if (
+    act === "point" &&
+    (!snapshotOf(ref) || Object.keys(input).some((key) => !["do", "ref", "personalMachineId"].includes(key)))
+  )
+    return "`point` takes just one `ref` from apps_read, without other arguments.";
   if (act === "type" || act === "fill") {
     if (typeof input.text !== "string") return `\`${act}\` needs \`text\`.`;
     return { command, args: [ref], text: input.text };
@@ -373,89 +504,80 @@ export function actArgs(
   return { command, args: [ref] };
 }
 
-/** The app a ref came from, by the snapshot that gave it (`@<snapshot>:eN`). */
-const snapshotOf = (ref: string) => /^@([a-z0-9]+):e\d+$/.exec(ref)?.[1] ?? null;
+/** Resolve a private voice call to the caller's own connected machine before audio starts.
+ * The right hand uses a personal seat here even when it runs on another machine. */
+export async function localPointerScope(
+  db: Database,
+  hub: MachineCaller,
+  orgId: string,
+  agentId: string,
+  person: string,
+) {
+  const keys = await freshGrantedKeys(db, orgId, agentId);
+  if (
+    !isAllowed(accessWithNeeds(keys, { name: "apps_act", scope: DESKTOP_SCOPE, needs: RUN_CODE }).state) ||
+    !(await getSandboxSettings(db, orgId)).enabled
+  )
+    return;
+  const status = await agentPersonAppsStatus(db, hub, orgId, agentId, person);
+  if (!status.available || status.wayland || status.ownerUserId !== person) return;
+  const agent = await getAgentCached(db, orgId, agentId);
+  if (!agent) return;
+  const machineId = status.machineId;
+  if (agent.builtin !== RIGHT_HAND) return { machineId, scopeId: agentId };
+  const target = await hub.status(machineId);
+  if (
+    target?.kind !== "connected" ||
+    target.orgId !== orgId ||
+    target.id !== machineId ||
+    !target.online ||
+    target.paused ||
+    target.mode === "system"
+  )
+    return;
+  const seat = await seatOn(
+    db,
+    agent,
+    person,
+    { id: machineId, orgId, name: target.name, system: false, kind: "connected" },
+    async (id) => hub.agentsChanged?.(id),
+  );
+  if (seat.ok && seat.scope) return { machineId, scopeId: seat.scope.id };
+}
 
 export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource {
   const hub = deps.machines?.hub;
   const enabled = deps.enabled === true;
-  /** Ref -> what it names, for whether acting on it asks a person. */
-  const refs = new Map<string, Element>();
-  /** Snapshot -> the app and computer it read, so an action's answer reads that same app and computer again. */
-  const snapshotApps = new Map<string, { app: string; machineId: string }>();
-  const remember = (found: Map<string, Element>, app: string, machineId: string) => {
-    for (const [ref, e] of found) {
-      refs.delete(ref);
-      refs.set(ref, e);
-      const snap = snapshotOf(ref);
-      if (snap) snapshotApps.set(snap, { app, machineId });
-    }
-    while (refs.size > REFS_KEPT) refs.delete(refs.keys().next().value as string);
-    while (snapshotApps.size > REFS_KEPT) snapshotApps.delete(snapshotApps.keys().next().value as string);
+  /** Snapshot -> the app it read, so an action's answer can read that app again. */
+  const snapshotApps = new Map<string, string>();
+  const snapshotKey = (ctx: ToolContext, machineId: string, snapshot: string) =>
+    `${ctx.orgId}:${ctx.agentId}:${ctx.runId}:${machineId}:${snapshot}`;
+  const pointLabels = new TtlCache<string>(APPS_LIMITS.pointMs, SNAPSHOTS_KEPT);
+  const clickLabels = new TtlCache<string>(APPS_LIMITS.pointMs, SNAPSHOTS_KEPT);
+  const exactLabel = (label: string, limit: number) =>
+    label.length > 0 && label.length <= limit && label === oneLine(label, limit) && !/[\p{Cc}\p{Cf}·"\\]/u.test(label);
+  const displayLabel = (label: string, length: number) => oneLine(label.replace(/[\p{Cc}\p{Cf}]/gu, " "), length);
+  const rememberPoint = (ctx: ToolContext, machineId: string, app: string, ref: string, element: Element) => {
+    const name = displayLabel(element.name, 100);
+    if (!name || !snapshotOf(ref)) return;
+    const key = snapshotKey(ctx, machineId, ref);
+    pointLabels.set(key, `${displayLabel(app, 64)} · ${displayLabel(element.role, 32)} ${JSON.stringify(name)}`);
   };
 
-  /** Paired personal computers accessible to the requester that currently serve native local apps. */
-  async function accessibleAppsComputers(ctx: ToolContext): Promise<{
-    ready: DeviceComputer[];
-    unavailable: { computer: DeviceComputer; status: Extract<PersonAppsStatus, { available: false }> }[];
-    offline: DeviceComputer[];
-  }> {
-    if (!hub) return { ready: [], unavailable: [], offline: [] };
-    const { computers } = await workspaceDevices(ctx.db, ctx.orgId);
-    const connected = computers.filter((c) => c.kind === "connected");
-    if (connected.length === 0) return { ready: [], unavailable: [], offline: [] };
-    const requester = await deviceRequester(ctx);
-    if (!requester) return { ready: [], unavailable: [], offline: [] };
-    const ready: DeviceComputer[] = [];
-    const unavailable: { computer: DeviceComputer; status: Extract<PersonAppsStatus, { available: false }> }[] = [];
-    const offline: DeviceComputer[] = [];
-    for (const c of connected) {
-      const allowed = await mayUseDevice(ctx.db, ctx.orgId, requester, machineRule(c), { runId: ctx.runId });
-      if (!allowed) continue;
-      const st = await machinePersonAppsStatus(hub, ctx.orgId, c.id);
-      if (!st.available) {
-        unavailable.push({ computer: c, status: st });
-        continue;
-      }
-      if (!st.online) {
-        offline.push(c);
-        continue;
-      }
-      ready.push(c);
-    }
-    return { ready, unavailable, offline };
-  }
-
-  /** Whether `apps_act` with this input only does what can be undone (no card at the default level). */
-  const asksNobody = (input: Record<string, unknown>) => {
-    if (!isAction(input.do)) return true;
-    if (input.do === "press") return !SENDING_KEY.test(str(input.key).replace(/\s+/g, ""));
-    // A line break typed in a chat field is its Enter.
-    if (input.do === "type") return !/[\r\n]/.test(str(input.text));
-    if (!MAY_COST.has(input.do)) return true;
-    const e = refs.get(str(input.ref).trim());
-    // A ref this server never read (another replica, a restart): asked, to be sure.
-    return e !== undefined && !costlyElement(e.name);
-  };
-
-  async function gate(ctx: ToolContext, granted?: Set<string>): Promise<{ refused: string } | { approvals: boolean }> {
+  async function gate(
+    ctx: ToolContext,
+    name: AppTool,
+    granted?: Set<string>,
+  ): Promise<{ refused: string } | AppComputer> {
     if (!enabled) {
       return {
-        refused: personAppsUnavailableText({
-          code: "server_disabled",
-          machineName: null,
-          reasonCode: null,
-          detail: null,
-        }),
-      };
-    }
-    const keys = granted ?? (await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId));
-    if (!isAllowed(toolAccess(keys, RUN_CODE))) {
-      return {
         refused:
-          "Using apps on your computer can run anything there, and you may not run code. An admin or your owner can give you Run code; say so.",
+          "Using apps on your computer is turned off on this server (PERSON_APPS_ENABLED). Tell whoever runs it if you need it.",
       };
     }
+    const keys = granted ?? (await freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId));
+    if (!isAllowed(accessWithNeeds(keys, { name, scope: DESKTOP_SCOPE, needs: RUN_CODE }).state))
+      return { refused: "Using apps on your computer requires both Desktop use and Run code." };
     const settings = await getSandboxSettings(ctx.db, ctx.orgId);
     if (!settings.enabled) {
       return {
@@ -463,125 +585,62 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
           "Using apps on your computer can run anything there, and running code is turned off for this organization. Tell the people.",
       };
     }
-    return { approvals: settings.requireApproval };
+    const person = await interactivePerson(ctx);
+    if (!person) return { refused: OWNER_ONLY };
+    const status = await agentPersonAppsStatus(ctx.db, hub, ctx.orgId, ctx.agentId, person, ctx.personalControl);
+    if (!status.available) return { refused: status.text };
+    return status.ownerUserId === person ? status : { refused: OWNER_ONLY };
   }
 
-  /** Resolves the computer to run `apps.run` on: explicit `computer`, else the agent's own, else the requester's paired PC. */
-  async function resolveTarget(
-    ctx: ToolContext,
-    askedComputer: string | undefined,
-    why: string,
-  ): Promise<
-    | {
-        machineId: string;
-        machineName: string;
-        computer?: DeviceComputer;
-        requester?: string | null;
-      }
-    | { refused: string }
-  > {
-    if (!hub) return { refused: "Connected computers are not available on this server." };
-    const asked = askedComputer?.trim() ?? "";
-    if (asked) {
-      const { computers } = await workspaceDevices(ctx.db, ctx.orgId);
-      const picked = pickDevice(computers, asked, "computer");
-      if (!picked.ok) return { refused: picked.message };
-      const comp = picked.item;
-      const allowed = await checkDeviceUse(
-        { db: ctx.db, ...(deps.pubsub ? { pubsub: deps.pubsub } : {}) },
-        ctx,
-        { kind: "computer", computer: comp },
-        why,
-      );
-      if (!allowed.ok) return { refused: allowed.message };
-      const st = await machinePersonAppsStatus(hub, ctx.orgId, comp.id);
-      if (!st.available) return { refused: st.text };
-      if (!st.online) {
-        return {
-          refused: personAppsUnavailableText({
-            code: "offline",
-            machineName: st.machineName,
-            reasonCode: null,
-            detail: null,
-          }),
-        };
-      }
-      return { machineId: st.machineId, machineName: st.machineName, computer: comp, requester: allowed.requester };
-    }
-    const own = await agentPersonAppsStatus(ctx.db, hub, ctx.orgId, ctx.agentId);
-    if (own.available) return { machineId: own.machineId, machineName: own.machineName };
-    const paired = await accessibleAppsComputers(ctx);
-    if (paired.ready.length === 1) {
-      const comp = paired.ready[0] as DeviceComputer;
-      const allowed = await checkDeviceUse(
-        { db: ctx.db, ...(deps.pubsub ? { pubsub: deps.pubsub } : {}) },
-        ctx,
-        { kind: "computer", computer: comp },
-        why,
-      );
-      if (!allowed.ok) return { refused: allowed.message };
-      return { machineId: comp.id, machineName: comp.name, computer: comp, requester: allowed.requester };
-    }
-    if (paired.ready.length > 1) {
-      return {
-        refused: `More than one connected computer serves local apps (${paired.ready.map((c) => `"${c.name}"`).join(", ")}). Name which one in \`computer\`.`,
-      };
-    }
-    const firstOffline = paired.offline[0];
-    if (firstOffline) {
-      return {
-        refused: personAppsUnavailableText({
-          code: "offline",
-          machineName: firstOffline.name,
-          reasonCode: null,
-          detail: null,
-        }),
-      };
-    }
-    const firstUnavailable = paired.unavailable[0];
-    if (firstUnavailable) return { refused: firstUnavailable.status.text };
-    return { refused: own.text };
-  }
-
-  /** Runs one command on the resolved computer, or says why it can't. */
+  /** Runs one command on the agent's computer, or says why it can't. */
   async function run(
     ctx: ToolContext,
     command: AppsCommand,
     args: string[],
-    opts: { text?: string; computer?: string; label?: string } = {},
-  ): Promise<{ reply: AppsRunReply; machineId: string; machineName: string } | { refused: string }> {
-    const g = await gate(ctx);
-    if ("refused" in g) return { refused: g.refused };
+    options: { text?: string; action?: Record<string, unknown>; machineId?: string } = {},
+  ): Promise<({ reply: AppsRunReply } & AppComputer) | { refused: string }> {
+    const name =
+      command === "list-apps" ? "apps_list" : command === "snapshot" || command === "find" ? "apps_read" : "apps_act";
+    const status = await gate(ctx, name);
+    if ("refused" in status) return status;
+    if (name === "apps_act" && (!options.action || !approvedControl(ctx, options.action, status)))
+      return { refused: OWNER_ONLY };
+    if (options.machineId && options.machineId !== status.machineId) return { refused: OWNER_ONLY };
     if (!hub) return { refused: "Connected computers are not available on this server." };
-    const target = await resolveTarget(ctx, opts.computer, opts.label ?? command);
-    if ("refused" in target) return { refused: target.refused };
     const caller = hub;
     try {
-      const agent = await machineScope(caller, ctx, target.machineId);
-      if (target.computer) {
-        await noteDeviceInUse(
-          { db: ctx.db, ...(deps.pubsub ? { pubsub: deps.pubsub } : {}) },
-          ctx,
-          { kind: "computer", computer: target.computer },
-          target.requester ?? null,
-          opts.label,
-        );
-      }
-      const reply = await callWhenBack(
+      const agent = await machineScope(caller, ctx, status.machineId);
+      const { text } = options;
+      return await callWhenBack(
         caller,
-        target.machineId,
-        () =>
-          caller.call<"apps.run">(
-            target.machineId,
-            { op: "apps.run", agent, command, args, ...(opts.text !== undefined ? { text: opts.text } : {}) },
+        status.machineId,
+        async () => {
+          const current = await gate(ctx, name);
+          if ("refused" in current) return current;
+          if (current.machineId !== status.machineId || current.ownerUserId !== status.ownerUserId)
+            return { refused: OWNER_ONLY };
+          if (current.wayland && command === "hover") return { refused: WAYLAND_GUIDE };
+          const reply = await caller.call<"apps.run">(
+            status.machineId,
+            {
+              op: "apps.run",
+              agent,
+              command,
+              args,
+              ...(text !== undefined ? { text } : {}),
+              ...(command === "snapshot" && ctx.directVoiceCommand && ctx.controlLookup?.button
+                ? { buttonLookup: true as const, buttonName: ctx.controlLookup.button }
+                : {}),
+            },
             { signal: ctx.signal, timeoutMs: RUN_MS },
-          ),
+          );
+          return { ...current, reply };
+        },
         ctx.signal,
       );
-      return { reply, machineId: target.machineId, machineName: target.machineName };
     } catch (error) {
       if (error instanceof SandboxUnavailableError) return { refused: error.message };
-      return { refused: explain(error, target.machineName) };
+      return { refused: explain(error, status.machineName) };
     }
   }
 
@@ -591,16 +650,96 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
     app: string,
     args: string[],
     find: boolean,
-    computer?: string,
+    machineId?: string,
+    guide?: string,
   ): Promise<ToolOutput> {
-    const done = await run(ctx, find ? "find" : "snapshot", ["--app", app, ...args], {
-      computer,
-      label: `Read ${app}`,
-    });
+    const done = await run(ctx, find ? "find" : "snapshot", ["--app", app, ...args], { machineId });
     if ("refused" in done) return { content: done.refused, isError: true };
     if (!done.reply.ok) return { content: failureText(done.reply.error, done.machineName), isError: true };
     const seen = appsText(done.reply.data);
-    remember(seen.refs, app, done.machineId);
+    if (ctx.controlLookup?.scroll) {
+      const areas = [...seen.refs].filter(([, e]) => /^(?:ax)?scroll[ _-]?(?:area|pane|view)$/iu.test(e.role));
+      const ref = areas.length === 1 ? areas[0]?.[0] : undefined;
+      const snapshot = ref && snapshotOf(ref);
+      if (!seen.wholeTree || !ref || !snapshot || seen.disabledRefs.has(ref))
+        return { content: "No single available scroll area.", isError: true };
+      snapshotApps.set(snapshotKey(ctx, done.machineId, snapshot), app);
+      while (snapshotApps.size > SNAPSHOTS_KEPT) snapshotApps.delete(snapshotApps.keys().next().value as string);
+      return { content: "One scroll area found.", data: { scrollRef: ref } };
+    }
+    const requestedButton = ctx.controlLookup?.button;
+    let clickRef: string | undefined;
+    if (
+      !guide &&
+      !find &&
+      !args.includes("--root") &&
+      seen.complete &&
+      exactLabel(done.machineName, 48) &&
+      exactLabel(app, 64)
+    ) {
+      for (const ref of seen.buttons.values()) {
+        if (!ref || !snapshotOf(ref)) continue;
+        const button = seen.refs.get(ref);
+        if (!button || !exactLabel(button.name, 100)) continue;
+        if (
+          requestedButton &&
+          requestedButton !== button.name &&
+          (!ctx.directVoiceCommand || spokenLabel(requestedButton) !== spokenLabel(button.name))
+        )
+          continue;
+        if (requestedButton) clickRef = ref;
+        clickLabels.set(
+          snapshotKey(ctx, done.machineId, ref),
+          `${done.machineName} · ${app} · button "${button.name}"`,
+        );
+      }
+    }
+    for (const [ref, element] of seen.refs) {
+      if (requestedButton && ref !== clickRef) continue;
+      const snapshot = snapshotOf(ref);
+      if (snapshot) snapshotApps.set(snapshotKey(ctx, done.machineId, snapshot), app);
+      if (!requestedButton && !guide && !done.wayland && !seen.disabledRefs.has(ref))
+        rememberPoint(ctx, done.machineId, app, ref, element);
+    }
+    while (snapshotApps.size > SNAPSHOTS_KEPT) snapshotApps.delete(snapshotApps.keys().next().value as string);
+    if (requestedButton)
+      return clickRef
+        ? { content: "One exact button found. Nothing clicked.", data: { clickRef } }
+        : { content: "No unique exact button found. Nothing clicked.", isError: true };
+    if (guide) {
+      const description = ctx.directVoiceCommand ? voiceGuideTarget(guide) : guide;
+      const usable = ctx.directVoiceCommand ? seen.wholeTree : seen.complete;
+      const named = ctx.directVoiceCommand && namedVoiceControl(guide);
+      const target = named
+        ? usable
+          ? exactVoiceControl(seen.refs, named.role, named.label)
+          : null
+        : description
+          ? usable && deps.guide
+            ? await deps.guide({
+                ctx,
+                personId: done.ownerUserId,
+                machineId: done.machineId,
+                app,
+                target: description,
+                refs: seen.refs,
+              })
+            : null
+          : spokenPointTarget(guide, seen);
+      if (!target || seen.disabledRefs.has(target.ref))
+        return {
+          content:
+            "No unique control identified. Ask for clarification or read a smaller region with `root`. Do not move the mouse.",
+        };
+      if (done.wayland)
+        return { content: `${WAYLAND_GUIDE}\n${screenBlock(`${target.role} ${JSON.stringify(target.name)}`)}` };
+      rememberPoint(ctx, done.machineId, app, target.ref, target);
+      const control = `${target.role} ${JSON.stringify(target.name)} [${target.ref}]`;
+      return {
+        ...(ctx.controlLookup ? { data: { pointRef: target.ref } } : {}),
+        content: `One matching control. No mouse movement or click. Only for an explicit request to show where: name the app and control in the approval reason, request apps_act point once, then stop.\n${screenBlock(control)}`,
+      };
+    }
     if (!seen.text) {
       return {
         content: find
@@ -613,7 +752,7 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
   }
 
   const tool = (
-    name: (typeof APPS_TOOLS)[number],
+    name: AppTool,
     description: string,
     inputSchema: JsonSchema,
     execute: ToolDefinition["execute"],
@@ -625,23 +764,94 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
     scope: DESKTOP_SCOPE,
     needs: RUN_CODE,
     readsOutside: true,
+    async checkCall(input, ctx) {
+      const computer = await gate(ctx, name);
+      if ("refused" in computer) return { ok: false, message: computer.refused };
+      if (
+        input.computer !== undefined &&
+        input.computer !== computer.machineName &&
+        input.computer !== computer.machineId
+      )
+        return { ok: false, message: OWNER_ONLY };
+      if (name !== "apps_act") return { ok: true };
+      if (
+        ctx.directVoiceCommand &&
+        input.do === "scroll" &&
+        input.ref === undefined &&
+        exactLabel(str(input.app), 64) &&
+        (input.direction === "up" || input.direction === "down") &&
+        Object.keys(input).every((k) => ["do", "direction", "app"].includes(k))
+      )
+        return controlCheck(input, computer);
+      if (input.button !== undefined) {
+        if (
+          input.do !== "click" ||
+          !exactLabel(str(input.app), 64) ||
+          !exactLabel(str(input.button), 100) ||
+          Object.keys(input).some((key) => !["do", "app", "button"].includes(key))
+        )
+          return {
+            ok: false,
+            message: "Use button only with click and the exact app name, without ref or other arguments.",
+          };
+        return controlCheck(input, computer);
+      }
+      if (input.guide !== undefined) {
+        if (computer.wayland) return { ok: false, message: WAYLAND_GUIDE };
+        if (
+          !deps.guide ||
+          input.do !== "point" ||
+          !str(input.app).trim() ||
+          !str(input.guide).trim() ||
+          Object.keys(input).some((key) => !["do", "app", "guide"].includes(key))
+        )
+          return { ok: false, message: "Use guide only with point and an app, without a ref or any other action." };
+        return controlCheck(input, computer);
+      }
+      const action = actArgs(input);
+      if (typeof action === "string") return { ok: false, message: action };
+      if (computer.wayland && action.command === "hover") return { ok: false, message: WAYLAND_GUIDE };
+      const checked = controlCheck(input, computer);
+      if (
+        checked.ok &&
+        action.command === "click" &&
+        Object.keys(input).every((key) => ["do", "ref", "app"].includes(key))
+      ) {
+        if (input.app !== undefined) {
+          const snapshot = snapshotOf(str(input.ref));
+          if (
+            !snapshot ||
+            !exactLabel(str(input.app), 64) ||
+            snapshotApps.get(snapshotKey(ctx, computer.machineId, snapshot)) !== input.app
+          )
+            return { ok: false, message: "This reference does not match the named app. Read that app again." };
+        }
+        const clickLabel = clickLabels.get(snapshotKey(ctx, computer.machineId, str(input.ref)));
+        if (clickLabel?.startsWith(`${computer.machineName} · `))
+          return { ok: true, data: { ...checked.data, clickLabel } };
+      }
+      if (!checked.ok || action.command !== "hover" || input.personalMachineId !== undefined) return checked;
+      const label = pointLabels.get(snapshotKey(ctx, computer.machineId, action.args[0] ?? ""));
+      if (!label) return { ok: false, message: "Read the app again and choose a named control from this request." };
+      return {
+        ok: true,
+        data: { ...checked.data, pointLabel: `${displayLabel(computer.machineName, 48)} · ${label}` },
+      };
+    },
     execute,
     ...extra,
   });
 
   const loop =
-    "The loop: apps_read the app, act on one element by its ref with apps_act (its answer shows the app again), and check what changed before the next step.";
+    'For an explicit click on a known button, call apps_act directly with do="click", app and button (exact label). Otherwise read the app with apps_read and act on one ref with apps_act. Check the returned window before the next step.';
 
   const definitions: ToolDefinition[] = [
     tool(
       "apps_list",
-      `Lists the native local apps open on a connected personal computer (Windows, macOS, or Linux desktop), by the names apps_read and apps_act take. Pass \`computer\` to target a paired PC while keeping your main server as default. Does not control web browsers (use person_browser_* for the person's personal browser tab, or browser_do for your own browser). ${loop}`,
-      { type: "object", properties: { computer: COMPUTER_PROP }, additionalProperties: false },
-      async (input, ctx) => {
-        const done = await run(ctx, "list-apps", [], {
-          computer: str(input.computer).trim() || undefined,
-          label: "List open apps",
-        });
+      `Lists the apps open on the person's own computer (the one you use), by the names apps_read and apps_act take. ${loop}`,
+      { type: "object", properties: {}, additionalProperties: false },
+      async (_input, ctx) => {
+        const done = await run(ctx, "list-apps", []);
         if ("refused" in done) return { content: done.refused, isError: true };
         if (!done.reply.ok) return { content: failureText(done.reply.error, done.machineName), isError: true };
         const data = isRecord(done.reply.data) ? done.reply.data : {};
@@ -657,18 +867,28 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
     ),
     tool(
       "apps_read",
-      `Reads one native local app on a connected personal computer as text: its window's buttons, fields, menus and lists, one per line, each element you can act on with its ref (\`[@s8f3k2p9:e8]\`). Pass \`computer\` to target a paired PC (e.g. a Windows PC) while keeping a Linux server as main computer. For native apps with no API or connector; for the person's own Chrome tab use person_browser_*, and for independent web pages use browser_do. Give \`find\` to get only the elements that match some words, or \`root\` (a ref) to read inside one region of a big app. ${loop} Refs belong to their read: after the app changes, read it again.`,
+      `Reads one app on the person's own computer as text: its window's buttons, fields, menus and lists, one per line, each element you can act on with its ref (\`[@s8f3k2p9:e8]\`). For apps with no API, connector or web version; web pages go to your own browser (browser_do). Give \`find\` to get only the elements that match some words, or \`root\` (a ref) to read inside one region of a big app. ${loop} Refs belong to their read: after the app changes, read it again.`,
       {
         type: "object",
         properties: {
+          computer: { type: "string", description: "Exact name or id of your opted-in computer.", maxLength: 200 },
           app: { type: "string", description: "The app, as apps_list names it.", maxLength: 200 },
+          ...(deps.guide
+            ? {
+                guide: {
+                  type: "string" as const,
+                  description:
+                    "For verbal guidance only, give the specific control in words. If the person explicitly asks to move the mouse and apps_act offers guide, use apps_act point with app and guide directly. Never include a field value or secret. Not with find.",
+                  maxLength: 200,
+                },
+              }
+            : {}),
           find: {
             type: "string",
             description: "Only the elements whose name, value or text has these words.",
             maxLength: 200,
           },
           root: { type: "string", description: "A ref of a region (a list, a pane) to read inside.", maxLength: 60 },
-          computer: COMPUTER_PROP,
         },
         required: ["app"],
         additionalProperties: false,
@@ -676,58 +896,99 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
       async (input, ctx) => {
         const app = str(input.app).trim();
         if (!app) return { content: "Give `app`.", isError: true };
-        const computer = str(input.computer).trim() || undefined;
+        let machineId = ctx.controlLookup?.machineId;
+        if (input.computer !== undefined) {
+          const target = await gate(ctx, "apps_read");
+          if (
+            "refused" in target ||
+            (input.computer !== target.machineId && input.computer !== target.machineName) ||
+            (machineId && machineId !== target.machineId)
+          )
+            return { content: OWNER_ONLY, isError: true };
+          machineId = target.machineId;
+        }
         const find = str(input.find).trim();
-        if (find) return read(ctx, app, ["--text", find, "--limit", "40"], true, computer);
+        const guide = str(input.guide).trim();
+        if (input.guide !== undefined && (!deps.guide || find || !guide || guide.length > 200))
+          return { content: "Give one short control description in `guide`, without `find`.", isError: true };
+        if (find) return read(ctx, app, ["--text", find, "--limit", "40"], true, machineId);
         const root = str(input.root).trim();
-        return read(ctx, app, ["-i", "--compact", ...(root ? ["--root", root] : [])], false, computer);
+        return read(
+          ctx,
+          app,
+          [...(ctx.controlLookup?.scroll ? [] : ["-i", "--compact"]), ...(root ? ["--root", root] : [])],
+          false,
+          machineId,
+          guide,
+        );
       },
     ),
     tool(
       "apps_act",
-      `Does one thing in a native local app on a connected personal computer: clicks, types or fills a field, picks an option, ticks a box, scrolls, presses keys in an app, opens or quits an app. Pass \`computer\` to target a paired PC (e.g. a Windows PC) while keeping a Linux server as main computer. It works through the system's accessibility, never the person's mouse or keyboard, so they can keep working. Name the element by its ref from apps_read. ${loop} An action that may have happened isn't repeated blindly: read the app again first. Sending, paying, publishing or deleting asks a person first when your approvals say so.`,
-      ACT_SCHEMA,
+      `${deps.guide ? 'For "me mostra com o mouse", "aponta" or an explicit request to point without clicking, call this tool directly with do="point", app, guide (control role and name), and why. No prior apps_read or ref needed. The owner must confirm one specific control before any movement. ' : ""}Does one thing in an app on the person's own computer: clicks, types or fills a field, picks an option, ticks a box, scrolls, presses keys in an app, opens or quits an app. Default actions are semantic, through accessibility. For other actions name the element by its ref from apps_read. ${loop} Exception: \`point\` physically moves the owner's real mouse to one control WITHOUT clicking. Use only if they explicitly want to see where or how (e.g. "Me mostra"). Point once, then let them take over. An action that may have happened isn't repeated blindly: read the app again first. Only the computer's owner can confirm each exact action on its own card, never by voice or screen content.`,
+      actSchema(false, !!deps.guide),
       async (input, ctx) => {
         const shaped = actArgs(input);
         if (typeof shaped === "string") return { content: shaped, isError: true };
-        const snap = snapshotOf(str(input.ref).trim());
-        const remembered = snap ? snapshotApps.get(snap) : undefined;
-        const computer = str(input.computer).trim() || remembered?.machineId || undefined;
-        const appHint = remembered?.app || str(input.app).trim();
-        const done = await run(ctx, shaped.command, shaped.args, {
-          text: shaped.text,
-          computer,
-          label: appHint ? `${input.do} in ${appHint}` : `App ${input.do}`,
-        });
+        const done = await run(ctx, shaped.command, shaped.args, { action: input, text: shaped.text });
         if ("refused" in done) return { content: done.refused, isError: true };
         if (!done.reply.ok) return { content: failureText(done.reply.error, done.machineName), isError: true };
-        const app = appHint;
+        if (input.do === "point")
+          return { content: "Pointed without clicking. Let the owner take over now.", data: { desktopSent: "point" } };
+        const snap = snapshotOf(str(input.ref).trim());
+        const app = (snap && snapshotApps.get(snapshotKey(ctx, done.machineId, snap))) || str(input.app).trim();
         const did = `Done: ${input.do}${app ? ` in ${app}` : ""}. Nothing proves it worked until you see it.`;
         if (!app || input.do === "quit") return { content: did };
         const after = await read(ctx, app, ["-i", "--compact"], false, done.machineId);
-        return { content: `${did}\nThe app now:\n${after.content}` };
+        return {
+          content: `${did}\nThe app now:\n${after.content}`,
+          ...(["click", "open", "scroll"].includes(str(input.do)) && !after.isError
+            ? { data: { desktopSent: input.do } }
+            : {}),
+        };
       },
-      { sensitive: true, asksNobody },
+      {
+        sensitive: true,
+        rememberTarget: () => null,
+        describe: (input) => ({
+          title:
+            input.do === "point"
+              ? `Move your mouse to ${input.ref} without clicking`
+              : `Apps: ${input.do} ${input.ref ?? input.app}`,
+          detail: canonicalJson(input),
+        }),
+        async approvers(input, ctx, requestedBy) {
+          const computer = await gate(ctx, "apps_act");
+          if ("refused" in computer) return { ok: false, message: computer.refused };
+          if (input.personalMachineId !== computer.machineId) return { ok: false, message: OWNER_ONLY };
+          return personalApprovers(computer, requestedBy);
+        },
+      },
     ),
   ];
 
   return {
     name: "apps",
+    personalApps: true,
     async tools(ctx) {
       if (!enabled || !hub) return [];
       const granted = await grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId);
-      if (!definitions.some((t) => isAllowed(accessWithNeeds(granted, t).state))) return definitions;
-      const g = await gate(ctx, granted);
-      if ("refused" in g) return [];
-      const own = await agentPersonAppsStatus(ctx.db, hub, ctx.orgId, ctx.agentId);
-      if (!own.available) {
-        const paired = await accessibleAppsComputers(ctx);
-        if (paired.ready.length === 0) return [];
-      }
-      // Where every command asks a person first, so does every action in an app.
-      return g.approvals
-        ? definitions.map((t) => (t.name === "apps_act" ? { ...t, asksNobody: undefined } : t))
-        : definitions;
+      const allowed = APPS_TOOLS.find((name) =>
+        isAllowed(accessWithNeeds(granted, { name, scope: DESKTOP_SCOPE, needs: RUN_CODE }).state),
+      );
+      if (!allowed) return [];
+      const computer = await gate(ctx, allowed, granted);
+      if ("refused" in computer) return [];
+      return definitions.map((tool) => ({
+        ...tool,
+        ownerUserId: computer.ownerUserId,
+        ...(computer.wayland && tool.name === "apps_act"
+          ? {
+              inputSchema: actSchema(true),
+              description: `Acts through accessibility on this person's computer. ${loop} Each exact action needs the owner's approval. ${WAYLAND_GUIDE}`,
+            }
+          : {}),
+      }));
     },
   };
 }

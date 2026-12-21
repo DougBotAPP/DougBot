@@ -1022,6 +1022,7 @@ async function boot(
     },
     log,
   });
+  engine.liveVoice.wakeWorkers = workers.wakeAll;
   // A restart announced ahead (ADR doug-0005): no long job starts here, runs stop at their next step.
   const hold = createRestartHold({
     longInFlight: () => workers.longInFlight(),

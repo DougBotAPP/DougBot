@@ -515,3 +515,27 @@ export function silentWav(): Uint8Array {
   view.setUint32(40, samples * 2, true);
   return bytes;
 }
+
+/** One local attempt per candidate. The live provider keeps hearing the same audio throughout. */
+export function createPointRecognizer(baseUrl: string, key?: string, http: SpeechFetch = fetch) {
+  const url = `${baseUrl.replace(/\/+$/, "")}/audio/point`;
+  return async (orgId: string, pcm: Uint8Array, signal: AbortSignal) => {
+    const response = await http(url, {
+      method: "POST",
+      redirect: "error",
+      headers: {
+        "content-type": "application/octet-stream",
+        "x-agentes-org": orgId,
+        ...(key ? { authorization: `Bearer ${key}` } : {}),
+      },
+      body: new Uint8Array(pcm),
+      signal: AbortSignal.any([signal, AbortSignal.timeout(1100)]),
+    });
+    if (!response.ok) {
+      await response.body?.cancel();
+      return "";
+    }
+    const result = (await response.json()) as { text?: unknown };
+    return typeof result.text === "string" && result.text.length <= 200 ? result.text.trim() : "";
+  };
+}

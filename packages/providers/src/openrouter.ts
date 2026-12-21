@@ -824,6 +824,7 @@ export function createOpenRouterProvider(
                 cacheReadTokens: 0,
                 cacheWriteTokens: 0,
               },
+          ...(!usage ? { usageEstimated: true } : {}),
           ...(cost !== undefined ? { costNanoUsd: cost } : {}),
           ...(hasToolImages(request.messages) ? { imagesLeftOut: true as const } : {}),
         };
