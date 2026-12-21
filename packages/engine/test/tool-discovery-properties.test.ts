@@ -33,7 +33,7 @@ import {
   withoutDirectories,
 } from "../src/tools/directory";
 
-import { toolWords, waysToSay } from "../src/tools/tool-words";
+import { catalogWords, toolWords, waysToSay } from "../src/tools/tool-words";
 
 // Only published definitions, including the actual descriptions and schemas. Never open a connection.
 const groups = Object.entries(NATIVE_SERVICES).map(([id, service]) => {
@@ -479,18 +479,81 @@ test("unique local action names are searchable on both paths without discarding 
   }
 });
 
-test("dotted connector names are unique lookups even when the verb is a single word", () => {
-  const tools = groups.flatMap(({ prefix, tools }) =>
-    tools.map((t) => ({ ...t, name: prefix + "." + t.name.slice(prefix.length + 1) })),
-  );
-  expect(tools.some((t) => !t.name.includes("_"))).toBe(true);
-  const rank = toolRanker(tools, "");
-  for (const t of tools) {
-    expect(rank(t.name)).toEqual([t]);
-    expect(searchTools(tools, { query: t.name }).map((r) => r.name)).toEqual([t.name]);
-    for (const query of [t.name.replaceAll(".", "_"), t.name.replace(/[._]/g, " ")]) {
-      expect(rank(query)[0]).toBe(t);
-      expect(searchTools(tools, { query })[0]?.name).toBe(t.name);
+test("connector paths are unique lookups even when the verb is a single word", () => {
+  for (const separator of [".", "/"]) {
+    const tools = groups.flatMap(({ prefix, tools }) =>
+      tools.map((t) => ({ ...t, name: prefix + separator + t.name.slice(prefix.length + 1) })),
+    );
+    expect(tools.some((t) => !t.name.includes("_"))).toBe(true);
+    const rank = toolRanker(tools, "");
+    for (const t of tools) {
+      expect(rank(t.name)).toEqual([t]);
+      expect(searchTools(tools, { query: t.name }).map((r) => r.name)).toEqual([t.name]);
+      for (const query of [t.name.replace(separator, "_"), t.name.replace(/[._/]/g, " ")]) {
+        expect(rank(query)[0]).toBe(t);
+        expect(searchTools(tools, { query })[0]?.name).toBe(t.name);
+      }
     }
   }
+});
+
+test("43721776d7: catalog prefix indexing preserves every literal, synonym and cognate weight in order", () => {
+  const sources = [...all, ...actions];
+  const queries = new Set(sources.flatMap((t) => toolWords(`${t.name} ${t.description}`)));
+  for (const subset of [[], actions, all, ...groups.map((g) => g.tools), sources, [...sources].reverse()]) {
+    const vocabulary = new Set(subset.flatMap((t) => toolWords(`${t.name} ${t.description}`)));
+    const words = catalogWords(vocabulary);
+    for (const query of queries) expect(words(query)).toEqual(waysToSay(query, vocabulary));
+  }
+});
+
+test("new listings read changed names, descriptions and nested input fields on reused definitions", () => {
+  const tools = all.map(({ name, description, inputSchema }) => ({ name, description, inputSchema }));
+  for (const [i, t] of tools.entries()) {
+    const next = all[(i + 1) % all.length];
+    if (!next) throw new Error(t.name);
+    const old = { ...t };
+    const field = { description: old.description };
+    const properties: Record<string, typeof field> = { [old.name]: field };
+    const subset = [t, ...tools.slice(i + 2, i + 6)];
+    const check = () => {
+      for (const query of [old.description, next.description]) {
+        const previous = rankTools(subset, "", query).map((r) => r.name);
+        const fresh = rankTools(structuredClone(subset), "", query).map((r) => r.name);
+        expect(previous).toEqual(fresh);
+      }
+    };
+    check();
+    t.name = next.name;
+    check();
+    t.description = next.description;
+    check();
+    t.inputSchema = { type: "object", properties };
+    check();
+    field.description = next.description;
+    check();
+    delete properties[old.name];
+    check();
+    Object.assign(t, old);
+    check();
+  }
+});
+
+test("a unique literal description or its first words ranks first when the agent quotes its catalog", () => {
+  let checked = 0;
+  for (const tools of [all, actions]) {
+    const rank = toolRanker(tools, "");
+    for (const t of tools) {
+      const words = t.description.trim().split(/\s+/);
+      for (let n = 2; n <= words.length; n++) {
+        const query = words.slice(0, n).join(" ");
+        if (new Set(toolWords(query)).size < 2) continue;
+        if (tools.some((other) => other !== t && other.description.startsWith(query))) continue;
+        expect(rank(query)[0]?.name).toBe(t.name);
+        if (n === words.length) expect(searchTools(tools, { query })[0]?.name).toBe(t.name);
+        checked++;
+      }
+    }
+  }
+  expect(checked).toBeGreaterThan(all.length);
 });

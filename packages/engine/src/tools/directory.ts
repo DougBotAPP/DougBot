@@ -3,7 +3,7 @@ import { cutText } from "../format";
 import { oneLine } from "../mail/text";
 import { PASS_TOOL } from "../reply-policy";
 import type { JsonSchema } from "./json-schema";
-import { labelWords, toolWords, waysToSay } from "./tool-words";
+import { catalogWords, labelWords, toolWords, waysToSay } from "./tool-words";
 import type { ToolDefinition } from "./types";
 
 /**
@@ -1010,30 +1010,41 @@ type Searchable = Pick<ToolDefinition, "name" | "description" | "inputSchema">;
 /** A qualified identifier is a lookup. Don't let a shorter, higher-scoring tool (even another app's) displace it. */
 export function namedTool<T extends { name: string }>(tools: readonly T[], query: string, prefix = "") {
   const name = bareName(query);
-  if (!name || (!prefix && !/[_.-]/.test(name))) return;
+  if (!name || (!prefix && !/[_./-]/.test(name))) return;
   return tools.find((t) => t.name === name) ?? (prefix ? tools.find((t) => t.name === `${prefix}_${name}`) : undefined);
 }
 
 /** Search hints only. Prefer the whole name as words, then an unambiguous local name. Neither resolves a call. */
-export function toolNameHints<T extends { name: string }>(tools: readonly T[], prefix = "") {
+export function toolNameHints<T extends Pick<Searchable, "name" | "description">>(tools: readonly T[], prefix = "") {
   const full = new Map<string, T | null>();
   const local = new Map<string, T | null>();
   const add = (map: typeof full, key: string, t: T) => map.set(key, map.has(key) ? null : t);
   for (const t of tools) {
     const name = spelledAs(t.name);
     add(full, name, t);
-    const dot = t.name.indexOf(".");
-    const cut = dot < 0 ? t.name.indexOf("_") : dot;
+    const separator = t.name.search(/[./]/);
+    const cut = separator < 0 ? t.name.indexOf("_") : separator;
     if (cut > 0) add(local, spelledAs(t.name.slice(cut + 1)), t);
   }
-  return (query: string) => {
+  return (query: string, words: number) => {
     const name = bareName(query);
-    if (!/^[a-z0-9][a-z0-9_.\s-]*$/i.test(name)) return;
-    const key = spelledAs(name);
-    if (full.has(key)) return full.get(key);
-    return prefix ? full.get(spelledAs(prefix) + "_" + key) : local.get(key);
+    if (/^[a-z0-9][a-z0-9_.\s-]*$/i.test(name)) {
+      const key = spelledAs(name);
+      if (full.has(key)) return full.get(key);
+      const short = prefix ? full.get(`${spelledAs(prefix)}_${key}`) : local.get(key);
+      if (short) return short;
+    }
+    // A clipped catalog description still identifies its tool if only one begins that way.
+    if (words < 2) return;
+    const quote = query.trim();
+    const quoted = tools.filter((t) => t.description.startsWith(quote));
+    if (quoted.length === 1) return quoted[0];
   };
 }
+
+// A listing may reuse definitions. Only reuse words while the searchable fields, including nested inputs, agree.
+// Keep the vocabulary and scores local to each listing so omitted tools can never affect another search.
+const documents = new WeakMap<Searchable, { name: string; description: string; input: string; words: string[] }>();
 
 /** What the search reads in a tool: three copies of its name, its description and its input's names and descriptions. */
 function docOf(t: Searchable, prefix: string) {
@@ -1042,8 +1053,14 @@ function docOf(t: Searchable, prefix: string) {
   const input = Object.entries(props)
     .map(([k, v]) => `${k} ${v?.description ?? ""}`)
     .join(" ");
+  const cached = documents.get(t);
+  const description = t.description;
+  if (cached && cached.name === name && cached.description === description && cached.input === input)
+    return cached.words;
   const said = toolWords(name);
-  return [...said, ...said, ...said, ...toolWords(t.description), ...toolWords(input)];
+  const words = [...said, ...said, ...said, ...toolWords(description), ...toolWords(input)];
+  documents.set(t, { name, description, input, words });
+  return words;
 }
 
 /** BM25 over one listing. Build postings once for a batch, never share a run's tools across permission checks. */
@@ -1061,7 +1078,7 @@ function indexTools<T extends Searchable>(tools: readonly T[], prefix: string) {
     }
     return doc.length;
   });
-  const vocabulary = new Set(postings.keys());
+  const ways = catalogWords(new Set(postings.keys()));
   const avg = lengths.reduce((n, d) => n + d, 0) / Math.max(tools.length, 1);
   const k1 = 1.2;
   const b = 0.75;
@@ -1074,7 +1091,7 @@ function indexTools<T extends Searchable>(tools: readonly T[], prefix: string) {
       const ceiling = own ? rarity(own.size) : Number.POSITIVE_INFINITY;
       // One contribution per term and tool. A rare synonym never outweighs the literal word.
       const best = new Map<number, number>();
-      for (const { w, share } of waysToSay(term, vocabulary)) {
+      for (const { w, share } of ways(term)) {
         const counts = postings.get(w);
         if (!counts) continue;
         const worth = share * Math.min(rarity(counts.size), ceiling);
@@ -1100,7 +1117,7 @@ export function toolRanker<T extends Searchable>(tools: readonly T[], prefix: st
     if (named) return [named];
     const terms = new Set(toolWords(query));
     hint ??= toolNameHints(tools, prefix);
-    const phrase = hint(query);
+    const phrase = hint(query, terms.size);
     if (!terms.size) return phrase ? [phrase] : [];
     search ??= indexTools(tools, prefix);
     const matches = search(terms);

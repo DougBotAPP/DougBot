@@ -240,10 +240,12 @@ export function searchTools(
     if (tool && !DISCOVERY_TOOLS.has(tool.name))
       return [{ name: tool.name, description: firstSentence(tool.description), inputSchema: tool.inputSchema }];
   }
-  const said = new Set(queries.flatMap(toolWords));
+  const terms = queries.map(toolWords);
+  const said = new Set(terms.flat());
   const named = new Set(queries.flatMap(labelWords));
   const exact = new Set(queries.map(bareName));
-  const phrases = new Set(queries.map(toolNameHints(all)));
+  const hint = toolNameHints(all);
+  const phrases = new Set(queries.map((q, i) => hint(q, new Set(terms[i]).size)));
   const behind = all
     .filter((t) => !DISCOVERY_TOOLS.has(t.name))
     .map((t) => ({

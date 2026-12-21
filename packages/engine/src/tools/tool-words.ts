@@ -270,14 +270,31 @@ const COGNATE = 0.6;
 /** Letters two words start with alike to be one word in two languages or forms ("migração", "migration"). */
 const COGNATE_LETTERS = 5;
 
+/** One catalog, many queries: only words with the same prefix can be cognates. */
+export function catalogWords(vocabulary: ReadonlySet<string>) {
+  const groups = new Map<string, string[]>();
+  for (const word of vocabulary) {
+    if (word.length < COGNATE_LETTERS) continue;
+    const prefix = word.slice(0, COGNATE_LETTERS);
+    const group = groups.get(prefix);
+    if (group) group.push(word);
+    else groups.set(prefix, [word]);
+  }
+  return (word: string) => variants(word, vocabulary, groups.get(word.slice(0, COGNATE_LETTERS)) ?? []);
+}
+
 /** A word of a query and the ones it may be in a tool's other language, each with the share of its worth. */
-export function waysToSay(word: string, vocabulary: ReadonlySet<string>): { w: string; share: number }[] {
+export function waysToSay(word: string, vocabulary: ReadonlySet<string>) {
+  return variants(word, vocabulary, vocabulary);
+}
+
+function variants(word: string, vocabulary: ReadonlySet<string>, candidates: Iterable<string>) {
   const ways = [{ w: word, share: 1 }];
   const others = synonyms.get(word);
   if (others) for (const w of others) if (vocabulary.has(w)) ways.push({ w, share: OTHER_WORDS });
   if (word.length >= COGNATE_LETTERS) {
     const start = word.slice(0, COGNATE_LETTERS);
-    for (const w of vocabulary)
+    for (const w of candidates)
       if (w !== word && w.startsWith(start) && !others?.has(w)) ways.push({ w, share: COGNATE });
   }
   return ways;
