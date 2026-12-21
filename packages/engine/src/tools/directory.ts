@@ -990,9 +990,16 @@ export function rankTools(tools: ToolDefinition[], prefix: string, query: string
   const vocabulary = new Set(docs.flat());
   const k1 = 1.2;
   const b = 0.75;
+  // A term can also be a translation candidate. Only reuse its weight within this visible catalog.
+  const weights = new Map<string, number>();
   const rarity = (w: string) => {
-    const n = docs.filter((d) => d.includes(w)).length;
-    return Math.log(1 + (docs.length - n + 0.5) / (n + 0.5));
+    const known = weights.get(w);
+    if (known !== undefined) return known;
+    let n = 0;
+    for (const doc of docs) if (doc.includes(w)) n++;
+    const weight = Math.log(1 + (docs.length - n + 0.5) / (n + 0.5));
+    weights.set(w, weight);
+    return weight;
   };
   // Each term with the words it may be in a tool's other language, the best one counting: never for more than the term
   // itself where the tools have it.
@@ -1005,7 +1012,8 @@ export function rankTools(tools: ToolDefinition[], prefix: string, query: string
     for (const ways of asked) {
       score += Math.max(
         ...ways.map(({ w, worth }) => {
-          const tf = d.filter((x) => x === w).length;
+          let tf = 0;
+          for (const word of d) if (word === w) tf++;
           return tf === 0 ? 0 : (worth * (tf * (k1 + 1))) / (tf + k1 * (1 - b + (b * d.length) / avg));
         }),
       );
