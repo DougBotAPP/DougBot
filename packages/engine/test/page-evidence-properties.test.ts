@@ -1099,3 +1099,60 @@ test("indented and space-separated searches agree with Unicode normalization and
     }
   }
 });
+
+// b3d5c4e7c4, db6a01b6e1. A hard wrap between a value and its unit must not hide a limit.
+test("a measurement can span adjacent lines, never paragraphs, with both source positions intact", () => {
+  const page = "https://github.com/DougBotAPP/dougbot/blob/main/SELF_HOSTING.md";
+  const opening = lines.filter((s) => !/\d/.test(s) && s.length > 35 && s.length < 150).slice(0, 100);
+  const number = /\b(\d+) (seconds|minutes|hours|days|characters)\b/;
+  let checked = 0;
+  for (const source of lines) {
+    const m = number.exec(source);
+    if (!m?.[1] || !m[2] || source.length > 180) continue;
+    const measure = pageMeasurement(`Read ${page}. Quote the value in ${m[2]}.`)?.(page);
+    const start = source.slice(0, m.index + m[1].length);
+    const end = source.slice(start.length + 1);
+    const base = { url: page, headings: [], budget: 4096 };
+    for (const indent of ["", "    ", "\t"]) {
+      for (const finish of ["", "  ", "\r"]) {
+        const first = start + finish;
+        const second = indent + end;
+        const text = [...opening, first, second].join("\n");
+        const selected = longPageText({ ...base, measure, text });
+        expect(selected).toContain(`\n101: ${first}\n102: ${second}`);
+        expect(pagePreview(selected)).toContain(m[0]);
+        expect(selected.length).toBeLessThanOrEqual(base.budget);
+        if (!measure?.test(first) && !measure?.test(second)) {
+          for (const gap of ["", "   "]) {
+            const opts = { ...base, text: [...opening, first, gap, second].join("\n") };
+            expect(longPageText({ ...opts, measure })).toBe(longPageText(opts));
+          }
+        }
+        checked++;
+      }
+    }
+  }
+  expect(checked).toBeGreaterThan(100);
+});
+
+test("a large plain read can spend its remaining budget on complete measurements beyond twenty hits", () => {
+  const page = "https://github.com/DougBotAPP/dougbot/blob/main/SELF_HOSTING.md";
+  const opening = lines.filter((s) => !/\d/.test(s) && s.length > 35 && s.length < 150).join("\n");
+  const content = lines.filter((s) => /\b\d+ seconds\b/.test(s) && s.length < 140);
+  expect(content.length).toBeGreaterThan(5);
+  const measure = pageMeasurement(`Read ${page}. Quote the values in seconds.`)?.(page);
+  for (const n of [19, 20, 21, 42, 48, 50, 51]) {
+    const rows = Array.from({ length: n }, (_, i) => content[i % content.length] ?? "");
+    const text = [opening, ...rows].join("\n");
+    expect(text.length).toBeGreaterThan(20000);
+    const opts = { url: page, text, headings: [], budget: 20000, measure };
+    const selected = longPageText(opts);
+    expect(selected.length).toBeLessThanOrEqual(opts.budget);
+    if (n > Math.floor(opts.budget / 400)) {
+      expect(selected).toBe(longPageText({ ...opts, measure: undefined }));
+      continue;
+    }
+    const offset = opening.split("\n").length;
+    for (const [i, row] of rows.entries()) expect(selected).toContain(`\n${offset + i + 1}: ${row}`);
+  }
+});

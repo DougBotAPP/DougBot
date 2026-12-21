@@ -29,6 +29,7 @@ const FIND_HITS = 20;
 const FIND_REFERENCES = 100;
 /** A matched line longer than this shows the part around its match. */
 const HIT_LINE_CHARS = 400;
+const CONTEXT_LINE_CHARS = 200;
 
 export const pageLines = (text: string) => text.split("\n");
 
@@ -168,7 +169,7 @@ const UNITS = [
     `\\b(?:in|em|of|de|many|quantos|quantas|and|e) (?:${terms})(?![\\p{L}\\p{N}\\p{M}/_-]| (?:per|por) )`,
     "iu",
   ),
-  value: new RegExp(`\\d[ \\t]+(${terms})(?![\\p{L}\\p{N}\\p{M}/_-])`, "iu"),
+  value: new RegExp(`\\d(?:[ \\t]+|[ \\t]*\\r?\\n[ \\t]*)(${terms})(?![\\p{L}\\p{N}\\p{M}/_-])`, "iu"),
 }));
 
 /** A direct question requesting a quoted measurement in one unit, only at the given addresses. */
@@ -196,7 +197,7 @@ export function longPageText(o: {
   if (address.length + body.length + extra.length <= o.budget) return address + body + extra;
   const lines = pageLines(o.text);
   if (o.measure && !extra && !o.headings.length) {
-    const part = measuredLines(lines, o.measure, o.url, o.budget);
+    const part = measuredLines(o.text, lines, o.measure, o.url, o.budget);
     if (part) return part;
   }
   const how =
@@ -221,18 +222,23 @@ export function longPageText(o: {
 
 // A table of contents can fill the opening. Use numbered passages only when
 // all matching lines fit without clipping and the unit is unambiguous.
-function measuredLines(lines: string[], measure: RegExp, url: string, budget: number) {
+function measuredLines(text: string, lines: string[], measure: RegExp, url: string, budget: number) {
   const hits = new Map<number, number>();
+  // A full read has more room than find. Still bound the number of windows before building them.
+  const limit = Math.max(FIND_HITS, Math.floor(budget / HIT_LINE_CHARS));
   let unit = "";
-  for (let i = 0; i < lines.length; i++) {
-    const line = lines[i] ?? "";
-    if (!/\d/.test(line)) continue;
-    const match = measure.exec(line);
-    if (!match?.[1]) continue;
+  let i = 0;
+  let start = 0;
+  for (const match of text.matchAll(new RegExp(measure, "giu"))) {
+    if (!match[1]) continue;
+    while (start + (lines[i]?.length ?? 0) < match.index) start += (lines[i++]?.length ?? 0) + 1;
     const word = match[1].toLowerCase();
-    if ((unit && word !== unit) || line.length > HIT_LINE_CHARS || hits.size >= FIND_HITS) return;
+    if ((unit && word !== unit) || (lines[i]?.length ?? 0) > HIT_LINE_CHARS) return;
+    // The following line is context. Never clip a wrapped unit in it.
+    if (match[0].includes("\n") && (lines[i + 1]?.length ?? 0) > CONTEXT_LINE_CHARS) return;
     unit = word;
-    hits.set(i, match.index);
+    hits.set(i, match.index - start);
+    if (hits.size > limit) return;
   }
   if (!hits.size) return;
   const part = excerptsFor({ url, headings: [], pick: { find: unit }, budget, measure }, lines, hits, unit);
@@ -544,7 +550,7 @@ function excerptsFor(
   const hits = [...matches.keys()];
   // A phrase in a unique heading can identify the right section without appearing in its answer.
   // Show its short introduction only if this preserves every hit that fits in the normal windows.
-  const room = Math.min(FIND_CHARS, o.budget - 300);
+  const room = o.measure ? o.budget - 300 : Math.min(FIND_CHARS, o.budget - 300);
   const titles =
     o.headings.length && hits.length <= FIND_HITS && searchWords(phrase).length > 1
       ? o.headings.filter((h) => fold(h.title).includes(phrase) && matches.has(h.line - 1))
@@ -558,7 +564,7 @@ function excerptsFor(
     let next = 0;
     let expanded = false;
     for (const i of hits) {
-      if (shown >= FIND_HITS) break;
+      if (!o.measure && shown >= FIND_HITS) break;
       const from = Math.max(0, i - 3);
       while ((o.headings[next]?.line ?? Infinity) <= i + 1) next++;
       const heading = o.headings[next - 1];
@@ -591,7 +597,7 @@ function excerptsFor(
       for (let j = Math.max(from, lastLine + 1); j <= to; j++) {
         const raw = lines[j] ?? "";
         const at = matches.get(j) ?? -1;
-        const shownLine = at >= 0 ? around(raw, at) : cutMarked(raw, 200);
+        const shownLine = at >= 0 ? around(raw, at) : cutMarked(raw, CONTEXT_LINE_CHARS);
         if (shownLine.trim()) rows.push(`${j + 1}: ${shownLine}`);
       }
       if (!rows.length) {
@@ -636,7 +642,7 @@ function excerptsFor(
       if (i <= last) continue;
       const from = Math.max(i - 1, last + 1);
       const rows = lines.slice(from, i + 3);
-      if (rows.some((s) => s.length > 200)) continue;
+      if (rows.some((s) => s.length > CONTEXT_LINE_CHARS)) continue;
       if (!/(?<![\w.,])\d+(?:[.,]\d+)? +\p{L}{2}/u.test(`${lines[i]} ${lines[i + 1] ?? ""}`)) continue;
       const block = rows.flatMap((s, j) => (s.trim() ? [`${from + j + 1}: ${s}`] : [])).join("\n");
       if (block.length + 2 > spare) continue;

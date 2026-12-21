@@ -90,7 +90,7 @@ function passages(content: string): string[] {
       .split(/\n\n(?:Map of the page \(line: heading\):|Media found on page:|\[Cut at line )/, 1)[0];
     return source ? [flat(source)] : [];
   }
-  const lines = body.split("\n");
+  const lines = body.split(/\r?\n/);
   if (find && (!lines[0]?.endsWith(":") || lines[1] !== "")) return [];
   const parts: string[][] = [];
   let previous = -1;
