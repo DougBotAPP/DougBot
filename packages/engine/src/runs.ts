@@ -19,12 +19,20 @@ export type RunStatus = AgentRun["status"];
  * stays until a turn answers, so a run that waits on its computer or its plan since (`waitingMachineId`,
  * `waitingForBrain`) reads as that wait, never as the provider being down.
  */
-export const outageParkedSql = sql<boolean>`(${agentRuns.status} = 'waiting_input' and ${agentRuns.transcript} -> 'outage' is not null
-  and ${agentRuns.waitingMachineId} is null and ${agentRuns.transcript} -> 'waitingForBrain' is null)`;
+export function outageIn(alias: string) {
+  const r = sql.identifier(alias);
+  return sql<boolean>`(${r}.status = 'waiting_input' and ${r}.waiting_machine_id is null
+    and ${r}.transcript ->> 'outage' is not null and ${r}.transcript ->> 'waitingForBrain' is null)`;
+}
 
-/** For a select over `agent_runs`: the parked outage is a spent quota, with when it renews if the provider said. */
-export const outageQuotaSql = sql<{ until?: string } | null>`case when ${outageParkedSql}
-  then ${agentRuns.transcript} -> 'outage' -> 'quota' end`;
+export const outageParkedSql = outageIn("agent_runs");
+
+/** The parked outage is a spent quota, with when it renews if the provider said. */
+export const outageQuotaIn = (alias: string) =>
+  sql<{ until?: string } | null>`case when ${outageIn(alias)}
+    then ${sql.identifier(alias)}.transcript -> 'outage' -> 'quota' end`;
+
+export const outageQuotaSql = outageQuotaIn("agent_runs");
 
 /** `outageParkedSql` for a loaded run. */
 export function outageParkedOf(run: Pick<AgentRun, "status" | "waitingMachineId" | "transcript">): boolean {
@@ -77,7 +85,8 @@ export const shownStatusSql = sql`(case when r.status = 'running' and r.waiting_
 export const usageWaitSql = sql<"plan" | "budget" | null>`(case when ${agentRuns.status} = 'waiting_input'
   and ${agentRuns.waitingMachineId} is null then (case ${agentRuns.transcript}->'waitingForBrain'->>'code'
   when 'plan_limit' then 'plan' when 'budget' then 'budget'
-  when 'usage_pause' then coalesce(${agentRuns.transcript}->'waitingForBrain'->>'source', 'plan') end) end)`;
+  when 'usage_pause' then case when ${agentRuns.transcript}->'waitingForBrain'->>'source' = 'budget'
+    then 'budget' else 'plan' end end) end)`;
 
 /** `usageWaitSql` for a loaded run. */
 export function usageWaitOf(run: Pick<AgentRun, "status" | "waitingMachineId" | "transcript">) {
