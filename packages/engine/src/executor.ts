@@ -952,6 +952,8 @@ export interface Transcript {
   messages: ModelMessage[];
   /** Tools on demand (ADR 0043): the tool groups this run listed up front; absent = every tool. */
   toolGroups?: string[];
+  /** Rebuild a web reader's unit filter after a wait only if the original question is unchanged. */
+  pageQuestionHash?: string;
   /** On a CLI session the bridge lists a smaller catalog for this run. The granted set is unchanged. */
   answerCatalog?: true;
   /** Short non-local question: uses lightweight answer launch (`--system-prompt` + `ToolSearch`). */
@@ -3109,6 +3111,13 @@ async function executeRunInner(
   // Started by a routine: its answer carries the routine (the app shows a small tag on the
   // agent's message, since the routine's own call isn't shown), and it may end in silence.
   const triggerMessage = trigger ?? topTrigger ?? (await getMessage(db, run.orgId, run.triggerMessageId));
+  if (
+    transcript?.pageQuestionHash &&
+    triggerMessage?.authorType === "person" &&
+    transcript.pageQuestionHash === sha256(triggerMessage.body)
+  ) {
+    ctx.pageMeasurement = pageMeasurement(triggerMessage.body);
+  }
   const scriptBrief = run.background ? routineBriefOf(triggerMessage?.meta) : null;
   finishedTriggerMeta = triggerMessage?.meta;
   // The routine that called it (`viaRoutine`) and whether the router brought it in after another agent
@@ -3934,6 +3943,7 @@ async function executeRunInner(
       messages: context.messages,
       notesAt: context.messages.length - 1,
       ...(toolChoice ? { toolGroups: toolChoice.groups } : every ? { toolGroups: [EVERY_TOOL] } : {}),
+      ...(ctx.pageMeasurement ? { pageQuestionHash: sha256(question) } : {}),
       ...(answerCatalog ? { answerCatalog: true } : {}),
       ...(readAnswerTurn ? { readAnswer: true } : {}),
       ...(tools.some((t) => t.name === PASS_TOOL) ? { passListed: true } : {}),

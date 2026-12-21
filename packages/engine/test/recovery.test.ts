@@ -5,6 +5,7 @@ import {
   activeRunsIn,
   addRunStep,
   createOutboxPump,
+  createWebToolSource,
   decideApproval,
   drainLocalRuns,
   drainOutbox,
@@ -145,6 +146,55 @@ const recoveries = async (runId: string) =>
   ).length;
 
 describe("a restart announced ahead (ADR doug-0005)", () => {
+  // b3d5c4e7c4: the filter lived on the first worker's ToolContext alone.
+  test("a quoted measurement survives a restart only for the same question and its listed pages", async () => {
+    const url = "https://www.rfc-editor.org/rfc/rfc9000.txt";
+    const body = `@dev Read ${url}. What is the minimum in bytes? Quote the exact passage.`;
+    const seen: boolean[][] = [];
+    const web = createWebToolSource();
+    f = await setup({
+      toolsOnDemand: true,
+      toolSources: [
+        {
+          name: web.name,
+          async tools(ctx) {
+            const reader = (await web.tools(ctx)).find((t) => t.name === "web_fetch");
+            if (!reader) throw Error("missing reader");
+            return [
+              {
+                ...reader,
+                async execute(_, current) {
+                  const select = current.pageMeasurement;
+                  seen.push([
+                    !!select?.(url)?.test("1200 bytes"),
+                    !!select?.(url)?.test("15 seconds"),
+                    !!select?.(`${url}?other`)?.test("1200 bytes"),
+                  ]);
+                  if (seen.length < 3) holdRunsForRestart(true);
+                  return { content: "" };
+                },
+              },
+            ];
+          },
+        },
+      ],
+      reply: (_, call) =>
+        call <= 3 ? { chunks: [], toolUses: [{ name: "web_fetch", input: { url } }] } : { chunks: ["No result."] },
+    });
+    await postPersonMessage(f, f.owner.id, f.org.id, f.general.id, { body });
+    for (let turn = 0; turn < 3; turn++) {
+      if (turn === 2)
+        await f.db
+          .update(schema.messages)
+          .set({ body: body.replace("bytes", "seconds") })
+          .where(eq(schema.messages.body, body));
+      holdRunsForRestart(false);
+      await drainOutbox(f.db, f.handlers, { maxBatches: 1 });
+      expect(seen).toHaveLength(turn + 1);
+      expect(seen[turn]).toEqual([turn < 2, false, false]);
+    }
+  });
+
   test("the step running ends on its own, the run stops before its next turn, and no long job starts meanwhile", async () => {
     const ran = { long_task: 0 };
     f = await setup({
