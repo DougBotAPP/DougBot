@@ -1,8 +1,9 @@
 import { and, asc, desc, type Executor, eq, inArray, isNotNull, isNull, ne, schema, sql } from "@dougbot/db";
 import { modelInfo } from "@dougbot/providers";
 import { BRAIN_NAMES, type ComputerBrainKind } from "../brains/types";
-import { runInSessionSql, type SessionWindow } from "../conversation-sessions";
+import { runInSessionSql } from "../conversation-sessions";
 import { goalOf } from "../run-goal";
+import { inChannelRun } from "../run-scope";
 import { replyThreadOf } from "../runs";
 import { redactCredentials, scrubSignIns } from "../tool-detail";
 import { neutralizeUntrusted } from "../untrusted";
@@ -523,12 +524,11 @@ export async function buildReplacementHandoff(
 
   const [capped, compacted] = await Promise.all([
     options.capped
-      ? Promise.all([
-          conversationSummary(db, run).catch(() => null),
-          workInProgress(db, run, scope.sessionWindow).catch(() => null),
-        ]).then(([summary, inProgress]) => ({ summary, inProgress }))
+      ? Promise.all([conversationSummary(db, run).catch(() => null), workInProgress(db, scope).catch(() => null)]).then(
+          ([summary, inProgress]) => ({ summary, inProgress }),
+        )
       : undefined,
-    history.hasOlder && scope.sessionWindow?.spans.length
+    history.hasOlder && scope.kind === "channel" && scope.sessionWindow?.spans.length
       ? tabCompacted(db, scope.orgId, scope.channelId, scope.sessionWindow.spans).catch(() => null)
       : null,
   ]);
@@ -639,37 +639,27 @@ async function conversationSummary(db: Executor, run: { orgId: string; threadRoo
  * What the agent was doing here: the goals (`set_goal`) of its last runs in this conversation, newest first, with how
  * each stands. The steps are the handoff's own block. Null when no recent run set a goal.
  */
-async function workInProgress(
-  db: Executor,
-  run: {
-    id: string;
-    orgId: string;
-    agentId: string;
-    channelId: string;
-    threadRootId: string;
-    triggerMessageId: string;
-  },
-  /** The tab's window (`sessionWindowOfRun`): another tab's work is another conversation's (doug-0056). */
-  window: SessionWindow | null = null,
-) {
+async function workInProgress(db: Executor, scope: ConversationScope) {
   const { agentRuns } = schema;
-  const conversation = replyThreadOf(run) ?? run.channelId;
+  const { threadRootId, sessionWindow, dmReads } = scope;
   const rows = await db
-    .select({ status: agentRuns.status, goal: sql<unknown>`${agentRuns.transcript}->'goal'` })
+    .select({ id: agentRuns.id, status: agentRuns.status, goal: sql<unknown>`${agentRuns.transcript}->'goal'` })
     .from(agentRuns)
     .where(
       and(
-        eq(agentRuns.orgId, run.orgId),
-        eq(agentRuns.agentId, run.agentId),
-        eq(agentRuns.channelId, run.channelId),
-        ...(conversation === run.channelId ? [] : [eq(agentRuns.threadRootId, conversation)]),
-        ne(agentRuns.id, run.id),
-        conversation === run.channelId && window ? runInSessionSql(window) : undefined,
+        eq(agentRuns.orgId, scope.orgId),
+        eq(agentRuns.agentId, scope.agentId),
+        eq(agentRuns.channelId, scope.channelId),
+        threadRootId ? eq(agentRuns.threadRootId, threadRootId) : inChannelRun(sql`${agentRuns}`),
+        ne(agentRuns.id, scope.runId),
+        sessionWindow ? runInSessionSql(sessionWindow) : undefined,
       ),
     )
     .orderBy(desc(agentRuns.createdAt))
     .limit(5);
-  const lines = rows.flatMap((r) => {
+  const visible = dmReads ? await Promise.all(rows.map((r) => dmReads.ofRun(r.id))) : null;
+  const lines = rows.flatMap((r, i) => {
+    if (visible && !visible[i]) return [];
     const g = goalOf(r.goal);
     if (!g) return [];
     return [
@@ -734,7 +724,7 @@ export async function classifyHandoffReason(
         eq(agentRuns.orgId, run.orgId),
         eq(agentRuns.agentId, run.agentId),
         eq(agentRuns.channelId, run.channelId),
-        ...(conversation === run.channelId ? [] : [eq(agentRuns.threadRootId, conversation)]),
+        conversation === run.channelId ? inChannelRun(sql`${agentRuns}`) : eq(agentRuns.threadRootId, conversation),
         isNotNull(agentRuns.brainSessionId),
         ne(agentRuns.id, run.id),
       ),
@@ -824,7 +814,7 @@ export async function brainSwitchOf(
         eq(agentRuns.orgId, run.orgId),
         eq(agentRuns.agentId, run.agentId),
         eq(agentRuns.channelId, run.channelId),
-        ...(conversation === run.channelId ? [] : [eq(agentRuns.threadRootId, conversation)]),
+        conversation === run.channelId ? inChannelRun(sql`${agentRuns}`) : eq(agentRuns.threadRootId, conversation),
         isNotNull(agentRuns.brain),
         ne(agentRuns.id, run.id),
       ),

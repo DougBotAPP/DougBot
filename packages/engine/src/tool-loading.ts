@@ -7,7 +7,7 @@ import { tunedBar } from "./jev-tuning";
 import type { Judge } from "./judge";
 import { postedBySql } from "./message-place";
 import type { Message } from "./messages";
-import { isPanelSession } from "./run-scope";
+import { isPanelSession, mainTimelineSql } from "./run-scope";
 import type { AgentRun } from "./runs";
 import { previousThreadRun } from "./thread-previous-run";
 import {
@@ -323,11 +323,7 @@ export async function recentForJudge(
         ne(m.id, trigger.id),
         postedBySql(m, trigger),
         root
-          ? and(
-              isNull(m.threadId),
-              sql`${m.meta}->>'panelSession' is distinct from 'true'`,
-              session ? inSessionSql(session, run.id) : undefined,
-            )
+          ? and(mainTimelineSql(), session ? inSessionSql(session, run.id) : undefined)
           : or(eq(m.threadId, run.threadRootId), eq(m.id, run.threadRootId)),
       ),
     )

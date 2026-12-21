@@ -47,6 +47,8 @@ import {
   wikiActorOfCall,
 } from "../requester";
 import { isRightHandId, rightHandReader } from "../right-hand";
+import { isPanelSession, mainTimelineSql } from "../run-scope";
+import { replyThreadOf } from "../runs";
 import { parseSchedule } from "../schedule";
 import {
   agentSearchChannels,
@@ -610,7 +612,25 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         const around = str(input.around) ? new Date(str(input.around)) : null;
         if (around && Number.isNaN(around.getTime())) return { content: "around: an ISO date-time.", isError: true };
         const { channels: allowed, asker } = await recallScope(ctx);
-        let place: { channelId: string; threadId: string | null } = { channelId: ctx.channelId, threadId: null };
+        const [runRow] = ctx.runId
+          ? await ctx.db
+              .select({
+                createdAt: agentRuns.createdAt,
+                channelId: agentRuns.channelId,
+                threadRootId: agentRuns.threadRootId,
+                triggerMessageId: agentRuns.triggerMessageId,
+                replyInThread: agentRuns.replyInThread,
+              })
+              .from(agentRuns)
+              .where(
+                and(eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.id, ctx.runId), eq(agentRuns.agentId, ctx.agentId)),
+              )
+          : [];
+        if (ctx.runId && !runRow) return notFound;
+        let place: { channelId: string; threadId: string | null } = {
+          channelId: ctx.channelId,
+          threadId: runRow ? replyThreadOf(runRow) : null,
+        };
         let pivot = around;
         let focus: string | null = null;
         if (str(input.message)) {
@@ -621,7 +641,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           if (!allowed.includes(m.channelId)) {
             return (await originReadable(ctx, m)) ? { content: conversationText([m], m.id) } : notFound;
           }
-          place = { channelId: m.channelId, threadId: m.threadId };
+          place = { channelId: m.channelId, threadId: isPanelSession(m.meta) ? m.id : m.threadId };
           pivot = m.createdAt;
           focus = m.id;
         } else if (str(input.channel)) {
@@ -646,19 +666,13 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           );
           if (!root || !allowed.includes(root.channelId)) return notFound;
           place = { channelId: root.channelId, threadId: root.threadId ?? root.id };
-        } else if (!allowed.includes(ctx.channelId)) return notFound;
-        const [runRow] = ctx.runId
-          ? await ctx.db
-              .select({ createdAt: agentRuns.createdAt })
-              .from(agentRuns)
-              .where(and(eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.id, ctx.runId)))
-          : [];
+        } else if (!allowed.includes(ctx.channelId) || (runRow && runRow.channelId !== ctx.channelId)) return notFound;
         const sessionWindow = await sessionWindowAt(
           ctx.db,
           ctx.orgId,
           place.channelId,
           runRow?.createdAt ?? new Date(),
-          runRow ? ctx.runId : null,
+          runRow?.channelId === place.channelId ? ctx.runId : null,
         );
         const scope = and(
           eq(messages.orgId, ctx.orgId),
@@ -667,31 +681,38 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           sql`not ${quietNoticeSql(sql`${messages.meta}`)}`,
           place.threadId
             ? or(eq(messages.id, place.threadId), eq(messages.threadId, place.threadId))
-            : isNull(messages.threadId),
+            : mainTimelineSql(),
           sessionWindow
-            ? inSessionSql(sessionWindow, place.channelId === ctx.channelId ? ctx.runId : undefined)
+            ? inSessionSql(sessionWindow, place.channelId === runRow?.channelId ? ctx.runId : undefined)
             : undefined,
         );
-        const window = (where: SQL | undefined, order: "asc" | "desc", n: number) =>
-          ctx.db
-            .select({ id: messages.id })
-            .from(messages)
-            .where(and(scope, where))
-            .orderBy(order === "asc" ? asc(messages.createdAt) : desc(messages.createdAt))
-            .limit(n);
-        const ids = pivot
-          ? [
-              ...(await window(lte(messages.createdAt, pivot), "desc", Math.ceil(limit / 2))),
-              ...(await window(gt(messages.createdAt, pivot), "asc", Math.floor(limit / 2))),
-            ]
-          : await window(undefined, "desc", limit);
-        let rows = (
-          await describeMessages(
-            ctx.db,
-            ctx.orgId,
-            ids.map((r) => r.id),
-          )
-        ).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
+        // A link anchors the window to the database key. A Date alone loses both microseconds and ties.
+        const key = focus
+          ? sql`(select anchor.created_at, anchor.id from messages anchor
+              where anchor.org_id = ${ctx.orgId}::uuid and anchor.channel_id = ${place.channelId}::uuid
+              and anchor.id = ${focus}::uuid)`
+          : null;
+        const window = (where: SQL | undefined, order: typeof asc, n: number) =>
+          n === 0
+            ? []
+            : ctx.db
+                .select({ id: messages.id })
+                .from(messages)
+                .where(and(scope, where))
+                .orderBy(order(messages.createdAt), order(messages.id))
+                .limit(n);
+        const point = sql`(${messages.createdAt}, ${messages.id})`;
+        const earlier = pivot ? (key ? sql`${point} <= ${key}` : lte(messages.createdAt, pivot)) : undefined;
+        const later = pivot ? (key ? sql`${point} > ${key}` : gt(messages.createdAt, pivot)) : undefined;
+        const ids = (await window(earlier, desc, pivot ? Math.ceil(limit / 2) : limit)).reverse();
+        if (later) ids.push(...(await window(later, asc, Math.floor(limit / 2))));
+        const described = await describeMessages(
+          ctx.db,
+          ctx.orgId,
+          ids.map((r) => r.id),
+        );
+        const byId = new Map(described.map((m) => [m.id, m]));
+        let rows = ids.flatMap(({ id }) => byId.get(id) ?? []);
         // In the agents' DM: only what was said for the same person.
         const dm = await agentsDmReads(ctx.db, ctx.orgId, place.channelId, () => readerOfCall(ctx));
         if (dm) {

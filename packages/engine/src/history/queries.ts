@@ -29,6 +29,7 @@ import { isAgentOnlyDm } from "../dms";
 import { quietNoticeSql } from "../notices";
 import { getMembership } from "../organizations";
 import { isRoutineRoomKey, routineRoomKey } from "../routine-brief";
+import { mainTimelineSql } from "../run-scope";
 import { replyThreadOf } from "../runs";
 import { readRefusal } from "../standing";
 import { channelReaderSql } from "../task-access";
@@ -138,6 +139,7 @@ export async function resolveConversationScope(db: Executor, ctx: ConversationSc
       channelId: agentRuns.channelId,
       threadRootId: agentRuns.threadRootId,
       triggerMessageId: agentRuns.triggerMessageId,
+      replyInThread: agentRuns.replyInThread,
       background: agentRuns.background,
       createdAt: agentRuns.createdAt,
     })
@@ -244,7 +246,8 @@ export async function resolveConversationScope(db: Executor, ctx: ConversationSc
           eq(messages.orgId, ctx.orgId),
           eq(messages.channelId, ctx.channelId),
           isNull(messages.deletedAt),
-          lt(messages.createdAt, sessionWindow.from),
+          threadRootId ? or(eq(messages.id, threadRootId), eq(messages.threadId, threadRootId)) : mainTimelineSql(),
+          lt(messages.createdAt, sql`${sessionWindow.fromIso ?? sessionWindow.from.toISOString()}::timestamptz`),
           sql`not (${inSessionSql(sessionWindow, run.id)})`,
         ),
       )
@@ -282,7 +285,7 @@ export function allowedMessagesSql(scope: ConversationScope): SQL {
   ) as SQL;
 
   if (scope.kind === "channel" || !scope.threadRootId) {
-    return and(base, eq(messages.channelId, scope.channelId), isNull(messages.threadId)) as SQL;
+    return and(base, eq(messages.channelId, scope.channelId), mainTimelineSql()) as SQL;
   }
 
   const inThread = and(
@@ -296,7 +299,7 @@ export function allowedMessagesSql(scope: ConversationScope): SQL {
 
   const inRange = and(
     eq(messages.channelId, scope.range.channelId),
-    isNull(messages.threadId),
+    mainTimelineSql(),
     gte(messages.createdAt, scope.range.firstAt),
     lte(messages.createdAt, scope.range.lastAt),
     ne(messages.id, scope.threadRootId),

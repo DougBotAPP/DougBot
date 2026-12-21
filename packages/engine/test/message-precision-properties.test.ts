@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { and, eq, schema, sql } from "@dougbot/db";
 import {
+  createContextToolSource,
   HistoryReferenceUnavailable,
   joinUsageNote,
   listPins,
@@ -162,5 +163,29 @@ test("7c78f20887 bc7d6d2f3a: a wait note keeps joined turns and passes to the ne
     await usageNoteHandOn({ db }, { ...run, id });
     const [now] = await db.select().from(messages).where(eq(messages.id, note.id));
     expect(now?.meta.usageWait).toMatchObject({ runId: run.id, runIds: [] });
+  }
+});
+
+test("f59db593f8: a one-message window around a link always contains that message, including ties", async () => {
+  const { fx, db, orgId, channelId, owner, run } = await request();
+  const ctx = { ...run, db, runId: run.id };
+  const tool = (await createContextToolSource(fx.context).tools(ctx)).find((t) => t.name === "read_conversation");
+  if (!tool) throw new Error("Missing conversation tool");
+  const base = new Date(Date.now() + 1);
+  const rows = [...offsets, ...offsets].map((n, i) => ({
+    orgId,
+    channelId,
+    id: Bun.randomUUIDv7(),
+    createdAt: at(base, n),
+    authorType: "person" as const,
+    authorUserId: owner.id,
+    body: `Mensagem [${i}]`,
+  }));
+  await db.insert(messages).values(rows);
+  for (const row of rows) {
+    const read = await tool.execute({ message: row.id, limit: 1 }, ctx);
+    expect(read.isError).not.toBe(true);
+    expect(read.content).toContain(row.body);
+    for (const entry of rows) if (entry !== row) expect(read.content).not.toContain(entry.body);
   }
 });

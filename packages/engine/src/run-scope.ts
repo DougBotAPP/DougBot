@@ -1,4 +1,4 @@
-import { type SQL, sql } from "@dougbot/db";
+import { type SQL, schema, sql } from "@dougbot/db";
 import type { AgentRun } from "./runs";
 
 /**
@@ -35,6 +35,15 @@ export const isPanelSession = (meta: Record<string, unknown> | null | undefined)
 export const panelSessionRootSql = (orgId: string | SQL, id: string | SQL) =>
   sql`exists (select 1 from messages psr where psr.org_id = ${orgId}::uuid and psr.id = ${id}::uuid
     and psr.meta->>'panelSession' = 'true')`;
+
+/** The main timeline excludes the roots of browser panels. Prompt context may also include ordinary replies. */
+export function mainTimelineSql(includeReplies = false): SQL {
+  const m = schema.messages;
+  const root = sql`${m.meta}->>'panelSession' is distinct from 'true'`;
+  return includeReplies
+    ? sql`(${root} and (${m.threadId} is null or not ${panelSessionRootSql(sql`${m.orgId}`, sql`${m.threadId}`)}))`
+    : sql`(${m.threadId} is null and ${root})`;
+}
 
 /**
  * Where a run that goes on from `from` answers, `message` being its trigger (the place rule, ADR 0214: Continuar, a
@@ -81,9 +90,7 @@ export type Arrival =
  * SQL: run `r` answers a panel session (doug-0079, addendum 2026-12-11). A session's follow-ups arrive in its thread, so
  * a new message of the main timeline (typed in the app) never joins one: it would be done in that tab and answered there.
  */
-const notPanelSession = (r: SQL) =>
-  sql`not exists (select 1 from messages jp where jp.org_id = ${r}.org_id and jp.id = ${r}.thread_root_id
-    and jp.meta->>'panelSession' = 'true')`;
+const notPanelSession = (r: SQL) => sql`not ${panelSessionRootSql(sql`${r}.org_id`, sql`${r}.thread_root_id`)}`;
 
 const sameTab = (r: SQL, tabLink: string) =>
   sql`not exists (select 1 from messages jt where jt.org_id = ${r}.org_id and jt.id = ${r}.trigger_message_id
@@ -134,9 +141,15 @@ const sessionIdAt = (r: SQL, at: SQL, id?: SQL) =>
  * SQL: a thread belongs to itself. For the main timeline compare the actual sessions: two runs held back
  * at the same time may belong to different tabs, and one may be a late continuation of the other.
  */
-export const inSessionOf = (r: SQL, at: Date, ofRunId?: string) =>
-  sql`(not ${inChannelRun(r)} or ${sessionIdAt(r, sql`${r}.created_at`, sql`${r}.id`)}
-    is not distinct from ${sessionIdAt(r, sql`${at.toISOString()}::timestamptz`, ofRunId ? sql`${ofRunId}` : undefined)})`;
+export function inSessionOf(r: SQL, at: Date, ofRunId?: string) {
+  const when = sql`${at.toISOString()}::timestamptz`;
+  const ref = ofRunId
+    ? sql`coalesce((select ref.created_at from agent_runs ref where ref.id = ${ofRunId}::uuid
+    and ref.org_id = ${r}.org_id and ref.channel_id = ${r}.channel_id), ${when})`
+    : when;
+  return sql`(not ${inChannelRun(r)} or ${sessionIdAt(r, sql`${r}.created_at`, sql`${r}.id`)}
+    is not distinct from ${sessionIdAt(r, ref, ofRunId ? sql`${ofRunId}` : undefined)})`;
+}
 
 /**
  * SQL: the run `r` may take a new message where it is. Background work (ADR 0121) stepped out of the conversation it

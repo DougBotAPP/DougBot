@@ -7,10 +7,8 @@ import {
   desc,
   type Executor,
   eq,
-  gte,
   inArray,
   isNull,
-  lt,
   or,
   type SQL,
   schema,
@@ -25,6 +23,7 @@ import { readableBody } from "./message-preview";
 import { withReceipts } from "./messages";
 import { can } from "./organizations";
 import { enqueue } from "./outbox";
+import { mainTimelineSql } from "./run-scope";
 import { closedRefusal } from "./standing";
 
 type SessionSpan = schema.SessionSpan;
@@ -107,6 +106,9 @@ export interface SessionWindow {
   sessionId: string;
   from: Date;
   until: Date | null;
+  /** PostgreSQL boundary instants for history queries. JS dates above are millisecond display values. */
+  fromIso?: string;
+  untilIso?: string;
   spans: SessionSpan[];
   /** Runs at work when it started: their messages belong to the session before. */
   held: string[];
@@ -114,7 +116,12 @@ export interface SessionWindow {
   late?: string[];
 }
 
-type Row = typeof conversationSessions.$inferSelect;
+type Row = typeof conversationSessions.$inferSelect & { iso: string };
+
+/** UTC with all six fractional digits, also for the JSON stretches a tab keeps on reopening. */
+const instant = (at: SQL) => sql<string>`to_char(${at} at time zone 'UTC', 'YYYY-MM-DD"T"HH24:MI:SS.US"Z"')`;
+// A stretch saved by an earlier release has only milliseconds.
+const micros = (iso: string) => (iso.length === 24 ? `${iso.slice(0, -1)}000Z` : iso);
 
 /**
  * SQL: the run a message counts as for sessions (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-18): the
@@ -125,11 +132,12 @@ export const sessionRunSql = sql`coalesce(${messages.agentRunId}, nullif(${messa
   nullif(${messages.meta}->>'sessionRun', '')::uuid)`;
 
 async function rowsOf(db: Executor, orgId: string, channelId: string): Promise<Row[]> {
-  return db
-    .select()
+  const rows = await db
+    .select({ row: conversationSessions, iso: instant(sql`${conversationSessions.startedAt}`) })
     .from(conversationSessions)
     .where(and(eq(conversationSessions.orgId, orgId), eq(conversationSessions.channelId, channelId)))
     .orderBy(asc(conversationSessions.startedAt), asc(conversationSessions.id));
+  return rows.map(({ row, iso }) => ({ ...row, iso }));
 }
 
 const isEpochSpan = (span: SessionSpan) => new Date(span.from).getTime() === 0;
@@ -157,13 +165,8 @@ function tabResolver(rows: readonly Row[]) {
   for (const r of rows) {
     const parentKey = directParentOfRow(r, byId);
     if (!parentKey) continue;
-    const kept = primaryChild.get(parentKey);
-    if (
-      !kept ||
-      r.startedAt.getTime() < kept.startedAt.getTime() ||
-      (r.startedAt.getTime() === kept.startedAt.getTime() && r.id.localeCompare(kept.id) < 0)
-    )
-      primaryChild.set(parentKey, r);
+    // rowsOf already orders by the exact timestamp and id.
+    if (!primaryChild.has(parentKey)) primaryChild.set(parentKey, r);
   }
   return (row: Pick<Row, "id" | "continuesId" | "spans">): string => {
     const seen = new Set<string>();
@@ -237,7 +240,7 @@ export async function runSessionClosed(
   const rows = (await caches.sessions.getOrLoad(`${run.orgId}:${run.channelId}`, () =>
     rowsOf(db, run.orgId, run.channelId),
   )) as Row[];
-  return rows.length > 0 && sessionIndexOf(rows, run) < rows.length - 1;
+  return rows.length > 0 && (await sessionIndexOf(db, rows, run)) < rows.length - 1;
 }
 
 /**
@@ -256,12 +259,13 @@ export async function sessionWindowAt(
   const rows = (await caches.sessions.getOrLoad(`${orgId}:${channelId}`, () => rowsOf(db, orgId, channelId))) as Row[];
   // The last that began by `at` (rows are in start order); for a run, the one it belongs to (`sessionIndexOf`).
   if (rows.length === 0) return null;
-  const i = sessionIndexOf(rows, { id: runId ?? null, createdAt: at });
+  const i = await sessionIndexOf(db, rows, { id: runId ?? null, createdAt: at });
   if (i < 0)
     return {
       sessionId: FIRST_TAB,
       from: new Date(0),
       until: rows[0]?.startedAt ?? null,
+      untilIso: rows[0]?.iso,
       spans: [],
       held: [],
       late: rows[0]?.heldRunIds ?? [],
@@ -272,6 +276,8 @@ export async function sessionWindowAt(
     sessionId: row.id,
     from: row.startedAt,
     until: next?.startedAt ?? null,
+    fromIso: row.iso,
+    untilIso: next?.iso,
     spans: row.spans,
     held: row.heldRunIds,
     ...(next ? { late: lateRunsOf(row.heldRunIds, next.heldRunIds) } : {}),
@@ -289,11 +295,34 @@ export const sessionWindowOfRun = (
  * a run held there, the one before it as many times as it is held (`held_run_ids`): a run at work at a boundary, or
  * work that came back to an earlier tab (`holdInTabOf`). -1: the conversation's first session (before any boundary).
  */
-function sessionIndexOf(rows: readonly Row[], run: { id: string | null; createdAt: Date }): number {
-  let at = -1;
-  rows.forEach((r, i) => {
-    if (r.startedAt.getTime() <= run.createdAt.getTime()) at = i;
-  });
+async function sessionIndexOf(
+  db: Executor,
+  rows: readonly Row[],
+  run: { id: string | null; createdAt: Date; iso?: string },
+): Promise<number> {
+  const ms = run.createdAt.getTime();
+  let at = rows.length - 1;
+  while (at >= 0 && (rows[at]?.startedAt.getTime() ?? 0) > ms) at--;
+  // Only a tie needs the original instant. In the common case the cached boundaries suffice.
+  const boundary = rows[at];
+  if (boundary?.startedAt.getTime() === ms && (run.id || run.iso)) {
+    let exact = run.iso;
+    if (!exact && run.id) {
+      const [stored] = await db
+        .select({ iso: instant(sql`${agentRuns.createdAt}`) })
+        .from(agentRuns)
+        .where(
+          and(
+            eq(agentRuns.orgId, boundary.orgId),
+            eq(agentRuns.channelId, boundary.channelId),
+            eq(agentRuns.id, run.id),
+          ),
+        );
+      exact = stored?.iso;
+    }
+    const iso = exact ?? micros(run.createdAt.toISOString());
+    while (at >= 0 && (rows[at]?.iso ?? "") > iso) at--;
+  }
   while (run.id && at >= 0 && rows[at]?.heldRunIds.includes(run.id)) at--;
   return at;
 }
@@ -313,7 +342,7 @@ export async function holdInTabOf(
   await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`session:${input.channelId}`}))`);
   const rows = await rowsOf(tx, input.orgId, input.channelId);
   if (rows.length === 0) return false;
-  const at = sessionIndexOf(rows, input.anchor);
+  const at = await sessionIndexOf(tx, rows, input.anchor);
   const tabOf = tabResolver(rows);
   const tab = at < 0 ? FIRST_TAB : tabOf(rows[at] as Row);
   let last = at;
@@ -341,23 +370,27 @@ export function inSessionSql(window: SessionWindow, runId?: string): SQL {
 }
 
 /** Usage and handoff read the same stretches, exclusions and late work as the messages. */
-export function runInSessionSql(window: SessionWindow): SQL {
-  return windowSql(window, "runs");
+export function runInSessionSql(window: SessionWindow, alias?: SQL): SQL {
+  return windowSql(window, alias ? { at: sql`${alias}.created_at`, id: sql`${alias}.id` } : "runs");
 }
 
-type SessionRows = "messages" | "runs";
+type SessionRows = "messages" | "runs" | { at: SQL; id: SQL };
 
 function windowSql(window: SessionWindow, rows: SessionRows): SQL {
-  const own = ownedSql(window.from, window.until, window.held, window.late ?? [], rows);
+  const own = ownedSql(
+    window.fromIso ?? window.from.toISOString(),
+    window.untilIso ?? window.until?.toISOString() ?? null,
+    window.held,
+    window.late ?? [],
+    rows,
+  );
   return or(own, ...window.spans.map((span) => spanSql(span, rows))) as SQL;
 }
 
 /** The in-memory counterpart of spanSql for work still running when a tab is reopened. */
-const inSpans = (run: { id: string; createdAt: Date }, spans: readonly SessionSpan[]) =>
+const inSpans = (run: { id: string; iso: string }, spans: readonly SessionSpan[]) =>
   spans.some((s) =>
-    run.createdAt >= new Date(s.until)
-      ? s.late?.includes(run.id)
-      : run.createdAt >= new Date(s.from) && !s.skip?.includes(run.id),
+    run.iso >= micros(s.until) ? s.late?.includes(run.id) : run.iso >= micros(s.from) && !s.skip?.includes(run.id),
   );
 
 /**
@@ -409,7 +442,7 @@ async function openSession(
     // One boundary at a time per conversation: two pencils at once make two sessions in order, each closing one.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`session:${input.channelId}`}))`);
     const atWork = await tx
-      .select({ id: agentRuns.id, createdAt: agentRuns.createdAt })
+      .select({ id: agentRuns.id, iso: instant(sql`${agentRuns.createdAt}`) })
       .from(agentRuns)
       .where(
         and(
@@ -488,21 +521,21 @@ const uuidList = (ids: readonly string[]) =>
  * that aren't its own held ones).
  */
 function ownedSql(
-  from: Date | null,
-  until: Date | null,
+  from: string | null,
+  until: string | null,
   own: readonly string[],
   late: readonly string[],
   rows: SessionRows = "messages",
 ): SQL {
-  const at = rows === "runs" ? agentRuns.createdAt : messages.createdAt;
-  const id = rows === "runs" ? sql`${agentRuns.id}` : sessionRunSql;
+  const at = typeof rows === "object" ? rows.at : rows === "runs" ? agentRuns.createdAt : messages.createdAt;
+  const id = typeof rows === "object" ? rows.id : rows === "runs" ? sql`${agentRuns.id}` : sessionRunSql;
   const stretch = and(
-    from ? gte(at, from) : undefined,
-    until ? lt(at, until) : undefined,
+    from ? sql`${at} >= ${from}::timestamptz` : undefined,
+    until ? sql`${at} < ${until}::timestamptz` : undefined,
     own.length > 0 ? sql`(${id} is null or ${id} not in (${uuidList(own)}))` : undefined,
   ) as SQL;
   if (late.length === 0 || !until) return stretch;
-  return or(stretch, and(gte(at, until), sql`${id} in (${uuidList(late)})`)) as SQL;
+  return or(stretch, and(sql`${at} >= ${until}::timestamptz`, sql`${id} in (${uuidList(late)})`)) as SQL;
 }
 
 /** The runs a session closed with still at work: the next session's held runs that weren't held into it already. */
@@ -514,7 +547,38 @@ const lateRunsOf = (own: readonly string[], next: readonly string[] | undefined)
  * what its own runs posted after it closed, so a reopened session comes back with the answer that landed late.
  */
 function spanSql(span: SessionSpan, rows: SessionRows = "messages"): SQL {
-  return ownedSql(new Date(span.from), new Date(span.until), span.skip ?? [], span.late ?? [], rows);
+  return ownedSql(span.from, span.until, span.skip ?? [], span.late ?? [], rows);
+}
+
+/** Read a closed stretch at its original boundaries for compaction, including delayed replies. */
+export async function closedStretch(db: Executor, row: typeof sessionSummaries.$inferSelect) {
+  const edges = await db
+    .select({
+      id: conversationSessions.id,
+      held: conversationSessions.heldRunIds,
+      iso: instant(sql`${conversationSessions.startedAt}`),
+    })
+    .from(conversationSessions)
+    .where(
+      and(
+        eq(conversationSessions.orgId, row.orgId),
+        eq(conversationSessions.channelId, row.channelId),
+        inArray(conversationSessions.id, row.sessionId ? [row.sessionId, row.closedBy] : [row.closedBy]),
+      ),
+    );
+  const own = edges.find((r) => r.id === row.sessionId);
+  const closing = edges.find((r) => r.id === row.closedBy);
+  const before = own?.held ?? [];
+  const heldHere = lateRunsOf(before, closing?.held);
+  return {
+    heldHere,
+    stretch: ownedSql(
+      own?.iso ?? row.fromAt?.toISOString() ?? null,
+      closing?.iso ?? row.untilAt.toISOString(),
+      before,
+      heldHere,
+    ),
+  };
 }
 
 /** The first thing a person said matching `scope`, cut to `TITLE_MAX`. */
@@ -526,7 +590,7 @@ async function firstTitleWhere(db: Executor, orgId: string, channelId: string, s
       and(
         eq(messages.orgId, orgId),
         eq(messages.channelId, channelId),
-        isNull(messages.threadId),
+        mainTimelineSql(),
         isNull(messages.deletedAt),
         eq(messages.authorType, "person"),
         scope,
@@ -555,7 +619,7 @@ async function sessionFacts(
   const base = [
     eq(messages.orgId, orgId),
     eq(messages.channelId, channelId),
-    isNull(messages.threadId),
+    mainTimelineSql(),
     isNull(messages.deletedAt),
   ];
   const carried = spans.map((s) => spanSql(s));
@@ -594,8 +658,8 @@ async function stretchFacts(
   db: Executor,
   orgId: string,
   channelId: string,
-  from: Date | null,
-  until: Date | null,
+  from: string | null,
+  until: string | null,
   held: { own: readonly string[]; late: readonly string[] } = { own: [], late: [] },
 ) {
   return sessionFacts(db, orgId, channelId, ownedSql(from, until, held.own, held.late));
@@ -612,7 +676,7 @@ export async function currentSessionTitle(db: Database, orgId: string, channelId
   if (!row) return (await stretchFacts(db, orgId, channelId, null, null)).title;
   const named = (await tabNamesOf(db, orgId, channelId)).get(tabResolver(rows)(row));
   if (named) return named;
-  const own = await stretchFacts(db, orgId, channelId, row.startedAt, null, { own: row.heldRunIds, late: [] });
+  const own = await stretchFacts(db, orgId, channelId, row.iso, null, { own: row.heldRunIds, late: [] });
   if (own.title || row.spans.length === 0) return own.title;
   return firstTitleWhere(db, orgId, channelId, or(...row.spans.map((s) => spanSql(s))) as SQL);
 }
@@ -662,7 +726,7 @@ export async function listSessions(
   // The first session: everything before the first boundary, while it has anything.
   const firstRow = rows[0];
   if (firstRow && wanted(null)) {
-    const facts = await stretchFacts(db, orgId, channelId, null, firstRow.startedAt, {
+    const facts = await stretchFacts(db, orgId, channelId, null, firstRow.iso, {
       own: [],
       late: firstRow.heldRunIds,
     });
@@ -670,7 +734,7 @@ export async function listSessions(
       out.push({
         id: null,
         startedAt: (facts.firstAt ?? firstRow.startedAt).toISOString(),
-        endedAt: firstRow.startedAt.toISOString(),
+        endedAt: firstRow.iso,
         current: false,
         title: facts.title,
         name: names.get(FIRST_TAB) ?? null,
@@ -690,7 +754,7 @@ export async function listSessions(
     const summary = next ? (summaryOf.get(next.id) ?? null) : null;
     const canCollapse =
       !only && Boolean(next) && row.spans.length > 0 && late.length === 0 && summary?.status !== "done";
-    const own = ownedSql(row.startedAt, next?.startedAt ?? null, row.heldRunIds, late);
+    const own = ownedSql(row.iso, next?.iso ?? null, row.heldRunIds, late);
     const facts = await sessionFacts(db, orgId, channelId, own, row.spans, { skipVisibleWhenEmpty: canCollapse });
     const continuesId = only ? row.continuesId : resolveContinues(row.continuesId);
     if (canCollapse && facts.ownMessages === 0) {
@@ -699,8 +763,8 @@ export async function listSessions(
     }
     out.push({
       id: row.id,
-      startedAt: row.startedAt.toISOString(),
-      endedAt: next ? next.startedAt.toISOString() : null,
+      startedAt: row.iso,
+      endedAt: next?.iso ?? null,
       current: !next,
       title: facts.title,
       name: names.get(tabOf(row)) ?? null,
@@ -739,11 +803,11 @@ export async function sessionMessages(
   if (!session) throw new NotFoundError("Session not found");
   // The session that closed it: its held runs that aren't this one's are this one's own.
   const next = session.endedAt
-    ? (await rowsOf(db, orgId, channelId)).find((r) => r.startedAt.toISOString() === session.endedAt)
+    ? (await rowsOf(db, orgId, channelId)).find((r) => r.iso === session.endedAt)
     : undefined;
   const own = ownedSql(
-    session.id === null ? null : new Date(session.startedAt),
-    session.endedAt ? new Date(session.endedAt) : null,
+    session.id === null ? null : session.startedAt,
+    session.endedAt,
     session.heldRunIds,
     lateRunsOf(session.heldRunIds, next?.heldRunIds),
   );
@@ -756,7 +820,7 @@ export async function sessionMessages(
       and(
         eq(messages.orgId, orgId),
         eq(messages.channelId, channelId),
-        isNull(messages.threadId),
+        mainTimelineSql(),
         isNull(messages.deletedAt),
         or(own, ...carried),
       ),
@@ -806,7 +870,7 @@ export async function reopenSession(
   const [session] = await listSessions(db, userId, orgId, channelId, { only: { id: sessionId } });
   if (!session || session.current) throw new NotFoundError("Session not found");
   // The session that closed it: its held runs that weren't this one's answered here after the boundary.
-  const next = (await rowsOf(db, orgId, channelId)).find((r) => r.startedAt.toISOString() === session.endedAt);
+  const next = (await rowsOf(db, orgId, channelId)).find((r) => r.iso === session.endedAt);
   const late = lateRunsOf(session.heldRunIds, next?.heldRunIds);
   const spans =
     session.id === null
@@ -878,13 +942,17 @@ export async function earlierSessionOf(
   messageId: string,
 ): Promise<string | null> {
   const [m] = await db
-    .select({ createdAt: messages.createdAt, runId: sql<string | null>`${sessionRunSql}` })
+    .select({
+      createdAt: messages.createdAt,
+      iso: instant(sql`${messages.createdAt}`),
+      runId: sql<string | null>`${sessionRunSql}`,
+    })
     .from(messages)
     .where(and(eq(messages.orgId, orgId), eq(messages.channelId, channelId), eq(messages.id, messageId)));
   if (!m) return null;
   const rows = (await caches.sessions.getOrLoad(`${orgId}:${channelId}`, () => rowsOf(db, orgId, channelId))) as Row[];
   if (rows.length === 0) return null;
-  const at = sessionIndexOf(rows, { id: m.runId, createdAt: m.createdAt });
+  const at = await sessionIndexOf(db, rows, { id: m.runId, createdAt: m.createdAt, iso: m.iso });
   if (at === rows.length - 1) return null;
   return at < 0 ? "first" : (rows[at]?.id ?? null);
 }
