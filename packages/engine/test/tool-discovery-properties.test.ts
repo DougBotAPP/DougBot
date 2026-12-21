@@ -214,9 +214,8 @@ test("Gemini's default_api: prefix resolves to the same call and authority, dire
       const name = `default_api:${tool.name}`;
       const expected = { call: { name: tool.name, input: args } };
       expect(resolveCall(shown, allTools, { name, input: args })).toEqual(expected);
-      expect(resolveCall(shown, allTools, { name: "use_tool", input: { tool: name, arguments: args } })).toEqual(
-        expected,
-      );
+      const input: Record<string, unknown> = { tool: name, arguments: args };
+      expect(resolveCall(shown, allTools, { name: "use_tool", input })).toEqual(expected);
       const available = new Map(visible.map((t) => [t.name, t]));
       if (!allowed) expect("error" in resolveCall(shown, available, { name, input: args })).toBe(true);
       expect("error" in resolveCall(shown, allTools, { name: `other_api:${tool.name}`, input: args })).toBe(true);
