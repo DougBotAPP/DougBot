@@ -434,7 +434,8 @@ export function presentTools(
     const now = new Set(
       tools.filter(
         (t) =>
-          keep.has(toolGroupKey(t)) || (isCore(t) && !(answering && canDeferForAnswer(t)) && !(pages && portalTool(t))),
+          keep.has(toolGroupKey(t)) ||
+          (isCore(t) && !(answering && canDeferForAnswer(t)) && !(pages && pageDeferredGroup(t))),
       ),
     );
     const later = tools.filter((t) => !now.has(t));
@@ -734,7 +735,7 @@ export const isCore = (tool: Pick<ToolDefinition, "name" | "scope" | "connection
 export const isStableTool = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId">) =>
   isCore(tool) &&
   !canDeferForAnswer(tool) &&
-  !portalTool(tool) &&
+  !pageDeferredGroup(tool) &&
   tool.name !== ON_DEMAND_FIND &&
   tool.name !== ON_DEMAND_USE &&
   tool.name !== PASS_TOOL &&
@@ -743,7 +744,7 @@ export const isStableTool = (tool: Pick<ToolDefinition, "name" | "scope" | "conn
 
 /** Persist this choice with the loaded groups, so search, execution and a resumed turn agree on the list. */
 export const ANSWER_TOOLS = ":answer";
-/** Only explicit public page reads can put the project board and client approvals behind discovery. */
+/** Explicit public page reads can defer project management, client approval and video generation schemas. */
 export const PAGE_TOOLS = ":pages";
 const PORTAL_TOOLS = new Set([
   "portal_board",
@@ -758,12 +759,16 @@ const PORTAL_TOOLS = new Set([
   "edit_portal_post",
   "delete_portal_post",
 ]);
-const portalTool = (t: Pick<ToolDefinition, "name" | "scope" | "connectionId">) =>
-  !t.connectionId && !t.scope && PORTAL_TOOLS.has(t.name);
+function pageDeferredGroup(t: Pick<ToolDefinition, "name" | "scope" | "connectionId">) {
+  if (t.connectionId || t.scope) return;
+  if (t.name === "generate_video") return ":video";
+  return PORTAL_TOOLS.has(t.name) ? PAGE_TOOLS : undefined;
+}
 
 /** How a group is named for the model and the judge ("Browser", "GitHub", a connector's label). */
 const GROUP_LABELS: Record<string, string> = {
   [PAGE_TOOLS]: "Approval portal and project management",
+  ":video": "Video generation",
   [ANSWER_TOOLS]: "Conversation, team, memory, skills, media and review",
   [RARE_GROUP]:
     "More of the conversation (reading a channel or message by link, stickers, your status, reply style, threads, adding agents to channels, the agents' directory, stopping or releasing delegated work, your usage, instruction changes, your own settings, commit credit, approvals in words, third-party approvals, purchases, app connections, run goals, product help, feedback on this app)",
@@ -805,7 +810,7 @@ export function deferrableGroups(tools: ToolDefinition[], includeDeferredCore = 
   for (const t of tools) {
     const core = isCore(t);
     if (core && !includeDeferredCore) continue;
-    const key = !core ? toolGroupKey(t) : portalTool(t) ? PAGE_TOOLS : ANSWER_TOOLS;
+    const key = !core ? toolGroupKey(t) : (pageDeferredGroup(t) ?? ANSWER_TOOLS);
     const group = groups.get(key) ?? {
       key,
       label:

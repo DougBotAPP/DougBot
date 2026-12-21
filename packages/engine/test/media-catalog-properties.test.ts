@@ -1,12 +1,18 @@
 import { afterAll, beforeAll, expect, test } from "bun:test";
 import { createFakeZimMedia, type ZimMedia } from "@dougbot/adapters";
 import {
+  ANSWER_TOOLS,
   createMediaGenerationToolSource,
   createToolGateway,
+  directoryRole,
   forgetMediaCatalog,
   GENERATE_IMAGE_TOOL,
   GENERATE_VIDEO_TOOL,
+  isStableTool,
   mediaCatalog,
+  PAGE_TOOLS,
+  presentTools,
+  resolveDirectoryTool,
   type ToolContext,
   type ToolListing,
 } from "../src";
@@ -116,4 +122,30 @@ test("ec329979b9: parallel catalog reads share one request only within the same 
     forgetMediaCatalog();
     expect((await mediaCatalog(offline, f.db)).models).toEqual(kept.models);
   }
+});
+
+test("video models stay available on page reads without including their price list in every turn", async () => {
+  const ctx = context();
+  const source = createMediaGenerationToolSource({
+    zimMedia: createFakeZimMedia(),
+    db: f.db,
+    artifacts: f.artifactDeps,
+  });
+  const granted = await source.tools(ctx);
+  const video = granted.find((t) => t.name === GENERATE_VIDEO_TOOL);
+  if (!video) throw Error("missing video tool");
+  expect(isStableTool(video)).toBe(false);
+  for (const tools of [[video], granted, [...granted].reverse()]) {
+    const shown = presentTools(tools, undefined, [PAGE_TOOLS]);
+    expect(shown.map((t) => t.name)).toEqual(["find_tools", "use_tool"]);
+    const role = directoryRole(shown[1]);
+    expect(role && resolveDirectoryTool(role, GENERATE_VIDEO_TOOL)).toBe(video);
+    for (const groups of [[], [ANSWER_TOOLS], [PAGE_TOOLS, ""]])
+      expect(presentTools(tools, undefined, groups)).toContain(video);
+  }
+  for (const copy of [
+    { ...video, connectionId: "other" },
+    { ...video, scope: "context:read" },
+  ])
+    expect(presentTools([copy], undefined, [PAGE_TOOLS])).toEqual([copy]);
 });
