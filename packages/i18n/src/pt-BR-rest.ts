@@ -26997,6 +26997,7 @@ export const ptBRRest = {
       autonomy_loop:
         "Parei de trabalhar nisso por conta própria. Voltou {{count}} vezes em um dia ({{title}}). Me diz como você quer que eu trate.",
       dev_check_fix: "O check “{{name}}” falhou no PR. Corrija, por favor.",
+      dev_bridge_posted: "Resumo trazido do {{tool}}: “{{title}}”.",
       mission_plan: "Plano para “{{title}}” no {{computer}}",
       mission_planNoComputer: "Plano para “{{title}}”",
       mission_decision: "Decisão: {{question}}",

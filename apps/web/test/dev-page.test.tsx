@@ -175,7 +175,7 @@ describe("DEV (ADR doug-0217)", () => {
   test("the panes are tabs the arrows walk, each with the panel it opens", async () => {
     await open();
     const tabs = [...document.querySelectorAll<HTMLElement>(".dev-tabs [role=tab]")];
-    expect(tabs.map((t) => t.tabIndex).sort()).toEqual([-1, 0]);
+    expect(tabs.map((t) => t.tabIndex).sort()).toEqual([-1, -1, 0]);
     const on = tabs.find((t) => t.getAttribute("aria-selected") === "true") as HTMLElement;
     expect(document.getElementById(on.getAttribute("aria-controls") ?? "")?.getAttribute("role")).toBe("tabpanel");
   });
@@ -440,5 +440,28 @@ describe("DEV (ADR doug-0217)", () => {
     });
     const team = document.querySelector(".dev-head__team") as HTMLElement;
     expect(team.getAttribute("aria-label")).toContain("Revisa o código (Parecer)");
+  });
+
+  test("Orca & T3 tab opens passively on click and starts a T3 Code thread via MCP", async () => {
+    const { scene } = await open();
+    const tab = within(document.querySelector(".dev-tabs") as HTMLElement).getByRole("tab", { name: /Orca & T3/ });
+    await press(tab);
+    const prompt = await within(document.querySelector(".dev-bridge") as HTMLElement).findByLabelText(
+      "Rodar com T3 Code via MCP",
+    );
+    fireEvent.change(prompt, { target: { value: "Corrigir cálculo do frete" } });
+    await press(
+      within(document.querySelector(".dev-bridge") as HTMLElement).getByRole("button", {
+        name: "Iniciar thread no T3",
+      }),
+    );
+    expect(called(scene, "startT3")[0]).toMatchObject({ prompt: "Corrigir cálculo do frete" });
+  });
+
+  test("DevHome shows passive Orca & T3 status and offers reproducing a bug first", async () => {
+    await open({}, "");
+    expect(within(home()).getByText(/Orca e T3 Code/)).toBeTruthy();
+    await press(within(home()).getByRole("button", { name: "Reproduzir antes" }));
+    expect(within(home()).getByText("Reproduz o erro antes")).toBeTruthy();
   });
 });

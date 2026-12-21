@@ -335,6 +335,69 @@ export async function devScene(over: Partial<DevScene> = {}) {
       note("issues", q);
       return scene.issues.filter((i) => i.title.toLowerCase().includes((q.q ?? "").toLowerCase()));
     },
+    computerTools: async () => ({
+      state: "ready",
+      why: null,
+      machineName: "Mac da loja",
+      orca: { state: "ready", running: true, version: "0.0.81" },
+      t3: { state: "ready", running: false, version: "0.1.16", syncedCount: 1 },
+      orcaAgents: ["claude", "codex"],
+      canDriveOrca: true,
+    }),
+    bridge: async () => ({
+      state: "ready",
+      why: null,
+      orca: { state: "ready", running: true, version: "0.0.81" },
+      t3: { state: "ready", running: false, version: "0.1.16", syncedCount: 1 },
+      worktree: { linked: true, branch: free.branch ?? undefined, canActivate: true },
+      project: { linked: false },
+      sessions: [],
+      orcaAgents: ["claude", "codex"],
+      canAct: true,
+      canDriveOrca: true,
+      activeWriter: null,
+    }),
+    connectOrca: async () => {
+      note("connectOrca", {});
+      return api.dev!.bridge("", "");
+    },
+    activateOrca: async () => {
+      note("activateOrca", {});
+      return { ok: true };
+    },
+    startT3: async (_o, _m, input) => {
+      note("startT3", input);
+      return api.dev!.bridge("", "");
+    },
+    startOrca: async (_o, _m, input) => {
+      note("startOrca", input);
+      return api.dev!.bridge("", "");
+    },
+    readSession: async (_o, _m, tool, sessionId) => ({
+      session: {
+        id: sessionId,
+        tool,
+        kind: tool === "t3" ? "thread" : "agent",
+        title: "Sessão",
+        state: "idle",
+        canSend: true,
+        canStop: false,
+      },
+      text: "ok",
+      truncated: false,
+    }),
+    sendSession: async (_o, _m, tool, sessionId, input) => {
+      note("sendSession", { tool, sessionId, ...input });
+      return api.dev!.bridge("", "");
+    },
+    stopSession: async (_o, _m, tool, sessionId) => {
+      note("stopSession", { tool, sessionId });
+      return api.dev!.bridge("", "");
+    },
+    postSessionSummary: async (_o, _m, tool, sessionId, noteText) => {
+      note("postSessionSummary", { tool, sessionId, note: noteText });
+      return { delivered: true };
+    },
   };
   return { api, state, scene, missions: { free, list, search, pages }, agents: { JUNIN, NILO } };
 }

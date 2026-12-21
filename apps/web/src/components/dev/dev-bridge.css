@@ -1,0 +1,294 @@
+/*
+ * ORCA and T3 Code bridge in DEV (docs/adr/doug-0218-orca-t3-dev-bridge.md).
+ * Follows DougBot tokens and container-based layout rules.
+ */
+.dev-bridge-tools {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dev-bridge-tool {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--vd-hair);
+  border-radius: 16px;
+}
+
+.dev-bridge-tool__head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.dev-bridge-tool__name {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.dev-bridge-tool__meta,
+.dev-bridge-tool__hint {
+  margin: 0;
+  color: var(--faint);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.dev-bridge-section-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  margin-bottom: var(--space-2);
+}
+
+.dev-bridge-section-head > .ac-grouphead {
+  margin: 0;
+}
+
+@container dev-home (min-width: 560px) {
+  .dev-bridge-tools {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+/* Mission panel tab: Orca & T3 */
+.dev-bridge {
+  container: dev-bridge / inline-size;
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-4);
+  flex: 1;
+  min-height: 0;
+  overflow-y: auto;
+  padding: var(--space-4);
+  box-sizing: border-box;
+}
+
+.dev-bridge > * {
+  flex-shrink: 0;
+}
+
+.dev-bridge__bar {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.dev-bridge__bar-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.dev-bridge__bar-head > .ac-grouphead {
+  margin: 0;
+}
+
+.dev-bridge__cards {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-3);
+}
+
+@container dev-bridge (min-width: 620px) {
+  .dev-bridge__cards {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+
+.dev-bridge__card {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--vd-hair);
+  border-radius: 16px;
+}
+
+.dev-bridge__card-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.dev-bridge__card-title {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.dev-bridge__note {
+  margin: 0;
+  color: var(--faint);
+  font-size: 13px;
+  line-height: 20px;
+}
+
+.dev-bridge__form {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+}
+
+.dev-bridge__input {
+  width: 100%;
+  box-sizing: border-box;
+  min-height: 56px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--vd-hair);
+  border-radius: 12px;
+  background: var(--field-bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 14px;
+  line-height: 20px;
+  resize: vertical;
+}
+
+.dev-bridge__input:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.dev-bridge__handoff {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border-radius: 10px;
+  background: var(--sunken);
+  color: var(--ink);
+  font-size: 13px;
+}
+
+.dev-bridge__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+
+.dev-bridge__sessions {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dev-bridge__session {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--vd-hair);
+  border-radius: 14px;
+}
+
+.dev-bridge__session-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+}
+
+.dev-bridge__session-title {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.dev-bridge__session-title > b {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
+.dev-bridge__session-meta {
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.dev-bridge__session-summary {
+  margin: 0;
+  color: var(--ink);
+  font-size: 13px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+.dev-bridge__steer {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  align-items: center;
+}
+
+.dev-bridge__steer > input {
+  flex: 1 1 200px;
+  min-width: 0;
+  height: var(--control-h-sm);
+  box-sizing: border-box;
+  padding: 0 var(--space-3);
+  border: 1px solid var(--vd-hair);
+  border-radius: 10px;
+  background: var(--field-bg);
+  color: var(--ink);
+  font: inherit;
+  font-size: 13px;
+}
+
+.dev-bridge__steer > input:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+
+.dev-bridge__transcript {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-3);
+  border: 1px solid var(--vd-hair);
+  border-radius: 14px;
+  background: var(--sunken);
+}
+
+.dev-bridge__transcript-pre {
+  margin: 0;
+  max-height: 300px;
+  overflow: auto;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+  font-family: var(--font-mono);
+  font-size: 12px;
+  line-height: 18px;
+  color: var(--ink);
+}

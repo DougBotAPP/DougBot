@@ -4,14 +4,14 @@ import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
 import { keys } from "../api/keys";
 import { pullSettling } from "./logic";
-import type { DevMergeMethod, DevPull, DevValueEdit } from "./types";
+import type { DevBridge, DevBridgeOrcaAgent, DevMergeMethod, DevPull, DevValueEdit } from "./types";
 
 /**
  * The DEV area's reads and actions (docs/adr/doug-0217-dev-area.md). They are parts of their mission, so
  * `mission.updated` refreshes them: `code` the folder, `pull` the branch on GitHub.
  */
 
-export const DEV_PARTS = { changes: "dev-changes", diff: "dev-diff", pull: "dev-pull" } as const;
+export const DEV_PARTS = { changes: "dev-changes", diff: "dev-diff", pull: "dev-pull", bridge: "dev-bridge" } as const;
 
 /** How often an open mission is asked again: GitHub's webhooks and the computer's events come sooner where they can. */
 const PULL_MOVING_MS = 10_000;
@@ -82,6 +82,102 @@ export const useDevIssues = (orgId: string, query: { agentId: string; repo: stri
     placeholderData: (previous) => previous,
   });
 };
+
+export const useDevComputerTools = (orgId: string, agentId: string | null | undefined, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: [...keys.missions(orgId), "dev-computer-tools", agentId ?? ""],
+    queryFn: () => devOf(api).computerTools(orgId, agentId ?? ""),
+    enabled: Boolean(agentId) && enabled,
+    staleTime: 30_000,
+    retry: false,
+  });
+};
+
+export const useDevBridge = (orgId: string, missionId: string | null | undefined, enabled = true) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: part(orgId, missionId ?? "", DEV_PARTS.bridge),
+    queryFn: () => devOf(api).bridge(orgId, missionId ?? ""),
+    enabled: Boolean(missionId) && enabled,
+    staleTime: 5_000,
+    refetchInterval: (q) => (q.state.data?.activeWriter ? FOLDER_BUSY_MS : FOLDER_STILL_MS),
+  });
+};
+
+export const useDevBridgeRead = (
+  orgId: string,
+  missionId: string,
+  session: { tool: "t3" | "orca"; id: string } | null,
+) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: [...part(orgId, missionId, "dev-bridge-read"), session?.tool ?? "", session?.id ?? ""],
+    queryFn: () => devOf(api).readSession(orgId, missionId, session?.tool ?? "t3", session?.id ?? ""),
+    enabled: Boolean(session?.id),
+    staleTime: 5_000,
+    retry: false,
+  });
+};
+
+export function useDevBridgeActions(orgId: string, missionId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  const meta = { silent: true };
+  const settle = (bridge?: DevBridge) => {
+    if (bridge) qc.setQueryData(part(orgId, missionId, DEV_PARTS.bridge), bridge);
+    else void qc.invalidateQueries({ queryKey: part(orgId, missionId, DEV_PARTS.bridge) });
+    folderMoved(qc, orgId, missionId);
+  };
+  return {
+    connectOrca: useMutation({
+      meta,
+      mutationFn: () => devOf(api).connectOrca(orgId, missionId),
+      onSuccess: settle,
+      onError: () => settle(),
+    }),
+    activateOrca: useMutation({
+      meta,
+      mutationFn: () => devOf(api).activateOrca(orgId, missionId),
+    }),
+    startT3: useMutation({
+      meta,
+      mutationFn: (input: { prompt: string; title?: string; fromOrcaSessionId?: string; clientRequestId?: string }) =>
+        devOf(api).startT3(orgId, missionId, input),
+      onSuccess: settle,
+      onError: () => settle(),
+    }),
+    startOrca: useMutation({
+      meta,
+      mutationFn: (input: { agent: DevBridgeOrcaAgent; prompt: string; model?: string }) =>
+        devOf(api).startOrca(orgId, missionId, input),
+      onSuccess: settle,
+      onError: () => settle(),
+    }),
+    send: useMutation({
+      meta,
+      mutationFn: (input: { tool: "t3" | "orca"; sessionId: string; message: string; clientRequestId?: string }) =>
+        devOf(api).sendSession(orgId, missionId, input.tool, input.sessionId, {
+          message: input.message,
+          clientRequestId: input.clientRequestId,
+        }),
+      onSuccess: settle,
+      onError: () => settle(),
+    }),
+    stop: useMutation({
+      meta,
+      mutationFn: (input: { tool: "t3" | "orca"; sessionId: string }) =>
+        devOf(api).stopSession(orgId, missionId, input.tool, input.sessionId),
+      onSuccess: settle,
+      onError: () => settle(),
+    }),
+    postSummary: useMutation({
+      meta,
+      mutationFn: (input: { tool: "t3" | "orca"; sessionId: string; note?: string }) =>
+        devOf(api).postSessionSummary(orgId, missionId, input.tool, input.sessionId, input.note),
+    }),
+  };
+}
 
 /** The folder moved: its files and its patch, and the mission in the lists. */
 function folderMoved(qc: QueryClient, orgId: string, missionId: string) {

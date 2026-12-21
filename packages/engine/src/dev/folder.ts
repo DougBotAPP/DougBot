@@ -26,6 +26,7 @@ import {
   requireMission,
   requireOpen,
 } from "../missions";
+import { assertDevSingleWriter, cachedLiveExternalSession } from "./bridge";
 import { auditDev, type DevGitHubDeps, devGitHub } from "./github";
 
 /**
@@ -103,13 +104,13 @@ async function folderState(deps: DevDeps, mission: MissionRow): Promise<Exclude<
   return status.protocol < MISSION_GIT_PROTOCOL ? "outdated" : "ready";
 }
 
-/** The agent's main session or one of the mission's write items is in the folder now. */
+/** The agent's main session, a write item, or a live Orca/T3 Code session is in the folder now. */
 export async function devBusy(deps: DevDeps, mission: MissionRow) {
   const [item, turn] = await Promise.all([
     writeItemLive(deps.missions.db, mission.id),
     mainTurnRunning(deps.missions.db, mission),
   ]);
-  return item || turn;
+  return item || turn || Boolean(cachedLiveExternalSession(mission.id));
 }
 
 type GitAction = MissionGitRequest extends infer R ? (R extends unknown ? Omit<R, "path"> : never) : never;
@@ -209,9 +210,6 @@ export async function getDevDiff(
 async function writable(deps: DevDeps, userId: string, orgId: string, missionId: string) {
   const { mission } = await devActor(deps, userId, orgId, missionId);
   requireOpen(mission);
-  if (await devBusy(deps, mission)) {
-    throw new ConflictError("The agent is working in this folder now", "dev.busy");
-  }
   return mission;
 }
 
@@ -226,7 +224,9 @@ export async function editDevValue(
   edit: { file: string; line: number; column: number; from: string; to: string },
 ) {
   const mission = await writable(deps, userId, orgId, missionId);
-  await missionGitCall(deps, mission, { action: "edit", ...edit });
+  await assertDevSingleWriter(deps, mission, userId, async () => {
+    await missionGitCall(deps, mission, { action: "edit", ...edit });
+  });
   await auditDev(deps.missions.db, mission, userId, "dev.edited", { file: edit.file, line: edit.line });
   await recordMissionEvent(deps.missions.db, mission, "dev_edited", { by: userId, file: edit.file, line: edit.line });
   await changed(deps, mission);
@@ -241,7 +241,9 @@ export async function discardDevFiles(
   files: string[],
 ) {
   const mission = await writable(deps, userId, orgId, missionId);
-  await missionGitCall(deps, mission, { action: "discard", files });
+  await assertDevSingleWriter(deps, mission, userId, async () => {
+    await missionGitCall(deps, mission, { action: "discard", files });
+  });
   await auditDev(deps.missions.db, mission, userId, "dev.discarded", {
     files: files.slice(0, 20),
     count: files.length,
@@ -317,32 +319,34 @@ export async function commitDevChanges(
   input: { message?: string | null; push?: boolean },
 ): Promise<DevChanges & { pushed: boolean }> {
   const mission = await writable(deps, userId, orgId, missionId);
-  const before = await readChanges(deps, mission);
-  if (!before.changes) throw new ConflictError(before.why ?? "The folder can't be read now", `dev.${before.state}`);
-  const { changes } = before;
-  if (changes.branch !== mission.branch) {
-    throw new ConflictError(`The folder is on ${changes.branch || "no branch"}`, "dev.other_branch");
-  }
-  const loose = changes.files.some((f) => f.loose);
-  if (!loose && !input.push) throw new ConflictError("There is nothing to commit", "dev.nothing");
-  if (input.push && !changes.repo) throw new ConflictError("This project isn't on GitHub", "dev.no_repo");
-  const message = (input.message ?? "").trim().slice(0, MISSION_GIT_LIMITS.message) || mission.title;
-  if (!message) throw new ValidationError("A commit needs a message");
-  if (loose) {
-    await commitWith(deps, mission, userId, message);
-    await auditDev(deps.missions.db, mission, userId, "dev.committed", { branch: changes.branch });
-    await recordMissionEvent(deps.missions.db, mission, "dev_committed", { by: userId });
-  }
-  if (input.push && changes.repo) {
-    try {
-      await syncBranch(deps, mission, "push", changes.repo);
-    } catch (error) {
-      // The commit is made whatever the push met: the screens show it, and the push is tried again.
-      await changed(deps, mission);
-      throw error;
+  return assertDevSingleWriter(deps, mission, userId, async () => {
+    const before = await readChanges(deps, mission);
+    if (!before.changes) throw new ConflictError(before.why ?? "The folder can't be read now", `dev.${before.state}`);
+    const { changes } = before;
+    if (changes.branch !== mission.branch) {
+      throw new ConflictError(`The folder is on ${changes.branch || "no branch"}`, "dev.other_branch");
     }
-    await auditDev(deps.missions.db, mission, userId, "dev.pushed", { branch: changes.branch, repo: changes.repo });
-  }
-  await changed(deps, mission);
-  return { ...(await readChanges(deps, mission)), pushed: input.push === true };
+    const loose = changes.files.some((f) => f.loose);
+    if (!loose && !input.push) throw new ConflictError("There is nothing to commit", "dev.nothing");
+    if (input.push && !changes.repo) throw new ConflictError("This project isn't on GitHub", "dev.no_repo");
+    const message = (input.message ?? "").trim().slice(0, MISSION_GIT_LIMITS.message) || mission.title;
+    if (!message) throw new ValidationError("A commit needs a message");
+    if (loose) {
+      await commitWith(deps, mission, userId, message);
+      await auditDev(deps.missions.db, mission, userId, "dev.committed", { branch: changes.branch });
+      await recordMissionEvent(deps.missions.db, mission, "dev_committed", { by: userId });
+    }
+    if (input.push && changes.repo) {
+      try {
+        await syncBranch(deps, mission, "push", changes.repo);
+      } catch (error) {
+        // The commit is made whatever the push met: the screens show it, and the push is tried again.
+        await changed(deps, mission);
+        throw error;
+      }
+      await auditDev(deps.missions.db, mission, userId, "dev.pushed", { branch: changes.branch, repo: changes.repo });
+    }
+    await changed(deps, mission);
+    return { ...(await readChanges(deps, mission)), pushed: input.push === true };
+  });
 }

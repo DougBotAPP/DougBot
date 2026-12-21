@@ -44,6 +44,7 @@ import type { BrowserViews } from "./browser-views";
 import { allowedMerge, commandApproval, mergeOf, ownBranches } from "./command-gate";
 import type { DesktopManager } from "./desktop";
 import { type DesktopSessions, hostMemAvailable, MIN_FREE_BYTES } from "./desktop-session";
+import { handleDevBridge } from "./dev-bridge";
 import type { EgressShare } from "./egress-share";
 import { RunnerError, toMachineError } from "./errors";
 import { runCommand } from "./exec";
@@ -54,6 +55,7 @@ import type { MacDesktopManager } from "./mac-desktop";
 import { type McpTaskInfo, redactDeep } from "./mcp";
 import { missionGit } from "./mission-git";
 import { missionWorktree } from "./mission-worktree";
+import type { OrcaBridge } from "./orca";
 import { permissionOfOutput, screenRefused } from "./os-permissions";
 import { agentWorkspace, hiddenIn, isInside, resolveForAgent } from "./paths";
 import type { PhoneManager, PhoneRequest } from "./phones";
@@ -189,6 +191,7 @@ export const OP_ROUTES: Readonly<Record<MachineOp, "machine" | "agent">> = {
   "git.sync": "agent",
   "mission.worktree": "agent",
   "mission.git": "agent",
+  "dev.bridge": "agent",
   "access.request": "machine",
   "access.reduce": "machine",
   "access.allow": "machine",
@@ -408,6 +411,8 @@ export interface HandlerContext {
   grant?: AccountGrant;
   /** `T3_CODE_PROTOCOL` (ADR doug-0137): per-agent headless T3 Code manager. */
   t3Code?: T3CodeManager;
+  /** `DEV_BRIDGE_PROTOCOL` (ADR doug-0218): runner-side Orca CLI adapter. */
+  orca?: OrcaBridge;
   /** Set per request in a worker: resolved account grants keyed by `${kind}:${accountId}` for T3 Code mirroring. */
   t3Grants?: Map<string, AccountGrant>;
   /** Protocol 18: the agents' desktops (ADR 0058); without it the runner refuses `desktop.session.*`. */
@@ -1076,6 +1081,24 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
           agentId: req.agent.id,
           ...(ctx.gitDir ? { gitDir: ctx.gitDir } : {}),
           ...(ctx.server ? { server: ctx.server } : {}),
+        },
+        req,
+      );
+    case "dev.bridge":
+      // Protocol 89 (docs/adr/doug-0218-orca-t3-dev-bridge.md): passive reads need no "commands" switch;
+      // launching/steering/stopping external sessions respects the computer's commands switch.
+      if (!req.agent) throw new RunnerError("bad_request", "A DEV bridge request belongs to an agent");
+      if (req.action !== "status" && req.action !== "inspect" && req.action !== "read") {
+        requireTool(ctx, "commands");
+      }
+      return handleDevBridge(
+        {
+          folder: ctx.workspaceReal,
+          agentId: req.agent.id,
+          t3Code: ctx.t3Code ?? null,
+          orca: ctx.orca ?? null,
+          t3Grants: (kind: AccountKind, id: string) => ctx.t3Grants?.get(`${kind}:${id}`),
+          signal: scope.signal,
         },
         req,
       );
@@ -1966,6 +1989,8 @@ function describeOp(req: MachineRequest): string {
     case "mission.git":
       // Never a message or a value: the action and the folder.
       return `mission.git ${String(req.action ?? "")} ${String(req.path ?? "")}`;
+    case "dev.bridge":
+      return `dev.bridge ${String(req.action ?? "")}`;
     case "access.request":
       return `access.request ${String(req.path ?? "")}`;
     case "browser.act": {

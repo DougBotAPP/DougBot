@@ -149,7 +149,7 @@ async function must(cwd: string, args: string[], what: string, o?: RunOptions) {
 const line = (r: GitResult) => (r.code === 0 ? r.stdout.trim() : "");
 
 /** The mission's folder: a worktree (or checkout) whose top level is that folder, inside the agent's. */
-async function missionFolder(folder: string, requested: unknown): Promise<string> {
+export async function missionFolder(folder: string, requested: unknown): Promise<string> {
   const at = await resolveInWorkspace(folder, typeof requested === "string" ? requested : "");
   if (!at.exists) throw new RunnerError("not_found", "The mission's folder is gone");
   const top = await run(at.abs, ["rev-parse", "--show-toplevel"]);

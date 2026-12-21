@@ -157,6 +157,7 @@ import {
   uidHasOtherProcesses,
   writeNetworkState,
 } from "./network-state";
+import { OrcaBridge } from "./orca";
 import { type CachedLogo, logoDataUrl, readCachedLogo, removeCachedLogo, syncOrgLogo } from "./org-logo";
 import {
   accessibilityAllowed,
@@ -1785,6 +1786,7 @@ export class RunnerDaemon implements RequestObserver {
           toolsDir: path.join(home, "tools", "t3-code"),
           log,
         });
+    const orca = supervisor ? null : new OrcaBridge({ log });
     const context: HandlerContext = {
       workspaceReal,
       ...(this.opts.platform ? { platform: this.opts.platform } : {}),
@@ -1851,6 +1853,7 @@ export class RunnerDaemon implements RequestObserver {
       desktopUse,
       apps,
       ...(t3Code ? { t3Code } : {}),
+      ...(orca ? { orca } : {}),
       macAutomation: this.macAutomation,
       ...(this.macDesktop ? { macDesktop: this.macDesktop } : {}),
       desktopTaken: (agentId) => {
