@@ -621,3 +621,39 @@ test("in any reader mode a miss is visible to the judge without repeating its se
     }
   }
 });
+
+// 4738f704f5: two official pages opened, then search results and failed code calls hid the missing citations.
+test("search and failed tools cannot replace requested sources or disable their quote check", () => {
+  const sources = ["README.md", "SELF_HOSTING.md"].map((file) => {
+    const url = `https://github.com/DougBotAPP/dougbot/blob/main/${file}`;
+    const text = readFileSync(new URL(`../../../${file}`, import.meta.url), "utf8");
+    const quote = text.match(/[A-Za-z][A-Za-z ,]{50,80}/)?.[0].trim();
+    if (!quote) throw Error(file);
+    return { url, text, quote };
+  });
+  const reply = sources.map((s) => `“${s.quote}”`).join("\n");
+  const targets = sources.map((s) => s.url).join(" ");
+  const request = `Cite um trecho literal de cada documento. ${targets}`;
+  for (const mask of [0, 1, 2, 3]) {
+    const pages = sources.flatMap((s, i) =>
+      reading(mask & (1 << i) ? s.text : s.text.slice(0, 20), { url: s.url }, s.url),
+    );
+    for (const name of ["web_search", "default_api:web_search", "run_code", "read_file"]) {
+      for (const isError of [false, true]) {
+        const tool: ModelMessage[] = [
+          { role: "assistant", content: [{ type: "tool_use", id: "other", name, input: {} }] },
+          { role: "user", content: [{ type: "tool_result", toolUseId: "other", content: reply, isError }] },
+        ];
+        for (const combined of [
+          [...pages, ...tool],
+          [...tool, ...pages],
+        ]) {
+          expect(missingPageQuote(request, reply, combined)).toBe(
+            mask !== 3 && (name.endsWith("web_search") || isError),
+          );
+          expect(missingPageQuote("Give the exact quote.", reply, combined)).toBe(false);
+        }
+      }
+    }
+  }
+});

@@ -19,10 +19,10 @@ interface PageRead {
 }
 
 /** Only an unambiguous tool_use followed by its one successful result can supply a passage. */
-function pageReads(messages: readonly ModelMessage[]) {
+function pageReads(messages: readonly ModelMessage[], requiredSources = false) {
   const reads = new Map<string, PageRead>();
   const seen = new Set<string>();
-  let onlyPages = true;
+  const other = new Set<string>();
   let attempted = false;
   for (const message of messages) {
     if (typeof message.content === "string") continue;
@@ -32,7 +32,8 @@ function pageReads(messages: readonly ModelMessage[]) {
         const { named, args } = name === "use_tool" ? directoryCall(block.input) : { named: name, args: block.input };
         const web = bareName(named) === "web_fetch";
         if (web) attempted = true;
-        else if (!isSayNow(name)) onlyPages = false;
+        // Search can locate a requested document, but only its actual read can back a literal passage.
+        else if (!isSayNow(name) && !(requiredSources && bareName(named) === "web_search")) other.add(block.id);
         if (seen.has(block.id)) reads.delete(block.id);
         else if (web) {
           const url = args && typeof args === "object" && "url" in args ? args.url : null;
@@ -41,6 +42,7 @@ function pageReads(messages: readonly ModelMessage[]) {
         seen.add(block.id);
       }
       if (block.type === "tool_result" && message.role === "user") {
+        if (requiredSources && block.isError) other.delete(block.toolUseId);
         const read = reads.get(block.toolUseId);
         if (!read || read.content !== undefined || block.isError) reads.delete(block.toolUseId);
         else read.content = block.content;
@@ -48,7 +50,7 @@ function pageReads(messages: readonly ModelMessage[]) {
       }
     }
   }
-  return { reads, onlyPages, attempted };
+  return { reads, onlyPages: !other.size, attempted };
 }
 
 const FIND = /^\d+ lines? of \d+ say "/;
@@ -105,11 +107,11 @@ export function missingPageQuote(request: string, reply: string, messages: reado
     .map((q) => q.toLowerCase())
     .filter((q) => !prompt.includes(q));
   if (!cited.length) return false;
-  const { reads, onlyPages, attempted } = pageReads(messages);
-  if (!attempted || !onlyPages) return false;
   const each = /\b(?:cada (?:documento|fonte|página|link)|each (?:document|source|page|link))\b/i.test(request);
   const sources = new Set(each ? urlsIn(request) : []);
   if (sources.size < 2) sources.clear();
+  const { reads, onlyPages, attempted } = pageReads(messages, sources.size > 0);
+  if (!attempted || !onlyPages) return false;
   const remaining = new Set(cited);
   for (const { url, content } of reads.values()) {
     if (!content) continue;
