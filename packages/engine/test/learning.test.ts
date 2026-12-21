@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { createFakeErrorReporter } from "@dougbot/adapters";
-import { and, eq, schema } from "@dougbot/db";
+import { and, eq, schema, sql } from "@dougbot/db";
 import { ProviderError, systemText } from "@dougbot/providers";
 import {
   addChannelMember,
@@ -438,6 +438,51 @@ describe("agents learn on their own (ADR 0120)", () => {
     await consolidateOrg(f.context, f.org.id);
     expect(await f.db.select().from(schema.skills)).toEqual([]);
     expect([(await items())[0]?.status, (await items())[0]?.disputed]).toEqual(["active", true]);
+  });
+
+  // f709355790: the learning prompt must include its last source, even inside a millisecond.
+  test("learning preserves the exact last message and excludes later messages in the same millisecond", async () => {
+    f = await setup();
+    const { run, msg } = await personRun("@dev read the vendor page and keep what matters");
+    const { messages } = schema;
+    const orgId = f.org.id;
+    const channelId = f.general.id;
+    const inserted = await f.db
+      .insert(messages)
+      .values([
+        { orgId, channelId, authorType: "agent", authorAgentId: f.agent.id, body: "The vendor API is on v9." },
+        { orgId, channelId, authorType: "person", authorUserId: f.owner.id, body: "The launch is on Friday." },
+      ])
+      .returning();
+    const answer = inserted.find((m) => m.authorType === "agent");
+    const later = inserted.find((m) => m.authorType === "person");
+    if (!answer || !later) throw Error("missing rows");
+    const base = sql`date_trunc('milliseconds', ${msg.createdAt.toISOString()}::timestamptz)`;
+    for (const replied of [false, true]) {
+      for (const micros of [0, 1, 123, 456, 500, 999]) {
+        const at = sql`${base} + ${micros}::int * interval '1 microsecond'`;
+        await f.db
+          .update(messages)
+          .set({ createdAt: replied ? sql`${at} - interval '1 microsecond'` : at })
+          .where(eq(messages.id, msg.id));
+        await f.db
+          .update(messages)
+          .set({ agentRunId: replied ? run.id : null, createdAt: replied ? at : sql`${at} + interval '1 microsecond'` })
+          .where(eq(messages.id, answer.id));
+        await f.db
+          .update(messages)
+          .set({ createdAt: micros === 0 ? at : sql`${at} + interval '1 microsecond'` })
+          .where(eq(messages.id, later.id));
+        const count = f.provider.calls.length;
+        const outcome = await learnRun(f.context, { orgId, runId: run.id });
+        expect(outcome.skipped).toBeUndefined();
+        const prompt = f.provider.calls.slice(count).find((c) => isLearn(systemText(c.request.system)))?.request
+          .messages[0]?.content;
+        expect(prompt).toContain(msg.body);
+        expect(String(prompt).includes(answer.body)).toBe(replied);
+        expect(String(prompt).includes(later.body)).toBe(micros === 0 && later.id < (replied ? answer.id : msg.id));
+      }
+    }
   });
 
   test("a run that read outside content can't make high-trust or shared memory", async () => {

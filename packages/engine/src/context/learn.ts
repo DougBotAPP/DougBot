@@ -1,5 +1,5 @@
 import type { ErrorTags } from "@dougbot/adapters";
-import { and, type Database, desc, type Executor, eq, inArray, isNull, lte, ne, or, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, type Executor, eq, inArray, isNull, ne, or, schema, sql } from "@dougbot/db";
 import { modelInfo } from "@dougbot/providers";
 import { recordAgentActions } from "../agent-actions";
 import { steeredByOthers } from "../authority";
@@ -805,16 +805,20 @@ type ConversationMessage = typeof messages.$inferSelect;
  * last message, the trigger and up to `LEARN_MESSAGES` before it. Names: a person's name, an agent's @handle.
  */
 async function conversationOf(db: Database, run: typeof agentRuns.$inferSelect) {
-  const [trigger] = await db
-    .select()
+  // Keep the database key whole. A Date truncates the last source's microseconds and can drop m1 itself.
+  const anchors = await db
+    .select({ id: messages.id, threadId: messages.threadId, at: sql<string>`${messages.createdAt}::text` })
     .from(messages)
-    .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)));
-  const [last] = await db
-    .select({ at: sql<Date>`max(${messages.createdAt})` })
-    .from(messages)
-    .where(and(eq(messages.orgId, run.orgId), eq(messages.agentRunId, run.id)));
-  const until = last?.at ? new Date(last.at) : (trigger?.createdAt ?? new Date());
-  const threadId = trigger?.threadId ?? null;
+    .where(
+      and(
+        eq(messages.orgId, run.orgId),
+        eq(messages.channelId, run.channelId),
+        or(eq(messages.id, run.triggerMessageId), eq(messages.agentRunId, run.id)),
+      ),
+    )
+    .orderBy(desc(messages.createdAt), desc(messages.id));
+  const until = anchors[0];
+  const threadId = anchors.find((m) => m.id === run.triggerMessageId)?.threadId ?? null;
   const rows: ConversationMessage[] = await db
     .select()
     .from(messages)
@@ -823,10 +827,12 @@ async function conversationOf(db: Database, run: typeof agentRuns.$inferSelect) 
         eq(messages.orgId, run.orgId),
         eq(messages.channelId, run.channelId),
         threadId ? or(eq(messages.threadId, threadId), eq(messages.id, threadId)) : isNull(messages.threadId),
-        lte(messages.createdAt, until),
+        until
+          ? sql`(${messages.createdAt}, ${messages.id}) <= (${until.at}::timestamptz, ${until.id}::uuid)`
+          : sql`false`,
       ),
     )
-    .orderBy(desc(messages.createdAt))
+    .orderBy(desc(messages.createdAt), desc(messages.id))
     .limit(LEARN_MESSAGES + 6);
   const list = rows.reverse();
   const people = [...new Set(list.flatMap((m) => (m.authorUserId ? [m.authorUserId] : [])))];
