@@ -5,7 +5,7 @@ import { PASS_TOOL } from "../reply-policy";
 import { SANDBOX_SCOPE } from "../sandbox-scope";
 import type { JsonSchema } from "./json-schema";
 import { catalogWords, labelWords, toolWords, waysToSay } from "./tool-words";
-import type { ToolDefinition } from "./types";
+import type { ToolContext, ToolDefinition } from "./types";
 
 /**
  * Big connectors as a directory (ADR 0043): a connector with more tools than the
@@ -380,7 +380,9 @@ function directoryTools(
     connectionId,
     connectorLabel: label,
     ...owner,
-    execute: async (input) => ({ content: findTools(toolPrefix, label, input, sensitive, rank, areas, use.name) }),
+    execute: async (input) => ({
+      content: await findTools(toolPrefix, label, input, sensitive, rank, areas, use.name),
+    }),
   };
   const use: ToolDefinition = {
     name: `${prefix}_use_tool`,
@@ -969,17 +971,6 @@ function onDemandTools(
     scope: "",
     ...(personal ? { ownerUserId: personal } : {}),
     execute: async (input, ctx) => {
-      const blockedNow = await blocked?.();
-      const names = new Set([...tools, ...loaded].map((t) => t.name));
-      const teammates = reachesTeammates(names)
-        ? await import("../team").then((m) => m.teammateMeans(ctx)).catch(() => [])
-        : [];
-      const isPersonal = await import("../workspace-mode")
-        .then((m) => m.isPersonalWorkspace(ctx.db, ctx.orgId))
-        .catch(() => false);
-      const means = turnMeans(names, teammates, isPersonal);
-      const guidanceOf = await import("../capabilities").then((m) => m.guidanceForTools).catch(() => undefined);
-      const noComputer = !names.has("run_code");
       const queries = directoryQueries(input);
       if (queries.length === 0) {
         return {
@@ -987,6 +978,13 @@ function onDemandTools(
           isError: true,
         };
       }
+      const blockedNow = await blocked?.();
+      const names = new Set([...tools, ...loaded].map((t) => t.name));
+      // Only a weak match needs the team. Share that read within this call, never across callers.
+      let means: Promise<string[]> | undefined;
+      const general = () => (means ??= directoryMeans(ctx, names));
+      const guidanceOf = await import("../capabilities").then((m) => m.guidanceForTools).catch(() => undefined);
+      const noComputer = !names.has("run_code");
       const seenRules = new Set<string>();
       const catalog = [...loaded, ...tools];
       // A loaded connector lists only its directory pair. Its children still need a schema in search results.
@@ -999,33 +997,36 @@ function onDemandTools(
       }
       const rank = toolRanker([...catalog, ...new Set(blockedNow?.tools.map((b) => b.tool))], "");
       const labels = every ?? (groups ?? deferrableGroups(tools, true)).map((g) => g.label);
-      const sections = queries.map((q) =>
-        findTools(
-          "",
-          label,
-          { ...input, query: q },
-          sensitive,
-          rank,
-          labels,
-          ON_DEMAND_USE,
-          loaded,
-          blockedNow,
-          means,
-          every ? EVERY_INPUTS : 0,
-          guidanceOf
-            ? (matched) => {
-                const fresh: string[] = [];
-                for (const rule of guidanceOf(matched, noComputer)) {
-                  if (!seenRules.has(rule)) {
-                    seenRules.add(rule);
-                    fresh.push(rule);
+      const sections: string[] = [];
+      for (const q of queries) {
+        sections.push(
+          await findTools(
+            "",
+            label,
+            { ...input, query: q },
+            sensitive,
+            rank,
+            labels,
+            ON_DEMAND_USE,
+            loaded,
+            blockedNow,
+            general,
+            every ? EVERY_INPUTS : 0,
+            guidanceOf
+              ? (matched) => {
+                  const fresh: string[] = [];
+                  for (const rule of guidanceOf(matched, noComputer)) {
+                    if (!seenRules.has(rule)) {
+                      seenRules.add(rule);
+                      fresh.push(rule);
+                    }
                   }
+                  return fresh;
                 }
-                return fresh;
-              }
-            : undefined,
-        ),
-      );
+              : undefined,
+          ),
+        );
+      }
       return { content: sections.join("\n\n---\n\n") };
     },
   };
@@ -1294,6 +1295,15 @@ function connectorsToGet(query: string, connectors: MissingConnector[] = []) {
   return `Connectors you don't have yet. When the task needs one that isn't connected, call request_connection (a Connect card; you go on by yourself once it's connected); one connected but not given to you, request_permission. If the person only wants one connected, offer it with offer_connect_app (a card that opens the app's own connect dialog) or say how to get it, never that it doesn't exist.\n${lines.join("\n")}`;
 }
 
+async function directoryMeans(ctx: ToolContext, names: ReadonlySet<string>) {
+  if (!reachesTeammates(names)) return turnMeans(names);
+  const [teammates, personal] = await Promise.all([
+    import("../team").then((m) => m.teammateMeans(ctx)).catch(() => []),
+    import("../workspace-mode").then((m) => m.isPersonalWorkspace(ctx.db, ctx.orgId)).catch(() => false),
+  ]);
+  return turnMeans(names, teammates, personal);
+}
+
 /**
  * A search's answer. `loaded`: tools already in the model's list, ranked with the directory's in one pass.
  * Those that outrank every other match open the answer, to call directly; any other keeps its rank, marked.
@@ -1302,7 +1312,7 @@ function connectorsToGet(query: string, connectors: MissingConnector[] = []) {
  * lacks (`connectorsToGet`). `listedInputs`: how many of the best matches show their input even when listed: a
  * computer brain's harness may hold a listed tool's schema back, leaving the model only its name (`EVERY_TOOL`).
  */
-function findTools(
+async function findTools(
   prefix: string,
   label: string,
   input: Record<string, unknown>,
@@ -1312,7 +1322,7 @@ function findTools(
   useName = `${prefix}_use_tool`,
   loaded: ToolDefinition[] = [],
   blocked: Awaited<ReturnType<BlockedTools>> = { tools: [], ask: null },
-  means: string[] = [],
+  getMeans?: () => Promise<string[]>,
   listedInputs = 0,
   guidanceFor?: (matchedNames: ReadonlySet<string>) => string[],
 ) {
@@ -1326,8 +1336,9 @@ function findTools(
   const notes = blocked.notes ?? [];
   // No dedicated tool, or only weak matches (the best one has under half the query's words): the general means.
   const weak = !matches[0] || (!namedTool(matches, query, prefix) && coverage(matches[0], prefix, query) < 0.5);
+  const means = weak && getMeans ? await getMeans() : [];
   const general =
-    weak && means.length > 0
+    means.length > 0
       ? `General means you have for "${query}", whatever the words:\n${means.map((m) => `- ${m}`).join("\n")}`
       : "";
   if (matches.length === 0 && notAllowed.length === 0) {
@@ -1474,18 +1485,19 @@ export const HAND_OVER_STEP =
 /** The run's general means; `personal`: a personal workspace's words (ADR 0159), its other agents not "teammates". */
 export function turnMeans(names: ReadonlySet<string>, teammates: string[] = [], personal = false): string[] {
   const out: string[] = [];
-  if (names.has("web_map") || names.has("web_crawl")) {
-    const ways = [
-      names.has("web_search") ? "`web_search` to search it" : "",
-      names.has("web_fetch")
-        ? "`web_fetch` to read any public page as clean Markdown (JavaScript pages and PDFs too)"
-        : "",
-      names.has("web_map") ? "`web_map` to list a site's addresses" : "",
-      names.has("web_crawl") ? "`web_crawl` to read several pages of a site or its docs at once" : "",
-    ].filter(Boolean);
-    out.push(`the web, with Firecrawl built in (nothing to install or connect): ${ways.join(", ")}`);
-  } else if (names.has("web_search"))
-    out.push("the web: `web_search` to search it, `web_fetch` to read any public page");
+  const firecrawl = names.has("web_map") || names.has("web_crawl");
+  const ways: string[] = [];
+  if (names.has("web_search")) ways.push("`web_search` to search it");
+  if (names.has("web_fetch"))
+    ways.push(
+      `\`web_fetch\` to read any public page${firecrawl ? " as clean Markdown (JavaScript pages and PDFs too)" : ""}`,
+    );
+  if (names.has("web_map")) ways.push("`web_map` to list a site's addresses");
+  if (names.has("web_crawl")) ways.push("`web_crawl` to read several pages of a site or its docs at once");
+  if (ways.length)
+    out.push(
+      `the web${firecrawl ? ", with Firecrawl built in (nothing to install or connect)" : ""}: ${ways.join(", ")}`,
+    );
   if (names.has("place_search")) out.push("places (`place_search`): local businesses, ratings, map");
   if (names.has("people_search")) out.push("companies/people (`people_search`): leads and contacts");
   if (names.has("browser_open") || names.has("browser_do"))
@@ -1504,9 +1516,10 @@ export function turnMeans(names: ReadonlySet<string>, teammates: string[] = [], 
   if (names.has("request_connection"))
     out.push("unconnected app (`request_connection`): Connect card, then resume automatically");
   if (names.has("request_signature")) out.push("signature (`request_signature`): Sign card to collect a signed PDF");
-  if (reachesTeammates(names))
+  const delegation = ["ask_agent", "tell_agent"].filter((name) => names.has(name));
+  if (delegation.length > 0)
     out.push(
-      `${personal ? "your fellow agents" : "teammates"} (\`ask_agent\`, \`tell_agent\`)${teammates.length > 0 ? `: ${teammates.join("; ")}` : ": the ones whose role covers it"}`,
+      `${personal ? "your fellow agents" : "teammates"} (\`${delegation.join("`, `")}\`)${teammates.length > 0 ? `: ${teammates.join("; ")}` : ": the ones whose role covers it"}`,
     );
   return out;
 }
