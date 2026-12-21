@@ -628,10 +628,13 @@ export function turnNotes(
     ...(current && last ? [current.line] : []),
   ];
   const requestText = current?.raw ?? extractLastUserRequest(messages[at]);
-  const contextChars = baseSections.reduce((n, s) => n + s.length, 0) + messagesTextChars(messages);
+  // Notes follow the trigger. Later turns must not rewrite that prefix. New requests
+  // appended to the trigger itself are part of it and still refresh the reminder.
+  const history = messages.slice(0, at + 1);
+  const contextChars = baseSections.reduce((n, s) => n + s.length, 0) + messagesTextChars(history);
   const repeated =
     requestText && !(last && requestText.length <= CURRENT_LINE_MAX)
-      ? repeatedRequestBlock(requestText, contextChars, messages.length)
+      ? repeatedRequestBlock(requestText, contextChars, history.length)
       : null;
   return {
     system: system.map((b) =>
