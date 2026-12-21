@@ -48,7 +48,7 @@ export interface RequestOptions {
   askAgainAfterMs?: readonly number[];
   /** This request's own, such as the bot check's token. */
   headers?: Record<string, string>;
-  /** Stops a write the caller can stop (a large upload's Cancel). */
+  /** Stops a read and its retries or a write the caller can cancel. */
   signal?: AbortSignal;
   /** The share of the body sent so far, 0 to 1. Sends by `XMLHttpRequest` where there is one: `fetch` can't tell. */
   onUploadProgress?: (sent: number) => void;
@@ -73,52 +73,56 @@ export const READ_TIMEOUT_MS = 30_000;
 /** The waits of `askAgainAfterMs` for what opens a conversation: past a slow phone network, well short of the deadline. */
 export const ASK_AGAIN_MS: readonly number[] = [2000, 6000];
 
+// React Native has no DOMException. Preserve the caller's reason when available.
+const abortError = (signal?: AbortSignal) =>
+  signal?.reason ?? Object.assign(new Error("The operation was aborted."), { name: "AbortError" });
+
 /**
- * The first answer among `attempt`s started one after another, at `waits`. An attempt that fails before the first wait
- * fails the read (the query client tries again); one that only got lost gives its place to the others, and the server's
- * refusal is an answer like any other. Those left over are stopped.
+ * One deadline for session headers, the first complete answer and all concurrent attempts.
+ * Neither a stalled header source nor a transport ignoring abort may hold the caller open.
+ * A server refusal is an answer. A network failure leaves any live attempts in the race.
  */
-function firstAnswer<T>(
-  attempt: (signal: AbortSignal) => Promise<T>,
-  waits: readonly number[],
-  deadline: AbortSignal,
-): Promise<T> {
+function firstAnswer<T>(t: Transport, url: string, options: RequestOptions, timeoutMs: number): Promise<T> {
+  const { signal, askAgainAfterMs = [] } = options;
   return new Promise<T>((resolve, reject) => {
-    const stops: AbortController[] = [];
+    if (signal?.aborted) return reject(abortError(signal));
+    const active = new Set<AbortController>();
     const timers: ReturnType<typeof setTimeout>[] = [];
-    let running = 0;
     let over = false;
     const end = (settle: () => void) => {
       if (over) return;
       over = true;
       for (const timer of timers) clearTimeout(timer);
-      deadline.removeEventListener("abort", stopAll);
+      signal?.removeEventListener("abort", cancel);
       settle();
-      stopAll();
+      for (const stop of active) stop.abort();
     };
-    const stopAll = () => {
-      for (const stop of stops) stop.abort();
+    const fail = (error: unknown) => end(() => reject(error));
+    const cancel = () => fail(abortError(signal));
+    signal?.addEventListener("abort", cancel);
+    timers.push(setTimeout(() => fail(new NetworkError(new Error("Network request timed out"))), timeoutMs));
+
+    const begin = async () => {
+      const headers = { ...(t.headers ? await t.headers() : {}), ...options.headers, accept: "application/json" };
+      if (over) return;
+      const start = async () => {
+        if (over) return;
+        const stop = new AbortController();
+        active.add(stop);
+        try {
+          const res = await t.fetch(url, { method: "GET", headers, credentials: t.credentials, signal: stop.signal });
+          const answer = await parseResponse<T>(res);
+          active.delete(stop);
+          end(() => resolve(answer));
+        } catch (error) {
+          active.delete(stop);
+          if (!active.size || error instanceof ApiError) fail(error);
+        }
+      };
+      for (const wait of askAgainAfterMs) timers.push(setTimeout(start, wait));
+      void start();
     };
-    const start = () => {
-      const stop = new AbortController();
-      stops.push(stop);
-      running += 1;
-      attempt(stop.signal).then(
-        (value) => end(() => resolve(value)),
-        (error) => {
-          running -= 1;
-          if (running === 0 || error instanceof ApiError) end(() => reject(error));
-        },
-      );
-    };
-    deadline.addEventListener("abort", stopAll);
-    start();
-    for (const wait of waits)
-      timers.push(
-        setTimeout(() => {
-          if (!over && !deadline.aborted) start();
-        }, wait),
-      );
+    void begin().catch(fail);
   });
 }
 
@@ -190,8 +194,9 @@ function sendWithProgress(
   },
   onProgress: (sent: number) => void,
 ): Promise<Response> {
-  return new Promise((resolve, reject) => {
-    const xhr = new Request();
+  const xhr = new Request();
+  const cancel = () => xhr.abort();
+  return new Promise<Response>((resolve, reject) => {
     xhr.open("POST", url);
     xhr.withCredentials = init.credentials !== "omit";
     for (const [k, v] of Object.entries(init.headers)) xhr.setRequestHeader(k, v);
@@ -203,13 +208,19 @@ function sendWithProgress(
         new Response(xhr.status === 204 ? null : xhr.responseText, { status: xhr.status, statusText: xhr.statusText }),
       );
     xhr.onerror = () => reject(new NetworkError(new TypeError("Network request failed")));
-    // An Error named as `fetch`'s: React Native has no DOMException.
-    const aborted = () => reject(Object.assign(new Error("The operation was aborted."), { name: "AbortError" }));
-    xhr.onabort = aborted;
-    if (init.signal?.aborted) return aborted();
-    init.signal?.addEventListener("abort", () => xhr.abort(), { once: true });
+    xhr.onabort = () => reject(abortError(init.signal));
+    if (init.signal?.aborted) return xhr.onabort();
+    init.signal?.addEventListener("abort", cancel, { once: true });
     xhr.send(init.body);
-  });
+  }).finally(() => init.signal?.removeEventListener("abort", cancel));
+}
+
+function withQuery(url: string, query: RequestOptions["query"]) {
+  if (!query) return url;
+  const params = new URLSearchParams();
+  for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null) params.set(k, String(v));
+  const qs = params.toString();
+  return qs ? `${url}?${qs}` : url;
 }
 
 export function createRequester(options: TransportOptions = {}) {
@@ -217,75 +228,28 @@ export function createRequester(options: TransportOptions = {}) {
   const readTimeoutMs = options.readTimeoutMs ?? READ_TIMEOUT_MS;
   return async function request<T>(path: string, options: RequestOptions = {}): Promise<T> {
     const method = options.method ?? (options.json === undefined ? "GET" : "POST");
+    const url = withQuery(t.base + path, options.query);
+    // Only reads: a write cut short may still have happened on the server.
+    if (method === "GET") return firstAnswer<T>(t, url, options, readTimeoutMs);
+    const { signal, onUploadProgress } = options;
+    if (signal?.aborted) throw abortError(signal);
     const headers: Record<string, string> = {
       ...(t.headers ? await t.headers() : {}),
       ...options.headers,
       accept: "application/json",
     };
+    if (signal?.aborted) throw abortError(signal);
     // A DELETE goes bare unless it carries something (the proof that deletes an account).
-    const hasBody = method !== "GET" && (method !== "DELETE" || options.json !== undefined);
+    const hasBody = method !== "DELETE" || options.json !== undefined;
     if (hasBody) headers["content-type"] = "application/json";
-    let url = t.base + path;
-    if (options.query) {
-      const params = new URLSearchParams();
-      for (const [k, v] of Object.entries(options.query)) if (v !== undefined && v !== null) params.set(k, String(v));
-      const qs = params.toString();
-      if (qs) url += `?${qs}`;
-    }
-    // Only reads: a write cut short may still have happened on the server.
-    const deadline = method === "GET" ? new AbortController() : null;
-    let timedOut = false;
-    const timer = deadline
-      ? setTimeout(() => {
-          timedOut = true;
-          deadline.abort();
-        }, readTimeoutMs)
-      : null;
-    const callerSignal = options.signal;
-    let onCallerAbort: (() => void) | null = null;
-    if (deadline && callerSignal) {
-      if (callerSignal.aborted) {
-        deadline.abort(callerSignal.reason);
-      } else {
-        onCallerAbort = () => deadline.abort(callerSignal.reason);
-        callerSignal.addEventListener("abort", onCallerAbort, { once: true });
-      }
-    }
-    const signal = deadline?.signal ?? callerSignal;
-    try {
-      if (deadline && options.askAgainAfterMs?.length)
-        return await firstAnswer(
-          async (attempt) =>
-            parseResponse<T>(await t.fetch(url, { method, headers, credentials: t.credentials, signal: attempt })),
-          options.askAgainAfterMs,
-          deadline.signal,
-        );
-      const progress = options.onUploadProgress;
-      const xhr = progress && method === "POST" && !t.ownFetch ? platformXhr() : undefined;
-      const res =
-        progress && xhr
-          ? await sendWithProgress(
-              xhr,
-              url,
-              { headers, body: JSON.stringify(options.json ?? {}), credentials: t.credentials, signal },
-              progress,
-            )
-          : await t.fetch(url, {
-              method,
-              headers,
-              credentials: t.credentials,
-              body: hasBody ? JSON.stringify(options.json ?? {}) : undefined,
-              ...(signal ? { signal } : {}),
-            });
-      return await parseResponse<T>(res);
-    } catch (error) {
-      if (timedOut && deadline?.signal.aborted && !(error instanceof ApiError || error instanceof NetworkError))
-        throw new NetworkError(error);
-      throw error;
-    } finally {
-      if (timer) clearTimeout(timer);
-      if (callerSignal && onCallerAbort) callerSignal.removeEventListener("abort", onCallerAbort);
-    }
+    const body = hasBody ? JSON.stringify(options.json ?? {}) : undefined;
+    const init = { headers, credentials: t.credentials, ...(signal ? { signal } : {}) };
+    const xhr = onUploadProgress && method === "POST" && !t.ownFetch ? platformXhr() : undefined;
+    const res =
+      onUploadProgress && xhr && body !== undefined
+        ? await sendWithProgress(xhr, url, { ...init, body }, onUploadProgress)
+        : await t.fetch(url, { ...init, method, body });
+    return parseResponse<T>(res);
   };
 }
 
@@ -334,23 +298,16 @@ export function createFileRequester(options: TransportOptions = {}) {
       method: "POST" | "PUT" = "POST",
       options: UploadOptions = {},
     ): Promise<T> {
-      const xhr = options.onProgress && method === "POST" && !t.ownFetch ? platformXhr() : undefined;
-      if (options.onProgress && xhr) {
-        const headers = { ...(t.headers ? await t.headers() : {}), accept: "application/json" };
-        const res = await sendWithProgress(
-          xhr,
-          t.base + path,
-          { headers, body: form, credentials: t.credentials, signal: options.signal },
-          options.onProgress,
-        );
-        return parseResponse<T>(res);
-      }
-      const res = await t.fetch(t.base + path, {
-        method,
-        headers: { ...(t.headers ? await t.headers() : {}), accept: "application/json" },
-        credentials: t.credentials,
-        body: form,
-      });
+      const { signal, onProgress } = options;
+      if (signal?.aborted) throw abortError(signal);
+      const headers = { ...(t.headers ? await t.headers() : {}), accept: "application/json" };
+      if (signal?.aborted) throw abortError(signal);
+      const init = { headers, body: form, credentials: t.credentials, ...(signal ? { signal } : {}) };
+      const xhr = onProgress && method === "POST" && !t.ownFetch ? platformXhr() : undefined;
+      const res =
+        onProgress && xhr
+          ? await sendWithProgress(xhr, t.base + path, init, onProgress)
+          : await t.fetch(t.base + path, { ...init, method });
       return parseResponse<T>(res);
     },
     /** The bytes of a download. */
@@ -365,14 +322,8 @@ export function createFileRequester(options: TransportOptions = {}) {
       return (await res.blob()) as unknown as Blob;
     },
     /** UTF-8 text download (CSV exports). */
-    async text(path: string, query?: Record<string, string | number | undefined | null>): Promise<string> {
-      let url = t.base + path;
-      if (query) {
-        const params = new URLSearchParams();
-        for (const [k, v] of Object.entries(query)) if (v !== undefined && v !== null) params.set(k, String(v));
-        const qs = params.toString();
-        if (qs) url += `?${qs}`;
-      }
+    async text(path: string, query?: RequestOptions["query"]): Promise<string> {
+      const url = withQuery(t.base + path, query);
       const res = await t.fetch(url, {
         method: "GET",
         headers: t.headers ? await t.headers() : {},
