@@ -50,6 +50,7 @@ import {
   requirePermission,
 } from "./organizations";
 import {
+  channelMaySql,
   channelOverridesSql,
   channelPermissions,
   memberKeysSql,
@@ -57,7 +58,7 @@ import {
   parseOverrides,
   resolvePermissions,
 } from "./permissions";
-import { isRoutineRoomKey } from "./routine-brief";
+import { isRoutineRoomKey, ROUTINE_ROOM_PREFIX } from "./routine-brief";
 import { accountInUse, readRefusal, STANDING_COLUMNS } from "./standing";
 import {
   adminChannelSql,
@@ -1149,13 +1150,22 @@ export async function removeChannelMember(
   await publishChannelsChanged(options.pubsub, orgId);
 }
 
+// DMs, tasks and file conversations have their own lifecycles. A pending purge is permanent.
+const restorableChannel = (orgId: string) =>
+  and(
+    eq(channels.orgId, orgId),
+    eq(channels.kind, "channel"),
+    isNull(channels.deletedAt),
+    sql`not starts_with(coalesce(${channels.dmKey}, ''), ${ROUTINE_ROOM_PREFIX})`,
+  );
+
 /** The channel, when `actorId` may archive it or bring it back: its creator or an admin. */
 async function archivableChannel(db: Database, actorId: string, orgId: string, channelId: string) {
   const membership = await requireActiveMembership(db, actorId, orgId);
   const [channel] = await db
     .select()
     .from(channels)
-    .where(and(eq(channels.id, channelId), eq(channels.orgId, orgId)));
+    .where(and(eq(channels.id, channelId), restorableChannel(orgId)));
   if (!channel) throw new NotFoundError("Channel not found");
   if (!(await managesChannel(db, membership, actorId, channel))) {
     throw new ForbiddenError("Only the channel's creator or an admin can archive it");
@@ -1190,37 +1200,28 @@ async function closeChannel(db: Database, orgId: string, channelId: string, opti
  */
 export async function listArchivedChannels(db: Database, actorId: string, orgId: string) {
   const membership = await requireActiveMembership(db, actorId, orgId);
-  // Who doesn't manage every channel manages only some of those they're in: the others are never read.
+  // Apply the same rule as managesChannel before limiting the list. Newer channels that the
+  // member cannot restore must not displace their own.
   const theirs = can(membership, "manage_channels")
     ? undefined
-    : sql`exists (select 1 from ${channelMembers} cm where cm.org_id = ${orgId}::uuid and cm.channel_id = ${channels.id}
-        and cm.user_id = ${actorId})`;
+    : and(
+        sql`exists (select 1 from ${channelMembers} cm where cm.org_id = ${orgId}::uuid and cm.channel_id = ${channels.id}
+          and cm.user_id = ${actorId})`,
+        or(eq(channels.createdByUserId, actorId), channelMaySql(orgId, channels.id, actorId, "manage_channels")),
+      );
   const rows = await db
-    .select()
+    .select({
+      id: channels.id,
+      name: channels.name,
+      topic: channels.topic,
+      visibility: channels.visibility,
+      archivedAt: channels.archivedAt,
+    })
     .from(channels)
-    .where(
-      and(
-        eq(channels.orgId, orgId),
-        eq(channels.kind, "channel"),
-        isNotNull(channels.archivedAt),
-        isNull(channels.deletedAt),
-        theirs,
-      ),
-    )
-    .orderBy(desc(channels.archivedAt))
+    .where(and(restorableChannel(orgId), isNotNull(channels.archivedAt), theirs))
+    .orderBy(desc(channels.archivedAt), desc(channels.id))
     .limit(200);
-  const mine: { id: string; name: string; topic: string; visibility: "public" | "private"; archivedAt: string }[] = [];
-  for (const c of rows) {
-    if (isRoutineRoomKey(c.dmKey) || !c.archivedAt || !(await managesChannel(db, membership, actorId, c))) continue;
-    mine.push({
-      id: c.id,
-      name: c.name,
-      topic: c.topic,
-      visibility: c.visibility,
-      archivedAt: c.archivedAt.toISOString(),
-    });
-  }
-  return mine;
+  return rows.flatMap((c) => (c.archivedAt ? [{ ...c, archivedAt: c.archivedAt.toISOString() }] : []));
 }
 
 /** Brings an archived channel back as it was (creator or admin): "Refazer" after an agent's channel was undone. */
@@ -1231,10 +1232,13 @@ export async function unarchiveChannel(
   channelId: string,
   options: { pubsub?: PubSub } = {},
 ) {
-  const channel = await archivableChannel(db, actorId, orgId, channelId);
-  // A deleted channel is archived for good: its contents are being purged.
-  if (channel.deletedAt) throw new NotFoundError("Channel not found");
-  await db.update(channels).set({ archivedAt: null }).where(eq(channels.id, channelId));
+  await archivableChannel(db, actorId, orgId, channelId);
+  const [back] = await db
+    .update(channels)
+    .set({ archivedAt: null })
+    .where(and(eq(channels.id, channelId), restorableChannel(orgId)))
+    .returning({ id: channels.id });
+  if (!back) throw new NotFoundError("Channel not found");
   caches.channels.delete(`${orgId}:${channelId}`);
   await publishChannelsChanged(options.pubsub, orgId);
 }

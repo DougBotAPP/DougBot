@@ -20,6 +20,7 @@ import {
 import { quietNoticeSql, silentAutoWorkSql } from "./notices";
 import { emitReadWholeConversation, type NotificationView, readWholeConversationSql } from "./notifications";
 import { getMembership, requirePermission } from "./organizations";
+import { mainTimelineSql } from "./run-scope";
 import { accountInUse, closedRefusal } from "./standing";
 
 const { channels, channelMembers, channelReads, messages, agents, users, organizationMembers } = schema;
@@ -68,21 +69,83 @@ async function readmit(db: Executor, orgId: string, channelId: string, userIds: 
   if (back.length) caches.channelMembers.delete(`${orgId}:${channelId}`);
 }
 
-/**
- * An existing DM, opened again: the people its key names who are members of the workspace again come back into it.
- * Removal takes someone out of their DMs and a DM can't be joined, so without this a person invited back would find
- * every old DM closed to them for good.
- */
-async function reopenDm(
+async function findDm(db: Executor, orgId: string, dmKey: string) {
+  const [dm] = await db
+    .select()
+    .from(channels)
+    .where(and(eq(channels.orgId, orgId), eq(channels.dmKey, dmKey)));
+  return dm;
+}
+
+/** All three ways to open a DM use the same creation and restoration rules. */
+async function ensureDm(
   db: Executor,
   orgId: string,
-  dm: { id: string; dmKey: string | null; archivedAt: Date | null },
+  dmKey: string,
+  participants: [DmTarget, DmTarget],
+  found: typeof channels.$inferSelect | undefined,
+  createdByUserId?: string,
 ) {
-  if (dm.archivedAt) {
-    await db.update(channels).set({ archivedAt: null }).where(eq(channels.id, dm.id));
-    caches.channels.delete(`${orgId}:${dm.id}`);
+  if (found && !found.archivedAt) {
+    // Bring back the people who rejoined the workspace. An active DM needs no write to the channel.
+    const people = dmPeople(dmKey);
+    if (people.length) await readmit(db, orgId, found.id, await presentPeople(db, orgId, people));
+    return { channel: found, created: false };
   }
-  await readmit(db, orgId, dm.id, await presentPeople(db, orgId, dmPeople(dm.dmKey)));
+  return db.transaction(async (tx) => {
+    // A delayed job can outlive its agent. Hold the participants until commit so eraseAgent
+    // either archives this DM afterwards or wins first and prevents creation/reopening.
+    const ids = participants.flatMap((p) => ("agentId" in p ? [p.agentId] : []));
+    if (ids.length) {
+      const active = await tx
+        .select({ id: agents.id })
+        .from(agents)
+        .where(
+          and(eq(agents.orgId, orgId), inArray(agents.id, ids), isNull(agents.archivedAt), isNull(agents.deletedAt)),
+        )
+        .orderBy(agents.id)
+        .for("share");
+      if (active.length !== ids.length) throw new NotFoundError("Agent not found");
+    }
+    if (found) {
+      const [channel] = await tx
+        .update(channels)
+        .set({ archivedAt: null })
+        .where(and(eq(channels.orgId, orgId), eq(channels.id, found.id), isNull(channels.deletedAt)))
+        .returning();
+      if (!channel) throw new NotFoundError("Channel not found");
+      await readmit(tx, orgId, found.id, await presentPeople(tx, orgId, dmPeople(dmKey)));
+      caches.channels.delete(`${orgId}:${found.id}`);
+      return { channel, created: false };
+    }
+    const [channel] = await tx
+      .insert(channels)
+      .values({
+        orgId,
+        name: `dm-${sha256(`${orgId}|${dmKey}`).slice(0, 20)}`,
+        visibility: "private",
+        kind: "dm",
+        dmKey,
+        createdByUserId,
+      })
+      .onConflictDoNothing()
+      .returning();
+    if (!channel) {
+      const raced = await findDm(tx, orgId, dmKey);
+      if (!raced) throw new Error("could not open the conversation");
+      return { channel: raced, created: false };
+    }
+    await tx
+      .insert(channelMembers)
+      .values(
+        participants.map((p) => ({
+          orgId,
+          channelId: channel.id,
+          ...("userId" in p ? { userId: p.userId } : { agentId: p.agentId }),
+        })),
+      );
+    return { channel, created: true };
+  });
 }
 
 /**
@@ -158,14 +221,7 @@ export async function openDm(
     "agentId" in target
       ? agentKey(actorId, target.agentId, options.surface) + (options.tabId ? TAB_PART + options.tabId : "")
       : keyOf([`u:${actorId}`, other]);
-  const existing = async () =>
-    (
-      await db
-        .select()
-        .from(channels)
-        .where(and(eq(channels.orgId, orgId), eq(channels.dmKey, dmKey)))
-    )[0];
-  const found = await existing();
+  const found = await findDm(db, orgId, dmKey);
   // Being deleted, the workspace opens the DMs it has as they are, bringing nobody back, and starts none (ADR 0088 §7).
   const closed = closedRefusal(membership.standing);
   if (closed) {
@@ -177,36 +233,8 @@ export async function openDm(
     throw new ForbiddenError("You can't message this person", "block.dm");
   // A new DM with an agent this person can't talk to isn't started (unless they manage agents); an old one stays readable.
   if (!found && blockedAgent) throw talkError(blockedAgent);
-  if (found) await reopenDm(db, orgId, found);
-  const created = found
-    ? null
-    : await db.transaction(async (tx) => {
-        const [channel] = await tx
-          .insert(channels)
-          .values({
-            orgId,
-            name: `dm-${sha256(`${orgId}|${dmKey}`).slice(0, 20)}`,
-            visibility: "private",
-            kind: "dm",
-            dmKey,
-            createdByUserId: actorId,
-          })
-          .onConflictDoNothing()
-          .returning();
-        if (!channel) return null;
-        await tx.insert(channelMembers).values({ orgId, channelId: channel.id, userId: actorId });
-        await tx
-          .insert(channelMembers)
-          .values(
-            "userId" in target
-              ? { orgId, channelId: channel.id, userId: target.userId }
-              : { orgId, channelId: channel.id, agentId: target.agentId },
-          );
-        return channel;
-      });
+  const { channel, created } = await ensureDm(db, orgId, dmKey, [{ userId: actorId }, target], found, actorId);
   if (created && "agentId" in target) caches.scopes.deletePrefix(`${orgId}:${target.agentId}:visible`);
-  const channel = found ?? created ?? (await existing()); // a concurrent open won the race
-  if (!channel) throw new Error("could not open the conversation");
   // In my list on my other devices, before anyone writes in it. Never the other's: it reaches them with its first
   // message (`channel.activity`), an unused DM being noise there.
   if (created || found?.archivedAt || ("userId" in target && (await openedByTheOther(db, orgId, channel, actorId))))
@@ -222,40 +250,15 @@ export async function openDm(
  */
 export async function openPersonAgentDm(db: Executor, orgId: string, userId: string, agentId: string) {
   const dmKey = personAgentDmKey(userId, agentId);
-  const existing = async () =>
-    (
-      await db
-        .select()
-        .from(channels)
-        .where(and(eq(channels.orgId, orgId), eq(channels.dmKey, dmKey)))
-    )[0];
-  const found = await existing();
-  if (found) {
-    await reopenDm(db, orgId, found);
-    return found;
-  }
-  const [channel] = await db
-    .insert(channels)
-    .values({
-      orgId,
-      name: `dm-${sha256(`${orgId}|${dmKey}`).slice(0, 20)}`,
-      visibility: "private",
-      kind: "dm",
-      dmKey,
-    })
-    .onConflictDoNothing()
-    .returning();
-  if (channel) {
-    await db.insert(channelMembers).values([
-      { orgId, channelId: channel.id, userId },
-      { orgId, channelId: channel.id, agentId },
-    ]);
-    caches.scopes.deletePrefix(`${orgId}:${agentId}:visible`);
-    return channel;
-  }
-  const raced = await existing(); // a concurrent open won the race
-  if (!raced) throw new Error("could not open the conversation");
-  return raced;
+  const { channel, created } = await ensureDm(
+    db,
+    orgId,
+    dmKey,
+    [{ userId }, { agentId }],
+    await findDm(db, orgId, dmKey),
+  );
+  if (created) caches.scopes.deletePrefix(`${orgId}:${agentId}:visible`);
+  return channel;
 }
 
 /** The DM key of a conversation between a person and an agent. */
@@ -275,10 +278,10 @@ export async function dmTabs(db: Database, userId: string, orgId: string, agentI
   const base = agentKey(userId, agentId, surface);
   const rows = await db.execute(sql`
     select c.id, c.created_at as "startedAt", n.title as name, left(m.body, 80) as title, m.id is not null as used
-    from channels c join channel_members cm on cm.channel_id=c.id and cm.user_id=${userId}
+    from channels c join channel_members cm on cm.org_id=c.org_id and cm.channel_id=c.id and cm.user_id=${userId}
     left join conversation_session_names n on n.org_id=c.org_id and n.channel_id=c.id and n.tab='first'
     left join lateral (select id, body from messages where org_id=c.org_id and channel_id=c.id
-      and thread_id is null and deleted_at is null and author_type='person' order by created_at,id limit 1) m on true
+      and ${mainTimelineSql()} and deleted_at is null and author_type='person' order by created_at,id limit 1) m on true
     where c.org_id=${orgId}::uuid and c.kind='dm' and c.archived_at is null
       and (c.dm_key=${base} or starts_with(c.dm_key,${base + TAB_PART}))
     order by c.created_at desc`);
@@ -301,42 +304,14 @@ export const isAgentOnlyDm = (channel: { kind: string; dmKey: string | null }) =
  */
 export async function openAgentDm(db: Executor, orgId: string, a: string, b: string) {
   const dmKey = agentDmKey(a, b);
-  const existing = async () =>
-    (
-      await db
-        .select()
-        .from(channels)
-        .where(and(eq(channels.orgId, orgId), eq(channels.dmKey, dmKey)))
-    )[0];
-  const found = await existing();
-  if (found) {
-    if (found.archivedAt) {
-      await db.update(channels).set({ archivedAt: null }).where(eq(channels.id, found.id));
-      caches.channels.delete(`${orgId}:${found.id}`);
-    }
-    return found;
-  }
-  const [channel] = await db
-    .insert(channels)
-    .values({
-      orgId,
-      name: `dm-${sha256(`${orgId}|${dmKey}`).slice(0, 20)}`,
-      visibility: "private",
-      kind: "dm",
-      dmKey,
-    })
-    .onConflictDoNothing()
-    .returning();
-  if (channel) {
-    await db.insert(channelMembers).values([
-      { orgId, channelId: channel.id, agentId: a },
-      { orgId, channelId: channel.id, agentId: b },
-    ]);
-    return channel;
-  }
-  const raced = await existing(); // a concurrent open won the race
-  if (!raced) throw new Error("could not open the conversation");
-  return raced;
+  const { channel } = await ensureDm(
+    db,
+    orgId,
+    dmKey,
+    [{ agentId: a }, { agentId: b }],
+    await findDm(db, orgId, dmKey),
+  );
+  return channel;
 }
 
 export interface DmSummary {

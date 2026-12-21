@@ -99,6 +99,8 @@ export async function eraseAgent(deps: AgentDeletionDeps, actorId: string, orgId
     const [gone] = await tx
       .update(agents)
       .set({
+        // Undo may have cleared the initial archive while the agent's work was being stopped.
+        archivedAt: sql`coalesce(${agents.archivedAt}, now())`,
         deletedAt: now,
         builtin: null,
         handle: deletedHandle(agentId),
@@ -126,7 +128,7 @@ export async function eraseAgent(deps: AgentDeletionDeps, actorId: string, orgId
         operatorHoldReason: null,
         updatedAt: now,
       })
-      .where(and(eq(agents.id, agentId), isNull(agents.deletedAt)))
+      .where(and(eq(agents.id, agentId), eq(agents.orgId, orgId), isNull(agents.deletedAt)))
       .returning({ id: agents.id });
     if (!gone) throw new NotFoundError("Agent not found");
     const memory = tx
