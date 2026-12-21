@@ -947,6 +947,7 @@ export type TurnEndDecision = {
  * run's `continuation` step.
  */
 export async function decideTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
+  if (t.bound) return { outcome: "done", rule: t.bound };
   const d = await answerTurnEnd(t);
   return (!UNPOSTED.has(d.rule) && wordingHold(t)) || withGoal(d, t.goal);
 }
@@ -967,15 +968,12 @@ const goalOfJudged = (g: RunGoal) => {
 };
 
 /**
- * Rules whose reply is not posted as the turn's answer: a bound past which no rewrite fits, a quiet turn, a widget's,
+ * Rules whose reply is not posted as the turn's answer: a quiet turn, a widget's,
  * one with no words, a reply held for what it says (an untried give-up, a secret asked in the chat, an unbacked claim),
  * or one posted only by its own rule's cap. A reply held for its wording (`wordingHold`) is posted if the rewrite never
  * comes, so only a reply about to be posted can be held for it.
  */
 const UNPOSTED = new Set([
-  "stuck",
-  "step_limit",
-  "research_budget",
   "widget",
   "quiet",
   "decision",
@@ -1011,7 +1009,6 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
   const progressed = t.state.count === 0 || t.executed > (t.state.executedAtNudge ?? 0);
   const goesOn = canNudge && progressed;
   const stalled = canNudge && !progressed ? { stalled: true } : {};
-  if (t.bound) return { outcome: "done", rule: t.bound };
   // Quiet or not, a widget's run speaks only through update_widget: without it, nobody gets anything.
   if (t.widgetOwed && canBlindNudge) return { outcome: "continue", rule: "widget", nudge: WIDGET_NUDGE };
   if (t.quiet) return { outcome: "done", rule: "quiet" };

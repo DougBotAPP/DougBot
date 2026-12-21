@@ -91,11 +91,9 @@ test("all decision families consume a finite allowance, even with no tool progre
 });
 
 // f287ba0994, 2fa8155e52. Even when a rewrite or judge is available, a hard stop wins.
-test("every hard stop passed by the executor bypasses judgment and wording holds", async () => {
+test("f287ba0994, 2fa8155e52: every hard stop bypasses judgment and wording holds across all turn kinds", async () => {
   for (const kind of kinds)
-    for (const bound of kind === "routine"
-      ? ["turn_cap", "reported", "research_budget"]
-      : ["stuck", "step_limit", "research_budget"])
+    for (const bound of ["turn_cap", "reported", "research_budget", "stuck", "step_limit"])
       for (const verdict of verdicts)
         for (const count of [0, 1, cap(kind)]) {
           let judged = 0;
