@@ -105,7 +105,10 @@ export async function createAgentRuns(
   }
   const created: AgentRun[] = [];
   for (const agentId of agentIds) {
-    const started = await startOrJoinRun(tx, message, agentId, trigger, { ...options, several: agentIds.length > 1 });
+    const started = await startOrJoinRun(tx, message, agentId, trigger, {
+      ...options,
+      several: options.several || agentIds.length > 1,
+    });
     if (started && "created" in started) created.push(started.created);
   }
   return created;
@@ -415,6 +418,7 @@ export async function deliverParked(
   if (!still) return;
   await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`inbox:${input.agentId}`}))`);
+    if ((await deliveredAgents(tx, message)).has(input.agentId)) return;
     if (!(await mayWakeConsultation(tx, message, input.agentId))) return;
     // A portal task waits behind the agent's portal tasks with an earlier production day
     // (docs/adr/doug-0104-portal-agent-queue.md): it looks again later, its place in line kept.
@@ -779,6 +783,35 @@ async function mentionRequester(db: Executor, message: Message) {
   );
 }
 
+// A replay must not join an unrelated run or park behind its own task slot. The unique
+// constraint on insertion comes too late for either. Serialize deliveries of the same
+// message and read its triggers in a fresh statement, including runs that already ended.
+async function deliveredAgents(tx: Executor, message: Message) {
+  await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`posted:${message.id}`}))`);
+  const previous = await tx
+    .select({ agentId: agentRuns.agentId })
+    .from(agentRuns)
+    .where(and(eq(agentRuns.orgId, message.orgId), eq(agentRuns.triggerMessageId, message.id)));
+  return new Set(previous.map((r) => r.agentId));
+}
+
+async function dispatchPosted(db: Database, message: Message, agentIds: string[], trigger: "dm" | "mention") {
+  if (!agentIds.length) return [];
+  return db.transaction(async (tx) => {
+    const seen = await deliveredAgents(tx, message);
+    return createAgentRuns(
+      tx,
+      message,
+      agentIds.filter((id) => !seen.has(id)),
+      trigger,
+      {
+        several: agentIds.length > 1,
+        ...(message.authorAgentId ? { park: 1 } : {}),
+      },
+    );
+  });
+}
+
 /**
  * Handles `message.posted` for messages with mentions: starts one run per
  * explicitly @mentioned agent. A message whose hop already reached `maxHops`
@@ -803,14 +836,11 @@ export async function dispatchMentions(
     eligibleChannelAgents(db, message.orgId, message.channelId, candidates, { requesterUserId: requester }),
     eligibleChannelAgents(db, message.orgId, message.channelId, candidates),
   ]);
-  const runs = await db.transaction((tx) =>
-    createAgentRuns(
-      tx,
-      message,
-      eligible.map((a) => a.id),
-      "mention",
-      message.authorAgentId ? { park: 1 } : {},
-    ),
+  const runs = await dispatchPosted(
+    db,
+    message,
+    eligible.map((a) => a.id),
+    "mention",
   );
   const woken = new Set(eligible.map((a) => a.id));
   const present = new Map(here.map((a) => [a.id, a.handle]));
@@ -852,6 +882,6 @@ export async function dispatchDm(
     { requesterUserId: message.authorUserId },
   );
   const agentIds = allowed.map((a) => a.id);
-  const runs = await db.transaction((tx) => createAgentRuns(tx, message, agentIds, "dm"));
+  const runs = await dispatchPosted(db, message, agentIds, "dm");
   return { runs, agentIds };
 }
