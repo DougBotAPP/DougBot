@@ -258,7 +258,9 @@ function searchIndex(lines: string[], keep: boolean): SearchIndex {
   return { normalized: keep && !/[^\p{ASCII}]/u.test(normalized) ? Buffer.from(normalized) : normalized, starts };
 }
 
-function findLines(index: SearchIndex, phrase: string, words: string[]) {
+const searchWords = (phrase: string) => phrase.split(" ").filter((w) => w.length > 1);
+
+function findLines(index: SearchIndex, phrase: string) {
   const { normalized, starts } = index;
   const exact = new Map<number, number>();
   const wrapped = new Map<number, number>();
@@ -278,8 +280,10 @@ function findLines(index: SearchIndex, phrase: string, words: string[]) {
     else if (stop < (starts[line + 4] ?? normalized.length + 1)) wrapped.set(line, at - (starts[line] ?? 0));
     at = normalized.indexOf(phrase, next);
   }
-  if (exact.size || wrapped.size || words.length < 2) return { exact, wrapped };
+  if (exact.size || wrapped.size) return { exact, wrapped };
   // Only after no phrase was found, try its words on a single line in any order.
+  const words = searchWords(phrase);
+  if (words.length < 2) return { exact, wrapped };
   const value = normalized.toString();
   for (let i = 0; i < starts.length; i++) {
     const line = value.slice(starts[i], (starts[i + 1] ?? normalized.length + 1) - 1);
@@ -411,9 +415,8 @@ function readPart(o: PartRequest, owner?: object) {
   }
 
   const phrase = fold(o.pick.find ?? "");
-  const words = phrase.split(" ").filter((w) => w.length > 1);
   page.search ??= searchIndex(lines, keep);
-  const { exact, wrapped } = findLines(page.search, phrase, words);
+  const { exact, wrapped } = findLines(page.search, phrase);
   if (!exact.size && !wrapped.size) {
     return {
       found: false,
@@ -423,20 +426,20 @@ function readPart(o: PartRequest, owner?: object) {
   // A wrapped phrase must not displace literal hits. Combine them only when all windows fit.
   if (exact.size && wrapped.size && exact.size + wrapped.size <= FIND_HITS) {
     const both = new Map([...exact, ...wrapped].sort(([a], [b]) => a - b));
-    const result = excerptsFor(o, lines, both, phrase, words.length);
+    const result = excerptsFor(o, lines, both, phrase);
     if (result.complete && result.text.length <= o.budget) return result;
   }
-  return excerptsFor(o, lines, exact.size ? exact : wrapped, phrase, words.length);
+  return excerptsFor(o, lines, exact.size ? exact : wrapped, phrase);
 }
 
-function excerptsFor(o: PartRequest, lines: string[], matches: Map<number, number>, phrase: string, wordCount: number) {
+function excerptsFor(o: PartRequest, lines: string[], matches: Map<number, number>, phrase: string) {
   const total = lines.length;
   const hits = [...matches.keys()];
   // A phrase in a unique heading can identify the right section without appearing in its answer.
   // Show its short introduction only if this preserves every hit that fits in the normal windows.
   const room = Math.min(FIND_CHARS, o.budget - 300);
   const titles =
-    wordCount > 1 && hits.length <= FIND_HITS
+    o.headings.length && hits.length <= FIND_HITS && searchWords(phrase).length > 1
       ? o.headings.filter((h) => fold(h.title).includes(phrase) && matches.has(h.line - 1))
       : [];
   const title = titles.length === 1 ? titles[0] : undefined;
