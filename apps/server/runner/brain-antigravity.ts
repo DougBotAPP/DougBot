@@ -1,7 +1,5 @@
-import type { EventEmitter } from "node:events";
 import { mkdirSync, rmSync } from "node:fs";
 import path from "node:path";
-import { createInterface } from "node:readline";
 import type { CommandProfile } from "@dougbot/adapters/command-policy";
 import type { AgentScope, BrainEffort } from "@dougbot/adapters/machine-protocol";
 import { isAccountId } from "@dougbot/adapters/machine-protocol";
@@ -29,6 +27,7 @@ import { LIMIT_TEXT } from "./brain";
 import { runAntigravityAcpTurn } from "./brain-antigravity-acp";
 import { type CodexBrainEvent, CodexThreads, chatFolder, codexProfileOf, codexThreadKey } from "./brain-codex";
 import { cursorPrompt } from "./brain-cursor";
+import { BrainTextStream, brainJsonLine, readBrainProcess } from "./brain-process";
 import { runnerContained } from "./contained";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
@@ -74,8 +73,6 @@ import { type ChildProcess, spawn } from "./spawn";
  * - Our server's tools are loaded up front (`eager`, `agyMcpConfig`), named as the run lists them: the CLI otherwise
  *   loads an MCP server's tools on demand, and the model spent steps reading their schemas off disk first.
  */
-
-const KILL_GRACE_MS = 5000;
 
 /** `brain.turn` with `kind: "antigravity"`. */
 export interface AntigravityBrainTurnRequest {
@@ -489,126 +486,79 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
     } catch (err) {
       return fail("antigravity_failed", err instanceof Error ? err.message : String(err));
     }
-    // A CLI that ends before reading it closes the pipe: its exit says why, not the write.
-    child.stdin?.on("error", () => {});
-    child.stdin?.end(agyStdinPrompt(prompt));
-    let stderr = "";
-    child.stderr?.on("data", (c: Buffer) => {
-      stderr = (stderr + c.toString("utf8")).slice(-4000);
-    });
-    let tail = "";
-    let streamed = false;
+    const textStream = new BrainTextStream(clean, hold, (event) => opts.emit(event));
     let worked = false;
-    const flush = (text: string, whole: boolean) => {
-      const out = clean(tail + text);
-      const at = whole ? out.length : Math.max(0, out.length - hold);
-      tail = out.slice(at);
-      if (at > 0) {
-        streamed = true;
-        opts.emit({ type: "text_delta", text: out.slice(0, at) });
-      }
-    };
     let sawInit = false;
     let lost = false;
-    let breach: string | null = null;
     let result: Record<string, unknown> | undefined;
     let model = input.model;
     const used = { input: 0, output: 0, cacheRead: 0, steps: 0 };
-    const lines = createInterface({ input: child.stdout as NonNullable<ChildProcess["stdout"]> });
-    (lines as unknown as EventEmitter).on("line", (line: string) => {
-      if (breach || lost || result) return;
-      let ev: unknown;
-      try {
-        ev = JSON.parse(line);
-      } catch {
-        return;
-      }
-      if (!isRecord(ev)) return;
-      if (input.chat) {
-        breach = antigravityChatBreach(ev, sawInit);
-        if (breach) {
-          killTree(child, "SIGKILL");
+    const exit = await readBrainProcess(child, {
+      signal: opts.signal,
+      stdin: agyStdinPrompt(prompt),
+      stderrLimit: 4000,
+      onLine(line) {
+        if (lost || result) return;
+        const ev = brainJsonLine(line);
+        if (!ev) return;
+        if (input.chat) {
+          const breach = antigravityChatBreach(ev, sawInit);
+          if (breach) return breach;
+        }
+        if (ev.event === "init") {
+          sawInit = true;
+          const id = typeof ev.conversation_id === "string" ? ev.conversation_id : undefined;
+          if (isRecord(ev.init) && typeof ev.init.model === "string") model = ev.init.model;
+          // A resume the CLI didn't have comes back as a new conversation, without the context.
+          if (chat && id && id !== chat && attempt === 0) {
+            lost = true;
+            killTree(child, "SIGKILL");
+            return;
+          }
+          if (id) opts.chats.set(chatKey, id);
           return;
         }
-      }
-      if (ev.event === "init") {
-        sawInit = true;
-        const id = typeof ev.conversation_id === "string" ? ev.conversation_id : undefined;
-        if (isRecord(ev.init) && typeof ev.init.model === "string") model = ev.init.model;
-        // A resume the CLI didn't have comes back as a new conversation, without the context.
-        if (chat && id && id !== chat && attempt === 0) {
-          lost = true;
-          killTree(child, "SIGKILL");
+        if (ev.event === "result") {
+          result = isRecord(ev.result) ? ev.result : {};
           return;
         }
-        if (id) opts.chats.set(chatKey, id);
-        return;
-      }
-      if (ev.event === "result") {
-        result = isRecord(ev.result) ? ev.result : {};
-        return;
-      }
-      if (ev.event !== "step_update" || !isRecord(ev.step_update)) return;
-      const step = ev.step_update;
-      if (step.step_type === "agent_response") {
-        if (typeof step.text_delta === "string" && step.text_delta) flush(step.text_delta, false);
-        if (step.state === "DONE" && isRecord(step.usage)) {
-          const u = usageOf(step.usage);
-          used.input += u.input;
-          used.output += u.output;
-          used.cacheRead += u.cacheRead;
-          used.steps++;
+        if (ev.event !== "step_update" || !isRecord(ev.step_update)) return;
+        const step = ev.step_update;
+        if (step.step_type === "agent_response") {
+          if (typeof step.text_delta === "string" && step.text_delta) textStream.flush(step.text_delta);
+          if (step.state === "DONE" && isRecord(step.usage)) {
+            const u = usageOf(step.usage);
+            used.input += u.input;
+            used.output += u.output;
+            used.cacheRead += u.cacheRead;
+            used.steps++;
+          }
+          return;
         }
-        return;
-      }
-      const info = isRecord(step.tool_info) ? step.tool_info : null;
-      if (step.step_type !== "tool" || step.state !== "DONE" || !info) return;
-      const name = typeof step.tool_name === "string" ? step.tool_name : String(info.name ?? "tool");
-      worked = true;
-      // Our bridge's calls: the engine ran them.
-      const params = isRecord(info.parameters) ? info.parameters : undefined;
-      if (isOurAgyCall(name, params)) return;
-      flush("", true);
-      const error = isRecord(info.error) ? info.error : null;
-      const output = error ? String(error.message ?? error.type ?? "failed") : String(info.output ?? "");
-      opts.emit({
-        type: "tool_call",
-        id: `${String(step.conversation_id ?? "agy")}:${String(step.step_index ?? used.steps)}`,
-        name,
-        input: redactDeep(info.parameters ?? {}, clean),
-        executed: { content: clean(output.slice(0, 20_000)), ...(error ? { isError: true } : {}) },
-      });
+        const info = isRecord(step.tool_info) ? step.tool_info : null;
+        if (step.step_type !== "tool" || step.state !== "DONE" || !info) return;
+        const name = typeof step.tool_name === "string" ? step.tool_name : String(info.name ?? "tool");
+        worked = true;
+        // Our bridge's calls: the engine ran them.
+        const params = isRecord(info.parameters) ? info.parameters : undefined;
+        if (isOurAgyCall(name, params)) return;
+        textStream.flush();
+        const error = isRecord(info.error) ? info.error : null;
+        const output = error ? String(error.message ?? error.type ?? "failed") : String(info.output ?? "");
+        opts.emit({
+          type: "tool_call",
+          id: `${String(step.conversation_id ?? "agy")}:${String(step.step_index ?? used.steps)}`,
+          name,
+          input: redactDeep(info.parameters ?? {}, clean),
+          executed: { content: clean(output.slice(0, 20_000)), ...(error ? { isError: true } : {}) },
+        });
+      },
     });
-    let killTimer: ReturnType<typeof setTimeout> | undefined;
-    const abort = () => {
-      killTree(child, "SIGTERM");
-      killTimer = setTimeout(() => killTree(child, "SIGKILL"), KILL_GRACE_MS);
-    };
-    if (opts.signal.aborted) abort();
-    else opts.signal.addEventListener("abort", abort, { once: true });
-    const exit = await new Promise<{ code: number | null; error?: Error }>((resolve) => {
-      let settled = false;
-      const proc = child as unknown as EventEmitter;
-      proc.on("error", (error: Error) => {
-        if (!settled) {
-          settled = true;
-          resolve({ code: null, error });
-        }
-      });
-      proc.on("close", (code: number | null) => {
-        if (!settled) {
-          settled = true;
-          resolve({ code });
-        }
-      });
-    });
-    opts.signal.removeEventListener("abort", abort);
-    if (killTimer) clearTimeout(killTimer);
-    lines.close();
+    const { stderr } = exit;
     if (opts.signal.aborted) return fail("canceled", "The turn was canceled.");
-    if (breach) return fail("tools_not_locked", breach);
+    if (exit.breach) return fail("tools_not_locked", exit.breach);
     if (exit.error) {
-      const missing = (exit.error as NodeJS.ErrnoException).code === "ENOENT";
+      const missing = exit.error.code === "ENOENT";
       return fail(
         missing ? "antigravity_missing" : "antigravity_failed",
         missing ? "The Antigravity CLI, Google's, is not installed on this computer." : exit.error.message,
@@ -619,7 +569,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
       opts.chats.delete(chatKey);
       continue;
     }
-    flush("", true);
+    textStream.flush();
     const r = result ?? {};
     const u = used.steps === 0 && !chat && isRecord(r.usage) ? usageOf(r.usage) : used;
     if (u.input || u.output) {
@@ -664,7 +614,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
         return;
       }
       // Nothing said because the CLI refused what the turn needed: never an empty answer, which reads as "Done.".
-      const denied = text || streamed ? null : agyDenied(r);
+      const denied = text || textStream.streamed ? null : agyDenied(r);
       if (denied && !nudge && !input.chat && opts.chats.get(chatKey)) {
         nudge = agyDeniedNudge(r, profile === "work" ? AGY_NETWORK_COMMANDS : []);
         continue;
@@ -673,7 +623,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
         opts.emit({ type: "error", code: "antigravity_failed", message: denied, retryable: false });
         return;
       }
-      if (text && !streamed) opts.emit({ type: "text_delta", text });
+      if (text && !textStream.streamed) opts.emit({ type: "text_delta", text });
       opts.emit({ type: "done", text, session: { id: input.sessionId } });
       return;
     }
@@ -688,7 +638,7 @@ export async function runAntigravityTurn(input: AntigravityTurnInput, opts: Anti
             ? "The Antigravity CLI ended without finishing the turn"
             : `The Antigravity CLI exited with code ${exit.code ?? "?"}${stderr.trim() ? `: ${stderr.trim().slice(-500)}` : ""}`);
     for (const event of antigravityProblem(clean(why), {
-      worked: worked || streamed,
+      worked: worked || textStream.streamed,
       limit: agyError?.limit ?? false,
       auth: agyError?.auth ?? false,
       network: agyLogHasNetworkAuthError(input.account.home, turnStartedAt),

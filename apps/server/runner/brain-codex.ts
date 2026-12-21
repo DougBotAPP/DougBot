@@ -1,8 +1,6 @@
-import type { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, readdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import { homedir } from "node:os";
 import path from "node:path";
-import { createInterface } from "node:readline";
 import { type CommandProfile, shellWords } from "@dougbot/adapters/command-policy";
 import {
   type AgentScope,
@@ -29,6 +27,7 @@ import {
   withoutContainers,
   withoutSignIns,
 } from "./accounts";
+import { brainJsonLine, readBrainProcess } from "./brain-process";
 import { CODEX_ROUTE_OFF } from "./brain-route";
 import { codexDisabledOverrides, codexServerNames } from "./cli-mcp";
 import {
@@ -40,7 +39,6 @@ import {
 } from "./codex-windows";
 import { runnerContained } from "./contained";
 import { RunnerError } from "./errors";
-import { killTree } from "./exec";
 import { cachedCodexVersion, envValue } from "./executors";
 import { CODEX_MCP_ENV, CODEX_MCP_SERVER, codexWritableRoots } from "./mcp";
 import { isInside, resolveForAgent } from "./paths";
@@ -96,7 +94,6 @@ import { type ChildProcess, execFile, spawn } from "./spawn";
 export const CODEX_TOOL_OUTPUT_MAX = 4000;
 /** Sessions remembered (oldest forgotten first). */
 export const CODEX_THREADS_MAX = 2000;
-const KILL_GRACE_MS = 5000;
 const CODEX_LOGIN_STATUS_MS = 5000;
 
 /** The engine's `BrainEvent` (ADR 0032 contract), as the runner sends it in `brain.event`. */
@@ -1215,61 +1212,21 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
     return fail("codex_failed", err instanceof Error ? err.message : String(err));
   }
 
-  let stderr = "";
-  child.stderr?.on("data", (c: Buffer) => {
-    // Never a failure by itself (the person's own MCP servers log here); kept for a bad exit.
-    stderr = (stderr + c.toString("utf8")).slice(-2000);
+  const exit = await readBrainProcess(child, {
+    signal: opts.signal,
+    // Windows: a new thread's instructions lead its first prompt (kept off the command line).
+    stdin: windows && !thread ? codexStdinPrompt(input.system, input.prompt) : input.prompt,
+    onLine(line) {
+      const ev = input.chat && brainJsonLine(line);
+      if (ev) {
+        const breach = codexChatBreach(ev);
+        if (breach) return breach;
+      }
+      for (const event of mapper.line(line)) opts.emit(event);
+      if (mapper.thread) opts.threads.set(threadKey, mapper.thread);
+    },
   });
-  const lines = createInterface({ input: child.stdout as NonNullable<ChildProcess["stdout"]> });
-  // A `chat` turn that used a tool of Codex's own ends there: nothing after it is passed on.
-  let breach: string | null = null;
-  (lines as unknown as EventEmitter).on("line", (line: string) => {
-    if (breach) return;
-    if (input.chat) {
-      try {
-        breach = codexChatBreach(JSON.parse(line) as Record<string, unknown>);
-      } catch {
-        breach = null;
-      }
-      if (breach) {
-        killTree(child, "SIGKILL");
-        return;
-      }
-    }
-    for (const event of mapper.line(line)) opts.emit(event);
-    if (mapper.thread) opts.threads.set(threadKey, mapper.thread);
-  });
-  child.stdin?.on("error", () => {});
-  // Windows: a new thread's instructions lead its first prompt (`codexTurnArgs` leaves them off the command line).
-  child.stdin?.end(windows && !thread ? codexStdinPrompt(input.system, input.prompt) : input.prompt);
-
-  let killTimer: ReturnType<typeof setTimeout> | undefined;
-  const abort = () => {
-    killTree(child, "SIGTERM");
-    killTimer = setTimeout(() => killTree(child, "SIGKILL"), KILL_GRACE_MS);
-  };
-  if (opts.signal.aborted) abort();
-  else opts.signal.addEventListener("abort", abort, { once: true });
-
-  const exit = await new Promise<{ code: number | null; error?: Error }>((resolve) => {
-    let settled = false;
-    const proc = child as unknown as EventEmitter;
-    proc.on("error", (error: Error) => {
-      if (!settled) {
-        settled = true;
-        resolve({ code: null, error });
-      }
-    });
-    proc.on("close", (code: number | null) => {
-      if (!settled) {
-        settled = true;
-        resolve({ code });
-      }
-    });
-  });
-  opts.signal.removeEventListener("abort", abort);
-  if (killTimer) clearTimeout(killTimer);
-  lines.close();
+  const { stderr } = exit;
 
   let last: string | undefined;
   try {
@@ -1284,10 +1241,9 @@ async function runCodexExec(input: CodexTurnInput, opts: CodexTurnOptions, versi
   }
 
   if (opts.signal.aborted) return fail("canceled", "The turn was canceled.");
-  if (breach) return fail("tools_not_locked", breach);
+  if (exit.breach) return fail("tools_not_locked", exit.breach);
   // cmd.exe's "not recognized" (a launcher of Codex's started there whose program is gone).
-  const missing =
-    (exit.error as NodeJS.ErrnoException | undefined)?.code === "ENOENT" || (windows && exit.code === 9009);
+  const missing = exit.error?.code === "ENOENT" || (windows && exit.code === 9009);
   if (missing) return fail("codex_missing", "Codex is not installed on this computer.");
   if (exit.error) return fail("codex_failed", exit.error.message);
   const refused = exit.code !== 0 && !mapper.thread ? codexRefusal(stderr) : null;

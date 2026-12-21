@@ -1,7 +1,5 @@
-import type { EventEmitter } from "node:events";
 import { existsSync, mkdirSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { createInterface } from "node:readline";
 import type { CommandProfile } from "@dougbot/adapters/command-policy";
 import type { AgentScope } from "@dougbot/adapters/machine-protocol";
 import { isAccountId } from "@dougbot/adapters/machine-protocol";
@@ -15,8 +13,8 @@ import {
   codexProfileOf,
   codexThreadKey,
 } from "./brain-codex";
+import { brainJsonLine, readBrainProcess } from "./brain-process";
 import { RunnerError } from "./errors";
-import { killTree } from "./exec";
 import { CURSOR_BIN, resolveCommand } from "./executors";
 import { CODEX_MCP_ENV, CODEX_MCP_SERVER, redactDeep } from "./mcp";
 import { resolveForAgent } from "./paths";
@@ -65,7 +63,6 @@ import { type ChildProcess, spawn } from "./spawn";
 
 /** The longest prompt argument: Linux refuses a single argument past 128 KiB (`MAX_ARG_STRLEN`). */
 export const CURSOR_PROMPT_MAX = 120_000;
-const KILL_GRACE_MS = 5000;
 
 /** `brain.turn` with `kind: "cursor"`. */
 export interface CursorBrainTurnRequest {
@@ -498,60 +495,23 @@ export async function runCursorTurn(input: CursorTurnInput, opts: CursorTurnOpti
   } catch (err) {
     return fail("cursor_failed", err instanceof Error ? err.message : String(err));
   }
-  let stderr = "";
-  child.stderr?.on("data", (c: Buffer) => {
-    stderr = (stderr + c.toString("utf8")).slice(-2000);
+  const exit = await readBrainProcess(child, {
+    signal: opts.signal,
+    onLine(line) {
+      const ev = input.chat && brainJsonLine(line);
+      if (ev) {
+        const breach = cursorChatBreach(ev);
+        if (breach) return breach;
+      }
+      for (const event of mapper.line(line)) opts.emit(event);
+      if (mapper.chat) opts.chats.set(chatKey, mapper.chat);
+    },
   });
-  const lines = createInterface({ input: child.stdout as NonNullable<ChildProcess["stdout"]> });
-  // A `chat` turn that used a tool of Cursor's own ends there: nothing after it is passed on.
-  let breach: string | null = null;
-  (lines as unknown as EventEmitter).on("line", (line: string) => {
-    if (breach) return;
-    if (input.chat) {
-      try {
-        const ev = JSON.parse(line) as unknown;
-        breach = isRecord(ev) ? cursorChatBreach(ev) : null;
-      } catch {
-        breach = null;
-      }
-      if (breach) {
-        killTree(child, "SIGKILL");
-        return;
-      }
-    }
-    for (const event of mapper.line(line)) opts.emit(event);
-    if (mapper.chat) opts.chats.set(chatKey, mapper.chat);
-  });
-  let killTimer: ReturnType<typeof setTimeout> | undefined;
-  const abort = () => {
-    killTree(child, "SIGTERM");
-    killTimer = setTimeout(() => killTree(child, "SIGKILL"), KILL_GRACE_MS);
-  };
-  if (opts.signal.aborted) abort();
-  else opts.signal.addEventListener("abort", abort, { once: true });
-  const exit = await new Promise<{ code: number | null; error?: Error }>((resolve) => {
-    let settled = false;
-    const proc = child as unknown as EventEmitter;
-    proc.on("error", (error: Error) => {
-      if (!settled) {
-        settled = true;
-        resolve({ code: null, error });
-      }
-    });
-    proc.on("close", (code: number | null) => {
-      if (!settled) {
-        settled = true;
-        resolve({ code });
-      }
-    });
-  });
-  opts.signal.removeEventListener("abort", abort);
-  if (killTimer) clearTimeout(killTimer);
-  lines.close();
+  const { stderr } = exit;
   if (opts.signal.aborted) return fail("canceled", "The turn was canceled.");
-  if (breach) return fail("tools_not_locked", breach);
+  if (exit.breach) return fail("tools_not_locked", exit.breach);
   if (exit.error) {
-    const missing = (exit.error as NodeJS.ErrnoException).code === "ENOENT";
+    const missing = exit.error.code === "ENOENT";
     return fail(
       missing ? "cursor_missing" : "cursor_failed",
       missing ? "Cursor's CLI is not installed on this computer." : exit.error.message,
