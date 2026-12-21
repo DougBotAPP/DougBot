@@ -4999,6 +4999,8 @@
     "copy": "Bulanık kopyayı kullan",
     "compare": "Orijinali gör",
     "preview": "Bulanıklığı gör",
+    "all": "Tümünü işaretle",
+    "none": "Tüm işaretleri kaldır",
     "name": "Ad",
     "avatar": "Profil fotoğrafı",
     "contact": "İletişim veya kimlik",
@@ -28680,6 +28682,10 @@
       "mentions": {
         "title": "Bahsetmeler ve doğrudan mesajlar",
         "help": "Biri sizi çağırdığında veya size mesaj gönderdiğinde"
+      },
+      "whatsapp": {
+        "title": "WhatsApp mesajları",
+        "help": "Numaralarınıza gelen ve hiçbir ajanın yanıtlamadığı yeni mesajlar. Gruplarda yalnızca biri sizi çağırdığında"
       },
       "threads": {
         "title": "Takip ettiğiniz ileti dizileri",

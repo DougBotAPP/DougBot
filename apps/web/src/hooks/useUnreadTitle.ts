@@ -1,17 +1,18 @@
 import { useChannels, useDms } from "@dougbot/client";
 import { titledWithUnread, unreadTotal } from "@dougbot/client/lib/unread";
 import { useEffect, useRef } from "react";
+import { useWhatsAppUnread } from "@/hooks/useWhatsAppUnread";
 import { observeDocumentTitle } from "@/lib/title-observer";
 
 /**
- * The tab's title carries the unread total, "(3) DougBot" (unread DM messages and mentions of me, what the
- * sidebar's numbers add up to; DMs with `hiddenAgents` left out, as the sidebar leaves them), over whatever title a
+ * The tab's title carries the unread total, "(3) DougBot" (unread DM messages, mentions of me and unread WhatsApp
+ * messages, what the sidebar's numbers add up to; DMs with `hiddenAgents` left out, as the sidebar leaves them), over whatever title a
  * page sets.
  */
 export function useUnreadTitle(orgId: string, hiddenAgents: ReadonlySet<string>) {
   const channels = useChannels(orgId).data;
   const dms = useDms(orgId).data;
-  const total = unreadTotal(channels ?? [], dms ?? [], hiddenAgents);
+  const total = unreadTotal(channels ?? [], dms ?? [], hiddenAgents) + useWhatsAppUnread(orgId);
   const mine = useRef("");
   // The whole title written last: a page's own "(4) …" is never taken for our "(4) " (`titledWithUnread`).
   const written = useRef<string | undefined>(undefined);

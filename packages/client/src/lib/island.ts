@@ -16,7 +16,7 @@ export const ISLAND_LIFE_MS = 6000;
 /** At most this many at once: past it, the oldest one that isn't waiting leaves first (the inbox keeps it). */
 export const ISLAND_MAX = 6;
 
-/** A conversation on screen: a channel or a DM, or one of its threads. */
+/** A conversation on screen: a channel or a DM, one of its threads, or a WhatsApp conversation (its own id). */
 export interface OnScreen {
   channelId: string;
   threadId: string | null;
@@ -24,7 +24,7 @@ export interface OnScreen {
 
 /** Whether a notification is about a conversation on screen, where its message already shows. */
 export function isOnScreen(n: Pick<AppNotification, "source">, screens: readonly OnScreen[]): boolean {
-  const channel = channelOf(n);
+  const channel = channelOf(n) ?? n.source.chatId;
   if (!channel) return false;
   const thread = n.source.threadId ?? null;
   return screens.some((s) => s.channelId === channel && s.threadId === thread);
@@ -63,6 +63,11 @@ export function noticeLine(
   mediaWord: (kind: MediaKind) => string,
 ): string {
   const media = mediaKindOf(n.latest.media);
+  // Under the conversation's name: what was written, in a group with whose it is. A file with no name says nothing.
+  if (n.kind === "whatsapp_message") {
+    const said = n.latest.text || (media ? mediaWord(media) : "");
+    return n.latest.sender ? (said ? `${n.latest.sender}: ${said}` : n.latest.sender) : said;
+  }
   // A picture's text is only its file's name.
   if (media === "voice" || media === "photo") return mediaWord(media);
   const title =

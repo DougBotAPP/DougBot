@@ -105,6 +105,12 @@ export function SystemFace({ n, className = "nt-av24" }: { n: AppNotification; c
         <Icon name="wallet" size={16} />
       </span>
     );
+  if (n.kind === "whatsapp_message")
+    return (
+      <span className={cx("nt-sys", className)} aria-hidden="true">
+        <Icon name="phone" size={16} />
+      </span>
+    );
   // The AI management system asks (docs/adr/doug-0152-auditable-ai-governance.md): Governança's mark.
   if (n.kind === "ai_governance")
     return (
@@ -262,6 +268,8 @@ export function Headline({
   );
   const own = workspaceHeadline(n);
   if (own === "computerSetup.notification.ready" && personal) return t("computerSetup.notification.readyPersonal");
+  // A WhatsApp conversation: its name, as WhatsApp says it; the message is the line under it.
+  if (n.kind === "whatsapp_message") return <b>{n.latest.title || n.source.label || "WhatsApp"}</b>;
   // A company's request: the company is the label, who asked is `latest.text`.
   if (n.kind === "company_request")
     return (

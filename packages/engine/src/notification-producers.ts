@@ -2144,9 +2144,54 @@ export async function notifyWhatsAppNeedsPerson(
   });
 }
 
-/** Someone answered in the conversation, gave it back, or the agent answered: nothing waits there any more. */
+/**
+ * Someone answered in the conversation, gave it back, or the agent answered: nothing waits there any more, and what
+ * was written there needs no notice.
+ */
 export async function resolveWhatsAppNeedsPerson(deps: NotificationDeps, orgId: string, chatId: string) {
-  await resolveNotifications(deps, orgId, { groupKey: whatsappNeedsPersonGroup(chatId) });
+  await resolveNotifications(deps, orgId, {
+    groupKey: [whatsappNeedsPersonGroup(chatId), whatsappMessageGroup(chatId)],
+  });
+}
+
+const whatsappMessageGroup = (chatId: string) => `whatsapp_message:${chatId}`;
+
+/**
+ * Someone wrote to a number and no agent answers them there (docs/adr/doug-0001-whatsapp-numbers.md, addendum
+ * 2026-12-21): the number's people hear it on their devices, one notice per conversation while it is unread.
+ */
+export async function notifyWhatsAppMessage(
+  deps: NotificationDeps,
+  input: {
+    orgId: string;
+    accountId: string;
+    people: readonly string[];
+    chatId: string;
+    chatName: string;
+    /** In a group, who wrote. */
+    sender?: string;
+    text: string;
+    media?: "voice" | "photo" | "sticker";
+  },
+) {
+  await notify(deps, {
+    orgId: input.orgId,
+    userIds: input.people,
+    kind: "whatsapp_message",
+    groupKey: whatsappMessageGroup(input.chatId),
+    source: { accountId: input.accountId, chatId: input.chatId, label: input.chatName },
+    latest: {
+      title: input.chatName,
+      sender: input.sender,
+      text: notificationSnippet(input.text),
+      media: input.media,
+    },
+  });
+}
+
+/** The conversation was read, here or on the phone: its notice leaves every device. */
+export async function resolveWhatsAppMessages(deps: NotificationDeps, orgId: string, chatId: string) {
+  await resolveNotifications(deps, orgId, { groupKey: whatsappMessageGroup(chatId) });
 }
 
 /**

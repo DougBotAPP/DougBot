@@ -116,9 +116,17 @@ export const SETTINGS_FIXTURES: Fixture[] = [
   }),
   // Notificações: the kinds this workspace can notify, each on (what the server lists, ADR 0071 §8).
   get("/notification-prefs", {
-    categories: ["waiting", "replies", "mentions", "threads", "tasks", "routines", "computers", "reactions"].map(
-      (id) => ({ id, on: id !== "reactions" }),
-    ),
+    categories: [
+      "waiting",
+      "replies",
+      "mentions",
+      "whatsapp",
+      "threads",
+      "tasks",
+      "routines",
+      "computers",
+      "reactions",
+    ].map((id) => ({ id, on: id !== "reactions" })),
   }),
   get("/overview", {
     name: "Estúdio Farol",

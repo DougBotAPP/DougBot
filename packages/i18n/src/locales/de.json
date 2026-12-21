@@ -5020,6 +5020,8 @@
     "copy": "Weichgezeichnete Kopie verwenden",
     "compare": "Original ansehen",
     "preview": "Unschärfe ansehen",
+    "all": "Alle markieren",
+    "none": "Alle abwählen",
     "name": "Personenname",
     "avatar": "Profilbild",
     "contact": "Kontakt oder Ausweis",
@@ -28749,6 +28751,10 @@
       "mentions": {
         "title": "Erwähnungen und Direktnachrichten",
         "help": "Wenn dich jemand ruft oder dir eine Nachricht schickt"
+      },
+      "whatsapp": {
+        "title": "WhatsApp-Nachrichten",
+        "help": "Neue Nachrichten an deine Nummern, die kein Agent beantwortet hat. In Gruppen nur, wenn dich jemand ruft"
       },
       "threads": {
         "title": "Threads, denen du folgst",

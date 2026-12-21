@@ -60,7 +60,7 @@ function inAppUrl(url) {
 /** An id that goes in a path as it is (`ID` in apps/web/src/lib/push-open.ts). */
 const ID = /^[A-Za-z0-9_-]{1,64}$/;
 const isId = (value) => typeof value === "string" && ID.test(value);
-const PLACE_KEYS = ["channelId", "threadId", "approvalId", "missionId", "handoffId"];
+const PLACE_KEYS = ["channelId", "threadId", "approvalId", "missionId", "handoffId", "accountId", "chatId"];
 
 /** The push's `data` (which notification, in which workspace), checked; `null` without one to open. */
 function readOpenData(raw) {
@@ -125,6 +125,8 @@ self.addEventListener("push", (event) => {
         renotify: false,
       };
       if (payload.tag) options.tag = payload.tag;
+      // A WhatsApp conversation left unread rings again as it goes on (the server spaces the rings), in its one notice.
+      if (payload.tag && payload.open?.kind === "whatsapp_message") options.renotify = true;
       if (await lookingAtApp()) {
         // The person is in the app, which already shows this (the inbox, the badge, the chat). Browsers want
         // a notification for every push (`userVisibleOnly`): Safari ends a subscription after a few pushes

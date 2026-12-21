@@ -215,6 +215,12 @@ export function groupByDay(
   return [...out].filter(([, l]) => l.length > 0);
 }
 
+/**
+ * A notice that only rings the person's devices and is never in the inbox nor in its count: a message on one of their
+ * WhatsApp numbers, whose unread is WhatsApp's own (docs/adr/doug-0001-whatsapp-numbers.md, addendum 2026-12-21).
+ */
+export const onlyRings = (kind: NotificationKind) => kind === "whatsapp_message";
+
 /** The DM's or message's channel. */
 export const channelOf = (n: Pick<AppNotification, "source">) => n.source.channelId ?? n.source.dmId ?? null;
 
@@ -715,7 +721,7 @@ export function openTarget(
   // the agents' AI changes and the backup order is.
   if (n.kind === "ai_limit") return { to: "/org/$orgId/ai" };
   // A WhatsApp conversation waits on a person (docs/adr/doug-0002-whatsapp-agent.md, addendum 2026-12-08): it.
-  if (n.kind === "whatsapp_needs_person")
+  if (n.kind === "whatsapp_needs_person" || n.kind === "whatsapp_message")
     return { to: "/org/$orgId/whatsapp", search: { account: s.accountId, chat: s.chatId } };
   // Someone gave an agent the person's plan: IA e uso, where their plans and the agents on them are.
   if (n.kind === "plan_lent" || n.kind === "plan_serves")

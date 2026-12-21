@@ -151,7 +151,7 @@ export interface PushPayload {
   boardId?: unknown;
   cardId?: unknown;
   artifactId?: unknown;
-  /** A WhatsApp number and its conversation (`whatsapp_needs_person`). */
+  /** A WhatsApp number and its conversation (`whatsapp_needs_person`, `whatsapp_message`). */
   accountId?: unknown;
   chatId?: unknown;
   /** An `admin_ask`'s reason, a word of the server's list: what is asked opens where it is done. */
@@ -367,7 +367,7 @@ export function notificationHref(
   // An account of theirs at its limit (ADR doug-0003, addendum 2026-11-27): their AI accounts and the backup order.
   if (n.kind === "ai_limit") return "/ai-accounts";
   // A WhatsApp conversation waits on a person (docs/adr/doug-0002, addendum 2026-12-08): that conversation.
-  if (n.kind === "whatsapp_needs_person")
+  if (n.kind === "whatsapp_needs_person" || n.kind === "whatsapp_message")
     return isSafeId(s.accountId) && isSafeId(s.chatId)
       ? `/whatsapp/chat?account=${s.accountId}&chat=${s.chatId}`
       : null;

@@ -1,9 +1,9 @@
 /**
  * The Dock: the app is always in it, like any other app (the bundle is a regular app, never a menu bar only one, so
- * the icon needs no switch at runtime and can be kept in the Dock). Its badge shows what waits on the person (the
- * number, or a dot when there is only unread), and it bounces once when something new waits while the app isn't in
- * front. Windows shows the same on the taskbar button (an overlay dot) and Linux on the launcher, where the desktop
- * supports it.
+ * the icon needs no switch at runtime and can be kept in the Dock). Its badge is a number: what waits on the person,
+ * or, with nothing waiting, what is unread. It bounces once when something new waits while the app isn't in front.
+ * Windows shows the number on the taskbar button (a small overlay, "9+" past 9) and Linux on the launcher, where the
+ * desktop supports it.
  */
 import { api } from "./api";
 import { isLinux, isMac, isWindows } from "./paths";
@@ -11,37 +11,66 @@ import { emitTo } from "./windows";
 
 export const BADGE_EVENT = "badge://counts";
 
-/** What the badge says: the count (99+ past 99), a dot for unread only, nothing otherwise. */
+/** What the badge says: what waits, else what is unread (99+ past 99), nothing otherwise. */
 export function label(waiting: number, unread: number): string | null {
-  if (waiting === 0 && unread === 0) return null;
-  if (waiting === 0) return "•";
-  return waiting > 99 ? "99+" : String(waiting);
+  const n = waiting > 0 ? waiting : unread;
+  if (n === 0) return null;
+  return n > 99 ? "99+" : String(n);
 }
 
-/** The taskbar's overlay on Windows: a dot (16 × 16), drawn here. */
-export const DOT_SIZE = 16;
-export const DOT_RGBA: readonly [number, number, number, number] = [214, 52, 52, 255];
+/** The taskbar's overlay on Windows: a disc with the number, drawn here at twice its 16 × 16. */
+export const DISC_SIZE = 32;
+export const DISC_SCALE = 2;
+export const DISC_RGBA: readonly [number, number, number, number] = [214, 52, 52, 255];
+const INK_RGBA: readonly [number, number, number, number] = [255, 255, 255, 255];
 
-/** The dot's pixels, `rgba` or the `bgra` Electron's bitmaps are made from. */
-export function dotPixels(order: "rgba" | "bgra" = "rgba"): Buffer {
-  const pixels = Buffer.alloc(DOT_SIZE * DOT_SIZE * 4);
-  const [r, g, b, a] = DOT_RGBA;
-  for (let y = 0; y < DOT_SIZE; y += 1) {
-    for (let x = 0; x < DOT_SIZE; x += 1) {
-      const dx = x - 7.5;
-      const dy = y - 7.5;
-      if (dx * dx + dy * dy > 49) continue;
-      const at = (y * DOT_SIZE + x) * 4;
-      pixels.set(order === "rgba" ? [r, g, b, a] : [b, g, r, a], at);
-    }
-  }
+/** The digits and the plus, 3 wide and 5 tall, a row per number (its three low bits, left to right). */
+const GLYPHS: Record<string, readonly number[]> = {
+  "0": [7, 5, 5, 5, 7],
+  "1": [2, 6, 2, 2, 7],
+  "2": [7, 1, 7, 4, 7],
+  "3": [7, 1, 7, 1, 7],
+  "4": [5, 5, 7, 1, 1],
+  "5": [7, 4, 7, 1, 7],
+  "6": [7, 4, 7, 5, 7],
+  "7": [7, 1, 1, 2, 2],
+  "8": [7, 5, 7, 5, 7],
+  "9": [7, 5, 7, 1, 7],
+  "+": [0, 2, 7, 2, 0],
+};
+
+/** The words on the disc: one digit, or "9+", which is what fits. */
+export const discText = (text: string) => (text.length > 1 ? "9+" : text);
+
+/** The disc's pixels with its number, `rgba` or the `bgra` Electron's bitmaps are made from. */
+export function discPixels(text: string, order: "rgba" | "bgra" = "rgba"): Buffer {
+  const pixels = Buffer.alloc(DISC_SIZE * DISC_SIZE * 4);
+  const put = (x: number, y: number, [r, g, b, a]: readonly [number, number, number, number]) =>
+    pixels.set(order === "rgba" ? [r, g, b, a] : [b, g, r, a], (y * DISC_SIZE + x) * 4);
+  const middle = (DISC_SIZE - 1) / 2;
+  for (let y = 0; y < DISC_SIZE; y += 1)
+    for (let x = 0; x < DISC_SIZE; x += 1)
+      if ((x - middle) ** 2 + (y - middle) ** 2 <= (DISC_SIZE / 2) ** 2) put(x, y, DISC_RGBA);
+  const chars = [...discText(text)];
+  const unit = chars.length > 1 ? 3 : 4;
+  const left = Math.floor((DISC_SIZE - (chars.length * 4 - 1) * unit) / 2);
+  const top = Math.floor((DISC_SIZE - 5 * unit) / 2);
+  chars.forEach((char, i) => {
+    (GLYPHS[char] ?? []).forEach((row, gy) => {
+      for (let gx = 0; gx < 3; gx += 1) {
+        if (!(row & (4 >> gx))) continue;
+        for (let y = 0; y < unit; y += 1)
+          for (let x = 0; x < unit; x += 1) put(left + (i * 4 + gx) * unit + x, top + gy * unit + y, INK_RGBA);
+      }
+    });
+  });
   return pixels;
 }
 
 /** What the badge showed last: `waiting` going up bounces the icon. */
 let lastWaiting = 0;
 let lastBadgeKey: string | null = null;
-let cachedDotImage: { impl: unknown; image: import("electron").NativeImage } | null = null;
+let cachedDisc: { impl: unknown; text: string; image: import("electron").NativeImage } | null = null;
 let lastWinOverlay: { window: BadgeWindow | null; text: string } | null = null;
 
 /** Whether `waiting` is more than before, remembering it. */
@@ -125,20 +154,26 @@ export function setBadge(waitingIn: number, unreadIn: number, front: boolean, wi
     lastBadgeKey = badgeKey;
     emitTo("popover", BADGE_EVENT, { waiting, unread });
     if (isMac()) app.dock?.setBadge(text ?? "");
-    else if (isLinux()) app.setBadgeCount(waiting > 0 ? waiting : 0);
+    else if (isLinux()) app.setBadgeCount(waiting > 0 ? waiting : unread);
   }
   if (isWindows()) {
     const winText = text ?? "";
     if (!lastWinOverlay || lastWinOverlay.window !== window || lastWinOverlay.text !== winText) {
       lastWinOverlay = { window, text: winText };
       if (text) {
-        if (!cachedDotImage || cachedDotImage.impl !== nativeImage) {
-          cachedDotImage = {
+        const said = discText(text);
+        if (!cachedDisc || cachedDisc.impl !== nativeImage || cachedDisc.text !== said) {
+          cachedDisc = {
             impl: nativeImage,
-            image: nativeImage.createFromBitmap(dotPixels("bgra"), { width: DOT_SIZE, height: DOT_SIZE }),
+            text: said,
+            image: nativeImage.createFromBitmap(discPixels(said, "bgra"), {
+              width: DISC_SIZE,
+              height: DISC_SIZE,
+              scaleFactor: DISC_SCALE,
+            }),
           };
         }
-        window?.setOverlayIcon(cachedDotImage.image, text);
+        window?.setOverlayIcon(cachedDisc.image, text);
       } else {
         window?.setOverlayIcon(null, "");
       }
@@ -154,7 +189,7 @@ export function setBadge(waitingIn: number, unreadIn: number, front: boolean, wi
 export function resetDock(): void {
   lastWaiting = 0;
   lastBadgeKey = null;
-  cachedDotImage = null;
+  cachedDisc = null;
   lastWinOverlay = null;
   counts.clear();
 }
