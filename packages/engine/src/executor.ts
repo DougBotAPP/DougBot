@@ -8573,7 +8573,7 @@ async function executeRunInner(
           // was handed and never confirmed reading goes back there.
         ).finally(() => {
           reasoning.end();
-          live.endTurn();
+          return live.endTurn();
         });
         const ownExecuted = turnPlan.kind === "model" ? result.executedCount : ownExecutedNow();
         // Its line on the way (`say_now`) and stage checkpoints (`finish_stage`) are not counted as work done.
