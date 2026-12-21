@@ -11,6 +11,7 @@ import { agentBudgetState } from "../gateway";
 import { checkGuardrailPause } from "../guardrails";
 import { enqueueLearnedLine } from "../learned-words";
 import { ownTyped } from "../message-origin";
+import { messagePosition } from "../message-place";
 import { enqueue } from "../outbox";
 import { runReadOutsideById } from "../outside";
 import { lineLocale, typedPersonBehindCall } from "../requester";
@@ -827,9 +828,7 @@ async function conversationOf(db: Database, run: typeof agentRuns.$inferSelect) 
         eq(messages.orgId, run.orgId),
         eq(messages.channelId, run.channelId),
         threadId ? or(eq(messages.threadId, threadId), eq(messages.id, threadId)) : isNull(messages.threadId),
-        until
-          ? sql`(${messages.createdAt}, ${messages.id}) <= (${until.at}::timestamptz, ${until.id}::uuid)`
-          : sql`false`,
+        until ? sql`${messagePosition} <= (${until.at}::timestamptz, ${until.id}::uuid)` : sql`false`,
       ),
     )
     .orderBy(desc(messages.createdAt), desc(messages.id))

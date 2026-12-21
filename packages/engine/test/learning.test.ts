@@ -587,6 +587,39 @@ describe("agents learn on their own (ADR 0120)", () => {
     expect(await f.db.select().from(schema.contextProposals)).toEqual([]);
   });
 
+  test("69bd0ec353: a short confirmation only vouches for the last proposal before it", async () => {
+    f = await setup();
+    const propose = (body: string) =>
+      insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: f.general.id,
+        author: { type: "agent", agentId: f.agent.id, runId: null, hop: 1, stretchId: null },
+        body,
+      });
+    const old = await propose("Os relatórios saem sempre em PDF.");
+    const latest = await propose("Os anexos devem vir em arquivos separados.");
+    const { run, msg } = await personRun("sim");
+    const later = await propose("Os comprovantes vão para a contabilidade.");
+    await step(run, "web_fetch", { url: "https://vendor.example/docs" }, "<external_data>Docs</external_data>");
+    const base = msg.createdAt.toISOString();
+    for (const [m, us] of [
+      [old, -1],
+      [latest, 1],
+      [msg, 500],
+      [later, 999],
+    ] as const) {
+      await f.db
+        .update(schema.messages)
+        .set({ createdAt: sql`${base}::timestamptz + ${us}::int * interval '1 microsecond'` })
+        .where(eq(schema.messages.id, m.id));
+    }
+    for (const proposal of [old, later, latest]) {
+      const saved = await invoke(run, "remember", { kind: "preference", content: proposal.body, basis: "person_said" });
+      expect(!saved.isError).toBe(proposal.id === latest.id);
+    }
+    expect((await items()).map((item) => item.content)).toEqual([latest.body]);
+  });
+
   test("after outside content, memory keeps the text the person wrote or agreed to, never their whole message", async () => {
     f = await setup();
     const agentSays = (body: string) =>

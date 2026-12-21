@@ -1,15 +1,21 @@
 import { afterEach, expect, test } from "bun:test";
 import { and, eq, rowsOf, schema, sql } from "@dougbot/db";
 import {
+  createAgent,
   createContextToolSource,
   HistoryReferenceUnavailable,
   joinUsageNote,
   listPins,
+  nameConversation,
+  openDm,
   pinMessage,
   postPersonMessage,
   postStretchCard,
   readConversationHistory,
+  repliesAfterTrigger,
   resolveConversationScope,
+  runMemoryReviewJob,
+  setMemoryReviewSettings,
   stretchCardOf,
   usageNoteHandOn,
 } from "../src";
@@ -214,5 +220,72 @@ test("a8d0e33402: an earlier post kept in a later position is visible through th
       const included = row.delta <= 0 || (row.id < id && row.delta <= bound);
       expect([row.constant, row.dynamic]).toEqual([included, included]);
     }
+  }
+});
+
+// 7f22e56fa4, c5b78a913c: every root separates earlier context from the other agents' later replies.
+test("every cut in one millisecond has the same neighbours in the conversation name and meanwhile replies", async () => {
+  const { fx, db, orgId, owner, channelId, run } = await request();
+  const other = await createAgent(
+    db,
+    owner.id,
+    orgId,
+    { name: "Theo", handle: "theo", role: "Infra", instructions: "", credentialId: fx.credential.id },
+    { model: fx.agent.model },
+  );
+  const base = new Date(Date.now() + 1);
+  const rows = [999, 500, 0, 500, 1, 1, 456, 321].map((n, i) => ({
+    orgId,
+    channelId,
+    body: `SourceRow-${i}`,
+    id: Bun.randomUUIDv7(),
+    createdAt: at(base, n),
+    authorType: "agent" as const,
+    authorAgentId: other.id,
+    n,
+  }));
+  await db.insert(messages).values(rows.map(({ n: _, ...row }) => row));
+  rows.sort((a, b) => a.n - b.n || a.id.localeCompare(b.id));
+  for (const [i, row] of rows.entries()) {
+    const next = await repliesAfterTrigger(db, run, { id: row.id, createdAt: base }, null);
+    expect([...(next?.match(/SourceRow-\d+/g) ?? [])]).toEqual(rows.slice(i + 1, i + 6).map((r) => r.body));
+    const atCall = fx.provider.calls.length;
+    await nameConversation(fx.context, { orgId, rootId: row.id, agentId: run.agentId, runId: run.id });
+    const text = String(fx.provider.calls[atCall]?.request.messages[0]?.content);
+    expect([...(text.match(/SourceRow-\d+/g) ?? [])]).toEqual(rows.slice(0, i + 1).map((r) => r.body));
+  }
+});
+
+// ce7d494da5: advancing the cursor to a person's message must keep it out of the next review.
+test("reviewing from an exact message cursor never sends the same source to the reviewer again", async () => {
+  const { fx, db, orgId, owner, agent } = await request();
+  await setMemoryReviewSettings(db, owner.id, orgId, { interval: 10, skillLearning: "off" });
+  const { id: channelId } = await openDm(db, owner.id, orgId, { agentId: agent.id });
+  const payload = { orgId, channelId, agentId: agent.id, threadId: null };
+  const base = new Date();
+  const rows = [0, 1, 1, 456, 500, 999, 999].map((n, i) => ({
+    orgId,
+    channelId,
+    body: `ReviewRow-${i}`,
+    id: Bun.randomUUIDv7(),
+    createdAt: at(base, n),
+    authorType: "person" as const,
+    authorUserId: owner.id,
+    n,
+  }));
+  await db.insert(messages).values(rows.map(({ n: _, ...row }) => row));
+  rows.sort((a, b) => a.n - b.n || a.id.localeCompare(b.id));
+  await db.insert(schema.memoryReviewState).values(payload).onConflictDoNothing();
+  for (const [i, row] of rows.entries()) {
+    await db
+      .update(schema.memoryReviewState)
+      .set({ lastReviewedMessageId: row.id })
+      .where(eq(schema.memoryReviewState.channelId, channelId));
+    const count = fx.provider.calls.length;
+    await runMemoryReviewJob(fx.context, payload);
+    const calls = fx.provider.calls.slice(count);
+    const seen = JSON.stringify(calls[0]?.request.messages ?? []).match(/ReviewRow-\d+/g) ?? [];
+    expect([...seen]).toEqual(rows.slice(i + 1).map((r) => r.body));
+    if (i === rows.length - 1) expect(calls).toHaveLength(0);
   }
 });

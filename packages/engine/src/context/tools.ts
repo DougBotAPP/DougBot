@@ -34,6 +34,7 @@ import { cutText } from "../format";
 import { type DescribedMessage, describeMessages, messageIdOf } from "../message-links";
 import { announceMessageMemories } from "../message-memories";
 import { ownTyped } from "../message-origin";
+import { messagePosition, messagePositionOf } from "../message-place";
 import type { ReplyRef } from "../messages";
 import { quietNoticeSql } from "../notices";
 import { can, getMembership } from "../organizations";
@@ -687,11 +688,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             : undefined,
         );
         // A link anchors the window to the database key. A Date alone loses both microseconds and ties.
-        const key = focus
-          ? sql`(select anchor.created_at, anchor.id from messages anchor
-              where anchor.org_id = ${ctx.orgId}::uuid and anchor.channel_id = ${place.channelId}::uuid
-              and anchor.id = ${focus}::uuid)`
-          : null;
+        const key = focus ? messagePositionOf(ctx.orgId, place.channelId, focus) : null;
         const window = (where: SQL | undefined, order: typeof asc, n: number) =>
           n === 0
             ? []
@@ -701,9 +698,8 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
                 .where(and(scope, where))
                 .orderBy(order(messages.createdAt), order(messages.id))
                 .limit(n);
-        const point = sql`(${messages.createdAt}, ${messages.id})`;
-        const earlier = pivot ? (key ? sql`${point} <= ${key}` : lte(messages.createdAt, pivot)) : undefined;
-        const later = pivot ? (key ? sql`${point} > ${key}` : gt(messages.createdAt, pivot)) : undefined;
+        const earlier = pivot ? (key ? sql`${messagePosition} <= ${key}` : lte(messages.createdAt, pivot)) : undefined;
+        const later = pivot ? (key ? sql`${messagePosition} > ${key}` : gt(messages.createdAt, pivot)) : undefined;
         const ids = (await window(earlier, desc, pivot ? Math.ceil(limit / 2) : limit)).reverse();
         if (later) ids.push(...(await window(later, asc, Math.floor(limit / 2))));
         const described = await describeMessages(
@@ -1437,7 +1433,7 @@ async function answeredProposal(ctx: ToolContext): Promise<{ body: string; quote
     .select({
       channelId: messages.channelId,
       threadId: messages.threadId,
-      createdAt: messages.createdAt,
+      at: sql<string>`${messages.createdAt}::text`,
       meta: messages.meta,
     })
     .from(messages)
@@ -1459,11 +1455,11 @@ async function answeredProposal(ctx: ToolContext): Promise<{ body: string; quote
               m.threadId
                 ? or(eq(messages.threadId, m.threadId), eq(messages.id, m.threadId))
                 : isNull(messages.threadId),
-              lt(messages.createdAt, m.createdAt),
+              sql`${messagePosition} < (${m.at}::timestamptz, ${ctx.triggerMessageId}::uuid)`,
             ),
       ),
     )
-    .orderBy(desc(messages.createdAt))
+    .orderBy(desc(messages.createdAt), desc(messages.id))
     .limit(1);
   return answered?.agentId === ctx.agentId
     ? { body: answered.body, quoted: Boolean(quoted) }

@@ -13,6 +13,17 @@ export function messageAt(id: string, createdAt: Date) {
   );
 }
 
+/** Complete order of a conversation, including messages in the same microsecond. */
+export const messagePosition = sql`(${schema.messages.createdAt}, ${schema.messages.id})`;
+
+/** Look up the anchor in its channel so Date's millisecond precision never determines a neighbour.
+ * A purged review cursor starts a fresh review. Other missing anchors have no neighbours. */
+export function messagePositionOf(orgId: string, channelId: string, id: string, missing?: "start") {
+  const at = sql`(select anchor.created_at from ${schema.messages} anchor
+    where anchor.org_id = ${orgId}::uuid and anchor.channel_id = ${channelId}::uuid and anchor.id = ${id}::uuid)`;
+  return sql`(${missing === "start" ? sql`coalesce(${at}, '-infinity'::timestamptz)` : at}, ${id}::uuid)`;
+}
+
 /**
  * How far before its post a message's `created_at` can be: the lead a brain wrote right before its question card, and
  * replies from when they kept the place where their streamed words first showed (ADR 0010). It bounds how far back
