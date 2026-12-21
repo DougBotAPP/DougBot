@@ -10,9 +10,9 @@ import {
   writeFileSync,
 } from "node:fs";
 import { tmpdir } from "node:os";
-import { join, relative, resolve } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { readStreamedUpload, readStreamedUploadBatch, UploadTooLarge } from "../src/http/multipart-stream";
-import { prepareTempDir } from "../src/temp-dir";
+import { prepareTempDir, STALE_TEMP_MS } from "../src/temp-dir";
 
 // a tmpfs is memory, and Docker counts what it holds against the container's limit. The app's /tmp was one
 // with no size, and every upload of up to 2 GB, video cut or WhatsApp copy of a file went there (`tmpdir()`), so a few
@@ -113,6 +113,38 @@ describe("uploads go to the files' disk, never the tmpfs", () => {
     }).catch((e) => e);
     expect(batch).toBeInstanceOf(UploadTooLarge);
     expect(readdirSync(process.env.TMPDIR as string)).toEqual([]);
+  });
+
+  // 95bfd22392, 2a593f47a7. Exercise directories the readers actually create, including after a rename.
+  test("boot reclaims abandoned upload folders but leaves recent files and managed caches in place", async () => {
+    await bootLikeTheContainer();
+    const filesDir = join(root, app.environment?.FILES_DIR ?? "/data/files");
+    const dir = process.env.TMPDIR as string;
+    const source = new File([await Bun.file(import.meta.path).arrayBuffer()], "test.ts");
+    const options = { maxFileBytes: source.size, fieldBytes: 1024, inMemoryMaxBytes: 0 };
+    const one = await readStreamedUpload(await request([source]), options);
+    const batch = await readStreamedUploadBatch(await request([source]), {
+      ...options,
+      maxFiles: 2,
+      maxTotalBytes: source.size,
+    });
+    const paths = [one.file?.path, batch.files[0]?.path];
+    const cache = join(dir, "dougbot-upload-images");
+    mkdirSync(cache);
+    writeFileSync(join(cache, "metadata"), "images");
+    const now = Date.now();
+    const old = new Date(now - STALE_TEMP_MS - 1000);
+    utimesSync(cache, old, old);
+    for (const path of paths) {
+      if (!path) throw Error("expected a file on disk");
+      expect(existsSync(path)).toBe(true);
+      await prepareTempDir(filesDir, { dir, now });
+      expect(existsSync(path)).toBe(true);
+      utimesSync(dirname(path), old, old);
+      await prepareTempDir(filesDir, { dir, now });
+      expect(existsSync(path)).toBe(false);
+      expect(existsSync(cache)).toBe(true);
+    }
   });
 
   test("the boot makes the folder on a new volume and clears what a stopped process left, a day on", async () => {
