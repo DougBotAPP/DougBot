@@ -38,24 +38,8 @@ Antes de escrever no arquivo, o painel mostra uma prévia da mudança. O André 
 
 As capturas completas usadas na validação visual continuam anexadas à tarefa #8 no DougBot.
 
-## Telas reais da 4404
+## Visão do fluxo implantado
 
-Estas telas foram capturadas na instância de teste depois do login, com uma Apresentação e um Google Docs abertos.
+![Visão explicativa do fluxo de edição ao vivo no DougBot](images/google-office-live-editing-explainer.png)
 
-### Cartão de aprovação por arquivo
-
-![Cartão real de aprovação por arquivo na 4404](images/pr-real-approval-card-desktop.png)
-
-O cartão oferece **Aprovar**, **Pedir alterações**, **Recusar** e **Aprovar sempre neste documento**.
-
-### Arquivo aberto ao lado no computador
-
-![Painel real do arquivo aberto ao lado na 4404](images/pr-real-active-tab-desktop.png)
-
-A faixa **Aberto ao lado** identifica o arquivo ligado à mensagem. O painel mostra **Alterações**, a conta Google usada e o controle **Voltar a pedir aprovação**.
-
-### Painel do documento no celular
-
-![Painel real do Google Docs no celular](images/pr-real-mobile-document-panel.png)
-
-No celular, o arquivo ocupa a tela inteira e mantém os controles para voltar à conversa, abrir no Google e desligar a aprovação permanente.
+Esta imagem mostra a conversa, o arquivo Google aberto ao lado, as alterações feitas pelo agente e o controle **Aprovar sempre neste arquivo**.
