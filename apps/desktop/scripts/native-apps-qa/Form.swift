@@ -1,5 +1,9 @@
 import AppKit
 
+private func epochNanos(_ date: Date) -> UInt64 {
+    UInt64(date.timeIntervalSince1970 * 1_000_000_000)
+}
+
 final class TestForm: NSObject {
     let draft = NSTextField(frame: NSRect(x: 24, y: 120, width: 312, height: 26))
     let apply = NSButton(title: "Apply", target: nil, action: nil)
@@ -37,7 +41,7 @@ final class TestForm: NSObject {
     }
 
     func recordTime(_ suffix: String) {
-        let nanos = UInt64(Date().timeIntervalSince1970 * 1_000_000_000)
+        let nanos = epochNanos(Date())
         try! String(nanos).write(toFile: output + suffix, atomically: true, encoding: .utf8)
     }
 
@@ -121,8 +125,8 @@ if selfTest {
     check(form.draft.accessibilityLabel() == "Draft", "field label")
     func verifyTime(_ suffix: String, since start: Date) throws {
         let text = try String(contentsOfFile: arguments[2] + suffix, encoding: .utf8)
-        let seconds = (Double(text) ?? 0) / 1_000_000_000
-        check(seconds >= start.timeIntervalSince1970 && seconds <= Date().timeIntervalSince1970, "event time")
+        let recorded = UInt64(text) ?? 0
+        check(recorded >= epochNanos(start) && recorded <= epochNanos(Date()), "event time")
     }
     let beforeHover = Date()
     form.entered("Draft", at: NSPoint(x: -56, y: 1200), primaryTop: 900)
