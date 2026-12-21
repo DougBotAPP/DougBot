@@ -27,7 +27,8 @@ const plain = (text: string) =>
     .replace(/[\u0300-\u036f]/g, "")
     .split(/[^\p{L}\p{N}]+/u);
 function kept(text: string, splitCase: boolean) {
-  const out: string[] = [];
+  // X is an app name. Keep the whole label and its tool prefix, never an isolated variable in a sentence.
+  const out: string[] = /^\s*\+?x\s*$/i.test(text) || (splitCase && /^x_\w+$/i.test(text)) ? ["x"] : [];
   function add(raw: string) {
     const w = raw.toLowerCase();
     if (w.length > 1 && !FILLER.has(w)) out.push(stem(w));

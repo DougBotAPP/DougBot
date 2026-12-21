@@ -32,6 +32,7 @@ import {
   EVERY_TOOL,
   isStableTool,
   presentTools,
+  queryNames,
   resolveCall,
   searchGaps,
   withoutDirectories,
@@ -655,5 +656,27 @@ test("a direct reading leaves mixed tasks, missing readers and connector homonym
       expect(directPageLookup(body.replace("What changed?", ""), web)).toBe(false);
       expect(directPageLookup(body.replace(read, "Do not read"), web)).toBe(false);
     }
+  }
+});
+
+test("4ed2c214ea: X alone selects the app, while formulas, dimensions and other letters stay unrelated", () => {
+  const x = all.filter((t) => t.name.startsWith("x_"));
+  expect(x.length).toBeGreaterThan(0);
+  const rank = toolRanker(all, "");
+  for (const query of ["X", "x", " +X "]) {
+    expect(
+      rank(query)
+        .map((t) => t.name)
+        .sort(),
+    ).toEqual(x.map((t) => t.name).sort());
+    expect(
+      searchTools(all, { query, limit: 10 })
+        .map((t) => t.name)
+        .sort(),
+    ).toEqual(x.map((t) => t.name).sort());
+  }
+  for (const query of ["2 x 3", "x + y", "X = 0", "screen 800 x 600", "X-ray", "A", "B", "o", "e", "f", "y", "Z"]) {
+    expect(toolWords(query)).not.toContain("x");
+    expect(queryNames(query)("X")).toBe(false);
   }
 });

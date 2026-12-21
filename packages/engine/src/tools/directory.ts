@@ -978,7 +978,16 @@ function onDemandTools(
         };
       }
       const seenRules = new Set<string>();
-      const rank = toolRanker([...loaded, ...tools, ...new Set(blockedNow?.tools.map((b) => b.tool))], "");
+      const catalog = [...loaded, ...tools];
+      // A loaded connector lists only its directory pair. Its children still need a schema in search results.
+      // EVERY_TOOL already includes them in tools. Each pair shares one collection of granted children.
+      if (!every) {
+        for (const t of loaded) {
+          const role = directoryRole(t);
+          if (role?.kind === "find") for (const child of role.tools) catalog.push(child);
+        }
+      }
+      const rank = toolRanker([...catalog, ...new Set(blockedNow?.tools.map((b) => b.tool))], "");
       const sections = queries.map((q) =>
         findTools(
           "",
