@@ -1,12 +1,8 @@
-import {
-  isRichColor,
-  isRichHref,
-  RICH_MAX_LEVEL,
-  RICH_SCHEMA_SPEC,
-  type RichAlign,
-  type RichList,
-} from "@dougbot/live/rich";
-import { type DOMOutputSpec, type Mark, type Node as PMNode, Schema } from "prosemirror-model";
+import { RICH_SCHEMA_SPEC } from "@dougbot/live/rich";
+import { type DOMOutputSpec, type Node as PMNode, Schema } from "prosemirror-model";
+import { alignOf, docParagraphAttrs, listItemAttrs, textMarks } from "../text-dom";
+
+export { cssColorHex } from "../text-dom";
 
 /**
  * The rich text schema as ProseMirror's (ADR 0196 §2): node and mark names and attributes come from
@@ -25,61 +21,9 @@ export function paragraphDomAttrs(attrs: {
   list?: unknown;
   n?: number;
 }): Record<string, string> {
-  const out: Record<string, string> = { class: "rt-p" };
-  if (attrs.align === "left" || attrs.align === "center" || attrs.align === "right") {
-    out.style = `text-align: ${attrs.align}`;
-  }
-  const level = typeof attrs.level === "number" ? Math.min(RICH_MAX_LEVEL, Math.max(0, Math.floor(attrs.level))) : 0;
-  if (level > 0) out["data-level"] = String(level);
-  if (attrs.list === "bullet" || attrs.list === "ordered") out["data-list"] = attrs.list;
+  const out: Record<string, string> = { class: "rt-p", ...docParagraphAttrs(attrs) };
   if (attrs.n !== undefined) out["data-n"] = String(attrs.n);
   return out;
-}
-
-const ALIGN_OF: Record<string, RichAlign> = {
-  left: "left",
-  center: "center",
-  right: "right",
-  start: "left",
-  end: "right",
-};
-
-function alignOf(el: HTMLElement): RichAlign | null {
-  return ALIGN_OF[el.style.textAlign] ?? null;
-}
-
-/** A pasted list item: its list from the list around it, its level from how deep that list sits. */
-function listItemAttrs(el: HTMLElement): { list: RichList; level: number; align: RichAlign | null } {
-  let depth = 0;
-  let list: RichList = "bullet";
-  let first = true;
-  for (let up = el.parentElement; up; up = up.parentElement) {
-    if (up.tagName === "UL" || up.tagName === "OL") {
-      if (first) list = up.tagName === "OL" ? "ordered" : "bullet";
-      first = false;
-      depth++;
-    }
-  }
-  return { list, level: Math.min(RICH_MAX_LEVEL, Math.max(0, depth - 1)), align: alignOf(el) };
-}
-
-/** `rgb(…)` or `#…` as "#rrggbb", or null (what a pasted color span may carry). */
-export function cssColorHex(value: string): string | null {
-  const text = value.trim().toLowerCase();
-  if (isRichColor(text)) return text;
-  const rgb = /^rgba?\(\s*(\d{1,3})[\s,]+(\d{1,3})[\s,]+(\d{1,3})(?:[\s,/]+([\d.]+%?))?\s*\)$/.exec(text);
-  if (!rgb) return null;
-  const alpha = rgb[4];
-  if (alpha !== undefined && Number.parseFloat(alpha) === 0) return null;
-  const hex = [rgb[1], rgb[2], rgb[3]].map((n) => Math.min(255, Number(n)).toString(16).padStart(2, "0")).join("");
-  return `#${hex}`;
-}
-
-/** Black and near black are the text's own color, not a mark: pasted text keeps the theme's color. */
-function meaningfulColor(value: string): string | null {
-  const hex = cssColorHex(value);
-  if (!hex) return null;
-  return hex === "#000000" || hex === "#000" || hex === "#ffffff" || hex === "#fff" ? null : hex;
 }
 
 export const richSchema = new Schema({
@@ -88,9 +32,9 @@ export const richSchema = new Schema({
     paragraph: {
       ...spec.nodes.paragraph,
       parseDOM: [
-        { tag: "li", getAttrs: (el) => listItemAttrs(el as HTMLElement) },
-        { tag: "p", getAttrs: (el) => ({ align: alignOf(el as HTMLElement) }) },
-        { tag: "h1,h2,h3,h4,h5,h6,blockquote,div", getAttrs: (el) => ({ align: alignOf(el as HTMLElement) }) },
+        { tag: "li", getAttrs: (el) => listItemAttrs(el, el.parentElement) },
+        { tag: "p", getAttrs: (el) => ({ align: alignOf(el) }) },
+        { tag: "h1,h2,h3,h4,h5,h6,blockquote,div", getAttrs: (el) => ({ align: alignOf(el) }) },
       ],
       toDOM: (node: PMNode): DOMOutputSpec => ["p", paragraphDomAttrs(node.attrs), 0],
     },
@@ -101,68 +45,7 @@ export const richSchema = new Schema({
       toDOM: (): DOMOutputSpec => ["br"],
     },
   },
-  marks: {
-    bold: {
-      ...spec.marks.bold,
-      parseDOM: [
-        { tag: "strong" },
-        // Google Docs wraps everything in <b style="font-weight:normal">.
-        { tag: "b", getAttrs: (el) => (el as HTMLElement).style.fontWeight !== "normal" && null },
-        { style: "font-weight", getAttrs: (value) => /^(bold(er)?|[6-9]\d\d)$/.test(value) && null },
-      ],
-      toDOM: (): DOMOutputSpec => ["strong", 0],
-    },
-    italic: {
-      ...spec.marks.italic,
-      parseDOM: [{ tag: "em" }, { tag: "i" }, { style: "font-style=italic" }],
-      toDOM: (): DOMOutputSpec => ["em", 0],
-    },
-    underline: {
-      ...spec.marks.underline,
-      parseDOM: [{ tag: "u" }, { style: "text-decoration", getAttrs: (v) => v.includes("underline") && null }],
-      toDOM: (): DOMOutputSpec => ["u", 0],
-    },
-    strike: {
-      ...spec.marks.strike,
-      parseDOM: [
-        { tag: "s" },
-        { tag: "del" },
-        { tag: "strike" },
-        { style: "text-decoration", getAttrs: (v) => v.includes("line-through") && null },
-      ],
-      toDOM: (): DOMOutputSpec => ["s", 0],
-    },
-    color: {
-      ...spec.marks.color,
-      parseDOM: [
-        {
-          style: "color",
-          getAttrs: (value) => {
-            const color = meaningfulColor(value);
-            return color ? { color } : false;
-          },
-        },
-      ],
-      toDOM: (mark: Mark): DOMOutputSpec =>
-        isRichColor(mark.attrs.color) ? ["span", { style: `color: ${mark.attrs.color}` }, 0] : ["span", 0],
-    },
-    link: {
-      ...spec.marks.link,
-      parseDOM: [
-        {
-          tag: "a[href]",
-          getAttrs: (el) => {
-            const href = (el as HTMLElement).getAttribute("href");
-            return isRichHref(href) ? { href } : false;
-          },
-        },
-      ],
-      toDOM: (mark: Mark): DOMOutputSpec =>
-        isRichHref(mark.attrs.href)
-          ? ["a", { href: mark.attrs.href, rel: "noopener noreferrer nofollow", target: "_blank" }, 0]
-          : ["span", 0],
-    },
-  },
+  marks: textMarks(spec.marks, ["#000000", "#000", "#ffffff", "#fff"]),
 });
 
 /**
