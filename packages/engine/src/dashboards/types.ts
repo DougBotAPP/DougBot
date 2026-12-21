@@ -1,52 +1,70 @@
 import type { PubSub } from "@dougbot/adapters";
 import type { Database, schema } from "@dougbot/db";
 import type {
+  DashboardAudience,
+  DashboardEditPolicy,
+  DashboardKind,
+  DashboardSummary,
+  HomeTile,
+  Widget,
+  WidgetSpec,
+  WidgetStep as WidgetStepView,
+  WidgetUpdate as WidgetUpdateView,
+  WidgetWait,
+} from "@dougbot/ui/widgets/contracts";
+import type { AiStatusDeps } from "../ai-status";
+import type { ModelScope } from "../brains/select";
+import type { ContextDeps } from "../context/summaries";
+
+// Server responses always include fields that clients accept as optional from earlier versions.
+export type {
+  ConfirmWidgetInput,
+  CreateDashboardInput,
+  CreateWidgetInput,
+  DashboardAudience,
+  DashboardEditPolicy,
+  DashboardKind,
+  DashboardLayoutInput,
+  DashboardOwner as DashboardOwnerView,
+  DashboardProposal as DashboardProposalView,
+  DashboardProposalDecision,
+  HomeTile,
+  PinnableBlock as PinnableBlockView,
+  PinWidgetInput,
+  ShareDashboardInput,
+  UpdateDashboardInput,
+  UpdateWidgetInput,
+  WidgetCostEstimate,
   WidgetFormat,
   WidgetKind,
   WidgetSchedule,
   WidgetSize,
   WidgetSpec,
   WidgetStatus,
-} from "@dougbot/ui/widgets/spec";
-import type { AiStatusDeps } from "../ai-status";
-import type { ModelScope } from "../brains/select";
-import type { ContextDeps } from "../context/summaries";
-
-/**
- * Dashboards and widgets (ADR 0135): the shapes the engine returns to the HTTP layer (JSON-ready: times as ISO
- * strings) and takes from it. `packages/client/src/dashboards/types.ts` mirrors them for the apps; the spec itself
- * and its rules live in `@dougbot/ui/widgets/spec`, shared by every package.
- */
-
-export type { WidgetFormat, WidgetKind, WidgetSchedule, WidgetSize, WidgetSpec, WidgetStatus };
+  WidgetStep as WidgetStepView,
+  WidgetSuggestion,
+  WidgetSuggestions as WidgetSuggestionsView,
+  WidgetUpdate as WidgetUpdateView,
+} from "@dougbot/ui/widgets/contracts";
 
 export type DashboardRow = typeof schema.dashboards.$inferSelect;
 export type WidgetRow = typeof schema.dashboardWidgets.$inferSelect;
 export type WidgetUpdateRow = typeof schema.dashboardWidgetUpdates.$inferSelect;
 
 /** `home`: a person's own board on Home (one each, always private); `board`: any other. */
-export type DashboardKind = "board" | "home";
 export const DASHBOARD_KINDS: readonly DashboardKind[] = ["board", "home"];
 
 /** Who sees a board: every member, whoever holds one of its roles at the time (ADR 0085), or only its owner. */
-export type DashboardAudience = "workspace" | "roles" | "private";
 export const DASHBOARD_AUDIENCES: readonly DashboardAudience[] = ["workspace", "roles", "private"];
 
 /**
  * Who edits it: whoever sees it, only its owner (and admins), or whoever sees it and holds one of its edit roles
  * (`editRoleIds`; its owner and admins too).
  */
-export type DashboardEditPolicy = "viewers" | "owner" | "roles";
 export const DASHBOARD_EDIT_POLICIES: readonly DashboardEditPolicy[] = ["viewers", "owner", "roles"];
 
 /** A home board's fixed tiles. */
-export type HomeTileKey = "waiting" | "working";
-export interface HomeTile {
-  key: HomeTileKey;
-  position: number;
-  w: 1 | 2;
-  h: 1 | 2;
-}
+export type HomeTileKey = HomeTile["key"];
 
 /** Where a new home board puts "Waiting on you" and "Working now": first, and after the first two widgets. */
 export const DEFAULT_HOME_TILES: readonly HomeTile[] = [
@@ -144,53 +162,8 @@ export interface DashboardDeps {
 
 // ── Views ────────────────────────────────────────────────────────────────────
 
-/** Who a board is by: the agent that made it, else the person who owns it. */
-export interface DashboardOwnerView {
-  kind: "person" | "agent";
-  id: string;
-  name: string;
-}
-
-/** An agent's pending request to show a board to more people (ADR 0135 §11). */
-export interface DashboardProposalView {
-  audience: "workspace" | "roles";
-  roleIds: string[];
-  agentId: string;
-  why: string;
-  at: string;
-  /** The viewer is the person it asks (Publish / Keep only for me). */
-  canDecide: boolean;
-}
-
-export interface DashboardSummaryView {
-  id: string;
-  kind: DashboardKind;
-  /** Empty for a home board (the apps say "My Home"). */
-  title: string;
-  about: string;
-  audience: DashboardAudience;
-  roleIds: string[];
-  editPolicy: DashboardEditPolicy;
-  /** With `editPolicy` `roles`: the roles whose holders edit it when they see it; else empty. */
+export interface DashboardSummaryView extends DashboardSummary {
   editRoleIds: string[];
-  pinned: boolean;
-  position: number;
-  owner: DashboardOwnerView | null;
-  ownerUserId: string | null;
-  /** The viewer owns it. */
-  mine: boolean;
-  widgetCount: number;
-  /** Its first widgets, for the list's thumbnail: whose tones and how wide. */
-  thumbs: { agentId: string; w: 1 | 2 }[];
-  /** Members who see it now. */
-  viewerCount: number;
-  canEdit: boolean;
-  /** Share, delete and pin: its owner and admins. */
-  canManage: boolean;
-  proposal: DashboardProposalView | null;
-  createdAt: string;
-  /** The later of its own change and its widgets' last update. */
-  updatedAt: string;
 }
 
 export interface DashboardListView {
@@ -202,89 +175,19 @@ export interface DashboardListView {
   homeDashboardId: string | null;
 }
 
-export interface WidgetView {
-  id: string;
-  dashboardId: string;
-  agentId: string;
-  title: string;
-  prompt: string;
-  format: WidgetFormat;
-  kind: WidgetKind | null;
-  spec: WidgetSpec | null;
-  sources: string[];
-  layout: { position: number; w: 1 | 2; h: 1 | 2 };
-  schedule: WidgetSchedule;
-  alert: { enabled: boolean; condition: string };
-  status: WidgetStatus;
-  /** `cause`: with `failing` (stopped after failing in a row), the code of the last of those failures. */
-  failure: { code: string; detail: string | null; cause?: string } | null;
-  /** While it is `building` or `updating`: what its run waits on, the apps say it in place of a spinner. */
+export interface WidgetView extends Widget {
   wait: WidgetWaitView | null;
-  refreshedAt: string | null;
-  /** Its routine's next run; null for `manual`. */
-  nextRunAt: string | null;
-  routineId: string | null;
-  sourceMessageId: string | null;
-  createdBy: { kind: "person" | "agent"; id: string } | null;
-  /** A test not created yet (ADR 0135 §16): only its creator sees it, on no board. */
-  draft: boolean;
-  /** What its latest update cost ("This test cost $0.01"); null on a plan, or before it is known. */
-  lastCostUsd: number | null;
-  createdAt: string;
-  updatedAt: string;
 }
 
-/**
- * What a widget's refresh run waits on (ADR 0118, ADR 0135 §6): paused near its plan's or budget's limit
- * (`usage_pause`, so Update now lets it go on), at its plan's limit (`plan_limit`), at its agent's budget (`budget`),
- * for its computer to be back (`computer`) or to have room (`busy`), or for its AI provider to answer (`outage`).
- * `source`: whose limit (null for the others). `resetsAt`: when it picks up by itself, an outage's next try (null: not
- * known; a budget's: other runs hold it for a moment). `scope` and `model`: a plan's limit on its model alone
- * (`ModelScope`), and that model's name. `since`: when a `busy` one began waiting for room (the apps say it once that is
- * `COMPUTER_QUEUE_NOTE_MS` old, as the chat does). `canContinue`: the viewer may press Continue now on a pause.
- */
-export interface WidgetWaitView {
-  code: "usage_pause" | "plan_limit" | "budget" | "computer" | "busy" | "outage";
-  source: "plan" | "budget" | null;
-  resetsAt: string | null;
+export interface WidgetWaitView extends WidgetWait {
   scope: ModelScope | null;
-  model: string | null;
-  /** With `scope`: "Automático" picked that model, and the apps name "Automático". */
   auto?: true;
-  since: string | null;
-  canContinue: boolean;
 }
 
 export interface DashboardView extends DashboardSummaryView {
   widgets: WidgetView[];
   /** Home only: the fixed tiles; empty for a board. */
   tiles: HomeTile[];
-}
-
-export interface WidgetUpdateView {
-  id: string;
-  at: string;
-  status: "ok" | "failed";
-  summary: string;
-  alert: string | null;
-  failureCode: string | null;
-  /** The person's change request this update answered. */
-  change: string | null;
-  /** Null on a plan, or before its cost was known. */
-  costUsd: number | null;
-}
-
-/**
- * The tool call a widget's refresh run is in right now, for the building card's step line: the fields the chat's live
- * chip carries (the app says them in words), never the call's input.
- */
-export interface WidgetStepView {
-  tool: string;
-  /** The connected app's label ("Stripe"); null for one of our own tools. */
-  connector: string | null;
-  service: string | null;
-  /** When the call started. */
-  at: string;
 }
 
 export interface WidgetDetailView extends WidgetView {
@@ -295,125 +198,6 @@ export interface WidgetDetailView extends WidgetView {
   /** The latest updates, newest first. */
   history: WidgetUpdateView[];
 }
-
-export interface WidgetCostEstimate {
-  agentId: string;
-  schedule: WidgetSchedule;
-  runsPerDay: number;
-  /** Null on a plan or when nothing is known. */
-  perRunUsd: number | null;
-  perDayUsd: number | null;
-  perWeekUsd: number | null;
-  /** `history`: its recent routine runs; `model`: its model's price for a typical refresh; `none`. */
-  basis: "history" | "model" | "none";
-  /** `plan`: a computer brain's plan pays (no money shown). */
-  billedTo: "api" | "plan";
-}
-
-export interface WidgetSuggestion {
-  title: string;
-  /** What to ask, as the person would write it. */
-  prompt: string;
-  kind: WidgetKind;
-  /** A sensible alert condition, in words ("drops 20% below yesterday"). */
-  alert: string;
-}
-
-export interface WidgetSuggestionsView {
-  agentId: string;
-  /** What the agent can read, by name (its connections), for "reads …". */
-  sources: string[];
-  suggestions: WidgetSuggestion[];
-}
-
-/** A chart an agent sent in a conversation the viewer reads ("Pin from chat"). */
-export interface PinnableBlockView {
-  messageId: string;
-  channelId: string;
-  threadId: string | null;
-  agentId: string;
-  at: string;
-  /** The block's JSON text, sent back as is to pin it. */
-  block: string;
-  title: string;
-  spec: WidgetSpec;
-  place: { kind: "channel" | "dm" | "thread"; name: string | null };
-}
-
-// ── Inputs ───────────────────────────────────────────────────────────────────
-
-export interface CreateDashboardInput {
-  title: string;
-  about?: string;
-  audience: DashboardAudience;
-  roleIds?: string[];
-  editPolicy: DashboardEditPolicy;
-  /** With `editPolicy` `roles`: 1 to `DASHBOARD_ROLES_MAX` custom roles. */
-  editRoleIds?: string[];
-}
-
-export interface UpdateDashboardInput {
-  title?: string;
-  about?: string;
-  pinned?: boolean;
-}
-
-export interface ShareDashboardInput {
-  audience: DashboardAudience;
-  roleIds: string[];
-  editPolicy: DashboardEditPolicy;
-  /** With `editPolicy` `roles`: 1 to `DASHBOARD_ROLES_MAX` custom roles. */
-  editRoleIds?: string[];
-}
-
-export interface DashboardLayoutInput {
-  widgets: { id: string; position: number; w: 1 | 2; h: 1 | 2 }[];
-  /** Home only. */
-  tiles?: HomeTile[];
-}
-
-export interface CreateWidgetInput {
-  agentId: string;
-  prompt: string;
-  /** Default: the agent names it on its first run. */
-  title?: string;
-  format: WidgetFormat;
-  schedule: WidgetSchedule;
-  alert?: { enabled: boolean; condition: string };
-  /** Default: `defaultSize` of its format. */
-  size?: WidgetSize;
-}
-
-/** "Create widget" after a test: where the draft goes and how it updates (ADR 0135 §16). */
-export interface ConfirmWidgetInput {
-  dashboardId: string;
-  /** A person's title (kept from then on); absent: the one its agent wrote on the test. */
-  title?: string;
-  size: WidgetSize;
-  schedule: WidgetSchedule;
-  alert: { enabled: boolean; condition: string };
-}
-
-export interface PinWidgetInput {
-  messageId: string;
-  /** The ```chart block's JSON text, as the message has it. */
-  block: string;
-  schedule: WidgetSchedule;
-  size?: WidgetSize;
-  title?: string;
-}
-
-export interface UpdateWidgetInput {
-  title?: string;
-  prompt?: string;
-  schedule?: WidgetSchedule;
-  alert?: { enabled: boolean; condition: string };
-  size?: WidgetSize;
-  /** Move it to another board the person edits. */
-  dashboardId?: string;
-}
-
-export type DashboardProposalDecision = "publish" | "keep";
 
 /** What `update_widget` hands in (ADR 0135 §5). */
 export interface WidgetUpdateInput {
