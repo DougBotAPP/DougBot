@@ -2,11 +2,13 @@
  * The app updating itself: `electron-updater` against the server's own feed (`/api/desktop/electron-update`, which
  * hands out the release's `latest*.yml` and the files they name). Nothing downloads on its own and nothing installs
  * on quit: Preferences asks, shows the download's progress, and can drop it (nothing is installed until it is whole).
- * Before it installs, the runners and the server here stop gracefully, as when quitting, and the new version opens
- * the app again.
+ * On a Mac the system takes the new version first (`stageOnMac`), so a refused one fails with the app whole. Before it
+ * installs, the runners and the server here stop gracefully, as when quitting, and the new version opens the app again.
  */
 import { createRequire } from "node:module";
 import { win32 } from "node:path";
+import { api } from "./api";
+import { logLine } from "./cover";
 import { emitTo } from "./windows";
 
 /**
@@ -19,6 +21,12 @@ const requireModule = createRequire(import.meta.url);
 export const FEED_URL = "https://dougbot.app/api/desktop/electron-update";
 /** The check gets this long to answer: a download of any length is fine while it keeps moving. */
 const CHECK_WAIT_MS = 30_000;
+/** The Mac's own updater gets this long to unpack the new version and check its signature. */
+export const STAGE_WAIT_MS = 3 * 60_000;
+/** The runners and the server here get this long to stop (they take 25 s at most by themselves). */
+const STOP_WAIT_MS = 45_000;
+/** Asked to quit and install, the app is gone well before this; still here, the install failed. */
+export const LEAVE_WAIT_MS = 60_000;
 export const PROGRESS_EVENT = "update://progress";
 
 type UpdaterModule = typeof import("electron-updater");
@@ -44,6 +52,7 @@ interface Cancellable {
 }
 
 let stopChildren: () => Promise<void> = async () => {};
+let reopenAsWas: () => void = () => {};
 let cancelToken: Cancellable | null = null;
 let cancelRequested = false;
 let configured: UpdaterModule["autoUpdater"] | null = null;
@@ -51,6 +60,11 @@ let configured: UpdaterModule["autoUpdater"] | null = null;
 /** The runners and the server here finish their work, as when quitting (the entry says how). */
 export function setStopChildrenBeforeUpdate(stop: () => Promise<void>): void {
   stopChildren = stop;
+}
+
+/** How the app opens again on the version it has, when the install never took it down (the entry says how). */
+export function setReopenAfterFailedUpdate(again: () => void): void {
+  reopenAsWas = again;
 }
 
 /** Calls `stopChildrenBeforeUpdate` (exported for the entry's own quit and for the tests). */
@@ -71,11 +85,23 @@ export function watchUpdate(watcher: UpdateWatcher): () => void {
   return () => watchers.delete(watcher);
 }
 
-let provided: UpdaterModule | null = null;
+/** What `stageOnMac` needs of Electron's own `autoUpdater` (Squirrel.Mac). */
+export interface NativeUpdater {
+  on(name: string, listener: (...args: never[]) => void): unknown;
+  removeListener(name: string, listener: (...args: never[]) => void): unknown;
+  checkForUpdates(): void;
+}
 
-/** For tests: stands in for `electron-updater` (which needs Electron); null puts the real one back. */
-export function provideUpdater(fake: Pick<UpdaterModule, "autoUpdater" | "CancellationToken"> | null): void {
+let provided: UpdaterModule | null = null;
+let providedNative: NativeUpdater | null = null;
+
+/** For tests: stands in for `electron-updater` (which needs Electron), and for the Mac's own; null puts the real one back. */
+export function provideUpdater(
+  fake: Pick<UpdaterModule, "autoUpdater" | "CancellationToken"> | null,
+  native: NativeUpdater | null = null,
+): void {
   provided = fake as UpdaterModule | null;
+  providedNative = native;
   configured = null;
 }
 
@@ -102,6 +128,70 @@ async function updater(): Promise<{
   }
   return { autoUpdater, CancellationToken: module.CancellationToken };
 }
+
+/** The Mac's own updater, on a Mac (a test's stand-in anywhere); null elsewhere. */
+function nativeUpdater(): NativeUpdater | null {
+  if (provided) return providedNative;
+  return process.platform === "darwin" ? (api().autoUpdater as unknown as NativeUpdater) : null;
+}
+
+/**
+ * Hands the downloaded build to the Mac's own updater and waits until it took it: unpacked, its signature checked
+ * against the running app's. `quitAndInstall` does the same by itself, but after the runners stopped, and it tells
+ * nobody when the Mac refuses the build: the card said "Reopening…" for ever. An app with another signature (a build
+ * made on the Mac itself, signed ad hoc) is refused every single time. Taken already, `quitAndInstall` only quits.
+ */
+export function stageOnMac(native: NativeUpdater, waitMs: number = STAGE_WAIT_MS): Promise<void> {
+  return new Promise<void>((resolve, reject) => {
+    const end = (settle: () => void) => {
+      clearTimeout(timer);
+      native.removeListener("update-downloaded", taken);
+      native.removeListener("update-not-available", nothing);
+      native.removeListener("error", refused);
+      settle();
+    };
+    const taken = () => end(resolve);
+    const nothing = () => end(() => reject(new Error("the Mac's updater found nothing to install")));
+    const refused = (error: unknown) => end(() => reject(error instanceof Error ? error : new Error(String(error))));
+    const timer = setTimeout(
+      () => end(() => reject(new Error("the Mac's updater took too long to take the new version"))),
+      waitMs,
+    );
+    native.on("update-downloaded", taken);
+    native.on("update-not-available", nothing);
+    native.on("error", refused);
+    native.checkForUpdates();
+  });
+}
+
+/**
+ * Quits and installs. The runners are stopped by now, so an app that is still here after `waitMs`, or that hears the
+ * install failed, opens again on the version it has: never a window that says "Reopening…" with nothing behind it.
+ */
+export function quitForInstall(
+  autoUpdater: Pick<UpdaterModule["autoUpdater"], "on" | "quitAndInstall">,
+  waitMs: number = LEAVE_WAIT_MS,
+): void {
+  let failed = false;
+  const fail = (why: unknown) => {
+    if (failed) return;
+    failed = true;
+    clearTimeout(timer);
+    logLine(`update: the install failed, opening again as it was: ${reason(why)}`);
+    reopenAsWas();
+  };
+  const timer = setTimeout(() => fail("the app never quit"), waitMs);
+  timer.unref?.();
+  autoUpdater.on("error", fail);
+  try {
+    autoUpdater.quitAndInstall(false, true);
+  } catch (error) {
+    fail(error);
+  }
+}
+
+const reason = (error: unknown): string =>
+  typeof error === "string" ? error : error instanceof Error ? error.message : String(error);
 
 /** How far the download has come, said once per percent (or per MB without a size): never once per chunk. */
 export function progressStep(transferred: number, total: number | null): number {
@@ -150,19 +240,30 @@ async function install(): Promise<boolean> {
     if (!found?.isUpdateAvailable) return false;
     await autoUpdater.downloadUpdate(token);
     if (cancelRequested) throw "cancelled";
+    const native = nativeUpdater();
+    if (native) await stageOnMac(native);
   } catch (error) {
     if (cancelRequested) throw "cancelled";
     // The window says only that it failed: the cause stays in the app's log, for whoever looks into it.
     console.error("[updater] install failed:", error);
-    throw typeof error === "string" ? error : error instanceof Error ? error.message : String(error);
+    logLine(`update: failed: ${reason(error)}`);
+    throw reason(error);
   } finally {
     autoUpdater.removeListener("download-progress", onProgress);
     cancelToken = null;
   }
   // The new app starts the server here's new version; one started at login stays in the background.
   for (const watcher of watchers) watcher.reopening();
-  await stopChildren();
-  autoUpdater.quitAndInstall(false, true);
+  // A child that never ends must not hold the update: past the wait, the quit takes it along.
+  let waited: ReturnType<typeof setTimeout> | undefined;
+  await Promise.race([
+    stopChildren().catch((error) => logLine(`update: stopping failed: ${reason(error)}`)),
+    new Promise<void>((done) => {
+      waited = setTimeout(done, STOP_WAIT_MS);
+    }),
+  ]);
+  clearTimeout(waited);
+  quitForInstall(autoUpdater);
   return true;
 }
 
