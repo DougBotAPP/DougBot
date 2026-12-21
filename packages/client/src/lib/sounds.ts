@@ -45,6 +45,7 @@ const BY_KIND: Partial<Record<NotificationKind, SoundName>> = {
   right_hand_paused: "attention",
   app_created: "done",
   mention: "mention",
+  whatsapp_message: "mention",
   mission_finished: "done",
   routine_finished: "done",
   routine_alert: "attention",
@@ -60,12 +61,13 @@ const BY_KIND: Partial<Record<NotificationKind, SoundName>> = {
 
 /**
  * The sound for a notification that just arrived (`notification.upserted`): new and unread, once per group (a
- * merge into one already there plays nothing), or none.
+ * merge into one already there plays nothing), or none. A WhatsApp conversation rings again as it goes on: its event
+ * says when (`alert`), never more than once a minute.
  */
 export function soundForNotification(
   n: Pick<AppNotification, "kind" | "waiting" | "count" | "readAt" | "doneAt">,
 ): SoundName | null {
-  if (n.readAt || n.doneAt || n.count > 1) return null;
+  if (n.readAt || n.doneAt || (n.count > 1 && n.kind !== "whatsapp_message")) return null;
   return BY_KIND[n.kind] ?? (n.waiting ? "attention" : null);
 }
 

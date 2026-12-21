@@ -21,6 +21,12 @@ describe("soundForNotification", () => {
     expect(soundForNotification({ ...fresh, kind: "approval", doneAt: "2026-10-26T12:00:00Z" })).toBeNull();
   });
 
+  test("a WhatsApp conversation rings again as it goes on, only when its event says so", () => {
+    const n = { ...fresh, kind: "whatsapp_message", count: 4 } as AppNotification;
+    expect(soundForEvent({ type: "notification.upserted", notification: n, alert: true })).toBe("mention");
+    expect(soundForEvent({ type: "notification.upserted", notification: n, alert: false })).toBeNull();
+  });
+
   test("the conversation itself is silent: an agent's answer, a direct message, a thread's reply", () => {
     for (const kind of ["agent_reply", "dm", "thread_reply"] as const)
       expect(soundForNotification({ ...fresh, kind })).toBeNull();

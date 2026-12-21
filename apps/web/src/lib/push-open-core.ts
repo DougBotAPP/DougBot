@@ -23,6 +23,9 @@ export interface PushOpenData {
   /** A kanban/CRM board card (doug-0088). */
   boardId?: string;
   cardId?: string;
+  /** A WhatsApp number and its conversation. */
+  accountId?: string;
+  chatId?: string;
   /** Whose notification it is: a browser signed in with several accounts opens it as theirs (ADR 0183). */
   user?: string;
   /** The earlier session its message belongs to (docs/adr/doug-0068, addendum 2026-11-27): `?session=` on the page. */
@@ -41,6 +44,8 @@ const PLACE_KEYS = [
   "widgetId",
   "boardId",
   "cardId",
+  "accountId",
+  "chatId",
   "sessionId",
 ] as const;
 

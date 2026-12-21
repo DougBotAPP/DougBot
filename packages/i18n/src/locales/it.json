@@ -5215,6 +5215,8 @@
     "copy": "Usa copia sfocata",
     "compare": "Vedi originale",
     "preview": "Vedi sfocatura",
+    "all": "Seleziona tutte",
+    "none": "Deseleziona tutte",
     "name": "Nome",
     "avatar": "Foto del profilo",
     "contact": "Contatto o documento",
@@ -29574,6 +29576,10 @@
       "mentions": {
         "title": "Menzioni e messaggi diretti",
         "help": "Quando qualcuno ti chiama o ti manda un messaggio"
+      },
+      "whatsapp": {
+        "title": "Messaggi WhatsApp",
+        "help": "Nuovi messaggi sui tuoi numeri a cui nessun agente ha risposto. Nei gruppi, solo quando qualcuno ti chiama"
       },
       "threads": {
         "title": "Thread che segui",

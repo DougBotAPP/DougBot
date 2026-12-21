@@ -292,14 +292,18 @@ export function unreadConversationCount(input: {
   return channels + dms;
 }
 
-/** The app icon's number: the web tab title's total (unread DM messages and mentions of me), DMs the home hides left out. */
+/**
+ * The app icon's number: the web tab title's total (unread DM messages, mentions of me and unread WhatsApp messages),
+ * DMs the home hides left out.
+ */
 export function appBadgeCount(input: {
   channels: Pick<Channel, "isMember" | "mentionCount">[];
   dms: Pick<DirectMessage, "unread" | "with" | "tabs">[];
   hiddenAgents?: ReadonlySet<string>;
+  whatsapp?: number;
 }): number {
   const dms = input.dms.map((d) => ({ ...d, unread: unreadOf(d) }));
-  return unreadTotal(input.channels, dms, input.hiddenAgents);
+  return unreadTotal(input.channels, dms, input.hiddenAgents) + (input.whatsapp ?? 0);
 }
 
 // ── The home by kind ───────────────────────────────────────────────────────

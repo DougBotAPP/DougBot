@@ -12512,6 +12512,12 @@
   "printPrivacy.preview": {
     "value": "View blur"
   },
+  "printPrivacy.all": {
+    "value": "Mark all"
+  },
+  "printPrivacy.none": {
+    "value": "Unmark all"
+  },
   "printPrivacy.name": {
     "value": "Name"
   },
@@ -69425,6 +69431,12 @@
   },
   "noticePrefs.category.mentions.help": {
     "value": "When someone calls you or sends you a message"
+  },
+  "noticePrefs.category.whatsapp.title": {
+    "value": "WhatsApp messages"
+  },
+  "noticePrefs.category.whatsapp.help": {
+    "value": "New messages on your numbers that no agent answered. In groups, only when someone calls you"
   },
   "noticePrefs.category.threads.title": {
     "value": "Threads you follow"

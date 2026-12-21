@@ -191,14 +191,27 @@ export function PrintReview({ request }: { request: PrintRequest<PendingFile> })
                 {t(`printPrivacy.${state}`)}
               </Text>
             </View>
-            {review.changed ? (
-              <Button
-                size="sm"
-                variant="ghost"
-                icon={review.original ? "eyeoff" : "eye"}
-                label={t(review.original ? "printPrivacy.preview" : "printPrivacy.compare")}
-                onPress={() => review.setOriginal(!review.original)}
-              />
+            {review.masks.length > 0 ? (
+              <View style={styles.statusActs}>
+                {review.changed ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    icon={review.original ? "eyeoff" : "eye"}
+                    label={t(review.original ? "printPrivacy.preview" : "printPrivacy.compare")}
+                    onPress={() => review.setOriginal(!review.original)}
+                  />
+                ) : null}
+                {/* One area alone has its own switch, which already is all of them. */}
+                {review.masks.length > 1 ? (
+                  <Button
+                    size="sm"
+                    variant="ghost"
+                    label={t(review.allOn ? "printPrivacy.none" : "printPrivacy.all")}
+                    onPress={review.toggleAll}
+                  />
+                ) : null}
+              </View>
             ) : null}
           </View>
           {review.masks.length > 0 ? (
@@ -278,8 +291,9 @@ const styles = StyleSheet.create({
     alignItems: "center",
     justifyContent: "center",
   },
-  // What the screen knows now, and the one way to compare beside it.
+  // What the screen knows now, then what acts on every area at once: compare, blur all or none.
   status: { gap: 8 },
+  statusActs: { flexDirection: "row", flexWrap: "wrap", gap: 8 },
   statusWords: { flexDirection: "row", alignItems: "flex-start", gap: 8 },
   // Each area as a row: its number as on the picture, its kind, the switch that blurs it.
   areas: { borderRadius: 12, borderWidth: StyleSheet.hairlineWidth, overflow: "hidden" },

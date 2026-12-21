@@ -126,6 +126,9 @@ describe("push payload", () => {
     expect(quietWhileOpen({ orgId: "o2", channelId: "c1" }, open)).toBe(false);
     expect(quietWhileOpen({ orgId: "o1", kind: "approval" }, open)).toBe(false);
     expect(quietWhileOpen({ orgId: "o1", channelId: "c1" }, null)).toBe(false);
+    // A WhatsApp conversation, by its own id.
+    expect(quietWhileOpen({ orgId: "o1", kind: "whatsapp_message", chatId: "c1" }, open)).toBe(true);
+    expect(quietWhileOpen({ orgId: "o1", kind: "whatsapp_message", chatId: "k9" }, open)).toBe(false);
   });
 
   test("the conversation on screen: a blur after the next screen took over doesn't clear it", () => {

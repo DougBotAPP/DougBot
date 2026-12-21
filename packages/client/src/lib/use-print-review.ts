@@ -93,6 +93,11 @@ export function usePrintReview<Source, Output>(
       previous.includes(index) ? previous.filter((value) => value !== index) : [...previous, index],
     );
   }
+  /** Every area blurred, or none: what the one control over the list does next (`allOn` says which). */
+  function toggleAll() {
+    reset();
+    setExcluded(excluded.length === 0 ? masks.map((_, index) => index) : []);
+  }
   function mark(horizontal: number, vertical: number) {
     if (!analysis?.aspect || masks.length >= 64) return;
     const area = manualMask(horizontal, vertical, analysis.aspect);
@@ -110,6 +115,9 @@ export function usePrintReview<Source, Output>(
     original,
     setOriginal,
     toggle,
+    /** Every area found goes blurred: the control over the list turns them all off, else all on. */
+    allOn: masks.length > 0 && excluded.length === 0,
+    toggleAll,
     mark,
     image: current?.image,
     failed: current?.failed,

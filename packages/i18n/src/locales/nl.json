@@ -5026,6 +5026,8 @@
     "copy": "Vervaagde kopie gebruiken",
     "compare": "Origineel bekijken",
     "preview": "Vervaging bekijken",
+    "all": "Alles markeren",
+    "none": "Alle markeringen wissen",
     "name": "Naam",
     "avatar": "Profielfoto",
     "contact": "Contact of identiteitsbewijs",
@@ -28907,6 +28909,10 @@
       "mentions": {
         "title": "Vermeldingen en directe berichten",
         "help": "Als iemand je roept of je een bericht stuurt"
+      },
+      "whatsapp": {
+        "title": "WhatsApp-berichten",
+        "help": "Nieuwe berichten op je nummers die geen agent heeft beantwoord. In groepen alleen als iemand je roept"
       },
       "threads": {
         "title": "Threads die je volgt",

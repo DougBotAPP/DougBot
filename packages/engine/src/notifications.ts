@@ -12,6 +12,7 @@ import {
   like,
   lte,
   ne,
+  notInArray,
   or,
   type SQL,
   schema,
@@ -182,6 +183,14 @@ export const NOTIFICATION_KINDS = [
    * resolved when someone answers there, gives it back or the agent answers.
    */
   "whatsapp_needs_person",
+  /**
+   * Someone wrote to a WhatsApp number and no agent answers there (docs/adr/doug-0001-whatsapp-numbers.md, addendum
+   * 2026-12-21): the number's people, one row per conversation while unread (`source.accountId`, `source.chatId`, its
+   * name in `source.label` and `latest.title`), the message in `latest.text` or `latest.media`, who wrote it in a group
+   * in `latest.sender`. It only reaches devices: the unread count is WhatsApp's own, so the inbox neither lists nor
+   * counts it (`listed`). Done once the conversation is read or answered.
+   */
+  "whatsapp_message",
   /**
    * Someone other than the agent's owner took control of its desktop (ADR 0059 §8): its owner, once a day per agent,
    * the person as actor, `source.agentId` and its name in `source.label`. Inbox only (no category, no push).
@@ -406,9 +415,9 @@ export interface NotificationSource {
   widgetId?: string;
   /** A skill of the library (`skill_update`). */
   skillId?: string;
-  /** A plan's account (`plan_lent`); a WhatsApp number (`whatsapp_needs_person`). */
+  /** A plan's account (`plan_lent`); a WhatsApp number (`whatsapp_needs_person`, `whatsapp_message`). */
   accountId?: string;
-  /** A WhatsApp conversation of `accountId` (`whatsapp_needs_person`). */
+  /** A WhatsApp conversation of `accountId` (`whatsapp_needs_person`, `whatsapp_message`). */
   chatId?: string;
   /**
    * `device.join_request`: the computer asking to join (`POST …/devices/requests/{id}/approve`);
@@ -521,6 +530,10 @@ export interface NotificationLatest {
   runs?: number;
   /** `usage_limit`: the share of the requests made with the agent in `title`. */
   share?: number;
+  /** `whatsapp_message` in a group: who wrote it, by the name their phone gives. */
+  sender?: string;
+  /** `whatsapp_message`: when it last rang the person's devices (`RING_AGAIN_MS`). */
+  rangAt?: string;
   /** A reminder of what was left unread (`remindUnread`): how many things still wait on the person, this one included. */
   still?: number;
 }
@@ -589,7 +602,18 @@ const MERGING: ReadonlySet<NotificationKind> = new Set([
   "right_hand_decided",
   // One per person, read or not, until nothing waits on them.
   "proposal_waiting",
+  // A conversation's messages gather in one row while unread, ringing again as they keep coming (`RING_AGAIN_MS`).
+  "whatsapp_message",
 ]);
+/** A WhatsApp conversation still unread rings the person's devices again at most this often. */
+export const RING_AGAIN_MS = 60_000;
+
+/** The `rangAt` of a WhatsApp conversation's row: now when this message rings, else when the last one did. */
+function rangAt(before: Record<string, unknown> | null, now: Date): string {
+  const last = typeof before?.rangAt === "string" ? before.rangAt : null;
+  return last && now.getTime() - Date.parse(last) < RING_AGAIN_MS ? last : now.toISOString();
+}
+
 /**
  * Group key prefix of what the right hand wrote in a DM by itself (`notifyMessage`): reading the conversation
  * resolves these rows (`markChannelRead`), as it does an agent's replies there.
@@ -724,17 +748,22 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
     // Whether it reaches their devices as a notification (ADR 0071 §8): the desktop app's banner reads `alert`.
     const prefs = noticePrefsOf(member.prefs);
     const snoozed = row.snoozedUntil && row.snoozedUntil.getTime() > nowOf(deps).getTime();
+    // Three messages in a row are one ring; a conversation left unread rings again as it goes on.
+    const rang = row.kind === "whatsapp_message" ? String(row.latest.rangAt) : null;
+    const rings = rang === null || rang === row.updatedAt.toISOString();
     if (!snoozed)
       await publishUserEvent(deps.pubsub, input.orgId, userId, {
         type: "notification.upserted",
         notification: view,
-        alert: noticeOn(prefs, row.kind, row.waiting),
+        alert: rings && noticeOn(prefs, row.kind, row.waiting),
       });
     await publishCounts(deps, input.orgId, userId);
     // Their phone and browsers too (ADR 0035, 0071), through the outbox; never undoes the notification. A group pushes
     // once while unread: only the event that opened its row. A routine's alert comes back only with new words
     // (`notifyRoutineAlerts`) and its banner rings again then, so its phone does too (doug-0165, addendum 2026-12-11).
-    if (row.count === 1) await enqueuePush(deps.db, row, nowOf(deps), prefs).catch(() => false);
+    if (rang !== null) {
+      if (rings) await enqueuePush(deps.db, row, nowOf(deps), prefs, `push.send:${row.id}:${rang}`).catch(() => false);
+    } else if (row.count === 1) await enqueuePush(deps.db, row, nowOf(deps), prefs).catch(() => false);
     else if (row.kind === "routine_alert")
       await enqueuePush(deps.db, row, nowOf(deps), prefs, `push.send:${row.id}:${row.updatedAt.getTime()}`).catch(
         () => false,
@@ -748,6 +777,8 @@ async function upsertOne(deps: NotificationDeps, input: NotifyInput, userId: str
   const now = nowOf(deps);
   const source = compact(input.source) as Record<string, unknown>;
   const latest = compact(input.latest ?? {}) as Record<string, unknown>;
+  const whatsapp = input.kind === "whatsapp_message";
+  if (whatsapp) latest.rangAt = rangAt(null, now);
   const fresh = () =>
     db
       .insert(notifications)
@@ -809,7 +840,11 @@ async function upsertOne(deps: NotificationDeps, input: NotifyInput, userId: str
           .set({
             actors: mergeActors(input.actor, open.actors),
             count: sql`${notifications.count} + 1`,
-            latest: Object.keys(latest).length ? mergeLatest(latest, open.latest) : open.latest,
+            latest: whatsapp
+              ? { ...latest, rangAt: rangAt(open.latest, now) }
+              : Object.keys(latest).length
+                ? mergeLatest(latest, open.latest)
+                : open.latest,
             // A routine's alert opens the message of the run that found it: new words never keep the last run's message.
             source: input.kind === "routine_alert" ? source : { ...open.source, ...source },
             readAt: null,
@@ -837,7 +872,8 @@ export async function resolveNotifications(
   deps: NotificationDeps,
   orgId: string,
   match: {
-    groupKey?: string;
+    /** One group, or several in one go. */
+    groupKey?: string | string[];
     groupKeyPrefix?: string;
     ids?: string[];
     userIds?: string[];
@@ -856,7 +892,7 @@ export async function resolveNotifications(
       and(
         eq(notifications.orgId, orgId),
         isNull(notifications.doneAt),
-        match.groupKey ? eq(notifications.groupKey, match.groupKey) : undefined,
+        match.groupKey ? inArray(notifications.groupKey, [match.groupKey].flat()) : undefined,
         match.groupKeyPrefix ? like(notifications.groupKey, `${escapeLike(match.groupKeyPrefix)}%`) : undefined,
         match.ids ? inArray(notifications.id, match.ids) : undefined,
         match.userIds ? inArray(notifications.userId, match.userIds) : undefined,
@@ -1454,8 +1490,11 @@ function stillDecides(orgId: string, userId: string): SQL {
   ) as SQL;
 }
 
-/** Rows the inbox may show: a `connector_tool_changed` row asks for a review that no longer exists. */
-const listed = ne(notifications.kind, "connector_tool_changed");
+/**
+ * Rows the inbox may show: a `connector_tool_changed` row asks for a review that no longer exists, and a
+ * `whatsapp_message` one only rings devices (WhatsApp keeps its own unread count, shown beside this one).
+ */
+const listed = notInArray(notifications.kind, ["connector_tool_changed", "whatsapp_message"]);
 
 /** Whether this workspace has any approval rows (cached per org so inbox queries skip the approvals EXISTS check when empty). */
 async function orgHasApprovals(db: Executor, orgId: string): Promise<boolean> {

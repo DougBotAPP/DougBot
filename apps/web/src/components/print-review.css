@@ -90,7 +90,7 @@ html:not([data-pointer]) .print-review__mark:focus-visible {
   color: var(--on-ink, var(--bg));
 }
 
-/* What the check says, and the one toggle that compares, on one action line. */
+/* What the check says, and what acts on every area at once (compare, blur all or none), on one action line. */
 .print-review__status {
   display: flex;
   flex-wrap: wrap;

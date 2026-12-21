@@ -281,6 +281,7 @@ test("notification prefs: every category with its default, one switched per call
     ["waiting", true],
     ["replies", true],
     ["mentions", true],
+    ["whatsapp", true],
     ["threads", false],
     ["tasks", false],
     ["routines", true],

@@ -5194,6 +5194,8 @@
     "copy": "Utiliser la copie floutée",
     "compare": "Voir l’original",
     "preview": "Voir le flou",
+    "all": "Tout sélectionner",
+    "none": "Tout désélectionner",
     "name": "Nom",
     "avatar": "Photo de profil",
     "contact": "Coordonnées ou pièce d’identité",
@@ -29567,6 +29569,10 @@
       "mentions": {
         "title": "Mentions et messages directs",
         "help": "Quand quelqu'un vous appelle ou vous envoie un message"
+      },
+      "whatsapp": {
+        "title": "Messages WhatsApp",
+        "help": "Nouveaux messages sur vos numéros auxquels aucun agent n'a répondu. Dans les groupes, seulement quand on vous appelle"
       },
       "threads": {
         "title": "Fils que vous suivez",

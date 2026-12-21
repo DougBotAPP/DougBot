@@ -8900,6 +8900,11 @@ export type NotificationKind =
    * conversation; `source.accountId`, `source.chatId`, its name in `source.label`. Opens the conversation.
    */
   | "whatsapp_needs_person"
+  /**
+   * docs/adr/doug-0001-whatsapp-numbers.md (addendum 2026-12-21): someone wrote to one of the person's numbers and no
+   * agent answers there. Never in the inbox nor in its count (`onlyRings`): it rings, and WhatsApp keeps the unread.
+   */
+  | "whatsapp_message"
   /** ADR 0059 §8: someone else took control of the person's agent's desktop. Once a day per agent; `source.agentId`. */
   | "desktop_taken"
   /**
@@ -9087,9 +9092,9 @@ export interface NotificationSource {
   routineId?: string;
   /** `skill_update`: the skill. */
   skillId?: string;
-  /** `plan_lent`: the plan's account; `whatsapp_needs_person`: the WhatsApp number. */
+  /** `plan_lent`: the plan's account; `whatsapp_needs_person` and `whatsapp_message`: the WhatsApp number. */
   accountId?: string;
-  /** `whatsapp_needs_person`: the number's conversation. */
+  /** `whatsapp_needs_person` and `whatsapp_message`: the number's conversation. */
   chatId?: string;
   /** `machine_connected`: the computer. */
   machineId?: string;
@@ -9223,6 +9228,8 @@ export interface NotificationLatest {
   text?: string;
   /** The latest message was a GIF or a sticker (ADR 0091): with no `text`, the card names what it was. */
   media?: MediaKind;
+  /** `whatsapp_message` in a group: who wrote it (the group is `title`). */
+  sender?: string;
   /** A body the server wrote: `text` in the reader's language by `latestText`. */
   meta?: PreviewMeta;
   /** Issue title, the approval's action title, the topic's question. */
@@ -9813,6 +9820,7 @@ export type NoticeCategory =
   | "waiting"
   | "replies"
   | "mentions"
+  | "whatsapp"
   | "threads"
   | "tasks"
   | "routines"

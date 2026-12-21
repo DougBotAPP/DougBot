@@ -35,6 +35,7 @@ import {
   allItems,
   matchesFilter,
   type NotificationPages,
+  onlyRings,
   type ReplyTarget,
   removeFromPages,
   snoozeTimes,
@@ -6017,8 +6018,10 @@ export function applyNotificationEvent(qc: QC, orgId: string, event: Notificatio
   // under way serves the whole burst.
   if (event.type === "notification.removed" || (event.type === "notification.upserted" && event.notification.waiting))
     void qc.invalidateQueries({ queryKey: keys.waiting(orgId) }, { cancelRefetch: false });
-  if (event.type === "notification.upserted") cacheNotification(qc, orgId, event.notification);
-  else if (event.type === "notification.removed") {
+  if (event.type === "notification.upserted") {
+    // A WhatsApp message only rings (docs/adr/doug-0001-whatsapp-numbers.md): the server never lists nor counts it.
+    if (!onlyRings(event.notification.kind)) cacheNotification(qc, orgId, event.notification);
+  } else if (event.type === "notification.removed") {
     dropNotification(qc, orgId, event.id, true);
     // Marked done on another device: "Concluídas" gains it (one auto-resolved changes nothing there).
     void qc.invalidateQueries({ queryKey: keys.notificationList(orgId, "done") }, { cancelRefetch: false });
