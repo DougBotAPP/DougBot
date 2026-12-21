@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { asc, countQueries, type Executor, eq, schema } from "@dougbot/db";
+import { asc, countQueries, type Executor, eq, schema, sql } from "@dougbot/db";
 import { addRunStep } from "../src/runs";
 import { type Fixture, setup } from "./fixtures";
 
@@ -118,12 +118,57 @@ test("an invalid tool result cannot prevent a sibling's valid step from committi
   const { run, read } = await trail([]);
   const invalid: Record<string, unknown> = {};
   invalid.self = invalid;
-  const [first, second, third] = await Promise.allSettled(
+  const results = await Promise.allSettled(
     [{ content: "a" }, invalid, { content: "b" }].map((data) => addRunStep(f.db, run, "tool_result", data)),
   );
-  expect([first.status, second.status, third.status]).toEqual(["fulfilled", "rejected", "fulfilled"]);
+  expect(results.map((result) => result.status)).toEqual(["fulfilled", "rejected", "fulfilled"]);
   expect(await read()).toEqual([
     { seq: 1, data: { content: "a" } },
     { seq: 2, data: { content: "b" } },
   ]);
+});
+
+test("f9b9ef2d24: grouped jsonb keeps nested data, emoji and literal escapes while removing invalid text", async () => {
+  const { run, read } = await trail([2]);
+  const values = ["one", "é", "🚀", "\\u0000", "İ", "a'b"];
+  await Promise.all(
+    values.map((value) =>
+      addRunStep(f.db, run, "tool_result", { nested: [{ "k\0": `${value}\ud800\0` }, 0, true, null] }),
+    ),
+  );
+  expect((await read()).slice(1)).toEqual(
+    values.map((k, i) => ({ seq: i + 3, data: { nested: [{ k }, 0, true, null] } })),
+  );
+});
+
+test("771c2b06db: a unique violation on the second row retries the whole group exactly once", async () => {
+  const { run, read } = await trail([]);
+  // The sequence advances even when PostgreSQL rolls back the insert.
+  await f.db.execute(sql`create sequence step_attempts`);
+  await f.db.execute(sql`create function race_step() returns trigger language plpgsql as $$
+    begin
+      if nextval('step_attempts') = 1 then
+        new.seq := 1;
+      end if;
+      return new;
+    end $$`);
+  await f.db.execute(sql`create trigger race_step before insert on agent_run_steps
+    for each row when (new.seq = 2) execute function race_step()`);
+  const data = ["a", "b", "c"].map((content) => ({ content }));
+  const { queries } = await countQueries(() => Promise.all(data.map((d) => addRunStep(f.db, run, "tool_result", d))));
+  expect(queries).toBe(2);
+  expect(await read()).toEqual(data.map((d, i) => ({ seq: i + 1, data: d })));
+});
+
+test("771c2b06db: unrelated unique violations are never retried as sequence collisions", async () => {
+  const { run, read } = await trail([]);
+  await f.db.execute(sql`create unique index same_content on agent_run_steps ((data->>'content'))`);
+  const { queries } = await countQueries(async () => {
+    const attempts = await Promise.allSettled(
+      [1, 2].map(() => addRunStep(f.db, run, "tool_result", { content: "same" })),
+    );
+    expect(attempts.map((r) => r.status)).toEqual(["rejected", "rejected"]);
+  });
+  expect(queries).toBe(1);
+  expect(await read()).toEqual([]);
 });

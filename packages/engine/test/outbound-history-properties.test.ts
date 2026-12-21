@@ -57,8 +57,8 @@ test("d069d71154: credentials and excessive lengths still require an address sup
     [`?key=AKIA${"Z".repeat(16)}`, "outbound.credential"],
     ["p".repeat(201), "outbound.long"],
     [`?q=${" ".repeat(513)}end`, "outbound.long"],
-  ]) {
-    const url = base + encodeURI(String(part));
+  ] as const) {
+    const url = base + encodeURI(part);
     expect((await checkOutboundUrl(ctx, url))?.code).toBe(code);
     await f.db.insert(schema.messages).values({
       orgId: ctx.orgId,
