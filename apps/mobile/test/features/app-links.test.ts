@@ -1,14 +1,13 @@
 import { describe, expect, test } from "bun:test";
 import { APP_PAGES, appPagePath } from "@dougbot/client/lib/app-pages";
-import { APP_LINK_PATHS, APP_LINK_WEB_QUERIES } from "../../../server/src/app-links";
-import { APP_LINK_PATTERNS } from "../../app.config";
+import { APP_LINK_PATHS, APP_LINK_WEB_QUERIES, appleAppSiteAssociation } from "../../../server/src/app-links";
+import appConfig from "../../app.config";
 import {
   appLinkFromUrl,
   linkWorkspace,
   ownLinkHref,
   resolveLink,
   SETTINGS_SCREENS,
-  WEB_ONLY_QUERIES,
 } from "../../src/features/links/app-links";
 import { rememberLink, takeLink } from "../../src/features/links/pending";
 
@@ -121,10 +120,7 @@ describe("web addresses → the app's screens", () => {
     expect(to("/settings/computers/k1")).toBe("/settings/devices/k1");
     expect(to("/settings/devices")).toBe("/settings/devices");
     expect(to("/settings/devices/k1")).toBe("/settings/devices/k1");
-    // The web's QR code opens this phone's guide for the computer it plugs into.
-    expect(to("/settings/devices/android-setup?machine=k1")).toBe("/settings/devices/android-setup?machine=k1");
     expect(to("/settings/devices/iphone-setup")).toBe("/settings/devices/iphone-setup");
-    expect(to("/settings/devices/iphone-setup?computer=k1")).toBe("/settings/devices/iphone-setup?machine=k1");
     expect(to("/settings/account")).toBe("/me/account");
     expect(to("/settings/account?account=delete")).toBe("/account-delete");
     expect(to("/settings/account?account=password")).toBe("/me/password");
@@ -141,7 +137,20 @@ describe("web addresses → the app's screens", () => {
     expect(to("/wallet")).toBe("/wallet");
   });
 
-  test("an Abrir card opens the app's own screen wherever the app has the page, the website only for billing", () => {
+  test("504e7ea49a: both QR parameter names carry the computer into either phone's setup guide", () => {
+    for (const section of ["devices", "computers"]) {
+      for (const guide of ["android-setup", "iphone-setup"]) {
+        for (const key of ["machine", "computer"]) {
+          expect(linkOf(`${W}/org/${O}/settings/${section}/${guide}?${key}=k1`)).toEqual({
+            org: O,
+            to: `/settings/devices/${guide}?machine=k1`,
+          });
+        }
+      }
+    }
+  });
+
+  test("c0be95d5ff: every Abrir page with a phone screen has a published path, billing stays on the web", () => {
     const ids = { agentId: "a1", channelId: "c1" };
     expect(
       Object.entries(APP_PAGES)
@@ -151,6 +160,8 @@ describe("web addresses → the app's screens", () => {
     for (const [id, page] of Object.entries(APP_PAGES)) {
       const link = appLinkFromUrl(`${W}/org/${O}${appPagePath(page.web, ids)}`);
       expect([id, page.phone !== null]).toEqual([id, link !== null && "href" in link]);
+      const path = appPagePath(page.web, { agentId: "*", channelId: "*" })?.split("?")[0];
+      expect(APP_LINK_PATHS.includes(`/org/*${path}`)).toBe(page.phone !== null);
     }
   });
 
@@ -176,14 +187,6 @@ describe("web addresses → the app's screens", () => {
 
   test("pages the app lacks, and odd ids, open the website; the app's own links stay as they are", () => {
     expect(appLinkFromUrl(`${W}/org/${O}/settings/billing`)).toEqual({ web: `/org/${O}/settings/billing` });
-    // A sign-in's result or an action only the website runs stays the website's.
-    for (const path of [
-      "/settings/connectors?mail=connected&account=x",
-      "/settings/connectors?connected=github",
-      "/settings/apps?install=1",
-      "/settings/connectors?review=1",
-    ])
-      expect(appLinkFromUrl(`${W}/org/${O}${path}`)).toEqual({ web: `/org/${O}${path}` });
     expect(appLinkFromUrl(`${W}/org/${O}/kanban/..%2Fsettings`)).toEqual({ web: `/org/${O}/kanban/..%2Fsettings` });
     expect(appLinkFromUrl(`${W}/org/${O}/media/..%2Fsettings`)).toEqual({ web: `/org/${O}/media/..%2Fsettings` });
     expect(appLinkFromUrl(`${W}/org/${O}/c/..%2F..`)).toEqual({ web: `/org/${O}/c/..%2F..` });
@@ -192,8 +195,42 @@ describe("web addresses → the app's screens", () => {
     expect(appLinkFromUrl("/chat/c1")).toBeNull();
   });
 
-  test("every path the server and the Android build list opens a screen (no dead ends), and they are the same", () => {
-    expect(APP_LINK_PATTERNS).toEqual(APP_LINK_PATHS);
+  test("37d80be0bd: every web-only query keeps the whole settings URL in the browser, even with a native action", () => {
+    for (const [section, to] of Object.entries(SETTINGS_SCREENS)) {
+      const path = `/org/${O}/settings/${section}`;
+      expect(linkOf(`${W}${path}?source=mail`)).toEqual({ org: O, to });
+      for (const key of APP_LINK_WEB_QUERIES) {
+        for (const query of [`${key}=1`, `${key}=connected&account=email`, `delete=1&${key}=&request=r1`]) {
+          const web = `${path}?${query}`;
+          expect(appLinkFromUrl(W + web)).toEqual({ web });
+        }
+      }
+    }
+  });
+
+  test("2e922f3724: Android verifies every path iOS accepts, including proposals, on the same HTTPS host", () => {
+    const config = appConfig({
+      config: {},
+      projectRoot: import.meta.dir,
+      staticConfigPath: null,
+      packageJsonPath: null,
+    });
+    const host = new URL(config.extra?.apiUrl).host;
+    const apple = appleAppSiteAssociation({ APPLE_TEAM_ID: "ABCDE12345", APPLE_APP_BUNDLE_ID: undefined });
+    const paths = apple?.applinks.details[0]?.components.filter((c) => !("exclude" in c)).map((c) => c["/"]);
+    expect(paths).toContain("/org/*/proposals");
+    expect(config.ios?.associatedDomains).toEqual([`applinks:${host}`]);
+    expect(config.android?.intentFilters).toEqual([
+      {
+        action: "VIEW",
+        autoVerify: true,
+        category: ["BROWSABLE", "DEFAULT"],
+        data: paths?.map((path) => ({ scheme: "https", host, pathPattern: path.replaceAll("*", ".*") })),
+      },
+    ]);
+  });
+
+  test("every published path opens a screen (no dead ends)", () => {
     // A real address for each pattern (`*` as an id, or what the app reads there).
     const real: Record<string, string> = {
       "/org/*/dm/*": "/org/*/dm/agent/x1",
@@ -210,7 +247,6 @@ describe("web addresses → the app's screens", () => {
       Object.keys(SETTINGS_SCREENS),
     );
     expect(APP_LINK_PATHS.some((p) => /settings\/(\*|billing)/.test(p))).toBe(false);
-    expect(WEB_ONLY_QUERIES).toEqual(APP_LINK_WEB_QUERIES);
   });
 });
 
