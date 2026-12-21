@@ -2,6 +2,7 @@ import { and, type Executor, eq, notInArray, type SQL, schema, sql } from "@doug
 import { PROVIDERS, type ProviderCause, ProviderError, providerCause, withoutModelNames } from "@dougbot/providers";
 import { BRAIN_NAMES, type ComputerBrainKind, planName } from "./brains/types";
 import { caches, cachesEnabled, markOrgResource } from "./cache";
+import { isUniqueViolation } from "./errors";
 import { cutText, pgSafeJson } from "./format";
 import { GUARDRAIL_PAUSED_ERROR, type GuardrailPauseMatch } from "./guardrails";
 import { recordRunFinished } from "./operator-events";
@@ -746,31 +747,60 @@ export async function runAtWork(db: Executor, runId: string): Promise<boolean> {
   return step !== undefined;
 }
 
-/**
- * Append above the stored maximum even after a rollback or restart. Filling a hole would hide the new step
- * from readers that already passed it. The unique (run_id, seq) index settles races between writers.
- */
-export async function addRunStep(
-  db: Executor,
-  run: Pick<AgentRun, "id" | "orgId">,
-  kind: StepKind,
-  data: Record<string, unknown>,
-) {
+type StepRun = Pick<AgentRun, "id" | "orgId">;
+type Step = { kind: StepKind; data: Record<string, unknown> };
+type StepBatch = { steps: Step[]; done: Promise<void> };
+const pendingSteps = new WeakMap<Executor, Map<string, StepBatch>>();
+
+/** Concurrent tool calls in one run share one insert. Each still waits for its audit record before running. */
+export async function addRunStep(db: Executor, run: StepRun, kind: StepKind, data: Record<string, unknown>) {
   if (kind === "tool_result") markOrgResource(run.orgId, "toolResultSteps");
-  const safe = pgSafeJson(data);
+  const step = { kind, data: pgSafeJson(data) };
+  if ("rollback" in db || (kind !== "tool_call" && kind !== "tool_result")) return appendSteps(db, run, [step]);
+
+  let pending = pendingSteps.get(db);
+  if (!pending) {
+    pending = new Map();
+    pendingSteps.set(db, pending);
+  }
+  const key = `${run.orgId}:${run.id}`;
+  const batch = pending.get(key);
+  if (batch) {
+    batch.steps.push(step);
+    return batch.done;
+  }
+  const steps: Step[] = [step];
+  const done = Promise.resolve().then(() => {
+    pending.delete(key);
+    return appendSteps(db, run, steps);
+  });
+  pending.set(key, { steps, done });
+  return done;
+}
+
+/** Never fill a hole behind a reader's cursor. All offsets in a statement use the same snapshot of the maximum. */
+async function appendSteps(db: Executor, run: StepRun, steps: Step[]) {
+  const rows = steps.map((step, index) => ({
+    ...step,
+    orgId: run.orgId,
+    runId: run.id,
+    seq: sql`(select coalesce(max(${agentRunSteps.seq}), 0) + ${index + 1} from ${agentRunSteps} where ${agentRunSteps.runId} = ${run.id})`,
+  }));
   for (let i = 0; i < STEP_TRIES; i++) {
-    const added = await db
-      .insert(agentRunSteps)
-      .values({
-        orgId: run.orgId,
-        runId: run.id,
-        kind,
-        data: safe,
-        seq: sql`(select coalesce(max(${agentRunSteps.seq}), 0) + 1 from ${agentRunSteps} where ${agentRunSteps.runId} = ${run.id})`,
-      })
-      .onConflictDoNothing()
-      .returning({ seq: agentRunSteps.seq });
-    if (added.length) return;
+    const insert = db.insert(agentRunSteps).values(rows);
+    if (rows.length === 1) {
+      // A caller's open transaction must survive contention.
+      const added = await insert.onConflictDoNothing().returning({ seq: agentRunSteps.seq });
+      if (added.length) return;
+    } else {
+      // A conflict must roll back the entire group. Retrying just a prefix would reorder the calls.
+      try {
+        await insert;
+        return;
+      } catch (error) {
+        if (!isUniqueViolation(error)) throw error;
+      }
+    }
   }
   throw new Error(`No free step number on run ${run.id}`);
 }

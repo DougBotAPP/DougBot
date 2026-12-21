@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, expect, test } from "bun:test";
-import { asc, type Executor, eq, schema } from "@dougbot/db";
+import { asc, countQueries, type Executor, eq, schema } from "@dougbot/db";
 import { addRunStep } from "../src/runs";
 import { type Fixture, setup } from "./fixtures";
 
@@ -90,4 +90,40 @@ test("parallel writers preserve every result once, in consecutive slots above th
     expect(added.map((row) => row.seq)).toEqual(contents.map((_, i) => max + i + 1));
     expect(added.map((row) => row.data.content).sort()).toEqual(contents);
   }
+});
+
+test("f9b9ef2d24: each parallel tool group makes one statement per run and preserves call order", async () => {
+  for (const n of [1, 2, 6, 12]) {
+    const trails = await Promise.all([trail([]), trail([2, 8])]);
+    const { queries } = await countQueries(() =>
+      Promise.all(
+        Array.from({ length: n }, (_, i) =>
+          Promise.all(
+            trails.map(({ run }) => addRunStep(f.db, run, i % 2 ? "tool_result" : "tool_call", { i, runId: run.id })),
+          ),
+        ),
+      ),
+    );
+    expect(queries).toBe(trails.length);
+    for (const { run, read, history, max } of trails) {
+      expect(await read()).toEqual([
+        ...history,
+        ...Array.from({ length: n }, (_, i) => ({ seq: max + i + 1, data: { i, runId: run.id } })),
+      ]);
+    }
+  }
+});
+
+test("an invalid tool result cannot prevent a sibling's valid step from committing", async () => {
+  const { run, read } = await trail([]);
+  const invalid: Record<string, unknown> = {};
+  invalid.self = invalid;
+  const [first, second, third] = await Promise.allSettled(
+    [{ content: "a" }, invalid, { content: "b" }].map((data) => addRunStep(f.db, run, "tool_result", data)),
+  );
+  expect([first.status, second.status, third.status]).toEqual(["fulfilled", "rejected", "fulfilled"]);
+  expect(await read()).toEqual([
+    { seq: 1, data: { content: "a" } },
+    { seq: 2, data: { content: "b" } },
+  ]);
 });
