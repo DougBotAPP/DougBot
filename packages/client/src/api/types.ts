@@ -5418,6 +5418,8 @@ export interface IssueWork {
   /** The run's last tool calls, oldest first; a computer command's check says when it was refused or waits. */
   steps: { tool: string; detail?: string; at: string; outcome?: "refused" | "waiting" }[];
   reason?: "failed" | "canceled" | "budget";
+  /** Stalled, and a person cleared it ("Limpar"): only the task's own page still says it. */
+  cleared?: true;
 }
 
 /** A task on the team's agenda (owners and admins): open, assigned, due by the agenda's last day. */

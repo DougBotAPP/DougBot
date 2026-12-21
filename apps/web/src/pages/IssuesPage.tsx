@@ -10,6 +10,7 @@ import type {
 } from "@dougbot/client";
 import {
   keys,
+  useClearStalled,
   useIssue,
   useIssueColumns,
   useIssueProjectAction,
@@ -810,14 +811,36 @@ function useResumeStalled() {
 }
 
 /**
- * The stalled tasks as one quiet line: how many, whose (faces and names), "See stalled" for the list and "Continue
- * all". Once all are asked it says so until their agents start.
+ * Taking stalled tasks off the list ("Limpar"), for the whole workspace: they stay on the board where they are, and the
+ * toast's Desfazer brings them back. `mutateAsync`, as the line and its dialog leave the screen with their last task.
+ */
+function useClearing() {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const toast = useToast();
+  const clear = useClearStalled(org.id);
+  return (list: Issue[]) => {
+    const ids = list.map((i) => i.id);
+    if (ids.length === 0) return;
+    const undo = () => void clear.mutateAsync({ ids, cleared: false }).catch(() => {});
+    clear.mutateAsync({ ids, cleared: true }).then(
+      () => toast.show(t("issues.now.cleared", { count: ids.length }), "info", { label: t("issues.undo"), run: undo }),
+      // A refusal reaches the shared error toast.
+      () => {},
+    );
+  };
+}
+
+/**
+ * The stalled tasks as one quiet line: how many, whose (faces and names), "See stalled" for the list, "Continue all",
+ * and a × that clears them. Once all are asked it says so until their agents start.
  */
 function StalledLine({ issues, onOpen }: { issues: Issue[]; onOpen: (n: number) => void }) {
   const { t } = useTranslation();
   const actors = useActors();
   const [open, setOpen] = useState(false);
   const resume = useResumeStalled();
+  const clear = useClearing();
   const left = issues.filter((i) => !resume.isAsked(i));
   const groups = stalledByAgent(left.length ? left : issues, actors.name);
   const names = namesText(
@@ -859,6 +882,16 @@ function StalledLine({ issues, onOpen }: { issues: Issue[]; onOpen: (n: number) 
               {t("issues.now.continueAll")}
             </Button>
           </span>
+          <Button
+            size="sm"
+            variant="ghost"
+            iconOnly
+            icon="close"
+            className="issues-stalled__clear"
+            aria-label={t("issues.now.clearStalled")}
+            title={t("issues.now.clearStalled")}
+            onClick={() => clear(left)}
+          />
         </div>
       )}
       <StalledDialog
@@ -866,6 +899,7 @@ function StalledLine({ issues, onOpen }: { issues: Issue[]; onOpen: (n: number) 
         onOpenChange={setOpen}
         issues={issues}
         resume={resume}
+        onClear={clear}
         onOpen={(n) => {
           setOpen(false);
           onOpen(n);
@@ -875,18 +909,20 @@ function StalledLine({ issues, onOpen }: { issues: Issue[]; onOpen: (n: number) 
   );
 }
 
-/** Every stalled task by agent: what it did last and when it stopped, "Continue" on each and "Continue all". */
+/** Every stalled task by agent: what it did last and when it stopped, "Continue" and "Clear" on each and on all. */
 function StalledDialog({
   open,
   onOpenChange,
   issues,
   resume,
+  onClear,
   onOpen,
 }: {
   open: boolean;
   onOpenChange: (open: boolean) => void;
   issues: Issue[];
   resume: ReturnType<typeof useResumeStalled>;
+  onClear: (list: Issue[]) => void;
   onOpen: (n: number) => void;
 }) {
   const { t, i18n } = useTranslation();
@@ -935,15 +971,20 @@ function StalledDialog({
                     )}
                   </span>
                   {!asked && (
-                    <Button
-                      size="sm"
-                      variant="ghost"
-                      icon="play"
-                      loading={resume.isBusy(i)}
-                      onClick={() => resume.send([i])}
-                    >
-                      {t("issues.now.continue")}
-                    </Button>
+                    <span className="ac-acts">
+                      <Button
+                        size="sm"
+                        variant="ghost"
+                        icon="play"
+                        loading={resume.isBusy(i)}
+                        onClick={() => resume.send([i])}
+                      >
+                        {t("issues.now.continue")}
+                      </Button>
+                      <Button size="sm" variant="ghost" disabled={resume.isBusy(i)} onClick={() => onClear([i])}>
+                        {t("issues.now.clear")}
+                      </Button>
+                    </span>
                   )}
                 </div>
               );
@@ -953,15 +994,20 @@ function StalledDialog({
       </section>
       <DialogFooter bar>
         {left.length > 0 ? (
-          <Button
-            size="sm"
-            variant="primary"
-            icon="play"
-            loading={left.length > 0 && left.every(resume.isBusy)}
-            onClick={() => resume.send(left)}
-          >
-            {t("issues.now.continueAllCount", { count: left.length })}
-          </Button>
+          <>
+            <Button size="sm" disabled={left.some(resume.isBusy)} onClick={() => onClear(left)}>
+              {t("issues.now.clearAllCount", { count: left.length })}
+            </Button>
+            <Button
+              size="sm"
+              variant="primary"
+              icon="play"
+              loading={left.every(resume.isBusy)}
+              onClick={() => resume.send(left)}
+            >
+              {t("issues.now.continueAllCount", { count: left.length })}
+            </Button>
+          </>
         ) : (
           <Button size="sm" onClick={() => onOpenChange(false)}>
             {t("common.close")}

@@ -274,6 +274,43 @@ export function useIssueAction(orgId: string) {
 }
 
 /**
+ * "Limpar" on stalled tasks, and its Desfazer (`cleared: false`): they leave the stalled ones on the press, in every
+ * list and on the open task, and come back if the server refuses.
+ */
+export function useClearStalled(orgId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: ({ ids, cleared }: { ids: string[]; cleared: boolean }) => api.issues.clearStalled(orgId, ids, cleared),
+    onMutate: async ({ ids, cleared }) => {
+      const lists = issueListsOf(orgId);
+      const one = { queryKey: ["org", orgId, "issues", "one"] as const };
+      await Promise.all([qc.cancelQueries(lists), qc.cancelQueries(one)]);
+      const before = [...qc.getQueriesData<Issue[]>(lists), ...qc.getQueriesData<Issue>(one)];
+      const picked = new Set(ids);
+      const marked = (i: Issue): Issue => {
+        if (!picked.has(i.id) || i.work?.state !== "stalled") return i;
+        const { cleared: _was, ...work } = i.work;
+        return { ...i, work: cleared ? { ...work, cleared } : work };
+      };
+      qc.setQueriesData<Issue[]>(lists, (list) => list?.map(marked));
+      qc.setQueriesData<Issue>(one, (i) => i && marked(i));
+      return { before };
+    },
+    onError: (_e, _v, ctx) => {
+      for (const [key, data] of ctx?.before ?? []) qc.setQueryData(key, data);
+    },
+    onSuccess: (changed) => {
+      for (const issue of changed) {
+        writeIssueIntoLists(qc, orgId, issue);
+        writeIssueToOne(qc, orgId, issue);
+      }
+    },
+    onSettled: () => refreshBoardReads(qc, orgId, true),
+  });
+}
+
+/**
  * A task with a patch's plain fields written in (a string, a number, a flag, or cleared), only those the task already
  * has in that shape: what changes the shape (assignees as ids, labels) waits for the server's answer. Files taken off
  * (`removeFiles`) leave its `artifacts` too.

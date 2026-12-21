@@ -1,6 +1,8 @@
 import {
   askAgentToImplement,
+  CLEAR_STALLED_MAX,
   canViewCost,
+  clearStalled,
   commentIssue,
   consultationsForIssue,
   createIssue,
@@ -170,6 +172,10 @@ const Issue = z
           }),
         ),
         reason: z.enum(["failed", "canceled", "budget"]).optional(),
+        cleared: z
+          .literal(true)
+          .optional()
+          .openapi({ description: "Stalled, and a person cleared it from the stalled tasks." }),
       })
       .nullable()
       .openapi({
@@ -449,6 +455,28 @@ export function issueRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, issueId } = c.req.valid("param");
       return c.json(await updateIssue(issues, person(c.get("user").id), orgId, issueId, c.req.valid("json")), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/issues/clear-stalled",
+      tags,
+      security,
+      summary: "Clear stalled tasks from the list above the board (Limpar), or bring them back",
+      description:
+        "For the whole workspace. The tasks stay in their column, with whoever has them; one that stops again shows again. Tasks the person can't see are skipped. Answers the ones changed.",
+      request: {
+        params: OrgParams,
+        body: body(z.object({ issueIds: z.array(z.uuid()).min(1).max(CLEAR_STALLED_MAX), cleared: z.boolean() })),
+      },
+      responses: { 200: json(z.object({ issues: z.array(Issue) })), ...errors },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const { issueIds, cleared } = c.req.valid("json");
+      return c.json({ issues: await clearStalled(issues, c.get("user").id, orgId, issueIds, cleared) }, 200);
     },
   );
 

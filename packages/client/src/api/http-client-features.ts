@@ -2583,6 +2583,9 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         }),
       askAgent: (orgId, id, agentId) =>
         request<Issue>(`${org(orgId)}/issues/${enc(id)}/ask-agent`, { json: { agentId } }),
+      clearStalled: async (orgId, issueIds, cleared) =>
+        (await request<{ issues: Issue[] }>(`${org(orgId)}/issues/clear-stalled`, { json: { issueIds, cleared } }))
+          .issues,
       conversation: (orgId, id) =>
         request<IssueConversationRef>(`${org(orgId)}/issues/${enc(id)}/conversation`, { method: "POST" }),
       fromMessage: (orgId, messageId) =>

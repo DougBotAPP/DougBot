@@ -183,6 +183,8 @@ export interface IssueWork {
   steps: { tool: string; detail?: string; at: string; outcome?: "refused" | "waiting" }[];
   /** Stalled: how the last run ended, when it did not finish on its own. */
   reason?: "failed" | "canceled" | "budget";
+  /** Stalled, and a person cleared it (`clearStalled`): it isn't said on the board, only on the task's own page. */
+  cleared?: true;
 }
 
 /** One issue with its sub-issues. */
@@ -641,13 +643,17 @@ async function workOf(
             ? ("budget" as const)
             : ("failed" as const)
           : undefined;
+    const stoppedAt = mine ? (mine.finishedAt ?? mine.updatedAt) : null;
+    // With no run to date the stop, an edit of the task would read as a new one: cleared, it stays cleared.
+    const cleared = r.stallClearedAt !== null && (!stoppedAt || r.stallClearedAt >= stoppedAt);
     out.set(r.id, {
       agentId,
       runId: mine?.id ?? null,
       state: "stalled",
-      since: (mine ? (mine.finishedAt ?? mine.updatedAt) : r.updatedAt).toISOString(),
+      since: (stoppedAt ?? r.updatedAt).toISOString(),
       steps: runSteps,
       ...(reason ? { reason } : {}),
+      ...(cleared ? { cleared } : {}),
     });
   }
   return out;
@@ -952,6 +958,39 @@ export async function rankIssue(deps: IssueDeps, orgId: string, issueId: string,
     .where(and(eq(issues.orgId, orgId), eq(issues.id, issueId)))
     .returning();
   if (row && deps.pubsub) await announce(deps, orgId, await one(deps.db, row), "issue.updated");
+}
+
+/** How many tasks one "Limpar" takes: as many as the board reads. */
+export const CLEAR_STALLED_MAX = 500;
+
+/**
+ * "Limpar" on stalled tasks: the ones among `issueIds` this person sees leave the stalled list for the whole
+ * workspace, in their column and with whoever has them; `cleared: false` (Desfazer) brings them back. It's no change
+ * to the task: no activity, no notice, and `updatedAt` stays.
+ */
+export async function clearStalled(
+  deps: IssueDeps,
+  userId: string,
+  orgId: string,
+  issueIds: string[],
+  cleared: boolean,
+): Promise<IssueView[]> {
+  const { db } = deps;
+  await requireOrgMember(db, { type: "person", userId }, orgId);
+  if (issueIds.length === 0) return [];
+  const rows = await db
+    .update(issues)
+    .set({ stallClearedAt: cleared ? new Date() : null })
+    .where(
+      and(
+        eq(issues.orgId, orgId),
+        inArray(issues.id, issueIds.slice(0, CLEAR_STALLED_MAX)),
+        taskSeenSql("issues", sql`${userId}::text`),
+      ),
+    )
+    .returning();
+  for (const issue of deps.pubsub ? await views(db, rows) : []) await announce(deps, orgId, issue, "issue.updated");
+  return views(db, rows, userId);
 }
 
 /** Creates an issue with the next number of the org. */
@@ -1464,6 +1503,8 @@ export async function updateIssue(
       }
     }
   }
+  // Put in progress again after it was cleared from the stalled tasks: it may be said stalled again.
+  if (set.status) set.stallClearedAt = null;
   // Each assignee's queue (ADR doug-0022): someone new gets it at the end of theirs (`setAssignees`), and a closed
   // task opened again arrives again at the end of every assignee's.
   const reopened = !!set.status && OPEN_FOR_WORK.has(set.status) && !OPEN_FOR_WORK.has(current.status);
