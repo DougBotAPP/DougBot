@@ -1355,7 +1355,7 @@
         "developer": "Sviluppatore",
         "governance": "Controllo"
       },
-      "devOnLead": "Modalità dev attiva: le impostazioni tecniche sono in Sviluppatore, con lo stesso aspetto.",
+      "devOnLead": "Modalità tecnica attiva: le impostazioni tecniche sono in Sviluppatore, con lo stesso aspetto.",
       "company": "Azienda",
       "companySub": "{{name}} · logo, nome e fuso orario",
       "about": "Informazioni sull'azienda",
@@ -1396,9 +1396,9 @@
       "notificationsSub": "Decisioni e richieste dei clienti",
       "notificationsOn": "Attive",
       "notificationsOff": "Disattivate",
-      "simpleMode": "Modalità semplice",
+      "simpleMode": "Interfaccia semplice",
       "simpleModeHelp": "Riduce gli effetti visivi e comprime i dettagli dei report delle routine.",
-      "devMode": "Modalità dev",
+      "devMode": "Modalità tecnica",
       "devModeOff": "Mostra le impostazioni tecniche: connettori MCP, chiavi, webhook, computer, log",
       "devModeOn": "Le impostazioni tecniche sono visibili per te."
     },

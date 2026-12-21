@@ -1314,7 +1314,7 @@
         "developer": "Geliştirici",
         "governance": "Yönetişim"
       },
-      "devOnLead": "Geliştirici modu açık: teknik ayarlar aynı görünümle Geliştirici bölümünde.",
+      "devOnLead": "Teknik mod açık: teknik ayarlar aynı görünümle Geliştirici bölümünde.",
       "company": "Şirket",
       "companySub": "{{name}} · logo, ad ve saat dilimi",
       "about": "Şirket hakkında",
@@ -1355,9 +1355,9 @@
       "notificationsSub": "Kararlar ve müşteri istekleri",
       "notificationsOn": "Açık",
       "notificationsOff": "Kapalı",
-      "simpleMode": "Sade mod",
+      "simpleMode": "Sade arayüz",
       "simpleModeHelp": "Görsel efektleri azaltır ve rutin raporlarının ayrıntılarını daraltır.",
-      "devMode": "Geliştirici modu",
+      "devMode": "Teknik mod",
       "devModeOff": "Teknik ayarları gösterir: MCP bağlayıcıları, anahtarlar, webhook'lar, bilgisayarlar, günlükler",
       "devModeOn": "Teknik ayarları görebilirsiniz."
     },

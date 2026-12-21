@@ -68,7 +68,7 @@ describe("a personal workspace's settings list", () => {
     const org = state.me?.organizations[0];
     if (org) org.chatPrefs = {};
     await go(state);
-    const toggle = screen().getByRole("switch", { name: "Modo simples" });
+    const toggle = screen().getByRole("switch", { name: "Interface simples" });
     expect(document.querySelector(".settings__body [role=switch]")).toBe(toggle);
     await click(toggle);
     expect(org?.chatPrefs).toEqual({ simpleMode: true });
@@ -82,7 +82,7 @@ describe("a personal workspace's settings list", () => {
       org.role = "member";
     }
     await go(state);
-    const toggle = screen().getByRole("switch", { name: "Modo simples" });
+    const toggle = screen().getByRole("switch", { name: "Interface simples" });
     expect(document.querySelector(".settings__body [role=switch]")).toBe(toggle);
     expect(toggle.getAttribute("aria-checked")).toBe("true");
   });

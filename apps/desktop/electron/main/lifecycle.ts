@@ -3,10 +3,11 @@
  * server here drains, at most 25 s, side by side), then the app exits or opens anew. When quitting (not reopening) on
  * macOS with the background service on, the paired homes are handed to LaunchAgents so this Mac stays available.
  */
+import { api } from "./api";
 import { hooks } from "./hooks";
 import { shutdown as shutdownServer } from "./local-server";
 import { runners } from "./runners";
-import { setStopChildrenBeforeUpdate } from "./updater";
+import { setReopenAfterFailedUpdate, setStopChildrenBeforeUpdate } from "./updater";
 
 /** Set by a person's Reopen: the reopened app keeps the arguments it started with, `--autostart` too, and opens its windows all the same. */
 export const REOPENED_VAR = "DOUGBOT_DESKTOP_REOPENED";
@@ -31,6 +32,15 @@ export const updateStopper = (stop: (handoffBackground: boolean) => Promise<void
 
 setStopChildrenBeforeUpdate(updateStopper(stopChildren));
 
+/** An install that never took the app down: its children are gone already, so it only opens again, as it was. */
+export function reopenAsWas(app: AppExit): void {
+  process.env[REOPENED_VAR] = "1";
+  app.relaunch({ args: process.argv.slice(1) });
+  app.exit(0);
+}
+
+setReopenAfterFailedUpdate(() => reopenAsWas(api().app));
+
 let leaving = false;
 
 /** What `leave` needs of Electron. */
@@ -45,10 +55,7 @@ export async function leave(app: AppExit, again: boolean): Promise<void> {
   leaving = true;
   hooks.prepareToLeave();
   await stopChildren(!again);
-  if (again) {
-    process.env[REOPENED_VAR] = "1";
-    app.relaunch({ args: process.argv.slice(1) });
-  }
+  if (again) return reopenAsWas(app);
   app.exit(0);
 }
 

@@ -430,7 +430,8 @@ export { AgentSearching } from "./components/SearchPixels";
 export { SearchSelect, type SearchSelectLabels, type SearchSelectProps } from "./components/SearchSelect";
 export { SectorMark } from "./components/SectorMark";
 export { Segmented, type SegmentedOption, SplitButton } from "./components/Segmented";
-export { ChosenValue, Select, type SelectOption, type SelectProps } from "./components/Select";
+export { ChosenValue, SEARCH_FROM, Select, type SelectOption, type SelectProps } from "./components/Select";
+export { SelectSearchContext, type SelectSearchWords } from "./components/SelectSearchContext";
 export { SettingNote, SettingRow, SettingsMore, SettingsSection } from "./components/Settings";
 export { SettingsPath } from "./components/SettingsPath";
 export {

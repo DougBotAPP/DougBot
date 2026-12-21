@@ -1277,7 +1277,7 @@
         "developer": "开发者",
         "governance": "治理"
       },
-      "devOnLead": "开发模式已开启：技术设置位于“开发者”中，外观相同。",
+      "devOnLead": "技术模式已开启：技术设置位于“开发者”中，外观相同。",
       "company": "公司",
       "companySub": "{{name}} · 标志、名称和时区",
       "about": "关于公司",
@@ -1318,9 +1318,9 @@
       "notificationsSub": "决定和客户请求",
       "notificationsOn": "已开启",
       "notificationsOff": "已关闭",
-      "simpleMode": "简洁模式",
+      "simpleMode": "简洁界面",
       "simpleModeHelp": "减少视觉效果并折叠例行任务报告的详细信息。",
-      "devMode": "开发模式",
+      "devMode": "技术模式",
       "devModeOff": "显示技术设置：MCP 连接器、密钥、Webhook、计算机、日志",
       "devModeOn": "你可以查看技术设置。"
     },

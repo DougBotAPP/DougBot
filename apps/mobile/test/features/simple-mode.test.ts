@@ -104,7 +104,7 @@ describe("Modo Dev (doug-0045's choice, renamed and moved to Geral)", () => {
 
   test("its words: Modo Dev, what it shows, and that it is the person's own", async () => {
     const t = await translator("pt-BR");
-    expect(t("mobile.vidro.sheet.devMode")).toBe("Modo Dev");
+    expect(t("mobile.vidro.sheet.devMode")).toBe("Modo técnico");
     expect(t("mobile.vidro.sheet.devModeOn")).toBe("Os ajustes técnicos estão visíveis para você.");
   });
 });

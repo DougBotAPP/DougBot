@@ -1355,7 +1355,7 @@
         "developer": "Développeur",
         "governance": "Gouvernance"
       },
-      "devOnLead": "Mode dév activé : les réglages techniques sont dans Développeur, avec le même aspect.",
+      "devOnLead": "Mode technique activé : les réglages techniques sont dans Développeur, avec le même aspect.",
       "company": "Entreprise",
       "companySub": "{{name}} · logo, nom et fuseau horaire",
       "about": "À propos de l'entreprise",
@@ -1396,9 +1396,9 @@
       "notificationsSub": "Décisions et demandes des clients",
       "notificationsOn": "Activées",
       "notificationsOff": "Désactivées",
-      "simpleMode": "Mode simple",
+      "simpleMode": "Interface simple",
       "simpleModeHelp": "Réduit les effets visuels et replie les détails des rapports de routine.",
-      "devMode": "Mode dév",
+      "devMode": "Mode technique",
       "devModeOff": "Affiche les réglages techniques : connecteurs MCP, clés, webhooks, ordinateurs, journaux",
       "devModeOn": "Les paramètres techniques sont visibles pour vous."
     },
