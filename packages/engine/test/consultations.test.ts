@@ -115,6 +115,28 @@ const consultReply = (infraSays: (req: ModelRequest) => ReturnType<typeof answer
 const answer = (text: string) => ({ chunks: [text] });
 
 describe("ask_agent", () => {
+  test("optional advice has one slot per run and includes the requested contribution", async () => {
+    f = await setup({
+      askAgent: true,
+      reply: (req) => {
+        if (inAgentDm(req)) return answer("Use the staging script.");
+        if (lastText(req).includes("tool_result") || lastText(req).includes("your question")) return answer("Thanks.");
+        return {
+          chunks: [],
+          toolUses: ["staging", "preview"].map((env) => ({
+            name: "ask_agent",
+            input: { agent: "@infra", question: "Check " + env, optional_contribution: "Verify the release log" },
+          })),
+        };
+      },
+    });
+    await addInfra();
+    await post("@dev deploy");
+    await drainOutbox(f.db, f.handlers);
+    const rows = await consultations();
+    expect(rows).toHaveLength(1);
+    expect(rows[0]?.question).toContain("Verify the release log");
+  });
   test("an agent asks another in their private DM, carries on, and relays the answer when it comes", async () => {
     f = await setup({ askAgent: true, reply: consultReply(() => answer("Staging deploys with deploy.sh")) });
     const infra = await addInfra();
