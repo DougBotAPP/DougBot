@@ -1,6 +1,6 @@
 import { createHash } from "node:crypto";
 import type { ErrorReporter, KeyWrapper, PlatformCredentials, PubSub, SearchKind } from "@dougbot/adapters";
-import { and, type Database, desc, type Executor, eq, gte, isNull, lt, rowsOf, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, type Executor, eq, isNull, lt, rowsOf, schema, sql } from "@dougbot/db";
 import {
   costNanoUsd,
   customModelOf,
@@ -54,7 +54,14 @@ import { maySql, type RolePermission } from "./permissions";
 import { addPersonSpend, assertPersonUnderLimit, personSpendAdded } from "./person-usage";
 import { assertCanWork, standingRefusal } from "./standing";
 import { maskValues, redactCredentials } from "./tool-detail";
-import { agentModelUsage, budgetPercent, monthStartUtc, withEffectiveBudget } from "./usage";
+import {
+  agentBudgetState,
+  agentModelUsage,
+  budgetPercent,
+  monthStartUtc,
+  periodOf,
+  withEffectiveBudget,
+} from "./usage";
 import { holdUsageCap, releasingHolds } from "./usage-cap-holds";
 import { assertUsageCapAllowed, recordUsageCapActivity, type UsageCapLog } from "./usage-caps";
 
@@ -300,8 +307,6 @@ export type KeyCheck =
   | { state: "ok"; record(credentialId: string): Promise<void> }
   | { state: "unchecked" }
   | { state: "refused"; refusal: KeyRefusal; said: string };
-
-const periodOf = (now: Date) => monthStartUtc(now).toISOString().slice(0, 10);
 
 /**
  * What a call said of a workspace's saved key (ADR 0007, addendum 2026-11-23): a 401 marks it refused, so its agents
@@ -773,7 +778,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
     );
     if (Number(fast[0]?.ok ?? 0) > 0) return { reservation: { id, agentId: agent.id, periodStart: period }, maxTokens };
     // Slow path (first call of the month, expired reservations, or the cap must shrink): locked transaction.
-    return db.transaction(async (tx) => {
+    const result = await db.transaction(async (tx) => {
       await tx
         .insert(agentBudgetPeriods)
         .values({
@@ -805,24 +810,31 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         .where(and(eq(agentBudgetPeriods.agentId, agent.id), eq(agentBudgetPeriods.periodStart, period)))
         .for("update");
       if (!row) throw new Error("budget period row missing");
-      const reserved = row.reservedNanoUsd - expired.reduce((n, e) => n + e.amount, 0);
+      const reserved = Math.max(0, row.reservedNanoUsd - expired.reduce((n, e) => n + e.amount, 0));
 
       let cap = maxTokens;
       if (agent.monthlyBudgetNanoUsd !== null) {
         const left = agent.monthlyBudgetNanoUsd - row.spentNanoUsd - reserved;
         cap = Math.min(maxTokens, outputTokensWithin(model, promptTokens, left, longCache));
         if (left <= 0 || cap < Math.min(MIN_OUTPUT_TOKENS, maxTokens)) {
-          if (expired.length > 0)
-            await tx
-              .update(agentBudgetPeriods)
-              .set({ reservedNanoUsd: Math.max(0, reserved) })
-              .where(and(eq(agentBudgetPeriods.agentId, agent.id), eq(agentBudgetPeriods.periodStart, period)));
           const room = agent.monthlyBudgetNanoUsd - row.spentNanoUsd;
           const byReservations =
             reserved > 0 &&
             room > 0 &&
             outputTokensWithin(model, promptTokens, room, longCache) >= Math.min(MIN_OUTPUT_TOKENS, maxTokens);
-          throw new BudgetExceededError(agent.id, row.spentNanoUsd, agent.monthlyBudgetNanoUsd, byReservations);
+          const refusal = new BudgetExceededError(
+            agent.id,
+            row.spentNanoUsd,
+            agent.monthlyBudgetNanoUsd,
+            byReservations,
+          );
+          if (!expired.length) throw refusal;
+          // Commit expiry and its counter together before reporting the refusal.
+          await tx
+            .update(agentBudgetPeriods)
+            .set({ reservedNanoUsd: reserved, updatedAt: at })
+            .where(and(eq(agentBudgetPeriods.agentId, agent.id), eq(agentBudgetPeriods.periodStart, period)));
+          return refusal;
         }
       }
       const amount = maxCostNanoUsd(model, promptTokens, cap, longCache);
@@ -838,11 +850,13 @@ export function createModelGateway(deps: ModelGatewayDeps) {
         .returning();
       await tx
         .update(agentBudgetPeriods)
-        .set({ reservedNanoUsd: Math.max(0, reserved) + amount, updatedAt: at })
+        .set({ reservedNanoUsd: reserved + amount, updatedAt: at })
         .where(and(eq(agentBudgetPeriods.agentId, agent.id), eq(agentBudgetPeriods.periodStart, period)));
       if (!reservation) throw new Error("reservation insert returned nothing");
       return { reservation, maxTokens: cap };
     });
+    if (result instanceof BudgetExceededError) throw result;
+    return result;
   }
 
   /** Releases a reservation and adds `actual` to the spent counter, in the caller's transaction. */
@@ -1611,20 +1625,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
 
 export type ModelGateway = ReturnType<typeof createModelGateway>;
 
-/** Reserved and spent amounts of an agent this month (from the gateway's counter). */
-export async function agentBudgetState(db: Database, orgId: string, agentId: string, at = new Date()) {
-  const [row] = await db
-    .select()
-    .from(agentBudgetPeriods)
-    .where(
-      and(
-        eq(agentBudgetPeriods.orgId, orgId),
-        eq(agentBudgetPeriods.agentId, agentId),
-        gte(agentBudgetPeriods.periodStart, periodOf(at)),
-      ),
-    );
-  return { spentNanoUsd: row?.spentNanoUsd ?? 0, reservedNanoUsd: row?.reservedNanoUsd ?? 0 };
-}
+export { agentBudgetState } from "./usage";
 
 /**
  * Budget hook that tells the agent's owner over the WebSocket
