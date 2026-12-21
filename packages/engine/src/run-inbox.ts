@@ -105,18 +105,16 @@ export async function queueOnRun(
   messageId: string,
   options: { after?: boolean } = {},
 ): Promise<boolean> {
+  // Redelivery may see a different busy mode, or arrive after queueAfterRun moved this item.
+  // Keep the first placement across both queues. The row update serializes competing deliveries.
+  const key = options.after ? "afterMessageIds" : "pendingMessageIds";
+  const dest = agentRuns[key];
   const queued = await tx
     .update(agentRuns)
     .set({
-      ...(options.after
-        ? {
-            afterMessageIds: sql`case when ${messageId}::uuid = any(${agentRuns.afterMessageIds})
-              then ${agentRuns.afterMessageIds} else array_append(${agentRuns.afterMessageIds}, ${messageId}::uuid) end`,
-          }
-        : {
-            pendingMessageIds: sql`case when ${messageId}::uuid = any(${agentRuns.pendingMessageIds})
-              then ${agentRuns.pendingMessageIds} else array_append(${agentRuns.pendingMessageIds}, ${messageId}::uuid) end`,
-          }),
+      [key]: sql`case when ${messageId}::uuid = any(${agentRuns.pendingMessageIds})
+        or ${messageId}::uuid = any(${agentRuns.afterMessageIds})
+        then ${dest} else array_append(${dest}, ${messageId}::uuid) end`,
       updatedAt: new Date(),
     })
     .where(
@@ -141,7 +139,8 @@ export async function queueAfterRun(db: Executor, runId: string, messageId: stri
     .update(agentRuns)
     .set({
       pendingMessageIds: sql`array_remove(${agentRuns.pendingMessageIds}, ${messageId}::uuid)`,
-      afterMessageIds: sql`array_append(${agentRuns.afterMessageIds}, ${messageId}::uuid)`,
+      afterMessageIds: sql`case when ${messageId}::uuid = any(${agentRuns.afterMessageIds}) then ${agentRuns.afterMessageIds}
+        else array_append(${agentRuns.afterMessageIds}, ${messageId}::uuid) end`,
       updatedAt: new Date(),
     })
     .where(
