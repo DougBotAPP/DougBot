@@ -1385,7 +1385,7 @@ export function psQuote(value: string): string {
  * PowerShell's text for `text`, ASCII only: `irm` decodes a script without a charset as Latin-1, so anything else
  * (Settings › Devices) is built from its code points.
  */
-const psText = (text: string) =>
+export const psText = (text: string) =>
   [...text]
     .map((c) => (c.charCodeAt(0) < 128 ? psQuote(c) : `[char]0x${c.charCodeAt(0).toString(16).padStart(4, "0")}`))
     .reduce<string[]>((parts, part) => {

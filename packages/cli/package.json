@@ -8,7 +8,8 @@
   "main": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
-    "./install": "./src/install.ts"
+    "./install": "./src/install.ts",
+    "./store": "./src/store.ts"
   },
   "scripts": {
     "build": "bun build src/index.ts --target=node --banner '#!/usr/bin/env node' --outfile dist/doug.js",

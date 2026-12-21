@@ -19,6 +19,7 @@
       },
       "devDependencies": {
         "@dougbot/adapters": "workspace:*",
+        "@dougbot/cli": "workspace:*",
         "@dougbot/client": "workspace:*",
         "@dougbot/i18n": "workspace:*",
         "@dougbot/ui": "workspace:*",

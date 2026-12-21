@@ -13,6 +13,7 @@ import installScript from "../../../install.sh" with { type: "text" };
 import { registerAppLinks } from "./app-links";
 import { localAppsSsoRoutes, registerAppsSite } from "./apps-site/sso";
 import { authHandler, signInPageUrl } from "./auth";
+import { registerDougCli } from "./doug-cli";
 import { apiBodyLimit } from "./http/body-limit";
 import { isInternal, requestIp, requestLimitIp } from "./http/client-ip";
 import { compressJson } from "./http/compress";
@@ -778,6 +779,9 @@ export function createApp(options: AppOptions) {
         "cache-control": "no-cache",
       });
     });
+    // The `doug` command and what installs it, of this server's own build and address (docs/adr/doug-0219-local-folder-and-cli.md).
+    const publicUrl = options.services?.config.PUBLIC_URL;
+    if (publicUrl) registerDougCli(app, { webDir: options.webDir, publicUrl });
     // The runner bundle (ADR 0025): always revalidated, JavaScript, and never the SPA when missing.
     app.get("/runner/*", async (c) => {
       if (isSourceMap(c.req.path)) return c.text("Not found", 404, { "cache-control": "no-store" });

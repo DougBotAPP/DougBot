@@ -54,6 +54,8 @@ const writable = (dir: string) => {
 };
 
 const quoted = (value: string) => `'${value.replace(/'/g, `'\\''`)}'`;
+/** A place that is gone once the app closes: an AppImage's, or a Mac app opened from where it was downloaded. */
+const passing = (path: string) => /\/(\.mount_[^/]+|AppTranslocation)\//.test(path);
 /** The runner's program is a Bun when told so, which is how the desktop app runs its own server. */
 const isRunner = (runtime: string) => /^(dougbot|agentes)-runner(\.exe)?$/i.test(basename(runtime));
 
@@ -144,15 +146,14 @@ export function install(o: InstallOptions = {}): Installed | { foreign: string }
   if (source !== join(dir, FILE)) replace(join(dir, FILE), readFileSync(source));
 
   let runtime = o.runtime ?? process.execPath;
-  // An AppImage's files are there only while the app is open.
-  if (/\/\.mount_[^/]+\//.test(runtime)) {
+  if (passing(runtime)) {
     const kept = join(dir, basename(runtime));
     copyFileSync(runtime, `${kept}.new`);
     chmodSync(`${kept}.new`, 0o755);
     renameSync(`${kept}.new`, kept);
     runtime = kept;
   }
-  const runner = o.runner && /\/\.mount_[^/]+\//.test(o.runner) ? runtime : o.runner;
+  const runner = o.runner && passing(o.runner) ? runtime : o.runner;
   const path = join(bin, name);
   replace(path, windows ? cmdLauncher(dir, runtime, runner, env) : shellLauncher(dir, runtime, runner));
   if (!windows) chmodSync(path, 0o755);

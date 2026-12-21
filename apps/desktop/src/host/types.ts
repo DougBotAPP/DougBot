@@ -5,6 +5,7 @@ import type {
   PointerShortcutSettings,
   PointerShortcutUpdate,
 } from "../../electron/shared/pointer-shortcut";
+import type { DougCommand } from "../../electron/shared/types";
 import type { HelloLine } from "../control/client";
 import type { Candidate } from "../control/first-run";
 import type {
@@ -235,6 +236,8 @@ export interface AppInfo {
   details: string;
 }
 
+export type { DougCommand };
+
 /** Linux's Compatibility mode (graphics.ts): drawing without the graphics card at the next opening. */
 export interface CompatMode {
   on: boolean;
@@ -343,6 +346,9 @@ export interface Host {
   setCompatMode(on: boolean): Promise<void>;
   /** Quits and opens the app again, for a setting read only when it starts. */
   reopen(): Promise<void>;
+  /** The `doug` command in the terminal (docs/adr/doug-0219-local-folder-and-cli.md); null: not in this build. */
+  dougCommand(): Promise<DougCommand | null>;
+  setDougCommand(on: boolean): Promise<DougCommand>;
   autostart(): Promise<boolean>;
   setAutostart(on: boolean): Promise<void>;
   /** macOS: keep this Mac connected in the background via LaunchAgents after quitting the app (ADR doug-0100). */

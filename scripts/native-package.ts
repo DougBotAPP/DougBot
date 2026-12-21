@@ -196,6 +196,17 @@ export async function buildFolders(out: string, version: string, dougTexts = DOU
   if (!runner.success) throw new AggregateError(runner.logs, "the runner didn't bundle");
   // Under DougBot's name too (apps/server/runner/names.ts): a computer's update fetches the one it runs as.
   cpSync(join(base, "web/runner/agentes-runner.mjs"), join(base, "web/runner/dougbot-runner.mjs"));
+  // The `doug` command (docs/adr/doug-0219-local-folder-and-cli.md): served by the server here, and what the desktop
+  // app installs from its own resources.
+  const doug = await Bun.build({
+    entrypoints: [join(ROOT, "packages/cli/src/index.ts")],
+    target: "node",
+    banner: "#!/usr/bin/env node",
+    outdir: join(base, "web/install"),
+    naming: "doug.js",
+    metafile: true,
+  });
+  if (!doug.success) throw new AggregateError(doug.logs, "the doug command didn't bundle");
 
   const server = join(base, "server");
   const built = await Bun.build({
@@ -222,7 +233,7 @@ export async function buildFolders(out: string, version: string, dougTexts = DOU
   writeLaunchers(join(base, "bin"));
   for (const file of ["LICENSE", "NOTICE"]) cpSync(join(ROOT, file), join(base, file));
   cpSync(join(ROOT, "apps/desktop/resources/licenses/bun"), join(base, "licenses/bun"), { recursive: true });
-  const inputs = [built, runner].flatMap((r) => Object.keys(r.metafile?.inputs ?? {}));
+  const inputs = [built, runner, doug].flatMap((r) => Object.keys(r.metafile?.inputs ?? {}));
   const licensed = copyLicenses(inputs, join(base, "licenses"));
   console.log(`${relative(ROOT, base)}: server and web built, ${licensed} bundled packages' licenses`);
   return base;

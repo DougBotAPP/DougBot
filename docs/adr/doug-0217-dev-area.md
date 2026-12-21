@@ -138,3 +138,8 @@ workspace had connected. At the owner's request it offers all of them:
   start on a Claude Code nobody had signed in, and stop at its first turn.
 - **A plan lives on its computer.** Moving the mission to another one drops a picked plan, whose account isn't there, and
   the executor alone decides again.
+
+## Addendum 2026-12-21 (4): a folder of the computer, and the terminal
+
+A request may also be on a project in a folder the person allowed on their own computer, and be made and followed from
+the terminal: [doug-0219](doug-0219-local-folder-and-cli.md).

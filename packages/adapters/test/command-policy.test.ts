@@ -524,6 +524,8 @@ describe("secrets are refused to every read tool", () => {
       ["Read", { file_path: "/Users/w/.ssh/id_ed25519" }],
       ["Glob", { pattern: "**/*.key" }],
       ["Grep", { pattern: "x", path: "~/.config/gh" }],
+      // The person's own sign-in of the `doug` command (docs/adr/doug-0219-local-folder-and-cli.md).
+      ["Read", { file_path: "/Users/w/.config/dougbot/cli.json" }],
     ] as const) {
       expect(readOnlyCall(tool, input, scope)).toBe(false);
       expect(forbiddenReason(tool, input, scope)).toBe("it touches secrets");
