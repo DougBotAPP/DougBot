@@ -149,6 +149,55 @@ describe("tell_agent", () => {
     expect(notes).toHaveLength(2);
   });
 
+  test("1c4cdde8b1: parallel retries of a failed or expired note deliver it once, even past the first 50 newer notes", async () => {
+    f = await setup({ askAgent: true });
+    await addInfra();
+    const ctx = await devRunFor(f.owner.id, "@dev avisa o infra do deploy");
+    const tell = (message: string) => invoke(ctx, "tell_agent", { agent: "@infra", message });
+    const main = "Deploy concluído";
+    await tell(main);
+    const notes = () => f.db.select().from(schema.agentConsultations);
+    for (const [i, status] of (["failed", "expired"] as const).entries()) {
+      await f.db
+        .update(schema.agentConsultations)
+        .set({ status, answeredAt: new Date() })
+        .where(eq(schema.agentConsultations.status, "open"));
+      await Promise.all([main, "deploy concluido!", "DEPLOY  CONCLUÍDO."].map(tell));
+      expect(await notes()).toHaveLength(i + 2);
+    }
+    const [first] = await notes();
+    if (!first) throw new Error("Missing consultation");
+    for (let i = 0; i < 51; i++) {
+      await insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: first.channelId,
+        author: { type: "agent", agentId: f.agent.id, runId: ctx.runId, hop: 1 },
+        body: "Build " + i,
+        meta: { agentNote: { runId: ctx.runId } },
+      });
+    }
+    expect(await tell(main)).toMatchObject({ output: { data: { agentNote: { duplicate: true } } } });
+    expect(await notes()).toHaveLength(3);
+  });
+
+  test("the same question in one thread is sent once for each person", async () => {
+    f = await setup({ askAgent: true });
+    await addInfra();
+    const bob = await addMember(f.db, f.org.id, "member", "bob");
+    const one = await devRunFor(f.owner.id, "@dev qual o status?");
+    const two = await devRunFor(bob.id, "@dev qual o status?", one.threadRootId);
+    for (const ctx of [one, two]) {
+      for (let i = 0; i < 2; i++) {
+        await invoke(ctx, "ask_agent", { agent: "@infra", question: "Deploy status?" });
+      }
+    }
+    const sent = await f.db.select().from(schema.agentConsultations);
+    expect(sent).toHaveLength(2);
+    expect(new Set(sent.map((r) => r.targetRunId)).size).toBe(2);
+    const people = await Promise.all(sent.map((r) => personOfMessage(f.db, f.org.id, r.messageId)));
+    expect(people.sort()).toEqual([bob.id, f.owner.id].sort());
+  });
+
   test("the same note again after it couldn't be done or was never worked on goes out; one still out doesn't", async () => {
     f = await setup({ askAgent: true });
     await addInfra();
