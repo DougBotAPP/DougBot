@@ -172,5 +172,6 @@ DispatchQueue.main.async {
     let cursorTimer = Timer.scheduledTimer(timeInterval: 0.008, target: form, selector: #selector(TestForm.sampleCursor(_:)),
                          userInfo: nil, repeats: true)
     cursorTimer.fire()
+    form.recordTime(".cursor-ready")
 }
 app.run()

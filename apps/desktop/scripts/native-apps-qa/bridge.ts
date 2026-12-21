@@ -138,6 +138,8 @@ async function bridge(binary: string, rounds: number, click: boolean, voice: boo
       for (const child of children) assert.equal(child.exitCode, null, "Fixture exited early");
       await Bun.sleep(25);
       if (!existsSync(receipt)) continue;
+      // The form writes its receipt before AppKit places the window under the existing cursor.
+      if (process.platform === "darwin" && !existsSync(`${receipt}.cursor-ready`)) continue;
       const listed = await control.run(
         { id: scopeId, handle: agent.handle },
         { command: "list-apps", args: [] },
