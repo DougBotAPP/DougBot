@@ -2868,7 +2868,7 @@ async function executeRunInner(
   /** The latest messages where the run answers, read once for every judge that needs them. */
   let recentRead: Promise<string[]> | null = null;
   const recentMessages = () => {
-    recentRead ??= recentForJudge(db, run).catch(() => [] as string[]);
+    recentRead ??= recentForJudge(db, run, trigger, channelRow).catch(() => [] as string[]);
     return recentRead;
   };
   // Small talk ("oi", "valeu"): nothing to size, so neither judge below is asked (docs/adr/doug-0037). A "sim" or an
@@ -2957,7 +2957,7 @@ async function executeRunInner(
           const lookup = app && !trigger?.meta.via && simpleAppLookup(question);
           const [recent, kept, live] = await Promise.all([
             !judge || smallTalk || chatOnly || lookup ? null : recentMessages(),
-            keptToolGroups(db, run, granted).catch(() => [] as string[]),
+            keptToolGroups(db, run, granted, previousRun()).catch(() => [] as string[]),
             // Asked from inside a live file, one attached, or in a file's own conversation: its own tools come with
             // it (ADR 0196 §6, ADR 0199).
             carriesLiveFile(db, run.orgId, trigger?.meta, run.channelId).catch(() => false),

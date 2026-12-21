@@ -110,6 +110,8 @@ export interface SessionWindow {
   spans: SessionSpan[];
   /** Runs at work when it started: their messages belong to the session before. */
   held: string[];
+  /** A closed session also owns the work that came back after its end. */
+  late?: string[];
 }
 
 type Row = typeof conversationSessions.$inferSelect;
@@ -127,7 +129,7 @@ async function rowsOf(db: Executor, orgId: string, channelId: string): Promise<R
     .select()
     .from(conversationSessions)
     .where(and(eq(conversationSessions.orgId, orgId), eq(conversationSessions.channelId, channelId)))
-    .orderBy(asc(conversationSessions.startedAt));
+    .orderBy(asc(conversationSessions.startedAt), asc(conversationSessions.id));
 }
 
 const isEpochSpan = (span: SessionSpan) => new Date(span.from).getTime() === 0;
@@ -240,7 +242,7 @@ export async function runSessionClosed(
 
 /**
  * The window of the session that was current at `at` (a run's creation), or null when the conversation never had a
- * boundary then: everything is in its context, as before sessions existed.
+ * boundary. Once there is one, even the first session has an end.
  */
 export async function sessionWindowAt(
   db: Executor,
@@ -253,11 +255,17 @@ export async function sessionWindowAt(
   // a run reads it on every turn, and a conversation has few.
   const rows = (await caches.sessions.getOrLoad(`${orgId}:${channelId}`, () => rowsOf(db, orgId, channelId))) as Row[];
   // The last that began by `at` (rows are in start order); for a run, the one it belongs to (`sessionIndexOf`).
-  const made = sessionIndexOf(rows, { id: null, createdAt: at });
-  if (made < 0) return null;
-  const i = runId ? sessionIndexOf(rows, { id: runId, createdAt: at }) : made;
-  // A run held back into the conversation's first session (its tab never reopened): that session's stretch.
-  if (i < 0) return { sessionId: FIRST_TAB, from: new Date(0), until: rows[0]?.startedAt ?? null, spans: [], held: [] };
+  if (rows.length === 0) return null;
+  const i = sessionIndexOf(rows, { id: runId ?? null, createdAt: at });
+  if (i < 0)
+    return {
+      sessionId: FIRST_TAB,
+      from: new Date(0),
+      until: rows[0]?.startedAt ?? null,
+      spans: [],
+      held: [],
+      late: rows[0]?.heldRunIds ?? [],
+    };
   const row = rows[i] as Row;
   const next = rows[i + 1];
   return {
@@ -266,6 +274,7 @@ export async function sessionWindowAt(
     until: next?.startedAt ?? null,
     spans: row.spans,
     held: row.heldRunIds,
+    ...(next ? { late: lateRunsOf(row.heldRunIds, next.heldRunIds) } : {}),
   };
 }
 
@@ -327,41 +336,29 @@ export async function holdInTabOf(
  * stayed in the session before; a message of `runId` (the run reading it) always is.
  */
 export function inSessionSql(window: SessionWindow, runId?: string): SQL {
-  const ownStretch = window.until
-    ? and(gte(messages.createdAt, window.from), lt(messages.createdAt, window.until))
-    : gte(messages.createdAt, window.from);
-  // A run held from the session before keeps reporting there: its replies stay out of this session's own stretch. What
-  // a reopened session carries comes back whole, its agents' replies and cards included (they are what was reopened).
-  const own =
-    window.held.length > 0
-      ? (and(
-          ownStretch,
-          sql`(${sessionRunSql} is null or ${sessionRunSql} not in (${sql.join(
-            window.held.map((id) => sql`${id}::uuid`),
-            sql`, `,
-          )}))`,
-        ) as SQL)
-      : ownStretch;
-  const carried = window.spans.map(spanSql);
-  const scoped = or(own, ...carried) as SQL;
+  const scoped = windowSql(window, "messages");
   return runId ? (or(scoped, eq(messages.agentRunId, runId)) as SQL) : scoped;
 }
 
-/**
- * The condition a run meets to be in `window`: made in its own stretch (and not held away from it) or in one it
- * carries. A run belongs to the session it was made in, whenever it ends.
- */
+/** Usage and handoff read the same stretches, exclusions and late work as the messages. */
 export function runInSessionSql(window: SessionWindow): SQL {
-  const at = agentRuns.createdAt;
-  // A run held away from it (at work at its boundary, or work that came back to another tab) is that session's.
-  const kept = window.held.length > 0 ? sql`${agentRuns.id} not in (${uuidList(window.held)})` : undefined;
-  const own = window.until ? and(gte(at, window.from), lt(at, window.until), kept) : and(gte(at, window.from), kept);
-  return or(own, ...window.spans.map((s) => and(gte(at, new Date(s.from)), lt(at, new Date(s.until))))) as SQL;
+  return windowSql(window, "runs");
 }
 
-/** Whether a moment falls inside one of these stretches. */
-const inSpans = (at: Date, spans: readonly SessionSpan[]) =>
-  spans.some((s) => at >= new Date(s.from) && at < new Date(s.until));
+type SessionRows = "messages" | "runs";
+
+function windowSql(window: SessionWindow, rows: SessionRows): SQL {
+  const own = ownedSql(window.from, window.until, window.held, window.late ?? [], rows);
+  return or(own, ...window.spans.map((span) => spanSql(span, rows))) as SQL;
+}
+
+/** The in-memory counterpart of spanSql for work still running when a tab is reopened. */
+const inSpans = (run: { id: string; createdAt: Date }, spans: readonly SessionSpan[]) =>
+  spans.some((s) =>
+    run.createdAt >= new Date(s.until)
+      ? s.late?.includes(run.id)
+      : run.createdAt >= new Date(s.from) && !s.skip?.includes(run.id),
+  );
 
 /**
  * Who may put a boundary here: whoever reads the conversation and may write in it, or an administrator. A DM is its
@@ -425,7 +422,7 @@ async function openSession(
       .select({ id: conversationSessions.id, startedAt: conversationSessions.startedAt })
       .from(conversationSessions)
       .where(and(eq(conversationSessions.orgId, input.orgId), eq(conversationSessions.channelId, input.channelId)))
-      .orderBy(desc(conversationSessions.startedAt))
+      .orderBy(desc(conversationSessions.startedAt), desc(conversationSessions.id))
       .limit(1);
     const [inserted] = await tx
       .insert(conversationSessions)
@@ -440,7 +437,7 @@ async function openSession(
         spans: (input.continues?.spans ?? []).slice(-SPANS_MAX),
         // The runs at work stay in the session they started in: a reopened session's own runs (made inside what it
         // carries) are this new one's, so they are not held away from it.
-        heldRunIds: atWork.filter((r) => !inSpans(r.createdAt, input.continues?.spans ?? [])).map((r) => r.id),
+        heldRunIds: atWork.filter((r) => !inSpans(r, input.continues?.spans ?? [])).map((r) => r.id),
       })
       .returning();
     if (!inserted) throw new Error("session not created");
@@ -490,14 +487,22 @@ const uuidList = (ids: readonly string[]) =>
  * session's `held_run_ids`), and takes what its own runs posted after it closed (`late`: the next session's held runs
  * that aren't its own held ones).
  */
-function ownedSql(from: Date | null, until: Date | null, own: readonly string[], late: readonly string[]): SQL {
+function ownedSql(
+  from: Date | null,
+  until: Date | null,
+  own: readonly string[],
+  late: readonly string[],
+  rows: SessionRows = "messages",
+): SQL {
+  const at = rows === "runs" ? agentRuns.createdAt : messages.createdAt;
+  const id = rows === "runs" ? sql`${agentRuns.id}` : sessionRunSql;
   const stretch = and(
-    from ? gte(messages.createdAt, from) : undefined,
-    until ? lt(messages.createdAt, until) : undefined,
-    own.length > 0 ? sql`(${sessionRunSql} is null or ${sessionRunSql} not in (${uuidList(own)}))` : undefined,
+    from ? gte(at, from) : undefined,
+    until ? lt(at, until) : undefined,
+    own.length > 0 ? sql`(${id} is null or ${id} not in (${uuidList(own)}))` : undefined,
   ) as SQL;
   if (late.length === 0 || !until) return stretch;
-  return or(stretch, and(gte(messages.createdAt, until), sql`${sessionRunSql} in (${uuidList(late)})`)) as SQL;
+  return or(stretch, and(gte(at, until), sql`${id} in (${uuidList(late)})`)) as SQL;
 }
 
 /** The runs a session closed with still at work: the next session's held runs that weren't held into it already. */
@@ -508,8 +513,8 @@ const lateRunsOf = (own: readonly string[], next: readonly string[] | undefined)
  * A carried stretch as its session owned it: without what runs held from the session before posted in it, and with
  * what its own runs posted after it closed, so a reopened session comes back with the answer that landed late.
  */
-function spanSql(span: SessionSpan): SQL {
-  return ownedSql(new Date(span.from), new Date(span.until), span.skip ?? [], span.late ?? []);
+function spanSql(span: SessionSpan, rows: SessionRows = "messages"): SQL {
+  return ownedSql(new Date(span.from), new Date(span.until), span.skip ?? [], span.late ?? [], rows);
 }
 
 /** The first thing a person said matching `scope`, cut to `TITLE_MAX`. */
@@ -553,7 +558,7 @@ async function sessionFacts(
     isNull(messages.threadId),
     isNull(messages.deletedAt),
   ];
-  const carried = spans.map(spanSql);
+  const carried = spans.map((s) => spanSql(s));
   if (carried.length === 0 || options.skipVisibleWhenEmpty) {
     const [ownCount] = await db
       .select({ n: sql<number>`count(*)`.mapWith(Number), firstAt: sql<Date | null>`min(${messages.createdAt})` })
@@ -609,7 +614,7 @@ export async function currentSessionTitle(db: Database, orgId: string, channelId
   if (named) return named;
   const own = await stretchFacts(db, orgId, channelId, row.startedAt, null, { own: row.heldRunIds, late: [] });
   if (own.title || row.spans.length === 0) return own.title;
-  return firstTitleWhere(db, orgId, channelId, or(...row.spans.map(spanSql)) as SQL);
+  return firstTitleWhere(db, orgId, channelId, or(...row.spans.map((s) => spanSql(s))) as SQL);
 }
 
 /** The conversation's sessions, the current one first, then the earlier ones newest first. */
@@ -743,7 +748,7 @@ export async function sessionMessages(
     lateRunsOf(session.heldRunIds, next?.heldRunIds),
   );
   // What a reopened session carries comes back whole.
-  const carried = session.spans.map(spanSql);
+  const carried = session.spans.map((s) => spanSql(s));
   const rows = await db
     .select()
     .from(messages)
