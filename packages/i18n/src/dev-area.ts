@@ -277,7 +277,7 @@ export const devAreaEn = {
       error: "Unavailable",
     },
     computerState: {
-      no_computer: "This agent has no connected computer.",
+      no_computer: "This agent has no computer yet.",
       offline: "{{name}} is offline.",
       outdated: "Update the DougBot app on {{name}} to use Orca and T3 Code in DEV.",
       unreadable: "Could not read tools on {{name}}.",
@@ -672,7 +672,7 @@ export const devAreaPtBR = {
       error: "Indisponível",
     },
     computerState: {
-      no_computer: "Esse agente não tem um computador conectado.",
+      no_computer: "Esse agente ainda não tem computador.",
       offline: "{{name}} está offline.",
       outdated: "Atualize o app do DougBot em {{name}} para usar Orca e T3 Code na aba DEV.",
       unreadable: "Não deu para ler as ferramentas em {{name}}.",
