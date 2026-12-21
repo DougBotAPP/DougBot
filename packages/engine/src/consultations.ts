@@ -1430,7 +1430,7 @@ async function closeConsultation(
   row: AgentConsultationRow,
   status: "answered" | "expired" | "failed",
   answer: string | null,
-  options: { told?: boolean; followTarget?: boolean } = {},
+  options: { told?: boolean; followTarget?: boolean; unchanged?: SQL } = {},
 ) {
   const now = new Date();
   const out = await deps.db.transaction(async (tx) => {
@@ -1447,6 +1447,7 @@ async function closeConsultation(
         and(
           eq(agentConsultations.id, row.id),
           eq(agentConsultations.status, "open"),
+          options.unchanged,
           // A delayed wake or an inbox transfer may have moved the ask since we read it.
           // Only cancellation by the asker follows the ask onto a new target.
           options.followTarget
@@ -2924,6 +2925,9 @@ export async function expireConsultations(deps: { db: Database; pubsub?: PubSub 
   const rows = await deps.db
     .select({
       row: agentConsultations,
+      // Compare only within this sweep. A transfer can set a target and clear it again,
+      // and a renewal changes the deadline without moving the ask.
+      version: sql<string>`${agentConsultations}.xmin::text`,
       target: agentRuns.status,
       handedOn: handedOnSql,
       code: sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'code'`,
@@ -2947,7 +2951,21 @@ export async function expireConsultations(deps: { db: Database; pubsub?: PubSub 
     .limit(200);
   let closed = 0;
   const announced = new Set<string>();
-  for (const { row, target, handedOn, code, resetsAt, until, outage, waitingMachineId, machine, since, wake } of rows) {
+  for (const {
+    row,
+    version,
+    target,
+    handedOn,
+    code,
+    resetsAt,
+    until,
+    outage,
+    waitingMachineId,
+    machine,
+    since,
+    wake,
+  } of rows) {
+    const unchanged = sql`${agentConsultations}.xmin::text = ${version}`;
     const started = target ? Number(since) : row.createdAt.getTime();
     const computerOnline = machine ? machineOnline(machine, now) : false;
     const stuck =
@@ -2960,7 +2978,7 @@ export async function expireConsultations(deps: { db: Database; pubsub?: PubSub 
     if (stuck && now.getTime() >= stuck.at) {
       const hours = Math.floor((now.getTime() - started) / 3600_000);
       const why = `${stuck.why} for over ${hours} hours, so it was stopped and nothing more will come of it. Ask again later, or tell the person what is missing`;
-      const c = await closeConsultation(deps, row, "failed", why);
+      const c = await closeConsultation(deps, row, "failed", why, { unchanged });
       if (!c) continue;
       closed++;
       await dropWake(deps.db, c);
@@ -2971,7 +2989,7 @@ export async function expireConsultations(deps: { db: Database; pubsub?: PubSub 
       const [kept] = await deps.db
         .update(agentConsultations)
         .set({ expiresAt: new Date(now.getTime() + CONSULTATION_TTL_MS) })
-        .where(and(eq(agentConsultations.id, row.id), eq(agentConsultations.status, "open")))
+        .where(and(eq(agentConsultations.id, row.id), eq(agentConsultations.status, "open"), unchanged))
         .returning({ id: agentConsultations.id });
       if (kept && row.targetRunId && !announced.has(row.targetRunId)) {
         announced.add(row.targetRunId);
@@ -2981,8 +2999,8 @@ export async function expireConsultations(deps: { db: Database; pubsub?: PubSub 
     }
     if (row.expiresAt >= now) continue;
     const c = row.answer
-      ? await closeConsultation(deps, row, "answered", row.answer)
-      : await closeConsultation(deps, row, "expired", null);
+      ? await closeConsultation(deps, row, "answered", row.answer, { unchanged })
+      : await closeConsultation(deps, row, "expired", null, { unchanged });
     if (!c) continue;
     closed++;
     await dropWake(deps.db, c);

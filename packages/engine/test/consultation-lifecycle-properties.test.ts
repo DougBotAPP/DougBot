@@ -23,6 +23,7 @@ import {
 } from "../src";
 import { openRoutineRoom } from "../src/routine-room";
 import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
+import { waitForWriter } from "./wait-for-writer";
 
 const { agentConsultations, agentRuns, messages } = schema;
 let fixture: Fixture | undefined;
@@ -337,3 +338,45 @@ test("8eb4cb1a1f consultation suggestions follow the speaker's role and agent ow
   }
   expect(await f.db.select().from(agentConsultations)).toEqual([]);
 });
+
+// A real second connection waits on a row while the first changes it. Only the server driver has a pool.
+for (const change of ["handoff", "renewal", "extension"] as const) {
+  test.skipIf(!process.env.TEST_DATABASE_URL)(
+    `de25f08833 fbdb629809: a stale sweep cannot override a concurrent ${change}`,
+    async () => {
+      const { f } = await workspace();
+      const asker = await start(f, { background: true });
+      const first = await send(f, asker, "tell_agent", {
+        agent: "infra",
+        message: "Versão instalada?",
+        heads_up: true,
+      });
+      const held = await send(f, asker, "tell_agent", { agent: "infra", message: "Confira a entrega" });
+      expect(held.targetRunId).toBeNull();
+      if (!first.targetRunId) throw Error("Missing helper");
+      await finish(f, first.targetRunId);
+      const now = new Date(
+        held.createdAt.getTime() + (change === "extension" ? CONSULTATION_TTL_MS : CONSULTATION_HUNG_MS),
+      );
+      const renewed = change === "handoff" ? held.expiresAt : new Date(now.getTime() + 2 * CONSULTATION_TTL_MS);
+      const match = eq(agentConsultations.id, held.id);
+      const { sweep } = await f.db.transaction(async (tx) => {
+        // A transfer can end up with the same empty destination, or a worker can extend the deadline.
+        if (change === "handoff")
+          await tx.update(agentConsultations).set({ targetRunId: first.targetRunId }).where(match);
+        await tx.update(agentConsultations).set({ targetRunId: null, expiresAt: renewed }).where(match);
+        const sweep = expireConsultations(f, now);
+        await waitForWriter(tx);
+        return { sweep };
+      });
+      expect(await sweep).toBe(0);
+      const [after] = await f.db.select().from(agentConsultations).where(match);
+      expect(after).toMatchObject({ status: "open", targetRunId: null });
+      expect(after?.expiresAt.getTime()).toBe(renewed.getTime());
+      expect(await replies(f)).toEqual([]);
+      // A fresh pass can still expire a wake that never found a helper.
+      expect(await expireConsultations(f, new Date(renewed.getTime() + CONSULTATION_HUNG_MS))).toBe(1);
+    },
+    30000,
+  );
+}

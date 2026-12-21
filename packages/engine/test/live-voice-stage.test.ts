@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { userTopic } from "@dougbot/adapters";
-import { eq, rowsOf, schema, sql, type Transaction } from "@dougbot/db";
+import { eq, schema } from "@dougbot/db";
 import {
   addAgentsToLiveRoom,
   agentCallInstructions,
@@ -32,30 +32,7 @@ import { isCore, isStableTool } from "../src/tools/directory";
 import type { ToolContext } from "../src/tools/types";
 import { type Fixture, setup } from "./fixtures";
 import { liveDocsFor, makeLiveFile } from "./live-fixtures";
-
-async function waitUntil(done: () => Promise<boolean>, what: string, ms = 3000) {
-  const end = Date.now() + ms;
-  while (Date.now() < end) {
-    if (await done()) return;
-    await Bun.sleep(10);
-  }
-  throw new Error(`timed out waiting for ${what}`);
-}
-
-async function waitForWriter(tx: Transaction) {
-  await waitUntil(
-    async () => {
-      const [row] = rowsOf<{ blocked: boolean }>(
-        await tx.execute(sql`
-              select exists(select from pg_locks where not granted
-                and pg_backend_pid() = any(pg_blocking_pids(pid))) as blocked`),
-      );
-      return row?.blocked === true;
-    },
-    "overlapping writes to the call",
-    10_000,
-  );
-}
+import { waitForWriter, waitUntil } from "./wait-for-writer";
 
 /**
  * Live voice call stage intelligence (Fase 2): conditional tools (`share_call_screen`, `show_call_file`), hybrid
