@@ -94,8 +94,31 @@ function passages(content: string): string[] {
   return parts.map((part) => flat(part.join(" ")));
 }
 
-/** Only explicit requests for literal quotations answered exclusively with page reads. */
+export interface QuoteGap {
+  quotation: number;
+  word: number;
+}
+
+/** Find the first word that breaks the longest verbatim prefix, including punctuation.
+ * Only positions are used as instructions. Neither the draft nor a page supplies instruction text. */
+function firstDifferentWord(quote: string, parts: string[]) {
+  let lo = 0;
+  let hi = quote.length;
+  while (lo < hi) {
+    const mid = Math.ceil((lo + hi) / 2);
+    const prefix = quote.slice(0, mid);
+    if (parts.some((p) => p.includes(prefix))) lo = mid;
+    else hi = mid - 1;
+  }
+  return quote.slice(0, lo).split(" ").length;
+}
+
 export function missingPageQuote(request: string, reply: string, messages: readonly ModelMessage[]): boolean {
+  return !!pageQuoteGap(request, reply, messages);
+}
+
+/** Only explicit requests for literal quotations answered exclusively with page reads. */
+export function pageQuoteGap(request: string, reply: string, messages: readonly ModelMessage[]): boolean | QuoteGap {
   if (
     !/\b(?:verbatim|exact (?:quote|wording|passage)|(?:trecho|citação|frase|texto) (?:literal|exat[oa])|literalmente)\b/i.test(
       request,
@@ -103,29 +126,26 @@ export function missingPageQuote(request: string, reply: string, messages: reado
   )
     return false;
   const prompt = flat(request).toLowerCase();
-  const cited = quotations(reply)
-    .map((q) => q.toLowerCase())
-    .filter((q) => !prompt.includes(q));
+  const all = quotations(reply);
+  const cited = all.filter((q) => !prompt.includes(q.toLowerCase()));
   if (!cited.length) return false;
   const each = /\b(?:cada (?:documento|fonte|página|link)|each (?:document|source|page|link))\b/i.test(request);
   const sources = new Set(each ? urlsIn(request) : []);
   if (sources.size < 2) sources.clear();
   const { reads, onlyPages, attempted } = pageReads(messages, sources.size > 0);
   if (!attempted || !onlyPages) return false;
-  const remaining = new Set(cited);
+  const parts: string[] = [];
   for (const { url, content } of reads.values()) {
     if (!content) continue;
     const source = url && normalizeUrl(url);
     for (const part of passages(content)) {
-      const lower = part.toLowerCase();
-      for (const quote of cited) {
-        if (!lower.includes(quote)) continue;
-        remaining.delete(quote);
-        if (source) sources.delete(source);
-      }
+      parts.push(part);
+      if (source && sources.has(source) && cited.some((q) => part.includes(q))) sources.delete(source);
     }
   }
-  return remaining.size > 0 || sources.size > 0;
+  const missing = cited.find((q) => !parts.some((part) => part.includes(q)));
+  if (missing) return { quotation: all.indexOf(missing) + 1, word: firstDifferentWord(missing, parts) };
+  return sources.size > 0;
 }
 
 /** Only return text already quoted verbatim in the draft and read in the very same built-in call.

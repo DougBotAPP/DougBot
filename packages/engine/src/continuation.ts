@@ -15,7 +15,7 @@ import { asksGatedAction, INSTINCT_NUDGE, LEAVE_CRITERION } from "./instinct";
 import { type Judge, judgeNameFor } from "./judge";
 import type { NoticeKind } from "./notices";
 import { notifyRunFailed } from "./notification-producers";
-import { pagePreview, pageQuotes } from "./page-evidence";
+import { pagePreview, pageQuotes, type QuoteGap } from "./page-evidence";
 import { ANSWER_NUDGE } from "./reply-policy";
 import { goalForJudge, goalReminder, type RunGoal } from "./run-goal";
 import { deliverNoticeToRun } from "./run-resume";
@@ -879,7 +879,7 @@ export interface TurnEnd {
   unreached: string;
   /** What is judged ("" skips the judgment: nothing to read, or an agents' DM run that owes no answer). */
   judged: string;
-  missingPageQuote?: boolean;
+  missingPageQuote?: boolean | QuoteGap;
   /** An outside app's message asked, nobody of this workspace (ADR 0251): turning it away is allowed. */
   outsider?: boolean;
   mission: boolean;
@@ -1039,8 +1039,14 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
     return t.state.secretNudged
       ? { outcome: "done", rule: "secret_cap", verdict }
       : { outcome: "continue", rule: "secret", verdict, nudge: SECRET_NUDGE };
-  if (checkQuote && (verdict === "done" || verdict === "unbacked" || verdict === "untried"))
-    return { outcome: "continue", rule: "unbacked", verdict: "unbacked", nudge: QUOTE_NUDGE };
+  if (checkQuote && (verdict === "done" || verdict === "unbacked" || verdict === "untried")) {
+    const gap = t.missingPageQuote;
+    const where =
+      typeof gap === "object"
+        ? ` Quotation ${gap.quotation} first differs at word ${gap.word}. Recheck that word and its punctuation, or stop the quote earlier if it still proves the answer.`
+        : "";
+    return { outcome: "continue", rule: "unbacked", verdict: "unbacked", nudge: QUOTE_NUDGE + where };
+  }
   // A result it claims that no call produced (ADR 0167): never posted; once more to do it or say it can't.
   if (verdict === "unbacked")
     return goesOn

@@ -3,6 +3,7 @@ import { readFileSync } from "node:fs";
 import type { ModelMessage } from "@dougbot/providers";
 import { advance, callLine, decideTurnEnd, missingPageQuote, type TurnEnd, triedLines } from "../src/continuation";
 import { cutText } from "../src/format";
+import { pageQuoteGap } from "../src/page-evidence";
 import { longPageText, pageHeadings, pagePart } from "../src/page-parts";
 import { untrustedBlock } from "../src/untrusted";
 
@@ -117,6 +118,9 @@ test("a missing literal quote gets a bounded read instruction and never override
     const choice = await decideTurnEnd({ ...turn, verdict });
     expect(choice.rule).toBe("unbacked");
     expect(choice.nudge).toContain("web_fetch");
+    const located = await decideTurnEnd({ ...turn, verdict, missingPageQuote: { quotation: 2, word: 8 } });
+    expect(located.nudge).toContain("Quotation 2 first differs at word 8");
+    expect(located.nudge).toContain("complete answer");
     const state = advance(turn.state, choice, turn.executed);
     expect((await decideTurnEnd({ ...turn, state })).outcome).toBe("done");
     expect((await decideTurnEnd({ ...turn, bound: "research_budget", verdict })).rule).toBe("research_budget");
@@ -656,4 +660,25 @@ test("search and failed tools cannot replace requested sources or disable their 
       }
     }
   }
+});
+
+// a997e2096d: a repeated invention at the end of one quote needs a specific correction in the next draft.
+test("every altered word is located by its first divergent position, without echoing the page in an instruction", () => {
+  const request = "Give the exact quote.";
+  const prefix = lines.find((s) => /^[a-z ]{40}/i.test(s))?.slice(0, 40);
+  if (!prefix) throw Error("missing lead");
+  let checked = 0;
+  for (const entry of guide.matchAll(/[A-Za-z][A-Za-z ]{60,100}/g)) {
+    const quote = entry[0].trim();
+    const words = quote.split(/\s+/);
+    const messages = reading(`${prefix}\n${quote}`);
+    expect(pageQuoteGap(request, `“${prefix}” “${quote}”`, messages)).toBe(false);
+    for (const i of words.keys()) {
+      const changed = words.map((word, j) => (j === i ? `${word}:` : word)).join(" ");
+      const gap = pageQuoteGap(request, `“${prefix}” “${changed}”`, messages);
+      expect(gap).toEqual({ quotation: 2, word: i + 1 });
+      checked++;
+    }
+  }
+  expect(checked).toBeGreaterThan(100);
 });

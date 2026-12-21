@@ -319,7 +319,6 @@ import {
   heldReplyRead,
   type LearnSignal,
   localPathsCited,
-  missingPageQuote,
   repeatedCalls,
   reportRunFailure,
   type TurnEndDecision,
@@ -452,6 +451,7 @@ import {
 import { openRequestNudge, openRequestsOf, WITHDRAW_REQUEST_TOOL } from "./open-requests";
 import { enqueue, PermanentJobError } from "./outbox";
 import { type OutsideMemo, personWords, runReadOutside } from "./outside";
+import { pageQuoteGap } from "./page-evidence";
 import { hiddenInPageRef } from "./page-ref";
 import { assertPersonUnderLimit } from "./person-usage";
 import { createProfiler, type StageTiming } from "./profile";
@@ -10266,7 +10266,7 @@ async function executeRunInner(
           (sentinelOnly || (!emptyExempt && executedCountInTurn > 0 && !text && !anythingPosted)),
         unreached,
         judged: owesAnswer && !capped ? judged : "",
-        missingPageQuote: !betweenAgents && !!judged && missingPageQuote(request, judged, t.messages),
+        missingPageQuote: !betweenAgents && !!judged && pageQuoteGap(request, judged, t.messages),
         outsider: triggerMessage?.authorType !== "person" && fromApp(await authority().catch(() => null)),
         mission: Boolean(plan.missionId),
         // A mission's card already asking a person brings it back too.
