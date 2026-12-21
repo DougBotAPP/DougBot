@@ -163,6 +163,20 @@ const STEP_SCHEMA: JsonSchema = {
         "`read`: what to get from the screen (`the command's output`, `the error message`): only the lines that answer it.",
       maxLength: 500,
     },
+    require_control: {
+      type: "string",
+      minLength: 1,
+      maxLength: 200,
+      description:
+        "With window_title, wait up to about two seconds for one control with this exact name before acting. Ambiguity stops the plan.",
+    },
+    window_title: {
+      type: "string",
+      minLength: 1,
+      maxLength: 500,
+      description:
+        "Optional exact active window title required before this step. Read it first. Stops if missing or changed.",
+    },
     expect: {
       type: "string",
       description:
