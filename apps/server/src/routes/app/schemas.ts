@@ -1513,6 +1513,9 @@ export const AiCockpitAgent = z
     rightHand: z.boolean(),
     canEdit: z.boolean(),
     canUsePlans: z.boolean(),
+    canConnectPlans: z
+      .boolean()
+      .openapi({ description: "The caller may give it an account of theirs that serves the workspace." }),
     ownSignIn: z.boolean(),
     onlyOwner: z.boolean(),
     brain: BrainKind,
@@ -1641,11 +1644,10 @@ export const AgentBrain = z
     }),
     accounts: z.array(MachineAccount).openapi({
       description:
-        "The agent's owner's accounts on its computer, both kinds, and the one it thinks with (ADR 0059); every one there for `canUseOthersPlans`.",
+        "The accounts on its computer that serve it (ADR 0059 §3): every one that serves the workspace, those only for its owner, and the one it thinks with.",
     }),
     canManageAccounts: z.boolean().openapi({
-      description:
-        "The caller may add an account there for this agent: its owner, on a computer where they add accounts.",
+      description: "The caller may add an account there: it is a computer where they add accounts.",
     }),
     accountsSupported: z.boolean().openapi({ description: "The computer's runner knows accounts (protocol 13)." }),
     onlyOwner: z.boolean().openapi({
@@ -1654,7 +1656,11 @@ export const AgentBrain = z
     }),
     canUsePlans: z.boolean().openapi({
       description:
-        "The caller owns the agent, so its plans are the caller's own: they sign one in for it. Admins choose among its owner's accounts and whom it answers too.",
+        "The caller's own accounts are the agent's: they own it, or nobody does. Who connects one for it is `canConnectPlans`.",
+    }),
+    canConnectPlans: z.boolean().openapi({
+      description:
+        "The caller may connect a plan of their own for it: whoever edits its AI, since a plan serves the whole workspace; on the right hand, its owner.",
     }),
     canUseOthersPlans: z.boolean().openapi({
       description:

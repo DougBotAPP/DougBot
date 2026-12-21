@@ -86,9 +86,9 @@ export const accountKindOf = (brain: BrainKind | undefined): MachineAccountKind 
   brain === "claude_code" || brain === "codex" ? brain : null;
 
 /**
- * The accounts the agent's page lists, as the web's picker: its owner's of that kind (a plan thinks only for its
- * owner's agents, ADR 0059 §3), which its owner or an admin picks, and someone else's only while it is this agent's,
- * or every one of that kind for whoever may use other people's plans (`canUseOthersPlans`) where it is `lendable`.
+ * The accounts the agent's page lists, as the web's picker: its owner's of that kind, every other that
+ * serves the workspace where it is `lendable` (ADR 0059 §3), and on an older server someone else's only while it is
+ * this agent's.
  */
 export const agentAccounts = (
   view: Pick<AgentBrain, "accounts" | "account" | "canUsePlans" | "canUseOthersPlans">,

@@ -9654,7 +9654,7 @@
     "value": "{{name}} still has no AI connected."
   },
   "noAi.locked": {
-    "value": "Who connects {{name}}'s AI: an admin, with an API key, or {{owner}}, with their own plan."
+    "value": "Who connects {{name}}'s AI: {{owner}} or an admin."
   },
   "noAi.lockedAdmins": {
     "value": "Only an admin can connect an AI."
@@ -21996,9 +21996,6 @@
   "connectAi.chat.other": {
     "value": "Connect another AI"
   },
-  "connectAi.chat.told": {
-    "value": "{{name}} gets an email about it."
-  },
   "connectAi.team.title": {
     "value": "Connect an AI for the team"
   },
@@ -27929,9 +27926,6 @@
   "agentPage.work.brain.account": {
     "value": "Account"
   },
-  "agentPage.work.brain.accountWho": {
-    "value": "Only accounts of {{owner}}, who is responsible for {{name}}: a plan thinks only for its owner's agents."
-  },
   "agentPage.work.brain.accountSignedOut": {
     "value": "Signed out, sign in again"
   },
@@ -31139,6 +31133,9 @@
   },
   "newAgent.noOwnerHelp": {
     "value": "Without an owner, admins get the alerts and approve sensitive actions."
+  },
+  "newAgent.ownerPlanLeaves": {
+    "value": "This AI only serves the agents of whoever connected it. When you save, another account connected here or the API key takes over."
   },
   "newAgent.ownerHelp": {
     "value": "Gets the budget alerts and approves sensitive actions."
@@ -68134,7 +68131,7 @@
     "value": "The program on my computer needs an update before {{brain}} can answer. I'll answer once it's updated."
   },
   "chat.body.brain_unavailable_plan_owner": {
-    "value": "{{brain}} would think with a plan that isn't my owner's, so I won't use it. Connect my owner's account on my page."
+    "value": "{{brain}} is on an account that only serves the agents of whoever connected it. Pick another account on my page."
   },
   "chat.body.provider_unavailable": {
     "value": "My AI provider isn't answering right now. I'll answer as soon as it's back."

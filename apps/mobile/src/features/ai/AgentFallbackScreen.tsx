@@ -24,6 +24,7 @@ import {
   removeFallbackSlot,
   slotUsesPaidApi,
 } from "@dougbot/client/lib/agent-fallback";
+import { mayConnectPlans } from "@dougbot/client/lib/ai-accounts";
 import { EFFORT_LEVELS, KEY_EFFORT_LEVELS, modelSetsEffort } from "@dougbot/client/lib/brain-advanced";
 import { errorText } from "@dougbot/client/lib/errors";
 import { can } from "@dougbot/client/lib/permissions";
@@ -67,7 +68,7 @@ export function AgentFallbackScreen({ agentId }: { agentId: string }) {
   const platformQ = usePlatformKey(orgId);
   const machinesQ = useMachines(orgId);
   const view = brain.data;
-  const aiAccountsQ = useAiAccounts(orgId, view?.canUsePlans === true);
+  const aiAccountsQ = useAiAccounts(orgId, view !== undefined && mayConnectPlans(view));
 
   const [busy, setBusy] = useState(false);
   const mode = modeOfView(view);

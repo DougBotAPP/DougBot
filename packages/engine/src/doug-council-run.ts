@@ -4,7 +4,7 @@ import { z } from "zod";
 import { type Agent, getAgent } from "./agents";
 import { canTalkTo, speakerOf } from "./audience";
 import { autoLine, autoModelFor, orgAutoModels } from "./auto-model";
-import { planIsOwners } from "./brains/select";
+import { planThinksFor } from "./brains/select";
 import { withinTime } from "./doug-central";
 import { COUNCIL_LIFETIME_MS, type CouncilRecord, councilModel } from "./doug-council";
 import { ForbiddenError } from "./errors";
@@ -61,7 +61,7 @@ async function reply(
   if (agent.brain !== "model") {
     if (!agent.machineId || (personId !== agent.ownerUserId && !agent.planForOthers)) return null;
     const account = agent.brainAccountId ? { id: agent.brainAccountId } : undefined;
-    if (!(await planIsOwners(db, agent, agent.machineId, account))) return null;
+    if (!(await planThinksFor(db, agent, agent.machineId, account))) return null;
     await assertPersonUnderLimit(db, orgId, personId);
     await assertUsageCapAllowed(db, orgId, caps);
     signal.throwIfAborted();

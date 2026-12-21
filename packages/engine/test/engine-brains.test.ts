@@ -1736,7 +1736,7 @@ test("the agent's account and effort apply to its own brain; signed out or an ol
   expect(old.unavailable).toMatchObject({ code: "runner_outdated" });
 });
 
-test("someone else's plan never thinks for the agent: plan_not_owner makes the run wait", async () => {
+test("someone else's own sign-in never thinks for the agent: it says it has no AI, with the way to connect one", async () => {
   f = await setup({ reply: () => ({ chunks: ["Respondi pela API."] }) });
   const machineId = await computerAgent(f);
   const bia = await addMember(f.db, f.org.id, "member", "bia");
@@ -1750,9 +1750,11 @@ test("someone else's plan never thinks for the agent: plan_not_owner makes the r
   expect(seen).toEqual([]);
   expect(f.provider.calls).toHaveLength(0);
   const [first] = await f.db.select().from(schema.agentRuns);
-  expect((first?.transcript as { waitingForBrain?: { code: string } } | undefined)?.waitingForBrain?.code).toBe(
-    "plan_not_owner",
-  );
+  expect(first).toMatchObject({ status: "failed", waitingMachineId: null });
+  expect(first?.error).toContain("no_ai");
+  // The card, never "waiting for the computer": nothing about the computer is missing.
+  const said = (await f.db.select().from(schema.messages)).find((m) => (m.meta as { noAi?: object } | null)?.noAi);
+  expect(said?.meta).toMatchObject({ noAi: { reason: "no_key" } });
 
   // Her own account on that computer thinks for her agent, while she is in the organization.
   const ACCOUNT = "0193dddd-0000-4000-8000-000000000001";
@@ -1778,36 +1780,33 @@ test("someone else's plan never thinks for the agent: plan_not_owner makes the r
   expect(gone.unavailable).toMatchObject({ code: "plan_not_owner" });
 });
 
-test("a run waiting on someone else's plan goes on once the agent's owner gives it her own account", async () => {
+test("an account on its computer that serves the workspace thinks for it, whoever owns the agent or nobody", async () => {
   f = await setup({ reply: () => ({ chunks: ["Respondi pela API."] }) });
   const machineId = await computerAgent(f);
   const bia = await addMember(f.db, f.org.id, "member", "bia");
-  await f.db.update(schema.agents).set({ ownerUserId: bia.id }).where(eq(schema.agents.id, f.agent.id));
-  const { brain, seen } = scriptedComputerBrain(() => [{ type: "done", text: "Pelo plano da Bia." }]);
+  const { brain, seen } = scriptedComputerBrain(() => [{ type: "done", text: "Pela conta do workspace." }]);
   const machines = { status: async (id: string) => statusOf(id, { protocol: ACCOUNTS_PROTOCOL }) };
   const handlers = createJobHandlers({ ...f.jobDeps, brains: { claude_code: () => brain }, machines });
-  await post(f, "@dev oi");
-  await drainOutbox(f.db, handlers);
-  const parked = await f.db.select().from(schema.agentRuns);
-  expect(parked.map((r) => r.status)).toEqual(["waiting_input"]);
-  expect(parked[0]?.waitingMachineId).toBe(machineId);
-
-  // The computer stays online, so no reconnect resumes it: picking her own account in Quem pensa does.
-  const ACCOUNT = "0193dddd-0000-4000-8000-000000000002";
-  await f.db.insert(schema.machineAccounts).values({
-    id: ACCOUNT,
-    orgId: f.org.id,
-    machineId,
-    kind: "claude_code",
-    label: "Pessoal",
-    status: "active",
-    createdBy: bia.id,
-  });
-  await setAgentBrain({ db: f.db }, bia.id, f.org.id, f.agent.id, { account: ACCOUNT });
-  await drainOutbox(f.db, handlers);
-  const [done] = await f.db.select().from(schema.agentRuns);
-  expect(done?.status).toBe("done");
-  expect(seen).toHaveLength(1);
+  const [SHARED, PRIVATE] = ["0193dddd-0000-4000-8000-000000000002", "0193dddd-0000-4000-8000-000000000003"];
+  const account = { orgId: f.org.id, machineId, kind: "claude_code", status: "active", createdBy: f.owner.id } as const;
+  await f.db.insert(schema.machineAccounts).values([
+    { ...account, id: SHARED, label: "Time", shared: true },
+    { ...account, id: PRIVATE, label: "Só eu", shared: true, serves: "owner", useOrder: 1 },
+  ]);
+  for (const [n, ownerUserId] of [null, bia.id].entries()) {
+    // On the shared account, on one kept to Ana, and on the computer's own sign-in, also hers: the shared one thinks.
+    for (const [m, brainAccountId] of [SHARED, PRIVATE, null].entries()) {
+      await f.db
+        .update(schema.agents)
+        .set({ ownerUserId, brainAccountId, brain: "claude_code" })
+        .where(eq(schema.agents.id, f.agent.id));
+      await post(f, `@dev oi ${n} ${m}`);
+      await drainOutbox(f.db, handlers);
+      expect(seen).toHaveLength(n * 3 + m + 1);
+      expect(seen.at(-1)?.account?.id).toBe(SHARED);
+    }
+  }
+  expect((await f.db.select().from(schema.agentRuns)).map((r) => r.status)).toEqual(Array(6).fill("done"));
   expect(f.provider.calls).toHaveLength(0);
 });
 

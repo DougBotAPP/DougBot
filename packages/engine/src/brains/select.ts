@@ -72,6 +72,7 @@ import type { MachineStatus } from "../machine-hub";
 import { loadMachineForRun, pausedMessage } from "../machines";
 import { missionTurnFor } from "../missions-engine";
 import { getMembership } from "../organizations";
+import { accountServes, accountServesSql, ownSignInServes } from "../plan-access";
 import {
   isRightHand,
   type RightHandStandIn,
@@ -557,7 +558,7 @@ export function computerBrainUnavailable(
   now = Date.now(),
   /** The agent's account (ADR 0041): it decides the sign-in instead of the computer's own. */
   account?: BrainAccount,
-  /** The plan it would think with is the agent's owner's (`planIsOwners`). */
+  /** The plan it would think with serves the agent (`planThinksFor`). */
   ownersPlan = true,
   /** What the runner last said about that plan (`storedPlanUsage`). */
   usage?: PlanUsage | null,
@@ -586,7 +587,7 @@ export function computerBrainUnavailable(
   if (!ownersPlan && !freeTier) {
     return {
       code: "plan_not_owner",
-      message: `${name}${status ? ` on ${status.name}` : ""} would think with a plan that isn't the agent's owner's.`,
+      message: `${name}${status ? ` on ${status.name}` : ""} is on a sign-in kept for the agents of whoever connected it. Choose another account on the agent's page.`,
     };
   }
   const limited = planLimitOf(machineId, kind, account?.id, usage, now, model);
@@ -721,10 +722,12 @@ export const UNAVAILABLE_CODES: ReadonlySet<string> = new Set([
 
 /**
  * Unavailable codes that mean the computer brain has nothing to think with (no computer, its command-line
- * tool missing or signed out), not "later": nothing signals a sign-in, so a wait for them would never end.
+ * tool missing or signed out, or a plan that isn't its to use), not "later": nothing signals a sign-in, so a wait for
+ * them would never end.
  */
 export const NO_AI_CODES: ReadonlySet<string> = new Set([
   "no_computer",
+  "plan_not_owner",
   "cli_missing",
   "not_logged_in",
   "codex_missing",
@@ -800,7 +803,7 @@ export async function brainAccountFor(
   machineId: string | null,
 ): Promise<BrainAccount | undefined> {
   if (!machineId || machineId !== agent.machineId || kindOf(agent.brain) !== kind) return undefined;
-  if (!agent.brainAccountId) return ownSignInStandIn(db, agent, kind, machineId).catch(() => undefined);
+  if (!agent.brainAccountId) return accountWithNonePicked(db, agent, kind, machineId).catch(() => undefined);
   const { machineAccounts } = schema;
   const [row] = await db
     .select({
@@ -809,6 +812,8 @@ export async function brainAccountFor(
       status: machineAccounts.status,
       kind: machineAccounts.kind,
       provider: machineAccounts.provider,
+      createdBy: machineAccounts.createdBy,
+      serves: machineAccounts.serves,
     })
     .from(machineAccounts)
     .where(
@@ -827,7 +832,10 @@ export async function brainAccountFor(
     ...(row.provider ? { provider: row.provider } : {}),
   };
   if (effectiveFallbackMode(agent) !== "inherit") return own;
-  return (await standInAccount(db, agent.orgId, kind, machineId, own, Date.now(), agent.brainModel)) ?? own;
+  // Kept to its owner since, who isn't this agent's: one that serves the agent thinks, if there is any.
+  if (!accountServes(row, agent.ownerUserId)) return (await servingAccount(db, agent, kind, machineId)) ?? own;
+  const context = { agentOwner: agent.ownerUserId ?? null };
+  return (await standInAccount(db, agent.orgId, kind, machineId, own, Date.now(), agent.brainModel, context)) ?? own;
 }
 
 /**
@@ -853,22 +861,39 @@ export function ownSignInProven(executors: schema.MachineExecutors | null | unde
  * the CLI signed in at that computer's terminal, which a computer whose CLIs think only through connected accounts
  * never has. There every turn failed `not_logged_in`: a person's quietly on the agent's API key, a routine's for
  * good, since background work never falls back (ADR 0053 §6.4). So where the computer never proved that sign-in
- * (`ownSignInProven`) and a signed-in account of the same CLI there may think for the agent (it serves everyone,
- * or it is the agent's owner's), that account thinks: the owner's first, then by its stand-in order and age. None
- * where each agent is its own OS user (the computer hands each worker the one account it was given).
+ * (`ownSignInProven`), or it isn't this agent's to think with (`ownSignInServes`: an agent with no owner, or another
+ * person's), a signed-in account of the same CLI there that serves the agent thinks (`servingAccount`).
+ * A turn that thinks on another computer (`spillPlan`) reads the same.
  */
-async function ownSignInStandIn(
+export async function accountWithNonePicked(
   db: Executor,
   agent: Pick<Agent, "orgId"> & Partial<Pick<Agent, "ownerUserId">>,
   kind: BrainKind,
   machineId: string,
 ): Promise<BrainAccount | undefined> {
   if (kind === "model") return undefined;
+  const machine = await loadMachineForRun(db, agent.orgId, machineId);
+  if (!machine || (ownSignInProven(machine.executors, kind) && ownSignInServes(machine, agent.ownerUserId)))
+    return undefined;
+  return servingAccount(db, agent, kind, machineId);
+}
+
+/**
+ * A signed-in account of this CLI on the computer that serves the agent (`plan-access.ts`): its owner's first, then by
+ * stand-in order and age. None where each agent is its own OS user (the computer hands each worker the one account it
+ * was given).
+ */
+async function servingAccount(
+  db: Executor,
+  agent: Pick<Agent, "orgId"> & Partial<Pick<Agent, "ownerUserId">>,
+  kind: BrainKind,
+  machineId: string,
+): Promise<BrainAccount | undefined> {
   const owner = agent.ownerUserId ?? null;
-  return memoizedRunRead(`ownSignInStandIn:${agent.orgId}:${machineId}:${kind}:${owner ?? ""}`, async () => {
+  return memoizedRunRead(`servingAccount:${agent.orgId}:${machineId}:${kind}:${owner ?? ""}`, async () => {
     const { machineAccounts, organizationMembers: members } = schema;
     const machine = await loadMachineForRun(db, agent.orgId, machineId);
-    if (!machine || machine.executors?.mode === "system" || ownSignInProven(machine.executors, kind)) return undefined;
+    if (!machine || machine.executors?.mode === "system") return undefined;
     if (cachesEnabled()) {
       const hasAccounts = await hasOrgResource(agent.orgId, "machineAccounts", async () => {
         const [row] = await db
@@ -896,9 +921,8 @@ async function ownSignInStandIn(
           eq(machineAccounts.machineId, machineId),
           eq(machineAccounts.kind, kind),
           eq(machineAccounts.status, "active"),
-          owner
-            ? or(eq(machineAccounts.serves, "everyone"), eq(machineAccounts.createdBy, owner))
-            : eq(machineAccounts.serves, "everyone"),
+          eq(machineAccounts.accountRole, "queue"),
+          accountServesSql(owner),
         ),
       )
       .orderBy(machineAccounts.createdAt, machineAccounts.id);
@@ -909,7 +933,7 @@ async function ownSignInStandIn(
 }
 
 /**
- * Of the accounts that may stand in for the computer's own sign-in (`ownSignInStandIn`'s rows, oldest first), the one
+ * Of the accounts that may stand in for the computer's own sign-in (`servingAccount`'s rows, oldest first), the one
  * that does: the agent owner's first, then by stand-in order. The usage views read the same (`currentKey` in
  * `plan-usage.ts`), so an agent is counted on the account that thinks for it.
  */
@@ -994,7 +1018,7 @@ export async function standInAccount(
   now = Date.now(),
   /** The model its turns run (`handsOver`): one on Antigravity's other pool is judged by that pool alone. */
   model?: string | null,
-  context?: Pick<ChainContext, "origin" | "agentId">,
+  context?: Pick<ChainContext, "origin" | "agentId" | "agentOwner">,
 ): Promise<BrainAccount | undefined> {
   if (!accountStandIns || kind === "model" || own.status !== "active") return undefined;
   const { machineAccounts } = schema;
@@ -1035,6 +1059,7 @@ export async function standInAccount(
       r.id !== own.id &&
       r.createdBy === mine.createdBy &&
       r.serves === mine.serves &&
+      servesAgent(r, context) &&
       (r.provider ?? null) === (mine.provider ?? null) &&
       accountRoleOf(r.accountRole) === "queue" &&
       policyViolation(r, { ...context, model: model ?? null }, usedPercentOf(usage(r), now, kind, model)) === null &&
@@ -1160,8 +1185,17 @@ export interface ChainContext {
   onLimited?: (id: string, model?: string | null) => void;
   origin?: AccountRunOrigin;
   agentId?: string;
+  /**
+   * Who owns the agent (null: nobody): only accounts that serve it stand in (`accountServes`), so a plan's owner's
+   * private accounts never answer for someone else's agent. Left out where no agent is asked about, and for the right
+   * hand, whose people decide (`answers`).
+   */
+  agentOwner?: string | null;
   chain?: AgentBrainChain | null;
 }
+
+const servesAgent = (r: { createdBy: string | null; serves: string }, context?: Pick<ChainContext, "agentOwner">) =>
+  context?.agentOwner === undefined || accountServes(r, context.agentOwner);
 
 /** Resolves the owner's primary queue account (`Conta #1`, `useOrder = 1`, `account_role = 'queue'`) on `machineId`. */
 export async function primaryQueueAccount(
@@ -1282,6 +1316,7 @@ export async function chainStandIn(
           if (!r) return [];
           if (accountRoleOf(r.accountRole) === "paused") return [];
           if (r.createdBy !== mine.createdBy && r.serves !== "everyone") return [];
+          if (!servesAgent(r, context)) return [];
           if (systemMode && !r.shared) return [];
           if (!rightHandOk(r)) return [];
           return [{ row: r, stepModel: step.model ?? null, stepEffort: step.effort ?? null }];
@@ -1292,6 +1327,7 @@ export async function chainStandIn(
               accountRoleOf(r.accountRole) === "queue" &&
               r.rank !== null &&
               r.createdBy === mine.createdBy &&
+              servesAgent(r, context) &&
               (!systemMode || r.shared) &&
               rightHandOk(r),
           )
@@ -1354,23 +1390,20 @@ export async function chainStandIn(
 }
 
 /**
- * Whether the plan may think for this agent (ADR 0059 §3): an account that serves everyone in the workspace
- * (`machine_accounts.serves`), or one that serves only its owner when that is the agent's owner; either way its owner
- * still in the organization. The computer's own sign-in thinks only for agents of the person who connected it.
+ * Whether the plan may think for this agent now (`plan-access.ts`): the account, else the computer's own sign-in,
+ * serves it, and whoever connected that plan is still in the organization.
  */
-export async function planIsOwners(
+export async function planThinksFor(
   db: Executor,
   agent: Pick<Agent, "orgId" | "ownerUserId"> & Partial<Pick<Agent, "brainAccountId" | "brainAccountLentBy">>,
   machineId: string,
   account: Pick<BrainAccount, "id"> | undefined,
 ): Promise<boolean> {
-  const owner = agent.ownerUserId;
-  if (!owner) return false;
   const { machineAccounts, organizationMembers: members } = schema;
   if (!account) {
     const machine = await loadMachineForRun(db, agent.orgId, machineId);
-    if (!machine || machine.pairedByUserId !== owner) return false;
-    return (await getMembership(db, owner, agent.orgId)) !== null;
+    if (!machine?.pairedByUserId || !ownSignInServes(machine, agent.ownerUserId)) return false;
+    return (await getMembership(db, machine.pairedByUserId, agent.orgId)) !== null;
   }
   const rows = await db
     .select({ id: machineAccounts.id })
@@ -1380,7 +1413,7 @@ export async function planIsOwners(
       and(
         eq(machineAccounts.orgId, agent.orgId),
         eq(machineAccounts.id, account.id),
-        or(eq(machineAccounts.createdBy, owner), eq(machineAccounts.serves, "everyone")),
+        accountServesSql(agent.ownerUserId),
       ),
     );
   return rows.length > 0;
@@ -1762,7 +1795,7 @@ export const customFallbackHealth: CustomFallbackHealth = {
   limitKey,
   storedPlanUsage,
   locksForRightHand,
-  planIsOwners,
+  planThinksFor,
 };
 
 export function aiSourceUnavailability(reason: AiSourceBlockReason, resetsAt?: string): BrainUnavailability {
@@ -1973,7 +2006,7 @@ export async function resolveBrain(
           isRightHand(agent) ? { person } : undefined,
           undefined,
           model,
-          { origin, agentId: agent.id, chain },
+          { origin, agentId: agent.id, chain, ...(isRightHand(agent) ? {} : { agentOwner: agent.ownerUserId }) },
         ).catch(() => undefined)
       : undefined;
   if (instead) {
@@ -2031,7 +2064,7 @@ export async function resolveBrain(
           status,
           nowMs,
           account,
-          targetMachineId ? await planIsOwners(deps.db, agent, targetMachineId, account) : true,
+          targetMachineId ? await planThinksFor(deps.db, agent, targetMachineId, account) : true,
           usage,
           // "Automático" runs another model where the one it maps to is held (`autoPlanModel`).
           checkedModel,

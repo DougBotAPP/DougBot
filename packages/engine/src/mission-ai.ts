@@ -12,7 +12,7 @@ import {
   isBrainKind,
   normalizeBrainModel,
 } from "./brain-settings";
-import { brainAccountFor, planIsOwners } from "./brains/select";
+import { brainAccountFor, planThinksFor } from "./brains/select";
 import { type BrainKind, isComputerBrain } from "./brains/types";
 import { hasOrgResource } from "./cache";
 import { modelInfoFor } from "./credentials";
@@ -86,9 +86,10 @@ const programmerOf = (ai: RoutineBrainSetting): MissionProgrammer => ({
 async function signInFor(db: Executor, agent: Agent, machine: MachineRow, kind: BrainKind) {
   const as = brainOf(agent.brain) === kind ? agent : { ...agent, brain: kind, brainModel: null, brainAccountId: null };
   const account = await brainAccountFor(db, as, kind, machine.id);
-  if (account) return account.status === "active" && (await planIsOwners(db, as, machine.id, account)) ? account : null;
+  if (account)
+    return account.status === "active" && (await planThinksFor(db, as, machine.id, account)) ? account : null;
   if (kind === "claude_code" && machine.executors?.claude?.loggedIn === false) return null;
-  return (await planIsOwners(db, as, machine.id, undefined)) ? ("own" as const) : null;
+  return (await planThinksFor(db, as, machine.id, undefined)) ? ("own" as const) : null;
 }
 
 /** Claude Code or Codex on that sign-in; the mission keeps the account only where the agent's own AI is another. */

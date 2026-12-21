@@ -4233,7 +4233,7 @@
       "answering": "{{name}} odpowiada…",
       "stillMissing": "{{name}} nadal nie ma podłączonego AI."
     },
-    "locked": "Kto podłącza AI agenta {{name}}: administrator, kluczem API, albo {{owner}}, własnym planem.",
+    "locked": "Kto podłącza AI agenta {{name}}: {{owner}} albo administrator.",
     "lockedAdmins": "AI może podłączyć tylko administrator.",
     "cheapest": {
       "action": "Użyj OpenCode za darmo",
@@ -9744,8 +9744,7 @@
       "allTitle": "Wszystkie konta",
       "search": "Szukaj konta lub osoby",
       "none": "Brak konta o tej nazwie.",
-      "other": "Połącz inną AI",
-      "told": "{{name}} dostanie o tym e-mail."
+      "other": "Połącz inną AI"
     },
     "team": {
       "title": "Połącz AI dla zespołu",
@@ -12331,7 +12330,6 @@
         "none": "Nie ma go na żadnym komputerze",
         "planModel": "Model",
         "account": "Konto",
-        "accountWho": "Tylko konta {{owner}}, osoby odpowiedzialnej za {{name}}: plan myśli tylko dla agentów swojego właściciela.",
         "accountSignedOut": "Wylogowano, zaloguj się ponownie",
         "accountUnknown": "Logowanie niepotwierdzone, wkrótce sprawdzimy ponownie",
         "thisComputer": "Konto komputera {{computer}}",
@@ -13756,6 +13754,7 @@
     "noOwnerOption": "Bez opiekuna",
     "noOwnerShort": "Alerty dostają i zatwierdzają administratorzy",
     "noOwnerHelp": "Bez opiekuna alerty dostają administratorzy, oni też zatwierdzają wrażliwe akcje.",
+    "ownerPlanLeaves": "Ta AI obsługuje tylko agentów osoby, która ją podłączyła. Po zapisaniu przejmie to inne podłączone tu konto albo klucz API.",
     "ownerHelp": "Dostaje alerty o budżecie i zatwierdza wrażliwe akcje.",
     "ownerYours": "Osoba, która tworzy agenta, jest jego opiekunem. Administrator może go później przekazać komuś innemu.",
     "accessAdmins": "Tylko administratorzy dają agentom dostęp do aplikacji i skrzynek. Po utworzeniu agenta poproś administratora.",
@@ -29775,7 +29774,7 @@
       "brain_unavailable_paused": "Komputer, na którym działa {{brain}}, jest wstrzymany. Odpowiem, gdy zostanie wznowiony.",
       "brain_unavailable_commands_off": "{{brain}} jest wyłączony na moim komputerze. Odpowiem, gdy osoba, która się nim opiekuje, go włączy.",
       "brain_unavailable_outdated": "Program na moim komputerze wymaga aktualizacji, zanim {{brain}} będzie mógł odpowiedzieć. Odpowiem, gdy tylko zostanie zaktualizowany.",
-      "brain_unavailable_plan_owner": "{{brain}} myślałby z planem, który nie należy do mojego właściciela, więc go nie używam. Podłącz konto mojego właściciela na mojej stronie.",
+      "brain_unavailable_plan_owner": "{{brain}} działa na koncie, które obsługuje tylko agentów osoby, która je podłączyła. Wybierz inne konto na mojej stronie.",
       "provider_unavailable": "Mój dostawca AI teraz nie odpowiada. Odpowiem, gdy tylko wróci.",
       "provider_wait_rate_limit": "{{provider}} ogranicza teraz żądania z tego klucza. Odpowiem, gdy tylko będzie to możliwe.",
       "provider_wait_down": "{{provider}} teraz nie działa lub jest przeciążony. Odpowiem, gdy tylko wróci.",

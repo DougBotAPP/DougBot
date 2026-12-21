@@ -40,7 +40,7 @@ import {
   normalizeBrainModel,
 } from "../src/brain-settings";
 import { contextFields, recordPlanUsage, speedFields } from "../src/brains/claude-code";
-import { brainAccountFor, brainSpeedFor, planIsOwners } from "../src/brains/select";
+import { brainAccountFor, brainSpeedFor, planThinksFor } from "../src/brains/select";
 import { paysExtraUsage } from "../src/usage-pause";
 import { addMember, everyoneWithout, type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
@@ -642,9 +642,52 @@ describe("a plan thinks only for its owner's agents, one account each", () => {
     expect(await row()).toMatchObject({ brain: "model", brainAccountId: null });
   });
 
-  test("a new owner who doesn't own the plan sends the agent to the API (audited); one who does keeps it, and who it answers", async () => {
+  test("a new owner, or none, keeps the AI: whoever connected an account that serves everyone lends it", async () => {
+    const { fx, deps, bia, account, row, audits } = await world();
+    await account(ANAS, fx.owner.id);
+    await fx.db
+      .update(schema.agents)
+      .set({ brain: "claude_code", brainAccountId: ANAS })
+      .where(eq(schema.agents.id, fx.agent.id));
+    for (const ownerUserId of [bia.id, null]) {
+      await updateAgent(fx.db, fx.owner.id, fx.org.id, fx.agent.id, { ownerUserId });
+      expect(await row()).toMatchObject({
+        ownerUserId,
+        brain: "claude_code",
+        brainAccountId: ANAS,
+        brainAccountLentBy: fx.owner.id,
+      });
+    }
+    // Choosing who answers for it is no change of its AI.
+    expect(await audits("agent.brain")).toEqual([]);
+    // With nobody answering for it, whoever edits it gives it their own account, like any other agent.
+    expect(await getAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id)).toMatchObject({
+      canUsePlans: true,
+      canConnectPlans: true,
+    });
+    await fx.db.update(schema.agents).set({ brain: "model", brainAccountId: null });
+    await setAgentBrain(deps, fx.owner.id, fx.org.id, fx.agent.id, { brain: "claude_code", account: ANAS });
+    expect(await row()).toMatchObject({ ownerUserId: null, brain: "claude_code", brainAccountId: ANAS });
+  });
+
+  test("a plan kept to its person that no longer serves it gives way to another account there before the API", async () => {
+    const { fx, bia, account, row } = await world();
+    await account(ANAS, fx.owner.id);
+    await account(BIAS, bia.id);
+    await fx.db.update(schema.machineAccounts).set({ serves: "owner" }).where(eq(schema.machineAccounts.id, ANAS));
+    await fx.db.update(schema.machineAccounts).set({ shared: true });
+    await fx.db
+      .update(schema.agents)
+      .set({ brain: "claude_code", brainAccountId: ANAS })
+      .where(eq(schema.agents.id, fx.agent.id));
+    await updateAgent(fx.db, fx.owner.id, fx.org.id, fx.agent.id, { ownerUserId: null });
+    expect(await row()).toMatchObject({ brain: "claude_code", brainAccountId: BIAS, brainAccountLentBy: fx.owner.id });
+  });
+
+  test("a new owner the plan is kept from, with no other there, sends the agent to the API (audited); one it serves keeps it, and who it answers", async () => {
     const { fx, bia, account, row, audits } = await world();
     await account(ANAS, fx.owner.id);
+    await fx.db.update(schema.machineAccounts).set({ serves: "owner" });
     await fx.db
       .update(schema.agents)
       .set({ brain: "claude_code", brainAccountId: ANAS })
@@ -694,10 +737,10 @@ describe("Usar planos de outras pessoas (ADR 0059 §3, amended 2026-11-04)", () 
     });
     // The plan stays Bia's: her usage, her limits. Its turns think with her account, and only she pays extra usage.
     const agent = await row();
-    expect(await planIsOwners(fx.db, agent, machineId, { id: BIAS })).toBe(true);
+    expect(await planThinksFor(fx.db, agent, machineId, { id: BIAS })).toBe(true);
     // Kept to Bia ("Só eu"), it thinks for nobody else's agent.
     await fx.db.update(schema.machineAccounts).set({ serves: "owner" }).where(eq(schema.machineAccounts.id, BIAS));
-    expect(await planIsOwners(fx.db, agent, machineId, { id: BIAS })).toBe(false);
+    expect(await planThinksFor(fx.db, agent, machineId, { id: BIAS })).toBe(false);
     await fx.db.update(schema.machineAccounts).set({ serves: "everyone" }).where(eq(schema.machineAccounts.id, BIAS));
     expect((await brainAccountFor(fx.db, agent, "claude_code", machineId))?.id).toBe(BIAS);
     const usage = await recordPlanUsage(fx.db, {
@@ -934,9 +977,10 @@ describe("what the agent thinks with changes: its computer waits look again", ()
     expect(after[0]?.nextAttemptAt.getTime()).toBe(moved?.nextAttemptAt.getTime());
   });
 
-  test("a new owner who doesn't own the plan: its computer waits go on through the API", async () => {
+  test("a new owner the plan is kept from: its computer waits go on through the API", async () => {
     const { fx, machineId, bia, account } = await world();
     await account(ANAS, fx.owner.id);
+    await fx.db.update(schema.machineAccounts).set({ serves: "owner" });
     await fx.db
       .update(schema.agents)
       .set({ brain: "claude_code", brainAccountId: ANAS })

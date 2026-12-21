@@ -3895,7 +3895,7 @@
       "answering": "{{name}} antwoordt…",
       "stillMissing": "{{name}} heeft nog steeds geen AI gekoppeld."
     },
-    "locked": "Wie de AI van {{name}} koppelt: een beheerder, met een API-sleutel, of {{owner}}, met een eigen abonnement.",
+    "locked": "Wie de AI van {{name}} koppelt: {{owner}} of een beheerder.",
     "lockedAdmins": "Alleen een beheerder kan een AI koppelen.",
     "cheapest": {
       "action": "OpenCode gratis gebruiken",
@@ -9091,8 +9091,7 @@
       "allTitle": "Alle accounts",
       "search": "Zoek een account of een persoon",
       "none": "Geen account met die naam.",
-      "other": "Een andere AI koppelen",
-      "told": "{{name}} krijgt hierover een e-mail."
+      "other": "Een andere AI koppelen"
     },
     "team": {
       "title": "Een AI koppelen voor het team",
@@ -11569,7 +11568,6 @@
         "none": "Geen computer heeft het",
         "planModel": "Model",
         "account": "Account",
-        "accountWho": "Alleen accounts van {{owner}}, verantwoordelijk voor {{name}}: een abonnement denkt alleen voor de agents van de eigenaar.",
         "accountSignedOut": "Uitgelogd, log opnieuw in",
         "accountUnknown": "Login niet bevestigd, wordt binnenkort opnieuw gecontroleerd",
         "thisComputer": "Account van {{computer}}",
@@ -12925,6 +12923,7 @@
     "noOwnerOption": "Geen eigenaar",
     "noOwnerShort": "Beheerders krijgen de meldingen en keuren goed",
     "noOwnerHelp": "Zonder eigenaar krijgen beheerders de meldingen en keuren zij gevoelige acties goed.",
+    "ownerPlanLeaves": "Deze AI werkt alleen voor de agents van wie hem heeft gekoppeld. Als je opslaat, neemt een ander account dat hier is gekoppeld of de API-sleutel het over.",
     "ownerHelp": "Krijgt de budgetmeldingen en keurt gevoelige acties goed.",
     "ownerYours": "Wie de agent maakt is de eigenaar. Een beheerder kan hem later aan iemand anders overdragen.",
     "accessAdmins": "Alleen beheerders geven agents toegang tot apps en mailboxen. Vraag het een beheerder zodra hij is gemaakt.",
@@ -28403,7 +28402,7 @@
       "brain_unavailable_paused": "De computer waarop {{brain}} draait is gepauzeerd. Ik antwoord zodra die wordt hervat.",
       "brain_unavailable_commands_off": "{{brain}} staat uit op mijn computer. Ik antwoord zodra wie die beheert het aanzet.",
       "brain_unavailable_outdated": "Het programma op mijn computer heeft een update nodig voordat {{brain}} kan antwoorden. Ik antwoord zodra het bijgewerkt is.",
-      "brain_unavailable_plan_owner": "{{brain}} zou denken met een abonnement dat niet van mijn eigenaar is, dus ik gebruik het niet. Koppel het account van mijn eigenaar op mijn pagina.",
+      "brain_unavailable_plan_owner": "{{brain}} gebruikt een account dat alleen werkt voor de agents van wie het heeft gekoppeld. Kies een ander account op mijn pagina.",
       "provider_unavailable": "Mijn AI-aanbieder reageert nu niet. Ik antwoord zodra die terug is.",
       "provider_wait_rate_limit": "{{provider}} beperkt nu de verzoeken van deze sleutel. Ik antwoord zodra dat weer kan.",
       "provider_wait_down": "{{provider}} is nu uitgevallen of overbelast. Ik antwoord zodra die terug is.",

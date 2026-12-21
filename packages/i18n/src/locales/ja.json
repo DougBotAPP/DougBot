@@ -3692,7 +3692,7 @@
       "answering": "{{name}}が返信しています…",
       "stillMissing": "{{name}}にはまだAIが接続されていません。"
     },
-    "locked": "{{name}}のAIを接続できるのは、APIキーを使う管理者か、自分のプランを使う{{owner}}です。",
+    "locked": "{{name}}のAIを接続できるのは、{{owner}}さんか管理者です。",
     "lockedAdmins": "AIを接続できるのは管理者だけです。",
     "cheapest": {
       "action": "OpenCode を無料で使う",
@@ -8661,8 +8661,7 @@
       "allTitle": "すべてのアカウント",
       "search": "アカウントまたは人を検索",
       "none": "その名前のアカウントはありません。",
-      "other": "別のAIを接続",
-      "told": "{{name}}にはメールでお知らせが届きます。"
+      "other": "別のAIを接続"
     },
     "team": {
       "title": "チームのAIを接続",
@@ -11070,7 +11069,6 @@
         "none": "このAIを持つコンピューターはありません",
         "planModel": "モデル",
         "account": "アカウント",
-        "accountWho": "{{name}}の担当者である{{owner}}さんのアカウントだけです。プランはその持ち主のエージェントのためにだけ考えます。",
         "accountSignedOut": "ログアウトされています。もう一度ログインしてください",
         "accountUnknown": "ログインを確認できていません。まもなくもう一度確認します",
         "thisComputer": "{{computer}}のアカウント",
@@ -12358,6 +12356,7 @@
     "noOwnerOption": "オーナーなし",
     "noOwnerShort": "管理者がアラートを受け取り、承認します",
     "noOwnerHelp": "オーナーがいない場合、管理者がアラートを受け取り、重要な操作を承認します。",
+    "ownerPlanLeaves": "このAIは、接続した人のエージェントだけに使えます。保存すると、ここに接続されている別のアカウントかAPIキーに切り替わります。",
     "ownerHelp": "予算のアラートを受け取り、重要な操作を承認します。",
     "ownerYours": "エージェントを作成した人がオーナーになります。あとで管理者がほかの人に引き継げます。",
     "accessAdmins": "エージェントにアプリやメールボックスへのアクセスを与えられるのは管理者だけです。作成後に管理者に頼んでください。",
@@ -27477,7 +27476,7 @@
       "brain_unavailable_paused": "{{brain}}が動いているコンピューターは一時停止中です。再開されたら返信します。",
       "brain_unavailable_commands_off": "私のコンピューターで{{brain}}がオフになっています。管理している人がオンにしたら返信します。",
       "brain_unavailable_outdated": "{{brain}}が返信するには、私のコンピューターのプログラムを更新する必要があります。更新され次第返信します。",
-      "brain_unavailable_plan_owner": "{{brain}}は私のオーナーのものではないプランで考えることになるため、使いません。私のページでオーナーのアカウントを接続してください。",
+      "brain_unavailable_plan_owner": "{{brain}}は、接続した人のエージェントだけに使えるアカウントになっています。私のページで別のアカウントを選んでください。",
       "provider_unavailable": "AIプロバイダーが現在応答していません。戻り次第すぐに返信します。",
       "provider_wait_rate_limit": "{{provider}}が現在このキーのリクエストを制限しています。可能になり次第すぐに返信します。",
       "provider_wait_down": "{{provider}}が現在停止中か、過負荷です。戻り次第すぐに返信します。",

@@ -23,6 +23,9 @@ import {
   agentPlan,
   aiStateOf,
   allAgents,
+  connectsAmong,
+  connectsByDefault,
+  connectsPlanFor,
   defaultChoice,
   defaultTarget,
   type ExistingSignIn,
@@ -269,16 +272,18 @@ export function ConnectAiDialog({
   const api = useApi();
   const toast = useToast();
   const models = useModels();
-  // An API key is the organization's (admins); a plan thinks only for its owner's agents (ADR 0059 §3).
+  // An API key is the organization's (admins); a plan is the person's, for every agent it serves (ADR 0059 §3).
   const mayAddKey = can(org, "manage_credentials");
   const hold = usePlanHold();
   const { addAccount } = request;
   const [assignment, setAssignment] = useState(addAccount?.assign);
   // The team's right hand thinks with each person's own AI (ADR 0137 §11): everyone's to connect for their DM.
-  const mine = dir.agents.filter((a) => a.ownerUserId === me.user.id || isRightHand(a));
+  const mine = dir.agents.filter((a) => connectsByDefault(a, me.user.id));
   // An agent's card names whom to choose from. Opened for one agent, it is for that agent alone: the title names it,
   // so no For offers another. Anywhere else every agent of the viewer's stays a choice.
   const named = request.agentIds?.length ? request.agentIds : null;
+  const namedOf = named?.flatMap((id) => dir.agentById.get(id) ?? []);
+  const forNamed = namedOf && connectsAmong(namedOf, me.user.id).map((a) => a.id);
   // From the agent's conversation: decided once the agents and their AI are known, and kept, since connecting changes
   // both. `others`: more agents of the person's have no AI, so the dialog opens for all of them.
   const machines = useMachines(org.id, true, poll);
@@ -323,7 +328,7 @@ export function ConnectAiDialog({
   // `hand`: the right hand the only one of them still without an AI (the team already thinks), its own dialog then.
   const teamNow = ((): { ids: string[]; hand?: string } => {
     if (!teamAsk) return { ids: [] };
-    const ids = (named ?? mine.map((a) => a.id)).filter((id) => mine.some((a) => a.id === id) && asleep(id));
+    const ids = (forNamed ?? mine.map((a) => a.id)).filter(asleep);
     const lead = ids.find((id) => !handOf(id));
     if (lead === undefined) return { ids: [], hand: ids[0] };
     const where = machineOf(lead) ?? null;
@@ -336,7 +341,7 @@ export function ConnectAiDialog({
   // "All agents" from a conversation: its agent first, then the person's other agents that can't think either, on
   // the same computer (a plan signs in on one computer). The right hand is everyone's to connect (ADR 0137 §11) and
   // has no computer, so it is always for it alone.
-  const chatOn = askedNow !== undefined && (askedNow.ownerUserId === me.user.id || isRightHand(askedNow));
+  const chatOn = askedNow !== undefined && connectsPlanFor(askedNow, me.user.id);
   const chatNow = {
     on: chatOn,
     set:
@@ -392,12 +397,12 @@ export function ConnectAiDialog({
     : (handAlone ?? (wide ? undefined : named ? (named.length === 1 ? named[0] : undefined) : request.agentId));
   const one = only ? dir.agentById.get(only) : undefined;
   const rightHand = isRightHand(one);
-  const pool = request.forNewAgent || addAccount ? [] : one ? [one.id] : team ? forTeam : wide ? chat.set : named;
+  const pool = request.forNewAgent || addAccount ? [] : one ? [one.id] : team ? forTeam : wide ? chat.set : forNamed;
   // In the order asked for: the conversation's agent leads "All agents", so its computer is the one a plan signs in on.
   const pooled = pool
     ? pool.flatMap((id) => {
-        const a = mine.find((x) => x.id === id);
-        return a ? [a] : [];
+        const a = dir.agentById.get(id);
+        return a && connectsPlanFor(a, me.user.id) ? [a] : [];
       })
     : mine;
   const agents = pooled.map((a) => ({
@@ -448,9 +453,9 @@ export function ConnectAiDialog({
   };
   // With no set, the agent whose computer the panel reads, "All agents" too (they're on that one's computer).
   const reader = heldReader ?? defaultTarget({ ...aimed, set: [] });
-  const theirs = one !== undefined && one.ownerUserId !== me.user.id && !rightHand;
+  const theirs = one !== undefined && !connectsPlanFor(one, me.user.id);
   // The one agent the dialog is for: what the person already has comes first for it while it has no AI. Who manages
-  // it sees the accounts of someone else's agent, locked, and may give it a workspace key (ADR 0041 §4).
+  // it connects a plan for it too, whoever its owner is (ADR 0059 §3); anyone else reads who can.
   const forId = one?.id ?? (agents.length === 1 ? agents[0]?.id : undefined);
   const mayUseKeys = managesAgent(forId ? dir.agentById.get(forId) : undefined);
   const forAgent = forId ? { id: forId, name: dir.agentById.get(forId)?.name ?? "" } : undefined;
@@ -1190,8 +1195,6 @@ export function ConnectAiDialog({
           : selected?.kind === "key"
             ? "key"
             : undefined;
-    // Someone else's plan: its owner hears of it and may take it back.
-    const lends = account !== undefined && !account.mine && account.ownerId !== asked.ownerUserId;
     const back = stepping || listing || (adding && rows.length > 0 && !chosen && !used);
     const screen = !ready
       ? "loading"
@@ -1240,13 +1243,7 @@ export function ConnectAiDialog({
           connected || (chosen && freeDone) ? (
             doneFooter
           ) : picking && selected ? (
-            <DialogFooter
-              note={
-                lends
-                  ? footNote("mail", t("connectAi.chat.told", { name: account?.ownerName?.split(" ")[0] ?? "" }))
-                  : undefined
-              }
-            >
+            <DialogFooter>
               <Button variant="primary" loading={have.busy} disabled={have.busy} onClick={confirm}>
                 {t("connectAi.use", {
                   label: account ? accountTitle(account) : selected.kind === "key" ? selected.key.label : "",

@@ -440,12 +440,12 @@ type PlanAgent = Pick<Agent, "id" | "brain" | "ownerUserId"> &
   Partial<Pick<Agent, "brainAccountId" | "brainAccountLentBy">>;
 
 /**
- * Whose plan an agent on a computer brain thinks with: its owner's, or the owner of the plan someone else gave it
- * (`brainAccountLentBy`, ADR 0059 §3). Null on the API.
+ * Whose plan an agent on a computer brain thinks with (ADR 0059 §3): whoever connected its account, else its owner (the
+ * computer's own sign-in). Null on the API.
  */
 async function planOwnerOf(db: Executor, orgId: string, agent: PlanAgent): Promise<string | null> {
   if (!isComputerBrain(agent.brain)) return null;
-  if (!agent.brainAccountLentBy || !agent.brainAccountId) return agent.ownerUserId;
+  if (!agent.brainAccountId) return agent.ownerUserId;
   const [row] = await db
     .select({ ownerId: schema.machineAccounts.createdBy })
     .from(schema.machineAccounts)
