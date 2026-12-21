@@ -2,14 +2,20 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { and, eq, schema } from "@dougbot/db";
 import {
   buildRunContext,
+  compactSession,
   deliverNoticeToRun,
+  earlierSessionsBlock,
+  insertContextItem,
   insertMessage,
   listSessions,
   openDm,
   openPersonAgentDm,
   postPersonMessage,
   reopenSession,
+  retrieveForRun,
   sessionMessages,
+  sessionSummaryRows,
+  sessionWindowOfRun,
   startSession,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
@@ -213,4 +219,118 @@ test("the same agent can work concurrently in web, desktop, extension and a seco
     }
     expect(await listSessions(f.db, f.owner.id, f.org.id, dm.id)).toEqual([]);
   }
+});
+
+test("DM tabs isolate compacted summaries, open items and automatic memory, while keeping explicit search", async () => {
+  f = await setup({
+    reply: (req) => {
+      const sys = typeof req.system === "string" ? req.system : req.system.map((b) => b.text).join("\n");
+      if (!sys.includes("compact a finished session")) return { chunks: ["ok"] };
+      const body =
+        typeof req.messages[0]?.content === "string"
+          ? req.messages[0].content
+          : (req.messages[0]?.content.map((p) => (p.type === "text" ? p.text : "")).join("\n") ?? "");
+      const ref =
+        body
+          .split("\n")
+          .find((l) => l.includes("Bolt"))
+          ?.split(" ")[0] ?? "m1";
+      return {
+        chunks: [
+          JSON.stringify({
+            title: "Fornecedor Bolt",
+            summary: "Combinamos comprar só da Bolt Peças e conferir o frete.",
+            decisions: ["Comprar só da Bolt Peças"],
+            open_items: ["Confirmar o frete da Bolt Peças"],
+            asks: [{ who: "Owner", what: "registrar fornecedor" }],
+            items: [
+              {
+                kind: "fact",
+                subject: "fornecedor bolt",
+                content: "O fornecedor principal escolhido é a Bolt Peças.",
+                confidence: 0.9,
+                sources: [ref],
+              },
+              {
+                kind: "open_question",
+                subject: "frete bolt",
+                content: "Ainda falta confirmar o valor do frete da Bolt Peças.",
+                confidence: 0.9,
+                sources: [ref],
+              },
+            ],
+          }),
+        ],
+      };
+    },
+  });
+  const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+  const firstRun = await say(dm.id, "O fornecedor principal é a Bolt Peças, falta ver o frete");
+  await setStatus(firstRun.id, "done");
+
+  // Start tab B: closes tab A ("first") and compacts it.
+  const tabB = await startSession(f.db, f.owner.id, f.org.id, dm.id);
+  const [summaryA] = await sessionSummaryRows(f.db, f.org.id, dm.id);
+  await compactSession({ ...f.context, pubsub: f.pubsub }, { orgId: f.org.id, summaryId: summaryA?.id ?? "" });
+
+  // Also insert a legacy un-tabbed compaction open_question to verify it never leaks into tab B.
+  await insertContextItem(f.db, {
+    orgId: f.org.id,
+    kind: "open_question",
+    scopeType: "channel",
+    scopeId: dm.id,
+    subject: "pendencia antiga",
+    content: "Pendência antiga sem marcador de aba.",
+    channelIds: [dm.id],
+    trust: "high",
+    createdByKind: "job",
+    reach: "here",
+  });
+
+  // In tab B, asking about "fornecedor frete" must NOT auto-inject tab A's summary, open items, or compacted memory.
+  await tick();
+  const runB = await say(dm.id, "Precisamos escolher um fornecedor e calcular o frete de outro projeto");
+  const windowB = await sessionWindowOfRun(f.db, runB);
+  expect(windowB?.tab).toBe(tabB?.id ?? "");
+  const ctxB = await buildRunContext(f.db, runB, f.agent, { maxMessages: 20 });
+  const sysB = ctxB.system.map((b) => b.text).join("\n\n");
+  expect(sysB).not.toContain("# Earlier sessions here");
+  expect(sysB).not.toContain("Bolt Peças");
+  expect(sysB).not.toContain("Confirmar o frete");
+
+  const memB = await retrieveForRun(f.context, {
+    orgId: f.org.id,
+    agentId: f.agent.id,
+    channelId: dm.id,
+    text: "fornecedor Bolt Peças frete pendencia",
+    personIds: [f.owner.id],
+    runId: runB.id,
+    sessionTab: windowB?.tab ?? null,
+  });
+  expect(memB.text).not.toContain("Bolt Peças");
+  expect(memB.text).not.toContain("Pendência antiga");
+
+  // Reopening tab A ("first") gets tab A's own compacted memory back, and `earlierSessionsBlock` only includes tab A's own summaries.
+  await setStatus(runB.id, "done");
+  await reopenSession(f.db, f.owner.id, f.org.id, dm.id, null);
+  await tick();
+  const runA2 = await say(dm.id, "Qual era o fornecedor e o frete?");
+  const windowA2 = await sessionWindowOfRun(f.db, runA2);
+  expect(windowA2?.tab).toBe("first");
+  const memA2 = await retrieveForRun(f.context, {
+    orgId: f.org.id,
+    agentId: f.agent.id,
+    channelId: dm.id,
+    text: "fornecedor Bolt Peças frete",
+    personIds: [f.owner.id],
+    runId: runA2.id,
+    sessionTab: windowA2?.tab ?? null,
+  });
+  expect(memA2.text).toContain("Bolt Peças");
+
+  // When a tab has an older compacted stretch not carried in spans, `earlierSessionsBlock` includes ONLY that tab's summary.
+  const ownEarlier = await earlierSessionsBlock(f.db, f.org.id, dm.id, new Date(Date.now() + 1000), [], "first");
+  expect(ownEarlier).toContain("Bolt Peças");
+  const otherEarlier = await earlierSessionsBlock(f.db, f.org.id, dm.id, new Date(Date.now() + 1000), [], tabB?.id);
+  expect(otherEarlier).toBeNull();
 });

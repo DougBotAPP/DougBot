@@ -1072,9 +1072,9 @@ export async function buildRunContext(
   const session = background
     ? null
     : await sessionWindowAt(db, run.orgId, run.channelId, run.createdAt, run.id).catch(() => null);
-  // What the sessions closed before this one left (their compacted summaries), never their messages.
+  // What earlier stretches of this tab closed before this session left (their compacted summaries), never other tabs.
   const earlierSessions = session
-    ? earlierSessionsBlock(db, run.orgId, run.channelId, session.from, session.spans).catch(() => null)
+    ? earlierSessionsBlock(db, run.orgId, run.channelId, session.from, session.spans, session.tab).catch(() => null)
     : null;
   const rootTime = rootIsTrigger
     ? sql`${trigger.createdAt.toISOString()}::timestamptz`
