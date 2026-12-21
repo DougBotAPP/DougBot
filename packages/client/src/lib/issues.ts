@@ -99,8 +99,8 @@ export const assigneeNames = (t: TFunction, names: string[]) =>
 
 /** An agent working on the issue now (a live run), not a stalled one. */
 export const isWorking = (i: Pick<Issue, "work">) => Boolean(i.work && i.work.state !== "stalled");
-/** In progress with an agent and no run alive: the agent took it but nobody is working. */
-export const isStalled = (i: Pick<Issue, "work">) => i.work?.state === "stalled";
+/** In progress with an agent and no run alive: the agent took it but nobody is working. Not once a person cleared it. */
+export const isStalled = (i: Pick<Issue, "work">) => i.work?.state === "stalled" && !i.work.cleared;
 export const isOpen = (i: Pick<Issue, "status">) => i.status !== "done" && i.status !== "canceled";
 
 /** The one state a task's card, row and list say, beside who has it ("Pergunta algo", "Parado há 2 dias"). */
@@ -122,7 +122,7 @@ export function cardState(i: Pick<Issue, "status" | "work" | "blocked">, live = 
   if (w?.state === "waiting_approval") return { kind: "approval" };
   if (w?.state === "waiting_input") return { kind: "question" };
   if (w?.state === "running") return { kind: "running" };
-  if (w?.state === "stalled") return { kind: "stalled", since: w.since };
+  if (w && isStalled(i)) return { kind: "stalled", since: w.since };
   if (i.blocked) return { kind: "blocked", blocked: i.blocked };
   return live ? { kind: "running" } : null;
 }

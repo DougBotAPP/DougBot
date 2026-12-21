@@ -136,6 +136,11 @@ export const issues = pgTable(
     /** Long work stopped on something (ADR 0121 §4): a badge on the card, the card stays in its stage. */
     blocked: jsonb().$type<{ reason: string; since: string; text?: string }>(),
     /**
+     * When a person cleared it from the stalled tasks ("Limpar"): its stall up to then is said nowhere, and stopping
+     * again after it is a new stall. Null again once its status changes.
+     */
+    stallClearedAt: timestamp({ withTimezone: true }),
+    /**
      * Its conversation (ADR 0145): a channel of kind `task` and the thread root in it, made on first use. No
      * foreign key to the root (`messages` is partitioned).
      */
