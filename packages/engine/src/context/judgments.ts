@@ -106,6 +106,10 @@ export async function findCandidates(db: Executor, input: NewContextItem, limit 
         input.kind === "rule" ? eq(contextItems.createdById, input.createdById ?? "") : undefined,
         // One person's items are never another's candidates: the judge would read them and could link the two.
         input.scopeType === "person" ? eq(contextItems.scopeId, input.scopeId ?? "") : undefined,
+        // One tab's compacted memory never merges with or disputes another tab's item.
+        input.scopeType === "channel" && input.scopeId?.includes(":tab:")
+          ? eq(contextItems.scopeId, input.scopeId)
+          : undefined,
       ),
     )
     .orderBy(desc(contextItems.updatedAt))

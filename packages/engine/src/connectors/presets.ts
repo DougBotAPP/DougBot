@@ -1131,6 +1131,17 @@ export const MCP_PRESETS: readonly McpPreset[] = [
     ],
   },
   {
+    // ElevenLabs' hosted global MCP server (OAuth + PKCE S256 via Client ID Metadata Document, no registration endpoint).
+    // Workspaces in an ElevenLabs data residency region (EU, India, Singapore) connect their region's server by address.
+    id: "elevenlabs",
+    category: "marketing",
+    label: "ElevenLabs",
+    description: "ElevenLabs voices, speech and voice agents, paid in its credits.",
+    icon: "elevenlabs",
+    serverUrl: "https://api.elevenlabs.io/v1/mcp",
+    aliases: ["text to speech", "texto para fala", "voice generation", "geração de voz", "voice agents"],
+  },
+  {
     id: "millionsend",
     category: "marketing",
     label: "MillionSend",

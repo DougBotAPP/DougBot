@@ -326,6 +326,155 @@ describe("mission tools through the bridge", () => {
     expect(names(listed).some((n) => n.startsWith("ads_tool_"))).toBe(false);
   });
 
+  test("many native tools never push connector directories or discovery tools past MCP_TOOLS_MAX", async () => {
+    const bigConnId = crypto.randomUUID();
+    const smallConnId = crypto.randomUUID();
+    const manyNative: ToolSource = {
+      name: "many-native",
+      tools: async () =>
+        Array.from({ length: MCP_TOOLS_MAX + 20 }, (_, i) => ({
+          name: `native_extra_${String(i).padStart(4, "0")}`,
+          description: "An extra native tool",
+          scope: "issues:read",
+          inputSchema: { type: "object", properties: {} },
+          execute: async () => ({ content: "ok" }),
+        })),
+    };
+    const bigConnector: ToolSource = {
+      name: "big-ext-connector",
+      tools: async () =>
+        Array.from({ length: 80 }, (_, i) => ({
+          name: `t3_code_tool_${i}`,
+          description: "External connector tool",
+          scope: "t3:read",
+          connectionId: bigConnId,
+          toolPrefix: "t3_code",
+          connectorLabel: "T3 Code",
+          inputSchema: { type: "object", properties: {} },
+          execute: async () => ({ content: "ok" }),
+        })),
+    };
+    const smallConnector: ToolSource = {
+      name: "small-ext-connector",
+      tools: async () => [
+        {
+          name: "small_ext_ping",
+          description: "Small direct connector tool",
+          scope: "small:read",
+          connectionId: smallConnId,
+          inputSchema: { type: "object", properties: {} },
+          execute: async () => ({ content: "ok" }),
+        },
+      ],
+    };
+    f = await setup({
+      machines: true,
+      toolSources: [manyNative, bigConnector, smallConnector],
+      reply: () => ({ chunks: ["ok"] }),
+    });
+    const paired = await pairedMachine(f);
+    const runner = bridgeRunner(f.machineHub as MachineHub);
+    await runner.hello(paired.token);
+    await grantScopes(f.db, f.org.id, f.agent.id, [
+      { connectionId: null, scope: "issues:read" },
+      { connectionId: bigConnId, scope: "connector:*" },
+      { connectionId: smallConnId, scope: "connector:*" },
+    ]);
+    const msg = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: `@${f.agent.handle} usa o conector`,
+    });
+    const [run] = await f.db
+      .select()
+      .from(schema.agentRuns)
+      .where(and(eq(schema.agentRuns.orgId, f.org.id), eq(schema.agentRuns.triggerMessageId, msg.id)));
+    if (!run) throw new Error("no run");
+    await f.db.update(schema.agentRuns).set({ status: "running" }).where(eq(schema.agentRuns.id, run.id));
+    const listed = await runner.list(
+      await issueRunToolToken(f.db, {
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        machineId: paired.machineId,
+        runId: run.id,
+      }),
+    );
+    expect(listed.ok).toBe(true);
+    expect(listed.ok && listed.tools.length).toBe(MCP_TOOLS_MAX);
+    // Connector directory tools are prioritized ahead of regular native tools so truncation never drops them.
+    expect(names(listed)).toEqual(expect.arrayContaining(["t3_code_find_tools", "t3_code_use_tool"]));
+
+    // With on-demand tool groups enabled (`find_tools`/`use_tool`), global discovery tools also survive truncation.
+    await f.db
+      .update(schema.agentRuns)
+      .set({ transcript: { toolGroups: ["issues"] } })
+      .where(eq(schema.agentRuns.id, run.id));
+    const listedWithDiscovery = await runner.list(
+      await issueRunToolToken(f.db, {
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        machineId: paired.machineId,
+        runId: run.id,
+      }),
+    );
+    expect(listedWithDiscovery.ok).toBe(true);
+    expect(listedWithDiscovery.ok && listedWithDiscovery.tools.length).toBe(MCP_TOOLS_MAX);
+    expect(names(listedWithDiscovery)).toEqual(expect.arrayContaining(["find_tools", "use_tool"]));
+  });
+
+  test("more than 200 native tools still keep direct external connector tools inside MCP_TOOLS_MAX", async () => {
+    const connId = crypto.randomUUID();
+    const native250: ToolSource = {
+      name: "native-250",
+      tools: async () =>
+        Array.from({ length: 250 }, (_, i) => ({
+          name: `native_mid_${String(i).padStart(4, "0")}`,
+          description: "A native tool",
+          scope: "issues:read",
+          inputSchema: { type: "object", properties: {} },
+          execute: async () => ({ content: "ok" }),
+        })),
+    };
+    const ext: ToolSource = {
+      name: "ext-direct",
+      tools: async () => [
+        {
+          name: "ext_direct_action",
+          description: "Direct external connector tool",
+          scope: "ext:read",
+          connectionId: connId,
+          inputSchema: { type: "object", properties: {} },
+          execute: async () => ({ content: "ok" }),
+        },
+      ],
+    };
+    f = await setup({ machines: true, toolSources: [native250, ext], reply: () => ({ chunks: ["ok"] }) });
+    const paired = await pairedMachine(f);
+    const runner = bridgeRunner(f.machineHub as MachineHub);
+    await runner.hello(paired.token);
+    await grantScopes(f.db, f.org.id, f.agent.id, [
+      { connectionId: null, scope: "issues:read" },
+      { connectionId: connId, scope: "connector:*" },
+    ]);
+    const msg = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: `@${f.agent.handle} usa o conector direto`,
+    });
+    const [run] = await f.db
+      .select()
+      .from(schema.agentRuns)
+      .where(and(eq(schema.agentRuns.orgId, f.org.id), eq(schema.agentRuns.triggerMessageId, msg.id)));
+    if (!run) throw new Error("no run");
+    await f.db.update(schema.agentRuns).set({ status: "running" }).where(eq(schema.agentRuns.id, run.id));
+    const listed = await runner.list(
+      await issueRunToolToken(f.db, {
+        orgId: f.org.id,
+        agentId: f.agent.id,
+        machineId: paired.machineId,
+        runId: run.id,
+      }),
+    );
+    expect(listed.ok).toBe(true);
+    expect(names(listed)).toEqual(expect.arrayContaining(["ext_direct_action", "native_mid_0249"]));
+  });
+
   test("a computer-brain run's machine mission tools (start_task, upload_artifact, get_context) only in its mission's thread", async () => {
     const { view, paired } = await proposed();
     const run = await runningRun(view.threadId as string);

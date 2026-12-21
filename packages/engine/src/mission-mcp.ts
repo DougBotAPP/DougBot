@@ -419,7 +419,7 @@ export async function handleMissionMcpList(
       id,
     );
     const listed = mcpListing(tools);
-    if (!id.taskId) recordToolsList(deps.db, id, listed);
+    if (!id.taskId) recordToolsList(deps.db, id, listed, tools.length);
     return { ok: true, tools: listed };
   } catch (error) {
     return { ok: false, error: { code: "internal", message: error instanceof Error ? error.message : String(error) } };

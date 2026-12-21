@@ -18467,6 +18467,11 @@
         "2": "Buscar, leer, exportar, subir y editar archivos de Google Drive",
         "3": "Leer, redactar, organizar y responder en Gmail si se incluye y se habilita por agente",
         "ask": "Invitar a personas externas, borrar eventos, compartir archivos de Drive y enviar correos pide aprobación"
+      },
+      "elevenlabs": {
+        "1": "Ver voces, agentes y sus conversaciones",
+        "2": "Generar voz y configurar agentes de voz",
+        "ask": "Eliminar un agente siempre pide tu aprobación"
       }
     },
     "connectedList": "Conectados",
@@ -18648,7 +18653,8 @@
       "telegram": "Un bot tuyo de Telegram: sus chats, grupos y canales.",
       "x": "Publicaciones en tu cuenta de X: escribir, leer menciones y buscar.",
       "threads": "Publicaciones y respuestas en tu cuenta de Threads.",
-      "tiktok": "Tu perfil y videos de TikTok, y videos enviados a tus borradores."
+      "tiktok": "Tu perfil y videos de TikTok, y videos enviados a tus borradores.",
+      "elevenlabs": "Voces, habla y agentes de voz, pagados con créditos de ElevenLabs."
     },
     "needsApp": "Este servidor aún no tiene una app de {{name}}: quien lo administra registra una en {{name}} y define sus variables (docs/social-apps-checklist.md)."
   },
@@ -31342,5 +31348,10 @@
     "start": {
       "hint": "Abre con el Doug de cada espacio de trabajo reunido"
     }
+  },
+  "desktopDm": {
+    "label": "Chats con agentes",
+    "separate": "Propia en la app",
+    "shared": "Igual que web y móvil"
   }
 }

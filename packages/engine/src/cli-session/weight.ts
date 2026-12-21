@@ -47,6 +47,11 @@ export function listedSchema(schema: JsonSchema): JsonSchema {
 
 /** The bridge's `tools/list` as the runner gets it: schemas the coding CLIs accept, lean, and descriptions cut. */
 export function mcpListing(tools: readonly BrainTool[]): McpToolInfo[] {
+  if (tools.length > MCP_TOOLS_MAX) {
+    console.warn(
+      `[mcp-listing] truncated ${tools.length - MCP_TOOLS_MAX} tool(s) (${tools.length} > MCP_TOOLS_MAX=${MCP_TOOLS_MAX})`,
+    );
+  }
   return tools.slice(0, MCP_TOOLS_MAX).map((t) => ({
     name: t.name,
     description: cutText(t.description, MCP_DESCRIPTION_MAX),
@@ -79,8 +84,14 @@ const recorded = new Map<string, number>();
 const RECORDED_MAX = 2000;
 
 /** Keeps the listing's weight on the run (once per run and size); never fails the listing. */
-export function recordToolsList(db: Executor, id: { orgId: string; runId: string }, listed: readonly McpToolInfo[]) {
-  const weight = toolsListWeight(listed);
+export function recordToolsList(
+  db: Executor,
+  id: { orgId: string; runId: string },
+  listed: readonly McpToolInfo[],
+  total?: number,
+) {
+  const truncated = total !== undefined && total > listed.length ? total - listed.length : 0;
+  const weight = { ...toolsListWeight(listed), ...(truncated > 0 ? { truncated } : {}) };
   if (recorded.get(id.runId) === weight.chars) return;
   if (recorded.size >= RECORDED_MAX) recorded.clear();
   recorded.set(id.runId, weight.chars);

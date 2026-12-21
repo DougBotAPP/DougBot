@@ -19079,6 +19079,11 @@
         "2": "Wyszukuj, czytaj, eksportuj, przesyłaj i edytuj pliki w Google Drive",
         "3": "Czytaj, szkicuj, porządkuj i odpowiadaj w Gmailu po włączeniu i przyznaniu agentowi",
         "ask": "Zapraszanie zewnętrzne, usuwanie wydarzeń, udostępnianie w Drive i wysyłanie maili wymaga zgody"
+      },
+      "elevenlabs": {
+        "1": "Przeglądaj głosy, agentów i ich rozmowy",
+        "2": "Generuj mowę i konfiguruj agentów głosowych",
+        "ask": "Usunięcie agenta zawsze wymaga Twojej zgody"
       }
     },
     "connectedList": "Połączone",
@@ -19265,7 +19270,8 @@
       "telegram": "Twój bot w Telegramie: jego czaty, grupy i kanały.",
       "x": "Posty na Twoim koncie X: pisanie, czytanie wzmianek i wyszukiwanie.",
       "threads": "Posty i odpowiedzi na Twoim koncie Threads.",
-      "tiktok": "Twój profil i filmy w TikToku oraz filmy wysłane do wersji roboczych."
+      "tiktok": "Twój profil i filmy w TikToku oraz filmy wysłane do wersji roboczych.",
+      "elevenlabs": "Głosy, mowa i agenci głosowi, opłacani kredytami ElevenLabs."
     },
     "needsApp": "Ten serwer nie ma jeszcze aplikacji {{name}}: osoba, która nim zarządza, rejestruje ją w {{name}} i ustawia zmienne (docs/social-apps-checklist.md)."
   },
@@ -32244,5 +32250,10 @@
     "start": {
       "hint": "Otwiera się z Dougami wszystkich przestrzeni roboczych razem"
     }
+  },
+  "desktopDm": {
+    "label": "Czaty z agentami",
+    "separate": "Osobne w aplikacji",
+    "shared": "Takie jak w sieci i telefonie"
   }
 }

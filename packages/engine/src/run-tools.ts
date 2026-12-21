@@ -838,8 +838,19 @@ async function allBridgeTools(
         deferred: listing.deferred,
         answering,
       };
-  // Our own tools before the connectors': a cap on the list (`MCP_TOOLS_MAX`) only ever drops connector tools.
-  const ordered = [...tools.filter((t) => !t.connectionId), ...tools.filter((t) => t.connectionId)];
+  // Discovery tools (`find_tools`/`use_tool` and each connector's `*_find_tools`/`*_use_tool`) and up-front controls
+  // go first so a cap on the list (`MCP_TOOLS_MAX`) never drops them; then our own tools, then direct connector tools.
+  const isPriority = (t: ToolDefinition) =>
+    Boolean(directoryRole(t)) ||
+    t.name === ON_DEMAND_FIND ||
+    t.name === ON_DEMAND_USE ||
+    isSayNow(t.name) ||
+    (!answering && (isSetGoal(t.name) || isFinishStage(t.name)));
+  const ordered = [
+    ...tools.filter((t) => isPriority(t)),
+    ...tools.filter((t) => !isPriority(t) && !t.connectionId),
+    ...tools.filter((t) => !isPriority(t) && t.connectionId),
+  ];
   const authority = run ? await runAuthorityById(deps.db, run.orgId, run.id) : null;
   // Keep the first progress line in hand. A factual question discovers the long-work controls on demand.
   // Each with its group, for a CLI session's catalog (`withToolGroup`).

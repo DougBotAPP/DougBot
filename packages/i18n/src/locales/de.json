@@ -17930,6 +17930,11 @@
         "2": "Dateien in Google Drive suchen, lesen, exportieren, hochladen und bearbeiten",
         "3": "Gmail lesen, entwerfen, ordnen und beantworten, wenn enthalten und je Agent freigegeben",
         "ask": "Externe Einladungen, Terminlöschungen, Drive-Freigaben und E-Mail-Versand fragen um Freigabe"
+      },
+      "elevenlabs": {
+        "1": "Stimmen, Agenten und ihre Gespräche ansehen",
+        "2": "Sprache erzeugen und Sprachagenten einrichten",
+        "ask": "Das Löschen eines Agenten fragt immer nach deiner Freigabe"
       }
     },
     "connectedList": "Verbunden",
@@ -18106,7 +18111,8 @@
       "telegram": "Ein eigener Telegram-Bot: seine Chats, Gruppen und Kanäle.",
       "x": "Beiträge auf deinem X-Konto: schreiben, Erwähnungen lesen und suchen.",
       "threads": "Beiträge und Antworten auf deinem Threads-Konto.",
-      "tiktok": "Dein TikTok-Profil und deine Videos, und Videos in deinen Entwürfen."
+      "tiktok": "Dein TikTok-Profil und deine Videos, und Videos in deinen Entwürfen.",
+      "elevenlabs": "Stimmen, Sprache und Sprachagenten, bezahlt mit ElevenLabs-Credits."
     },
     "needsApp": "Dieser Server hat noch keine {{name}}-App: Wer ihn betreibt, registriert eine bei {{name}} und setzt ihre Variablen (docs/social-apps-checklist.md)."
   },
@@ -30624,5 +30630,10 @@
     "start": {
       "hint": "Öffnet mit dem Doug jedes Workspace zusammen"
     }
+  },
+  "desktopDm": {
+    "label": "Agenten-Chats",
+    "separate": "Eigene in der App",
+    "shared": "Wie Web & Mobil"
   }
 }
