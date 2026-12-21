@@ -1,4 +1,5 @@
-import type { Channel, ThreadInfo } from "@dougbot/client";
+import type { Channel, DirectMessage, ThreadInfo } from "@dougbot/client";
+import { unreadOf } from "@dougbot/client/lib/dm-tabs";
 import { type PLACE_PATHS, type Place, placeOfPath } from "@dougbot/client/lib/places";
 import type { MobilePlaceGlyph, MobileTabItem } from "@dougbot/ui";
 import type { TFunction } from "i18next";
@@ -31,12 +32,12 @@ export const MOBILE_TABS: readonly {
 /** Channels and DMs with unread messages, leaving out muted channels and hidden agents (matches `apps/mobile`). */
 export function countUnreadConversations(input: {
   channels: readonly Pick<Channel, "isMember" | "unreadCount" | "muted">[];
-  dms: readonly { unread: number; with: { type: string; id: string } }[];
+  dms: readonly (Pick<DirectMessage, "unread" | "tabs"> & { with: { type: string; id: string } })[];
   hiddenAgents?: ReadonlySet<string>;
 }): number {
   const unreadChannels = input.channels.filter(looksUnread).length;
   const unreadDms = input.dms.filter(
-    (d) => d.unread > 0 && !(d.with.type === "agent" && input.hiddenAgents?.has(d.with.id)),
+    (d) => unreadOf(d) > 0 && !(d.with.type === "agent" && input.hiddenAgents?.has(d.with.id)),
   ).length;
   return unreadChannels + unreadDms;
 }

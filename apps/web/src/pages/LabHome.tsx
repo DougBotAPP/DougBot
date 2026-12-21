@@ -32,6 +32,7 @@ import {
 } from "@dougbot/client";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { HOME_SECTIONS, type HomeSection } from "@dougbot/client/lib/chat-look";
+import { frontRow } from "@dougbot/client/lib/dm-tabs";
 import { capitalize, firstName, formatTime } from "@dougbot/client/lib/format";
 import { askStandsFor } from "@dougbot/client/lib/home";
 import { previewBody } from "@dougbot/client/lib/message-body";
@@ -235,9 +236,9 @@ export function LabHome() {
     if (row) row.count = Math.max(row.count, unread);
     return Boolean(row);
   };
-  const unreadDms = dms.filter(
-    (d) => d.unread > 0 && !standsFor({ channelId: d.channelId, lastMessageId: d.lastMessage?.id }, d.unread),
-  );
+  const unreadDms = dms
+    .map(frontRow)
+    .filter((d) => d.unread > 0 && !standsFor({ channelId: d.channelId, lastMessageId: d.lastMessage?.id }, d.unread));
   const unreadChannels = channels.filter(
     (c) =>
       !dmChannels.has(c.id) &&
@@ -898,7 +899,7 @@ function WaitingTile({
   loading: boolean;
   waitRows: WaitEntry[];
   toSchedule: PortalItem[];
-  unreadDms: NonNullable<ReturnType<typeof useDms>["data"]>;
+  unreadDms: ReturnType<typeof frontRow>[];
   unreadChannels: NonNullable<ReturnType<typeof useChannels>["data"]>;
   channelById: Map<string, NonNullable<ReturnType<typeof useChannels>["data"]>[number]>;
   dmChannels: Set<string>;
@@ -926,9 +927,11 @@ function WaitingTile({
             className="lab-mural__row"
             onClick={() =>
               onOpen(
-                isAgent
-                  ? { to: "/org/$orgId/dm/agent/$agentId", params: { agentId: d.with.id } }
-                  : { to: "/org/$orgId/dm/person/$userId", params: { userId: d.with.id } },
+                d.channelId !== d.base
+                  ? { to: "/org/$orgId/c/$channelId", params: { channelId: d.channelId } }
+                  : isAgent
+                    ? { to: "/org/$orgId/dm/agent/$agentId", params: { agentId: d.with.id } }
+                    : { to: "/org/$orgId/dm/person/$userId", params: { userId: d.with.id } },
               )
             }
           >

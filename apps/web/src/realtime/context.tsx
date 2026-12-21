@@ -103,11 +103,13 @@ import {
 import { type AgentUnavailableEvent, canTalk, isAgentUnavailable } from "@dougbot/client/lib/audience";
 import { newerBlockState } from "@dougbot/client/lib/blocks";
 import { deviceWaitEventOf } from "@dougbot/client/lib/devices";
+import { frontRow } from "@dougbot/client/lib/dm-tabs";
 import { knownErrorText } from "@dougbot/client/lib/errors";
 import { formatPercent } from "@dougbot/client/lib/format";
 import { settledBy } from "@dougbot/client/lib/island";
 import { isReturnLine } from "@dougbot/client/lib/notices";
 import { nextMonthIso, usageWhen } from "@dougbot/client/lib/plan-usage";
+import { dmActivityAt } from "@dougbot/client/lib/recent";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { useSeat } from "@dougbot/client/lib/seat-context";
 import { shownName } from "@dougbot/client/lib/shown-name";
@@ -857,7 +859,7 @@ function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams:
       const dmTimeByAgent = new Map<string, string>();
       for (const dm of dms) {
         if (dm.with.type !== "agent") continue;
-        dmTimeByAgent.set(dm.with.id, dm.lastMessage?.createdAt ?? dm.openedAt ?? "");
+        dmTimeByAgent.set(dm.with.id, dmActivityAt(frontRow(dm)) ?? "");
       }
       const talkable = agents.filter((a) => !a.former && a.listed !== false && canTalk(a));
       talkable.sort((a, b) => {
