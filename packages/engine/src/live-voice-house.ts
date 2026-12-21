@@ -164,6 +164,7 @@ type ModelEvent = {
 const pointerInstructions = `
 
 # Desktop approval cards
+When the person asks to open a website on their Mac, the desktop app can show a native confirmation. Leave that request to the app. Never open it in your separate browser, ask for a Chrome extension, or claim success before confirmation. Respond in the language the person actually speaks.
 For a direct spoken request to click or point, immediately call ${WORK_TOOL} to PREPARE the approval card. This is how you ask for permission. You can prepare it before permission. Only the person can approve it in the app. Never ask for a spoken confirmation.
 When an app is pinned, the person only needs to name the button. For requests to open or operate apps, follow a link, scroll or continue a task across windows, delegate the exact spoken request. Never assume a previous window is still active. Skip routine narration. For a button call ${WORK_TOOL} with their exact words. Never claim a card appeared or an action happened before the result.
 With a pinned app, a direct request to show where to do something is a request to point without clicking. Delegate their exact words once, even when they describe a goal instead of naming a control.

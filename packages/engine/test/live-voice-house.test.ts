@@ -1219,11 +1219,21 @@ describe("a house voice session", () => {
     final("unpinned", "Abra github.com");
     delegate("unpinned");
     await tick();
+    speak("homophone");
+    final("homophone", "Abriu o YouTube.");
+    delegate("homophone");
+    await tick();
     speak("calendar");
     final("calendar", "Abra o Calendário");
     delegate("calendar");
     await tick();
-    expect(requests).toEqual(["Abra o YouTube.", "open example.org", "Abra github.com", "Abra o Calendário"]);
+    expect(requests).toEqual([
+      "Abra o YouTube.",
+      "open example.org",
+      "Abra github.com",
+      "Abra YouTube",
+      "Abra o Calendário",
+    ]);
     expect(posted).toEqual([]);
     const task = { focusApp: "@mac-desktop", requestId: crypto.randomUUID(), text: "Veja os horários livres amanhã" };
     await prepareLiveCommand(d, f.owner.id, f.org.id, s.id, task);

@@ -3253,6 +3253,17 @@ type LiveServerEvent = {
   delegation?: { id?: string; target?: string; request?: string };
 };
 
+// Speech may transcribe "abre o" as "abriu o". This is only a suggestion
+// for the native confirmation dialog. Never feed it to a tool or a local launcher.
+function spokenDestinationForReview(utterance: string) {
+  if (requestedMacDestination(utterance)) return utterance;
+  const match =
+    /^(?:(?:doug|dog|dad)[, ]+)?(?:abriu|abreu|abrau|abre|abra)[, ]+(?:(?:pra|para) mim )?(?:no |um |o )?(?:site do )?(you ?tube|google)(?:,? por favor)?[.!]?$/iu.exec(
+      utterance.trim(),
+    );
+  return match ? `Abra ${match[1]}` : undefined;
+}
+
 /**
  * The agent behind its voice (ADR doug-0006, live voice call): when GPT-Live delegates, what the person said
  * since the last ask becomes their message in the agent's conversation, marked as said on a call (`meta.via`), so the
@@ -3372,13 +3383,14 @@ export function agentCall(
       !watching.get(sessionId)?.setScreen
     )
       return;
-    if (!local && macControlTurn === turn && house.reviewSite && requestedMacDestination(ask)) {
+    const review = !local && macControlTurn === turn && spokenDestinationForReview(ask);
+    if (review && house.reviewSite) {
       // The final transcript owns this turn even if a tool call is already waiting for it.
       claimedTurn = turn;
       anticipated = { turn, posted: Promise.resolve() };
       if (macControlEnabled) {
         changedWindow = true;
-        house.reviewSite(ask, app ?? MAC_DESKTOP);
+        house.reviewSite(review, app ?? MAC_DESKTOP);
       }
       return true;
     }
@@ -3478,7 +3490,7 @@ export function agentCall(
     if (
       house?.pointer &&
       macControlTurn === turn &&
-      (!macControlEnabled || speechRevision !== selectionRevision || requestedMacDestination(ask))
+      (!macControlEnabled || speechRevision !== selectionRevision || spokenDestinationForReview(ask))
     ) {
       house.desktopSubmitted(delegationId, true);
       return;
