@@ -17925,6 +17925,10 @@
         "1": "Campagnes, advertentiegroepen en resultaten bekijken",
         "2": "Campagnes en advertenties maken en aanpassen"
       },
+      "google_ads": {
+        "1": "Campagnes, zoekwoorden, kosten en resultaten bekijken",
+        "2": "Zoekwoordideeën en prognoses opzoeken"
+      },
       "meta_ads": {
         "1": "Campagnes en resultaten bekijken",
         "2": "Campagnes maken en bijsturen",
@@ -18255,6 +18259,7 @@
       "amplitude": "Grafieken, dashboards en experimenten.",
       "himetrica": "Bezoekers, funnels, omzet en zoekverkeer.",
       "tiktok_ads": "TikTok-advertentiecampagnes, advertentiegroepen, advertenties en hun resultaten.",
+      "google_ads": "Google Ads-campagnes, zoekwoorden, kosten en resultaten, alleen om te lezen.",
       "meta_ads": "Advertentiecampagnes en resultaten op Facebook en Instagram.",
       "klaviyo": "Campagnes, flows, lijsten en profielen.",
       "millionsend": "E-mailcampagnes, lijsten en contacten.",

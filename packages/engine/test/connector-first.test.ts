@@ -283,6 +283,9 @@ test("a service's sites and other names find its connector", () => {
   expect(connectorsForUrl("https://github.com.example.com/")).toEqual([]);
   expect(connectorsForUrl("not a url")).toEqual([]);
   expect(catalogConnector("Meta Business Suite")?.id).toBe("meta-ads");
+  expect(connectorsForUrl("https://ads.google.com/aw/campaigns")).toEqual(["google-ads"]);
+  expect(catalogConnector("Google Ads")?.id).toBe("google-ads");
+  expect(catalogConnector("AdWords")?.id).toBe("google-ads");
   expect(catalogConnector("Facebook Ads")?.id).toBe("meta-ads");
   expect(catalogConnector("Facebook")?.id).toBe("facebook");
 });

@@ -17772,6 +17772,10 @@
         "1": "Kampanyaları, reklam gruplarını ve sonuçları gör",
         "2": "Kampanya ve reklam oluştur ve ayarla"
       },
+      "google_ads": {
+        "1": "Kampanyaları, anahtar kelimeleri, maliyetleri ve sonuçları görür",
+        "2": "Anahtar kelime fikirlerini ve tahminlerini arar"
+      },
       "meta_ads": {
         "1": "Kampanyaları ve sonuçları görür",
         "2": "Kampanya oluşturur ve ayarlar",
@@ -18102,6 +18106,7 @@
       "amplitude": "Grafikler, panolar ve deneyler.",
       "himetrica": "Ziyaretçiler, huniler, gelir ve arama trafiği.",
       "tiktok_ads": "TikTok reklam kampanyaları, reklam grupları, reklamlar ve sonuçları.",
+      "google_ads": "Google Ads kampanyaları, anahtar kelimeleri, maliyetleri ve sonuçları, yalnızca okuma.",
       "meta_ads": "Facebook ve Instagram reklam kampanyaları ve sonuçları.",
       "klaviyo": "Kampanyalar, akışlar, listeler ve profiller.",
       "millionsend": "E-posta kampanyaları, listeler ve kişiler.",

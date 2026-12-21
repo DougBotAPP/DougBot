@@ -74,6 +74,7 @@ export const CONNECTOR_BRANDS: Record<string, { file: string; color: string | nu
   amplitude: { file: "amplitude", color: "#1E61F0" },
   himetrica: { file: "himetrica", color: "#F97015" },
   meta: { file: "meta", color: "#0467DF" },
+  "google-ads": { file: "googleads", color: "#4285F4" },
   klaviyo: { file: "klaviyo", color: null },
   millionsend: { file: "millionsend", color: null },
   frameio: { file: "frameio", color: "#5B53FF" },

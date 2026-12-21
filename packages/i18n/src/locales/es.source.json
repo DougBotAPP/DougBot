@@ -91,6 +91,15 @@
     "newAgent.ownerPlanLeaves": {
       "value": "This AI only serves the agents of whoever connected it. When you save, another account connected here or the API key takes over."
     },
+    "connectors.can.google_ads.1": {
+      "value": "See campaigns, keywords, costs and results"
+    },
+    "connectors.can.google_ads.2": {
+      "value": "Look up keyword ideas and forecasts"
+    },
+    "connectors.descriptions.google_ads": {
+      "value": "Google Ads campaigns, keywords, costs and results, for reading only."
+    },
     "connectAi.chat.told": null,
     "agentPage.work.brain.accountWho": null
   }

@@ -18423,6 +18423,10 @@
         "1": "Voir les campagnes, groupes d’annonces et résultats",
         "2": "Créer et ajuster les campagnes et annonces"
       },
+      "google_ads": {
+        "1": "Voir les campagnes, mots clés, coûts et résultats",
+        "2": "Chercher des idées et prévisions de mots clés"
+      },
       "meta_ads": {
         "1": "Voir les campagnes et les résultats",
         "2": "Créer et ajuster des campagnes",
@@ -18758,6 +18762,7 @@
       "amplitude": "Graphiques, tableaux de bord et expériences.",
       "himetrica": "Visiteurs, entonnoirs, revenus et trafic de recherche.",
       "tiktok_ads": "Campagnes, groupes d’annonces et annonces TikTok, et leurs résultats.",
+      "google_ads": "Campagnes, mots clés, coûts et résultats Google Ads, en lecture seule.",
       "meta_ads": "Campagnes publicitaires Facebook et Instagram et leurs résultats.",
       "klaviyo": "Campagnes, flows, listes et profils.",
       "millionsend": "Campagnes e-mail, listes et contacts.",

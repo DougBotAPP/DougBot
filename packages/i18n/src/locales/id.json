@@ -17322,6 +17322,10 @@
         "1": "Lihat kampanye, grup iklan, dan hasil",
         "2": "Buat dan sesuaikan kampanye dan iklan"
       },
+      "google_ads": {
+        "1": "Melihat kampanye, kata kunci, biaya, dan hasil",
+        "2": "Mencari ide dan perkiraan kata kunci"
+      },
       "meta_ads": {
         "1": "Melihat kampanye dan hasilnya",
         "2": "Membuat dan menyesuaikan kampanye",
@@ -17647,6 +17651,7 @@
       "amplitude": "Grafik, dashboard, dan eksperimen.",
       "himetrica": "Pengunjung, funnel, pendapatan, dan trafik pencarian.",
       "tiktok_ads": "Kampanye, grup iklan, dan iklan TikTok beserta hasilnya.",
+      "google_ads": "Kampanye, kata kunci, biaya, dan hasil Google Ads, hanya untuk dibaca.",
       "meta_ads": "Kampanye iklan Facebook dan Instagram beserta hasilnya.",
       "klaviyo": "Kampanye, flow, daftar, dan profil.",
       "millionsend": "Kampanye email, daftar, dan kontak.",
