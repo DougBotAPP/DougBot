@@ -73,8 +73,8 @@ const blockChars = (b: ContentBlock) =>
         ? resultChars(b)
         : JSON.stringify(b.data).length;
 
-/** Input tokens of a request, estimated: characters of the system blocks, messages and tool schemas over `CHARS_PER_TOKEN`. */
-export function estimateRequestTokens(request: {
+/** Size before rounding to tokens. Compaction needs the exact excess in characters. */
+function requestChars(request: {
   system: SystemBlock[];
   messages: ModelMessage[];
   tools?: Pick<ToolSpec, "name" | "description" | "inputSchema">[];
@@ -88,7 +88,11 @@ export function estimateRequestTokens(request: {
   }
   for (const t of request.tools ?? [])
     chars += OVERHEAD_CHARS + t.name.length + t.description.length + JSON.stringify(t.inputSchema).length;
-  return Math.ceil(chars / CHARS_PER_TOKEN);
+  return chars;
+}
+
+export function estimateRequestTokens(request: Parameters<typeof requestChars>[0]): number {
+  return Math.ceil(requestChars(request) / CHARS_PER_TOKEN);
 }
 
 /**
@@ -107,6 +111,8 @@ export interface ToolResultCandidate {
   name: string;
   input: Record<string, unknown>;
   chars: number;
+  /** A result already cut for expand keeps its displayed text when its images go. */
+  keepChars?: number;
   excerpt: string;
   position: number;
 }
@@ -125,36 +131,48 @@ const lastIndexOf = (messages: ModelMessage[], match: (m: ModelMessage) => boole
  * latest message with results (the latest turn's), not removed already, and
  * long enough to be worth it.
  */
-export function removableToolResults(messages: ModelMessage[]): ToolResultCandidate[] {
+export function removableToolResults(
+  messages: ModelMessage[],
+  keepText = cutResultIds(messages),
+): ToolResultCandidate[] {
   const latest = lastIndexOf(messages, hasToolResult);
   const calls = new Map<string, { name: string; input: Record<string, unknown> }>();
-  const out: ToolResultCandidate[] = [];
+  // Compaction addresses every result by id. A repeated id could also erase the latest turn.
+  const byId = new Map<string, ToolResultCandidate | null>();
   messages.forEach((m, i) => {
     if (typeof m.content === "string") return;
     for (const b of m.content) {
       if (b.type === "tool_use") calls.set(b.id, { name: b.name, input: b.input });
-      else if (
-        b.type === "tool_result" &&
-        i < latest &&
-        resultChars(b) >= MIN_REMOVABLE_CHARS &&
-        !b.content.startsWith(REMOVED_PREFIX)
+      if (b.type !== "tool_result") continue;
+      const id = b.toolUseId;
+      const keep = keepText.has(id);
+      const chars = resultChars(b);
+      if (
+        byId.has(id) ||
+        i >= latest ||
+        chars < MIN_REMOVABLE_CHARS ||
+        b.content.startsWith(REMOVED_PREFIX) ||
+        (keep && !b.images?.length)
       ) {
-        const call = calls.get(b.toolUseId);
-        out.push({
-          toolUseId: b.toolUseId,
-          name: call?.name ?? "unknown",
-          input: call?.input ?? {},
-          chars: resultChars(b),
-          excerpt: cutText(b.content, EXCERPT_CHARS),
-          position: out.length,
-        });
+        byId.set(id, null);
+        continue;
       }
+      const call = calls.get(id);
+      byId.set(id, {
+        toolUseId: id,
+        name: call?.name ?? "unknown",
+        input: call?.input ?? {},
+        chars,
+        ...(keep ? { keepChars: b.content.length } : {}),
+        excerpt: cutText(b.content, EXCERPT_CHARS),
+        position: byId.size,
+      });
     }
   });
-  return out;
+  return [...byId.values()].filter((c) => c !== null);
 }
 
-const savedChars = (c: ToolResultCandidate) => c.chars - removedPlaceholder(c.chars).length;
+const savedChars = (c: ToolResultCandidate) => c.chars - (c.keepChars ?? removedPlaceholder(c.chars).length);
 
 /**
  * Which results to remove to save `needChars`: lowest probability first
@@ -387,7 +405,7 @@ async function scoreToolResults(
       timeout,
     ]);
     if (answers === "timeout") return { scores: null, source: "timeout" };
-    const scores: Record<string, number> = {};
+    const scores: Record<string, number> = Object.create(null);
     judged.forEach((c, i) => {
       // Unanswered: kept, like an unscored result in `pickRemovals` (never removed ahead of one judged unneeded).
       scores[c.toolUseId] = Math.round((answers[`r${i}`]?.noul ?? 1) * 1000) / 1000;
@@ -442,18 +460,25 @@ export async function fitContextWindow(
     task?: string;
     timeoutMs?: number;
   },
-): Promise<{ messages: ModelMessage[]; removed: Set<string>; report: ContextBudgetReport } | null> {
+): Promise<{
+  messages: ModelMessage[];
+  removed: Set<string>;
+  keepText: Set<string>;
+  report: ContextBudgetReport;
+} | null> {
   const windowTokens = contextWindowWithin(input.windowTokens ?? contextWindowOf(input.model), input.limitTokens);
   const budgetTokens = contextBudgetTokens(
     windowTokens,
     input.maxOutputTokens,
     input.limitTokens ? Number.POSITIVE_INFINITY : MAX_CONTEXT_TOKENS,
   );
-  const estimatedTokens = estimateRequestTokens(input);
+  const chars = requestChars(input);
+  const estimatedTokens = Math.ceil(chars / CHARS_PER_TOKEN);
   if (estimatedTokens <= budgetTokens) return null;
-  const candidates = removableToolResults(input.messages);
+  const keepText = cutResultIds(input.messages);
+  const candidates = removableToolResults(input.messages, keepText);
   if (candidates.length === 0) return null;
-  const needChars = (estimatedTokens - budgetTokens) * CHARS_PER_TOKEN;
+  const needChars = chars - budgetTokens * CHARS_PER_TOKEN;
   let scores: Record<string, number> | null = null;
   let source: ContextBudgetReport["source"];
   if (candidates.reduce((n, c) => n + savedChars(c), 0) <= needChars) source = "all";
@@ -475,18 +500,21 @@ export async function fitContextWindow(
   const ids = pickRemovals(candidates, needChars, scores);
   const finalScores = scores;
   const removed = new Set(ids);
-  const messages = compactToolResults(input.messages, removed);
+  const messages = compactToolResults(input.messages, removed, keepText);
   const afterTokens = estimateRequestTokens({ ...input, messages });
   return {
     messages,
     removed,
+    keepText,
     report: {
       windowTokens,
       budgetTokens,
       estimatedTokens,
       afterTokens,
       removed: ids.length,
-      removedChars: candidates.filter((c) => removed.has(c.toolUseId)).reduce((n, c) => n + c.chars, 0),
+      removedChars: candidates
+        .filter((c) => removed.has(c.toolUseId))
+        .reduce((n, c) => n + c.chars - (c.keepChars ?? 0), 0),
       source,
       ...(finalScores ? { scores: Object.fromEntries(ids.map((id) => [id, finalScores[id] ?? 1])) } : {}),
       fits: afterTokens <= budgetTokens,

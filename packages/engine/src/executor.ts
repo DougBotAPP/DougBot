@@ -300,7 +300,6 @@ import {
   compactToolResults,
   contextBudgetTokens,
   cutOldToolSteps,
-  cutResultIds,
   dropOldImages,
   estimateRequestTokens,
   fitContextWindow,
@@ -7960,7 +7959,7 @@ async function executeRunInner(
           task: triggerText,
         }).catch(() => null);
         if (fitted) {
-          transcript.messages = compactToolResults(transcript.messages, fitted.removed, cutResultIds(view));
+          transcript.messages = compactToolResults(transcript.messages, fitted.removed, fitted.keepText);
           await saveTranscript(db, transcript);
           const report = fitted.report;
           later(() => addRunStep(db, run, "context", { contextBudget: report }));
