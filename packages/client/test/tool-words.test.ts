@@ -1,8 +1,9 @@
 import { describe, expect, test } from "bun:test";
 import { readdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
-import { en } from "@dougbot/i18n";
-import { toolActivity } from "../src/lib/activity";
+import { STRINGS } from "@dougbot/i18n";
+import { forAll, pick, string, tuple } from "@dougbot/ui/testing/property";
+import { type ActivityKind, toolActivity } from "../src/lib/activity";
 
 const ENGINE = join(import.meta.dir, "../../engine/src");
 
@@ -36,27 +37,38 @@ describe("the engine's tools and the words for them", () => {
     for (const name of ["web_search", "show_block", "send_dm", "vault_list"]) expect(tools).toContain(name);
   });
 
-  test("each has its own line: never a made-up app, never the tool's raw name", () => {
-    const unworded = tools.filter((name) => ["consulting", "usingTool"].includes(toolActivity(name).kind));
-    expect(unworded).toEqual([]);
-  });
-
-  test("each line has words while it runs and once it is done", () => {
-    const { activity, work } = en.chat;
-    const kinds = new Set(tools.map((name) => toolActivity(name).kind));
-    expect([...kinds].filter((k) => !(k in activity) || !(k in work.step))).toEqual([]);
-  });
-
-  test("live-call activity stays the same through the computer bridge", () => {
-    // ca2f141bc0
-    for (const prefix of ["", "mcp__agentes__"]) {
-      expect(toolActivity(`${prefix}share_call_screen`)).toEqual({ kind: "usingScreen" });
-      expect(toolActivity(`${prefix}show_call_file`)).toEqual({ kind: "fetchingFile" });
+  test("every engine action keeps its activity across the bridge, with its own words in every language", () => {
+    const kinds = new Set<ActivityKind>();
+    for (const name of tools) {
+      const expected = toolActivity(name);
+      expect(["consulting", "usingTool"]).not.toContain(expected.kind);
+      expect(toolActivity(`mcp__agentes__${name}`)).toEqual(expected);
+      kinds.add(expected.kind);
+    }
+    for (const [locale, strings] of Object.entries(STRINGS)) {
+      const chat = strings.chat as { activity: Record<string, string>; work: { step: Record<string, string> } };
+      const missing = [...kinds].filter((k) => !chat.activity[k]?.trim() || !chat.work.step[k]?.trim());
+      expect({ locale, missing }).toEqual({ locale, missing: [] });
     }
   });
 
-  test("app drafts, app data and impact checks stay distinct through the computer bridge too", () => {
-    for (const [name, kind] of Object.entries({
+  test("a tool or service name never resolves to an inherited method or its prototype", () => {
+    for (const key of Object.getOwnPropertyNames(Object.prototype)) {
+      for (const name of [key, `mcp__agentes__${key}`, `${key}_list`, `mcp__${key}__list_items`]) {
+        const { kind, app } = toolActivity(name);
+        expect(typeof kind).toBe("string");
+        if (app !== undefined) expect(typeof app).toBe("string");
+      }
+      expect(toolActivity("mail_box_read", null, null, { service: key }).app).toBe("Email");
+    }
+  });
+
+  test("the built-in action wins over connector labels, casing and surrounding whitespace", () => {
+    const actions = Object.entries({
+      // ca2f141bc0, 9c1115e97e
+      share_call_screen: "usingScreen",
+      show_call_file: "fetchingFile",
+      // df6c4e9cbd
       create_app: "creatingApp",
       edit_app: "editingApp",
       write_app: "editingApp",
@@ -64,9 +76,49 @@ describe("the engine's tools and the words for them", () => {
       query_app_data: "readingAppData",
       write_app_data: "writingAppData",
       trace_change: "tracingChange",
-    } as const)) {
-      expect(toolActivity(name)).toEqual({ kind });
-      expect(toolActivity(`mcp__agentes__${name}`)).toEqual({ kind });
+      // 5dbe960cbd
+      analyze_reference_video: "analyzingReferenceVideo",
+      check_video_edit: "checkingVideoEdit",
+      // ccc4bcaf71
+      home_widgets: "readingWidgets",
+      list_home_widgets: "readingWidgets",
+      create_home_widget: "creatingWidget",
+      change_home_widget: "updatingWidget",
+      update_home_widget: "updatingWidget",
+      // 6dc6386e92
+      person_browser_open_sessions: "browsing",
+      inspect_ai: "checkingUsage",
+      // 6927526d2e
+      whatsapp_group_info: "readingWhatsApp",
+      whatsapp_send_poll: "sendingWhatsApp",
+      schedule_once: "schedulingAction",
+      // 402f2597f7
+      person_browser_hand_over: "browsing",
+      find_reviews: "readingIssues",
+      // 784e92eb1f
+      publish_bot_to_marketplace: "publishingMarketplace",
+      publish_skill_to_marketplace: "publishingMarketplace",
+      // 255bec1559, e7fd8d4910, a162d01316, 37e24b85c0, a722c7931d
+      release_waiting_agent: "releasingAgent",
+      wait_for_device: "waitingForDevice",
+      workspace_action: "workingOnWorkspace",
+      team_status: "listingTasks",
+      follow_up: "followingUp",
+      cancel_follow_up: "cancelingFollowUp",
+    } satisfies Record<string, ActivityKind>);
+    const padding = string({ max: 8, alphabet: " \t\n" });
+    for (const [name, kind] of actions) {
+      for (const prefix of ["", "mcp__agentes__"]) {
+        const direct = prefix + name;
+        expect(toolActivity(direct)).toEqual({ kind });
+        forAll(
+          tuple(padding, padding, pick([direct, direct.toUpperCase()]), pick(["GitHub", "Drive", "Slack"])),
+          ([left, right, action, app]) => {
+            expect(toolActivity(left + action + right, app)).toEqual({ kind });
+          },
+          { runs: 16 },
+        );
+      }
     }
   });
 
