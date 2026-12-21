@@ -297,3 +297,18 @@ browser instead of the app, and nothing told either of them where earlier conver
    written with (`atThisServer`, by the workspace's id): a server answers at several, and an agent writes the one it
    knows. Never a new tab, nor the browser outside the desktop app or the phone.
 3. **The help says how to go back** (`conversations` in the help pages, which agents read with `product_help`).
+
+## Addendum 2026-12-21 (4): the conversations on a phone's browser
+
+The web on a phone listed the Doug, the clients' rooms, the groups and the team, never the conversations with one agent
+or person: reaching one took four presses. And the web's lists still read an agent's own conversation alone, so one held
+in a tab showed an old date and no unread count.
+
+1. **Conversas on a narrow window has "Mensagens diretas"**, under Fixado and before the rest: one row per agent and
+   person talked to, latest first, with the last line, when, and what is unread. Eight show, and any with something
+   unread; "Ver tudo" shows the rest. The other parts stay as they were.
+2. **Every list reads an agent as one row** (`frontRow` in `packages/client/src/lib/dm-tabs.ts`): the line, the time and
+   the order are the front conversation's, the count is of all of them, and marking it read clears them all. This holds
+   for the sidebars, Início, the tab bar's count, the window's title and the Mac's list.
+3. **A row opens what it says**: on the phone's browser, the conversation in front. In the sidebar the window keeps its
+   own choice of tab, but one with something unread comes to the front.

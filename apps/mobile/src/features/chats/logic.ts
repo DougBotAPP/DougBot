@@ -302,8 +302,7 @@ export function appBadgeCount(input: {
   hiddenAgents?: ReadonlySet<string>;
   whatsapp?: number;
 }): number {
-  const dms = input.dms.map((d) => ({ ...d, unread: unreadOf(d) }));
-  return unreadTotal(input.channels, dms, input.hiddenAgents) + (input.whatsapp ?? 0);
+  return unreadTotal(input.channels, input.dms, input.hiddenAgents) + (input.whatsapp ?? 0);
 }
 
 // ── The home by kind ───────────────────────────────────────────────────────

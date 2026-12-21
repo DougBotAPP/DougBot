@@ -139,6 +139,10 @@ const startOfDay = (d: Date) => new Date(d.getFullYear(), d.getMonth(), d.getDat
 export const daysBetween = (iso: string, now: Date) =>
   Math.round((startOfDay(now) - startOfDay(new Date(iso))) / 86_400_000);
 
+/** When a conversation last spoke, at its row's end: "14:32" today, "26 nov" before. */
+export const rowTime = (locale: string, iso: string, now = new Date()) =>
+  daysBetween(iso, now) === 0 ? formatTime(locale, iso) : formatShortDate(locale, iso);
+
 /** A line's first letter in upper case, by the language's rules (Turkish "i" → "İ"). */
 export const capitalize = (s: string, locale?: string) => s.charAt(0).toLocaleUpperCase(locale) + s.slice(1);
 
