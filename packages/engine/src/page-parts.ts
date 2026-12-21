@@ -198,15 +198,6 @@ function linesText(lines: string[], from: number, to: number, budget: number): {
   return { text: out.join("\n"), last };
 }
 
-const under = (headings: PageHeading[], line: number) => {
-  let at: PageHeading | null = null;
-  for (const h of headings) {
-    if (h.line > line) break;
-    at = h;
-  }
-  return at;
-};
-
 /** A line around its match, when it is too long to give whole. */
 function rawOffset(line: string, index: number): number {
   // The match index is in folded text. Restore offsets lost to indentation, whitespace
@@ -320,18 +311,28 @@ function readPart(o: PartRequest) {
       ? o.headings.filter((h) => fold(h.title).includes(phrase) && (matches[h.line - 1] ?? -1) >= 0)
       : [];
   const title = titles.length === 1 ? titles[0] : undefined;
-  const end = title ? (o.headings.find((h) => h.line > title.line)?.line ?? total + 1) - 1 : 0;
-  const intro = title && end - title.line > 4 && end - title.line <= 100 ? { line: title.line, end } : undefined;
   const excerpts = (expand: boolean) => {
     const blocks: string[] = [];
     let used = 0;
     let shown = 0;
     let lastLine = -2;
+    let next = 0;
+    let expanded = false;
     for (const i of hits) {
       if (shown >= FIND_HITS) break;
       const from = Math.max(0, i - 3);
-      const to = expand && intro?.line === i + 1 ? intro.end - 1 : Math.min(total - 1, i + 4);
-      const heading = under(o.headings, i + 1);
+      while ((o.headings[next]?.line ?? Infinity) <= i + 1) next++;
+      const heading = o.headings[next - 1];
+      let to = Math.min(total - 1, i + 4);
+      if (expand && heading) {
+        // A code example often names a setting and the last paragraph of the section explains its limits.
+        const end = (o.headings[next]?.line ?? total + 1) - 2;
+        const reach = title ? (title.line === i + 1 ? 100 : 0) : 12;
+        if (end > to && end - i <= reach) {
+          to = end;
+          expanded = true;
+        }
+      }
       const rows: string[] = [];
       for (let j = Math.max(from, lastLine + 1); j <= to; j++) {
         const raw = lines[j] ?? "";
@@ -350,10 +351,11 @@ function readPart(o: PartRequest) {
       lastLine = to;
       shown++;
     }
-    return { blocks, shown, used };
+    return { blocks, shown, used, expanded };
   };
-  const draft = excerpts(!!intro);
-  const { blocks, shown } = intro && (draft.shown < hits.length || draft.used > room) ? excerpts(false) : draft;
+  const draft = excerpts(hits.length <= FIND_HITS);
+  const { blocks, shown } =
+    draft.expanded && (draft.shown < hits.length || draft.used > room) ? excerpts(false) : draft;
   const more = hits.length - shown;
   return {
     found: true,

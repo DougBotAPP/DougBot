@@ -266,3 +266,30 @@ test("every page selection and miss fits its budget including address, headings 
     }
   }
 });
+
+test("a hit near the end of a section includes its last few lines when every match still fits", () => {
+  let checked = 0;
+  for (const name of ["README.md", "SELF_HOSTING.md", "CONTRIBUTING.md"]) {
+    const address = new URL(`../../../${name}`, import.meta.url);
+    const text = readFileSync(address, "utf8");
+    const headings = pageHeadings(text);
+    const lines = text.split("\n");
+    for (const h of headings.slice(1)) {
+      const row = h.line - 9;
+      const source = lines[row - 1];
+      if (!source || headings.some((x) => x.line >= row && x.line < h.line)) continue;
+      const find = source.match(/[a-z_]{8,}/i)?.[0]?.toLowerCase();
+      if (!find) continue;
+      const hits = lines.flatMap((l, i) => (l.toLowerCase().includes(find) ? [i + 1] : []));
+      if (hits.length > 3) continue;
+      const end = lines.slice(row + 4, h.line - 1).flatMap((l, i) => (l.trim() ? [row + 4 + i + 1] : []));
+      if (!end.length) continue;
+      const part = pagePart({ url: address.href, text, headings, pick: { find }, budget: 20000 });
+      const numbered = [...part.text.matchAll(/^(\d+): /gm)].map((m) => Number(m[1]));
+      expect(numbered).toEqual([...new Set(numbered)].sort((a, b) => a - b));
+      for (const n of [...hits, ...end]) expect(numbered).toContain(n);
+      checked++;
+    }
+  }
+  expect(checked).toBeGreaterThan(0);
+});
