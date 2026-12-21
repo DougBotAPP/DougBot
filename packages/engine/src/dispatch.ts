@@ -97,6 +97,12 @@ export async function createAgentRuns(
   trigger: RunTrigger,
   options: StartRunOptions = {},
 ): Promise<AgentRun[]> {
+  // Separate router workers can both find no active run before either inserts one. Serialize the
+  // decision to start or join in this channel, before reading its runs (ADR 0029). A single lock also
+  // covers workers that picked the same teammates in different orders.
+  if (options.joinChannelRun && agentIds.length > 0) {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`route:${message.channelId}`}))`);
+  }
   const created: AgentRun[] = [];
   for (const agentId of agentIds) {
     const started = await startOrJoinRun(tx, message, agentId, trigger, { ...options, several: agentIds.length > 1 });

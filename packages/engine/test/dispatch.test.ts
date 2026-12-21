@@ -37,6 +37,30 @@ describe("dispatchMentions", () => {
   const qa = () =>
     createAgent(f.db, f.owner.id, f.org.id, { name: "QA", handle: "qa" }, { model: "claude-sonnet-5-5" });
 
+  test("parallel routing workers start one run for the channel and one per separate thread, keeping every message", async () => {
+    const place = { orgId: f.org.id, channelId: f.general.id, author: { type: "person" as const, userId: f.owner.id } };
+    const postHere = (body: string, threadId?: string) =>
+      insertMessage(f.db, { ...place, body, ...(threadId ? { threadId } : {}) });
+    const roots = [undefined, (await postHere("First topic")).id, (await postHere("Second topic")).id];
+    for (const [i, root] of roots.entries()) {
+      const batch = [];
+      for (let j = 0; j < 3; j++) batch.push(await postHere("Question " + j, root));
+      const created = (
+        await Promise.all(
+          batch.map((m) =>
+            f.db.transaction((tx) => createAgentRuns(tx, m, [f.agent.id], "router", { joinChannelRun: true })),
+          ),
+        )
+      ).flat();
+      expect(created).toHaveLength(1);
+      const all = await f.db.select().from(schema.agentRuns);
+      expect(all).toHaveLength(i + 1);
+      const run = all.find((r) => r.id === created[0]?.id);
+      if (!run) throw Error("Missing run");
+      expect([run.triggerMessageId, ...run.pendingMessageIds].sort()).toEqual(batch.map((m) => m.id).sort());
+    }
+  });
+
   test("one statement: message, its jobs and the mentioned member's run; non-members are not resolved", async () => {
     await createAgent(f.db, f.owner.id, f.org.id, { name: "QA", handle: "qa" }, { model: "claude-sonnet-5-5" }); // not in #general
     const message = await post("@dev and @qa please look");
