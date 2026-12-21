@@ -392,3 +392,53 @@ test("byte and string searches agree on retained ASCII passages, Unicode queries
     }
   }
 });
+
+test("numbered plain text sections keep their whole body and stop before the next clause", () => {
+  const license = readFileSync(new URL("../../../LICENSE", import.meta.url), "utf8");
+  const headings = pageHeadings(license);
+  const clauses = [...license.matchAll(/^(\d+)\. (.+)$/gm)];
+  expect(clauses).toHaveLength(18);
+  const read = (section: string) =>
+    pagePart({ url: url.href, text: license, headings, pick: { section }, budget: 20_000 });
+  for (const [i, clause] of clauses.entries()) {
+    const body = license.slice(clause.index, clauses[i + 1]?.index).trimEnd();
+    for (const section of [String(i), `§ ${i}`, `Section ${i}`, clause[0], clause[2] ?? ""]) {
+      const result = read(section);
+      expect(result.found).toBe(true);
+      expect(result.text.trimEnd().endsWith(body)).toBe(true);
+    }
+  }
+  for (const section of ["18", "1.2", "Section 118", "#"]) expect(read(section).found).toBe(false);
+});
+
+test("numbered sections of retained pages survive a wrapped title and offer the numbers of ambiguous titles", () => {
+  const license = readFileSync(new URL("../../../LICENSE", import.meta.url), "utf8");
+  const owner = {};
+  const request = (text: string, section: string) =>
+    pagePart({ url: url.href, text, headings: [], pick: { section }, budget: 20_000 }, owner);
+  const title = "Automatic Licensing of Downstream Recipients.";
+  for (const [i, c] of [...title].entries()) {
+    if (c !== " ") continue;
+    const wrapped = license.replace(title, `${title.slice(0, i)}\n    ${title.slice(i + 1)}`);
+    expect(request(wrapped, title)).toEqual(request(wrapped, "10"));
+    expect(request(wrapped, title).found).toBe(true);
+    const repeated = wrapped.replace("Patents.", title);
+    const options = request(repeated, title);
+    expect(options.found).toBe(false);
+    expect(
+      missingPageQuote("Give the exact quote.", `"${title}"`, [
+        {
+          role: "assistant",
+          content: [{ type: "tool_use", id: "r", name: "web_fetch", input: { url: url.href, section: title } }],
+        },
+        { role: "user", content: [{ type: "tool_result", toolUseId: "r", content: options.text }] },
+      ]),
+    ).toBe(true);
+    for (const n of ["10", "11"]) {
+      expect(options.text).toContain(`${n}. ${title}`);
+      expect(request(repeated, n).found).toBe(true);
+    }
+    expect(request(license, "Patents.").found).toBe(true);
+  }
+  expect(request(license, "#").found).toBe(false);
+});

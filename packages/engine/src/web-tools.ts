@@ -508,7 +508,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       type: "object",
       properties: {
         url: { type: "string", minLength: 1, maxLength: 2048, description: "Full address (https://…)." },
-        section: { type: "string", description: "Read a section by heading." },
+        section: { type: "string", description: "Read a section by heading or number (for example 3.2)." },
         find: {
           type: "string",
           description:

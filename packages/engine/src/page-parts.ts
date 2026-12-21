@@ -232,14 +232,18 @@ export const KEPT_PAGE_CHARS = 600_000;
 // Keep only the search index of a retained page. A different body (a refresh or a truncated
 // copy) cannot reuse offsets. The page cache owns its lifetime, never a URL shared by tenants.
 interface SearchIndex {
-  text: string;
-  lines: string[];
   normalized: string | Buffer;
   starts: Uint32Array;
 }
-const indexed = new WeakMap<object, SearchIndex>();
+interface PageIndex {
+  text: string;
+  lines: string[];
+  search?: SearchIndex;
+  sections?: NumberedHeading[];
+}
+const indexed = new WeakMap<object, PageIndex>();
 
-function searchIndex(text: string, lines: string[], owner?: object): SearchIndex {
+function searchIndex(lines: string[], keep: boolean): SearchIndex {
   const starts = new Uint32Array(lines.length);
   let length = 0;
   const normalized = lines
@@ -250,18 +254,8 @@ function searchIndex(text: string, lines: string[], owner?: object): SearchIndex
       return s;
     })
     .join(" ");
-  // Don't retain a large array of tiny lines (or a full page that the reader itself would trim).
-  if (!owner || lines.length * 24 > text.length || text.length > KEPT_PAGE_CHARS)
-    return { text, lines, normalized, starts };
   // Only for ASCII is the byte position always the source string index. Keep one representation.
-  const index = {
-    text,
-    lines,
-    normalized: /[^\p{ASCII}]/u.test(normalized) ? normalized : Buffer.from(normalized),
-    starts,
-  };
-  indexed.set(owner, index);
-  return index;
+  return { normalized: keep && !/[^\p{ASCII}]/u.test(normalized) ? Buffer.from(normalized) : normalized, starts };
 }
 
 function findLines(index: SearchIndex, phrase: string, words: string[]) {
@@ -294,6 +288,40 @@ function findLines(index: SearchIndex, phrase: string, words: string[]) {
   return { exact, wrapped };
 }
 
+interface NumberedHeading extends PageHeading {
+  id: string;
+  name: string;
+  full: string;
+}
+
+/** Plain text specifications and licenses: a numbered heading after an empty line, outside code.
+ * An indented table of contents or a line of dots and a page number is not the clause itself. */
+function numberedHeadings(lines: string[]): NumberedHeading[] {
+  const headings: NumberedHeading[] = [];
+  let fenced = false;
+  for (const [i, line] of lines.entries()) {
+    if (/^\s*(?:```|~~~)/.test(line)) fenced = !fenced;
+    if (fenced || !line || line.length > 150 || lines[i - 1]?.trim()) continue;
+    const m = /^(?:Appendix )?((?:[A-Z]|\d{1,4})(?:\.\d{1,4}){0,5})\.[ \t]+(\S.*)$/.exec(line);
+    if (!m?.[1] || !m[2] || /(?:\.\s*){3,}\d+$/.test(line)) continue;
+    const id = m[1].toLowerCase();
+    // A wrapped title is aligned under its first word, with a blank before the body.
+    const extra = lines[i + 1] ?? "";
+    const indent = line.length - m[2].length;
+    const wrap = extra.length <= 150 && extra.search(/\S/) === indent && !lines[i + 2]?.trim() ? extra : "";
+    const title = cleanTitle(line + wrap);
+    headings.push({
+      id,
+      line: i + 1,
+      level: id.split(".").length,
+      title,
+      full: fold(title),
+      name: fold(cleanTitle(m[2] + wrap)),
+    });
+  }
+  return headings.length > 1 ? headings : [];
+}
+
 interface PartRequest {
   url: string;
   text: string;
@@ -314,8 +342,11 @@ export function pagePart(o: PartRequest, owner?: object): { text: string; found:
 
 function readPart(o: PartRequest, owner?: object) {
   const cached = owner && indexed.get(owner);
-  const known = cached?.text === o.text ? cached : undefined;
-  const lines = known?.lines ?? pageLines(o.text);
+  const page: PageIndex = cached?.text === o.text ? cached : { text: o.text, lines: pageLines(o.text) };
+  const { lines } = page;
+  // Don't retain a large array of tiny lines or a full page that the reader itself would trim.
+  const keep = Boolean(owner) && lines.length * 24 <= o.text.length && o.text.length <= KEPT_PAGE_CHARS;
+  if (owner && keep && cached !== page) indexed.set(owner, page);
   const total = lines.length;
   const tail = (last: number, to: number) =>
     last < to ? `\n\n[Cut at line ${last} of ${to}: continue with lines "${last + 1}-${to}".]` : "";
@@ -334,18 +365,39 @@ function readPart(o: PartRequest, owner?: object) {
 
   if (o.pick.section?.trim()) {
     const want = fold(cleanTitle(o.pick.section));
-    const exact = o.headings.find((h) => fold(h.title) === want);
-    const within = exact ?? o.headings.find((h) => fold(h.title).includes(want));
+    let headings = o.headings;
+    let within = want ? headings.find((h) => fold(h.title) === want) : undefined;
+    if (!within && want) {
+      const numbered = page.sections ?? numberedHeadings(lines);
+      if (keep && numbered.length * 384 <= o.text.length) page.sections = numbered;
+      const id = /^(?:(?:section|appendix|§)\s*)?((?:[a-z]|\d{1,4})(?:\.\d{1,4}){0,5})\.?$/.exec(want)?.[1];
+      const options = numbered.filter((h) => (id ? h.id === id : h.name === want || h.full === want));
+      if (options.length > 1) {
+        const choices = options
+          .slice(0, 15)
+          .map((h) => `${h.line}: ${h.title}`)
+          .join("\n");
+        return {
+          found: false,
+          text: `Page: ${o.url}\nNo heading "${o.pick.section}" is unique. Ask by section number or line:\n${choices}`,
+        };
+      }
+      if (options.length) {
+        headings = numbered;
+        within = options[0];
+      } else if (headings.length) within = headings.find((h) => fold(h.title).includes(want));
+      else headings = numbered;
+    }
     if (!within) {
       const words = want.split(" ").filter((w) => w.length > 2);
-      const close = o.headings.filter((h) => words.some((w) => fold(h.title).includes(w))).slice(0, 15);
-      const listed = close.length > 0 ? close : o.headings.slice(0, 15);
+      const close = headings.filter((h) => words.some((w) => fold(h.title).includes(w))).slice(0, 15);
+      const listed = close.length > 0 ? close : headings.slice(0, 15);
       return {
         found: false,
         text: `Page: ${o.url}\nNo heading "${o.pick.section}" on this page. ${listed.length > 0 ? `Its headings closest to it:\n${listed.map((h) => `${h.line}: ${h.title}`).join("\n")}` : "It has no headings: use `find` or `lines`."}`,
       };
     }
-    const next = o.headings.find((h) => h.line > within.line && h.level <= within.level);
+    const next = headings.find((h) => h.line > within.line && h.level <= within.level);
     const to = next ? next.line - 1 : total;
     const got = linesText(lines, within.line, to, o.budget - 200);
     return {
@@ -356,7 +408,8 @@ function readPart(o: PartRequest, owner?: object) {
 
   const phrase = fold(o.pick.find ?? "");
   const words = phrase.split(" ").filter((w) => w.length > 1);
-  const { exact, wrapped } = findLines(known ?? searchIndex(o.text, lines, owner), phrase, words);
+  page.search ??= searchIndex(lines, keep);
+  const { exact, wrapped } = findLines(page.search, phrase, words);
   if (!exact.size && !wrapped.size) {
     return {
       found: false,
