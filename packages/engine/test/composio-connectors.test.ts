@@ -310,10 +310,19 @@ describe("the entries", () => {
       via: "composio",
       serverUrl: composioToolkitUrl("asana"),
     });
-    // Still Em breve: Composio has no toolkit for Mercado Pago, and would connect Vercel only with a pasted key.
-    for (const id of ["mercadopago", "vercel"]) {
-      expect(entry(withKey, id)).toMatchObject({ available: false, soon: true });
-      expect(entry(withKey, id)?.via).toBeUndefined();
+    expect(entry(withKey, "mercadopago")).toMatchObject({ available: false, soon: true });
+    expect(entry(withKey, "mercadopago")?.via).toBeUndefined();
+    // 15e6662481: enabling Composio cannot replace a built-in connector or change its grants or approvals.
+    for (const native of without.filter((e) => e.kind === "catalog")) {
+      expect(entry(withKey, native.id)).toEqual(native);
+    }
+    const vercel = entry(withKey, "vercel");
+    expect(vercel).toMatchObject({ available: true, soon: false, kind: "catalog", auth: ["api_key"] });
+    for (const name of ["redeploy", "promote_deployment"]) {
+      expect(vercel?.tools.find((t) => t.name === name)).toMatchObject({
+        scope: "vercel:deploys.write",
+        sensitive: true,
+      });
     }
     // Each service once, and every entry has its mark.
     expect(new Set(withKey.map((e) => e.id)).size).toBe(withKey.length);
