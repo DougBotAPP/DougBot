@@ -7605,6 +7605,23 @@ export interface PlanItem {
 /** Who programs a mission: Claude Code, Codex or the agent itself with its own tools. */
 export type MissionExecutor = "claude" | "codex" | "agent";
 
+/** The AI picked to program a mission, as whoever reads the mission sees it (docs/adr/doug-0217-dev-area.md). */
+export interface MissionAi {
+  brain: BrainKind;
+  /** The plan's or the API's model; null: the plan's own default. */
+  model: string | null;
+  /** The API model's maker, or the coding plan's; null: the plan says it. */
+  provider: string | null;
+}
+
+/** `GET …/missions/ai`: every AI the lead can program with, and the one that would. */
+export interface MissionAiView extends AgentBrain {
+  /** The API model the picker marks. */
+  apiModel: string;
+  /** The viewer owns or manages the agent: every plan and account is theirs to pick. */
+  fullAccess: boolean;
+}
+
 /**
  * What the agent found before proposing a mission (ADR 0037 round 2), shown on the plan card:
  * `read` = code or files it read (icon: search), `data` = numbers from analytics, logs or errors
@@ -7636,6 +7653,8 @@ export interface Mission {
   ownerId: string | null;
   /** "claude" | "codex" | "agent". */
   executor: string;
+  /** The AI the person picked to program it; none: the executor alone says who does. */
+  ai?: MissionAi | null;
   title: string;
   goal: string;
   /** What the agent found before proposing it (read only); empty when a person started it and planning found nothing yet. */
@@ -8480,8 +8499,10 @@ export interface MissionCreateInput {
   repo?: string;
   /** With `repo`: gives the agent the workspace's GitHub when it lacks it. */
   giveAccess?: boolean;
-  /** Default: Claude Code when the computer has it, else the agent itself. */
+  /** Default: Claude Code when it has a sign-in for the agent, else the agent's own AI. */
   executor?: MissionExecutor;
+  /** Any AI the lead can use, for this mission alone: in place of `executor`. */
+  ai?: RoutineBrainInput | null;
   /** Default: low_risk_auto. */
   commandApproval?: CommandApproval;
   /** The agents who help the lead. */

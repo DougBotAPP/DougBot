@@ -15,6 +15,7 @@ import {
   HOME_SECTIONS,
   HOME_WIDGETS,
   ONBOARDING_STEPS,
+  ROUTINE_BRAIN_KINDS,
   STANDING_STATES,
   START_PAGES,
   WORKSPACE_MODES,
@@ -1546,6 +1547,27 @@ export const AiCockpit = z
     machines: z.array(BrainMachine),
   })
   .openapi("AiCockpit");
+
+/** An AI picked in the agent's place, for a routine (doug-0085) or a mission (doug-0217). */
+export const RoutineBrainInputSchema = z
+  .object({
+    brain: z
+      .object({
+        brain: z.enum(ROUTINE_BRAIN_KINDS as unknown as [string, ...string[]]).optional(),
+        model: z.string().max(200).nullable().optional(),
+        account: z.uuid().nullable().optional(),
+        effort: z.string().max(10).nullable().optional(),
+      })
+      .nullable()
+      .optional(),
+    model: z.string().max(200).optional().openapi({ description: "The API model, for the `model` brain." }),
+    credentialId: z
+      .uuid()
+      .nullable()
+      .optional()
+      .openapi({ description: "Optional workspace API credential id when `brain` is `model`." }),
+  })
+  .openapi("RoutineBrainInput");
 
 export const AgentBrain = z
   .object({

@@ -100,6 +100,7 @@ import {
   pausedMessage,
   REMOVED_COMPUTER_MESSAGE,
 } from "./machines";
+import { PROGRAMS_ALONE, programsAlone } from "./mission-ai";
 import { missionOfRun, type RunMission, runActsForMission } from "./mission-context";
 import { recordTaskFinished } from "./operator-events";
 import { can, getMembership } from "./organizations";
@@ -1601,6 +1602,17 @@ export function createSandboxToolSource(
           if (executor === "shell" && !command) return { content: "A shell task needs `command`.", isError: true };
           if (executor !== "shell" && !prompt)
             return { content: `A ${executor} task needs \`prompt\`.`, isError: true };
+          // The person picked another AI to program this mission: its work isn't handed to Claude Code or Codex.
+          if (executor !== "shell") {
+            const mission = await missionOfRun(ctx);
+            if (mission && programsAlone(mission)) {
+              return {
+                content: `Not started: ${PROGRAMS_ALONE}`,
+                isError: true,
+                data: { code: "task.programs_alone" },
+              };
+            }
+          }
           // A CLI job thinks with a sign-in, and a person's seat of the right hand holds none (ADR 0175 §7).
           if (executor !== "shell" && (await isRightHandId(ctx.db, ctx.orgId, ctx.agentId))) {
             return {

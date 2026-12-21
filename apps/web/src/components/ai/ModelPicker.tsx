@@ -230,6 +230,8 @@ export interface BrainTarget {
   saved(model: string): string;
   /** A pick acts once and saves nothing ("Tentar em outro modelo"): its toast has no Desfazer. */
   once?: boolean;
+  /** A form's own field, where nothing is saved yet: it says the pick itself, with no toast. */
+  quiet?: boolean;
 }
 
 /**
@@ -291,7 +293,7 @@ export function usePicker(agent: Agent, view: AgentBrain, target?: BrainTarget) 
     try {
       await apply(saving.brain, saving.model);
       if (target?.once) toast.show(target.saved(row.label), "success");
-      else
+      else if (!target?.quiet)
         toast.show(
           target ? target.saved(row.label) : t("brain.picker.saved", { agent: agent.name, model: row.label }),
           "success",

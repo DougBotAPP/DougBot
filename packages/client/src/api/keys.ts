@@ -255,6 +255,9 @@ export const keys = {
   /** A mission's reads (decisions, reviews, files, plan, participants): `["…", missionId, part]`. */
   missionPart: (orgId: string, missionId: string, part: string) =>
     ["org", orgId, "missions", "part", missionId, part] as const,
+  /** "Quem programa": the AIs of a mission's lead (`missionId`: the ones of a mission that exists). */
+  missionAi: (orgId: string, agentId: string, missionId?: string) =>
+    ["org", orgId, "missions", "ai", agentId, missionId ?? ""] as const,
   threadMission: (orgId: string, threadId: string) => ["org", orgId, "missions", "thread", threadId] as const,
   threadTasks: (orgId: string, threadId: string) => ["org", orgId, "missions", "tasks", threadId] as const,
   routines: (orgId: string) => ["org", orgId, "routines"] as const,

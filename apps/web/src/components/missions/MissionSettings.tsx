@@ -1,18 +1,17 @@
-import type { CommandApproval, Mission, MissionExecutor } from "@dougbot/client";
+import type { CommandApproval, Mission } from "@dougbot/client";
 import {
-  keys,
   useMissionBrain,
   useMissionSettings,
   useRemoveCommandRule,
   useSetAgentMissionDefault,
   useSetCommandApproval,
   useSetMissionBrain,
-  useSetMissionExecutor,
   useSetResumeTasks,
 } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { whenAt } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
+import { executorName } from "@dougbot/client/lib/missions";
 import { isAuto } from "@dougbot/client/lib/providers";
 import {
   AutonomyPixels,
@@ -29,7 +28,6 @@ import {
   SettingsSection,
   Switch,
 } from "@dougbot/ui";
-import { useQueryClient } from "@tanstack/react-query";
 import { useId, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
@@ -39,6 +37,7 @@ import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { lookOf } from "@/lib/look";
 import { useToast } from "@/lib/toast";
+import { MissionAiSwitch } from "./MissionAiPicker";
 import { COMMAND_APPROVALS, ExecutorMark } from "./MissionBits";
 import { ruleText } from "./MissionCommandCard";
 
@@ -118,14 +117,13 @@ function SettingsBody({
   const dir = useDirectory(org.id);
   const toast = useToast();
   const g = agentGrammar(agentName);
-  const look = lookOf(dir.agentById.get(m.agentId));
+  const agent = dir.agentById.get(m.agentId);
+  const look = lookOf(agent);
   const settings = useMissionSettings(org.id, m.id);
   const setApproval = useSetCommandApproval(org.id, m.id);
   const removeRule = useRemoveCommandRule(org.id, m.id);
   const setDefault = useSetAgentMissionDefault(org.id, m.id, m.agentId);
   const setResume = useSetResumeTasks(org.id, m.id);
-  const setExecutor = useSetMissionExecutor(org.id);
-  const qc = useQueryClient();
   const [more, setMore] = useState(false);
   // Who does the work and its model sit under Mais opções: loaded when it opens.
   const brain = useMissionBrain(org.id, m.id, more);
@@ -174,13 +172,10 @@ function SettingsBody({
     });
 
   const started = m.status !== "proposed";
-  const executors: MissionExecutor[] = [
-    ...new Set([...(m.machine?.executors ?? []), m.executor as MissionExecutor]),
-  ].filter((e): e is MissionExecutor => e === "claude" || e === "codex" || e === "agent");
+  // Before Start its owner picks who programs, the model with it; after, only the model of who does.
+  const picks = !started && m.role === "owner" && m.machine ? agent : undefined;
   const brainView = brain.data;
   const brainOption = brainView?.options.find((o) => o.kind === brainView.effectiveBrain);
-  const executorName = (e: MissionExecutor) =>
-    e === "agent" ? agentName : e === "codex" ? t("missions.settings.executor.codex") : t("missions.executor.claude");
 
   return (
     <div className="mi-cfg__body">
@@ -294,38 +289,24 @@ function SettingsBody({
           title={t("missions.settings.executor.title")}
           description={t("missions.settings.executor.sub")}
         >
-          <OptionList
-            aria-label={t("missions.settings.executor.title")}
-            value={m.executor as MissionExecutor}
-            disabled={started || m.role !== "owner"}
-            onValueChange={(v) =>
-              setExecutor.mutate(
-                { missionId: m.id, executor: v },
-                {
-                  onSuccess: () => {
-                    // Its model follows who does the work.
-                    void qc.invalidateQueries({ queryKey: keys.missionPart(org.id, m.id, "brain") });
-                    saved(t("missions.settings.executor.saved", { name: executorName(v) }));
-                  },
-                  onError: fail,
-                },
-              )
-            }
-            options={executors.map((e) => ({
-              value: e,
-              title: (
-                <>
-                  <ExecutorMark executor={e} agentId={m.agentId} agentName={agentName} />
-                  {executorName(e)}
-                </>
-              ),
-              description:
-                e === "agent"
-                  ? t("missions.settings.executor.agentText", g)
-                  : t(`missions.settings.executor.${e}Text` as const),
-            }))}
-          />
-          {brainView && brainOption && brainOption.models.length > 0 && (
+          {picks ? (
+            <MissionAiSwitch
+              mission={m}
+              agent={picks}
+              onSwitched={(who) => saved(t("missions.settings.executor.saved", { name: who }))}
+            />
+          ) : (
+            <SettingRow
+              title={
+                <span className="ac-iconline">
+                  <ExecutorMark executor={m.executor} ai={m.ai} agentId={m.agentId} agentName={agentName} />
+                  <span>{executorName(m.executor, agentName, m.ai)}</span>
+                </span>
+              }
+              status={started ? t("missions.settings.executor.locked") : undefined}
+            />
+          )}
+          {!picks && brainView && brainOption && brainOption.models.length > 0 && (
             <Field
               label={t("brain.mission.modelLabel")}
               id={modelId}

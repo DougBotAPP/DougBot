@@ -19,3 +19,13 @@ test("the list over the page stands on a solid ground on a phone", () => {
   const phone = side.slice(side.indexOf("@media (max-width: 760px)"));
   expect(phone).toMatch(/\.sidebar\.lab-side\.dev-side \{\s*background: var\(--vd-base\);/);
 });
+
+test("a service's name is never broken inside: with no room beside it, its button takes the line under", () => {
+  const home = read("components/dev/dev-home.css");
+  const card = home.slice(home.indexOf(".dev-link {"), home.indexOf(".dev-link > .ac-btn"));
+  expect(card).toMatch(/\.dev-link \{[^}]*flex-wrap: wrap;/);
+  expect(card).not.toMatch(/overflow-wrap|word-break|min-width: 0/);
+  // Three side by side only where a logo, "Cloudflare" and "Reconectar" fit one line each.
+  const three = home.indexOf("repeat(3, minmax(0, 1fr))");
+  expect(home.lastIndexOf("@container dev-home (min-width: 740px)", three)).toBe(home.lastIndexOf("@container", three));
+});

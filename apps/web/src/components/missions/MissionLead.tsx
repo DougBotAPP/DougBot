@@ -1,4 +1,4 @@
-import type { CommandApproval, MissionExecutor } from "@dougbot/client";
+import type { CommandApproval } from "@dougbot/client";
 import { useAgentChannels, useChannels, useEligibleAgents } from "@dougbot/client";
 import { canTalk } from "@dougbot/client/lib/audience";
 import { computerNameOf } from "@dougbot/client/lib/computer";
@@ -21,7 +21,7 @@ import "./missions.css";
 /**
  * Who a new mission can start with and where it lives, the same in "Nova missão" and on DEV's first screen
  * (docs/adr/doug-0217-dev-area.md): every agent I can talk to, the ones that can't run one saying why (the server
- * checks audience and runner), who programs, the autonomy, and the conversation it starts in.
+ * checks audience and runner), the autonomy, and the conversation it starts in.
  */
 export function useMissionLead({
   open,
@@ -54,8 +54,6 @@ export function useMissionLead({
         reason: e.reason ?? null,
         canManage: e.canManage === true,
         machine: e.machine,
-        executors: e.executors ?? [],
-        defaultExecutor: e.defaultExecutor,
         commandApproval: e.commandApproval,
       },
     ];
@@ -73,8 +71,6 @@ export function useMissionLead({
   const channelId = (homes.find((c) => c.id === pickedChannel) ?? homes[0])?.id ?? "";
   // Autonomia: the agent's default for new missions until the person picks one.
   const [pickedApproval, setApproval] = useState<CommandApproval | null>(null);
-  // "Quem programa": only who can work on that computer; default Claude Code when it's there, else the agent.
-  const [picked, setExecutor] = useState<MissionExecutor | null>(null);
   const waitWords = t("missions.waitingCloud", {
     computer: t(modeKey(org, "computerSetup.titleInSentence"), { org: org.name }),
   });
@@ -114,8 +110,6 @@ export function useMissionLead({
     cloud,
     waitWords,
     whyNot,
-    executor: agent && picked && agent.executors.includes(picked) ? picked : (agent?.defaultExecutor ?? undefined),
-    setExecutor,
     approval: pickedApproval ?? agent?.commandApproval ?? ("low_risk_auto" as CommandApproval),
     /** What the person chose; null leaves the agent's own. */
     pickedApproval,

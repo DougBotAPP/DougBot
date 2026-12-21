@@ -100,6 +100,15 @@ export interface MissionTeammate {
   note?: string;
 }
 
+/** An AI picked for a mission: the shape of a routine's own (docs/adr/doug-0085-routine-brain.md). */
+export interface MissionAi {
+  brain: string;
+  model: string | null;
+  account: string | null;
+  effort: string | null;
+  credentialId?: string | null;
+}
+
 export const missions = pgTable(
   "missions",
   {
@@ -164,6 +173,11 @@ export const missions = pgTable(
     brain: text(),
     /** Overrides the brain's model (null = the agent's, or the brain's default); may change any time. */
     brainModel: text(),
+    /**
+     * Who programs, when the person picked an AI of the lead's (docs/adr/doug-0217-dev-area.md): a plan with its
+     * account, model and effort, or an API model, in the agent's place for this mission alone. Read by `routineBrainOf`.
+     */
+    ai: jsonb().$type<MissionAi>(),
     /**
      * Agent mode: the agent's wake-ups in a row with no plan item changing
      * state (the stuck-loop guard pauses the mission at 5).

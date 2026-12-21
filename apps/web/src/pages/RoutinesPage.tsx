@@ -37,6 +37,7 @@ import {
 import { approvalTitle, ownActionName, routineVaultKey, splitOwnActions } from "@dougbot/client/lib/approval-words";
 import { createsRoutinesFor, managesAgent } from "@dougbot/client/lib/audience";
 import { agentThinks } from "@dougbot/client/lib/brain";
+import { draftedBrain, pickedInto } from "@dougbot/client/lib/brain-draft";
 import type { RunStatus } from "@dougbot/client/lib/calendar";
 import { errorText } from "@dougbot/client/lib/errors";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
@@ -3870,62 +3871,21 @@ function DialogRoutineAiPicker({
 
   const base = routineBrain.data ?? agentBrain.data ?? fallbackView;
   const baseApiModel = routineBrain.data?.apiModel ?? agent.model;
-  const pickedBrain = draft?.brain;
-  const effectiveKind = pickedBrain?.brain ?? (draft?.model !== undefined ? "model" : base.brain);
-  const effectiveApiModel = draft?.model ?? baseApiModel;
-  const effectivePlanModel =
-    effectiveKind === "model"
-      ? null
-      : pickedBrain?.model !== undefined
-        ? pickedBrain.model
-        : effectiveKind === base.brain
-          ? base.model
-          : null;
-  const effectiveAccount =
-    effectiveKind === "model"
-      ? null
-      : pickedBrain?.account !== undefined
-        ? pickedBrain.account
-        : effectiveKind === base.brain
-          ? base.account
-          : null;
-  const effectiveEffort =
-    pickedBrain?.effort !== undefined ? pickedBrain.effort : effectiveKind === base.brain ? base.effort : null;
-
-  const view: AgentBrain = {
-    ...base,
-    brain: effectiveKind,
-    model: effectivePlanModel,
-    effectiveModel: effectiveKind === "model" ? null : (effectivePlanModel ?? base.effectiveModel),
-    account: effectiveAccount,
-    effort: effectiveEffort,
-  };
+  const { view, apiModel } = draftedBrain(base, baseApiModel, draft);
 
   const owner = agent.ownerUserId ? actors.dir.memberById.get(agent.ownerUserId) : undefined;
   const allModels = models.data?.models ?? [];
   const line =
-    effectiveKind === "model"
-      ? { kind: "model" as const, model: null }
-      : { kind: effectiveKind, model: effectivePlanModel };
+    view.brain === "model" ? { kind: "model" as const, model: null } : { kind: view.brain, model: view.model };
   const target: BrainTarget = {
     view,
-    apiModel: effectiveApiModel,
+    apiModel,
     thinks: agentThinks(
       t,
-      { id: agent.id, brain: line, model: effectiveApiModel },
+      { id: agent.id, brain: line, model: apiModel },
       { owner: owner?.name.split(" ")[0], agents: actors.dir.agents, models: allModels },
     ),
-    apply: async (pick, model) => {
-      onChange({
-        brain: {
-          brain: pick?.brain ?? (model !== undefined ? "model" : effectiveKind),
-          model: pick?.model !== undefined ? pick.model : effectivePlanModel,
-          account: pick?.account !== undefined ? pick.account : effectiveAccount,
-          effort: pick?.effort !== undefined ? pick.effort : effectiveEffort,
-        },
-        ...(model !== undefined ? { model } : draft?.model !== undefined && !pick?.brain ? { model: draft.model } : {}),
-      });
-    },
+    apply: async (pick, model) => onChange(pickedInto(view, draft, pick, model)),
     saved: (model) => t("routines.ai.saved", { model }),
   };
 

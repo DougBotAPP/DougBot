@@ -123,6 +123,15 @@ export function createFakeMissions(
         },
       });
     },
+    ai: async (orgId, agentId) => {
+      const agents = await ctx.lookup.agents(orgId);
+      const agent = agents.find((a) => a.id === agentId);
+      const base = await ctx.lookup.agentBrain?.(orgId, agentId);
+      if (!agent || !base) throw new ApiError(404, "agent.not_found", "Agent not found");
+      // Nobody picked yet: Claude Code, which the computer has.
+      const start = { brain: "claude_code" as const, model: null, effectiveModel: "sonnet" };
+      return { ...structuredClone(base), ...start, apiModel: agent.model ?? "auto", fullAccess: true };
+    },
     eligibleAgents: async (orgId) => {
       const defaults = (await store(orgId)).agentDefaults;
       return (await ctx.lookup.agents(orgId)).map((a) => ({
@@ -311,12 +320,19 @@ export function createFakeMissions(
       touch(m, { ownerId: input.userId, role: "decide", canManage: false });
       return clone(m);
     },
-    setExecutor: async (orgId, missionId, executor) => {
-      log("missions.setExecutor", orgId, missionId, executor);
+    setExecutor: async (orgId, missionId, who) => {
+      log("missions.setExecutor", orgId, missionId, who);
       const m = await find(orgId, missionId);
       if (m.status !== "proposed")
         throw new ApiError(409, "mission.wrong_status", "Who programs is chosen before Start");
-      touch(m, { executor });
+      if ("executor" in who) touch(m, { executor: who.executor, ai: null });
+      else {
+        const brain = who.ai.brain?.brain ?? "model";
+        touch(m, {
+          executor: brain === "claude_code" ? "claude" : brain === "codex" ? "codex" : "agent",
+          ai: { brain, model: who.ai.model ?? who.ai.brain?.model ?? null, provider: null },
+        });
+      }
       const brains = (await store(orgId)).brains;
       const b = brains.get(missionId);
       if (b) brains.set(missionId, { ...b, model: null });

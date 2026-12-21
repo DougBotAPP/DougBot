@@ -2789,11 +2789,18 @@ export async function setMissionBrain(
   if (isAutoModel(model) && model !== mission.brainModel) {
     throw new ValidationError("Choose a model for the mission", "brain.invalid_model", { brain: effective });
   }
-  if (!brainChanged && model === mission.brainModel) return missionBrainView(deps, mission, role);
+  if (!brainChanged && (model === mission.brainModel || effective === "model"))
+    return missionBrainView(deps, mission, role);
   const row = await deps.db.transaction(async (tx) => {
     const [next] = await tx
       .update(schema.missions)
-      .set({ brain: brain ?? null, brainModel: model, updatedAt: new Date() })
+      .set({
+        brain: brain ?? null,
+        brainModel: model,
+        // The AI picked to program follows: another brain drops it, another model is its model.
+        ...(mission.ai ? { ai: brainChanged ? null : { ...mission.ai, model } } : {}),
+        updatedAt: new Date(),
+      })
       .where(sql`${schema.missions.id} = ${mission.id}::uuid`)
       .returning();
     const details = {
