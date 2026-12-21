@@ -406,8 +406,16 @@ test("one-click servers that haven't approved agentes.chat: `soon`, refused by i
     presets: { id: string; soon: boolean }[];
   };
   const soon = (id: string) => presets.find((p) => p.id === id)?.soon;
-  expect(["asana", "vercel", "figma", "linear", "calendly"].map(soon)).toEqual([true, true, true, false, false]);
+  expect(["asana", "figma", "linear", "calendly"].map(soon)).toEqual([true, true, false, false]);
   const { connectors } = (await (await owner("/api/app/connectors/catalog")).json()) as { connectors: Listed[] };
+  // 15e6662481: Vercel has its own connector. A stale preset would give it a second path.
+  expect(presets.some((p) => p.id === "vercel")).toBe(false);
+  expect(connectors.filter((c) => c.id === "vercel")).toEqual([
+    expect.objectContaining({ kind: "catalog", available: true, soon: false }),
+  ]);
+  for (const preset of presets.filter((p) => p.soon)) {
+    expect(connectors.find((c) => c.id === preset.id)).toMatchObject({ available: false, soon: true });
+  }
   expect(connectors.find((c) => c.id === "asana")).toMatchObject({ available: false, soon: true });
   expect(connectors.find((c) => c.id === "notion")).toMatchObject({ available: true, soon: false });
 

@@ -13365,7 +13365,7 @@
       "description": "Melihat proyek, deployment, log build, dan domainnya."
     },
     "vercel_deploys_write": {
-      "label": "Deploy",
+      "label": "Deploy ke Vercel",
       "description": "Mengulang deployment dan memasang deployment ke produksi. Masing-masing selalu meminta persetujuan."
     }
   },
