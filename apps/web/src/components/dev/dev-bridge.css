@@ -251,7 +251,7 @@
   resize: vertical;
 }
 
-.dev-bridge__input:focus-visible {
+html:not([data-pointer]) .dev-bridge__input:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
@@ -352,7 +352,7 @@
   font-size: 13px;
 }
 
-.dev-bridge__steer > input:focus-visible {
+html:not([data-pointer]) .dev-bridge__steer > input:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }

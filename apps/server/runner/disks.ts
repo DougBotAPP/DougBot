@@ -1,8 +1,8 @@
-import { execFile } from "node:child_process";
 import { readFile, statfs } from "node:fs/promises";
 import path from "node:path";
 import { promisify } from "node:util";
 import { type MachineDisk, parseMachineDisks } from "@dougbot/adapters/machine-protocol";
+import { execFile } from "./spawn";
 
 /**
  * The disks of a person's computer besides the one its system is on (docs/adr/doug-0219-the-computers-other-disks.md):
