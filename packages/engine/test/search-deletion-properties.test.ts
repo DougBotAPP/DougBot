@@ -21,6 +21,7 @@ afterEach(async () => {
   await open?.close();
 });
 
+// 9e55b9263b orders both indexing paths against deletion at the final write.
 for (const job of ["search.index", "search.reindex"] as const) {
   test(`4bb826bcb7: a late ${job} loses purged messages and keeps archived ones`, async () => {
     fixture = await setup();

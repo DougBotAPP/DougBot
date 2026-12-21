@@ -29,6 +29,7 @@ test("221ffaf013: cancellation before a read or while obtaining session headers 
     }
 });
 
+// e97a60afdf extends the deadline to session lookup and cancellation to multipart fetch.
 test("9172d416c9: the read deadline covers session headers and network stalls even without cooperative cancellation", async () => {
   for (const phase of ["headers", "fetch", "body"]) {
     for (const askAgainAfterMs of waits) {

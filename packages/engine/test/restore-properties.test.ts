@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { eq, schema } from "@dougbot/db";
+import { countQueries, eq, schema } from "@dougbot/db";
 import {
   addChannelMember,
   archiveAgent,
@@ -247,6 +247,7 @@ test("123d8373b4: a successful deletion keeps a channel closed even if Undo race
   await expect(requireChannelAccess(db, owner.id, org.id, room.id)).rejects.toBeInstanceOf(NotFoundError);
 });
 
+// 89d5351474 moved the permission check before the limit and removed per-row round trips.
 test("123d8373b4: newer archives I cannot restore never crowd my own channel out of the list", async () => {
   f = await setup();
   const { db, org, owner } = f;
@@ -254,7 +255,7 @@ test("123d8373b4: newer archives I cannot restore never crowd my own channel out
   const mine = await createChannel(db, creator.id, org.id, { name: "mine" });
   await archiveChannel(db, creator.id, org.id, mine.id);
   const archived = () => listArchivedChannels(db, creator.id, org.id);
-  const before = await archived();
+  const { result: before, queries } = await countQueries(archived);
   expect(before.map((c) => c.id)).toEqual([mine.id]);
 
   // Fill the first 200 positions with channels this person joined but cannot manage.
@@ -275,7 +276,9 @@ test("123d8373b4: newer archives I cannot restore never crowd my own channel out
     .values(
       newer.flatMap(({ id }) => [owner, creator].map(({ id: userId }) => ({ orgId: org.id, channelId: id, userId }))),
     );
-  expect(await archived()).toEqual(before);
+  const full = await countQueries(archived);
+  expect(full.result).toEqual(before);
+  expect(full.queries).toBeLessThanOrEqual(queries);
   // The workspace owner may restore all 201 and sees the most recent 200 in reverse order.
   const page = await listArchivedChannels(db, owner.id, org.id);
   expect(page.map((c) => c.name)).toEqual(Array.from({ length: 200 }, (_, i) => `other-${199 - i}`));

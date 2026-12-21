@@ -135,15 +135,13 @@ async function ensureDm(
       if (!raced) throw new Error("could not open the conversation");
       return { channel: raced, created: false };
     }
-    await tx
-      .insert(channelMembers)
-      .values(
-        participants.map((p) => ({
-          orgId,
-          channelId: channel.id,
-          ...("userId" in p ? { userId: p.userId } : { agentId: p.agentId }),
-        })),
-      );
+    await tx.insert(channelMembers).values(
+      participants.map((p) => ({
+        orgId,
+        channelId: channel.id,
+        ...("userId" in p ? { userId: p.userId } : { agentId: p.agentId }),
+      })),
+    );
     return { channel, created: true };
   });
 }

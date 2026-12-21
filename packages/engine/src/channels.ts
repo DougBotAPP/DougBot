@@ -1207,7 +1207,15 @@ export async function listArchivedChannels(db: Database, actorId: string, orgId:
     : and(
         sql`exists (select 1 from ${channelMembers} cm where cm.org_id = ${orgId}::uuid and cm.channel_id = ${channels.id}
           and cm.user_id = ${actorId})`,
-        or(eq(channels.createdByUserId, actorId), channelMaySql(orgId, channels.id, actorId, "manage_channels")),
+        // A non-creator without the workspace key needs an explicit grant. Check precedence
+        // only for channels with a grant, not every channel the person has ever joined.
+        or(
+          eq(channels.createdByUserId, actorId),
+          sql`case when ${channels.id} in (
+          select channel_id from ${schema.channelPermissionOverrides}
+          where org_id = ${orgId}::uuid and 'manage_channels' = any(allow)
+        ) then ${channelMaySql(orgId, channels.id, actorId, "manage_channels")} else false end`,
+        ),
       );
   const rows = await db
     .select({
