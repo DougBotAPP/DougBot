@@ -254,3 +254,52 @@ test("quoted conditions and units are requested on every page reader, including 
     expect(reader?.description).toContain("Copy exact lines with the requested units");
   }
 });
+
+test("an indirect web read retains real directory names and checks dynamic sources on every call", async () => {
+  const f = await setup();
+  try {
+    const ctx = { ...(await context(f)), loadedGroups: [PAGE_TOOLS] };
+    const web = createWebToolSource();
+    const issues = createIssueToolSource(f.artifactDeps);
+    let lists = 0;
+    const counted: ToolSource = {
+      ...issues,
+      tools: (ctx, listing) => {
+        lists++;
+        return issues.tools(ctx, listing);
+      },
+    };
+    const exact = await webTools();
+    let collision = "";
+    let seen = 0;
+    // Refuse malformed input before any external read. Change the exposed names between calls.
+    const extra: ToolSource = {
+      name: "extension",
+      tools: async () => {
+        seen++;
+        return collision ? [{ ...exact, name: collision }] : [];
+      },
+    };
+    const sources = [web, counted, extra];
+    const fast = createToolGateway({ sources, fixedNames: new Set([counted]) });
+    const full = createToolGateway({ sources });
+    for (const name of ["", "find_tools", "use_tool", ""]) {
+      collision = name;
+      for (const tool of ["web_search", "web_fetch"]) {
+        for (const prefix of prefixes) {
+          const call = { name: "use_tool", input: { tool: prefix + tool, arguments: {} } };
+          const reference = await full.invoke(ctx, { ...call, toolUseId: crypto.randomUUID() });
+          expect(reference).toMatchObject({ type: "result", output: { isError: true } });
+          lists = 0;
+          seen = 0;
+          const result = await fast.invoke(ctx, { ...call, toolUseId: crypto.randomUUID() });
+          expect(result).toEqual(reference);
+          expect(lists).toBe(name ? 1 : 0);
+          expect(seen).toBeGreaterThan(0);
+        }
+      }
+    }
+  } finally {
+    await f.close();
+  }
+});

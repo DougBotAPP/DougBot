@@ -964,8 +964,9 @@ export function buildEngine(o: EngineOptions) {
     wallet: webWallet,
     usage: gateway,
   });
-  const tools = createToolGateway({
-    sources: [
+  // Only the connectors and injected sources can supply a real use_tool or find_tools.
+  const groups = {
+    builtIns: [
       // Built-in web reads come first so an exact call can stop at its owner.
       webTools,
       // A question for what the agent could find, or a secret asked in the chat, is held first (ADR 0109).
@@ -1196,6 +1197,8 @@ export function buildEngine(o: EngineOptions) {
       createContextToolSource(context),
       createProductHelpToolSource(isAgentesCloud(config.PUBLIC_URL) ? "cloud" : "selfhost"),
       createHistoryToolSource({ blobs: artifacts.blobs }),
+    ],
+    connectors: [
       createConnectorToolSource({
         ...connectorDeps,
         // MCP Apps (docs/adr/doug-0133-mcp-apps-inline-cards.md): only with `MCP_APPS=on` do these sessions advertise
@@ -1236,6 +1239,8 @@ export function buildEngine(o: EngineOptions) {
       }),
       // People's Postgres databases (ADR 0039): read-only queries, when the server has a driver.
       createDatabaseToolSource({ keyWrappers, databases: adapters.databases, resolveHost: o.resolveHost }),
+    ],
+    execution: [
       createMissionToolSource(missionDeps),
       // Approval from the people who decide (ADR 0126): after the missions source, whose own request_approval wins
       // in a mission's thread.
@@ -1330,8 +1335,11 @@ export function buildEngine(o: EngineOptions) {
         github: githubHttp,
         pubsub: adapters.pubsub,
       }),
-      ...(o.toolSources ?? []),
     ],
+  };
+  const tools = createToolGateway({
+    sources: [...groups.builtIns, ...groups.connectors, ...groups.execution, ...(o.toolSources ?? [])],
+    fixedNames: new Set<ToolSource>([...groups.builtIns, ...groups.execution]),
     catalog: { oauthApps: connectorDeps.oauthApps, mail: adapters.mail, composio },
     pubsub: adapters.pubsub,
     // WhatsApp Web in an agent's browser gives way to the workspace's WhatsApp page (docs/adr/doug-0001).

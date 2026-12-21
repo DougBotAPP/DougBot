@@ -748,6 +748,8 @@ const readsOutsideText = (tool: ToolDefinition, output: ToolOutput) =>
 
 export function createToolGateway(deps: {
   sources: ToolSource[];
+  /** Built-in sources that never define either on-demand directory name. Unknown sources always participate. */
+  fixedNames?: ReadonlySet<ToolSource>;
   now?: () => Date;
   /** What this server can connect: `find_tools` names each connector a search asks for that the agent lacks. */
   catalog?: ServerCatalog;
@@ -768,16 +770,23 @@ export function createToolGateway(deps: {
   }
 
   /** Exact names only need their own server. Aliases must be unambiguous across every connection. */
-  async function toolsForNames(ctx: ToolContext, names: string[], direct = false) {
+  async function toolsForNames(ctx: ToolContext, names: string[], invokedAs?: string) {
     const listing: ToolListing = { names };
-    // A built-in from the first source wins every subsequent collision. Only exact, direct calls
-    // can stop here: directories and descriptions may need the other sources too.
+    // A built-in from the first source wins every subsequent collision. For use_tool, first
+    // check every source that can own either directory name. A collision needs the full list.
     const first = deps.sources[0];
     const [name] = names;
-    if (direct && first?.name === "web" && (name === WEB_FETCH_TOOL || name === WEB_SEARCH_TOOL)) {
-      const web = await withListingMemo(() => listAllTools(ctx, { names }, [first]));
+    const indirect = invokedAs === ON_DEMAND_USE && deps.fixedNames;
+    if (
+      (invokedAs === name || indirect) &&
+      first?.name === "web" &&
+      (name === WEB_FETCH_TOOL || name === WEB_SEARCH_TOOL)
+    ) {
+      const sources = indirect ? deps.sources.filter((s) => s === first || !indirect.has(s)) : [first];
+      const web = await withListingMemo(() => listAllTools(ctx, { names }, sources));
       const tool = web.get(name);
-      if (tool && !tool.connectionId) return web;
+      if (tool && !tool.connectionId && (!indirect || (!web.has(ON_DEMAND_USE) && !web.has(ON_DEMAND_FIND))))
+        return web;
     }
     const found = await allTools(ctx, listing);
     return listing.deferred && names.some((n) => !found.has(n)) ? allTools(ctx) : found;
@@ -1747,7 +1756,7 @@ export function createToolGateway(deps: {
       const findQueries = name === ON_DEMAND_FIND && ctx.loadedGroups != null ? directoryQueries(requested.input) : [];
       const search = findQueries.length > 0 ? { queries: findQueries } : undefined;
       const [listed, authority] = await Promise.all([
-        full ? allTools(ctx, search) : toolsForNames(ctx, [target], requested.name === target && !viaUse),
+        full ? allTools(ctx, search) : toolsForNames(ctx, [target], requested.name),
         authorityOf(ctx),
       ]);
       let all = listed;
