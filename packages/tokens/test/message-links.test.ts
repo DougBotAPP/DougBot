@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { messagePath, parseMessageLink } from "../src/message-links";
+import { atThisServer, messagePath, parseMessageLink } from "../src/message-links";
 
 const ORG = "00000000-0000-4000-8000-000000000001";
 const CH = "00000000-0000-4000-8000-0000000000c1";
@@ -29,4 +29,27 @@ test("only this server's permalinks parse", () => {
   expect(parseMessageLink(`/org/${ORG}/c/${CH}?m=nope`)).toBeNull();
   expect(parseMessageLink(`/org/${ORG}/issues/${CH}?m=${M}`)).toBeNull();
   expect(parseMessageLink(`/org/${ORG}/c/${CH}/x?m=${M}`)).toBeNull();
+});
+
+test("a page of one of my workspaces is this server's, whatever address it was written with; anything else stays", () => {
+  const here = "http://192.168.0.9:3000/";
+  const at = (href: string) => atThisServer(href, here, [ORG]);
+  expect(at(`https://agentes.example/org/${ORG}/c/${CH}?m=${M}#x`)).toBe(
+    `http://192.168.0.9:3000/org/${ORG}/c/${CH}?m=${M}#x`,
+  );
+  expect(at(`https://agentes.example/org/${ORG.toUpperCase()}`)).toBe(
+    `http://192.168.0.9:3000/org/${ORG.toUpperCase()}`,
+  );
+  for (const other of [
+    `https://agentes.example/org/${CH}/c/${CH}`,
+    `https://agentes.example/x/org/${ORG}/c/${CH}`,
+    `https://me@evil.example/org/${ORG}/c/${CH}`,
+    `/org/${ORG}/c/${CH}`,
+    "https://agentes.example/",
+    "javascript:alert(1)//org/x",
+  ])
+    expect(at(other)).toBe(other);
+  expect(atThisServer(`https://agentes.example/org/${ORG}/drive`, here, [])).toBe(
+    `https://agentes.example/org/${ORG}/drive`,
+  );
 });

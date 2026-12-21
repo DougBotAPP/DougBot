@@ -1116,3 +1116,50 @@ test("a window with no choice of its own opens on the conversation said to last,
   await settle(12);
   expect(active()).toBe("Celular");
 });
+
+/**
+ * The agent answers "where is my earlier conversation?" with its link: it opens that conversation, here, whichever tab
+ * was in front and whatever address of the server the agent wrote.
+ */
+test("a link to one of an agent's conversations opens that one in place, a tab or the first", async () => {
+  window.sessionStorage.clear();
+  const state = seedState();
+  withChatPrefs(state, { advanced: false });
+  const base = seedDm(state, { type: "agent", id: ADA_ID }, { body: "" });
+  const original = state.messages.find((m) => m.channelId === base) as Message;
+  const tab = "00000000-0000-4000-8000-0000000000aa";
+  const links = `[Principal](https://outro.exemplo/org/${ORG_ID}/c/${base}) e [atual](${window.location.origin}/org/${ORG_ID}/c/${tab})`;
+  original.body = `Todo o histórico. ${links}`;
+  state.messages.push({ ...original, id: "in-the-tab", channelId: tab, body: `Histórico zerado. ${links}` });
+  const dm = state.dms.find((d) => d.channelId === base);
+  if (dm) Object.assign(dm, { tabs: [{ channelId: tab, unread: 0, lastMessage: null, openedAt: tick() }] });
+  const api = createFakeApi(state);
+  api.sessions = fakeSessions([]).api;
+  const said = (minute: number) => new Date(Date.UTC(2026, 11, 21, 10, minute)).toISOString();
+  api.dms.tabs = async () => ({
+    tabs: [
+      { id: tab, name: null, title: "Atual", used: true, startedAt: said(5), lastAt: said(9) },
+      { id: base, name: null, title: "Principal", used: true, startedAt: said(0), lastAt: said(3) },
+    ],
+  });
+  const { router } = await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api });
+  await settle(12);
+  const main = () => document.querySelector("main")?.textContent ?? "";
+  const follow = async (name: string) => {
+    const link = screen().getByRole("link", { name });
+    expect(link.getAttribute("target")).toBeNull();
+    await act(async () => fireEvent.click(link));
+    await settle(12);
+    expect(router.state.location.pathname).toBe(`/org/${ORG_ID}/dm/agent/${ADA_ID}`);
+  };
+  expect(main()).toContain("Histórico zerado");
+  await follow("Principal");
+  expect(active()).toBe("Principal");
+  expect(main()).toContain("Todo o histórico");
+  await follow("atual");
+  expect(active()).toBe("Atual");
+  expect(main()).toContain("Histórico zerado");
+  // Again to the one opened before: its page is kept, and still sends to the DM.
+  await follow("Principal");
+  expect(active()).toBe("Principal");
+});

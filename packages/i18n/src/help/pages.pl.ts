@@ -392,6 +392,40 @@ export const helpPl: Partial<Record<HelpSlug, HelpDocument>> = {
       },
     ],
   },
+  conversations: {
+    title: "Rozmowy z agentem",
+    summary: "Jak zacząć nową rozmowę, wrócić do wcześniejszej i co agent pamięta między nimi.",
+    sections: [
+      {
+        id: "go-back",
+        heading: "Powrót do wcześniejszej rozmowy",
+        blocks: [
+          "Historia nie znika, gdy zaczyna się nowa rozmowa. Otwórz rozmowę z agentem i znajdź wcześniejszą:",
+          {
+            list: [
+              "**Na stronie i w aplikacji na komputer**: rozmowy to karty u góry, obok nazwy agenta. Strzałka w dół za **+** pokazuje te, których nie ma na kartach, w sekcji **Inne sesje**. Kliknij jedną, aby wrócić do miejsca, w którym ją przerwano.",
+              "**W telefonie**: dotknij **···** u góry rozmowy, a potem **Wcześniejsze sesje**.",
+            ],
+          },
+          "Agent może też wysłać ci link do rozmowy. Otworzy się od razu w aplikacji, z której korzystasz.",
+        ],
+      },
+      {
+        id: "new",
+        heading: "Nowa rozmowa",
+        blocks: [
+          "**+** obok kart otwiera pustą rozmowę z tym samym agentem. Wcześniejsza pozostaje zapisana i może dalej pracować. Agent zaczyna nową bez tego, co padło w tamtej, ale zachowuje to, czego się nauczył, zobacz [Pamięć](/help/memory).",
+        ],
+      },
+      {
+        id: "everywhere",
+        heading: "Na komputerze i w telefonie",
+        blocks: [
+          "Rozmowy są te same na stronie, w aplikacji na komputer i w telefonie. Tylko rozszerzenie przeglądarki ma własną rozmowę z każdym agentem.",
+        ],
+      },
+    ],
+  },
   memory: {
     title: "Pamięć",
     summary: "To, czego każdy agent uczy się z rozmów i poprawek zespołu.",

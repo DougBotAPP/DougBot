@@ -8,6 +8,7 @@ import type {
   Approval,
   ArtifactRef,
   Channel,
+  DirectMessage,
   HeldPlace,
   Member,
   MemoryUpdate,
@@ -137,6 +138,7 @@ import { type ConsultPairItem, consultsForLine, type RelayedAnswer } from "@doug
 import { consultationsOf } from "@dougbot/client/lib/consultations";
 import type { ContextLimit } from "@dougbot/client/lib/context-limits";
 import { deviceWaitOf } from "@dougbot/client/lib/devices";
+import { dmOfChannel } from "@dougbot/client/lib/dm-tabs";
 import { clearDraft, draftJoins, onDraftFor, peekDraft } from "@dougbot/client/lib/drafts";
 import { ErrorBoundary } from "@dougbot/client/lib/error-boundary";
 import {
@@ -300,7 +302,7 @@ import {
 import { answerRefs, withoutStrayDirectives } from "@dougbot/ui/answer/cards";
 import type { VoiceFix } from "@dougbot/ui/voice-facts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
-import { Link, Navigate, useNavigate, useRouter } from "@tanstack/react-router";
+import { Link, useNavigate, useRouter } from "@tanstack/react-router";
 import {
   Children,
   type ComponentProps,
@@ -503,6 +505,7 @@ import { useChannelSearch } from "@/hooks/useChannelSearch";
 import { readDraftAttachments, useComposerDraft, writeDraftAttachments } from "@/hooks/useComposerDraft";
 import { useDictation } from "@/hooks/useDictation";
 import { useDirectory } from "@/hooks/useDirectory";
+import { frontDmTab } from "@/hooks/useDmTabs";
 import { useDockPanels } from "@/hooks/useDockPanels";
 import { useDmSidebar, useMembersColumn } from "@/hooks/useMembersColumn";
 import { useMentionSearch } from "@/hooks/useMentionSearch";
@@ -974,6 +977,51 @@ function QuotedMessage({ reply }: { reply: ReplyRef }) {
   );
 }
 
+/**
+ * A DM's channel in the address (a link to that conversation, a notice, a search hit): the DM's own page in its place,
+ * at the message. With an agent it opens on that very conversation, one of its tabs or the first
+ * (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-21 (3)), never on the one last in front.
+ */
+function OpenDm({
+  dm,
+  channelId,
+  focusMessageId,
+}: {
+  dm: DirectMessage;
+  channelId: string;
+  focusMessageId: string | undefined;
+}) {
+  const { org, me } = useOrg();
+  const router = useRouter();
+  const { type, id } = dm.with;
+  const base = dm.channelId;
+  useLayoutEffect(() => {
+    const here = router.state.location.search as Record<string, unknown>;
+    const search = {
+      ...threadSearch(here),
+      ...agentPanelSearch(here),
+      ...(focusMessageId ? { m: focusMessageId } : {}),
+    };
+    const orgId = org.id;
+    if (type === "agent") {
+      frontDmTab(me.user.id, orgId, base, channelId);
+      void router.navigate({
+        to: "/org/$orgId/dm/agent/$agentId",
+        params: { orgId, agentId: id },
+        search,
+        replace: true,
+      });
+    } else
+      void router.navigate({
+        to: "/org/$orgId/dm/person/$userId",
+        params: { orgId, userId: id },
+        search,
+        replace: true,
+      });
+  }, [router, org.id, me.user.id, type, id, base, channelId, focusMessageId]);
+  return null;
+}
+
 /** A channel with real-time messages, streaming agent replies and inline approvals. */
 export function ChannelPage({
   channelId,
@@ -996,14 +1044,13 @@ export function ChannelPage({
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  const router = useRouter();
   // The picture's wait loaded ahead: it shows the moment a run starts on a request for one, never a beat later.
   useEffect(() => afterBoot(() => void loadMediaMaking().catch(() => {})), []);
   const channels = useChannels(org.id);
   const channel = channels.data?.find((c) => c.id === channelId) ?? fallback;
   // A DM's link (a message link copied there) names its channel: the DM's own page opens it, at the message.
   const dms = useDms(org.id);
-  const dm = channel ? undefined : dms.data?.find((d) => d.channelId === channelId);
+  const dm = channel ? undefined : dmOfChannel(dms.data, channelId);
   // "#loja · Acme": the window's name in the app (Window menu, Mission Control), the tab's in a browser.
   useDocumentTitle(
     channel && !fallback && !thread
@@ -1012,28 +1059,7 @@ export function ChannelPage({
   );
 
   if (channels.isPending && !fallback) return <ChannelSkeleton />;
-  if (dm) {
-    const search = {
-      ...threadSearch(router.state.location.search as Record<string, unknown>),
-      ...agentPanelSearch(router.state.location.search as Record<string, unknown>),
-      ...(focusMessageId ? { m: focusMessageId } : {}),
-    };
-    return dm.with.type === "agent" ? (
-      <Navigate
-        to="/org/$orgId/dm/agent/$agentId"
-        params={{ orgId: org.id, agentId: dm.with.id }}
-        search={search}
-        replace
-      />
-    ) : (
-      <Navigate
-        to="/org/$orgId/dm/person/$userId"
-        params={{ orgId: org.id, userId: dm.with.id }}
-        search={search}
-        replace
-      />
-    );
-  }
+  if (dm) return <OpenDm dm={dm} channelId={channelId} focusMessageId={focusMessageId} />;
   if (!channel && dms.isPending) return <ChannelSkeleton />;
   if (!channel) {
     return (
@@ -1894,7 +1920,8 @@ function ChannelView({
   const datePill = useRef<DatePillHandle>(null);
   // "Última mensagem lida" with something unread: it opens at the "Novas" line, kept as it was on opening because
   // reading moves it. Threads open at their end.
-  const dmRead = useDms(org.id).data?.find((d) => d.channelId === channel.id);
+  const dmHere = dmOfChannel(useDms(org.id).data, channel.id);
+  const dmRead = dmHere?.tabs?.find((tab) => tab.channelId === channel.id) ?? dmHere;
   const [readFrom] = useState(() => {
     const unread = channel.unreadCount ?? dmRead?.unread ?? 0;
     return !thread && !focusMessageId && !adjustThreadId && opensAtLastRead(org.chatPrefs, unread)
