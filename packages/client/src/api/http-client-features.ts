@@ -1984,6 +1984,34 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           field("issues", `${org(orgId)}/dev/issues`, {
             query: { agentId, repo, q: q || undefined },
           }),
+        computerTools: (orgId, agentId) => request(`${org(orgId)}/dev/computer-tools`, { query: { agentId } }),
+        bridge: (orgId, missionId) => request(`${one(orgId, missionId)}/bridge`),
+        connectOrca: (orgId, missionId) => request(`${one(orgId, missionId)}/bridge/orca/connect`, { json: {} }),
+        activateOrca: (orgId, missionId) => request(`${one(orgId, missionId)}/bridge/orca/activate`, { json: {} }),
+        startT3: (orgId, missionId, input) =>
+          request(`${one(orgId, missionId)}/bridge/t3/start`, {
+            json: input,
+          }),
+        startOrca: (orgId, missionId, input) =>
+          request(`${one(orgId, missionId)}/bridge/orca/start`, {
+            json: input,
+          }),
+        readSession: (orgId, missionId, tool, sessionId, limit) =>
+          request(`${one(orgId, missionId)}/bridge/sessions/${enc(tool)}/${enc(sessionId)}`, {
+            query: { limit: limit ? String(limit) : undefined },
+          }),
+        sendSession: (orgId, missionId, tool, sessionId, input) =>
+          request(`${one(orgId, missionId)}/bridge/sessions/${enc(tool)}/${enc(sessionId)}/send`, {
+            json: input,
+          }),
+        stopSession: (orgId, missionId, tool, sessionId) =>
+          request(`${one(orgId, missionId)}/bridge/sessions/${enc(tool)}/${enc(sessionId)}/stop`, {
+            json: {},
+          }),
+        postSessionSummary: (orgId, missionId, tool, sessionId, note) =>
+          request(`${one(orgId, missionId)}/bridge/sessions/${enc(tool)}/${enc(sessionId)}/post`, {
+            json: note ? { note } : {},
+          }),
       };
     })(),
     aiGovernance: {

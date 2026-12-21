@@ -1091,6 +1091,7 @@ export function createFakeHost(
         accelerator: nextAccelerator,
         quickAccelerator: nextQuick,
         holdToPoint: nextHold,
+        holdControl: update.holdControl ?? fakePointerShortcuts.holdControl,
         configured: nextConfigured,
         registered: nextOn,
         quickRegistered: nextOn,

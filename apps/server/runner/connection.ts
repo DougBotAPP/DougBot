@@ -2,6 +2,7 @@ import {
   type BrowserTraffic,
   type EgressUpstream,
   HEARTBEAT_MS,
+  type MachineDisk,
   type MachineEgress,
   type MachineLoad,
   type MachineRequest,
@@ -128,6 +129,8 @@ export interface ConnectionOptions {
   /** Protocol 23: the agents' browsers' last day of traffic, the same way. */
   browserTraffic?: () => BrowserTraffic | null;
   egress?: () => MachineEgress | null;
+  /** Its other disks: each new list goes out once, on the next `pong` (`hello` carries the one known then). */
+  disks?: () => MachineDisk[] | null;
   /** Called after each `welcome` (frames sent from here on reach the server). */
   onWelcome?: (welcome: {
     machineId: string;
@@ -293,6 +296,7 @@ export class RunnerConnection {
       let sentLoad: MachineLoad | null = null;
       let sentTraffic: BrowserTraffic | null = null;
       let sentEgress: MachineEgress | null = null;
+      let sentDisks: MachineDisk[] | null = null;
       let observeEgress = false;
 
       const send = (frame: RunnerFrame) => {
@@ -401,16 +405,19 @@ export class RunnerConnection {
             const load = opts.load?.() ?? null;
             const traffic = opts.browserTraffic?.() ?? null;
             const egress = observeEgress ? (opts.egress?.() ?? null) : null;
+            const disks = opts.disks?.() ?? null;
             send({
               type: "pong",
               at: frame.at,
               ...(load && load !== sentLoad ? { load } : {}),
               ...(traffic && traffic !== sentTraffic ? { browserTraffic: traffic } : {}),
               ...(egress && egress !== sentEgress ? { egress } : {}),
+              ...(disks && disks !== sentDisks ? { disks } : {}),
             });
             sentLoad = load;
             sentTraffic = traffic;
             sentEgress = egress;
+            sentDisks = disks;
             return;
           }
           case "request": {

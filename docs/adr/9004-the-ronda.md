@@ -77,3 +77,31 @@ A model whose provider has no key fails the run as any agent without a key would
 - Most slots cost nothing (no change) or one cheap judgment (`ronda_quiet`), visible in Rotinas and on the card.
 - Not in this decision: agents proposing their own routines when they see a request repeat, and a daily digest outside
   the app (WhatsApp or push) for a person who didn't open it. Both build on the ronda's record.
+
+## Addendum 2026-12-17: a judge that fails keeps the ronda quiet
+
+§3 changes for a failed judge: in doubt, nobody is interrupted. A judgment that throws, times out or gives no
+readable Noul passes the slot as `ronda_judge_down` (`RONDA_JUDGE_DOWN` in `packages/engine/src/ronda.ts`), and its
+event carries `judgeDown`, so `windowStart` doesn't move past it: the next slot whose judge answers reads the same
+changes. The operator sees it as that code on the routine's runs and as the failed `ronda_worth` judgment, by its
+`JUDGMENT_ERRORS` word, in `jev_judgments`. An answer with no number in it is marked `unread` by the real judges
+(`JudgeAnswer.unread` in `judge.ts`) rather than read as 0, so it passes as `ronda_judge_down` too, never as
+`ronda_quiet`. An absent judge keeps §3's rule and the run starts: none given, or the workspace has no model to judge
+with (`off`, `no_model`), since otherwise a workspace without a small model would never have a ronda; but when Jev was
+there for the workspace and failed, the small model's "no model" behind it is a failed judge (`judgeWasTried`, set by
+`withJudgeFallback`, which reads `JevOrgSource.there` before asking). Jev is "there" while it is set up for the
+workspace, paused after an outage or a rate limit included; it isn't when nothing would answer until someone acts: no
+key, a key refused or out of credit, the wallet empty, off or not serving Jev, or a relay never reached; a relay away
+after the wallet was ready in this process is an outage, so Jev is there. `withJudgeFallback` reads `there` before and
+after asking, so a first call that learns the wallet is ready (a fresh process) counts. A rate limit or an outage is told by its status before its words, so a 429 that
+mentions credits never reads as an empty account (`jevStateOf`). A judge that stays down holds the ronda a day at most
+(`RONDA_JUDGE_DOWN_HOLD_MS`, counted from the first `judgeDown` slot in a row): past it the judge is taken as absent
+and the run starts, so an outage that never ends (a moved route, no way out to Jev) never mutes the ronda for good.
+Slots let through past the hold are marked `judgeDownHeld` and stay part of the same outage, so it never restarts
+the day. `packages/setup`'s copy of `jevStateOf` reads statuses the same way (the fixture table both tests share). So a pause after a failure keeps the ronda
+quiet, while a key that stays refused doesn't mute it for good (only the slot that found out is quiet). Past the
+platform's AI cap Jev is turned away by policy, never asked: that stays no judge. A question answered with no number
+is kept in `jev_judgments` as `u` (no `p`, so tuning never reads it as 0) beside the judgment's other answers; a
+judgment with nothing readable at all is a `bad_answer`. A new ronda with no slot that spent a window yet starts from the first judge-down slot's `since`,
+not a sliding day, so what it promised to read again stays in (still floored at a week by `rondaChanges`). A
+person's "Fazer uma ronda agora" still skips the judge.

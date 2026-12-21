@@ -5,7 +5,30 @@ export const LEGACY_SHORTCUT_QUICK = "Alt+Space";
 
 export type PointerShortcutKind = "point" | "quick";
 
+export const holdKeys = ["RightAlt", "Mouse4", "Mouse5", "F6", "F7", "F8", "F9", "F10", "F11", "F12"] as const;
+export const holdDelays = [140, 250, 400, 600] as const;
+
+export interface HoldControl {
+  key: (typeof holdKeys)[number];
+  delay: (typeof holdDelays)[number];
+  toggle: boolean;
+}
+export const defaultHold: HoldControl = { key: "RightAlt", delay: 140, toggle: false };
+
+export function parseHold(value: unknown): HoldControl | undefined {
+  if (!value || typeof value !== "object") return;
+  const input = value as Partial<HoldControl>;
+  const key = holdKeys.find((k) => k === input.key);
+  const delay = holdDelays.find((ms) => ms === input.delay);
+  if (key && delay && typeof input.toggle === "boolean") return { key, delay, toggle: input.toggle };
+}
+
+export function conflictsWithHold(control: HoldControl, accelerator: string) {
+  return accelerator.split("+").at(-1) === control.key;
+}
+
 export interface PointerShortcutSettings {
+  holdControl?: HoldControl;
   on: boolean;
   accelerator: string;
   quickAccelerator: string;
@@ -16,6 +39,7 @@ export interface PointerShortcutSettings {
 }
 
 export interface PointerShortcutUpdate {
+  holdControl?: HoldControl;
   on?: boolean;
   accelerator?: string;
   quickAccelerator?: string;

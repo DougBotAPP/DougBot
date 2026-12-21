@@ -6,7 +6,7 @@ setupDom();
 import type { Proposal } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedState } from "./fake-api";
-import { renderApp, screen, settle } from "./render";
+import { onScreen, renderApp, screen, settle } from "./render";
 
 afterEach(() => cleanup());
 
@@ -36,12 +36,16 @@ const adaRole = (id: string) =>
   row(id, { target: { type: "agent_role", agentId: ADA_ID }, before: "Dev", after: "Revisora de código" });
 
 /** #eng with Atlas's reply carrying the card for `proposals` (`meta.memoryUpdates`). */
-async function openCard(proposals: Proposal[], tweak: (api: ReturnType<typeof createFakeApi>) => void = () => {}) {
+async function openCard(
+  proposals: Proposal[],
+  tweak: (api: ReturnType<typeof createFakeApi>) => void = () => {},
+  otherCards: Proposal[][] = [],
+) {
   const state = seedState();
-  state.proposals = proposals;
-  const ids = proposals.map((p) => p.id);
+  const cards = [proposals, ...otherCards];
+  state.proposals = cards.flat();
   state.messages.push({
-    id: "msg-card",
+    id: "msg-proposal",
     channelId: ENG_ID,
     threadId: null,
     author: { type: "agent", id: ATLAS_ID },
@@ -49,8 +53,9 @@ async function openCard(proposals: Proposal[], tweak: (api: ReturnType<typeof cr
     mentionedAgentIds: [],
     agentRunId: "r-card",
     meta: {
-      memoryUpdates: [
-        {
+      memoryUpdates: cards.map((rows) => {
+        const ids = rows.map((p) => p.id);
+        return {
           action: "proposed",
           itemId: ids[0],
           text: "Responder em português.",
@@ -58,8 +63,8 @@ async function openCard(proposals: Proposal[], tweak: (api: ReturnType<typeof cr
           proposalId: ids[0],
           proposalIds: ids,
           canDecide: true,
-        },
-      ],
+        };
+      }),
     },
     createdAt: new Date().toISOString(),
   });
@@ -89,6 +94,91 @@ describe("a skill proposed in the chat", () => {
       after: "# Relatórios\n1. Abrir a planilha.\n2. Conferir os totais.",
       whyCode: "skill",
     });
+
+  test("Ver reviews the full proposal without moving to the card, and closes on a decision", async () => {
+    const restore = onScreen("[data-ask-id]", false);
+    try {
+      const state = await openCard([
+        {
+          ...skill("p-skill"),
+          before: "Só conferir na sexta.",
+          after: `Conferir os totais antes da entrega.\n${"Referência".repeat(90)}`,
+        },
+      ]);
+      const see = screen().getByRole("button", { name: "Ver" });
+      const card = screen().getByRole("group", { name: "Proposta de mudança de Atlas" });
+      let jumps = 0;
+      card.scrollIntoView = () => {
+        jumps++;
+      };
+      await click(see);
+      const dialog = screen().getByRole("dialog", { name: "Proposta de mudança de Atlas" });
+      expect(dialog.querySelector(".ac-diff__block--del")?.textContent).toContain("Só conferir na sexta.");
+      expect(dialog.querySelector(".ac-diff__block--add")?.textContent).toContain("Conferir os totais");
+      expect(card.querySelector(".ac-diff")).toBeNull();
+      await click(within(dialog).getByRole("button", { name: "Fechar" }));
+      expect(accepted(state)).toEqual([]);
+      await click(see);
+      await click(within(screen().getByRole("dialog")).getByRole("button", { name: "Aceitar mudança" }));
+      await settle(5);
+      expect(accepted(state)).toEqual(["p-skill"]);
+      expect(screen().queryByRole("dialog")).toBeNull();
+      expect(jumps).toBe(0);
+    } finally {
+      restore();
+    }
+  });
+
+  test("pages through separate proposals without losing a group selection or acting on the wrong one", async () => {
+    const restore = onScreen("[data-ask-id]", false);
+    try {
+      const state = await openCard([row("p-ada"), atlas("p-atlas")], undefined, [[skill("p-skill")]]);
+      await click(screen().getByRole("button", { name: "Ver" }));
+      const dialog = screen().getByRole("dialog");
+      const modal = within(dialog);
+      expect(dialog.textContent).toContain("1 de 2");
+      await click(modal.getByRole("switch", { name: "Incluir Atlas" }));
+      await click(modal.getByRole("button", { name: "Próximo" }));
+      expect(dialog.textContent).toContain("2 de 2");
+      expect(dialog.textContent).toContain("Conferir os totais.");
+      await click(modal.getByRole("button", { name: "Anterior" }));
+      expect(modal.getByRole("switch", { name: "Incluir Atlas" }).getAttribute("aria-checked")).toBe("false");
+      await click(modal.getByRole("button", { name: "Próximo" }));
+      await click(modal.getByRole("button", { name: "Recusar" }));
+      await settle(5);
+      expect(state.calls.filter((c) => c.method === "proposals.refuse").map((c) => c.args[1])).toEqual(["p-skill"]);
+      expect(accepted(state)).toEqual([]);
+      expect(screen().queryByRole("dialog")).toBeNull();
+    } finally {
+      restore();
+    }
+  });
+
+  test("an instruction draft stays on its own proposal through paging and is submitted from the dialog", async () => {
+    const restore = onScreen("[data-ask-id]", false);
+    try {
+      const state = await openCard([row("p-instructions")], undefined, [[adaRole("p-role")]]);
+      await click(screen().getByRole("button", { name: "Ver" }));
+      const modal = within(screen().getByRole("dialog"));
+      await click(modal.getByRole("button", { name: "Editar" }));
+      const edited = "Responder em português e citar a fonte.";
+      await act(async () => fireEvent.change(modal.getByRole("textbox"), { target: { value: edited } }));
+      await click(modal.getByRole("button", { name: "Próximo" }));
+      expect(modal.queryByRole("textbox")).toBeNull();
+      expect(modal.getByText("Função: Dev → Revisora de código")).toBeTruthy();
+      await click(modal.getByRole("button", { name: "Anterior" }));
+      expect(modal.getByDisplayValue(edited)).toBeTruthy();
+      await click(modal.getByRole("button", { name: "Aceitar com ajustes" }));
+      await settle(5);
+      expect(state.calls.find((c) => c.method === "proposals.accept")?.args).toEqual([
+        ORG_ID,
+        "p-instructions",
+        edited,
+      ]);
+    } finally {
+      restore();
+    }
+  });
 
   test("its card shows the change and takes it as proposed: Aceitar and Recusar, no Editar", async () => {
     const state = await openCard([skill("p-skill")]);

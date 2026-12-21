@@ -765,6 +765,14 @@ export const desktopPtBR = {
       hint: "Use o atalho para selecionar um item ou uma área em outro aplicativo.",
       quickTitle: "Pergunta rápida",
       quickHint: "Abre uma barra flutuante para perguntar sem sair do aplicativo atual.",
+      triggerTitle: "Apontar com uma tecla ou botão do mouse",
+      triggerHint:
+        "Segure a tecla ou o botão lateral pelo tempo escolhido. A função original continua ativa. O AltGr é ignorado.",
+      triggerKey: "Tecla ou botão",
+      rightAlt: "Alt direito",
+      mouseButton: "Botão {{number}} do mouse",
+      triggerDelay: "Tempo para ativar",
+      triggerToggle: "Pressionar novamente para fechar",
       holdTitle: "Segurar {{key}} direita para apontar",
       holdHint:
         "Opcional. Fica desativado por padrão para não interferir em teclados que usam {{key}} direita em símbolos como ?.",

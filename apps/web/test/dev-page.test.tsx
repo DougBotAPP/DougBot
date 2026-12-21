@@ -175,7 +175,7 @@ describe("DEV (ADR doug-0217)", () => {
   test("the panes are tabs the arrows walk, each with the panel it opens", async () => {
     await open();
     const tabs = [...document.querySelectorAll<HTMLElement>(".dev-tabs [role=tab]")];
-    expect(tabs.map((t) => t.tabIndex).sort()).toEqual([-1, 0]);
+    expect(tabs.map((t) => t.tabIndex).sort()).toEqual([-1, -1, 0]);
     const on = tabs.find((t) => t.getAttribute("aria-selected") === "true") as HTMLElement;
     expect(document.getElementById(on.getAttribute("aria-controls") ?? "")?.getAttribute("role")).toBe("tabpanel");
   });
@@ -440,5 +440,102 @@ describe("DEV (ADR doug-0217)", () => {
     });
     const team = document.querySelector(".dev-head__team") as HTMLElement;
     expect(team.getAttribute("aria-label")).toContain("Revisa o código (Parecer)");
+  });
+
+  test("Orca & T3 tab opens passively on click and starts a T3 Code thread via MCP", async () => {
+    const { scene } = await open();
+    const tab = within(document.querySelector(".dev-tabs") as HTMLElement).getByRole("tab", { name: /Orca & T3/ });
+    await press(tab);
+    const prompt = await within(document.querySelector(".dev-bridge") as HTMLElement).findByLabelText(
+      "Rodar com T3 Code via MCP",
+    );
+    fireEvent.change(prompt, { target: { value: "Corrigir cálculo do frete" } });
+    await press(
+      within(document.querySelector(".dev-bridge") as HTMLElement).getByRole("button", {
+        name: "Iniciar thread no T3",
+      }),
+    );
+    expect(called(scene, "startT3")[0]).toMatchObject({ prompt: "Corrigir cálculo do frete" });
+  });
+
+  test("DevHome shows passive Orca & T3 status and offers reproducing a bug first", async () => {
+    await open({}, "");
+    const strip = within(home()).getByRole("button", { name: /Orca e T3 Code/ });
+    expect(strip.getAttribute("aria-expanded")).toBe("false");
+    expect(strip.textContent).toContain("0.0.81");
+    await press(strip);
+    expect(strip.getAttribute("aria-expanded")).toBe("true");
+    await press(within(home()).getByRole("button", { name: "Reproduzir antes" }));
+    expect(within(home()).getByText("Reproduz o erro antes")).toBeTruthy();
+  });
+
+  test("Orca & T3 drawers are mutually exclusive, preserve drafts across tabs, and hand off from Orca to T3", async () => {
+    const { scene } = await open({}, undefined, ({ api }) => {
+      const orcaSession = {
+        id: "orca-wrk-1",
+        tool: "orca" as const,
+        kind: "worker" as const,
+        title: "Reproduzir erro no carrinho",
+        state: "working" as const,
+        agent: "Claude Code",
+        model: "claude-sonnet-4-5",
+        summary: "Teste falhando criado em frete.test.ts",
+        canSend: true,
+        canStop: true,
+      };
+      if (api.dev) {
+        api.dev.bridge = async () => ({
+          state: "ready",
+          why: null,
+          orca: { state: "ready", running: true, version: "0.0.81" },
+          t3: { state: "ready", running: true, version: "0.1.16", syncedCount: 1 },
+          worktree: { linked: true, branch: "doug/frete-gratis", canActivate: true },
+          project: { linked: true, name: "loja" },
+          sessions: [orcaSession],
+          orcaAgents: ["claude", "codex"],
+          canAct: true,
+          canDriveOrca: true,
+          activeWriter: orcaSession,
+        });
+      }
+    });
+
+    const tabs = document.querySelector(".dev-tabs") as HTMLElement;
+    await press(within(tabs).getByRole("tab", { name: /Orca & T3/ }));
+    const panelEl = document.querySelector(".dev-bridge") as HTMLElement;
+
+    // With an active session, both launchers start collapsed and the active session auto-expands.
+    const t3Head = within(panelEl).getByRole("button", { name: /T3 Code \(MCP\)/ });
+    const orcaHead = within(panelEl).getByRole("button", { name: /Orca.*Novo agente/ });
+    expect(t3Head.getAttribute("aria-expanded")).toBe("false");
+    expect(orcaHead.getAttribute("aria-expanded")).toBe("false");
+    expect(within(panelEl).getByText("Teste falhando criado em frete.test.ts")).toBeTruthy();
+
+    // Handoff from Orca expands T3, attaches the removable badge, and prefills a next-step instruction.
+    await press(within(panelEl).getByRole("button", { name: "Enviar ao T3" }));
+    expect(t3Head.getAttribute("aria-expanded")).toBe("true");
+    expect(within(panelEl).getByText("Vindo do Orca: Reproduzir erro no carrinho")).toBeTruthy();
+    const prompt = within(panelEl).getByLabelText("Rodar com T3 Code via MCP") as HTMLTextAreaElement;
+    expect(prompt.value).toBe("Continue a partir desta sessão e valide o resultado.");
+    fireEvent.change(prompt, { target: { value: "Corrigir causa raiz do frete" } });
+
+    // Opening Orca collapses T3 while preserving the T3 draft; switching tabs also preserves it.
+    await press(orcaHead);
+    expect(orcaHead.getAttribute("aria-expanded")).toBe("true");
+    expect(t3Head.getAttribute("aria-expanded")).toBe("false");
+    await press(within(tabs).getByRole("tab", { name: /Mudanças/ }));
+    await press(within(tabs).getByRole("tab", { name: /Orca & T3/ }));
+    const panelBack = document.querySelector(".dev-bridge") as HTMLElement;
+    await press(within(panelBack).getByRole("button", { name: /T3 Code \(MCP\)/ }));
+    expect((within(panelBack).getByLabelText("Rodar com T3 Code via MCP") as HTMLTextAreaElement).value).toBe(
+      "Corrigir causa raiz do frete",
+    );
+
+    // Inline transcript loads on Ler and busy bar can interrupt directly.
+    await press(within(panelBack).getByRole("button", { name: "Ler" }));
+    expect(await within(panelBack).findByText("ok")).toBeTruthy();
+    const stopButtons = within(panelBack).getAllByRole("button", { name: "Interromper" });
+    await press(stopButtons[0] as HTMLElement);
+    expect(called(scene, "stopSession")[0]).toEqual({ tool: "orca", sessionId: "orca-wrk-1" });
   });
 });

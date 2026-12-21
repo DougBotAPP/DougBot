@@ -77,6 +77,21 @@ function tiktokTools(executed: string[]): ToolDefinition[] {
   return out;
 }
 
+test("rankTools recomputes rarity when the visible catalog changes", () => {
+  const [base] = tiktokTools([]);
+  if (!base) throw new Error("Expected a tool fixture");
+  const make = (name: string, description: string) => ({ ...base, name, description });
+  const a = make("demo_alpha", "apple apple");
+  const b = make("demo_beta", "peach peach");
+  for (const [word, first] of [
+    ["apple", b],
+    ["peach", a],
+  ] as const) {
+    const tools = [a, b, make("demo_gamma", word)];
+    expect(rankTools(tools, "demo", "apple peach apple")[0]).toBe(first);
+  }
+});
+
 const smallTools = (): ToolDefinition[] =>
   ["list_events", "get_visitor"].map((n) => ({
     name: `himetrica_${n}`,

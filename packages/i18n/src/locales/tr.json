@@ -15396,6 +15396,7 @@
       "previous_running": "Atlandı: önceki hâlâ çalışıyordu",
       "ronda_nothing": "Atlandı: son devriyeden bu yana değişiklik yok",
       "ronda_quiet": "Atlandı: harekete geçmeye değer bir şey yok",
+      "ronda_judge_down": "Atlandı: değişiklikler değerlendirilemedi, sonraki tur yeniden bakacak",
       "previous_waiting": "Atlandı: önceki hâlâ birini bekliyordu",
       "waiting_computer": "Atlandı: ajanın bilgisayarı bekleniyor",
       "waiting_plan": "Atlandı: plan bekleniyor",
@@ -16076,6 +16077,21 @@
       "no_credit": "TypeSafe'te kredi ekleyin. Jev kendiliğinden devam eder.",
       "env": "Bu sunucunun ayarlarında tanımlı (`TYPESAFE_API_KEY`).",
       "envInvalid": "TypeSafe bu anahtarı kabul etmedi. Bu sunucunun ayarlarından değiştirin (`TYPESAFE_API_KEY`)."
+    },
+    "go": {
+      "open": "OpenCode’u aç",
+      "create": "OpenCode Go’da anahtar oluştur",
+      "hint": "Go aboneliğinizi bu kurulumun tamamında kullanın. Jev mesajlardan alıntılar ve görseller alabilir.",
+      "key": "OpenCode Go anahtarı",
+      "save": "Test et ve kaydet",
+      "test": "Bağlantıyı test et",
+      "ok": "Jev doğru yanıt verdi.",
+      "invalid": "OpenCode Go bu anahtarı reddetti. Anahtarı ve sağlayıcıyı kontrol edin.",
+      "expired": "OpenCode Go anahtarınızın süresi doldu. Konsolda yeni bir anahtar oluşturun.",
+      "credit": "Sağlayıcıdaki bakiyenizi ve kotanızı kontrol edin.",
+      "limit": "İstek sınırına ulaşıldı. Daha sonra tekrar deneyin.",
+      "retry": "Jev bağlantıyı doğrulayamadı. Tekrar deneyin.",
+      "mismatch": "Seçilen sağlayıcıyı kontrol edin."
     },
     "checkAgain": "Tekrar kontrol et",
     "via": {

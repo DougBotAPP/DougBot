@@ -513,11 +513,12 @@ export function buildEngine(o: EngineOptions) {
       skillAfter: config.LEARN_SKILL_AFTER,
     },
   };
-  // The installation's Jev key (ADR 0073): `TYPESAFE_API_KEY`, else the one its owner adds in Settings.
+  // The installation's Jev key (ADR 0073): OpenCode Go, then `TYPESAFE_API_KEY`, else the one its owner adds in Settings.
   const jevKey = createJevKey({
     db,
     keyWrapper: adapters.keyWrapper,
     keyWrappers,
+    goKey: config.JEV_OPENCODE_GO_API_KEY,
     envKey: config.TYPESAFE_API_KEY,
     fetch: o.jevFetch,
     // DougBot's courtesy week (docs/adr/doug-0105-jev-courtesy-relay.md): never through this server itself.
@@ -563,6 +564,7 @@ export function buildEngine(o: EngineOptions) {
       ),
       withJudgmentLog(llmJudge, db),
       (orgId) => (orgId === undefined ? jevKey.usable() : jevKey.forOrg(orgId).usable()),
+      (orgId) => (orgId === undefined ? jevKey.usable() : jevKey.forOrg(orgId).there()),
     );
   }
   // Screenshots go only to Jev's vision model: with a fake judge (tests) nothing looks at them.

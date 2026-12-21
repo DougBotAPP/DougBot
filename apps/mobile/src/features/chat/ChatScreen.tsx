@@ -206,6 +206,7 @@ import { useLightMotion } from "@/ui/motion/light";
 import { router } from "@/ui/navigation";
 import { headerMenuOf } from "@/ui/system-menu";
 import { openAgentInfo } from "../agents/AgentInfoSheet";
+import { InstructionProposalSheet } from "../agents/InstructionProposalCard";
 import { AgentSetupIntro, useSetupSteps } from "../agents/setup/SetupCard";
 import { usePlanHold } from "../ai/parts";
 import { BrowserCard, BrowserRunCard } from "../browser/BrowserCard";
@@ -1277,7 +1278,14 @@ function Chat({
     },
     [rows, letGo],
   );
-  const seeAsk = useCallback(() => void holdAt(awayAsk?.ask.messageId), [awayAsk, holdAt]);
+  const seeAsk = useCallback(() => {
+    const ask = awayAsk?.ask;
+    if (ask?.kind === "proposal") {
+      sheet.open(<InstructionProposalSheet id={ask.id} store={asks} />, { solid: true });
+    } else {
+      holdAt(ask?.messageId);
+    }
+  }, [asks, awayAsk, holdAt, sheet]);
   // What waits on me here with its card not loaded (older, or in a thread): the line counts it and opens the oldest.
   const waitingOnMe = useWaitingOnMe(orgId).data?.items;
   const waitingHere = useMemo(

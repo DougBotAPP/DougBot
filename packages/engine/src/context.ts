@@ -1,4 +1,4 @@
-import { grantedTo, SHARED_COMPUTER_PROTOCOL, sharedFolderOf } from "@dougbot/adapters";
+import { grantedTo, type MachineDisk, SHARED_COMPUTER_PROTOCOL, sharedFolderOf } from "@dougbot/adapters";
 import { and, type Database, desc, eq, inArray, isNull, ne, notInArray, or, rowsOf, schema, sql } from "@dougbot/db";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
 import { isAppLocale, localeInfo } from "@dougbot/i18n/locale";
@@ -54,6 +54,7 @@ import {
   multiMachinePrompt,
   type TeamMachine,
 } from "./machine-channels";
+import { disksText, folderWords } from "./machine-disks";
 import type { MachineCaller } from "./machine-hub";
 import { type TaskEnd, taskEndText } from "./machine-task-text";
 import { loadMachineForRun } from "./machines";
@@ -64,7 +65,7 @@ import { relayedPersonMessage } from "./message-origin";
 import { postedBySql } from "./message-place";
 import { type Message, unreachedNote } from "./messages";
 import { missionBrief } from "./mission-brief";
-import { handoffGuidance, noticeForOthers, noticeText } from "./notices";
+import { handoffGuidance, noticeForOthers, noticeText, watchedFor } from "./notices";
 import { openRoutineAlerts } from "./notification-producers";
 import { onceRecipientOf } from "./once-tasks";
 import { openRequestsBlock, openRequestsOf } from "./open-requests";
@@ -1215,13 +1216,15 @@ export async function buildRunContext(
           triggerMessageId: run.triggerMessageId,
         }).catch(() => null)
       : null;
-  const speakerPerson = trigger.authorUserId ?? incidentAccountable;
+  // A notice the server wrote for a person (`portal_watch`): their team, time and language, though they wrote nothing.
+  const noticePerson = watchedFor(trigger.meta);
+  const speakerPerson = trigger.authorUserId ?? incidentAccountable ?? noticePerson;
 
   // One statement, two parts: what agents already did in this thread (or DM),
   // and this agent's own work in other conversations the requester is in.
   const requester = trigger.authorUserId;
   // Another agent's request made for a person: this agent's work with that person elsewhere counts too.
-  const workedFor = requester ?? samePerson?.personId ?? null;
+  const workedFor = requester ?? samePerson?.personId ?? noticePerson;
   // What its owner kept private is the prompt's only for whom it is open (docs/adr/doug-0201-agents-answer-the-whole-team.md
   // §3): `told` is the agent as this run may know it.
   const workingsOpen = await workingsOpenInRun(db, run, agent);
@@ -1250,11 +1253,11 @@ export async function buildRunContext(
   ] = await Promise.all([
     authorNames(db, history),
     getChannelMembersCached(db, run.orgId, run.channelId),
-    zoneOf(db, run.orgId, trigger.authorUserId),
+    zoneOf(db, run.orgId, trigger.authorUserId ?? noticePerson),
     // Who "# Your team" lists (below) depends on it: read with the rest, not one more round trip before the model call.
     options.team ? speakerFor(db, run.orgId, speakerPerson) : NO_PERSON,
     // No person reads the agents' DM: the asking agent words the answer for its person.
-    personNotes(db, run, trigger.authorUserId, { language: !background, style: !agentsDm }),
+    personNotes(db, run, trigger.authorUserId ?? noticePerson, { language: !background, style: !agentsDm }),
     originNotes(db, run.orgId, agent.id, run.channelId, history, trigger.authorUserId),
     (async () => {
       if (cachesEnabled()) {
@@ -1396,7 +1399,7 @@ export async function buildRunContext(
   // What the other agents here can do, so this one never answers for them.
   const others = members.filter((m) => m.agentId && m.agentId !== agent.id);
   const here = new Set(others.map((m) => m.agentId as string));
-  const teamPerson = requester ?? incidentAccountable;
+  const teamPerson = requester ?? incidentAccountable ?? noticePerson;
   // Who "# Your team" names (past TEAM_IN_PROMPT, only how many).
   const named = teammatesFor(teamRows, agent.id, teamPerson, here, talks);
   const listed = [
@@ -2787,6 +2790,7 @@ async function machineAccessOf(db: Database, orgId: string, agentId: string, mac
     name: m.name,
     managed: m.kind === "managed",
     folders: m.access.folders.filter((f) => f.path !== shared && grantedTo(f, agentId)).map((f) => f.path),
+    disks: m.kind === "managed" ? null : m.disks,
     tools: m.access.tools,
     shared: shared ? { dir: shared, system, os: m.os } : null,
     // Its agents share it (`sharingText`), with `dougbot-runner computer` to see who uses it.
@@ -2893,6 +2897,8 @@ export function machineAccessText(a: {
   /** The workspace's own computer: nobody there can allow a folder. */
   managed?: boolean;
   folders: string[];
+  /** Its other disks, which it may ask for; null: unknown. */
+  disks?: readonly MachineDisk[] | null;
   tools: { claude: boolean; codex: boolean; commands: boolean };
 }) {
   const off = switchesOff(a.tools).map((s) => s.name);
@@ -2901,9 +2907,10 @@ export function machineAccessText(a: {
     a.folders.length > 0
       ? `Besides your own folder there, its owner allowed you these folders; use their absolute paths:\n${a.folders
           .slice(0, 30)
-          .map((f) => `- ${f}`)
+          .map((f) => `- ${folderWords(f, a.disks)}`)
           .join("\n")}`
       : "Only your own folder there; no other folders are allowed for you.",
+    disksText(a.disks, a.folders),
     off.length > 0 ? `Turned off on that computer: ${off.join(", ")}.` : "",
     a.managed
       ? `${a.tools.commands ? "You can also read and upload from your home, but not its hidden files and folders. " : ""}Anything else is refused, and nobody can allow more here.`

@@ -1128,7 +1128,8 @@ function indexTools<T extends Searchable>(tools: readonly T[], prefix: string) {
   const k1 = 1.2;
   const b = 0.75;
   const norm = lengths.map((n) => k1 * (1 - b + (b * n) / (avg || 1)));
-  const rarity = (n: number) => Math.log(1 + (tools.length - n + 0.5) / (n + 0.5));
+  const weights: number[] = [];
+  const rarity = (n: number) => (weights[n] ??= Math.log(1 + (tools.length - n + 0.5) / (n + 0.5)));
   return (terms: Set<string>) => {
     const scores = new Map<number, number>();
     for (const term of terms) {

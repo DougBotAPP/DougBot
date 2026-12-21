@@ -10,9 +10,10 @@ import { AgentAvatar } from "@/components/AgentAvatar";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 
-const JOBS: readonly TeammateJob[] = ["build", "test", "review", "risks", "design"];
+const JOBS: readonly TeammateJob[] = ["reproduce", "build", "test", "review", "risks", "design"];
 /** The colleague a role speaks of, in the languages people name their agents in. */
 const ROLE: Partial<Record<TeammateJob, RegExp>> = {
+  reproduce: /\b(qa|test|quali|bug|repro)/i,
   test: /\b(qa|test|quali)/i,
   review: /\b(revis|review|code|cód|dev|eng|arquit)/i,
   risks: /\b(segur|secur|risc|risk|sre|infra)/i,
@@ -30,10 +31,13 @@ export const agentForJob = (free: readonly Pick<Agent, "id" | "name" | "role">[]
 export function DevTeam({
   leadId,
   team,
+  hasRecording = false,
   onChange,
 }: {
   leadId: string | undefined;
   team: MissionTeammate[];
+  /** A screen recording or video is attached: offer sending it to a test agent to reproduce first. */
+  hasRecording?: boolean;
   onChange: (team: MissionTeammate[]) => void;
 }) {
   const { t } = useTranslation();
@@ -68,6 +72,17 @@ export function DevTeam({
       )}
       {free.length > 0 && !full ? (
         <div className="dev-home__adds">
+          {!asked.has("reproduce") && (
+            <Button
+              key="reproduce"
+              size="sm"
+              variant={hasRecording ? "primary" : undefined}
+              icon="plus"
+              onClick={() => add("reproduce")}
+            >
+              {t(hasRecording ? "devArea.team.addReproduceRecording" : "devArea.team.addReproduce")}
+            </Button>
+          )}
           {(["test", "review", "risks"] as const)
             .filter((job) => !asked.has(job))
             .map((job) => (

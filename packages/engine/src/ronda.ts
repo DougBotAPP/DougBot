@@ -11,7 +11,8 @@ import { sha256 } from "./crypto";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishListChanged, publishRoutineRuns } from "./events";
 import { cutText } from "./format";
-import type { Judge } from "./judge";
+import { judgmentErrorOf } from "./jev-outcomes";
+import { type Judge, judgeWasTried } from "./judge";
 import type { MailDeps } from "./mail/accounts";
 import { requireActiveMembership } from "./organizations";
 import { isRightHand, RIGHT_HAND } from "./right-hand";
@@ -108,6 +109,19 @@ const SCHEDULE_WORDS: Record<Exclude<RondaSchedule, "off">, string> = {
 /** Codes a ronda's slot passes with (the app words them, `routines.code.<code>`). */
 export const RONDA_NOTHING = "ronda_nothing";
 export const RONDA_QUIET = "ronda_quiet";
+/**
+ * The judge was asked and failed (an error, a timeout, an answer it couldn't read): nobody is interrupted on a guess
+ * (ADR 9004 addendum 2026-12-17). The slot passes and spends no window, so the next ronda with a judge reads the same
+ * changes. The failure itself is kept in `jev_judgments` (kind `ronda_worth`, its `JUDGMENT_ERRORS` word).
+ */
+export const RONDA_JUDGE_DOWN = "ronda_judge_down";
+
+/**
+ * How long a failed judge may hold a ronda: past a day of `ronda_judge_down` slots in a row the judge is taken as
+ * absent and §3's rule holds (the run starts), so an outage that never ends (a moved route, no way out to Jev) never
+ * mutes the ronda for good (ADR 9004 addendum 2026-12-17).
+ */
+export const RONDA_JUDGE_DOWN_HOLD_MS = 24 * 3_600_000;
 
 /** The judge's bar for spending a run on what changed (§3): below it, the slot passes quietly. */
 export const RONDA_WORTH_THRESHOLD = 0.5;
@@ -496,8 +510,9 @@ function validZone(zone: string | null): string {
 
 /**
  * Where this ronda's window starts (§2): when its last non-failed gate looked (`until` on that slot's event). Slots
- * skipped before the gate (paused, the previous still running) or runs that failed (`status = 'failed'`) do not spend
- * the window, so nothing from a failed ronda is ever lost.
+ * skipped before the gate (paused, the previous still running), runs that failed (`status = 'failed'`) and slots whose
+ * judge failed (`judgeDown` on the event, `RONDA_JUDGE_DOWN`) do not spend the window, so nothing from a failed ronda
+ * is ever lost.
  */
 async function windowStart(db: Database, routineId: string, now: Date, currentRunId: string): Promise<Date> {
   const [last] = await db
@@ -509,12 +524,55 @@ async function windowStart(db: Database, routineId: string, now: Date, currentRu
         sql`${routineRuns.id} <> ${currentRunId}::uuid`,
         sql`${routineRuns.event} ->> 'type' = ${RONDA_EVENT}`,
         sql`coalesce(${routineRuns.status}, '') <> 'failed'`,
+        sql`coalesce(${routineRuns.event} ->> 'judgeDown', '') <> 'true'`,
       ),
     )
     .orderBy(desc(sql`${routineRuns.event} ->> 'until'`))
     .limit(1);
   const until = last?.until ? new Date(last.until) : null;
-  return until && !Number.isNaN(until.getTime()) ? until : new Date(now.getTime() - FIRST_WINDOW_MS);
+  if (until && !Number.isNaN(until.getTime())) return until;
+  // No slot spent a window yet: a new ronda whose judge was down keeps the start its first slot saw, or what it
+  // promised to read again slides out of the first day's window (`rondaChanges` still floors it at a week).
+  const [held] = await db
+    .select({ since: sql<string | null>`min(${routineRuns.event} ->> 'since')` })
+    .from(routineRuns)
+    .where(
+      and(
+        eq(routineRuns.routineId, routineId),
+        sql`${routineRuns.id} <> ${currentRunId}::uuid`,
+        sql`${routineRuns.event} ->> 'type' = ${RONDA_EVENT}`,
+        sql`${routineRuns.event} ->> 'judgeDown' = 'true'`,
+      ),
+    );
+  const first = held?.since ? new Date(held.since) : null;
+  const fallback = new Date(now.getTime() - FIRST_WINDOW_MS);
+  return first && !Number.isNaN(first.getTime()) && first < fallback ? first : fallback;
+}
+
+/**
+ * Since when this ronda's judge has been down without a break: the first `judgeDown` slot after the last slot that
+ * wasn't one, slots let through past the hold (`judgeDownHeld`) still part of it (`now` when this is the first).
+ */
+async function judgeDownSince(db: Database, routineId: string, currentRunId: string, now: Date): Promise<Date> {
+  const [row] = await db
+    .select({ first: sql<string | null>`min(${routineRuns.at})` })
+    .from(routineRuns)
+    .where(
+      and(
+        eq(routineRuns.routineId, routineId),
+        sql`${routineRuns.id} <> ${currentRunId}::uuid`,
+        sql`${routineRuns.event} ->> 'judgeDown' = 'true'`,
+        sql`${routineRuns.at} > coalesce((
+          select max(r.at) from ${routineRuns} r
+          where r.routine_id = ${routineId}::uuid and r.id <> ${currentRunId}::uuid
+            and r.event ->> 'type' = ${RONDA_EVENT}
+            and coalesce(r.event ->> 'judgeDown', '') <> 'true'
+            and coalesce(r.event ->> 'judgeDownHeld', '') <> 'true'
+        ), '-infinity'::timestamptz)`,
+      ),
+    );
+  const first = row?.first ? new Date(row.first) : null;
+  return first && !Number.isNaN(first.getTime()) ? first : now;
 }
 
 /**
@@ -636,7 +694,12 @@ async function openCommitments(
 
 /** `since`: where the slot's window started (what "arrived" means for the right hand's cards). */
 export type RondaGate =
-  | { skip: typeof RONDA_NOTHING | typeof RONDA_QUIET; since: Date; sources?: RondaSources; disabled?: boolean }
+  | {
+      skip: typeof RONDA_NOTHING | typeof RONDA_QUIET | typeof RONDA_JUDGE_DOWN;
+      since: Date;
+      sources?: RondaSources;
+      disabled?: boolean;
+    }
   | { event: Record<string, unknown>; opening: boolean; since: Date; sources: RondaSources };
 
 /** The calendar day of `at` in `zone` (`2026-11-17`). */
@@ -685,8 +748,11 @@ async function opensTheDay(
  * The gate before a ronda's run (§2–§3), called as its slot fires: what changed, from stored data (no model); nothing
  * → the slot passes (`ronda_nothing`). Something → the judge reads it with the agent's role and its last record and
  * says whether it is worth a run; below the agent's proactivity threshold the slot passes (`ronda_quiet`). A person's
- * "Run now" skips the judge, and runs even with nothing new: they asked. The judge failing or absent lets the run
- * start: a ronda that saw changes should not go silent because a cheap call failed.
+ * "Run now" skips the judge, and runs even with nothing new: they asked. A judge that was asked and failed passes the
+ * slot too (`ronda_judge_down`) without spending its window: in doubt, nobody is interrupted, and the next ronda with
+ * a judge reads the same changes (ADR 9004 addendum 2026-12-17). No judge at all (none given, or the workspace has no
+ * model to judge with: `off`, `no_model`) keeps §3's rule and lets the run start, or a workspace without a small model
+ * would never have a ronda.
  */
 export async function rondaGate(
   deps: {
@@ -771,24 +837,37 @@ export async function rondaGate(
     (matched &&
       proactivity.level !== "conservative" &&
       (isRightHand(input.agent) || proactivity.level === "autonomous"));
+  const worth =
+    forced || changes.count === 0 || !deps.judge
+      ? "worth"
+      : await worthARun(
+          deps.judge,
+          input,
+          changes,
+          sameScope ? previous.summary : "",
+          [review.text, commitments].filter(Boolean).join("\n"),
+          threshold,
+        );
+  const heldTooLong =
+    worth === "down" &&
+    now.getTime() - (await judgeDownSince(deps.db, input.routine.id, input.run.id, now)).getTime() >=
+      RONDA_JUDGE_DOWN_HOLD_MS;
   const quiet = forced
     ? null
     : changes.count === 0
       ? RONDA_NOTHING
-      : deps.judge &&
-          !(await worthARun(
-            deps.judge,
-            input,
-            changes,
-            sameScope ? previous.summary : "",
-            [review.text, commitments].filter(Boolean).join("\n"),
-            threshold,
-          ))
+      : worth === "quiet"
         ? RONDA_QUIET
-        : null;
-  // Kept on the slot either way: the run reads it, and the next ronda's window starts at `until`.
+        : worth === "down" && !heldTooLong
+          ? RONDA_JUDGE_DOWN
+          : null;
+  // Kept on the slot either way: the run reads it, and the next ronda's window starts at `until` (but after a judge
+  // that failed: `judgeDown` keeps the window where it was).
   const event = {
     ...rondaEvent(changes, since, now),
+    ...(quiet === RONDA_JUDGE_DOWN ? { judgeDown: true } : {}),
+    // Let through past the hold: part of the same outage, so it never restarts the day (`judgeDownSince`).
+    ...(heldTooLong && !forced && changes.count > 0 ? { judgeDownHeld: true } : {}),
     ...(quiet
       ? {}
       : {
@@ -808,7 +887,10 @@ export async function rondaGate(
     : { event, opening, since, sources: proactivity.sources };
 }
 
-/** The judge's read (§3): is there something here this agent should act on or bring to the person? */
+/**
+ * The judge's read (§3): is there something here this agent should act on or bring to the person? `down` when it was
+ * asked and failed or gave no readable answer; `worth` when the workspace has no judge to ask (`absentJudge`).
+ */
 async function worthARun(
   judge: Judge,
   input: {
@@ -819,7 +901,7 @@ async function worthARun(
   record: string,
   commitments: string,
   threshold = RONDA_WORTH_THRESHOLD,
-): Promise<boolean> {
+): Promise<"worth" | "quiet" | "down"> {
   try {
     const answers = await judge.ask({
       orgId: input.routine.orgId,
@@ -849,11 +931,23 @@ async function worthARun(
         },
       },
     });
-    return (answers.worth?.noul ?? 1) >= threshold;
-  } catch {
-    return true;
+    const p = answers.worth?.noul;
+    if (answers.worth?.unread || typeof p !== "number" || !Number.isFinite(p)) return "down";
+    return p >= threshold ? "worth" : "quiet";
+  } catch (error) {
+    return absentJudge(error) ? "worth" : "down";
   }
 }
+
+/**
+ * The workspace has no judge to ask at all (no Jev key now and no small model on its keys), as opposed to a judge that
+ * failed: §3's rule for an absent judge holds, the run starts.
+ */
+const absentJudge = (error: unknown) => {
+  if (judgeWasTried(error)) return false;
+  const why = judgmentErrorOf(error);
+  return why === "off" || why === "no_model";
+};
 
 /** Whether a routine row is a ronda (its target marked, ADR 9004 §1). */
 export const isRonda = (row: { target: unknown }) => isRondaTarget(row.target);
