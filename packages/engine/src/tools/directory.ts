@@ -101,6 +101,22 @@ function prefixOf(tools: ToolDefinition[], label: string) {
   return sharedFirstWord(tools) || slug || "connector";
 }
 
+/** The same five distinct queries for source discovery, recovery and the actual search. */
+export function directoryQueries(input: Record<string, unknown>) {
+  const found = new Set<string>();
+  const add = (q: unknown) => {
+    if (typeof q === "string" && q.trim()) found.add(q.trim());
+  };
+  add(input?.query);
+  if (Array.isArray(input?.queries)) {
+    for (const q of input.queries) {
+      add(q);
+      if (found.size === 5) break;
+    }
+  }
+  return [...found];
+}
+
 /** What a `use_tool` call names and its arguments: the name under `tool` or `name`, or all of it inside `arguments`. */
 export function directoryCall(input: Record<string, unknown>): { named: string; args: unknown } {
   const nameOf = (o: Record<string, unknown>) =>
@@ -954,11 +970,7 @@ function onDemandTools(
       const means = turnMeans(names, teammates, isPersonal);
       const guidanceOf = await import("../capabilities").then((m) => m.guidanceForTools).catch(() => undefined);
       const noComputer = !names.has("run_code");
-      const singleQuery = typeof input.query === "string" ? input.query.trim() : "";
-      const batchQueries = Array.isArray(input.queries)
-        ? input.queries.map((q) => (typeof q === "string" ? q.trim() : "")).filter((q) => q.length > 0)
-        : [];
-      const queries = [...new Set([...(singleQuery ? [singleQuery] : []), ...batchQueries])].slice(0, 5);
+      const queries = directoryQueries(input);
       if (queries.length === 0) {
         return {
           content: `Provide a non-empty \`query\` or \`queries\` array to search tools.`,

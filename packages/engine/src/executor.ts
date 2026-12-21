@@ -363,7 +363,7 @@ import { type Feedback, queueFeedback } from "./feedback";
 import type { PendingFeedbackOffer } from "./feedback-offers";
 import { pickOnReply } from "./file-pick";
 import { comesBackHere, FOLLOW_UP_TOOL, wakesLater } from "./follow-through";
-import { cutMarked, cutText, hasQuestionMark } from "./format";
+import { cutMarked, cutText, hasQuestionMark, pgSafeJson } from "./format";
 import {
   forgetSpentFreeModel,
   freeModelHeld,
@@ -647,7 +647,9 @@ import {
 } from "./tool-loading";
 import {
   ANSWER_TOOLS,
+  bareName,
   DIRECTORY_MAX_TOOLS,
+  directoryCall,
   directoryRole,
   EVERY_TOOL,
   isCore,
@@ -9414,10 +9416,11 @@ async function executeRunInner(
             useIndex++;
             continue;
           }
-          const batch: (typeof orderedUses)[number][] = [];
+          const batch = [use];
+          useIndex++;
           while (useIndex < orderedUses.length) {
             const next = orderedUses[useIndex] as (typeof orderedUses)[number];
-            if (isSayNow(next.name) || blockedInResearch(next) || !isParallelReadCall(turnTools, next)) break;
+            if (blockedInResearch(next) || !isParallelReadCall(turnTools, next)) break;
             batch.push(next);
             useIndex++;
           }
@@ -11366,20 +11369,24 @@ export function isParallelReadCall(
   turnTools: readonly ToolDefinition[],
   use: { name: string; input: unknown },
 ): boolean {
-  const listed = turnTools.find((t) => t.name === use.name);
-  if (!listed || isSensitive(listed)) return false;
+  // Gemini's colon cannot occur in a real tool name. MCP's prefix can, so leave a possible
+  // collision with a real connector to the gateway.
+  if (use.name.startsWith("mcp__agentes__")) return false;
+  const name = bareName(use.name);
+  if (isSayNow(name)) return false;
+  const listed = turnTools.find((t) => t.name === name);
+  if (!listed || listed.whyAsks || isSensitive(listed)) return false;
   const role = directoryRole(listed);
-  if (role) {
-    if (role.kind === "find") return true;
-    const input = use.input as Record<string, unknown> | undefined;
-    const named = [input?.tool, input?.name, input?.tool_name].find(
-      (v): v is string => typeof v === "string" && v.trim() !== "",
-    );
-    if (!named) return false;
-    const target = resolveDirectoryTool(role, named);
-    return Boolean(target && !isSensitive(target) && toolKind(target).kind === "read");
-  }
-  return toolKind(listed).kind === "read";
+  if (!role) return toolKind(listed).kind === "read";
+  if (role.kind === "find") return true;
+  if (!use.input || typeof use.input !== "object" || Array.isArray(use.input)) return false;
+  // The gateway cleans keys too. A second key may replace the first after removing a NUL.
+  const { named } = directoryCall(pgSafeJson(use.input as Record<string, unknown>));
+  if (!named) return false;
+  const raw = bareName(named);
+  const target =
+    resolveDirectoryTool(role, named) ?? (!role.prefix ? turnTools.find((t) => t.name === raw) : undefined);
+  return Boolean(target && !target.whyAsks && !isSensitive(target) && toolKind(target).kind === "read");
 }
 
 /** Runs `fn` over `items` with at most `limit` in flight, returning results in the original order. */

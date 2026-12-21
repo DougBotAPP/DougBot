@@ -499,11 +499,14 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
         ? "Read a public web page or file by its address (GET only): its text. A page that blocks a plain read or needs JavaScript is read again in a browser for you. When it still can't be read, try another source, a search, or your browser."
         : "Read a public web page or file by its address (GET only): its text. When a site blocks you or shows a captcha, try another source, a search, or your browser.";
 
+  const pageDescription = (scrapes: boolean) =>
+    `${fetchDescription(scrapes)} For quotes, find the specific condition in each source. Copy exact lines with the requested units.`;
+
   const fetchTool: ToolDefinition = {
     name: WEB_FETCH_TOOL,
     scope: "",
     external: true,
-    description: `${fetchDescription(Boolean(deps.firecrawl))} For quotes, find the specific condition in each source. Copy exact lines with the requested units.`,
+    description: pageDescription(Boolean(deps.firecrawl)),
     inputSchema: {
       type: "object",
       properties: {
@@ -1224,7 +1227,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       const site = await scrapes(ctx);
       const fetching =
         site && !deps.firecrawlLocal && !deps.firecrawl
-          ? { ...fetchTool, description: fetchDescription(true) }
+          ? { ...fetchTool, description: pageDescription(true) }
           : fetchTool;
       return [search, fetching, ...(site ? [mapTool, crawlTool] : []), imageSearch];
     },

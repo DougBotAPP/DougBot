@@ -966,6 +966,8 @@ export function buildEngine(o: EngineOptions) {
   });
   const tools = createToolGateway({
     sources: [
+      // Built-in web reads come first so an exact call can stop at its owner.
+      webTools,
       // A question for what the agent could find, or a secret asked in the chat, is held first (ADR 0109).
       createAskUserToolSource({ judge: context.judge, tools: () => tools, conductJudges, vault }),
       // Missing something a request needs: ask for it (an approval card) instead of failing.
@@ -1273,7 +1275,6 @@ export function buildEngine(o: EngineOptions) {
       }),
       browserTools,
       webTask,
-      webTools,
       // Companies, who runs them and how to reach them (docs/adr/doug-0199-people-search.md): no key, no account.
       createPeopleToolSource({
         indexUrl: config.COMPANY_INDEX_URL,

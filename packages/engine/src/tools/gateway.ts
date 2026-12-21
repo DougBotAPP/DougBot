@@ -103,6 +103,7 @@ import {
 } from "../team-actions";
 import { carriesCredential, promptAnswer, toolCommand, toolDetail } from "../tool-detail";
 import { untrustedBlock } from "../untrusted";
+import { WEB_FETCH_TOOL, WEB_SEARCH_TOOL } from "../web-tools";
 import { isWhatsAppWeb, WHATSAPP_PAGE_FIRST, whatsappPageWay } from "../whatsapp/web-first";
 import { workHomePlace } from "../works";
 import { checkToolCall } from "./checks";
@@ -111,8 +112,8 @@ import {
   type BlockedTool,
   bareName,
   closestTool,
+  directoryQueries,
   fullCompactSchema,
-  HARNESS_PREFIX,
   ON_DEMAND_FIND,
   ON_DEMAND_USE,
   presentTools,
@@ -739,9 +740,7 @@ const appNotes = (
 
 /** The names a call may mean: its own, and the one a directory's `use_tool` carries. */
 const calledNames = (call: { name: string; input: Record<string, unknown> }) =>
-  [call.name, call.input.tool]
-    .filter((n): n is string => typeof n === "string")
-    .map((n) => n.trim().replace(HARNESS_PREFIX, ""));
+  [call.name, call.input.tool].filter((n): n is string => typeof n === "string").map(bareName);
 
 /** A tool's answer carries text from outside the org (ADR 0117): an external or reading tool that said something. */
 const readsOutsideText = (tool: ToolDefinition, output: ToolOutput) =>
@@ -769,18 +768,27 @@ export function createToolGateway(deps: {
   }
 
   /** Exact names only need their own server. Aliases must be unambiguous across every connection. */
-  async function toolsForNames(ctx: ToolContext, names: string[]) {
+  async function toolsForNames(ctx: ToolContext, names: string[], direct = false) {
     const listing: ToolListing = { names };
+    // A built-in from the first source wins every subsequent collision. Only exact, direct calls
+    // can stop here: directories and descriptions may need the other sources too.
+    const first = deps.sources[0];
+    const [name] = names;
+    if (direct && first?.name === "web" && (name === WEB_FETCH_TOOL || name === WEB_SEARCH_TOOL)) {
+      const web = await withListingMemo(() => listAllTools(ctx, { names }, [first]));
+      const tool = web.get(name);
+      if (tool && !tool.connectionId) return web;
+    }
     const found = await allTools(ctx, listing);
     return listing.deferred && names.some((n) => !found.has(n)) ? allTools(ctx) : found;
   }
 
-  async function listAllTools(ctx: ToolContext, listing?: ToolListing) {
+  async function listAllTools(ctx: ToolContext, listing?: ToolListing, sources = deps.sources) {
     const byName = new Map<string, ToolDefinition>();
     // Sources are independent reads: all run at once, and the merge below keeps their order.
     const [agent, lists] = await Promise.all([
       getAgentCached(ctx.db, ctx.orgId, ctx.agentId),
-      Promise.all(deps.sources.map((source) => source.tools(ctx, listing))),
+      Promise.all(sources.map((source) => source.tools(ctx, listing))),
     ]);
     const rightHand = isRightHand(agent);
     for (const list of lists) {
@@ -1736,22 +1744,10 @@ export function createToolGateway(deps: {
         target === RUN_APPROVED_ACTION ||
         (deps.catalog &&
           (target === REQUEST_SECRET_TOOL || browserOpens(target, (args ?? {}) as Record<string, unknown>).length > 0));
-      const findQueries =
-        name === ON_DEMAND_FIND && ctx.loadedGroups != null
-          ? [
-              ...(typeof requested.input.query === "string" && requested.input.query.trim()
-                ? [requested.input.query.trim()]
-                : []),
-              ...(Array.isArray(requested.input.queries)
-                ? requested.input.queries
-                    .map((q) => (typeof q === "string" ? q.trim() : ""))
-                    .filter((q) => q.length > 0)
-                : []),
-            ].slice(0, 5)
-          : [];
+      const findQueries = name === ON_DEMAND_FIND && ctx.loadedGroups != null ? directoryQueries(requested.input) : [];
       const search = findQueries.length > 0 ? { queries: findQueries } : undefined;
       const [listed, authority] = await Promise.all([
-        full ? allTools(ctx, search) : toolsForNames(ctx, [target]),
+        full ? allTools(ctx, search) : toolsForNames(ctx, [target], requested.name === target && !viaUse),
         authorityOf(ctx),
       ]);
       let all = listed;
@@ -1776,12 +1772,7 @@ export function createToolGateway(deps: {
       // A search that names an app whose listing failed: listed again before it answers, or told why it has no tools.
       let appsNotes: string[] = [];
       if (FIND_TOOLS.test(call.name) && !all.has(call.name)) {
-        const queries = [
-          ...(typeof call.input?.query === "string" && call.input.query.trim() ? [call.input.query.trim()] : []),
-          ...(Array.isArray(call.input?.queries)
-            ? call.input.queries.map((q) => (typeof q === "string" ? q.trim() : "")).filter((q) => q.length > 0)
-            : []),
-        ].slice(0, 5);
+        const queries = directoryQueries(call.input);
         if (queries.length > 0) {
           const apps = await askedApps(ctx, all, { queries, names: [] });
           all = apps.all;
@@ -1797,6 +1788,19 @@ export function createToolGateway(deps: {
         directoryTool = undefined;
         unknownInDirectory = null;
         if (all.has(call.name)) return;
+        // An exact target needs no discovery listing. The same policy, fresh scopes, schema and
+        // approval checks follow below. A real tool with either directory name wins the collision.
+        if (
+          call === requested &&
+          all.has(target) &&
+          (!viaUse || (!all.has(ON_DEMAND_USE) && !all.has(ON_DEMAND_FIND))) &&
+          args &&
+          typeof args === "object" &&
+          !Array.isArray(args)
+        ) {
+          call = { ...call, name: target, input: args as Record<string, unknown> };
+          return;
+        }
         const usable = await grantedFor(ctx, authority, all);
         const blocked = async () => ({ ...(await lacking(ctx, authority, all, usable)), notes: appsNotes });
         const discovery = FIND_TOOLS.test(name) || name === ON_DEMAND_USE;
