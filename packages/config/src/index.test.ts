@@ -34,7 +34,7 @@ describe("loadConfig", () => {
     expect(config.PORT).toBe(3000);
     expect(config.RUN_MIGRATIONS_ON_BOOT).toBe(true);
     expect(config.ALLOW_SIGNUP).toBe(false);
-    expect(config.AGENT_DEFAULT_MODEL).toBe("claude-sonnet-5-5");
+    expect(config.AGENT_DEFAULT_MODEL).toBe("claude-sonnet-5-6");
     expect(config.ROUTER_MODEL).toBe("claude-haiku-5-5");
     expect(config.AGENT_MAX_HOPS).toBe(100);
     // Firecrawl Local (docs/adr/doug-0113-firecrawl-local.md): off by default, free port, nothing leaves this server.
