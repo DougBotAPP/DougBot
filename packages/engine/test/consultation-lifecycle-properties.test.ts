@@ -3,6 +3,7 @@ import { eq, schema, sql } from "@dougbot/db";
 import {
   type AgentRun,
   addRunStep,
+  answersOpen,
   BUSY_MESSAGE_MODES,
   buildRunContext,
   CONSULTATION_HUNG_MS,
@@ -10,16 +11,20 @@ import {
   claimJobs,
   createAgent,
   createAgentRuns,
+  drainOutbox,
   executeRun,
   expireConsultations,
+  holdRunsForRestart,
   INBOX_JOB,
   insertMessage,
   isAsyncConsultation,
+  isHandledDuplicateWake,
   isQuietWake,
   LATER_JOB,
   onConsultedRunFinished,
   queueOnRun,
   releaseInbox,
+  sendNote,
   sentOpen,
   setAgentScopes,
   setWorkspaceBusyMessageMode,
@@ -126,6 +131,131 @@ const replies = (f: Fixture) =>
     })
     .from(messages)
     .where(sql`${messages.meta} -> 'notice' ->> 'kind' = 'consult_reply'`);
+
+test.each(["tell", "mention", "legacy"])(
+  "a97a3ea2db ae0aed521f: a heads-up cannot swallow later work or its return path (%s)",
+  async (path) => {
+    const { f, infra } = await workspace();
+    const asker = await start(f);
+    const first = await send(f, asker, "tell_agent", { agent: "infra", message: "Versão publicada", heads_up: true });
+    if (path === "legacy")
+      await f.db.update(agentConsultations).set({ expectsReply: true }).where(eq(agentConsultations.id, first.id));
+    if (!first.targetRunId) throw Error("Missing helper");
+    const target = { orgId: f.org.id, id: first.targetRunId };
+    expect(await answersOpen(f.db, target)).toBe(false);
+    const work =
+      path === "tell"
+        ? await Promise.all(
+            ["versao  publicada?", "Versão publicada!"].map((message) =>
+              invoke(f, asker, "tell_agent", { agent: "infra", message }),
+            ),
+          )
+        : await sendNote(f.db, {
+            orgId: f.org.id,
+            runId: asker.id,
+            agentId: f.agent.id,
+            targetAgentId: infra.id,
+            hop: asker.hop,
+            body: "Confirme a versão",
+            chain: [f.agent.id],
+            fromMention: true,
+            laneKey: first.laneKey,
+          });
+    const rows = await f.db.select().from(agentConsultations);
+    expect(rows).toHaveLength(2);
+    const task = rows.find((r) => r.id !== first.id);
+    if (!task) throw Error("Missing task");
+    expect(task).toMatchObject({ expectsReply: true, targetRunId: first.targetRunId });
+    if (Array.isArray(work)) expect(work.filter((r) => r.data?.consultation)).toHaveLength(1);
+    else expect(work?.consultationId).toBe(task.id);
+    expect(await sentOpen(f.db, asker)).toBe(true);
+    expect(await answersOpen(f.db, target)).toBe(true);
+    expect(await takeInbox(f.db, target.id)).toEqual([task.messageId]);
+    await finish(f, first.targetRunId);
+    expect((await replies(f)).map((r) => r.refs.consultationId)).toEqual([task.id]);
+  },
+);
+
+test.each(["task", "news", "legacy"])(
+  "a97a3ea2db: a nested %s response enters the active sender's inbox only if requested",
+  async (kind) => {
+    const { f } = await workspace();
+    const ops = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: "Ops", handle: "ops", credentialId: f.credential.id },
+      { model: f.agent.model },
+    );
+    const root = await send(f, await start(f), "tell_agent", { agent: "infra", message: "Revise a entrega" });
+    const helper = root.targetRunId && (await transitionRun(f.db, root.targetRunId, "queued", "running"));
+    if (!helper) throw Error("Missing helper");
+    const sub = await send(f, helper, "tell_agent", {
+      agent: ops.handle,
+      message: "Versão publicada",
+      heads_up: kind !== "task",
+    });
+    if (kind === "legacy")
+      await f.db.update(agentConsultations).set({ expectsReply: true }).where(eq(agentConsultations.id, sub.id));
+    await finish(f, sub.targetRunId);
+    const back = await replies(f);
+    expect(back.map((n) => n.refs.consultationId)).toEqual([sub.id]);
+    const [parent] = await f.db.select().from(agentConsultations).where(eq(agentConsultations.id, root.id));
+    expect(!!parent?.answer).toBe(kind === "task");
+    expect(await takeInbox(f.db, helper.id)).toEqual(kind === "task" ? back.map((r) => r.id) : []);
+  },
+);
+
+test.each([0, 1, 2])(
+  "2f92b3e1f6: only a completed requester consumes the inbox answer across %i restarts",
+  async (restarts) => {
+    const { f } = await workspace({
+      toolSources: [
+        {
+          name: "checkpoint",
+          tools: async () => [
+            {
+              name: "checkpoint",
+              description: "Checkpoint",
+              scope: "",
+              inputSchema: { type: "object", properties: {} },
+              async execute() {
+                holdRunsForRestart(true);
+                return { content: "ok" };
+              },
+            },
+          ],
+        },
+      ],
+      reply: (_, call) =>
+        call <= restarts
+          ? { chunks: [], toolUses: [{ name: "checkpoint", input: {} }] }
+          : { chunks: ["A versão entregue foi a 42."] },
+    });
+    await setWorkspaceBusyMessageMode(f.db, f.owner.id, f.org.id, "steer");
+    const asker = await start(f);
+    const q = await send(f, asker, "ask_agent", { agent: "infra", question: "Qual versão foi instalada?" });
+    await finish(f, q.targetRunId);
+    const [notice] = await replies(f);
+    if (!notice) throw Error("Missing answer");
+    const [message] = await f.db.select().from(messages).where(eq(messages.id, notice.id));
+    const current = async () =>
+      (await f.db.select().from(agentConsultations).where(eq(agentConsultations.id, q.id)))[0];
+    for (let i = 0; i <= restarts; i++) {
+      expect((await current())?.handledAt).toBeNull();
+      try {
+        await drainOutbox(f.db, f.handlers, { maxBatches: 1 });
+      } finally {
+        holdRunsForRestart(false);
+      }
+      expect(f.provider.calls).toHaveLength(i + 1);
+    }
+    expect(await steeredMessageIds(f.db, f.org.id, [asker.id])).toEqual([notice.id]);
+    expect(JSON.stringify(f.provider.calls.at(-1)?.request.messages)).toContain("versão 42");
+    expect((await current())?.handledByRunId).toBe(asker.id);
+    expect(await isHandledDuplicateWake(f.db, asker, message?.meta)).toBe(true);
+  },
+);
 
 test.each(["question", "work", "news"])(
   "2f92b3e1f6 ae0aed521f: a heads-up followed by %s can end silently only when nobody expects a reply",

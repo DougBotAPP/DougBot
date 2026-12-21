@@ -36,7 +36,15 @@ import type { Judge } from "./judge";
 import { agentMachines, machineWords, type TeamMachine } from "./machine-channels";
 import { machineOnline } from "./machines";
 import { getMessage, insertMessage, type Message, type MessageView, withMessageDetails } from "./messages";
-import { CONSULT_REPORT_RULES, isHeadsUp, type Notice, type NoticeKind, SELF_REPORT_NOTICES } from "./notices";
+import {
+  CONSULT_REPORT_RULES,
+  consultReplyMetaOf,
+  isHeadsUp,
+  type Notice,
+  type NoticeKind,
+  realReplyIds,
+  SELF_REPORT_NOTICES,
+} from "./notices";
 import { notifyAgentUnreached } from "./notification-producers";
 import { runReadOutsideById } from "./outside";
 import { actingRoutineOfCall, personBehindCall, routineCreatorOf } from "./requester";
@@ -314,10 +322,6 @@ export function createAskAgentToolSource(
       const access = await handOffAccess(ctx, reached.run, target.id, handle);
       if (access.refused) return access.refused;
 
-      const waitId = `${ASYNC_WAIT}${Bun.randomUUIDv7()}`;
-      const consultationId = Bun.randomUUIDv7();
-      const laneKey = `${ctx.channelId}:${ctx.threadRootId}`;
-      const relays = await runReadOutsideById(db, ctx.orgId, ctx.runId);
       const created = await db.transaction(async (tx) => {
         // A parallel call may already have sent it. A consult_reply can also wake a new run which
         // asks the answered question again. Only that wake inherits the matching questions, never
@@ -350,36 +354,16 @@ export function createAskAgentToolSource(
           .limit(1);
         if (repeat) return repeat.status === "open" ? "pending" : "answered";
         const channel = await openAgentDm(tx, ctx.orgId, ctx.agentId, target.id);
-        const message = await insertMessage(tx, {
+        return deliverConsultation(tx, channel.id, "question", {
           orgId: ctx.orgId,
-          channelId: channel.id,
-          author: { type: "agent", agentId: ctx.agentId, runId: ctx.runId, hop: reached.hop },
+          agentId: ctx.agentId,
+          runId: ctx.runId,
+          hop: reached.hop,
+          targetAgentId: target.id,
           body: question,
-          meta: { consultation: { id: consultationId, laneKey }, ...(relays ? { readOutside: true } : {}) },
+          chain,
+          laneKey: `${ctx.channelId}:${ctx.threadRootId}`,
         });
-        // A run of the consulted agent still active in this DM for the same person and lane reads the question at
-        // its next step: the consultation waits on that run then. Another person's or thread's run never takes it.
-        const started = await startOrJoinRun(tx, message, target.id, "dm", { park: 1 });
-        const targetRunId = started ? ("created" in started ? started.created.id : started.joined) : null;
-        const [row] = await tx
-          .insert(agentConsultations)
-          .values({
-            id: consultationId,
-            orgId: ctx.orgId,
-            askerRunId: ctx.runId,
-            askerAgentId: ctx.agentId,
-            targetAgentId: target.id,
-            channelId: channel.id,
-            messageId: message.id,
-            targetRunId,
-            waitId,
-            question,
-            chain,
-            laneKey,
-            expiresAt: new Date(Date.now() + CONSULTATION_TTL_MS),
-          })
-          .returning();
-        return row;
       });
       if (created === "pending" || created === "answered") {
         return {
@@ -390,7 +374,6 @@ export function createAskAgentToolSource(
           data: { duplicateOf: { agentId: target.id, status: created } },
         };
       }
-      if (!created) return refuse(`Could not reach @${handle}. Go on without it.`);
       markOrgResource(ctx.orgId, "consultations");
       await publishConsultEvent(db, deps.pubsub, ctx.orgId, ctx.runId, {
         type: "agent.consulting",
@@ -399,7 +382,7 @@ export function createAskAgentToolSource(
         runId: ctx.runId,
         agentId: ctx.agentId,
         consultedAgentId: target.id,
-        consultationId: created.id,
+        consultationId: created.consultationId,
       });
       const computer = await targetComputer(ctx, target.id, handle);
       return {
@@ -409,7 +392,7 @@ export function createAskAgentToolSource(
             : `Asked @${handle}. Its answer will reach you as a message in this conversation, even after this turn ends. Meanwhile do what you can yourself and tell the person what you asked and what you found so far; if there's nothing else to do now, say so and end your turn.`
         }${computer.note}`,
         data: {
-          consultation: { id: created.id, agentId: target.id },
+          consultation: { id: created.consultationId, agentId: target.id },
           ...(computer.machine ? { machine: computer.machine } : {}),
         },
       };
@@ -450,6 +433,7 @@ async function chainInfoOf(
 ): Promise<{ chain: string[]; maxDepth: number; replyIds: string[] }> {
   let replyIds: string[] = [];
   const runIds: string[] = [];
+  const triggerIds = new Set<string>();
   const messageIds = new Set<string>();
   const ancestors = new Set<string>();
   let selfAgentId: string | null = null;
@@ -463,23 +447,21 @@ async function chainInfoOf(
         agentId: agentRuns.agentId,
         triggerMessageId: agentRuns.triggerMessageId,
         pendingMessageIds: agentRuns.pendingMessageIds,
+        trigger: {
+          authorType: messages.authorType,
+          authorAgentId: messages.authorAgentId,
+          agentRunId: messages.agentRunId,
+          meta: messages.meta,
+        },
       })
       .from(agentRuns)
+      .leftJoin(messages, and(eq(messages.orgId, agentRuns.orgId), eq(messages.id, agentRuns.triggerMessageId)))
       .where(and(eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.id, currentRunId)));
     if (!run) break;
     if (!selfAgentId) selfAgentId = run.agentId;
-    messageIds.add(run.triggerMessageId);
+    triggerIds.add(run.triggerMessageId);
     for (const id of run.pendingMessageIds ?? []) messageIds.add(id);
-
-    const [trigger] = await db
-      .select({
-        authorType: messages.authorType,
-        authorAgentId: messages.authorAgentId,
-        agentRunId: messages.agentRunId,
-        meta: messages.meta,
-      })
-      .from(messages)
-      .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, run.triggerMessageId)));
+    const { trigger } = run;
     if (hop === 0) replyIds = consultReplyMetaOf(trigger?.meta)?.ids.filter((id) => UUID_RE.test(id)) ?? [];
     if (
       trigger?.authorType === "agent" &&
@@ -506,7 +488,7 @@ async function chainInfoOf(
 
   for (const id of await steeredMessageIds(db, ctx.orgId, runIds)) messageIds.add(id);
 
-  const allMessageIds = [...messageIds];
+  const allMessageIds = [...new Set([...triggerIds, ...messageIds])];
   const [parents, agentMsgs] = await Promise.all([
     db
       .select({ chain: agentConsultations.chain, askerAgentId: agentConsultations.askerAgentId })
@@ -514,20 +496,17 @@ async function chainInfoOf(
       .where(
         and(
           eq(agentConsultations.orgId, ctx.orgId),
-          or(
-            inArray(agentConsultations.targetRunId, runIds),
-            allMessageIds.length > 0 ? inArray(agentConsultations.messageId, allMessageIds) : undefined,
-          ),
+          or(inArray(agentConsultations.targetRunId, runIds), inArray(agentConsultations.messageId, allMessageIds)),
         ),
       ),
-    allMessageIds.length > 0
+    messageIds.size > 0
       ? db
           .select({ authorAgentId: messages.authorAgentId, meta: messages.meta })
           .from(messages)
           .where(
             and(
               eq(messages.orgId, ctx.orgId),
-              inArray(messages.id, allMessageIds),
+              inArray(messages.id, [...messageIds]),
               eq(messages.authorType, "agent"),
               isNotNull(messages.authorAgentId),
             ),
@@ -589,19 +568,26 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
       const reached = await reachableAgent(ctx, input.agent, deps.ai, deps.pubsub);
       if (reached.refused) return reached.refused;
       const { target, handle } = reached;
-      // This run's mention already handed it a note (`settleReach`): that one is the delivery.
-      const mentioned = await mentionNoteOpen(db, ctx, target.id);
-      if (mentioned) {
+      // Older runs could already have delivered this by mention (ADR doug-0201). Check alongside the channel.
+      const [here] = await db
+        .select({
+          kind: channels.kind,
+          dmKey: channels.dmKey,
+          mentioned: sql<boolean>`exists (select 1 from ${agentConsultations} c join ${messages} m
+            on m.org_id = c.org_id and m.id = c.message_id
+            where c.org_id = ${ctx.orgId} and c.asker_run_id = ${ctx.runId} and c.target_agent_id = ${target.id}
+              and c.status = 'open' and c.expects_reply and m.meta -> 'agentNote' ->> 'mention' = 'true'
+              and m.meta -> 'agentNote' ->> 'headsUp' is distinct from 'true')`,
+        })
+        .from(channels)
+        .where(and(eq(channels.orgId, ctx.orgId), eq(channels.id, ctx.channelId)));
+      if (here?.mentioned) {
         return {
           content: `@${handle} already has it: your mention of it was handed to it as a note, so nothing was sent again. What comes of it reaches you here. Carry on.`,
           data: { agentNote: { duplicate: true, agentId: target.id } },
         };
       }
       // Answering that agent already (its question or note, in your private conversation): your reply goes back.
-      const [here] = await db
-        .select({ kind: channels.kind, dmKey: channels.dmKey })
-        .from(channels)
-        .where(and(eq(channels.orgId, ctx.orgId), eq(channels.id, ctx.channelId)));
       const answering = here && isAgentOnlyDm(here) && here.dmKey?.includes(`a:${target.id}`);
       const chain = [...(await chainOf(db, ctx)), ctx.agentId];
       if (answering || chain.includes(target.id)) {
@@ -729,113 +715,99 @@ export async function startNoteRun(db: Database, message: Message, targetAgentId
   });
 }
 
-/**
- * A note from a run to another agent (`tell_agent`'s delivery, also an @mention of a member that takes consultations
- * for people outside its audience, `reach.ts`): into the two agents' private DM, taken by the other agent's run at work there for the
- * same person or starting one, tracked as a `note` row whose result comes back to the sending run's conversation
- * (`reportHandOffs`). The caller checked who may be reached. Null: the same note went out within the hour.
- */
-export async function sendNote(
-  db: Database,
-  input: {
-    orgId: string;
-    agentId: string;
-    runId: string;
-    hop: number;
-    targetAgentId: string;
-    body: string;
-    chain: string[];
-    /** An @mention (`settleReach`), not a tell_agent call. */
-    fromMention?: boolean;
-    /** Wakes nobody yet: the caller starts it (`startNoteRun`) once the brakes let it through. */
-    deferStart?: boolean;
-    /** News from a run answering another agent: that answer neither waits for it nor carries its reply. */
-    headsUp?: boolean;
-    /** Origin conversation/thread lane isolating distinct user threads in the agents' DM (ADR doug-0090). */
-    laneKey?: string | null;
-  },
-) {
-  const consultationId = Bun.randomUUIDv7();
+type NoteInput = {
+  orgId: string;
+  agentId: string;
+  runId: string;
+  hop: number;
+  targetAgentId: string;
+  body: string;
+  chain: string[];
+  /** An older delivery by mention (ADR doug-0201). */
+  fromMention?: boolean;
+  /** Wakes nobody yet: the caller starts it (`startNoteRun`) once the brakes let it through. */
+  deferStart?: boolean;
+  /** News from a run answering another agent: that answer neither waits for it nor carries its reply. */
+  headsUp?: boolean;
+  /** Origin conversation/thread lane isolating distinct user threads in the agents' DM (ADR doug-0090). */
+  laneKey?: string | null;
+};
+
+/** Work or news for another agent. Null when this request already reached it in the last hour. */
+export async function sendNote(db: Database, input: NoteInput) {
   return db.transaction(async (tx) => {
     const channel = await openAgentDm(tx, input.orgId, input.agentId, input.targetAgentId);
-    // Two simultaneous tool calls must see the note that won the race, including a retry after failure.
+    // Even simultaneous retries after a failure must see the note that won.
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`note:${channel.id}:${input.agentId}`}))`);
-    if (await sameNoteSent(tx, input, channel.id, input.body)) return null;
-    const laneKey = input.laneKey ?? null;
-    const message = await insertMessage(tx, {
-      orgId: input.orgId,
-      channelId: channel.id,
-      author: { type: "agent", agentId: input.agentId, runId: input.runId, hop: input.hop },
-      body: input.body,
-      // `agentNote`: the run it came from (the same-note check, `peopleRun`); `consultation`: its row.
-      meta: {
-        agentNote: {
-          runId: input.runId,
-          ...(input.fromMention ? { mention: true } : {}),
-          ...(input.headsUp ? { headsUp: true } : {}),
-        },
-        consultation: { id: consultationId, ...(laneKey ? { laneKey } : {}) },
-        ...((await runReadOutsideById(tx, input.orgId, input.runId)) ? { readOutside: true } : {}),
-      },
-    });
-    // A run of the other agent at work in this DM for the same person and lane takes it: the row waits on that run.
-    const started = input.deferStart ? null : await startOrJoinRun(tx, message, input.targetAgentId, "dm", { park: 1 });
-    // A mention's copy that run already answers an open note of this chain for: no row of its own, so what comes of
-    // both goes back once (ADR 0032 "Calm wakes").
-    if (input.fromMention && started && "joined" in started) {
-      const [open] = await tx
-        .select({ id: agentConsultations.id })
-        .from(agentConsultations)
-        .where(
-          and(
-            eq(agentConsultations.orgId, input.orgId),
-            eq(agentConsultations.targetRunId, started.joined),
-            inArray(agentConsultations.askerAgentId, [...input.chain, input.agentId]),
-            eq(agentConsultations.status, "open"),
-          ),
-        )
-        .limit(1);
-      if (open) return { message, consultationId: open.id };
-    }
-    await tx.insert(agentConsultations).values({
-      id: consultationId,
-      orgId: input.orgId,
-      kind: "note",
-      askerRunId: input.runId,
-      askerAgentId: input.agentId,
-      targetAgentId: input.targetAgentId,
-      channelId: channel.id,
-      messageId: message.id,
-      targetRunId: started ? ("created" in started ? started.created.id : started.joined) : null,
-      waitId: `${ASYNC_WAIT}${Bun.randomUUIDv7()}`,
-      question: input.body,
-      chain: input.chain,
-      expectsReply: !input.headsUp,
-      laneKey,
-      expiresAt: new Date(Date.now() + CONSULTATION_TTL_MS),
-    });
+    if (await sameNoteSent(tx, input, channel.id)) return null;
+    const delivery = await deliverConsultation(tx, channel.id, "note", input);
     markOrgResource(input.orgId, "consultations");
-    return { message, consultationId };
+    return delivery;
   });
 }
 
-/** An open note this run's mention handed `targetAgentId` (`sendNote` with `fromMention`). */
-async function mentionNoteOpen(db: Executor, ctx: Pick<ToolContext, "orgId" | "runId">, targetAgentId: string) {
-  const [row] = await db
-    .select({ id: agentConsultations.id })
-    .from(agentConsultations)
-    .innerJoin(messages, eq(messages.id, agentConsultations.messageId))
-    .where(
-      and(
-        eq(agentConsultations.orgId, ctx.orgId),
-        eq(agentConsultations.askerRunId, ctx.runId),
-        eq(agentConsultations.targetAgentId, targetAgentId),
-        eq(agentConsultations.status, "open"),
-        sql`${messages.meta} -> 'agentNote' ->> 'mention' = 'true'`,
-      ),
-    )
-    .limit(1);
-  return row ?? null;
+/** The message, its wake and the row that will carry its answer commit together (ADR 0095). */
+async function deliverConsultation(tx: Executor, channelId: string, kind: "note" | "question", input: NoteInput) {
+  const consultationId = Bun.randomUUIDv7();
+  const laneKey = input.laneKey ?? null;
+  const message = await insertMessage(tx, {
+    orgId: input.orgId,
+    channelId,
+    author: { type: "agent", agentId: input.agentId, runId: input.runId, hop: input.hop },
+    body: input.body,
+    // `agentNote`: the run it came from (the same-note check, `peopleRun`); `consultation`: its row.
+    meta: {
+      ...(kind === "note"
+        ? {
+            agentNote: {
+              runId: input.runId,
+              ...(input.fromMention ? { mention: true } : {}),
+              ...(input.headsUp ? { headsUp: true } : {}),
+            },
+          }
+        : {}),
+      consultation: { id: consultationId, ...(laneKey ? { laneKey } : {}) },
+      ...((await runReadOutsideById(tx, input.orgId, input.runId)) ? { readOutside: true } : {}),
+    },
+  });
+  // A run of the other agent at work in this DM for the same person and lane takes it: the row waits on that run.
+  const started = input.deferStart ? null : await startOrJoinRun(tx, message, input.targetAgentId, "dm", { park: 1 });
+  // A mention's copy that run already answers an open note of this chain for: no row of its own, so what comes of
+  // both goes back once (ADR 0032 "Calm wakes").
+  if (input.fromMention && started && "joined" in started) {
+    const [open] = await tx
+      .select({ id: agentConsultations.id })
+      .from(agentConsultations)
+      .where(
+        and(
+          eq(agentConsultations.orgId, input.orgId),
+          eq(agentConsultations.targetRunId, started.joined),
+          inArray(agentConsultations.askerAgentId, [...input.chain, input.agentId]),
+          expectsAnswer(),
+          eq(agentConsultations.status, "open"),
+        ),
+      )
+      .limit(1);
+    if (open) return { message, consultationId: open.id };
+  }
+  await tx.insert(agentConsultations).values({
+    id: consultationId,
+    orgId: input.orgId,
+    kind,
+    askerRunId: input.runId,
+    askerAgentId: input.agentId,
+    targetAgentId: input.targetAgentId,
+    channelId,
+    messageId: message.id,
+    targetRunId: started ? ("created" in started ? started.created.id : started.joined) : null,
+    waitId: `${ASYNC_WAIT}${Bun.randomUUIDv7()}`,
+    question: input.body,
+    chain: input.chain,
+    expectsReply: !input.headsUp,
+    laneKey,
+    expiresAt: new Date(Date.now() + CONSULTATION_TTL_MS),
+  });
+  return { message, consultationId };
 }
 
 /** The agents already in the chain of consultations a run answers, for a note sent from outside a tool call. */
@@ -862,23 +834,15 @@ export const normalizeNote = (text: string) =>
  * run: within that run). One that couldn't be finished or was never worked on doesn't count: its result says to hand
  * it again.
  */
-async function sameNoteSent(
-  tx: Executor,
-  ctx: Pick<ToolContext, "orgId" | "agentId" | "runId">,
-  channelId: string,
-  body: string,
-): Promise<boolean> {
+async function sameNoteSent(tx: Executor, ctx: NoteInput, channelId: string): Promise<boolean> {
   const since = new Date(Date.now() - NOTE_DEDUPE_MS);
-  const [sender] = await tx
-    .select({ background: agentRuns.background })
-    .from(agentRuns)
-    .where(and(eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.id, ctx.runId)));
-  const wanted = normalizeNote(body);
+  const wanted = normalizeNote(ctx.body);
+  let sender: Awaited<ReturnType<typeof runAuthorityById>> | undefined;
   // Walk the full hour in bounded pages under the sender's lock. A mention may have no consultation row.
   const pageSize = 50;
   for (let offset = 0; ; offset += pageSize) {
     const recent = await tx
-      .select({ body: messages.body, status: agentConsultations.status })
+      .select({ body: messages.body, status: agentConsultations.status, runId: messages.agentRunId })
       .from(messages)
       .leftJoin(
         agentConsultations,
@@ -895,14 +859,33 @@ async function sameNoteSent(
           eq(messages.authorAgentId, ctx.agentId),
           gte(messages.createdAt, since),
           sql`${messages.meta} ? 'agentNote'`,
-          sender?.background ? sql`${messages.meta} -> 'agentNote' ->> 'runId' = ${ctx.runId}` : undefined,
+          sql`${messages.meta} -> 'consultation' ->> 'laneKey' is not distinct from ${ctx.laneKey ?? null}::text`,
+          // A task already carries the news, but news has no return path for a later task.
+          ctx.headsUp
+            ? undefined
+            : sql`${agentConsultations.expectsReply} is not false and
+            ${messages.meta} -> 'agentNote' ->> 'headsUp' is distinct from 'true'`,
         ),
       )
       .orderBy(desc(messages.createdAt), desc(messages.id))
       .limit(pageSize)
       .offset(offset);
-    if (recent.some((m) => m.status !== "failed" && m.status !== "expired" && normalizeNote(m.body) === wanted))
-      return true;
+    for (const m of recent) {
+      if (m.status === "failed" || m.status === "expired" || normalizeNote(m.body) !== wanted) continue;
+      if (m.runId === ctx.runId) return true;
+      // Only a collision needs the two runs' authority. Background runs are independent events.
+      sender ??= await runAuthorityById(tx, ctx.orgId, ctx.runId);
+      if (sender.kind === "routine" || !m.runId) continue;
+      const previous = await runAuthorityById(tx, ctx.orgId, m.runId);
+      if (sender.kind === "person" && sender.personId === previous.personId) return true;
+      if (
+        sender.kind === "unattended" &&
+        previous.kind === sender.kind &&
+        sender.reason === previous.reason &&
+        sender.appId === previous.appId
+      )
+        return true;
+    }
     if (recent.length < pageSize) return false;
   }
 }
@@ -1208,22 +1191,7 @@ async function inAgentsDm(db: Executor, run: Pick<AgentRun, "orgId" | "channelId
 }
 
 /** Whether something this run asked or handed off is still out. */
-export async function sentOpen(db: Executor, run: Pick<AgentRun, "id" | "orgId">) {
-  const [row] = await db
-    .select({ id: agentConsultations.id })
-    .from(agentConsultations)
-    .where(
-      and(
-        eq(agentConsultations.orgId, run.orgId),
-        eq(agentConsultations.askerRunId, run.id),
-        eq(agentConsultations.status, "open"),
-        eq(agentConsultations.expectsReply, true),
-        sql`not ${headsUpSql(sql`${agentConsultations}`)}`,
-      ),
-    )
-    .limit(1);
-  return Boolean(row);
-}
+export const sentOpen = (db: Executor, run: Pick<AgentRun, "id" | "orgId">) => openFor(db, run, "sent");
 
 /**
  * For a select over `agent_consultations` (`row` names it): a heads-up (`tell_agent` with `heads_up`), which the
@@ -1232,24 +1200,28 @@ export async function sentOpen(db: Executor, run: Pick<AgentRun, "id" | "orgId">
 const headsUpSql = (row: SQL) => sql<boolean>`exists (select 1 from ${messages} hm
   where hm.org_id = ${row}.org_id and hm.id = ${row}.message_id and hm.meta -> 'agentNote' ->> 'headsUp' = 'true')`;
 
+// Before expects_reply existed only the message distinguished a heads-up.
+const expectsAnswer = () =>
+  and(eq(agentConsultations.expectsReply, true), sql`not ${headsUpSql(sql`${agentConsultations}`)}`);
+
 /** Whether a run (one in an agents' DM) still owes an answer to a question or a note. */
-export const answersOpen = (db: Executor, run: Pick<AgentRun, "id" | "orgId">) => openFor(db, run, false);
+export const answersOpen = (db: Executor, run: Pick<AgentRun, "id" | "orgId">) => openFor(db, run, "received");
 
 /** An open question needs a substantive answer, never a generic closing line. */
-export const answersOpenQuestion = (db: Executor, run: Pick<AgentRun, "id" | "orgId">) => openFor(db, run, true);
+export const answersOpenQuestion = (db: Executor, run: Pick<AgentRun, "id" | "orgId">) => openFor(db, run, "question");
 
-async function openFor(db: Executor, run: Pick<AgentRun, "id" | "orgId">, question: boolean) {
-  if (!(await hasConsultations(db, run.orgId))) return false;
+async function openFor(db: Executor, run: Pick<AgentRun, "id" | "orgId">, side: "sent" | "received" | "question") {
+  if (side !== "sent" && !(await hasConsultations(db, run.orgId))) return false;
   const [row] = await db
     .select({ id: agentConsultations.id })
     .from(agentConsultations)
     .where(
       and(
         eq(agentConsultations.orgId, run.orgId),
-        eq(agentConsultations.targetRunId, run.id),
+        eq(side === "sent" ? agentConsultations.askerRunId : agentConsultations.targetRunId, run.id),
         eq(agentConsultations.status, "open"),
-        eq(agentConsultations.expectsReply, true),
-        question ? eq(agentConsultations.kind, "question") : undefined,
+        expectsAnswer(),
+        side === "question" ? eq(agentConsultations.kind, "question") : undefined,
       ),
     )
     .limit(1);
@@ -1498,12 +1470,14 @@ async function closeConsultation(
  */
 async function handBack(tx: Executor, asker: AgentRun, closed: AgentConsultationRow, handle: string, told: boolean) {
   if (told) return null;
-  const [headsUp] = await tx
-    .select({ id: agentConsultations.id })
-    .from(agentConsultations)
-    .where(and(eq(agentConsultations.id, closed.id), headsUpSql(sql`${agentConsultations}`)));
+  const [reply] = closed.expectsReply
+    ? await tx
+        .select({ id: agentConsultations.id })
+        .from(agentConsultations)
+        .where(and(eq(agentConsultations.id, closed.id), expectsAnswer()))
+    : [];
   const owed = (
-    headsUp
+    !reply
       ? []
       : await tx
           .select({ id: agentConsultations.id, messageId: agentConsultations.messageId })
@@ -1512,6 +1486,7 @@ async function handBack(tx: Executor, asker: AgentRun, closed: AgentConsultation
             and(
               eq(agentConsultations.orgId, asker.orgId),
               eq(agentConsultations.targetRunId, asker.id),
+              expectsAnswer(),
               eq(agentConsultations.status, "open"),
             ),
           )
@@ -1545,7 +1520,7 @@ async function handBack(tx: Executor, asker: AgentRun, closed: AgentConsultation
     hidden: await keptFromPeople(tx, closed),
     readOutside: await answerReadOutside(tx, closed),
   });
-  if (asker.status === "queued" || asker.status === "running") return deliverNoticeToRun(tx, asker, notice);
+  if (reply && (asker.status === "queued" || asker.status === "running")) return deliverNoticeToRun(tx, asker, notice);
   // It answers nothing still out: written for the record, waking nobody.
   if (owed.length === 0) await deliverNoticeToRun(tx, asker, notice, { wake: false });
   return null;
@@ -1678,8 +1653,7 @@ export async function reportHandOffs(deps: Pick<Deps, "db" | "pubsub">, asker: A
         and(
           eq(agentConsultations.orgId, asker.orgId),
           eq(agentConsultations.askerRunId, asker.id),
-          eq(agentConsultations.expectsReply, true),
-          sql`not ${headsUpSql(sql`${agentConsultations}`)}`,
+          expectsAnswer(),
           ne(agentConsultations.status, "open"),
           isNull(agentConsultations.reportedAt),
           sql`not exists (select 1 from ${agentConsultations} o left join ${agentRuns} t on t.id = o.target_run_id
@@ -1700,8 +1674,7 @@ export async function reportHandOffs(deps: Pick<Deps, "db" | "pubsub">, asker: A
         and(
           eq(agentConsultations.orgId, asker.orgId),
           eq(agentConsultations.askerRunId, asker.id),
-          eq(agentConsultations.expectsReply, true),
-          sql`not ${headsUpSql(sql`${agentConsultations}`)}`,
+          expectsAnswer(),
           eq(agentConsultations.status, "open"),
         ),
       );
@@ -1812,8 +1785,7 @@ export async function flushReadyHandOffsForPersonTurn(
         and(
           eq(agentConsultations.orgId, run.orgId),
           inArray(agentConsultations.askerRunId, askerRunIds),
-          eq(agentConsultations.expectsReply, true),
-          sql`not ${headsUpSql(sql`${agentConsultations}`)}`,
+          expectsAnswer(),
           ne(agentConsultations.status, "open"),
           isNull(agentConsultations.reportedAt),
         ),
@@ -1829,8 +1801,7 @@ export async function flushReadyHandOffsForPersonTurn(
         and(
           eq(agentConsultations.orgId, run.orgId),
           inArray(agentConsultations.askerRunId, askerRunIds),
-          eq(agentConsultations.expectsReply, true),
-          sql`not ${headsUpSql(sql`${agentConsultations}`)}`,
+          expectsAnswer(),
           eq(agentConsultations.status, "open"),
         ),
       );
@@ -1906,7 +1877,7 @@ export async function onConsultedRunFinished(
           eq(agentConsultations.orgId, run.orgId),
           eq(agentConsultations.targetRunId, run.id),
           eq(agentConsultations.status, "open"),
-          eq(agentConsultations.expectsReply, true),
+          expectsAnswer(),
         ),
       );
     for (const { id } of askers) {
@@ -3261,33 +3232,7 @@ export async function consultedFor(
   return personBehindCall(ctx);
 }
 
-/**
- * Extracts all consultation IDs referenced by a `consult_reply` notice message's `meta`.
- * Returns `null` when the message is NOT a `consult_reply` notice, or `{ ids, syntheticFailure }`.
- */
-export function consultReplyMetaOf(
-  meta: Record<string, unknown> | null | undefined,
-): { ids: string[]; syntheticFailure: boolean } | null {
-  const notice = meta?.notice as { kind?: unknown; refs?: Record<string, unknown> } | undefined;
-  if (notice?.kind !== "consult_reply") return null;
-  const refs = notice.refs ?? {};
-  const syntheticFailure = refs.syntheticFailure === true || refs.syntheticFailure === "1";
-  const ids = new Set<string>();
-  if (Array.isArray(refs.consultationIds)) {
-    for (const id of refs.consultationIds) {
-      if (typeof id === "string" && id) ids.add(id);
-    }
-  } else if (typeof refs.consultationIds === "string" && refs.consultationIds) {
-    for (const id of refs.consultationIds.split(",")) {
-      const trimmed = id.trim();
-      if (trimmed) ids.add(trimmed);
-    }
-  }
-  if (typeof refs.consultationId === "string" && refs.consultationId) ids.add(refs.consultationId);
-  const direct = (meta?.consultation as { id?: unknown } | undefined)?.id;
-  if (typeof direct === "string" && direct) ids.add(direct);
-  return { ids: [...ids], syntheticFailure };
-}
+export { consultReplyMetaOf } from "./notices";
 
 /**
  * Marks real (non-synthetic, answered) consultations as handled by `runId` so late duplicate wakes for the same
@@ -3299,7 +3244,7 @@ export async function markConsultationsHandled(
   runId: string,
   consultationIds: readonly string[],
 ) {
-  const unique = [...new Set(consultationIds.filter(Boolean))];
+  const unique = [...new Set(consultationIds.filter((id) => UUID_RE.test(id)))];
   if (unique.length === 0) return;
   await db
     .update(agentConsultations)
@@ -3332,20 +3277,12 @@ export async function markConsultationsHandledForRun(
   db: Executor,
   run: Pick<AgentRun, "id" | "orgId">,
   triggerMeta: Record<string, unknown> | null | undefined,
-  drainedIds: readonly string[],
-  readMessageIds: readonly string[],
+  consumedIds: readonly string[],
+  readMessageIds: readonly string[] = [],
 ) {
-  const ids = new Set<string>(drainedIds);
-  const fromTrigger = consultReplyMetaOf(triggerMeta);
-  if (fromTrigger && !fromTrigger.syntheticFailure) {
-    for (const id of fromTrigger.ids) ids.add(id);
-  }
-  for (const { meta } of await readMessages(db, run.orgId, readMessageIds)) {
-    const parsed = consultReplyMetaOf(meta);
-    if (parsed && !parsed.syntheticFailure) for (const id of parsed.ids) ids.add(id);
-  }
-  if (ids.size === 0) return;
-  await markConsultationsHandled(db, run.orgId, run.id, [...ids]);
+  const ids = [...consumedIds, ...realReplyIds(triggerMeta)];
+  for (const { meta } of await readMessages(db, run.orgId, readMessageIds)) ids.push(...realReplyIds(meta));
+  await markConsultationsHandled(db, run.orgId, run.id, ids);
 }
 
 function isSilentTurnTrigger(meta: Record<string, unknown> | null | undefined): boolean {

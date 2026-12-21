@@ -105,6 +105,39 @@ describe("the agents' DM works for one person at a time", () => {
 });
 
 describe("tell_agent", () => {
+  test.each(["person", "thread", "retry"])(
+    "82dd0715ad e9e2ec9a1a: equal notes from a different run deduplicate within a person's thread (%s)",
+    async (change) => {
+      f = await setup({ askAgent: true });
+      await addInfra();
+      const first = await devRunFor(f.owner.id, "@dev confira meu acesso");
+      const user = change === "person" ? await addMember(f.db, f.org.id, "member", "bob") : f.owner;
+      const next = await devRunFor(
+        user.id,
+        "@dev confira meu acesso",
+        change === "thread" ? undefined : first.threadRootId,
+      );
+      for (const ctx of [first, next]) {
+        await Promise.all(
+          ["Confira meu acesso", "confira  meu acesso!"].map((message) =>
+            invoke(ctx, "tell_agent", { agent: "@infra", message }),
+          ),
+        );
+      }
+      const notes = await f.db
+        .select()
+        .from(schema.agentConsultations)
+        .orderBy(asc(schema.agentConsultations.createdAt));
+      const requests = change === "retry" ? [first] : [first, next];
+      expect(notes.map((n) => n.askerRunId)).toEqual(requests.map((r) => r.runId));
+      expect(new Set(notes.map((n) => n.targetRunId)).size).toBe(requests.length);
+      expect(notes.map((n) => n.laneKey)).toEqual(requests.map((r) => `${r.channelId}:${r.threadRootId}`));
+      expect(await Promise.all(notes.map((n) => personOfMessage(f.db, f.org.id, n.messageId)))).toEqual(
+        change === "retry" ? [f.owner.id] : [f.owner.id, user.id],
+      );
+    },
+  );
+
   test("the same note to the same agent within an hour is dropped, and the model is told", async () => {
     f = await setup({ askAgent: true });
     await addInfra();
@@ -172,8 +205,8 @@ describe("tell_agent", () => {
         orgId: f.org.id,
         channelId: first.channelId,
         author: { type: "agent", agentId: f.agent.id, runId: ctx.runId, hop: 1 },
-        body: "Build " + i,
-        meta: { agentNote: { runId: ctx.runId } },
+        body: `Build ${i}`,
+        meta: { agentNote: { runId: ctx.runId }, consultation: { laneKey: first.laneKey } },
       });
     }
     expect(await tell(main)).toMatchObject({ output: { data: { agentNote: { duplicate: true } } } });

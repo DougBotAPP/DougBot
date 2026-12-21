@@ -1107,7 +1107,7 @@ export interface Transcript {
   executedCalls?: number;
   /** Whether a 0-step empty reply already triggered its single recovery retry (ADR doug-0090, ADR doug-0094). */
   emptyRetried?: true;
-  /** Consultation IDs drained into this run's prompt (`buildRunContext`) to mark handled on `done`. */
+  /** Replies read at startup or mid-turn. A checkpoint keeps them until this run finishes `done`. */
   consumedConsultationIds?: string[];
   /** A computer brain's own tool calls (not ours through the bridge), as the judge reads them (`callLine`): the last 20. */
   harnessTried?: string[];
@@ -2352,9 +2352,12 @@ async function executeRunInner(
       );
     }
     if (status === "done") {
-      await markConsultationsHandledForRun(db, run, finishedTriggerMeta, transcript?.consumedConsultationIds ?? [], [
-        ...readIds,
-      ]).catch(() => {});
+      await markConsultationsHandledForRun(
+        db,
+        run,
+        finishedTriggerMeta,
+        transcript?.consumedConsultationIds ?? [],
+      ).catch(() => {});
     }
     // Comments on a live file it was woken by or read (docs/adr/doug-0152-comments-the-agent-carries-out.md): done when
     // the run changed the file.
@@ -4503,15 +4506,21 @@ async function executeRunInner(
     if (!run.background) await rerootRun(db, run, person.messageId);
     return true;
   };
-  /** Pages that hid instructions, behind what came in mid-run (sent by a person, read by a routine): said next. */
-  const noteHidden = (t: Transcript, read: readonly SteeredText[]) => {
-    const hosts = read.flatMap((m) => m.hidden ?? []);
-    if (hosts.length > 0) t.hiddenInstructions = mergeHiddenHosts(t.hiddenInstructions, hosts);
-  };
   /** What the person added (the rest of a burst, an update mid-task) is part of what the judges hold the reply to. */
   const widenRequest = (t: Transcript, text: string) => {
     const clean = withoutSteerNote(text);
     t.request = [t.request ?? triggerMessage?.body ?? triggerText, clean].filter(Boolean).join("\n\n");
+  };
+  /** Only confirmed reads count. Keep their reply IDs across checkpoints without re-reading messages at the end. */
+  const appendSteering = (t: Transcript, read: readonly SteeredText[]) => {
+    const text = read.map((m) => m.text).join("\n\n");
+    appendUserText(t, text);
+    widenRequest(t, read.map((m) => m.rawText).join("\n\n"));
+    const replies = read.flatMap((m) => m.consultationIds ?? []);
+    if (replies.length) t.consumedConsultationIds = [...new Set([...(t.consumedConsultationIds ?? []), ...replies])];
+    const hosts = read.flatMap((m) => m.hidden ?? []);
+    if (hosts.length > 0) t.hiddenInstructions = mergeHiddenHosts(t.hiddenInstructions, hosts);
+    return text;
   };
   /**
    * Appends them to the conversation as "New message from …" (a step records it), so the model
@@ -4524,11 +4533,8 @@ async function executeRunInner(
     // Rendered as live steering renders them mid-turn (`live-steer.ts`).
     const rows = await renderSteered(db, run.orgId, ids, { beforeStart, workId: run.workId, live: false, brain });
     if (rows.length === 0) return null;
-    const text = rows.map((m) => m.text).join("\n\n");
-    const raw = rows.map((m) => m.rawText).join("\n\n");
     const t = transcript as Transcript;
-    appendUserText(t, text);
-    noteHidden(t, rows);
+    const text = appendSteering(t, rows);
     // Before the first reply, what people wrote since waits for it with what called the run: the model is told so.
     let note = "";
     // A person's message is the one that doesn't wait for running tools (`renderSteered`).
@@ -4540,7 +4546,6 @@ async function executeRunInner(
       if (waiting > 1) note = unansweredNote(waiting);
       if (note) appendUserText(t, note);
     }
-    widenRequest(t, raw);
     await oweAnswer(
       t,
       rows.map((m) => m.id),
@@ -7492,9 +7497,7 @@ async function executeRunInner(
     },
     onRead: async (read) => {
       const t = transcript as Transcript;
-      appendUserText(t, read.map((m) => m.text).join("\n\n"));
-      noteHidden(t, read);
-      widenRequest(t, read.map((m) => m.rawText).join("\n\n"));
+      appendSteering(t, read);
       // Awaited, not queued behind slower writes: the brain's next tool call may come before the queue drains.
       await addRunStep(db, run, "context", { steeredMessageIds: read.map((m) => m.id), live: true }).catch(() => {});
       // Read mid-turn: owed now (a `pass` later in this turn is refused), written without the rest of
