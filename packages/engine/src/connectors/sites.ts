@@ -41,6 +41,7 @@ export const CONNECTOR_SITES: Record<string, readonly string[]> = {
   drive: ["drive.google.com"],
   "google-docs": ["docs.google.com/document"],
   "google-sheets": ["docs.google.com/spreadsheets", "sheets.google.com"],
+  "google-slides": ["docs.google.com/presentation", "slides.google.com"],
   "google-calendar": ["calendar.google.com"],
   onedrive: ["onedrive.live.com"],
   atlassian: [".atlassian.net"],

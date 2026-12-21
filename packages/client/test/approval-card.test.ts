@@ -2,7 +2,16 @@ import { expect, test } from "bun:test";
 import { resources } from "@dougbot/i18n";
 import i18next, { type TFunction } from "i18next";
 import type { Approval } from "../src/index";
-import { digestCounts, digestGroups, digestRows, workApproval } from "../src/lib/approval-card";
+import {
+  approvalLine,
+  approvalRuns,
+  approveAlwaysAlso,
+  approveAlwaysOn,
+  digestCounts,
+  digestGroups,
+  digestRows,
+  workApproval,
+} from "../src/lib/approval-card";
 import { digestLine } from "../src/lib/approval-words";
 
 const HOUR = 3_600_000;
@@ -147,4 +156,32 @@ test("a work's line shows its run's request that waits on this reader, and keeps
   expect(workApproval(inChat, "r", "in-chat", NOW, seen)).toBeNull();
   // A legacy approval still inside another thread (`m-legacy`) still shows.
   expect(workApproval(inChat, "r", null, NOW, new Set(["other"]))?.id).toBe("in-chat");
+});
+
+/** An edit of one Google Doc, as the card of a round holds several agents' (doug-0219, decision 17). */
+const docEdit = (id: string, over: Partial<Approval> = {}) =>
+  ask(id, {
+    tool: "google_docs_docs_edit",
+    title: "Edit a document",
+    messageId: "m1",
+    preview: { target: { kind: "google_doc", title: "Doc", url: null, account: null }, changes: [] },
+    ...over,
+  });
+
+test("a round of Google Doc edits: no row folds, none waits for another agent's, 'always' is per agent", () => {
+  const always = { tool: "docs_edit", actions: ["document:d1"] };
+  const first = docEdit("1", { approveAlways: always });
+  const second = docEdit("2", { agentId: "agent-bia", approveAlways: always, status: "approved" });
+  const third = docEdit("3", { approveAlways: always });
+  expect(approvalRuns([first, third]).map((run) => run.length)).toEqual([1, 1]);
+  expect(approvalLine([first, second, third]).get("2")?.waitsOn).toBeNull();
+  expect([...approveAlwaysOn([first, { ...second, status: "pending" }, third])]).toEqual(["1", "2"]);
+  expect(approveAlwaysAlso([first, { ...second, status: "pending" }, third], first)).toEqual(["3"]);
+});
+
+test("any other approval keeps its order and folds as before", () => {
+  const first = ask("1", { messageId: "m1" });
+  const second = ask("2", { messageId: "m1", status: "approved" });
+  expect(approvalLine([first, second]).get("2")?.waitsOn?.id).toBe("1");
+  expect(approvalRuns([ask("3", { title: "Same" }), ask("4", { title: "Same" })])).toHaveLength(1);
 });

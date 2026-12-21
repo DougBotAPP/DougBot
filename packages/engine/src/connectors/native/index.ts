@@ -13,7 +13,7 @@ import { NotFoundError } from "../../errors";
 import { connectorBudgetLeft } from "../../limits";
 import { fireRoutineEvent } from "../../routines";
 import { replyThreadOf } from "../../runs";
-import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../../tools/types";
+import type { ToolContext, ToolDefinition, ToolOutput, ToolPreview, ToolSource } from "../../tools/types";
 import { CONNECTOR_CATALOG, connectorScope, fillTitle } from "../catalog";
 import {
   activeConnections,
@@ -27,6 +27,7 @@ import {
 } from "../connections";
 import { exposedToolName } from "../mcp";
 import { auditLabel, personalTool, usableConnections } from "../personal";
+import type { MediaLinks } from "./media";
 import { oauthCovers } from "./oauth-scopes";
 import { NATIVE_SERVICES } from "./services";
 import { ingestTelegramUpdates, pollTelegram, type TgUpdate } from "./telegram";
@@ -71,7 +72,7 @@ export function createNativeConnectorToolSource(
     /** Calls a workspace may make per month (UTC) by connector, where the vendor bills this server per call (X). */
     monthlyCaps?: Record<string, number>;
     /** Links a vendor fetches a Drive file from (`connectorMediaLinks`); none: no file goes by link. */
-    media?: (orgId: string, artifactId: string) => Promise<string | null>;
+    media?: MediaLinks;
   },
 ): ToolSource {
   const http = deps.http ?? fetch;
@@ -114,7 +115,15 @@ export function createNativeConnectorToolSource(
             ...(mapped.sensitive && !mapped.askAlways && !mapped.drafts ? { rememberAs: verb } : {}),
             ...(mapped.drafts ? { drafts: true as const } : {}),
             ...(tool.asksNobody ? { asksNobody: (input) => tool.asksNobody!(input, nativeConn) } : {}),
-            ahead: true,
+            // A call that shows what it changes is asked when it runs, never approved ahead of a routine's run: the
+            // text it changes is read then (docs/adr/doug-0219-google-docs-edits.md).
+            ...(tool.preview
+              ? {
+                  preview: (input: Record<string, unknown>, c: ToolContext) =>
+                    previewNative(connection, verb, input, c),
+                }
+              : { ahead: true as const }),
+            ...(tool.rememberTarget ? { rememberAs: verb, rememberTarget: tool.rememberTarget } : {}),
             ...(tool.external ? { external: true } : {}),
             describe: (input) => ({
               title: mapped.title ? fillTitle(mapped.title, input) : `${def.label}: ${verb}`,
@@ -130,6 +139,101 @@ export function createNativeConnectorToolSource(
       });
     },
   };
+
+  /**
+   * What a call of a tool that previews will change (`NativeTool.preview`), read before its card: refused like the
+   * call itself would be when the vendor can't say.
+   */
+  async function previewNative(
+    connection: ConnectorConnection,
+    verb: string,
+    input: Record<string, unknown>,
+    ctx: ToolContext,
+  ): Promise<ToolPreview> {
+    const tool = NATIVE_SERVICES[connection.connector]?.tools[verb];
+    if (!tool?.preview) return { ok: false, message: `${verb} shows no preview.` };
+    try {
+      if (!oauthCovers(connection, tool.requiredOAuthScopes)) {
+        throw new NativeError(
+          "connector.refused",
+          `${connection.label} doesn't have the Google permission bundle required for ${verb}. Reconnect it to grant access.`,
+        );
+      }
+      const call = await nativeCall(connection, ctx);
+      return { ok: true, preview: await tool.preview(input, call) };
+    } catch (error) {
+      const failed = await nativeFailure({ db: ctx.db }, connection, error);
+      return { ok: false, message: failed.content, data: failed.data ?? {} };
+    }
+  }
+
+  /** One call's means: the connection's fresh secret, the network, the database and the agent's Drive. */
+  async function nativeCall(connection: ConnectorConnection, ctx: ToolContext): Promise<NativeCall> {
+    const secret = await connectionSecret({ ...deps, db: ctx.db }, connection);
+    if (!secret) {
+      throw new NativeError("connector.needs_reconnect", `${connection.label} has no sign-in: reconnect it.`);
+    }
+    const actor = {
+      type: "agent" as const,
+      agentId: ctx.agentId,
+      channelId: ctx.channelId,
+      threadId: replyThreadOf(ctx),
+      runId: ctx.runId,
+    };
+    const call: NativeCall = {
+      secret,
+      connection: toNativeConnection(connection),
+      http,
+      db: ctx.db,
+      ctx,
+      otherAccounts: async () =>
+        (await activeConnections(ctx.db, ctx.orgId))
+          .filter(
+            (c) => c.connector === connection.connector && c.id !== connection.id && c.status !== "needs_reconnect",
+          )
+          .map((c) => ({
+            account: c.accountLabel,
+            label: c.label,
+            toolPrefix: toolPrefixOfConnection(c).replace(/-/g, "_"),
+          })),
+      file: async (id, version) => {
+        if (!deps.artifacts) throw new NativeError("connector.failed", "The Drive isn't available on this server.");
+        return fileBytesOf({ ...deps.artifacts, db: ctx.db }, actor, ctx.orgId, id, version);
+      },
+      saveFile: async (fileInput) => {
+        if (!deps.artifacts) throw new NativeError("connector.failed", "The Drive isn't available on this server.");
+        if (fileInput.bytes.byteLength > ARTIFACT_LIMITS.heldFileBytes) {
+          throw new NativeError(
+            "connector.refused",
+            `${fileInput.name} is larger than ${Math.floor(ARTIFACT_LIMITS.heldFileBytes / 1024 / 1024)} MB.`,
+          );
+        }
+        const a = await createFileArtifact({ ...deps.artifacts, db: ctx.db }, actor, ctx.orgId, {
+          title: fileInput.title ?? fileInput.name,
+          name: fileInput.name,
+          bytes: fileInput.bytes,
+          contentType: fileInput.contentType,
+          note: fileInput.note,
+          byProduct: true,
+        });
+        const opened = await fileForModel({ ...deps.artifacts, db: ctx.db }, actor, ctx.orgId, a.id);
+        const reach = await fileReach(ctx.db, ctx.orgId, a.id);
+        return {
+          id: a.id,
+          title: a.title,
+          reach,
+          ...(opened.text !== undefined ? { text: opened.text } : {}),
+          ...(opened.note ? { note: opened.note } : {}),
+          ...(opened.images?.length ? { images: opened.images } : {}),
+        };
+      },
+      mediaLink: async (id, options) => {
+        await call.file(id, options?.version);
+        return deps.media ? deps.media(ctx.orgId, id, options) : null;
+      },
+    };
+    return call;
+  }
 
   async function runNative(
     connection: ConnectorConnection,
@@ -159,58 +263,7 @@ export function createNativeConnectorToolSource(
         const refused = await connectorBudgetLeft(ctx.db, ctx.orgId, vendor, most);
         if (refused) throw new NativeError("connector.capped", refused);
       }
-      const secret = await connectionSecret({ ...deps, db: ctx.db }, connection);
-      if (!secret)
-        throw new NativeError("connector.needs_reconnect", `${connection.label} has no sign-in: reconnect it.`);
-      const actor = {
-        type: "agent" as const,
-        agentId: ctx.agentId,
-        channelId: ctx.channelId,
-        threadId: replyThreadOf(ctx),
-        runId: ctx.runId,
-      };
-      const call: NativeCall = {
-        secret,
-        connection: toNativeConnection(connection),
-        http,
-        db: ctx.db,
-        ctx,
-        file: async (id) => {
-          if (!deps.artifacts) throw new NativeError("connector.failed", "The Drive isn't available on this server.");
-          return fileBytesOf({ ...deps.artifacts, db: ctx.db }, actor, ctx.orgId, id);
-        },
-        saveFile: async (fileInput) => {
-          if (!deps.artifacts) throw new NativeError("connector.failed", "The Drive isn't available on this server.");
-          if (fileInput.bytes.byteLength > ARTIFACT_LIMITS.heldFileBytes) {
-            throw new NativeError(
-              "connector.refused",
-              `${fileInput.name} is larger than ${Math.floor(ARTIFACT_LIMITS.heldFileBytes / 1024 / 1024)} MB.`,
-            );
-          }
-          const a = await createFileArtifact({ ...deps.artifacts, db: ctx.db }, actor, ctx.orgId, {
-            title: fileInput.title ?? fileInput.name,
-            name: fileInput.name,
-            bytes: fileInput.bytes,
-            contentType: fileInput.contentType,
-            note: fileInput.note,
-            byProduct: true,
-          });
-          const opened = await fileForModel({ ...deps.artifacts, db: ctx.db }, actor, ctx.orgId, a.id);
-          const reach = await fileReach(ctx.db, ctx.orgId, a.id);
-          return {
-            id: a.id,
-            title: a.title,
-            reach,
-            ...(opened.text !== undefined ? { text: opened.text } : {}),
-            ...(opened.note ? { note: opened.note } : {}),
-            ...(opened.images?.length ? { images: opened.images } : {}),
-          };
-        },
-        mediaLink: async (id) => {
-          await call.file(id);
-          return deps.media ? deps.media(ctx.orgId, id) : null;
-        },
-      };
+      const call = await nativeCall(connection, ctx);
       const out = await tool.run(input, call);
       return { ...out, data: { connector: connection.connector, tool: verb, ...out.data } };
     } catch (error) {

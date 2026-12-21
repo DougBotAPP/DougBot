@@ -1,4 +1,5 @@
 import { and, type Executor, eq, isNull, rowsOf, schema, sql } from "@dougbot/db";
+import { isDocEdit } from "./connectors/google-doc-round";
 import type { Approval } from "./tools/gateway";
 
 const { approvals } = schema;
@@ -15,14 +16,19 @@ const { approvals } = schema;
 /**
  * Why an approved action must not run: a request its own run asked before it on its card was refused, or expired
  * unanswered, after this one was approved. The person approved it counting on that earlier one; one approved after the
- * refusal was approved knowing it, and runs. Another run's requests never count.
+ * refusal was approved knowing it, and runs. Another run's requests never count. An edit of a Google Doc stands on its own
+ * (doug-0219, decision 17): refusing one change of a round never knocks down another, and its excerpt tells whether it
+ * still fits.
  */
 export async function notRunAfter(
   db: Executor,
-  approval: Pick<Approval, "id" | "status" | "messageId" | "runId" | "runAt" | "decidedAt">,
+  approval: Pick<
+    Approval,
+    "id" | "status" | "messageId" | "runId" | "runAt" | "decidedAt" | "tool" | "params" | "preview"
+  >,
 ): Promise<NotRunBefore | null> {
   if (approval.status !== "approved" || !approval.messageId || !approval.runId || approval.runAt) return null;
-  if (!approval.decidedAt) return null;
+  if (!approval.decidedAt || isDocEdit(approval)) return null;
   const [row] = rowsOf<NotRunBefore>(
     await db.execute(sql`select b.id, b.title, b.status, b.params from approvals a
       join approvals b on b.org_id = a.org_id and b.message_id = a.message_id and b.id <> a.id

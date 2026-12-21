@@ -1,5 +1,5 @@
 import type { Approval } from "../api/types";
-import { approveAlwaysOffered } from "./approval-kind";
+import { approveAlwaysOffered, isDocEdit } from "./approval-kind";
 import { approvalOriginShort, approvalWhy } from "./approval-origin";
 
 /** The longest reason a person gives with a decision. Mirror: `APPROVAL_REASON_MAX` in packages/engine approvals.ts. */
@@ -87,7 +87,8 @@ function settledAt(a: Approval): string | null {
  * whatever the order they were decided in. An approved action still to do waits for its own run's requests still
  * waiting for a person (the run goes on once all of them are decided), and for every request of another run asked
  * before its run's place (its earliest action still to do) that isn't settled: waiting for a person, or approved with
- * no result yet. Actions approved ahead and a mission's requests stand outside the line.
+ * no result yet. Actions approved ahead and a mission's requests stand outside the line. An edit of a Google Doc waits
+ * for no other run: each one of its round is done on its own.
  */
 export function approvalLine(card: readonly Approval[]): Map<string, LinePlace> {
   const items = [...card].sort(byAsked);
@@ -107,7 +108,7 @@ export function approvalLine(card: readonly Approval[]): Map<string, LinePlace> 
             lined(b) &&
             (b.runId === a.runId
               ? b.status === "pending"
-              : j < place && (b.status === "pending" || (b.status === "approved" && !b.result))),
+              : !isDocEdit(a) && j < place && (b.status === "pending" || (b.status === "approved" && !b.result))),
         ) ?? null;
       if (!waitsOn) {
         const times = items
@@ -141,11 +142,11 @@ export function itemOwnWords(a: Approval, lead: Approval) {
   };
 }
 
-/** "Aprovar sempre" on a shared card: once per kind, on the first request where it is offered. */
+/** "Aprovar sempre" on a shared card: once per agent and kind, on the first request where it is offered. */
 export function approveAlwaysOn(items: readonly Approval[]): Set<string> {
   const kinds = new Map<string, string>();
   for (const a of items) {
-    const kind = JSON.stringify(a.approveAlways);
+    const kind = JSON.stringify([a.agentId, a.approveAlways]);
     if (approveAlwaysOffered(a) && !kinds.has(kind)) kinds.set(kind, a.id);
   }
   return new Set(kinds.values());
@@ -174,15 +175,17 @@ export function runKeys(runs: readonly Approval[][]): string[] {
 
 /**
  * A card's items as they are drawn: several waiting requests of one kind in a row (same agent, tool, action and
- * "Aprovar sempre" kind) come together as one run ("3 pedidos de Ada para Executar sql"), anything else stands alone. A run this person may decide
- * only one of stands apart again: "Aprovar todos" would cover just that one.
+ * "Aprovar sempre" kind) come together as one run ("3 pedidos de Ada para Executar sql"), anything else stands alone, as
+ * does one that shows what it changes (`preview`): folded, nobody would read it before approving. A run this person may
+ * decide only one of stands apart again: "Aprovar todos" would cover just that one.
  */
 export function approvalRuns(items: readonly Approval[]): Approval[][] {
   const runs: Approval[][] = [];
   for (const a of items) {
     const run = runs.at(-1);
     const head = run?.[0];
-    if (run && head && a.status === "pending" && head.status === "pending" && sameKind(head, a)) run.push(a);
+    const alike = head && a.status === "pending" && head.status === "pending" && sameKind(head, a);
+    if (run && alike && !a.preview && !head.preview) run.push(a);
     else runs.push([a]);
   }
   return runs.flatMap((run) => (run.length > 1 && approveAllScope(run).ids.length === 1 ? run.map((a) => [a]) : [run]));

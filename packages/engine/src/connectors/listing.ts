@@ -26,6 +26,7 @@ export const CONNECTOR_BRANDS: Record<string, { file: string; color: string | nu
   drive: { file: "googledrive", color: "#4285F4" },
   "google-docs": { file: "googledocs", color: "#4285F4" },
   "google-sheets": { file: "googlesheets", color: "#34A853" },
+  "google-slides": { file: "googleslides", color: "#FBBC04" },
   "google-calendar": { file: "googlecalendar", color: "#4285F4" },
   onedrive: { file: "onedrive", color: null, own: true },
   slack: { file: "slack", color: null, own: true },

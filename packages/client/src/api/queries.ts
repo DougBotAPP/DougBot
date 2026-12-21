@@ -27,6 +27,7 @@ import { CONSULT_CONVERSATION_POLL_MS, CONSULT_GROUP_POLL_MS, exchangeIds } from
 import { forPeople } from "../lib/consultations";
 import { dmOfChannel, unreadOf, withTabRead } from "../lib/dm-tabs";
 import { answerWithin, isGone, sendFailureOf, sendWaits, sessionEnded } from "../lib/error-checks";
+import { openGoogleFileOf } from "../lib/google-docs-links";
 import { houseAskAgainMs, houseAwayOf } from "../lib/house-texts";
 import { ISSUES_VIEW_DEFAULT, type IssuesViewChange, withIssuesView } from "../lib/issues-view";
 import { isSilentAutoWork, reconcileWorkWithEnd, workEndOf, workIsOver } from "../lib/long-work";
@@ -2542,6 +2543,8 @@ function postBody({ body, clientId, threadId, meta, steer }: PostInput) {
   const about = liveRefOf(meta);
   // The page beside the conversation, from the browser extension (docs/adr/doug-0078-browser-extension.md).
   const page = pageRefOf(meta);
+  // The Google Docs/Sheets/Slides file currently active in the side panel.
+  const googleFile = openGoogleFileOf(meta);
   return {
     body,
     clientId,
@@ -2555,6 +2558,9 @@ function postBody({ body, clientId, threadId, meta, steer }: PostInput) {
       ? { liveRef: { artifactId: about.artifactId, ...(about.selection ? { selection: about.selection } : {}) } }
       : {}),
     ...(page ? { page } : {}),
+    ...(googleFile
+      ? { googleFile: { url: googleFile.url, ...(googleFile.title ? { title: googleFile.title } : {}) } }
+      : {}),
   };
 }
 

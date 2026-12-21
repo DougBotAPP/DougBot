@@ -20,6 +20,7 @@ export * from "./databases";
 export * from "./early-access";
 export * from "./feedback";
 export * from "./forum";
+export * from "./google-docs";
 export * from "./home-widgets";
 export * from "./house-ai";
 export * from "./house-key";

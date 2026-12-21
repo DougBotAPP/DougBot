@@ -406,7 +406,10 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
     houseAi: lazyNamespace(loadFeatures, "houseAi"),
     liveVoice: lazyNamespace(loadFeatures, "liveVoice"),
     voice: lazyNamespace(loadFeatures, "voice"),
-    approvals: lazyNamespace(loadFeatures, "approvals"),
+    approvals: lazyNamespace(loadFeatures, "approvals", {
+      googleDocPictureUrl: (orgId, id, artifactId) =>
+        `${base}${org(orgId)}/approvals/${enc(id)}/google-doc/pictures/${enc(artifactId)}`,
+    }),
     connectors: lazyNamespace(loadFeatures, "connectors"),
     carry: lazyNamespace(loadFeatures, "carry"),
     githubApp: lazyNamespace(loadFeatures, "githubApp"),

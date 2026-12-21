@@ -576,7 +576,7 @@ export const CONNECTOR_CATALOG: Record<string, ConnectorDefinition> = {
       "drive.read": s("Read Google Drive", "Search and read Google Drive files, Docs, Sheets, Slides and comments."),
       "drive.write": s(
         "Edit Google Drive",
-        "Create, upload and update files and folders, move files and comment. Sharing and trashing ask for approval.",
+        "Create, upload and update files and folders, edit parts of Google Docs, move files and comment. Sharing, trashing and every Google Docs edit ask for approval.",
       ),
       "gmail.read": s("Read Gmail", "Search and read Gmail messages, threads, labels and attachments."),
       "gmail.write": s(
@@ -662,6 +662,24 @@ export const CONNECTOR_CATALOG: Record<string, ConnectorDefinition> = {
         ours: true,
         sensitive: true,
         title: "Move Google Drive file {file_id} to trash",
+      },
+      // Google Docs by excerpts (docs/adr/doug-0219-google-docs-edits.md): every edit and undo shows its text before
+      // and after on a card a person applies, whatever the agent's approvals level (`NativeTool.preview`).
+      docs_read: { scope: "drive.read", ours: true },
+      docs_view: { scope: "drive.read", ours: true },
+      docs_edit: {
+        scope: "drive.write",
+        ours: true,
+        sensitive: true,
+        askAlways: true,
+        title: "Edit Google Doc {document}",
+      },
+      docs_undo: {
+        scope: "drive.write",
+        ours: true,
+        sensitive: true,
+        askAlways: true,
+        title: "Undo Google Doc edit {edit_id}",
       },
     },
   },

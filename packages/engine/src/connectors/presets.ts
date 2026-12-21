@@ -204,25 +204,22 @@ export const MCP_PRESETS: readonly McpPreset[] = [
       toolkit: "googledocs",
       version: "20261008_00",
       auth: "managed",
+      // Text, formatting and pictures of an existing document change only through docs_edit (composio-docs.ts), shown on
+      // a card and listed in "Alterações" to undo. Making a table (filled) and making a tab are the two writes that
+      // stay here: docs_edit has no operation for either, so each asks first, and has no before/after card or undo.
       actions: [
         "GOOGLEDOCS_SEARCH_DOCUMENTS",
         "GOOGLEDOCS_GET_DOCUMENT_PLAINTEXT",
         "GOOGLEDOCS_GET_DOCUMENT_BY_ID",
         "GOOGLEDOCS_CREATE_DOCUMENT",
         "GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN",
-        "GOOGLEDOCS_INSERT_TEXT_ACTION",
-        "GOOGLEDOCS_REPLACE_ALL_TEXT",
-        "GOOGLEDOCS_UPDATE_DOCUMENT_SECTION_MARKDOWN",
-        "GOOGLEDOCS_UPDATE_DOCUMENT_MARKDOWN",
         "GOOGLEDOCS_COPY_DOCUMENT",
         "GOOGLEDOCS_EXPORT_DOCUMENT_AS_PDF",
-        "GOOGLEDOCS_INSERT_INLINE_IMAGE",
         "GOOGLEDOCS_CREATE_AND_POPULATE_TABLE",
         "GOOGLEDOCS_CREATE_TAB",
-        "GOOGLEDOCS_DELETE_CONTENT_RANGE",
         "GOOGLEDOCS_UPLOAD_DRIVE_FILE",
       ],
-      ask: ["GOOGLEDOCS_UPDATE_DOCUMENT_MARKDOWN"],
+      ask: ["GOOGLEDOCS_CREATE_AND_POPULATE_TABLE", "GOOGLEDOCS_CREATE_TAB"],
     },
   },
   {
@@ -264,6 +261,29 @@ export const MCP_PRESETS: readonly McpPreset[] = [
         "GOOGLESHEETS_SET_DATA_VALIDATION_RULE",
       ],
       ask: ["GOOGLESHEETS_CLEAR_VALUES"],
+    },
+  },
+  {
+    id: "google-slides",
+    category: "docs",
+    label: "Google Slides",
+    description: "Google Slides presentations: read, create and change slides.",
+    icon: "google-slides",
+    serverUrl: composioToolkitUrl("googleslides"),
+    composio: {
+      toolkit: "googleslides",
+      version: "20261125_00",
+      auth: "managed",
+      // Not PRESENTATIONS_BATCH_UPDATE: `slides_edit` (`composio-slides.ts`) runs it with a card that shows what changes,
+      // and keeps what puts it back. Nor PRESENTATIONS_PAGES_GET_THUMBNAIL, deprecated for GET_PAGE_THUMBNAIL2.
+      actions: [
+        "GOOGLESLIDES_PRESENTATIONS_GET",
+        "GOOGLESLIDES_PRESENTATIONS_PAGES_GET",
+        "GOOGLESLIDES_GET_PAGE_THUMBNAIL2",
+        "GOOGLESLIDES_CREATE_PRESENTATION",
+        "GOOGLESLIDES_CREATE_SLIDES_MARKDOWN",
+        "GOOGLESLIDES_PRESENTATIONS_COPY_FROM_TEMPLATE",
+      ],
     },
   },
   {

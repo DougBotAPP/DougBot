@@ -1,12 +1,16 @@
-import { and, asc, type Database, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, desc, type Executor, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { getAgent } from "./agents";
 import { managesAgent, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
+import { requireChannelAccess } from "./channels";
+import { composioToolkitOf } from "./connectors/presets";
 import { ForbiddenError, NotFoundError } from "./errors";
+import { SHEET_RULE_PREFIX, sheetRuleKind } from "./google-sheet-approval";
 import { can, getMembership, type Membership, requirePermission } from "./organizations";
 
-const { agents, approvalRules, connectorConnections, customTools, routines, users } = schema;
+const { agents, approvalRules, connectorConnections, customTools, googleDocEdits, googleSlideEdits, routines, users } =
+  schema;
 
 /**
  * "Aprovar sempre" (docs/adr/0015): someone who decides an agent's approvals approves a kind of call for good, and
@@ -42,6 +46,18 @@ export const OWN_ACTION_NAME = /^[A-Za-z0-9_.:-]{1,128}$/;
  * arguments (`project_id=abc`). Mirrored in `@dougbot/client` `lib/approval-kind.ts`.
  */
 export const SQL_READS = "sql-read:";
+
+/**
+ * The action of an "Aprovar sempre neste documento" rule (docs/adr/doug-0219-google-docs-edits.md): the prefix, then
+ * the Google Doc's id. Mirrored in `@dougbot/client` `lib/approval-kind.ts`.
+ */
+export const DOCUMENT_RULE = "google-doc:";
+
+/** The same for "Aprovar sempre nesta apresentação" (docs/adr/doug-0220-google-slides-edits.md): Google Slides' id. */
+export const PRESENTATION_RULE = "google-slides:";
+/** The prefixes of the rules kept by one Google file. */
+export const PRESENTATION_IMAGE_RULE = "google-slides-images:";
+const FILE_RULES = [DOCUMENT_RULE, PRESENTATION_RULE, PRESENTATION_IMAGE_RULE];
 
 /** A SQL call's other arguments as one target (`project_id=abc · schema=public`): a rule covers only the same ones. */
 export function sqlReadsTarget(input: Record<string, unknown>, sqlArg: string): string {
@@ -159,6 +175,243 @@ export async function rulesApprover(db: Executor, ruleIds: string[]): Promise<st
   return row?.name ?? null;
 }
 
+/** Who made a rule; null when unknown. */
+export async function ruleMaker(db: Executor, ruleId: string): Promise<string | null> {
+  const [row] = await db
+    .select({ by: approvalRules.createdByUserId })
+    .from(approvalRules)
+    .where(eq(approvalRules.id, ruleId));
+  return row?.by ?? null;
+}
+
+type GoogleRuleKind = "document" | "presentation" | "spreadsheets";
+const googleRules = schema.googleFileEditRules;
+
+function fileRuleIdentity(orgId: string, kind: typeof googleRules.$inferSelect.kind, fileId: string) {
+  return and(eq(googleRules.orgId, orgId), eq(googleRules.kind, kind), eq(googleRules.fileId, fileId));
+}
+
+/** A Docs/Slides approval-card rule action (`google-doc:<id>` or `google-slides:<id>`) parsed into kind + fileId. */
+export function googleFileRuleOfAction(
+  action: string | undefined,
+): { kind: "document" | "presentation"; fileId: string } | null {
+  if (!action) return null;
+  if (action.startsWith(DOCUMENT_RULE)) {
+    const fileId = action.slice(DOCUMENT_RULE.length);
+    return /^[A-Za-z0-9_-]{10,200}$/.test(fileId) ? { kind: "document", fileId } : null;
+  }
+  if (action.startsWith(PRESENTATION_RULE)) {
+    const fileId = action.slice(PRESENTATION_RULE.length);
+    return /^[A-Za-z0-9_-]{10,200}$/.test(fileId) ? { kind: "presentation", fileId } : null;
+  }
+  return null;
+}
+
+/** Activates the unified whole-file approval rule for a Google Doc or Presentation inside an open transaction. */
+export async function enableGoogleFileEditRule(
+  tx: Executor,
+  orgId: string,
+  actorId: string,
+  channelId: string,
+  kind: "document" | "presentation",
+  fileId: string,
+) {
+  await tx
+    .insert(googleRules)
+    .values({ orgId, kind, fileId, createdByUserId: actorId })
+    .onConflictDoUpdate({
+      target: [googleRules.orgId, googleRules.kind, googleRules.fileId],
+      set: { createdByUserId: actorId },
+    });
+  // Drop legacy per-agent rules for this file so the panel shows one clear whole-file toggle.
+  const legacyActions =
+    kind === "document"
+      ? [`${DOCUMENT_RULE}${fileId}`]
+      : [`${PRESENTATION_RULE}${fileId}`, `${PRESENTATION_IMAGE_RULE}${fileId}`];
+  await tx
+    .delete(approvalRules)
+    .where(and(eq(approvalRules.orgId, orgId), inArray(approvalRules.action, legacyActions)));
+  await recordAudit(tx, {
+    orgId,
+    ...actingFor(actorId),
+    action: "google_file_rule.enabled",
+    target: { type: "google_file", id: fileId },
+    details: { kind, channelId },
+  });
+}
+
+/** Whether a whole-file Docs/Slides rule exists for this card action (used only to skip `whyMissing` before preview). */
+export async function hasGoogleFileEditRuleForAction(db: Database, orgId: string, action: string | undefined) {
+  const parsed = googleFileRuleOfAction(action);
+  if (!parsed) return false;
+  const [rule] = await db
+    .select({ createdByUserId: googleRules.createdByUserId })
+    .from(googleRules)
+    .where(fileRuleIdentity(orgId, parsed.kind, parsed.fileId));
+  if (!rule) return false;
+  return can(await getMembership(db, rule.createdByUserId, orgId), "administrator");
+}
+
+export async function googleFileEditRule(
+  db: Database,
+  orgId: string,
+  actorId: string,
+  channelId: string,
+  kind: GoogleRuleKind,
+  fileId: string,
+  enabled?: boolean,
+  connectionId?: string,
+) {
+  await requireChannelAccess(db, actorId, orgId, channelId);
+  const member = await getMembership(db, actorId, orgId);
+  const canChange = can(member, "administrator");
+  if (kind === "spreadsheets") {
+    const connections = await db
+      .select()
+      .from(connectorConnections)
+      .where(
+        and(
+          eq(connectorConnections.orgId, orgId),
+          isNull(connectorConnections.revokedAt),
+          isNull(connectorConnections.ownerUserId),
+          eq(connectorConnections.status, "active"),
+        ),
+      );
+    const accounts = connections.flatMap((c) =>
+      c.composioAccountId && composioToolkitOf(c.serverUrl) === "googlesheets"
+        ? [{ id: c.id, label: c.accountLabel ?? c.label, key: sheetRuleKind(c.id, c.composioAccountId) }]
+        : [],
+    );
+    const selected = connectionId
+      ? accounts.find((account) => account.id === connectionId)
+      : accounts.length === 1
+        ? accounts[0]
+        : undefined;
+    const visibleAccounts = canChange ? accounts.map(({ id, label }) => ({ id, label })) : [];
+    if (!selected) {
+      if (enabled !== undefined) throw new ForbiddenError("Select a connected workspace Google Sheets account");
+      return { enabled: false, canChange: false, accounts: visibleAccounts };
+    }
+    const key = fileRuleIdentity(orgId, selected.key, fileId);
+    if (enabled !== undefined) {
+      if (!canChange) throw new ForbiddenError("Only a workspace admin can change this rule");
+      await db.transaction(async (tx) => {
+        // Clear earlier authorizations of this connector as well, so a previous account cannot regain a revoked rule.
+        await tx
+          .delete(googleRules)
+          .where(
+            and(
+              eq(googleRules.orgId, orgId),
+              eq(googleRules.fileId, fileId),
+              sql`${googleRules.kind} like ${`${SHEET_RULE_PREFIX}${selected.id}:%`}`,
+            ),
+          );
+        if (enabled)
+          await tx
+            .insert(googleRules)
+            .values({ orgId, kind: selected.key, fileId, createdByUserId: actorId })
+            .onConflictDoNothing();
+        await recordAudit(tx, {
+          orgId,
+          ...actingFor(actorId),
+          action: enabled ? "google_file_rule.enabled" : "google_file_rule.disabled",
+          target: { type: "google_file", id: fileId },
+          details: { kind, channelId, connectionId: selected.id },
+        });
+      });
+    }
+    const [row] = await db.select({ id: googleRules.id }).from(googleRules).where(key);
+    return { enabled: Boolean(row), canChange, accounts: visibleAccounts };
+  }
+  const key = fileRuleIdentity(orgId, kind, fileId);
+  if (enabled !== undefined) {
+    if (!canChange) throw new ForbiddenError("Only a workspace admin can change this rule");
+    await db.transaction(async (tx) => {
+      if (enabled) {
+        await enableGoogleFileEditRule(tx, orgId, actorId, channelId, kind, fileId);
+      } else {
+        await tx.delete(googleRules).where(key);
+        const actions =
+          kind === "document"
+            ? [`${DOCUMENT_RULE}${fileId}`]
+            : [`${PRESENTATION_RULE}${fileId}`, `${PRESENTATION_IMAGE_RULE}${fileId}`];
+        await tx
+          .delete(approvalRules)
+          .where(and(eq(approvalRules.orgId, orgId), inArray(approvalRules.action, actions)));
+        await recordAudit(tx, {
+          orgId,
+          ...actingFor(actorId),
+          action: "google_file_rule.disabled",
+          target: { type: "google_file", id: fileId },
+          details: { kind, channelId },
+        });
+      }
+    });
+  }
+  const [rule] = await db.select({ id: googleRules.id }).from(googleRules).where(key);
+  return { enabled: Boolean(rule), canChange };
+}
+
+/** The gateway supplies the exact account bound to the loaded Composio tool. */
+export async function approvedGoogleSheetEdit(
+  db: Database,
+  orgId: string,
+  connectionId: string,
+  target: { fileId: string; accountId: string },
+) {
+  const [rule] = await db
+    .select()
+    .from(googleRules)
+    .innerJoin(
+      connectorConnections,
+      and(
+        eq(connectorConnections.id, connectionId),
+        eq(connectorConnections.orgId, orgId),
+        eq(connectorConnections.composioAccountId, target.accountId),
+        eq(connectorConnections.status, "active"),
+        isNull(connectorConnections.revokedAt),
+        isNull(connectorConnections.ownerUserId),
+      ),
+    )
+    .where(fileRuleIdentity(orgId, sheetRuleKind(connectionId, target.accountId), target.fileId));
+  const saved = rule?.google_file_edit_rules;
+  if (!saved) return null;
+  return can(await getMembership(db, saved.createdByUserId, orgId), "administrator") ? saved : null;
+}
+
+/** Only the validated preview of the built-in Docs/Slides editor can resolve a file rule. */
+export async function approvedGoogleFileEdit(
+  db: Database,
+  orgId: string,
+  tool: string | undefined,
+  target: { kind: string; url?: string | null } | undefined,
+) {
+  const kind =
+    tool === "docs_edit" && target?.kind === "google_doc"
+      ? "document"
+      : tool === "slides_edit" && target?.kind === "google_slides"
+        ? "presentation"
+        : null;
+  if (!kind || !target?.url || !URL.canParse(target.url)) return null;
+  const url = new URL(target.url);
+  const [type, marker, fileId] = url.pathname.split("/").slice(1);
+  if (
+    url.origin !== "https://docs.google.com" ||
+    type !== kind ||
+    marker !== "d" ||
+    !fileId ||
+    !/^[A-Za-z0-9_-]{10,200}$/.test(fileId)
+  )
+    return null;
+  const [rule] = await db
+    .select()
+    .from(googleRules)
+    .where(fileRuleIdentity(orgId, kind, fileId));
+  if (!rule) return null;
+  const member = await getMembership(db, rule.createdByUserId, orgId);
+  return can(member, "administrator") ? rule : null;
+}
+
 /**
  * Drops every rule of these agents (their owner changed): the new owner decides afresh. Each removal is audited as
  * one removed by hand, so what the git proxy granted through a rule ends too (`pushGrants`).
@@ -217,10 +470,49 @@ export interface ApprovalRuleView {
   tool: string;
   /** How the workspace labelled that tool (its review), else the tool's name. */
   toolLabel: string;
-  /** The wrapped action; `''`: the tool itself. */
+  /** The wrapped action; `''`: the tool itself. A document's rule names it only to who decides (`ruleDocuments`). */
   action: string;
+  /** "Aprovar sempre neste documento" (or "nesta apresentação"): its title, to who decides the agent's approvals; else null. */
+  document: string | null;
   createdByUserId: string | null;
   createdAt: string;
+}
+
+/**
+ * The titles of the Google Docs and presentations these rules are about, as the last edit of each read them. A title may come from
+ * someone's private conversation, and an id opens a document shared by link: only who decides the agent's approvals
+ * reads either (`documentShown`).
+ */
+async function ruleDocuments(db: Database, orgId: string, actions: string[]): Promise<Map<string, string>> {
+  const idsOf = (prefix: string) => actions.filter((a) => a.startsWith(prefix)).map((a) => a.slice(prefix.length));
+  const [docs, decks] = [idsOf(DOCUMENT_RULE), [...idsOf(PRESENTATION_RULE), ...idsOf(PRESENTATION_IMAGE_RULE)]];
+  const titles = new Map<string, string>();
+  if (docs.length > 0) {
+    const rows = await db
+      .selectDistinctOn([googleDocEdits.documentId], { id: googleDocEdits.documentId, title: googleDocEdits.title })
+      .from(googleDocEdits)
+      .where(and(eq(googleDocEdits.orgId, orgId), inArray(googleDocEdits.documentId, docs)))
+      .orderBy(googleDocEdits.documentId, desc(googleDocEdits.createdAt));
+    for (const r of rows) titles.set(`${DOCUMENT_RULE}${r.id}`, r.title);
+  }
+  if (decks.length > 0) {
+    const { presentationId, title, createdAt } = googleSlideEdits;
+    const rows = await db
+      .selectDistinctOn([presentationId], { id: presentationId, title })
+      .from(googleSlideEdits)
+      .where(and(eq(googleSlideEdits.orgId, orgId), inArray(presentationId, decks)))
+      .orderBy(presentationId, desc(createdAt));
+    for (const r of rows) {
+      titles.set(`${PRESENTATION_RULE}${r.id}`, r.title);
+      titles.set(`${PRESENTATION_IMAGE_RULE}${r.id}`, r.title);
+    }
+  }
+  return titles;
+}
+
+function documentShown(titles: Map<string, string>, action: string, decides: boolean) {
+  const file = FILE_RULES.find((prefix) => action.startsWith(prefix));
+  return decides || !file ? { action, document: titles.get(action) ?? null } : { action: file, document: null };
 }
 
 /** An agent's rules, oldest first, for anyone in the workspace (its page lists them). */
@@ -230,8 +522,10 @@ export async function listApprovalRules(
   orgId: string,
   agentId: string,
 ): Promise<ApprovalRuleView[]> {
-  await requirePermission(db, actorId, orgId, "read");
-  if (!(await getAgent(db, orgId, agentId))) throw new NotFoundError("Agent not found");
+  const membership = await requirePermission(db, actorId, orgId, "read");
+  const agent = await getAgent(db, orgId, agentId);
+  if (!agent) throw new NotFoundError("Agent not found");
+  const decides = removesRulesOf(membership, actorId, agent.ownerUserId);
   const rows = await db
     .select({
       id: approvalRules.id,
@@ -252,11 +546,19 @@ export async function listApprovalRules(
     )
     .where(and(eq(approvalRules.orgId, orgId), eq(approvalRules.agentId, agentId)))
     .orderBy(asc(approvalRules.createdAt), asc(approvalRules.id));
+  const titles = decides
+    ? await ruleDocuments(
+        db,
+        orgId,
+        rows.map((r) => r.action),
+      )
+    : new Map<string, string>();
   // Someone else's personal connection: its tools are theirs to know of (ADR 0099 addendum).
   return rows
     .filter((r) => !r.ownerUserId || r.ownerUserId === actorId)
     .map(({ ownerUserId: _, ...r }) => ({
       ...r,
+      ...documentShown(titles, r.action, decides),
       toolLabel: r.toolLabel || r.tool,
       createdAt: r.createdAt.toISOString(),
     }));
@@ -351,6 +653,11 @@ export async function listOrgApprovalRules(
     .leftJoin(users, eq(users.id, approvalRules.createdByUserId))
     .where(eq(approvalRules.orgId, orgId))
     .orderBy(asc(agents.name), asc(approvalRules.createdAt), asc(approvalRules.id));
+  const titles = await ruleDocuments(
+    db,
+    orgId,
+    rows.map((r) => r.action),
+  );
   return rows
     .filter(
       (r) =>
@@ -366,7 +673,7 @@ export async function listOrgApprovalRules(
       server: r.server,
       tool: r.tool,
       toolLabel: r.toolLabel || r.tool,
-      action: r.action,
+      ...documentShown(titles, r.action, removesRulesOf(membership, actorId, r.ownerUserId)),
       createdByUserId: r.createdByUserId,
       createdByName: r.createdByName ?? null,
       createdAt: r.createdAt.toISOString(),

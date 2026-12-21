@@ -173,6 +173,7 @@ import type {
   ApprovalCoverInput,
   ApprovalCovers,
   ApprovalDraftEdits,
+  ApprovalPreview,
   ApprovalRule,
   ApprovalsLevel,
   AppsList,
@@ -299,6 +300,11 @@ import type {
   GitHubAppSetup,
   GitHubOrgAccess,
   GitHubRepositories,
+  GoogleDocPassageAsk,
+  GoogleDocPassages,
+  GoogleDocRequests,
+  GoogleDocView,
+  GoogleListedKind,
   GovernanceOverview,
   GuardrailPoliciesPatch,
   Health,
@@ -1931,6 +1937,11 @@ export interface ApiClient {
          * address that isn't http or https.
          */
         page?: Omit<PageRef, "title"> & { title?: string };
+        /**
+         * The Google Docs, Sheets or Slides file open in the side panel beside the conversation. The server validates
+         * the URL, derives `kind` and `documentId`, and stores `meta.googleFile`.
+         */
+        googleFile?: { url: string; title?: string } | null;
       },
     ): Promise<Message>;
     reactions(orgId: string, messageId: string): Promise<ReactionCount[]>;
@@ -1993,6 +2004,58 @@ export interface ApiClient {
     refuse(orgId: string, approvalId: string, reason?: string, via?: string): Promise<Approval>;
     /** Withdraws an action approved ahead before its time: its routine's run won't do it. */
     cancel(orgId: string, approvalId: string): Promise<Approval>;
+    /** The Google Doc a `docs_edit`/`docs_undo` approval acts on, read now, its excerpts marked. */
+    googleDoc?(orgId: string, approvalId: string): Promise<GoogleDocView>;
+    /** The address of a picture that edit puts in or takes out (`ApprovalPreviewChange.image`), for an <img>. */
+    googleDocPictureUrl?(orgId: string, approvalId: string, artifactId: string): string;
+    /** What undoing that Google Doc edit will change. */
+    googleDocUndoPreview?(orgId: string, approvalId: string): Promise<ApprovalPreview>;
+    /** Whether a Docs link opens beside the conversation for the person (an account to read it with). */
+    googleDocsAvailable?(orgId: string): Promise<{ available: boolean }>;
+    /** A Google Doc by its link, following the edits asked on it. */
+    googleDocByLink?(
+      orgId: string,
+      documentId: string,
+      tabId: string | null,
+      channelId: string,
+    ): Promise<GoogleDocView>;
+    /** Undo that Google Doc edit (who could approve it), while what it wrote stands as it left it. */
+    undoGoogleDoc?(orgId: string, approvalId: string): Promise<GoogleDocView>;
+    /** What was asked on a Google Doc in a conversation, action by action. */
+    googleFileEditRule?(
+      orgId: string,
+      fileId: string,
+      channel: string,
+      kind: GoogleListedKind | "spreadsheets",
+      enabled?: boolean,
+      connectionId?: string,
+    ): Promise<{ enabled: boolean; canChange: boolean; accounts?: { id: string; label: string }[] }>;
+    googleDocRequests?(
+      orgId: string,
+      documentId: string,
+      channelId: string,
+      kind?: GoogleListedKind,
+    ): Promise<GoogleDocRequests>;
+    /** Put back only these actions of an edit (`GoogleDocAction.index`), with the ones that touch them. */
+    googleDocPassages?(orgId: string, documentId: string, channel: string): Promise<GoogleDocPassages>;
+    askGoogleDocPassage?(
+      orgId: string,
+      documentId: string,
+      channel: string,
+      input: GoogleDocPassageAsk,
+    ): Promise<{ messageId: string }>;
+    redoGoogleDocAction?(
+      orgId: string,
+      documentId: string,
+      channel: string,
+      input: { editId: string; actionIndex: number; note: string; kind?: GoogleListedKind },
+    ): Promise<{ messageId: string }>;
+    withdrawGoogleDocActions?(
+      orgId: string,
+      documentId: string,
+      channelId: string,
+      withdrawn: { editId: string; actions: number[]; kind?: GoogleListedKind },
+    ): Promise<GoogleDocRequests>;
     /**
      * A card's "Aprovar tudo" / "Agora não para todos": exactly these ids; `skipped` the ones not decided. With
      * `only: "routine"` the server decides the ones it calls routine (`Approval.routine`) and skips the rest.

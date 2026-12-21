@@ -21,6 +21,7 @@ import {
 } from "drizzle-orm/pg-core";
 import { agents, providerCredentials } from "./agents";
 import { connectorConnections } from "./connectors";
+import type { GoogleDocImage, GoogleSlideChange } from "./google-docs";
 import { machines } from "./machines";
 import { missions } from "./missions";
 import { organizationMembers, organizations } from "./tenancy";
@@ -570,6 +571,54 @@ export interface ApprovalApprovers {
   personal?: boolean;
 }
 
+/** A piece of text an approval's preview shows: the words that change and a little of what stands around them. */
+export interface ApprovalPreviewText {
+  lead: string;
+  text: string;
+  tail: string;
+}
+
+/**
+ * One change an approval's preview shows: the text before and after it, both read by the server from the same
+ * resolved change it applies (docs/adr/doug-0219-google-docs-edits.md). `format`: what a style change sets.
+ */
+export interface ApprovalPreviewChange {
+  kind: "replace" | "insert" | "delete" | "format" | "restore";
+  before: ApprovalPreviewText;
+  after: ApprovalPreviewText;
+  /** The Drive picture it puts in or takes out, at the version that was read for this card. */
+  image?: GoogleDocImage;
+  /** Where on a Google Slides presentation, and what kind of thing changes there. `seen`: the thing when it was read. */
+  slide?: {
+    number: number;
+    pageId?: string;
+    picture?: { png: string; corners: [number, number][] };
+    what: GoogleSlideChange["kind"];
+    role: string | null;
+    links?: string[];
+    seen?: string;
+  };
+  /** The style it sets (spaces in points); a null space goes back to the style's own. */
+  format?: {
+    bold?: boolean;
+    italic?: boolean;
+    heading?: string;
+    bullets?: boolean;
+    alignment?: string;
+    spaceBefore?: number | null;
+    spaceAfter?: number | null;
+  };
+}
+
+/**
+ * What a call will change, as its card shows it before anyone decides (`ToolDefinition.preview`): what it acts on
+ * (a Google Doc's title, link and account) and each change. Null on every request whose tool shows none.
+ */
+export interface ApprovalPreview {
+  target: { kind: string; title: string; url: string | null; account: string | null };
+  changes: ApprovalPreviewChange[];
+}
+
 /**
  * A sensitive action an agent wants to take (docs/adr/0015). Bound to the
  * exact action: `action_hash` = SHA-256 of the canonical JSON of (tool,
@@ -653,6 +702,17 @@ export const approvals = pgTable(
     decidedForUserId: text(),
     /** Canceled because the agent asked the same action again in a later turn: the newer request. */
     supersededById: uuid(),
+    /**
+     * What the call will change, read by the server when it asked (`ToolDefinition.preview`): a Google Doc's text
+     * before and after. Made by `EXTRA_COLUMNS` (`packages/db/src/client.ts`), not by a numbered migration.
+     */
+    preview: jsonb().$type<ApprovalPreview>(),
+    /**
+     * It ran without waiting for anyone: the "Aprovar sempre neste documento" rule (`approval_rules`) that covered it.
+     * The row and its card are there all the same, so the change shows its before and after and can be undone. Kept
+     * after the rule is gone. Made by `EXTRA_COLUMNS`, as `preview`.
+     */
+    ruleId: uuid(),
     createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
   },
   (t) => [

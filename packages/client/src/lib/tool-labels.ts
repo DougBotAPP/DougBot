@@ -18,6 +18,7 @@ const APPS: Record<string, string> = {
   gdrive: "Google Drive",
   googledocs: "Google Docs",
   googlesheets: "Google Sheets",
+  googleslides: "Google Slides",
   googlecalendar: "Google Calendar",
   gcal: "Google Calendar",
   googlegmail: "Gmail",

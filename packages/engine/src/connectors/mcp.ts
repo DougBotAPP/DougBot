@@ -18,6 +18,7 @@ import { cutText } from "../format";
 import { type GitHubAppAccess, githubCallAuth, githubListingHeaders } from "../git/github-call";
 import { githubItemOfCall, recordGitHubItem } from "../git/github-events";
 import { creditedMessage, runCoAuthors, signatureLine, signedBody } from "../git/signature";
+import { spreadsheetEditFileId } from "../google-sheet-approval";
 import type { Judge } from "../judge";
 import { assertPublicHttpsUrl, outboundFetch, type ResolveHost } from "../net-guard";
 import { replyThreadOf } from "../runs";
@@ -80,6 +81,7 @@ import {
   relists,
   toolsChanged,
 } from "./mcp-recovery";
+import type { MediaLinks } from "./native/media";
 import { auditLabel, personalTool, usableConnections } from "./personal";
 import { applyToolPins } from "./pins";
 import { composioAction, composioToolName, presetForServer } from "./presets";
@@ -646,7 +648,7 @@ export function createConnectorToolSource(
     /** Where files a Composio action returns are kept (the workspace's Drive); none: they aren't kept. */
     artifacts?: ArtifactDeps;
     /** Links a server by address fetches a Drive file from (`connectorMediaLinks`); none: no file goes by link. */
-    media?: (orgId: string, artifactId: string, seconds?: number) => Promise<string | null>;
+    media?: MediaLinks;
     log?: { warn(message: string, data?: Record<string, unknown>): void };
     /** Reads a changed tool whose name doesn't say its level (none: such a tool asks first). */
     judge?: Judge;
@@ -1227,7 +1229,17 @@ export function createConnectorToolSource(
       const notes = `${!composio && deps.media && takesFileUrl(tool.inputSchema) ? DRIVE_LINK_NOTE : ""}${
         takesAccount ? ` Always send account_id, one of: ${accounts}.` : ""
       }`;
+      const sheetAction = composio?.way.toolkit === "googlesheets" ? composioAction(composio.way, tool.name) : null;
+      const accountId = connection.ownerUserId ? null : connection.composioAccountId;
       const built: ToolDefinition = {
+        ...(sheetAction
+          ? {
+              googleSheetEdit: (input: Record<string, unknown>) => {
+                const fileId = spreadsheetEditFileId(sheetAction, input);
+                return fileId && accountId ? { fileId, accountId } : null;
+              },
+            }
+          : {}),
         ...ownToolName(exposed, prefix, tool.name),
         description: `${cutText(`[${named}] ${row.label}: ${said}`, 1024 - notes.length)}${notes}`,
         inputSchema: toolInputSchema(tool.inputSchema),
@@ -1665,6 +1677,36 @@ const isFile = (v: Record<string, unknown>) =>
   (FILE_BYTES.some((k) => typeof v[k] === "string") && ["mimetype", "mimeType", "name"].some((k) => k in v));
 
 /**
+ * How a Composio answer's files are fetched. The answer carries the service's data too, and composioFile follows links
+ * under several keys (a nested `file`, `response_data`, `url`…): each is checked as it is fetched, so none reaches our
+ * own network. Nothing past what the Drive keeps is read, so a huge file can't fill the server's memory.
+ */
+const guardedFiles = (deps: {
+  client: Pick<ComposioClient, "fetchFile">;
+  resolveHost?: ResolveHost;
+}): Pick<ComposioClient, "fetchFile"> => ({
+  fetchFile: async (url) => {
+    await assertPublicHttpsUrl(url, deps.resolveHost);
+    return deps.client.fetchFile(url, ARTIFACT_LIMITS.heldFileBytes);
+  },
+});
+
+/** The first file in a Composio answer, read now and kept nowhere; null when it has none. */
+export async function composioAnswerFile(
+  deps: { client: Pick<ComposioClient, "fetchFile">; resolveHost?: ResolveHost },
+  data: unknown,
+  depth = 0,
+): Promise<Uint8Array | null> {
+  if (depth > 6 || !data || typeof data !== "object") return null;
+  if (isRecord(data) && isFile(data)) return (await composioFile(guardedFiles(deps), data)).data;
+  for (const item of Object.values(data)) {
+    const found = await composioAnswerFile(deps, item, depth + 1);
+    if (found) return found;
+  }
+  return null;
+}
+
+/**
  * Files in a Composio answer, downloaded now: the link expires, and it never reaches the model. A text file that fits
  * the result comes back as text; anything else is kept in the workspace's Drive as untrusted content, and the answer
  * names the file. Returns the answer to show, as JSON.
@@ -1676,15 +1718,7 @@ export async function keepComposioFiles(
   from: string,
 ): Promise<string> {
   const { artifacts } = deps;
-  // The answer carries the service's data too, and composioFile follows links under several keys (a nested `file`,
-  // `response_data`, `url`…): each is checked as it is fetched, so none reaches our own network. Nothing past what the
-  // Drive keeps is read, so a huge file can't fill the server's memory.
-  const client: Pick<ComposioClient, "fetchFile"> = {
-    fetchFile: async (url) => {
-      await assertPublicHttpsUrl(url, deps.resolveHost);
-      return deps.client.fetchFile(url, ARTIFACT_LIMITS.heldFileBytes);
-    },
-  };
+  const client = guardedFiles(deps);
   const keep = async (file: Record<string, unknown>) => {
     const named = ["name", "file_name", "fileName", "filename"].map((k) => file[k]).find((v) => typeof v === "string");
     const name = typeof named === "string" && named.trim() ? named.trim().slice(0, 200) : "file";

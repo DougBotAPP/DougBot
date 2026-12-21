@@ -247,9 +247,13 @@ export interface AppOptions {
  * - `/sw.js`              the web app's service worker (browser push, ADR 0071)
  * - everything else       web app (single-page app), when built
  */
+/**
+ * Google's own editor of a file a conversation links to, beside it (docs/adr/doug-0219-google-docs-edits.md, decision
+ * 11): these three folders and never the whole host, where a Google Form would be a way out for what a frame holds.
+ */
+const GOOGLE_EDITORS = ["document", "spreadsheets", "presentation"].map((f) => `https://docs.google.com/${f}/`);
 /** `youtube-nocookie.com`: a YouTube link's player, opened by a click on its card (docs/adr/doug-0150-youtube-cards.md). */
-const APP_CSP_REST =
-  "base-uri 'self'; frame-src 'self' blob: data: https://challenges.cloudflare.com https://www.youtube-nocookie.com";
+const APP_CSP_REST = `base-uri 'self'; frame-src 'self' blob: data: https://challenges.cloudflare.com https://www.youtube-nocookie.com ${GOOGLE_EDITORS.join(" ")}`;
 const APP_CSP = `frame-ancestors 'none'; ${APP_CSP_REST}`;
 
 /**
@@ -650,7 +654,8 @@ export function createApp(options: AppOptions) {
   // cards), <base> is pinned to our own origin, and HSTS is sent where the instance is served over TLS. `frame-src`
   // keeps a frame on our pages from navigating itself to another site with what it holds: an agent's page has no
   // other way out (ADR 0019), and no policy inside the page can stop that. Frames are our own blobs (pages, PDFs),
-  // the bot check and YouTube's privacy-enhanced player (doug-0150), which holds nothing of ours.
+  // the bot check, YouTube's privacy-enhanced player (doug-0150) and Google's editors (doug-0219), which hold nothing
+  // of ours.
   const httpsPublicUrl = options.services?.config.PUBLIC_URL?.startsWith("https:") ?? false;
   const extensionCsp = extensionFrameCsp(
     options.services?.config.BROWSER_EXTENSION_IDS,
