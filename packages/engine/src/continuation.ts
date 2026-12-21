@@ -1031,7 +1031,8 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
   // with no judge (docs/adr/doug-0215-whoever-asks-is-heard.md).
   if (!t.outsider && (t.state.turnedAway ?? 0) < TURNED_AWAY_MAX && turnsAwayWhoAsked(t.judged))
     return { outcome: "continue", rule: "turned_away", nudge: TURNED_AWAY_NUDGE };
-  const checkQuote = t.missingPageQuote && goesOn && t.state.count === 0;
+  // The first read may come after a nudge. A further check still requires progress and a remaining turn.
+  const checkQuote = t.missingPageQuote && goesOn;
   if (!t.verdict && !checkQuote) return { outcome: "done", rule: "no_judge" };
   if (!canNudge && !t.state.askPending && (t.state.askNudged || t.kind !== "conversation"))
     return { outcome: "done", rule: "cap" };

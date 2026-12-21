@@ -199,3 +199,33 @@ test("only a later successful step clears an unrecovered failure", () => {
   }
   check([], false);
 });
+
+test("e1c8f9ea2c: a first web read after another nudge can still leave literal quotes unverified", async () => {
+  for (let count = 0; count <= CONTINUE.maxPerRun; count++) {
+    for (const before of [0, 1, 2, 8]) {
+      for (const executed of [before, before + 1, before + 2]) {
+        const state = { count, executedAtNudge: before };
+        const eligible = count < CONTINUE.maxPerRun && (count === 0 || executed > before);
+        for (const verdict of [
+          null,
+          async () => "done" as const,
+          async () => "untried" as const,
+          async () => "unbacked" as const,
+        ]) {
+          const t = { ...turn("conversation", "done", state), executed, verdict, missingPageQuote: true };
+          const d = await decideTurnEnd(t);
+          expect(d.outcome === "continue").toBe(eligible);
+          if (!eligible) continue;
+          expect(d.rule).toBe("unbacked");
+          expect(d.nudge).toContain("find");
+          const next = advance(state, d, executed);
+          expect(next.count).toBe(count + 1);
+          expect((await decideTurnEnd({ ...t, state: next })).outcome).toBe("done");
+          expect((await decideTurnEnd({ ...t, state: next, missingPageQuote: false, verdict: null })).outcome).toBe(
+            "done",
+          );
+        }
+      }
+    }
+  }
+});
