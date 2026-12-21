@@ -1272,7 +1272,7 @@
         "developer": "開発者",
         "governance": "ガバナンス"
       },
-      "devOnLead": "開発モードがオンです。技術的な設定は「開発者」に同じ見た目で表示されます。",
+      "devOnLead": "テクニカルモードがオンです。技術的な設定は「開発者」に同じ見た目で表示されます。",
       "company": "会社",
       "companySub": "{{name}} · ロゴ、名前、タイムゾーン",
       "about": "会社について",
@@ -1313,9 +1313,9 @@
       "notificationsSub": "判断とクライアントの依頼",
       "notificationsOn": "オン",
       "notificationsOff": "オフ",
-      "simpleMode": "シンプルモード",
+      "simpleMode": "シンプルな画面",
       "simpleModeHelp": "視覚効果を抑え、ルーティンのレポートの詳細を折りたたみます。",
-      "devMode": "開発モード",
+      "devMode": "テクニカルモード",
       "devModeOff": "技術的な設定を表示します: MCP コネクタ、キー、Webhook、コンピューター、ログ",
       "devModeOn": "技術的な設定が表示されています。"
     },

@@ -3840,7 +3840,7 @@
       "connectors": "연결된 앱",
       "usage": "AI와 요금제",
       "developer": "개발자",
-      "devMode": "개발자 모드",
+      "devMode": "기술 모드",
       "devModeOff": "기술 설정을 보여줘요: MCP 커넥터, 키, 웹훅, 컴퓨터, 로그",
       "devModeOn": "기술 설정이 표시됩니다."
     },

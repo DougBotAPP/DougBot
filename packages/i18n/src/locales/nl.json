@@ -1319,7 +1319,7 @@
         "developer": "Ontwikkelaar",
         "governance": "Toezicht"
       },
-      "devOnLead": "Dev-modus staat aan: de technische instellingen staan onder Ontwikkelaar, in dezelfde stijl.",
+      "devOnLead": "Technische modus staat aan: de technische instellingen staan onder Ontwikkelaar, in dezelfde stijl.",
       "company": "Bedrijf",
       "companySub": "{{name}} · logo, naam en tijdzone",
       "about": "Over het bedrijf",
@@ -1360,9 +1360,9 @@
       "notificationsSub": "Beslissingen en verzoeken van klanten",
       "notificationsOn": "Aan",
       "notificationsOff": "Uit",
-      "simpleMode": "Eenvoudige modus",
+      "simpleMode": "Eenvoudige interface",
       "simpleModeHelp": "Vermindert visuele effecten en klapt de details van routinerapporten in.",
-      "devMode": "Dev-modus",
+      "devMode": "Technische modus",
       "devModeOff": "Toont de technische instellingen: MCP-connectors, sleutels, webhooks, computers, logs",
       "devModeOn": "Je kunt de technische instellingen zien."
     },

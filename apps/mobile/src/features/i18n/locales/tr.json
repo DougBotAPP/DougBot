@@ -4002,7 +4002,7 @@
       "connectors": "Bağlı uygulamalar",
       "usage": "Yapay zeka ve plan",
       "developer": "Geliştirici",
-      "devMode": "Geliştirici modu",
+      "devMode": "Teknik mod",
       "devModeOff": "Teknik ayarları gösterir: MCP bağlayıcıları, anahtarlar, webhook'lar, bilgisayarlar, kayıtlar",
       "devModeOn": "Teknik ayarları görebilirsiniz."
     },

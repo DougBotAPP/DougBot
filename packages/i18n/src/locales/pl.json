@@ -1401,7 +1401,7 @@
         "developer": "Deweloper",
         "governance": "Nadzór"
       },
-      "devOnLead": "Tryb dev jest włączony: ustawienia techniczne są w sekcji Deweloper, w tym samym wyglądzie.",
+      "devOnLead": "Tryb techniczny jest włączony: ustawienia techniczne są w sekcji Deweloper, w tym samym wyglądzie.",
       "company": "Firma",
       "companySub": "{{name}} · logo, nazwa i strefa czasowa",
       "about": "O firmie",
@@ -1442,9 +1442,9 @@
       "notificationsSub": "Decyzje i prośby klientów",
       "notificationsOn": "Włączone",
       "notificationsOff": "Wyłączone",
-      "simpleMode": "Tryb prosty",
+      "simpleMode": "Prosty interfejs",
       "simpleModeHelp": "Ogranicza efekty wizualne i zwija szczegóły raportów z procedur.",
-      "devMode": "Tryb dev",
+      "devMode": "Tryb techniczny",
       "devModeOff": "Pokazuje ustawienia techniczne: konektory MCP, klucze, webhooki, komputery, logi",
       "devModeOn": "Ustawienia techniczne są dla Ciebie widoczne."
     },

@@ -1314,7 +1314,7 @@
         "developer": "Entwickler",
         "governance": "Steuerung"
       },
-      "devOnLead": "Dev-Modus ist an: Die technischen Einstellungen findest du unter Entwickler, im selben Look.",
+      "devOnLead": "Technischer Modus ist an: Die technischen Einstellungen findest du unter Entwickler, im selben Look.",
       "company": "Unternehmen",
       "companySub": "{{name}} · Logo, Name und Zeitzone",
       "about": "Über das Unternehmen",
@@ -1355,9 +1355,9 @@
       "notificationsSub": "Entscheidungen und Kundenanfragen",
       "notificationsOn": "An",
       "notificationsOff": "Aus",
-      "simpleMode": "Einfacher Modus",
+      "simpleMode": "Einfache Oberfläche",
       "simpleModeHelp": "Reduziert visuelle Effekte und klappt die Details der Routineberichte ein.",
-      "devMode": "Dev-Modus",
+      "devMode": "Technischer Modus",
       "devModeOff": "Zeigt die technischen Einstellungen: MCP-Konnektoren, Schlüssel, Webhooks, Computer, Logs",
       "devModeOn": "Die technischen Einstellungen sind für dich sichtbar."
     },

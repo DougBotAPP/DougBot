@@ -3840,7 +3840,7 @@
       "connectors": "連携アプリ",
       "usage": "AIとプラン",
       "developer": "開発者",
-      "devMode": "開発者モード",
+      "devMode": "テクニカルモード",
       "devModeOff": "技術的な設定を表示します:MCP コネクター、キー、Webhook、コンピューター、ログ",
       "devModeOn": "技術的な設定が表示されています。"
     },

@@ -1,6 +1,6 @@
 /*
  * The rail of pages beside the conversations (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-08): one bar for
- * everyone, Modo Dev or not, each person choosing which pages stay on it and in what order (`SidebarView.rail`); the
+ * everyone, Modo técnico or not, each person choosing which pages stay on it and in what order (`SidebarView.rail`); the
  * rest wait under "…". Início always leads. Pure, for every app that draws the rail.
  */
 
@@ -33,13 +33,18 @@ export const RAIL_DEFAULT: readonly RailPage[] = [
   "review",
   "portal",
   "issues",
-  // Here only with Modo Dev on (docs/adr/doug-0217-dev-area.md).
-  "dev",
   "whatsapp",
   "marketplace",
   "apps",
   "widgets",
 ];
+
+/**
+ * The default for this person: DEV (docs/adr/doug-0217-dev-area.md) is everyone's, under "…", and stands on the bar,
+ * after Tarefas, for who has Modo técnico on.
+ */
+export const railDefault = (technical: boolean): readonly RailPage[] =>
+  technical ? RAIL_DEFAULT.flatMap((id) => (id === "issues" ? [id, "dev" as const] : [id])) : RAIL_DEFAULT;
 
 /** The page that is always on the bar, first. */
 export const RAIL_FIXED: RailPage = "home";
@@ -52,8 +57,9 @@ export const RAIL_FIXED: RailPage = "home";
 export function railSplit<T extends { id: string }>(
   available: readonly T[],
   saved: readonly string[] | null | undefined,
+  byDefault: readonly string[] = RAIL_DEFAULT,
 ): { bar: T[]; more: T[] } {
-  const chosen = saved ?? RAIL_DEFAULT;
+  const chosen = saved ?? byDefault;
   const byId = new Map(available.map((p) => [p.id, p]));
   const fixed = byId.get(RAIL_FIXED);
   const bar = [
@@ -64,12 +70,17 @@ export function railSplit<T extends { id: string }>(
 }
 
 /** What is saved now: the person's choice, or the default written out (so a first change starts from it). */
-const current = (saved: readonly string[] | null | undefined): string[] =>
-  (saved ?? RAIL_DEFAULT).filter((id) => id !== RAIL_FIXED);
+const current = (saved: readonly string[] | null | undefined, byDefault: readonly string[]): string[] =>
+  (saved ?? byDefault).filter((id) => id !== RAIL_FIXED);
 
 /** `id` put on the bar (at its end) or taken off it; Início never moves. */
-export function withRailPage(saved: readonly string[] | null | undefined, id: string, on: boolean): string[] {
-  const now = current(saved);
+export function withRailPage(
+  saved: readonly string[] | null | undefined,
+  id: string,
+  on: boolean,
+  byDefault: readonly string[] = RAIL_DEFAULT,
+): string[] {
+  const now = current(saved, byDefault);
   if (id === RAIL_FIXED) return now;
   const without = now.filter((x) => x !== id);
   return on ? [...without, id] : without;
@@ -84,8 +95,9 @@ export function moveRailPage(
   shown: readonly string[],
   id: string,
   by: -1 | 1,
+  byDefault: readonly string[] = RAIL_DEFAULT,
 ): string[] {
-  const now = current(saved);
+  const now = current(saved, byDefault);
   const visible = shown.filter((x) => x !== RAIL_FIXED);
   const target = visible[visible.indexOf(id) + by];
   if (!target || !now.includes(id) || !now.includes(target)) return now;

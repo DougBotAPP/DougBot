@@ -1,11 +1,13 @@
 import { Select as RSelect } from "radix-ui";
-import { type ReactNode, useEffect, useId, useRef, useState } from "react";
+import { type ReactNode, useContext, useEffect, useId, useRef, useState } from "react";
 import { createPortal } from "react-dom";
 import { cx } from "../cx";
 import { movesByKeys, trackInput } from "../device";
 import { EDGE_ROOM } from "../floating";
 import { Icon } from "../icons/Icon";
 import { useFieldControl } from "./Field";
+import { SearchSelect } from "./SearchSelect";
+import { SelectSearchContext } from "./SelectSearchContext";
 
 export interface SelectOption<V extends string = string> {
   value: V;
@@ -167,12 +169,31 @@ function groupOptions<V extends string>(options: SelectOption<V>[]) {
   return out;
 }
 
+/** From this many options on, a list is searched rather than read. */
+export const SEARCH_FROM = 10;
+
 /**
- * One choice from a short list. Our own trigger and listbox (Radix Select for
- * keyboard, focus and screen readers), never the native `<select>`. For more
- * than ~12 options use a searchable list in a Dialog.
+ * One choice from a list. Our own trigger and listbox, never the native `<select>`. A long one (`SEARCH_FROM`) opens
+ * with a search over its options (`SearchSelect`) wherever the app gave the search its words (`SelectSearchContext`).
  */
-export function Select<V extends string = string>({
+export function Select<V extends string = string>(props: SelectProps<V>) {
+  const words = useContext(SelectSearchContext);
+  // An option's ⓘ rests on Radix's focus moving along the rows: those lists stay as they are.
+  if (!words || props.options.length < SEARCH_FROM || props.options.some((o) => o.hint))
+    return <ShortSelect {...props} />;
+  const { listLabel, renderValue, placeholder, ...rest } = props;
+  return (
+    <SearchSelect<V>
+      {...rest}
+      labels={{ ...words(), list: listLabel ?? props["aria-label"] ?? "" }}
+      placeholder={placeholder}
+      renderValue={renderValue && ((o) => (o ? renderValue(o) : placeholder))}
+    />
+  );
+}
+
+/** A short list, on Radix Select for keyboard, focus and screen readers. */
+function ShortSelect<V extends string = string>({
   value,
   onValueChange,
   options,
