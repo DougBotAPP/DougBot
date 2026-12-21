@@ -28,3 +28,19 @@ test("every translation history can share unchanged keys without adopting anothe
     expect(restoreSources({}, sourceChanges({}, shared))).toEqual(shared);
   }
 }, 30_000);
+
+test("every JavaScript property name survives additions, changes and removals as an ordinary source key", () => {
+  const values = [undefined, { value: "one" }, { value: { one: "line", other: "lines" } }] as const;
+  for (const key of [...Object.getOwnPropertyNames(Object.prototype), "shared", "changes"]) {
+    for (const initial of values)
+      for (const next of values) {
+        const base = initial ? { [key]: initial } : {};
+        const current = next ? { [key]: next } : {};
+        const encoded = JSON.parse(JSON.stringify(sourceChanges(base, current)));
+        const restored = restoreSources(base, encoded);
+        expect(Object.keys(restored)).toEqual(Object.keys(current));
+        expect(JSON.stringify(restored)).toBe(JSON.stringify(current));
+        expect(Object.keys(encoded.changes)).toEqual(initial === next ? [] : [key]);
+      }
+  }
+});

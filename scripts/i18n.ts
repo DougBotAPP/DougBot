@@ -148,7 +148,7 @@ const sharedSources = (target: string): Sources =>
   JSON.parse(readFileSync(join(ROOT, dirname(target), "shared.source.json"), "utf8"));
 
 export function sourceChanges(base: Sources, current: Sources): Changes {
-  const changes: Changes["changes"] = {};
+  const changes: Changes["changes"] = Object.create(null);
   for (const [key, entry] of Object.entries(current)) {
     if (JSON.stringify(base[key]) !== JSON.stringify(entry)) changes[key] = entry;
   }
@@ -158,7 +158,7 @@ export function sourceChanges(base: Sources, current: Sources): Changes {
 }
 
 export function restoreSources(base: Sources, { changes }: Changes): Sources {
-  const sources = { ...base };
+  const sources: Sources = Object.assign(Object.create(null), base);
   for (const [key, entry] of Object.entries(changes)) {
     if (entry === null) delete sources[key];
     else sources[key] = entry;
