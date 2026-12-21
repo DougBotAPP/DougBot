@@ -347,6 +347,7 @@ const masked = (
       : provider;
   out.platformKey = key.credentialId === null;
   out.quota = error.quota;
+  out.retryNotBefore = error.retryNotBefore;
   out.silent = error.silent;
   out.dropped = error.dropped;
   return out;
