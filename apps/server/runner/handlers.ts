@@ -1966,7 +1966,7 @@ function describeOp(req: MachineRequest): string {
       return `mission.worktree ${String(req.action ?? "")} ${String(req.path ?? "")}`;
     case "mission.git":
       // Never a message or a value: the action and the folder.
-      return `mission.git ${String(req.action ?? "")} ${String(req.path ?? "")}`;
+      return `mission.git ${String(req.action ?? "")} ${String("path" in req ? req.path : "")}`;
     case "access.request":
       return `access.request ${String(req.path ?? "")}`;
     case "browser.act": {

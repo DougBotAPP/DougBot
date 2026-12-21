@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { GitSyncRepo, MissionGitChanges, MissionGitRequest } from "@dougbot/adapters";
-import { MISSION_GIT_PROTOCOL } from "@dougbot/adapters";
+import { LOCAL_PROJECT_PROTOCOL, MISSION_GIT_PROTOCOL } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import {
   type ConnectorDeps,
@@ -11,6 +11,7 @@ import {
   createArtifact,
   createMission,
   type DevDeps,
+  devLocalProject,
   devProject,
   editDevValue,
   fixDevCheck,
@@ -19,7 +20,9 @@ import {
   getDevPull,
   getMission,
   grantScopes,
+  landDevBranch,
   listDevIssues,
+  listDevProjects,
   type MachineHub,
   MachineRequestError,
   mergeDevPull,
@@ -32,6 +35,7 @@ import {
   updateDevPull,
 } from "../src";
 import { checksWord, logExcerpt } from "../src/dev/pull";
+import { missionCwd, missionFilesDir } from "../src/mission-worktree";
 import { addMember, type Fixture, SECRET, setup } from "./fixtures";
 import { missionComputerBrain, missionRunner, pairedMachine } from "./mission-helpers";
 
@@ -642,6 +646,139 @@ describe("the branch on GitHub", () => {
     expect(await noteDevGitHubEvent(deps, "push", payload({ ref: `refs/heads/${branch}` }))).toBe(1);
     expect(await noteDevGitHubEvent(deps, "push", payload({ ref: "refs/heads/main" }))).toBe(0);
     expect(await noteDevGitHubEvent(deps, "star", payload({}))).toBe(0);
+  });
+});
+
+describe("a project in a folder of the computer", () => {
+  const SITE = "/home/ana/projetos/site";
+  const project = { path: SITE, name: "site", branch: "main", repo: null };
+
+  /** The world with a folder allowed for the agent and a runner that lists and lands. */
+  async function local() {
+    const w = await world();
+    const [machine] = await f.db.select().from(schema.machines);
+    if (!machine) throw new Error("no machine");
+    const tools = { commands: true, files: true, browser: true } as unknown as Record<string, boolean>;
+    await f.db
+      .update(schema.machines)
+      .set({
+        protocol: LOCAL_PROJECT_PROTOCOL,
+        os: "linux",
+        access: { folders: [{ path: "/home/ana/projetos", agents: [f.agent.id] }], tools } as never,
+      })
+      .where(eq(schema.machines.id, machine.id));
+    w.computer.protocol = LOCAL_PROJECT_PROTOCOL;
+    const asked: Git[] = [];
+    const land = { state: "landed", branch: "main", files: [] as string[] };
+    const inner = w.deps.missions.hub as MachineHub;
+    const hub = {
+      status: inner.status,
+      call: async (id: string, request: Git, options: object) => {
+        if (request.op !== "mission.git") return inner.call(id, request as never, options as never);
+        if (request.action === "projects") {
+          asked.push(request);
+          return { projects: request.at === undefined || request.at.startsWith(SITE) ? [project] : [] };
+        }
+        if (request.action === "land") {
+          asked.push(request);
+          return { land };
+        }
+        return inner.call(id, request as never, options as never);
+      },
+    } as unknown as MachineHub;
+    const deps: DevDeps = { ...w.deps, missions: { ...w.deps.missions, hub } };
+    const ask = (folder: string, userId = f.owner.id) =>
+      createMission(deps.missions, userId, f.org.id, {
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        goal: "Arruma o login",
+        project: () => devLocalProject(deps, userId, f.org.id, { agentId: f.agent.id, folder }),
+      });
+    return { ...w, deps, asked, land, ask, machine };
+  }
+
+  test("is listed to who connected the computer, and says why there is none", async () => {
+    const w = await local();
+    const list = (userId = f.owner.id, at?: string) =>
+      listDevProjects(w.deps, userId, f.org.id, { agentId: f.agent.id, at });
+    expect(await list()).toMatchObject({ state: "ready", folders: ["/home/ana/projetos"], projects: [project] });
+    await list(f.owner.id, `${SITE}/src`);
+    expect(w.asked.at(-1)).toMatchObject({ action: "projects", at: `${SITE}/src` });
+
+    const other = (await addMember(f.db, f.org.id, "member")).id;
+    expect(await list(other)).toEqual({ state: "not_yours", computer: null, folders: [], projects: [] });
+    w.computer.protocol = LOCAL_PROJECT_PROTOCOL - 1;
+    expect(await list()).toMatchObject({ state: "outdated", projects: [] });
+    w.computer.online = false;
+    expect(await list()).toMatchObject({ state: "offline", projects: [] });
+  });
+
+  test("starts a request there, and one that wasn't allowed is refused with nothing posted", async () => {
+    const w = await local();
+    const posted = async () => (await f.db.select().from(schema.messages)).length;
+    const before = await posted();
+    expect(await w.code(w.ask("/home/ana/secreto"))).toBe("mission.folder_not_allowed");
+    const other = (await addMember(f.db, f.org.id, "member")).id;
+    const theirs = devLocalProject(w.deps, other, f.org.id, { agentId: f.agent.id, folder: SITE });
+    expect(await w.code(theirs)).toBe("dev.not_your_computer");
+    expect(await posted()).toBe(before);
+
+    const view = await w.ask(`${SITE}/src`);
+    expect(view.repoDir).toBe(SITE);
+    // Nothing of ours is written in the person's folder while there is no copy.
+    const [row] = await f.db.select().from(schema.missions).where(eq(schema.missions.id, view.id));
+    if (!row) throw new Error("no mission");
+    expect(missionFilesDir(row)).toBeNull();
+    expect(missionCwd(row)).toBe(SITE);
+    // Asked for in full by the agent too: the server refuses what the computer didn't allow.
+    for (const [repoDir, code] of [
+      ["/home/ana/projetosecreto", "mission.folder_not_allowed"],
+      ["/home/ana/projetos/../secreto", "mission.bad_folder"],
+      [`/home/ana/projetos/${"a".repeat(300)}`, "mission.bad_folder"],
+    ] as const) {
+      const again = createMission(w.deps.missions, f.owner.id, f.org.id, {
+        agentId: f.agent.id,
+        channelId: f.general.id,
+        goal: "Outra",
+        repoDir,
+      });
+      expect(await w.code(again)).toBe(code);
+    }
+  });
+
+  test("the work goes into the folder by a press of who owns it, committed first", async () => {
+    const w = await local();
+    expect(await w.code(landDevBranch(w.deps, ...w.at))).toBe("dev.not_local");
+    await f.db.update(schema.missions).set({ repoDir: SITE }).where(eq(schema.missions.id, w.view.id));
+
+    const got = await landDevBranch(w.deps, ...w.at);
+    expect(got.land).toEqual({ state: "landed", branch: "main", files: [] });
+    expect(w.git.map((r) => r.action)).toContain("commit");
+    expect(w.asked.at(-1)).toMatchObject({ action: "land", project: SITE, branch: w.branch });
+    expect(w.git.filter((r) => r.action === "changes").at(-1)).toMatchObject({ project: SITE });
+    const rows = async () =>
+      (await f.db.select().from(schema.auditLog)).filter((r) => r.action === "dev.landed").length;
+    expect(await rows()).toBe(1);
+
+    // In the way of something of theirs: said, and nothing recorded as done.
+    w.land.state = "conflict";
+    w.land.files = ["frete.ts"];
+    expect((await landDevBranch(w.deps, ...w.at)).land).toMatchObject({ state: "conflict", files: ["frete.ts"] });
+    expect(await rows()).toBe(1);
+
+    // The mission ended and its copy is gone: the branch is still in the project.
+    await f.db
+      .update(schema.missions)
+      .set({ status: "done", worktreeState: "removed" })
+      .where(eq(schema.missions.id, w.view.id));
+    w.land.state = "landed";
+    expect(await landDevBranch(w.deps, ...w.at)).toMatchObject({ state: "removed", land: { state: "landed" } });
+  });
+
+  test("the agent is told whose folder it is", async () => {
+    const w = await local();
+    await f.db.update(schema.missions).set({ repoDir: SITE }).where(eq(schema.missions.id, w.view.id));
+    expect(await missionBrief(f.db, w.view.id)).toContain("the person's own folder");
   });
 });
 

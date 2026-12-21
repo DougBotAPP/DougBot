@@ -8,7 +8,9 @@ import {
   getDevCheckLog,
   getDevDiff,
   getDevPull,
+  landDevBranch,
   listDevIssues,
+  listDevProjects,
   mergeDevPull,
   openDevPull,
   rerunDevCheck,
@@ -64,6 +66,9 @@ const Changes = z
         files: z.array(File),
         more: z.boolean(),
         commits: z.array(z.object({ sha: z.string(), subject: z.string(), author: z.string(), at: z.string() })),
+        project: z.object({ branch: z.string(), landed: z.boolean() }).optional().openapi({
+          description: "The project is a folder of the computer: the branch there now, and whether it has this work.",
+        }),
       })
       .nullable(),
     dir: z
@@ -156,6 +161,33 @@ const Pull = z
   })
   .openapi("DevPull");
 
+const LocalProjects = z
+  .object({
+    state: z
+      .enum(["ready", "no_computer", "not_yours", "offline", "outdated"])
+      .openapi({ description: "Why there is no folder to list; `ready` when they were read." }),
+    computer: z
+      .object({ id: z.string(), name: z.string(), os: z.string(), kind: z.string(), system: z.boolean() })
+      .nullable(),
+    folders: z.array(z.string()).openapi({ description: "Allowed for this agent, on the computer itself." }),
+    projects: z.array(
+      z.object({
+        path: z.string(),
+        name: z.string(),
+        branch: z.string(),
+        repo: z.string().nullable(),
+        loose: z.number().optional().openapi({ description: "With `at`: files no commit has." }),
+      }),
+    ),
+  })
+  .openapi("DevLocalProjects");
+
+const Land = z.object({
+  state: z.enum(["landed", "already", "conflict", "local_changes", "in_progress", "no_branch"]),
+  branch: z.string().openapi({ description: "What the person has checked out in the folder." }),
+  files: z.array(z.string()).openapi({ description: "The ones in conflict, or changed there and not committed." }),
+});
+
 const MissionParams = OrgParams.extend({ missionId: z.uuid() });
 const CheckParams = MissionParams.extend({ checkId: z.string().min(1).max(200) });
 const Path = z.string().min(1).max(1000);
@@ -189,6 +221,41 @@ export function devRoutes(deps: AppDeps) {
   app.use("/organizations/*", requireSession(deps.auth));
   const dev = () => devDeps(deps);
   const base = "/organizations/{orgId}/dev/missions/{missionId}" as const;
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/dev/projects",
+      tags,
+      security,
+      summary: "The projects in the folders of its computer allowed for an agent, or the one a folder is in",
+      request: {
+        params: OrgParams,
+        query: z.object({ agentId: z.uuid(), at: z.string().min(1).max(1024).optional() }),
+      },
+      responses: { 200: json(LocalProjects), ...errors },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      return c.json(await listDevProjects(dev(), c.get("user").id, orgId, c.req.valid("query")), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: `${base}/land`,
+      tags,
+      security,
+      summary: "Brings the mission's work into the person's own folder, or says what is in the way",
+      request: { params: MissionParams },
+      responses: { 200: json(Changes.extend({ land: Land }).openapi("DevLanded")), ...errors },
+    }),
+    async (c) => {
+      const { orgId, missionId } = c.req.valid("param");
+      return c.json(await landDevBranch(dev(), c.get("user").id, orgId, missionId), 200);
+    },
+  );
 
   app.openapi(
     createRoute({

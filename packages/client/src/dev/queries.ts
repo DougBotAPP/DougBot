@@ -83,6 +83,24 @@ export const useDevIssues = (orgId: string, query: { agentId: string; repo: stri
   });
 };
 
+/**
+ * The projects in the folders of its computer allowed for an agent; `at`: the one that folder is in, with what no
+ * commit has. Under the computers' key: a folder allowed there (`machine.updated`) shows at once.
+ */
+export const useDevProjects = (orgId: string, agentId: string | undefined, at?: string) => {
+  const api = useApi();
+  return useQuery({
+    queryKey: [...keys.machines(orgId), "dev-projects", agentId ?? "", at ?? ""],
+    queryFn: () => devOf(api).projects(orgId, { agentId: agentId ?? "", at }),
+    enabled: Boolean(agentId),
+    staleTime: 20_000,
+    retry: false,
+    refetchOnWindowFocus: true,
+    // What can't be read is an option less in the list, never an error over the form.
+    meta: { quiet: true },
+  });
+};
+
 /** The folder moved: its files and its patch, and the mission in the lists. */
 function folderMoved(qc: QueryClient, orgId: string, missionId: string) {
   void qc.invalidateQueries({ queryKey: part(orgId, missionId, DEV_PARTS.changes) });
@@ -117,6 +135,14 @@ export function useDevActions(orgId: string, missionId: string) {
     commit: useMutation({
       meta,
       mutationFn: (input: { message?: string; push?: boolean }) => devOf(api).commit(orgId, missionId, input),
+      onSettled: () => {
+        folder();
+        branch();
+      },
+    }),
+    land: useMutation({
+      meta,
+      mutationFn: () => devOf(api).land(orgId, missionId),
       onSettled: () => {
         folder();
         branch();

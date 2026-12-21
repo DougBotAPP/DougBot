@@ -449,6 +449,14 @@ export async function missionGit(
   req: MissionGitRequest,
 ): Promise<MachineReplies["mission.git"]> {
   if (req.action === "projects") return { projects: await localProjects(ctx.grants ?? [], req.at) };
+  if (req.action === "land") {
+    // A mission that ended has no folder any more: its branch stays in the person's project.
+    const dir = await missionFolder(ctx.folder, req.path).catch((e) => {
+      if (e instanceof RunnerError && e.code === "not_found") return null;
+      throw e;
+    });
+    return { land: await landBranch(ctx.folder, ctx.grants, dir, req) };
+  }
   const dir = await missionFolder(ctx.folder, req.path);
   switch (req.action) {
     case "changes":
@@ -469,8 +477,6 @@ export async function missionGit(
     case "commit":
       await commit(dir, req);
       return {};
-    case "land":
-      return { land: await landBranch(ctx.folder, ctx.grants, dir, req) };
     case "push":
     case "pull":
       await network(ctx, dir, req);

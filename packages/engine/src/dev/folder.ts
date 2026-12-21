@@ -14,7 +14,7 @@ import { agentCommitEmail } from "../git/credential";
 import { type MachineGitDeps, machineGitSetup } from "../git/machine";
 import { agentCoAuthorLine, coAuthorOf, creditedMessage } from "../git/signature";
 import { MachineRequestError } from "../machine-hub";
-import { mainTurnRunning, writeItemLive } from "../mission-worktree";
+import { localProject, mainTurnRunning, writeItemLive } from "../mission-worktree";
 import {
   agentAnswers,
   type MissionDeps,
@@ -112,7 +112,12 @@ export async function devBusy(deps: DevDeps, mission: MissionRow) {
   return item || turn;
 }
 
-type GitAction = MissionGitRequest extends infer R ? (R extends unknown ? Omit<R, "path"> : never) : never;
+export type GitAction =
+  Exclude<MissionGitRequest, { action: "projects" }> extends infer R
+    ? R extends unknown
+      ? Omit<R, "path">
+      : never
+    : never;
 
 const STATE_ERRORS: Record<Exclude<DevFolderState, "ready" | "unreadable">, string> = {
   not_started: "The mission hasn't started",
@@ -132,9 +137,12 @@ async function scopeOf(deps: DevDeps, mission: MissionRow) {
 }
 
 /** One `mission.git` on the mission's computer; the runner's refusals as the errors the apps explain. */
-async function missionGitCall(deps: DevDeps, mission: MissionRow, request: GitAction, timeoutMs = 60_000) {
+export async function missionGitCall(deps: DevDeps, mission: MissionRow, request: GitAction, timeoutMs = 60_000) {
   const state = await folderState(deps, mission);
-  if (state !== "ready") throw new ConflictError(STATE_ERRORS[state as keyof typeof STATE_ERRORS], `dev.${state}`);
+  // Its branch is in the person's project: brought in after the copy is gone too.
+  const ended = state === "removed" && request.action === "land";
+  if (state !== "ready" && !ended)
+    throw new ConflictError(STATE_ERRORS[state as keyof typeof STATE_ERRORS], `dev.${state}`);
   const { scope } = await scopeOf(deps, mission);
   const hub = deps.missions.hub as NonNullable<MissionDeps["hub"]>;
   try {
@@ -170,7 +178,11 @@ export async function readChanges(deps: DevDeps, mission: MissionRow): Promise<D
   const dir = mission.worktreePath;
   try {
     const changes = parseMissionGitChanges(
-      await missionGitCall(deps, mission, { action: "changes", ...baseOf(mission) }),
+      await missionGitCall(deps, mission, {
+        action: "changes",
+        ...baseOf(mission),
+        ...(localProject(mission) ? { project: mission.repoDir } : {}),
+      }),
     );
     if (!changes) return { state: "unreadable", why: null, changes: null, dir, busy };
     await keepRepo(deps, mission, changes.repo);
@@ -206,7 +218,7 @@ export async function getDevDiff(
   };
 }
 
-async function writable(deps: DevDeps, userId: string, orgId: string, missionId: string) {
+export async function writable(deps: DevDeps, userId: string, orgId: string, missionId: string) {
   const { mission } = await devActor(deps, userId, orgId, missionId);
   requireOpen(mission);
   if (await devBusy(deps, mission)) {
@@ -215,7 +227,7 @@ async function writable(deps: DevDeps, userId: string, orgId: string, missionId:
   return mission;
 }
 
-const changed = (deps: DevDeps, mission: MissionRow) => publishMissionEvent(deps.missions, mission, "code");
+export const codeChanged = (deps: DevDeps, mission: MissionRow) => publishMissionEvent(deps.missions, mission, "code");
 
 /** `POST …/dev/missions/{id}/edit`: one value on one line, only while the line still holds it. */
 export async function editDevValue(
@@ -229,7 +241,7 @@ export async function editDevValue(
   await missionGitCall(deps, mission, { action: "edit", ...edit });
   await auditDev(deps.missions.db, mission, userId, "dev.edited", { file: edit.file, line: edit.line });
   await recordMissionEvent(deps.missions.db, mission, "dev_edited", { by: userId, file: edit.file, line: edit.line });
-  await changed(deps, mission);
+  await codeChanged(deps, mission);
 }
 
 /** `POST …/dev/missions/{id}/discard`: files back to the last commit. */
@@ -246,7 +258,7 @@ export async function discardDevFiles(
     files: files.slice(0, 20),
     count: files.length,
   });
-  await changed(deps, mission);
+  await codeChanged(deps, mission);
 }
 
 const machineGit = (deps: DevDeps): MachineGitDeps => ({
@@ -274,7 +286,7 @@ async function commitAuthor(deps: DevDeps, mission: MissionRow) {
   );
 }
 
-async function commitWith(deps: DevDeps, mission: MissionRow, userId: string, message: string) {
+export async function commitWith(deps: DevDeps, mission: MissionRow, userId: string, message: string) {
   const { agent } = await scopeOf(deps, mission);
   // The person pressed it: credited when they linked GitHub to their sign-in, as on the agent's own commits.
   const credits = await Promise.all([
@@ -338,11 +350,11 @@ export async function commitDevChanges(
       await syncBranch(deps, mission, "push", changes.repo);
     } catch (error) {
       // The commit is made whatever the push met: the screens show it, and the push is tried again.
-      await changed(deps, mission);
+      await codeChanged(deps, mission);
       throw error;
     }
     await auditDev(deps.missions.db, mission, userId, "dev.pushed", { branch: changes.branch, repo: changes.repo });
   }
-  await changed(deps, mission);
+  await codeChanged(deps, mission);
   return { ...(await readChanges(deps, mission)), pushed: input.push === true };
 }

@@ -2,7 +2,7 @@ import type { Mission } from "../api/types";
 import { type PatchLine, parsePatch } from "../lib/artifacts";
 import { type CodeToken, codeHighlighter } from "../lib/code";
 import { isOpenMission, waitingParts } from "../lib/missions";
-import type { DevChanges, DevCheck, DevPull, DevReview } from "./types";
+import type { DevChanges, DevCheck, DevLocalProject, DevPull, DevReview } from "./types";
 
 /**
  * The DEV area's rules, with no screen in them (docs/adr/doug-0217-dev-area.md): how missions sit under their
@@ -18,7 +18,15 @@ export interface DevProject {
   missions: Mission[];
 }
 
-const lastPart = (path: string) => path.replace(/\/+$/, "").split("/").at(-1) ?? "";
+const lastPart = (path: string) =>
+  path
+    .replace(/[\\/]+$/, "")
+    .split(/[\\/]/)
+    .at(-1) ?? "";
+
+/** A folder of the computer itself, written in full, and not one in the agent's (docs/adr/doug-0218-local-folder-and-cli.md). */
+export const isLocalFolder = (dir: string | null | undefined): dir is string =>
+  Boolean(dir && /^(\/|[A-Za-z]:[\\/])/.test(dir));
 
 /** `owner/name` when GitHub said it, else the project's folder. One folder on two computers is one project. */
 export function projectOf(m: Pick<Mission, "repo" | "repoDir">): { id: string; name: string | null } {
@@ -46,11 +54,23 @@ export interface DevPick {
   agentId: string;
   /** Each agent's own folder of it, good only on the computer it was seen on. */
   folders: { agentId: string; machineId: string | null; folder: string }[];
+  /** The person's own folder it is in, in full: the same for whoever leads. */
+  local?: string;
 }
+
+const localId = (path: string) => `folder:${path.toLowerCase()}`;
 
 export function devPicks(missions: readonly Mission[]): DevPick[] {
   const byId = new Map<string, DevPick>();
   for (const m of missions) {
+    // The same project from GitHub and in the person's folder are two places to work in.
+    if (isLocalFolder(m.repoDir)) {
+      const id = localId(m.repoDir);
+      if (!byId.has(id)) {
+        byId.set(id, { id, name: lastPart(m.repoDir), agentId: m.agentId, folders: [], local: m.repoDir });
+      }
+      continue;
+    }
     const { id, name } = projectOf(m);
     if (!name) continue;
     const pick = byId.get(id) ?? { id, name: m.repo ?? name, agentId: m.agentId, folders: [] };
@@ -82,6 +102,18 @@ export function devRepoPicks(
     .map((r) => ({ id: r.fullName.toLowerCase(), name: r.fullName, agentId: "", folders: [] }));
 }
 
+/** The projects in the computer's allowed folders that no request has touched yet. */
+export function devFolderPicks(picks: readonly DevPick[], projects: readonly DevLocalProject[]): DevPick[] {
+  const known = new Set(picks.map((p) => p.id));
+  return projects.flatMap((p) => {
+    const id = localId(p.path);
+    return known.has(id) ? [] : [{ id, name: p.name, agentId: "", folders: [], local: p.path }];
+  });
+}
+
+/** "A folder of the computer": how to allow one, where the project's folder would be. */
+export const ANOTHER_FOLDER = "folder";
+
 /** How many colleagues a request takes besides who leads (mirror of the engine's `DEV_TEAM_MAX`). */
 export const DEV_TEAM_MAX = 5;
 
@@ -97,6 +129,7 @@ export function devPlaceOf(
   lead: { id: string; machineId: string | null | undefined },
 ): { repo: string } | { folder: string } | { named: string } | null {
   if (!project) return null;
+  if (project.local) return { folder: project.local };
   const folder = project.folders.find((f) => f.agentId === lead.id && f.machineId === lead.machineId)?.folder;
   const repo = /^[^/\s]+\/[^/\s]+$/.test(project.name) ? project.name : null;
   if (repo && (!folder || folder.toLowerCase() === `repos/${repo.toLowerCase()}`)) return { repo };
@@ -239,6 +272,23 @@ export function devStep(folder: DevChanges | null | undefined, gh: DevPull | nul
   if (pull.draft) return { kind: "draft" };
   if (pull.merge === "behind") return { kind: "behind" };
   return { kind: pull.merge === "blocked" ? "blocked" : "merge" };
+}
+
+/**
+ * A project in the person's own folder: whether the work can go into it now (`branch`: what they have checked out
+ * there), or is there already. Null: not one, nothing to bring, or the agent is still writing.
+ */
+export function devLanding(
+  m: Pick<Mission, "repoDir" | "branch" | "status">,
+  folder: DevChanges | null | undefined,
+): { kind: "land" | "landed"; branch: string } | null {
+  if (!isLocalFolder(m.repoDir) || !folder || folder.busy) return null;
+  // The mission ended and its copy is gone: its branch is still in the project.
+  if (folder.state === "removed") return m.branch && m.status === "done" ? { kind: "land", branch: "" } : null;
+  const c = folder.changes;
+  if (!c?.project || (c.files.length === 0 && c.commits.length === 0)) return null;
+  const { branch, landed } = c.project;
+  return { kind: landed && !c.files.some((f) => f.loose) ? "landed" : "land", branch };
 }
 
 const CHECK_ORDER: readonly DevCheck["status"][] = ["failed", "running", "queued", "canceled", "passed", "skipped"];

@@ -14,7 +14,7 @@ import type {
 } from "../conversation/types";
 import { createCrmApi } from "../crm/api";
 import { createDashboardsApi } from "../dashboards/api";
-import type { DevChanges, DevCheck, DevDiff, DevIssue, DevPull } from "../dev/types";
+import type { DevChanges, DevCheck, DevDiff, DevIssue, DevLand, DevLocalProjects, DevPull } from "../dev/types";
 import { createKanbanApi } from "../kanban/api";
 import type { SignatureRequest } from "../lib/action-cards";
 import type {
@@ -2697,6 +2697,10 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         discard: (orgId, missionId, files) => request<void>(`${one(orgId, missionId)}/discard`, { json: { files } }),
         commit: (orgId, missionId, input) =>
           request<DevChanges & { pushed: boolean }>(`${one(orgId, missionId)}/commit`, { json: input }),
+        projects: (orgId, { agentId, at }) =>
+          request<DevLocalProjects>(`${org(orgId)}/dev/projects`, { query: { agentId, at } }),
+        land: (orgId, missionId) =>
+          request<DevChanges & { land: DevLand }>(`${one(orgId, missionId)}/land`, { json: {} }),
         pull: (orgId, missionId) => request<DevPull>(`${one(orgId, missionId)}/pull`),
         openPull: (orgId, missionId, input) => request<DevPull>(`${one(orgId, missionId)}/pull`, { json: input }),
         merge: (orgId, missionId, input) => request<DevPull>(`${one(orgId, missionId)}/pull/merge`, { json: input }),

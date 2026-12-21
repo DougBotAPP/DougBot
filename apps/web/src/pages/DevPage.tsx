@@ -1,5 +1,5 @@
 import { type Mission, newClientId, useDevChanges, useDevPull, useMissionParticipants } from "@dougbot/client";
-import { type DevWord, devWord } from "@dougbot/client/dev";
+import { type DevWord, devWord, projectOf } from "@dougbot/client/dev";
 import { ErrorBoundary } from "@dougbot/client/lib/error-boundary";
 import { errorText } from "@dougbot/client/lib/errors";
 import { shownName } from "@dougbot/client/lib/shown-name";
@@ -187,7 +187,7 @@ function DevWork({ mission: m, fit }: { mission: Mission; fit: Fit }) {
   const files = folder.data?.changes?.files.length ?? 0;
   const branch = folder.data?.changes?.branch ?? m.branch;
   const commits = folder.data?.changes?.commits.length ?? 0;
-  const project = m.repo?.split("/").at(-1) ?? m.repoDir?.split("/").filter(Boolean).at(-1);
+  const project = projectOf(m).name;
 
   /** What a person says from the code, as a message of theirs in the mission's conversation. */
   const tell = useCallback(

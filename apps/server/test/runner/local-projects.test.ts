@@ -130,6 +130,21 @@ test.skipIf(!can)("the work goes into the person's branch, their own changes kep
   expect(await land()).toEqual({ state: "already", branch: "main", files: [] });
 });
 
+test.skipIf(!can)("a mission that ended left its branch: it still comes in", async () => {
+  const { start, site, copy, call, folder, grants } = await computer();
+  await start(site);
+  write(copy, "novo.ts", "export {};\n");
+  run(copy, "add", ".");
+  run(copy, "commit", "-qm", "Novo");
+  await missionWorktree(folder, { action: "remove", repo: site, path: WT, branch: BRANCH }, grants);
+  expect(existsSync(copy)).toBe(false);
+  const land = (branch: string) => call({ action: "land", project: site, branch });
+  expect(await errorCode(() => land("main"))).toBe("not_found");
+  expect(await errorCode(() => land("agentes/000000cc/outra"))).toBe("not_found");
+  expect(parseMissionLand(await land(BRANCH))).toMatchObject({ state: "landed" });
+  expect(existsSync(path.join(site, "novo.ts"))).toBe(true);
+});
+
 test.skipIf(!can)("what would write over the person's work is left to them", async () => {
   const { start, site, copy, call } = await computer();
   await start(site);

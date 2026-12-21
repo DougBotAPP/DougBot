@@ -122,22 +122,28 @@ const IN_PROGRESS = ["MERGE_HEAD", "CHERRY_PICK_HEAD", "REVERT_HEAD", "rebase-me
 export async function landBranch(
   folder: string,
   grants: string[] | undefined,
-  dir: string,
+  dir: string | null,
   req: { project: string; branch: string },
 ): Promise<MissionLand> {
   const root = await repoRoot(folder, req.project, grants);
-  if ((await commonDir(root)) !== (await commonDir(dir))) {
-    throw new RunnerError("bad_request", "The mission's folder is not a copy of this project");
+  if (dir) {
+    if ((await commonDir(root)) !== (await commonDir(dir))) {
+      throw new RunnerError("bad_request", "The mission's folder is not a copy of this project");
+    }
+    const on = await line(dir, ["symbolic-ref", "--short", "-q", "HEAD"]);
+    if (!on || on !== req.branch) throw new RunnerError("stale", `The mission's folder is on ${on || "no branch"}`);
   }
-  const on = await line(dir, ["symbolic-ref", "--short", "-q", "HEAD"]);
-  if (!on || on !== req.branch) throw new RunnerError("stale", `The mission's folder is on ${on || "no branch"}`);
+  // Only a mission's own branch, whoever asks.
+  const ref = `refs/heads/${req.branch}`;
+  if (!/^agentes\/[0-9a-z]+\/\S+$/.test(req.branch) || !(await line(root, ["rev-parse", "--verify", "-q", ref]))) {
+    throw new RunnerError("not_found", `The branch ${req.branch} isn't in this project`);
+  }
   const branch = await line(root, ["symbolic-ref", "--short", "-q", "HEAD"]);
   if (!branch) return { state: "no_branch", branch: "", files: [] };
   const gitDir = path.resolve(root, (await line(root, ["rev-parse", "--git-dir"])) || ".git");
   if (IN_PROGRESS.some((name) => existsSync(path.join(gitDir, name)))) {
     return { state: "in_progress", branch, files: [] };
   }
-  const ref = `refs/heads/${on}`;
   if ((await quiet(root, ["merge-base", "--is-ancestor", ref, "HEAD"])).code === 0) {
     return { state: "already", branch, files: [] };
   }

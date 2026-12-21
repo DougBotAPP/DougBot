@@ -1,4 +1,4 @@
-import type { Agent, DevApi, DevChanges, DevIssue, DevPull, Mission } from "@dougbot/client";
+import type { Agent, DevApi, DevChanges, DevIssue, DevLand, DevLocalProjects, DevPull, Mission } from "@dougbot/client";
 import { ADA_ID, createFakeApi, ENG_ID, ORG_ID, seedState, withChatPrefs } from "./fake-api";
 
 /** The DEV area's scene (docs/adr/doug-0217-dev-area.md): a shop with a mission in every state, its code and its PR. */
@@ -62,6 +62,26 @@ export function devChanges(over: Partial<DevChanges> = {}): DevChanges {
     },
     ...over,
   };
+}
+
+/** Projects in the folders Ana allowed on her Mac (docs/adr/doug-0218-local-folder-and-cli.md). */
+export const devLocal = (over: Partial<DevLocalProjects> = {}): DevLocalProjects => ({
+  state: "ready",
+  computer: { id: "mac", name: "Mac mini", os: "darwin", kind: "connected", system: false },
+  folders: ["/Users/ana/projetos"],
+  projects: [
+    { path: "/Users/ana/projetos/blog", name: "blog", branch: "main", repo: null, loose: 0 },
+    { path: "/Users/ana/projetos/clientes/site", name: "site", branch: "main", repo: "acme/site", loose: 3 },
+    { path: "/Users/ana/projetos/pessoal/site", name: "site", branch: "novo", repo: null, loose: 0 },
+  ],
+  ...over,
+});
+
+/** The mission's copy of a project in the person's folder, with nothing of GitHub's. */
+export function devFolderChanges(landed = false): DevChanges {
+  const base = devChanges();
+  const changes = base.changes as NonNullable<DevChanges["changes"]>;
+  return { ...base, changes: { ...changes, repo: null, project: { branch: "main", landed } } };
 }
 
 /** The same folder with a change no commit has yet. */
@@ -166,6 +186,11 @@ export interface DevScene {
   /** Every call the screen made, for a test to read. */
   calls: { name: keyof DevApi; input: unknown }[];
   issues: DevIssue[];
+  /** Where the mission on screen has its project: the agent's folder unless said. */
+  repoDir?: string;
+  /** The folders of the lead's computer. */
+  local: DevLocalProjects;
+  land: DevLand;
 }
 
 export async function devScene(over: Partial<DevScene> = {}) {
@@ -188,6 +213,8 @@ export async function devScene(over: Partial<DevScene> = {}) {
     patch: DEV_PATCH,
     calls: [],
     issues: ISSUES,
+    local: { state: "not_yours", computer: null, folders: [], projects: [] },
+    land: { state: "landed", branch: "main", files: [] },
     ...over,
   };
   const machine: Mission["machine"] = {
@@ -225,6 +252,7 @@ export async function devScene(over: Partial<DevScene> = {}) {
   const free = await made(JUNIN, "Campanha de frete", {
     branch: "doug/frete-gratis",
     pull: pullOf(81, "passed"),
+    ...(over.repoDir ? { repoDir: over.repoDir, repo: null, pull: null } : {}),
   });
   const list = await made(NILO, "Lista de pedidos", {
     branch: "doug/filtro-ao-voltar",
@@ -291,6 +319,16 @@ export async function devScene(over: Partial<DevScene> = {}) {
   api.missions.get = async (_org, id) => [...active, ...ended].find((m) => m.id === id) ?? free;
   const note = (name: keyof DevApi, input: unknown) => void scene.calls.push({ name, input });
   api.dev = {
+    projects: async (_o, { at }) => ({
+      ...scene.local,
+      projects: scene.local.projects.filter((p) => !at || p.path === at),
+    }),
+    land: async (_o, id) => {
+      note("land", id);
+      const { changes } = scene.changes;
+      if (scene.land.state === "landed" && changes?.project) changes.project.landed = true;
+      return { ...structuredClone(scene.changes), land: scene.land };
+    },
     changes: async () => structuredClone(scene.changes),
     diff: async () => ({ patch: scene.patch, truncated: false }),
     edit: async (_o, _m, edit) => {

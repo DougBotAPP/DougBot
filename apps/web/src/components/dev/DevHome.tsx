@@ -1,5 +1,13 @@
-import { ApiError, useCreateMission, useGitHubRepos, useSettings } from "@dougbot/client";
-import { devPicks, devPlaceOf, devRepoPicks, OTHER_PROJECT } from "@dougbot/client/dev";
+import { ApiError, useCreateMission, useDevProjects, useGitHubRepos, useSettings } from "@dougbot/client";
+import {
+  ANOTHER_FOLDER,
+  type DevPick,
+  devFolderPicks,
+  devPicks,
+  devPlaceOf,
+  devRepoPicks,
+  OTHER_PROJECT,
+} from "@dougbot/client/dev";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatBytes } from "@dougbot/client/lib/files";
 import { Alert, Button, Composer, ComposerFile, Icon, overLimit, Select } from "@dougbot/ui";
@@ -7,6 +15,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { GitHubMark } from "@/components/GitHubMark";
 import { MissionAiPicker } from "@/components/missions/MissionAiPicker";
 import { CommandApprovalSelect } from "@/components/missions/MissionBits";
 import { MissionHome, NoMissionLead, useMissionLead } from "@/components/missions/MissionLead";
@@ -16,6 +25,7 @@ import { pickFiles, useDropAnywhere } from "@/hooks/usePickedFiles";
 import { canRecordScreen, clock, useScreenRecorder } from "@/hooks/useScreenRecorder";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { useToast } from "@/lib/toast";
+import { DevFolder } from "./DevFolder";
 import { DevLinks } from "./DevLinks";
 import { DevTeam } from "./DevTeam";
 import { clearDevDraft, devDraft, useDevDraft } from "./draft";
@@ -54,9 +64,16 @@ export function DevHome({ place, focus }: { place: DevPlace; focus: boolean }) {
     [picks, github.data],
   );
   const projectId = draft.projectId ?? picks[0]?.id;
-  const project = [...picks, ...repos].find((p) => p.id === projectId);
-  const lead = useMissionLead({ open: true, agentId: draft.agentId ?? project?.agentId ?? "" });
+  const known = [...picks, ...repos].find((p) => p.id === projectId);
+  const lead = useMissionLead({ open: true, agentId: draft.agentId ?? known?.agentId ?? "" });
   const { agent, machine } = lead;
+  // The folders of this lead's computer: only who connected it (or an admin) is told of them.
+  const here = useDevProjects(org.id, agent?.id).data;
+  const folders = useMemo(() => devFolderPicks(picks, here?.projects ?? []), [picks, here]);
+  const project = known ?? folders.find((p) => p.id === projectId);
+  const local = here?.computer && here.computer.kind !== "managed" ? here : null;
+  /** A folder is asked for and there is none yet, or this lead's computer doesn't have the one that was chosen. */
+  const noFolder = !project && (projectId === ANOTHER_FOLDER || projectId?.startsWith("folder:") === true);
   const team = draft.team.filter((m) => m.agentId !== agent?.id);
   // Who programs: picked among this lead's AIs, so another lead starts from its own.
   const ai = draft.ai && draft.ai.agentId === agent?.id ? draft.ai.input : null;
@@ -102,7 +119,7 @@ export function DevHome({ place, focus }: { place: DevPlace; focus: boolean }) {
 
   const submit = async (giveAccess = false) => {
     const goal = draft.goal.trim();
-    if (!agent || !goal || tooLong || busy || screen.recording) return;
+    if (!agent || !goal || tooLong || busy || noFolder || screen.recording) return;
     setError(null);
     const on = devPlaceOf(project, { id: agent.id, machineId: agent.machine?.id });
     try {
@@ -150,6 +167,8 @@ export function DevHome({ place, focus }: { place: DevPlace; focus: boolean }) {
         {t("devArea.allowStart")}
       </Button>
     </div>
+  ) : noFolder && draft.goal.trim() ? (
+    <p className="dev-home__note">{t("devArea.local.pick")}</p>
   ) : undefined;
   const status = sending
     ? sending.total > 1
@@ -196,7 +215,7 @@ export function DevHome({ place, focus }: { place: DevPlace; focus: boolean }) {
                   ))
                 : undefined
             }
-            sendBlocked={busy || tooLong || screen.recording || !agent}
+            sendBlocked={busy || tooLong || noFolder || screen.recording || !agent}
             disabled={busy}
             notice={notice}
             dictation={dictation}
@@ -236,26 +255,34 @@ export function DevHome({ place, focus }: { place: DevPlace; focus: boolean }) {
         ) : (
           <>
             <fieldset className="dev-home__grid" disabled={busy}>
-              {picks.length + repos.length > 0 && (
+              {(picks.length + repos.length > 0 || local) && (
                 <Pick label={t("devArea.project")}>
                   {(label) => (
                     <Select
                       aria-label={label}
-                      value={projectId}
+                      value={noFolder ? ANOTHER_FOLDER : projectId}
                       placeholder={t("devArea.pickProject")}
                       onValueChange={(id) => {
                         const who = picks.find((p) => p.id === id)?.agentId;
                         change({ projectId: id, ...(who ? { agentId: who } : {}) });
                       }}
                       options={[
-                        ...picks.map((p) => ({ value: p.id, label: p.name })),
+                        ...picks.map((p) => ({ value: p.id, label: nameIn(picks, p), leading: <PickMark pick={p} /> })),
+                        ...folders.map((p) => ({
+                          value: p.id,
+                          label: nameIn(folders, p),
+                          leading: <PickMark pick={p} />,
+                          group: t("devArea.local.group", { computer: local?.computer?.name ?? "" }),
+                        })),
                         ...repos.map((p) => ({
                           value: p.id,
                           label: p.name,
-                          // Told apart only from projects already worked on.
-                          ...(picks.length > 0 ? { group: "GitHub" } : {}),
+                          leading: <PickMark pick={p} />,
+                          // Told apart only from projects already worked on, or in a folder.
+                          ...(picks.length + folders.length > 0 ? { group: "GitHub" } : {}),
                         })),
-                        { value: OTHER_PROJECT, label: t("devArea.otherProject") },
+                        ...(local ? [{ value: ANOTHER_FOLDER, label: t("devArea.local.another"), action: true }] : []),
+                        { value: OTHER_PROJECT, label: t("devArea.otherProject"), action: true },
                       ]}
                     />
                   )}
@@ -295,6 +322,9 @@ export function DevHome({ place, focus }: { place: DevPlace; focus: boolean }) {
                 <span>{t("missions.new.offline", { name: machine.name })}</span>
               </p>
             )}
+            {local && agent && (noFolder || project?.local) && (
+              <DevFolder agent={agent} listing={local} path={project?.local} />
+            )}
             <DevTeam leadId={agent?.id} team={team} onChange={(next) => change({ team: next })} />
           </>
         )}
@@ -323,6 +353,17 @@ export function DevHome({ place, focus }: { place: DevPlace; focus: boolean }) {
       )}
     </div>
   );
+}
+
+/** Where a project is: the person's own folder, GitHub, or a folder of the agent's. */
+function PickMark({ pick }: { pick: DevPick }) {
+  return pick.name.includes("/") ? <GitHubMark size={16} /> : <Icon name={pick.local ? "folder" : "code"} size={16} />;
+}
+
+/** Two folders of one name are told apart by the folder they are in. */
+function nameIn(picks: readonly DevPick[], p: DevPick): string {
+  if (!p.local || !picks.some((o) => o.id !== p.id && o.name === p.name)) return p.name;
+  return p.local.split(/[\\/]/).filter(Boolean).slice(-2).join(" / ");
 }
 
 function Pick({ label, children }: { label: string; children: (label: string) => ReactNode }) {

@@ -7,6 +7,7 @@ import { caches, cachesEnabled } from "./cache";
 import { ConflictError } from "./errors";
 import { publishUserEvent } from "./events";
 import { cutTextEnd } from "./format";
+import { isAbsoluteMachinePath } from "./machine-access";
 import { MachineRequestError } from "./machine-hub";
 import {
   claimQueuedTask,
@@ -101,6 +102,12 @@ export const missionBranchName = (mission: Pick<MissionRow, "id" | "title">) =>
 export const missionCwd = (mission: Pick<MissionRow, "repoDir" | "worktreePath" | "worktreeState">) =>
   mission.worktreeState === "ready" && mission.worktreePath !== null ? mission.worktreePath : mission.repoDir;
 
+/**
+ * The mission's project is a folder of the computer allowed for the agent, written in full, and not one in the
+ * agent's own folder (docs/adr/doug-0218-local-folder-and-cli.md): nothing of ours is ever written there.
+ */
+export const localProject = (mission: Pick<MissionRow, "repoDir">) => isAbsoluteMachinePath(mission.repoDir);
+
 /** Work waits while the mission's folder is being prepared or failed to be (an active mission only). */
 export const worktreeBlocksWork = (mission: Pick<MissionRow, "status" | "worktreeState">) =>
   (mission.status === "active" || mission.status === "awaiting_close") &&
@@ -110,7 +117,7 @@ export const worktreeBlocksWork = (mission: Pick<MissionRow, "status" | "worktre
 export const missionFilesDir = (mission: Pick<MissionRow, "repoDir" | "worktreePath" | "worktreeState">) =>
   mission.worktreeState === "ready"
     ? (mission.worktreePath ?? mission.repoDir)
-    : mission.worktreeState === "none"
+    : mission.worktreeState === "none" && !localProject(mission)
       ? mission.repoDir
       : null;
 
@@ -223,6 +230,15 @@ export async function ensureMissionWorktree(
   } catch (error) {
     const message = error instanceof Error ? error.message : String(error);
     const code = error instanceof MachineRequestError ? error.code : null;
+    // A person's folder is only worked on in a copy: with no git there is none, and no way to bring the work back.
+    if (code === "not_git" && localProject(mission)) {
+      return failWorktree(
+        deps,
+        mission,
+        "ensure",
+        `${mission.repoDir} has no git: run git init and commit there first`,
+      );
+    }
     if (code === "not_git") {
       // No git: no copy, no commits; items still take turns writing in repo_dir.
       const row = await setWorktree(deps, mission, {
