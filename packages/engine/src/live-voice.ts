@@ -1,5 +1,5 @@
 import { channelTopic, type KeyWrapper, MAX_NOTIFY_BYTES, type PubSub, type ZimMedia } from "@dougbot/adapters";
-import { MAC_DESKTOP, requestedMacDestination } from "@dougbot/adapters/requested-site";
+import { localFavorite, MAC_DESKTOP, requestedMacDestination } from "@dougbot/adapters/requested-site";
 import { and, asc, type Database, desc, eq, gte, inArray, isNull, lt, or, schema, sql } from "@dougbot/db";
 import { isLiveKind, type LiveKind } from "@dougbot/live";
 import {
@@ -3621,6 +3621,14 @@ export function agentCall(
       spokenTrigger = undefined;
       return focus;
     },
+    // A provider can omit the speech item id. Only a built-in favorite can
+    // be offered to the native confirmation dialog, never a tool or a click.
+    reviewUnlinkedSite(text: string) {
+      if (!macControlEnabled || focus || screen || macControlTurn !== speechTurn) return;
+      const review = spokenDestinationForReview(text);
+      const url = review && requestedMacDestination(review);
+      if (url && localFavorite(url)) anticipate(text);
+    },
     acceptsLocalMac() {
       return !!house?.pointer && macControlEnabled && !focus && !screen;
     },
@@ -4397,6 +4405,10 @@ export function openHouseRelay(
         }
         if (!desktopListening && !previousLocalTurn) call?.event(event);
         if (event.type === "session.closed") finish(event.reason ?? "closed");
+      },
+      reviewUnlinkedSite(transcript) {
+        if (pointer && clocked && privateControl && !ended && !delayed && !desktopListening && !previousLocalTurn)
+          call?.reviewUnlinkedSite(transcript);
       },
       finalInput(transcript) {
         if (!ended && !delayed && !desktopListening && !previousLocalTurn)
