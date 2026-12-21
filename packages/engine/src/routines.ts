@@ -2821,7 +2821,15 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
   if (await checkGuardrailPause(db, run.orgId, { agentId: routine.agentId, personWaiting })) {
     return skip("guardrail_paused");
   }
-  const cap = await checkUsageCap(db, run.orgId, { agentId: routine.agentId, personWaiting });
+  // A plain reminder only posts the agent's message, with no model call: a spent usage cap never holds it, or the
+  // person misses what they asked to be told for a reason that has nothing to do with it.
+  const plainReminder = (() => {
+    const t = targetOf(routine);
+    return t.type === "conversation" && t.reminder === true;
+  })();
+  const cap = plainReminder
+    ? { blocked: null }
+    : await checkUsageCap(db, run.orgId, { agentId: routine.agentId, personWaiting });
   if (cap.blocked) {
     const skipped = await skipRoutineRun(db, run.id, "usage_cap");
     if (routine.triggerType === "once") {
