@@ -780,15 +780,15 @@ test.skipIf(!posix)(
       await tasks.start(AGENT, { taskId: id(n), executor, prompt: "Build it", account: FOLDER_ACCOUNT, model });
       await waitFor(() => Boolean(done(id(n))), 8000);
       expect(done(id(n))).toMatchObject({ exitCode: 0 });
-      return (executor === "claude" ? cli.claudeRuns() : cli.codexRuns()).at(-1)?.args;
+      return String((executor === "claude" ? cli.claudeRuns() : cli.codexRuns()).at(-1)?.args).replaceAll(",", " ");
     };
     const [opus, luna, odd] = [
       await run(70, "claude", "claude-opus-5-5"),
       await run(71, "codex", "gpt-6-luna"),
       await run(72, "claude", "--dangerously; x"),
     ];
-    expect(opus?.join(" ")).toContain("--model claude-opus-5-5");
-    expect(luna?.join(" ")).toContain("-m gpt-6-luna");
+    expect(opus).toContain("--model claude-opus-5-5");
+    expect(luna).toContain("-m gpt-6-luna");
     expect(odd).not.toContain("--model");
   },
   30_000,
