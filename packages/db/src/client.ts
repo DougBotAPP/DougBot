@@ -3449,6 +3449,8 @@ export const EXTRA_COLUMNS = [
   `CREATE INDEX IF NOT EXISTS "doug_councils_history" ON "doug_councils" ("user_id", "created_at")`,
   `CREATE UNIQUE INDEX IF NOT EXISTS "doug_councils_active" ON "doug_councils" ("user_id") WHERE "status" IN ('queued','running')`,
   // The DEV area: a mission's GitHub repository and pull request, for its lists (docs/adr/doug-0217-dev-area.md).
+  // When a person cleared a stalled task from the list above the board (`clearStalled` in the engine's issues).
+  `ALTER TABLE "issues" ADD COLUMN IF NOT EXISTS "stall_cleared_at" timestamp with time zone`,
   `ALTER TABLE "missions" ADD COLUMN IF NOT EXISTS "dev_repo" text`,
   `ALTER TABLE "missions" ADD COLUMN IF NOT EXISTS "dev_pull" jsonb`,
   `ALTER TABLE "missions" ADD COLUMN IF NOT EXISTS "team" jsonb NOT NULL DEFAULT '[]'::jsonb`,

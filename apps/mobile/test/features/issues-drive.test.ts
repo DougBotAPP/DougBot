@@ -99,6 +99,9 @@ describe("issue state", () => {
     expect(issueState(issue({ number: 3, status: "in_progress", work: work("waiting_input") }))).toBe("waiting");
     expect(issueState(issue({ number: 4, status: "in_progress", work: work("waiting_approval") }))).toBe("waiting");
     expect(issueState(issue({ number: 5, status: "in_progress", work: work("stalled") }))).toBe("stalled");
+    // Cleared by a person ("Limpar"): in progress and nothing more.
+    const cleared = issue({ number: 5, status: "in_progress", work: { ...work("stalled"), cleared: true } });
+    expect(issueState(cleared)).toBe("progress");
     expect(issueState(issue({ number: 6, status: "in_review" }))).toBe("review");
     // A run alive on an issue in review still reads as working.
     expect(issueState(issue({ number: 7, status: "in_review", work: work("running") }))).toBe("running");

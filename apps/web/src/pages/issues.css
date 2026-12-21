@@ -23,23 +23,26 @@
 
 /* ── Stalled tasks, above the board ──────────────────────────────────────── */
 .issues-now {
+  container: issues-now / inline-size;
   display: flex;
   flex-direction: column;
 }
 
-/* The stalled tasks as one line: how many, whose, "See stalled" and "Continue all". Every piece stands on the first
+/* The stalled tasks as one line: how many, whose, "See stalled", "Continue all" and a × that clears them. Every piece stands on the first
    line's 32px axis (the buttons' plate), so a line that wraps keeps the icon and the buttons with its first words. */
 .issues-stalled {
   display: flex;
   flex-wrap: wrap;
   align-items: flex-start;
-  gap: 4px 12px;
+  gap: 4px 8px;
   min-height: 48px;
-  padding: 8px 12px 8px 14px;
+  /* The ×'s plate 8 from the edges, its glyph as far from the end as the pause mark from the start. */
+  padding: 8px 8px 8px 16px;
   border-radius: 14px;
   box-shadow: inset 0 0 0 1.5px var(--line2);
 }
 .issues-stalled.is-sent {
+  padding-right: 16px;
   box-shadow: inset 0 0 0 1.5px var(--line);
 }
 .issues-stalled__icon {
@@ -64,6 +67,10 @@
 .issues-stalled__text > b {
   font-weight: 650;
 }
+/* The sentence may wrap: its first line stays on the icon's axis. */
+.issues-stalled.is-sent .issues-stalled__text {
+  padding-block: 6px;
+}
 .issues-stalled__who {
   display: inline-flex;
   align-items: center;
@@ -80,6 +87,24 @@
   gap: 8px;
   height: 32px;
   margin-left: auto;
+}
+.issues-stalled__clear {
+  flex: none;
+}
+/* No room for the buttons beside the words: they go under them, and the × stays at the end of the first line. */
+@container issues-now (max-width: 640px) {
+  .issues-stalled__text {
+    flex-basis: 120px;
+  }
+  /* Whose they are goes under how many: that first line keeps the icon's and the ×'s axis. */
+  .issues-stalled__text > b {
+    line-height: 32px;
+  }
+  .issues-stalled__acts {
+    order: 1;
+    flex: 1 0 100%;
+    justify-content: flex-end;
+  }
 }
 
 /* The stalled tasks' dialog: grouped by agent, each task its title, then when it stopped and its last step. */
@@ -157,21 +182,18 @@ html:not([data-pointer]) .issues-stalled__title:focus-visible {
 .issues-stalled__task.is-sent .issues-stalled__meta {
   color: var(--agent);
 }
-/* The 32px button centred on the title's 20px first line, its words ending on the list's edge (the ghost's plate past
-   it). */
-.issues-stalled__task > .ac-btn {
+/* The 32px buttons centred on the title's 20px first line. */
+.issues-stalled__task > .ac-acts {
   margin-top: -6px;
-  margin-right: calc(-1 * var(--ghost-plate));
-  padding-inline: var(--ghost-plate);
 }
 @media (max-width: 480px) {
   .issues-stalled__task {
     grid-template-columns: minmax(0, 1fr);
     row-gap: var(--space-2);
   }
-  .issues-stalled__task > .ac-btn {
+  .issues-stalled__task > .ac-acts {
     justify-self: start;
-    margin: 0 0 0 calc(-1 * var(--ghost-plate));
+    margin-top: 0;
   }
 }
 

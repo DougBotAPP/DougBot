@@ -300,6 +300,54 @@ describe("Tarefas at their worst", () => {
     expect(within(sent).queryByRole("button", { name: "Continuar" })).toBeNull();
   });
 
+  test("Limpar takes a stalled task off the list and leaves it on the board; Limpar todas empties it; Desfazer brings them back", async () => {
+    const { api, services } = await go();
+    // The same tasks on every read, the cleared ones as the server would send them; a second one stopped too.
+    let tasks = await api.issues.list(ORG_ID, {});
+    const stopped = tasks.find((i) => i.id === "w-9931")?.work ?? null;
+    tasks = tasks.map((i) => (i.number === 133 ? { ...i, status: "in_progress", work: stopped } : i));
+    api.issues.list = async () => tasks;
+    await act(async () => {
+      await services.queryClient.invalidateQueries();
+    });
+    await settle(4);
+    const calls: [string[], boolean][] = [];
+    api.issues.clearStalled = async (_orgId, ids, cleared) => {
+      calls.push([ids, cleared]);
+      tasks = tasks.map((i) => {
+        if (!ids.includes(i.id) || !i.work) return i;
+        const { cleared: _was, ...work } = i.work;
+        return { ...i, work: cleared ? { ...work, cleared } : work };
+      });
+      return tasks.filter((i) => ids.includes(i.id));
+    };
+    const press = async (el: HTMLElement) => {
+      await act(async () => fireEvent.click(el));
+      await settle(4);
+    };
+    const region = () => screen().queryByRole("region", { name: "Tarefas paradas" });
+    await press(within(region() as HTMLElement).getByRole("button", { name: "Ver paradas" }));
+    const dialog = () => screen().getByRole("dialog", { name: "Tarefas paradas" });
+    const row = within(dialog()).getByRole("button", { name: /9931/ }).closest(".issues-stalled__task") as HTMLElement;
+    await press(within(row).getByRole("button", { name: "Limpar" }));
+    expect(calls).toEqual([[["w-9931"], true]]);
+    // Its card is still there, saying nothing of a stop.
+    expect(within(dialog()).queryByRole("button", { name: /9931/ })).toBeNull();
+    expect(cardOf(9931).querySelector(".issue-card__state")).toBeNull();
+
+    // The last ones: the dialog and the line go with them.
+    await press(within(dialog()).getByRole("button", { name: /^Limpar todas \(\d+\)$/ }));
+    expect(calls).toHaveLength(2);
+    expect(region()).toBeNull();
+    expect(screen().queryByRole("dialog", { name: "Tarefas paradas" })).toBeNull();
+    const undo = screen().getAllByRole("button", { name: "Desfazer" }).at(-1) as HTMLElement;
+    await press(undo);
+    expect(calls.at(-1)).toEqual([calls[1]?.[0] as string[], false]);
+    // And from the line itself, in one press.
+    await press(within(region() as HTMLElement).getByRole("button", { name: "Limpar tarefas paradas" }));
+    expect(region()).toBeNull();
+  });
+
   test("the list: the same parts in one row, stacked on a phone", async () => {
     await go("list");
     const row = cardOf(12873);
