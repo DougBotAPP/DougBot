@@ -539,38 +539,27 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       const pick = pickOf(input);
       // A part of a page read moments ago is read from it: no second request, no second Firecrawl credit.
       const kept = picksPart(pick) ? readPages.get(ctx.orgId, asked) : null;
-      if (kept) return keptAnswer(kept, pick);
+      const measure = ctx.pageMeasurement?.(asked);
+      if (kept) {
+        return {
+          content: pageAnswer(kept, pick, measure),
+          data: { url: kept.url, status: kept.status, kept: true, ...(kept.via ? { via: kept.via } : {}) },
+        };
+      }
       const answer = await readPage(asked, ctx);
       const read = answer.data?.read as KeptPage | undefined;
       if (!read) return answer;
       const { read: _kept, ...data } = answer.data ?? {};
       readPages.set(ctx.orgId, [asked, read.url], read);
-      return { ...answer, content: pageAnswer(read, pick, ctx.pageMeasurement?.(asked)).text, data };
+      return { ...answer, content: pageAnswer(read, pick, measure), data };
     },
   };
 
-  /** A page as `web_fetch` answers it: whole when it fits, else its start and its map, or the part asked for. */
-  function pageAnswer(read: KeptPage, pick: PagePick, measure?: RegExp): { text: string; found: boolean } {
-    if (picksPart(pick)) {
-      return pagePart({ url: read.url, text: read.body, headings: read.headings, pick, budget: MAX_PAGE_CHARS }, read);
-    }
-    const text = longPageText({
-      url: read.url,
-      text: read.body,
-      headings: read.headings,
-      budget: MAX_PAGE_CHARS,
-      extra: read.media,
-      measure,
-    });
-    return { text, found: true };
-  }
-
-  function keptAnswer(read: KeptPage, pick: PagePick): ToolOutput {
-    const part = pageAnswer(read, pick);
-    return {
-      content: part.text,
-      data: { url: read.url, status: read.status, kept: true, ...(read.via ? { via: read.via } : {}) },
-    };
+  function pageAnswer(read: KeptPage, pick: PagePick, measure?: RegExp) {
+    const page = { url: read.url, text: read.body, headings: read.headings, budget: MAX_PAGE_CHARS };
+    return picksPart(pick)
+      ? pagePart({ ...page, pick, requestedUnit: measure }, read).text
+      : longPageText({ ...page, extra: read.media, measure });
   }
 
   /** One read of a page, its whole text kept in `data.read` for `execute` to answer from and keep. */

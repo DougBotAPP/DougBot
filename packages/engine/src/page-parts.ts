@@ -454,6 +454,7 @@ interface PartRequest {
   headings: PageHeading[];
   pick: PagePick;
   budget: number;
+  requestedUnit?: RegExp;
 }
 
 /**
@@ -535,6 +536,17 @@ function readPart(o: PartRequest, owner?: object) {
   const phrase = fold(o.pick.find ?? "");
   page.search ??= searchIndex(lines, keep);
   const { exact, wrapped, count } = findLines(page.search, phrase);
+  // A quoted field name or different wording can hide the value the question asks for.
+  // Never trade a literal hit for a related passage, or present the latter as an exact match.
+  if (o.requestedUnit && exact.size + wrapped.size < FIND_HITS) {
+    const hits = new Map([...exact, ...wrapped]);
+    const related = relatedMeasurements(o.requestedUnit, lines, hits, phrase);
+    if (related) {
+      const both = new Map([...hits, ...related].sort(([a], [b]) => a - b));
+      const part = excerptsFor(o, lines, both, phrase, both.size, related.size);
+      if (part.complete && part.text.length <= o.budget) return { text: part.text, found: count > 0 };
+    }
+  }
   if (!count) {
     return {
       found: false,
@@ -550,12 +562,40 @@ function readPart(o: PartRequest, owner?: object) {
   return excerptsFor(o, lines, exact.size ? exact : wrapped, phrase, count);
 }
 
+/** Only a short, complete set of values next to a word from the search, when no hit shows the unit yet. */
+function relatedMeasurements(unit: RegExp, lines: string[], hits: Map<number, number>, phrase: string) {
+  const words = new Set(phrase.match(/\p{L}{5,}/gu));
+  if (!words.size || !phrase.includes(" ")) return;
+  for (const i of hits.keys()) {
+    if (unit.test(lines.slice(Math.max(0, i - 3), i + 5).join("\n"))) return;
+  }
+  const related = new Map<number, number>();
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    if (line.length > CONTEXT_LINE_CHARS || !/\d/.test(line)) continue;
+    const context = lines.slice(Math.max(0, i - 1), i + 2);
+    if (context.some((s) => s.length > CONTEXT_LINE_CHARS)) continue;
+    const at = unit.exec(`${line}\n${lines[i + 1] ?? ""}`)?.index;
+    if (at === undefined || at >= line.length) continue;
+    if (
+      !fold(context.join(" "))
+        .match(/\p{L}+/gu)
+        ?.some((word) => words.has(word))
+    )
+      continue;
+    related.set(i, 0);
+    if (related.size > 4 || related.size + hits.size > FIND_HITS) return;
+  }
+  return related.size ? related : undefined;
+}
+
 function excerptsFor(
   o: Omit<PartRequest, "text"> & { measure?: RegExp },
   lines: string[],
   matches: Map<number, number>,
   phrase: string,
   count = matches.size,
+  related = 0,
 ) {
   const total = lines.length;
   const hits = [...matches.keys()];
@@ -626,10 +666,12 @@ function excerptsFor(
   };
   const draft = excerpts(hits.length <= FIND_HITS);
   const { blocks, shown, used, lastLine } =
-    draft.expanded && (draft.shown < hits.length || draft.used > room) ? excerpts(false) : draft;
+    !related && draft.expanded && (draft.shown < hits.length || draft.used > room) ? excerpts(false) : draft;
   const more = count - shown;
+  const literal = count - related;
   const header =
-    `Page: ${o.url}\n${count} line${count === 1 ? "" : "s"} of ${total} say "${compactSpaces(o.pick.find ?? "")}"` +
+    `Page: ${o.url}\n${literal} line${literal === 1 ? "" : "s"} of ${total} say "${compactSpaces(o.pick.find ?? "")}"` +
+    (related ? " (also showing related measurements)" : "") +
     (o.measure ? " after a number (selected excerpts, use find or lines for other context)" : "");
   let hint = "";
   if (more) {
