@@ -1,5 +1,5 @@
 import { htmlToText } from "@dougbot/adapters";
-import { cutText } from "./format";
+import { cutMarked, cutText } from "./format";
 
 /**
  * A long page read in parts (ADR 0109, addendum 2026-12-09): `web_fetch` used to give the first 20,000 characters of
@@ -466,7 +466,7 @@ function excerptsFor(o: PartRequest, lines: string[], matches: Map<number, numbe
       for (let j = Math.max(from, lastLine + 1); j <= to; j++) {
         const raw = lines[j] ?? "";
         const at = matches.get(j) ?? -1;
-        const shownLine = at >= 0 ? around(raw, at) : cutText(raw, 200);
+        const shownLine = at >= 0 ? around(raw, at) : cutMarked(raw, 200);
         if (shownLine.trim()) rows.push(`${j + 1}: ${shownLine}`);
       }
       if (!rows.length) {
@@ -489,6 +489,6 @@ function excerptsFor(o: PartRequest, lines: string[], matches: Map<number, numbe
   return {
     complete: !more && used <= room,
     found: true,
-    text: `Page: ${o.url}\n${hits.length} line${hits.length === 1 ? "" : "s"} of ${total} say "${o.pick.find}"${more > 0 ? ` (the first ${shown} below; ${more} more: narrow the words or read with \`lines\`)` : ""}:\n\n${blocks.join("\n\n")}`,
+    text: `Page: ${o.url}\n${hits.length} line${hits.length === 1 ? "" : "s"} of ${total} say "${o.pick.find?.replace(/\s+/g, " ")}"${more > 0 ? ` (the first ${shown} below; ${more} more: narrow the words or read with \`lines\`)` : ""}:\n\n${blocks.join("\n\n")}`,
   };
 }

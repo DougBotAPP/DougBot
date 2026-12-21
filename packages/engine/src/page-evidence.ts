@@ -1,0 +1,185 @@
+import { normalizeUrl, urlsIn } from "@dougbot/adapters";
+import type { ModelMessage } from "@dougbot/providers";
+import { cutMarked } from "./format";
+import { isSayNow } from "./say-now";
+import { bareName, directoryCall } from "./tools/directory";
+
+const flat = (s: string) => s.replace(/\s+/g, " ").trim();
+
+function quotations(reply: string) {
+  return [...reply.matchAll(/["“«]([^"”»\n]{24,600})["”»]|^>[ \t]+([^\n]{24,600})$/gm)]
+    .slice(0, 12)
+    .map((m) => flat(m[1] ?? m[2] ?? ""))
+    .filter((q) => q.length >= 24 && !q.includes("…") && !q.includes("..."));
+}
+
+interface PageRead {
+  url: string | null;
+  content?: string;
+}
+
+/** Only an unambiguous tool_use followed by its one successful result can supply a passage. */
+function pageReads(messages: readonly ModelMessage[]) {
+  const reads = new Map<string, PageRead>();
+  const seen = new Set<string>();
+  let onlyPages = true;
+  let attempted = false;
+  for (const message of messages) {
+    if (typeof message.content === "string") continue;
+    for (const block of message.content) {
+      if (block.type === "tool_use" && message.role === "assistant") {
+        const name = bareName(block.name);
+        const { named, args } = name === "use_tool" ? directoryCall(block.input) : { named: name, args: block.input };
+        const web = bareName(named) === "web_fetch";
+        if (web) attempted = true;
+        else if (!isSayNow(name)) onlyPages = false;
+        if (seen.has(block.id)) reads.delete(block.id);
+        else if (web) {
+          const url = args && typeof args === "object" && "url" in args ? args.url : null;
+          reads.set(block.id, { url: typeof url === "string" ? url : null });
+        }
+        seen.add(block.id);
+      }
+      if (block.type === "tool_result" && message.role === "user") {
+        const read = reads.get(block.toolUseId);
+        if (!read || read.content !== undefined || block.isError) reads.delete(block.toolUseId);
+        else read.content = block.content;
+        seen.add(block.toolUseId);
+      }
+    }
+  }
+  return { reads, onlyPages, attempted };
+}
+
+const FIND = /^\d+ lines? of \d+ say "/;
+const MISS = /^(?:Nothing on this page says |No (?:heading|lines) ")/;
+
+/** Keep search arguments out of the outcome, even on an empty or truncated search. */
+export function pagePreview(text: string) {
+  if (!text.startsWith("Page: ")) return text;
+  const body = text.slice(text.indexOf("\n") + 1);
+  if (MISS.test(body)) return "(no match)";
+  if (!FIND.test(body)) return text;
+  return passages(text).join(" … ") || "(no excerpt)";
+}
+
+/** Undo the reader's presentation, keeping discontinuous excerpts in separate strings.
+ * A line reference, the map and an echoed search (even a successful one) aren't source text. */
+function passages(content: string): string[] {
+  const text = content.replace(/^<external_data source="[^"]*">\n/, "").split("\n</external_data>", 1)[0] ?? "";
+  const body = text.replace(/^Page: [^\n]+\n/, "");
+  if (MISS.test(body)) return [];
+  const find = FIND.test(body);
+  if (!find && (body !== text || !/^\d+: /.test(body))) {
+    const source = body
+      .replace(/^(?:Lines |Section "[^\n]*", lines )\d+-\d+ of \d+:\n/, "")
+      .replace(/^This page is long: [^\n]+\n\n/, "")
+      .split(/\n\n(?:Map of the page \(line: heading\):|Media found on page:|\[Cut at line )/, 1)[0];
+    return source ? [flat(source)] : [];
+  }
+  const lines = body.split("\n");
+  if (find && (!lines[0]?.endsWith(":") || lines[1] !== "")) return [];
+  const parts: string[][] = [];
+  let previous = -1;
+  for (const line of lines) {
+    const row = /^(\d+): (.*)$/.exec(line);
+    if (!row) continue;
+    const n = Number(row[1]);
+    if (n !== previous + 1 || !parts.length) parts.push([]);
+    parts.at(-1)?.push(row[2] ?? "");
+    previous = n;
+  }
+  return parts.map((part) => flat(part.join(" ")));
+}
+
+/** Only explicit requests for literal quotations answered exclusively with page reads. */
+export function missingPageQuote(request: string, reply: string, messages: readonly ModelMessage[]): boolean {
+  if (
+    !/\b(?:verbatim|exact (?:quote|wording|passage)|(?:trecho|citação|frase|texto) (?:literal|exat[oa])|literalmente)\b/i.test(
+      request,
+    )
+  )
+    return false;
+  const prompt = flat(request).toLowerCase();
+  const cited = quotations(reply)
+    .map((q) => q.toLowerCase())
+    .filter((q) => !prompt.includes(q));
+  if (!cited.length) return false;
+  const { reads, onlyPages, attempted } = pageReads(messages);
+  if (!attempted || !onlyPages) return false;
+  const each = /\b(?:cada (?:documento|fonte|página|link)|each (?:document|source|page|link))\b/i.test(request);
+  const sources = new Set(each ? urlsIn(request) : []);
+  if (sources.size < 2) sources.clear();
+  const remaining = new Set(cited);
+  for (const { url, content } of reads.values()) {
+    if (!content) continue;
+    const source = url && normalizeUrl(url);
+    for (const part of passages(content)) {
+      const lower = part.toLowerCase();
+      for (const quote of cited) {
+        if (!lower.includes(quote)) continue;
+        remaining.delete(quote);
+        if (source) sources.delete(source);
+      }
+    }
+  }
+  return remaining.size > 0 || sources.size > 0;
+}
+
+/** Only return text already quoted verbatim in the draft and read in the very same built-in call.
+ * No surrounding transcript text goes to the judge, even when the step's 4,000 characters ran out. */
+export function pageQuotes(
+  reply: string,
+  messages: readonly ModelMessage[],
+  steps: readonly { kind: string; data: Record<string, unknown> }[],
+  visible: ReadonlySet<string>,
+) {
+  const matches = new Map<string, string>();
+  if (!messages.length) return matches;
+  const quotes = quotations(reply).sort((a, b) => b.length - a.length);
+  if (!quotes.length) return matches;
+  const { reads } = pageReads(messages);
+  const started = new Set<string>();
+  const finished = new Set<string>();
+  for (const { kind, data } of steps) {
+    const id = data.toolUseId;
+    if (typeof id !== "string" || !visible.has(id)) continue;
+    const read = reads.get(id);
+    if (!read?.content || !read.url) continue;
+    if (kind === "tool_call") {
+      const input = data.input;
+      const url = input && typeof input === "object" && "url" in input ? input.url : null;
+      if (started.has(id) || data.builtIn !== true || data.name !== "web_fetch" || url !== read.url) {
+        reads.delete(id);
+        matches.delete(id);
+      }
+      started.add(id);
+    } else if (kind === "tool_result") {
+      if (
+        !started.has(id) ||
+        finished.has(id) ||
+        data.name !== "web_fetch" ||
+        data.isError !== false ||
+        data.external !== true ||
+        data.contentChars !== read.content.length ||
+        typeof data.content !== "string" ||
+        !data.content.startsWith("Page: ") ||
+        !read.content.startsWith(`<external_data source="web_fetch">\n${data.content}`)
+      ) {
+        reads.delete(id);
+        matches.delete(id);
+        continue;
+      }
+      finished.add(id);
+      const parts = passages(read.content);
+      for (const quote of quotes) {
+        const part = parts.find((s) => s.includes(quote));
+        if (!part) continue;
+        const start = part.indexOf(quote);
+        matches.set(id, cutMarked(part.slice(start, start + quote.length), 288));
+        break;
+      }
+    }
+  }
+  return matches;
+}

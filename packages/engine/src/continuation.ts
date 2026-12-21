@@ -1,4 +1,4 @@
-import { normalizeUrl, type PubSub, urlsIn } from "@dougbot/adapters";
+import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, schema, sql } from "@dougbot/db";
 import type { ModelMessage } from "@dougbot/providers";
 import { getAgentCached } from "./agents";
@@ -15,6 +15,7 @@ import { asksGatedAction, INSTINCT_NUDGE, LEAVE_CRITERION } from "./instinct";
 import { type Judge, judgeNameFor } from "./judge";
 import type { NoticeKind } from "./notices";
 import { notifyRunFailed } from "./notification-producers";
+import { pagePreview, pageQuotes } from "./page-evidence";
 import { ANSWER_NUDGE } from "./reply-policy";
 import { goalForJudge, goalReminder, type RunGoal } from "./run-goal";
 import { deliverNoticeToRun } from "./run-resume";
@@ -22,7 +23,7 @@ import { type AgentRun, parseGuardrailPausedRunError } from "./runs";
 import { isSayNow } from "./say-now";
 import { standingErrorDetail } from "./standing";
 import { runStretchOf } from "./stretch";
-import { bareName, directoryCall, HAND_OVER_STEP } from "./tools/directory";
+import { bareName, HAND_OVER_STEP } from "./tools/directory";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
 import { parseUsageCapRunError } from "./usage-caps";
 import { TURNED_AWAY_MAX, TURNED_AWAY_NUDGE, turnsAwayWhoAsked } from "./who-gives-work";
@@ -617,68 +618,18 @@ export function callLine(
   const arg = ["query", "url", "command", "q", "prompt", "question", "message", "text", "path", "name"]
     .map((k) => i[k])
     .find((v): v is string => typeof v === "string" && v.trim() !== "");
+  const web = bareName(name) === "web_fetch";
   const outcome = !result
     ? ""
-    : ` → ${result.isError ? `failed: ${oneLineCut(result.content, 500) || "(empty)"}` : oneLineHeadTail(result.content, 360, name === "web_fetch" ? reply : "") || "(empty)"}`;
+    : result.isError
+      ? ` → failed: ${oneLineCut(result.content, 500) || "(empty)"}`
+      : ` → ${oneLineHeadTail(web ? pagePreview(result.content) : result.content, 360, web ? reply : "") || "(empty)"}`;
   return `${name}${arg ? `(${oneLineCut(arg, 120)})` : ""}${outcome}`;
 }
 
-/** Check only explicit requests for literal quotations answered from web reads alone. Match the tool
- * results in the transcript, since the persisted step and the judge both see shorter previews. */
-export function missingPageQuote(request: string, reply: string, messages: readonly ModelMessage[]): boolean {
-  if (
-    !/\b(?:verbatim|exact (?:quote|wording|passage)|(?:trecho|citação|frase|texto) (?:literal|exat[oa])|literalmente)\b/i.test(
-      request,
-    )
-  )
-    return false;
-  const flat = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
-  const quotes = [...reply.matchAll(/["“«]([^"”»\n]{24,600})["”»]|^>[ \t]+([^\n]{24,600})$/gm)]
-    .slice(0, 12)
-    .map((m) => flat(m[1] ?? m[2] ?? ""))
-    .filter((q) => q.length >= 24 && !q.includes("…") && !q.includes("..."));
-  if (!quotes.length) return false;
-  const fetches = new Map<string, string | null>();
-  const pages: { url: string | null; text: string }[] = [];
-  for (const message of messages) {
-    if (typeof message.content === "string") continue;
-    for (const block of message.content) {
-      if (block.type === "tool_use" && message.role === "assistant") {
-        const name = bareName(block.name);
-        if (isSayNow(name)) continue;
-        const { named, args } = name === "use_tool" ? directoryCall(block.input) : { named: name, args: block.input };
-        if (bareName(named) !== "web_fetch") return false;
-        const url = args && typeof args === "object" && "url" in args ? args.url : null;
-        fetches.set(block.id, typeof url === "string" ? normalizeUrl(url) : null);
-      }
-      if (block.type === "tool_result" && message.role === "user" && fetches.has(block.toolUseId) && !block.isError) {
-        // The reader echoes the query even on a miss. Only the returned lines can substantiate a quote.
-        const body = block.content.replace(/^(?:<external_data [^>]+>\n)?Page: [^\n]+\n/, "");
-        if (/^(?:Nothing on this page says |No (?:heading|lines) ")/.test(body)) continue;
-        let text = body;
-        if (/^\d+ lines? of \d+ say "/.test(body)) {
-          const start = body.indexOf("\n\n");
-          if (start < 0) continue;
-          text = body.slice(start + 2);
-        }
-        pages.push({ url: fetches.get(block.toolUseId) ?? null, text: flat(text.replace(/^[\t ]*\d+:\s*/gm, "")) });
-      }
-    }
-  }
-  const prompt = flat(request);
-  const cited = quotes.filter((q) => !prompt.includes(q));
-  if (!fetches.size || !cited.length) return false;
-  if (cited.some((q) => !pages.some((p) => p.text.includes(q)))) return true;
-  if (!/\b(?:cada (?:documento|fonte|página|link)|each (?:document|source|page|link))\b/i.test(request)) return false;
-  const sources = new Set(urlsIn(request));
-  if (sources.size < 2) return false;
-  for (const page of pages) {
-    if (page.url && sources.has(page.url) && cited.some((q) => page.text.includes(q))) sources.delete(page.url);
-  }
-  return sources.size > 0;
-}
+export { missingPageQuote } from "./page-evidence";
 
-const QUOTE_NUDGE = `Not posted: the reader will not see your draft. Check the quotations against each requested source. Use web_fetch with find for the specific condition or number and read the surrounding lines. ${REPLACE_DRAFT} Include the result along with exact supporting passages. If you cannot verify a passage, say so and omit that quotation.`;
+const QUOTE_NUDGE = `Not posted: the reader will not see your draft. Check the quotations against each requested source. Copy a short continuous passage exactly, including punctuation. Join line breaks with spaces. If line numbers skip, use web_fetch with lines for that range. For a missing fact use find for the specific condition or number. ${REPLACE_DRAFT} Include the result along with exact supporting passages. If you cannot verify a passage, say so and omit that quotation.`;
 
 /** Keeps both the opening and the ending of a long reply so the judge never misses either half. */
 function answerPart(text: string, max: number): string {
@@ -732,6 +683,10 @@ function oneLineHeadTail(text: string, max: number, reply: string): string {
   }
   const start = Math.max(0, Math.min(flat.length - 224, best + Math.floor(length / 2) - 112));
   const passage = best < 0 ? "" : cutText(flat.slice(start).replace(/^[\uDC00-\uDFFF]/, ""), 224);
+  return withPassage(flat, max, passage);
+}
+
+function withPassage(flat: string, max: number, passage: string) {
   const side = Math.floor((max - passage.length - (passage ? 6 : 3)) / 2);
   return [cutText(flat, side).trimEnd(), passage.trim(), cutTextEnd(flat, side).trimStart()]
     .filter(Boolean)
@@ -744,18 +699,48 @@ function oneLineHeadTail(text: string, max: number, reply: string): string {
  * brain's own tools (Claude Code's Bash, WebSearch…, Codex's commands), which the runner forwards as `brain.event`
  * `tool_call` events with `executed` and the run keeps in `transcript.harnessTried`.
  */
-export async function triedCalls(db: Database, run: { id: string; orgId: string }, harness: string[] = [], reply = "") {
-  const calls = await runCalls(db, run);
+export async function triedCalls(
+  db: Database,
+  run: { id: string; orgId: string },
+  harness: string[] = [],
+  reply = "",
+  messages: readonly ModelMessage[] = [],
+) {
+  return triedLines(await callSteps(db, run), harness, reply, messages);
+}
+
+export function triedLines(
+  steps: readonly RunStepSummary[],
+  harness: string[],
+  reply: string,
+  messages: readonly ModelMessage[],
+) {
+  const calls = [...callsById(steps)].slice(-40);
+  const quotes = pageQuotes(answerPart(reply, 4000), messages, steps, new Set(calls.map(([id]) => id)));
   const tag = (line: string, safety: boolean | undefined) => (safety ? `${SAFETY_TAG} ${line}` : line);
+  const lines = calls.map(([id, c]) => {
+    const quote = quotes.get(id);
+    const result = c.result;
+    if (quote && result) {
+      const shown = pagePreview(result.content).replace(/\s+/g, " ").trim();
+      if (shown.length > 360 || !shown.includes(quote))
+        return callLine(c.name, c.input, { content: withPassage(shown, 360, quote) });
+    }
+    return tag(callLine(c.name, c.input, result, reply), c.safety);
+  });
   return [
-    ...calls.slice(-40).map((c) => tag(callLine(c.name, c.input, c.result, reply), c.safety)),
+    ...lines,
     ...harness.slice(-40).map((l) => tag(l, !l.startsWith(SAFETY_TAG) && HARNESS_SAFETY.test(l))),
   ].slice(-40);
 }
 
 /** A run's tool calls through the gateway, oldest first, each with its result once it came. */
 export async function runCalls(db: Database, run: { id: string; orgId: string }) {
-  const steps = await db
+  return [...callsById(await callSteps(db, run)).values()];
+}
+
+function callSteps(db: Database, run: { id: string; orgId: string }) {
+  return db
     .select({ kind: schema.agentRunSteps.kind, data: schema.agentRunSteps.data })
     .from(schema.agentRunSteps)
     .where(
@@ -766,6 +751,9 @@ export async function runCalls(db: Database, run: { id: string; orgId: string })
       ),
     )
     .orderBy(schema.agentRunSteps.seq);
+}
+
+function callsById(steps: readonly RunStepSummary[]) {
   const calls = new Map<string, RunCall>();
   // Its lines on the way (`say_now`, ADR 0207) are talk: nothing it tried, did or could learn from.
   const talk = new Set<string>();
@@ -787,7 +775,7 @@ export async function runCalls(db: Database, run: { id: string; orgId: string })
       calls.set(id, call);
     }
   }
-  return [...calls.values()];
+  return calls;
 }
 
 /**

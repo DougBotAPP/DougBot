@@ -4797,7 +4797,9 @@ async function executeRunInner(
           : [];
       evidence.means = [...turnMeans(names, teammates, await isPersonalWorkspace(db, run.orgId)), ...own];
       // No call executed in this run: no tool step to read.
-      evidence.tried = t.executedCalls ? await triedCalls(db, run, t.harnessTried, reply) : (t.harnessTried ?? []);
+      evidence.tried = t.executedCalls
+        ? await triedCalls(db, run, t.harnessTried, reply, t.messages)
+        : (t.harnessTried ?? []);
       // What the whole run delivered, read from its steps (docs/adr/doug-0040-proof-on-delivery.md).
       const proof = t.executedCalls ? await runProof(db, run).catch(() => null) : null;
       return { ...evidence, proof: proof ? proofLines(proof.items) : [] };

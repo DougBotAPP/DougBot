@@ -1,8 +1,10 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import type { ModelMessage } from "@dougbot/providers";
-import { advance, callLine, decideTurnEnd, missingPageQuote, type TurnEnd } from "../src/continuation";
+import { advance, callLine, decideTurnEnd, missingPageQuote, type TurnEnd, triedLines } from "../src/continuation";
+import { cutText } from "../src/format";
 import { longPageText, pageHeadings, pagePart } from "../src/page-parts";
+import { untrustedBlock } from "../src/untrusted";
 
 const url = new URL("../../../SELF_HOSTING.md", import.meta.url);
 const guide = readFileSync(url, "utf8");
@@ -452,8 +454,8 @@ test("every license title wrapped after a hyphen is found with or without the li
   for (const [full, number, title] of license.matchAll(/^(\d+)\. (.*-.*)$/gm)) {
     if (!title || !number) continue;
     const spaced = title.replace("-", "- ");
-    const split = title.replace("-", "-\n" + " ".repeat(full.length - title.length));
-    const text = license.replace(title, split + "\n");
+    const split = title.replace("-", `-\n${" ".repeat(full.length - title.length)}`);
+    const text = license.replace(title, `${split}\n`);
     const expected = request(text, number);
     expect(expected.found).toBe(true);
     expect(expected.text).toContain(split);
@@ -463,4 +465,159 @@ test("every license title wrapped after a hyphen is found with or without the li
     checked++;
   }
   expect(checked).toBeGreaterThan(1);
+});
+
+// e1c8f9ea2c, c262795de3: count source text only, never the reader's own words or a join over a gap.
+function reading(content: string, input: Record<string, unknown> = { url: url.href }, id = "r"): ModelMessage[] {
+  return [
+    { role: "assistant", content: [{ type: "tool_use", id, name: "web_fetch", input }] },
+    { role: "user", content: [{ type: "tool_result", toolUseId: id, content }] },
+  ];
+}
+
+test("a numbered excerpt proves only consecutive rows, irrespective of how a page was split into hits", () => {
+  const request = "Give the exact quote.";
+  let checked = 0;
+  for (const [i, line] of lines.entries()) {
+    const next = lines[i + 1];
+    if (!next || !/^[a-z ,]{24,}/i.test(next) || !/[a-z ,]{24,}$/i.test(line)) continue;
+    const quote = `“${line.slice(-24)} ${next.slice(0, 24)}”`;
+    for (const gap of [-1, 0, 1, 2, 20]) {
+      const excerpt = `${i + 1}: ${line}\n${i + 1 + gap}: ${next}`;
+      expect(missingPageQuote(request, quote, reading(excerpt))).toBe(gap !== 1);
+    }
+    checked++;
+  }
+  expect(checked).toBeGreaterThan(10);
+});
+
+test("a successful read cannot prove words from generated navigation or a query on multiple lines", () => {
+  const request = "Cite o trecho literal.";
+  const page = { url: url.href, text: guide, headings: pageHeadings(guide), budget: 12000 };
+  const full = longPageText(page);
+  const how = "Read more with web_fetch on the same url";
+  expect(full).toContain(how);
+  expect(missingPageQuote(request, `“${how}”`, reading(full))).toBe(true);
+  for (const n of [11, 33, 111, 250]) {
+    const input = { url: url.href, lines: `${n}-${n + 1}` };
+    const part = pagePart({ ...page, pick: input });
+    const title = part.text.split("\n")[1];
+    if (!title) throw Error("missing line range");
+    expect(part.found).toBe(true);
+    expect(
+      missingPageQuote(request, `“${title} ${(lines[n - 1] ?? "").slice(0, 14)}”`, reading(part.text, input)),
+    ).toBe(true);
+  }
+  const exact = lines.find((s) => /^[a-z ]{40}/i.test(s))?.slice(0, 40);
+  if (!exact) throw Error("no phrase in guide");
+  const input = { url: url.href, find: exact.split(" ").reverse().join("\n\n") };
+  const match = pagePart({ ...page, pick: input });
+  expect(match.found).toBe(true);
+  const echo = input.find.split("\n\n").slice(1).join(" ");
+  expect(echo.length).toBeGreaterThanOrEqual(24);
+  expect(guide).not.toContain(echo);
+  expect(missingPageQuote(request, `“${echo}”`, reading(match.text, input))).toBe(true);
+});
+
+test("a call id reused for a different source never authenticates the previous result", () => {
+  const excerpt = guide.match(/[A-Za-z][A-Za-z ,]{45,90}/)?.[0];
+  if (!excerpt) throw Error("no excerpt in guide");
+  const reply = `“${excerpt}”`;
+  const call = reading(excerpt);
+  const other = reading(lines[0] ?? "", { url: "https://github.com/DougBotAPP/dougbot/blob/main/README.md" });
+  for (const messages of [
+    [...call, ...other],
+    [...other, ...call],
+    [...call, ...call.slice(1)],
+  ])
+    expect(missingPageQuote("Give the exact wording.", reply, messages)).toBe(true);
+});
+
+// f2f4f598dd, 3b13f42bf7: a quote beyond the step preview is tied to one original web_fetch.
+test("only the same unambiguous successful built-in read can contribute a passage beyond its preview", () => {
+  const input = { url: "https://github.com/DougBotAPP/dougbot/blob/main/SELF_HOSTING.md" };
+  const text = longPageText({ ...input, text: guide, headings: [], budget: 20000 });
+  const content = untrustedBlock("web_fetch", text, 50000);
+  const preview = cutText(text, 4000);
+  const call = { kind: "tool_call", data: { name: "web_fetch", toolUseId: "r", builtIn: true, input } };
+  const result = {
+    kind: "tool_result",
+    data: {
+      name: "web_fetch",
+      toolUseId: "r",
+      external: true,
+      isError: false,
+      contentChars: content.length,
+      content: preview,
+    },
+  };
+  const steps = [call, result];
+  const before = JSON.stringify(steps);
+  let count = 0;
+  for (const match of text.slice(4300).matchAll(/[A-Za-z][A-Za-z ,]{50,80}/g)) {
+    const quote = match[0].trim();
+    if (preview.includes(quote)) continue;
+    const reply = `“${quote}”`;
+    const messages = reading(content, input);
+    const render = (m = messages, s: typeof steps = steps) => triedLines(s, [], reply, m).join("\n");
+    for (const name of ["web_fetch", "default_api:web_fetch", "mcp__agentes__web_fetch"]) {
+      for (const directory of [true, false]) {
+        const tool = directory ? { name: "use_tool", input: { tool: name, arguments: input } } : { name, input };
+        const line = render([
+          { role: "assistant", content: [{ type: "tool_use", id: "r", ...tool }] },
+          ...messages.slice(1),
+        ]);
+        expect(line).toContain(quote);
+        expect(line.split(" → ")[1]?.length).toBeLessThanOrEqual(360);
+        expect(line).not.toContain(text.slice(4060, 4140));
+      }
+    }
+    const changedCall = (data: Partial<typeof call.data>) => [{ ...call, data: { ...call.data, ...data } }, result];
+    const changedResult = (data: Partial<typeof result.data>) => [
+      call,
+      { ...result, data: { ...result.data, ...data } },
+    ];
+    for (const invalid of [
+      changedCall({ builtIn: false }),
+      changedCall({ input: { url: `${input.url}/` } }),
+      changedCall({ name: "read_file" }),
+      changedResult({ isError: true }),
+      changedResult({ external: false }),
+      changedResult({ contentChars: content.length - 1 }),
+      changedResult({ content: `${preview.slice(0, -1)}!` }),
+      changedResult({ name: "read_file" }),
+      [call, call, result],
+      [call, result, result],
+      [result, call],
+      [call],
+      [result],
+    ])
+      expect(render(messages, invalid)).not.toContain(quote);
+    for (const invalid of [
+      [],
+      reading(content, input, "other"),
+      reading(content, { url: `${input.url}/` }),
+      [...messages, ...messages],
+      reading(content.replace(quote, ""), input),
+      reading(content.replace("web_fetch", "web_search"), input),
+    ])
+      expect(render(invalid)).not.toContain(quote);
+    expect(triedLines(steps, [], reply.toUpperCase(), messages).join("")).not.toContain(quote);
+    count++;
+  }
+  expect(count).toBeGreaterThan(30);
+  expect(JSON.stringify(steps)).toBe(before);
+});
+
+test("in any reader mode a miss is visible to the judge without repeating its search argument", () => {
+  for (const m of guide.slice(0, 6000).matchAll(/[A-Za-z][A-Za-z ,]{48,76}/g)) {
+    const query = m[0].trim();
+    for (const pick of [{ find: query }, { lines: query }, { section: query }]) {
+      const part = pagePart({ url: url.href, headings: [], text: lines[0] ?? "", pick, budget: 20000 });
+      expect(part.found).toBe(false);
+      const outcome = callLine("web_fetch", { url: url.href, ...pick }, { content: part.text }, `“${query}”`);
+      expect(outcome).toContain("no match");
+      expect(outcome).not.toContain(query);
+    }
+  }
 });
