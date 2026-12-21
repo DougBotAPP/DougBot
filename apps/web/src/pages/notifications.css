@@ -834,3 +834,16 @@ html:not([data-pointer]) .nt-fails .nt-rep:focus-visible {
   min-width: 0;
   cursor: auto;
 }
+
+/* The first group when the decisions list is embedded in Review. */
+.rh .dc-section--first .dc-grid:has(> .dc-item):not(:has(.is-open)) {
+  gap: 0;
+}
+.rh .dc-section--first .dc-grid:not(:has(.is-open)) > .dc-item:not(:last-child) > .dc-row {
+  border-bottom-left-radius: 0;
+  border-bottom-right-radius: 0;
+}
+.rh .dc-section--first .dc-grid:not(:has(.is-open)) > .dc-item + .dc-item > .dc-row {
+  border-top-left-radius: 0;
+  border-top-right-radius: 0;
+}

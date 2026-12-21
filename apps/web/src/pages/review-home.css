@@ -160,17 +160,6 @@
   max-width: none;
   flex: 1;
 }
-.rh .dc-section--first .dc-grid:has(> .dc-item):not(:has(.is-open)) {
-  gap: 0;
-}
-.rh .dc-section--first .dc-grid:not(:has(.is-open)) > .dc-item:not(:last-child) > .dc-row {
-  border-bottom-left-radius: 0;
-  border-bottom-right-radius: 0;
-}
-.rh .dc-section--first .dc-grid:not(:has(.is-open)) > .dc-item + .dc-item > .dc-row {
-  border-top-left-radius: 0;
-  border-top-right-radius: 0;
-}
 .rf-list {
   padding: 0 clamp(14px, 3.8cqw, 22px);
   margin: 0;
