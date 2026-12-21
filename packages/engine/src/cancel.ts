@@ -20,7 +20,7 @@ import { type AgentQuestionRow, publishQuestion, syncQuestionMessage } from "./q
 import { isRightHandId } from "./right-hand";
 import { seatScopes } from "./right-hand-seats";
 import { closeRoutineRun } from "./routine-ledger";
-import { ACTIVE_RUN_STATUSES, releaseInbox } from "./run-inbox";
+import { ACTIVE_RUN_STATUSES, releaseInbox, withoutInboxMessage } from "./run-inbox";
 import { tellAgentStopped } from "./run-stopped";
 import { bodyCode } from "./run-tools";
 import {
@@ -439,13 +439,7 @@ export async function stopRun(
       }
       // The "stop" itself needs no answer: it never gets a run of its own.
       if (options.stopMessageId) {
-        await tx
-          .update(agentRuns)
-          .set({
-            pendingMessageIds: sql`array_remove(${agentRuns.pendingMessageIds}, ${options.stopMessageId}::uuid)`,
-            afterMessageIds: sql`array_remove(${agentRuns.afterMessageIds}, ${options.stopMessageId}::uuid)`,
-          })
-          .where(eq(agentRuns.id, run.id));
+        await tx.update(agentRuns).set(withoutInboxMessage(options.stopMessageId)).where(eq(agentRuns.id, run.id));
         // A turn that took it live gives it back when it ends: marked, so it is not handed on then (`returnToInbox`).
         await tx
           .update(messages)

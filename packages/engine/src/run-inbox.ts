@@ -154,6 +154,12 @@ export async function queueAfterRun(db: Executor, runId: string, messageId: stri
   return moved.length > 0;
 }
 
+/** Withdraw the unread message wherever the run put it, even if its queue changed meanwhile. */
+export const withoutInboxMessage = (id: string) => ({
+  pendingMessageIds: sql`array_remove(${agentRuns.pendingMessageIds}, ${id}::uuid)`,
+  afterMessageIds: sql`array_remove(${agentRuns.afterMessageIds}, ${id}::uuid)`,
+});
+
 /**
  * A message that went into the run's task (either `pending_message_ids` or `after_message_ids`) but isn't for its
  * agent (`isMessageForSomeoneElse`, docs/adr/doug-0091-steer-like-lab.md): out of its inbox while still unread, and
@@ -169,8 +175,7 @@ export async function releaseFromRun(
     const released = await tx
       .update(agentRuns)
       .set({
-        pendingMessageIds: sql`array_remove(${agentRuns.pendingMessageIds}, ${message.id}::uuid)`,
-        afterMessageIds: sql`array_remove(${agentRuns.afterMessageIds}, ${message.id}::uuid)`,
+        ...withoutInboxMessage(message.id),
         updatedAt: new Date(),
       })
       .where(
@@ -615,31 +620,44 @@ async function handOn(
     .from(channels)
     .where(eq(channels.id, run.channelId));
   const betweenAgents = Boolean(channel && isAgentOnlyDm(channel));
-  // Between agents, a colleague's result the run didn't read is already in the answer it owes (`handBack`): no run
-  // starts to read it.
-  const rows = (
-    await db
-      .select()
-      .from(messages)
-      .where(and(eq(messages.orgId, run.orgId), inArray(messages.id, ids), isNull(messages.deletedAt)))
-      .orderBy(asc(messages.createdAt))
-  ).filter((m) => !(betweenAgents && (m.meta.notice as { kind?: unknown } | undefined)?.kind === "consult_reply"));
-  // The trigger: the last person's message, else the last notice (a routine's report, another agent's
-  // answer: events the agent must act on), else another agent's call. The agent's own fast reply
-  // (talker) and what reports on its own run (`SELF_REPORT_NOTICES`) are context only: neither starts a run by
-  // itself, and alone they wait in the conversation for its next turn.
-  const aboutItself = (m: Message) =>
-    Boolean(m.meta.talker) ||
-    SELF_REPORT_NOTICES.includes((m.meta.notice as { kind?: unknown } | undefined)?.kind as NoticeKind);
-  const callers = rows.filter((m) => !aboutItself(m));
-  const last =
-    callers.filter((m) => m.authorType === "person").at(-1) ??
-    callers.filter((m) => m.meta.notice).at(-1) ??
-    callers.at(-1);
-  if (!last) return null;
-  const trigger = await triggerFor(db, run, last);
   const droppedIds: string[] = [];
-  const started = await db.transaction(async (tx) => {
+  const delivery = await db.transaction(async (tx) => {
+    // Between agents, a colleague's result the run didn't read is already in the answer it owes (`handBack`): no run
+    // starts to read it.
+    const rows = (
+      await tx
+        .select()
+        .from(messages)
+        .where(
+          and(
+            eq(messages.orgId, run.orgId),
+            inArray(messages.id, ids),
+            isNull(messages.deletedAt),
+            // Lock before testing the state. A worker can take an ask, or a sweep can close it,
+            // between taking this inbox and starting the next run. Ordinary messages have no such row.
+            sql`not exists (select 1 from (
+            select c.status, c.target_run_id from ${agentConsultations} c
+            where c.org_id = ${run.orgId} and c.message_id = ${messages.id} and c.target_agent_id = ${run.agentId}
+            for update
+          ) locked where locked.status <> 'open' or locked.target_run_id is not null)`,
+          ),
+        )
+        .orderBy(asc(messages.createdAt))
+    ).filter((m) => !(betweenAgents && (m.meta.notice as { kind?: unknown } | undefined)?.kind === "consult_reply"));
+    // The trigger: the last person's message, else the last notice (a routine's report, another agent's
+    // answer: events the agent must act on), else another agent's call. The agent's own fast reply
+    // (talker) and what reports on its own run (`SELF_REPORT_NOTICES`) are context only: neither starts a run by
+    // itself, and alone they wait in the conversation for its next turn.
+    const aboutItself = (m: Message) =>
+      Boolean(m.meta.talker) ||
+      SELF_REPORT_NOTICES.includes((m.meta.notice as { kind?: unknown } | undefined)?.kind as NoticeKind);
+    const callers = rows.filter((m) => !aboutItself(m));
+    const last =
+      callers.filter((m) => m.authorType === "person").at(-1) ??
+      callers.filter((m) => m.meta.notice).at(-1) ??
+      callers.at(-1);
+    if (!last) return null;
+    const trigger = await triggerFor(tx, run, last);
     // A question or note from another agent is answered by the run that has it now (ADR 0095).
     const adopt = (runId: string, messageIds: string[]) =>
       tx
@@ -648,6 +666,7 @@ async function handOn(
         .where(
           and(
             eq(agentConsultations.orgId, run.orgId),
+            eq(agentConsultations.targetAgentId, run.agentId),
             inArray(agentConsultations.messageId, messageIds),
             isNull(agentConsultations.targetRunId),
             eq(agentConsultations.status, "open"),
@@ -655,7 +674,7 @@ async function handOn(
         );
     // Where the run answered (ADR 0214 / 0261): what it took goes on there.
     const out = await startOrJoinRun(tx, last, run.agentId, trigger, { after: run });
-    if (!out) return out;
+    if (!out) return { started: null, rows };
     const taker = "created" in out ? out.created.id : out.joined;
     // A new run that answers under the message that asked (ADR 0214 / 0261) reads that thread, not the main timeline.
     const thread = "created" in out && out.created.replyInThread ? out.created.threadRootId : null;
@@ -677,8 +696,10 @@ async function handOn(
       taken.push(m.id);
     }
     await adopt(taker, taken);
-    return out;
+    return { started: out, rows };
   });
+  if (!delivery) return null;
+  const { started, rows } = delivery;
   if (!started) {
     const { failDroppedConsultations } = await import("./consultations");
     await failDroppedConsultations(

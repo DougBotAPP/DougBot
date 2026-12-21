@@ -59,6 +59,7 @@ import {
   dispatchMentions,
   INBOX_JOB,
   MENTION_REPORT_JOB,
+  mayWakeConsultation,
   type RunTrigger,
   reportMentionReplies,
   requesterOf,
@@ -705,7 +706,8 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
       const orgId = orgOf(job);
       const message = await getMessage(deps.db, orgId, String(job.payload.messageId));
       const agentId = String(job.payload.agentId);
-      if (!message) return;
+      // Skip a claim that already expired before the brakes can reschedule it. startNoteRun rechecks under lock.
+      if (!message || message.deletedAt || !(await mayWakeConsultation(deps.db, message, agentId))) return;
       const reportIn = job.payload.reportIn as BrakeReport | undefined;
       const { wake } = await brakeWakes({ db: deps.db, pubsub: deps.pubsub, judge: null }, message, [agentId], {
         look: Number(job.payload.look) || 0,

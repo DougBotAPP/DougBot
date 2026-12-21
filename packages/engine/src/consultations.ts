@@ -27,7 +27,7 @@ import { type BrakeOutcome, brakeWakes, callableAgents, LATER_JOB, notCallableTe
 import { hasOrgResource, markOrgResource } from "./cache";
 import { canceledBy, stopRun } from "./cancel";
 import { publishDelivery } from "./delivery";
-import { INBOX_JOB, startOrJoinRun } from "./dispatch";
+import { INBOX_JOB, mayWakeConsultation, startOrJoinRun, takeConsultation } from "./dispatch";
 import { isAgentOnlyDm, openAgentDm } from "./dms";
 import { publishChannelEvent } from "./events";
 import { cutText } from "./format";
@@ -41,7 +41,7 @@ import { notifyAgentUnreached } from "./notification-producers";
 import { runReadOutsideById } from "./outside";
 import { actingRoutineOfCall, personBehindCall, routineCreatorOf } from "./requester";
 import { isRoutineRoomKey } from "./routine-brief";
-import { stoppedToSend } from "./run-inbox";
+import { stoppedToSend, withoutInboxMessage } from "./run-inbox";
 import { deliverNoticeToRun, resumeRunWithResult } from "./run-resume";
 import { inChannelRun } from "./run-scope";
 import { tellAgentStopped } from "./run-stopped";
@@ -733,19 +733,14 @@ const HELD_WORDS: Record<Exclude<BrakeOutcome, "later" | "digest">, string> = {
  */
 export async function startNoteRun(db: Database, message: Message, targetAgentId: string) {
   return db.transaction(async (tx) => {
+    if (!(await mayWakeConsultation(tx, message, targetAgentId))) return null;
     const started = await startOrJoinRun(tx, message, targetAgentId, "dm", { park: 1 });
-    const runId = started ? ("created" in started ? started.created.id : started.joined) : null;
-    if (runId)
-      await tx
-        .update(agentConsultations)
-        .set({ targetRunId: runId })
-        .where(
-          and(
-            eq(agentConsultations.orgId, message.orgId),
-            eq(agentConsultations.messageId, message.id),
-            isNull(agentConsultations.targetRunId),
-          ),
-        );
+    if (started)
+      await takeConsultation(
+        tx,
+        { orgId: message.orgId, messageId: message.id, agentId: targetAgentId },
+        "created" in started ? started.created.id : started.joined,
+      );
     return started;
   });
 }
@@ -942,7 +937,20 @@ const wakeWaitsSql = (row: SQL) => sql<boolean>`exists (select 1 from ${outbox} 
   and wake.payload ->> 'messageId' = ${row}.message_id::text and wake.payload ->> 'agentId' = ${row}.target_agent_id::text)`;
 
 /** Nobody waits on this ask anymore: its wake never starts a run whose result would go nowhere. */
-async function dropWake(db: Executor, row: Pick<AgentConsultationRow, "orgId" | "messageId" | "targetAgentId">) {
+async function dropWake(db: Executor, row: AgentConsultationRow) {
+  // A sibling may still need the same run. Only withdraw this ask from its two queues.
+  if (row.targetRunId)
+    await db
+      .update(agentRuns)
+      .set(withoutInboxMessage(row.messageId))
+      .where(
+        and(
+          eq(agentRuns.orgId, row.orgId),
+          eq(agentRuns.id, row.targetRunId),
+          sql`(${row.messageId}::uuid = any(${agentRuns.pendingMessageIds}) or ${row.messageId}::uuid = any(${agentRuns.afterMessageIds}))`,
+        ),
+      );
+
   await db
     .delete(outbox)
     .where(
@@ -1422,7 +1430,7 @@ async function closeConsultation(
   row: AgentConsultationRow,
   status: "answered" | "expired" | "failed",
   answer: string | null,
-  options: { told?: boolean } = {},
+  options: { told?: boolean; followTarget?: boolean } = {},
 ) {
   const now = new Date();
   const out = await deps.db.transaction(async (tx) => {
@@ -1435,7 +1443,17 @@ async function closeConsultation(
         ...(status !== "answered" ? { syntheticFailure: true } : {}),
         ...(options.told || row.expectsReply === false ? { reportedAt: now } : {}),
       })
-      .where(and(eq(agentConsultations.id, row.id), eq(agentConsultations.status, "open")))
+      .where(
+        and(
+          eq(agentConsultations.id, row.id),
+          eq(agentConsultations.status, "open"),
+          // A delayed wake or an inbox transfer may have moved the ask since we read it.
+          // Only cancellation by the asker follows the ask onto a new target.
+          options.followTarget
+            ? undefined
+            : sql`${agentConsultations.targetRunId} is not distinct from ${row.targetRunId}::uuid`,
+        ),
+      )
       .returning();
     if (!closed) return null;
     // Locked until this commits: a run that asked from an agents' DM neither ends nor reads its inbox in between, so
@@ -2945,7 +2963,7 @@ export async function expireConsultations(deps: { db: Database; pubsub?: PubSub 
       const c = await closeConsultation(deps, row, "failed", why);
       if (!c) continue;
       closed++;
-      await dropWake(deps.db, row);
+      await dropWake(deps.db, c);
       if (row.targetRunId) await stopUnwantedRun(deps, row.orgId, row.targetRunId);
       continue;
     }
@@ -2967,6 +2985,7 @@ export async function expireConsultations(deps: { db: Database; pubsub?: PubSub 
       : await closeConsultation(deps, row, "expired", null);
     if (!c) continue;
     closed++;
+    await dropWake(deps.db, c);
     if (row.targetRunId) await stopUnwantedRun(deps, row.orgId, row.targetRunId);
   }
   return closed;
@@ -3015,14 +3034,14 @@ export async function stopHelpers(
       );
     level = [];
     for (const row of open) {
-      if (!(await closeConsultation(deps, row, "failed", "stopped with the run that asked", { told: true }))) continue;
-      await dropWake(db, row);
-      const id = row.targetRunId;
+      const closed = await closeConsultation(deps, row, "failed", "stopped with the run that asked", {
+        told: true,
+        followTarget: true,
+      });
+      if (!closed) continue;
+      await dropWake(db, closed);
+      const id = closed.targetRunId;
       if (!id) continue;
-      await db
-        .update(agentRuns)
-        .set({ pendingMessageIds: sql`array_remove(${agentRuns.pendingMessageIds}, ${row.messageId}::uuid)` })
-        .where(eq(agentRuns.id, id));
       // A run another ask still waits on goes on, and so does what it asked.
       if (id === runId || below.has(id) || (await stillWaitedOn(db, orgId, id))) continue;
       below.add(id);

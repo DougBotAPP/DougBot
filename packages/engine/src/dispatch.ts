@@ -415,6 +415,7 @@ export async function deliverParked(
   if (!still) return;
   await db.transaction(async (tx) => {
     await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`inbox:${input.agentId}`}))`);
+    if (!(await mayWakeConsultation(tx, message, input.agentId))) return;
     // A portal task waits behind the agent's portal tasks with an earlier production day
     // (docs/adr/doug-0104-portal-agent-queue.md): it looks again later, its place in line kept.
     if (await portalTaskWaitsBehind(tx, orgId, input.agentId, message.id)) {
@@ -485,15 +486,33 @@ export async function kickParkedWakes(db: Executor, orgId: string, agentId: stri
     );
 }
 
+type WaitingAsk = { orgId: string; messageId: string; agentId?: string };
+
+const waitingAsk = (where: WaitingAsk) =>
+  and(
+    eq(agentConsultations.orgId, where.orgId),
+    eq(agentConsultations.messageId, where.messageId),
+    where.agentId !== undefined ? eq(agentConsultations.targetAgentId, where.agentId) : undefined,
+    eq(agentConsultations.status, "open"),
+    isNull(agentConsultations.targetRunId),
+  );
+
+/** A claimed job or a pause card can outlive its question. Lock it until the new run takes it. */
+export async function mayWakeConsultation(tx: Executor, message: Message, agentId: string) {
+  if (!message.meta.consultation) return true;
+  const query = tx
+    .select({ id: agentConsultations.id })
+    .from(agentConsultations)
+    .where(waitingAsk({ orgId: message.orgId, messageId: message.id, agentId }));
+  const [waiting] = await ("rollback" in tx ? query.for("update") : query);
+  return Boolean(waiting);
+}
+
 /**
  * The question or note posted as `messageId` that no run took yet now waits on `runId`; with none, it waits on, its
  * deadline moved on (a parked wake's look).
  */
-export async function takeConsultation(
-  tx: Executor,
-  where: { orgId: string; messageId: string; agentId?: string },
-  runId: string | null,
-) {
+export async function takeConsultation(tx: Executor, where: WaitingAsk, runId: string | null) {
   await tx
     .update(agentConsultations)
     .set(
@@ -503,15 +522,7 @@ export async function takeConsultation(
             expiresAt: sql`greatest(${agentConsultations.expiresAt}, ${new Date(Date.now() + INBOX_KEEP_OPEN_MS).toISOString()}::timestamptz)`,
           },
     )
-    .where(
-      and(
-        eq(agentConsultations.orgId, where.orgId),
-        eq(agentConsultations.messageId, where.messageId),
-        where.agentId ? eq(agentConsultations.targetAgentId, where.agentId) : undefined,
-        eq(agentConsultations.status, "open"),
-        isNull(agentConsultations.targetRunId),
-      ),
-    );
+    .where(waitingAsk(where));
 }
 
 /** The outbox job that wakes an agent once for the replies to its message that woke several agents. */
