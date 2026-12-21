@@ -1,4 +1,4 @@
-import type { MissionTeammate } from "@dougbot/client";
+import type { MissionTeammate, RoutineBrainInput } from "@dougbot/client";
 import { useCallback, useSyncExternalStore } from "react";
 import { dropPreviews, type Picked } from "@/hooks/usePickedFiles";
 
@@ -13,6 +13,8 @@ export interface DevDraft {
   projectId?: string;
   /** The lead; left out, who worked on the project last. */
   agentId?: string;
+  /** Who programs, when picked, and the lead whose AIs it was picked among. */
+  ai?: { agentId: string; input: RoutineBrainInput };
   team: MissionTeammate[];
   files: Picked[];
 }
@@ -30,6 +32,7 @@ function kept(orgId: string): DevDraft {
       goal: said.goal,
       ...(typeof said.projectId === "string" ? { projectId: said.projectId } : {}),
       ...(typeof said.agentId === "string" ? { agentId: said.agentId } : {}),
+      ...(said.ai && typeof said.ai.agentId === "string" && said.ai.input ? { ai: said.ai } : {}),
       team: Array.isArray(said.team) ? said.team : [],
       files: [],
     };
@@ -56,11 +59,11 @@ export function changeDevDraft(orgId: string, patch: Partial<DevDraft>) {
   for (const read of readers) read();
 }
 
-/** Sent: the next one starts empty, on the same project with the same lead. */
+/** Sent: the next one starts empty, on the same project with the same lead and the same AI. */
 export function clearDevDraft(orgId: string) {
-  const { projectId, agentId, files } = devDraft(orgId);
+  const { projectId, agentId, ai, files } = devDraft(orgId);
   dropPreviews(files);
-  changeDevDraft(orgId, { ...EMPTY, projectId, agentId });
+  changeDevDraft(orgId, { ...EMPTY, projectId, agentId, ai });
 }
 
 /** Another request starts from what is on screen, unless one is already being written. */

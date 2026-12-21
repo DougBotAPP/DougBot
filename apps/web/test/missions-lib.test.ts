@@ -27,6 +27,7 @@ import {
   planChangeParts,
   planCounts,
   prOf,
+  programmerMark,
   shortSha,
   summaryParts,
   taskNoticeOf,
@@ -40,7 +41,6 @@ import {
 } from "@dougbot/client/lib/missions";
 
 import type { TFunction } from "i18next";
-import { executorOptions } from "@/components/missions/MissionBits";
 import { createI18n } from "@/i18n";
 
 const pt = createI18n("pt-BR");
@@ -419,7 +419,7 @@ describe("the .dougbot/ files", () => {
 });
 
 describe("who programs (ADR 0029, executor agent)", () => {
-  test("labels: via Claude Code / Codex on a computer, or the agent itself on it; options only for what the computer has", () => {
+  test("labels: via Claude Code / Codex on a computer, or the agent itself on it", () => {
     expect(executorName("claude")).toBe("Claude Code");
     expect(executorName("codex")).toBe("Codex");
     expect(executorName("agent", "Dev")).toBe("Dev");
@@ -427,9 +427,23 @@ describe("who programs (ADR 0029, executor agent)", () => {
     expect(viaText(t, "agent", "Dev", "MacBook")).toBe("Dev no MacBook");
     expect(viaText(te, "agent", "Dev", "MacBook")).toBe("Dev on MacBook");
     expect(viaText(t, "codex", "Dev", null)).toBe("via Codex");
-    const options = executorOptions(t, ["codex", "agent"], "Dev");
-    expect(options.map((o) => o.label)).toEqual(["Codex", "Dev (o próprio agente)"]);
-    expect(executorOptions(te, ["claude"], "Dev")[0]?.description).toContain("Claude Code plans and codes");
+    // An agent named in capitals reads as a name.
+    expect(executorName("agent", "JUNIN")).toBe("Junin");
+  });
+
+  test("the AI the person picked says its own name and mark, whatever runs it", () => {
+    const deepseek = { brain: "model", model: "deepseek-v4", provider: "deepseek" } as const;
+    expect(executorName("agent", "Dev", deepseek)).toBe("DeepSeek");
+    expect(programmerMark(deepseek)).toBe("deepseek");
+    expect(viaText(t, "agent", "Dev", "MacBook", deepseek)).toBe("via DeepSeek no MacBook");
+    expect(executorOnText(t, "claude", "Dev", null, { brain: "claude_code", model: null, provider: null })).toBe(
+      "Claude Code",
+    );
+    // Claude Code on a coding plan is that plan's AI.
+    const glm = { brain: "claude_code", model: null, provider: "zai" } as const;
+    expect(programmerMark(glm)).toBe("zai");
+    expect(executorName("claude", "Dev", glm)).not.toBe("Claude Code");
+    expect(programmerMark(null)).toBeNull();
   });
 });
 
@@ -455,14 +469,11 @@ describe("the mission link card", () => {
 });
 
 describe("who programs, as a mark", () => {
-  test("'Claude Code no mac' (no 'via'), the agent's name when it works itself; options carry the mark", () => {
+  test("'Claude Code no mac' (no 'via'), the agent's name when it works itself", () => {
     expect(executorOnText(t, "claude", "Ada", "mac")).toBe("Claude Code no mac");
     expect(executorOnText(te, "codex", "Ada", "mac")).toBe("Codex on mac");
     expect(executorOnText(t, "agent", "Ada", "mac")).toBe("Ada no mac");
     expect(executorOnText(t, "claude", "Ada", null)).toBe("Claude Code");
-    const options = executorOptions(t, ["claude", "codex", "agent"], "Ada", "a1");
-    expect(options.map((o) => o.label)).toEqual(["Claude Code", "Codex", "Ada (o próprio agente)"]);
-    expect(options.every((o) => o.leading)).toBe(true);
   });
 });
 

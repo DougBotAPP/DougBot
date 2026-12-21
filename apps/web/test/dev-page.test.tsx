@@ -212,6 +212,62 @@ describe("DEV (ADR doug-0217)", () => {
     expect(router.state.location.search.m).toBeTruthy();
   });
 
+  test("who programs is any AI the lead has: the plans, the keys, the models and the effort, and it goes with the request", async () => {
+    const asked: { ai?: unknown; executor?: unknown }[] = [];
+    const { state } = await open({}, "", ({ api, state }) => {
+      const key = (provider: string) => ({
+        id: `key-${provider}`,
+        provider,
+        label: provider,
+        keyHint: "7f2a",
+        createdAt: "2026-12-01T00:00:00Z",
+        revokedAt: null,
+      });
+      state.credentials = [key("deepseek"), key("gemini")] as typeof state.credentials;
+      state.extraModels = [
+        {
+          id: "deepseek-v4-flash",
+          label: "DeepSeek V4 Flash",
+          provider: "deepseek",
+          inputUsdPerMTok: 1,
+          outputUsdPerMTok: 2,
+        },
+        { id: "gemini-4-pro", label: "Gemini 4 Pro", provider: "gemini", inputUsdPerMTok: 1, outputUsdPerMTok: 2 },
+      ];
+      const create = api.missions.create;
+      api.missions.create = async (org, input) => {
+        asked.push(input);
+        return create(org, input);
+      };
+    });
+    const field = () => within(home()).getByRole("button", { name: /^Quem programa/ });
+    // With nothing picked it says who will: Claude Code, which the computer has.
+    expect(field().textContent).toContain("Claude Code");
+    await press(field());
+    const card = () => document.querySelector(".mpl") as HTMLElement;
+    const named = within(card())
+      .getAllByRole("tab")
+      .map((b) => b.getAttribute("title"));
+    for (const ai of [/^Claude/, /^ChatGPT/, /^DeepSeek/, /^Gemini/]) {
+      expect(named).toContainEqual(expect.stringMatching(ai));
+    }
+    // Another AI is connected from here, and a computer's AI has its effort under the model.
+    expect(within(card()).getByRole("button", { name: "Conectar uma IA" })).toBeTruthy();
+    await press(within(card()).getByRole("tab", { name: "Claude" }));
+    await press(within(card()).getByRole("option", { name: /Opus/ }));
+    expect(within(card()).getByRole("slider", { name: "Esforço" })).toBeTruthy();
+    expect(field().textContent).toContain("Opus 5.5");
+    await press(within(card()).getByRole("tab", { name: /^DeepSeek/ }));
+    await press(within(card()).getByRole("option", { name: /V4 Flash/ }));
+    expect(field().textContent).toContain("DeepSeek");
+    await write("Filtro na busca");
+    await send();
+    expect(asked[0]).toMatchObject({ ai: { model: "deepseek-v4-flash", brain: { brain: "model" } } });
+    expect(asked[0]?.executor).toBeUndefined();
+    // The request's alone: the lead's own AI wasn't touched.
+    expect(state.calls.some((c) => c.method === "agents.setBrain")).toBe(false);
+  });
+
   test("the first request brings a repository of GitHub's, and gives the agent GitHub in the same place", async () => {
     const asked: { repo?: string; giveAccess?: boolean }[] = [];
     await open({}, "", ({ api, state }) => {

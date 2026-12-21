@@ -2898,7 +2898,8 @@ export interface TaskStart {
   account?: string;
   /**
    * `claude` on a coding plan's key: the model the agent thinks with there, as `BrainTurnRequest.model` (a runner
-   * that doesn't read it runs the plan's `sonnet`).
+   * that doesn't read it runs the plan's `sonnet`). On the CLI's own plan, the model picked for the mission
+   * (docs/adr/doug-0217-dev-area.md); a runner that doesn't read it there runs the CLI's own.
    */
   model?: string;
 }

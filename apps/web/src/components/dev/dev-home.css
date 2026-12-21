@@ -138,7 +138,8 @@
   grid-column: 1 / -1;
 }
 
-/* The services: a mark, a name and where it stands. */
+/* The services: a mark, a name and where it stands. The name is one word: where the button leaves it no room, the button
+   takes the line under it, never the name a line of its own letters. */
 .dev-links {
   display: grid;
   grid-template-columns: minmax(0, 1fr);
@@ -149,21 +150,22 @@
 }
 .dev-link {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
-  gap: var(--space-3);
+  gap: var(--space-2);
   box-sizing: border-box;
   min-height: 56px;
-  padding: var(--space-2) var(--space-3);
+  /* The button stands 8 from the card's edge on three sides. */
+  padding: var(--space-2) var(--action-clear) var(--space-2) var(--space-3);
   border: 1px solid var(--vd-hair);
   border-radius: 16px;
 }
 .dev-link > b {
-  flex: 1;
-  min-width: 0;
+  flex: 1 1 auto;
+  margin-left: var(--space-1);
   color: var(--ink);
   font-size: 14px;
   font-weight: 550;
-  overflow-wrap: anywhere;
 }
 .dev-link > .ac-btn,
 .dev-link__on {
@@ -175,6 +177,9 @@
   font-size: 13px;
   line-height: 20px;
 }
+.dev-link__on {
+  margin-right: var(--space-2);
+}
 .dev-link__on > .ac-icon {
   color: var(--accent-text);
 }
@@ -182,6 +187,10 @@
 @container dev-home (min-width: 480px) {
   .dev-home__grid {
     grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+  /* A field alone on the last line takes it whole. */
+  .dev-home__grid > :last-child:nth-child(odd) {
+    grid-column: 1 / -1;
   }
 }
 @container dev-home (min-width: 620px) {
@@ -191,6 +200,9 @@
   .dev-mate__end {
     grid-area: auto;
   }
+}
+/* Three side by side once a logo, the longest name and "Reconectar" fit one line in each. */
+@container dev-home (min-width: 740px) {
   .dev-links {
     grid-template-columns: repeat(3, minmax(0, 1fr));
   }

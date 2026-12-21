@@ -314,6 +314,16 @@ A long list has a search (21 December 2026)
     `Select` does it alone (`SEARCH_FROM`): never a long list to scroll, nor a search of a screen's own beside one.
     `packages/ui/test/select.test.tsx` holds it.
 
+Plates and names (21 December 2026)
+92. A rule that repaints every glass leaves the ink tips out (`.ac-hint__bubble`): their words are the ground's colour,
+    and vanish on any plate but their own. `apps/web/test/vidro-rules.test.ts` holds it.
+93. A name of one word is never broken inside ("Cloudflar / e"). Beside a button it keeps its width and the button
+    takes the line under it, and columns come only where the longest name and its button fit one line.
+    `apps/web/test/dev-page-css.test.ts` holds it.
+94. A choice of AI offers every one the workspace has, in the one picker (`LabPickerBody`): its accounts, keys, models
+    and effort, and "+" to connect another. Never a short list of a screen's own. `apps/web/test/dev-page.test.tsx`
+    holds it.
+
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing
     (`::block[…]`) never shows (`withoutStrayDirectives`), and a schedule is said by the apps in the reader's words

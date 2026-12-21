@@ -15,6 +15,7 @@ import {
   devProject,
   eligibleMissionAgents,
   getMission,
+  getMissionAi,
   getMissionBrain,
   getMissionByThread,
   getMissionFiles,
@@ -56,6 +57,7 @@ import {
 import { createRoute, z } from "@hono/zod-openapi";
 import {
   type AppDeps,
+  aiCheckOf,
   body,
   createAppRouter,
   errors,
@@ -66,7 +68,7 @@ import {
   security,
 } from "./context";
 import { devDeps } from "./dev";
-import { BrainKind, CommandApproval, MissionBrain } from "./schemas";
+import { AgentBrain, BrainKind, CommandApproval, MissionBrain, RoutineBrainInputSchema } from "./schemas";
 
 const tags = ["Missions"];
 const Status = z.enum(["proposed", "active", "paused", "done", "canceled", "awaiting_close"]).openapi({
@@ -96,6 +98,13 @@ const Teammate = z.object({
   note: z.string().max(300).optional().openapi({ description: "What the person asked of it in particular." }),
 });
 
+const MissionAi = AgentBrain.extend({
+  apiModel: z.string().openapi({ description: "The API model the picker marks." }),
+  fullAccess: z
+    .boolean()
+    .openapi({ description: "The caller owns or manages the agent: every plan and account is theirs to pick." }),
+}).openapi("MissionAi");
+
 const Mission = z
   .object({
     id: z.uuid(),
@@ -104,6 +113,13 @@ const Mission = z
     agentId: z.uuid(),
     ownerId: z.string().nullable(),
     executor: z.string(),
+    ai: z
+      .object({ brain: BrainKind, model: z.string().nullable(), provider: z.string().nullable() })
+      .nullable()
+      .openapi({
+        description:
+          "The AI the person picked to program, whose `model` and `provider` (the API model's maker, or the coding plan's) name it; null: the executor alone says it.",
+      }),
     title: z.string(),
     goal: z.string(),
     findings: z
@@ -378,6 +394,7 @@ export function missionRoutes(deps: AppDeps) {
     search: deps.extras?.context,
     publicUrl: config.PUBLIC_URL,
     judge: deps.extras?.context?.judge,
+    gateway: aiCheckOf(deps)?.gateway,
   });
   const after = <T>(value: T) => {
     deps.wakeWorkers?.();
@@ -441,6 +458,27 @@ export function missionRoutes(deps: AppDeps) {
 
   app.openapi(
     createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/missions/ai",
+      tags,
+      security,
+      summary:
+        '"Quem programa": every AI the agent can program with (plans, accounts, models, API keys), scoped to who asks, and the one that would',
+      request: {
+        params: OrgParams,
+        query: z.object({ agentId: z.uuid(), missionId: z.uuid().optional() }),
+      },
+      responses: { 200: json(MissionAi), ...errors },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const { agentId, missionId } = c.req.valid("query");
+      return c.json(await getMissionAi(missions(), c.get("user").id, orgId, agentId, missionId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
       method: "post",
       path: "/organizations/{orgId}/missions",
       tags,
@@ -465,7 +503,10 @@ export function missionRoutes(deps: AppDeps) {
               description: "With `repo`: gives the agent the workspace's GitHub when it lacks it (who manages it).",
             }),
             executor: Executor.optional().openapi({
-              description: "Default: Claude Code when the computer has it, else the agent itself.",
+              description: "Default: Claude Code when it has a sign-in for the agent, else the agent's own AI.",
+            }),
+            ai: RoutineBrainInputSchema.nullable().optional().openapi({
+              description: "Who programs, any AI the agent can use, for this mission alone (in place of `executor`).",
             }),
             commandApproval: CommandApproval.optional().openapi({ description: "Default: low_risk_auto." }),
             team: z.array(Teammate).max(DEV_TEAM_MAX).optional().openapi({
@@ -877,19 +918,22 @@ export function missionRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/missions/{missionId}/executor",
       tags,
       security,
-      summary: "Before Start, its owner switches who programs (the planning starts again with it)",
-      request: { params: MissionParams, body: body(z.object({ executor: Executor })) },
+      summary:
+        "Before Start, its owner switches who programs: an executor, or any AI (the planning starts again with it)",
+      request: {
+        params: MissionParams,
+        body: body(
+          z
+            .object({ executor: Executor.optional(), ai: RoutineBrainInputSchema.optional() })
+            .refine((b) => b.executor || b.ai, "Say who programs"),
+        ),
+      },
       responses: { 200: json(Mission), ...errors },
     }),
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
-      const view = await setMissionExecutor(
-        missions(),
-        c.get("user").id,
-        orgId,
-        missionId,
-        c.req.valid("json").executor,
-      );
+      const { executor, ai } = c.req.valid("json");
+      const view = await setMissionExecutor(missions(), c.get("user").id, orgId, missionId, executor, ai as never);
       return c.json(after(view), 200);
     },
   );

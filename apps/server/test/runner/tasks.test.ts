@@ -678,6 +678,7 @@ test.skipIf(!posix)(
     await tasks.start(AGENT, { taskId: id(40), executor: "claude", prompt: "Build it", account: FOLDER_ACCOUNT });
     await waitFor(() => Boolean(done(id(40))), 8000);
     expect(done(id(40))).toMatchObject({ exitCode: 0, result: "done: Build it" });
+    expect(cli.claudeRuns()[0]?.args).not.toContain("--model");
     expect(cli.claudeRuns()[0]).toMatchObject({
       configDir: cli.folder("claude_code", FOLDER_ACCOUNT),
       oauthToken: null,
@@ -763,6 +764,32 @@ test.skipIf(!posix)(
     expect(await refused(44, GONE_ACCOUNT)).toBe(ACCOUNT_MISSING_MESSAGE.claude_code);
     expect(await refused(45, ROOTS_ACCOUNT, { kind: "none" })).toBe(ACCOUNT_SIGNED_OUT);
     expect(cli.claudeRuns()).toHaveLength(5);
+  },
+  30_000,
+);
+
+test.skipIf(!posix)(
+  "the model picked for a mission runs its items on the CLI's own plan; a word that is no model never reaches the line",
+  async () => {
+    const { make, home, send, done } = setup();
+    const cli = fakeClis(home);
+    const tasks = make(cli.options);
+    await tasks.init();
+    tasks.attach(send);
+    const run = async (n: number, executor: "claude" | "codex", model: string) => {
+      await tasks.start(AGENT, { taskId: id(n), executor, prompt: "Build it", account: FOLDER_ACCOUNT, model });
+      await waitFor(() => Boolean(done(id(n))), 8000);
+      expect(done(id(n))).toMatchObject({ exitCode: 0 });
+      return String((executor === "claude" ? cli.claudeRuns() : cli.codexRuns()).at(-1)?.args).replaceAll(",", " ");
+    };
+    const [opus, luna, odd] = [
+      await run(70, "claude", "claude-opus-5-5"),
+      await run(71, "codex", "gpt-6-luna"),
+      await run(72, "claude", "--dangerously; x"),
+    ];
+    expect(opus).toContain("--model claude-opus-5-5");
+    expect(luna).toContain("-m gpt-6-luna");
+    expect(odd).not.toContain("--model");
   },
   30_000,
 );

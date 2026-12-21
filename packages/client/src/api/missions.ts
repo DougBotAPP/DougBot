@@ -12,6 +12,7 @@ import type {
   MissionExecutor,
   MissionListQuery,
   MissionParticipantRole,
+  RoutineBrainInput,
 } from "./types";
 
 /**
@@ -229,16 +230,33 @@ export function useCreateMission(orgId: string) {
   });
 }
 
-/** "Quem programa", before Start (the owner's). */
+/** "Quem programa": every AI the lead can program with, and the one that would (does, on `missionId`). */
+export function useMissionAi(orgId: string, agentId: string, missionId?: string, enabled = true) {
+  const api = useApi();
+  return useQuery({
+    queryKey: keys.missionAi(orgId, agentId, missionId),
+    queryFn: () => api.missions.ai(orgId, agentId, missionId),
+    enabled: enabled && Boolean(agentId),
+    // Another lead's AIs take a moment: the last ones stay on screen, never an empty field.
+    placeholderData: (previous) => (previous?.agentId === agentId ? previous : undefined),
+  });
+}
+
+/** "Quem programa", before Start (the owner's): an executor, or any AI. */
 export function useSetMissionExecutor(orgId: string) {
   const api = useApi();
   const qc = useQueryClient();
   return useMutation({
     meta: { silent: true },
-    mutationFn: ({ missionId, executor }: { missionId: string; executor: MissionExecutor }) =>
-      api.missions.setExecutor(orgId, missionId, executor),
+    mutationFn: ({
+      missionId,
+      ...who
+    }: { missionId: string } & ({ executor: MissionExecutor } | { ai: RoutineBrainInput })) =>
+      api.missions.setExecutor(orgId, missionId, who),
     onSuccess: (mission) => {
       cacheMission(qc, orgId, mission);
+      void qc.invalidateQueries({ queryKey: keys.missionAi(orgId, mission.agentId, mission.id) });
+      void qc.invalidateQueries({ queryKey: keys.missionPart(orgId, mission.id, "brain") });
       void qc.invalidateQueries({ queryKey: keys.threadTasks(orgId, mission.threadId) });
     },
   });

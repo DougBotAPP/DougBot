@@ -4,6 +4,7 @@ import type {
   MachineTaskMeta,
   Message,
   Mission,
+  MissionAi,
   MissionAutoApprovedMeta,
   MissionCommandMeta,
   MissionLinkMeta,
@@ -15,6 +16,9 @@ import type {
   MissionSummary,
   PlanItem,
 } from "../api/types";
+import { planMark, planOfAccount } from "./no-ai";
+import { providerLabel } from "./providers";
+import { shownName } from "./shown-name";
 
 /**
  * Missions (ADR 0029): the pure
@@ -400,21 +404,46 @@ export function taskNoticeOf(meta: Message["meta"]): { code: string; params: Rec
  * Who programs, for people: "Claude Code", "Codex" (products, not jargon),
  * or the agent's own name when it does the work itself.
  */
-export const executorName = (executor: string, agentName = "") =>
-  executor === "codex" ? "Codex" : executor === "agent" ? agentName : "Claude Code";
+export const executorName = (executor: string, agentName = "", ai?: MissionAi | null) =>
+  (ai && programmerName(ai)) ??
+  (executor === "codex" ? "Codex" : executor === "agent" ? shownName(agentName) : "Claude Code");
+
+/** The mark beside that name (a `ProviderLogo` id): the picked AI's maker's or plan's; null: the executor's own. */
+export const programmerMark = (ai: MissionAi | null | undefined) =>
+  !ai ? null : ai.brain === "model" ? ai.provider : planMark(planOfAccount({ kind: ai.brain, provider: ai.provider }));
+
+/** A picked AI by the name people know: "Claude Code", "Codex", a plan's or a model's maker; null when none says it. */
+function programmerName(ai: MissionAi): string | null {
+  if (!ai.provider && ai.brain === "claude_code") return "Claude Code";
+  if (!ai.provider && ai.brain === "codex") return "Codex";
+  const mark = programmerMark(ai);
+  return mark ? providerLabel(mark) : null;
+}
 
 /** "Claude Code no MacBook do Walter", "Ada no MacBook do Walter": who programs and where (no "via"). */
-export function executorOnText(t: TFunction, executor: string, agentName: string, computer: string | null | undefined) {
-  const name = executor === "agent" ? agentName : executorName(executor);
+export function executorOnText(
+  t: TFunction,
+  executor: string,
+  agentName: string,
+  computer: string | null | undefined,
+  ai?: MissionAi | null,
+) {
+  const name = executorName(executor, agentName, ai);
   return computer ? t("missions.executorOn", { executor: name, computer }) : name;
 }
 
 /** "via Claude Code no MacBook", or "Dev no MacBook" when the agent itself works there. */
-export function viaText(t: TFunction, executor: string, agentName: string, computer: string | null | undefined) {
-  if (executor === "agent") {
-    return computer ? t("missions.byAgent", { agent: agentName, computer }) : agentName;
+export function viaText(
+  t: TFunction,
+  executor: string,
+  agentName: string,
+  computer: string | null | undefined,
+  ai?: MissionAi | null,
+) {
+  const name = executorName(executor, agentName, ai);
+  if (executor === "agent" && name === shownName(agentName)) {
+    return computer ? t("missions.byAgent", { agent: name, computer }) : name;
   }
-  const name = executorName(executor);
   return computer ? t("missions.via", { executor: name, computer }) : t("missions.viaNoComputer", { executor: name });
 }
 

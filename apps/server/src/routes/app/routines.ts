@@ -27,7 +27,6 @@ import {
   normalizeRule,
   parseScheduleForOrg,
   ROUTINE_ACCESS,
-  ROUTINE_BRAIN_KINDS,
   ROUTINE_EVENTS,
   ROUTINE_REPORT,
   type RoutineDeps,
@@ -67,7 +66,7 @@ import {
   routineHookDeps,
   security,
 } from "./context";
-import { AgentBrain, BrainEffortSetting, BrainKind } from "./schemas";
+import { AgentBrain, BrainEffortSetting, BrainKind, RoutineBrainInputSchema } from "./schemas";
 
 const tags = ["Routines"];
 const Event = z.enum(ROUTINE_EVENTS);
@@ -523,26 +522,6 @@ const McpEventSubscriptionInputSchema = z
   })
   .openapi("McpEventSubscriptionInput");
 const McpEventSubscriptionParams = RoutineParams.extend({ subscriptionId: z.uuid() });
-
-const RoutineBrainInputSchema = z
-  .object({
-    brain: z
-      .object({
-        brain: z.enum(ROUTINE_BRAIN_KINDS as unknown as [string, ...string[]]).optional(),
-        model: z.string().max(200).nullable().optional(),
-        account: z.uuid().nullable().optional(),
-        effort: z.string().max(10).nullable().optional(),
-      })
-      .nullable()
-      .optional(),
-    model: z.string().max(200).optional().openapi({ description: "The API model, for the `model` brain." }),
-    credentialId: z
-      .uuid()
-      .nullable()
-      .optional()
-      .openapi({ description: "Optional workspace API credential id when `brain` is `model`." }),
-  })
-  .openapi("RoutineBrainInput");
 
 const RoutineBrainSchema = AgentBrain.extend({
   own: z.boolean().openapi({ description: "True when the routine runs with an AI of its own; false: its agent's." }),
