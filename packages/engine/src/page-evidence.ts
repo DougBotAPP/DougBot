@@ -17,11 +17,19 @@ function quotations(reply: string, includeEllipses = false) {
     .slice(0, 12);
 }
 
-/** A quantity starting the excerpt must not lose its sign or leading digits. */
-function contains(part: string, quote: string) {
-  if (!/^\d/.test(quote)) return part.includes(quote);
+/** A literal excerpt cannot turn 125 into 12, 12.5 into 12, or MB/s into MB.
+ * Prefixes used to locate a mismatch can end partway through a number or unit. */
+function contains(part: string, quote: string, prefix = false) {
+  const startsNumber = /^\d/.test(quote);
+  const endsNumber = !prefix && /\d[.,]?$/.test(quote);
+  const endsUnit = !prefix && /\d [\p{L}\p{M}]+$/u.test(quote);
+  if (!startsNumber && !endsNumber && !endsUnit) return part.includes(quote);
   for (let i = part.indexOf(quote); i >= 0; i = part.indexOf(quote, i + 1)) {
-    if (!/[\d.,+−-]/.test(part[i - 1] ?? "")) return true;
+    if (startsNumber && /[\d.,+−-]/.test(part[i - 1] ?? "")) continue;
+    const end = i + quote.length;
+    if (endsNumber && /^[.,]?\d/.test(part.slice(end, end + 2))) continue;
+    if (endsUnit && /^[\p{L}\p{M}\p{N}/_-]/u.test(part.slice(end, end + 2))) continue;
+    return true;
   }
   return false;
 }
@@ -154,7 +162,7 @@ function firstDifferentWord(quote: string, parts: string[]) {
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
     const prefix = quote.slice(0, mid);
-    if (parts.some((p) => contains(p, prefix))) lo = mid;
+    if (parts.some((p) => contains(p, prefix, true))) lo = mid;
     else hi = mid - 1;
   }
   return quote.slice(0, lo).split(" ").length;
@@ -187,7 +195,7 @@ function distinctQuotes(hits: Map<string, Set<number>>) {
 /** Only explicit requests for literal quotations answered exclusively with page reads. */
 export function pageQuoteGap(request: string, reply: string, messages: readonly ModelMessage[]): boolean | QuoteGap {
   if (
-    !/\b(?:verbatim|exact (?:quote|wording|passage)|(?:trecho|citação|frase|texto) (?:literal|exat[oa])|literalmente)\b/i.test(
+    !/\b(?:verbatim|exact (?:quotes?|wording|passages?)|(?:trechos?|citaç(?:ão|ões)|frases?|textos?) (?:literal|literais|exat[oa]s?)|literalmente)\b/i.test(
       request,
     )
   )
