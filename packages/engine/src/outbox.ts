@@ -204,7 +204,7 @@ export async function claimJobs(db: Database, options: ProcessOptions): Promise<
   const quickRoom = Math.min(batch, options.maxQuick ?? batch);
   const quick = quickRoom > 0 && anyQuick ? await claimWhere(db, options, now, lanes.quick, quickRoom) : [];
   const longRoom = Math.min(batch - quick.length, options.maxLong ?? batch);
-  const long = longRoom > 0 && anyLong ? await claimWhere(db, options, now, lanes.long, longRoom) : [];
+  const long = longRoom > 0 && anyLong ? await claimWhere(db, options, now, lanes.long, longRoom, true) : [];
   const room = Math.min(longRoom - long.length, options.maxBackground ?? batch);
   // Every due row of `BACKGROUND_KINDS` (`agent_run.execute`, `routine.run`) is either long or background.
   // If `long` already claimed as many rows of those kinds as were due, no background row can be due right now.
@@ -278,7 +278,7 @@ const turnKey = sql`coalesce(${outbox.orgId}::text, ${outbox.kind}) collate "C"`
  * `FOR UPDATE`), then locked and checked again: only the first turns, twice the claim and some, so the lock looks each
  * one up by its id, with room for the ones another worker is taking.
  */
-function claimWhere(db: Database, options: ClaimOptions, now: Date, filter: SQL, limit: number) {
+function claimWhere(db: Database, options: ClaimOptions, now: Date, filter: SQL, limit: number, foreground = false) {
   const leaseUntil = new Date(now.getTime() + (options.leaseMs ?? DEFAULT_LEASE_MS));
   const at = sql`${now.toISOString()}::timestamptz`;
   const due = sql`((${outbox.status} = 'pending' and ${outbox.nextAttemptAt} <= ${at})
@@ -287,6 +287,14 @@ function claimWhere(db: Database, options: ClaimOptions, now: Date, filter: SQL,
   // ponytail: every due job of the lane is read and sorted by workspace (the claim read them all before turns too: the
   // due condition's two states can't come in order from the partial indexes); about 60 ms for 100,000 on PGlite. Past
   // backlogs like that, an index on (workspace, due) and a lateral per workspace.
+  // A pinned control lookup or verified pointer resume can pass one speech pause's worth of
+  // new work in its own workspace. Real due times still drive eligibility, timing
+  // and ties between workspaces. Retries and expired leases get no preference.
+  const rankAt = foreground
+    ? sql`case when ${outbox.kind} = 'agent_run.execute' and ${outbox.attempts} = 0
+        and (${outbox.payload}->'pointResume' = 'true'::jsonb or ${outbox.payload}->'pointLookup' = 'true'::jsonb)
+        then ${outbox.nextAttemptAt} - interval '360 milliseconds' else ${outbox.nextAttemptAt} end`
+    : sql`${outbox.nextAttemptAt}`;
   const room = limit * 2 + 64;
   return db
     .update(outbox)
@@ -306,7 +314,7 @@ function claimWhere(db: Database, options: ClaimOptions, now: Date, filter: SQL,
           select c.id, c.due_at, coalesce(b.n, 0) + c.nth as turn
           from (
             select ${outbox.id} as id, ${turnKey} as key, ${outbox.nextAttemptAt} as due_at,
-              row_number() over (partition by ${turnKey} order by ${outbox.nextAttemptAt}, ${outbox.id}) as nth
+              row_number() over (partition by ${turnKey} order by ${rankAt}, ${outbox.id}) as nth
             from ${outbox} where ${due}
           ) c left join busy b on b.key = c.key
           where c.nth <= ${room}

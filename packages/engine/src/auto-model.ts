@@ -52,7 +52,7 @@ export interface AutoChoice {
    * "small_talk": a greeting or thanks, small and low without asking (`isSmallTalk`), or "answer": a short direct
    * question answered from chat/memory without waiting on the auto-model judge.
    */
-  source: "judge" | "timeout" | "error" | "none" | "kept" | "small_talk" | "answer";
+  source: "desktop" | "judge" | "timeout" | "error" | "none" | "kept" | "small_talk" | "answer";
   /** The judge's probability for `tier` (0–1), when it gave one. */
   p?: number;
   /** The tier the run asked for, when the thread's tier was kept instead (`stickyChoice`). */
@@ -191,6 +191,7 @@ export function fallbackChoice(source: Exclude<AutoChoice["source"], "judge" | "
     error: "The judge failed",
     none: "No judge on this server",
     kept: "Resumed without a choice",
+    desktop: "Direct voice control already selected the desktop tool",
   };
   return { tier: "medium", effort: "medium", reason: `${why[source]}: medium tier, medium effort.`, source };
 }

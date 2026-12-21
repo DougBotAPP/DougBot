@@ -4,6 +4,7 @@ import { getAgentCached } from "../agents";
 import { ACCESS_COLUMNS, canTalkTo, type Speaker, speakerFor } from "../audience";
 import { CONTACT_STEP_PROPS, MAX_PLAN_STEPS, wrapPage } from "../browser/tools";
 import { BROWSER_SCOPE } from "../browser/types";
+import { interactivePerson } from "../desktop/personal-control";
 import { createLookScreen, hiddenData, hiddenResult, screenPageText } from "../hidden-instructions";
 import type { Judge } from "../judge";
 import { personBehindCall } from "../requester";
@@ -653,10 +654,11 @@ export function createPersonBrowserToolSource(deps: PersonBrowserDeps): ToolSour
 
   return {
     name: "person_browser",
+    personalControlSource: true,
     async tools(ctx) {
       if (!pubsub) return [];
       const person = await personBehindCall(ctx).catch(() => null);
-      if (!person) return [];
+      if (!person || (ctx.personalControl && person !== (await interactivePerson(ctx)))) return [];
       const link = await runTabLink(ctx, person);
       if (!link) return [];
       // The person's mode, said where the agent plans: a final click waits for their yes, or doesn't.

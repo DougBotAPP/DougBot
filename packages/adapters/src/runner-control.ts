@@ -123,6 +123,7 @@ export interface ControlStatus {
   browsers?: ControlBrowser[];
   /** `PERSON_APPS_PROTOCOL`: the agents using the person's apps lately (absent: older runner). */
   apps?: ControlAppUse[];
+  personalApps?: "off" | "on" | "paused";
   /** The phones this computer reaches now, as the server hears them (absent: older runner, or no phones looked for). */
   phones?: RunnerPhone[];
   /** The OS permissions agents' work waits on here, for the app to ask the person (absent: older runner). */
@@ -131,6 +132,7 @@ export interface ControlStatus {
   user?: string;
   /** Active macOS Computer Use session on this Mac (ADR doug-0100): drives the Notch indicator + Stop button. */
   macDesktop?: { active: boolean; agentId: string; agentName: string; startedAt: string } | null;
+  macDesktopPaused?: boolean;
   /**
    * Grows by one for every status the runner reports (events and `status` replies alike), from 1
    * when the process starts; the app keeps the newest and drops anything older. Absent: older runner.
@@ -294,10 +296,25 @@ export type ControlRequest =
   | { type: "browser.stop"; agentId: string }
   /** The menu bar's Stop on "<Agent> is using <App>": that agent's next commands in the person's apps are refused. */
   | { type: "apps.stop"; agentId: string }
+  | {
+      type: "apps.localVoice";
+      machineId?: string;
+      scopeId?: string;
+      session: string;
+      operation: "start" | "audio" | "stop";
+      pcm?: string;
+      app?: string;
+      org?: string;
+      server?: string;
+      agentId?: string;
+    }
+  | { type: "apps.arrived"; ok: boolean }
+  | { type: "apps.configure"; on: boolean }
   /** The person allowed the permission (or the app found it on): its wait ends here and on the server. */
   | { type: "permission.clear"; permission: OsPermission }
   /** Stops an active macOS Computer Use session immediately (Notch "Parar", ADR doug-0100). */
   | { type: "desktop.stop" }
+  | { type: "desktop.resume" }
   /**
    * `COMPUTER_USE_STOP_PROTOCOL`: the agents using the screen or a browser here lately, and the tray's per-agent Stop
    * (that agent lets go and is refused there a while; nothing else stops). An older runner answers `bad_request`.
@@ -362,8 +379,12 @@ export interface ControlReplies {
   reconnect: { reconnecting: boolean };
   "browser.stop": { stopped: boolean };
   "apps.stop": { stopped: boolean };
+  "apps.localVoice": { active: boolean; result?: { kind: "click" | "hover" | "failed" | "talk"; text: string } };
+  "apps.arrived": undefined;
+  "apps.configure": { on: boolean };
   "permission.clear": { cleared: boolean };
   "desktop.stop": { stopped: boolean };
+  "desktop.resume": { resumed: boolean };
   "computerUse.list": { agents: ComputerUseAgent[] };
   "computerUse.stop": { stopped: boolean };
   "accounts.list": { accounts: RunnerAccountInfo[] };
@@ -391,8 +412,12 @@ export type ControlErrorCode =
   | "internal";
 
 /** Something happened; the app updates its view. */
+export type ControlTarget = { x: number; y: number; width?: number; height?: number };
 export type ControlEvent =
   | { kind: "status"; status: ControlStatus }
+  | { kind: "apps.pointed"; target?: ControlTarget }
+  | { kind: "apps.aim"; id: string; ref: string; target: ControlTarget; preview: boolean }
+  | { kind: "apps.acted"; action: "click" | "work"; target?: ControlTarget }
   | { kind: "job.started"; job: ControlJob }
   | { kind: "job.finished"; jobId: string; result: "ok" | "failed" | "refused" }
   | { kind: "activity"; entry: ActivityEntry }

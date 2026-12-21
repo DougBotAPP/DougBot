@@ -136,6 +136,62 @@ test("a server of one's own that asked for it hears when someone is about to rec
   ]);
 });
 
+test("installing the local dictation server alone does not opt Pointer audio in", async () => {
+  t = await createTestServer({
+    env: { LOCAL_SPEECH_URL: "http://speech.test/v1", LOCAL_SPEECH_POINTER_URL: "http://pointer.test/v1" },
+  });
+  expect(t.engine.liveVoice.recognizePoint).toBeUndefined();
+});
+
+test("the Pointer opt-in uses the installation's dedicated recognizer for the calling workspace", async () => {
+  const calls: string[] = [];
+  const speechFetch = (async (url: string | URL | Request, init?: RequestInit) => {
+    const headers = new Headers(init?.headers);
+    calls.push(String(url));
+    expect(headers.get("x-agentes-org")).toBe("test-org");
+    expect(headers.get("authorization")).toBe("Bearer own-server-key");
+    return Response.json({ text: "Aponte para Salvar." });
+  }) as unknown as typeof fetch;
+  t = await createTestServer({
+    env: {
+      LOCAL_SPEECH_URL: "http://speech.test/v1",
+      LOCAL_SPEECH_POINTER: "on",
+      LOCAL_SPEECH_API_KEY: "own-server-key",
+    },
+    speechFetch,
+  });
+  const result = await t.engine.liveVoice.recognizePoint?.(
+    "test-org",
+    new Uint8Array(960),
+    new AbortController().signal,
+  );
+  expect(result).toBe("Aponte para Salvar.");
+  expect(calls).toEqual(["http://speech.test/v1/audio/point"]);
+});
+
+for (const dedicatedKey of [undefined, "pointer-secret"]) {
+  test(`Pointer isolates the dictation pool and its credentials (dedicated key: ${!!dedicatedKey})`, async () => {
+    const calls: [string, string | null][] = [];
+    t = await createTestServer({
+      env: {
+        LOCAL_SPEECH_URL: "http://speech.test/v1",
+        LOCAL_SPEECH_API_KEY: "dictation-secret",
+        LOCAL_SPEECH_POINTER: "on",
+        LOCAL_SPEECH_POINTER_URL: "http://pointer.test/v1",
+        ...(dedicatedKey ? { LOCAL_SPEECH_POINTER_API_KEY: dedicatedKey } : {}),
+      },
+      speechFetch: (async (url: string | URL | Request, init?: RequestInit) => {
+        calls.push([String(url), new Headers(init?.headers).get("authorization")]);
+        return new Response(null, { status: 503 });
+      }) as unknown as typeof fetch,
+    });
+    expect(await t.engine.liveVoice.recognizePoint?.("org", new Uint8Array(960), new AbortController().signal)).toBe(
+      "",
+    );
+    expect(calls).toEqual([["http://pointer.test/v1/audio/point", dedicatedKey ? "Bearer pointer-secret" : null]]);
+  });
+}
+
 test("with no engine there is no voice", async () => {
   const { owner, orgId } = await start({});
   const settings = await (await owner(`/api/app/organizations/${orgId}/settings`)).json();
@@ -268,6 +324,76 @@ function dictate(b: Browser, orgId: string, channelId: string, name = "voice.m4a
   form.set("language", "pt");
   return b(`/api/app/organizations/${orgId}/channels/${channelId}/voice/dictate`, { method: "POST", body: form });
 }
+
+test("a local dictation refusal hands the draft to its own backup without forwarding credentials", async () => {
+  const calls: { url: string; key: string | null; model: unknown; org: string | null }[] = [];
+  let refuse = true;
+  const speech = (async (url: string, init: RequestInit) => {
+    const headers = new Headers(init.headers);
+    const body = init.body as FormData;
+    calls.push({ url, key: headers.get("authorization"), model: body.get("model"), org: headers.get("x-agentes-org") });
+    if (refuse && url.startsWith("http://primary.test/"))
+      return Response.json({ error: { code: "unsupported_language" } }, { status: 422 });
+    return Response.json({ text: "Clique em Aplicar. Espera, não clique." });
+  }) as unknown as typeof fetch;
+  const { owner, other, server, orgId, channelId } = await start(
+    {
+      SPEECH_ENGINES: "local",
+      LOCAL_SPEECH_URL: "http://primary.test/v1",
+      LOCAL_SPEECH_MODEL: "parakeet",
+      LOCAL_SPEECH_API_KEY: "first-only",
+      LOCAL_DICTATION_FALLBACK_URL: "http://backup.test/v1",
+      LOCAL_DICTATION_FALLBACK_MODEL: "medium",
+      LOCAL_DICTATION_FALLBACK_API_KEY: "second-only",
+    },
+    speech,
+  );
+  expect([403, 404]).toContain((await dictate(other, orgId, channelId)).status);
+  expect(calls).toHaveLength(0);
+  const before = await server.db.select().from(schema.messages);
+  const result = await dictate(owner, orgId, channelId);
+  expect(result.status).toBe(200);
+  expect(await result.json()).toEqual({ text: "Clique em Aplicar. Espera, não clique." });
+  expect(calls).toEqual([
+    { url: "http://primary.test/v1/audio/transcriptions", key: "Bearer first-only", model: "parakeet", org: orgId },
+    { url: "http://backup.test/v1/audio/transcriptions", key: "Bearer second-only", model: "medium", org: orgId },
+  ]);
+  expect(await server.db.select().from(schema.messages)).toHaveLength(before.length);
+  expect(await server.db.select().from(schema.approvals)).toHaveLength(0);
+  expect(server.engine.voice.engines().some((engine) => engine.model === "medium")).toBe(false);
+  refuse = false;
+  expect((await dictate(owner, orgId, channelId)).status).toBe(200);
+  expect(calls).toHaveLength(3);
+  expect(calls[2]).toEqual(calls[0]);
+});
+
+test("the dictation backup cannot activate voice alone", async () => {
+  const { owner, orgId, channelId } = await start({ LOCAL_DICTATION_FALLBACK_URL: "http://backup.test/v1" });
+  const response = await dictate(owner, orgId, channelId);
+  expect(response.status).toBe(409);
+  expect(await errorCode(response)).toBe("voice.unavailable");
+});
+
+test("the dictation backup cannot follow a replacement local server", async () => {
+  const calls: string[] = [];
+  const speech = (async (url: string) => {
+    calls.push(url);
+    return calls.length === 1 ? Response.json({ text: "" }) : Response.json({}, { status: 422 });
+  }) as unknown as typeof fetch;
+  const fallback = { LOCAL_DICTATION_FALLBACK_URL: "http://backup.test/v1" };
+  const { owner, orgId, channelId } = await start(
+    { ...fallback, SPEECH_ENGINES: "local", LOCAL_SPEECH_URL: "http://primary.test/v1" },
+    speech,
+  );
+  const saved = await owner("/api/app/speech-key", {
+    method: "PUT",
+    json: { provider: "local", baseUrl: "https://replacement.test/v1" },
+  });
+  expect(saved.status).toBe(200);
+  const result = await dictate(owner, orgId, channelId);
+  expect(await errorCode(result)).toBe("voice.no_engine");
+  expect(calls).toEqual(Array(2).fill("https://replacement.test/v1/audio/transcriptions"));
+});
 
 test("dictation hands the words back as text; an outsider gets nothing", async () => {
   const { owner, other, orgId, channelId } = await start();
