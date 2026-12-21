@@ -6,7 +6,9 @@ import {
   type ConnectorDeps,
   commitDevChanges,
   connectorGrantValidator,
+  createAgent,
   createApiKeyConnection,
+  createArtifact,
   createMission,
   type DevDeps,
   devProject,
@@ -21,6 +23,7 @@ import {
   type MachineHub,
   MachineRequestError,
   mergeDevPull,
+  missionBrief,
   noteDevGitHubEvent,
   openDevPull,
   rerunDevCheck,
@@ -326,6 +329,72 @@ describe("the project of a request", () => {
     expect(await code(ask(deps))).toBe("dev.folder");
     sync.answer = { status: "failed", message: "Local changes" };
     expect(await code(ask(deps))).toBe("ok");
+  });
+});
+
+describe("the team of a request", () => {
+  type Team = NonNullable<Parameters<typeof createMission>[3]["team"]>;
+  const colleague = (name: string) =>
+    createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name, handle: name.toLowerCase(), role: "QA", instructions: "Test.", credentialId: null },
+      { model: "claude-sonnet-5-5" },
+    );
+  const ask = (team: Team, attachments?: string[]) =>
+    createMission(f.missionDeps, f.owner.id, f.org.id, {
+      agentId: f.agent.id,
+      channelId: f.general.id,
+      goal: "Busca sem acento",
+      team,
+      attachments,
+    });
+
+  test("is kept as chosen, shown on the request, and read by the lead with what each one hands back", async () => {
+    await world();
+    const [qa, back] = [await colleague("Tina"), await colleague("Rui")];
+    const view = await ask([
+      { agentId: qa.id, job: "test", delivers: "advice", note: "  No celular\n também " },
+      { agentId: back.id, job: "build", delivers: "code" },
+    ]);
+    expect(view.team).toEqual([
+      { agentId: qa.id, job: "test", delivers: "advice", note: "No celular também" },
+      { agentId: back.id, job: "build", delivers: "code" },
+    ]);
+    const brief = (await missionBrief(f.db, view.id)) ?? "";
+    expect(brief).toContain(`@${qa.handle} (Tina) tests it and hands back its written opinion: it changes no file.`);
+    expect(brief).toContain('The person asked of it: "No celular também"');
+    expect(brief).toContain(`@${back.handle} (Rui) builds a part of it and hands back code for you to review`);
+    expect(brief).toContain("ask_agent");
+    // With no team, nothing is said of one.
+    expect(await missionBrief(f.db, (await ask([])).id)).not.toContain("Your team");
+  });
+
+  test("is refused, with nothing posted, when it repeats the lead or names nobody here", async () => {
+    const { code } = await world();
+    const before = (await f.db.select().from(schema.messages)).length;
+    const lead = { agentId: f.agent.id, job: "review", delivers: "advice" } as const;
+    expect(await code(ask([lead]))).toBe("dev.team_repeated");
+    expect(await code(ask([{ ...lead, agentId: crypto.randomUUID() }]))).toBe("dev.team_agent_gone");
+    expect(await code(ask(Array.from({ length: 6 }, () => ({ ...lead, agentId: crypto.randomUUID() }))))).toBe(
+      "dev.team_too_big",
+    );
+    expect((await f.db.select().from(schema.messages)).length).toBe(before);
+  });
+
+  test("files go on the message that starts it and are named to the lead; another person's are refused", async () => {
+    const { code } = await world();
+    const { id } = await createArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, f.org.id, {
+      title: "Tela da busca",
+      content: { kind: "document", markdown: "# Busca" },
+    });
+    const view = await ask([], [id]);
+    const [root] = await f.db.select().from(schema.messages).where(eq(schema.messages.id, view.threadId));
+    expect(root?.meta).toMatchObject({ missionStart: {}, artifacts: [{ id, title: "Tela da busca" }] });
+    const notices = (await f.db.select().from(schema.messages)).map((m) => JSON.stringify([m.body, m.meta]));
+    expect(notices.some((n) => n.includes("read_artifact") && n.includes(id))).toBe(true);
+    expect(await code(ask([], [crypto.randomUUID()]))).toBe("message.attachment_not_found");
   });
 });
 

@@ -70,9 +70,14 @@ describe("one-click MCP connectors", () => {
       "revenuecat",
       "semrush",
       "square",
-      "vercel",
     ]);
-    expect(mcpPreset("vercel")).toMatchObject({ serverUrl: "https://mcp.vercel.com", category: "dev", soon: true });
+    // Vercel is a connector of our own: its MCP server only takes the clients it approves.
+    expect(mcpPreset("vercel")).toBeNull();
+    expect(connectorListing({ oauthApps: {} }).find((e) => e.id === "vercel")).toMatchObject({
+      available: true,
+      auth: ["api_key"],
+      iconUrl: "/connectors/vercel.svg",
+    });
     expect(mcpPreset("figma")).toMatchObject({ serverUrl: "https://mcp.figma.com/mcp", soon: true });
     const listed = connectorListing({ oauthApps: {} });
     const entry = (id: string) => listed.find((e) => e.id === id);

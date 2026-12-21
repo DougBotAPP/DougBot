@@ -213,6 +213,7 @@ export function createFakeMissions(
         openQuestion: null,
         status: "proposed",
         repoDir: input.folder ?? "",
+        team: input.team ?? [],
         resumeTasks: true,
         commandApproval:
           input.commandApproval ?? (await store(orgId)).agentDefaults.get(input.agentId) ?? "low_risk_auto",

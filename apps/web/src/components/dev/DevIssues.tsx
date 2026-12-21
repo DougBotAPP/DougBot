@@ -1,26 +1,27 @@
-import { type Mission, useDevIssues } from "@dougbot/client";
+import { useDevIssues } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { Button, Dialog, DialogBody, Icon, Input, Select, Skeleton } from "@dougbot/ui";
 import { useDeferredValue, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/components/org-context";
 
-/** "Novo pedido" from a GitHub issue: the repositories the missions here work on, read as their agents reach them. */
+/** A request from a GitHub issue: the repositories a request here can be about, each read as its agent reaches it. */
 export function DevIssues({
-  missions,
+  repos: offered,
+  first,
   onClose,
   onPick,
 }: {
-  missions: Mission[];
+  repos: { repo: string; agentId: string }[];
+  /** The one to open on: the project chosen for the request. */
+  first?: string;
   onClose: () => void;
   onPick: (picked: { goal: string; agentId: string; repo: string }) => void;
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
-  // One agent per repository: the one on it most recently.
-  const repos = new Map<string, string>();
-  for (const m of missions) if (m.repo && !repos.has(m.repo)) repos.set(m.repo, m.agentId);
-  const [repo, setRepo] = useState([...repos.keys()][0] ?? "");
+  const repos = new Map(offered.map((r) => [r.repo, r.agentId]));
+  const [repo, setRepo] = useState(first && repos.has(first) ? first : (offered[0]?.repo ?? ""));
   const [q, setQ] = useState("");
   const agentId = repos.get(repo) ?? "";
   const issues = useDevIssues(org.id, { agentId, repo, q: useDeferredValue(q.trim()) });

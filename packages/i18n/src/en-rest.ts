@@ -9682,6 +9682,14 @@ export const enRest = {
       description:
         "Send, edit and pin messages and files as the bot. Deleting messages, banning people and invite links ask for approval.",
     },
+    vercel_projects_read: {
+      label: "Read projects",
+      description: "List the projects, their deployments, build logs and domains.",
+    },
+    vercel_deploys_write: {
+      label: "Deploy",
+      description: "Deploy again and put a deployment in production. Each one always asks for approval.",
+    },
     x_posts_read: {
       label: "Read posts",
       description: "Read the account's posts and mentions, posts by id and recent posts by search.",
@@ -15174,7 +15182,11 @@ export const enRest = {
       neon: { "1": "See projects and query the database", "2": "Create branches and change the database" },
       prisma: { "1": "See databases and query them", "2": "Create databases and change data" },
       netlify: { "1": "See sites and deploys", "2": "Deploy and change settings" },
-      vercel: { "1": "See projects, deployments and logs" },
+      vercel: {
+        "1": "See projects, deployments and logs",
+        "2": "Deploy again or put a deployment in production",
+        ask: "Every deployment asks for your approval first",
+      },
       railway: { "1": "See services and logs", "2": "Deploy and change variables" },
       datadog: { "1": "Search logs and metrics", "2": "See monitors and incidents" },
       grafana: { "1": "See dashboards, metrics and logs", "2": "Create dashboards and alerts" },
@@ -15844,6 +15856,8 @@ export const enRest = {
       create_pipeline: "Run pipeline",
       retry_pipeline: "Run pipeline again",
       cancel_pipeline: "Cancel pipeline",
+      list_domains: "List domains",
+      redeploy: "Deploy again",
       list_deployments: "List deployments",
       get_deployment: "See deployment",
       get_deployment_build_logs: "Read build logs",
@@ -16713,6 +16727,10 @@ export const enRest = {
       notCreated: "Couldn't create the routine. You can create it in Routines.",
       /** Added to a mailbox routine's instructions: the mailbox it was made for. */
       mailboxOnly: "Only the mailbox {{address}}.",
+    },
+    vercel: {
+      token: "Vercel token",
+      steps: "In Vercel, open vercel.com/account/tokens, create a token for your team and paste it here.",
     },
     telegram: {
       token: "Bot token",

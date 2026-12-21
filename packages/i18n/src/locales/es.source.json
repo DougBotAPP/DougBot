@@ -23978,9 +23978,6 @@
   "devArea.ended": {
     "value": "Ended"
   },
-  "devArea.emptyTitle": {
-    "value": "Ask for something and follow the code here"
-  },
   "devArea.emptyText": {
     "value": "Each request gets its own branch, conversation, checks and pull request."
   },
@@ -24445,9 +24442,6 @@
   },
   "devArea.issues": {
     "value": "Issues on GitHub"
-  },
-  "devArea.issuesShort": {
-    "value": "Issues"
   },
   "devArea.issuesText": {
     "value": "Pick one and it becomes the request."
@@ -73471,5 +73465,146 @@
   },
   "dougCentral.start.hint": {
     "value": "Opens with every workspace's Doug together"
+  },
+  "devArea.home.title": {
+    "value": "What are we building?"
+  },
+  "devArea.home.drop": {
+    "value": "Drop it here"
+  },
+  "devArea.home.issue": {
+    "value": "Bring an issue"
+  },
+  "devArea.home.sending": {
+    "value": "Sending the files…"
+  },
+  "devArea.home.sendingOf": {
+    "value": "Sending file {{at}} of {{total}}…"
+  },
+  "devArea.home.tooMany": {
+    "value": "Up to {{max}} files per request."
+  },
+  "devArea.team.title": {
+    "value": "Team"
+  },
+  "devArea.team.hint": {
+    "value": "The lead asks each one for its part and applies what it agrees with. Nobody else changes the project."
+  },
+  "devArea.team.agent": {
+    "value": "Agent"
+  },
+  "devArea.team.job": {
+    "value": "What it does"
+  },
+  "devArea.team.jobs.build": {
+    "value": "Builds a part"
+  },
+  "devArea.team.jobs.test": {
+    "value": "Tests"
+  },
+  "devArea.team.jobs.review": {
+    "value": "Reviews the code"
+  },
+  "devArea.team.jobs.risks": {
+    "value": "Looks for risks"
+  },
+  "devArea.team.jobs.design": {
+    "value": "Looks after the screens"
+  },
+  "devArea.team.delivers": {
+    "value": "What it delivers"
+  },
+  "devArea.team.advice": {
+    "value": "Opinion"
+  },
+  "devArea.team.code": {
+    "value": "Code"
+  },
+  "devArea.team.note": {
+    "value": "Instructions for {{name}}"
+  },
+  "devArea.team.notePlaceholder": {
+    "value": "E.g. test on a phone too."
+  },
+  "devArea.team.remove": {
+    "value": "Take {{name}} off the team"
+  },
+  "devArea.team.addTest": {
+    "value": "Test"
+  },
+  "devArea.team.addReview": {
+    "value": "Review"
+  },
+  "devArea.team.addRisks": {
+    "value": "Look for risks"
+  },
+  "devArea.team.addOther": {
+    "value": "Another agent"
+  },
+  "devArea.team.newAgent": {
+    "value": "Create another agent to help"
+  },
+  "devArea.team.does": {
+    "value": "{{name}}: {{job}} ({{delivers}})"
+  },
+  "devArea.links.title": {
+    "value": "Connections"
+  },
+  "devArea.links.connected": {
+    "value": "Connected"
+  },
+  "devArea.links.connect": {
+    "value": "Connect {{name}}"
+  },
+  "devArea.links.reconnect": {
+    "value": "Reconnect {{name}}"
+  },
+  "devArea.links.ask": {
+    "value": "An administrator connects it"
+  },
+  "devArea.errors.teamTooBig": {
+    "value": "Up to {{max}} agents help the lead."
+  },
+  "devArea.errors.teamRepeated": {
+    "value": "Each agent joins the team once, and the lead is already in."
+  },
+  "devArea.errors.teamGone": {
+    "value": "An agent of the team isn't here anymore."
+  },
+  "devArea.errors.teamNotCallable": {
+    "value": "The lead may not call {{name}}. Change that on the lead's page or pick another agent."
+  },
+  "devArea.errors.teamInvalid": {
+    "value": "Choose what each agent does and delivers."
+  },
+  "scopes.vercel_projects_read.label": {
+    "value": "Read projects"
+  },
+  "scopes.vercel_projects_read.description": {
+    "value": "List the projects, their deployments, build logs and domains."
+  },
+  "scopes.vercel_deploys_write.label": {
+    "value": "Deploy"
+  },
+  "scopes.vercel_deploys_write.description": {
+    "value": "Deploy again and put a deployment in production. Each one always asks for approval."
+  },
+  "connectors.can.vercel.2": {
+    "value": "Deploy again or put a deployment in production"
+  },
+  "connectors.can.vercel.ask": {
+    "value": "Every deployment asks for your approval first"
+  },
+  "toolNames.label.list_domains": {
+    "value": "List domains"
+  },
+  "toolNames.label.redeploy": {
+    "value": "Deploy again"
+  },
+  "connectFlow.vercel.token": {
+    "value": "Vercel token"
+  },
+  "connectFlow.vercel.steps": {
+    "value": "In Vercel, open vercel.com/account/tokens, create a token for your team and paste it here."
   }
 }

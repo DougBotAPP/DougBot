@@ -5,22 +5,28 @@ setupDom();
 
 import { ApiError } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { forgetDevDrafts } from "../src/components/dev/draft";
 import { type DevScene, devChanges, devLoose, devPull, devScene } from "./dev-scene";
-import { ORG_ID } from "./fake-api";
+import { meWithRole, ORG_ID } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
 afterEach(() => {
   cleanup();
   localStorage.clear();
+  sessionStorage.clear();
+  forgetDevDrafts();
 });
 
 /** The page at the width of a computer: what stands beside what follows its own width, which a test's DOM has none of. */
 async function open(
   over: Partial<DevScene> = {},
-  search = "",
+  /** The request on screen is "Campanha de frete" unless the address says otherwise ("" is the first screen). */
+  asked?: string,
   before?: (made: Awaited<ReturnType<typeof devScene>>) => void,
 ) {
   const made = await devScene(over);
+  const { missions } = await made.api.missions.list(ORG_ID, { status: "open" });
+  const search = asked ?? `?m=${missions.find((m) => m.title === "Campanha de frete")?.id}`;
   before?.(made);
   const width = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientWidth");
   Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, get: () => 1100 });
@@ -39,6 +45,10 @@ const press = async (el: Element) => {
   await settle(4);
 };
 const panel = () => document.querySelector(".dev-pull") as HTMLElement;
+const home = () => document.querySelector(".dev-home") as HTMLElement;
+const box = () => within(home()).getByRole("textbox", { name: "O que você quer que façam?" }) as HTMLTextAreaElement;
+const write = (value: string) => act(async () => void fireEvent.change(box(), { target: { value } }));
+const send = () => press(within(home()).getByRole("button", { name: "Começar o pedido" }));
 const dialog = () => screen().getByRole("dialog");
 const called = (scene: DevScene, name: string) => scene.calls.filter((c) => c.name === name).map((c) => c.input);
 
@@ -133,16 +143,33 @@ describe("DEV (ADR doug-0217)", () => {
   });
 
   test("when nothing can be read the failure is said once, with one way to try again", async () => {
-    await open({}, "", ({ api }) => {
+    await open({}, undefined, ({ api }) => {
       const fail = async () => Promise.reject(new Error("down"));
       Object.assign(api.dev as object, { changes: fail, pull: fail });
     });
     expect(within(panel()).getAllByRole("button", { name: "Tentar de novo" })).toHaveLength(1);
   });
 
-  test("the address names the request the page chose, so reloading or sharing it opens the same one", async () => {
-    const { router } = (await open()) as unknown as { router: { state: { location: { search: { m?: string } } } } };
-    expect(router.state.location.search.m).toBeTruthy();
+  test("with none in the address the page is a new request, open, beside the ones already made", async () => {
+    await open({}, "");
+    expect(within(home()).getByRole("heading", { level: 1, name: "O que vamos construir?" })).toBeTruthy();
+    expect(within(home()).getByLabelText("Projeto").textContent).toContain("acme/loja");
+    expect(document.querySelector(".dev-side")?.textContent).toContain("Campanha de frete");
+    expect(document.querySelector(".dev-side [data-chosen]")).toBeNull();
+    expect(
+      within(document.querySelector(".dev-side") as HTMLElement)
+        .getByRole("link", { name: "Novo pedido" })
+        .getAttribute("aria-current"),
+    ).toBe("page");
+  });
+
+  test("who may not ask for one lands on the first to look at, never on a form", async () => {
+    await open({}, "", ({ state }) => {
+      meWithRole(state, []);
+      for (const role of state.roles ?? []) role.permissions = role.permissions.filter((p) => p !== "assign_work");
+    });
+    expect(home()).toBeNull();
+    expect(document.querySelector(".dev-head__title")?.textContent).toBe("Campanha de frete");
   });
 
   test("the panes are tabs the arrows walk, each with the panel it opens", async () => {
@@ -155,27 +182,37 @@ describe("DEV (ADR doug-0217)", () => {
 
   test("a new request: its project and who leads come first, and the folder goes with who has it", async () => {
     const asked: unknown[] = [];
-    await open({}, "", ({ api }) => {
+    const { router } = (await open({}, "", ({ api }) => {
       const create = api.missions.create;
       api.missions.create = async (org, input) => {
         asked.push(input);
         return create(org, input);
       };
-    });
-    await press(document.querySelectorAll(".dev-side__new button")[0] as Element);
-    expect(within(dialog()).getByLabelText("Projeto").textContent).toContain("acme/loja");
-    expect(within(dialog()).getByLabelText("Quem lidera").textContent).toContain("Junin");
-    const goal = within(dialog()).getByRole("textbox", { name: "O que você quer que façam?" });
-    await act(async () => void fireEvent.change(goal, { target: { value: "Filtro na busca" } }));
-    await press(within(dialog()).getByRole("button", { name: "Começar o pedido" }));
+    })) as unknown as { router: { state: { location: { search: { m?: string } } } } };
+    expect(within(home()).getByLabelText("Quem lidera").textContent).toContain("Junin");
+    await write("Filtro na busca");
+    await send();
     expect(asked).toHaveLength(1);
-    const { goal: said, folder, repo } = asked[0] as { goal: string; folder?: string; repo?: string };
+    const {
+      goal: said,
+      folder,
+      repo,
+      team,
+    } = asked[0] as {
+      goal: string;
+      folder?: string;
+      repo?: string;
+      team?: unknown;
+    };
     // Where the agent's own folder isn't known, the repository comes to it first.
     expect(folder ? folder === "projetos/loja" : repo === "acme/loja").toBe(true);
     expect(said).toBe("Filtro na busca");
+    expect(team).toBeUndefined();
+    // It opens where it is followed.
+    expect(router.state.location.search.m).toBeTruthy();
   });
 
-  test("the first request brings a repository of GitHub's, and gives the agent GitHub in the same form", async () => {
+  test("the first request brings a repository of GitHub's, and gives the agent GitHub in the same place", async () => {
     const asked: { repo?: string; giveAccess?: boolean }[] = [];
     await open({}, "", ({ api, state }) => {
       api.missions.list = async () => ({ missions: [], counts: { active: 0, waitingYou: 0, closed: 0 } });
@@ -197,17 +234,108 @@ describe("DEV (ADR doug-0217)", () => {
         return create(org, input);
       };
     });
-    await press(screen().getAllByRole("button", { name: "Novo pedido" })[0] as Element);
-    await press(within(dialog()).getByLabelText("Projeto"));
+    await press(within(home()).getByLabelText("Projeto"));
     await press(screen().getByRole("option", { name: /acme\/vitrine/ }));
-    const goal = within(dialog()).getByRole("textbox", { name: "O que você quer que façam?" });
-    await act(async () => void fireEvent.change(goal, { target: { value: "Filtro na busca" } }));
-    await press(within(dialog()).getByRole("button", { name: "Começar o pedido" }));
+    await write("Filtro na busca");
+    await send();
     expect(asked).toMatchObject([{ repo: "acme/vitrine" }]);
     expect(asked[0]?.giveAccess).toBeUndefined();
-    expect(within(dialog()).getByRole("alert").textContent).toContain("ainda não tem acesso ao GitHub");
-    await press(within(dialog()).getByRole("button", { name: "Liberar e começar" }));
+    expect(within(home()).getByRole("alert").textContent).toContain("ainda não tem acesso ao GitHub");
+    // What was written is still there, and goes with the press that gives the access.
+    expect(box().value).toBe("Filtro na busca");
+    await press(within(home()).getByRole("button", { name: "Liberar e começar" }));
     expect(asked[1]).toMatchObject({ repo: "acme/vitrine", giveAccess: true });
+  });
+
+  test("a team: one tap brings an agent in with its job, and what each delivers goes with the request", async () => {
+    const asked: { agentId: string; team?: { agentId: string; job: string; delivers: string; note?: string }[] }[] = [];
+    await open({}, "", ({ api }) => {
+      const create = api.missions.create;
+      api.missions.create = async (org, input) => {
+        asked.push(input);
+        return create(org, input);
+      };
+    });
+    await press(within(home()).getByRole("button", { name: "Testar" }));
+    await press(within(home()).getByRole("button", { name: "Outro agente" }));
+    const mates = [...home().querySelectorAll<HTMLElement>(".dev-mate")];
+    expect(mates).toHaveLength(2);
+    // Each job is offered once, and nobody is in the team twice.
+    expect(within(home()).queryByRole("button", { name: "Testar" })).toBeNull();
+    await press(within(mates[0] as HTMLElement).getByRole("button", { name: /^Instruções para/ }));
+    const note = within(mates[0] as HTMLElement).getByRole("textbox", { name: /^Instruções para/ });
+    await act(async () => void fireEvent.change(note, { target: { value: "Teste no celular" } }));
+    await write("Filtro na busca");
+    await send();
+    const [sent] = asked;
+    expect(sent?.team).toMatchObject([
+      { job: "test", delivers: "advice", note: "Teste no celular" },
+      { job: "build", delivers: "code" },
+    ]);
+    const ids = [sent?.agentId, ...(sent?.team ?? []).map((m) => m.agentId)];
+    expect(new Set(ids).size).toBe(3);
+  });
+
+  test("a print dropped anywhere on the page goes up with the request, once even when it is tried again", async () => {
+    const asked: { attachments?: string[] }[] = [];
+    const sent: string[] = [];
+    await open({}, "", ({ api }) => {
+      const upload = api.artifacts.upload;
+      api.artifacts.upload = async (org, file, options) => {
+        sent.push(file.name);
+        return upload(org, file, options);
+      };
+      const create = api.missions.create;
+      api.missions.create = async (org, input) => {
+        asked.push(input);
+        if (asked.length === 1) throw new ApiError(503, "unavailable", "Try again");
+        return create(org, input);
+      };
+    });
+    const print = new File(["x"], "busca.png", { type: "image/png" });
+    const drop = Object.assign(new Event("drop", { bubbles: true, cancelable: true }), {
+      dataTransfer: { types: ["Files"], files: [print] },
+    });
+    await act(async () => void window.dispatchEvent(drop));
+    expect(home().textContent).toContain("busca.png");
+    await write("Filtro onde o print mostra");
+    await send();
+    expect(within(home()).getByRole("alert")).toBeTruthy();
+    await send();
+    expect(sent).toEqual(["busca.png"]);
+    expect(asked[1]?.attachments).toHaveLength(1);
+    expect(asked[1]?.attachments).toEqual(asked[0]?.attachments);
+  });
+
+  test("a request being written stays while another one is looked at", async () => {
+    await open({}, "");
+    await write("Filtro na busca");
+    await press(
+      within(document.querySelector(".dev-side") as HTMLElement).getAllByRole("link", {
+        name: /Campanha/,
+      })[0] as Element,
+    );
+    expect(home()).toBeNull();
+    await press(within(document.querySelector(".dev-side") as HTMLElement).getByRole("link", { name: "Novo pedido" }));
+    expect(box().value).toBe("Filtro na busca");
+  });
+
+  test("GitHub, Vercel and Cloudflare say where they stand, and each is connected right here", async () => {
+    await open({}, "", ({ api }) => {
+      const catalog = api.connectors.catalog;
+      api.connectors.catalog = async () => {
+        const all = await catalog();
+        const { connectors } = all;
+        const [first] = connectors;
+        if (!first) throw new Error("no catalog");
+        const vercel = { ...first, id: "vercel", label: "Vercel", auth: ["api_key" as const] };
+        return { ...all, connectors: [...connectors.filter((c) => c.id !== "vercel"), vercel] };
+      };
+    });
+    const links = [...home().querySelectorAll<HTMLElement>(".dev-link")];
+    expect(links.map((l) => l.querySelector("b")?.textContent)).toEqual(expect.arrayContaining(["GitHub", "Vercel"]));
+    await press(within(home()).getByRole("button", { name: "Conectar Vercel" }));
+    expect(dialog().textContent).toContain("Vercel");
   });
 
   test("the list folded is a rail of faces, each saying its request and where it stands", async () => {
@@ -219,7 +347,7 @@ describe("DEV (ADR doug-0217)", () => {
     );
     const rail = document.querySelector(".lab-side--rail.dev-side") as HTMLElement;
     expect(within(rail).getByRole("link", { name: /Campanha de frete: Pronto/ })).toBeTruthy();
-    expect(within(rail).getByRole("button", { name: "Novo pedido" })).toBeTruthy();
+    expect(within(rail).getByRole("link", { name: "Novo pedido" })).toBeTruthy();
   });
 
   test("the computer is off: said by its name, with no buttons that would fail", async () => {
@@ -228,21 +356,33 @@ describe("DEV (ADR doug-0217)", () => {
     expect(within(panel()).queryByRole("button", { name: /Commit/ })).toBeNull();
   });
 
-  test("nothing yet: one way to begin", async () => {
+  test("nothing yet: the request is already open", async () => {
     await open({}, "", ({ api }) => {
       api.missions.list = async () => ({ missions: [], counts: { active: 0, waitingYou: 0, closed: 0 } });
     });
-    expect(screen().getByText("Peça algo e acompanhe o código aqui")).toBeTruthy();
+    expect(box()).toBeTruthy();
     expect(document.querySelector(".dev-pull")).toBeNull();
   });
 
   test("a GitHub issue becomes the request's goal, with its address", async () => {
-    const { scene } = await open();
-    await press(document.querySelectorAll(".dev-side__new button")[1] as Element);
+    const { scene } = await open({}, "");
+    await press(within(home()).getByRole("button", { name: "Trazer uma issue" }));
     expect(called(scene, "issues")[0]).toMatchObject({ repo: "acme/loja" });
     await press(within(dialog()).getByText("Cupom aceita letra minúscula"));
-    const goal = within(dialog()).getByRole("textbox", { name: "O que você quer que façam?" }) as HTMLTextAreaElement;
-    expect(goal.value).toContain("Cupom aceita letra minúscula");
-    expect(goal.value).toContain("https://github.com/acme/loja/issues/88");
+    expect(box().value).toContain("Cupom aceita letra minúscula");
+    expect(box().value).toContain("https://github.com/acme/loja/issues/88");
+  });
+
+  test("the team a request brought in stands in its head, with what each one delivers", async () => {
+    await open({}, undefined, ({ api, state }) => {
+      const mate = state.agents.find((a) => a.name !== "Junin");
+      const get = api.missions.get;
+      api.missions.get = async (org, id) => ({
+        ...(await get(org, id)),
+        team: [{ agentId: mate?.id ?? "", job: "review" as const, delivers: "advice" as const }],
+      });
+    });
+    const team = document.querySelector(".dev-head__team") as HTMLElement;
+    expect(team.getAttribute("aria-label")).toContain("Revisa o código (Parecer)");
   });
 });

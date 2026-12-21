@@ -9911,7 +9911,6 @@
     "projects": "Projekte",
     "noProject": "Ohne Projekt",
     "ended": "Beendet",
-    "emptyTitle": "Bitte um etwas und verfolge den Code hier",
     "emptyText": "Jede Anfrage bekommt eigenen Branch, eigene Unterhaltung, Checks und einen eigenen PR.",
     "emptyViewer": "Wenn jemand einen Agenten um Code bittet, erscheint es hier.",
     "gone": "Diese Anfrage ist nicht mehr hier",
@@ -10083,7 +10082,6 @@
     "access": "Zugriff ändern",
     "retry": "Erneut versuchen",
     "issues": "Issues auf GitHub",
-    "issuesShort": "Issues",
     "issuesText": "Wähle eine aus und sie wird zur Anfrage.",
     "issuesSearch": "Issues suchen",
     "noIssues": "Keine offenen Issues",
@@ -10125,7 +10123,52 @@
       "notInstalled": "Die DougBot-App ist nicht in diesem Repository installiert.",
       "unreachable": "GitHub hat nicht geantwortet. Versuch es erneut.",
       "missing": "GitHub findet das nicht mehr.",
-      "refused": "GitHub hat abgelehnt: {{why}}"
+      "refused": "GitHub hat abgelehnt: {{why}}",
+      "teamTooBig": "Bis zu {{max}} Agenten helfen.",
+      "teamRepeated": "Jeder Agent ist nur einmal im Team, und wer leitet, gehört schon dazu.",
+      "teamGone": "Ein Agent des Teams ist nicht mehr da.",
+      "teamNotCallable": "Wer leitet, darf {{name}} nicht rufen. Ändere das auf der Agentenseite oder wähle einen anderen Agenten.",
+      "teamInvalid": "Wähle, was jeder Agent macht und abgibt."
+    },
+    "home": {
+      "title": "Was bauen wir?",
+      "drop": "Hier ablegen",
+      "issue": "Issue übernehmen",
+      "sending": "Dateien werden gesendet…",
+      "sendingOf": "Datei {{at}} von {{total}} wird gesendet…",
+      "tooMany": "Bis zu {{max}} Dateien pro Anfrage."
+    },
+    "team": {
+      "title": "Team",
+      "hint": "Wer leitet, bittet jeden um seinen Teil und übernimmt, was überzeugt. Sonst ändert niemand das Projekt.",
+      "agent": "Agent",
+      "job": "Aufgabe",
+      "jobs": {
+        "build": "Baut einen Teil",
+        "test": "Testet",
+        "review": "Prüft den Code",
+        "risks": "Sucht nach Risiken",
+        "design": "Kümmert sich um die Oberfläche"
+      },
+      "delivers": "Ergebnis",
+      "advice": "Meinung",
+      "code": "Code",
+      "note": "Anweisungen für {{name}}",
+      "notePlaceholder": "Z. B.: Teste auch auf dem Handy.",
+      "remove": "{{name}} aus dem Team nehmen",
+      "addTest": "Testen",
+      "addReview": "Prüfen",
+      "addRisks": "Risiken suchen",
+      "addOther": "Weiterer Agent",
+      "newAgent": "Weiteren Agenten zur Hilfe erstellen",
+      "does": "{{name}}: {{job}} ({{delivers}})"
+    },
+    "links": {
+      "title": "Verbindungen",
+      "connected": "Verbunden",
+      "connect": "{{name}} verbinden",
+      "reconnect": "{{name}} neu verbinden",
+      "ask": "Das verbindet ein Administrator"
     }
   },
   "inlineProposal": {
@@ -13725,6 +13768,14 @@
     "google_workspace_gmail_write": {
       "label": "In Gmail schreiben",
       "description": "Entwürfe erstellen, Labels ordnen und E-Mails gemäß Postfachregeln senden, beantworten oder weiterleiten."
+    },
+    "vercel_projects_read": {
+      "label": "Projekte lesen",
+      "description": "Projekte, ihre Deployments, Build-Logs und Domains ansehen."
+    },
+    "vercel_deploys_write": {
+      "label": "Deployen",
+      "description": "Ein Deployment wiederholen und ein Deployment live stellen. Jedes braucht immer eine Freigabe."
     }
   },
   "issues": {
@@ -17658,7 +17709,9 @@
         "2": "Deployen und Einstellungen ändern"
       },
       "vercel": {
-        "1": "Projekte, Deployments und Logs ansehen"
+        "1": "Projekte, Deployments und Logs ansehen",
+        "2": "Ein Deployment wiederholen oder live stellen",
+        "ask": "Jedes Deployment braucht vorher deine Freigabe"
       },
       "railway": {
         "1": "Dienste und Logs ansehen",
@@ -19024,7 +19077,9 @@
       "list_videos": "Videos auflisten",
       "get_creator_info": "Post-Optionen ansehen",
       "get_post_status": "Upload-Status ansehen",
-      "upload_draft": "In die Entwürfe senden"
+      "upload_draft": "In die Entwürfe senden",
+      "list_domains": "Domains ansehen",
+      "redeploy": "Deployment wiederholen"
     }
   },
   "toolReview": {
@@ -19288,6 +19343,10 @@
     },
     "x": {
       "consent": "Agenten mit Zugriff auf X posten selbstständig auf diesem Konto. Einen Beitrag löschen fragt vorher, und die Seite jedes Agenten schränkt ein, was er darf. Ein X-Konto funktioniert in jeweils einem Workspace."
+    },
+    "vercel": {
+      "token": "Vercel-Token",
+      "steps": "Öffne in Vercel vercel.com/account/tokens, erstelle ein Token für dein Team und füge es hier ein."
     }
   },
   "database": {

@@ -63,8 +63,8 @@ export function devPicks(missions: readonly Mission[]): DevPick[] {
   return [...byId.values()];
 }
 
-/** A menu holds about a dozen; past it, the name goes with the request. */
-const REPOS_OFFERED = 10;
+/** The list has a search, so it holds what a workspace has; past this, the name goes with the request. */
+const REPOS_OFFERED = 100;
 
 /**
  * What GitHub reaches that no request has touched yet, the last worked on first: the first request of a workspace has
@@ -80,6 +80,27 @@ export function devRepoPicks(
     .sort((a, b) => (b.updatedAt ?? "").localeCompare(a.updatedAt ?? ""))
     .slice(0, REPOS_OFFERED)
     .map((r) => ({ id: r.fullName.toLowerCase(), name: r.fullName, agentId: "", folders: [] }));
+}
+
+/** How many colleagues a request takes besides who leads (mirror of the engine's `DEV_TEAM_MAX`). */
+export const DEV_TEAM_MAX = 5;
+
+/** "Another project": the request names none of the ones known here. */
+export const OTHER_PROJECT = "other";
+
+/**
+ * How a project goes with a request: its folder where this lead already has it on this computer, the repository where
+ * GitHub knows it (it comes to the lead's own place for it before the plan), else only its name, said in the goal.
+ */
+export function devPlaceOf(
+  project: DevPick | undefined,
+  lead: { id: string; machineId: string | null | undefined },
+): { repo: string } | { folder: string } | { named: string } | null {
+  if (!project) return null;
+  const folder = project.folders.find((f) => f.agentId === lead.id && f.machineId === lead.machineId)?.folder;
+  const repo = /^[^/\s]+\/[^/\s]+$/.test(project.name) ? project.name : null;
+  if (repo && (!folder || folder.toLowerCase() === `repos/${repo.toLowerCase()}`)) return { repo };
+  return folder ? { folder } : { named: project.name };
 }
 
 export type DevWord =

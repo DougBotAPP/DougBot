@@ -94,3 +94,26 @@ DEV was shown only with Modo Dev on, so whoever had never opened that setting co
 - **A long list opens with a search.** The kit's `Select` with ten options or more (`SEARCH_FROM`) opens as a
   `SearchSelect`, its field focused, accents and capitals ignored: "Quem lidera" in a workspace of thirty agents was a
   list to scroll. An app gives the words through `SelectSearchContext`; with none, the list stays as it was.
+
+## Addendum 2026-12-21 (2): a new request is the first screen
+
+Asking opened a dialog with one agent and a text field, and the page opened on whichever request came first. The idea
+in pull request 844 asked for more: choose the project, say who leads, put a team together and say what each one
+delivers. At the owner's request:
+
+- **`/org/<org>/dev` with no `?m=` is a new request, open** (`DevHome` in `apps/web/src/components/dev/`): the kit's
+  composer with files, pasted or dropped prints and a recording of the screen, then the project, who leads, who
+  programs, the autonomy and the conversation it lives in. The requests already made stay in the list beside it. Who
+  may not ask for one still lands on the first to look at (`useDevPlace`). What is being written stays while another
+  request is looked at, and its words through a sign-in elsewhere (`draft.ts`).
+- **A team, and what each delivers.** Up to five colleagues besides the lead (`missions.team`,
+  `packages/engine/src/dev/team.ts`), each with a job (a part, tests, review, risks, screens), what it hands back (an
+  opinion or code) and, when wanted, a line of instructions. The lead alone writes in the mission's folder: it asks
+  each one with `ask_agent` (ADR 0034) and applies what it agrees with, so there is one author to a branch and no
+  second way for agents to work together. The server checks that the person may talk to each one and the lead may call
+  it before the mission exists.
+- **Files go with the request.** They are uploaded to the mission's conversation first and named in the plan's prompt.
+- **GitHub, Vercel and Cloudflare are connected from the same screen**, through the flow every connector uses. Vercel
+  had been "Em breve" (ADR 0107: it takes only a key): it is now a connector of our own over its REST API with an
+  access token (`packages/engine/src/connectors/native/vercel.ts`), reading projects, deployments, build logs and
+  domains, with deploying again and putting a deployment in production always asking for approval.

@@ -107,7 +107,6 @@
       "deliveryKit.qr.kind.link",
       "devArea.checks",
       "devArea.commits",
-      "devArea.issuesShort",
       "devArea.methods.rebase",
       "devArea.pull",
       "devArea.terminal",
@@ -552,7 +551,6 @@
       "database.provider.supabase",
       "devArea.checks",
       "devArea.commits",
-      "devArea.issuesShort",
       "devArea.methods.rebase",
       "devArea.pull",
       "devArea.terminal",
@@ -1009,11 +1007,12 @@
       "devArea.code",
       "devArea.commits",
       "devArea.conversation",
-      "devArea.issuesShort",
       "devArea.methods.rebase",
       "devArea.pull",
       "devArea.terminal",
       "devArea.title",
+      "devArea.team.agent",
+      "devArea.team.code",
       "devices.android.buildNumberSub",
       "devices.android.drivers.samsung",
       "devices.armBuild",
@@ -1712,12 +1711,14 @@
       "devArea.code",
       "devArea.commit",
       "devArea.commits",
-      "devArea.issuesShort",
       "devArea.methods.rebase",
       "devArea.pull",
       "devArea.review",
       "devArea.terminal",
       "devArea.title",
+      "devArea.team.title",
+      "devArea.team.agent",
+      "devArea.team.code",
       "devices.android.buildNumberSub",
       "devices.android.drivers.samsung",
       "devices.armBuild",
@@ -2926,7 +2927,6 @@
       "devArea.commits",
       "devArea.folder.offline",
       "devArea.inProject",
-      "devArea.issuesShort",
       "devArea.methods.rebase",
       "devArea.preview.ready",
       "devArea.project",
@@ -2936,6 +2936,9 @@
       "devArea.title",
       "devArea.wasNamed",
       "devArea.word.open",
+      "devArea.team.title",
+      "devArea.team.agent",
+      "devArea.team.code",
       "devices.android.buildNumberSub",
       "devices.android.drivers.samsung",
       "devices.armBuild",
@@ -5169,13 +5172,13 @@
       "database.provider.supabase",
       "deleteAccount.agentCount",
       "devArea.commit",
-      "devArea.issuesShort",
       "devArea.methods.merge",
       "devArea.methods.rebase",
       "devArea.pull",
       "devArea.review",
       "devArea.terminal",
       "devArea.title",
+      "devArea.team.agent",
       "devices.android.buildNumberSub",
       "devices.android.drivers.samsung",
       "devices.armBuild",
@@ -5560,7 +5563,6 @@
       "database.provider.rds",
       "database.provider.render",
       "database.provider.supabase",
-      "devArea.issuesShort",
       "devArea.methods.rebase",
       "devArea.pull",
       "devArea.title",
@@ -5780,7 +5782,9 @@
       "appLock.biometric.touchId",
       "auth.where.cloud",
       "compactChats",
-      "push.ask.minutes"
+      "push.ask.minutes",
+      "devArea.team.agent",
+      "devArea.team.code"
     ],
     "de": [
       "a11y.agentPlain",
@@ -5789,7 +5793,10 @@
       "auth.connect.on",
       "auth.server.line",
       "auth.where.cloud",
-      "compactChats"
+      "compactChats",
+      "devArea.team.title",
+      "devArea.team.agent",
+      "devArea.team.code"
     ],
     "it": [
       "appLock.biometric.faceId",
@@ -5810,7 +5817,10 @@
       "auth.server.line",
       "auth.where.cloud",
       "compactChats",
-      "push.ask.minutes"
+      "push.ask.minutes",
+      "devArea.team.title",
+      "devArea.team.agent",
+      "devArea.team.code"
     ],
     "ja": ["appLock.biometric.faceId", "appLock.biometric.touchId", "auth.server.placeholder", "auth.where.cloud"],
     "ko": ["appLock.biometric.faceId", "appLock.biometric.touchId", "auth.server.placeholder", "auth.where.cloud"],
@@ -5828,7 +5838,8 @@
       "appLock.biometric.faceId",
       "appLock.biometric.touchId",
       "auth.where.cloud",
-      "push.ask.minutes"
+      "push.ask.minutes",
+      "devArea.team.agent"
     ],
     "ru": ["appLock.biometric.faceId", "appLock.biometric.touchId", "auth.server.placeholder", "auth.where.cloud"],
     "tr": ["appLock.biometric.faceId", "appLock.biometric.touchId", "auth.where.cloud"]
@@ -6074,7 +6085,9 @@
       "vidro.home.widget",
       "vidro.phone.agent",
       "vidro.phone.minutes",
-      "vidro.place.chats"
+      "vidro.place.chats",
+      "devArea.team.agent",
+      "devArea.team.code"
     ],
     "de": [
       "activityNow.kind.browser",
@@ -6186,7 +6199,10 @@
       "vidro.place.chats",
       "vidro.place.portal",
       "vidro.place.tools",
-      "vidro.toolName.team"
+      "vidro.toolName.team",
+      "devArea.team.title",
+      "devArea.team.agent",
+      "devArea.team.code"
     ],
     "it": [
       "activityNow.kind.browser",
@@ -6401,7 +6417,10 @@
       "vidro.place.tools",
       "vidro.sheet.devMode",
       "vidro.toolName.team",
-      "wiki.links"
+      "wiki.links",
+      "devArea.team.title",
+      "devArea.team.agent",
+      "devArea.team.code"
     ],
     "ja": [
       "agentLite.ai",
@@ -6614,7 +6633,8 @@
       "vidro.home.w.whatsapp",
       "vidro.phone.agent",
       "vidro.phone.minutes",
-      "vidro.place.portal"
+      "vidro.place.portal",
+      "devArea.team.agent"
     ],
     "ru": [
       "browser.live.key.Enter",
@@ -6734,7 +6754,9 @@
       "tools.devinName",
       "tools.grokName",
       "tools.opencodeName",
-      "tray.label"
+      "tray.label",
+      "devArea.team.agent",
+      "devArea.team.code"
     ],
     "de": [
       "device.mac",
@@ -6769,7 +6791,10 @@
       "tools.devinName",
       "tools.grokName",
       "tools.opencodeName",
-      "tray.label"
+      "tray.label",
+      "devArea.team.title",
+      "devArea.team.agent",
+      "devArea.team.code"
     ],
     "it": [
       "common.hours",
@@ -6840,7 +6865,10 @@
       "tools.devinName",
       "tools.grokName",
       "tools.opencodeName",
-      "tray.label"
+      "tray.label",
+      "devArea.team.title",
+      "devArea.team.agent",
+      "devArea.team.code"
     ],
     "ja": [
       "connect.placeholder",
@@ -6974,7 +7002,8 @@
       "tools.devinName",
       "tools.grokName",
       "tools.opencodeName",
-      "tray.label"
+      "tray.label",
+      "devArea.team.agent"
     ],
     "ru": [
       "connect.placeholder",

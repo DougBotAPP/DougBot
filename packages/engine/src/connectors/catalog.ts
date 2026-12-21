@@ -412,6 +412,41 @@ export const CONNECTOR_CATALOG: Record<string, ConnectorDefinition> = {
       delete: { scope: "ads.write", ours: true, sensitive: true, title: "Delete Meta ad object {id}" },
     },
   },
+  vercel: {
+    id: "vercel",
+    category: "dev",
+    label: "Vercel",
+    description: "Vercel projects, deployments, build logs and domains.",
+    serverUrl: "https://api.vercel.com",
+    auth: ["api_key"],
+    native: true,
+    scopes: {
+      "projects.read": s("Read projects", "List the projects, their deployments, build logs and domains."),
+      "deploys.write": s(
+        "Deploy",
+        "Deploy again and put a deployment in production. Each one always asks for approval.",
+      ),
+    },
+    tools: {
+      list_projects: { scope: "projects.read", ours: true },
+      list_deployments: { scope: "projects.read", ours: true },
+      get_deployment: { scope: "projects.read", ours: true },
+      get_deployment_build_logs: { scope: "projects.read", ours: true },
+      list_domains: { scope: "projects.read", ours: true },
+      redeploy: {
+        scope: "deploys.write",
+        ours: true,
+        sensitive: true,
+        title: "Deploy {deployment} again on Vercel",
+      },
+      promote_deployment: {
+        scope: "deploys.write",
+        ours: true,
+        sensitive: true,
+        title: "Put {deployment} in production on Vercel",
+      },
+    },
+  },
   tiktok: {
     id: "tiktok",
     category: "social",
