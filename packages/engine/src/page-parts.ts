@@ -34,13 +34,11 @@ export const pageLines = (text: string) => text.split("\n");
 /** Whether a pick asks for anything. */
 export const picksPart = (pick: PagePick) => Boolean(pick.section?.trim() || pick.find?.trim() || pick.lines?.trim());
 
-const fold = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[\s ]+/g, " ")
-    .trim();
+const fold = (s: string) => {
+  const plain = /[^\p{ASCII}]/u.test(s) ? s.normalize("NFD").replace(/\p{M}/gu, "") : s;
+  const lower = plain.toLowerCase().trim();
+  return / {2}|[^\S ]/.test(lower) ? lower.replace(/\s+/g, " ") : lower;
+};
 
 /** A heading as a reader sees it: no anchors (`¶`, `§`, `#`) or link marks around it. */
 const cleanTitle = (s: string) =>
@@ -236,7 +234,7 @@ export const KEPT_PAGE_CHARS = 600_000;
 interface SearchIndex {
   text: string;
   lines: string[];
-  normalized: string;
+  normalized: string | Buffer;
   starts: Uint32Array;
 }
 const indexed = new WeakMap<object, SearchIndex>();
@@ -252,9 +250,17 @@ function searchIndex(text: string, lines: string[], owner?: object): SearchIndex
       return s;
     })
     .join(" ");
-  const index = { text, lines, normalized, starts };
   // Don't retain a large array of tiny lines (or a full page that the reader itself would trim).
-  if (owner && lines.length * 24 <= text.length && text.length <= KEPT_PAGE_CHARS) indexed.set(owner, index);
+  if (!owner || lines.length * 24 > text.length || text.length > KEPT_PAGE_CHARS)
+    return { text, lines, normalized, starts };
+  // Only for ASCII is the byte position always the source string index. Keep one representation.
+  const index = {
+    text,
+    lines,
+    normalized: /[^\p{ASCII}]/u.test(normalized) ? normalized : Buffer.from(normalized),
+    starts,
+  };
+  indexed.set(owner, index);
   return index;
 }
 
@@ -271,16 +277,18 @@ function findLines(index: SearchIndex, phrase: string, words: string[]) {
       else end = mid;
     }
     const next = starts[end] ?? normalized.length + 1;
-    // Keep literal line hits first. A phrase may wrap at the next newline, never across a blank line.
+    // A quotation may wrap within the excerpt. A blank line produces two spaces in the
+    // index, which a folded phrase (one space) cannot cross.
     const stop = at + phrase.length;
     if (stop < next) exact.set(line, at - (starts[line] ?? 0));
-    else if (stop < (starts[end + 1] ?? normalized.length + 1)) wrapped.set(line, at - (starts[line] ?? 0));
+    else if (stop < (starts[line + 4] ?? normalized.length + 1)) wrapped.set(line, at - (starts[line] ?? 0));
     at = normalized.indexOf(phrase, next);
   }
   if (exact.size || wrapped.size || words.length < 2) return { exact, wrapped };
   // Only after no phrase was found, try its words on a single line in any order.
+  const value = normalized.toString();
   for (let i = 0; i < starts.length; i++) {
-    const line = normalized.slice(starts[i], (starts[i + 1] ?? normalized.length + 1) - 1);
+    const line = value.slice(starts[i], (starts[i + 1] ?? normalized.length + 1) - 1);
     if (words.every((w) => line.includes(w))) exact.set(i, line.indexOf(words[0] ?? ""));
   }
   return { exact, wrapped };

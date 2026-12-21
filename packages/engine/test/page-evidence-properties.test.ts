@@ -346,3 +346,49 @@ test("wrapped searches never displace a literal line and cannot cross a blank pa
   }
   expect(checked).toBeGreaterThan(10);
 });
+
+test("every break in a four-line quotation keeps the original text but a blank paragraph stops the match", () => {
+  let checked = 0;
+  const page = {};
+  for (const raw of lines) {
+    const words = raw.trim().split(/\s+/);
+    if (words.length < 16 || raw.length > 200) continue;
+    const find = words.join(" ");
+    for (const width of [2, 3, 4]) {
+      const excerpt = Array.from({ length: width }, (_, i) =>
+        words.slice(Math.floor((i * words.length) / width), Math.floor(((i + 1) * words.length) / width)).join(" "),
+      );
+      const read = (rows: string[]) =>
+        pagePart({ url: url.href, headings: [], text: rows.join("\n"), pick: { find }, budget: 20000 }, page);
+      const full = read(excerpt);
+      expect(full.found).toBe(true);
+      for (const [i, row] of excerpt.entries()) expect(full.text).toContain(`\n${i + 1}: ${row}`);
+      for (let i = 1; i < width; i++) {
+        const divided = read([...excerpt.slice(0, i), "", ...excerpt.slice(i)]);
+        expect(divided.found).toBe(excerpt.some((row) => read([row]).found));
+      }
+      checked++;
+    }
+  }
+  expect(checked).toBeGreaterThan(30);
+});
+
+test("byte and string searches agree on retained ASCII passages, Unicode queries and the word fallback", () => {
+  const page = {};
+  const ascii = lines.filter((row) => !/[^\p{ASCII}]/u.test(row)).join("\n");
+  expect(ascii.length).toBeGreaterThan(20_000);
+  for (const text of [ascii, guide, ascii]) {
+    const headings = pageHeadings(text);
+    const phrases = lines.filter((row, i) => i % 41 === 0 && row.trim()).map((row) => row.slice(0, 90));
+    for (const find of [
+      ...phrases,
+      ...phrases.map((s) => s.split(" ").reverse().join(" ")),
+      "organização",
+      "日本語",
+      "🚀",
+    ]) {
+      const input = { url: url.href, headings, text, pick: { find }, budget: 20000 };
+      expect(pagePart(input, page)).toEqual(pagePart(input));
+    }
+  }
+});
