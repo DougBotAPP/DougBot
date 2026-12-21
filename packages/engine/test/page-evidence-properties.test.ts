@@ -682,3 +682,29 @@ test("every altered word is located by its first divergent position, without ech
   }
   expect(checked).toBeGreaterThan(100);
 });
+
+// 7e11da4a79: a short value with its unit is often the whole fact, even alongside a much longer quote.
+test("every quoted quantity needs the complete number, including when it is a second source's only evidence", () => {
+  const sources = ["README.md", "SELF_HOSTING.md"].map(
+    (file) => `https://github.com/DougBotAPP/dougbot/blob/main/${file}`,
+  );
+  const request = `Give the exact quote from each source. ${sources.join(" ")}`;
+  const first = readFileSync(new URL("../../../README.md", import.meta.url), "utf8").match(/[a-zA-Z ,]{50,80}/)?.[0];
+  if (!first) throw Error("missing lead");
+  const lead = reading(first, { url: sources[0] }, "first");
+  const check = (quote: string, text: string) =>
+    missingPageQuote(request, `“${first}” "${quote}"`, [...lead, ...reading(text, { url: sources[1] }, "second")]);
+  const quantities = new Set(guide.match(/\b\d+ (?:minutes|seconds|hours|days|characters|GB|MB)\b/g));
+  expect(quantities.size).toBeGreaterThan(20);
+  for (const quote of quantities) {
+    expect(check(quote, quote)).toBe(false);
+    expect(check(quote, `1${quote}`)).toBe(true);
+    expect(check(quote, `1.${quote}`)).toBe(true);
+    expect(check(quote, `-${quote}`)).toBe(true);
+    expect(check(quote, `1${quote} and ${quote}`)).toBe(false);
+    expect(check(quote, "")).toBe(true);
+    expect(missingPageQuote(`Give the exact quote. Is it 1${quote}?`, `"${quote}"`, reading(`1${quote}`))).toBe(true);
+    expect(missingPageQuote("Give the exact quote.", `"${quote}"`, reading(`1${quote}`))).toBe(true);
+  }
+  expect(check("GB", "GB")).toBe(true);
+});

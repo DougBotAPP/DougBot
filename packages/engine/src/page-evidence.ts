@@ -7,10 +7,19 @@ import { bareName, directoryCall } from "./tools/directory";
 const flat = (s: string) => s.replace(/\s+/g, " ").trim();
 
 function quotations(reply: string) {
-  return [...reply.matchAll(/["“«]([^"”»\n]{24,600})["”»]|^>[ \t]+([^\n]{24,600})$/gm)]
-    .slice(0, 12)
+  return [...reply.matchAll(/["“«]([^"”»\n]{4,600})["”»]|^>[ \t]+([^\n]{4,600})$/gm)]
     .map((m) => flat(m[1] ?? m[2] ?? ""))
-    .filter((q) => q.length >= 24 && !q.includes("…") && !q.includes("..."));
+    .filter((q) => (q.length >= 24 || /\b\d+ \p{L}{2}/u.test(q)) && !q.includes("…") && !q.includes("..."))
+    .slice(0, 12);
+}
+
+/** A quantity starting the excerpt must not lose its sign or leading digits. */
+function contains(part: string, quote: string) {
+  if (!/^\d/.test(quote)) return part.includes(quote);
+  for (let i = part.indexOf(quote); i >= 0; i = part.indexOf(quote, i + 1)) {
+    if (!/[\d.,+−-]/.test(part[i - 1] ?? "")) return true;
+  }
+  return false;
 }
 
 interface PageRead {
@@ -107,7 +116,7 @@ function firstDifferentWord(quote: string, parts: string[]) {
   while (lo < hi) {
     const mid = Math.ceil((lo + hi) / 2);
     const prefix = quote.slice(0, mid);
-    if (parts.some((p) => p.includes(prefix))) lo = mid;
+    if (parts.some((p) => contains(p, prefix))) lo = mid;
     else hi = mid - 1;
   }
   return quote.slice(0, lo).split(" ").length;
@@ -127,7 +136,7 @@ export function pageQuoteGap(request: string, reply: string, messages: readonly 
     return false;
   const prompt = flat(request).toLowerCase();
   const all = quotations(reply);
-  const cited = all.filter((q) => !prompt.includes(q.toLowerCase()));
+  const cited = all.filter((q) => !contains(prompt, q.toLowerCase()));
   if (!cited.length) return false;
   const each = /\b(?:cada (?:documento|fonte|página|link)|each (?:document|source|page|link))\b/i.test(request);
   const sources = new Set(each ? urlsIn(request) : []);
@@ -140,10 +149,10 @@ export function pageQuoteGap(request: string, reply: string, messages: readonly 
     const source = url && normalizeUrl(url);
     for (const part of passages(content)) {
       parts.push(part);
-      if (source && sources.has(source) && cited.some((q) => part.includes(q))) sources.delete(source);
+      if (source && sources.has(source) && cited.some((q) => contains(part, q))) sources.delete(source);
     }
   }
-  const missing = cited.find((q) => !parts.some((part) => part.includes(q)));
+  const missing = cited.find((q) => !parts.some((part) => contains(part, q)));
   if (missing) return { quotation: all.indexOf(missing) + 1, word: firstDifferentWord(missing, parts) };
   return sources.size > 0;
 }
@@ -195,10 +204,8 @@ export function pageQuotes(
       finished.add(id);
       const parts = passages(read.content);
       for (const quote of quotes) {
-        const part = parts.find((s) => s.includes(quote));
-        if (!part) continue;
-        const start = part.indexOf(quote);
-        matches.set(id, cutMarked(part.slice(start, start + quote.length), 288));
+        if (!parts.some((s) => contains(s, quote))) continue;
+        matches.set(id, cutMarked(quote, 288));
         break;
       }
     }
