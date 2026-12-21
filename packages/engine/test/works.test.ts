@@ -47,6 +47,7 @@ import {
   releaseInbox,
   removeChannelMember,
   runAuthority,
+  runRequester,
   SAY_NOW_TOOL,
   STEER_WORK_TOOL,
   STOP_WORK_TOOL,
@@ -58,6 +59,7 @@ import {
   sweepEndedInboxes,
   type ToolSource,
   taskManager,
+  triggerRequester,
   WORK_CHECK_IN_JOB,
   WORK_FOLLOW_UP_JOB,
   WORK_IN_BACKGROUND_TOOL,
@@ -1336,9 +1338,11 @@ test("Continuar on a work its AI provider cut off goes on from its end, once; ot
   expect(next).toMatchObject({ workId: work.id, triggerMessageId: end?.id, threadRootId: work.anchorMessageId });
   expect((await workView(f.db, f.org.id, work.id))?.status).toBe("live");
   const [marked] = await f.db
-    .select()
+    .select({ authorUserId: schema.messages.authorUserId, meta: schema.messages.meta, requester: runRequester })
     .from(schema.messages)
     .where(eq(schema.messages.id, end?.id ?? ""));
+  expect(marked?.requester).toBe(f.owner.id);
+  expect(triggerRequester(marked ?? null)).toBe(f.owner.id);
   expect(marked?.meta.workEnd).toMatchObject({ status: "failed", continuedRunId: runId });
   await expect(continueRun(deps(), f.owner.id, f.org.id, run.id)).rejects.toThrow("can't be continued");
 

@@ -6,6 +6,7 @@ import { managesAgent, REACH_COLUMNS } from "./audience";
 import { recordAudit } from "./audit";
 import { actingFor, byHand } from "./audit-chain";
 import { personOfMessage } from "./authority";
+import { CONTINUATION_MARKS } from "./auto-continue";
 import { lineMachineOf, publishQueueChanged } from "./computer-queue";
 import { INBOX_JOB, kickParkedWakes } from "./dispatch";
 import { ConflictError, ForbiddenError, NotFoundError } from "./errors";
@@ -206,13 +207,13 @@ export function listenForRunCancels(pubsub: PubSub) {
   };
 }
 
-/**
- * Who asked for the run: the trigger's author, or, for a run that continues a stopped one or one at its step
- * limit (its trigger is that reply), who pressed "Continuar".
- */
-const continuedBy = sql`coalesce(${messages.meta}->'canceled'->>'continuedByUserId',
-  ${messages.meta}->'stepLimit'->>'continuedByUserId')`;
-export const runRequester = sql<string | null>`coalesce(${messages.authorUserId}, ${continuedBy})`;
+// Match triggerRequester for every continuation, including a provider's failed work and
+// "answer anyway". Extract only JSON strings: ->> by itself would also turn false into a user id.
+const continuedBy = CONTINUATION_MARKS.map((ending) => {
+  const id = sql`${messages.meta}->${ending}::text->'continuedByUserId'`;
+  return sql`case when jsonb_typeof(${id}) = 'string' then ${id} #>> '{}' end`;
+});
+export const runRequester = sql<string | null>`coalesce(${messages.authorUserId}, ${sql.join(continuedBy, sql`, `)})`;
 
 /** A run's agent as `managesAgent` reads it (`REACH_COLUMNS`). */
 type RunAgent = Parameters<typeof managesAgent>[0];

@@ -41,11 +41,13 @@ import {
   recoverStaleRuns,
   storeOwnUsage as reportOwnUsage,
   resumeBudgetWaits,
+  runRequester,
   runRoutineNow,
   setAgentBrain,
   stopRun,
   storedPlanLimit,
   taskManager,
+  triggerRequester,
   updateAgent,
   usageQueue,
   usageWaitKey,
@@ -1590,6 +1592,12 @@ test("Responder mesmo assim: one run that reads the catch-up and can't pass; who
   expect(prompt).not.toContain("call `pass`");
   const [note] = await notes(f, "plan_limit_wait");
   expect(note?.meta.usageWait).toMatchObject({ continuedRunId: runId, continuedByUserId: bia.id });
+  const [trigger] = await f.db
+    .select({ requester: runRequester, authorUserId: schema.messages.authorUserId, meta: schema.messages.meta })
+    .from(schema.messages)
+    .where(eq(schema.messages.id, note?.id ?? ""));
+  expect(trigger?.requester).toBe(bia.id);
+  expect(triggerRequester(trigger ?? null)).toBe(bia.id);
   // Overruled: for a week no check skips this agent's catch-ups in this conversation.
   const [old] = await f.db
     .select()

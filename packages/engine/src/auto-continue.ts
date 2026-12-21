@@ -46,6 +46,9 @@ export interface AutoContinueFacts {
 export const mayContinueAlone = (f: AutoContinueFacts) =>
   f.done < f.max && !f.background && !f.workOrMission && !f.viaRoutine && f.modelBrain && !f.stuck && f.person;
 
+/** Reply fields where startContinuation records who asked it to continue, in lookup order. */
+export const CONTINUATION_MARKS = ["canceled", "stepLimit", "workEnd", "usageWait"] as const;
+
 /**
  * Who asked for the request a run answers, read from its trigger as `runRequester` does in SQL: its author, or who
  * pressed Continuar on the reply it continues.
@@ -53,7 +56,7 @@ export const mayContinueAlone = (f: AutoContinueFacts) =>
 export function triggerRequester(message: { authorUserId: string | null; meta: Record<string, unknown> } | null) {
   if (!message) return null;
   if (message.authorUserId) return message.authorUserId;
-  for (const key of ["canceled", "stepLimit"] as const) {
+  for (const key of CONTINUATION_MARKS) {
     const by = (message.meta[key] as { continuedByUserId?: unknown } | undefined)?.continuedByUserId;
     if (typeof by === "string") return by;
   }
