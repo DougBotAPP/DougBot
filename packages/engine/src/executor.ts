@@ -667,7 +667,7 @@ import {
   turnMeans,
 } from "./tools/directory";
 import { type Approval, type InvokeResult, isSensitive, resultSize, type ToolGateway } from "./tools/gateway";
-import { toolKind } from "./tools/run-policy";
+import { cliApprovalsLevel, toolKind } from "./tools/run-policy";
 import { grantedScopeKeys, grantKey } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolListing, ToolOutput } from "./tools/types";
 import {
@@ -10238,7 +10238,7 @@ async function executeRunInner(
       const instinct =
         !noConductJudges &&
         !betweenAgents &&
-        agent.approvalsLevel !== "always" &&
+        cliApprovalsLevel(agent.approvalsLevel, agent.cliSession, agent.cliAccess) !== "always" &&
         (await instinctModeOf(db, run.orgId).catch(() => false));
       let turnGap = "";
       let decision = await decideTurnEnd({

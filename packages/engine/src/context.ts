@@ -131,7 +131,7 @@ import { taskConversationOf, taskOfThread } from "./task-conversation";
 import { loadTeam, rosterScopeNames, TEAM_IN_PROMPT, teammatesFor, teammatesNowPrompt, teamPrompt } from "./team";
 import { incidentReader, RIGHT_HAND_INCIDENT_PROMPT } from "./team-incident-reader";
 import { rangeStillVisible, threadRunInfo } from "./threads";
-import { type ApprovalsLevel, effectiveApprovalsLevel } from "./tools/run-policy";
+import { type ApprovalsLevel, cliApprovalsLevel, effectiveApprovalsLevel } from "./tools/run-policy";
 import { lostAskedAfter, lostInvitationsBlock } from "./unmade-claims";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
 import { type UsableVaultSecrets, usableVaultSecretsOf } from "./vault";
@@ -1498,8 +1498,17 @@ export async function buildRunContext(
       ? await fileConversationBrief(db, run.orgId, root.meta, agent.id).catch(() => null)
       : null;
 
+  const sessionLevel = cliApprovalsLevel(agent.approvalsLevel, agent.cliSession, agent.cliAccess);
+  const effectiveLevel =
+    options.toolsAvailable && isRightHand(agent) && sessionLevel === "never" && channel.kind === "channel"
+      ? await effectiveApprovalsLevel(
+          db,
+          { orgId: run.orgId, agentId: agent.id, channelId: run.channelId },
+          await runAuthority(db, run),
+        )
+      : sessionLevel;
   // A routine's background run: its routine block, time line and where it reports (ADR 0053 §4).
-  const routine = background ? await routineContext(db, run, agent, trigger, zone, personal) : null;
+  const routine = background ? await routineContext(db, run, agent, trigger, zone, personal, effectiveLevel) : null;
   const previous = history[history.findIndex((m) => m.id === trigger.id) - 1];
   const nowFor: NonNullable<ContextBlock["now"]> = routine
     ? { zone: routine.zone, who: null, gapMs: null }
@@ -1599,14 +1608,6 @@ export async function buildRunContext(
   // tools, the organization's block for every agent of the organization (a breakpoint after it, token-trim B5),
   // the agent's block per agent.
   let drainedConsultationIds: string[] = [];
-  const effectiveLevel =
-    options.toolsAvailable && isRightHand(agent) && agent.approvalsLevel === "never" && channel.kind === "channel"
-      ? await effectiveApprovalsLevel(
-          db,
-          { orgId: run.orgId, agentId: agent.id, channelId: run.channelId },
-          await runAuthority(db, run),
-        )
-      : agent.approvalsLevel;
   const capBlock: ContextBlock | null = capabilities ? { text: capabilities } : null;
   const teamBlock: ContextBlock | null = team ? { conversation: true, text: team } : null;
   const skillsBlock: ContextBlock | null =
@@ -1633,7 +1634,7 @@ export async function buildRunContext(
         : [
             conductPolicy(personal),
             // With no tools there is nothing to carry through; an agent set to always ask keeps asking.
-            options.toolsAvailable && agent.approvalsLevel !== "always" ? FOLLOW_THROUGH : "",
+            options.toolsAvailable && effectiveLevel !== "always" ? FOLLOW_THROUGH : "",
             securityAndDataBlock(Boolean(options.toolsAvailable), personal),
             options.toolsAvailable
               ? `# Approvals\n${approvalsLine(effectiveLevel, personal)}`
@@ -1643,7 +1644,7 @@ export async function buildRunContext(
               ? `# Memory review\n${MEMORY_REVIEW_TURN_LINE}\n${options.memoryReview.skillLearning === "automatic" ? SKILL_REVISION_TURN_LINE : TASK_RULE_TURN_LINE}`
               : "",
             // An agent set to always ask keeps asking: instinct mode never overrides that choice.
-            instinct && options.toolsAvailable && agent.approvalsLevel !== "always" ? instinctBlock(personal) : "",
+            instinct && options.toolsAvailable && effectiveLevel !== "always" ? instinctBlock(personal) : "",
           ]
             .filter(Boolean)
             .join("\n\n"),
@@ -2063,6 +2064,7 @@ async function routineContext(
   orgZone: string,
   /** A personal workspace (ADR 0159): the shared Drive is for everyone here, not "the whole team". */
   personal: boolean,
+  level: ApprovalsLevel,
   now = new Date(),
 ): Promise<RoutineContext | null> {
   const given = routineBriefOf(trigger.meta);
@@ -2198,7 +2200,7 @@ async function routineContext(
     [
       "What it may do: what you can do in any other run.",
       `- Besides reading, change things inside DougBot that people can undo (issues, memory, wiki, Drive files) and work on your own branches (agentes/${agent.handle}/…) and their pull requests.`,
-      `- ${routineAsks(agent.approvalsLevel, place)}`,
+      `- ${routineAsks(level, place)}`,
       `- Reach other agents and post where ${who} can (only agents ${who} can talk to are reached): tell_agent leaves an agent a note (it wakes and works on it), ask_agent asks one something (the answer reaches you, or ${place} once this run ended), post_message posts in a channel ${who} can post in, and send_dm writes only to ${who}.`,
       `- An @mention wakes that agent, in post_message and in hand_off's message alike (in hand_off, only an agent of ${place}, as asked by ${who}): mention one only when it should act and you didn't already hand it the work with tell_agent; to credit it, write its name.`,
       "- The web is yours to read (search, open pages, your browser) like anywhere else.",
@@ -2211,7 +2213,7 @@ async function routineContext(
       ? `Approved ahead for this run: a person already approved these exact actions for this time. Do each now with run_approved_action and its id: it goes out without asking. Don't do them any other way, then report how it went.\n${listed("approved")}`
       : "",
     listed("other")
-      ? `Prepared for this run but not approved in time: do each with run_approved_action and its id. ${agent.approvalsLevel === "never" ? "It runs when you call it." : "It asks a person first if that change asks."}\n${listed("other")}`
+      ? `Prepared for this run but not approved in time: do each with run_approved_action and its id. ${level === "never" ? "It runs when you call it." : "It asks a person first if that change asks."}\n${listed("other")}`
       : "",
     row && isRondaTarget(row.target)
       ? `Where what you find goes: this is a proactive ronda in ${place}. Speak directly in ${place} through hand_off's \`message\` whenever you resolved something, verified an incoming file/deliverable, spotted a deadline, open commitment, or operational friction, or prepared a concrete next step in \`proposals\` (use kind \`action\` for any connected-app, Drive, routine, or organizational change). When you fetch or verify files during this run (such as email attachments or exports) that ${who} should receive, pass their IDs in hand_off's \`artifact_ids\` so they arrive directly on your message. Use \`alerts\` alongside (or alone) for persistent items on ${who}'s Início.`
