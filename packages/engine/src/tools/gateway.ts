@@ -921,12 +921,8 @@ export function createToolGateway(deps: {
     const [tools, connectors] = await Promise.all([
       notAllowed(ctx, authority, all).catch(() => []),
       deps.catalog
-        ? missingConnectors(
-            ctx.db,
-            ctx.orgId,
-            deps.catalog,
-            { usable, listed: all.values() },
-            await ownerOnlyPerson(ctx),
+        ? missingConnectors(ctx.db, ctx.orgId, deps.catalog, { usable, listed: all.values() }, () =>
+            ownerOnlyPerson(ctx),
           ).catch(() => [])
         : [],
     ]);
@@ -954,20 +950,21 @@ export function createToolGateway(deps: {
    * says that instead of "it doesn't exist". Only of connections the agent holds and the run's person may use.
    */
   async function waitingReview(ctx: ToolContext): Promise<{ id: string; label: string; names: string[] }[]> {
-    const [keys, connections, person] = await Promise.all([
+    const reviewed = (await activeConnections(ctx.db, ctx.orgId)).filter((c) => c.reviewedAt);
+    if (!reviewed.length) return [];
+    const [keys, person] = await Promise.all([
       grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId),
-      activeConnections(ctx.db, ctx.orgId),
-      ownerOnlyPerson(ctx),
+      reviewed.some((c) => c.ownerUserId) ? ownerOnlyPerson(ctx) : null,
     ]);
     const everything = keys.has(grantKey(null, ALL_TOOLS));
-    const held = connections.filter((c) =>
+    const held = reviewed.filter((c) =>
       c.ownerUserId
         ? c.ownerUserId === person && holdsConnection(keys, c.id)
         : everything || holdsConnection(keys, c.id),
     );
     const undecided = await undecidedToolsOf(
       ctx.db,
-      held.filter((c) => c.reviewedAt).map((c) => c.id),
+      held.map((c) => c.id),
     );
     return held.flatMap((c) => {
       const names = undecided.filter((t) => t.connectionId === c.id).map((t) => t.name);
