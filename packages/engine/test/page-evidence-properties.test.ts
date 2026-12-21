@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import type { ModelMessage } from "@dougbot/providers";
 import { advance, callLine, decideTurnEnd, missingPageQuote, type TurnEnd, triedLines } from "../src/continuation";
 import { cutText } from "../src/format";
-import { pageQuoteGap } from "../src/page-evidence";
+import { pagePreview, pageQuoteGap } from "../src/page-evidence";
 import { longPageText, pageHeadings, pagePart } from "../src/page-parts";
 import { untrustedBlock } from "../src/untrusted";
 
@@ -397,6 +397,48 @@ test("byte and string searches agree on retained ASCII passages, Unicode queries
       expect(pagePart(input, page)).toEqual(pagePart(input));
     }
   }
+});
+
+// 7e77fd842e: the "more" count alone gives no address to read after the last excerpt.
+test("repeated terms point to the next matching lines without turning navigation into evidence", () => {
+  const license = readFileSync(new URL("../../../LICENSE", import.meta.url), "utf8");
+  let followed = 0;
+  for (const [text, words] of [
+    [license, ["work", "license", "you", "the"]],
+    [guide, ["the", "server", "bun", "and"]],
+  ] as const) {
+    const source = text.split("\n");
+    const page = { url: url.href, text, headings: pageHeadings(text) };
+    for (const find of words) {
+      const positions = source.flatMap((line, i) => (line.toLowerCase().includes(find) ? [i + 1] : []));
+      if (positions.length <= 20) continue;
+      const part = pagePart({ ...page, pick: { find }, budget: 20000 }, page);
+      const header = part.text.split("\n")[1] ?? "";
+      expect(header).toStartWith(`${positions.length} lines of `);
+      const shown = Number(/first (\d+) below/.exec(header)?.[1]);
+      expect(shown).toBeGreaterThan(0);
+      expect(shown).toBeLessThanOrEqual(20);
+      const next = /next at ([\d, ]+)/.exec(header)?.[1] ?? "";
+      expect(next.split(", ").map(Number)).toEqual(positions.slice(shown, shown + 100));
+      expect(pagePreview(part.text)).not.toContain("next at");
+      for (const n of next.split(", ").map(Number)) {
+        const read = pagePart({ ...page, pick: { lines: `${n}-${n}` }, budget: 20000 }, page);
+        expect(read.text.split("\n").slice(2)).toEqual([source[n - 1]]);
+        followed++;
+      }
+      for (const budget of [256, 512, 2048, 4096, 8000, 9000]) {
+        const smaller = pagePart({ ...page, pick: { find }, budget }, page);
+        expect(smaller.text.length).toBeLessThanOrEqual(budget);
+        const hint = /next at ([\d, ]+)/.exec(smaller.text)?.[1];
+        if (hint) {
+          const first = Number(/first (\d+) below/.exec(smaller.text)?.[1]);
+          const listed = hint.split(", ").map(Number);
+          expect(listed).toEqual(positions.slice(first, first + listed.length));
+        }
+      }
+    }
+  }
+  expect(followed).toBeGreaterThan(200);
 });
 
 test("numbered plain text sections keep their whole body and stop before the next clause", () => {

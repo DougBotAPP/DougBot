@@ -26,6 +26,7 @@ export const MAP_CHARS = 6000;
 /** What one `find` gives: its matches, each with the lines around it. */
 const FIND_CHARS = 8000;
 const FIND_HITS = 20;
+const FIND_REFERENCES = 100;
 /** A matched line longer than this shows the part around its match. */
 const HIT_LINE_CHARS = 400;
 
@@ -264,6 +265,14 @@ function findLines(index: SearchIndex, phrase: string) {
   const { normalized, starts } = index;
   const exact = new Map<number, number>();
   const wrapped = new Map<number, number>();
+  // Count every matching line, but keep only the windows, their trailing context and the next addresses.
+  let exactCount = 0;
+  let wrappedCount = 0;
+  const record = (hits: Map<number, number>, line: number, offset: number) => {
+    if (hits === exact) exactCount++;
+    else wrappedCount++;
+    if (hits.size < FIND_HITS + FIND_REFERENCES) hits.set(line, offset);
+  };
   for (let at = phrase ? normalized.indexOf(phrase) : -1; at >= 0; ) {
     let line = 0,
       end = starts.length;
@@ -276,20 +285,22 @@ function findLines(index: SearchIndex, phrase: string) {
     // A quotation may wrap within the excerpt. A blank line produces two spaces in the
     // index, which a folded phrase (one space) cannot cross.
     const stop = at + phrase.length;
-    if (stop < next) exact.set(line, at - (starts[line] ?? 0));
-    else if (stop < (starts[line + 4] ?? normalized.length + 1)) wrapped.set(line, at - (starts[line] ?? 0));
+    if (stop < next) record(exact, line, at - (starts[line] ?? 0));
+    else if (stop < (starts[line + 4] ?? normalized.length + 1)) record(wrapped, line, at - (starts[line] ?? 0));
     at = normalized.indexOf(phrase, next);
   }
-  if (exact.size || wrapped.size) return { exact, wrapped };
   // Only after no phrase was found, try its words on a single line in any order.
-  const words = searchWords(phrase);
-  if (words.length < 2) return { exact, wrapped };
-  const value = normalized.toString();
-  for (let i = 0; i < starts.length; i++) {
-    const line = value.slice(starts[i], (starts[i + 1] ?? normalized.length + 1) - 1);
-    if (words.every((w) => line.includes(w))) exact.set(i, line.indexOf(words[0] ?? ""));
+  if (!exactCount && !wrappedCount) {
+    const words = searchWords(phrase);
+    if (words.length >= 2) {
+      const value = normalized.toString();
+      for (let i = 0; i < starts.length; i++) {
+        const line = value.slice(starts[i], (starts[i + 1] ?? normalized.length + 1) - 1);
+        if (words.every((w) => line.includes(w))) record(exact, i, line.indexOf(words[0] ?? ""));
+      }
+    }
   }
-  return { exact, wrapped };
+  return { exact, wrapped, count: exactCount || wrappedCount };
 }
 
 interface NumberedHeading extends PageHeading {
@@ -416,8 +427,8 @@ function readPart(o: PartRequest, owner?: object) {
 
   const phrase = fold(o.pick.find ?? "");
   page.search ??= searchIndex(lines, keep);
-  const { exact, wrapped } = findLines(page.search, phrase);
-  if (!exact.size && !wrapped.size) {
+  const { exact, wrapped, count } = findLines(page.search, phrase);
+  if (!count) {
     return {
       found: false,
       text: `Page: ${o.url}\nNothing on this page says "${o.pick.find}" (${total} lines). Try other words, fewer of them, or read its map.`,
@@ -429,10 +440,16 @@ function readPart(o: PartRequest, owner?: object) {
     const result = excerptsFor(o, lines, both, phrase);
     if (result.complete && result.text.length <= o.budget) return result;
   }
-  return excerptsFor(o, lines, exact.size ? exact : wrapped, phrase);
+  return excerptsFor(o, lines, exact.size ? exact : wrapped, phrase, count);
 }
 
-function excerptsFor(o: PartRequest, lines: string[], matches: Map<number, number>, phrase: string) {
+function excerptsFor(
+  o: PartRequest,
+  lines: string[],
+  matches: Map<number, number>,
+  phrase: string,
+  count = matches.size,
+) {
   const total = lines.length;
   const hits = [...matches.keys()];
   // A phrase in a unique heading can identify the right section without appearing in its answer.
@@ -488,10 +505,24 @@ function excerptsFor(o: PartRequest, lines: string[], matches: Map<number, numbe
   const draft = excerpts(hits.length <= FIND_HITS);
   const { blocks, shown, used } =
     draft.expanded && (draft.shown < hits.length || draft.used > room) ? excerpts(false) : draft;
-  const more = hits.length - shown;
+  const more = count - shown;
+  const header = `Page: ${o.url}\n${count} line${count === 1 ? "" : "s"} of ${total} say "${o.pick.find?.replace(/\s+/g, " ")}"`;
+  let hint = "";
+  if (more) {
+    hint = ` (the first ${shown} below; ${more} more: narrow the words or read with \`lines\``;
+    // Keep references inside the header so the judge cannot treat line numbers as quoted text.
+    const space = o.budget - header.length - hint.length - used - 4;
+    let refs = "";
+    for (const i of hits.slice(shown, shown + FIND_REFERENCES)) {
+      const ref = `${refs ? ", " : "; next at "}${i + 1}`;
+      if (refs.length + ref.length > space) break;
+      refs += ref;
+    }
+    hint += `${refs})`;
+  }
   return {
     complete: !more && used <= room,
     found: true,
-    text: `Page: ${o.url}\n${hits.length} line${hits.length === 1 ? "" : "s"} of ${total} say "${o.pick.find?.replace(/\s+/g, " ")}"${more > 0 ? ` (the first ${shown} below; ${more} more: narrow the words or read with \`lines\`)` : ""}:\n\n${blocks.join("\n\n")}`,
+    text: `${header}${hint}:\n\n${blocks.join("\n\n")}`,
   };
 }
