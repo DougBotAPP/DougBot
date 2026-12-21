@@ -16,6 +16,7 @@ import { pickFiles, useDropAnywhere } from "@/hooks/usePickedFiles";
 import { canRecordScreen, clock, useScreenRecorder } from "@/hooks/useScreenRecorder";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { useToast } from "@/lib/toast";
+import { DevComputerTools } from "./DevComputerTools";
 import { DevLinks } from "./DevLinks";
 import { DevTeam } from "./DevTeam";
 import { clearDevDraft, devDraft, useDevDraft } from "./draft";
@@ -295,10 +296,16 @@ export function DevHome({ place, focus }: { place: DevPlace; focus: boolean }) {
                 <span>{t("missions.new.offline", { name: machine.name })}</span>
               </p>
             )}
-            <DevTeam leadId={agent?.id} team={team} onChange={(next) => change({ team: next })} />
+            <DevTeam
+              leadId={agent?.id}
+              team={team}
+              hasRecording={draft.files.some((f) => f.file.type.startsWith("video/"))}
+              onChange={(next) => change({ team: next })}
+            />
           </>
         )}
         <DevLinks />
+        <DevComputerTools key={agent?.id ?? "none"} agentId={agent?.id} />
       </div>
       {dropping && (
         <div className="dev-home__drop" aria-hidden="true">

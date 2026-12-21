@@ -11,7 +11,14 @@ import { ConflictError, ValidationError } from "../errors";
 type Teammate = schema.MissionTeammate;
 
 export const DEV_TEAM_MAX = 5;
-export const DEV_JOBS = ["build", "test", "review", "risks", "design"] as const satisfies readonly Teammate["job"][];
+export const DEV_JOBS = [
+  "reproduce",
+  "build",
+  "test",
+  "review",
+  "risks",
+  "design",
+] as const satisfies readonly Teammate["job"][];
 export const DEV_DELIVERIES = ["advice", "code"] as const satisfies readonly Teammate["delivers"][];
 const NOTE_MAX = 300;
 
@@ -60,6 +67,7 @@ export async function devTeamOf(
 }
 
 const JOB: Record<Teammate["job"], string> = {
+  reproduce: "reproduces the bug from the attached recording or files before anyone changes code",
   build: "builds a part of it",
   test: "tests it",
   review: "reviews the code",
@@ -100,9 +108,15 @@ export async function devTeamLines(
     }`;
   });
   if (lines.length === 0) return null;
+  const hasReproduce = mission.team.some((m) => m.job === "reproduce");
   return [
     "Your team, chosen by the person who asked. You lead: you alone write in the mission's folder and answer for the result.",
     ...lines,
-    "Give each one its part with ask_agent when there is something for it to do: who builds as soon as the plan is approved, who tests, reviews or looks for risks once the code is there. They don't see your folder: send what they need in the question (the goal, the pushed branch or the diff, the files' ids). Read what each hands back, apply what you agree with, test it and say in your report what each one found. Ask each at least once before you conclude, unless it can't answer: then say so.",
+    ...(hasReproduce
+      ? [
+          "REPRODUCE FIRST: before editing any code or starting build tasks, ask whoever reproduces the bug with ask_agent and pass every attached screen recording, video, screenshot or file id so they open them with read_artifact and confirm the exact reproduction steps and root cause (or a failing test if they deliver code). Wait for their reproduction before touching the code.",
+        ]
+      : []),
+    "Give each one its part with ask_agent when there is something for it to do: who reproduces first before any code changes, who builds as soon as the plan is approved, who tests, reviews or looks for risks once the code is there. They don't see your folder: send what they need in the question (the goal, the pushed branch or the diff, the files' ids). Read what each hands back, apply what you agree with, test it and say in your report what each one found. Ask each at least once before you conclude, unless it can't answer: then say so.",
   ].join("\n");
 }

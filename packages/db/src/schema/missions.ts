@@ -94,7 +94,7 @@ export interface MissionPull {
  */
 export interface MissionTeammate {
   agentId: string;
-  job: "build" | "test" | "review" | "risks" | "design";
+  job: "reproduce" | "build" | "test" | "review" | "risks" | "design";
   delivers: "advice" | "code";
   /** What the person asked of it in particular. */
   note?: string;

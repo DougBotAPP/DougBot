@@ -27271,6 +27271,7 @@ export const enRest = {
       autonomy_loop:
         "I stopped working on this on my own. It came back {{count}} times in a day ({{title}}). Tell me how you want it handled.",
       dev_check_fix: "The “{{name}}” check failed on the pull request. Please fix it.",
+      dev_bridge_posted: "Summary brought from {{tool}}: “{{title}}”.",
       mission_plan: "Plan for “{{title}}” on {{computer}}",
       mission_planNoComputer: "Plan for “{{title}}”",
       mission_decision: "Decision: {{question}}",

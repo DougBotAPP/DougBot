@@ -7,7 +7,7 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 88;
+export const MACHINE_PROTOCOL_VERSION = 89;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** Protocol 76 (ADR doug-0100): native macOS automation ops (`mac.*`) and macOS ScreenSurface desktop use. */
 export const MAC_AUTOMATION_PROTOCOL = 76;
@@ -2681,6 +2681,171 @@ export interface MissionGitDiff {
   truncated: boolean;
 }
 
+/**
+ * From this protocol on (docs/adr/doug-0218-orca-t3-dev-bridge.md): `dev.bridge`, bridging Orca and headless T3 Code
+ * (MCP) inside the DEV area over one mission's canonical worktree folder.
+ */
+export const DEV_BRIDGE_PROTOCOL = 89;
+
+export const DEV_BRIDGE_ACTIONS = [
+  "status",
+  "inspect",
+  "connect_orca",
+  "activate_orca",
+  "start_t3",
+  "start_orca",
+  "read",
+  "send",
+  "stop",
+] as const;
+export type DevBridgeAction = (typeof DEV_BRIDGE_ACTIONS)[number];
+export const isDevBridgeAction = (v: unknown): v is DevBridgeAction =>
+  typeof v === "string" && (DEV_BRIDGE_ACTIONS as readonly string[]).includes(v);
+
+export const DEV_BRIDGE_ORCA_AGENTS = ["claude", "codex", "opencode"] as const;
+export type DevBridgeOrcaAgent = (typeof DEV_BRIDGE_ORCA_AGENTS)[number];
+export const isDevBridgeOrcaAgent = (v: unknown): v is DevBridgeOrcaAgent =>
+  typeof v === "string" && (DEV_BRIDGE_ORCA_AGENTS as readonly string[]).includes(v);
+
+export const DEV_BRIDGE_TOOL_STATES = [
+  "ready",
+  "not_installed",
+  "not_running",
+  "unreachable_boxed",
+  "system_mode",
+  "error",
+] as const;
+export type DevBridgeToolState = (typeof DEV_BRIDGE_TOOL_STATES)[number];
+
+export const DEV_BRIDGE_SESSION_STATES = ["working", "waiting", "idle", "done", "failed", "unknown"] as const;
+export type DevBridgeSessionState = (typeof DEV_BRIDGE_SESSION_STATES)[number];
+
+export const DEV_BRIDGE_LIMITS = {
+  sessions: 40,
+  prompt: 16_000,
+  message: 8_000,
+  transcript: 32_000,
+  title: 200,
+  summary: 1200,
+  id: 160,
+  readLimit: 100,
+} as const;
+
+export interface DevBridgeToolStatus {
+  state: DevBridgeToolState;
+  version?: string;
+  why?: string;
+  running?: boolean;
+  syncedCount?: number;
+}
+
+export interface DevBridgeSession {
+  id: string;
+  tool: "t3" | "orca";
+  kind: "thread" | "agent" | "worker";
+  title: string;
+  state: DevBridgeSessionState;
+  model?: string;
+  agent?: string;
+  updatedAt?: string;
+  summary?: string;
+  canSend: boolean;
+  canStop: boolean;
+  pendingQuestion?: string;
+}
+
+export interface DevBridgeOrcaWorktree {
+  linked: boolean;
+  branch?: string;
+  canActivate: boolean;
+}
+
+export interface DevBridgeT3Project {
+  linked: boolean;
+  id?: string;
+  name?: string;
+}
+
+export interface DevBridgeStatusReply {
+  orca: DevBridgeToolStatus;
+  t3: DevBridgeToolStatus;
+  orcaAgents?: DevBridgeOrcaAgent[];
+}
+
+export interface DevBridgeInspectReply {
+  orca: DevBridgeToolStatus;
+  t3: DevBridgeToolStatus;
+  worktree: DevBridgeOrcaWorktree;
+  project: DevBridgeT3Project;
+  sessions: DevBridgeSession[];
+  orcaAgents?: DevBridgeOrcaAgent[];
+}
+
+export interface DevBridgeReadReply {
+  session: DevBridgeSession;
+  text: string;
+  truncated: boolean;
+}
+
+export interface DevBridgeActionReply {
+  ok: boolean;
+  session?: DevBridgeSession;
+  inspect?: DevBridgeInspectReply;
+  why?: string;
+}
+
+export type DevBridgeRequest =
+  | { action: "status"; accounts?: T3CodeAccountRef[] }
+  | { action: "inspect"; path: string; repoPath?: string; accounts?: T3CodeAccountRef[] }
+  | { action: "connect_orca"; path: string; repoPath?: string }
+  | { action: "activate_orca"; path: string }
+  | {
+      action: "start_t3";
+      path: string;
+      repoPath?: string;
+      title?: string;
+      prompt: string;
+      clientRequestId: string;
+      accounts?: T3CodeAccountRef[];
+      instanceId?: string;
+      model?: string;
+    }
+  | {
+      action: "start_orca";
+      path: string;
+      repoPath?: string;
+      orcaAgent: DevBridgeOrcaAgent;
+      prompt: string;
+      model?: string;
+    }
+  | {
+      action: "read";
+      path: string;
+      repoPath?: string;
+      tool: "t3" | "orca";
+      sessionId: string;
+      limit?: number;
+      accounts?: T3CodeAccountRef[];
+    }
+  | {
+      action: "send";
+      path: string;
+      repoPath?: string;
+      tool: "t3" | "orca";
+      sessionId: string;
+      message: string;
+      clientRequestId?: string;
+      accounts?: T3CodeAccountRef[];
+    }
+  | {
+      action: "stop";
+      path: string;
+      repoPath?: string;
+      tool: "t3" | "orca";
+      sessionId: string;
+      accounts?: T3CodeAccountRef[];
+    };
+
 /** `git.sync` (protocol 11): clone or update an agent's checkouts through our proxy. */
 export interface GitSyncRequest {
   /** Our proxy for the org's GitHub connection (`…/api/git/{orgId}/{connectionId}/`) and this agent's credential there. */
@@ -3755,6 +3920,7 @@ export type MachineRequest = (
   /** Protocol 14: the mission's worktree (ADR 0044). */
   | ({ op: "mission.worktree" } & MissionWorktreeRequest)
   | ({ op: "mission.git" } & MissionGitRequest)
+  | ({ op: "dev.bridge" } & DevBridgeRequest)
   /**
    * Protocol 10: the request's agent asks for a folder outside its own. The
    * runner shows it to the person and answers right away (`pending`, or
@@ -4019,6 +4185,7 @@ export const MACHINE_OPS: readonly MachineOp[] = [
   "git.sync",
   "mission.worktree",
   "mission.git",
+  "dev.bridge",
   "access.request",
   "access.reduce",
   "access.allow",
@@ -4181,6 +4348,12 @@ export interface MachineReplies {
   /** `remove` answers `{ removed }` (`false`: the folder was already gone). */
   "mission.worktree": Partial<MissionWorktreeEnsured> & { removed?: boolean };
   "mission.git": { changes?: MissionGitChanges; diff?: MissionGitDiff };
+  "dev.bridge": {
+    status?: DevBridgeStatusReply;
+    inspect?: DevBridgeInspectReply;
+    read?: DevBridgeReadReply;
+    action?: DevBridgeActionReply;
+  };
   "access.request": { requestId: string; status: "pending" | "granted" };
   "access.reduce": { access: RunnerAccess };
   "access.allow": { access: RunnerAccess };
@@ -4775,6 +4948,131 @@ export function parseMissionGitChanges(data: unknown): MissionGitChanges | null 
           ]
         : [],
     ),
+  };
+}
+
+function parseDevBridgeToolStatus(v: unknown): DevBridgeToolStatus | null {
+  if (!isObject(v) || !isString(v.state)) return null;
+  const state = (DEV_BRIDGE_TOOL_STATES as readonly string[]).find((s) => s === v.state) as
+    | DevBridgeToolState
+    | undefined;
+  if (!state) return null;
+  return {
+    state,
+    ...(isString(v.version) && v.version.trim() ? { version: v.version.trim().slice(0, 80) } : {}),
+    ...(isString(v.why) && v.why.trim() ? { why: v.why.trim().slice(0, 300) } : {}),
+    ...(typeof v.running === "boolean" ? { running: v.running } : {}),
+    ...(typeof v.syncedCount === "number" && Number.isInteger(v.syncedCount) && v.syncedCount >= 0
+      ? { syncedCount: Math.min(T3_CODE_LIMITS.accounts, v.syncedCount) }
+      : {}),
+  };
+}
+
+function parseDevBridgeSession(v: unknown): DevBridgeSession | null {
+  if (!isObject(v) || !isString(v.id) || !v.id.trim()) return null;
+  if (v.tool !== "t3" && v.tool !== "orca") return null;
+  if (v.kind !== "thread" && v.kind !== "agent" && v.kind !== "worker") return null;
+  const state =
+    ((DEV_BRIDGE_SESSION_STATES as readonly string[]).find((s) => s === v.state) as
+      | DevBridgeSessionState
+      | undefined) ?? "unknown";
+  return {
+    id: v.id.trim().slice(0, DEV_BRIDGE_LIMITS.id),
+    tool: v.tool,
+    kind: v.kind,
+    title: isString(v.title) ? v.title.slice(0, DEV_BRIDGE_LIMITS.title) : "",
+    state,
+    ...(isString(v.model) && v.model.trim() ? { model: v.model.trim().slice(0, 120) } : {}),
+    ...(isString(v.agent) && v.agent.trim() ? { agent: v.agent.trim().slice(0, 60) } : {}),
+    ...(isString(v.updatedAt) && v.updatedAt.trim() ? { updatedAt: v.updatedAt.trim().slice(0, 64) } : {}),
+    ...(isString(v.summary) && v.summary.trim()
+      ? { summary: v.summary.trim().slice(0, DEV_BRIDGE_LIMITS.summary) }
+      : {}),
+    ...(isString(v.pendingQuestion) && v.pendingQuestion.trim()
+      ? { pendingQuestion: v.pendingQuestion.trim().slice(0, 300) }
+      : {}),
+    canSend: v.canSend === true,
+    canStop: v.canStop === true,
+  };
+}
+
+function parseOrcaAgents(v: unknown): DevBridgeOrcaAgent[] | undefined {
+  if (!Array.isArray(v)) return undefined;
+  const out = [...new Set(v.filter((x): x is DevBridgeOrcaAgent => isDevBridgeOrcaAgent(x)))];
+  return out.length > 0 ? out : undefined;
+}
+
+/** Protocol 89: a `dev.bridge` `status` answer, checked (null when malformed). */
+export function parseDevBridgeStatus(data: unknown): DevBridgeStatusReply | null {
+  const s = isObject(data) ? data.status : undefined;
+  if (!isObject(s)) return null;
+  const orca = parseDevBridgeToolStatus(s.orca);
+  const t3 = parseDevBridgeToolStatus(s.t3);
+  if (!orca || !t3) return null;
+  const orcaAgents = parseOrcaAgents(s.orcaAgents);
+  return { orca, t3, ...(orcaAgents ? { orcaAgents } : {}) };
+}
+
+/** Protocol 89: a `dev.bridge` `inspect` answer, checked (null when malformed). */
+export function parseDevBridgeInspect(data: unknown): DevBridgeInspectReply | null {
+  const raw =
+    isObject(data) && isObject(data.inspect) ? data.inspect : isObject(data) && isObject(data.orca) ? data : null;
+  if (!raw) return null;
+  const orca = parseDevBridgeToolStatus(raw.orca);
+  const t3 = parseDevBridgeToolStatus(raw.t3);
+  if (!orca || !t3 || !isObject(raw.worktree) || !isObject(raw.project) || !Array.isArray(raw.sessions)) return null;
+  const orcaAgents = parseOrcaAgents(raw.orcaAgents);
+  return {
+    orca,
+    t3,
+    worktree: {
+      linked: raw.worktree.linked === true,
+      ...(isString(raw.worktree.branch) && raw.worktree.branch.trim()
+        ? { branch: raw.worktree.branch.trim().slice(0, 200) }
+        : {}),
+      canActivate: raw.worktree.canActivate === true,
+    },
+    project: {
+      linked: raw.project.linked === true,
+      ...(isString(raw.project.id) && raw.project.id.trim()
+        ? { id: raw.project.id.trim().slice(0, DEV_BRIDGE_LIMITS.id) }
+        : {}),
+      ...(isString(raw.project.name) && raw.project.name.trim()
+        ? { name: raw.project.name.trim().slice(0, DEV_BRIDGE_LIMITS.title) }
+        : {}),
+    },
+    sessions: raw.sessions
+      .slice(0, DEV_BRIDGE_LIMITS.sessions)
+      .map(parseDevBridgeSession)
+      .filter((x): x is DevBridgeSession => x !== null),
+    ...(orcaAgents ? { orcaAgents } : {}),
+  };
+}
+
+/** Protocol 89: a `dev.bridge` `read` answer, checked (null when malformed). */
+export function parseDevBridgeRead(data: unknown): DevBridgeReadReply | null {
+  const r = isObject(data) ? data.read : undefined;
+  if (!isObject(r) || !isString(r.text)) return null;
+  const session = parseDevBridgeSession(r.session);
+  if (!session) return null;
+  return {
+    session,
+    text: r.text.slice(0, DEV_BRIDGE_LIMITS.transcript),
+    truncated: r.truncated === true,
+  };
+}
+
+/** Protocol 89: a `dev.bridge` mutating action answer, checked (null when malformed). */
+export function parseDevBridgeAction(data: unknown): DevBridgeActionReply | null {
+  const a = isObject(data) ? data.action : undefined;
+  if (!isObject(a) || typeof a.ok !== "boolean") return null;
+  const session = a.session !== undefined ? (parseDevBridgeSession(a.session) ?? undefined) : undefined;
+  const inspect = a.inspect !== undefined ? (parseDevBridgeInspect(a.inspect) ?? undefined) : undefined;
+  return {
+    ok: a.ok,
+    ...(session ? { session } : {}),
+    ...(inspect ? { inspect } : {}),
+    ...(isString(a.why) && a.why.trim() ? { why: a.why.trim().slice(0, 300) } : {}),
   };
 }
 
@@ -5419,6 +5717,23 @@ export function parseServerFrame(raw: string): ServerFrame | null {
       return null;
     }
     if (f.op === "t3.status" && f.accounts !== undefined && !Array.isArray(f.accounts)) return null;
+    if (f.op === "dev.bridge") {
+      if (!isDevBridgeAction(f.action)) return null;
+      if (f.accounts !== undefined && !Array.isArray(f.accounts)) return null;
+      if ((f.action === "read" || f.action === "send" || f.action === "stop") && f.tool !== "t3" && f.tool !== "orca") {
+        return null;
+      }
+      if (f.action === "start_orca" && !isDevBridgeOrcaAgent(f.orcaAgent)) return null;
+      if (
+        (f.action === "start_t3" || f.action === "start_orca") &&
+        (!isString(f.prompt) || f.prompt.length > DEV_BRIDGE_LIMITS.prompt)
+      ) {
+        return null;
+      }
+      if (f.action === "send" && (!isString(f.message) || f.message.length > DEV_BRIDGE_LIMITS.message)) {
+        return null;
+      }
+    }
     if (f.op === "skills.read" && !isComputerSkillFolder(f.folder)) return null;
   }
   if ((f.type === "cancel" || f.type === "request") && !isString(f.id)) return null;

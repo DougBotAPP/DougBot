@@ -151,6 +151,78 @@ export interface DevValueEdit {
   to: string;
 }
 
+export type DevBridgeToolState =
+  | "ready"
+  | "not_installed"
+  | "not_running"
+  | "unreachable_boxed"
+  | "system_mode"
+  | "error";
+
+export type DevBridgeSessionState = "working" | "waiting" | "idle" | "done" | "failed" | "unknown";
+export type DevBridgeOrcaAgent = "claude" | "codex" | "opencode";
+
+export interface DevBridgeToolStatus {
+  state: DevBridgeToolState;
+  version?: string;
+  why?: string;
+  running?: boolean;
+  syncedCount?: number;
+}
+
+export interface DevBridgeSession {
+  id: string;
+  tool: "t3" | "orca";
+  kind: "thread" | "agent" | "worker";
+  title: string;
+  state: DevBridgeSessionState;
+  model?: string;
+  agent?: string;
+  updatedAt?: string;
+  summary?: string;
+  canSend: boolean;
+  canStop: boolean;
+  pendingQuestion?: string;
+}
+
+export interface DevComputerTools {
+  state: "ready" | "no_computer" | "offline" | "outdated" | "unreadable";
+  why: string | null;
+  machineName: string | null;
+  orca: DevBridgeToolStatus | null;
+  t3: DevBridgeToolStatus | null;
+  orcaAgents: DevBridgeOrcaAgent[];
+  canDriveOrca: boolean;
+}
+
+export interface DevBridge {
+  state: DevFolderState;
+  why: string | null;
+  orca: DevBridgeToolStatus | null;
+  t3: DevBridgeToolStatus | null;
+  worktree: {
+    linked: boolean;
+    branch?: string;
+    canActivate: boolean;
+  };
+  project: {
+    linked: boolean;
+    id?: string;
+    name?: string;
+  };
+  sessions: DevBridgeSession[];
+  orcaAgents: DevBridgeOrcaAgent[];
+  canAct: boolean;
+  canDriveOrca: boolean;
+  activeWriter: DevBridgeSession | null;
+}
+
+export interface DevBridgeRead {
+  session: DevBridgeSession;
+  text: string;
+  truncated: boolean;
+}
+
 export interface DevApi {
   changes(orgId: string, missionId: string): Promise<DevChanges>;
   diff(orgId: string, missionId: string, file?: string): Promise<DevDiff>;
@@ -177,4 +249,40 @@ export interface DevApi {
   rerun(orgId: string, missionId: string, checkId: string): Promise<DevPull>;
   fix(orgId: string, missionId: string, checkId: string): Promise<{ delivered: boolean }>;
   issues(orgId: string, query: { agentId: string; repo: string; q?: string }): Promise<DevIssue[]>;
+  computerTools(orgId: string, agentId: string): Promise<DevComputerTools>;
+  bridge(orgId: string, missionId: string): Promise<DevBridge>;
+  connectOrca(orgId: string, missionId: string): Promise<DevBridge>;
+  activateOrca(orgId: string, missionId: string): Promise<{ ok: boolean }>;
+  startT3(
+    orgId: string,
+    missionId: string,
+    input: { prompt: string; title?: string; fromOrcaSessionId?: string; clientRequestId?: string },
+  ): Promise<DevBridge & { session?: DevBridgeSession }>;
+  startOrca(
+    orgId: string,
+    missionId: string,
+    input: { agent: DevBridgeOrcaAgent; prompt: string; model?: string },
+  ): Promise<DevBridge & { session?: DevBridgeSession }>;
+  readSession(
+    orgId: string,
+    missionId: string,
+    tool: "t3" | "orca",
+    sessionId: string,
+    limit?: number,
+  ): Promise<DevBridgeRead>;
+  sendSession(
+    orgId: string,
+    missionId: string,
+    tool: "t3" | "orca",
+    sessionId: string,
+    input: { message: string; clientRequestId?: string },
+  ): Promise<DevBridge>;
+  stopSession(orgId: string, missionId: string, tool: "t3" | "orca", sessionId: string): Promise<DevBridge>;
+  postSessionSummary(
+    orgId: string,
+    missionId: string,
+    tool: "t3" | "orca",
+    sessionId: string,
+    note?: string,
+  ): Promise<{ delivered: boolean }>;
 }

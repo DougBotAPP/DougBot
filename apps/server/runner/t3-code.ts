@@ -1502,6 +1502,83 @@ export class T3CodeManager {
     }
   }
 
+  /**
+   * Passive inspection (ADR doug-0218): checks binary availability and whether a managed server is already running
+   * without installing, starting, or restarting `t3 serve`.
+   */
+  async peek(
+    ctx: T3RequestContext,
+    req?: { accounts?: T3CodeAccountRef[] },
+  ): Promise<{ installed: boolean; running: boolean; version?: string; syncedCount: number }> {
+    const existing = this.servers.get(ctx.agentId);
+    if (existing && !existing.exited) {
+      return {
+        installed: true,
+        running: true,
+        ...(existing.version ? { version: existing.version } : {}),
+        syncedCount: existing.synced.filter((s) => s.mode === "synced").length,
+      };
+    }
+    const bin = await this.ensureBinary(ctx.workspaceReal, false, ctx.signal).catch(() => null);
+    let syncedCount = 0;
+    if (req?.accounts?.length) {
+      const built = await buildProviderInstances(req.accounts, {
+        folders: this.deps.accounts,
+        grants: ctx.grants,
+      }).catch(() => null);
+      if (built) {
+        for (const release of built.releases) release();
+        syncedCount = built.synced.filter((s) => s.mode === "synced").length;
+      }
+    }
+    return {
+      installed: Boolean(bin),
+      running: false,
+      ...(bin ? { version: await this.versionFor(bin).catch(() => undefined) } : {}),
+      syncedCount,
+    };
+  }
+
+  /**
+   * Calls an allowlisted MCP tool ONLY if the agent's managed `t3 serve` is already running (zero side effects:
+   * never installs, starts, or restarts the server). Returns null when no server is running.
+   */
+  async callIfRunning(
+    ctx: T3RequestContext,
+    req: {
+      tool: T3CodeToolName;
+      arguments?: Record<string, unknown>;
+      accounts?: T3CodeAccountRef[];
+      timeoutMs?: number;
+    },
+  ): Promise<T3CodeCallReply | null> {
+    const existing = this.servers.get(ctx.agentId);
+    if (!existing || existing.exited) return null;
+    if (!isT3CodeToolName(req.tool)) {
+      throw new RunnerError("bad_request", `T3 Code tool "${String(req.tool)}" is not allowed`);
+    }
+    const boundedTimeout = Math.min(
+      T3_MAX_CALL_TIMEOUT_MS,
+      Math.max(1000, typeof req.timeoutMs === "number" && Number.isFinite(req.timeoutMs) ? req.timeoutMs : 20_000),
+    );
+    const timeout = combineAbortSignals(ctx.signal, boundedTimeout);
+    try {
+      const active = await this.withAgentLock(ctx.agentId, async () => {
+        const current = this.servers.get(ctx.agentId);
+        if (!current || current.exited) return null;
+        await this.ensureMcpSession(current, timeout.signal);
+        this.touchIdle(current);
+        return current;
+      });
+      if (!active) return null;
+      const reply = await this.invokeMcpTool(ctx, active, req.tool, req.arguments ?? {}, req.accounts, timeout.signal);
+      this.touchIdle(active);
+      return reply;
+    } finally {
+      timeout.cleanup();
+    }
+  }
+
   /** Stops the agent's headless `t3 serve` process and releases held account watchers. */
   async stop(agentId: string): Promise<T3CodeStopReply> {
     return this.withAgentLock(agentId, async () => {

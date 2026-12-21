@@ -7650,7 +7650,7 @@ export interface MissionFinding {
 }
 
 /** What a colleague does for the lead, and what it hands back (docs/adr/doug-0217-dev-area.md). */
-export type TeammateJob = "build" | "test" | "review" | "risks" | "design";
+export type TeammateJob = "reproduce" | "build" | "test" | "review" | "risks" | "design";
 export interface MissionTeammate {
   agentId: string;
   job: TeammateJob;
