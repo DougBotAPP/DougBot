@@ -41,6 +41,8 @@ export interface DirectoryRole {
   /** The connector's real tools (already filtered by the agent's grants). */
   tools: ToolDefinition[];
   prefix: string;
+  /** A colliding directory changes its own name, never the prefix of its connection's tools. */
+  toolPrefix?: string;
   label: string;
   /** The prefix its names had before they followed the connector's own (`vega` for `vega_crm`): those still work. */
   legacy?: string;
@@ -155,7 +157,8 @@ export function withoutDirectories<T extends object>(tools: readonly T[]): T[] {
 /** The names a directory's `use_tool` may mean by `name`: as written, after its connector's prefix, after the one before. */
 function spellings(role: DirectoryRole, name: string) {
   const n = bareName(name);
-  return [n, ...(role.prefix ? [`${role.prefix}_${n}`] : []), ...(role.legacy ? [`${role.legacy}_${n}`] : [])];
+  const prefix = role.toolPrefix ?? role.prefix;
+  return [n, ...(prefix ? [`${prefix}_${n}`] : []), ...(role.legacy ? [`${role.legacy}_${n}`] : [])];
 }
 
 /** The real tool a directory's `use_tool` names, among the directory's own (`spellings`). */
@@ -227,9 +230,11 @@ function unknownTool(
 ) {
   const head = within ? `No ${within.label} tool named "${name}".` : `Unknown tool ${name}`;
   const names = [...all.keys(), ...shown.filter((t) => roles.has(t)).map((t) => t.name)];
+  const local = within?.toolPrefix && `${within.toolPrefix}_${name}`;
+  const another = (n: string) => otherAccount(n, name) || (local && otherAccount(n, local));
   const near = nearNames(
     name,
-    names.filter((n) => !otherAccount(n, name)),
+    names.filter((n) => !another(n)),
   );
   const via = (exact: string) => {
     if (shown.some((t) => t.name === exact)) return "";
@@ -239,12 +244,12 @@ function unknownTool(
   const end = within ? "" : ".";
   if (near.length === 1) return `${head}${end} The exact name is ${near[0]}${via(near[0] as string)}.`;
   if (near.length > 1) return `${head}${end} Exact names close to it: ${near.join(", ")}.`;
-  const others = names.filter((n) => otherAccount(n, name)).sort();
+  const others = names.filter(another).sort();
   if (others.length > 0) {
     return `${head}${end} ${others.join(", ")} ${others.length === 1 ? "is the same tool of another account" : "are the same tool of other accounts"}: never use it in this one's place unless that account is the one asked for.`;
   }
   const alts = rankTools(
-    [...all.values()].filter((t) => !otherAccount(t.name, name)),
+    [...all.values()].filter((t) => !another(t.name)),
     "",
     name.replace(/_/g, " "),
   )
@@ -275,9 +280,12 @@ export function resolveCall<C extends { name: string; input: Record<string, unkn
   let within: DirectoryRole | null = null;
   for (let hop = 0; hop <= 3; hop++) {
     if (all.has(current.name)) return { call: current };
-    const rewritten = sameName(all.values(), current.name);
-    if (rewritten) return { call: { ...current, name: rewritten.name } };
     const listed = listedTool(shown, current.name);
+    // An exact directory name also beats a spelling variant. Only aliases need a scan of all connections.
+    if (listed?.name !== current.name) {
+      const rewritten = sameName(all.values(), current.name);
+      if (rewritten) return { call: { ...current, name: rewritten.name } };
+    }
     const role = directoryRole(listed);
     if (!listed || !role) break;
     if (role.kind === "find") {
@@ -285,11 +293,18 @@ export function resolveCall<C extends { name: string; input: Record<string, unkn
     }
     if (hop === 3) break;
     const { named, args } = directoryCall(current.input);
-    const spelled = spellings(role, named);
+    const raw = bareName(named);
+    // A fully qualified name may be passed through any directory. A prefix we add belongs to this connection only.
+    const real =
+      role.prefix &&
+      (resolveDirectoryTool(role, named)?.name ??
+        spellings(role, named).find((n) => {
+          const t = all.get(n);
+          return t && (n === raw || t.connectionId === listed.connectionId);
+        }));
     current = {
       ...current,
-      // The directory's own first, then any tool by those names: one the agent may not use is refused as itself.
-      name: resolveDirectoryTool(role, named)?.name ?? spelled.find((n) => all.has(n)) ?? (spelled[0] as string),
+      name: real || raw,
       input: args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : {},
     };
     within = role;
@@ -318,9 +333,10 @@ function directoryTools(
   tools: ToolDefinition[],
   connectionId: string,
   sensitive: IsSensitive,
+  toolPrefix: string,
 ) {
-  const areas = areasOf(tools, prefix);
-  const rank = toolRanker(tools, prefix);
+  const areas = areasOf(tools, toolPrefix);
+  const rank = toolRanker(tools, toolPrefix);
   // One connection's tools: a person's own connection makes both its person's alone, as each of its tools.
   const owner = tools[0]?.ownerUserId ? { ownerUserId: tools[0].ownerUserId } : {};
   const find: ToolDefinition = {
@@ -347,7 +363,7 @@ function directoryTools(
     connectionId,
     connectorLabel: label,
     ...owner,
-    execute: async (input) => ({ content: findTools(prefix, label, input, sensitive, rank, areas) }),
+    execute: async (input) => ({ content: findTools(toolPrefix, label, input, sensitive, rank, areas, use.name) }),
   };
   const use: ToolDefinition = {
     name: `${prefix}_use_tool`,
@@ -370,9 +386,11 @@ function directoryTools(
   };
   // Named after the first word of the tools' names before: a conversation that learned those names keeps them.
   const before = sharedFirstWord(tools);
-  const legacy = before && before !== prefix ? { legacy: before } : {};
-  roles.set(find, { kind: "find", tools, prefix, label, ...legacy });
-  roles.set(use, { kind: "use", tools, prefix, label, ...legacy });
+  // A numbered account's first word is also the first account's name, never an alias for the numbered one.
+  const legacy = before && before !== toolPrefix && !/_\d+$/.test(toolPrefix) ? { legacy: before } : {};
+  const role = { tools, prefix, toolPrefix, label, ...legacy };
+  roles.set(find, { kind: "find", ...role });
+  roles.set(use, { kind: "use", ...role });
   return [find, use];
 }
 
@@ -417,12 +435,16 @@ export function presentTools(
     );
     const later = tools.filter((t) => !now.has(t));
     // The core tool definitions form the provider's cached prefix across questions and actions.
-    const shown = presentTools([...now], sensitive);
+    const shown = withDirectories([...now], sensitive, tools);
     if (later.length === 0 && !keepDiscovery) return shown;
     const taken = new Set(shown.map((t) => t.name));
     if (taken.has(ON_DEMAND_FIND) || taken.has(ON_DEMAND_USE)) return [...shown, ...later];
     return [...shown, ...onDemandTools(later, sensitive, shown, blocked)];
   }
+  return withDirectories(tools, sensitive, tools);
+}
+
+function withDirectories(tools: ToolDefinition[], sensitive: IsSensitive, reserved: ToolDefinition[]) {
   const byConnection = new Map<string, ToolDefinition[]>();
   for (const t of tools) {
     if (!t.connectionId) continue;
@@ -431,16 +453,27 @@ export function presentTools(
     byConnection.set(t.connectionId, group);
   }
   const big = new Map<string, ToolDefinition[]>();
-  const taken = new Set(tools.map((t) => t.name));
+  let taken: Set<string> | undefined;
+  let prefixes: Set<string | undefined> | undefined;
   for (const [id, group] of byConnection) {
-    const chars = group.reduce((n, t) => n + sizeOf(t), 0);
-    if (group.length <= DIRECTORY_MAX_TOOLS && chars <= DIRECTORY_MAX_CHARS) continue;
+    if (group.length <= DIRECTORY_MAX_TOOLS && group.reduce((n, t) => n + sizeOf(t), 0) <= DIRECTORY_MAX_CHARS)
+      continue;
     const label = group[0]?.connectorLabel ?? "Connector";
-    // Two accounts of one server share their names' first word: each connection's own prefix keeps them apart.
-    let prefix = group[0]?.toolPrefix ?? prefixOf(group, label);
-    // A name a real tool already has can't be taken by the directory.
-    if (taken.has(`${prefix}_find_tools`) || taken.has(`${prefix}_use_tool`)) prefix = `${prefix}_dir`;
-    big.set(id, directoryTools(prefix, label, group, id, sensitive));
+    const base = group[0]?.toolPrefix ?? prefixOf(group, label);
+    // Reserve both names together, including deferred tools and directories already assigned.
+    taken ??= new Set(reserved.map((t) => t.name));
+    prefixes ??= new Set(reserved.map((t) => t.toolPrefix));
+    const maxPrefix = 64 - "_find_tools".length;
+    let prefix = base.slice(0, maxPrefix);
+    for (let i = 1; ; i++) {
+      const owned = prefix !== base && prefixes.has(prefix);
+      if (!owned && !taken.has(directoryName(prefix, "find")) && !taken.has(directoryName(prefix, "use"))) break;
+      const suffix = i === 1 ? "_dir" : `_dir_${i}`;
+      prefix = base.slice(0, maxPrefix - suffix.length) + suffix;
+    }
+    const pair = directoryTools(prefix, label, group, id, sensitive, base);
+    for (const t of pair) taken.add(t.name);
+    big.set(id, pair);
   }
   if (big.size === 0) return tools;
   const out: ToolDefinition[] = [];

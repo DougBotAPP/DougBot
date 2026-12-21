@@ -1,11 +1,13 @@
 import { expect, test } from "bun:test";
 import {
   type BrainTool,
+  createWebToolSource,
   DISCOVERY_TOOLS,
   describeTools,
   discoveryTools,
   rankTools,
   searchTools,
+  type ToolContext,
   type ToolDefinition,
   toolRanker,
   unwrapToolCall,
@@ -13,18 +15,29 @@ import {
   withToolGroup,
 } from "../src";
 import { CONNECTOR_CATALOG } from "../src/connectors/catalog";
+import { catalogPrefix } from "../src/connectors/connections";
 import { exposedToolName } from "../src/connectors/mcp";
 import { GOOGLE_GMAIL_SEND_SCOPE } from "../src/connectors/native/google/oauth";
 import { signInCoversTool } from "../src/connectors/native/oauth-scopes";
 import { NATIVE_SERVICES } from "../src/connectors/native/services";
+import type { NativeCall } from "../src/connectors/native/types";
 import { noteToolHunt, TOOL_HUNT, type ToolHuntState } from "../src/tool-hunt";
-import { presentTools, resolveCall, searchGaps } from "../src/tools/directory";
+import {
+  ANSWER_TOOLS,
+  directoryRole,
+  EVERY_TOOL,
+  isStableTool,
+  presentTools,
+  resolveCall,
+  searchGaps,
+  withoutDirectories,
+} from "../src/tools/directory";
 
 import { toolWords, waysToSay } from "../src/tools/tool-words";
 
 // Only published definitions, including the actual descriptions and schemas. Never open a connection.
 const groups = Object.entries(NATIVE_SERVICES).map(([id, service]) => {
-  const prefix = id.replaceAll("-", "_");
+  const prefix = catalogPrefix(id).replaceAll("-", "_");
   const connector = CONNECTOR_CATALOG[id];
   if (!connector) throw new Error(id);
   const tools = Object.entries(service.tools).map(([verb, tool]) => {
@@ -148,19 +161,29 @@ test("2d3504f4e8: a missing account never resolves to the same action on another
   }
 });
 
-test("7075d5bb51: every subset of published Google scopes allows sending exactly when gmail.send was granted", () => {
+test("7075d5bb51: every subset of published Google scopes allows sending exactly when gmail.send was granted", async () => {
   const connector = "google-workspace";
   const service = NATIVE_SERVICES[connector];
   if (!service) throw new Error(connector);
   const scopes = [...new Set(Object.values(service.tools).flatMap((t) => t.requiredOAuthScopes ?? []))];
   expect(scopes).toContain(GOOGLE_GMAIL_SEND_SCOPE);
   for (const name of ["gmail_send", "gmail_reply", "gmail_forward"]) {
-    expect(service.tools[name]).toBeDefined();
+    const tool = service.tools[name];
+    if (!tool) throw new Error(name);
     for (let i = 0; i < 2 ** scopes.length; i++) {
       const granted = scopes.filter((_, bit) => i & (1 << bit));
       for (const separator of [" ", ",", "\n", ", "]) {
         const oauthScopes = granted.join(separator);
-        expect(signInCoversTool({ connector, oauthScopes }, name)).toBe(granted.includes(GOOGLE_GMAIL_SEND_SCOPE));
+        const maySend = granted.includes(GOOGLE_GMAIL_SEND_SCOPE);
+        expect(signInCoversTool({ connector, oauthScopes }, name)).toBe(maySend);
+        // Direct calls must refuse before reading a message, the account policy or any credentials.
+        if (!maySend) {
+          const call = { connection: { oauthScopes, label: connector } } as NativeCall;
+          await expect(tool.run({}, call)).rejects.toMatchObject({
+            code: "connector.refused",
+            message: expect.stringContaining("gmail.send"),
+          });
+        }
       }
     }
     expect(signInCoversTool({ connector, oauthScopes: null }, name)).toBe(true);
@@ -169,6 +192,10 @@ test("7075d5bb51: every subset of published Google scopes allows sending exactly
 
 test("43721776d7: no translation or cognate matches a catalog term as strongly as the word itself", () => {
   const vocabulary = new Set(all.flatMap((t) => toolWords(`${t.name} ${t.description}`)));
+  for (const word of ["web", "site", "website"]) vocabulary.add(word);
+  for (const word of ["web", "website"]) {
+    expect(waysToSay(word, vocabulary).map((w) => w.w)).toContain("site");
+  }
   for (const word of vocabulary) {
     const [literal, ...alternatives] = waysToSay(word, vocabulary);
     expect(literal).toEqual({ w: word, share: 1 });
@@ -273,6 +300,157 @@ test("e098905069: every unsuccessful hunt warns once and stops at the limit even
       const next = noteToolHunt(state, [missing]);
       expect(next.action).toBe(i === TOOL_HUNT.note ? "note" : i === TOOL_HUNT.end ? "end" : null);
       state = JSON.parse(JSON.stringify(next.state));
+    }
+  }
+});
+
+test("0e01fefed7: stable web definitions are identical across question and action lists for every connector subset", async () => {
+  const web = await createWebToolSource().tools({} as ToolContext);
+  const stable = web.filter(isStableTool);
+  expect(stable.map((t) => t.name)).toContain("web_fetch");
+  for (let mask = 0; mask < 2 ** groups.length; mask++) {
+    const tools = [
+      ...web,
+      ...groups.flatMap((g, i) =>
+        mask & (1 << i) ? g.tools.map((t) => ({ ...t, scope: g.prefix, execute: noExecution })) : [],
+      ),
+    ];
+    for (const loaded of [[], [ANSWER_TOOLS], [EVERY_TOOL]]) {
+      const shown = presentTools(tools, undefined, loaded);
+      for (const tool of stable) expect(shown.find((t) => t.name === tool.name)).toEqual(tool);
+    }
+  }
+});
+
+test("59c6a08e6a: an exact directory name always wins over a differently spelled tool", () => {
+  for (const dir of ["find_tools", "use_tool"]) {
+    for (const alias of [dir.toUpperCase(), dir.replace("_", "-")]) {
+      const definitions = all.map((t) => ({ ...t, scope: "custom:read", execute: noExecution }));
+      const target = definitions[0];
+      if (!target) throw new Error("empty catalog");
+      const tools = [...definitions, { ...target, name: alias }];
+      const shown = presentTools(tools, undefined, []);
+      const byName = new Map(tools.map((t) => [t.name, t]));
+      for (const prefix of ["", "default_api:", "mcp__agentes__"]) {
+        const input = { tool: target.name, arguments: {}, query: target.name };
+        const exact = resolveCall(shown, byName, { name: prefix + dir, input });
+        expect("call" in exact && (dir === "find_tools" ? exact.find?.name : exact.call.name)).toBe(
+          dir === "find_tools" ? dir : target.name,
+        );
+        const real = resolveCall(shown, byName, { name: prefix + alias, input });
+        expect("call" in real && real.call.name).toBe(alias);
+      }
+    }
+  }
+});
+
+test("directories retain unique names and account-local calls across repeated collisions and deferred groups", () => {
+  for (const prefix of ["mail", "sales_mail", "sales_mail_2"]) {
+    const group = all.map((t) => ({
+      ...t,
+      name: exposedToolName(prefix, t.name),
+      toolPrefix: prefix,
+      connectionId: prefix,
+      scope: "custom:read",
+      execute: noExecution,
+    }));
+    const target = group[0];
+    if (!target) throw new Error("empty catalog");
+    for (const repeated of [1, 2, 3]) {
+      const collisions = ["", "_dir", "_dir_2"].slice(0, repeated).map((suffix, i) => ({
+        ...target,
+        connectionId: "other",
+        name: prefix + suffix + (i % 2 ? "_use_tool" : "_find_tools"),
+      }));
+      for (const tools of [
+        [...collisions, ...group],
+        [...group, ...collisions],
+      ]) {
+        const byName = new Map(tools.map((t) => [t.name, t]));
+        for (const loaded of [undefined, [EVERY_TOOL], [`custom:${prefix}`]]) {
+          const shown = presentTools(tools, undefined, loaded);
+          expect(new Set(shown.map((t) => t.name)).size).toBe(shown.length);
+          expect(new Set(withoutDirectories(shown).map((t) => t.name))).toEqual(new Set(byName.keys()));
+          const pair = shown.filter((t) => t.connectionId === prefix);
+          expect(pair).toHaveLength(2);
+          for (const d of pair) {
+            expect(byName.has(d.name)).toBe(false);
+            expect(d.name.length).toBeLessThanOrEqual(64);
+            const local = target.name.slice(prefix.length + 1);
+            const resolved = resolveCall(shown, byName, { name: d.name, input: { tool: local, arguments: {} } });
+            expect(
+              "call" in resolved && (directoryRole(d)?.kind === "find" ? resolved.find?.name : resolved.call.name),
+            ).toBe(directoryRole(d)?.kind === "find" ? d.name : target.name);
+          }
+        }
+      }
+    }
+  }
+});
+
+test("2d3504f4e8: a numbered connection cannot inherit a missing account's directory or send a local verb to it", () => {
+  for (const prefix of ["sales", "sales_crm"]) {
+    for (const n of [2, 3, 10, 100]) {
+      const account = `${prefix}_${n}`;
+      const definitions = all.map((t) => ({
+        ...t,
+        name: exposedToolName(account, t.name),
+        scope: "custom:read",
+        toolPrefix: account,
+        connectionId: account,
+        execute: noExecution,
+      }));
+      const shown = presentTools(definitions);
+      const byName = new Map(definitions.map((t) => [t.name, t]));
+      const local = all[0]?.name;
+      if (!local) throw new Error("empty catalog");
+      const input = { tool: local, arguments: {} };
+      for (const harness of ["", "default_api:", "mcp__agentes__"]) {
+        for (const suffix of ["find_tools", "use_tool"]) {
+          expect(resolveCall(shown, byName, { name: `${harness}${prefix}_${suffix}`, input })).toHaveProperty("error");
+        }
+        const fromThisAccount = resolveCall(shown, byName, { name: `${harness}${account}_use_tool`, input });
+        expect("call" in fromThisAccount && fromThisAccount.call.name).toBe(`${account}_${local}`);
+      }
+      const [first, ...others] = definitions;
+      if (!first) throw new Error("empty catalog");
+      const original = { ...first, name: exposedToolName(prefix, local), toolPrefix: prefix, connectionId: prefix };
+      const listed = presentTools([...others, original]);
+      const without = new Map([...others, original].map((t) => [t.name, t]));
+      const name = `${account}_use_tool`;
+      const missing = resolveCall(listed, without, { name, input });
+      expect(missing).toHaveProperty("error");
+      expect("error" in missing && missing.error).not.toContain(`The exact name is ${original.name}`);
+      // A tool refused by policy still goes to its own permission check, even when the other account is usable.
+      const refused = resolveCall(listed, without.set(first.name, first), { name, input });
+      expect("call" in refused && refused.call.name).toBe(first.name);
+    }
+  }
+});
+
+test("the order of two large connections cannot move a directory onto a sibling's prefix", () => {
+  const withPrefix = (prefix: string) =>
+    all.map((t) => ({
+      ...t,
+      name: exposedToolName(prefix, t.name),
+      toolPrefix: prefix,
+      connectionId: prefix,
+      scope: "custom:read",
+      execute: noExecution,
+    }));
+  const main = withPrefix("sales");
+  const sibling = withPrefix("sales_dir");
+  const first = main[0];
+  if (!first) throw new Error("empty catalog");
+  const conflict = { ...first, name: "sales_find_tools" };
+  for (const tools of [
+    [conflict, ...main, ...sibling],
+    [...sibling, ...main, conflict],
+  ]) {
+    const shown = presentTools(tools);
+    for (const dir of ["find_tools", "use_tool"]) {
+      expect(shown.find((t) => t.name === `sales_dir_${dir}`)?.connectionId).toBe("sales_dir");
+      expect(shown.find((t) => t.name === `sales_dir_2_${dir}`)?.connectionId).toBe("sales");
     }
   }
 });
