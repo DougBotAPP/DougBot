@@ -216,3 +216,53 @@ test("quoting each requested document requires a read and a passage for every UR
       );
     }
 });
+
+test("finding a single heading includes its short introduction without duplicating numbered lines", () => {
+  let checked = 0;
+  for (const name of [
+    "README.md",
+    "docs/adr/doug-0212-doug-central.md",
+    "docs/adr/doug-0215-whoever-asks-is-heard.md",
+  ]) {
+    const address = new URL(`../../../${name}`, import.meta.url);
+    const text = readFileSync(address, "utf8");
+    const headings = pageHeadings(text);
+    const lines = text.split("\n");
+    for (const [i, h] of headings.entries()) {
+      const end = (headings[i + 1]?.line ?? lines.length + 1) - 1;
+      const intro = lines.slice(h.line, end);
+      if (h.title.split(" ").length < 2 || intro.length < 6 || intro.join("\n").length + intro.length * 10 > 3000)
+        continue;
+      const result = pagePart({ url: address.href, text, headings, pick: { find: h.title }, budget: 20000 });
+      const numbered = [...result.text.matchAll(/^(\d+): /gm)].map((m) => Number(m[1]));
+      expect(numbered.length).toBe(new Set(numbered).size);
+      for (const [index, line] of intro.entries()) if (line.trim()) expect(numbered).toContain(h.line + index + 1);
+      checked++;
+    }
+  }
+  expect(checked).toBeGreaterThan(5);
+});
+
+test("every page selection and miss fits its budget including address, headings and query echoes", () => {
+  const text = readFileSync(new URL("../../../README.md", import.meta.url), "utf8");
+  const headings = pageHeadings(text);
+  const title = headings[0]?.title;
+  if (!title) throw Error("missing README heading");
+  const absent = guide.slice(0, 200);
+  for (const pick of [
+    { section: title },
+    { find: title },
+    { lines: "1-40" },
+    { section: absent },
+    { find: absent },
+    { lines: absent },
+  ]) {
+    for (const n of [0, 1, 2, 63, 128, 199, 200, 201, 300, 512, 1024, 20000]) {
+      const address = new URL(url.href);
+      address.hash = guide.slice(0, n).trim();
+      const p = pagePart({ url: address.href, text, headings, pick, budget: n });
+      expect(p.text.length).toBeLessThanOrEqual(n);
+      expect(p.text).not.toMatch(/[\uD800-\uDBFF]$/);
+    }
+  }
+});

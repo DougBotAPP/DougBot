@@ -191,7 +191,7 @@ function linesText(lines: string[], from: number, to: number, budget: number): {
   for (let i = from; i <= to; i++) {
     const line = lines[i - 1] ?? "";
     if (out.length > 0 && used + line.length + 1 > budget) break;
-    out.push(out.length === 0 ? cutText(line, budget) : line);
+    out.push(out.length === 0 ? cutText(line, Math.max(0, budget)) : line);
     used += line.length + 1;
     last = i;
   }
@@ -237,14 +237,25 @@ function around(line: string, normalized: string, index: number): string {
   return `${start > 0 ? "…" : ""}${part}${start + part.length < line.length ? "…" : ""}`;
 }
 
+interface PartRequest {
+  url: string;
+  text: string;
+  headings: PageHeading[];
+  pick: PagePick;
+  budget: number;
+}
+
 /**
  * The part of a page an agent asked for, within `budget`: a section by its heading, the lines with some words, or a
  * range of lines. What isn't there says what is (the closest headings, or none).
  */
-export function pagePart(o: { url: string; text: string; headings: PageHeading[]; pick: PagePick; budget: number }): {
-  text: string;
-  found: boolean;
-} {
+export function pagePart(o: PartRequest): { text: string; found: boolean } {
+  const { text, found } = readPart(o);
+  // Even an empty result includes its URL, the query and possibly the nearest headings.
+  return { text: cutText(text, Math.max(0, o.budget)), found };
+}
+
+function readPart(o: PartRequest) {
   const lines = pageLines(o.text);
   const total = lines.length;
   const tail = (last: number, to: number) =>
@@ -301,33 +312,48 @@ export function pagePart(o: { url: string; text: string; headings: PageHeading[]
       text: `Page: ${o.url}\nNothing on this page says "${o.pick.find}" (${total} lines). Try other words, fewer of them, or read its map.`,
     };
   }
-  const blocks: string[] = [];
-  let used = 0;
-  let shown = 0;
-  let lastLine = -2;
-  for (const i of hits) {
-    if (shown >= FIND_HITS) break;
-    const from = Math.max(0, i - 3);
-    const to = Math.min(total - 1, i + 4);
-    const heading = under(o.headings, i + 1);
-    const rows: string[] = [];
-    for (let j = Math.max(from, lastLine + 1); j <= to; j++) {
-      const raw = lines[j] ?? "";
-      const at = matches[j] ?? -1;
-      const shownLine = at >= 0 ? around(raw, folded[j] ?? "", at) : cutText(raw, 200);
-      if (shownLine.trim()) rows.push(`${j + 1}: ${shownLine}`);
-    }
-    if (!rows.length) {
+  // A phrase in a unique heading can identify the right section without appearing in its answer.
+  // Show its short introduction only if this preserves every hit that fits in the normal windows.
+  const room = Math.min(FIND_CHARS, o.budget - 300);
+  const titles =
+    words.length > 1 && hits.length <= FIND_HITS
+      ? o.headings.filter((h) => fold(h.title).includes(phrase) && (matches[h.line - 1] ?? -1) >= 0)
+      : [];
+  const title = titles.length === 1 ? titles[0] : undefined;
+  const end = title ? (o.headings.find((h) => h.line > title.line)?.line ?? total + 1) - 1 : 0;
+  const intro = title && end - title.line > 4 && end - title.line <= 100 ? { line: title.line, end } : undefined;
+  const excerpts = (expand: boolean) => {
+    const blocks: string[] = [];
+    let used = 0;
+    let shown = 0;
+    let lastLine = -2;
+    for (const i of hits) {
+      if (shown >= FIND_HITS) break;
+      const from = Math.max(0, i - 3);
+      const to = expand && intro?.line === i + 1 ? intro.end - 1 : Math.min(total - 1, i + 4);
+      const heading = under(o.headings, i + 1);
+      const rows: string[] = [];
+      for (let j = Math.max(from, lastLine + 1); j <= to; j++) {
+        const raw = lines[j] ?? "";
+        const at = matches[j] ?? -1;
+        const shownLine = at >= 0 ? around(raw, folded[j] ?? "", at) : cutText(raw, 200);
+        if (shownLine.trim()) rows.push(`${j + 1}: ${shownLine}`);
+      }
+      if (!rows.length) {
+        shown++;
+        continue;
+      }
+      const block = `${heading && heading.line !== i + 1 ? `[under ${heading.line}: ${cutText(heading.title, 80)}]\n` : ""}${rows.join("\n")}`;
+      if (used + block.length + 2 > room && shown > 0) break;
+      blocks.push(block);
+      used += block.length + 2;
+      lastLine = to;
       shown++;
-      continue;
     }
-    const block = `${heading && heading.line !== i + 1 ? `[under ${heading.line}: ${cutText(heading.title, 80)}]\n` : ""}${rows.join("\n")}`;
-    if (used + block.length + 2 > Math.min(FIND_CHARS, o.budget - 300) && shown > 0) break;
-    blocks.push(block);
-    used += block.length + 2;
-    lastLine = to;
-    shown++;
-  }
+    return { blocks, shown, used };
+  };
+  const draft = excerpts(!!intro);
+  const { blocks, shown } = intro && (draft.shown < hits.length || draft.used > room) ? excerpts(false) : draft;
   const more = hits.length - shown;
   return {
     found: true,
