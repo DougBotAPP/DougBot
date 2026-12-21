@@ -282,15 +282,20 @@ function findLines(index: SearchIndex, phrase: string) {
     else wrappedCount++;
     if (hits.size < FIND_HITS + FIND_REFERENCES) hits.set(line, offset);
   };
-  for (let at = phrase ? locate(phrase) : -1; at >= 0; ) {
-    let line = 0,
-      end = starts.length;
+  // Both scans move forward by whole lines. A rare word near the end of a long
+  // page need not visit every preceding line, even when the phrase didn't match.
+  const lineAt = (at: number, line: number) => {
+    let end = starts.length;
     while (line + 1 < end) {
       const mid = (line + end) >>> 1;
       if ((starts[mid] ?? Infinity) <= at) line = mid;
       else end = mid;
     }
-    const next = starts[end] ?? endOfText;
+    return line;
+  };
+  for (let at = phrase ? locate(phrase) : -1, line = 0; at >= 0; line++) {
+    line = lineAt(at, line);
+    const next = starts[line + 1] ?? endOfText;
     // A quotation may wrap within the excerpt. A blank line produces two spaces in the
     // index, which a folded phrase (one space) cannot cross.
     const stop = at + phrase.length;
@@ -304,10 +309,9 @@ function findLines(index: SearchIndex, phrase: string) {
     if (words.length >= 2) {
       // Only a line containing the longest word could match all the words.
       const longest = words.reduce((a, b) => (a.length >= b.length ? a : b));
-      let at = locate(longest);
-      for (let i = 0; at >= 0 && i < starts.length; i++) {
+      for (let at = locate(longest), i = 0; at >= 0; i++) {
+        i = lineAt(at, i);
         const next = starts[i + 1] ?? endOfText;
-        if (at >= next) continue;
         const from = starts[i] ?? 0;
         const line =
           typeof normalized === "string"

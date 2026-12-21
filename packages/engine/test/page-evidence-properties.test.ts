@@ -926,3 +926,29 @@ test("a correction can point back to a measured passage only in the remaining do
     }
   }
 });
+
+// 930e9be913: binary lookup must land on the same row as a full scan, including after blank rows.
+test("every rare word pair in reverse order finds the same lines as a linear scan", () => {
+  const page = {};
+  const phrases = lines.map((row) =>
+    row.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim().replace(/\s+/g, " "),
+  );
+  const continuous = phrases.join(" ");
+  let checked = 0;
+  for (const [i, row] of phrases.entries()) {
+    if (i % 23 !== 0 || !row) continue;
+    const words = row.match(/[a-z]{6,}/g);
+    const a = words?.at(-1);
+    const b = words?.[0];
+    if (!a || !b || a === b) continue;
+    const find = `${a} ${b}`;
+    if (continuous.includes(find)) continue;
+    const expected = phrases.flatMap((s, j) => (s.includes(a) && s.includes(b) ? [j + 1] : []));
+    if (expected.length > 3) continue;
+    const got = pagePart({ url: url.href, text: guide, headings: [], pick: { find }, budget: 20000 }, page);
+    expect(got.text.split("\n")[1]?.split(" ")[0]).toBe(String(expected.length));
+    for (const n of expected) expect(got.text).toContain(`\n${n}: `);
+    checked++;
+  }
+  expect(checked).toBeGreaterThan(10);
+});
