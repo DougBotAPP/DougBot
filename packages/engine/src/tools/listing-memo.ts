@@ -1,4 +1,5 @@
 import { AsyncLocalStorage } from "node:async_hooks";
+import { and, type Executor, eq, schema } from "@dougbot/db";
 
 /**
  * One listing of an agent's tools asks every tool source at once (`createToolGateway`'s `allTools`), and many of them
@@ -42,4 +43,17 @@ export function onceInListing<T>(key: string, load: () => Promise<T>): Promise<T
   const read = Promise.resolve(load());
   memo.reads.set(key, read);
   return read;
+}
+
+/** Panel tools and background work need the same message. A call outside the listing reads it again. */
+export function listingMessage(db: Executor, orgId: string, id: string) {
+  return onceInListing(`message:${orgId}:${id}`, async () => {
+    const m = schema.messages;
+    const [row] = await db
+      .select({ threadId: m.threadId, meta: m.meta })
+      .from(m)
+      .where(and(eq(m.orgId, orgId), eq(m.id, id)))
+      .limit(1);
+    return row;
+  });
 }

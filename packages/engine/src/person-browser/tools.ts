@@ -23,6 +23,7 @@ import {
 } from "../screen";
 import { createReadDeliveries, readAsDelta } from "../screen/read-delivery";
 import type { JsonSchema } from "../tools/json-schema";
+import { listingMessage } from "../tools/listing-memo";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { contactForPlan, type VaultDeps } from "../vault";
 import type { Navigator } from "../web-task";
@@ -708,13 +709,11 @@ export function devtoolsText(d: TabDevtools, errorsOnly: boolean): string {
  * act in each other's. A message from elsewhere (the app, a phone) takes the panel focused last.
  */
 async function runTabLink(ctx: ToolContext, person: string): Promise<TabLink | null> {
-  const [trigger] = await ctx.db
-    .select({ meta: schema.messages.meta })
-    .from(schema.messages)
-    .where(and(eq(schema.messages.orgId, ctx.orgId), eq(schema.messages.id, ctx.triggerMessageId)))
-    .limit(1)
-    .catch(() => []);
-  const tabLink = (trigger?.meta as Record<string, unknown> | null | undefined)?.tabLink;
+  const trigger = await listingMessage(ctx.db, ctx.orgId, ctx.triggerMessageId).catch(() => null);
+  // Failure to identify the originating tab must never redirect a panel request to the focused tab.
+  if (!trigger) return null;
+  const tabLink = trigger.meta.tabLink;
+  if (tabLink !== undefined && (typeof tabLink !== "string" || !tabLink.trim())) return null;
   return tabLinkOf(ctx.db, ctx.orgId, person, Date.now(), typeof tabLink === "string" ? tabLink : undefined);
 }
 
@@ -723,20 +722,9 @@ async function runTabLink(ctx: ToolContext, person: string): Promise<TabLink | n
  * thread's root, `meta.tabLink` on the trigger), and that session wasn't opened by an agent.
  */
 async function mayOpenSessions(ctx: ToolContext): Promise<boolean> {
-  const rows = await ctx.db
-    .select({ id: schema.messages.id, meta: schema.messages.meta, threadId: schema.messages.threadId })
-    .from(schema.messages)
-    .where(and(eq(schema.messages.orgId, ctx.orgId), eq(schema.messages.id, ctx.triggerMessageId)))
-    .limit(1);
-  const trigger = rows[0];
-  const meta = trigger?.meta as Record<string, unknown> | null | undefined;
-  if (!trigger || meta?.fromBrowser !== true || typeof meta.tabLink !== "string") return false;
-  const rootId = trigger.threadId ?? trigger.id;
-  const [root] = await ctx.db
-    .select({ meta: schema.messages.meta })
-    .from(schema.messages)
-    .where(and(eq(schema.messages.orgId, ctx.orgId), eq(schema.messages.id, rootId)))
-    .limit(1);
-  const rootMeta = root?.meta as Record<string, unknown> | null | undefined;
-  return rootMeta?.panelSession === true && !rootMeta.openedBy;
+  const trigger = await listingMessage(ctx.db, ctx.orgId, ctx.triggerMessageId);
+  if (trigger?.meta.fromBrowser !== true || typeof trigger.meta.tabLink !== "string" || !trigger.meta.tabLink.trim())
+    return false;
+  const root = trigger.threadId ? await listingMessage(ctx.db, ctx.orgId, trigger.threadId) : trigger;
+  return root?.meta.panelSession === true && !root.meta.openedBy;
 }
