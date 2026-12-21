@@ -13,18 +13,23 @@ const stdin = argv.includes("--stdin")
       process.stdin.on("end", () => resolve(data));
     })
   : "";
-if (process.env.FAKE_AD_LOG) {
-  appendFileSync(
-    process.env.FAKE_AD_LOG,
-    `${JSON.stringify({ args: argv, stdin, home: process.env.AGENT_DESKTOP_HOME ?? null })}\n`,
-  );
-}
 const state =
   process.env.FAKE_AD_STATE && existsSync(process.env.FAKE_AD_STATE)
     ? JSON.parse(readFileSync(process.env.FAKE_AD_STATE, "utf8"))
     : {};
+if (process.env.FAKE_AD_LOG) {
+  appendFileSync(
+    process.env.FAKE_AD_LOG,
+    `${JSON.stringify({ args: argv, stdin, home: process.env.AGENT_DESKTOP_HOME ?? null, pid: process.pid })}\n`,
+  );
+}
+if (state.delay) await new Promise((resolve) => setTimeout(resolve, state.delay));
 const command = argv[0];
 const print = (v) => process.stdout.write(`${JSON.stringify({ version: "2.6", command, ...v })}\n`);
+if (state.reply) {
+  print(state.reply);
+  process.exit(state.exit ?? 0);
+}
 const failure = state.fail?.[command];
 if (failure) {
   print({

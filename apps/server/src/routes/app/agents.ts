@@ -91,6 +91,7 @@ import {
   pauseDuplicateRoutines,
   pickerEndpoint,
   pickerModels,
+  pointerVoiceAvailable,
   proposeChannelMove,
   publishAgentsChanged,
   publishMachineAgentsChanged,
@@ -880,7 +881,7 @@ export function agentRoutes(deps: AppDeps) {
       security,
       summary: "Agents of the organization",
       request: { params: OrgParams },
-      responses: { 200: json(z.object({ agents: z.array(Agent) })), ...errors },
+      responses: { 200: json(z.object({ agents: z.array(Agent), pointerControl: z.boolean() })), ...errors },
     }),
     async (c) => {
       const { orgId } = c.req.valid("param");
@@ -901,6 +902,7 @@ export function agentRoutes(deps: AppDeps) {
       };
       return c.json(
         {
+          pointerControl: deps.extras?.liveVoice ? await pointerVoiceAvailable(deps.extras.liveVoice, orgId) : false,
           agents: list.map((a) => ({
             ...toAgent(a, actor, seesCost, percent(a.id), brains.get(a.id), viewer, origins.get(a.id) ?? null),
             previousHandles: old.get(a.id) ?? [],

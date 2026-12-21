@@ -469,6 +469,7 @@ describe("OpenRouter adapter (Chat Completions, scripted transport)", () => {
       const { fetcher } = scripted({ body: sse([delta({ content: "abcdefgh" }, finish)]) });
       const r = await call({}, fetcher).result;
       expect(r.stopReason).toBe(stop);
+      expect(r.usageEstimated).toBe(true);
       expect(r.costNanoUsd).toBeUndefined();
       expect(r.usage).toEqual({ inputTokens: 1, outputTokens: 2, cacheReadTokens: 0, cacheWriteTokens: 0 });
     }

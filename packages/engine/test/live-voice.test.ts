@@ -609,6 +609,8 @@ describe("a call with one agent (single-agent voice call)", () => {
     });
     expect(session.maxSeconds).toBe(3600);
     expect(fake.sessions[0]?.instructions).toContain("Delegate to the backend when");
+    expect(fake.sessions[0]?.instructions).toContain("pass the app and exact button name unchanged");
+    expect(fake.sessions[0]?.instructions).toContain("Never turn a question or pointing request into a click");
     expect(fake.sessions[0]?.instructions).toContain("Answer at once, yourself, without delegating");
     expect(fake.sessions[0]?.instructions).toContain("When this call started it was");
 

@@ -70,6 +70,10 @@ async function ownerOnlyUse(ctx: RunRef): Promise<{ person: string | null; joine
 async function othersSpoke(db: Database, orgId: string, personId: string, runId: string) {
   const runIds = (await runChain(db, orgId, runId))?.runIds ?? [runId];
   if (await steeredByOthers(db, orgId, personId, runIds)) return true;
+  return answeredByOthers(db, orgId, personId, runIds);
+}
+
+export async function answeredByOthers(db: Database, orgId: string, personId: string, runIds: string[]) {
   const [answered] = await db
     .select({ id: schema.agentQuestions.id })
     .from(schema.agentQuestions)

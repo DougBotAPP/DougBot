@@ -763,6 +763,32 @@ export interface MessageCards {
   approvals: ApprovalView[];
 }
 
+/** Approval cards alone for live control. Never load files or interactive blocks on this path. */
+export function messageApprovals(
+  db: Database,
+  userId: string,
+  orgId: string,
+  messages: { meta?: Record<string, unknown> | null }[],
+): Promise<ApprovalView[]> {
+  const approvalIds: string[] = [];
+  // The newest first: past a page's bounds, the messages a conversation opens on keep theirs.
+  for (let i = messages.length - 1; i >= 0; i--) {
+    const m = messages[i];
+    if (!m) continue;
+    const approvalId = m.meta?.approvalId;
+    if (typeof approvalId === "string" && UUID.test(approvalId) && !approvalIds.includes(approvalId))
+      approvalIds.push(approvalId);
+    if (approvalIds.length === MAX_PAGE_APPROVALS) break;
+  }
+  return approvalIds.length > 0
+    ? listApprovals(db, userId, orgId, { ids: approvalIds }).catch((err) => {
+        // Not for this person: each card asks for its own and says so.
+        if (err instanceof NotFoundError || err instanceof ForbiddenError) return [];
+        throw err;
+      })
+    : Promise.resolve([]);
+}
+
 /**
  * What a page of messages needs to draw its cards whole on the first paint (`include=cards`, one round trip): each
  * live block, vote and question card the messages carry (`meta.artifacts`), at the version they show, with the
@@ -780,14 +806,10 @@ export async function messageCards(
   options: { waitMs?: number } = {},
 ): Promise<MessageCards> {
   const shown = new Map<string, { id: string; version?: number }>();
-  const approvalIds: string[] = [];
-  // The newest first: past a page's bounds, the messages a conversation opens on keep theirs.
+  const approvalsRead = messageApprovals(deps.db, userId, orgId, messages);
   for (let i = messages.length - 1; i >= 0; i--) {
     const m = messages[i];
     if (!m) continue;
-    const approvalId = m.meta?.approvalId;
-    if (typeof approvalId === "string" && UUID.test(approvalId) && !approvalIds.includes(approvalId))
-      approvalIds.push(approvalId);
     const refs = m.meta?.artifacts;
     if (!Array.isArray(refs)) continue;
     for (const r of refs as { id?: unknown; version?: unknown; deleted?: unknown }[]) {
@@ -797,14 +819,6 @@ export async function messageCards(
     }
   }
   const out: MessageCards = { artifacts: [], polls: [], choices: [], blocks: [], approvals: [] };
-  const approvalsRead =
-    approvalIds.length > 0
-      ? listApprovals(deps.db, userId, orgId, { ids: approvalIds.slice(0, MAX_PAGE_APPROVALS) }).catch((err) => {
-          // Not for this person: each card asks for its own and says so.
-          if (err instanceof NotFoundError || err instanceof ForbiddenError) return [];
-          throw err;
-        })
-      : Promise.resolve([]);
   if (shown.size === 0) {
     out.approvals = await approvalsRead;
     return out;

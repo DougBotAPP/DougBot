@@ -51,7 +51,7 @@ export interface ToolGroupChoice {
    * when a short lookup names an app whose entire group is already loaded. A direct reading of supplied
    * pages with the built-in reader already in hand is "web_lookup".
    */
-  source: "judge" | "timeout" | "error" | "none" | "small_talk" | "chat_only" | "named_app" | "web_lookup";
+  source: "desktop" | "judge" | "timeout" | "error" | "none" | "small_talk" | "chat_only" | "named_app" | "web_lookup";
   /** Groups loaded without asking (`keptToolGroups`). */
   kept: string[];
 }

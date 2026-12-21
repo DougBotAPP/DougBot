@@ -17,6 +17,7 @@ import {
   setTool,
   widens,
 } from "../../runner/access";
+import { ComputerUseStops } from "../../runner/computer-use";
 import { RUNNER_CONTAINED_ENV } from "../../runner/contained";
 import { type HandlerContext, handleRequest, type RequestScope } from "../../runner/handlers";
 import { resolveInRoots } from "../../runner/paths";
@@ -65,6 +66,65 @@ function setup(tools: Partial<RunnerAccess["tools"]> = {}) {
 }
 
 const read = (p: string, agent = AGENT): MachineRequest => ({ op: "read", path: p, maxBytes: 1000, agent });
+
+test("pause, cancel and per-agent stop win over in-flight grants, even after an immediate resume", async () => {
+  const requests: MachineRequest[] = [
+    { op: "apps.run", agent: AGENT, command: "list-apps", args: [] },
+    { op: "desktop.look", agent: AGENT },
+    { op: "desktop.apps", agent: AGENT },
+    { op: "desktop.capture", agent: AGENT },
+  ];
+  for (const request of requests) {
+    const { ctx, pause } = setup({ desktop: true });
+    let revision = 0;
+    const stops = new ComputerUseStops();
+    ctx.computerUse = stops;
+    ctx.personalControlRevision = () => revision;
+    const controller = new AbortController();
+    const start = () => errorCode(() => handleRequest(ctx, request, { ...scope(), signal: controller.signal }));
+    const pending = start();
+    pause(true);
+    expect(await pending).toBe("paused");
+    pause(false);
+    const interrupted = start();
+    revision++;
+    expect(await interrupted).toBe("paused");
+    const stopped = start();
+    stops.stop(AGENT.id);
+    expect(await stopped).toBe("not_allowed");
+    ctx.computerUse = undefined;
+    const aborted = start();
+    controller.abort();
+    expect(await aborted).toBe("internal");
+  }
+});
+
+test("apps.run skips unused folder grants and workspace resolution while enforcing opt-in", async () => {
+  const { ctx } = setup();
+  let accessCalls = 0;
+  ctx.access = () => {
+    accessCalls++;
+    return {
+      folders: [{ path: "/nonexistent/grant", agents: [AGENT.id] }],
+      tools: { claude: false, codex: false, commands: true },
+    };
+  };
+  ctx.workspaceReal = path.join(ctx.workspaceReal, "missing-workspace-parent", "ws");
+  ctx.personalAppsAllowed = () => true;
+  let ran = false;
+  ctx.apps = {
+    run: async () => {
+      ran = true;
+      return { ok: true, data: { apps: [] } };
+    },
+  } as unknown as HandlerContext["apps"];
+  expect(await handleRequest(ctx, { op: "apps.run", agent: AGENT, command: "list-apps", args: [] }, scope())).toEqual({
+    ok: true,
+    data: { apps: [] },
+  });
+  expect(ran).toBe(true);
+  expect(accessCalls).toBe(0);
+});
 
 test("access: relative paths stay in the agent's folder; absolute ones only inside its allowed folders", async () => {
   const { ctx, granted, outside } = setup();
