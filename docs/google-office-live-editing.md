@@ -41,7 +41,7 @@ have editing access to it, across tabs and connections, and includes images and 
 For Sheets the rule is also scoped to the connection and the connected Google account. Workspace approval requirements
 and an agent's "always ask" setting still apply. It is switched off with **Voltar a pedir aprovação**.
 
-![Approval card preview: before and after of one passage, with fictional data](images/google-office-preview.png)
+![DougBot with a Google Doc open beside the conversation: the agent's replies on the left, the document with Alterar trecho, Alterações and Aprovar sempre neste arquivo on the right](images/google-office-preview.jpg)
 
 ## What leaves the Google Docs connector
 
