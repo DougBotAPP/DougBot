@@ -429,9 +429,13 @@ export function presentTools(
   }
   if (loaded) {
     const keep = new Set(loaded);
-    const answering = keep.has(ANSWER_TOOLS);
+    const pages = keep.has(PAGE_TOOLS);
+    const answering = pages || keep.has(ANSWER_TOOLS);
     const now = new Set(
-      tools.filter((t) => (isCore(t) && !(answering && canDeferForAnswer(t))) || keep.has(toolGroupKey(t))),
+      tools.filter(
+        (t) =>
+          keep.has(toolGroupKey(t)) || (isCore(t) && !(answering && canDeferForAnswer(t)) && !(pages && portalTool(t))),
+      ),
     );
     const later = tools.filter((t) => !now.has(t));
     // The core tool definitions form the provider's cached prefix across questions and actions.
@@ -730,6 +734,7 @@ export const isCore = (tool: Pick<ToolDefinition, "name" | "scope" | "connection
 export const isStableTool = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId">) =>
   isCore(tool) &&
   !canDeferForAnswer(tool) &&
+  !portalTool(tool) &&
   tool.name !== ON_DEMAND_FIND &&
   tool.name !== ON_DEMAND_USE &&
   tool.name !== PASS_TOOL &&
@@ -738,8 +743,27 @@ export const isStableTool = (tool: Pick<ToolDefinition, "name" | "scope" | "conn
 
 /** Persist this choice with the loaded groups, so search, execution and a resumed turn agree on the list. */
 export const ANSWER_TOOLS = ":answer";
+/** Only explicit public page reads can put the project board and client approvals behind discovery. */
+export const PAGE_TOOLS = ":pages";
+const PORTAL_TOOLS = new Set([
+  "portal_board",
+  "portal_work",
+  "portal_card",
+  "portal_plan",
+  "portal_clients",
+  "portal_client_file",
+  "portal_archive",
+  "send_for_approval",
+  "send_new_version",
+  "edit_portal_post",
+  "delete_portal_post",
+]);
+const portalTool = (t: Pick<ToolDefinition, "name" | "scope" | "connectionId">) =>
+  !t.connectionId && !t.scope && PORTAL_TOOLS.has(t.name);
+
 /** How a group is named for the model and the judge ("Browser", "GitHub", a connector's label). */
 const GROUP_LABELS: Record<string, string> = {
+  [PAGE_TOOLS]: "Approval portal and project management",
   [ANSWER_TOOLS]: "Conversation, team, memory, skills, media and review",
   [RARE_GROUP]:
     "More of the conversation (reading a channel or message by link, stickers, your status, reply style, threads, adding agents to channels, the agents' directory, stopping or releasing delegated work, your usage, instruction changes, your own settings, commit credit, approvals in words, third-party approvals, purchases, app connections, run goals, product help, feedback on this app)",
@@ -781,7 +805,7 @@ export function deferrableGroups(tools: ToolDefinition[], includeDeferredCore = 
   for (const t of tools) {
     const core = isCore(t);
     if (core && !includeDeferredCore) continue;
-    const key = core ? ANSWER_TOOLS : toolGroupKey(t);
+    const key = !core ? toolGroupKey(t) : portalTool(t) ? PAGE_TOOLS : ANSWER_TOOLS;
     const group = groups.get(key) ?? {
       key,
       label:
@@ -808,8 +832,6 @@ export const EVERY_TOOL = "*";
 
 // Only known built-ins. A new source or an app tool stays in hand by default.
 const DEFER_FOR_ANSWER = new Set([
-  "apps_catalog",
-  "archive_review",
   "ask_agent",
   "ask_choices",
   "ask_user",
@@ -817,23 +839,12 @@ const DEFER_FOR_ANSWER = new Set([
   "create_skill",
   "decide_approvals",
   "expand",
-  "find_reviews",
   "follow_up",
-  "forget",
-  "get_summary",
-  "ignore_usage_limit",
-  "meeting_search_history",
-  "people_search",
-  "place_search",
   "post_message",
   "post_update",
-  "present_video_templates",
-  "product_help",
   "purchase_check",
   "react",
-  "read_review",
   "read_wiki_page",
-  "release_waiting_agent",
   "remember",
   "request_approval",
   "request_connection",
@@ -841,16 +852,11 @@ const DEFER_FOR_ANSWER = new Set([
   "save_how_to",
   "say_now",
   "search_wiki",
-  "send_design_for_review",
   "send_dm",
-  "send_for_review",
   "send_gif",
   "set_goal",
-  "set_review_brief",
-  "set_review_timeline",
   "show_block",
   "start_poll",
-  "suggest_file",
   "tell_agent",
   "update_memory",
   "update_skill",

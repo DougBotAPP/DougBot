@@ -1,0 +1,152 @@
+import { afterEach, expect, test } from "bun:test";
+import { eq, schema } from "@dougbot/db";
+import { systemText } from "@dougbot/providers";
+import {
+  ANSWER_TOOLS,
+  createEmbeddedApprovalPortal,
+  createJobHandlers,
+  createPortalToolSource,
+  createWebToolSource,
+  describeCapabilities,
+  directoryRole,
+  drainOutbox,
+  EVERY_TOOL,
+  isStableTool,
+  PAGE_TOOLS,
+  postPersonMessage,
+  presentTools,
+  resolveCall,
+  resolveDirectoryTool,
+  type ToolContext,
+  type ToolSource,
+  withoutDirectories,
+} from "../src";
+import { type Fixture, SECRET, setup } from "./fixtures";
+import { everywhere } from "./portals";
+
+let f: Fixture;
+afterEach(async () => {
+  await f?.close();
+});
+
+const web = createWebToolSource();
+const portal: ToolSource = {
+  name: "approval-portal",
+  tools(ctx) {
+    const clients = { publicUrl: "https://workspace.example", secret: SECRET };
+    const own = createEmbeddedApprovalPortal({ ...clients, db: f.db, orgId: f.org.id, blobs: f.platformBlobs });
+    return createPortalToolSource({ portal: everywhere(own), artifacts: f.artifactDeps, clients }).tools(ctx);
+  },
+};
+
+test("0e01fefed7: every subset of portal tools stays reachable without entering the stable page prefix", async () => {
+  f = await setup();
+  const ctx = {
+    db: f.db,
+    orgId: f.org.id,
+    agentId: f.agent.id,
+    channelId: f.general.id,
+    runId: crypto.randomUUID(),
+  } as ToolContext;
+  const pages = (await web.tools(ctx)).filter(isStableTool);
+  expect(pages.map((t) => t.name)).toContain("web_fetch");
+  const all = await portal.tools(ctx);
+  expect(all).toHaveLength(11);
+  for (const t of all) {
+    expect(isStableTool(t)).toBe(false);
+    for (const same of [
+      { ...t, connectionId: "other" },
+      { ...t, scope: "context:read" },
+    ])
+      expect(presentTools([same], undefined, [PAGE_TOOLS])).toEqual([same]);
+  }
+  for (let mask = 0; mask < 2 ** all.length; mask++) {
+    const selected = all.filter((_, i) => mask & (1 << i));
+    const granted = [...pages, ...selected];
+    const shown = presentTools(granted, undefined, JSON.parse(JSON.stringify([PAGE_TOOLS])));
+    expect(shown.slice(0, pages.length)).toEqual(pages);
+    expect(shown.slice(pages.length).map((t) => t.name)).toEqual(mask ? ["find_tools", "use_tool"] : []);
+    expect(withoutDirectories(shown)).toEqual(granted);
+    const role = directoryRole(shown.at(-1));
+    for (const t of all) expect(role && resolveDirectoryTool(role, t.name)).toBe(selected.includes(t) ? t : undefined);
+    for (const loaded of [[], [ANSWER_TOOLS], [PAGE_TOOLS, ""]])
+      expect(presentTools(granted, undefined, loaded)).toEqual(granted);
+  }
+});
+
+test("2aaf2d1dce, 65b91820b5: exact names outrank loaded alternatives and carry the required input and approval", async () => {
+  f = await setup();
+  const ctx = {
+    db: f.db,
+    orgId: f.org.id,
+    agentId: f.agent.id,
+    channelId: f.general.id,
+    runId: crypto.randomUUID(),
+  } as ToolContext;
+  const all = await portal.tools(ctx);
+  const tools = [...(await web.tools(ctx)), ...all];
+  const names = new Map(tools.map((t) => [t.name, t]));
+  for (const groups of [[PAGE_TOOLS], [EVERY_TOOL]]) {
+    const shown = presentTools(tools, undefined, groups);
+    const find = shown.find((t) => t.name === "find_tools");
+    if (!find) throw Error("missing discovery");
+    if (!groups.includes(EVERY_TOOL))
+      expect(describeCapabilities(shown, [], false, { answering: true })).toContain("Approval portal");
+    for (const t of all) {
+      const { content } = await find.execute({ query: t.name, limit: 2 }, ctx);
+      expect(content.match(/^- ([\w-]+)/m)?.[1]).toBe(t.name);
+      const required = t.inputSchema.required;
+      expect(content).toContain(required ? `input: {"required":${JSON.stringify(required)}` : "input: {");
+      if (t.sensitive && !groups.includes(EVERY_TOOL)) expect(content).toContain("asks a person's approval");
+      for (const prefix of ["", "default_api:", "mcp__agentes__"]) {
+        const resolved = resolveCall(shown, names, {
+          name: `${prefix}use_tool`,
+          input: { tool: t.name, arguments: {} },
+        });
+        expect("call" in resolved && resolved.call.name).toBe(t.name);
+      }
+    }
+  }
+});
+
+test("an explicit page read with or without a judge gets one focused instruction and keeps the full safety policy", async () => {
+  f = await setup({
+    toolsOnDemand: true,
+    toolSources: [web, portal],
+    contextTools: true,
+    chatTools: true,
+    askUser: true,
+    askAgent: true,
+    workTools: true,
+    mediaTools: true,
+    react: true,
+    artifactTools: true,
+    blockTools: true,
+    followUps: true,
+    sayNow: true,
+    permissionTools: true,
+    reply: () => ({ chunks: ["Sem informação."] }),
+  });
+  const body = "@dev Read https://www.postgresql.org/docs/current/limits.html. What is the limit in bytes? Quote it.";
+  for (const judge of [true, false]) {
+    const context = { ...f.context };
+    if (!judge) delete context.judge;
+    const handlers = createJobHandlers({ ...f.jobDeps, context });
+    for (const suffix of ["", " Consulte o portal do cliente.", " Crie uma tarefa."]) {
+      const msg = await postPersonMessage(f, f.owner.id, f.org.id, f.general.id, { body: body + suffix });
+      await drainOutbox(f.db, handlers);
+      const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, msg.id));
+      const tags = (run?.transcript as { toolGroups?: string[] })?.toolGroups ?? [];
+      const req = f.provider.calls.at(-1)?.request;
+      const names = req?.tools?.map((t) => t.name) ?? [];
+      const system = systemText(req?.system ?? "");
+      expect(names).toContain("web_fetch");
+      expect(names.includes("portal_board")).toBe(Boolean(suffix));
+      expect(tags.includes(PAGE_TOOLS)).toBe(!suffix);
+      expect(system.includes("independent reads together")).toBe(!suffix);
+      expect(system.includes("exact wording")).toBe(!suffix);
+      expect(system).toContain("# Security & data");
+      expect(system).toContain("# Approvals");
+    }
+  }
+});

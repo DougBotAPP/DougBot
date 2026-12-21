@@ -110,13 +110,20 @@ export function directPageLookup(message: string, tools: readonly ToolDefinition
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .replace(/\s+/g, " ")
-    .replace(/\b(?:nao |do not |don't )(\w+)\b/g, (whole, verb) => (asksForWork(verb) ? "" : whole));
+    .replaceAll("’", "'");
+  if (
+    /\b(?:nao|sem|do not|don't|without|never) (?:use|usar|ler|leia|consultar|consulte|abrir|abra|acessar|acesse|fetch|read|reading|using|access|open|web_fetch)\b/.test(
+      words,
+    )
+  )
+    return false;
+  const request = words.replace(/\b(?:nao |do not |don't )(\w+)\b/g, (whole, verb) => (asksForWork(verb) ? "" : whole));
   return (
     /[?？](?:$|\s)/.test(words) &&
-    !/[@`$]|\b(?:chat|conversa|wiki|issues?|tarefas?|email|mail|calendario|calendar|agenda|drive|local|arquivo|file|repositorio|repository|monitor|monitore|avise|notify|login|sign in)\b/.test(
+    !/[@`$]|\b(?:chat|conversa|wiki|issues?|tarefas?|portal|gestao|cards?|quadros? (?:de projetos|do cliente|de tarefas)|boards?|cronograma|email|mail|calendario|calendar|agenda|drive|local|arquivo|file|repositorio|repository|monitor|monitore|avise|notify|login|sign in)\b/.test(
       words,
     ) &&
-    !asksForWork(words)
+    !asksForWork(request)
   );
 }
 

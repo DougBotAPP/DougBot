@@ -628,6 +628,7 @@ test("a direct reading leaves mixed tasks, missing readers and connector homonym
     for (const read of ["Leia", "Consulte", "Read", "Check", "Use web_fetch to read", "Use o web_fetch para ler"]) {
       const body = `@dev ${read} ${address}. What changed?`;
       expect(directPageLookup(body, web)).toBe(true);
+      expect(directPageLookup(`${body} Qual a taxa de quadros por segundo dos clientes?`, web)).toBe(true);
       for (const catalog of unavailable) expect(directPageLookup(body, catalog)).toBe(false);
       for (const extra of [
         " Create an issue.",
@@ -640,6 +641,14 @@ test("a direct reading leaves mixed tasks, missing readers and connector homonym
         " Abra uma tarefa.",
         " Também consulte a wiki.",
         " Use o arquivo local.",
+        " Consulte a Gestão.",
+        " Check the client portal.",
+        " E os cards do cronograma?",
+        " Não use web_fetch.",
+        " Não acesse o endereço.",
+        " Don’t open the site.",
+        " Without reading the site.",
+        " Don't fetch the page.",
       ])
         expect(directPageLookup(body + extra, web)).toBe(false);
       expect(directPageLookup(body.replace(address, ""), web)).toBe(false);
