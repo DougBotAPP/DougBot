@@ -16,12 +16,57 @@ import {
   sessionMessages,
   startSession,
 } from "../src";
+import { currentSessionTitle, renameSession } from "../src/conversation-sessions";
 import { runReadOutsideById } from "../src/outside";
 import { addMember, type Fixture, setup } from "./fixtures";
 
 /** "Nova sessão" (docs/adr/doug-0056-conversation-sessions.md): a boundary the agent's context respects. */
 
 let f = undefined as unknown as Fixture;
+test("an empty visit cannot take the tab name from a later continuation or merge two branches", async () => {
+  f = await setup();
+  const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+  const args = [f.db, f.owner.id, f.org.id, dm.id] as const;
+  async function write(body: string) {
+    const message = await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, dm.id, { body });
+    await f.db
+      .update(schema.agentRuns)
+      .set({ status: "done" })
+      .where(eq(schema.agentRuns.triggerMessageId, message.id));
+    await Bun.sleep(16);
+  }
+  async function visit(id: string) {
+    const opened = await reopenSession(...args, id);
+    await Bun.sleep(16);
+    return opened!.id!;
+  }
+  await write("First");
+  const a = (await startSession(...args))!.id!;
+  await Bun.sleep(16);
+  await write("A");
+  const b = (await startSession(...args))!.id!;
+  await Bun.sleep(16);
+  await write("B");
+  const empty = await visit(a);
+  await visit(b);
+  const left = await visit(a);
+  await renameSession(...args, left, "Left");
+  expect(await currentSessionTitle(f.db, f.org.id, dm.id)).toBe("Left");
+  await write("L");
+  await visit(b);
+  const right = await visit(a);
+  await write("R");
+  await renameSession(...args, right, "Right");
+  const sessions = await listSessions(...args);
+  expect(sessions.find((s) => s.id === left)?.name).toBe("Left");
+  expect(sessions.find((s) => s.id === right)?.name).toBe("Right");
+  expect((await listSessions(...args, { only: { id: a } }))[0]?.name).toBe("Left");
+  const history = async (id: string) => (await sessionMessages(...args, id)).map((m) => m.body);
+  expect(await history(left)).toEqual(["A", "L"]);
+  expect(await history(right)).toEqual(["A", "R"]);
+  expect(await history(empty)).toEqual(["A"]);
+  expect(await history(b)).toEqual(["B"]);
+}, 60000);
 afterEach(async () => {
   const open = f;
   f = undefined as unknown as Fixture;

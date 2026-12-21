@@ -183,6 +183,83 @@ function tabResolver(rows: readonly Row[]) {
   };
 }
 
+// Canonicalize after removing only empty, closed continuations. Original rows remain
+// authoritative for run ownership, context, summaries, spans and direct history reads.
+function visibleTabs(rows: readonly Row[], hidden: Set<string>) {
+  const parents = new Map<string, string | null>();
+  const visible: Row[] = [];
+  for (const row of rows) {
+    const parent = row.continuesId;
+    const continuesId = parent && parents.has(parent) ? parents.get(parent)! : parent;
+    if (hidden.has(row.id)) parents.set(row.id, continuesId);
+    else visible.push(continuesId === parent ? row : { ...row, continuesId });
+  }
+  const key = tabResolver(visible);
+  const roots = new Map(visible.map((row) => [row.id, key(row)] as const));
+  for (const [id, parent] of parents) roots.set(id, parent ? (roots.get(parent) ?? parent) : FIRST_TAB);
+  return roots;
+}
+function collapsible(row: Row, next: Row | undefined, done: Set<string>) {
+  return (
+    !!next &&
+    (row.spans.length > 0 || !!row.continuesId) &&
+    !done.has(next.id) &&
+    lateRunsOf(row.heldRunIds, next.heldRunIds).length === 0
+  );
+}
+// For a rename or single named session, check ownership in batches. No message
+// text or per-session history fetch is needed to find the same visible roots.
+async function nameRoots(db: Executor, orgId: string, channelId: string, rows: Row[], done?: Set<string>) {
+  if (!done)
+    done = new Set(
+      (
+        await db
+          .select({ id: sessionSummaries.closedBy })
+          .from(sessionSummaries)
+          .where(
+            and(
+              eq(sessionSummaries.orgId, orgId),
+              eq(sessionSummaries.channelId, channelId),
+              eq(sessionSummaries.status, "done"),
+            ),
+          )
+      ).map((s) => s.id),
+    );
+  const empty = new Set<string>();
+  const candidates = rows.flatMap((row, i) => {
+    const next = rows[i + 1];
+    if (!next || !collapsible(row, next, done!)) return [];
+    const owns = ownedSql(row.startedAt, next.startedAt, row.heldRunIds, []);
+    const q = db
+      .select({ id: messages.id })
+      .from(messages)
+      .where(
+        and(
+          eq(messages.orgId, orgId),
+          eq(messages.channelId, channelId),
+          isNull(messages.threadId),
+          isNull(messages.deletedAt),
+          owns,
+        ),
+      );
+    return [and(eq(conversationSessions.id, row.id), sql`not exists (${q})`)!];
+  });
+  for (let i = 0; i < candidates.length; i += 48) {
+    const absent = await db
+      .select({ id: conversationSessions.id })
+      .from(conversationSessions)
+      .where(
+        and(
+          eq(conversationSessions.orgId, orgId),
+          eq(conversationSessions.channelId, channelId),
+          or(...candidates.slice(i, i + 48)),
+        ),
+      );
+    for (const item of absent) empty.add(item.id);
+  }
+  return visibleTabs(rows, empty);
+}
+
 /** The names people gave the conversation's tabs, by tab. */
 async function tabNamesOf(db: Executor, orgId: string, channelId: string): Promise<Map<string, string>> {
   const rows = await db
@@ -638,7 +715,10 @@ export async function currentSessionTitle(db: Database, orgId: string, channelId
   const rows = await rowsOf(db, orgId, channelId);
   const row = rows.at(-1);
   if (!row) return (await stretchFacts(db, orgId, channelId, null, null)).title;
-  const named = (await tabNamesOf(db, orgId, channelId)).get(tabResolver(rows)(row));
+  const names = await tabNamesOf(db, orgId, channelId);
+  const named = names.size
+    ? (names.get((await nameRoots(db, orgId, channelId, rows)).get(row.id)!) ?? names.get(tabResolver(rows)(row)))
+    : null;
   if (named) return named;
   const own = await stretchFacts(db, orgId, channelId, row.startedAt, null, { own: row.heldRunIds, late: [] });
   if (own.title || row.spans.length === 0) return own.title;
@@ -673,6 +753,7 @@ export async function listSessions(
     tabNamesOf(db, orgId, channelId),
   ]);
   const summaryOf = new Map(summaries.map((x) => [x.closedBy, summaryView(x)]));
+  const done = new Set(summaries.filter((s) => s.status === "done").map((s) => s.closedBy));
   const nameOf = new Map(starters.map((u) => [u.id, u.name]));
   const out: ConversationSession[] = [];
   // Closed reopenings where nobody wrote anything new add no distinct history: collapse them out of the full list and
@@ -716,8 +797,7 @@ export async function listSessions(
     const next = rows[i + 1];
     const late = lateRunsOf(row.heldRunIds, next?.heldRunIds);
     const summary = next ? (summaryOf.get(next.id) ?? null) : null;
-    const canCollapse =
-      !only && Boolean(next) && row.spans.length > 0 && late.length === 0 && summary?.status !== "done";
+    const canCollapse = !only && collapsible(row, next, done);
     const own = ownedSql(row.startedAt, next?.startedAt ?? null, row.heldRunIds, late);
     const facts = await sessionFacts(db, orgId, channelId, own, row.spans, { skipVisibleWhenEmpty: canCollapse });
     const continuesId = only ? row.continuesId : resolveContinues(row.continuesId);
@@ -741,6 +821,11 @@ export async function listSessions(
       summary,
     });
   }
+  if (only && !names.size) return out.reverse();
+  const roots = only
+    ? await nameRoots(db, orgId, channelId, rows, done)
+    : visibleTabs(rows, new Set(collapsedParent.keys()));
+  for (const item of out) if (item.id) item.name = names.get(roots.get(item.id)!) ?? item.name;
   return out.reverse().slice(0, LIST_MAX);
 }
 
@@ -868,7 +953,7 @@ export async function renameSession(
   // The first session is listed only once a boundary closed it.
   if (sessionId === null ? rows.length === 0 && !place.channel.dmKey?.includes("|x:tab:") : !row)
     throw new NotFoundError("Session not found");
-  const tab = row ? tabResolver(rows)(row) : FIRST_TAB;
+  const tab = row ? (await nameRoots(db, orgId, channelId, rows)).get(row.id)! : FIRST_TAB;
   const where = and(
     eq(conversationSessionNames.orgId, orgId),
     eq(conversationSessionNames.channelId, channelId),
