@@ -100,7 +100,7 @@ function prefixOf(tools: ToolDefinition[], label: string) {
 }
 
 /** What a `use_tool` call names and its arguments: the name under `tool` or `name`, or all of it inside `arguments`. */
-function directoryCall(input: Record<string, unknown>): { named: string; args: unknown } {
+export function directoryCall(input: Record<string, unknown>): { named: string; args: unknown } {
   const nameOf = (o: Record<string, unknown>) =>
     [o.tool, o.name, o.tool_name].find((v): v is string => typeof v === "string" && v.trim() !== "") ?? "";
   const inner = input.arguments;
@@ -320,6 +320,7 @@ function directoryTools(
   sensitive: IsSensitive,
 ) {
   const areas = areasOf(tools, prefix);
+  const rank = toolRanker(tools, prefix);
   // One connection's tools: a person's own connection makes both its person's alone, as each of its tools.
   const owner = tools[0]?.ownerUserId ? { ownerUserId: tools[0].ownerUserId } : {};
   const find: ToolDefinition = {
@@ -346,7 +347,7 @@ function directoryTools(
     connectionId,
     connectorLabel: label,
     ...owner,
-    execute: async (input) => ({ content: findTools(tools, prefix, label, input, sensitive) }),
+    execute: async (input) => ({ content: findTools(prefix, label, input, sensitive, rank, areas) }),
   };
   const use: ToolDefinition = {
     name: `${prefix}_use_tool`,
@@ -918,13 +919,14 @@ function onDemandTools(
         };
       }
       const seenRules = new Set<string>();
+      const rank = toolRanker([...loaded, ...tools, ...new Set(blockedNow?.tools.map((b) => b.tool))], "");
       const sections = queries.map((q) =>
         findTools(
-          tools,
           "",
           label,
           { ...input, query: q },
           sensitive,
+          rank,
           every ?? groups.map((g) => g.label),
           ON_DEMAND_USE,
           loaded,
@@ -970,52 +972,91 @@ function onDemandTools(
   return [find, use];
 }
 
-/** What the search reads in a tool: its name (twice: it matters most), description and input's names and descriptions. */
-function docOf(t: ToolDefinition, prefix: string) {
+type Searchable = Pick<ToolDefinition, "name" | "description" | "inputSchema">;
+
+/** A qualified identifier is a lookup. Don't let a shorter, higher-scoring tool (even another app's) displace it. */
+export function namedTool<T extends { name: string }>(tools: readonly T[], query: string, prefix = "") {
+  const name = bareName(query);
+  if (!name || (!prefix && !name.includes("_") && !name.includes("-"))) return;
+  return tools.find((t) => t.name === name) ?? (prefix ? tools.find((t) => t.name === `${prefix}_${name}`) : undefined);
+}
+
+/** A name written as words wins too, but keep alternatives for ordinary language like "create issue". */
+export const nameInWords = (query: string) => bareName(query).toLowerCase().replace(/\s+/g, "_");
+
+/** What the search reads in a tool: three copies of its name, its description and its input's names and descriptions. */
+function docOf(t: Searchable, prefix: string) {
   const name = t.name.startsWith(`${prefix}_`) ? t.name.slice(prefix.length + 1) : t.name;
   const props = (t.inputSchema.properties ?? {}) as Record<string, { description?: string }>;
   const input = Object.entries(props)
     .map(([k, v]) => `${k} ${v?.description ?? ""}`)
     .join(" ");
   const said = toolWords(name);
-  return [...Array.from({ length: 3 }, () => said).flat(), ...toolWords(t.description), ...toolWords(input)];
+  return [...said, ...said, ...said, ...toolWords(t.description), ...toolWords(input)];
 }
 
-/** BM25 ranking of the connector's tools for a query (best first, only tools that match). */
-export function rankTools(tools: ToolDefinition[], prefix: string, query: string): ToolDefinition[] {
-  const terms = [...new Set(toolWords(query))];
-  if (terms.length === 0) return [];
-  const docs = tools.map((t) => docOf(t, prefix));
-  const avg = docs.reduce((n, d) => n + d.length, 0) / Math.max(docs.length, 1);
-  const vocabulary = new Set(docs.flat());
+/** BM25 over one listing. Build postings once for a batch, never share a run's tools across permission checks. */
+function indexTools<T extends Searchable>(tools: readonly T[], prefix: string) {
+  const postings = new Map<string, Map<number, number>>();
+  const lengths = tools.map((t, i) => {
+    const doc = docOf(t, prefix);
+    for (const word of doc) {
+      let counts = postings.get(word);
+      if (!counts) {
+        counts = new Map();
+        postings.set(word, counts);
+      }
+      counts.set(i, (counts.get(i) ?? 0) + 1);
+    }
+    return doc.length;
+  });
+  const vocabulary = new Set(postings.keys());
+  const avg = lengths.reduce((n, d) => n + d, 0) / Math.max(tools.length, 1);
   const k1 = 1.2;
   const b = 0.75;
-  const rarity = (w: string) => {
-    const n = docs.filter((d) => d.includes(w)).length;
-    return Math.log(1 + (docs.length - n + 0.5) / (n + 0.5));
-  };
-  // Each term with the words it may be in a tool's other language, the best one counting: never for more than the term
-  // itself where the tools have it.
-  const asked = terms.map((term) => {
-    const own = vocabulary.has(term) ? rarity(term) : Number.POSITIVE_INFINITY;
-    return waysToSay(term, vocabulary).map(({ w, share }) => ({ w, worth: share * Math.min(rarity(w), own) }));
-  });
-  const scored = docs.map((d, i) => {
-    let score = 0;
-    for (const ways of asked) {
-      score += Math.max(
-        ...ways.map(({ w, worth }) => {
-          const tf = d.filter((x) => x === w).length;
-          return tf === 0 ? 0 : (worth * (tf * (k1 + 1))) / (tf + k1 * (1 - b + (b * d.length) / avg));
-        }),
-      );
+  const norm = lengths.map((n) => k1 * (1 - b + (b * n) / (avg || 1)));
+  const rarity = (n: number) => Math.log(1 + (tools.length - n + 0.5) / (n + 0.5));
+  return (terms: Set<string>) => {
+    const scores = new Map<number, number>();
+    for (const term of terms) {
+      const own = postings.get(term);
+      const ceiling = own ? rarity(own.size) : Number.POSITIVE_INFINITY;
+      // One contribution per term and tool. A rare synonym never outweighs the literal word.
+      const best = new Map<number, number>();
+      for (const { w, share } of waysToSay(term, vocabulary)) {
+        const counts = postings.get(w);
+        if (!counts) continue;
+        const worth = share * Math.min(rarity(counts.size), ceiling);
+        for (const [i, tf] of counts) {
+          const score = (worth * (tf * (k1 + 1))) / (tf + (norm[i] as number));
+          if (score > (best.get(i) ?? 0)) best.set(i, score);
+        }
+      }
+      for (const [i, score] of best) scores.set(i, (scores.get(i) ?? 0) + score);
     }
-    return { tool: tools[i] as ToolDefinition, score };
-  });
-  return scored
-    .filter((s) => s.score > 0)
-    .sort((a, b) => b.score - a.score || a.tool.name.localeCompare(b.tool.name))
-    .map((s) => s.tool);
+    return [...scores]
+      .map(([i, score]) => ({ tool: tools[i] as T, score }))
+      .sort((a, b) => b.score - a.score || a.tool.name.localeCompare(b.tool.name))
+      .map((s) => s.tool);
+  };
+}
+
+export function toolRanker<T extends Searchable>(tools: readonly T[], prefix: string) {
+  let search: ((terms: Set<string>) => T[]) | undefined;
+  return (query: string): T[] => {
+    const named = namedTool(tools, query, prefix);
+    if (named) return [named];
+    const terms = new Set(toolWords(query));
+    const phrase = /\s/.test(query.trim()) ? namedTool(tools, nameInWords(query), prefix) : undefined;
+    if (!terms.size) return phrase ? [phrase] : [];
+    search ??= indexTools(tools, prefix);
+    const matches = search(terms);
+    return phrase && matches[0] !== phrase ? [phrase, ...matches.filter((t) => t !== phrase)] : matches;
+  };
+}
+
+export function rankTools<T extends Searchable>(tools: readonly T[], prefix: string, query: string) {
+  return toolRanker(tools, prefix)(query);
 }
 
 /** Short group title without long parenthetical glosses for the prompt's `- On demand:` line (keeps short qualifiers like `(Drive)` / `(writing)`). */
@@ -1166,12 +1207,12 @@ function connectorsToGet(query: string, connectors: MissingConnector[] = []) {
  * computer brain's harness may hold a listed tool's schema back, leaving the model only its name (`EVERY_TOOL`).
  */
 function findTools(
-  tools: ToolDefinition[],
   prefix: string,
   label: string,
   input: Record<string, unknown>,
   sensitive: IsSensitive,
-  areas: string[] = areasOf(tools, prefix),
+  rank: (query: string) => ToolDefinition[],
+  areas: string[],
   useName = `${prefix}_use_tool`,
   loaded: ToolDefinition[] = [],
   blocked: Awaited<ReturnType<BlockedTools>> = { tools: [], ask: null },
@@ -1182,13 +1223,13 @@ function findTools(
   const query = typeof input.query === "string" ? input.query : "";
   const limit = Math.min(Math.max(Number(input.limit) || FIND_DEFAULT, 1), FIND_MAX);
   const blockedOf = new Map(blocked.tools.map((b) => [b.tool, b]));
-  const ranked = rankTools([...loaded, ...tools, ...blockedOf.keys()], prefix, query);
+  const ranked = rank(query);
   const matches = ranked.filter((t) => !blockedOf.has(t)).slice(0, limit);
   const notAllowed = ranked.slice(0, limit).flatMap((t) => blockedOf.get(t) ?? []);
   const toGet = connectorsToGet(query, blocked.connectors);
   const notes = blocked.notes ?? [];
   // No dedicated tool, or only weak matches (the best one has under half the query's words): the general means.
-  const weak = !matches[0] || coverage(matches[0], prefix, query) < 0.5;
+  const weak = !matches[0] || (!namedTool(matches, query, prefix) && coverage(matches[0], prefix, query) < 0.5);
   const general =
     weak && means.length > 0
       ? `General means you have for "${query}", whatever the words:\n${means.map((m) => `- ${m}`).join("\n")}`
@@ -1280,21 +1321,24 @@ function notAllowedParts(notAllowed: BlockedTool[], ask: string | null): string[
  * matches, and the apps it names that the agent has nothing of.
  */
 export function searchGaps(
-  query: string,
+  query: string | string[],
   usable: ToolDefinition[],
   blocked: Awaited<ReturnType<BlockedTools>>,
   limit = FIND_DEFAULT,
 ): string[] {
   const blockedOf = new Map(blocked.tools.map((b) => [b.tool, b]));
-  const ranked = rankTools([...usable, ...blockedOf.keys()], "", query).slice(0, limit);
-  const toGet = connectorsToGet(query, blocked.connectors);
-  return [
-    ...notAllowedParts(
-      ranked.flatMap((t) => blockedOf.get(t) ?? []),
-      blocked.ask,
-    ),
-    ...(toGet ? [toGet] : []),
-  ];
+  const rank = toolRanker([...usable, ...blockedOf.keys()], "");
+  return (typeof query === "string" ? [query] : query).flatMap((q) => {
+    const ranked = blockedOf.size ? rank(q).slice(0, limit) : [];
+    const toGet = connectorsToGet(q, blocked.connectors);
+    return [
+      ...notAllowedParts(
+        ranked.flatMap((t) => blockedOf.get(t) ?? []),
+        blocked.ask,
+      ),
+      ...(toGet ? [toGet] : []),
+    ];
+  });
 }
 
 /** How many of the query's words a tool's text has, as a share (0 to 1). */

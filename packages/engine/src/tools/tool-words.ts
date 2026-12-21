@@ -26,23 +26,26 @@ const plain = (text: string) =>
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .split(/[^\p{L}\p{N}]+/u);
-const kept = (parts: string[]) =>
-  parts
-    .map((w) => w.toLowerCase())
-    .filter((w) => w.length > 1 && !FILLER.has(w))
-    .map(stem);
+function kept(text: string, splitCase: boolean) {
+  const out: string[] = [];
+  function add(raw: string) {
+    const w = raw.toLowerCase();
+    if (w.length > 1 && !FILLER.has(w)) out.push(stem(w));
+  }
+  for (const word of plain(text)) {
+    add(word);
+    if (splitCase && /[\p{Ll}\p{N}]\p{Lu}/u.test(word)) {
+      for (const part of word.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2").split(" ")) add(part);
+    }
+  }
+  return out;
+}
 
 /** The words of an app's name, as people write it: "GitHub" is one. */
-export const labelWords = (text: string) => kept(plain(text));
+export const labelWords = (text: string) => kept(text, false);
 
 /** The words of a tool's name or of a sentence; a server's `getScheduledPosts` is its three, and itself. */
-export const toolWords = (text: string) =>
-  kept(
-    plain(text).flatMap((w) => {
-      const parts = w.replace(/(\p{Ll}|\p{N})(\p{Lu})/gu, "$1 $2").split(" ");
-      return parts.length > 1 ? [w, ...parts] : [w];
-    }),
-  );
+export const toolWords = (text: string) => kept(text, true);
 
 /** Common PT-BR <-> EN synonyms so Portuguese searches reliably match English catalog tool names and descriptions. */
 const QUERY_SYNONYMS: Record<string, readonly string[]> = {

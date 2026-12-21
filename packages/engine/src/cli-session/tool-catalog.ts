@@ -1,8 +1,9 @@
 import type { Brain, BrainEvent, BrainIO, BrainTool, BrainTurn } from "../brains/types";
+import { cutMarked } from "../format";
 import { isSetGoal } from "../run-goal";
 import { isFinishStage } from "../run-stages";
 import { isSayNow } from "../say-now";
-import { bareName, closestTool } from "../tools/directory";
+import { bareName, closestTool, namedTool, nameInWords } from "../tools/directory";
 import { labelWords, toolWords, waysToSay } from "../tools/tool-words";
 import { AWAIT_EVENT, delegationTools, SEND_MESSAGE, sendMessageCall } from "./delegation";
 import { instructionsTool } from "./instructions";
@@ -234,9 +235,15 @@ export function searchTools(
     typeof input.limit === "number" && Number.isInteger(input.limit)
       ? Math.min(Math.max(input.limit, 1), SEARCH_MAX)
       : SEARCH_DEFAULT;
+  if (queries.length === 1) {
+    const tool = namedTool(all, queries[0] as string);
+    if (tool && !DISCOVERY_TOOLS.has(tool.name))
+      return [{ name: tool.name, description: firstSentence(tool.description), inputSchema: tool.inputSchema }];
+  }
   const said = new Set(queries.flatMap(toolWords));
   const named = new Set(queries.flatMap(labelWords));
   const exact = new Set(queries.map(bareName));
+  const phrases = new Set(queries.filter((q) => /\s/.test(q.trim())).map(nameInWords));
   const behind = all
     .filter((t) => !DISCOVERY_TOOLS.has(t.name))
     .map((t) => ({
@@ -258,17 +265,17 @@ export function searchTools(
   });
   const scored = behind
     .map(({ t, name, text, group }) => {
-      let score = exact.has(t.name) ? 100 : 0;
+      let score = 0;
       // "Asana projects": Asana's before another app's.
       if (group.length > 0 && group.every((w) => named.has(w))) score += IN_NAME;
       for (const { ways, worth } of asked)
         score +=
           worth *
           Math.max(...ways.map(({ w, share }) => ((name.has(w) ? IN_NAME : 0) + (text.has(w) ? IN_TEXT : 0)) * share));
-      return { t, score };
+      return { t, score, priority: exact.has(t.name) ? 2 : phrases.has(t.name) ? 1 : 0 };
     })
-    .filter((s) => s.score > 0)
-    .sort((a, b) => b.score - a.score || a.t.name.localeCompare(b.t.name))
+    .filter((s) => s.priority || s.score > 0)
+    .sort((a, b) => b.priority - a.priority || b.score - a.score || a.t.name.localeCompare(b.t.name))
     .slice(0, limit);
   return scored.map(({ t }, i) => ({
     name: t.name,
@@ -282,19 +289,24 @@ const ALL_NAMES_MAX = 200;
 
 /** Every tool's name of the groups a query names and nothing else ("Slack"), for the apps the best few don't cover. */
 function wholeGroups(all: readonly BrainTool[], input: { queries?: unknown; query?: unknown }) {
-  const out: Record<string, string[]> = {};
+  const out: Record<string, string[]> = Object.create(null);
   let room = ALL_NAMES_MAX;
-  const behind = all.filter((t) => !DISCOVERY_TOOLS.has(t.name));
+  const groups = new Map<string, string[]>();
+  for (const t of all) {
+    const group = toolGroups.get(t);
+    if (!group || DISCOVERY_TOOLS.has(t.name)) continue;
+    const names = groups.get(group);
+    if (names) names.push(t.name);
+    else groups.set(group, [t.name]);
+  }
   for (const query of catalogQueriesOf(input)) {
     const asked = labelWords(query);
     if (asked.length === 0) continue;
-    for (const t of behind) {
-      const group = toolGroups.get(t);
-      if (!group || Object.hasOwn(out, group)) continue;
+    for (const [group, names] of groups) {
+      if (room <= 0) return out;
+      if (names.length <= SEARCH_DEFAULT || Object.hasOwn(out, group)) continue;
       const label = new Set(labelWords(group));
       if (!asked.every((w) => label.has(w))) continue;
-      const names = behind.filter((b) => toolGroups.get(b) === group).map((b) => b.name);
-      if (names.length <= SEARCH_DEFAULT || room <= 0) continue;
       out[group] = names.slice(0, room);
       room -= names.length;
     }
@@ -336,7 +348,7 @@ export const catalogNamesOf = (input: { names?: unknown; name?: unknown }): stri
 
 const firstSentence = (text: string) => {
   const cut = text.split(/(?<=\.)\s/)[0] ?? text;
-  return cut.length > 240 ? `${cut.slice(0, 239)}…` : cut;
+  return cutMarked(cut, 240);
 };
 
 /**
@@ -364,21 +376,20 @@ const ARGS_KEYS = ["arguments", "args", "input", "parameters"];
 
 /** A `tool_call`'s arguments: an object, its JSON as text, or the fields written beside the name; null when broken. */
 function callArguments(input: Record<string, unknown>, nameKey: string): Record<string, unknown> | null {
+  const withReason = (args: Record<string, unknown>) =>
+    typeof input.why === "string" && !("why" in args) ? { ...args, why: input.why } : args;
   const given = input.arguments;
   if (typeof given === "string" && given.trim()) {
     try {
       const read = JSON.parse(given) as unknown;
-      return isArgs(read) ? read : null;
+      return isArgs(read) ? withReason(read) : null;
     } catch {
       return null;
     }
   }
   const key = ARGS_KEYS.find((k) => isArgs(input[k]));
   // The reason an action that asks a person needs, written beside the arguments instead of in them.
-  if (key) {
-    const args = input[key] as Record<string, unknown>;
-    return typeof input.why === "string" && !("why" in args) ? { ...args, why: input.why } : args;
-  }
+  if (key) return withReason(input[key] as Record<string, unknown>);
   if (given !== undefined && given !== null && given !== "") return null;
   const { [nameKey]: _name, arguments: _given, ...beside } = input;
   return beside;
