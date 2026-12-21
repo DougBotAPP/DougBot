@@ -1864,7 +1864,7 @@ export async function buildRunContext(
                 ? "- A part only another agent can do: hand it on yourself (tell_agent) and end your turn saying what you handed on. Its result joins your answer. For unrelated news use `heads_up: true`. Your answer neither waits for the recipient nor carries their reply."
                 : "",
               "- News that something will come from someone else: don't look for it now and don't report it missing.",
-              `- Check your rules${behindName && canUse("search_context") ? ` and your conversations with ${behindName} (\`search_context\`)` : ""} before declaring a blocker. If something is missing, ${asksBehind && canAsk ? `ask ${behindName} with \`ask_user\`, saying exactly what you need` : "report Status: blocked with a single concrete Unblock: line"}.`,
+              `- Before declaring a blocker, check your rules${behindName && canUse("search_context") ? ` and your conversations with ${behindName} (\`search_context\`)` : ""}. If something is missing, ${asksBehind && canAsk ? `ask ${behindName} with \`ask_user\`, saying exactly what you need` : "report Status: blocked with a single concrete Unblock: line"}.`,
               behindName
                 ? "You act for the person behind the request within your own permissions. The same approval rules apply."
                 : "Act as yourself within your own permissions. Requests that require a person, including routines and reminders, are refused. The same approval rules apply.",
