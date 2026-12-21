@@ -2,7 +2,7 @@ import {
   foldText,
   normalizeUrl,
   type OutboundCode,
-  outboundUrlProblem,
+  outboundUrlReview,
   urlCopiesPrivateText,
   urlsIn,
 } from "@dougbot/adapters";
@@ -38,12 +38,17 @@ export async function checkOutboundUrl(
   ctx: Pick<ToolContext, "db" | "orgId" | "agentId" | "runId" | "channelId" | "threadRootId" | "triggerMessageId">,
   url: string,
 ): Promise<{ code: OutboundCode; message: string } | null> {
+  const review = outboundUrlReview(url);
+  if (!review) return null;
   const reads = await runReads(ctx);
-  const seen = reads.seen;
-  // The cheap checks first: a plain address needs no conversation.
-  if (!outboundUrlProblem(url, { privateText: reads.privateText })) return null;
-  for (const u of await conversationUrls(ctx)) seen.add(u);
-  return outboundUrlProblem(url, { seen: (u) => seen.has(u), privateText: reads.privateText });
+  const problem = review(reads.privateText);
+  if (!problem) return null;
+  const normalized = normalizeUrl(url);
+  if (!normalized) return problem;
+  if (!reads.seen.has(normalized)) {
+    for (const u of await conversationUrls(ctx)) reads.seen.add(u);
+  }
+  return reads.seen.has(normalized) ? null : problem;
 }
 
 /** `checkOutboundUrl` as a tool's refusal (its code in `data.code`, final for the continuation), null to go on. */
@@ -132,6 +137,17 @@ export function recordRead(runId: string, tool: string, content: string, data?: 
   const reads = cachedReads(runId);
   addWritten(reads, tool, input);
   addResult(reads, tool, content, data);
+}
+
+export async function recordToolRead(
+  ctx: Pick<ToolContext, "db" | "orgId" | "runId">,
+  tool: string,
+  output: ToolOutput,
+  input: unknown,
+) {
+  // On resume an echoed link must be compared with earlier private reads and browser input before it becomes seen.
+  if (!readsPublicWeb(tool) && /https?:\/\//i.test(output.content)) await runReads(ctx);
+  recordRead(ctx.runId, tool, output.content, output.data, input);
 }
 
 async function runReads(ctx: Pick<ToolContext, "db" | "orgId" | "runId">): Promise<RunReads> {
