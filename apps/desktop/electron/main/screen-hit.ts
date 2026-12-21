@@ -94,7 +94,7 @@ def walk(node, app_name, win_title, depth):
         if comp:
             ext = comp.get_extents(Atspi.CoordType.SCREEN)
             if ext.width > 0 and ext.height > 0:
-                if x < ext.x or x > ext.x + ext.width or y < ext.y or y > ext.y + ext.height:
+                if x < ext.x or x >= ext.x + ext.width or y < ext.y or y >= ext.y + ext.height:
                     return
                 area = ext.width * ext.height
                 if area < best_area:
@@ -121,7 +121,7 @@ def walk(node, app_name, win_title, depth):
                         }
         count = node.get_child_count()
         limit = 80
-        if comp and count > limit:
+        if comp and count > 1:
             try:
                 target = comp.get_accessible_at_point(x, y, Atspi.CoordType.SCREEN)
             except Exception:

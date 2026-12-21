@@ -1,6 +1,5 @@
 /**
- * Floating screen pointer & quick-ask overlay: point DougBot at anything on your screen or press Option+Space /
- * Alt+Space to ask without switching apps.
+ * Point DougBot at anything on your screen or use the quick-ask shortcut without switching apps.
  *
  * - Full-screen transparent, frameless, always-on-top, non-activating panel window (`pointer`) placed over the display
  *   under the cursor.

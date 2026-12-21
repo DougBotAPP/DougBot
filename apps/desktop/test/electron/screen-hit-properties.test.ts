@@ -1,5 +1,11 @@
 import { expect, test } from "bun:test";
-import { cropBoxFor, screenRefFromHit, sourceForDisplay } from "../../electron/main/screen-hit";
+import {
+  cropBoxFor,
+  rightAltDown,
+  screenRefFromHit,
+  sourceForDisplay,
+  windowsHoldDown,
+} from "../../electron/main/screen-hit";
 
 // Enumerate the pixels fully inside the selection, without using the cropper's rounding formula.
 function pixels(origin: number, length: number, span: number, count: number) {
@@ -90,5 +96,15 @@ test("983d3f2597: screen order and unnamed sources cannot redirect a selection t
     for (const list of [[wanted], [wanted, other], [other, wanted], [unknown, wanted, other]]) {
       expect(sourceForDisplay(list, 20, count)).toBe(wanted);
     }
+  }
+});
+
+test("c01addfa5d 4f5e6fd60b: only the high bit holds Right Alt, and AltGr stays with the app", () => {
+  for (let word = 0; word <= 0xffff; word++) {
+    const signed = word >= 0x8000 ? word - 0x10000 : word;
+    const read = (key: number) => (key === 0xa5 ? signed : 0);
+    expect(rightAltDown(read)).toBe(signed < 0);
+    expect(windowsHoldDown(read, "RightAlt")).toBe(signed < 0);
+    expect(windowsHoldDown((key) => (key === 0x11 ? -32768 : read(key)), "RightAlt")).toBe(false);
   }
 });
