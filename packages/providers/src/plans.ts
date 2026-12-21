@@ -262,7 +262,9 @@ export const FAST_MODE_MODELS: readonly string[] = [
 
 /**
  * Claude Code models that support Fast Mode (`fastMode` flag setting, docs/adr/doug-0172-composer-slash-commands.md).
- * Matches Fable and Opus models (including `auto` when the pinned plan defaults to Opus).
+ * Matches Fable and Opus models (including `auto` when the pinned plan defaults to Opus). Opus 5.6 by its own id is
+ * not here: Anthropic serves no Fast Mode for it (code.claude.com/docs/en/fast-mode, 2026-12-21). The `opus` alias
+ * stays, since Claude Code itself answers a session with Fast Mode on with Opus 5.5 or at standard speed.
  */
 export const CLAUDE_FAST_MODE_MODELS: readonly string[] = [
   "fable",

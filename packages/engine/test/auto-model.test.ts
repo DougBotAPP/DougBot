@@ -126,8 +126,8 @@ describe("one decision, mapped per brain", () => {
 
   test("the API line of each provider, the nearest smaller model when a line has no such tier", () => {
     expect(modelForTier("anthropic", "small")).toBe("claude-haiku-5-5");
-    expect(modelForTier("anthropic", "medium")).toBe("claude-sonnet-5-5");
-    expect(modelForTier("anthropic", "large")).toBe("claude-opus-5-5");
+    expect(modelForTier("anthropic", "medium")).toBe("claude-sonnet-5-6");
+    expect(modelForTier("anthropic", "large")).toBe("claude-opus-5-6");
     expect(modelForTier("openai", "small")).toBe("gpt-6-luna");
     expect(modelForTier("openai", "large")).toBe("gpt-6.2-sol");
     expect(modelForTier("nobody", "large")).toBeNull();
@@ -165,13 +165,13 @@ describe("one decision, mapped per brain", () => {
     expect(run.agent).toEqual({ ...agent, id: "a", model: "claude-haiku-5-5" });
     expect(run.plan).toEqual({ kind: "model", effort: "low" });
     // A resumed run keeps the model it started with, whatever the keys say now.
-    expect(autoApplied(agent, plan, { ...choice, apiModel: "claude-opus-5-5" }, "openai").apiModel).toBe(
-      "claude-opus-5-5",
+    expect(autoApplied(agent, plan, { ...choice, apiModel: "claude-opus-5-6" }, "openai").apiModel).toBe(
+      "claude-opus-5-6",
     );
   });
 
   test("a computer brain: pinned per agent (no per-turn judge), while mapping a choice still works", () => {
-    const cc = { model: "claude-sonnet-5-5", brain: "claude_code", brainModel: AUTO_MODEL, brainEffort: AUTO_MODEL };
+    const cc = { model: "claude-sonnet-5-6", brain: "claude_code", brainModel: AUTO_MODEL, brainEffort: AUTO_MODEL };
     const plan: BrainPlan = {
       kind: "claude_code",
       model: AUTO_MODEL,
@@ -185,7 +185,7 @@ describe("one decision, mapped per brain", () => {
     const run = withAuto(cc, plan, applied);
     expect(run.plan).toMatchObject({ kind: "claude_code", model: "opus", effort: "high", session: { id: "s" } });
     // The agent's own API model stays (its fallback answers with it).
-    expect(run.agent.model).toBe("claude-sonnet-5-5");
+    expect(run.agent.model).toBe("claude-sonnet-5-6");
     // Fixed pinned default for Claude Code on Automático matches opus/high parity.
     expect(PINNED_PLAN_CHOICE).toMatchObject({ tier: "large", effort: "high", source: "kept" });
     expect(pinnedPlanModel("claude_code")).toBe("opus");
@@ -236,7 +236,7 @@ describe("one decision, mapped per brain", () => {
     expect(autoModelFor("custom", "medium")).toBeNull();
     // Every other line keeps its own rule: OpenRouter's is its list, another provider's is the Anthropic line.
     expect(autoModelFor("openrouter", "medium")).toBeNull();
-    expect(autoModelFor("nobody", "large")).toBe("claude-opus-5-5");
+    expect(autoModelFor("nobody", "large")).toBe("claude-opus-5-6");
   });
 
   test("an OpenRouter key: its good picks per tier, or the workspace's own while OpenRouter lists them", () => {
@@ -252,7 +252,7 @@ describe("one decision, mapped per brain", () => {
     expect(pick("medium", { medium: "tencent/hy3-preview" })).toBe("tencent/hy3-preview");
     // One OpenRouter no longer lists, or another provider's: the default stands.
     expect(pick("medium", { medium: "acme/retired" })).toBe("~z-ai/glm-latest");
-    expect(pick("medium", { medium: "claude-sonnet-5-5" })).toBe("~z-ai/glm-latest");
+    expect(pick("medium", { medium: "claude-sonnet-5-6" })).toBe("~z-ai/glm-latest");
   });
 
   test("an API model on auto with a computer brain: the API model is chosen too (a fallback thinks with it)", () => {
@@ -263,7 +263,7 @@ describe("one decision, mapped per brain", () => {
   });
 
   test("nothing on auto: nothing to choose (a stale computer setting on the API brain asks nobody)", () => {
-    const fixed = { model: "claude-sonnet-5-5", brain: "model", brainModel: AUTO_MODEL, brainEffort: AUTO_MODEL };
+    const fixed = { model: "claude-sonnet-5-6", brain: "model", brainModel: AUTO_MODEL, brainEffort: AUTO_MODEL };
     expect(autoWanted(fixed)).toBe(false);
     expect(needsAutoChoice(fixed, { kind: "model" })).toBe(false);
   });
@@ -365,10 +365,10 @@ describe("new agents start on Automático", () => {
       f.db,
       f.owner.id,
       f.org.id,
-      { name: "Leo", handle: "leo", model: "claude-sonnet-5-5" },
+      { name: "Leo", handle: "leo", model: "claude-sonnet-5-6" },
       NEW_AGENT_DEFAULTS,
     );
-    expect(fixed).toMatchObject({ model: "claude-sonnet-5-5", brainModel: null, brainEffort: null });
+    expect(fixed).toMatchObject({ model: "claude-sonnet-5-6", brainModel: null, brainEffort: null });
     // Callers with a default of their own (scripts, evals) keep it: only `auto` makes the brain settings automatic.
     const own = await createAgent(
       f.db,
@@ -415,14 +415,14 @@ describe("a run of an agent on Automático", () => {
     await drainOutbox(f.db, f.handlers);
 
     const first = f.provider.calls[0]?.request;
-    expect(first?.model).toBe("claude-opus-5-5");
+    expect(first?.model).toBe("claude-opus-5-6");
     expect(first?.effort).toBe("high");
     const [run] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.agentId, f.agent.id));
     expect(run?.status).toBe("waiting_input");
     expect((run?.transcript as { autoModel?: unknown } | null)?.autoModel).toMatchObject({
       tier: "large",
       effort: "high",
-      apiModel: "claude-opus-5-5",
+      apiModel: "claude-opus-5-6",
       source: "judge",
     });
     const contexts = await f.db
@@ -434,7 +434,7 @@ describe("a run of an agent on Automático", () => {
       tier: "large",
       effort: "high",
       brain: "model",
-      model: "claude-opus-5-5",
+      model: "claude-opus-5-6",
       source: "judge",
     });
     // The usage is the chosen model's (priced and reserved at it), as for any agent.
@@ -442,14 +442,14 @@ describe("a run of an agent on Automático", () => {
       .select()
       .from(schema.usageRecords)
       .where(and(eq(schema.usageRecords.agentId, f.agent.id), eq(schema.usageRecords.kind, "agent")));
-    expect(usage.map((u) => [u.model, u.requestedModel])).toEqual([["claude-opus-5-5", "claude-opus-5-5"]]);
+    expect(usage.map((u) => [u.model, u.requestedModel])).toEqual([["claude-opus-5-6", "claude-opus-5-6"]]);
 
     // The judge would say small now: the resumed run keeps its model and isn't asked again.
     tier.current = "small";
     const [q] = await f.db.select().from(schema.agentQuestions);
     await answerQuestion({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, q?.id ?? "", { choice: "staging" });
     await drainOutbox(f.db, f.handlers);
-    expect(f.provider.calls.at(-1)?.request.model).toBe("claude-opus-5-5");
+    expect(f.provider.calls.at(-1)?.request.model).toBe("claude-opus-5-6");
     expect(f.provider.calls.at(-1)?.request.effort).toBe("high");
     const asked = (f.context.judge as ReturnType<typeof createFakeJudge>).calls.filter((c) => c.kind === "auto_model");
     expect(asked).toHaveLength(1);
@@ -475,11 +475,11 @@ describe("a run of an agent on Automático", () => {
       body: "@dev olha isso",
     });
     await drainOutbox(f.db, f.handlers);
-    expect(f.provider.calls[0]?.request).toMatchObject({ model: "claude-sonnet-5-5", effort: "medium" });
+    expect(f.provider.calls[0]?.request).toMatchObject({ model: "claude-sonnet-5-6", effort: "medium" });
     const steps = await f.db.select().from(schema.agentRunSteps).where(eq(schema.agentRunSteps.kind, "context"));
     expect(steps.find((s) => s.data.autoModel)?.data.autoModel).toMatchObject({
       tier: "medium",
-      model: "claude-sonnet-5-5",
+      model: "claude-sonnet-5-6",
       source: "error",
       reason: "The judge failed: medium tier, medium effort.",
     });
@@ -536,7 +536,7 @@ describe("a run of an agent on Automático", () => {
     );
     await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { model: AUTO_MODEL, credentialId: null });
     await expect(
-      updateOrgSettings(f.db, f.owner.id, f.org.id, { autoModels: { openrouter: { large: "claude-opus-5-5" } } }),
+      updateOrgSettings(f.db, f.owner.id, f.org.id, { autoModels: { openrouter: { large: "claude-opus-5-6" } } }),
     ).rejects.toBeInstanceOf(ValidationError);
     const saved = await updateOrgSettings(f.db, f.owner.id, f.org.id, {
       autoModels: { openrouter: { large: "anthropic/claude-sonnet-5.5", small: "tencent/hy3-preview" } },
@@ -745,7 +745,7 @@ describe("a run of an agent on Automático", () => {
       body: "@dev olha isso",
     });
     await drainOutbox(f.db, f.handlers);
-    expect(f.provider.calls[0]?.request).toMatchObject({ model: "claude-opus-5-5", effort: "high" });
+    expect(f.provider.calls[0]?.request).toMatchObject({ model: "claude-opus-5-6", effort: "high" });
   });
 
   test("the agent's model takes auto, and still refuses a model outside the catalog", async () => {
@@ -797,7 +797,7 @@ describe("a floor under the judge (doug-0052, addendum 2026-11-24)", () => {
       body: "@dev Quais issues estão abertas?",
     });
     await drainOutbox(f.db, f.handlers);
-    expect(f.provider.calls.at(-1)?.request).toMatchObject({ model: "claude-opus-5-5", effort: "high" });
+    expect(f.provider.calls.at(-1)?.request).toMatchObject({ model: "claude-opus-5-6", effort: "high" });
     expect(judge.calls.filter((c) => c.kind === "auto_model")).toHaveLength(1);
   });
 

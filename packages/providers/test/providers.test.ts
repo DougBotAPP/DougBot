@@ -18,6 +18,7 @@ import {
   providerCause,
   routerModelOf,
   setOpenRouterModels,
+  siblingModels,
   summedCostNanoUsd,
   usdToNanoUsd,
 } from "../src";
@@ -66,6 +67,19 @@ describe("pricing", () => {
     expect(summedCostNanoUsd("claude-haiku-5-5", usage(90_000, 1000, 20_000))).toBe(
       90_000 * 100 + 1000 * 500 + 20_000 * 10,
     );
+  });
+
+  test("Opus 5.6 and Sonnet 5.6 cost what 5.5 did, over 1M tokens; Automático picks them, 5.5 only standing in", () => {
+    const perMTok = (model: string) =>
+      [usage(1e6, 0), usage(0, 1e6), usage(0, 0, 1e6), usage(0, 0, 0, 1e6)].map((u) => costNanoUsd(model, u) / 1e9);
+    expect(perMTok("claude-opus-5-6")).toEqual([4, 20, 0.2, 5]);
+    expect(perMTok("claude-sonnet-5-6")).toEqual([2, 10, 0.1, 2.5]);
+    expect(modelForTier("anthropic", "large")).toBe("claude-opus-5-6");
+    expect(modelForTier("anthropic", "medium")).toBe("claude-sonnet-5-6");
+    for (const size of ["opus", "sonnet"]) {
+      expect(contextWindowOf(`claude-${size}-5-6`)).toBe(1_000_000);
+      expect(siblingModels(`claude-${size}-5-6`)[0]).toBe(`claude-${size}-5-5`);
+    }
   });
 
   test("GPT-6.1 Sol: $2 / $0.10 / $2.50 / $10, and $4 / $0.20 / $5 / $15 above 272K prompt tokens", () => {
@@ -148,7 +162,7 @@ describe("pricing", () => {
           .map(([id]) => id),
       );
     expect(recommended).toEqual([
-      ["claude-sonnet-5-5"],
+      ["claude-sonnet-5-6"],
       ["gpt-6.2-sol"],
       ["gemini-4-hydrogen"],
       ["deepseek-flash"],
@@ -292,7 +306,7 @@ describe("models listed at run time (OpenRouter's)", () => {
     expect(routerModelOf("openrouter")).toBe("~openai/gpt-luna-latest");
     expect(cheapModelOf("openrouter")).toBe("~deepseek/deepseek-flash-latest");
     // The catalog's lines don't change.
-    expect(modelForTier("anthropic", "medium")).toBe("claude-sonnet-5-5");
+    expect(modelForTier("anthropic", "medium")).toBe("claude-sonnet-5-6");
     const ids = listedModels().map(([id]) => id);
     expect(ids.slice(0, Object.keys(MODEL_CATALOG).length)).toEqual(Object.keys(MODEL_CATALOG));
     expect(ids.at(-1)).toBe("tencent/hy3-preview");
