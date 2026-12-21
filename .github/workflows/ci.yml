@@ -180,7 +180,7 @@ jobs:
       - name: Every test file has a job, and the other scripts' own tests
         if: success() || failure()
         run: |
-          bun test scripts/check-ci-tests.test.ts scripts/doug-texts-from-image.test.ts scripts/i18n.test.ts \
+          bun test scripts/check-ci-tests.test.ts scripts/doug-texts-from-image.test.ts scripts/i18n*.test.ts \
             scripts/source-offer.test.ts
       - name: Invariants verifier and dead-code auditor
         if: success() || failure()

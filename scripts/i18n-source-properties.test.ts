@@ -2,7 +2,8 @@ import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { dirname, join } from "node:path";
 import { LOCALE_CODES } from "../packages/i18n/src/locale";
-import { readSources, restoreSources, SURFACES, sourceChanges } from "./i18n";
+import { flatten, splitKey } from "../packages/i18n/test/check-locale";
+import { readSources, restoreSources, SURFACES, sourceChanges, translatedTree } from "./i18n";
 
 // cc1658414f, ce2f7bc11d. A translation keeps the exact English it was written against, even across a key's removal.
 test("every translation history can share unchanged keys without adopting another language's English", () => {
@@ -44,3 +45,33 @@ test("every JavaScript property name survives additions, changes and removals as
       }
   }
 });
+
+// ce2f7bc11d, 5345483845, 59c3ef909a. A translation replaces all and only the forms of its own base key.
+test("groups of original and updated catalog entries commute when disjoint and the last batch wins on overlap", () => {
+  for (const surface of Object.values(SURFACES)) {
+    const source = flatten(surface.en);
+    const history = Object.entries(readSources(surface.target("de"))).map(([key, fields]) => ({ key, ...fields }));
+    const sample = history.filter(
+      (entry, i) => i % 17 === 0 || entry.female !== undefined || typeof entry.value !== "string",
+    );
+    const keys = new Set(sample.map((x) => x.key));
+    const a = sample.filter((_, i) => i % 2 === 0);
+    const b = sample.filter((_, i) => i % 2 === 1);
+    const fresh = translatedTree(surface.en, sample);
+    expect(new Set(fresh.touched.keys())).toEqual(keys);
+    expect(flatten(fresh.next).filter(([k]) => !keys.has(splitKey(k).base))).toEqual(
+      source.filter(([k]) => !keys.has(splitKey(k).base)),
+    );
+    for (const [first, last] of [
+      [a, b],
+      [b, a],
+    ] as const) {
+      const result = translatedTree(translatedTree(surface.en, first).next, last);
+      expect(result.next).toEqual(fresh.next);
+    }
+    const original = sample.map(({ key }) => ({ key, value: source[0]?.[1] ?? "" }));
+    expect(translatedTree(surface.en, [...original, ...sample]).next).toEqual(fresh.next);
+    expect(translatedTree(fresh.next, original).next).toEqual(translatedTree(surface.en, original).next);
+    expect(translatedTree(fresh.next, sample).next).toEqual(fresh.next);
+  }
+}, 30_000);

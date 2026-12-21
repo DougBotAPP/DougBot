@@ -242,7 +242,7 @@ function setAt(tree: LocaleStrings, key: string, value: string) {
     const next = node[p];
     if (typeof next === "object") node = next;
     else {
-      const fresh: LocaleStrings = {};
+      const fresh: LocaleStrings = Object.create(null);
       node[p] = fresh;
       node = fresh;
     }
@@ -253,7 +253,7 @@ function setAt(tree: LocaleStrings, key: string, value: string) {
 /** `target`'s keys in `source`'s order (each base key's plural forms and feminine variant together). */
 function ordered(source: LocaleStrings, target: LocaleStrings): LocaleStrings {
   const have = new Map(flatten(target));
-  const out: LocaleStrings = {};
+  const out: LocaleStrings = Object.create(null);
   const done = new Set<string>();
   const byBase = new Map<string, string[]>();
   for (const k of have.keys()) {
@@ -279,31 +279,36 @@ function ordered(source: LocaleStrings, target: LocaleStrings): LocaleStrings {
 const suffixed = (key: string, female: boolean, plural?: string) =>
   `${key}${female ? "_female" : ""}${plural ? `_${plural}` : ""}`;
 
+type Translation = { key: string; value: Forms; female?: Forms };
+
+/** A batch replaces every form of each touched key. As with separate writes, the last translation wins. */
+export function translatedTree(target: LocaleStrings, items: Translation[]) {
+  const touched = new Map(items.map((item) => [item.key, item]));
+  const next: LocaleStrings = Object.create(null);
+  for (const [key, value] of flatten(target)) if (!touched.has(splitKey(key).base)) setAt(next, key, value);
+  for (const item of touched.values()) {
+    for (const [female, forms] of [
+      [false, item.value],
+      [true, item.female],
+    ] as const) {
+      if (forms === undefined) continue;
+      if (typeof forms === "string") setAt(next, suffixed(item.key, female), forms);
+      else for (const [p, v] of Object.entries(forms)) setAt(next, suffixed(item.key, female, p), v);
+    }
+  }
+  return { next, touched };
+}
+
 function apply(code: AppLocale, file: string) {
   const { items } = JSON.parse(readFileSync(file, "utf8")) as {
-    items: { file: string; key: string; value: Forms; female?: Forms }[];
+    items: (Translation & { file: string })[];
   };
   const problems: string[] = [];
   const writes: [string, LocaleStrings | Changes][] = [];
   for (const [name, s] of Object.entries(SURFACES)) {
     const mine = items.filter((i) => i.file === name);
     if (mine.length === 0) continue;
-    const target = read(s.target(code));
-    const flat = new Map(flatten(target));
-    for (const item of mine) {
-      for (const k of [...flat.keys()]) if (splitKey(k).base === item.key) flat.delete(k);
-      for (const [female, forms] of [
-        [false, item.value],
-        [true, item.female],
-      ] as const) {
-        if (forms === undefined) continue;
-        if (typeof forms === "string") flat.set(suffixed(item.key, female), forms);
-        else for (const [p, v] of Object.entries(forms)) flat.set(suffixed(item.key, female, p), v);
-      }
-    }
-    const next: LocaleStrings = {};
-    for (const [k, v] of flat) setAt(next, k, v);
-    const touched = new Set(mine.map((i) => i.key));
+    const { next, touched } = translatedTree(read(s.target(code)), mine);
     const found = checkLocale({
       source: s.en,
       target: next,
