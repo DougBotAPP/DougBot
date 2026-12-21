@@ -103,7 +103,11 @@ function asksForWork(words: string) {
 export function directPageLookup(message: string, tools: readonly ToolDefinition[]) {
   if (message.length > 1600 || !/https?:\/\//i.test(message)) return false;
   const text = unaddressed(message);
-  if (!/^(?:(?:leia|consulte|read|check) |use (?:o )?web_fetch\b)/i.test(text)) return false;
+  // Only ignore a greeting and a courtesy phrase at the start. Check the entire request below.
+  const instruction = text
+    .replace(/^(?:oi|ol[áa]|bom dia|boa (?:tarde|noite)|hi|hello|good (?:morning|afternoon|evening))[,!.]?\s+/i, "")
+    .replace(/^(?:(?:por favor|please),?|preciso do seguinte[.:])\s+/i, "");
+  if (!/^(?:(?:leia|consulte|read|check)\s+|use\s+(?:o\s+)?web_fetch\b)/i.test(instruction)) return false;
   if (!urlsIn(text).length || !tools.some((t) => t.name === "web_fetch" && !t.connectionId && !t.scope)) return false;
   const words = normalized(text.replace(/https?:\/\/[^\s<>"'`]+/gi, " "))
     .replace(/\s+/g, " ")

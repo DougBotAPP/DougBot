@@ -840,7 +840,7 @@ export function matchedSkillsNote(skills: readonly PromptSkillEntry[], blurb: (d
 export function skillBlurb(description: string): string {
   const flat = description.replace(/\s+/g, " ").trim();
   if (flat.length <= SKILL_BLURB_MAX) return flat;
-  const cut = flat.slice(0, SKILL_BLURB_MAX - 1);
+  const cut = cutText(flat, SKILL_BLURB_MAX - 1);
   const space = cut.lastIndexOf(" ");
   return `${(space > SKILL_BLURB_MAX / 2 ? cut.slice(0, space) : cut).replace(/[\s,;:.\-–—]+$/, "")}…`;
 }

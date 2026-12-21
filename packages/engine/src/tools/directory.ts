@@ -442,7 +442,7 @@ export function presentTools(
     // A big connector's own tools stay behind its directory, and are found by `find_tools` too.
     const behind = tools.filter((t) => !taken.has(t.name));
     const groups = deferrableGroups(shown.flatMap((t) => directoryRole(t)?.tools ?? [t])).map((g) => g.label);
-    return [...shown, ...onDemandTools(behind, sensitive, shown, blocked, groups)];
+    return [...shown, ...onDemandTools(behind, sensitive, shown, blocked, { every: groups })];
   }
   if (loaded) {
     const keep = new Set(loaded);
@@ -461,7 +461,7 @@ export function presentTools(
     if (later.length === 0 && !keepDiscovery) return shown;
     const taken = new Set(shown.map((t) => t.name));
     if (taken.has(ON_DEMAND_FIND) || taken.has(ON_DEMAND_USE)) return [...shown, ...later];
-    return [...shown, ...onDemandTools(later, sensitive, shown, blocked)];
+    return [...shown, ...onDemandTools(later, sensitive, shown, blocked, { pages })];
   }
   return withDirectories(tools, sensitive, tools);
 }
@@ -914,25 +914,23 @@ function onDemandTools(
   tools: ToolDefinition[],
   sensitive: IsSensitive,
   loaded: ToolDefinition[],
-  blocked?: BlockedTools,
-  /** Every tool is listed (`EVERY_TOOL`): the groups the agent has, named the same in every run. */
-  every?: string[],
+  blocked: BlockedTools | undefined,
+  { every, pages }: { every?: string[]; pages?: boolean },
 ): ToolDefinition[] {
-  const groups = deferrableGroups(tools, true);
+  // A direct page read already lists the relevant tools and names every available group in the prompt.
+  // Build its search index only if requested. EVERY_TOOL already supplies the complete group list.
+  const groups = every || pages ? undefined : deferrableGroups(tools, true);
   const label = "other";
-  // Compact grouped index of on-demand tool names so models can call `use_tool` directly in 1 hop when they know the
-  // exact name, or batch searches with `queries`. Individual huge groups are truncated/skipped so one large connector
-  // never wipes out the rest of the catalog.
   const catalogParts: string[] = [];
   let catalogChars = 0;
-  for (const g of groups) {
-    const names = g.tools.map((t) => t.name);
-    let piece = `${g.key}{${names.join(",")}}`;
-    if (piece.length > 160) {
-      const head = names.slice(0, 4).join(",");
-      piece = `${g.key}{${head},+${names.length - 4}}`;
+  for (const { key, tools: members } of groups ?? []) {
+    // Limit the preview, never the tools available for search. Count only names actually omitted.
+    const names = members.map((t) => t.name);
+    let piece = `${key}{${names.join(",")}}`;
+    for (let n = Math.min(4, names.length - 1); piece.length > 160 && n > 0; n--) {
+      piece = `${key}{${names.slice(0, n).join(",")},+${names.length - n}}`;
     }
-    if (catalogChars + piece.length + 2 > 420) continue;
+    if (piece.length > 160 || catalogChars + piece.length + 2 > 420) continue;
     catalogParts.push(piece);
     catalogChars += piece.length + 2;
   }
@@ -943,7 +941,9 @@ function onDemandTools(
     name: ON_DEMAND_FIND,
     description: every
       ? `Search all your tools${every.length ? ` (the conversation's and ${every.join(", ")})` : ""} by what you need to do; returns the best matches with their exact names, what each needs (input) and whether it asks a person's approval. Call one directly, or with \`${ON_DEMAND_USE}\`. It also tells which tools you aren't allowed to use yet and how to ask for them. Search before saying you can't do something.`
-      : `Search on-demand and loaded tools by task (pass \`query\` or batch \`queries[]\`) before saying you can't do something. Returns names, inputs, guidance, approval rules and how to request missing access. Run any match (or any catalog tool directly) with \`${ON_DEMAND_USE}\`.${catalogHint}`,
+      : pages
+        ? `Search by task (\`query\` or batch \`queries\`) before reporting missing access. Returns names, inputs, guidance, approval rules and how to request access. Run matches with \`${ON_DEMAND_USE}\`.`
+        : `Search on-demand and loaded tools by task (pass \`query\` or batch \`queries[]\`) before saying you can't do something. Returns names, inputs, guidance, approval rules and how to request missing access. Run any match (or any catalog tool directly) with \`${ON_DEMAND_USE}\`.${catalogHint}`,
     inputSchema: {
       type: "object",
       properties: {
@@ -998,6 +998,7 @@ function onDemandTools(
         }
       }
       const rank = toolRanker([...catalog, ...new Set(blockedNow?.tools.map((b) => b.tool))], "");
+      const labels = every ?? (groups ?? deferrableGroups(tools, true)).map((g) => g.label);
       const sections = queries.map((q) =>
         findTools(
           "",
@@ -1005,7 +1006,7 @@ function onDemandTools(
           { ...input, query: q },
           sensitive,
           rank,
-          every ?? groups.map((g) => g.label),
+          labels,
           ON_DEMAND_USE,
           loaded,
           blockedNow,
@@ -1030,7 +1031,7 @@ function onDemandTools(
   };
   const use: ToolDefinition = {
     name: ON_DEMAND_USE,
-    description: `Run one of your tools by its exact name (from \`${ON_DEMAND_FIND}\` or its Catalog), with its input in \`arguments\`. Approvals and permissions are the tool's own.`,
+    description: `Run one of your tools by its exact name (from \`${ON_DEMAND_FIND}\`${pages ? "" : " or its Catalog"}), with its input in \`arguments\`. Approvals and permissions are the tool's own.`,
     inputSchema: {
       type: "object",
       properties: {
@@ -1202,36 +1203,19 @@ const WIRE_MAX_LENGTH_FROM = 4000;
  * full `inputSchema`. Never used on `outputSchema` (structured output).
  */
 export function apiToolSchema(schema: JsonSchema): JsonSchema {
-  const strip = (node: unknown): unknown => {
-    if (Array.isArray(node)) return node.map(strip);
-    if (!node || typeof node !== "object") return node;
-    const out: Record<string, unknown> = {};
-    for (const [key, value] of Object.entries(node)) {
-      if (key === "additionalProperties" && value === false) continue;
-      if (key === "minLength" && typeof value === "number" && value <= 1) continue;
-      if (key === "maxLength" && typeof value === "number" && value >= WIRE_MAX_LENGTH_FROM) continue;
-      out[key] =
-        key === "properties" && value && typeof value === "object"
-          ? Object.fromEntries(Object.entries(value).map(([name, s]) => [name, strip(s)]))
-          : key === "enum" || key === "required" || key === "const" || key === "default"
-            ? value
-            : strip(value);
-    }
-    return out;
-  };
-  return strip(schema) as JsonSchema;
+  return trimSchemaNode(schema) as JsonSchema;
 }
 
-/** Shrinks JSON Schema verbosity while keeping `required`, types, enums and descriptions up to `descMax` chars. */
-function trimSchemaNode(node: unknown, descMax: number, depth = 0): unknown {
-  if (depth > 5 || !node || typeof node !== "object") return node;
+/** Only discovery and repair messages limit descriptions and stop trimming at depth five. */
+function trimSchemaNode(node: unknown, descMax?: number, depth = 0): unknown {
+  if (!node || typeof node !== "object" || (descMax !== undefined && depth > 5)) return node;
   if (Array.isArray(node)) return node.map((v) => trimSchemaNode(v, descMax, depth + 1));
   const out: Record<string, unknown> = {};
   for (const [k, v] of Object.entries(node as Record<string, unknown>)) {
     if (k === "additionalProperties" && v === false) continue;
     if (k === "minLength" && typeof v === "number" && v <= 1) continue;
     if (k === "maxLength" && typeof v === "number" && v >= WIRE_MAX_LENGTH_FROM) continue;
-    if (k === "description" && typeof v === "string") {
+    if (descMax !== undefined && k === "description" && typeof v === "string") {
       out[k] = v.length > descMax ? cutText(v, descMax) : v;
       continue;
     }
@@ -1243,7 +1227,7 @@ function trimSchemaNode(node: unknown, descMax: number, depth = 0): unknown {
               trimSchemaNode(pv, descMax, depth + 1),
             ]),
           )
-        : k === "enum" || k === "required" || k === "const" || k === "default"
+        : k === "enum" || k === "required" || k === "const" || k === "default" || k === "examples" || k === "example"
           ? v
           : trimSchemaNode(v, descMax, depth + 1);
   }
@@ -1267,19 +1251,15 @@ function paramSignature(schema: JsonSchema): string {
   return `(${parts.join(", ")})`;
 }
 
-/** Full trimmed input schema for gateway repair messages (`tool.invalid_input`), capped at `FULL_SCHEMA_CHARS`. */
-export function fullCompactSchema(schema: JsonSchema) {
-  const trimmed = trimSchemaNode(schema, 260) as JsonSchema;
+/** Put required inputs first so they survive truncation, even for large connectors. */
+function schemaText(schema: JsonSchema, description: number, limit: number) {
+  const trimmed = trimSchemaNode(schema, description) as JsonSchema;
   const text = JSON.stringify({ ...(trimmed.required ? { required: trimmed.required } : {}), ...trimmed });
-  return text.length > FULL_SCHEMA_CHARS ? `${cutText(text, FULL_SCHEMA_CHARS)}…` : text;
+  return text.length > limit ? `${cutText(text, limit)}…` : text;
 }
 
-/** A tool's input schema, short enough for a search result: `required` first, so the cut never takes it. */
-export function compactSchema(schema: JsonSchema) {
-  const trimmed = trimSchemaNode(schema, 140) as JsonSchema;
-  const text = JSON.stringify({ ...(trimmed.required ? { required: trimmed.required } : {}), ...trimmed });
-  return text.length > SCHEMA_CHARS ? `${cutText(text, SCHEMA_CHARS)}…` : text;
-}
+export const fullCompactSchema = (schema: JsonSchema) => schemaText(schema, 260, FULL_SCHEMA_CHARS);
+export const compactSchema = (schema: JsonSchema) => schemaText(schema, 140, SCHEMA_CHARS);
 
 /** How a person gets a connector the agent lacks, in the app's words (and the Portuguese the app shows). */
 export const HOW_TO_GET: Record<MissingConnector["state"], (label: string) => string> = {
