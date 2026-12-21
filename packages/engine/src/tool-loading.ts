@@ -1,3 +1,4 @@
+import { urlsIn } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gt, isNull, ne, or, schema, sql } from "@dougbot/db";
 import type { Channel } from "./channels";
 import { inSessionSql, sessionWindowOfRun } from "./conversation-sessions";
@@ -47,9 +48,10 @@ export interface ToolGroupChoice {
   /**
    * "judge", or why it fell back to the core tools and `keep` ("timeout", "error", "none"), or "small_talk": a
    * greeting or thanks, "chat_only" when the question limits its sources to the conversation, or "named_app"
-   * when a short lookup names an app whose entire group is already loaded.
+   * when a short lookup names an app whose entire group is already loaded. A direct reading of supplied
+   * pages with the built-in reader already in hand is "web_lookup".
    */
-  source: "judge" | "timeout" | "error" | "none" | "small_talk" | "chat_only" | "named_app";
+  source: "judge" | "timeout" | "error" | "none" | "small_talk" | "chat_only" | "named_app" | "web_lookup";
   /** Groups loaded without asking (`keptToolGroups`). */
   kept: string[];
 }
@@ -79,15 +81,7 @@ export function asksFromChatOnly(message: string) {
   );
 }
 
-/** A short request for an answer can leave unrelated authoring schemas in find_tools. This never narrows
- * the available sources. The groups selected for the turn (including the previous turn's tools) still load. */
-export function asksForAnswer(message: string): boolean {
-  const text = message.trim().replace(/^@\S+\s+/, "");
-  if (!text || text.length > 320 || /[\n@`]|https?:\/\//i.test(text)) return false;
-  const words = text
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
+function asksForWork(words: string) {
   const action =
     /\b(?:envie|mande|publique|agende|crie|gere|edite|altere|atualize|apague|exclua|salve|instale|execute|acesse|abra|compre|aprove|pague|lembre|anote|delegue|encaminhe)\b/;
   const infinitive =
@@ -98,8 +92,44 @@ export function asksForAnswer(message: string): boolean {
     /\b(?:send|post|publish|schedule|create|generate|edit|delete|update|save|install|run|buy|approve|pay|remember|delegate|forward)\b/;
   const task =
     /\b(?:pode|poderia|consegue|vamos|faca|fazer|prepare|monte|produza|pesquise|procure|busque|anexe|baixe|revise|implemente|corrija|programe|configure|conecte|can you|could you|would you|make|prepare|build|download|attach|fix|implement|configure|connect)\b/;
-  if (task.test(words) || action.test(words) || infinitive.test(words) || informal.test(words) || english.test(words))
-    return false;
+  return (
+    task.test(words) || action.test(words) || infinitive.test(words) || informal.test(words) || english.test(words)
+  );
+}
+
+/** Reading supplied public pages can start with the reader already in hand. Leave mixed work,
+ * connected sources and requests without the built-in reader to the normal selection. */
+export function directPageLookup(message: string, tools: readonly ToolDefinition[]) {
+  if (message.length > 1600 || !/https?:\/\//i.test(message)) return false;
+  const text = message.trim().replace(/^@\S+\s+/, "");
+  if (!/^(?:(?:leia|consulte|read|check) |use (?:o )?web_fetch\b)/i.test(text)) return false;
+  if (!urlsIn(text).length || !tools.some((t) => t.name === "web_fetch" && !t.connectionId && !t.scope)) return false;
+  const words = text
+    .replace(/https?:\/\/[^\s<>"'`]+/gi, " ")
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "")
+    .replace(/\s+/g, " ")
+    .replace(/\b(?:nao |do not |don't )(\w+)\b/g, (whole, verb) => (asksForWork(verb) ? "" : whole));
+  return (
+    /[?？](?:$|\s)/.test(words) &&
+    !/[@`$]|\b(?:chat|conversa|wiki|issues?|tarefas?|email|mail|calendario|calendar|agenda|drive|local|arquivo|file|repositorio|repository|monitor|monitore|avise|notify|login|sign in)\b/.test(
+      words,
+    ) &&
+    !asksForWork(words)
+  );
+}
+
+/** A short request for an answer can leave unrelated authoring schemas in find_tools. This never narrows
+ * the available sources. The groups selected for the turn (including the previous turn's tools) still load. */
+export function asksForAnswer(message: string): boolean {
+  const text = message.trim().replace(/^@\S+\s+/, "");
+  if (!text || text.length > 320 || /[\n@`]|https?:\/\//i.test(text)) return false;
+  const words = text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+  if (asksForWork(words)) return false;
   // A second sentence can specify a format. A second request, decision or follow-up needs the full list.
   const suffix = words.split(/[?？]/);
   if (suffix.length > 2) return false;

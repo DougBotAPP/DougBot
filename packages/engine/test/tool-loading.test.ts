@@ -9,6 +9,7 @@ import {
   createFakeJudge,
   createJobHandlers,
   createToolGateway,
+  createWebToolSource,
   describeCapabilities,
   drainOutbox,
   grantScopes,
@@ -135,6 +136,32 @@ test("an explicit chat-only question keeps search and the usual response checks"
   expect(names).toContain("find_tools");
   expect(names).toContain("search_context");
   expect(names).not.toContain("list_issues");
+});
+
+test("a direct reading question with a supplied link skips speculation while actions keep group prediction", async () => {
+  f = await setup({
+    toolsOnDemand: true,
+    issueTools: true,
+    contextTools: true,
+    conductJudges: true,
+    toolSources: [createWebToolSource()],
+    judge: (kind) => (kind === "follow_through" ? "done" : kind === "tool_groups" ? 0.9 : 0),
+    reply: () => ({ chunks: ["Não encontrei a cláusula."] }),
+  });
+  const calls = () => (f.context.judge as ReturnType<typeof createFakeJudge>).calls.map((c) => c.kind);
+  await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "issues:read" }]);
+  const question = "@dev Leia https://www.gnu.org/licenses/agpl-3.0.html e responda. Qual a licença?";
+  for (const body of [question, `${question} Crie uma tarefa.`]) {
+    await postPersonMessage(f, f.owner.id, f.org.id, f.general.id, { body });
+    await drainOutbox(f.db, f.handlers);
+  }
+  expect(calls().filter((k) => k === "tool_groups")).toHaveLength(1);
+  expect(calls().filter((k) => k === "follow_through")).toHaveLength(2);
+  const names = (index: number) => f.provider.calls[index]?.request.tools?.map((t) => t.name);
+  expect(names(0)).toContain("web_fetch");
+  expect(names(0)).toContain("find_tools");
+  expect(names(0)).not.toContain("list_issues");
+  expect(names(1)).toContain("list_issues");
 });
 
 test("a conversation-only restriction skips the wiki for that question alone", async () => {

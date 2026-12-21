@@ -4,6 +4,7 @@ import {
   createWebToolSource,
   DISCOVERY_TOOLS,
   describeTools,
+  directPageLookup,
   discoveryTools,
   rankTools,
   searchTools,
@@ -556,4 +557,44 @@ test("a unique literal description or its first words ranks first when the agent
     }
   }
   expect(checked).toBeGreaterThan(all.length);
+});
+
+// 587cc16f32: URLs are data. Only an explicit reading question with a granted reader
+// can bypass group prediction. Even one additional action restores normal selection.
+test("a direct reading leaves mixed tasks, missing readers and connector homonyms alone", async () => {
+  const web = await createWebToolSource().tools({} as ToolContext);
+  const reader = web.find((t) => t.name === "web_fetch");
+  if (!reader) throw Error("missing reader");
+  const unavailable = [
+    web.filter((t) => t !== reader),
+    [{ ...reader, connectionId: "other" }],
+    [{ ...reader, scope: "custom:read" }],
+  ];
+  for (const address of [
+    "https://www.gnu.org/licenses/agpl-3.0.html",
+    "https://www.postgresql.org/docs/current/sql-update.html",
+    "https://www.rfc-editor.org/rfc/rfc9110.html#section-9",
+  ]) {
+    for (const read of ["Leia", "Consulte", "Read", "Check", "Use web_fetch to read", "Use o web_fetch para ler"]) {
+      const body = `@dev ${read} ${address}. What changed?`;
+      expect(directPageLookup(body, web)).toBe(true);
+      for (const catalog of unavailable) expect(directPageLookup(body, catalog)).toBe(false);
+      for (const extra of [
+        " Create an issue.",
+        " Update the spreadsheet.",
+        " Envie o resultado.",
+        " Avise @bia.",
+        " Salve no Drive.",
+        " Check my calendar.",
+        " Post the answer.",
+        " Abra uma tarefa.",
+        " Também consulte a wiki.",
+        " Use o arquivo local.",
+      ])
+        expect(directPageLookup(body + extra, web)).toBe(false);
+      expect(directPageLookup(body.replace(address, ""), web)).toBe(false);
+      expect(directPageLookup(body.replace("What changed?", ""), web)).toBe(false);
+      expect(directPageLookup(body.replace(read, "Do not read"), web)).toBe(false);
+    }
+  }
 });

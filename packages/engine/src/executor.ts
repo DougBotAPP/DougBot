@@ -633,6 +633,7 @@ import {
   asksForAnswer,
   asksFromChatOnly,
   chooseToolGroups,
+  directPageLookup,
   keptToolGroups,
   namedAppGroup,
   needsExternalLookup,
@@ -2841,10 +2842,12 @@ async function executeRunInner(
   }
   // Keep the advertised core consistent while the optional group prediction runs. The same choice is stored
   // below for subsequent calls. A small catalog already fits and gains nothing from an extra search.
-  const shortAnswer =
-    needsContext && deps.toolsOnDemand && !trigger?.meta.via && !run.workId && !run.issueId && asksForAnswer(question);
-  const shortQuestion = shortAnswer && granted.length > DIRECTORY_MAX_TOOLS;
-  const answering = shortQuestion && deps.context?.judge && !every && agent?.brain === "model";
+  const direct = needsContext && deps.toolsOnDemand && !trigger?.meta.via && !run.workId && !run.issueId;
+  const shortAnswer = direct && asksForAnswer(question);
+  const pages = direct && agent?.brain === "model" && !every && directPageLookup(question, granted);
+  const largeCatalog = granted.length > DIRECTORY_MAX_TOOLS;
+  const shortQuestion = shortAnswer && largeCatalog;
+  const answering = largeCatalog && (shortAnswer || pages) && deps.context?.judge && !every && agent?.brain === "model";
   const answerCatalog = shortQuestion && cliPure && (chatOnly || !needsLocalTools(question));
   const readAnswerTurn = shortAnswer && cliPure && (chatOnly || !needsLocalTools(question));
   const answerCompact =
@@ -2970,7 +2973,7 @@ async function executeRunInner(
           const app = judge && question && !chatOnly && !smallTalk ? namedAppGroup(question, granted) : null;
           const lookup = app && !trigger?.meta.via && simpleAppLookup(question);
           const [recent, kept, live] = await Promise.all([
-            !judge || smallTalk || chatOnly || lookup ? null : recentMessages(),
+            !judge || smallTalk || chatOnly || lookup || pages ? null : recentMessages(),
             keptToolGroups(db, run, granted, previousRun()).catch(() => [] as string[]),
             // Asked from inside a live file, one attached, or in a file's own conversation: its own tools come with
             // it (ADR 0196 §6, ADR 0199).
@@ -2993,9 +2996,11 @@ async function executeRunInner(
               ? "chat_only"
               : lookup && !live
                 ? "named_app"
-                : !judge
-                  ? "none"
-                  : null;
+                : pages && !app && !live
+                  ? "web_lookup"
+                  : !judge
+                    ? "none"
+                    : null;
           const choice: ToolGroupChoice =
             source || !judge
               ? { groups: [...new Set(withAttachments)], scores: {}, source: source ?? "none", kept: keep }
