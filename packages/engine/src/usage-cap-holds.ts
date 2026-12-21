@@ -131,12 +131,14 @@ function take(
     );
     if (blockingCap(states)) return { reached: true };
     const full = states.find((state) => {
-      const others = held.filter((h) => state.scope === "workspace" || h.agentId === agentId);
-      const amount = others.reduce(
-        (sum, h) => sum + (state.unit === "usd" ? Number(h.nanoUsd) / 1e9 : Number(h.tokens)),
-        0,
-      );
-      return state.used + amount >= state.limit;
+      // Sum integer billing units before converting to dollars. 0.1 + 0.7 would admit another call at 0.8.
+      const usd = state.unit === "usd";
+      const scale = usd ? 1e9 : 1;
+      let total = Math.round(state.used * scale);
+      for (const h of held) {
+        if (state.scope === "workspace" || h.agentId === agentId) total += Number(usd ? h.nanoUsd : h.tokens);
+      }
+      return total / scale >= state.limit;
     });
     if (full) return { reached: false, full };
     const id = Bun.randomUUIDv7();

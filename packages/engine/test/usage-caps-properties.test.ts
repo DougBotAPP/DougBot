@@ -1,5 +1,8 @@
 import { expect, test } from "bun:test";
+import { schema } from "@dougbot/db";
+import { holdUsageCap, setUsageCaps } from "../src";
 import { blockingCap, capPeriodEnd, dayKeyUtc, dayStartUtc, evaluateUsageCaps, monthKeyUtc } from "../src/usage-caps";
+import { setup } from "./fixtures";
 
 test("667e518034: UTC reset boundaries agree at the first and last millisecond of every day in a Gregorian cycle", () => {
   const day = 86_400_000;
@@ -54,5 +57,45 @@ test("667e518034, 49ed0f2280: every subset of eight caps waits for the last bloc
       const reset = mask & 0xaa ? "2024-03-01T00:00:00.000Z" : mask ? "2024-02-29T00:00:00.000Z" : undefined;
       for (const order of [states, [...states].reverse()]) expect(blockingCap(order)?.resetsAt).toBe(reset);
     }
+  }
+});
+
+test("5a4916ca40: splitting held dollars across callers cannot open a slot at the exact cap", async () => {
+  const { db, owner, org, agent, close } = await setup();
+  try {
+    await setUsageCaps(db, owner.id, org.id, { workspace: { dailyUsd: 0.8 } });
+    const now = new Date();
+    const expiresAt = new Date(now.getTime() + 60_000);
+    const request = {
+      agentId: agent.id,
+      now: () => now,
+      waitMs: 0,
+      personWaiting: false,
+      enforce: true,
+      estimate: { nanoUsd: 1, tokens: 0 },
+    };
+    for (const part of [100_000_000, 1, 7, 200_000_000, 330_000_000, 700_000_000]) {
+      for (const gap of [0, 1, -1]) {
+        await db.insert(schema.usageCapHolds).values(
+          [part, 800_000_000 - part - gap].map((nanoUsd, i) => ({
+            orgId: org.id,
+            agentId: i === 0 ? agent.id : null,
+            nanoUsd,
+            tokens: 0,
+            expiresAt,
+          })),
+        );
+        if (gap > 0) {
+          const ok = await holdUsageCap(db, org.id, request);
+          expect(ok).not.toBeNull();
+          await ok?.release();
+        } else {
+          await expect(holdUsageCap(db, org.id, request)).rejects.toMatchObject({ byHolds: true });
+        }
+        await db.delete(schema.usageCapHolds);
+      }
+    }
+  } finally {
+    await close();
   }
 });
