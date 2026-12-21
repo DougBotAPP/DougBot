@@ -287,6 +287,19 @@ function attributeEnds(html: string): Int32Array {
   return ends;
 }
 
+/** The first unquoted >, without allocating an index for a well-formed page. */
+function attributeEnd(html: string, from: number): number {
+  for (let i = from; i < html.length; i++) {
+    const c = html.charCodeAt(i);
+    if (c === GREATER) return i;
+    if (c === DOUBLE_QUOTE || c === SINGLE_QUOTE) {
+      i = html.indexOf(html.charAt(i), i + 1);
+      if (i < 0) return -1;
+    }
+  }
+  return -1;
+}
+
 interface Tag {
   /** Index of the `<`. */
   start: number;
@@ -312,8 +325,9 @@ function* tags(html: string): Generator<Tag> {
     if (isAsciiLetter(html.charCodeAt(nameAt))) {
       let nameEnd = nameAt + 1;
       while (isNameChar(html.charCodeAt(nameEnd))) nameEnd++;
-      ends ??= attributeEnds(html);
-      const close = ends[nameEnd] ?? -1;
+      // Successful scans never overlap. After one failed scan, index the page once for all retries.
+      const close = ends ? (ends[nameEnd] ?? -1) : attributeEnd(html, nameEnd);
+      if (close < 0) ends ??= attributeEnds(html);
       if (close >= 0) {
         yield {
           start: at,
@@ -337,6 +351,14 @@ function attributes(raw: string): Map<string, string> {
     if (name && !out.has(name)) out.set(name, decodeEntities(m[2] ?? m[3] ?? m[4] ?? ""));
   }
   return out;
+}
+
+/** Media attributes in source order. Decode each value once, after finding its boundaries in the original HTML. */
+export function* htmlMediaTags(html: string) {
+  for (const tag of tags(html)) {
+    if (tag.closing || !/^(?:meta|img|video|source)$/i.test(tag.name) || !/^[\s/]/.test(tag.raw)) continue;
+    yield { name: tag.name.toLowerCase(), attrs: attributes(tag.raw) };
+  }
 }
 
 const isZero = (v: string) => /^[+-]?0*(\.0*)?[a-z%]*$/.test(v) && /0/.test(v) && !/[1-9]/.test(v);

@@ -1,4 +1,4 @@
-import { decodeEntities, htmlToText } from "@dougbot/adapters";
+import { decodeEntities, htmlMediaTags, htmlToText } from "@dougbot/adapters";
 import { bytesToBase64, type ToolImage } from "@dougbot/providers";
 import type { AnswerCard } from "@dougbot/ui/answer/cards";
 import { siteOf } from "@dougbot/ui/answer/cards";
@@ -1497,39 +1497,25 @@ const absolute = (v: unknown, base?: string) => {
 
 const SKIP_MEDIA = /(?:1x1|pixel|spacer|blank\.gif|favicon|apple-touch-icon|^data:)/i;
 
-function findHtmlAttr(lowerTag: string, rawTag: string, name: string): string | undefined {
-  let pos = 0;
-  while (pos < lowerTag.length) {
-    const idx = lowerTag.indexOf(name, pos);
-    if (idx < 0) return undefined;
-    pos = idx + name.length;
-    if (idx > 0 && !/[\s/]/.test(lowerTag.charAt(idx - 1))) continue;
-    let cursor = pos;
-    while (cursor < lowerTag.length && /\s/.test(lowerTag.charAt(cursor))) cursor++;
-    if (lowerTag.charAt(cursor) !== "=") continue;
-    cursor++;
-    while (cursor < lowerTag.length && /\s/.test(lowerTag.charAt(cursor))) cursor++;
-    const quote = rawTag.charAt(cursor);
-    if (quote === '"' || quote === "'") {
-      const end = rawTag.indexOf(quote, cursor + 1);
-      return end > cursor ? rawTag.slice(cursor + 1, end) : undefined;
-    }
-    let end = cursor;
-    while (end < rawTag.length && !/[\s>]/.test(rawTag.charAt(end))) end++;
-    return rawTag.slice(cursor, end);
-  }
-  return undefined;
-}
-
 function bestSrcsetCandidate(raw: string | undefined): string | undefined {
   if (!raw) return undefined;
   let bestUrl = "";
   let bestScore = -1;
-  for (const part of raw.split(/,\s+/)) {
-    const tokens = part.trim().split(/\s+/);
-    const url = tokens[0];
-    if (!url) continue;
-    const desc = tokens[1] ?? "";
+  // A URL runs to whitespace, including internal commas. A trailing comma ends a
+  // descriptorless URL. After a descriptor the next candidate needs no leading space.
+  const urls = /[^,\s]\S*/g;
+  for (let match = urls.exec(raw); match; match = urls.exec(raw)) {
+    const token = match[0];
+    let end = token.length;
+    while (token[end - 1] === ",") end--;
+    const url = token.slice(0, end);
+    let desc = "";
+    if (end === token.length) {
+      const comma = raw.indexOf(",", urls.lastIndex);
+      const stop = comma < 0 ? raw.length : comma;
+      desc = raw.slice(urls.lastIndex, stop).trim().split(/\s+/, 1)[0] ?? "";
+      urls.lastIndex = stop;
+    }
     const wMatch = /^(\d+)w$/i.exec(desc);
     const xMatch = /^(\d+(?:\.\d+)?)x$/i.exec(desc);
     const score = wMatch ? Number(wMatch[1]) : xMatch ? Number(xMatch[1]) * 1000 : 0;
@@ -1543,51 +1529,33 @@ function bestSrcsetCandidate(raw: string | undefined): string | undefined {
 
 /** Pulls deduplicated visual media URLs (og/twitter meta, img src/data-src/srcset, video/source) from HTML in a linear scan. */
 export function extractPageMedia(html: string, baseUrl: string, max = 12): string[] {
-  const seen = new Set<string>();
-  const out: string[] = [];
+  const urls = new Set<string>();
   const pushUrl = (raw: string | undefined) => {
-    if (!raw || out.length >= max) return;
-    const trimmed = decodeEntities(raw).trim();
-    if (!trimmed) return;
-    const abs = absolute(trimmed, baseUrl);
-    if (!/^https?:\/\//i.test(abs) || SKIP_MEDIA.test(abs) || seen.has(abs)) return;
-    seen.add(abs);
-    out.push(abs);
+    if (!raw || urls.size >= max) return;
+    const abs = absolute(raw, baseUrl);
+    if (/^https?:\/\//i.test(abs) && !SKIP_MEDIA.test(abs)) urls.add(abs);
   };
-  const lower = html.toLowerCase();
-  let from = 0;
-  while (from < html.length && out.length < max) {
-    const start = lower.indexOf("<", from);
-    if (start < 0) break;
-    const end = html.indexOf(">", start + 1);
-    if (end < 0) break;
-    from = end + 1;
-    const rawTag = html.slice(start + 1, end);
-    const lowerTag = lower.slice(start + 1, end);
-    if (/^meta[\s/]/.test(lowerTag)) {
-      const prop = (
-        findHtmlAttr(lowerTag, rawTag, "property") ??
-        findHtmlAttr(lowerTag, rawTag, "name") ??
-        ""
-      ).toLowerCase();
-      if (/^(?:og:image(?::secure_url)?|twitter:image(?::src)?|og:video(?::url|:secure_url)?)$/.test(prop)) {
-        pushUrl(findHtmlAttr(lowerTag, rawTag, "content"));
+  if (max <= 0) return [];
+  for (const { name, attrs } of htmlMediaTags(html)) {
+    if (name === "meta") {
+      const prop = attrs.get("property") ?? attrs.get("name") ?? "";
+      if (/^(?:og:image(?::secure_url)?|twitter:image(?::src)?|og:video(?::url|:secure_url)?)$/i.test(prop)) {
+        pushUrl(attrs.get("content"));
       }
-    } else if (/^img[\s/]/.test(lowerTag)) {
+    } else if (name === "img") {
       pushUrl(
-        bestSrcsetCandidate(
-          findHtmlAttr(lowerTag, rawTag, "srcset") ?? findHtmlAttr(lowerTag, rawTag, "data-srcset"),
-        ) ??
-          findHtmlAttr(lowerTag, rawTag, "data-original") ??
-          findHtmlAttr(lowerTag, rawTag, "data-src") ??
-          findHtmlAttr(lowerTag, rawTag, "src"),
+        bestSrcsetCandidate(attrs.get("srcset") ?? attrs.get("data-srcset")) ??
+          attrs.get("data-original") ??
+          attrs.get("data-src") ??
+          attrs.get("src"),
       );
-    } else if (/^(?:video|source)[\s/]/.test(lowerTag)) {
-      pushUrl(findHtmlAttr(lowerTag, rawTag, "poster"));
-      pushUrl(findHtmlAttr(lowerTag, rawTag, "src"));
+    } else {
+      pushUrl(attrs.get("poster"));
+      pushUrl(attrs.get("src"));
     }
+    if (urls.size >= max) break;
   }
-  return out;
+  return [...urls];
 }
 
 // What a search service answers is read by index below: a regex that tries the rest of the text again from each
