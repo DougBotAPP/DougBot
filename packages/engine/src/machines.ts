@@ -1379,6 +1379,7 @@ export async function loadMachineForRun(db: Executor, orgId: string, machineId: 
         access: machines.access,
         executors: machines.executors,
         size: machines.size,
+        disks: machines.disks,
         protocol: machines.protocol,
         pairedByUserId: machines.pairedByUserId,
         deletedAt: machines.deletedAt,

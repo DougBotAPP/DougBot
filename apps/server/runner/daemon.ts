@@ -22,6 +22,7 @@ import {
   LOAD_SAMPLE_MS,
   MACHINE_PROTOCOL_VERSION,
   type MachineAgent,
+  type MachineDisk,
   type MachineOs,
   type MachineReplies,
   type MachineRequest,
@@ -60,6 +61,7 @@ import {
   setFolderAgents,
   setTool,
   TOOL_NAMES,
+  unaskable,
   writeAgents,
 } from "./access";
 import { AccountBrains } from "./account-brains";
@@ -117,6 +119,7 @@ import { type ConnectionOutcome, type Dial, RunnerConnection } from "./connectio
 import { runnerContained } from "./contained";
 import { DesktopManager } from "./desktop";
 import { DesktopSessions, type DesktopUser, runnerUser, systemDesktopUser } from "./desktop-session";
+import { DiskWatch } from "./disks";
 import { EgressObservation, probeEgress } from "./egress";
 import {
   EGRESS_RELAY_SOCKET,
@@ -442,6 +445,8 @@ export interface DaemonOptions {
   now?: () => number;
   watch?: boolean;
   caffeinate?: boolean;
+  /** Tests: the computer's other disks (default: read from the system, `otherDisks`). */
+  disks?: () => Promise<MachineDisk[] | null>;
   pairSleep?: (ms: number, signal?: AbortSignal) => Promise<void>;
   /** Tests (system mode): how agents' users are found and their workers started. */
   workers?: Pick<SupervisorOptions, "user" | "start">;
@@ -636,6 +641,8 @@ export class RunnerDaemon implements RequestObserver {
   private readonly macDesktop: MacDesktopManager | null;
   /** The OS permissions agents' work waits on here: the app asks the person, the server shows the wait. */
   private readonly permissionNeeds: PermissionNeeds;
+  /** The computer's other disks; none where nobody could allow one (system mode) or a box hides them. */
+  private readonly disks: DiskWatch | null;
 
   constructor(private readonly opts: DaemonOptions) {
     this.acPower = new AcCaffeinate({ allowed: opts.caffeinate !== false, log: opts.log });
@@ -699,6 +706,9 @@ export class RunnerDaemon implements RequestObserver {
     } catch {
       // an unreadable config starts unpaired
     }
+    this.disks = system || runnerContained() ? null : new DiskWatch(opts.disks);
+    // Read from now on, so the first `hello` usually has them.
+    this.disks?.current();
     const lent = system
       ? (opts.systemAccounts ?? {
           root: SYSTEM_ACCOUNTS_ROOT,
@@ -1984,6 +1994,7 @@ export class RunnerDaemon implements RequestObserver {
       },
       executors: () => this.helloExecutors(),
       load: () => this.load.summary(),
+      disks: () => this.disks?.current() ?? null,
       browserTraffic: () => this.traffic.summary(),
       egress: () => this.egress.current,
       context,
@@ -2474,6 +2485,7 @@ export class RunnerDaemon implements RequestObserver {
       paused: this.pauseState(),
       access,
       size: machineSize(workspaceReal),
+      ...((disks) => (disks ? { disks } : {}))(this.disks?.current()),
       claudeLoginMethods: this.accounts.claudeLoginMethods(),
       ...(this.sharedLoginBlocked && this.stored?.claudeSharedLogin
         ? { claudeLoginBlocked: this.sharedLoginBlocked }
@@ -3236,6 +3248,8 @@ export class RunnerDaemon implements RequestObserver {
     const abs = expandHome(given);
     const id = String(agent.id);
     if (allowedFor(this.access(), id, abs)) return { requestId: req.requestId, status: "granted" };
+    const never = unaskable(abs, { ...this.checkOpts(), disks: await this.disks?.refresh() });
+    if (never) throw new RunnerError("bad_request", never);
     const handle = String(agent.handle ?? "");
     const name = this.agentName(agent);
     const existing = this.requests.get(req.requestId);

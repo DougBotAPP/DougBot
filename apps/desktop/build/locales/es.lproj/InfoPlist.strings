@@ -3,5 +3,7 @@
 "NSDesktopFolderUsageDescription" = "Permite que los agentes que trabajan en esta Mac abran archivos de tu Escritorio.";
 "NSDocumentsFolderUsageDescription" = "Permite que los agentes que trabajan en esta Mac abran archivos de tu carpeta Documentos.";
 "NSDownloadsFolderUsageDescription" = "Permite que los agentes que trabajan en esta Mac abran archivos de tu carpeta Descargas.";
+"NSRemovableVolumesUsageDescription" = "Permite que los agentes que trabajan en este Mac abran archivos en los discos externos que autorices.";
+"NSNetworkVolumesUsageDescription" = "Permite que los agentes que trabajan en este Mac abran archivos en las carpetas de red que autorices.";
 "NSLocalNetworkUsageDescription" = "Permite que los agentes que trabajan en esta Mac encuentren teléfonos Android en tu Wi-Fi y se conecten a ellos.";
 "NSAppleEventsUsageDescription" = "Permite que los agentes que trabajan en este Mac automaticen las aplicaciones que autorices.";

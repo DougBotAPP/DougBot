@@ -331,6 +331,22 @@ export interface MachineLoad {
   sharedGb?: number;
 }
 
+/**
+ * A disk of a person's computer besides its system's (docs/adr/doug-0219-the-computers-other-disks.md): `path` is the
+ * folder to ask for (`/Volumes/HD 2`, `D:\\`). `hello.disks`, and a `pong`'s when the list changed, whole. Nothing new
+ * goes to the runner, so no protocol number: from an older one, and in system mode, the disks are unknown.
+ */
+export interface MachineDisk {
+  name: string;
+  path: string;
+  sizeGb: number;
+  freeGb: number;
+  readOnly?: true;
+}
+
+/** The disks a computer lists at most. */
+export const MAX_DISKS = 24;
+
 /** How often a computer's load is sampled (protocol 22). */
 export const LOAD_SAMPLE_MS = 5 * 60_000;
 
@@ -3823,6 +3839,8 @@ export interface RunnerInfo {
   ownUsage?: OwnPlanUsage;
   /** Protocol 22: how big the computer is. */
   size?: MachineSize;
+  /** Its disks besides the system's (absent: unknown). */
+  disks?: MachineDisk[];
   /** `PHONES_PROTOCOL`: the phones it reaches, and what it can build with. */
   phones?: RunnerPhone[];
   toolchains?: RunnerToolchains;
@@ -4668,6 +4686,7 @@ export type RunnerFrame =
       browserTraffic?: BrowserTraffic;
       egress?: MachineEgress;
       networkTransition?: MachineNetworkTransition | null;
+      disks?: MachineDisk[];
     }
   /** A task's progress: a human last line, files it touched, or elapsed time (throttled). */
   | {
@@ -5456,6 +5475,7 @@ export function parseRunnerFrame(raw: string): RunnerFrame | null {
         ...(f.mode === "system" ? { mode: "system" as const } : {}),
         ...(isObject(f.ownUsage) ? { ownUsage: parseOwnUsage(f.ownUsage) } : {}),
         ...(size ? { size } : {}),
+        ...(Array.isArray(f.disks) ? { disks: parseMachineDisks(f.disks) } : {}),
         ...(Array.isArray(f.claudeLoginMethods)
           ? { claudeLoginMethods: AUTH_METHODS.filter((m) => (f.claudeLoginMethods as unknown[]).includes(m)) }
           : {}),
@@ -5609,6 +5629,7 @@ export function parseRunnerFrame(raw: string): RunnerFrame | null {
         ...(browserTraffic ? { browserTraffic } : {}),
         ...(egress ? { egress } : {}),
         ...(transition || rawTransition === null ? { networkTransition: transition } : {}),
+        ...(Array.isArray(f.disks) ? { disks: parseMachineDisks(f.disks) } : {}),
       };
     }
     case "task.event": {
@@ -6225,6 +6246,36 @@ export function parseMachineSize(v: unknown): MachineSize | null {
       ? { limit: { cpus: l.cpus, memoryGb: l.memoryGb } }
       : {};
   return { cpus: v.cpus, memoryGb: v.memoryGb, diskGb: v.diskGb, ...limit };
+}
+
+/**
+ * `hello.disks`: the ones with a usable path and sane numbers. A disk's name is whatever someone called it and reaches
+ * the agents' prompt, so one with a line break or another control character is left out.
+ */
+export function parseMachineDisks(v: readonly unknown[]): MachineDisk[] {
+  const plain = (s: unknown, max: number): s is string =>
+    // biome-ignore lint/suspicious/noControlCharactersInRegex: control characters are what is refused
+    isString(s) && s.length > 0 && s.length <= max && !/[\u0000-\u001f\u007f\u2028\u2029]/.test(s);
+  return v
+    .flatMap((d): MachineDisk[] =>
+      isObject(d) &&
+      plain(d.name, 255) &&
+      plain(d.path, ACCESS_LIMITS.path) &&
+      /^(\/|[A-Za-z]:\\)/.test(d.path) &&
+      between(d.sizeGb, 0, 1 << 24) &&
+      between(d.freeGb, 0, 1 << 24)
+        ? [
+            {
+              name: d.name,
+              path: d.path,
+              sizeGb: d.sizeGb,
+              freeGb: d.freeGb,
+              ...(d.readOnly === true ? { readOnly: true as const } : {}),
+            },
+          ]
+        : [],
+    )
+    .slice(0, MAX_DISKS);
 }
 
 /** `pong.load` (protocol 22): sane numbers, else none. */

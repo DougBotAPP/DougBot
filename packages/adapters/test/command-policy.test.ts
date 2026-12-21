@@ -258,6 +258,9 @@ describe("the agent's own work, decided backstage (docs/adr/doug-0044-bastidores
       "git add -A && git commit -m wip",
       "ffmpeg -i in.mov out.mp4",
       "ls /System/Library/Fonts",
+      "ls /Volumes",
+      "cp '/Volumes/HD 2/video.mov' .",
+      "cp -R '/Volumes/HD 2/Fotos' '/Volumes/HD 2/a.mov' out/",
     ]) {
       expect([command, backstage(command)]).toEqual([command, { behavior: "allow" }]);
     }
@@ -272,6 +275,12 @@ describe("the agent's own work, decided backstage (docs/adr/doug-0044-bastidores
       ["rm -rf ~/Documents", "outside"],
       ["echo hi > ~/.zshrc", "outside"],
       ["cp report.pdf /Users/w/Desktop/", "outside"],
+      ["cp '/Volumes/HD 2/a.mov' /Users/w/Desktop/", "outside"],
+      ["cp -t '/Volumes/HD 2' a.mov", "outside"],
+      ["cp -rt '/Volumes/HD 2' a.mov b.mov", "outside"],
+      ["cp --target-directory='/Volumes/HD 2' a.mov", "outside"],
+      ["mv '/Volumes/HD 2/a.mov' .", "outside"],
+      ["cp ~/.ssh/id_rsa .", "secret"],
       ["ssh me@host ls", "remote"],
       ["scp a host:/tmp", "remote"],
       ["git config --global user.name x", "system"],

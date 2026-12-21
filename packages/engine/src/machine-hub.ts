@@ -862,6 +862,8 @@ export function createMachineHub(deps: MachineHubDeps) {
         access: frame.access ?? null,
         // Protocol 22: its size (an older runner says nothing: kept, unknown if it never did).
         ...(frame.size ? { size: frame.size } : {}),
+        // Its other disks (an older runner says nothing: unknown); a runner still reading them says so in a pong.
+        disks: frame.disks ?? null,
         updatedAt: now,
       })
       .where(eq(machines.id, machine.id));
@@ -1203,6 +1205,7 @@ export function createMachineHub(deps: MachineHubDeps) {
    */
   async function touch(conn: MachineConnection, frame?: Partial<Extract<RunnerFrame, { type: "pong" }>>) {
     let { load, browserTraffic, egress, networkTransition } = frame ?? {};
+    const disks = frame?.disks;
     if (!conn.machineId) return;
     // The authenticated database kind is authoritative, including for an older or modified personal runner.
     if (conn.kind !== "managed") {
@@ -1214,6 +1217,7 @@ export function createMachineHub(deps: MachineHubDeps) {
       !load &&
       !browserTraffic &&
       !egress &&
+      !disks &&
       networkTransition === undefined &&
       Date.now() - conn.lastSeenWrite < minWriteGapMs
     )
@@ -1253,6 +1257,7 @@ export function createMachineHub(deps: MachineHubDeps) {
         ...(networkTransition !== undefined ? { networkTransition } : {}),
         ...(next ? { load: { ...next, ...(diskWarned ? { diskWarned } : {}), at } } : {}),
         ...(browserTraffic ? { browserTraffic: { ...browserTraffic, at } } : {}),
+        ...(disks ? { disks } : {}),
         ...(conn.kind !== "managed" ? { egress: null } : egress ? { egress: { ...egress, at } } : {}),
       })
       .where(and(eq(machines.id, machineId), eq(machines.connectedReplica, replicaId)))

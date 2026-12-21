@@ -113,6 +113,8 @@ mac:
     NSDesktopFolderUsageDescription: Lets the agents working on this Mac open files on your Desktop.
     NSDocumentsFolderUsageDescription: Lets the agents working on this Mac open files in your Documents folder.
     NSDownloadsFolderUsageDescription: Lets the agents working on this Mac open files in your Downloads folder.
+    NSRemovableVolumesUsageDescription: Lets the agents working on this Mac open files on the external drives you allow.
+    NSNetworkVolumesUsageDescription: Lets the agents working on this Mac open files in the network folders you allow.
     NSLocalNetworkUsageDescription: Lets the agents working on this Mac find and connect to Android phones on your Wi-Fi.
     NSAppleEventsUsageDescription: Lets the agents working on this Mac automate apps you allow.
     NSBonjourServices:
