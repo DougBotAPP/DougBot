@@ -30,7 +30,8 @@ import {
 import { canTalk, hiddenAgentIds } from "@dougbot/client/lib/audience";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { simpleModeOf } from "@dougbot/client/lib/chat-look";
-import { formatTime } from "@dougbot/client/lib/format";
+import { frontRow } from "@dougbot/client/lib/dm-tabs";
+import { rowTime } from "@dougbot/client/lib/format";
 import { GROUP_MARK } from "@dougbot/client/lib/group-faces";
 import {
   addFolder,
@@ -116,6 +117,7 @@ import {
 import { useTranslation } from "react-i18next";
 import { useDecisionsCount } from "@/hooks/useDecisionsCount";
 import { useDirectory } from "@/hooks/useDirectory";
+import { frontDmTab } from "@/hooks/useDmTabs";
 import { useMoveAgent } from "@/hooks/useMoveAgent";
 import { useAgentPresence, usePersonPresence } from "@/hooks/usePresence";
 import { useSidebarPins } from "@/hooks/useSidebarPins";
@@ -166,6 +168,8 @@ interface Row extends Listed {
   /** Mentions of me (a group's): the red count. A DM's unread messages are all for me. */
   calls: boolean;
   channelId: string | null;
+  /** The agent's tab ("+") in front with something unread: pressing the row opens it. */
+  unreadTab?: string | null;
   agent?: Agent;
   member?: Member;
   channel?: Channel;
@@ -189,12 +193,11 @@ const NO_DRAG: SideDragOptions = {
   onUnpin: () => {},
 };
 
-/** "14:32" today, "26 nov" before. */
-function when(language: string, iso: string) {
-  const d = new Date(iso);
-  const today = new Date();
-  if (d.toDateString() === today.toDateString()) return formatTime(language, iso);
-  return d.toLocaleDateString(language, { day: "numeric", month: "short" }).replace(".", "");
+/** A row pressed: an agent's tab with something unread comes to the front, as the row said it. */
+function openRow(r: Row, userId: string, orgId: string) {
+  if (!r.channelId) return;
+  markOpen(r.unreadTab ?? r.channelId);
+  if (r.unreadTab) frontDmTab(userId, orgId, r.channelId, r.unreadTab);
 }
 
 /** What a category dialog is for: a new one (with a conversation to put in it), or renaming one. */
@@ -315,10 +318,11 @@ export function LabSidebar() {
     else if (after > 0) el.scrollLeft += after;
   }, [tab, folderNames, searching]);
 
-  const dmOf = new Map(dms.map((d) => [d.with.id, d]));
+  // One row per person or agent, which speaks of the conversation in front: an agent's tabs count (doug-0056).
+  const dmOf = new Map(dms.map((d) => [d.with.id, frontRow(d)]));
   const dmChannels = new Set(dms.map((d) => d.channelId));
   const rightHand = dir.agents.find((a) => isRightHand(a) && a.canTalk !== false);
-  const dmLine = (d: DirectMessage | undefined) =>
+  const dmLine = (d: Pick<DirectMessage, "lastMessage"> | undefined) =>
     d?.lastMessage ? previewBody(t, d.lastMessage.body, d.lastMessage.meta ?? null, d.lastMessage.mediaKind) : null;
 
   const agentRows: Row[] = dir.agents
@@ -335,7 +339,8 @@ export function LabSidebar() {
         line: dmLine(d),
         unread: d?.unread ?? 0,
         calls: true,
-        channelId: d?.channelId ?? null,
+        channelId: d?.base ?? null,
+        unreadTab: d && d.unread > 0 && d.channelId !== d.base ? d.channelId : null,
         agent: a,
         doug: a === rightHand,
       };
@@ -1509,6 +1514,7 @@ export function sameRowLook(a: Row, b: Row): boolean {
     a.unread === b.unread &&
     a.calls === b.calls &&
     a.channelId === b.channelId &&
+    a.unreadTab === b.unreadTab &&
     a.doug === b.doug &&
     a.agent === b.agent &&
     a.member === b.member &&
@@ -1528,7 +1534,7 @@ function RowWords({ row: r, line, nameClass }: { row: Row; line: string | null; 
         <span className={cx("lab-side__row-name", nameClass)}>{r.name}</span>
         {r.at && (
           <time className="lab-side__row-time" dateTime={r.at}>
-            {when(i18n.language, r.at)}
+            {rowTime(i18n.language, r.at)}
           </time>
         )}
       </span>
@@ -1554,7 +1560,7 @@ function RowWords({ row: r, line, nameClass }: { row: Row; line: string | null; 
 const DougHero = memo(DougHeroRow, (a, b) => a.onPrefetch === b.onPrefetch && sameRowLook(a.row, b.row));
 
 function DougHeroRow({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId: string) => void }) {
-  const { org } = useOrg();
+  const { org, me } = useOrg();
   if (!r.agent) return null;
   return (
     <Link
@@ -1564,7 +1570,7 @@ function DougHeroRow({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId:
       params={{ orgId: org.id, agentId: r.agent.id }}
       onMouseEnter={() => r.channelId && onPrefetch(r.channelId)}
       onFocus={() => r.channelId && onPrefetch(r.channelId)}
-      onClick={() => r.channelId && markOpen(r.channelId)}
+      onClick={() => openRow(r, me.user.id, org.id)}
     >
       <span className="lab-side__face">
         <AgentAvatar agentId={r.agent.id} name={r.name} size="lg" />
@@ -1723,7 +1729,7 @@ function PinnedFace({
   onPrefetch: (channelId: string) => void;
   entries: (r: Row) => MenuEntry[];
 }) {
-  const { org } = useOrg();
+  const { org, me } = useOrg();
   const personShown = usePersonPresence(r.member?.userId ?? null);
   const menu = entityMenu(() => entries(r));
   const { holdsMenu, ...hold } = useHoldMenu(() => entries(r));
@@ -1735,7 +1741,7 @@ function PinnedFace({
     "data-no-tip": "",
     onMouseEnter: () => r.channelId && onPrefetch(r.channelId),
     onFocus: () => r.channelId && onPrefetch(r.channelId),
-    onClick: () => r.channelId && markOpen(r.channelId),
+    onClick: () => openRow(r, me.user.id, org.id),
     ...hold,
     onKeyDown: menu.onKeyDown,
     onContextMenu: (e: ReactMouseEvent<HTMLElement>) => {
@@ -1850,7 +1856,7 @@ function ConversationsRail({
 /** The rail's keys: where each sends the focus, from the face it is on among how many. */
 /** One conversation on the rail: its face, which opens it. */
 function RailFace({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId: string) => void }) {
-  const { org } = useOrg();
+  const { org, me } = useOrg();
   const personShown = usePersonPresence(r.member?.userId ?? null);
   const common = {
     className: "lab-side__rail-face",
@@ -1860,7 +1866,7 @@ function RailFace({ row: r, onPrefetch }: { row: Row; onPrefetch: (channelId: st
     "data-no-tip": "",
     onMouseEnter: () => r.channelId && onPrefetch(r.channelId),
     onFocus: () => r.channelId && onPrefetch(r.channelId),
-    onClick: () => r.channelId && markOpen(r.channelId),
+    onClick: () => openRow(r, me.user.id, org.id),
   };
   const face = <FaceWithCount row={r} face={rowFace(r, personShown?.presence ?? null)} />;
   return (
@@ -1906,7 +1912,7 @@ function ConversationRowView({
   onPrefetch: (channelId: string) => void;
 }) {
   const { t } = useTranslation();
-  const { org } = useOrg();
+  const { org, me } = useOrg();
   const agentShown = useAgentPresence(r.agent?.id ?? null);
   const personShown = usePersonPresence(r.member?.userId ?? null);
   const presence = r.agent ? agentShown?.presence : r.member ? personShown?.presence : undefined;
@@ -1917,7 +1923,7 @@ function ConversationRowView({
     "data-unread": r.unread > 0,
     onMouseEnter: () => r.channelId && onPrefetch(r.channelId),
     onFocus: () => r.channelId && onPrefetch(r.channelId),
-    onClick: () => r.channelId && markOpen(r.channelId),
+    onClick: () => openRow(r, me.user.id, org.id),
     ...entityMenu(() => entries(r)),
   };
   const body = (

@@ -3,7 +3,7 @@ import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import { Glob } from "bun";
 import type { DirectMessage, DmTabSummary } from "../src/api/types";
-import { dmOfChannel, frontOf, latestTab, unreadOf, withTabRead } from "../src/lib/dm-tabs";
+import { dmOfChannel, frontOf, frontRow, latestTab, unreadChannelsOf, unreadOf, withTabRead } from "../src/lib/dm-tabs";
 
 const at = (minute: number) => new Date(Date.UTC(2026, 11, 21, 10, minute)).toISOString();
 const talk = (channelId: string, minute: number | null, unread = 0): DmTabSummary => ({
@@ -27,6 +27,13 @@ test("a DM's row opens the conversation said to last, an unread one first", () =
   const { tabs: _, ...older } = dm(talk("main", 1));
   expect(frontOf(older).channelId).toBe("main");
   expect(unreadOf(older)).toBe(0);
+});
+
+test("a list's row says the conversation in front and counts them all", () => {
+  const row = frontRow(dm(talk("main", 1, 1), talk("tab", 5, 2)));
+  expect([row.channelId, row.base, row.unread, row.lastMessage?.createdAt]).toEqual(["tab", "main", 3, at(5)]);
+  expect(unreadChannelsOf(dm(talk("main", 1, 1), talk("tab", 5, 2), talk("read", 6)))).toEqual(["main", "tab"]);
+  expect(unreadChannelsOf(undefined)).toEqual([]);
 });
 
 test("a tab's channel finds its DM, and reading it clears it alone", () => {

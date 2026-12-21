@@ -3,8 +3,8 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
-import { cleanup } from "@testing-library/react";
-import { createFakeApi, fakePortalOf, ORG_ID, seedState } from "./fake-api";
+import { cleanup, fireEvent } from "@testing-library/react";
+import { ADA_ID, createFakeApi, fakePortalOf, ORG_ID, seedDm, seedState } from "./fake-api";
 import { type FakePortal, portalItem } from "./fakes/portal";
 import { renderApp, settle } from "./render";
 
@@ -50,6 +50,50 @@ async function phone(seed: (state: ReturnType<typeof seedState>, portal: FakePor
 }
 
 const sections = () => [...document.querySelectorAll(".vd-roster > section")].map((s) => s.getAttribute("aria-label"));
+
+const directs = () => document.querySelector('.vd-roster > section[aria-label="Mensagens diretas"]');
+
+describe("Conversas on a phone: who I talk to", () => {
+  test("an agent's row says and opens the tab said to last, with the unread of all of them", async () => {
+    await phone((s) => {
+      const base = seedDm(s, { type: "agent", id: ADA_ID }, { ago: 60 * 24 * 20, unread: 1, body: "Antiga" });
+      const dm = s.dms.find((d) => d.channelId === base);
+      const createdAt = new Date().toISOString();
+      const lastMessage = { id: "m-tab", body: "Recente", createdAt, authorType: "person" };
+      Object.assign(dm as object, { tabs: [{ channelId: "ada-tab", unread: 2, lastMessage, openedAt: createdAt }] });
+    });
+    const rows = [...(directs()?.querySelectorAll<HTMLAnchorElement>("a.vd-roster__row") ?? [])];
+    const row = rows.find((r) => r.getAttribute("href") === `/org/${ORG_ID}/c/ada-tab`);
+    expect(row).toBeDefined();
+    expect(rows[0]).toBe(row as HTMLAnchorElement);
+    expect(row?.querySelector(".vd-roster__text small")?.textContent).toBe("Você: Recente");
+    expect(row?.querySelector(".vd-roster__count")?.textContent).toBe("3");
+    expect(row?.querySelector(".vd-roster__end small")?.textContent).toMatch(/^\d{2}:\d{2}$/);
+  });
+
+  test("with nobody talked to there is no section", async () => {
+    await phone((s) => {
+      s.dms = [];
+    });
+    expect(directs()).toBeNull();
+  });
+
+  test("past eight, the rest waits behind Ver tudo, but one with something unread", async () => {
+    await phone((s) => {
+      const base = s.agents.find((a) => a.id === ADA_ID) as (typeof s.agents)[number];
+      s.dms = [];
+      for (let i = 0; i < 12; i++) {
+        s.agents.push({ ...base, id: `many-${i}`, name: `Agente ${i}`, handle: `many${i}` });
+        seedDm(s, { type: "agent", id: `many-${i}` }, { ago: i + 1, unread: i === 11 ? 1 : 0 });
+      }
+    });
+    const count = () => directs()?.querySelectorAll("a.vd-roster__row").length;
+    expect(count()).toBe(9);
+    fireEvent.click(directs()?.querySelector("button") as HTMLButtonElement);
+    await settle();
+    expect(count()).toBe(12);
+  });
+});
 
 describe("Conversas on a phone: the team", () => {
   test("no client yet: Seu time before the groups, its faces, how many, and a press opens Equipe", async () => {
