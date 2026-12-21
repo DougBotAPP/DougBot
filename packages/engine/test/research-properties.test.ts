@@ -99,3 +99,14 @@ test("2fa8155e52: bounded research, irreversible synthesis until resume, conserv
     }
   }
 });
+
+test("the web reads through default_api:web_fetch spend exactly the same budget as direct reads", () => {
+  for (const chapter of chapters) {
+    const { name, input } = call(chapter);
+    const wrapped = { tool: `default_api:${name}`, arguments: input };
+    const direct = unwrapToolInvocation(name, input);
+    expect(unwrapToolInvocation("use_tool", wrapped)).toEqual(direct);
+    expect(unwrapToolInvocation("tool_call", wrapped)).toEqual(direct);
+    expect(unwrapToolInvocation(wrapped.tool, input)).toEqual(direct);
+  }
+});

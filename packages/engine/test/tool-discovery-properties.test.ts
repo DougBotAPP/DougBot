@@ -17,7 +17,7 @@ import { exposedToolName } from "../src/connectors/mcp";
 import { GOOGLE_GMAIL_SEND_SCOPE } from "../src/connectors/native/google/oauth";
 import { signInCoversTool } from "../src/connectors/native/oauth-scopes";
 import { NATIVE_SERVICES } from "../src/connectors/native/services";
-import { resolveCall, searchGaps } from "../src/tools/directory";
+import { presentTools, resolveCall, searchGaps } from "../src/tools/directory";
 
 import { toolWords, waysToSay } from "../src/tools/tool-words";
 
@@ -46,7 +46,7 @@ test("every native connector subset: both discovery paths return the requested d
     for (const tools of [available, [...available].reverse()]) {
       const rank = toolRanker(tools, "");
       for (const t of tools) {
-        for (const query of [t.name, `mcp__agentes__${t.name}`]) {
+        for (const query of [t.name, `mcp__agentes__${t.name}`, `default_api:${t.name}`]) {
           expect(rank(query)).toEqual([t]);
           const result = searchTools(tools, { query });
           expect(result.map((r) => r.name)).toEqual([t.name]);
@@ -105,7 +105,7 @@ test("a new listing never reuses a removed tool's schema and discovery cannot in
     }
   }
   for (const tool of hidden) {
-    for (const name of [tool.name, `mcp__agentes__${tool.name}`]) {
+    for (const name of [tool.name, `mcp__agentes__${tool.name}`, `default_api:${tool.name}`]) {
       expect(searchTools(listed, { query: name }).some((r) => DISCOVERY_TOOLS.has(String(r.name)))).toBe(false);
       expect(unwrapToolCall({ name }).ok).toBe(false);
     }
@@ -137,7 +137,7 @@ test("2d3504f4e8: a missing account never resolves to the same action on another
       for (const missing of definitions) {
         const present = definitions.filter((t) => t !== missing);
         const byName = new Map(present.map((t) => [t.name, t]));
-        for (const name of [missing.name, `mcp__agentes__${missing.name}`]) {
+        for (const name of [missing.name, `mcp__agentes__${missing.name}`, `default_api:${missing.name}`]) {
           const result = resolveCall(present, byName, { name, input: {} });
           expect("error" in result && result.error).toContain("other accounts");
           expect(describeTools(present, { name })[0]?.inputSchema).toBeUndefined();
@@ -200,4 +200,24 @@ test("892209bffd: a batch reports only the missing permissions per query and nev
     expect(searchGaps(batch, usable, blocked)).toEqual(batch.flatMap((q) => searchGaps(q, usable, blocked)));
     expect(searchGaps(query, [...usable, tool], { tools: [], ask: null })).toEqual([]);
   }
+});
+
+test("Gemini's default_api: prefix resolves to the same call and authority, directly and through use_tool", () => {
+  const definitions: ToolDefinition[] = all.map((t) => ({ ...t, scope: t.name, execute: noExecution }));
+  const allTools = new Map(definitions.map((t) => [t.name, t]));
+  for (const tool of definitions)
+    for (const allowed of [true, false]) {
+      const visible = allowed ? definitions : definitions.filter((t) => t !== tool);
+      const shown = presentTools(visible, undefined, ["*"]);
+      const args = { why: tool.description };
+      const name = `default_api:${tool.name}`;
+      const expected = { call: { name: tool.name, input: args } };
+      expect(resolveCall(shown, allTools, { name, input: args })).toEqual(expected);
+      expect(resolveCall(shown, allTools, { name: "use_tool", input: { tool: name, arguments: args } })).toEqual(
+        expected,
+      );
+      const available = new Map(visible.map((t) => [t.name, t]));
+      if (!allowed) expect("error" in resolveCall(shown, available, { name, input: args })).toBe(true);
+      expect("error" in resolveCall(shown, allTools, { name: `other_api:${tool.name}`, input: args })).toBe(true);
+    }
 });

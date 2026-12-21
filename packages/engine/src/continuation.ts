@@ -22,7 +22,7 @@ import { type AgentRun, parseGuardrailPausedRunError } from "./runs";
 import { isSayNow } from "./say-now";
 import { standingErrorDetail } from "./standing";
 import { runStretchOf } from "./stretch";
-import { HAND_OVER_STEP } from "./tools/directory";
+import { bareName, directoryCall, HAND_OVER_STEP } from "./tools/directory";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
 import { parseUsageCapRunError } from "./usage-caps";
 import { TURNED_AWAY_MAX, TURNED_AWAY_NUDGE, turnsAwayWhoAsked } from "./who-gives-work";
@@ -641,9 +641,12 @@ export function missingPageQuote(request: string, reply: string, messages: reado
     if (typeof message.content === "string") continue;
     for (const block of message.content) {
       if (block.type === "tool_use" && message.role === "assistant") {
-        if (block.name === "web_fetch")
-          fetches.set(block.id, normalizeUrl(typeof block.input.url === "string" ? block.input.url : ""));
-        else if (!isSayNow(block.name)) return false;
+        const name = bareName(block.name);
+        if (isSayNow(name)) continue;
+        const { named, args } = name === "use_tool" ? directoryCall(block.input) : { named: name, args: block.input };
+        if (bareName(named) !== "web_fetch") return false;
+        const url = args && typeof args === "object" && "url" in args ? args.url : null;
+        fetches.set(block.id, typeof url === "string" ? normalizeUrl(url) : null);
       }
       if (block.type === "tool_result" && message.role === "user" && fetches.has(block.toolUseId) && !block.isError) {
         // The reader echoes the query even on a miss. Only the returned lines can substantiate a quote.

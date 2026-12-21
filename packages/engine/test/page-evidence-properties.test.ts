@@ -142,6 +142,19 @@ test("numbered matches preserve a literal passage across lines and unrelated too
   const invalid = `“${text.slice(0, 70)} changed in the draft”`;
   expect(missingPageQuote(request, invalid, messages)).toBe(true);
   expect(missingPageQuote(`${request} ${invalid}`, invalid, messages)).toBe(false);
+  messages[0] = {
+    role: "assistant",
+    content: [
+      {
+        type: "tool_use",
+        id: "r",
+        name: "use_tool",
+        input: { tool: "default_api:web_fetch", arguments: { url: url.href } },
+      },
+    ],
+  };
+  expect(missingPageQuote(request, reply, messages)).toBe(false);
+  expect(missingPageQuote(request, invalid, messages)).toBe(true);
   messages.push({ role: "assistant", content: [{ type: "tool_use", id: "f", name: "read_file", input: {} }] });
   expect(missingPageQuote(request, invalid, messages)).toBe(false);
 });

@@ -111,8 +111,8 @@ export function directoryCall(input: Record<string, unknown>): { named: string; 
   return within ? { named: within, args: nested.arguments } : { named, args: inner };
 }
 
-/** What a harness puts before our MCP tools' names (Claude Code's `mcp__agentes__find_tools`). */
-export const HARNESS_PREFIX = /^mcp__agentes__/;
+/** Claude Code's MCP prefix and Gemini's default function namespace, never an arbitrary connector prefix. */
+export const HARNESS_PREFIX = /^(?:mcp__agentes__|default_api:(?=[\w-]+$))/;
 export const bareName = (name: string) => name.trim().replace(HARNESS_PREFIX, "");
 
 /** A name with nothing of how it is written: `get-sentEmail` and `get_sent_email` are one. */
