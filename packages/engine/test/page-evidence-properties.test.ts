@@ -1082,3 +1082,20 @@ test("only direct questions with one requested unit can focus a long plain read 
     expect(pageMeasurement(`Read ${page}?word=minutes. ${q}`)).toBeUndefined();
   }
 });
+
+// 930e9be913: changing the index must preserve original rows across the ASCII and Unicode paths.
+test("indented and space-separated searches agree with Unicode normalization and keep the original spelling", () => {
+  const page = {};
+  const phrases = lines.flatMap((s) => s.match(/[A-Za-z]{4,}(?: [A-Za-z]{4,}){2,4}/)?.slice(0, 1) ?? []).slice(0, 50);
+  expect(phrases.length).toBeGreaterThan(30);
+  for (const word of phrases) {
+    for (const ws of [" ", "   ", "\t", " \t ", "\f", "\r", "\u00a0", "\u2002", "\ufeff"]) {
+      const row = ws + word.replaceAll(" ", ws) + ws;
+      const text = [row, ws, word.toUpperCase()].join("\n");
+      const find = row.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim().replace(/\s+/g, " ");
+      const result = pagePart({ url: url.href, headings: [], text, pick: { find }, budget: 20000 }, page);
+      expect(result.text).toContain(`2 lines of 3 say "${find}"`);
+      expect(result.text).toContain(`\n1: ${row}\n3: ${word.toUpperCase()}`);
+    }
+  }
+});

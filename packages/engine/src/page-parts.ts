@@ -38,8 +38,12 @@ export const picksPart = (pick: PagePick) => Boolean(pick.section?.trim() || pic
 const compactSpaces = (s: string) => (/ {2}|[^\S ]/.test(s) ? s.replace(/\s+/g, " ") : s);
 
 const fold = (s: string) => {
-  const plain = /[^\p{ASCII}]/u.test(s) ? s.normalize("NFD").replace(/\p{M}/gu, "") : s;
-  return compactSpaces(plain.toLowerCase().trim());
+  // Trim indentation before checking for repeated spaces. On printable ASCII
+  // lines only runs of ordinary spaces can need collapsing.
+  const text = s.trim();
+  if (/[^ -~]/.test(text)) return compactSpaces(s.normalize("NFD").replace(/\p{M}/gu, "").toLowerCase().trim());
+  const lower = text.toLowerCase();
+  return lower.includes("  ") ? lower.replace(/ {2,}/g, " ") : lower;
 };
 
 /** A heading as a reader sees it: no anchors (`¶`, `§`, `#`) or link marks around it. */
@@ -220,7 +224,9 @@ export function longPageText(o: {
 function measuredLines(lines: string[], measure: RegExp, url: string, budget: number) {
   const hits = new Map<number, number>();
   let unit = "";
-  for (const [i, line] of lines.entries()) {
+  for (let i = 0; i < lines.length; i++) {
+    const line = lines[i] ?? "";
+    if (!/\d/.test(line)) continue;
     const match = measure.exec(line);
     if (!match?.[1]) continue;
     const word = match[1].toLowerCase();
