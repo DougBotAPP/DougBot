@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { eq, schema } from "@dougbot/db";
+import { countQueries, eq, schema } from "@dougbot/db";
 import {
   activeRunsIn,
   addRunStep,
@@ -9,6 +9,7 @@ import {
   type RunStatus,
   transitionRun,
 } from "../src";
+import { turnCalls } from "../src/continuation";
 import { type Fixture, setup } from "./fixtures";
 
 describe("state machine", () => {
@@ -96,6 +97,38 @@ describe("transitionRun", () => {
     await expect(transitionRun(f.db, runId, "done", "running")).rejects.toBeInstanceOf(InvalidRunTransitionError);
     const [row] = await f.db.select().from(schema.agentRuns).where(eq(schema.agentRuns.id, runId));
     expect(row?.status).toBe("queued");
+  });
+
+  // 1f5e261f75. A checkpoint consumes no work, so even repeated checkpoints cannot subtract work.
+  test("progress across turns and the judge's evidence use the same tool steps", async () => {
+    const run = { id: runId, orgId: f.org.id };
+    let executed = 0;
+    let repeats = 0;
+    for (const prefix of ["", "mcp__dougbot__"]) {
+      const completed = new Set<string>();
+      for (const isError of [true, false, false, true]) {
+        for (const tool of ["say_now", "finish_stage", "web_fetch", "web_search"]) {
+          const name = prefix + tool;
+          const toolUseId = crypto.randomUUID();
+          const input = { query: "RFC 9000", why: toolUseId };
+          await addRunStep(f.db, run, "tool_call", { name, toolUseId, input });
+          await addRunStep(f.db, run, "tool_result", { name, toolUseId, isError, content: "RFC 9000" });
+          if (tool.startsWith("web_")) {
+            executed++;
+            if (completed.has(name)) repeats++;
+            if (!isError) completed.add(name);
+          }
+        }
+        const { result, queries } = await countQueries(async () => {
+          const calls = await turnCalls(f.db, run);
+          return { repeated: calls.repeated, tried: calls.tried() };
+        });
+        expect(queries).toBe(1);
+        expect(executed - result.repeated).toBe(executed - repeats);
+        expect(result.tried.some((line) => line.includes("say_now"))).toBe(false);
+        expect(result.tried.filter((line) => line.includes("web_"))).toHaveLength(executed);
+      }
+    }
   });
 
   test("steps are numbered in order", async () => {

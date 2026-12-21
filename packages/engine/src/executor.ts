@@ -319,11 +319,11 @@ import {
   heldReplyRead,
   type LearnSignal,
   localPathsCited,
-  repeatedCalls,
   reportRunFailure,
   type TurnEndDecision,
   toolsNamed,
   triedCalls,
+  turnCalls,
   verdictRecord,
 } from "./continuation";
 import { sessionWindowAt } from "./conversation-sessions";
@@ -4775,7 +4775,9 @@ async function executeRunInner(
    * What the turn-end judge reads (ADR 0109), filled only when it runs: the run's general means (`turnMeans`, its
    * computer's own tools on a computer brain) and every call it tried (`triedCalls`). An `untried` nudge names them.
    */
-  const evidenceFor = (t: Transcript) => {
+  const evidenceFor = async (t: Transcript) => {
+    const calls = t.executedCalls ? await turnCalls(db, run).catch(() => null) : null;
+    const work = (t.executedCalls ?? 0) - (calls?.repeated ?? 0);
     const evidence = { means: [] as string[], tried: [] as string[] };
     const gather = async (reply: string) => {
       const names = new Set([...granted, ...tools].map((x) => x.name));
@@ -4796,15 +4798,16 @@ async function executeRunInner(
           ? await teammateMeans(ctx, auth.personId ?? routineCreatorOf(auth)).catch(() => [])
           : [];
       evidence.means = [...turnMeans(names, teammates, await isPersonalWorkspace(db, run.orgId)), ...own];
-      // No call executed in this run: no tool step to read.
+      // Retry the read only if it failed when counting progress.
       evidence.tried = t.executedCalls
-        ? await triedCalls(db, run, t.harnessTried, reply, t.messages)
+        ? (calls?.tried(t.harnessTried, reply, t.messages) ??
+          (await triedCalls(db, run, t.harnessTried, reply, t.messages)))
         : (t.harnessTried ?? []);
       // What the whole run delivered, read from its steps (docs/adr/doug-0040-proof-on-delivery.md).
       const proof = t.executedCalls ? await runProof(db, run).catch(() => null) : null;
       return { ...evidence, proof: proof ? proofLines(proof.items) : [] };
     };
-    return { evidence, gather };
+    return { evidence, gather, work };
   };
   /**
    * The titles of the agent's own work running in the background in this conversation (ADR 0121), other than this
@@ -4817,9 +4820,6 @@ async function executeRunInner(
     if (run.workId || !found) return [];
     return (await liveWorksHere(db, run).catch(() => [])).map((w) => w.title || "untitled background work");
   };
-  /** The run's executed calls less those repeating one that already worked (`repeatedCalls`): what a nudge must grow. */
-  const workDone = async (t: Transcript) =>
-    (t.executedCalls ?? 0) - (t.executedCalls ? await repeatedCalls(db, run).catch(() => 0) : 0);
   let brain = createBrain(deps, thinker, run, plan.kind, turnToken, () => transcript as Transcript);
   /**
    * What the key stands in for since this claim's stand-in for the right hand, until it answers a turn: the plan and
@@ -9703,13 +9703,12 @@ async function executeRunInner(
           !wantsQuiet &&
           routineRun?.status !== "reported" &&
           Boolean(transcript.interruptedTurn || transcript.lastBrainError || hasUnrecoveredFailure(routineSteps));
-        const judging = evidenceFor(transcript);
-        const work = await workDone(transcript);
+        const judging = await evidenceFor(transcript);
         let routineGap = "";
         const decision = await decideTurnEnd({
           state,
           kind: "routine",
-          executed: work,
+          executed: judging.work,
           bound:
             run.turns + 1 >= maxTurns
               ? "turn_cap"
@@ -9757,7 +9756,7 @@ async function executeRunInner(
           ...(routinePriorFailure ? { priorFailure: true, recentSteps: routineSteps } : {}),
         });
         prof.mark(`turn_end#${run.turns}`);
-        transcript.continuation = advanceContinuation(state, decision, work);
+        transcript.continuation = advanceContinuation(state, decision, judging.work);
         const { nudge, ...recorded } = { ...decision, count: transcript.continuation.count };
         later(() =>
           addRunStep(db, run, "context", {
@@ -10171,7 +10170,6 @@ async function executeRunInner(
             unseen,
           )
         : "";
-      const judging = evidenceFor(t);
       // Help it asked for in this run and stopped waiting on (a person wrote meanwhile): only then a lookup.
       const detachedIds = ((t as { detachedWaits?: { waitId: string }[] }).detachedWaits ?? []).map((d) => d.waitId);
       const openRequest =
@@ -10226,7 +10224,7 @@ async function executeRunInner(
           machine.pairedByUserId === triggerMessage.authorUserId,
       );
       const localPaths = theirs ? [] : cited;
-      const work = await workDone(t);
+      const judging = await evidenceFor(t);
       // The agent as a CLI session (docs/adr/doug-0068-agent-as-cli-session.md) or with `conductJudges` off
       // (docs/adr/doug-0098-agent-communication-policy.md): no judge second-guesses conduct; code bounds stay as
       // safety nets, and the judge only runs where the reply may ask for a secret in the chat (`SECRET_WORDS`).
@@ -10248,7 +10246,7 @@ async function executeRunInner(
         smallTalk: Boolean(judgeHere) && !betweenAgents && (await smallTalkKnown.catch(() => false)),
         namedTools: pure ? [] : namedTools,
         localPaths: pure ? [] : localPaths,
-        executed: work,
+        executed: judging.work,
         bound:
           t.stuck?.endAt !== undefined
             ? "stuck"
@@ -10350,7 +10348,7 @@ async function executeRunInner(
       // A promise something already keeps (`comes_back`) waits on it: no unkept promise.
       if (decision.verdict)
         t.followThroughVerdict = decision.outcome === "waiting" ? "waiting" : verdictRecord(decision.verdict);
-      t.continuation = advanceContinuation(state, decision, work);
+      t.continuation = advanceContinuation(state, decision, judging.work);
       const nudgedAs = {
         decision: "decision",
         answer: sentinelOnly ? "sentinel" : "empty",

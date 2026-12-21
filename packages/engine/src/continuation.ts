@@ -19,6 +19,7 @@ import { pagePreview, pageQuotes, type QuoteGap } from "./page-evidence";
 import { ANSWER_NUDGE } from "./reply-policy";
 import { goalForJudge, goalReminder, type RunGoal } from "./run-goal";
 import { deliverNoticeToRun } from "./run-resume";
+import { isFinishStage } from "./run-stages";
 import { type AgentRun, parseGuardrailPausedRunError } from "./runs";
 import { isSayNow } from "./say-now";
 import { standingErrorDetail } from "./standing";
@@ -744,8 +745,9 @@ export function triedLines(
   harness: string[],
   reply: string,
   messages: readonly ModelMessage[],
+  byId = callsById(steps),
 ) {
-  const calls = [...callsById(steps)].slice(-40);
+  const calls = [...byId].slice(-40);
   const quotes = pageQuotes(answerPart(reply, 4000), messages, steps, new Set(calls.map(([id]) => id)));
   const tag = (line: string, safety: boolean | undefined) => (safety ? `${SAFETY_TAG} ${line}` : line);
   const lines = calls.map(([id, c]) => {
@@ -813,10 +815,15 @@ function callsById(steps: readonly RunStepSummary[]) {
  * executed calls less these are its work, so a turn told to go on that only re-runs what it already did earns no
  * further nudge.
  */
-export async function repeatedCalls(db: Database, run: { id: string; orgId: string }) {
+export async function turnCalls(db: Database, run: { id: string; orgId: string }) {
+  // Scope this snapshot to one decision. On the next turn the same run may have made new calls.
+  const steps = await callSteps(db, run);
+  const calls = callsById(steps);
   const done = new Set<string>();
   let repeated = 0;
-  for (const call of await runCalls(db, run)) {
+  for (const call of calls.values()) {
+    // A checkpoint is visible evidence, but was never counted as work in executedCalls.
+    if (isFinishStage(call.name)) continue;
     const { why: _, ...input } = (
       call.input && typeof call.input === "object" ? call.input : { value: call.input }
     ) as Record<string, unknown>;
@@ -824,7 +831,11 @@ export async function repeatedCalls(db: Database, run: { id: string; orgId: stri
     if (done.has(key)) repeated++;
     else if (call.result && !call.result.isError) done.add(key);
   }
-  return repeated;
+  return {
+    repeated,
+    tried: (harness: string[] = [], reply = "", messages: readonly ModelMessage[] = []) =>
+      triedLines(steps, harness, reply, messages, calls),
+  };
 }
 
 export interface RunCall {
