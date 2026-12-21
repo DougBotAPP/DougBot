@@ -17,6 +17,7 @@ import { exposedToolName } from "../src/connectors/mcp";
 import { GOOGLE_GMAIL_SEND_SCOPE } from "../src/connectors/native/google/oauth";
 import { signInCoversTool } from "../src/connectors/native/oauth-scopes";
 import { NATIVE_SERVICES } from "../src/connectors/native/services";
+import { noteToolHunt, TOOL_HUNT, type ToolHuntState } from "../src/tool-hunt";
 import { presentTools, resolveCall, searchGaps } from "../src/tools/directory";
 
 import { toolWords, waysToSay } from "../src/tools/tool-words";
@@ -220,4 +221,59 @@ test("Gemini's default_api: prefix resolves to the same call and authority, dire
       if (!allowed) expect("error" in resolveCall(shown, available, { name, input: args })).toBe(true);
       expect("error" in resolveCall(shown, allTools, { name: `other_api:${tool.name}`, input: args })).toBe(true);
     }
+});
+
+// e098905069. The loop detector must use the same names as the gateway, or useful work ends a run.
+test("a successful tool closes its own search under every accepted directory key and harness prefix", () => {
+  for (const { prefix, tools } of groups)
+    for (const tool of tools) {
+      const search = {
+        name: "find_tools",
+        input: { query: tool.name },
+        content: `- ${tool.name}: ${tool.description}`,
+        isError: false,
+      };
+      const open = noteToolHunt(undefined, [search]).state;
+      for (const harness of ["", "mcp__agentes__", "default_api:"]) {
+        const full = `${harness}${tool.name}`;
+        const local = `${harness}${tool.name.slice(prefix.length + 1)}`;
+        const aliases = ["tool", "name", "tool_name"].flatMap((key) => [
+          { name: `${harness}use_tool`, input: { [key]: full, arguments: {} } },
+          { name: "use_tool", input: { arguments: { [key]: full, arguments: {} } } },
+          { name: `${prefix}_use_tool`, input: { [key]: local, arguments: {} } },
+        ]);
+        for (const c of [{ name: full, input: {} }, ...aliases]) {
+          for (const isError of [false, true]) {
+            const result = { ...c, content: "", isError };
+            const state = noteToolHunt(open, [result, search]).state;
+            expect(state.vain).toBe(isError ? 1 : 0);
+            expect(open.vain).toBe(0);
+          }
+        }
+        const wrong = {
+          name: `${prefix}_2_use_tool`,
+          input: { tool: local, arguments: {} },
+          content: "",
+          isError: false,
+        };
+        expect(noteToolHunt(open, [wrong, search]).state.vain).toBe(1);
+      }
+    }
+});
+
+test("e098905069: every unsuccessful hunt warns once and stops at the limit even across saved states", () => {
+  for (const t of all) {
+    let state: ToolHuntState | undefined;
+    for (let i = 1; i <= TOOL_HUNT.end; i++) {
+      const missing = {
+        name: "default_api:use_tool",
+        input: { tool: t.name },
+        content: `Unknown tool ${t.name}.`,
+        isError: true,
+      };
+      const next = noteToolHunt(state, [missing]);
+      expect(next.action).toBe(i === TOOL_HUNT.note ? "note" : i === TOOL_HUNT.end ? "end" : null);
+      state = JSON.parse(JSON.stringify(next.state));
+    }
+  }
 });

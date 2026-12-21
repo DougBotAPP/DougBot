@@ -1,3 +1,5 @@
+import { bareName, directoryCall } from "./tools/directory";
+
 /**
  * An agent hunting for a tool it doesn't have (ADR 0015 addendum 2026-11-17). On a model brain every tool past the
  * core ones is found with `find_tools`, and the directory always answers with its closest matches, so a tool that
@@ -41,19 +43,23 @@ export function noteToolHunt(
 ): { state: ToolHuntState; action: "note" | "end" | null } {
   const next: ToolHuntState = { vain: state?.vain ?? 0, listed: state?.listed ?? null, noted: state?.noted };
   for (const call of calls) {
-    if (FIND.test(call.name)) {
+    const name = bareName(call.name);
+    if (FIND.test(name)) {
       if (next.listed) next.vain++;
       next.listed = call.isError ? null : listedTools(call.content);
       continue;
     }
-    const use = USE.test(call.name);
-    const tool = use && isRecord(call.input) ? String(call.input.tool ?? "") : call.name;
+    const use = USE.test(name);
     if (use && call.isError && MISSING.test(call.content)) {
       next.vain++;
       next.listed = null;
       continue;
     }
-    if (next.listed && !call.isError && next.listed.includes(tool)) next.listed = null;
+    if (!next.listed || call.isError) continue;
+    const tool = use && isRecord(call.input) ? bareName(directoryCall(call.input).named) : name;
+    // A connector's use_tool accepts the local name too. Do not match the same verb from another account.
+    const qualified = use && name !== "use_tool" ? name.slice(0, -"use_tool".length) + tool : tool;
+    if (next.listed.includes(tool) || next.listed.includes(qualified)) next.listed = null;
   }
   const action = next.vain >= TOOL_HUNT.end ? "end" : next.vain >= TOOL_HUNT.note && !next.noted ? "note" : null;
   if (action === "note") next.noted = true;
