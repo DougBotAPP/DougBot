@@ -10162,7 +10162,12 @@
       "pull_merged": "Een pull request gemerged",
       "pull_updated": "De branch van een pull request bijgewerkt",
       "check_rerun": "Een check opnieuw uitgevoerd",
-      "landed": "Heeft het werk in de map van het project gezet"
+      "landed": "Heeft het werk in de map van het project gezet",
+      "orca_linked": "Het project in Orca gekoppeld",
+      "bridge_started": "Een sessie in Orca of T3 Code gestart",
+      "bridge_sent": "Instructies naar een sessie in Orca of T3 Code gestuurd",
+      "bridge_stopped": "Een sessie in Orca of T3 Code gestopt",
+      "bridge_posted": "Een samenvatting van de sessie in het gesprek gedeeld"
     },
     "errors": {
       "notAllowed": "Alleen wie met deze agent werkt, ziet de code.",
@@ -10194,7 +10199,11 @@
       "notYourComputer": "Alleen wie deze computer heeft verbonden, of een beheerder, werkt in de mappen ervan.",
       "notLocal": "Dit project staat niet in een map van jou.",
       "folderNotAllowed": "{{folder}} is geen git-project in een map die voor deze agent is toegestaan op {{computer}}.",
-      "folderOutdated": "{{computer}} heeft de update van DougBot nodig om in een map van jou te werken."
+      "folderOutdated": "{{computer}} heeft de update van DougBot nodig om in een map van jou te werken.",
+      "bridge": "De actie in Orca / T3 kon niet worden voltooid: {{why}}",
+      "sessionNotFound": "Die sessie staat niet meer in de map van deze missie.",
+      "commandsOff": "Opdrachten zijn uitgeschakeld op deze computer. Schakel ‘Opdrachten’ in bij Voorkeuren.",
+      "t3AccountNotAllowed": "Het AI-account van deze missie is in T3 Code niet beschikbaar voor je gebruikersaccount."
     },
     "home": {
       "title": "Wat gaan we bouwen?",
@@ -10238,7 +10247,8 @@
         "test": "Test",
         "review": "Beoordeelt de code",
         "risks": "Zoekt risico's",
-        "design": "Zorgt voor de schermen"
+        "design": "Zorgt voor de schermen",
+        "reproduce": "Reproduceert eerst de fout"
       },
       "delivers": "Wat die levert",
       "advice": "Advies",
@@ -10251,7 +10261,9 @@
       "addRisks": "Risico's zoeken",
       "addOther": "Nog een agent",
       "newAgent": "Nog een agent maken om te helpen",
-      "does": "{{name}}: {{job}} ({{delivers}})"
+      "does": "{{name}}: {{job}} ({{delivers}})",
+      "addReproduce": "Eerst reproduceren",
+      "addReproduceRecording": "Opname versturen om de fout eerst te reproduceren"
     },
     "links": {
       "title": "Verbindingen",
@@ -10259,6 +10271,113 @@
       "connect": "{{name}} verbinden",
       "reconnect": "{{name}} opnieuw verbinden",
       "ask": "Een beheerder verbindt dit"
+    },
+    "bridge": {
+      "tab": "Orca & T3",
+      "title": "Orca en T3 Code",
+      "subtitle": "Gebruik Orca en T3 Code via MCP in dezelfde map van deze branch.",
+      "refresh": "Vernieuwen",
+      "checking": "Computer controleren…",
+      "computer": "Op {{name}}",
+      "orca": "Orca",
+      "t3": "T3 Code (MCP)",
+      "toolState": {
+        "ready": "Klaar",
+        "running": "Draait",
+        "standby": "Geïnstalleerd",
+        "not_installed": "Niet geïnstalleerd",
+        "not_running": "Niet geopend",
+        "unreachable_boxed": "Geïsoleerde runner",
+        "system_mode": "Geïsoleerde agentmodus",
+        "error": "Niet beschikbaar"
+      },
+      "computerState": {
+        "no_computer": "Deze agent heeft nog geen computer.",
+        "offline": "{{name}} is nu offline.",
+        "outdated": "Werk de DougBot-app op {{name}} bij om Orca en T3 Code op het tabblad DEV te gebruiken.",
+        "unreadable": "De tools op {{name}} konden niet worden uitgelezen."
+      },
+      "orcaHint": {
+        "not_installed": "Installeer Orca op deze computer om worktrees en lokale agents te beheren via het tabblad DEV.",
+        "not_running": "Open Orca of voer ‘orca serve’ uit op deze computer om verbinding te maken.",
+        "unreachable_boxed": "Deze runner draait geïsoleerd en kan geen verbinding maken met je eigen Orca-instantie.",
+        "system_mode": "In de systeemmodus heeft elke agent een eigen gebruikersaccount. Daardoor is je persoonlijke Orca-instantie niet beschikbaar.",
+        "pairerOnly": "Alleen wie deze computer heeft gekoppeld, kan hier Orca-sessies starten of bijsturen."
+      },
+      "t3Hint": {
+        "not_installed": "T3 Code wordt bij de eerste start automatisch geïnstalleerd.",
+        "standby": "Klaar om via MCP te starten zodra je een thread opent.",
+        "accounts": "{{count}} AI-account gesynchroniseerd",
+        "accounts_plural": "{{count}} AI-accounts gesynchroniseerd"
+      },
+      "worktreeLinked": "Worktree gekoppeld in Orca",
+      "worktreeUnlinked": "Nog niet gekoppeld in Orca",
+      "projectLinked": "T3-project gekoppeld",
+      "projectUnlinked": "Het T3-project wordt bij het starten gekoppeld",
+      "connectOrca": "Koppelen in Orca",
+      "openOrca": "Openen in Orca",
+      "orcaConnected": "Repository gekoppeld in Orca",
+      "orcaOpened": "Geopend in Orca",
+      "startT3": "Starten in T3 (MCP)",
+      "startT3Title": "Uitvoeren met T3 Code via MCP",
+      "startT3Placeholder": "Beschrijf wat T3 Code in deze map moet bouwen, oplossen of beoordelen…",
+      "startT3Button": "T3-thread starten",
+      "t3Started": "Thread gestart in T3 Code",
+      "handoffBadge": "Overdracht vanuit Orca: {{title}}",
+      "clearHandoff": "Overdracht verwijderen",
+      "sendToT3": "Naar T3 sturen",
+      "startOrca": "Starten in Orca",
+      "startOrcaPlaceholder": "Instructie voor de Orca-agent in deze map…",
+      "startOrcaButton": "Starten in Orca",
+      "orcaStarted": "Orca-agent gestart",
+      "sessionsTitle": "Sessies in deze map",
+      "noSessions": "Er zijn nog geen sessies van Orca of T3 Code in deze map.",
+      "sessionState": {
+        "working": "Aan het werk",
+        "waiting": "Wacht",
+        "idle": "Inactief",
+        "done": "Afgerond",
+        "failed": "Mislukt",
+        "unknown": "Onbekend"
+      },
+      "sessionKind": {
+        "thread": "T3-thread",
+        "agent": "Orca-agent",
+        "worker": "Orca-worker"
+      },
+      "read": "Lezen",
+      "closeRead": "Sluiten",
+      "steer": "Bijsturen",
+      "steerPlaceholder": "Stuur een aanvullende instructie…",
+      "send": "Versturen",
+      "sent": "Instructie verstuurd",
+      "stop": "Onderbreken",
+      "stopped": "Sessie onderbroken",
+      "bringToChat": "Delen in de chat",
+      "broughtToChat": "Samenvatting naar het gesprek van de missie gestuurd",
+      "transcriptTitle": "Sessielogboek",
+      "transcriptTruncated": "Je ziet alleen het meest recente fragment.",
+      "transcriptEmpty": "Er is nog geen uitvoer vastgelegd.",
+      "busyNotice": "{{tool}} werkt nu in deze map ({{title}}). Onderbreek de sessie of wacht even voordat je iets bewerkt.",
+      "busyWorking": "{{tool}} is aan het werk · {{title}}",
+      "busyWaiting": "{{tool}} wacht op invoer · {{title}}",
+      "viewSession": "Sessie bekijken",
+      "newThread": "Nieuwe thread",
+      "newAgent": "Nieuwe agent",
+      "agentLabel": "Agent",
+      "needsYou": "Heeft jou nodig",
+      "handoffDefaultPrompt": "Ga verder waar deze sessie is gebleven en controleer het resultaat.",
+      "handoffStillBusy": "{{tool}} werkt nog in deze map.",
+      "presets": {
+        "fixCheck": "Check herstellen",
+        "fixCheckPrompt": "Onderzoek waarom de check mislukt, verhelp de oorzaak en controleer het resultaat.",
+        "reviewDiff": "Diff beoordelen",
+        "reviewDiffPrompt": "Beoordeel de diff van deze branch. Benoem regressies en risico’s zonder bestanden te wijzigen.",
+        "runTests": "Tests uitvoeren",
+        "runTestsPrompt": "Voer de relevante tests uit en vat eventuele fouten samen.",
+        "reproduceBug": "Fout reproduceren",
+        "reproduceBugPrompt": "Reproduceer de fout en beschrijf de stappen en de vermoedelijke oorzaak."
+      }
     }
   },
   "inlineProposal": {
@@ -28619,7 +28738,8 @@
       },
       "interrupted": "Onderbroken door een herstart van de server. Vraag het opnieuw om verder te gaan.",
       "step_limit": "Mijn stappen waren op voordat ik klaar was.",
-      "stuck": "Ik liep vast en stopte voordat ik klaar was."
+      "stuck": "Ik liep vast en stopte voordat ik klaar was.",
+      "dev_bridge_posted": "Samenvatting uit {{tool}}: ‘{{title}}’."
     }
   },
   "contextMenu": {

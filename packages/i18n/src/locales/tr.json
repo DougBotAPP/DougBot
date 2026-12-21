@@ -10082,7 +10082,12 @@
       "pull_merged": "Pull request'i birleştirdi",
       "pull_updated": "Pull request'in branch'ini güncelledi",
       "check_rerun": "Bir kontrolü yeniden çalıştırdı",
-      "landed": "İşi projenin klasörüne aldı"
+      "landed": "İşi projenin klasörüne aldı",
+      "orca_linked": "Projeyi Orca'ya bağladı",
+      "bridge_started": "Orca veya T3 Code'da bir oturum başlattı",
+      "bridge_sent": "Orca veya T3 Code oturumuna talimat gönderdi",
+      "bridge_stopped": "Orca veya T3 Code oturumunu kesti",
+      "bridge_posted": "Oturum özetini sohbete gönderdi"
     },
     "errors": {
       "notAllowed": "Kodu yalnızca bu ajanla çalışanlar görebilir.",
@@ -10114,7 +10119,11 @@
       "notYourComputer": "Bu bilgisayarın klasörlerinde yalnızca onu bağlayan kişi ya da bir yönetici çalışır.",
       "notLocal": "Bu proje senin bir klasöründe değil.",
       "folderNotAllowed": "{{folder}}, {{computer}} üzerinde bu ajana izin verilen bir klasördeki git projesi değil.",
-      "folderOutdated": "Senin bir klasöründe çalışmak için {{computer}} DougBot güncellemesi gerektiriyor."
+      "folderOutdated": "Senin bir klasöründe çalışmak için {{computer}} DougBot güncellemesi gerektiriyor.",
+      "bridge": "Orca / T3 işlemi tamamlanamadı: {{why}}",
+      "sessionNotFound": "Bu oturum artık bu misyonun klasöründe değil.",
+      "commandsOff": "Bu bilgisayarda komutlar kapalı. Tercihler'de Komutlar seçeneğini açın.",
+      "t3AccountNotAllowed": "T3 Code'da bu misyonun yapay zekâ hesabına erişiminiz yok."
     },
     "home": {
       "title": "Ne yapıyoruz?",
@@ -10158,7 +10167,8 @@
         "test": "Test eder",
         "review": "Kodu inceler",
         "risks": "Riskleri arar",
-        "design": "Ekranlarla ilgilenir"
+        "design": "Ekranlarla ilgilenir",
+        "reproduce": "Önce hatayı yeniden üretir"
       },
       "delivers": "Ne teslim eder",
       "advice": "Görüş",
@@ -10171,7 +10181,9 @@
       "addRisks": "Riskleri ara",
       "addOther": "Başka ajan",
       "newAgent": "Yardım için başka bir ajan oluştur",
-      "does": "{{name}}: {{job}} ({{delivers}})"
+      "does": "{{name}}: {{job}} ({{delivers}})",
+      "addReproduce": "Önce hatayı yeniden üret",
+      "addReproduceRecording": "Önce hatayı yeniden üretmek için kaydı gönder"
     },
     "links": {
       "title": "Bağlantılar",
@@ -10179,6 +10191,113 @@
       "connect": "{{name}} bağla",
       "reconnect": "{{name}} yeniden bağla",
       "ask": "Bir yönetici bağlar"
+    },
+    "bridge": {
+      "tab": "Orca & T3",
+      "title": "Orca ve T3 Code",
+      "subtitle": "Orca ve T3 Code'u MCP üzerinden aynı branch klasöründe çalıştırın.",
+      "refresh": "Yenile",
+      "checking": "Bilgisayar kontrol ediliyor…",
+      "computer": "{{name}} bilgisayarında",
+      "orca": "Orca",
+      "t3": "T3 Code (MCP)",
+      "toolState": {
+        "ready": "Hazır",
+        "running": "Çalışıyor",
+        "standby": "Kurulu",
+        "not_installed": "Kurulu değil",
+        "not_running": "Kapalı",
+        "unreachable_boxed": "Yalıtılmış runner",
+        "system_mode": "Yalıtılmış ajan modu",
+        "error": "Kullanılamıyor"
+      },
+      "computerState": {
+        "no_computer": "Bu ajanın henüz bilgisayarı yok.",
+        "offline": "{{name}} çevrimdışı.",
+        "outdated": "DEV sekmesinde Orca ve T3 Code'u kullanmak için {{name}} bilgisayarındaki DougBot uygulamasını güncelleyin.",
+        "unreadable": "{{name}} bilgisayarındaki araçlar okunamadı."
+      },
+      "orcaHint": {
+        "not_installed": "Worktree'leri ve yerel ajanları DEV sekmesinden yönetmek için bu bilgisayara Orca'yı kurun.",
+        "not_running": "Bağlanmak için bu bilgisayarda Orca'yı açın veya orca serve komutunu çalıştırın.",
+        "unreachable_boxed": "Bu runner yalıtılmış bir ortamda çalıştığı için kişisel Orca ortamınıza bağlanamıyor.",
+        "system_mode": "Sistem modunda her ajan ayrı bir kullanıcı hesabıyla çalışır ve kişisel Orca ortamınıza erişemez.",
+        "pairerOnly": "Buradan yalnızca bu bilgisayarı bağlayan kişi Orca oturumu başlatabilir veya oturuma talimat gönderebilir."
+      },
+      "t3Hint": {
+        "not_installed": "T3 Code ilk çalıştırmada otomatik olarak kurulur.",
+        "standby": "Yeni bir yazışma başlattığınızda MCP üzerinden çalışmaya hazır.",
+        "accounts": "{{count}} yapay zekâ hesabı eşitlendi",
+        "accounts_plural": "{{count}} yapay zekâ hesabı eşitlendi"
+      },
+      "worktreeLinked": "Worktree Orca'ya bağlandı",
+      "worktreeUnlinked": "Henüz Orca'ya bağlı değil",
+      "projectLinked": "Proje T3'e bağlandı",
+      "projectUnlinked": "Proje başlatıldığında T3'e bağlanır",
+      "connectOrca": "Orca'ya bağla",
+      "openOrca": "Orca'da aç",
+      "orcaConnected": "Depo Orca'ya bağlandı",
+      "orcaOpened": "Orca'da açıldı",
+      "startT3": "T3'te başlat (MCP)",
+      "startT3Title": "MCP üzerinden T3 Code ile çalıştır",
+      "startT3Placeholder": "T3 Code'un bu klasörde ne oluşturmasını, düzeltmesini veya incelemesini istediğinizi yazın…",
+      "startT3Button": "T3'te yazışma başlat",
+      "t3Started": "T3 Code'da yazışma başlatıldı",
+      "handoffBadge": "Orca'dan aktarıldı: {{title}}",
+      "clearHandoff": "Bağlantıyı kaldır",
+      "sendToT3": "T3'e gönder",
+      "startOrca": "Orca'da başlat",
+      "startOrcaPlaceholder": "Bu klasördeki Orca ajanı için talimatlar…",
+      "startOrcaButton": "Orca'da başlat",
+      "orcaStarted": "Orca ajanı başlatıldı",
+      "sessionsTitle": "Bu klasördeki oturumlar",
+      "noSessions": "Bu klasörde henüz Orca veya T3 Code oturumu yok.",
+      "sessionState": {
+        "working": "Çalışıyor",
+        "waiting": "Bekliyor",
+        "idle": "Boşta",
+        "done": "Tamamlandı",
+        "failed": "Başarısız",
+        "unknown": "Bilinmiyor"
+      },
+      "sessionKind": {
+        "thread": "T3 yazışması",
+        "agent": "Orca ajanı",
+        "worker": "Orca işçisi"
+      },
+      "read": "Oku",
+      "closeRead": "Kapat",
+      "steer": "Yönlendir",
+      "steerPlaceholder": "Yeni bir talimat gönderin…",
+      "send": "Gönder",
+      "sent": "Talimat gönderildi",
+      "stop": "Oturumu kes",
+      "stopped": "Oturum kesildi",
+      "bringToChat": "Sohbete gönder",
+      "broughtToChat": "Özet misyon sohbetine gönderildi",
+      "transcriptTitle": "Oturum dökümü",
+      "transcriptTruncated": "Yalnızca son bölüm gösteriliyor.",
+      "transcriptEmpty": "Henüz çıktı kaydedilmedi.",
+      "busyNotice": "{{tool}} şu anda bu klasörde çalışıyor ({{title}}). Düzenleme yapmadan önce oturumu kesin veya bitmesini bekleyin.",
+      "busyWorking": "{{tool}} çalışıyor · {{title}}",
+      "busyWaiting": "{{tool}} yanıt bekliyor · {{title}}",
+      "viewSession": "Oturumu görüntüle",
+      "newThread": "Yeni yazışma",
+      "newAgent": "Yeni ajan",
+      "agentLabel": "Ajan",
+      "needsYou": "Yanıtınızı bekliyor",
+      "handoffDefaultPrompt": "Bu oturumda kalınan yerden devam et ve sonucu doğrula.",
+      "handoffStillBusy": "{{tool}} hâlâ bu klasörde çalışıyor.",
+      "presets": {
+        "fixCheck": "Kontrol hatasını düzelt",
+        "fixCheckPrompt": "Kontrolün neden başarısız olduğunu araştır, sorunu gider ve sonucu doğrula.",
+        "reviewDiff": "Diff'i incele",
+        "reviewDiffPrompt": "Bu branch'in diff'ini incele. Dosyaları değiştirmeden regresyonları ve riskleri belirt.",
+        "runTests": "Testleri çalıştır",
+        "runTestsPrompt": "İlgili testleri çalıştır ve varsa hataları özetle.",
+        "reproduceBug": "Hatayı yeniden üret",
+        "reproduceBugPrompt": "Hatayı yeniden üret, izlediğin adımları ve olası nedeni bildir."
+      }
     }
   },
   "inlineProposal": {
@@ -28392,7 +28511,8 @@
       },
       "interrupted": "Sunucu yeniden başlatıldığı için kesildi. Devam etmek için yeniden sorun.",
       "step_limit": "Bitirmeden adımlarım tükendi.",
-      "stuck": "Takıldım ve bitirmeden durdum."
+      "stuck": "Takıldım ve bitirmeden durdum.",
+      "dev_bridge_posted": "{{tool}} üzerinden aktarılan özet: “{{title}}”."
     }
   },
   "contextMenu": {

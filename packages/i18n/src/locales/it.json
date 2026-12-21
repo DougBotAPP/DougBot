@@ -10508,7 +10508,12 @@
       "pull_merged": "Ha fatto il merge di una pull request",
       "pull_updated": "Ha aggiornato il branch di una pull request",
       "check_rerun": "Ha rieseguito un controllo",
-      "landed": "Ha portato il lavoro nella cartella del progetto"
+      "landed": "Ha portato il lavoro nella cartella del progetto",
+      "orca_linked": "Ha collegato il progetto in Orca",
+      "bridge_started": "Ha avviato una sessione in Orca o T3 Code",
+      "bridge_sent": "Ha inviato istruzioni a una sessione di Orca o T3 Code",
+      "bridge_stopped": "Ha interrotto una sessione di Orca o T3 Code",
+      "bridge_posted": "Ha condiviso un riepilogo della sessione nella conversazione"
     },
     "errors": {
       "notAllowed": "Solo chi lavora con questo agente vede il suo codice.",
@@ -10540,7 +10545,11 @@
       "notYourComputer": "Solo chi ha collegato questo computer, o un amministratore, lavora nelle sue cartelle.",
       "notLocal": "Questo progetto non è in una tua cartella.",
       "folderNotAllowed": "{{folder}} non è un progetto git in una cartella consentita per questo agente su {{computer}}.",
-      "folderOutdated": "{{computer}} ha bisogno dell'aggiornamento di DougBot per lavorare in una tua cartella."
+      "folderOutdated": "{{computer}} ha bisogno dell'aggiornamento di DougBot per lavorare in una tua cartella.",
+      "bridge": "Impossibile completare l'azione in Orca / T3: {{why}}",
+      "sessionNotFound": "Quella sessione non è più nella cartella di questa missione.",
+      "commandsOff": "I comandi sono disattivati su questo computer. Attiva Comandi nelle Preferenze.",
+      "t3AccountNotAllowed": "L'account IA di questa missione non è disponibile per il tuo profilo T3 Code."
     },
     "home": {
       "title": "Cosa costruiamo?",
@@ -10585,7 +10594,8 @@
         "test": "Testa",
         "review": "Rivede il codice",
         "risks": "Cerca i rischi",
-        "design": "Cura le schermate"
+        "design": "Cura le schermate",
+        "reproduce": "Prima riproduce il bug"
       },
       "delivers": "Cosa consegna",
       "advice": "Parere",
@@ -10598,7 +10608,9 @@
       "addRisks": "Cercare i rischi",
       "addOther": "Un altro agente",
       "newAgent": "Crea un altro agente che aiuti",
-      "does": "{{name}}: {{job}} ({{delivers}})"
+      "does": "{{name}}: {{job}} ({{delivers}})",
+      "addReproduce": "Riprodurre prima il bug",
+      "addReproduceRecording": "Invia la registrazione per riprodurre prima il bug"
     },
     "links": {
       "title": "Connessioni",
@@ -10606,6 +10618,113 @@
       "connect": "Connetti {{name}}",
       "reconnect": "Riconnetti {{name}}",
       "ask": "Lo connette un amministratore"
+    },
+    "bridge": {
+      "tab": "Orca & T3",
+      "title": "Orca e T3 Code",
+      "subtitle": "Usa Orca e T3 Code tramite MCP nella stessa cartella di questo branch.",
+      "refresh": "Aggiorna",
+      "checking": "Verifica del computer in corso…",
+      "computer": "Su {{name}}",
+      "orca": "Orca",
+      "t3": "T3 Code (MCP)",
+      "toolState": {
+        "ready": "Pronto",
+        "running": "In esecuzione",
+        "standby": "Installato",
+        "not_installed": "Non installato",
+        "not_running": "Chiuso",
+        "unreachable_boxed": "Runner isolato",
+        "system_mode": "Modalità agente isolato",
+        "error": "Non disponibile"
+      },
+      "computerState": {
+        "no_computer": "Questo agente non ha ancora un computer.",
+        "offline": "{{name}} è offline.",
+        "outdated": "Aggiorna l'app di DougBot su {{name}} per usare Orca e T3 Code nella scheda DEV.",
+        "unreadable": "Impossibile leggere l'elenco degli strumenti su {{name}}."
+      },
+      "orcaHint": {
+        "not_installed": "Installa Orca su questo computer per gestire i worktree e gli agenti locali dalla scheda DEV.",
+        "not_running": "Per connetterti, apri Orca o esegui orca serve su questo computer.",
+        "unreachable_boxed": "Questo runner opera in un ambiente isolato e non può collegarsi alla tua istanza personale di Orca.",
+        "system_mode": "In modalità sistema, ogni agente usa un proprio account utente e non può accedere alla tua istanza personale di Orca.",
+        "pairerOnly": "Solo chi ha collegato questo computer può avviare sessioni di Orca o inviare istruzioni da qui."
+      },
+      "t3Hint": {
+        "not_installed": "T3 Code si installerà automaticamente al primo avvio.",
+        "standby": "Pronto ad avviarsi tramite MCP quando apri un thread.",
+        "accounts": "{{count}} account IA sincronizzato",
+        "accounts_plural": "{{count}} account IA sincronizzati"
+      },
+      "worktreeLinked": "Worktree collegato in Orca",
+      "worktreeUnlinked": "Non ancora collegato in Orca",
+      "projectLinked": "Progetto collegato in T3",
+      "projectUnlinked": "Il progetto verrà collegato in T3 all'avvio",
+      "connectOrca": "Collega a Orca",
+      "openOrca": "Apri in Orca",
+      "orcaConnected": "Repository collegato in Orca",
+      "orcaOpened": "Aperto in Orca",
+      "startT3": "Avvia in T3 (MCP)",
+      "startT3Title": "Esegui con T3 Code tramite MCP",
+      "startT3Placeholder": "Descrivi cosa deve creare, correggere o rivedere T3 Code in questa cartella…",
+      "startT3Button": "Avvia un thread in T3",
+      "t3Started": "Thread avviato in T3 Code",
+      "handoffBadge": "Da Orca: {{title}}",
+      "clearHandoff": "Rimuovi collegamento",
+      "sendToT3": "Invia a T3",
+      "startOrca": "Avvia in Orca",
+      "startOrcaPlaceholder": "Istruzioni per l'agente di Orca in questa cartella…",
+      "startOrcaButton": "Avvia in Orca",
+      "orcaStarted": "Agente avviato in Orca",
+      "sessionsTitle": "Sessioni in questa cartella",
+      "noSessions": "In questa cartella non ci sono ancora sessioni di Orca o T3 Code.",
+      "sessionState": {
+        "working": "Al lavoro",
+        "waiting": "In attesa",
+        "idle": "Inattiva",
+        "done": "Completata",
+        "failed": "Fallita",
+        "unknown": "Sconosciuta"
+      },
+      "sessionKind": {
+        "thread": "Thread di T3",
+        "agent": "Agente di Orca",
+        "worker": "Worker di Orca"
+      },
+      "read": "Leggi",
+      "closeRead": "Chiudi",
+      "steer": "Dai istruzioni",
+      "steerPlaceholder": "Invia una nuova istruzione…",
+      "send": "Invia",
+      "sent": "Istruzione inviata",
+      "stop": "Interrompi",
+      "stopped": "Sessione interrotta",
+      "bringToChat": "Invia in chat",
+      "broughtToChat": "Riepilogo inviato nella conversazione della missione",
+      "transcriptTitle": "Trascrizione",
+      "transcriptTruncated": "Viene mostrato solo l'estratto più recente.",
+      "transcriptEmpty": "Nessun output registrato finora.",
+      "busyNotice": "{{tool}} sta lavorando in questa cartella ({{title}}). Interrompi la sessione o attendi prima di modificare i file.",
+      "busyWorking": "{{tool}} è al lavoro · {{title}}",
+      "busyWaiting": "{{tool}} attende una risposta · {{title}}",
+      "viewSession": "Vedi sessione",
+      "newThread": "Nuovo thread",
+      "newAgent": "Nuovo agente",
+      "agentLabel": "Agente",
+      "needsYou": "Serve il tuo aiuto",
+      "handoffDefaultPrompt": "Riprendi il lavoro da questa sessione e verifica il risultato.",
+      "handoffStillBusy": "{{tool}} sta ancora lavorando in questa cartella.",
+      "presets": {
+        "fixCheck": "Correggi il controllo",
+        "fixCheckPrompt": "Scopri perché il controllo fallisce, risolvi il problema alla radice e verifica il risultato.",
+        "reviewDiff": "Rivedi il diff",
+        "reviewDiffPrompt": "Rivedi il diff di questo branch. Segnala regressioni e rischi senza modificare i file.",
+        "runTests": "Esegui i test",
+        "runTestsPrompt": "Esegui i test pertinenti e riassumi gli eventuali errori.",
+        "reproduceBug": "Riproduci il bug",
+        "reproduceBugPrompt": "Riproduci il bug e indica i passaggi seguiti e la probabile causa."
+      }
     }
   },
   "inlineProposal": {
@@ -29286,7 +29405,8 @@
       },
       "interrupted": "Interrotto da un riavvio del server. Chiedi di nuovo per continuare.",
       "step_limit": "Ho esaurito i passaggi prima di finire.",
-      "stuck": "Mi sono bloccato e mi sono fermato prima di finire."
+      "stuck": "Mi sono bloccato e mi sono fermato prima di finire.",
+      "dev_bridge_posted": "Riepilogo da {{tool}}: “{{title}}”."
     }
   },
   "contextMenu": {

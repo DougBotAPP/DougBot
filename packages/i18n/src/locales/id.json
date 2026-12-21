@@ -9786,7 +9786,12 @@
       "pull_merged": "Me-merge pull request",
       "pull_updated": "Memperbarui branch pull request",
       "check_rerun": "Menjalankan ulang sebuah check",
-      "landed": "Memasukkan hasil kerja ke folder proyek"
+      "landed": "Memasukkan hasil kerja ke folder proyek",
+      "orca_linked": "Menautkan proyek ke Orca",
+      "bridge_started": "Memulai sesi di Orca atau T3 Code",
+      "bridge_sent": "Mengirim instruksi ke sesi Orca atau T3 Code",
+      "bridge_stopped": "Menghentikan sesi di Orca atau T3 Code",
+      "bridge_posted": "Mengirim ringkasan sesi ke percakapan"
     },
     "errors": {
       "notAllowed": "Hanya yang bekerja dengan agen ini yang melihat kodenya.",
@@ -9818,7 +9823,11 @@
       "notYourComputer": "Hanya yang menghubungkan komputer ini, atau administrator, yang bekerja di foldernya.",
       "notLocal": "Proyek ini tidak ada di foldermu.",
       "folderNotAllowed": "{{folder}} bukan proyek git di folder yang diizinkan untuk agen ini di {{computer}}.",
-      "folderOutdated": "{{computer}} perlu pembaruan DougBot untuk bekerja di foldermu."
+      "folderOutdated": "{{computer}} perlu pembaruan DougBot untuk bekerja di foldermu.",
+      "bridge": "Tindakan di Orca / T3 tidak bisa diselesaikan: {{why}}",
+      "sessionNotFound": "Sesi itu sudah tidak ada di folder misi ini.",
+      "commandsOff": "Perintah dinonaktifkan di komputer ini. Aktifkan Perintah di Preferensi.",
+      "t3AccountNotAllowed": "Kamu tidak punya akses ke akun AI misi ini di T3 Code."
     },
     "home": {
       "title": "Apa yang kita buat?",
@@ -9861,7 +9870,8 @@
         "test": "Menguji",
         "review": "Meninjau kode",
         "risks": "Mencari risiko",
-        "design": "Mengurus tampilan"
+        "design": "Mengurus tampilan",
+        "reproduce": "Mereproduksi bug dulu"
       },
       "delivers": "Yang diserahkan",
       "advice": "Pendapat",
@@ -9874,7 +9884,9 @@
       "addRisks": "Cari risiko",
       "addOther": "Agen lain",
       "newAgent": "Buat agen lain untuk membantu",
-      "does": "{{name}}: {{job}} ({{delivers}})"
+      "does": "{{name}}: {{job}} ({{delivers}})",
+      "addReproduce": "Reproduksi bug dulu",
+      "addReproduceRecording": "Kirim rekaman untuk mereproduksi bug dulu"
     },
     "links": {
       "title": "Koneksi",
@@ -9882,6 +9894,113 @@
       "connect": "Hubungkan {{name}}",
       "reconnect": "Hubungkan ulang {{name}}",
       "ask": "Admin yang menghubungkannya"
+    },
+    "bridge": {
+      "tab": "Orca & T3",
+      "title": "Orca dan T3 Code",
+      "subtitle": "Jalankan Orca dan T3 Code lewat MCP di folder branch yang sama.",
+      "refresh": "Muat ulang",
+      "checking": "Memeriksa komputer…",
+      "computer": "Di {{name}}",
+      "orca": "Orca",
+      "t3": "T3 Code (MCP)",
+      "toolState": {
+        "ready": "Siap",
+        "running": "Berjalan",
+        "standby": "Terpasang",
+        "not_installed": "Belum terpasang",
+        "not_running": "Belum dibuka",
+        "unreachable_boxed": "Runner terisolasi",
+        "system_mode": "Mode agen terisolasi",
+        "error": "Tidak tersedia"
+      },
+      "computerState": {
+        "no_computer": "Agen ini belum punya komputer.",
+        "offline": "{{name}} sedang offline.",
+        "outdated": "Perbarui aplikasi DougBot di {{name}} untuk memakai Orca dan T3 Code di tab DEV.",
+        "unreadable": "Daftar alat di {{name}} tidak bisa dibaca."
+      },
+      "orcaHint": {
+        "not_installed": "Pasang Orca di komputer ini untuk mengelola worktree dan agen lokal dari tab DEV.",
+        "not_running": "Untuk terhubung, buka Orca atau jalankan perintah orca serve di komputer ini.",
+        "unreachable_boxed": "Runner ini berjalan di lingkungan terisolasi dan tidak bisa terhubung ke Orca pribadimu.",
+        "system_mode": "Dalam mode sistem, tiap agen berjalan dengan akun pengguna terpisah sehingga tidak bisa mengakses Orca pribadimu.",
+        "pairerOnly": "Hanya orang yang menghubungkan komputer ini yang bisa memulai atau mengarahkan sesi Orca dari sini."
+      },
+      "t3Hint": {
+        "not_installed": "T3 Code akan terpasang otomatis saat pertama kali dijalankan.",
+        "standby": "Siap dijalankan lewat MCP saat kamu memulai thread.",
+        "accounts": "{{count}} akun AI disinkronkan",
+        "accounts_plural": "{{count}} akun AI disinkronkan"
+      },
+      "worktreeLinked": "Worktree tertaut ke Orca",
+      "worktreeUnlinked": "Belum tertaut ke Orca",
+      "projectLinked": "Proyek tertaut ke T3",
+      "projectUnlinked": "Proyek akan ditautkan ke T3 saat dijalankan",
+      "connectOrca": "Tautkan ke Orca",
+      "openOrca": "Buka di Orca",
+      "orcaConnected": "Repositori ditautkan ke Orca",
+      "orcaOpened": "Dibuka di Orca",
+      "startT3": "Mulai di T3 (MCP)",
+      "startT3Title": "Jalankan dengan T3 Code lewat MCP",
+      "startT3Placeholder": "Jelaskan apa yang perlu dibuat, diperbaiki, atau ditinjau oleh T3 Code di folder ini…",
+      "startT3Button": "Mulai thread di T3",
+      "t3Started": "Thread T3 Code dimulai",
+      "handoffBadge": "Dari Orca: {{title}}",
+      "clearHandoff": "Hapus tautan",
+      "sendToT3": "Kirim ke T3",
+      "startOrca": "Mulai di Orca",
+      "startOrcaPlaceholder": "Instruksi untuk agen Orca di folder ini…",
+      "startOrcaButton": "Jalankan di Orca",
+      "orcaStarted": "Agen Orca dijalankan",
+      "sessionsTitle": "Sesi di folder ini",
+      "noSessions": "Belum ada sesi Orca atau T3 Code di folder ini.",
+      "sessionState": {
+        "working": "Sedang bekerja",
+        "waiting": "Menunggu",
+        "idle": "Tidak aktif",
+        "done": "Selesai",
+        "failed": "Gagal",
+        "unknown": "Tidak diketahui"
+      },
+      "sessionKind": {
+        "thread": "Thread T3",
+        "agent": "Agen Orca",
+        "worker": "Worker Orca"
+      },
+      "read": "Baca",
+      "closeRead": "Tutup",
+      "steer": "Arahkan",
+      "steerPlaceholder": "Kirim instruksi lanjutan…",
+      "send": "Kirim",
+      "sent": "Instruksi terkirim",
+      "stop": "Hentikan",
+      "stopped": "Sesi dihentikan",
+      "bringToChat": "Kirim ke percakapan",
+      "broughtToChat": "Ringkasan dikirim ke percakapan misi",
+      "transcriptTitle": "Transkrip",
+      "transcriptTruncated": "Hanya bagian terbaru yang ditampilkan.",
+      "transcriptEmpty": "Belum ada keluaran yang direkam.",
+      "busyNotice": "{{tool}} sedang bekerja di folder ini ({{title}}). Hentikan sesi atau tunggu sampai selesai sebelum mengedit.",
+      "busyWorking": "{{tool}} sedang bekerja · {{title}}",
+      "busyWaiting": "{{tool}} menunggu jawaban · {{title}}",
+      "viewSession": "Lihat sesi",
+      "newThread": "Thread baru",
+      "newAgent": "Agen baru",
+      "agentLabel": "Agen",
+      "needsYou": "Menunggu jawabanmu",
+      "handoffDefaultPrompt": "Lanjutkan pekerjaan dari sesi ini dan periksa hasilnya.",
+      "handoffStillBusy": "{{tool}} masih bekerja di folder ini.",
+      "presets": {
+        "fixCheck": "Perbaiki check",
+        "fixCheckPrompt": "Cari tahu penyebab check gagal, atasi masalahnya, lalu periksa hasilnya.",
+        "reviewDiff": "Tinjau diff",
+        "reviewDiffPrompt": "Tinjau diff branch ini. Tunjukkan regresi dan risiko tanpa mengubah file.",
+        "runTests": "Jalankan tes",
+        "runTestsPrompt": "Jalankan tes yang relevan dan rangkum kegagalan jika ada.",
+        "reproduceBug": "Reproduksi bug",
+        "reproduceBugPrompt": "Reproduksi bug, lalu laporkan langkah-langkahnya dan kemungkinan penyebabnya."
+      }
     }
   },
   "inlineProposal": {
@@ -27790,7 +27909,8 @@
       },
       "interrupted": "Terputus karena server dimulai ulang. Minta lagi untuk melanjutkan.",
       "step_limit": "Langkahku habis sebelum selesai.",
-      "stuck": "Aku macet dan berhenti sebelum selesai."
+      "stuck": "Aku macet dan berhenti sebelum selesai.",
+      "dev_bridge_posted": "Ringkasan dari {{tool}}: “{{title}}”."
     }
   },
   "contextMenu": {

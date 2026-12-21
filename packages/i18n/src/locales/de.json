@@ -10110,7 +10110,12 @@
       "pull_merged": "Einen Pull Request gemergt",
       "pull_updated": "Den Branch eines Pull Requests aktualisiert",
       "check_rerun": "Einen Check erneut ausgeführt",
-      "landed": "Hat die Arbeit in den Ordner des Projekts übernommen"
+      "landed": "Hat die Arbeit in den Ordner des Projekts übernommen",
+      "orca_linked": "Das Projekt in Orca verknüpft",
+      "bridge_started": "Eine Sitzung in Orca oder T3 Code gestartet",
+      "bridge_sent": "Anweisungen an eine Sitzung in Orca oder T3 Code gesendet",
+      "bridge_stopped": "Eine Sitzung in Orca oder T3 Code gestoppt",
+      "bridge_posted": "Eine Zusammenfassung der Sitzung im Chat geteilt"
     },
     "errors": {
       "notAllowed": "Den Code sieht nur, wer mit diesem Agenten arbeitet.",
@@ -10142,7 +10147,11 @@
       "notYourComputer": "Nur wer diesen Computer verbunden hat oder ein Administrator arbeitet in seinen Ordnern.",
       "notLocal": "Dieses Projekt liegt nicht in einem deiner Ordner.",
       "folderNotAllowed": "{{folder}} ist kein Git-Projekt in einem Ordner, der für diesen Agenten auf {{computer}} erlaubt ist.",
-      "folderOutdated": "{{computer}} braucht das DougBot-Update, um in einem deiner Ordner zu arbeiten."
+      "folderOutdated": "{{computer}} braucht das DougBot-Update, um in einem deiner Ordner zu arbeiten.",
+      "bridge": "Die Aktion in Orca / T3 konnte nicht abgeschlossen werden: {{why}}",
+      "sessionNotFound": "Diese Sitzung ist nicht mehr im Ordner dieser Mission.",
+      "commandsOff": "Auf diesem Computer sind Befehle deaktiviert. Aktiviere „Befehle“ in den Einstellungen.",
+      "t3AccountNotAllowed": "Das KI-Konto dieser Mission steht deinem Benutzerkonto in T3 Code nicht zur Verfügung."
     },
     "home": {
       "title": "Was bauen wir?",
@@ -10186,7 +10195,8 @@
         "test": "Testet",
         "review": "Prüft den Code",
         "risks": "Sucht nach Risiken",
-        "design": "Kümmert sich um die Oberfläche"
+        "design": "Kümmert sich um die Oberfläche",
+        "reproduce": "Reproduziert zuerst den Fehler"
       },
       "delivers": "Ergebnis",
       "advice": "Meinung",
@@ -10199,7 +10209,9 @@
       "addRisks": "Risiken suchen",
       "addOther": "Weiterer Agent",
       "newAgent": "Weiteren Agenten zur Hilfe erstellen",
-      "does": "{{name}}: {{job}} ({{delivers}})"
+      "does": "{{name}}: {{job}} ({{delivers}})",
+      "addReproduce": "Zuerst reproduzieren",
+      "addReproduceRecording": "Aufnahme senden, um den Fehler zuerst zu reproduzieren"
     },
     "links": {
       "title": "Verbindungen",
@@ -10207,6 +10219,113 @@
       "connect": "{{name}} verbinden",
       "reconnect": "{{name}} neu verbinden",
       "ask": "Das verbindet ein Administrator"
+    },
+    "bridge": {
+      "tab": "Orca & T3",
+      "title": "Orca und T3 Code",
+      "subtitle": "Nutze Orca und T3 Code über MCP im selben Ordner dieses Branches.",
+      "refresh": "Aktualisieren",
+      "checking": "Computer wird geprüft…",
+      "computer": "Auf {{name}}",
+      "orca": "Orca",
+      "t3": "T3 Code (MCP)",
+      "toolState": {
+        "ready": "Bereit",
+        "running": "Läuft",
+        "standby": "Installiert",
+        "not_installed": "Nicht installiert",
+        "not_running": "Nicht geöffnet",
+        "unreachable_boxed": "Isolierter Runner",
+        "system_mode": "Isolierter Agentenmodus",
+        "error": "Nicht verfügbar"
+      },
+      "computerState": {
+        "no_computer": "Dieser Agent hat noch keinen Computer.",
+        "offline": "{{name}} ist offline.",
+        "outdated": "Aktualisiere die DougBot-App auf {{name}}, um Orca und T3 Code im Tab DEV zu nutzen.",
+        "unreadable": "Die Tools auf {{name}} konnten nicht ausgelesen werden."
+      },
+      "orcaHint": {
+        "not_installed": "Installiere Orca auf diesem Computer, um Worktrees und lokale Agenten im Tab DEV zu verwalten.",
+        "not_running": "Öffne Orca oder führe auf diesem Computer „orca serve“ aus, um die Verbindung herzustellen.",
+        "unreachable_boxed": "Dieser Runner läuft isoliert und kann sich nicht mit deiner persönlichen Orca-Instanz verbinden.",
+        "system_mode": "Im Systemmodus läuft jeder Agent unter einem eigenen Benutzerkonto und hat keinen Zugriff auf deine persönliche Orca-Instanz.",
+        "pairerOnly": "Nur wer diesen Computer verbunden hat, kann hier Orca-Sitzungen starten oder steuern."
+      },
+      "t3Hint": {
+        "not_installed": "T3 Code wird beim ersten Start automatisch installiert.",
+        "standby": "Bereit zum Start über MCP, sobald du einen Thread öffnest.",
+        "accounts": "{{count}} KI-Konto synchronisiert",
+        "accounts_plural": "{{count}} KI-Konten synchronisiert"
+      },
+      "worktreeLinked": "Worktree in Orca verknüpft",
+      "worktreeUnlinked": "Noch nicht in Orca verknüpft",
+      "projectLinked": "T3-Projekt verknüpft",
+      "projectUnlinked": "Das T3-Projekt wird beim Start verknüpft",
+      "connectOrca": "In Orca verknüpfen",
+      "openOrca": "In Orca öffnen",
+      "orcaConnected": "Repository in Orca verknüpft",
+      "orcaOpened": "In Orca geöffnet",
+      "startT3": "In T3 starten (MCP)",
+      "startT3Title": "Mit T3 Code über MCP ausführen",
+      "startT3Placeholder": "Beschreibe, was T3 Code in diesem Ordner erstellen, korrigieren oder prüfen soll…",
+      "startT3Button": "T3-Thread starten",
+      "t3Started": "Thread in T3 Code gestartet",
+      "handoffBadge": "Übergabe von Orca: {{title}}",
+      "clearHandoff": "Übergabe entfernen",
+      "sendToT3": "An T3 senden",
+      "startOrca": "In Orca starten",
+      "startOrcaPlaceholder": "Anweisung für den Orca-Agenten in diesem Ordner…",
+      "startOrcaButton": "In Orca starten",
+      "orcaStarted": "Orca-Agent gestartet",
+      "sessionsTitle": "Sitzungen in diesem Ordner",
+      "noSessions": "In diesem Ordner gibt es noch keine Sitzungen von Orca oder T3 Code.",
+      "sessionState": {
+        "working": "Arbeitet",
+        "waiting": "Wartet",
+        "idle": "Inaktiv",
+        "done": "Abgeschlossen",
+        "failed": "Fehlgeschlagen",
+        "unknown": "Unbekannt"
+      },
+      "sessionKind": {
+        "thread": "T3-Thread",
+        "agent": "Orca-Agent",
+        "worker": "Orca-Worker"
+      },
+      "read": "Lesen",
+      "closeRead": "Schließen",
+      "steer": "Anweisung geben",
+      "steerPlaceholder": "Sende eine weitere Anweisung…",
+      "send": "Senden",
+      "sent": "Anweisung gesendet",
+      "stop": "Unterbrechen",
+      "stopped": "Sitzung unterbrochen",
+      "bringToChat": "Im Chat teilen",
+      "broughtToChat": "Zusammenfassung an den Chat der Mission gesendet",
+      "transcriptTitle": "Sitzungsprotokoll",
+      "transcriptTruncated": "Nur der neueste Ausschnitt wird angezeigt.",
+      "transcriptEmpty": "Noch keine Ausgabe aufgezeichnet.",
+      "busyNotice": "{{tool}} arbeitet gerade in diesem Ordner ({{title}}). Unterbrich die Sitzung oder warte, bevor du etwas bearbeitest.",
+      "busyWorking": "{{tool}} arbeitet · {{title}}",
+      "busyWaiting": "{{tool}} wartet auf eine Eingabe · {{title}}",
+      "viewSession": "Sitzung ansehen",
+      "newThread": "Neuer Thread",
+      "newAgent": "Neuer Agent",
+      "agentLabel": "Agent",
+      "needsYou": "Braucht dich",
+      "handoffDefaultPrompt": "Setze die Arbeit aus dieser Sitzung fort und prüfe das Ergebnis.",
+      "handoffStillBusy": "{{tool}} arbeitet noch in diesem Ordner.",
+      "presets": {
+        "fixCheck": "Check-Fehler beheben",
+        "fixCheckPrompt": "Untersuche den fehlgeschlagenen Check, behebe die Ursache und prüfe das Ergebnis.",
+        "reviewDiff": "Diff prüfen",
+        "reviewDiffPrompt": "Prüfe den Diff dieses Branches. Weise auf Regressionen und Risiken hin, ohne Dateien zu ändern.",
+        "runTests": "Tests ausführen",
+        "runTestsPrompt": "Führe die relevanten Tests aus und fasse etwaige Fehler zusammen.",
+        "reproduceBug": "Fehler reproduzieren",
+        "reproduceBugPrompt": "Reproduziere den Fehler und beschreibe die Schritte und die wahrscheinliche Ursache."
+      }
     }
   },
   "inlineProposal": {
@@ -28461,7 +28580,8 @@
       },
       "interrupted": "Durch einen Neustart des Servers unterbrochen. Frag noch einmal, um weiterzumachen.",
       "step_limit": "Mir sind die Schritte ausgegangen, bevor ich fertig war.",
-      "stuck": "Ich bin hängen geblieben und habe aufgehört, bevor ich fertig war."
+      "stuck": "Ich bin hängen geblieben und habe aufgehört, bevor ich fertig war.",
+      "dev_bridge_posted": "Zusammenfassung aus {{tool}}: „{{title}}“."
     }
   },
   "contextMenu": {

@@ -73651,5 +73651,317 @@
   },
   "toolNames.label.redeploy": {
     "value": "Deploy again"
+  },
+  "devArea.team.jobs.reproduce": {
+    "value": "Reproduces the bug first"
+  },
+  "devArea.team.addReproduce": {
+    "value": "Reproduce first"
+  },
+  "devArea.team.addReproduceRecording": {
+    "value": "Send recording to reproduce first"
+  },
+  "devArea.audit.orca_linked": {
+    "value": "Linked the project in Orca"
+  },
+  "devArea.audit.bridge_started": {
+    "value": "Started an Orca or T3 Code session"
+  },
+  "devArea.audit.bridge_sent": {
+    "value": "Sent instructions to an Orca or T3 Code session"
+  },
+  "devArea.audit.bridge_stopped": {
+    "value": "Stopped an Orca or T3 Code session"
+  },
+  "devArea.audit.bridge_posted": {
+    "value": "Brought a session update into the conversation"
+  },
+  "devArea.bridge.tab": {
+    "value": "Orca & T3"
+  },
+  "devArea.bridge.title": {
+    "value": "Orca and T3 Code"
+  },
+  "devArea.bridge.subtitle": {
+    "value": "Run Orca and T3 Code via MCP in this same branch folder."
+  },
+  "devArea.bridge.refresh": {
+    "value": "Refresh"
+  },
+  "devArea.bridge.checking": {
+    "value": "Checking computer…"
+  },
+  "devArea.bridge.computer": {
+    "value": "On {{name}}"
+  },
+  "devArea.bridge.orca": {
+    "value": "Orca"
+  },
+  "devArea.bridge.t3": {
+    "value": "T3 Code (MCP)"
+  },
+  "devArea.bridge.toolState.ready": {
+    "value": "Ready"
+  },
+  "devArea.bridge.toolState.running": {
+    "value": "Running"
+  },
+  "devArea.bridge.toolState.standby": {
+    "value": "Installed"
+  },
+  "devArea.bridge.toolState.not_installed": {
+    "value": "Not installed"
+  },
+  "devArea.bridge.toolState.not_running": {
+    "value": "Not open"
+  },
+  "devArea.bridge.toolState.unreachable_boxed": {
+    "value": "Isolated runner"
+  },
+  "devArea.bridge.toolState.system_mode": {
+    "value": "Isolated agent mode"
+  },
+  "devArea.bridge.toolState.error": {
+    "value": "Unavailable"
+  },
+  "devArea.bridge.computerState.no_computer": {
+    "value": "This agent has no computer yet."
+  },
+  "devArea.bridge.computerState.offline": {
+    "value": "{{name}} is offline."
+  },
+  "devArea.bridge.computerState.outdated": {
+    "value": "Update the DougBot app on {{name}} to use Orca and T3 Code in DEV."
+  },
+  "devArea.bridge.computerState.unreadable": {
+    "value": "Could not read tools on {{name}}."
+  },
+  "devArea.bridge.orcaHint.not_installed": {
+    "value": "Install Orca on this computer to manage worktrees and local agents from DEV."
+  },
+  "devArea.bridge.orcaHint.not_running": {
+    "value": "Open Orca or run orca serve on this computer to connect."
+  },
+  "devArea.bridge.orcaHint.unreachable_boxed": {
+    "value": "This runner is boxed and cannot attach to a personal Orca runtime."
+  },
+  "devArea.bridge.orcaHint.system_mode": {
+    "value": "System mode isolates each agent under its own user, so personal Orca is unavailable."
+  },
+  "devArea.bridge.orcaHint.pairerOnly": {
+    "value": "Only the person who connected this computer can launch or steer Orca here."
+  },
+  "devArea.bridge.t3Hint.not_installed": {
+    "value": "T3 Code will be installed automatically on first launch."
+  },
+  "devArea.bridge.t3Hint.standby": {
+    "value": "Ready to start via MCP when you launch a thread."
+  },
+  "devArea.bridge.t3Hint.accounts": {
+    "value": "{{count}} AI account synced"
+  },
+  "devArea.bridge.t3Hint.accounts_plural": {
+    "value": "{{count}} AI accounts synced"
+  },
+  "devArea.bridge.worktreeLinked": {
+    "value": "Worktree linked in Orca"
+  },
+  "devArea.bridge.worktreeUnlinked": {
+    "value": "Not linked in Orca yet"
+  },
+  "devArea.bridge.projectLinked": {
+    "value": "T3 project linked"
+  },
+  "devArea.bridge.projectUnlinked": {
+    "value": "T3 project will link on start"
+  },
+  "devArea.bridge.connectOrca": {
+    "value": "Link in Orca"
+  },
+  "devArea.bridge.openOrca": {
+    "value": "Open in Orca"
+  },
+  "devArea.bridge.orcaConnected": {
+    "value": "Repository linked in Orca"
+  },
+  "devArea.bridge.orcaOpened": {
+    "value": "Opened in Orca"
+  },
+  "devArea.bridge.startT3": {
+    "value": "Start in T3 (MCP)"
+  },
+  "devArea.bridge.startT3Title": {
+    "value": "Run with T3 Code via MCP"
+  },
+  "devArea.bridge.startT3Placeholder": {
+    "value": "Describe what T3 Code should build, fix or review in this folder…"
+  },
+  "devArea.bridge.startT3Button": {
+    "value": "Launch T3 thread"
+  },
+  "devArea.bridge.t3Started": {
+    "value": "T3 Code thread started"
+  },
+  "devArea.bridge.handoffBadge": {
+    "value": "Handoff from Orca: {{title}}"
+  },
+  "devArea.bridge.clearHandoff": {
+    "value": "Clear handoff"
+  },
+  "devArea.bridge.sendToT3": {
+    "value": "Send to T3"
+  },
+  "devArea.bridge.startOrca": {
+    "value": "Start in Orca"
+  },
+  "devArea.bridge.startOrcaPlaceholder": {
+    "value": "Prompt for the Orca agent in this folder…"
+  },
+  "devArea.bridge.startOrcaButton": {
+    "value": "Launch in Orca"
+  },
+  "devArea.bridge.orcaStarted": {
+    "value": "Orca agent started"
+  },
+  "devArea.bridge.sessionsTitle": {
+    "value": "Sessions in this folder"
+  },
+  "devArea.bridge.noSessions": {
+    "value": "No Orca or T3 Code sessions in this folder yet."
+  },
+  "devArea.bridge.sessionState.working": {
+    "value": "Working"
+  },
+  "devArea.bridge.sessionState.waiting": {
+    "value": "Waiting"
+  },
+  "devArea.bridge.sessionState.idle": {
+    "value": "Idle"
+  },
+  "devArea.bridge.sessionState.done": {
+    "value": "Done"
+  },
+  "devArea.bridge.sessionState.failed": {
+    "value": "Failed"
+  },
+  "devArea.bridge.sessionState.unknown": {
+    "value": "Unknown"
+  },
+  "devArea.bridge.sessionKind.thread": {
+    "value": "T3 thread"
+  },
+  "devArea.bridge.sessionKind.agent": {
+    "value": "Orca agent"
+  },
+  "devArea.bridge.sessionKind.worker": {
+    "value": "Orca worker"
+  },
+  "devArea.bridge.read": {
+    "value": "Read"
+  },
+  "devArea.bridge.closeRead": {
+    "value": "Close"
+  },
+  "devArea.bridge.steer": {
+    "value": "Steer"
+  },
+  "devArea.bridge.steerPlaceholder": {
+    "value": "Send a follow-up instruction…"
+  },
+  "devArea.bridge.send": {
+    "value": "Send"
+  },
+  "devArea.bridge.sent": {
+    "value": "Instruction sent"
+  },
+  "devArea.bridge.stop": {
+    "value": "Interrupt"
+  },
+  "devArea.bridge.stopped": {
+    "value": "Session interrupted"
+  },
+  "devArea.bridge.bringToChat": {
+    "value": "Bring to chat"
+  },
+  "devArea.bridge.broughtToChat": {
+    "value": "Summary sent to the mission conversation"
+  },
+  "devArea.bridge.transcriptTitle": {
+    "value": "Transcript"
+  },
+  "devArea.bridge.transcriptTruncated": {
+    "value": "Showing the latest bounded excerpt."
+  },
+  "devArea.bridge.transcriptEmpty": {
+    "value": "No output recorded yet."
+  },
+  "devArea.bridge.busyNotice": {
+    "value": "{{tool}} is currently working in this folder ({{title}}). Interrupt it or wait before editing."
+  },
+  "devArea.bridge.busyWorking": {
+    "value": "{{tool}} working · {{title}}"
+  },
+  "devArea.bridge.busyWaiting": {
+    "value": "{{tool}} waiting for input · {{title}}"
+  },
+  "devArea.bridge.viewSession": {
+    "value": "View session"
+  },
+  "devArea.bridge.newThread": {
+    "value": "New thread"
+  },
+  "devArea.bridge.newAgent": {
+    "value": "New agent"
+  },
+  "devArea.bridge.agentLabel": {
+    "value": "Agent"
+  },
+  "devArea.bridge.needsYou": {
+    "value": "Needs you"
+  },
+  "devArea.bridge.handoffDefaultPrompt": {
+    "value": "Continue from this session and verify the result."
+  },
+  "devArea.bridge.handoffStillBusy": {
+    "value": "{{tool}} is still working in this folder."
+  },
+  "devArea.bridge.presets.fixCheck": {
+    "value": "Fix check"
+  },
+  "devArea.bridge.presets.fixCheckPrompt": {
+    "value": "Investigate the failing check, fix the cause and verify the result."
+  },
+  "devArea.bridge.presets.reviewDiff": {
+    "value": "Review diff"
+  },
+  "devArea.bridge.presets.reviewDiffPrompt": {
+    "value": "Review this branch's diff. Flag regressions and risks without editing files."
+  },
+  "devArea.bridge.presets.runTests": {
+    "value": "Run tests"
+  },
+  "devArea.bridge.presets.runTestsPrompt": {
+    "value": "Run the relevant tests and summarize any failures."
+  },
+  "devArea.bridge.presets.reproduceBug": {
+    "value": "Reproduce bug"
+  },
+  "devArea.bridge.presets.reproduceBugPrompt": {
+    "value": "Reproduce the bug and report the steps and likely cause."
+  },
+  "devArea.errors.bridge": {
+    "value": "Could not complete the Orca / T3 action: {{why}}"
+  },
+  "devArea.errors.sessionNotFound": {
+    "value": "That session is no longer in this mission's folder."
+  },
+  "devArea.errors.commandsOff": {
+    "value": "Commands are turned off on this computer. Enable Commands in Preferences."
+  },
+  "devArea.errors.t3AccountNotAllowed": {
+    "value": "This mission's AI account is not available to your user in T3 Code."
+  },
+  "chat.body.dev_bridge_posted": {
+    "value": "Summary brought from {{tool}}: “{{title}}”."
   }
 }

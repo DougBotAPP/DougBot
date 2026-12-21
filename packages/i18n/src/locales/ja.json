@@ -9710,7 +9710,12 @@
       "pull_merged": "プルリクエストをマージしました",
       "pull_updated": "プルリクエストのブランチを更新しました",
       "check_rerun": "チェックを再実行しました",
-      "landed": "作業をプロジェクトのフォルダーに取り込みました"
+      "landed": "作業をプロジェクトのフォルダーに取り込みました",
+      "orca_linked": "Orcaにプロジェクトをリンクしました",
+      "bridge_started": "OrcaまたはT3 Codeでセッションを開始しました",
+      "bridge_sent": "OrcaまたはT3 Codeのセッションに指示を送りました",
+      "bridge_stopped": "OrcaまたはT3 Codeのセッションを中断しました",
+      "bridge_posted": "会話にセッションの要約を投稿しました"
     },
     "errors": {
       "notAllowed": "このエージェントと作業する人だけがコードを見られます。",
@@ -9742,7 +9747,11 @@
       "notYourComputer": "このコンピューターのフォルダーで作業できるのは、接続した人か管理者だけです。",
       "notLocal": "このプロジェクトはあなたのフォルダーにありません。",
       "folderNotAllowed": "{{folder}}は、{{computer}}でこのエージェントに許可されたフォルダー内のgitプロジェクトではありません。",
-      "folderOutdated": "あなたのフォルダーで作業するには、{{computer}}のDougBotの更新が必要です。"
+      "folderOutdated": "あなたのフォルダーで作業するには、{{computer}}のDougBotの更新が必要です。",
+      "bridge": "Orca / T3で操作を完了できませんでした（{{why}}）",
+      "sessionNotFound": "そのセッションはもうこのミッションのフォルダーにありません。",
+      "commandsOff": "このコンピューターではコマンドがオフです。環境設定で「コマンド」をオンにしてください。",
+      "t3AccountNotAllowed": "現在のT3 Codeユーザーでは、このミッションのAIアカウントを利用できません。"
     },
     "home": {
       "title": "何を作りますか？",
@@ -9785,7 +9794,8 @@
         "test": "テストする",
         "review": "コードをレビューする",
         "risks": "リスクを探す",
-        "design": "画面を担当する"
+        "design": "画面を担当する",
+        "reproduce": "まずバグを再現する"
       },
       "delivers": "成果物",
       "advice": "意見",
@@ -9798,7 +9808,9 @@
       "addRisks": "リスクを探す",
       "addOther": "ほかのエージェント",
       "newAgent": "手伝うエージェントを作成",
-      "does": "{{name}}: {{job}}（{{delivers}}）"
+      "does": "{{name}}: {{job}}（{{delivers}}）",
+      "addReproduce": "先にバグを再現",
+      "addReproduceRecording": "録画を送って先にバグを再現"
     },
     "links": {
       "title": "接続",
@@ -9806,6 +9818,113 @@
       "connect": "{{name}}を接続",
       "reconnect": "{{name}}を再接続",
       "ask": "管理者が接続します"
+    },
+    "bridge": {
+      "tab": "OrcaとT3",
+      "title": "OrcaとT3 Code",
+      "subtitle": "このブランチのフォルダーで、MCPを通じてOrcaとT3 Codeを実行できます。",
+      "refresh": "更新",
+      "checking": "コンピューターを確認中…",
+      "computer": "{{name}}上のツール",
+      "orca": "Orca",
+      "t3": "T3 Code（MCP）",
+      "toolState": {
+        "ready": "準備完了",
+        "running": "実行中",
+        "standby": "インストール済み",
+        "not_installed": "未インストール",
+        "not_running": "未起動",
+        "unreachable_boxed": "隔離されたランナー",
+        "system_mode": "エージェント隔離モード",
+        "error": "利用できません"
+      },
+      "computerState": {
+        "no_computer": "このエージェントにはまだコンピューターがありません。",
+        "offline": "{{name}}はオフラインです。",
+        "outdated": "DEVタブでOrcaとT3 Codeを使うには、{{name}}のDougBotアプリを更新してください。",
+        "unreadable": "{{name}}のツール情報を読み取れませんでした。"
+      },
+      "orcaHint": {
+        "not_installed": "このコンピューターにOrcaをインストールすると、DEVタブからworktreeとローカルエージェントを管理できます。",
+        "not_running": "接続するには、このコンピューターでOrcaを開くか、「orca serve」を実行してください。",
+        "unreachable_boxed": "このランナーは隔離されているため、個人用のOrcaに接続できません。",
+        "system_mode": "システムモードでは各エージェントが別々のユーザーとして動作するため、個人用のOrcaは使えません。",
+        "pairerOnly": "ここでOrcaのセッションを開始したり指示を送ったりできるのは、このコンピューターを接続した人だけです。"
+      },
+      "t3Hint": {
+        "not_installed": "T3 Codeは初回起動時に自動でインストールされます。",
+        "standby": "スレッドを開始するとMCP経由で起動します。",
+        "accounts": "AIアカウント{{count}}件を同期済み",
+        "accounts_plural": "AIアカウント{{count}}件を同期済み"
+      },
+      "worktreeLinked": "worktreeをOrcaにリンク済み",
+      "worktreeUnlinked": "Orcaにはまだリンクされていません",
+      "projectLinked": "T3のプロジェクトをリンク済み",
+      "projectUnlinked": "開始時にT3のプロジェクトをリンクします",
+      "connectOrca": "Orcaにリンク",
+      "openOrca": "Orcaで開く",
+      "orcaConnected": "リポジトリをOrcaにリンクしました",
+      "orcaOpened": "Orcaで開きました",
+      "startT3": "T3で開始（MCP）",
+      "startT3Title": "MCP経由でT3 Codeを実行",
+      "startT3Placeholder": "このフォルダーでT3 Codeに実装、修正、レビューしてほしい内容を入力…",
+      "startT3Button": "T3でスレッドを開始",
+      "t3Started": "T3 Codeのスレッドを開始しました",
+      "handoffBadge": "Orcaからの引き継ぎ「{{title}}」",
+      "clearHandoff": "引き継ぎを解除",
+      "sendToT3": "T3に送る",
+      "startOrca": "Orcaで開始",
+      "startOrcaPlaceholder": "このフォルダーで作業するOrcaエージェントへの指示を入力…",
+      "startOrcaButton": "Orcaで起動",
+      "orcaStarted": "Orcaでエージェントを起動しました",
+      "sessionsTitle": "このフォルダーのセッション",
+      "noSessions": "このフォルダーにはまだOrcaやT3 Codeのセッションがありません。",
+      "sessionState": {
+        "working": "作業中",
+        "waiting": "待機中",
+        "idle": "アイドル",
+        "done": "完了",
+        "failed": "失敗",
+        "unknown": "不明"
+      },
+      "sessionKind": {
+        "thread": "T3スレッド",
+        "agent": "Orcaエージェント",
+        "worker": "Orcaワーカー"
+      },
+      "read": "内容を見る",
+      "closeRead": "閉じる",
+      "steer": "指示を追加",
+      "steerPlaceholder": "追加の指示を入力…",
+      "send": "送信",
+      "sent": "指示を送りました",
+      "stop": "中断",
+      "stopped": "セッションを中断しました",
+      "bringToChat": "会話に要約を送る",
+      "broughtToChat": "ミッションの会話に要約を送りました",
+      "transcriptTitle": "セッションの記録",
+      "transcriptTruncated": "最新の部分のみ表示しています。",
+      "transcriptEmpty": "まだ出力は記録されていません。",
+      "busyNotice": "{{tool}}がこのフォルダーで作業中です（{{title}}）。編集する前に、セッションを中断するか、作業が終わるまでお待ちください。",
+      "busyWorking": "{{tool}}が作業中 · {{title}}",
+      "busyWaiting": "{{tool}}が入力待ち · {{title}}",
+      "viewSession": "セッションを見る",
+      "newThread": "新しいスレッド",
+      "newAgent": "新しいエージェント",
+      "agentLabel": "エージェント",
+      "needsYou": "あなたの対応待ち",
+      "handoffDefaultPrompt": "このセッションの作業を引き継ぎ、結果を確認してください。",
+      "handoffStillBusy": "{{tool}}はまだこのフォルダーで作業中です。",
+      "presets": {
+        "fixCheck": "チェックの失敗を修正",
+        "fixCheckPrompt": "失敗したチェックを調べ、原因を修正して結果を確認してください。",
+        "reviewDiff": "差分をレビュー",
+        "reviewDiffPrompt": "このブランチの差分をレビューしてください。ファイルは変更せず、既存機能への悪影響やリスクを指摘してください。",
+        "runTests": "テストを実行",
+        "runTestsPrompt": "関連するテストを実行し、失敗があれば内容をまとめてください。",
+        "reproduceBug": "バグを再現",
+        "reproduceBugPrompt": "バグを再現し、再現手順と考えられる原因を報告してください。"
+      }
     }
   },
   "inlineProposal": {
@@ -27689,7 +27808,8 @@
       },
       "interrupted": "サーバーの再起動で中断されました。続けるにはもう一度依頼してください。",
       "step_limit": "完了する前にステップを使い切りました。",
-      "stuck": "行き詰まったため、完了前に停止しました。"
+      "stuck": "行き詰まったため、完了前に停止しました。",
+      "dev_bridge_posted": "{{tool}}から「{{title}}」の要約を取り込みました。"
     }
   },
   "contextMenu": {
