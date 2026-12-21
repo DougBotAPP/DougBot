@@ -39,12 +39,13 @@ function pageReads(messages: readonly ModelMessage[], requiredSources = false) {
       if (block.type === "tool_use" && message.role === "assistant") {
         const name = bareName(block.name);
         const { named, args } = name === "use_tool" ? directoryCall(block.input) : { named: name, args: block.input };
-        const web = bareName(named) === "web_fetch";
-        if (web) attempted = true;
-        // Search can locate a requested document, but only its actual read can back a literal passage.
-        else if (!isSayNow(name) && !(requiredSources && bareName(named) === "web_search")) other.add(block.id);
+        const tool = bareName(named);
+        if (tool === "web_fetch") attempted = true;
+        // Search and skill instructions can guide the read. Neither supplies the requested document.
+        else if (!isSayNow(name) && !(requiredSources && (tool === "web_search" || tool === "load_skill")))
+          other.add(block.id);
         if (seen.has(block.id)) reads.delete(block.id);
-        else if (web) {
+        else if (tool === "web_fetch") {
           const url = args && typeof args === "object" && "url" in args ? args.url : null;
           reads.set(block.id, { url: typeof url === "string" ? url : null });
         }
