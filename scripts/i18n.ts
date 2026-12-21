@@ -8,12 +8,12 @@
  *   bun run i18n:apply <code> <file.json>
  *       merges translated items ({ file, key, value, female? }) into the language's JSON files, in English's key
  *       order, after `checkLocale` passes for every key they touch, and keeps the English each was translated from in
- *       `<code>.source.json` beside them.
+ *       `shared.source.json` and the language's changes in `<code>.source.json` beside them.
  *   bun run i18n:status
  *       a table per language and surface: the share of keys done, the plural forms missing and the outdated keys.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { desktopEn } from "../apps/desktop/src/i18n/keys.en";
 import { desktopPtBR } from "../apps/desktop/src/i18n/keys.pt-BR";
 import { featureKeysEn } from "../apps/mobile/src/features/i18n/keys.en";
@@ -139,6 +139,38 @@ const read = (file: string): LocaleStrings => {
 export const sourcesPath = (target: string) => target.replace(/\.json$/, ".source.json");
 
 type Source = { value: Forms; female?: Forms };
+type Sources = Record<string, Source>;
+type Changes = { shared: true; changes: Record<string, Source | null> };
+const usesShared = (saved: Sources | Changes): saved is Changes => saved.shared === true;
+
+/** The shared English is historic, independent of today's English and of each language being updated. */
+const sharedSources = (target: string): Sources =>
+  JSON.parse(readFileSync(join(ROOT, dirname(target), "shared.source.json"), "utf8"));
+
+export function sourceChanges(base: Sources, current: Sources): Changes {
+  const changes: Changes["changes"] = {};
+  for (const [key, entry] of Object.entries(current)) {
+    if (JSON.stringify(base[key]) !== JSON.stringify(entry)) changes[key] = entry;
+  }
+  // A removed translation must not inherit an obsolete source when the key is later reused.
+  for (const key of Object.keys(base)) if (!Object.hasOwn(current, key)) changes[key] = null;
+  return { shared: true, changes };
+}
+
+export function restoreSources(base: Sources, { changes }: Changes): Sources {
+  const sources = { ...base };
+  for (const [key, entry] of Object.entries(changes)) {
+    if (entry === null) delete sources[key];
+    else sources[key] = entry;
+  }
+  return sources;
+}
+
+export function readSources(target: string): Sources {
+  const saved = read(sourcesPath(target)) as unknown as Changes | Sources;
+  // A language imported from an older checkout still has its whole history.
+  return usesShared(saved) ? restoreSources(sharedSources(target), saved) : saved;
+}
 
 /**
  * The keys `target` has whose English changed since they were translated (or whose English then is unknown), with
@@ -157,8 +189,6 @@ export function outdatedKeys(
   }
   return out;
 }
-
-const readSources = (target: string) => read(sourcesPath(target)) as unknown as Record<string, Source>;
 
 const textsOf = (f: Forms | undefined) => (f === undefined ? [] : typeof f === "string" ? [f] : Object.values(f));
 
@@ -254,7 +284,7 @@ function apply(code: AppLocale, file: string) {
     items: { file: string; key: string; value: Forms; female?: Forms }[];
   };
   const problems: string[] = [];
-  const writes: [string, LocaleStrings][] = [];
+  const writes: [string, LocaleStrings | Changes][] = [];
   for (const [name, s] of Object.entries(SURFACES)) {
     const mine = items.filter((i) => i.file === name);
     if (mine.length === 0) continue;
@@ -297,7 +327,7 @@ function apply(code: AppLocale, file: string) {
         return from ? [[k, from]] : [];
       }),
     );
-    writes.push([sourcesPath(s.target(code)), sources as unknown as LocaleStrings]);
+    writes.push([sourcesPath(s.target(code)), sourceChanges(sharedSources(s.target(code)), sources)]);
   }
   if (problems.length > 0) {
     console.error(problems.join("\n"));
