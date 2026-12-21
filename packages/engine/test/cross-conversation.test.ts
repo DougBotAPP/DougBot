@@ -1,7 +1,7 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
-import { eq, migrationsFolder, rowsOf, schema, sql } from "@dougbot/db";
+import { eq, migrationsFolder, schema, sql, tracingLogger } from "@dougbot/db";
 import type { ModelRequest } from "@dougbot/providers";
 import { systemText } from "@dougbot/providers";
 import {
@@ -417,19 +417,24 @@ describe("list_artifacts for agents", () => {
 test("a run's recent actions ask who reads a channel or a DM by its own rule: no task's or file's rule in the statement", async () => {
   f = await setup();
   const deps = { db: f.db, pubsub: f.pubsub };
-  // The statements the tests' database keeps, as the built-in one does: the recent actions' one of each run.
-  const recentActions = async () =>
-    rowsOf<{ statement: string }>(
-      await f.db.execute(
-        sql`select statement from pg_prepared_statements where statement like 'with here_readers as %' order by prepare_time`,
-      ),
-    ).map((r) => r.statement);
-  await postPersonMessage(deps, f.owner.id, f.org.id, f.general.id, { body: "@dev bom dia" });
-  await drainOutbox(f.db, f.handlers);
-  const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
-  await postPersonMessage(deps, f.owner.id, f.org.id, dm.id, { body: "bom dia" });
-  await drainOutbox(f.db, f.handlers);
-  const [channel, inDm] = await recentActions();
+  // Observe the actual statements sent via Drizzle. Prepared statement catalogs are connection-local
+  // and a PostgreSQL pool may run the channel, the DM and the inspection on three different connections.
+  const calls = spyOn(tracingLogger, "logQuery");
+  const statements: string[] = [];
+  try {
+    await postPersonMessage(deps, f.owner.id, f.org.id, f.general.id, { body: "@dev bom dia" });
+    await drainOutbox(f.db, f.handlers);
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+    await postPersonMessage(deps, f.owner.id, f.org.id, dm.id, { body: "bom dia" });
+    await drainOutbox(f.db, f.handlers);
+    for (const args of calls.mock.calls) {
+      const [query] = args as readonly unknown[];
+      if (typeof query === "string" && query.startsWith("with here_readers as ")) statements.push(query);
+    }
+  } finally {
+    calls.mockRestore();
+  }
+  const [channel, inDm] = statements;
   // Postgres plans every rule a statement carries whenever it plans it again: a task's readers and a live file's
   // cost a channel's and a DM's runs, which can never need them (`channelReadersOfKindSql`, `memberConversationReaderSql`).
   for (const statement of [channel, inDm]) {
