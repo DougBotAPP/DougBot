@@ -227,3 +227,23 @@ test("e1c8f9ea2c: a first web read after another nudge can still leave literal q
     }
   }
 });
+
+test("e1c8f9ea2c: a held draft needs a complete replacement even when only a quotation was missing", async () => {
+  for (const kind of kinds) {
+    for (let count = 0; count < cap(kind); count++) {
+      for (const missingPageQuote of [false, true]) {
+        const state = { count, executedAtNudge: count };
+        const t = { ...turn(kind, "unbacked", state), executed: count + 1, missingPageQuote };
+        const d = await decideTurnEnd(t);
+        expect(d.rule).toBe("unbacked");
+        expect(d.nudge).toContain("Not posted");
+        expect(d.nudge).toContain("complete answer");
+        expect(d.nudge).toContain("requested format");
+        expect(d.nudge).toContain("calculations");
+        expect(d.nudge?.includes("web_fetch")).toBe(missingPageQuote);
+        const next = advance(state, d, t.executed);
+        expect((await decideTurnEnd({ ...t, state: next })).outcome).toBe("done");
+      }
+    }
+  }
+});

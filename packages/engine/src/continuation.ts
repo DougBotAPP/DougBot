@@ -206,6 +206,10 @@ export function findableNudge(means: string[], tried: string[]) {
 export const ASK_NUDGE =
   "You need something only a person can give (a credential, a decision, a test, access). Ask them now with ask_user: one direct question, with choices if it is one of a few; but a sign-in, a QR code, a code or a captcha with browser_ask_person or desktop_ask_person once the page or app is at that step, a key or a password through request_secret, an approval only someone else can give through request_approval, a permission through request_permission. Do not end with a list of what's missing. If you need nothing from them to finish, end your turn without writing anything more: your reply above stands.";
 
+// The previous draft is withheld. A correction that only supplies the missing evidence loses the answer.
+const REPLACE_DRAFT =
+  "Write the complete answer again in the requested format. Recheck all values and calculations against the evidence, including units. Correct any errors in the draft.";
+
 /**
  * What a run reads, once, when its reply asks a person for a secret in the chat (ADR 0109 addendum): its reply is not
  * posted, and a question card is never made of it, since the answer would stay in the conversation in plain text.
@@ -355,8 +359,7 @@ export function localPathsNudge(paths: string[]) {
  * What a run reads, once, when its reply says something was made, sent or done that none of its calls did (ADR 0167):
  * its reply is not posted, since it claims a result nobody gets.
  */
-export const UNBACKED_NUDGE =
-  "Not posted: your reply says something was made, sent or done, but no call of yours in this run did it. Do it now with your tools, or say plainly that you couldn't and why. Never say a result is done, attached or sent when no call produced it.";
+export const UNBACKED_NUDGE = `Not posted: no call of yours in this run produced the result you claimed. Do the work with your tools now. If you cannot, explain why and never claim it was done, attached or sent. ${REPLACE_DRAFT}`;
 
 /**
  * What a widget's run reads, once, when it ended without `update_widget` taking its data (ADR 0135 §5): its words reach
@@ -675,8 +678,7 @@ export function missingPageQuote(request: string, reply: string, messages: reado
   return sources.size > 0;
 }
 
-const QUOTE_NUDGE =
-  "Check the quotations against each requested source. Use web_fetch with find for the specific condition or number, then read the surrounding lines. Copy only exact words that support the claim in the requested units. If you cannot verify a passage, say so and omit the unsupported quotation.";
+const QUOTE_NUDGE = `Not posted: the reader will not see your draft. Check the quotations against each requested source. Use web_fetch with find for the specific condition or number and read the surrounding lines. ${REPLACE_DRAFT} Include the result along with exact supporting passages. If you cannot verify a passage, say so and omit that quotation.`;
 
 /** Keeps both the opening and the ending of a long reply so the judge never misses either half. */
 function answerPart(text: string, max: number): string {
