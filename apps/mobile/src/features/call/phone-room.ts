@@ -1,6 +1,18 @@
 import type { ApiClient, LiveCallStageWork, LiveRoomLine, LiveVoiceRoom, RealtimeConnection } from "@dougbot/client";
 import type { FloorAgent } from "@dougbot/client/lib/live-floor";
 import { LiveHost, type Who, whoOf } from "@dougbot/client/lib/live-host";
+import {
+  ICE_RESTART_MS,
+  iceRecovery,
+  needsIceRestart,
+  offerDecision,
+  ROOM_ICE,
+  ROOM_PING_MS,
+  type RoomPeer,
+  type RoomSignal,
+  roomPeer,
+  TRACK_MAP_WAIT_MS,
+} from "@dougbot/client/lib/live-peer";
 import { type MediaStream, type MediaStreamTrack, mediaDevices, RTCPeerConnection } from "react-native-webrtc";
 import { callActive } from "./active";
 import { PhoneLeg } from "./leg";
@@ -39,29 +51,11 @@ export interface PhoneRoomState {
   startedAt: number;
 }
 
-const ICE = [{ urls: "stun:stun.l.google.com:19302" }];
-const PING_MS = 20_000;
 const LEVELS_MS = 300;
 const MAX_CAPTIONS = 40;
 
-type Signal =
-  | { kind: "desc"; description?: { type: string; sdp?: string | null } }
-  | { kind: "ice"; candidate?: Record<string, unknown> }
-  | { kind: "tracks"; map?: Record<string, string> };
-
-interface Peer {
-  pc: RTCPeerConnection;
-  polite: boolean;
-  makingOffer: boolean;
-  ignoreOffer: boolean;
-  unknown: Map<string, MediaStream>;
-  /** ICE candidates that arrived before `setRemoteDescription` completed. */
-  pendingIce: Record<string, unknown>[];
-  /** Serializes signaling steps per peer so concurrent offers/candidates never race. */
-  queue: Promise<void>;
-  /** Delayed ICE restart when a network blip leaves the connection disconnected. */
-  reconnectTimer: ReturnType<typeof setTimeout> | null;
-}
+type Signal = RoomSignal<{ type: string; sdp?: string | null }, Record<string, unknown>>;
+type Peer = RoomPeer<RTCPeerConnection, MediaStream, Record<string, unknown>>;
 
 export class PhoneRoom {
   private state: PhoneRoomState = {
@@ -157,7 +151,7 @@ export class PhoneRoom {
         startedAt: Date.parse(room.startedAt) || Date.now(),
         captions: room.lines.map((l) => ({ who: whoOf(l), text: l.text, at: Date.parse(l.at), n: ++this.said })),
       });
-      this.timers.push(setInterval(() => void this.ping(), PING_MS));
+      this.timers.push(setInterval(() => void this.ping(), ROOM_PING_MS));
       this.timers.push(setInterval(() => this.host?.deliverAnswers(), 700));
       this.timers.push(setInterval(() => void this.readLevels(), LEVELS_MS));
       await this.applyRoom(room);
@@ -332,24 +326,9 @@ export class PhoneRoom {
   }
 
   private openPeer(userId: string) {
-    const pc = new RTCPeerConnection({ iceServers: ICE });
-    const peer: Peer = {
-      pc,
-      polite: this.o.me < userId,
-      makingOffer: false,
-      ignoreOffer: false,
-      unknown: new Map(),
-      pendingIce: [],
-      queue: Promise.resolve(),
-      reconnectTimer: null,
-    };
+    const pc = new RTCPeerConnection({ iceServers: ROOM_ICE });
+    const peer: Peer = roomPeer(pc, this.o.me, userId);
     this.peers.set(userId, peer);
-    const clearReconnect = () => {
-      if (peer.reconnectTimer) {
-        clearTimeout(peer.reconnectTimer);
-        peer.reconnectTimer = null;
-      }
-    };
     const restart = () => {
       if (this.torn || this.peers.get(userId) !== peer) return;
       try {
@@ -357,16 +336,18 @@ export class PhoneRoom {
       } catch {}
     };
     pc.addEventListener("iceconnectionstatechange", () => {
-      const state = pc.iceConnectionState;
-      if (state === "connected" || state === "completed") clearReconnect();
-      else if (state === "failed") {
-        clearReconnect();
-        restart();
-      } else if (state === "disconnected" && !peer.reconnectTimer) {
+      const action = iceRecovery(pc.iceConnectionState, Boolean(peer.reconnectTimer));
+      if (action === "keep") return;
+      if (peer.reconnectTimer) {
+        clearTimeout(peer.reconnectTimer);
+        peer.reconnectTimer = null;
+      }
+      if (action === "restart") restart();
+      if (action === "schedule") {
         peer.reconnectTimer = setTimeout(() => {
           peer.reconnectTimer = null;
-          if (pc.iceConnectionState === "disconnected" || pc.iceConnectionState === "failed") restart();
-        }, 4000);
+          if (needsIceRestart(pc.iceConnectionState)) restart();
+        }, ICE_RESTART_MS);
       }
     });
     pc.addEventListener("negotiationneeded", async () => {
@@ -404,7 +385,7 @@ export class PhoneRoom {
         peer.unknown.set(stream.id, stream);
         setTimeout(() => {
           if (peer.unknown.delete(stream.id)) this.tracks.set(track.id, `person:${userId}`);
-        }, 1500);
+        }, TRACK_MAP_WAIT_MS);
       } else this.tracks.set(track.id, `person:${userId}`);
     });
     if (this.mic) for (const track of this.mic.getAudioTracks()) pc.addTrack(track, this.mic);
@@ -412,7 +393,7 @@ export class PhoneRoom {
 
   private recoverPeers() {
     for (const peer of this.peers.values()) {
-      if (peer.pc.iceConnectionState === "disconnected" || peer.pc.iceConnectionState === "failed") {
+      if (needsIceRestart(peer.pc.iceConnectionState)) {
         try {
           peer.pc.restartIce();
         } catch {}
@@ -445,11 +426,11 @@ export class PhoneRoom {
     const { pc } = peer;
     if (data.kind === "desc" && data.description?.sdp) {
       const description = { type: data.description.type, sdp: data.description.sdp };
-      const collision = description.type === "offer" && (peer.makingOffer || pc.signalingState !== "stable");
-      peer.ignoreOffer = !peer.polite && collision;
+      const decision = offerDecision(peer, description.type, pc.signalingState);
+      peer.ignoreOffer = decision === "ignore";
       if (peer.ignoreOffer) return;
       // The polite side gives way: its own offer goes back before it takes the other's.
-      if (collision) await pc.setLocalDescription({ type: "rollback", sdp: "" }).catch(() => {});
+      if (decision === "rollback") await pc.setLocalDescription({ type: "rollback", sdp: "" }).catch(() => {});
       await pc.setRemoteDescription(description);
       for (const candidate of peer.pendingIce.splice(0)) {
         await pc.addIceCandidate(candidate).catch(() => {});

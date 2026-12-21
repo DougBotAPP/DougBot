@@ -12,6 +12,18 @@ import {
   mayBringIn,
   namedAgent,
 } from "@dougbot/client/lib/live-floor";
+import {
+  ICE_RESTART_MS,
+  iceRecovery,
+  needsIceRestart,
+  offerDecision,
+  ROOM_ICE,
+  ROOM_PING_MS,
+  type RoomPeer,
+  type RoomSignal,
+  roomPeer,
+  TRACK_MAP_WAIT_MS,
+} from "@dougbot/client/lib/live-peer";
 import { openVoiceLeg, type VoiceLeg } from "./leg";
 import { foldBands } from "./voice-wave";
 
@@ -57,8 +69,6 @@ export interface RoomCallState {
   captions: Caption[];
 }
 
-const ICE = [{ urls: "stun:stun.l.google.com:19302" }];
-const PING_MS = 20_000;
 const AGENT_LINE_IDLE_MS = 1300;
 /** A delegation waits for the ask's last words until they stop coming, up to the limit. */
 const ASK_QUIET_MS = 300;
@@ -74,20 +84,10 @@ const JUDGE_WAIT_SOLO_MS = 150;
 const GREET_NUDGE_MS = 2500;
 const MAX_CAPTIONS = 60;
 
-interface Peer {
-  pc: RTCPeerConnection;
-  polite: boolean;
-  makingOffer: boolean;
-  ignoreOffer: boolean;
+type Signal = RoomSignal<RTCSessionDescriptionInit, RTCIceCandidateInit>;
+
+interface Peer extends RoomPeer<RTCPeerConnection, MediaStream, RTCIceCandidateInit> {
   agentSenders: Map<string, RTCRtpSender>;
-  /** Their streams not yet known as their microphone or an agent's voice (the host's map may come after). */
-  unknown: Map<string, MediaStream>;
-  /** ICE candidates that arrived before `setRemoteDescription` completed. */
-  pendingIce: RTCIceCandidateInit[];
-  /** Serializes signaling steps per peer so concurrent offers/candidates never race. */
-  queue: Promise<void>;
-  /** Delayed ICE restart when a network blip leaves the connection disconnected. */
-  reconnectTimer: ReturnType<typeof setTimeout> | null;
 }
 
 interface AgentVoice {
@@ -228,7 +228,7 @@ export class RoomCall {
         room,
         captions: room.lines.map((l) => ({ who: whoOf(l), text: l.text, at: Date.parse(l.at), n: ++this.said })),
       });
-      this.timers.push(setInterval(() => void this.ping(), PING_MS));
+      this.timers.push(setInterval(() => void this.ping(), ROOM_PING_MS));
       this.timers.push(setInterval(() => this.deliverAnswers(), 700));
       this.loop();
       await this.applyRoom(room);
@@ -405,28 +405,12 @@ export class RoomCall {
 
   // ── People: one connection per pair (perfect negotiation) ──
   private openPeer(userId: string) {
-    const pc = new RTCPeerConnection({ iceServers: ICE });
-    const peer: Peer = {
-      pc,
-      polite: this.o.me < userId,
-      makingOffer: false,
-      ignoreOffer: false,
-      agentSenders: new Map(),
-      unknown: new Map(),
-      pendingIce: [],
-      queue: Promise.resolve(),
-      reconnectTimer: null,
-    };
+    const pc = new RTCPeerConnection({ iceServers: ROOM_ICE });
+    const peer: Peer = { ...roomPeer(pc, this.o.me, userId), agentSenders: new Map() };
     this.peers.set(userId, peer);
     const signal = (data: Signal) => {
       const room = this.state.room;
       if (room) void this.o.api.liveVoice.signal(this.o.orgId, room.id, userId, data).catch(() => {});
-    };
-    const clearReconnect = () => {
-      if (peer.reconnectTimer) {
-        clearTimeout(peer.reconnectTimer);
-        peer.reconnectTimer = null;
-      }
     };
     const restart = () => {
       if (this.torn || this.peers.get(userId) !== peer) return;
@@ -435,15 +419,18 @@ export class RoomCall {
       } catch {}
     };
     pc.oniceconnectionstatechange = () => {
-      if (pc.iceConnectionState === "connected" || pc.iceConnectionState === "completed") clearReconnect();
-      else if (pc.iceConnectionState === "failed") {
-        clearReconnect();
-        restart();
-      } else if (pc.iceConnectionState === "disconnected" && !peer.reconnectTimer) {
+      const action = iceRecovery(pc.iceConnectionState, Boolean(peer.reconnectTimer));
+      if (action === "keep") return;
+      if (peer.reconnectTimer) {
+        clearTimeout(peer.reconnectTimer);
+        peer.reconnectTimer = null;
+      }
+      if (action === "restart") restart();
+      if (action === "schedule") {
         peer.reconnectTimer = setTimeout(() => {
           peer.reconnectTimer = null;
-          if (pc.iceConnectionState === "disconnected" || pc.iceConnectionState === "failed") restart();
-        }, 4000);
+          if (needsIceRestart(pc.iceConnectionState)) restart();
+        }, ICE_RESTART_MS);
       }
     };
     pc.onnegotiationneeded = async () => {
@@ -468,7 +455,7 @@ export class RoomCall {
         peer.unknown.set(stream.id, stream);
         setTimeout(() => {
           if (peer.unknown.delete(stream.id)) this.personArrived(userId, stream);
-        }, 1500);
+        }, TRACK_MAP_WAIT_MS);
       } else this.personArrived(userId, stream);
     };
     if (this.mic) for (const track of this.mic.getAudioTracks()) pc.addTrack(track, this.mic);
@@ -479,7 +466,7 @@ export class RoomCall {
 
   private recoverPeers() {
     for (const peer of this.peers.values()) {
-      if (peer.pc.iceConnectionState === "disconnected" || peer.pc.iceConnectionState === "failed") {
+      if (needsIceRestart(peer.pc.iceConnectionState)) {
         try {
           peer.pc.restartIce();
         } catch {}
@@ -514,8 +501,8 @@ export class RoomCall {
     const { pc } = peer;
     if (data.kind === "desc" && data.description) {
       const description = data.description;
-      const collision = description.type === "offer" && (peer.makingOffer || pc.signalingState !== "stable");
-      peer.ignoreOffer = !peer.polite && collision;
+      const decision = offerDecision(peer, description.type, pc.signalingState);
+      peer.ignoreOffer = decision === "ignore";
       if (peer.ignoreOffer) return;
       await pc.setRemoteDescription(description);
       for (const candidate of peer.pendingIce.splice(0)) {
@@ -1212,10 +1199,5 @@ export class RoomCall {
     void this.ctx?.close().catch(() => {});
   }
 }
-
-type Signal =
-  | { kind: "desc"; description?: RTCSessionDescriptionInit }
-  | { kind: "ice"; candidate?: RTCIceCandidateInit }
-  | { kind: "tracks"; map?: Record<string, string> };
 
 export const whoOf = (line: Pick<LiveRoomLine, "who">): Who => `${line.who.type}:${line.who.id}`;
