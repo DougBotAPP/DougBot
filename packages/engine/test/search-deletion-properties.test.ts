@@ -1,12 +1,14 @@
 import { afterEach, expect, test } from "bun:test";
-import { eq, schema } from "@dougbot/db";
+import { and, eq, schema } from "@dougbot/db";
 import {
   archiveChannel,
+  claimJobs,
   createChannel,
   deleteChannel,
   indexSource,
   postPersonMessage,
   purgeChannel,
+  queueEmbeddingBackfill,
   reindexOrg,
   searchForUser,
   searchVisible,
@@ -65,3 +67,29 @@ for (const job of ["search.index", "search.reindex"] as const) {
     expect(hits.map((hit) => hit.sourceId)).toEqual([saved.id]);
   });
 }
+
+test("8cc71a1a50: new and restarted backfills are claimable at the time the worker reads from the queue", async () => {
+  fixture = await setup();
+  const { db, org, owner, pubsub, general, context } = fixture;
+  const message = await postPersonMessage({ db, pubsub }, owner.id, org.id, general.id, {
+    body: "Plano do lançamento",
+  });
+  await indexSource(context, { orgId: org.id, kind: "message", sourceId: message.id });
+  const jobs = schema.outbox;
+  for (const model of ["v1", "v2", "v3"]) {
+    for (const phase of ["initial", "retry"]) {
+      expect(await queueEmbeddingBackfill(db, { model, kinds: ["message"] })).toBe(1);
+      const [job] = await db
+        .select()
+        .from(jobs)
+        .where(and(eq(jobs.kind, "search.reindex"), eq(jobs.status, "pending")));
+      if (!job) throw new Error("Missing reindex job");
+      const at = job.nextAttemptAt;
+      const claim = async (now: Date) => (await claimJobs(db, { workerId: "index", now })).some((j) => j.id === job.id);
+      expect(await claim(new Date(at.getTime() - 1))).toBe(false);
+      expect(await claim(at)).toBe(true);
+      expect(await claim(at)).toBe(false);
+      if (phase === "initial") await db.update(jobs).set({ status: "failed" }).where(eq(jobs.id, job.id));
+    }
+  }
+});

@@ -221,14 +221,18 @@ export async function queueEmbeddingBackfill(db: Database, input: { model: strin
   if (kinds.length === 0) return 0;
   const o = schema.organizations;
   const d = schema.searchDocuments;
-  const queued = await db.execute(sql`insert into ${schema.outbox} (id, org_id, kind, payload, dedupe_key)
+  // Match enqueue and claimJobs. PostgreSQL's now() may be a fraction of a millisecond
+  // later than the same timestamp read back by the worker as a Date.
+  const queued =
+    await db.execute(sql`insert into ${schema.outbox} (id, org_id, kind, payload, dedupe_key, next_attempt_at)
     select gen_random_uuid(), ${o.id}, 'search.reindex', ${JSON.stringify({ kinds })}::jsonb,
-      'search.reindex:' || ${o.id} || ':' || ${input.model}::text || ':' || ${kinds.join(",")}::text
+      'search.reindex:' || ${o.id} || ':' || ${input.model}::text || ':' || ${kinds.join(",")}::text,
+      ${new Date().toISOString()}::timestamptz
     from ${o}
     where ${openOrg} and exists (select 1 from ${d} where ${d.orgId} = ${o.id}
       and ${d.kind} = any(${`{${kinds.join(",")}}`}::text[]) and ${d.embeddingModel} is distinct from ${input.model}::text)
     on conflict (dedupe_key) do update
-      set status = 'pending', attempts = 0, next_attempt_at = now(), last_error = null, locked_by = null
+      set status = 'pending', attempts = 0, next_attempt_at = excluded.next_attempt_at, last_error = null, locked_by = null
       where ${schema.outbox.status} = 'failed'
     returning id`);
   return rowsOf(queued).length;
