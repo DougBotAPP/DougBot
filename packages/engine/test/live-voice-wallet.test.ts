@@ -201,7 +201,10 @@ describe("GPT-Live paid by the wallet, on a server that reaches it itself", () =
 
     sb.emit({ type: "session.usage", usage: { seconds: 42 } });
     sb.emit({ type: "session.closed", reason: "close_requested" });
-    await until(async () => (await f.db.select().from(schema.walletCharges)).length > 0);
+    // The charge and session credits are written before the usage record, in separate statements.
+    const readUsage = () =>
+      f.db.select().from(schema.usageRecords).where(eq(schema.usageRecords.model, LIVE_VOICE_MODEL));
+    await until(async () => (await readUsage()).length > 0);
     const charges = await f.db.select().from(schema.walletCharges);
     expect(charges).toHaveLength(1);
     expect(charges[0]).toMatchObject({
@@ -210,17 +213,13 @@ describe("GPT-Live paid by the wallet, on a server that reaches it itself", () =
       key: session.id,
       costNanoUsd: liveVoiceCost(42),
     });
-    await until(async () => {
-      const [r] = await f.db.select().from(schema.liveVoiceSessions).where(eq(schema.liveVoiceSessions.id, session.id));
-      return (r?.credits ?? 0) > 0;
-    });
     const [ended] = await f.db
       .select()
       .from(schema.liveVoiceSessions)
       .where(eq(schema.liveVoiceSessions.id, session.id));
     const credits = Math.ceil((liveVoiceCost(42) / 1e9) * 1000 * 1.15);
     expect(ended).toMatchObject({ seconds: 42, credits, costNanoUsd: credits * CREDIT_NANO_USD });
-    const usage = await f.db.select().from(schema.usageRecords).where(eq(schema.usageRecords.model, LIVE_VOICE_MODEL));
+    const usage = await readUsage();
     expect(usage).toHaveLength(1);
     expect(usage[0]?.billedTo).toBe("wallet");
   });
