@@ -41,7 +41,7 @@ import { goodId } from "./ids";
 import { register } from "./ipc";
 import { type IslandMessage, MESSAGE_EVENT as NOTCH_MESSAGE_EVENT } from "./island";
 import { exists as notchExists } from "./notch";
-import { appRoot, inspectorBuild, isMac } from "./paths";
+import { appRoot, inspectorBuild, isLinux, isMac } from "./paths";
 import { PointerShortcuts } from "./pointer-shortcuts";
 import { appPage, isAppPage } from "./protocol";
 import {
@@ -274,7 +274,10 @@ async function ensureWindow(bounds: ScreenHitRect): Promise<BrowserWindow> {
   });
   made.on("closed", () => {
     unregisterPage(LABEL, contents);
-    if (win === made) win = null;
+    if (win === made) {
+      win = null;
+      endSelection();
+    }
   });
   if (isMac()) {
     try {
@@ -336,8 +339,15 @@ export async function toggle(mode: PointerOpenMode): Promise<void> {
   await open(mode);
 }
 
+function endSelection() {
+  currentDisplay = null;
+  lastHitResult = null;
+  if (isLinux()) disposeScreenHitWorkers();
+}
+
 /** Hides the overlay cleanly without activating DougBot's main window. */
 export function hide(): void {
+  endSelection();
   openedByHold = false;
   selectionLocked = false;
   const found = window();
@@ -927,9 +937,8 @@ export function resetPointer(): void {
   win = null;
   shortcuts.uninstall();
   shortcuts = new PointerShortcuts(activateShortcut);
-  currentDisplay = null;
+  endSelection();
   hitInFlight = false;
   lastHitAt = 0;
-  lastHitResult = null;
   lastChosen = null;
 }
