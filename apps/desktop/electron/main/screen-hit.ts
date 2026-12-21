@@ -308,13 +308,14 @@ function ensureWorker(windows: boolean): ChildProcess | null {
     let bytes = 0;
     child.stdout.setEncoding("utf8").on("data", (chunk: string) => {
       if (worker !== child) return;
+      // Even part of an unsolicited line must not reach the next point.
+      if (!pendingHit) return stop();
       bytes += Buffer.byteLength(chunk);
       if (bytes > 512 * 1024) return stop();
       buffer += chunk;
       const nl = buffer.indexOf("\n");
       if (nl < 0) return;
-      // Only one request may be outstanding. Never save unsolicited output for the next point.
-      if (nl !== buffer.length - 1 || !pendingHit) return stop();
+      if (nl !== buffer.length - 1) return stop();
       const resolve = pendingHit;
       pendingHit = null;
       const line = buffer.trim();
