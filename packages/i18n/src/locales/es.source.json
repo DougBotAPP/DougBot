@@ -33683,6 +33683,21 @@
   "issues.now.continueAllCount": {
     "value": "Continue all ({{count}})"
   },
+  "issues.now.clear": {
+    "value": "Clear"
+  },
+  "issues.now.clearAllCount": {
+    "value": "Clear all ({{count}})"
+  },
+  "issues.now.clearStalled": {
+    "value": "Clear stalled tasks"
+  },
+  "issues.now.cleared": {
+    "value": {
+      "one": "{{count}} task cleared from the stalled ones",
+      "other": "{{count}} tasks cleared from the stalled ones"
+    }
+  },
   "issues.now.sent": {
     "value": {
       "one": "Asked. {{names}} picks up where they left off.",
@@ -33711,7 +33726,7 @@
     }
   },
   "issues.now.stalledText": {
-    "value": "The agents stopped before finishing. Continue asks them to pick up where they left off."
+    "value": "Continue picks up where the agent stopped. Clear only takes it off this list, and the task stays on the board."
   },
   "issues.now.stoppedNow": {
     "value": "Stopped just now"

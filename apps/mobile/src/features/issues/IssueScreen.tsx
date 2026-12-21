@@ -9,6 +9,7 @@ import {
   useAiStatus,
   useApi,
   useChannels,
+  useClearStalled,
   useIssue,
   useIssueAction,
   useIssueColumns,
@@ -463,6 +464,7 @@ function WorkCard({ issue: i }: { issue: Issue }) {
   const stepText = useStepText();
   const orgId = useOrgId();
   const action = useIssueAction(orgId);
+  const clear = useClearStalled(orgId);
   const toast = useToast();
   const ai = useAiStatus(orgId);
   const reduced = useReducedMotion();
@@ -473,7 +475,8 @@ function WorkCard({ issue: i }: { issue: Issue }) {
   const agent = dir.agentById.get(w.agentId);
   const name = agent?.name ?? "";
   const color = agentLook(agent).color;
-  const state = issueState(i);
+  // Cleared, the lists no longer say it stopped; the task itself still does, with its way on.
+  const state = w.state === "stalled" ? "stalled" : issueState(i);
   const mins = minutesSince(w.since, now);
   const sub =
     state === "stalled"
@@ -518,7 +521,7 @@ function WorkCard({ issue: i }: { issue: Issue }) {
               {t(`issues.work.reason.${w.reason}`)}
             </Text>
           ) : null}
-          <View>
+          <View style={styles.workActs}>
             {noAi ? (
               <Button
                 variant="primary"
@@ -540,6 +543,23 @@ function WorkCard({ issue: i }: { issue: Issue }) {
                     {
                       onSuccess: () =>
                         toast({ title: t("issues.work.resumed", agentGrammar(name)), agentId: w.agentId }),
+                      onError: (error) => toast({ title: errorText(t, error), icon: "x" }),
+                    },
+                  )
+                }
+              />
+            )}
+            {w.cleared ? null : (
+              <Button
+                variant="ghost"
+                size="sm"
+                label={t("issues.now.clear")}
+                disabled={clear.isPending || action.isPending}
+                onPress={() =>
+                  clear.mutate(
+                    { ids: [i.id], cleared: true },
+                    {
+                      onSuccess: () => toast({ title: t("issues.now.cleared", { count: 1 }) }),
                       onError: (error) => toast({ title: errorText(t, error), icon: "x" }),
                     },
                   )
@@ -1234,6 +1254,7 @@ const styles = StyleSheet.create({
   },
   section: { marginHorizontal: 16, marginTop: 12 },
   workHead: { flexDirection: "row", alignItems: "center", gap: 8 },
+  workActs: { flexDirection: "row", flexWrap: "wrap", alignItems: "center", gap: 8 },
   steps: { gap: 6 },
   stepRow: { flexDirection: "row", alignItems: "flex-start", gap: 6 },
   bold: { fontWeight: "600" },

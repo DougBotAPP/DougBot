@@ -782,6 +782,15 @@ export function createMockPlanning(
         });
         return clone(i);
       },
+      clearStalled: async (orgId, ids, cleared) => {
+        const list = await Promise.all(ids.map((id) => findIssue(orgId, id)));
+        for (const i of list) {
+          if (i.work?.state !== "stalled") continue;
+          const { cleared: _was, ...work } = i.work;
+          i.work = cleared ? { ...work, cleared } : work;
+        }
+        return clone(list);
+      },
       // Like the server (ADR 0145): a channel of its own and a root message, made on first use; the chat fake holds them.
       conversation: async (orgId, id) => {
         const i = await findIssue(orgId, id);
