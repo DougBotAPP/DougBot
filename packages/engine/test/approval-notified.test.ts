@@ -10,7 +10,7 @@ import {
   type ToolSource,
   updateAgent,
 } from "../src";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, addUser, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -105,4 +105,37 @@ test("handed to another responsável: the inbox item moves to them; with none le
   expect(await open()).toEqual([carla.id]);
   await updateAgent(f.db, f.owner.id, f.org.id, f.agent.id, { ownerUserId: null }, { pubsub: f.pubsub });
   expect(await open()).toEqual([f.owner.id, bruno.id].sort());
+});
+
+test("a personal point addresses only the active device owner, with no administrator fallback", async () => {
+  await world();
+  const person = await addMember(f.db, f.org.id, "member", "device-owner");
+  const outside = await addUser(f.db, "outside");
+  const check = async (id: string, expected: string[]) => {
+    const row = {
+      orgId: f.org.id,
+      ownerUserId: id,
+      tool: "apps_act",
+      params: { do: "point" },
+      approvers: {
+        required: true,
+        personal: true,
+        userIds: [id],
+        label: "Laptop",
+        requestedBy: id,
+        requesterDecides: true,
+      },
+    };
+    expect(await approverIds(f.db, row)).toEqual(expected);
+    expect(await notifiedIds(f.db, row)).toEqual(expected);
+  };
+  await check(person.id, [person.id]);
+  await check(outside.id, []);
+  await f.db.update(schema.users).set({ blockedAt: new Date() }).where(eq(schema.users.id, person.id));
+  await check(person.id, []);
+  await f.db
+    .update(schema.users)
+    .set({ blockedAt: null, deletionDueAt: new Date(Date.now() + 60000) })
+    .where(eq(schema.users.id, person.id));
+  await check(person.id, []);
 });
