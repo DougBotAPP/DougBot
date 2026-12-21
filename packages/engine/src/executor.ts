@@ -4704,6 +4704,9 @@ async function executeRunInner(
       const outage = new ProviderError("could not reach provider", true);
       outage.provider = PROVIDERS[provider as keyof typeof PROVIDERS]?.label;
       if (options.finalAttempt) return (await parkOutage(outage)) ? undefined : fail(gaveUp(outage));
+      // Finish the initial write before saving the choice for retry. A late initial snapshot
+      // without autoModel would erase the selected tier and effort.
+      await deferred;
       t.autoModel = choice;
       await saveTranscript(db, t);
       await addRunStep(db, run, "error", { reason: "transient", message: String(outage), willRetry: true });
