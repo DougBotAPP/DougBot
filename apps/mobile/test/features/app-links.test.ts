@@ -1,5 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { APP_PAGES, appPagePath } from "@dougbot/client/lib/app-pages";
+import { atThisServer, messagePath, parseMessageLink } from "@dougbot/client/lib/message-links";
 import { APP_LINK_PATHS, APP_LINK_WEB_QUERIES, appleAppSiteAssociation } from "../../../server/src/app-links";
 import appConfig from "../../app.config";
 import {
@@ -35,6 +36,33 @@ describe("web addresses → the app's screens", () => {
     expect(linkOf(`${W}/org/${O}/dm/person/u1`)).toEqual({ org: O, person: "u1" });
     expect(linkOf(`${W}/org/${O}/threads/t1?m=m3`)).toEqual({ org: O, thread: "t1", m: "m3" });
     expect(linkOf(`${W}/org/${O}/threads?open=t2`)).toEqual({ org: O, thread: "t2" });
+  });
+
+  test("f5be39309a: links from another server address keep the exact tab, message or thread on the phone", () => {
+    const uuid = (i: number) => `fb000000-0000-4000-8000-${i.toString(16).padStart(12, "0")}`;
+    const org = uuid(1);
+    const id = uuid(2);
+    for (const channelId of [uuid(3), uuid(4), uuid(5)]) {
+      for (const threadId of [null, id, uuid(6)]) {
+        const path = messagePath(org, { id, channelId, threadId });
+        const reply = threadId && threadId !== id;
+        for (const origin of [W, "https://work.example", "http://localhost:3000"]) {
+          const href = origin + path;
+          const local = atThisServer(href, `${W}/`, [uuid(7), org.toUpperCase()]);
+          expect(atThisServer(href, W, [uuid(7)])).toBe(href);
+          expect(atThisServer(local, W, [org])).toBe(local);
+          expect(parseMessageLink(local, [W])).toEqual({
+            orgId: org,
+            messageId: id,
+            channelId: reply ? null : channelId,
+            threadId: reply ? threadId : null,
+          });
+          expect(linkOf(local)).toEqual(
+            reply ? { org, thread: threadId, m: id } : { org, to: `/chat/${channelId}?m=${id}` },
+          );
+        }
+      }
+    }
   });
 
   test("a file's link (the share dialog's Copiar link) opens the file itself, at its version when named", () => {
