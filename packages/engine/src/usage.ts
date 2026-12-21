@@ -49,6 +49,10 @@ export async function withEffectiveBudget<A extends { orgId: string; monthlyBudg
 export const budgetPercent = (spentNanoUsd: number, budgetNanoUsd: number) =>
   budgetNanoUsd <= 0 ? (spentNanoUsd > 0 ? 100 : 0) : Math.round((spentNanoUsd / budgetNanoUsd) * 1000) / 10;
 
+/** Web tools have agent usage rows for their payer's statement, outside the agent's model budget (ADR 0109). */
+export const agentModelUsage = () =>
+  sql`(${usageRecords.kind} = 'agent' and ${usageRecords.provider} <> ${WEB_USAGE_PROVIDER})`;
+
 /**
  * This month's spend and effective budget of every active agent, in
  * nano-USD, keyed by agent id. The workspace's 100% is the sum of the budgets.
@@ -69,7 +73,7 @@ export async function agentBudgetsThisMonth(db: Database, orgId: string, now = n
       and(
         eq(usageRecords.orgId, orgId),
         eq(usageRecords.agentId, agents.id),
-        eq(usageRecords.kind, "agent"),
+        agentModelUsage(),
         gte(usageRecords.createdAt, monthStartUtc(now)),
       ),
     )
@@ -114,7 +118,7 @@ export async function agentSpendThisMonth(db: Database, orgId: string, agentId: 
       and(
         eq(usageRecords.orgId, orgId),
         eq(usageRecords.agentId, agentId),
-        eq(usageRecords.kind, "agent"),
+        agentModelUsage(),
         gte(usageRecords.createdAt, monthStartUtc(now)),
       ),
     );

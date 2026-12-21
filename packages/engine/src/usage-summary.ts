@@ -1,11 +1,10 @@
-import { and, type Database, eq, gte, inArray, ne, schema, sql } from "@dougbot/db";
+import { and, type Database, eq, gte, inArray, schema, sql } from "@dougbot/db";
 import { listPriceModelOf, MODEL_CATALOG, nanoUsdToUsd, planModelPricesOf } from "@dougbot/providers";
 import { listChannels, requireChannelAccess } from "./channels";
 import { runInSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { apiNano } from "./plan-usage";
 import { getThread } from "./threads";
-import { canViewCost } from "./usage";
-import { WEB_USAGE_PROVIDER } from "./web-tools";
+import { agentModelUsage, canViewCost } from "./usage";
 
 const { usageRecords, agentRuns, organizationSettings, agents, channelMembers } = schema;
 
@@ -191,14 +190,7 @@ export async function usageForRuns(
       cost: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}), 0)`,
     })
     .from(usageRecords)
-    .where(
-      and(
-        eq(usageRecords.orgId, orgId),
-        eq(usageRecords.kind, "agent"),
-        ne(usageRecords.provider, WEB_USAGE_PROVIDER),
-        inArray(usageRecords.runId, [...runIds]),
-      ),
-    )
+    .where(and(eq(usageRecords.orgId, orgId), agentModelUsage(), inArray(usageRecords.runId, [...runIds])))
     .groupBy(usageRecords.runId, usageRecords.model, usageRecords.provider, usageRecords.billedTo);
   const byRun = new Map<string, UsageRow[]>();
   for (const row of rows) {
@@ -267,8 +259,7 @@ export async function conversationUsage(
     .where(
       and(
         eq(usageRecords.orgId, orgId),
-        eq(usageRecords.kind, "agent"),
-        ne(usageRecords.provider, WEB_USAGE_PROVIDER),
+        agentModelUsage(),
         eq(agentRuns.channelId, channelId),
         threadId ? eq(agentRuns.threadRootId, threadId) : eq(agentRuns.threadRootId, agentRuns.triggerMessageId),
         window ? runInSessionSql(window) : undefined,
@@ -355,8 +346,7 @@ export async function sectionsUsage(
     .where(
       and(
         eq(usageRecords.orgId, orgId),
-        eq(usageRecords.kind, "agent"),
-        ne(usageRecords.provider, WEB_USAGE_PROVIDER),
+        agentModelUsage(),
         gte(usageRecords.createdAt, from),
         inArray(agentRuns.channelId, [...byId.keys()]),
       ),
@@ -434,8 +424,7 @@ export async function sidebarUsage(
     .where(
       and(
         eq(usageRecords.orgId, orgId),
-        eq(usageRecords.kind, "agent"),
-        ne(usageRecords.provider, WEB_USAGE_PROVIDER),
+        agentModelUsage(),
         gte(usageRecords.createdAt, from),
         inArray(agentRuns.channelId, [...all]),
       ),
@@ -514,8 +503,7 @@ export async function botsUsage(
     .where(
       and(
         eq(usageRecords.orgId, orgId),
-        eq(usageRecords.kind, "agent"),
-        ne(usageRecords.provider, WEB_USAGE_PROVIDER),
+        agentModelUsage(),
         inArray(usageRecords.agentId, [...names.keys()]),
         gte(usageRecords.createdAt, from),
       ),

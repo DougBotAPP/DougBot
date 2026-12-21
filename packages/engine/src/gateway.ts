@@ -54,7 +54,7 @@ import { maySql, type RolePermission } from "./permissions";
 import { addPersonSpend, assertPersonUnderLimit, personSpendAdded } from "./person-usage";
 import { assertCanWork, standingRefusal } from "./standing";
 import { maskValues, redactCredentials } from "./tool-detail";
-import { budgetPercent, monthStartUtc, withEffectiveBudget } from "./usage";
+import { agentModelUsage, budgetPercent, monthStartUtc, withEffectiveBudget } from "./usage";
 import { holdUsageCap, releasingHolds } from "./usage-cap-holds";
 import { assertUsageCapAllowed, recordUsageCapActivity, type UsageCapLog } from "./usage-caps";
 
@@ -784,7 +784,7 @@ export function createModelGateway(deps: ModelGatewayDeps) {
           // (`agentSpendThisMonth`).
           spentNanoUsd: sql`(select coalesce(sum(${usageRecords.costNanoUsd}), 0) from ${usageRecords}
             where ${usageRecords.orgId} = ${agent.orgId} and ${usageRecords.agentId} = ${agent.id}
-            and ${usageRecords.kind} = 'agent'
+            and ${agentModelUsage()}
             and ${usageRecords.createdAt} >= ${monthStartUtc(at).toISOString()}::timestamptz)`,
         })
         .onConflictDoNothing();

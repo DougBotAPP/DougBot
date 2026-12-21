@@ -49,6 +49,7 @@ import { hiddenToolsOf, WORKSPACE_TOOLS, type WorkspaceTool } from "./sidebar-it
 import { type ApprovalsLevel, DEFAULT_APPROVALS_LEVEL } from "./tools/run-policy";
 import {
   agentBudgetsThisMonth,
+  agentModelUsage,
   budgetPercent,
   DEFAULT_AGENT_BUDGET_NANO_USD,
   effectiveAgentBudget,
@@ -380,7 +381,7 @@ export async function agentDetail(db: Database, actorId: string, orgId: string, 
     .select({
       // What its budget paid: its own calls, as `agentBudgetsThisMonth` counts them. Pictures are made and paid by Zim
       // Mídia here (docs/adr/doug-0048-live-files.md), so `usage_kind` has no `image`.
-      cost: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}) filter (where ${usageRecords.kind} = 'agent'), 0)`,
+      cost: sql<string>`coalesce(sum(${usageRecords.costNanoUsd}) filter (where ${agentModelUsage()}), 0)`,
       tokens: sql<string>`coalesce(sum(${usageRecords.inputTokens} + ${usageRecords.outputTokens} + ${usageRecords.cacheReadTokens} + ${usageRecords.cacheWriteTokens}), 0)`,
     })
     .from(usageRecords)
