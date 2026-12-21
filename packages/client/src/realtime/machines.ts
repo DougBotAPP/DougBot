@@ -458,6 +458,8 @@ export function applyWorkspaceEvent(qc: QueryClient, orgId: string, event: { typ
   if (event.type === "channels.changed") {
     readList(qc, `${orgId}:channels`, { queryKey: keys.channels(orgId) });
     readList(qc, `${orgId}:dms`, { queryKey: keys.dms(orgId) });
+    // A tab opened with an agent on another device.
+    readList(qc, `${orgId}:dm-tabs`, { queryKey: keys.dmTabs(orgId) });
     refreshChannelMembers(qc, orgId);
     readList(qc, `${orgId}:agent-channels`, { predicate: (q) => isAgentPart(q.queryKey, orgId, "channels") });
     return true;

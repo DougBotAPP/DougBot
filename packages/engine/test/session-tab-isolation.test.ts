@@ -188,13 +188,13 @@ describe("tabs keep their own work", () => {
   });
 });
 
-test("the same agent can work concurrently in web, desktop, extension and a second web tab", async () => {
+test("the same agent can work concurrently in the apps, the extension and two more tabs", async () => {
   f = await setup({ reply: () => ({ chunks: ["ok"] }) });
   const open = (options: Parameters<typeof openDm>[4]) =>
     openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id }, options);
   const channels = [
     await open({}),
-    await open({ surface: "desktop" }),
+    await open({ tabId: crypto.randomUUID() }),
     await open({ surface: "chrome" }),
     await open({ tabId: crypto.randomUUID() }),
   ] as const;

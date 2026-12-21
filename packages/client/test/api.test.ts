@@ -761,7 +761,7 @@ describe("push devices (ADR 0035, ADR 0071)", () => {
 });
 
 test("agent DMs use the same surface at boot, on refresh and when opening a tab", async () => {
-  for (const surface of ["desktop", "chrome"] as const) {
+  for (const surface of ["chrome"] as const) {
     const path = "/api/app/organizations/org";
     const { fetch, calls } = fakeFetch({
       [`${path}/boot?surface=${surface}`]: { status: 200, body: { parts: {} } },

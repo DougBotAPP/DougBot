@@ -29874,10 +29874,5 @@
     "start": {
       "hint": "각 워크스페이스의 Doug를 모아서 열어요"
     }
-  },
-  "desktopDm": {
-    "label": "에이전트 대화",
-    "separate": "앱 전용",
-    "shared": "웹·모바일과 동일"
   }
 }

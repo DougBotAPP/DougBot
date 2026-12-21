@@ -32315,10 +32315,5 @@
     "start": {
       "hint": "Otwiera się z Dougami wszystkich przestrzeni roboczych razem"
     }
-  },
-  "desktopDm": {
-    "label": "Czaty z agentami",
-    "separate": "Osobne w aplikacji",
-    "shared": "Takie jak w sieci i telefonie"
   }
 }

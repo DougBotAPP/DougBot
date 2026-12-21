@@ -29984,10 +29984,5 @@
     "start": {
       "hint": "Dibuka dengan Doug dari tiap ruang kerja sekaligus"
     }
-  },
-  "desktopDm": {
-    "label": "Obrolan agen",
-    "separate": "Terpisah di aplikasi",
-    "shared": "Sama dengan web & seluler"
   }
 }

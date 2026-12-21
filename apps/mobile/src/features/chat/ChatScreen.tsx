@@ -76,6 +76,7 @@ import {
   relayedAnswers,
 } from "@dougbot/client/lib/consult-group";
 import type { ContextLimit } from "@dougbot/client/lib/context-limits";
+import { dmOfChannel, frontOf } from "@dougbot/client/lib/dm-tabs";
 import { errorText, sendNeedsEdit } from "@dougbot/client/lib/errors";
 import { mentionsReader, offersEveryone } from "@dougbot/client/lib/everyone";
 import { forgottenAttachment } from "@dougbot/client/lib/forgotten-attachment";
@@ -260,7 +261,7 @@ import { type OpenedMessages, OpenedMessagesContext } from "./ClippedMessage";
 import { useCompactSurface } from "./CompactSummary";
 import { ConsultPairRow } from "./ConsultGroup";
 import { ConversationSwitcher } from "./ConversationSwitcher";
-import { takeComposerRequest, useComposerRequest } from "./composer-request";
+import { requestComposerText, takeComposerRequest, useComposerRequest } from "./composer-request";
 import { conversationStart, introAtTop } from "./conversation-start";
 import { DATE_PILL_IDLE_MS, DatePill } from "./DatePill";
 import { EdgePicker } from "./EdgePicker";
@@ -318,7 +319,7 @@ import { QuoteBar } from "./QuoteLine";
 import { AgentLocked, UnavailableLines } from "./ReachLines";
 import { ReturnLine, ReturnsSheet, useReturnsHere } from "./Returns";
 import { useSendChecks } from "./SendChecks";
-import { SessionsSheet, useChatSessions, useNewSession, useReopenSession } from "./SessionsSheet";
+import { SessionsSheet, useAgentTabs, useChatSessions, useNewSession, useReopenSession } from "./SessionsSheet";
 import { SwipeReply } from "./SwipeReply";
 import {
   appendedKeys,
@@ -331,7 +332,16 @@ import {
   unseenBelow,
 } from "./scroll";
 import { composerRepins, createEndLanding, keepRowData, unmeasuredAfter } from "./scroll-end";
-import { ALL_ID, FIRST_ID, freshSession, headerSession, heldRuns, inSessionView, sessionFloor } from "./sessions";
+import {
+  ALL_ID,
+  FIRST_ID,
+  freshSession,
+  headerSession,
+  heldRuns,
+  inSessionView,
+  sessionFloor,
+  tabHeader,
+} from "./sessions";
 import {
   ChannelOptions,
   MessageActions,
@@ -574,14 +584,22 @@ function Chat({
   const prefetchMessages = usePrefetchMessages(orgId);
   const dms = useDms(orgId);
   const channel = channels.data?.find((x) => x.id === channelId);
-  const found = dms.data?.find((d) => d.channelId === channelId);
+  const found = dmOfChannel(dms.data, channelId);
+  // The DM this is, itself or one of the tabs "+" opened with its agent on a computer, a channel of its own
+  // (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-21 (2)).
+  const baseId = found?.channelId ?? channelId;
+  const inTab = baseId !== channelId;
   // An agent's name in display case wherever this conversation says it ("junin" → "Junin").
   const dm = useMemo(
     () =>
       found && found.with.type === "agent"
-        ? { ...found, with: { ...found.with, name: displayCase(found.with.name) } }
+        ? {
+            ...found,
+            ...found.tabs?.find((tab) => tab.channelId === channelId),
+            with: { ...found.with, name: displayCase(found.with.name) },
+          }
         : found,
-    [found],
+    [found, channelId],
   );
   // A conversation the loaded lists don't have yet (opened a moment ago, or reached by a link): they load
   // again once, so the header gets its name.
@@ -663,7 +681,13 @@ function Chat({
   const olderDone = olderData.done;
   // Nova sessão (the redesign's pencil): only for conversations with an agent; person-to-person chats have no sessions.
   const session = useChatSessions(orgId, channelId, readable && controls.sessions);
-  const newSession = useNewSession(orgId, channelId);
+  // Another conversation with the same agent, in place (the screen is keyed by the route's params).
+  const goTo = (id: string) => router.setParams({ channelId: id, thread: "", handoff: "" });
+  // From a tab, "+" goes back to the DM for its new session: a tab is one conversation, from its first message on.
+  const newSession = useNewSession(orgId, baseId, inTab ? () => goTo(baseId) : undefined);
+  const tabs = useAgentTabs(orgId, baseId, dmAgentId, Boolean(found?.tabs?.length));
+  const openSessions = () =>
+    sheet.open(<SessionsSheet orgId={orgId} channelId={channelId} baseId={baseId} tabs={tabs} onOpen={goTo} />);
   const reopenSessionMut = useReopenSession(orgId, channelId);
   const [menu, setMenu] = useState<"agent" | "plus" | "options" | null>(null);
   const openPopover = (next: "agent" | "plus" | "options") => {
@@ -671,7 +695,7 @@ function Chat({
     setMenu(next);
   };
   // A session started with the pencil opens empty: no greeting, checklist or first-day message (the owner's call).
-  const fresh = controls.sessions && freshSession(session.view?.sessions ?? []);
+  const fresh = controls.sessions && (inTab || freshSession(session.view?.sessions ?? []));
   // Who started it, as a quiet first line (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-11-21).
   const startedBy = fresh
     ? startedByOf(
@@ -1480,7 +1504,7 @@ function Chat({
   const control = useMissionControl(orgId);
   const createMission = useCreateMission(orgId);
   const compactConversation = useCompactConversation(orgId, channelId);
-  const startSession = useStartSession(orgId, channelId);
+  const startSession = useStartSession(orgId, baseId);
   const soleAgent = dmAgentId ?? (channelAgents.length === 1 ? (channelAgents[0] ?? null) : null);
   // An empty channel says hi through one of its agents that answers me, by a handle people can read (as the web).
   const talkable = useMemo(
@@ -1757,8 +1781,11 @@ function Chat({
       case "nova":
         startSession.mutate(undefined, {
           onSuccess: () => {
-            if (isThread) router.replace(chatHref(channelId));
-            else if (cmd.arg) {
+            if (isThread) router.replace(chatHref(baseId));
+            else if (inTab) {
+              if (cmd.arg) requestComposerText(baseId, cmd.arg);
+              goTo(baseId);
+            } else if (cmd.arg) {
               send(cmd.arg, null);
               toEnd();
             }
@@ -2538,7 +2565,11 @@ function Chat({
   const agentLine = agentHeaderLine(ownLine || dmDoing, subtitle, t("mobile.vidro.chat.working"), i18n.language);
   // The session on show, in the header's second line (the lab's session tab): its title, "Nova sessão" for one just
   // started with "+", nothing while there is only one or in a human-only conversation. What an agent does now goes first.
-  const sessionNow = controls.sessions ? headerSession(session.view?.sessions ?? []) : null;
+  const sessionNow = !controls.sessions
+    ? null
+    : inTab
+      ? tabHeader(tabs, channelId)
+      : headerSession(session.view?.sessions ?? []);
   const sessionWords = sessionNow ? (sessionNow.title ?? (sessionNow.fresh ? t("lab.sessionNew") : null)) : null;
   // The ⋯ of a DM with a person says how they appear, their line in a card under it.
   const personDm = dm && !dmAgentId && !isThread ? dm.with.id : null;
@@ -2692,9 +2723,7 @@ function Chat({
               onPins={openPins}
               onMembers={channel && !dm ? openMembers : undefined}
               onSearch={searchPlace ? openSearch : undefined}
-              onSessions={
-                controls.sessions ? () => sheet.open(<SessionsSheet orgId={orgId} channelId={channelId} />) : undefined
-              }
+              onSessions={controls.sessions ? openSessions : undefined}
               onPhoneCall={
                 controls.phoneCall
                   ? (mode) =>
@@ -2715,10 +2744,10 @@ function Chat({
     onHold: () => {
       sheet.open(
         <ConversationSwitcher
-          channelId={channelId}
+          channelId={baseId}
           onPick={(id) => {
-            if (id === channelId) sheet.close();
-            else sheet.close(() => router.setParams({ channelId: id, thread: "", handoff: "" }));
+            if (id === baseId) sheet.close();
+            else sheet.close(() => goTo(id));
           }}
         />,
       );
@@ -3797,12 +3826,19 @@ function Chat({
                     key: "main-chat",
                     icon: "chat" as const,
                     label: t("mobile.vidro.chat.mainChat"),
-                    checked: session.view ? (session.view.local ? !fresh : Boolean(session.view.main?.current)) : false,
+                    checked:
+                      !inTab && session.view
+                        ? session.view.local
+                          ? !fresh
+                          : Boolean(session.view.main?.current)
+                        : false,
                     disabled:
-                      reopenSessionMut.isPending ||
-                      !session.view ||
-                      (!session.view.local && Boolean(session.view.main?.current)),
+                      !inTab &&
+                      (reopenSessionMut.isPending ||
+                        !session.view ||
+                        (!session.view.local && Boolean(session.view.main?.current))),
                     onPress: () => {
+                      if (inTab) return goTo(baseId);
                       if (!session.view) return;
                       if (!session.view.local && session.view.main?.current) return;
                       reopenSessionMut.mutate({
@@ -3822,7 +3858,7 @@ function Chat({
                     key: "sessions",
                     icon: "clock" as const,
                     label: t("mobile.vidro.chat.earlierSessions"),
-                    onPress: () => sheet.open(<SessionsSheet orgId={orgId} channelId={channelId} />),
+                    onPress: openSessions,
                   },
                 ],
               },
@@ -3914,7 +3950,7 @@ function Chat({
                 key: "sessions",
                 icon: "clock" as const,
                 label: t("mobile.vidro.chat.earlierSessions"),
-                onPress: () => sheet.open(<SessionsSheet orgId={orgId} channelId={channelId} />),
+                onPress: openSessions,
               },
             ]
           : []),
@@ -3966,10 +4002,10 @@ function Chat({
   const pickEdgeAgent = (agentId: string, way: 1 | -1) => {
     const go = (id: string) => {
       edgeArrival = { at: Date.now(), way };
-      router.setParams({ channelId: id, thread: "", handoff: "" });
+      goTo(id);
     };
     const held = dms.data?.find((d) => d.with.type === "agent" && d.with.id === agentId);
-    if (held) return go(held.channelId);
+    if (held) return go(frontOf(held).channelId);
     api.dms
       .open(orgId, { agentId })
       .then(({ channelId: id }) => {
@@ -3981,7 +4017,7 @@ function Chat({
   // The conversation the wheel lands on is loaded while it turns, so the pick opens it from memory.
   const nearEdgeAgent = (agentId: string) => {
     const held = dms.data?.find((d) => d.with.type === "agent" && d.with.id === agentId);
-    if (held) prefetchMessages(held.channelId);
+    if (held) prefetchMessages(frontOf(held).channelId);
   };
   // Coming from the edge picker, the conversation slides in from the side the wheel turned to and fades up, so the
   // switch reads as a move to the next agent, not a cut.

@@ -1,5 +1,5 @@
 import {
-  DM_SURFACES,
+  type DmSurface,
   dmReads,
   dmTabs,
   listDms,
@@ -26,55 +26,78 @@ import { MediaKind, PreviewMeta } from "./schemas";
 
 const tags = ["Chat"];
 
+/** One conversation of a DM: the DM itself, or one of the tabs open with an agent. */
+const conversation = {
+  channelId: z.uuid().openapi({ description: "Use the channel message endpoints and WebSocket with this id." }),
+  lastMessage: z
+    .object({
+      id: z.uuid(),
+      body: z.string(),
+      meta: PreviewMeta,
+      mediaKind: MediaKind,
+      createdAt: z.string(),
+      authorType: z.string(),
+    })
+    .nullable()
+    .openapi({
+      description:
+        "The latest message (an agent's sticker or GIF after its own reply is part of that reply, so the reply shows).",
+    }),
+  unread: z.number().openapi({
+    description: "Messages since you last read it, not yours; an agent's sticker or GIF after its reply never.",
+  }),
+  lastReadAt: z.string().nullable().openapi({
+    description: "Where the unread starts: when you last read it; null when you never did.",
+  }),
+  everRead: z.boolean().openapi({
+    description:
+      "False until you first read it (`POST …/channels/{channelId}/read`): the right hand waves on that first visit.",
+  }),
+  openedAt: z.string().openapi({ description: "When the DM began: where it sorts until its first message." }),
+};
+
 const Dm = z
   .object({
-    channelId: z.uuid().openapi({ description: "Use the channel message endpoints and WebSocket with this id." }),
+    ...conversation,
     with: z.object({
       type: z.enum(["person", "agent"]),
       id: z.string(),
       name: z.string(),
       handle: z.string().nullable(),
     }),
-    lastMessage: z
-      .object({
-        id: z.uuid(),
-        body: z.string(),
-        meta: PreviewMeta,
-        mediaKind: MediaKind,
-        createdAt: z.string(),
-        authorType: z.string(),
-      })
-      .nullable()
-      .openapi({
-        description:
-          "The latest message (an agent's sticker or GIF after its own reply is part of that reply, so the reply shows).",
-      }),
-    unread: z.number().openapi({
-      description: "Messages since you last read it, not yours; an agent's sticker or GIF after its reply never.",
-    }),
-    lastReadAt: z.string().nullable().openapi({
-      description: "Where the unread starts: when you last read it; null when you never did.",
-    }),
-    everRead: z.boolean().openapi({
+    tabs: z.array(z.object(conversation).openapi("DirectMessageTab")).optional().openapi({
       description:
-        "False until you first read it (`POST …/channels/{channelId}/read`): the right hand waves on that first visit.",
+        "In the list, the other conversations open with this agent (`tabId`), latest activity first, at most 20; absent for a person.",
     }),
-    openedAt: z.string().openapi({ description: "When the DM began: where it sorts until its first message." }),
   })
   .openapi("DirectMessage");
 
-/** A DM as the list has it, its dates as strings. */
-const dmView = (d: Awaited<ReturnType<typeof listDms>>[number]) => ({
+type DmRow = Awaited<ReturnType<typeof listDms>>[number];
+
+const conversationView = <T extends Pick<DmRow, "lastReadAt" | "openedAt" | "lastMessage">>(d: T) => ({
   ...d,
   lastReadAt: iso(d.lastReadAt),
   openedAt: d.openedAt.toISOString(),
   lastMessage: d.lastMessage ? { ...d.lastMessage, createdAt: d.lastMessage.createdAt.toISOString() } : null,
 });
 
-const Surface = z.enum(DM_SURFACES).optional().openapi({
-  description:
-    "Agent conversations for the browser panel (`chrome`), desktop app (`desktop`) or web and mobile (absent). Person-to-person DMs are shared.",
+/** A DM as the list has it, its dates as strings. */
+const dmView = ({ tabs, ...d }: DmRow) => ({
+  ...conversationView(d),
+  ...(tabs ? { tabs: tabs.map(conversationView) } : {}),
 });
+
+/**
+ * What an app may say of where it is. `desktop` had conversations of its own for a day; an app installed then still
+ * says it, and gets the conversation every app shares.
+ */
+export const DmSurfaceParam = z.enum(["chrome", "desktop"]).optional().openapi({
+  description:
+    "Agent conversations for the browser panel (`chrome`); absent, the ones the web, desktop and phone share (`desktop`, from older apps, is the same). Person-to-person DMs are shared by all.",
+});
+
+const surfaceOf = (headers: Headers, asked?: "chrome" | "desktop"): DmSurface | undefined =>
+  asked === "chrome" || fromExtensionPanel(headers) ? "chrome" : undefined;
 
 /** Direct conversations (person↔person, person↔agent). In an agent DM the agent answers every message. */
 export function dmRoutes(deps: AppDeps) {
@@ -89,7 +112,7 @@ export function dmRoutes(deps: AppDeps) {
       tags,
       security,
       summary: "My direct conversations, with unread counts",
-      request: { params: OrgParams, query: z.object({ surface: Surface }) },
+      request: { params: OrgParams, query: z.object({ surface: DmSurfaceParam }) },
       responses: { 200: json(z.object({ dms: z.array(Dm) })), ...errors },
     }),
     async (c) => {
@@ -99,7 +122,7 @@ export function dmRoutes(deps: AppDeps) {
         c.get("user").id,
         c.req.valid("param").orgId,
         undefined,
-        fromExtensionPanel(c.req.raw.headers) ? "chrome" : surface,
+        surfaceOf(c.req.raw.headers, surface),
       );
       return c.json({ dms: dms.map(dmView) }, 200);
     },
@@ -112,7 +135,7 @@ export function dmRoutes(deps: AppDeps) {
       tags,
       security,
       summary: "List independent conversations with an agent",
-      request: { params: OrgParams.extend({ agentId: z.uuid() }), query: z.object({ surface: Surface }) },
+      request: { params: OrgParams.extend({ agentId: z.uuid() }), query: z.object({ surface: DmSurfaceParam }) },
       responses: {
         200: json(
           z.object({
@@ -123,6 +146,7 @@ export function dmRoutes(deps: AppDeps) {
                 title: z.string().nullable(),
                 name: z.string().nullable(),
                 used: z.boolean(),
+                lastAt: z.string().nullable().openapi({ description: "When something was last said in it." }),
               }),
             ),
           }),
@@ -132,7 +156,7 @@ export function dmRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
-      const surface = fromExtensionPanel(c.req.raw.headers) ? "chrome" : c.req.valid("query").surface;
+      const surface = surfaceOf(c.req.raw.headers, c.req.valid("query").surface);
       return c.json({ tabs: await dmTabs(db, c.get("user").id, orgId, agentId, surface) }, 200);
     },
   );
@@ -168,7 +192,7 @@ export function dmRoutes(deps: AppDeps) {
         body: body(
           z.union([
             z.object({ userId: z.string() }),
-            z.object({ agentId: z.uuid(), surface: Surface, tabId: z.uuid().optional() }),
+            z.object({ agentId: z.uuid(), surface: DmSurfaceParam, tabId: z.uuid().optional() }),
           ]),
         ),
       },
@@ -180,7 +204,7 @@ export function dmRoutes(deps: AppDeps) {
       const { surface, tabId, ...target } = { surface: undefined, tabId: undefined, ...c.req.valid("json") };
       const channel = await openDm(db, userId, orgId, target, {
         pubsub: adapters.pubsub,
-        surface: fromExtensionPanel(c.req.raw.headers) ? "chrome" : surface,
+        surface: surfaceOf(c.req.raw.headers, surface),
         tabId,
       });
       const [dm] = await listDms(db, userId, orgId, channel.id);

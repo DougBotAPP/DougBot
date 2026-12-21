@@ -25,6 +25,7 @@ import type { ChatPrefs } from "../lib/chat-look";
 import type { ChoiceAnswer } from "../lib/choices";
 import { CONSULT_CONVERSATION_POLL_MS, CONSULT_GROUP_POLL_MS, exchangeIds } from "../lib/consult-group";
 import { forPeople } from "../lib/consultations";
+import { dmOfChannel, unreadOf, withTabRead } from "../lib/dm-tabs";
 import { answerWithin, isGone, sendFailureOf, sendWaits, sessionEnded } from "../lib/error-checks";
 import { houseAskAgainMs, houseAwayOf } from "../lib/house-texts";
 import { ISSUES_VIEW_DEFAULT, type IssuesViewChange, withIssuesView } from "../lib/issues-view";
@@ -6280,9 +6281,9 @@ export function useMarkChannelRead(orgId: string) {
       const channels = qc.getQueryData<Channel[]>(keys.channels(orgId));
       const dms = qc.getQueryData<DirectMessage[]>(keys.dms(orgId));
       const ch = channels?.find((c) => c.id === channelId);
-      const dm = dms?.find((d) => d.channelId === channelId);
+      const dm = dms && dmOfChannel(dms, channelId);
       const hadUnread = Boolean(
-        (ch && ((ch.unreadCount ?? 0) > 0 || (ch.mentionCount ?? 0) > 0)) || (dm && (dm.unread ?? 0) > 0),
+        (ch && ((ch.unreadCount ?? 0) > 0 || (ch.mentionCount ?? 0) > 0)) || (dm && unreadOf(dm) > 0),
       );
       recentlyMarkedRead.set(`${orgId}:${channelId}`, Date.now());
       clearUnread(qc, orgId, channelId);
@@ -6345,11 +6346,8 @@ function clearUnread(qc: QueryClient, orgId: string, channelId: string) {
     );
   }
   const dms = qc.getQueryData<DirectMessage[]>(keys.dms(orgId));
-  if (dms?.some((d) => d.channelId === channelId && (d.unread ?? 0) > 0)) {
-    qc.setQueryData<DirectMessage[]>(keys.dms(orgId), (list) =>
-      list?.map((d) => (d.channelId === channelId ? { ...d, unread: 0 } : d)),
-    );
-  }
+  if (dms && withTabRead(dms, channelId) !== dms)
+    qc.setQueryData<DirectMessage[]>(keys.dms(orgId), (list) => list && withTabRead(list, channelId));
 }
 
 /** Mutes or unmutes a channel for me: it never looks unread while muted (a mention of me still counts). */
@@ -6610,8 +6608,12 @@ export function applyUnreadEvent(qc: QueryClient, orgId: string, event: { type: 
     // Said where no screen of this app listens (a list loaded ahead, on hover or at start, counts as fresh): that
     // conversation reads again when it is shown.
     if (!openScreens.get(qc)?.has(`${orgId}:${e.channelId}`)) markStaleOncePerBurst(qc, orgId, e.channelId);
-    if (e.dm) readOncePerBurst(`${orgId}:dms`, () => void qc.invalidateQueries({ queryKey: keys.dms(orgId) }));
-    else readOncePerBurst(`${orgId}:channels`, () => void qc.invalidateQueries({ queryKey: keys.channels(orgId) }));
+    if (e.dm) {
+      readOncePerBurst(`${orgId}:dms`, () => void qc.invalidateQueries({ queryKey: keys.dms(orgId) }));
+      // Said in a tab: its name is its first message, and the latest one is where another window opens.
+      if (!qc.getQueryData<DirectMessage[]>(keys.dms(orgId))?.some((d) => d.channelId === e.channelId))
+        readOncePerBurst(`${orgId}:dm-tabs`, () => void qc.invalidateQueries({ queryKey: keys.dmTabs(orgId) }));
+    } else readOncePerBurst(`${orgId}:channels`, () => void qc.invalidateQueries({ queryKey: keys.channels(orgId) }));
     if (e.threadId) {
       const store = threadActivityOf(qc);
       const key = `${orgId}:${e.channelId}`;

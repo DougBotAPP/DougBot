@@ -3456,6 +3456,18 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "missions" ADD COLUMN IF NOT EXISTS "team" jsonb NOT NULL DEFAULT '[]'::jsonb`,
   `ALTER TABLE "missions" ADD COLUMN IF NOT EXISTS "ai" jsonb`,
   `CREATE INDEX IF NOT EXISTS "missions_org_branch_idx" ON "missions" ("org_id", "branch") WHERE "branch" IS NOT NULL`,
+  // The desktop app kept conversations of its own with each agent for a day, which the web and the phone never listed
+  // (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-21 (2)): they join the ones every app shares. The
+  // only one with its agent becomes the conversation; beside another it becomes one of its tabs, nothing lost.
+  `UPDATE "channels" d SET
+     "dm_key" = CASE
+       WHEN NOT EXISTS (SELECT 1 FROM "channels" o
+         WHERE o."org_id" = d."org_id" AND o."dm_key" = replace(d."dm_key", '|x:desktop', ''))
+       THEN replace(d."dm_key", '|x:desktop', '')
+       ELSE split_part(d."dm_key", '|x:desktop', 1) || '|x:tab:' || d."id"
+     END,
+     "name" = 'dm-' || left(replace(d."id"::text, '-', ''), 20)
+   WHERE d."kind" = 'dm' AND d."dm_key" LIKE '%|x:desktop%'`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

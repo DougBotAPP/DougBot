@@ -4652,6 +4652,8 @@ export interface DmTab {
   name: string | null;
   title: string | null;
   used: boolean;
+  /** When something was last said in it; null with nothing yet, absent from an older server. */
+  lastAt?: string | null;
 }
 
 /** Who a direct message is with. */
@@ -4683,7 +4685,15 @@ export interface DirectMessage {
   everRead?: boolean;
   /** When the DM began: where it sorts until its first message. Absent from an older server. */
   openedAt?: string;
+  /**
+   * The other conversations open with this agent (`lib/dm-tabs.ts`), latest activity first. Absent for a person and
+   * from an older server.
+   */
+  tabs?: DmTabSummary[];
 }
+
+/** One of the tabs open with an agent, as the list of DMs has it under the agent's own. */
+export type DmTabSummary = Omit<DirectMessage, "with" | "tabs">;
 
 /**
  * A question an agent asked (`ask_user`). Expected shape, to confirm when the
