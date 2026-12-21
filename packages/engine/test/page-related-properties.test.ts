@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { pagePreview } from "../src/page-evidence";
-import { pageMeasurement, pagePart } from "../src/page-parts";
+import { longPageText, pageMeasurement, pagePart } from "../src/page-parts";
 import type { ToolContext } from "../src/tools/types";
 import { createWebToolSource } from "../src/web-tools";
 
@@ -112,5 +112,33 @@ test("a unit can wrap onto the next line, but the hint must never crowd out the 
     const got = pagePart({ ...o, requestedUnit: measure });
     if (ordinary.text.includes("full introduction")) expect(got.text).toContain("full introduction");
     if (budget === 20000) expect(pagePreview(got.text)).toContain("90 seconds.");
+  }
+});
+
+// dc8290bcd0, 8593454a01: preserve the entire evidence window within a paragraph,
+// including qualifications. Don't start a second paragraph just to cut it off.
+test("plain measurements omit a trailing paragraph fragment but keep nearby defaults and further hits", () => {
+  const opening = filler.join("\n").repeat(12);
+  for (const newline of ["\n", "\r\n"]) {
+    for (const suffix of ["90 seconds.", "90\nseconds."]) {
+      for (const gap of ["", "  ", "\t"]) {
+        const statement = "The polling interval must be at least";
+        const caveat = "when the server is overloaded.";
+        const next = ["The storage layout for deployments", ...filler];
+        const rows = [opening, statement, suffix, caveat, gap, ...next, "Default: 120 seconds."];
+        const output = (parts: string[]) =>
+          longPageText({ url, text: parts.join("\n").replaceAll("\n", newline), headings: [], budget: 2048, measure });
+        const shown = output(rows);
+        expect(pagePreview(shown)).toContain(`${statement} 90 seconds. ${caveat}`);
+        expect(shown).not.toContain(next[0] ?? "");
+        expect(shown).toContain("Default: 120 seconds.");
+        for (const rule of ["Clients MUST NOT retry", "Default: disabled", "Não repetir se faltar sinal."]) {
+          expect(output([opening, statement, suffix, gap, rule, ...next])).toContain(rule);
+        }
+        const adjacent = output([opening, statement, suffix, gap, "Default: 120 seconds.", ...next]);
+        expect(pagePreview(adjacent)).toContain("90 seconds.");
+        expect(adjacent).toContain("Default: 120 seconds.");
+      }
+    }
   }
 });

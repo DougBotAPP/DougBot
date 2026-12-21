@@ -620,6 +620,18 @@ function excerptsFor(
       while ((o.headings[next]?.line ?? Infinity) <= i + 1) next++;
       const heading = o.headings[next - 1];
       let to = Math.min(total - 1, i + 4);
+      // In plain text, avoid the start of a different paragraph that won't fit.
+      // Keep visible rules and defaults. Each measurement has its own lead-in.
+      if (o.measure && !o.headings.length && lines[to + 1]?.trim() && lines[to]?.trim()) {
+        for (let j = to - 1; j > i; j--) {
+          if (!lines[j]?.trim() && /[.!?]\s*$/.test(lines[j - 1] ?? "")) {
+            const tail = lines.slice(j + 1, to + 1).join(" ");
+            if (!/\b(?:must|shall|should|not|unless|except|if|default|devem?|não|exceto|se|padrão)\b/i.test(tail))
+              to = j - 1;
+            break;
+          }
+        }
+      }
       // Reference manuals often set a name on its own line, then indent the
       // description and the default underneath. Stop at the next peer.
       const line = lines[i] ?? "";
