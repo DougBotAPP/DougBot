@@ -5,7 +5,7 @@ import { PROGRAMS_ALONE, programsAlone } from "./mission-ai";
 import { MISSION_RULES } from "./mission-rules";
 import { localProject, missionCwd, onlyReadsWhileWriting, shortSha } from "./mission-worktree";
 
-/** A project in the person's own folder (docs/adr/doug-0218-local-folder-and-cli.md): how the work gets back to it. */
+/** A project in the person's own folder (docs/adr/doug-0219-local-folder-and-cli.md): how the work gets back to it. */
 const LOCAL_PROJECT_LINE =
   "That checkout is the person's own folder: they review the work here and bring the branch into it themselves, so never write, commit or merge there. If your tools refuse to commit in the copy, leave the changes in it: they are committed from the DEV area.";
 

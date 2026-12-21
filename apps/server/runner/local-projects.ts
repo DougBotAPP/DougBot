@@ -10,7 +10,7 @@ import { isInside } from "./paths";
 
 /**
  * Projects in the folders of the computer its owner allowed for an agent
- * (docs/adr/doug-0218-local-folder-and-cli.md): which there are, and the mission's branch brought into the person's
+ * (docs/adr/doug-0219-local-folder-and-cli.md): which there are, and the mission's branch brought into the person's
  * own checkout when they ask. The runner's own git, as `mission.git`'s: no hook, filter or helper of a project runs.
  */
 

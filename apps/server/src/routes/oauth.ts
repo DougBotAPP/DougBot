@@ -32,7 +32,8 @@ import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { cors } from "hono/cors";
 import { requestLimitIp } from "../http/client-ip";
-import type { AppDeps } from "./app/context";
+import { type AppDeps, aiCheckOf } from "./app/context";
+import { devDeps } from "./app/dev";
 
 /**
  * DougBot as a remote MCP server for AI apps (ADR 0119): the discovery documents, this server's own OAuth 2.1
@@ -346,6 +347,12 @@ export function registerAppsRoot(app: OpenAPIHono, deps: AppDeps, options: AppsR
   }
 }
 
+/** The DEV area for `/mcp`: the same calls the web makes, the AI check of a new mission among them. */
+function devForApps(deps: AppDeps) {
+  const dev = devDeps(deps);
+  return { ...dev, missions: { ...dev.missions, gateway: aiCheckOf(deps)?.gateway } };
+}
+
 /** The MCP handler's dependencies, from the app's. */
 function mcpHandler(deps: AppDeps, version: string) {
   return createAppsMcpHandler(
@@ -358,6 +365,7 @@ function mcpHandler(deps: AppDeps, version: string) {
       gifs: deps.adapters.gifs,
       context: deps.extras?.context,
       blobs: deps.extras?.artifacts?.blobs,
+      dev: devForApps(deps),
       wakeWorkers: deps.wakeWorkers,
       report: (error, context) => deps.log?.error("mcp tool failed", { ...context, error }),
       onRefused: (error) => deps.log?.warn("mcp request refused", { error }),

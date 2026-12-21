@@ -2602,7 +2602,7 @@ export interface MissionWorktreeEnsured {
 export const MISSION_GIT_PROTOCOL = 88;
 
 /**
- * From this protocol on (docs/adr/doug-0218-local-folder-and-cli.md): a mission works on a project in a folder of the
+ * From this protocol on (docs/adr/doug-0219-local-folder-and-cli.md): a mission works on a project in a folder of the
  * computer allowed for its agent. `mission.worktree`'s `repo` may be that folder's absolute path, `mission.git` lists
  * the projects there (`projects`), says where the person's own checkout is (`project` on `changes`) and brings the
  * mission's branch into it (`land`).

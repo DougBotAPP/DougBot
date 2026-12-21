@@ -10845,7 +10845,8 @@
       "pull_opened": "Otwarcie pull requesta",
       "pull_merged": "Merge pull requesta",
       "pull_updated": "Aktualizacja brancha pull requesta",
-      "check_rerun": "Ponowne uruchomienie testu"
+      "check_rerun": "Ponowne uruchomienie testu",
+      "landed": "Przeniesiono pracę do folderu projektu"
     },
     "errors": {
       "notAllowed": "Kod widzą tylko osoby pracujące z tym agentem.",
@@ -10873,7 +10874,11 @@
       "teamRepeated": "Każdy agent jest w zespole raz, a kto prowadzi, już w nim jest.",
       "teamGone": "Jednego z agentów zespołu już tu nie ma.",
       "teamNotCallable": "Kto prowadzi, nie może wywołać {{name}}. Zmień to na stronie agenta albo wybierz innego.",
-      "teamInvalid": "Wybierz, co robi i co oddaje każdy agent."
+      "teamInvalid": "Wybierz, co robi i co oddaje każdy agent.",
+      "notYourComputer": "W folderach tego komputera pracuje tylko osoba, która go podłączyła, albo administrator.",
+      "notLocal": "Tego projektu nie ma w Twoim folderze.",
+      "folderNotAllowed": "{{folder}} nie jest projektem git w folderze dozwolonym dla tego agenta na {{computer}}.",
+      "folderOutdated": "{{computer}} potrzebuje aktualizacji DougBot, żeby pracować w Twoim folderze."
     },
     "home": {
       "title": "Co budujemy?",
@@ -10882,6 +10887,32 @@
       "sending": "Wysyłanie plików…",
       "sendingOf": "Wysyłanie pliku {{at}} z {{total}}…",
       "tooMany": "Do {{max}} plików na prośbę."
+    },
+    "local": {
+      "group": "Foldery na {{computer}}",
+      "another": "Folder z komputera…",
+      "copy": "Praca odbywa się w kopii. Twój folder zmieni się dopiero, gdy ją przeniesiesz.",
+      "loose_one": "Kopia zaczyna od ostatniego commita. {{count}} plik bez commita zostaje poza nią.",
+      "loose_few": "Kopia zaczyna od ostatniego commita. {{count}} pliki bez commita zostają poza nią.",
+      "loose_many": "Kopia zaczyna od ostatniego commita. {{count}} plików bez commita zostaje poza nią.",
+      "loose_other": "Kopia zaczyna od ostatniego commita. {{count}} pliku bez commita zostaje poza nią.",
+      "allowTitle": "Zezwól na folder dla {{name}}",
+      "allowHere": "Wybierz go w Preferencjach aplikacji, a pojawi się na liście.",
+      "allowApp": "Na {{computer}} otwórz w DougBot Preferencje › Foldery i zezwól na niego. Pojawi się na liście.",
+      "allowTerminal": "W terminalu na {{computer}}, ze ścieżką projektu:",
+      "allowOpen": "Wybierz folder",
+      "path": "~/projekty/strona",
+      "noGit": "W dozwolonych folderach na {{computer}} nie ma projektu z gitem.",
+      "outdated": "{{computer}} potrzebuje aktualizacji DougBot, żeby pracować w Twoim folderze.",
+      "pick": "Wybierz folder albo inny projekt, żeby zacząć.",
+      "land": "Przenieś do mojego folderu",
+      "landText": "Trafi do {{branch}}, w folderze projektu.",
+      "landed": "Jest już w Twoim folderze, na {{branch}}.",
+      "conflict": "Konflikt z {{branch}} w Twoim folderze: {{files}}",
+      "resolveAsk": "Ten branch ma konflikt z {{branch}} w folderze projektu. Scal {{branch}} z tym branchem tutaj, w swojej kopii, rozwiąż konflikty i zrób commit.",
+      "localChanges": "Te pliki zostały tam zmienione bez commita: {{files}}. Zrób commit albo cofnij zmiany i spróbuj ponownie.",
+      "inProgress": "W Twoim folderze trwa merge albo rebase. Dokończ i spróbuj ponownie.",
+      "noBranch": "Twój folder nie jest na żadnym branchu. Przełącz się na któryś i spróbuj ponownie."
     },
     "team": {
       "title": "Zespół",

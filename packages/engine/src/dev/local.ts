@@ -26,7 +26,7 @@ import {
 import { auditDev } from "./github";
 
 /**
- * A project in a folder of the person's own computer (docs/adr/doug-0218-local-folder-and-cli.md): which there are, and
+ * A project in a folder of the person's own computer (docs/adr/doug-0219-local-folder-and-cli.md): which there are, and
  * the mission's branch brought into the person's checkout. The folder was allowed on the computer itself, for one
  * agent; the mission works in a copy, and only a person's press changes anything in the folder.
  */

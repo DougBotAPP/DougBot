@@ -104,7 +104,7 @@ export const missionCwd = (mission: Pick<MissionRow, "repoDir" | "worktreePath" 
 
 /**
  * The mission's project is a folder of the computer allowed for the agent, written in full, and not one in the
- * agent's own folder (docs/adr/doug-0218-local-folder-and-cli.md): nothing of ours is ever written there.
+ * agent's own folder (docs/adr/doug-0219-local-folder-and-cli.md): nothing of ours is ever written there.
  */
 export const localProject = (mission: Pick<MissionRow, "repoDir">) => isAbsoluteMachinePath(mission.repoDir);
 

@@ -397,6 +397,8 @@ test("a provider refused this server's own OAuth app: what's wrong and who fixes
 const PLAIN_LINE = new Set([
   // Hosted sign-in has its own translations (apps-site/words.ts). Tool and RPC validation,
   // editor conflicts, WhatsApp and review errors are handled at their respective surfaces.
+  // Said only to a connected app (apps/dev-tools.ts); the doug command has its words (packages/cli/src/text.ts).
+  "dev.no_pull",
   "app.code_expired",
   "app.code_tries",
   "app.code_wait",

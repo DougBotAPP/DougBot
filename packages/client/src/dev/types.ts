@@ -50,7 +50,7 @@ export interface DevChanges {
   busy: boolean;
 }
 
-/** A git project in a folder of the computer allowed for the agent (docs/adr/doug-0218-local-folder-and-cli.md). */
+/** A git project in a folder of the computer allowed for the agent (docs/adr/doug-0219-local-folder-and-cli.md). */
 export interface DevLocalProject {
   path: string;
   name: string;

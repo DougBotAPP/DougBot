@@ -10499,7 +10499,8 @@
       "pull_opened": "Ha aperto una pull request",
       "pull_merged": "Ha fatto il merge di una pull request",
       "pull_updated": "Ha aggiornato il branch di una pull request",
-      "check_rerun": "Ha rieseguito un controllo"
+      "check_rerun": "Ha rieseguito un controllo",
+      "landed": "Ha portato il lavoro nella cartella del progetto"
     },
     "errors": {
       "notAllowed": "Solo chi lavora con questo agente vede il suo codice.",
@@ -10527,7 +10528,11 @@
       "teamRepeated": "Ogni agente entra una volta sola nella squadra, e chi guida ne fa già parte.",
       "teamGone": "Un agente della squadra non c'è più.",
       "teamNotCallable": "Chi guida non può chiamare {{name}}. Cambialo nella sua pagina o scegli un altro agente.",
-      "teamInvalid": "Scegli cosa fa e cosa consegna ogni agente."
+      "teamInvalid": "Scegli cosa fa e cosa consegna ogni agente.",
+      "notYourComputer": "Solo chi ha collegato questo computer, o un amministratore, lavora nelle sue cartelle.",
+      "notLocal": "Questo progetto non è in una tua cartella.",
+      "folderNotAllowed": "{{folder}} non è un progetto git in una cartella consentita per questo agente su {{computer}}.",
+      "folderOutdated": "{{computer}} ha bisogno dell'aggiornamento di DougBot per lavorare in una tua cartella."
     },
     "home": {
       "title": "Cosa costruiamo?",
@@ -10536,6 +10541,31 @@
       "sending": "Invio dei file…",
       "sendingOf": "Invio del file {{at}} di {{total}}…",
       "tooMany": "Fino a {{max}} file per richiesta."
+    },
+    "local": {
+      "group": "Cartelle su {{computer}}",
+      "another": "Una cartella del computer…",
+      "copy": "Il lavoro avviene in una copia. La tua cartella cambia solo quando lo porti dentro.",
+      "loose_one": "La copia parte dall'ultimo commit. {{count}} file senza commit resta fuori.",
+      "loose_many": "La copia parte dall'ultimo commit. {{count}} di file senza commit restano fuori.",
+      "loose_other": "La copia parte dall'ultimo commit. {{count}} file senza commit restano fuori.",
+      "allowTitle": "Consenti la cartella per {{name}}",
+      "allowHere": "Sceglila nelle Preferenze dell'app e compare nell'elenco.",
+      "allowApp": "Su {{computer}}, apri DougBot in Preferenze › Cartelle e consentila. Compare nell'elenco.",
+      "allowTerminal": "Nel terminale di {{computer}}, con il percorso del progetto:",
+      "allowOpen": "Scegli la cartella",
+      "path": "~/progetti/sito",
+      "noGit": "Le cartelle consentite su {{computer}} non hanno progetti con git.",
+      "outdated": "{{computer}} ha bisogno dell'aggiornamento di DougBot per lavorare in una tua cartella.",
+      "pick": "Scegli una cartella, o un altro progetto, per iniziare.",
+      "land": "Porta nella mia cartella",
+      "landText": "Entra in {{branch}}, nella cartella del progetto.",
+      "landed": "È già nella tua cartella, su {{branch}}.",
+      "conflict": "È in conflitto con {{branch}} nella tua cartella: {{files}}",
+      "resolveAsk": "Questo branch è in conflitto con {{branch}} nella cartella del progetto. Unisci {{branch}} a questo branch qui nella tua copia, risolvi i conflitti e fai un commit.",
+      "localChanges": "Hai modificato questi file lì senza fare commit: {{files}}. Fai un commit o annullali e riprova.",
+      "inProgress": "La tua cartella è nel mezzo di un merge o di un rebase. Finiscilo e riprova.",
+      "noBranch": "La tua cartella non è su nessun branch. Passa a uno e riprova."
     },
     "team": {
       "title": "Squadra",

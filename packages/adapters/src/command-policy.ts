@@ -386,6 +386,8 @@ const SECRET_DIRS = [
   LEGACY_SYSTEM_RUNNER_HOME.slice(1),
   ".config/gh",
   ".config/gcloud",
+  // The `doug` command's sign-in (docs/adr/doug-0219-local-folder-and-cli.md).
+  ".config/dougbot",
 ] as const;
 /**
  * Files that hold tokens, anywhere (a project's `.npmrc` or service account too; Claude Code's own sign-in;

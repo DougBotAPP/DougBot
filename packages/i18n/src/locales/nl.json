@@ -10153,7 +10153,8 @@
       "pull_opened": "Een pull request geopend",
       "pull_merged": "Een pull request gemerged",
       "pull_updated": "De branch van een pull request bijgewerkt",
-      "check_rerun": "Een check opnieuw uitgevoerd"
+      "check_rerun": "Een check opnieuw uitgevoerd",
+      "landed": "Heeft het werk in de map van het project gezet"
     },
     "errors": {
       "notAllowed": "Alleen wie met deze agent werkt, ziet de code.",
@@ -10181,7 +10182,11 @@
       "teamRepeated": "Elke agent zit één keer in het team, en wie leidt zit er al in.",
       "teamGone": "Een agent van het team is er niet meer.",
       "teamNotCallable": "Wie leidt mag {{name}} niet roepen. Wijzig dat op de pagina van de agent of kies een andere.",
-      "teamInvalid": "Kies wat elke agent doet en levert."
+      "teamInvalid": "Kies wat elke agent doet en levert.",
+      "notYourComputer": "Alleen wie deze computer heeft verbonden, of een beheerder, werkt in de mappen ervan.",
+      "notLocal": "Dit project staat niet in een map van jou.",
+      "folderNotAllowed": "{{folder}} is geen git-project in een map die voor deze agent is toegestaan op {{computer}}.",
+      "folderOutdated": "{{computer}} heeft de update van DougBot nodig om in een map van jou te werken."
     },
     "home": {
       "title": "Wat gaan we bouwen?",
@@ -10190,6 +10195,30 @@
       "sending": "Bestanden worden verstuurd…",
       "sendingOf": "Bestand {{at}} van {{total}} wordt verstuurd…",
       "tooMany": "Tot {{max}} bestanden per verzoek."
+    },
+    "local": {
+      "group": "Mappen op {{computer}}",
+      "another": "Een map van de computer…",
+      "copy": "Het werk gebeurt in een kopie. Je map verandert pas als je het erin zet.",
+      "loose_one": "De kopie begint bij de laatste commit. {{count}} bestand zonder commit blijft erbuiten.",
+      "loose_other": "De kopie begint bij de laatste commit. {{count}} bestanden zonder commit blijven erbuiten.",
+      "allowTitle": "Sta de map toe voor {{name}}",
+      "allowHere": "Kies hem in de Voorkeuren van de app en hij verschijnt in de lijst.",
+      "allowApp": "Open op {{computer}} in DougBot Voorkeuren › Mappen en sta hem toe. Hij verschijnt in de lijst.",
+      "allowTerminal": "In de terminal van {{computer}}, met het pad van het project:",
+      "allowOpen": "De map kiezen",
+      "path": "~/projecten/site",
+      "noGit": "De toegestane mappen op {{computer}} hebben geen project met git.",
+      "outdated": "{{computer}} heeft de update van DougBot nodig om in een map van jou te werken.",
+      "pick": "Kies een map, of een ander project, om te beginnen.",
+      "land": "In mijn map zetten",
+      "landText": "Het komt in {{branch}}, in de map van het project.",
+      "landed": "Het staat in je map, op {{branch}}.",
+      "conflict": "Conflict met {{branch}} in je map: {{files}}",
+      "resolveAsk": "Deze branch heeft een conflict met {{branch}} in de map van het project. Merge {{branch}} hier in je kopie in deze branch, los de conflicten op en maak een commit.",
+      "localChanges": "Je hebt deze bestanden daar gewijzigd zonder commit: {{files}}. Commit ze of maak het ongedaan en probeer het opnieuw.",
+      "inProgress": "Je map zit midden in een merge of rebase. Rond die af en probeer het opnieuw.",
+      "noBranch": "Je map staat op geen enkele branch. Ga naar een branch en probeer het opnieuw."
     },
     "team": {
       "title": "Team",

@@ -73634,6 +73634,87 @@
   "devArea.errors.teamInvalid": {
     "value": "Choose what each agent does and delivers."
   },
+  "devArea.local.group": {
+    "value": "Folders on {{computer}}"
+  },
+  "devArea.local.another": {
+    "value": "A folder of the computer…"
+  },
+  "devArea.local.copy": {
+    "value": "The work happens in a copy. Your folder only changes when you bring it in."
+  },
+  "devArea.local.loose": {
+    "value": {
+      "one": "The copy starts from the last commit. {{count}} file without one stays out.",
+      "other": "The copy starts from the last commit. {{count}} files without one stay out."
+    }
+  },
+  "devArea.local.allowTitle": {
+    "value": "Allow the folder for {{name}}"
+  },
+  "devArea.local.allowHere": {
+    "value": "Choose it in the app's Preferences and it shows up in the list."
+  },
+  "devArea.local.allowApp": {
+    "value": "On {{computer}}, open DougBot's Preferences › Folders and allow it. It shows up in the list."
+  },
+  "devArea.local.allowTerminal": {
+    "value": "In {{computer}}'s terminal, with the project's path:"
+  },
+  "devArea.local.allowOpen": {
+    "value": "Choose the folder"
+  },
+  "devArea.local.path": {
+    "value": "~/projects/site"
+  },
+  "devArea.local.noGit": {
+    "value": "The folders allowed on {{computer}} have no project with git."
+  },
+  "devArea.local.outdated": {
+    "value": "{{computer}} needs DougBot's update to work in a folder of yours."
+  },
+  "devArea.local.pick": {
+    "value": "Choose a folder, or another project, to start."
+  },
+  "devArea.local.land": {
+    "value": "Bring it into my folder"
+  },
+  "devArea.local.landText": {
+    "value": "It goes into {{branch}}, in the project's folder."
+  },
+  "devArea.local.landed": {
+    "value": "It's in your folder, on {{branch}}."
+  },
+  "devArea.local.conflict": {
+    "value": "It conflicts with {{branch}} in your folder: {{files}}"
+  },
+  "devArea.local.resolveAsk": {
+    "value": "This branch conflicts with {{branch}} in the project's folder. Merge {{branch}} into this branch here in your copy, resolve the conflicts and commit."
+  },
+  "devArea.local.localChanges": {
+    "value": "You changed these files there with no commit: {{files}}. Commit or undo them and try again."
+  },
+  "devArea.local.inProgress": {
+    "value": "Your folder is in the middle of a merge or rebase. Finish it and try again."
+  },
+  "devArea.local.noBranch": {
+    "value": "Your folder is on no branch. Switch to one and try again."
+  },
+  "devArea.audit.landed": {
+    "value": "Brought the work into the project's folder"
+  },
+  "devArea.errors.notYourComputer": {
+    "value": "Only who connected this computer, or an administrator, works in its folders."
+  },
+  "devArea.errors.notLocal": {
+    "value": "This project isn't in a folder of yours."
+  },
+  "devArea.errors.folderNotAllowed": {
+    "value": "{{folder}} isn't a git project in a folder allowed for this agent on {{computer}}."
+  },
+  "devArea.errors.folderOutdated": {
+    "value": "{{computer}} needs DougBot's update to work in a folder of yours."
+  },
   "scopes.vercel_projects_read.label": {
     "value": "Read projects"
   },

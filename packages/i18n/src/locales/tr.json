@@ -10073,7 +10073,8 @@
       "pull_opened": "Pull request açtı",
       "pull_merged": "Pull request'i birleştirdi",
       "pull_updated": "Pull request'in branch'ini güncelledi",
-      "check_rerun": "Bir kontrolü yeniden çalıştırdı"
+      "check_rerun": "Bir kontrolü yeniden çalıştırdı",
+      "landed": "İşi projenin klasörüne aldı"
     },
     "errors": {
       "notAllowed": "Kodu yalnızca bu ajanla çalışanlar görebilir.",
@@ -10101,7 +10102,11 @@
       "teamRepeated": "Her ajan ekipte bir kez yer alır, yöneten zaten içinde.",
       "teamGone": "Ekipteki bir ajan artık burada değil.",
       "teamNotCallable": "Yöneten {{name}} ajanını çağıramaz. Bunu ajanın sayfasında değiştir ya da başka ajan seç.",
-      "teamInvalid": "Her ajanın ne yapacağını ve ne teslim edeceğini seç."
+      "teamInvalid": "Her ajanın ne yapacağını ve ne teslim edeceğini seç.",
+      "notYourComputer": "Bu bilgisayarın klasörlerinde yalnızca onu bağlayan kişi ya da bir yönetici çalışır.",
+      "notLocal": "Bu proje senin bir klasöründe değil.",
+      "folderNotAllowed": "{{folder}}, {{computer}} üzerinde bu ajana izin verilen bir klasördeki git projesi değil.",
+      "folderOutdated": "Senin bir klasöründe çalışmak için {{computer}} DougBot güncellemesi gerektiriyor."
     },
     "home": {
       "title": "Ne yapıyoruz?",
@@ -10110,6 +10115,30 @@
       "sending": "Dosyalar gönderiliyor…",
       "sendingOf": "{{total}} dosyadan {{at}}. gönderiliyor…",
       "tooMany": "İstek başına en fazla {{max}} dosya."
+    },
+    "local": {
+      "group": "{{computer}} üzerindeki klasörler",
+      "another": "Bilgisayardan bir klasör…",
+      "copy": "İş bir kopyada yapılır. Klasörün ancak sen içeri aldığında değişir.",
+      "loose_one": "Kopya son commit'ten başlar. Commit'siz {{count}} dosya dışarıda kalır.",
+      "loose_other": "Kopya son commit'ten başlar. Commit'siz {{count}} dosya dışarıda kalır.",
+      "allowTitle": "{{name}} için klasöre izin ver",
+      "allowHere": "Uygulamanın Tercihler bölümünde seç, listede görünür.",
+      "allowApp": "{{computer}} üzerinde DougBot'ta Tercihler › Klasörler bölümünü aç ve izin ver. Listede görünür.",
+      "allowTerminal": "{{computer}} terminalinde, projenin yoluyla:",
+      "allowOpen": "Klasörü seç",
+      "path": "~/projeler/site",
+      "noGit": "{{computer}} üzerinde izin verilen klasörlerde git'li proje yok.",
+      "outdated": "Senin bir klasöründe çalışmak için {{computer}} DougBot güncellemesi gerektiriyor.",
+      "pick": "Başlamak için bir klasör ya da başka bir proje seç.",
+      "land": "Klasörüme al",
+      "landText": "Projenin klasöründe {{branch}} içine girer.",
+      "landed": "Klasöründe, {{branch}} üzerinde.",
+      "conflict": "Klasöründeki {{branch}} ile çakışıyor: {{files}}",
+      "resolveAsk": "Bu branch projenin klasöründeki {{branch}} ile çakışıyor. {{branch}} branch'ini burada, kendi kopyanda bu branch'e birleştir, çakışmaları çöz ve commit at.",
+      "localChanges": "Orada bu dosyaları commit atmadan değiştirdin: {{files}}. Commit at ya da geri al ve tekrar dene.",
+      "inProgress": "Klasörün bir merge ya da rebase'in ortasında. Bitir ve tekrar dene.",
+      "noBranch": "Klasörün hiçbir branch'te değil. Birine geç ve tekrar dene."
     },
     "team": {
       "title": "Ekip",

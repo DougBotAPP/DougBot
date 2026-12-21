@@ -64,7 +64,7 @@ export function devChanges(over: Partial<DevChanges> = {}): DevChanges {
   };
 }
 
-/** Projects in the folders Ana allowed on her Mac (docs/adr/doug-0218-local-folder-and-cli.md). */
+/** Projects in the folders Ana allowed on her Mac (docs/adr/doug-0219-local-folder-and-cli.md). */
 export const devLocal = (over: Partial<DevLocalProjects> = {}): DevLocalProjects => ({
   state: "ready",
   computer: { id: "mac", name: "Mac mini", os: "darwin", kind: "connected", system: false },

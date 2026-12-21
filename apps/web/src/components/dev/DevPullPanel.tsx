@@ -751,7 +751,7 @@ function FootSaid({ step, children }: { step: DevStep; children: ReactNode }) {
 }
 
 /**
- * The work into the person's own folder (docs/adr/doug-0218-local-folder-and-cli.md): what is in the way of it stays said
+ * The work into the person's own folder (docs/adr/doug-0219-local-folder-and-cli.md): what is in the way of it stays said
  * here, the folder as it was, until it is tried again.
  */
 function Landing({
@@ -828,9 +828,8 @@ function Landing({
         onClick={() =>
           land.mutate(undefined, {
             onSuccess: ({ land: got }) => {
-              const done = got.state === "landed" || got.state === "already";
-              setHeld(done ? null : got);
-              if (done) toast.show(t("devArea.local.landed", { branch: got.branch }));
+              // Landed is said by the line that takes this button's place.
+              setHeld(got.state === "landed" || got.state === "already" ? null : got);
             },
             onError: (e) => toast.show(errorText(t, e), "error"),
           })

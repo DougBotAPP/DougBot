@@ -10101,7 +10101,8 @@
       "pull_opened": "Einen Pull Request geöffnet",
       "pull_merged": "Einen Pull Request gemergt",
       "pull_updated": "Den Branch eines Pull Requests aktualisiert",
-      "check_rerun": "Einen Check erneut ausgeführt"
+      "check_rerun": "Einen Check erneut ausgeführt",
+      "landed": "Hat die Arbeit in den Ordner des Projekts übernommen"
     },
     "errors": {
       "notAllowed": "Den Code sieht nur, wer mit diesem Agenten arbeitet.",
@@ -10129,7 +10130,11 @@
       "teamRepeated": "Jeder Agent ist nur einmal im Team, und wer leitet, gehört schon dazu.",
       "teamGone": "Ein Agent des Teams ist nicht mehr da.",
       "teamNotCallable": "Wer leitet, darf {{name}} nicht rufen. Ändere das auf der Agentenseite oder wähle einen anderen Agenten.",
-      "teamInvalid": "Wähle, was jeder Agent macht und abgibt."
+      "teamInvalid": "Wähle, was jeder Agent macht und abgibt.",
+      "notYourComputer": "Nur wer diesen Computer verbunden hat oder ein Administrator arbeitet in seinen Ordnern.",
+      "notLocal": "Dieses Projekt liegt nicht in einem deiner Ordner.",
+      "folderNotAllowed": "{{folder}} ist kein Git-Projekt in einem Ordner, der für diesen Agenten auf {{computer}} erlaubt ist.",
+      "folderOutdated": "{{computer}} braucht das DougBot-Update, um in einem deiner Ordner zu arbeiten."
     },
     "home": {
       "title": "Was bauen wir?",
@@ -10138,6 +10143,30 @@
       "sending": "Dateien werden gesendet…",
       "sendingOf": "Datei {{at}} von {{total}} wird gesendet…",
       "tooMany": "Bis zu {{max}} Dateien pro Anfrage."
+    },
+    "local": {
+      "group": "Ordner auf {{computer}}",
+      "another": "Ein Ordner des Computers…",
+      "copy": "Gearbeitet wird in einer Kopie. Dein Ordner ändert sich erst, wenn du die Arbeit übernimmst.",
+      "loose_one": "Die Kopie beginnt beim letzten Commit. {{count}} Datei ohne Commit bleibt draußen.",
+      "loose_other": "Die Kopie beginnt beim letzten Commit. {{count}} Dateien ohne Commit bleiben draußen.",
+      "allowTitle": "Ordner für {{name}} erlauben",
+      "allowHere": "Wähle ihn in den Einstellungen der App, dann erscheint er in der Liste.",
+      "allowApp": "Öffne auf {{computer}} in DougBot Einstellungen › Ordner und erlaube ihn. Dann erscheint er in der Liste.",
+      "allowTerminal": "Im Terminal von {{computer}}, mit dem Pfad des Projekts:",
+      "allowOpen": "Ordner wählen",
+      "path": "~/projekte/website",
+      "noGit": "In den erlaubten Ordnern auf {{computer}} gibt es kein Projekt mit Git.",
+      "outdated": "{{computer}} braucht das DougBot-Update, um in einem deiner Ordner zu arbeiten.",
+      "pick": "Wähle zum Starten einen Ordner oder ein anderes Projekt.",
+      "land": "In meinen Ordner übernehmen",
+      "landText": "Es kommt in {{branch}}, im Ordner des Projekts.",
+      "landed": "Es ist in deinem Ordner, auf {{branch}}.",
+      "conflict": "Konflikt mit {{branch}} in deinem Ordner: {{files}}",
+      "resolveAsk": "Dieser Branch hat einen Konflikt mit {{branch}} im Ordner des Projekts. Führe {{branch}} hier in deiner Kopie mit diesem Branch zusammen, löse die Konflikte und mach einen Commit.",
+      "localChanges": "Du hast diese Dateien dort ohne Commit geändert: {{files}}. Mach einen Commit oder nimm die Änderungen zurück und versuche es noch einmal.",
+      "inProgress": "In deinem Ordner läuft gerade ein Merge oder Rebase. Schließe ihn ab und versuche es noch einmal.",
+      "noBranch": "Dein Ordner ist auf keinem Branch. Wechsle zu einem und versuche es noch einmal."
     },
     "team": {
       "title": "Team",

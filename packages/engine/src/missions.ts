@@ -1104,7 +1104,7 @@ export interface ProposeInput {
 
 /**
  * Where the project is on the computer: in the agent's folder (relative to it), or, written in full, in a folder its
- * owner allowed for the agent (docs/adr/doug-0218-local-folder-and-cli.md).
+ * owner allowed for the agent (docs/adr/doug-0219-local-folder-and-cli.md).
  */
 function cleanRepoDir(
   dir: string | null | undefined,
@@ -1294,6 +1294,8 @@ export async function createMission(
     team?: schema.MissionTeammate[] | null;
     /** Drive files that go with the request, on the message that starts it. */
     attachments?: string[] | null;
+    /** The connected AI app the person asked through (`dev_new` on `/mcp`): said on the message, whose words are its. */
+    via?: Record<string, unknown> | null;
   },
 ) {
   const { db } = deps;
@@ -1344,9 +1346,13 @@ export async function createMission(
         authorType: "person",
         authorUserId: userId,
         body: goal,
-        // Typed on the mission's form in DougBot's apps (the only caller is its route).
-        origin: "app",
-        meta: { missionStart: { title }, ...(files.length ? { artifacts: files } : {}) },
+        // Typed on the mission's form in DougBot's apps, or written by the person's AI app (outside content, ADR 0117).
+        origin: input.via ? "mcp" : "app",
+        meta: {
+          missionStart: { title },
+          ...(files.length ? { artifacts: files } : {}),
+          ...(input.via ? { via: input.via, readOutside: true } : {}),
+        },
       })
       .returning();
     if (!root) throw new Error("mission root insert returned nothing");

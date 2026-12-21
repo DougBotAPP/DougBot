@@ -9753,7 +9753,8 @@
       "pull_opened": "创建了拉取请求",
       "pull_merged": "合并了拉取请求",
       "pull_updated": "更新了拉取请求的分支",
-      "check_rerun": "重新运行了检查"
+      "check_rerun": "重新运行了检查",
+      "landed": "已把工作合入项目文件夹"
     },
     "errors": {
       "notAllowed": "只有与这个智能体协作的人才能看到它的代码。",
@@ -9781,7 +9782,11 @@
       "teamRepeated": "每个智能体只能加入团队一次，负责人已在其中。",
       "teamGone": "团队中的一个智能体已不在这里。",
       "teamNotCallable": "负责人不能调用 {{name}}。请在其页面更改，或选择其他智能体。",
-      "teamInvalid": "请选择每个智能体做什么、交付什么。"
+      "teamInvalid": "请选择每个智能体做什么、交付什么。",
+      "notYourComputer": "只有连接这台电脑的人或管理员才能在它的文件夹中工作。",
+      "notLocal": "这个项目不在你的文件夹里。",
+      "folderNotAllowed": "{{folder}} 不是 {{computer}} 上允许此智能体使用的文件夹中的 git 项目。",
+      "folderOutdated": "{{computer}} 需要更新 DougBot 才能在你的文件夹中工作。"
     },
     "home": {
       "title": "我们要做什么？",
@@ -9790,6 +9795,29 @@
       "sending": "正在发送文件…",
       "sendingOf": "正在发送第 {{at}} 个文件，共 {{total}} 个…",
       "tooMany": "每个请求最多 {{max}} 个文件。"
+    },
+    "local": {
+      "group": "{{computer}} 上的文件夹",
+      "another": "电脑上的文件夹…",
+      "copy": "工作在副本中进行。只有你合入后，你的文件夹才会改变。",
+      "loose_other": "副本从最后一次提交开始。{{count}} 个未提交的文件不包含在内。",
+      "allowTitle": "允许 {{name}} 使用文件夹",
+      "allowHere": "在应用的偏好设置中选择，它就会出现在列表里。",
+      "allowApp": "在 {{computer}} 上打开 DougBot 的“偏好设置 › 文件夹”并允许它。它会出现在列表里。",
+      "allowTerminal": "在 {{computer}} 的终端中，带上项目路径：",
+      "allowOpen": "选择文件夹",
+      "path": "~/projects/my-site",
+      "noGit": "{{computer}} 上允许的文件夹里没有 git 项目。",
+      "outdated": "{{computer}} 需要更新 DougBot 才能在你的文件夹中工作。",
+      "pick": "选择一个文件夹或其他项目即可开始。",
+      "land": "合入我的文件夹",
+      "landText": "它会进入项目文件夹的 {{branch}}。",
+      "landed": "已在你的文件夹中，位于 {{branch}}。",
+      "conflict": "与你文件夹中的 {{branch}} 冲突：{{files}}",
+      "resolveAsk": "这个分支与项目文件夹中的 {{branch}} 冲突。请在你的副本中把 {{branch}} 合并到这个分支，解决冲突并提交。",
+      "localChanges": "你在那里改了这些文件但没有提交：{{files}}。请提交或撤销后重试。",
+      "inProgress": "你的文件夹正在进行合并或变基。完成后重试。",
+      "noBranch": "你的文件夹不在任何分支上。切换到一个分支后重试。"
     },
     "team": {
       "title": "团队",

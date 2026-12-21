@@ -1,7 +1,12 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { execFileSync } from "node:child_process";
+import { mkdirSync, mkdtempSync, realpathSync, writeFileSync } from "node:fs";
+import { tmpdir } from "node:os";
+import { join } from "node:path";
 import type { GitSyncRepo, MissionGitChanges, MissionGitRequest } from "@dougbot/adapters";
 import { LOCAL_PROJECT_PROTOCOL, MISSION_GIT_PROTOCOL } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
+import { run } from "../../cli/src/run";
 import {
   type ConnectorDeps,
   commitDevChanges,
@@ -34,6 +39,7 @@ import {
   setAgentScopes,
   updateDevPull,
 } from "../src";
+import { createAppsMcpHandler } from "../src/apps";
 import { checksWord, logExcerpt } from "../src/dev/pull";
 import { missionCwd, missionFilesDir } from "../src/mission-worktree";
 import { addMember, type Fixture, SECRET, setup } from "./fixtures";
@@ -792,4 +798,176 @@ test("the checks' word says a failure first, and a log with no error is its end"
     "failed",
   ]);
   expect(logExcerpt("a\nb\nc\n\n", 2)).toBe("b\nc");
+});
+
+/**
+ * The `doug` command against the server's own tools (docs/adr/doug-0219-local-folder-and-cli.md): what each side says
+ * is held here, by running the one with the other.
+ */
+describe("the doug command", () => {
+  /** A project of the person's, a config folder of its own, and `doug …` run there with its answer read. */
+  async function terminal(o: { allowed?: boolean; origin?: string } = {}) {
+    const w = await world();
+    const [machine] = await f.db.select().from(schema.machines);
+    if (!machine) throw new Error("no machine");
+    const home = realpathSync(mkdtempSync(join(tmpdir(), "doug-cli-")));
+    const site = join(home, "site");
+    mkdirSync(site);
+    const git = (...args: string[]) => execFileSync("git", ["-C", site, ...args], { stdio: "ignore" });
+    git("init", "-b", "main");
+    if (o.origin) git("remote", "add", "origin", o.origin);
+    writeFileSync(join(site, "solto.ts"), "1\n");
+    // This computer is the agent's: the runner's home here has its id.
+    mkdirSync(join(home, ".dougbot-runner"));
+    writeFileSync(join(home, ".dougbot-runner", "config.json"), JSON.stringify({ machineId: machine.id }));
+    const tools = { commands: true, files: true, browser: true };
+    const folders = o.allowed === false ? [] : [{ path: home, agents: [f.agent.id] }];
+    await f.db
+      .update(schema.machines)
+      .set({ protocol: LOCAL_PROJECT_PROTOCOL, os: "linux", access: { folders, tools } as never })
+      .where(eq(schema.machines.id, machine.id));
+    w.computer.protocol = LOCAL_PROJECT_PROTOCOL;
+    const land = { state: "landed", branch: "main", files: [] as string[] };
+    const inner = w.deps.missions.hub as MachineHub;
+    const hub = {
+      status: inner.status,
+      call: async (id: string, request: Git, options: object) => {
+        if (request.op === "mission.git" && request.action === "projects")
+          return {
+            projects: folders.length ? [{ path: site, name: "site", branch: "main", repo: null, loose: 1 }] : [],
+          };
+        if (request.op === "mission.git" && request.action === "land") return { land };
+        return inner.call(id, request as never, options as never);
+      },
+    } as unknown as MachineHub;
+    const handler = createAppsMcpHandler(
+      {
+        db: f.db,
+        pubsub: f.pubsub,
+        rateLimiter: { consume: async () => ({ allowed: true, remaining: 1, resetAt: new Date() }) } as never,
+        publicUrl: "https://dougbot.test",
+        dev: { ...w.deps, missions: { ...w.deps.missions, hub } },
+      },
+      { version: "test", maxBodyBytes: 1_000_000 },
+    );
+    const principal = {
+      grantId: crypto.randomUUID(),
+      orgId: f.org.id,
+      orgName: "Acme",
+      userId: f.owner.id,
+      personName: "Ana",
+      scopes: ["read", "write"] as ("read" | "write")[],
+      app: { name: "doug", brand: null, host: null, kind: "dcr" },
+      refusal: null,
+    };
+    const doug = async (...argv: string[]) => {
+      const stdout: string[] = [];
+      const stderr: string[] = [];
+      const into = (said: string[]) => ({ write: (text: string) => said.push(text), isTTY: false }) as never;
+      const exit = await run({
+        argv,
+        cwd: site,
+        env: {
+          HOME: home,
+          DOUG_TOKEN: "agp_test",
+          DOUG_SERVER: "https://dougbot.test",
+          DOUGBOT_LANG: "pt",
+          DOUGBOT_RUNNER_HOME: join(home, ".dougbot-runner"),
+        },
+        stdin: { isTTY: false } as never,
+        stdout: into(stdout),
+        stderr: into(stderr),
+        fetch: async (url, init) => handler(new Request(url, init), principal),
+      });
+      const out = stdout.join("");
+      return { exit, stdout: out, stderr: stderr.join(""), json: () => JSON.parse(out) };
+    };
+    const rest = async (id: string, change: Partial<typeof schema.missions.$inferInsert>) => {
+      await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.agentId, f.agent.id));
+      await f.db.update(schema.missions).set(change).where(eq(schema.missions.id, id));
+    };
+    return { ...w, home, site, land, doug, rest, handle: f.agent.handle };
+  }
+
+  test("asks in this folder, waits for the yes, and works on this folder's latest request with no id", async () => {
+    const w = await terminal();
+    const asked = await w.doug("dev", "arruma", "o", "login", "--sem-esperar", "--json");
+    expect({ exit: asked.exit, err: asked.exit ? asked.stdout : "" }).toEqual({ exit: 0, err: "" });
+    const made = asked.json();
+    expect(made).toMatchObject({ state: "planning", project: { repo: null, folder: w.site }, settled: false });
+    expect(asked.stderr).toContain("1 arquivo alterado sem commit fica fora da cópia.");
+    // In the conversation it says it came through the command, as this person.
+    const [message] = await f.db.select().from(schema.messages).where(eq(schema.messages.body, "arruma o login"));
+    expect(message).toMatchObject({ origin: "mcp", authorUserId: f.owner.id });
+    expect(message?.meta).toMatchObject({ via: { name: "doug" } });
+
+    await f.db.insert(schema.missionPlanVersions).values({
+      orgId: f.org.id,
+      missionId: made.id,
+      version: 1,
+      items: [{ id: "i1", title: "Trocar a rota \u001b[2Jdo login", status: "todo" }],
+    });
+    await w.rest(made.id, { planVersion: 1, planTotal: 1 });
+    const ready = await w.doug("status", "--json");
+    expect(ready.json()).toMatchObject({ id: made.id, state: "plan_ready", settled: true });
+    // On a terminal: words, the plan, and nothing an agent wrote that the screen would obey.
+    const said = await w.doug("status");
+    expect(said.stderr).toContain("plano pronto, esperando o seu sim");
+    expect(said.stderr).toContain("1. Trocar a rota [2Jdo login");
+    expect(said.stderr).not.toContain("\u001b[2J");
+    expect(said.stdout).toBe("");
+
+    await w.rest(made.id, {
+      status: "active",
+      worktreeState: "ready",
+      worktreePath: ".worktrees/m-2",
+      branch: w.branch,
+      baseBranch: "main",
+      baseSha: BASE,
+    });
+    const status = await w.doug("status", made.id.slice(-8), "--json");
+    expect(status.json()).toMatchObject({ state: "idle", changes: { files: [{ path: "frete.ts" }] } });
+    const patch = await w.doug("diff");
+    expect({ exit: patch.exit, out: patch.stdout }).toEqual({ exit: 0, out: "diff --git a b\n" });
+
+    const landed = await w.doug("apply");
+    expect({ exit: landed.exit, said: landed.stderr }).toEqual({
+      exit: 0,
+      said: expect.stringContaining("O trabalho está na sua pasta, em main"),
+    });
+    w.land.state = "conflict";
+    w.land.files = ["frete.ts"];
+    const held = await w.doug("apply");
+    expect(held.exit).toBe(1);
+    expect(held.stderr).toContain("main mudou nos mesmos lugares. Sua pasta ficou como estava.");
+    const pr = await w.doug("pr", "--json");
+    expect(pr.json()).toMatchObject({ pull: { url: "https://github.com/acme/loja/pull/12", state: "open" } });
+  });
+
+  test("a folder nobody allowed is refused with what the person runs, and nothing is asked", async () => {
+    const w = await terminal({ allowed: false });
+    const count = async () => (await f.db.select().from(schema.missions)).length;
+    const before = await count();
+    const got = await w.doug("dev", "arruma o login", "--json");
+    expect(got.exit).toBe(1);
+    expect(got.json().error).toEqual({
+      code: "cli.folder_not_allowed",
+      message: `${w.site} não está liberada para este agente neste computador.`,
+      fix: `Libere com: dougbot-runner folders allow ${w.site} --agent ${w.handle}`,
+    });
+    expect(await count()).toBe(before);
+  });
+
+  test("an AI that isn't there, a request that isn't, and who there is", async () => {
+    const w = await terminal();
+    const ai = await w.doug("dev", "x", "--ia", "hal", "--json");
+    expect(ai.json().error).toMatchObject({ code: "dev.ai_unknown", message: expect.stringContaining("hal") });
+    expect((await w.doug("status", "ffffffff", "--json")).json().error.code).toBe("cli.unknown_id");
+    expect((await w.doug("agents", "--json")).json()).toMatchObject({
+      workspace: { id: f.org.id, name: "Acme" },
+      person: "Ana",
+      agents: [{ handle: w.handle, ready: true, here: true }],
+    });
+    expect((await w.doug("projects", "--json")).json()).toMatchObject({ projects: [{ path: w.site }] });
+  });
 });
