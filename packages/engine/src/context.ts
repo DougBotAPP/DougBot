@@ -893,7 +893,7 @@ export async function buildRunContext(
      * "What you can do", built from the run's tools (`describeCapabilities`); a promise while the tool-group judge
      * still decides them, read only when the blocks are put together.
      */
-    capabilities?: string | Promise<string>;
+    capabilities?: string | Promise<string> | ((noComputer: boolean) => Promise<string>);
     /** Skills enabled for the agent (name and description; the body loads on demand). */
     skills?: PromptSkillEntry[];
     /**
@@ -937,6 +937,7 @@ export async function buildRunContext(
     instinct,
     portalNames,
     people,
+    computer,
   ] = await Promise.all([
     getOrgCached(db, run.orgId),
     getChannelCached(db, run.orgId, run.channelId),
@@ -963,6 +964,8 @@ export async function buildRunContext(
     portalNamesBlock(db, run.orgId).catch(() => ""),
     // Who each person is: the boss, an administrator, the team (docs/adr/doug-0201-agents-answer-the-whole-team.md).
     peopleHere(db, run.orgId).catch(() => []),
+    // Use one view of the seat for the tool list and the right hand's instructions (ADR 0175).
+    isRightHand(agent) ? seatState(db, run) : null,
   ]);
   const personal = mode === "personal";
   // A range from another channel counts only while everyone here can still see it (re-checked, cached).
@@ -1509,7 +1512,9 @@ export async function buildRunContext(
   // How search results become cards (doug-0054) is said beside the tools that number them, after "# What you can do",
   // not in `system[0]`: the rules every agent reads stay under their ceiling and the same with or without those
   // tools (docs/adr/doug-0142-agent-instructions-clarity-and-architecture.md §2).
-  const toolsText = await options.capabilities;
+  const toolsText = await (typeof options.capabilities === "function"
+    ? options.capabilities(computer === "none")
+    : options.capabilities);
   const capabilities =
     toolsText && options.toolsAvailable && !options.routine && !run.background && !options.answerCompact
       ? `${toolsText}\n${RICH_ANSWER_LINE}`
@@ -1519,7 +1524,7 @@ export async function buildRunContext(
   const lostMail = isRightHand(agent) && requester ? await lostAskedAfter(db, run.orgId, requester, trigger.body) : [];
   // The right hand's own block (ADR 0137), in place of instructions: read live for the person behind the run.
   const rightHand =
-    isRightHand(agent) && requester
+    computer && requester
       ? await rightHandPrompt(
           { db, ai: options.ai, workspaceComputer: options.workspaceComputer },
           {
@@ -1527,7 +1532,7 @@ export async function buildRunContext(
             agent,
             personId: requester,
             inDm: channel.kind === "dm",
-            computer: await seatState(db, run),
+            computer,
           },
         )
       : null;
@@ -1694,7 +1699,7 @@ export async function buildRunContext(
             // The right hand with nobody behind the run (another agent's message) still keeps to its tools.
             isRightHand(agent) ? RIGHT_HAND_RESOLVE : "",
             incidentAccountable ? RIGHT_HAND_INCIDENT_PROMPT : "",
-            isRightHand(agent) ? rightHandTools(await seatState(db, run)) : "",
+            computer ? rightHandTools(computer) : "",
           ]
             .filter(Boolean)
             .join("\n\n"),

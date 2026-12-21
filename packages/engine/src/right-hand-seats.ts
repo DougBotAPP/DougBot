@@ -8,6 +8,7 @@ import type { MachineCaller } from "./machine-hub";
 import { personBehindCall } from "./requester";
 import { isRightHand, isRightHandId, RIGHT_HAND, soleReader } from "./right-hand";
 import { SANDBOX_SCOPE } from "./sandbox-scope";
+import { onceInListing } from "./tools/listing-memo";
 import { grantedScopeKeys, grantKey } from "./tools/scopes";
 import type { ToolContext } from "./tools/types";
 
@@ -420,8 +421,10 @@ export async function toolMachineId(
   db: Executor,
   agent: { orgId: string; machineId: string | null; builtin?: string | null } | null | undefined,
 ): Promise<string | null> {
-  if (!agent) return null;
-  return agent.machineId ?? (isRightHand(agent) ? workspaceHomeId(db, agent.orgId) : null);
+  if (!agent || agent.machineId != null) return agent?.machineId ?? null;
+  if (!isRightHand(agent)) return null;
+  // A listing fans out to the shell, browser and desktop. The call itself resolves the computer afresh.
+  return onceInListing(`tool-home:${agent.orgId}`, () => workspaceHomeId(db, agent.orgId));
 }
 
 /**

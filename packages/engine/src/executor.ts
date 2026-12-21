@@ -509,7 +509,6 @@ import {
   thinkingAgent,
   withPersonalBrain,
 } from "./right-hand";
-import { seatState } from "./right-hand-seats";
 import { runOriginOf, withRoutineBrain } from "./routine-brain";
 import { isRoutineRoomKey, routineBriefOf } from "./routine-brief";
 import { missStaleRoutineRun, routineRunWaitingForComputer, routineRunWaitingForPlan } from "./routine-firing";
@@ -3654,10 +3653,11 @@ async function executeRunInner(
           choices: choicesApply && tools.some((t) => t.name === ASK_CHOICES_TOOL),
           t3Code: granted.some((t) => isT3Tool(t.name) && !t.connectionId),
           // "What you can do" names the loaded groups: it waits for the judge.
-          capabilities: Promise.resolve(judging).then(async () =>
-            [
+          capabilities: async (noComputer) => {
+            await judging;
+            return [
               // The right hand has a computer only as a seat on the workspace's own (ADR 0175).
-              describeCapabilities(tools, pending, isRightHand(agent) && (await seatState(db, run)) === "none", {
+              describeCapabilities(tools, pending, noComputer, {
                 // A CLI session reads the same rules in fewer words (doug-0068 addendum 2026-12-05).
                 compact: agent.cliSession === true,
                 answering: answerPrompt,
@@ -3666,8 +3666,8 @@ async function executeRunInner(
               repositories,
             ]
               .filter(Boolean)
-              .join("\n\n"),
-          ),
+              .join("\n\n");
+          },
           skills: skillList,
           defaultKnowledge: hasLoadSkill,
           // Granted: `find_agent` is on demand (token-trim B3), and "# Your team" stays.
