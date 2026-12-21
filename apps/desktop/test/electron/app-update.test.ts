@@ -21,7 +21,12 @@ import { type Caller, checked, thisMac } from "../../electron/main/main-window";
 import {
   FEED_URL,
   installUpdate,
+  type NativeUpdater,
   provideUpdater,
+  quitForInstall,
+  setReopenAfterFailedUpdate,
+  setStopChildrenBeforeUpdate,
+  stageOnMac,
   watchUpdate,
   windowsInstallDirectory,
 } from "../../electron/main/updater";
@@ -266,6 +271,101 @@ describe("Update now, from a window", () => {
     expect(install).toContain("${ElseIf} ${isUpdated}");
     expect(install).toContain("${AndIfNot} ${Silent}");
     expect(install).toContain('${StdUtils.ExecShellAsUser} $0 "$BridgeExe" "open" "--updated"');
+  });
+});
+
+describe("the Mac takes the new version before anything stops", () => {
+  /** electron-updater whose download is whole, with what it was asked in order. */
+  const whole = (asked: string[]) =>
+    ({
+      CancellationToken: class {
+        cancel() {}
+      },
+      autoUpdater: {
+        setFeedURL() {},
+        on() {},
+        removeListener() {},
+        checkForUpdates: async () => ({ isUpdateAvailable: true }),
+        downloadUpdate: async () => void asked.push("download"),
+        quitAndInstall: () => void asked.push("quit"),
+      },
+    }) as unknown as Parameters<typeof provideUpdater>[0];
+  /** The Mac's own updater, answering `event` once asked. */
+  const mac = (asked: string[], event: string, ...args: unknown[]) => {
+    const events = new EventEmitter();
+    const native = {
+      on: (name: string, listener: (...a: never[]) => void) => events.on(name, listener as never),
+      removeListener: (name: string, listener: (...a: never[]) => void) => events.off(name, listener as never),
+      checkForUpdates: () => {
+        asked.push("stage");
+        queueMicrotask(() => events.emit(event, ...args));
+      },
+    } satisfies NativeUpdater;
+    return { native, events };
+  };
+
+  test("a build the Mac refuses fails with the runners still up, never on Reopening", async () => {
+    const asked: string[] = [];
+    // What Squirrel says to an app signed otherwise than the release (the owner's Mac, 2026-12-21).
+    const refusal = new Error("Code signature at URL did not pass validation");
+    const { native, events } = mac(asked, "error", refusal);
+    provideUpdater(whole(asked), native);
+    setStopChildrenBeforeUpdate(async () => void asked.push("stop"));
+    const stop = watchUpdate({ progress() {}, reopening: () => void asked.push("reopening") });
+    const error = console.error;
+    console.error = () => {};
+    try {
+      await expect(installUpdate()).rejects.toBe(refusal.message);
+    } finally {
+      console.error = error;
+      stop();
+      setStopChildrenBeforeUpdate(async () => {});
+    }
+    expect(asked).toEqual(["download", "stage"]);
+    expect(events.eventNames()).toEqual([]);
+  });
+
+  test("a build it takes: only then the card says Reopening, the runners stop and the app quits", async () => {
+    const asked: string[] = [];
+    provideUpdater(whole(asked), mac(asked, "update-downloaded").native);
+    setStopChildrenBeforeUpdate(async () => void asked.push("stop"));
+    const stop = watchUpdate({ progress() {}, reopening: () => void asked.push("reopening") });
+    try {
+      expect(await installUpdate()).toBe(true);
+    } finally {
+      stop();
+      setStopChildrenBeforeUpdate(async () => {});
+    }
+    expect(asked).toEqual(["download", "stage", "reopening", "stop", "quit"]);
+  });
+
+  test("a Mac that never answers, or answers with nothing, is a failure too", async () => {
+    await expect(stageOnMac(mac([], "something-else").native, 5)).rejects.toThrow("took too long");
+    await expect(stageOnMac(mac([], "update-not-available").native, 1000)).rejects.toThrow("nothing to install");
+  });
+
+  test("an app still here after it asked to quit, or told the install failed, opens again once", async () => {
+    let reopened = 0;
+    setReopenAfterFailedUpdate(() => {
+      reopened += 1;
+    });
+    try {
+      const events = new EventEmitter();
+      const updater = { on: events.on.bind(events), quitAndInstall() {} } as unknown as Parameters<
+        typeof quitForInstall
+      >[0];
+      quitForInstall(updater, 5);
+      expect(reopened).toBe(0);
+      await new Promise((done) => setTimeout(done, 30));
+      expect(reopened).toBe(1);
+      events.emit("error", new Error("late"));
+      expect(reopened).toBe(1);
+      quitForInstall(updater, 60_000);
+      events.emit("error", new Error("the installer didn't start"));
+      expect(reopened).toBe(2);
+    } finally {
+      setReopenAfterFailedUpdate(() => {});
+    }
   });
 });
 
