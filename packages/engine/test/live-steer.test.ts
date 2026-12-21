@@ -198,49 +198,56 @@ test("a message during a computer turn is handed to it live; read ones join it, 
   ]);
 });
 
-test("a burst before the first computer turn (ADR 0112): one turn whose prompt has all of it, as conversation lines", async () => {
-  // The window is measured from the message's own time, and a run claimed after it ends skips it: it has to outlast
-  // the claim on a loaded runner, or the follow-ups come after a turn already over.
-  f = await setup({ quietMs: 2000 });
-  const fx = f;
-  await computerAgent(fx);
-  const seen: BrainTurn[] = [];
-  const brain: Brain = {
-    kind: "claude_code",
-    async *run(turn: BrainTurn) {
-      seen.push({ ...turn, system: "", messages: [] });
-      yield { type: "done", text: "Bate: 42 nos dois." };
-    },
-  };
-  const handlers = createJobHandlers({
-    ...fx.jobDeps,
-    brains: { claude_code: () => brain },
-    machines: { status: async (id) => statusOf(id) },
-  });
-  await post(fx, "@dev oi");
-  const drained = drainOutbox(fx.db, handlers);
-  const start = Date.now();
-  for (;;) {
-    const status = (await fx.db.select().from(schema.agentRuns))[0]?.status;
-    if (status === "running") break;
-    if (status === "done") throw new Error("the run was claimed after its quiet window and answered alone");
-    if (Date.now() - start > 15000) throw new Error("the run never started");
-    await new Promise((r) => setTimeout(r, 5));
-  }
-  // No @ needed: the same person's follow-ups go to the agent still answering them (the floor).
-  await post(fx, "preciso de uma coisa");
-  await post(fx, "olha o relatório de ontem e me diz se bate com o quadro");
-  await drained;
-  await drainOutbox(fx.db, handlers);
-  expect(seen).toHaveLength(1);
-  expect(seen[0]?.trigger).toContain("@dev oi");
-  expect(seen[0]?.trigger).toContain("[ana]: preciso de uma coisa");
-  expect(seen[0]?.trigger).toContain("[ana]: olha o relatório de ontem");
-  expect(seen[0]?.trigger).not.toContain("while you were working");
-  const all = await fx.db.select().from(schema.agentRuns);
-  expect(all).toHaveLength(1);
-  expect(all[0]?.status).toBe("done");
-});
+test.each([1, 2, 4])(
+  "d5e5b6bcad bdd10a3d90: a burst of %i additions before the first turn reaches one prompt in order",
+  async (count) => {
+    f = await setup({ quietMs: 1 });
+    const fx = f;
+    await computerAgent(fx);
+    const seen: BrainTurn[] = [];
+    const brain: Brain = {
+      kind: "claude_code",
+      async *run(turn: BrainTurn) {
+        seen.push({ ...turn, system: "", messages: [] });
+        yield { type: "done", text: "Bate: 42 nos dois." };
+      },
+    };
+    let claimed = false;
+    const lines = Array.from({ length: count }, (_, i) => `confira também a entrega ${i + 1}`);
+    const handlers = createJobHandlers({
+      ...fx.jobDeps,
+      brains: { claude_code: () => brain },
+      machines: {
+        async status(id) {
+          // The worker has claimed the run but has not read its inbox. Wait for every
+          // follow-up to commit here, even when the claim outlasts the quiet window.
+          if (!claimed) {
+            claimed = true;
+            for (const line of lines) await post(fx, line);
+          }
+          return statusOf(id);
+        },
+      },
+    });
+    await post(fx, "@dev oi");
+    await drainOutbox(fx.db, handlers);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.trigger).toContain("@dev oi");
+    const trigger = seen[0]?.trigger ?? "";
+    let at = trigger.indexOf("@dev oi");
+    for (const line of lines) {
+      const text = `[ana]: ${line}`;
+      const next = trigger.indexOf(text);
+      expect(next).toBeGreaterThan(at);
+      expect(trigger.lastIndexOf(text)).toBe(next);
+      at = next;
+    }
+    expect(seen[0]?.trigger).not.toContain("while you were working");
+    const all = await fx.db.select().from(schema.agentRuns);
+    expect(all).toHaveLength(1);
+    expect(all[0]?.status).toBe("done");
+  },
+);
 
 test("a message to a computer-brain run still starting answers at once: the send never waits for a live delivery", async () => {
   f = await setup();

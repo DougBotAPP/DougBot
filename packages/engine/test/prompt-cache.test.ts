@@ -203,52 +203,57 @@ async function onComputer(brain: "claude_code" | "codex", protocol: number) {
   });
 }
 
-test("the quiet window's checkouts sync is the turn's own, its start picked again from what came in meanwhile", async () => {
-  f = await setup({ quietMs: 300 });
-  const status = await onComputer("claude_code", MACHINE_PROTOCOL_VERSION);
-  const codes: (CodeSetup | null | undefined)[] = [];
-  const brain: Brain = {
-    kind: "claude_code",
-    async *run(turn) {
-      codes.push(await turn.code);
-      yield { type: "done", text: "ok" };
-    },
-  };
-  let syncs = 0;
-  const handlers = createJobHandlers({
-    ...f.jobDeps,
-    brains: { claude_code: () => brain },
-    machines: { status: async (id) => status(id) },
-    prepareCode: async () => {
-      // The person adds a line while the checkouts sync, naming the other repository.
-      if (++syncs === 1)
-        await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
-          body: "é no billing-api",
-        });
-      return {
-        cwd: "repos/acme/web-app",
-        prompt: "# Your code",
-        start: "You start in repos/acme/web-app.",
-        pick: {
-          present: [
-            { repo: "acme/web-app", dir: "repos/acme/web-app" },
-            { repo: "acme/billing-api", dir: "repos/acme/billing-api" },
-          ],
-          primary: "acme/web-app",
-        },
-      };
-    },
-  });
-  await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
-    body: "@dev o deploy quebrou",
-  });
-  await drainOutbox(f.db, handlers);
-  expect(syncs).toBe(1);
-  expect(codes).toHaveLength(1);
-  expect(codes[0]?.cwd).toBe("repos/acme/billing-api");
-  expect(codes[0]?.start).toBe("You start in repos/acme/billing-api.");
-  expect(codes[0]?.prompt).toBe("# Your code");
-});
+test.each(["billing-api", "web-app"])(
+  "c87f1ba055: one early checkout sync, start picked again from the queued correction to %s",
+  async (repo) => {
+    f = await setup({ quietMs: 1 });
+    const status = await onComputer("claude_code", MACHINE_PROTOCOL_VERSION);
+    const codes: (CodeSetup | null | undefined)[] = [];
+    const brain: Brain = {
+      kind: "claude_code",
+      async *run(turn) {
+        expect(turn.trigger).toContain(`é no ${repo}`);
+        codes.push(await turn.code);
+        yield { type: "done", text: "ok" };
+      },
+    };
+    const synced: string[] = [];
+    const handlers = createJobHandlers({
+      ...f.jobDeps,
+      brains: { claude_code: () => brain },
+      machines: { status: async (id) => status(id) },
+      prepareCode: async (turn) => {
+        synced.push(turn.trigger);
+        return {
+          cwd: "repos/acme/web-app",
+          prompt: "# Your code",
+          start: "You start in repos/acme/web-app.",
+          pick: {
+            present: [
+              { repo: "acme/web-app", dir: "repos/acme/web-app" },
+              { repo: "acme/billing-api", dir: "repos/acme/billing-api" },
+            ],
+            primary: "acme/web-app",
+          },
+        };
+      },
+    });
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: "@dev o deploy quebrou",
+    });
+    // Commit the correction to the inbox before the worker starts. It must reach the turn,
+    // but not the early checkout request, even when context building uses up the quiet window.
+    await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
+      body: `é no ${repo}`,
+    });
+    await drainOutbox(f.db, handlers);
+    expect(synced).toEqual(["@dev o deploy quebrou"]);
+    expect(codes).toHaveLength(1);
+    expect(codes[0]?.cwd).toBe(`repos/acme/${repo}`);
+    expect(codes[0]?.start).toBe(`You start in repos/acme/${repo}.`);
+    expect(codes[0]?.prompt).toBe("# Your code");
+  },
+);
 
 test("no early checkouts sync for Codex on a runner that never uses its checkouts", async () => {
   f = await setup({ quietMs: 50 });
