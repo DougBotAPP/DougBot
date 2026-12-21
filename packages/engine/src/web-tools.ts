@@ -4,6 +4,7 @@ import type { AnswerCard } from "@dougbot/ui/answer/cards";
 import { siteOf } from "@dougbot/ui/answer/cards";
 import { nextAnswerIds } from "./answer-cards";
 import { MODEL_IMAGE_BYTES } from "./avatars";
+import { sha256 } from "./crypto";
 import { cutMarked, cutText, stringsOf } from "./format";
 import {
   type HiddenInstructions,
@@ -191,7 +192,10 @@ const NEEDS_SCRIPT =
 
 /** A page that answered but shows nothing to read: almost no text, or only "turn JavaScript on". */
 export const thinPage = (text: string) => {
-  const flat = text.replace(/\s+/g, " ").trim();
+  const flatten = (s: string) => s.replace(/\s+/g, " ").trim();
+  // Normalizing a prefix gives a lower bound, even if it ends in the middle of a whitespace run.
+  if (text.length > 4096 && flatten(text.slice(0, 4096)).length >= 2000) return false;
+  const flat = flatten(text);
   return flat.length < THIN_PAGE_CHARS || (flat.length < 2000 && NEEDS_SCRIPT.test(flat));
 };
 
@@ -297,6 +301,8 @@ type Paid = { model: string; costNanoUsd: number };
 export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
   const http = deps.fetch ?? ((url: string, init?: RequestInit) => fetch(url, init));
   const readPages = deps.readPages ?? new ReadPages();
+  // Only an intact direct GET can be validated. Truncation creates a different object, and eviction frees both.
+  const validations = new WeakMap<KeptPage, { page: FetchedPage; type: string; digest: string; tag?: string }>();
   /** `open`, through the organization's lending computer first when one lends now. */
   const lentFirst = async (orgId: string, open: Fetch): Promise<Fetch> => {
     const lent = await deps.lent?.(orgId).catch(() => null);
@@ -595,7 +601,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     if (!page.ok) return { content: page.text, isError: true, data: { url: asked } };
     return {
       content: "",
-      data: { url: page.url, status: page.status, ...hiddenData([page.hidden]), read: fetchedRead(page) },
+      data: { url: page.url, status: page.status, ...hiddenData([page.hidden]), read: page },
     };
   }
 
@@ -608,8 +614,10 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     const wait = timeout(ctx.signal);
     // Not `http`: that one also reaches the search service the operator set, which may be on this server's network.
     // A lent connection needs no pin here: the lending computer resolves the name and reaches public addresses only.
-    const openPage = await lentFirst(ctx.orgId, deps.fetch ?? outboundFetch({ resolveHost: deps.resolveHost }));
-    for (let hop = 0; ; hop++) {
+    const direct = deps.fetch ?? outboundFetch({ resolveHost: deps.resolveHost });
+    const openPage = await lentFirst(ctx.orgId, direct);
+    let retry = false;
+    for (let hop = 0; ; ) {
       let at: URL;
       try {
         at = await assertPublicHttpsUrl(next, deps.resolveHost);
@@ -620,26 +628,51 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
           text: `Can't open ${next}: ${errorText(error)}.`,
         };
       }
+      const eligible = openPage === direct && !privateServerAllowed(at);
+      const kept = eligible ? readPages.get(ctx.orgId, at.href) : null;
+      // The starting address can also point to a page kept under its redirect destination.
+      const prior = kept?.url === at.href ? validations.get(kept) : undefined;
+      const tag = retry ? undefined : prior?.tag;
       let res: Response;
       try {
         res = await openPage(at.toString(), {
           method: "GET",
           redirect: "manual",
-          headers: { "user-agent": USER_AGENT, accept: "text/html,text/plain,application/json;q=0.9,*/*;q=0.5" },
+          headers: {
+            "user-agent": USER_AGENT,
+            accept: "text/html,text/plain,application/json;q=0.9,*/*;q=0.5",
+            ...(tag ? { "if-none-match": tag } : {}),
+          },
           signal: wait,
         });
       } catch (error) {
         return { ok: false, text: `Couldn't reach ${at.host} (${errorText(error)}). Try another source or a search.` };
       }
-      const location = res.headers.get("location");
-      if (res.status >= 300 && res.status < 400 && location) {
+      const type = res.headers.get("content-type") ?? "";
+      const reusable = eligible && !/\b(?:private|no-store)\b/i.test(res.headers.get("cache-control") ?? "");
+      const confirmed = reusable ? publicTag(res.headers) : undefined;
+      if (prior && tag && (res.status === 304 || res.status === 412)) {
         await res.body?.cancel();
-        if (hop >= MAX_REDIRECTS) return { ok: false, text: `${at.host} redirects too many times.` };
+        if (res.status === 304 && confirmed === tag && (!type || type === prior.type)) return prior.page;
+        retry = true;
+        continue;
+      }
+      const location = res.headers.get("location");
+      if (res.status >= 300 && res.status < 400 && res.status !== 304 && location) {
+        await res.body?.cancel();
+        retry = false;
+        if (hop++ >= MAX_REDIRECTS) return { ok: false, text: `${at.host} redirects too many times.` };
         next = new URL(location, at).toString();
         continue;
       }
-      const body = await readCapped(res);
-      const type = res.headers.get("content-type") ?? "";
+      const { body, complete } = await readCapped(res);
+      const digest = reusable && res.status === 200 && complete ? sha256(body) : undefined;
+      if (digest && prior?.digest === digest && prior.type === type) {
+        // Fresh, identical input to the screener. The site's validation policy may have changed.
+        const page = { ...prior.page };
+        validations.set(page, { page, type, digest, tag: confirmed });
+        return page;
+      }
       const isMarkup = /html|xml/i.test(type) || /^\s*</.test(body);
       // What the page hid for agents is cut out before anything reads it, and said to the people.
       const markup = isMarkup ? screenHtmlPage(at.toString(), body) : null;
@@ -658,7 +691,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       if (!res.ok) return { ok: false, text: `${at.host} answered ${res.status} for ${at.pathname}.` };
       const media = markup ? extractPageMedia(markup.html, at.toString()) : [];
       const mediaBlock = media.length > 0 ? `\n\nMedia found on page:\n${media.map((u) => `- ${u}`).join("\n")}` : "";
-      return {
+      const page: FetchedPage = {
         ok: true,
         status: res.status,
         url: at.toString(),
@@ -667,6 +700,8 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
         media: mediaBlock,
         hidden: screened.report,
       };
+      if (digest) validations.set(page, { page, type, digest, tag: confirmed });
+      return page;
     }
   }
 
@@ -681,7 +716,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       page.ok
         ? {
             content: "",
-            data: { url: page.url, status: page.status, ...hiddenData([page.hidden]), read: fetchedRead(page) },
+            data: { url: page.url, status: page.status, ...hiddenData([page.hidden]), read: page },
           }
         : {
             content: why.length > 0 ? `${page.text} (${why.join("; ")})` : page.text,
@@ -1234,19 +1269,16 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
   };
 }
 
-/** One page read by this server's own GET. */
-type PageRead =
-  | {
-      ok: true;
-      body: string;
-      url: string;
-      status: number;
-      headings: PageHeading[];
-      /** The page's pictures and videos, as the line that ends its first answer. */
-      media: string;
-      hidden: HiddenInstructions;
-    }
-  | { ok: false; text: string; guarded?: true };
+/** Send only a single short, strong validator for an unpersonalized response. */
+function publicTag(headers: Headers): string | undefined {
+  const tag = headers.get("etag");
+  if (!tag || !/^"[!#-~]{1,120}"$/.test(tag) || headers.has("set-cookie")) return;
+  const vary = headers.get("vary");
+  if (!vary || vary.toLowerCase() === "accept-encoding") return tag;
+}
+
+type FetchedPage = KeptPage & { ok: true; hidden: HiddenInstructions };
+type PageRead = FetchedPage | { ok: false; text: string; guarded?: true };
 
 /** A page read whole, kept a while for its parts (ADR 0109, addendum 2026-12-09). */
 interface KeptPage {
@@ -1257,14 +1289,6 @@ interface KeptPage {
   media: string;
   via?: string;
 }
-
-const fetchedRead = (page: Extract<PageRead, { ok: true }>): KeptPage => ({
-  url: page.url,
-  status: page.status,
-  body: page.body,
-  headings: page.headings,
-  media: page.media,
-});
 
 const scrapedRead = (page: { url: string; status: number; text: string }, via: string): KeptPage => ({
   url: page.url,
@@ -1705,8 +1729,8 @@ const timeout = (signal?: AbortSignal) =>
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
 /** A body as text, cut at `MAX_BYTES` while it streams (a page with no length can't run us out of memory). */
-async function readCapped(res: Response): Promise<string> {
-  if (!res.body) return "";
+async function readCapped(res: Response) {
+  if (!res.body) return { body: "", complete: true };
   const chunks: Uint8Array[] = [];
   let size = 0;
   for await (const chunk of res.body) {
@@ -1714,5 +1738,5 @@ async function readCapped(res: Response): Promise<string> {
     size += chunk.byteLength;
     if (size >= MAX_BYTES) break;
   }
-  return new TextDecoder().decode(Buffer.concat(chunks).subarray(0, MAX_BYTES));
+  return { body: new TextDecoder().decode(Buffer.concat(chunks).subarray(0, MAX_BYTES)), complete: size < MAX_BYTES };
 }
