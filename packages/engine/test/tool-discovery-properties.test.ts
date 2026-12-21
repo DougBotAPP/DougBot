@@ -455,3 +455,42 @@ test("the order of two large connections cannot move a directory onto a sibling'
     }
   }
 });
+
+test("unique local action names are searchable on both paths without discarding other accounts", () => {
+  for (const tools of [all, [...all].reverse()]) {
+    const rank = toolRanker(tools, "");
+    for (const t of tools) {
+      const key = t.name.slice(t.name.indexOf("_") + 1);
+      const candidates = tools.filter((other) => other.name.slice(other.name.indexOf("_") + 1) === key);
+      for (const query of [key, key.replaceAll("_", " ")]) {
+        const matches = rank(query);
+        const listed = searchTools(tools, { query, limit: 10 }).map((r) => r.name);
+        if (candidates.length === 1) {
+          expect(matches[0]).toBe(t);
+          expect(listed[0]).toBe(t.name);
+        } else {
+          for (const option of candidates) {
+            expect(matches).toContain(option);
+            expect(listed).toContain(option.name);
+          }
+        }
+      }
+    }
+  }
+});
+
+test("dotted connector names are unique lookups even when the verb is a single word", () => {
+  const tools = groups.flatMap(({ prefix, tools }) =>
+    tools.map((t) => ({ ...t, name: prefix + "." + t.name.slice(prefix.length + 1) })),
+  );
+  expect(tools.some((t) => !t.name.includes("_"))).toBe(true);
+  const rank = toolRanker(tools, "");
+  for (const t of tools) {
+    expect(rank(t.name)).toEqual([t]);
+    expect(searchTools(tools, { query: t.name }).map((r) => r.name)).toEqual([t.name]);
+    for (const query of [t.name.replaceAll(".", "_"), t.name.replace(/[._]/g, " ")]) {
+      expect(rank(query)[0]).toBe(t);
+      expect(searchTools(tools, { query })[0]?.name).toBe(t.name);
+    }
+  }
+});

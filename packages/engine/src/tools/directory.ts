@@ -1010,12 +1010,30 @@ type Searchable = Pick<ToolDefinition, "name" | "description" | "inputSchema">;
 /** A qualified identifier is a lookup. Don't let a shorter, higher-scoring tool (even another app's) displace it. */
 export function namedTool<T extends { name: string }>(tools: readonly T[], query: string, prefix = "") {
   const name = bareName(query);
-  if (!name || (!prefix && !name.includes("_") && !name.includes("-"))) return;
+  if (!name || (!prefix && !/[_.-]/.test(name))) return;
   return tools.find((t) => t.name === name) ?? (prefix ? tools.find((t) => t.name === `${prefix}_${name}`) : undefined);
 }
 
-/** A name written as words wins too, but keep alternatives for ordinary language like "create issue". */
-export const nameInWords = (query: string) => bareName(query).toLowerCase().replace(/\s+/g, "_");
+/** Search hints only. Prefer the whole name as words, then an unambiguous local name. Neither resolves a call. */
+export function toolNameHints<T extends { name: string }>(tools: readonly T[], prefix = "") {
+  const full = new Map<string, T | null>();
+  const local = new Map<string, T | null>();
+  const add = (map: typeof full, key: string, t: T) => map.set(key, map.has(key) ? null : t);
+  for (const t of tools) {
+    const name = spelledAs(t.name);
+    add(full, name, t);
+    const dot = t.name.indexOf(".");
+    const cut = dot < 0 ? t.name.indexOf("_") : dot;
+    if (cut > 0) add(local, spelledAs(t.name.slice(cut + 1)), t);
+  }
+  return (query: string) => {
+    const name = bareName(query);
+    if (!/^[a-z0-9][a-z0-9_.\s-]*$/i.test(name)) return;
+    const key = spelledAs(name);
+    if (full.has(key)) return full.get(key);
+    return prefix ? full.get(spelledAs(prefix) + "_" + key) : local.get(key);
+  };
+}
 
 /** What the search reads in a tool: three copies of its name, its description and its input's names and descriptions. */
 function docOf(t: Searchable, prefix: string) {
@@ -1075,12 +1093,14 @@ function indexTools<T extends Searchable>(tools: readonly T[], prefix: string) {
 }
 
 export function toolRanker<T extends Searchable>(tools: readonly T[], prefix: string) {
+  let hint: ReturnType<typeof toolNameHints<T>> | undefined;
   let search: ((terms: Set<string>) => T[]) | undefined;
   return (query: string): T[] => {
     const named = namedTool(tools, query, prefix);
     if (named) return [named];
     const terms = new Set(toolWords(query));
-    const phrase = /\s/.test(query.trim()) ? namedTool(tools, nameInWords(query), prefix) : undefined;
+    hint ??= toolNameHints(tools, prefix);
+    const phrase = hint(query);
     if (!terms.size) return phrase ? [phrase] : [];
     search ??= indexTools(tools, prefix);
     const matches = search(terms);

@@ -3,7 +3,7 @@ import { cutMarked } from "../format";
 import { isSetGoal } from "../run-goal";
 import { isFinishStage } from "../run-stages";
 import { isSayNow } from "../say-now";
-import { bareName, closestTool, namedTool, nameInWords } from "../tools/directory";
+import { bareName, closestTool, namedTool, toolNameHints } from "../tools/directory";
 import { labelWords, toolWords, waysToSay } from "../tools/tool-words";
 import { AWAIT_EVENT, delegationTools, SEND_MESSAGE, sendMessageCall } from "./delegation";
 import { instructionsTool } from "./instructions";
@@ -243,7 +243,7 @@ export function searchTools(
   const said = new Set(queries.flatMap(toolWords));
   const named = new Set(queries.flatMap(labelWords));
   const exact = new Set(queries.map(bareName));
-  const phrases = new Set(queries.filter((q) => /\s/.test(q.trim())).map(nameInWords));
+  const phrases = new Set(queries.map(toolNameHints(all)));
   const behind = all
     .filter((t) => !DISCOVERY_TOOLS.has(t.name))
     .map((t) => ({
@@ -272,7 +272,7 @@ export function searchTools(
         score +=
           worth *
           Math.max(...ways.map(({ w, share }) => ((name.has(w) ? IN_NAME : 0) + (text.has(w) ? IN_TEXT : 0)) * share));
-      return { t, score, priority: exact.has(t.name) ? 2 : phrases.has(t.name) ? 1 : 0 };
+      return { t, score, priority: exact.has(t.name) ? 2 : phrases.has(t) ? 1 : 0 };
     })
     .filter((s) => s.priority || s.score > 0)
     .sort((a, b) => b.priority - a.priority || b.score - a.score || a.t.name.localeCompare(b.t.name))
