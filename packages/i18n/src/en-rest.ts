@@ -15217,6 +15217,7 @@ export const enRest = {
       amplitude: { "1": "See charts and dashboards", "2": "Create charts" },
       himetrica: { "1": "See visits, funnels and revenue", "2": "Create and edit funnels" },
       tiktok_ads: { "1": "See campaigns, ad groups and results", "2": "Create and adjust campaigns and ads" },
+      google_ads: { "1": "See campaigns, keywords, costs and results", "2": "Look up keyword ideas and forecasts" },
       meta_ads: {
         "1": "See campaigns and results",
         "2": "Create and adjust campaigns",
@@ -15495,6 +15496,7 @@ export const enRest = {
       amplitude: "Charts, dashboards and experiments.",
       himetrica: "Visitors, funnels, revenue and search traffic.",
       tiktok_ads: "TikTok ad campaigns, ad groups, ads and their results.",
+      google_ads: "Google Ads campaigns, keywords, costs and results, for reading only.",
       meta_ads: "Facebook and Instagram ad campaigns and results.",
       klaviyo: "Campaigns, flows, lists and profiles.",
       millionsend: "Email campaigns, lists and contacts.",

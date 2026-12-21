@@ -42591,6 +42591,12 @@
   "connectors.can.tiktok_ads.2": {
     "value": "Create and adjust campaigns and ads"
   },
+  "connectors.can.google_ads.1": {
+    "value": "See campaigns, keywords, costs and results"
+  },
+  "connectors.can.google_ads.2": {
+    "value": "Look up keyword ideas and forecasts"
+  },
   "connectors.can.meta_ads.1": {
     "value": "See campaigns and results"
   },
@@ -43274,6 +43280,9 @@
   },
   "connectors.descriptions.tiktok_ads": {
     "value": "TikTok ad campaigns, ad groups, ads and their results."
+  },
+  "connectors.descriptions.google_ads": {
+    "value": "Google Ads campaigns, keywords, costs and results, for reading only."
   },
   "connectors.descriptions.meta_ads": {
     "value": "Facebook and Instagram ad campaigns and results."

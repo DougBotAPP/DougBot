@@ -1061,6 +1061,36 @@ export const MCP_PRESETS: readonly McpPreset[] = [
     soon: true,
   },
   {
+    // Reading only: Google's toolkit also changes campaigns, bids and budgets, and none of those is listed. GAQL only
+    // selects, so a query can't change anything either. No `account`: Google answers with every customer the sign-in
+    // reaches, whichever one the person typed on Composio's page, so two clients' accounts would read as one.
+    id: "google-ads",
+    category: "marketing",
+    label: "Google Ads",
+    description: "Google Ads campaigns, keywords, costs and results, for reading only.",
+    icon: "google-ads",
+    serverUrl: composioToolkitUrl("googleads"),
+    composio: {
+      toolkit: "googleads",
+      version: "20261211_00",
+      auth: "managed",
+      actions: [
+        "GOOGLEADS_LIST_ACCESSIBLE_CUSTOMERS",
+        "GOOGLEADS_LIST_SUB_ACCOUNTS",
+        "GOOGLEADS_GET_RMF_REPORT",
+        "GOOGLEADS_SEARCH_GAQL",
+        "GOOGLEADS_SEARCH_GOOGLE_ADS_FIELDS",
+        "GOOGLEADS_GET_CAMPAIGN_BY_ID",
+        "GOOGLEADS_GET_CAMPAIGN_BY_NAME",
+        "GOOGLEADS_GENERATE_KEYWORD_IDEAS",
+        "GOOGLEADS_GENERATE_KEYWORD_HISTORICAL_METRICS",
+        "GOOGLEADS_GENERATE_KEYWORD_FORECAST_METRICS",
+        "GOOGLEADS_LIST_EXPERIMENTS",
+        "GOOGLEADS_GET_EXPERIMENT",
+      ],
+    },
+  },
+  {
     id: "klaviyo",
     category: "marketing",
     label: "Klaviyo",

@@ -162,7 +162,7 @@ const call = (gateway: ReturnType<typeof createToolGateway>, ctx: ToolContext, n
   gateway.invoke(ctx, { toolUseId: `call-${++seq}`, name, input: input as Record<string, unknown> });
 
 describe("the entries", () => {
-  test("22 services, each once: explicit actions under one prefix, names that never collide, no meta tool", () => {
+  test("23 services, each once: explicit actions under one prefix, names that never collide, no meta tool", () => {
     const ways = MCP_PRESETS.filter((p) => p.composio);
     expect(ways.map((p) => p.id).sort()).toEqual(
       [
@@ -171,6 +171,7 @@ describe("the entries", () => {
         "dropbox",
         "facebook",
         "figma",
+        "google-ads",
         "google-calendar",
         "google-docs",
         "google-sheets",
@@ -208,6 +209,22 @@ describe("the entries", () => {
     // GitHub never goes through Composio: its actions would bypass the agent's repository list.
     expect(ways.some((p) => p.composio?.toolkit === "github")).toBe(false);
     expect(composioToolName({ toolkit: "googledrive" }, "GOOGLEDRIVE_FIND_FILE")).toBe("find_file");
+  });
+
+  test("Google Ads reads only: no action changes a campaign, a bid, a budget or an audience", () => {
+    const way = mcpPreset("google-ads")?.composio;
+    if (!way) throw new Error("no Google Ads way");
+    expect(way.actions.filter((a) => actionLevel(a) !== "read")).toEqual([
+      "GOOGLEADS_GENERATE_KEYWORD_IDEAS",
+      "GOOGLEADS_GENERATE_KEYWORD_HISTORICAL_METRICS",
+      "GOOGLEADS_GENERATE_KEYWORD_FORECAST_METRICS",
+    ]);
+    // Generating keyword ideas makes nothing in the account, and Composio says so: with its hints every tool is a read.
+    const reads = way.actions.map((a) => composioMcpTool(way, { ...tool(a), tags: ["readOnlyHint"] }));
+    expect(reads.filter((t) => t.readOnlyHint !== true || t.destructiveHint !== null).map((t) => t.name)).toEqual([]);
+    expect(
+      way.actions.filter((a) => /MUTATE|CREATE|UPDATE|DELETE|REMOVE|UPLOAD|INGEST|SCHEDULE|END_|ADD_/.test(a)),
+    ).toEqual([]);
   });
 
   test("social networks: comments go out on their own, posts drafted on cards (doug-0140), deletes, sends, moderation and board changes ask", () => {

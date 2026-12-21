@@ -113,6 +113,7 @@ export const APP_META: Readonly<Record<string, AppInfo>> = {
   googledrive: { label: "Google Drive" },
   googlesheets: { label: "Google Sheets" },
   googledocs: { label: "Google Docs" },
+  googleads: { label: "Google Ads" },
   notion: { label: "Notion" },
   hubspot: { label: "HubSpot" },
   jira: { label: "Jira" },

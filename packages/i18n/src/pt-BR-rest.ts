@@ -15198,6 +15198,10 @@ export const ptBRRest = {
         "1": "Ver campanhas, grupos de anúncios e resultados",
         "2": "Criar e ajustar campanhas e anúncios",
       },
+      google_ads: {
+        "1": "Ver campanhas, palavras-chave, custos e resultados",
+        "2": "Buscar ideias e previsões de palavras-chave",
+      },
       meta_ads: {
         "1": "Ver campanhas e resultados",
         "2": "Criar e ajustar campanhas",
@@ -15472,6 +15476,7 @@ export const ptBRRest = {
       amplitude: "Gráficos, dashboards e experimentos.",
       himetrica: "Visitantes, funis, receita e busca orgânica.",
       tiktok_ads: "Campanhas, grupos de anúncios e anúncios do TikTok e seus resultados.",
+      google_ads: "Campanhas, palavras-chave, custos e resultados do Google Ads, só para consulta.",
       meta_ads: "Campanhas e resultados de anúncios no Facebook e Instagram.",
       klaviyo: "Campanhas, fluxos, listas e perfis.",
       millionsend: "Campanhas de email, listas e contatos.",
