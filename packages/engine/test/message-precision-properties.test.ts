@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { and, eq, schema, sql } from "@dougbot/db";
+import { and, eq, rowsOf, schema, sql } from "@dougbot/db";
 import {
   createContextToolSource,
   HistoryReferenceUnavailable,
@@ -13,6 +13,7 @@ import {
   stretchCardOf,
   usageNoteHandOn,
 } from "../src";
+import { PLACE_KEPT_MS, postedBySql } from "../src/message-place";
 import { type Fixture, setup } from "./fixtures";
 
 let f: Fixture | undefined;
@@ -187,5 +188,31 @@ test("f59db593f8: a one-message window around a link always contains that messag
     expect(read.isError).not.toBe(true);
     expect(read.content).toContain(row.body);
     for (const entry of rows) if (entry !== row) expect(read.content).not.toContain(entry.body);
+  }
+});
+
+test("a8d0e33402: an earlier post kept in a later position is visible through the exact ten-minute limit", async () => {
+  const { db } = await request();
+  const m = { createdAt: sql`sample.at`, id: sql`sample.id` };
+  const ids = [Bun.randomUUIDv7(), Bun.randomUUIDv7(), Bun.randomUUIDv7()].sort();
+  const id = ids[1];
+  if (!id) throw Error("Missing pivot");
+  const bound = PLACE_KEPT_MS * 1000;
+  const offsets = [-1, 0, 1, bound - 1, bound, bound + 1];
+  for (const time of ["2024-02-29T23:59:59.999Z", "2026-12-31T23:55:00.001Z"]) {
+    const from = new Date(time);
+    const cases = ids.flatMap((candidate) => offsets.map((delta) => sql`(${candidate}::uuid,${delta}::int)`));
+    const actual = rowsOf<{ id: string; delta: number; constant: boolean; dynamic: boolean }>(
+      await db.execute(sql`
+      with sample as (select id,delta,${time}::timestamptz+delta*interval '1 microsecond' as at
+        from (values ${sql.join(cases, sql`, `)}) v(id,delta))
+      select id,delta,${postedBySql(m, { createdAt: from, id })} as constant,
+        ${postedBySql(m, { createdAt: sql`${time}::timestamptz`, id })} as dynamic from sample`),
+    );
+    expect(actual).toHaveLength(cases.length);
+    for (const row of actual) {
+      const included = row.delta <= 0 || (row.id < id && row.delta <= bound);
+      expect([row.constant, row.dynamic]).toEqual([included, included]);
+    }
   }
 });

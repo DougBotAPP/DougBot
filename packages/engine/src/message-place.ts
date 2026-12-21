@@ -47,6 +47,12 @@ export function postedBySql(
 ): SQL {
   const t = ref.createdAt instanceof Date ? sql`${ref.createdAt.toISOString()}::timestamptz` : ref.createdAt;
   const id = typeof ref.id === "string" ? sql`${ref.id}::uuid` : ref.id;
-  return sql`(${m.createdAt} <= ${t} + ${PLACE_KEPT_MS / 1000}::int * interval '1 second'
+  // Pass the upper bound as a timestamp when it is already known. PostgreSQL can then prune
+  // monthly partitions before planning their scans, even with a session predicate.
+  const ceiling =
+    ref.createdAt instanceof Date
+      ? sql`${new Date(ref.createdAt.getTime() + PLACE_KEPT_MS).toISOString()}::timestamptz`
+      : sql`${t} + ${PLACE_KEPT_MS / 1000}::int * interval '1 second'`;
+  return sql`(${m.createdAt} <= ${ceiling}
     and (${m.createdAt} <= ${t} or ${m.id} < ${id}))`;
 }
