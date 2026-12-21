@@ -10848,7 +10848,12 @@
       "thisRoutine": "Diese Routine",
       "noteRoutine": "{{routine}} erledigt das ab jetzt selbstständig, mit beliebigen Werten: {{actions}}. Außerhalb dieser Routine wird weiter gefragt. Rückgängig machen: in den Einstellungen der Routine.",
       "doneRoutine": "Freigegeben. {{routine}} fragt danach nicht mehr.",
-      "undoRoutine": "Zum Rückgängigmachen geh in die Einstellungen der Routine."
+      "undoRoutine": "Zum Rückgängigmachen geh in die Einstellungen der Routine.",
+      "document": "In diesem Dokument immer freigeben",
+      "noteDocument": "{{name}} ändert dieses Dokument ab jetzt ohne Nachfrage, und nur dieses. Jede Änderung erscheint weiterhin hier, mit Vorher, Nachher und Rückgängig. Ausschalten: im Bereich des Dokuments oder unter Tools und Zugriff, auf der Seite von {{name}}.",
+      "repeatDocument": "Kann dieses Dokument ohne Freigabe ändern.",
+      "documentRule": "Ein Google-Dokument ändern",
+      "documentRuleNamed": "Das Dokument „{{title}}“ ändern"
     },
     "email": {
       "from": "Von",
@@ -11006,6 +11011,220 @@
         "pull_request_review_write": "PR #{{number}} in {{repo}} prüfen",
         "actions_run_trigger": "{{method}} in {{repo}} ausführen",
         "delete_repository": "Repository {{repo}} löschen"
+      }
+    },
+    "deckAlways": {
+      "button": "In dieser Präsentation immer freigeben",
+      "note": "{{name}} ändert diese Präsentation ab jetzt ohne Nachfrage, und nur diese. Jede Änderung erscheint weiterhin hier, mit Vorher und Nachher. Weiterhin nachgefragt wird beim Entfernen einer Folie oder eines Elements und bei Bildern aus dem Internet. Ausschalten: im Bereich der Präsentation oder unter Tools und Zugriff, auf der Seite von {{name}}.",
+      "repeat": "Kann diese Präsentation ohne Freigabe ändern.",
+      "rule": "Eine Google-Präsentation ändern",
+      "ruleNamed": "Die Präsentation „{{title}}“ ändern",
+      "outcome": "In dieser Präsentation immer freigegeben",
+      "on": "{{name}} ändert diese Präsentation ohne Nachfrage",
+      "done": "{{name}} fragt wieder nach, bevor sich an dieser Präsentation etwas ändert.",
+      "fileRuleOn": "In dieser Datei immer freigeben",
+      "fileRuleOff": "Wieder nach Freigabe fragen",
+      "fileRuleAccount": "Google-Tabellen-Konto",
+      "fileRuleHint": "Gilt für alle Agenten mit Bearbeitungszugriff, auch für Bilder und Löschungen.",
+      "imageButton": "Bilder immer freigeben",
+      "imageNote": "{{name}} darf Webbilder ohne Nachfrage in diese Präsentation einfügen. Das Entfernen von Elementen erfordert weiter eine Freigabe.",
+      "imageRule": "Webbilder in die Präsentation einfügen",
+      "imageOn": "{{name}} fügt hier Webbilder ohne Nachfrage ein"
+    },
+    "outcomeByRule": "In diesem Dokument immer freigegeben",
+    "googleDoc": {
+      "tabs": {
+        "label": "Offene Dateien",
+        "pending": "Eine Anfrage wartet auf dich",
+        "close": "{{title}} schließen",
+        "see": "Änderungen ansehen",
+        "backToChat": "Zurück zum Gespräch",
+        "openBeside": "Nebenan geöffnet",
+        "openBesideDrop": "Diese Datei in der Nachricht nicht erwähnen",
+        "openBesideOpen": "{{title}} daneben öffnen"
+      },
+      "passage": {
+        "title": "Textstelle ändern",
+        "paste": "Kopierte Textstelle hier einfügen",
+        "asking": "Wenn der Browser fragt, ob er das Kopierte sehen darf, klicke auf „Zulassen“. Oder füge die Textstelle unten ein.",
+        "find": "Textstelle suchen",
+        "missing": "Diese Textstelle wurde im Dokument nicht gefunden. Kopiere sie erneut oder füge sie unten ein.",
+        "choose": "Wähle die Textstelle aus, die du ändern möchtest.",
+        "more": "Weitere Treffer anzeigen",
+        "agent": "Agent auswählen",
+        "noEditor": "Kein Agent in diesem Gespräch kann dieses Dokument bearbeiten."
+      },
+      "see": "Im Dokument ansehen",
+      "undo": "Rückgängig machen",
+      "expand": "Erweitern",
+      "shrink": "Zurück neben die Unterhaltung",
+      "label": "Dokument: {{title}}",
+      "account": "Über {{account}}",
+      "live": "Live · gelesen um {{time}}",
+      "reading": "Dokument wird geöffnet…",
+      "truncated": "Das Dokument ist lang: Das Panel zeigt den Anfang. Der Rest steht in Google Docs.",
+      "empty": "Das Dokument ist leer.",
+      "state": {
+        "pending": "Wartet auf deine Freigabe: Die gelb markierte Stelle wird geändert.",
+        "applied": "Bearbeitet: Die grün markierte Stelle hat der Agent geschrieben.",
+        "changed_since": "Bearbeitet, danach hat jemand den Text des Agenten geändert. Grün ist der Teil, der noch gleich ist.",
+        "undone": "Diese Bearbeitung wurde rückgängig gemacht.",
+        "stale": "Jemand hat diese Stelle nach der Anfrage geändert. Eine Freigabe schreibt nichts: Bitte den Agenten, es neu vorzuschlagen.",
+        "not_written": "Es wurde nichts geschrieben: Jemand hat diese Stelle geändert, während die Anfrage wartete.",
+        "open": "Das Dokument ist hier daneben geöffnet. Was Personen oder Agenten darin schreiben, erscheint von selbst.",
+        "closed": "Diese Bearbeitung wurde nicht gemacht."
+      },
+      "removed": "Gelöschter Text",
+      "toExcerpt": "Zur Stelle",
+      "excerptChanged": "Es wurde nichts geschrieben: Jemand hat diese Stelle geändert, während die Anfrage wartete. Der Agent liest sie noch einmal und schlägt sie erneut vor.",
+      "documentMoving": "Es wurde nichts geschrieben: Das Dokument änderte sich ständig, während der Agent es versuchte. Er kann es erneut vorschlagen.",
+      "kind": {
+        "document": "Google-Docs-Dokument",
+        "spreadsheets": "Google-Sheets-Tabelle",
+        "presentation": "Google-Slides-Präsentation"
+      },
+      "openIn": {
+        "document": "In Google Docs öffnen",
+        "spreadsheets": "In Google Sheets öffnen",
+        "presentation": "In Google Slides öffnen"
+      },
+      "editor": {
+        "frame": "Google-Editor: {{title}}",
+        "account": "Google-Konto, das die Datei öffnet",
+        "accountN": "Google-Konto {{n}}",
+        "reload": "Editor neu laden",
+        "help": "Google will, dass du dich anmeldest, oder es öffnet sich nichts? Wähl hier ein anderes Konto oder melde dich bei Google an und lade dann neu.",
+        "signIn": "Bei Google anmelden",
+        "signInHint": "Öffnet sich in einem anderen Tab. Lade den Editor nach der Anmeldung hier neu.",
+        "pending": "Eine Änderung wartet auf deine Freigabe.",
+        "applied": "Die freigegebene Änderung ist im Dokument.",
+        "backToEditor": "Zurück zum Google-Editor",
+        "text": "Nur den Text ansehen",
+        "textHint": "Falls der Google-Editor nicht öffnet: der Text des Dokuments, wie DougBot ihn liest.",
+        "seeChanges": "Änderungen ansehen",
+        "seeCard": "Karte ansehen"
+      },
+      "round": {
+        "title": "Änderungen an „{{title}}“",
+        "lead": "Alles genehmigen oder nur eine ablehnen: Jede Änderung wird für sich übernommen."
+      },
+      "changes": {
+        "title": "Änderungen",
+        "close": "Änderungen schließen",
+        "loading": "Bisherige Änderungen werden gesammelt…",
+        "empty": "In dieser Unterhaltung wurde für dieses Dokument noch nichts angefragt. Bitte den Agenten um eine Änderung, dann erscheint sie hier.",
+        "unread": "Das Dokument lässt sich gerade nicht lesen, deshalb kann nichts zurückgenommen werden. Versuche es gleich noch einmal.",
+        "noWords": "Anfrage ohne Nachricht in dieser Unterhaltung",
+        "did": {
+          "replace": "„{{was}}“ durch „{{now}}“ ersetzt",
+          "insert": "„{{now}}“ hinzugefügt",
+          "delete": "„{{was}}“ entfernt",
+          "format": "„{{was}}“ neu formatiert: {{style}}",
+          "restore": "Formatierung von „{{was}}“ wiederhergestellt",
+          "picture": "Bild „{{name}}“ eingefügt",
+          "pictureOut": "Bild „{{name}}“ entfernt"
+        },
+        "asks": {
+          "replace": "„{{was}}“ durch „{{now}}“ ersetzen",
+          "insert": "„{{now}}“ hinzufügen",
+          "delete": "„{{was}}“ entfernen",
+          "format": "„{{was}}“ neu formatieren: {{style}}",
+          "restore": "Formatierung von „{{was}}“ wiederherstellen",
+          "picture": "Bild „{{name}}“ einfügen",
+          "pictureOut": "Bild „{{name}}“ entfernen"
+        },
+        "state": {
+          "waiting": "Wartet auf Freigabe",
+          "done": "Erledigt",
+          "redone": "Neu gemacht",
+          "withdrawn": "Zurückgenommen",
+          "changed": "Danach geändert",
+          "not_applied": "Nicht angewendet"
+        },
+        "why": {
+          "waiting": "Die Karte in der Unterhaltung wartet auf deine Entscheidung.",
+          "withdrawn": "Die Stelle ist wieder so wie vor dieser Aktion.",
+          "changed": "Jemand hat diese Stelle danach geändert. Ein Zurücknehmen würde diesen Text löschen, deshalb bleibt sie, wie sie ist.",
+          "not_applied": "Nichts davon wurde ins Dokument geschrieben."
+        },
+        "redo": "Neu machen",
+        "note": "Was soll sich ändern?",
+        "follow": "Neue Änderung ansehen",
+        "sent": "Anfrage gesendet",
+        "withdraw": "Zurücknehmen",
+        "withdrawAll": "Alle {{n}} zurücknehmen",
+        "together": "Diese Aktion berührt eine andere derselben Anfrage. Sie lassen sich nur zusammen zurücknehmen:",
+        "withdrawn": "Aktion zurückgenommen. Der Rest des Dokuments ist unverändert.",
+        "withdrawnAll": "{{n}} Aktionen zurückgenommen. Der Rest des Dokuments ist unverändert.",
+        "notYours": "Nur wer diese Bearbeitung freigeben durfte, kann sie zurücknehmen."
+      },
+      "rule": {
+        "on": "{{name}} ändert dieses Dokument ohne Nachfrage",
+        "off": "Wieder nachfragen",
+        "done": "{{name}} fragt wieder nach, bevor sich an diesem Dokument etwas ändert."
+      },
+      "link": {
+        "hint": "Verfolge, was du und der Agent schreiben, ohne die Unterhaltung zu verlassen.",
+        "open": "Daneben öffnen"
+      },
+      "slides": {
+        "see": "In der Präsentation ansehen",
+        "place": "Folie {{n}}",
+        "notes": "Vortragsnotizen",
+        "what": {
+          "slide_added": "neue Folie",
+          "slide_removed": "Folie entfernt",
+          "slide_moved": "Folie verschoben",
+          "item_added": "neues Element",
+          "item_removed": "Element entfernt",
+          "look": "Aussehen geändert"
+        },
+        "empty": "In dieser Unterhaltung wurde zu dieser Präsentation noch nichts angefragt. Bitte den Agenten um eine Änderung, dann erscheint sie hier.",
+        "noWayBack": "Das lässt sich von hier aus nicht zurücknehmen. Der vorherige Stand steht im Versionsverlauf von Google Präsentationen."
+      },
+      "confirm": {
+        "title": "Diese Bearbeitung rückgängig machen?",
+        "lead": "Nur was der Agent geschrieben hat, wird zurückgesetzt. Der Rest des Dokuments bleibt. Prüfe, was sich ändert:",
+        "go": "Jetzt rückgängig machen",
+        "cancel": "Zurück",
+        "loading": "Änderungen werden geprüft…",
+        "done": "Bearbeitung rückgängig gemacht."
+      }
+    },
+    "preview": {
+      "before": "Vorher",
+      "after": "Nachher",
+      "account": "Mit {{account}}",
+      "open": "Dokument öffnen",
+      "nothing": "(nichts)",
+      "kind": {
+        "replace": "Ersetzen",
+        "insert": "Einfügen",
+        "delete": "Löschen",
+        "format": "Formatieren",
+        "restore": "Formatierung wiederherstellen",
+        "picture": "Bild einfügen",
+        "pictureOut": "Bild entfernen"
+      },
+      "format": {
+        "bold": "fett",
+        "notBold": "nicht fett",
+        "italic": "kursiv",
+        "notItalic": "nicht kursiv",
+        "bullets": "Aufzählung",
+        "noBullets": "ohne Aufzählungszeichen",
+        "HEADING_1": "Überschrift 1",
+        "HEADING_2": "Überschrift 2",
+        "HEADING_3": "Überschrift 3",
+        "NORMAL_TEXT": "Normaler Text",
+        "START": "linksbündig",
+        "CENTER": "zentriert",
+        "END": "rechtsbündig",
+        "JUSTIFIED": "Blocksatz",
+        "spaceBefore": "{{pt}} pt Abstand davor",
+        "spaceAfter": "{{pt}} pt Abstand danach",
+        "spaceBeforeStyle": "Abstand davor wie im Stil des Dokuments",
+        "spaceAfterStyle": "Abstand danach wie im Stil des Dokuments"
       }
     }
   },
@@ -18014,6 +18233,10 @@
         "1": "Stimmen, Agenten und ihre Gespräche ansehen",
         "2": "Sprache erzeugen und Sprachagenten einrichten",
         "ask": "Das Löschen eines Agenten fragt immer nach deiner Freigabe"
+      },
+      "google_slides": {
+        "1": "Präsentationen lesen und ihre Folien ansehen",
+        "2": "Folien erstellen und ändern"
       }
     },
     "connectedList": "Verbunden",
@@ -18192,7 +18415,8 @@
       "x": "Beiträge auf deinem X-Konto: schreiben, Erwähnungen lesen und suchen.",
       "threads": "Beiträge und Antworten auf deinem Threads-Konto.",
       "tiktok": "Dein TikTok-Profil und deine Videos, und Videos in deinen Entwürfen.",
-      "elevenlabs": "Stimmen, Sprache und Sprachagenten, bezahlt mit ElevenLabs-Credits."
+      "elevenlabs": "Stimmen, Sprache und Sprachagenten, bezahlt mit ElevenLabs-Credits.",
+      "google_slides": "Präsentationen in Google Slides: Folien lesen, erstellen und ändern."
     },
     "needsApp": "Dieser Server hat noch keine {{name}}-App: Wer ihn betreibt, registriert eine bei {{name}} und setzt ihre Variablen (docs/social-apps-checklist.md)."
   },
@@ -19112,7 +19336,14 @@
       "get_post_status": "Upload-Status ansehen",
       "upload_draft": "In die Entwürfe senden",
       "list_domains": "Domains ansehen",
-      "redeploy": "Deployment wiederholen"
+      "redeploy": "Deployment wiederholen",
+      "docs_read": "Google-Dokument lesen",
+      "docs_view": "Seiten eines Google-Dokuments ansehen",
+      "docs_edit": "Teil eines Google-Dokuments bearbeiten",
+      "docs_undo": "Bearbeitung im Google-Dokument rückgängig machen",
+      "slides_read": "Google-Präsentation lesen",
+      "slides_edit": "Google-Präsentation bearbeiten",
+      "slides_undo": "Änderung in Google-Präsentation rückgängig machen"
     }
   },
   "toolReview": {
@@ -19946,7 +20177,15 @@
       "headerAndKey": "Der API-Schlüssel wird schon als Authorization gesendet. Lösch den Schlüssel oder entferne diesen Header.",
       "headersTooMany": "Ein Server nimmt höchstens {{max}} Header. Entferne einen, um einen weiteren hinzuzufügen.",
       "headersWithSignIn": "Dieser Server verlangt eine Anmeldung, und eine Anmeldung kann noch keine Header mitsenden. Entferne die Header, um dich anzumelden, oder verbinde ihn mit einem API-Schlüssel.",
-      "headersUnreadable": "Die gespeicherten Header konnten nicht gelesen werden. Gib sie neu ein oder entferne sie."
+      "headersUnreadable": "Die gespeicherten Header konnten nicht gelesen werden. Gib sie neu ein oder entferne sie.",
+      "excerptChanged": "Jemand hat diese Stelle im Dokument nach der Bearbeitung geändert. Es wurde nichts geschrieben.",
+      "documentMoving": "Das Dokument ändert sich gerade ständig. Es wurde nichts geschrieben: Versuch es gleich noch einmal.",
+      "goesTogether": "Diese Aktion berührt eine andere derselben Anfrage: Sie lassen sich nur zusammen zurücknehmen. Es wurde nichts geändert.",
+      "googleDocNoAccount": "Verbinde ein Google-Docs-Konto, um Dokumente hier zu öffnen.",
+      "googleDocNone": "Zu dieser Anfrage gibt es hier kein Dokument zum Öffnen.",
+      "googleDocNoUndo": "Diese Bearbeitung lässt sich von hier aus nicht rückgängig machen.",
+      "googleDocNotYours": "Nur wer diese Bearbeitung freigeben durfte, kann sie rückgängig machen.",
+      "googleDocUndone": "Diese Bearbeitung wurde schon rückgängig gemacht."
     },
     "wiki": {
       "githubNoNotes": "Unter diesem Link gibt es keine Markdown-Notizen.",
@@ -28396,7 +28635,9 @@
       },
       "interrupted": "Durch einen Neustart des Servers unterbrochen. Frag noch einmal, um weiterzumachen.",
       "step_limit": "Mir sind die Schritte ausgegangen, bevor ich fertig war.",
-      "stuck": "Ich bin hängen geblieben und habe aufgehört, bevor ich fertig war."
+      "stuck": "Ich bin hängen geblieben und habe aufgehört, bevor ich fertig war.",
+      "approval_by_rule": "In diesem Dokument immer freigegeben: {{title}}",
+      "approval_by_deck_rule": "In dieser Präsentation immer freigegeben: {{title}}"
     }
   },
   "contextMenu": {

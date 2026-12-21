@@ -10501,7 +10501,12 @@
       "thisRoutine": "Rutinitas ini",
       "noteRoutine": "{{routine}} melakukan {{actions}} sendiri mulai sekarang, dengan nilai apa pun. Di luar rutinitas ini tetap bertanya. Untuk membatalkan: pengaturan rutinitas.",
       "doneRoutine": "Disetujui. {{routine}} tidak akan meminta ini lagi.",
-      "undoRoutine": "Untuk membatalkannya, buka pengaturan rutinitas."
+      "undoRoutine": "Untuk membatalkannya, buka pengaturan rutinitas.",
+      "document": "Selalu setujui di dokumen ini",
+      "noteDocument": "Mulai sekarang {{name}} mengubah dokumen ini tanpa bertanya, dan hanya dokumen ini. Setiap perubahan tetap muncul di sini, dengan sebelum, sesudah, dan Urungkan. Untuk mematikannya: di panel dokumen, atau di Alat dan akses, di halaman {{name}}.",
+      "repeatDocument": "Bisa mengubah dokumen ini tanpa meminta persetujuan.",
+      "documentRule": "Mengubah dokumen Google",
+      "documentRuleNamed": "Mengubah dokumen “{{title}}”"
     },
     "email": {
       "from": "Dari",
@@ -10658,6 +10663,220 @@
         "pull_request_review_write": "Tinjau PR #{{number}} di {{repo}}",
         "actions_run_trigger": "Jalankan {{method}} di {{repo}}",
         "delete_repository": "Hapus repositori {{repo}}"
+      }
+    },
+    "deckAlways": {
+      "button": "Selalu setujui di presentasi ini",
+      "note": "Mulai sekarang {{name}} mengubah presentasi ini tanpa bertanya, dan hanya presentasi ini. Setiap perubahan tetap muncul di sini, dengan sebelum dan sesudahnya. Tetap bertanya: menghapus slide atau elemen, dan gambar dari internet. Untuk mematikannya: di panel presentasi, atau di Alat dan akses, di halaman {{name}}.",
+      "repeat": "Bisa mengubah presentasi ini tanpa meminta persetujuan.",
+      "rule": "Mengubah presentasi Google",
+      "ruleNamed": "Mengubah presentasi “{{title}}”",
+      "outcome": "Selalu disetujui di presentasi ini",
+      "on": "{{name}} mengubah presentasi ini tanpa bertanya",
+      "done": "{{name}} akan bertanya lagi sebelum mengubah presentasi ini.",
+      "fileRuleOn": "Selalu setujui di file ini",
+      "fileRuleOff": "Minta persetujuan lagi",
+      "fileRuleAccount": "Akun Google Spreadsheet",
+      "fileRuleHint": "Berlaku untuk semua agen yang boleh mengedit file ini, termasuk gambar dan penghapusan.",
+      "imageButton": "Selalu setujui gambar",
+      "imageNote": "{{name}} dapat mengimpor gambar web ke presentasi ini tanpa bertanya. Menghapus elemen tetap perlu persetujuan.",
+      "imageRule": "Sisipkan gambar web ke presentasi",
+      "imageOn": "{{name}} menambahkan gambar web ke presentasi ini tanpa bertanya"
+    },
+    "outcomeByRule": "Selalu disetujui di dokumen ini",
+    "googleDoc": {
+      "tabs": {
+        "label": "File terbuka",
+        "pending": "Ada permintaan yang menunggu",
+        "close": "Tutup {{title}}",
+        "see": "Lihat perubahan",
+        "backToChat": "Kembali ke percakapan",
+        "openBeside": "Terbuka di samping",
+        "openBesideDrop": "Jangan rujuk file ini dalam pesan ini",
+        "openBesideOpen": "Buka {{title}} di samping"
+      },
+      "passage": {
+        "title": "Ubah kutipan",
+        "paste": "Tempel kutipan yang disalin di sini",
+        "asking": "Jika browser meminta izin untuk melihat yang kamu salin, klik Izinkan. Atau tempel kutipannya di bawah.",
+        "find": "Cari kutipan",
+        "missing": "Kutipan itu tidak ditemukan di dokumen ini. Salin lagi atau tempel di bawah.",
+        "choose": "Pilih kutipan yang ingin diubah.",
+        "more": "Tampilkan hasil lainnya",
+        "agent": "Pilih agen",
+        "noEditor": "Tidak ada agen dalam percakapan ini yang dapat mengedit dokumen ini."
+      },
+      "see": "Lihat di dokumen",
+      "undo": "Urungkan",
+      "expand": "Perluas",
+      "shrink": "Kembali ke samping percakapan",
+      "label": "Dokumen: {{title}}",
+      "account": "Lewat {{account}}",
+      "live": "Langsung · dibaca pukul {{time}}",
+      "reading": "Membuka dokumen…",
+      "truncated": "Dokumennya panjang: panel menampilkan bagian awal. Sisanya ada di Google Docs.",
+      "empty": "Dokumen ini kosong.",
+      "state": {
+        "pending": "Menunggu persetujuanmu: bagian berwarna kuning yang akan berubah.",
+        "applied": "Sudah diedit: bagian berwarna hijau ditulis oleh agen.",
+        "changed_since": "Sudah diedit, lalu ada yang mengubah tulisan agen. Hijau menandai bagian yang masih sama.",
+        "undone": "Editan ini sudah diurungkan.",
+        "stale": "Ada yang mengubah bagian ini setelah diminta. Menyetujui tidak akan menulis apa pun: minta agen mengusulkannya lagi.",
+        "not_written": "Tidak ada yang ditulis: ada yang mengubah bagian ini saat permintaan menunggu.",
+        "open": "Dokumennya terbuka di samping. Apa pun yang ditulis orang atau agen muncul sendiri.",
+        "closed": "Editan ini tidak dilakukan."
+      },
+      "removed": "Teks yang dihapus",
+      "toExcerpt": "Lihat bagiannya",
+      "excerptChanged": "Tidak ada yang ditulis: seseorang mengubah bagian ini saat permintaan menunggu. Agen membacanya lagi dan mengusulkannya kembali.",
+      "documentMoving": "Tidak ada yang ditulis: dokumen terus berubah saat agen mencobanya. Agen dapat mengusulkannya lagi.",
+      "kind": {
+        "document": "Dokumen Google Docs",
+        "spreadsheets": "Lembar kerja Google Sheets",
+        "presentation": "Presentasi Google Slides"
+      },
+      "openIn": {
+        "document": "Buka di Google Docs",
+        "spreadsheets": "Buka di Google Sheets",
+        "presentation": "Buka di Google Slides"
+      },
+      "editor": {
+        "frame": "Editor Google: {{title}}",
+        "account": "Akun Google yang membuka file",
+        "accountN": "Akun Google {{n}}",
+        "reload": "Muat ulang editor",
+        "help": "Google memintamu masuk, atau tidak terbuka? Pilih akun lain di sini, atau masuk di Google lalu muat ulang.",
+        "signIn": "Masuk di Google",
+        "signInHint": "Terbuka di tab lain. Setelah masuk, muat ulang editor di sini.",
+        "pending": "Ada perubahan yang menunggu persetujuanmu.",
+        "applied": "Perubahan yang disetujui sudah ada di dokumen.",
+        "backToEditor": "Kembali ke editor Google",
+        "text": "Lihat teksnya saja",
+        "textHint": "Jika editor Google tidak terbuka: teks dokumen, seperti yang dibaca DougBot.",
+        "seeChanges": "Lihat perubahan",
+        "seeCard": "Lihat kartu"
+      },
+      "round": {
+        "title": "Perubahan pada “{{title}}”",
+        "lead": "Setujui semua atau tolak satu saja: setiap perubahan diterapkan sendiri-sendiri."
+      },
+      "changes": {
+        "title": "Perubahan",
+        "close": "Tutup perubahan",
+        "loading": "Mengumpulkan yang sudah dikerjakan…",
+        "empty": "Belum ada permintaan untuk dokumen ini di percakapan ini. Minta perubahan ke agen dan akan muncul di sini.",
+        "unread": "Dokumen sedang tidak bisa dibaca, jadi belum ada yang bisa ditarik. Coba lagi sebentar lagi.",
+        "noWords": "Permintaan tanpa pesan di percakapan ini",
+        "did": {
+          "replace": "Mengubah “{{was}}” menjadi “{{now}}”",
+          "insert": "Menambahkan “{{now}}”",
+          "delete": "Menghapus “{{was}}”",
+          "format": "Mengubah format “{{was}}”: {{style}}",
+          "restore": "Mengembalikan format “{{was}}”",
+          "picture": "Menyisipkan gambar “{{name}}”",
+          "pictureOut": "Mengeluarkan gambar “{{name}}”"
+        },
+        "asks": {
+          "replace": "Ubah “{{was}}” menjadi “{{now}}”",
+          "insert": "Tambahkan “{{now}}”",
+          "delete": "Hapus “{{was}}”",
+          "format": "Ubah format “{{was}}”: {{style}}",
+          "restore": "Kembalikan format “{{was}}”",
+          "picture": "Sisipkan gambar “{{name}}”",
+          "pictureOut": "Keluarkan gambar “{{name}}”"
+        },
+        "state": {
+          "waiting": "Menunggu persetujuan",
+          "done": "Selesai",
+          "redone": "Diulang",
+          "withdrawn": "Ditarik",
+          "changed": "Diubah setelahnya",
+          "not_applied": "Tidak diterapkan"
+        },
+        "why": {
+          "waiting": "Kartunya di percakapan menunggu keputusanmu.",
+          "withdrawn": "Bagian ini kembali seperti sebelum tindakan ini.",
+          "changed": "Seseorang mengubah bagian ini setelahnya. Menariknya akan menghapus tulisan orang itu, jadi dibiarkan apa adanya.",
+          "not_applied": "Tidak ada dari ini yang ditulis di dokumen."
+        },
+        "redo": "Ulangi",
+        "note": "Apa yang perlu diubah?",
+        "follow": "Lihat perubahan baru",
+        "sent": "Permintaan terkirim",
+        "withdraw": "Tarik kembali",
+        "withdrawAll": "Tarik kembali {{n}} sekaligus",
+        "together": "Tindakan ini bersinggungan dengan tindakan lain dari permintaan yang sama. Keduanya hanya bisa ditarik bersama:",
+        "withdrawn": "Tindakan ditarik. Sisa dokumen tetap seperti semula.",
+        "withdrawnAll": "{{n}} tindakan ditarik. Sisa dokumen tetap seperti semula.",
+        "notYours": "Hanya yang bisa menyetujui suntingan ini yang bisa menariknya."
+      },
+      "rule": {
+        "on": "{{name}} mengubah dokumen ini tanpa bertanya",
+        "off": "Tanya lagi",
+        "done": "{{name}} akan bertanya lagi sebelum mengubah dokumen ini."
+      },
+      "link": {
+        "hint": "Ikuti tulisanmu dan tulisan agen tanpa keluar dari percakapan.",
+        "open": "Buka di samping"
+      },
+      "slides": {
+        "see": "Lihat di presentasi",
+        "place": "Slide {{n}}",
+        "notes": "catatan pembicara",
+        "what": {
+          "slide_added": "slide baru",
+          "slide_removed": "slide dihapus",
+          "slide_moved": "slide dipindahkan",
+          "item_added": "elemen baru",
+          "item_removed": "elemen dihapus",
+          "look": "perubahan tampilan"
+        },
+        "empty": "Belum ada yang diminta untuk presentasi ini di percakapan ini. Minta perubahan kepada agen dan perubahan itu muncul di sini.",
+        "noWayBack": "Perubahan ini tidak bisa dikembalikan dari sini. Isi sebelumnya ada di histori versi Google Slide."
+      },
+      "confirm": {
+        "title": "Urungkan editan ini?",
+        "lead": "Hanya tulisan agen yang kembali seperti semula. Sisa dokumen tetap sama. Periksa yang berubah:",
+        "go": "Urungkan sekarang",
+        "cancel": "Kembali",
+        "loading": "Memeriksa yang berubah…",
+        "done": "Editan diurungkan."
+      }
+    },
+    "preview": {
+      "before": "Sebelum",
+      "after": "Sesudah",
+      "account": "Dengan {{account}}",
+      "open": "Buka dokumen",
+      "nothing": "(kosong)",
+      "kind": {
+        "replace": "Ganti",
+        "insert": "Sisipkan",
+        "delete": "Hapus",
+        "format": "Atur format",
+        "restore": "Kembalikan format",
+        "picture": "Sisipkan gambar",
+        "pictureOut": "Keluarkan gambar"
+      },
+      "format": {
+        "bold": "tebal",
+        "notBold": "tidak tebal",
+        "italic": "miring",
+        "notItalic": "tidak miring",
+        "bullets": "daftar berpoin",
+        "noBullets": "tanpa poin",
+        "HEADING_1": "Judul 1",
+        "HEADING_2": "Judul 2",
+        "HEADING_3": "Judul 3",
+        "NORMAL_TEXT": "Teks normal",
+        "START": "rata kiri",
+        "CENTER": "rata tengah",
+        "END": "rata kanan",
+        "JUSTIFIED": "rata kiri-kanan",
+        "spaceBefore": "jarak sebelum {{pt}} pt",
+        "spaceAfter": "jarak sesudah {{pt}} pt",
+        "spaceBeforeStyle": "jarak sebelum sesuai gaya dokumen",
+        "spaceAfterStyle": "jarak sesudah sesuai gaya dokumen"
       }
     }
   },
@@ -17504,6 +17723,10 @@
         "1": "Lihat suara, agen, dan percakapan mereka",
         "2": "Buat suara dan atur agen suara",
         "ask": "Menghapus agen selalu meminta persetujuan Anda"
+      },
+      "google_slides": {
+        "1": "Membaca presentasi dan melihat slidenya",
+        "2": "Membuat dan mengubah slide"
       }
     },
     "connectedList": "Terhubung",
@@ -17677,7 +17900,8 @@
       "x": "Postingan di akun X Anda: menulis, membaca sebutan, dan mencari.",
       "threads": "Postingan dan balasan di akun Threads Anda.",
       "tiktok": "Profil dan video TikTok Anda, serta video yang dikirim ke draf Anda.",
-      "elevenlabs": "Suara, ucapan, dan agen suara, dibayar dengan kredit ElevenLabs."
+      "elevenlabs": "Suara, ucapan, dan agen suara, dibayar dengan kredit ElevenLabs.",
+      "google_slides": "Presentasi Google Slides: membaca, membuat, dan mengubah slide."
     },
     "needsApp": "Server ini belum punya aplikasi {{name}}: pengelolanya mendaftarkan satu di {{name}} dan mengatur variabelnya (docs/social-apps-checklist.md)."
   },
@@ -18597,7 +18821,14 @@
       "get_post_status": "Lihat status unggahan",
       "upload_draft": "Kirim ke draf",
       "list_domains": "Lihat domain",
-      "redeploy": "Deploy ulang"
+      "redeploy": "Deploy ulang",
+      "docs_read": "Baca dokumen Google",
+      "docs_view": "Lihat halaman Google Docs",
+      "docs_edit": "Edit sebagian dokumen Google",
+      "docs_undo": "Urungkan editan dokumen Google",
+      "slides_read": "Baca presentasi Google",
+      "slides_edit": "Ubah presentasi Google",
+      "slides_undo": "Urungkan perubahan di presentasi Google"
     }
   },
   "toolReview": {
@@ -19400,7 +19631,15 @@
       "headerAndKey": "Kunci API sudah dikirim sebagai Authorization. Kosongkan kuncinya, atau hapus header ini.",
       "headersTooMany": "Satu server menerima paling banyak {{max}} header. Hapus satu untuk menambah yang lain.",
       "headersWithSignIn": "Server ini meminta proses masuk, dan proses masuk belum bisa membawa header. Hapus header untuk masuk, atau hubungkan dengan kunci API.",
-      "headersUnreadable": "Header yang tersimpan tidak bisa dibaca. Ketik lagi, atau hapus."
+      "headersUnreadable": "Header yang tersimpan tidak bisa dibaca. Ketik lagi, atau hapus.",
+      "excerptChanged": "Ada yang mengubah bagian dokumen ini setelah editan. Tidak ada yang ditulis.",
+      "documentMoving": "Dokumennya sedang terus berubah. Tidak ada yang ditulis: coba lagi sebentar lagi.",
+      "goesTogether": "Tindakan ini bersinggungan dengan tindakan lain dari permintaan yang sama: hanya bisa ditarik bersama. Tidak ada yang diubah.",
+      "googleDocNoAccount": "Hubungkan akun Google Docs untuk membuka dokumen di sini.",
+      "googleDocNone": "Permintaan ini tidak punya dokumen untuk dibuka di sini.",
+      "googleDocNoUndo": "Editan ini tidak bisa diurungkan dari sini.",
+      "googleDocNotYours": "Hanya orang yang bisa menyetujui editan ini yang bisa mengurungkannya.",
+      "googleDocUndone": "Editan ini sudah pernah diurungkan."
     },
     "wiki": {
       "githubNoNotes": "Tidak ada catatan Markdown di tautan ini.",
@@ -27726,7 +27965,9 @@
       },
       "interrupted": "Terputus karena server dimulai ulang. Minta lagi untuk melanjutkan.",
       "step_limit": "Langkahku habis sebelum selesai.",
-      "stuck": "Aku macet dan berhenti sebelum selesai."
+      "stuck": "Aku macet dan berhenti sebelum selesai.",
+      "approval_by_rule": "Selalu disetujui di dokumen ini: {{title}}",
+      "approval_by_deck_rule": "Selalu disetujui di presentasi ini: {{title}}"
     }
   },
   "contextMenu": {

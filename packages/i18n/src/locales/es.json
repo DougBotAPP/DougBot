@@ -11230,7 +11230,12 @@
       "thisRoutine": "Esta rutina",
       "noteRoutine": "{{routine}} hace {{actions}} por su cuenta a partir de ahora, con cualquier valor. Fuera de esta rutina sigue preguntando. Para deshacerlo: la configuración de la rutina.",
       "doneRoutine": "Aprobado. {{routine}} no volverá a pedir esto.",
-      "undoRoutine": "Para deshacerlo, ve a la configuración de la rutina."
+      "undoRoutine": "Para deshacerlo, ve a la configuración de la rutina.",
+      "document": "Aprobar siempre en este documento",
+      "noteDocument": "{{name}} cambia este documento sin pedir de ahora en adelante, y solo este. Cada cambio sigue apareciendo aquí, con el antes, el después y Deshacer. Para desactivarlo: en el panel del documento, o en Herramientas y acceso, en la página de {{name}}.",
+      "repeatDocument": "Puede cambiar este documento sin pedir aprobación.",
+      "documentRule": "Cambiar un documento de Google",
+      "documentRuleNamed": "Cambiar el documento “{{title}}”"
     },
     "email": {
       "from": "De",
@@ -11389,6 +11394,220 @@
         "pull_request_review_write": "Revisar el PR #{{number}} en {{repo}}",
         "actions_run_trigger": "Ejecutar {{method}} en {{repo}}",
         "delete_repository": "Eliminar el repositorio {{repo}}"
+      }
+    },
+    "deckAlways": {
+      "button": "Aprobar siempre en esta presentación",
+      "note": "{{name}} cambia esta presentación sin pedir de ahora en adelante, y solo esta. Cada cambio sigue apareciendo aquí, con el antes y el después. Sigue pidiendo: quitar una diapositiva o un elemento, e imágenes de internet. Para desactivarlo: en el panel de la presentación, o en Herramientas y acceso, en la página de {{name}}.",
+      "repeat": "Puede cambiar esta presentación sin pedir aprobación.",
+      "rule": "Cambiar una presentación de Google",
+      "ruleNamed": "Cambiar la presentación “{{title}}”",
+      "outcome": "Aprobado siempre en esta presentación",
+      "on": "{{name}} cambia esta presentación sin pedir",
+      "done": "{{name}} vuelve a pedir antes de cambiar esta presentación.",
+      "fileRuleOn": "Aprobar siempre en este archivo",
+      "fileRuleOff": "Volver a pedir aprobación",
+      "fileRuleAccount": "Cuenta de Hojas de cálculo de Google",
+      "fileRuleHint": "Se aplica a todos los agentes con permiso de edición, incluso para imágenes y eliminaciones.",
+      "imageButton": "Aprobar siempre las imágenes",
+      "imageNote": "{{name}} puede importar imágenes de la web a esta presentación sin preguntar. Eliminar elementos aún requiere aprobación.",
+      "imageRule": "Insertar imágenes de la web en la presentación",
+      "imageOn": "{{name}} añade imágenes de la web a esta presentación sin preguntar"
+    },
+    "outcomeByRule": "Aprobado siempre en este documento",
+    "googleDoc": {
+      "tabs": {
+        "label": "Archivos abiertos",
+        "pending": "Hay una solicitud pendiente",
+        "close": "Cerrar {{title}}",
+        "see": "Ver los cambios",
+        "backToChat": "Volver a la conversación",
+        "openBeside": "Abierto al lado",
+        "openBesideDrop": "No hacer referencia a este archivo en el mensaje",
+        "openBesideOpen": "Abrir {{title}} al lado"
+      },
+      "passage": {
+        "title": "Editar fragmento",
+        "paste": "Pega aquí el fragmento copiado",
+        "asking": "Si el navegador pide ver lo que copiaste, haz clic en Permitir. O pega el fragmento abajo.",
+        "find": "Buscar fragmento",
+        "missing": "No encontré ese fragmento en el documento. Cópialo de nuevo o pégalo abajo.",
+        "choose": "Elige el fragmento que quieres editar.",
+        "more": "Ver más coincidencias",
+        "agent": "Elegir agente",
+        "noEditor": "Ningún agente de esta conversación puede editar este documento."
+      },
+      "see": "Ver en el documento",
+      "undo": "Deshacer",
+      "expand": "Ampliar",
+      "shrink": "Volver al lado de la conversación",
+      "label": "Documento: {{title}}",
+      "account": "Con la cuenta {{account}}",
+      "live": "En vivo · leído a las {{time}}",
+      "reading": "Abriendo el documento…",
+      "truncated": "El documento es largo: el panel muestra el principio. El resto está en Google Docs.",
+      "empty": "El documento está vacío.",
+      "state": {
+        "pending": "Espera tu aprobación: el fragmento en amarillo es lo que va a cambiar.",
+        "applied": "Editado: el fragmento en verde es lo que escribió el agente.",
+        "changed_since": "Se editó y después alguien cambió lo que escribió el agente. En verde está la parte que sigue igual.",
+        "undone": "Esta edición se deshizo.",
+        "stale": "Alguien cambió este fragmento después de la solicitud. Aprobar no escribe nada: pide al agente que lo proponga de nuevo.",
+        "not_written": "No se escribió nada: alguien cambió este fragmento mientras la solicitud esperaba.",
+        "open": "El documento está abierto aquí al lado. Lo que escriba cualquier persona o agente aparece solo.",
+        "closed": "Esta edición no se hizo."
+      },
+      "removed": "Texto eliminado",
+      "toExcerpt": "Ver el fragmento",
+      "excerptChanged": "No se escribió nada: alguien cambió este fragmento mientras la solicitud esperaba. El agente lo lee de nuevo y vuelve a proponerlo.",
+      "documentMoving": "No se escribió nada: el documento no dejó de cambiar mientras el agente lo intentaba. Puede proponerlo de nuevo.",
+      "kind": {
+        "document": "Documento de Google Docs",
+        "spreadsheets": "Hoja de cálculo de Google Sheets",
+        "presentation": "Presentación de Google Slides"
+      },
+      "openIn": {
+        "document": "Abrir en Google Docs",
+        "spreadsheets": "Abrir en Google Sheets",
+        "presentation": "Abrir en Google Slides"
+      },
+      "editor": {
+        "frame": "Editor de Google: {{title}}",
+        "account": "Cuenta de Google que abre el archivo",
+        "accountN": "Cuenta de Google {{n}}",
+        "reload": "Cargar el editor de nuevo",
+        "help": "¿Google te pidió iniciar sesión o no abrió? Elige otra cuenta aquí, o inicia sesión en Google y después cárgalo de nuevo.",
+        "signIn": "Iniciar sesión en Google",
+        "signInHint": "Se abre en otra pestaña. Cuando hayas iniciado sesión, carga el editor de nuevo aquí.",
+        "pending": "Hay un cambio que espera tu aprobación.",
+        "applied": "El cambio aprobado ya está en el documento.",
+        "backToEditor": "Volver al editor de Google",
+        "text": "Ver solo el texto",
+        "textHint": "Si el editor de Google no se abre: el texto del documento, tal como lo lee DougBot.",
+        "seeChanges": "Ver los cambios",
+        "seeCard": "Ver la tarjeta"
+      },
+      "round": {
+        "title": "Cambios en “{{title}}”",
+        "lead": "Aprueba todo o rechaza solo uno: cada cambio se aplica por separado."
+      },
+      "changes": {
+        "title": "Cambios",
+        "close": "Cerrar los cambios",
+        "loading": "Reuniendo lo que se hizo…",
+        "empty": "Todavía no se pidió nada sobre este documento en esta conversación. Pídele un cambio al agente y aparecerá aquí.",
+        "unread": "Ahora no se puede leer el documento, así que no se puede retirar nada. Inténtalo de nuevo en un momento.",
+        "noWords": "Pedido sin mensaje en esta conversación",
+        "did": {
+          "replace": "Cambió “{{was}}” por “{{now}}”",
+          "insert": "Agregó “{{now}}”",
+          "delete": "Quitó “{{was}}”",
+          "format": "Cambió el formato de “{{was}}”: {{style}}",
+          "restore": "Devolvió el formato de “{{was}}”",
+          "picture": "Puso la imagen “{{name}}”",
+          "pictureOut": "Quitó la imagen “{{name}}”"
+        },
+        "asks": {
+          "replace": "Cambiar “{{was}}” por “{{now}}”",
+          "insert": "Agregar “{{now}}”",
+          "delete": "Quitar “{{was}}”",
+          "format": "Cambiar el formato de “{{was}}”: {{style}}",
+          "restore": "Devolver el formato de “{{was}}”",
+          "picture": "Poner la imagen “{{name}}”",
+          "pictureOut": "Quitar la imagen “{{name}}”"
+        },
+        "state": {
+          "waiting": "Esperando aprobación",
+          "done": "Hecha",
+          "redone": "Rehecha",
+          "withdrawn": "Retirada",
+          "changed": "Modificada después",
+          "not_applied": "No aplicada"
+        },
+        "why": {
+          "waiting": "Su tarjeta en la conversación espera tu decisión.",
+          "withdrawn": "El fragmento volvió a ser como antes de esta acción.",
+          "changed": "Alguien cambió este fragmento después. Retirarla borraría lo que escribió, así que queda como está.",
+          "not_applied": "Nada de esto se escribió en el documento."
+        },
+        "redo": "Rehacer",
+        "note": "¿Qué hay que cambiar?",
+        "follow": "Ver el nuevo cambio",
+        "sent": "Solicitud enviada",
+        "withdraw": "Retirar",
+        "withdrawAll": "Retirar las {{n}} juntas",
+        "together": "Esta acción toca otra del mismo pedido. Solo se retiran juntas:",
+        "withdrawn": "Acción retirada. El resto del documento quedó como estaba.",
+        "withdrawnAll": "{{n}} acciones retiradas. El resto del documento quedó como estaba.",
+        "notYours": "Solo quien podía aprobar esta edición puede retirarla."
+      },
+      "rule": {
+        "on": "{{name}} cambia este documento sin pedir",
+        "off": "Volver a pedir",
+        "done": "{{name}} vuelve a pedir antes de cambiar este documento."
+      },
+      "link": {
+        "hint": "Sigue lo que escriben tú y el agente, sin salir de la conversación.",
+        "open": "Abrir al lado"
+      },
+      "slides": {
+        "see": "Ver en la presentación",
+        "place": "Diapositiva {{n}}",
+        "notes": "notas del orador",
+        "what": {
+          "slide_added": "diapositiva nueva",
+          "slide_removed": "diapositiva quitada",
+          "slide_moved": "diapositiva movida",
+          "item_added": "elemento nuevo",
+          "item_removed": "elemento quitado",
+          "look": "cambio de aspecto"
+        },
+        "empty": "Todavía no se pidió nada sobre esta presentación en esta conversación. Pídele un cambio al agente y aparecerá aquí.",
+        "noWayBack": "Este cambio no se puede deshacer desde aquí. Lo que había antes está en el historial de versiones de Presentaciones de Google."
+      },
+      "confirm": {
+        "title": "¿Deshacer esta edición?",
+        "lead": "Solo lo que escribió el agente vuelve a como estaba. El resto del documento no cambia. Revisa qué cambia:",
+        "go": "Deshacer ahora",
+        "cancel": "Volver",
+        "loading": "Revisando qué cambia…",
+        "done": "Edición deshecha."
+      }
+    },
+    "preview": {
+      "before": "Antes",
+      "after": "Después",
+      "account": "Con {{account}}",
+      "open": "Abrir el documento",
+      "nothing": "(nada)",
+      "kind": {
+        "replace": "Reemplazar",
+        "insert": "Insertar",
+        "delete": "Eliminar",
+        "format": "Dar formato",
+        "restore": "Restaurar el formato",
+        "picture": "Insertar imagen",
+        "pictureOut": "Quitar imagen"
+      },
+      "format": {
+        "bold": "negrita",
+        "notBold": "sin negrita",
+        "italic": "cursiva",
+        "notItalic": "sin cursiva",
+        "bullets": "lista con viñetas",
+        "noBullets": "sin viñetas",
+        "HEADING_1": "Título 1",
+        "HEADING_2": "Título 2",
+        "HEADING_3": "Título 3",
+        "NORMAL_TEXT": "Texto normal",
+        "START": "alineado a la izquierda",
+        "CENTER": "centrado",
+        "END": "alineado a la derecha",
+        "JUSTIFIED": "justificado",
+        "spaceBefore": "{{pt}} pt de espacio antes",
+        "spaceAfter": "{{pt}} pt de espacio después",
+        "spaceBeforeStyle": "espacio antes como en el estilo del documento",
+        "spaceAfterStyle": "espacio después como en el estilo del documento"
       }
     }
   },
@@ -18552,6 +18771,10 @@
         "1": "Ver voces, agentes y sus conversaciones",
         "2": "Generar voz y configurar agentes de voz",
         "ask": "Eliminar un agente siempre pide tu aprobación"
+      },
+      "google_slides": {
+        "1": "Leer presentaciones y ver sus diapositivas",
+        "2": "Crear y cambiar diapositivas"
       }
     },
     "connectedList": "Conectados",
@@ -18735,7 +18958,8 @@
       "x": "Publicaciones en tu cuenta de X: escribir, leer menciones y buscar.",
       "threads": "Publicaciones y respuestas en tu cuenta de Threads.",
       "tiktok": "Tu perfil y videos de TikTok, y videos enviados a tus borradores.",
-      "elevenlabs": "Voces, habla y agentes de voz, pagados con créditos de ElevenLabs."
+      "elevenlabs": "Voces, habla y agentes de voz, pagados con créditos de ElevenLabs.",
+      "google_slides": "Presentaciones de Google Slides: leer, crear y cambiar diapositivas."
     },
     "needsApp": "Este servidor aún no tiene una app de {{name}}: quien lo administra registra una en {{name}} y define sus variables (docs/social-apps-checklist.md)."
   },
@@ -19655,7 +19879,14 @@
       "get_post_status": "Ver estado de la subida",
       "upload_draft": "Enviar a borradores",
       "list_domains": "Ver los dominios",
-      "redeploy": "Repetir el despliegue"
+      "redeploy": "Repetir el despliegue",
+      "docs_read": "Leer documento de Google",
+      "docs_view": "Ver las páginas de Google Docs",
+      "docs_edit": "Editar parte de un documento de Google",
+      "docs_undo": "Deshacer edición en documento de Google",
+      "slides_read": "Leer una presentación de Google",
+      "slides_edit": "Editar una presentación de Google",
+      "slides_undo": "Deshacer un cambio en una presentación de Google"
     }
   },
   "toolReview": {
@@ -20518,7 +20749,15 @@
       "headerAndKey": "La clave de API ya se envía como Authorization. Borra la clave o quita este encabezado.",
       "headersTooMany": "Un servidor admite como máximo {{max}} encabezados. Quita uno para agregar otro.",
       "headersWithSignIn": "Este servidor pide iniciar sesión, y un inicio de sesión todavía no puede llevar encabezados. Quita los encabezados para iniciar sesión, o conéctalo con una clave de API.",
-      "headersUnreadable": "No se pudieron leer los encabezados guardados. Escríbelos de nuevo o quítalos."
+      "headersUnreadable": "No se pudieron leer los encabezados guardados. Escríbelos de nuevo o quítalos.",
+      "excerptChanged": "Alguien cambió este fragmento del documento después de la edición. No se escribió nada.",
+      "documentMoving": "El documento no deja de cambiar en este momento. No se escribió nada: prueba de nuevo en un momento.",
+      "goesTogether": "Esta acción toca otra del mismo pedido: solo se retiran juntas. No se cambió nada.",
+      "googleDocNoAccount": "Conecta una cuenta de Google Docs para abrir documentos aquí.",
+      "googleDocNone": "Esta solicitud no tiene ningún documento para abrir aquí.",
+      "googleDocNoUndo": "Esta edición no se puede deshacer desde aquí.",
+      "googleDocNotYours": "Solo quien podía aprobar esta edición puede deshacerla.",
+      "googleDocUndone": "Esta edición ya se había deshecho."
     },
     "wiki": {
       "githubNoNotes": "No hay notas en Markdown en este enlace.",
@@ -29087,7 +29326,9 @@
       },
       "interrupted": "Interrumpido por un reinicio del servidor. Vuelve a pedirlo para continuar.",
       "step_limit": "Me quedé sin pasos antes de terminar.",
-      "stuck": "Me trabé y me detuve antes de terminar."
+      "stuck": "Me trabé y me detuve antes de terminar.",
+      "approval_by_rule": "Aprobado siempre en este documento: {{title}}",
+      "approval_by_deck_rule": "Aprobado siempre en esta presentación: {{title}}"
     }
   },
   "contextMenu": {

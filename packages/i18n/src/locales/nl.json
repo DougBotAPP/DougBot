@@ -10899,7 +10899,12 @@
       "thisRoutine": "Deze routine",
       "noteRoutine": "{{routine}} doet {{actions}} vanaf nu zelf, met elke waarde. Buiten deze routine blijft het vragen. Ongedaan maken: de instellingen van de routine.",
       "doneRoutine": "Goedgekeurd. {{routine}} vraagt dit niet meer.",
-      "undoRoutine": "Ongedaan maken kan bij de instellingen van de routine."
+      "undoRoutine": "Ongedaan maken kan bij de instellingen van de routine.",
+      "document": "Altijd goedkeuren in dit document",
+      "noteDocument": "{{name}} wijzigt dit document vanaf nu zonder te vragen, en alleen dit document. Elke wijziging verschijnt nog steeds hier, met ervoor, erna en Ongedaan maken. Uitzetten: in het paneel van het document, of in Tools en toegang, op de pagina van {{name}}.",
+      "repeatDocument": "Kan dit document wijzigen zonder om goedkeuring te vragen.",
+      "documentRule": "Een Google-document wijzigen",
+      "documentRuleNamed": "Het document ‘{{title}}’ wijzigen"
     },
     "email": {
       "from": "Van",
@@ -11057,6 +11062,220 @@
         "pull_request_review_write": "PR #{{number}} in {{repo}} beoordelen",
         "actions_run_trigger": "{{method}} in {{repo}} uitvoeren",
         "delete_repository": "Repository {{repo}} verwijderen"
+      }
+    },
+    "deckAlways": {
+      "button": "Altijd goedkeuren in deze presentatie",
+      "note": "{{name}} wijzigt deze presentatie vanaf nu zonder te vragen, en alleen deze. Elke wijziging verschijnt nog steeds hier, met ervoor en erna. Vraagt nog wel: een dia of element weghalen, en afbeeldingen van internet. Uitzetten: in het paneel van de presentatie, of in Tools en toegang, op de pagina van {{name}}.",
+      "repeat": "Kan deze presentatie wijzigen zonder om goedkeuring te vragen.",
+      "rule": "Een Google-presentatie wijzigen",
+      "ruleNamed": "De presentatie ‘{{title}}’ wijzigen",
+      "outcome": "Altijd goedgekeurd in deze presentatie",
+      "on": "{{name}} wijzigt deze presentatie zonder te vragen",
+      "done": "{{name}} vraagt het weer voordat deze presentatie wordt gewijzigd.",
+      "fileRuleOn": "In dit bestand altijd goedkeuren",
+      "fileRuleOff": "Weer om goedkeuring vragen",
+      "fileRuleAccount": "Account voor Google Spreadsheets",
+      "fileRuleHint": "Geldt voor alle agenten met bewerkrechten, ook voor afbeeldingen en verwijderingen.",
+      "imageButton": "Afbeeldingen altijd goedkeuren",
+      "imageNote": "{{name}} mag webafbeeldingen zonder te vragen in deze presentatie zetten. Verwijderen vereist nog steeds goedkeuring.",
+      "imageRule": "Webafbeeldingen invoegen in de presentatie",
+      "imageOn": "{{name}} voegt zonder te vragen webafbeeldingen toe aan deze presentatie"
+    },
+    "outcomeByRule": "Altijd goedgekeurd in dit document",
+    "googleDoc": {
+      "tabs": {
+        "label": "Open bestanden",
+        "pending": "Er wacht een verzoek op je",
+        "close": "{{title}} sluiten",
+        "see": "Wijzigingen bekijken",
+        "backToChat": "Terug naar het gesprek",
+        "openBeside": "Hiernaast geopend",
+        "openBesideDrop": "In dit bericht niet naar dit bestand verwijzen",
+        "openBesideOpen": "{{title}} hiernaast openen"
+      },
+      "passage": {
+        "title": "Passage wijzigen",
+        "paste": "Plak de gekopieerde passage hier",
+        "asking": "Vraagt de browser of hij mag zien wat je hebt gekopieerd? Klik op Toestaan. Of plak de passage hieronder.",
+        "find": "Passage zoeken",
+        "missing": "Deze passage is niet gevonden in het document. Kopieer opnieuw of plak de tekst hieronder.",
+        "choose": "Kies de passage die je wilt wijzigen.",
+        "more": "Meer resultaten tonen",
+        "agent": "Agent kiezen",
+        "noEditor": "Geen enkele agent in dit gesprek kan dit document bewerken."
+      },
+      "see": "Bekijken in het document",
+      "undo": "Ongedaan maken",
+      "expand": "Uitvouwen",
+      "shrink": "Terug naast het gesprek",
+      "label": "Document: {{title}}",
+      "account": "Via {{account}}",
+      "live": "Live · gelezen om {{time}}",
+      "reading": "Document wordt geopend…",
+      "truncated": "Het document is lang: het paneel toont het begin. De rest staat in Google Docs.",
+      "empty": "Het document is leeg.",
+      "state": {
+        "pending": "Wacht op je goedkeuring: het gele fragment gaat veranderen.",
+        "applied": "Bewerkt: het groene fragment heeft de agent geschreven.",
+        "changed_since": "Bewerkt, daarna heeft iemand de tekst van de agent gewijzigd. Groen is het deel dat nog hetzelfde is.",
+        "undone": "Deze bewerking is ongedaan gemaakt.",
+        "stale": "Iemand heeft dit fragment gewijzigd na de aanvraag. Goedkeuren schrijft niets: vraag de agent om het opnieuw voor te stellen.",
+        "not_written": "Er is niets geschreven: iemand heeft dit fragment gewijzigd terwijl de aanvraag wachtte.",
+        "open": "Het document staat hiernaast open. Wat een persoon of agent erin schrijft, verschijnt vanzelf.",
+        "closed": "Deze bewerking is niet gedaan."
+      },
+      "removed": "Verwijderde tekst",
+      "toExcerpt": "Naar het fragment",
+      "excerptChanged": "Er is niets geschreven: iemand heeft dit fragment gewijzigd terwijl het verzoek wachtte. De agent leest het opnieuw en stelt het nog een keer voor.",
+      "documentMoving": "Er is niets geschreven: het document bleef veranderen terwijl de agent het probeerde. Die kan het opnieuw voorstellen.",
+      "kind": {
+        "document": "Google Docs-document",
+        "spreadsheets": "Google Sheets-spreadsheet",
+        "presentation": "Google Slides-presentatie"
+      },
+      "openIn": {
+        "document": "Openen in Google Docs",
+        "spreadsheets": "Openen in Google Sheets",
+        "presentation": "Openen in Google Slides"
+      },
+      "editor": {
+        "frame": "Google-editor: {{title}}",
+        "account": "Google-account dat het bestand opent",
+        "accountN": "Google-account {{n}}",
+        "reload": "Editor opnieuw laden",
+        "help": "Vroeg Google je om in te loggen, of ging het niet open? Kies hier een ander account, of log in bij Google en laad het daarna opnieuw.",
+        "signIn": "Inloggen bij Google",
+        "signInHint": "Opent in een ander tabblad. Laad de editor hier opnieuw nadat je bent ingelogd.",
+        "pending": "Een wijziging wacht op je goedkeuring.",
+        "applied": "De goedgekeurde wijziging staat in het document.",
+        "backToEditor": "Terug naar de Google-editor",
+        "text": "Alleen de tekst bekijken",
+        "textHint": "Als de Google-editor niet opent: de tekst van het document, zoals DougBot die leest.",
+        "seeChanges": "Wijzigingen bekijken",
+        "seeCard": "Kaart bekijken"
+      },
+      "round": {
+        "title": "Wijzigingen in “{{title}}”",
+        "lead": "Keur alles goed of weiger er maar één: elke wijziging wordt apart doorgevoerd."
+      },
+      "changes": {
+        "title": "Wijzigingen",
+        "close": "Wijzigingen sluiten",
+        "loading": "Verzamelen wat er is gedaan…",
+        "empty": "In dit gesprek is nog niets gevraagd over dit document. Vraag de agent om een wijziging en die verschijnt hier.",
+        "unread": "Het document is nu niet te lezen, dus er kan niets worden teruggedraaid. Probeer het zo nog eens.",
+        "noWords": "Verzoek zonder bericht in dit gesprek",
+        "did": {
+          "replace": "“{{was}}” gewijzigd in “{{now}}”",
+          "insert": "“{{now}}” toegevoegd",
+          "delete": "“{{was}}” verwijderd",
+          "format": "Opmaak van “{{was}}” gewijzigd: {{style}}",
+          "restore": "Opmaak van “{{was}}” hersteld",
+          "picture": "Heeft de afbeelding “{{name}}” ingevoegd",
+          "pictureOut": "Heeft de afbeelding “{{name}}” weggehaald"
+        },
+        "asks": {
+          "replace": "“{{was}}” wijzigen in “{{now}}”",
+          "insert": "“{{now}}” toevoegen",
+          "delete": "“{{was}}” verwijderen",
+          "format": "Opmaak van “{{was}}” wijzigen: {{style}}",
+          "restore": "Opmaak van “{{was}}” herstellen",
+          "picture": "De afbeelding “{{name}}” invoegen",
+          "pictureOut": "De afbeelding “{{name}}” weghalen"
+        },
+        "state": {
+          "waiting": "Wacht op goedkeuring",
+          "done": "Gedaan",
+          "redone": "Opnieuw gedaan",
+          "withdrawn": "Teruggedraaid",
+          "changed": "Daarna gewijzigd",
+          "not_applied": "Niet toegepast"
+        },
+        "why": {
+          "waiting": "De kaart in het gesprek wacht op je beslissing.",
+          "withdrawn": "Het fragment is weer zoals het was vóór deze actie.",
+          "changed": "Iemand heeft dit fragment daarna gewijzigd. Terugdraaien zou die tekst wissen, dus het blijft zoals het is.",
+          "not_applied": "Niets hiervan is in het document geschreven."
+        },
+        "redo": "Opnieuw doen",
+        "note": "Wat moet er veranderen?",
+        "follow": "Nieuwe wijziging bekijken",
+        "sent": "Verzoek verzonden",
+        "withdraw": "Terugdraaien",
+        "withdrawAll": "Alle {{n}} terugdraaien",
+        "together": "Deze actie raakt een andere van hetzelfde verzoek. Ze gaan alleen samen terug:",
+        "withdrawn": "Actie teruggedraaid. De rest van het document is gebleven zoals het was.",
+        "withdrawnAll": "{{n}} acties teruggedraaid. De rest van het document is gebleven zoals het was.",
+        "notYours": "Alleen wie deze bewerking kon goedkeuren, kan haar terugdraaien."
+      },
+      "rule": {
+        "on": "{{name}} wijzigt dit document zonder te vragen",
+        "off": "Weer vragen",
+        "done": "{{name}} vraagt het weer voordat dit document wordt gewijzigd."
+      },
+      "link": {
+        "hint": "Volg wat jij en de agent schrijven, zonder het gesprek te verlaten.",
+        "open": "Ernaast openen"
+      },
+      "slides": {
+        "see": "Bekijken in de presentatie",
+        "place": "Dia {{n}}",
+        "notes": "sprekersnotities",
+        "what": {
+          "slide_added": "nieuwe dia",
+          "slide_removed": "dia verwijderd",
+          "slide_moved": "dia verplaatst",
+          "item_added": "nieuw element",
+          "item_removed": "element verwijderd",
+          "look": "uiterlijk gewijzigd"
+        },
+        "empty": "In dit gesprek is nog niets gevraagd over deze presentatie. Vraag de agent om een wijziging en die verschijnt hier.",
+        "noWayBack": "Dit kan hier niet worden teruggedraaid. Wat er eerst stond, vind je in de versiegeschiedenis van Google Presentaties."
+      },
+      "confirm": {
+        "title": "Deze bewerking ongedaan maken?",
+        "lead": "Alleen wat de agent schreef, gaat terug naar hoe het was. De rest van het document blijft. Kijk wat er verandert:",
+        "go": "Nu ongedaan maken",
+        "cancel": "Terug",
+        "loading": "Wijzigingen worden bekeken…",
+        "done": "Bewerking ongedaan gemaakt."
+      }
+    },
+    "preview": {
+      "before": "Voor",
+      "after": "Na",
+      "account": "Met {{account}}",
+      "open": "Het document openen",
+      "nothing": "(niets)",
+      "kind": {
+        "replace": "Vervangen",
+        "insert": "Invoegen",
+        "delete": "Verwijderen",
+        "format": "Opmaken",
+        "restore": "Opmaak terugzetten",
+        "picture": "Afbeelding invoegen",
+        "pictureOut": "Afbeelding weghalen"
+      },
+      "format": {
+        "bold": "vet",
+        "notBold": "niet vet",
+        "italic": "cursief",
+        "notItalic": "niet cursief",
+        "bullets": "lijst met opsommingstekens",
+        "noBullets": "geen opsommingstekens",
+        "HEADING_1": "Kop 1",
+        "HEADING_2": "Kop 2",
+        "HEADING_3": "Kop 3",
+        "NORMAL_TEXT": "Normale tekst",
+        "START": "links uitgelijnd",
+        "CENTER": "gecentreerd",
+        "END": "rechts uitgelijnd",
+        "JUSTIFIED": "uitgevuld",
+        "spaceBefore": "{{pt}} pt ruimte ervoor",
+        "spaceAfter": "{{pt}} pt ruimte erna",
+        "spaceBeforeStyle": "ruimte ervoor zoals in de stijl van het document",
+        "spaceAfterStyle": "ruimte erna zoals in de stijl van het document"
       }
     }
   },
@@ -18107,6 +18326,10 @@
         "1": "Stemmen, agents en hun gesprekken bekijken",
         "2": "Spraak maken en spraakagents instellen",
         "ask": "Een agent verwijderen vraagt altijd om je goedkeuring"
+      },
+      "google_slides": {
+        "1": "Presentaties lezen en de dia's bekijken",
+        "2": "Dia's maken en wijzigen"
       }
     },
     "connectedList": "Gekoppeld",
@@ -18285,7 +18508,8 @@
       "x": "Posts op je X-account: schrijven, vermeldingen lezen en zoeken.",
       "threads": "Posts en reacties op je Threads-account.",
       "tiktok": "Je TikTok-profiel en video's, en video's naar je concepten.",
-      "elevenlabs": "Stemmen, spraak en spraakagents, betaald met ElevenLabs-credits."
+      "elevenlabs": "Stemmen, spraak en spraakagents, betaald met ElevenLabs-credits.",
+      "google_slides": "Google Slides-presentaties: dia's lezen, maken en wijzigen."
     },
     "needsApp": "Deze server heeft nog geen {{name}}-app: wie hem beheert registreert er een bij {{name}} en zet de variabelen (docs/social-apps-checklist.md)."
   },
@@ -19205,7 +19429,14 @@
       "get_post_status": "Uploadstatus bekijken",
       "upload_draft": "Naar concepten sturen",
       "list_domains": "Domeinen bekijken",
-      "redeploy": "Opnieuw deployen"
+      "redeploy": "Opnieuw deployen",
+      "docs_read": "Google-document lezen",
+      "docs_view": "Pagina's van een Google-document bekijken",
+      "docs_edit": "Deel van een Google-document bewerken",
+      "docs_undo": "Bewerking in Google-document ongedaan maken",
+      "slides_read": "Google-presentatie lezen",
+      "slides_edit": "Google-presentatie bewerken",
+      "slides_undo": "Wijziging in Google-presentatie ongedaan maken"
     }
   },
   "toolReview": {
@@ -20039,7 +20270,15 @@
       "headerAndKey": "De API-sleutel wordt al als Authorization meegestuurd. Wis de sleutel, of verwijder deze header.",
       "headersTooMany": "Een server neemt hooguit {{max}} headers. Verwijder er één om een andere toe te voegen.",
       "headersWithSignIn": "Deze server vraagt om in te loggen, en een login kan nog geen headers meesturen. Verwijder de headers om in te loggen, of koppel met een API-sleutel.",
-      "headersUnreadable": "De opgeslagen headers konden niet worden gelezen. Vul ze opnieuw in of verwijder ze."
+      "headersUnreadable": "De opgeslagen headers konden niet worden gelezen. Vul ze opnieuw in of verwijder ze.",
+      "excerptChanged": "Iemand heeft dit fragment van het document na de bewerking gewijzigd. Er is niets geschreven.",
+      "documentMoving": "Het document blijft nu veranderen. Er is niets geschreven: probeer het zo opnieuw.",
+      "goesTogether": "Deze actie raakt een andere van hetzelfde verzoek: ze gaan alleen samen terug. Er is niets gewijzigd.",
+      "googleDocNoAccount": "Koppel een Google Docs-account om hier documenten te openen.",
+      "googleDocNone": "Deze aanvraag heeft geen document om hier te openen.",
+      "googleDocNoUndo": "Deze bewerking kan hier niet ongedaan worden gemaakt.",
+      "googleDocNotYours": "Alleen wie deze bewerking mocht goedkeuren, kan haar ongedaan maken.",
+      "googleDocUndone": "Deze bewerking was al ongedaan gemaakt."
     },
     "wiki": {
       "githubNoNotes": "Geen Markdown-notities in deze link.",
@@ -28554,7 +28793,9 @@
       },
       "interrupted": "Onderbroken door een herstart van de server. Vraag het opnieuw om verder te gaan.",
       "step_limit": "Mijn stappen waren op voordat ik klaar was.",
-      "stuck": "Ik liep vast en stopte voordat ik klaar was."
+      "stuck": "Ik liep vast en stopte voordat ik klaar was.",
+      "approval_by_rule": "Altijd goedgekeurd in dit document: {{title}}",
+      "approval_by_deck_rule": "Altijd goedgekeurd in deze presentatie: {{title}}"
     }
   },
   "contextMenu": {
