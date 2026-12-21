@@ -7,10 +7,15 @@ import {
   type DougTeamTexts,
   dougTeamTexts,
   dougTextsState,
+  generateCraftKeyPair,
   isSealedBundle,
+  openHouseBundle,
+  SealedBundleError,
+  sealedBundleVersion,
   sealHouseBundle,
   setDougTeamTexts,
   setDougTeamTrouble,
+  unwrapCraftKeyFromRelay,
 } from "@dougbot/engine";
 import { dougTextsWithoutSource, RELAY_BUNDLE_FILE, unlockDougTextsThroughRelay } from "../src/doug-texts-unlock";
 import { createLogger } from "../src/logger";
@@ -44,17 +49,28 @@ afterEach(async () => {
 });
 
 /** A relay whose image carries the sealed bundle (and hands out its key, unless `key` is false). */
-async function relayWithBundle(o: { key?: boolean; file?: Uint8Array | string } = {}) {
+async function relayWithBundle(o: { key?: boolean; file?: Uint8Array | string; legacy?: boolean } = {}) {
   const file = join(dir, "relay-texts.enc");
   await writeFile(file, o.file ?? sealHouseBundle(texts, KEY));
   return createWalletRelayPair({
-    env: { DOUG_TEAM_TEXTS: file, ...(o.key === false ? {} : { DOUG_CRAFT_RELAY_KEY: KEY }) },
+    env: {
+      DOUG_TEAM_TEXTS: file,
+      ...(o.key === false ? {} : { DOUG_CRAFT_RELAY_KEY: KEY }),
+      ...(o.legacy ? { DOUG_CRAFT_ALLOW_LEGACY_UNLOCK: "on" } : {}),
+    },
   });
 }
 
-describe("GET craft/bundle", () => {
-  test("serves the sealed bundle the relay's image carries, and nothing else", async () => {
+describe("GET craft/bundle (legacy opt-in) & POST craft/session (default)", () => {
+  test("GET craft/bundle is disabled by default (410 legacy_unlock_disabled)", async () => {
     pair = await relayWithBundle();
+    const res = await pair.installation.client.request("craft/bundle", { org: ORG });
+    expect(res.status).toBe(410);
+    expect((await WalletRelayError.from(res)).code).toBe("legacy_unlock_disabled");
+  });
+
+  test("serves the sealed bundle when legacy opt-in is enabled, and nothing else", async () => {
+    pair = await relayWithBundle({ legacy: true });
     const res = await pair.installation.client.request("craft/bundle", { org: ORG });
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toBe("application/octet-stream");
@@ -70,7 +86,7 @@ describe("GET craft/bundle", () => {
     await writeFile(plain, JSON.stringify({ agents: {}, skills: {} }));
     await writeFile(image, sealHouseBundle(texts, KEY));
     pair = await createWalletRelayPair({
-      env: { DOUG_TEAM_TEXTS: plain, DOUG_CRAFT_RELAY_KEY: KEY },
+      env: { DOUG_TEAM_TEXTS: plain, DOUG_CRAFT_RELAY_KEY: KEY, DOUG_CRAFT_ALLOW_LEGACY_UNLOCK: "on" },
       bundledTexts: image,
     });
     const res = await pair.installation.client.request("craft/bundle", { org: ORG });
@@ -82,24 +98,34 @@ describe("GET craft/bundle", () => {
     const image = join(dir, "image-texts.enc");
     await writeFile(image, sealHouseBundle(texts, KEY));
     pair = await createWalletRelayPair({
-      env: { DOUG_TEAM_TEXTS: "off", DOUG_CRAFT_RELAY_KEY: KEY },
+      env: { DOUG_TEAM_TEXTS: "off", DOUG_CRAFT_RELAY_KEY: KEY, DOUG_CRAFT_ALLOW_LEGACY_UNLOCK: "on" },
       bundledTexts: image,
     });
     expect((await pair.installation.client.request("craft/bundle", { org: ORG })).status).toBe(404);
   });
 
   test("needs the installation's credentials and a workspace", async () => {
-    pair = await relayWithBundle();
+    pair = await relayWithBundle({ legacy: true });
     expect((await pair.relay.app.request("/craft/bundle")).status).toBe(401);
     expect((await pair.installation.client.request("craft/bundle")).status).toBe(400);
   });
 
   for (const [name, setup] of [
-    ["no key to hand out", () => relayWithBundle({ key: false })],
-    ["texts that aren't sealed", () => relayWithBundle({ file: JSON.stringify({ agents: {}, skills: {} }) })],
+    ["no key to hand out", () => relayWithBundle({ key: false, legacy: true })],
+    [
+      "texts that aren't sealed",
+      () => relayWithBundle({ file: JSON.stringify({ agents: {}, skills: {} }), legacy: true }),
+    ],
     [
       "no texts at all",
-      () => createWalletRelayPair({ env: { DOUG_TEAM_TEXTS: "/nowhere/texts.enc", DOUG_CRAFT_RELAY_KEY: KEY } }),
+      () =>
+        createWalletRelayPair({
+          env: {
+            DOUG_TEAM_TEXTS: "/nowhere/texts.enc",
+            DOUG_CRAFT_RELAY_KEY: KEY,
+            DOUG_CRAFT_ALLOW_LEGACY_UNLOCK: "on",
+          },
+        }),
     ],
   ] as const)
     test(`a relay with ${name} answers craft_unavailable`, async () => {
@@ -112,7 +138,7 @@ describe("GET craft/bundle", () => {
     });
 
   test("an installation asking in a loop is held", async () => {
-    pair = await relayWithBundle();
+    pair = await relayWithBundle({ legacy: true });
     let last = 0;
     for (let i = 0; i <= WALLET_RELAY_CRAFT_BUNDLE_LIMIT.limit; i++) {
       const res = await pair.installation.client.request("craft/bundle", { org: ORG });
@@ -120,6 +146,43 @@ describe("GET craft/bundle", () => {
       last = res.status;
     }
     expect(last).toBe(429);
+  });
+
+  test("POST craft/session issues a per-installation DOUGCRAFT2 bundle with X25519 key wrapping and never leaks the master key", async () => {
+    pair = await relayWithBundle();
+    const clientPair = generateCraftKeyPair();
+    const res = await pair.installation.client.request("craft/session", {
+      method: "POST",
+      org: ORG,
+      headers: { "content-type": "application/json" },
+      body: JSON.stringify({ clientPublicKey: clientPair.publicKey }),
+    });
+    expect(res.status).toBe(200);
+    expect(res.headers.get("cache-control")).toBe("no-store");
+    const rawText = await res.text();
+    expect(rawText).not.toContain(KEY);
+    const body = JSON.parse(rawText) as {
+      version: number;
+      bundle: string;
+      wrappedKey: string;
+      serverPublicKey: string;
+      binding: string;
+    };
+    expect(body.version).toBe(2);
+    const bundleBytes = new Uint8Array(Buffer.from(body.bundle, "base64"));
+    expect(sealedBundleVersion(bundleBytes)).toBe(2);
+    // The master key cannot open the installation-bound session bundle.
+    expect(() => openHouseBundle(bundleBytes, KEY, { binding: body.binding })).toThrow(SealedBundleError);
+    // Only the ephemeral X25519-unwrapped session key with matching binding opens it.
+    const sessionKey = unwrapCraftKeyFromRelay(
+      { serverPublicKey: body.serverPublicKey, wrappedKey: body.wrappedKey },
+      clientPair,
+      body.binding,
+    );
+    expect(openHouseBundle(bundleBytes, sessionKey, { binding: body.binding })).toEqual(texts);
+    expect(() => openHouseBundle(bundleBytes, sessionKey, { binding: "installation:other" })).toThrow(
+      SealedBundleError,
+    );
   });
 });
 
@@ -181,6 +244,71 @@ describe("a server with no texts of its own", () => {
       retryMs: 60_000,
     });
     await unlock.first;
+    expect(dougTextsState()).toMatchObject({ state: "waiting", cause: "relay_refused" });
+  });
+
+  test("rejects mismatched installation binding and refuses silent 404 downgrade by default", async () => {
+    pair = await relayWithBundle();
+    setDougTeamTexts(null);
+    const client = pair.installation.client;
+    let calledLegacy = false;
+    unlock = unlockDougTextsThroughRelay({
+      source: { fromRelay: true, keepIn: null },
+      relay: {
+        installationId: async () => "inst-local-expected-id",
+        request: async (path, init) => {
+          if (path === "craft/unlock" || path === "craft/bundle") calledLegacy = true;
+          return client.request(path, init);
+        },
+      },
+      org: async () => ORG,
+      db: pair.installation.db,
+      log: createLogger("error"),
+      retryMs: 60_000,
+    });
+    await unlock.first;
+    expect(dougTeamTexts()).toBeNull();
+    expect(dougTextsState()).toMatchObject({ state: "waiting", cause: "relay_refused" });
+    expect(calledLegacy).toBe(false);
+    unlock.stop();
+
+    // Plain 404 on craft/session must NOT silently downgrade to craft/unlock unless allowLegacyUnlock is set.
+    let legacyTried = false;
+    unlock = unlockDougTextsThroughRelay({
+      source: { fromRelay: true, keepIn: null },
+      relay: {
+        request: async (path) => {
+          if (path === "craft/unlock" || path === "craft/bundle") legacyTried = true;
+          return new Response("not found", { status: 404 });
+        },
+      },
+      org: async () => ORG,
+      db: pair.installation.db,
+      log: createLogger("error"),
+      retryMs: 60_000,
+    });
+    await unlock.first;
+    expect(dougTeamTexts()).toBeNull();
+    expect(legacyTried).toBe(false);
+  });
+
+  test("refuses to accept an unverified binding when installationId() returns null", async () => {
+    pair = await relayWithBundle();
+    setDougTeamTexts(null);
+    const client = pair.installation.client;
+    unlock = unlockDougTextsThroughRelay({
+      source: { fromRelay: true, keepIn: null },
+      relay: {
+        installationId: async () => null,
+        request: (path, init) => client.request(path, init),
+      },
+      org: async () => ORG,
+      db: pair.installation.db,
+      log: createLogger("error"),
+      retryMs: 60_000,
+    });
+    await unlock.first;
+    expect(dougTeamTexts()).toBeNull();
     expect(dougTextsState()).toMatchObject({ state: "waiting", cause: "relay_refused" });
   });
 });

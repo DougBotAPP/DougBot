@@ -55,6 +55,8 @@ export interface LoadDougTeamTextsOptions {
   token?: string;
   /** The key a sealed bundle opens with (`DOUG_TEAM_TEXTS_KEY`). */
   key?: string;
+  /** Optional installation binding authenticated in v2 sealed bundles (`DOUGCRAFT2`). */
+  binding?: string;
   /** Asked for the key when a sealed bundle came and `key` is unset: DougBot's wallet relay's `craft/unlock`. */
   relayUnlock?: () => Promise<string | null>;
   fetch?: typeof fetch;
@@ -101,7 +103,7 @@ export async function dougTeamTextsOfBytes(
   if (isSealedBundle(bytes)) {
     const key = options.key?.trim() || (await options.relayUnlock?.())?.trim();
     if (!key) throw new SealedTextsNeedKeyError();
-    return openHouseBundle(bytes, key);
+    return openHouseBundle(bytes, key, { binding: options.binding });
   }
   return textsOfBundle(JSON.parse(Buffer.from(bytes).toString("utf8")));
 }

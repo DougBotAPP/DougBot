@@ -553,8 +553,10 @@ async function boot(
         relay: walletRelay,
         token: config.DOUG_TEAM_TEXTS_TOKEN,
         db: database.db,
-        // The key is kept sealed, so a restart with the relay out of reach keeps the team (doug-0136).
+        // The key is kept sealed, so a restart with the relay out of reach keeps the team (doug-0136, doug-0220).
         kept: houseKeyStore(database.db, keyWrappers),
+        keepIn: config.FILES_DIR ? join(config.FILES_DIR, ".house") : null,
+        allowLegacyUnlock: config.DOUG_CRAFT_ALLOW_LEGACY_UNLOCK === "on",
         log,
       });
     else {

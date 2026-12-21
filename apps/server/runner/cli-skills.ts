@@ -60,3 +60,18 @@ export function writeSkillsPlugin(root: string, agentId: string, skills: readonl
   }
   return dir;
 }
+
+/** Removes an agent's materialized skills plugin directory once its CLI process exits. */
+export function removeSkillsPlugin(root: string, agentId: string): void {
+  if (!/^[A-Za-z0-9-]{1,64}$/.test(agentId)) return;
+  rmSync(path.join(root, "skills", agentId), { recursive: true, force: true });
+}
+
+/** Sweeps stale materialized skills plugin directories left behind if a previous runner process crashed. */
+export function pruneSkillsPlugins(root: string): void {
+  try {
+    rmSync(path.join(root, "skills"), { recursive: true, force: true });
+  } catch {
+    // Best-effort cleanup on runner startup.
+  }
+}

@@ -1,7 +1,14 @@
 import { ValidationError } from "../errors";
 import { parseSkillMarkdown } from "../skills";
 import { AGENT_FILES, SKILL_FILES } from "./files.gen";
-import { dougAgentHere, dougSkillHere, dougTeamTexts, onDougTeamTexts } from "./texts";
+import {
+  dougAgentHere,
+  dougSkillHere,
+  dougTeamTextsLoaded,
+  getHouseAgentText,
+  getHouseSkillText,
+  onDougTeamTexts,
+} from "./texts";
 
 /**
  * The Doug team's material (docs/adr/doug-0030-time-doug.md): the house's agents as templates, each one's trade with no
@@ -114,8 +121,11 @@ export function parseDougAgent(file: string, text: string): DougAgentTemplate {
       const o = (s ?? {}) as Record<string, unknown>;
       return { slug: str(o.slug), source: str(o.source), license: str(o.license) };
     }),
-    // The roster file has no body: the text is the house's, given to the server at boot (`texts.ts`).
-    instructions: (dougTeamTexts()?.agents[handle] ?? m[2] ?? "").trim(),
+    // The roster file has no body: resolve lazily from the encrypted in-memory vault (`texts.ts`) so module caches
+    // never pin plaintext instructions in long-lived heap objects.
+    get instructions() {
+      return (getHouseAgentText(handle) ?? m[2] ?? "").trim();
+    },
   };
 }
 
@@ -151,7 +161,7 @@ export const dougAgent = (handle: string) => dougAgents().find((t) => t.handle =
  * no team at all (`dougTeamTextsLoaded`), so the whole roster is returned there for what only reads names.
  */
 export function offeredDougAgents(): readonly DougAgentTemplate[] {
-  if (!dougTeamTexts()) return dougAgents();
+  if (!dougTeamTextsLoaded()) return dougAgents();
   return dougAgents()
     .filter((t) => dougAgentHere(t.handle))
     .map((t) => ({
@@ -161,13 +171,20 @@ export function offeredDougAgents(): readonly DougAgentTemplate[] {
     }));
 }
 
-/** Every house skill by its slug. */
+/** Every house skill by its slug (body resolved lazily from the encrypted in-memory vault). */
 export function dougSkills(): ReadonlyMap<string, DougHouseSkill> {
   skillsRead ??= new Map(
     Object.entries(SKILL_FILES).map(([slug, text]) => {
       const parsed = parseSkillMarkdown(text);
-      const body = (dougTeamTexts()?.skills[slug] ?? parsed.body).trim();
-      return [slug, { slug, description: parsed.description, body, metadata: parsed.metadata }];
+      const skill: DougHouseSkill = {
+        slug,
+        description: parsed.description,
+        metadata: parsed.metadata,
+        get body() {
+          return (getHouseSkillText(slug) ?? parsed.body).trim();
+        },
+      };
+      return [slug, skill];
     }),
   );
   return skillsRead;

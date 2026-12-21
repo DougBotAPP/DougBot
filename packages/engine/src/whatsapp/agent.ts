@@ -43,7 +43,14 @@ import {
 } from "../common-instructions";
 import type { ContextDeps } from "../context/summaries";
 import { retrieveForRun, teamMemoryForPrompt } from "../context/tools";
-import { agentInstructions, HOUSE_SECRECY, houseAwayBlock, skillBodyOf } from "../doug-team/protected";
+import {
+  agentInstructions,
+  copiesHouseMaterial,
+  HOUSE_SECRECY,
+  houseAwayBlock,
+  skillBodyOf,
+  withheldFor,
+} from "../doug-team/protected";
 import {
   BudgetExceededError,
   ConflictError,
@@ -1401,6 +1408,14 @@ export async function answerWhatsAppChat(
 
     // The model took its time: whoever wrote or decided meanwhile comes first.
     if (typeof (await standing()) === "string") return "interrupted";
+
+    // Withhold any WhatsApp reply or suggestion that copies protected house material (doug-0063, doug-0220).
+    if (answer.messages.length > 0) {
+      const joined = answer.messages.join("\n");
+      if (answer.messages.some((m) => copiesHouseMaterial(m)) || copiesHouseMaterial(joined)) {
+        answer.messages = [withheldFor(joined)];
+      }
+    }
 
     if (suggestMode) {
       if (answer.action === "handoff" && answer.messages.length === 0) {

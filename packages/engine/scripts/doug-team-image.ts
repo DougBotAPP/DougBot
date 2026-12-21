@@ -158,22 +158,44 @@ function place(target: string, bytes: string | Uint8Array) {
   chmodSync(target, 0o644);
 }
 
+/** Resolves the seal key from an explicit value, `DOUG_TEAM_SEAL_KEY`, or a BuildKit secret file (`DOUG_TEAM_SEAL_KEY_FILE`). */
+function resolveSealKey(explicit?: string): string {
+  if (explicit?.trim()) return explicit.trim();
+  const envKey = process.env.DOUG_TEAM_SEAL_KEY?.trim();
+  if (envKey) return envKey;
+  const keyFile = process.env.DOUG_TEAM_SEAL_KEY_FILE?.trim();
+  if (keyFile && existsSync(keyFile)) {
+    try {
+      const fromFile = readFileSync(keyFile, "utf8").trim();
+      if (fromFile) return fromFile;
+    } catch {
+      // Unreadable secret file treated as absent.
+    }
+  }
+  return "";
+}
+
 /**
  * Moves the context's bundle out of the code tree. Never throws on a bad file: the image goes without it. `sealKey`
- * (`DOUG_TEAM_SEAL_KEY`) seals an accepted plain bundle instead of carrying it readable.
+ * (`DOUG_TEAM_SEAL_KEY` or BuildKit secret `DOUG_TEAM_SEAL_KEY_FILE`) seals an accepted plain bundle instead of
+ * carrying it readable. When `requireSealed` is true (default in `Dockerfile`), an unencrypted `texts.json` without a
+ * seal key is refused and never written in plaintext into the image.
  */
 export function takeTexts(
   input: string,
   out: string,
   roster = ROSTER,
   rules = IMAGE_RULES,
-  sealKey = process.env.DOUG_TEAM_SEAL_KEY,
+  sealKey?: string,
+  requireSealed = false,
 ) {
   mkdirSync(out, { recursive: true });
   chmodSync(out, 0o755);
   const file = join(input, "texts.json");
   const sealedFile = join(input, "texts.enc");
+  const effectiveSealKey = resolveSealKey(sealKey);
   let carried = false;
+  let refusedUnsealed = false;
   let verdict = `${WITHOUT}: no texts in the context (.doug-texts/texts.json)`;
   let reading = ".doug-texts/texts.json";
   try {
@@ -190,10 +212,13 @@ export function takeTexts(
       const raw = readFileSync(file, "utf8");
       const refusal = refusalOf(raw, roster, rules);
       if (refusal) verdict = `${WITHOUT}: .doug-texts/texts.json refused: ${refusal}`;
-      else if (sealKey?.trim()) {
-        place(join(out, "doug-team-texts.enc"), sealHouseBundle(textsOfBundle(JSON.parse(raw)), sealKey));
+      else if (effectiveSealKey) {
+        place(join(out, "doug-team-texts.enc"), sealHouseBundle(textsOfBundle(JSON.parse(raw)), effectiveSealKey));
         carried = true;
         verdict = SEALED;
+      } else if (requireSealed) {
+        refusedUnsealed = true;
+        verdict = `${WITHOUT}: .doug-texts/texts.json refused: unencrypted texts require DOUG_TEAM_SEAL_KEY (or pre-sealed .doug-texts/texts.enc)`;
       } else {
         place(join(out, "doug-team-texts.json"), raw);
         carried = true;
@@ -208,11 +233,14 @@ export function takeTexts(
   const status = join(out, "doug-team-texts.status");
   writeFileSync(status, `${verdict}\n`);
   chmodSync(status, 0o644);
-  return { carried, verdict };
+  return { carried, verdict, refusedUnsealed };
 }
 
 if (import.meta.main) {
-  const [input, out] = process.argv.slice(2);
+  const args = process.argv.slice(2);
+  const requireSealed = args.includes("--require-sealed");
+  const positional = args.filter((a) => a !== "--require-sealed");
+  const [input, out] = positional;
   if (input === "--check") {
     const bytes = new Uint8Array(await Bun.stdin.arrayBuffer());
     if (isSealedBundle(bytes)) {
@@ -224,8 +252,10 @@ if (import.meta.main) {
     process.exit(refusal ? 3 : 0);
   }
   if (!input || !out) {
-    console.error("usage: bun packages/engine/scripts/doug-team-image.ts <in> <out> | --check");
+    console.error("usage: bun packages/engine/scripts/doug-team-image.ts <in> <out> [--require-sealed] | --check");
     process.exit(2);
   }
-  console.log(takeTexts(input, out).verdict);
+  const done = takeTexts(input, out, ROSTER, IMAGE_RULES, undefined, requireSealed);
+  console.log(done.verdict);
+  if (done.refusedUnsealed) process.exit(1);
 }

@@ -311,7 +311,7 @@ describe("design review", () => {
     f = await setup();
     const source = createDesignReviewToolSource(deps());
     const inRun = await source.tools({ ...ctx(), background: false } as never);
-    expect(inRun.map((t) => t.name)).toEqual(["send_design_for_review"]);
+    expect(inRun.map((t) => t.name)).toEqual(["send_design_for_review", "check_design_piece"]);
     expect(await source.tools({ ...ctx(), background: true } as never)).toEqual([]);
   });
 

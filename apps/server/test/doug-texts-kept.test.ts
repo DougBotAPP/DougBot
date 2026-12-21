@@ -84,6 +84,7 @@ async function boot(r: ReturnType<typeof relay>, o: { retryMs?: number; wrappers
     org: async () => ORG,
     db: database.db,
     kept: store(o.wrappers),
+    allowLegacyUnlock: true,
     log: quiet,
     retryMs: o.retryMs ?? 60_000,
     askNowMs: 60_000,
@@ -162,6 +163,7 @@ test("a boot has the team from the kept key before the relay answers, and a refu
     org: async () => ORG,
     db: database.db,
     kept: store(),
+    allowLegacyUnlock: true,
     log: quiet,
     retryMs: 60_000,
     askNowMs: 60_000,
@@ -186,4 +188,11 @@ test("a key kept under another installation secret is as none", async () => {
   await boot(relay("up"));
   await boot(relay("down"), { wrappers: [createLocalKeyWrapper("another-secret-altogether-0123456789")] });
   expect(dougTextsState()).toMatchObject({ state: "waiting" });
+});
+
+test("an expired kept session credential is refused offline until the relay issues a fresh session", async () => {
+  await store().save(JSON.stringify({ key: KEY, binding: "installation:inst-1", expiresAt: Date.now() - 10_000 }));
+  await boot(relay("down"));
+  expect(dougTeamTexts()).toBeNull();
+  expect(dougTextsState()).toMatchObject({ state: "waiting", cause: "relay_unreachable" });
 });

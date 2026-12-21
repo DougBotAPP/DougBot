@@ -13,12 +13,18 @@ import {
   houseSkillFiles,
 } from "../src/doug-team/protected";
 import {
+  generateCraftKeyPair,
   isSealedBundle,
   normalizeCraftKey,
   openHouseBundle,
   SEALED_MAGIC,
+  SEALED_MAGIC_V2,
+  SEALED_VERSION_V2,
   SealedBundleError,
+  sealedBundleVersion,
   sealHouseBundle,
+  unwrapCraftKeyFromRelay,
+  wrapCraftKeyForClient,
 } from "../src/doug-team/sealed-bundle";
 import { type DougTeamTexts, setDougTeamTexts, textsOfBundle } from "../src/doug-team/texts";
 import {
@@ -60,9 +66,16 @@ describe("the sealed envelope", () => {
     ]) {
       const sealed = sealHouseBundle(small, key);
       expect(isSealedBundle(sealed)).toBe(true);
-      expect(sealed.subarray(0, 10).toString("ascii")).toBe(SEALED_MAGIC);
-      expect(sealed[10]).toBe(1);
+      expect(sealedBundleVersion(sealed)).toBe(2);
+      expect(sealed.subarray(0, 10).toString("ascii")).toBe(SEALED_MAGIC_V2);
+      expect(sealed[10]).toBe(SEALED_VERSION_V2);
       expect(openHouseBundle(sealed, key)).toEqual(textsOfBundle(small));
+      // Legacy v1 remains readable and sealable explicitly.
+      const v1 = sealHouseBundle(small, key, { version: 1 });
+      expect(sealedBundleVersion(v1)).toBe(1);
+      expect(v1.subarray(0, 10).toString("ascii")).toBe(SEALED_MAGIC);
+      expect(v1[10]).toBe(1);
+      expect(openHouseBundle(v1, key)).toEqual(textsOfBundle(small));
     }
   });
 
@@ -105,14 +118,32 @@ describe("the sealed envelope", () => {
       fails(changed);
     }
     const version = Buffer.from(sealed);
-    version[10] = 2;
-    expect(fails(version)).toContain("version 2");
+    version[10] = 9;
+    expect(fails(version)).toContain("version 9");
     const magic = Buffer.from(sealed);
     magic[0] = 0x41;
     expect(fails(magic)).toContain("Not a sealed");
-    fails(sealed.subarray(0, 39));
+    fails(sealed.subarray(0, 71));
     fails(sealed.subarray(0, sealed.length - 5));
     fails(Buffer.from(SEALED_MAGIC));
+    fails(Buffer.from(SEALED_MAGIC_V2));
+  });
+
+  test("v2 binding ties a bundle to one installation and X25519 ephemeral key exchange fails closed on mismatch", () => {
+    const sealed = sealHouseBundle(small, HEX_KEY, { binding: "installation:inst-a" });
+    expect(openHouseBundle(sealed, HEX_KEY, { binding: "installation:inst-a" })).toEqual(textsOfBundle(small));
+    expect(() => openHouseBundle(sealed, HEX_KEY)).toThrow(SealedBundleError);
+    expect(() => openHouseBundle(sealed, HEX_KEY, { binding: "installation:inst-b" })).toThrow(SealedBundleError);
+
+    const clientA = generateCraftKeyPair();
+    const clientB = generateCraftKeyPair();
+    const sessionKey = randomBytes(32);
+    const wrapped = wrapCraftKeyForClient(sessionKey, clientA.publicKey, "installation:inst-a");
+    const unwrapped = unwrapCraftKeyFromRelay(wrapped, clientA, "installation:inst-a");
+    expect(unwrapped.equals(sessionKey)).toBe(true);
+    // Wrong client private key or wrong installation binding fails closed.
+    expect(() => unwrapCraftKeyFromRelay(wrapped, clientB, "installation:inst-a")).toThrow(SealedBundleError);
+    expect(() => unwrapCraftKeyFromRelay(wrapped, clientA, "installation:inst-b")).toThrow(SealedBundleError);
   });
 
   test("a payload that opens but isn't gzip, JSON or a bundle is refused", () => {

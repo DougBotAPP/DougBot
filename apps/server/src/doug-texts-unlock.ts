@@ -11,13 +11,16 @@ import {
   type DougTeamTexts,
   type DougTeamTrouble,
   dougTeamTextsOfBytes,
+  generateCraftKeyPair,
   type HouseKeyStore,
   isSealedBundle,
   loadDougTeamTexts,
+  openHouseBundle,
   protectHouseMaterial,
   setDougTeamTexts,
   setDougTeamTrouble,
   syncHouseAgentSkills,
+  unwrapCraftKeyFromRelay,
 } from "@dougbot/engine";
 import type { Logger } from "./logger";
 
@@ -149,13 +152,17 @@ function failureOf(error: unknown): { cause: DougTeamTrouble; final: boolean } {
 export function unlockDougTextsThroughRelay(o: {
   /** The sealed texts: this server's file or address, or the relay's bundle (doug-0136 addendum 2026-12-06). */
   source: string | DougTextsFromRelay;
-  relay: Pick<WalletRelayClient, "request"> & Partial<Pick<WalletRelayClient, "services">>;
+  relay: Pick<WalletRelayClient, "request"> & Partial<Pick<WalletRelayClient, "services" | "installationId">>;
   /** One of this server's workspaces, the one the relay is asked for; null while there is none. Default: the oldest. */
   org?: () => Promise<string | null>;
   token?: string;
   db: Database;
   /** Where the key is kept between boots; without it, nothing is kept. */
   kept?: HouseKeyStore;
+  /** Optional directory to persist the installation-bound session bundle between boots (defaults to `source.keepIn`). */
+  keepIn?: string | null;
+  /** Explicit opt-in for legacy `/craft/unlock` fallback against older relays. Default false (no silent downgrade). */
+  allowLegacyUnlock?: boolean;
   log: Logger;
   retryMs?: number;
   maxRetryMs?: number;
@@ -190,9 +197,120 @@ export function unlockDougTextsThroughRelay(o: {
     throw new NoWorkspaceYet(answered !== undefined);
   };
   const fromRelay = typeof o.source === "string" ? null : o.source;
-  const keptFile = fromRelay?.keepIn ? join(fromRelay.keepIn, RELAY_BUNDLE_FILE) : null;
+  const keepDir = fromRelay?.keepIn ?? o.keepIn ?? null;
+  const keptFile = keepDir ? join(keepDir, RELAY_BUNDLE_FILE) : null;
   /** The bundle this process fetched from the relay: fetched once, the newest the relay's image carries. */
   let fetched: Uint8Array | null = null;
+  const persistKeptBundle = async (bytes: Uint8Array) => {
+    if (!keptFile || !keepDir) return;
+    try {
+      await mkdir(keepDir, { recursive: true, mode: 0o700 });
+      const part = `${keptFile}.part`;
+      await writeFile(part, bytes, { mode: 0o600 });
+      await rename(part, keptFile);
+    } catch (error) {
+      o.log.warn("the Doug team's sealed bundle came, but couldn't be kept for the next boot", {
+        error: String(error),
+      });
+    }
+  };
+  /** Encodes a kept session credential (v2 key + binding + expiresAt, or legacy plain key). */
+  const parseKeptCredential = (raw: string): { key: string; binding?: string; expiresAt?: number } => {
+    if (raw.startsWith("{")) {
+      try {
+        const parsed = JSON.parse(raw) as { key?: unknown; binding?: unknown; expiresAt?: unknown };
+        if (typeof parsed.key === "string" && parsed.key.trim()) {
+          return {
+            key: parsed.key.trim(),
+            ...(typeof parsed.binding === "string" && parsed.binding.trim() ? { binding: parsed.binding.trim() } : {}),
+            ...(typeof parsed.expiresAt === "number" && Number.isFinite(parsed.expiresAt)
+              ? { expiresAt: parsed.expiresAt }
+              : {}),
+          };
+        }
+      } catch {
+        // Fall back to treating raw as a legacy key string.
+      }
+    }
+    return { key: raw };
+  };
+  /**
+   * Requests a per-installation ephemeral X25519 craft session (`POST craft/session`, doug-0220) so the relay's
+   * master key never leaves the relay. Returns null only when `allowLegacyUnlock` is explicitly enabled and an
+   * older relay answers a plain 404 without a relay error code.
+   */
+  const loadFromRelaySession = async (): Promise<DougTeamTexts | null> => {
+    const org = await orgNow();
+    const pair = generateCraftKeyPair();
+    const res = await o.relay.request("craft/session", {
+      method: "POST",
+      org,
+      timeoutMs: 60_000,
+      evenIfAway: true,
+      headers: { "content-type": "application/json", accept: "application/json" },
+      body: JSON.stringify({ clientPublicKey: pair.publicKey }),
+    });
+    const body = (await res.json().catch(() => null)) as {
+      bundle?: unknown;
+      wrappedKey?: unknown;
+      serverPublicKey?: unknown;
+      binding?: unknown;
+      ttlMs?: unknown;
+      expiresAt?: unknown;
+      error?: { code?: unknown };
+    } | null;
+    if (!res.ok) {
+      const code = typeof body?.error?.code === "string" ? body.error.code : null;
+      // Only downgrade to legacy `/craft/unlock` when explicitly opted in and talking to an older relay (plain 404).
+      if (o.allowLegacyUnlock && res.status === 404 && code === null) return null;
+      throw new DougTextsNoKey(res.status, code, "craft/session");
+    }
+    if (
+      typeof body?.bundle !== "string" ||
+      typeof body?.wrappedKey !== "string" ||
+      typeof body?.serverPublicKey !== "string" ||
+      typeof body?.binding !== "string"
+    ) {
+      throw new DougTextsNoKey(res.status, null, "craft/session");
+    }
+    if (!/^installation:[A-Za-z0-9_-]{4,128}$/.test(body.binding)) {
+      throw new DougTextsNoKey(400, "invalid_binding", "craft/session");
+    }
+    if (o.relay.installationId) {
+      const localInstallationId = await o.relay.installationId();
+      if (!localInstallationId) {
+        throw new DougTextsNoKey(400, "missing_installation_id", "craft/session");
+      }
+      if (body.binding !== `installation:${localInstallationId}`) {
+        throw new DougTextsNoKey(400, "binding_mismatch", "craft/session");
+      }
+    }
+    if (typeof body.expiresAt === "number" && (!Number.isFinite(body.expiresAt) || body.expiresAt <= Date.now())) {
+      throw new DougTextsNoKey(400, "invalid_expiry", "craft/session");
+    }
+    const expectedBinding = body.binding;
+    const bytes = new Uint8Array(Buffer.from(body.bundle, "base64"));
+    if (!isSealedBundle(bytes)) throw new DougTextsNoKey(res.status, null, "craft/session");
+    const sessionKey = unwrapCraftKeyFromRelay(
+      { serverPublicKey: body.serverPublicKey, wrappedKey: body.wrappedKey },
+      pair,
+      expectedBinding,
+    );
+    try {
+      const texts = openHouseBundle(bytes, sessionKey, { binding: expectedBinding });
+      const ttlMs = typeof body.ttlMs === "number" && body.ttlMs > 0 ? Math.min(body.ttlMs, 86_400_000) : 86_400_000;
+      const expiresAt =
+        typeof body.expiresAt === "number" && Number.isFinite(body.expiresAt)
+          ? Math.min(body.expiresAt, Date.now() + 86_400_000)
+          : Date.now() + ttlMs;
+      fetched = bytes;
+      handed = JSON.stringify({ key: sessionKey.toString("hex"), binding: expectedBinding, expiresAt });
+      await persistKeptBundle(bytes);
+      return texts;
+    } finally {
+      sessionKey.fill(0);
+    }
+  };
   const fetchBundle = async (): Promise<Uint8Array> => {
     if (fetched) return fetched;
     const org = await orgNow();
@@ -214,18 +332,7 @@ export function unlockDougTextsThroughRelay(o: {
     // Only a sealed bundle is taken: a page from something in front of the relay is "away", asked again.
     if (!isSealedBundle(bytes)) throw new DougTextsNoKey(res.status, null, "craft/bundle");
     fetched = bytes;
-    if (keptFile && fromRelay?.keepIn) {
-      try {
-        await mkdir(fromRelay.keepIn, { recursive: true, mode: 0o700 });
-        const part = `${keptFile}.part`;
-        await writeFile(part, bytes, { mode: 0o600 });
-        await rename(part, keptFile);
-      } catch (error) {
-        o.log.warn("the Doug team's sealed bundle came, but couldn't be kept for the next boot", {
-          error: String(error),
-        });
-      }
-    }
+    await persistKeptBundle(bytes);
     return bytes;
   };
   /** What is on hand without asking anyone: the bundle fetched now, else the one kept from an earlier boot. */
@@ -238,9 +345,17 @@ export function unlockDougTextsThroughRelay(o: {
     );
     return bytes && isSealedBundle(bytes) ? bytes : null;
   };
-  /** Opens the texts with `key` or the relay's unlock: from this server's source, or the relay's bundle. */
-  const load = async (opts: { key?: string; relayUnlock?: () => Promise<string | null> }) => {
+  /** Opens the texts with `key` or the relay's ephemeral X25519 session (or legacy unlock if opted in). */
+  const load = async (opts: { key?: string; binding?: string; relayUnlock?: () => Promise<string | null> }) => {
+    if (!opts.key && !o.allowLegacyUnlock) {
+      const viaSession = await loadFromRelaySession();
+      if (viaSession) return viaSession;
+    }
     if (typeof o.source === "string") return loadDougTeamTexts(o.source, { token: o.token, ...opts });
+    if (!opts.key) {
+      const viaSession = await loadFromRelaySession();
+      if (viaSession) return viaSession;
+    }
     return dougTeamTextsOfBytes(await fetchBundle(), opts);
   };
   const relayUnlock = async () => {
@@ -280,18 +395,37 @@ export function unlockDougTextsThroughRelay(o: {
       o.log.error("the Doug team opened, but house agent skills weren't synced", { error });
     }
   };
-  /** Opens the texts with the key kept from before, if there is one and it opens this image's. */
+  /** Opens the texts with the key kept from before, if there is one, unexpired, and it opens this image's. */
   const openWithKept = async () => {
     try {
-      const key = await o.kept?.get();
-      if (!key) return;
+      const raw = await o.kept?.get();
+      if (!raw) return;
+      const cred = parseKeptCredential(raw);
+      if (!o.allowLegacyUnlock && (!cred.binding || cred.expiresAt === undefined)) {
+        o.log.warn("the Doug team's kept credential is legacy (missing binding or expiry): requiring fresh session");
+        return;
+      }
+      if (cred.expiresAt !== undefined && Date.now() > cred.expiresAt) {
+        o.log.warn("the Doug team's kept session expired: asking the wallet relay for a fresh session");
+        return;
+      }
+      if (cred.binding && o.relay.installationId) {
+        const localInstallationId = await o.relay.installationId();
+        if (!localInstallationId || cred.binding !== `installation:${localInstallationId}`) {
+          o.log.warn("the Doug team's kept session binding could not be verified for this installation: ignoring it");
+          return;
+        }
+      }
       let texts: DougTeamTexts;
-      if (typeof o.source === "string") texts = await loadDougTeamTexts(o.source, { token: o.token, key });
-      else {
+      const keptBytes = await bundleOnHand();
+      if (keptBytes && cred.binding) {
+        texts = await dougTeamTextsOfBytes(keptBytes, { key: cred.key, binding: cred.binding });
+      } else if (typeof o.source === "string") {
+        texts = await loadDougTeamTexts(o.source, { token: o.token, key: cred.key, binding: cred.binding });
+      } else {
         // Never waits on the relay: only a bundle already here, fetched now or kept from an earlier boot.
-        const bytes = await bundleOnHand();
-        if (!bytes) return;
-        texts = await dougTeamTextsOfBytes(bytes, { key });
+        if (!keptBytes) return;
+        texts = await dougTeamTextsOfBytes(keptBytes, { key: cred.key, binding: cred.binding });
       }
       if (over) return;
       onKept = true;

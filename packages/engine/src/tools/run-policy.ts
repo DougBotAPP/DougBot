@@ -363,6 +363,14 @@ const READS = new Set([
   // Video reference inspection and QA checks: only measure the video and emit diagnostic sheets without mutating workspace state.
   "analyze_reference_video",
   "check_video_edit",
+  // Deterministic pre-delivery QA gates for all default specialist bots (docs/adr/doug-0220).
+  "check_design_piece",
+  "check_social_piece",
+  "check_ad_campaign",
+  "check_engineering_delivery",
+  "check_financial_doc",
+  "check_seo_page",
+  "check_trend_report",
   // A print a client attached, made a Drive file of the run's own conversation (docs/adr/doug-0105).
   "portal_client_file",
   "whatsapp_conversations",

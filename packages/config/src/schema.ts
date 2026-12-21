@@ -1114,9 +1114,18 @@ export const envVars = {
   DOUG_CRAFT_RELAY_KEY: {
     schema: z.string().min(1).optional(),
     description:
-      "The key DougBot's wallet relay hands registered installations to open the sealed Doug team texts its published image carries (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md), at `POST /api/wallet-relay/v1/craft/unlock`. Only on a server with `WALLET_RELAY_SERVE=on`: DougBot's own. Never logged. Unset (default): the relay answers `craft_unavailable`.",
+      "The master key DougBot's wallet relay uses strictly inside its own RAM to open the sealed Doug team texts and re-seal ephemeral per-installation `DOUGCRAFT2` sessions (`POST /api/wallet-relay/v1/craft/session`, docs/adr/doug-0220-hardened-house-craft-and-bot-upgrades.md). Only on a server with `WALLET_RELAY_SERVE=on`: DougBot's own. Never logged and never sent to clients unless `DOUG_CRAFT_ALLOW_LEGACY_UNLOCK=on`. Unset (default): the relay answers `craft_unavailable`.",
     section: "Connectors",
     secret: true,
+  },
+  DOUG_CRAFT_ALLOW_LEGACY_UNLOCK: {
+    schema: z
+      .stringbool()
+      .transform((on) => (on ? "on" : "off") as "on" | "off")
+      .default("off"),
+    description:
+      "Temporary migration switch for legacy `/api/wallet-relay/v1/craft/unlock` and `/craft/bundle` endpoints that hand out `DOUG_CRAFT_RELAY_KEY` to older installations. Default `off`: legacy endpoints return 410 `legacy_unlock_disabled` and installations must use ephemeral X25519 `POST /craft/session`.",
+    section: "Connectors",
   },
   SONY_AUDIO_BANK_URL: {
     schema: z.union([z.literal("off"), z.string().url()]).optional(),

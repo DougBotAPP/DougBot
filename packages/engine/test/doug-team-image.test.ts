@@ -48,8 +48,10 @@ describe("where the server reads the texts", () => {
     expect(BUNDLED_DOUG_TEAM_TEXTS.startsWith("/usr/local/share/")).toBe(true);
     const dockerfile = readFileSync(join(root, "Dockerfile"), "utf8");
     expect(dockerfile).toContain("COPY --from=build /doug-texts/ /usr/local/share/dougbot/");
-    // Taken out of /app before the image's stage copies it.
-    expect(dockerfile.indexOf("doug-team-image.ts .doug-texts /doug-texts")).toBeGreaterThan(0);
+    // Taken out of /app before the image's stage copies it, sealed via BuildKit secret, never plaintext JSON.
+    expect(dockerfile.indexOf("doug-team-image.ts .doug-texts /doug-texts --require-sealed")).toBeGreaterThan(0);
+    expect(dockerfile).toContain("--mount=type=secret,id=doug_team_seal_key");
+    expect(dockerfile).toContain("test ! -e /doug-texts/doug-team-texts.json");
     expect(dockerfile.indexOf("doug-team-image.ts")).toBeLessThan(dockerfile.indexOf("COPY --from=build /app /app"));
   });
 });
@@ -101,7 +103,50 @@ describe("the build takes the context's texts out of the code tree", () => {
   };
 
   test("the cleaned bundle goes in, readable by the server's user", () => {
-    expect(build(cleaned(bundle))).toEqual({ carried: true, verdict: "doug team: this image carries its texts" });
+    expect(build(cleaned(bundle))).toMatchObject({ carried: true, verdict: "doug team: this image carries its texts" });
+  });
+
+  test("requireSealed refuses plaintext texts.json without a key and seals via DOUG_TEAM_SEAL_KEY_FILE", () => {
+    const dir = temp();
+    const roster = join(dir, "roster");
+    mkdirSync(join(roster, "agents"), { recursive: true });
+    mkdirSync(join(roster, "skills/uma"), { recursive: true });
+    mkdirSync(join(roster, `skills/${withheld}`), { recursive: true });
+    writeFileSync(join(roster, "agents/ana.md"), "---\nhandle: ana\n---\n");
+    const input1 = join(dir, "in1");
+    const out1 = join(dir, "out1");
+    mkdirSync(input1);
+    writeFileSync(join(input1, "texts.json"), cleaned(bundle));
+    const input2 = join(dir, "in2");
+    const out2 = join(dir, "out2");
+    mkdirSync(input2);
+    writeFileSync(join(input2, "texts.json"), cleaned(bundle));
+    const secretFile = join(dir, "seal.key");
+    writeFileSync(secretFile, `${"a".repeat(64)}\n`, { mode: 0o600 });
+    const prevKey = process.env.DOUG_TEAM_SEAL_KEY;
+    const prevKeyFile = process.env.DOUG_TEAM_SEAL_KEY_FILE;
+    try {
+      delete process.env.DOUG_TEAM_SEAL_KEY;
+      delete process.env.DOUG_TEAM_SEAL_KEY_FILE;
+      const refusedRes = takeTexts(input1, out1, roster, rules, undefined, true);
+      expect(refusedRes.carried).toBe(false);
+      expect(refusedRes.refusedUnsealed).toBe(true);
+      expect(existsSync(join(out1, "doug-team-texts.json"))).toBe(false);
+      expect(existsSync(join(out1, "doug-team-texts.enc"))).toBe(false);
+
+      process.env.DOUG_TEAM_SEAL_KEY_FILE = secretFile;
+      const sealedRes = takeTexts(input2, out2, roster, rules, undefined, true);
+      expect(sealedRes.carried).toBe(true);
+      expect(sealedRes.refusedUnsealed).toBe(false);
+      expect(existsSync(join(out2, "doug-team-texts.json"))).toBe(false);
+      expect(existsSync(join(out2, "doug-team-texts.enc"))).toBe(true);
+    } finally {
+      if (prevKey === undefined) delete process.env.DOUG_TEAM_SEAL_KEY;
+      else process.env.DOUG_TEAM_SEAL_KEY = prevKey;
+      if (prevKeyFile === undefined) delete process.env.DOUG_TEAM_SEAL_KEY_FILE;
+      else process.env.DOUG_TEAM_SEAL_KEY_FILE = prevKeyFile;
+      rmSync(dir, { recursive: true, force: true });
+    }
   });
 
   test("without a file the image goes without the team, and says so", () => {

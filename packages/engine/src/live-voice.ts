@@ -41,7 +41,13 @@ import { zoneOf } from "./context";
 import { teamMemoryForPrompt } from "./context/tools";
 import { decryptCredential, defaultCredentials, providerKeyOf } from "./credentials";
 import { openSecret, sealSecret } from "./crypto";
-import { agentInstructions, houseAwayText, houseInstructions } from "./doug-team/protected";
+import {
+  agentInstructions,
+  copiesHouseMaterial,
+  houseAwayText,
+  houseInstructions,
+  withheldFor,
+} from "./doug-team/protected";
 import { ConflictError, ForbiddenError, NotFoundError, TooManyError, ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
 import { assertLiveVoiceAllowed, recordLiveVoiceUsage } from "./gateway";
@@ -3326,7 +3332,10 @@ export async function postCallSummary(
     channelId: brain.channelId,
     ask: `@${agent.handle} a ligação terminou. Mande o resumo: o que falamos, o que decidimos e os próximos passos daqui pra frente (com responsável e prazo quando houver).`,
     header: `**Ligação** · ${minutes} min · ${person}, ${agent.name}`,
-    turns: lines.map((l) => `**${l.who === "agent" ? agent.name : person}:** ${l.text}`),
+    turns: lines.map((l) => {
+      const text = l.who === "agent" && copiesHouseMaterial(l.text) ? withheldFor(l.text) : l.text;
+      return `**${l.who === "agent" ? agent.name : person}:** ${text}`;
+    }),
     readerAgentId: brain.agentId,
     title: `Transcrição da ligação com ${agent.name} · ${when.title}`,
     fileName: `transcricao-ligacao-${when.file}`,

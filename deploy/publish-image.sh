@@ -43,7 +43,9 @@ if [[ -s .doug-texts/texts.enc ]]; then
     no_team=".doug-texts/texts.enc was not accepted (${verdict##*$'\n'})"
   fi
 elif [[ -s .doug-texts/texts.json ]]; then
-  if ! verdict=$(docker run --rm -i --network none -v "$PWD/packages/engine:/engine:ro" oven/bun:1.4.4 \
+  if [[ -z ${DOUG_TEAM_SEAL_KEY:-} ]]; then
+    no_team=".doug-texts/texts.json is unencrypted: seal it first (bun run doug-team:seal) or set DOUG_TEAM_SEAL_KEY"
+  elif ! verdict=$(docker run --rm -i --network none -v "$PWD/packages/engine:/engine:ro" oven/bun:1.4.4 \
     bun /engine/scripts/doug-team-image.ts --check <.doug-texts/texts.json 2>&1); then
     no_team=".doug-texts/texts.json was not accepted (${verdict##*$'\n'})"
   fi
@@ -86,7 +88,13 @@ else
   echo "Tracked files differ from $commit: this image carries no source archive." >&2
 fi
 
+secret_args=()
+if [[ -n ${DOUG_TEAM_SEAL_KEY:-} ]]; then
+  secret_args+=(--secret id=doug_team_seal_key,env=DOUG_TEAM_SEAL_KEY)
+fi
+
 docker buildx build --builder "$BUILDER" --platform "$PLATFORMS" \
+  "${secret_args[@]}" \
   --build-arg "DOUG_COMMIT=$commit" --build-arg "DOUG_BUILT_AT=$built_at" \
   --tag "$IMAGE:doug-$commit" --tag "$IMAGE:latest" \
   --output "type=image,push=$push" .

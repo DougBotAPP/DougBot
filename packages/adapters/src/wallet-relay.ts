@@ -160,6 +160,8 @@ export interface WalletRelayClient {
    * therefore has no wallet to show anyone (§7); true keeps the wallet's page there while the relay is merely away.
    */
   registered(): boolean;
+  /** The installation id registered at the relay (used to verify installation-bound craft sessions), or null if none. */
+  installationId?(): Promise<string | null>;
 }
 
 /** How long `services()` keeps the relay's answer. */
@@ -195,6 +197,7 @@ export function createWalletRelayClient(o: {
   let heldUntil = 0;
   /** Whether an identity at the relay is known to exist for this installation (stored or just made). */
   let identified = false;
+  let knownInstanceId: string | null = null;
   let probing = false;
   let services: { at: number; value: WalletRelayServices } | null = null;
   /** Whether this process already said its identity is a newer one at an address with earlier credits. */
@@ -285,6 +288,7 @@ export function createWalletRelayClient(o: {
       // Another replica may have registered first: the identity stored is the one every replica uses.
       const stored = await o.credentials.save({ instanceId: body.id, secret: body.secret });
       identified = true;
+      knownInstanceId = stored.instanceId;
       o.log?.warn("Doug Wallet: this installation registered at DougBot's wallet relay", {
         instanceId: stored.instanceId,
         note: "Back up the instance_wallet_relay row and the key that seals it: the workspaces' credits are tied to this identity.",
@@ -311,7 +315,10 @@ export function createWalletRelayClient(o: {
       }
       throw error;
     }
-    if (stored) identified = true;
+    if (stored) {
+      identified = true;
+      knownInstanceId = stored.instanceId;
+    }
     return stored ?? (await register());
   }
 
@@ -397,6 +404,20 @@ export function createWalletRelayClient(o: {
     registered: () => {
       if (!identified) probe();
       return identified;
+    },
+    async installationId() {
+      if (knownInstanceId) return knownInstanceId;
+      try {
+        const stored = await o.credentials.get();
+        if (stored?.instanceId) {
+          knownInstanceId = stored.instanceId;
+          identified = true;
+          return stored.instanceId;
+        }
+      } catch {
+        // Ignore credential read errors here; request() surfaces them.
+      }
+      return null;
     },
 
     async socket(path, { org, query }) {

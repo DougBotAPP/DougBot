@@ -1669,6 +1669,9 @@ export async function buildRunContext(
             houseMaterialHere ? HOUSE_SECRECY : INSTRUCTIONS_PRIVATE,
             houseAway,
             whatsappDirections,
+            options.toolsAvailable && !options.routine && dougRole !== "" && rightHand.includes(dougRole.slice(0, 200))
+              ? creativeStudioPlaybook({ handle: "doug" })
+              : "",
           ]
             .filter(Boolean)
             .join("\n\n")

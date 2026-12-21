@@ -19,11 +19,15 @@ RUN rm -rf .source-offer \
 # DougBot: the setup the installer runs, served at /install/setup.js so it matches this image
 # (docs/adr/doug-0044-dougbot-official-repo.md).
 RUN bun build packages/setup/src/index.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/install/setup.js
-# The Doug team's texts, when the build context has them (`.doug-texts/texts.json`, never in git:
-# docs/adr/doug-0063-protected-house-material.md, addendum 2026-12-03): taken out of the code tree into /doug-texts.
-# Only the bundle the cleaning made goes in. Without a file, or with a broken, incomplete or original one, the image
-# carries none and the build goes on, saying why (also in doug-team-texts.status).
-RUN bun packages/engine/scripts/doug-team-image.ts .doug-texts /doug-texts
+# The Doug team's texts, when the build context has them (`.doug-texts/texts.enc`, or `.doug-texts/texts.json`
+# sealed via BuildKit secret `doug_team_seal_key`, never in git: docs/adr/doug-0063-protected-house-material.md,
+# docs/adr/doug-0220-hardened-house-craft-and-bot-upgrades.md): taken out of the code tree into /doug-texts.
+# `--require-sealed` refuses unencrypted texts.json if no seal key was mounted, and `test ! -e` guarantees no
+# plaintext JSON can ever enter the image layers.
+RUN --mount=type=secret,id=doug_team_seal_key,required=false \
+    DOUG_TEAM_SEAL_KEY_FILE=/run/secrets/doug_team_seal_key \
+    bun packages/engine/scripts/doug-team-image.ts .doug-texts /doug-texts --require-sealed \
+ && test ! -e /doug-texts/doug-team-texts.json
 # The packages again, for the platform the image runs on (amd64 → x64, arm64 → arm64). No install scripts: they
 # would run this machine's binaries against the other platform's, and nothing the server runs needs one.
 ARG TARGETARCH

@@ -1,5 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Executor, eq, gte, schema, sql } from "@dougbot/db";
+import { copiesHouseMaterial } from "./doug-team/protected";
 import { publishMessageCreated } from "./events";
 import { insertMessage, messageView } from "./messages";
 import { runReadOutside } from "./outside";
@@ -49,7 +50,9 @@ export async function sayNowApplies(db: Executor, run: AgentRun) {
 
 /** The words people read, as the line goes out: one line, no secret, no mention, cut to `SAY_NOW_MAX`. */
 export function sayNowText(raw: unknown): string {
-  const line = maskCredentials(typeof raw === "string" ? raw : "")
+  const src = typeof raw === "string" ? raw : "";
+  if (copiesHouseMaterial(src)) return "";
+  const line = maskCredentials(src)
     .replace(/\s+/g, " ")
     // An @ before a name would mention someone (accented names too): the line wakes nobody.
     .replace(/(^|[^\p{L}\p{N}_@.])@(?=[\p{L}\p{N}])/gu, "$1")

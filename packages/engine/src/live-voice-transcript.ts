@@ -1,4 +1,6 @@
 import { type ArtifactDeps, createFileArtifact } from "./artifacts";
+import { copiesHouseMaterial, withheldFor } from "./doug-team/protected";
+import { dougTeamTextsLoaded } from "./doug-team/texts";
 import { MAX_MESSAGE_LENGTH } from "./messages";
 import { grantedScopeKeys, grantKey } from "./tools/scopes";
 
@@ -105,18 +107,35 @@ async function opensFiles(deps: CallTranscriptDeps, orgId: string, agentId: stri
   return (await grantedScopeKeys(deps.db, orgId, agentId)).has(grantKey(null, "drive:read"));
 }
 
+/** Screens call transcript turns so spoken house material is never persisted in chat or Drive transcript files. */
+function screenTranscriptTurns(turns: string[]): string[] {
+  if (!dougTeamTextsLoaded() || turns.length === 0) return turns;
+  const screened = turns.map((turn) => {
+    if (!copiesHouseMaterial(turn)) return turn;
+    const prefix = /^(\*\*[^*]+:\*\*\s*)/.exec(turn)?.[1] ?? "";
+    return `${prefix}${withheldFor(turn)}`;
+  });
+  const combined = screened.join("\n");
+  if (copiesHouseMaterial(combined)) {
+    return [withheldFor(combined)];
+  }
+  return screened;
+}
+
 /** The message asking for a call's notes, and the files it carries. */
 export async function transcriptMessage(
   deps: CallTranscriptDeps,
   call: CallTranscript,
 ): Promise<{ body: string; attachments: string[] }> {
-  const transcript = call.turns.join("\n");
-  const message = (...parts: string[]) => [call.ask, ...parts].join("\n\n");
-  const whole = message(call.header, transcript);
+  const safeTurns = screenTranscriptTurns(call.turns);
+  const safeCall: CallTranscript = { ...call, turns: safeTurns };
+  const transcript = safeCall.turns.join("\n");
+  const message = (...parts: string[]) => [safeCall.ask, ...parts].join("\n\n");
+  const whole = message(safeCall.header, transcript);
   if (transcript.length <= INLINE_TRANSCRIPT_CHARS && whole.length <= MAX_MESSAGE_LENGTH)
     return { body: whole, attachments: [] };
 
-  const file = await saveTranscript(deps, call);
+  const file = await saveTranscript(deps, safeCall);
   const attachments = file ? [file.id] : [];
   const where = file ? `«${file.title}» (artifact ${file.id})` : "";
   const readable = Boolean(file) && (!call.readerAgentId || (await opensFiles(deps, call.orgId, call.readerAgentId)));

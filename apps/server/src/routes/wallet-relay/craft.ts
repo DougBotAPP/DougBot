@@ -1,5 +1,16 @@
+import { randomBytes } from "node:crypto";
 import { readFile, stat } from "node:fs/promises";
-import { BUNDLED_DOUG_TEAM_TEXTS_ENC, dougTeamTextsSource, isSealedBundle, noteCraftUnlock } from "@dougbot/engine";
+import {
+  BUNDLED_DOUG_TEAM_TEXTS_ENC,
+  dougTeamTextsSource,
+  isSealedBundle,
+  noteCraftUnlock,
+  openHouseBundle,
+  SEALED_VERSION_V2,
+  SealedBundleError,
+  sealHouseBundle,
+  wrapCraftKeyForClient,
+} from "@dougbot/engine";
 import type { Context } from "hono";
 import { requestLimitIp } from "../../http/client-ip";
 import { relayError, requireOrg, type WalletRelayDeps, type WalletRelayEnv, walletRelayRouter } from "./kit";
@@ -27,18 +38,81 @@ export const WALLET_RELAY_CRAFT_BUNDLE_TOTAL = { limit: 2000, windowMs: 3600_000
 export const WALLET_RELAY_CRAFT_TTL_MS = 86_400_000;
 
 /**
- * The house craft's unlock (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md): the published image carries
- * the Doug team's texts sealed, and a registered installation that isn't cut off asks here, at boot, for the key that
- * opens them in its memory. Asked for one of its workspaces (`requireOrg`, as every paid route: a bare registration with
- * no workspace gets nothing, docs/adr/doug-0135-doug-wallet.md addendum 2026-12-05), held per installation and for
- * every installation together, and each unlock recorded on the installation's row (`noteCraftUnlock`: how many and
- * when, which the operator reads with its facts) and in the log with the asking address. The key is
- * `DOUG_CRAFT_RELAY_KEY`; without it, `craft_unavailable`. The key itself is never logged, never cached.
+ * The house craft's unlock (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md,
+ * docs/adr/doug-0220-hardened-house-craft-and-bot-upgrades.md):
+ *
+ * - `POST /craft/session` (preferred, zero master-key exposure): the installation sends a RAM-only ephemeral X25519
+ *   public key (`clientPublicKey`). The relay opens its master sealed bundle strictly inside its own memory using
+ *   `DOUG_CRAFT_RELAY_KEY`, generates a fresh 256-bit random session key, re-seals the bundle as `DOUGCRAFT2` bound
+ *   to `installation:<id>`, wraps the session key to `clientPublicKey` via X25519 ECDH + HKDF-SHA-256 + AES-256-GCM,
+ *   and zeroes the session key. `DOUG_CRAFT_RELAY_KEY` never leaves the relay server.
+ * - `GET /craft/bundle` and `POST /craft/unlock`: legacy endpoints kept for older installations already in the field.
  */
 export function walletRelayCraftRoutes(deps: WalletRelayDeps) {
   const app = walletRelayRouter();
   app.use("/craft/*", requireOrg);
   const sealed = sealedBundleReader(deps.config.DOUG_TEAM_TEXTS, deps.bundledTexts);
+
+  /**
+   * Ephemeral per-installation sealed session (doug-0220): never sends `DOUG_CRAFT_RELAY_KEY` to any client. Each
+   * installation receives a unique `DOUGCRAFT2` ciphertext bound to `installation:<id>` plus an X25519-wrapped
+   * one-time session key.
+   */
+  app.post("/craft/session", async (c) => {
+    const installation = c.get("installation").id;
+    const masterKey = deps.config.DOUG_CRAFT_RELAY_KEY;
+    const rawMaster = masterKey ? await sealed() : null;
+    if (!masterKey || !rawMaster)
+      return relayError(c, 404, "craft_unavailable", "This relay doesn't serve the house craft");
+    const body = (await c.req.json().catch(() => null)) as { clientPublicKey?: unknown } | null;
+    const clientPublicKey = typeof body?.clientPublicKey === "string" ? body.clientPublicKey.trim() : "";
+    if (!clientPublicKey)
+      return relayError(c, 400, "invalid_request", "Missing ephemeral clientPublicKey for craft session");
+    const taken = await deps.rateLimiter.consume(`wallet-relay:craft:${installation}`, WALLET_RELAY_CRAFT_LIMIT);
+    if (!taken.allowed) return limited(c, taken.resetAt);
+    const total = await deps.rateLimiter.consume("wallet-relay:craft", WALLET_RELAY_CRAFT_TOTAL);
+    if (!total.allowed) {
+      deps.log?.warn("wallet relay: the house craft's hourly ceiling was reached", { installationId: installation });
+      return limited(c, total.resetAt);
+    }
+    const binding = `installation:${installation}`;
+    const sessionKey = randomBytes(32);
+    try {
+      const texts = openHouseBundle(rawMaster, masterKey);
+      const wrapped = wrapCraftKeyForClient(sessionKey, clientPublicKey, binding);
+      const sealedForClient = sealHouseBundle(texts, sessionKey, { version: SEALED_VERSION_V2, binding });
+      await noteCraftUnlock(deps.db, installation);
+      deps.log?.info("wallet relay: ephemeral house craft session issued", {
+        installationId: installation,
+        bytes: sealedForClient.byteLength,
+        ip: requestLimitIp(c.req.raw.headers, deps.trustedProxies),
+      });
+      c.header("cache-control", "no-store");
+      return c.json(
+        {
+          version: SEALED_VERSION_V2,
+          bundle: sealedForClient.toString("base64"),
+          wrappedKey: wrapped.wrappedKey,
+          serverPublicKey: wrapped.serverPublicKey,
+          binding,
+          ttlMs: WALLET_RELAY_CRAFT_TTL_MS,
+          expiresAt: Date.now() + WALLET_RELAY_CRAFT_TTL_MS,
+        },
+        200,
+      );
+    } catch (error) {
+      if (error instanceof SealedBundleError && /public key/i.test(error.message)) {
+        return relayError(c, 400, "invalid_request", "Invalid ephemeral clientPublicKey");
+      }
+      deps.log?.error("wallet relay: could not issue ephemeral house craft session", {
+        installationId: installation,
+        error: String(error),
+      });
+      return relayError(c, 500, "internal_error", "Could not prepare house craft session");
+    } finally {
+      sessionKey.fill(0);
+    }
+  });
 
   /**
    * The sealed bundle itself (doug-0136 addendum 2026-12-06): a server built from the repository carries no texts, so
@@ -48,6 +122,14 @@ export function walletRelayCraftRoutes(deps: WalletRelayDeps) {
    * answers `craft_unavailable`.
    */
   app.get("/craft/bundle", async (c) => {
+    if (deps.config.DOUG_CRAFT_ALLOW_LEGACY_UNLOCK !== "on") {
+      return relayError(
+        c,
+        410,
+        "legacy_unlock_disabled",
+        "Legacy master-key bundle download is disabled; use POST /craft/session with an ephemeral X25519 key",
+      );
+    }
     const installation = c.get("installation").id;
     const bytes = deps.config.DOUG_CRAFT_RELAY_KEY ? await sealed() : null;
     if (!bytes) return relayError(c, 404, "craft_unavailable", "This relay doesn't serve the house craft");
@@ -73,6 +155,14 @@ export function walletRelayCraftRoutes(deps: WalletRelayDeps) {
   });
 
   app.post("/craft/unlock", async (c) => {
+    if (deps.config.DOUG_CRAFT_ALLOW_LEGACY_UNLOCK !== "on") {
+      return relayError(
+        c,
+        410,
+        "legacy_unlock_disabled",
+        "Legacy master-key unlock is disabled; use POST /craft/session with an ephemeral X25519 key",
+      );
+    }
     const installation = c.get("installation").id;
     const key = deps.config.DOUG_CRAFT_RELAY_KEY;
     if (!key) return relayError(c, 404, "craft_unavailable", "This relay doesn't unlock the house craft");

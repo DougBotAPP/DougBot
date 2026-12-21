@@ -1,3 +1,5 @@
+import { isClicheSystemFont } from "./sony-fonts";
+
 /*
  * The piece's check before review (docs/adr/doug-0010-design-review.md, addendum 2026-12-09): the server's browser opens
  * the page a designer agent sends with `send_design_for_review`, `DESIGN_MEASURE_SCRIPT` measures every text of every
@@ -436,6 +438,13 @@ export function designFindings(measure: PageMeasure, pictures: number): DesignFi
     found.push({
       level: "look",
       message: `${fonts.size} font families (${[...fonts.values()].join(", ")}): a piece usually holds ${MAX_FONTS}.`,
+    });
+  }
+  const cliches = [...fonts.values()].filter((f) => isClicheSystemFont(f));
+  if (cliches.length > 0) {
+    found.push({
+      level: "look",
+      message: `Generic system font${cliches.length > 1 ? "s" : ""} detected (${cliches.join(", ")}): replace with the brand's editorial typography.`,
     });
   }
   const accentCount = accents(hues);

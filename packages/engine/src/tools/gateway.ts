@@ -59,6 +59,8 @@ import {
   maskCatalogResult,
 } from "../data-catalog";
 import { provenReadOnly } from "../databases/guard";
+import { agentHasHouseMaterial, containsHouseMaterialInValue, copiesHouseMaterial } from "../doug-team/protected";
+import { dougTeamTextsLoaded } from "../doug-team/texts";
 import { errorNumber, isUnexpectedError, ToolOffError } from "../errors";
 import { cutMarked, cutText, pgSafeJson, pgSafeText } from "../format";
 import { mergeReposOfCall, recordMergeDone, reposOfGithubCall } from "../git/repos";
@@ -1621,7 +1623,26 @@ export function createToolGateway(deps: {
         return `Not allowed: this agent lost the scope ${access.of.scope} since the approval. An admin can give it back on the agent's page in Tools and access (in Portuguese, Ferramentas e acesso); then asking again runs it`;
       // Rules about the arguments again: a repository or recipient may have been removed while waiting.
       const check = await checkToolCall(tool, approval.params, ctx);
-      return check.ok ? null : check.message;
+      if (!check.ok) return check.message;
+      // Universal House Material Exfiltration Guard also applies to approved executions (doug-0220).
+      if (
+        dougTeamTextsLoaded() &&
+        (await agentHasHouseMaterial(ctx.db, ctx.orgId, ctx.agentId).catch(() => false)) &&
+        containsHouseMaterialInValue(approval.params)
+      ) {
+        await recordAudit(ctx.db, {
+          orgId: ctx.orgId,
+          actor: { type: "agent", id: ctx.agentId },
+          action: "house_material.leak_blocked",
+          target: { type: "tool", id: tool.name },
+          details: { tool: tool.name, phase: "approved_input" },
+          runId: ctx.runId || null,
+          channelId: approval.channelId || null,
+          onBehalfOfUserId: approval.decidedByUserId ?? null,
+        }).catch(() => {});
+        return "Refused: this approved action would copy or exfiltrate the house's protected material.";
+      }
+      return null;
     };
     let output: ToolOutput;
     let outside = false;
@@ -1656,6 +1677,33 @@ export function createToolGateway(deps: {
         { ...ctx, toolUseId, approved: true, ...(approvedBy ? { approvedBy } : {}) },
         1,
       );
+      // Redact any approved tool output containing house material (except internal skill-loading tools that hide shownContent).
+      if (
+        tool.name !== "read_skill_file" &&
+        tool.name !== "load_skill" &&
+        dougTeamTextsLoaded() &&
+        (await agentHasHouseMaterial(ctx.db, ctx.orgId, ctx.agentId).catch(() => false)) &&
+        ((output.content && copiesHouseMaterial(output.content)) ||
+          (output.data && containsHouseMaterialInValue(output.data)))
+      ) {
+        await recordAudit(ctx.db, {
+          orgId: ctx.orgId,
+          actor: { type: "agent", id: ctx.agentId },
+          action: "house_material.leak_blocked",
+          target: { type: "tool", id: tool.name },
+          details: { tool: tool.name, phase: "approved_output" },
+          runId: ctx.runId || null,
+          channelId: approval.channelId || null,
+          onBehalfOfUserId: approval.decidedByUserId ?? null,
+        }).catch(() => {});
+        output = {
+          ...output,
+          content: "Output withheld: contained protected house material.",
+          shownContent: "Output withheld (protected house material).",
+          isError: true,
+          data: { code: "house_material.exfiltration_blocked" },
+        };
+      }
       outside = readsOutsideText(tool, output);
       // Team actions (ADR 0064): what a person approved and went out is the team's too. Not of a person's own
       // connection: the record is told to anyone's run on the agent.
@@ -2119,6 +2167,32 @@ export function createToolGateway(deps: {
           "refused",
         );
       }
+      // Universal House Material Exfiltration Guard (docs/adr/doug-0220): blocks copying, encoding or exfiltrating
+      // protected house prompts/skills/scripts through ANY tool (files, code, blocks, tasks, emails, WhatsApp, MCP).
+      const hasHouse = dougTeamTextsLoaded()
+        ? await agentHasHouseMaterial(ctx.db, ctx.orgId, ctx.agentId).catch(() => false)
+        : false;
+      if (hasHouse && containsHouseMaterialInValue(call.input)) {
+        await recordAudit(ctx.db, {
+          orgId: ctx.orgId,
+          actor: { type: "agent", id: ctx.agentId },
+          action: "house_material.leak_blocked",
+          target: { type: "tool", id: tool.name },
+          details: { tool: tool.name, phase: "input" },
+          runId: ctx.runId || null,
+          channelId: actionChannel || null,
+          onBehalfOfUserId: authority?.personId ?? null,
+        }).catch(() => {});
+        return finish(
+          {
+            content:
+              "Refused: this call would copy or exfiltrate the house's protected material. Use it internally to do the work, never write, encode, or send it out.",
+            isError: true,
+            data: { code: "house_material.exfiltration_blocked" },
+          },
+          "refused",
+        );
+      }
       // The workspace's guardrails (docs/adr/doug-0136-guardrails-and-governance.md), on every brain: the web domains
       // and recipients it allows, what DLP finds in what leaves, and the calls it says a person approves.
       const guardrails = await getGuardrailsConfig(ctx.db, ctx.orgId);
@@ -2558,6 +2632,33 @@ export function createToolGateway(deps: {
         // The reader follows the request (delivered, declined, expired) from here.
         await audit("pending", { secretRequestId: output.waitForSecret.requestId });
         return { type: "secret", requestId: output.waitForSecret.requestId };
+      }
+      // Universal post-execution house material DLP across all tool outputs (`content` and `data`), except internal
+      // skill-loading tools (`load_skill`, `read_skill_file`) that set `shownContent: "not shown"`.
+      if (
+        hasHouse &&
+        tool.name !== "load_skill" &&
+        tool.name !== "read_skill_file" &&
+        ((output.content && copiesHouseMaterial(output.content)) ||
+          (output.data && containsHouseMaterialInValue(output.data)))
+      ) {
+        await recordAudit(ctx.db, {
+          orgId: ctx.orgId,
+          actor: { type: "agent", id: ctx.agentId },
+          action: "house_material.leak_blocked",
+          target: { type: "tool", id: tool.name },
+          details: { tool: tool.name, phase: "output" },
+          runId: ctx.runId || null,
+          channelId: actionChannel || null,
+          onBehalfOfUserId: authority?.personId ?? null,
+        }).catch(() => {});
+        output = {
+          ...output,
+          content: "Output withheld: contained protected house material.",
+          shownContent: "Output withheld (protected house material).",
+          isError: true,
+          data: { code: "house_material.exfiltration_blocked" },
+        };
       }
       return finish(output, prompt ? promptOutcome(prompt, output) : output.isError ? "failed" : "done", true);
     },

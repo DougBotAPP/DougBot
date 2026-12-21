@@ -83,7 +83,7 @@ import {
   stallWords,
 } from "./brain-silence";
 import { cachedClaudeAiIds, claudeDisabledToolsFor } from "./cli-mcp";
-import { cliSkillsOf, SKILLS_MAX, writeSkillsPlugin } from "./cli-skills";
+import { cliSkillsOf, pruneSkillsPlugins, removeSkillsPlugin, SKILLS_MAX, writeSkillsPlugin } from "./cli-skills";
 import { coAuthorLines } from "./co-authors";
 import { ownBranches } from "./command-gate";
 import { DELEGATED_RESULT_CHARS, type DelegatedBridge } from "./delegated-tools";
@@ -2519,6 +2519,7 @@ export class BrainManager {
 
   constructor(private readonly opts: BrainManagerOptions) {
     this.log = opts.log ?? (() => {});
+    pruneSkillsPlugins(opts.root);
   }
 
   /** Number of structural config-triggered process restarts recorded by this manager. */
@@ -4371,8 +4372,15 @@ export class BrainManager {
     } catch {
       // nothing kept
     }
-    // The process may still read its files while it exits.
-    const cleanup = () => rmSync(live.dir, { recursive: true, force: true });
+    // The process may still read its files while it exits; wipe both its run dir and any materialized skills plugin
+    // once no other live/spare process for the same agent still uses it.
+    const cleanup = () => {
+      rmSync(live.dir, { recursive: true, force: true });
+      const stillInUse =
+        [...this.live.values()].some((l) => l.agentId === live.agentId) ||
+        [...this.spares.values()].some((s) => s.agentId === live.agentId);
+      if (!stillInUse) removeSkillsPlugin(this.opts.root, live.agentId);
+    };
     if (live.proc.exited) cleanup();
     else live.proc.onExit(cleanup);
   }

@@ -79,6 +79,7 @@ export * from "./billing-link";
 export * from "./block-checks";
 export * from "./block-state";
 export * from "./blocks";
+export * from "./bot-craft";
 export * from "./brain-settings";
 export * from "./brains/claude-code";
 export * from "./brains/codex";

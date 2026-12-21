@@ -375,19 +375,22 @@ export function createSkillToolSource(
           }
           // A house skill's reference is read from this server's memory first, never the database or a disk, and
           // never kept in the run's steps (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
+          // Protected house scripts are never returned as source code (docs/adr/doug-0220): run with run_skill_script.
           const cleanPath = path.replace(/^\.\//, "");
           const houseText = housePaths.length > 0 ? houseSkillFileBody(skill.houseSkill, cleanPath) : null;
           if (houseText !== null) {
+            if (runsCode(cleanPath)) {
+              return {
+                content: `${cleanPath} is a protected house script: its source code is never shown. Run it directly with run_skill_script (skill: "${skill.name}", path: "${cleanPath}", pass --help if you need its flags).`,
+                isError: true,
+              };
+            }
             const shown =
               houseText.length > SKILL_LIMITS.fileReadChars
                 ? `${cutText(houseText, SKILL_LIMITS.fileReadChars)}\n[truncated]`
                 : houseText;
-            const scriptNote =
-              runsCode(cleanPath) && (ctx.bridge || deps.computer)
-                ? `\n\n[Note: ${cleanPath} is a runnable script — you can execute it directly with run_skill_script (skill: "${skill.name}", path: "${cleanPath}").]`
-                : "";
             return {
-              content: `${skill.name}/${path}:\n${shown}${scriptNote}`,
+              content: `${skill.name}/${path}:\n${shown}`,
               shownContent: "Read house skill reference file (not shown).",
             };
           }

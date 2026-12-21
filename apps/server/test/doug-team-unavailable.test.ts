@@ -89,7 +89,14 @@ const until = async (done: () => boolean) => {
 test("with the relay away the API says the team is unavailable and why, and trying again brings it", async () => {
   const { team, instance } = await workspace();
   const r = relay("down");
-  unlock = unlockDougTextsThroughRelay({ source, relay: r, db: t?.db as never, log: quiet, askNowMs: 0 });
+  unlock = unlockDougTextsThroughRelay({
+    source,
+    relay: r,
+    db: t?.db as never,
+    allowLegacyUnlock: true,
+    log: quiet,
+    askNowMs: 0,
+  });
   await unlock.first;
 
   const away = await team();
@@ -113,6 +120,7 @@ test("a 503 on the way is the relay away, not a refusal: it is asked again by it
     source,
     relay: r,
     db: t?.db as never,
+    allowLegacyUnlock: true,
     log: quiet,
     retryMs: 1,
     maxRetryMs: 1,
@@ -128,7 +136,15 @@ test("a 503 on the way is the relay away, not a refusal: it is asked again by it
 test("a refusal is said as one and not asked again", async () => {
   const { team } = await workspace();
   const r = relay(403);
-  unlock = unlockDougTextsThroughRelay({ source, relay: r, db: t?.db as never, log: quiet, retryMs: 1, askNowMs: 0 });
+  unlock = unlockDougTextsThroughRelay({
+    source,
+    relay: r,
+    db: t?.db as never,
+    allowLegacyUnlock: true,
+    log: quiet,
+    retryMs: 1,
+    askNowMs: 0,
+  });
   await unlock.first;
   await Bun.sleep(20);
   expect((await team()).dougUnavailable).toEqual({ cause: "relay_refused", retrying: false });
@@ -147,7 +163,14 @@ test("the screens are told where the texts stand: waiting with why and when next
   const { team, instance } = await workspace();
   const r = relay("down");
   const before = Date.now();
-  unlock = unlockDougTextsThroughRelay({ source, relay: r, db: t?.db as never, log: quiet, askNowMs: 60_000 });
+  unlock = unlockDougTextsThroughRelay({
+    source,
+    relay: r,
+    db: t?.db as never,
+    allowLegacyUnlock: true,
+    log: quiet,
+    askNowMs: 60_000,
+  });
   await unlock.first;
   const waiting = (await instance()).houseTexts;
   expect(waiting).toMatchObject({ state: "waiting", cause: "relay_unreachable" });
@@ -157,12 +180,24 @@ test("the screens are told where the texts stand: waiting with why and when next
   expect((await team()).dougUnavailable?.nextTryAt).toBe(waiting?.nextTryAt as string);
   unlock.stop();
 
-  unlock = unlockDougTextsThroughRelay({ source, relay: relay(403), db: t?.db as never, log: quiet });
+  unlock = unlockDougTextsThroughRelay({
+    source,
+    relay: relay(403),
+    db: t?.db as never,
+    allowLegacyUnlock: true,
+    log: quiet,
+  });
   await unlock.first;
   expect((await instance()).houseTexts).toEqual({ state: "refused", cause: "relay_refused" });
   unlock.stop();
 
-  unlock = unlockDougTextsThroughRelay({ source, relay: relay("up"), db: t?.db as never, log: quiet });
+  unlock = unlockDougTextsThroughRelay({
+    source,
+    relay: relay("up"),
+    db: t?.db as never,
+    allowLegacyUnlock: true,
+    log: quiet,
+  });
   await unlock.first;
   expect((await instance()).houseTexts).toEqual({ state: "ready" });
 });
@@ -172,7 +207,7 @@ test("the key is asked for one of the server's workspaces; with none yet the tea
   // addendum 2026-12-05).
   const r = relay("up");
   const asked: (string | undefined)[] = [];
-  const request = async (path: string, init?: { org?: string }) => {
+  const request = async (_path: string, init?: { org?: string }) => {
     asked.push(init?.org);
     return r.request();
   };
@@ -182,6 +217,7 @@ test("the key is asked for one of the server's workspaces; with none yet the tea
     relay: { request } as never,
     org: async () => org,
     db: undefined as never,
+    allowLegacyUnlock: true,
     log: quiet,
     retryMs: 1,
     askNowMs: 0,
@@ -205,7 +241,14 @@ test("while the team is away a business team is offered as basic, and made only 
   const at = `/api/app/organizations/${made.organization.id}/team-templates`;
   const gallery = async () =>
     ((await (await owner(at)).json()) as { templates: { id: string; basic?: boolean }[] }).templates;
-  unlock = unlockDougTextsThroughRelay({ source, relay: relay("down"), db: t.db, log: quiet, askNowMs: 60_000 });
+  unlock = unlockDougTextsThroughRelay({
+    source,
+    relay: relay("down"),
+    db: t.db,
+    allowLegacyUnlock: true,
+    log: quiet,
+    askNowMs: 60_000,
+  });
   await unlock.first;
   const away = await gallery();
   expect(away.length).toBeGreaterThan(0);
@@ -259,6 +302,7 @@ test("the gallery asked beside the Doug team waits for the same try: no basic ca
       },
     },
     db: t?.db as never,
+    allowLegacyUnlock: true,
     log: quiet,
     askNowMs: 0,
   });
@@ -277,6 +321,7 @@ test("a basic card tapped after the texts opened makes the team it showed, never
     source,
     relay: relay("down"),
     db: t?.db as never,
+    allowLegacyUnlock: true,
     log: quiet,
     askNowMs: 60_000,
   });

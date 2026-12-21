@@ -385,8 +385,9 @@ describe("OVH, DougBot's own server", () => {
       method: "POST",
       headers: { ...auth, "x-dougbot-org": "0193eeee-0000-4000-8000-00000000c0c0" },
     });
-    expect(craft.status).toBe(200);
-    expect(((await craft.json()) as { key: string }).key).toBe(OVH_ENV.DOUG_CRAFT_RELAY_KEY);
+    // Legacy master-key unlock is disabled by default so DOUG_CRAFT_RELAY_KEY never leaves the relay.
+    expect(craft.status).toBe(410);
+    expect(await craft.text()).not.toContain(OVH_ENV.DOUG_CRAFT_RELAY_KEY);
 
     // Every other relay is mounted: each answers its own way, never the 404 of a server that doesn't run it.
     expect(

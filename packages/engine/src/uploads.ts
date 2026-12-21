@@ -11,6 +11,8 @@ import {
   fileReach,
 } from "./artifacts";
 import { recordAudit } from "./audit";
+import { agentHasHouseMaterial, copiesHouseMaterialInBytes } from "./doug-team/protected";
+import { dougTeamTextsLoaded } from "./doug-team/texts";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { formatBytes } from "./format";
 import { pictureSize } from "./image-size";
@@ -154,6 +156,28 @@ export async function completeUpload(
   if (input.sha256 && input.sha256.toLowerCase() !== sha) {
     await failUpload(deps, row.id, "the file arrived damaged (SHA-256 mismatch)");
     throw new ValidationError("The file arrived damaged (SHA-256 mismatch)", "upload.sha_mismatch");
+  }
+  // Server-side House Material DLP across ALL uploads (plain files, binaries, gzip/zip, uploaded folders, >5 MB,
+  // and shareSavedFile) before any byte is written to Drive (docs/adr/doug-0220).
+  if (
+    dougTeamTextsLoaded() &&
+    (await agentHasHouseMaterial(db, row.orgId, row.agentId).catch(() => false)) &&
+    copiesHouseMaterialInBytes(input.bytes)
+  ) {
+    await failUpload(deps, row.id, "Refused: uploaded file contains protected house material.");
+    await recordAudit(db, {
+      orgId: row.orgId,
+      actor: { type: "agent", id: row.agentId },
+      action: "house_material.leak_blocked",
+      target: { type: "tool", id: "upload_file" },
+      details: { path: row.path, name: input.name, phase: "upload_bytes" },
+      runId: row.runId ?? null,
+      channelId: row.channelId,
+    }).catch(() => {});
+    throw new ForbiddenError(
+      "Refused: uploaded file contains protected house material.",
+      "house_material.exfiltration_blocked",
+    );
   }
   // Claim it: one completion only, even with two requests at once.
   const [claimed] = await db

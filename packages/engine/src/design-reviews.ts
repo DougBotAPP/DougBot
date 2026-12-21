@@ -43,6 +43,7 @@ const { videoReviewNotes, videoReviews, videoReviewVersions } = schema;
  */
 
 export const SEND_DESIGN_FOR_REVIEW_TOOL = DESIGN_TOOL_NAME;
+export const CHECK_DESIGN_PIECE_TOOL = "check_design_piece";
 /** The largest editable page: a carousel with its photos and fonts inlined. */
 export const DESIGN_SOURCE_BYTES = 40 * 1024 * 1024;
 /** A slide's picture, by the name it was stored with. */
@@ -415,16 +416,80 @@ function editDesignTool(deps: VideoReviewDeps): ToolDefinition {
   };
 }
 
+/** Pre-flight visual QA check for a design HTML page before calling `send_design_for_review` (doug-0220). */
+function checkDesignPieceTool(deps: VideoReviewDeps): ToolDefinition {
+  return {
+    name: CHECK_DESIGN_PIECE_TOOL,
+    description:
+      "Pre-flight visual QA check on a design piece's HTML page (artifact_id or inline html) before calling send_design_for_review. Measures every slide in the server's browser: cut/clipped text, WCAG contrast, safe zones for 9:16 stories/reels, overlapping layers, font count, cliché system fonts, and external references. Fix all reported `fix` issues before submitting.",
+    scope: "",
+    inputSchema: {
+      type: "object",
+      properties: {
+        source_artifact_id: { type: "string", minLength: 36, maxLength: 36 },
+        html: { type: "string", maxLength: 500_000 },
+        slide_count: { type: "integer", minimum: 1, maximum: 20 },
+      },
+      additionalProperties: false,
+    },
+    async execute(input, ctx) {
+      let html = typeof input.html === "string" ? input.html : "";
+      if (!html && typeof input.source_artifact_id === "string") {
+        const actor: ArtifactActor = {
+          type: "agent",
+          agentId: ctx.agentId,
+          channelId: ctx.channelId,
+          threadId: replyThreadOf(ctx),
+          runId: ctx.runId,
+        };
+        await storedFileOfArtifact(deps.artifacts, actor, ctx.orgId, input.source_artifact_id);
+        const stored = await reviewVersionFile(deps, ctx.orgId, input.source_artifact_id);
+        const obj = stored ? await stored.store.get(stored.blobKey) : null;
+        if (!obj) return { content: "Source artifact file could not be read.", isError: true };
+        html = new TextDecoder().decode(obj.body);
+      }
+      if (!html.trim()) return { content: "Provide either source_artifact_id or html to check.", isError: true };
+      const external = outsideReferences(html);
+      const findings: DesignFinding[] = [];
+      if (external.length > 0) {
+        findings.push({
+          level: "fix",
+          message: `Page has ${external.length} external reference(s) that won't load offline (${external.slice(0, 3).join(", ")}). Inline all images and fonts as data: URLs.`,
+        });
+      }
+      const expectedSlides =
+        typeof input.slide_count === "number"
+          ? input.slide_count
+          : Math.max(1, (html.match(/<section\b[^>]*class=["'][^"']*\bslide\b|data-slide\b/gi) ?? []).length);
+      const measured = await checkDesignPage(deps.pageMeasurer, html, expectedSlides);
+      if (measured) findings.push(...measured);
+      const fixes = findings.filter((f) => f.level === "fix");
+      const looks = findings.filter((f) => f.level === "look");
+      const lines = [
+        `Design piece QA: ${fixes.length === 0 ? "PASS" : "FAIL (fix before send_design_for_review)"}`,
+        ...(fixes.length > 0 ? [`Fixes:\n${findingLines(fixes)}`] : []),
+        ...(looks.length > 0 ? [`Looks:\n${findingLines(looks)}`] : []),
+        ...(measured === null ? ["Note: server browser measurer unavailable; only static offline checks ran."] : []),
+      ];
+      return {
+        content: lines.join("\n\n"),
+        data: { pass: fixes.length === 0, fixes: fixes.length, looks: looks.length },
+      };
+    },
+  };
+}
+
 /**
- * `send_design_for_review`, and `edit_design` where the server's browser can edit pages, for agents in a run (a
- * routine's background run sends nothing).
+ * `send_design_for_review`, `check_design_piece`, and `edit_design` where the server's browser can edit pages, for
+ * agents in a run (a routine's background run sends nothing).
  */
 export function createDesignReviewToolSource(deps: VideoReviewDeps | null): ToolSource {
   return {
     name: "design-review",
     async tools(ctx) {
       if (!deps || !ctx.runId || ctx.background) return [];
-      return deps.pageMeasurer?.pageWork ? [sendDesignTool(deps), editDesignTool(deps)] : [sendDesignTool(deps)];
+      const base = [sendDesignTool(deps), checkDesignPieceTool(deps)];
+      return deps.pageMeasurer?.pageWork ? [...base, editDesignTool(deps)] : base;
     },
   };
 }

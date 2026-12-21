@@ -57,6 +57,7 @@ import {
   createAskUserToolSource,
   createBlobStoreResolver,
   createBlockToolSource,
+  createBotCraftToolSource,
   createBrandToolSource,
   createBrowserHandoffToolSource,
   createBrowserLive,
@@ -1112,6 +1113,8 @@ export function buildEngine(o: EngineOptions) {
             : {}),
       }),
       createDesignReviewToolSource(videoReviews),
+      // Deterministic pre-delivery QA gates scoped per specialist role (docs/adr/doug-0220).
+      createBotCraftToolSource(),
       // The workspace's WhatsApp numbers, read and written by their agent and the people on them, as the same person
       // who answers there (docs/adr/doug-0004-whatsapp-bridge.md): listed only for an agent that may see one.
       // The workspace's Doug calls a phone, with approval, through an owner's line (docs/adr/doug-0035-phone-calls.md).

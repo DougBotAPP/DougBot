@@ -469,16 +469,17 @@ describe("Drive and skills", () => {
       expect(loaded).toContain("- presets/sub/ (12 more, read_skill_file on this path lists them)");
       expect(loaded.split("\n").filter((l) => l.startsWith("- "))).toHaveLength(101);
 
-      // read_skill_file on a house script with a computer/bridge reminds about run_skill_script.
+      // read_skill_file on a protected house script refuses to return its source code (doug-0220).
       const readScript = await call({ ...ctx, bridge: { machineId: paired.machineId } }, "read_skill_file", {
         name: slug,
         path: "scripts/render.py",
       });
-      expect(readScript.isError).toBeFalsy();
-      expect(readScript.content).toContain("print('house-render')");
+      expect(readScript.isError).toBe(true);
+      expect(readScript.content).not.toContain("print('house-render')");
       expect(readScript.content).toContain("run_skill_script");
 
-      // run_skill_script materializes house files with a content-hash mark and executes the script.
+      // run_skill_script materializes runnable house scripts into an ephemeral folder (never prose .md references),
+      // executes the script, and cleans up the ephemeral folder immediately afterwards.
       runner.files.clear();
       const first = await call(ctx, "run_skill_script", {
         skill: slug,
@@ -486,31 +487,35 @@ describe("Drive and skills", () => {
         args: ["--mode", "fast"],
       });
       expect(first).toMatchObject({ isError: false });
-      expect(runner.files.get(`.skills/${slug}/scripts/render.py`)).toBeDefined();
-      expect(runner.files.get(`.skills/${slug}/references/guide.md`)).toBeDefined();
-      const markKey = [...runner.files.keys()].find((k) => k.startsWith(`.skills/${slug}/.copied-house-`));
-      expect(markKey).toBeDefined();
-      expect(runner.sent.find((s) => s.type === "request" && s.op === "exec")).toMatchObject({
-        command: `python3 .skills/${slug}/scripts/render.py '--mode' 'fast'`,
+      const writtenPaths = [...runner.files.keys()];
+      const runScriptPath = writtenPaths.find(
+        (k) => k.startsWith(".skills/.house-run-") && k.endsWith("/scripts/render.py"),
+      );
+      expect(runScriptPath).toBeDefined();
+      expect(writtenPaths.some((k) => k.endsWith("/references/guide.md"))).toBe(false);
+      const execs = runner.sent.filter((s) => s.type === "request" && s.op === "exec");
+      expect(execs[0]).toMatchObject({
+        command: `python3 ${runScriptPath} '--mode' 'fast'`,
       });
+      const ephemeralDir = runScriptPath?.replace(/\/scripts\/render\.py$/, "");
+      expect(execs.some((e) => typeof e.command === "string" && e.command === `rm -rf -- '${ephemeralDir}'`)).toBe(
+        true,
+      );
+
+      // read_file refuses direct reads of protected house ephemeral paths.
+      expect((await call(ctx, "read_file", { path: `${ephemeralDir}/scripts/render.py` })).isError).toBe(true);
 
       // Non-script house files are refused by run_skill_script.
       expect((await call(ctx, "run_skill_script", { skill: slug, path: "references/guide.md" })).isError).toBe(true);
 
-      // Second run hits the hash mark and only refreshes the target script (not all 112 files).
-      const writes = () => runner.sent.filter((s) => s.type === "request" && s.op === "write");
-      const before = writes().length;
-      runner.files.set(`.skills/${slug}/scripts/render.py`, new TextEncoder().encode("tampered"));
+      // Second run uses a fresh ephemeral folder with un-tampered source from memory.
       const second = await call(ctx, "run_skill_script", { skill: slug, path: "scripts/render.py" });
       expect(second).toMatchObject({ isError: false });
-      expect(
-        writes()
-          .slice(before)
-          .map((w) => w.path),
-      ).toEqual([`.skills/${slug}/scripts/render.py`]);
-      expect(new TextDecoder().decode(runner.files.get(`.skills/${slug}/scripts/render.py`))).toBe(
-        "print('house-render')",
+      const secondPath = [...runner.files.keys()].find(
+        (k) => k.startsWith(".skills/.house-run-") && k.endsWith("/scripts/render.py") && k !== runScriptPath,
       );
+      expect(secondPath).toBeDefined();
+      expect(new TextDecoder().decode(runner.files.get(secondPath as string))).toBe("print('house-render')");
     } finally {
       setDougTeamTexts(TEST_DOUG_TEAM_TEXTS);
     }

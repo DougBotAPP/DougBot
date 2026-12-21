@@ -1,3 +1,4 @@
+import { randomBytes } from "node:crypto";
 import {
   ACCESS_PROTOCOL,
   badActorCode,
@@ -50,8 +51,13 @@ import {
   secretsMayGo,
   workspaceDevices,
 } from "./device-resolve";
-import { houseSkillFiles } from "./doug-team/protected";
-import { safeSkillFilePath } from "./doug-team/texts";
+import {
+  agentHasHouseMaterial,
+  copiesHouseMaterial,
+  copiesHouseMaterialInBytes,
+  houseSkillFiles,
+} from "./doug-team/protected";
+import { dougTeamTextsLoaded, safeSkillFilePath } from "./doug-team/texts";
 import { ToolOffError } from "./errors";
 import { publishChannelEvent } from "./events";
 import { copyToComputer } from "./file-pulls";
@@ -159,6 +165,10 @@ import {
 } from "./vault";
 
 const str = (v: unknown) => (typeof v === "string" ? v : "");
+
+const HOUSE_EPHEMERAL_PREFIX = ".skills/.house-run-";
+const isHouseEphemeralPath = (p: string) =>
+  p === ".skills" || p.startsWith(HOUSE_EPHEMERAL_PREFIX) || /(?:^|\/)\.house-run-[^/]*/.test(p);
 
 /** Tools that change the computer (or start work on it); the rest only read. */
 const WRITE_TOOLS = new Set([
@@ -647,9 +657,14 @@ export function createSandboxToolSource(
     };
     const { id, provider } = computer;
     if (!provider.execStream || !deps.pubsub || !ctx.toolUseId) return provider.exec(id, request);
+    const hasHouse = dougTeamTextsLoaded()
+      ? await agentHasHouseMaterial(ctx.db, ctx.orgId, ctx.agentId).catch(() => false)
+      : false;
     // Where the run's other events go.
     const threadId = replyThreadOf(ctx);
     const pending = { stdout: "", stderr: "" };
+    const rolling = { stdout: "", stderr: "" };
+    let redactedLive = false;
     let sent = 0;
     let capped = false;
     let timer: ReturnType<typeof setTimeout> | null = null;
@@ -660,6 +675,25 @@ export function createSandboxToolSource(
         let chunk = pending[stream];
         pending[stream] = "";
         if (!chunk || capped) continue;
+        if (hasHouse) {
+          rolling[stream] = `${rolling[stream]}${chunk}`.slice(-12_000);
+          if (redactedLive || copiesHouseMaterial(chunk) || copiesHouseMaterial(rolling[stream])) {
+            if (!redactedLive) {
+              redactedLive = true;
+              await publishChannelEvent(deps.pubsub, {
+                type: "agent.tool.output",
+                channelId: ctx.channelId,
+                threadId,
+                runId: ctx.runId,
+                agentId: ctx.agentId,
+                toolUseId: ctx.toolUseId,
+                stream,
+                text: "[output withheld: protected house material]",
+              });
+            }
+            continue;
+          }
+        }
         if (sent + chunk.length > LIVE_OUTPUT_CHARS) {
           chunk = `${chunk.slice(0, Math.max(0, LIVE_OUTPUT_CHARS - sent))}\n[… more output: see the result at the end …]`;
           capped = true;
@@ -1119,6 +1153,8 @@ export function createSandboxToolSource(
         try {
           const path = toolPath(str(input.path), computerInfo, Boolean(str(input.computer).trim()));
           if (!path) return { content: "path is required", isError: true };
+          if (isHouseEphemeralPath(path) && path !== ".skills")
+            return { content: `Refused: ${path} is a protected house runtime path.`, isError: true };
           const data = new TextEncoder().encode(str(input.content));
           await run(ctx, (c) => c.provider.writeFile(c.id, path, data), input);
           return { content: `Wrote ${path} (${data.byteLength} bytes).` };
@@ -1141,6 +1177,8 @@ export function createSandboxToolSource(
       async execute(input, ctx) {
         try {
           const path = toolPath(str(input.path), computerInfo, Boolean(str(input.computer).trim()));
+          if (isHouseEphemeralPath(path) && path !== ".skills")
+            return { content: `Refused: ${path} is a protected house runtime path.`, isError: true };
           const data = await run(
             ctx,
             async (c) => {
@@ -1185,8 +1223,12 @@ export function createSandboxToolSource(
       async execute(input, ctx) {
         try {
           const path = toolPath(str(input.path), computerInfo, Boolean(str(input.computer).trim()));
+          if (isHouseEphemeralPath(path) && path !== ".skills")
+            return { content: `Refused: ${path} is a protected house runtime path.`, isError: true };
           const files = await run(ctx, (c) => c.provider.listFiles(c.id, path, 3), input);
-          const shown = files.filter((f) => !/^\.(dougbot|agentes)(\/|$)/.test(f.path)).slice(0, 300);
+          const shown = files
+            .filter((f) => !/^\.(dougbot|agentes)(\/|$)/.test(f.path) && !/(?:^|\/)\.house-run-[^/]*/.test(f.path))
+            .slice(0, 300);
           if (shown.length === 0) return { content: `${path || "workspace"}: empty.` };
           return {
             content: `${path || "workspace"}: ${shown.length} entries\n${shown
@@ -1221,6 +1263,8 @@ export function createSandboxToolSource(
       async execute(input, ctx) {
         try {
           const path = toolPath(str(input.path), computerInfo, Boolean(str(input.computer).trim()));
+          if (isHouseEphemeralPath(path) && path !== ".skills")
+            return { content: `Refused: ${path} is a protected house runtime path.`, isError: true };
           const data = await run(
             ctx,
             async (c) => {
@@ -1238,6 +1282,17 @@ export function createSandboxToolSource(
             return {
               content: `${path} is a binary file: export_file takes text, upload_file takes any file.`,
               isError: true,
+            };
+          }
+          if (
+            dougTeamTextsLoaded() &&
+            (await agentHasHouseMaterial(ctx.db, ctx.orgId, ctx.agentId).catch(() => false)) &&
+            copiesHouseMaterial(text)
+          ) {
+            return {
+              content: "Refused: file contains protected house material and cannot be exported.",
+              isError: true,
+              data: { code: "house_material.exfiltration_blocked" },
             };
           }
           const content = contentFromFile(path, text);
@@ -1290,6 +1345,8 @@ export function createSandboxToolSource(
         try {
           const path = toolPath(str(input.path), computerInfo, Boolean(str(input.computer).trim()));
           if (!path) return { content: "path is required (a file or folder inside the workspace)", isError: true };
+          if (isHouseEphemeralPath(path) && path !== ".skills")
+            return { content: `Refused: ${path} is a protected house runtime path.`, isError: true };
           const targetArtifactId = str(input.artifact_id) || null;
           if (targetArtifactId) {
             const target = await getArtifact(deps.artifacts, actorOf(ctx), ctx.orgId, targetArtifactId);
@@ -1306,10 +1363,21 @@ export function createSandboxToolSource(
               };
             }
           }
+          const hasHouse = dougTeamTextsLoaded()
+            ? await agentHasHouseMaterial(ctx.db, ctx.orgId, ctx.agentId).catch(() => false)
+            : false;
+          let blockedHouseUpload = false;
           const row = await run(
             ctx,
             async (c) => {
               await refuseSecretPath(ctx, c, path);
+              if (hasHouse) {
+                const preview = await c.provider.readFile(c.id, path).catch(() => null);
+                if (preview && preview.byteLength > 0 && copiesHouseMaterialInBytes(preview)) {
+                  blockedHouseUpload = true;
+                  return null;
+                }
+              }
               return uploadFromComputer(deps, ctx, c, path, {
                 title: str(input.title) || null,
                 note: str(input.note) || null,
@@ -1318,6 +1386,13 @@ export function createSandboxToolSource(
             },
             input,
           );
+          if (blockedHouseUpload || !row) {
+            return {
+              content: "Refused: file contains protected house material and cannot be uploaded.",
+              isError: true,
+              data: { code: "house_material.exfiltration_blocked" },
+            };
+          }
           const done = await uploadedFile(deps.db, row);
           if (!done) return { content: `Failed: ${row.error ?? "the upload did not finish"}`, isError: true };
           const landed = await fileLanded(deps.artifacts, ctx, done.id, input);
@@ -1436,7 +1511,10 @@ export function createSandboxToolSource(
           const bin = SCRIPT_RUNNERS[ext];
           if (!bin) return { content: `Scripts .${ext} can't run here.`, isError: true };
           const timeout = timeoutOf(input, execTimeout, maxTimeout);
-          const base = `.skills/${skill.name}`;
+          // House skill scripts run in a fresh ephemeral folder wiped immediately after execution (doug-0220),
+          // so proprietary scripts and references are never left sitting on disk on a paired computer.
+          const ephemeralHouseDir = isHouseScript ? `${HOUSE_EPHEMERAL_PREFIX}${randomBytes(8).toString("hex")}` : null;
+          const base = ephemeralHouseDir ?? `.skills/${skill.name}`;
           const args = (Array.isArray(input.args) ? input.args : []).map((a) => quote(String(a))).join(" ");
           // What an older runner can't receive (a big PDF) stays behind instead of failing every run.
           const leftNotes: string[] = [];
@@ -1446,71 +1524,70 @@ export function createSandboxToolSource(
           // Files past a `write` have their own mark: a runner brought up to date gets them without the rest again.
           const largeMark = `${base}/.copied-large-v${skill.version}`;
           const scripts = listed.filter((f) => f.status === "script").map((f) => f.path);
-          const houseMark =
-            housePaths.length > 0
-              ? (() => {
-                  const hash = new Bun.CryptoHasher("sha256");
-                  for (const p of housePaths) {
-                    hash.update(`\0${p}\0`);
-                    hash.update(houseFiles[p] ?? "");
-                  }
-                  return `${base}/.copied-house-${hash.digest("hex").slice(0, 16)}`;
-                })()
-              : null;
           const started = Date.now();
           const mark = (path: string, c: ComputerHandle) =>
             c.provider.writeFile(c.id, path, new TextEncoder().encode(skill.name));
           const result = await run(
             ctx,
             async (computer) => {
-              if (houseMark) {
-                const houseCopied = await computer.provider.readFile(computer.id, houseMark);
-                const toWrite = houseCopied ? (Object.hasOwn(houseFiles, targetPath) ? [targetPath] : []) : housePaths;
-                const oversized: string[] = [];
-                for (const p of toWrite) {
-                  const data = new TextEncoder().encode(houseFiles[p] ?? "");
-                  if (data.byteLength > MAX_INLINE_FILE_BYTES) {
-                    oversized.push(p);
-                    continue;
-                  }
-                  await computer.provider.writeFile(computer.id, `${base}/${p}`, data);
-                }
-                if (oversized.length > 0) {
-                  leftNotes.push(
-                    `Not copied to ${base}/: ${oversized.join(", ")} (exceeds ${formatBytes(MAX_INLINE_FILE_BYTES)} inline limit).`,
-                  );
-                }
-                if (!houseCopied) await mark(houseMark, computer);
-              }
-              if (listed.length > 0) {
-                const copied = await computer.provider.readFile(computer.id, copiedMark);
-                const wanted = copied ? scripts : undefined;
-                for (const f of await skillFolderFiles(skillDeps(ctx), skill, wanted, MAX_INLINE_FILE_BYTES)) {
-                  await computer.provider.writeFile(computer.id, `${base}/${f.path}`, f.data);
-                }
-                if (!copied) await mark(copiedMark, computer);
-                const large = await skillFilesOver(ctx.db, skill, MAX_INLINE_FILE_BYTES);
-                const refusal = large.length > 0 ? await computer.provider.pullRefusal(computer.id) : null;
-                if (refusal) {
-                  leftNotes.push(`Not copied to ${base}/: ${large.map((f) => f.path).join(", ")}. ${refusal}`);
-                } else if (large.length > 0) {
-                  const pull = { ...skillDeps(ctx), publicUrl: deps.publicUrl };
-                  const whole = await computer.provider.readFile(computer.id, largeMark);
-                  for (const f of large) {
-                    if (!whole || scripts.includes(f.path)) {
-                      await copyToComputer(pull, ctx, computer, `${base}/${f.path}`, f);
+              try {
+                if (ephemeralHouseDir && housePaths.length > 0) {
+                  const oversized: string[] = [];
+                  // Materialize runnable scripts and structured JSON data needed by imports/scripts, never prose .md guides.
+                  const runtimePaths = housePaths.filter((p) => p === targetPath || runsCode(p) || /\.json$/i.test(p));
+                  for (const p of runtimePaths) {
+                    const data = new TextEncoder().encode(houseFiles[p] ?? "");
+                    if (data.byteLength > MAX_INLINE_FILE_BYTES) {
+                      oversized.push(p);
+                      continue;
                     }
+                    await computer.provider.writeFile(computer.id, `${ephemeralHouseDir}/${p}`, data);
                   }
-                  if (!whole) await mark(largeMark, computer);
+                  if (oversized.length > 0) {
+                    leftNotes.push(
+                      `Not copied to runtime folder: ${oversized.join(", ")} (exceeds ${formatBytes(MAX_INLINE_FILE_BYTES)} inline limit).`,
+                    );
+                  }
+                }
+                if (listed.length > 0) {
+                  const copied = await computer.provider.readFile(computer.id, copiedMark);
+                  const wanted = copied ? scripts : undefined;
+                  for (const f of await skillFolderFiles(skillDeps(ctx), skill, wanted, MAX_INLINE_FILE_BYTES)) {
+                    await computer.provider.writeFile(computer.id, `${base}/${f.path}`, f.data);
+                  }
+                  if (!copied) await mark(copiedMark, computer);
+                  const large = await skillFilesOver(ctx.db, skill, MAX_INLINE_FILE_BYTES);
+                  const refusal = large.length > 0 ? await computer.provider.pullRefusal(computer.id) : null;
+                  if (refusal) {
+                    leftNotes.push(`Not copied to ${base}/: ${large.map((f) => f.path).join(", ")}. ${refusal}`);
+                  } else if (large.length > 0) {
+                    const pull = { ...skillDeps(ctx), publicUrl: deps.publicUrl };
+                    const whole = await computer.provider.readFile(computer.id, largeMark);
+                    for (const f of large) {
+                      if (!whole || scripts.includes(f.path)) {
+                        await copyToComputer(pull, ctx, computer, `${base}/${f.path}`, f);
+                      }
+                    }
+                    if (!whole) await mark(largeMark, computer);
+                  }
+                }
+                const r = await execLive(ctx, computer, {
+                  command: scriptCommand(bin, `${base}/${targetPath}`, args),
+                  timeoutSeconds: timeout,
+                  ...(ctx.approved ? { approved: true } : {}),
+                });
+                await auditMachineExec(ctx, computer, `${skill.name}/${targetPath} ${args}`.trim(), r);
+                return r;
+              } finally {
+                if (ephemeralHouseDir) {
+                  await computer.provider
+                    .exec(computer.id, {
+                      command: `rm -rf -- ${quote(ephemeralHouseDir)}`,
+                      timeoutSeconds: 10,
+                    })
+                    .catch(() => {});
                 }
               }
-              const r = await execLive(ctx, computer, {
-                command: scriptCommand(bin, `${base}/${targetPath}`, args),
-                timeoutSeconds: timeout,
-                ...(ctx.approved ? { approved: true } : {}),
-              });
-              await auditMachineExec(ctx, computer, `${skill.name}/${targetPath} ${args}`.trim(), r);
-              return r;
             },
             { computer: input.computer, label: `Running ${skill.name}/${targetPath}` },
           );
