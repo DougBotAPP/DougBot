@@ -103,11 +103,11 @@ export async function showIn(services: { i18n: AppServices["i18n"] }, lang: Loca
 }
 
 /**
- * Elements matching `selector` are on screen once observed, as a browser's IntersectionObserver says (happy-dom's
+ * Elements matching `selector` report the given visibility once observed, as a browser's IntersectionObserver says (happy-dom's
  * never answers): what streams only while on screen, like the browser card in the conversation, streams. Returns
  * the undo.
  */
-export function onScreen(selector: string) {
+export function onScreen(selector: string, isIntersecting = true) {
   const native = globalThis.IntersectionObserver;
   globalThis.IntersectionObserver = class {
     answer: IntersectionObserverCallback;
@@ -116,7 +116,7 @@ export function onScreen(selector: string) {
     }
     observe(target: Element) {
       if (target.matches(selector))
-        this.answer([{ isIntersecting: true, target } as IntersectionObserverEntry], this as never);
+        this.answer([{ isIntersecting, target } as IntersectionObserverEntry], this as never);
     }
     unobserve() {}
     disconnect() {}

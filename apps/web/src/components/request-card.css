@@ -1603,3 +1603,35 @@ html[data-shape="lab"][data-theme="light"] .q-card__letter {
     animation: rq-flash 1.4s var(--out);
   }
 }
+
+/* Only the proposal being reviewed frosts the chat, including in the desktop app's solid theme. */
+html[data-theme] .ac-dialog__scrim:has(+ .ac-dialog.proposal-review) {
+  -webkit-backdrop-filter: blur(8px);
+  backdrop-filter: blur(8px);
+}
+.proposal-review .ac-dialog__body {
+  overscroll-behavior: contain;
+  overflow-wrap: anywhere;
+  gap: var(--space-3);
+}
+.proposal-review .ac-diff p {
+  hyphens: auto;
+}
+.proposal-review__steps {
+  display: flex;
+  align-items: center;
+  gap: var(--space-2);
+  color: var(--ink-muted);
+  font-size: 13px;
+  white-space: nowrap;
+}
+/* The same decisions use the kit's dialog size away from the inline card. */
+.proposal-review .ac-dialog__foot {
+  --control-h-sm: var(--control-h-md);
+  --control-r-sm: var(--control-r-md);
+  --control-fs-sm: var(--control-fs-md);
+  --control-px-sm: var(--control-px-md);
+}
+.proposal-review .ac-acts:empty {
+  display: none;
+}
