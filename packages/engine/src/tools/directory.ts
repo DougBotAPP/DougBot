@@ -784,7 +784,10 @@ export function deferrableGroups(tools: ToolDefinition[], includeDeferredCore = 
     const key = core ? ANSWER_TOOLS : toolGroupKey(t);
     const group = groups.get(key) ?? {
       key,
-      label: GROUP_LABELS[key] ?? t.connectorLabel ?? key.charAt(0).toUpperCase() + key.slice(1),
+      label:
+        (Object.hasOwn(GROUP_LABELS, key) ? GROUP_LABELS[key] : undefined) ??
+        t.connectorLabel ??
+        key.charAt(0).toUpperCase() + key.slice(1),
       tools: [],
     };
     group.tools.push(t);

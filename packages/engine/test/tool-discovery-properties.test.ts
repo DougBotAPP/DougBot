@@ -3,6 +3,7 @@ import {
   type BrainTool,
   createWebToolSource,
   DISCOVERY_TOOLS,
+  describeCapabilities,
   describeTools,
   directPageLookup,
   discoveryTools,
@@ -25,6 +26,8 @@ import type { NativeCall } from "../src/connectors/native/types";
 import { noteToolHunt, TOOL_HUNT, type ToolHuntState } from "../src/tool-hunt";
 import {
   ANSWER_TOOLS,
+  DIRECTORY_MAX_TOOLS,
+  deferrableGroups,
   directoryRole,
   EVERY_TOOL,
   isStableTool,
@@ -454,6 +457,53 @@ test("the order of two large connections cannot move a directory onto a sibling'
       expect(shown.find((t) => t.name === `sales_dir_${dir}`)?.connectionId).toBe("sales_dir");
       expect(shown.find((t) => t.name === `sales_dir_2_${dir}`)?.connectionId).toBe("sales");
     }
+  }
+});
+
+// 59c6a08e6a, 587cc16f32: crossing the directory threshold changes how an agent
+// calls the tools, never the number of actions the agent is told it can use.
+test("the capability count is independent of directories, order and the answering client", () => {
+  expect(all.length).toBeGreaterThan(DIRECTORY_MAX_TOOLS);
+  const account = (id: string, n: number) =>
+    all.slice(0, n).map((t) => ({
+      ...t,
+      name: exposedToolName(id, t.name),
+      connectionId: id,
+      connectorLabel: id,
+      scope: "custom:read",
+      execute: noExecution,
+    }));
+  for (const n of [1, DIRECTORY_MAX_TOOLS - 1, DIRECTORY_MAX_TOOLS, DIRECTORY_MAX_TOOLS + 1, all.length]) {
+    const tools = [...account("first", n), ...account("second", all.length)];
+    for (const loaded of [undefined, [EVERY_TOOL], [ANSWER_TOOLS, "custom:first", "custom:second"]]) {
+      const shown = presentTools(tools, undefined, loaded);
+      for (const list of [shown, [...shown].reverse()]) {
+        for (const compact of [false, true]) {
+          const prompt = describeCapabilities(list, [], false, { answering: true, compact });
+          expect(
+            prompt
+              .split("\n")
+              .filter((line) => line.startsWith("- Connected app:"))
+              .sort(),
+          ).toEqual([
+            `- Connected app: first (${n} tool${n === 1 ? "" : "s"})`,
+            `- Connected app: second (${all.length} tools)`,
+          ]);
+        }
+      }
+    }
+  }
+});
+
+test("a scope named after an inherited JS property has a text label in full and deferred lists", () => {
+  const entry = all[0];
+  if (!entry) throw Error("empty catalog");
+  for (const key of Object.getOwnPropertyNames(Object.prototype)) {
+    const tools = [{ ...entry, scope: `${key}:read`, execute: noExecution }];
+    const label = key.charAt(0).toUpperCase() + key.slice(1);
+    expect(deferrableGroups(tools)[0]?.label).toBe(label);
+    expect(describeCapabilities(tools)).toContain(`- ${label}: `);
+    expect(describeCapabilities(presentTools(tools, undefined, []))).toContain(`${label} (1)`);
   }
 });
 
