@@ -56,16 +56,17 @@ export interface ToolGroupChoice {
   kept: string[];
 }
 
+const unaddressed = (message: string) => message.trim().replace(/^@\S+\s+/, "");
+const normalized = (text: string) =>
+  text
+    .toLowerCase()
+    .normalize("NFD")
+    .replace(/[\u0300-\u036f]/g, "");
+
 /** A source limit for this turn. Skip optional retrieval and tool prediction, keeping tools available. */
 export function asksFromChatOnly(message: string) {
   if (!message.includes("?")) return false;
-  const text = message
-    .trim()
-    .replace(/^@\S+\s+/, "")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
-    .replace(/\s+/g, " ");
+  const text = normalized(unaddressed(message)).replace(/\s+/g, " ");
   // Match a leading instruction, not a quotation, a negation or a mention of some other conversation.
   const pt = /^(?:(?:com base|baseado|baseada|use|considere) )?(?:so|apenas|somente|exclusivamente) /;
   const en = /^(?:(?:based|use|using|answer) )?only (?:from |on |in |using )?/;
@@ -101,14 +102,10 @@ function asksForWork(words: string) {
  * connected sources and requests without the built-in reader to the normal selection. */
 export function directPageLookup(message: string, tools: readonly ToolDefinition[]) {
   if (message.length > 1600 || !/https?:\/\//i.test(message)) return false;
-  const text = message.trim().replace(/^@\S+\s+/, "");
+  const text = unaddressed(message);
   if (!/^(?:(?:leia|consulte|read|check) |use (?:o )?web_fetch\b)/i.test(text)) return false;
   if (!urlsIn(text).length || !tools.some((t) => t.name === "web_fetch" && !t.connectionId && !t.scope)) return false;
-  const words = text
-    .replace(/https?:\/\/[^\s<>"'`]+/gi, " ")
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "")
+  const words = normalized(text.replace(/https?:\/\/[^\s<>"'`]+/gi, " "))
     .replace(/\s+/g, " ")
     .replaceAll("’", "'");
   if (
@@ -120,7 +117,8 @@ export function directPageLookup(message: string, tools: readonly ToolDefinition
   const request = words.replace(/\b(?:nao |do not |don't )(\w+)\b/g, (whole, verb) => (asksForWork(verb) ? "" : whole));
   return (
     /[?？](?:$|\s)/.test(words) &&
-    !/[@`$]|\b(?:chat|conversa|wiki|issues?|tarefas?|portal|gestao|cards?|quadros? (?:de projetos|do cliente|de tarefas)|boards?|cronograma|email|mail|calendario|calendar|agenda|drive|local|arquivo|file|repositorio|repository|monitor|monitore|avise|notify|login|sign in)\b/.test(
+    !mentionsLocalTools(words) &&
+    !/[@`$]|\b(?:chat|conversa|wiki|issues?|tarefas?|portal|gestao|cards?|quadros? (?:de projetos|do cliente|de tarefas)|boards?|cronograma|email|mail|calendario|calendar|agenda|drive|monitor|monitore|avise|notify|login|sign in|reuniao|reunioes|meetings?|calls?|chamadas?|transcri(?:cao|coes)|transcripts?|marcas?|brands?|planilhas?|spreadsheets?|slides?|artefatos?|artifacts?)\b/.test(
       words,
     ) &&
     !asksForWork(request)
@@ -130,12 +128,9 @@ export function directPageLookup(message: string, tools: readonly ToolDefinition
 /** A short request for an answer can leave unrelated authoring schemas in find_tools. This never narrows
  * the available sources. The groups selected for the turn (including the previous turn's tools) still load. */
 export function asksForAnswer(message: string): boolean {
-  const text = message.trim().replace(/^@\S+\s+/, "");
+  const text = unaddressed(message);
   if (!text || text.length > 320 || /[\n@`]|https?:\/\//i.test(text)) return false;
-  const words = text
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
+  const words = normalized(text);
   if (asksForWork(words)) return false;
   // A second sentence can specify a format. A second request, decision or follow-up needs the full list.
   const suffix = words.split(/[?？]/);
@@ -163,11 +158,9 @@ export function asksForAnswer(message: string): boolean {
 }
 
 /** Questions about the computer itself can require a command or a native skill even if phrased as a fact. */
-export function needsLocalTools(message: string): boolean {
-  const text = message
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
+export const needsLocalTools = (message: string) => mentionsLocalTools(normalized(message));
+
+function mentionsLocalTools(text: string) {
   return (
     /[/\\`~]|(?:^|\s)\$\w|\w\.\w{2,}/.test(text) ||
     /\b(?:repos?|repositori\w*|repository|git\w*|codigos?|code|scripts?|branches|branch|commits?|deploy\w*|erros?|errors?|tests?|testes?|build\w*|bugs?|ci|pr|debug\w*)\b/.test(
@@ -184,10 +177,7 @@ export function needsLocalTools(message: string): boolean {
 
 /** Short questions naming built-in external stores (issues, boards, CRM, email, calendar, wiki, drive, web) stay on the full auto-model judge so tool-calling reliability never drops. */
 export function needsExternalLookup(message: string): boolean {
-  const text = message
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/[\u0300-\u036f]/g, "");
+  const text = normalized(message);
   return /\b(?:issues?|tarefas?|tasks?|boards?|quadros?|cards?|carto(?:es|es)|crm|contatos?|contacts?|agenda|calendario|calendar|reunioes?|meetings?|e-?mails?|gmail|inbox|caixa de entrada|drive|wiki|docs?|documentos?|planilhas?|spreadsheets?|slides?|apresentac(?:ao|oes)|github|sentry|linear|whatsapp|slack|stripe|notion|jira|hubspot|salesforce|browser|navegador|sites?|paginas?|web|internet|google|pesquis\w*|noticias?|news|cotacao|preco atual|estoque|saldo|fatura\w*|boletos?|pagamentos?)\b/.test(
     text,
   );
@@ -225,7 +215,7 @@ export function namedAppGroup(message: string, tools: ToolDefinition[]): string 
 /** Only for a single resolved app. Keep the predictor for joined requests, commands and comparisons.
  * A miss here costs a find_tools call. Discovery, action checks and approvals are unchanged. */
 export function simpleAppLookup(message: string): boolean {
-  const text = message.trim().replace(/^@\S+\s+/, "");
+  const text = unaddressed(message);
   if (
     text.length > 180 ||
     !text.endsWith("?") ||

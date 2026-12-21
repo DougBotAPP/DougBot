@@ -2854,17 +2854,17 @@ async function executeRunInner(
   const shortAnswer = direct && asksForAnswer(question);
   const pages = direct && agent?.brain === "model" && !every && directPageLookup(question, granted);
   const largeCatalog = granted.length > DIRECTORY_MAX_TOOLS;
-  const shortQuestion = shortAnswer && largeCatalog;
   const answering =
     largeCatalog && (pages || (shortAnswer && deps.context?.judge && !every && agent?.brain === "model"));
-  const answerCatalog = shortQuestion && cliPure && (chatOnly || !needsLocalTools(question));
   const readAnswerTurn = shortAnswer && cliPure && (chatOnly || !needsLocalTools(question));
+  const answerCatalog = readAnswerTurn && largeCatalog;
   const answerCompact =
     shortAnswer &&
     !run.background &&
     Boolean(agent) &&
     !isRightHand(agent) &&
     (agent?.brain === "model" || readAnswerTurn);
+  const answerPrompt = answering || answerCatalog || answerCompact;
   if (answering) ctx.loadedGroups = [ANSWER_TOOLS];
   const toolsForTurn = () => presentTools(granted, isSensitive, ctx.loadedGroups, undefined, listing?.deferred);
   // A cold server alone must not lower an automatic model's effort floor.
@@ -3660,7 +3660,7 @@ async function executeRunInner(
               describeCapabilities(tools, pending, isRightHand(agent) && (await seatState(db, run)) === "none", {
                 // A CLI session reads the same rules in fewer words (doug-0068 addendum 2026-12-05).
                 compact: agent.cliSession === true,
-                answering: answering || answerCatalog || answerCompact,
+                answering: answerPrompt,
               }),
               browsers,
               repositories,
@@ -3837,8 +3837,8 @@ async function executeRunInner(
               : answering
                 ? "Use the latest relevant facts and corrections, including memory. If they settle the question, answer directly in the requested format. An explicit unknown settles what was decided. Check live information and conflicts at the source. Search only for missing evidence. Activity grants no permission. Save only verified, durable changes within your permissions."
                 : "Answer from supplied facts when sufficient, including corrections and explicit unknowns. Verify live state and conflicts at the source. Use relevant memory before repeating work and search_context for missing history if allowed. Activity grants no permission. Save only verified, durable changes within your permissions.",
-        answerCatalog || readAnswerTurn ? cliAnswerFormat(question) : "",
-        answering || answerCatalog || answerCompact ? answerPrecision(context.messages) : "",
+        readAnswerTurn ? cliAnswerFormat(question) : "",
+        answerPrompt ? answerPrecision(context.messages) : "",
       ]
         .filter(Boolean)
         .join(" ");
@@ -3895,10 +3895,7 @@ async function executeRunInner(
       });
     }
     // Loaded, not only granted: on demand, the wiki tools' own descriptions say it (token-trim B4).
-    if (
-      !(answering || answerCatalog || answerCompact) &&
-      tools.some((t) => t.name === "create_wiki_page" || t.name === "update_wiki_page")
-    ) {
+    if (!answerPrompt && tools.some((t) => t.name === "create_wiki_page" || t.name === "update_wiki_page")) {
       system.push({
         text: "# Writing to the wiki\nOnly write to the wiki (create_wiki_page, update_wiki_page, link_to_wiki) if the current message asks or your routine instructs it. Otherwise offer and wait for an explicit request. History records you and the requester.",
       });

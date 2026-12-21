@@ -11,6 +11,7 @@ import {
   directoryRole,
   drainOutbox,
   EVERY_TOOL,
+  grantScopes,
   isStableTool,
   PAGE_TOOLS,
   postPersonMessage,
@@ -148,5 +149,59 @@ test("an explicit page read with or without a judge gets one focused instruction
       expect(system).toContain("# Security & data");
       expect(system).toContain("# Approvals");
     }
+  }
+});
+
+test("587cc16f32: file tools remain searchable on page questions, and explicit groups and calculation stay direct", async () => {
+  f = await setup({ machines: true, artifactTools: true, toolSources: [web] });
+  const { db, org, agent, general, owner } = f;
+  await grantScopes(db, org.id, agent.id, [
+    { connectionId: null, scope: "sandbox:run" },
+    { connectionId: null, scope: "drive:write" },
+  ]);
+  const message = await postPersonMessage(f, owner.id, org.id, general.id, {
+    body: "@dev Read https://www.postgresql.org/docs/current/limits.html. What is the limit in bytes?",
+  });
+  const [run] = await db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, message.id));
+  if (!run || !f.tools) throw Error("missing run");
+  const ctx = {
+    db,
+    orgId: org.id,
+    agentId: agent.id,
+    runId: run.id,
+    channelId: general.id,
+    threadRootId: message.id,
+    triggerMessageId: message.id,
+    replyInThread: run.replyInThread,
+  };
+  const tools = await f.tools.granted(ctx);
+  const core = tools.filter((t) => ["web_fetch", "run_code"].includes(t.name));
+  const files = tools.filter((t) => ["read_file", "write_file", "list_files", "create_artifact"].includes(t.name));
+  expect(core).toHaveLength(2);
+  expect(files).toHaveLength(4);
+  expect(files.some(isStableTool)).toBe(false);
+  for (const mask of Array.from({ length: 1 << files.length }, (_, i) => i)) {
+    const selected = files.filter((_, i) => mask & (1 << i));
+    const held = [...core, ...selected];
+    for (const loaded of [[], ["drive"], ["sandbox"], ["drive", "sandbox"]]) {
+      const groups = [PAGE_TOOLS, ...loaded];
+      const shown = presentTools(held, undefined, groups);
+      expect(shown.slice(0, core.length)).toEqual(core);
+      const restored = withoutDirectories(shown);
+      expect(restored).toHaveLength(held.length);
+      for (const t of selected) {
+        expect(restored.find((r) => r.name === t.name)).toBe(t);
+        expect(shown.includes(t)).toBe(loaded.includes(t.scope.split(":")[0] ?? ""));
+      }
+    }
+    for (const mode of [[], [ANSWER_TOOLS], [EVERY_TOOL]])
+      for (const t of held) expect(presentTools(held, undefined, mode)).toContain(t);
+  }
+  for (const t of files) {
+    for (const same of [
+      { ...t, connectionId: "other" },
+      { ...t, scope: "context:read" },
+    ])
+      expect(presentTools([same], undefined, [PAGE_TOOLS])).toEqual([same]);
   }
 });

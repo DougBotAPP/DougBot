@@ -2,6 +2,7 @@ import type { MissingConnector } from "../connectors/listing";
 import { cutText } from "../format";
 import { oneLine } from "../mail/text";
 import { PASS_TOOL } from "../reply-policy";
+import { SANDBOX_SCOPE } from "../sandbox-scope";
 import type { JsonSchema } from "./json-schema";
 import { catalogWords, labelWords, toolWords, waysToSay } from "./tool-words";
 import type { ToolDefinition } from "./types";
@@ -760,7 +761,7 @@ export const isStableTool = (tool: Pick<ToolDefinition, "name" | "scope" | "conn
 
 /** Persist this choice with the loaded groups, so search, execution and a resumed turn agree on the list. */
 export const ANSWER_TOOLS = ":answer";
-/** Explicit public page reads can defer project management, client approval and video generation schemas. */
+/** Public page reads keep the reader and computation in hand. Authoring and meeting tools stay searchable. */
 export const PAGE_TOOLS = ":pages";
 const PORTAL_TOOLS = new Set([
   "portal_board",
@@ -775,8 +776,15 @@ const PORTAL_TOOLS = new Set([
   "edit_portal_post",
   "delete_portal_post",
 ]);
+const COMPUTER_FILES = new Set(["read_file", "write_file", "list_files"]);
+const MEETING_CONTROLS = new Set(["meeting_leave", "meeting_read_live", "meeting_status"]);
 function pageDeferredGroup(t: Pick<ToolDefinition, "name" | "scope" | "connectionId">) {
-  if (t.connectionId || t.scope) return;
+  if (t.connectionId) return;
+  if (t.scope === SANDBOX_SCOPE && COMPUTER_FILES.has(t.name)) return "sandbox";
+  if (t.scope === "drive:write" && t.name === "create_artifact") return "drive";
+  if (t.scope) return;
+  if (MEETING_CONTROLS.has(t.name)) return ":meetings";
+  if (t.name === "save_brand") return ":brand";
   if (t.name === "generate_video") return ":video";
   return PORTAL_TOOLS.has(t.name) ? PAGE_TOOLS : undefined;
 }
@@ -784,6 +792,8 @@ function pageDeferredGroup(t: Pick<ToolDefinition, "name" | "scope" | "connectio
 /** How a group is named for the model and the judge ("Browser", "GitHub", a connector's label). */
 const GROUP_LABELS: Record<string, string> = {
   [PAGE_TOOLS]: "Approval portal and project management",
+  ":meetings": "Meetings",
+  ":brand": "Brand settings",
   ":video": "Video generation",
   [ANSWER_TOOLS]: "Conversation, team, memory, skills, media and review",
   [RARE_GROUP]:
