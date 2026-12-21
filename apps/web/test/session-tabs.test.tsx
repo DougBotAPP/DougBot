@@ -1085,3 +1085,34 @@ test("parallel tabs switch message channels without ever resetting or reopening 
   expect(names()).toEqual(["Original"]);
   expect(server.calls).toEqual({ start: 0, reopen: [], rename: [] });
 });
+
+test("a window with no choice of its own opens on the conversation said to last, wherever that was", async () => {
+  window.sessionStorage.clear();
+  const state = seedState();
+  withChatPrefs(state, { advanced: false });
+  const base = seedDm(state, { type: "agent", id: ADA_ID }, { body: "Dita na web" });
+  state.messages.push({
+    ...(state.messages.find((m) => m.channelId === base) as Message),
+    id: "said-on-the-phone",
+    channelId: "from-the-phone",
+    body: "Dita no celular",
+  });
+  const api = createFakeApi(state);
+  api.sessions = fakeSessions([]).api;
+  const said = (minute: number) => new Date(Date.UTC(2026, 11, 21, 10, minute)).toISOString();
+  const entries = [
+    { id: "from-the-phone", name: null, title: "Celular", used: true, startedAt: said(5), lastAt: said(9) },
+    { id: base, name: null, title: "Web", used: true, startedAt: said(0), lastAt: said(3) },
+  ];
+  api.dms.tabs = async () => ({ tabs: entries.map((e) => ({ ...e })) });
+  await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api });
+  await settle(12);
+  expect(active()).toBe("Celular");
+  expect(document.querySelector("main")?.textContent).toContain("Dita no celular");
+  // This window's own choice holds from then on, whatever is said elsewhere.
+  (entries[1] as (typeof entries)[number]).lastAt = said(20);
+  cleanup();
+  await renderApp(`/org/${ORG_ID}/dm/agent/${ADA_ID}`, { api });
+  await settle(12);
+  expect(active()).toBe("Celular");
+});

@@ -1,4 +1,4 @@
-import { keys, useApi } from "@dougbot/client";
+import { type DmTab, keys, useApi } from "@dougbot/client";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
 import { Text as RNText, StyleSheet, View } from "react-native";
@@ -7,12 +7,13 @@ import { Button, haptics, useTheme, useToast } from "@/ui";
 import { GlassMenu, GlassMenuRow } from "@/ui/GlassMenu";
 import { glassInk } from "@/ui/glass-look";
 import { openItemsOf, summaryLine } from "../sessions/session-summary";
-import { useWhen } from "../shared/hooks";
+import { useMeId, useWhen } from "../shared/hooks";
 import { useSheet } from "../shared/SheetHost";
 import {
   ALL_ID,
   type ChatSession,
-  earlierSessions,
+  type EarlierRow,
+  earlierRows,
   fetchSessions,
   reopenSession,
   type SessionSummary,
@@ -41,8 +42,23 @@ export function useChatSessions(orgId: string, channelId: string, enabled: boole
   };
 }
 
+const NO_TABS: readonly DmTab[] = [];
+
+/** The conversations open with an agent ("+" on a computer), its DM among them, once the list says it has any. */
+export function useAgentTabs(orgId: string, baseId: string, agentId: string | null, has: boolean): readonly DmTab[] {
+  const api = useApi();
+  const meId = useMeId();
+  const query = useQuery({
+    queryKey: keys.dmTabs(orgId, meId ?? "", baseId),
+    queryFn: () => api.dms.tabs?.(orgId, agentId ?? "") ?? { tabs: [] },
+    enabled: has && Boolean(agentId),
+    staleTime: 60_000,
+  });
+  return (has && query.data?.tabs) || NO_TABS;
+}
+
 /** The pencil: a fresh session, the screen empty, the conversation read again from the server. */
-export function useNewSession(orgId: string, channelId: string) {
+export function useNewSession(orgId: string, channelId: string, onStarted?: () => void) {
   const { t } = useTranslation();
   const api = useApi();
   const qc = useQueryClient();
@@ -53,6 +69,7 @@ export function useNewSession(orgId: string, channelId: string) {
       haptics.success();
       void qc.invalidateQueries({ queryKey: sessionsKey(orgId, channelId) });
       void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
+      onStarted?.();
     },
     onError: (e) =>
       toast({
@@ -81,11 +98,25 @@ export function useReopenSession(orgId: string, channelId: string, onReopened?: 
 
 /**
  * "Sessões anteriores" (the conversation's "···"): every earlier session, newest first, its title (or the day it
- * began) and its date; a tap reopens it to continue there. While they load, a quiet line; when they can't be read,
+ * began) and its date; a tap reopens it to continue there, or goes to it (`onOpen`) when it is one of the agent's other
+ * conversations (`tabs`, opened on a computer). While they load, a quiet line; when they can't be read,
  * that, with "Tentar de novo" (never "no earlier sessions", never the older server's note). The note that only the
  * screen starts over shows only on a server from before sessions (`local`), where it is true.
  */
-export function SessionsSheet({ orgId, channelId }: { orgId: string; channelId: string }) {
+export function SessionsSheet({
+  orgId,
+  channelId,
+  baseId,
+  tabs,
+  onOpen,
+}: {
+  orgId: string;
+  /** The conversation on show: the DM or channel itself (`baseId`), or one of its tabs. */
+  channelId: string;
+  baseId: string;
+  tabs: readonly DmTab[];
+  onOpen: (channelId: string) => void;
+}) {
   const { t } = useTranslation();
   const { scheme } = useTheme();
   const ink = glassInk(scheme);
@@ -93,13 +124,14 @@ export function SessionsSheet({ orgId, channelId }: { orgId: string; channelId: 
   const sheet = useSheet();
   const api = useApi();
   const view = useQuery({
-    queryKey: sessionsKey(orgId, channelId),
-    queryFn: () => fetchSessions(api, orgId, channelId),
+    queryKey: sessionsKey(orgId, baseId),
+    queryFn: () => fetchSessions(api, orgId, baseId),
   });
-  const reopen = useReopenSession(orgId, channelId, () => sheet.close());
-  const earlier = earlierSessions(view.data?.sessions ?? []);
+  const goTo = (id: string) => sheet.close(id === channelId ? undefined : () => onOpen(id));
+  const reopen = useReopenSession(orgId, baseId, () => goTo(baseId));
+  const earlier = earlierRows({ sessions: view.data?.sessions ?? [], tabs, baseId, channelId });
   /** Under a session's name: its summary's line, or that it is being written or couldn't be, then the day. */
-  const subOf = (s: ChatSession) => {
+  const subOf = (s: EarlierRow) => {
     const day = `${when.day(s.startedAt)} · ${when.time(s.startedAt)}`;
     const line =
       summaryLine(s.summary, 90) ??
@@ -143,9 +175,10 @@ export function SessionsSheet({ orgId, channelId }: { orgId: string; channelId: 
               icon="chat"
               label={titleOf(s)}
               {...(s.id === ALL_ID ? {} : { sub: subOf(s) })}
-              disabled={reopen.isPending || !view.data}
+              disabled={reopen.isPending || (!s.open && !view.data)}
               onPress={() => {
-                if (view.data) reopen.mutate({ id: s.id, local: view.data.local });
+                if (s.open) goTo(s.open);
+                else if (view.data) reopen.mutate({ id: s.id, local: view.data.local });
               }}
             />
           ))}

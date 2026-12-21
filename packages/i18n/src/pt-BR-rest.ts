@@ -27253,11 +27253,6 @@ export const ptBRRest = {
     moveDown: "Mover para baixo",
     restoreOrder: "Restaurar ordem padrão",
   },
-  desktopDm: {
-    label: "Conversas com agentes",
-    separate: "Própria do app",
-    shared: "Mesma do web e celular",
-  },
   widgets: {
     tab: "Widgets",
     kinds: {

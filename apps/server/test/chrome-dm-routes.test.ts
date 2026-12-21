@@ -31,7 +31,7 @@ test("`surface: chrome` opens and lists the extension's conversation; without it
   expect((await api("/dms?surface=edge")).status).toBe(400);
 });
 
-test("desktop, web and older panels open independent DMs and tabs have stable addresses", async () => {
+test("the desktop opens the web's DM, older panels their own, and tabs have stable addresses", async () => {
   const owner = browser(t);
   await signUp(owner, "tabs@example.com");
   const { orgId, agentId } = await seedOrg(owner);
@@ -42,22 +42,23 @@ test("desktop, web and older panels open independent DMs and tabs have stable ad
     return ((await res.json()) as { channelId: string }).channelId;
   };
   const web = await open();
-  const desktop = await open("desktop");
+  // An app installed while the desktop had conversations of its own still says so.
+  expect(await open("desktop")).toBe(web);
   const panel = await open(undefined, undefined, `chrome-extension://${DOUGBOT_STORE_EXTENSION_ID}`);
   expect(await open("chrome")).toBe(panel);
   const key = crypto.randomUUID();
   const tab = await open("desktop", key);
   expect(await open("desktop", key)).toBe(tab);
-  expect(new Set([web, desktop, panel, tab]).size).toBe(4);
+  expect(new Set([web, panel, tab]).size).toBe(3);
   const tabs = async (query: string) => {
     const res = await owner(`${path}/${agentId}/tabs${query}`);
     expect(res.status).toBe(200);
     return ((await res.json()) as { tabs: { id: string }[] }).tabs.map((x) => x.id);
   };
-  expect(await tabs("")).toEqual([web]);
-  expect((await tabs("?surface=desktop")).sort()).toEqual([desktop, tab].sort());
+  expect((await tabs("")).sort()).toEqual([web, tab].sort());
+  expect((await tabs("?surface=desktop")).sort()).toEqual([web, tab].sort());
   for (const [surface, id] of [
-    ["desktop", desktop],
+    ["desktop", web],
     ["chrome", panel],
   ] as const) {
     const res = await owner(`/api/app/organizations/${orgId}/boot?parts=dms&surface=${surface}`);
@@ -74,11 +75,17 @@ test("desktop, web and older panels open independent DMs and tabs have stable ad
     ((await directory.json()) as { tabs: { id: string; name: string | null }[] }).tabs.find((entry) => entry.id === tab)
       ?.name,
   ).toBe("Second task");
-  const list = await owner(`${path}?surface=desktop`);
-  expect(((await list.json()) as { dms: { channelId: string }[] }).dms.map((d) => d.channelId)).toEqual([desktop]);
+  // One row per agent, its tabs under it: how the phone knows of a conversation opened on a computer.
+  const list = (await (await owner(path)).json()) as {
+    dms: { channelId: string; tabs?: { channelId: string; unread: number; lastMessage: unknown }[] }[];
+  };
+  expect(list.dms.map((d) => d.channelId)).toEqual([web]);
+  expect(list.dms[0]?.tabs).toMatchObject([{ channelId: tab, unread: 0, lastMessage: null }]);
+  const panelList = (await (await owner(`${path}?surface=chrome`)).json()) as { dms: { tabs?: unknown }[] };
+  expect(panelList.dms[0]?.tabs).toBeUndefined();
 });
 
-test("starting a panel thread leaves the open web and desktop conversations intact, and vice versa", async () => {
+test("starting a panel thread leaves the conversations open in the apps intact, and vice versa", async () => {
   const owner = browser(t);
   await signUp(owner, "parallel@example.com");
   const { orgId, agentId } = await seedOrg(owner);
@@ -88,12 +95,12 @@ test("starting a panel thread leaves the open web and desktop conversations inta
     expect(res.ok).toBe(true);
     return res.json();
   }
-  async function open(surface?: "desktop" | "chrome", tabId?: string) {
+  async function open(surface?: "chrome", tabId?: string) {
     const result = await request("/dms", { agentId, surface, tabId }, surface === "chrome" ? panelOrigin : undefined);
     return (result as { channelId: string }).channelId;
   }
   const web = await open();
-  const mac = await open("desktop");
+  const mac = await open(undefined, crypto.randomUUID());
   const panel = await open("chrome");
   const post = async (channel: string, body: string, extra: Record<string, unknown> = {}) => {
     const result = await request(
@@ -152,7 +159,7 @@ test("starting a panel thread leaves the open web and desktop conversations inta
   await post(newWeb, "Outra tarefa na web");
   await t.drain();
   expect(await state(mac)).toEqual(beforeMac);
-  const newMac = await open("desktop", crypto.randomUUID());
+  const newMac = await open(undefined, crypto.randomUUID());
   await post(newMac, "Outra tarefa no Mac");
   await t.drain();
   expect(await state(web)).toEqual(beforeWeb);

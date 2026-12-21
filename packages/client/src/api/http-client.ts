@@ -139,7 +139,7 @@ function lazyNamespace<K extends Namespace>(
  * `dmSurface`: `chrome` in the browser extension's side panel, whose conversations with agents are its own
  * (docs/adr/doug-0078-browser-extension.md, addendum 2026-12-18): its DM list and the DMs it opens are those.
  */
-export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome" | "desktop" } = {}): HttpApi {
+export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome" } = {}): HttpApi {
   const dmSurface = options.dmSurface;
   const request = createRequester(options);
   const files = createFileRequester(options);

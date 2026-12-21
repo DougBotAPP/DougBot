@@ -577,12 +577,7 @@ async function resolveDmChannel(
   existing?: string | null,
 ): Promise<string> {
   if (existing && goodId(existing)) return existing;
-  const dmRes = await withSession(
-    server,
-    "POST",
-    `/api/app/organizations/${orgId}/dms`,
-    JSON.stringify({ agentId, surface: "desktop" }),
-  );
+  const dmRes = await withSession(server, "POST", `/api/app/organizations/${orgId}/dms`, JSON.stringify({ agentId }));
   if (dmRes.status < 200 || dmRes.status >= 300) throw `dm_failed_${dmRes.status}`;
   const parsed = JSON.parse(dmRes.body) as { channelId?: unknown };
   if (typeof parsed.channelId !== "string" || !goodId(parsed.channelId)) throw "bad_channel";

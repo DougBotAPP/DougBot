@@ -31448,10 +31448,5 @@
     "start": {
       "hint": "Abre con el Doug de cada espacio de trabajo reunido"
     }
-  },
-  "desktopDm": {
-    "label": "Chats con agentes",
-    "separate": "Propia en la app",
-    "shared": "Igual que web y móvil"
   }
 }

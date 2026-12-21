@@ -30660,10 +30660,5 @@
     "start": {
       "hint": "Her çalışma alanının Doug'ı bir arada açılır"
     }
-  },
-  "desktopDm": {
-    "label": "Ajan sohbetleri",
-    "separate": "Uygulamada ayrı",
-    "shared": "Web ve mobil ile aynı"
   }
 }

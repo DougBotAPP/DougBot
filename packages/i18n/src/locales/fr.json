@@ -31578,10 +31578,5 @@
     "start": {
       "hint": "S'ouvre avec les Dougs de tous vos espaces de travail réunis"
     }
-  },
-  "desktopDm": {
-    "label": "Chats avec agents",
-    "separate": "Propre à l’app",
-    "shared": "Comme web et mobile"
   }
 }

@@ -30893,10 +30893,5 @@
     "start": {
       "hint": "Opent met de Doug van elke werkruimte samen"
     }
-  },
-  "desktopDm": {
-    "label": "Agentgesprekken",
-    "separate": "Apart in de app",
-    "shared": "Zelfde als web & mobiel"
   }
 }
