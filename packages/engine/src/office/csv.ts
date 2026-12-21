@@ -1,4 +1,5 @@
 import { isDateFormat, MAX_A1_ROWS, type SheetData, type WorkbookData } from "@dougbot/live";
+import { splitRecords } from "../csv-rows";
 import { OFFICE_LIMITS, officeTooLarge } from "./limits";
 
 /**
@@ -23,7 +24,9 @@ export function decodeText(bytes: Uint8Array): string {
 export function guessSeparator(text: string, name = ""): string {
   if (/\.tsv$/i.test(name)) return "\t";
   // Skip leading blank lines only for detection so the imported rows keep their positions.
-  const sample = text.slice(0, 16_384).replace(/^[\r\n]+/, "");
+  const firstText = text.search(/[^\r\n]/);
+  if (firstText < 0) return ",";
+  const sample = text.slice(firstText, firstText + 16_384);
   let best = ",";
   let bestScore = -1;
   for (const sep of [",", ";", "\t", "|"]) {
@@ -47,58 +50,6 @@ export function guessSeparator(text: string, name = ""): string {
     }
   }
   return best;
-}
-
-/** Records of a separated text: quoted fields (with doubled quotes) may hold separators and line breaks. */
-function splitRecords(text: string, sep: string, max = Number.POSITIVE_INFINITY): string[][] {
-  const rows: string[][] = [];
-  let row: string[] = [];
-  let field = "";
-  let quoted = false;
-  let i = 0;
-  const n = text.length;
-  while (i < n && rows.length < max) {
-    const ch = text.charAt(i);
-    if (quoted) {
-      if (ch === '"') {
-        if (text.charAt(i + 1) === '"') {
-          field += '"';
-          i += 2;
-          continue;
-        }
-        quoted = false;
-      } else field += ch;
-      i++;
-      continue;
-    }
-    if (ch === '"' && field === "") {
-      quoted = true;
-      i++;
-      continue;
-    }
-    if (ch === sep) {
-      row.push(field);
-      field = "";
-      i++;
-      continue;
-    }
-    if (ch === "\n" || ch === "\r") {
-      if (ch === "\r" && text.charAt(i + 1) === "\n") i++;
-      row.push(field);
-      rows.push(row);
-      row = [];
-      field = "";
-      i++;
-      continue;
-    }
-    field += ch;
-    i++;
-  }
-  if ((field !== "" || row.length > 0) && rows.length < max) {
-    row.push(field);
-    rows.push(row);
-  }
-  return rows;
 }
 
 const PLAIN_NUMBER = /^-?(?:\d+\.?\d*|\.\d+)(?:[eE][+-]?\d+)?$/;

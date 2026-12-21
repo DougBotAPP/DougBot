@@ -1,3 +1,4 @@
+import { splitRecords } from "./csv-rows";
 import { ValidationError } from "./errors";
 
 /**
@@ -37,51 +38,10 @@ export function parseCsvRecords(
   if (Buffer.byteLength(text, "utf8") > maxBytes) {
     throw new ValidationError("CSV file is too large", "csv.too_large");
   }
-  const records: string[][] = [];
-  let row: string[] = [];
-  let cell = "";
-  let inQuotes = false;
-
-  for (let i = 0; i < text.length; i++) {
-    const ch = text[i]!;
-    if (inQuotes) {
-      if (ch === '"') {
-        if (text[i + 1] === '"') {
-          cell += '"';
-          i++;
-        } else {
-          inQuotes = false;
-        }
-      } else {
-        cell += ch;
-      }
-      continue;
-    }
-    if (ch === '"') {
-      inQuotes = true;
-    } else if (ch === ",") {
-      row.push(cell);
-      cell = "";
-    } else if (ch === "\r" || ch === "\n") {
-      if (ch === "\r" && text[i + 1] === "\n") i++;
-      row.push(cell);
-      cell = "";
-      if (row.some((c) => c !== "")) records.push(row);
-      row = [];
-      if (records.length > maxRows + 1) {
-        throw new ValidationError(`CSV exceeds limit of ${maxRows} rows`, "csv.limit");
-      }
-    } else {
-      cell += ch;
-    }
-  }
-  if (inQuotes) {
-    throw new ValidationError("Malformed CSV: unclosed quote", "csv.malformed");
-  }
-  if (cell !== "" || row.length > 0) {
-    row.push(cell);
-    if (row.some((c) => c !== "")) records.push(row);
-  }
+  const records = splitRecords(text, ",", maxRows + 2, {
+    blanks: "records",
+    malformed: () => new ValidationError("Malformed CSV: unclosed quote", "csv.malformed"),
+  });
   if (records.length === 0) {
     throw new ValidationError("CSV has no header row", "csv.empty");
   }
