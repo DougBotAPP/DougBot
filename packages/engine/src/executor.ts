@@ -327,7 +327,7 @@ import {
   turnCalls,
   verdictRecord,
 } from "./continuation";
-import { sessionWindowAt } from "./conversation-sessions";
+import { sessionWindowAt, sessionWindowOfRun } from "./conversation-sessions";
 import { modelInfoFor } from "./credentials";
 import { sha256 } from "./crypto";
 import { widgetRunWaitChanged } from "./dashboards/refresh-fire";
@@ -3671,8 +3671,9 @@ async function executeRunInner(
         ? // A person's own message already names who is behind the run: no read for it.
           (trigger?.authorUserId ? Promise.resolve(trigger.authorUserId) : personBehind().catch(() => null))
             .then((personId) =>
-              prof.time("memory", async () =>
-                retrieveForRun(contextDeps, {
+              prof.time("memory", async () => {
+                const runSession = run.background ? null : await sessionWindowOfRun(db, run).catch(() => null);
+                return retrieveForRun(contextDeps, {
                   rondaText: await rondaText,
                   activity: !chatOnly && granted.some((t) => t.name === "search_context" && !t.connectionId),
                   orgId: run.orgId,
@@ -3686,8 +3687,9 @@ async function executeRunInner(
                   runId: run.id,
                   withOwn: !reviewActive && memoryArmOf(run.id) === "with",
                   reviewActive,
-                }),
-              ),
+                  sessionTab: runSession?.tab ?? null,
+                });
+              }),
             )
             .catch(() => {
               recallWarning("run");

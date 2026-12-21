@@ -1856,6 +1856,8 @@ export async function retrieveForRun(
     withOwn?: boolean;
     /** Background memory reviewer active (docs/adr/doug-0096-memory-reviewer.md): essential full-text, no holdout. */
     reviewActive?: boolean;
+    /** The run's current session tab (`SessionWindow.tab`): tab-scoped compacted memory stays inside its own tab. */
+    sessionTab?: string | null;
   },
 ): Promise<{ text: string; itemIds: string[]; matchedIds: string[] }> {
   const { db } = deps;
@@ -1890,6 +1892,8 @@ export async function retrieveForRun(
       matchedIds: [],
     };
   }
+  const tabPrefix = `${input.channelId}:tab:`;
+  const ownTabScope = `${tabPrefix}${input.sessionTab ?? "first"}`;
   const base = and(
     eq(contextItems.orgId, input.orgId),
     eq(contextItems.status, "active"),
@@ -1907,6 +1911,16 @@ export async function retrieveForRun(
     people.length
       ? or(sql`${contextItems.scopeType} <> 'person'`, inArray(contextItems.scopeId, people))
       : sql`${contextItems.scopeType} <> 'person'`,
+    // Tab-scoped items from session compaction stay in their own tab on automatic injection (still searchable on demand).
+    or(
+      isNull(contextItems.scopeId),
+      sql`not starts_with(${contextItems.scopeId}, ${tabPrefix})`,
+      eq(contextItems.scopeId, ownTabScope),
+    ),
+    // Legacy un-tabbed open questions compacted in a multi-session conversation never auto-inject into another tab.
+    input.sessionTab
+      ? sql`not (${contextItems.scopeType} = 'channel' and ${contextItems.scopeId} = ${input.channelId} and ${contextItems.kind} = 'open_question' and ${contextItems.createdByKind} = 'job')`
+      : undefined,
   );
   // Fresh beats merely popular: relevance with a 30-day recency, so what was used most doesn't stay on top forever.
   const freshness = sql`0.7 * ${contextItems.relevance} + 0.3 * exp(-extract(epoch from now() - ${contextItems.updatedAt}) / 2592000.0)`;

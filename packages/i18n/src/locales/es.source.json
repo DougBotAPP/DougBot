@@ -51,6 +51,27 @@
     },
     "scrollTest.page.posts.name6": {
       "value": "Bia"
+    },
+    "connectors.can.elevenlabs.1": {
+      "value": "See voices, agents and their conversations"
+    },
+    "connectors.can.elevenlabs.2": {
+      "value": "Make speech and set up voice agents"
+    },
+    "connectors.can.elevenlabs.ask": {
+      "value": "Deleting an agent always asks for your approval"
+    },
+    "connectors.descriptions.elevenlabs": {
+      "value": "Voices, speech and voice agents, paid in ElevenLabs credits."
+    },
+    "desktopDm.label": {
+      "value": "Agent chats"
+    },
+    "desktopDm.separate": {
+      "value": "Separate in app"
+    },
+    "desktopDm.shared": {
+      "value": "Same as web & mobile"
     }
   }
 }

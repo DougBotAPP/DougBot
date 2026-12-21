@@ -199,7 +199,7 @@ describe("Nova sessão: who it clears", () => {
 });
 
 describe("Nova sessão: compaction", () => {
-  test("the closed session becomes a summary and memory seen only in its conversation; the next run reads the summary, not the messages", async () => {
+  test("the closed session becomes a summary and memory scoped to its tab; a new tab starts isolated without injecting the other tab's summary or memory", async () => {
     const calls = await world(compactReply("Bolt Peças", "O fornecedor principal é a Bolt Peças."));
     const caio = await addMember(f.db, f.org.id, "member", "Caio");
     await addChannelMember(f.db, f.owner.id, f.org.id, f.general.id, { userId: caio.id });
@@ -249,16 +249,19 @@ describe("Nova sessão: compaction", () => {
       openItems: ["Confirmar o frete"],
     });
 
-    // The next session reads the summary, never the raw messages.
+    // The new tab starts isolated: neither the other tab's summary/open items nor its raw messages bleed in.
+    // The summary and distilled items stay stored in memory and remain findable on explicit search.
     await tick();
     const after = await say(f.owner.id, dm.id, "Qual era o prazo mesmo?");
     if (!after.run) throw new Error("no run");
     const next = await contextOf(after.run);
-    expect(next.system).toContain("# Earlier sessions here");
-    expect(next.system).toContain("fornecedor principal e combinou o prazo");
-    expect(next.system).toContain("Confirmar o frete");
+    expect(next.system).not.toContain("# Earlier sessions here");
+    expect(next.system).not.toContain("fornecedor principal e combinou o prazo");
+    expect(next.system).not.toContain("Confirmar o frete");
     expect(next.messages).not.toContain("prazo de 10 dias");
     expect(next.system).not.toContain("prazo de 10 dias");
+    expect(fact?.scopeId).toBe(`${dm.id}:tab:first`);
+    expect(summary?.scopeId).toBe(`${dm.id}:tab:first`);
   });
 
   test("idempotent: the job again (or a second worker) changes nothing; an empty session needs no model", async () => {

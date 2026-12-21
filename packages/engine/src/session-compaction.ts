@@ -11,7 +11,7 @@ import {
 } from "./context/items";
 import { memoryReviewSettingsOf } from "./context/memory-review";
 import { type ContextDeps, isTrustedMessage, judgeOf, memoryJudging, resolveSummaryModel } from "./context/summaries";
-import { closedStretch, runSessionClosed } from "./conversation-sessions";
+import { closedStretch, runSessionClosed, sessionTabMap, sessionTabOf } from "./conversation-sessions";
 import { publishChannelEvent } from "./events";
 import { cutText, cutTextEnd } from "./format";
 import type { MachineCaller } from "./machine-hub";
@@ -392,6 +392,8 @@ async function compact(
   const trusted = list.every(isTrustedMessage);
   const refs = new Map(list.map((m, i) => [`m${i + 1}`, m]));
 
+  const sourceTab = await sessionTabOf(db, row.orgId, row.channelId, row.sessionId);
+  const tabScopeId = `${row.channelId}:tab:${sourceTab}`;
   // The model reads the session once: a retry after the summary was written reads it from the row.
   let current = row;
   if (!current.itemId) {
@@ -473,7 +475,7 @@ async function compact(
             orgId: row.orgId,
             kind: "thread_summary",
             scopeType: "channel",
-            scopeId: row.channelId,
+            scopeId: tabScopeId,
             subject: `session ${row.id}`,
             title: parsed.title || cutText(parsed.summary, 80),
             content,
@@ -536,7 +538,7 @@ async function compact(
           orgId: row.orgId,
           kind: item.kind,
           scopeType: "channel",
-          scopeId: row.channelId,
+          scopeId: tabScopeId,
           subject: item.subject,
           content: item.content,
           sourceIds: sources.map((m) => m.id),
@@ -572,8 +574,9 @@ async function compact(
 const day = (d: Date) => d.toISOString().slice(0, 10);
 
 /**
- * "# Earlier sessions here": what the sessions closed before `before` (a run's own session's start) left, newest
- * first, short. Null when none was compacted. The raw messages never come back: what matters is here and in memory.
+ * "# Earlier sessions here": what earlier stretches of this tab closed before `before` (a run's own session's start)
+ * left, newest first, short. Summaries from other tabs are excluded so each tab stays an isolated conversation (still
+ * findable on demand via `search_context`). Null when none was compacted for this tab.
  */
 export async function earlierSessionsBlock(
   db: Database,
@@ -582,10 +585,14 @@ export async function earlierSessionsBlock(
   before: Date,
   /** The stretches the run's own tab carries (`SessionWindow.spans`): read whole, so not summarized again. */
   carried: readonly { from: string; until: string }[] = [],
+  /** The run's own tab root (`SessionWindow.tab`): only summaries from this tab's chain are injected. */
+  tab?: string | null,
 ): Promise<string | null> {
   const carriedUntil = new Set(carried.map((s) => new Date(s.until).getTime()));
+  const tabs = tab ? await sessionTabMap(db, orgId, channelId) : null;
   const rows = await db
     .select({
+      sessionId: sessionSummaries.sessionId,
       title: sessionSummaries.title,
       summary: sessionSummaries.summary,
       digest: sessionSummaries.digest,
@@ -602,17 +609,23 @@ export async function earlierSessionsBlock(
       ),
     )
     .orderBy(desc(sessionSummaries.untilAt))
-    .limit(EARLIER_SESSIONS_MAX);
-  const lines = rows.flatMap((r) => {
-    if (!r.summary || carriedUntil.has(r.untilAt.getTime())) return [];
-    const open = r.digest?.openItems.length ? ` Still open: ${r.digest.openItems.join("; ")}.` : "";
-    const head = `- ${r.fromAt ? `${day(r.fromAt)} → ` : "until "}${day(r.untilAt)}${r.title ? ` "${r.title}"` : ""}: `;
-    return [cutText(`${head}${neutralizeUntrusted(r.summary)}${open}`, EARLIER_SESSION_CHARS)];
-  });
+    .limit(tab ? EARLIER_SESSIONS_MAX * 20 : EARLIER_SESSIONS_MAX);
+  const lines = rows
+    .flatMap((r) => {
+      if (!r.summary || carriedUntil.has(r.untilAt.getTime())) return [];
+      if (tab && tabs) {
+        const rowTab = r.sessionId ? (tabs.get(r.sessionId) ?? r.sessionId) : "first";
+        if (rowTab !== tab) return [];
+      }
+      const open = r.digest?.openItems.length ? ` Still open: ${r.digest.openItems.join("; ")}.` : "";
+      const head = `- ${r.fromAt ? `${day(r.fromAt)} → ` : "until "}${day(r.untilAt)}${r.title ? ` "${r.title}"` : ""}: `;
+      return [cutText(`${head}${neutralizeUntrusted(r.summary)}${open}`, EARLIER_SESSION_CHARS)];
+    })
+    .slice(0, EARLIER_SESSIONS_MAX);
   if (lines.length === 0) return null;
   return [
     "# Earlier sessions here (summaries)",
-    "Someone started a new session in this conversation, so you don't see what was said before it: only these summaries, newest first, and what your memory brings back for this request (`search_context` finds more). Each is another tab, a separate conversation: never answer, report on or go on with its work here unless the person asks about it; otherwise start fresh.",
+    "Earlier compacted stretches of this tab, newest first (`search_context` finds older or other tabs if the person asks).",
     ...lines,
   ].join("\n");
 }

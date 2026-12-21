@@ -1,5 +1,5 @@
 import type { SnapshotStorage } from "@dougbot/client";
-import { inDesktopApp } from "./desktop-env";
+import { desktopDmSurface } from "./desktop-env";
 import { inExtension } from "./extension-env";
 
 const DB = "agentes";
@@ -9,7 +9,7 @@ const STORE = "snapshot";
  * addendum 2026-12-18): its snapshot is its own too, so a tab of the site never starts from the panel's list, nor the
  * panel from the site's, where both share the browser's storage.
  */
-const SURFACE = inExtension() ? ".chrome" : inDesktopApp() ? ".desktop" : "";
+const SURFACE = inExtension() ? ".chrome" : desktopDmSurface() === "desktop" ? ".desktop" : "";
 const KEY = `chats${SURFACE}`;
 
 /** One IndexedDB connection, opened on first use (null where IndexedDB is blocked: private mode, old browsers). */

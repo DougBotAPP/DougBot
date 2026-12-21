@@ -104,6 +104,8 @@ export interface SessionSummaryView {
 /** The window a run in this conversation reads: messages at or after `from`, or inside one of `spans`. */
 export interface SessionWindow {
   sessionId: string;
+  /** The tab this session belongs to (`first` for the conversation's first tab, or its branch's root session id). */
+  tab: string;
   from: Date;
   until: Date | null;
   /** PostgreSQL boundary instants for history queries. JS dates above are millisecond display values. */
@@ -243,6 +245,27 @@ export async function runSessionClosed(
   return rows.length > 0 && (await sessionIndexOf(db, rows, run)) < rows.length - 1;
 }
 
+/** Maps each session id of a conversation to its tab root (`first` for the first session). */
+export async function sessionTabMap(db: Executor, orgId: string, channelId: string): Promise<Map<string, string>> {
+  const rows = (await caches.sessions.getOrLoad(`${orgId}:${channelId}`, () => rowsOf(db, orgId, channelId))) as Row[];
+  const tabOf = tabResolver(rows);
+  const map = new Map<string, string>([[FIRST_TAB, FIRST_TAB]]);
+  for (const row of rows) map.set(row.id, tabOf(row));
+  return map;
+}
+
+/** The tab root a session belongs to (`first` when `sessionId` is null or before any boundary). */
+export async function sessionTabOf(
+  db: Executor,
+  orgId: string,
+  channelId: string,
+  sessionId: string | null,
+): Promise<string> {
+  if (!sessionId || sessionId === FIRST_TAB) return FIRST_TAB;
+  const map = await sessionTabMap(db, orgId, channelId);
+  return map.get(sessionId) ?? sessionId;
+}
+
 /**
  * The window of the session that was current at `at` (a run's creation), or null when the conversation never had a
  * boundary. Once there is one, even the first session has an end.
@@ -263,6 +286,7 @@ export async function sessionWindowAt(
   if (i < 0)
     return {
       sessionId: FIRST_TAB,
+      tab: FIRST_TAB,
       from: new Date(0),
       until: rows[0]?.startedAt ?? null,
       untilIso: rows[0]?.iso,
@@ -272,8 +296,10 @@ export async function sessionWindowAt(
     };
   const row = rows[i] as Row;
   const next = rows[i + 1];
+  const tabOf = tabResolver(rows);
   return {
     sessionId: row.id,
+    tab: tabOf(row),
     from: row.startedAt,
     until: next?.startedAt ?? null,
     fromIso: row.iso,

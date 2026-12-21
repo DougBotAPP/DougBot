@@ -78,3 +78,15 @@ An authorization started before and approved after (a second tab, a second try) 
 never asked for it, and the server refused it after the person had approved. A row that an unexpired `oauth_states` row
 names is never written over: it gives up its name, and the new registration gets a row of its own
 (`ensureOAuthClient`). The row is free again once the authorization's ten minutes are over.
+
+## Addendum 2026-12-20 (2): a metadata document when a server takes nothing else
+
+Some authorization servers have no Dynamic Client Registration at all and take only a Client ID Metadata Document
+(ElevenLabs: `registration_endpoint` null, `client_id_metadata_document_supported` true). Until now our document was
+used only for issuers an admin listed in `MCP_CIMD_ISSUERS`, so such a server answered `not_approved` everywhere. Now
+our document is the client_id also when the authorization server says it takes one and has no registration endpoint
+(`cimdClientId` in `connectors/oauth-mcp.ts`). Nothing changes for a server that registers: it still registers unless
+listed (HeyGen, whose registration is broken, stays listed). The document is served only over https, from the server's
+own `PUBLIC_URL` (`apps/server/src/app-links.ts`), and names only the connectors' callback as its redirect URI, so a
+server over http keeps answering `not_approved`. This makes ElevenLabs a one-click preset (`elevenlabs`, its global
+server); workspaces in an ElevenLabs data residency region connect their region's server by address.

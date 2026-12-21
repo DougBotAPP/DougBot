@@ -15248,6 +15248,11 @@ export const enRest = {
         "2": "Make images, videos, voices and marketing pieces",
         ask: "Anything that spends credits asks for your approval first",
       },
+      elevenlabs: {
+        "1": "See voices, agents and their conversations",
+        "2": "Make speech and set up voice agents",
+        ask: "Deleting an agent always asks for your approval",
+      },
       semrush: { "1": "Research keywords, domains and backlinks" },
       ahrefs: { "1": "Research keywords, backlinks and sites" },
       wix: { "1": "See sites, products and bookings", "2": "Edit the CMS and the store" },
@@ -15490,6 +15495,7 @@ export const enRest = {
       millionsend: "Email campaigns, lists and contacts.",
       frameio: "Files, versions, comments and review links.",
       zimstudio: "Images, videos, voices and marketing pieces, paid in Zim Studio credits.",
+      elevenlabs: "Voices, speech and voice agents, paid in ElevenLabs credits.",
       semrush: "Keyword, domain and backlink data.",
       ahrefs: "Keyword, backlink and site data.",
       wix: "Sites, CMS, stores and bookings.",
@@ -27505,6 +27511,11 @@ export const enRest = {
     moveUp: "Move up",
     moveDown: "Move down",
     restoreOrder: "Restore default order",
+  },
+  desktopDm: {
+    label: "Agent chats",
+    separate: "Separate in app",
+    shared: "Same as web & mobile",
   },
   widgets: {
     tab: "Widgets",

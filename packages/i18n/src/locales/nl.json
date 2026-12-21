@@ -18097,6 +18097,11 @@
         "2": "Google Drive-bestanden zoeken, lezen, exporteren, uploaden en bewerken",
         "3": "Gmail lezen, ontwerpen, ordenen en beantwoorden mits opgenomen en per agent ingeschakeld",
         "ask": "Externe gasten uitnodigen, verwijderen, Drive-bestanden delen en mail sturen vraagt toestemming"
+      },
+      "elevenlabs": {
+        "1": "Stemmen, agents en hun gesprekken bekijken",
+        "2": "Spraak maken en spraakagents instellen",
+        "ask": "Een agent verwijderen vraagt altijd om je goedkeuring"
       }
     },
     "connectedList": "Gekoppeld",
@@ -18273,7 +18278,8 @@
       "telegram": "Een eigen Telegram-bot: zijn chats, groepen en kanalen.",
       "x": "Posts op je X-account: schrijven, vermeldingen lezen en zoeken.",
       "threads": "Posts en reacties op je Threads-account.",
-      "tiktok": "Je TikTok-profiel en video's, en video's naar je concepten."
+      "tiktok": "Je TikTok-profiel en video's, en video's naar je concepten.",
+      "elevenlabs": "Stemmen, spraak en spraakagents, betaald met ElevenLabs-credits."
     },
     "needsApp": "Deze server heeft nog geen {{name}}-app: wie hem beheert registreert er een bij {{name}} en zet de variabelen (docs/social-apps-checklist.md)."
   },
@@ -30883,5 +30889,10 @@
     "start": {
       "hint": "Opent met de Doug van elke werkruimte samen"
     }
+  },
+  "desktopDm": {
+    "label": "Agentgesprekken",
+    "separate": "Apart in de app",
+    "shared": "Zelfde als web & mobiel"
   }
 }

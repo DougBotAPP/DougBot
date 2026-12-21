@@ -4590,7 +4590,7 @@ export interface McpToolInfo {
 export const MCP_ALWAYS_LOAD = "anthropic/alwaysLoad";
 
 /** Most tools one `mcp.tools` frame carries. */
-export const MCP_TOOLS_MAX = 200;
+export const MCP_TOOLS_MAX = 500;
 
 /**
  * Largest `mcp.call` arguments (JSON characters): a source file written whole through a connector's tool

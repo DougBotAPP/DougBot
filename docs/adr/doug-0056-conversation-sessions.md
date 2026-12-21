@@ -250,3 +250,16 @@ events, runs and model context. The directory lists those channels under one age
 only changes the local selection. Each window remembers its selection and a fresh window restores the last choice
 on that device. Historical stretches in the original channel keep their existing continuation and naming rules.
 The native browser panel continues to use one thread per task inside its own DM.
+
+## Addendum 2026-12-21: isolated historical tab summaries/memory and desktop shared-conversation option
+
+1. **Tab isolation for compacted summaries and memory.** In conversations using session boundaries (`conversation_sessions`),
+   `earlierSessionsBlock` filters closed summaries to the current run's tab (`SessionWindow.tab`), so summaries and open
+   items ("Still open") from other tabs never bleed into the current tab. Session compaction scopes distilled items and
+   summaries to `${channelId}:tab:${tab}`, which `retrieveForRun` filters to the active tab while explicit `search_context`
+   still finds them across tabs. Legacy un-tabbed compaction `open_question` items are also excluded from automatic
+   injection across tabs.
+2. **Desktop app option for shared agent conversations.** In the desktop app (`Settings › Account`), a device preference
+   (`agentes.desktop.dmMode`: `"separate"` default vs `"shared"`) lets a person choose whether agent DMs stay on the
+   desktop surface (`x:desktop`) or open the same conversation as web and mobile (no surface suffix), applied consistently
+   to boot prefetch, the API client and the IndexedDB snapshot store.
