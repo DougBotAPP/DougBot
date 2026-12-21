@@ -824,6 +824,19 @@ export interface RunStepSummary {
   data: Record<string, unknown>;
 }
 
+/** No automatic closing line can replace an answer cut off before the first usable delivery. */
+export function emptyDelivery(turn: {
+  words: string;
+  updates: number;
+  saved?: string | null;
+  anythingPosted: boolean;
+  silent: boolean;
+  truncated: boolean;
+}): "max_tokens" | "empty" | null {
+  if (turn.words || turn.updates || turn.saved || turn.anythingPosted || turn.silent) return null;
+  return turn.truncated ? "max_tokens" : "empty";
+}
+
 /**
  * Inspects a run's steps in chronological order and reports whether its last meaningful step before
  * an empty turn was a failure (`error` such as `machine_offline`, `brain_dropped`, `brain_unavailable`,

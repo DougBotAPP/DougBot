@@ -149,6 +149,7 @@ import type { ComputerTurn } from "./brains/prompt";
 import {
   accountFailureKey,
   apiFailureKey,
+  apiFallbackEffort,
   type BrainPlan,
   type BrainUnavailability,
   bindingReset,
@@ -312,6 +313,7 @@ import {
   computerWork,
   continuationVerdict,
   decideTurnEnd,
+  emptyDelivery,
   hasUnrecoveredFailure,
   heldNudge,
   heldReplyRead,
@@ -5508,12 +5510,7 @@ async function executeRunInner(
         model: nextSlot.model,
         credentialId: nextSlot.credentialId,
       };
-      // The slot's own level, else the one "Automático" chose, else the agent's for an API key, as a run that starts on
-      // this slot gets (`resolveBrain`).
-      const nextEffort =
-        nextSlot.effort ??
-        (isAutoModel(agent.model) ? t.autoModel?.effort : undefined) ??
-        brainEffortFor(agent, "model");
+      const nextEffort = apiFallbackEffort(agent, nextSlot.effort, t.autoModel?.effort);
       plan = {
         kind: "model",
         ...(plan.missionId ? { missionId: plan.missionId } : {}),
@@ -9958,11 +9955,10 @@ async function executeRunInner(
           (transcript.heldWording ?? "");
       const t = transcript;
       const betweenAgents = Boolean(channelRow && isAgentOnlyDm(channelRow));
-      const noUsableDelivery = !words && updates.length === 0 && !saved && !anythingPosted && !silent;
-      const truncatedEmpty = truncated && noUsableDelivery;
-      const owesQuestionAnswer =
-        !truncatedEmpty && betweenAgents && noUsableDelivery && (await answersOpenQuestion(db, run).catch(() => false));
-      const allowFallbackDone = !truncatedEmpty && !owesQuestionAnswer;
+      const missing = emptyDelivery({ words, updates: updates.length, saved, anythingPosted, silent, truncated });
+      const truncatedEmpty = missing === "max_tokens";
+      const allowFallbackDone =
+        !truncatedEmpty && !(missing && betweenAgents && (await answersOpenQuestion(db, run).catch(() => false)));
       // The message is the final answer only: the last model call's text. Without it, a short closing line,
       // except when output hit `max_tokens` with no usable delivery or when answering an `ask_agent` question.
       const written = silent

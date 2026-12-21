@@ -88,7 +88,13 @@ import type { TurnFailureCause } from "../turn-failure";
 import { withheldConversation, workingsOpenInRun } from "../workings";
 import { accountUnavailable, brainSessionId, claudeCodeAvailability, cliMissingMessage, toolOff } from "./claude-code";
 import { compactionModeOf, loadBrainSession } from "./compaction";
-import { type CustomFallbackHealth, effectiveFallbackMode, loadAgentFallbacks, pickCustomSlot } from "./fallback-chain";
+import {
+  type CustomFallbackHealth,
+  effectiveFallbackMode,
+  loadAgentFallbacks,
+  pickCustomSlot,
+  type ResolvedApiSlot,
+} from "./fallback-chain";
 import { recordSessionStart, type SessionReplacement, type SessionStartReason } from "./session-metrics";
 import {
   BRAIN_NAMES,
@@ -1395,6 +1401,25 @@ export function brainEffortFor(agent: Pick<Agent, "brain" | "brainEffort">, kind
   return isBrainEffort(agent.brainEffort) ? agent.brainEffort : undefined;
 }
 
+/** On failover, the slot takes precedence over an automatic choice, then the agent's own API level. */
+export function apiFallbackEffort(
+  agent: Pick<Agent, "brain" | "brainEffort" | "model">,
+  slot?: BrainEffort,
+  automatic?: BrainEffort,
+): BrainEffort | undefined {
+  return slot ?? (isAutoModel(agent.model) ? automatic : undefined) ?? brainEffortFor(agent, "model");
+}
+
+function apiFallbackPlan(agent: Agent, from: BrainKind, slot: ResolvedApiSlot): BrainPlan {
+  const { key, provider, model, credentialId } = slot;
+  const effort = apiFallbackEffort(agent, slot.effort);
+  return {
+    kind: "model",
+    ...(effort ? { effort } : {}),
+    customSlot: { key, from, provider, model, credentialId, ...(slot.effort ? { effort: slot.effort } : {}) },
+  };
+}
+
 /**
  * Fast mode for this turn (ADR 0149): an agent set to it, thinking with its own brain on a sign-in and model that
  * support it, answering in a conversation. A routine, long work, an issue or a mission spends the plan with nobody
@@ -1869,21 +1894,7 @@ export async function resolveBrain(
               { now: nowMs, actingUserId: person ?? agent.ownerUserId, aiSources },
             )
           : null;
-        if (chosen?.kind === "api") {
-          return {
-            kind: "model",
-            ...base,
-            ...(chosen.effort ? { effort: chosen.effort } : effort ? { effort } : {}),
-            customSlot: {
-              key: chosen.key,
-              from: "model",
-              provider: chosen.provider,
-              model: chosen.model,
-              credentialId: chosen.credentialId,
-              ...(chosen.effort ? { effort: chosen.effort } : {}),
-            },
-          };
-        }
+        if (chosen?.kind === "api") return apiFallbackPlan(agent, kind, chosen);
         if (chosen) {
           const runs = chosen.model ?? brainModelFor(chosen.kind, agent, null);
           const slotEffort = chosen.effort ?? brainEffortFor(agent, chosen.kind);
@@ -2061,21 +2072,7 @@ export async function resolveBrain(
       if (!chosen && aiSources.blockPaidApis && slots.some((s) => s.kind === "api")) {
         paidApiFallbackBlocked = true;
       }
-      if (chosen?.kind === "api") {
-        return {
-          kind: "model",
-          ...base,
-          ...(chosen.effort ? { effort: chosen.effort } : {}),
-          customSlot: {
-            key: chosen.key,
-            from: kind,
-            provider: chosen.provider,
-            model: chosen.model,
-            credentialId: chosen.credentialId,
-            ...(chosen.effort ? { effort: chosen.effort } : {}),
-          },
-        };
-      }
+      if (chosen?.kind === "api") return apiFallbackPlan(agent, kind, chosen);
       if (chosen) {
         kind = chosen.kind;
         targetMachineId = chosen.machineId;
