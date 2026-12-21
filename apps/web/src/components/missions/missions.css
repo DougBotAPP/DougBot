@@ -1737,3 +1737,15 @@ html:not([data-pointer]) .mi-quiet:focus-visible {
 .mi-setup__now {
   margin: 12px 0 0;
 }
+
+/* "Onde mora": the kind of place, then which one. */
+.mi-home {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+}
+.mi-home__pick {
+  flex: 1;
+  min-width: 160px;
+}

@@ -541,10 +541,10 @@ function ConnectStep({
     );
   }
 
-  // A Telegram bot connects with the token @BotFather gives, not an API key.
-  const telegram = def?.id === "telegram";
-  const keyLabel = telegram ? t("connectFlow.telegram.token") : t("connectors.apiKey");
-  const keyHelp = telegram ? t("connectFlow.telegram.steps") : t("connectors.apiKeyHelp");
+  // What some services call their key, and where it is made: @BotFather's token, Vercel's access token.
+  const own = def?.id === "telegram" || def?.id === "vercel" ? def.id : null;
+  const keyLabel = own ? t(`connectFlow.${own}.token`) : t("connectors.apiKey");
+  const keyHelp = own ? t(`connectFlow.${own}.steps`) : t("connectors.apiKeyHelp");
   const keyForm = (
     <form
       className="cflow__key"

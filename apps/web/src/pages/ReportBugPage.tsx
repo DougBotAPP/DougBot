@@ -33,6 +33,8 @@ import { useTranslation } from "react-i18next";
 import { useAuth } from "@/auth/context";
 import { CenteredLayout } from "@/components/AuthLayout";
 import { LoadingLine } from "@/components/Loading";
+import { dropPreviews, type Picked, pickFiles, useDropAnywhere } from "@/hooks/usePickedFiles";
+import { canRecordScreen, clock, useScreenRecorder } from "@/hooks/useScreenRecorder";
 import { signOutByHand } from "@/hooks/useSignOut";
 import { voiceLabels } from "@/lib/voice-labels";
 import { RealtimeProvider, useStreams } from "@/realtime/context";
@@ -40,130 +42,6 @@ import { type Conversation, ReportTimeline } from "./report-bug/ReportTimeline";
 import { ReportTour, useTour } from "./report-bug/ReportTour";
 import { TeamNow } from "./report-bug/TeamNow";
 import "./report-bug.css";
-
-interface Picked {
-  key: string;
-  file: File;
-  /** An object URL for a picture's thumbnail; null for a video. */
-  preview: string | null;
-}
-
-/** What the browser records the screen in, the first it can: WebM everywhere but Safari, which writes MP4. */
-function recordingType(): { mime: string; ext: string } {
-  const choices = [
-    { mime: "video/webm;codecs=vp9", ext: "webm" },
-    { mime: "video/webm", ext: "webm" },
-    { mime: "video/mp4", ext: "mp4" },
-  ];
-  return choices.find((c) => MediaRecorder.isTypeSupported(c.mime)) ?? { mime: "", ext: "webm" };
-}
-
-const canRecord = () =>
-  typeof navigator !== "undefined" &&
-  typeof navigator.mediaDevices?.getDisplayMedia === "function" &&
-  typeof MediaRecorder !== "undefined";
-
-const clock = (seconds: number) => `${Math.floor(seconds / 60)}:${String(seconds % 60).padStart(2, "0")}`;
-
-/**
- * Records the screen until the person stops it here or in the browser's own bar, then hands the video over as a file.
- */
-function useScreenRecorder(onDone: (file: File) => void) {
-  const [seconds, setSeconds] = useState<number | null>(null);
-  const [failed, setFailed] = useState(false);
-  const recorder = useRef<MediaRecorder | null>(null);
-  const done = useRef(onDone);
-  done.current = onDone;
-
-  const recording = seconds !== null;
-  useEffect(() => {
-    if (!recording) return;
-    const tick = window.setInterval(() => setSeconds((s) => (s === null ? s : s + 1)), 1000);
-    return () => window.clearInterval(tick);
-  }, [recording]);
-
-  // Leaving the page stops a recording in progress, and the browser's sharing with it.
-  useEffect(() => () => recorder.current?.stop(), []);
-
-  const start = async () => {
-    setFailed(false);
-    let stream: MediaStream;
-    try {
-      stream = await navigator.mediaDevices.getDisplayMedia({ video: true, audio: true });
-    } catch (error) {
-      // Cancelled in the browser's picker: nothing to say.
-      if (!(error instanceof DOMException && error.name === "NotAllowedError")) setFailed(true);
-      return;
-    }
-    const type = recordingType();
-    const chunks: Blob[] = [];
-    const rec = new MediaRecorder(stream, type.mime ? { mimeType: type.mime } : undefined);
-    rec.ondataavailable = (e) => {
-      if (e.data.size > 0) chunks.push(e.data);
-    };
-    rec.onstop = () => {
-      for (const track of stream.getTracks()) track.stop();
-      recorder.current = null;
-      setSeconds(null);
-      const blob = new Blob(chunks, { type: rec.mimeType || "video/webm" });
-      if (blob.size > 0) {
-        const stamp = new Date().toISOString().slice(0, 19).replace(/[T:]/g, "-");
-        done.current(new File([blob], `screen-${stamp}.${type.ext}`, { type: blob.type }));
-      }
-    };
-    // The browser's own "Stop sharing" ends it too.
-    stream.getVideoTracks()[0]?.addEventListener("ended", () => {
-      if (rec.state !== "inactive") rec.stop();
-    });
-    recorder.current = rec;
-    rec.start(1000);
-    setSeconds(0);
-  };
-
-  const stop = () => {
-    if (recorder.current && recorder.current.state !== "inactive") recorder.current.stop();
-  };
-
-  return { recording, seconds: seconds ?? 0, failed, start, stop };
-}
-
-/**
- * A file dragged over the page, wherever it is, shows the drop's outline and lands in the report when let go. What a
- * field already took (the box's own drop) isn't added twice.
- */
-function useDropAnywhere(onFiles: (files: File[]) => void, off: boolean) {
-  const [over, setOver] = useState(false);
-  const latest = useRef(onFiles);
-  latest.current = onFiles;
-  useEffect(() => {
-    if (off) return;
-    const carriesFiles = (e: DragEvent) => Array.from(e.dataTransfer?.types ?? []).includes("Files");
-    const onOver = (e: DragEvent) => {
-      if (!carriesFiles(e)) return;
-      e.preventDefault();
-      setOver(true);
-    };
-    // Leaving the window: nothing under the pointer any more.
-    const onLeave = (e: DragEvent) => {
-      if (e.relatedTarget === null) setOver(false);
-    };
-    const onDrop = (e: DragEvent) => {
-      setOver(false);
-      if (!carriesFiles(e) || e.defaultPrevented) return;
-      e.preventDefault();
-      latest.current([...(e.dataTransfer?.files ?? [])]);
-    };
-    window.addEventListener("dragover", onOver);
-    window.addEventListener("dragleave", onLeave);
-    window.addEventListener("drop", onDrop);
-    return () => {
-      window.removeEventListener("dragover", onOver);
-      window.removeEventListener("dragleave", onLeave);
-      window.removeEventListener("drop", onDrop);
-    };
-  }, [off]);
-  return over && !off;
-}
 
 /**
  * The conversation's sessions, the current one first, as a coding harness's list: each problem is a session of its
@@ -506,17 +384,10 @@ export function ReportBugPage() {
   };
 
   const add = (more: File[]) => {
-    setFiles((now) => [
-      ...now,
-      ...more.map((file) => ({
-        key: newClientId(),
-        file,
-        preview: file.type.startsWith("image/") ? URL.createObjectURL(file) : null,
-      })),
-    ]);
+    setFiles((now) => [...now, ...pickFiles(more)]);
   };
   const remove = (picked: Picked) => {
-    if (picked.preview) URL.revokeObjectURL(picked.preview);
+    dropPreviews([picked]);
     setFiles((now) => now.filter((f) => f.key !== picked.key));
   };
   const screen = useScreenRecorder((file) => add([file]));
@@ -554,7 +425,7 @@ export function ReportBugPage() {
     },
     // The report stays on this page: the box empties, and the conversation under the title shows it at once.
     onSuccess: (done) => {
-      for (const f of files) if (f.preview) URL.revokeObjectURL(f.preview);
+      dropPreviews(files);
       setFiles([]);
       setText("");
       setOpened({ orgId: done.orgId, channelId: done.channelId });
@@ -834,7 +705,7 @@ export function ReportBugPage() {
               voice={voice}
             />
             <div className="t3-composer__extras">
-              {canRecord() &&
+              {canRecordScreen() &&
                 (screen.recording ? (
                   <button type="button" className="t3-chip" data-tone="danger" onClick={screen.stop}>
                     <Icon name="stop" size={14} />

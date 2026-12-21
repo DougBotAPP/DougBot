@@ -8,10 +8,9 @@ import {
   devWord,
   projectOf,
 } from "@dougbot/client/dev";
-import { can } from "@dougbot/client/lib/permissions";
 import { Button, cx, Icon, type IconName, Skeleton } from "@dougbot/ui";
 import { Link } from "@tanstack/react-router";
-import { type KeyboardEvent, lazy, type ReactNode, Suspense, useId, useRef, useState } from "react";
+import { type KeyboardEvent, type ReactNode, useId, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { useNavDrawer } from "@/components/nav-id";
@@ -19,11 +18,9 @@ import { useOrg } from "@/components/org-context";
 import { useSidebarCollapsed } from "@/components/shell-events";
 import { useDirectory } from "@/hooks/useDirectory";
 import { RAIL_KEYS, RailLabel } from "../lab/RailLabel";
-import { NewMissionDialog } from "../missions/MissionDialogs";
+import { startDevDraft } from "./draft";
 import { useDevPlace } from "./place";
 import "./dev-sidebar.css";
-
-const DevIssues = lazy(() => import("./DevIssues").then((m) => ({ default: m.DevIssues })));
 
 /** The words that ask for someone, lit; a check that failed, in the danger ink. */
 const LIT: readonly DevWord[] = ["ready", "needsYou", "plan"];
@@ -47,12 +44,9 @@ export function DevSidebar() {
   const { org } = useOrg();
   const drawer = useNavDrawer();
   const [collapsed, toggleCollapsed] = useSidebarCollapsed();
-  const { active, ended, id, mission, pending } = useDevPlace();
-  const [creating, setCreating] = useState<{ goal: string; agentId?: string; repo?: string } | null>(null);
+  const { active, ended, id, mission, opens, pending } = useDevPlace();
   const [allMine, setAllMine] = useState(false);
-  const [issues, setIssues] = useState(false);
   const [q, setQ] = useState("");
-  const opens = can(org, "post") && can(org, "assign_work");
   const words = q.trim().toLowerCase();
   const found = (list: Mission[]) =>
     words ? list.filter((m) => `${m.title} ${m.branch ?? ""} ${m.repo ?? ""}`.toLowerCase().includes(words)) : list;
@@ -60,34 +54,32 @@ export function DevSidebar() {
   const over = found(ended);
   const mine = words ? [] : devForMe(active);
   const all = [...active, ...ended];
-  const repos = all.some((m) => m.repo);
-  // Where the issue is, else the project on screen.
-  const from = creating?.repo ? { repo: creating.repo, repoDir: "" } : mission;
-  const dialog = creating && (
-    <NewMissionDialog
-      open
-      onOpenChange={(o) => !o && setCreating(null)}
-      initialGoal={creating.goal}
-      initialAgentId={creating.agentId ?? mission?.agentId}
-      inDev={{ missions: all, project: from ? projectOf(from).id : undefined }}
-    />
-  );
+  /** The first screen, on the project being looked at. */
+  const begin = {
+    to: "/org/$orgId/dev" as const,
+    params: { orgId: org.id },
+    search: {},
+    "aria-current": id === null ? ("page" as const) : undefined,
+    onClick: () => mission && startDevDraft(org.id, { projectId: projectOf(mission).id, agentId: mission.agentId }),
+  };
   if (collapsed && !drawer?.compact) {
     return (
       <Rail missions={active} chosen={id} onExpand={toggleCollapsed}>
-        {opens && all.length > 0 && (
+        {opens && (
           <Button
+            asChild
             variant="ghost"
             iconOnly
-            icon="plus"
             className="lab-side__new lab-side__rail-new"
             aria-label={t("devArea.new")}
             data-rail-label={t("devArea.new")}
             data-no-tip=""
-            onClick={() => setCreating({ goal: "" })}
-          />
+          >
+            <Link {...begin}>
+              <Icon name="plus" />
+            </Link>
+          </Button>
         )}
-        {dialog}
       </Rail>
     );
   }
@@ -117,17 +109,14 @@ export function DevSidebar() {
           />
         )}
       </div>
-      {/* With nothing asked yet, the page beside it holds the one button. */}
-      {opens && all.length > 0 && (
+      {opens && (
         <div className="dev-side__new">
-          <Button icon="plus" onClick={() => setCreating({ goal: "" })}>
-            {t("devArea.new")}
+          <Button asChild>
+            <Link {...begin}>
+              <Icon name="plus" />
+              {t("devArea.new")}
+            </Link>
           </Button>
-          {repos && (
-            <Button icon="issue" title={t("devArea.issues")} onClick={() => setIssues(true)}>
-              {t("devArea.issuesShort")}
-            </Button>
-          )}
         </div>
       )}
       {all.length >= SEARCH_FROM && (
@@ -197,19 +186,6 @@ export function DevSidebar() {
         )}
         {words && shown.length + over.length === 0 && <p className="dev-side__none">{t("devArea.noMatch")}</p>}
       </div>
-      {dialog}
-      {issues && (
-        <Suspense fallback={null}>
-          <DevIssues
-            missions={all}
-            onClose={() => setIssues(false)}
-            onPick={(picked) => {
-              setIssues(false);
-              setCreating(picked);
-            }}
-          />
-        </Suspense>
-      )}
     </nav>
   );
 }

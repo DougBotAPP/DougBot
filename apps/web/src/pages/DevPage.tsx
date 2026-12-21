@@ -2,16 +2,15 @@ import { type Mission, newClientId, useDevChanges, useDevPull, useMissionPartici
 import { type DevWord, devWord } from "@dougbot/client/dev";
 import { ErrorBoundary } from "@dougbot/client/lib/error-boundary";
 import { errorText } from "@dougbot/client/lib/errors";
-import { can } from "@dougbot/client/lib/permissions";
-import { AvatarStack, Button, Chip, CountChip, cx, EmptyState, Icon, Segmented, Skeleton } from "@dougbot/ui";
-import { useNavigate, useRouterState } from "@tanstack/react-router";
+import { shownName } from "@dougbot/client/lib/shown-name";
+import { AvatarStack, Button, Chip, CountChip, cx, EmptyState, Icon, Segmented, Skeleton, Tip } from "@dougbot/ui";
+import { Link, useNavigate, useRouterState } from "@tanstack/react-router";
 import {
   type KeyboardEvent,
   lazy,
   type ReactNode,
   Suspense,
   useCallback,
-  useEffect,
   useId,
   useLayoutEffect,
   useRef,
@@ -20,9 +19,9 @@ import {
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { ActorAvatar, AgentAvatar } from "@/components/AgentAvatar";
+import { DevHome } from "@/components/dev/DevHome";
 import { type DevView, devViewOf, useDevPlace } from "@/components/dev/place";
 import { MachineChip } from "@/components/missions/MissionBits";
-import { NewMissionDialog } from "@/components/missions/MissionDialogs";
 import { type MissionDialog, MissionDialogs, MissionMenu } from "@/components/missions/MissionHeader";
 import { NAV_ID, NavToggle, useNavDrawer } from "@/components/nav-id";
 import { useOrg } from "@/components/org-context";
@@ -78,43 +77,42 @@ function ListButton() {
 }
 
 /**
- * DEV (docs/adr/doug-0217-dev-area.md): one mission as its conversation, what runs, its code and its pull request,
+ * DEV (docs/adr/doug-0217-dev-area.md): a new request, open (`DevHome`), until one is chosen; then one mission as its conversation, what runs, its code and its pull request,
  * side by side. The list (`DevSidebar`) stands where the conversations do.
  */
 export function DevPage() {
   const { t } = useTranslation();
   const { org } = useOrg();
   const { ref, fit } = useFit();
-  const { mission, active, ended, asked, pending, gone, error, refetch } = useDevPlace();
-  const navigate = useNavigate();
+  const place = useDevPlace();
+  const { mission, id, opens, pending, gone, error, refetch } = place;
   const drawer = useNavDrawer();
-  const view = useView();
-  const [creating, setCreating] = useState(false);
-  const opens = can(org, "post") && can(org, "assign_work");
-  // The one the page chose is kept in the address: what waits for me changes while I read, and it isn't that.
-  const chose = asked ? null : (mission?.id ?? null);
-  useEffect(() => {
-    if (!chose) return;
-    void navigate({ to: "/org/$orgId/dev", params: { orgId: org.id }, search: { m: chose, view }, replace: true });
-  }, [chose, navigate, org.id, view]);
+  const home = id === null && opens;
   return (
     <main ref={ref} className="shell__main devpage" data-fit={fit ?? undefined}>
       {mission && fit ? (
         <DevWork key={mission.id} mission={mission} fit={fit} />
       ) : (
-        <div className="dev-work dev-work--empty">
+        <div className={cx("dev-work", !home && "dev-work--empty")}>
           {/* Beside the list, its own heading already says where this is. */}
           {drawer?.compact ? (
             <header className="dev-head">
               <div className="dev-head__who">
                 <ListButton />
-                <h1 className="dev-head__title">{t("devArea.title")}</h1>
+                {home ? (
+                  <span className="dev-head__title">{t("devArea.title")}</span>
+                ) : (
+                  <h1 className="dev-head__title">{t("devArea.title")}</h1>
+                )}
               </div>
             </header>
           ) : (
-            <h1 className="ac-visually-hidden">{t("devArea.title")}</h1>
+            !home && <h1 className="ac-visually-hidden">{t("devArea.title")}</h1>
           )}
-          {pending || !fit ? (
+          {home ? (
+            // A phone's keyboard waits for a tap: opened with the page it would cover half of it.
+            <DevHome key={org.id} place={place} focus={!drawer?.compact} />
+          ) : pending || !fit ? (
             <div className="dev-wait" aria-hidden="true">
               <Skeleton width="40%" height={20} />
               <Skeleton width="70%" height={16} />
@@ -131,21 +129,21 @@ export function DevPage() {
             <EmptyState
               size="page"
               icon="code"
-              title={t(gone ? "devArea.gone" : "devArea.emptyTitle")}
+              title={t(gone ? "devArea.gone" : "devArea.emptyViewer")}
               actions={
                 opens && (
-                  <Button variant="primary" icon="plus" onClick={() => setCreating(true)}>
-                    {t("devArea.new")}
+                  <Button asChild variant="primary">
+                    <Link to="/org/$orgId/dev" params={{ orgId: org.id }} search={{}}>
+                      <Icon name="plus" />
+                      {t("devArea.new")}
+                    </Link>
                   </Button>
                 )
               }
-            >
-              {gone ? undefined : t(opens ? "devArea.emptyText" : "devArea.emptyViewer")}
-            </EmptyState>
+            />
           )}
         </div>
       )}
-      {creating && <NewMissionDialog open onOpenChange={setCreating} inDev={{ missions: [...active, ...ended] }} />}
     </main>
   );
 }
@@ -175,6 +173,17 @@ function DevWork({ mission: m, fit }: { mission: Mission; fit: Fit }) {
   const [jump, setJump] = useState<{ path: string; at: number } | null>(null);
   const word = devWord(m);
   const who = [...(people.data?.owner ? [people.data.owner] : []), ...(people.data?.participants ?? [])];
+  // The colleagues the request brought in, each with its part and what it hands back.
+  const team = (m.team ?? []).flatMap((mate) => {
+    const name = dir.agentById.get(mate.agentId)?.name;
+    if (!name) return [];
+    const does = t("devArea.team.does", {
+      name: shownName(name),
+      job: t(`devArea.team.jobs.${mate.job}`),
+      delivers: t(`devArea.team.${mate.delivers}`),
+    });
+    return [{ id: mate.agentId, name, does }];
+  });
   const files = folder.data?.changes?.files.length ?? 0;
   const branch = folder.data?.changes?.branch ?? m.branch;
   const commits = folder.data?.changes?.commits.length ?? 0;
@@ -331,6 +340,32 @@ function DevWork({ mission: m, fit }: { mission: Mission; fit: Fit }) {
           </div>
           <div className="dev-head__end">
             <Chip tone={CHIP[word] ?? "neutral"}>{t(`devArea.word.${word}`)}</Chip>
+            {team.length > 0 && fit !== "narrow" && (
+              // biome-ignore lint/a11y/noNoninteractiveTabindex: what each one delivers opens on the keys' focus too.
+              <Tip
+                tip={
+                  <>
+                    {team.map((line) => (
+                      <span key={line.id} className="dev-head__mate">
+                        {line.does}
+                      </span>
+                    ))}
+                  </>
+                }
+                look="ac-msg__note-tip ac-glass"
+                align="end"
+                tabIndex={0}
+                role="img"
+                className="dev-head__team"
+                aria-label={[t("devArea.team.title"), ...team.map((line) => line.does)].join(". ")}
+              >
+                <AvatarStack aria-hidden="true">
+                  {team.map((line) => (
+                    <AgentAvatar key={line.id} agentId={line.id} name={line.name} size="xs" />
+                  ))}
+                </AvatarStack>
+              </Tip>
+            )}
             {who.length > 1 && fit === "wide" && (
               <button
                 type="button"

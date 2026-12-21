@@ -86,6 +86,22 @@
   flex: none;
   margin-block: -4px;
 }
+/* With the page's name alone there is no first line to stand on: one middle. */
+.dev-head__who:has(> .dev-head__title) {
+  align-items: center;
+}
+.dev-head__team {
+  display: inline-flex;
+  padding: var(--space-1);
+  border-radius: 999px;
+}
+html:not([data-pointer]) .dev-head__team:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
+}
+.dev-head__mate {
+  display: block;
+}
 .dev-head__text {
   flex: 1 1 auto;
   min-width: 0;
