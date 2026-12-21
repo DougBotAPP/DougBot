@@ -91,7 +91,8 @@ function awaitingQuota(keys: string[], now = Date.now()) {
  * (docs/adr/doug-0122, addendum 2026-12-04).
  */
 export function modelsRenewing(models: string[], keyOf: (model: string) => string): string[] {
-  return awaitingQuota(models.map(keyOf)).flatMap(({ key }) => models.find((m) => keyOf(m) === key) ?? []);
+  const byKey = new Map(models.map((model) => [keyOf(model), model]));
+  return awaitingQuota([...byKey.keys()]).flatMap(({ key }) => byKey.get(key) ?? []);
 }
 
 /**
@@ -137,8 +138,11 @@ export function lackedModelsOf(
     refused.set(model, (refused.get(model) ?? new Set()).add(rest.slice(0, at)));
   }
   return [...refused].flatMap(([model, scopes]) => {
-    const own = keys.filter((k) => k.provider === modelInfo(model)?.provider);
-    return own.length <= 1 || own.every((k) => scopes.has(k.id)) ? [model] : [];
+    const provider = modelInfo(model)?.provider;
+    const own = keys.filter((k) => k.provider === provider);
+    // With no workspace key only a refusal on the platform key applies. A revoked key cannot hide its replacement.
+    const unavailable = own.length ? own.every((k) => scopes.has(k.id)) : scopes.has("platform");
+    return unavailable ? [model] : [];
   });
 }
 
@@ -159,12 +163,11 @@ export function forgetSpentModels(orgId?: string) {
  */
 export function unspentModel(model: string, keyOf: (model: string) => string, held: (key: string) => boolean): string {
   if (!modelSpent(keyOf(model))) return model;
-  const free = siblingModels(model).filter((m) => !modelSpent(keyOf(m)));
-  const again = () => modelsStillInQuota([model, ...siblingModels(model)], keyOf)[0];
-  const renewing = () => {
-    if (!modelLacked(keyOf(model))) return undefined;
-    const [first] = awaitingQuota(siblingModels(model).map(keyOf));
-    return siblingModels(model).find((m) => keyOf(m) === first?.key);
-  };
-  return free.find((m) => !held(keyOf(m))) ?? free[0] ?? again() ?? renewing() ?? model;
+  const siblings = siblingModels(model);
+  const free = siblings.filter((m) => !modelSpent(keyOf(m)));
+  const available = free.find((m) => !held(keyOf(m))) ?? free[0];
+  if (available) return available;
+  const [busy] = modelsStillInQuota([model, ...siblings], keyOf);
+  if (busy) return busy;
+  return modelLacked(keyOf(model)) ? (modelsRenewing(siblings, keyOf)[0] ?? model) : model;
 }
