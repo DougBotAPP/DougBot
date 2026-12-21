@@ -47,6 +47,14 @@ describe("the engine's tools and the words for them", () => {
     expect([...kinds].filter((k) => !(k in activity) || !(k in work.step))).toEqual([]);
   });
 
+  test("live-call activity stays the same through the computer bridge", () => {
+    // ca2f141bc0
+    for (const prefix of ["", "mcp__agentes__"]) {
+      expect(toolActivity(`${prefix}share_call_screen`)).toEqual({ kind: "usingScreen" });
+      expect(toolActivity(`${prefix}show_call_file`)).toEqual({ kind: "fetchingFile" });
+    }
+  });
+
   test("app drafts, app data and impact checks stay distinct through the computer bridge too", () => {
     for (const [name, kind] of Object.entries({
       create_app: "creatingApp",
