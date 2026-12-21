@@ -65,7 +65,7 @@ import { relayedPersonMessage } from "./message-origin";
 import { postedBySql } from "./message-place";
 import { type Message, unreachedNote } from "./messages";
 import { missionBrief } from "./mission-brief";
-import { handoffGuidance, noticeForOthers, noticeText, watchedFor } from "./notices";
+import { handoffGuidance, isHeadsUp, noticeForOthers, noticeText, watchedFor } from "./notices";
 import { openRoutineAlerts } from "./notification-producers";
 import { onceRecipientOf } from "./once-tasks";
 import { openRequestsBlock, openRequestsOf } from "./open-requests";
@@ -861,6 +861,8 @@ export async function buildRunContext(
     maxMessages: number;
     toolsAvailable?: boolean;
     askUser?: boolean;
+    /** Includes built-ins callable through discovery, even before a group is loaded. */
+    grantedTools?: readonly { name: string; connectionId?: string | null }[];
     /** The built-in `react` tool is available: acknowledge with an emoji instead of a reply. */
     react?: boolean;
     /** `follow_up` is available: what has to wait gets one instead of a promise. */
@@ -1380,8 +1382,12 @@ export async function buildRunContext(
   const behind = samePerson?.personId ?? null;
   const whoAsks = whoAsksLine(people, requester ?? behind, personal);
   const behindName = behind ? (names.get(behind) ?? (await userNameOf(db, behind)) ?? "a person") : null;
+  const canUse = (name: string) =>
+    options.toolsAvailable !== false && (options.grantedTools?.some((t) => t.name === name && !t.connectionId) ?? true);
   // `ask_user` reaches them only where its card goes (`consultedFor`): none when this agent answers agents only for them.
-  const asksBehind = !!behind && !!(await consultationOrigin(db, run.orgId, run.id));
+  const canAsk = !!behind && options.askUser !== false && canUse("ask_user");
+  const asksBehind = !!behind && (canAsk || canUse("send_dm")) && !!(await consultationOrigin(db, run.orgId, run.id));
+  const headsUp = agentsDm && isHeadsUp(trigger.meta);
   // What other agents handed this agent for this person, in their own conversation (ADR 0034 addendum 2026-12-09).
   const handedToYouText = handedToYouRows ? handedToYouBlock(handedToYouRows) : null;
   const workElsewhere = collapseRepeats(
@@ -1846,20 +1852,25 @@ export async function buildRunContext(
         : agentsDm
           ? [
               "# Where you are",
-              `A private conversation between agents: ${memberList}. Another agent asked you something (\`ask_agent\`) or handed you work or news (\`tell_agent\`) ${behindName ? `for ${behindName}` : "on its own, for no person"}. Your last message is your answer: it goes back up to that agent, and on to ${behindName ?? "the people"}. No person reads this conversation. Don't also answer where ${behindName ?? "they"} asked, and never ask another agent to pass something on to a person.${asksBehind ? ` When ${behindName} should hear something from you directly, \`send_dm\` reaches them, even unasked.` : ""} You see only the exchanges here made for ${behindName ?? "no person"}.`,
-              "- Always reply explicitly using this compact structure (no greetings or filler):\n  Status: done | partial | blocked\n  Result: <concrete outcome, facts, values, or what you did>\n  Evidence: <file, test, command, link, or none>\n  Unblock: <the one concrete action that unblocks the task> (required when Status: blocked or waiting on a person)",
-              "- A question: answer it directly and completely with your own knowledge and tools, as one agent briefing another.",
-              "- Work: do all of it now with your tools and check that it worked, then report the outcome in Status / Result / Evidence (and Unblock if blocked). For research, curation, or creative deliverables, include full structured findings, curated links, visual observations, and Drive file IDs in Result rather than summarizing them away.",
-              "- Never hand the task back to the colleague who sent it to you, and never send a bare acknowledgement or thanks back in a loop; reply only with a concrete outcome, unblocking info, or a new requested action.",
-              "- A part only another agent can do: hand it on yourself (tell_agent) and end your turn saying what you handed on. What comes of it goes back with your answer. News for an agent outside this request goes with `heads_up: true`: your answer then neither waits for it nor carries its reply.",
-              "- News that something will come from someone else: don't look for it now and don't report it missing; answer in one line that you'll take it when it comes.",
+              `A private conversation between agents: ${memberList}. ${
+                headsUp
+                  ? "The opening note is a heads-up. No reply is expected for that note. Handle any additional question or assignment separately."
+                  : `Another agent ${canUse("ask_agent") && canUse("tell_agent") ? "asked you something (`ask_agent`) or handed you work or news (`tell_agent`)" : "contacted you"} ${behindName ? `for ${behindName}` : "on its own, for no person"}. Your last message is your answer to that agent${asksBehind ? ` and goes on to ${behindName}` : ""}. Avoid duplicating it in the original conversation.`
+              } No person reads this conversation. Never ask another agent to pass something on to a person.${asksBehind && canUse("send_dm") ? ` When ${behindName} should hear something from you directly, \`send_dm\` reaches them, even unasked.` : ""} You see only the exchanges here made for ${behindName ?? "no person"}.`,
+              "- Answer each question or assignment directly. Use this format without greetings or filler.\n  Status: done | partial | blocked\n  Result: <concrete outcome, facts, values, or what you did>\n  Evidence: <file, test, command, link, or none>\n  Unblock: <the single concrete action required when blocked or waiting on a person>",
+              "- Complete the work now and verify the outcome. Include full findings, links, visual observations and Drive file IDs when relevant.",
+              "- Never hand work back to its sender or send a bare acknowledgement. Reply only with a concrete outcome, unblocking information or a new requested action.",
+              canUse("tell_agent")
+                ? "- A part only another agent can do: hand it on yourself (tell_agent) and end your turn saying what you handed on. Its result joins your answer. For unrelated news use `heads_up: true`. Your answer neither waits for the recipient nor carries their reply."
+                : "",
+              "- News that something will come from someone else: don't look for it now and don't report it missing.",
+              `- Check your rules${behindName && canUse("search_context") ? ` and your conversations with ${behindName} (\`search_context\`)` : ""} before declaring a blocker. If something is missing, ${asksBehind && canAsk ? `ask ${behindName} with \`ask_user\`, saying exactly what you need` : "report Status: blocked with a single concrete Unblock: line"}.`,
               behindName
-                ? `- Before saying something is missing (a destination, an approval), check your rules and your conversations with ${behindName} (\`search_context\`). Still missing: ${asksBehind ? `ask ${behindName} with \`ask_user\`, saying` : "report Status: blocked with an explicit Unblock: line saying"} exactly what; never hand the task back to the other agent or blame it.`
-                : "- Don't hand the task back or ask the other agent questions back: if something is missing, report Status: blocked with a single concrete Unblock: line.",
-              behindName
-                ? "You act for the person behind the request: tools that need a person's request (routines, reminders) accept it, within your own permissions. What asks a person's approval still does, unless a rule they gave you allows it."
-                : "Nobody is behind it: do it as yourself, within your own permissions; what needs a person's request (routines, reminders) is refused, and what asks a person's approval still does, unless a rule under # Rules people gave you allows it.",
-            ].join("\n")
+                ? "You act for the person behind the request within your own permissions. The same approval rules apply."
+                : "Act as yourself within your own permissions. Requests that require a person, including routines and reminders, are refused. The same approval rules apply.",
+            ]
+              .filter(Boolean)
+              .join("\n")
           : channel.kind === "dm"
             ? `# Where you are\nA direct conversation${channel.topic ? ` (topic: ${channel.topic})` : ""}. Participants: ${memberList}. Answer every message here; you don't need to be mentioned.`
             : `# Where you are\n${channel.kind === "file" ? "A live file's own conversation (# This conversation says which)" : `Channel #${channel.name}${channel.topic ? ` (topic: ${channel.topic})` : ""}`}, replying ${flat ? "in the channel" : "in a thread"}. Members: ${memberList}.${

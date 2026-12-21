@@ -4,6 +4,7 @@ import {
   type AgentRun,
   addRunStep,
   BUSY_MESSAGE_MODES,
+  buildRunContext,
   CONSULTATION_HUNG_MS,
   CONSULTATION_TTL_MS,
   claimJobs,
@@ -20,6 +21,7 @@ import {
   queueOnRun,
   releaseInbox,
   sentOpen,
+  setAgentScopes,
   setWorkspaceBusyMessageMode,
   steeredMessageIds,
   takeInbox,
@@ -37,8 +39,8 @@ afterEach(async () => {
   await open?.close();
 });
 
-async function workspace(empty = false) {
-  fixture = await setup({ askAgent: true, ...(empty ? { reply: () => ({ chunks: [] }) } : {}) });
+async function workspace(options: Parameters<typeof setup>[0] = {}) {
+  fixture = await setup({ askAgent: true, ...options });
   const f = fixture;
   const infra = await createAgent(
     f.db,
@@ -128,7 +130,7 @@ const replies = (f: Fixture) =>
 test.each(["question", "work", "news"])(
   "2f92b3e1f6 ae0aed521f: a heads-up followed by %s can end silently only when nobody expects a reply",
   async (kind) => {
-    const { f } = await workspace(true);
+    const { f } = await workspace({ reply: () => ({ chunks: [] }) });
     await setWorkspaceBusyMessageMode(f.db, f.owner.id, f.org.id, "steer");
     const asker = await start(f);
     const first = await send(f, asker, "tell_agent", { agent: "infra", message: "Versão publicada", heads_up: true });
@@ -146,6 +148,16 @@ test.each(["question", "work", "news"])(
     await executeRun(f.jobDeps, first.targetRunId, { finalAttempt: true });
     const [target] = await f.db.select().from(agentRuns).where(eq(agentRuns.id, first.targetRunId));
     expect(JSON.stringify(f.provider.calls[0]?.request.messages)).toContain(next.question);
+    const system = f.provider.calls[0]?.request.system;
+    const where = Array.isArray(system) ? system.find((b) => b.text.startsWith("# Where you are"))?.text : system;
+    expect(JSON.stringify(f.provider.calls[0]?.request.messages).includes("No reply is expected for this note")).toBe(
+      kind === "news",
+    );
+    expect(where).toContain("The opening note is a heads-up");
+    expect(where).not.toContain("Always reply explicitly");
+    expect(where).not.toContain("send_dm");
+    expect(where).not.toContain("search_context");
+    expect(where).not.toContain("ask_user");
     expect(f.provider.calls.length).toBe(kind === "news" ? 1 : 2);
     expect(target?.status).toBe(kind === "news" ? "done" : "failed");
     expect(target?.error).toBe(kind === "news" ? null : "empty_reply");
@@ -156,6 +168,53 @@ test.each(["question", "work", "news"])(
       kind === "news",
     );
     expect((await replies(f)).map((r) => r.refs.consultationId)).toEqual(kind === "news" ? [] : [next.id]);
+  },
+);
+
+test.each([true, false])(
+  "c4ce8e1cb4 20464fb990: guidance for agent DMs follows the built-ins available to this run (chat tools %s)",
+  async (chatTools) => {
+    const { f, infra } = await workspace({ askUser: !chatTools, chatTools, contextTools: true });
+    const asker = await start(f);
+    const question = await send(f, asker, "ask_agent", { agent: "infra", question: "Quando foi a entrega?" });
+    const [target] = await f.db
+      .select()
+      .from(agentRuns)
+      .where(eq(agentRuns.id, question.targetRunId ?? ""));
+    if (!target || !f.tools) throw Error("Missing helper");
+    for (const search of [true, false, true]) {
+      await setAgentScopes(
+        f.db,
+        f.owner.id,
+        f.org.id,
+        infra.id,
+        search ? [{ connectionId: null, scope: "context:read" }] : [],
+      );
+      const grants = await f.tools.granted({ ...target, db: f.db, runId: target.id });
+      const names = new Set(grants.map((g) => g.name));
+      expect(names.has("ask_user")).toBe(!chatTools);
+      expect(names.has("send_dm")).toBe(chatTools);
+      expect(names.has("search_context")).toBe(search);
+      for (const grantedTools of [grants, [], grants.map((g) => ({ ...g, connectionId: Bun.randomUUIDv7() }))]) {
+        const ctx = await buildRunContext(f.db, target, infra, {
+          maxMessages: 30,
+          toolsAvailable: grantedTools.length > 0,
+          grantedTools,
+        });
+        const where = ctx.system.find((b) => b.text.startsWith("# Where you are"))?.text;
+        expect(where).toContain("Status: done | partial | blocked");
+        expect(where).toContain("Unblock:");
+        expect(where?.includes("and goes on to")).toBe(grantedTools === grants);
+        for (const [name, phrase] of [
+          ["send_dm", "send_dm"],
+          ["search_context", "search_context"],
+          ["ask_user", "ask_user"],
+          ["tell_agent", "heads_up: true"],
+        ] as const) {
+          expect(where?.includes(phrase), name).toBe(grantedTools.some((g) => g.name === name && !g.connectionId));
+        }
+      }
+    }
   },
 );
 

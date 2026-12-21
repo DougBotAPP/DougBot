@@ -36,7 +36,7 @@ import type { Judge } from "./judge";
 import { agentMachines, machineWords, type TeamMachine } from "./machine-channels";
 import { machineOnline } from "./machines";
 import { getMessage, insertMessage, type Message, type MessageView, withMessageDetails } from "./messages";
-import { CONSULT_REPORT_RULES, type Notice, type NoticeKind, SELF_REPORT_NOTICES } from "./notices";
+import { CONSULT_REPORT_RULES, isHeadsUp, type Notice, type NoticeKind, SELF_REPORT_NOTICES } from "./notices";
 import { notifyAgentUnreached } from "./notification-producers";
 import { runReadOutsideById } from "./outside";
 import { actingRoutineOfCall, personBehindCall, routineCreatorOf } from "./requester";
@@ -3349,7 +3349,7 @@ export async function markConsultationsHandledForRun(
 }
 
 function isSilentTurnTrigger(meta: Record<string, unknown> | null | undefined): boolean {
-  if ((meta?.agentNote as { headsUp?: unknown } | undefined)?.headsUp === true) return true;
+  if (isHeadsUp(meta)) return true;
   const kind = (meta?.notice as { kind?: unknown } | undefined)?.kind as NoticeKind | undefined;
   return kind === "agent_interrupted" || (kind !== undefined && SELF_REPORT_NOTICES.includes(kind));
 }

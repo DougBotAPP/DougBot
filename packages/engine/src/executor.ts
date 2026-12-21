@@ -3685,7 +3685,7 @@ async function executeRunInner(
         buildRunContext(db, run, agent, {
           maxMessages: deps.contextMessages,
           toolsAvailable: tools.length > 0,
-          askUser: tools.some((t) => t.name === ASK_USER_TOOL),
+          grantedTools: granted,
           react: tools.some((t) => t.name === REACT_TOOL),
           followUp: tools.some((t) => t.name === FOLLOW_UP_TOOL),
           work: workApplies && tools.some((t) => t.name === WORK_IN_BACKGROUND_TOOL),

@@ -125,6 +125,10 @@ export const SELF_REPORT_NOTICES: readonly NoticeKind[] = [
   "provider_retrying",
 ];
 
+/** A tell_agent note whose sender expects no answer (ADR doug-0090). */
+export const isHeadsUp = (meta: Record<string, unknown> | null | undefined) =>
+  (meta?.agentNote as { headsUp?: unknown } | undefined)?.headsUp === true;
+
 /** Agent-only or quiet, in SQL, on a message's `meta`: left out of previews, unread counts and thread activity. */
 export const quietNoticeSql = (meta: SQL): SQL =>
   sql`(${agentOnlyNoticeSql(meta)} or coalesce(${meta}->'notice'->>'kind', '') in (${sql.join(
