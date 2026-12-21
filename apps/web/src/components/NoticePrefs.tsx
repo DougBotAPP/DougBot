@@ -13,6 +13,7 @@ const ICONS: Record<NoticeCategory, IconName> = {
   waiting: "waiting",
   replies: "reply",
   mentions: "message",
+  whatsapp: "phone",
   threads: "thread",
   tasks: "issues",
   routines: "routines",

@@ -5190,6 +5190,8 @@
     "copy": "Usar copia difuminada",
     "compare": "Ver original",
     "preview": "Ver desenfoque",
+    "all": "Marcar todas",
+    "none": "Desmarcar todas",
     "name": "Nombre",
     "avatar": "Foto de perfil",
     "contact": "Contacto o documento",
@@ -29477,6 +29479,10 @@
       "mentions": {
         "title": "Menciones y mensajes directos",
         "help": "Cuando alguien te llama o te envía un mensaje"
+      },
+      "whatsapp": {
+        "title": "Mensajes de WhatsApp",
+        "help": "Mensajes nuevos en tus números que ningún agente respondió. En grupos, solo cuando te llaman"
       },
       "threads": {
         "title": "Hilos que sigues",

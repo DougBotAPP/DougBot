@@ -4804,6 +4804,8 @@
     "copy": "Gunakan salinan buram",
     "compare": "Lihat gambar asli",
     "preview": "Lihat efek buram",
+    "all": "Tandai semua",
+    "none": "Hapus semua tanda",
     "name": "Nama",
     "avatar": "Foto profil",
     "contact": "Kontak atau identitas",
@@ -28114,6 +28116,10 @@
       "mentions": {
         "title": "Sebutan dan pesan langsung",
         "help": "Saat seseorang memanggilmu atau mengirimimu pesan"
+      },
+      "whatsapp": {
+        "title": "Pesan WhatsApp",
+        "help": "Pesan baru di nomormu yang belum dijawab agen. Di grup, hanya saat seseorang memanggilmu"
       },
       "threads": {
         "title": "Utas yang kamu ikuti",

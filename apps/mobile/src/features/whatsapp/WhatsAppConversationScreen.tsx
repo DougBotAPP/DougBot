@@ -35,7 +35,7 @@ import * as Clipboard from "expo-clipboard";
 import * as DocumentPicker from "expo-document-picker";
 import { Image } from "expo-image";
 import * as ImagePicker from "expo-image-picker";
-import { Stack } from "expo-router";
+import { Stack, useIsFocused } from "expo-router";
 import { memo, useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -59,6 +59,8 @@ import { KeyboardAvoidingView, useReanimatedKeyboardAnimation } from "react-nati
 import Animated, { useAnimatedStyle, useSharedValue } from "react-native-reanimated";
 import { useSafeAreaInsets } from "react-native-safe-area-context";
 import { openLink } from "@/lib/open-link";
+import { holdOpenConversation } from "@/lib/push";
+import { useAppActive } from "@/lib/useAppActive";
 import { Button, Glass, Icon, IconButton, type IconName, Text, useTheme, useToast } from "@/ui";
 import { spokenActions } from "@/ui/a11y";
 import { GlassFill } from "@/ui/GlassFill";
@@ -216,9 +218,16 @@ export function WhatsAppConversationScreen({ accountId, chatId }: { accountId: s
   // Opening it, or a message arriving while it is open, is reading it.
   const unread = chat?.unread ?? 0;
   const markRead = read.mutate;
+  // Only in view: with the app in the background or under another screen, what arrives stays unread and its push goes.
+  const onScreen = useIsFocused();
+  const inFront = useAppActive() && onScreen;
   useEffect(() => {
-    if (unread > 0) markRead(chatId);
-  }, [unread, chatId, markRead]);
+    if (unread > 0 && inFront) markRead(chatId);
+  }, [unread, chatId, markRead, inFront]);
+  // On screen, it raises neither the island nor the system's banner: its messages already show here.
+  useEffect(() => {
+    if (onScreen) return holdOpenConversation({ orgId, channelId: chatId });
+  }, [onScreen, orgId, chatId]);
   // Leaving with words in the field ends "typing…" on the other side (the hook's functions are new each render: the
   // latest is read when the screen goes).
   const typingNow = useRef(typing);

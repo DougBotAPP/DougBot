@@ -4,6 +4,7 @@ import { MenuAt, MenuHeading, MenuItem, MenuReactions, MenuSeparator } from "@do
 import { useRouter } from "@tanstack/react-router";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { useWhatsAppUnread } from "@/hooks/useWhatsAppUnread";
 import {
   copyText,
   keepsSystemMenu,
@@ -209,10 +210,10 @@ export function MenuBarActions({ orgId }: { orgId: string }) {
     void thisMac.orgs(orgList).catch(() => {});
   }, [orgsKey]);
 
-  // The Dock's badge: what waits on the person in this organization (a dot for unread only).
+  // The Dock's badge: what waits on the person in this organization, else what is unread, WhatsApp's messages too.
   const counts = useNotificationCount(orgId).data;
   const waiting = counts?.waiting ?? 0;
-  const unread = counts?.unread ?? 0;
+  const unread = (counts?.unread ?? 0) + useWhatsAppUnread(orgId);
   useEffect(() => {
     void thisMac.badge(waiting, unread).catch(() => {});
   }, [waiting, unread]);

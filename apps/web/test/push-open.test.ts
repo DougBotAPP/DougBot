@@ -237,6 +237,7 @@ const PUSHED: { kind: AppNotification["kind"]; n: Partial<AppNotification>; to: 
   },
   { kind: "issue_assigned", n: { source: { issueId: "i1", issueNumber: 6 } }, to: "/org/$orgId/issues/$number" },
   { kind: "reaction", n: { source: { channelId: "c1", messageId: "m1" } }, to: "/org/$orgId/c/$channelId" },
+  { kind: "whatsapp_message", n: { source: { accountId: "w1", chatId: "k1" } }, to: "/org/$orgId/whatsapp" },
 ];
 
 describe("every pushed kind opens a real page", () => {
@@ -338,6 +339,14 @@ describe("a pushed notification that can't be read", () => {
       to: "/org/$orgId/settings/$section",
       params: { section: "members" },
     });
+  });
+
+  test("a WhatsApp message is never in the inbox: its push alone opens the conversation", () => {
+    expect(fallbackTarget(data({ kind: "whatsapp_message", accountId: "w1", chatId: "k1" }))).toEqual({
+      to: "/org/$orgId/whatsapp",
+      search: { account: "w1", chat: "k1" },
+    });
+    expect(fallbackTarget(data({ kind: "whatsapp_message" }))).toEqual({ to: "/org/$orgId/whatsapp", search: {} });
   });
 
   test("every place it picks is a real page", () => {
@@ -449,6 +458,23 @@ describe("the service worker", () => {
     ]);
     // What the tab makes of it.
     expect(pushOpenFrom(tab.posted[0] as { url: unknown; data: unknown }, inApp)?.data?.notificationId).toBe(ID);
+  });
+
+  test("a WhatsApp conversation rings again in its one notice, and its click carries the conversation", async () => {
+    const tab = fakeWindow(`${ORIGIN}/org/${ORG}/c/c9`);
+    const sw = await loadWorker([tab]);
+    await sw.push(PAYLOAD);
+    await sw.push({
+      ...PAYLOAD,
+      data: { orgId: ORG, kind: "whatsapp_message", notificationId: ID, accountId: "w1", chatId: "k1" },
+    });
+    expect(sw.shown.map((s) => (s.options as { renotify?: boolean }).renotify)).toEqual([false, true]);
+    await sw.click(sw.shown[1]?.options.data);
+    expect(pushOpenFrom(tab.posted[0] as { url: unknown; data: unknown }, inApp)?.data).toMatchObject({
+      kind: "whatsapp_message",
+      accountId: "w1",
+      chatId: "k1",
+    });
   });
 
   test("a push without a notification keeps its own address, on this site only", async () => {

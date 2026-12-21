@@ -121,7 +121,7 @@ import { useApi } from "@/api/context";
 import { checkAppVersion } from "@/lib/app-version";
 import { desktopNotice, desktopPlatform, inDesktopApp, thisMac } from "@/lib/desktop";
 import { inExtension, ticketedSocket } from "@/lib/extension";
-import { feedIsland, island } from "@/lib/island";
+import { feedIsland, island, onScreenHere } from "@/lib/island";
 import { notificationsAreMine } from "@/lib/sounds";
 import { useToast } from "@/lib/toast";
 import { countReconnect } from "@/lib/vitals";
@@ -605,7 +605,9 @@ function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams:
       }
       // Its sound (ADR 0070): in one tab only.
       if (isNotificationEvent(event) && event.type === "notification.upserted") {
-        const sound = notificationsAreMine() ? soundForEvent(event) : null;
+        // A WhatsApp message in the conversation the person is on says itself.
+        const seen = event.notification.kind === "whatsapp_message" && document.hasFocus() && onScreenHere(event);
+        const sound = notificationsAreMine() && !seen ? soundForEvent(event) : null;
         if (sound) playSound(sound);
       }
       // Notifications in this browser (ADR 0071): what was read, done or snoozed closes there too; a drop in

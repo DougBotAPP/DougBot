@@ -21,6 +21,12 @@ export function whatsappQr(overview: Overview): boolean {
   return Boolean(overview?.on) && overview?.qr !== false;
 }
 
+/** The unread messages of the person's numbers, for the tab's title and the app's icon; none where WhatsApp isn't. */
+export function whatsappUnread(overview: Overview): number {
+  if (!whatsappShown(overview)) return 0;
+  return (overview?.accounts ?? []).reduce((n, a) => n + Math.max(0, a.unreadCount ?? 0), 0);
+}
+
 /** What waits in WhatsApp for the person: unread messages and conversations handed to a person, on every number. */
 export function whatsappWaiting(overview: Overview): number {
   if (!whatsappShown(overview)) return 0;

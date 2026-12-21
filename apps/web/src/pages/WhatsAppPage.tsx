@@ -106,7 +106,9 @@ import { WhatsAppVoice } from "@/components/whatsapp/WhatsAppVoice";
 import { useWhatsAppError } from "@/components/whatsapp/whatsapp-errors";
 import { showPhone, useWords, type WhatsAppWords } from "@/components/whatsapp/words";
 import { useDirectory } from "@/hooks/useDirectory";
+import { usePageVisible } from "@/hooks/useWindowActive";
 import { copyText } from "@/lib/context-menu";
+import { holdOnScreen } from "@/lib/island";
 import { useToast } from "@/lib/toast";
 import { voiceLabels } from "@/lib/voice-labels";
 import "./whatsapp.css";
@@ -1046,9 +1048,13 @@ function Conversation({
   // Opening it, or a message arriving while it is open, is reading it.
   const unread = chat?.unread ?? 0;
   const markRead = read.mutate;
+  // Only while the tab shows: what arrives behind another one stays unread, and its notice reaches the person.
+  const visible = usePageVisible();
   useEffect(() => {
-    if (unread > 0) markRead(chatId);
-  }, [unread, chatId, markRead]);
+    if (unread > 0 && visible) markRead(chatId);
+  }, [unread, chatId, markRead, visible]);
+  // On screen, it raises no notice on the island: its messages already show here.
+  useEffect(() => holdOnScreen({ channelId: chatId, threadId: null }), [chatId]);
 
   const connected = account.status === "connected";
   const groupInfo = useWhatsAppGroupInfo(org.id, chat?.group ? chatId : null, Boolean(chat?.group && connected));

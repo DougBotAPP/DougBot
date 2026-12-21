@@ -37,7 +37,7 @@ const FIELDS = [
   // A device's notifications: the phone it is about, and the join or access request.
   "phoneId",
   "requestId",
-  // A WhatsApp conversation (`whatsapp_needs_person`): opens it.
+  // A WhatsApp conversation (`whatsapp_needs_person`, `whatsapp_message`): opens it.
   "accountId",
   "chatId",
   // An `admin_ask`'s reason (a listed word): an app to connect opens Conectores (docs/adr/doug-0039).
@@ -60,11 +60,12 @@ export function readPushData(data: unknown): PushData {
 
 /**
  * A push about the conversation open on screen stays quiet (no banner, no sound, no buzz): what it says
- * is already arriving in front of the person.
+ * is already arriving in front of the person. A WhatsApp conversation is held by its own id.
  */
 export function quietWhileOpen(data: PushData, open: { orgId: string; channelId: string } | null): boolean {
-  if (!open || !data.channelId) return false;
-  return data.channelId === open.channelId && (!data.orgId || data.orgId === open.orgId);
+  const channel = data.channelId ?? data.chatId;
+  if (!open || !channel) return false;
+  return channel === open.channelId && (!data.orgId || data.orgId === open.orgId);
 }
 
 /**

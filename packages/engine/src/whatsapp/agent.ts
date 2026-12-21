@@ -56,7 +56,11 @@ import type { ModelGateway } from "../gateway";
 import { checkGuardrailPause } from "../guardrails";
 import { houseThinker } from "../house-ai";
 import type { MachineCaller } from "../machine-hub";
-import { notifyWhatsAppNeedsPerson, resolveWhatsAppNeedsPerson } from "../notification-producers";
+import {
+  notifyWhatsAppNeedsPerson,
+  resolveWhatsAppMessages,
+  resolveWhatsAppNeedsPerson,
+} from "../notification-producers";
 import { can, getMembership, requireActiveMembership } from "../organizations";
 import { enqueue, PermanentJobError } from "../outbox";
 import { rightHandId } from "../right-hand";
@@ -1275,6 +1279,7 @@ export async function answerWhatsAppChat(
         .limit(Math.min(chat.unread, 50));
       latestWaId = unread[0]?.waId;
       await deps.db.update(schema.whatsappChats).set({ unread: 0 }).where(eq(schema.whatsappChats.id, chat.id));
+      await resolveWhatsAppMessages(deps, account.orgId, chat.id).catch(() => {});
       await gateway.markRead(token, { chat: chat.jid, ids: unread.map((row) => row.waId) }).catch(() => {});
     } else {
       const [trigger] = await deps.db

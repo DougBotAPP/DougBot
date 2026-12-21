@@ -18,7 +18,7 @@ import type { ArtifactDeps } from "../artifacts";
 import { sniffImage } from "../avatars";
 import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { createCard } from "../kanban";
-import { notifyWhatsAppHandoff, resolveWhatsAppNeedsPerson } from "../notification-producers";
+import { notifyWhatsAppHandoff, resolveWhatsAppMessages, resolveWhatsAppNeedsPerson } from "../notification-producers";
 import { can, getMembership } from "../organizations";
 import {
   accountToken,
@@ -1696,6 +1696,7 @@ export async function readWhatsAppChat(
     .orderBy(desc(messages.at))
     .limit(Math.min(chat.unread, READ_BATCH));
   await deps.db.update(schema.whatsappChats).set({ unread: 0 }).where(eq(schema.whatsappChats.id, chatId));
+  await resolveWhatsAppMessages(deps, account.orgId, chatId).catch(() => {});
   const gateway = gatewayOrNull(deps, account);
   if (gateway && account.status === "connected" && unread.length > 0) {
     await gateway

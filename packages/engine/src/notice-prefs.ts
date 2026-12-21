@@ -15,6 +15,7 @@ export const NOTICE_CATEGORIES = [
   "waiting",
   "replies",
   "mentions",
+  "whatsapp",
   "threads",
   "tasks",
   "routines",
@@ -28,6 +29,8 @@ export const NOTICE_KINDS: Record<NoticeCategory, readonly NotificationKind[]> =
   waiting: ["approval", "agent_question", "browser_handoff", "secret_request", "join_request"],
   replies: ["agent_reply", "run_failed"],
   mentions: ["mention", "dm"],
+  // What people write to the person's numbers, where no agent answers (docs/adr/doug-0001-whatsapp-numbers.md).
+  whatsapp: ["whatsapp_message"],
   threads: ["thread_reply"],
   tasks: ["issue_assigned", "issue_comment", "issue_status", "kanban_assigned"],
   routines: [
@@ -56,6 +59,7 @@ export const NOTICE_DEFAULTS: Record<NoticeCategory, boolean> = {
   waiting: true,
   replies: true,
   mentions: true,
+  whatsapp: true,
   threads: false,
   tasks: false,
   routines: true,

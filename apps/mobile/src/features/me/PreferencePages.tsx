@@ -114,6 +114,7 @@ const NOTICE_ICONS: Record<NoticeCategory, IconName> = {
   waiting: "wait",
   replies: "reply",
   mentions: "chat",
+  whatsapp: "phone",
   threads: "replyTo",
   tasks: "issue",
   routines: "clock",

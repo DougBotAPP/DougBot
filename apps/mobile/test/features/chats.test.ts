@@ -717,6 +717,8 @@ describe("unread marks, as on the web", () => {
     const dms = [dm("d1", "Atlas", 3, 1), dm("d2", "Hidden", 5, 1)];
     expect(appBadgeCount({ channels, dms })).toBe(10);
     expect(appBadgeCount({ channels, dms, hiddenAgents: new Set(["a-Hidden"]) })).toBe(5);
+    // And the unread messages of the person's WhatsApp numbers.
+    expect(appBadgeCount({ channels, dms, whatsapp: 4 })).toBe(14);
   });
 });
 

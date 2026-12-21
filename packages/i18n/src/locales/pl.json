@@ -5439,6 +5439,8 @@
     "copy": "Użyj rozmytej kopii",
     "compare": "Pokaż oryginał",
     "preview": "Pokaż rozmycie",
+    "all": "Zaznacz wszystkie",
+    "none": "Odznacz wszystkie",
     "name": "Imię i nazwisko",
     "avatar": "Zdjęcie profilowe",
     "contact": "Kontakt lub dokument",
@@ -30323,6 +30325,10 @@
       "mentions": {
         "title": "Wzmianki i wiadomości bezpośrednie",
         "help": "Gdy ktoś cię zawoła lub wyśle ci wiadomość"
+      },
+      "whatsapp": {
+        "title": "Wiadomości WhatsApp",
+        "help": "Nowe wiadomości na twoich numerach, na które nie odpowiedział żaden agent. W grupach tylko wtedy, gdy ktoś cię zawoła"
       },
       "threads": {
         "title": "Obserwowane wątki",

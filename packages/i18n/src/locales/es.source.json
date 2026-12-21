@@ -100,6 +100,18 @@
     "connectors.descriptions.google_ads": {
       "value": "Google Ads campaigns, keywords, costs and results, for reading only."
     },
+    "printPrivacy.all": {
+      "value": "Mark all"
+    },
+    "printPrivacy.none": {
+      "value": "Unmark all"
+    },
+    "noticePrefs.category.whatsapp.title": {
+      "value": "WhatsApp messages"
+    },
+    "noticePrefs.category.whatsapp.help": {
+      "value": "New messages on your numbers that no agent answered. In groups, only when someone calls you"
+    },
     "connectAi.chat.told": null,
     "agentPage.work.brain.accountWho": null
   }
