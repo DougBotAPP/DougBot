@@ -1,14 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { createFakeZimMedia, PERSON_APPS_PROTOCOL } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
-import {
-  createPersonAppsToolSource,
-  DESKTOP_SCOPE,
-  grantScopes,
-  openHouseRelay,
-  openPersonAgentDm,
-  SANDBOX_SCOPE,
-} from "@dougbot/engine";
+import { createPersonAppsToolSource, DESKTOP_SCOPE, grantScopes, openHouseRelay, SANDBOX_SCOPE } from "@dougbot/engine";
 import { fakeHub } from "../../../packages/engine/test/desktop-fixtures";
 import { pairMachine } from "../../../packages/engine/test/machine-fixtures";
 import { browser, createTestServer, joinByInvitation, seedOrg, signUp, type TestServer } from "./harness";
@@ -37,7 +30,9 @@ test("a reviewed voice command in the caller's DM creates one exact card and wai
   const { user } = (await (await signUp(api, "caller@acme.test")).json()) as { user: { id: string } };
   const { orgId, agentId } = await seedOrg(api);
   const { db } = t;
-  const channel = await openPersonAgentDm(db, orgId, user.id, agentId);
+  const { channelId } = (await (
+    await api(`/api/app/organizations/${orgId}/dms`, { json: { agentId, surface: "desktop" } })
+  ).json()) as { channelId: string };
   const { machineId } = await pairMachine({ db }, user.id, orgId, { name: "Linux" });
   await db.update(schema.agents).set({ machineId, approvalsLevel: "never" }).where(eq(schema.agents.id, agentId));
   await grantScopes(db, orgId, agentId, [
@@ -90,7 +85,7 @@ test("a reviewed voice command in the caller's DM creates one exact card and wai
   const base = `/api/app/organizations/${orgId}`;
   const sessions = `${base}/live-voice/sessions`;
   const started = await api(sessions, {
-    json: { kind: "agent", channelId: channel.id, agentId, surface: "pointer", transports: ["relay"] },
+    json: { kind: "agent", channelId, agentId, surface: "pointer", transports: ["relay"] },
   });
   expect(started.status).toBe(200);
   const { id, ticket } = (await started.json()) as { id: string; ticket: string };

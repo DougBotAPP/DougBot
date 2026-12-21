@@ -52,7 +52,6 @@ export interface HouseSessionOut {
   event(event: LiveDialectEvent, audioStartMs?: number): void;
   /** A complete, identified input for this turn. Never inferred from a partial caption. */
   finalInput?(transcript: string): void;
-  reviewUnlinkedSite?(transcript: string): void;
   /** The voice's audio, PCM16 at 24 kHz, to the app. */
   audio(pcm: Uint8Array): void;
 }
@@ -276,10 +275,9 @@ export function houseSession(
           if (e.transcript?.trim()) {
             const transcript = e.transcript.trim();
             out.event({ type: "session.input_transcript.delta", delta: `${transcript} ` });
-            if (awaitingFinal && !muted) {
+            if (awaitingFinal && !muted && e.item_id && e.item_id === speechId) {
               awaitingFinal = false;
-              if (e.item_id && e.item_id === speechId) out.finalInput?.(transcript);
-              else out.reviewUnlinkedSite?.(transcript);
+              out.finalInput?.(transcript);
             }
           }
           return;

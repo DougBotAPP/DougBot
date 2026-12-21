@@ -12,6 +12,7 @@ import {
   type LiveDialectEvent,
   type LiveVoiceDeps,
   liveVoiceView,
+  openDm,
   openHouseRelay,
   openPersonAgentDm,
   postPersonMessage,
@@ -1139,7 +1140,7 @@ describe("a house voice session", () => {
 
   test("automatic browser claims final site requests before or after a delegation, once per turn", async () => {
     f = await setup();
-    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+    const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id }, { surface: "desktop" });
     const m = model();
     const posted: string[] = [];
     const metadata: unknown[] = [];
@@ -1223,15 +1224,6 @@ describe("a house voice session", () => {
     final("homophone", "Abriu o YouTube.");
     delegate("homophone");
     await tick();
-    const unlinked = (transcript: string) => {
-      m.emit({ type: "input_audio_buffer.speech_started", audio_start_ms: 0 });
-      m.emit({ type: "conversation.item.input_audio_transcription.completed", transcript });
-    };
-    unlinked("não abra o YouTube");
-    unlinked("abra example.org");
-    unlinked("Abra o Mail");
-    unlinked("Abriu o YouTube.");
-    m.emit({ type: "conversation.item.input_audio_transcription.completed", transcript: "Abra o Google" });
     speak("calendar");
     final("calendar", "Abra o Calendário");
     delegate("calendar");
@@ -1240,7 +1232,6 @@ describe("a house voice session", () => {
       "Abra o YouTube.",
       "open example.org",
       "Abra github.com",
-      "Abra YouTube",
       "Abra YouTube",
       "Abra o Calendário",
     ]);
