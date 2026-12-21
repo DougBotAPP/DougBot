@@ -864,6 +864,8 @@ describe("the house voice's meter and pace at the relay", () => {
     expect(lines.installation.closed()).toBe(true);
     expect(r.model.got.filter((g) => g === line)).toHaveLength(RELAY_VOICE_LIMITS.items.burst);
 
+    // The socket closes before the wallet releases its hold. All three sessions share it.
+    await until(async () => Boolean((await rowOf(lines.key))?.chargedAt));
     const r2 = relay({ credits: 1000 });
     const answers = await openSession(r2);
     const ask = JSON.stringify({ type: "response.create" });
@@ -871,6 +873,7 @@ describe("the house voice's meter and pace at the relay", () => {
     expect(answers.installation.closed()).toBe(false);
     answers.pipe.message(ask);
     expect(answers.installation.closed()).toBe(true);
+    await until(async () => Boolean((await rowOf(answers.key))?.chargedAt));
     // At a voice's own pace, one every few seconds, the session goes on.
     const r3 = relay({ credits: 1000 });
     const calm = await openSession(r3);
@@ -879,6 +882,8 @@ describe("the house voice's meter and pace at the relay", () => {
       calm.pipe.message(ask);
     }
     expect(calm.installation.closed()).toBe(false);
+    calm.pipe.close();
+    await until(async () => Boolean((await rowOf(calm.key))?.chargedAt));
   });
 
   test("answers that cost the house more than the time are billed that cost's seconds, and closed at the hold", async () => {
