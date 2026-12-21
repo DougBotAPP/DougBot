@@ -11,7 +11,7 @@ import {
 } from "@dougbot/client/lib/approval-card";
 import { editableOf, useApprovalDraft } from "@dougbot/client/lib/approval-draft";
 import { fromMailbox } from "@dougbot/client/lib/approval-email";
-import { aheadPhase, approvalEndedAt } from "@dougbot/client/lib/approval-kind";
+import { aheadPhase, approvalEndedAt, isDocEdit, isSlidesEdit } from "@dougbot/client/lib/approval-kind";
 import { approvalLead, approvalLeadRest, CODE_APPROVAL_TOOLS } from "@dougbot/client/lib/approval-lead";
 import { approvalOriginShort, approvalWords } from "@dougbot/client/lib/approval-origin";
 import {
@@ -34,7 +34,8 @@ import {
   requesterDecidesLine,
 } from "@dougbot/client/lib/approval-words";
 import { changesWhenAsks } from "@dougbot/client/lib/approvals-level";
-import { daysBetween, formatTime, nextLabel, whenAt } from "@dougbot/client/lib/format";
+import { daysBetween, formatTime, joinNames, nextLabel, whenAt } from "@dougbot/client/lib/format";
+import { changeLine, roundTitle, type Words } from "@dougbot/client/lib/google-doc-words";
 import { postDraftsOf } from "@dougbot/client/lib/post-drafts";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
 import { Button, cx, DougApprove, Icon, type IconName } from "@dougbot/ui";
@@ -43,14 +44,18 @@ import { Link } from "@tanstack/react-router";
 import type { TFunction } from "i18next";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AgentAvatar } from "@/components/AgentAvatar";
+import { ApprovalChanges } from "@/components/ApprovalChanges";
 import { ApprovalDraftBlock, draftLine, MailWords } from "@/components/ApprovalDraft";
 import { AheadLine, ApproveAlways, CancelAhead } from "@/components/ApprovalItem";
 import { DraftSteps, draftSteps } from "@/components/ApprovalSteps";
 import { WhenAsksLink } from "@/components/ApprovalsLevelDialog";
 import { hasOwnMark } from "@/components/connector-icon";
 import { EmailFiles } from "@/components/EmailFiles";
+import { isGoogleDocEdit, showsDoc, useGoogleDocPanel } from "@/components/google-doc/google-doc-panel";
 import { useOrg } from "@/components/org-context";
 import { PostDraftsAsk } from "@/components/PostDraftCards";
+import { useDirectory } from "@/hooks/useDirectory";
 import { inlineWords, Markdown } from "@/lib/markdown";
 import {
   ApproveAll,
@@ -153,6 +158,7 @@ function OneApprovalAsk({
   tail,
   summary = false,
   headless = false,
+  hideGoogleFile = false,
   oneTime = false,
 }: {
   approval: Approval;
@@ -166,6 +172,7 @@ function OneApprovalAsk({
   summary?: boolean;
   /** Inside the conversation card's "Ver antes": the dialog's title says what it is, so no header. */
   headless?: boolean;
+  hideGoogleFile?: boolean;
   oneTime?: boolean;
 }) {
   const { t, i18n } = useTranslation();
@@ -196,7 +203,10 @@ function OneApprovalAsk({
   const editing = Boolean(useApprovalDraft(approval.id) && editable);
   const previewed = Boolean(email || letter || editable);
   // Waiting, the card shows what will change; decided, only what it was and how it ended, the rest behind "Ver …".
-  const preview = !pending ? undefined : previewed ? (
+  // A call the server previewed (a Google Doc's excerpt) shows its text before and after, read by the server.
+  const preview = !pending ? undefined : approval.preview ? (
+    <ApprovalChanges preview={approval.preview} approvalId={approval.id} />
+  ) : previewed ? (
     <ApprovalDraftBlock approval={approval} read={<ApprovalPreview approval={approval} />} />
   ) : glance.change ? (
     <ApprovalChange change={glance.change} />
@@ -240,6 +250,7 @@ function OneApprovalAsk({
       details={
         editing ? undefined : (
           <>
+            {approval.preview && <ApprovalChanges preview={approval.preview} approvalId={approval.id} />}
             {!editable && glance.change && <ApprovalChange change={glance.change} />}
             <ExactAction approval={approval} without={glance.change?.key} />
             {origin && <p className="rq__origin">{tt(origin.key, origin.values)}</p>}
@@ -250,6 +261,7 @@ function OneApprovalAsk({
       body={
         <>
           <AheadLine approval={approval} className="ap-ask__ahead" />
+          {pending && !hideGoogleFile && <GoogleDocButtons approval={approval} />}
           {who && (approval.issue || approval.channelId) && (
             <div className="rq-links">
               {approval.issue && (
@@ -343,13 +355,32 @@ function approvalAnswer(
   const ahead = aheadPhase(approval);
   const ended = approvalEndedAt(approval);
   const lines = endNotes(t, locale, approval);
+  // Nobody saw what it would change before it went in: its card says it now.
+  const shown =
+    approval.ruleId && approval.preview ? (
+      <ApprovalChanges preview={approval.preview} approvalId={approval.id} />
+    ) : null;
   return {
     done: approval.status === "approved",
     refused: approval.status === "refused",
     text: decisionOutcome(t, approval, meId, (id) => members.get(id)?.name),
     time: ended ? endedWords(t, locale, approval, ended) : undefined,
-    note: lines.length > 0 ? lines.map((l) => <p key={l}>{l}</p>) : undefined,
-    action: ahead === "scheduled" && approval.canCancel ? <CancelAhead id={approval.id} /> : undefined,
+    note:
+      lines.length > 0 || shown ? (
+        <>
+          {lines.map((l) => (
+            <p key={l}>{l}</p>
+          ))}
+          {shown}
+        </>
+      ) : undefined,
+    action:
+      ahead === "scheduled" && approval.canCancel ? (
+        <CancelAhead id={approval.id} />
+      ) : isGoogleDocEdit(approval) || isSlidesEdit(approval) ? (
+        // A Google Doc edit, decided: its document beside the conversation, and "Desfazer" once it went through.
+        <GoogleDocButtons approval={approval} />
+      ) : undefined,
   };
 }
 
@@ -363,6 +394,12 @@ function endNotes(t: TFunction, locale: string, approval: Approval): string[] {
         ? t("approval.ahead.ran", { when: whenAt(t, locale, approval.executedAt) })
         : aheadEndLine(t, approval),
     approval.reason ? t("approval.reasonLine", { reason: approval.reason }) : null,
+    // Approved, and people were writing there: why nothing changed in the document (doug-0219).
+    approval.result?.code === "connector.excerpt_changed"
+      ? t("approval.googleDoc.excerptChanged")
+      : approval.result?.code === "connector.document_moving"
+        ? t("approval.googleDoc.documentMoving")
+        : null,
   ].filter((l): l is string => Boolean(l));
 }
 
@@ -429,6 +466,9 @@ const runHead = (t: TFunction, run: Approval[], agent: Agent | undefined) =>
  * "Agora não para todos" over the ones listed now in the footer, with the earliest deadline's fuse. Someone who may
  * decide only some reads that "Aprovar tudo" covers only those. With every request decided it is the same card, each
  * row saying how it ended, and no footer.
+ *
+ * A round of edits on one Google Doc (docs/adr/doug-0219-google-docs-edits.md, decision 17) is the same card, headed by
+ * the document: several agents may have asked, so each row says whose it is and shows what it changes.
  */
 export function ApprovalGroupAsk(props: Parameters<typeof GroupApprovalAsk>[0]) {
   // Posts and direct messages drafted on a social network: drawn side by side as the posts they will be (doug-0140).
@@ -454,6 +494,7 @@ function GroupApprovalAsk({
 }) {
   const { t } = useTranslation();
   const { org } = useOrg();
+  const { anyAgent } = useDirectory(org.id);
   const deciding = useApprovalsDeciding(
     org.id,
     items.map((a) => a.id),
@@ -472,6 +513,10 @@ function GroupApprovalAsk({
   const waits = approvalGroupWaitsFor(items, owner?.name);
   const leadItem = waiting[0] ?? first;
   const why = approvalWords(leadItem);
+  const round = roundTitle(items, t as unknown as Words);
+  const account = round ? first.preview?.target.account : null;
+  const askers = [...new Set(items.map((a) => a.agentId))];
+  const names = askers.map((id) => anyAgent(id)?.name).filter((n): n is string => Boolean(n));
   const always = approveAlwaysOn(items);
   const partial = approveAllPartial(t, items, waits);
   const runs = approvalRuns(items);
@@ -504,7 +549,7 @@ function GroupApprovalAsk({
       also={approveAlwaysAlso(items, a)}
       place={line.get(a.id)}
       dated={dated}
-      agent={agent}
+      agent={a.agentId === agent?.id ? agent : (anyAgent(a.agentId) ?? agent)}
       members={members}
     />
   );
@@ -536,14 +581,29 @@ function GroupApprovalAsk({
       kind="approval"
       agent={agent}
       runId={first.runId}
-      who={who}
+      // Away from its conversation the card says who asks: everyone who did.
+      who={who && askers.length > 1 ? joinNames(names, t) : who}
       label={t("approval.group")}
       mine={mine}
       ended={dated ? "dated" : waiting.length === 0}
       // No kind line: each request's title says what it asks.
       kindless
       waitingFor={waits ? t("ask.waitingFor", { name: waits }) : t("approval.waitingAdmin")}
-      lead={why ?? approvalAskLine(t, mine, waiting.length || items.length)}
+      heading={
+        round
+          ? {
+              title: round,
+              where: account ? t("approval.preview.account", { account }) : undefined,
+            }
+          : undefined
+      }
+      lead={
+        round
+          ? mine && waiting.length > 1
+            ? t("approval.googleDoc.round.lead")
+            : undefined
+          : (why ?? approvalAskLine(t, mine, waiting.length || items.length))
+      }
       object={folded ? { title: runHead(t, folded, agent), more: t("approval.run.show") } : undefined}
       open={folded ? isOpen(keys[0]) : undefined}
       onOpenChange={folded ? (open) => setOpen(keys[0], open) : undefined}
@@ -573,11 +633,11 @@ function GroupApprovalAsk({
       // No countdown (ADR 0273).
       end={tail}
       under={
-        decider && agent && changesWhenAsks(agent, decider) ? (
+        decider && agent && askers.length === 1 && changesWhenAsks(agent, decider) ? (
           <WhenAsksLink approval={decider} agent={agent} />
         ) : undefined
       }
-      what={one ? runHead(t, one, agent) : approvalAskLine(t, mine, waiting.length)}
+      what={round ?? (one ? runHead(t, one, agent) : approvalAskLine(t, mine, waiting.length))}
       locked={deciding}
     />
   );
@@ -650,7 +710,8 @@ function RunItem({
  * after its mark at the text's size, else its service's name; never the values it runs with, which "Ver detalhes" shows),
  * its own why and origin where they differ from the card's lead, "Ver detalhes" under them, and its own decision at the
  * row's right end while it waits ("Aprovar sempre" on the first of its kind). Decided, it folds to its title and how it
- * ended in that state's color, with when once the card is `dated`.
+ * ended in that state's color, with when once the card is `dated`. An edit of a Google Doc says whose it is and shows
+ * its text before and after, or its picture, with "Ver no documento"; decided, what it was in one line, with "Desfazer".
  */
 function GroupItem({
   approval,
@@ -696,6 +757,15 @@ function GroupItem({
   const runAt = approval.runAt ? nextLabel(i18n.language, approval.runAt) : "";
   const tt = t as unknown as (key: string, options?: Record<string, unknown>) => string;
   const editing = Boolean(useApprovalDraft(approval.id) && editable);
+  const doc = isDocEdit(approval) ? approval.preview : null;
+  // A presentation's edit heads its own row, and says what it changes as a document's does.
+  const shown = doc ?? (isSlidesEdit(approval) ? approval.preview : null);
+  const asker = doc && (
+    <b className="rq-by">
+      <AgentAvatar agentId={approval.agentId} name={agent?.name ?? ""} size="xs" />
+      <span>{agent?.name ?? t("channel.unknownAgent")}</span>
+    </b>
+  );
   const letter = editable ? null : approvalLetter(approval);
   if (!pending) {
     const ended = dated ? approvalEndedAt(approval) : null;
@@ -710,7 +780,14 @@ function GroupItem({
       >
         <div className="rq__well">
           <span className="rq__wt">
-            <b>{title}</b>
+            {asker ?? <b>{title}</b>}
+            {shown?.changes.map((change, i) => (
+              // A fixed list in the server's order.
+              // biome-ignore lint/suspicious/noArrayIndexKey: its place is its key.
+              <small key={i}>
+                {changeLine(change, approval.status !== "approved" || approval.result?.ok !== true, tt)}
+              </small>
+            ))}
           </span>
         </div>
         <div
@@ -751,6 +828,7 @@ function GroupItem({
               <CancelAhead id={approval.id} />
             </div>
           )}
+          {shown && !replaced && <GoogleDocButtons approval={approval} />}
         </div>
       </li>
     );
@@ -759,8 +837,8 @@ function GroupItem({
     <li className="rq__item ac-actline" data-status={approval.status}>
       <div className="rq__well">
         <span className="rq__wt">
-          <b>{title}</b>
-          {detail && (
+          {asker ?? <b>{title}</b>}
+          {detail && !doc && (
             <small className={marked ? "rq__where ac-iconline" : undefined}>
               {marked && (
                 <span className="rq__where-mark">
@@ -777,13 +855,17 @@ function GroupItem({
               <span className="rq-letter__body">{letter.body}</span>
             </span>
           )}
-          {ownWhy && <small className="rq__item-why">{inlineWords(ownWhy, "it-w")}</small>}
+          {(doc ? approvalWords(approval) : ownWhy) && (
+            <small className="rq__item-why">
+              {inlineWords((doc ? approvalWords(approval) : ownWhy) ?? "", "it-w")}
+            </small>
+          )}
           {own.origin && <small className="rq__item-why">{tt(own.origin.key, own.origin.values)}</small>}
           {runAt && ahead === "asking" && (
             <small className="rq__item-why">{t("approval.ahead.line", { when: runAt })}</small>
           )}
           {/* Under its words: the row's right end holds its decision. */}
-          {!editing && (
+          {!editing && !doc && (
             <button type="button" className="rq__more" aria-expanded={open} onClick={() => setOpen(!open)}>
               {email ? t("approval.seeEmail") : t("approval.seeDetails")}
             </button>
@@ -793,6 +875,12 @@ function GroupItem({
       {editable && (
         <div className="rq__draft">
           <ApprovalDraftBlock approval={approval} read={<ApprovalPreview approval={approval} />} />
+        </div>
+      )}
+      {shown && (
+        <div className="rq-round">
+          <ApprovalChanges preview={shown} approvalId={approval.id} bare={Boolean(doc)} />
+          <GoogleDocButtons approval={approval} />
         </div>
       )}
       {approval.canDecide && !refusing && (
@@ -811,5 +899,67 @@ function GroupItem({
       )}
       {refusing && <RefuseBox approval={approval} agent={agent} onCancel={() => setRefusing(false)} />}
     </li>
+  );
+}
+
+/**
+ * A Google Doc edit's card (doug-0219, step 2): "Ver no documento" opens the document beside the conversation, the
+ * excerpts marked; once it went through, "Desfazer" opens it on the check of what goes back. Where no conversation holds
+ * the panel (Notificações) the document opens in Google Docs.
+ */
+function GoogleDocButtons({ approval }: { approval: Approval }) {
+  const { t } = useTranslation();
+  const tt = t as unknown as (key: string) => string;
+  const panel = useGoogleDocPanel();
+  const slides = isSlidesEdit(approval);
+  if (!slides && !isGoogleDocEdit(approval)) return null;
+  const url = approval.preview?.target.url ?? null;
+  const target = { url, approvalId: approval.id, title: approval.preview?.target.title };
+  // Nothing was written (someone changed the excerpt first): nothing to undo.
+  const done =
+    approval.status === "approved" && approval.result?.ok !== false && /_(docs|slides)_edit$/.test(approval.tool);
+  const icon = slides ? "slides" : "file";
+  if (!panel) {
+    return url ? (
+      <div className="rq-gdoc">
+        <a
+          className="rq-link ac-iconline"
+          href={url}
+          target="_blank"
+          rel="noreferrer"
+          onClick={(e) => e.stopPropagation()}
+        >
+          <Icon name={icon} size={14} />
+          <span>{tt(`approval.googleDoc.openIn.${slides ? "presentation" : "document"}`)}</span>
+        </a>
+      </div>
+    ) : null;
+  }
+  return (
+    <div className="rq-gdoc">
+      <Button
+        size="sm"
+        icon={icon}
+        aria-pressed={showsDoc(panel, target) || undefined}
+        onClick={(e) => {
+          e.stopPropagation();
+          panel.open(target);
+        }}
+      >
+        {tt(slides ? "approval.googleDoc.slides.see" : "approval.googleDoc.see")}
+      </Button>
+      {done && (
+        <Button
+          size="sm"
+          variant="ghost"
+          onClick={(e) => {
+            e.stopPropagation();
+            panel.open(target, { undo: true });
+          }}
+        >
+          {tt(slides ? "approval.googleDoc.editor.seeChanges" : "approval.googleDoc.undo")}
+        </Button>
+      )}
+    </div>
   );
 }

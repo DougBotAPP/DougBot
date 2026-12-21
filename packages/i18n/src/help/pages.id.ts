@@ -394,40 +394,6 @@ export const helpId: Partial<Record<HelpSlug, HelpDocument>> = {
       },
     ],
   },
-  conversations: {
-    title: "Percakapan dengan agen",
-    summary: "Memulai percakapan baru, kembali ke percakapan sebelumnya, dan apa yang diingat agen di antaranya.",
-    sections: [
-      {
-        id: "go-back",
-        heading: "Kembali ke percakapan sebelumnya",
-        blocks: [
-          "Riwayat tidak hilang saat percakapan baru dimulai. Buka percakapan dengan agen itu lalu cari yang sebelumnya:",
-          {
-            list: [
-              "**Di situs web dan aplikasi komputer**: percakapan adalah tab di bagian atas, di samping nama agen. Panah ke bawah setelah **+** menampilkan yang tidak ada di tab, di **Sesi lainnya**. Klik salah satu untuk melanjutkan dari tempat terakhir.",
-              "**Di ponsel**: ketuk **···** di bagian atas percakapan, lalu **Sesi sebelumnya**.",
-            ],
-          },
-          "Agen juga bisa mengirimkan tautan percakapan. Tautan itu langsung terbuka di aplikasi yang sedang kamu pakai.",
-        ],
-      },
-      {
-        id: "new",
-        heading: "Memulai percakapan baru",
-        blocks: [
-          "Tombol **+** di samping tab membuka percakapan kosong dengan agen yang sama. Percakapan sebelumnya tetap tersimpan dan bisa terus bekerja. Agen memulai yang baru tanpa isi percakapan lain, tetapi tetap mengingat yang sudah dipelajarinya, lihat [Memori](/help/memory).",
-        ],
-      },
-      {
-        id: "everywhere",
-        heading: "Di komputer dan ponsel",
-        blocks: [
-          "Percakapan sama di situs web, aplikasi komputer, dan ponsel. Hanya ekstensi browser yang punya percakapan sendiri dengan setiap agen.",
-        ],
-      },
-    ],
-  },
   memory: {
     title: "Memori",
     summary: "Apa yang dipelajari tiap agen dari percakapan dan koreksi tim.",

@@ -294,6 +294,100 @@
 .rq__preview .rq-change .md > :first-child {
   margin-top: 0;
 }
+/*
+ * What a call will change, read by the server (a Google Doc's excerpt): the document, then each change's text
+ * before and after, the changed words marked: struck through on red before, on green after.
+ */
+.rq-diff__target {
+  margin: 0 0 6px;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--faint);
+}
+.rq-diff__target a {
+  color: var(--ink2);
+  font-weight: 600;
+}
+.rq-diff__change + .rq-diff__change {
+  margin-top: 12px;
+}
+.rq-diff__side {
+  display: block;
+  margin-top: 4px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--faint);
+}
+.rq-diff__text {
+  margin: 2px 0 0;
+  font-size: 14px;
+  line-height: 21px;
+  color: var(--ink2);
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+.rq-diff__mark {
+  border-radius: 4px;
+  padding: 0 2px;
+  color: var(--ink);
+}
+.rq-diff__mark[data-mark="old"] {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  text-decoration: line-through;
+}
+.rq-diff__mark[data-mark="new"],
+.rq-diff__mark[data-mark="style"] {
+  background: color-mix(in srgb, var(--ok) 16%, transparent);
+}
+.rq-diff__none {
+  color: var(--faint);
+  font-style: italic;
+}
+/* A Drive picture an edit puts in or takes out: whole, never cut, its name under it. */
+.rq-picture {
+  display: block;
+  width: fit-content;
+  max-width: 100%;
+  margin: 6px 0;
+}
+.rq-picture__img {
+  display: block;
+  width: auto;
+  height: auto;
+  max-width: min(100%, 280px);
+  max-height: 180px;
+  border-radius: 8px;
+  background: var(--sunken);
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--ok) 55%, transparent);
+}
+.rq-picture[data-mark="old"] .rq-picture__img {
+  opacity: 0.6;
+  box-shadow: 0 0 0 2px color-mix(in srgb, var(--danger) 45%, transparent);
+}
+.rq-picture__name {
+  display: block;
+  margin-top: 6px;
+  font-size: 12px;
+  line-height: 16px;
+  color: var(--faint);
+  overflow-wrap: anywhere;
+}
+/* Whose change it is, on a card that holds several agents' (a round of edits on one Google Doc). */
+.rq__wt .rq-by {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+.rq-round {
+  margin-top: 8px;
+}
+.rq-round > .rq-diff {
+  padding: 0;
+}
+.rq__item:has(> .rq-round) > .rq__item-acts {
+  flex: 1 1 100%;
+  margin: 12px 0 0;
+}
 /* "Ver …" under the preview, its words on the card's edge (its plate reaches out by its padding). */
 .rq > .rq__more {
   margin: 2px 0 0 -8px;
@@ -528,6 +622,12 @@ html:not([data-pointer]) .rq__more:focus-visible {
   border-top: 1px solid var(--line);
   -webkit-mask-image: linear-gradient(#000 70%, transparent);
   mask-image: linear-gradient(#000 70%, transparent);
+}
+/* The exact words an approval writes in someone's document: all of them, before and after, never cut at a height. */
+.rq__preview:has(.rq-diff) {
+  max-height: none;
+  -webkit-mask-image: none;
+  mask-image: none;
 }
 .rq-mail {
   padding: 10px 16px 12px;
@@ -1602,4 +1702,12 @@ html[data-shape="lab"][data-theme="light"] .q-card__letter {
   .q-card.rq--flash {
     animation: rq-flash 1.4s var(--out);
   }
+}
+
+/* The card's own "Ver no documento" and "Desfazer". */
+.rq-gdoc {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 8px;
 }

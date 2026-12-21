@@ -25,6 +25,8 @@ import {
   unwrapToolCall,
   withToolGroup,
 } from "./cli-session/tool-catalog";
+import { isDocEdit, lockDocRounds, openDocRound } from "./connectors/google-doc-round";
+import { isSlidesEdit } from "./connectors/native/google/slides-plan";
 import { announceConsultationChange, consultationCardThread, consultationOrigin } from "./consultations";
 import { mergeStrategies, type StrategyView, strategiesOf } from "./context/strategy";
 import { NotFoundError } from "./errors";
@@ -721,8 +723,13 @@ export async function invokeWithChip(
                 autoApproved: outcome.autoApproved,
               },
       );
+      // A change a rule let in without waiting ("Aprovar sempre neste documento"): its card goes where the request's
+      // would have, already approved, with its before and after and the way back.
+      if (outcome.type === "result" && outcome.ran?.ruleId && !outcome.ran.messageId) {
+        await postRuleCard(deps, outcome.ran).catch((error) => console.error("rule card failed", error));
+      }
       // An action approved ahead went out (or couldn't): its cards, Aprovações and its routine's page show it.
-      if (outcome.type === "result" && outcome.ran && deps.pubsub) {
+      else if (outcome.type === "result" && outcome.ran && deps.pubsub) {
         await publishApproval({ db: deps.db, pubsub: deps.pubsub }, outcome.ran, "approval.decided").catch(() => {});
       }
       return outcome;
@@ -1092,6 +1099,7 @@ export async function postPauseCards(tx: Executor, run: AgentRun, requests: Paus
     superseded: [],
   };
   if (requests.approvals.length + requests.questions.length + requests.secretRequestIds.length === 0) return out;
+  await lockDocRounds(tx, requests.approvals);
   const trigger = await runTriggerOf(tx, run);
   const extra = runMessageMeta(run, trigger);
   const brief = run.background ? routineBriefOf(trigger?.meta) : null;
@@ -1205,7 +1213,10 @@ export async function postPauseCards(tx: Executor, run: AgentRun, requests: Paus
 
   for (const approval of requests.approvals) {
     const meta = {
-      ...bodyCode("approval_request", { title: approval.title }),
+      ...bodyCode(
+        !approval.ruleId ? "approval_request" : isSlidesEdit(approval) ? "approval_by_deck_rule" : "approval_by_rule",
+        { title: approval.title },
+      ),
       approvalId: approval.id,
       ...(approval.why ? { why: approval.why } : {}),
       ...(approval.origin ? { origin: approval.origin } : {}),
@@ -1218,18 +1229,27 @@ export async function postPauseCards(tx: Executor, run: AgentRun, requests: Paus
           }
         : home;
     // Several requests of one run in one conversation share one card: this one joins it, live. Another run's card is
-    // never joined (docs/adr/doug-0152-task-scoped-cards.md).
-    const joined = await openApprovalCard(tx, {
-      orgId: run.orgId,
-      agentId: run.agentId,
-      runId: run.id,
-      channelId: to.channelId,
-      threadId: to.threadId,
-      threadRootId: approval.threadRootId,
-      exceptId: approval.id,
-    });
-    if (joined && (await linkRunActions(tx, run.orgId, run.id, joined)) > 0) out.withReceipts.push(joined);
-    const messageId = joined ?? (await card(to, `Approval request: ${approval.title}`, meta)).id;
+    // never joined (docs/adr/doug-0152-task-scoped-cards.md), but for a round of edits on one Google Doc
+    // (docs/adr/doug-0219-google-docs-edits.md, decision 17).
+    // One a rule already let in waits for nobody: a card of its own, with what it changed and its undo.
+    const round = !approval.ruleId && isDocEdit(approval);
+    const joined = approval.ruleId
+      ? null
+      : round
+        ? await openDocRound(tx, approval, to)
+        : await openApprovalCard(tx, {
+            orgId: run.orgId,
+            agentId: run.agentId,
+            runId: run.id,
+            channelId: to.channelId,
+            threadId: to.threadId,
+            threadRootId: approval.threadRootId,
+            exceptId: approval.id,
+          });
+    // A round's card may be another agent's: this run's receipts wait for a message of its own.
+    if (joined && !round && (await linkRunActions(tx, run.orgId, run.id, joined)) > 0) out.withReceipts.push(joined);
+    const said = approval.ruleId ? "Approved by this document's rule" : "Approval request";
+    const messageId = joined ?? (await card(to, `${said}: ${approval.title}`, meta)).id;
     const [linked] = await tx
       .update(approvals)
       .set({
@@ -1247,6 +1267,20 @@ export async function postPauseCards(tx: Executor, run: AgentRun, requests: Paus
     out.superseded.push(...(await supersedeApprovals(tx, linked ?? approval)));
   }
   return out;
+}
+
+/** The card of a change a rule let in (`approvals.rule_id`), posted once it ran: nobody is asked or notified. */
+async function postRuleCard(deps: { db: Database; pubsub?: PubSub }, ran: Approval) {
+  if (!ran.runId) return;
+  const [run] = await deps.db
+    .select()
+    .from(agentRuns)
+    .where(and(eq(agentRuns.id, ran.runId), eq(agentRuns.orgId, ran.orgId)));
+  if (!run) return;
+  const posted = await deps.db.transaction((tx) =>
+    postPauseCards(tx, run, { approvals: [ran], questions: [], secretRequestIds: [] }),
+  );
+  await publishPauseCards(deps, run, posted);
 }
 
 /** After the commit: the cards show up with their receipts, and who decides or answers hears them. */
@@ -1301,6 +1335,8 @@ export async function suspendRunForTool(
   const questionId = gated.type === "question" ? Bun.randomUUIDv7() : null;
 
   const posted = await db.transaction(async (tx) => {
+    // The document before the run: another agent's newer request holds it when it writes on this one's run.
+    if (gated.type === "approval") await lockDocRounds(tx, [gated.approval]);
     // Lock and decide first: the card is posted only when the pending call is kept too.
     const [locked] = await tx
       .select({ status: agentRuns.status, transcript: agentRuns.transcript })

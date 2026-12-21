@@ -267,3 +267,65 @@ test("approvals API: the right hand approves for me, within what I set (ADR 0139
   const undo = `/api/app/organizations/${orgId}/right-hand-decisions/${crypto.randomUUID()}/undo`;
   expect((await ana(undo, { json: {} })).status).toBe(404);
 });
+
+test("a Google Doc by its link: members only, a real id, refused plainly with no account to read it", async () => {
+  const owner = browser(t);
+  await signUp(owner, "docs@example.com");
+  const { orgId, channelId } = await seedOrg(owner);
+  const at = `channel=${channelId}`;
+  const docs = `/api/app/organizations/${orgId}/google-docs`;
+  const available = await owner(docs);
+  expect(available.status).toBe(200);
+  expect(await available.json()).toEqual({ available: false });
+  const none = await owner(`${docs}/1DocAbcdefghij?${at}&tab=t.0`);
+  expect(none.status).toBe(403);
+  expect(await none.json()).toMatchObject({ error: { code: "google_doc.no_account" } });
+  expect((await owner(`${docs}/abc?${at}`)).status).toBe(400);
+  expect((await owner(`${docs}/${encodeURIComponent("../../drive")}?${at}`)).status).toBe(400);
+  // The conversation it stands beside is part of the question.
+  expect((await owner(`${docs}/1DocAbcdefghij`)).status).toBe(400);
+  // What was asked on it there: nothing yet, and nothing of an edit that isn't there.
+  const asked = await owner(`${docs}/1DocAbcdefghij/requests?${at}`);
+  expect(asked.status).toBe(200);
+  expect(await asked.json()).toEqual({ documentId: "1DocAbcdefghij", requests: [], unread: false });
+  const withdraw = `${docs}/1DocAbcdefghij/requests/withdraw`;
+  const edit = { channel: channelId, editId: crypto.randomUUID(), actions: [0] };
+  expect((await owner(withdraw, { json: edit })).status).toBe(404);
+  expect((await owner(withdraw, { json: { ...edit, actions: [] } })).status).toBe(400);
+  // A presentation has the same list, by its kind.
+  const deck = await owner(`${docs}/1DeckAbcdefghij/requests?${at}&kind=presentation`);
+  expect(deck.status).toBe(200);
+  expect(await deck.json()).toEqual({ documentId: "1DeckAbcdefghij", requests: [], unread: false });
+  expect((await owner(`${docs}/1DeckAbcdefghij/requests?${at}&kind=spreadsheet`)).status).toBe(400);
+  expect((await owner(withdraw, { json: { ...edit, kind: "presentation" } })).status).toBe(404);
+  const passages = `${docs}/1DocAbcdefghij/passages`;
+  const redo = `${docs}/1DocAbcdefghij/requests/redo`;
+  const selection = {
+    channel: channelId,
+    agentId: crypto.randomUUID(),
+    connectionId: crypto.randomUUID(),
+    tabId: null,
+    start: 1,
+    end: 2,
+    revisionId: "r",
+    note: "revise",
+  };
+  expect((await owner(`${passages}?${at}`)).status).toBe(403);
+  expect((await owner(passages, { json: selection })).status).toBe(403);
+  expect((await owner(passages, { json: { ...selection, note: " " } })).status).toBe(400);
+  expect(
+    (await owner(redo, { json: { channel: channelId, editId: edit.editId, actionIndex: 0, note: "revise" } })).status,
+  ).toBe(404);
+  const again = { channel: channelId, kind: "presentation", editId: edit.editId, actionIndex: 0, note: "revise" };
+  expect((await owner(redo, { json: again })).status).toBe(404);
+  const stranger = browser(t);
+  expect((await stranger(`${passages}?${at}`)).status).toBe(401);
+  expect((await stranger(passages, { json: selection })).status).toBe(401);
+  expect((await stranger(docs)).status).toBe(401);
+  expect((await stranger(withdraw, { json: edit })).status).toBe(401);
+  expect((await stranger(`${docs}/1DocAbcdefghij?${at}`)).status).toBe(401);
+  // Another workspace's: as if it weren't there.
+  const other = `/api/app/organizations/${crypto.randomUUID()}/google-docs`;
+  expect((await owner(other)).status).toBeGreaterThanOrEqual(403);
+  expect((await owner(`${other}/1DocAbcdefghij?${at}`)).status).toBeGreaterThanOrEqual(403);
+});

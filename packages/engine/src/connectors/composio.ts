@@ -144,11 +144,49 @@ export function composioSession(
     async callTool(name, args) {
       const slug = name === preset.account?.tool ? name : composioAction(way, name);
       if (!slug) return { content: `Unknown tool ${name}`, isError: true };
+      const refused = await refusedCall(client, account, way, slug, args);
+      if (refused) return { content: refused, isError: true };
       const data = await client.executeTool(slug, account, args, way.version);
       return { content: JSON.stringify(data ?? {}), isError: false, data };
     },
     close: async () => {},
   };
+}
+
+/** Drive actions that put a whole new content in an existing file, by the argument naming it. */
+const WHOLE_FILE_WRITES: Record<string, string> = { GOOGLEDRIVE_UPLOAD_UPDATE_FILE: "fileId" };
+const GOOGLE_FILES = /^application\/vnd\.google-apps\.(document|spreadsheet|presentation)$/;
+const GOOGLE_FILE_REFUSED =
+  "This is a Google Docs, Sheets or Slides file: it is never replaced whole. Change a document with docs_edit and a presentation with slides_edit, excerpt by excerpt, so a person sees each change and can take it back. Nothing was changed.";
+
+/**
+ * Why a call isn't made, or null: a Google Docs, Sheets or Slides file overwritten whole through the Drive, which
+ * would go around the card and "Alterações". When the file's type can't be read, it isn't made either.
+ */
+async function refusedCall(
+  client: ComposioClient,
+  account: ComposioAccount,
+  way: ComposioWay,
+  slug: string,
+  args: Record<string, unknown>,
+): Promise<string | null> {
+  const key = WHOLE_FILE_WRITES[slug];
+  if (!key) return null;
+  const id = typeof args[key] === "string" ? (args[key] as string) : "";
+  if (!id) return null;
+  try {
+    const meta = (await client.executeTool(
+      "GOOGLEDRIVE_GET_FILE_METADATA",
+      account,
+      { fileId: id, fields: "id,mimeType" },
+      way.version,
+    )) as { mimeType?: unknown; data?: { mimeType?: unknown } } | null;
+    const type = meta?.mimeType ?? meta?.data?.mimeType;
+    if (typeof type === "string" && type.trim()) return GOOGLE_FILES.test(type) ? GOOGLE_FILE_REFUSED : null;
+  } catch {
+    // A failed lookup is the same as one without the file type.
+  }
+  return "The file's type couldn't be checked, so it wasn't replaced. Nothing was changed.";
 }
 
 /**

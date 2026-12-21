@@ -12,17 +12,8 @@ mock.module("expo-secure-store", () => ({
 }));
 mock.module("expo-constants", () => ({ default: {} }));
 
-const {
-  earlierRows,
-  fetchSessions,
-  fromServer,
-  reopenSession,
-  sessionRefused,
-  sessionTitle,
-  sessionsMissing,
-  startSession,
-  tabHeader,
-} = await import("@/features/chat/sessions");
+const { fetchSessions, fromServer, reopenSession, sessionRefused, sessionTitle, sessionsMissing, startSession } =
+  await import("@/features/chat/sessions");
 
 /** A server's sessions, through the shared client's `api.sessions`: each call recorded, its answer given. */
 function server(answer: (call: string) => unknown) {
@@ -144,55 +135,5 @@ describe("Nova sessão through the shared client (the web's routes)", () => {
       ],
     }));
     expect((await fetchSessions(onMain, "o", "c")).main).toEqual({ id: "a2", current: true });
-  });
-});
-
-describe("an agent's tabs, opened on a computer", () => {
-  const day = (d: number) => `2026-12-${String(d).padStart(2, "0")}T10:00:00.000Z`;
-  const tab = (id: string, d: number, used = true, name: string | null = null) => ({
-    id,
-    startedAt: day(d),
-    name,
-    title: used ? `Sobre ${id}` : null,
-    used,
-    lastAt: used ? day(d) : null,
-  });
-  const session = (id: string, d: number, current = false) => ({
-    id,
-    title: id,
-    startedAt: day(d),
-    lastAt: null,
-    current,
-  });
-  const tabs = [tab("vazia", 9, false), tab("t2", 8, true, "Lançamento"), tab("t1", 6), tab("dm", 1)];
-
-  test("from the DM: its earlier sessions and the tabs said something in, newest first", () => {
-    const sessions = [session("agora", 7, true), session("first", 1)];
-    const rows = earlierRows({ sessions, tabs, baseId: "dm", channelId: "dm" });
-    expect(rows.map((r) => [r.title, r.open ?? null])).toEqual([
-      ["Lançamento", "t2"],
-      ["Sobre t1", "t1"],
-      ["first", null],
-    ]);
-  });
-
-  test("from a tab: the other tabs, and the DM, by its sessions once it has any", () => {
-    const from = (sessions: ReturnType<typeof session>[]) =>
-      earlierRows({ sessions, tabs, baseId: "dm", channelId: "t1" }).map((r) => [r.id, r.open ?? null]);
-    expect(from([])).toEqual([
-      ["t2", "t2"],
-      ["dm", "dm"],
-    ]);
-    expect(from([session("agora", 7, true), session("first", 1)])).toEqual([
-      ["t2", "t2"],
-      ["agora", "dm"],
-      ["first", null],
-    ]);
-  });
-
-  test("the header says the tab's name, and nothing until it is known", () => {
-    expect(tabHeader(tabs, "t2")).toEqual({ title: "Lançamento", fresh: false });
-    expect(tabHeader(tabs, "vazia")).toEqual({ title: null, fresh: true });
-    expect(tabHeader([], "t2")).toBeNull();
   });
 });

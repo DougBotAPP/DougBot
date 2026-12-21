@@ -1,5 +1,4 @@
-import { type DirectMessage, keys, useApi } from "@dougbot/client";
-import { frontOf } from "@dougbot/client/lib/dm-tabs";
+import { keys, useApi } from "@dougbot/client";
 import { useQueryClient } from "@tanstack/react-query";
 import { useCallback } from "react";
 import { router } from "@/ui/navigation";
@@ -9,8 +8,7 @@ import { useErrorToast, useOrgId } from "../shared/hooks";
 import { closeSheetsAndOpen } from "./parts";
 
 /**
- * Opens (or creates) the direct conversation with an agent or a person, on the tab in front of an agent's when it has one
- * (`frontOf`), closing the sheets on the way. `compose`: the
+ * Opens (or creates) the direct conversation with an agent or a person, closing the sheets on the way. `compose`: the
  * conversation opens ready to type (its composer focused), with `text` in it when given. `replace`: the screen it is opened from gives way to it
  * ("New", pushed over the tabs: back from the conversation goes to the tabs, with no pop and push between).
  */
@@ -26,9 +24,7 @@ export function useOpenDm() {
     ) =>
       api.dms
         .open(orgId, target)
-        .then(({ channelId: opened }) => {
-          const held = qc.getQueryData<DirectMessage[]>(keys.dms(orgId))?.find((d) => d.channelId === opened);
-          const channelId = held ? frontOf(held).channelId : opened;
+        .then(({ channelId }) => {
           void qc.invalidateQueries({ queryKey: keys.dms(orgId) });
           if (how.compose) requestComposerText(channelId, how.text ?? "", { join: how.join });
           if (how.replace) router.replace(chatHref(channelId));

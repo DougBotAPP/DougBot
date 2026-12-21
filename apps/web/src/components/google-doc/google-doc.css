@@ -1,0 +1,961 @@
+/* The Google Doc beside the conversation (docs/adr/doug-0219-google-docs-edits.md, step 2): a page of text, the edit's
+   excerpts marked, the same yellow/green as the card's before and after. */
+
+/* Waiting is yellow in light and dark alike: never mistaken for the green of what was written. */
+.gdoc-panel {
+  --gdoc-pending: #e8b100;
+}
+
+/* An editor needs more room than a thread: its own width, kept apart from the other panes' (`PaneKind`). */
+@media (min-width: 861px) {
+  .thread-panel.gdoc-panel:not(.thread-panel--docked) {
+    width: min(900px, calc(100vw - 20px));
+  }
+  .thread-panel.gdoc-panel--expanded:not(.thread-panel--docked) {
+    width: calc(100vw - 20px);
+  }
+}
+/* Docked, the grid's second column holds its width (with the gap beside it) and the conversation never goes under what
+   it needs to be used (`EDITOR.chat` in right-pane-width.ts), whatever the sidebar and the window become. */
+@media (min-width: 1280px) {
+  [data-theme] .shell__main--chat:has(> .channel__body > .thread-panel--docked.gdoc-panel) {
+    grid-template-columns: minmax(360px, 1fr) minmax(0, calc(var(--right-pane-w, 46vw) + 12px));
+  }
+  [data-theme] .shell__main--chat > .channel__body > .thread-panel--docked.gdoc-panel {
+    width: auto;
+    min-width: 0;
+  }
+  /* "Expandir": over both columns, which stay as they were under it, so the conversation comes back at the same place
+     and nothing in the panel is made anew. Hidden, the conversation takes no click, key or reader. */
+  [data-theme] .shell__main--chat > .channel__body > .thread-panel--docked.gdoc-panel--expanded {
+    z-index: 1;
+    grid-column: 1 / -1;
+    margin-left: 0;
+  }
+  [data-theme] .shell__main--chat:has(> .channel__body > .gdoc-panel--expanded)::before,
+  .shell__main--chat:has(> .channel__body > .gdoc-panel--expanded) > .channel__header,
+  .channel__body:has(> .gdoc-panel--expanded) > .channel__col {
+    visibility: hidden;
+  }
+  .gdoc-panel--expanded > .right-resize {
+    display: none;
+  }
+}
+
+/* One row: what it is, how it is seen, as whom, and the panel's own buttons. */
+.gdoc-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+  min-height: 52px;
+  padding: 8px 10px 8px 14px;
+}
+.gdoc-head--slim {
+  min-height: 40px;
+  padding: 4px 10px 6px 12px;
+}
+.gdoc-head__spacer {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.gdoc-head__back {
+  margin-inline-end: auto;
+}
+.gdoc-panel__icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 28px;
+  height: 28px;
+  border-radius: 8px;
+  color: #1a73e8;
+  background: color-mix(in srgb, #1a73e8 12%, transparent);
+}
+/* As Google draws each kind: blue, green and yellow. */
+.gdoc-panel__icon[data-kind="spreadsheets"] {
+  color: #188038;
+  background: color-mix(in srgb, #188038 14%, transparent);
+}
+.gdoc-panel__icon[data-kind="presentation"] {
+  color: #b06000;
+  background: color-mix(in srgb, #f9ab00 18%, transparent);
+}
+[data-theme="dark"] .gdoc-panel__icon {
+  color: #8ab4f8;
+}
+[data-theme="dark"] .gdoc-panel__icon[data-kind="spreadsheets"] {
+  color: #81c995;
+}
+[data-theme="dark"] .gdoc-panel__icon[data-kind="presentation"] {
+  color: #fdd663;
+}
+.gdoc-head__title {
+  flex: 1 1 0;
+  min-width: 0;
+  margin: 0 6px 0 8px;
+  overflow: hidden;
+  font-size: 14.5px;
+  font-weight: 600;
+  line-height: 20px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gdoc-head__changes.ac-btn,
+.gdoc-head__account {
+  flex: none;
+  margin-inline-end: 4px;
+}
+.gdoc-head__as {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  white-space: nowrap;
+}
+.gdoc-head__n {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 18px;
+  height: 18px;
+  border-radius: 50%;
+  font-size: 11px;
+  font-weight: 700;
+  line-height: 1;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+/* Narrower, the title keeps its room: the account goes down to its number, then "Alterações" to its icon. The words
+   stay for who listens. */
+@container thread-dock (max-width: 759px) {
+  .gdoc-head__as > .gdoc-head__words {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+@container thread-dock (max-width: 559px) {
+  .gdoc-head__changes .gdoc-head__words {
+    position: absolute;
+    width: 1px;
+    height: 1px;
+    overflow: hidden;
+    clip-path: inset(50%);
+  }
+}
+/* Full screen there already. */
+@media (max-width: 860px) {
+  .gdoc-head__expand.ac-btn {
+    display: none;
+  }
+}
+
+/* The frame round Google's page, or our reading of it: its corners follow the panel's own (its radius less the room
+   between them), a thin edge and a soft lift, on the panel's color. */
+.gdoc-stage {
+  position: relative;
+  display: flex;
+  flex: 1 1 auto;
+  min-height: 0;
+  margin: 0 10px;
+  overflow: hidden;
+  border-radius: 14px;
+  background: var(--raised);
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ink) 11%, transparent),
+    0 1px 2px color-mix(in srgb, #000 6%, transparent),
+    0 10px 28px -14px color-mix(in srgb, #000 26%, transparent);
+}
+[data-theme="dark"] .gdoc-stage {
+  box-shadow:
+    0 0 0 1px color-mix(in srgb, var(--ink) 16%, transparent),
+    0 14px 34px -14px rgb(0 0 0 / 70%);
+}
+
+.gdoc-stage__doc {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-width: 0;
+  min-height: 0;
+}
+
+/* "Alterações": a column beside the document; where that would leave it too narrow, a drawer over its edge. */
+.gdoc-changes {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  width: 320px;
+  min-height: 0;
+  border-inline-start: 1px solid color-mix(in srgb, var(--ink) 11%, transparent);
+  background: var(--raised);
+}
+@container thread-dock (max-width: 819px) {
+  .gdoc-changes {
+    position: absolute;
+    inset-block: 0;
+    inset-inline-end: 0;
+    z-index: 1;
+    width: min(340px, 100% - 28px);
+    /* Solid: the theme's own surfaces let what is under them through, here a page of text. */
+    background: var(--vd-base, var(--db-palco-3, #fbfcfa));
+    box-shadow: -14px 0 34px -14px rgb(0 0 0 / 34%);
+    animation: gdoc-changes-in 0.18s ease-out;
+  }
+}
+@keyframes gdoc-changes-in {
+  from {
+    opacity: 0;
+    transform: translateX(16px);
+  }
+}
+.gdoc-changes__head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  justify-content: space-between;
+  padding: 10px 8px 6px 16px;
+}
+.gdoc-changes__title {
+  margin: 0;
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 20px;
+}
+.gdoc-changes__list {
+  flex: 1 1 auto;
+  min-height: 0;
+  padding: 0 8px 16px;
+  overflow-y: auto;
+  overscroll-behavior: contain;
+}
+.gdoc-changes__note {
+  margin: 6px 8px 12px;
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--faint);
+}
+.gdoc-request {
+  padding: 10px 0 6px;
+}
+.gdoc-request + .gdoc-request {
+  border-top: 1px solid color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.gdoc-request__asked {
+  display: -webkit-box;
+  margin: 0 8px;
+  overflow: hidden;
+  font-size: 13.5px;
+  font-weight: 600;
+  line-height: 19px;
+  overflow-wrap: anywhere;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+/* Who did it, by their face: the actions stand under it, their dots on its middle and their words under the name. */
+.gdoc-request__by {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 8px 8px 2px;
+}
+.gdoc-request__face {
+  display: flex;
+  flex: none;
+}
+.gdoc-request__who {
+  min-width: 0;
+  margin: 0;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--faint);
+  overflow-wrap: anywhere;
+}
+.gdoc-request__who > b {
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--ink);
+}
+.gdoc-request__actions {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.gdoc-action {
+  --act: var(--ok);
+  border-radius: 10px;
+}
+.gdoc-action[data-open] {
+  background: color-mix(in srgb, var(--ink) 4%, transparent);
+}
+.gdoc-action[data-state="waiting"] {
+  --act: var(--gdoc-pending);
+}
+.gdoc-action:is([data-state="withdrawn"], [data-state="not_applied"]) {
+  --act: color-mix(in srgb, var(--ink) 34%, transparent);
+}
+.gdoc-action[data-state="changed"] {
+  --act: #1a73e8;
+}
+.gdoc-action__line {
+  display: flex;
+  align-items: flex-start;
+  gap: 16px;
+  width: 100%;
+  padding: 7px 8px 7px 16px;
+  border: 0;
+  border-radius: 10px;
+  background: none;
+  color: var(--ink);
+  font: inherit;
+  text-align: start;
+  cursor: pointer;
+}
+.gdoc-action__line:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.gdoc-action__line:focus-visible {
+  outline: 2px solid #1a73e8;
+  outline-offset: -2px;
+}
+.gdoc-action__line > svg {
+  flex: none;
+  margin-top: 3px;
+  color: var(--faint);
+  transition: transform 0.15s ease;
+}
+.gdoc-action[data-open] .gdoc-action__line > svg {
+  transform: rotate(180deg);
+}
+.gdoc-action__dot {
+  flex: none;
+  width: 8px;
+  height: 8px;
+  margin-top: 6px;
+  border-radius: 50%;
+  background: var(--act);
+}
+.gdoc-action__words {
+  flex: 1 1 auto;
+  min-width: 0;
+}
+.gdoc-action__what {
+  display: block;
+  font-size: 13px;
+  line-height: 19px;
+  overflow-wrap: anywhere;
+}
+.gdoc-action:is([data-state="withdrawn"], [data-state="not_applied"]) .gdoc-action__what {
+  color: var(--faint);
+}
+.gdoc-action[data-state="withdrawn"] .gdoc-action__what {
+  text-decoration: line-through;
+}
+.gdoc-action__state {
+  display: block;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--ink2);
+}
+.gdoc-action__body {
+  padding: 0 10px 10px 40px;
+}
+.gdoc-action__body > .rq-change {
+  padding: 0;
+}
+.gdoc-action__body .rq-change__label {
+  display: none;
+}
+.gdoc-action__body .rq-diff__text {
+  font-size: 13px;
+  line-height: 19px;
+}
+.gdoc-action__why {
+  margin: 8px 0 0;
+  font-size: 12.5px;
+  line-height: 18px;
+  color: var(--ink2);
+}
+.gdoc-action__why > p {
+  margin: 0;
+}
+.gdoc-action__why > ul {
+  margin: 4px 0 0;
+  padding-inline-start: 16px;
+}
+.gdoc-action__acts {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+
+.gdoc-passage {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  padding: var(--space-4);
+  overflow-wrap: anywhere;
+}
+.gdoc-passage > * {
+  flex: none;
+  min-width: 0;
+}
+.gdoc-passage p {
+  margin: 0;
+  white-space: pre-wrap;
+}
+.gdoc-passage__match {
+  display: flex;
+  gap: var(--space-2);
+  align-items: flex-start;
+  cursor: pointer;
+  padding-block: var(--space-2);
+  white-space: pre-wrap;
+}
+.gdoc-passage__match > span {
+  min-width: 0;
+}
+.gdoc-note {
+  margin-block-start: var(--space-2);
+}
+.gdoc-note textarea,
+.gdoc-passage textarea {
+  width: 100%;
+}
+
+/* Google's own editor: everything in the frame. */
+.gdoc-editor {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+.gdoc-editor[hidden] {
+  display: none;
+}
+.gdoc-editor__frame {
+  display: block;
+  flex: 1 1 auto;
+  width: 100%;
+  min-height: 0;
+  border: 0;
+  /* Google's pages are light whatever the app's theme: no dark flash before they draw. */
+  background: #fff;
+  color-scheme: light;
+}
+/* Dragging the pane's edge over it: the frame would take the pointer. */
+html[data-sidebar-resizing] .gdoc-editor__frame {
+  pointer-events: none;
+}
+
+.gdoc-panel__live {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin: 0;
+  font-size: 12px;
+  color: var(--faint);
+}
+.gdoc-panel__dot {
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--ok);
+  box-shadow: 0 0 0 3px color-mix(in srgb, var(--ok) 20%, transparent);
+}
+
+.gdoc-panel__top {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+  gap: 8px;
+  padding: 10px 18px 0;
+}
+
+.gdoc-panel__body {
+  /* The panel's side padding, which its children's end margin reads (threads.css, `--pane-x`). */
+  --pane-x: 18px;
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+  padding: 14px var(--pane-x) 20px;
+  overflow-y: auto;
+  /* The reader's place is held by hand (`useHeldPlace`): the browser's own would move it twice. */
+  overflow-anchor: none;
+  min-height: 0;
+  flex: 1 1 auto;
+}
+
+.gdoc-panel__state {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 4px 12px;
+  margin: 0;
+  padding: 8px 12px;
+  border-radius: var(--radius-item, 8px);
+  font-size: 13px;
+  line-height: 19px;
+  color: var(--ink2);
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.gdoc-panel__state > p {
+  flex: 1 1 200px;
+  margin: 0;
+}
+.gdoc-panel__to {
+  flex: none;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-weight: 600;
+  text-decoration: underline;
+  text-underline-offset: 3px;
+  cursor: pointer;
+}
+.gdoc-panel__state[data-state="pending"] {
+  background: color-mix(in srgb, var(--gdoc-pending) 18%, transparent);
+  color: var(--ink);
+}
+.gdoc-panel__state[data-state="applied"],
+.gdoc-panel__state[data-state="changed_since"] {
+  background: color-mix(in srgb, var(--ok) 12%, transparent);
+  color: var(--ink);
+}
+.gdoc-panel__state:is([data-state="stale"], [data-state="not_written"]) {
+  background: color-mix(in srgb, var(--danger) 10%, transparent);
+  color: var(--ink);
+}
+
+.gdoc-panel__note {
+  margin: 0;
+  font-size: 13px;
+  color: var(--faint);
+}
+
+/* The page: the frame round it is its sheet of paper; readable at any width, light or dark. */
+.gdoc-page {
+  width: 100%;
+  max-width: 760px;
+  margin-inline: auto;
+  padding: 8px 10px;
+  box-sizing: border-box;
+  color: var(--ink);
+  font-size: 14.5px;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+.gdoc-page p,
+.gdoc-page ul {
+  margin: 0 0 0.6em;
+}
+.gdoc-page ul {
+  padding-left: 1.3em;
+}
+.gdoc-page h1,
+.gdoc-page h2,
+.gdoc-page h3,
+.gdoc-page h4 {
+  margin: 0.9em 0 0.4em;
+  line-height: 1.3;
+  color: var(--ink);
+}
+.gdoc-page > :first-child {
+  margin-top: 0;
+}
+.gdoc-page h1 {
+  font-size: 1.7em;
+}
+.gdoc-page h2 {
+  font-size: 1.35em;
+}
+.gdoc-page h3 {
+  font-size: 1.15em;
+}
+.gdoc-page h4 {
+  font-size: 1em;
+}
+.gdoc-page__subtitle {
+  color: var(--ink2);
+  font-size: 1.15em;
+}
+
+.gdoc-mark {
+  border-radius: 3px;
+  padding: 1px 2px;
+  color: var(--ink);
+  scroll-margin: 80px;
+  transition: background-color 0.4s ease;
+}
+.gdoc-mark[data-mark="pending"] {
+  background: color-mix(in srgb, var(--gdoc-pending) 34%, transparent);
+  box-shadow: inset 0 -2px 0 var(--gdoc-pending);
+}
+.gdoc-mark[data-mark="changed"] {
+  background: color-mix(in srgb, var(--ok) 24%, transparent);
+  box-shadow: inset 0 -2px 0 color-mix(in srgb, var(--ok) 70%, transparent);
+}
+.gdoc-mark--picture {
+  display: block;
+  width: fit-content;
+  margin: 4px 0;
+  max-width: 100%;
+  padding: 2px 6px;
+  border-radius: 8px;
+}
+.gdoc-mark--picture .rq-picture__img {
+  box-shadow: none;
+}
+.gdoc-mark[data-mark="removed"] {
+  background: color-mix(in srgb, var(--danger) 14%, transparent);
+  color: var(--ink2);
+  text-decoration: line-through;
+}
+
+/* Under the frame, quiet: the way out to Google, the edit's news, and its undo. */
+.gdoc-foot {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+  min-height: 44px;
+  padding: 6px 12px 6px 16px;
+}
+.gdoc-foot > .ac-btn {
+  margin-inline-start: auto;
+}
+.gdoc-panel__google {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  font-size: 12.5px;
+  color: var(--faint);
+  text-decoration: none;
+}
+.gdoc-panel__google:hover {
+  color: var(--ink);
+  text-decoration: underline;
+  text-underline-offset: 3px;
+}
+/* Who changes it without asking, and the way back. */
+.gdoc-rule {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  margin: 0;
+  font-size: 12.5px;
+  color: var(--faint);
+}
+.gdoc-rule__wait {
+  color: var(--faint);
+  opacity: 0.78;
+}
+.gdoc-rule > .ac-icon,
+.gdoc-rule > svg {
+  flex: none;
+}
+.gdoc-rule > .gdoc-panel__to {
+  color: var(--ink2);
+}
+/* A seal: a dot of the state's color and a few words. Good news goes by itself. */
+.gdoc-panel__state.gdoc-seal {
+  --seal: var(--ok);
+  flex-wrap: nowrap;
+  justify-content: flex-start;
+  min-width: 0;
+  margin-inline: auto;
+  padding: 4px 11px;
+  border-radius: 999px;
+  font-size: 12px;
+  line-height: 17px;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--seal) 13%, transparent);
+}
+.gdoc-seal + .ac-btn {
+  margin-inline-start: 0;
+}
+.gdoc-seal::before {
+  content: "";
+  flex: none;
+  width: 6px;
+  height: 6px;
+  margin-inline-end: -4px;
+  border-radius: 50%;
+  background: var(--seal);
+}
+.gdoc-seal > p {
+  flex: 0 1 auto;
+}
+.gdoc-seal[data-state="pending"] {
+  --seal: var(--gdoc-pending);
+}
+.gdoc-seal:is([data-state="stale"], [data-state="not_written"]) {
+  --seal: var(--danger);
+  border-radius: 12px;
+}
+.gdoc-seal[data-state="undone"] {
+  --seal: var(--ink2);
+}
+.gdoc-seal[data-passing] {
+  /* `SEAL_MS`, then out of the page. */
+  animation: gdoc-seal-out 8s linear forwards;
+}
+@keyframes gdoc-seal-out {
+  0% {
+    opacity: 0;
+  }
+  3%,
+  94% {
+    opacity: 1;
+  }
+  100% {
+    opacity: 0;
+  }
+}
+
+.gdoc-undo {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+.gdoc-undo__title {
+  margin: 0;
+  font-size: 16px;
+}
+.gdoc-undo__lead {
+  margin: 0;
+  color: var(--ink2);
+  font-size: 13.5px;
+}
+.gdoc-undo__acts {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .gdoc-changes {
+    animation: none;
+  }
+  .gdoc-seal[data-passing] {
+    animation: none;
+  }
+  .gdoc-mark {
+    transition: none;
+  }
+}
+
+/* One file of several beside the conversation: only the one in sight shows, the others stay loaded. */
+.gdoc-file {
+  display: flex;
+  flex: 1 1 auto;
+  flex-direction: column;
+  min-height: 0;
+}
+.gdoc-file[hidden] {
+  display: none;
+}
+.gdoc-back {
+  padding: var(--space-2, 8px) var(--space-3, 12px);
+}
+.gdoc-back--bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 6px;
+  padding: 6px 10px 4px;
+}
+
+/* Single top bar when several files are open: tabs on the left, the active file's controls on the right. */
+.gdoc-bar {
+  display: flex;
+  flex: none;
+  align-items: center;
+  gap: 6px;
+  min-height: 44px;
+  padding: 6px 10px;
+}
+.gdoc-bar__tools {
+  display: inline-flex;
+  flex: none;
+  align-items: center;
+  gap: 4px;
+}
+.gdoc-chrome {
+  display: flex;
+  flex: none;
+  flex-direction: column;
+}
+
+/* The open files, one tab each: a dot where a request waits. */
+.gdoc-tabs {
+  display: flex;
+  flex: 1 1 auto;
+  gap: 4px;
+  min-width: 0;
+  overflow-x: auto;
+  scrollbar-width: none;
+}
+.gdoc-chrome > .gdoc-tabs {
+  padding: 2px 10px 8px;
+}
+.gdoc-tabs::-webkit-scrollbar {
+  display: none;
+}
+.gdoc-tab {
+  display: flex;
+  flex: 0 1 200px;
+  align-items: center;
+  min-width: 96px;
+  border-radius: 9px;
+  color: var(--ink2);
+}
+.gdoc-tab:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.gdoc-tab[data-active] {
+  background: var(--raised);
+  color: var(--ink);
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--ink) 11%, transparent);
+}
+.gdoc-tab__icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  color: #1a73e8;
+  background: color-mix(in srgb, #1a73e8 12%, transparent);
+}
+.gdoc-tab__icon[data-kind="spreadsheets"] {
+  color: #188038;
+  background: color-mix(in srgb, #188038 14%, transparent);
+}
+.gdoc-tab__icon[data-kind="presentation"] {
+  color: #b06000;
+  background: color-mix(in srgb, #f9ab00 18%, transparent);
+}
+[data-theme="dark"] .gdoc-tab__icon {
+  color: #8ab4f8;
+}
+[data-theme="dark"] .gdoc-tab__icon[data-kind="spreadsheets"] {
+  color: #81c995;
+}
+[data-theme="dark"] .gdoc-tab__icon[data-kind="presentation"] {
+  color: #fdd663;
+}
+.gdoc-tab__pick {
+  display: flex;
+  flex: 1 1 auto;
+  align-items: center;
+  gap: 6px;
+  min-width: 0;
+  min-height: 32px;
+  padding: 0 4px 0 6px;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+  font-size: 12.5px;
+  text-align: start;
+  cursor: pointer;
+}
+.gdoc-tab__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+.gdoc-tab__dot {
+  flex: none;
+  width: 7px;
+  height: 7px;
+  border-radius: 50%;
+  background: var(--gdoc-pending);
+}
+.gdoc-tab__close {
+  display: grid;
+  flex: none;
+  place-items: center;
+  width: 24px;
+  height: 24px;
+  margin-inline-end: 4px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--faint);
+  cursor: pointer;
+}
+.gdoc-tab__close:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+.gdoc-tab__pick:focus-visible,
+.gdoc-tab__close:focus-visible {
+  outline: 2px solid var(--accent, currentColor);
+  outline-offset: -2px;
+  border-radius: 7px;
+}
+
+/* A request waiting on the file in sight, answered here as on its card. */
+.gdoc-ask {
+  display: flex;
+  flex: none;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px 8px;
+  margin: 0 10px 10px;
+  padding: 8px 10px 8px 14px;
+  border-radius: 12px;
+  background: color-mix(in srgb, var(--gdoc-pending) 14%, var(--raised));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gdoc-pending) 45%, transparent);
+}
+.gdoc-ask__words {
+  flex: 1 1 180px;
+  min-width: 0;
+  margin: 0;
+  font-size: 13px;
+  color: var(--ink);
+}
+
+.gdoc-page [data-location] {
+  outline: 2px solid currentColor;
+  outline-offset: 3px;
+  border-radius: 2px;
+}
+
+.rq-slide-picture {
+  position: relative;
+  width: min(100%, 400px);
+  overflow: hidden;
+}
+.rq-slide-picture img {
+  display: block;
+  width: 100%;
+}
+.rq-slide-picture svg {
+  position: absolute;
+  inset: 0;
+  width: 100%;
+  height: 100%;
+  pointer-events: none;
+}
+.rq-slide-picture polygon {
+  fill: none;
+  stroke: #0c9f48;
+  stroke-width: 3px;
+  filter: drop-shadow(0 0 1px #fff);
+}
+.rq-slide-picture polygon[data-removed] {
+  stroke: #e03232;
+}

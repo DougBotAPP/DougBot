@@ -54,7 +54,8 @@ Google Drive first, then Composio's own popularity order (composio.dev/toolkits,
 - **Left out:** X. Composio dropped its own X app, so X would take an X developer app of ours.
 - **Unchanged:** GitHub, the Gmail and Outlook mailboxes, IMAP mailboxes, and the presets that connect today. Composio has toolkits for many of them, and they stay on the vendor's MCP server.
 - **Google, one toolkit per app,** not Composio's Google Super: a smaller consent per service, and an admin can give an agent Calendar without Drive.
-- **Next, not now:** Zoom, Box, Trello, Excel, SharePoint, Google Slides and Tasks, and Outlook Calendar, each only if Composio's own app signs in to it. Pipedrive, Shopify and LinkedIn Ads need apps of our own, so they stay out.
+- **Next, not now:** Zoom, Box, Trello, Excel, SharePoint, Google Tasks, and Outlook Calendar, each only if Composio's own app signs in to it. Pipedrive, Shopify and LinkedIn Ads need apps of our own, so they stay out.
+- **Google Slides, added 2026-12-21** (`google-slides`, toolkit `googleslides`): Composio's own app signs in to it. Six actions: all it has but the deprecated thumbnail and `PRESENTATIONS_BATCH_UPDATE`, which runs only behind `slides_edit` (doug-0220), since one call can delete slides or rewrite the deck.
 - **Social networks, added 2026-11-10** in a `social` category: Instagram, Facebook (Pages), LinkedIn, YouTube, Pinterest, Reddit and WhatsApp (Business), each on Composio's own app (its docs said "Composio-managed OAuth available" for each that day; WhatsApp also takes a key, never offered). Each lists only what that app can do: Instagram leaves out comments (the app lacks Meta's comment-management permission), LinkedIn posts as the signed-in member only (company pages need `r_organization_admin`, which LinkedIn refuses beside `w_member_social`), YouTube keeps to actions of 1 or 50 quota units on Composio's shared Google project, Reddit leaves out the inbox, wiki, moderation and votes (the app asks for none of them, and Reddit allows only votes a person casts), and WhatsApp sends but reads no incoming message (the Cloud API delivers those by webhook only). Uploads that take a file Composio holds stay out everywhere: the actions that fetch a public URL do it. Discord stays out: its actions are the app's own (commands, entitlements), and a person's sign-in can't post to channels.
 
 ### 3. A Composio way on a preset
@@ -184,22 +185,3 @@ A connection was marked to reconnect by Composio's webhook or by the first call 
 none set up, the app read as connected until somebody's work failed on it. The workers now read, hourly, each account an
 active connection uses (`findEndedComposioAccounts`) and mark the ones Composio calls expired. Not found or turned off is
 left to the first failing call: a server whose own key changed would read every account so.
-
-## Addendum 2026-12-21: Google Ads, for reading only
-
-Google Ads joins as `google-ads` (`marketing`, toolkit `googleads`), on Composio's own Google app. Google turned its
-developer tokens off on 2026-09-09: access now belongs to the Google Cloud project that owns the OAuth client, here
-Composio's, so nobody pastes or registers anything. Composio's page asks for the customer ID, a manager account's to
-reach the accounts under it.
-
-- **Reading only, for now.** Twelve of the toolkit's 78 actions: accounts, reports, GAQL (which only selects), fields,
-  campaigns, keyword ideas and forecasts, experiments. Nothing changes a campaign, a bid, a budget or an audience;
-  a test holds the list to that. Pausing, creating and budgets come later, each asking a person.
-- **No account identity.** Google lists every customer the sign-in reaches, whatever ID was typed, so two clients'
-  accounts connected by one person would read as the same account. Like Google Calendar, the entry names none.
-- **Google's policy is a limit.** Its [API policies](https://support.google.com/adspolicy/answer/6169371) forbid a
-  hosted interface or MCP server that only re-exposes Google Ads to several businesses, and allow internal use and
-  open-source software people run with their own credentials. Before Google Ads is offered as a product of the Cloud,
-  it needs a connector of our own (ADR 0170's shape) on each installation's Google Cloud project, or Google's word.
-- **Not known yet:** which access level Composio's project has. One at the test level refuses real accounts with
-  `CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION`. If it does, the entry goes.

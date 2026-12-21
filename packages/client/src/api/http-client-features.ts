@@ -137,6 +137,7 @@ import type {
   AppConsent,
   Approval,
   ApprovalCovers,
+  ApprovalPreview,
   ApprovalRule,
   ApprovalsLevel,
   AppsList,
@@ -229,6 +230,9 @@ import type {
   GitHubAppSetup,
   GitHubOrgAccess,
   GitHubRepositories,
+  GoogleDocPassages,
+  GoogleDocRequests,
+  GoogleDocView,
   GovernanceOverview,
   HostComputer,
   HouseAi,
@@ -1957,6 +1961,41 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           json: { ...(reason ? { reason } : {}), ...(via ? { via } : {}) },
         }),
       cancel: (orgId, id) => request<Approval>(`${org(orgId)}/approvals/${enc(id)}/cancel`, { json: {} }),
+      googleDoc: (orgId, id) => request<GoogleDocView>(`${org(orgId)}/approvals/${enc(id)}/google-doc`),
+      googleDocPictureUrl: (orgId, id, artifactId) =>
+        `${base}${org(orgId)}/approvals/${enc(id)}/google-doc/pictures/${enc(artifactId)}`,
+      googleDocsAvailable: (orgId) => request<{ available: boolean }>(`${org(orgId)}/google-docs`),
+      googleDocByLink: (orgId, documentId, tabId, channelId) =>
+        request<GoogleDocView>(
+          `${org(orgId)}/google-docs/${enc(documentId)}?channel=${enc(channelId)}${tabId ? `&tab=${enc(tabId)}` : ""}`,
+        ),
+      googleDocUndoPreview: (orgId, id) =>
+        request<ApprovalPreview>(`${org(orgId)}/approvals/${enc(id)}/google-doc/undo`),
+      undoGoogleDoc: (orgId, id) =>
+        request<GoogleDocView>(`${org(orgId)}/approvals/${enc(id)}/google-doc/undo`, { json: {} }),
+      googleFileEditRule: (orgId, fileId, channel, kind, enabled, connectionId) =>
+        request<{ enabled: boolean; canChange: boolean; accounts?: { id: string; label: string }[] }>(
+          `${org(orgId)}/google-docs/${enc(fileId)}/edit-rule?channel=${enc(channel)}&kind=${kind}${connectionId ? `&connectionId=${enc(connectionId)}` : ""}`,
+          enabled === undefined ? undefined : { method: "PUT", json: { enabled } },
+        ),
+      googleDocRequests: (orgId, documentId, channelId, kind = "document") =>
+        request<GoogleDocRequests>(
+          `${org(orgId)}/google-docs/${enc(documentId)}/requests?channel=${enc(channelId)}&kind=${kind}`,
+        ),
+      googleDocPassages: (orgId, documentId, channel) =>
+        request<GoogleDocPassages>(`${org(orgId)}/google-docs/${enc(documentId)}/passages?channel=${enc(channel)}`),
+      askGoogleDocPassage: (orgId, documentId, channel, input) =>
+        request<{ messageId: string }>(`${org(orgId)}/google-docs/${enc(documentId)}/passages`, {
+          json: { channel, ...input },
+        }),
+      redoGoogleDocAction: (orgId, documentId, channel, input) =>
+        request<{ messageId: string }>(`${org(orgId)}/google-docs/${enc(documentId)}/requests/redo`, {
+          json: { channel, ...input },
+        }),
+      withdrawGoogleDocActions: (orgId, documentId, channel, withdrawn) =>
+        request<GoogleDocRequests>(`${org(orgId)}/google-docs/${enc(documentId)}/requests/withdraw`, {
+          json: { channel, ...withdrawn },
+        }),
       decideMany: (orgId, input) =>
         request<{ approvals: Approval[]; skipped: string[] }>(`${org(orgId)}/approvals/decide`, { json: input }),
       rules: async (orgId, agentId) =>

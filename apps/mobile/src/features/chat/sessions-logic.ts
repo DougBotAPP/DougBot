@@ -1,4 +1,4 @@
-import { type ConversationSession, type DmTab, heldRunsOf, inCurrentSession } from "@dougbot/client";
+import { type ConversationSession, heldRunsOf, inCurrentSession } from "@dougbot/client";
 import { FIRST_SESSION_KEY, latestOfTab } from "@dougbot/client/lib/session-tabs";
 
 /**
@@ -211,46 +211,4 @@ export function headerSession(sessions: readonly ChatSession[]): { title: string
   const current = sessions.find((s) => s.current);
   if (!current) return null;
   return { title: sessionTitle(current), fresh: freshSession(sessions) };
-}
-
-/** A tab's name: the one a person gave it, else the first thing said in it; null with nothing yet. */
-const tabTitle = (tab: Pick<DmTab, "name" | "title">) => tab.name || tab.title;
-
-/** The header's line in a tab opened on a computer: its name, or a new one's; nothing until its name is known. */
-export function tabHeader(tabs: readonly DmTab[], channelId: string): { title: string | null; fresh: boolean } | null {
-  const tab = tabs.find((one) => one.id === channelId);
-  return tab ? { title: tabTitle(tab), fresh: !tab.used } : null;
-}
-
-/** A row of "Sessões anteriores": an earlier session of the DM, or another conversation (`open`: a channel to go to). */
-export interface EarlierRow extends ChatSession {
-  open?: string;
-}
-
-/**
- * "Sessões anteriores" with an agent's tabs among them, newest first: the DM's earlier sessions and the tabs with
- * something said in them, never the conversation on show. From a tab, the DM's current session is one to go back to.
- */
-export function earlierRows(input: {
-  sessions: readonly ChatSession[];
-  tabs: readonly DmTab[];
-  baseId: string;
-  channelId: string;
-}): EarlierRow[] {
-  const { sessions, tabs, baseId, channelId } = input;
-  const others = tabs
-    // The DM itself is its sessions, once it has any.
-    .filter((tab) => tab.used && tab.id !== channelId && !(tab.id === baseId && sessions.length > 0))
-    .map((tab) => ({
-      id: tab.id,
-      title: tabTitle(tab),
-      startedAt: tab.startedAt,
-      lastAt: tab.lastAt ?? null,
-      current: false,
-      open: tab.id,
-    }));
-  const own = channelId === baseId ? earlierSessions(sessions) : sessions;
-  return [...own.map((s) => (s.current ? { ...s, open: baseId } : s)), ...others].sort(
-    (a, b) => Date.parse(b.startedAt) - Date.parse(a.startedAt),
-  );
 }

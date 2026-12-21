@@ -24,7 +24,16 @@ const openEnding =
 /** A complete request can start as soon as context is ready. A follow-up already in the
  * inbox or a typing/recording frame heard during preparation still gets the full window. */
 export function typingGraceMs({ body, meta }: Pick<Message, "body" | "meta">): number {
-  if (meta?.artifacts || meta?.voice || meta?.media || meta?.via || meta?.liveRef || meta?.page || meta?.screen)
+  if (
+    meta?.artifacts ||
+    meta?.voice ||
+    meta?.media ||
+    meta?.via ||
+    meta?.liveRef ||
+    meta?.page ||
+    meta?.googleFile ||
+    meta?.screen
+  )
     return TYPING_GRACE_MS;
   const text = body.trim().replace(/^@\S+\s+/, "");
   const question = text.search(/[?？](?:\s|$)/);

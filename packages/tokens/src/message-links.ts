@@ -48,19 +48,6 @@ export function parseMessageLink(href: string, origins: readonly string[] = []):
   return null;
 }
 
-/**
- * `href` at this server's address when it is a page of one of the person's workspaces here (`/org/<id>/…`, an id no
- * other server has), whatever address it was written with: a server answers at several (its public one, the machine's
- * own, a private network's) and an agent writes the one it knows, so a page of this app would open in the browser,
- * outside it. Anything else comes back as it was.
- */
-export function atThisServer(href: string, server: string, orgIds: readonly string[]): string {
-  const match = /^https?:\/\/[^/?#\\@]+(\/org\/([^/?#]+)(?:[/?#].*)?)$/i.exec(href.trim());
-  const orgId = match?.[2]?.toLowerCase();
-  if (!match || !orgId || !orgIds.some((id) => id.toLowerCase() === orgId)) return href;
-  return `${server.replace(/\/+$/, "")}${match[1]}`;
-}
-
 /** A file's address in the app (ADR 0157): the Drive with the file open, at a version when given. */
 export function filePath(orgId: string, artifactId: string, version?: number | null): string {
   return `/org/${orgId}/drive?artifact=${artifactId}${version ? `&v=${version}` : ""}`;

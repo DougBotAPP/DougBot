@@ -113,7 +113,7 @@ export const APP_META: Readonly<Record<string, AppInfo>> = {
   googledrive: { label: "Google Drive" },
   googlesheets: { label: "Google Sheets" },
   googledocs: { label: "Google Docs" },
-  googleads: { label: "Google Ads" },
+  googleslides: { label: "Google Slides" },
   notion: { label: "Notion" },
   hubspot: { label: "HubSpot" },
   jira: { label: "Jira" },
@@ -357,9 +357,11 @@ export function appMeta(
             ? "googlesheets"
             : prefixRaw === "google" && rest.toLowerCase().startsWith("docs_")
               ? "googledocs"
-              : prefixRaw === "meta" && rest.toLowerCase().startsWith("ads_")
-                ? "meta_ads"
-                : prefixRaw);
+              : prefixRaw === "google" && rest.toLowerCase().startsWith("slides_")
+                ? "googleslides"
+                : prefixRaw === "meta" && rest.toLowerCase().startsWith("ads_")
+                  ? "meta_ads"
+                  : prefixRaw);
     const known = APP_META[matchedKey] ?? APP_META[prefixRaw];
     if (known || connectorLabel || normalizedService) {
       const action =

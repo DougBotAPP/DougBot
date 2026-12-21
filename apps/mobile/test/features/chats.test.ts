@@ -20,7 +20,6 @@ import {
   missionsWaiting,
   missionWaitingItems,
   openQuestions,
-  opensAt,
   parseCollapsed,
   rowBadge,
   rowName,
@@ -115,29 +114,6 @@ describe("the list", () => {
       thread({ id: "t1", title: "Erro no login", lastActivityAt: at(30) }),
       thread({ id: "t2", lastActivityAt: at(1) }),
     ],
-  });
-
-  test("an agent's row speaks of the tab in front of its DM and opens it, one row for all of them", () => {
-    const tab = (channelId: string, minutes: number, unread = 0) => {
-      const { with: _, ...rest } = dm(channelId, "Dev", unread, minutes);
-      return rest;
-    };
-    const one = (tabs: ReturnType<typeof tab>[], workingChannels?: Set<string>) => {
-      const [row, ...more] = buildConversations({
-        channels: [],
-        dms: [{ ...dm("d1", "Dev", 0, 60), tabs }],
-        threads: [],
-        ...(workingChannels ? { workingChannels } : {}),
-      });
-      expect(more).toEqual([]);
-      return row as Extract<ConversationRow, { kind: "dm" }>;
-    };
-    const opened = one([tab("t1", 5, 2), tab("t2", 1)], new Set(["t1"]));
-    // Pins and categories still go by the DM itself.
-    expect([opened.key, opened.channelId, opensAt(opened)]).toEqual(["d:d1", "d1", "t1"]);
-    expect([opened.unread, opened.at, opened.working]).toEqual([2, at(5), true]);
-    const older = one([tab("t1", 90)]);
-    expect([opensAt(older), older.at]).toEqual(["d1", at(60)]);
   });
 
   test("newest activity first, channels without activity last by name, not-joined channels left out", () => {

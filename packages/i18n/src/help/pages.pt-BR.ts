@@ -391,40 +391,6 @@ export const helpPtBR: Record<HelpSlug, HelpDocument> = {
       },
     ],
   },
-  conversations: {
-    title: "Conversas com um agente",
-    summary: "Começar uma conversa nova, voltar a uma anterior e o que um agente lembra entre elas.",
-    sections: [
-      {
-        id: "go-back",
-        heading: "Voltar a uma conversa anterior",
-        blocks: [
-          "O histórico não some quando uma conversa nova começa. Abra a conversa com o agente e procure a anterior:",
-          {
-            list: [
-              "**No site e no app do computador**: as conversas são as abas no topo, ao lado do nome do agente. A seta para baixo, depois do **+**, lista as que não estão nas abas, em **Outras sessões**. Clique numa para continuar de onde parou.",
-              "**No celular**: toque em **···** no topo da conversa e depois em **Sessões anteriores**.",
-            ],
-          },
-          "O agente também pode mandar o link da conversa. Ele abre ali mesmo, no app em que você está.",
-        ],
-      },
-      {
-        id: "new",
-        heading: "Começar uma conversa nova",
-        blocks: [
-          "O **+** ao lado das abas abre uma conversa em branco com o mesmo agente. A anterior continua salva e pode seguir trabalhando. O agente começa a nova sem o que foi dito na outra, mas mantém o que aprendeu, veja [Memória](/help/memory).",
-        ],
-      },
-      {
-        id: "everywhere",
-        heading: "No computador e no celular",
-        blocks: [
-          "As conversas são as mesmas no site, no app do computador e no celular. Só a extensão do navegador tem uma conversa própria com cada agente.",
-        ],
-      },
-    ],
-  },
   memory: {
     title: "Memória",
     summary: "O que cada agente aprende com as conversas e as correções do time.",

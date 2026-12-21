@@ -120,19 +120,10 @@ describe("a message link in a message is a pill", () => {
   });
 
   test("another server's link stays a plain link", async () => {
-    const link = `https://elsewhere.example${messagePath(HIDDEN, { id: TARGET, channelId: ENG_ID })}`;
+    const link = `https://elsewhere.example${messagePath(ORG_ID, { id: TARGET, channelId: ENG_ID })}`;
     await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(withLinks(link)) });
     await settle(6);
     expect(screen().getByRole("link", { name: link }).getAttribute("target")).toBe("_blank");
-  });
-
-  test("this workspace's at another address of the server is its pill, opening here", async () => {
-    const link = `https://elsewhere.example${messagePath(ORG_ID, { id: TARGET, channelId: ENG_ID })}`;
-    await renderApp(`/org/${ORG_ID}/c/${GENERAL_ID}`, { api: createFakeApi(withLinks(`olha ${link} aqui`)) });
-    await settle(6);
-    const pill = screen().getByRole("link", { name: "Mensagem de João em #eng" });
-    expect(pill.getAttribute("href")).toBe(`/org/${ORG_ID}/c/${ENG_ID}?m=${TARGET}`);
-    expect(pill.getAttribute("target")).toBeNull();
   });
 
   test("a missing file in a sentence keeps its label in line without exposing a link", async () => {

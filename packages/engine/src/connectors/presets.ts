@@ -204,25 +204,19 @@ export const MCP_PRESETS: readonly McpPreset[] = [
       toolkit: "googledocs",
       version: "20261008_00",
       auth: "managed",
+      // An existing document changes only through docs_edit (composio-docs.ts), shown on a card and listed in
+      // "Alterações" to undo: no action here writes into one (inserting, replacing, deleting, a picture, a table or
+      // a tab). These read, make a new document, or copy and export one.
       actions: [
         "GOOGLEDOCS_SEARCH_DOCUMENTS",
         "GOOGLEDOCS_GET_DOCUMENT_PLAINTEXT",
         "GOOGLEDOCS_GET_DOCUMENT_BY_ID",
         "GOOGLEDOCS_CREATE_DOCUMENT",
         "GOOGLEDOCS_CREATE_DOCUMENT_MARKDOWN",
-        "GOOGLEDOCS_INSERT_TEXT_ACTION",
-        "GOOGLEDOCS_REPLACE_ALL_TEXT",
-        "GOOGLEDOCS_UPDATE_DOCUMENT_SECTION_MARKDOWN",
-        "GOOGLEDOCS_UPDATE_DOCUMENT_MARKDOWN",
         "GOOGLEDOCS_COPY_DOCUMENT",
         "GOOGLEDOCS_EXPORT_DOCUMENT_AS_PDF",
-        "GOOGLEDOCS_INSERT_INLINE_IMAGE",
-        "GOOGLEDOCS_CREATE_AND_POPULATE_TABLE",
-        "GOOGLEDOCS_CREATE_TAB",
-        "GOOGLEDOCS_DELETE_CONTENT_RANGE",
         "GOOGLEDOCS_UPLOAD_DRIVE_FILE",
       ],
-      ask: ["GOOGLEDOCS_UPDATE_DOCUMENT_MARKDOWN"],
     },
   },
   {
@@ -264,6 +258,29 @@ export const MCP_PRESETS: readonly McpPreset[] = [
         "GOOGLESHEETS_SET_DATA_VALIDATION_RULE",
       ],
       ask: ["GOOGLESHEETS_CLEAR_VALUES"],
+    },
+  },
+  {
+    id: "google-slides",
+    category: "docs",
+    label: "Google Slides",
+    description: "Google Slides presentations: read, create and change slides.",
+    icon: "google-slides",
+    serverUrl: composioToolkitUrl("googleslides"),
+    composio: {
+      toolkit: "googleslides",
+      version: "20261125_00",
+      auth: "managed",
+      // Not PRESENTATIONS_BATCH_UPDATE: `slides_edit` (`composio-slides.ts`) runs it with a card that shows what changes,
+      // and keeps what puts it back. Nor PRESENTATIONS_PAGES_GET_THUMBNAIL, deprecated for GET_PAGE_THUMBNAIL2.
+      actions: [
+        "GOOGLESLIDES_PRESENTATIONS_GET",
+        "GOOGLESLIDES_PRESENTATIONS_PAGES_GET",
+        "GOOGLESLIDES_GET_PAGE_THUMBNAIL2",
+        "GOOGLESLIDES_CREATE_PRESENTATION",
+        "GOOGLESLIDES_CREATE_SLIDES_MARKDOWN",
+        "GOOGLESLIDES_PRESENTATIONS_COPY_FROM_TEMPLATE",
+      ],
     },
   },
   {
@@ -1059,36 +1076,6 @@ export const MCP_PRESETS: readonly McpPreset[] = [
     icon: "meta",
     serverUrl: "https://mcp.facebook.com/ads",
     soon: true,
-  },
-  {
-    // Reading only: Google's toolkit also changes campaigns, bids and budgets, and none of those is listed. GAQL only
-    // selects, so a query can't change anything either. No `account`: Google answers with every customer the sign-in
-    // reaches, whichever one the person typed on Composio's page, so two clients' accounts would read as one.
-    id: "google-ads",
-    category: "marketing",
-    label: "Google Ads",
-    description: "Google Ads campaigns, keywords, costs and results, for reading only.",
-    icon: "google-ads",
-    serverUrl: composioToolkitUrl("googleads"),
-    composio: {
-      toolkit: "googleads",
-      version: "20261211_00",
-      auth: "managed",
-      actions: [
-        "GOOGLEADS_LIST_ACCESSIBLE_CUSTOMERS",
-        "GOOGLEADS_LIST_SUB_ACCOUNTS",
-        "GOOGLEADS_GET_RMF_REPORT",
-        "GOOGLEADS_SEARCH_GAQL",
-        "GOOGLEADS_SEARCH_GOOGLE_ADS_FIELDS",
-        "GOOGLEADS_GET_CAMPAIGN_BY_ID",
-        "GOOGLEADS_GET_CAMPAIGN_BY_NAME",
-        "GOOGLEADS_GENERATE_KEYWORD_IDEAS",
-        "GOOGLEADS_GENERATE_KEYWORD_HISTORICAL_METRICS",
-        "GOOGLEADS_GENERATE_KEYWORD_FORECAST_METRICS",
-        "GOOGLEADS_LIST_EXPERIMENTS",
-        "GOOGLEADS_GET_EXPERIMENT",
-      ],
-    },
   },
   {
     id: "klaviyo",

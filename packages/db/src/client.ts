@@ -3456,18 +3456,55 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "missions" ADD COLUMN IF NOT EXISTS "team" jsonb NOT NULL DEFAULT '[]'::jsonb`,
   `ALTER TABLE "missions" ADD COLUMN IF NOT EXISTS "ai" jsonb`,
   `CREATE INDEX IF NOT EXISTS "missions_org_branch_idx" ON "missions" ("org_id", "branch") WHERE "branch" IS NOT NULL`,
-  // The desktop app kept conversations of its own with each agent for a day, which the web and the phone never listed
-  // (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-21 (2)): they join the ones every app shares. The
-  // only one with its agent becomes the conversation; beside another it becomes one of its tabs, nothing lost.
-  `UPDATE "channels" d SET
-     "dm_key" = CASE
-       WHEN NOT EXISTS (SELECT 1 FROM "channels" o
-         WHERE o."org_id" = d."org_id" AND o."dm_key" = replace(d."dm_key", '|x:desktop', ''))
-       THEN replace(d."dm_key", '|x:desktop', '')
-       ELSE split_part(d."dm_key", '|x:desktop', 1) || '|x:tab:' || d."id"
-     END,
-     "name" = 'dm-' || left(replace(d."id"::text, '-', ''), 20)
-   WHERE d."kind" = 'dm' AND d."dm_key" LIKE '%|x:desktop%'`,
+  // What a call will change, shown on its card before anyone decides, and the Google Docs edits an agent made, kept to
+  // undo them (docs/adr/doug-0219-google-docs-edits.md).
+  `ALTER TABLE "approvals" ADD COLUMN IF NOT EXISTS "preview" jsonb`,
+  `ALTER TABLE "approvals" ADD COLUMN IF NOT EXISTS "rule_id" uuid`,
+  `CREATE TABLE IF NOT EXISTS "google_doc_edits" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "connection_id" uuid NOT NULL,
+    "agent_id" uuid,
+    "run_id" uuid,
+    "document_id" text NOT NULL,
+    "tab_id" text,
+    "title" text NOT NULL,
+    "account" text,
+    "revision_before" text NOT NULL,
+    "revision_after" text NOT NULL,
+    "changes" jsonb NOT NULL,
+    "inverse" jsonb NOT NULL,
+    "undone_at" timestamp with time zone,
+    "undo_revision" text,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `ALTER TABLE "google_doc_edits" ADD COLUMN IF NOT EXISTS "settled" jsonb DEFAULT '[]'::jsonb NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "google_doc_edits_org_id_document_id_created_at_index" ON "google_doc_edits" ("org_id", "document_id", "created_at")`,
+  `CREATE TABLE IF NOT EXISTS "google_file_edit_rules" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "kind" text NOT NULL,
+    "file_id" text NOT NULL,
+    "created_by_user_id" text NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    UNIQUE ("org_id", "kind", "file_id")
+  )`,
+  // The Google Slides edits an agent made, kept the same way (docs/adr/doug-0220-google-slides-edits.md).
+  `CREATE TABLE IF NOT EXISTS "google_slide_edits" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "connection_id" uuid NOT NULL,
+    "agent_id" uuid,
+    "run_id" uuid,
+    "presentation_id" text NOT NULL,
+    "title" text NOT NULL,
+    "account" text,
+    "changes" jsonb NOT NULL,
+    "settled" jsonb DEFAULT '[]'::jsonb NOT NULL,
+    "redo_of" jsonb,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS "google_slide_edits_org_id_presentation_id_created_at_index" ON "google_slide_edits" ("org_id", "presentation_id", "created_at")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

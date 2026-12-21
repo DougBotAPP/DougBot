@@ -1,6 +1,5 @@
 import type { ThreadInfo } from "@dougbot/client";
 import { useChannels, useDms, useTaskFromMessage, useThreadMutation, useThreadRange } from "@dougbot/client";
-import { dmOfChannel } from "@dougbot/client/lib/dm-tabs";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatTime, joinNames, relativeTime } from "@dougbot/client/lib/format";
 import { textOrMedia } from "@dougbot/client/lib/media";
@@ -39,7 +38,7 @@ export function useThreadDm(thread: ThreadInfo | undefined): { name: string; age
   const dms = useDms(org.id);
   const dir = useDirectory(org.id);
   if (thread?.channelKind !== "dm") return null;
-  const dm = dmOfChannel(dms.data, thread.channelId);
+  const dm = dms.data?.find((d) => d.channelId === thread.channelId);
   if (dm) return { name: dm.with.name, agent: dm.with.type === "agent" };
   const others = thread.participants.filter((p) => p.id && !(p.type === "person" && p.id === me.user.id));
   const names = others.map((p) => dir.authorName({ type: p.type, id: p.id } as Parameters<typeof dir.authorName>[0]));

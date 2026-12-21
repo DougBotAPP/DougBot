@@ -391,40 +391,6 @@ export const helpEn: Record<HelpSlug, HelpDocument> = {
       },
     ],
   },
-  conversations: {
-    title: "Conversations with an agent",
-    summary: "Start a new conversation, go back to an earlier one, and what an agent remembers between them.",
-    sections: [
-      {
-        id: "go-back",
-        heading: "Go back to an earlier conversation",
-        blocks: [
-          "The history doesn't go away when a new conversation starts. Open the conversation with the agent and look for the earlier one:",
-          {
-            list: [
-              "**On the website and in the computer app**: the conversations are the tabs at the top, next to the agent's name. The down arrow after the **+** lists the ones that aren't in the tabs, under **Other sessions**. Click one to pick up where you left off.",
-              "**On the phone**: tap **···** at the top of the conversation, then **Earlier sessions**.",
-            ],
-          },
-          "The agent can also send you the conversation's link. It opens right there, in the app you're in.",
-        ],
-      },
-      {
-        id: "new",
-        heading: "Start a new conversation",
-        blocks: [
-          "The **+** next to the tabs opens a blank conversation with the same agent. The earlier one stays saved and can keep working. The agent starts the new one without what was said in the other, but keeps what it learned, see [Memory](/help/memory).",
-        ],
-      },
-      {
-        id: "everywhere",
-        heading: "On the computer and the phone",
-        blocks: [
-          "The conversations are the same on the website, in the computer app and on the phone. Only the browser extension has a conversation of its own with each agent.",
-        ],
-      },
-    ],
-  },
   memory: {
     title: "Memory",
     summary: "What each agent learns from conversations and the team's corrections.",

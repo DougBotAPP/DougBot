@@ -27,6 +27,8 @@ import {
   groupInstructionsForAgent,
 } from "./common-instructions";
 import { conductPolicy, FOLLOW_THROUGH } from "./conduct-policy";
+import { googleSlidesLine } from "./connectors/composio-slides";
+import { googleDocLine, openGoogleFileLine } from "./connectors/google-doc-ref";
 import { consultationOrigin, flushReadyHandOffsForPersonTurn, type HandOff, handOffsFrom } from "./consultations";
 import type { SkillLearningMode } from "./context/memory-review";
 import { OTHER_SKILLS_RULE, type PromptSkillEntry, skillsPromptBlock } from "./context/skill-rules";
@@ -2752,7 +2754,7 @@ export function attachedLine(m: Pick<Message, "meta">): string {
   const files = list
     ? `\n(attached files: ${list}; open each with read_artifact before you answer about it; if one is unreadable to you, give the reason and way out the tool gave)`
     : "";
-  return `${files}${liveRefLine(m.meta)}${fileCommentLine(m.meta)}${alertRefLine(m.meta)}${pageRefLine(m.meta)}${screenRefLine(m.meta)}${fromBrowserLine(m.meta)}${qaModeLine(m.meta)}${whatsappGroupLine(m.meta)}`;
+  return `${files}${liveRefLine(m.meta)}${fileCommentLine(m.meta)}${alertRefLine(m.meta)}${pageRefLine(m.meta)}${openGoogleFileLine(m.meta)}${screenRefLine(m.meta)}${fromBrowserLine(m.meta)}${qaModeLine(m.meta)}${whatsappGroupLine(m.meta)}`;
 }
 
 /**
@@ -3285,7 +3287,7 @@ export function toTurns(
     const media = mediaOf(m.meta);
     const text = cutIds.has(m.id) ? cutOld(m) : m.body;
     options.onRead?.(m, text);
-    const said = `${quotedLine(m.meta)}${outsideWords ? neutralizeUntrusted(text) : text}${own ? "" : attachedLine(m)}`;
+    const said = `${quotedLine(m.meta)}${outsideWords ? neutralizeUntrusted(text) : text}${own ? "" : attachedLine(m)}${m.id === currentId ? `${googleDocLine(m.meta)}${googleSlidesLine(m.meta)}` : ""}`;
     const body = media && !own ? [said, mediaLine(media, names)].filter(Boolean).join("\n") : said;
     const notes = undoNotes(m.meta);
     // The agent's own sticker or GIF with no text (the silent one after its reply) has no turn of its own: below.

@@ -132,6 +132,7 @@ import { moveInGroups } from "@dougbot/client/lib/agent-groups";
 import { listsAllAgents } from "@dougbot/client/lib/audience";
 import type { ChatPrefs } from "@dougbot/client/lib/chat-look";
 import { DOUG_TEMPLATE } from "@dougbot/client/lib/doug-team";
+import { googleFileLinkOf } from "@dougbot/client/lib/google-docs-links";
 import { ISSUES_VIEW_DEFAULT } from "@dougbot/client/lib/issues-view";
 import { freeHandle, takenHandles } from "@dougbot/client/lib/new-agent";
 import { stepIndex } from "@dougbot/client/lib/onboarding";
@@ -4772,6 +4773,16 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         if (input.comment && input.liveRef) {
           meta.liveRef = { ...input.liveRef, kind: "document", title: "" };
           meta.comment = { state: "open" };
+        }
+        if (input.googleFile) {
+          const linked = googleFileLinkOf(input.googleFile.url);
+          if (!linked) throw new ApiError(400, "message.google_file", "Invalid Google file link");
+          meta.googleFile = {
+            url: linked.url,
+            kind: linked.kind,
+            documentId: linked.documentId,
+            ...(input.googleFile.title ? { title: input.googleFile.title } : {}),
+          };
         }
         // Like the server (ADR 0091): a GIF looked up again (its size and title are the provider's), a sticker as sent.
         const media = input.media;

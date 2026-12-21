@@ -396,41 +396,6 @@ export const helpFr: Partial<Record<HelpSlug, HelpDocument>> = {
       },
     ],
   },
-  conversations: {
-    title: "Conversations avec un agent",
-    summary:
-      "Commencer une nouvelle conversation, revenir à une précédente, et ce qu’un agent retient de l’une à l’autre.",
-    sections: [
-      {
-        id: "go-back",
-        heading: "Revenir à une conversation précédente",
-        blocks: [
-          "L’historique ne disparaît pas quand une nouvelle conversation commence. Ouvrez la conversation avec l’agent et cherchez la précédente :",
-          {
-            list: [
-              "**Sur le site et dans l’app de l’ordinateur** : les conversations sont les onglets en haut, à côté du nom de l’agent. La flèche vers le bas, après le **+**, liste celles qui ne sont pas dans les onglets, sous **Autres sessions**. Cliquez sur l’une d’elles pour reprendre où vous en étiez.",
-              "**Sur le téléphone** : touchez **···** en haut de la conversation, puis **Sessions précédentes**.",
-            ],
-          },
-          "L’agent peut aussi vous envoyer le lien de la conversation. Il s’ouvre sur place, dans l’app où vous êtes.",
-        ],
-      },
-      {
-        id: "new",
-        heading: "Commencer une nouvelle conversation",
-        blocks: [
-          "Le **+** à côté des onglets ouvre une conversation vide avec le même agent. La précédente reste enregistrée et peut continuer à travailler. L’agent commence la nouvelle sans ce qui s’est dit dans l’autre, mais garde ce qu’il a appris, voir [Mémoire](/help/memory).",
-        ],
-      },
-      {
-        id: "everywhere",
-        heading: "Sur l’ordinateur et le téléphone",
-        blocks: [
-          "Les conversations sont les mêmes sur le site, dans l’app de l’ordinateur et sur le téléphone. Seule l’extension du navigateur a sa propre conversation avec chaque agent.",
-        ],
-      },
-    ],
-  },
   memory: {
     title: "Mémoire",
     summary: "Ce que chaque agent apprend des conversations et des corrections de l’équipe.",

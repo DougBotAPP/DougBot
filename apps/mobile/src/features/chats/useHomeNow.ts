@@ -2,7 +2,7 @@ import { useNotifications } from "@dougbot/client";
 import { useCallback, useEffect, useMemo, useReducer } from "react";
 import type { WorkItem } from "../agents/logic";
 import { useNow, useOrgId } from "../shared/hooks";
-import { type ConversationRow, opensAt } from "./logic";
+import type { ConversationRow } from "./logic";
 import {
   type AgentRowState,
   agentRowState,
@@ -94,7 +94,7 @@ export function useAgentRowStates(
     const out = new Map<string, AgentRowState>();
     for (const r of rows) {
       if (r.kind === "dm" && r.with.type === "agent")
-        out.set(r.key, agentRowState(r.with.id, opensAt(r), work, waiting, offline));
+        out.set(r.key, agentRowState(r.with.id, r.channelId, work, waiting, offline));
     }
     return out;
   }, [rows, work, waiting, offline]);

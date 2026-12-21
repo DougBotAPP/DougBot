@@ -3014,7 +3014,7 @@ export interface Approval {
    * What the action returned once it ran (raw tool output, short). `notRunAfter`: it didn't run, because the request
    * asked before it on its card (that id) was refused or expired after it was approved.
    */
-  result?: { ok: boolean; text: string; notRunAfter?: string } | null;
+  result?: { ok: boolean; text: string; notRunAfter?: string; code?: string } | null;
   /** The connector it goes through ("github") and its account. */
   connector?: string | null;
   connectorAccount?: string | null;
@@ -3053,6 +3053,146 @@ export interface Approval {
    * server's `post-drafts.ts`, docs/adr/doug-0140-post-draft-cards.md); null or absent for any other request.
    */
   post?: PostDraft | null;
+  /**
+   * What the call will change, read by the server when it asked: a Google Doc's text before and after
+   * (docs/adr/doug-0219-google-docs-edits.md). Null or absent: the tool shows none.
+   */
+  preview?: ApprovalPreview | null;
+  /** It ran without waiting for anyone, under "Aprovar sempre neste documento": the rule. Null or absent: it asked. */
+  ruleId?: string | null;
+}
+
+/** A piece of text a preview shows: the words that change, with a little of what stands around them. */
+export interface ApprovalPreviewText {
+  lead: string;
+  text: string;
+  tail: string;
+}
+
+/** One change of a preview: its text before and after; `format`, what a style change sets. */
+export interface ApprovalPreviewChange {
+  kind: "replace" | "insert" | "delete" | "format" | "restore";
+  before: ApprovalPreviewText;
+  after: ApprovalPreviewText;
+  /** The style it sets (spaces in points); a null space goes back to the style's own. */
+  format?: {
+    bold?: boolean;
+    italic?: boolean;
+    heading?: string;
+    bullets?: boolean;
+    alignment?: string;
+    spaceBefore?: number | null;
+    spaceAfter?: number | null;
+  };
+  /** The Drive picture it puts in or takes out (`approvals.googleDocPictureUrl`); its size on the page, in points. */
+  image?: { artifactId: string; version: number; name: string; width: number; height: number };
+  /** Where on a Google Slides presentation, and what kind of thing changes there (doug-0220). */
+  slide?: {
+    number: number;
+    pageId?: string;
+    picture?: { png: string; corners: [number, number][] };
+    what: "text" | "slide_added" | "slide_removed" | "slide_moved" | "item_added" | "item_removed" | "look";
+    role: string | null;
+    /** The addresses it writes: where a link goes, where a picture comes from. */
+    links?: string[];
+  };
+}
+
+/** The Google files whose changes the panel lists. */
+export type GoogleListedKind = "document" | "presentation";
+
+/** What a call will change, as its card shows it before anyone decides (`Approval.preview`). */
+export interface ApprovalPreview {
+  target: { kind: string; title: string; url: string | null; account: string | null };
+  changes: ApprovalPreviewChange[];
+}
+
+/** A run of a Google Doc's text as the panel shows it: its style and whether the edit marks it. */
+export interface GoogleDocSegment {
+  text: string;
+  bold?: true;
+  italic?: true;
+  /** `pending`: what the waiting edit changes; `changed`: what it wrote; `removed`: text it took out. */
+  mark?: "pending" | "changed" | "removed";
+  /** Whose edit marks it, by the agent's name. */
+  by?: string;
+  /** The Drive picture that stands or will stand here, shown through the approval that puts it in. */
+  image?: { approvalId: string; artifactId: string; name: string; width: number; height: number };
+}
+
+/** A Google Doc beside the conversation, read now (docs/adr/doug-0219-google-docs-edits.md, step 2). */
+export interface GoogleDocView {
+  /** The edit it shows; null: opened by its link, with no edit on it. */
+  approvalId: string | null;
+  documentId: string;
+  tabId: string | null;
+  title: string;
+  url: string;
+  account: string | null;
+  revisionId: string;
+  state: "open" | "pending" | "applied" | "changed_since" | "undone" | "stale" | "not_written" | "closed";
+  editId: string | null;
+  canUndo: boolean;
+  paragraphs: { heading: string | null; bullet: boolean; segments: GoogleDocSegment[] }[];
+  marks: number;
+  truncated: boolean;
+  readAt: string;
+}
+
+/** Text blocks for local matching, split at gaps in Google’s UTF-16 indexes. */
+export interface GoogleDocPassages {
+  connectionId: string;
+  revisionId: string;
+  agents: { id: string; name: string }[];
+  tabs: { id: string | null; title: string; blocks: { start: number; text: string }[] }[];
+}
+export interface GoogleDocPassageAsk {
+  connectionId: string;
+  revisionId: string;
+  agentId: string;
+  tabId: string | null;
+  start: number;
+  end: number;
+  note: string;
+}
+
+/** An action an agent did or will do to a Google Doc, by itself (doug-0219, decision 13). */
+export interface GoogleDocAction {
+  id: string;
+  approvalId: string | null;
+  /** Null: nothing was written yet, or ever. */
+  editId: string | null;
+  /** Its place in its edit. */
+  index: number;
+  change: ApprovalPreviewChange;
+  /** `changed`: someone changed what it wrote since, so it can't be put back. */
+  state: "waiting" | "done" | "redone" | "withdrawn" | "changed" | "not_applied";
+  settledAt: string | null;
+  canWithdraw: boolean;
+  canRedo: boolean;
+  /** Google has no way to bring back what was there: no "Retirar". */
+  noWayBack?: boolean;
+  redoneBy?: string;
+  /** The other actions of its edit that touch it (`index`): they go back with it. */
+  together: number[];
+}
+
+/** One request on a Google Doc: what the person asked and what its run did or will do. */
+export interface GoogleDocRequest {
+  id: string;
+  asked: { messageId: string; text: string; by: string | null } | null;
+  why: string | null;
+  agent: { id: string; name: string } | null;
+  at: string;
+  actions: GoogleDocAction[];
+}
+
+/** "Alterações": the requests on a Google Doc in one conversation, the newest first. */
+export interface GoogleDocRequests {
+  documentId: string;
+  requests: GoogleDocRequest[];
+  /** The document couldn't be read now: nothing can be put back. */
+  unread: boolean;
 }
 
 /** A kind of call the agent runs without asking, approved for good by someone who decides its approvals. */
@@ -3068,6 +3208,8 @@ export interface ApprovalRule {
   toolLabel: string;
   /** The wrapped action (`GITHUB_CREATE_AN_ISSUE_COMMENT`); empty: the tool itself. */
   action: string;
+  /** "Aprovar sempre neste documento": the document's title, when you may know it. */
+  document?: string | null;
   createdByUserId: string | null;
   createdAt: string;
 }
@@ -4652,8 +4794,6 @@ export interface DmTab {
   name: string | null;
   title: string | null;
   used: boolean;
-  /** When something was last said in it; null with nothing yet, absent from an older server. */
-  lastAt?: string | null;
 }
 
 /** Who a direct message is with. */
@@ -4685,15 +4825,7 @@ export interface DirectMessage {
   everRead?: boolean;
   /** When the DM began: where it sorts until its first message. Absent from an older server. */
   openedAt?: string;
-  /**
-   * The other conversations open with this agent (`lib/dm-tabs.ts`), latest activity first. Absent for a person and
-   * from an older server.
-   */
-  tabs?: DmTabSummary[];
 }
-
-/** One of the tabs open with an agent, as the list of DMs has it under the agent's own. */
-export type DmTabSummary = Omit<DirectMessage, "with" | "tabs">;
 
 /**
  * A question an agent asked (`ask_user`). Expected shape, to confirm when the
@@ -9669,6 +9801,8 @@ export interface OrgApprovalRuleView {
   toolLabel: string;
   /** The wrapped action; `''`: the tool itself. */
   action: string;
+  /** "Aprovar sempre neste documento": the document's title, when you may know it. */
+  document?: string | null;
   createdByUserId: string | null;
   createdByName: string | null;
   createdAt: string;

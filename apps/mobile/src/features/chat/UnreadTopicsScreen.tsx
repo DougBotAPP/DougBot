@@ -6,7 +6,6 @@ import {
   useDms,
   useMarkChannelTopicsRead,
 } from "@dougbot/client";
-import { dmOfChannel } from "@dougbot/client/lib/dm-tabs";
 import { previewBody } from "@dougbot/client/lib/message-body";
 import { LegendList } from "@legendapp/list/react-native";
 import { useTranslation } from "react-i18next";
@@ -62,7 +61,7 @@ export function UnreadTopicsScreen({ channelId }: { channelId: string }) {
   const channels = useChannels(orgId);
   const dms = useDms(orgId);
   const channel = channels.data?.find((item) => item.id === channelId && item.isMember);
-  const dm = dmOfChannel(dms.data, channelId);
+  const dm = dms.data?.find((item) => item.channelId === channelId);
   const name = channel ? channel.displayName?.trim() || `#${channel.name}` : dm?.with.name;
   const topics = useChannelTopics(orgId, channelId, Boolean(channel || dm));
   const mark = useMarkChannelTopicsRead(orgId, channelId);

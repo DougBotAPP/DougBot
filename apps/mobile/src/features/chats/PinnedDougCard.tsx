@@ -26,7 +26,7 @@ import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useWhen } from "../shared/hooks";
 import { agentLook, displayCase } from "../shared/logic";
 import { useAgentWorkLine, usePresenceOf } from "../status/hooks";
-import { agentDmWorkDisplay, type ConversationRow, opensAt } from "./logic";
+import { agentDmWorkDisplay, type ConversationRow } from "./logic";
 import type { AgentRowState } from "./now";
 import {
   PINNED_DOUG_AVATAR,
@@ -127,12 +127,12 @@ export const PinnedDougCard = memo(function PinnedDougCard({
       : null;
 
   const open = () => {
-    if (row.channelId) router.push(chatHref(opensAt(row)));
+    if (row.channelId) router.push(chatHref(row.channelId));
     else onStart?.(row.with.id);
   };
 
   const warm = () => {
-    if (org && row.channelId) prefetch(opensAt(row));
+    if (org && row.channelId) prefetch(row.channelId);
   };
 
   const subtitleColor = subtitleTone === "waiting" ? c.amber : subtitleTone === "working" ? ink.green : ink.ink2;

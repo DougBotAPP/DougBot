@@ -1,0 +1,164 @@
+/* A Google Docs link under a message, to open beside the conversation (docs/adr/doug-0219-google-docs-edits.md). */
+.gdoc-cards {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  margin-top: var(--msg-card-gap);
+}
+.gdoc-card {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 12px;
+  width: min(100%, 460px);
+  padding: 10px 12px;
+  border-radius: 14px;
+  background: var(--raised);
+  box-shadow: 0 0 0 1px var(--line);
+}
+.gdoc-card__icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 32px;
+  height: 32px;
+  border-radius: 8px;
+  color: #1a73e8;
+  background: color-mix(in srgb, #1a73e8 12%, transparent);
+}
+.gdoc-card__text {
+  display: flex;
+  flex: 1 1 180px;
+  flex-direction: column;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 14px;
+  line-height: 1.35;
+}
+.gdoc-card__text > span {
+  color: var(--ink2);
+  font-size: 12.5px;
+}
+.gdoc-card__icon[data-kind="spreadsheets"] {
+  color: #188038;
+  background: color-mix(in srgb, #188038 14%, transparent);
+}
+.gdoc-card__icon[data-kind="presentation"] {
+  color: #b06000;
+  background: color-mix(in srgb, #f9ab00 18%, transparent);
+}
+
+/* Composer bar: tells the person which open side-panel Google file will accompany their next message. */
+.gdoc-open-chip {
+  --gdoc-tint: #1a73e8;
+  display: flex;
+  align-items: center;
+  gap: 7px;
+  min-width: 0;
+  padding: 5px 6px 5px 8px;
+  border-radius: 10px;
+  font-size: 12px;
+  line-height: 1.3;
+  color: var(--ink);
+  background: color-mix(in srgb, var(--gdoc-tint) 10%, var(--raised));
+  box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--gdoc-tint) 28%, transparent);
+}
+.gdoc-open-chip[data-kind="spreadsheets"] {
+  --gdoc-tint: #188038;
+}
+.gdoc-open-chip[data-kind="presentation"] {
+  --gdoc-tint: #d98200;
+}
+.gdoc-open-chip__icon,
+.gdoc-msg-ctx__icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 6px;
+  color: #1a73e8;
+  background: color-mix(in srgb, #1a73e8 14%, transparent);
+}
+.gdoc-open-chip__icon[data-kind="spreadsheets"],
+.gdoc-msg-ctx__icon[data-kind="spreadsheets"] {
+  color: #188038;
+  background: color-mix(in srgb, #188038 16%, transparent);
+}
+.gdoc-open-chip__icon[data-kind="presentation"],
+.gdoc-msg-ctx__icon[data-kind="presentation"] {
+  color: #b06000;
+  background: color-mix(in srgb, #f9ab00 20%, transparent);
+}
+[data-theme="dark"] .gdoc-open-chip__icon,
+[data-theme="dark"] .gdoc-msg-ctx__icon {
+  color: #8ab4f8;
+}
+[data-theme="dark"] .gdoc-open-chip__icon[data-kind="spreadsheets"],
+[data-theme="dark"] .gdoc-msg-ctx__icon[data-kind="spreadsheets"] {
+  color: #81c995;
+}
+[data-theme="dark"] .gdoc-open-chip__icon[data-kind="presentation"],
+[data-theme="dark"] .gdoc-msg-ctx__icon[data-kind="presentation"] {
+  color: #fdd663;
+}
+.gdoc-open-chip__label {
+  flex: none;
+  font-weight: 600;
+  color: var(--ink);
+}
+.gdoc-open-chip__title {
+  flex: 1 1 auto;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--ink2);
+}
+.gdoc-open-chip__close {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--faint);
+  cursor: pointer;
+}
+.gdoc-open-chip__close:hover {
+  background: color-mix(in srgb, var(--ink) 8%, transparent);
+  color: var(--ink);
+}
+.gdoc-open-chip__close:focus-visible,
+.gdoc-msg-ctx:focus-visible {
+  outline: 2px solid var(--accent, currentColor);
+  outline-offset: 1px;
+}
+
+/* Compact reference pill inside a sent message bubble. */
+.gdoc-msg-ctx {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  max-width: 100%;
+  padding: 3px 8px 3px 4px;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, var(--ink) 7%, transparent);
+  color: var(--ink);
+  font: inherit;
+  font-size: 12px;
+  line-height: 1.3;
+  text-decoration: none;
+  cursor: pointer;
+}
+.gdoc-msg-ctx:hover {
+  background: color-mix(in srgb, var(--ink) 12%, transparent);
+}
+.gdoc-msg-ctx__name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}

@@ -915,6 +915,17 @@ export function chatRoutes(deps: AppDeps) {
                 description:
                   "The web page open beside the conversation (docs/adr/doug-0078-browser-extension.md) or annotated visually (docs/adr/doug-0087-browser-annotation-mode.md). Stored as `meta.page` ({ url, title, selection?, text?, viewport?, annotations? }); every DOM-originated field is read by the agent as outside data, while each annotation's `note` is trusted author text. 400 `message.page` when `url` isn't http or https.",
               }),
+            googleFile: z
+              .object({
+                url: z.string().min(1).max(2048),
+                title: z.string().max(240).optional(),
+              })
+              .nullable()
+              .optional()
+              .openapi({
+                description:
+                  "The Google Docs, Sheets or Slides file open in the side panel beside the conversation. Stored as `meta.googleFile` ({ url, kind, documentId, title? }). 400 `message.google_file` when `url` isn't a Google Docs, Sheets or Slides link.",
+              }),
             clientId: z
               .string()
               .max(64)

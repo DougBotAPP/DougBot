@@ -306,6 +306,9 @@ export const RESET_ERASES = [
   "connection_requests",
   // Agents' requests that a person sign a file (docs/adr/doug-0171-draw-to-sign.md): the signed copies are Drive files.
   "signature_requests",
+  // Google Docs edits kept to undo them (docs/adr/doug-0219-google-docs-edits.md): the documents stay in Google.
+  "google_doc_edits",
+  "google_slide_edits",
   // Scroll tests' links and answers (docs/adr/doug-0191-scroll-test.md): the pieces they showed go with the files.
   "scroll_test_answers",
   "scroll_tests",

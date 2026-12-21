@@ -7,7 +7,7 @@ import {
   useQuery,
   useQueryClient,
 } from "@tanstack/react-query";
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { approvalDrafts, pendingDraftEdits } from "../lib/approval-draft";
 import { type ComputerBatch, newerSetup } from "../lib/computer";
 import {
@@ -53,6 +53,7 @@ import type {
   DatabaseActionName,
   DatabaseConnectionInput,
   GifCategory,
+  GoogleListedKind,
   InstallableCli,
   IntegrationAppInput,
   Machine,
@@ -166,6 +167,172 @@ export function useApprovalsDeciding(orgId: string, ids: readonly string[]) {
   return deciding > 0;
 }
 
+/** What the panel beside the conversation shows: the document an edit's approval acts on, or one opened by its link. */
+export type GoogleDocTarget =
+  | { approvalId: string }
+  /** `channelId`: the conversation it stands beside, whose edits alone it follows. */
+  | { documentId: string; tabId: string | null; channelId: string };
+
+const googleDocKey = (orgId: string, target: GoogleDocTarget) =>
+  // Both under the approvals: a request asked, decided or run reads the document again at once.
+  "approvalId" in target
+    ? (["org", orgId, "approvals", target.approvalId, "google-doc"] as const)
+    : (["org", orgId, "approvals", "google-docs", target.documentId, target.tabId ?? "", target.channelId] as const);
+
+/** How long to the next reading of a document that last changed `still` ms ago: each one counts in an allowance. */
+export function googleDocPollMs(still: number, hidden: boolean): number {
+  if (hidden) return 60_000;
+  return still < 2 * 60_000 ? 4000 : still < 30 * 60_000 ? 10_000 : 30_000;
+}
+
+/**
+ * A Google Doc beside the conversation (doug-0219, step 2): asked again every few seconds while it is open, so what the
+ * agent and anyone else writes shows as it lands. `follow` off (Google's own editor is what shows): read once, and again
+ * only when a request on it is asked, decided or run. `target` null: nothing to read.
+ */
+export function useGoogleDocView(orgId: string, target: GoogleDocTarget | null, follow = true) {
+  const api = useApi();
+  const moved = useRef({ as: "", at: 0 });
+  const view = useQuery({
+    queryKey: target ? googleDocKey(orgId, target) : (["org", orgId, "approvals", "google-docs", ""] as const),
+    enabled: target !== null,
+    queryFn: () => {
+      if (!target) throw new Error("google-doc view of nothing");
+      const { googleDoc, googleDocByLink } = api.approvals;
+      if ("approvalId" in target) {
+        if (!googleDoc) throw new Error("google-doc view unavailable");
+        return googleDoc(orgId, target.approvalId);
+      }
+      if (!googleDocByLink) throw new Error("google-doc view unavailable");
+      return googleDocByLink(orgId, target.documentId, target.tabId, target.channelId);
+    },
+    refetchInterval: (query) => {
+      if (!follow) return false;
+      const doc = query.state.data;
+      const as = doc ? `${doc.revisionId}:${doc.approvalId}:${doc.state}` : "";
+      if (moved.current.as !== as) moved.current = { as, at: Date.now() };
+      const page = (globalThis as { document?: { visibilityState?: string } }).document;
+      const hidden = page?.visibilityState === "hidden";
+      return googleDocPollMs(Date.now() - moved.current.at, hidden);
+    },
+    // The person writes in Google Docs in a window beside this one, which has no focus then: it still follows.
+    refetchIntervalInBackground: true,
+    refetchOnWindowFocus: follow ? "always" : false,
+    retry: 1,
+  });
+  // Followed again: what was read last may be from long ago, so it is read now, not at the next turn.
+  const { refetch } = view;
+  const followed = useRef(follow);
+  useEffect(() => {
+    if (follow && !followed.current) {
+      moved.current.at = Date.now();
+      void refetch();
+    }
+    followed.current = follow;
+  }, [follow, refetch]);
+  return view;
+}
+
+/** Whether a Docs link opens beside the conversation for the person; asked only where a message has one. */
+export function useGoogleDocsAvailable(orgId: string, enabled: boolean) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["org", orgId, "google-docs-available"] as const,
+    queryFn: async () => (await api.approvals.googleDocsAvailable?.(orgId))?.available ?? false,
+    enabled: enabled && Boolean(api.approvals.googleDocsAvailable),
+    staleTime: 60_000,
+    retry: false,
+  });
+}
+
+/** What the panel's "Desfazer" will change, asked when the person presses it. */
+export function useGoogleDocUndoPreview(orgId: string, approvalId: string, enabled: boolean) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["org", orgId, "approvals", approvalId, "google-doc", "undo"] as const,
+    queryFn: () => {
+      const read = api.approvals.googleDocUndoPreview;
+      if (!read) throw new Error("google-doc undo unavailable");
+      return read(orgId, approvalId);
+    },
+    enabled: enabled && Boolean(api.approvals.googleDocUndoPreview),
+    staleTime: 0,
+    gcTime: 0,
+    retry: false,
+  });
+}
+
+/** The person's own "Desfazer" of a Google Doc edit: the view comes back as it is after. */
+export function useUndoGoogleDoc(orgId: string, approvalId: string) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: () => {
+      const undo = api.approvals.undoGoogleDoc;
+      if (!undo) throw new Error("google-doc undo unavailable");
+      return undo(orgId, approvalId);
+    },
+    onSuccess: (view) => {
+      qc.setQueryData(googleDocKey(orgId, { approvalId }), view);
+      void qc.invalidateQueries({ queryKey: ["org", orgId, "approvals", "google-docs"] });
+    },
+  });
+}
+
+// Under the approvals, as the document is: a request asked, decided or run brings the list up to date at once.
+const googleDocRequestsKey = (orgId: string, documentId: string, channelId: string) =>
+  ["org", orgId, "approvals", "google-doc-requests", documentId, channelId] as const;
+
+/** "Alterações" of a Google Doc beside a conversation, asked again while it shows: people write in it meanwhile. */
+export function useGoogleDocRequests(
+  orgId: string,
+  documentId: string,
+  channelId: string,
+  kind: GoogleListedKind = "document",
+  enabled = true,
+) {
+  const api = useApi();
+  return useQuery({
+    enabled,
+    queryKey: googleDocRequestsKey(orgId, documentId, channelId),
+    queryFn: () => {
+      const read = api.approvals.googleDocRequests;
+      if (!read) throw new Error("google-doc requests unavailable");
+      return read(orgId, documentId, channelId, kind);
+    },
+    refetchInterval: 15_000,
+    refetchOnWindowFocus: "always",
+    retry: 1,
+  });
+}
+
+/** "Retirar": the list comes back as it is after, and the document's reading with it. */
+export function useWithdrawGoogleDocActions(
+  orgId: string,
+  documentId: string,
+  channelId: string,
+  kind: GoogleListedKind = "document",
+) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (withdrawn: { editId: string; actions: number[] }) => {
+      const withdraw = api.approvals.withdrawGoogleDocActions;
+      if (!withdraw) throw new Error("google-doc withdraw unavailable");
+      return withdraw(orgId, documentId, channelId, { ...withdrawn, kind });
+    },
+    onSuccess: (list) => {
+      qc.setQueryData(googleDocRequestsKey(orgId, documentId, channelId), list);
+      void qc.invalidateQueries({
+        queryKey: ["org", orgId, "approvals"],
+        predicate: ({ queryKey }) => queryKey.includes("google-doc") || queryKey.includes("google-docs"),
+      });
+    },
+    // Someone changed it, or it was put back from another window: what the list says is old.
+    onError: () => qc.invalidateQueries({ queryKey: googleDocRequestsKey(orgId, documentId, channelId) }),
+  });
+}
+
 /**
  * `always` ("Aprovar sempre"): approves this one and the agent's next calls of its kind. An approval goes with what was
  * edited of its message (`edits`, else what `approvalDrafts` keeps for it).
@@ -203,6 +370,8 @@ export function useDecideApproval(orgId: string) {
       // Its run moves on: the chips of the threads it held say so (a hand-off's run posts nothing where they are).
       void qc.invalidateQueries({ queryKey: keys.threads(orgId) });
       if (always) void qc.invalidateQueries({ queryKey: keys.approvalRules(orgId, approval.agentId) });
+      if (always) void qc.invalidateQueries({ queryKey: keys.orgApprovalRules(orgId) });
+      if (always) void qc.invalidateQueries({ queryKey: ["google-file-rule", orgId] });
       if (always && approval.approveAlways?.routineId) void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
     },
   });
@@ -283,7 +452,10 @@ export function useRemoveApprovalRule(orgId: string, agentId: string) {
   const qc = useQueryClient();
   return useMutation({
     mutationFn: (ruleId: string) => api.approvals.removeRule(orgId, agentId, ruleId),
-    onSuccess: () => qc.invalidateQueries({ queryKey: keys.approvalRules(orgId, agentId) }),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: keys.orgApprovalRules(orgId) });
+      return qc.invalidateQueries({ queryKey: keys.approvalRules(orgId, agentId) });
+    },
   });
 }
 

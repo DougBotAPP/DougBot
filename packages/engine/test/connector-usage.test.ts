@@ -272,7 +272,6 @@ describe("keys and labels", () => {
     expect(connectorKeyOf({ provider: "imap", via: "imap", preset: "custom" })).toBe("imap");
     expect(connectorKeyOf({ provider: "imap", via: "imap", preset: null })).toBe("imap");
     expect(connectorKeyOf({ toolkit: "metaads" })).toBe("meta-ads");
-    expect(connectorKeyOf({ toolkit: "googleads" })).toBe("google-ads");
     expect(connectorKeyOf({ toolkit: "Vercel" })).toBe("vercel");
     expect(connectorKeyOf({ toolkit: "two words" })).toBe("other");
 

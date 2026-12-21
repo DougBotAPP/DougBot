@@ -1,6 +1,5 @@
 import type { Channel, DirectMessage, Machine, QueueWhere } from "@dougbot/client";
 import type { QueuePlace } from "@dougbot/client/lib/computer-queue";
-import { dmOfChannel } from "@dougbot/client/lib/dm-tabs";
 
 /**
  * A shared computer's line on the phone (ADR 0032, "Calm waits"): which computer a conversation's agents share and
@@ -27,10 +26,10 @@ export function machineOfAgents(
 export function queuePlace(
   where: QueueWhere,
   channels: readonly Pick<Channel, "id" | "name" | "visibility" | "isMember">[] | undefined,
-  dms: readonly Pick<DirectMessage, "channelId" | "tabs">[] | undefined,
+  dms: readonly Pick<DirectMessage, "channelId">[] | undefined,
 ): QueuePlace {
   if (where.agents) return { kind: "agents" };
-  if (where.channelId && dmOfChannel(dms, where.channelId)) return { kind: "dm", mine: true };
+  if (dms?.some((d) => d.channelId === where.channelId)) return { kind: "dm", mine: true };
   const ch = channels?.find((c) => c.id === where.channelId);
   if (!ch || (ch.visibility === "private" && !ch.isMember)) return { kind: "hidden" };
   return { kind: "channel", name: ch.name, thread: where.threadId !== null };

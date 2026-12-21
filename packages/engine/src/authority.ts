@@ -33,7 +33,7 @@ const { agentRuns, messages, routineRuns } = schema;
  */
 export type RunAuthority =
   /** `relayed`: the person's message it roots in wasn't typed in DougBot's apps (`ownTyped`): theirs to answer, not to teach. */
-  | { kind: "person"; personId: string; relayed?: true }
+  | { kind: "person"; personId: string; relayed?: true; docRequestId?: string }
   | { kind: "routine"; personId: null; brief: RoutineBrief | null }
   /**
    * `brief`: the routine whose report or work woke it (reasons `routine_report` and `routine`), whose bounds it keeps.
@@ -51,7 +51,7 @@ export type UnattendedReason = "routine_report" | "routine" | "agent" | "app";
 /** What a message's chain roots in. */
 export type MessageRoot =
   /** `relayed`: that person's message wasn't typed in DougBot's apps (`ownTyped`, ADR 0250). */
-  | { kind: "person"; personId: string; relayed?: true }
+  | { kind: "person"; personId: string; relayed?: true; docRequestId?: string }
   /** `briefMessageId`: the routine's brief the chain started from, when known. */
   | { kind: "routine"; briefMessageId: string | null }
   /** `backgroundRunId`: the routine's run that handed it off (the notice's `refs.runId`). */
@@ -208,7 +208,7 @@ async function walkRoot(db: Executor, orgId: string, messageId: string, walked: 
       if (routineBriefOf(m.meta) || m.meta.background === true) return { kind: "routine", briefMessageId: id };
       if (!m.authorUserId) return { kind: "agent" };
       return ownTyped(m)
-        ? { kind: "person", personId: m.authorUserId }
+        ? { kind: "person", personId: m.authorUserId, ...(m.meta.googleDoc ? { docRequestId: id } : {}) }
         : { kind: "person", personId: m.authorUserId, relayed: true };
     }
     const notice = noticeOf(m.meta);

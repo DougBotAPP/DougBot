@@ -259,41 +259,7 @@ The native browser panel continues to use one thread per task inside its own DM.
    summaries to `${channelId}:tab:${tab}`, which `retrieveForRun` filters to the active tab while explicit `search_context`
    still finds them across tabs. Legacy un-tabbed compaction `open_question` items are also excluded from automatic
    injection across tabs.
-2. **Desktop app option for shared agent conversations** (gone, see the next addendum). In the desktop app (`Settings › Account`), a device preference
+2. **Desktop app option for shared agent conversations.** In the desktop app (`Settings › Account`), a device preference
    (`agentes.desktop.dmMode`: `"separate"` default vs `"shared"`) lets a person choose whether agent DMs stay on the
    desktop surface (`x:desktop`) or open the same conversation as web and mobile (no surface suffix), applied consistently
    to boot prefetch, the API client and the IndexedDB snapshot store.
-
-## Addendum 2026-12-21 (2): one conversation on the web, the desktop and the phone
-
-A person who talked to an agent in the desktop app found nothing of it on the phone, nor the other way round: the
-desktop had conversations of its own (addendum 2026-12-20) and the option to share them was off and hidden in the
-settings. Tabs opened with "+" were not on the phone either. An agent's conversation is one, wherever it is opened:
-
-1. **The desktop opens the web's and the phone's conversation.** Its own surface and the option of item 2 above are
-   gone. The routes still take `surface: "desktop"` from an app installed before and answer with the shared
-   conversation. The browser extension keeps its own (doug-0078).
-2. **What was said there stays.** At boot (`EXTRA_COLUMNS`) a desktop conversation becomes the agent's conversation
-   when it is the only one, else one of its tabs; its own tabs become the agent's tabs.
-3. **`GET …/dms` carries each agent's tabs** (`tabs`, the 20 opened last, with their last message and unread count)
-   under its one row. The phone's row speaks of the conversation in front and opens it (`frontOf`: the unread one said
-   to last, else the one said to last), counts the unread of all of them, and lists the others in "Sessões
-   anteriores". "+" on the phone still starts a session in the agent's own conversation, which every app follows, and
-   leaves the tab on show for it.
-4. **A new window opens on the conversation said to last** (`lastAt` in `GET …/dms/{agentId}/tabs`), whichever device
-   it was said on. The window keeps its own choice from then on. The tab directory is read again when a tab is opened
-   or written in elsewhere.
-
-## Addendum 2026-12-21 (3): a conversation's link opens that conversation, in the app
-
-Someone whose conversations had been split asked the agent for the earlier one. It sent the link, which opened in the
-browser instead of the app, and nothing told either of them where earlier conversations are.
-
-1. **`/c/<channel>` opens the conversation it names.** On the web and the desktop a link, a notice or a search hit to an
-   agent's tab opens the agent's DM with that tab in front (`OpenDm` in `ChannelPage.tsx`, `frontDmTab`), and one to the
-   agent's own conversation leaves the tab that was in front. Every place that asks whose DM a channel is counts the
-   tabs (`dmOfChannel`).
-2. **A link to a page of a workspace the person is in opens in place**, at whatever address of the server it was
-   written with (`atThisServer`, by the workspace's id): a server answers at several, and an agent writes the one it
-   knows. Never a new tab, nor the browser outside the desktop app or the phone.
-3. **The help says how to go back** (`conversations` in the help pages, which agents read with `product_help`).

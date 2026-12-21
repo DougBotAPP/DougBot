@@ -5,6 +5,7 @@ import { useTranslation } from "react-i18next";
 import { useDockPanels } from "@/hooks/useDockPanels";
 import { useModalSheet } from "@/hooks/useModalSheet";
 import { leaveAnimated, takeOverLeaving } from "@/lib/leave";
+import type { PaneKind } from "@/lib/right-pane-width";
 import { RightPaneResizer } from "./RightPaneResizer";
 
 /**
@@ -27,6 +28,8 @@ export function SidePanel({
   panelRef,
   inAddress,
   dock,
+  resize,
+  visible = true,
   children,
 }: {
   label: string;
@@ -35,6 +38,10 @@ export function SidePanel({
   panelRef?: RefObject<HTMLElement | null>;
   inAddress?: boolean;
   dock?: boolean;
+  /** Whose width its edge sets (`lib/right-pane-width.ts`). */
+  resize?: PaneKind;
+  /** Keep the pane's children mounted while the conversation is in front. */
+  visible?: boolean;
   children: ReactNode;
 }) {
   const { t } = useTranslation();
@@ -42,12 +49,12 @@ export function SidePanel({
   const ref = panelRef ?? own;
   const scrim = useRef<HTMLButtonElement>(null);
   const docked = useDockPanels() && Boolean(dock);
-  useModalSheet(ref, ".thread-panel__scrim", !docked);
+  useModalSheet(ref, ".thread-panel__scrim", !docked && visible);
   // Docked, nothing goes inert, but the keyboard still moves as for a sheet: into the pane when it opens, and back to
   // what opened it when it closes (if the focus was still in the pane, or lost with it).
   useEffect(() => {
     const el = ref.current;
-    if (!docked || !el) return;
+    if (!docked || !visible || !el) return;
     const now = document.activeElement;
     const opener = now instanceof HTMLElement && now !== document.body && !el.contains(now) ? now : null;
     if (!el.contains(document.activeElement)) el.focus({ preventScroll: true });
@@ -56,7 +63,7 @@ export function SidePanel({
       const lost = !at || at === document.body || el.contains(at);
       if (lost && opener?.isConnected) opener.focus({ preventScroll: true });
     };
-  }, [docked, ref]);
+  }, [docked, ref, visible]);
   useLayoutEffect(() => {
     if (docked) return;
     const panel = ref.current;
@@ -69,11 +76,13 @@ export function SidePanel({
       <aside
         ref={ref}
         tabIndex={-1}
-        className={cx("thread-panel thread-panel--docked", className)}
+        hidden={!visible}
+        style={visible ? undefined : { display: "none" }}
+        className={visible ? cx("thread-panel thread-panel--docked", className) : undefined}
         aria-label={label}
         data-in-address={inAddress ? "" : undefined}
       >
-        <RightPaneResizer />
+        <RightPaneResizer kind={resize} />
         {children}
       </aside>
     );
@@ -85,6 +94,8 @@ export function SidePanel({
         ref={scrim}
         type="button"
         className="thread-panel__scrim"
+        hidden={!visible}
+        style={visible ? undefined : { display: "none" }}
         data-no-tip=""
         tabIndex={-1}
         aria-label={t("common.close")}
@@ -93,11 +104,13 @@ export function SidePanel({
       <aside
         ref={ref}
         tabIndex={-1}
+        hidden={!visible}
+        style={visible ? undefined : { display: "none" }}
         className={cx("thread-panel", className)}
         aria-label={label}
         data-in-address={inAddress ? "" : undefined}
       >
-        <RightPaneResizer />
+        <RightPaneResizer kind={resize} />
         {children}
       </aside>
     </>,

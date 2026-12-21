@@ -30,7 +30,6 @@ export const HELP_PAGES = {
   "workspace-computer": "cloud",
   import: "both",
   wiki: "both",
-  conversations: "both",
   memory: "both",
   approvals: "both",
   "who-answers": "both",

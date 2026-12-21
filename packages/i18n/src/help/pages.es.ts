@@ -396,40 +396,6 @@ export const helpEs: Partial<Record<HelpSlug, HelpDocument>> = {
       },
     ],
   },
-  conversations: {
-    title: "Conversaciones con un agente",
-    summary: "Empezar una conversación nueva, volver a una anterior y lo que un agente recuerda entre ellas.",
-    sections: [
-      {
-        id: "go-back",
-        heading: "Volver a una conversación anterior",
-        blocks: [
-          "El historial no desaparece cuando empieza una conversación nueva. Abre la conversación con el agente y busca la anterior:",
-          {
-            list: [
-              "**En el sitio y en la app de la computadora**: las conversaciones son las pestañas de arriba, junto al nombre del agente. La flecha hacia abajo, después del **+**, muestra las que no están en las pestañas, en **Otras sesiones**. Haz clic en una para seguir donde la dejaste.",
-              "**En el teléfono**: toca **···** arriba en la conversación y luego **Sesiones anteriores**.",
-            ],
-          },
-          "El agente también puede mandarte el enlace de la conversación. Se abre ahí mismo, en la app en la que estás.",
-        ],
-      },
-      {
-        id: "new",
-        heading: "Empezar una conversación nueva",
-        blocks: [
-          "El **+** junto a las pestañas abre una conversación en blanco con el mismo agente. La anterior queda guardada y puede seguir trabajando. El agente empieza la nueva sin lo que se dijo en la otra, pero conserva lo que aprendió, mira [Memoria](/help/memory).",
-        ],
-      },
-      {
-        id: "everywhere",
-        heading: "En la computadora y en el teléfono",
-        blocks: [
-          "Las conversaciones son las mismas en el sitio, en la app de la computadora y en el teléfono. Solo la extensión del navegador tiene una conversación propia con cada agente.",
-        ],
-      },
-    ],
-  },
   memory: {
     title: "Memoria",
     summary: "Lo que cada agente aprende de las conversaciones y de las correcciones del equipo.",

@@ -129,7 +129,7 @@ function lazyNamespace<K extends keyof FeatureApis & keyof HttpApi>(
  * `dmSurface`: `chrome` in the browser extension's side panel, whose conversations with agents are its own
  * (docs/adr/doug-0078-browser-extension.md, addendum 2026-12-18): its DM list and the DMs it opens are those.
  */
-export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome" } = {}): HttpApi {
+export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome" | "desktop" } = {}): HttpApi {
   const dmSurface = options.dmSurface;
   const request = createRequester(options);
   const files = createFileRequester(options);
@@ -406,7 +406,10 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
     houseAi: lazyNamespace(loadFeatures, "houseAi"),
     liveVoice: lazyNamespace(loadFeatures, "liveVoice"),
     voice: lazyNamespace(loadFeatures, "voice"),
-    approvals: lazyNamespace(loadFeatures, "approvals"),
+    approvals: lazyNamespace(loadFeatures, "approvals", {
+      googleDocPictureUrl: (orgId, id, artifactId) =>
+        `${base}${org(orgId)}/approvals/${enc(id)}/google-doc/pictures/${enc(artifactId)}`,
+    }),
     connectors: lazyNamespace(loadFeatures, "connectors"),
     carry: lazyNamespace(loadFeatures, "carry"),
     githubApp: lazyNamespace(loadFeatures, "githubApp"),

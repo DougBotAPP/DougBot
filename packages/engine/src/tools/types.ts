@@ -31,6 +31,8 @@ export interface ToolContext {
   agentId: string;
   runId: string;
   channelId: string;
+  /** Where this call's approval card will stand (set by the gateway for `preview`), when not in `channelId`. */
+  cardChannelId?: string;
   threadRootId: string;
   triggerMessageId: string;
   replyInThread?: boolean;
@@ -105,6 +107,8 @@ export type ConnectorVia = schema.ConnectorVia;
  * turns `sensitive` calls into approval requests.
  */
 export interface ToolDefinition {
+  /** An eligible single-spreadsheet edit and the account bound to its execution. */
+  googleSheetEdit?(input: Record<string, unknown>): { fileId: string; accountId: string } | null;
   /** Name shown to the model: `^[a-zA-Z0-9_-]{1,64}$`, unique within a run. */
   name: string;
   description: string;
@@ -215,8 +219,8 @@ export interface ToolDefinition {
   rememberAs?: string;
   /**
    * A tool whose every call names one exact target (`request_branch_push`: `owner/repo:branch`): "Aprovar sempre"
-   * keeps the tool's name and that target, and only a call naming the same target runs without asking. Null: this
-   * call names none and can't be remembered.
+   * keeps the tool's name (`rememberAs`, else its listed one) and that target, and only a call naming the same target
+   * runs without asking. Null: this call names none and can't be remembered.
    */
   rememberTarget?(input: Record<string, unknown>): string | null;
   /**
@@ -239,6 +243,14 @@ export interface ToolDefinition {
   /** Human summary of a call, for approval cards. */
   describe?(input: Record<string, unknown>): { title: string; detail?: string };
   /**
+   * What this call will change, read by the server before its card (a Google Doc's text before and after,
+   * docs/adr/doug-0219-google-docs-edits.md): the card shows it, and a tool that has it asks a person on every call,
+   * whatever the agent's approvals level, with no routine's own job, yes in words or approval ahead. Only "Aprovar
+   * sempre" on one exact target (`rememberTarget`) lifts the wait, and then the call still gets its row and its card,
+   * already approved. A refusal (an excerpt that isn't there once) refuses the call before any card.
+   */
+  preview?(input: Record<string, unknown>, ctx: ToolContext): Promise<ToolPreview>;
+  /**
    * Our own tools only (`request_approval`, ADR 0126; a person's own mailbox, ADR 0038, or connection): who decides
    * this call's approval instead of the agent's owner and admins; `requestedBy` is the person behind the run. A message
    * refuses the call (a role that isn't there); null approvers: the usual rule.
@@ -257,6 +269,11 @@ export interface ToolDefinition {
   checkCall?(input: Record<string, unknown>, ctx: ToolContext): Promise<CallCheck>;
   execute(input: Record<string, unknown>, ctx: ToolContext): Promise<ToolOutput>;
 }
+
+/** A call's preview for its card (`ToolDefinition.preview`), or why the call can't go ahead. */
+export type ToolPreview =
+  | { ok: true; preview: schema.ApprovalPreview }
+  | { ok: false; message: string; data?: Record<string, unknown> };
 
 /**
  * Result of a per-call check. An allowed call's `data` is merged into the

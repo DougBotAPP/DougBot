@@ -1,9 +1,8 @@
-import { getMembership } from "@dougbot/engine";
+import { DM_SURFACES, getMembership } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
 import { shareRequestSession } from "../../auth";
 import { apiError } from "../../http/errors";
 import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
-import { DmSurfaceParam } from "./dms";
 
 const tags = ["Organizations"];
 
@@ -58,7 +57,7 @@ export function bootRoutes(deps: AppDeps, ask: (request: Request) => Promise<Res
       request: {
         params: OrgParams,
         query: z.object({
-          surface: DmSurfaceParam,
+          surface: z.enum(DM_SURFACES).optional(),
           parts: z
             .string()
             .max(400)

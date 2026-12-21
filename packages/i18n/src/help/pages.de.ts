@@ -396,40 +396,6 @@ export const helpDe: Partial<Record<HelpSlug, HelpDocument>> = {
       },
     ],
   },
-  conversations: {
-    title: "Unterhaltungen mit einem Agenten",
-    summary: "Eine neue Unterhaltung beginnen, zu einer früheren zurückkehren und was ein Agent dazwischen behält.",
-    sections: [
-      {
-        id: "go-back",
-        heading: "Zu einer früheren Unterhaltung zurückkehren",
-        blocks: [
-          "Der Verlauf verschwindet nicht, wenn eine neue Unterhaltung beginnt. Öffne die Unterhaltung mit dem Agenten und such die frühere:",
-          {
-            list: [
-              "**Auf der Website und in der Computer-App**: Die Unterhaltungen sind die Tabs oben, neben dem Namen des Agenten. Der Pfeil nach unten hinter dem **+** zeigt unter **Andere Sitzungen** die, die nicht in den Tabs sind. Klick auf eine, um dort weiterzumachen, wo du aufgehört hast.",
-              "**Auf dem Handy**: Tippe oben in der Unterhaltung auf **···** und dann auf **Frühere Sitzungen**.",
-            ],
-          },
-          "Der Agent kann dir auch den Link zur Unterhaltung schicken. Er öffnet sich direkt in der App, in der du gerade bist.",
-        ],
-      },
-      {
-        id: "new",
-        heading: "Eine neue Unterhaltung beginnen",
-        blocks: [
-          "Das **+** neben den Tabs öffnet eine leere Unterhaltung mit demselben Agenten. Die frühere bleibt gespeichert und kann weiterarbeiten. Der Agent beginnt die neue ohne das, was in der anderen gesagt wurde, behält aber, was er gelernt hat, siehe [Gedächtnis](/help/memory).",
-        ],
-      },
-      {
-        id: "everywhere",
-        heading: "Auf dem Computer und dem Handy",
-        blocks: [
-          "Die Unterhaltungen sind auf der Website, in der Computer-App und auf dem Handy dieselben. Nur die Browser-Erweiterung hat mit jedem Agenten eine eigene Unterhaltung.",
-        ],
-      },
-    ],
-  },
   memory: {
     title: "Gedächtnis",
     summary: "Was jeder Agent aus Unterhaltungen und den Korrekturen des Teams lernt.",

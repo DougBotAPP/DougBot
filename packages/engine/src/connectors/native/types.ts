@@ -1,7 +1,8 @@
-import type { Database } from "@dougbot/db";
+import type { Database, schema } from "@dougbot/db";
 import type { JsonSchema } from "../../tools/json-schema";
 import type { ToolContext, ToolOutput } from "../../tools/types";
 import type { ConnectionSecret } from "../connections";
+import type { MediaLinkOptions } from "./media";
 
 /**
  * What a connector of our own (ADR 0170) gives `connectors/native/index.ts` and `connections.ts`. A service file
@@ -16,6 +17,12 @@ export type NativeErrorCode =
   | "connector.capped"
   | "connector.refused"
   | "connector.unknown_result"
+  /** What it would change was changed by someone since it was asked (a Google Doc's excerpt). */
+  | "connector.excerpt_changed"
+  /** Nothing was written: the document changed at every try (someone typing without a pause). */
+  | "connector.document_moving"
+  /** Part of an edit asked to go back without another part that touches it (a Google Doc's actions). */
+  | "connector.goes_together"
   | "connector.failed";
 
 export class NativeError extends Error {
@@ -29,11 +36,12 @@ export class NativeError extends Error {
   }
 }
 
-/** A file from the Drive, as the agent may read it. */
+/** A file from the Drive at one version, as the agent may read it. */
 export interface NativeFile {
   name: string;
   contentType: string;
   bytes: Uint8Array;
+  version: number;
 }
 
 export interface NativeConnection {
@@ -53,7 +61,7 @@ export interface NativeCall {
   db: Database;
   ctx: ToolContext;
   /** An uploaded Drive file by its id, read as the agent (refused when it may not read it). */
-  file(id: string): Promise<NativeFile>;
+  file(id: string, version?: number): Promise<NativeFile>;
   /** Saves downloaded bytes into the agent's Drive as a by-product file and returns its id, reach and text preview. */
   saveFile?(input: { title?: string; name: string; bytes: Uint8Array; contentType: string; note?: string }): Promise<{
     id: string;
@@ -63,9 +71,17 @@ export interface NativeCall {
     note?: string;
     images?: ToolOutput["images"];
   }>;
-  /** A link of ours to that file the vendor can fetch for an hour, or null when the internet can't reach this server. */
-  mediaLink?(id: string): Promise<string | null>;
+  /** A link of ours to that file the vendor can fetch for an hour (or `seconds`), or null when the internet can't reach this server. */
+  mediaLink?(id: string, options?: MediaLinkOptions): Promise<string | null>;
+  /**
+   * The workspace's other live connections of the same service: each one's account and the prefix of its tools'
+   * names, so a refusal can say which other account to try (two Google accounts).
+   */
+  otherAccounts?(): Promise<{ account: string | null; label: string; toolPrefix: string }[]>;
 }
+
+/** What a call will change, as its approval card shows it (`ToolDefinition.preview`). */
+export type NativePreview = schema.ApprovalPreview;
 
 export interface NativeTool {
   description: string;
@@ -82,6 +98,14 @@ export interface NativeTool {
    * workspace's `connectorUsdPerMonth` before it runs. What it did cost comes back as the output's `costNanoUsd`.
    */
   most?(input: Record<string, unknown>): number;
+  /**
+   * What the call will change, read from the vendor before anyone is asked: every call then opens a card that shows
+   * it, whatever the agent's approvals level, and nothing keeps it as "Aprovar sempre" or approves it ahead
+   * (docs/adr/doug-0219-google-docs-edits.md). A `NativeError` refuses the call before any card.
+   */
+  preview?(input: Record<string, unknown>, call: NativeCall): Promise<NativePreview>;
+  /** The one target "Aprovar sempre" may keep this call by (`ToolDefinition.rememberTarget`). */
+  rememberTarget?(input: Record<string, unknown>): string | null;
   run(input: Record<string, unknown>, call: NativeCall): Promise<ToolOutput>;
 }
 

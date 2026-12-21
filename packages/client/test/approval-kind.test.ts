@@ -404,6 +404,34 @@ describe('"Sempre nesta rotina" on a routine\'s card', () => {
     expect(approveAlwaysHint(en, card, "Ada")).toContain("To undo: the recurring task's settings.");
   });
 
+  test("one Google Doc's edits: its own button, what it covers and its rule, by the title when it may be known", async () => {
+    const pt = await routine("pt-BR");
+    const document = { approveAlways: { tool: "docs_edit", actions: ["google-doc:1DocAbcdefghij"] } };
+    expect(approveAlwaysLabel(pt, document)).toBe("Aprovar sempre neste documento");
+    expect(approveAlwaysHint(pt, document, "Doug")).toStartWith(
+      "Doug passa a mudar este documento sem pedir, e só este.",
+    );
+    const rule = { tool: "docs_edit", toolLabel: "docs_edit", action: "google-doc:1DocAbcdefghij" };
+    expect(approvalRuleWords(pt, { ...rule, document: "Proposta" })).toBe("Mudar o documento “Proposta”");
+    expect(approvalRuleWords(pt, { ...rule, action: "google-doc:", document: null })).toBe(
+      "Mudar um documento do Google",
+    );
+  });
+
+  test("one presentation's edits: the same, in its own words", async () => {
+    const pt = await routine("pt-BR");
+    const deck = { approveAlways: { tool: "slides_edit", actions: ["google-slides:1DeckAbcdefghij"] } };
+    expect(approveAlwaysLabel(pt, deck)).toBe("Aprovar sempre nesta apresentação");
+    expect(approveAlwaysHint(pt, deck, "Doug")).toStartWith(
+      "Doug passa a mudar esta apresentação sem pedir, e só esta.",
+    );
+    const rule = { tool: "slides_edit", toolLabel: "slides_edit", action: "google-slides:1DeckAbcdefghij" };
+    expect(approvalRuleWords(pt, { ...rule, document: "Plano" })).toBe("Mudar a apresentação “Plano”");
+    expect(approvalRuleWords(pt, { ...rule, action: "google-slides:", document: null })).toBe(
+      "Mudar uma apresentação do Google",
+    );
+  });
+
   test("a routine's name that isn't known reads as this routine; any other card has none", async () => {
     const pt = await routine("pt-BR");
     expect(alwaysRoutineName(pt, { ...card, origin: null })).toBe("Esta tarefa que se repete");

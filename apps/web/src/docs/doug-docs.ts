@@ -20,7 +20,6 @@ export const DOC_GROUPS: { id: "using" | "cloud" | "selfhost" | "about"; pages: 
   {
     id: "using",
     pages: [
-      "conversations",
       "import",
       "wiki",
       "memory",

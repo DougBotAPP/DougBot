@@ -48,6 +48,40 @@ export function sqlReadsTarget(action: string | undefined): string | null {
   return action?.startsWith(SQL_READS) ? action.slice(SQL_READS.length) : null;
 }
 
+/** An "Aprovar sempre neste documento" rule's action prefix; mirrors engine `approval-rules.ts` `DOCUMENT_RULE`. */
+const DOCUMENT_RULE = "google-doc:";
+/** The same for one Google Slides presentation; mirrors `PRESENTATION_RULE`. */
+const PRESENTATION_RULE = "google-slides:";
+const PRESENTATION_IMAGE_RULE = "google-slides-images:";
+
+/**
+ * An edit of a Google Doc that shows what it changes: the edits several agents ask for on one document wait on one card,
+ * each decided and done on its own (docs/adr/doug-0219-google-docs-edits.md, decision 17). The server's `isDocEdit`.
+ */
+export const isDocEdit = (a: Pick<Approval, "tool" | "preview">) =>
+  a.preview?.target.kind === "google_doc" && /_docs_edit$/.test(a.tool);
+
+/** An edit of a Google Slides presentation that shows what it changes on each slide (doug-0220). */
+export const isSlidesEdit = (a: { preview?: { target: { kind: string } } | null }) =>
+  a.preview?.target.kind === "google_slides";
+
+/**
+ * The Google file an "Aprovar sempre neste documento" (or "nesta apresentação") kind or rule is kept by, or null when
+ * it isn't one. An empty id: a file the server doesn't name to this person.
+ */
+export function fileRuleOf(
+  action: string | undefined,
+): { kind: "document" | "presentation"; id: string; images?: boolean } | null {
+  if (action?.startsWith(DOCUMENT_RULE)) return { kind: "document", id: action.slice(DOCUMENT_RULE.length) };
+  if (action?.startsWith(PRESENTATION_IMAGE_RULE)) {
+    return { kind: "presentation", id: action.slice(PRESENTATION_IMAGE_RULE.length), images: true };
+  }
+  if (action?.startsWith(PRESENTATION_RULE)) {
+    return { kind: "presentation", id: action.slice(PRESENTATION_RULE.length) };
+  }
+  return null;
+}
+
 /**
  * "Aprovar sempre" shows on the card: the server offers it on this request and the person may decide it. The server
  * says where (ADR 0173): on every request of an agent that asks only for what is risky, a merge, a deploy and a send

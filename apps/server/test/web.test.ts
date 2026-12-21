@@ -245,6 +245,13 @@ describe("web app serving", () => {
     expect(frames).toContain("blob:");
     expect(frames).not.toContain("*");
     expect(frames).not.toContain("https: ");
+    // Google's three editors by their folders, never the whole host: its forms would send out what a frame holds.
+    expect(frames.match(/https:\/\/docs\.google\.com\S*/g)).toEqual([
+      "https://docs.google.com/document/",
+      "https://docs.google.com/spreadsheets/",
+      "https://docs.google.com/presentation/",
+    ]);
+    expect(frames).not.toContain("accounts.google.com");
   });
 
   test("the runner bundle: JavaScript, revalidated, and never index.html when missing", async () => {

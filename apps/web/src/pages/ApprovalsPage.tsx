@@ -11,7 +11,7 @@ import {
   RUNNING_FOR_MS,
   runKeys,
 } from "@dougbot/client/lib/approval-card";
-import { aheadPhase, approveAlwaysOffered } from "@dougbot/client/lib/approval-kind";
+import { aheadPhase, approveAlwaysOffered, isDocEdit, isSlidesEdit } from "@dougbot/client/lib/approval-kind";
 import { approvalLead, approvalLeadRest } from "@dougbot/client/lib/approval-lead";
 import { approvalOriginShort } from "@dougbot/client/lib/approval-origin";
 import {
@@ -39,6 +39,7 @@ import {
   relativeTime,
   upcomingAt,
 } from "@dougbot/client/lib/format";
+import { changeLine, roundTitle, type Words } from "@dougbot/client/lib/google-doc-words";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { simpleScreens } from "@dougbot/client/lib/simple-mode";
 import { formatDuration, type ToolItem, toolItemsSaved, toolPhrase, workFromSteps } from "@dougbot/client/lib/work";
@@ -70,6 +71,7 @@ import type { TFunction } from "i18next";
 import { createContext, type ReactNode, useContext, useEffect, useMemo, useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
 import { AgentAvatar, AgentWho } from "@/components/AgentAvatar";
+import { ApprovalChanges } from "@/components/ApprovalChanges";
 import { ApprovalDraftBlock } from "@/components/ApprovalDraft";
 import {
   AheadLine,
@@ -509,6 +511,8 @@ export function ApprovalsPage({
                     if (!first || runs.length < 2) return rows;
                     // Requests sharing one card in the conversation: together, with "Aprovar tudo".
                     const agent = dir.agentById.get(first.agentId);
+                    // Edits of one Google Doc come together whoever asked: the document heads them, each row its agent.
+                    const round = roundTitle(items, t as unknown as Words);
                     const partial = approveAllPartial(
                       t,
                       items,
@@ -518,19 +522,25 @@ export function ApprovalsPage({
                       ),
                     );
                     return (
-                      <section key={first.messageId ?? first.id} className="ap-group" aria-label={agent?.name}>
+                      <section key={first.messageId ?? first.id} className="ap-group" aria-label={round ?? agent?.name}>
                         <div className="ap-group__head">
                           <span className="ap-group__who">
-                            <Trans
-                              t={t}
-                              i18nKey="approvals.groupHead"
-                              count={items.length}
-                              values={{ name: agent?.name ?? t("channel.unknownAgent") }}
-                              components={{
-                                b: <AgentWho agentId={first.agentId} name={agent?.name ?? t("channel.unknownAgent")} />,
-                              }}
-                              {...TYPED_VALUES}
-                            />
+                            {round ? (
+                              <b>{round}</b>
+                            ) : (
+                              <Trans
+                                t={t}
+                                i18nKey="approvals.groupHead"
+                                count={items.length}
+                                values={{ name: agent?.name ?? t("channel.unknownAgent") }}
+                                components={{
+                                  b: (
+                                    <AgentWho agentId={first.agentId} name={agent?.name ?? t("channel.unknownAgent")} />
+                                  ),
+                                }}
+                                {...TYPED_VALUES}
+                              />
+                            )}
                           </span>
                           <span className="ap-group__acts">
                             <ApproveAll items={items} />
@@ -657,7 +667,12 @@ function ReqRow({ approval: a, selected, onOpen }: { approval: Approval; selecte
   const place = useLinePlace(a);
   const via = useApprovalVia(a);
   const waits = approvalWaitsFor(a, dir.memberById.get(a.ownerUserId ?? agent?.ownerUserId ?? "")?.name);
-  const where = approvalTarget(a) ?? via.name;
+  // A Google Doc's or presentation's edit: what it changes, so that "Aprovar tudo" is never pressed on rows that all read the same.
+  const changes =
+    isDocEdit(a) || isSlidesEdit(a)
+      ? a.preview?.changes.map((change) => changeLine(change, true, t as unknown as Words)).join(" · ")
+      : null;
+  const where = changes || (approvalTarget(a) ?? via.name);
   const lead = approvalLead(a)?.title;
   // On its way (waiting for you, in line, running): when it was asked; decided: who decided and when.
   const live = p === "waiting" || p === "queued" || p === "running";
@@ -1067,7 +1082,11 @@ function ReviewBody({ approval: a, channel }: { approval: Approval; channel: str
               ) : (
                 <>
                   {runsCode && said}
-                  <ExactAction approval={a} bare />
+                  {a.preview ? (
+                    <ApprovalChanges preview={a.preview} approvalId={a.id} />
+                  ) : (
+                    <ExactAction approval={a} bare />
+                  )}
                 </>
               )
             }

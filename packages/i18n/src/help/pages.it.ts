@@ -394,40 +394,6 @@ export const helpIt: Partial<Record<HelpSlug, HelpDocument>> = {
       },
     ],
   },
-  conversations: {
-    title: "Conversazioni con un agente",
-    summary: "Iniziare una nuova conversazione, tornare a una precedente e cosa ricorda un agente dall’una all’altra.",
-    sections: [
-      {
-        id: "go-back",
-        heading: "Tornare a una conversazione precedente",
-        blocks: [
-          "La cronologia non sparisce quando inizia una nuova conversazione. Apri la conversazione con l’agente e cerca quella precedente:",
-          {
-            list: [
-              "**Sul sito e nell’app per computer**: le conversazioni sono le schede in alto, accanto al nome dell’agente. La freccia in giù, dopo il **+**, elenca quelle che non sono tra le schede, in **Altre sessioni**. Fai clic su una per riprendere da dove eri rimasto.",
-              "**Sul telefono**: tocca **···** in alto nella conversazione e poi **Sessioni precedenti**.",
-            ],
-          },
-          "L’agente può anche mandarti il link della conversazione. Si apre lì, nell’app in cui ti trovi.",
-        ],
-      },
-      {
-        id: "new",
-        heading: "Iniziare una nuova conversazione",
-        blocks: [
-          "Il **+** accanto alle schede apre una conversazione vuota con lo stesso agente. Quella precedente resta salvata e può continuare a lavorare. L’agente inizia la nuova senza ciò che è stato detto nell’altra, ma conserva quello che ha imparato, vedi [Memoria](/help/memory).",
-        ],
-      },
-      {
-        id: "everywhere",
-        heading: "Sul computer e sul telefono",
-        blocks: [
-          "Le conversazioni sono le stesse sul sito, nell’app per computer e sul telefono. Solo l’estensione del browser ha una conversazione propria con ogni agente.",
-        ],
-      },
-    ],
-  },
   memory: {
     title: "Memoria",
     summary: "Quello che ogni agente impara dalle conversazioni e dalle correzioni del team.",

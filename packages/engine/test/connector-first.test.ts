@@ -275,6 +275,7 @@ test("a service's sites and other names find its connector", () => {
   expect(connectorsForUrl("https://business.facebook.com/latest/home")).toEqual(["meta-ads", "facebook"]);
   expect(connectorsForUrl("https://adsmanager.facebook.com/adsmanager")).toEqual(["meta-ads"]);
   expect(connectorsForUrl("https://docs.google.com/spreadsheets/d/1")).toEqual(["google-sheets", "google-workspace"]);
+  expect(connectorsForUrl("https://docs.google.com/presentation/d/1")).toEqual(["google-slides", "google-workspace"]);
   expect(connectorsForUrl("https://docs.google.com/document/d/1")).toEqual(["google-docs", "google-workspace"]);
   expect(connectorsForUrl("https://acme.atlassian.net/jira")).toEqual(["atlassian"]);
   expect(connectorsForUrl("https://mail.google.com/mail/u/0/?view=cm")).toEqual(["gmail", "google-workspace"]);
@@ -283,9 +284,6 @@ test("a service's sites and other names find its connector", () => {
   expect(connectorsForUrl("https://github.com.example.com/")).toEqual([]);
   expect(connectorsForUrl("not a url")).toEqual([]);
   expect(catalogConnector("Meta Business Suite")?.id).toBe("meta-ads");
-  expect(connectorsForUrl("https://ads.google.com/aw/campaigns")).toEqual(["google-ads"]);
-  expect(catalogConnector("Google Ads")?.id).toBe("google-ads");
-  expect(catalogConnector("AdWords")?.id).toBe("google-ads");
   expect(catalogConnector("Facebook Ads")?.id).toBe("meta-ads");
   expect(catalogConnector("Facebook")?.id).toBe("facebook");
 });

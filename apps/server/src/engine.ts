@@ -66,6 +66,8 @@ import {
   createClaudeCodeBrain,
   createCliPrewarm,
   createCoAuthorToolSource,
+  createComposioDocsToolSource,
+  createComposioSlidesToolSource,
   createConnectionRequestToolSource,
   createConnectorToolSource,
   createContextToolSource,
@@ -1222,6 +1224,18 @@ export function buildEngine(o: EngineOptions) {
           resolveHost: o.resolveHost,
         }),
       }),
+      // Google Docs by excerpt on the Composio connections (docs/adr/doug-0219-google-docs-edits.md).
+      createComposioDocsToolSource({
+        composio,
+        artifacts,
+        media: connectorMediaLinks({
+          secret: config.DOUGBOT_SECRET,
+          publicUrl: config.PUBLIC_URL,
+          resolveHost: o.resolveHost,
+        }),
+      }),
+      // Google Slides by what changes on each slide, the same way (docs/adr/doug-0220-google-slides-edits.md).
+      createComposioSlidesToolSource({ composio }),
       // People's mailboxes (ADR 0038): only when the server has a mail path (Composio, IMAP).
       createMailToolSource({
         keyWrappers,

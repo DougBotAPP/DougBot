@@ -396,40 +396,6 @@ export const helpNl: Partial<Record<HelpSlug, HelpDocument>> = {
       },
     ],
   },
-  conversations: {
-    title: "Gesprekken met een agent",
-    summary: "Een nieuw gesprek beginnen, teruggaan naar een eerder gesprek en wat een agent ertussen onthoudt.",
-    sections: [
-      {
-        id: "go-back",
-        heading: "Teruggaan naar een eerder gesprek",
-        blocks: [
-          "De geschiedenis verdwijnt niet als er een nieuw gesprek begint. Open het gesprek met de agent en zoek het eerdere op:",
-          {
-            list: [
-              "**Op de website en in de computer-app**: de gesprekken zijn de tabbladen bovenaan, naast de naam van de agent. De pijl omlaag na de **+** toont onder **Andere sessies** de gesprekken die niet in de tabbladen staan. Klik er een aan om verder te gaan waar je was gebleven.",
-              "**Op de telefoon**: tik bovenaan het gesprek op **···** en dan op **Eerdere sessies**.",
-            ],
-          },
-          "De agent kan je ook de link naar het gesprek sturen. Die opent meteen in de app waarin je zit.",
-        ],
-      },
-      {
-        id: "new",
-        heading: "Een nieuw gesprek beginnen",
-        blocks: [
-          "De **+** naast de tabbladen opent een leeg gesprek met dezelfde agent. Het eerdere blijft bewaard en kan doorwerken. De agent begint het nieuwe zonder wat er in het andere is gezegd, maar houdt wat hij heeft geleerd, zie [Geheugen](/help/memory).",
-        ],
-      },
-      {
-        id: "everywhere",
-        heading: "Op de computer en de telefoon",
-        blocks: [
-          "De gesprekken zijn hetzelfde op de website, in de computer-app en op de telefoon. Alleen de browserextensie heeft een eigen gesprek met elke agent.",
-        ],
-      },
-    ],
-  },
   memory: {
     title: "Geheugen",
     summary: "Wat elke agent leert van gesprekken en van de correcties van het team.",

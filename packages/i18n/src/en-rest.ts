@@ -6402,8 +6402,36 @@ export const enRest = {
       /** Unfolds the run into its requests, each with its own decision. */
       show: "See each one",
     },
+    /** "Always approve in this presentation": one Google Slides presentation's edits (doug-0220). Loosely typed: see `ai-gov.ts`. */
+    deckAlways: {
+      fileRuleOn: "Always approve in this file",
+      fileRuleOff: "Ask for approval again",
+      fileRuleAccount: "Google Sheets account",
+      fileRuleHint: "Applies to all agents already allowed to edit this file, including images and deletions.",
+      imageButton: "Always approve images",
+      imageNote:
+        "{{name}} can import images from the web into this presentation without asking. Removing elements still requires approval.",
+      imageRule: "Insert web images in the presentation",
+      imageOn: "{{name}} adds web images to this presentation without asking",
+      button: "Always approve in this presentation",
+      note: "{{name}} changes this presentation without asking from now on, and only this one. Each change still shows here, with its before and its after. Still asks: taking out a slide or an element, and pictures from the internet. To turn it off: in the presentation's panel, or in Tools and access, on {{name}}'s page.",
+      repeat: "They can change this presentation without asking.",
+      rule: "Change a Google presentation",
+      ruleNamed: "Change the presentation “{{title}}”",
+      outcome: "Always approved in this presentation",
+      on: "{{name}} changes this presentation without asking",
+      done: "{{name}} asks again before changing this presentation.",
+    } as LooseWords,
     always: {
       button: "Always approve",
+      /** One Google Doc's edits by this agent, and nothing else. */
+      document: "Always approve in this document",
+      noteDocument:
+        "{{name}} changes this document without asking from now on, and only this one. Each change still shows here, with its before, its after and Undo. To turn it off: in the document's panel, or in Tools and access, on {{name}}'s page.",
+      repeatDocument: "They can change this document without asking.",
+      /** That rule in the agent's page and in Governance, with the document's title when the reader may know it. */
+      documentRule: "Change a Google document",
+      documentRuleNamed: "Change the document “{{title}}”",
       /** The SQL tool's reads of one project only (anything else it runs still asks). */
       reads: "Always approve reads",
       note: "Covers {{actions}} from now on, with any values. To undo: Tools and access, on {{name}}'s page.",
@@ -6495,6 +6523,8 @@ export const enRest = {
     outcomeApprovedBy: "Approved by {{name}}",
     /** A request the person made themselves, which they may decide as an approver by role (ADR 0126). */
     requesterDecides: "Asked by someone who approves it by role, so they may decide it too",
+    /** Nobody was asked: "Aprovar sempre neste documento" let it in. */
+    outcomeByRule: "Always approved in this document",
     outcomeApprovedByYou: "Approved by you",
     outcomeRefusedBy: "Refused by {{name}}",
     outcomeRefusedByYou: "Refused by you",
@@ -6516,6 +6546,221 @@ export const enRest = {
       comment: "Comment",
       message: "Message",
       text: "Text",
+    },
+    /** The Google Doc beside the conversation (doug-0219, step 2). */
+    googleDoc: {
+      passage: {
+        title: "Edit passage",
+        paste: "Paste the copied passage here",
+        asking: "If the browser asks to see what you copied, click Allow. Or paste the passage below.",
+        find: "Find passage",
+        missing: "I couldn't find that passage in this document. Copy it again or paste it below.",
+        choose: "Choose the passage to edit.",
+        more: "Show more matches",
+        agent: "Choose an agent",
+        noEditor: "No agent in this conversation can edit this document.",
+      },
+      /** Several files open beside the conversation, one tab each, and a request waiting on one of them. */
+      tabs: {
+        label: "Open files",
+        pending: "Pending edit request",
+        close: "Close {{title}}",
+        see: "See what changes",
+        backToChat: "Back to conversation",
+        openBeside: "Open beside:",
+        openBesideDrop: "Don't reference this file in this message",
+        openBesideOpen: "Open {{title}} beside",
+      },
+      see: "See in the document",
+      undo: "Undo",
+      /** The panel's buttons: take the conversation's place, and stand beside it again. */
+      expand: "Expand",
+      shrink: "Back beside the conversation",
+      label: "Document: {{title}}",
+      account: "Through {{account}}",
+      live: "Live · read at {{time}}",
+      reading: "Opening the document…",
+      truncated: "The document is long: the panel shows its beginning. The rest is in Google Docs.",
+      empty: "The document is empty.",
+      state: {
+        pending: "Waiting for your approval: the excerpt in yellow is what will change.",
+        applied: "Edited: the excerpt in green is what the agent wrote.",
+        changed_since:
+          "Edited, then someone changed what the agent wrote. Green marks the part that is still the same.",
+        undone: "This edit was undone.",
+        stale:
+          "Someone changed this excerpt after it was asked. Approving writes nothing: ask the agent to propose it again.",
+        not_written: "Nothing was written: someone changed this excerpt while the request waited.",
+        open: "The document is open here beside. What any person or agent writes in it shows by itself.",
+        closed: "This edit wasn't made.",
+      },
+      removed: "Deleted text",
+      toExcerpt: "See the excerpt",
+      /** On an approved edit's card when nothing was written. */
+      excerptChanged:
+        "Nothing was written: someone changed this excerpt while the request waited. The agent reads it again and proposes it again.",
+      documentMoving: "Nothing was written: the document kept changing while the agent tried. It can propose it again.",
+      /** A Google Docs link in a message, to open beside the conversation. */
+      kind: {
+        document: "Google Docs document",
+        spreadsheets: "Google Sheets spreadsheet",
+        presentation: "Google Slides presentation",
+      },
+      openIn: {
+        document: "Open in Google Docs",
+        spreadsheets: "Open in Google Sheets",
+        presentation: "Open in Google Slides",
+      },
+      /** Google's own editor in the panel, and our reading of a document beside it. */
+      editor: {
+        frame: "Google editor: {{title}}",
+        account: "Google account that opens the file",
+        /** Its place in Google's own list of accounts, 1 the first. */
+        accountN: "Google account {{n}}",
+        reload: "Load the editor again",
+        help: "Google asked you to sign in, or didn't open? Choose another account here, or sign in on Google and then load it again.",
+        signIn: "Sign in on Google",
+        signInHint: "Opens in another tab. Once signed in, load the editor again here.",
+        pending: "A change waits for your approval.",
+        applied: "The approved change is in the document.",
+        backToEditor: "Back to the Google editor",
+        text: "See the text only",
+        textHint: "If the Google editor doesn't open: the document's text, as DougBot reads it.",
+        seeChanges: "See the changes",
+        seeCard: "See the card",
+      },
+      /** "Changes": what was asked on the document in this conversation and what the agents did, action by action. */
+      /** One card with the changes of several agents to one document. */
+      round: {
+        title: "Changes to “{{title}}”",
+        lead: "Approve everything or refuse just one: each change goes in on its own.",
+      },
+      changes: {
+        title: "Changes",
+        close: "Close the changes",
+        loading: "Gathering what was done…",
+        empty: "Nothing asked on this document in this conversation yet. Ask the agent for a change and it shows here.",
+        unread: "The document can't be read right now, so nothing can be taken back. Try again in a moment.",
+        noWords: "A request with no message in this conversation",
+        /** An action done, in one line; `was` and `now` are short excerpts. */
+        did: {
+          replace: "Changed “{{was}}” to “{{now}}”",
+          insert: "Added “{{now}}”",
+          delete: "Removed “{{was}}”",
+          format: "Restyled “{{was}}”: {{style}}",
+          restore: "Put back the style of “{{was}}”",
+          picture: "Put in the picture “{{name}}”",
+          pictureOut: "Took out the picture “{{name}}”",
+        },
+        /** The same action while it waits, or when it wasn't done. */
+        asks: {
+          replace: "Change “{{was}}” to “{{now}}”",
+          insert: "Add “{{now}}”",
+          delete: "Remove “{{was}}”",
+          format: "Restyle “{{was}}”: {{style}}",
+          restore: "Put back the style of “{{was}}”",
+          picture: "Put in the picture “{{name}}”",
+          pictureOut: "Take out the picture “{{name}}”",
+        },
+        state: {
+          waiting: "Waiting for approval",
+          done: "Done",
+          redone: "Redone",
+          withdrawn: "Taken back",
+          changed: "Changed since",
+          not_applied: "Not applied",
+        },
+        why: {
+          waiting: "Its card in the conversation waits for your decision.",
+          withdrawn: "The excerpt went back to what it was before this action.",
+          changed: "Someone changed this excerpt since. Taking it back would erase their words, so it stays as it is.",
+          not_applied: "None of this was written in the document.",
+        },
+        redo: "Redo",
+        note: "What should change?",
+        follow: "View new edit",
+        sent: "Request sent",
+        withdraw: "Take back",
+        withdrawAll: "Take back all {{n}}",
+        together: "This action touches another one of the same request. They only go back together:",
+        withdrawn: "Action taken back. The rest of the document stayed as it was.",
+        withdrawnAll: "{{n}} actions taken back. The rest of the document stayed as it was.",
+        notYours: "Only who could approve this edit can take it back.",
+      },
+      /** "Always approve in this document", in the panel's footer, for who may turn it off. */
+      rule: {
+        on: "{{name}} changes this document without asking",
+        off: "Ask again",
+        done: "{{name}} asks again before changing this document.",
+      },
+      link: {
+        hint: "Follow what you and the agent write, without leaving the conversation.",
+        open: "Open beside",
+      },
+      /** Google Slides: where a change is and what it is when it isn't words (docs/adr/doug-0220-google-slides-edits.md). */
+      slides: {
+        see: "See in the presentation",
+        place: "Slide {{n}}",
+        notes: "speaker notes",
+        what: {
+          slide_added: "new slide",
+          slide_removed: "slide taken out",
+          slide_moved: "slide moved",
+          item_added: "new element",
+          item_removed: "element taken out",
+          look: "change of looks",
+        },
+        empty:
+          "Nothing asked on this presentation in this conversation yet. Ask the agent for a change and it shows here.",
+        noWayBack:
+          "Google can't bring this one back from here. The presentation's version history in Google Slides has what was there before.",
+      },
+      confirm: {
+        title: "Undo this edit?",
+        lead: "Only what the agent wrote goes back to what it was. The rest of the document stays. Check what changes:",
+        go: "Undo now",
+        cancel: "Back",
+        loading: "Checking what changes…",
+        done: "Edit undone.",
+      },
+    } as unknown as LooseWords,
+    /** What a call will change, before and after (a Google Doc's excerpt, docs/adr/doug-0219-google-docs-edits.md). */
+    preview: {
+      before: "Before",
+      after: "After",
+      account: "With {{account}}",
+      open: "Open the document",
+      nothing: "(nothing)",
+      kind: {
+        replace: "Replace",
+        insert: "Insert",
+        delete: "Delete",
+        format: "Format",
+        restore: "Put the formatting back",
+        /** A Drive picture an edit puts in, or takes out. */
+        picture: "Insert picture",
+        pictureOut: "Take picture out",
+      },
+      format: {
+        bold: "bold",
+        notBold: "not bold",
+        italic: "italic",
+        notItalic: "not italic",
+        bullets: "bulleted list",
+        noBullets: "no bullets",
+        HEADING_1: "Heading 1",
+        HEADING_2: "Heading 2",
+        HEADING_3: "Heading 3",
+        NORMAL_TEXT: "Normal text",
+        START: "aligned left",
+        CENTER: "centered",
+        END: "aligned right",
+        JUSTIFIED: "justified",
+        spaceBefore: "{{pt}} pt of space before",
+        spaceAfter: "{{pt}} pt of space after",
+        spaceBeforeStyle: "space before as in the document's style",
+        spaceAfterStyle: "space after as in the document's style",
+      },
     },
     warning: {
       production: "Goes to production",
@@ -15219,7 +15464,6 @@ export const enRest = {
       amplitude: { "1": "See charts and dashboards", "2": "Create charts" },
       himetrica: { "1": "See visits, funnels and revenue", "2": "Create and edit funnels" },
       tiktok_ads: { "1": "See campaigns, ad groups and results", "2": "Create and adjust campaigns and ads" },
-      google_ads: { "1": "See campaigns, keywords, costs and results", "2": "Look up keyword ideas and forecasts" },
       meta_ads: {
         "1": "See campaigns and results",
         "2": "Create and adjust campaigns",
@@ -15227,6 +15471,7 @@ export const enRest = {
       },
       google_docs: { "1": "Search and read documents", "2": "Create and edit documents" },
       google_sheets: { "1": "Read spreadsheets", "2": "Add rows and update cells" },
+      google_slides: { "1": "Read presentations and see their slides", "2": "Create and change slides" },
       google_calendar: {
         "1": "See calendars, events and free time",
         ask: "Creating or changing events always asks for your approval",
@@ -15446,6 +15691,7 @@ export const enRest = {
       drive: "Google Drive files and folders: search, read, create and share.",
       google_docs: "Google Docs documents, read and written as text.",
       google_sheets: "Google Sheets spreadsheets: read, add rows and update cells.",
+      google_slides: "Google Slides presentations: read, create and change slides.",
       google_calendar: "Google Calendar events, schedules and free time.",
       onedrive: "OneDrive files and folders (Microsoft 365).",
       slack: "Slack channels, messages and threads.",
@@ -15498,7 +15744,6 @@ export const enRest = {
       amplitude: "Charts, dashboards and experiments.",
       himetrica: "Visitors, funnels, revenue and search traffic.",
       tiktok_ads: "TikTok ad campaigns, ad groups, ads and their results.",
-      google_ads: "Google Ads campaigns, keywords, costs and results, for reading only.",
       meta_ads: "Facebook and Instagram ad campaigns and results.",
       klaviyo: "Campaigns, flows, lists and profiles.",
       millionsend: "Email campaigns, lists and contacts.",
@@ -16065,6 +16310,13 @@ export const enRest = {
       drive_comment: "Add comment",
       drive_share_file: "Share file",
       drive_trash_file: "Move file to trash",
+      docs_read: "Read Google Doc",
+      docs_view: "See Google Doc pages",
+      docs_edit: "Edit part of a Google Doc",
+      docs_undo: "Undo Google Doc edit",
+      slides_read: "Read Google Slides",
+      slides_edit: "Edit Google Slides",
+      slides_undo: "Undo Google Slides edit",
       // Figma
       get_projects_in_team: "List the projects of a team",
       get_files_in_project: "List the files of a project",
@@ -17290,6 +17542,16 @@ export const enRest = {
       unavailable: "This service can't be connected here.",
       /** The connection is renewing its sign-in at this very moment (`connector.busy`): a second try works. */
       busy: "This connection is renewing its sign-in. Try again in a moment.",
+      /** A Google Doc edited by excerpt while someone writes in it (doug-0219). */
+      excerptChanged: "Someone changed this excerpt of the document after the edit. Nothing was written.",
+      documentMoving: "The document keeps changing right now. Nothing was written: try again in a moment.",
+      goesTogether:
+        "This action touches another one of the same request: they only go back together. Nothing was changed.",
+      googleDocNoAccount: "Connect a Google Docs account to open documents here.",
+      googleDocNone: "This request has no document to open here.",
+      googleDocNoUndo: "This edit can't be undone from here.",
+      googleDocNotYours: "Only who could approve this edit can undo it.",
+      googleDocUndone: "This edit was already undone.",
       /** A WhatsApp number whose agent's AI is asked for before the number has an agent (`whatsapp.no_agent`). */
       whatsappNoAgent: "Choose this number's agent first.",
       /**
@@ -27445,6 +27707,8 @@ export const enRest = {
       /** An agent's card asking for a change to its own settings (`request_settings_change`). */
       settings_request: "Asks for a change to its own settings",
       approval_request: "Approval request: {{title}}",
+      approval_by_rule: "Always approved in this document: {{title}}",
+      approval_by_deck_rule: "Always approved in this presentation: {{title}}",
       secret_request: "{{agent}} asked for a key: {{name}}",
       secret_requestAnon: "Asked for a key: {{name}}",
       browser_handoff: "I need help in my browser.",
@@ -27520,6 +27784,11 @@ export const enRest = {
     moveUp: "Move up",
     moveDown: "Move down",
     restoreOrder: "Restore default order",
+  },
+  desktopDm: {
+    label: "Agent chats",
+    separate: "Separate in app",
+    shared: "Same as web & mobile",
   },
   widgets: {
     tab: "Widgets",

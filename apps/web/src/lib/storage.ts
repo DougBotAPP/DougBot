@@ -78,6 +78,10 @@ export const STORAGE_KEYS = {
   sidebarWidth: "agentes.sidebar.width",
   /** The width in px the person dragged the pane beside a conversation to (an agent's side, a docked thread). */
   rightPaneWidth: "dougbot.rightPaneWidth",
+  /** The same for the pane that holds Google's editor, which wants more room (`lib/right-pane-width.ts`). */
+  editorPaneWidth: "dougbot.editorPaneWidth",
+  /** Which of the browser's Google accounts each file's editor opens as (JSON, `lib/google-account.ts`). */
+  googleAccounts: "dougbot.googleAccounts",
   /** Prefix (`.<user id>.<org id>`): the sidebar categories that person closed in that workspace (JSON array of ids). */
   sidebarSections: "agentes.sidebar.sections",
   /** Prefix (`.<user id>.<org id>`): how the lab's Todas stands, JSON `ListArrangement` (`lab-list.ts`). */
@@ -100,6 +104,8 @@ export const STORAGE_KEYS = {
   rightHandSeen: "agentes.rightHand.seen",
   /** The desktop app's right click: "ours" (default) or "system" (lib/context-menu.ts). */
   menuLook: "agentes.desktop.menu",
+  /** The desktop app's agent DMs: "separate" (default, `x:desktop`) or "shared" (same as web & mobile). */
+  desktopDmMode: "agentes.desktop.dmMode",
   /** Prefix (`.<message id>`, in `sessionStore`): the Connect dialog already opened by itself for that message. */
   noAiOpened: "agentes.noAi.opened",
   /** Prefix (`.<orgId>`, in `sessionStore`): this tab came back from paying and the hold hasn't lifted yet. */

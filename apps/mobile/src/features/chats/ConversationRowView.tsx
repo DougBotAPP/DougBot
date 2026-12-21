@@ -48,7 +48,7 @@ import { AgentFace, agentBadgeInset, Face } from "../shared/Face";
 import { type Directory, useColors, useDirectory, useNow, useWhen } from "../shared/hooks";
 import { agentLook, displayCase } from "../shared/logic";
 import { usePresenceOf } from "../status/hooks";
-import { agentDmWorkDisplay, type ConversationRow, type LastLine, opensAt, rowBadge, threadRowLines } from "./logic";
+import { agentDmWorkDisplay, type ConversationRow, type LastLine, rowBadge, threadRowLines } from "./logic";
 import {
   cssColorToArgb,
   isEligibleForNativeChatRow,
@@ -310,7 +310,7 @@ const ConversationRowCore = memo(function ConversationRowCore({
 
   const starts = Boolean(onStart && r.kind === "dm");
   const href = r.channelId
-    ? chatHref(opensAt(r), r.kind === "thread" || r.kind === "mission" ? r.threadId : null)
+    ? chatHref(r.channelId, r.kind === "thread" || r.kind === "mission" ? r.threadId : null)
     : null;
   const open = () => {
     onOpen?.();
@@ -318,7 +318,7 @@ const ConversationRowCore = memo(function ConversationRowCore({
     else if (href) router.push(href);
   };
   const warm = () => {
-    if (org && r.channelId && r.kind !== "thread" && r.kind !== "mission") prefetch(opensAt(r));
+    if (org && r.channelId && r.kind !== "thread" && r.kind !== "mission") prefetch(r.channelId);
   };
   const peekHref = starts && r.kind === "dm" ? (`/agent/${r.with.id}` as const) : href;
   const peeks = Platform.OS === "ios" && peekHref !== null;

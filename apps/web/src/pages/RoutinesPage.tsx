@@ -39,7 +39,6 @@ import { createsRoutinesFor, managesAgent } from "@dougbot/client/lib/audience";
 import { agentThinks } from "@dougbot/client/lib/brain";
 import { draftedBrain, pickedInto } from "@dougbot/client/lib/brain-draft";
 import type { RunStatus } from "@dougbot/client/lib/calendar";
-import { dmOfChannel } from "@dougbot/client/lib/dm-tabs";
 import { errorText } from "@dougbot/client/lib/errors";
 import { FIELD_LIMITS } from "@dougbot/client/lib/field-limits";
 import { formatBytes } from "@dougbot/client/lib/files";
@@ -1849,7 +1848,7 @@ function useWhereHint() {
   const dms = useDms(org.id);
   return (target: RoutineTarget): "thread" | "channel" | "dm" | "artifact" | "widget" => {
     if (target.type !== "conversation") return target.type;
-    if (dmOfChannel(dms.data, target.channelId)) return "dm";
+    if (dms.data?.some((d) => d.channelId === target.channelId)) return "dm";
     return target.threadId ? "thread" : "channel";
   };
 }

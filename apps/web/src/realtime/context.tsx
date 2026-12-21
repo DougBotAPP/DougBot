@@ -739,6 +739,7 @@ function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams:
     const buildPayload = () => {
       const state = streams.get().streams;
       const agents = qc.getQueryData<Agent[]>(keys.agents(orgId)) ?? [];
+      const dms = qc.getQueryData<DirectMessage[]>(keys.dms(orgId)) ?? [];
       const activeRuns = Object.values(state.runs)
         .filter(
           (run) =>
@@ -762,8 +763,11 @@ function useRealtimeRuntime(orgId: string, createSocket: SocketFactory, streams:
         const agent = agents.find((a) => a.id === run.agentId);
         if (!agent) continue;
         seenAgents.add(run.agentId);
-        // The very conversation it works in: a DM's channel opens as the DM, on that tab.
-        const link = `/org/${encodeURIComponent(orgId)}/c/${encodeURIComponent(run.channelId)}`;
+        const dm = dms.find((d) => d.channelId === run.channelId);
+        const link =
+          dm && dm.with.type === "agent"
+            ? `/org/${encodeURIComponent(orgId)}/dm/agent/${encodeURIComponent(dm.with.id)}`
+            : `/org/${encodeURIComponent(orgId)}/c/${encodeURIComponent(run.channelId)}`;
         const rawTask = (run.step?.said || run.toolDetail || run.tool || "").replace(/\s+/g, " ").trim();
         const task = Array.from(rawTask).slice(0, 160).join("");
         out.push({

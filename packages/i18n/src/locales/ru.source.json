@@ -6213,6 +6213,60 @@
   "liveVoice.room.noNotes": {
     "value": "Too little was said for notes."
   },
+  "liveVoice.room.shareScreen": {
+    "value": "Show screen"
+  },
+  "liveVoice.room.hideScreen": {
+    "value": "Hide screen"
+  },
+  "liveVoice.room.screenShared": {
+    "value": "Sharing screen"
+  },
+  "liveVoice.room.openComputer": {
+    "value": "Open computer"
+  },
+  "liveVoice.room.spotlight": {
+    "value": "Focus view"
+  },
+  "liveVoice.room.grid": {
+    "value": "Grid view"
+  },
+  "liveVoice.room.sideChat": {
+    "value": "Conversation"
+  },
+  "liveVoice.room.people": {
+    "value": "People"
+  },
+  "liveVoice.room.openFile": {
+    "value": "Open file"
+  },
+  "liveVoice.room.stageFile": {
+    "value": "{{name}} is editing"
+  },
+  "liveVoice.room.stageScreen": {
+    "value": "{{name}}'s screen"
+  },
+  "liveVoice.room.switchToFile": {
+    "value": "File"
+  },
+  "liveVoice.room.switchToScreen": {
+    "value": "Screen"
+  },
+  "liveVoice.room.chatPlaceholder": {
+    "value": "Message the conversation…"
+  },
+  "liveVoice.room.chatEmpty": {
+    "value": "Messages in this conversation appear here while you talk."
+  },
+  "liveVoice.room.screenUnavailable": {
+    "value": "Screen unavailable"
+  },
+  "liveVoice.room.connectingScreen": {
+    "value": "Opening screen…"
+  },
+  "liveVoice.room.followAgent": {
+    "value": "Follow {{name}}"
+  },
   "liveVoice.listen.menu": {
     "value": "Listen"
   },
@@ -23190,6 +23244,30 @@
   "actionCard.connect_app.connector": {
     "value": "Connector"
   },
+  "actionCard.sign_document.noSuggestion": {
+    "value": "Unable to generate a suggestion for this name. Draw or choose an image."
+  },
+  "actionCard.sign_document.method": {
+    "value": "How would you like to sign?"
+  },
+  "actionCard.sign_document.draw": {
+    "value": "Draw"
+  },
+  "actionCard.sign_document.upload": {
+    "value": "Image"
+  },
+  "actionCard.sign_document.suggest": {
+    "value": "Suggestion"
+  },
+  "actionCard.sign_document.choose": {
+    "value": "Choose image"
+  },
+  "actionCard.sign_document.invalidImage": {
+    "value": "Use a PNG or JPG up to 10 MB with a visible signature."
+  },
+  "actionCard.sign_document.notice": {
+    "value": "By signing, you allow DougBot to include your name, IP, date, time and signature ID in the PDF."
+  },
   "actionCard.sign_document.title": {
     "value": "Sign {{name}}"
   },
@@ -26180,8 +26258,47 @@
   "approval.run.show": {
     "value": "See each one"
   },
+  "approval.deckAlways.button": {
+    "value": "Always approve in this presentation"
+  },
+  "approval.deckAlways.note": {
+    "value": "{{name}} changes this presentation without asking from now on, and only this one. Each change still shows here, with its before and its after. Still asks: taking out a slide or an element, and pictures from the internet. To turn it off: in the presentation's panel, or in Tools and access, on {{name}}'s page."
+  },
+  "approval.deckAlways.repeat": {
+    "value": "They can change this presentation without asking."
+  },
+  "approval.deckAlways.rule": {
+    "value": "Change a Google presentation"
+  },
+  "approval.deckAlways.ruleNamed": {
+    "value": "Change the presentation “{{title}}”"
+  },
+  "approval.deckAlways.outcome": {
+    "value": "Always approved in this presentation"
+  },
+  "approval.deckAlways.on": {
+    "value": "{{name}} changes this presentation without asking"
+  },
+  "approval.deckAlways.done": {
+    "value": "{{name}} asks again before changing this presentation."
+  },
   "approval.always.button": {
     "value": "Always approve"
+  },
+  "approval.always.document": {
+    "value": "Always approve in this document"
+  },
+  "approval.always.noteDocument": {
+    "value": "{{name}} changes this document without asking from now on, and only this one. Each change still shows here, with its before, its after and Undo. To turn it off: in the document's panel, or in Tools and access, on {{name}}'s page."
+  },
+  "approval.always.repeatDocument": {
+    "value": "They can change this document without asking."
+  },
+  "approval.always.documentRule": {
+    "value": "Change a Google document"
+  },
+  "approval.always.documentRuleNamed": {
+    "value": "Change the document “{{title}}”"
   },
   "approval.always.reads": {
     "value": "Always approve reads"
@@ -26387,6 +26504,9 @@
   "approval.requesterDecides": {
     "value": "Asked by someone who approves it by role, so they may decide it too"
   },
+  "approval.outcomeByRule": {
+    "value": "Always approved in this document"
+  },
   "approval.outcomeApprovedByYou": {
     "value": "Approved by you"
   },
@@ -26437,6 +26557,441 @@
   },
   "approval.change.text": {
     "value": "Text"
+  },
+  "approval.googleDoc.passage.title": {
+    "value": "Edit passage"
+  },
+  "approval.googleDoc.passage.paste": {
+    "value": "Paste the copied passage here"
+  },
+  "approval.googleDoc.passage.asking": {
+    "value": "If the browser asks to see what you copied, click Allow. Or paste the passage below."
+  },
+  "approval.googleDoc.passage.find": {
+    "value": "Find passage"
+  },
+  "approval.googleDoc.passage.missing": {
+    "value": "I couldn't find that passage in this document. Copy it again or paste it below."
+  },
+  "approval.googleDoc.passage.choose": {
+    "value": "Choose the passage to edit."
+  },
+  "approval.googleDoc.passage.more": {
+    "value": "Show more matches"
+  },
+  "approval.googleDoc.passage.agent": {
+    "value": "Choose an agent"
+  },
+  "approval.googleDoc.passage.noEditor": {
+    "value": "No agent in this conversation can edit this document."
+  },
+  "approval.googleDoc.see": {
+    "value": "See in the document"
+  },
+  "approval.googleDoc.undo": {
+    "value": "Undo"
+  },
+  "approval.googleDoc.expand": {
+    "value": "Expand"
+  },
+  "approval.googleDoc.shrink": {
+    "value": "Back beside the conversation"
+  },
+  "approval.googleDoc.label": {
+    "value": "Document: {{title}}"
+  },
+  "approval.googleDoc.account": {
+    "value": "Through {{account}}"
+  },
+  "approval.googleDoc.live": {
+    "value": "Live · read at {{time}}"
+  },
+  "approval.googleDoc.reading": {
+    "value": "Opening the document…"
+  },
+  "approval.googleDoc.truncated": {
+    "value": "The document is long: the panel shows its beginning. The rest is in Google Docs."
+  },
+  "approval.googleDoc.empty": {
+    "value": "The document is empty."
+  },
+  "approval.googleDoc.state.pending": {
+    "value": "Waiting for your approval: the excerpt in yellow is what will change."
+  },
+  "approval.googleDoc.state.applied": {
+    "value": "Edited: the excerpt in green is what the agent wrote."
+  },
+  "approval.googleDoc.state.changed_since": {
+    "value": "Edited, then someone changed what the agent wrote. Green marks the part that is still the same."
+  },
+  "approval.googleDoc.state.undone": {
+    "value": "This edit was undone."
+  },
+  "approval.googleDoc.state.stale": {
+    "value": "Someone changed this excerpt after it was asked. Approving writes nothing: ask the agent to propose it again."
+  },
+  "approval.googleDoc.state.not_written": {
+    "value": "Nothing was written: someone changed this excerpt while the request waited."
+  },
+  "approval.googleDoc.state.open": {
+    "value": "The document is open here beside. What any person or agent writes in it shows by itself."
+  },
+  "approval.googleDoc.state.closed": {
+    "value": "This edit wasn't made."
+  },
+  "approval.googleDoc.removed": {
+    "value": "Deleted text"
+  },
+  "approval.googleDoc.toExcerpt": {
+    "value": "See the excerpt"
+  },
+  "approval.googleDoc.excerptChanged": {
+    "value": "Nothing was written: someone changed this excerpt while the request waited. The agent reads it again and proposes it again."
+  },
+  "approval.googleDoc.documentMoving": {
+    "value": "Nothing was written: the document kept changing while the agent tried. It can propose it again."
+  },
+  "approval.googleDoc.kind.document": {
+    "value": "Google Docs document"
+  },
+  "approval.googleDoc.kind.spreadsheets": {
+    "value": "Google Sheets spreadsheet"
+  },
+  "approval.googleDoc.kind.presentation": {
+    "value": "Google Slides presentation"
+  },
+  "approval.googleDoc.openIn.document": {
+    "value": "Open in Google Docs"
+  },
+  "approval.googleDoc.openIn.spreadsheets": {
+    "value": "Open in Google Sheets"
+  },
+  "approval.googleDoc.openIn.presentation": {
+    "value": "Open in Google Slides"
+  },
+  "approval.googleDoc.editor.frame": {
+    "value": "Google editor: {{title}}"
+  },
+  "approval.googleDoc.editor.account": {
+    "value": "Google account that opens the file"
+  },
+  "approval.googleDoc.editor.accountN": {
+    "value": "Google account {{n}}"
+  },
+  "approval.googleDoc.editor.reload": {
+    "value": "Load the editor again"
+  },
+  "approval.googleDoc.editor.help": {
+    "value": "Google asked you to sign in, or didn't open? Choose another account here, or sign in on Google and then load it again."
+  },
+  "approval.googleDoc.editor.signIn": {
+    "value": "Sign in on Google"
+  },
+  "approval.googleDoc.editor.signInHint": {
+    "value": "Opens in another tab. Once signed in, load the editor again here."
+  },
+  "approval.googleDoc.editor.pending": {
+    "value": "A change waits for your approval."
+  },
+  "approval.googleDoc.editor.applied": {
+    "value": "The approved change is in the document."
+  },
+  "approval.googleDoc.editor.backToEditor": {
+    "value": "Back to the Google editor"
+  },
+  "approval.googleDoc.editor.text": {
+    "value": "See the text only"
+  },
+  "approval.googleDoc.editor.textHint": {
+    "value": "If the Google editor doesn't open: the document's text, as DougBot reads it."
+  },
+  "approval.googleDoc.editor.seeChanges": {
+    "value": "See the changes"
+  },
+  "approval.googleDoc.editor.seeCard": {
+    "value": "See the card"
+  },
+  "approval.googleDoc.round.title": {
+    "value": "Changes to “{{title}}”"
+  },
+  "approval.googleDoc.round.lead": {
+    "value": "Approve everything or refuse just one: each change goes in on its own."
+  },
+  "approval.googleDoc.changes.title": {
+    "value": "Changes"
+  },
+  "approval.googleDoc.changes.close": {
+    "value": "Close the changes"
+  },
+  "approval.googleDoc.changes.loading": {
+    "value": "Gathering what was done…"
+  },
+  "approval.googleDoc.changes.empty": {
+    "value": "Nothing asked on this document in this conversation yet. Ask the agent for a change and it shows here."
+  },
+  "approval.googleDoc.changes.unread": {
+    "value": "The document can't be read right now, so nothing can be taken back. Try again in a moment."
+  },
+  "approval.googleDoc.changes.noWords": {
+    "value": "A request with no message in this conversation"
+  },
+  "approval.googleDoc.changes.did.replace": {
+    "value": "Changed “{{was}}” to “{{now}}”"
+  },
+  "approval.googleDoc.changes.did.insert": {
+    "value": "Added “{{now}}”"
+  },
+  "approval.googleDoc.changes.did.delete": {
+    "value": "Removed “{{was}}”"
+  },
+  "approval.googleDoc.changes.did.format": {
+    "value": "Restyled “{{was}}”: {{style}}"
+  },
+  "approval.googleDoc.changes.did.restore": {
+    "value": "Put back the style of “{{was}}”"
+  },
+  "approval.googleDoc.changes.did.picture": {
+    "value": "Put in the picture “{{name}}”"
+  },
+  "approval.googleDoc.changes.did.pictureOut": {
+    "value": "Took out the picture “{{name}}”"
+  },
+  "approval.googleDoc.changes.asks.replace": {
+    "value": "Change “{{was}}” to “{{now}}”"
+  },
+  "approval.googleDoc.changes.asks.insert": {
+    "value": "Add “{{now}}”"
+  },
+  "approval.googleDoc.changes.asks.delete": {
+    "value": "Remove “{{was}}”"
+  },
+  "approval.googleDoc.changes.asks.format": {
+    "value": "Restyle “{{was}}”: {{style}}"
+  },
+  "approval.googleDoc.changes.asks.restore": {
+    "value": "Put back the style of “{{was}}”"
+  },
+  "approval.googleDoc.changes.asks.picture": {
+    "value": "Put in the picture “{{name}}”"
+  },
+  "approval.googleDoc.changes.asks.pictureOut": {
+    "value": "Take out the picture “{{name}}”"
+  },
+  "approval.googleDoc.changes.state.waiting": {
+    "value": "Waiting for approval"
+  },
+  "approval.googleDoc.changes.state.done": {
+    "value": "Done"
+  },
+  "approval.googleDoc.changes.state.redone": {
+    "value": "Redone"
+  },
+  "approval.googleDoc.changes.state.withdrawn": {
+    "value": "Taken back"
+  },
+  "approval.googleDoc.changes.state.changed": {
+    "value": "Changed since"
+  },
+  "approval.googleDoc.changes.state.not_applied": {
+    "value": "Not applied"
+  },
+  "approval.googleDoc.changes.why.waiting": {
+    "value": "Its card in the conversation waits for your decision."
+  },
+  "approval.googleDoc.changes.why.withdrawn": {
+    "value": "The excerpt went back to what it was before this action."
+  },
+  "approval.googleDoc.changes.why.changed": {
+    "value": "Someone changed this excerpt since. Taking it back would erase their words, so it stays as it is."
+  },
+  "approval.googleDoc.changes.why.not_applied": {
+    "value": "None of this was written in the document."
+  },
+  "approval.googleDoc.changes.redo": {
+    "value": "Redo"
+  },
+  "approval.googleDoc.changes.note": {
+    "value": "What should change?"
+  },
+  "approval.googleDoc.changes.follow": {
+    "value": "View new edit"
+  },
+  "approval.googleDoc.changes.sent": {
+    "value": "Request sent"
+  },
+  "approval.googleDoc.changes.withdraw": {
+    "value": "Take back"
+  },
+  "approval.googleDoc.changes.withdrawAll": {
+    "value": "Take back all {{n}}"
+  },
+  "approval.googleDoc.changes.together": {
+    "value": "This action touches another one of the same request. They only go back together:"
+  },
+  "approval.googleDoc.changes.withdrawn": {
+    "value": "Action taken back. The rest of the document stayed as it was."
+  },
+  "approval.googleDoc.changes.withdrawnAll": {
+    "value": "{{n}} actions taken back. The rest of the document stayed as it was."
+  },
+  "approval.googleDoc.changes.notYours": {
+    "value": "Only who could approve this edit can take it back."
+  },
+  "approval.googleDoc.rule.on": {
+    "value": "{{name}} changes this document without asking"
+  },
+  "approval.googleDoc.rule.off": {
+    "value": "Ask again"
+  },
+  "approval.googleDoc.rule.done": {
+    "value": "{{name}} asks again before changing this document."
+  },
+  "approval.googleDoc.link.hint": {
+    "value": "Follow what you and the agent write, without leaving the conversation."
+  },
+  "approval.googleDoc.link.open": {
+    "value": "Open beside"
+  },
+  "approval.googleDoc.slides.see": {
+    "value": "See in the presentation"
+  },
+  "approval.googleDoc.slides.place": {
+    "value": "Slide {{n}}"
+  },
+  "approval.googleDoc.slides.notes": {
+    "value": "speaker notes"
+  },
+  "approval.googleDoc.slides.what.slide_added": {
+    "value": "new slide"
+  },
+  "approval.googleDoc.slides.what.slide_removed": {
+    "value": "slide taken out"
+  },
+  "approval.googleDoc.slides.what.slide_moved": {
+    "value": "slide moved"
+  },
+  "approval.googleDoc.slides.what.item_added": {
+    "value": "new element"
+  },
+  "approval.googleDoc.slides.what.item_removed": {
+    "value": "element taken out"
+  },
+  "approval.googleDoc.slides.what.look": {
+    "value": "change of looks"
+  },
+  "approval.googleDoc.slides.empty": {
+    "value": "Nothing asked on this presentation in this conversation yet. Ask the agent for a change and it shows here."
+  },
+  "approval.googleDoc.slides.noWayBack": {
+    "value": "Google can't bring this one back from here. The presentation's version history in Google Slides has what was there before."
+  },
+  "approval.googleDoc.confirm.title": {
+    "value": "Undo this edit?"
+  },
+  "approval.googleDoc.confirm.lead": {
+    "value": "Only what the agent wrote goes back to what it was. The rest of the document stays. Check what changes:"
+  },
+  "approval.googleDoc.confirm.go": {
+    "value": "Undo now"
+  },
+  "approval.googleDoc.confirm.cancel": {
+    "value": "Back"
+  },
+  "approval.googleDoc.confirm.loading": {
+    "value": "Checking what changes…"
+  },
+  "approval.googleDoc.confirm.done": {
+    "value": "Edit undone."
+  },
+  "approval.preview.before": {
+    "value": "Before"
+  },
+  "approval.preview.after": {
+    "value": "After"
+  },
+  "approval.preview.account": {
+    "value": "With {{account}}"
+  },
+  "approval.preview.open": {
+    "value": "Open the document"
+  },
+  "approval.preview.nothing": {
+    "value": "(nothing)"
+  },
+  "approval.preview.kind.replace": {
+    "value": "Replace"
+  },
+  "approval.preview.kind.insert": {
+    "value": "Insert"
+  },
+  "approval.preview.kind.delete": {
+    "value": "Delete"
+  },
+  "approval.preview.kind.format": {
+    "value": "Format"
+  },
+  "approval.preview.kind.restore": {
+    "value": "Put the formatting back"
+  },
+  "approval.preview.kind.picture": {
+    "value": "Insert picture"
+  },
+  "approval.preview.kind.pictureOut": {
+    "value": "Take picture out"
+  },
+  "approval.preview.format.bold": {
+    "value": "bold"
+  },
+  "approval.preview.format.notBold": {
+    "value": "not bold"
+  },
+  "approval.preview.format.italic": {
+    "value": "italic"
+  },
+  "approval.preview.format.notItalic": {
+    "value": "not italic"
+  },
+  "approval.preview.format.bullets": {
+    "value": "bulleted list"
+  },
+  "approval.preview.format.noBullets": {
+    "value": "no bullets"
+  },
+  "approval.preview.format.HEADING_1": {
+    "value": "Heading 1"
+  },
+  "approval.preview.format.HEADING_2": {
+    "value": "Heading 2"
+  },
+  "approval.preview.format.HEADING_3": {
+    "value": "Heading 3"
+  },
+  "approval.preview.format.NORMAL_TEXT": {
+    "value": "Normal text"
+  },
+  "approval.preview.format.START": {
+    "value": "aligned left"
+  },
+  "approval.preview.format.CENTER": {
+    "value": "centered"
+  },
+  "approval.preview.format.END": {
+    "value": "aligned right"
+  },
+  "approval.preview.format.JUSTIFIED": {
+    "value": "justified"
+  },
+  "approval.preview.format.spaceBefore": {
+    "value": "{{pt}} pt of space before"
+  },
+  "approval.preview.format.spaceAfter": {
+    "value": "{{pt}} pt of space after"
+  },
+  "approval.preview.format.spaceBeforeStyle": {
+    "value": "space before as in the document's style"
+  },
+  "approval.preview.format.spaceAfterStyle": {
+    "value": "space after as in the document's style"
   },
   "approval.warning.production": {
     "value": "Goes to production"
@@ -27444,6 +27999,9 @@
   "aiCockpit.primaryBadge": {
     "value": "Account #1 · Primary"
   },
+  "aiCockpit.primaryShort": {
+    "value": "Primary"
+  },
   "aiCockpit.reserveBadge": {
     "value": "Reserve #{{n}}"
   },
@@ -27470,6 +28028,36 @@
   },
   "aiCockpit.roleQueue": {
     "value": "Reserve queue"
+  },
+  "aiCockpit.unplaced": {
+    "value": "Outside the queue"
+  },
+  "aiCockpit.joinQueue": {
+    "value": "Add to queue"
+  },
+  "aiCockpit.queueFull": {
+    "value": "The queue holds 12 accounts including the primary. Isolate or pause one to make room."
+  },
+  "aiCockpit.signInNeeded": {
+    "value": "Sign in again to use this account."
+  },
+  "aiCockpit.antigravityQuota": {
+    "value": "Antigravity has separate quotas for each model group, independent of the Gemini app."
+  },
+  "aiCockpit.queueState.active": {
+    "value": "Next in line"
+  },
+  "aiCockpit.queueState.ceiling": {
+    "value": "Cap reached"
+  },
+  "aiCockpit.queueState.near": {
+    "value": "Near the limit"
+  },
+  "aiCockpit.queueState.limited": {
+    "value": "At limit"
+  },
+  "aiCockpit.queueState.signed_out": {
+    "value": "Signed out"
   },
   "aiCockpit.roleIsolated": {
     "value": "Isolated only"
@@ -42621,12 +43209,6 @@
   "connectors.can.tiktok_ads.2": {
     "value": "Create and adjust campaigns and ads"
   },
-  "connectors.can.google_ads.1": {
-    "value": "See campaigns, keywords, costs and results"
-  },
-  "connectors.can.google_ads.2": {
-    "value": "Look up keyword ideas and forecasts"
-  },
   "connectors.can.meta_ads.1": {
     "value": "See campaigns and results"
   },
@@ -42647,6 +43229,12 @@
   },
   "connectors.can.google_sheets.2": {
     "value": "Add rows and update cells"
+  },
+  "connectors.can.google_slides.1": {
+    "value": "Read presentations and see their slides"
+  },
+  "connectors.can.google_slides.2": {
+    "value": "Create and change slides"
   },
   "connectors.can.google_calendar.1": {
     "value": "See calendars, events and free time"
@@ -43155,6 +43743,9 @@
   "connectors.descriptions.google_sheets": {
     "value": "Google Sheets spreadsheets: read, add rows and update cells."
   },
+  "connectors.descriptions.google_slides": {
+    "value": "Google Slides presentations: read, create and change slides."
+  },
   "connectors.descriptions.google_calendar": {
     "value": "Google Calendar events, schedules and free time."
   },
@@ -43310,9 +43901,6 @@
   },
   "connectors.descriptions.tiktok_ads": {
     "value": "TikTok ad campaigns, ad groups, ads and their results."
-  },
-  "connectors.descriptions.google_ads": {
-    "value": "Google Ads campaigns, keywords, costs and results, for reading only."
   },
   "connectors.descriptions.meta_ads": {
     "value": "Facebook and Instagram ad campaigns and results."
@@ -44903,6 +45491,27 @@
   },
   "toolNames.label.drive_trash_file": {
     "value": "Move file to trash"
+  },
+  "toolNames.label.docs_read": {
+    "value": "Read Google Doc"
+  },
+  "toolNames.label.docs_view": {
+    "value": "See Google Doc pages"
+  },
+  "toolNames.label.docs_edit": {
+    "value": "Edit part of a Google Doc"
+  },
+  "toolNames.label.docs_undo": {
+    "value": "Undo Google Doc edit"
+  },
+  "toolNames.label.slides_read": {
+    "value": "Read Google Slides"
+  },
+  "toolNames.label.slides_edit": {
+    "value": "Edit Google Slides"
+  },
+  "toolNames.label.slides_undo": {
+    "value": "Undo Google Slides edit"
   },
   "toolNames.label.get_projects_in_team": {
     "value": "List the projects of a team"
@@ -48085,6 +48694,30 @@
   "errors.connector.busy": {
     "value": "This connection is renewing its sign-in. Try again in a moment."
   },
+  "errors.connector.excerptChanged": {
+    "value": "Someone changed this excerpt of the document after the edit. Nothing was written."
+  },
+  "errors.connector.documentMoving": {
+    "value": "The document keeps changing right now. Nothing was written: try again in a moment."
+  },
+  "errors.connector.goesTogether": {
+    "value": "This action touches another one of the same request: they only go back together. Nothing was changed."
+  },
+  "errors.connector.googleDocNoAccount": {
+    "value": "Connect a Google Docs account to open documents here."
+  },
+  "errors.connector.googleDocNone": {
+    "value": "This request has no document to open here."
+  },
+  "errors.connector.googleDocNoUndo": {
+    "value": "This edit can't be undone from here."
+  },
+  "errors.connector.googleDocNotYours": {
+    "value": "Only who could approve this edit can undo it."
+  },
+  "errors.connector.googleDocUndone": {
+    "value": "This edit was already undone."
+  },
   "errors.connector.whatsappNoAgent": {
     "value": "Choose this number's agent first."
   },
@@ -48183,6 +48816,30 @@
   },
   "errors.wallet.unknownService": {
     "value": "That isn't a service the wallet pays for."
+  },
+  "errors.dougCentral.notMember": {
+    "value": "You're not in this workspace anymore."
+  },
+  "errors.dougCentral.noDoug": {
+    "value": "This workspace has no Doug right now."
+  },
+  "errors.dougCentral.adjustNeedsReason": {
+    "value": "Say what to change so the agent can adjust it."
+  },
+  "errors.dougCentral.adjustProposal": {
+    "value": "To change a proposal, hand it to the Doug."
+  },
+  "errors.dougCentral.portalNotDecided": {
+    "value": "The client asked for this change on the Portal. Answer it there or hand it to the Doug."
+  },
+  "errors.dougCentral.decisionNotFound": {
+    "value": "This decision isn't waiting on you anymore. It may have been decided already."
+  },
+  "errors.dougCentral.audioUnavailable": {
+    "value": "Reading aloud isn't available here. Read the text instead."
+  },
+  "errors.dougCentral.audioRateLimited": {
+    "value": "Too many recordings for now. Read the text or try again later."
   },
   "errors.media.off": {
     "value": "GIFs and stickers are off in this workspace."
@@ -53495,6 +54152,36 @@
   },
   "runUsage.steps.noCalls": {
     "value": "No model call with tokens."
+  },
+  "runUsage.steps.newSession": {
+    "value": "New session"
+  },
+  "runUsage.steps.resume": {
+    "value": "Session resumed"
+  },
+  "runUsage.steps.route.limit": {
+    "value": "Switched at the plan limit"
+  },
+  "runUsage.steps.route.ceiling": {
+    "value": "Switched at the DougBot cap"
+  },
+  "runUsage.steps.route.near": {
+    "value": "Switched near the limit"
+  },
+  "runUsage.steps.route.extra": {
+    "value": "Switched to avoid paid extra usage"
+  },
+  "runUsage.steps.route.provider": {
+    "value": "Switched after a provider failure"
+  },
+  "runUsage.steps.route.reserve": {
+    "value": "Backup account"
+  },
+  "runUsage.steps.route.restart": {
+    "value": "Continued after a restart"
+  },
+  "runUsage.steps.route.afterWait": {
+    "value": "Continued after waiting"
   },
   "runUsage.steps.tools": {
     "value": "Tools: {{n}}"
@@ -68229,6 +68916,12 @@
   "chat.body.plan_limit_cut_unknown": {
     "value": "I stopped at the {{plan}} plan's limit. I'll pick up where I left off as soon as it resets."
   },
+  "chat.body.plan_ceiling_wait": {
+    "value": "The {{plan}} account reached the {{percent}}% cap {{window}} set in DougBot. I'll try again {{when}}."
+  },
+  "chat.body.plan_ceiling_wait_unknown": {
+    "value": "The {{plan}} account reached the {{percent}}% cap {{window}} set in DougBot. There's no confirmed reset time yet."
+  },
   "chat.body.plan_limit_wait": {
     "value": "The {{plan}} plan hit its limit. I'll answer {{when}}, when it resets. If it's freed sooner on {{plan}}, I'll notice and answer right away."
   },
@@ -68237,6 +68930,9 @@
   },
   "chat.body.plan_account_moved": {
     "value": "The {{from}} account hit its limit. I'm going on with the {{to}} account."
+  },
+  "chat.body.plan_account_moved_ceiling": {
+    "value": "The {{from}} account reached the cap set in DougBot. I'm continuing on {{to}}."
   },
   "chat.body.plan_account_moved_line": {
     "value": "The {{from}} account is near its limit. I'm going on with the {{to}} account."
@@ -68248,7 +68944,7 @@
     "value": "All {{accounts}} {{plan}} accounts hit their limit. I'll answer {{when}}, when the first one resets."
   },
   "chat.body.plan_limit_all_wait_unknown": {
-    "value": "All {{accounts}} {{plan}} accounts hit their limit. I'll answer as soon as one resets."
+    "value": "All {{accounts}} accounts reached their limits. I'll try again when one becomes available."
   },
   "chat.body.plan_model_limit_wait": {
     "value": "{{model}} hit its own limit on {{plan}}. The plan's other models keep working: change {{agent}}'s model or wait for it to reset {{when}}."
@@ -68474,6 +69170,12 @@
   },
   "chat.body.approval_request": {
     "value": "Approval request: {{title}}"
+  },
+  "chat.body.approval_by_rule": {
+    "value": "Always approved in this document: {{title}}"
+  },
+  "chat.body.approval_by_deck_rule": {
+    "value": "Always approved in this presentation: {{title}}"
   },
   "chat.body.secret_request": {
     "value": "{{agent}} asked for a key: {{name}}"
@@ -72749,84 +73451,6 @@
   "promiseCheck.selfCancel.cancelled": {
     "value": "Cancelled by itself: they already answered"
   },
-  "liveVoice.room.shareScreen": {
-    "value": "Show screen"
-  },
-  "liveVoice.room.hideScreen": {
-    "value": "Hide screen"
-  },
-  "liveVoice.room.screenShared": {
-    "value": "Sharing screen"
-  },
-  "liveVoice.room.openComputer": {
-    "value": "Open computer"
-  },
-  "liveVoice.room.spotlight": {
-    "value": "Focus view"
-  },
-  "liveVoice.room.grid": {
-    "value": "Grid view"
-  },
-  "liveVoice.room.sideChat": {
-    "value": "Conversation"
-  },
-  "liveVoice.room.people": {
-    "value": "People"
-  },
-  "liveVoice.room.openFile": {
-    "value": "Open file"
-  },
-  "liveVoice.room.stageFile": {
-    "value": "{{name}} is editing"
-  },
-  "liveVoice.room.stageScreen": {
-    "value": "{{name}}'s screen"
-  },
-  "liveVoice.room.switchToFile": {
-    "value": "File"
-  },
-  "liveVoice.room.switchToScreen": {
-    "value": "Screen"
-  },
-  "liveVoice.room.chatPlaceholder": {
-    "value": "Message the conversation…"
-  },
-  "liveVoice.room.chatEmpty": {
-    "value": "Messages in this conversation appear here while you talk."
-  },
-  "liveVoice.room.screenUnavailable": {
-    "value": "Screen unavailable"
-  },
-  "liveVoice.room.connectingScreen": {
-    "value": "Opening screen…"
-  },
-  "liveVoice.room.followAgent": {
-    "value": "Follow {{name}}"
-  },
-  "errors.dougCentral.notMember": {
-    "value": "You're not in this workspace anymore."
-  },
-  "errors.dougCentral.noDoug": {
-    "value": "This workspace has no Doug right now."
-  },
-  "errors.dougCentral.adjustNeedsReason": {
-    "value": "Say what to change so the agent can adjust it."
-  },
-  "errors.dougCentral.adjustProposal": {
-    "value": "To change a proposal, hand it to the Doug."
-  },
-  "errors.dougCentral.portalNotDecided": {
-    "value": "The client asked for this change on the Portal. Answer it there or hand it to the Doug."
-  },
-  "errors.dougCentral.decisionNotFound": {
-    "value": "This decision isn't waiting on you anymore. It may have been decided already."
-  },
-  "errors.dougCentral.audioUnavailable": {
-    "value": "Reading aloud isn't available here. Read the text instead."
-  },
-  "errors.dougCentral.audioRateLimited": {
-    "value": "Too many recordings for now. Read the text or try again later."
-  },
   "centralTools.overview": {
     "value": "Overview"
   },
@@ -73675,5 +74299,14 @@
   },
   "connectors.descriptions.elevenlabs": {
     "value": "Voices, speech and voice agents, paid in ElevenLabs credits."
+  },
+  "desktopDm.label": {
+    "value": "Agent chats"
+  },
+  "desktopDm.separate": {
+    "value": "Separate in app"
+  },
+  "desktopDm.shared": {
+    "value": "Same as web & mobile"
   }
 }

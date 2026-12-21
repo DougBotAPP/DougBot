@@ -30,7 +30,7 @@ import {
   runKeys,
 } from "@dougbot/client/lib/approval-card";
 import { editableOf } from "@dougbot/client/lib/approval-draft";
-import { aheadPhase, approvalEndedAt } from "@dougbot/client/lib/approval-kind";
+import { aheadPhase, approvalEndedAt, isDocEdit, isSlidesEdit } from "@dougbot/client/lib/approval-kind";
 import { approvalLeadRest } from "@dougbot/client/lib/approval-lead";
 import { approvalWhy } from "@dougbot/client/lib/approval-origin";
 import { approvalChange } from "@dougbot/client/lib/approval-review";
@@ -41,6 +41,7 @@ import {
   decisionOutcome,
 } from "@dougbot/client/lib/approval-words";
 import { joinNames, nextLabel, whenAt } from "@dougbot/client/lib/format";
+import { changeLine, roundTitle, type Words } from "@dougbot/client/lib/google-doc-words";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { MAX_MESSAGE_LENGTH } from "@dougbot/client/lib/message-length";
 import { postDraftsOf } from "@dougbot/client/lib/post-drafts";
@@ -224,6 +225,7 @@ function ApprovalGroupAsk({ items }: { items: Approval[] }) {
   const ownerId = first.ownerUserId ?? dir.agentById.get(first.agentId)?.ownerUserId ?? null;
   const owner = approvalGroupWaitsFor(items, ownerId ? dir.memberById.get(ownerId)?.name : undefined);
   const leadItem = waiting[0] ?? first;
+  const round = roundTitle(items, t as unknown as Words);
   const always = approveAlwaysOn(items);
   const runs = approvalRuns(items);
   const keys = runKeys(runs);
@@ -291,7 +293,8 @@ function ApprovalGroupAsk({ items }: { items: Approval[] }) {
       divider={divider}
       approval={a}
       lead={leadItem}
-      name={name}
+      // A round of edits on one Google Doc holds several agents' requests (doug-0219, decision 17).
+      name={dir.agentById.get(a.agentId)?.name ?? name}
       always={!inRun && always.has(a.id)}
       place={line.get(a.id)}
       timed={dated}
@@ -425,7 +428,7 @@ function ApprovalGroupAsk({ items }: { items: Approval[] }) {
       waitsFor={ids.length > 0 ? "you" : owner ? t("ask.waitingFor", { name: owner }) : null}
       // Every request decided: the same card, each item saying how it ended (and when, once `dated`), and no foot.
       ended={waiting.length === 0 && (dated ? "dated" : true)}
-      lead={approvalWhy(leadItem) ?? approvalAskLine(t, ids.length > 0, waiting.length || items.length)}
+      lead={round ?? approvalWhy(leadItem) ?? approvalAskLine(t, ids.length > 0, waiting.length || items.length)}
       // No mark beside a run or a request: each request names the service it goes through on its own line of where it
       // acts (`ApprovalGroupItem`).
       well={
@@ -507,11 +510,19 @@ function ApprovalGroupItem({
   const reduced = useReducedMotion();
   const tt = t as unknown as (key: string, options?: Record<string, unknown>) => string;
   // The card of one request's title and where (only what the title doesn't say), from the same helpers.
-  const title = approvalHeadline(t, a, i18n.language);
-  const where = useApprovalWhere(a, title);
+  const headline = approvalHeadline(t, a, i18n.language);
+  // An edit of a Google Doc says whose it is, then what it changes.
+  const doc = isDocEdit(a) ? a.preview : null;
+  const title = doc ? name : headline;
+  // Approved, it may still wait for the card's other requests: only what ran says what it did.
+  const undone = a.status !== "approved" || a.result?.ok !== true;
+  const shown = doc ?? (isSlidesEdit(a) ? a.preview : null);
+  const changes = shown?.changes.map((change) => changeLine(change, undone, tt)).join("\n");
+  const where = useApprovalWhere(a, headline);
   const answer = useApprovalAnswer(a);
   const own = itemOwnWords(a, lead);
-  const ownWhy = own.why ? approvalLeadRest({ why: own.why }, title, own.why) : null;
+  // The card of a round leads with the document: each one's why is on its own row.
+  const ownWhy = doc ? approvalWhy(a) : own.why ? approvalLeadRest({ why: own.why }, title, own.why) : null;
   // "Recusar" asks once, in the system's alert, as the card of one request does.
   const { refuse, pending: refusing } = useRefuseApproval(a);
   if (answer) {
@@ -534,6 +545,11 @@ function ApprovalGroupItem({
         <Text variant="subhead" tone={replaced ? "muted" : "ink"} style={replaced ? undefined : styles.bold}>
           {title}
         </Text>
+        {changes ? (
+          <Text variant="footnote" tone="ink2">
+            {changes}
+          </Text>
+        ) : null}
         {/* Decided while the card shows: how it ended fades in under its title. */}
         <Animated.View entering={reduced ? undefined : FadeIn.duration(160)}>
           <AskResult answer={extraNote !== said.note ? { ...said, note: extraNote } : said} />
@@ -559,7 +575,12 @@ function ApprovalGroupItem({
               </Text>
               <LineIcon variant="subhead" name="right" size={13} color={c.faint} />
             </View>
-            {where.card ? (
+            {changes ? (
+              <Text variant="footnote" tone="ink">
+                {changes}
+              </Text>
+            ) : null}
+            {where.card && !doc ? (
               <WhereLine
                 where={where.card}
                 mark={where.marked ? <ApprovalMark approval={a} size={WHERE_MARK} bare /> : null}
@@ -643,7 +664,16 @@ export function ApprovalAsk({ approval: a }: { approval: Approval }) {
   const editable = decided ? null : editableOf(a);
   const change = decided ? null : approvalChange(a);
   // What will change: the text it writes, else an email or a message as it goes (with editable draft preview when offered); nothing once decided.
-  const basePreview = decided ? undefined : change ? (
+  // An edit of a Google Doc or presentation says each thing it changes, in a line.
+  const edits =
+    !decided && (isDocEdit(a) || isSlidesEdit(a))
+      ? a.preview?.changes.map((one) => changeLine(one, true, t as unknown as Words)).join("\n")
+      : null;
+  const basePreview = decided ? undefined : edits ? (
+    <Text variant="footnote" tone="ink">
+      {edits}
+    </Text>
+  ) : change ? (
     <ApprovalChangePreview change={change} />
   ) : hasApprovalPreview(a) ? (
     <ApprovalPreview approval={a} />

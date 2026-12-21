@@ -18,6 +18,7 @@ const APPS: Record<string, string> = {
   gdrive: "Google Drive",
   googledocs: "Google Docs",
   googlesheets: "Google Sheets",
+  googleslides: "Google Slides",
   googlecalendar: "Google Calendar",
   gcal: "Google Calendar",
   googlegmail: "Gmail",
@@ -50,7 +51,6 @@ const APPS: Record<string, string> = {
   x: "X",
   tiktok: "TikTok",
   metaads: "Meta Ads",
-  googleads: "Google Ads",
 };
 
 /** Not an app, only where a tool came from: `mcp__server__tool`, `mcp.server.ai`. */
