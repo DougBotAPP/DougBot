@@ -18,6 +18,9 @@
 !ifndef BUILD_UNINSTALLER
 Var BridgeUpdate
 Var BridgeArgs
+; electron-builder's own update (`--updated`), read once in `customInit`: `${isUpdated}` calls the StdUtils plugin,
+; which electron-builder adds only after this file is read, so a function defined here can't call it itself.
+Var AppUpdated
 ; The new app's exe: `APP_EXECUTABLE_FILENAME` is only defined after this file is read, so `customInstall` fills it.
 Var BridgeExe
 !endif
@@ -37,6 +40,10 @@ Var BridgeExe
   Call SanitizeInstDir
   StrCpy $BridgeUpdate "0"
   StrCpy $BridgeArgs ""
+  StrCpy $AppUpdated "0"
+  ${If} ${isUpdated}
+    StrCpy $AppUpdated "1"
+  ${EndIf}
   ${GetParameters} $R0
   ${GetOptions} $R0 "/UPDATE" $R1
   ${IfNot} ${Errors}
@@ -79,7 +86,7 @@ FunctionEnd
 
 Function BridgeSkipPage
   ${If} $BridgeUpdate == "1"
-  ${OrIf} ${isUpdated}
+  ${OrIf} $AppUpdated == "1"
     Abort
   ${EndIf}
 FunctionEnd

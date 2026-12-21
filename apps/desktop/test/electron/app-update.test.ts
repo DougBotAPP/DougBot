@@ -227,7 +227,17 @@ describe("Update now, from a window", () => {
       nsh.indexOf("FunctionEnd", nsh.indexOf("Function BridgeSkipPage")),
     );
     expect(skip).toContain('$BridgeUpdate == "1"');
-    expect(skip).toContain("${isUpdated}");
+    expect(skip).toContain('$AppUpdated == "1"');
+    expect(nsh).toContain('StrCpy $AppUpdated "1"');
+
+    // electron-builder reads this file before it adds its NSIS plugins, so a function defined at the top level
+    // can't call one of those (`${isUpdated}` is StdUtils): makensis stops with "Plugin not found". Macros expand later.
+    const outsideMacros = nsh.replace(/!macro [\s\S]*?!macroend/g, "");
+    for (const fn of outsideMacros.match(/^Function [\s\S]*?^FunctionEnd/gm) ?? []) {
+      expect(fn).not.toContain("${isUpdated}");
+      // NSIS's own plugins (nsExec) are there from the start, electron-builder's are not.
+      expect(fn).not.toMatch(/\b(StdUtils|UAC|WinShell|nsProcess)::/);
+    }
 
     // Existing per-machine-only installs stay per machine instead of creating a duplicate per-user copy.
     const mode = nsh.slice(
