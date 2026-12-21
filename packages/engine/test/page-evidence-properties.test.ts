@@ -379,7 +379,7 @@ test("every break in a four-line quotation keeps the original text but a blank p
   expect(checked).toBeGreaterThan(30);
 });
 
-test("byte and string searches agree on retained ASCII passages, Unicode queries and the word fallback", () => {
+test("byte and string searches agree on retained passages, Unicode queries and the word fallback", () => {
   const page = {};
   const ascii = lines.filter((row) => !/[^\p{ASCII}]/u.test(row)).join("\n");
   expect(ascii.length).toBeGreaterThan(20_000);
@@ -397,6 +397,39 @@ test("byte and string searches agree on retained ASCII passages, Unicode queries
       expect(pagePart(input, page)).toEqual(pagePart(input));
     }
   }
+});
+
+// 930e9be913: an offset into retained text must count UTF-16 units, including on the last line.
+test("wide page searches preserve line boundaries and every fallback candidate", () => {
+  const owner = {};
+  let checked = 0;
+  for (const name of [
+    "docs/adr/0138-message-links.md",
+    "packages/i18n/src/locales/ja.json",
+    "packages/i18n/src/locales/ru.json",
+  ]) {
+    const address = new URL(`../../../${name}`, import.meta.url);
+    const rows = readFileSync(address, "utf8")
+      .split("\n")
+      .filter((s) => s.length >= 24)
+      .slice(0, 60);
+    const text = rows.join("\n");
+    const headings = pageHeadings(text);
+    for (const [i, row] of rows.entries()) {
+      const words = row.trim().split(/\s+/);
+      const next = rows[i + 1]?.trim().split(/\s+/) ?? [];
+      const wrap = [...words.slice(-2), ...next.slice(0, 2)].join(" ");
+      for (const find of [row, wrap, words.reverse().join(" ")]) {
+        const request = { url: address.href, text, headings, pick: { find }, budget: 20000 };
+        const cached = pagePart(request, owner);
+        expect(cached).toEqual(pagePart(request));
+        if (find === row || find === wrap || words.filter((w) => w.length > 1).length >= 2)
+          expect(cached.found).toBe(true);
+        checked++;
+      }
+    }
+  }
+  expect(checked).toBeGreaterThan(300);
 });
 
 // 7e77fd842e: the "more" count alone gives no address to read after the last excerpt.
@@ -423,7 +456,7 @@ test("repeated terms point to the next matching lines without turning navigation
       expect(pagePreview(part.text)).not.toContain("next at");
       for (const n of next.split(", ").map(Number)) {
         const read = pagePart({ ...page, pick: { lines: `${n}-${n}` }, budget: 20000 }, page);
-        expect(read.text.split("\n").slice(2)).toEqual([source[n - 1]]);
+        expect(read.text.split("\n").slice(2)).toEqual([source[n - 1] ?? ""]);
         followed++;
       }
       for (const budget of [256, 512, 2048, 4096, 8000, 9000]) {

@@ -35,10 +35,11 @@ export const pageLines = (text: string) => text.split("\n");
 /** Whether a pick asks for anything. */
 export const picksPart = (pick: PagePick) => Boolean(pick.section?.trim() || pick.find?.trim() || pick.lines?.trim());
 
+const compactSpaces = (s: string) => (/ {2}|[^\S ]/.test(s) ? s.replace(/\s+/g, " ") : s);
+
 const fold = (s: string) => {
   const plain = /[^\p{ASCII}]/u.test(s) ? s.normalize("NFD").replace(/\p{M}/gu, "") : s;
-  const lower = plain.toLowerCase().trim();
-  return / {2}|[^\S ]/.test(lower) ? lower.replace(/\s+/g, " ") : lower;
+  return compactSpaces(plain.toLowerCase().trim());
 };
 
 /** A heading as a reader sees it: no anchors (`¶`, `§`, `#`) or link marks around it. */
@@ -235,6 +236,7 @@ export const KEPT_PAGE_CHARS = 600_000;
 interface SearchIndex {
   normalized: string | Buffer;
   starts: Uint32Array;
+  wide: boolean;
 }
 interface PageIndex {
   text: string;
@@ -255,14 +257,21 @@ function searchIndex(lines: string[], keep: boolean): SearchIndex {
       return s;
     })
     .join(" ");
-  // Only for ASCII is the byte position always the source string index. Keep one representation.
-  return { normalized: keep && !/[^\p{ASCII}]/u.test(normalized) ? Buffer.from(normalized) : normalized, starts };
+  // Keep a single representation. UTF-16 preserves string positions even across surrogate pairs.
+  const wide = keep && /[^\p{ASCII}]/u.test(normalized);
+  return { normalized: keep ? Buffer.from(normalized, wide ? "utf16le" : "utf8") : normalized, starts, wide };
 }
 
 const searchWords = (phrase: string) => phrase.split(" ").filter((w) => w.length > 1);
 
 function findLines(index: SearchIndex, phrase: string) {
-  const { normalized, starts } = index;
+  const { normalized, starts, wide } = index;
+  const endOfText = (wide ? normalized.length / 2 : normalized.length) + 1;
+  // The encoded search respects code unit boundaries. Signed shift also preserves -1 for a miss.
+  const locate = (term: string, from = 0) =>
+    wide && typeof normalized !== "string"
+      ? normalized.indexOf(term, from * 2, "utf16le") >> 1
+      : normalized.indexOf(term, from);
   const exact = new Map<number, number>();
   const wrapped = new Map<number, number>();
   // Count every matching line, but keep only the windows, their trailing context and the next addresses.
@@ -273,7 +282,7 @@ function findLines(index: SearchIndex, phrase: string) {
     else wrappedCount++;
     if (hits.size < FIND_HITS + FIND_REFERENCES) hits.set(line, offset);
   };
-  for (let at = phrase ? normalized.indexOf(phrase) : -1; at >= 0; ) {
+  for (let at = phrase ? locate(phrase) : -1; at >= 0; ) {
     let line = 0,
       end = starts.length;
     while (line + 1 < end) {
@@ -281,22 +290,33 @@ function findLines(index: SearchIndex, phrase: string) {
       if ((starts[mid] ?? Infinity) <= at) line = mid;
       else end = mid;
     }
-    const next = starts[end] ?? normalized.length + 1;
+    const next = starts[end] ?? endOfText;
     // A quotation may wrap within the excerpt. A blank line produces two spaces in the
     // index, which a folded phrase (one space) cannot cross.
     const stop = at + phrase.length;
     if (stop < next) record(exact, line, at - (starts[line] ?? 0));
-    else if (stop < (starts[line + 4] ?? normalized.length + 1)) record(wrapped, line, at - (starts[line] ?? 0));
-    at = normalized.indexOf(phrase, next);
+    else if (stop < (starts[line + 4] ?? endOfText)) record(wrapped, line, at - (starts[line] ?? 0));
+    at = locate(phrase, next);
   }
   // Only after no phrase was found, try its words on a single line in any order.
   if (!exactCount && !wrappedCount) {
     const words = searchWords(phrase);
     if (words.length >= 2) {
-      const value = normalized.toString();
-      for (let i = 0; i < starts.length; i++) {
-        const line = value.slice(starts[i], (starts[i + 1] ?? normalized.length + 1) - 1);
+      // Only a line containing the longest word could match all the words.
+      const longest = words.reduce((a, b) => (a.length >= b.length ? a : b));
+      let at = locate(longest);
+      for (let i = 0; at >= 0 && i < starts.length; i++) {
+        const next = starts[i + 1] ?? endOfText;
+        if (at >= next) continue;
+        const from = starts[i] ?? 0;
+        const line =
+          typeof normalized === "string"
+            ? normalized.slice(from, next - 1)
+            : wide
+              ? normalized.toString("utf16le", from * 2, (next - 1) * 2)
+              : normalized.toString("utf8", from, next - 1);
         if (words.every((w) => line.includes(w))) record(exact, i, line.indexOf(words[0] ?? ""));
+        at = locate(longest, next);
       }
     }
   }
@@ -506,7 +526,7 @@ function excerptsFor(
   const { blocks, shown, used } =
     draft.expanded && (draft.shown < hits.length || draft.used > room) ? excerpts(false) : draft;
   const more = count - shown;
-  const header = `Page: ${o.url}\n${count} line${count === 1 ? "" : "s"} of ${total} say "${o.pick.find?.replace(/\s+/g, " ")}"`;
+  const header = `Page: ${o.url}\n${count} line${count === 1 ? "" : "s"} of ${total} say "${compactSpaces(o.pick.find ?? "")}"`;
   let hint = "";
   if (more) {
     hint = ` (the first ${shown} below; ${more} more: narrow the words or read with \`lines\``;
