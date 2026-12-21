@@ -8703,6 +8703,7 @@
     "cli": {
       "missing": "{{program}} belum ada di {{computer}}.",
       "claudeApp": "Aplikasi Claude saja tidak cukup: agen memakai Claude Code, yang berjalan di komputer.",
+      "opencodeApp": "Aplikasi OpenCode saja tidak cukup: agen memakai versi terminal, yang dipasang terpisah.",
       "install": "Pasangkan {{program}} untuk saya",
       "check": "Sudah saya pasang, periksa lagi",
       "checked": "Baru diperiksa: {{program}} masih belum ada di {{computer}}.",

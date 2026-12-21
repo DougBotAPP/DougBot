@@ -9385,6 +9385,7 @@
     "cli": {
       "missing": "{{program}} non è ancora su {{computer}}.",
       "claudeApp": "L'app di Claude non basta: gli agenti usano Claude Code, che gira sul computer.",
+      "opencodeApp": "L'app di OpenCode non basta: gli agenti usano la versione da terminale, che si installa a parte.",
       "install": "Installa {{program}} per me",
       "check": "L'ho installato, controlla di nuovo",
       "checked": "Controllato ora: {{program}} non è ancora su {{computer}}.",

@@ -9363,6 +9363,7 @@
     "cli": {
       "missing": "{{program}} todavía no está en {{computer}}.",
       "claudeApp": "La app de Claude no basta: los agentes usan Claude Code, que se ejecuta en el computador.",
+      "opencodeApp": "La app de OpenCode no basta: los agentes usan la versión de terminal, que se instala aparte.",
       "install": "Instalar {{program}} por mí",
       "check": "Ya lo instalé, comprobar de nuevo",
       "checked": "Comprobado ahora: {{program}} todavía no está en {{computer}}.",

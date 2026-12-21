@@ -10,7 +10,14 @@ import {
   gitBashPath,
   systemCliInstaller,
 } from "../../runner/cli-install";
-import { CLAUDE_INSTALL_PS1_URL, CLAUDE_INSTALL_URL, CODEX_RELEASES } from "../../runner/install-script";
+import {
+  CLAUDE_INSTALL_PS1_URL,
+  CLAUDE_INSTALL_URL,
+  CODEX_RELEASES,
+  OPENCODE_INSTALL_VERSION,
+  OPENCODE_RELEASES,
+  OPENCODE_WINDOWS_SHA256,
+} from "../../runner/install-script";
 import { removeDirs, tempDir, waitFor } from "./helpers";
 
 const dirs: string[] = [];
@@ -119,8 +126,36 @@ test("the installers: the vendor's address over https as an argument, never part
   expect(win?.file).toBe("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe");
   expect(win?.args.at(-1)).toContain(`irm '${CLAUDE_INSTALL_PS1_URL}' | iex`);
   expect(CLAUDE_INSTALL_PS1_URL.startsWith("https://")).toBe(true);
-  for (const tool of ["codex", "opencode", "antigravity"] as const) expect(cliInstaller(tool, "win32", {})).toBeNull();
+  for (const tool of ["codex", "antigravity"] as const) expect(cliInstaller(tool, "win32", {})).toBeNull();
 });
+
+test("OpenCode on Windows: the pinned release held to its sum, as one argument PowerShell reads whole", () => {
+  const plan = cliInstaller("opencode", "win32", { SystemRoot: "C:\\Windows" });
+  expect(plan?.file).toBe("C:\\Windows\\System32\\WindowsPowerShell\\v1.0\\powershell.exe");
+  const script = plan?.args.at(-1) ?? "";
+  expect(script).toContain(`'${OPENCODE_RELEASES}/opencode-' + $asset`);
+  for (const [asset, sum] of Object.entries(OPENCODE_WINDOWS_SHA256)) {
+    expect(script).toContain(`$asset = '${asset}'; $sum = '${sum}'`);
+  }
+  // A double quote would end the argument on its way through -Command.
+  expect(script).not.toContain('"');
+});
+
+// The real installer, on a real Windows (the Windows runner workflow): downloads about 100 MB.
+test.if(process.platform === "win32")(
+  "OpenCode installs on Windows and answers its version",
+  async () => {
+    const home = path.join(tempDir("cli-win-"), "José Müller");
+    dirs.push(path.dirname(home));
+    const env = { ...process.env, USERPROFILE: home };
+    const plan = cliInstaller("opencode", "win32", env);
+    const ran = spawnSync(plan?.file ?? "", plan?.args ?? [], { env, encoding: "utf8" });
+    expect(`${ran.status} ${ran.stdout}${ran.stderr}`).toBe("0 ");
+    const exe = path.join(home, ".local", "bin", "opencode.exe");
+    expect(spawnSync(exe, ["--version"], { encoding: "utf8" }).stdout).toContain(OPENCODE_INSTALL_VERSION);
+  },
+  300_000,
+);
 
 test("OpenCode and the Antigravity CLI go to the person's ~/.local/bin, as arguments of scripts that parse", () => {
   for (const [tool, exe] of [
