@@ -95,6 +95,8 @@ accounts continue to act only for plan usage limits and provider errors.
     `brainSessionId` with `retired-session`, updating `agent_cli_sessions` if bound); all others and runners < 73 →
     `"unsupported"`.
   - Pre-turn estimate: `lastUsedTokens + ceil(inputChars / 4) >= 0.8 * window` (or `compactionPending` from retries).
+    In events mode, an incoming turn estimated at 5% of the window or more lowers the trigger to 72%.
+    This reserves room for tool results while keeping the growth checks and failure brakes.
     Never guesses a fixed window: `autoContextFor` returns `null` for `claude_code` and `codex` (amending ADR 0086);
     missing usage stays `null`, never `0`.
   - Brakes: 2 consecutive compactions leaving occupancy ≥ 70% pause auto-compaction and deliver a quiet
