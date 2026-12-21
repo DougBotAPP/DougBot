@@ -16,7 +16,7 @@ import { canTalkTo, speakerOf } from "./audience";
 import { listProposals } from "./context/proposals";
 import { personAgentDmKey } from "./dms";
 import { type DougCentralPrefs, dougCentralPrefsOf } from "./doug-central-prefs";
-import { cutText } from "./format";
+import { cutMarked } from "./format";
 import { readableWords } from "./message-preview";
 import { quietNoticeSql, silentAutoWorkSql } from "./notices";
 import { notificationCountsByOrg } from "./notifications";
@@ -255,7 +255,7 @@ export function withinTime<T>(work: Promise<T>, ms: number): Promise<T> {
 const iso = (d: Date | string) => (d instanceof Date ? d : new Date(d)).toISOString();
 const clip = (text: string | null | undefined, max: number) => {
   const t = (text ?? "").replace(/\s+/g, " ").trim();
-  return t ? (t.length > max ? `${cutText(t, max - 1)}…` : t) : null;
+  return t ? cutMarked(t, max) : null;
 };
 
 /** The Portal's post a decision is about: its client and its id, both kept whole. */

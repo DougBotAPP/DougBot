@@ -35,7 +35,7 @@ import { addAgentReaction, isValidReaction, normalizeReaction } from "./context/
 import { createAgentRuns, requesterOf } from "./dispatch";
 import { agentInstructions } from "./doug-team/protected";
 import { type DecidedBy, MENTION_NEEDED } from "./events";
-import { cutText, hasQuestionMark, wordCount } from "./format";
+import { cutMarked, cutText, hasQuestionMark, wordCount } from "./format";
 import type { ModelGateway } from "./gateway";
 import { appAuthorOf } from "./integrations/author";
 import { PLATFORM_CAP } from "./limits";
@@ -1947,7 +1947,7 @@ async function continuedSoon(
 /** `lines` (oldest first) cut to `ROUTER_SLICE`: each to its share, the oldest dropped past `chars` in all. */
 function sliced(first: RoutingLine | null, lines: RoutingLine[], chars = ROUTER_SLICE.chars): RoutingLine[] {
   const max = ROUTER_SLICE.charsPerMessage;
-  const cut = (l: RoutingLine) => (l.body.length > max ? { ...l, body: `${cutText(l.body, max - 1)}…` } : l);
+  const cut = (l: RoutingLine) => (l.body.length > max ? { ...l, body: cutMarked(l.body, max) } : l);
   const kept: RoutingLine[] = [];
   let total = 0;
   for (const l of lines.map(cut).reverse()) {

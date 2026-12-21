@@ -3003,11 +3003,51 @@ async function checkMermaid(): Promise<Result[]> {
 
 // ───────────────────────────── main ─────────────────────────────
 
+/** Every numeric reference in the Unicode range, decimal and hex, against XML 1.0 §2.2. */
+export async function checkXmlCharacters(): Promise<Result[]> {
+  const { decodeXmlEntities } = await import("../packages/engine/src/format");
+  const { cleanXmlChars } = await import("../packages/engine/src/office/xml");
+  const title = "As referências XML dos arquivos e a escrita de documentos concordam com XML 1.0 em todo o Unicode";
+  const id = "a.xml-characters";
+  let explored = 0;
+  for (let n = 0; n <= 0x10ffff; n++) {
+    const allowed =
+      n === 9 ||
+      n === 10 ||
+      n === 13 ||
+      (n >= 32 && n <= 0xd7ff) ||
+      (n >= 0xe000 && n <= 0xfffd) ||
+      (n >= 0x10000 && n <= 0x10ffff);
+    const char = String.fromCodePoint(n);
+    const output = cleanXmlChars(char);
+    explored++;
+    if (output !== (allowed ? char : ""))
+      return [refuted(id, "a", title, explored, `escrita de U+${n.toString(16)}`, "packages/engine/src/office/xml.ts")];
+    for (const ref of [`&#${n};`, `&#x${n.toString(16)};`]) {
+      explored++;
+      const got = decodeXmlEntities(ref);
+      if (got !== (allowed ? char : ref))
+        return [
+          refuted(
+            id,
+            "a",
+            title,
+            explored,
+            `${ref} resultou em ${JSON.stringify(got)}`,
+            "packages/engine/src/format.ts",
+          ),
+        ];
+    }
+  }
+  return [proved(id, "a", title, explored)];
+}
+
 export async function verifyAll(only?: readonly string[]): Promise<Result[]> {
   const checks: [string, () => Promise<Result[]>][] = [
     ["sight", checkSight],
     ["timeline", checkTimelineWindow],
     ["runs", checkRuns],
+    ["xml", checkXmlCharacters],
     ["cover", checkCover],
     ["css", checkCss],
     ["preload", checkPreload],

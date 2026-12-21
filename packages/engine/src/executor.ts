@@ -360,7 +360,7 @@ import { type Feedback, queueFeedback } from "./feedback";
 import type { PendingFeedbackOffer } from "./feedback-offers";
 import { pickOnReply } from "./file-pick";
 import { comesBackHere, FOLLOW_UP_TOOL, wakesLater } from "./follow-through";
-import { cutText, hasQuestionMark } from "./format";
+import { cutMarked, cutText, hasQuestionMark } from "./format";
 import {
   forgetSpentFreeModel,
   freeModelHeld,
@@ -11085,7 +11085,7 @@ function sanitizeStepSummary(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
   const clean = neutralizeUntrusted(maskCredentials(raw)).replace(/\s+/g, " ").trim();
   if (!clean) return undefined;
-  return clean.length > STEP_SUMMARY_MAX ? `${cutText(clean, STEP_SUMMARY_MAX - 1)}…` : clean;
+  return cutMarked(clean, STEP_SUMMARY_MAX);
 }
 
 /**

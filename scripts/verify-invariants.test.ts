@@ -450,6 +450,7 @@ describe("the code as it is", () => {
     for (const id of [
       "a.sight",
       "a.timeline-window",
+      "a.xml-characters",
       "a.runs.enum",
       "a.runs.terminal",
       "a.runs.reach",
