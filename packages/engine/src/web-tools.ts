@@ -500,9 +500,12 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       type: "object",
       properties: {
         url: { type: "string", minLength: 1, maxLength: 2048, description: "Full address (https://…)." },
-        // How to use them is said by the answer that shows a long page's map (`longPageText`).
-        section: { type: "string" },
-        find: { type: "string" },
+        section: { type: "string", description: "Read a section by heading." },
+        find: {
+          type: "string",
+          description:
+            "For a specific fact, try a short distinctive term in the page's language on the first read. Returns matching lines with context.",
+        },
         lines: { type: "string", description: '"120-180"' },
       },
       required: ["url"],
@@ -1297,7 +1300,7 @@ export class ReadPages {
   }
 
   set(orgId: string, urls: string[], page: KeptPage) {
-    const kept = page.body.length > KEPT_PAGE_CHARS ? { ...page, body: page.body.slice(0, KEPT_PAGE_CHARS) } : page;
+    const kept = page.body.length > KEPT_PAGE_CHARS ? { ...page, body: cutText(page.body, KEPT_PAGE_CHARS) } : page;
     for (const url of new Set(urls)) {
       const key = `${orgId} ${url}`;
       this.drop(key);

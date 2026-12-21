@@ -10,7 +10,7 @@ import { getChannelCached } from "./context";
 import { publishDelivery } from "./delivery";
 import { isAgentOnlyDm } from "./dms";
 import { decisionNudge, FOLLOW_THROUGH_NUDGE, FOLLOW_THROUGH_NUDGE_DM, MISSION_ASK_NUDGE } from "./follow-through";
-import { cutText } from "./format";
+import { cutText, cutTextEnd } from "./format";
 import { asksGatedAction, INSTINCT_NUDGE, LEAVE_CRITERION } from "./instinct";
 import { type Judge, judgeNameFor } from "./judge";
 import type { NoticeKind } from "./notices";
@@ -593,11 +593,16 @@ const LEARN_QUESTION_PERSONAL = {
 };
 
 /** One tool call as the judge reads it: `name(argument) → outcome`, short. */
-export function callLine(name: string, input: unknown, result?: { content: string; isError?: boolean } | null) {
+export function callLine(
+  name: string,
+  input: unknown,
+  result?: { content: string; isError?: boolean } | null,
+  reply = "",
+) {
   const i = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   // `use_tool` runs another tool: the judge reads that one.
   if (typeof i.tool === "string" && i.arguments && typeof i.arguments === "object")
-    return callLine(i.tool, i.arguments, result);
+    return callLine(i.tool, i.arguments, result, reply);
   // A screen plan (`browser_do`, `desktop_do`, `person_browser_do`) is its steps, and its outcome what it did and what
   // its reads found: cut at its first words, a plan that opened, searched, clicked and read a price reads as "Opened
   // the site", and a reply saying it clicked and found the price was judged unbacked and redone (measured end to end).
@@ -611,7 +616,7 @@ export function callLine(name: string, input: unknown, result?: { content: strin
     .find((v): v is string => typeof v === "string" && v.trim() !== "");
   const outcome = !result
     ? ""
-    : ` → ${result.isError ? `failed: ${oneLineCut(result.content, 500) || "(empty)"}` : oneLineHeadTail(result.content, 360) || "(empty)"}`;
+    : ` → ${result.isError ? `failed: ${oneLineCut(result.content, 500) || "(empty)"}` : oneLineHeadTail(result.content, 360, name === "web_fetch" ? reply : "") || "(empty)"}`;
   return `${name}${arg ? `(${oneLineCut(arg, 120)})` : ""}${outcome}`;
 }
 
@@ -620,7 +625,7 @@ function answerPart(text: string, max: number): string {
   const s = text.trim();
   if (s.length <= max) return s;
   const half = Math.floor((max - 20) / 2);
-  return `${s.slice(0, half)}\n[… omitted …]\n${s.slice(-half)}`;
+  return `${cutText(s, half)}\n[… omitted …]\n${cutTextEnd(s, half)}`;
 }
 
 /** One step of a screen plan in a few words: its verb and what it acted on (`click Load prices`, `open https://…`). */
@@ -647,12 +652,30 @@ function planOutcome(content: string): string {
 const oneLineCut = (text: string, max: number) => cutText(text.replace(/\s+/g, " ").trim(), max);
 
 /** Preserves both the start and end of a long non-error tool output so final lines/totals stay visible to the judge. */
-function oneLineHeadTail(text: string, max: number): string {
+function oneLineHeadTail(text: string, max: number, reply: string): string {
   const flat = text.replace(/\s+/g, " ").trim();
   if (flat.length <= max) return flat;
-  const head = Math.floor((max - 5) / 2);
-  const tail = max - 5 - head;
-  return `${flat.slice(0, head).trimEnd()} … ${flat.slice(-tail).trimStart()}`;
+  // The head and tail alone often hide the very passage the answer cites. Use the draft
+  // only to locate a passage. Every character quoted to the judge comes from the read.
+  const draft = answerPart(reply, 4000)
+    .replace(/https?:\/\/\S+/gi, " ")
+    .replace(/\s+/g, " ");
+  let best = -1;
+  let length = 23;
+  for (let i = 0; i + length < draft.length; i += 8) {
+    const at = flat.indexOf(draft.slice(i, i + length + 1));
+    if (at < 0) continue;
+    best = at;
+    length++;
+    while (length < 160 && i + length < draft.length && draft[i + length] === flat[at + length]) length++;
+    if (length === 160) break;
+  }
+  const start = Math.max(0, Math.min(flat.length - 224, best + Math.floor(length / 2) - 112));
+  const passage = best < 0 ? "" : cutText(flat.slice(start).replace(/^[\uDC00-\uDFFF]/, ""), 224);
+  const side = Math.floor((max - passage.length - (passage ? 6 : 3)) / 2);
+  return [cutText(flat, side).trimEnd(), passage.trim(), cutTextEnd(flat, side).trimStart()]
+    .filter(Boolean)
+    .join(" … ");
 }
 
 /**
@@ -661,12 +684,12 @@ function oneLineHeadTail(text: string, max: number): string {
  * brain's own tools (Claude Code's Bash, WebSearch…, Codex's commands), which the runner forwards as `brain.event`
  * `tool_call` events with `executed` and the run keeps in `transcript.harnessTried`.
  */
-export async function triedCalls(db: Database, run: { id: string; orgId: string }, harness: string[] = []) {
+export async function triedCalls(db: Database, run: { id: string; orgId: string }, harness: string[] = [], reply = "") {
   const calls = await runCalls(db, run);
   const tag = (line: string, safety: boolean | undefined) => (safety ? `${SAFETY_TAG} ${line}` : line);
   return [
-    ...calls.map((c) => tag(callLine(c.name, c.input, c.result), c.safety)),
-    ...harness.map((l) => tag(l, !l.startsWith(SAFETY_TAG) && HARNESS_SAFETY.test(l))),
+    ...calls.slice(-40).map((c) => tag(callLine(c.name, c.input, c.result, reply), c.safety)),
+    ...harness.slice(-40).map((l) => tag(l, !l.startsWith(SAFETY_TAG) && HARNESS_SAFETY.test(l))),
   ].slice(-40);
 }
 

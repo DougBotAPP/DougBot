@@ -137,9 +137,6 @@ export function mapLines(headings: PageHeading[], max = MAP_CHARS): string[] {
   return shown;
 }
 
-const howToRead = (url: string) =>
-  `Read any part of it with web_fetch on the same url and one of: \`section\` (a heading of the map), \`find\` (words to look for) or \`lines\` ("120-180"). Address: ${url}`;
-
 /**
  * A page past `budget` characters: its start and its map, within `budget`. A page that fits is given whole, as
  * before.
@@ -153,19 +150,27 @@ export function longPageText(o: {
 }): string {
   const extra = o.extra ?? "";
   const body = o.text.trim() || "(the page is empty)";
-  if (body.length + extra.length <= o.budget) return `Page: ${o.url}\n${body}${extra}`;
+  const address = `Page: ${o.url}\n`;
+  if (address.length + body.length + extra.length <= o.budget) return address + body + extra;
   const lines = pageLines(o.text);
-  const map = mapLines(o.headings);
-  const mapBlock = map.length > 0 ? `\n\nMap of the page (line: heading):\n${map.join("\n")}` : "";
-  const head = (k: number, chars: number) =>
-    `Page: ${o.url}\nThis page is long: ${lines.length} lines, ${o.text.length} characters. Shown: lines 1-${k} and ${map.length > 0 ? "the map of its headings" : "nothing more (it has no headings)"}. ${howToRead(o.url)}\n\n${cutText(lines.slice(0, k).join("\n"), chars)}`;
-  const room = Math.max(2000, o.budget - mapBlock.length - extra.length - 600);
+  const how =
+    'Read more with web_fetch on the same url and one of: `section` (heading), `find` (words) or `lines` ("120-180").';
+  const header = (k: number) =>
+    `${address}This page is long: ${lines.length} lines, ${o.text.length} characters. Shown: lines 1-${k}. ${how}\n\n`;
+  // Reserve the largest possible line number and leave room for the opening even on a small budget.
+  const available = o.budget - header(lines.length).length - extra.length;
+  const title = "\n\nMap of the page (line: heading):\n";
+  const mapRoom = Math.min(MAP_CHARS, Math.floor(available / 2) - title.length);
+  const map = mapRoom > 100 ? mapLines(o.headings, mapRoom) : [];
+  const mapBlock = map.length ? title + map.join("\n") : "";
+  const room = Math.max(0, available - mapBlock.length);
   let k = 0;
   let used = 0;
   while (k < lines.length && used + (lines[k]?.length ?? 0) + 1 <= room) used += (lines[k++]?.length ?? 0) + 1;
   // One line longer than the room (a minified page): its start.
   if (k === 0) k = 1;
-  return `${head(k, room)}${mapBlock}${extra}`;
+  const opening = cutText(lines.slice(0, k).join("\n"), room);
+  return cutText(header(k) + opening + mapBlock + extra, Math.max(0, o.budget));
 }
 
 /** "120-180", "120–180", "120" or "120-": the lines asked, inside the page. */
@@ -203,10 +208,33 @@ const under = (headings: PageHeading[], line: number) => {
 };
 
 /** A line around its match, when it is too long to give whole. */
-function around(line: string, index: number): string {
+function rawOffset(line: string, index: number): number {
+  // The match index is in folded text. Restore offsets lost to indentation, whitespace
+  // runs and combining marks before cropping the original, preserving its spelling.
+  let at = 0;
+  for (const token of line.matchAll(/\S+/gu)) {
+    const length = fold(token[0]).length;
+    if (index < at + length) {
+      let offset = index - at;
+      index = token.index;
+      for (const ch of token[0]) {
+        if (offset <= 0) break;
+        offset -= fold(ch).length;
+        index += ch.length;
+      }
+      break;
+    }
+    at += length + 1;
+  }
+  return index;
+}
+
+function around(line: string, normalized: string, index: number): string {
   if (line.length <= HIT_LINE_CHARS) return line;
-  const start = Math.max(0, index - HIT_LINE_CHARS / 2);
-  return `${start > 0 ? "…" : ""}${line.slice(start, start + HIT_LINE_CHARS)}${start + HIT_LINE_CHARS < line.length ? "…" : ""}`;
+  const offset = line.length === normalized.length ? index : rawOffset(line, index);
+  const start = Math.max(0, offset - HIT_LINE_CHARS / 2);
+  const part = cutText(line.slice(start).replace(/^[\uDC00-\uDFFF]/, ""), HIT_LINE_CHARS);
+  return `${start > 0 ? "…" : ""}${part}${start + part.length < line.length ? "…" : ""}`;
 }
 
 /**
@@ -259,14 +287,14 @@ export function pagePart(o: { url: string; text: string; headings: PageHeading[]
   const phrase = fold(o.pick.find ?? "");
   const words = phrase.split(" ").filter((w) => w.length > 1);
   const folded = lines.map(fold);
-  const matchAt = (line: string) => {
-    if (phrase && line.includes(phrase)) return line.indexOf(phrase);
-    return words.length > 1 && words.every((w) => line.includes(w)) ? line.indexOf(words[0] ?? "") : -1;
-  };
-  const hits: number[] = [];
-  folded.forEach((line, i) => {
-    if (matchAt(line) >= 0) hits.push(i);
-  });
+  const matches = folded.map((line) => (phrase ? line.indexOf(phrase) : -1));
+  // A page full of the individual words can otherwise push the requested phrase past the cap.
+  if (words.length > 1 && matches.every((at) => at < 0)) {
+    folded.forEach((line, i) => {
+      if (words.every((w) => line.includes(w))) matches[i] = line.indexOf(words[0] ?? "");
+    });
+  }
+  const hits = matches.flatMap((at, i) => (at >= 0 ? [i] : []));
   if (hits.length === 0) {
     return {
       found: false,
@@ -285,8 +313,13 @@ export function pagePart(o: { url: string; text: string; headings: PageHeading[]
     const rows: string[] = [];
     for (let j = Math.max(from, lastLine + 1); j <= to; j++) {
       const raw = lines[j] ?? "";
-      const shownLine = j === i ? around(raw, Math.max(0, matchAt(folded[j] ?? ""))) : cutText(raw, 200);
+      const at = matches[j] ?? -1;
+      const shownLine = at >= 0 ? around(raw, folded[j] ?? "", at) : cutText(raw, 200);
       if (shownLine.trim()) rows.push(`${j + 1}: ${shownLine}`);
+    }
+    if (!rows.length) {
+      shown++;
+      continue;
     }
     const block = `${heading && heading.line !== i + 1 ? `[under ${heading.line}: ${cutText(heading.title, 80)}]\n` : ""}${rows.join("\n")}`;
     if (used + block.length + 2 > Math.min(FIND_CHARS, o.budget - 300) && shown > 0) break;

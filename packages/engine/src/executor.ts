@@ -4765,7 +4765,7 @@ async function executeRunInner(
    */
   const evidenceFor = (t: Transcript) => {
     const evidence = { means: [] as string[], tried: [] as string[] };
-    const gather = async () => {
+    const gather = async (reply: string) => {
       const names = new Set([...granted, ...tools].map((x) => x.name));
       const auth =
         reachesTeammates(names) || (plan.kind !== "model" && !isRightHand(agent))
@@ -4785,7 +4785,7 @@ async function executeRunInner(
           : [];
       evidence.means = [...turnMeans(names, teammates, await isPersonalWorkspace(db, run.orgId)), ...own];
       // No call executed in this run: no tool step to read.
-      evidence.tried = t.executedCalls ? await triedCalls(db, run, t.harnessTried) : (t.harnessTried ?? []);
+      evidence.tried = t.executedCalls ? await triedCalls(db, run, t.harnessTried, reply) : (t.harnessTried ?? []);
       // What the whole run delivered, read from its steps (docs/adr/doug-0040-proof-on-delivery.md).
       const proof = t.executedCalls ? await runProof(db, run).catch(() => null) : null;
       return { ...evidence, proof: proof ? proofLines(proof.items) : [] };
@@ -9730,7 +9730,7 @@ async function executeRunInner(
                     runId: run.id,
                     request: transcript.request ?? triggerMessage?.body ?? triggerText,
                     reply: record,
-                    ...(await judging.gather()),
+                    ...(await judging.gather(record)),
                     ...(transcript.goal ? { goal: transcript.goal } : {}),
                     runKind: "routine",
                     personal: await isPersonalWorkspace(db, run.orgId),
@@ -10277,7 +10277,7 @@ async function executeRunInner(
                     runId: run.id,
                     request,
                     reply: judged,
-                    ...(await judging.gather()),
+                    ...(await judging.gather(judged)),
                     ...(t.goal ? { goal: t.goal } : {}),
                     runKind: betweenAgents ? "agents_dm" : "conversation",
                     unreached,
