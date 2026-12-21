@@ -620,6 +620,42 @@ export function callLine(
   return `${name}${arg ? `(${oneLineCut(arg, 120)})` : ""}${outcome}`;
 }
 
+/** Check only explicit requests for literal quotations answered from web reads alone. Match the tool
+ * results in the transcript, since the persisted step and the judge both see shorter previews. */
+export function missingPageQuote(request: string, reply: string, messages: readonly ModelMessage[]): boolean {
+  if (
+    !/\b(?:verbatim|exact (?:quote|wording|passage)|(?:trecho|citação|frase|texto) (?:literal|exat[oa])|literalmente)\b/i.test(
+      request,
+    )
+  )
+    return false;
+  const flat = (s: string) => s.replace(/\s+/g, " ").trim().toLowerCase();
+  const quotes = [...reply.matchAll(/["“«]([^"”»\n]{24,600})["”»]|^>[ \t]+([^\n]{24,600})$/gm)]
+    .slice(0, 12)
+    .map((m) => flat(m[1] ?? m[2] ?? ""))
+    .filter((q) => q.length >= 24 && !q.includes("…") && !q.includes("..."));
+  if (!quotes.length) return false;
+  const fetches = new Set<string>();
+  const pages: string[] = [];
+  for (const message of messages) {
+    if (typeof message.content === "string") continue;
+    for (const block of message.content) {
+      if (block.type === "tool_use" && message.role === "assistant") {
+        if (block.name === "web_fetch") fetches.add(block.id);
+        else if (!isSayNow(block.name)) return false;
+      }
+      if (block.type === "tool_result" && message.role === "user" && fetches.has(block.toolUseId) && !block.isError) {
+        pages.push(flat(block.content.replace(/^[\t ]*\d+:\s*/gm, "")));
+      }
+    }
+  }
+  const prompt = flat(request);
+  return fetches.size > 0 && quotes.some((q) => !prompt.includes(q) && !pages.some((p) => p.includes(q)));
+}
+
+const QUOTE_NUDGE =
+  "A passage in quotation marks does not match your web reads. Use web_fetch with find on each source, searching for a short distinctive term or the number, then read the surrounding lines. Copy only words you actually read, preserving the units. If you cannot verify a passage, say so and omit the unsupported quotation.";
+
 /** Keeps both the opening and the ending of a long reply so the judge never misses either half. */
 function answerPart(text: string, max: number): string {
   const s = text.trim();
@@ -818,6 +854,7 @@ export interface TurnEnd {
   unreached: string;
   /** What is judged ("" skips the judgment: nothing to read, or an agents' DM run that owes no answer). */
   judged: string;
+  missingPageQuote?: boolean;
   /** An outside app's message asked, nobody of this workspace (ADR 0251): turning it away is allowed. */
   outsider?: boolean;
   mission: boolean;
@@ -959,13 +996,14 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
   // with no judge (docs/adr/doug-0215-whoever-asks-is-heard.md).
   if (!t.outsider && (t.state.turnedAway ?? 0) < TURNED_AWAY_MAX && turnsAwayWhoAsked(t.judged))
     return { outcome: "continue", rule: "turned_away", nudge: TURNED_AWAY_NUDGE };
-  if (!t.verdict) return { outcome: "done", rule: "no_judge" };
+  const checkQuote = t.missingPageQuote && goesOn && t.state.count === 0;
+  if (!t.verdict && !checkQuote) return { outcome: "done", rule: "no_judge" };
   if (!canNudge && !t.state.askPending && (t.state.askNudged || t.kind !== "conversation"))
     return { outcome: "done", rule: "cap" };
   if (await t.wakesLater().catch(() => false)) return { outcome: "waiting", rule: "wakes_later" };
   let verdict: ContinuationVerdict;
   try {
-    verdict = await t.verdict();
+    verdict = t.verdict ? await t.verdict() : "done";
   } catch {
     return { outcome: "done", rule: "judge_error", judgeError: true };
   }
@@ -978,6 +1016,8 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
     return t.state.secretNudged
       ? { outcome: "done", rule: "secret_cap", verdict }
       : { outcome: "continue", rule: "secret", verdict, nudge: SECRET_NUDGE };
+  if (checkQuote && (verdict === "done" || verdict === "unbacked" || verdict === "untried"))
+    return { outcome: "continue", rule: "unbacked", verdict: "unbacked", nudge: QUOTE_NUDGE };
   // A result it claims that no call produced (ADR 0167): never posted; once more to do it or say it can't.
   if (verdict === "unbacked")
     return goesOn

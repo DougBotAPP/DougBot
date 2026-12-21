@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
-import { callLine } from "../src/continuation";
+import type { ModelMessage } from "@dougbot/providers";
+import { advance, callLine, decideTurnEnd, missingPageQuote, type TurnEnd } from "../src/continuation";
 import { longPageText, pageHeadings, pagePart } from "../src/page-parts";
 
 const url = new URL("../../../SELF_HOSTING.md", import.meta.url);
@@ -56,4 +57,91 @@ test("the judge sees verbatim evidence anywhere in a long successful read, never
     checked++;
   }
   expect(checked).toBeGreaterThan(10);
+});
+
+test("literal quotations must occur in a successful read, never just in a draft or an argument", () => {
+  const request = "Cite um trecho literal de cada documento.";
+  const pages = (text: string, error = false): ModelMessage[] => [
+    {
+      role: "assistant",
+      content: [{ type: "tool_use", id: "a", name: "web_fetch", input: { url: url.href, find: guide.slice(0, 200) } }],
+    },
+    { role: "user", content: [{ type: "tool_result", toolUseId: "a", content: text, isError: error }] },
+  ];
+  let count = 0;
+  for (const [i, line] of lines.entries()) {
+    const quote = line.match(/[a-zA-Z][a-zA-Z ,]{45,90}/)?.[0]?.trim();
+    if (!quote || quote.length < 32) continue;
+    const reply = `“${quote}”`;
+    const altered = quote.replace(/\s+/, " something-absent ");
+    if (quote === altered || guide.includes(altered)) continue;
+    const sample = pages(`${i + 1}: ${line}`);
+    expect(missingPageQuote(request, reply, sample)).toBe(false);
+    expect(missingPageQuote(request, reply, pages(line, true))).toBe(true);
+    for (const text of [`"${altered}"`, `> ${altered}`, `${reply} and “${altered}”`]) {
+      expect(missingPageQuote(request, text, sample)).toBe(true);
+      expect(missingPageQuote("Quote the exact wording.", text, sample)).toBe(true);
+      expect(missingPageQuote("Explain this.", text, sample)).toBe(false);
+      expect(missingPageQuote(request, text, [])).toBe(false);
+    }
+    count++;
+  }
+  expect(count).toBeGreaterThan(10);
+});
+
+test("a missing literal quote gets a bounded read instruction and never overrides a secret request or a hard stop", async () => {
+  const turn: TurnEnd = {
+    kind: "conversation",
+    state: { count: 0 },
+    executed: 2,
+    bound: null,
+    quiet: false,
+    decided: null,
+    unanswered: false,
+    unreached: "",
+    judged: "a quoted answer",
+    mission: false,
+    missingPageQuote: true,
+    verdict: async () => "done",
+    wakesLater: async () => false,
+    comesBack: async () => false,
+  };
+  for (const verdict of [
+    null,
+    async () => "done" as const,
+    async () => "unbacked" as const,
+    async () => "untried" as const,
+  ]) {
+    const choice = await decideTurnEnd({ ...turn, verdict });
+    expect(choice.rule).toBe("unbacked");
+    expect(choice.nudge).toContain("web_fetch");
+    const state = advance(turn.state, choice, turn.executed);
+    expect((await decideTurnEnd({ ...turn, state })).outcome).toBe("done");
+    expect((await decideTurnEnd({ ...turn, bound: "research_budget", verdict })).rule).toBe("research_budget");
+  }
+  expect((await decideTurnEnd({ ...turn, verdict: async () => "secret" })).rule).toBe("secret");
+  expect((await decideTurnEnd({ ...turn, wakesLater: async () => true })).outcome).toBe("waiting");
+});
+
+test("numbered matches preserve a literal passage across lines and unrelated tools never trigger the check", () => {
+  const request = "Give the exact quote.";
+  const page = lines.filter((l) => l.length > 60 && !/["“”]/.test(l)).slice(0, 4);
+  expect(page).toHaveLength(4);
+  const text = page.join(" ");
+  const reply = `"${text.slice(0, 280)}"`;
+  const messages: ModelMessage[] = [
+    { role: "assistant", content: [{ type: "tool_use", id: "r", name: "web_fetch", input: { url: url.href } }] },
+    {
+      role: "user",
+      content: [
+        { type: "tool_result", toolUseId: "r", content: page.map((line, i) => `${i + 1}: ${line}`).join("\n") },
+      ],
+    },
+  ];
+  expect(missingPageQuote(request, reply, messages)).toBe(false);
+  const invalid = `“${text.slice(0, 70)} changed in the draft”`;
+  expect(missingPageQuote(request, invalid, messages)).toBe(true);
+  expect(missingPageQuote(`${request} ${invalid}`, invalid, messages)).toBe(false);
+  messages.push({ role: "assistant", content: [{ type: "tool_use", id: "f", name: "read_file", input: {} }] });
+  expect(missingPageQuote(request, invalid, messages)).toBe(false);
 });

@@ -318,6 +318,7 @@ import {
   heldReplyRead,
   type LearnSignal,
   localPathsCited,
+  missingPageQuote,
   repeatedCalls,
   reportRunFailure,
   type TurnEndDecision,
@@ -10258,6 +10259,8 @@ async function executeRunInner(
           (sentinelOnly || (!emptyExempt && executedCountInTurn > 0 && !text && !anythingPosted)),
         unreached,
         judged: owesAnswer && !capped ? judged : "",
+        missingPageQuote:
+          !betweenAgents && state.count === 0 && !!judged && missingPageQuote(request, judged, t.messages),
         outsider: triggerMessage?.authorType !== "person" && fromApp(await authority().catch(() => null)),
         mission: Boolean(plan.missionId),
         // A mission's card already asking a person brings it back too.

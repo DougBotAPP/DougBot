@@ -495,7 +495,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     name: WEB_FETCH_TOOL,
     scope: "",
     external: true,
-    description: fetchDescription(Boolean(deps.firecrawl)),
+    description: `${fetchDescription(Boolean(deps.firecrawl))} For a quotation, use find on each source and copy the exact words from the returned lines.`,
     inputSchema: {
       type: "object",
       properties: {
