@@ -120,6 +120,8 @@ export async function eraseAgent(deps: AgentDeletionDeps, actorId: string, orgId
         brain: "model",
         brainModel: null,
         brainAccountId: null,
+        brainAccountLentBy: null,
+        brainExtraUsage: false,
         brainEffort: null,
         brainSpeed: "standard",
         browserAllowedDomains: null,

@@ -32,6 +32,13 @@ export const ownSignInServes = (
   ownerUserId: string | null | undefined,
 ): boolean => machine.pairedByUserId !== null && machine.pairedByUserId === ownerUserId;
 
+/** A plan lives on one computer. When the account goes, its lender and the previous release's paid switch go too. */
+export const leaveMachineAccount = () => ({
+  brainAccountId: null,
+  brainAccountLentBy: null,
+  brainExtraUsage: sql`case when ${schema.agents.brainAccountLentBy} is null then ${schema.agents.brainExtraUsage} else false end`,
+});
+
 /** `ownSignInServes` over `agents` rows, for the computer each works on. */
 export const ownSignInServesSql = (): SQL =>
   sql`exists (select 1 from ${schema.machines} pc where pc.id = ${schema.agents.machineId}

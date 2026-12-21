@@ -15,6 +15,7 @@ import {
 } from "./machines";
 import { can, pinnedOwner, requirePermission } from "./organizations";
 import { maySql } from "./permissions";
+import { leaveMachineAccount } from "./plan-access";
 
 const { agents, channels, machines, organizationMembers, organizations } = schema;
 
@@ -212,7 +213,7 @@ async function joined(deps: HostDeps, row: MachineRow, now: Date) {
   const { db, pubsub } = deps;
   const moved = await db
     .update(agents)
-    .set({ machineId: row.id, brainAccountId: null, updatedAt: now })
+    .set({ machineId: row.id, ...leaveMachineAccount(), updatedAt: now })
     .where(
       and(eq(agents.orgId, row.orgId), isNull(agents.machineId), isNull(agents.archivedAt), isNull(agents.builtin)),
     )
