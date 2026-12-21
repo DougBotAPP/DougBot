@@ -69,7 +69,7 @@ export const OPEN_EVENT = "pointer://open";
 export { SHORTCUT_AUTO, SHORTCUT_POINT, SHORTCUT_QUICK, SHORTCUT_STOP } from "../shared/pointer-shortcut";
 export const ASK_MAX = 4000;
 
-export type PointerOpenMode = "pointing" | "quick" | "automatic";
+export type PointerOpenMode = "pointing" | "quick" | "automatic" | "floating";
 
 export interface PointerOpenPayload {
   mode: PointerOpenMode;
@@ -141,6 +141,7 @@ let holdPollInFlight = false;
 let holdDownSince: number | null = null;
 let openedByHold = false;
 let automaticOverlay = false;
+let floating = false;
 let selectionLocked = false;
 let livePanel: ScreenHitRect | null = null;
 let liveZones: ScreenHitRect[] | undefined;
@@ -366,7 +367,7 @@ function followPanel() {
   if (!target?.isVisible() || !livePanel) return setPanel(null);
   const next = outsidePanel(livePanel, currentDisplay, api().screen.getCursorScreenPoint(), liveZones);
   if (next === ignoring) return;
-  target.setIgnoreMouseEvents(next, { forward: true });
+  target.setIgnoreMouseEvents(next, { forward: !floating });
   ignoring = next;
 }
 
@@ -426,7 +427,9 @@ export function parseAgents(body: unknown): PointerAgent[] {
     if (!id || !goodId(id) || !name) continue;
     if (item.archivedAt || item.disabled) continue;
     const handle = str(item.handle) || name.toLowerCase();
-    const isRightHand = item.isRightHand === true || item.rightHand === true;
+    const isRightHand =
+      item.builtin === "right_hand" ||
+      (item.builtin === undefined && (item.isRightHand === true || item.rightHand === true));
     const look = isRecord(item.appearance)
       ? {
           ...(typeof item.appearance.color === "string" ? { color: item.appearance.color } : {}),
@@ -658,19 +661,28 @@ export async function open(mode: PointerOpenMode, fromHold = false): Promise<voi
   displayId = display.id;
   currentDisplay = { ...display.bounds };
   lastHitAt = 0;
+  const opening = generation;
+  floating = mode === "floating";
   automaticOverlay = mode === "automatic";
   openedByHold = fromHold;
   selectionLocked = mode !== "pointing";
-  if (mode !== "quick") prepareScreenHitWorker();
+  if (mode === "automatic" || mode === "pointing") prepareScreenHitWorker();
   const target = await ensureWindow(currentDisplay);
+  if (opening !== generation || target.isDestroyed()) return;
   target.setBounds(currentDisplay, false);
   sidebarRegion?.update(null, true);
   linuxCall?.resize();
   if (!linuxCall?.wayland) target.setIgnoreMouseEvents(false);
   target.setFocusable(true);
-  target.show();
-  target.focus();
-  linuxCall?.focus();
+  if (floating) {
+    target.setIgnoreMouseEvents(true);
+    ignoring = true;
+    target.showInactive();
+  } else {
+    target.show();
+    target.focus();
+    linuxCall?.focus();
+  }
   const payload: PointerOpenPayload = {
     mode,
     display: currentDisplay,
@@ -681,7 +693,8 @@ export async function open(mode: PointerOpenMode, fromHold = false): Promise<voi
 
 /** Toggles the overlay: hides if already visible, otherwise opens in `mode`. */
 export async function toggle(mode: PointerOpenMode): Promise<void> {
-  if (isVisible()) {
+  if (isVisible() && (!floating || localCall)) {
+    if (isMac()) return open("floating");
     hide();
     return;
   }
@@ -690,6 +703,7 @@ export async function toggle(mode: PointerOpenMode): Promise<void> {
 
 /** Hides the overlay cleanly without activating DougBot's main window. */
 export function hide(): void {
+  floating = false;
   resetPoint();
   review.clear();
   linuxCall?.restore("hidden");
@@ -742,12 +756,15 @@ function startHoldWatcher(): void {
         }
         const action = stepHoldState(pressed, now, {
           downSince: holdDownSince,
-          visible: isVisible(),
+          visible: isVisible() && (!floating || !!localCall),
           openedByHold,
           locked: selectionLocked,
         });
         if (action === "open") await open("pointing", true);
-        else if (action === "hide") hide();
+        else if (action === "hide") {
+          if (isMac()) await open("floating");
+          else hide();
+        }
       })
       .catch(() => {})
       .finally(() => {
@@ -828,7 +845,7 @@ export async function resolvePointerTargets(
     const timer = setTimeout(fallback, 100);
     const workspace = await first;
     clearTimeout(timer);
-    if (workspace && (target === places[0] || workspace.agents.some((a) => a.id === chosen?.agentId))) return workspace;
+    if (workspace) return workspace;
     // A faster response never overrides the order of the signed-in accounts.
     for (const request of fallback()) {
       const available = await request;
@@ -839,16 +856,9 @@ export async function resolvePointerTargets(
   const partial = automatic && preferred && places.length > 1 ? await automaticWorkspace(preferred) : undefined;
   const workspaces =
     partial === undefined ? (await Promise.all(places.map(read))).filter((w) => w !== null) : partial ? [partial] : [];
-  let defaultWs = workspaces[0] ?? null;
-  let defaultAgent = defaultWs?.agents[0] ?? null;
-  if (chosen) {
-    const matchWs = workspaces.find((w) => w.server === chosen?.server && w.orgId === chosen?.orgId);
-    const matchAg = matchWs?.agents.find((a) => a.id === chosen?.agentId);
-    if (matchWs && matchAg) {
-      defaultWs = matchWs;
-      defaultAgent = matchAg;
-    }
-  }
+  // Remember the workspace, never the recipient of an earlier screen capture.
+  const defaultWs = workspaces.find((w) => w.server === chosen?.server && w.orgId === chosen.orgId) ?? workspaces[0];
+  const defaultAgent = defaultWs?.agents.find((agent) => agent.isRightHand);
 
   return {
     workspaces,
@@ -1319,11 +1329,16 @@ function activateShortcut(mode: PointerOpenMode) {
     openedByHold = false;
     return;
   }
-  if (mode === "automatic" && isVisible() && !automaticOverlay && !voicePanel) {
+  if (mode === "automatic" && isVisible() && !automaticOverlay && !voicePanel && !localCall) {
     void open(mode).catch(() => {});
     return;
   }
   void toggle(mode).catch(() => {});
+}
+
+export function showFloatingDoug() {
+  if (isMac() && shortcutsEnabled() && !needsSetup() && !isVisible() && servers.current())
+    void open("floating").catch(() => {});
 }
 
 export function installShortcuts(): void {
@@ -1343,9 +1358,11 @@ export function uninstallShortcuts(): void {
 
 /** Updates pointer shortcut settings from Preferences or first-run setup. */
 export function setShortcuts(update: PointerShortcutUpdate) {
+  const firstSetup = needsSetup();
   const wasOn = shortcutsEnabled();
   const settings = shortcuts.save(update);
   if (settings.on && !wasOn) prepareScreenHitWorker();
+  if (settings.on && (firstSetup || !wasOn)) showFloatingDoug();
   if (settings.on && settings.holdToPoint) startHoldWatcher();
   else stopHoldWatcher();
   if (!settings.on) {
@@ -1373,7 +1390,14 @@ export function registerCommands(openMainUrl: (url: URL) => Promise<void>): void
   );
   register("pointer_hide", () => hide(), pointerOnly);
   register("pointer_visible", () => isVisible(), pointerOnly);
-  register("pointer_focus", () => linuxCall?.activateSidebar(), pointerOnly);
+  register(
+    "pointer_focus",
+    () => {
+      if (isMac() && isVisible()) window()?.focus();
+      else linuxCall?.activateSidebar();
+    },
+    pointerOnly,
+  );
   register("pointer_locked", (args) => markSelectionLocked(args.locked === true), pointerOnly);
   register("pointer_targets", (args) => targets(args.automatic === true), pointerOnly);
   register("pointer_review", reviewSelection, pointerOnly);
@@ -1432,13 +1456,15 @@ export function registerCommands(openMainUrl: (url: URL) => Promise<void>): void
   );
   register(
     "pointer_panel",
-    (args) =>
+    (args) => {
+      if (isMac() && typeof args.floating === "boolean") floating = args.floating;
       setPanel(
         usableRect(args.rect) ? args.rect : null,
         args.voice === true,
         Array.isArray(args.zones) && args.zones.length <= 12 && args.zones.every(usableRect) ? args.zones : undefined,
         args.sidebar === true,
-      ),
+      );
+    },
     pointerOnly,
   );
   register(
@@ -1572,6 +1598,7 @@ export function registerCommands(openMainUrl: (url: URL) => Promise<void>): void
 
 /** For tests. */
 export function resetPointer(): void {
+  floating = false;
   resetPoint();
   setPanel(null);
   stopHoldWatcher();

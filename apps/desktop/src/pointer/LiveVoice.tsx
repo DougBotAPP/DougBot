@@ -939,7 +939,7 @@ export function CallBar({
           type="button"
           className="pt-live__face"
           {...grip}
-          title={moveLabel}
+          title={grip.title ? [grip.title, moveLabel].join(" · ") : moveLabel}
           aria-description={moveLabel}
           aria-label={pt ? `Mover ${name}` : `Move ${name}`}
         >

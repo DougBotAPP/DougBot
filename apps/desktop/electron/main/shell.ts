@@ -195,6 +195,7 @@ export function openFirstWindows(started: BootResult): void {
   startedInBackground = atLogin;
   openedAt = Date.now();
   pointer.installShortcuts();
+  pointer.showFloatingDoug();
   tray.create();
   menus.removeMenuBar();
   // Started at login: in the background (the popover, the tray). Opened by hand: the main window on the server open

@@ -51,7 +51,6 @@ import {
 } from "../../electron/main/screen-hit";
 import { pointCardsWithSession, sitePathAllowed } from "../../electron/main/workspaces";
 import { APP_EVENTS, APP_WINDOWS, WINDOW_COMMANDS } from "../../electron/shared/commands";
-import { suggestAgentForScreen } from "../../src/pointer/suggest-agent";
 
 afterEach(() => {
   resetPointer();
@@ -491,7 +490,7 @@ sys.modules["gi.repository"] = Record(Atspi=Record(get_desktop=lambda index: des
     const agents = parseAgents({
       agents: [
         { id: "11111111-1111-4111-8111-111111111111", name: "Junin", handle: "junin", isRightHand: false },
-        { id: "22222222-2222-4222-8222-222222222222", name: "Doug", handle: "doug", isRightHand: true },
+        { id: "22222222-2222-4222-8222-222222222222", name: "Doug", handle: "doug", builtin: "right_hand" },
         {
           id: "33333333-3333-4333-8333-333333333333",
           name: "Old",
@@ -707,35 +706,6 @@ sys.modules["gi.repository"] = Record(Atspi=Record(get_desktop=lambda index: des
     expect(sitePathAllowed("DELETE", "/api/app/organizations/org-1234/issues")).toBe(false);
   });
 
-  test("suggestAgentForScreen picks the right specialist for code and creative apps", () => {
-    const team = [
-      { id: "a-doug", name: "Doug", handle: "doug", isRightHand: true },
-      { id: "a-junin", name: "Junin", handle: "junin", isRightHand: false },
-      { id: "a-chess", name: "Chess", handle: "chess", isRightHand: false },
-    ];
-    const codePick = suggestAgentForScreen(team, {
-      app: "VS Code",
-      windowTitle: "pointer.ts",
-      text: "TypeError: cannot read property",
-      rect: { x: 0, y: 0, width: 100, height: 100 },
-    });
-    expect(codePick?.agent.id).toBe("a-junin");
-
-    const designPick = suggestAgentForScreen(team, {
-      app: "Figma",
-      windowTitle: "Campanha Reels",
-      rect: { x: 0, y: 0, width: 100, height: 100 },
-    });
-    expect(designPick?.agent.id).toBe("a-chess");
-
-    const generalPick = suggestAgentForScreen(team, {
-      app: "Calendar",
-      windowTitle: "December 2026",
-      rect: { x: 0, y: 0, width: 100, height: 100 },
-    });
-    expect(generalPick).toBeNull();
-  });
-
   test("IPC security tables include pointer window and commands", () => {
     expect(APP_WINDOWS).toContain("pointer");
     expect(WINDOW_COMMANDS.pointer).toContain("pointer_hit");
@@ -816,13 +786,31 @@ describe("workspace selection for automatic voice", () => {
     expect(requests).toEqual(["previous", "primary", "offline"]);
     expect(auto.defaultServer).toBe("previous");
   });
-  test("a missing agent or offline workspace falls back exactly like the full picker", async () => {
+  test("a previous specialist cannot replace Doug, even after it was removed", async () => {
+    for (const automatic of [true, false]) {
+      for (const present of [true, false]) {
+        const team = present ? [{ ...agent("specialist"), isRightHand: false }, agent("doug")] : [agent("doug")];
+        const target = await resolvePointerTargets(
+          places,
+          { ...chosen, agentId: "specialist" },
+          automatic,
+          async () => team,
+        );
+        expect(target).toMatchObject({ defaultServer: "previous", defaultAgentId: "doug" });
+      }
+      const missing = await resolvePointerTargets(places, null, automatic, async () => [
+        { ...agent("specialist"), isRightHand: false },
+      ]);
+      expect(missing.defaultAgentId).toBeNull();
+    }
+  });
+  test("an offline or empty workspace falls back exactly like the full picker", async () => {
     for (const missing of ["agent", "server"]) {
       const requests: string[] = [];
       const load = async ({ server }: { server: string }) => {
         requests.push(server);
         if (server === "previous" && missing === "server") throw Error("signed out");
-        return [agent(server === "previous" ? "another" : "doug")];
+        return server === "previous" ? [] : [agent("doug")];
       };
       const auto = await resolvePointerTargets(places, chosen, true, load);
       expect(requests.sort()).toEqual(["offline", "previous", "primary"]);

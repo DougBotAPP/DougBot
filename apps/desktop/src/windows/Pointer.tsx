@@ -1,7 +1,7 @@
 import { MAC_DESKTOP, requestedMacDestination } from "@dougbot/adapters/requested-site";
 import { navigationButton } from "@dougbot/adapters/voice-navigation";
 import { shownName } from "@dougbot/client/lib/shown-name";
-import { Button, Icon, type IconName, matchesWords, SearchSelect, Spinner, Tip } from "@dougbot/ui";
+import { Button, DougFace, Icon, type IconName, matchesWords, SearchSelect, Spinner, Tip } from "@dougbot/ui";
 import { useCallback, useEffect, useEffectEvent, useLayoutEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useHost } from "../app";
@@ -18,7 +18,7 @@ import { CallBar, type ControlNotice, canFocusApp, useLiveVoice, VoiceFace } fro
 import { dismiss, usePanelMotion } from "../pointer/motion";
 import { Review, useReview } from "../pointer/Review";
 import { MAX_PINS, type Pin } from "../pointer/selection";
-import { suggestAgentForScreen } from "../pointer/suggest-agent";
+
 import { Face, PinnedFrames, sameHit, Targeting } from "../pointer/Targeting";
 import { useDictation } from "../pointer/use-dictation";
 import { BrandFace } from "../ui/bits";
@@ -124,6 +124,8 @@ function PointerSession({
   const host = useHost();
   const { t, i18n } = useTranslation();
   const pt = i18n.language.startsWith("pt");
+  const mac = host.platform === "mac";
+  const [compact, setCompact] = useState(mode === "floating");
   const [pointing, setPointing] = useState(mode === "pointing");
   const [origin, setOrigin] = useState(cursor);
   const [hover, setHover] = useState<ScreenHitTarget | null>(null);
@@ -206,7 +208,7 @@ function PointerSession({
   }, [notice, calling, live.call, live.focusApp, live.state?.unavailableCommand, pointCard, waitingForAction]);
 
   useEffect(() => {
-    if (targets) return;
+    if (targets || compact) return;
     let active = true;
     void host
       .pointerTargets(mode === "automatic")
@@ -219,7 +221,7 @@ function PointerSession({
     return () => {
       active = false;
     };
-  }, [host, targets, mode]);
+  }, [host, targets, mode, compact]);
 
   const options = useMemo(
     () =>
@@ -238,24 +240,13 @@ function PointerSession({
       ) ?? [],
     [targets],
   );
-  const initial =
-    options.find(
-      ({ workspace, agent }) =>
-        workspace.server === targets?.defaultServer &&
-        workspace.orgId === targets.defaultOrgId &&
-        agent.id === targets.defaultAgentId,
-    ) ?? options[0];
-  const manual = preview ?? chosen;
-  const suggestion =
-    !manual && initial
-      ? suggestAgentForScreen(initial.workspace.agents, pointing ? hover : (pins.at(-1)?.hit ?? null))
-      : null;
+  const initial = options.find(
+    ({ workspace, agent }) =>
+      workspace.server === targets?.defaultServer && workspace.orgId === targets.defaultOrgId && agent.isRightHand,
+  );
   const selected = options.find((option) => option.value === chosen) ?? initial;
-  const current =
-    options.find((option) =>
-      manual ? option.value === manual : option.workspace === initial?.workspace && option.agent === suggestion?.agent,
-    ) ?? initial;
-  const name = current?.label ?? "Doug";
+  const current = options.find((option) => option.value === preview) ?? selected;
+  const name = current?.label ?? (targets && options.length ? (pt ? "Escolher agente" : "Choose agent") : "Doug");
   const destination = current
     ? { server: current.workspace.server, orgId: current.workspace.orgId, agentId: current.agent.id }
     : null;
@@ -313,10 +304,8 @@ function PointerSession({
   useEffect(() => {
     if (mode !== "automatic" || !initial || launched.current) return;
     launched.current = true;
-    launchShortcut(
-      options.find((option) => option.workspace === initial.workspace && option.agent.isRightHand) ?? initial,
-    );
-  }, [mode, initial, options]);
+    launchShortcut(initial);
+  }, [mode, initial]);
   useEffect(() => {
     if (!launch) return;
     if (launch.call !== live.call) return setLaunch(undefined);
@@ -334,7 +323,7 @@ function PointerSession({
     window.addEventListener("resize", resize);
     return () => window.removeEventListener("resize", resize);
   }, []);
-  const sidebar = room && docked === true && !calling;
+  const sidebar = room && docked === true && !calling && !compact;
   const layoutLabel = sidebar
     ? pt
       ? "Voltar ao painel flutuante"
@@ -346,11 +335,13 @@ function PointerSession({
       : pt
         ? "Fixar conversa à direita"
         : "Dock chat on the right";
-  const { panel, grip, cancelMove } = usePanelMotion(
+  const { panel, grip, cancelMove, dragged } = usePanelMotion(
     pointing,
     pins,
-    sidebar || calling || chat || review.current ? host.pointerPanel : undefined,
+    mac || sidebar || calling || chat || review.current ? host.pointerPanel : undefined,
     sidebar,
+    compact,
+    mac,
   );
   const focus = () => input.current?.focus({ preventScroll: true });
   const dictated = useRef(false);
@@ -381,17 +372,17 @@ function PointerSession({
   const needsReview = review.required && !review.current;
 
   const tooLong = draft.length > MAX_LENGTH && Array.from(draft.trim()).length > MAX_LENGTH;
-  const disconnected = targets && !current;
+  const disconnected = targets && !options.length;
 
   useLayoutEffect(() => {
-    if (pointing || busy || !input.current) return;
+    if (compact || pointing || busy || !input.current) return;
     input.current.focus({ preventScroll: true });
     if (dictated.current) {
       dictated.current = false;
       const end = input.current.value.length;
       input.current.setSelectionRange(end, end);
     }
-  }, [pointing, busy]);
+  }, [pointing, busy, compact]);
 
   const stillReady = useEffectEvent((approvalId: string) => live.ready === approvalId);
   useEffect(() => {
@@ -560,6 +551,12 @@ function PointerSession({
   const close = () => {
     if (calling) live.stop();
     if (dictating) voice.cancel();
+    if (mac && !compact) {
+      setError(null);
+      setPointing(false);
+      setCompact(true);
+      return;
+    }
     dismiss(root.current, onClose);
   };
   const handleEscape = useEffectEvent((event: KeyboardEvent) => {
@@ -577,7 +574,7 @@ function PointerSession({
     else close();
   });
   const outside = useEffectEvent((event: PointerEvent) => {
-    if (sidebar || calling || chat || review.current || review.capturing) return;
+    if (mac || sidebar || calling || chat || review.current || review.capturing) return;
     if (event.button === 0 && event.target === root.current && !panel.current?.querySelector('[aria-expanded="true"]'))
       close();
   });
@@ -730,6 +727,44 @@ function PointerSession({
     focus();
   };
 
+  const shrink = pt ? "Diminuir para a logo do Doug" : "Minimize to the Doug logo";
+  const expand = pt ? "Abrir Doug" : "Open Doug";
+  const mic = !!live.state?.micOn;
+  const needsDecision = !!pointCard || !!(reviewSession && reviewSession === live.call?.sessionId);
+  useEffect(() => {
+    if (compact && (needsDecision || error)) setCompact(false);
+  }, [compact, needsDecision, error]);
+  if (compact)
+    return (
+      <div className="pt-root" ref={root}>
+        <div className="pt-companion" ref={panel}>
+          <button
+            type="button"
+            className="pt-companion__logo"
+            {...grip}
+            data-mic={mic || undefined}
+            aria-label={mic ? (pt ? "Abrir Doug, microfone ligado" : "Open Doug, microphone on") : expand}
+            title={
+              pt
+                ? "Doug por perto · Clique para abrir ou arraste para mover"
+                : "Doug nearby · Click to open or drag to move"
+            }
+            onClick={(event) => {
+              if (event.detail && dragged.current) return;
+              setCompact(false);
+              void host.pointerFocus().catch(() => {});
+            }}
+          >
+            <DougFace size={56} art="logo" face={mic ? "happy" : calling ? "sleeping" : "idle"} />
+            {mic && (
+              <span className="pt-companion__mic">
+                <Icon name="mic" size={14} />
+              </span>
+            )}
+          </button>
+        </div>
+      </div>
+    );
   const approvalTitle = pointCard?.click
     ? pt
       ? "Clicar neste botão?"
@@ -808,7 +843,7 @@ function PointerSession({
             <div className="pt-header" data-flow="head">
               <SearchSelect
                 className="pt-agents"
-                disabled={busy || options.length < 2}
+                disabled={busy || options.length < (current ? 2 : 1)}
                 value={current?.value}
                 options={options}
                 aria-label={t("desktop.pointer.switchAgent", { name })}
@@ -829,12 +864,6 @@ function PointerSession({
                       (!dictating || !current?.agent.isRightHand) && <Face agent={current?.agent} />
                     )}
                     <b>{name}</b>
-                    {suggestion && (
-                      <span className="pt-auto">
-                        <Icon name="sparkle" size={14} />
-                        Auto
-                      </span>
-                    )}
                   </span>
                 )}
                 onValueChange={choose}
@@ -916,8 +945,9 @@ function PointerSession({
                   className="pt-close"
                   variant="ghost"
                   size="sm"
-                  icon="close"
-                  aria-label={t("desktop.pointer.close")}
+                  icon={mac ? "shrink" : "close"}
+                  title={mac ? shrink : undefined}
+                  aria-label={mac ? shrink : t("desktop.pointer.close")}
                   onClick={close}
                 />
               )}
@@ -984,7 +1014,17 @@ function PointerSession({
                       : undefined
                 }
                 voice={live}
-                grip={grip}
+                grip={
+                  mac && !needsDecision
+                    ? {
+                        ...grip,
+                        title: shrink,
+                        onClick: (event) => {
+                          if (!event.detail || !dragged.current) setCompact(true);
+                        },
+                      }
+                    : grip
+                }
                 name={name}
                 pt={pt}
                 pins={pins}

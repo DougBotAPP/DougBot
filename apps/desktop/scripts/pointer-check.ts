@@ -284,8 +284,13 @@ export async function checkPointer<Page extends { url: string; webSocketDebugger
       code: "Escape",
       windowsVirtualKeyCode: 27,
     });
-    if (!(await until(async () => !(await visible(".pt-root"))))) throw new Error("Escape did not dismiss Pointer");
-    console.log("ok: Escape dismissed Pointer");
+    if (process.platform === "darwin") {
+      if (!(await until(() => visible(".pt-companion__logo")))) throw new Error("Escape did not minimize to Doug");
+      console.log("ok: Escape minimized Pointer to the floating logo");
+    } else {
+      if (!(await until(async () => !(await visible(".pt-root"))))) throw new Error("Escape did not dismiss Pointer");
+      console.log("ok: Escape dismissed Pointer");
+    }
     writeFileSync(join(output, "trigger.txt"), trigger);
   } finally {
     socket.close();

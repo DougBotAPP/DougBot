@@ -170,6 +170,7 @@ function reply(cmd: string, args: Record<string, unknown>) {
       decisions.push(String(args.decision));
       return;
     case "pointer_focus":
+      if (process.platform === "darwin" && automatic) return;
       assert(nativeSidebar);
       keyboardRequests++;
       return;
@@ -384,6 +385,12 @@ async function check() {
       if (process.platform === "darwin") {
         assert.deepEqual(screens, [{ app: undefined, pins: [] }]);
         await capture("automatic-mac");
+        await click(".pt-live__face");
+        await until("floating logo", "!!document.querySelector('.pt-companion__logo[data-mic]')");
+        await capture("floating-mac", ".pt-companion");
+        await click(".pt-companion__logo");
+        await until("resumed control", "!!document.querySelector('.pt-automatic button')");
+        assert.equal(screens.length, 1);
         await click(".pt-automatic button");
         await until("closed Mac control", "window.qaTrack.readyState==='ended'");
         console.log("PASS automatic Mac control", process.platform);
@@ -839,6 +846,7 @@ async function check() {
         "agent name clipped",
       );
       await capture("side-chat", ".pt-panel");
+      if (process.platform === "darwin" && automatic) return;
       assert(nativeSidebar);
       await click(".pt-layout");
       await until("float chat", "!!document.querySelector('.pt-panel:not([data-side]) .pt-response')");

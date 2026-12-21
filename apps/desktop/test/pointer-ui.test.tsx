@@ -108,6 +108,62 @@ describe("Pointer overlay", () => {
       "de",
     ));
 
+  test("the floating Mac logo stays idle until opened, follows arrow keys and minimizes without hiding", async () => {
+    let reads = 0;
+    let lastX = 0;
+    await overlay(
+      async ({ container, host, get, click }) => {
+        const hide = spyOn(host, "pointerHide");
+        expect(reads).toBe(0);
+        expect(container.querySelector(".pt-panel")).toBeNull();
+        const logo = get(".pt-companion__logo");
+        expect(logo.querySelector(".db-face--alive")).toBeTruthy();
+        const before = lastX;
+        await act(async () => {
+          logo.dispatchEvent(new window.KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }));
+        });
+        expect(lastX).toBe(before - 8);
+        Object.assign(logo, { setPointerCapture: () => {} });
+        const pointer = (type: string, x: number) => {
+          const event = new window.MouseEvent(type, { bubbles: true, clientX: x, clientY: 120, button: 0, detail: 1 });
+          Object.defineProperties(event, { isPrimary: { value: true }, pointerId: { value: 1 } });
+          logo.dispatchEvent(event);
+        };
+        await act(async () => {
+          pointer("pointerdown", 140);
+          pointer("pointermove", 80);
+          pointer("lostpointercapture", 80);
+          pointer("click", 80);
+        });
+        expect(lastX).toBe(before - 68);
+        expect(container.querySelector(".pt-panel")).toBeNull();
+        await click("Abrir Doug");
+        await until(() => container.querySelector(".pt-identity"));
+        expect(get(".pt-identity").textContent).toBe("Doug");
+        expect(reads).toBe(1);
+        await click("Diminuir para a logo do Doug");
+        expect(get(".pt-companion__logo").textContent).toBe("");
+        expect(lastX).toBe(before - 68);
+        expect(hide).not.toHaveBeenCalled();
+        localStorage.removeItem("pointer.floating.position");
+      },
+      (host) => {
+        Object.assign(host, { fake: false });
+        host.onPointerOpen = (listener) => {
+          listener({ mode: "floating", display: { x: 0, y: 0, width: 900, height: 600 }, cursor: { x: 100, y: 100 } });
+          return () => {};
+        };
+        host.pointerPanel = async (rect) => {
+          if (rect) lastX = rect.x;
+        };
+        const read = host.pointerTargets.bind(host);
+        host.pointerTargets = async () => {
+          reads++;
+          return { ...(await read()), defaultAgentId: "a-junin" };
+        };
+      },
+    );
+  });
   test("cold start buffers the latest shortcut during locale loading and delivers it only once", () => {
     const listeners = new Set<(payload: PointerOpenPayload) => void>();
     const bridge = {
@@ -157,18 +213,18 @@ describe("Pointer overlay", () => {
     expect(contains(code.rect, { x: 280, y: 80 })).toBe(false);
   });
 
-  test("Tab overrides the specialist, undo removes one region, and Enter locks the remaining selection", () =>
+  test("Doug opens first, Tab selects another agent, undo removes one region, and Enter locks the remaining selection", () =>
     overlay(async ({ get, select, key, input, container }) => {
-      expect(get(".pt-identity").textContent).toBe("Junin");
-      expect(await key("Tab", { shiftKey: true })).toBe(true);
       expect(get(".pt-identity").textContent).toBe("Doug");
+      expect(await key("Tab")).toBe(true);
+      expect(get(".pt-identity").textContent).toBe("Junin");
       await select(120, 120, true);
       await select(480, 340, true);
       expect(get(".pt-hint").textContent).toContain("2/5");
       await key("Backspace");
       await key("Enter");
       expect(document.activeElement).toBe(input());
-      expect(get('[role="dialog"]').getAttribute("aria-label")).toBe("Doug");
+      expect(get('[role="dialog"]').getAttribute("aria-label")).toBe("Junin");
       expect(container.querySelectorAll(".pt-pin")).toHaveLength(1);
       expect(get(".pt-pin").textContent).toContain("TypeError");
     }));
@@ -224,13 +280,13 @@ describe("Pointer overlay", () => {
       await select(410);
       await until(() => container.querySelector(".pt-pin"));
       expect(get(".pt-pin").textContent).toContain("Figma");
-      expect(get(".pt-identity").textContent).toContain("Chess");
+      expect(get(".pt-identity").textContent).toBe("Doug");
     }));
 
-  test("continuous movement through empty space releases the previous frame and suggestion", () =>
+  test("moving across apps releases the previous frame and keeps Doug", () =>
     overlay(async ({ get, container }) => {
       const target = get(".pt-targeting");
-      expect(get(".pt-identity").textContent).toBe("Junin");
+      expect(get(".pt-identity").textContent).toBe("Doug");
       let clientX = 290;
       const motion = setInterval(() => {
         target.dispatchEvent(new window.MouseEvent("mousemove", { bubbles: true, clientX: clientX++, clientY: 210 }));
@@ -512,7 +568,7 @@ describe("Pointer overlay", () => {
             emit?.({ type: "session.input_transcript.delta", delta: "Compare a agenda" });
             emit?.({ type: "session.output_transcript.delta", delta: "nove." });
           });
-          expect(get(".pt-live__caption strong").textContent).toBe("Junin");
+          expect(get(".pt-live__caption strong").textContent).toBe("Doug");
           expect(get(".pt-live__lines").textContent).toBe("Às nove.");
           await act(async () => {
             emit?.({ type: "session.speech.started" });
@@ -941,6 +997,11 @@ describe("Pointer overlay", () => {
             await act(async () => emit?.({ type: "session.input_transcript.delta", delta: " os arquivos" }));
             expect(get(lines).textContent).toContain("Compare os arquivos");
             if (exit === "unpinned") {
+              expect(apps).toEqual([""]);
+              await act(async () => get<HTMLButtonElement>(".pt-live__face").click());
+              expect(get(".pt-companion__logo").getAttribute("data-mic")).toBe("true");
+              expect(track.enabled).toBe(true);
+              await click("Abrir Doug, microfone ligado");
               expect(apps).toEqual([""]);
               expect(get(".pt-automatic button").textContent).toBe("Parar automático");
               await click("Desligar microfone");

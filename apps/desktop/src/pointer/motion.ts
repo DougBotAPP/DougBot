@@ -70,7 +70,22 @@ function voiceZones(panel: HTMLElement, point: Point) {
   return zones;
 }
 
-export function usePanelMotion(pointing: boolean, pins: Pin[], passThrough?: Host["pointerPanel"], sidebar = false) {
+const positionKey = "pointer.floating.position";
+function savedPosition() {
+  try {
+    const point = JSON.parse(localStorage.getItem(positionKey) ?? "null");
+    if (Number.isFinite(point?.x) && Number.isFinite(point?.y)) return { x: point.x as number, y: point.y as number };
+  } catch {}
+}
+export function usePanelMotion(
+  pointing: boolean,
+  pins: Pin[],
+  passThrough?: Host["pointerPanel"],
+  sidebar = false,
+  compact = false,
+  remember = false,
+) {
+  const dragged = useRef(false);
   const panel = useRef<HTMLDivElement>(null);
   const drag = useRef<Drag | null>(null);
   const placement = useRef<Placement | null>(null);
@@ -90,8 +105,9 @@ export function usePanelMotion(pointing: boolean, pins: Pin[], passThrough?: Hos
       voice,
       node && voice && !drag.current ? voiceZones(node, position.point) : undefined,
       clipped || (sidebar && node?.hasAttribute("data-wayland")),
+      compact,
     ).catch(() => {});
-  }, [passThrough, clipped, sidebar]);
+  }, [passThrough, clipped, sidebar, compact]);
   useLayoutEffect(() => {
     if (pointing || !placement.current) anchors.current = pins.map((pin) => pin.hit.rect);
   }, [pins, pointing]);
@@ -132,7 +148,10 @@ export function usePanelMotion(pointing: boolean, pins: Pin[], passThrough?: Hos
         publish();
         return;
       }
-      const old = placement.current ?? floating.current;
+      const old = placement.current ?? (compact && manualPosition.current ? null : floating.current);
+      if (remember && !old && !manualPosition.current) manualPosition.current = savedPosition();
+      if (compact && !old && !manualPosition.current)
+        manualPosition.current = { x: bounds.width - size.width - 32, y: bounds.height - size.height - 96 };
       floating.current = null;
       const live = node.hasAttribute("data-live");
 
@@ -147,7 +166,7 @@ export function usePanelMotion(pointing: boolean, pins: Pin[], passThrough?: Hos
               bounds,
             )
           : placePanel(
-              anchors.current,
+              compact ? [] : anchors.current,
               size,
               bounds,
               manualPosition.current ?? (live ? { x: (bounds.width - size.width) / 2, y: 16 } : undefined),
@@ -249,11 +268,19 @@ export function usePanelMotion(pointing: boolean, pins: Pin[], passThrough?: Hos
       placement.current = null;
       if (passThrough) void passThrough(null).catch(() => {});
     };
-  }, [pointing, passThrough, publish, sidebar]);
+  }, [pointing, passThrough, publish, sidebar, compact, remember]);
+
+  const save = () => {
+    if (!remember || !manualPosition.current) return;
+    try {
+      localStorage.setItem(positionKey, JSON.stringify(manualPosition.current));
+    } catch {}
+  };
 
   const grip = {
     onPointerDown(event: PointerEvent<HTMLButtonElement>) {
       if (!placement.current || event.button !== 0 || !event.isPrimary) return;
+      dragged.current = false;
       event.currentTarget.setPointerCapture(event.pointerId);
       drag.current = {
         start: { x: event.clientX, y: event.clientY },
@@ -265,12 +292,15 @@ export function usePanelMotion(pointing: boolean, pins: Pin[], passThrough?: Hos
     onPointerMove(event: PointerEvent<HTMLButtonElement>) {
       const active = drag.current;
       if (!active || active.pointerId !== event.pointerId) return;
+      if (!dragged.current && Math.hypot(event.clientX - active.start.x, event.clientY - active.start.y) < 4) return;
+      dragged.current = true;
       move({
         x: active.origin.x + event.clientX - active.start.x,
         y: active.origin.y + event.clientY - active.start.y,
       });
     },
     onLostPointerCapture() {
+      if (drag.current && dragged.current) save();
       drag.current = null;
       publish();
     },
@@ -284,11 +314,12 @@ export function usePanelMotion(pointing: boolean, pins: Pin[], passThrough?: Hos
         x: point.x + (event.key === "ArrowLeft" ? -step : event.key === "ArrowRight" ? step : 0),
         y: point.y + (event.key === "ArrowUp" ? -step : event.key === "ArrowDown" ? step : 0),
       });
+      save();
     },
     onClick(event: MouseEvent<HTMLButtonElement>) {
       if (event.detail === 1 || !placement.current) return;
       move(placePanel(anchors.current, placement.current.size, viewport()));
     },
   };
-  return { panel, grip, cancelMove };
+  return { panel, grip, cancelMove, dragged };
 }

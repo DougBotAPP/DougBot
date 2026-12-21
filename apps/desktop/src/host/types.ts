@@ -49,7 +49,7 @@ export interface ScreenHitTarget {
   rect: ScreenHitRect;
 }
 
-export type PointerOpenMode = "pointing" | "quick" | "automatic";
+export type PointerOpenMode = "pointing" | "quick" | "automatic" | "floating";
 
 export interface PointerOpenPayload {
   mode: PointerOpenMode;
@@ -566,7 +566,13 @@ export interface Host {
   ): Promise<boolean>;
   pointerLocalInput: import("@dougbot/client/browser/voice/local-input").LocalInput;
   pointerLiveEnd(input: PointerLiveSession): Promise<void>;
-  pointerPanel(rect: ScreenHitRect | null, voice?: boolean, zones?: ScreenHitRect[], sidebar?: boolean): Promise<void>;
+  pointerPanel(
+    rect: ScreenHitRect | null,
+    voice?: boolean,
+    zones?: ScreenHitRect[],
+    sidebar?: boolean,
+    floating?: boolean,
+  ): Promise<void>;
   pointerOpenSite(text: string, voice?: { sessionId: string; app: string }): Promise<boolean>;
   pointerCancelDecision(): Promise<void>;
   pointerDecidePoint(token: string, decision: "approve" | "refuse"): Promise<void>;
