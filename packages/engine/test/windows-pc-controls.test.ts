@@ -10,6 +10,7 @@ import {
   createDesktopToolSource,
   createPersonAppsToolSource,
   DESKTOP_SCOPE,
+  decideApproval,
   describeCapabilities,
   desktopUseUnavailableText,
   devicesForRequester,
@@ -181,6 +182,10 @@ describe("Windows paired PC with Linux main server", () => {
 
     const ownerCtx = await makeCtx(f.owner.id);
     const tools = f.tools as NonNullable<Fixture["tools"]>;
+    expect((await tools.list(ownerCtx)).filter((t) => t.name.startsWith("apps_"))).toEqual([]);
+    const status = statuses.get(win.machineId);
+    if (!status) throw new Error("Missing PC");
+    status.executors.apps = { available: true, code: "apps_opted_in" };
     const offered = (await tools.list(ownerCtx))
       .filter((t) => t.name.startsWith("apps_"))
       .map((t) => t.name)
@@ -207,11 +212,16 @@ describe("Windows paired PC with Linux main server", () => {
     const acted = await tools.invoke(ownerCtx, {
       toolUseId: "t3",
       name: "apps_act",
-      input: { do: "type", ref: "@s9win:e1", text: " world" },
+      input: { do: "type", ref: "@s9win:e1", text: " world", why: "Type the requested text into the owner’s Notepad." },
     });
-    if (acted.type !== "result") throw new Error("expected result");
-    expect(acted.output.content).toContain("Done: type in Notepad");
-    expect(acted.output.content).toContain("Notepad on Escritório Windows");
+    if (acted.type !== "approval") throw new Error("expected owner approval");
+    expect(calls).toHaveLength(2);
+    await decideApproval(f, f.owner.id, f.org.id, acted.approval.id, { decision: "approve" });
+    const [approved] = await f.db.select().from(schema.approvals).where(eq(schema.approvals.id, acted.approval.id));
+    if (!approved) throw new Error("Missing approval");
+    const output = await tools.executeApproved(ownerCtx, approved);
+    expect(output.content).toContain("Done: type in Notepad");
+    expect(output.content).toContain("Notepad on Escritório Windows");
     expect(calls.filter((c) => c.machineId === win.machineId).length).toBe(4);
 
     // Agent's main computer is still the Linux server.

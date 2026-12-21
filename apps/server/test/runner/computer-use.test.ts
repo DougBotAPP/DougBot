@@ -35,6 +35,7 @@ test("a stopped agent's screen, browser and apps ops are refused for a while, ne
 
 test("the gated ops are the ones that use the screen or a browser", () => {
   expect(gated("desktop.look")).toBe(true);
+  expect(gated("desktop.apps")).toBe(true);
   expect(gated("browser.capture")).toBe(true);
   expect(gated("browser.warm")).toBe(false);
   expect(gated("desktop.session.start")).toBe(false);

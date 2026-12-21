@@ -14,11 +14,13 @@ import {
   type LiveVoiceDeps,
   leaveLiveRoom,
   liveVoiceView,
+  localPointerScope,
   NotFoundError,
   type PhoneDeps,
   phoneLineView,
   pickLiveSpeaker,
   pingLiveRoom,
+  prepareLiveCommand,
   relayLiveSignal,
   removeAgentFromLiveRoom,
   removeLiveVoiceKey,
@@ -28,6 +30,7 @@ import {
   savePhoneLine,
   setAgentSessionScreen,
   setLiveFloor,
+  setLiveSessionScreen,
   setLiveVoiceEngine,
   setLiveVoiceMonthlyCredits,
   setPhoneEngine,
@@ -37,11 +40,13 @@ import {
 import { createRoute, z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
 import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { ScreenRefInput } from "./screen-ref";
 
 const tags = ["Live voice"];
 
 const KEY_WRITES = { limit: 10, windowMs: 60_000 };
 const SESSIONS = { limit: 40, windowMs: 60_000 };
+const SCREEN_UPDATES = { limit: 15, windowMs: 60_000 };
 /** WebRTC's offers, answers and candidates while people connect, and every line said. */
 const SIGNALS = { limit: 600, windowMs: 60_000 };
 
@@ -418,6 +423,7 @@ export function liveVoiceRoutes(deps: AppDeps) {
         body: body(
           z.object({
             kind: z.enum(["call", "agent", "listen", "sample"]),
+            surface: z.literal("pointer").optional(),
             sdp: Sdp.nullish(),
             transports: z
               .array(z.enum(["webrtc", "relay"]))
@@ -443,6 +449,95 @@ export function liveVoiceRoutes(deps: AppDeps) {
     },
   );
 
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/live-voice/sessions/{sessionId}/screen",
+      tags,
+      security,
+      summary: "Set the agent's screen sharing or replace the caller's Pointer selection",
+      description:
+        "Send on for the agent desktop, or screen for the person's local context. Neither operation grants control.",
+      request: {
+        params: SessionParams,
+        body: body(
+          z.union([
+            z.object({ on: z.boolean() }).strict(),
+            z
+              .object({
+                screen: ScreenRefInput.nullable(),
+                focusApp: z.string().min(1).max(64).optional(),
+                localNavigation: z.literal(true).optional(),
+              })
+              .strict(),
+          ]),
+        ),
+      },
+      responses: {
+        200: json(
+          z.union([
+            z.object({ screenOn: z.boolean() }),
+            z.object({
+              ok: z.literal(true),
+              focusApp: z.string().optional(),
+              local: z.object({ machineId: z.uuid(), scopeId: z.uuid() }).optional(),
+            }),
+          ]),
+        ),
+        ...errors,
+        ...tooMany,
+      },
+    }),
+    async (c) => {
+      const { orgId, sessionId } = c.req.valid("param");
+      const input = c.req.valid("json");
+      const user = c.get("user");
+      if ("on" in input) return c.json(await setAgentSessionScreen(live(), user.id, orgId, sessionId, input.on), 200);
+      const { screen, focusApp, localNavigation } = input;
+      if ((screen || focusApp) && !(await allowed(`live-voice-screen:${user.id}`, SCREEN_UPDATES)))
+        return apiError(c, 429, "rate_limited", "Too many tries. Wait a minute.");
+      const agentId = await setLiveSessionScreen(live(), user.id, orgId, sessionId, screen, focusApp);
+      const hub = deps.extras?.sandbox?.machines?.hub;
+      const local =
+        localNavigation && agentId && hub && deps.config.PERSON_APPS_ENABLED
+          ? await localPointerScope(deps.db, hub, orgId, agentId, user.id).catch(() => undefined)
+          : undefined;
+      return c.json({ ok: true as const, ...(focusApp ? { focusApp } : {}), ...(local ? { local } : {}) }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/live-voice/sessions/{sessionId}/command",
+      tags,
+      security,
+      summary: "Submit one reviewed command for the pinned app in your private agent call",
+      description:
+        "Requires a connected agent call. Reuse the request ID for retries. A command never approves a desktop action.",
+      request: {
+        params: SessionParams,
+        body: body(
+          z
+            .object({
+              requestId: z.string().uuid(),
+              focusApp: z.string().min(1).max(64),
+              text: z.string().trim().min(1).max(200),
+            })
+            .strict(),
+        ),
+      },
+      responses: { 200: json(z.object({ ok: z.literal(true) })), ...errors, ...tooMany },
+    }),
+    async (c) => {
+      const { orgId, sessionId } = c.req.valid("param");
+      const user = c.get("user");
+      if (!(await allowed(`live-voice-command:${user.id}`, SCREEN_UPDATES)))
+        return apiError(c, 429, "rate_limited", "Too many tries. Wait a minute.");
+      await prepareLiveCommand(live(), user.id, orgId, sessionId, c.req.valid("json"));
+      return c.json({ ok: true as const }, 200);
+    },
+  );
   app.openapi(
     createRoute({
       method: "post",
@@ -850,26 +945,6 @@ export function liveVoiceRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, roomId } = c.req.valid("param");
       return c.json(await clearRoomStage(live(), c.get("user").id, orgId, roomId), 200);
-    },
-  );
-
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/live-voice/sessions/{sessionId}/screen",
-      tags,
-      security,
-      summary: "Turn the agent's shared desktop screen on or off in an active 1:1 agent voice call",
-      request: {
-        params: SessionParams,
-        body: body(z.object({ on: z.boolean() })),
-      },
-      responses: { 200: json(z.object({ screenOn: z.boolean() })), ...errors },
-    }),
-    async (c) => {
-      const { orgId, sessionId } = c.req.valid("param");
-      const { on } = c.req.valid("json");
-      return c.json(await setAgentSessionScreen(live(), c.get("user").id, orgId, sessionId, on), 200);
     },
   );
 
