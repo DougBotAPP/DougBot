@@ -6,7 +6,7 @@ import { Glob } from "bun";
 import { createClient, serverUrl, ToolError } from "../src/api";
 import { parseArgs } from "../src/args";
 import { githubRepo, projectAt } from "../src/git";
-import { homesHere, isHere } from "../src/here";
+import { allowHere, homesHere, isHere } from "../src/here";
 import { safe } from "../src/run";
 import { answerOf } from "../src/signin";
 import { configDir, createStore, type SignIn } from "../src/store";
@@ -45,6 +45,24 @@ describe("the command line", () => {
       const got = await doug([...argv, "--json"], { env: { HOME: home } });
       expect({ exit: got.exit, code: JSON.parse(got.out).error.code }).toEqual({ exit: 2, code });
     }
+  });
+  test("with no agent that can start, the projects say why and name nobody", async () => {
+    const env = { HOME: home };
+    createStore(configDir(env)).update(() => ({
+      signIn: { server: "https://dougbot.test", workspace: { id: "o", name: "Acme" }, person: "Ana", access: "agp_x" },
+    }));
+    const answer = {
+      workspace: { id: "o", name: "Acme" },
+      agents: [{ id: "a", handle: "rosa", name: "Rosa", ready: false, reason: "no_computer", computer: null }],
+    };
+    const got = await doug(["projects", "--json"], {
+      env,
+      fetch: async () => Response.json({ jsonrpc: "2.0", id: 1, result: { content: [], structuredContent: answer } }),
+    });
+    expect({ exit: got.exit, error: JSON.parse(got.out).error }).toEqual({
+      exit: 1,
+      error: { code: "cli.no_ready_agent", message: expect.any(String), fix: expect.stringContaining("@rosa: ") },
+    });
   });
   test("with no sign-in it says how to make one, in the reader's language, and exits 3", async () => {
     const pt = await doug(["status"], { env: { HOME: home, DOUGBOT_LANG: "pt" } });
@@ -99,6 +117,22 @@ describe("this computer", () => {
     expect(isHere({ id: "x", name: "Ana's-Mac.local" }, homes, "anas-mac")).toBe(true);
     expect(isHere({ id: "x", name: "server" }, homes, "anas-mac")).toBe(false);
     expect(isHere(null, homes, "")).toBe(false);
+  });
+});
+
+describe.if(process.platform !== "win32")("allowing a folder here", () => {
+  test("goes through this computer's own DougBot, and its reason is kept", async () => {
+    const dir = join(home, ".dougbot-runner");
+    const there = { dir, machineId: "m-1" };
+    expect(await allowHere(there, "/srv/loja", "rosa", {})).toBe("absent");
+    mkdirSync(join(dir, "bin"), { recursive: true });
+    const runner = (script: string) =>
+      writeFileSync(join(dir, "bin", "dougbot-runner"), `#!/bin/sh\n${script}\n`, { mode: 0o755 });
+    runner(`echo "$*" > ${home}/asked`);
+    expect(await allowHere(there, "/srv/loja", "rosa", {})).toBe("allowed");
+    expect(readFileSync(join(home, "asked"), "utf8")).toBe(`folders allow /srv/loja --agent rosa --home ${dir}\n`);
+    runner("echo '/dev is a system folder' >&2; exit 1");
+    expect(await allowHere(there, "/dev", "rosa", {})).toEqual({ refused: "/dev is a system folder" });
   });
 });
 

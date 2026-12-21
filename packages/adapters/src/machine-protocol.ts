@@ -3767,6 +3767,12 @@ export interface AgentScope {
    * it leaves the dock as it was.
    */
   coder?: boolean;
+  /**
+   * Protocol 89 (docs/adr/doug-0219-local-folder-and-cli.md): folders of the computer allowed for the agent that this
+   * work may only read. A mission on the person's own project works in a copy: the runner takes the project, and any
+   * allowed folder that holds it, out of what the turn, the task or the command may write.
+   */
+  readOnlyFolders?: string[];
 }
 
 /** What the server asks. Paths are always relative to the workspace (the agent's folder when `agent` is set). */

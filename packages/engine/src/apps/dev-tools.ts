@@ -156,7 +156,7 @@ export function registerDevTools(deps: AppsToolDeps, p: AppPrincipal, tool: Regi
             )
           : {}),
       },
-      ...(m.openQuestion ? { open_question: fenced(m.openQuestion, 1_000) } : {}),
+      ...(m.openQuestion && m.status === "proposed" ? { open_question: fenced(m.openQuestion, 1_000) } : {}),
       ...(m.worktreeState === "failed" && m.worktreeError ? { error: fenced(m.worktreeError, 1_000) } : {}),
       waiting_on_person: {
         decisions: m.pending.decisions,
@@ -176,7 +176,10 @@ export function registerDevTools(deps: AppsToolDeps, p: AppPrincipal, tool: Regi
             more_files: c.more || c.files.length > FILES_LISTED,
             commits: c.commits.length,
             // The project is the person's own folder: what they have checked out, and whether this work is in it.
-            ...(c.project ? { your_folder: { branch: c.project.branch, applied: c.project.landed } } : {}),
+            // With nothing done yet there is nothing to be in it.
+            ...(c.project && (c.files.length > 0 || c.commits.length > 0)
+              ? { your_folder: { branch: c.project.branch, applied: c.project.landed } }
+              : {}),
           }
         : null,
       ...(folder && !c ? { changes_unavailable: folder.state } : {}),

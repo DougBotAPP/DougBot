@@ -322,8 +322,12 @@ export function normalizeFindings(input: unknown): MissionFinding[] {
   return out;
 }
 
-/** The open question of a mission's findings (its `decision`), if any. */
-export const openQuestionOf = (findings: MissionFinding[]) => findings.find((f) => f.kind === "decision")?.text ?? null;
+/**
+ * The open question of a mission's findings (its `decision`), if any. One that asks nothing ("nothing open: the fix
+ * follows the test") is a finding like the others, not a question a person is shown as waiting on them.
+ */
+export const openQuestionOf = (findings: MissionFinding[]) =>
+  findings.find((f) => f.kind === "decision" && /[?？؟]/u.test(f.text))?.text ?? null;
 
 /** Replaces a proposed or running mission's findings (`record_findings`). */
 export async function recordFindings(deps: MissionDeps, mission: MissionRow, input: unknown) {

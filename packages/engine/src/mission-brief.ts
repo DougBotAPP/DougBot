@@ -139,9 +139,9 @@ export async function missionBrief(db: Database, missionId: string): Promise<str
       ? mission.branch
         ? `The mission works in its own copy of the project: the folder ${folder} on the branch ${mission.branch}, made from ${
             mission.baseBranch ?? "the base branch"
-          }${mission.baseSha ? ` at ${shortSha(mission.baseSha)}` : ""}. The person's own checkout (${
-            mission.repoDir || "the agent's folder"
-          }) is never touched: stay in ${folder}, on that branch. Items started with start_task work there too: items that write run one at a time and each ends in one commit (you are told what it changed); while an item writes, you only read (its commit takes every change in the folder); items with mode "read" (research, analysis, review) may run in parallel.${
+          }${mission.baseSha ? ` at ${shortSha(mission.baseSha)}` : ""}. The person's own checkout${
+            localProject(mission) ? "" : ` (${mission.repoDir || "the agent's folder"})`
+          } is never touched: stay in ${folder}, on that branch. Items started with start_task work there too: items that write run one at a time and each ends in one commit (you are told what it changed); while an item writes, you only read (its commit takes every change in the folder); items with mode "read" (research, analysis, review) may run in parallel.${
             localProject(mission) ? ` ${LOCAL_PROJECT_LINE}` : ""
           }`
         : `The mission works in the folder ${folder} (not a git repository: no branches or commits). Items that write run one at a time there and while one writes, you only read; items with mode "read" may run in parallel.`

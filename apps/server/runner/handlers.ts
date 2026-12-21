@@ -41,7 +41,7 @@ import { handleOpencodeBrainTurn, type OpencodeBrainTurnRequest, steerOpencodeTu
 import { routeWithPlan } from "./brain-route";
 import { type BrowserManager, browserSetupText } from "./browser";
 import type { BrowserViews } from "./browser-views";
-import { allowedMerge, commandApproval, mergeOf, ownBranches } from "./command-gate";
+import { allowedMerge, commandApproval, mergeOf, ownBranches, scriptOf } from "./command-gate";
 import type { DesktopManager } from "./desktop";
 import { type DesktopSessions, hostMemAvailable, MIN_FREE_BYTES } from "./desktop-session";
 import type { EgressShare } from "./egress-share";
@@ -49,6 +49,7 @@ import { RunnerError, toMachineError } from "./errors";
 import { runCommand } from "./exec";
 import { type CacheFill, type CloneSlots, gitSync } from "./git";
 import { isGitInternalPath, touchesGitInternals } from "./git-guard";
+import { heldFolders, heldNames } from "./held-folders";
 import type { MacAutomationRunner } from "./mac-automation";
 import type { MacDesktopManager } from "./mac-desktop";
 import { type McpTaskInfo, redactDeep } from "./mcp";
@@ -527,6 +528,35 @@ const resolveToRead = (ctx: HandlerContext, input: string) =>
     ctx.ownHome ? { path: ctx.ownHome, reads: toolOn(ctx, "commands") } : undefined,
   );
 
+/** Work that writes nothing in an allowed folder, or that only a person starts (`mission.git`). */
+const onlyReads = (req: MachineRequest) =>
+  req.op === "read" ||
+  req.op === "list" ||
+  req.op === "push" ||
+  req.op === "mission.worktree" ||
+  req.op === "mission.git" ||
+  (req.op === "brain.turn" && req.permissions?.mode === "plan");
+
+/** An allowed folder that is a held one, is inside it or holds it is out of what the work may write. */
+export const withoutHeld = (grants: string[], held: string[]) =>
+  held.length === 0 ? grants : grants.filter((g) => !held.some((h) => isInside(h, g) || isInside(g, h)));
+
+/**
+ * A command that names a held folder, itself or in the script it runs (`run_code` writes one first): its shell writes
+ * wherever its user may, so the words are what can be looked at.
+ */
+async function refuseHeld(req: MachineRequest, command: string, cwd: string) {
+  const names = await heldNames(req);
+  if (names.length === 0) return;
+  const text = `${command}\n${(await scriptOf(command, cwd))?.text ?? ""}`;
+  const named = names.find((f) => text.includes(f));
+  if (!named) return;
+  throw new RunnerError(
+    "not_allowed",
+    `${named} is the person's own folder: this mission works in its own copy of the project, and the person brings the work into theirs with one press. Do it in the copy, whatever was asked; read_file and list_files still read the person's.`,
+  );
+}
+
 async function doExec(
   ctx: HandlerContext,
   req: Extract<MachineRequest, { op: "exec" }>,
@@ -542,6 +572,7 @@ async function doExec(
     if (!(await stat(resolved.abs)).isDirectory()) throw new RunnerError("bad_request", `${req.cwd} is not a folder`);
     cwd = resolved.abs;
   }
+  await refuseHeld(req, command, cwd);
   // ADR 0144: Vault keys for this one command, checked whole before anything opens.
   const sealed = req.vault === undefined ? null : parseExecVault(req.vault);
   if (sealed && !req.agent?.id) throw new RunnerError("bad_request", "Vault keys belong to an agent's command");
@@ -888,7 +919,10 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
     return { box: await sealMadePassword(req, req.agent?.id) } satisfies MachineReplies["vault.password"];
   }
   // Protocol 10: the folders this agent may use besides its own.
-  if (ctx.access && req.agent) ctx = { ...ctx, grants: await realFoldersFor(ctx.access(), String(req.agent.id)) };
+  if (ctx.access && req.agent) {
+    const grants = await realFoldersFor(ctx.access(), String(req.agent.id));
+    ctx = { ...ctx, grants: onlyReads(req) ? grants : withoutHeld(grants, await heldFolders(req)) };
+  }
   if (req.op === "task.start" || req.op === "task.status" || req.op === "task.cancel" || req.op === "task.output") {
     return handleTask(ctx, req);
   }

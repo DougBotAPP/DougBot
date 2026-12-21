@@ -423,7 +423,7 @@ import {
   unreachedNote,
   unreachedPeople,
 } from "./messages";
-import { missionAsksPerson, missionReportSince, scheduleKeepGoing } from "./missions-engine";
+import { missionAsksPerson, missionFolderNow, missionReportSince, scheduleKeepGoing } from "./missions-engine";
 import {
   forgetSpentModel,
   modelLacked,
@@ -7971,6 +7971,14 @@ async function executeRunInner(
           await saveTranscript(db, transcript);
           const report = fitted.report;
           later(() => addRunStep(db, run, "context", { contextBudget: report }));
+        }
+      }
+      // Start may have come since the last turn: the mission works in its own copy from then on.
+      if (turnPlan.missionId && turnPlan.kind !== "model" && turnPlan.session) {
+        const cwd = await missionFolderNow(db, turnPlan.missionId);
+        if (cwd !== undefined && cwd !== turnPlan.session.cwd) {
+          turnPlan = { ...turnPlan, session: { ...turnPlan.session, cwd } };
+          plan = turnPlan;
         }
       }
       let result: BrainStep;

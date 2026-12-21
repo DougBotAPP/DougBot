@@ -3,6 +3,8 @@ import type { ServerFrame } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import {
   afterMissionRunEnded,
+  agentScopeFromDb,
+  type Brain,
   closeMission,
   createMission,
   createMissionRunToolSource,
@@ -21,6 +23,7 @@ import {
   startMission,
 } from "../src";
 import { deliverNotice } from "../src/delivery";
+import { machineScope } from "../src/right-hand-seats";
 import { type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 import { missionComputerBrain, ownerWrites, pairedMachine, RUNNER } from "./mission-helpers";
@@ -518,6 +521,65 @@ describe("one worktree per mission (ADR 0044)", () => {
     await drainOutbox(f.db, f.handlers);
     expect(await missionTurnPermissions(f.db, turn)).toMatchObject({ mode: "work" });
     expect(await missionTurnPermissions(f.db, { ...turn, threadRootId: crypto.randomUUID() })).toBeNull();
+  });
+
+  test("Start pressed while the planning run still goes: its next turn is already in the mission's copy", async () => {
+    const cwds: (string | undefined)[] = [];
+    let press: (() => Promise<unknown>) | null = null;
+    const brain: Brain = {
+      kind: "claude_code",
+      async *run(turn) {
+        cwds.push(turn.session?.cwd);
+        const now = press;
+        press = null;
+        await now?.();
+        yield { type: "done", text: "ok" };
+      },
+    };
+    f = await setup({
+      machines: true,
+      missionTools: true,
+      reply: () => ({ chunks: ["ok"] }),
+      brains: { claude_code: () => brain },
+    });
+    const paired = await pairedMachine(f);
+    const r = runner(f.machineHub as MachineHub);
+    await r.hello(paired.token);
+    const view = await createMission(f.missionDeps, f.owner.id, f.org.id, {
+      agentId: f.agent.id,
+      channelId: f.general.id,
+      goal: "Build our mobile app",
+      title: "Mobile app",
+      repoDir: "app",
+    });
+    press = () => startMission(f.missionDeps, f.owner.id, f.org.id, view.id);
+    await drainOutbox(f.db, f.handlers);
+    expect(await f.db.select().from(schema.agentRuns)).toHaveLength(1);
+    expect(cwds).toEqual(["app", missionWorktreePath(view.id)]);
+  });
+
+  test("on a person's own project it only reads anywhere but in the copy, and the computer is told to hold it", async () => {
+    await started();
+    const site = "/home/ana/projetos/site";
+    const mission = await missionRow();
+    await f.db.update(schema.missions).set({ repoDir: site }).where(eq(schema.missions.id, mission.id));
+    const run = { orgId: f.org.id, agentId: f.agent.id, threadRootId: mission.threadRootId };
+    const mode = async (cwd: string) => (await missionTurnPermissions(f.db, { ...run, session: { cwd } }))?.mode;
+    const copy = mission.worktreePath as string;
+    expect(await mode(copy)).toBe("work");
+    expect(await mode(site)).toBe("plan");
+    await f.db.update(schema.missions).set({ worktreeState: "preparing" }).where(eq(schema.missions.id, mission.id));
+    expect(await mode(copy)).toBe("plan");
+
+    // Every request of the mission's thread says it: a turn's, a tool's.
+    const told = { readOnlyFolders: [site] };
+    expect(await agentScopeFromDb(f.db)(run as never)).toMatchObject(told);
+    const hub = f.machineHub as MachineHub;
+    const ctx = { db: f.db, ...run };
+    expect(await machineScope(hub, ctx, mission.machineId as string)).toMatchObject(told);
+    expect(
+      await machineScope(hub, { ...ctx, threadRootId: null as never }, mission.machineId as string),
+    ).not.toHaveProperty("readOnlyFolders");
   });
 
   test("a run a routine's report woke in the mission's thread has the mission's profile but doesn't make it act", async () => {

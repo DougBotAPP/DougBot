@@ -69,19 +69,28 @@ function runnerOf(home: Home, env: Env): { file: string; args: string[] } | null
   return null;
 }
 
-/** Allows `folder` for the agent on this computer, as the person would in the app's Preferences. False: not here. */
-export function allowHere(home: Home, folder: string, handle: string, env: Env = process.env): Promise<boolean> {
+/** How the computer answered: `refused` is its own reason (a system's folder). `absent`: its program isn't here. */
+export type Allowed = "allowed" | "absent" | { refused: string };
+
+/** Allows `folder` for the agent on this computer, as the person would in the app's Preferences. */
+export function allowHere(home: Home, folder: string, handle: string, env: Env = process.env): Promise<Allowed> {
   const runner = runnerOf(home, env);
-  if (!runner) return Promise.resolve(false);
+  if (!runner) return Promise.resolve("absent");
   const { BUN_BE_BUN: _, ...clean } = env;
   return new Promise((resolve) => {
     const child = spawn(
       runner.file,
       [...runner.args, "folders", "allow", folder, "--agent", handle, "--home", home.dir],
-      { stdio: "ignore", env: { ...clean, DOUGBOT_RUNNER_HOME: home.dir }, windowsHide: true },
+      { stdio: ["ignore", "ignore", "pipe"], env: { ...clean, DOUGBOT_RUNNER_HOME: home.dir }, windowsHide: true },
     );
+    let said = "";
+    child.stderr?.setEncoding("utf8").on("data", (text: string) => {
+      said = `${said}${text}`.slice(-2_000);
+    });
     const events = child as unknown as EventEmitter;
-    events.on("error", () => resolve(false));
-    events.on("exit", (code: number | null) => resolve(code === 0));
+    events.on("error", () => resolve("absent"));
+    events.on("close", (code: number | null) =>
+      resolve(code === 0 ? "allowed" : { refused: said.trim().split("\n").at(-1) ?? "" }),
+    );
   });
 }

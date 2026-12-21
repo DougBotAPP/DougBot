@@ -784,7 +784,10 @@ describe("a project in a folder of the computer", () => {
   test("the agent is told whose folder it is", async () => {
     const w = await local();
     await f.db.update(schema.missions).set({ repoDir: SITE }).where(eq(schema.missions.id, w.view.id));
-    expect(await missionBrief(f.db, w.view.id)).toContain("the person's own folder");
+    const brief = await missionBrief(f.db, w.view.id);
+    expect(brief).toContain("the person's own folder");
+    // Where it is stays unsaid: nothing for the agent to go to.
+    expect(brief).not.toContain(SITE);
   });
 });
 

@@ -261,6 +261,17 @@ const bare = (name: string) => name.replace(/^@/, "").toLowerCase();
 const agentNamed = (all: Agent[], name: string) =>
   all.find((a) => a.handle.toLowerCase() === bare(name) || a.name.toLowerCase() === bare(name) || a.id === name);
 
+/** Why each one can't: what to change is there. */
+const noneReady = (all: Agent[], text: Text) =>
+  new CliError(
+    "cli.no_ready_agent",
+    "",
+    all
+      .slice(0, 5)
+      .map((a) => `@${a.handle}: ${text.reasons[a.reason ?? ""] ?? text.offline}`)
+      .join(". ") || text.noAgents,
+  );
+
 /** Who does it: the one named, the last one, or the ones this project can go to, asked when there are several. */
 async function pickAgent(ctx: Ctx, all: Agent[], last: string | undefined, project: ProjectAsked): Promise<Agent> {
   const { args, text } = ctx;
@@ -275,8 +286,7 @@ async function pickAgent(ctx: Ctx, all: Agent[], last: string | undefined, proje
   const able = here.length > 0 ? here : project.repo ? ready : [];
   if (able.length === 0) {
     if (ready[0]) throw new CliError("cli.not_here", ready[0].name, text.errors["cli.not_here_fix"]);
-    const why = all.map((a) => `@${a.handle}: ${text.reasons[a.reason ?? ""] ?? text.offline}`).slice(0, 5);
-    throw new CliError("cli.no_ready_agent", "", why.join(". ") || text.noAgents);
+    throw noneReady(all, text);
   }
   const before = able.find((a) => a.id === last);
   if (before || able.length === 1 || !ctx.person) return before ?? (able[0] as Agent);
@@ -347,7 +357,10 @@ async function allow(ctx: Ctx, agent: Agent, local: Project, found: Projects, lo
     true,
     text.allowText.map((line) => fill(line, values)),
   );
-  if (!yes || !(await allowHere(home, local.root, agent.handle, ctx.io.env))) throw refused();
+  if (!yes) throw refused();
+  const answer = await allowHere(home, local.root, agent.handle, ctx.io.env);
+  if (answer === "absent") throw refused();
+  if (answer !== "allowed") throw new CliError("cli.folder_refused", answer.refused);
   const wait = term.spin(text.allowing);
   for (const until = Date.now() + ALLOW_MS; Date.now() < until; ) {
     await new Promise((r) => setTimeout(r, 1_500));
@@ -697,7 +710,7 @@ async function projects(ctx: Ctx): Promise<number> {
     : (found.agents.find((a) => a.id === store.read().lastAgent?.[found.workspace.id]) ??
       found.agents.find((a) => isHere(a.computer, homes)) ??
       found.agents.find((a) => a.computer));
-  if (!agent) throw new CliError("cli.no_agent", named ?? "");
+  if (!agent) throw named ? new CliError("cli.no_agent", named) : noneReady(found.agents, text);
   const got = await client.call<Projects>("dev_projects", { agent: agent.handle }, { read: true });
   if (ctx.json) {
     ctx.say({ agent: agent.handle, ...got });

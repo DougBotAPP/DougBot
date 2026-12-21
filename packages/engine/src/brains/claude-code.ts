@@ -30,6 +30,7 @@ import { getAgentCached } from "../agents";
 import type { CodeSetup } from "../git/machine";
 import { type MachineCaller, MachineRequestError, type MachineStatus } from "../machine-hub";
 import { MachineDroppedError, MachineOfflineError, MachinePausedError, pausedMessage } from "../machines";
+import { holdingFolders } from "../mission-folder";
 import { addPersonSpend } from "../person-usage";
 import { apiNano } from "../plan-usage";
 import { runnerUpdateWay } from "../runner-update";
@@ -160,7 +161,12 @@ export const agentScopeFromDb =
   (db: Database) =>
   async (turn: BrainTurn): Promise<AgentScope> => {
     const agent = await getAgentCached(db, turn.orgId, turn.agentId);
-    return { id: turn.agentId, handle: agent?.handle ?? "agent", ...(agent ? { name: agent.name } : {}) };
+    return {
+      id: turn.agentId,
+      handle: agent?.handle ?? "agent",
+      ...(agent ? { name: agent.name } : {}),
+      ...(await holdingFolders(db, turn)),
+    };
   };
 
 /**
