@@ -46,7 +46,12 @@ export function urlsIn(text: string): string[] {
     // A walk back, not `/[…]+$/`: that pattern is quadratic on a long run of punctuation that does not end the text.
     let end = m[0].length;
     while (end > 0 && TRAILING_PUNCTUATION.includes(m[0][end - 1] as string)) end--;
-    const n = normalizeUrl(m[0].slice(0, end));
+    let n = normalizeUrl(m[0].slice(0, end));
+    // A bare IPv6 host lost its closing bracket and possibly the final "::". Restore just through that bracket.
+    if (!n) {
+      const bracket = m[0].indexOf("]", end);
+      if (bracket >= 0) n = normalizeUrl(m[0].slice(0, bracket + 1));
+    }
     if (n) out.push(n);
   }
   return out;
