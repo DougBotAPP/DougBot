@@ -123,6 +123,7 @@ import {
 import { codexModelRefused } from "./brains/codex";
 import {
   type CompactionMode,
+  type CompactionOutcome,
   type CompactionState,
   compactionModeOf,
   compactionStateOf,
@@ -8110,6 +8111,47 @@ async function executeRunInner(
           }
         }
         const activeSessionId = turnPlan.kind !== "model" ? (turnPlan.session?.id ?? null) : null;
+        const recordCompaction = (sessionId: string, outcome: CompactionOutcome) => {
+          awaitingPostCompactionUsage = outcome.awaitingPostCompactionUsage === true;
+          if (sessionCompaction !== outcome.next) {
+            sessionCompaction = outcome.next;
+            later(() => saveBrainSessionBudget(db, run.orgId, sessionId, outcome.next));
+          }
+          if (outcome.notice) {
+            const brake = outcome.notice;
+            later(() =>
+              addRunStep(db, run, "context", {
+                compactionBrake: brake.kind,
+                ...(brake.percent !== undefined ? { usedPercent: brake.percent } : {}),
+              }),
+            );
+            if (!run.background) {
+              later(async () => {
+                const delivered = await deliverNotice(db, {
+                  orgId: run.orgId,
+                  agentId: run.agentId,
+                  channelId: run.channelId,
+                  threadId: replyThreadId,
+                  hop: run.hop,
+                  stretchId: run.stretchId,
+                  wake: false,
+                  notice: {
+                    kind: brake.kind,
+                    text:
+                      brake.kind === "context_compaction_ineffective"
+                        ? "Context remained nearly full after repeated compaction attempts."
+                        : "Automatic context compaction paused after repeated failures.",
+                    refs: {
+                      sessionId,
+                      ...(brake.percent !== undefined ? { percent: String(brake.percent) } : {}),
+                    },
+                  },
+                });
+                await publishDelivery(deps.pubsub, delivered);
+              });
+            }
+          }
+        };
         // Deterministic replacement-session history handoff (<= 32,000 chars, docs/adr/doug-0092-history-recall-and-session-handoff.md).
         const needsHandoff = turnPlan.kind !== "model" && !turnPlan.session?.resume;
         // A run with finished stages (docs/adr/doug-0198-stage-checkpoints-and-session-rotation.md): any fresh session
@@ -8329,85 +8371,12 @@ async function executeRunInner(
                   agent.contextTokens,
                   awaitingPostCompactionUsage,
                 );
-                awaitingPostCompactionUsage = false;
-                sessionCompaction = observed.next;
-                later(() => saveBrainSessionBudget(db, run.orgId, activeSessionId, observed.next));
-                if (observed.notice) {
-                  const brake = observed.notice;
-                  later(() =>
-                    addRunStep(db, run, "context", {
-                      compactionBrake: brake.kind,
-                      ...(brake.percent !== undefined ? { usedPercent: brake.percent } : {}),
-                    }),
-                  );
-                  if (!run.background) {
-                    later(async () => {
-                      const delivered = await deliverNotice(db, {
-                        orgId: run.orgId,
-                        agentId: run.agentId,
-                        channelId: run.channelId,
-                        threadId: replyThreadId,
-                        hop: run.hop,
-                        stretchId: run.stretchId,
-                        wake: false,
-                        notice: {
-                          kind: brake.kind,
-                          text:
-                            brake.kind === "context_compaction_ineffective"
-                              ? "Context remained nearly full after repeated compaction attempts."
-                              : "Automatic context compaction paused after repeated failures.",
-                          refs: {
-                            sessionId: activeSessionId,
-                            ...(brake.percent !== undefined ? { percent: String(brake.percent) } : {}),
-                          },
-                        },
-                      });
-                      await publishDelivery(deps.pubsub, delivered);
-                    });
-                  }
-                }
+                recordCompaction(activeSessionId, observed);
               }
             },
             onCompaction: (ev) => {
-              if (!activeSessionId) return;
-              const outcome = onCompactionResult(sessionCompaction, ev, agent.contextTokens);
-              sessionCompaction = outcome.next;
-              if (outcome.awaitingPostCompactionUsage) awaitingPostCompactionUsage = true;
-              later(() => saveBrainSessionBudget(db, run.orgId, activeSessionId, outcome.next));
-              if (outcome.notice) {
-                const brake = outcome.notice;
-                later(() =>
-                  addRunStep(db, run, "context", {
-                    compactionBrake: brake.kind,
-                    ...(brake.percent !== undefined ? { usedPercent: brake.percent } : {}),
-                  }),
-                );
-                if (!run.background) {
-                  later(async () => {
-                    const delivered = await deliverNotice(db, {
-                      orgId: run.orgId,
-                      agentId: run.agentId,
-                      channelId: run.channelId,
-                      threadId: replyThreadId,
-                      hop: run.hop,
-                      stretchId: run.stretchId,
-                      wake: false,
-                      notice: {
-                        kind: brake.kind,
-                        text:
-                          brake.kind === "context_compaction_ineffective"
-                            ? "Context remained nearly full after repeated compaction attempts."
-                            : "Automatic context compaction paused after repeated failures.",
-                        refs: {
-                          sessionId: activeSessionId,
-                          ...(brake.percent !== undefined ? { percent: String(brake.percent) } : {}),
-                        },
-                      },
-                    });
-                    await publishDelivery(deps.pubsub, delivered);
-                  });
-                }
-              }
+              if (!activeSessionId || ev.status === "started") return;
+              recordCompaction(activeSessionId, onCompactionResult(sessionCompaction, ev, agent.contextTokens));
             },
             onRetry: (ev) => {
               // Every try, live: the working line counts its attempt and the wait for the next (no step, no notice).
