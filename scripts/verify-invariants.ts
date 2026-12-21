@@ -20,7 +20,7 @@
  * (b) The production stylesheet (Vite's own build of apps/web/src/styles.css) as a cascade evaluated for every
  *     theme × desktop × shape × breakpoint: backdrop blur on the fixed chrome, drag regions, keyframes, text colors
  *     read from surface tokens, and the pause of loops while nobody looks.
- * (c) Security contracts: the main window's preload (loaded with a fake Electron and called with every kind of
+ * (c) Security contracts: agent and channel permissions, the main window's preload (loaded with a fake Electron and called with every kind of
  *     command), the Markdown renderer's link decision, and the Mermaid frame (its CSP, its sandbox and DOMPurify run
  *     with the frame's own configuration over the dangerous vectors).
  *
@@ -3042,12 +3042,145 @@ export async function checkXmlCharacters(): Promise<Result[]> {
   return [proved(id, "a", title, explored)];
 }
 
+/** Two roles cover the four possible intersections. Two people distinguish own and unrelated grants. */
+export async function checkAgentRights(): Promise<Result[]> {
+  const { AUDIENCE_MODES, agentRights, canTalkTo, listsAgentTo, readsPlaybook, seesAgentDetails, speakerOf } =
+    await import("../packages/engine/src/audience");
+  const { resolvePermissions } = await import("../packages/engine/src/permissions");
+  const id = "c.agent-rights";
+  const title = "Conversar com um agente não concede, por si só, acesso ao que seu dono manteve privado";
+  const people = [[], ["self"], ["other"], ["other", "self"]];
+  const roles = [[], ["first"], ["second"], ["second", "first"]];
+  const keys = ["manage_agents", "manage_routines", "talk_to_agents", "view_all_agents"];
+  const grants = Array.from({ length: 1 << keys.length }, (_, mask) => keys.filter((_, i) => mask & (1 << i)));
+  const viewers = roles.flatMap((roleIds) =>
+    [...grants, ["administrator"]].map((granted) => ({
+      roleIds,
+      granted,
+      permissions: resolvePermissions(false, granted),
+    })),
+  );
+  let explored = 0;
+  for (const ownerUserId of [null, "self", "other"])
+    for (const audienceMode of AUDIENCE_MODES)
+      for (const audienceUserIds of people)
+        for (const audienceRoleIds of roles)
+          for (const editorUserIds of people)
+            for (const editorRoleIds of roles) {
+              const agent = {
+                ownerUserId,
+                audienceMode,
+                audienceUserIds,
+                audienceRoleIds,
+                editorUserIds,
+                editorRoleIds,
+              };
+              for (const viewer of viewers) {
+                const granted = (key: string) =>
+                  viewer.granted.includes("administrator") || viewer.granted.includes(key);
+                const included = (users: string[], listed: string[]) =>
+                  users.includes("self") || viewer.roleIds.some((r) => listed.includes(r));
+                const owns = ownerUserId === "self";
+                const audience =
+                  owns ||
+                  audienceMode === "everyone" ||
+                  (audienceMode === "people" && included(audienceUserIds, audienceRoleIds));
+                const reaches = ownerUserId === null || audience || granted("administrator");
+                const manages = granted("manage_agents") && reaches;
+                const edits = owns || manages || included(editorUserIds, editorRoleIds);
+                const talks = owns || granted("talk_to_agents");
+                const rights = agentRights(agent, "self", viewer);
+                explored++;
+                if (
+                  rights.canManage !== manages ||
+                  rights.canEdit !== edits ||
+                  rights.canManageRoutines !== (edits || (reaches && granted("manage_routines"))) ||
+                  canTalkTo(agent, "self", speakerOf(viewer)) !== talks ||
+                  seesAgentDetails(agent, "self", viewer) !== (edits || (talks && audience)) ||
+                  readsPlaybook(agent, "self", viewer) !== edits ||
+                  listsAgentTo(agent, "self", viewer) !==
+                    (edits || talks || granted("view_all_agents") || granted("manage_agents"))
+                )
+                  return [
+                    refuted(
+                      id,
+                      "c",
+                      title,
+                      explored,
+                      JSON.stringify({ agent, roleIds: viewer.roleIds, permissions: viewer.granted }),
+                      "packages/engine/src/audience.ts",
+                    ),
+                  ];
+              }
+            }
+  return [proved(id, "c", title, explored)];
+}
+
+/** ADR 0134. A key is inherited, denied or allowed, ordered so that max combines two role exceptions. */
+export async function checkChannelRights(): Promise<Result[]> {
+  const {
+    CHANNEL_KEYS: keys,
+    channelPermissions,
+    resolvePermissions,
+  } = await import("../packages/engine/src/permissions");
+  const id = "c.channel-rights";
+  const title = "Exceções do canal respeitam a precedência pessoal, dos cargos e do espaço";
+  const choices = (target: "everyone" | "role" | "person") =>
+    Array.from({ length: 3 ** keys.length }, (_, code) => {
+      const state = keys.map((_, i) => Math.floor(code / 3 ** i) % 3);
+      const allow = keys.filter((_, i) => state[i] === 2);
+      const deny = keys.filter((_, i) => state[i] === 1);
+      return { state, rule: { target, allow, deny } };
+    });
+  const roles = choices("role");
+  const individual = choices("person");
+  const workspace = Array.from({ length: 2 ** keys.length }, (_, mask) =>
+    resolvePermissions(
+      false,
+      keys.filter((_, i) => mask & (1 << i)),
+    ),
+  );
+  workspace.push(resolvePermissions(true, []), resolvePermissions(false, ["administrator"]));
+  let explored = 0;
+  for (const all of choices("everyone"))
+    for (const a of roles)
+      for (const b of roles)
+        for (const person of individual) {
+          const rules = [all.rule, a.rule, b.rule, person.rule];
+          const effective = keys.map(
+            (_, i) => person.state[i] || Math.max(a.state[i] ?? 0, b.state[i] ?? 0) || all.state[i],
+          );
+          for (const base of workspace) {
+            explored++;
+            const result = channelPermissions(base, rules);
+            for (const [i, key] of keys.entries()) {
+              const fixed = base.has("administrator") || (key === "manage_channels" && base.has(key));
+              const expected = fixed || (effective[i] ? effective[i] === 2 : base.has(key));
+              if (result.has(key) !== expected)
+                return [
+                  refuted(
+                    id,
+                    "c",
+                    title,
+                    explored,
+                    JSON.stringify({ base: [...base], rules, key, expected }),
+                    "packages/engine/src/permissions.ts",
+                  ),
+                ];
+            }
+          }
+        }
+  return [proved(id, "c", title, explored)];
+}
+
 export async function verifyAll(only?: readonly string[]): Promise<Result[]> {
   const checks: [string, () => Promise<Result[]>][] = [
     ["sight", checkSight],
     ["timeline", checkTimelineWindow],
     ["runs", checkRuns],
     ["xml", checkXmlCharacters],
+    ["agents", checkAgentRights],
+    ["channels", checkChannelRights],
     ["cover", checkCover],
     ["css", checkCss],
     ["preload", checkPreload],

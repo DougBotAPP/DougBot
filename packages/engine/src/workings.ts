@@ -67,7 +67,9 @@ export async function sharesWorkings(db: Executor, orgId: string, runId: string,
 }
 
 /** The agent as a run that can't read its workings knows it: its public card, and a house template's own text. */
-export const withoutWorkings = <T extends { instructions: string; goal: Agent["goal"] }>(agent: T): T => ({
+export const withoutWorkings = <T extends { instructions: string; goal: Agent["goal"] }>(
+  agent: T,
+): Omit<T, "instructions" | "goal"> & { instructions: ""; goal: null } => ({
   ...agent,
   instructions: "",
   goal: null,
