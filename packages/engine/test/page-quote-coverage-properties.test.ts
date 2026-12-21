@@ -121,3 +121,23 @@ test("ordinary quotation requests check literal support without requiring every 
   }
   expect(pageQuoteGap(`Compare each document. ${targets}`, reply([specific]), messages)).toBe(false);
 });
+
+test("c262795de3: quoted terms inside a passage cannot hide an altered ending", () => {
+  const request = "Give the exact quote.";
+  const license = readFileSync(new URL("../../../LICENSE", import.meta.url), "utf8");
+  const sentences = license.split("\n").filter((line) => /".{4,20}"/.test(line) && line.length < 540);
+  expect(sentences.length).toBeGreaterThan(10);
+  for (const sentence of sentences) {
+    for (const [open, close] of [
+      ["“", "”"],
+      ["«", "»"],
+      ['"', '"'],
+    ] as const) {
+      const term = open === '"' ? sentence.replace(/"([^"]+)"/g, "“$1”") : sentence;
+      const messages = read({ address: url(0), passages: [term] }, 0);
+      expect(pageQuoteGap(request, open + term + close, messages)).toBe(false);
+      expect(pageQuoteGap(request, `${open}${term} altered ending${close}`, messages)).toBeTruthy();
+      expect(pageQuoteGap(request, `${open}${term}${close} altered ending`, messages)).toBe(false);
+    }
+  }
+});

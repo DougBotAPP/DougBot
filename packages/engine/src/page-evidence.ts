@@ -8,8 +8,11 @@ import { bareName, directoryCall } from "./tools/directory";
 const flat = (s: string) => s.replace(/\s+/g, " ").trim();
 
 function quotations(reply: string, includeEllipses = false) {
-  return [...reply.matchAll(/["“«]([^"”»\n]{4,600})["”»]|^>[ \t]+([^\n]{4,600})$/gm)]
-    .map((m) => flat(m[1] ?? m[2] ?? ""))
+  // Match the closing delimiter of the outer quote before trying mixed punctuation.
+  const pattern =
+    /“([^“”\n]{4,600})”|«([^«»\n]{4,600})»|"([^"\n]{4,600})"|["“«]([^"”»\n]{4,600})["”»]|^>[ \t]+([^\n]{4,600})$/gm;
+  return [...reply.matchAll(pattern)]
+    .map((m) => flat(m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5] ?? ""))
     .filter((q) => (q.length >= 24 || /\b\d+ \p{L}{2}/u.test(q)) && (includeEllipses || !/…|\.\.\./.test(q)))
     .slice(0, 12);
 }
