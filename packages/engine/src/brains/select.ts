@@ -334,7 +334,7 @@ export function planLimitOf(
   /** The model its turns run: one on its own pool (`ownPoolModel`) is held back only by that pool's windows. */
   model?: string | null,
 ): { until: number | null } | null {
-  const free = kind === "opencode" ? freeTierLimit(machineId, accountId, model, now) : undefined;
+  const free = kind === "opencode" ? freeTierLimit(machineId, accountId, model, now, usage) : undefined;
   if (free !== undefined) return free;
   return planLimitNow(
     modelLimitKey(machineId, kind, accountId, model),
@@ -953,7 +953,7 @@ function limitFor(
 ) {
   if (kind === "opencode") {
     const [machineId = "", , accountId] = key.split(":");
-    const free = freeTierLimit(machineId, accountId === "own" ? null : accountId, model, now);
+    const free = freeTierLimit(machineId, accountId === "own" ? null : accountId, model, now, usage);
     if (free !== undefined) return free;
   }
   const pooled = ownPoolModel(kind, model);
