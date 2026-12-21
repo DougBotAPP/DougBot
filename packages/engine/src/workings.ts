@@ -58,12 +58,19 @@ export async function workingsOpenToCall(
 export async function sharesWorkings(db: Executor, orgId: string, runId: string, userId: string): Promise<boolean> {
   const { agentRuns, agents, messages } = schema;
   const [run] = await db
-    .select({ asker: messages.authorUserId, ...ACCESS_COLUMNS })
+    .select({ triggerId: agentRuns.triggerMessageId, ...ACCESS_COLUMNS })
     .from(agentRuns)
-    .innerJoin(agents, eq(agents.id, agentRuns.agentId))
-    .leftJoin(messages, and(eq(messages.orgId, agentRuns.orgId), eq(messages.id, agentRuns.triggerMessageId)))
+    .innerJoin(agents, and(eq(agents.id, agentRuns.agentId), eq(agents.orgId, agentRuns.orgId)))
     .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, runId)));
-  return !run || run.asker === userId || workingsOpenTo(db, orgId, run, userId);
+  if (!run) return false;
+  if (await workingsOpenTo(db, orgId, run, userId)) return true;
+  // Only private workings require a lookup across the partitions to check the original requester.
+  const [asked] = await db
+    .select({ id: messages.id })
+    .from(messages)
+    .where(and(eq(messages.orgId, orgId), eq(messages.id, run.triggerId), eq(messages.authorUserId, userId)))
+    .limit(1);
+  return Boolean(asked);
 }
 
 /** The agent as a run that can't read its workings knows it: its public card, and a house template's own text. */
