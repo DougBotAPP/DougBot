@@ -15636,6 +15636,21 @@
       "env": "Diatur di pengaturan server ini (`TYPESAFE_API_KEY`).",
       "envInvalid": "TypeSafe tidak menerima kunci ini. Ubah di pengaturan server ini (`TYPESAFE_API_KEY`)."
     },
+    "go": {
+      "open": "Buka OpenCode",
+      "create": "Buat kunci di OpenCode Go",
+      "hint": "Gunakan langganan Go Anda untuk seluruh instalasi ini. Jev dapat menerima cuplikan pesan dan gambar.",
+      "key": "Kunci OpenCode Go",
+      "save": "Uji dan simpan",
+      "test": "Uji koneksi",
+      "ok": "Jev menjawab dengan benar.",
+      "invalid": "OpenCode Go menolak kunci ini. Periksa kunci dan penyedia.",
+      "expired": "Kunci OpenCode Go Anda kedaluwarsa. Buat kunci baru di konsol.",
+      "credit": "Periksa saldo dan kuota di penyedia.",
+      "limit": "Batas permintaan tercapai. Coba lagi nanti.",
+      "retry": "Jev tidak dapat mengonfirmasi koneksi. Coba lagi.",
+      "mismatch": "Periksa penyedia yang dipilih."
+    },
     "checkAgain": "Periksa lagi",
     "via": {
       "label": "Tempat kamu membayar Jev",

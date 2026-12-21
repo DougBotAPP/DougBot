@@ -16056,6 +16056,21 @@
       "env": "Bu sunucunun ayarlarında tanımlı (`TYPESAFE_API_KEY`).",
       "envInvalid": "TypeSafe bu anahtarı kabul etmedi. Bu sunucunun ayarlarından değiştirin (`TYPESAFE_API_KEY`)."
     },
+    "go": {
+      "open": "OpenCode’u aç",
+      "create": "OpenCode Go’da anahtar oluştur",
+      "hint": "Go aboneliğinizi bu kurulumun tamamında kullanın. Jev mesajlardan alıntılar ve görseller alabilir.",
+      "key": "OpenCode Go anahtarı",
+      "save": "Test et ve kaydet",
+      "test": "Bağlantıyı test et",
+      "ok": "Jev doğru yanıt verdi.",
+      "invalid": "OpenCode Go bu anahtarı reddetti. Anahtarı ve sağlayıcıyı kontrol edin.",
+      "expired": "OpenCode Go anahtarınızın süresi doldu. Konsolda yeni bir anahtar oluşturun.",
+      "credit": "Sağlayıcıdaki bakiyenizi ve kotanızı kontrol edin.",
+      "limit": "İstek sınırına ulaşıldı. Daha sonra tekrar deneyin.",
+      "retry": "Jev bağlantıyı doğrulayamadı. Tekrar deneyin.",
+      "mismatch": "Seçilen sağlayıcıyı kontrol edin."
+    },
     "checkAgain": "Tekrar kontrol et",
     "via": {
       "label": "Jev için nereden ödersiniz",

@@ -17185,6 +17185,21 @@
       "env": "Ustawiony w ustawieniach tego serwera (`TYPESAFE_API_KEY`).",
       "envInvalid": "TypeSafe nie przyjął tego klucza. Zmień go w ustawieniach tego serwera (`TYPESAFE_API_KEY`)."
     },
+    "go": {
+      "open": "Otwórz OpenCode",
+      "create": "Utwórz klucz w OpenCode Go",
+      "hint": "Korzystaj z subskrypcji Go w całej instalacji. Jev może otrzymywać fragmenty wiadomości i obrazy.",
+      "key": "Klucz OpenCode Go",
+      "save": "Przetestuj i zapisz",
+      "test": "Przetestuj połączenie",
+      "ok": "Jev odpowiedział poprawnie.",
+      "invalid": "OpenCode Go odrzucił ten klucz. Sprawdź klucz i dostawcę.",
+      "expired": "Klucz OpenCode Go wygasł. Utwórz nowy w konsoli.",
+      "credit": "Sprawdź saldo i limit u dostawcy.",
+      "limit": "Osiągnięto limit żądań. Spróbuj ponownie później.",
+      "retry": "Jev nie mógł potwierdzić połączenia. Spróbuj ponownie.",
+      "mismatch": "Sprawdź wybranego dostawcę."
+    },
     "checkAgain": "Sprawdź ponownie",
     "via": {
       "label": "Gdzie płacisz za Jeva",

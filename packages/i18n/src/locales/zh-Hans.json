@@ -15624,6 +15624,21 @@
       "env": "已在此服务器的设置中配置（`TYPESAFE_API_KEY`）。",
       "envInvalid": "TypeSafe 不接受这个密钥。请在此服务器的设置中更改（`TYPESAFE_API_KEY`）。"
     },
+    "go": {
+      "open": "打开 OpenCode",
+      "create": "在 OpenCode Go 中创建密钥",
+      "hint": "在整个部署中使用你的 Go 订阅。Jev 可能会收到消息片段和图片。",
+      "key": "OpenCode Go 密钥",
+      "save": "测试并保存",
+      "test": "测试连接",
+      "ok": "Jev 已正确响应。",
+      "invalid": "OpenCode Go 拒绝了此密钥。请检查密钥和服务提供商。",
+      "expired": "你的 OpenCode Go 密钥已过期。请在控制台中创建新密钥。",
+      "credit": "请检查服务提供商的余额和配额。",
+      "limit": "已达到请求上限。请稍后再试。",
+      "retry": "Jev 无法确认连接。请重试。",
+      "mismatch": "请检查所选的服务提供商。"
+    },
     "checkAgain": "重新检查",
     "via": {
       "label": "Jev 的付费方式",

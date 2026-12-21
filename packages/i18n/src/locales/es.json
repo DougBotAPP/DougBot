@@ -16617,6 +16617,21 @@
       "env": "Definida en la configuración de este servidor (`TYPESAFE_API_KEY`).",
       "envInvalid": "TypeSafe no aceptó esta clave. Cámbiala en la configuración de este servidor (`TYPESAFE_API_KEY`)."
     },
+    "go": {
+      "open": "Abrir OpenCode",
+      "create": "Crear una clave en OpenCode Go",
+      "hint": "Usa tu suscripción a Go en toda la instalación. Jev puede recibir fragmentos de mensajes e imágenes.",
+      "key": "Clave de OpenCode Go",
+      "save": "Probar y guardar",
+      "test": "Probar conexión",
+      "ok": "Jev respondió correctamente.",
+      "invalid": "OpenCode Go rechazó esta clave. Comprueba la clave y el proveedor.",
+      "expired": "Tu clave de OpenCode Go ha caducado. Crea otra en la consola.",
+      "credit": "Comprueba el saldo y la cuota del proveedor.",
+      "limit": "Se alcanzó el límite de solicitudes. Inténtalo más tarde.",
+      "retry": "Jev no pudo confirmar la conexión. Inténtalo de nuevo.",
+      "mismatch": "Comprueba el proveedor seleccionado."
+    },
     "checkAgain": "Volver a comprobar",
     "via": {
       "label": "Dónde pagas Jev",

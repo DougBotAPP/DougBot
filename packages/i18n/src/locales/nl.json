@@ -16198,6 +16198,21 @@
       "env": "Ingesteld in de instellingen van deze server (`TYPESAFE_API_KEY`).",
       "envInvalid": "TypeSafe heeft deze sleutel niet geaccepteerd. Wijzig hem in de instellingen van deze server (`TYPESAFE_API_KEY`)."
     },
+    "go": {
+      "open": "OpenCode openen",
+      "create": "Een sleutel aanmaken in OpenCode Go",
+      "hint": "Gebruik je Go-abonnement voor deze hele installatie. Jev kan berichtfragmenten en afbeeldingen ontvangen.",
+      "key": "OpenCode Go-sleutel",
+      "save": "Testen en opslaan",
+      "test": "Verbinding testen",
+      "ok": "Jev heeft correct geantwoord.",
+      "invalid": "OpenCode Go heeft deze sleutel geweigerd. Controleer de sleutel en de provider.",
+      "expired": "Je OpenCode Go-sleutel is verlopen. Maak een nieuwe aan in de console.",
+      "credit": "Controleer je saldo en quotum bij de provider.",
+      "limit": "Aanvraaglimiet bereikt. Probeer het later opnieuw.",
+      "retry": "Jev kon de verbinding niet bevestigen. Probeer het opnieuw.",
+      "mismatch": "Controleer de geselecteerde provider."
+    },
     "checkAgain": "Opnieuw controleren",
     "via": {
       "label": "Waar je voor Jev betaalt",

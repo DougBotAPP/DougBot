@@ -16680,6 +16680,21 @@
       "env": "Impostata nelle impostazioni di questo server (`TYPESAFE_API_KEY`).",
       "envInvalid": "TypeSafe non ha accettato questa chiave. Cambiala nelle impostazioni di questo server (`TYPESAFE_API_KEY`)."
     },
+    "go": {
+      "open": "Apri OpenCode",
+      "create": "Crea una chiave in OpenCode Go",
+      "hint": "Usa il tuo abbonamento Go per tutta l’installazione. Jev può ricevere estratti dei messaggi e immagini.",
+      "key": "Chiave OpenCode Go",
+      "save": "Prova e salva",
+      "test": "Prova connessione",
+      "ok": "Jev ha risposto correttamente.",
+      "invalid": "OpenCode Go ha rifiutato questa chiave. Controlla la chiave e il provider.",
+      "expired": "La chiave di OpenCode Go è scaduta. Creane una nuova nella console.",
+      "credit": "Controlla il saldo e la quota del provider.",
+      "limit": "Limite di richieste raggiunto. Riprova più tardi.",
+      "retry": "Jev non ha potuto confermare la connessione. Riprova.",
+      "mismatch": "Controlla il provider selezionato."
+    },
     "checkAgain": "Controlla di nuovo",
     "via": {
       "label": "Dove paghi Jev",

@@ -16662,6 +16662,21 @@
       "env": "Défini dans les paramètres de ce serveur (`TYPESAFE_API_KEY`).",
       "envInvalid": "TypeSafe n'a pas accepté cette clé. Changez-la dans les paramètres de ce serveur (`TYPESAFE_API_KEY`)."
     },
+    "go": {
+      "open": "Ouvrir OpenCode",
+      "create": "Créer une clé dans OpenCode Go",
+      "hint": "Utilisez votre abonnement Go pour toute cette installation. Jev peut recevoir des extraits de messages et des images.",
+      "key": "Clé OpenCode Go",
+      "save": "Tester et enregistrer",
+      "test": "Tester la connexion",
+      "ok": "Jev a répondu correctement.",
+      "invalid": "OpenCode Go a refusé cette clé. Vérifiez la clé et le fournisseur.",
+      "expired": "Votre clé OpenCode Go a expiré. Créez-en une autre dans la console.",
+      "credit": "Vérifiez le solde et le quota auprès du fournisseur.",
+      "limit": "Limite de requêtes atteinte. Réessayez plus tard.",
+      "retry": "Jev n’a pas pu confirmer la connexion. Réessayez.",
+      "mismatch": "Vérifiez le fournisseur sélectionné."
+    },
     "checkAgain": "Vérifier à nouveau",
     "via": {
       "label": "Où vous payez Jev",

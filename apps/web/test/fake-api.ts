@@ -1853,7 +1853,9 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         const apiKey =
           typeof input === "string"
             ? input
-            : `sk-or-v1-${state.credentials.find((c) => c.id === input.credentialId)?.keyHint ?? "0000"}`;
+            : "apiKey" in input
+              ? input.apiKey
+              : `sk-or-v1-${state.credentials.find((c) => c.id === input.credentialId)?.keyHint ?? "0000"}`;
         const verdict = state.jevVerdicts?.[apiKey];
         if (verdict === "invalid") throw new ApiError(422, "jev_key_invalid", "TypeSafe didn't accept this key.");
         if (verdict === "rate_limited") {
@@ -1863,7 +1865,12 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
         state.jev = {
           ...state.jev,
           source: "settings",
-          via: apiKey.startsWith("sk-or-") ? "openrouter" : "typesafe",
+          via:
+            typeof input !== "string" && "provider" in input
+              ? input.provider
+              : apiKey.startsWith("sk-or-")
+                ? "openrouter"
+                : "typesafe",
           hint: apiKey.slice(-4),
           state: verdict ?? "ok",
         };
@@ -1872,7 +1879,7 @@ export function createFakeHttpApi(state: FakeState): Omit<HttpApi, FakedParts> {
       checkJev: async () => {
         log("system.checkJev");
         if (!state.jev) throw new ApiError(404, "not_found", "Not found");
-        return state.jev;
+        return { ...state.jev, testResult: state.jev.state };
       },
       removeJev: async () => {
         log("system.removeJev");

@@ -38735,6 +38735,45 @@
   "jev.line.envInvalid": {
     "value": "TypeSafe didn't accept this key. Change it in this server's settings (`TYPESAFE_API_KEY`)."
   },
+  "jev.go.open": {
+    "value": "Open OpenCode"
+  },
+  "jev.go.create": {
+    "value": "Create a key in OpenCode Go"
+  },
+  "jev.go.hint": {
+    "value": "Use your Go subscription across this installation. Jev can receive message excerpts and images."
+  },
+  "jev.go.key": {
+    "value": "OpenCode Go key"
+  },
+  "jev.go.save": {
+    "value": "Test and save"
+  },
+  "jev.go.test": {
+    "value": "Test connection"
+  },
+  "jev.go.ok": {
+    "value": "Jev answered correctly."
+  },
+  "jev.go.invalid": {
+    "value": "OpenCode Go refused this key. Check the key and provider."
+  },
+  "jev.go.expired": {
+    "value": "Your OpenCode Go key expired. Create a new one in the console."
+  },
+  "jev.go.credit": {
+    "value": "Check the provider’s balance and quota."
+  },
+  "jev.go.limit": {
+    "value": "Request limit reached. Try again later."
+  },
+  "jev.go.retry": {
+    "value": "Jev could not confirm the connection. Try again."
+  },
+  "jev.go.mismatch": {
+    "value": "Check the selected provider."
+  },
   "jev.checkAgain": {
     "value": "Check again"
   },

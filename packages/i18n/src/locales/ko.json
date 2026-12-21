@@ -15533,6 +15533,21 @@
       "env": "이 서버의 설정(`TYPESAFE_API_KEY`)에서 지정돼요.",
       "envInvalid": "TypeSafe가 이 키를 받지 않았어요. 이 서버의 설정(`TYPESAFE_API_KEY`)에서 바꾸세요."
     },
+    "go": {
+      "open": "OpenCode 열기",
+      "create": "OpenCode Go에서 키 만들기",
+      "hint": "이 설치 환경 전체에서 Go 구독을 사용합니다. Jev에 메시지 일부와 이미지가 전송될 수 있습니다.",
+      "key": "OpenCode Go 키",
+      "save": "테스트 후 저장",
+      "test": "연결 테스트",
+      "ok": "Jev가 올바르게 응답했습니다.",
+      "invalid": "OpenCode Go에서 이 키를 거부했습니다. 키와 제공업체를 확인하세요.",
+      "expired": "OpenCode Go 키가 만료되었습니다. 콘솔에서 새 키를 만드세요.",
+      "credit": "제공업체의 잔액과 할당량을 확인하세요.",
+      "limit": "요청 한도에 도달했습니다. 잠시 후 다시 시도하세요.",
+      "retry": "Jev에서 연결을 확인하지 못했습니다. 다시 시도하세요.",
+      "mismatch": "선택한 제공업체를 확인하세요."
+    },
     "checkAgain": "다시 확인",
     "via": {
       "label": "Jev 결제처",
