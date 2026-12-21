@@ -715,3 +715,62 @@ test("every quoted quantity needs the complete number, including when it is a se
   }
   expect(check("GB", "GB")).toBe(true);
 });
+
+// bd0ff4b7b6: two documents contained the first measurement. Only the second had the second measurement.
+test("a shared quotation cannot crowd out the passage specific to another source", () => {
+  const values = [...new Set(guide.match(/\b\d+ (?:minutes|seconds|hours|days|characters|GB|MB)\b/g))];
+  const shared = values.sort((a, b) => b.length - a.length)[0];
+  if (!shared) throw Error("missing length");
+  function source(id: string, file: string, body: string) {
+    const input = { url: `https://github.com/DougBotAPP/dougbot/blob/main/${file}` };
+    const preview = `Page: ${input.url}\n${guide.slice(0, 360)}`;
+    const content = untrustedBlock("web_fetch", `${preview}\n${body}`, 50000);
+    return {
+      messages: reading(content, input, id),
+      steps: [
+        { kind: "tool_call", data: { toolUseId: id, name: "web_fetch", input, builtIn: true } },
+        {
+          kind: "tool_result",
+          data: {
+            toolUseId: id,
+            name: "web_fetch",
+            external: true,
+            content: preview,
+            contentChars: content.length,
+            isError: false,
+          },
+        },
+      ],
+    };
+  }
+  let checked = 0;
+  for (const q of values) {
+    if (shared.includes(q) || guide.slice(0, 360).includes(q)) continue;
+    const a = source("a", "README.md", shared);
+    const b = source("b", "SELF_HOSTING.md", `${shared}\n${q}`);
+    const again = source("c", "SELF_HOSTING.md", q);
+    for (const order of [
+      [a, b, again],
+      [again, b, a],
+      [b, a],
+    ])
+      for (const quotes of [
+        [shared, q],
+        [q, shared],
+      ]) {
+        const lines = triedLines(
+          order.flatMap((r) => r.steps),
+          [],
+          quotes.map((x) => `"${x}"`).join(" "),
+          order.flatMap((r) => r.messages),
+        );
+        for (const [i, r] of order.entries()) {
+          const outcome = lines[i]?.split(" → ")[1];
+          expect(outcome).toContain(r === a ? shared : q);
+          expect(outcome?.length).toBeLessThanOrEqual(360);
+        }
+      }
+    checked++;
+  }
+  expect(checked).toBeGreaterThan(20);
+});

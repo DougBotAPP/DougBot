@@ -183,7 +183,6 @@ export function pageQuotes(
       const url = input && typeof input === "object" && "url" in input ? input.url : null;
       if (started.has(id) || data.builtIn !== true || data.name !== "web_fetch" || url !== read.url) {
         reads.delete(id);
-        matches.delete(id);
       }
       started.add(id);
     } else if (kind === "tool_result") {
@@ -199,17 +198,29 @@ export function pageQuotes(
         !read.content.startsWith(`<external_data source="web_fetch">\n${data.content}`)
       ) {
         reads.delete(id);
-        matches.delete(id);
         continue;
       }
       finished.add(id);
-      const parts = passages(read.content);
-      for (const quote of quotes) {
-        if (!parts.some((s) => contains(s, quote))) continue;
-        matches.set(id, cutMarked(quote, 288));
-        break;
-      }
     }
+  }
+  // Prefer passages specific to one document. Repeated reads of that URL still count as one source.
+  const candidates = new Map<string, string[]>();
+  const sources = new Map<string, Set<string>>();
+  for (const id of finished) {
+    const read = reads.get(id);
+    if (!read?.content || !read.url) continue;
+    const parts = passages(read.content);
+    const found = quotes.filter((quote) => parts.some((s) => contains(s, quote)));
+    candidates.set(id, found);
+    for (const quote of found) {
+      const urls = sources.get(quote) ?? new Set<string>();
+      urls.add(read.url);
+      sources.set(quote, urls);
+    }
+  }
+  for (const [id, found] of candidates) {
+    const best = found.find((q) => sources.get(q)?.size === 1) ?? found[0];
+    if (best) matches.set(id, cutMarked(best, 288));
   }
   return matches;
 }
