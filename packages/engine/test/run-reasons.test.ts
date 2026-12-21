@@ -1,10 +1,13 @@
 import { expect, test } from "bun:test";
 import { ProviderError } from "@dougbot/providers";
+import { BRAIN_KINDS, BRAIN_NAMES, isComputerBrain } from "../src/brains/types";
 import { routineFailureCode } from "../src/routine-ledger";
 import {
   brainFailureText,
+  cliFailureOf,
   cliFailureText,
   cliRefusedStart,
+  isCliFailure,
   OUR_ERROR,
   providerFailure,
   providerFailureOf,
@@ -20,7 +23,12 @@ test("a failed run's reason: a CLI's failed turn is its CLI's, the computer's ow
     ["codex_failed", "Codex"],
     ["opencode_failed", "OpenCode"],
     ["antigravity_failed", "Antigravity CLI"],
+    ["grok_failed", "Grok Build"],
+    ["cursor_failed", "Cursor"],
+    ["devin_failed", "Devin CLI"],
   ] as const) {
+    expect(isCliFailure(code)).toBe(true);
+    expect(cliFailureOf({ code, message: "" })).toEqual({ brain, words: "" });
     expect(runErrorDetail(code)).toEqual({ errorCode: "run.cli_stopped", errorParams: { brain } });
     expect(routineFailureCode(code)).toBe("cli_failed");
   }
@@ -250,20 +258,46 @@ test("what a CLI said is safe to show anyone: no secrets, no sign-ins, no folder
   expect(more).toContain(".claude.json");
 });
 
+const inherited = Object.getOwnPropertyNames(Object.prototype);
+
+test("only registered error codes and provider causes can identify a failed CLI or provider", () => {
+  for (const code of inherited) {
+    const input = cli("unsupported", { cause: "quota" }, code);
+    expect(isCliFailure(code)).toBe(false);
+    expect(cliFailureOf(input)).toBeNull();
+    expect(cliFailureText(input)).toBeNull();
+    expect(runErrorDetail(code)?.errorCode).toBe("run.failed");
+    expect(routineFailureCode(code)).not.toBe("cli_failed");
+  }
+});
+
+test("unknown causes leave a CLI error alone unless the provider actually gave a status", () => {
+  for (const cause of inherited) {
+    expect(cliFailureOf(cli("unsupported", { cause }))).toEqual({ brain: "Claude Code", words: "unsupported" });
+    expect(runErrorDetail(cliFailureText(cli("", { cause, httpStatus: 429 })))?.errorCode).toBe(
+      "run.provider_rate_limit",
+    );
+  }
+});
+
+// a8290fa027
 test("a computer brain's failure under a code the apps don't word reads as its program's error, never the bare code", () => {
-  const unsupported = { code: "unsupported", message: "The Cursor brain isn't supported on Windows yet." };
-  expect(brainFailureText(unsupported, "cursor")).toBe(
-    "cli_failed: Cursor: The Cursor brain isn't supported on Windows yet.",
-  );
-  expect(runErrorDetail(brainFailureText(unsupported, "cursor"))).toEqual({
-    errorCode: "run.cli_failed",
-    errorParams: { brain: "Cursor", detail: "The Cursor brain isn't supported on Windows yet." },
-  });
-  expect(brainFailureText({ code: "not_allowed", message: "" }, "opencode")).toBe("cli_failed: OpenCode");
-  // A code the apps word stays as it is.
-  expect(brainFailureText({ code: "windows_sandbox", message: "x" }, "codex")).toBeNull();
-  expect(brainFailureText({ code: "account_missing", message: "x" }, "opencode")).toBeNull();
-  expect(brainFailureText({ code: "model_refused", message: "x" }, "opencode")).toBeNull();
+  for (const kind of BRAIN_KINDS.filter(isComputerBrain)) {
+    const brain = BRAIN_NAMES[kind];
+    for (const message of ["", `The ${brain} brain isn't supported on Windows yet.`]) {
+      for (const code of ["unsupported", "not_allowed", ...inherited]) {
+        const stored = brainFailureText({ code, message }, kind);
+        expect(stored).toBe(message ? `cli_failed: ${brain}: ${message}` : `cli_failed: ${brain}`);
+        expect(runErrorDetail(stored)).toEqual(
+          message
+            ? { errorCode: "run.cli_failed", errorParams: { brain, detail: message } }
+            : { errorCode: "run.cli_stopped", errorParams: { brain } },
+        );
+      }
+      for (const code of ["windows_sandbox", "account_missing", "model_refused", "timeout", "runner_failed"])
+        expect(brainFailureText({ code, message }, kind)).toBeNull();
+    }
+  }
 });
 
 test("a key from another provider's model reads in linear time, whatever the stored text", () => {

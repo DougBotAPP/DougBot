@@ -174,33 +174,25 @@ const COMPUTER_ERRORS = new Set(["runner_error", "runner_failed"]);
 const OTHER_FAILED = /^[a-z]+(?:_[a-z]+)*_failed$/;
 
 /** A CLI's failed turn (`BrainFailure.code`), by the brain whose CLI it is. */
-const CLI_CODES: Readonly<Record<string, ComputerBrainKind>> = {
-  claude_failed: "claude_code",
-  codex_failed: "codex",
-  cursor_failed: "cursor",
-  opencode_failed: "opencode",
-  grok_failed: "grok",
-  antigravity_failed: "antigravity",
-  devin_failed: "devin",
-};
-/** The runner's causes that are the provider's answer or link (runner protocol 50), never the CLI's or the computer's. */
-const PROVIDER_CAUSES: ReadonlySet<string> = new Set([
-  "quota",
-  "billing",
-  "provider_transient",
-  "auth_rejected",
-  "account_disabled",
-  "network",
-  "timeout",
+const CLI_CODES = new Map<string, ComputerBrainKind>([
+  ["claude_failed", "claude_code"],
+  ["codex_failed", "codex"],
+  ["cursor_failed", "cursor"],
+  ["opencode_failed", "opencode"],
+  ["grok_failed", "grok"],
+  ["antigravity_failed", "antigravity"],
+  ["devin_failed", "devin"],
 ]);
-/** The status a provider's cause stands for when the CLI gave none, so it reads as a key's would. */
-const CAUSE_STATUS: Readonly<Record<string, number>> = {
-  quota: 429,
-  billing: 402,
-  provider_transient: 503,
-  network: 503,
-  timeout: 504,
-};
+/** Provider or link failures (protocol 50), with a fallback status only where the cause implies one. */
+const PROVIDER_CAUSES = new Map<string, number | undefined>([
+  ["quota", 429],
+  ["billing", 402],
+  ["provider_transient", 503],
+  ["auth_rejected", undefined],
+  ["account_disabled", undefined],
+  ["network", 503],
+  ["timeout", 504],
+]);
 /** "API Error: 529 {…}": a provider's answer, as Claude Code words it. */
 const API_ERROR = /\bAPI Error:? (\d{3})\b/;
 /**
@@ -216,7 +208,7 @@ const ENDED =
 const BARE_RESULT = /^\S.*? ended (?:with (?:\w+|an error)|without finishing the turn)$/;
 
 /** A CLI's own failed turn (`claude_failed`, `codex_failed`…), as against its computer's or its plan's. */
-export const isCliFailure = (code: string) => Object.hasOwn(CLI_CODES, code);
+export const isCliFailure = (code: string) => CLI_CODES.has(code);
 
 /** A CLI's failure, from its code and what it said (`BrainFailure`). */
 export interface CliFailure {
@@ -250,11 +242,11 @@ export function cliFailureOf(
   failure: CliFailure,
   account?: { provider?: string },
 ): { provider: ProviderError } | { brain: string; words: string; ended?: string } | null {
-  const kind = CLI_CODES[failure.code];
+  const kind = CLI_CODES.get(failure.code);
   if (!kind) return null;
   const { cause, httpStatus } = failure.provider ?? {};
   const status =
-    httpStatus ?? (Number(API_ERROR.exec(failure.message)?.[1]) || (cause ? CAUSE_STATUS[cause] : undefined));
+    httpStatus ?? (Number(API_ERROR.exec(failure.message)?.[1]) || (cause ? PROVIDER_CAUSES.get(cause) : undefined));
   if (status || (cause && PROVIDER_CAUSES.has(cause))) {
     const words = cliErrorWords(failure.message);
     const provider = new ProviderError(words, false, status, undefined, words || undefined);
@@ -418,7 +410,7 @@ export function runErrorDetail(error: string | null | undefined): {
       : { errorCode: "run.cli_stopped", errorParams: { brain } };
   }
   // Older rows kept only the CLI's code: whose CLI it was, not what it said.
-  const cliKind = CLI_CODES[error];
+  const cliKind = CLI_CODES.get(error);
   if (cliKind) return { errorCode: "run.cli_stopped", errorParams: { brain: BRAIN_NAMES[cliKind] } };
   // The runner refused a request of ours: nothing on the computer or the plan is wrong.
   if (error === "bad_request") return { errorCode: "run.our_error" };
