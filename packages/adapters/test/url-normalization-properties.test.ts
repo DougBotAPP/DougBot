@@ -61,7 +61,7 @@ test("981224cad6: punctuation ends after an IPv6 host's closing bracket, includi
     for (const suffix of ["", "/", ":443", "/path", "/path?q=1"]) {
       const url = `https://${host}${suffix}`;
       const expected = normalizeUrl(url);
-      expect(expected).not.toBeNull();
+      if (!expected) throw new Error(`Invalid IPv6 URL: ${url}`);
       for (const tail of ["", ".", ")]", "]]].", punctuation.repeat(10)]) {
         expect(urlsIn(url + tail)).toEqual([expected]);
       }
