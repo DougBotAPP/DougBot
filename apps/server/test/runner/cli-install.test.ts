@@ -149,3 +149,23 @@ test("Git Bash: where CLAUDE_CODE_GIT_BASH_PATH points, beside git on the PATH, 
   ).toBe("C:\\Program Files\\Git\\bin\\bash.exe");
   expect(gitBashPath({ PATH: "", ProgramFiles: "C:\\Program Files", LOCALAPPDATA: "C:\\L" }, has([]))).toBeNull();
 });
+
+test("failed installs keep the diagnostic however the two pipes are drained", async () => {
+  const fail = 'cat "$HOME/missing-installer"; status=$?';
+  const progress = "printf '%6000s\\n' 'Downloading...'";
+  for (const script of [`${progress}; ${fail}`, `${fail}; ${progress}`]) {
+    const { installer } = make(`${script}; exit "$status"`);
+    installer.start("claude");
+    await waitFor(() => installer.state()?.state === "failed");
+    expect(installer.state()).toMatchObject({ message: expect.stringContaining("missing-installer") });
+  }
+  for (const [command, message] of [
+    ["printf 'missing package\\n'; printf '  \\n' >&2", "missing package"],
+    ["printf '  \\n'", "exit code 6"],
+  ] as const) {
+    const { installer } = make(`${command}; exit 6`);
+    installer.start("claude");
+    await waitFor(() => installer.state()?.state === "failed");
+    expect(installer.state()).toMatchObject({ message });
+  }
+});

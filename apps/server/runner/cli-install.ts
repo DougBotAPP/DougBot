@@ -183,12 +183,15 @@ export class CliInstaller {
       return { ...this.install };
     }
     this.child = child;
-    let said = "";
-    const keep = (chunk: Buffer) => {
-      said = `${said}${chunk.toString("utf8")}`.slice(-4000);
-    };
-    child.stdout?.on("data", keep);
-    child.stderr?.on("data", keep);
+    // The pipes drain independently. A progress line arriving late must not bury the installer's error.
+    let output = "";
+    let diagnostic = "";
+    child.stdout?.setEncoding("utf8").on("data", (chunk: string) => {
+      output = (output + chunk).slice(-4000);
+    });
+    child.stderr?.setEncoding("utf8").on("data", (chunk: string) => {
+      diagnostic = (diagnostic + chunk).slice(-4000);
+    });
     this.timer = setTimeout(() => {
       if (this.child !== child) return;
       this.install = { tool, state: "failed", message: "It took too long" };
@@ -200,16 +203,17 @@ export class CliInstaller {
       if (this.child !== child) return;
       this.end();
       if (code !== 0) {
-        const last =
-          said
+        const lastLine = (text: string) =>
+          text
             // biome-ignore lint/suspicious/noControlCharactersInRegex: the installers' colors
             .replace(/\u001b\[[0-9;]*[A-Za-z]/g, "")
-            .split(/\r?\n/)
-            .map((l) => l.trim())
-            .filter(Boolean)
+            .trim()
+            .split(/[\r\n]/)
             .at(-1)
-            ?.slice(0, CLI_ERROR_MAX) ?? "";
-        this.install = { tool, state: "failed", message: last || `exit code ${code}` };
+            ?.trim()
+            .slice(0, CLI_ERROR_MAX);
+        const message = lastLine(diagnostic) || lastLine(output) || `exit code ${code}`;
+        this.install = { tool, state: "failed", message };
         this.opts.log(`cli install: ${tool} failed: ${this.install.message}`);
         return;
       }
@@ -231,7 +235,7 @@ export class CliInstaller {
     };
     const events = child as unknown as EventEmitter;
     events.on("error", (err: Error) => {
-      said = err.message;
+      diagnostic = err.message;
       finish(null);
     });
     events.on("close", finish);
