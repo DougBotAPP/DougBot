@@ -33,6 +33,7 @@ import {
   type WhatsAppDeps,
   whatsappFiles,
   whatsappMedia,
+  whatsappQuoteOf,
 } from "./accounts";
 import { cleanWhatsAppDossier, type WhatsAppAgentState, whatsappAgentState } from "./agent";
 import { activeWhatsAppChat } from "./auto-reply";
@@ -795,7 +796,7 @@ export async function deliverWhatsAppText(
         return await gateway.sendText(token, {
           to: input.to,
           text: input.text,
-          replyTo,
+          replyTo: await whatsappQuoteOf(deps.db, account, input.to, replyTo),
           ...(mentions.length > 0 ? { mentions } : {}),
         });
       } finally {
@@ -990,7 +991,7 @@ export async function retryWhatsAppMessage(
         .sendText(token, {
           to: jid,
           text: row.body,
-          replyTo: row.replyToWaId,
+          replyTo: await whatsappQuoteOf(deps.db, account, jid, row.replyToWaId),
           ...(mentions.length > 0 ? { mentions } : {}),
         })
         .catch(async (error: unknown) => {
@@ -1106,7 +1107,7 @@ export async function sendWhatsAppFile(
             mimeType: ready.mimeType,
             fileName,
             caption,
-            replyTo,
+            replyTo: await whatsappQuoteOf(deps.db, account, chat.jid, replyTo),
             ...(mentions.length > 0 ? { mentions } : {}),
             ...(ready.gif ? { gif: true } : {}),
             ...(input.voice ? { voice: true } : {}),
