@@ -1,9 +1,10 @@
 import { expect, test } from "bun:test";
-import { asc, eq, schema } from "@dougbot/db";
+import { asc, countQueries, eq, schema } from "@dougbot/db";
 import {
   createIssueToolSource,
   createToolGateway,
   createWebToolSource,
+  enableCaches,
   grantScopes,
   insertMessage,
   isParallelReadCall,
@@ -300,6 +301,54 @@ test("an indirect web read retains real directory names and checks dynamic sourc
       }
     }
   } finally {
+    await f.close();
+  }
+});
+
+test("f9b9ef2d24 e2197b2f49: parallel calls keep individual denials and audit rows with one set of checks", async () => {
+  const f = await setup();
+  try {
+    enableCaches();
+    const ctx = await context(f);
+    const gateway = createToolGateway({ sources: [createWebToolSource()] });
+    const batch = async (n: number) => {
+      const ids = Array.from({ length: n }, () => crypto.randomUUID());
+      // An empty input must fail validation before any network access. Denial must take precedence over validation.
+      const { result, queries } = await countQueries(() =>
+        Promise.all(ids.map((toolUseId) => gateway.invoke({ ...ctx }, { toolUseId, name: "web_fetch", input: {} }))),
+      );
+      return { ids, result, queries };
+    };
+    await batch(1);
+    const expected: string[] = [];
+    for (const denied of [false, true]) {
+      if (denied) await grantScopes(f.db, ctx.orgId, ctx.agentId, [{ connectionId: null, scope: "deny:web_fetch" }]);
+      const first = await batch(1);
+      expected.push(...first.ids);
+      for (const size of [2, 3, 6]) {
+        const { ids, result, queries } = await batch(size);
+        for (const out of result)
+          expect(out).toMatchObject({
+            type: "result",
+            output: { isError: true, data: denied ? { refusal: "noAccess" } : { code: "tool.invalid_input" } },
+          });
+        if (!denied) expect(queries).toBeLessThanOrEqual(first.queries);
+        expected.push(...ids);
+      }
+    }
+    const steps = await f.db
+      .select()
+      .from(schema.agentRunSteps)
+      .where(eq(schema.agentRunSteps.runId, ctx.runId))
+      .orderBy(asc(schema.agentRunSteps.seq));
+    for (const kind of ["tool_call", "tool_result"]) {
+      const actual = steps.filter((s) => s.kind === kind).map((s) => s.data.toolUseId);
+      expect(actual.slice(1).sort()).toEqual([...expected].sort());
+    }
+    for (const id of expected)
+      expect(steps.filter((s) => s.data.toolUseId === id).map((s) => s.kind)).toEqual(["tool_call", "tool_result"]);
+  } finally {
+    enableCaches(false);
     await f.close();
   }
 });

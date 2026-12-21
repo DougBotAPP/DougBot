@@ -17,6 +17,7 @@ import { getAgentCached } from "../agents";
 import { managesAgent, REACH_COLUMNS } from "../audience";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
+import { batchById } from "../batch-by-id";
 import { caches, cachesEnabled } from "../cache";
 import { queueConnectionCheck } from "../connection-check";
 import { ForbiddenError, NotFoundError, ValidationError } from "../errors";
@@ -354,9 +355,11 @@ export const holdsConnection = (granted: Set<string>, connectionId: string | nul
   !!connectionId &&
   [...granted].some((k) => k.startsWith(grantKey(connectionId, "")) && !k.startsWith(grantKey(connectionId, "deny:")));
 
+const currentGrants = batchById(loadScopeKeys);
+
 /** The agent's grants straight from the database (no cache): for checks right before a call runs. */
 export async function freshGrantedKeys(db: Executor, orgId: string, agentId: string) {
-  return loadScopeKeys(db, orgId, agentId);
+  return new Set(await currentGrants(db, orgId, agentId));
 }
 
 async function loadScopeKeys(db: Executor, orgId: string, agentId: string): Promise<Set<string>> {

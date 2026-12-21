@@ -1,6 +1,7 @@
 import { and, type Executor, eq, schema } from "@dougbot/db";
 import { decidesAgentApprovals } from "../approval-rules";
 import { fedByRoutine, fromApp, type RunAuthority } from "../authority";
+import { batchById } from "../batch-by-id";
 import { directoryRole } from "./directory";
 import type { JsonSchema } from "./json-schema";
 import type { ToolDefinition } from "./types";
@@ -126,18 +127,23 @@ export function cliApprovalsLevel(level: ApprovalsLevel, cliSession: boolean, ac
   return level === "never" ? "risky" : level;
 }
 
-/** An agent's level, read fresh on every call: narrowing it asks at once. */
-export async function approvalsLevelOf(db: Executor, orgId: string, agentId: string): Promise<ApprovalsLevel> {
-  const [row] = await db
+const approvalSettings = batchById(async (db, orgId, agentId) => {
+  const [agent] = await db
     .select({
       level: schema.agents.approvalsLevel,
       cliSession: schema.agents.cliSession,
       cliAccess: schema.agents.cliAccess,
+      builtin: schema.agents.builtin,
+      ownerUserId: schema.agents.ownerUserId,
     })
     .from(schema.agents)
     .where(and(eq(schema.agents.orgId, orgId), eq(schema.agents.id, agentId)));
-  if (!row) return DEFAULT_APPROVALS_LEVEL;
-  return cliApprovalsLevel(row.level, row.cliSession, row.cliAccess);
+  return agent && { ...agent, level: cliApprovalsLevel(agent.level, agent.cliSession, agent.cliAccess) };
+});
+
+/** An agent's level, read fresh on every call: narrowing it asks at once. */
+export async function approvalsLevelOf(db: Executor, orgId: string, agentId: string): Promise<ApprovalsLevel> {
+  return (await approvalSettings(db, orgId, agentId))?.level ?? DEFAULT_APPROVALS_LEVEL;
 }
 
 /**
@@ -152,18 +158,9 @@ export async function effectiveApprovalsLevel(
   input: { orgId: string; agentId: string; channelId: string },
   authority: RunAuthority | null,
 ): Promise<ApprovalsLevel> {
-  const [agent] = await db
-    .select({
-      level: schema.agents.approvalsLevel,
-      cliSession: schema.agents.cliSession,
-      cliAccess: schema.agents.cliAccess,
-      builtin: schema.agents.builtin,
-      ownerUserId: schema.agents.ownerUserId,
-    })
-    .from(schema.agents)
-    .where(and(eq(schema.agents.orgId, input.orgId), eq(schema.agents.id, input.agentId)));
+  const agent = await approvalSettings(db, input.orgId, input.agentId);
   if (!agent) return DEFAULT_APPROVALS_LEVEL;
-  const base = cliApprovalsLevel(agent.level, agent.cliSession, agent.cliAccess);
+  const base = agent.level;
   if (base !== "never" || agent.builtin !== "right_hand") return base;
   const [ch] = await db
     .select({ kind: schema.channels.kind })

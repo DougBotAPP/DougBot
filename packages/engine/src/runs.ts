@@ -1,5 +1,6 @@
 import { and, type Executor, eq, notInArray, rowsOf, type SQL, schema, sql } from "@dougbot/db";
 import { PROVIDERS, type ProviderCause, ProviderError, providerCause, withoutModelNames } from "@dougbot/providers";
+import { batchById } from "./batch-by-id";
 import { BRAIN_NAMES, type ComputerBrainKind, planName } from "./brains/types";
 import { caches, cachesEnabled, markOrgResource } from "./cache";
 import { isUniqueViolation } from "./errors";
@@ -749,33 +750,14 @@ export async function runAtWork(db: Executor, runId: string): Promise<boolean> {
 
 type StepRun = Pick<AgentRun, "id" | "orgId">;
 type Step = { kind: StepKind; data: string };
-type StepBatch = { steps: Step[]; done: Promise<void> };
-const pendingSteps = new WeakMap<Executor, Map<string, StepBatch>>();
+const appendTools = batchById((db, orgId, id, steps: Step[]) => appendSteps(db, { orgId, id }, steps));
 
 /** Concurrent tool calls in one run share one insert. Each still waits for its audit record before running. */
 export async function addRunStep(db: Executor, run: StepRun, kind: StepKind, data: Record<string, unknown>) {
   if (kind === "tool_result") markOrgResource(run.orgId, "toolResultSteps");
   const step = { kind, data: pgSafeStringify(data) };
-  if ("rollback" in db || (kind !== "tool_call" && kind !== "tool_result")) return appendSteps(db, run, [step]);
-
-  let pending = pendingSteps.get(db);
-  if (!pending) {
-    pending = new Map();
-    pendingSteps.set(db, pending);
-  }
-  const key = `${run.orgId}:${run.id}`;
-  const batch = pending.get(key);
-  if (batch) {
-    batch.steps.push(step);
-    return batch.done;
-  }
-  const steps: Step[] = [step];
-  const done = Promise.resolve().then(() => {
-    pending.delete(key);
-    return appendSteps(db, run, steps);
-  });
-  pending.set(key, { steps, done });
-  return done;
+  if (kind === "tool_call" || kind === "tool_result") return appendTools(db, run.orgId, run.id, step);
+  return appendSteps(db, run, [step]);
 }
 
 /** Never fill a hole behind a reader's cursor. All offsets in a statement use the same snapshot of the maximum. */
