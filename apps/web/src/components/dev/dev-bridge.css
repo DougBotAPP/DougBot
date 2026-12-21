@@ -1,6 +1,6 @@
 /*
  * ORCA and T3 Code bridge in DEV (docs/adr/doug-0218-orca-t3-dev-bridge.md).
- * Follows DougBot tokens and container-based layout rules.
+ * Retractable Vidro FoldRow drawers, compact session list, inline transcripts, and token-only spacing.
  */
 .dev-bridge-tools {
   display: grid;
@@ -17,7 +17,7 @@
   gap: var(--space-2);
   padding: var(--space-3);
   border: 1px solid var(--vd-hair);
-  border-radius: 16px;
+  border-radius: 14px;
 }
 
 .dev-bridge-tool__head {
@@ -64,12 +64,24 @@
   }
 }
 
+.dev-bridge__home-title {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.dev-bridge__home-summary {
+  color: var(--faint);
+  font-size: 13px;
+  line-height: 18px;
+}
+
 /* Mission panel tab: Orca & T3 */
 .dev-bridge {
   container: dev-bridge / inline-size;
   display: flex;
   flex-direction: column;
-  gap: var(--space-4);
+  gap: var(--space-3);
   flex: 1;
   min-height: 0;
   overflow-y: auto;
@@ -79,12 +91,6 @@
 
 .dev-bridge > * {
   flex-shrink: 0;
-}
-
-.dev-bridge__bar {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-1);
 }
 
 .dev-bridge__bar-head {
@@ -99,25 +105,87 @@
   margin: 0;
 }
 
-.dev-bridge__cards {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr);
-  gap: var(--space-3);
+/* Actionable neutral busy strip */
+.dev-bridge__busy {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--vd-hair);
+  border-radius: 14px;
+  background: var(--sunken);
 }
 
-@container dev-bridge (min-width: 620px) {
-  .dev-bridge__cards {
-    grid-template-columns: repeat(2, minmax(0, 1fr));
-  }
+.dev-bridge__busy-text {
+  flex: 1 1 200px;
+  min-width: 0;
 }
 
-.dev-bridge__card {
+.dev-bridge__busy-text > .ac-alert {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: transparent;
+}
+
+.dev-bridge__busy-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* Retractable FoldRow containers */
+.dev-bridge__list {
   display: flex;
   flex-direction: column;
   gap: var(--space-2);
-  padding: var(--space-3);
+  margin: 0;
+  padding: 0;
+}
+
+.dev-bridge__fold {
   border: 1px solid var(--vd-hair);
-  border-radius: 16px;
+  border-radius: 14px;
+  overflow: hidden;
+}
+
+.dev-bridge__fold-title {
+  display: inline-flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+}
+
+.dev-bridge__fold-title > b {
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.dev-bridge__fold-cue {
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 16px;
+  white-space: nowrap;
+}
+
+.dev-bridge__drawer {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-2);
+  padding: var(--space-2) var(--space-3) var(--space-3);
+}
+
+.dev-bridge__drawer-meta {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space-2);
 }
 
 .dev-bridge__card-head {
@@ -133,7 +201,7 @@
   align-items: center;
   gap: var(--space-2);
   color: var(--ink);
-  font-size: 14px;
+  font-size: 13px;
   font-weight: 600;
 }
 
@@ -150,10 +218,28 @@
   gap: var(--space-2);
 }
 
+.dev-bridge__field {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+
+.dev-bridge__field-label {
+  color: var(--faint);
+  font-size: 12px;
+  line-height: 16px;
+}
+
+.dev-bridge__presets {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-1);
+}
+
 .dev-bridge__input {
   width: 100%;
   box-sizing: border-box;
-  min-height: 56px;
+  min-height: 60px;
   padding: var(--space-2) var(--space-3);
   border: 1px solid var(--vd-hair);
   border-radius: 12px;
@@ -183,32 +269,7 @@
   font-size: 13px;
 }
 
-.dev-bridge__actions {
-  display: flex;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: var(--space-2);
-}
-
-.dev-bridge__sessions {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  margin: 0;
-  padding: 0;
-  list-style: none;
-}
-
-.dev-bridge__session {
-  display: flex;
-  flex-direction: column;
-  gap: var(--space-2);
-  padding: var(--space-3);
-  border: 1px solid var(--vd-hair);
-  border-radius: 14px;
-}
-
-.dev-bridge__session-head {
+.dev-bridge__inline-busy {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
@@ -216,19 +277,44 @@
   gap: var(--space-2);
 }
 
-.dev-bridge__session-title {
+.dev-bridge__submit {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
+  justify-content: flex-end;
   gap: var(--space-2);
-  min-width: 0;
 }
 
-.dev-bridge__session-title > b {
+.dev-bridge__shortcut {
+  color: var(--faint);
+  font-family: var(--font-mono);
+  font-size: 11px;
+  line-height: 16px;
+}
+
+.dev-bridge__actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space-1);
+}
+
+/* Session rows */
+.dev-bridge__session-line {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space-2);
+  min-width: 0;
+  max-width: 100%;
+}
+
+.dev-bridge__session-name {
   color: var(--ink);
   font-size: 14px;
   font-weight: 600;
-  overflow-wrap: anywhere;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .dev-bridge__session-meta {
@@ -277,13 +363,13 @@
   gap: var(--space-2);
   padding: var(--space-3);
   border: 1px solid var(--vd-hair);
-  border-radius: 14px;
+  border-radius: 12px;
   background: var(--sunken);
 }
 
 .dev-bridge__transcript-pre {
   margin: 0;
-  max-height: 300px;
+  max-height: 260px;
   overflow: auto;
   white-space: pre-wrap;
   overflow-wrap: anywhere;

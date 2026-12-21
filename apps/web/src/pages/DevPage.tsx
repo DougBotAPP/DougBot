@@ -34,7 +34,7 @@ import { NAV_ID, NavToggle, useNavDrawer } from "@/components/nav-id";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
-import { DevBridgePanel } from "../components/dev/DevBridgePanel";
+import { DevBridgePanel, type DevBridgeUiState, initialDevBridgeUiState } from "../components/dev/DevBridgePanel";
 import { DevDiff } from "../components/dev/DevDiff";
 import { DevPullPanel } from "../components/dev/DevPullPanel";
 import { DevResult } from "../components/dev/DevResult";
@@ -177,6 +177,7 @@ function DevWork({ mission: m, fit }: { mission: Mission; fit: Fit }) {
   const [tab, setTab] = useState<Tab>(fit === "mid" && view !== "code" ? "talk" : "changes");
   const [pane, setPane] = useState<Pane>("talk");
   const [terminal, setTerminal] = useState(false);
+  const [bridgeUi, setBridgeUi] = useState<DevBridgeUiState>(initialDevBridgeUiState);
   const [dialog, setDialog] = useState<MissionDialog | null>(null);
   const [jump, setJump] = useState<{ path: string; at: number } | null>(null);
   const word = devWord(m);
@@ -305,6 +306,9 @@ function DevWork({ mission: m, fit }: { mission: Mission; fit: Fit }) {
             bridge={bridge.data}
             pending={bridge.isPending}
             error={bridge.error}
+            hasFailedCheck={Boolean(gh.data?.checks.some((c) => c.status === "failed"))}
+            ui={bridgeUi}
+            onUiChange={setBridgeUi}
             onRetry={() => void bridge.refetch()}
           />
         </div>

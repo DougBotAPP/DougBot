@@ -305,7 +305,7 @@ export function DevHome({ place, focus }: { place: DevPlace; focus: boolean }) {
           </>
         )}
         <DevLinks />
-        <DevComputerTools agentId={agent?.id} />
+        <DevComputerTools key={agent?.id ?? "none"} agentId={agent?.id} />
       </div>
       {dropping && (
         <div className="dev-home__drop" aria-hidden="true">
