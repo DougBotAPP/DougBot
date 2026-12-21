@@ -17811,6 +17811,10 @@
         "1": "Kampagnen, Anzeigengruppen und Ergebnisse ansehen",
         "2": "Kampagnen und Anzeigen erstellen und anpassen"
       },
+      "google_ads": {
+        "1": "Kampagnen, Keywords, Kosten und Ergebnisse ansehen",
+        "2": "Keyword-Ideen und Prognosen abrufen"
+      },
       "meta_ads": {
         "1": "Kampagnen und Ergebnisse ansehen",
         "2": "Kampagnen erstellen und anpassen",
@@ -18141,6 +18145,7 @@
       "amplitude": "Diagramme, Dashboards und Experimente.",
       "himetrica": "Besucher, Funnels, Umsatz und Suchtraffic.",
       "tiktok_ads": "TikTok-Werbekampagnen, Anzeigengruppen, Anzeigen und ihre Ergebnisse.",
+      "google_ads": "Google-Ads-Kampagnen, Keywords, Kosten und Ergebnisse, nur zum Lesen.",
       "meta_ads": "Werbekampagnen auf Facebook und Instagram und ihre Ergebnisse.",
       "klaviyo": "Kampagnen, Flows, Listen und Profile.",
       "millionsend": "E-Mail-Kampagnen, Listen und Kontakte.",

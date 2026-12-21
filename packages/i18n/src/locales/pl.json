@@ -18962,6 +18962,10 @@
         "1": "Przeglądaj kampanie, grupy reklam i wyniki",
         "2": "Twórz i dostosowuj kampanie i reklamy"
       },
+      "google_ads": {
+        "1": "Podgląd kampanii, słów kluczowych, kosztów i wyników",
+        "2": "Wyszukiwanie propozycji i prognoz słów kluczowych"
+      },
       "meta_ads": {
         "1": "Podgląd kampanii i wyników",
         "2": "Tworzenie i dostosowywanie kampanii",
@@ -19302,6 +19306,7 @@
       "amplitude": "Wykresy, dashboardy i eksperymenty.",
       "himetrica": "Odwiedzający, lejki, przychody i ruch z wyszukiwarek.",
       "tiktok_ads": "Kampanie, grupy reklam i reklamy TikTok oraz ich wyniki.",
+      "google_ads": "Kampanie, słowa kluczowe, koszty i wyniki Google Ads, tylko do odczytu.",
       "meta_ads": "Kampanie reklamowe na Facebooku i Instagramie oraz ich wyniki.",
       "klaviyo": "Kampanie, przepływy, listy i profile.",
       "millionsend": "Kampanie e-mailowe, listy i kontakty.",

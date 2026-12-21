@@ -184,3 +184,22 @@ A connection was marked to reconnect by Composio's webhook or by the first call 
 none set up, the app read as connected until somebody's work failed on it. The workers now read, hourly, each account an
 active connection uses (`findEndedComposioAccounts`) and mark the ones Composio calls expired. Not found or turned off is
 left to the first failing call: a server whose own key changed would read every account so.
+
+## Addendum 2026-12-21: Google Ads, for reading only
+
+Google Ads joins as `google-ads` (`marketing`, toolkit `googleads`), on Composio's own Google app. Google turned its
+developer tokens off on 2026-09-09: access now belongs to the Google Cloud project that owns the OAuth client, here
+Composio's, so nobody pastes or registers anything. Composio's page asks for the customer ID, a manager account's to
+reach the accounts under it.
+
+- **Reading only, for now.** Twelve of the toolkit's 78 actions: accounts, reports, GAQL (which only selects), fields,
+  campaigns, keyword ideas and forecasts, experiments. Nothing changes a campaign, a bid, a budget or an audience;
+  a test holds the list to that. Pausing, creating and budgets come later, each asking a person.
+- **No account identity.** Google lists every customer the sign-in reaches, whatever ID was typed, so two clients'
+  accounts connected by one person would read as the same account. Like Google Calendar, the entry names none.
+- **Google's policy is a limit.** Its [API policies](https://support.google.com/adspolicy/answer/6169371) forbid a
+  hosted interface or MCP server that only re-exposes Google Ads to several businesses, and allow internal use and
+  open-source software people run with their own credentials. Before Google Ads is offered as a product of the Cloud,
+  it needs a connector of our own (ADR 0170's shape) on each installation's Google Cloud project, or Google's word.
+- **Not known yet:** which access level Composio's project has. One at the test level refuses real accounts with
+  `CLOUD_PROJECT_NOT_APPROVED_FOR_PRODUCTION`. If it does, the entry goes.

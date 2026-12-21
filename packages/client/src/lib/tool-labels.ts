@@ -50,6 +50,7 @@ const APPS: Record<string, string> = {
   x: "X",
   tiktok: "TikTok",
   metaads: "Meta Ads",
+  googleads: "Google Ads",
 };
 
 /** Not an app, only where a tool came from: `mcp__server__tool`, `mcp.server.ai`. */
