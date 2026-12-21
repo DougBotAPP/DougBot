@@ -18,7 +18,7 @@ import {
 } from "../src";
 import { noticeText } from "../src/notices";
 import { runReadOutsideById } from "../src/outside";
-import { type Fixture, setup } from "./fixtures";
+import { type Fixture, setup, withMicroseconds } from "./fixtures";
 
 let f: Fixture;
 afterEach(async () => {
@@ -188,6 +188,8 @@ describe("what happens on GitHub wakes the agent it concerns (ADR 0156)", () => 
     expect(refsOf(notice)).not.toHaveProperty("personId");
     expect(await runsOn(notice?.id ?? "")).toEqual([]);
 
+    if (!notice) throw new Error("No GitHub notice");
+    await withMicroseconds(f, notice.id);
     await answerGitHubNotice({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, notice?.id ?? "");
     const [original, ask] = await githubNotices();
     expect(refsOf(original).answeredBy).toBe(f.owner.id);

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, setDefaultTimeout, test } from "bun:test";
-import { and, asc, eq, inArray, schema, sql } from "@dougbot/db";
+import { and, asc, eq, inArray, schema } from "@dougbot/db";
 import { type ModelRequest, systemText } from "@dougbot/providers";
 import {
   answerNow,
@@ -26,7 +26,7 @@ import {
 import { deliverNotice } from "../src/delivery";
 import { retryDelayMs } from "../src/outbox";
 import { pauseStretch, refusedAtLimit } from "../src/stretch";
-import { addMember, type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setup, withMicroseconds } from "./fixtures";
 
 /**
  * Agents keep going until the work is done (ADR 0089): no cap on hand-offs between them, a judge that reads intent
@@ -116,13 +116,6 @@ const cardsOf = async (fx: Fixture) =>
   (await fx.db.select().from(schema.messages).orderBy(asc(schema.messages.createdAt))).filter((m) =>
     stretchCardOf(m.meta),
   );
-
-/** Postgres stores now() with microseconds; read back, `createdAt` is cut to milliseconds. */
-const withMicroseconds = (fx: Fixture, messageId: string) =>
-  fx.db
-    .update(schema.messages)
-    .set({ createdAt: sql`${schema.messages.createdAt} + interval '456 microseconds'` })
-    .where(eq(schema.messages.id, messageId));
 
 /** Every agent message past a person's carries its stretch: no path slips out of the count. */
 async function expectStretched(fx: Fixture) {

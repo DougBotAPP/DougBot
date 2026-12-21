@@ -154,13 +154,24 @@ async function storeOwnUsage(fx: Fixture, machineId: string, usage: Record<strin
     .where(eq(schema.machines.id, machineId));
 }
 
+// Postgres timestamps the job on its own clock. Freeze only once the message has landed and the job is due.
+async function postBeforeReset(fx: Fixture, body: string) {
+  await post(fx, body);
+  const [job] = await fx.db
+    .select({ due: schema.outbox.nextAttemptAt })
+    .from(schema.outbox)
+    .where(and(eq(schema.outbox.kind, "agent_run.execute"), eq(schema.outbox.status, "pending")));
+  if (!job) throw new Error("Missing execution job");
+  const now = Math.max(Date.now(), job.due.getTime() + 1);
+  setSystemTime(new Date(now));
+  return { now, resetsAt: later(150).toISOString() };
+}
+
 test("a turn cut by the plan after a tool waits in its session and picks up after the reset", async () => {
   f = await setup({ reply: () => ({ chunks: ["pela API"] }) });
   await computerAgent(f);
   // Keep the short reset window independent of database work and contention on the CI runner.
-  const now = Date.now();
-  setSystemTime(new Date(now));
-  const resetsAt = later(150).toISOString();
+  const { now, resetsAt } = await postBeforeReset(f, "@dev faz o deploy");
   const { brain, seen } = scripted((n) =>
     n === 0
       ? [
@@ -178,7 +189,6 @@ test("a turn cut by the plan after a tool waits in its session and picks up afte
       : [{ type: "done", text: "Terminei o deploy." }],
   );
   const handlers = handlersWith(f, brain);
-  await post(f, "@dev faz o deploy");
   await drainOutbox(f.db, handlers);
 
   const [run] = await runs(f);
@@ -231,9 +241,7 @@ test("a reply held for its wording waits out the plan's limit on the run: one re
     ],
   });
   await computerAgent(f);
-  const now = Date.now();
-  setSystemTime(new Date(now));
-  const resetsAt = later(150).toISOString();
+  const { now, resetsAt } = await postBeforeReset(f, "@dev entra no painel da Northwind");
   // Its reply names a tool and is held; its rewrite is cut by the plan after a tool, then finishes after the reset.
   const { brain, seen } = scripted((n) =>
     n === 0
@@ -253,7 +261,6 @@ test("a reply held for its wording waits out the plan's limit on the run: one re
         : [{ type: "done", text: rewrite }],
   );
   const handlers = handlersWith(f, brain);
-  await post(f, "@dev entra no painel da Northwind");
   await drainOutbox(f.db, handlers);
   const [parked] = await runs(f);
   expect(parked?.status).toBe("waiting_input");

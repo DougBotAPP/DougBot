@@ -375,20 +375,23 @@ export async function readConversationHistory(
 ): Promise<{ resetSessionId: string | null; messages: HistoryMessageRow[] }> {
   const allowed = allowedMessagesSql(scope);
   const anchorId = selection.messageId ?? selection.before;
-  let anchor: { id: string; createdAt: Date } | null = null;
-
+  const singleMessage = selection.messageId !== undefined;
+  // A JS Date drops microseconds. Preserve Postgres's exact key through the anchor and every internal
+  // page, including a batch in an agent-only DM whose rows all turn out to belong to someone else.
+  const storedTime = sql<string>`${messages.createdAt}::text`;
+  let cursor: { id: string; at: string } | undefined;
   if (anchorId !== undefined) {
     if (!UUID.test(anchorId)) throw new HistoryReferenceUnavailable();
-    const [found] = await db
-      .select({ id: messages.id, createdAt: messages.createdAt })
-      .from(messages)
-      .where(and(allowed, eq(messages.id, anchorId)))
-      .limit(1);
-    if (!found) throw new HistoryReferenceUnavailable();
-    if (scope.dmReads && !(await scope.dmReads.ofMessages([found.id]))) {
-      throw new HistoryReferenceUnavailable();
+    // A direct read can check the id in its one scoped query. Check an agent-only DM's reader up front too.
+    if (!singleMessage || scope.dmReads) {
+      [cursor] = await db
+        .select({ id: messages.id, at: storedTime })
+        .from(messages)
+        .where(and(allowed, eq(messages.id, anchorId)))
+        .limit(1);
+      if (!cursor || (scope.dmReads && !(await scope.dmReads.ofMessages([cursor.id]))))
+        throw new HistoryReferenceUnavailable();
     }
-    anchor = found;
   }
 
   const authorFilter =
@@ -406,49 +409,30 @@ export async function readConversationHistory(
   const batchSize = scope.dmReads ? Math.max(targetCount * 3, 20) : targetCount;
 
   const collected: (typeof messages.$inferSelect)[] = [];
-  let cursorAt = anchor?.createdAt ?? null;
-  let cursorId = anchor?.id ?? null;
-  const singleMessage = selection.messageId !== undefined;
-
   while (collected.length < targetCount) {
     const keyset =
-      singleMessage && anchor
-        ? and(eq(messages.createdAt, anchor.createdAt), eq(messages.id, anchor.id))
-        : cursorAt && cursorId
-          ? and(
-              lte(messages.createdAt, cursorAt),
-              sql`(${messages.createdAt} < ${cursorAt.toISOString()}::timestamptz or (${messages.createdAt} = ${cursorAt.toISOString()}::timestamptz and ${messages.id} < ${cursorId}::uuid))`,
-            )
+      selection.messageId !== undefined
+        ? eq(messages.id, selection.messageId)
+        : cursor
+          ? sql`${messages.createdAt} <= ${cursor.at}::timestamptz and
+              (${messages.createdAt}, ${messages.id}) < (${cursor.at}::timestamptz, ${cursor.id}::uuid)`
           : undefined;
-
     const rows = await db
-      .select()
+      .select({ row: messages, at: storedTime })
       .from(messages)
       .where(and(allowed, authorFilter, keyset))
       .orderBy(desc(messages.createdAt), desc(messages.id))
       .limit(singleMessage ? 1 : batchSize);
 
-    if (rows.length === 0) break;
-
-    if (scope.dmReads) {
-      const checks = await Promise.all(rows.map((r) => scope.dmReads?.ofMessages([r.id])));
-      for (const [i, row] of rows.entries()) {
-        if (checks[i] === true) {
-          collected.push(row);
-          if (collected.length >= targetCount) break;
-        }
-      }
-    } else {
-      for (const row of rows) {
-        collected.push(row);
-        if (collected.length >= targetCount) break;
-      }
+    const readers = scope.dmReads;
+    const checks = readers ? await Promise.all(rows.map(({ row }) => readers.ofMessages([row.id]))) : null;
+    for (const [i, { row }] of rows.entries()) {
+      if (!checks || checks[i] === true) collected.push(row);
+      if (collected.length >= targetCount) break;
     }
-
     const last = rows.at(-1);
     if (singleMessage || !last || rows.length < batchSize) break;
-    cursorAt = last.createdAt;
-    cursorId = last.id;
+    cursor = { at: last.at, id: last.row.id };
   }
 
   if (singleMessage && collected.length === 0) {

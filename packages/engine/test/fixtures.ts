@@ -538,6 +538,13 @@ export async function setup(
 
 export type Fixture = Awaited<ReturnType<typeof setup>>;
 
+/** Postgres stores now() with microseconds; read back, `createdAt` is cut to milliseconds. */
+export const withMicroseconds = (fx: Fixture, messageId: string) =>
+  fx.db
+    .update(schema.messages)
+    .set({ createdAt: sql`date_trunc('milliseconds', ${schema.messages.createdAt}) + interval '456 microseconds'` })
+    .where(eq(schema.messages.id, messageId));
+
 /** Each order lookup gives long-work tests new evidence. Repeated empty reads end research before the budget pause. */
 export const orderLookups: ToolSource = {
   name: "orders",

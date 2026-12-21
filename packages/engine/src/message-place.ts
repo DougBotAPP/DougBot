@@ -1,4 +1,17 @@
-import { type SQL, type schema, sql } from "@dougbot/db";
+import { and, eq, gte, lt, type SQL, schema, sql } from "@dougbot/db";
+
+/**
+ * A message read back through Date has lost the database's microseconds. Match its id in that millisecond
+ * so Postgres can still prune partitions. The caller scopes the query to the organization.
+ */
+export function messageAt(id: string, createdAt: Date) {
+  const { messages } = schema;
+  return and(
+    eq(messages.id, id),
+    gte(messages.createdAt, createdAt),
+    lt(messages.createdAt, new Date(createdAt.getTime() + 1)),
+  );
+}
 
 /**
  * How far before its post a message's `created_at` can be: the lead a brain wrote right before its question card, and

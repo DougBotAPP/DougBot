@@ -1,0 +1,166 @@
+import { afterEach, expect, test } from "bun:test";
+import { and, eq, schema, sql } from "@dougbot/db";
+import {
+  HistoryReferenceUnavailable,
+  joinUsageNote,
+  listPins,
+  pinMessage,
+  postPersonMessage,
+  postStretchCard,
+  readConversationHistory,
+  resolveConversationScope,
+  stretchCardOf,
+  usageNoteHandOn,
+} from "../src";
+import { type Fixture, setup } from "./fixtures";
+
+let f: Fixture | undefined;
+afterEach(async () => {
+  const open = f;
+  f = undefined;
+  await open?.close();
+});
+
+const { messages, agentRuns } = schema;
+const offsets = [0, 1, 49, 100, 333, 500, 987, 999];
+const at = (date: Date, micros: number) =>
+  sql`${date.toISOString()}::timestamptz + ${micros}::int * interval '1 microsecond'`;
+
+async function request() {
+  const fx = await setup();
+  f = fx;
+  const { db, owner, org, agent, general } = fx;
+  const orgId = org.id;
+  const channelId = general.id;
+  const m = await postPersonMessage(fx, owner.id, orgId, channelId, { body: "@dev consulte as mensagens" });
+  const [run] = await db.select().from(agentRuns).where(eq(agentRuns.triggerMessageId, m.id));
+  if (!run) throw Error("No run");
+  return { fx, db, orgId, channelId, owner, agent, run };
+}
+
+test("f59db593f8: every microsecond in one millisecond can be reopened and paged exactly once, including timestamp ties", async () => {
+  const { db, orgId, channelId, owner, run } = await request();
+  const scope = await resolveConversationScope(db, { ...run, runId: run.id });
+  const base = new Date(Date.now() + 1);
+  // A permutation of 0..999. Equal timestamps must still sort by id, independent of insertion order.
+  const times = [...Array.from({ length: 1000 }, (_, i) => (613 * i) % 1000), ...offsets];
+  const rows = times.map((n) => ({
+    orgId,
+    channelId,
+    id: Bun.randomUUIDv7(),
+    createdAt: at(base, n),
+    authorType: "person" as const,
+    authorUserId: owner.id,
+    body: String(n),
+  }));
+  await db.insert(messages).values(rows);
+  const expected = rows.sort((a, b) => Number(b.body) - Number(a.body) || b.id.localeCompare(a.id)).map((m) => m.id);
+  for (const id of expected) {
+    const read = await readConversationHistory(db, scope, { messageId: id, limit: 1 });
+    expect(read.messages.map((m) => m.id)).toEqual([id]);
+  }
+  for (const limit of [7, 20, 61]) {
+    const seen: string[] = [];
+    while (seen.length < expected.length) {
+      const page = await readConversationHistory(db, scope, { before: seen.at(-1), limit });
+      if (!page.messages.length) break;
+      seen.push(...page.messages.map((m) => m.id));
+    }
+    expect(seen.slice(0, expected.length)).toEqual(expected);
+  }
+  const gone = expected[3] as string;
+  await db
+    .update(messages)
+    .set({ deletedAt: new Date() })
+    .where(and(eq(messages.orgId, orgId), eq(messages.id, gone)));
+  for (const selection of [{ before: gone }, { messageId: gone }])
+    await expect(readConversationHistory(db, scope, { ...selection, limit: 1 })).rejects.toBeInstanceOf(
+      HistoryReferenceUnavailable,
+    );
+}, 30000);
+
+test("6ce703e93a: pinning is idempotent and preserves every message across sub-millisecond offsets", async () => {
+  const { fx, db, orgId, channelId, owner } = await request();
+  const base = new Date();
+  const pinned = new Set<string>();
+  for (const n of offsets) {
+    const [row] = await db
+      .insert(messages)
+      .values({
+        orgId,
+        channelId,
+        createdAt: at(base, n),
+        authorType: "person",
+        authorUserId: owner.id,
+        body: String(n),
+      })
+      .returning();
+    if (!row) throw Error("No message");
+    for (let i = 0; i < 2; i++)
+      expect((await pinMessage(fx, owner.id, orgId, channelId, row.id)).message.id).toBe(row.id);
+    pinned.add(row.id);
+    const pins = await listPins(db, owner.id, orgId, channelId);
+    expect(pins.map((p) => p.message.id).sort()).toEqual([...pinned].sort());
+  }
+});
+
+test("72d83a1a4a: every additional wake joins the same pause card exactly once regardless of timestamp precision", async () => {
+  const { fx, db, orgId, channelId, run, agent } = await request();
+  const hold = {
+    stretchId: run.triggerMessageId,
+    channelId,
+    threadId: null,
+    authorAgentId: agent.id,
+    agentId: agent.id,
+    runId: run.id,
+    hop: 1,
+    trigger: "mention" as const,
+    stop: { reason: "runs" as const, limit: 50 },
+    messageId: run.triggerMessageId,
+  };
+  const first = await postStretchCard(fx, orgId, hold);
+  if (!first) throw Error("No card");
+  const ids = [hold.messageId];
+  for (const n of offsets) {
+    const messageId = Bun.randomUUIDv7();
+    ids.push(messageId);
+    await db
+      .update(messages)
+      .set({ createdAt: at(first.createdAt, n) })
+      .where(eq(messages.id, first.id));
+    for (let i = 0; i < 2; i++) {
+      const updated = await postStretchCard(fx, orgId, { ...hold, messageId });
+      expect(updated?.id).toBe(first.id);
+      expect(stretchCardOf(updated?.meta)?.held.map((h) => h.messageId)).toEqual(ids);
+    }
+  }
+});
+
+test("7c78f20887 bc7d6d2f3a: a wait note keeps joined turns and passes to the next live turn at every offset", async () => {
+  const { db, orgId, channelId, agent, owner, run } = await request();
+  const code = "usage_limit";
+  const base = new Date();
+  await db.update(agentRuns).set({ status: "waiting_input" }).where(eq(agentRuns.id, run.id));
+  for (const n of offsets) {
+    const id = Bun.randomUUIDv7();
+    const [note] = await db
+      .insert(messages)
+      .values({
+        orgId,
+        channelId,
+        createdAt: at(base, n),
+        authorType: "agent",
+        authorAgentId: agent.id,
+        body: code,
+        meta: { usageWait: { runId: id, code, forUserId: owner.id } },
+      })
+      .returning();
+    if (!note) throw Error("No note");
+    const joined = await db.transaction((tx) => joinUsageNote(tx, run, null, owner.id, code, undefined));
+    expect(joined?.note?.id).toBe(note.id);
+    expect(joined?.note?.meta.usageWait).toMatchObject({ runIds: [run.id] });
+    await usageNoteHandOn({ db }, { ...run, id });
+    const [now] = await db.select().from(messages).where(eq(messages.id, note.id));
+    expect(now?.meta.usageWait).toMatchObject({ runId: run.id, runIds: [] });
+  }
+});
