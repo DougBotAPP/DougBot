@@ -2,6 +2,7 @@ import type { AgentBrain, AgentBrainInput, BrainScope, MachineAccount } from "@d
 import { keys, useAgentBrain, useAiAccounts, useApi, useMachines, useModels } from "@dougbot/client";
 import {
   accountChoices,
+  mayConnectPlans,
   offersSignInAgain,
   ownSignInListed,
   ownSignInName,
@@ -70,8 +71,8 @@ import { AiRow, Note, PlanHoldNote, usePlanHold } from "./parts";
  * on that plan's default model), then the model, that plan's usage with, at its limit, the owner's other accounts that
  * could think instead, and
  * "Configuração avançada" (ADR 0086: effort, context window, the API when away, on a screen of its own). Each choice saves at once. Another AI, or one more login of an account other agents think with where it
- * may have one per agent ("Também usada por Theo"), goes through Connect an AI. Its owner and admins open it; only its
- * owner picks an account (`canUsePlans`).
+ * may have one per agent ("Também usada por Theo"), goes through Connect an AI. Whoever edits its AI opens it and picks an
+ * account or connects one (`mayConnectPlans`).
  */
 
 /** Opens an agent's AI. */
@@ -123,7 +124,6 @@ export function AgentAiScreen({ agentId }: { agentId: string }) {
   const agent = dir.agentById.get(agentId);
   const name = agent?.name ?? "";
   const g = agentGrammar(name);
-  const ownerFirst = agent?.ownerUserId ? dir.memberById.get(agent.ownerUserId)?.name.split(" ")[0] : undefined;
   // As on the web: its owner and who manages it (the server's `canManage`) load it, members don't.
   const allowed = (meId !== null && agent?.ownerUserId === meId) || managesAgent(agent);
   const brain = useAgentBrain(orgId, agentId, allowed);
@@ -135,8 +135,9 @@ export function AgentAiScreen({ agentId }: { agentId: string }) {
 
   const view = brain.data;
   const kind = accountKindOf(view?.brain);
+  const connects = view !== undefined && mayConnectPlans(view);
   // Its computer's row, where that computer's own sign-in shows once its CLI is signed in.
-  const row = useAiAccounts(orgId, view?.canUsePlans === true && kind !== null).data?.computers.find(
+  const row = useAiAccounts(orgId, connects && kind !== null).data?.computers.find(
     (c) => c.machineId === view?.computer?.machineId,
   );
   const thinks = brainLine(t, agent?.brain, t("brain.model"), { agents: dir.agents });
@@ -190,12 +191,10 @@ export function AgentAiScreen({ agentId }: { agentId: string }) {
         ? t("agentPage.work.brain.v2.fullWait", g)
         : lends
           ? t("agentPage.work.brain.accountOthers")
-          : view && !view.canUsePlans && ownerFirst
-            ? t("agentPage.work.brain.accountWho", { ...g, owner: ownerFirst })
-            : null;
+          : null;
   const ownRow = view !== undefined && kind !== null && ownSignInListed(view, row, kind);
   const choices = view ? accountChoices(accounts, [view.account]) : [];
-  const adds = view?.canUsePlans === true && view.canManageAccounts;
+  const adds = connects && view.canManageAccounts;
   // On someone else's computer only whoever connected it adds a sign-in: with nothing of the owner's there, why, in
   // place of the list.
   const lockedHere = view !== undefined && kind !== null && !ownRow && choices.length === 0 && !adds;
@@ -306,7 +305,7 @@ export function AgentAiScreen({ agentId }: { agentId: string }) {
                       onPress={() => choose(a)}
                     />
                   ))}
-                  {waits && view.canUsePlans && view.canManageAccounts ? (
+                  {waits && adds ? (
                     <GroupedRow
                       icon="plus"
                       label={t("aiAccounts.usage.offer.connect")}
@@ -342,7 +341,7 @@ export function AgentAiScreen({ agentId }: { agentId: string }) {
                 ) : null}
               </GroupedList>
             </View>
-            {view.canUsePlans ? (
+            {connects ? (
               <>
                 <GroupedHeader>{t("mobile.ai.another")}</GroupedHeader>
                 <GroupedList>

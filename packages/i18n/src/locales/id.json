@@ -3712,7 +3712,7 @@
       "answering": "{{name}} sedang menjawab…",
       "stillMissing": "{{name}} masih belum terhubung ke AI."
     },
-    "locked": "Siapa yang menghubungkan AI {{name}}: admin, dengan kunci API, atau {{owner}}, dengan paketnya sendiri.",
+    "locked": "Siapa yang menghubungkan AI {{name}}: {{owner}} atau admin.",
     "lockedAdmins": "Hanya admin yang bisa menghubungkan AI.",
     "cheapest": {
       "action": "Pakai OpenCode gratis",
@@ -8734,8 +8734,7 @@
       "allTitle": "Semua akun",
       "search": "Cari akun atau orang",
       "none": "Tidak ada akun dengan nama itu.",
-      "other": "Hubungkan AI lain",
-      "told": "{{name}} mendapat email tentang ini."
+      "other": "Hubungkan AI lain"
     },
     "team": {
       "title": "Hubungkan AI untuk tim",
@@ -11146,7 +11145,6 @@
         "none": "Tidak ada komputer yang memilikinya",
         "planModel": "Model",
         "account": "Akun",
-        "accountWho": "Hanya akun {{owner}}, penanggung jawab {{name}}: paket hanya berpikir untuk agen milik pemiliknya.",
         "accountSignedOut": "Keluar, masuk lagi",
         "accountUnknown": "Login belum dipastikan, segera dicek lagi",
         "thisComputer": "Akun {{computer}}",
@@ -12444,6 +12442,7 @@
     "noOwnerOption": "Tanpa pemilik",
     "noOwnerShort": "Admin menerima peringatan dan menyetujui",
     "noOwnerHelp": "Tanpa pemilik, admin menerima peringatan dan menyetujui tindakan sensitif.",
+    "ownerPlanLeaves": "AI ini hanya melayani agen milik orang yang menghubungkannya. Saat kamu menyimpan, akun lain yang terhubung di sini atau kunci API akan mengambil alih.",
     "ownerHelp": "Menerima peringatan anggaran dan menyetujui tindakan sensitif.",
     "ownerYours": "Yang membuat agen adalah pemiliknya. Admin bisa menyerahkannya ke orang lain nanti.",
     "accessAdmins": "Hanya admin yang memberi agen akses ke aplikasi dan kotak surat. Setelah agen dibuat, minta pada admin.",
@@ -27578,7 +27577,7 @@
       "brain_unavailable_paused": "Komputer tempat {{brain}} berjalan sedang dijeda. Aku akan menjawab setelah dilanjutkan.",
       "brain_unavailable_commands_off": "{{brain}} dimatikan di komputerku. Aku akan menjawab setelah orang yang mengurusnya menyalakannya.",
       "brain_unavailable_outdated": "Program di komputerku perlu diperbarui agar {{brain}} bisa menjawab. Aku akan menjawab begitu sudah diperbarui.",
-      "brain_unavailable_plan_owner": "{{brain}} akan berpikir dengan paket yang bukan milik pemilikku, jadi tidak kupakai. Hubungkan akun pemilikku di halamanku.",
+      "brain_unavailable_plan_owner": "{{brain}} memakai akun yang hanya melayani agen milik orang yang menghubungkannya. Pilih akun lain di halamanku.",
       "provider_unavailable": "Penyedia AI-ku sedang tidak merespons. Aku akan menjawab begitu ia kembali.",
       "provider_wait_rate_limit": "{{provider}} sedang membatasi permintaan dari kunci ini. Aku akan menjawab begitu diizinkan.",
       "provider_wait_down": "{{provider}} sedang mati atau kelebihan beban. Aku akan menjawab begitu ia kembali.",

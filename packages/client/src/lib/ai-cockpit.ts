@@ -19,7 +19,7 @@ export function accountAgents(account: AiAccounts["accounts"][number], agents: r
   return agents.filter(
     (agent) =>
       agent.canEdit &&
-      agent.canUsePlans &&
+      (agent.canUsePlans || (agent.canConnectPlans === true && account.serves !== "owner")) &&
       agent.account !== account.id &&
       !account.usedByIds?.includes(agent.agentId) &&
       (!allowed || allowed.includes(agent.agentId)) &&

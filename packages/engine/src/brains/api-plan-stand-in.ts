@@ -11,7 +11,7 @@ import {
   computerBrainUnavailable,
   handsOver,
   limitKey,
-  planIsOwners,
+  planThinksFor,
   providerFailureHeld,
   STAND_IN_MODELS,
 } from "./select";
@@ -95,7 +95,7 @@ export async function apiPlanStandIn(
       status: "active" as const,
       ...(row.provider ? { provider: row.provider } : {}),
     };
-    if (!(await planIsOwners(deps.db, agent, machineId, account))) continue;
+    if (!(await planThinksFor(deps.db, agent, machineId, account))) continue;
     const model = row.standInModel ?? STAND_IN_MODELS[kind] ?? AUTO_MODEL;
     if (policyViolation(row, { agentId: agent.id, model }, usedPercentOf(usage, now, kind, model)) !== null) continue;
     if (computerBrainUnavailable(kind, machineId, status, now, account, true, usage, model)) continue;

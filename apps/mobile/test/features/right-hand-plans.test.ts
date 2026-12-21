@@ -101,7 +101,7 @@ test("Lodi's settings: the workspace's plan has no lending switch, since a plan 
 
 test("Connect is everyone's for Lodi, and no AI asks whom its agent answers", () => {
   const sheet = source("ConnectAi.tsx");
-  expect(sheet).toContain("a.ownerUserId === meId || isRightHand(a)");
+  expect(sheet).toContain("connectsByDefault(a, meId)");
   const steps = source("ConnectAiSteps.tsx");
   expect(steps).not.toMatch(/PlanReplies|onlyOwner|aiAccounts\.share\.switch/);
   expect(steps).toContain('t("noAi.lockedOwner")');

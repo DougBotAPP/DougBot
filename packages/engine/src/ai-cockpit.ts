@@ -55,8 +55,8 @@ import {
   locksForRightHand,
   ownSignInProven,
   pickOwnSignInStandIn,
-  planIsOwners,
   planLimitOf,
+  planThinksFor,
   primaryQueueAccount,
   providerFailureHeld,
   STAND_IN_MODELS,
@@ -81,6 +81,7 @@ import type { MachineStatus } from "./machine-hub";
 import { machineOnline, machinePause, publishMachineAgentsChanged } from "./machines";
 import { lackedModelsOf, modelSpent } from "./model-quota";
 import { can, requirePermission } from "./organizations";
+import { accountServes, ownSignInServes } from "./plan-access";
 import { isRightHand, servingPlans, thinkingAgent } from "./right-hand";
 import { routineThinkerResolved } from "./routine-brain";
 
@@ -92,6 +93,8 @@ export interface AiCockpitAgent {
   rightHand: boolean;
   canEdit: boolean;
   canUsePlans: boolean;
+  /** The caller may give it an account of theirs that serves the workspace (`plan-access.ts`). */
+  canConnectPlans: boolean;
   ownSignIn: boolean;
   onlyOwner: boolean;
   brain: BrainKind;
@@ -216,7 +219,8 @@ export async function getAiCockpit(deps: { db: Database }, userId: string, orgId
       canEdit,
       // Any manager of the workspace's right hand can assign their own plans to it (`scope: "workspace"`).
       canUsePlans: rightHand ? canEdit : a.ownerUserId === userId,
-      ownSignIn: Boolean(machine?.pairedByUserId) && machine?.pairedByUserId === a.ownerUserId,
+      canConnectPlans: canEdit,
+      ownSignIn: machine !== null && ownSignInServes(machine, a.ownerUserId),
       onlyOwner: rightHand && !a.planForOthers,
       brain,
       model: brain === "model" ? null : a.brainModel,
@@ -753,7 +757,7 @@ export async function simulateAgentBrain(
         hardSkip = { status: "skipped_limited", reason: "plan_limit" };
       } else if (
         !isRightHand(effectiveAgent) &&
-        !(await planIsOwners(db, effectiveAgent, acc.machineId, { id: acc.id }))
+        !(await planThinksFor(db, effectiveAgent, acc.machineId, { id: acc.id }))
       ) {
         hardSkip = { status: "skipped_policy", reason: "plan_not_owner" };
       } else if (isRightHand(effectiveAgent) && acc.serves !== "everyone" && acc.createdBy !== person) {
@@ -808,7 +812,7 @@ export async function simulateAgentBrain(
       hardSkip = { status: "skipped_paused", reason: "machine_paused" };
     } else if (!free && mh.row.pairedByUserId === null) {
       hardSkip = { status: "skipped_offline", reason: "not_logged_in" };
-    } else if (!free && !(await planIsOwners(db, effectiveAgent, machineId, undefined))) {
+    } else if (!free && !(await planThinksFor(db, effectiveAgent, machineId, undefined))) {
       hardSkip = { status: "skipped_policy", reason: "plan_not_owner" };
     } else if (
       planLimitOf(machineId, kind, undefined, usage, nowMs, rawModel) ||
@@ -918,7 +922,7 @@ export async function simulateAgentBrain(
               r.machineId === targetMachineId &&
               r.kind === primaryKind &&
               r.status === "active" &&
-              (r.serves === "everyone" || (owner !== null && r.createdBy === owner)),
+              accountServes(r, owner),
           )
           .map((r) => ({ ...r, rank: r.useOrder }));
         const picked = pickOwnSignInStandIn(ownStandInRows, owner);

@@ -3698,7 +3698,7 @@
       "answering": "{{name}} 正在回复…",
       "stillMissing": "{{name}} 仍未连接 AI。"
     },
-    "locked": "谁可以为 {{name}} 连接 AI：管理员（使用 API 密钥），或 {{owner}}（使用自己的套餐）。",
+    "locked": "谁可以为 {{name}} 连接 AI：{{owner}} 或管理员。",
     "lockedAdmins": "只有管理员可以连接 AI。",
     "cheapest": {
       "action": "免费使用 OpenCode",
@@ -8713,8 +8713,7 @@
       "allTitle": "所有账号",
       "search": "搜索账号或成员",
       "none": "没有这个名称的账号。",
-      "other": "连接其他 AI",
-      "told": "{{name}} 会收到一封相关邮件。"
+      "other": "连接其他 AI"
     },
     "team": {
       "title": "为团队连接 AI",
@@ -11134,7 +11133,6 @@
         "none": "没有电脑可用",
         "planModel": "模型",
         "account": "账号",
-        "accountWho": "只有 {{name}} 的负责人 {{owner}} 的账号：套餐只为其所有者的智能体思考。",
         "accountSignedOut": "已退出登录，请重新登录",
         "accountUnknown": "登录未确认，稍后会再次检查",
         "thisComputer": "{{computer}} 的账号",
@@ -12438,6 +12436,7 @@
     "noOwnerOption": "无负责人",
     "noOwnerShort": "由管理员接收提醒并审批",
     "noOwnerHelp": "没有负责人时，由管理员接收提醒并审批敏感操作。",
+    "ownerPlanLeaves": "此 AI 只供连接者自己的智能体使用。保存后，将改用这里已连接的其他账号或 API 密钥。",
     "ownerHelp": "接收预算提醒并审批敏感操作。",
     "ownerYours": "创建智能体的人就是它的负责人。之后管理员可以把它转交给别人。",
     "accessAdmins": "只有管理员可以授予智能体访问应用和邮箱的权限。创建后请联系管理员。",
@@ -27636,7 +27635,7 @@
       "brain_unavailable_paused": "{{brain}} 运行的电脑已暂停。恢复后我会回复。",
       "brain_unavailable_commands_off": "我的电脑上 {{brain}} 已关闭。负责这台电脑的人打开后我会回复。",
       "brain_unavailable_outdated": "我电脑上的程序需要更新，{{brain}} 才能回答。更新后我会立即回复。",
-      "brain_unavailable_plan_owner": "{{brain}} 会使用不属于我主人的套餐来思考，所以我不使用它。请在我的页面上连接我主人的账号。",
+      "brain_unavailable_plan_owner": "{{brain}} 使用的账号只供连接者自己的智能体使用。请在我的页面上选择其他账号。",
       "provider_unavailable": "我的 AI 服务商暂时没有响应。恢复后我会尽快回复。",
       "provider_wait_rate_limit": "{{provider}} 正在限制这个密钥的请求。一旦放开我会尽快回复。",
       "provider_wait_down": "{{provider}} 目前已中断或过载。恢复后我会尽快回复。",

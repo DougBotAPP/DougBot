@@ -361,7 +361,7 @@ export const ptBRRest = {
       answering: "{{name}} está respondendo…",
       stillMissing: "Ainda falta conectar uma IA para\u00a0{{name}}.",
     },
-    locked: "Quem conecta a IA de {{name}}: um admin, com uma chave de API, ou {{owner}}, com o próprio plano.",
+    locked: "Quem conecta a IA de {{name}}: {{owner}} ou um admin.",
     lockedAdmins: "Só um admin pode conectar uma IA.",
     cheapest: {
       action: "Usar o OpenCode grátis",
@@ -4699,7 +4699,6 @@ export const ptBRRest = {
       search: "Buscar conta ou pessoa",
       none: "Nenhuma conta com esse nome.",
       other: "Conectar outra IA",
-      told: "{{name}} recebe um aviso por e-mail.",
     },
     /** Connect for the whole team (ADR 0160, addendum): the agents without an AI, picked, signed in and woken. */
     team: {
@@ -7323,10 +7322,6 @@ export const ptBRRest = {
         none: "Nenhum computador tem",
         planModel: "Modelo",
         account: "Conta",
-        /** To an admin: the accounts are the agent's owner's, since a plan thinks only for its owner's agents. */
-        accountWho: "Só contas de {{owner}}, responsável pelo {{name}}: um plano só pensa pelos agentes do seu dono.",
-        accountWho_female:
-          "Só contas de {{owner}}, responsável pela {{name}}: um plano só pensa pelos agentes do seu dono.",
         accountSignedOut: "Saiu da conta, entre de novo",
         accountUnknown: "Login não confirmado, confere de novo em breve",
         thisComputer: "Conta deste {{computer}}",
@@ -8757,6 +8752,9 @@ export const ptBRRest = {
     noOwnerOption: "Sem responsável",
     noOwnerShort: "Os admins recebem os avisos e aprovam",
     noOwnerHelp: "Sem responsável, os admins recebem os avisos e aprovam as ações sensíveis.",
+    /** Under Responsável, when the choice leaves its AI behind (an account kept to its person). */
+    ownerPlanLeaves:
+      "Esta IA só atende os agentes de quem a conectou. Ao salvar, assume outra conta conectada aqui ou a chave de API.",
     ownerHelp: "Recebe os avisos de orçamento e aprova as ações sensíveis.",
     ownerYours: "Quem cria o agente é o responsável. Um admin pode passar para outra pessoa depois.",
     accessAdmins: "Só admins dão acesso a apps e caixas de email. Depois de criar, peça a um admin.",
@@ -27028,7 +27026,7 @@ export const ptBRRest = {
       brain_unavailable_outdated:
         "O programa no meu computador precisa ser atualizado para o {{brain}} responder. Respondo assim que ele for atualizado.",
       brain_unavailable_plan_owner:
-        "O {{brain}} pensaria com um plano que não é do meu dono, então não uso. Conecte a conta do meu dono na minha página.",
+        "O {{brain}} está numa conta que só atende os agentes de quem a conectou. Escolha outra conta na minha página.",
       provider_unavailable: "Meu provedor de IA não está respondendo agora. Respondo assim que ele voltar.",
       provider_wait_rate_limit: "{{provider}} está limitando os pedidos desta chave agora. Respondo assim que liberar.",
       provider_wait_down:

@@ -32,6 +32,7 @@ import type { ModelGateway } from "./gateway";
 import { listMachineAccounts } from "./machine-accounts";
 import { getMachine, type MachineRow, machineOnline } from "./machines";
 import { type Membership, requirePermission } from "./organizations";
+import { accountServes, ownSignInServes } from "./plan-access";
 import { isRightHand } from "./right-hand";
 
 /**
@@ -361,12 +362,13 @@ export async function restrictedBaseView(
     accountsSupported: Boolean(machine),
     onlyOwner: true,
     canUsePlans: false,
+    canConnectPlans: false,
     canUseOthersPlans: false,
     ownSignIn:
       agentBrain !== "model" &&
       agent.brainAccountId === null &&
-      Boolean(machine?.pairedByUserId) &&
-      machine?.pairedByUserId === agent.ownerUserId,
+      machine != null &&
+      ownSignInServes(machine, agent.ownerUserId),
     ownUsage: machine?.executors?.ownUsage ?? {},
     autonomy: "always",
     keys,
@@ -575,7 +577,8 @@ export async function resolveRoutineBrainInput(
       (a) =>
         a.id === account &&
         a.kind === kind &&
-        ((a.ownerId !== null && a.serves === "everyone") || a.ownerId === userId || a.id === agent.brainAccountId),
+        (accountServes({ createdBy: a.ownerId, serves: a.serves }, isRightHand(agent) ? userId : agent.ownerUserId) ||
+          a.id === agent.brainAccountId),
     );
     if (!listed) {
       throw new ValidationError("Choose one of the workspace's accounts of that kind", "account.invalid");

@@ -340,7 +340,7 @@ export async function taskSignIn(
   // The model picked for the mission; a runner that takes none runs its CLI's own.
   const named = mission?.brainModel ? { model: mission.brainModel } : {};
   // Loaded here: the brains' selection builds on the missions, which build on this module.
-  const { brainAccountFor, planIsOwners, storedPlanUsage } = await import("./brains/select");
+  const { brainAccountFor, planThinksFor, storedPlanUsage } = await import("./brains/select");
   const { kind, cli, plan } = TASK_CLIS[input.executor];
   const own = await brainAccountFor(db, agent, kind, machine.id);
   const account = own && machine.protocol >= TASK_ACCOUNTS_PROTOCOL ? own : undefined;
@@ -364,10 +364,10 @@ export async function taskSignIn(
   // The owner-only plan rule binds where turns already apply it: an account, or an agent that thinks with this CLI.
   // Other agents' tasks keep the computer's own sign-in, as before this rule reached tasks.
   const thinksWithIt = account || agent.brain === kind;
-  if (thinksWithIt && !(await planIsOwners(db, agent, machine.id, account))) {
+  if (thinksWithIt && !(await planThinksFor(db, agent, machine.id, account))) {
     throw refuse(
-      `${cli} on ${machine.name} would think with a plan that isn't your owner's (a plan thinks only for its owner's agents).`,
-      `your owner can connect a ${plan} account of their own on your page`,
+      `${cli} on ${machine.name} is on a ${plan} plan that only serves the agents of whoever connected it.`,
+      `whoever edits you can pick another ${plan} account on your page`,
     );
   }
   if (account?.status === "signed_out") {

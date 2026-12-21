@@ -4045,7 +4045,7 @@
       "answering": "{{name}} sta rispondendo…",
       "stillMissing": "{{name}} non ha ancora un'IA collegata."
     },
-    "locked": "Chi collega l'IA di {{name}}: un admin, con una chiave API, oppure {{owner}}, con il proprio piano.",
+    "locked": "Chi collega l'IA di {{name}}: {{owner}} o un admin.",
     "lockedAdmins": "Solo un admin può collegare un'IA.",
     "cheapest": {
       "action": "Usa OpenCode gratis",
@@ -9416,8 +9416,7 @@
       "allTitle": "Tutti gli account",
       "search": "Cerca un account o una persona",
       "none": "Nessun account con questo nome.",
-      "other": "Collega un'altra IA",
-      "told": "{{name}} riceve un'e-mail al riguardo."
+      "other": "Collega un'altra IA"
     },
     "team": {
       "title": "Collega un'IA per il team",
@@ -11932,7 +11931,6 @@
         "none": "Nessun computer lo ha",
         "planModel": "Modello",
         "account": "Account",
-        "accountWho": "Solo account di {{owner}}, responsabile di {{name}}: un piano pensa solo per gli agenti del suo proprietario.",
         "accountSignedOut": "Disconnesso, accedi di nuovo",
         "accountUnknown": "Accesso non confermato, ricontrollato a breve",
         "thisComputer": "Account di {{computer}}",
@@ -13329,6 +13327,7 @@
     "noOwnerOption": "Nessun proprietario",
     "noOwnerShort": "Gli admin ricevono gli avvisi e approvano",
     "noOwnerHelp": "Senza proprietario, gli admin ricevono gli avvisi e approvano le azioni sensibili.",
+    "ownerPlanLeaves": "Questa IA serve solo gli agenti di chi l'ha collegata. Quando salvi, subentra un altro account collegato qui o la chiave API.",
     "ownerHelp": "Riceve gli avvisi sul budget e approva le azioni sensibili.",
     "ownerYours": "Chi crea l'agente ne è il proprietario. Un admin può passarlo a qualcun altro più tardi.",
     "accessAdmins": "Solo gli admin danno agli agenti accesso ad app e caselle email. Una volta creato, chiedi a un admin.",
@@ -29066,7 +29065,7 @@
       "brain_unavailable_paused": "Il computer su cui gira {{brain}} è in pausa. Risponderò quando riprende.",
       "brain_unavailable_commands_off": "{{brain}} è disattivato sul mio computer. Risponderò quando chi se ne occupa lo attiverà.",
       "brain_unavailable_outdated": "Il programma sul mio computer va aggiornato perché {{brain}} possa rispondere. Risponderò appena sarà aggiornato.",
-      "brain_unavailable_plan_owner": "{{brain}} penserebbe con un piano che non è del mio proprietario, quindi non lo uso. Collega l'account del mio proprietario nella mia pagina.",
+      "brain_unavailable_plan_owner": "{{brain}} è su un account che serve solo gli agenti di chi lo ha collegato. Scegli un altro account nella mia pagina.",
       "provider_unavailable": "Il mio provider di IA non risponde in questo momento. Risponderò appena tornerà disponibile.",
       "provider_wait_rate_limit": "{{provider}} sta limitando le richieste di questa chiave. Risponderò appena lo consentirà.",
       "provider_wait_down": "{{provider}} è fuori servizio o sovraccarico in questo momento. Risponderò appena tornerà disponibile.",

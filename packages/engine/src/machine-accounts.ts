@@ -99,6 +99,7 @@ import {
 } from "./machines";
 import { recordAccountFailure } from "./operator-events";
 import { can, requirePermission } from "./organizations";
+import { ownSignInServesSql } from "./plan-access";
 import { runnerUpdateWay } from "./runner-update";
 import { scrubSignIns } from "./tool-detail";
 import { agentsMovedOnto, usageWaitKey, wakeAgentsBrainWaits, wakeOnRoom, wakePlanWaits } from "./usage-pause";
@@ -374,8 +375,7 @@ async function accountViewOf(db: Database, orgId: string, row: MachineAccountRow
 
 /**
  * Agents that used these accounts lose them: back to the computer's own
- * sign-in when that is their owner's, else to the API (a plan thinks only for
- * its owner's agents, ADR 0059 §3). Their cache goes with `forgetAgents`.
+ * sign-in when that serves them (`plan-access.ts`), else to the API. Their cache goes with `forgetAgents`.
  */
 export async function releaseAgents(
   db: Executor,
@@ -393,15 +393,13 @@ export async function releaseAgents(
       .delete(rightHandBrains)
       .where(and(eq(rightHandBrains.orgId, orgId), inArray(rightHandBrains.brainAccountId, accountIds)));
   }
-  const ownSignIn = sql`exists (select 1 from ${machines} m where m.id = "agents"."machine_id"
-    and m.paired_by_user_id = "agents"."owner_user_id")`;
   const lent = sql`"agents"."brain_account_lent_by" is not null`;
   const rows = await db
     .update(agents)
     .set({
       brainAccountId: null,
       brainAccountLentBy: null,
-      brain: sql`case when ${ownSignIn} then "agents"."brain" else 'model' end`,
+      brain: sql`case when ${ownSignInServesSql()} then "agents"."brain" else 'model' end`,
       // Someone else's plan leaves with its switch.
       // `brain_extra_usage` is unused here; the previous release still reads it during a deploy or after a rollback.
       brainExtraUsage: sql`case when ${lent} then false else "agents"."brain_extra_usage" end`,

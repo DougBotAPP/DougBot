@@ -29,6 +29,7 @@ import {
 } from "../guardrails";
 import type { MachineStatus } from "../machine-hub";
 import { modelSpent } from "../model-quota";
+import { accountServes } from "../plan-access";
 import type { BrainUnavailability } from "./select";
 import { BRAIN_KINDS, type BrainAccount, type BrainKind, type ComputerBrainKind, isComputerBrain } from "./types";
 
@@ -141,7 +142,7 @@ export interface CustomFallbackHealth {
     accountId?: string,
   ): Promise<PlanUsage | null>;
   locksForRightHand(machineId: string, kind: BrainKind, now?: number): boolean;
-  planIsOwners(
+  planThinksFor(
     db: Executor,
     agent: Pick<Agent, "orgId" | "ownerUserId"> & Partial<Pick<Agent, "brainAccountId" | "brainAccountLentBy">>,
     machineId: string,
@@ -507,9 +508,8 @@ export async function resolvePlanSlotTarget(
       if (acc.serves !== "everyone" && (!options.actingUserId || acc.createdBy !== options.actingUserId)) {
         return null;
       }
-    } else if (agent.ownerUserId && acc.createdBy && acc.createdBy !== agent.ownerUserId) {
-      const lent = await deps.health.planIsOwners(deps.db, agent, slot.machineId, { id: acc.id });
-      if (!lent && acc.serves !== "everyone") return null;
+    } else if (!accountServes(acc, agent.ownerUserId)) {
+      return null;
     }
     account = {
       id: acc.id,
@@ -518,7 +518,7 @@ export async function resolvePlanSlotTarget(
       ...(acc.provider ? { provider: acc.provider } : {}),
     };
   } else {
-    const owns = await deps.health.planIsOwners(deps.db, agent, slot.machineId, undefined);
+    const owns = await deps.health.planThinksFor(deps.db, agent, slot.machineId, undefined);
     if (!owns && !rightHand) return null;
   }
 

@@ -1146,7 +1146,7 @@ describe("tasks sign in with their agent's own account (ADR 0041 §5.1, protocol
     // Once she thinks with Codex, its sign-in there is the owner's plan, which never thinks for her.
     await f.db.update(schema.agents).set({ brain: "codex" }).where(eq(schema.agents.id, bia.id));
     expect(await refused("codex")).toStartWith(
-      "Codex on MacBook would think with a plan that isn't your owner's (a plan thinks only for its owner's agents).",
+      "Codex on MacBook is on a ChatGPT plan that only serves the agents of whoever connected it.",
     );
     expect(runner.started).toHaveLength(1);
   });

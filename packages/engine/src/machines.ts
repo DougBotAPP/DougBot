@@ -43,6 +43,7 @@ import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
 import { can, requireActiveMembership, requirePermission } from "./organizations";
 import { maySql } from "./permissions";
+import { accountServes } from "./plan-access";
 import { isRightHand, RIGHT_HAND, rightHandPermanent } from "./right-hand";
 import { liveSeats, removedSeatIds, removeSeat, SHARED_SEAT, seatName } from "./right-hand-seats";
 
@@ -894,7 +895,7 @@ export async function machineAgents(db: Database, orgId: string, machineId: stri
       const chain = readAgentBrainChain(a.brainChain);
       const pinned = a.brainAccountPinned || chain?.mode === "pinned";
       const allow = (s: { ownerId: string | null; serves: string }) =>
-        (a.ownerUserId !== null && s.ownerId === a.ownerUserId) || s.serves === "everyone";
+        accountServes({ createdBy: s.ownerId, serves: s.serves }, a.ownerUserId);
       const ids = new Set<string>();
       for (const accId of [
         (a.routineBrain as { account?: unknown } | null)?.account,

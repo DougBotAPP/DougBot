@@ -3889,7 +3889,7 @@
       "answering": "{{name}} antwortet…",
       "stillMissing": "{{name}} hat immer noch keine KI verbunden."
     },
-    "locked": "Wer die KI von {{name}} verbindet: ein Admin, mit einem API-Schlüssel, oder {{owner}}, mit dem eigenen Abo.",
+    "locked": "Wer die KI von {{name}} verbindet: {{owner}} oder ein Admin.",
     "lockedAdmins": "Nur ein Admin kann eine KI verbinden.",
     "cheapest": {
       "action": "OpenCode kostenlos nutzen",
@@ -9039,8 +9039,7 @@
       "allTitle": "Alle Konten",
       "search": "Konto oder Person suchen",
       "none": "Kein Konto mit diesem Namen.",
-      "other": "Eine andere KI verbinden",
-      "told": "{{name}} bekommt dazu eine E-Mail."
+      "other": "Eine andere KI verbinden"
     },
     "team": {
       "title": "Eine KI für das Team verbinden",
@@ -11505,7 +11504,6 @@
         "none": "Kein Computer hat es",
         "planModel": "Modell",
         "account": "Konto",
-        "accountWho": "Nur Konten von {{owner}}, verantwortlich für {{name}}: Ein Plan denkt nur für die Agenten seines Inhabers.",
         "accountSignedOut": "Abgemeldet, melde dich erneut an",
         "accountUnknown": "Anmeldung nicht bestätigt, wird bald erneut geprüft",
         "thisComputer": "Konto von {{computer}}",
@@ -12844,6 +12842,7 @@
     "noOwnerOption": "Kein Inhaber",
     "noOwnerShort": "Admins bekommen die Warnungen und geben frei",
     "noOwnerHelp": "Ohne Inhaber bekommen Admins die Warnungen und geben heikle Aktionen frei.",
+    "ownerPlanLeaves": "Diese KI ist nur für die Agenten der Person da, die sie verbunden hat. Beim Speichern übernimmt ein anderes hier verbundenes Konto oder der API-Schlüssel.",
     "ownerHelp": "Bekommt die Budget-Warnungen und gibt heikle Aktionen frei.",
     "ownerYours": "Wer den Agenten erstellt, ist sein Inhaber. Ein Admin kann ihn später jemand anderem übergeben.",
     "accessAdmins": "Nur Admins geben Agenten Zugriff auf Apps und Postfächer. Sobald er erstellt ist, frag einen Admin.",
@@ -28245,7 +28244,7 @@
       "brain_unavailable_paused": "Der Computer, auf dem {{brain}} läuft, ist pausiert. Ich antworte, sobald er fortgesetzt wird.",
       "brain_unavailable_commands_off": "{{brain}} ist auf meinem Computer ausgeschaltet. Ich antworte, sobald die Person, die ihn betreut, es einschaltet.",
       "brain_unavailable_outdated": "Das Programm auf meinem Computer braucht ein Update, bevor {{brain}} antworten kann. Ich antworte, sobald es aktualisiert ist.",
-      "brain_unavailable_plan_owner": "{{brain}} würde mit einem Abo denken, das nicht meinem Besitzer gehört, deshalb nutze ich es nicht. Verbinde das Konto meines Besitzers auf meiner Seite.",
+      "brain_unavailable_plan_owner": "{{brain}} läuft über ein Konto, das nur für die Agenten der Person da ist, die es verbunden hat. Wähle ein anderes Konto auf meiner Seite.",
       "provider_unavailable": "Mein KI-Anbieter antwortet gerade nicht. Ich antworte, sobald er wieder da ist.",
       "provider_wait_rate_limit": "{{provider}} begrenzt gerade die Anfragen dieses Schlüssels. Ich antworte, sobald es wieder geht.",
       "provider_wait_down": "{{provider}} ist gerade ausgefallen oder überlastet. Ich antworte, sobald es wieder da ist.",

@@ -346,7 +346,7 @@ export const enRest = {
       answering: "{{name}} is answering…",
       stillMissing: "{{name}} still has no AI\u00a0connected.",
     },
-    locked: "Who connects {{name}}'s AI: an admin, with an API key, or {{owner}}, with their own plan.",
+    locked: "Who connects {{name}}'s AI: {{owner}} or an admin.",
     lockedAdmins: "Only an admin can connect an AI.",
     /**
      * The Doug's no-AI card, first (ADR doug-0003, addendum 2026-11-20): the cheapest way out, OpenCode's free models,
@@ -4787,7 +4787,6 @@ export const enRest = {
       search: "Search an account or a person",
       none: "No account by that name.",
       other: "Connect another AI",
-      told: "{{name}} gets an email about it.",
     },
     /** Connect for the whole team (ADR 0160, addendum): the agents without an AI, picked, signed in and woken. */
     team: {
@@ -7438,9 +7437,6 @@ export const enRest = {
         none: "No computer has it",
         planModel: "Model",
         account: "Account",
-        /** To an admin: the accounts are the agent's owner's, since a plan thinks only for its owner's agents. */
-        accountWho:
-          "Only accounts of {{owner}}, who is responsible for {{name}}: a plan thinks only for its owner's agents.",
         accountSignedOut: "Signed out, sign in again",
         /** The computer's last look at the sign-in said nothing for sure, and the last it knew was signed out. */
         accountUnknown: "Sign-in not confirmed, checked again soon",
@@ -8806,6 +8802,9 @@ export const enRest = {
     noOwnerOption: "No owner",
     noOwnerShort: "Admins get the alerts and approve",
     noOwnerHelp: "Without an owner, admins get the alerts and approve sensitive actions.",
+    /** Under Responsável, when the choice leaves its AI behind (an account kept to its person). */
+    ownerPlanLeaves:
+      "This AI only serves the agents of whoever connected it. When you save, another account connected here or the API key takes over.",
     ownerHelp: "Gets the budget alerts and approves sensitive actions.",
     ownerYours: "Whoever creates the agent is its owner. An admin can hand it to someone else later.",
     accessAdmins: "Only admins give agents access to apps and mailboxes. Once it's created, ask an admin.",
@@ -27287,7 +27286,7 @@ export const enRest = {
       brain_unavailable_outdated:
         "The program on my computer needs an update before {{brain}} can answer. I'll answer once it's updated.",
       brain_unavailable_plan_owner:
-        "{{brain}} would think with a plan that isn't my owner's, so I won't use it. Connect my owner's account on my page.",
+        "{{brain}} is on an account that only serves the agents of whoever connected it. Pick another account on my page.",
       provider_unavailable: "My AI provider isn't answering right now. I'll answer as soon as it's back.",
       provider_wait_rate_limit:
         "{{provider}} is limiting requests on this key right now. I'll answer as soon as it lets me.",
