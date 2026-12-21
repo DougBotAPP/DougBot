@@ -846,6 +846,13 @@ export async function simulateAgentBrain(
     candidates.push(cand);
   };
 
+  const addAccount = async (id: string, model?: string | null, effort?: string | null) => {
+    const accountRow = accountById.get(id);
+    const key = `acc:${id}`;
+    if (accountRow && !seenKeys.has(key))
+      pushCandidate(key, await evaluateAccountCandidate({ accountRow, model, effort, isStandIn: true }));
+  };
+
   // Build ordered candidate list.
   if (primaryKind === "model") {
     pushCandidate(
@@ -856,39 +863,6 @@ export async function simulateAgentBrain(
         effort: brainEffortFor(effectiveAgent, "model") ?? null,
       }),
     );
-
-    if (fallbackMode === "custom") {
-      const slots = await loadAgentFallbacks(db, input.orgId, effectiveAgent.id);
-      for (const slot of slots) {
-        if (slot.kind === "api") {
-          const resolved = await resolveApiSlotTarget(db, input.orgId, slot).catch(() => null);
-          const model = resolved?.model ?? slot.model ?? "auto";
-          const credId = resolved?.credentialId ?? slot.credentialId ?? null;
-          pushCandidate(
-            `api:${credId ?? "default"}:${model}`,
-            await evaluateApiCandidate({ model, credentialId: credId, effort: slot.effort ?? null }),
-          );
-        } else if (slot.machineAccountId) {
-          const acc = accountById.get(slot.machineAccountId);
-          if (acc) {
-            pushCandidate(
-              `acc:${acc.id}`,
-              await evaluateAccountCandidate({
-                accountRow: acc,
-                model: slot.model,
-                effort: slot.effort,
-                isStandIn: true,
-              }),
-            );
-          }
-        } else if (slot.machineId) {
-          pushCandidate(
-            `own:${slot.machineId}:${slot.kind}`,
-            await evaluateOwnSignInCandidate(slot.kind, slot.machineId),
-          );
-        }
-      }
-    }
   } else {
     const targetMachineId = effectiveAgent.machineId ?? null;
     let primaryAccountRow: typeof schema.machineAccounts.$inferSelect | undefined;
@@ -947,53 +921,10 @@ export async function simulateAgentBrain(
     }
 
     // Add ordered reserve / fallback slots.
-    if (fallbackMode === "custom") {
-      const slots = await loadAgentFallbacks(db, input.orgId, effectiveAgent.id);
-      for (const slot of slots) {
-        if (slot.kind === "api") {
-          const resolved = await resolveApiSlotTarget(db, input.orgId, slot).catch(() => null);
-          const model = resolved?.model ?? slot.model ?? "auto";
-          const credId = resolved?.credentialId ?? slot.credentialId ?? null;
-          pushCandidate(
-            `api:${credId ?? "default"}:${model}`,
-            await evaluateApiCandidate({ model, credentialId: credId, effort: slot.effort ?? null }),
-          );
-        } else if (slot.machineAccountId) {
-          const acc = accountById.get(slot.machineAccountId);
-          if (acc) {
-            pushCandidate(
-              `acc:${acc.id}`,
-              await evaluateAccountCandidate({
-                accountRow: acc,
-                model: slot.model,
-                effort: slot.effort,
-                isStandIn: true,
-              }),
-            );
-          }
-        } else if (slot.machineId) {
-          pushCandidate(
-            `own:${slot.machineId}:${slot.kind}`,
-            await evaluateOwnSignInCandidate(slot.kind, slot.machineId),
-          );
-        }
-      }
-    } else if (!pinned) {
+    if (fallbackMode !== "custom" && !pinned) {
       const ownerId = primaryAccountRow?.createdBy ?? effectiveAgent.ownerUserId ?? null;
       if (chain?.mode === "custom" && chain.steps?.length) {
-        for (const step of chain.steps) {
-          const acc = accountById.get(step.accountId);
-          if (!acc) continue;
-          pushCandidate(
-            `acc:${acc.id}`,
-            await evaluateAccountCandidate({
-              accountRow: acc,
-              model: step.model ?? null,
-              effort: step.effort ?? null,
-              isStandIn: true,
-            }),
-          );
-        }
+        for (const step of chain.steps) await addAccount(step.accountId, step.model, step.effort);
       } else if (targetMachineId && ownerId) {
         const mh = await machineHealth(targetMachineId);
         const queueRows = allAccountRows.filter(
@@ -1004,15 +935,7 @@ export async function simulateAgentBrain(
             r.useOrder !== null &&
             (!mh.systemMode || r.shared),
         );
-        for (const acc of queueRows) {
-          pushCandidate(
-            `acc:${acc.id}`,
-            await evaluateAccountCandidate({
-              accountRow: acc,
-              isStandIn: true,
-            }),
-          );
-        }
+        for (const acc of queueRows) await addAccount(acc.id);
       }
 
       // For the right hand, also include other serving plans across computers.
@@ -1021,17 +944,7 @@ export async function simulateAgentBrain(
           exclude: primaryAccountRow?.id ?? effectiveAgent.brainAccountId,
           queueOnly: true,
         }).catch(() => []);
-        for (const p of plans) {
-          const acc = accountById.get(p.id);
-          if (!acc) continue;
-          pushCandidate(
-            `acc:${acc.id}`,
-            await evaluateAccountCandidate({
-              accountRow: acc,
-              isStandIn: true,
-            }),
-          );
-        }
+        for (const plan of plans) await addAccount(plan.id);
       }
 
       // End-of-chain API fallback (`brainChain.end === "api"`).
@@ -1076,6 +989,28 @@ export async function simulateAgentBrain(
             }),
           );
         }
+      }
+    }
+  }
+
+  if (fallbackMode === "custom") {
+    const slots = await loadAgentFallbacks(db, input.orgId, effectiveAgent.id);
+    for (const slot of slots) {
+      if (slot.kind === "api") {
+        const resolved = await resolveApiSlotTarget(db, input.orgId, slot).catch(() => null);
+        const model = resolved?.model ?? slot.model ?? "auto";
+        const credId = resolved?.credentialId ?? slot.credentialId ?? null;
+        pushCandidate(
+          `api:${credId ?? "default"}:${model}`,
+          await evaluateApiCandidate({ model, credentialId: credId, effort: slot.effort ?? null }),
+        );
+      } else if (slot.machineAccountId) {
+        await addAccount(slot.machineAccountId, slot.model, slot.effort);
+      } else if (slot.machineId) {
+        pushCandidate(
+          `own:${slot.machineId}:${slot.kind}`,
+          await evaluateOwnSignInCandidate(slot.kind, slot.machineId),
+        );
       }
     }
   }

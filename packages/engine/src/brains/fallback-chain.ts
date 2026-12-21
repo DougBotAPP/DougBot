@@ -559,31 +559,35 @@ export async function resolvePlanSlotTarget(
   };
 }
 
+type CustomSlotDeps = {
+  db: Executor;
+  gateway?: Pick<ModelGateway, "hasModelCredential">;
+  machines?: { status(machineId: string): Promise<MachineStatus | null> };
+  health: CustomFallbackHealth;
+};
+
+type CustomSlotAgent = Pick<
+  Agent,
+  | "id"
+  | "orgId"
+  | "ownerUserId"
+  | "builtin"
+  | "brain"
+  | "model"
+  | "credentialId"
+  | "machineId"
+  | "brainAccountId"
+  | "brainModel"
+> &
+  Partial<Pick<Agent, "brainAccountLentBy">>;
+
 /**
  * Walks an agent's configured `agent_ai_fallbacks` list in strict priority (`position`) order and
  * returns the first ready API or computer-plan slot, skipping already-tried slots and primary duplicates.
  */
 export async function pickCustomSlot(
-  deps: {
-    db: Executor;
-    gateway?: Pick<ModelGateway, "hasModelCredential">;
-    machines?: { status(machineId: string): Promise<MachineStatus | null> };
-    health: CustomFallbackHealth;
-  },
-  agent: Pick<
-    Agent,
-    | "id"
-    | "orgId"
-    | "ownerUserId"
-    | "builtin"
-    | "brain"
-    | "model"
-    | "credentialId"
-    | "machineId"
-    | "brainAccountId"
-    | "brainModel"
-  > &
-    Partial<Pick<Agent, "brainAccountLentBy">>,
+  deps: CustomSlotDeps,
+  agent: CustomSlotAgent,
   slots: readonly AgentFallbackSlot[],
   options: {
     tried?: ReadonlySet<string>;
@@ -648,26 +652,8 @@ export async function pickCustomSlot(
 
 /** True when an agent in `custom` mode has at least one ready fallback slot in `agent_ai_fallbacks`. */
 export async function hasReadyCustomFallback(
-  deps: {
-    db: Executor;
-    gateway?: Pick<ModelGateway, "hasModelCredential">;
-    machines?: { status(machineId: string): Promise<MachineStatus | null> };
-    health: CustomFallbackHealth;
-  },
-  agent: Pick<
-    Agent,
-    | "id"
-    | "orgId"
-    | "ownerUserId"
-    | "builtin"
-    | "brain"
-    | "model"
-    | "credentialId"
-    | "machineId"
-    | "brainAccountId"
-    | "brainModel"
-  > &
-    Partial<Pick<Agent, "brainAccountLentBy">>,
+  deps: CustomSlotDeps,
+  agent: CustomSlotAgent,
   options: { now?: number; actingUserId?: string | null } = {},
 ): Promise<boolean> {
   const slots = await loadAgentFallbacks(deps.db, agent.orgId, agent.id);
