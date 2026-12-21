@@ -4,7 +4,7 @@ import type { ModelMessage } from "@dougbot/providers";
 import { advance, callLine, decideTurnEnd, missingPageQuote, type TurnEnd, triedLines } from "../src/continuation";
 import { cutText } from "../src/format";
 import { pagePreview, pageQuoteGap } from "../src/page-evidence";
-import { longPageText, pageHeadings, pagePart } from "../src/page-parts";
+import { longPageText, pageHeadings, pageMeasurement, pagePart } from "../src/page-parts";
 import { untrustedBlock } from "../src/untrusted";
 
 const url = new URL("../../../SELF_HOSTING.md", import.meta.url);
@@ -1019,5 +1019,66 @@ test("a setting on its own line keeps its indented default, with no text from an
       expect(read(rows)).toContain(`${rows.length}:     Default: 30 seconds`);
       expect(read([...rows.slice(0, 5), "Next", "    Default: 30 seconds"])).not.toContain("Default: 30 seconds");
     }
+  }
+});
+
+test("only direct questions with one requested unit can focus a long plain read on that measurement", () => {
+  const page = "https://github.com/DougBotAPP/dougbot/blob/main/SELF_HOSTING.md";
+  const opening = lines
+    .filter((s) => !/\d/.test(s) && s.length > 35 && s.length < 150)
+    .slice(0, 100)
+    .join("\n");
+  expect(opening.length).toBeGreaterThan(5000);
+  let checked = 0;
+  for (const [en, pt] of [
+    ["seconds", "segundos"],
+    ["minutes", "minutos"],
+    ["hours", "horas"],
+    ["days", "dias"],
+    ["characters", "caracteres"],
+  ] as const) {
+    const choices = lines.filter((s) => s.length <= 200 && new RegExp(`\\d ${en}\\b`).test(s));
+    for (const line of choices.slice(0, 12)) {
+      for (const [q, source] of [
+        [`Quote the limit in ${en}.`, line.replaceAll(en, pt)],
+        [`Cite o limite em ${pt}.`, line],
+      ] as const) {
+        const match = pageMeasurement(`Read ${page}#start. ${q}`);
+        const measure = match?.(page);
+        expect(measure).toBeDefined();
+        expect(match?.(`${page}?other`)).toBeUndefined();
+        const text = [opening, source].join("\n");
+        const base = { url: page, text, headings: [], budget: 4096 };
+        const shown = longPageText({ ...base, measure });
+        expect(shown.length).toBeLessThanOrEqual(base.budget);
+        expect(shown).toContain(`\n101: ${source}`);
+        expect(pagePreview(shown)).toContain(source.trim().replace(/\s+/g, " "));
+        expect(pagePreview(shown)).not.toContain("selected excerpts");
+        for (const change of [
+          { extra: "\n\nMedia found on page:" },
+          { headings: pageHeadings(guide) },
+          { text: opening },
+          { text: source },
+          { text: [opening, ...Array<string>(21).fill(source)].join("\n") },
+          { text: `${opening}\n${source.repeat(50)}` },
+          { budget: 100 },
+        ]) {
+          const opts = { ...base, ...change };
+          expect(longPageText({ ...opts, measure })).toBe(longPageText(opts));
+        }
+        checked++;
+      }
+    }
+  }
+  expect(checked).toBeGreaterThan(30);
+  for (const q of [
+    "Give the total in seconds",
+    "Cite the limits in seconds and in days",
+    "Quote the rule",
+    "Cite the limits in bytes/s",
+    "Quote the limits in seconds and minutes",
+    "Quote the speed in meters per second",
+  ]) {
+    expect(pageMeasurement(`Read ${page}?word=minutes. ${q}`)).toBeUndefined();
   }
 });

@@ -453,6 +453,7 @@ import { openRequestNudge, openRequestsOf, WITHDRAW_REQUEST_TOOL } from "./open-
 import { enqueue, PermanentJobError } from "./outbox";
 import { type OutsideMemo, personWords, runReadOutside } from "./outside";
 import { pageQuoteGap } from "./page-evidence";
+import { pageMeasurement } from "./page-parts";
 import { hiddenInPageRef } from "./page-ref";
 import { assertPersonUnderLimit } from "./person-usage";
 import { createProfiler, type StageTiming } from "./profile";
@@ -3017,6 +3018,7 @@ async function executeRunInner(
                 });
           if (answering) choice.groups = [...choice.groups, ANSWER_TOOLS];
           toolChoice = choice;
+          if (source === "web_lookup") ctx.pageMeasurement = pageMeasurement(question);
           ctx.loadedGroups = choice.groups;
           tools = toolsForTurn();
           if (choice.groups.includes(toolGroupKey({ scope: BROWSER_SCOPE }))) {

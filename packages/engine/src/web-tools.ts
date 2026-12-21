@@ -534,12 +534,12 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       if (!read) return answer;
       const { read: _kept, ...data } = answer.data ?? {};
       readPages.set(ctx.orgId, [asked, read.url], read);
-      return { ...answer, content: pageAnswer(read, pick).text, data };
+      return { ...answer, content: pageAnswer(read, pick, ctx.pageMeasurement?.(asked)).text, data };
     },
   };
 
   /** A page as `web_fetch` answers it: whole when it fits, else its start and its map, or the part asked for. */
-  function pageAnswer(read: KeptPage, pick: PagePick): { text: string; found: boolean } {
+  function pageAnswer(read: KeptPage, pick: PagePick, measure?: RegExp): { text: string; found: boolean } {
     if (picksPart(pick)) {
       return pagePart({ url: read.url, text: read.body, headings: read.headings, pick, budget: MAX_PAGE_CHARS }, read);
     }
@@ -549,6 +549,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       headings: read.headings,
       budget: MAX_PAGE_CHARS,
       extra: read.media,
+      measure,
     });
     return { text, found: true };
   }

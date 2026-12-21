@@ -1,4 +1,4 @@
-import { htmlToText } from "@dougbot/adapters";
+import { htmlToText, normalizeUrl, urlsIn } from "@dougbot/adapters";
 import { cutMarked, cutText } from "./format";
 
 /**
@@ -137,22 +137,64 @@ export function mapLines(headings: PageHeading[], max = MAP_CHARS): string[] {
   return shown;
 }
 
-/**
- * A page past `budget` characters: its start and its map, within `budget`. A page that fits is given whole, as
- * before.
- */
+// Only fixed terms can become a local search. No part of the question goes to a site.
+const UNITS = [
+  "bytes",
+  "bits",
+  "octets|octetos",
+  "characters|caracteres",
+  "pixels",
+  "milliseconds|milissegundos",
+  "seconds|segundos",
+  "minutes|minutos",
+  "hours|horas",
+  "days|dias",
+  "weeks|semanas",
+  "months|meses",
+  "years|anos",
+  "meters|metros",
+  "kilometers|quilômetros",
+  "liters|litros",
+  "grams|gramas",
+  "kilograms|quilogramas",
+  "pages|páginas",
+  "words|palavras",
+].map((terms) => ({
+  ask: new RegExp(
+    `\\b(?:in|em|of|de|many|quantos|quantas|and|e) (?:${terms})(?![\\p{L}\\p{N}\\p{M}/_-]| (?:per|por) )`,
+    "iu",
+  ),
+  value: new RegExp(`\\d[ \\t]+(${terms})(?![\\p{L}\\p{N}\\p{M}/_-])`, "iu"),
+}));
+
+/** A direct question requesting a quoted measurement in one unit, only at the given addresses. */
+export function pageMeasurement(question: string) {
+  const text = question.replace(/https?:\/\/\S+/gi, " ").replace(/\s+/g, " ");
+  if (!/\b(?:quote|verbatim|literal|cite)\b/i.test(text)) return;
+  const matches = UNITS.filter((u) => u.ask.test(text));
+  if (matches.length !== 1) return;
+  const pages = new Set(urlsIn(question));
+  return (url: string) => (pages.has(normalizeUrl(url) ?? "") ? matches[0]?.value : undefined);
+}
+
+/** A page that fits is given whole. Otherwise use its opening and map, or the measurements requested. */
 export function longPageText(o: {
   url: string;
   text: string;
   headings: PageHeading[];
   budget: number;
   extra?: string;
+  measure?: RegExp;
 }): string {
   const extra = o.extra ?? "";
   const body = o.text.trim() || "(the page is empty)";
   const address = `Page: ${o.url}\n`;
   if (address.length + body.length + extra.length <= o.budget) return address + body + extra;
   const lines = pageLines(o.text);
+  if (o.measure && !extra && !o.headings.length) {
+    const part = measuredLines(lines, o.measure, o.url, o.budget);
+    if (part) return part;
+  }
   const how =
     'Read more with web_fetch on the same url and one of: `section` (heading), `find` (words) or `lines` ("120-180").';
   const header = (k: number) =>
@@ -171,6 +213,24 @@ export function longPageText(o: {
   if (k === 0) k = 1;
   const opening = cutText(lines.slice(0, k).join("\n"), room);
   return cutText(header(k) + opening + mapBlock + extra, Math.max(0, o.budget));
+}
+
+// A table of contents can fill the opening. Use numbered passages only when
+// all matching lines fit without clipping and the unit is unambiguous.
+function measuredLines(lines: string[], measure: RegExp, url: string, budget: number) {
+  const hits = new Map<number, number>();
+  let unit = "";
+  for (const [i, line] of lines.entries()) {
+    const match = measure.exec(line);
+    if (!match?.[1]) continue;
+    const word = match[1].toLowerCase();
+    if ((unit && word !== unit) || line.length > HIT_LINE_CHARS || hits.size >= FIND_HITS) return;
+    unit = word;
+    hits.set(i, match.index);
+  }
+  if (!hits.size) return;
+  const part = excerptsFor({ url, headings: [], pick: { find: unit }, budget, measure }, lines, hits, unit);
+  if (part.complete && part.text.length <= budget) return part.text;
 }
 
 /** "120-180", "120–180", "120" or "120-": the lines asked, inside the page. */
@@ -468,7 +528,7 @@ function readPart(o: PartRequest, owner?: object) {
 }
 
 function excerptsFor(
-  o: PartRequest,
+  o: Omit<PartRequest, "text"> & { measure?: RegExp },
   lines: string[],
   matches: Map<number, number>,
   phrase: string,
@@ -545,7 +605,9 @@ function excerptsFor(
   const { blocks, shown, used, lastLine } =
     draft.expanded && (draft.shown < hits.length || draft.used > room) ? excerpts(false) : draft;
   const more = count - shown;
-  const header = `Page: ${o.url}\n${count} line${count === 1 ? "" : "s"} of ${total} say "${compactSpaces(o.pick.find ?? "")}"`;
+  const header =
+    `Page: ${o.url}\n${count} line${count === 1 ? "" : "s"} of ${total} say "${compactSpaces(o.pick.find ?? "")}"` +
+    (o.measure ? " after a number (selected excerpts, use find or lines for other context)" : "");
   let hint = "";
   if (more) {
     hint = ` (the first ${shown} below; ${more} more: narrow the words or read with \`lines\``;

@@ -50,6 +50,8 @@ export interface ToolContext {
    * behind `find_tools` / `use_tool`. Undefined or null: every tool is listed as is.
    */
   loadedGroups?: readonly string[] | null;
+  /** One unit requested on specific pages. Only selects excerpts after a permitted web read. */
+  pageMeasurement?: (url: string) => RegExp | undefined;
   /**
    * A background run (`agent_runs.background`, a routine's): `hand_off` is offered to it. What it may
    * do is the run policy's (`run-policy.ts`), read from who is behind the run, never from this flag.
