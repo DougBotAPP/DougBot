@@ -1,9 +1,10 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, count, type Database, desc, eq, gte, lt, or, schema } from "@dougbot/db";
+import { and, count, type Database, desc, eq, or, schema } from "@dougbot/db";
 import { caches, invalidateChannelLatest } from "./cache";
 import { requireChannelAccess } from "./channels";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishChannelEvent } from "./events";
+import { messageAt } from "./message-place";
 import { getMessage, type MessageView, withMessageDetails } from "./messages";
 import { can } from "./organizations";
 
@@ -141,21 +142,7 @@ async function pinViews(db: Database, orgId: string, pins: (typeof messagePins.$
   const found = await db
     .select()
     .from(messages)
-    .where(
-      and(
-        eq(messages.orgId, orgId),
-        // `messageCreatedAt` was read back cut to milliseconds while Postgres keeps microseconds: its millisecond.
-        or(
-          ...pins.map((p) =>
-            and(
-              eq(messages.id, p.messageId),
-              gte(messages.createdAt, p.messageCreatedAt),
-              lt(messages.createdAt, new Date(p.messageCreatedAt.getTime() + 1)),
-            ),
-          ),
-        ),
-      ),
-    );
+    .where(and(eq(messages.orgId, orgId), or(...pins.map((p) => messageAt(p.messageId, p.messageCreatedAt)))));
   const views = await withMessageDetails(
     db,
     orgId,

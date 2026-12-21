@@ -91,8 +91,16 @@ describe("mobile hybrid Vidro message UX", () => {
     const capabilitiesTs = readRepo("packages/engine/src/capabilities.ts");
     const blocksTs = readRepo("packages/engine/src/blocks.ts");
 
-    expect(capabilitiesTs).toContain("`show_block` (`channel_draft`, `compare`, `checklist`, `meeting_actions`)");
-    expect(blocksTs).toContain("an email/WhatsApp/post draft with `channel_draft`");
+    // 164947e443, bdd4198b93. The wording can shrink without losing any of the advertised block types.
+    const guidance = capabilitiesTs.match(/`show_block` \(([^)]+)\)/)?.[1];
+    const description = blocksTs.match(/name: SHOW_BLOCK_TOOL,[\s\S]*?description:\s*"([^"]+)"/)?.[1];
+    const renderer = readMobile("features/blocks/SpecBlock.tsx");
+    for (const kind of ["channel_draft", "compare", "checklist", "meeting_actions"]) {
+      expect(guidance).toContain(`\`${kind}\``);
+      expect(description).toContain(`\`${kind}\``);
+      expect(blocksTs).toContain(`{"type":"${kind}"`);
+      expect(renderer).toContain(`case "${kind}":`);
+    }
     expect(blocksTs).toContain(
       '{"type":"channel_draft","channel":"email|linkedin|whatsapp","from","to","subject","attachment","tones":[{"label","text"}],"text","editable":true}',
     );

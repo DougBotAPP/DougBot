@@ -149,6 +149,7 @@ import type { ComputerTurn } from "./brains/prompt";
 import {
   accountFailureKey,
   apiFailureKey,
+  apiFallbackEffort,
   type BrainPlan,
   type BrainUnavailability,
   bindingReset,
@@ -300,7 +301,6 @@ import {
   compactToolResults,
   contextBudgetTokens,
   cutOldToolSteps,
-  cutResultIds,
   dropOldImages,
   estimateRequestTokens,
   fitContextWindow,
@@ -313,6 +313,7 @@ import {
   computerWork,
   continuationVerdict,
   decideTurnEnd,
+  emptyDelivery,
   hasUnrecoveredFailure,
   heldNudge,
   heldReplyRead,
@@ -359,7 +360,7 @@ import { type Feedback, queueFeedback } from "./feedback";
 import type { PendingFeedbackOffer } from "./feedback-offers";
 import { pickOnReply } from "./file-pick";
 import { comesBackHere, FOLLOW_UP_TOOL, wakesLater } from "./follow-through";
-import { cutText, hasQuestionMark } from "./format";
+import { cutMarked, cutText, hasQuestionMark } from "./format";
 import {
   forgetSpentFreeModel,
   freeModelHeld,
@@ -450,6 +451,7 @@ import {
 import { openRequestNudge, openRequestsOf, WITHDRAW_REQUEST_TOOL } from "./open-requests";
 import { enqueue, PermanentJobError } from "./outbox";
 import { type OutsideMemo, personWords, runReadOutside } from "./outside";
+import { pageQuoteGap } from "./page-evidence";
 import { hiddenInPageRef } from "./page-ref";
 import { assertPersonUnderLimit } from "./person-usage";
 import { createProfiler, type StageTiming } from "./profile";
@@ -1611,7 +1613,8 @@ const userFacing = (error: unknown): string | null => {
   // The message says what to do ("Add an API key…"); the UI shows it translated by its code (`runErrorDetail`).
   if (error instanceof MissingCredentialError) return error.message;
   if (error instanceof ValidationError || error instanceof NotFoundError) return error.message;
-  if (error instanceof ProviderError && !error.retryable) return providerFailureText("provider_error", error);
+  if (error instanceof ProviderError && (!error.retryable || error.quota?.none))
+    return providerFailureText("provider_error", error);
   return null;
 };
 
@@ -1747,6 +1750,16 @@ const toolResultFor = (approval: Approval | undefined, by?: string | null): { co
  * failed tries in a row park it (as many as each of its jobs' attempts, `maxAttempts: 4`).
  */
 export const OUTAGE_PARK = { ladderMinutes: [2, 15, 30, 60], maxMs: 24 * 60 * 60_000, tries: 4 } as const;
+
+/** A renewal in the last minute still gets its full wait. A wake in the past would spin on a spent quota. */
+export function outageWakeAt(now: number, since: number, n: number, personInLine: boolean, retryAt?: number) {
+  const end = since + OUTAGE_PARK.maxMs;
+  if (now >= end) return null;
+  if (retryAt && retryAt > now) return Math.min(end, retryAt);
+  const step = OUTAGE_PARK.ladderMinutes[Math.min(n, OUTAGE_PARK.ladderMinutes.length - 1)] ?? 60;
+  const minutes = personInLine ? Math.min(step, KEY_LINE_PERSON_MINUTES) : step;
+  return Math.min(end, now + minutes * 60_000);
+}
 
 /** The job that resumes a run parked on an outage, once per park (`parkOutage`). */
 export const outageJobKey = (runId: string, waitId: string) => `agent_run.execute:${runId}:outage:${waitId}`;
@@ -2868,7 +2881,7 @@ async function executeRunInner(
   /** The latest messages where the run answers, read once for every judge that needs them. */
   let recentRead: Promise<string[]> | null = null;
   const recentMessages = () => {
-    recentRead ??= recentForJudge(db, run).catch(() => [] as string[]);
+    recentRead ??= recentForJudge(db, run, trigger, channelRow).catch(() => [] as string[]);
     return recentRead;
   };
   // Small talk ("oi", "valeu"): nothing to size, so neither judge below is asked (docs/adr/doug-0037). A "sim" or an
@@ -2957,7 +2970,7 @@ async function executeRunInner(
           const lookup = app && !trigger?.meta.via && simpleAppLookup(question);
           const [recent, kept, live] = await Promise.all([
             !judge || smallTalk || chatOnly || lookup ? null : recentMessages(),
-            keptToolGroups(db, run, granted).catch(() => [] as string[]),
+            keptToolGroups(db, run, granted, previousRun()).catch(() => [] as string[]),
             // Asked from inside a live file, one attached, or in a file's own conversation: its own tools come with
             // it (ADR 0196 §6, ADR 0199).
             carriesLiveFile(db, run.orgId, trigger?.meta, run.channelId).catch(() => false),
@@ -3970,18 +3983,14 @@ async function executeRunInner(
   const parkOutage = async (error: unknown, line?: string, anothers?: boolean): Promise<boolean> => {
     const t = transcript as Transcript;
     const message = error instanceof Error ? error.message : String(error);
-    const since = t.outage?.since ?? Date.now();
+    const now = Date.now();
+    const since = t.outage?.since ?? now;
     const n = t.outage?.n ?? 0;
-    if (Date.now() - since >= OUTAGE_PARK.maxMs) return false;
-    const waitId = Bun.randomUUIDv7();
     const people = Boolean(t.roomPeople) || (!run.background && run.hop <= 1 && viaRoutine === null);
-    const step = OUTAGE_PARK.ladderMinutes[Math.min(n, OUTAGE_PARK.ladderMinutes.length - 1)] ?? 60;
-    const minutes = line && people ? Math.min(step, KEY_LINE_PERSON_MINUTES) : step;
     const quota = error instanceof ProviderError ? error.quota : undefined;
-    // A daily quota with a known end waits for it, never past the day a run waits at most.
-    const reset =
-      quota?.retryAt && quota.retryAt > Date.now() ? Math.min(quota.retryAt, since + OUTAGE_PARK.maxMs - 60_000) : 0;
-    const at = reset || Date.now() + minutes * 60_000;
+    const at = outageWakeAt(now, since, n, Boolean(line && people), quota?.retryAt);
+    if (at === null) return false;
+    const waitId = Bun.randomUUIDv7();
     const noteId = t.outage?.noteId;
     // The next wake tries every stand-in afresh.
     if (plan.kind === "model") delete t.failoverTried;
@@ -4702,6 +4711,9 @@ async function executeRunInner(
       const outage = new ProviderError("could not reach provider", true);
       outage.provider = PROVIDERS[provider as keyof typeof PROVIDERS]?.label;
       if (options.finalAttempt) return (await parkOutage(outage)) ? undefined : fail(gaveUp(outage));
+      // Finish the initial write before saving the choice for retry. A late initial snapshot
+      // without autoModel would erase the selected tier and effort.
+      await deferred;
       t.autoModel = choice;
       await saveTranscript(db, t);
       await addRunStep(db, run, "error", { reason: "transient", message: String(outage), willRetry: true });
@@ -4765,7 +4777,7 @@ async function executeRunInner(
    */
   const evidenceFor = (t: Transcript) => {
     const evidence = { means: [] as string[], tried: [] as string[] };
-    const gather = async () => {
+    const gather = async (reply: string) => {
       const names = new Set([...granted, ...tools].map((x) => x.name));
       const auth =
         reachesTeammates(names) || (plan.kind !== "model" && !isRightHand(agent))
@@ -4785,7 +4797,9 @@ async function executeRunInner(
           : [];
       evidence.means = [...turnMeans(names, teammates, await isPersonalWorkspace(db, run.orgId)), ...own];
       // No call executed in this run: no tool step to read.
-      evidence.tried = t.executedCalls ? await triedCalls(db, run, t.harnessTried) : (t.harnessTried ?? []);
+      evidence.tried = t.executedCalls
+        ? await triedCalls(db, run, t.harnessTried, reply, t.messages)
+        : (t.harnessTried ?? []);
       // What the whole run delivered, read from its steps (docs/adr/doug-0040-proof-on-delivery.md).
       const proof = t.executedCalls ? await runProof(db, run).catch(() => null) : null;
       return { ...evidence, proof: proof ? proofLines(proof.items) : [] };
@@ -5508,12 +5522,7 @@ async function executeRunInner(
         model: nextSlot.model,
         credentialId: nextSlot.credentialId,
       };
-      // The slot's own level, else the one "Automático" chose, else the agent's for an API key, as a run that starts on
-      // this slot gets (`resolveBrain`).
-      const nextEffort =
-        nextSlot.effort ??
-        (isAutoModel(agent.model) ? t.autoModel?.effort : undefined) ??
-        brainEffortFor(agent, "model");
+      const nextEffort = apiFallbackEffort(agent, nextSlot.effort, t.autoModel?.effort);
       plan = {
         kind: "model",
         ...(plan.missionId ? { missionId: plan.missionId } : {}),
@@ -7959,7 +7968,7 @@ async function executeRunInner(
           task: triggerText,
         }).catch(() => null);
         if (fitted) {
-          transcript.messages = compactToolResults(transcript.messages, fitted.removed, cutResultIds(view));
+          transcript.messages = compactToolResults(transcript.messages, fitted.removed, fitted.keepText);
           await saveTranscript(db, transcript);
           const report = fitted.report;
           later(() => addRunStep(db, run, "context", { contextBudget: report }));
@@ -9730,7 +9739,7 @@ async function executeRunInner(
                     runId: run.id,
                     request: transcript.request ?? triggerMessage?.body ?? triggerText,
                     reply: record,
-                    ...(await judging.gather()),
+                    ...(await judging.gather(record)),
                     ...(transcript.goal ? { goal: transcript.goal } : {}),
                     runKind: "routine",
                     personal: await isPersonalWorkspace(db, run.orgId),
@@ -9958,11 +9967,10 @@ async function executeRunInner(
           (transcript.heldWording ?? "");
       const t = transcript;
       const betweenAgents = Boolean(channelRow && isAgentOnlyDm(channelRow));
-      const noUsableDelivery = !words && updates.length === 0 && !saved && !anythingPosted && !silent;
-      const truncatedEmpty = truncated && noUsableDelivery;
-      const owesQuestionAnswer =
-        !truncatedEmpty && betweenAgents && noUsableDelivery && (await answersOpenQuestion(db, run).catch(() => false));
-      const allowFallbackDone = !truncatedEmpty && !owesQuestionAnswer;
+      const missing = emptyDelivery({ words, updates: updates.length, saved, anythingPosted, silent, truncated });
+      const truncatedEmpty = missing === "max_tokens";
+      const allowFallbackDone =
+        !truncatedEmpty && !(missing && betweenAgents && (await answersOpenQuestion(db, run).catch(() => false)));
       // The message is the final answer only: the last model call's text. Without it, a short closing line,
       // except when output hit `max_tokens` with no usable delivery or when answering an `ask_agent` question.
       const written = silent
@@ -10258,6 +10266,8 @@ async function executeRunInner(
           (sentinelOnly || (!emptyExempt && executedCountInTurn > 0 && !text && !anythingPosted)),
         unreached,
         judged: owesAnswer && !capped ? judged : "",
+        calculationRequest: betweenAgents ? undefined : request,
+        missingPageQuote: !betweenAgents && !!judged && pageQuoteGap(request, judged, t.messages),
         outsider: triggerMessage?.authorType !== "person" && fromApp(await authority().catch(() => null)),
         mission: Boolean(plan.missionId),
         // A mission's card already asking a person brings it back too.
@@ -10277,7 +10287,7 @@ async function executeRunInner(
                     runId: run.id,
                     request,
                     reply: judged,
-                    ...(await judging.gather()),
+                    ...(await judging.gather(judged)),
                     ...(t.goal ? { goal: t.goal } : {}),
                     runKind: betweenAgents ? "agents_dm" : "conversation",
                     unreached,
@@ -11082,7 +11092,7 @@ function sanitizeStepSummary(raw: unknown): string | undefined {
   if (typeof raw !== "string") return undefined;
   const clean = neutralizeUntrusted(maskCredentials(raw)).replace(/\s+/g, " ").trim();
   if (!clean) return undefined;
-  return clean.length > STEP_SUMMARY_MAX ? `${cutText(clean, STEP_SUMMARY_MAX - 1)}…` : clean;
+  return cutMarked(clean, STEP_SUMMARY_MAX);
 }
 
 /**

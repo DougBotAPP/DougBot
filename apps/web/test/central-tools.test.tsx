@@ -13,6 +13,7 @@ import type {
   StartCouncil,
 } from "@dougbot/client";
 import { formatShortDate, toYmd } from "@dougbot/client/lib/format";
+import { LOCALE_CODES } from "@dougbot/i18n/locale";
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
 import { BETA_ID, GAMA_ID, withDougCentral } from "./fake-doug-central";
@@ -184,6 +185,29 @@ describe("Doug Central · My day", () => {
     await waitFor(() => expect(days.at(-1)).toEqual([iso(-1), iso(0)]));
     expect(screen().getByRole("combobox", { name: "Filtrar por workspace" }).textContent).toContain("Acme");
   });
+
+  test("My day joins both priority labels using each language's own spacing", async () => {
+    const { api, day } = fixture();
+    day.tasks = [
+      { ...task(ORG_ID, 1, "Conferir agenda"), priority: "high" },
+      { ...task(ORG_ID, 2, "Revisar pauta"), priority: "low" },
+      task(ORG_ID, 3, "Enviar ata"),
+    ];
+    const { services } = await renderApp("/central?view=day", { api });
+    await waitFor(() => screen().getByText("Prioridade alta"));
+    for (const locale of LOCALE_CODES) {
+      await showIn(services, locale);
+      const { t } = services.i18n;
+      const label = (level: "high" | "low" | "normal") =>
+        t("common.joinSentences", {
+          a: t("issues.form.priority"),
+          b: t(`issues.priorityLower.${level}`),
+        });
+      expect(screen().getByText(label("high"))).toBeTruthy();
+      expect(screen().getByText(label("low"))).toBeTruthy();
+      expect(screen().queryByText(label("normal"))).toBeNull();
+    }
+  }, 20_000);
 
   test("a failed completion leaves the task available, a success only removes that workspace's copy", async () => {
     const { api, day, dayApi, completed } = fixture();

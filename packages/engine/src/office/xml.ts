@@ -1,5 +1,5 @@
 import { DOMParser, type Element, type Node } from "@xmldom/xmldom";
-import { decodeXmlEntities } from "../format";
+import { cleanXmlChars, decodeXmlEntities } from "../format";
 import { officeUnreadable } from "./limits";
 
 /**
@@ -302,32 +302,7 @@ export function sax(xml: string, handler: SaxHandler, part = "a part", options: 
 
 // ── Writing ──────────────────────────────────────────────────────────────────
 
-/** Whether XML 1.0 can hold a UTF-16 code unit here (`next` for a surrogate's pair). */
-function allowed(code: number, prev: number, next: number): boolean {
-  if (code >= 0x20 && code < 0xd800) return true;
-  if (code === 0x9 || code === 0xa || code === 0xd) return true;
-  if (code >= 0xd800 && code <= 0xdbff) return next >= 0xdc00 && next <= 0xdfff;
-  if (code >= 0xdc00 && code <= 0xdfff) return prev >= 0xd800 && prev <= 0xdbff;
-  return code >= 0xe000 && code !== 0xfffe && code !== 0xffff;
-}
-
-/** Text with only the characters XML 1.0 holds (control characters and lone surrogates left out). */
-export function cleanXmlChars(text: string): string {
-  let bad = false;
-  for (let i = 0; i < text.length; i++) {
-    if (!allowed(text.charCodeAt(i), text.charCodeAt(i - 1), text.charCodeAt(i + 1))) {
-      bad = true;
-      break;
-    }
-  }
-  if (!bad) return text;
-  let out = "";
-  for (let i = 0; i < text.length; i++) {
-    const code = text.charCodeAt(i);
-    if (allowed(code, text.charCodeAt(i - 1), text.charCodeAt(i + 1))) out += text.charAt(i);
-  }
-  return out;
-}
+export { cleanXmlChars };
 
 /** Text for an element's content. */
 export function xmlText(text: string): string {
@@ -336,14 +311,7 @@ export function xmlText(text: string): string {
 
 /** Text for an attribute's value (in double quotes); tabs and line breaks kept as references. */
 export function xmlAttr(text: string): string {
-  return cleanXmlChars(text)
-    .replace(/&/g, "&amp;")
-    .replace(/</g, "&lt;")
-    .replace(/>/g, "&gt;")
-    .replace(/"/g, "&quot;")
-    .replace(/\t/g, "&#9;")
-    .replace(/\n/g, "&#10;")
-    .replace(/\r/g, "&#13;");
+  return xmlText(text).replace(/"/g, "&quot;").replace(/\t/g, "&#9;").replace(/\n/g, "&#10;").replace(/\r/g, "&#13;");
 }
 
 /** The XML declaration every part starts with. */

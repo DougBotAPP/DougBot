@@ -287,6 +287,8 @@ export class ProviderError extends Error {
   platformKey?: boolean;
   /** This model's quota is spent: another model of the same key may still answer (docs/adr/doug-0122). */
   quota?: SpentQuota;
+  /** A temporary limit: the provider's earliest retry time in epoch ms, separate from a spent daily quota. */
+  retryNotBefore?: number;
   /** The call was cut for producing nothing by its deadline (docs/adr/doug-0122). */
   silent?: true;
   /**

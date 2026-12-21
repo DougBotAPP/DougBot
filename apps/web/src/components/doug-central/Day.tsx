@@ -241,7 +241,7 @@ function TaskRow({
         <span>{t(`issues.status.${task.status}`)}</span>
         {task.priority !== "normal" && (
           <span>
-            {t("issues.form.priority")} {t(`issues.priorityLower.${task.priority}`)}
+            {t("common.joinSentences", { a: t("issues.form.priority"), b: t(`issues.priorityLower.${task.priority}`) })}
           </span>
         )}
         {dueDate && (

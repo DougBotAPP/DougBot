@@ -11,6 +11,7 @@ import {
   enabledSkills,
   getAgent,
   insertMessage,
+  mayJoin,
   postPersonMessage,
   rulesForRun,
   saveSkill,
@@ -100,6 +101,47 @@ const memoryFor = async (userId: string) =>
       runId: (await askedBy(userId)).run.id,
     })
   ).text;
+
+test("01ff7afdbd: only the asker or a person with access can join a private run across every audience", async () => {
+  f = await setup();
+  const { bia } = await ownedAgent(f);
+  const admin = await addMember(f.db, f.org.id, "admin", "Caio");
+  const people = [f.owner, bia, admin];
+  const cases = await Promise.all(people.map(({ id }) => askedBy(id)));
+  for (const mode of ["owner", "people", "everyone"] as const) {
+    for (const included of [false, true]) {
+      await storeAudience(f.db, f.agent.id, { mode, userIds: included ? [bia.id] : [] });
+      for (const { run, trigger: ask } of cases) {
+        for (const { trigger } of cases) {
+          const expected =
+            trigger.authorUserId !== bia.id ||
+            ask.authorUserId === bia.id ||
+            mode === "everyone" ||
+            (mode === "people" && included);
+          expect(await mayJoin(f.db, trigger, run.id)).toBe(expected);
+          const { orgId, channelId, id } = trigger;
+          expect(await mayJoin(f.db, { orgId, channelId, id }, run.id)).toBe(expected);
+        }
+      }
+    }
+  }
+});
+
+test("a missing or mismatched message or run cannot confer access to a private turn", async () => {
+  f = await setup();
+  await ownedAgent(f);
+  const { run, trigger } = await askedBy(f.owner.id);
+  expect(await mayJoin(f.db, trigger, run.id)).toBe(true);
+  for (const mismatched of [
+    { ...trigger, id: crypto.randomUUID() },
+    { ...trigger, orgId: crypto.randomUUID() },
+    { ...trigger, channelId: crypto.randomUUID() },
+    { ...trigger, createdAt: new Date(trigger.createdAt.getTime() + 1) },
+  ]) {
+    expect(await mayJoin(f.db, mismatched, run.id)).toBe(false);
+  }
+  expect(await mayJoin(f.db, trigger, crypto.randomUUID())).toBe(false);
+});
 
 describe("the prompt", () => {
   for (const answerCompact of [false, true]) {

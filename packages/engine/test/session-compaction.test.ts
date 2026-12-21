@@ -8,6 +8,7 @@ import {
   compactSession,
   createCredential,
   endpointPricesFromUsd,
+  HELD_WAIT_ATTEMPTS,
   insertMessage,
   listContextItems,
   listSessions,
@@ -357,21 +358,30 @@ describe("Nova sessão: compaction", () => {
     expect((await contextOf(fresh.run)).messages).not.toContain("custa 50");
   });
 
-  test("a run waiting on a person doesn't hold the summary: it is written right away", async () => {
+  test("c35255276d: only work in progress postpones compaction, and only up to the retry limit", async () => {
     const calls = await world(compactReply("Pesquisa", "O item X está em pesquisa."));
     const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
-    const waiting = await say(f.owner.id, dm.id, "Pesquisa o preço do item X");
-    // It waits on someone's approval (or an answer, or a connection), maybe for days.
-    await f.db
-      .update(schema.agentRuns)
-      .set({ status: "waiting_approval" })
-      .where(eq(schema.agentRuns.id, waiting.run?.id ?? ""));
-    const started = await startSession(f.db, f.owner.id, f.org.id, dm.id);
-    expect(started?.heldRunIds).toEqual([waiting.run?.id ?? ""]);
-    const [job] = await compactJobs();
-    await runJob(job as OutboxJob);
-    expect(calls).toHaveLength(1);
-    expect((await sessionSummaryRows(f.db, f.org.id, dm.id))[0]?.status).toBe("done");
+    for (const status of ["waiting_input", "waiting_approval", "queued", "running"] as const) {
+      const { run } = await say(f.owner.id, dm.id, `Pesquisa o preço do item ${status}`);
+      if (!run) throw new Error("no run");
+      await f.db.update(schema.agentRuns).set({ status }).where(eq(schema.agentRuns.id, run.id));
+      const started = await startSession(f.db, f.owner.id, f.org.id, dm.id);
+      expect(started?.heldRunIds).toEqual([run.id]);
+      const job = (await compactJobs()).at(-1);
+      if (!job) throw new Error("no compaction job");
+      const before = calls.length;
+      const due = status === "queued" || status === "running" ? HELD_WAIT_ATTEMPTS : 1;
+      for (let attempts = 1; attempts < due; attempts++) {
+        await expect(runJob(job, { attempts })).rejects.toMatchObject({ retryable: true });
+        expect(calls).toHaveLength(before);
+      }
+      for (const attempts of [due, due + 1]) {
+        await expect(runJob(job, { attempts })).resolves.toBeUndefined();
+        expect(calls).toHaveLength(before + 1);
+        expect((await sessionSummaryRows(f.db, f.org.id, dm.id)).at(-1)?.status).toBe("done");
+      }
+      await finish(run.id);
+    }
   });
 });
 

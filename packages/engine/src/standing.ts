@@ -98,6 +98,13 @@ export const OPERATOR_STANDING_COLUMNS = {
 /** What the workspace may know of its standing (never the operator's note), and when it goes while being deleted. */
 export type WorkspaceStanding = Pick<OrgStanding, "state" | "reason" | "notice"> & { deletionDueAt: Date | null };
 
+/** Public status for Doug Central. Suspension overrides deletion, which in turn overrides a hold. */
+export function workspaceStatus(standing: WorkspaceStanding | undefined): StandingState | "deleting" {
+  if (standing?.state === "suspended") return "suspended";
+  if (standing?.deletionDueAt) return "deleting";
+  return standing?.state ?? "active";
+}
+
 /**
  * Holds a billing service sets (ADR 0079): a shown hold whose reason is one of these codes, which the apps say in
  * the person's words. `payment`: no plan yet; `unpaid`: its payment failed; `ended`: its plan ended.

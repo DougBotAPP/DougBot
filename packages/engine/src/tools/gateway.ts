@@ -1042,7 +1042,7 @@ export function createToolGateway(deps: {
     }
     const notes = [
       ...problems,
-      ...queries.flatMap((q) => searchGaps(q, tools, blocked, asked.limit)),
+      ...searchGaps(queries, tools, blocked, asked.limit),
       ...appNotes({ problems: [], waiting }, queries),
     ];
     return { tools, notes: queries.length > 0 ? [...new Set(notes)] : [], why };

@@ -127,7 +127,7 @@ export const KEPT_ON_HOLD = "plan_hold";
 /** A run's error when the person behind it is at their monthly AI limit (ADR 0141): its card says so. */
 export const PERSON_LIMIT = "person_limit" as const;
 /** A run's error when a workspace or agent daily/monthly usage cap blocked new work. */
-export const USAGE_CAP = USAGE_CAP_ERROR;
+export { USAGE_CAP_ERROR as USAGE_CAP };
 /**
  * A run's error when the workspace's kill switch stopped it before its first turn
  * (docs/adr/doug-0136-guardrails-and-governance.md): `guardrail_paused:<scope>[:<reason>]`.
@@ -348,7 +348,7 @@ const UNEXPLAINED = /^(?:provider error|provider rejected the request \([^)]*\)|
  * something to repeat; without it the apps say only that it answered with an error.
  */
 export function providerFailureOf(error: ProviderError) {
-  const found = providerCause(error);
+  const found = error.quota?.none && !error.platformKey ? "model_unavailable" : providerCause(error);
   const ours = error.platformKey && found !== null && OUR_KEY_CAUSES.has(found);
   return {
     cause: ours ? "ours" : (found ?? "said"),

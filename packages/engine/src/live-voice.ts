@@ -233,24 +233,26 @@ export const LIVE_CALL_STAGE_LINGER_MS = 60_000;
  * `desktop_do`/`browser_do` stays off until the agent or a person explicitly turns screen sharing back on.
  */
 const screenAutoOptOut = new Set<string>();
-/** Pending stage-linger timers keyed by `${orgId}:${agentId}`. */
-const stageLingers = new Map<string, { fileId: string; timer: ReturnType<typeof setTimeout> }>();
+// A leave notification for one file must not cancel another file's expiry. The same
+// presentation can span calls, so leaving one room does not cancel it either.
+const stageLingers = new Map<string, ReturnType<typeof setTimeout>>();
+const expiringStages = new Map<string, Promise<unknown>>();
 
 const optOutKey = (callId: string, agentId: string) => `${callId}:${agentId}`;
-const lingerKey = (orgId: string, agentId: string) => `${orgId}:${agentId}`;
+const lingerKey = (orgId: string, agentId: string, fileId: string) => `${orgId}:${agentId}:${fileId}`;
 
-function cancelStageLinger(orgId: string, agentId: string) {
-  const key = lingerKey(orgId, agentId);
-  const existing = stageLingers.get(key);
-  if (!existing) return;
-  clearTimeout(existing.timer);
+function cancelStageLinger(key: string) {
+  const timer = stageLingers.get(key);
+  if (timer === undefined) return;
+  clearTimeout(timer);
   stageLingers.delete(key);
 }
 
 /** Clears pending call-stage linger timers and opt-outs (tests). */
 export function clearLiveCallStageState() {
-  for (const entry of stageLingers.values()) clearTimeout(entry.timer);
+  for (const entry of stageLingers.values()) clearTimeout(entry);
   stageLingers.clear();
+  expiringStages.clear();
   screenAutoOptOut.clear();
 }
 
@@ -1839,11 +1841,12 @@ const roomView = (room: Room, at: Date): LiveRoomView => ({
   reportMessageId: room.reportMessageId,
 });
 
-async function liveRoom(deps: LiveVoiceDeps, orgId: string, roomId: string) {
-  const [room] = await deps.db
+async function liveRoom(deps: LiveVoiceDeps, orgId: string, roomId: string, lock = false) {
+  const query = deps.db
     .select()
     .from(liveVoiceRooms)
     .where(and(eq(liveVoiceRooms.id, roomId), eq(liveVoiceRooms.orgId, orgId), eq(liveVoiceRooms.status, "live")));
+  const [room] = await (lock ? query.for("update") : query);
   if (!room) throw new NotFoundError("This call has ended", "live_room.ended");
   return room;
 }
@@ -2071,6 +2074,22 @@ export async function joinLiveRoom(
   return roomView(room, at);
 }
 
+// Membership changes also affect screen and stage ownership. Re-read all three under the
+// same lock after the checks that can call other services, then publish only after commit.
+function changeRoomAgents(deps: LiveVoiceDeps, room: Room, userId: string, change: (current: Room) => Partial<Room>) {
+  return deps.db.transaction(async (tx) => {
+    const current = await liveRoom({ ...deps, db: tx }, room.orgId, room.id, true);
+    requirePresent(current, userId, now(deps));
+    const [updated] = await tx
+      .update(liveVoiceRooms)
+      .set(change(current))
+      .where(eq(liveVoiceRooms.id, room.id))
+      .returning();
+    if (!updated) throw new NotFoundError("This call has ended", "live_room.ended");
+    return { previous: current, updated };
+  });
+}
+
 /**
  * Brings agents into an ongoing voice room (ADR doug-0006): only those the caller may talk to here (`canTalkTo` /
  * audience rules), up to `LIVE_ROOM_MAX_AGENTS`, with live voice enabled and billing/limits checked
@@ -2095,18 +2114,17 @@ export async function addAgentsToLiveRoom(
     (a, b) => fresh.indexOf(a.id) - fresh.indexOf(b.id),
   );
   if (!talkable.length) throw new ForbiddenError("You can't talk to these agents here", "live_voice.agent_forbidden");
-  if (room.agentIds.length + talkable.length > LIVE_ROOM_MAX_AGENTS)
-    throw new ValidationError(`A call can have at most ${LIVE_ROOM_MAX_AGENTS} agents`, "live_room.too_many_agents");
-  for (const agent of talkable) await assertLiveVoiceAllowed(deps.db, orgId, agent, userId);
   const addedIds = talkable.map((a) => a.id);
+  const withAdded = (current: Room) => {
+    const agentIds = [...new Set([...current.agentIds, ...addedIds])];
+    if (agentIds.length > LIVE_ROOM_MAX_AGENTS)
+      throw new ValidationError(`A call can have at most ${LIVE_ROOM_MAX_AGENTS} agents`, "live_room.too_many_agents");
+    return { agentIds };
+  };
+  withAdded(room);
+  for (const agent of talkable) await assertLiveVoiceAllowed(deps.db, orgId, agent, userId);
   await keepLiveVoices(deps, orgId, addedIds);
-  const nextIds = [...room.agentIds, ...addedIds];
-  const [updated] = await deps.db
-    .update(liveVoiceRooms)
-    .set({ agentIds: nextIds })
-    .where(and(eq(liveVoiceRooms.id, room.id), eq(liveVoiceRooms.status, "live")))
-    .returning();
-  if (!updated) throw new NotFoundError("This call has ended", "live_room.ended");
+  const { updated } = await changeRoomAgents(deps, room, userId, withAdded);
   const tidy = await tidyRoom(deps, updated);
   await announce(deps, tidy.room, true);
   return roomView(tidy.room, now(deps));
@@ -2124,23 +2142,15 @@ export async function removeAgentFromLiveRoom(
   const { membership } = await requireChannelAccess(deps.db, userId, orgId, room.channelId);
   if (!can(membership, "post")) throw new ForbiddenError();
   if (!room.agentIds.includes(agentId)) return roomView(room, now(deps));
-  const nextIds = room.agentIds.filter((id) => id !== agentId);
-  const hadScreen = (room.screenAgentIds ?? []).includes(agentId);
-  const hadStage = room.stageAgentId === agentId;
-  const nextScreenIds = (room.screenAgentIds ?? []).filter((id) => id !== agentId && nextIds.includes(id));
-  const [updated] = await deps.db
-    .update(liveVoiceRooms)
-    .set({
-      agentIds: nextIds,
-      screenAgentIds: nextScreenIds,
-      ...(hadStage ? { stageAgentId: null, stageFileId: null, stageKind: null } : {}),
-    })
-    .where(and(eq(liveVoiceRooms.id, room.id), eq(liveVoiceRooms.status, "live")))
-    .returning();
-  if (!updated) throw new NotFoundError("This call has ended", "live_room.ended");
+  const { previous, updated } = await changeRoomAgents(deps, room, userId, (current) => ({
+    agentIds: current.agentIds.filter((id) => id !== agentId),
+    screenAgentIds: screenAgentIdsOf(current).filter((id) => id !== agentId),
+    ...(current.stageAgentId === agentId ? { stageAgentId: null, stageFileId: null, stageKind: null } : {}),
+  }));
+  const hadScreen = previous.screenAgentIds.includes(agentId);
+  const hadStage = previous.stageAgentId === agentId;
   const tidy = await tidyRoom(deps, updated);
   screenAutoOptOut.delete(optOutKey(tidy.room.id, agentId));
-  cancelStageLinger(orgId, agentId);
   const present = presentPeople(tidy.room, now(deps));
   if (hadScreen) {
     await Promise.all(
@@ -2171,6 +2181,54 @@ export async function removeAgentFromLiveRoom(
   return roomView(tidy.room, now(deps));
 }
 
+interface CallTarget {
+  orgId: string;
+  agentId: string;
+  roomId?: string;
+  sessionId?: string;
+  channelId?: string;
+}
+
+async function callsForAgent(deps: LiveVoiceDeps, target: CallTarget, at: Date) {
+  const { orgId, agentId, roomId, sessionId, channelId } = target;
+  const r = liveVoiceRooms,
+    v = liveVoiceSessions;
+  const cutoff = new Date(at.getTime() - (LIVE_VOICE_MAX_SECONDS.agent + 60) * 1000);
+  const [rooms, sessions] = await Promise.all([
+    sessionId
+      ? []
+      : deps.db
+          .select()
+          .from(r)
+          .where(
+            and(
+              eq(r.orgId, orgId),
+              eq(r.status, "live"),
+              sql`${r.agentIds} ? ${agentId}`,
+              roomId ? eq(r.id, roomId) : undefined,
+              channelId ? eq(r.channelId, channelId) : undefined,
+            ),
+          ),
+    roomId
+      ? []
+      : deps.db
+          .select()
+          .from(v)
+          .where(
+            and(
+              eq(v.orgId, orgId),
+              eq(v.kind, "agent"),
+              eq(v.agentId, agentId),
+              isNull(v.endedAt),
+              gte(v.startedAt, cutoff),
+              sessionId ? eq(v.id, sessionId) : undefined,
+              channelId ? eq(v.channelId, channelId) : undefined,
+            ),
+          ),
+  ]);
+  return { rooms: rooms.filter((r) => presentPeople(r, at).length), sessions };
+}
+
 /**
  * Active voice calls (rooms and 1:1 agent calls) this agent is currently participating in. Used by tools and live-file
  * presence hooks so screen sharing and live-file stage updates reach every live call the agent is in.
@@ -2181,37 +2239,9 @@ export async function activeCallsForAgent(
   agentId: string,
   channelId?: string,
 ): Promise<ActiveAgentCall[]> {
-  const at = now(deps);
-  const cutoff = new Date(at.getTime() - (LIVE_VOICE_MAX_SECONDS.agent + 60) * 1000);
-  const [rooms, sessions] = await Promise.all([
-    deps.db
-      .select()
-      .from(liveVoiceRooms)
-      .where(
-        and(
-          eq(liveVoiceRooms.orgId, orgId),
-          eq(liveVoiceRooms.status, "live"),
-          ...(channelId ? [eq(liveVoiceRooms.channelId, channelId)] : []),
-        ),
-      ),
-    deps.db
-      .select()
-      .from(liveVoiceSessions)
-      .where(
-        and(
-          eq(liveVoiceSessions.orgId, orgId),
-          eq(liveVoiceSessions.kind, "agent"),
-          eq(liveVoiceSessions.agentId, agentId),
-          isNull(liveVoiceSessions.endedAt),
-          gte(liveVoiceSessions.startedAt, cutoff),
-          ...(channelId ? [eq(liveVoiceSessions.channelId, channelId)] : []),
-        ),
-      ),
-  ]);
+  const { rooms, sessions } = await callsForAgent(deps, { orgId, agentId, channelId }, now(deps));
   const out: ActiveAgentCall[] = [];
   for (const room of rooms) {
-    if (!room.agentIds.includes(agentId)) continue;
-    if (!presentPeople(room, at).length) continue;
     out.push({
       kind: "room",
       roomId: room.id,
@@ -2240,13 +2270,8 @@ export async function activeCallsForAgent(
  */
 export async function setLiveCallScreen(
   deps: LiveVoiceDeps,
-  input: {
-    orgId: string;
-    agentId: string;
+  input: CallTarget & {
     on: boolean;
-    roomId?: string;
-    sessionId?: string;
-    channelId?: string;
     /** `auto`: skipped if a person manually turned sharing off in this call; `person` turning off sets opt-out. */
     source?: "auto" | "agent" | "person";
   },
@@ -2254,100 +2279,95 @@ export async function setLiveCallScreen(
   const { orgId, agentId, on } = input;
   const source = input.source ?? "agent";
   const at = now(deps);
+  const { rooms, sessions } = await callsForAgent(deps, input, at);
+  if (!rooms.length && !sessions.length) return { updated: 0 };
   let updatedCount = 0;
   const voiceNote = on
     ? "Your computer screen is now shared live in this call. Participants who can view your computer can see what you do."
     : "Your computer screen is no longer shared in this call.";
 
-  if (!input.sessionId) {
-    const rooms = await deps.db
-      .select()
-      .from(liveVoiceRooms)
+  for (const room of rooms) {
+    const key = optOutKey(room.id, agentId);
+    if (source === "auto" && on && screenAutoOptOut.has(key)) continue;
+    if (source === "person" && !on) screenAutoOptOut.add(key);
+    else if (source !== "auto" && on) screenAutoOptOut.delete(key);
+    const current = screenAgentIdsOf(room);
+    const wasOn = current.includes(agentId);
+    if (wasOn === on) continue;
+    const sharing = liveVoiceRooms.screenAgentIds;
+    const [saved] = await deps.db
+      .update(liveVoiceRooms)
+      .set({
+        screenAgentIds: on
+          ? sql`${sharing} || jsonb_build_array(${agentId}::text)`
+          : sql`${sharing} - ${agentId}::text`,
+      })
       .where(
         and(
-          eq(liveVoiceRooms.orgId, orgId),
+          eq(liveVoiceRooms.id, room.id),
           eq(liveVoiceRooms.status, "live"),
-          ...(input.roomId ? [eq(liveVoiceRooms.id, input.roomId)] : []),
-          ...(input.channelId ? [eq(liveVoiceRooms.channelId, input.channelId)] : []),
+          sql`${liveVoiceRooms.agentIds} ? ${agentId}`,
+          sql`(${sharing} ? ${agentId}) = ${!on}`,
         ),
-      );
-    for (const room of rooms) {
-      if (!room.agentIds.includes(agentId)) continue;
-      const present = presentPeople(room, at);
-      if (!present.length) continue;
-      const key = optOutKey(room.id, agentId);
-      if (source === "auto" && on && screenAutoOptOut.has(key)) continue;
-      if (source === "person" && !on) screenAutoOptOut.add(key);
-      else if (source !== "auto" && on) screenAutoOptOut.delete(key);
-      const current = screenAgentIdsOf(room);
-      const wasOn = current.includes(agentId);
-      if (wasOn === on) continue;
-      const next = on ? [...current, agentId] : current.filter((id) => id !== agentId);
-      const [saved] = await deps.db
-        .update(liveVoiceRooms)
-        .set({ screenAgentIds: next })
-        .where(and(eq(liveVoiceRooms.id, room.id), eq(liveVoiceRooms.status, "live")))
-        .returning();
-      if (!saved) continue;
-      updatedCount += 1;
-      await Promise.all(
-        present.map((p) =>
-          publishUserEvent(deps.pubsub, orgId, p.userId, {
-            type: "live.screen",
-            roomId: saved.id,
-            channelId: saved.channelId,
-            agentId,
-            on,
-          }),
-        ),
-      );
-      await announce(deps, saved, false);
-      await tellActiveVoiceSessions(deps, { orgId, agentId, roomId: saved.id, content: voiceNote });
-    }
+      )
+      .returning();
+    if (!saved) continue;
+    updatedCount += 1;
+    await Promise.all(
+      presentPeople(saved, at).map((p) =>
+        publishUserEvent(deps.pubsub, orgId, p.userId, {
+          type: "live.screen",
+          roomId: saved.id,
+          channelId: saved.channelId,
+          agentId,
+          on,
+        }),
+      ),
+    );
+    await announce(deps, saved, false);
+    await tellActiveVoiceSessions(deps, { orgId, agentId, roomId: saved.id, content: voiceNote });
   }
 
-  if (!input.roomId) {
-    const cutoff = new Date(at.getTime() - (LIVE_VOICE_MAX_SECONDS.agent + 60) * 1000);
-    const sessions = await deps.db
-      .select()
-      .from(liveVoiceSessions)
+  for (const session of sessions) {
+    if (!session.userId || !session.channelId) continue;
+    const key = optOutKey(session.id, agentId);
+    if (source === "auto" && on && screenAutoOptOut.has(key)) continue;
+    if (source === "person" && !on) screenAutoOptOut.add(key);
+    else if (source !== "auto" && on) screenAutoOptOut.delete(key);
+    if (Boolean(session.screenOn) === on) continue;
+    const [saved] = await deps.db
+      .update(liveVoiceSessions)
+      .set({ screenOn: on })
       .where(
         and(
-          eq(liveVoiceSessions.orgId, orgId),
-          eq(liveVoiceSessions.kind, "agent"),
-          eq(liveVoiceSessions.agentId, agentId),
+          eq(liveVoiceSessions.id, session.id),
           isNull(liveVoiceSessions.endedAt),
-          gte(liveVoiceSessions.startedAt, cutoff),
-          ...(input.sessionId ? [eq(liveVoiceSessions.id, input.sessionId)] : []),
-          ...(input.channelId ? [eq(liveVoiceSessions.channelId, input.channelId)] : []),
+          eq(liveVoiceSessions.screenOn, !on),
         ),
-      );
-    for (const session of sessions) {
-      if (!session.userId || !session.channelId) continue;
-      const key = optOutKey(session.id, agentId);
-      if (source === "auto" && on && screenAutoOptOut.has(key)) continue;
-      if (source === "person" && !on) screenAutoOptOut.add(key);
-      else if (source !== "auto" && on) screenAutoOptOut.delete(key);
-      if (Boolean(session.screenOn) === on) continue;
-      const [saved] = await deps.db
-        .update(liveVoiceSessions)
-        .set({ screenOn: on })
-        .where(and(eq(liveVoiceSessions.id, session.id), isNull(liveVoiceSessions.endedAt)))
-        .returning();
-      if (!saved) continue;
-      updatedCount += 1;
-      await publishUserEvent(deps.pubsub, orgId, session.userId, {
-        type: "live.screen",
-        sessionId: saved.id,
-        channelId: session.channelId,
-        agentId,
-        on,
-      });
-      await tellActiveVoiceSessions(deps, { orgId, agentId, sessionId: saved.id, content: voiceNote });
-    }
+      )
+      .returning();
+    if (!saved) continue;
+    updatedCount += 1;
+    await publishUserEvent(deps.pubsub, orgId, session.userId, {
+      type: "live.screen",
+      sessionId: saved.id,
+      channelId: session.channelId,
+      agentId,
+      on,
+    });
+    await tellActiveVoiceSessions(deps, { orgId, agentId, sessionId: saved.id, content: voiceNote });
   }
 
   return { updated: updatedCount };
+}
+
+// A delayed clear must still match after the row lock is granted. Another call participant
+// can replace the file or take over the same file between the read and the write.
+function sameRoomStage(room: Room) {
+  return and(
+    sql`${liveVoiceRooms.stageAgentId} is not distinct from ${room.stageAgentId}`,
+    sql`${liveVoiceRooms.stageFileId} is not distinct from ${room.stageFileId}`,
+  );
 }
 
 /**
@@ -2357,21 +2377,25 @@ export async function setLiveCallScreen(
  */
 export async function setLiveCallStage(
   deps: LiveVoiceDeps,
-  input: {
-    orgId: string;
-    agentId: string;
+  input: CallTarget & {
     work: { fileId: string; kind: LiveKind } | null;
-    roomId?: string;
-    sessionId?: string;
-    channelId?: string;
     /** When clearing, clear only if the stage currently shows this exact file id (used by linger expiry). */
     onlyFileId?: string;
   },
 ): Promise<{ updated: number }> {
   const { orgId, agentId, work, onlyFileId } = input;
-  if (work || !onlyFileId) cancelStageLinger(orgId, agentId);
+  if (work) {
+    const key = lingerKey(orgId, agentId, work.fileId);
+    cancelStageLinger(key);
+    // Once an expiry is writing, canceling its timer is too late. Re-read after that write
+    // so reopening the same file cannot look like an unchanged stage and be skipped.
+    const expiry = expiringStages.get(key);
+    if (expiry) await expiry;
+  }
   const at = now(deps);
   const fullWork: LiveCallStageWork | null = work ? { agentId, fileId: work.fileId, kind: work.kind } : null;
+  const { rooms, sessions } = await callsForAgent(deps, input, at);
+  if (!rooms.length && !sessions.length) return { updated: 0 };
   let updatedCount = 0;
 
   let voiceNote = "The live file is no longer on the call's stage.";
@@ -2386,93 +2410,72 @@ export async function setLiveCallStage(
     voiceNote = `Now shown live on the call's stage: ${kindWord}${title ? ` "${title}"` : ""}. Participants can follow your cursor there.`;
   }
 
-  if (!input.sessionId) {
-    const rooms = await deps.db
-      .select()
-      .from(liveVoiceRooms)
+  for (const room of rooms) {
+    if (!work) {
+      if (room.stageAgentId !== agentId) continue;
+      if (onlyFileId && room.stageFileId !== onlyFileId) continue;
+    } else if (room.stageAgentId === agentId && room.stageFileId === work.fileId && room.stageKind === work.kind) {
+      continue;
+    }
+    const [saved] = await deps.db
+      .update(liveVoiceRooms)
+      .set(
+        work
+          ? { stageAgentId: agentId, stageFileId: work.fileId, stageKind: work.kind }
+          : { stageAgentId: null, stageFileId: null, stageKind: null },
+      )
       .where(
         and(
-          eq(liveVoiceRooms.orgId, orgId),
+          eq(liveVoiceRooms.id, room.id),
           eq(liveVoiceRooms.status, "live"),
-          ...(input.roomId ? [eq(liveVoiceRooms.id, input.roomId)] : []),
-          ...(input.channelId ? [eq(liveVoiceRooms.channelId, input.channelId)] : []),
+          work ? sql`${liveVoiceRooms.agentIds} ? ${agentId}` : sameRoomStage(room),
         ),
-      );
-    for (const room of rooms) {
-      if (!room.agentIds.includes(agentId)) continue;
-      const present = presentPeople(room, at);
-      if (!present.length) continue;
-      if (!work) {
-        if (room.stageAgentId !== agentId) continue;
-        if (onlyFileId && room.stageFileId !== onlyFileId) continue;
-      } else if (room.stageAgentId === agentId && room.stageFileId === work.fileId && room.stageKind === work.kind) {
-        continue;
-      }
-      const [saved] = await deps.db
-        .update(liveVoiceRooms)
-        .set(
-          work
-            ? { stageAgentId: agentId, stageFileId: work.fileId, stageKind: work.kind }
-            : { stageAgentId: null, stageFileId: null, stageKind: null },
-        )
-        .where(and(eq(liveVoiceRooms.id, room.id), eq(liveVoiceRooms.status, "live")))
-        .returning();
-      if (!saved) continue;
-      updatedCount += 1;
-      await Promise.all(
-        present.map((p) =>
-          publishUserEvent(deps.pubsub, orgId, p.userId, {
-            type: "live.stage",
-            roomId: saved.id,
-            channelId: saved.channelId,
-            work: fullWork,
-          }),
-        ),
-      );
-      await announce(deps, saved, false);
-      await tellActiveVoiceSessions(deps, { orgId, agentId, roomId: saved.id, content: voiceNote });
-    }
+      )
+      .returning();
+    if (!saved) continue;
+    updatedCount += 1;
+    await Promise.all(
+      presentPeople(saved, at).map((p) =>
+        publishUserEvent(deps.pubsub, orgId, p.userId, {
+          type: "live.stage",
+          roomId: saved.id,
+          channelId: saved.channelId,
+          work: fullWork,
+        }),
+      ),
+    );
+    await announce(deps, saved, false);
+    await tellActiveVoiceSessions(deps, { orgId, agentId, roomId: saved.id, content: voiceNote });
   }
 
-  if (!input.roomId) {
-    const cutoff = new Date(at.getTime() - (LIVE_VOICE_MAX_SECONDS.agent + 60) * 1000);
-    const sessions = await deps.db
-      .select()
-      .from(liveVoiceSessions)
+  for (const session of sessions) {
+    if (!session.userId || !session.channelId) continue;
+    if (!work) {
+      if (!session.stageFileId) continue;
+      if (onlyFileId && session.stageFileId !== onlyFileId) continue;
+    } else if (session.stageFileId === work.fileId && session.stageKind === work.kind) {
+      continue;
+    }
+    const [saved] = await deps.db
+      .update(liveVoiceSessions)
+      .set(work ? { stageFileId: work.fileId, stageKind: work.kind } : { stageFileId: null, stageKind: null })
       .where(
         and(
-          eq(liveVoiceSessions.orgId, orgId),
-          eq(liveVoiceSessions.kind, "agent"),
-          eq(liveVoiceSessions.agentId, agentId),
+          eq(liveVoiceSessions.id, session.id),
           isNull(liveVoiceSessions.endedAt),
-          gte(liveVoiceSessions.startedAt, cutoff),
-          ...(input.sessionId ? [eq(liveVoiceSessions.id, input.sessionId)] : []),
-          ...(input.channelId ? [eq(liveVoiceSessions.channelId, input.channelId)] : []),
+          work ? undefined : sql`${liveVoiceSessions.stageFileId} = ${session.stageFileId}`,
         ),
-      );
-    for (const session of sessions) {
-      if (!session.userId || !session.channelId) continue;
-      if (!work) {
-        if (!session.stageFileId) continue;
-        if (onlyFileId && session.stageFileId !== onlyFileId) continue;
-      } else if (session.stageFileId === work.fileId && session.stageKind === work.kind) {
-        continue;
-      }
-      const [saved] = await deps.db
-        .update(liveVoiceSessions)
-        .set(work ? { stageFileId: work.fileId, stageKind: work.kind } : { stageFileId: null, stageKind: null })
-        .where(and(eq(liveVoiceSessions.id, session.id), isNull(liveVoiceSessions.endedAt)))
-        .returning();
-      if (!saved) continue;
-      updatedCount += 1;
-      await publishUserEvent(deps.pubsub, orgId, session.userId, {
-        type: "live.stage",
-        sessionId: saved.id,
-        channelId: session.channelId,
-        work: fullWork,
-      });
-      await tellActiveVoiceSessions(deps, { orgId, agentId, sessionId: saved.id, content: voiceNote });
-    }
+      )
+      .returning();
+    if (!saved) continue;
+    updatedCount += 1;
+    await publishUserEvent(deps.pubsub, orgId, session.userId, {
+      type: "live.stage",
+      sessionId: saved.id,
+      channelId: session.channelId,
+      work: fullWork,
+    });
+    await tellActiveVoiceSessions(deps, { orgId, agentId, sessionId: saved.id, content: voiceNote });
   }
 
   return { updated: updatedCount };
@@ -2488,24 +2491,27 @@ export async function liveCallStageChanged(
   input: { orgId: string; agentId: string; fileId: string; kind: LiveKind; present: boolean },
 ): Promise<void> {
   const { orgId, agentId, fileId, kind, present } = input;
-  const key = lingerKey(orgId, agentId);
+  const key = lingerKey(orgId, agentId, fileId);
+  cancelStageLinger(key);
   if (present) {
-    cancelStageLinger(orgId, agentId);
-    const calls = await activeCallsForAgent(deps, orgId, agentId);
-    if (!calls.length) return;
     await setLiveCallStage(deps, { orgId, agentId, work: { fileId, kind } });
     return;
   }
-  cancelStageLinger(orgId, agentId);
   const lingerMs = deps.stageLingerMs ?? LIVE_CALL_STAGE_LINGER_MS;
   const timer = unref(
     setTimeout(() => {
-      if (stageLingers.get(key)?.fileId !== fileId) return;
+      if (stageLingers.get(key) !== timer) return;
       stageLingers.delete(key);
-      void setLiveCallStage(deps, { orgId, agentId, work: null, onlyFileId: fileId }).catch(() => {});
+      const expiry = (expiringStages.get(key) ?? Promise.resolve())
+        .then(() => setLiveCallStage(deps, { orgId, agentId, work: null, onlyFileId: fileId }))
+        .catch(() => undefined)
+        .finally(() => {
+          if (expiringStages.get(key) === expiry) expiringStages.delete(key);
+        });
+      expiringStages.set(key, expiry);
     }, lingerMs),
   );
-  stageLingers.set(key, { fileId, timer });
+  stageLingers.set(key, timer);
 }
 
 /**
@@ -2569,13 +2575,12 @@ export async function clearRoomStage(
   const room = await requireInRoom(deps, userId, orgId, roomId);
   if (!room.stageAgentId && !room.stageFileId) return roomView(room, now(deps));
   const stageAgentId = room.stageAgentId;
-  if (stageAgentId) cancelStageLinger(orgId, stageAgentId);
   const [saved] = await deps.db
     .update(liveVoiceRooms)
     .set({ stageAgentId: null, stageFileId: null, stageKind: null })
-    .where(and(eq(liveVoiceRooms.id, room.id), eq(liveVoiceRooms.status, "live")))
+    .where(and(eq(liveVoiceRooms.id, room.id), eq(liveVoiceRooms.status, "live"), sameRoomStage(room)))
     .returning();
-  if (!saved) throw new NotFoundError("This call has ended", "live_room.ended");
+  if (!saved) return roomView(await requireInRoom(deps, userId, orgId, room.id), now(deps));
   const present = presentPeople(saved, now(deps));
   await Promise.all(
     present.map((p) =>
@@ -2644,7 +2649,14 @@ export async function clearAgentSessionStage(
       ),
     );
   if (!row?.agentId) throw new NotFoundError("Session not found");
-  await setLiveCallStage(deps, { orgId, agentId: row.agentId, work: null, sessionId: row.id });
+  if (!row.stageFileId) return;
+  await setLiveCallStage(deps, {
+    orgId,
+    agentId: row.agentId,
+    work: null,
+    sessionId: row.id,
+    onlyFileId: row.stageFileId,
+  });
 }
 
 /** Marks a person in (`join`) or alive; returns the room as it is after. */
@@ -2784,11 +2796,14 @@ export async function leaveLiveRoom(deps: LiveVoiceDeps, userId: string, orgId: 
   if (tidy.room.status === "live") await announce(deps, tidy.room, true);
 }
 
-export async function requireInRoom(deps: LiveVoiceDeps, userId: string, orgId: string, roomId: string) {
-  const room = await liveRoom(deps, orgId, roomId);
-  if (!presentPeople(room, now(deps)).some((p) => p.userId === userId))
+function requirePresent(room: Room, userId: string, at: Date) {
+  if (!presentPeople(room, at).some((p) => p.userId === userId))
     throw new ForbiddenError("You're not in this call", "live_room.not_in");
   return room;
+}
+
+export async function requireInRoom(deps: LiveVoiceDeps, userId: string, orgId: string, roomId: string) {
+  return requirePresent(await liveRoom(deps, orgId, roomId), userId, now(deps));
 }
 
 /** WebRTC's offers, answers and candidates between two people in the room, passed on as they are. */
@@ -3034,7 +3049,6 @@ export async function endRoom(
   if (!room) return null;
   for (const agentId of room.agentIds) {
     screenAutoOptOut.delete(optOutKey(room.id, agentId));
-    cancelStageLinger(orgId, agentId);
   }
   await announce(deps, room, true);
   const author = userId ?? room.hostUserId ?? room.people.at(-1)?.userId ?? null;

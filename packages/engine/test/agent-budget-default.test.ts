@@ -5,17 +5,23 @@ import {
   agentBudgetState,
   agentBudgetsThisMonth,
   agentDetail,
+  agentSpendThisMonth,
+  BRAVE_SEARCH_NANO_USD,
   BudgetExceededError,
   budgetPercent,
   canViewCost,
   createAgent,
   DEFAULT_AGENT_BUDGET_NANO_USD,
+  FIRECRAWL_SCRAPE_NANO_USD,
   ForbiddenError,
   getOrgSettings,
   orgOverview,
+  orgPlanUsage,
   updateAgent,
   updateOrgSettings,
   usageReport,
+  usageSummary,
+  WEB_USAGE_PROVIDER,
   workspaceBudgetPercent,
 } from "../src";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -182,6 +188,52 @@ test("what its budget doesn't pay (Jev's judgments, the router) leaves an agent'
   // A budget changed recounts the month the same way.
   await updateAgent(fx.db, fx.owner.id, fx.org.id, fx.agent.id, { monthlyBudgetNanoUsd: 20_000_000 });
   expect((await agentBudgetState(fx.db, fx.org.id, fx.agent.id)).spentNanoUsd).toBe(spent);
+});
+
+// 06cd705148: web reads can cost money without being model calls, even when the counter is rebuilt.
+test("paid web tools stay on the payer's statement and out of the model budget at every recount", async () => {
+  const fx = await setup({ reply: () => ({ chunks: ["ok"], usage }) });
+  f = fx;
+  const { db, gateway } = fx;
+  const agentId = fx.agent.id;
+  const orgId = fx.org.id;
+  const owner = fx.owner.id;
+  const views = async () => ({
+    summary: await usageSummary(db, owner, orgId),
+    plan: await orgPlanUsage(db, owner, orgId),
+    list: (await agentBudgetsThisMonth(db, orgId)).get(agentId)?.spentNanoUsd,
+    page: (await agentDetail(db, owner, orgId, agentId)).month.spentNanoUsd,
+    spent: await agentSpendThisMonth(db, orgId, agentId),
+  });
+  const before = await views();
+  let charged = 0;
+  for (const [model, costNanoUsd, billedTo] of [
+    ["fetch", 0, "platform"],
+    ["brave", BRAVE_SEARCH_NANO_USD, "wallet"],
+    ["firecrawl", FIRECRAWL_SCRAPE_NANO_USD, "wallet"],
+  ] as const) {
+    await gateway.recordExternalUsage({
+      orgId,
+      agentId,
+      kind: "agent",
+      provider: WEB_USAGE_PROVIDER,
+      model,
+      inputTokens: 0,
+      outputTokens: 0,
+      costNanoUsd,
+      billedTo,
+    });
+    charged += costNanoUsd;
+    expect((await usageReport(db, owner, orgId)).totalNanoUsd).toBe(charged);
+    expect(await views()).toEqual(before);
+  }
+  await db.delete(schema.agentBudgetPeriods).where(eq(schema.agentBudgetPeriods.agentId, agentId));
+  await call(fx);
+  const spent = costNanoUsd("claude-sonnet-5-5", { ...usage, cacheReadTokens: 0, cacheWriteTokens: 0 });
+  expect((await agentBudgetState(db, orgId, agentId)).spentNanoUsd).toBe(spent);
+  await updateAgent(db, owner, orgId, agentId, { monthlyBudgetNanoUsd: 10_000_000_000 });
+  expect((await agentBudgetState(db, orgId, agentId)).spentNanoUsd).toBe(spent);
+  expect(await views()).toMatchObject({ list: spent, page: spent, spent });
 });
 
 test("budgetPercent rounds to one decimal and never divides by zero", () => {

@@ -79,8 +79,9 @@ AGPL and self-hostable) waits for human translators.
    document card's head (the document's own language, not the app's). Linux packages recommend `fonts-noto-cjk`. PDFs with CJK need embedded fonts (a follow-up).
 9. **Translating.** `bun run i18n:missing <code>` lists what a language lacks, and what was translated from English
    that has changed since (`outdated`, with the English then), with its notes, placeholders, plural forms and feminine
-   variant; `i18n:apply` merges a translated file after `checkLocale` and keeps each key's English in
-   `<code>.source.json` beside the language; `i18n:status` shows each language's share and outdated keys per surface.
+   variant. `i18n:apply` merges a translated file after `checkLocale`. Each surface keeps the original English
+   in `shared.source.json` and each language's changes in `<code>.source.json`. Updating one language leaves the
+   others' history intact. `i18n:status` shows each language's share and outdated keys per surface.
    A reviewer sets `ready: true` (and adds the language's native lists and iOS permission texts). Machine translation
    only with that review.
 

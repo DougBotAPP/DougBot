@@ -1,5 +1,5 @@
 import { htmlToText } from "@dougbot/adapters";
-import { cutText } from "./format";
+import { cutMarked, cutText } from "./format";
 
 /**
  * A long page read in parts (ADR 0109, addendum 2026-12-09): `web_fetch` used to give the first 20,000 characters of
@@ -26,6 +26,7 @@ export const MAP_CHARS = 6000;
 /** What one `find` gives: its matches, each with the lines around it. */
 const FIND_CHARS = 8000;
 const FIND_HITS = 20;
+const FIND_REFERENCES = 100;
 /** A matched line longer than this shows the part around its match. */
 const HIT_LINE_CHARS = 400;
 
@@ -34,13 +35,12 @@ export const pageLines = (text: string) => text.split("\n");
 /** Whether a pick asks for anything. */
 export const picksPart = (pick: PagePick) => Boolean(pick.section?.trim() || pick.find?.trim() || pick.lines?.trim());
 
-const fold = (s: string) =>
-  s
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
-    .toLowerCase()
-    .replace(/[\s ]+/g, " ")
-    .trim();
+const compactSpaces = (s: string) => (/ {2}|[^\S ]/.test(s) ? s.replace(/\s+/g, " ") : s);
+
+const fold = (s: string) => {
+  const plain = /[^\p{ASCII}]/u.test(s) ? s.normalize("NFD").replace(/\p{M}/gu, "") : s;
+  return compactSpaces(plain.toLowerCase().trim());
+};
 
 /** A heading as a reader sees it: no anchors (`¶`, `§`, `#`) or link marks around it. */
 const cleanTitle = (s: string) =>
@@ -137,9 +137,6 @@ export function mapLines(headings: PageHeading[], max = MAP_CHARS): string[] {
   return shown;
 }
 
-const howToRead = (url: string) =>
-  `Read any part of it with web_fetch on the same url and one of: \`section\` (a heading of the map), \`find\` (words to look for) or \`lines\` ("120-180"). Address: ${url}`;
-
 /**
  * A page past `budget` characters: its start and its map, within `budget`. A page that fits is given whole, as
  * before.
@@ -153,19 +150,27 @@ export function longPageText(o: {
 }): string {
   const extra = o.extra ?? "";
   const body = o.text.trim() || "(the page is empty)";
-  if (body.length + extra.length <= o.budget) return `Page: ${o.url}\n${body}${extra}`;
+  const address = `Page: ${o.url}\n`;
+  if (address.length + body.length + extra.length <= o.budget) return address + body + extra;
   const lines = pageLines(o.text);
-  const map = mapLines(o.headings);
-  const mapBlock = map.length > 0 ? `\n\nMap of the page (line: heading):\n${map.join("\n")}` : "";
-  const head = (k: number, chars: number) =>
-    `Page: ${o.url}\nThis page is long: ${lines.length} lines, ${o.text.length} characters. Shown: lines 1-${k} and ${map.length > 0 ? "the map of its headings" : "nothing more (it has no headings)"}. ${howToRead(o.url)}\n\n${cutText(lines.slice(0, k).join("\n"), chars)}`;
-  const room = Math.max(2000, o.budget - mapBlock.length - extra.length - 600);
+  const how =
+    'Read more with web_fetch on the same url and one of: `section` (heading), `find` (words) or `lines` ("120-180").';
+  const header = (k: number) =>
+    `${address}This page is long: ${lines.length} lines, ${o.text.length} characters. Shown: lines 1-${k}. ${how}\n\n`;
+  // Reserve the largest possible line number and leave room for the opening even on a small budget.
+  const available = o.budget - header(lines.length).length - extra.length;
+  const title = "\n\nMap of the page (line: heading):\n";
+  const mapRoom = Math.min(MAP_CHARS, Math.floor(available / 2) - title.length);
+  const map = mapRoom > 100 ? mapLines(o.headings, mapRoom) : [];
+  const mapBlock = map.length ? title + map.join("\n") : "";
+  const room = Math.max(0, available - mapBlock.length);
   let k = 0;
   let used = 0;
   while (k < lines.length && used + (lines[k]?.length ?? 0) + 1 <= room) used += (lines[k++]?.length ?? 0) + 1;
   // One line longer than the room (a minified page): its start.
   if (k === 0) k = 1;
-  return `${head(k, room)}${mapBlock}${extra}`;
+  const opening = cutText(lines.slice(0, k).join("\n"), room);
+  return cutText(header(k) + opening + mapBlock + extra, Math.max(0, o.budget));
 }
 
 /** "120-180", "120–180", "120" or "120-": the lines asked, inside the page. */
@@ -186,38 +191,201 @@ function linesText(lines: string[], from: number, to: number, budget: number): {
   for (let i = from; i <= to; i++) {
     const line = lines[i - 1] ?? "";
     if (out.length > 0 && used + line.length + 1 > budget) break;
-    out.push(out.length === 0 ? cutText(line, budget) : line);
+    out.push(out.length === 0 ? cutText(line, Math.max(0, budget)) : line);
     used += line.length + 1;
     last = i;
   }
   return { text: out.join("\n"), last };
 }
 
-const under = (headings: PageHeading[], line: number) => {
-  let at: PageHeading | null = null;
-  for (const h of headings) {
-    if (h.line > line) break;
-    at = h;
-  }
-  return at;
-};
-
 /** A line around its match, when it is too long to give whole. */
+function rawOffset(line: string, index: number): number {
+  // The match index is in folded text. Restore offsets lost to indentation, whitespace
+  // runs and combining marks before cropping the original, preserving its spelling.
+  let at = 0;
+  for (const token of line.matchAll(/\S+/gu)) {
+    const length = fold(token[0]).length;
+    if (index < at + length) {
+      let offset = index - at;
+      index = token.index;
+      for (const ch of token[0]) {
+        if (offset <= 0) break;
+        offset -= fold(ch).length;
+        index += ch.length;
+      }
+      break;
+    }
+    at += length + 1;
+  }
+  return index;
+}
+
 function around(line: string, index: number): string {
   if (line.length <= HIT_LINE_CHARS) return line;
-  const start = Math.max(0, index - HIT_LINE_CHARS / 2);
-  return `${start > 0 ? "…" : ""}${line.slice(start, start + HIT_LINE_CHARS)}${start + HIT_LINE_CHARS < line.length ? "…" : ""}`;
+  const offset = line.length === fold(line).length ? index : rawOffset(line, index);
+  const start = Math.max(0, offset - HIT_LINE_CHARS / 2);
+  const part = cutText(line.slice(start).replace(/^[\uDC00-\uDFFF]/, ""), HIT_LINE_CHARS);
+  return `${start > 0 ? "…" : ""}${part}${start + part.length < line.length ? "…" : ""}`;
+}
+
+/** Maximum retained text per page, also the upper bound for caching its search index. */
+export const KEPT_PAGE_CHARS = 600_000;
+
+// Keep only the search index of a retained page. A different body (a refresh or a truncated
+// copy) cannot reuse offsets. The page cache owns its lifetime, never a URL shared by tenants.
+interface SearchIndex {
+  normalized: string | Buffer;
+  starts: Uint32Array;
+  wide: boolean;
+}
+interface PageIndex {
+  text: string;
+  lines: string[];
+  search?: SearchIndex;
+  sections?: NumberedHeading[];
+}
+const indexed = new WeakMap<object, PageIndex>();
+
+function searchIndex(lines: string[], keep: boolean): SearchIndex {
+  const starts = new Uint32Array(lines.length);
+  let length = 0;
+  const normalized = lines
+    .map((line, i) => {
+      const s = fold(line);
+      starts[i] = length;
+      length += s.length + 1;
+      return s;
+    })
+    .join(" ");
+  // Keep a single representation. UTF-16 preserves string positions even across surrogate pairs.
+  const wide = keep && /[^\p{ASCII}]/u.test(normalized);
+  return { normalized: keep ? Buffer.from(normalized, wide ? "utf16le" : "utf8") : normalized, starts, wide };
+}
+
+const searchWords = (phrase: string) => phrase.split(" ").filter((w) => w.length > 1);
+
+function findLines(index: SearchIndex, phrase: string) {
+  const { normalized, starts, wide } = index;
+  const endOfText = (wide ? normalized.length / 2 : normalized.length) + 1;
+  // The encoded search respects code unit boundaries. Signed shift also preserves -1 for a miss.
+  const locate = (term: string, from = 0) =>
+    wide && typeof normalized !== "string"
+      ? normalized.indexOf(term, from * 2, "utf16le") >> 1
+      : normalized.indexOf(term, from);
+  const exact = new Map<number, number>();
+  const wrapped = new Map<number, number>();
+  // Count every matching line, but keep only the windows, their trailing context and the next addresses.
+  let exactCount = 0;
+  let wrappedCount = 0;
+  const record = (hits: Map<number, number>, line: number, offset: number) => {
+    if (hits === exact) exactCount++;
+    else wrappedCount++;
+    if (hits.size < FIND_HITS + FIND_REFERENCES) hits.set(line, offset);
+  };
+  for (let at = phrase ? locate(phrase) : -1; at >= 0; ) {
+    let line = 0,
+      end = starts.length;
+    while (line + 1 < end) {
+      const mid = (line + end) >>> 1;
+      if ((starts[mid] ?? Infinity) <= at) line = mid;
+      else end = mid;
+    }
+    const next = starts[end] ?? endOfText;
+    // A quotation may wrap within the excerpt. A blank line produces two spaces in the
+    // index, which a folded phrase (one space) cannot cross.
+    const stop = at + phrase.length;
+    if (stop < next) record(exact, line, at - (starts[line] ?? 0));
+    else if (stop < (starts[line + 4] ?? endOfText)) record(wrapped, line, at - (starts[line] ?? 0));
+    at = locate(phrase, next);
+  }
+  // Only after no phrase was found, try its words on a single line in any order.
+  if (!exactCount && !wrappedCount) {
+    const words = searchWords(phrase);
+    if (words.length >= 2) {
+      // Only a line containing the longest word could match all the words.
+      const longest = words.reduce((a, b) => (a.length >= b.length ? a : b));
+      let at = locate(longest);
+      for (let i = 0; at >= 0 && i < starts.length; i++) {
+        const next = starts[i + 1] ?? endOfText;
+        if (at >= next) continue;
+        const from = starts[i] ?? 0;
+        const line =
+          typeof normalized === "string"
+            ? normalized.slice(from, next - 1)
+            : wide
+              ? normalized.toString("utf16le", from * 2, (next - 1) * 2)
+              : normalized.toString("utf8", from, next - 1);
+        if (words.every((w) => line.includes(w))) record(exact, i, line.indexOf(words[0] ?? ""));
+        at = locate(longest, next);
+      }
+    }
+  }
+  return { exact, wrapped, count: exactCount || wrappedCount };
+}
+
+interface NumberedHeading extends PageHeading {
+  id: string;
+  names: string[];
+}
+
+/** Plain text specifications and licenses: a numbered heading after an empty line, outside code.
+ * An indented table of contents or a line of dots and a page number is not the clause itself. */
+function numberedHeadings(lines: string[]): NumberedHeading[] {
+  const headings: NumberedHeading[] = [];
+  let fenced = false;
+  for (const [i, line] of lines.entries()) {
+    if (/^\s*(?:```|~~~)/.test(line)) fenced = !fenced;
+    if (fenced || !line || line.length > 150 || lines[i - 1]?.trim()) continue;
+    const m = /^(?:Appendix )?((?:[A-Z]|\d{1,4})(?:\.\d{1,4}){0,5})\.[ \t]+(\S.*)$/.exec(line);
+    if (!m?.[1] || !m[2] || /(?:\.\s*){3,}\d+$/.test(line)) continue;
+    const id = m[1].toLowerCase();
+    // A wrapped title is aligned under its first word, with a blank before the body.
+    const extra = lines[i + 1] ?? "";
+    const indent = line.length - m[2].length;
+    const wrap = extra.length <= 150 && extra.search(/\S/) === indent && !lines[i + 2]?.trim() ? extra : "";
+    const title = cleanTitle(line + wrap);
+    const names = [fold(title), fold(cleanTitle(m[2] + wrap))];
+    // A word broken after a hyphen may be quoted either way. Keep the original in the excerpt.
+    if (wrap && line.endsWith("-")) {
+      const rest = wrap.trimStart();
+      names.push(fold(cleanTitle(line + rest)), fold(cleanTitle(m[2] + rest)));
+    }
+    headings.push({
+      id,
+      line: i + 1,
+      level: id.split(".").length,
+      title,
+      names,
+    });
+  }
+  return headings.length > 1 ? headings : [];
+}
+
+interface PartRequest {
+  url: string;
+  text: string;
+  headings: PageHeading[];
+  pick: PagePick;
+  budget: number;
 }
 
 /**
  * The part of a page an agent asked for, within `budget`: a section by its heading, the lines with some words, or a
  * range of lines. What isn't there says what is (the closest headings, or none).
  */
-export function pagePart(o: { url: string; text: string; headings: PageHeading[]; pick: PagePick; budget: number }): {
-  text: string;
-  found: boolean;
-} {
-  const lines = pageLines(o.text);
+export function pagePart(o: PartRequest, owner?: object): { text: string; found: boolean } {
+  const { text, found } = readPart(o, owner);
+  // Even an empty result includes its URL, the query and possibly the nearest headings.
+  return { text: cutText(text, Math.max(0, o.budget)), found };
+}
+
+function readPart(o: PartRequest, owner?: object) {
+  const cached = owner && indexed.get(owner);
+  const page: PageIndex = cached?.text === o.text ? cached : { text: o.text, lines: pageLines(o.text) };
+  const { lines } = page;
+  // Don't retain a large array of tiny lines or a full page that the reader itself would trim.
+  const keep = Boolean(owner) && lines.length * 24 <= o.text.length && o.text.length <= KEPT_PAGE_CHARS;
+  if (owner && keep && cached !== page) indexed.set(owner, page);
   const total = lines.length;
   const tail = (last: number, to: number) =>
     last < to ? `\n\n[Cut at line ${last} of ${to}: continue with lines "${last + 1}-${to}".]` : "";
@@ -236,18 +404,39 @@ export function pagePart(o: { url: string; text: string; headings: PageHeading[]
 
   if (o.pick.section?.trim()) {
     const want = fold(cleanTitle(o.pick.section));
-    const exact = o.headings.find((h) => fold(h.title) === want);
-    const within = exact ?? o.headings.find((h) => fold(h.title).includes(want));
+    let headings = o.headings;
+    let within = want ? headings.find((h) => fold(h.title) === want) : undefined;
+    if (!within && want) {
+      const numbered = page.sections ?? numberedHeadings(lines);
+      if (keep && numbered.length * 384 <= o.text.length) page.sections = numbered;
+      const id = /^(?:(?:section|appendix|§)\s*)?((?:[a-z]|\d{1,4})(?:\.\d{1,4}){0,5})\.?$/.exec(want)?.[1];
+      const options = numbered.filter((h) => (id ? h.id === id : h.names.includes(want)));
+      if (options.length > 1) {
+        const choices = options
+          .slice(0, 15)
+          .map((h) => `${h.line}: ${h.title}`)
+          .join("\n");
+        return {
+          found: false,
+          text: `Page: ${o.url}\nNo heading "${o.pick.section}" is unique. Ask by section number or line:\n${choices}`,
+        };
+      }
+      if (options.length) {
+        headings = numbered;
+        within = options[0];
+      } else if (headings.length) within = headings.find((h) => fold(h.title).includes(want));
+      else headings = numbered;
+    }
     if (!within) {
       const words = want.split(" ").filter((w) => w.length > 2);
-      const close = o.headings.filter((h) => words.some((w) => fold(h.title).includes(w))).slice(0, 15);
-      const listed = close.length > 0 ? close : o.headings.slice(0, 15);
+      const close = headings.filter((h) => words.some((w) => fold(h.title).includes(w))).slice(0, 15);
+      const listed = close.length > 0 ? close : headings.slice(0, 15);
       return {
         found: false,
         text: `Page: ${o.url}\nNo heading "${o.pick.section}" on this page. ${listed.length > 0 ? `Its headings closest to it:\n${listed.map((h) => `${h.line}: ${h.title}`).join("\n")}` : "It has no headings: use `find` or `lines`."}`,
       };
     }
-    const next = o.headings.find((h) => h.line > within.line && h.level <= within.level);
+    const next = headings.find((h) => h.line > within.line && h.level <= within.level);
     const to = next ? next.line - 1 : total;
     const got = linesText(lines, within.line, to, o.budget - 200);
     return {
@@ -257,47 +446,103 @@ export function pagePart(o: { url: string; text: string; headings: PageHeading[]
   }
 
   const phrase = fold(o.pick.find ?? "");
-  const words = phrase.split(" ").filter((w) => w.length > 1);
-  const folded = lines.map(fold);
-  const matchAt = (line: string) => {
-    if (phrase && line.includes(phrase)) return line.indexOf(phrase);
-    return words.length > 1 && words.every((w) => line.includes(w)) ? line.indexOf(words[0] ?? "") : -1;
-  };
-  const hits: number[] = [];
-  folded.forEach((line, i) => {
-    if (matchAt(line) >= 0) hits.push(i);
-  });
-  if (hits.length === 0) {
+  page.search ??= searchIndex(lines, keep);
+  const { exact, wrapped, count } = findLines(page.search, phrase);
+  if (!count) {
     return {
       found: false,
       text: `Page: ${o.url}\nNothing on this page says "${o.pick.find}" (${total} lines). Try other words, fewer of them, or read its map.`,
     };
   }
-  const blocks: string[] = [];
-  let used = 0;
-  let shown = 0;
-  let lastLine = -2;
-  for (const i of hits) {
-    if (shown >= FIND_HITS) break;
-    const from = Math.max(0, i - 3);
-    const to = Math.min(total - 1, i + 4);
-    const heading = under(o.headings, i + 1);
-    const rows: string[] = [];
-    for (let j = Math.max(from, lastLine + 1); j <= to; j++) {
-      const raw = lines[j] ?? "";
-      const shownLine = j === i ? around(raw, Math.max(0, matchAt(folded[j] ?? ""))) : cutText(raw, 200);
-      if (shownLine.trim()) rows.push(`${j + 1}: ${shownLine}`);
-    }
-    const block = `${heading && heading.line !== i + 1 ? `[under ${heading.line}: ${cutText(heading.title, 80)}]\n` : ""}${rows.join("\n")}`;
-    if (used + block.length + 2 > Math.min(FIND_CHARS, o.budget - 300) && shown > 0) break;
-    blocks.push(block);
-    used += block.length + 2;
-    lastLine = to;
-    shown++;
+  // A wrapped phrase must not displace literal hits. Combine them only when all windows fit.
+  if (exact.size && wrapped.size && exact.size + wrapped.size <= FIND_HITS) {
+    const both = new Map([...exact, ...wrapped].sort(([a], [b]) => a - b));
+    const result = excerptsFor(o, lines, both, phrase);
+    if (result.complete && result.text.length <= o.budget) return result;
   }
-  const more = hits.length - shown;
+  return excerptsFor(o, lines, exact.size ? exact : wrapped, phrase, count);
+}
+
+function excerptsFor(
+  o: PartRequest,
+  lines: string[],
+  matches: Map<number, number>,
+  phrase: string,
+  count = matches.size,
+) {
+  const total = lines.length;
+  const hits = [...matches.keys()];
+  // A phrase in a unique heading can identify the right section without appearing in its answer.
+  // Show its short introduction only if this preserves every hit that fits in the normal windows.
+  const room = Math.min(FIND_CHARS, o.budget - 300);
+  const titles =
+    o.headings.length && hits.length <= FIND_HITS && searchWords(phrase).length > 1
+      ? o.headings.filter((h) => fold(h.title).includes(phrase) && matches.has(h.line - 1))
+      : [];
+  const title = titles.length === 1 ? titles[0] : undefined;
+  const excerpts = (expand: boolean) => {
+    const blocks: string[] = [];
+    let used = 0;
+    let shown = 0;
+    let lastLine = -2;
+    let next = 0;
+    let expanded = false;
+    for (const i of hits) {
+      if (shown >= FIND_HITS) break;
+      const from = Math.max(0, i - 3);
+      while ((o.headings[next]?.line ?? Infinity) <= i + 1) next++;
+      const heading = o.headings[next - 1];
+      let to = Math.min(total - 1, i + 4);
+      if (expand && heading) {
+        // A code example often names a setting and the last paragraph of the section explains its limits.
+        const end = (o.headings[next]?.line ?? total + 1) - 2;
+        const reach = title ? (title.line === i + 1 ? 100 : 0) : 12;
+        if (end > to && end - i <= reach) {
+          to = end;
+          expanded = true;
+        }
+      }
+      const rows: string[] = [];
+      for (let j = Math.max(from, lastLine + 1); j <= to; j++) {
+        const raw = lines[j] ?? "";
+        const at = matches.get(j) ?? -1;
+        const shownLine = at >= 0 ? around(raw, at) : cutMarked(raw, 200);
+        if (shownLine.trim()) rows.push(`${j + 1}: ${shownLine}`);
+      }
+      if (!rows.length) {
+        shown++;
+        continue;
+      }
+      const block = `${heading && heading.line !== i + 1 ? `[under ${heading.line}: ${cutText(heading.title, 80)}]\n` : ""}${rows.join("\n")}`;
+      if (used + block.length + 2 > room && shown > 0) break;
+      blocks.push(block);
+      used += block.length + 2;
+      lastLine = to;
+      shown++;
+    }
+    return { blocks, shown, used, expanded };
+  };
+  const draft = excerpts(hits.length <= FIND_HITS);
+  const { blocks, shown, used } =
+    draft.expanded && (draft.shown < hits.length || draft.used > room) ? excerpts(false) : draft;
+  const more = count - shown;
+  const header = `Page: ${o.url}\n${count} line${count === 1 ? "" : "s"} of ${total} say "${compactSpaces(o.pick.find ?? "")}"`;
+  let hint = "";
+  if (more) {
+    hint = ` (the first ${shown} below; ${more} more: narrow the words or read with \`lines\``;
+    // Keep references inside the header so the judge cannot treat line numbers as quoted text.
+    const space = o.budget - header.length - hint.length - used - 4;
+    let refs = "";
+    for (const i of hits.slice(shown, shown + FIND_REFERENCES)) {
+      const ref = `${refs ? ", " : "; next at "}${i + 1}`;
+      if (refs.length + ref.length > space) break;
+      refs += ref;
+    }
+    hint += `${refs})`;
+  }
   return {
+    complete: !more && used <= room,
     found: true,
-    text: `Page: ${o.url}\n${hits.length} line${hits.length === 1 ? "" : "s"} of ${total} say "${o.pick.find}"${more > 0 ? ` (the first ${shown} below; ${more} more: narrow the words or read with \`lines\`)` : ""}:\n\n${blocks.join("\n\n")}`,
+    text: `${header}${hint}:\n\n${blocks.join("\n\n")}`,
   };
 }

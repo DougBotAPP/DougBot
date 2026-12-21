@@ -1,0 +1,307 @@
+import { expect, test } from "bun:test";
+import {
+  advance,
+  CONTINUE,
+  type ContinuationState,
+  type ContinuationVerdict,
+  decideTurnEnd,
+  hasUnrecoveredFailure,
+  type RunStepSummary,
+  type TurnEnd,
+  type TurnKind,
+} from "../src/continuation";
+import { TURNED_AWAY_MAX } from "../src/who-gives-work";
+
+const kinds: TurnKind[] = ["conversation", "routine", "agents_dm"];
+const verdicts: ContinuationVerdict[] = ["continue", "untried", "unbacked", "done", "secret", "leave", "ask"];
+const cap = (kind: TurnKind) => (kind === "routine" ? CONTINUE.routineMaxPerRun : CONTINUE.maxPerRun);
+
+const turn = (kind: TurnKind, verdict: ContinuationVerdict, state: ContinuationState): TurnEnd => ({
+  kind,
+  state,
+  executed: 1,
+  bound: null,
+  quiet: false,
+  decided: null,
+  unanswered: false,
+  unreached: "",
+  judged: "Vou conferir os documentos.",
+  mission: false,
+  wakesLater: async () => false,
+  verdict: async () => verdict,
+});
+
+// 9ba1cb62bb, 74a28b90d5, a8ff80a98e. Some rewrites deliberately don't consume the ordinary budget.
+// Count the remaining one-shot flags and bounded exceptions as well. Every continuation must spend one.
+function remaining(kind: TurnKind, s: ContinuationState) {
+  const available = [s.askNudged, s.secretNudged, s.pathsNudged, s.toolsNudged, s.requestNudged].filter(
+    (x) => !x,
+  ).length;
+  return cap(kind) - s.count + TURNED_AWAY_MAX - (s.turnedAway ?? 0) + available;
+}
+
+test("all decision families consume a finite allowance, even with no tool progress", async () => {
+  const cases: Partial<TurnEnd>[] = [
+    {},
+    { quiet: true },
+    { judged: "" },
+    { decided: "approved" },
+    { unanswered: true },
+    { widgetOwed: true },
+    { openRequest: "request" },
+    { namedTools: ["web_fetch"] },
+    { localPaths: ["~/README.md"] },
+    { unreached: "mention" },
+    { judged: "Só aceito ordens do diretor." },
+    { missingPageQuote: true },
+  ];
+  const reached = new Set<string>();
+  for (const kind of kinds)
+    for (let count = 0; count <= cap(kind); count++)
+      for (const executed of [0, 1, 2])
+        for (const verdict of verdicts)
+          for (const extra of cases) {
+            const state = { count, executedAtNudge: 1 };
+            const d = await decideTurnEnd({ ...turn(kind, verdict, state), executed, ...extra });
+            if (d.outcome !== "continue") continue;
+            reached.add(d.rule);
+            const next = advance(state, d, executed);
+            expect(remaining(kind, next)).toBe(remaining(kind, state) - 1);
+            expect(next.count).toBeLessThanOrEqual(cap(kind));
+            if (["promise", "untried", "unbacked", "unreached", "leave"].includes(d.rule) && count > 0)
+              expect(executed).toBeGreaterThan(state.executedAtNudge);
+          }
+  for (const rule of [
+    "ask",
+    "secret",
+    "turned_away",
+    "tool_names",
+    "local_paths",
+    "open_request",
+    "promise",
+    "untried",
+    "unbacked",
+    "unreached",
+    "leave",
+    "widget",
+    "decision",
+    "answer",
+  ])
+    expect(reached.has(rule)).toBe(true);
+});
+
+// f287ba0994, 2fa8155e52. Even when a rewrite or judge is available, a hard stop wins.
+test("f287ba0994, 2fa8155e52: every hard stop bypasses judgment and wording holds across all turn kinds", async () => {
+  for (const kind of kinds)
+    for (const bound of ["turn_cap", "reported", "research_budget", "stuck", "step_limit"])
+      for (const verdict of verdicts)
+        for (const count of [0, 1, cap(kind)]) {
+          let judged = 0;
+          const d = await decideTurnEnd({
+            ...turn(kind, verdict, { count }),
+            bound,
+            widgetOwed: kind === "routine",
+            missingPageQuote: true,
+            localPaths: ["~/README.md"],
+            namedTools: ["web_fetch"],
+            verdict: async () => {
+              judged++;
+              return verdict;
+            },
+          });
+          expect(d).toEqual({ outcome: "done", rule: bound });
+          expect(judged).toBe(0);
+        }
+});
+
+// cd3d4d765f, 74a28b90d5. An outstanding question survives each wording hold even at the last ordinary turn.
+test("an ask at any count becomes one card after at most one rewrite of each kind", async () => {
+  for (let count = 0; count <= cap("conversation"); count++)
+    for (let mask = 0; mask < 4; mask++) {
+      const t = turn("conversation", "ask", { count });
+      const ask = await decideTurnEnd(t);
+      expect(ask.rule).toBe("ask");
+      let state = advance(t.state, ask, t.executed);
+      const holds = { localPaths: mask & 1 ? ["~/README.md"] : [], namedTools: mask & 2 ? ["web_fetch"] : [] };
+      for (const rule of [...(mask & 1 ? ["local_paths"] : []), ...(mask & 2 ? ["tool_names"] : [])]) {
+        const d = await decideTurnEnd({ ...t, state, ...holds });
+        expect(d.rule).toBe(rule);
+        state = advance(state, d, t.executed);
+        expect(state.askPending).toBe(true);
+      }
+      expect((await decideTurnEnd({ ...t, state, ...holds })).outcome).toBe("ask_card");
+    }
+});
+
+// b89da3c86b, 565fd71de9, 524c4c5330, d1974ed8c0. A mention, a question and a secret have distinct routes.
+test("a question cannot convert a secret into a normal card or skip an undelivered handoff", async () => {
+  for (const kind of kinds)
+    for (const unreached of ["", "@doug"])
+      for (const secretNudged of [true, false]) {
+        for (const verdict of verdicts) {
+          const t = { ...turn(kind, verdict, { count: 0, secretNudged }), unreached, judged: "Quer que eu continue?" };
+          const d = await decideTurnEnd(t);
+          if (verdict === "secret") {
+            expect(d.rule).toBe(kind !== "conversation" ? "ask_elsewhere" : secretNudged ? "secret_cap" : "secret");
+            expect((await decideTurnEnd({ ...t, missingPageQuote: true, namedTools: ["web_fetch"] })).rule).toBe(
+              d.rule,
+            );
+          }
+          if (verdict === "untried" || verdict === "unbacked") expect(d.rule).toBe(verdict);
+          if (verdict === "continue")
+            expect(d.rule).toBe(unreached ? "unreached" : kind === "conversation" ? "asked" : "promise");
+          if (kind !== "conversation") expect(d.outcome).not.toBe("ask_card");
+        }
+      }
+});
+
+// a86f9a6458, e9f25762b8. Greetings stop being small talk once there is work. A durable wake keeps its promise.
+test("a greeting skips the judge only without work, and a pending wake prevents duplicate status", async () => {
+  for (const executed of [0, 1, 2, 100])
+    for (const wakes of [false, true])
+      for (const returns of [false, true]) {
+        let calls = 0;
+        const d = await decideTurnEnd({
+          ...turn("conversation", "continue", { count: 0 }),
+          smallTalk: true,
+          executed,
+          wakesLater: async () => wakes,
+          comesBack: async () => returns,
+          verdict: async () => {
+            calls++;
+            return "continue";
+          },
+        });
+        expect(d.rule).toBe(!executed ? "small_talk" : wakes ? "wakes_later" : returns ? "comes_back" : "promise");
+        expect(calls).toBe(executed > 0 && !wakes ? 1 : 0);
+      }
+});
+
+// 1dd69cec72. Enumerate every trace up to four events against a forward fold, independent of the reverse scan.
+test("only a later successful step clears an unrecovered failure", () => {
+  const events: [RunStepSummary, boolean | null][] = [
+    [{ kind: "error", data: {} }, true],
+    [{ kind: "message", data: {} }, false],
+    [{ kind: "tool_result", data: { isError: true } }, null],
+    [{ kind: "tool_result", data: {} }, false],
+    [{ kind: "model_call", data: { text: " ", narration: "\n", toolCalls: 0, executed: 0 } }, null],
+    [{ kind: "model_call", data: { text: "ok" } }, false],
+    [{ kind: "model_call", data: { narration: "ok" } }, false],
+    [{ kind: "model_call", data: { executed: 1 } }, false],
+    [{ kind: "model_call", data: { toolCalls: 1 } }, false],
+    [{ kind: "context", data: {} }, null],
+  ];
+  function check(trace: RunStepSummary[], failed: boolean) {
+    expect(hasUnrecoveredFailure(trace)).toBe(failed);
+    if (trace.length < 4) for (const [event, status] of events) check([...trace, event], status ?? failed);
+  }
+  check([], false);
+});
+
+test("e1c8f9ea2c: a first web read after another nudge can still leave literal quotes unverified", async () => {
+  for (let count = 0; count <= CONTINUE.maxPerRun; count++) {
+    for (const before of [0, 1, 2, 8]) {
+      for (const executed of [before, before + 1, before + 2]) {
+        const state = { count, executedAtNudge: before };
+        const eligible = count < CONTINUE.maxPerRun && (count === 0 || executed > before);
+        for (const verdict of [
+          null,
+          async () => "done" as const,
+          async () => "untried" as const,
+          async () => "unbacked" as const,
+        ]) {
+          const t = { ...turn("conversation", "done", state), executed, verdict, missingPageQuote: true };
+          const d = await decideTurnEnd(t);
+          expect(d.outcome === "continue").toBe(eligible);
+          if (!eligible) continue;
+          expect(d.rule).toBe("unbacked");
+          expect(d.nudge).toContain("find");
+          const next = advance(state, d, executed);
+          expect(next.count).toBe(count + 1);
+          expect((await decideTurnEnd({ ...t, state: next })).outcome).toBe("done");
+          expect((await decideTurnEnd({ ...t, state: next, missingPageQuote: false, verdict: null })).outcome).toBe(
+            "done",
+          );
+        }
+      }
+    }
+  }
+});
+
+test("e1c8f9ea2c: a held draft needs a complete replacement even when only a quotation was missing", async () => {
+  for (const kind of kinds) {
+    for (let count = 0; count < cap(kind); count++) {
+      for (const missingPageQuote of [false, true]) {
+        const state = { count, executedAtNudge: count };
+        const t = { ...turn(kind, "unbacked", state), executed: count + 1, missingPageQuote };
+        const d = await decideTurnEnd(t);
+        expect(d.rule).toBe("unbacked");
+        expect(d.nudge).toContain("Not posted");
+        expect(d.nudge).toContain("complete answer");
+        expect(d.nudge).toContain("requested format");
+        expect(d.nudge).toContain("calculations");
+        expect(d.nudge?.includes("web_fetch")).toBe(missingPageQuote);
+        const next = advance(state, d, t.executed);
+        expect((await decideTurnEnd({ ...t, state: next })).outcome).toBe("done");
+      }
+    }
+  }
+});
+
+// 27c1a94105, 7722cd7c5d: the operands matched both sources but the draft reversed the subtraction.
+test("an explicitly ordered integer calculation is checked in either direction and in any field order", async () => {
+  const values = [-9007199254740993n, -1n, 0n, 1n, 63n, 512n, 9007199254740993n];
+  for (const x of values)
+    for (const y of values) {
+      for (const [operation, answer] of [
+        ["menos", x - y],
+        ["minus", x - y],
+        ["+", x + y],
+        ["times", x * y],
+      ] as const) {
+        const row = (result: bigint) => `custo=${y} saldo=${result} total=${x}`;
+        const request = `Calcule total ${operation} custo em decimal. Formato total=inteiro custo=inteiro saldo=inteiro.`;
+        const t = { ...turn("conversation", "done", { count: 0 }), calculationRequest: request };
+        expect((await decideTurnEnd({ ...t, judged: row(answer) })).outcome).toBe("done");
+        for (const wrong of [answer + 1n, ...(answer !== 0n ? [-answer] : [])]) {
+          const d = await decideTurnEnd({ ...t, judged: row(wrong) });
+          expect(d.rule).toBe("unbacked");
+          expect(d.nudge).toContain(`= ${answer}`);
+        }
+      }
+    }
+});
+
+test("checking arithmetic preserves turn limits, source checks and higher priority decisions and abstains on ambiguity", async () => {
+  const t = {
+    ...turn("conversation", "done", { count: 0 }),
+    calculationRequest: "Compute x minus y. Format x=integer y=integer delta=integer.",
+    judged: "x=63 y=512 delta=449",
+  };
+  const d = await decideTurnEnd(t);
+  expect(d.nudge).toContain("63 - 512 = -449");
+  expect((await decideTurnEnd({ ...t, missingPageQuote: true })).nudge).toContain("web_fetch");
+  expect((await decideTurnEnd({ ...t, missingPageQuote: true })).nudge).toContain("63 - 512 = -449");
+  expect((await decideTurnEnd({ ...t, bound: "turn_cap" })).rule).toBe("turn_cap");
+  expect((await decideTurnEnd({ ...t, verdict: async () => "secret" })).rule).toBe("secret");
+  expect((await decideTurnEnd({ ...t, wakesLater: async () => true })).outcome).toBe("waiting");
+  expect((await decideTurnEnd({ ...t, state: advance(t.state, d, t.executed) })).outcome).toBe("done");
+  for (const judged of [
+    t.judged + " more",
+    t.judged + " z=1",
+    t.judged + "\n" + t.judged,
+    "x=63 x=512 delta=449",
+    "x=6.3 y=512 delta=449",
+    "x=63 y=512 b=449",
+  ]) {
+    expect((await decideTurnEnd({ ...t, judged })).outcome).toBe("done");
+  }
+  for (const calculationRequest of [
+    "Compute x minus y.",
+    "Show an example.",
+    "Compute x minus y times z. Format x=integer y=integer delta=integer.",
+    t.calculationRequest + " Compute y minus x.",
+  ]) {
+    expect((await decideTurnEnd({ ...t, calculationRequest })).outcome).toBe("done");
+  }
+});

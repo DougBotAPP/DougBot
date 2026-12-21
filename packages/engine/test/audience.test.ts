@@ -3,6 +3,7 @@ import { BRAIN_PROTOCOL, userTopic } from "@dougbot/adapters";
 import { and, eq, rowsOf, schema, sql } from "@dougbot/db";
 import {
   addChannelMember,
+  agentRights,
   audienceSql,
   canTalkTo,
   createAgent,
@@ -11,6 +12,7 @@ import {
   createRoutine,
   dispatchMentions,
   drainOutbox,
+  editsAgentSql,
   executeRoutineRun,
   ForbiddenError,
   getAgentBrain,
@@ -24,6 +26,8 @@ import {
   listRoutines,
   listsAgentSql,
   listsAgentTo,
+  managesAgentSql,
+  managesRoutinesSql,
   openDm,
   orgOverview,
   PLAN_OPENED_JOB,
@@ -36,8 +40,11 @@ import {
   setAgentEditors,
   setMemberRoles,
   speakerFor,
+  speakerOf,
   updateAgent,
   updateOrgSettings,
+  workingsOpenSql,
+  workingsOpenTo,
 } from "../src";
 import { keysReach } from "../src/audience";
 import { addMember, addUser, everyoneWithout, type Fixture, makeAdmin, setup } from "./fixtures";
@@ -303,34 +310,57 @@ describe("who can talk to the agent", () => {
     await setMemberRoles(f.db, f.owner.id, f.org.id, cara.id, [support.id]);
     await setMemberRoles(f.db, f.owner.id, f.org.id, dora.id, [tech.id]);
     const people = [f.owner.id, bia.id, cara.id, dora.id, caio.id];
+    // 45813dbadd, 01ff7afdbd. Compare the projected booleans themselves, including for an ownerless agent.
+    await everyoneWithout(f.db, f.org.id, "view_all_agents");
     let checked = 0;
     for (const base of ["talks", "does not"]) {
       if (base === "does not") await everyoneWithout(f.db, f.org.id, "talk_to_agents");
+      const viewers = await Promise.all(
+        people.map(async (person) => ({
+          person,
+          membership: await getMembership(f.db, person, f.org.id),
+        })),
+      );
       for (const audienceMode of ["everyone", "people", "owner"] as const)
-        for (const ownerUserId of [bia.id, null]) {
-          const set = { audienceMode, ownerUserId, audienceUserIds: [dora.id], audienceRoleIds: [support.id] };
-          const [row] = await f.db.update(schema.agents).set(set).where(eq(schema.agents.id, f.agent.id)).returning();
-          if (!row) throw new Error("no agent");
-          for (const person of people) {
-            const id = sql`${person}::text`;
-            const membership = await getMembership(f.db, person, f.org.id);
-            const [found] = rowsOf<Record<string, boolean>>(
-              await f.db.execute(sql`select ${audienceSql("a", id)} as talks, coalesce(${keysReachSql("a", id)}, false) as reach,
-                coalesce(${seesAgentDetailsSql("a", id)}, false) as sees from agents a where a.id = ${f.agent.id}::uuid`),
-            );
-            expect({ base, ...set, person, ...found } as Record<string, unknown>).toEqual({
-              base,
-              ...set,
-              person,
-              talks: canTalkTo(row, person, await speakerFor(f.db, f.org.id, person)),
-              reach: keysReach(row, person, membership),
-              sees: seesAgentDetails(row, person, membership),
-            });
-            checked++;
+        for (const ownerUserId of [bia.id, null])
+          for (const editors of [false, true]) {
+            const set = {
+              audienceMode,
+              ownerUserId,
+              audienceUserIds: [dora.id],
+              audienceRoleIds: [support.id],
+              editorUserIds: editors ? [bia.id] : [],
+              editorRoleIds: editors ? [tech.id] : [],
+            };
+            const [row] = await f.db.update(schema.agents).set(set).where(eq(schema.agents.id, f.agent.id)).returning();
+            if (!row) throw new Error("no agent");
+            for (const { person, membership } of viewers) {
+              const id = sql`${person}::text`;
+              const [found] = rowsOf<Record<string, boolean>>(
+                await f.db.execute(sql`select ${audienceSql("a", id)} as talks, ${keysReachSql("a", id)} as reach, ${editsAgentSql("a", id)} as edits,
+                ${managesAgentSql("a", id)} as manages, ${managesRoutinesSql("a", id)} as routines,
+                ${listsAgentSql("a", id, membership)} as listed, ${workingsOpenSql("a", id)} as workings,
+                ${seesAgentDetailsSql("a", id)} as sees from agents a where a.id = ${f.agent.id}::uuid`),
+              );
+              const rights = agentRights(row, person, membership);
+              expect({ base, ...set, person, ...found } as Record<string, unknown>).toEqual({
+                base,
+                ...set,
+                person,
+                talks: canTalkTo(row, person, speakerOf(membership)),
+                reach: keysReach(row, person, membership),
+                sees: seesAgentDetails(row, person, membership),
+                edits: rights.canEdit,
+                manages: rights.canManage,
+                routines: rights.canManageRoutines,
+                listed: listsAgentTo(row, person, membership),
+                workings: await workingsOpenTo(f.db, f.org.id, row, person),
+              });
+              checked++;
+            }
           }
-        }
     }
-    expect(checked).toBe(60);
+    expect(checked).toBe(120);
     const [none] = rowsOf<{ ok: boolean }>(
       await f.db.execute(sql`select ${audienceSql("a", sql`null::text`)} as ok from agents a limit 1`),
     );

@@ -394,6 +394,16 @@ test("provider errors propagate and record no usage", async () => {
   expect(await f.db.select().from(schema.usageRecords)).toHaveLength(0);
 });
 
+test("masking keeps the temporary retry deadline separate from the daily quota", async () => {
+  const limit = new ProviderError("rate limited by provider", true, 429);
+  f = await setup({ reply: () => limit });
+  for (const delay of [1, 5, 37, 61, 120]) {
+    limit.retryNotBefore = Date.now() + delay * 1000;
+    await expect(call(f)).rejects.toMatchObject({ status: 429, retryNotBefore: limit.retryNotBefore });
+  }
+  expect(await f.db.select().from(schema.usageRecords)).toHaveLength(0);
+});
+
 test("a provider that echoes the call's key doesn't pass it on, whatever its shape", async () => {
   f = await setup({
     reply: () =>

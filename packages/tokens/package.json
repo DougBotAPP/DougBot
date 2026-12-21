@@ -9,10 +9,15 @@
   "exports": {
     ".": "./src/index.ts",
     "./channel-refs": "./src/channel-refs.ts",
+    "./crm": "./src/crm.ts",
+    "./database-identifiers": "./src/database-identifiers.ts",
+    "./local-apps": "./src/local-apps.ts",
     "./look": "./src/look.ts",
+    "./marketplace": "./src/marketplace.ts",
     "./message-links": "./src/message-links.ts",
     "./names": "./src/names.ts",
-    "./skills": "./src/skills.ts"
+    "./skills": "./src/skills.ts",
+    "./vault": "./src/vault.ts"
   },
   "scripts": {
     "typecheck": "tsc -p tsconfig.json"

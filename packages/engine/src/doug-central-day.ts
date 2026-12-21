@@ -1,18 +1,12 @@
 import { holdEvents } from "@dougbot/adapters";
 import { and, type Database, eq, gt, inArray, isNotNull, isNull, lt, ne, or, schema, sql } from "@dougbot/db";
 import { eventTimes, occurrences } from "./calendar";
-import {
-  DOUG_CENTRAL_TIMEOUT_MS,
-  type DougCentralDeps,
-  dougCentralMemberships,
-  standingOf,
-  withinTime,
-} from "./doug-central";
+import { DOUG_CENTRAL_TIMEOUT_MS, type DougCentralDeps, dougCentralMemberships, withinTime } from "./doug-central";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { updateIssue } from "./issues";
 import { can, getMembership, type Membership } from "./organizations";
 import { localDate } from "./rrule";
-import { workRefusal } from "./standing";
+import { readRefusal, workRefusal } from "./standing";
 import { taskSeenSql } from "./task-access";
 import { QUEUE_STATUSES, queueJoin, queueOrder } from "./task-queue";
 import { agendaEnd } from "./team-agenda";
@@ -125,7 +119,7 @@ export async function getDougCentralDay(deps: DougCentralDeps, userId: string, f
   const memberships = await dougCentralMemberships(deps, userId);
   const results = await Promise.all(
     memberships
-      .filter((m) => standingOf(m.standing) !== "suspended" && can(m, "read"))
+      .filter((m) => !readRefusal(m.standing) && can(m, "read"))
       .map(async (m) => {
         try {
           const [tasks, events] = await withinTime(

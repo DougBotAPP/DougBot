@@ -217,6 +217,31 @@ async function reachableAgent(ctx: ToolContext, input: unknown, ai?: AiCheck, pu
   return { target, handle, run, hop: run.hop };
 }
 
+/** Questions and notes start work under the same spending limits and workspace pauses. */
+async function handOffAccess(ctx: ToolContext, run: AgentRun, agentId: string, handle: string) {
+  const { db, orgId, runId } = ctx;
+  const atLimit = await refusedAtLimit(db, run, agentId);
+  if (atLimit) return { refused: atLimit };
+  const personWaiting = (await runAuthorityById(db, orgId, runId)).kind === "person";
+  const cap = await checkUsageCap(db, orgId, { agentId, personWaiting });
+  if (cap.blocked) {
+    return {
+      refused: refuse(
+        `Cannot hand off to @${handle}: ${formatUsageCapMessage(cap.blocked)}. Tell the person in one line and do not retry or work around the cap.`,
+      ),
+    };
+  }
+  const paused = await checkGuardrailPause(db, orgId, { agentId, personWaiting });
+  if (paused) {
+    return {
+      refused: refuse(
+        `Cannot hand off to @${handle}: ${formatGuardrailPauseMessage(paused)} Tell the person in one line and do not retry.`,
+      ),
+    };
+  }
+  return { personWaiting };
+}
+
 /**
  * The built-in `ask_agent` tool (ADR 0034): an agent asks another agent of
  * the organization. The question goes to the private DM between the two
@@ -278,29 +303,44 @@ export function createAskAgentToolSource(
           "This is already a consultation between agents: answer with what you know, without asking another agent.",
         );
       }
-      // The answering run is one more that agents start on their own (ADR 0089).
-      const atLimit = await refusedAtLimit(db, reached.run, target.id);
-      if (atLimit) return atLimit;
-      const personWaiting = (await runAuthorityById(db, ctx.orgId, ctx.runId)).kind === "person";
-      const cap = await checkUsageCap(db, ctx.orgId, { agentId: target.id, personWaiting });
-      if (cap.blocked) {
-        return refuse(
-          `Cannot hand off to @${handle}: ${formatUsageCapMessage(cap.blocked)}. Tell the person in one line and do not retry or work around the cap.`,
-        );
-      }
-      // The workspace's kill switch (docs/adr/doug-0136-guardrails-and-governance.md): that agent can't start now.
-      const paused = await checkGuardrailPause(db, ctx.orgId, { agentId: target.id, personWaiting });
-      if (paused) {
-        return refuse(
-          `Cannot hand off to @${handle}: ${formatGuardrailPauseMessage(paused)} Tell the person in one line and do not retry.`,
-        );
-      }
+      const access = await handOffAccess(ctx, reached.run, target.id, handle);
+      if (access.refused) return access.refused;
 
       const waitId = `${ASYNC_WAIT}${Bun.randomUUIDv7()}`;
       const consultationId = Bun.randomUUIDv7();
       const laneKey = `${ctx.channelId}:${ctx.threadRootId}`;
       const relays = await runReadOutsideById(db, ctx.orgId, ctx.runId);
       const created = await db.transaction(async (tx) => {
+        // A parallel call may already have sent it. A consult_reply can also wake a new run which
+        // asks the answered question again. Only that wake inherits the matching questions, never
+        // the next person's request. Verify the full stored text (the notice can be truncated).
+        await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`handoffs:${ctx.runId}`}))`);
+        const [repeat] = await tx
+          .select({ status: agentConsultations.status })
+          .from(agentConsultations)
+          .where(
+            and(
+              eq(agentConsultations.orgId, ctx.orgId),
+              eq(agentConsultations.askerAgentId, ctx.agentId),
+              eq(agentConsultations.targetAgentId, target.id),
+              eq(agentConsultations.kind, "question"),
+              eq(agentConsultations.question, question),
+              or(
+                eq(agentConsultations.askerRunId, ctx.runId),
+                parentChain.replyIds.length ? inArray(agentConsultations.id, parentChain.replyIds) : undefined,
+              ),
+              or(
+                and(eq(agentConsultations.status, "open"), eq(agentConsultations.askerRunId, ctx.runId)),
+                and(
+                  eq(agentConsultations.status, "answered"),
+                  eq(agentConsultations.syntheticFailure, false),
+                  isNotNull(agentConsultations.answer),
+                ),
+              ),
+            ),
+          )
+          .limit(1);
+        if (repeat) return repeat.status === "open" ? "pending" : "answered";
         const channel = await openAgentDm(tx, ctx.orgId, ctx.agentId, target.id);
         const message = await insertMessage(tx, {
           orgId: ctx.orgId,
@@ -333,6 +373,15 @@ export function createAskAgentToolSource(
           .returning();
         return row;
       });
+      if (created === "pending" || created === "answered") {
+        return {
+          content:
+            created === "pending"
+              ? `@${handle} already has this question. Its answer will reach you here. Do not send it again.`
+              : `@${handle} already answered this question. Use the reply you received. Do not send it again.`,
+          data: { duplicateOf: { agentId: target.id, status: created } },
+        };
+      }
       if (!created) return refuse(`Could not reach @${handle}. Go on without it.`);
       markOrgResource(ctx.orgId, "consultations");
       await publishConsultEvent(db, deps.pubsub, ctx.orgId, ctx.runId, {
@@ -390,7 +439,8 @@ const TELL_PERSONAL_EXAMPLE =
 async function chainInfoOf(
   db: Executor,
   ctx: Pick<ToolContext, "orgId" | "runId">,
-): Promise<{ chain: string[]; maxDepth: number }> {
+): Promise<{ chain: string[]; maxDepth: number; replyIds: string[] }> {
+  let replyIds: string[] = [];
   const runIds: string[] = [];
   const messageIds = new Set<string>();
   const ancestors = new Set<string>();
@@ -422,6 +472,7 @@ async function chainInfoOf(
       })
       .from(messages)
       .where(and(eq(messages.orgId, ctx.orgId), eq(messages.id, run.triggerMessageId)));
+    if (hop === 0) replyIds = consultReplyMetaOf(trigger?.meta)?.ids.filter((id) => UUID_RE.test(id)) ?? [];
     if (
       trigger?.authorType === "agent" &&
       trigger.authorAgentId &&
@@ -443,7 +494,7 @@ async function chainInfoOf(
     }
   }
 
-  if (runIds.length === 0) return { chain: [], maxDepth: 0 };
+  if (runIds.length === 0) return { chain: [], maxDepth: 0, replyIds };
 
   const steeredSteps = await db
     .select({ data: agentRunSteps.data })
@@ -503,7 +554,7 @@ async function chainInfoOf(
   for (const m of agentMsgs) {
     if (m.authorAgentId && m.authorAgentId !== selfAgentId && !m.meta?.notice) ancestors.add(m.authorAgentId);
   }
-  return { chain: [...ancestors], maxDepth };
+  return { chain: [...ancestors], maxDepth, replyIds };
 }
 
 /** The agents already in the chain of consultations this run answers (empty when it answers none). */
@@ -567,25 +618,11 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
       // The person already asked that agent here: no second request on their behalf (ADR 0034 addendum).
       const same = await sameRequestRun(db, ctx, target.id);
       if (same) return same;
-      const atLimit = await refusedAtLimit(db, reached.run, target.id);
-      if (atLimit) return atLimit;
-      const personWaiting = (await runAuthorityById(db, ctx.orgId, ctx.runId)).kind === "person";
-      const cap = await checkUsageCap(db, ctx.orgId, { agentId: target.id, personWaiting });
-      if (cap.blocked) {
-        return refuse(
-          `Cannot hand off to @${handle}: ${formatUsageCapMessage(cap.blocked)}. Tell the person in one line and do not retry or work around the cap.`,
-        );
-      }
-      // The workspace's kill switch (docs/adr/doug-0136-guardrails-and-governance.md): that agent can't start now.
-      const paused = await checkGuardrailPause(db, ctx.orgId, { agentId: target.id, personWaiting });
-      if (paused) {
-        return refuse(
-          `Cannot hand off to @${handle}: ${formatGuardrailPauseMessage(paused)} Tell the person in one line and do not retry.`,
-        );
-      }
+      const access = await handOffAccess(ctx, reached.run, target.id, handle);
+      if (access.refused) return access.refused;
       let waitsForRoom = false;
       // Nobody asked for it directly: the note meets the brakes on unrequested work before it wakes anyone (ADR 0131).
-      const braked = !personWaiting;
+      const braked = !access.personWaiting;
       const inDm = Boolean(here && isAgentOnlyDm(here) && !isRoutineRoomKey(here.dmKey));
       const headsUp = input.heads_up === true;
       const sent = await sendNote(db, {
@@ -734,6 +771,8 @@ export async function sendNote(
   const consultationId = Bun.randomUUIDv7();
   return db.transaction(async (tx) => {
     const channel = await openAgentDm(tx, input.orgId, input.agentId, input.targetAgentId);
+    // Two simultaneous tool calls must see the note that won the race, including a retry after failure.
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`note:${channel.id}:${input.agentId}`}))`);
     if (await sameNoteSent(tx, input, channel.id, input.body)) return null;
     const laneKey = input.laneKey ?? null;
     const message = await insertMessage(tx, {
@@ -847,37 +886,38 @@ async function sameNoteSent(
     .select({ background: agentRuns.background })
     .from(agentRuns)
     .where(and(eq(agentRuns.orgId, ctx.orgId), eq(agentRuns.id, ctx.runId)));
-  const recent = await tx
-    .select({ id: messages.id, body: messages.body })
-    .from(messages)
-    .where(
-      and(
-        eq(messages.orgId, ctx.orgId),
-        eq(messages.channelId, channelId),
-        eq(messages.authorAgentId, ctx.agentId),
-        gte(messages.createdAt, since),
-        sql`${messages.meta} ? 'agentNote'`,
-        sender?.background ? sql`${messages.meta} -> 'agentNote' ->> 'runId' = ${ctx.runId}` : undefined,
-      ),
-    )
-    .orderBy(desc(messages.createdAt))
-    .limit(50);
   const wanted = normalizeNote(body);
-  const same = recent.flatMap((m) => (normalizeNote(m.body) === wanted ? [m.id] : []));
-  if (same.length === 0) return false;
-  const gone = await tx
-    .select({ messageId: agentConsultations.messageId })
-    .from(agentConsultations)
-    .where(
-      and(
-        eq(agentConsultations.orgId, ctx.orgId),
-        eq(agentConsultations.askerAgentId, ctx.agentId),
-        gte(agentConsultations.createdAt, since),
-        inArray(agentConsultations.messageId, same),
-        inArray(agentConsultations.status, ["failed", "expired"]),
-      ),
-    );
-  return same.some((id) => !gone.some((g) => g.messageId === id));
+  // Walk the full hour in bounded pages under the sender's lock. A mention may have no consultation row.
+  const pageSize = 50;
+  for (let offset = 0; ; offset += pageSize) {
+    const recent = await tx
+      .select({ body: messages.body, status: agentConsultations.status })
+      .from(messages)
+      .leftJoin(
+        agentConsultations,
+        and(
+          eq(agentConsultations.orgId, ctx.orgId),
+          eq(agentConsultations.messageId, messages.id),
+          eq(agentConsultations.askerAgentId, ctx.agentId),
+        ),
+      )
+      .where(
+        and(
+          eq(messages.orgId, ctx.orgId),
+          eq(messages.channelId, channelId),
+          eq(messages.authorAgentId, ctx.agentId),
+          gte(messages.createdAt, since),
+          sql`${messages.meta} ? 'agentNote'`,
+          sender?.background ? sql`${messages.meta} -> 'agentNote' ->> 'runId' = ${ctx.runId}` : undefined,
+        ),
+      )
+      .orderBy(desc(messages.createdAt), desc(messages.id))
+      .limit(pageSize)
+      .offset(offset);
+    if (recent.some((m) => m.status !== "failed" && m.status !== "expired" && normalizeNote(m.body) === wanted))
+      return true;
+    if (recent.length < pageSize) return false;
+  }
 }
 
 const ACTIVE_RUN = ["queued", "running", "waiting_approval", "waiting_input"] as const;
@@ -3305,10 +3345,12 @@ export async function isHandledDuplicateWake(
 
   const consultationIds = new Set<string>(fromTrigger.ids);
   if (readMessageIds.length > 0) {
+    const read = [...new Set(readMessageIds)];
     const rows = await db
       .select({ meta: messages.meta })
       .from(messages)
-      .where(and(eq(messages.orgId, run.orgId), inArray(messages.id, [...readMessageIds])));
+      .where(and(eq(messages.orgId, run.orgId), inArray(messages.id, read)));
+    if (rows.length !== read.length) return false;
     for (const r of rows) {
       const parsed = consultReplyMetaOf(r.meta);
       if (!parsed || parsed.ids.length === 0) return false;
@@ -3316,34 +3358,24 @@ export async function isHandledDuplicateWake(
     }
   }
 
-  const targetIds = [...consultationIds];
-  const referenced = await db
-    .select({
-      id: agentConsultations.id,
-      askerRunId: agentConsultations.askerRunId,
-      targetAgentId: agentConsultations.targetAgentId,
-    })
-    .from(agentConsultations)
-    .where(and(eq(agentConsultations.orgId, run.orgId), inArray(agentConsultations.id, targetIds)));
-  if (referenced.length === 0) return false;
-
-  const askerRunIds = [...new Set(referenced.map((r) => r.askerRunId))];
+  // A partial lookup proves nothing about the missing items. Check every pair in the same snapshot.
+  const ids = [...consultationIds];
+  if (!ids.every((id) => UUID_RE.test(id))) return false;
   const handled = await db
-    .select({
-      askerRunId: agentConsultations.askerRunId,
-      targetAgentId: agentConsultations.targetAgentId,
-    })
+    .select({ id: agentConsultations.id })
     .from(agentConsultations)
     .where(
       and(
         eq(agentConsultations.orgId, run.orgId),
-        inArray(agentConsultations.askerRunId, askerRunIds),
-        isNotNull(agentConsultations.handledAt),
-        eq(agentConsultations.syntheticFailure, false),
+        inArray(agentConsultations.id, ids),
+        sql`exists (select 1 from ${agentConsultations} done
+          where done.org_id = ${agentConsultations.orgId}
+            and done.asker_run_id = ${agentConsultations.askerRunId}
+            and done.target_agent_id = ${agentConsultations.targetAgentId}
+            and done.status = 'answered' and done.handled_at is not null and not done.synthetic_failure)`,
       ),
     );
-  const handledPairs = new Set(handled.map((h) => `${h.askerRunId}:${h.targetAgentId}`));
-  return referenced.every((r) => handledPairs.has(`${r.askerRunId}:${r.targetAgentId}`));
+  return handled.length === ids.length;
 }
 
 /**

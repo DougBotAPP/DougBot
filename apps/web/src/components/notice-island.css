@@ -135,7 +135,7 @@ html:not([data-pointer]) .ni__pill:focus-visible {
   border-radius: 50%;
 }
 .ni__head {
-  flex: none;
+  min-width: 0;
   max-width: 60%;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -147,7 +147,7 @@ html:not([data-pointer]) .ni__pill:focus-visible {
   font-weight: 650;
 }
 .ni__line {
-  min-width: 0;
+  min-width: min(4em, 30%);
   flex: 1;
   overflow: hidden;
   text-overflow: ellipsis;
@@ -210,8 +210,6 @@ html:not([data-pointer]) .ni__pill:focus-visible {
   height: 28px;
 }
 .ni--small .ni__head {
-  flex: 0 1 auto;
-  min-width: 0;
   max-width: none;
 }
 /* "Ver" (32) is 4 from the top of the 40 pill, so 4 from its end too. */

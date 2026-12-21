@@ -5,7 +5,7 @@ import { addChannelMember, createAgent, drainOutbox, openDm, runRoutineNow } fro
 import { runAuthorityById } from "../src/authority";
 import { reachNote, reachOf } from "../src/reach";
 import { routineCreatorOf } from "../src/requester";
-import { addMember, type Fixture, mutedOwner, setup } from "./fixtures";
+import { addMember, type Fixture, mutedOwner, setup, withMicroseconds } from "./fixtures";
 import { channelRoutine, messagesIn, notificationsOf, routineDeps } from "./routine-fixtures";
 
 /** ADR 0053 §4 (amended): a routine's message is the message; hand-off only when the agent must act there. */
@@ -68,6 +68,9 @@ test("a routine that posts again in the same place the same day adds to its firs
   const routine = await channelRoutine(f, { name: "Testes", prompt: "Rode os testes e diga como foram." });
   await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
   await drainOutbox(f.db, f.handlers);
+  const [first] = await messagesIn(f, f.general.id);
+  if (!first) throw new Error("No routine post");
+  await withMicroseconds(f, first.id);
   const notified = (await f.db.select().from(schema.notifications)).length;
   await runRoutineNow(routineDeps(f), f.owner.id, f.org.id, routine.id);
   await drainOutbox(f.db, f.handlers);

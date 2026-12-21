@@ -12,6 +12,7 @@ import {
   insertMessage,
   operatorRunTrace,
   postPersonMessage,
+  queueAfterRun,
   queueOnRun,
   recoverStaleRuns,
   releaseHeldInbox,
@@ -65,6 +66,33 @@ function slowTool(during: () => Promise<unknown>): ToolSource {
 }
 
 describe("a run's inbox", () => {
+  test("redelivery keeps each unread message in one queue even if the steering choice changed", async () => {
+    f = await setup();
+    await post("@dev prepara o relatório");
+    const [run] = await runs();
+    if (!run) throw new Error("no run");
+    await f.db.update(schema.agentRuns).set({ status: "running" }).where(eq(schema.agentRuns.id, run.id));
+    const pending: string[] = [];
+    const after: string[] = [];
+    for (const first of [true, false]) {
+      for (const move of [true, false]) {
+        const { id } = await insertMessage(f.db, {
+          orgId: f.org.id,
+          channelId: f.general.id,
+          author: { type: "person", userId: f.owner.id },
+          body: `inclui o mês ${pending.length + after.length + 1}`,
+        });
+        expect(await runById(run.id)).toMatchObject({ pendingMessageIds: pending, afterMessageIds: after });
+        expect(await queueOnRun(f.db, run.id, id, { after: first })).toBe(true);
+        if (move) expect(await queueAfterRun(f.db, run.id, id)).toBe(!first);
+        (first || move ? after : pending).push(id);
+        const again = [!first, first, !first].map((flag) => queueOnRun(f.db, run.id, id, { after: flag }));
+        expect(await Promise.all(again)).toEqual([true, true, true]);
+        expect(await runById(run.id)).toMatchObject({ pendingMessageIds: pending, afterMessageIds: after });
+      }
+    }
+  });
+
   test("status-guarded append: a run that ended is never appended to", async () => {
     f = await setup();
     const ask = await post("@dev prepara o relatório");

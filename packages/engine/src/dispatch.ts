@@ -18,10 +18,10 @@ import { audienceSql } from "./audience";
 import { messageRoot, personOfMessage, routinePostRun, runAuthorityById } from "./authority";
 import { effectiveBusyMessageModeInTx } from "./busy-mode";
 import { caches, cachesEnabled } from "./cache";
-import { getChannelCached } from "./channel-cache";
 import { agentLineRank, frontOfLine } from "./computer-queue";
 import { holdForMessage, sessionRunOfMeta } from "./conversation-sessions";
 import { dmAgents, isAgentOnlyDm } from "./dms";
+import { messageAt } from "./message-place";
 import { getMessage, type Message } from "./messages";
 import { enqueue } from "./outbox";
 import { quotedRunId } from "./parallel-work";
@@ -79,7 +79,7 @@ export interface DispatchResult {
 type Trigger = Pick<
   Message,
   "id" | "orgId" | "channelId" | "threadId" | "hop" | "stretchId" | "authorAgentId" | "authorUserId" | "agentRunId"
-> & { meta?: Message["meta"] };
+> & { meta?: Message["meta"]; createdAt?: Date };
 
 /**
  * Creates one `agent_run` per agent for a trigger message and enqueues its
@@ -97,6 +97,12 @@ export async function createAgentRuns(
   trigger: RunTrigger,
   options: StartRunOptions = {},
 ): Promise<AgentRun[]> {
+  // Separate router workers can both find no active run before either inserts one. Serialize the
+  // decision to start or join in this channel, before reading its runs (ADR 0029). A single lock also
+  // covers workers that picked the same teammates in different orders.
+  if (options.joinChannelRun && agentIds.length > 0) {
+    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`route:${message.channelId}`}))`);
+  }
   const created: AgentRun[] = [];
   for (const agentId of agentIds) {
     const started = await startOrJoinRun(tx, message, agentId, trigger, { ...options, several: agentIds.length > 1 });
@@ -192,18 +198,22 @@ export async function startOrJoinRun(
     // (`holdsMessages`): the agent answers this in a run of its own meanwhile.
     // Its run in the channel waiting for its computer, its plan or its budget takes the message: one turn per agent
     // there, not one per mention, each waiting for the same thing. Not a Continuar's: that starts a fresh stretch.
+    const dm = sql`exists (select 1 from ${channels} c where c.id = ${message.channelId}::uuid and c.kind = 'dm')`;
     const waitingForComputer =
       !main || options.granted
-        ? sql<boolean>`false`
-        : sql<boolean>`(${agentRuns.status} = 'waiting_input' and (${agentRuns.waitingMachineId} is not null or ${waitsOnUsage(sql`${agentRuns}`)}) and ${joinsRun(sql`${agentRuns}`, main)}
-          and not exists (select 1 from ${channels} c where c.id = ${message.channelId}::uuid and c.kind = 'dm'))`;
+        ? sql`false`
+        : sql`(${agentRuns.status} = 'waiting_input' and (${agentRuns.waitingMachineId} is not null or ${waitsOnUsage(sql`${agentRuns}`)}) and not ${dm})`;
+    // Each copy of joinsRun can require two partitioned message lookups. Test it once across
+    // all reasons for joining the main timeline. Only an agent's hop needs the extra projection.
+    const onMain = main && joinsRun(sql`${agentRuns}`, main);
     const active = await tx
       .select({
         id: agentRuns.id,
         orgId: agentRuns.orgId,
         status: agentRuns.status,
         triggerMessageId: agentRuns.triggerMessageId,
-        waitingForComputer,
+        waitingForComputer:
+          onMain && message.hop >= 1 ? sql<boolean>`(${onMain} and ${waitingForComputer})` : sql<boolean>`false`,
         inLine: sql<boolean>`coalesce(${agentRuns.transcript}->'waitingForBrain'->>'code' = 'busy', false)`,
       })
       .from(agentRuns)
@@ -221,18 +231,19 @@ export async function startOrJoinRun(
             ? workTakesPersonMessage(sql`${agentRuns}`, message.authorUserId)
             : workKeepsThread(sql`${agentRuns}`),
           // In a DM the main timeline is one conversation; each thread (a mission's) is its own.
-          sql`(${joinsRun(sql`${agentRuns}`, { thread: threadRootId })} or ${
-            !main
-              ? sql`false`
-              : sql`(${joinsRun(sql`${agentRuns}`, main)} and exists (
-            select 1 from channels c where c.id = ${message.channelId}::uuid and c.kind = 'dm'))`
-          }
-            or ${
-              options.joinChannelRun && main
-                ? sql`(${agentRuns.status} in ('queued', 'running') and ${joinsRun(sql`${agentRuns}`, main)})`
-                : sql`false`
-            }
-            or ${waitingForComputer})`,
+          or(
+            joinsRun(sql`${agentRuns}`, { thread: threadRootId }),
+            onMain
+              ? and(
+                  onMain,
+                  or(
+                    dm,
+                    options.joinChannelRun ? inArray(agentRuns.status, ["queued", "running"]) : undefined,
+                    waitingForComputer,
+                  ),
+                )
+              : undefined,
+          ),
         ),
       )
       .orderBy(sql`${agentRuns.createdAt} desc`)
@@ -655,25 +666,36 @@ const byPerson = async (tx: Executor, message: Pick<Message, "id" | "orgId">) =>
  */
 export async function mayJoin(
   tx: Executor,
-  message: Pick<Message, "id" | "orgId" | "channelId">,
+  message: Pick<Message, "id" | "orgId" | "channelId"> & { createdAt?: Date },
   runId: string,
 ): Promise<boolean> {
-  const channel =
-    cachesEnabled() && !("rollback" in tx)
-      ? await getChannelCached(tx as Database, message.orgId, message.channelId)
-      : (
-          await tx
-            .select({ kind: channels.kind, dmKey: channels.dmKey })
-            .from(channels)
-            .where(and(eq(channels.orgId, message.orgId), eq(channels.id, message.channelId)))
-        )[0];
-  const agentsDm = !!channel && isAgentOnlyDm(channel);
+  // Read the author, channel and target together. A known timestamp lets Postgres prune the other
+  // partitions. Missing or mismatched messages must not borrow a run's authority.
   const [author] = await tx
-    .select({ type: messages.authorType, userId: messages.authorUserId, meta: messages.meta })
+    .select({
+      type: messages.authorType,
+      userId: messages.authorUserId,
+      meta: messages.meta,
+      workId: agentRuns.workId,
+      asker: agentWorks.requestedByUserId,
+      kind: channels.kind,
+      dmKey: channels.dmKey,
+    })
     .from(messages)
-    .where(and(eq(messages.orgId, message.orgId), eq(messages.id, message.id)));
+    .innerJoin(channels, and(eq(channels.orgId, messages.orgId), eq(channels.id, messages.channelId)))
+    .innerJoin(agentRuns, and(eq(agentRuns.orgId, messages.orgId), eq(agentRuns.id, runId)))
+    .leftJoin(agentWorks, and(eq(agentWorks.orgId, agentRuns.orgId), eq(agentWorks.id, agentRuns.workId)))
+    .where(
+      and(
+        eq(messages.orgId, message.orgId),
+        eq(messages.channelId, message.channelId),
+        message.createdAt ? messageAt(message.id, message.createdAt) : eq(messages.id, message.id),
+      ),
+    );
+  if (!author) return false;
+  const agentsDm = isAgentOnlyDm(author);
   if (agentsDm) {
-    const incomingLane = (author?.meta?.consultation as { laneKey?: unknown } | undefined)?.laneKey;
+    const incomingLane = (author.meta?.consultation as { laneKey?: unknown } | undefined)?.laneKey;
     const msgLane = typeof incomingLane === "string" && incomingLane ? incomingLane : null;
     const [targetTrigger] = await tx
       .select({ meta: messages.meta })
@@ -684,14 +706,9 @@ export async function mayJoin(
     const runLane = typeof targetLaneRaw === "string" && targetLaneRaw ? targetLaneRaw : null;
     if ((msgLane || runLane) && msgLane !== runLane) return false;
   }
-  if (!agentsDm && author?.type === "person") {
+  if (!agentsDm && author.type === "person") {
     // Background work acts on its asker's access: another person's own words never join it (`steerWork`).
-    const [work] = await tx
-      .select({ asker: agentWorks.requestedByUserId })
-      .from(agentRuns)
-      .innerJoin(agentWorks, eq(agentWorks.id, agentRuns.workId))
-      .where(eq(agentRuns.id, runId));
-    if (work) return work.asker === author.userId;
+    if (author.workId) return author.asker !== null && author.asker === author.userId;
     return author.userId ? sharesWorkings(tx, message.orgId, runId, author.userId) : true;
   }
   const root = await messageRoot(tx, message.orgId, message.id);

@@ -1,5 +1,6 @@
-import { and, asc, type Executor, eq, gt, isNull, ne, schema, sql } from "@dougbot/db";
+import { and, asc, type Executor, eq, gte, isNull, ne, schema, sql } from "@dougbot/db";
 import { cutText } from "./format";
+import { messagePosition, messagePositionOf } from "./message-place";
 import type { Message } from "./messages";
 import type { AgentRun } from "./runs";
 import type { ToolDefinition, ToolSource } from "./tools/types";
@@ -351,13 +352,12 @@ export async function repliesAfterTrigger(
         threadId ? eq(messages.threadId, threadId) : isNull(messages.threadId),
         eq(messages.authorType, "agent"),
         ne(messages.authorAgentId, run.agentId),
-        // `createdAt` is cut to milliseconds while Postgres keeps microseconds: never the trigger itself.
-        ne(messages.id, trigger.id),
-        gt(messages.createdAt, trigger.createdAt),
+        gte(messages.createdAt, trigger.createdAt),
+        sql`${messagePosition} > ${messagePositionOf(run.orgId, run.channelId, trigger.id)}`,
         isNull(messages.deletedAt),
       ),
     )
-    .orderBy(asc(messages.createdAt))
+    .orderBy(asc(messages.createdAt), asc(messages.id))
     .limit(5);
   if (rows.length === 0) return null;
   return rows

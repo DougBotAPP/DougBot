@@ -3,7 +3,7 @@ import { cutText } from "../format";
 import { oneLine } from "../mail/text";
 import { PASS_TOOL } from "../reply-policy";
 import type { JsonSchema } from "./json-schema";
-import { labelWords, toolWords, waysToSay } from "./tool-words";
+import { catalogWords, labelWords, toolWords, waysToSay } from "./tool-words";
 import type { ToolDefinition } from "./types";
 
 /**
@@ -41,6 +41,8 @@ export interface DirectoryRole {
   /** The connector's real tools (already filtered by the agent's grants). */
   tools: ToolDefinition[];
   prefix: string;
+  /** A colliding directory changes its own name, never the prefix of its connection's tools. */
+  toolPrefix?: string;
   label: string;
   /** The prefix its names had before they followed the connector's own (`vega` for `vega_crm`): those still work. */
   legacy?: string;
@@ -100,7 +102,7 @@ function prefixOf(tools: ToolDefinition[], label: string) {
 }
 
 /** What a `use_tool` call names and its arguments: the name under `tool` or `name`, or all of it inside `arguments`. */
-function directoryCall(input: Record<string, unknown>): { named: string; args: unknown } {
+export function directoryCall(input: Record<string, unknown>): { named: string; args: unknown } {
   const nameOf = (o: Record<string, unknown>) =>
     [o.tool, o.name, o.tool_name].find((v): v is string => typeof v === "string" && v.trim() !== "") ?? "";
   const inner = input.arguments;
@@ -111,8 +113,8 @@ function directoryCall(input: Record<string, unknown>): { named: string; args: u
   return within ? { named: within, args: nested.arguments } : { named, args: inner };
 }
 
-/** What a harness puts before our MCP tools' names (Claude Code's `mcp__agentes__find_tools`). */
-export const HARNESS_PREFIX = /^mcp__agentes__/;
+/** Claude Code's MCP prefix and Gemini's default function namespace, never an arbitrary connector prefix. */
+export const HARNESS_PREFIX = /^(?:mcp__agentes__|default_api:(?=[\w-]+$))/;
 export const bareName = (name: string) => name.trim().replace(HARNESS_PREFIX, "");
 
 /** A name with nothing of how it is written: `get-sentEmail` and `get_sent_email` are one. */
@@ -155,7 +157,8 @@ export function withoutDirectories<T extends object>(tools: readonly T[]): T[] {
 /** The names a directory's `use_tool` may mean by `name`: as written, after its connector's prefix, after the one before. */
 function spellings(role: DirectoryRole, name: string) {
   const n = bareName(name);
-  return [n, ...(role.prefix ? [`${role.prefix}_${n}`] : []), ...(role.legacy ? [`${role.legacy}_${n}`] : [])];
+  const prefix = role.toolPrefix ?? role.prefix;
+  return [n, ...(prefix ? [`${prefix}_${n}`] : []), ...(role.legacy ? [`${role.legacy}_${n}`] : [])];
 }
 
 /** The real tool a directory's `use_tool` names, among the directory's own (`spellings`). */
@@ -227,9 +230,11 @@ function unknownTool(
 ) {
   const head = within ? `No ${within.label} tool named "${name}".` : `Unknown tool ${name}`;
   const names = [...all.keys(), ...shown.filter((t) => roles.has(t)).map((t) => t.name)];
+  const local = within?.toolPrefix && `${within.toolPrefix}_${name}`;
+  const another = (n: string) => otherAccount(n, name) || (local && otherAccount(n, local));
   const near = nearNames(
     name,
-    names.filter((n) => !otherAccount(n, name)),
+    names.filter((n) => !another(n)),
   );
   const via = (exact: string) => {
     if (shown.some((t) => t.name === exact)) return "";
@@ -239,12 +244,12 @@ function unknownTool(
   const end = within ? "" : ".";
   if (near.length === 1) return `${head}${end} The exact name is ${near[0]}${via(near[0] as string)}.`;
   if (near.length > 1) return `${head}${end} Exact names close to it: ${near.join(", ")}.`;
-  const others = names.filter((n) => otherAccount(n, name)).sort();
+  const others = names.filter(another).sort();
   if (others.length > 0) {
     return `${head}${end} ${others.join(", ")} ${others.length === 1 ? "is the same tool of another account" : "are the same tool of other accounts"}: never use it in this one's place unless that account is the one asked for.`;
   }
   const alts = rankTools(
-    [...all.values()].filter((t) => !otherAccount(t.name, name)),
+    [...all.values()].filter((t) => !another(t.name)),
     "",
     name.replace(/_/g, " "),
   )
@@ -275,9 +280,12 @@ export function resolveCall<C extends { name: string; input: Record<string, unkn
   let within: DirectoryRole | null = null;
   for (let hop = 0; hop <= 3; hop++) {
     if (all.has(current.name)) return { call: current };
-    const rewritten = sameName(all.values(), current.name);
-    if (rewritten) return { call: { ...current, name: rewritten.name } };
     const listed = listedTool(shown, current.name);
+    // An exact directory name also beats a spelling variant. Only aliases need a scan of all connections.
+    if (listed?.name !== current.name) {
+      const rewritten = sameName(all.values(), current.name);
+      if (rewritten) return { call: { ...current, name: rewritten.name } };
+    }
     const role = directoryRole(listed);
     if (!listed || !role) break;
     if (role.kind === "find") {
@@ -285,11 +293,18 @@ export function resolveCall<C extends { name: string; input: Record<string, unkn
     }
     if (hop === 3) break;
     const { named, args } = directoryCall(current.input);
-    const spelled = spellings(role, named);
+    const raw = bareName(named);
+    // A fully qualified name may be passed through any directory. A prefix we add belongs to this connection only.
+    const real =
+      role.prefix &&
+      (resolveDirectoryTool(role, named)?.name ??
+        spellings(role, named).find((n) => {
+          const t = all.get(n);
+          return t && (n === raw || t.connectionId === listed.connectionId);
+        }));
     current = {
       ...current,
-      // The directory's own first, then any tool by those names: one the agent may not use is refused as itself.
-      name: resolveDirectoryTool(role, named)?.name ?? spelled.find((n) => all.has(n)) ?? (spelled[0] as string),
+      name: real || raw,
       input: args && typeof args === "object" && !Array.isArray(args) ? (args as Record<string, unknown>) : {},
     };
     within = role;
@@ -318,8 +333,10 @@ function directoryTools(
   tools: ToolDefinition[],
   connectionId: string,
   sensitive: IsSensitive,
+  toolPrefix: string,
 ) {
-  const areas = areasOf(tools, prefix);
+  const areas = areasOf(tools, toolPrefix);
+  const rank = toolRanker(tools, toolPrefix);
   // One connection's tools: a person's own connection makes both its person's alone, as each of its tools.
   const owner = tools[0]?.ownerUserId ? { ownerUserId: tools[0].ownerUserId } : {};
   const find: ToolDefinition = {
@@ -346,7 +363,7 @@ function directoryTools(
     connectionId,
     connectorLabel: label,
     ...owner,
-    execute: async (input) => ({ content: findTools(tools, prefix, label, input, sensitive) }),
+    execute: async (input) => ({ content: findTools(toolPrefix, label, input, sensitive, rank, areas, use.name) }),
   };
   const use: ToolDefinition = {
     name: `${prefix}_use_tool`,
@@ -369,9 +386,11 @@ function directoryTools(
   };
   // Named after the first word of the tools' names before: a conversation that learned those names keeps them.
   const before = sharedFirstWord(tools);
-  const legacy = before && before !== prefix ? { legacy: before } : {};
-  roles.set(find, { kind: "find", tools, prefix, label, ...legacy });
-  roles.set(use, { kind: "use", tools, prefix, label, ...legacy });
+  // A numbered account's first word is also the first account's name, never an alias for the numbered one.
+  const legacy = before && before !== toolPrefix && !/_\d+$/.test(toolPrefix) ? { legacy: before } : {};
+  const role = { tools, prefix, toolPrefix, label, ...legacy };
+  roles.set(find, { kind: "find", ...role });
+  roles.set(use, { kind: "use", ...role });
   return [find, use];
 }
 
@@ -416,12 +435,16 @@ export function presentTools(
     );
     const later = tools.filter((t) => !now.has(t));
     // The core tool definitions form the provider's cached prefix across questions and actions.
-    const shown = presentTools([...now], sensitive);
+    const shown = withDirectories([...now], sensitive, tools);
     if (later.length === 0 && !keepDiscovery) return shown;
     const taken = new Set(shown.map((t) => t.name));
     if (taken.has(ON_DEMAND_FIND) || taken.has(ON_DEMAND_USE)) return [...shown, ...later];
     return [...shown, ...onDemandTools(later, sensitive, shown, blocked)];
   }
+  return withDirectories(tools, sensitive, tools);
+}
+
+function withDirectories(tools: ToolDefinition[], sensitive: IsSensitive, reserved: ToolDefinition[]) {
   const byConnection = new Map<string, ToolDefinition[]>();
   for (const t of tools) {
     if (!t.connectionId) continue;
@@ -430,16 +453,27 @@ export function presentTools(
     byConnection.set(t.connectionId, group);
   }
   const big = new Map<string, ToolDefinition[]>();
-  const taken = new Set(tools.map((t) => t.name));
+  let taken: Set<string> | undefined;
+  let prefixes: Set<string | undefined> | undefined;
   for (const [id, group] of byConnection) {
-    const chars = group.reduce((n, t) => n + sizeOf(t), 0);
-    if (group.length <= DIRECTORY_MAX_TOOLS && chars <= DIRECTORY_MAX_CHARS) continue;
+    if (group.length <= DIRECTORY_MAX_TOOLS && group.reduce((n, t) => n + sizeOf(t), 0) <= DIRECTORY_MAX_CHARS)
+      continue;
     const label = group[0]?.connectorLabel ?? "Connector";
-    // Two accounts of one server share their names' first word: each connection's own prefix keeps them apart.
-    let prefix = group[0]?.toolPrefix ?? prefixOf(group, label);
-    // A name a real tool already has can't be taken by the directory.
-    if (taken.has(`${prefix}_find_tools`) || taken.has(`${prefix}_use_tool`)) prefix = `${prefix}_dir`;
-    big.set(id, directoryTools(prefix, label, group, id, sensitive));
+    const base = group[0]?.toolPrefix ?? prefixOf(group, label);
+    // Reserve both names together, including deferred tools and directories already assigned.
+    taken ??= new Set(reserved.map((t) => t.name));
+    prefixes ??= new Set(reserved.map((t) => t.toolPrefix));
+    const maxPrefix = 64 - "_find_tools".length;
+    let prefix = base.slice(0, maxPrefix);
+    for (let i = 1; ; i++) {
+      const owned = prefix !== base && prefixes.has(prefix);
+      if (!owned && !taken.has(directoryName(prefix, "find")) && !taken.has(directoryName(prefix, "use"))) break;
+      const suffix = i === 1 ? "_dir" : `_dir_${i}`;
+      prefix = base.slice(0, maxPrefix - suffix.length) + suffix;
+    }
+    const pair = directoryTools(prefix, label, group, id, sensitive, base);
+    for (const t of pair) taken.add(t.name);
+    big.set(id, pair);
   }
   if (big.size === 0) return tools;
   const out: ToolDefinition[] = [];
@@ -918,13 +952,14 @@ function onDemandTools(
         };
       }
       const seenRules = new Set<string>();
+      const rank = toolRanker([...loaded, ...tools, ...new Set(blockedNow?.tools.map((b) => b.tool))], "");
       const sections = queries.map((q) =>
         findTools(
-          tools,
           "",
           label,
           { ...input, query: q },
           sensitive,
+          rank,
           every ?? groups.map((g) => g.label),
           ON_DEMAND_USE,
           loaded,
@@ -970,52 +1005,128 @@ function onDemandTools(
   return [find, use];
 }
 
-/** What the search reads in a tool: its name (twice: it matters most), description and input's names and descriptions. */
-function docOf(t: ToolDefinition, prefix: string) {
+type Searchable = Pick<ToolDefinition, "name" | "description" | "inputSchema">;
+
+/** A qualified identifier is a lookup. Don't let a shorter, higher-scoring tool (even another app's) displace it. */
+export function namedTool<T extends { name: string }>(tools: readonly T[], query: string, prefix = "") {
+  const name = bareName(query);
+  if (!name || (!prefix && !/[_./-]/.test(name))) return;
+  return tools.find((t) => t.name === name) ?? (prefix ? tools.find((t) => t.name === `${prefix}_${name}`) : undefined);
+}
+
+/** Search hints only. Prefer the whole name as words, then an unambiguous local name. Neither resolves a call. */
+export function toolNameHints<T extends Pick<Searchable, "name" | "description">>(tools: readonly T[], prefix = "") {
+  const full = new Map<string, T | null>();
+  const local = new Map<string, T | null>();
+  const add = (map: typeof full, key: string, t: T) => map.set(key, map.has(key) ? null : t);
+  for (const t of tools) {
+    const name = spelledAs(t.name);
+    add(full, name, t);
+    const separator = t.name.search(/[./]/);
+    const cut = separator < 0 ? t.name.indexOf("_") : separator;
+    if (cut > 0) add(local, spelledAs(t.name.slice(cut + 1)), t);
+  }
+  return (query: string, words: number) => {
+    const name = bareName(query);
+    if (/^[a-z0-9][a-z0-9_.\s-]*$/i.test(name)) {
+      const key = spelledAs(name);
+      if (full.has(key)) return full.get(key);
+      const short = prefix ? full.get(`${spelledAs(prefix)}_${key}`) : local.get(key);
+      if (short) return short;
+    }
+    // A clipped catalog description still identifies its tool if only one begins that way.
+    if (words < 2) return;
+    const quote = query.trim();
+    const quoted = tools.filter((t) => t.description.startsWith(quote));
+    if (quoted.length === 1) return quoted[0];
+  };
+}
+
+// A listing may reuse definitions. Only reuse words while the searchable fields, including nested inputs, agree.
+// Keep the vocabulary and scores local to each listing so omitted tools can never affect another search.
+const documents = new WeakMap<Searchable, { name: string; description: string; input: string; words: string[] }>();
+
+/** What the search reads in a tool: three copies of its name, its description and its input's names and descriptions. */
+function docOf(t: Searchable, prefix: string) {
   const name = t.name.startsWith(`${prefix}_`) ? t.name.slice(prefix.length + 1) : t.name;
   const props = (t.inputSchema.properties ?? {}) as Record<string, { description?: string }>;
   const input = Object.entries(props)
     .map(([k, v]) => `${k} ${v?.description ?? ""}`)
     .join(" ");
+  const cached = documents.get(t);
+  const description = t.description;
+  if (cached && cached.name === name && cached.description === description && cached.input === input)
+    return cached.words;
   const said = toolWords(name);
-  return [...Array.from({ length: 3 }, () => said).flat(), ...toolWords(t.description), ...toolWords(input)];
+  const words = [...said, ...said, ...said, ...toolWords(description), ...toolWords(input)];
+  documents.set(t, { name, description, input, words });
+  return words;
 }
 
-/** BM25 ranking of the connector's tools for a query (best first, only tools that match). */
-export function rankTools(tools: ToolDefinition[], prefix: string, query: string): ToolDefinition[] {
-  const terms = [...new Set(toolWords(query))];
-  if (terms.length === 0) return [];
-  const docs = tools.map((t) => docOf(t, prefix));
-  const avg = docs.reduce((n, d) => n + d.length, 0) / Math.max(docs.length, 1);
-  const vocabulary = new Set(docs.flat());
+/** BM25 over one listing. Build postings once for a batch, never share a run's tools across permission checks. */
+function indexTools<T extends Searchable>(tools: readonly T[], prefix: string) {
+  const postings = new Map<string, Map<number, number>>();
+  const lengths = tools.map((t, i) => {
+    const doc = docOf(t, prefix);
+    for (const word of doc) {
+      let counts = postings.get(word);
+      if (!counts) {
+        counts = new Map();
+        postings.set(word, counts);
+      }
+      counts.set(i, (counts.get(i) ?? 0) + 1);
+    }
+    return doc.length;
+  });
+  const ways = catalogWords(new Set(postings.keys()));
+  const avg = lengths.reduce((n, d) => n + d, 0) / Math.max(tools.length, 1);
   const k1 = 1.2;
   const b = 0.75;
-  const rarity = (w: string) => {
-    const n = docs.filter((d) => d.includes(w)).length;
-    return Math.log(1 + (docs.length - n + 0.5) / (n + 0.5));
-  };
-  // Each term with the words it may be in a tool's other language, the best one counting: never for more than the term
-  // itself where the tools have it.
-  const asked = terms.map((term) => {
-    const own = vocabulary.has(term) ? rarity(term) : Number.POSITIVE_INFINITY;
-    return waysToSay(term, vocabulary).map(({ w, share }) => ({ w, worth: share * Math.min(rarity(w), own) }));
-  });
-  const scored = docs.map((d, i) => {
-    let score = 0;
-    for (const ways of asked) {
-      score += Math.max(
-        ...ways.map(({ w, worth }) => {
-          const tf = d.filter((x) => x === w).length;
-          return tf === 0 ? 0 : (worth * (tf * (k1 + 1))) / (tf + k1 * (1 - b + (b * d.length) / avg));
-        }),
-      );
+  const norm = lengths.map((n) => k1 * (1 - b + (b * n) / (avg || 1)));
+  const rarity = (n: number) => Math.log(1 + (tools.length - n + 0.5) / (n + 0.5));
+  return (terms: Set<string>) => {
+    const scores = new Map<number, number>();
+    for (const term of terms) {
+      const own = postings.get(term);
+      const ceiling = own ? rarity(own.size) : Number.POSITIVE_INFINITY;
+      // One contribution per term and tool. A rare synonym never outweighs the literal word.
+      const best = new Map<number, number>();
+      for (const { w, share } of ways(term)) {
+        const counts = postings.get(w);
+        if (!counts) continue;
+        const worth = share * Math.min(rarity(counts.size), ceiling);
+        for (const [i, tf] of counts) {
+          const score = (worth * (tf * (k1 + 1))) / (tf + (norm[i] as number));
+          if (score > (best.get(i) ?? 0)) best.set(i, score);
+        }
+      }
+      for (const [i, score] of best) scores.set(i, (scores.get(i) ?? 0) + score);
     }
-    return { tool: tools[i] as ToolDefinition, score };
-  });
-  return scored
-    .filter((s) => s.score > 0)
-    .sort((a, b) => b.score - a.score || a.tool.name.localeCompare(b.tool.name))
-    .map((s) => s.tool);
+    return [...scores]
+      .map(([i, score]) => ({ tool: tools[i] as T, score }))
+      .sort((a, b) => b.score - a.score || a.tool.name.localeCompare(b.tool.name))
+      .map((s) => s.tool);
+  };
+}
+
+export function toolRanker<T extends Searchable>(tools: readonly T[], prefix: string) {
+  let hint: ReturnType<typeof toolNameHints<T>> | undefined;
+  let search: ((terms: Set<string>) => T[]) | undefined;
+  return (query: string): T[] => {
+    const named = namedTool(tools, query, prefix);
+    if (named) return [named];
+    const terms = new Set(toolWords(query));
+    hint ??= toolNameHints(tools, prefix);
+    const phrase = hint(query, terms.size);
+    if (!terms.size) return phrase ? [phrase] : [];
+    search ??= indexTools(tools, prefix);
+    const matches = search(terms);
+    return phrase && matches[0] !== phrase ? [phrase, ...matches.filter((t) => t !== phrase)] : matches;
+  };
+}
+
+export function rankTools<T extends Searchable>(tools: readonly T[], prefix: string, query: string) {
+  return toolRanker(tools, prefix)(query);
 }
 
 /** Short group title without long parenthetical glosses for the prompt's `- On demand:` line (keeps short qualifiers like `(Drive)` / `(writing)`). */
@@ -1166,12 +1277,12 @@ function connectorsToGet(query: string, connectors: MissingConnector[] = []) {
  * computer brain's harness may hold a listed tool's schema back, leaving the model only its name (`EVERY_TOOL`).
  */
 function findTools(
-  tools: ToolDefinition[],
   prefix: string,
   label: string,
   input: Record<string, unknown>,
   sensitive: IsSensitive,
-  areas: string[] = areasOf(tools, prefix),
+  rank: (query: string) => ToolDefinition[],
+  areas: string[],
   useName = `${prefix}_use_tool`,
   loaded: ToolDefinition[] = [],
   blocked: Awaited<ReturnType<BlockedTools>> = { tools: [], ask: null },
@@ -1182,13 +1293,13 @@ function findTools(
   const query = typeof input.query === "string" ? input.query : "";
   const limit = Math.min(Math.max(Number(input.limit) || FIND_DEFAULT, 1), FIND_MAX);
   const blockedOf = new Map(blocked.tools.map((b) => [b.tool, b]));
-  const ranked = rankTools([...loaded, ...tools, ...blockedOf.keys()], prefix, query);
+  const ranked = rank(query);
   const matches = ranked.filter((t) => !blockedOf.has(t)).slice(0, limit);
   const notAllowed = ranked.slice(0, limit).flatMap((t) => blockedOf.get(t) ?? []);
   const toGet = connectorsToGet(query, blocked.connectors);
   const notes = blocked.notes ?? [];
   // No dedicated tool, or only weak matches (the best one has under half the query's words): the general means.
-  const weak = !matches[0] || coverage(matches[0], prefix, query) < 0.5;
+  const weak = !matches[0] || (!namedTool(matches, query, prefix) && coverage(matches[0], prefix, query) < 0.5);
   const general =
     weak && means.length > 0
       ? `General means you have for "${query}", whatever the words:\n${means.map((m) => `- ${m}`).join("\n")}`
@@ -1280,21 +1391,24 @@ function notAllowedParts(notAllowed: BlockedTool[], ask: string | null): string[
  * matches, and the apps it names that the agent has nothing of.
  */
 export function searchGaps(
-  query: string,
+  query: string | string[],
   usable: ToolDefinition[],
   blocked: Awaited<ReturnType<BlockedTools>>,
   limit = FIND_DEFAULT,
 ): string[] {
   const blockedOf = new Map(blocked.tools.map((b) => [b.tool, b]));
-  const ranked = rankTools([...usable, ...blockedOf.keys()], "", query).slice(0, limit);
-  const toGet = connectorsToGet(query, blocked.connectors);
-  return [
-    ...notAllowedParts(
-      ranked.flatMap((t) => blockedOf.get(t) ?? []),
-      blocked.ask,
-    ),
-    ...(toGet ? [toGet] : []),
-  ];
+  const rank = toolRanker([...usable, ...blockedOf.keys()], "");
+  return (typeof query === "string" ? [query] : query).flatMap((q) => {
+    const ranked = blockedOf.size ? rank(q).slice(0, limit) : [];
+    const toGet = connectorsToGet(q, blocked.connectors);
+    return [
+      ...notAllowedParts(
+        ranked.flatMap((t) => blockedOf.get(t) ?? []),
+        blocked.ask,
+      ),
+      ...(toGet ? [toGet] : []),
+    ];
+  });
 }
 
 /** How many of the query's words a tool's text has, as a share (0 to 1). */

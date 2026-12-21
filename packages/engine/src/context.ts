@@ -31,7 +31,7 @@ import { consultationOrigin, flushReadyHandOffsForPersonTurn, type HandOff, hand
 import type { SkillLearningMode } from "./context/memory-review";
 import { OTHER_SKILLS_RULE, type PromptSkillEntry, skillsPromptBlock } from "./context/skill-rules";
 import { teamMemoryForPrompt } from "./context/tools";
-import { inSessionSql, sessionWindowAt } from "./conversation-sessions";
+import { inSessionSql, runInSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { widgetRunContext } from "./dashboards/refresh-context";
 import { DEFAULT_KNOWLEDGE, withMatchingDefaultKnowledge } from "./default-knowledge";
 import { deviceRoster, osName, switchesOff } from "./device-resolve";
@@ -112,7 +112,7 @@ import {
 import { WEBHOOK_EVENT, webhookEventText } from "./routine-hooks";
 import { agentGoalBlock, agentGoalOf } from "./run-goal";
 import { othersHere } from "./run-inbox";
-import { inChannelRun, panelSessionRootSql } from "./run-scope";
+import { inChannelRun, isPanelSession, mainTimelineSql, panelSessionRootSql } from "./run-scope";
 import { type AgentRun, replyThreadOf } from "./runs";
 import { screenRefLine } from "./screen-ref";
 import { SITE_SECRET_TTL_TEXT, secretStillHeld } from "./secrets";
@@ -1076,6 +1076,16 @@ export async function buildRunContext(
   const earlierSessions = session
     ? earlierSessionsBlock(db, run.orgId, run.channelId, session.from, session.spans).catch(() => null)
     : null;
+  const surroundingChat = and(
+    sql`${messages.threadId} is distinct from ${run.threadRootId}::uuid`,
+    rootIsTrigger
+      ? isPanelSession(trigger.meta)
+        ? sql`false`
+        : undefined
+      : sql`not ${panelSessionRootSql(run.orgId, run.threadRootId)}`,
+    mainTimelineSql(true),
+    session ? inSessionSql(session, run.id) : undefined,
+  );
   const rootTime = rootIsTrigger
     ? sql`${trigger.createdAt.toISOString()}::timestamptz`
     : sql`(select ${messages.createdAt} from ${messages} where ${messages.id} = ${run.threadRootId} and ${messages.orgId} = ${run.orgId})`;
@@ -1089,14 +1099,7 @@ export async function buildRunContext(
               scope,
               upToTrigger,
               ne(messages.id, run.threadRootId),
-              or(
-                eq(messages.threadId, run.threadRootId),
-                and(
-                  sql`${messages.threadId} is distinct from ${run.threadRootId}::uuid`,
-                  sql`not ${panelSessionRootSql(run.orgId, run.threadRootId)}`,
-                  session ? inSessionSql(session, run.id) : undefined,
-                ),
-              ),
+              or(eq(messages.threadId, run.threadRootId), surroundingChat),
             ),
           )
           .orderBy(
@@ -1142,7 +1145,7 @@ export async function buildRunContext(
                     and(
                       eq(messages.orgId, run.orgId),
                       eq(messages.channelId, range.channelId),
-                      isNull(messages.threadId),
+                      mainTimelineSql(),
                       isNull(messages.deletedAt),
                       // The bounds from the row itself (exact to the microsecond, unlike a JS Date).
                       sql`${messages.createdAt} >= (select t.context_first_at from ${schema.threads} t
@@ -1163,12 +1166,9 @@ export async function buildRunContext(
                   .where(
                     and(
                       scope,
-                      sql`${messages.threadId} is distinct from ${run.threadRootId}::uuid`,
-                      // A panel session reads only its own thread (doug-0079, addendum 2026-12-11).
-                      sql`not ${panelSessionRootSql(run.orgId, run.threadRootId)}`,
+                      surroundingChat,
                       postedBySql(messages, { createdAt: rootTime, id: run.threadRootId }),
                       ne(messages.id, run.threadRootId),
-                      session ? inSessionSql(session, run.id) : undefined,
                     ),
                   )
                   .orderBy(desc(messages.createdAt), desc(messages.id))
@@ -1274,15 +1274,17 @@ export async function buildRunContext(
         where r.org_id = ${run.orgId}::uuid and r.channel_id = ${run.channelId}::uuid
           ${
             // A new session starts fresh: what was done here before it is in its summary and memory, not here.
-            session ? sql`and r.created_at >= ${session.from.toISOString()}::timestamptz` : sql``
+            session ? sql`and ${runInSessionSql(session, sql`r`)}` : sql``
           }
           ${
-            channel.kind !== "channel"
-              ? sql``
-              : quotedId
-                ? sql`and (${sameConversation} or r.id = (select q.agent_run_id from messages q
+            isPanelSession(root?.meta)
+              ? sql`and ${sameConversation}`
+              : channel.kind !== "channel"
+                ? sql`and not ${panelSessionRootSql(run.orgId, sql`r.thread_root_id`)}`
+                : quotedId
+                  ? sql`and (${sameConversation} or r.id = (select q.agent_run_id from messages q
                     where q.id = ${quotedId}::uuid and q.org_id = ${run.orgId}::uuid))`
-                : sql`and ${sameConversation}`
+                  : sql`and ${sameConversation}`
           }
           and r.id <> ${run.id}::uuid and s.kind = 'tool_result'
         order by s.created_at desc limit 40)
@@ -1293,7 +1295,8 @@ export async function buildRunContext(
         join channels c on c.id = r.channel_id
         where r.org_id = ${run.orgId}::uuid and r.agent_id = ${agent.id}::uuid
           and r.created_at > now() - interval '14 days'
-          and ${workedFor && !options.routine && !background ? sql`true` : sql`false`}
+          and ${workedFor && !options.routine && !background && !isPanelSession(root?.meta) ? sql`true` : sql`false`}
+          and not ${panelSessionRootSql(run.orgId, sql`r.thread_root_id`)}
           and s.kind = 'tool_result'
           and coalesce(s.data->>'name', '') not in (${sql.join(
             QUIET_TOOLS.map((n) => sql`${n}`),
@@ -1742,7 +1745,9 @@ export async function buildRunContext(
           },
         ]
       : []),
-    ...(earlierSessions ? await earlierSessions.then((text) => (text ? [{ conversation: true, text }] : [])) : []),
+    ...(earlierSessions && !isPanelSession(root?.meta)
+      ? await earlierSessions.then((text) => (text ? [{ conversation: true, text }] : []))
+      : []),
     ...(briefing ? await briefing.then((text) => (text ? [{ conversation: true, text }] : [])) : []),
     ...(issueBrief ? [{ conversation: true, text: issueBrief }] : []),
     ...(await cardBlock.then((text) => (text ? [{ conversation: true, text }] : []))),

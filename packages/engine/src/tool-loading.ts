@@ -1,9 +1,15 @@
 import { and, type Database, desc, eq, gt, isNull, ne, or, schema, sql } from "@dougbot/db";
+import type { Channel } from "./channels";
+import { inSessionSql, sessionWindowOfRun } from "./conversation-sessions";
+import { isAgentOnlyDm } from "./dms";
 import { cutText } from "./format";
 import { tunedBar } from "./jev-tuning";
 import type { Judge } from "./judge";
-import { inChannelRun } from "./run-scope";
-import { replyThreadOf } from "./runs";
+import { postedBySql } from "./message-place";
+import type { Message } from "./messages";
+import { isPanelSession, mainTimelineSql } from "./run-scope";
+import type { AgentRun } from "./runs";
+import { previousThreadRun } from "./thread-previous-run";
 import {
   CORE_GROUPS,
   deferrableGroups,
@@ -290,37 +296,40 @@ export async function chooseToolGroups(
 const RECENT_MESSAGES = 6;
 
 /**
- * The latest messages where the run answers, oldest first, for the judge:
- * the thread when it has replies, else the channel's top level. Only the
- * last week (the table is partitioned by time).
+ * Prior messages at the trigger, in the same session as the prompt. A panel starts with an empty thread.
+ * A background brief needs no room history. An agent-only DM needs per-person filtering, which the main
+ * context does separately, so omit that optional input to the judges.
  */
 export async function recentForJudge(
   db: Database,
-  run: { orgId: string; channelId: string; threadRootId: string; triggerMessageId: string },
+  run: Pick<AgentRun, "id" | "orgId" | "channelId" | "threadRootId" | "createdAt" | "background">,
+  trigger: Pick<Message, "id" | "createdAt" | "meta"> | null | undefined,
+  channel: Pick<Channel, "kind" | "dmKey"> | null | undefined,
 ): Promise<string[]> {
+  if (!trigger || !channel || run.background || isAgentOnlyDm(channel)) return [];
+  const root = run.threadRootId === trigger.id;
+  if (root && isPanelSession(trigger.meta)) return [];
   const m = schema.messages;
-  const since = gt(m.createdAt, new Date(Date.now() - 7 * 24 * 3600_000));
-  const pick = { body: m.body, authorType: m.authorType, id: m.id };
-  const base = and(eq(m.orgId, run.orgId), eq(m.channelId, run.channelId), since, isNull(m.deletedAt));
-  let rows = await db
-    .select(pick)
+  const session = root ? await sessionWindowOfRun(db, run) : null;
+  const rows = await db
+    .select({ body: m.body, authorType: m.authorType })
     .from(m)
-    .where(and(base, or(eq(m.threadId, run.threadRootId), eq(m.id, run.threadRootId))))
-    .orderBy(desc(m.createdAt))
-    .limit(RECENT_MESSAGES + 1);
-  if (rows.length <= 1) {
-    rows = await db
-      .select(pick)
-      .from(m)
-      .where(and(base, isNull(m.threadId)))
-      .orderBy(desc(m.createdAt))
-      .limit(RECENT_MESSAGES + 1);
-  }
-  return rows
-    .filter((r) => r.id !== run.triggerMessageId)
-    .slice(0, RECENT_MESSAGES)
-    .reverse()
-    .map((r) => `${r.authorType}: ${r.body.replace(/\s+/g, " ")}`);
+    .where(
+      and(
+        eq(m.orgId, run.orgId),
+        eq(m.channelId, run.channelId),
+        gt(m.createdAt, new Date(Date.now() - 7 * 24 * 3600_000)),
+        isNull(m.deletedAt),
+        ne(m.id, trigger.id),
+        postedBySql(m, trigger),
+        root
+          ? and(mainTimelineSql(), session ? inSessionSql(session, run.id) : undefined)
+          : or(eq(m.threadId, run.threadRootId), eq(m.id, run.threadRootId)),
+      ),
+    )
+    .orderBy(desc(m.createdAt), desc(m.id))
+    .limit(RECENT_MESSAGES);
+  return rows.reverse().map((r) => `${r.authorType}: ${r.body.replace(/\s+/g, " ")}`);
 }
 
 /**
@@ -338,38 +347,17 @@ export const aboutStrategy = (message: string) =>
  */
 export async function keptToolGroups(
   db: Database,
-  run: {
-    id: string;
-    orgId: string;
-    agentId: string;
-    channelId: string;
-    threadRootId: string;
-    triggerMessageId: string;
-    replyInThread: boolean;
-  },
+  run: Parameters<typeof previousThreadRun>[1],
   tools: ToolDefinition[],
+  previousRead = previousThreadRun(db, run),
 ): Promise<string[]> {
-  const r = schema.agentRuns;
   const st = schema.agentRunSteps;
-  const [previous] = await db
-    .select({ id: r.id })
-    .from(r)
-    .where(
-      and(
-        eq(r.orgId, run.orgId),
-        eq(r.agentId, run.agentId),
-        eq(r.channelId, run.channelId),
-        replyThreadOf(run) ? eq(r.threadRootId, run.threadRootId) : inChannelRun(sql`${r}`),
-        ne(r.id, run.id),
-      ),
-    )
-    .orderBy(desc(r.createdAt))
-    .limit(1);
+  const previous = await previousRead;
   if (!previous) return [];
   const used = await db
     .selectDistinct({ name: sql<string>`${st.data}->>'name'` })
     .from(st)
-    .where(and(eq(st.runId, previous.id), eq(st.kind, "tool_call")))
+    .where(and(eq(st.orgId, run.orgId), eq(st.runId, previous.id), eq(st.kind, "tool_call")))
     .limit(200);
   const names = new Set(used.map((u) => u.name));
   return [...new Set(tools.filter((t) => names.has(t.name)).map(toolGroupKey))].filter((k) => !CORE_GROUPS.has(k));

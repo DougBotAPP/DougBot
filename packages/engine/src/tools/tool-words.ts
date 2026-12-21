@@ -26,23 +26,26 @@ const plain = (text: string) =>
     .normalize("NFD")
     .replace(/[\u0300-\u036f]/g, "")
     .split(/[^\p{L}\p{N}]+/u);
-const kept = (parts: string[]) =>
-  parts
-    .map((w) => w.toLowerCase())
-    .filter((w) => w.length > 1 && !FILLER.has(w))
-    .map(stem);
+function kept(text: string, splitCase: boolean) {
+  const out: string[] = [];
+  function add(raw: string) {
+    const w = raw.toLowerCase();
+    if (w.length > 1 && !FILLER.has(w)) out.push(stem(w));
+  }
+  for (const word of plain(text)) {
+    add(word);
+    if (splitCase && /[\p{Ll}\p{N}]\p{Lu}/u.test(word)) {
+      for (const part of word.replace(/([\p{Ll}\p{N}])(\p{Lu})/gu, "$1 $2").split(" ")) add(part);
+    }
+  }
+  return out;
+}
 
 /** The words of an app's name, as people write it: "GitHub" is one. */
-export const labelWords = (text: string) => kept(plain(text));
+export const labelWords = (text: string) => kept(text, false);
 
 /** The words of a tool's name or of a sentence; a server's `getScheduledPosts` is its three, and itself. */
-export const toolWords = (text: string) =>
-  kept(
-    plain(text).flatMap((w) => {
-      const parts = w.replace(/(\p{Ll}|\p{N})(\p{Lu})/gu, "$1 $2").split(" ");
-      return parts.length > 1 ? [w, ...parts] : [w];
-    }),
-  );
+export const toolWords = (text: string) => kept(text, true);
 
 /** Common PT-BR <-> EN synonyms so Portuguese searches reliably match English catalog tool names and descriptions. */
 const QUERY_SYNONYMS: Record<string, readonly string[]> = {
@@ -245,10 +248,21 @@ const QUERY_SYNONYMS: Record<string, readonly string[]> = {
   marketing: ["campaign", "broadcast"],
 };
 
-/** The same words the other way: an English search finds a server whose tools are named in Portuguese. */
-const REVERSE_SYNONYMS = new Map<string, string[]>();
-for (const [word, ways] of Object.entries(QUERY_SYNONYMS))
-  for (const way of new Set(ways.map(stem))) REVERSE_SYNONYMS.set(way, [...(REVERSE_SYNONYMS.get(way) ?? []), word]);
+/** Each pair counts once, even when both directions or several inflections appear in the dictionary. */
+const synonyms = new Map<string, Set<string>>();
+for (const [word, ways] of Object.entries(QUERY_SYNONYMS)) {
+  for (const other of ways.map(stem)) {
+    if (word === other) continue;
+    for (const [from, to] of [
+      [word, other],
+      [other, word],
+    ] as const) {
+      const related = synonyms.get(from) ?? new Set<string>();
+      related.add(to);
+      synonyms.set(from, related);
+    }
+  }
+}
 
 /** How much of a word's worth one said in other words keeps. */
 const OTHER_WORDS = 0.8;
@@ -256,17 +270,32 @@ const COGNATE = 0.6;
 /** Letters two words start with alike to be one word in two languages or forms ("migração", "migration"). */
 const COGNATE_LETTERS = 5;
 
+/** One catalog, many queries: only words with the same prefix can be cognates. */
+export function catalogWords(vocabulary: ReadonlySet<string>) {
+  const groups = new Map<string, string[]>();
+  for (const word of vocabulary) {
+    if (word.length < COGNATE_LETTERS) continue;
+    const prefix = word.slice(0, COGNATE_LETTERS);
+    const group = groups.get(prefix);
+    if (group) group.push(word);
+    else groups.set(prefix, [word]);
+  }
+  return (word: string) => variants(word, vocabulary, groups.get(word.slice(0, COGNATE_LETTERS)) ?? []);
+}
+
 /** A word of a query and the ones it may be in a tool's other language, each with the share of its worth. */
-export function waysToSay(word: string, vocabulary: ReadonlySet<string>): { w: string; share: number }[] {
-  // Its own only: "constructor" is a word people type.
-  const said = Object.hasOwn(QUERY_SYNONYMS, word) ? (QUERY_SYNONYMS[word] ?? []) : [];
-  const others = [...said.map(stem), ...(REVERSE_SYNONYMS.get(word) ?? [])];
-  const start = word.slice(0, COGNATE_LETTERS);
-  const cognates =
-    word.length < COGNATE_LETTERS ? [] : [...vocabulary].filter((v) => v !== word && v.startsWith(start));
-  return [
-    { w: word, share: 1 },
-    ...others.filter((w) => vocabulary.has(w)).map((w) => ({ w, share: OTHER_WORDS })),
-    ...cognates.filter((w) => !others.includes(w)).map((w) => ({ w, share: COGNATE })),
-  ];
+export function waysToSay(word: string, vocabulary: ReadonlySet<string>) {
+  return variants(word, vocabulary, vocabulary);
+}
+
+function variants(word: string, vocabulary: ReadonlySet<string>, candidates: Iterable<string>) {
+  const ways = [{ w: word, share: 1 }];
+  const others = synonyms.get(word);
+  if (others) for (const w of others) if (vocabulary.has(w)) ways.push({ w, share: OTHER_WORDS });
+  if (word.length >= COGNATE_LETTERS) {
+    const start = word.slice(0, COGNATE_LETTERS);
+    for (const w of candidates)
+      if (w !== word && w.startsWith(start) && !others?.has(w)) ways.push({ w, share: COGNATE });
+  }
+  return ways;
 }

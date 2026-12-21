@@ -1,16 +1,17 @@
 import type { ErrorTags } from "@dougbot/adapters";
-import { and, type Database, desc, type Executor, eq, inArray, isNull, lte, ne, or, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, type Executor, eq, inArray, isNull, ne, or, schema, sql } from "@dougbot/db";
 import { modelInfo } from "@dougbot/providers";
 import { recordAgentActions } from "../agent-actions";
 import { steeredByOthers } from "../authority";
 import { isChannelIsolated } from "../channel-policies";
 import { callLine, type LearnSignal, type RunCall, runCalls } from "../continuation";
 import { UsageCapExceededError } from "../errors";
-import { cutText, cutTextEnd } from "../format";
+import { cutMarked, cutText } from "../format";
 import { agentBudgetState } from "../gateway";
 import { checkGuardrailPause } from "../guardrails";
 import { enqueueLearnedLine } from "../learned-words";
 import { ownTyped } from "../message-origin";
+import { messagePosition } from "../message-place";
 import { enqueue } from "../outbox";
 import { runReadOutsideById } from "../outside";
 import { lineLocale, typedPersonBehindCall } from "../requester";
@@ -576,21 +577,41 @@ export async function learnRun(
 
   const lines = conversation.messages.map(
     (m, i) =>
-      `m${i + 1} ${isTrustedMessage(m) ? "" : "[untrusted] "}[${conversation.names.get(m.id) ?? "?"}]: ${cutText(m.body, 1500)}`,
+      `m${i + 1} ${isTrustedMessage(m) ? "" : "[untrusted] "}[${cutMarked(conversation.names.get(m.id) ?? "?", 200)}]: ${cutText(m.body, 1500)}`,
   );
   const steps = calls.map(
     (c, i) => `s${i + 1} ${readsOutside(c) ? "[outside] " : ""}${callLine(c.name, c.input, c.result)}`,
   );
-  const text = [
-    `Agent: @${agent.handle} (${agent.role})`,
+  const header = [
+    cutMarked(`Agent: @${agent.handle} (${agent.role})`, 1000),
     `App language of the person this turn was for: ${await lineLocale(db, run.orgId, null, run.id)}`,
     "Messages:",
-    ...lines,
-    "Tool calls:",
-    ...(steps.length ? steps : ["(none)"]),
-    `Skills loaded in this turn: ${loaded.join(", ") || "none"}. Skills it made: ${ownSkills.map((s) => s.slug).join(", ") || "none"}.`,
-    `Already in memory: ${known.map((k) => k.title || k.subject).join("; ") || "nothing"}.`,
   ].join("\n");
+  const tools = "Tool calls:";
+  const notes = cutMarked(
+    [
+      `Skills loaded in this turn: ${loaded.join(", ") || "none"}. Skills it made: ${ownSkills.map((s) => s.slug).join(", ") || "none"}.`,
+      `Already in memory: ${known.map((k) => k.title || k.subject).join("; ") || "nothing"}.`,
+    ].join("\n"),
+    LEARN_INPUT_CHARS / 4,
+  );
+  // Keep the speaker, the latest message and whole numbered sources. A cut must never
+  // strip a trust marker or let the model cite an earlier row that it was not shown.
+  let room = LEARN_INPUT_CHARS - header.length - tools.length - notes.length - 2;
+  const firstShown = (rows: string[], reserve = 0) => {
+    let start = rows.length;
+    while (start > 0) {
+      const cost = (rows[start - 1]?.length ?? 0) + 1;
+      if (cost + reserve > room) break;
+      room -= cost;
+      start--;
+    }
+    return start;
+  };
+  if (!steps.length) steps.push("(none)");
+  const firstCall = firstShown(steps, (lines.at(-1)?.length ?? 0) + 1);
+  const firstMessage = firstShown(lines);
+  const text = [header, ...lines.slice(firstMessage), tools, ...steps.slice(firstCall), notes].join("\n");
 
   let model: string;
   try {
@@ -608,7 +629,7 @@ export async function learnRun(
       personWaiting: false,
       model,
       system: (await isPersonalWorkspace(deps.db, run.orgId)) ? LEARN_SYSTEM_PERSONAL : LEARN_SYSTEM,
-      messages: [{ role: "user", content: `<turn>\n${cutTextEnd(text, LEARN_INPUT_CHARS)}\n</turn>` }],
+      messages: [{ role: "user", content: `<turn>\n${text}\n</turn>` }],
       maxTokens: 3000,
       effort: "low",
       outputSchema: LEARN_SCHEMA,
@@ -648,12 +669,12 @@ export async function learnRun(
     const cited = {
       messages: refs.flatMap((r) => {
         const m = /^m(\d+)$/.exec(r);
-        const msg = m ? conversation.messages[Number(m[1]) - 1] : undefined;
+        const msg = m && Number(m[1]) > firstMessage ? conversation.messages[Number(m[1]) - 1] : undefined;
         return msg ? [msg] : [];
       }),
       calls: refs.flatMap((r) => {
         const m = /^s(\d+)$/.exec(r);
-        const call = m ? calls[Number(m[1]) - 1] : undefined;
+        const call = m && Number(m[1]) > firstCall ? calls[Number(m[1]) - 1] : undefined;
         return call ? [call] : [];
       }),
     };
@@ -805,16 +826,20 @@ type ConversationMessage = typeof messages.$inferSelect;
  * last message, the trigger and up to `LEARN_MESSAGES` before it. Names: a person's name, an agent's @handle.
  */
 async function conversationOf(db: Database, run: typeof agentRuns.$inferSelect) {
-  const [trigger] = await db
-    .select()
+  // Keep the database key whole. A Date truncates the last source's microseconds and can drop m1 itself.
+  const anchors = await db
+    .select({ id: messages.id, threadId: messages.threadId, at: sql<string>`${messages.createdAt}::text` })
     .from(messages)
-    .where(and(eq(messages.orgId, run.orgId), eq(messages.id, run.triggerMessageId)));
-  const [last] = await db
-    .select({ at: sql<Date>`max(${messages.createdAt})` })
-    .from(messages)
-    .where(and(eq(messages.orgId, run.orgId), eq(messages.agentRunId, run.id)));
-  const until = last?.at ? new Date(last.at) : (trigger?.createdAt ?? new Date());
-  const threadId = trigger?.threadId ?? null;
+    .where(
+      and(
+        eq(messages.orgId, run.orgId),
+        eq(messages.channelId, run.channelId),
+        or(eq(messages.id, run.triggerMessageId), eq(messages.agentRunId, run.id)),
+      ),
+    )
+    .orderBy(desc(messages.createdAt), desc(messages.id));
+  const until = anchors[0];
+  const threadId = anchors.find((m) => m.id === run.triggerMessageId)?.threadId ?? null;
   const rows: ConversationMessage[] = await db
     .select()
     .from(messages)
@@ -823,10 +848,10 @@ async function conversationOf(db: Database, run: typeof agentRuns.$inferSelect) 
         eq(messages.orgId, run.orgId),
         eq(messages.channelId, run.channelId),
         threadId ? or(eq(messages.threadId, threadId), eq(messages.id, threadId)) : isNull(messages.threadId),
-        lte(messages.createdAt, until),
+        until ? sql`${messagePosition} <= (${until.at}::timestamptz, ${until.id}::uuid)` : sql`false`,
       ),
     )
-    .orderBy(desc(messages.createdAt))
+    .orderBy(desc(messages.createdAt), desc(messages.id))
     .limit(LEARN_MESSAGES + 6);
   const list = rows.reverse();
   const people = [...new Set(list.flatMap((m) => (m.authorUserId ? [m.authorUserId] : [])))];

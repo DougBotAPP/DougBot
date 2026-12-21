@@ -320,6 +320,8 @@ const BUILTIN: Record<string, ActivityKind> = {
   upload_file: "exportingFile",
   import_file: "importingFile",
   share_artifact: "fetchingFile",
+  share_call_screen: "usingScreen",
+  show_call_file: "fetchingFile",
   // Scheduling from the chat.
   schedule_reminder: "schedulingReminder",
   schedule_once: "schedulingAction",

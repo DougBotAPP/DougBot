@@ -10,11 +10,12 @@ import { getChannelCached } from "./context";
 import { publishDelivery } from "./delivery";
 import { isAgentOnlyDm } from "./dms";
 import { decisionNudge, FOLLOW_THROUGH_NUDGE, FOLLOW_THROUGH_NUDGE_DM, MISSION_ASK_NUDGE } from "./follow-through";
-import { cutText } from "./format";
+import { cutText, cutTextEnd } from "./format";
 import { asksGatedAction, INSTINCT_NUDGE, LEAVE_CRITERION } from "./instinct";
 import { type Judge, judgeNameFor } from "./judge";
 import type { NoticeKind } from "./notices";
 import { notifyRunFailed } from "./notification-producers";
+import { pagePreview, pageQuotes, type QuoteGap } from "./page-evidence";
 import { ANSWER_NUDGE } from "./reply-policy";
 import { goalForJudge, goalReminder, type RunGoal } from "./run-goal";
 import { deliverNoticeToRun } from "./run-resume";
@@ -22,7 +23,7 @@ import { type AgentRun, parseGuardrailPausedRunError } from "./runs";
 import { isSayNow } from "./say-now";
 import { standingErrorDetail } from "./standing";
 import { runStretchOf } from "./stretch";
-import { HAND_OVER_STEP } from "./tools/directory";
+import { bareName, HAND_OVER_STEP } from "./tools/directory";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
 import { parseUsageCapRunError } from "./usage-caps";
 import { TURNED_AWAY_MAX, TURNED_AWAY_NUDGE, turnsAwayWhoAsked } from "./who-gives-work";
@@ -206,6 +207,40 @@ export function findableNudge(means: string[], tried: string[]) {
 export const ASK_NUDGE =
   "You need something only a person can give (a credential, a decision, a test, access). Ask them now with ask_user: one direct question, with choices if it is one of a few; but a sign-in, a QR code, a code or a captcha with browser_ask_person or desktop_ask_person once the page or app is at that step, a key or a password through request_secret, an approval only someone else can give through request_approval, a permission through request_permission. Do not end with a list of what's missing. If you need nothing from them to finish, end your turn without writing anything more: your reply above stands.";
 
+// The previous draft is withheld. A correction that only supplies the missing evidence loses the answer.
+const REPLACE_DRAFT =
+  "Write the complete answer again in the requested format. Recheck all values and calculations against the evidence, including units. Correct any errors in the draft.";
+
+/** One requested binary operation, a three-field integer template and one matching row.
+ * The operands are draft claims. Check their arithmetic only, never infer values or change a posted answer. */
+export function calculationMismatch(request: string, reply: string): string | null {
+  if (!reply.includes("=") || !request.includes("=")) return null;
+  const [op, more] = request.matchAll(
+    /\b(?:calcule|calculate|compute)\s+([a-z]\w{0,31})\s+(minus|menos|plus|mais|times|vezes|[+*−-])\s+([a-z]\w{0,31})(?:\s+(?:em|in) decimal)?[ \t]*(?=[.!?;\n]|$)/gi,
+  );
+  if (!op?.[1] || !op[2] || !op[3] || more || op[1] === op[3]) return null;
+  const fields = [...request.matchAll(/\b([a-z]\w{0,31})=(?:integer|inteiro)\b/gi)].map((m) => m[1]);
+  if (fields.length !== 3 || new Set(fields).size !== 3) return null;
+  const [line, extra] = reply.matchAll(
+    /^[ \t]*([a-z]\w{0,31}=[+-]?\d{1,40}(?:[ \t]+[a-z]\w{0,31}=[+-]?\d{1,40}){2})[ \t]*$/gim,
+  );
+  if (!line?.[1] || extra) return null;
+  const values = new Map<string, bigint>();
+  for (const pair of line[1].split(/[ \t]+/)) {
+    const at = pair.indexOf("=");
+    values.set(pair.slice(0, at), BigInt(pair.slice(at + 1)));
+  }
+  if (!fields.every((key) => key && values.has(key))) return null;
+  const left = values.get(op[1]);
+  const right = values.get(op[3]);
+  if (left === undefined || right === undefined) return null;
+  values.delete(op[1]);
+  values.delete(op[3]);
+  const sign = /^(?:minus|menos|[−-])$/i.test(op[2]) ? "-" : /^(?:plus|mais|\+)$/i.test(op[2]) ? "+" : "*";
+  const expected = sign === "-" ? left - right : sign === "+" ? left + right : left * right;
+  return values.values().next().value === expected ? null : `${left} ${sign} ${right} = ${expected}`;
+}
+
 /**
  * What a run reads, once, when its reply asks a person for a secret in the chat (ADR 0109 addendum): its reply is not
  * posted, and a question card is never made of it, since the answer would stay in the conversation in plain text.
@@ -355,8 +390,7 @@ export function localPathsNudge(paths: string[]) {
  * What a run reads, once, when its reply says something was made, sent or done that none of its calls did (ADR 0167):
  * its reply is not posted, since it claims a result nobody gets.
  */
-export const UNBACKED_NUDGE =
-  "Not posted: your reply says something was made, sent or done, but no call of yours in this run did it. Do it now with your tools, or say plainly that you couldn't and why. Never say a result is done, attached or sent when no call produced it.";
+export const UNBACKED_NUDGE = `Not posted: no call of yours in this run produced the result you claimed. Do the work with your tools now. If you cannot, explain why and never claim it was done, attached or sent. ${REPLACE_DRAFT}`;
 
 /**
  * What a widget's run reads, once, when it ended without `update_widget` taking its data (ADR 0135 §5): its words reach
@@ -593,11 +627,16 @@ const LEARN_QUESTION_PERSONAL = {
 };
 
 /** One tool call as the judge reads it: `name(argument) → outcome`, short. */
-export function callLine(name: string, input: unknown, result?: { content: string; isError?: boolean } | null) {
+export function callLine(
+  name: string,
+  input: unknown,
+  result?: { content: string; isError?: boolean } | null,
+  reply = "",
+) {
   const i = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   // `use_tool` runs another tool: the judge reads that one.
   if (typeof i.tool === "string" && i.arguments && typeof i.arguments === "object")
-    return callLine(i.tool, i.arguments, result);
+    return callLine(i.tool, i.arguments, result, reply);
   // A screen plan (`browser_do`, `desktop_do`, `person_browser_do`) is its steps, and its outcome what it did and what
   // its reads found: cut at its first words, a plan that opened, searched, clicked and read a price reads as "Opened
   // the site", and a reply saying it clicked and found the price was judged unbacked and redone (measured end to end).
@@ -609,18 +648,25 @@ export function callLine(name: string, input: unknown, result?: { content: strin
   const arg = ["query", "url", "command", "q", "prompt", "question", "message", "text", "path", "name"]
     .map((k) => i[k])
     .find((v): v is string => typeof v === "string" && v.trim() !== "");
+  const web = bareName(name) === "web_fetch";
   const outcome = !result
     ? ""
-    : ` → ${result.isError ? `failed: ${oneLineCut(result.content, 500) || "(empty)"}` : oneLineHeadTail(result.content, 360) || "(empty)"}`;
+    : result.isError
+      ? ` → failed: ${oneLineCut(result.content, 500) || "(empty)"}`
+      : ` → ${oneLineHeadTail(web ? pagePreview(result.content) : result.content, 360, web ? reply : "") || "(empty)"}`;
   return `${name}${arg ? `(${oneLineCut(arg, 120)})` : ""}${outcome}`;
 }
+
+export { missingPageQuote } from "./page-evidence";
+
+const QUOTE_NUDGE = `Not posted: the reader will not see your draft. Check the quotations against each requested source. Copy a short continuous passage exactly, including punctuation. Join line breaks with spaces. If line numbers skip, use web_fetch with lines for that range. For a missing fact use find for the specific condition or number. ${REPLACE_DRAFT} Include the result along with exact supporting passages. If you cannot verify a passage, say so and omit that quotation.`;
 
 /** Keeps both the opening and the ending of a long reply so the judge never misses either half. */
 function answerPart(text: string, max: number): string {
   const s = text.trim();
   if (s.length <= max) return s;
   const half = Math.floor((max - 20) / 2);
-  return `${s.slice(0, half)}\n[… omitted …]\n${s.slice(-half)}`;
+  return `${cutText(s, half)}\n[… omitted …]\n${cutTextEnd(s, half)}`;
 }
 
 /** One step of a screen plan in a few words: its verb and what it acted on (`click Load prices`, `open https://…`). */
@@ -647,12 +693,34 @@ function planOutcome(content: string): string {
 const oneLineCut = (text: string, max: number) => cutText(text.replace(/\s+/g, " ").trim(), max);
 
 /** Preserves both the start and end of a long non-error tool output so final lines/totals stay visible to the judge. */
-function oneLineHeadTail(text: string, max: number): string {
+function oneLineHeadTail(text: string, max: number, reply: string): string {
   const flat = text.replace(/\s+/g, " ").trim();
   if (flat.length <= max) return flat;
-  const head = Math.floor((max - 5) / 2);
-  const tail = max - 5 - head;
-  return `${flat.slice(0, head).trimEnd()} … ${flat.slice(-tail).trimStart()}`;
+  // The head and tail alone often hide the very passage the answer cites. Use the draft
+  // only to locate a passage. Every character quoted to the judge comes from the read.
+  const draft = answerPart(reply, 4000)
+    .replace(/https?:\/\/\S+/gi, " ")
+    .replace(/\s+/g, " ");
+  let best = -1;
+  let length = 23;
+  for (let i = 0; i + length < draft.length; i += 8) {
+    const at = flat.indexOf(draft.slice(i, i + length + 1));
+    if (at < 0) continue;
+    best = at;
+    length++;
+    while (length < 160 && i + length < draft.length && draft[i + length] === flat[at + length]) length++;
+    if (length === 160) break;
+  }
+  const start = Math.max(0, Math.min(flat.length - 224, best + Math.floor(length / 2) - 112));
+  const passage = best < 0 ? "" : cutText(flat.slice(start).replace(/^[\uDC00-\uDFFF]/, ""), 224);
+  return withPassage(flat, max, passage);
+}
+
+function withPassage(flat: string, max: number, passage: string) {
+  const side = Math.floor((max - passage.length - (passage ? 6 : 3)) / 2);
+  return [cutText(flat, side).trimEnd(), passage.trim(), cutTextEnd(flat, side).trimStart()]
+    .filter(Boolean)
+    .join(" … ");
 }
 
 /**
@@ -661,18 +729,48 @@ function oneLineHeadTail(text: string, max: number): string {
  * brain's own tools (Claude Code's Bash, WebSearch…, Codex's commands), which the runner forwards as `brain.event`
  * `tool_call` events with `executed` and the run keeps in `transcript.harnessTried`.
  */
-export async function triedCalls(db: Database, run: { id: string; orgId: string }, harness: string[] = []) {
-  const calls = await runCalls(db, run);
+export async function triedCalls(
+  db: Database,
+  run: { id: string; orgId: string },
+  harness: string[] = [],
+  reply = "",
+  messages: readonly ModelMessage[] = [],
+) {
+  return triedLines(await callSteps(db, run), harness, reply, messages);
+}
+
+export function triedLines(
+  steps: readonly RunStepSummary[],
+  harness: string[],
+  reply: string,
+  messages: readonly ModelMessage[],
+) {
+  const calls = [...callsById(steps)].slice(-40);
+  const quotes = pageQuotes(answerPart(reply, 4000), messages, steps, new Set(calls.map(([id]) => id)));
   const tag = (line: string, safety: boolean | undefined) => (safety ? `${SAFETY_TAG} ${line}` : line);
+  const lines = calls.map(([id, c]) => {
+    const quote = quotes.get(id);
+    const result = c.result;
+    if (quote && result) {
+      const shown = pagePreview(result.content).replace(/\s+/g, " ").trim();
+      if (shown.length > 360 || !shown.includes(quote))
+        return callLine(c.name, c.input, { content: withPassage(shown, 360, quote) });
+    }
+    return tag(callLine(c.name, c.input, result, reply), c.safety);
+  });
   return [
-    ...calls.map((c) => tag(callLine(c.name, c.input, c.result), c.safety)),
-    ...harness.map((l) => tag(l, !l.startsWith(SAFETY_TAG) && HARNESS_SAFETY.test(l))),
+    ...lines,
+    ...harness.slice(-40).map((l) => tag(l, !l.startsWith(SAFETY_TAG) && HARNESS_SAFETY.test(l))),
   ].slice(-40);
 }
 
 /** A run's tool calls through the gateway, oldest first, each with its result once it came. */
 export async function runCalls(db: Database, run: { id: string; orgId: string }) {
-  const steps = await db
+  return [...callsById(await callSteps(db, run)).values()];
+}
+
+function callSteps(db: Database, run: { id: string; orgId: string }) {
+  return db
     .select({ kind: schema.agentRunSteps.kind, data: schema.agentRunSteps.data })
     .from(schema.agentRunSteps)
     .where(
@@ -683,6 +781,9 @@ export async function runCalls(db: Database, run: { id: string; orgId: string })
       ),
     )
     .orderBy(schema.agentRunSteps.seq);
+}
+
+function callsById(steps: readonly RunStepSummary[]) {
   const calls = new Map<string, RunCall>();
   // Its lines on the way (`say_now`, ADR 0207) are talk: nothing it tried, did or could learn from.
   const talk = new Set<string>();
@@ -704,7 +805,7 @@ export async function runCalls(db: Database, run: { id: string; orgId: string })
       calls.set(id, call);
     }
   }
-  return [...calls.values()];
+  return calls;
 }
 
 /**
@@ -741,6 +842,19 @@ export type TurnKind = "conversation" | "agents_dm" | "routine";
 export interface RunStepSummary {
   kind: string;
   data: Record<string, unknown>;
+}
+
+/** No automatic closing line can replace an answer cut off before the first usable delivery. */
+export function emptyDelivery(turn: {
+  words: string;
+  updates: number;
+  saved?: string | null;
+  anythingPosted: boolean;
+  silent: boolean;
+  truncated: boolean;
+}): "max_tokens" | "empty" | null {
+  if (turn.words || turn.updates || turn.saved || turn.anythingPosted || turn.silent) return null;
+  return turn.truncated ? "max_tokens" : "empty";
 }
 
 /**
@@ -795,6 +909,8 @@ export interface TurnEnd {
   unreached: string;
   /** What is judged ("" skips the judgment: nothing to read, or an agents' DM run that owes no answer). */
   judged: string;
+  calculationRequest?: string;
+  missingPageQuote?: boolean | QuoteGap;
   /** An outside app's message asked, nobody of this workspace (ADR 0251): turning it away is allowed. */
   outsider?: boolean;
   mission: boolean;
@@ -852,6 +968,7 @@ export type TurnEndDecision = {
  * run's `continuation` step.
  */
 export async function decideTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
+  if (t.bound) return { outcome: "done", rule: t.bound };
   const d = await answerTurnEnd(t);
   return (!UNPOSTED.has(d.rule) && wordingHold(t)) || withGoal(d, t.goal);
 }
@@ -872,15 +989,12 @@ const goalOfJudged = (g: RunGoal) => {
 };
 
 /**
- * Rules whose reply is not posted as the turn's answer: a bound past which no rewrite fits, a quiet turn, a widget's,
+ * Rules whose reply is not posted as the turn's answer: a quiet turn, a widget's,
  * one with no words, a reply held for what it says (an untried give-up, a secret asked in the chat, an unbacked claim),
  * or one posted only by its own rule's cap. A reply held for its wording (`wordingHold`) is posted if the rewrite never
  * comes, so only a reply about to be posted can be held for it.
  */
 const UNPOSTED = new Set([
-  "stuck",
-  "step_limit",
-  "research_budget",
   "widget",
   "quiet",
   "decision",
@@ -916,7 +1030,6 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
   const progressed = t.state.count === 0 || t.executed > (t.state.executedAtNudge ?? 0);
   const goesOn = canNudge && progressed;
   const stalled = canNudge && !progressed ? { stalled: true } : {};
-  if (t.bound) return { outcome: "done", rule: t.bound };
   // Quiet or not, a widget's run speaks only through update_widget: without it, nobody gets anything.
   if (t.widgetOwed && canBlindNudge) return { outcome: "continue", rule: "widget", nudge: WIDGET_NUDGE };
   if (t.quiet) return { outcome: "done", rule: "quiet" };
@@ -936,13 +1049,17 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
   // with no judge (docs/adr/doug-0215-whoever-asks-is-heard.md).
   if (!t.outsider && (t.state.turnedAway ?? 0) < TURNED_AWAY_MAX && turnsAwayWhoAsked(t.judged))
     return { outcome: "continue", rule: "turned_away", nudge: TURNED_AWAY_NUDGE };
-  if (!t.verdict) return { outcome: "done", rule: "no_judge" };
+  // The first read may come after a nudge. A further check still requires progress and a remaining turn.
+  const checkQuote = t.missingPageQuote && goesOn;
+  const calculation =
+    goesOn && t.kind === "conversation" && t.calculationRequest && calculationMismatch(t.calculationRequest, t.judged);
+  if (!t.verdict && !checkQuote && !calculation) return { outcome: "done", rule: "no_judge" };
   if (!canNudge && !t.state.askPending && (t.state.askNudged || t.kind !== "conversation"))
     return { outcome: "done", rule: "cap" };
   if (await t.wakesLater().catch(() => false)) return { outcome: "waiting", rule: "wakes_later" };
   let verdict: ContinuationVerdict;
   try {
-    verdict = await t.verdict();
+    verdict = t.verdict ? await t.verdict() : "done";
   } catch {
     return { outcome: "done", rule: "judge_error", judgeError: true };
   }
@@ -955,6 +1072,22 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
     return t.state.secretNudged
       ? { outcome: "done", rule: "secret_cap", verdict }
       : { outcome: "continue", rule: "secret", verdict, nudge: SECRET_NUDGE };
+  if ((checkQuote || calculation) && (verdict === "done" || verdict === "unbacked" || verdict === "untried")) {
+    const gap = t.missingPageQuote;
+    const where =
+      typeof gap === "object"
+        ? ` Quotation ${gap.quotation} first differs at word ${gap.word}. Recheck that word and its punctuation, or stop the quote earlier if it still proves the answer.`
+        : "";
+    const arithmetic = calculation
+      ? ` With your draft's operands, the requested order gives ${calculation}. Verify the operands independently.`
+      : "";
+    const instruction = checkQuote
+      ? QUOTE_NUDGE + where
+      : verdict === "unbacked"
+        ? UNBACKED_NUDGE
+        : `Not posted. ${REPLACE_DRAFT}`;
+    return { outcome: "continue", rule: "unbacked", verdict: "unbacked", nudge: instruction + arithmetic };
+  }
   // A result it claims that no call produced (ADR 0167): never posted; once more to do it or say it can't.
   if (verdict === "unbacked")
     return goesOn

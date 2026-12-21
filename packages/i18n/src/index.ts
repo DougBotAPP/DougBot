@@ -58,17 +58,33 @@ const leafAt = (tree: LocaleStrings, key: string): unknown =>
     .split(".")
     .reduce<unknown>((node, k) => (node && typeof node === "object" ? (node as LocaleStrings)[k] : undefined), tree);
 
+const plurals: Partial<Record<AppLocale, Intl.PluralRules>> = {};
+const numbers: Partial<Record<AppLocale, Intl.NumberFormat>> = {};
+
 /**
  * A string the server writes itself (a computer's default name) in `code`, English where that language has none,
  * with `{{name}}` filled from `vars`. With `vars.count`, its plural form comes first (`key_one`, `key_few`…), as
  * i18next picks it.
  */
 export function serverText(code: AppLocale, key: string, vars: Record<string, string> = {}): string {
-  const forms =
-    vars.count === undefined ? [] : [`${key}_${new Intl.PluralRules(code).select(Number(vars.count))}`, `${key}_other`];
-  for (const k of [...forms, key]) {
-    const raw = leafAt(STRINGS[code], k) ?? leafAt(STRINGS.en, k);
-    if (typeof raw === "string") return raw.replace(/\{\{\s*(\w+)\s*\}\}/g, (m, name: string) => vars[name] ?? m);
+  const tree = resources[code]?.translation ?? resources.en.translation;
+  const count = Number(vars.count);
+  let raw: unknown;
+  if (Number.isFinite(count)) {
+    // i18next tries a local zero before the CLDR category (zero belongs to "one" in pt-BR).
+    if (count === 0) raw = leafAt(tree, `${key}_zero`);
+    plurals[code] ??= new Intl.PluralRules(code);
+    raw ??= leafAt(tree, `${key}_${plurals[code].select(count)}`) ?? leafAt(tree, `${key}_other`);
   }
-  return key;
+  raw ??= leafAt(tree, key);
+  if (typeof raw !== "string") return code === "en" ? key : serverText("en", key, vars);
+  return raw.replace(/\{\{\s*(\w+)\s*(,\s*number)?\s*\}\}/g, (m, name: string, format?: string) => {
+    const value = vars[name];
+    if (value === undefined) return m;
+    if (format && Number.isFinite(Number(value))) {
+      numbers[code] ??= new Intl.NumberFormat(code);
+      return numbers[code].format(Number(value));
+    }
+    return value;
+  });
 }

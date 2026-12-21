@@ -2,8 +2,18 @@ import { expect, test } from "bun:test";
 import { systemText } from "@dougbot/providers";
 import { browser, createTestServer, seedOrg, signUp } from "./harness";
 
-test("a short question keeps the evidence and safeguards in a third of a full chat request", async () => {
-  const t = await createTestServer({ toolsOnDemand: true, reply: () => ({ chunks: ["Quinta às 15h."] }) });
+test("a short question keeps the evidence and safeguards in a quarter of a full chat request", async () => {
+  let selectReview = true;
+  const action = "@dev Envie a revisão para aprovação.";
+  const t = await createTestServer({
+    toolsOnDemand: true,
+    // Review is an on-demand group. The default test judge selects no group, even for an explicit action.
+    judge: (kind, id, state, _question, request) =>
+      selectReview && kind === "tool_groups" && state.message === action && request.keys?.[id] === "review"
+        ? 1
+        : undefined,
+    reply: () => ({ chunks: ["Quinta às 15h."] }),
+  });
   try {
     const owner = browser(t);
     await signUp(owner, "owner@example.com");
@@ -38,7 +48,7 @@ test("a short question keeps the evidence and safeguards in a third of a full ch
     for (const body of facts) await send(body);
     const question = "@dev Qual o prazo? Só o dia e a hora.";
     const small = await capture(question);
-    const full = await capture("@dev Envie a revisão para aprovação.");
+    const full = await capture(action);
     expect(small.model).toBe(full.model);
     expect(small.notes).toContain("A weekday alone gives no calendar date");
     expect(small.notes).toEndWith(question);
@@ -54,6 +64,10 @@ test("a short question keeps the evidence and safeguards in a third of a full ch
     expect(full.names).toContain("send_for_review");
     // Serialized bytes guard the real catalog in CI. The live evaluation counts provider tokens separately.
     expect(small.bytes * 4).toBeLessThanOrEqual(full.bytes);
+    selectReview = false;
+    const deferred = await capture(action);
+    expect(deferred.names).not.toContain("send_for_review");
+    for (const name of ["find_tools", "use_tool"]) expect(deferred.names).toContain(name);
   } finally {
     await t.close();
   }

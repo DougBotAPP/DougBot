@@ -12,6 +12,7 @@ import { hiddenHostsOf, mergeHiddenHosts } from "./hidden-instructions";
 import type { Judge } from "./judge";
 import type { GifMedia } from "./media";
 import type { AgentGifPoster } from "./media-tools";
+import { messageAt } from "./message-place";
 import {
   insertMessage,
   type Message,
@@ -725,7 +726,7 @@ export async function deliverRoutineReport(
           },
           editedAt: new Date(),
         })
-        .where(and(eq(messages.orgId, run.orgId), eq(messages.id, today.id), eq(messages.createdAt, today.createdAt)))
+        .where(and(eq(messages.orgId, run.orgId), messageAt(today.id, today.createdAt)))
         .returning();
       if (message) {
         await enqueueIndex(tx, { orgId: run.orgId, kind: "message", sourceId: message.id });

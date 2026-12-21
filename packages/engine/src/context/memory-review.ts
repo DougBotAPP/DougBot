@@ -9,6 +9,7 @@ import { BudgetExceededError, ForbiddenError, NotFoundError, UsageCapExceededErr
 import { publishListChanged, publishMessageCreated } from "../events";
 import { checkGuardrailPause, formatGuardrailPauseMessage, GUARDRAIL_PAUSED_ERROR } from "../guardrails";
 import { isMemoryReviewLine } from "../learned-words";
+import { messagePosition, messagePositionOf } from "../message-place";
 import { insertMessage, messageView } from "../messages";
 import { can, getMembership, requirePermission } from "../organizations";
 import { enqueue } from "../outbox";
@@ -565,23 +566,6 @@ async function loadConversationMessages(
   hasUntrusted: boolean;
   earlierSuggestions: string[];
 }> {
-  let afterAt: Date | null = null;
-  if (afterMessageId) {
-    const [cursor] = await db
-      .select({ createdAt: messages.createdAt })
-      .from(messages)
-      .where(and(eq(messages.orgId, orgId), eq(messages.id, afterMessageId)));
-    afterAt = cursor?.createdAt ?? null;
-  }
-  let beforeAt: Date | null = null;
-  if (beforeMessageId) {
-    const [bound] = await db
-      .select({ createdAt: messages.createdAt })
-      .from(messages)
-      .where(and(eq(messages.orgId, orgId), eq(messages.id, beforeMessageId)));
-    beforeAt = bound?.createdAt ?? null;
-  }
-
   const rows = await db
     .select()
     .from(messages)
@@ -591,8 +575,10 @@ async function loadConversationMessages(
         eq(messages.channelId, channelId),
         threadId ? eq(messages.threadId, threadId) : isNull(messages.threadId),
         isNull(messages.deletedAt),
-        afterAt ? gt(messages.createdAt, afterAt) : undefined,
-        beforeAt ? lte(messages.createdAt, beforeAt) : undefined,
+        afterMessageId
+          ? sql`${messagePosition} > ${messagePositionOf(orgId, channelId, afterMessageId, "start")}`
+          : undefined,
+        beforeMessageId ? sql`${messagePosition} < ${messagePositionOf(orgId, channelId, beforeMessageId)}` : undefined,
       ),
     )
     .orderBy(desc(messages.createdAt), desc(messages.id))
@@ -613,7 +599,6 @@ async function loadConversationMessages(
   let hasUntrusted = false;
 
   for (const m of rows) {
-    if (beforeMessageId && m.id === beforeMessageId) continue;
     const meta = (m.meta ?? null) as Record<string, unknown> | null;
     if (isMemoryReviewLine(meta)) {
       const sug = meta?.skillSuggestion as SkillSuggestionMeta | undefined;

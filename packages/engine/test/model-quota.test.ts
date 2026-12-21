@@ -630,3 +630,14 @@ for (const how of ["resets", "errors"] as const) {
     expect((await agentNotes(w.fx)).map((m) => m.body)).toEqual(["Pronto, aqui está."]);
   });
 }
+
+test("ed6b41d968: a tier allowing no model ends like an unavailable model instead of waiting for a renewal", async () => {
+  const w = await world("gemini-4-argon", noneOnTier);
+  await w.say("oi");
+  const [run] = await w.runs();
+  expect(w.asked().length).toBeGreaterThan(1);
+  expect(new Set(w.asked()).size).toBe(w.asked().length);
+  expect(run?.status).toBe("failed");
+  expect(run?.error).toContain("model_unavailable@Gemini");
+  expect(run?.transcript?.outage).toBeUndefined();
+});

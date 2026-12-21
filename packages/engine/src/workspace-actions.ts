@@ -90,7 +90,7 @@ import {
 import { deliverNoticeToRun } from "./run-resume";
 import { bodyCode } from "./run-tools";
 import { AgentHeldError, OrgDeletingError, OrgPausedError } from "./standing";
-import { rankTools } from "./tools/directory";
+import { toolRanker } from "./tools/directory";
 import { canonicalJson, type JsonSchema, validateJson } from "./tools/json-schema";
 import { ALL_TOOLS, CONNECTOR_ALL, type ScopeGrant, setAgentScopes } from "./tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput } from "./tools/types";
@@ -2272,8 +2272,10 @@ export const WORKSPACE_ACTIONS: readonly WorkspaceAction[] = [
 export const workspaceAction = (id: unknown) => WORKSPACE_ACTIONS.find((a) => a.id === id) ?? null;
 
 /** The catalog as tools, for the search the directory runs. */
-const asTools = () =>
-  WORKSPACE_ACTIONS.map((a) => ({ name: a.id, description: a.does, inputSchema: a.input }) as ToolDefinition);
+const rankActions = toolRanker(
+  WORKSPACE_ACTIONS.map((a) => ({ name: a.id, description: a.does, inputSchema: a.input })),
+  "",
+);
 
 type Member = Awaited<ReturnType<typeof getMembership>>;
 
@@ -2297,7 +2299,7 @@ const AGENT_WORDS = /\b(agents?|bots?|teammates?|assistants?|agentes?)\b/i;
 /** `find`: the best actions for what the person wants, with their input and whether they may. */
 export async function findWorkspaceActions(ctx: ToolContext, person: string | null, query: string) {
   const membership = person ? await getMembership(ctx.db, person, ctx.orgId) : null;
-  const best = rankTools(asTools(), "", query)
+  const best = rankActions(query)
     .slice(0, 5)
     .map((t) => workspaceAction(t.name) as WorkspaceAction);
   const elsewhere = AGENT_WORDS.test(query) ? `\n${AGENT_SETTINGS_ELSEWHERE}` : "";

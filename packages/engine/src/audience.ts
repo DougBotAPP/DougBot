@@ -343,7 +343,7 @@ export function editsAgentSql(alias: string, userId: SQL): SQL<boolean> {
   const a = sql.raw(alias);
   return sql<boolean>`(${managesAgentSql(alias, userId)}
     or (exists (select 1 from organization_members em where em.org_id = ${a}.org_id and em.user_id = ${userId})
-      and (${a}.owner_user_id = ${userId} or ${userId} = any(${a}.editor_user_ids)
+      and (coalesce(${a}.owner_user_id = ${userId}, false) or ${userId} = any(${a}.editor_user_ids)
         or exists (select 1 from organization_member_roles er where er.org_id = ${a}.org_id
           and er.user_id = ${userId} and er.role_id = any(${a}.editor_role_ids)))))`;
 }

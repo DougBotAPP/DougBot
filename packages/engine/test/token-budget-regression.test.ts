@@ -298,6 +298,7 @@ describe("structural token & intelligence architecture (no character heuristics)
         threadRootId: crypto.randomUUID(),
         triggerMessageId: crypto.randomUUID(),
         replyInThread: false,
+        createdAt: new Date(),
       },
       [makeTool("ask_user", ""), makeTool("run_code", "sandbox:run")],
     );

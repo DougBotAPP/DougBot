@@ -1,5 +1,5 @@
 import type { ScreenKind } from "@dougbot/adapters";
-import { cutText } from "../format";
+import { cutMarked, cutText } from "../format";
 
 /**
  * What an agent sees on a screen (ADR 0054): the page or window as text, one
@@ -263,7 +263,7 @@ export function describeElement(e: ScreenElement, max = 220): string {
     .replace(/\s*\[ref=e\d+\]/, "");
   const where = e.context.length > 0 ? ` — in ${e.context.join(" › ")}` : "";
   const text = `${own}${where}`;
-  return text.length > max ? `${cutText(text, max - 1)}…` : text;
+  return cutMarked(text, max);
 }
 
 /** A look this recent is the screen as it is: a plan's first target can be found on it. */

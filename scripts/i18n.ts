@@ -8,12 +8,12 @@
  *   bun run i18n:apply <code> <file.json>
  *       merges translated items ({ file, key, value, female? }) into the language's JSON files, in English's key
  *       order, after `checkLocale` passes for every key they touch, and keeps the English each was translated from in
- *       `<code>.source.json` beside them.
+ *       `shared.source.json` and the language's changes in `<code>.source.json` beside them.
  *   bun run i18n:status
  *       a table per language and surface: the share of keys done, the plural forms missing and the outdated keys.
  */
 import { mkdirSync, readFileSync, writeFileSync } from "node:fs";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { desktopEn } from "../apps/desktop/src/i18n/keys.en";
 import { desktopPtBR } from "../apps/desktop/src/i18n/keys.pt-BR";
 import { featureKeysEn } from "../apps/mobile/src/features/i18n/keys.en";
@@ -139,6 +139,38 @@ const read = (file: string): LocaleStrings => {
 export const sourcesPath = (target: string) => target.replace(/\.json$/, ".source.json");
 
 type Source = { value: Forms; female?: Forms };
+type Sources = Record<string, Source>;
+type Changes = { shared: true; changes: Record<string, Source | null> };
+const usesShared = (saved: Sources | Changes): saved is Changes => saved.shared === true;
+
+/** The shared English is historic, independent of today's English and of each language being updated. */
+const sharedSources = (target: string): Sources =>
+  JSON.parse(readFileSync(join(ROOT, dirname(target), "shared.source.json"), "utf8"));
+
+export function sourceChanges(base: Sources, current: Sources): Changes {
+  const changes: Changes["changes"] = Object.create(null);
+  for (const [key, entry] of Object.entries(current)) {
+    if (JSON.stringify(base[key]) !== JSON.stringify(entry)) changes[key] = entry;
+  }
+  // A removed translation must not inherit an obsolete source when the key is later reused.
+  for (const key of Object.keys(base)) if (!Object.hasOwn(current, key)) changes[key] = null;
+  return { shared: true, changes };
+}
+
+export function restoreSources(base: Sources, { changes }: Changes): Sources {
+  const sources: Sources = Object.assign(Object.create(null), base);
+  for (const [key, entry] of Object.entries(changes)) {
+    if (entry === null) delete sources[key];
+    else sources[key] = entry;
+  }
+  return sources;
+}
+
+export function readSources(target: string): Sources {
+  const saved = read(sourcesPath(target)) as unknown as Changes | Sources;
+  // A language imported from an older checkout still has its whole history.
+  return usesShared(saved) ? restoreSources(sharedSources(target), saved) : saved;
+}
 
 /**
  * The keys `target` has whose English changed since they were translated (or whose English then is unknown), with
@@ -157,8 +189,6 @@ export function outdatedKeys(
   }
   return out;
 }
-
-const readSources = (target: string) => read(sourcesPath(target)) as unknown as Record<string, Source>;
 
 const textsOf = (f: Forms | undefined) => (f === undefined ? [] : typeof f === "string" ? [f] : Object.values(f));
 
@@ -212,7 +242,7 @@ function setAt(tree: LocaleStrings, key: string, value: string) {
     const next = node[p];
     if (typeof next === "object") node = next;
     else {
-      const fresh: LocaleStrings = {};
+      const fresh: LocaleStrings = Object.create(null);
       node[p] = fresh;
       node = fresh;
     }
@@ -223,7 +253,7 @@ function setAt(tree: LocaleStrings, key: string, value: string) {
 /** `target`'s keys in `source`'s order (each base key's plural forms and feminine variant together). */
 function ordered(source: LocaleStrings, target: LocaleStrings): LocaleStrings {
   const have = new Map(flatten(target));
-  const out: LocaleStrings = {};
+  const out: LocaleStrings = Object.create(null);
   const done = new Set<string>();
   const byBase = new Map<string, string[]>();
   for (const k of have.keys()) {
@@ -249,31 +279,36 @@ function ordered(source: LocaleStrings, target: LocaleStrings): LocaleStrings {
 const suffixed = (key: string, female: boolean, plural?: string) =>
   `${key}${female ? "_female" : ""}${plural ? `_${plural}` : ""}`;
 
+type Translation = { key: string; value: Forms; female?: Forms };
+
+/** A batch replaces every form of each touched key. As with separate writes, the last translation wins. */
+export function translatedTree(target: LocaleStrings, items: Translation[]) {
+  const touched = new Map(items.map((item) => [item.key, item]));
+  const next: LocaleStrings = Object.create(null);
+  for (const [key, value] of flatten(target)) if (!touched.has(splitKey(key).base)) setAt(next, key, value);
+  for (const item of touched.values()) {
+    for (const [female, forms] of [
+      [false, item.value],
+      [true, item.female],
+    ] as const) {
+      if (forms === undefined) continue;
+      if (typeof forms === "string") setAt(next, suffixed(item.key, female), forms);
+      else for (const [p, v] of Object.entries(forms)) setAt(next, suffixed(item.key, female, p), v);
+    }
+  }
+  return { next, touched };
+}
+
 function apply(code: AppLocale, file: string) {
   const { items } = JSON.parse(readFileSync(file, "utf8")) as {
-    items: { file: string; key: string; value: Forms; female?: Forms }[];
+    items: (Translation & { file: string })[];
   };
   const problems: string[] = [];
-  const writes: [string, LocaleStrings][] = [];
+  const writes: [string, LocaleStrings | Changes][] = [];
   for (const [name, s] of Object.entries(SURFACES)) {
     const mine = items.filter((i) => i.file === name);
     if (mine.length === 0) continue;
-    const target = read(s.target(code));
-    const flat = new Map(flatten(target));
-    for (const item of mine) {
-      for (const k of [...flat.keys()]) if (splitKey(k).base === item.key) flat.delete(k);
-      for (const [female, forms] of [
-        [false, item.value],
-        [true, item.female],
-      ] as const) {
-        if (forms === undefined) continue;
-        if (typeof forms === "string") flat.set(suffixed(item.key, female), forms);
-        else for (const [p, v] of Object.entries(forms)) flat.set(suffixed(item.key, female, p), v);
-      }
-    }
-    const next: LocaleStrings = {};
-    for (const [k, v] of flat) setAt(next, k, v);
-    const touched = new Set(mine.map((i) => i.key));
+    const { next, touched } = translatedTree(read(s.target(code)), mine);
     const found = checkLocale({
       source: s.en,
       target: next,
@@ -297,7 +332,7 @@ function apply(code: AppLocale, file: string) {
         return from ? [[k, from]] : [];
       }),
     );
-    writes.push([sourcesPath(s.target(code)), sources as unknown as LocaleStrings]);
+    writes.push([sourcesPath(s.target(code)), sourceChanges(sharedSources(s.target(code)), sources)]);
   }
   if (problems.length > 0) {
     console.error(problems.join("\n"));

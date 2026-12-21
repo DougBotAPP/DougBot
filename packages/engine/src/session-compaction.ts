@@ -1,21 +1,5 @@
 import { type PubSub, ROUTE_LIMITS } from "@dougbot/adapters";
-import {
-  and,
-  asc,
-  type Database,
-  desc,
-  type Executor,
-  eq,
-  gte,
-  inArray,
-  isNull,
-  lt,
-  lte,
-  or,
-  type SQL,
-  schema,
-  sql,
-} from "@dougbot/db";
+import { and, asc, type Database, desc, type Executor, eq, inArray, isNull, lte, schema, sql } from "@dougbot/db";
 import { getAgent } from "./agents";
 import { type AutoModels, autoLine, autoModelFor, orgAutoModels } from "./auto-model";
 import {
@@ -27,13 +11,14 @@ import {
 } from "./context/items";
 import { memoryReviewSettingsOf } from "./context/memory-review";
 import { type ContextDeps, isTrustedMessage, judgeOf, memoryJudging, resolveSummaryModel } from "./context/summaries";
-import { runSessionClosed } from "./conversation-sessions";
+import { closedStretch, runSessionClosed } from "./conversation-sessions";
 import { publishChannelEvent } from "./events";
 import { cutText, cutTextEnd } from "./format";
 import type { MachineCaller } from "./machine-hub";
 import { readableBody } from "./message-preview";
 import type { Message } from "./messages";
 import { smallModelFor } from "./router";
+import { mainTimelineSql } from "./run-scope";
 import type { AgentRun } from "./runs";
 import { neutralizeUntrusted } from "./untrusted";
 import { thinkOnce } from "./whatsapp/agent";
@@ -208,31 +193,7 @@ const readable = (m: Message) => !m.deletedAt && !m.meta?.notice && !m.meta?.ack
 
 /** The session's messages: its own stretch minus the replies of runs held from the session before, plus its own held runs'. */
 async function sessionMessagesOf(db: Database, row: typeof sessionSummaries.$inferSelect) {
-  const [closing, own] = await Promise.all([
-    db
-      .select({ held: conversationSessions.heldRunIds })
-      .from(conversationSessions)
-      .where(and(eq(conversationSessions.orgId, row.orgId), eq(conversationSessions.id, row.closedBy))),
-    row.sessionId
-      ? db
-          .select({ held: conversationSessions.heldRunIds })
-          .from(conversationSessions)
-          .where(and(eq(conversationSessions.orgId, row.orgId), eq(conversationSessions.id, row.sessionId)))
-      : Promise.resolve([]),
-  ]);
-  const heldBefore = own[0]?.held ?? [];
-  // Its own runs that kept working past its end: a run held into it from before belongs to the session before.
-  const heldHere = (closing[0]?.held ?? []).filter((id) => !heldBefore.includes(id));
-  const stretch = and(
-    row.fromAt ? gte(messages.createdAt, row.fromAt) : undefined,
-    lt(messages.createdAt, row.untilAt),
-    heldBefore.length > 0
-      ? sql`(${messages.agentRunId} is null or ${messages.agentRunId} not in (${sql.join(
-          heldBefore.map((id) => sql`${id}::uuid`),
-          sql`, `,
-        )}))`
-      : undefined,
-  ) as SQL;
+  const { heldHere, stretch } = await closedStretch(db, row);
   const rows = await db
     .select()
     .from(messages)
@@ -241,7 +202,8 @@ async function sessionMessagesOf(db: Database, row: typeof sessionSummaries.$inf
         eq(messages.orgId, row.orgId),
         eq(messages.channelId, row.channelId),
         isNull(messages.deletedAt),
-        heldHere.length > 0 ? (or(stretch, inArray(messages.agentRunId, heldHere)) as SQL) : stretch,
+        mainTimelineSql(true),
+        stretch,
       ),
     )
     .orderBy(desc(messages.createdAt), desc(messages.id))

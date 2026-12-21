@@ -3,10 +3,11 @@ import { type AppLocale, localeInfo } from "@dougbot/i18n/locale";
  * At most `max` UTF-16 units of `text`, never half of a pair (an emoji) at the end: Postgres refuses jsonb that
  * holds a lone surrogate.
  */
-export const cutText = (text: string, max: number) => text.slice(0, max).replace(/[\uD800-\uDBFF]$/, "");
+export const cutText = (text: string, max: number) => text.slice(0, Math.max(0, max)).replace(/[\uD800-\uDBFF]$/, "");
 
 /** `cutText` for text people read: a cut ends in "…", never passing for the whole. */
-export const cutMarked = (text: string, max: number) => (text.length > max ? `${cutText(text, max - 1)}…` : text);
+export const cutMarked = (text: string, max: number) =>
+  max < 1 ? "" : text.length > max ? `${cutText(text, max - 1)}…` : text;
 
 /** "Ana's", for the English the agents read. */
 export const possessive = (name: string) => `${name}'s`;
@@ -24,8 +25,11 @@ export const andList = (xs: string[]) =>
   xs.length < 2 ? (xs[0] ?? "") : `${xs.slice(0, -1).join(", ")} and ${xs.at(-1)}`;
 
 /** The first `max` items, then how many more ("a, b, +3 more"). */
-export const firstOf = (items: string[], max: number) =>
-  items.length > max ? `${items.slice(0, max).join(", ")}, +${items.length - max} more` : items.join(", ");
+export function firstOf(items: string[], max: number) {
+  if (items.length <= max) return items.join(", ");
+  const shown = items.slice(0, Math.max(0, max));
+  return [...shown, `+${items.length - shown.length} more`].join(", ");
+}
 
 /**
  * Whether `text` asks something by its punctuation, in any script: `?`, the full-width `？`, the Arabic `؟`, the
@@ -129,7 +133,7 @@ export function utcDayMs(day: string) {
 /** The value under `key`, made and kept the first time it is asked for. */
 export function getOrMake<K, V>(map: Map<K, V>, key: K, make: () => V): V {
   const found = map.get(key);
-  if (found !== undefined) return found;
+  if (found !== undefined || map.has(key)) return found as V;
   const made = make();
   map.set(key, made);
   return made;
@@ -159,14 +163,18 @@ export function percentile(values: readonly number[], p: number): number {
   return sorted[Math.min(sorted.length, Math.max(1, Math.ceil(p * sorted.length))) - 1] as number;
 }
 
-const XML_ENTITIES: Record<string, string> = { amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" };
+const XML_ENTITIES = new Map(Object.entries({ amp: "&", lt: "<", gt: ">", quot: '"', apos: "'" }));
+
+/** XML 1.0 §2.2. Unicode mode keeps a surrogate pair together and rejects either half alone. */
+export const cleanXmlChars = (text: string) =>
+  text.replace(/[^\t\n\r\u0020-\uD7FF\uE000-\uFFFD\u{10000}-\u{10FFFF}]/gu, "");
 
 /** The text of XML character data: the five named entities and numeric ones (`&#233;`, `&#xE9;`) decoded. */
 export const decodeXmlEntities = (s: string) =>
   s.replace(/&(#x[0-9a-f]+|#\d+|[a-z]+);/gi, (whole, e: string) => {
-    if (e[0] !== "#") return XML_ENTITIES[e] ?? whole;
+    if (e[0] !== "#") return XML_ENTITIES.get(e) ?? whole;
     const code = e[1] === "x" || e[1] === "X" ? Number.parseInt(e.slice(2), 16) : Number(e.slice(1));
-    return code > 0 && code <= 0x10ffff ? String.fromCodePoint(code) : whole;
+    return code <= 0x10ffff ? cleanXmlChars(String.fromCodePoint(code)) || whole : whole;
   });
 
 /** CSV with RFC 4180 quoting. */

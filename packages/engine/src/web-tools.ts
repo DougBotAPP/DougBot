@@ -16,7 +16,15 @@ import {
 import { fetchWebPicture } from "./live/web-pictures";
 import { assertPublicHttpsUrl, outboundFetch, privateServerAllowed, type ResolveHost } from "./net-guard";
 import { outboundRefusal } from "./outbound";
-import { longPageText, type PageHeading, type PagePick, pageHeadings, pagePart, picksPart } from "./page-parts";
+import {
+  KEPT_PAGE_CHARS,
+  longPageText,
+  type PageHeading,
+  type PagePick,
+  pageHeadings,
+  pagePart,
+  picksPart,
+} from "./page-parts";
 import { stepOutcomeOf } from "./step-outcome";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { withoutTrailingSlashes } from "./url-text";
@@ -495,14 +503,17 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     name: WEB_FETCH_TOOL,
     scope: "",
     external: true,
-    description: fetchDescription(Boolean(deps.firecrawl)),
+    description: `${fetchDescription(Boolean(deps.firecrawl))} For quotes, find the specific condition in each source. Copy exact lines with the requested units.`,
     inputSchema: {
       type: "object",
       properties: {
         url: { type: "string", minLength: 1, maxLength: 2048, description: "Full address (https://…)." },
-        // How to use them is said by the answer that shows a long page's map (`longPageText`).
-        section: { type: "string" },
-        find: { type: "string" },
+        section: { type: "string", description: "Read a section by heading or number (for example 3.2)." },
+        find: {
+          type: "string",
+          description:
+            "For a specific fact, try a short distinctive term in the page's language on the first read. Returns matching lines with context.",
+        },
         lines: { type: "string", description: '"120-180"' },
       },
       required: ["url"],
@@ -530,7 +541,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
   /** A page as `web_fetch` answers it: whole when it fits, else its start and its map, or the part asked for. */
   function pageAnswer(read: KeptPage, pick: PagePick): { text: string; found: boolean } {
     if (picksPart(pick)) {
-      return pagePart({ url: read.url, text: read.body, headings: read.headings, pick, budget: MAX_PAGE_CHARS });
+      return pagePart({ url: read.url, text: read.body, headings: read.headings, pick, budget: MAX_PAGE_CHARS }, read);
     }
     const text = longPageText({
       url: read.url,
@@ -1267,7 +1278,6 @@ const pickOf = (input: Record<string, unknown>): PagePick => {
 
 /** How long a page read is kept for its parts, and how much this server keeps of them at once. */
 const KEPT_PAGE_MS = 15 * 60_000;
-const KEPT_PAGE_CHARS = 600_000;
 const KEPT_PAGES_CHARS = 12_000_000;
 
 /**
@@ -1297,7 +1307,7 @@ export class ReadPages {
   }
 
   set(orgId: string, urls: string[], page: KeptPage) {
-    const kept = page.body.length > KEPT_PAGE_CHARS ? { ...page, body: page.body.slice(0, KEPT_PAGE_CHARS) } : page;
+    const kept = page.body.length > KEPT_PAGE_CHARS ? { ...page, body: cutText(page.body, KEPT_PAGE_CHARS) } : page;
     for (const url of new Set(urls)) {
       const key = `${orgId} ${url}`;
       this.drop(key);

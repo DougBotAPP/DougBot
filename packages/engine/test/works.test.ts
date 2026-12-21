@@ -1,6 +1,6 @@
 import { afterEach, expect, setDefaultTimeout, test } from "bun:test";
 import { channelTopic } from "@dougbot/adapters";
-import { and, eq, schema } from "@dougbot/db";
+import { and, eq, schema, sql } from "@dougbot/db";
 import { type ModelRequest, systemText } from "@dougbot/providers";
 import {
   type AgentProposalCard,
@@ -47,6 +47,7 @@ import {
   releaseInbox,
   removeChannelMember,
   runAuthority,
+  runRequester,
   SAY_NOW_TOOL,
   STEER_WORK_TOOL,
   STOP_WORK_TOOL,
@@ -58,6 +59,7 @@ import {
   sweepEndedInboxes,
   type ToolSource,
   taskManager,
+  triggerRequester,
   WORK_CHECK_IN_JOB,
   WORK_FOLLOW_UP_JOB,
   WORK_IN_BACKGROUND_TOOL,
@@ -496,6 +498,29 @@ test("a DM asks about a running task without invoking AI or treating an approval
   expect(await checkStatus(dm.id, "Já enviou o e-mail?")).toContain("confirmou um envio");
   expect(await checkStatus(dm.id, "Did you send the email?")).toContain("confirmed a send");
   expect(await f.db.select().from(schema.mailSends)).toHaveLength(1);
+});
+
+test("8dee6c4cd8: status only sees work anchored before the question, even within its millisecond", async () => {
+  f = await setup();
+  const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
+  const { work } = await moved(await working("Organize os dados", undefined, dm.id));
+  const run = await working("Já terminou?", undefined, dm.id);
+  const at = (us: number) => sql`${base}::timestamptz + ${us}::int * interval '1 microsecond'`;
+  const base = new Date().toISOString();
+  const [question] = await f.db
+    .update(schema.messages)
+    .set({ createdAt: at(500) })
+    .where(eq(schema.messages.id, run.triggerMessageId))
+    .returning();
+  if (!question) throw new Error("missing question");
+  for (const us of [0, 1, 499, 500, 501, 999]) {
+    await f.db
+      .update(schema.messages)
+      .set({ createdAt: at(us) })
+      .where(eq(schema.messages.id, work.anchorMessageId));
+    const before = us < 500 || (us === 500 && work.anchorMessageId < question.id);
+    expect(!!(await workStatusReply(f.db, run, question))).toBe(before);
+  }
 });
 
 test("a quick status never reaches across a tab, a quoted message, a relay or two live tasks", async () => {
@@ -1336,9 +1361,11 @@ test("Continuar on a work its AI provider cut off goes on from its end, once; ot
   expect(next).toMatchObject({ workId: work.id, triggerMessageId: end?.id, threadRootId: work.anchorMessageId });
   expect((await workView(f.db, f.org.id, work.id))?.status).toBe("live");
   const [marked] = await f.db
-    .select()
+    .select({ authorUserId: schema.messages.authorUserId, meta: schema.messages.meta, requester: runRequester })
     .from(schema.messages)
     .where(eq(schema.messages.id, end?.id ?? ""));
+  expect(marked?.requester).toBe(f.owner.id);
+  expect(triggerRequester(marked ?? null)).toBe(f.owner.id);
   expect(marked?.meta.workEnd).toMatchObject({ status: "failed", continuedRunId: runId });
   await expect(continueRun(deps(), f.owner.id, f.org.id, run.id)).rejects.toThrow("can't be continued");
 
@@ -2563,7 +2590,9 @@ test("auto-moved anchor is silent when the run already spoke, and visible withou
         scope: "context:read",
         inputSchema: { type: "object", properties: {} },
         execute: async () => {
-          await Bun.sleep(250);
+          // Keep the second tool open until the move is committed, even on a busy database.
+          const deadline = Date.now() + 5000;
+          while (!(await works()).length && Date.now() < deadline) await Bun.sleep(10);
           return { content: "built" };
         },
       },
@@ -2573,7 +2602,7 @@ test("auto-moved anchor is silent when the run already spoke, and visible withou
     workTools: true,
     sayNow: true,
     toolSources: [slow],
-    workAuto: { afterMs: 80, tickMs: 20 },
+    workAuto: { afterCalls: 2, minMs: 0, tickMs: 10 },
     reply: (_req, call) => {
       if (call === 1) return { chunks: [], toolUses: [{ name: SAY_NOW_TOOL, input: { text: "Já tô olhando isso." } }] };
       if (call === 2) return { chunks: [], toolUses: [{ name: "build", input: {} }] };
