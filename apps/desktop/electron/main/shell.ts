@@ -126,7 +126,11 @@ export function installShell(): void {
 
   menus.setChooser(menuActions.onEvent);
   menus.setOnChanged(() => tray.refresh());
-  tray.setActions({ choose: menuActions.onEvent, clicked: () => ui.togglePopover() });
+  tray.setActions({
+    choose: menuActions.onEvent,
+    clicked: () => ui.togglePopover(),
+    stopRegistered: pointer.stopShortcutRegistered,
+  });
   ui.setAnchor(tray.bounds);
 
   registerWindowCommands(app);
@@ -190,6 +194,7 @@ export function openFirstWindows(started: BootResult): void {
   const { atLogin, resume } = started;
   startedInBackground = atLogin;
   openedAt = Date.now();
+  pointer.installShortcuts();
   tray.create();
   menus.removeMenuBar();
   // Started at login: in the background (the popover, the tray). Opened by hand: the main window on the server open
@@ -214,7 +219,6 @@ export function openFirstWindows(started: BootResult): void {
   // The app icon picked on this computer (ADR 0179).
   appIcon.show();
   ui.prewarmPopover();
-  pointer.installShortcuts();
   if (!atLogin && !resume && servers.current() !== null && pointer.needsSetup()) {
     pointer.requestSetup();
     ui.present("welcome");

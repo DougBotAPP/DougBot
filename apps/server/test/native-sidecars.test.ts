@@ -1,6 +1,19 @@
 import { expect, test } from "bun:test";
 import { nativeSidecars } from "../src/native";
 
+test("only the embedded desktop server offers local app opt-in by default and respects a disabled server", () => {
+  for (const platform of ["darwin", "win32", "linux"] as const) {
+    for (const mode of ["desktop", "native", undefined]) {
+      const env: NodeJS.ProcessEnv = { INSTALL_MODE: mode };
+      nativeSidecars(env, { platform, exists: () => false });
+      expect(env.PERSON_APPS_ENABLED).toBe(mode === "desktop" ? "true" : undefined);
+      env.PERSON_APPS_ENABLED = "false";
+      nativeSidecars(env, { platform, exists: () => false });
+      expect(env.PERSON_APPS_ENABLED).toBe("false");
+    }
+  }
+});
+
 /** What native mode turns on by itself, and the programs a package or the desktop app carries beside the server. */
 
 test("Firecrawl Local on unless said otherwise; the browser's folder in Windows' own temporary one", () => {

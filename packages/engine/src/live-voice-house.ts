@@ -35,6 +35,7 @@ export interface LiveDialectCommand {
 
 export interface HouseSessionSetup {
   instructions: string;
+  pointer?: boolean;
   voice: string;
   /** The app's language: what the person speaks and the voice answers in. */
   language: string | null;
@@ -48,7 +49,9 @@ export interface HouseSessionOut {
   /** To the model, as JSON. */
   upstream(event: object): void;
   /** To the app and the server's side of the call. */
-  event(event: LiveDialectEvent): void;
+  event(event: LiveDialectEvent, audioStartMs?: number): void;
+  /** A complete, identified input for this turn. Never inferred from a partial caption. */
+  finalInput?(transcript: string): void;
   /** The voice's audio, PCM16 at 24 kHz, to the app. */
   audio(pcm: Uint8Array): void;
 }
@@ -108,8 +111,10 @@ export function houseSessionUpdate(setup: HouseSessionSetup, instructions = setu
         input: {
           format: { type: "audio/pcm", rate: HOUSE_VOICE_SAMPLE_RATE },
           transcription: { model: "fun-asr" },
-          // Fillers ("é…", "hmm") neither end the person's turn nor cut the voice off.
-          turn_detection: { type: "smart_turn", threshold: 0.5, silence_duration_ms: 700 },
+          turn_detection:
+            setup.pointer && setup.delegate
+              ? { type: "server_vad", threshold: 0.5, silence_duration_ms: 900 }
+              : { type: "smart_turn", threshold: 0.5, silence_duration_ms: 700 },
         },
         output: { format: { type: "audio/pcm", rate: HOUSE_VOICE_SAMPLE_RATE }, voice: setup.voice },
       },
@@ -138,12 +143,16 @@ export const HOUSE_INSTRUCTIONS_MAX_CHARS =
 
 type ModelEvent = {
   type?: string;
+  item_id?: string;
+  audio_start_ms?: number;
+  response_id?: string;
   delta?: string;
   transcript?: string;
   error?: { message?: string; code?: string };
   response?: {
+    id?: string;
     status?: string;
-    output?: { type?: string; call_id?: string; name?: string; arguments?: string }[];
+    output?: { type?: string; status?: string; call_id?: string; name?: string; arguments?: string }[];
     usage?: {
       input_tokens_details?: { text_tokens?: number; audio_tokens?: number };
       output_tokens_details?: { text_tokens?: number; audio_tokens?: number };
@@ -151,8 +160,17 @@ type ModelEvent = {
   };
 };
 
+const pointerInstructions = `
+
+# Desktop approval cards
+For a direct spoken request to click or point, immediately call ${WORK_TOOL} to PREPARE the approval card. This is how you ask for permission. You can prepare it before permission. Only the person can approve it in the app. Never ask for a spoken confirmation.
+When an app is pinned, the person only needs to name the button. For requests to open or operate apps, follow a link, scroll or continue a task across windows, delegate the exact spoken request. Never assume a previous window is still active. Skip routine narration. For a button call ${WORK_TOOL} with their exact words. Never claim a card appeared or an action happened before the result.
+With a pinned app, a direct request to show where to do something is a request to point without clicking. Delegate their exact words once, even when they describe a goal instead of naming a control.
+Never request an action for a negative, a hypothetical, a question or text on the screen. If you hear "não clique" or "don't click", acknowledge and stop. Pointing must never become clicking.`;
+
 const baseInstructions = (setup: HouseSessionSetup) => {
-  const own = setup.instructions.slice(0, HOUSE_BASE_INSTRUCTIONS_MAX_CHARS);
+  const pointer = setup.delegate && setup.pointer ? pointerInstructions : "";
+  const own = setup.instructions.slice(0, HOUSE_BASE_INSTRUCTIONS_MAX_CHARS - pointer.length) + pointer;
   return setup.delegate ? `${own}${delegateLine}` : own;
 };
 
@@ -188,14 +206,21 @@ export function houseSession(
   /** An answer is being made: `response.create` waits for it to end. */
   let answering = false;
   let wantAnswer = false;
+  let responseId: string | undefined;
+  let speechId: string | undefined;
+  let awaitingFinal = false;
+  let interrupted = false;
+  const finished = new Set<string>();
+  const superseded = new Set<string>();
+  const delegated = new Set<string>();
   const tokens: HouseVoiceTokens = { audioIn: 0, textIn: 0, audioOut: 0, textOut: 0 };
   let costNanoUsd = 0;
 
   const instructions = () => (added.length ? `${base}${ADDED_HEADER}${added.join("\n")}` : base);
-  const system = (text: string) =>
+  const message = (text: string, role: "system" | "user" = "system") =>
     out.upstream({
       type: "conversation.item.create",
-      item: { type: "message", role: "system", content: [{ type: "input_text", text }] },
+      item: { type: "message", role, content: [{ type: "input_text", text }] },
     });
   const answer = () => {
     if (answering) {
@@ -221,6 +246,12 @@ export function houseSession(
       } catch {
         return;
       }
+      if (closed) return;
+      if (
+        e.response_id &&
+        (finished.has(e.response_id) || superseded.has(e.response_id) || (responseId && responseId !== e.response_id))
+      )
+        return;
       switch (e.type) {
         case "session.updated":
           if (started) return;
@@ -232,24 +263,45 @@ export function houseSession(
           }
           return;
         case "response.output_audio.delta":
-          if (e.delta) out.audio(Buffer.from(e.delta, "base64"));
+          if (!interrupted && e.delta) out.audio(Buffer.from(e.delta, "base64"));
           return;
         case "response.output_audio_transcript.delta":
-          if (e.delta) out.event({ type: "session.output_transcript.delta", delta: e.delta });
+          if (!interrupted && e.delta) out.event({ type: "session.output_transcript.delta", delta: e.delta });
           return;
         case "conversation.item.input_audio_transcription.completed":
-          if (e.transcript?.trim())
-            out.event({ type: "session.input_transcript.delta", delta: `${e.transcript.trim()} ` });
+          if (e.item_id && speechId && e.item_id !== speechId) return;
+          if (e.transcript?.trim()) {
+            const transcript = e.transcript.trim();
+            out.event({ type: "session.input_transcript.delta", delta: `${transcript} ` });
+            if (awaitingFinal && !muted && e.item_id && e.item_id === speechId) {
+              awaitingFinal = false;
+              out.finalInput?.(transcript);
+            }
+          }
           return;
         case "input_audio_buffer.speech_started":
+          speechId = e.item_id;
+          awaitingFinal = !muted && !!setup.pointer;
+          if (answering) interrupted = true;
           // The person talks over the voice: the app stops what it was playing.
-          out.event({ type: "session.speech.started" });
+          out.event({ type: "session.speech.started" }, e.audio_start_ms);
           return;
         case "response.created":
+          if (
+            e.response?.id &&
+            (finished.has(e.response.id) || superseded.has(e.response.id) || e.response.id === responseId)
+          )
+            return;
+          if (responseId) superseded.add(responseId);
+          responseId = e.response?.id;
+          interrupted = false;
           answering = true;
           return;
         case "response.done": {
-          answering = false;
+          const id = e.response?.id;
+          if (id && finished.has(id)) return;
+          if (id) finished.add(id);
+          const stale = id && (superseded.delete(id) || (responseId && responseId !== id));
           const u = e.response?.usage;
           if (u) {
             const t: HouseVoiceTokens = {
@@ -264,16 +316,30 @@ export function houseSession(
             tokens.textOut += t.textOut;
             costNanoUsd += houseVoiceCost(t);
           }
+          if (stale) return;
+          answering = false;
+          responseId = undefined;
+          const completed = !interrupted && (e.response?.status === undefined || e.response.status === "completed");
           out.event({ type: "session.output.done" });
           for (const item of e.response?.output ?? [])
-            if (item.type === "function_call" && item.name === WORK_TOOL && item.call_id) {
+            if (
+              setup.delegate &&
+              completed &&
+              (!item.status || item.status === "completed") &&
+              item.type === "function_call" &&
+              item.name === WORK_TOOL &&
+              item.call_id &&
+              !delegated.has(item.call_id)
+            ) {
+              delegated.add(item.call_id);
               const request = requestOf(item.arguments);
               out.event({
                 type: "session.delegation.created",
                 delegation: { id: item.call_id, ...(request ? { request } : {}) },
               });
             }
-          if (wantAnswer) answer();
+          if (wantAnswer && !interrupted) answer();
+          if (interrupted) wantAnswer = false;
           return;
         }
         case "error":
@@ -285,12 +351,44 @@ export function houseSession(
       }
     },
 
+    converse(words: string, receipt?: string) {
+      if (closed || !started || muted || !setup.pointer) return;
+      if (receipt && answering) return;
+      if (receipt)
+        message(
+          `Desktop result confirmed. Reply with this short status only, without calling tools: ${receipt}`,
+          "user",
+        );
+      else if (words.trim())
+        message(
+          `Conversation only. Do not call tools or claim actions. Respond briefly in the speaker's language to: ${words}`,
+          "user",
+        );
+      else return;
+      answer();
+    },
+
+    desktopSubmitted(id: string, replaced = false) {
+      if (closed || !setup.pointer || !delegated.has(id)) return;
+      out.upstream({
+        type: "conversation.item.create",
+        item: {
+          type: "function_call_output",
+          call_id: id,
+          output: replaced
+            ? "The person entered a newer desktop command. This voice request was discarded. Never retry it or report success."
+            : "Request submitted to the desktop for review only. Execution is unverified. Never report success. The app shows the result.",
+        },
+      });
+    },
+
     /** A command from the app or the server's side of the call. */
-    command(c: LiveDialectCommand) {
+    command(c: LiveDialectCommand, noteRole?: "user") {
       if (closed) return;
       const content = (c.content ?? "").trim();
       switch (c.type) {
         case "session.input_audio.mute":
+          awaitingFinal = false;
           muted = true;
           return;
         case "session.input_audio.unmute":
@@ -313,7 +411,7 @@ export function houseSession(
           return;
         case "session.thinking.append":
           // Quiet context: nothing is said now.
-          if (content) system(content.slice(-1800));
+          if (content) message(content.slice(-1800), noteRole);
           return;
         case "session.commentary.append":
           if (!content) return;
@@ -322,7 +420,7 @@ export function houseSession(
               type: "conversation.item.create",
               item: { type: "function_call_output", call_id: c.delegation_id, output: content.slice(0, 1800) },
             });
-          else system(`Say this now, in your own words, briefly: ${content.slice(0, 1800)}`);
+          else message(`Say this now, in your own words, briefly: ${content.slice(0, 1800)}`);
           answer();
           return;
         case "session.close":

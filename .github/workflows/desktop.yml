@@ -445,6 +445,23 @@ jobs:
           chmod +x "$BIN_DIR/arm64/agentes-runner" "$BIN_DIR/x64/agentes-runner"
           file "$BIN_DIR/arm64/agentes-runner" "$BIN_DIR/x64/agentes-runner"
 
+      - name: Compile the Mac screen helper
+        shell: bash
+        run: |
+          # SpeechAnalyzer needs the macOS 26 SDK. Keep the helper deployable on 13.
+          xcode=$(find /Applications -maxdepth 1 -name 'Xcode_26*.app' | sort -V | tail -1)
+          test -n "$xcode"
+          export DEVELOPER_DIR="$xcode/Contents/Developer"
+          sdk=$(xcrun --sdk macosx --show-sdk-version)
+          test "${sdk%%.*}" -ge 26
+          for spec in arm64:arm64 x64:x86_64; do
+            arch=${spec%%:*}
+            cpu=${spec#*:}
+            xcrun swiftc -O -swift-version 5 -target "$cpu-apple-macosx13.0" \
+              apps/server/runner/mac-desktop-helper.swift -o "$BIN_DIR/$arch/mac-desktop-helper"
+            test -x "$BIN_DIR/$arch/mac-desktop-helper"
+          done
+
       # agent-browser ships next to the runner (ADR 0040): the pinned release, checked against the SHA-256 in
       # machine-protocol.ts (the one source of the version and the hashes), one per architecture.
       - name: Fetch agent-browser
@@ -478,6 +495,14 @@ jobs:
               file "$BIN_DIR/$arch/$bin"
             done
           done
+
+      - name: Verify the native Mac form and exercise agent-desktop when Accessibility is enabled
+        shell: bash
+        run: |
+          arch=$(bun -e 'console.log(process.arch)')
+          bun --no-env-file apps/desktop/scripts/native-apps-qa.ts "$BIN_DIR/$arch" 10
+          bun --no-env-file apps/desktop/scripts/native-apps-qa/bridge.ts "$BIN_DIR/$arch" 10 --voice-point
+          bun --no-env-file apps/desktop/scripts/native-apps-qa/bridge.ts "$BIN_DIR/$arch" 10 --voice
 
       # The server's files (the `server` job), among the app's resources (electron-builder.yml).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
@@ -579,6 +604,16 @@ jobs:
           ./node_modules/.bin/electron-builder --mac --arm64 --x64 --publish never \
             -c.mac.identity=- -c.mac.hardenedRuntime=false
 
+      - name: Test the voice panel and refusal in hidden Electron windows
+        timeout-minutes: 2
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          bun build scripts/native-apps-qa/voice-window.ts --target=node --external=electron --outfile=out/qa/voice-window.mjs
+          ./node_modules/.bin/electron ./out/qa/voice-window.mjs
+          ./node_modules/.bin/electron ./out/qa/voice-window.mjs --compact
+          ./node_modules/.bin/electron ./out/qa/voice-window.mjs --compact --automatic
+
       - name: Check the signature and the notarization
         shell: bash
         env:
@@ -597,13 +632,25 @@ jobs:
             codesign --verify --strict --verbose=2 "$RES/bin/agent-browser"
             codesign --verify --strict --verbose=2 "$RES/bin/agent-desktop"
             codesign --verify --strict --verbose=2 "$RES/bin/agent-desktop-macos-helper"
-            for bin in agentes-runner agent-browser agent-desktop agent-desktop-macos-helper; do
+            codesign --verify --strict --verbose=2 "$RES/bin/mac-desktop-helper"
+            test -x "$RES/bin/mac-desktop-helper"
+            if [ "$APPLE" = "true" ] || [ "$SELF_SIGNED" = "true" ]; then
+              signer=$(codesign -dv "$APP" 2>&1 | sed -n '/^Authority=/{p;q;}')
+              test -n "$signer"
+              test "$(codesign -dv "$RES/bin/mac-desktop-helper" 2>&1 | sed -n '/^Authority=/{p;q;}')" = "$signer"
+            fi
+            for bin in agentes-runner agent-browser agent-desktop agent-desktop-macos-helper mac-desktop-helper; do
               [ "$(lipo -archs "$RES/bin/$bin")" = "$macho" ] \
                 || { echo "::error::$arch $bin expected arch $macho, got $(lipo -archs "$RES/bin/$bin")"; exit 1; }
             done
             if [ "$arch" = arm64 ]; then
               "$RES/bin/agent-browser" --version
               "$RES/bin/agent-desktop" --version
+              printf '%s\n' '{"cmd":"check"}' '{"cmd":"unknown"}' | "$RES/bin/mac-desktop-helper" | bun -e '
+                const [check, invalid] = (await Bun.stdin.text()).trim().split("\n").map(line => JSON.parse(line));
+                if (!check.ok || typeof check.data.accessibility !== "boolean" || typeof check.data.screen !== "boolean" ||
+                    invalid.ok !== false || invalid.code !== "bad_request") throw new Error("Mac screen helper smoke failed");
+              '
             fi
             test -s "$RES/licenses/agent-browser/LICENSE"
             test -s "$RES/licenses/agent-desktop/LICENSE"
@@ -847,6 +894,12 @@ jobs:
           bun apps/desktop/scripts/fetch-agent-desktop.ts "$BIN_DIR/x64" x86_64-pc-windows-msvc
           bun apps/desktop/scripts/fetch-agent-desktop.ts "$BIN_DIR/arm64" aarch64-pc-windows-msvc
 
+      - name: Verify native app control with a disposable Windows form
+        run: |
+          bun --no-env-file apps/desktop/scripts/native-apps-qa.ts "$BIN_DIR/x64" 10
+          bun --no-env-file apps/desktop/scripts/native-apps-qa/bridge.ts "$BIN_DIR/x64" 10 --voice-point
+          bun --no-env-file apps/desktop/scripts/native-apps-qa/bridge.ts "$BIN_DIR/x64" 10 --voice
+
       # The server's files (the `server` job), among the app's resources (electron-builder.yml).
       - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with:
@@ -926,6 +979,16 @@ jobs:
           bun run build
           bun run verify:preload
           ./node_modules/.bin/electron-builder --win --x64 --arm64 --publish never
+
+      - name: Test the voice panel and refusal in hidden Electron windows
+        timeout-minutes: 2
+        working-directory: apps/desktop
+        shell: bash
+        run: |
+          bun build scripts/native-apps-qa/voice-window.ts --target=node --external=electron --outfile=out/qa/voice-window.mjs
+          ./node_modules/electron/dist/electron.exe ./out/qa/voice-window.mjs
+          ./node_modules/electron/dist/electron.exe ./out/qa/voice-window.mjs --compact
+          ./node_modules/electron/dist/electron.exe ./out/qa/voice-window.mjs --compact --automatic
 
       - name: Check the installer's signature
         if: ${{ steps.authenticode.outputs.signed == 'true' }}
@@ -1121,6 +1184,76 @@ jobs:
             -ElectronSetup "$PWD\bridge-in\DougBot_${env:VERSION}_x64-setup.exe" `
             -OldDir $old -LegacyOwner "${{ matrix.legacyOwner }}"
 
+  linux-native:
+    needs: version
+    if: ${{ contains(fromJSON('["all", "macos+linux", "linux"]'), inputs.platforms || 'all') }}
+    # Jammy's AT-SPI bridge aborts the GTK process on the modern event signature.
+    # Run the same pinned driver on Noble and keep packaging on the older glibc.
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - arch: x64
+            triple: x86_64-unknown-linux-gnu
+          - arch: arm64
+            triple: aarch64-unknown-linux-gnu
+    runs-on: ${{ matrix.arch == 'arm64' && 'ubuntu-24.04-arm' || 'ubuntu-24.04' }}
+    timeout-minutes: 60
+    env:
+      BIN_DIR: apps/desktop/resources/binaries
+      VERSION: ${{ needs.version.outputs.version }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.version.outputs.ref }}
+
+      - name: System libraries
+        run: |
+          sudo apt-get update -qq
+          sudo apt-get install -y -qq xvfb dbus openbox xauth weston at-spi2-core python3-gi gir1.2-gtk-3.0
+
+      - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
+        with:
+          bun-version-file: package.json
+
+      - run: bun install --frozen-lockfile
+
+      - name: Fetch agent-desktop
+        run: |
+          mkdir -p "$BIN_DIR"
+          bun apps/desktop/scripts/fetch-agent-desktop.ts "$BIN_DIR" "${{ matrix.triple }}"
+
+      - name: Verify native app control on an isolated Linux display
+        run: |
+          bun --no-env-file apps/desktop/scripts/native-apps-qa.ts "$BIN_DIR" 10
+          bun --no-env-file apps/desktop/scripts/native-apps-qa.ts "$BIN_DIR" 10 --wayland
+          bun --no-env-file apps/desktop/scripts/native-apps-qa/bridge.ts "$BIN_DIR" 10
+          bun --no-env-file apps/desktop/scripts/native-apps-qa/bridge.ts "$BIN_DIR" 10 --click
+          bun --no-env-file apps/desktop/scripts/native-apps-qa/bridge.ts "$BIN_DIR" 10 --voice
+          bun --no-env-file apps/desktop/scripts/native-apps-qa/bridge.ts "$BIN_DIR" 10 --voice-point
+
+      - name: Verify the voice panel and sidebar with Weston 13
+        working-directory: apps/desktop
+        run: |
+          sudo apt-get install -y -qq xdotool libasound2t64 libnss3 libgbm1 libxss1 libxtst6
+          bun scripts/install-electron.ts
+          bun run build
+          qa=$(mktemp -d)
+          bun build scripts/native-apps-qa/linux-call.ts --target=node --external=electron --outfile="$qa/call.mjs"
+          printf '[shell]\npanel-position=none\nlocking=false\n' >"$qa/weston.ini"
+          for shell in kiosk desktop; do
+            HOME="$qa" XDG_RUNTIME_DIR="$(mktemp -d)" WESTON_SHELL="$shell" xvfb-run -a -s "-screen 0 1120x700x24" dbus-run-session -- bash -ec '
+              openbox & sleep .5
+              options=()
+              if test "$WESTON_SHELL" = desktop; then options+=(--windowed); fi
+              weston --socket=doug-call --backend=x11-backend.so --shell="$WESTON_SHELL-shell.so" --fullscreen --width=1120 --height=700 --use-pixman --idle-time=0 --config="$HOME/weston.ini" &
+              for attempt in {1..50}; do test -S "$XDG_RUNTIME_DIR/doug-call" && break; sleep .1; done
+              test -S "$XDG_RUNTIME_DIR/doug-call"
+              export WAYLAND_DISPLAY=doug-call XDG_SESSION_TYPE=wayland
+              exec timeout 25 ./node_modules/.bin/electron --no-sandbox --disable-gpu --ozone-platform=wayland "$HOME/call.mjs" "${options[@]}"
+            '
+          done
+
   linux:
     needs: [version, server]
     if: ${{ contains(fromJSON('["all", "macos+linux", "linux"]'), inputs.platforms || 'all') }}
@@ -1158,6 +1291,7 @@ jobs:
           # libfuse2: the AppImage tool is an AppImage. fakeroot and dpkg make the deb; the rest is what Electron
           # (Chromium) needs on a screen of its own, for the app to open once below.
           sudo apt-get install -y -qq libfuse2 fakeroot dpkg file xvfb imagemagick dbus \
+            openbox xauth xcompmgr xdotool weston at-spi2-core python3-gi gir1.2-gtk-3.0 \
             libgtk-3-0 libnss3 libasound2 libgbm1 libxss1 libxtst6 libatspi2.0-0
 
       - uses: oven-sh/setup-bun@0c5077e51419868618aeaa5fe8019c62421857d6 # v2.2.0
@@ -1244,6 +1378,21 @@ jobs:
             -c.appImage.artifactName='${productName}_${version}_'"$PKG"'.${ext}' \
             -c.deb.artifactName='${productName}_${version}_'"$PKG"'.${ext}'
 
+      - name: Verify voice and chat on X11
+        working-directory: apps/desktop
+        run: |
+          qa=$(mktemp -d)
+          bun build scripts/native-apps-qa/linux-call.ts --target=node --external=electron --outfile="$qa/call.mjs"
+          bun build scripts/native-apps-qa/voice-window.ts --target=node --external=electron --outfile="$qa/voice-window.mjs"
+          HOME="$qa" XDG_RUNTIME_DIR="$qa" xvfb-run -a dbus-run-session -- bash -ec '
+            timeout 25 ./node_modules/.bin/electron --no-sandbox "$HOME/voice-window.mjs"
+            timeout 25 ./node_modules/.bin/electron --no-sandbox "$HOME/voice-window.mjs" --compact
+            timeout 25 ./node_modules/.bin/electron --no-sandbox "$HOME/voice-window.mjs" --compact --automatic
+          '
+          HOME="$qa" XDG_RUNTIME_DIR="$qa" xvfb-run -a -s "-screen 0 1120x700x24" dbus-run-session -- bash -ec '
+            openbox & xcompmgr -n & sleep 1
+            exec timeout 25 ./node_modules/.bin/electron --no-sandbox --disable-gpu "$HOME/call.mjs"
+          '
       - name: Name the build files and the checksums
         shell: bash
         run: |
@@ -1382,8 +1531,12 @@ jobs:
           dir=$(mktemp -d)
           trap 'rm -rf "$dir"' EXIT
           (cd "$dir" && "$APPIMAGE" --appimage-extract > /dev/null)
-          xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- bun apps/desktop/scripts/login-check.ts \
-            "$dir/squashfs-root/resources/bin/agentes-runner" "$dir/squashfs-root/resources" "$APPIMAGE"
+          xvfb-run -a -s "-screen 0 1440x900x24" dbus-run-session -- bash -ec '
+            openbox &
+            xcompmgr -n &
+            exec "$@"
+          ' -- bun apps/desktop/scripts/login-check.ts \
+            "$dir/squashfs-root/resources/bin/agentes-runner" "$dir/squashfs-root/resources" "$APPIMAGE" --pointer
 
       - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         if: always()
@@ -1395,7 +1548,7 @@ jobs:
 
   # Release notes = the annotated tag's message (`git tag -a desktop-v0.2.0 -m "- Folders…"`).
   publish:
-    needs: [version, macos, windows, windows-arm-server, windows-sign, windows-bridge, linux]
+    needs: [version, macos, windows, windows-arm-server, windows-sign, windows-bridge, linux-native, linux]
     # A system left out is skipped, and a skipped need would skip this job too.
     # A job stopped by its time limit reads as cancelled, not failed: without the last condition the release went out
     # without that system's build (0.8.21's Mac). A system left out on purpose is skipped, not cancelled.

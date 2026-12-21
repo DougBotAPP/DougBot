@@ -11,11 +11,13 @@
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
 import type { MenuItemConstructorOptions, NativeImage, Rectangle, Tray } from "electron";
+import { SHORTCUT_STOP } from "../shared/pointer-shortcut";
 import { api } from "./api";
 import { type ComputerUseRow, computerUseItems, sameRows } from "./computer-use";
 import { phase, runs } from "./local-server";
 import { labels, serversMenu } from "./menus";
 import { isMac, resourcesDir } from "./paths";
+import { stopPersonalControl } from "./personal-stop";
 import { runners } from "./runners";
 
 export const STATES = ["idle", "working", "paused", "offline", "update", "browsing", "needs"] as const;
@@ -26,9 +28,15 @@ const TOOLTIP = "DougBot";
 /** What a click on an item does (`menu-actions.ts`), and what a click on the Mac's icon does (the popover toggles). */
 let choose: (id: string) => void = () => {};
 let clicked: () => void = () => {};
-export function setActions(actions: { choose: (id: string) => void; clicked: () => void }): void {
+let stopRegistered: (() => boolean) | undefined;
+export function setActions(actions: {
+  choose: (id: string) => void;
+  clicked: () => void;
+  stopRegistered?: () => boolean;
+}): void {
   choose = actions.choose;
   clicked = actions.clicked;
+  stopRegistered = actions.stopRegistered;
 }
 
 /** Each state's image, read once (never twice for a state: `ICON_CACHE`). */
@@ -121,6 +129,11 @@ export function menuTemplate(
       ],
     });
     menu.push(item("resume", "trayResume"));
+    menu.push({
+      label: say("trayScreenStop"),
+      ...(stopRegistered?.() ? { accelerator: SHORTCUT_STOP, registerAccelerator: false } : {}),
+      click: stopPersonalControl,
+    });
     // Each agent using the screen or a browser here: its own Stop (nothing for an older runner).
     menu.push(...computerUseItems(usingNow, say, choose));
   }

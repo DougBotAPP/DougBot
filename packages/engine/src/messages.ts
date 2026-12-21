@@ -37,6 +37,7 @@ import {
 } from "./cache";
 import { resolveChannelLead } from "./channel-lead";
 import { postRefusal, requireChannelAccess } from "./channels";
+import { localDesktopCommand } from "./desktop/spoken-control";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import {
   type DecidedBy,
@@ -942,6 +943,20 @@ export async function insertMessageWithRuns(
       : sql`exists (select 1 from ${channels} kc where kc.id = ${input.channelId}::uuid
           and kc.kind ${sql.raw(not ? "not in" : "in")} (${sql.raw(kinds.map((k) => `'${k}'`).join(", "))}))`;
   const kindIs = (...kinds: string[]) => kindCheck(kinds, false);
+  // Give target lookup the same bounded head start as the approved action.
+  // This is a scheduling hint only. The executor still validates the command and permissions.
+  const pointLookup =
+    person &&
+    origin === "app" &&
+    !threadId &&
+    !files &&
+    !media &&
+    !mentions.length &&
+    input.meta?.via === "call" &&
+    input.meta.desktopUtterance === true &&
+    typeof input.meta.liveSessionId === "string" &&
+    typeof input.meta.desktopFocus === "string" &&
+    localDesktopCommand(body, input.meta.desktopFocus);
   const kindIsNot = (...kinds: string[]) => kindCheck(kinds, true);
   const kindMay = (...kinds: string[]) => kind === undefined || kinds.includes(kind);
   const rows = rowsOf<RawMessage>(
@@ -1369,7 +1384,7 @@ export async function insertMessageWithRuns(
       )}
       ), jobs as (
         insert into ${outbox} (id, org_id, kind, payload, dedupe_key, max_attempts)
-        select gen_random_uuid(), ${input.orgId}::uuid, 'agent_run.execute', jsonb_build_object('runId', r.id),
+        select gen_random_uuid(), ${input.orgId}::uuid, 'agent_run.execute', jsonb_build_object('runId', r.id)${pointLookup ? sql` || case when ${kindIs("dm")} then '{"pointLookup":true}'::jsonb else '{}'::jsonb end` : sql``},
           'agent_run.execute:' || r.id, 4 from runs r
         union all
         select gen_random_uuid(), ${input.orgId}::uuid, 'agent_run.execute', jsonb_build_object('runId', a.run_id),
@@ -1642,7 +1657,11 @@ export async function postPersonMessage(
    * reading it: a review's decision, which every member makes (docs/adr/doug-0014-review-for-everyone.md). Never from
    * a request. Default: checked here.
    */
-  options: { place?: Awaited<ReturnType<typeof requireChannelAccess>> } = {},
+  options: {
+    place?: Awaited<ReturnType<typeof requireChannelAccess>>;
+    /** Bind a live command to the durable message before publishing any chat events. */
+    onCommitted?: (messageId: string) => void;
+  } = {},
 ): Promise<MessageView> {
   // One access check (membership + channel) instead of two round trips. It reads a workspace being deleted; posting
   // there is refused here too, for what posts without the API (a voice note's job).
@@ -1756,6 +1775,7 @@ export async function postPersonMessage(
   );
   if (duplicate) return resendView(deps, orgId, message);
   markRunsStarted(message.id);
+  options.onCommitted?.(message.id);
   const [view] = (await withWikiLinks(deps.db, orgId, [messageView(message)])) as [MessageView];
   if (cachesEnabled() && !message.threadId) {
     const isPlainTopLevel =

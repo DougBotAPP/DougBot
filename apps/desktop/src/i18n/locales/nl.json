@@ -132,6 +132,7 @@
     "pauseHintServer": "Wat al loopt, eindigt gewoon. De server blijft online.",
     "resume": "De agents hervatten",
     "stopUse": "Gebruik van deze computer door {{agent}} stoppen",
+    "stopUnconfirmed": "Het stoppen is niet bevestigd. De bediening kan nog actief zijn.",
     "anAgent": "een agent",
     "computerUse": {
       "title": "{{agent}} gebruikt deze computer",
@@ -141,7 +142,7 @@
     },
     "apps": {
       "title": "{{agent}} gebruikt {{app}}",
-      "detail": "Je muis en toetsenbord blijven van jou",
+      "detail": "Goedgekeurde acties kunnen de muisaanwijzer bewegen",
       "stop": "Stoppen",
       "stopped": "{{agent}} gebruikt je apps niet meer"
     },
@@ -637,6 +638,10 @@
     "browserName": "Browser",
     "browserDesc": "Opent websites voor de agents in een eigen browser, zonder jouw logins.",
     "browserLogins": "Logins van een agent blijven op deze {{device}}, in zijn map. Gebruik alleen testaccounts of het eigen account van de agent.",
+    "appsName": "Appbediening",
+    "appsDesc": "Agenten met toestemming kunnen via toegankelijkheidsfuncties tekst en bedieningselementen in je apps uitlezen. Je keurt elke actie apart goed. Appbediening moet ook op de server aanstaan.",
+    "appsAsk": "Appbediening aanzetten voor {{org}}?",
+    "appsAndScreen": "App- en schermbediening",
     "macAutomationName": "macOS-automatisering",
     "macAutomationDesc": "Laat agenten apps openen, Opdrachten uitvoeren, het klembord lezen en goedgekeurd AppleScript uitvoeren.",
     "macDesktopName": "Schermbediening",

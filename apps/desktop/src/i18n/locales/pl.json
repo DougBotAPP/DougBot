@@ -136,6 +136,7 @@
     "pauseHintServer": "To, co już działa, kończy się normalnie. Serwer działa dalej.",
     "resume": "Wznów agentów",
     "stopUse": "Zatrzymaj korzystanie z tego komputera przez {{agent}}",
+    "stopUnconfirmed": "Nie udało się potwierdzić zatrzymania. Sterowanie może być nadal aktywne.",
     "anAgent": "agent",
     "computerUse": {
       "title": "{{agent}} korzysta z tego komputera",
@@ -145,7 +146,7 @@
     },
     "apps": {
       "title": "{{agent}} używa aplikacji {{app}}",
-      "detail": "Mysz i klawiatura zostają Twoje",
+      "detail": "Zatwierdzone działania mogą poruszać kursorem",
       "stop": "Zatrzymaj",
       "stopped": "{{agent}} przestał(a) używać Twoich aplikacji"
     },
@@ -645,6 +646,10 @@
     "browserName": "Przeglądarka",
     "browserDesc": "Otwiera strony dla agentów we własnej przeglądarce, bez twoich danych logowania.",
     "browserLogins": "Logowania agenta zostają na tym urządzeniu ({{device}}), w jego folderze. Używaj tylko kont testowych albo własnych kont agenta.",
+    "appsName": "Sterowanie aplikacjami",
+    "appsDesc": "Agenci z odpowiednimi uprawnieniami mogą korzystać z funkcji dostępności, aby odczytywać tekst i elementy sterujące w Twoich aplikacjach. Każde działanie zatwierdzasz osobno. Sterowanie aplikacjami musi być też włączone na serwerze.",
+    "appsAsk": "Włączyć sterowanie aplikacjami dla {{org}}?",
+    "appsAndScreen": "Sterowanie aplikacjami i ekranem",
     "macAutomationName": "Automatyzacja macOS",
     "macAutomationDesc": "Pozwala agentom otwierać aplikacje, uruchamiać Skróty, czytać schowek i wykonywać zatwierdzony AppleScript.",
     "macDesktopName": "Sterowanie ekranem",

@@ -22,6 +22,21 @@ except ImportError:
     np = None
 
 
+class ModelStartup(unittest.TestCase):
+    def test_native_cpu_defaults_apply_before_numpy_without_overriding_the_host(self):
+        for initial in ({}, {"OPENBLAS_NUM_THREADS": "3", "OMP_NUM_THREADS": "2"}):
+            with unittest.mock.patch.dict(os.environ, initial, clear=True):
+                def before_numpy(name, *_args, **_kwargs):
+                    self.assertEqual(name, "numpy")
+                    for key in ("OPENBLAS_NUM_THREADS", "OMP_NUM_THREADS"):
+                        self.assertEqual(os.environ[key], initial.get(key, "1"))
+                    raise ImportError("stop before loading weights")
+
+                with unittest.mock.patch("builtins.__import__", side_effect=before_numpy):
+                    with self.assertRaises(ImportError):
+                        server.Models(4)
+
+
 class Fake:
     """Models that hear what they are told; `hold` keeps a recording inside Parakeet until it is set."""
 
@@ -99,6 +114,48 @@ class Server(unittest.TestCase):
         fields = {"file": audio, "model": "whisper-1", "language": language, "prompt": "Ada, Theo"}
         status, headers, body = self.call("/v1/audio/transcriptions", {**fields, "response_format": "json"}, key)
         return status, json.loads(body) if body else None, headers
+
+
+class Point(Server):
+    def point(self, pcm, key="key"):
+        request = urllib.request.Request(self.base + "/v1/audio/point", data=pcm,
+                                         headers={"Authorization": f"Bearer {key}", "Content-Type": "application/octet-stream"})
+        try:
+            with urllib.request.urlopen(request, timeout=5) as res:
+                return res.status, json.loads(res.read())
+        except urllib.error.HTTPError as error:
+            with error:
+                return error.code, json.loads(error.read())
+
+    @unittest.skipIf(np is None, "needs numpy")
+    def test_point_only_rejects_long_recordings_and_keeps_its_slot(self):
+        self.start(Fake(), workers=1, key="key")
+        self.speech.point_only = True
+        self.assertEqual(self.transcribe(key="key")[0], 404)
+        self.assertEqual(self.call("/health", method="GET")[0], 200)
+        audio = np.array([3, 6, 9] * 8000, dtype="<i2").tobytes()
+        self.assertEqual(self.point(audio, "wrong")[0], 401)
+        self.assertEqual(self.point(audio)[0], 200)
+        self.assertEqual(self.models.guessed, 0)
+
+    @unittest.skipIf(np is None, "needs numpy")
+    def test_short_pcm_is_authenticated_resampled_and_never_queued(self):
+        self.start(Fake(), workers=1, key="key")
+        audio = np.array([3, 6, 9] * 8000, dtype="<i2").tobytes()
+        self.assertEqual(self.point(audio, "wrong")[0], 401)
+        self.assertEqual(self.point(audio[:-1])[0], 400)
+        self.assertEqual(self.point(audio * 9)[0], 400)
+        self.assertTrue(self.speech.gate.enter())
+        self.assertEqual(self.point(audio)[0], 503)
+        self.speech.gate.leave()
+        with unittest.mock.patch.object(self.models, "words", return_value="Aponte.") as words:
+            self.assertEqual(self.point(audio), (200, {"text": "Aponte."}))
+            samples = words.call_args.args[0]
+            self.assertEqual(len(samples), 16000)
+            self.assertEqual(samples.dtype, np.float32)
+            np.testing.assert_allclose(samples[:2] * 32768, [4, 8])
+        self.assertEqual(self.models.guessed, 0)
+        self.assertEqual(self.logged, [])
 
 
 class Routing(Server):
@@ -285,10 +342,19 @@ class Audio(unittest.TestCase):
         models = server.Models.__new__(server.Models)
         models.np, models.start = np, 50258
         models.features = lambda clip, lens: (np.zeros((1, 80, 3000), np.float32), lens)
-        models.encoder = Session(lambda names, feeds: np.zeros((1, 1500, 384), np.float32))
+        output = np.zeros((1, 1500, 384), np.float32)
+        models.encoder = unittest.mock.Mock()
+        models.encoder.run.return_value = [output]
+        models.short_encoder = unittest.mock.Mock()
+        models.short_encoder.run.return_value = [output]
         models.decoder = Session(lambda names, feeds: logits if feeds["input_ids"].tolist() == [[50258]] else None)
         models.ids, models.codes = np.array([50259, 50260, 50261]), ["en", "pt", "ja"]
-        shares = models.guess(np.zeros(server.RATE, np.float32))
+        shares = models.guess(np.zeros(2 * server.RATE - 1, np.float32))
+        models.encoder.run.assert_not_called()
+        models.short_encoder.run.assert_called_once()
+        self.assertEqual(shares, models.guess(np.zeros(2 * server.RATE, np.float32)))
+        models.encoder.run.assert_called_once()
+        models.short_encoder.run.assert_called_once()
         self.assertEqual(list(shares), ["en", "pt", "ja"])
         self.assertAlmostEqual(sum(shares.values()), 1.0)
         self.assertGreater(shares["pt"], 0.96)

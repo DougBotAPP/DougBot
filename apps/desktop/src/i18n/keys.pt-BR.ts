@@ -139,13 +139,14 @@ export const desktopPtBR = {
     pauseHintServer: "O que já está rodando termina normalmente. O servidor segue no ar.",
     apps: {
       title: "{{agent}} está usando {{app}}",
-      detail: "Seu mouse e teclado continuam seus",
+      detail: "Ações aprovadas podem mover o cursor",
       stop: "Parar",
       stopped: "{{agent}} parou de usar seus apps",
     },
     resume: "Retomar os agentes",
     /** The tray's Stop on one agent using the screen or a browser here (Windows, Linux). */
     stopUse: "Parar {{agent}} de usar este computador",
+    stopUnconfirmed: "Não foi possível confirmar a parada. O controle pode continuar ativo.",
     anAgent: "um agente",
     /** The popover's row for one agent using the screen or a browser here (protocol 80 on), with its Stop. */
     computerUse: {
@@ -691,6 +692,11 @@ export const desktopPtBR = {
     browserDesc: "Abre sites para os agentes num navegador só deles, sem os seus logins.",
     browserLogins:
       "Os logins que um agente faz ficam salvos neste {{device}}, na pasta dele. Use só contas de teste ou do próprio agente.",
+    appsName: "Controle de aplicativos",
+    appsDesc:
+      "Agentes com permissão podem usar os recursos de acessibilidade para ler textos e controles dos seus aplicativos. Você aprova cada ação separadamente. O controle também precisa estar ligado no servidor.",
+    appsAsk: "Ligar o controle de aplicativos para {{org}}?",
+    appsAndScreen: "Controle de aplicativos e de tela",
     macAutomationName: "Automação do macOS",
     macAutomationDesc:
       "Deixa os agentes abrirem apps, rodarem Atalhos, lerem a área de transferência e rodarem AppleScript aprovado.",

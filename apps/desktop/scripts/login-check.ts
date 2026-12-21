@@ -24,7 +24,7 @@ if (!runnerArg || !nativeArg) {
 }
 const runner = runnerArg === "-" ? process.execPath : resolve(runnerArg);
 const native = resolve(nativeArg);
-const program = programArg ? resolve(programArg) : undefined;
+const program = programArg && programArg !== "-" ? resolve(programArg) : undefined;
 
 const sleep = (ms: number) => new Promise<void>((done) => setTimeout(done, ms));
 const failures: string[] = [];
@@ -261,6 +261,9 @@ async function launch(): Promise<Run> {
       : process.platform === "darwin"
         ? ["--use-mock-keychain", `--remote-debugging-port=${port}`]
         : [`--remote-debugging-port=${port}`];
+  if (pointAtScreen && process.platform === "linux") {
+    flags.push("--use-fake-device-for-media-stream", "--use-fake-ui-for-media-stream");
+  }
   const command = program ?? join(root, "node_modules", ".bin", "electron");
   const args = program ? flags : [...flags, join(root, "out", "main", "start.js")];
   const child = spawn(command, args, { env, stdio: ["ignore", "pipe", "pipe"], cwd: root });

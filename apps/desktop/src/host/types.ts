@@ -1,4 +1,5 @@
 import type { OsPermission } from "@dougbot/adapters/machine-protocol";
+import type { LiveSessionStart } from "@dougbot/client";
 import type { ServerCheck } from "@dougbot/client/lib/server";
 import type {
   PointerShortcutKind,
@@ -37,6 +38,7 @@ export interface ScreenHitRect {
 
 export interface ScreenHitTarget {
   app: string;
+  controlApp?: string;
   bundleId?: string;
   windowTitle?: string;
   role?: string;
@@ -47,7 +49,7 @@ export interface ScreenHitTarget {
   rect: ScreenHitRect;
 }
 
-export type PointerOpenMode = "pointing" | "quick";
+export type PointerOpenMode = "pointing" | "quick" | "automatic";
 
 export interface PointerOpenPayload {
   mode: PointerOpenMode;
@@ -71,6 +73,8 @@ export interface PointerWorkspace {
 }
 
 export interface PointerTargets {
+  partial?: boolean;
+  wayland?: boolean;
   workspaces: PointerWorkspace[];
   defaultServer: string | null;
   defaultOrgId: string | null;
@@ -78,6 +82,7 @@ export interface PointerTargets {
 }
 
 export interface PointerMessage {
+  control?: { action: "point" | "click"; label: string };
   id: string;
   authorType: "person" | "agent" | "system";
   authorId: string;
@@ -88,6 +93,15 @@ export interface PointerMessage {
 }
 
 export interface PointerPollResult {
+  macReview?: boolean;
+  outcome?: { token: string; status: "sent" | "unconfirmed" };
+  point?: {
+    approvalId?: string;
+    token: string;
+    label: string;
+    until: number;
+    click?: { computer: string; app: string; button: string };
+  };
   messages: PointerMessage[];
   statusText: string | null;
   working: boolean;
@@ -101,7 +115,25 @@ export interface PointerAskInput {
   text: string;
   screen?: ScreenHitTarget | null;
   pins?: ScreenHitTarget[] | null;
-  captureRect?: ScreenHitRect | null;
+  reviewId?: string | null;
+}
+
+export interface PointerReviewResult {
+  id: string;
+  expires: number;
+  items: { before: string; after?: string; changed?: number }[];
+}
+
+export interface PointerLiveSession {
+  server: string;
+  orgId: string;
+  sessionId: string;
+}
+
+export interface PointerVoiceStart {
+  machineId?: string;
+  session: LiveSessionStart;
+  channelId: string;
 }
 
 export interface PointerAskResult {
@@ -501,13 +533,44 @@ export interface Host {
   /** Keeps it (with the main window's page, to open there again) or, null, forgets it. */
   setSetupState(state: SetupState | null): Promise<void>;
   /** Floating screen pointer: hit-test the OS UI element under overlay-local coordinates `(x, y)`. */
-  pointerHit(x: number, y: number): Promise<ScreenHitTarget | null>;
+  pointerHit(x: number, y: number, confirm?: boolean): Promise<ScreenHitTarget | null>;
   /** Hides the floating screen pointer overlay cleanly. */
   pointerHide(): Promise<void>;
+  pointerVisible(): Promise<boolean>;
   /** Marks whether a selection is locked so releasing Right Option / Right Alt keeps the composer open. */
+  pointerFocus(): Promise<void>;
   pointerLocked(locked: boolean): Promise<void>;
+  pointerReview(input: {
+    server: string;
+    orgId: string;
+    agentId: string;
+    rects: ScreenHitRect[];
+    previous?: string;
+  }): Promise<PointerReviewResult>;
+  pointerDiscard(id: string): Promise<void>;
   /** Signed-in workspaces and agents available to the floating screen pointer. */
-  pointerTargets(): Promise<PointerTargets>;
+  pointerTargets(automatic?: boolean): Promise<PointerTargets>;
+  pointerLiveStart(input: {
+    server: string;
+    orgId: string;
+    agentId: string;
+    language: string;
+    sdp?: string | null;
+  }): Promise<PointerVoiceStart>;
+  pointerLiveScreen(
+    input: PointerLiveSession & { focusApp?: string; macControl?: boolean },
+    pins: ScreenHitTarget[],
+  ): Promise<void>;
+  pointerLiveCommand(
+    input: PointerLiveSession & { focusApp: string; requestId: string; text: string },
+  ): Promise<boolean>;
+  pointerLocalInput: import("@dougbot/client/browser/voice/local-input").LocalInput;
+  pointerLiveEnd(input: PointerLiveSession): Promise<void>;
+  pointerPanel(rect: ScreenHitRect | null, voice?: boolean, zones?: ScreenHitRect[], sidebar?: boolean): Promise<void>;
+  pointerOpenSite(text: string, voice?: { sessionId: string; app: string }): Promise<boolean>;
+  pointerCancelDecision(): Promise<void>;
+  pointerDecidePoint(token: string, decision: "approve" | "refuse"): Promise<void>;
+  pointerDecideClick(token: string, decision: "approve" | "refuse"): Promise<void>;
   /** Sends a question from the floating overlay with optional screen context (single or multi-pin) and cropped screenshot. */
   pointerAsk(input: PointerAskInput): Promise<PointerAskResult>;
   /** Transcribes a voice clip recorded in the floating pill via DougBot's dictation route. */
@@ -525,6 +588,7 @@ export interface Host {
     channelId: string,
     agentId: string,
     since?: string,
+    mode?: "voice" | "point",
   ): Promise<PointerPollResult>;
   /** Opens the full conversation (or a specific `/org/{orgId}/…` path) in the main DougBot window and hides the overlay. */
   pointerOpenChat(

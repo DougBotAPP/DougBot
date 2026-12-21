@@ -16,6 +16,7 @@ import { servedHere } from "./discover";
 import { hooks } from "./hooks";
 import { goodId, hasControl, takeChars } from "./ids";
 import { homeDir } from "./paths";
+import { PointerPointReview } from "./pointer-point";
 import { agentsHere, CLOUD_SERVER, onServersChanged, get as serversGet } from "./servers";
 import { partitionFor } from "./sessions";
 import { emit } from "./windows";
@@ -642,9 +643,70 @@ export async function withSession(
   path: string,
   body: string | null,
 ): Promise<SiteAnswer> {
+  if (!sitePathAllowed(method, path)) throw "not allowed";
+  return sessionRequest(server, method, path, body);
+}
+
+export async function pointCardsWithSession(
+  server: string,
+  orgId: string,
+  channelId: string,
+  since?: number,
+): Promise<SiteAnswer> {
+  if (!goodId(orgId) || !goodId(channelId)) throw "bad_conversation";
+  const path = `/api/app/organizations/${orgId}/channels/${channelId}/messages`;
+  const filter = since === undefined ? "" : `&approvalSince=${encodeURIComponent(new Date(since).toISOString())}`;
+  const page = await sessionRequest(server, "GET", `${path}?include=approvals${filter}`, null).catch(() => null);
+  if (page && page.status !== 400 && page.status !== 422) return page;
+  return withSession(server, "GET", path, null);
+}
+
+export function voiceWithSession(
+  server: string,
+  orgId: string,
+  request:
+    | {
+        kind: "agent";
+        surface: "pointer";
+        agentId: string;
+        channelId: string;
+        language: string;
+        sdp?: string;
+        transports: string[];
+      }
+    | { kind: "screen"; sessionId: string; screen: unknown; focusApp?: string; localNavigation?: true }
+    | { kind: "command"; sessionId: string; requestId: string; focusApp: string; text: string }
+    | { kind: "end"; sessionId: string },
+): Promise<SiteAnswer> {
+  if (!goodId(orgId)) throw "bad_target";
+  const path = `/api/app/organizations/${orgId}/live-voice/sessions`;
+  if (request.kind === "agent") {
+    if (!goodId(request.agentId) || !goodId(request.channelId)) throw "bad_target";
+    return sessionRequest(server, "POST", path, JSON.stringify(request));
+  }
+  if (!["command", "screen", "end"].includes(request.kind) || !goodId(request.sessionId)) throw "bad_session";
+  const body =
+    request.kind === "command"
+      ? { requestId: request.requestId, focusApp: request.focusApp, text: request.text }
+      : request.kind === "screen"
+        ? { screen: request.screen, focusApp: request.focusApp, localNavigation: request.localNavigation }
+        : {};
+  return sessionRequest(server, "POST", `${path}/${request.sessionId}/${request.kind}`, JSON.stringify(body));
+}
+
+export const pointReview = new PointerPointReview(sessionRequest);
+
+async function sessionRequest(
+  server: string,
+  method: string,
+  path: string,
+  body: string | null,
+  beforeSend?: () => void,
+): Promise<SiteAnswer> {
   if (!serversGet().servers.includes(server)) throw "not a server of this app";
   if (waitingForTunnel(server)) throw "not_ready";
-  if (!sitePathAllowed(method, path) || (body !== null && Buffer.byteLength(body) > SITE_BODY_MAX)) throw "not allowed";
+  // withSession validates renderer paths. The dedicated pointer handlers build their own fixed paths above.
+  if (body !== null && Buffer.byteLength(body) > SITE_BODY_MAX) throw "not allowed";
   let url: URL;
   try {
     url = new URL(`${server}${path}`);
@@ -655,6 +717,7 @@ export async function withSession(
   if (!cookie) throw "signed_out";
   const headers: Record<string, string> = phoneHeaders(cookie);
   if (body !== null) headers["Content-Type"] = "application/json";
+  beforeSend?.();
   try {
     const response = await fetch(url, {
       method,

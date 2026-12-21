@@ -11,6 +11,8 @@ import {
   createFfmpegVideoMeasurer,
   createGarageStorageHost,
   createGoogleDriveBackup,
+  createPointRecognizer,
+  createSpeechEngine,
   type ErrorReporter,
   type S3Fetch,
   type SpeechFetch,
@@ -1307,7 +1309,14 @@ export function buildEngine(o: EngineOptions) {
       createLiveCallStageToolSource({ liveVoice: () => liveVoiceRef, hub: machineHub }),
       // The person's own apps on their connected computer (ADR 0258): off by default (`PERSON_APPS_ENABLED=true` to enable).
       ...(config.PERSON_APPS_ENABLED
-        ? [createPersonAppsToolSource({ machines: { hub: machineHub }, pubsub: adapters.pubsub, enabled: true })]
+        ? [
+            createPersonAppsToolSource({
+              machines: { hub: machineHub },
+              pubsub: adapters.pubsub,
+              enabled: true,
+              guide: webTask.appGuide,
+            }),
+          ]
         : []),
       // The person's own Chrome beside their DougBot panel (docs/adr/doug-0079-person-browser.md): only while it is
       // open, and only in a run that person is behind.
@@ -1577,11 +1586,25 @@ export function buildEngine(o: EngineOptions) {
   meetings.speech = speech;
   // A video an agent opens: frames and its sound's words, where ffmpeg is installed (the image has it).
   artifacts.glance = createFfmpegVideoGlance();
+  const localSpeech = speechEnvEngines.find((engine) => engine.id === "local");
+  const fallback =
+    localSpeech && config.LOCAL_DICTATION_FALLBACK_URL
+      ? createSpeechEngine(
+          "local",
+          {
+            baseUrl: config.LOCAL_DICTATION_FALLBACK_URL,
+            model: config.LOCAL_DICTATION_FALLBACK_MODEL,
+            apiKey: config.LOCAL_DICTATION_FALLBACK_API_KEY,
+          },
+          { fetch: o.speechFetch },
+        )
+      : null;
   const voice: VoiceDeps = {
     db,
     pubsub: adapters.pubsub,
     blobs: artifacts.blobs,
     engines: speech.chain,
+    dictationFallback: localSpeech && fallback ? { after: localSpeech, engine: fallback } : undefined,
     judge: context.judge,
     retentionDays: config.VOICE_RETENTION_DAYS,
     // Fair use is for what we pay for: a self-hosted server has no limit.
@@ -1613,6 +1636,10 @@ export function buildEngine(o: EngineOptions) {
           }
         : null;
   // Live voice (ADR 9003): sessions opened with each workspace's own key; turns judged by its small model.
+  const pointerUrl = config.LOCAL_SPEECH_POINTER_URL ?? config.LOCAL_SPEECH_URL;
+  const pointerKey = config.LOCAL_SPEECH_POINTER_URL
+    ? config.LOCAL_SPEECH_POINTER_API_KEY
+    : config.LOCAL_SPEECH_API_KEY;
   const liveVoice: LiveVoiceDeps = {
     db,
     pubsub: adapters.pubsub,
@@ -1622,6 +1649,10 @@ export function buildEngine(o: EngineOptions) {
     // The house voice (docs/adr/doug-0036-house-voice.md): with the server's Empirio key and the credit wallet, or
     // through DougBot's wallet relay where it lists it (docs/adr/doug-0135-doug-wallet.md §8.2).
     house: houseVoice,
+    recognizePoint:
+      config.LOCAL_SPEECH_POINTER === "on" && pointerUrl
+        ? createPointRecognizer(pointerUrl, pointerKey, o.speechFetch)
+        : undefined,
     // Gemini Live (docs/adr/doug-0157-gemini-live-voice.md): on every server, with each workspace's Gemini key, and the
     // server's own `LIVE_VOICE_GEMINI_KEY` for workspaces without one.
     gemini: {
@@ -1665,8 +1696,15 @@ export function buildEngine(o: EngineOptions) {
       });
       return result.text;
     },
-    postMessage: (userId, orgId, channelId, body, meta, attachments) =>
-      postPersonMessage({ db, pubsub: adapters.pubsub }, userId, orgId, channelId, { body, meta, attachments }),
+    postMessage: (userId, orgId, channelId, body, meta, attachments, onCommitted) =>
+      postPersonMessage(
+        { db, pubsub: adapters.pubsub },
+        userId,
+        orgId,
+        channelId,
+        { body, meta, attachments },
+        { onCommitted },
+      ),
     // A long call's whole transcript is a file of its conversation.
     artifacts,
     desktopAvailable: async (orgId, agentId) => (await agentDesktopUseStatus(db, machineHub, orgId, agentId)).available,

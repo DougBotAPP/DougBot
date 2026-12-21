@@ -85,6 +85,9 @@ describe("packaged server node_modules resources", () => {
       writeFileSync(join(stage, "resources/native/licenses/npm/pkg.txt"), "npm");
       writeFileSync(join(stage, "resources/binaries/arm64/agentes-runner"), "bin-arm64");
       writeFileSync(join(stage, "resources/binaries/x64/agentes-runner"), "bin-x64");
+      for (const arch of ["arm64", "x64"]) {
+        writeFileSync(join(stage, "resources/binaries", arch, "mac-desktop-helper"), `helper-${arch}`, { mode: 0o755 });
+      }
       writeFileSync(join(stage, "resources/binaries/x64/agentes-runner.exe"), "exe");
       writeFileSync(join(stage, "build/locales/InfoPlist.strings"), "");
 
@@ -120,11 +123,62 @@ describe("packaged server node_modules resources", () => {
         }
         if (platformKey === "mac") {
           expect(readFileSync(join(dest, "bin/agentes-runner"), "utf8")).toBe(`bin-${arch}`);
+          expect(readFileSync(join(dest, "bin/mac-desktop-helper"), "utf8")).toBe(`helper-${arch}`);
+          expect(platformConfig.binaries).toContain("Contents/Resources/bin/mac-desktop-helper");
         }
       }
     } finally {
       rmSync(root, { recursive: true, force: true });
     }
+  });
+
+  test("every desktop build checks voice pointing and clicking with the fetched native sidecar", () => {
+    const workflow = Bun.YAML.parse(readFileSync(join(REPO, ".github/workflows/desktop.yml"), "utf8")) as {
+      jobs: Record<
+        string,
+        {
+          steps: { run?: string }[];
+          needs?: string[];
+          if?: string;
+          strategy?: { matrix: { include: { arch: string; triple: string }[] } };
+        }
+      >;
+    };
+    const targets = (job: string) =>
+      workflow.jobs[job]?.strategy?.matrix.include.map(({ arch, triple }) => [arch, triple]);
+    expect(targets("linux-native")).toEqual(targets("linux"));
+    expect(workflow.jobs["linux-native"]?.if).toBe(workflow.jobs.linux?.if);
+    expect(workflow.jobs.publish?.needs).toContain("linux-native");
+    expect(workflow.jobs.linux?.steps.some((step) => step.run?.includes("fetch-agent-desktop.ts"))).toBe(true);
+    for (const platform of ["linux-native", "windows", "macos"]) {
+      const scripts = workflow.jobs[platform]?.steps.map((step) => step.run ?? "").join("\n") ?? "";
+      const fetched = scripts.indexOf("fetch-agent-desktop.ts");
+      expect(fetched).toBeGreaterThan(-1);
+      const runs = scripts
+        .slice(fetched)
+        .split("\n")
+        .filter((line) => line.includes("native-apps-qa/bridge.ts"));
+      for (const mode of ["--voice-point", "--voice"]) {
+        expect(runs.some((line) => line.trim().endsWith(` ${mode}`))).toBe(true);
+      }
+    }
+  });
+
+  test("the Mac build compiles, signs and runs the screen sidecar shipped with the runner", () => {
+    const workflow = Bun.YAML.parse(readFileSync(join(REPO, ".github/workflows/desktop.yml"), "utf8")) as {
+      jobs: { macos: { steps: { run?: string }[] } };
+    };
+    const scripts = workflow.jobs.macos.steps.map((step) => step.run ?? "");
+    const compile = scripts.findIndex((script) => script.includes("mac-desktop-helper.swift"));
+    expect(compile).toBeGreaterThan(-1);
+    expect(compile).toBeLessThan(scripts.findIndex((script) => script.includes("electron-builder --mac")));
+    expect(scripts[compile]).toContain("arm64:arm64 x64:x86_64");
+    expect(scripts[compile]).toContain('xcrun swiftc -O -swift-version 5 -target "$cpu-apple-macosx13.0"');
+    expect(scripts[compile]).toContain('-o "$BIN_DIR/$arch/mac-desktop-helper"');
+    const verify = scripts.find((script) => script.includes('lipo -archs "$RES/bin/$bin"'));
+    expect(verify).toMatch(/for bin in [^;]* mac-desktop-helper;/);
+    expect(verify).toContain('codesign --verify --strict --verbose=2 "$RES/bin/mac-desktop-helper"');
+    expect(verify).toContain('"$RES/bin/mac-desktop-helper" | bun -e');
   });
 
   test("desktop.yml checks server/node_modules and verifies the server from inside the packaged app", () => {

@@ -1549,7 +1549,7 @@ function TakeoverPanel({
           className="notch-btn notch-btn--danger"
           onClick={() => {
             onAct();
-            void store.request(primary.homeId, { type: "desktop.stop" }).catch(() => {});
+            void store.request(primary.homeId, { type: "browser.stop", agentId: primary.agentId }).catch(() => {});
           }}
         >
           <Icon name="stop" size={14} />

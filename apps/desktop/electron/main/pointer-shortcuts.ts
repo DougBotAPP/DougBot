@@ -5,8 +5,10 @@ import {
   type PointerShortcutKind,
   type PointerShortcutSettings,
   type PointerShortcutUpdate,
+  SHORTCUT_AUTO,
   SHORTCUT_POINT,
   SHORTCUT_QUICK,
+  SHORTCUT_STOP,
   validPointShortcut,
 } from "../shared/pointer-shortcut";
 import { api } from "./api";
@@ -14,6 +16,7 @@ import { appConfigDir } from "./paths";
 import { writePrivate } from "./server-folder";
 import { emitTo, labelOf } from "./windows";
 
+export const pointKey = SHORTCUT_POINT;
 const file = () => join(appConfigDir(), "pointer-shortcuts.json");
 const FALLBACK_QUICK = "Control+Shift+E";
 
@@ -28,10 +31,22 @@ export class PointerShortcuts {
   private detach?: () => void;
   private on = true;
 
-  constructor(private readonly activate: (mode: "quick" | "pointing") => void) {}
+  constructor(
+    private readonly activate: (mode: "quick" | "pointing" | "automatic") => void,
+    private readonly stop?: () => void,
+  ) {}
 
   get settings(): PointerShortcutSettings {
     return {
+      ...(this.stop
+        ? {
+            stopRegistered: this.owned.has(SHORTCUT_STOP),
+            autoRegistered:
+              this.owned.has(SHORTCUT_AUTO) &&
+              this.accelerator !== SHORTCUT_AUTO &&
+              this.quickAccelerator !== SHORTCUT_AUTO,
+          }
+        : {}),
       on: this.on,
       accelerator: this.accelerator,
       quickAccelerator: this.quickAccelerator,
@@ -73,8 +88,16 @@ export class PointerShortcuts {
     try {
       const ok = api().globalShortcut.register(accelerator, () => {
         if (!this.owned.has(accelerator)) return;
+        if (accelerator === SHORTCUT_STOP) return this.stop?.();
         if (this.editing && this.editorTarget) emitTo(this.editorTarget, "pointer://shortcut", accelerator);
-        else if (this.on) this.activate(accelerator === this.quickAccelerator ? "quick" : "pointing");
+        else if (this.on)
+          this.activate(
+            accelerator === this.quickAccelerator
+              ? "quick"
+              : accelerator === SHORTCUT_AUTO && accelerator !== this.accelerator
+                ? "automatic"
+                : "pointing",
+          );
       });
       if (ok) this.owned.add(accelerator);
       return ok;
@@ -88,9 +111,12 @@ export class PointerShortcuts {
   }
 
   install() {
-    if (!this.on) return;
-    this.register(this.quickAccelerator);
-    this.register(this.accelerator);
+    if (this.on) {
+      this.register(this.quickAccelerator);
+      if (this.stop) this.register(SHORTCUT_AUTO);
+      this.register(this.accelerator);
+    }
+    if (this.stop) this.register(SHORTCUT_STOP);
   }
 
   uninstall() {
@@ -135,7 +161,12 @@ export class PointerShortcuts {
   }
 
   private releaseCandidate() {
-    if (this.candidate && this.candidate !== this.accelerator && this.candidate !== this.quickAccelerator) {
+    if (
+      !(this.stop && this.on && this.candidate === SHORTCUT_AUTO) &&
+      this.candidate &&
+      this.candidate !== this.accelerator &&
+      this.candidate !== this.quickAccelerator
+    ) {
       this.release(this.candidate);
     }
   }
@@ -206,7 +237,7 @@ export class PointerShortcuts {
     if (changingPoint && prevAccelerator !== nextQuick) this.release(prevAccelerator);
     if (changingQuick && prevQuick !== nextAccelerator) this.release(prevQuick);
     if (nextOn) this.install();
-    else this.uninstall();
+    else for (const key of [...this.owned]) if (key !== SHORTCUT_STOP) this.release(key);
     return this.settings;
   }
 }

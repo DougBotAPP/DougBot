@@ -24,3 +24,17 @@ ADR 0031 §7 kept the person's real desktop behind opt-ins and custom helpers. M
 
 - Agents on connected desktop computers can automate native apps across macOS, Windows, and Linux without disrupting the user's mouse/keyboard, while DougBot's own UI and approvals remain unreachable.
 - Custom-drawn canvases without accessibility trees expose few or no refs; `apps_read` informs the agent when no controls are exposed.
+
+## Automatic voice control, 2026-12-15
+
+Pointing and asking stays a manual gesture. The voice shortcut starts a call and pins only the name of the app
+under the pointer. The person can also enable automatic navigation during a call with a pinned app. The relay
+matches the current spoken turn to its direct action by trigger message and passes the approval id to that call
+once. The desktop can accept that specific point or named navigation click through the existing review path.
+Other actions retain their usual approval policy. The mode lasts only for this call and app and ends on mute.
+
+### Voice navigation on Linux X11
+
+A pinned voice request for a named button can omit pointer geometry. The desktop can approve a click in one request using a version tied to the exact card. The server verifies ownership, freshness and the version under the approval lock before waking the worker. Point and click versions have separate routes.
+
+For an approved navigation button with a verified driver path, the runner uses its existing AT-SPI connection to avoid launching another process. It checks the original bus, process, active window, path, role, label, enabled state and click action again. If dispatch is uncertain, it never retries through the CLI. Other actions retain the pinned driver.

@@ -19,6 +19,7 @@ import * as local from "./local-server";
 import { currentServerWindow, serverWindowFor } from "./main-ref";
 import * as main from "./main-window";
 import { SITE_ACTIONS, siteCall } from "./menus";
+import { stopWithRetry } from "./personal-stop";
 import { runners } from "./runners";
 import * as servers from "./servers";
 import { refreshComputerUse } from "./tray";
@@ -82,11 +83,10 @@ export function onEvent(id: string): void {
   }
   const stop = stopChoiceOf(id);
   if (stop) {
-    // Nothing to say on failure: an older or busy runner keeps working as before, and the menu looks again.
-    void runners
-      .stopComputerUse(stop.homeId, stop.agentId)
-      .catch(() => false)
-      .then(() => refreshComputerUse());
+    void stopWithRetry(id, async () => {
+      const stopped = await runners.stopComputerUse(stop.homeId, stop.agentId);
+      return stopped ? "stopped" : "unconfirmed";
+    }).then(() => refreshComputerUse());
     return;
   }
   if (!id.startsWith("app:")) return;

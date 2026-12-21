@@ -1,5 +1,5 @@
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, writeFileSync } from "node:fs";
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { join, resolve } from "node:path";
 
 const sleep = Bun.sleep;
@@ -16,7 +16,23 @@ async function until<Result>(probe: () => Promise<Result | null>, timeout = 5000
 }
 
 async function startDesktop() {
-  if (process.platform === "linux") return null;
+  if (process.platform === "linux") {
+    const display = /^:(\d+)(?:\.0)?$/.exec(process.env.DISPLAY ?? "")?.[1];
+    if (!display || Number(display) < 99) throw new Error("Use xvfb-run for the Linux Pointer check");
+    const pid = readFileSync(`/tmp/.X${display}-lock`, "utf8").trim();
+    if (!/^\d+$/.test(pid) || readFileSync(`/proc/${pid}/comm`, "utf8").trim() !== "Xvfb") {
+      throw new Error("Refusing capture outside Xvfb");
+    }
+    const agenda = spawn("/usr/bin/python3", ["-I", join(import.meta.dir, "native-apps-qa/agenda.py")], {
+      cwd: output,
+      stdio: "inherit",
+      timeout: 50000,
+    });
+    if (!(await until(async () => existsSync(join(output, "ready")))) || agenda.exitCode !== null) {
+      throw new Error("The GTK agenda did not appear");
+    }
+    return null;
+  }
   if (process.env.GITHUB_ACTIONS !== "true" || process.env.RUNNER_ENVIRONMENT !== "github-hosted") {
     throw new Error("Desktop recording is only for disposable GitHub-hosted runners");
   }
@@ -198,6 +214,69 @@ export async function checkPointer<Page extends { url: string; webSocketDebugger
     );
     if (ready !== true) throw new Error("The agent, two pins and draft must be ready to send");
     console.log("ok: two pins, active agent and editable draft; nothing sent");
+    if (process.platform === "linux") {
+      for (const count of [2, 4]) {
+        if (count === 4) {
+          writeFileSync(join(output, "change"), "");
+          if (!(await until(async () => existsSync(join(output, "changed"))))) throw new Error("Agenda did not change");
+        }
+        await evaluate(overlay, `document.querySelector('.pt-review__head .ac-btn:enabled')?.click()`);
+        const complete = await until(
+          async () =>
+            (await evaluate(
+              overlay,
+              `(() => {
+          const images = [...document.querySelectorAll('.pt-review__strip img')];
+          return images.length === ${count} && images.every(image => image.naturalWidth > 0);
+        })()`,
+            )) === true,
+          10000,
+        );
+        if (!complete)
+          throw new Error(`Missing ${count} local crops: ${await evaluate(overlay, "document.body.innerText")}`);
+        await frame(`review-${count}`);
+      }
+      const changes = await evaluate(
+        overlay,
+        `[...document.querySelectorAll('.pt-review__strip figcaption')].map(entry => Number(entry.textContent.match(/([\\d.]+)%/)?.[1]))`,
+      );
+      if (!Array.isArray(changes) || changes.length !== 2 || !(changes[0] > 4) || changes[1] !== 0) {
+        throw new Error(`Expected only the first meeting to change, got ${JSON.stringify(changes)}`);
+      }
+      console.log("ok: two real GTK crops, independently changed first meeting only:", changes);
+      const worklet = await evaluate(
+        overlay,
+        `(async () => {
+        const context = new AudioContext();
+        try { await context.audioWorklet.addModule('/voice-capture.js'); return true; }
+        catch (error) { return error.message; }
+        finally { await context.close(); }
+      })()`,
+      );
+      if (worklet !== true) throw new Error(`Voice worklet: ${worklet}`);
+      await evaluate(overlay, `document.querySelector('.pt-dock .pt-send')?.previousElementSibling.click()`);
+      const voice = await until(
+        async () =>
+          (await evaluate(
+            overlay,
+            `Number(document.querySelector('.pt-voice .ac-voice-halo')?.style.getPropertyValue('--voice-level')) > 0`,
+          )) === true,
+      );
+      if (!voice)
+        throw new Error(`No level from synthetic audio: ${await evaluate(overlay, "document.body.innerText")}`);
+      await frame("voice");
+      await evaluate(overlay, `document.querySelector('.pt-dock .ac-btn')?.click()`);
+      if (
+        !(await until(
+          async () =>
+            (await evaluate(overlay, `document.querySelector('.pt-input')?.value === ${JSON.stringify(question)}`)) ===
+            true,
+        ))
+      ) {
+        throw new Error("Cancelling voice lost the draft");
+      }
+      console.log("ok: local audio worklet, synthetic mic, live halo and cancel preserved draft");
+    }
     await sleep(1100);
     await command("Input.dispatchKeyEvent", {
       type: "keyDown",

@@ -406,3 +406,11 @@ describe("Tailscale", () => {
     );
   });
 });
+
+test("renderer runner messages cannot create local speech sessions or confirm arrival", () => {
+  const runners = new r.Runners();
+  for (const type of ["apps.localVoice", "apps.arrived"]) {
+    expect(() => runners.send("home", JSON.stringify({ type }), "prefs")).toThrow(/Only the desktop/);
+    expect(() => runners.send("home", `{}\r${JSON.stringify({ type })}`, "prefs")).toThrow(/bad line/);
+  }
+});

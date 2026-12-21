@@ -216,3 +216,13 @@ test("the window's wait with no bar to set its column ships each line in the mid
   // The time left leads with nothing: no column to start in.
   expect(await ships(COMPUTER, `src/${COMPUTER}`, `${none} > .setup-eta`)).toContain("margin-left:0");
 });
+
+test("the DM shares the window with the live stage, in a separate row on phones", async () => {
+  const selector = ".ac-dialog.cmp-dialog.has-chat";
+  expect(await ships(COMPUTER, `src/${COMPUTER}`, selector)).toContain(
+    "grid-template:autoautominmax(0,1fr)/minmax(0,1fr)var(--cmp-chat-width)",
+  );
+  expect(await ships(COMPUTER, `src/${COMPUTER}`, selector, PHONE)).toContain(
+    "grid-template:autoautominmax(0,1fr)minmax(0,1fr)/minmax(0,1fr)",
+  );
+});

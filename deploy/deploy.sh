@@ -31,7 +31,7 @@
 #
 # Back by hand to the version that ran before the current one (one step; the next deploy moves on):
 #   git checkout --quiet --detach refs/deploy/previous && docker tag dougbot:previous dougbot:current
-#   docker compose up --detach --wait $(docker compose config --services | grep -vxE 'speech|updater')
+#   docker compose up --detach --wait $(docker compose config --services | grep -vxE 'speech|speech-pointer|updater')
 set -euo pipefail
 
 main() {
@@ -138,7 +138,7 @@ main() {
   docker tag dougbot:next "$app_image"
   local services
   # The updater is a self-hosted server's own (docs/adr/doug-0077-self-host-updates.md): here this script updates.
-  mapfile -t services < <(docker compose config --services | grep -vxE 'speech|updater')
+  mapfile -t services < <(docker compose config --services | grep -vxE 'speech|speech-pointer|updater')
   # Past the image's health check start period (120 s, Dockerfile): a slow boot isn't a broken version.
   if ! docker compose up --detach --wait --wait-timeout 150 "${services[@]}"; then
     docker compose logs --no-color --tail 50 dougbot >&2 || true
@@ -148,7 +148,7 @@ main() {
       docker tag "$current" "$app_image"
     fi
     # The previous commit's services: the new compose file may name one the previous file doesn't have.
-    mapfile -t services < <(docker compose config --services | grep -vxE 'speech|updater')
+    mapfile -t services < <(docker compose config --services | grep -vxE 'speech|speech-pointer|updater')
     docker compose up --detach --wait --wait-timeout 150 "${services[@]}" || echo "deploy: the rollback is not healthy either" >&2
     return 1
   fi
@@ -161,14 +161,15 @@ main() {
   # The speech service, once the app is live: built again only when deploy/speech changed (the image's
   # label says), and not waited for, since its models load while the next engine answers. A download that
   # stalls ends the build after 15 minutes.
-  local speech
-  if docker compose config --services | grep -x speech >/dev/null && speech=$(git rev-parse HEAD:deploy/speech 2>/dev/null); then
+  local speech speech_services
+  mapfile -t speech_services < <(docker compose config --services | grep -xE 'speech|speech-pointer')
+  if (( ${#speech_services[@]} )) && speech=$(git rev-parse HEAD:deploy/speech 2>/dev/null); then
     if [[ $(docker image inspect --format '{{index .Config.Labels "dougbot.speech"}}' "$speech_image" 2>/dev/null) != "$speech" ]]; then
       echo "deploy: building the speech image (about 1 GB of models the first time)"
       timeout 900 docker build --quiet --label "dougbot.speech=$speech" --tag "$speech_image" deploy/speech >/dev/null ||
         echo "deploy: the speech image didn't build; voice messages go to the next engine until a deploy builds it" >&2
     fi
-    docker compose up --detach speech >/dev/null 2>&1 ||
+    docker compose up --detach "${speech_services[@]}" >/dev/null 2>&1 ||
       echo "deploy: the speech service didn't start; voice messages go to the next engine" >&2
   fi
   docker image prune --force >/dev/null

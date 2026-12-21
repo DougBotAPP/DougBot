@@ -132,6 +132,7 @@
     "pauseHintServer": "Zaten çalışan işler normal şekilde biter. Sunucu açık kalır.",
     "resume": "Ajanları sürdür",
     "stopUse": "{{agent}} için bu bilgisayarın kullanımını durdur",
+    "stopUnconfirmed": "Durdurma onaylanamadı. Denetim hâlâ etkin olabilir.",
     "anAgent": "bir ajan",
     "computerUse": {
       "title": "{{agent}} bu bilgisayarı kullanıyor",
@@ -141,7 +142,7 @@
     },
     "apps": {
       "title": "{{agent}}, {{app}} uygulamasını kullanıyor",
-      "detail": "Fare ve klavye sizde kalır",
+      "detail": "Onaylanan işlemler imleci hareket ettirebilir",
       "stop": "Durdur",
       "stopped": "{{agent}} uygulamalarınızı kullanmayı bıraktı"
     },
@@ -637,6 +638,10 @@
     "browserName": "Tarayıcı",
     "browserDesc": "Ajanlar için, sizin girişleriniz olmadan, onlara ait bir tarayıcıda web sitelerini açar.",
     "browserLogins": "Bir ajanın yaptığı girişler bu {{device}} üzerinde, ajanın klasöründe kalır. Yalnızca test hesaplarını ya da ajanın kendi hesaplarını kullanın.",
+    "appsName": "Uygulama kontrolü",
+    "appsDesc": "Yetkili ajanlar, erişilebilirlik özelliklerini kullanarak uygulamalarındaki metinleri ve denetimleri okuyabilir. Her işlemi ayrı ayrı onaylarsın. Uygulama kontrolünün sunucuda da açık olması gerekir.",
+    "appsAsk": "{{org}} için uygulama kontrolü açılsın mı?",
+    "appsAndScreen": "Uygulama ve ekran kontrolü",
     "macAutomationName": "macOS otomasyonu",
     "macAutomationDesc": "Ajanların uygulama açmasını, Kestirme çalıştırmasını, panoyu okumasını ve onaylı AppleScript çalıştırmasını sağlar.",
     "macDesktopName": "Ekran kontrolü",

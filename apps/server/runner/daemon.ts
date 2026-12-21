@@ -14,6 +14,7 @@ import {
   type AccountKind,
   type AgentScope,
   ALL_AGENTS,
+  APPS_WAYLAND_OPT_IN,
   type ComputerUseAgent,
   type EgressUpstream,
   isAccountId,
@@ -34,6 +35,7 @@ import {
   type RunnerTools,
 } from "@dougbot/adapters/machine-protocol";
 import { redactCommon } from "@dougbot/adapters/redact";
+import type { ControlIn } from "@dougbot/adapters/runner-control";
 import {
   type ActivityEntry,
   type ActivitySaid,
@@ -84,7 +86,7 @@ import {
   systemLauncher,
   trustedNetworkLauncher,
 } from "./agent-users";
-import { AppControl } from "./apps";
+import { AppControl, type AppControlOptions } from "./apps";
 import { autoUpdateRefusal, fileDigest, restartForUpdate } from "./auto-update";
 import { BrainManager } from "./brain";
 import { CodexAppServers } from "./brain-codex-app";
@@ -135,6 +137,7 @@ import { Holds } from "./holds";
 import { IphoneSetup, type IphoneSetupOptions } from "./iphone-setup";
 import { currentProcess, isCompiled, selfCommand } from "./launch";
 import { goneServers, pruneGitCache } from "./leftovers";
+import { localRecognizer, localVoice, type VoiceResult } from "./local-voice";
 import { tailLines } from "./logfile";
 import { adoptLoginPath } from "./login-path";
 import { LoopbackGuard, loopbackEndpoints, runnerEndpoints } from "./loopback-guard";
@@ -415,6 +418,7 @@ export interface DaemonOptions {
   mode: "start" | "app";
   log: (line: string) => void;
   /** App mode: events for the desktop app. */
+  aim?: AppControlOptions["aim"];
   onEvent?: (event: ControlEvent) => void;
   /** Terminal mode: lines for the person (a folder request and the command that allows it). */
   print?: (line: string) => void;
@@ -431,6 +435,7 @@ export interface DaemonOptions {
   fetch?: FetchFn;
   /** Tests: an address observation without network or a real agent process. */
   probeEgress?: typeof probeEgress;
+  macDesktop?: MacDesktopManager;
   executors?: () => RunnerInfo["executors"];
   /** App mode: takes the login shell's PATH again before "Check again" looks for the coding CLIs. */
   refreshPath?: () => void;
@@ -633,15 +638,27 @@ export class RunnerDaemon implements RequestObserver {
   private readonly macAutomation = new MacAutomationRunner();
   /** macOS: native Computer Use (`desktop.*`, ADR doug-0100, ADR 0031 §7). */
   private readonly macDesktop: MacDesktopManager | null;
+  private appsInterrupted = false;
+  private controlRevision = 0;
+  private controlUpdatePending = false;
+  private lastControlInfo = "";
   /** The OS permissions agents' work waits on here: the app asks the person, the server shows the wait. */
   private readonly permissionNeeds: PermissionNeeds;
 
   constructor(private readonly opts: DaemonOptions) {
     this.acPower = new AcCaffeinate({ allowed: opts.caffeinate !== false, log: opts.log });
     this.macDesktop =
-      process.platform === "darwin"
-        ? new MacDesktopManager({ onSessionChange: () => this.queueStatus(), log: opts.log })
-        : null;
+      opts.macDesktop ??
+      (process.platform === "darwin"
+        ? new MacDesktopManager({
+            home: opts.home,
+            onSessionChange: () => {
+              this.queueStatus();
+              this.personalControlChanged();
+            },
+            log: opts.log,
+          })
+        : null);
     this.uidNetworks = new AgentNetworks({}, readNetworkPins(opts.home));
     this.networkDrain = new NetworkDrain(readNetworkTransitions(opts.home));
     this.activity = new ActivityLog(opts.home);
@@ -1200,7 +1217,12 @@ export class RunnerDaemon implements RequestObserver {
     const nextPause = pauseOf(next, this.now());
     if (!initial && JSON.stringify(prev?.paused ?? null) !== JSON.stringify(next?.paused ?? null)) {
       this.send({ type: "runner.state", paused: nextPause });
-      if (nextPause.paused) this.stopHosted("This computer was paused.");
+      if (nextPause.paused) {
+        this.controlRevision++;
+        this.session?.apps.stopAll();
+        this.macDesktop?.stopAll();
+        this.stopHosted("This computer was paused.");
+      }
       this.record({
         kind: "pause",
         summary: nextPause.paused
@@ -1248,15 +1270,24 @@ export class RunnerDaemon implements RequestObserver {
         void this.session?.browser.prepareInBackground();
       }
       if (prevAccess.tools.desktop === true && nextAccess.tools.desktop !== true) {
+        this.controlRevision++;
         void this.desktops.stopAll();
         this.macDesktop?.stopSession();
       }
+      if (prevAccess.tools.desktop !== nextAccess.tools.desktop) this.personalControlChanged();
       if (prevAccess.tools.terminal === true && nextAccess.tools.terminal !== true) this.terminals.closeAll();
       // Desktop use needs both: its helpers stop with either.
       const use = (a: RunnerAccess) => a.tools.desktop === true && a.tools.commands;
       if (use(prevAccess) && !use(nextAccess)) this.session?.desktopUse.stopAll();
     }
 
+    if (!initial && prev?.personalApps !== next?.personalApps) {
+      if (next?.personalApps !== "on") {
+        this.controlRevision++;
+        this.session?.apps.stopAll();
+      }
+      this.personalControlChanged();
+    }
     if (this.session && paired) {
       this.session.tasks.setLimits({
         maxConcurrent: paired.maxConcurrentTasks ?? DEFAULT_LIMITS.maxConcurrentTasks,
@@ -1555,7 +1586,10 @@ export class RunnerDaemon implements RequestObserver {
       log,
       systemMode: config.mode === "system",
       accessibility: () => this.accessibilityOn(),
-      ...(config.managedBy === "desktop"
+      aim: this.opts.aim,
+      onActed: (action, target) => this.emit({ kind: "apps.acted", action, target }),
+      onPointed: (target) => this.emit({ kind: "apps.pointed", target }),
+      ...(this.personalAppsState() !== undefined
         ? { needs: (p, trigger, agentId) => void this.permissionNeeds.add(p, trigger, agentId) }
         : {}),
       onChange: () => this.queueStatus(),
@@ -1850,6 +1884,8 @@ export class RunnerDaemon implements RequestObserver {
       browserViews: views,
       desktopUse,
       apps,
+      personalAppsAllowed: () => this.personalAppsState() === "on" && this.config?.machineId === config.machineId,
+      personalControlRevision: () => this.controlRevision,
       ...(t3Code ? { t3Code } : {}),
       macAutomation: this.macAutomation,
       ...(this.macDesktop ? { macDesktop: this.macDesktop } : {}),
@@ -1962,6 +1998,8 @@ export class RunnerDaemon implements RequestObserver {
         const phones = this.phones?.list();
         if (phones) this.toldPhones = JSON.stringify(phones);
         const toolchains = this.toolchains?.get();
+        const control = this.personalControlInfo(apps, desktopUse);
+        this.lastControlInfo = JSON.stringify(control);
         return {
           ...(phones ? { phones } : {}),
           ...(toolchains ? { toolchains } : {}),
@@ -1970,8 +2008,7 @@ export class RunnerDaemon implements RequestObserver {
           browser: browser.info(),
           desktop: this.desktops.info(),
           terminal: this.terminals.info(),
-          desktopUse: this.macDesktop ? this.macDesktop.info() : desktopUse.info(),
-          apps: apps.info(),
+          ...control,
           ...(accounts ? { accounts } : {}),
           ...usage,
           // Who may control a desktop or open a terminal follows it (ADR 0058 §4).
@@ -2384,6 +2421,7 @@ export class RunnerDaemon implements RequestObserver {
     s.connection.stop();
     s.streams.closeAll();
     s.desktopUse.stopAll();
+    s.apps.stopAll();
     s.t3Code?.closeAll();
     await s.supervisor?.close();
     s.tasks.close();
@@ -2759,7 +2797,10 @@ export class RunnerDaemon implements RequestObserver {
       access: this.access(),
       browsers,
       apps: this.session?.apps.using() ?? [],
-      ...(this.macDesktop ? { macDesktop: this.macDesktop.activeSession } : {}),
+      personalApps: this.personalAppsState(),
+      ...(this.macDesktop
+        ? { macDesktop: this.macDesktop.activeSession, macDesktopPaused: this.macDesktop.paused }
+        : {}),
       ...(this.phones ? { phones: this.phones.list() } : {}),
       permissions: this.permissionNeeds.list(),
       // In system mode each agent runs as a user of its own, not as the runner's.
@@ -2832,6 +2873,150 @@ export class RunnerDaemon implements RequestObserver {
     return { cleared: this.permissionNeeds.clear(permission) };
   }
 
+  private localInput?: { id: string; stream: ReturnType<typeof localVoice>; result?: VoiceResult };
+
+  async voiceInput(m: Extract<ControlIn, { type: "apps.localVoice" }>) {
+    const idle = { active: false };
+    if (!m.session || typeof m.session !== "string") return idle;
+    const pending = this.localInput;
+    if (m.operation === "stop" || m.operation === "audio") {
+      if (!pending || pending.id !== m.session) return idle;
+      if (
+        m.operation === "audio" &&
+        typeof m.pcm === "string" &&
+        m.pcm.length === 1280 &&
+        pending.stream.push(Buffer.from(m.pcm, "base64"))
+      ) {
+        const result = pending.result;
+        pending.result = undefined;
+        return { active: true, result };
+      }
+      pending.stream.stop();
+      this.localInput = undefined;
+      return idle;
+    }
+    const session = this.session,
+      config = this.config;
+    // Only the main process can supply a server-confirmed seat. Connected
+    // personal runners do not list seats hosted on the workspace computer.
+    const { scopeId, agentId } = m;
+    if (
+      !scopeId ||
+      !agentId ||
+      ![agentId, scopeId].every(
+        (id) => typeof id === "string" && /^[a-f0-9]{8}-(?:[a-f0-9]{4}-){3}[a-f0-9]{12}$/i.test(id),
+      )
+    )
+      return idle;
+    const seat = scopeId !== agentId;
+    const agent = seat ? { id: scopeId, handle: "doug" } : this.agents.find((a) => a.id === m.agentId && !a.rightHand);
+    if (
+      m.operation !== "start" ||
+      !agent ||
+      !config ||
+      !session ||
+      !this.opts.aim ||
+      process.platform !== "linux" ||
+      session.apps.wayland ||
+      !m.org ||
+      !m.machineId ||
+      config.machineId !== m.machineId ||
+      config.orgId !== m.org ||
+      config.server !== m.server ||
+      !m.app ||
+      !/^[a-zA-Z0-9][a-zA-Z0-9_.+-]{0,63}$/.test(m.app)
+    )
+      return idle;
+    const revision = this.controlRevision;
+    const allowed = () =>
+      this.session === session &&
+      this.config === config &&
+      this.connState === "online" &&
+      !this.stopping &&
+      !this.pauseState().paused &&
+      this.controlRevision === revision &&
+      this.personalAppsState() === "on" &&
+      !this.computerUse.isStopped(agent.id) &&
+      !this.computerUse.isStopped(agentId) &&
+      (seat || this.agents.some((a) => a.id === agent.id));
+    const asr = localRecognizer(path.join(os.homedir(), ".dougbot-runner", "voice"));
+    if (!allowed() || !(await asr.ready().catch(() => false)) || !allowed() || pending !== this.localInput) return idle;
+    pending?.stream.stop();
+    const id = m.session;
+    const stream = localVoice({
+      app: m.app,
+      org: m.org,
+      agent,
+      apps: session.apps,
+      allowed,
+      recognize: asr.recognize,
+      report: (result) => {
+        if (this.localInput?.id === id) this.localInput.result = result;
+      },
+    });
+    this.localInput = { id, stream };
+    return { active: true };
+  }
+
+  private personalAppsState(): ControlStatus["personalApps"] {
+    const config = this.config;
+    if (this.opts.mode !== "app" || !config || config.mode === "system") return undefined;
+    const embedded = config.managedBy === "host" && /^http:\/\/127\.0\.0\.1:\d{1,5}$/.test(config.server);
+    if (config.managedBy !== "desktop" && !embedded) return undefined;
+    if (this.appsInterrupted && config.personalApps) return "paused";
+    return config.personalApps ?? "off";
+  }
+
+  private personalControlInfo(apps: AppControl, desktopUse: DesktopManager) {
+    const appAccess = this.personalAppsState();
+    const appInfo = appAccess === "on" ? apps.info() : undefined;
+    const screen = this.macDesktop ? this.macDesktop.info() : desktopUse.info();
+    const localMac = this.macDesktop && this.config?.managedBy === "host" && appAccess !== undefined;
+    return {
+      desktopUse:
+        localMac && this.access().tools.desktop && screen.available && !this.macDesktop?.paused
+          ? { available: true, code: "personal_desktop_opted_in" }
+          : screen,
+      apps: appInfo?.available
+        ? { available: true, code: apps.wayland ? APPS_WAYLAND_OPT_IN : "apps_opted_in" }
+        : (appInfo ??
+          (appAccess === "paused"
+            ? { available: false, code: "apps_paused", reason: "The owner paused app control." }
+            : {
+                available: false,
+                code: "apps_disabled",
+                reason: "Enable app control for this workspace in the desktop app.",
+              })),
+    };
+  }
+
+  private personalControlChanged() {
+    if (!this.session || this.controlUpdatePending) return;
+    this.controlUpdatePending = true;
+    queueMicrotask(() => {
+      this.controlUpdatePending = false;
+      const session = this.session;
+      if (!session) return;
+      const control = this.personalControlInfo(session.apps, session.desktopUse);
+      const serialized = JSON.stringify(control);
+      if (serialized !== this.lastControlInfo && this.send({ type: "personalControl.changed", ...control }))
+        this.lastControlInfo = serialized;
+    });
+  }
+
+  appsConfigure(on: boolean): { on: boolean } {
+    this.requirePaired();
+    const state = this.personalAppsState();
+    if (typeof on !== "boolean" || !state)
+      throw new ControlError("bad_request", "App control requires the desktop app.");
+    if (on && state === "paused") throw new ControlError("bad_request", "Resume app control explicitly.");
+    if (on !== (state === "on") || state === "paused") {
+      this.write({ ...this.stored, personalApps: on ? "on" : undefined });
+      this.appsInterrupted = false;
+    }
+    return { on };
+  }
+
   /** The menu bar's Stop on "<Agent> is using <App>": that agent's commands in the person's apps are refused a while. */
   appsStop(agentId: string): { stopped: boolean } {
     this.requirePaired();
@@ -2844,7 +3029,18 @@ export class RunnerDaemon implements RequestObserver {
 
   /** The agents using this computer's screen or a browser lately, for the tray (`computerUse.list`). */
   computerUseList(): { agents: ComputerUseAgent[] } {
-    return { agents: computerUseOf(this.jobs.values(), this.now(), (id) => this.computerUse.isStopped(id)) };
+    const agents = computerUseOf(this.jobs.values(), this.now(), (id) => this.computerUse.isStopped(id));
+    for (const { agentId, actedAt } of this.session?.apps.using() ?? []) {
+      if (this.computerUse.isStopped(agentId)) continue;
+      const active = agents.find((agent) => agent.agentId === agentId);
+      if (active) {
+        if (!active.using.includes("computer")) active.using.push("computer");
+      } else {
+        const agentName = this.agents.find((agent) => agent.id === agentId)?.name;
+        agents.push({ agentId, agentName, using: ["computer"], usingAt: actedAt });
+      }
+    }
+    return { agents };
   }
 
   /**
@@ -2869,9 +3065,38 @@ export class RunnerDaemon implements RequestObserver {
     return { stopped: true };
   }
 
-  /** The Notch's "Parar": immediately stops an active macOS Computer Use session. */
   desktopStop(): { stopped: boolean } {
-    return { stopped: this.macDesktop?.stopSession() ?? false };
+    this.controlRevision++;
+    const state = this.personalAppsState();
+    const stopApps = state === "on" || state === "paused";
+    if (state === "on") {
+      this.appsInterrupted = true;
+      this.session?.apps.stopAll();
+    }
+    try {
+      const mac = this.macDesktop;
+      const stopMac = !!mac && (!!mac.activeSession || this.access().tools.desktop === true);
+      if (stopMac) mac.stopSession();
+      return { stopped: stopApps || stopMac };
+    } finally {
+      this.queueStatus();
+      this.personalControlChanged();
+      if (stopApps && this.stored?.personalApps !== "paused") this.write({ ...this.stored, personalApps: "paused" });
+    }
+  }
+
+  desktopResume(): { resumed: boolean } {
+    this.requirePaired();
+    const resumeApps = this.personalAppsState() === "paused";
+    const resumeMac = this.macDesktop?.paused === true && this.access().tools.desktop === true;
+    if (resumeApps) {
+      this.write({ ...this.stored, personalApps: "on" });
+      this.appsInterrupted = false;
+    }
+    if (resumeMac) this.macDesktop?.resumeSession();
+    this.queueStatus();
+    this.personalControlChanged();
+    return { resumed: resumeApps || resumeMac };
   }
 
   /** The desktop app's iPhone setup asking to look at the iPhone again now (`phone.look`). */
@@ -3106,7 +3331,7 @@ export class RunnerDaemon implements RequestObserver {
   unpair(): { unpaired: true } {
     const s = this.stored;
     if (!s?.token) return { unpaired: true };
-    const { token, orgId: _orgId, orgName, name: _name, paused: _paused, access, ...rest } = s;
+    const { token, orgId: _orgId, orgName, name: _name, paused: _paused, personalApps: _apps, access, ...rest } = s;
     this.agents = [];
     try {
       writeAgents(this.opts.home, []);
