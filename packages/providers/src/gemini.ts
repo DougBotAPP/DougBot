@@ -73,6 +73,12 @@ interface Usage {
   total_tool_use_tokens?: number;
 }
 
+interface GeminiFailure {
+  code?: string;
+  message?: string;
+  details?: unknown[];
+}
+
 interface StreamEvent {
   event_type: string;
   index?: number;
@@ -80,8 +86,8 @@ interface StreamEvent {
   delta?: { type: string; text?: string; arguments?: string; signature?: string; content?: unknown };
   /** On `step.stop`: the running total since the interaction started. */
   usage?: Usage;
-  interaction?: { model?: string; status?: string; usage?: Usage; errors?: { code?: string; message?: string }[] };
-  error?: { code?: string; message?: string };
+  interaction?: { model?: string; status?: string; usage?: Usage; errors?: GeminiFailure[] };
+  error?: GeminiFailure;
 }
 
 /** A step as the stream builds it: the step (what is replayed), its text and its arguments so far. */
@@ -144,9 +150,10 @@ export function createGeminiProvider(
         } catch {
           throw new ProviderError("could not reach provider", true);
         }
+        const retryAfter = res.headers.get("retry-after");
         if (!res.ok || !res.body) {
           const { code, message, details } = failureOf(await res.json().catch(() => null));
-          throw errorOf(res.status, code, message, details, res.headers.get("retry-after"));
+          throw errorOf(res.status, code, message, details, retryAfter);
         }
         reading = true;
         for await (const data of sseData(res.body)) {
@@ -163,7 +170,7 @@ export function createGeminiProvider(
               const code = first?.code;
               if (status === "failed" || status === "cancelled") {
                 if (code && BLOCKED.has(code)) blocked = true;
-                else throw streamError(code ?? "api_error", first?.message);
+                else throw streamError(first, retryAfter);
               }
             }
           } else if (event.event_type === "step.start" && event.step && event.index !== undefined) {
@@ -197,8 +204,7 @@ export function createGeminiProvider(
           } else if (event.event_type === "step.stop" && event.usage) {
             usage = event.usage;
           } else if (event.event_type === "error") {
-            const code = event.error?.code ?? "api_error";
-            if (!BLOCKED.has(code)) throw streamError(code, event.error?.message);
+            if (!BLOCKED.has(event.error?.code ?? "")) throw streamError(event.error, retryAfter);
             blocked = true;
             break;
           }
@@ -373,7 +379,7 @@ function usageOf(u: Usage): ModelUsage {
  * What a failed call's body says. The streaming endpoint answers it as a list of one (`[{ error }]`, a refused key
  * included), with the HTTP status as `code`: only a word is an error code.
  */
-function failureOf(body: unknown): { code?: string; message?: string; details?: unknown[] } {
+function failureOf(body: unknown): GeminiFailure {
   const first = Array.isArray(body) ? body[0] : body;
   const error = (first as { error?: { code?: unknown; message?: unknown; details?: unknown } } | null | undefined)
     ?.error;
@@ -387,7 +393,7 @@ function failureOf(body: unknown): { code?: string; message?: string; details?: 
 // "limit: 20 requests per day on Free Tier", or a model the key's tier gives nothing of ("limit: 0 … on Free Tier").
 const PER_DAY = /\b(?:requests?|tokens?) per day\b|PerDay/i;
 const NONE_ON_TIER = /\blimit: 0\b[^)]{0,60}\bfree tier\b/i;
-const RETRY_IN = /\bretry in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)s)?/i;
+const RETRY_IN = /\bretry in (?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)(m?)s)?\b/gi;
 
 /**
  * A 429 that waiting a minute won't lift: this model's daily quota, or none on this key's tier. Read from Google's
@@ -401,14 +407,18 @@ function spentQuota(
   retryAfter: string | null = null,
   now = Date.now(),
 ): SpentQuota | null {
-  const detail = details as { violations?: { quotaId?: unknown }[]; retryDelay?: unknown }[];
+  const detail = details as { violations?: { quotaId?: unknown }[] }[];
   const limited = status === 429 || code === "too_many_requests" || code === "rate_limit_exceeded";
   const daily =
     code === "quota_exceeded" ||
     (limited &&
       (PER_DAY.test(message) ||
         NONE_ON_TIER.test(message) ||
-        detail.some((d) => d?.violations?.some((v) => PER_DAY.test(String(v.quotaId ?? ""))))));
+        detail.some(
+          (d) =>
+            Array.isArray(d?.violations) &&
+            d.violations.some((v) => typeof v?.quotaId === "string" && PER_DAY.test(v.quotaId)),
+        )));
   if (!daily) return null;
   // Nothing on this tier: a "retry in" it may carry brings none either.
   if (NONE_ON_TIER.test(message)) return { none: true };
@@ -423,19 +433,28 @@ export function geminiRetryAt(
   retryAfter: string | null = null,
   now = Date.now(),
 ) {
-  const said = RETRY_IN.exec(message);
-  const inWords = said ? Number(said[1] ?? 0) * 3600 + Number(said[2] ?? 0) * 60 + Number(said[3] ?? 0) : 0;
-  let seconds = Number.isFinite(inWords) ? inWords : 0;
+  // An out-of-range hint must not hide a usable one from another source.
+  let latest = now;
+  const after = (seconds: number) => {
+    const at = now + Math.ceil(seconds) * 1000;
+    if (at > latest && at <= 8.64e15) latest = at;
+  };
+  for (const [, hours, minutes, amount, milli] of message.matchAll(RETRY_IN)) {
+    const seconds = Number(amount ?? 0) / (milli ? 1000 : 1);
+    after(Number(hours ?? 0) * 3600 + Number(minutes ?? 0) * 60 + seconds);
+  }
   for (const detail of details) {
     const delay = (detail as { retryDelay?: unknown } | null)?.retryDelay;
-    if (typeof delay === "string" && /^\d+(?:\.\d+)?s$/.test(delay))
-      seconds = Math.max(seconds, Number.parseFloat(delay));
+    if (typeof delay === "string" && /^\d+(?:\.\d+)?s$/.test(delay)) after(Number.parseFloat(delay));
   }
   const header = retryAfter?.trim() ?? "";
-  if (/^\d+$/.test(header)) seconds = Math.max(seconds, Number(header));
-  const until = header.endsWith("GMT") ? Date.parse(header) : 0;
-  const retryAt = Math.max(now + Math.ceil(seconds) * 1000, until || 0);
-  return retryAt > now && retryAt <= 8.64e15 ? retryAt : undefined;
+  if (/^\d+$/.test(header)) after(Number(header));
+  // Date.parse alone accepts even a bare year such as "2030 GMT".
+  if (/\d{2}:\d{2}:\d{2} GMT$/.test(header)) {
+    const until = Date.parse(header);
+    if (until > latest) latest = until;
+  }
+  return latest > now ? latest : undefined;
 }
 
 /** Retryable: it passes by itself, at `quota.retryAt`; the engine answers with another model meanwhile. */
@@ -450,8 +469,9 @@ function quotaError(quota: SpentQuota, message?: string): ProviderError {
 const unread = (message: string) => new ProviderError(message, true);
 
 /** A failure told inside a reply under way (an error event, a failed interaction): Google's own server's breaks it off. */
-function streamError(code: string, message?: string): ProviderError {
-  const error = errorOf(undefined, code, message);
+function streamError(failure: GeminiFailure | undefined, retryAfter: string | null): ProviderError {
+  const { code = "api_error", message, details } = failureOf({ error: failure });
+  const error = errorOf(undefined, code, message, details, retryAfter);
   return RETRYABLE.has(code) && !SAMPLED.has(code) ? droppedReply(error.message) : error;
 }
 
