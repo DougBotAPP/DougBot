@@ -1066,7 +1066,7 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
       if (req.action === "ensure" && ctx.paused?.()) {
         throw new RunnerError("paused", PAUSED);
       }
-      return missionWorktree(ctx.workspaceReal, req);
+      return missionWorktree(ctx.workspaceReal, req, ctx.grants);
     case "mission.git":
       // The runner's own git again: reading, and what a person does from the DEV area, so no "commands" switch.
       if (!req.agent) throw new RunnerError("bad_request", "A mission's folder belongs to an agent");
@@ -1074,6 +1074,7 @@ async function routeRequest(ctx: HandlerContext, req: MachineRequest, scope: Req
         {
           folder: ctx.workspaceReal,
           agentId: req.agent.id,
+          ...(ctx.grants ? { grants: ctx.grants } : {}),
           ...(ctx.gitDir ? { gitDir: ctx.gitDir } : {}),
           ...(ctx.server ? { server: ctx.server } : {}),
         },

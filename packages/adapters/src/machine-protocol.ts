@@ -7,7 +7,7 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 88;
+export const MACHINE_PROTOCOL_VERSION = 89;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** Protocol 76 (ADR doug-0100): native macOS automation ops (`mac.*`) and macOS ScreenSurface desktop use. */
 export const MAC_AUTOMATION_PROTOCOL = 76;
@@ -2544,7 +2544,8 @@ export const GIT_SYNC_LIMITS = {
 
 /**
  * `mission.worktree` (protocol 14, ADR 0044). Paths are relative to the
- * agent's folder.
+ * agent's folder; from `LOCAL_PROJECT_PROTOCOL` on `repo` may be absolute, a
+ * project in a folder of the computer allowed for the agent.
  *
  * `ensure`: makes sure `path` is a worktree of the repository at `repo` on
  * `branch`. When the folder is missing and the branch exists, it is added
@@ -2600,6 +2601,14 @@ export interface MissionWorktreeEnsured {
  */
 export const MISSION_GIT_PROTOCOL = 88;
 
+/**
+ * From this protocol on (docs/adr/doug-0218-local-folder-and-cli.md): a mission works on a project in a folder of the
+ * computer allowed for its agent. `mission.worktree`'s `repo` may be that folder's absolute path, `mission.git` lists
+ * the projects there (`projects`), says where the person's own checkout is (`project` on `changes`) and brings the
+ * mission's branch into it (`land`).
+ */
+export const LOCAL_PROJECT_PROTOCOL = 89;
+
 /** Largest pieces of a `mission.git` answer or request. */
 export const MISSION_GIT_LIMITS = {
   files: 300,
@@ -2611,6 +2620,7 @@ export const MISSION_GIT_LIMITS = {
   /** A value changed on a line (`edit`). */
   value: 200,
   discard: 300,
+  projects: 200,
 } as const;
 
 /**
@@ -2619,8 +2629,15 @@ export const MISSION_GIT_LIMITS = {
  * value on one line, only while the line still holds it (`from` at `column`); `discard` takes files back to the last
  * commit; `commit` takes every change but the files `ensure` copied; `push` sends the mission's branch through our
  * proxy, never forced; `pull` fast-forwards it to what GitHub has.
+ *
+ * `LOCAL_PROJECT_PROTOCOL`: `projects` lists the git projects in the folders allowed for the agent, or with `at` the
+ * one that folder is in, with how many changes it holds that no commit has. `land` merges the mission's branch into
+ * the branch checked out in `project` (that folder's absolute path), as the person would there: nothing of theirs is
+ * overwritten, a conflict leaves the folder as it was.
  */
 export type MissionGitRequest =
+  | { action: "projects"; at?: string }
+  | { action: "land"; path: string; project: string; branch: string }
   | ({ action: "changes"; path: string } & MissionGitBase)
   | ({ action: "diff"; path: string; file?: string } & MissionGitBase)
   | { action: "edit"; path: string; file: string; line: number; column: number; from: string; to: string }
@@ -2635,6 +2652,43 @@ export type MissionGitRequest =
 export interface MissionGitBase {
   base?: string;
   baseBranch?: string;
+  /** `LOCAL_PROJECT_PROTOCOL`: the person's folder the mission started from, for `MissionGitChanges.project`. */
+  project?: string;
+}
+
+/** `LOCAL_PROJECT_PROTOCOL`: one git project in a folder allowed for the agent. */
+export interface LocalProject {
+  /** Absolute path on the computer. */
+  path: string;
+  name: string;
+  /** The branch checked out there ("" when none is). */
+  branch: string;
+  /** Its GitHub repository (`owner/name`); null when `origin` is none. */
+  repo: string | null;
+  /** Only with `at`: files with changes no commit has, which a mission's copy starts without. */
+  loose?: number;
+}
+
+/** `LOCAL_PROJECT_PROTOCOL`: how bringing the mission's branch into the person's folder ended. */
+export type LandState =
+  | "landed"
+  /** Its commits are in that branch already. */
+  | "already"
+  /** The branch and the folder changed the same lines: the folder is as it was. */
+  | "conflict"
+  /** The folder has changes no commit has, in files the merge would write over. */
+  | "local_changes"
+  /** The person is in the middle of a merge, a rebase or the like there. */
+  | "in_progress"
+  /** No branch is checked out there. */
+  | "no_branch";
+
+export interface MissionLand {
+  state: LandState;
+  /** The branch checked out in the person's folder. */
+  branch: string;
+  /** Files in the way (`conflict`, `local_changes`). */
+  files: string[];
 }
 
 /** Where `push` and `pull` go: our proxy for the workspace's GitHub connection, and this agent's credential there. */
@@ -2674,6 +2728,8 @@ export interface MissionGitChanges {
   more: boolean;
   /** Since `base`, newest first. */
   commits: MissionGitCommit[];
+  /** The person's own folder, asked for with `project`: its branch now, and whether that has all of these commits. */
+  project?: { branch: string; landed: boolean };
 }
 
 export interface MissionGitDiff {
@@ -4180,7 +4236,7 @@ export interface MachineReplies {
   "git.sync": { repos: GitSyncRepo[] };
   /** `remove` answers `{ removed }` (`false`: the folder was already gone). */
   "mission.worktree": Partial<MissionWorktreeEnsured> & { removed?: boolean };
-  "mission.git": { changes?: MissionGitChanges; diff?: MissionGitDiff };
+  "mission.git": { changes?: MissionGitChanges; diff?: MissionGitDiff; projects?: LocalProject[]; land?: MissionLand };
   "access.request": { requestId: string; status: "pending" | "granted" };
   "access.reduce": { access: RunnerAccess };
   "access.allow": { access: RunnerAccess };
@@ -4775,6 +4831,54 @@ export function parseMissionGitChanges(data: unknown): MissionGitChanges | null 
           ]
         : [],
     ),
+    ...(isObject(c.project) && isString(c.project.branch)
+      ? { project: { branch: c.project.branch.slice(0, 200), landed: c.project.landed === true } }
+      : {}),
+  };
+}
+
+/** `mission.git` `projects`' answer, checked. */
+export function parseLocalProjects(data: unknown): LocalProject[] {
+  const list = isObject(data) && Array.isArray(data.projects) ? data.projects : [];
+  return list.slice(0, MISSION_GIT_LIMITS.projects).flatMap((p): LocalProject[] => {
+    if (!isObject(p) || !isString(p.path) || !p.path || p.path.length > 1024) return [];
+    const loose = p.loose;
+    return [
+      {
+        path: p.path,
+        name: (isString(p.name) && p.name ? p.name : p.path).slice(0, 200),
+        branch: isString(p.branch) ? p.branch.slice(0, 200) : "",
+        repo: isGitRepoName(p.repo) ? p.repo : null,
+        ...(typeof loose === "number" && Number.isInteger(loose) && loose >= 0 ? { loose } : {}),
+      },
+    ];
+  });
+}
+
+const LAND_STATES: readonly LandState[] = [
+  "landed",
+  "already",
+  "conflict",
+  "local_changes",
+  "in_progress",
+  "no_branch",
+];
+
+/** `mission.git` `land`'s answer, checked; null when it isn't one. */
+export function parseMissionLand(data: unknown): MissionLand | null {
+  const land = isObject(data) ? data.land : undefined;
+  if (!isObject(land)) return null;
+  const state = LAND_STATES.find((s) => s === land.state);
+  if (!state) return null;
+  return {
+    state,
+    branch: isString(land.branch) ? land.branch.slice(0, 200) : "",
+    files: Array.isArray(land.files)
+      ? land.files
+          .filter(isString)
+          .slice(0, 50)
+          .map((f) => f.slice(0, 1000))
+      : [],
   };
 }
 

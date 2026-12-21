@@ -19,7 +19,7 @@ import type {
 } from "@dougbot/adapters/machine-protocol";
 import { RunnerError } from "./errors";
 import { CONFIG_LIST_ARGS, HARDENED_GIT_ARGS, unsafeConfigMessage, unsafeRepoConfig } from "./git-guard";
-import { isInside, normalizeRequestPath, resolveInWorkspace } from "./paths";
+import { isInside, normalizeRequestPath, resolveForAgent, resolveInWorkspace } from "./paths";
 import { spawn, spawnSync } from "./spawn";
 
 /**
@@ -187,13 +187,14 @@ async function checkBranch(cwd: string, branch: unknown): Promise<string> {
 }
 
 /**
- * The repository at `repo` (relative to the agent's folder): its top level,
- * which must be inside the agent's folder (a folder that only sits inside a
- * bigger repository, such as a workspace kept in git, is not one).
+ * The repository at `repo`: its top level, which must be inside the agent's folder (a folder that only sits inside a
+ * bigger repository, such as a workspace kept in git, is not one), or, written in full, inside a folder the
+ * computer's owner allowed for the agent (`grants`; docs/adr/doug-0218-local-folder-and-cli.md), its git dir with it.
  */
-async function repoRoot(folder: string, repo: unknown): Promise<string> {
-  const resolved = await resolveInWorkspace(folder, typeof repo === "string" ? repo : "");
+export async function repoRoot(folder: string, repo: unknown, grants?: string[]): Promise<string> {
+  const resolved = await resolveForAgent(folder, grants, typeof repo === "string" ? repo : "");
   if (!resolved.exists) throw new RunnerError("not_found", `The folder ${String(repo)} doesn't exist`);
+  const within = resolved.root ?? folder;
   const top = await safeGit(resolved.abs, ["rev-parse", "--show-toplevel"]);
   if (top.code === null && /not installed/.test(top.stderr)) {
     throw new RunnerError("bad_request", "git is not installed on this computer");
@@ -208,11 +209,12 @@ async function repoRoot(folder: string, repo: unknown): Promise<string> {
   try {
     real = realpathSync.native(root);
   } catch {}
-  if (!real || !isInside(folder, real)) {
+  const local = within !== folder;
+  if (!real || !isInside(within, real) || (local && !isInside(within, await commonDir(real)))) {
     // Inside a bigger repository (a workspace kept in git): never "no git", the person's checkout is not ours.
     throw new RunnerError(
       "outside_workspace",
-      `${String(repo) || "The folder"} is inside a git repository that starts outside the agent's folder`,
+      `${String(repo) || "The folder"} is inside a git repository that starts outside ${local ? "the folders allowed for the agent" : "the agent's folder"}`,
     );
   }
   await refuseUnsafeConfig(real);
@@ -234,7 +236,7 @@ const branchExists = async (root: string, branch: string) =>
 /** The branch checked out in `dir` ("" when detached). */
 const currentBranch = async (dir: string) => out(await safeGit(dir, ["symbolic-ref", "--short", "-q", "HEAD"]));
 
-const commonDir = async (dir: string) => {
+export const commonDir = async (dir: string) => {
   const r = out(await safeGit(dir, ["rev-parse", "--git-common-dir"]));
   try {
     return r ? realpathSync.native(path.resolve(dir, r)) : "";
@@ -383,15 +385,16 @@ export function excludeLocally(cwd: string, pattern: string) {
 export async function ensureMissionWorktree(
   folder: string,
   req: Extract<MissionWorktreeRequest, { action: "ensure" }>,
+  grants?: string[],
 ): Promise<MissionWorktreeEnsured> {
-  const root = await repoRoot(folder, req.repo);
+  const root = await repoRoot(folder, req.repo, grants);
   const branch = await checkBranch(root, req.branch);
   const target = await worktreeTarget(folder, root, req.path);
   const baseSha = typeof req.baseSha === "string" && SHA.test(req.baseSha.trim()) ? req.baseSha.trim() : undefined;
   if (req.baseSha !== undefined && !baseSha) throw new RunnerError("bad_request", "baseSha is not a commit id");
   const relPath = path.relative(folder, target).split(path.sep).join("/");
   const repoBranch = await currentBranch(root);
-  excludeLocally(root, ".worktrees/");
+  if (isInside(folder, root)) excludeLocally(root, ".worktrees/");
   excludeLocally(root, `${AGENT_STATE_DIR}/`);
 
   let created = false;
@@ -461,8 +464,9 @@ export async function ensureMissionWorktree(
 export async function removeMissionWorktree(
   folder: string,
   req: Extract<MissionWorktreeRequest, { action: "remove" }>,
+  grants?: string[],
 ): Promise<MachineReplies["mission.worktree"]> {
-  const root = await repoRoot(folder, req.repo);
+  const root = await repoRoot(folder, req.repo, grants);
   const branch = await checkBranch(root, req.branch);
   const target = await worktreeTarget(folder, root, req.path);
   let removed = false;
@@ -479,13 +483,14 @@ export async function removeMissionWorktree(
   return { removed };
 }
 
-/** `op: "mission.worktree"` for the agent's folder (a real path). */
+/** `op: "mission.worktree"` for the agent's folder (a real path); `grants`: the folders allowed for it (real paths). */
 export function missionWorktree(
   folder: string,
   req: MissionWorktreeRequest,
+  grants?: string[],
 ): Promise<MachineReplies["mission.worktree"]> {
-  if (req.action === "ensure") return ensureMissionWorktree(folder, req);
-  if (req.action === "remove") return removeMissionWorktree(folder, req);
+  if (req.action === "ensure") return ensureMissionWorktree(folder, req, grants);
+  if (req.action === "remove") return removeMissionWorktree(folder, req, grants);
   throw new RunnerError(
     "bad_request",
     `Unknown mission.worktree action ${String((req as { action?: unknown }).action)}`,

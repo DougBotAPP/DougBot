@@ -795,3 +795,12 @@ export async function gitSync(ctx: GitContext, req: GitSyncRequest): Promise<Mac
   }
   return { repos: out };
 }
+
+/** `owner/name` of a GitHub address in any of its forms, ours through the proxy included. Never the credentials. */
+export function githubRepoOf(url: string): string | null {
+  const m =
+    /^(?:https?:\/\/(?:[^@/]+@)?github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])([^/]+\/[^/]+?)(?:\.git)?\/?$/i.exec(
+      url,
+    ) ?? /^https?:\/\/[^/]+\/(?:.*\/)?api\/git\/[^/]+\/[^/]+\/([^/]+\/[^/]+?)(?:\.git)?\/?$/i.exec(url);
+  return m?.[1] && isGitRepoName(m[1]) ? m[1] : null;
+}
