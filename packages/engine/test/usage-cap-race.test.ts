@@ -78,7 +78,9 @@ test("calls that start together: one reaches the provider, the others are refuse
       return outcome;
     }),
   );
-  while (refused.length < 4) await Bun.sleep(10);
+  // 5a4916ca40: the four refusals can finish while the holder is still on its way to the provider.
+  while (refused.length + asked.length < calls.length) await Bun.sleep(10);
+  expect(refused).toHaveLength(calls.length - 1);
   expect(asked).toHaveLength(1);
   for (const error of refused) {
     expect(error).toBeInstanceOf(UsageCapExceededError);

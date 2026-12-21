@@ -354,6 +354,7 @@ jobs:
       PATHS: >-
         packages/db packages/adapters/test/pubsub-postgres.test.ts packages/engine/test/postgres-concurrency.test.ts
         packages/engine/test/audit-chain.test.ts packages/engine/test/outbox.test.ts
+        packages/engine/test/live-voice-stage.test.ts packages/engine/test/usage-cap-race.test.ts
         packages/engine/test/gateway.test.ts packages/engine/test/limits.test.ts packages/engine/test/runs.test.ts
         packages/engine/test/dispatch.test.ts packages/engine/test/routine-firing.test.ts
         packages/engine/test/routine-events.test.ts packages/engine/test/approve-always.test.ts
