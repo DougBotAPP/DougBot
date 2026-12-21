@@ -176,6 +176,38 @@ const post = (fx: Fixture, body: string, threadId?: string) =>
   postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, fx.general.id, { body, threadId });
 
 describe("Jev's questions", () => {
+  test("every choice keeps @none separate from no agent, even with missing probabilities for constructor", async () => {
+    const candidates = [cand("constructor"), cand("none")];
+    for (const choice of ["none", "@none", "constructor"]) {
+      const jev = fakeJev(() => ({
+        nouls: { "@constructor": 0.9 },
+        needs: 1,
+        best: choice,
+        to: { [choice]: 1 },
+      }));
+      const result = await createJevRouterStrategy({
+        key: "k",
+        recordUsage: async () => {},
+        fetch: jev.fetcher,
+      }).decide({
+        orgId: "o",
+        channel: { id: "c", name: "geral", topic: "" },
+        message: { id: "m", author: "ana", body: "" },
+        thread: [],
+        candidates,
+        authorUserId: "u",
+      });
+      const questions = jev.requests[0]?.body.questions as Record<string, { criteria: Record<string, string> }>;
+      for (const name of ["best_agent", "addressee"])
+        expect(Object.keys(questions[name]?.criteria ?? {}).sort()).toEqual(["@none", "constructor", "none"]);
+      const target = choice === "none" ? undefined : choice.replace(/^@/, "");
+      expect(result.best?.agentId).toBe(target);
+      expect(result.addressee).toBe(target);
+      expect(result.reason).not.toContain("@@");
+      expect(selectAgents(candidates, result, policy)).toEqual([target ?? "constructor"]);
+    }
+  });
+
   const socialOf = async (social: { choice: string; confidence: number } | undefined, needs = 0.05) => {
     const jev = fakeJev(() => ({ nouls: {}, needs, ...(social ? { social } : {}) }));
     const decided = await createJevRouterStrategy({ key: "k", recordUsage: async () => {}, fetch: jev.fetcher }).decide(

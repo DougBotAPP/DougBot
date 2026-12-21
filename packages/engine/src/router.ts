@@ -233,13 +233,20 @@ export function withAddressee<T extends Pick<RoutingResult, "agents" | "needsAge
   result: T,
   spokenTo: ReadonlyMap<string, number>,
 ): T & Pick<RoutingResult, "addressee"> {
-  const [top] = [...spokenTo].sort((a, b) => b[1] - a[1]);
-  if (!top || top[1] < SPOKEN_TO_THRESHOLD || (result.forEveryone ?? 0) >= FOR_EVERYONE_THRESHOLD) return result;
-  const toAny = [...spokenTo.values()].reduce((sum, p) => sum + p, 0);
-  const scoreOf = (id: string) => Math.max(0, ...result.agents.filter((a) => a.agentId === id).map((a) => a.score));
-  const agents = [...new Set([...result.agents.map((a) => a.agentId), ...spokenTo.keys()])].map((agentId) => {
+  if ((result.forEveryone ?? 0) >= FOR_EVERYONE_THRESHOLD) return result;
+  let top: [string, number] | undefined;
+  let toAny = 0;
+  for (const entry of spokenTo) {
+    if (!top || entry[1] > top[1]) top = entry;
+    toAny += entry[1];
+  }
+  if (!top || top[1] < SPOKEN_TO_THRESHOLD) return result;
+  const scores = new Map<string, number>();
+  for (const { agentId, score } of result.agents) scores.set(agentId, Math.max(scores.get(agentId) ?? 0, score));
+  for (const id of spokenTo.keys()) if (!scores.has(id)) scores.set(id, 0);
+  const agents = Array.from(scores, ([agentId, score]) => {
     const p = spokenTo.get(agentId) ?? 0;
-    return { agentId, score: Math.max(Math.min(scoreOf(agentId), 1 - toAny + p), (result.needsAgent ?? 0) * p) };
+    return { agentId, score: Math.max(Math.min(score, 1 - toAny + p), (result.needsAgent ?? 0) * p) };
   });
   return { ...result, agents, addressee: top[0] };
 }
@@ -304,6 +311,7 @@ export function selectAgents(
   policy: RouterPolicy,
   context: { continuityAgentId?: string | null } = {},
 ): string[] {
+  if (policy.maxAgents < 1) return [];
   const allowed = new Set(candidates.map((c) => c.agentId));
   const single = candidates.length === 1;
   const thresholdOf = (agentId: string) => {
@@ -383,12 +391,15 @@ export const ROUTER_SYSTEM = routerSystem(false);
 /** `ROUTER_SYSTEM` in a personal workspace (ADR 0159). */
 export const ROUTER_SYSTEM_PERSONAL = routerSystem(true);
 
+/** "none" is a valid handle and also means nobody in a choice. Only the handle can take an @. */
+export const routingChoice = ({ handle }: RoutingCandidate) => (handle === "none" ? "@none" : handle);
+
 /** The router's question, the same for a small model and a plan: system prompt, prompt and answer schema. */
 export function routerPrompt(input: RoutingInput) {
   const schema = {
     type: "object",
     properties: {
-      addressee: { type: "string", enum: [...input.candidates.map((c) => c.handle), "none"] },
+      addressee: { type: "string", enum: [...input.candidates.map(routingChoice), "none"] },
       needs_agent: { type: "number" },
       for_everyone: { type: "number" },
       already_answered: { type: "number" },
@@ -462,7 +473,10 @@ export function scoresOf(
 > {
   const byHandle = new Map(input.candidates.map((c) => [c.handle, c.agentId]));
   const idOf = (handle: string) => byHandle.get(handle.replace(/^@/, "").toLowerCase());
-  const to = parsed.addressee && asksAddressee(input) ? idOf(parsed.addressee) : undefined;
+  const to =
+    parsed.addressee && parsed.addressee.toLowerCase() !== "none" && asksAddressee(input)
+      ? idOf(parsed.addressee)
+      : undefined;
   const scored = withAddressee(
     {
       agents: parsed.scores.flatMap((s) => {
