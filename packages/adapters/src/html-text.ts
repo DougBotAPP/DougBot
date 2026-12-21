@@ -87,9 +87,8 @@ const foldedChar = (ch: string) => (SKIPPED_IN_MARKERS.test(ch) ? "" : (CONFUSAB
 
 /** `text` as a marker finder reads it: invisible characters skipped, NFKC and look-alike letters folded. */
 export function foldDisguised(text: string): string {
-  let out = "";
-  for (const ch of text) out += foldedChar(ch);
-  return out;
+  // Every ASCII code point survives foldedChar unchanged. Fold other characters individually as before.
+  return text.replace(/\P{ASCII}/gu, foldedChar);
 }
 
 /**
@@ -97,25 +96,29 @@ export function foldDisguised(text: string): string {
  * disguise included. In order, none overlapping.
  */
 export function disguisedSpans(text: string, pattern: RegExp): { start: number; end: number }[] {
-  let folded = "";
-  const from: number[] = [];
-  const to: number[] = [];
-  let i = 0;
-  for (const ch of text) {
-    const end = i + ch.length;
-    const f = foldedChar(ch);
-    folded += f;
-    for (let k = 0; k < f.length; k++) {
-      from.push(i);
-      to.push(end);
+  // Matches move forward. Keep only the original character covering the requested folded UTF-16
+  // offset. A page with no markers needs no offset mapping at all.
+  let from = 0;
+  let to = 0;
+  let mapped = 0;
+  function seek(index: number) {
+    while (mapped <= index && to < text.length) {
+      from = to;
+      const ch = String.fromCodePoint(text.codePointAt(from) as number);
+      to += ch.length;
+      mapped += foldedChar(ch).length;
     }
-    i = end;
   }
   const out: { start: number; end: number }[] = [];
   let last = 0;
-  for (const m of folded.matchAll(pattern)) {
-    const start = from[m.index] ?? text.length;
-    const end = to[m.index + m[0].length - 1] ?? text.length;
+  for (const m of foldDisguised(text).matchAll(pattern)) {
+    // A zero-width match ends at the preceding folded unit, before any skipped characters.
+    if (!m[0]) seek(m.index - 1);
+    const previous = m.index ? to : text.length;
+    seek(m.index);
+    const start = mapped > m.index ? from : text.length;
+    seek(m.index + m[0].length - 1);
+    const end = m[0] ? to : previous;
     if (start < last) continue;
     out.push({ start, end });
     last = end;
