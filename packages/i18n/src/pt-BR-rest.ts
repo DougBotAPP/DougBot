@@ -15236,6 +15236,11 @@ export const ptBRRest = {
         "2": "Gerar imagens, vídeos, vozes e peças de marketing",
         ask: "Tudo o que gasta crédito pede a sua autorização antes",
       },
+      elevenlabs: {
+        "1": "Ver vozes, agentes e as conversas deles",
+        "2": "Gerar fala e configurar agentes de voz",
+        ask: "Apagar um agente sempre pede a sua autorização",
+      },
       semrush: { "1": "Pesquisar palavras-chave, domínios e backlinks" },
       ahrefs: { "1": "Pesquisar palavras-chave, backlinks e sites" },
       wix: { "1": "Ver sites, produtos e agendamentos", "2": "Editar o CMS e a loja" },
@@ -15474,6 +15479,7 @@ export const ptBRRest = {
       millionsend: "Campanhas de email, listas e contatos.",
       frameio: "Arquivos, versões, comentários e links de revisão.",
       zimstudio: "Imagens, vídeos, vozes e peças de marketing, pagos em créditos do Zim Studio.",
+      elevenlabs: "Vozes, fala e agentes de voz, pagos em créditos da ElevenLabs.",
       semrush: "Dados de palavras-chave, domínios e backlinks.",
       ahrefs: "Dados de palavras-chave, backlinks e sites.",
       wix: "Sites, CMS, lojas e agendamentos.",
@@ -27248,6 +27254,11 @@ export const ptBRRest = {
     moveUp: "Mover para cima",
     moveDown: "Mover para baixo",
     restoreOrder: "Restaurar ordem padrão",
+  },
+  desktopDm: {
+    label: "Conversas com agentes",
+    separate: "Própria do app",
+    shared: "Mesma do web e celular",
   },
   widgets: {
     tab: "Widgets",

@@ -1180,6 +1180,32 @@ describe("custom MCP servers", () => {
     }
   });
 
+  test("a server whose only way in is a metadata document (ElevenLabs) gets ours as client_id, unlisted", async () => {
+    const before = process.env.MCP_CIMD_ISSUERS;
+    try {
+      delete process.env.MCP_CIMD_ISSUERS;
+      f = await setup();
+      // No registration endpoint and no metadata document either: still not one we can connect.
+      const closed = oauthServer({ registration: false });
+      const refused = depsOf(f, { connect: ticketsMcp().connect, http: closed.http });
+      expect(await connectCustomServer(refused, f.owner.id, f.org.id, { serverUrl: SERVER })).toEqual({
+        status: "needs_key",
+        reason: "not_approved",
+      });
+      // No registration endpoint, but it takes a document: ours, with nothing registered.
+      const auth = oauthServer({ registration: false, cimd: true });
+      const deps = depsOf(f, { connect: ticketsMcp().connect, http: auth.http });
+      const { url, connection } = await signIn(deps, auth);
+      expect(url.searchParams.get("client_id")).toBe("https://chat.example.com/oauth/client-metadata.json");
+      expect(auth.seen.registrations).toBe(0);
+      expect(auth.seen.tokenForms.at(-1)?.get("client_id")).toBe("https://chat.example.com/oauth/client-metadata.json");
+      expect(connection.authType).toBe("oauth");
+    } finally {
+      if (before === undefined) delete process.env.MCP_CIMD_ISSUERS;
+      else process.env.MCP_CIMD_ISSUERS = before;
+    }
+  });
+
   test("MCP_PRIVATE_SERVERS: its exact internal origin connects over http; any other internal address is still refused", async () => {
     const before = process.env.MCP_PRIVATE_SERVERS;
     process.env.MCP_PRIVATE_SERVERS = "http://host.docker.internal:8977";

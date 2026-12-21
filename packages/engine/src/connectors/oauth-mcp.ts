@@ -188,7 +188,11 @@ export async function authServerMetadata(deps: McpOAuthDeps, issuer: string): Pr
 
 export const clientAad = (orgId: string, id: string) => `oauth-client|${orgId}|${id}`;
 
-/** Our metadata document's address (the client_id) when `issuer` takes one and is in `MCP_CIMD_ISSUERS`; else null. */
+/**
+ * Our metadata document's address (the client_id) when `issuer` takes one and either is in `MCP_CIMD_ISSUERS` or has
+ * no registration endpoint at all (ElevenLabs: a metadata document is its only way in, so there is nothing to prefer
+ * it over); else null. A listed issuer takes the document even when it also registers (HeyGen).
+ */
 export function cimdClientId(issuer: string, meta: AuthServerMetadata, redirectUri: string): string | null {
   if ((meta as { client_id_metadata_document_supported?: unknown }).client_id_metadata_document_supported !== true) {
     return null;
@@ -197,7 +201,7 @@ export function cimdClientId(issuer: string, meta: AuthServerMetadata, redirectU
     .split(",")
     .map((s) => s.trim().replace(/\/$/, ""))
     .filter(Boolean);
-  if (!listed.includes(issuer.replace(/\/$/, ""))) return null;
+  if (meta.registration_endpoint && !listed.includes(issuer.replace(/\/$/, ""))) return null;
   const origin = new URL(redirectUri).origin;
   return origin.startsWith("https://") ? `${origin}/oauth/client-metadata.json` : null;
 }

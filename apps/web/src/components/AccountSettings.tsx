@@ -60,7 +60,13 @@ import { useSignInAgain } from "@/hooks/useSignInAgain";
 import { localePatch, rememberLocale } from "@/i18n";
 import { picksAppIcon } from "@/lib/app-icon";
 import { type MenuLook, menuLook, onMenuLookChange, setMenuLook } from "@/lib/context-menu";
-import { inDesktopApp } from "@/lib/desktop";
+import {
+  type DesktopDmMode,
+  desktopDmMode,
+  inDesktopApp,
+  onDesktopDmModeChange,
+  setDesktopDmMode,
+} from "@/lib/desktop";
 import { useOpenParam } from "@/lib/open-param";
 import { ownPlanLines, planMeterText } from "@/lib/plan-usage";
 import { onSoundChoiceChange, type SoundChoice, setSoundChoice, soundChoice } from "@/lib/sounds";
@@ -110,6 +116,7 @@ export function AccountSection() {
   }, [api, org.id]);
   const theme = useTheme();
   const look = useSyncExternalStore(onMenuLookChange, menuLook, () => "ours" as const);
+  const dmMode = useSyncExternalStore(onDesktopDmModeChange, desktopDmMode, () => "separate" as const);
   const sounds = useSyncExternalStore(onSoundChoiceChange, soundChoice, soundChoice);
   const [profile, setProfile] = useState<"name" | "timezone" | null>(null);
   const [phone, setPhone] = useState(false);
@@ -306,6 +313,30 @@ export function AccountSection() {
                   options={[
                     { value: "ours", label: t("contextMenu.lookOurs") },
                     { value: "system", label: t("contextMenu.lookSystem") },
+                  ]}
+                />
+              }
+            />
+          )}
+          {inDesktopApp() && (
+            <PrefRow
+              id="account-desktop-dm"
+              icon="message"
+              label={t("desktopDm.label")}
+              control={
+                <Segmented
+                  size="sm"
+                  label={t("desktopDm.label")}
+                  value={dmMode}
+                  onValueChange={(v) => {
+                    const next = v as DesktopDmMode;
+                    if (next === dmMode) return;
+                    setDesktopDmMode(next);
+                    window.location.reload();
+                  }}
+                  options={[
+                    { value: "separate", label: t("desktopDm.separate") },
+                    { value: "shared", label: t("desktopDm.shared") },
                   ]}
                 />
               }

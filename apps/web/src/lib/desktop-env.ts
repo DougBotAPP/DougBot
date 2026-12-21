@@ -15,6 +15,34 @@ export const inDesktopApp = () =>
   typeof window !== "undefined" && Boolean((window as { __agentesDesktop?: unknown }).__agentesDesktop);
 
 /**
+ * Whether agent DMs in the desktop app stay separate (`|x:desktop`, default) or open the same conversation as web and
+ * mobile (docs/adr/doug-0056-conversation-sessions.md). Kept in localStorage so `index.html`, the snapshot store and
+ * `main.tsx` all read the same surface synchronously at boot.
+ */
+export type DesktopDmMode = "separate" | "shared";
+const DM_MODE_EVENT = "dougbot:desktop-dm-mode";
+
+export function desktopDmMode(): DesktopDmMode {
+  return storage.get(STORAGE_KEYS.desktopDmMode) === "shared" ? "shared" : "separate";
+}
+
+export function setDesktopDmMode(next: DesktopDmMode) {
+  storage.set(STORAGE_KEYS.desktopDmMode, next);
+  if (typeof window !== "undefined") window.dispatchEvent(new Event(DM_MODE_EVENT));
+}
+
+export function onDesktopDmModeChange(cb: () => void) {
+  if (typeof window === "undefined") return () => {};
+  window.addEventListener(DM_MODE_EVENT, cb);
+  return () => window.removeEventListener(DM_MODE_EVENT, cb);
+}
+
+/** The DM surface the desktop app uses (`"desktop"` when separate, `undefined` when shared with web & mobile). */
+export function desktopDmSurface(): "desktop" | undefined {
+  return inDesktopApp() && desktopDmMode() === "separate" ? "desktop" : undefined;
+}
+
+/**
  * An installed Tauri-era app on a Mac (docs/adr/doug-0104-desktop-electron.md, addendum 2026-12-03): the app says
  * `engine: "electron"` from the Electron build on, and never before. Its version, when it says one.
  */

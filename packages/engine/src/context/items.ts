@@ -498,6 +498,10 @@ export async function consolidateItem(
           input.kind === "rule" ? eq(contextItems.createdById, input.createdById ?? "") : undefined,
           // One person's preference never merges into another's: it would read in that person's runs.
           input.scopeType === "person" ? eq(contextItems.scopeId, input.scopeId ?? "") : undefined,
+          // One tab's compacted memory stays scoped to its own tab so sibling tabs never merge into each other.
+          input.scopeType === "channel" && input.scopeId?.includes(":tab:")
+            ? eq(contextItems.scopeId, input.scopeId)
+            : undefined,
           // A strategy is replaced only by another (`saveStrategy`).
           isNull(contextItems.strategy),
           or(eq(contextItems.subjectKey, subjectKey), sql`${contextItems.content} = ${input.content}`),

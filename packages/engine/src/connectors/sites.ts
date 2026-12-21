@@ -75,6 +75,7 @@ export const CONNECTOR_SITES: Record<string, readonly string[]> = {
   mixpanel: ["mixpanel.com"],
   amplitude: ["app.amplitude.com"],
   klaviyo: ["klaviyo.com"],
+  elevenlabs: ["elevenlabs.io/app"],
   semrush: ["semrush.com"],
   ahrefs: ["app.ahrefs.com"],
   wix: ["manage.wix.com"],

@@ -100,6 +100,8 @@ export const STORAGE_KEYS = {
   rightHandSeen: "agentes.rightHand.seen",
   /** The desktop app's right click: "ours" (default) or "system" (lib/context-menu.ts). */
   menuLook: "agentes.desktop.menu",
+  /** The desktop app's agent DMs: "separate" (default, `x:desktop`) or "shared" (same as web & mobile). */
+  desktopDmMode: "agentes.desktop.dmMode",
   /** Prefix (`.<message id>`, in `sessionStore`): the Connect dialog already opened by itself for that message. */
   noAiOpened: "agentes.noAi.opened",
   /** Prefix (`.<orgId>`, in `sessionStore`): this tab came back from paying and the hold hasn't lifted yet. */
