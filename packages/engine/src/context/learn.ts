@@ -6,7 +6,7 @@ import { steeredByOthers } from "../authority";
 import { isChannelIsolated } from "../channel-policies";
 import { callLine, type LearnSignal, type RunCall, runCalls } from "../continuation";
 import { UsageCapExceededError } from "../errors";
-import { cutText, cutTextEnd } from "../format";
+import { cutMarked, cutText } from "../format";
 import { agentBudgetState } from "../gateway";
 import { checkGuardrailPause } from "../guardrails";
 import { enqueueLearnedLine } from "../learned-words";
@@ -577,21 +577,41 @@ export async function learnRun(
 
   const lines = conversation.messages.map(
     (m, i) =>
-      `m${i + 1} ${isTrustedMessage(m) ? "" : "[untrusted] "}[${conversation.names.get(m.id) ?? "?"}]: ${cutText(m.body, 1500)}`,
+      `m${i + 1} ${isTrustedMessage(m) ? "" : "[untrusted] "}[${cutMarked(conversation.names.get(m.id) ?? "?", 200)}]: ${cutText(m.body, 1500)}`,
   );
   const steps = calls.map(
     (c, i) => `s${i + 1} ${readsOutside(c) ? "[outside] " : ""}${callLine(c.name, c.input, c.result)}`,
   );
-  const text = [
-    `Agent: @${agent.handle} (${agent.role})`,
+  const header = [
+    cutMarked(`Agent: @${agent.handle} (${agent.role})`, 1000),
     `App language of the person this turn was for: ${await lineLocale(db, run.orgId, null, run.id)}`,
     "Messages:",
-    ...lines,
-    "Tool calls:",
-    ...(steps.length ? steps : ["(none)"]),
-    `Skills loaded in this turn: ${loaded.join(", ") || "none"}. Skills it made: ${ownSkills.map((s) => s.slug).join(", ") || "none"}.`,
-    `Already in memory: ${known.map((k) => k.title || k.subject).join("; ") || "nothing"}.`,
   ].join("\n");
+  const tools = "Tool calls:";
+  const notes = cutMarked(
+    [
+      `Skills loaded in this turn: ${loaded.join(", ") || "none"}. Skills it made: ${ownSkills.map((s) => s.slug).join(", ") || "none"}.`,
+      `Already in memory: ${known.map((k) => k.title || k.subject).join("; ") || "nothing"}.`,
+    ].join("\n"),
+    LEARN_INPUT_CHARS / 4,
+  );
+  // Keep the speaker, the latest message and whole numbered sources. A cut must never
+  // strip a trust marker or let the model cite an earlier row that it was not shown.
+  let room = LEARN_INPUT_CHARS - header.length - tools.length - notes.length - 2;
+  const firstShown = (rows: string[], reserve = 0) => {
+    let start = rows.length;
+    while (start > 0) {
+      const cost = (rows[start - 1]?.length ?? 0) + 1;
+      if (cost + reserve > room) break;
+      room -= cost;
+      start--;
+    }
+    return start;
+  };
+  if (!steps.length) steps.push("(none)");
+  const firstCall = firstShown(steps, (lines.at(-1)?.length ?? 0) + 1);
+  const firstMessage = firstShown(lines);
+  const text = [header, ...lines.slice(firstMessage), tools, ...steps.slice(firstCall), notes].join("\n");
 
   let model: string;
   try {
@@ -609,7 +629,7 @@ export async function learnRun(
       personWaiting: false,
       model,
       system: (await isPersonalWorkspace(deps.db, run.orgId)) ? LEARN_SYSTEM_PERSONAL : LEARN_SYSTEM,
-      messages: [{ role: "user", content: `<turn>\n${cutTextEnd(text, LEARN_INPUT_CHARS)}\n</turn>` }],
+      messages: [{ role: "user", content: `<turn>\n${text}\n</turn>` }],
       maxTokens: 3000,
       effort: "low",
       outputSchema: LEARN_SCHEMA,
@@ -649,12 +669,12 @@ export async function learnRun(
     const cited = {
       messages: refs.flatMap((r) => {
         const m = /^m(\d+)$/.exec(r);
-        const msg = m ? conversation.messages[Number(m[1]) - 1] : undefined;
+        const msg = m && Number(m[1]) > firstMessage ? conversation.messages[Number(m[1]) - 1] : undefined;
         return msg ? [msg] : [];
       }),
       calls: refs.flatMap((r) => {
         const m = /^s(\d+)$/.exec(r);
-        const call = m ? calls[Number(m[1]) - 1] : undefined;
+        const call = m && Number(m[1]) > firstCall ? calls[Number(m[1]) - 1] : undefined;
         return call ? [call] : [];
       }),
     };

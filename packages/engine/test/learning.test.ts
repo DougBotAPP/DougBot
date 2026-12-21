@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { createFakeErrorReporter } from "@dougbot/adapters";
 import { and, eq, schema, sql } from "@dougbot/db";
+import { LOCALE_CODES } from "@dougbot/i18n/locale";
 import { ProviderError, systemText } from "@dougbot/providers";
 import {
   addChannelMember,
@@ -438,6 +440,74 @@ describe("agents learn on their own (ADR 0120)", () => {
     await consolidateOrg(f.context, f.org.id);
     expect(await f.db.select().from(schema.skills)).toEqual([]);
     expect([(await items())[0]?.status, (await items())[0]?.disputed]).toEqual(["active", true]);
+  });
+
+  // aae70ebef9: truncating an old message cannot drop the requester's language or leave its ref available.
+  test("learning keeps the speaker's language and only accepts visible message references under pressure", async () => {
+    f = await setup();
+    const orgId = f.org.id;
+    const member = await addMember(f.db, orgId, "member");
+    const guide = readFileSync(new URL("../../../SELF_HOSTING.md", import.meta.url), "utf8");
+    const bodies = guide.match(/.{1400}/gsu)?.slice(0, 26) ?? [];
+    expect(bodies).toHaveLength(26);
+    await f.db.insert(schema.messages).values(
+      bodies.map((body) => ({
+        orgId,
+        channelId: f.general.id,
+        authorType: "person" as const,
+        authorUserId: f.owner.id,
+        body,
+      })),
+    );
+    learnOutput = {
+      items: [
+        {
+          kind: "fact",
+          scope: "own",
+          title: "Guide",
+          key: "guide",
+          content: "Guide",
+          about_person: "",
+          refs: ["m1", "s1"],
+        },
+      ],
+      skill_fixes: [],
+    };
+    for (const [i, locale] of LOCALE_CODES.entries()) {
+      const speaker = i % 2 ? f.owner.id : member.id;
+      await f.db.update(schema.users).set({ locale }).where(eq(schema.users.id, speaker));
+      const { run } = await personRun(bodies[i], false, undefined, speaker);
+      if (i % 2) {
+        await f.db.insert(schema.agentRunSteps).values(
+          Array.from({ length: 100 }, (_, j) => {
+            const fields = { orgId, runId: run.id };
+            const call = { name: "web_fetch", toolUseId: String(j) };
+            return [
+              { ...fields, seq: j * 2 + 1, kind: "tool_call" as const, data: { ...call, input: { url: MODELS_URL } } },
+              {
+                ...fields,
+                seq: j * 2 + 2,
+                kind: "tool_result" as const,
+                data: { ...call, content: bodies[j % bodies.length] },
+              },
+            ];
+          }).flat(),
+        );
+      }
+      const count = f.provider.calls.length;
+      const result = await learnRun(f.context, { orgId, runId: run.id });
+      expect(result.skipped).toBeUndefined();
+      const request = f.provider.calls.slice(count).find((c) => isLearn(systemText(c.request.system)))?.request;
+      const prompt = String(request?.messages[0]?.content);
+      expect(prompt.length).toBeLessThanOrEqual(30000 + "<turn>\n\n</turn>".length);
+      expect(prompt).toContain(`App language of the person this turn was for: ${locale}\n`);
+      expect(prompt).toContain(`Agent: @${f.agent.handle}`);
+      expect(prompt).toContain("\nm26 ");
+      expect(prompt).not.toContain("\nm1 ");
+      expect(prompt).not.toContain("\ns1 ");
+      expect(prompt.includes("\ns100 ")).toBe(Boolean(i % 2));
+      expect(result.rejected.map((r) => r.reason)).toEqual(["no_sources"]);
+    }
   });
 
   // f709355790: the learning prompt must include its last source, even inside a millisecond.
