@@ -34,7 +34,12 @@ export interface SearchSelectProps<V extends string = string, O extends SelectOp
   id?: string;
   disabled?: boolean;
   "aria-label"?: string;
+  "aria-describedby"?: string;
   className?: string;
+  size?: "md" | "sm";
+  /** The trigger's edge the list lines up with (`Select`'s). */
+  align?: "start" | "end";
+  onCloseAutoFocus?: (event: Event) => void;
 }
 
 const defaultMatches = (o: SelectOption, query: string) =>
@@ -83,6 +88,9 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
   id,
   disabled,
   className,
+  size = "md",
+  align = "start",
+  onCloseAutoFocus,
   ...rest
 }: SearchSelectProps<V, O>) {
   const wiring = useFieldControl({ id });
@@ -93,7 +101,7 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
   const viaKey = useRef(false);
   const all = useMemo(() => (Array.isArray(options) ? options : open ? options() : []), [options, open]);
   const groups = useMemo(
-    () => groupsOf(query.trim() ? all.filter((o) => matches(o, query)) : all),
+    () => groupsOf(query.trim() ? all.filter((o) => o.action || matches(o, query)) : all),
     [all, query, matches],
   );
   const flat = useMemo(() => groups.flatMap(([, list]) => list), [groups]);
@@ -116,7 +124,7 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
   useEffect(() => {
     if (!open || !viaKey.current) return;
     viaKey.current = false;
-    document.getElementById(`${listId}-${active}`)?.scrollIntoView?.({ block: "nearest" });
+    document.getElementById(`${listId}-o${active}`)?.scrollIntoView?.({ block: "nearest" });
   }, [open, active, listId]);
 
   const pick = (o: O | undefined) => {
@@ -155,7 +163,7 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
 
   let index = -1;
   return (
-    <div className={cx("ac-select", className)}>
+    <div className={cx("ac-select", size === "sm" && "ac-select--sm", className)}>
       <RPopover.Root open={open} onOpenChange={setOpen}>
         <RPopover.Trigger asChild disabled={disabled}>
           <button
@@ -167,8 +175,11 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
             aria-expanded={open}
             aria-controls={open ? listId : undefined}
             aria-label={rest["aria-label"]}
-            aria-describedby={wiring["aria-describedby"]}
+            aria-describedby={
+              [wiring["aria-describedby"], rest["aria-describedby"]].filter(Boolean).join(" ") || undefined
+            }
             aria-invalid={wiring["aria-invalid"]}
+            data-placeholder={value === undefined || (Array.isArray(options) && !chosen) ? "" : undefined}
             onKeyDown={(e) => {
               // The keys that open `Select`'s list open this one too.
               if (open || !["Enter", " ", "ArrowDown", "ArrowUp"].includes(e.key)) return;
@@ -184,7 +195,7 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
                   <ChosenValue option={chosen} />
                 </span>
               ) : (
-                placeholder
+                placeholder && <span className="ac-select__text">{placeholder}</span>
               )}
             </span>
             <svg className="ac-select__chev" viewBox="0 0 20 20" aria-hidden="true">
@@ -193,7 +204,13 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
           </button>
         </RPopover.Trigger>
         <RPopover.Portal>
-          <RPopover.Content className="ac-menu ac-tz__menu" align="start" sideOffset={4} collisionPadding={EDGE_ROOM}>
+          <RPopover.Content
+            className="ac-menu ac-tz__menu"
+            align={align}
+            sideOffset={4}
+            collisionPadding={EDGE_ROOM}
+            onCloseAutoFocus={onCloseAutoFocus}
+          >
             <div className="ac-tz__searchrow">
               <SearchField
                 size="sm"
@@ -213,12 +230,12 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
               />
             </div>
             <div className="ac-tz__list" role="listbox" id={listId} aria-label={labels.list}>
-              {flat.length === 0 && <p className="ac-tz__empty">{labels.noResults}</p>}
+              {!flat.some((o) => !o.action) && <p className="ac-tz__empty">{labels.noResults}</p>}
               {groups.map(([group, list], g) => {
                 const rows = list.map((o) => {
                   index += 1;
                   const i = index;
-                  return (
+                  const row = (
                     // biome-ignore lint/a11y/useFocusableInteractive: options are reached through aria-activedescendant
                     // biome-ignore lint/a11y/useKeyWithClickEvents: the search field handles the keys
                     <div
@@ -242,6 +259,9 @@ export function SearchSelect<V extends string = string, O extends SelectOption<V
                       </span>
                     </div>
                   );
+                  // As in `Select`: a line before the first of the rows that do something rather than choose.
+                  if (!o.action || i === 0 || flat[i - 1]?.action) return row;
+                  return [<div key={`${o.value}-sep`} className="ac-menu__separator" aria-hidden="true" />, row];
                 });
                 return group ? (
                   // biome-ignore lint/a11y/useSemanticElements: a listbox group

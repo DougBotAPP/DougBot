@@ -1277,7 +1277,7 @@
         "developer": "开发者",
         "governance": "治理"
       },
-      "devOnLead": "开发模式已开启：技术设置位于“开发者”中，外观相同。",
+      "devOnLead": "技术模式已开启：技术设置位于“开发者”中，外观相同。",
       "company": "公司",
       "companySub": "{{name}} · 标志、名称和时区",
       "about": "关于公司",
@@ -1318,9 +1318,9 @@
       "notificationsSub": "决定和客户请求",
       "notificationsOn": "已开启",
       "notificationsOff": "已关闭",
-      "simpleMode": "简洁模式",
+      "simpleMode": "简洁界面",
       "simpleModeHelp": "减少视觉效果并折叠例行任务报告的详细信息。",
-      "devMode": "开发模式",
+      "devMode": "技术模式",
       "devModeOff": "显示技术设置：MCP 连接器、密钥、Webhook、计算机、日志",
       "devModeOn": "你可以查看技术设置。"
     },
@@ -9570,7 +9570,6 @@
     "projects": "项目",
     "noProject": "无项目",
     "ended": "已结束",
-    "emptyTitle": "提出需求，在这里跟进代码",
     "emptyText": "每个请求都有自己的分支、对话、检查和拉取请求。",
     "emptyViewer": "有人请智能体写代码时，会显示在这里。",
     "gone": "这个请求已不存在",
@@ -9735,7 +9734,6 @@
     "access": "更改访问权限",
     "retry": "重试",
     "issues": "GitHub 上的 Issue",
-    "issuesShort": "Issue",
     "issuesText": "选一个，就会变成请求。",
     "issuesSearch": "搜索 Issue",
     "noIssues": "没有未关闭的 Issue",
@@ -9777,7 +9775,52 @@
       "notInstalled": "DougBot 应用未安装在这个仓库上。",
       "unreachable": "GitHub 没有响应。请重试。",
       "missing": "GitHub 找不到它了。",
-      "refused": "GitHub 拒绝了：{{why}}"
+      "refused": "GitHub 拒绝了：{{why}}",
+      "teamTooBig": "最多 {{max}} 个智能体协助负责人。",
+      "teamRepeated": "每个智能体只能加入团队一次，负责人已在其中。",
+      "teamGone": "团队中的一个智能体已不在这里。",
+      "teamNotCallable": "负责人不能调用 {{name}}。请在其页面更改，或选择其他智能体。",
+      "teamInvalid": "请选择每个智能体做什么、交付什么。"
+    },
+    "home": {
+      "title": "我们要做什么？",
+      "drop": "拖放到这里",
+      "issue": "导入一个 issue",
+      "sending": "正在发送文件…",
+      "sendingOf": "正在发送第 {{at}} 个文件，共 {{total}} 个…",
+      "tooMany": "每个请求最多 {{max}} 个文件。"
+    },
+    "team": {
+      "title": "团队",
+      "hint": "负责人向每个智能体分配任务，并采用自己认同的部分。其他人不会改动项目。",
+      "agent": "智能体",
+      "job": "做什么",
+      "jobs": {
+        "build": "完成一部分",
+        "test": "测试",
+        "review": "审查代码",
+        "risks": "查找风险",
+        "design": "负责界面"
+      },
+      "delivers": "交付什么",
+      "advice": "意见",
+      "code": "代码",
+      "note": "给 {{name}} 的说明",
+      "notePlaceholder": "例如：在手机上也测试一下。",
+      "remove": "将 {{name}} 移出团队",
+      "addTest": "测试",
+      "addReview": "审查",
+      "addRisks": "查找风险",
+      "addOther": "其他智能体",
+      "newAgent": "再创建一个智能体来帮忙",
+      "does": "{{name}}：{{job}}（{{delivers}}）"
+    },
+    "links": {
+      "title": "连接",
+      "connected": "已连接",
+      "connect": "连接 {{name}}",
+      "reconnect": "重新连接 {{name}}",
+      "ask": "由管理员连接"
     }
   },
   "inlineProposal": {
@@ -13286,6 +13329,14 @@
     "google_workspace_gmail_write": {
       "label": "在 Gmail 中撰写",
       "description": "按邮箱规则创建草稿、整理标签并发送、回复或转发邮件。"
+    },
+    "vercel_projects_read": {
+      "label": "读取项目",
+      "description": "查看项目及其部署、构建日志和域名。"
+    },
+    "vercel_deploys_write": {
+      "label": "部署",
+      "description": "重新部署，以及将部署发布到生产环境。每次都会请求批准。"
     }
   },
   "issues": {
@@ -17142,7 +17193,9 @@
         "2": "部署并更改设置"
       },
       "vercel": {
-        "1": "查看项目、部署和日志"
+        "1": "查看项目、部署和日志",
+        "2": "重新部署或发布到生产环境",
+        "ask": "每次部署都会先请求你的批准"
       },
       "railway": {
         "1": "查看服务和日志",
@@ -18509,7 +18562,9 @@
       "list_videos": "列出视频",
       "get_creator_info": "查看发布选项",
       "get_post_status": "查看上传状态",
-      "upload_draft": "发到草稿"
+      "upload_draft": "发到草稿",
+      "list_domains": "查看域名",
+      "redeploy": "重新部署"
     }
   },
   "toolReview": {
@@ -18752,6 +18807,10 @@
     },
     "x": {
       "consent": "获得 X 权限的智能体会自行在此账号发帖。删除帖子前会先询问，每个智能体的页面可以限制它能做的事。一个 X 账号同一时间只能在一个工作区使用。"
+    },
+    "vercel": {
+      "token": "Vercel 令牌",
+      "steps": "在 Vercel 中打开 vercel.com/account/tokens，为你的团队创建一个令牌并粘贴到这里。"
     }
   },
   "database": {

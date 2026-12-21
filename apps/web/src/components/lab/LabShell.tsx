@@ -61,7 +61,7 @@ import {
 } from "@dougbot/client/lib/lab-list";
 import { previewBody } from "@dougbot/client/lib/message-body";
 import { can, makesAgents } from "@dougbot/client/lib/permissions";
-import { railSplit } from "@dougbot/client/lib/rail-pages";
+import { railDefault, railSplit } from "@dougbot/client/lib/rail-pages";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { pinOfKey, placeAmong } from "@dougbot/client/lib/sidebar-view";
@@ -2049,7 +2049,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
       : []),
     ...(portalOn ? page("portal", "/org/$orgId/portal", "approve", t("shell.portal")) : []),
     ...page("issues", "/org/$orgId/issues", "issues", t("shell.issues")),
-    ...(devModeOn(org) ? page("dev", "/org/$orgId/dev", "code", t("devArea.title")) : []),
+    ...page("dev", "/org/$orgId/dev", "code", t("devArea.title")),
     ...(whatsappHere
       ? [
           {
@@ -2085,7 +2085,8 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
     ...(homeWidgetsOn ? page("widgets", "/org/$orgId/widgets", "grid", t("widgets.tab")) : []),
     ...(mediaOn ? page("media", "/org/$orgId/media", "image", t("shell.media")) : []),
   ];
-  const { bar: pages, more } = railSplit(allPages, railChoice);
+  const byDefault = railDefault(devModeOn(org));
+  const { bar: pages, more } = railSplit(allPages, railChoice, byDefault);
   const others = me.organizations.length - 1;
   const go = (to: string, params: Record<string, string> = {}) =>
     void navigate({ to, params: { orgId, ...params } } as never);
@@ -2193,7 +2194,9 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
         <AccountMenu face />
       </div>
       {showingUpdates && <UpdatesPanel orgId={orgId} onClose={() => setShowingUpdates(false)} />}
-      {customizing && <RailSetupDialog orgId={orgId} pages={allPages} onClose={() => setCustomizing(false)} />}
+      {customizing && (
+        <RailSetupDialog orgId={orgId} pages={allPages} byDefault={byDefault} onClose={() => setCustomizing(false)} />
+      )}
     </nav>
   );
 }

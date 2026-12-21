@@ -1355,7 +1355,7 @@
         "developer": "Sviluppatore",
         "governance": "Controllo"
       },
-      "devOnLead": "Modalità dev attiva: le impostazioni tecniche sono in Sviluppatore, con lo stesso aspetto.",
+      "devOnLead": "Modalità tecnica attiva: le impostazioni tecniche sono in Sviluppatore, con lo stesso aspetto.",
       "company": "Azienda",
       "companySub": "{{name}} · logo, nome e fuso orario",
       "about": "Informazioni sull'azienda",
@@ -1396,9 +1396,9 @@
       "notificationsSub": "Decisioni e richieste dei clienti",
       "notificationsOn": "Attive",
       "notificationsOff": "Disattivate",
-      "simpleMode": "Modalità semplice",
+      "simpleMode": "Interfaccia semplice",
       "simpleModeHelp": "Riduce gli effetti visivi e comprime i dettagli dei report delle routine.",
-      "devMode": "Modalità dev",
+      "devMode": "Modalità tecnica",
       "devModeOff": "Mostra le impostazioni tecniche: connettori MCP, chiavi, webhook, computer, log",
       "devModeOn": "Le impostazioni tecniche sono visibili per te."
     },
@@ -10302,7 +10302,6 @@
     "projects": "Progetti",
     "noProject": "Nessun progetto",
     "ended": "Concluse",
-    "emptyTitle": "Chiedi qualcosa e segui il codice qui",
     "emptyText": "Ogni richiesta ha il suo branch, la sua conversazione, i suoi controlli e la sua pull request.",
     "emptyViewer": "Quando qualcuno chiede codice a un agente, compare qui.",
     "gone": "Questa richiesta non c'è più",
@@ -10481,7 +10480,6 @@
     "access": "Cambia l'accesso",
     "retry": "Riprova",
     "issues": "Issue su GitHub",
-    "issuesShort": "Issue",
     "issuesText": "Scegline una e diventa la richiesta.",
     "issuesSearch": "Cerca issue",
     "noIssues": "Nessuna issue aperta",
@@ -10523,7 +10521,52 @@
       "notInstalled": "L'app di DougBot non è installata su questo repository.",
       "unreachable": "GitHub non ha risposto. Riprova.",
       "missing": "GitHub non lo trova più.",
-      "refused": "GitHub ha rifiutato: {{why}}"
+      "refused": "GitHub ha rifiutato: {{why}}",
+      "teamTooBig": "Fino a {{max}} agenti aiutano chi guida.",
+      "teamRepeated": "Ogni agente entra una volta sola nella squadra, e chi guida ne fa già parte.",
+      "teamGone": "Un agente della squadra non c'è più.",
+      "teamNotCallable": "Chi guida non può chiamare {{name}}. Cambialo nella sua pagina o scegli un altro agente.",
+      "teamInvalid": "Scegli cosa fa e cosa consegna ogni agente."
+    },
+    "home": {
+      "title": "Cosa costruiamo?",
+      "drop": "Rilascia qui",
+      "issue": "Porta una issue",
+      "sending": "Invio dei file…",
+      "sendingOf": "Invio del file {{at}} di {{total}}…",
+      "tooMany": "Fino a {{max}} file per richiesta."
+    },
+    "team": {
+      "title": "Squadra",
+      "hint": "Chi guida chiede a ciascuno la sua parte e applica ciò che lo convince. Nessun altro modifica il progetto.",
+      "agent": "Agente",
+      "job": "Cosa fa",
+      "jobs": {
+        "build": "Fa una parte",
+        "test": "Testa",
+        "review": "Rivede il codice",
+        "risks": "Cerca i rischi",
+        "design": "Cura le schermate"
+      },
+      "delivers": "Cosa consegna",
+      "advice": "Parere",
+      "code": "Codice",
+      "note": "Istruzioni per {{name}}",
+      "notePlaceholder": "Es.: prova anche sul telefono.",
+      "remove": "Togli {{name}} dalla squadra",
+      "addTest": "Testare",
+      "addReview": "Rivedere",
+      "addRisks": "Cercare i rischi",
+      "addOther": "Un altro agente",
+      "newAgent": "Crea un altro agente che aiuti",
+      "does": "{{name}}: {{job}} ({{delivers}})"
+    },
+    "links": {
+      "title": "Connessioni",
+      "connected": "Connesso",
+      "connect": "Connetti {{name}}",
+      "reconnect": "Riconnetti {{name}}",
+      "ask": "Lo connette un amministratore"
     }
   },
   "inlineProposal": {
@@ -14239,6 +14282,14 @@
     "google_workspace_gmail_write": {
       "label": "Scrivi in Gmail",
       "description": "Crea bozze, organizza etichette e invia, rispondi o inoltra email secondo le regole della casella."
+    },
+    "vercel_projects_read": {
+      "label": "Leggere i progetti",
+      "description": "Vedere i progetti, i loro deploy, i log di build e i domini."
+    },
+    "vercel_deploys_write": {
+      "label": "Fare deploy",
+      "description": "Ripetere un deploy e mettere un deploy in produzione. Ognuno chiede sempre l'approvazione."
     }
   },
   "issues": {
@@ -18262,7 +18313,9 @@
         "2": "Fare deploy e cambiare impostazioni"
       },
       "vercel": {
-        "1": "Vedere progetti, deploy e log"
+        "1": "Vedere progetti, deploy e log",
+        "2": "Ripetere un deploy o metterlo in produzione",
+        "ask": "Ogni deploy chiede prima la tua approvazione"
       },
       "railway": {
         "1": "Vedere servizi e log",
@@ -19639,7 +19692,9 @@
       "list_videos": "Elencare i video",
       "get_creator_info": "Vedere le opzioni di pubblicazione",
       "get_post_status": "Vedere lo stato del caricamento",
-      "upload_draft": "Inviare alle bozze"
+      "upload_draft": "Inviare alle bozze",
+      "list_domains": "Vedere i domini",
+      "redeploy": "Ripetere il deploy"
     }
   },
   "toolReview": {
@@ -19922,6 +19977,10 @@
     },
     "x": {
       "consent": "Gli agenti con accesso a X pubblicano da soli su questo account. Eliminare un post chiede prima, e la pagina di ogni agente limita cosa può fare. Un account X funziona in un solo workspace alla volta."
+    },
+    "vercel": {
+      "token": "Token di Vercel",
+      "steps": "Su Vercel, apri vercel.com/account/tokens, crea un token per il tuo team e incollalo qui."
     }
   },
   "database": {

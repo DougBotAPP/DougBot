@@ -116,7 +116,7 @@ describe("the shell", () => {
     expect(document.querySelector(".sidebar__end")).toBeNull();
   });
 
-  test("Modo Dev gets the same bar, with DEV on it (doug-0217)", async () => {
+  test("Modo técnico gets the same bar, with DEV on it (doug-0217)", async () => {
     await go("home", withChatPrefs(seedState(), { advanced: true }));
     expect(document.documentElement.dataset.shape).toBe("lab");
     expect(document.querySelector(".lab-side")).toBeTruthy();
@@ -161,6 +161,14 @@ describe("the rail, as each person wants it (addendum 2026-12-08)", () => {
     localStorage.removeItem("dougbot.updates.seen");
   });
 
+  test("DEV waits under … for who never turned Modo técnico on, and opens from there (doug-0217)", async () => {
+    await go("home", withChatPrefs(seedState(), {}));
+    expect(railNames()).not.toContain("DEV");
+    await act(async () => fireEvent.click(within(await more()).getByRole("menuitem", { name: "DEV" })));
+    await settle(4);
+    expect(document.querySelector(".dev-side, .dev-head, .dev")).toBeTruthy();
+  });
+
   test("Personalizar a barra lateral: Drive on the bar, Marketplace under …, saved for the person", async () => {
     const state = seedState();
     await go("home", state);
@@ -175,16 +183,7 @@ describe("the rail, as each person wants it (addendum 2026-12-08)", () => {
     await act(async () => fireEvent.click(within(row("drive")).getByRole("radio", { name: "Sempre" })));
     await act(async () => fireEvent.click(within(row("marketplace")).getByRole("radio", { name: "Em Mais" })));
     await settle(4);
-    expect(state.sidebarView?.rail).toEqual([
-      "review",
-      "portal",
-      "issues",
-      "dev",
-      "whatsapp",
-      "apps",
-      "widgets",
-      "drive",
-    ]);
+    expect(state.sidebarView?.rail).toEqual(["review", "portal", "issues", "whatsapp", "apps", "widgets", "drive"]);
     expect(railNames().slice(0, 5)).toEqual(["Início", "Tarefas", "Apps", "Drive", "Mais"]);
     // Drive up past Apps.
     await act(async () =>

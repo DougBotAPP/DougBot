@@ -4002,7 +4002,7 @@
       "connectors": "Verbundene Apps",
       "usage": "KI und Tarif",
       "developer": "Entwickler",
-      "devMode": "Dev-Modus",
+      "devMode": "Technischer Modus",
       "devModeOff": "Zeigt die technischen Einstellungen: MCP-Konnektoren, Schlüssel, Webhooks, Computer, Logs",
       "devModeOn": "Die technischen Einstellungen sind für dich sichtbar."
     },

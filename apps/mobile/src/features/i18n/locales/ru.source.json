@@ -9814,7 +9814,7 @@
     "value": "Developer"
   },
   "vidro.sheet.devMode": {
-    "value": "Dev mode"
+    "value": "Technical mode"
   },
   "vidro.sheet.devModeOff": {
     "value": "Shows the technical settings: MCP connectors, keys, webhooks, computers, logs"

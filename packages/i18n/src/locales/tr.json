@@ -1314,7 +1314,7 @@
         "developer": "Geliştirici",
         "governance": "Yönetişim"
       },
-      "devOnLead": "Geliştirici modu açık: teknik ayarlar aynı görünümle Geliştirici bölümünde.",
+      "devOnLead": "Teknik mod açık: teknik ayarlar aynı görünümle Geliştirici bölümünde.",
       "company": "Şirket",
       "companySub": "{{name}} · logo, ad ve saat dilimi",
       "about": "Şirket hakkında",
@@ -1355,9 +1355,9 @@
       "notificationsSub": "Kararlar ve müşteri istekleri",
       "notificationsOn": "Açık",
       "notificationsOff": "Kapalı",
-      "simpleMode": "Sade mod",
+      "simpleMode": "Sade arayüz",
       "simpleModeHelp": "Görsel efektleri azaltır ve rutin raporlarının ayrıntılarını daraltır.",
-      "devMode": "Geliştirici modu",
+      "devMode": "Teknik mod",
       "devModeOff": "Teknik ayarları gösterir: MCP bağlayıcıları, anahtarlar, webhook'lar, bilgisayarlar, günlükler",
       "devModeOn": "Teknik ayarları görebilirsiniz."
     },
@@ -9883,7 +9883,6 @@
     "projects": "Projeler",
     "noProject": "Proje yok",
     "ended": "Bitti",
-    "emptyTitle": "Bir şey isteyin ve kodu buradan takip edin",
     "emptyText": "Her isteğin kendi branch'i, sohbeti, kontrolleri ve pull request'i olur.",
     "emptyViewer": "Biri bir ajandan kod istediğinde burada görünür.",
     "gone": "Bu istek artık burada değil",
@@ -10055,7 +10054,6 @@
     "access": "Erişimi değiştir",
     "retry": "Tekrar dene",
     "issues": "GitHub'daki issue'lar",
-    "issuesShort": "Issue'lar",
     "issuesText": "Birini seçin, istek olsun.",
     "issuesSearch": "Issue ara",
     "noIssues": "Açık issue yok",
@@ -10097,7 +10095,52 @@
       "notInstalled": "DougBot uygulaması bu depoda kurulu değil.",
       "unreachable": "GitHub yanıt vermedi. Tekrar deneyin.",
       "missing": "GitHub artık bunu bulamıyor.",
-      "refused": "GitHub reddetti: {{why}}"
+      "refused": "GitHub reddetti: {{why}}",
+      "teamTooBig": "Yönetene en fazla {{max}} ajan yardım eder.",
+      "teamRepeated": "Her ajan ekipte bir kez yer alır, yöneten zaten içinde.",
+      "teamGone": "Ekipteki bir ajan artık burada değil.",
+      "teamNotCallable": "Yöneten {{name}} ajanını çağıramaz. Bunu ajanın sayfasında değiştir ya da başka ajan seç.",
+      "teamInvalid": "Her ajanın ne yapacağını ve ne teslim edeceğini seç."
+    },
+    "home": {
+      "title": "Ne yapıyoruz?",
+      "drop": "Buraya bırak",
+      "issue": "Bir issue getir",
+      "sending": "Dosyalar gönderiliyor…",
+      "sendingOf": "{{total}} dosyadan {{at}}. gönderiliyor…",
+      "tooMany": "İstek başına en fazla {{max}} dosya."
+    },
+    "team": {
+      "title": "Ekip",
+      "hint": "Yöneten herkesten kendi payını ister ve uygun bulduğunu uygular. Projeyi başka kimse değiştirmez.",
+      "agent": "Ajan",
+      "job": "Ne yapar",
+      "jobs": {
+        "build": "Bir kısmını yapar",
+        "test": "Test eder",
+        "review": "Kodu inceler",
+        "risks": "Riskleri arar",
+        "design": "Ekranlarla ilgilenir"
+      },
+      "delivers": "Ne teslim eder",
+      "advice": "Görüş",
+      "code": "Kod",
+      "note": "{{name}} için talimatlar",
+      "notePlaceholder": "Örn.: telefonda da test et.",
+      "remove": "{{name}} ekipten çıkarılsın",
+      "addTest": "Test et",
+      "addReview": "İncele",
+      "addRisks": "Riskleri ara",
+      "addOther": "Başka ajan",
+      "newAgent": "Yardım için başka bir ajan oluştur",
+      "does": "{{name}}: {{job}} ({{delivers}})"
+    },
+    "links": {
+      "title": "Bağlantılar",
+      "connected": "Bağlı",
+      "connect": "{{name}} bağla",
+      "reconnect": "{{name}} yeniden bağla",
+      "ask": "Bir yönetici bağlar"
     }
   },
   "inlineProposal": {
@@ -13673,6 +13716,14 @@
     "google_workspace_gmail_write": {
       "label": "Gmail'de yaz",
       "description": "Taslak oluştur, etiketleri düzenle ve posta kutusu kurallarına göre e-posta gönder, yanıtla veya ilet."
+    },
+    "vercel_projects_read": {
+      "label": "Projeleri oku",
+      "description": "Projeleri, dağıtımlarını, derleme günlüklerini ve alan adlarını gör."
+    },
+    "vercel_deploys_write": {
+      "label": "Dağıtım yap",
+      "description": "Bir dağıtımı yineler ve bir dağıtımı canlıya alır. Her biri her zaman onay ister."
     }
   },
   "issues": {
@@ -17598,7 +17649,9 @@
         "2": "Dağıtım yapar ve ayarları değiştirir"
       },
       "vercel": {
-        "1": "Projeleri, dağıtımları ve günlükleri görür"
+        "1": "Projeleri, dağıtımları ve günlükleri görür",
+        "2": "Bir dağıtımı yinele ya da canlıya al",
+        "ask": "Her dağıtım önce senin onayını ister"
       },
       "railway": {
         "1": "Hizmetleri ve günlükleri görür",
@@ -18970,7 +19023,9 @@
       "list_videos": "Videoları listele",
       "get_creator_info": "Paylaşım seçeneklerini gör",
       "get_post_status": "Yükleme durumunu gör",
-      "upload_draft": "Taslaklara gönder"
+      "upload_draft": "Taslaklara gönder",
+      "list_domains": "Alan adlarını gör",
+      "redeploy": "Yeniden dağıt"
     }
   },
   "toolReview": {
@@ -19234,6 +19289,10 @@
     },
     "x": {
       "consent": "X verilen ajanlar bu hesapta kendi başına paylaşım yapar. Gönderi silmek önce sorar ve her ajanın sayfası neler yapabileceğini daraltır. Bir X hesabı aynı anda tek bir çalışma alanında çalışır."
+    },
+    "vercel": {
+      "token": "Vercel belirteci",
+      "steps": "Vercel'de vercel.com/account/tokens sayfasını aç, ekibin için bir belirteç oluştur ve buraya yapıştır."
     }
   },
   "database": {

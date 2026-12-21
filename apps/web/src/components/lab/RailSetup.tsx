@@ -22,16 +22,19 @@ type Place = "always" | "more";
 export function RailSetupDialog({
   orgId,
   pages,
+  byDefault,
   onClose,
 }: {
   orgId: string;
   pages: readonly RailSetupPage[];
+  /** The bar before any choice (`railDefault`). */
+  byDefault: readonly string[];
   onClose: () => void;
 }) {
   const { t } = useTranslation();
   const view = useSidebarView(orgId);
   const setView = useSetSidebarView(orgId);
-  const { bar } = railSplit(pages, view.rail);
+  const { bar } = railSplit(pages, view.rail, byDefault);
   const barIds = bar.map((p) => p.id);
   const rows = [...bar, ...pages.filter((p) => !barIds.includes(p.id))].filter((p) => p.id !== RAIL_FIXED);
   const save = (change: (rail: string[] | null | undefined) => string[] | null) =>
@@ -64,7 +67,7 @@ export function RailSetupDialog({
                   size="sm"
                   label={p.label}
                   value={on ? "always" : "more"}
-                  onValueChange={(place) => save((rail) => withRailPage(rail, p.id, place === "always"))}
+                  onValueChange={(place) => save((rail) => withRailPage(rail, p.id, place === "always", byDefault))}
                   options={[
                     { value: "always", label: t("shell.sidebarSetup.always") },
                     { value: "more", label: t("shell.sidebarSetup.more") },
@@ -79,7 +82,7 @@ export function RailSetupDialog({
                     aria-label={`${t("contextMenu.moveUp")}: ${p.label}`}
                     disabled={!up}
                     data-idle={!up || undefined}
-                    onClick={() => save((rail) => moveRailPage(rail, barIds, p.id, -1))}
+                    onClick={() => save((rail) => moveRailPage(rail, barIds, p.id, -1, byDefault))}
                   />
                   <Button
                     size="sm"
@@ -89,7 +92,7 @@ export function RailSetupDialog({
                     aria-label={`${t("contextMenu.moveDown")}: ${p.label}`}
                     disabled={!down}
                     data-idle={!down || undefined}
-                    onClick={() => save((rail) => moveRailPage(rail, barIds, p.id, 1))}
+                    onClick={() => save((rail) => moveRailPage(rail, barIds, p.id, 1, byDefault))}
                   />
                 </span>
               </li>

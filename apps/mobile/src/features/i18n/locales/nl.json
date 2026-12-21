@@ -4002,7 +4002,7 @@
       "connectors": "Gekoppelde apps",
       "usage": "AI en abonnement",
       "developer": "Ontwikkelaar",
-      "devMode": "Dev-modus",
+      "devMode": "Technische modus",
       "devModeOff": "Toont de technische instellingen: MCP-connectoren, sleutels, webhooks, computers, logs",
       "devModeOn": "Je kunt de technische instellingen zien."
     },

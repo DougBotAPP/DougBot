@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { moveRailPage, RAIL_DEFAULT, RAIL_PAGES, railSplit, withRailPage } from "../src/lib/rail-pages";
+import { moveRailPage, RAIL_DEFAULT, RAIL_PAGES, railDefault, railSplit, withRailPage } from "../src/lib/rail-pages";
 
 const pages = (...ids: string[]) => ids.map((id) => ({ id }));
 const ids = (list: { id: string }[]) => list.map((p) => p.id);
@@ -10,6 +10,18 @@ describe("the rail's pages (doug-0045's addendum of 2026-12-08)", () => {
     const { bar, more } = railSplit(all, null);
     expect(ids(bar)).toEqual([...RAIL_DEFAULT]);
     expect(ids(more)).toEqual(RAIL_PAGES.filter((id) => !RAIL_DEFAULT.includes(id)));
+  });
+
+  test("DEV is everyone's: under … by itself, on the bar after Tarefas with Modo técnico (doug-0217)", () => {
+    expect(ids(railSplit(all, null, railDefault(false)).more)[0]).toBe("dev");
+    const technical = railDefault(true);
+    expect(ids(railSplit(all, null, technical).bar).slice(3, 5)).toEqual(["issues", "dev"]);
+    // A person's own choice holds in both.
+    expect(ids(railSplit(all, ["dev"], railDefault(false)).bar)).toEqual(["home", "dev"]);
+    expect(ids(railSplit(all, ["drive"], technical).more)).toContain("dev");
+    // A first change starts from the bar this person was looking at.
+    expect(withRailPage(null, "drive", true, technical)).toContain("dev");
+    expect(withRailPage(null, "drive", true, railDefault(false))).not.toContain("dev");
   });
 
   test("Widgets is a workspace tab and follows the saved rail when enabled", () => {

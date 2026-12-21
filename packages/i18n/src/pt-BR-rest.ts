@@ -9637,6 +9637,14 @@ export const ptBRRest = {
       description:
         "Enviar, editar e fixar mensagens e arquivos como o bot. Apagar mensagens, banir pessoas e links de convite pedem aprovação.",
     },
+    vercel_projects_read: {
+      label: "Ler projetos",
+      description: "Listar os projetos, os deploys, os logs de build e os domínios.",
+    },
+    vercel_deploys_write: {
+      label: "Fazer deploy",
+      description: "Repetir um deploy e colocar um deploy em produção. Cada um sempre pede aprovação.",
+    },
     x_posts_read: {
       label: "Ler posts",
       description: "Ler os posts e as menções da conta, posts pelo id e posts recentes por busca.",
@@ -15154,7 +15162,11 @@ export const ptBRRest = {
       neon: { "1": "Ver projetos e consultar o banco", "2": "Criar branches e alterar o banco" },
       prisma: { "1": "Ver bancos e consultar", "2": "Criar bancos e alterar dados" },
       netlify: { "1": "Ver sites e deploys", "2": "Fazer deploy e mudar configurações" },
-      vercel: { "1": "Ver projetos, deploys e logs" },
+      vercel: {
+        "1": "Ver projetos, deploys e logs",
+        "2": "Repetir um deploy ou colocar em produção",
+        ask: "Todo deploy pede sua aprovação antes",
+      },
       railway: { "1": "Ver serviços e logs", "2": "Fazer deploy e mudar variáveis" },
       datadog: { "1": "Buscar logs e métricas", "2": "Ver monitores e incidentes" },
       grafana: { "1": "Ver dashboards, métricas e logs", "2": "Criar dashboards e alertas" },
@@ -15815,6 +15827,8 @@ export const ptBRRest = {
       create_pipeline: "Rodar pipeline",
       retry_pipeline: "Rodar pipeline de novo",
       cancel_pipeline: "Cancelar pipeline",
+      list_domains: "Listar domínios",
+      redeploy: "Repetir deploy",
       list_deployments: "Listar deploys",
       get_deployment: "Ver deploy",
       get_deployment_build_logs: "Ler os logs do build",
@@ -16659,6 +16673,10 @@ export const ptBRRest = {
       notCreated: "Não deu para criar a rotina. Dá para criar em Rotinas.",
       /** Added to a mailbox routine's instructions: the mailbox it was made for. */
       mailboxOnly: "Só a caixa {{address}}.",
+    },
+    vercel: {
+      token: "Token da Vercel",
+      steps: "Na Vercel, abra vercel.com/account/tokens, crie um token para o seu time e cole aqui.",
     },
     telegram: {
       token: "Token do bot",

@@ -74,6 +74,8 @@ avançadas" flipped on one device holds on the other.
 
 ## Addendum 2026-11-21: Modo Dev, the same choice, renamed and moved
 
+(Since 2026-12-21 the screens say "Modo técnico" and "Interface simples", docs/adr/doug-0217-dev-area.md.)
+
 With the redesign (docs/adr/doug-0055-redesign-vidro.md) the owner asked for a "Modo Dev": a per-person switch in
 Ajustes › Geral that reveals a Desenvolvedor section with the technical settings, off by default, the other members
 keeping the simple mode. It is this ADR's choice, renamed and moved; nothing about where it lives changes.

@@ -3840,7 +3840,7 @@
       "connectors": "Aplikasi terhubung",
       "usage": "AI dan paket",
       "developer": "Pengembang",
-      "devMode": "Mode Dev",
+      "devMode": "Mode teknis",
       "devModeOff": "Menampilkan pengaturan teknis: konektor MCP, kunci, webhook, komputer, log",
       "devModeOn": "Anda dapat melihat pengaturan teknis."
     },

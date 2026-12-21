@@ -4149,7 +4149,7 @@
       "connectors": "Apps connectées",
       "usage": "IA et forfait",
       "developer": "Développeur",
-      "devMode": "Mode Dev",
+      "devMode": "Mode technique",
       "devModeOff": "Affiche les réglages techniques : connecteurs MCP, clés, webhooks, ordinateurs, journaux",
       "devModeOn": "Les paramètres techniques sont visibles pour vous."
     },
