@@ -192,12 +192,13 @@ test("7075d5bb51: every subset of published Google scopes allows sending exactly
 
 test("43721776d7: no translation or cognate matches a catalog term as strongly as the word itself", () => {
   const vocabulary = new Set(all.flatMap((t) => toolWords(`${t.name} ${t.description}`)));
-  for (const word of ["web", "site", "website"]) vocabulary.add(word);
-  for (const word of ["web", "website"]) {
-    expect(waysToSay(word, vocabulary).map((w) => w.w)).toContain("site");
-  }
+  const web = ["web", "site", "website"];
+  for (const word of web) vocabulary.add(word);
+  for (const word of web) expect(waysToSay(word, vocabulary).map((way) => way.w)).toEqual(expect.arrayContaining(web));
   for (const word of vocabulary) {
-    const [literal, ...alternatives] = waysToSay(word, vocabulary);
+    const ways = waysToSay(word, vocabulary);
+    expect(new Set(ways.map((way) => way.w)).size).toBe(ways.length);
+    const [literal, ...alternatives] = ways;
     expect(literal).toEqual({ w: word, share: 1 });
     for (const { share, w } of alternatives) {
       expect(share).toBeLessThan(1);

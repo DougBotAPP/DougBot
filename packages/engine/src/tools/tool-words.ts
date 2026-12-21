@@ -248,10 +248,21 @@ const QUERY_SYNONYMS: Record<string, readonly string[]> = {
   marketing: ["campaign", "broadcast"],
 };
 
-/** The same words the other way: an English search finds a server whose tools are named in Portuguese. */
-const REVERSE_SYNONYMS = new Map<string, string[]>();
-for (const [word, ways] of Object.entries(QUERY_SYNONYMS))
-  for (const way of new Set(ways.map(stem))) REVERSE_SYNONYMS.set(way, [...(REVERSE_SYNONYMS.get(way) ?? []), word]);
+/** Each pair counts once, even when both directions or several inflections appear in the dictionary. */
+const synonyms = new Map<string, Set<string>>();
+for (const [word, ways] of Object.entries(QUERY_SYNONYMS)) {
+  for (const other of ways.map(stem)) {
+    if (word === other) continue;
+    for (const [from, to] of [
+      [word, other],
+      [other, word],
+    ] as const) {
+      const related = synonyms.get(from) ?? new Set<string>();
+      related.add(to);
+      synonyms.set(from, related);
+    }
+  }
+}
 
 /** How much of a word's worth one said in other words keeps. */
 const OTHER_WORDS = 0.8;
@@ -261,15 +272,13 @@ const COGNATE_LETTERS = 5;
 
 /** A word of a query and the ones it may be in a tool's other language, each with the share of its worth. */
 export function waysToSay(word: string, vocabulary: ReadonlySet<string>): { w: string; share: number }[] {
-  // Its own only: "constructor" is a word people type.
-  const said = Object.hasOwn(QUERY_SYNONYMS, word) ? (QUERY_SYNONYMS[word] ?? []) : [];
-  const others = [...said.map(stem), ...(REVERSE_SYNONYMS.get(word) ?? [])];
-  const start = word.slice(0, COGNATE_LETTERS);
-  const cognates =
-    word.length < COGNATE_LETTERS ? [] : [...vocabulary].filter((v) => v !== word && v.startsWith(start));
-  return [
-    { w: word, share: 1 },
-    ...others.filter((w) => vocabulary.has(w)).map((w) => ({ w, share: OTHER_WORDS })),
-    ...cognates.filter((w) => !others.includes(w)).map((w) => ({ w, share: COGNATE })),
-  ];
+  const ways = [{ w: word, share: 1 }];
+  const others = synonyms.get(word);
+  if (others) for (const w of others) if (vocabulary.has(w)) ways.push({ w, share: OTHER_WORDS });
+  if (word.length >= COGNATE_LETTERS) {
+    const start = word.slice(0, COGNATE_LETTERS);
+    for (const w of vocabulary)
+      if (w !== word && w.startsWith(start) && !others?.has(w)) ways.push({ w, share: COGNATE });
+  }
+  return ways;
 }
