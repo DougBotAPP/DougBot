@@ -82,7 +82,7 @@ const CG_EVENT_SOURCE_COMBINED = 0;
  * Returns whether Right Option (`⌥` on the right side of the keyboard) is currently held down anywhere on macOS.
  * Uses `CGEventSourceKeyState` (read-only, zero event tap, works globally across all apps). False off macOS.
  */
-export function rightOptionPressed(): boolean {
+export function rightOptionPressed(either = false): boolean {
   if (!isMac()) return false;
   try {
     if (!cachedCgKeyState) {
@@ -93,7 +93,10 @@ export function rightOptionPressed(): boolean {
         keyCode: number,
       ) => boolean;
     }
-    return Boolean(cachedCgKeyState(CG_EVENT_SOURCE_COMBINED, MAC_KEY_RIGHT_OPTION));
+    return Boolean(
+      cachedCgKeyState(CG_EVENT_SOURCE_COMBINED, MAC_KEY_RIGHT_OPTION) ||
+        (either && cachedCgKeyState(CG_EVENT_SOURCE_COMBINED, 58)),
+    );
   } catch {
     return false;
   }

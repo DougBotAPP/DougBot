@@ -23,6 +23,7 @@ export class LocalMicrophone {
     private send: (type: string, content: string) => void,
     private caption: (words: string, local?: boolean) => void,
     private replay?: (frame: ArrayBuffer) => void,
+    private deviceOnly = false,
   ) {}
   get routing() {
     return !!this.route;
@@ -33,7 +34,7 @@ export class LocalMicrophone {
     this.route = undefined;
     clearTimeout(route.timer);
     void route.input({ sessionId: this.id, operation: "stop" }).catch(() => {});
-    this.send("session.pointer.local", "");
+    if (!this.deviceOnly) this.send("session.pointer.local", "");
     if (failed) route.fail();
   }
   start(app: string, input: LocalInput, fail: () => void, preserveOnset = false) {
@@ -51,6 +52,7 @@ export class LocalMicrophone {
         if (this.route !== route) return;
         // An installation without the optional recognizer keeps the approval flow.
         if (result === null) {
+          if (this.deviceOnly) return this.stop(true);
           this.route = undefined;
           for (const frame of route.queue ?? []) this.replay?.(frame);
           return;
@@ -59,7 +61,8 @@ export class LocalMicrophone {
         route.timer = setTimeout(() => {
           if (this.route === route) this.stop(true);
         }, 3000);
-        this.send("session.pointer.local", app);
+        if (this.deviceOnly) this.acknowledge(true);
+        else this.send("session.pointer.local", app);
       })
       .catch(() => {
         if (this.route === route) this.stop(true);

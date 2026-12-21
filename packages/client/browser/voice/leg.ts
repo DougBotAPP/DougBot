@@ -9,6 +9,7 @@ import { HouseLeg } from "./leg-house";
 export type LiveEvent = { type: string; delta?: string; [key: string]: unknown };
 
 export interface LegHandlers {
+  controlOnly?: boolean;
   prioritizeMic?: boolean;
   relayOrigin?: string;
   workletUrl?: string;
@@ -196,6 +197,8 @@ export async function openVoiceLeg(
   let first = opened;
   // The person took long to allow the microphone: the session's ticket is about to expire.
   if (first.transport === "relay" && Date.now() - asked > TICKET_KEPT_MS) first = await start({ transports });
+  if (handlers.controlOnly && (first.transport !== "relay" || first.engine === "gemini"))
+    throw new Error("Control needs the house relay");
   if (first.transport === "relay") return HouseLeg.open(track, first, handlers);
   return LiveLeg.open(
     track,

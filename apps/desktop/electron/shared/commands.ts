@@ -297,6 +297,7 @@ export const APP_EVENTS: readonly string[] = [
   "local-server://reach",
   "host://new",
   "pointer://open",
+  "pointer://aim",
   "pointer://shortcut",
 ];
 

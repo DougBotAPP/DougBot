@@ -66,6 +66,7 @@ export interface PointerAgent {
 }
 
 export interface PointerWorkspace {
+  localControlOnly?: boolean;
   server: string;
   orgId: string;
   orgName: string;
@@ -535,7 +536,9 @@ export interface Host {
   /** Floating screen pointer: hit-test the OS UI element under overlay-local coordinates `(x, y)`. */
   pointerHit(x: number, y: number, confirm?: boolean): Promise<ScreenHitTarget | null>;
   /** Hides the floating screen pointer overlay cleanly. */
-  pointerHide(): Promise<void>;
+  pointerHide(menu?: boolean): Promise<void>;
+  onPointerAim?(listener: (point: { x: number; y: number }) => void): () => void;
+  pointerLocalStart?(input: { server: string; orgId: string; agentId: string; language: string }): Promise<string>;
   pointerVisible(): Promise<boolean>;
   /** Marks whether a selection is locked so releasing Right Option / Right Alt keeps the composer open. */
   pointerFocus(): Promise<void>;

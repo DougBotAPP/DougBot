@@ -5,6 +5,7 @@ test("one explicit browser request preserves the destination", () => {
   expect(requestedSite("Doug, abre o site do Google pra mim.")).toBe("https://google.com/");
   expect(requestedSite("Abra o site exemplo ponto com ponto br!")).toBe("https://exemplo.com.br/");
   expect(requestedSite("Entra no YouTube.")).toBe("https://youtube.com/");
+  expect(requestedSite("Abre pra mim o You Tube na minha tela")).toBe("https://youtube.com/");
   expect(requestedSite("Please open https://Example.org/Docs")).toBe("https://example.org/Docs");
   expect(requestedSite("Go to github dot com")).toBe("https://github.com/");
 });

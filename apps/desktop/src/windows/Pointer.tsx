@@ -134,6 +134,9 @@ function PointerSession({
     [],
   );
   const [pins, setPins] = useState<Pin[]>([]);
+  const [visual, setVisual] = useState(false);
+  const previewPending = useRef(false);
+  const resumeVoice = useRef(false);
   const prior = useRef<Pin[] | null>(null);
   const sequence = useRef(0);
   const [targets, setTargets] = useState<PointerTargets | null>(null);
@@ -272,14 +275,30 @@ function PointerSession({
     };
   }, [host, targets, calling, chosen]);
   const [launch, setLaunch] = useState<{ call: NonNullable<typeof live.call>; app: string }>();
+  const onUnsupported = () =>
+    setError(
+      pt
+        ? "Neste Mac, posso abrir sites e apps. Para mostrar algo, segure Option e selecione a área."
+        : "I can open sites and apps on this Mac. Hold Option to select an area.",
+    );
   const startControl = (option: NonNullable<typeof initial>) => {
     const { workspace, agent, value } = option;
-    const call = live.start({ server: workspace.server, orgId: workspace.orgId, agentId: agent.id });
+    const call = live.start(
+      { server: workspace.server, orgId: workspace.orgId, agentId: agent.id },
+      mac
+        ? {
+            deviceOnly: !!workspace.localControlOnly,
+            unhandled: () => {
+              onUnsupported();
+            },
+          }
+        : undefined,
+    );
     if (!call) return;
     liveCall.current = call;
     setChosen(value);
     const selected = pins[0]?.hit;
-    if (selected) {
+    if (selected && !workspace.localControlOnly) {
       review.clear();
       setPins([]);
       setLaunch({ call, app: (selected.controlApp ?? selected.app ?? "").trim() });
@@ -311,7 +330,8 @@ function PointerSession({
     if (launch.call !== live.call) return setLaunch(undefined);
     if (live.state?.phase !== "live" || !live.call.sessionId) return;
     setLaunch(undefined);
-    if (live.focusApp || !live.state.micOn || live.updating || pins.length || pointing) return;
+    if (live.focusApp || !live.state.micOn || live.updating || (pins.length && !live.call.localOnly) || pointing)
+      return;
     if (canFocusApp(launch.app)) void live.share([], launch.app, true);
     else if (host.platform === "mac") void live.share([], undefined, true);
     else setError(pt ? "Aponte para um app para ativar o automático." : "Point at an app to enable automatic control.");
@@ -369,7 +389,34 @@ function PointerSession({
     current?.agent.isRightHand
   );
   const busy = sending || dictating || calling || review.capturing;
-  const needsReview = review.required && !review.current;
+  const needsReview = (review.required || (visual && pins.length > 0)) && !review.current;
+  const captureSelection = useEffectEvent(() => {
+    previewPending.current = false;
+    void review.capture();
+    if (resumeVoice.current) {
+      resumeVoice.current = false;
+      void voice.toggle();
+    }
+  });
+  useEffect(() => {
+    if (visual && !pointing && !compact && pins.length && current && previewPending.current && !review.capturing)
+      captureSelection();
+  }, [visual, pointing, compact, pins, current, review.capturing]);
+  const aim = useEffectEvent((point: PointerOpenPayload["cursor"]) => {
+    if (!mac || compact || pointing || sending || dictating || review.capturing || !current || pins.length >= MAX_PINS)
+      return;
+    prior.current = pins;
+    resumeVoice.current = !!live.state?.micOn;
+    if (calling) live.stop();
+    setError(null);
+    setOrigin(point);
+    setPointing(true);
+    void host.pointerFocus().catch(() => {});
+  });
+  useEffect(() => {
+    if (!mac || compact || pointing) return;
+    return host.onPointerAim?.((point) => aim(point));
+  }, [host, mac, compact, pointing]);
 
   const tooLong = draft.length > MAX_LENGTH && Array.from(draft.trim()).length > MAX_LENGTH;
   const disconnected = targets && !options.length;
@@ -591,6 +638,17 @@ function PointerSession({
   const finish = (pinned: Pin[], cancelled = false) => {
     if (preview && !cancelled) choose(preview);
     setPreview(undefined);
+    if (
+      !cancelled &&
+      !calling &&
+      mac &&
+      !targets?.wayland &&
+      pinned.length &&
+      (prior.current !== null || current?.workspace.localControlOnly)
+    ) {
+      setVisual(true);
+      previewPending.current = true;
+    } else if (cancelled || !pinned.length) resumeVoice.current = false;
     prior.current = null;
     setPins(pinned);
     setHover(null);
@@ -616,7 +674,7 @@ function PointerSession({
   const submit = async (prompt = draft) => {
     const text = prompt.trim();
     if (!text || busy || !destination || !current || Array.from(text).length > MAX_LENGTH) return;
-    if (host.platform === "mac" && !pins.length && !chat && requestedMacDestination(text)) {
+    if (host.platform === "mac" && requestedMacDestination(text)) {
       setSending(true);
       setError(null);
       try {
@@ -743,6 +801,10 @@ function PointerSession({
             className="pt-companion__logo"
             {...grip}
             data-mic={mic || undefined}
+            onContextMenu={(event) => {
+              event.preventDefault();
+              void host.pointerHide(true).catch(() => {});
+            }}
             aria-label={mic ? (pt ? "Abrir Doug, microfone ligado" : "Open Doug, microphone on") : expand}
             title={
               pt
@@ -755,7 +817,7 @@ function PointerSession({
               void host.pointerFocus().catch(() => {});
             }}
           >
-            <DougFace size={56} art="logo" face={mic ? "happy" : calling ? "sleeping" : "idle"} />
+            <DougFace size={36} art="logo" face={mic ? "happy" : calling ? "sleeping" : "idle"} />
             {mic && (
               <span className="pt-companion__mic">
                 <Icon name="mic" size={14} />
@@ -905,6 +967,14 @@ function PointerSession({
                     disabled={busy || !current}
                     onClick={() => {
                       if (!destination || !current) return;
+                      if (mac && pins.length && (visual || current.workspace.localControlOnly)) {
+                        void voice.toggle();
+                        return;
+                      }
+                      if (mac && current.workspace.localControlOnly) {
+                        startControl(current);
+                        return;
+                      }
                       review.clear();
                       setChosen(current.value);
                       live.start(destination);
@@ -1027,7 +1097,7 @@ function PointerSession({
                 }
                 name={name}
                 pt={pt}
-                pins={pins}
+                pins={live.call?.localOnly ? [] : pins}
                 remove={remove}
                 onPoint={() => {
                   prior.current = pins;

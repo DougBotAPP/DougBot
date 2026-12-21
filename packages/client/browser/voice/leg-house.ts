@@ -124,6 +124,7 @@ export class HouseLeg {
   private playhead = 0;
   private playing = new Set<AudioBufferSourceNode>();
   private started = false;
+  private controlBound = false;
   private queue: string[] = [];
   private closing: Promise<void> | null = null;
   private ended = false;
@@ -147,7 +148,13 @@ export class HouseLeg {
         handlers.event?.({ type: local ? "session.pointer.caption" : "session.point.caption", delta });
       },
       (frame) => {
-        if (this.started && !this.ended && ws.readyState === WebSocket.OPEN) ws.send(frame);
+        if (
+          this.started &&
+          !this.ended &&
+          (!handlers.controlOnly || this.controlBound) &&
+          ws.readyState === WebSocket.OPEN
+        )
+          ws.send(frame);
       },
     );
     this.ws = ws;
@@ -196,7 +203,12 @@ export class HouseLeg {
             numberOfOutputs: 0,
           });
           leg.capture.port.onmessage = (e) => {
-            if (leg.started && ws.readyState === WebSocket.OPEN && !leg.local.frame(e.data))
+            if (
+              leg.started &&
+              (!handlers.controlOnly || leg.controlBound) &&
+              ws.readyState === WebSocket.OPEN &&
+              !leg.local.frame(e.data)
+            )
               ws.send(e.data as ArrayBuffer);
           };
           leg.replaceInput(input);
@@ -281,6 +293,7 @@ export class HouseLeg {
   }
 
   pointerBrowser(app: string, machineId?: string) {
+    this.controlBound = !!app;
     this.send({ type: "session.pointer.browser", content: app, ...(machineId ? { machineId } : {}) });
   }
   private send(event: Record<string, unknown>) {

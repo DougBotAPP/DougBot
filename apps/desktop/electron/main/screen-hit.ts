@@ -171,10 +171,10 @@ export function windowsRightAltPressed(): boolean {
  * - macOS: Right Option (`kVK_RightOption = 61`) via `CGEventSourceKeyState`.
  * - Windows: Right Alt (`VK_RMENU = 0xA5`) via `GetAsyncKeyState`.
  */
-export async function isHoldTriggerPressed(): Promise<boolean> {
+export async function isHoldTriggerPressed(either = false): Promise<boolean> {
   if (isMac()) {
     const mac = await import("./mac-native");
-    return mac.rightOptionPressed();
+    return mac.rightOptionPressed(either);
   }
   if (isWindows()) return windowsRightAltPressed();
   return false;

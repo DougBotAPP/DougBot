@@ -1,6 +1,7 @@
 import type { ApiClient } from "../../src/api/client";
 import { commandHint } from "./command-hint";
 import { openVoiceLeg, type VoiceLeg } from "./leg";
+import { LocalMicrophone } from "./local-input";
 import { SpeechPriority, SpeechWait } from "./speech-priority";
 
 /**
@@ -36,6 +37,8 @@ export class AgentCall {
   private ctx: AudioContext | null = null;
   private mic: MediaStream | null = null;
   private leg: VoiceLeg | null = null;
+  private device?: LocalMicrophone;
+  private capture?: AudioWorkletNode;
   private audio: HTMLAudioElement | null = null;
   private analyser: AnalyserNode | null = null;
   private micAnalyser: AnalyserNode | null = null;
@@ -59,6 +62,8 @@ export class AgentCall {
       onSpokenCancel?: () => void;
       onSpokenAction?: (action?: { app: string; approvalId: string }) => void;
       prioritizeMic?: boolean;
+      controlOnly?: boolean;
+      device?: { start(): Promise<string>; unhandled(text: string): void };
       workletUrl?: string;
       foldBands?: (bins: Uint8Array, rate: number, out: Float32Array) => void;
     },
@@ -140,6 +145,44 @@ export class AgentCall {
     try {
       this.ctx = new AudioContext();
       if (this.ctx.state === "suspended") void this.ctx.resume().catch(() => {});
+      if (this.o.device) {
+        // A server without personal Control must never get a regular agent
+        // call as a substitute. This branch opens no socket or WebRTC leg.
+        const ctx = this.ctx;
+        const url = this.o.workletUrl;
+        if (!url) throw new Error("Missing audio worklet");
+        const [track, id] = await Promise.all([
+          this.openMic(),
+          this.o.device.start().then(async (id) => {
+            if (this.done) await this.o.api.liveVoice.endSession(this.o.orgId, id).catch(() => {});
+            else this.opened = id;
+            return id;
+          }),
+          ctx.audioWorklet.addModule(url),
+        ]);
+        if (this.done) return;
+        this.device = new LocalMicrophone(
+          id,
+          (type, text) => {
+            if (!this.done && type === "session.pointer.utterance") this.o.device?.unhandled(text);
+          },
+          (text) => this.caption("me", text, true),
+          undefined,
+          true,
+        );
+        const capture = new AudioWorkletNode(ctx, "dougbot-pcm", {
+          processorOptions: { rate: 24000, prioritizeMic: true },
+          numberOfInputs: 1,
+          numberOfOutputs: 0,
+        });
+        this.capture = capture;
+        capture.port.onmessage = (e) => {
+          if (!this.done && this.state.micOn) this.device?.frame(e.data);
+        };
+        ctx.createMediaStreamSource(new MediaStream([track])).connect(capture);
+        this.set({ phase: "live", startedAt: Date.now() });
+        return;
+      }
       const hint = this.o.prioritizeMic ? commandHint() : undefined;
       // The microphone and the session at once: neither waits for the other.
       this.leg = await openVoiceLeg(
@@ -166,6 +209,7 @@ export class AgentCall {
           relayOrigin: this.o.relayOrigin,
           workletUrl: this.o.workletUrl,
           prioritizeMic: this.o.prioritizeMic,
+          controlOnly: this.o.controlOnly,
           event: (e) => {
             if (this.done) return;
             if (e.type === "session.started") this.set({ phase: "live", startedAt: Date.now() });
@@ -330,7 +374,11 @@ export class AgentCall {
       leg.pointerBrowser(app ?? "", machineId);
   }
 
+  get localOnly() {
+    return !!this.device;
+  }
   get localMicrophone() {
+    if (this.device) return this.device;
     const leg = this.leg;
     if (this.o.prioritizeMic && leg && "local" in leg && leg.session.engine !== "gemini") return leg.local;
     return undefined;
@@ -338,6 +386,7 @@ export class AgentCall {
   // A disabled capture track still produces silence. Tell the pointer relay to
   // discard a pending recognition instead of treating that silence as consent.
   private pointerInput(on: boolean) {
+    if (!on) this.device?.stop();
     const session = this.leg?.session;
     if (this.o.prioritizeMic && session?.transport === "relay" && session.engine !== "gemini") this.leg?.hear(on);
   }
@@ -377,6 +426,9 @@ export class AgentCall {
 
   private cleanup() {
     this.done = true;
+    this.device?.stop();
+    this.capture?.port.close();
+    this.capture?.disconnect();
     clearInterval(this.priorityTimer);
     if (this.captionIdle) clearTimeout(this.captionIdle);
     this.speechWait.finish();

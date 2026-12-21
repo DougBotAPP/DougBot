@@ -145,6 +145,10 @@ describe("Pointer overlay", () => {
         expect(get(".pt-companion__logo").textContent).toBe("");
         expect(lastX).toBe(before - 68);
         expect(hide).not.toHaveBeenCalled();
+        get(".pt-companion__logo").dispatchEvent(
+          new window.MouseEvent("contextmenu", { bubbles: true, cancelable: true }),
+        );
+        expect(hide).toHaveBeenCalledWith(true);
         localStorage.removeItem("pointer.floating.position");
       },
       (host) => {
@@ -344,10 +348,44 @@ describe("Pointer overlay", () => {
       expect(input().value).toBe("");
       expect(get<HTMLButtonElement>('[aria-label="Enviar"]').disabled).toBe(true);
       expect(ask).not.toHaveBeenCalled();
-      await type(`${input().value}abra o calendário`);
+      const open = spyOn(host, "pointerOpenSite").mockResolvedValueOnce(true);
+      await type("abra o calendário");
       await click("Enviar");
-      expect(ask).toHaveBeenCalledTimes(1);
+      expect(open).toHaveBeenCalledWith("abra o calendário");
+      expect(ask).not.toHaveBeenCalled();
     }));
+
+  test("Option is scoped to the expanded bar and captures the selection for Doug", async () => {
+    let aim: ((point: { x: number; y: number }) => void) | undefined;
+    await overlay(
+      async ({ container, host, click, select, type }) => {
+        const ask = spyOn(host, "pointerAsk");
+        expect(aim).toBeUndefined();
+        await click("Abrir Doug");
+        await until(() => container.querySelector(".pt-identity"));
+        await act(async () => aim?.({ x: 100, y: 100 }));
+        await select(190, 60);
+        await until(() => container.querySelector(".pt-review img"));
+        expect(ask).not.toHaveBeenCalled();
+        await type("O que é isso?");
+        await click("Enviar");
+        expect(ask.mock.calls[0]?.[0].reviewId).toBeTruthy();
+      },
+      (host) => {
+        Object.assign(host, { fake: false });
+        host.onPointerAim = (listener) => {
+          aim = listener;
+          return () => {
+            aim = undefined;
+          };
+        };
+        host.onPointerOpen = (listener) => {
+          listener({ mode: "floating", display: { x: 0, y: 0, width: 900, height: 600 }, cursor: { x: 100, y: 100 } });
+          return () => {};
+        };
+      },
+    );
+  });
 
   test("reverse drag sends only the crop, stops at five and keeps the panel mounted across the reply", () =>
     overlay(async ({ host, select, get, click, type, input, key, container }) => {

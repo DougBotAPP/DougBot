@@ -6,6 +6,7 @@ export const MAC_DESKTOP = "@mac-desktop";
 const sites = new Map([
   ["google", "google.com"],
   ["youtube", "youtube.com"],
+  ["you tube", "youtube.com"],
   ["gmail", "mail.google.com"],
   ["github", "github.com"],
   ["instagram", "instagram.com"],
@@ -29,12 +30,12 @@ function commandOf(text: string): string | undefined {
 
 export function requestedSite(text: string): string | undefined {
   const command = commandOf(text)?.replace(
-    /(?:,? +)(?:por favor|please|pra mim|para mim|no navegador|no meu mac|in my browser|on my mac)$/iu,
+    /(?:,? +)(?:por favor|please|pra mim|para mim|no navegador|no meu mac|na minha tela|aqui|in my browser|on my mac)$/iu,
     "",
   );
   if (!command) return;
   const target =
-    /^(?:(?:pode |você pode )?(?:abr[ae]|abrir|acesse|acessa|entre (?:em|no|na)|entra (?:em|no|na)) +(?:o |a )?(?:site (?:d[aoe] )?)?|(?:(?:can|could) you )?(?:open|visit|go to) +(?:the )?(?:website )?)(.+)$/iu.exec(
+    /^(?:(?:pode |você pode )?(?:abr[ae]|abrir|acesse|acessa|entre (?:em|no|na)|entra (?:em|no|na)) +(?:(?:pra mim|para mim|aí|aqui) +)?(?:o |a )?(?:site (?:d[aoe] )?)?|(?:(?:can|could) you )?(?:open|visit|go to) +(?:the )?(?:website )?)(.+)$/iu.exec(
       command,
     )?.[1];
   if (!target) return;

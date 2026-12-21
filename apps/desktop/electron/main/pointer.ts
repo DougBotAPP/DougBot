@@ -201,6 +201,7 @@ let localCall:
       agentId: string;
       sessionId: string;
       app?: string;
+      localOnly?: boolean;
       binding?: { scopeId: string; machineId: string };
       pt: boolean;
     }
@@ -739,7 +740,13 @@ function startHoldWatcher(): void {
   holdTimer = setInterval(() => {
     if (holdPollInFlight) return;
     holdPollInFlight = true;
-    void isHoldTriggerPressed()
+    const mac = isMac();
+    if (mac && (!isVisible() || floating || !livePanel)) {
+      holdPollInFlight = false;
+      holdDownSince = null;
+      return;
+    }
+    void isHoldTriggerPressed(mac)
       .then(async (pressed) => {
         if (holdTimer === null) return;
         if (!pressed) waitForRelease = false;
@@ -754,6 +761,21 @@ function startHoldWatcher(): void {
         } else {
           holdDownSince = null;
         }
+        if (mac) {
+          if (
+            pressed &&
+            holdDownSince !== null &&
+            now - holdDownSince >= HOLD_ACTIVATE_MS &&
+            !floating &&
+            livePanel &&
+            isVisible()
+          ) {
+            waitForRelease = true;
+            const cursor = api().screen.getCursorScreenPoint();
+            emitTo(LABEL, "pointer://aim", { x: cursor.x - currentDisplay.x, y: cursor.y - currentDisplay.y });
+          }
+          return;
+        }
         const action = stepHoldState(pressed, now, {
           downSince: holdDownSince,
           visible: isVisible() && (!floating || !!localCall),
@@ -761,10 +783,7 @@ function startHoldWatcher(): void {
           locked: selectionLocked,
         });
         if (action === "open") await open("pointing", true);
-        else if (action === "hide") {
-          if (isMac()) await open("floating");
-          else hide();
-        }
+        else if (action === "hide") hide();
       })
       .catch(() => {})
       .finally(() => {
@@ -877,10 +896,16 @@ export async function targets(automatic = false): Promise<PointerTargets> {
   const places = signed.flatMap(({ server, orgs }) =>
     orgs.slice(0, 6).map((org) => ({ server, orgId: org.id, orgName: org.name })),
   );
+  const legacy = new Set<string>();
   const result = await resolvePointerTargets(places, lastChosen, automatic, async ({ server, orgId }) => {
     const res = await withSession(server, "GET", `/api/app/organizations/${orgId}/agents`, null);
-    return res.status === 200 ? parseAgents(JSON.parse(res.body)) : [];
+    if (res.status !== 200) return [];
+    const body = JSON.parse(res.body);
+    if (isMac() && body.pointerControl !== true) legacy.add(JSON.stringify([server, orgId]));
+    return parseAgents(body);
   });
+  for (const w of result.workspaces)
+    if (legacy.has(JSON.stringify([w.server, w.orgId]))) Object.assign(w, { localControlOnly: true });
   return isWayland() ? { ...result, wayland: true } : result;
 }
 
@@ -1001,6 +1026,12 @@ async function liveStart(args: Json) {
   const orgId = str(args.orgId);
   const agentId = str(args.agentId);
   if (!isVisible() || !goodId(orgId) || !goodId(agentId)) throw "bad_target";
+  if (isMac() && args.localOnly === true) {
+    endLocalAudio();
+    const sessionId = randomUUID();
+    localCall = { server, org: orgId, agentId, sessionId, pt: str(args.language).startsWith("pt"), localOnly: true };
+    return sessionId;
+  }
   const channelId = await resolveDmChannel(server, orgId, agentId);
   if (!isVisible()) throw "cancelled";
   const sdp = typeof args.sdp === "string" ? args.sdp : undefined;
@@ -1030,6 +1061,8 @@ let cueSession = "";
 let cueUpdate = 0;
 async function liveUpdate(args: Json, kind: "screen" | "end") {
   const sessionId = str(args.sessionId);
+  const local = localCall?.sessionId === sessionId && localCall.localOnly && localCall;
+  if (local && (args.server !== local.server || args.orgId !== local.org)) throw "bad_session";
   if (kind === "screen" && (!isVisible() || !Array.isArray(args.pins))) throw "bad_pins";
   if (localCall?.sessionId === sessionId) {
     endLocalAudio();
@@ -1062,6 +1095,12 @@ async function liveUpdate(args: Json, kind: "screen" | "end") {
     !isWayland() &&
     existsSync(join(runnerRoot(), "voice", "point.sock"));
   if (kind === "screen") cueSession = sessionId;
+  if (local) {
+    if (kind === "end") return;
+    if (!macControl) throw "local_only";
+    local.app = MAC_DESKTOP;
+    return;
+  }
   const response = await voiceWithSession(
     str(args.server),
     str(args.orgId),
@@ -1076,7 +1115,8 @@ async function liveUpdate(args: Json, kind: "screen" | "end") {
         },
   );
   if (response.status < 200 || response.status >= 300) throw `voice_failed_${response.status}`;
-  const confirmed = focusApp ? JSON.parse(response.body) : undefined;
+  const confirmed = kind === "screen" ? JSON.parse(response.body) : undefined;
+  if (kind === "screen" && confirmed?.ok !== true) throw "focus_not_confirmed";
   if (focusApp && confirmed?.focusApp !== focusApp) throw "focus_not_confirmed";
   if (kind === "screen" && sequence === generation && update === cueUpdate && isVisible()) {
     if (localCall?.sessionId === sessionId && localCall.server === args.server && localCall.org === args.orgId) {
@@ -1346,7 +1386,7 @@ export function installShortcuts(): void {
   shortcuts.install();
   if (!shortcutsEnabled()) return;
   prepareScreenHitWorker();
-  if (shortcuts.settings.holdToPoint) startHoldWatcher();
+  if (isMac() || shortcuts.settings.holdToPoint) startHoldWatcher();
 }
 
 /** Releases the pointing shortcuts and emergency stop on quit. */
@@ -1363,7 +1403,7 @@ export function setShortcuts(update: PointerShortcutUpdate) {
   const settings = shortcuts.save(update);
   if (settings.on && !wasOn) prepareScreenHitWorker();
   if (settings.on && (firstSetup || !wasOn)) showFloatingDoug();
-  if (settings.on && settings.holdToPoint) startHoldWatcher();
+  if (settings.on && (isMac() || settings.holdToPoint)) startHoldWatcher();
   else stopHoldWatcher();
   if (!settings.on) {
     disposeScreenHitWorkers();
@@ -1388,7 +1428,25 @@ export function registerCommands(openMainUrl: (url: URL) => Promise<void>): void
     (args) => hitAt(Number(args.x ?? 0), Number(args.y ?? 0), args.confirm === true),
     pointerOnly,
   );
-  register("pointer_hide", () => hide(), pointerOnly);
+  register(
+    "pointer_hide",
+    (args) => {
+      if (args.menu !== true) return hide();
+      if (!isMac() || !floating || !isVisible()) return;
+      const sequence = generation;
+      api()
+        .Menu.buildFromTemplate([
+          {
+            label: api().app.getLocale().startsWith("pt") ? "Fechar Doug" : "Close Doug",
+            click: () => {
+              if (sequence === generation && floating) hide();
+            },
+          },
+        ])
+        .popup({ window: window() ?? undefined });
+    },
+    pointerOnly,
+  );
   register("pointer_visible", () => isVisible(), pointerOnly);
   register(
     "pointer_focus",
@@ -1424,6 +1482,7 @@ export function registerCommands(openMainUrl: (url: URL) => Promise<void>): void
     "pointer_live_command",
     async (args) => {
       if (!isVisible()) throw "hidden";
+      if (localCall?.localOnly) return false;
       const response = await voiceWithSession(str(args.server), str(args.orgId), {
         kind: "command",
         sessionId: str(args.sessionId),

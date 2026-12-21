@@ -163,6 +163,8 @@ test("only the caller can replace or clear an active agent call's screen pins", 
   expect((await bia(path, { json })).status).toBe(404);
   expect((await ana(path.replace(orgId, Bun.randomUUIDv7()), { json })).status).toBe(404);
   expect((await ana(path, { json: {} })).status).toBe(400);
+  expect((await ana(path, { json: { on: true, screen: null } })).status).toBe(400);
+  expect(await (await ana(path, { json: { screen: null } })).json()).toEqual({ ok: true });
   expect((await ana(path, { json: { screen: { app: "  " } } })).status).toBe(400);
   const invalid = { ...json.screen, items: [{ app: "Editor", rect: { x: 1, y: 1, width: 0, height: 5 } }] };
   for (const route of [path, `/api/app/organizations/${orgId}/channels/${channelId}/messages`]) {

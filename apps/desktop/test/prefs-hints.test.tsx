@@ -232,6 +232,7 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
       (el) => {
         expect(el.querySelector(".dk-phead .dk-lead")).toBeNull();
         const behavior = [...el.querySelectorAll(".dk-card")].at(-1) as HTMLElement;
+        expect(el.textContent).toContain("With the bar open, hold Option and select an area.");
         expect(rows(behavior)).toEqual([
           // The language this computer shows the app in (ADR 0122): nothing to explain.
           { title: "Language", hint: null, line: null },
@@ -256,13 +257,6 @@ describe("Preferences: a setting's explanation behind its ⓘ", () => {
           {
             title: "Quick ask",
             hint: "Opens a floating bar to ask without switching apps.",
-            line: null,
-          },
-          {
-            title: "Hold right Option to point",
-            hint: "Optional. Off by default so it does not interfere with keyboards that use right Option for symbols like ?.",
-            switch:
-              "Optional. Off by default so it does not interfere with keyboards that use right Option for symbols like ?.",
             line: null,
           },
           { title: "Show in the menu bar", hint: null, switch: null, line: null },

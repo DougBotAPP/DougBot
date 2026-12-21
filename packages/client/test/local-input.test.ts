@@ -95,3 +95,29 @@ test("Mac control preserves a command spoken while local recognition starts, and
   expect(cloud).toEqual([1, 2]);
   mic.stop();
 });
+
+test("Mac device-only mode streams immediately without relay and fails closed if dictation is absent", async () => {
+  for (const available of [true, false]) {
+    const events: string[] = [];
+    const mic = new LocalMicrophone(
+      "mac",
+      (type) => events.push(type),
+      () => {},
+      () => events.push("cloud"),
+      true,
+    );
+    mic.start(
+      "@mac-desktop",
+      async ({ operation }) => {
+        events.push(operation);
+        return available ? true : null;
+      },
+      () => events.push("unavailable"),
+      true,
+    );
+    mic.frame(new ArrayBuffer(960));
+    await Bun.sleep(1);
+    expect(events).toEqual(available ? ["start", "audio"] : ["start", "stop", "unavailable"]);
+    mic.stop();
+  }
+});

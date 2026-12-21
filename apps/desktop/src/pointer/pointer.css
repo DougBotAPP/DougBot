@@ -2182,13 +2182,17 @@ body:has(.pt-root[data-capturing]) {
   background: transparent;
   border: 0;
   border-radius: var(--radius-xl);
-  filter: drop-shadow(0 3px 6px rgb(9 17 26 / 20%));
+  opacity: 0.72;
+  filter: drop-shadow(0 2px 3px rgb(9 17 26 / 14%));
   cursor: grab;
   touch-action: none;
   user-select: none;
 }
 .pt-companion__logo > * {
   pointer-events: none;
+}
+.pt-companion__logo:is(:hover, :focus-visible, [data-mic]) {
+  opacity: 1;
 }
 .pt-companion__logo:active {
   cursor: grabbing;
@@ -2199,7 +2203,7 @@ body:has(.pt-root[data-capturing]) {
   bottom: 0;
   display: grid;
   place-items: center;
-  width: var(--space-6);
+  width: var(--space-4);
   aspect-ratio: 1;
   border-radius: 50%;
   color: var(--pt-lime);
@@ -2207,7 +2211,7 @@ body:has(.pt-root[data-capturing]) {
 }
 @media (prefers-reduced-motion: no-preference) {
   .pt-companion__logo:not(:active) > .db-face {
-    animation: pt-breathe 4s ease-in-out infinite;
+    animation: pt-breathe 6s ease-in-out infinite;
   }
   .pt-companion__logo:hover > .db-face {
     scale: 1.06;
@@ -2215,6 +2219,6 @@ body:has(.pt-root[data-capturing]) {
 }
 @keyframes pt-breathe {
   50% {
-    translate: 0 -3px;
+    translate: 0 -1px;
   }
 }

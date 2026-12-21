@@ -455,26 +455,34 @@ export function liveVoiceRoutes(deps: AppDeps) {
       path: "/organizations/{orgId}/live-voice/sessions/{sessionId}/screen",
       tags,
       security,
-      summary: "Replace the screen pins on your active agent call, or clear them with null",
+      summary: "Set the agent's screen sharing or replace the caller's Pointer selection",
       description:
-        "Only the caller can replace this context. Send screen pins as untrusted context, or screen null with focusApp to pin only an application name. Send screen null alone to clear both. Surrounding text is discarded. Neither choice authorizes actions.",
+        "Send on for the agent desktop, or screen for the person's local context. Neither operation grants control.",
       request: {
         params: SessionParams,
         body: body(
-          z.object({
-            screen: ScreenRefInput.nullable(),
-            focusApp: z.string().min(1).max(64).optional(),
-            localNavigation: z.literal(true).optional(),
-          }),
+          z.union([
+            z.object({ on: z.boolean() }).strict(),
+            z
+              .object({
+                screen: ScreenRefInput.nullable(),
+                focusApp: z.string().min(1).max(64).optional(),
+                localNavigation: z.literal(true).optional(),
+              })
+              .strict(),
+          ]),
         ),
       },
       responses: {
         200: json(
-          z.object({
-            ok: z.literal(true),
-            focusApp: z.string().optional(),
-            local: z.object({ machineId: z.uuid(), scopeId: z.uuid() }).optional(),
-          }),
+          z.union([
+            z.object({ screenOn: z.boolean() }),
+            z.object({
+              ok: z.literal(true),
+              focusApp: z.string().optional(),
+              local: z.object({ machineId: z.uuid(), scopeId: z.uuid() }).optional(),
+            }),
+          ]),
         ),
         ...errors,
         ...tooMany,
@@ -482,8 +490,10 @@ export function liveVoiceRoutes(deps: AppDeps) {
     }),
     async (c) => {
       const { orgId, sessionId } = c.req.valid("param");
-      const { screen, focusApp, localNavigation } = c.req.valid("json");
+      const input = c.req.valid("json");
       const user = c.get("user");
+      if ("on" in input) return c.json(await setAgentSessionScreen(live(), user.id, orgId, sessionId, input.on), 200);
+      const { screen, focusApp, localNavigation } = input;
       if ((screen || focusApp) && !(await allowed(`live-voice-screen:${user.id}`, SCREEN_UPDATES)))
         return apiError(c, 429, "rate_limited", "Too many tries. Wait a minute.");
       const agentId = await setLiveSessionScreen(live(), user.id, orgId, sessionId, screen, focusApp);
@@ -935,26 +945,6 @@ export function liveVoiceRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId, roomId } = c.req.valid("param");
       return c.json(await clearRoomStage(live(), c.get("user").id, orgId, roomId), 200);
-    },
-  );
-
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/live-voice/sessions/{sessionId}/screen",
-      tags,
-      security,
-      summary: "Turn the agent's shared desktop screen on or off in an active 1:1 agent voice call",
-      request: {
-        params: SessionParams,
-        body: body(z.object({ on: z.boolean() })),
-      },
-      responses: { 200: json(z.object({ screenOn: z.boolean() })), ...errors },
-    }),
-    async (c) => {
-      const { orgId, sessionId } = c.req.valid("param");
-      const { on } = c.req.valid("json");
-      return c.json(await setAgentSessionScreen(live(), c.get("user").id, orgId, sessionId, on), 200);
     },
   );
 

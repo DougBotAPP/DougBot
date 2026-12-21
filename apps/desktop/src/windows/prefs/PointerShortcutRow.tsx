@@ -87,7 +87,7 @@ export function PointerShortcutRow() {
   const pointLabel = keys(settings?.accelerator ?? SHORTCUT_POINT).join(" + ");
   const quickLabel = keys(settings?.quickAccelerator ?? SHORTCUT_QUICK).join(" + ");
   const disabled = !settings?.on || busy;
-  const hasHold = host.platform !== "linux";
+  const hasHold = host.platform === "windows";
   return (
     <>
       <PrefRow
@@ -97,6 +97,13 @@ export function PointerShortcutRow() {
         desc={settings?.on && !settings.registered && t("desktop.prefs.pointer.unavailable")}
         under={
           <>
+            {host.platform === "mac" && (
+              <small>
+                {i18n.language.startsWith("pt")
+                  ? "Com a barra aberta, segure Option e selecione uma área."
+                  : "With the bar open, hold Option and select an area."}
+              </small>
+            )}
             {settings?.autoRegistered !== undefined && (
               <small>
                 {i18n.language.startsWith("pt") ? "Voz automática" : "Automatic voice control"}{" "}

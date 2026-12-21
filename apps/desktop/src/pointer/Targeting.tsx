@@ -142,7 +142,29 @@ export function Targeting({
         if (point === click.point) {
           pending.current = null;
           const current = hit && contains(hit.rect, point) ? hit : null;
-          resolvePick(current, click.more);
+          if (
+            host.platform === "mac" &&
+            (!current || current.rect.width * current.rect.height > window.innerWidth * window.innerHeight * 0.7)
+          ) {
+            // An inaccessible canvas often reports the whole window. Only
+            // capture a small area around the click, visible before sending.
+            const width = Math.min(320, window.innerWidth),
+              height = Math.min(180, window.innerHeight);
+            resolvePick(
+              {
+                app: current?.app || t("desktop.pointer.screen"),
+                role: "region",
+                label: t("desktop.pointer.area"),
+                rect: {
+                  x: Math.min(window.innerWidth - width, Math.max(0, Math.round(point.x - width / 2))),
+                  y: Math.min(window.innerHeight - height, Math.max(0, Math.round(point.y - height / 2))),
+                  width,
+                  height,
+                },
+              },
+              click.more,
+            );
+          } else resolvePick(current, click.more);
           if (click.more) {
             if (point.x === cursor.current.x && point.y === cursor.current.y) onHover(current);
             else queued = cursor.current;
@@ -170,7 +192,7 @@ export function Targeting({
       clearTimeout(timer);
       clearTimeout(settle);
     };
-  }, [host, onHover]);
+  }, [host, onHover, t]);
 
   useEffect(() => {
     const handleKey = (event: KeyboardEvent) => {

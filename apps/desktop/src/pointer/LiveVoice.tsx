@@ -72,6 +72,15 @@ export function useLiveVoice(
           host.pointerLocalInput,
           () => {
             if (current.current?.call !== call) return;
+            if (call?.localOnly) {
+              onError(
+                pt
+                  ? "Ditado local indisponível. Confira o idioma do Ditado no Mac ou digite o comando."
+                  : "Local dictation unavailable. Check Dictation language on this Mac or type your command.",
+              );
+              if (call.getState().micOn) call.toggleMic();
+              return;
+            }
             if (host.platform === "mac") return;
             cancel();
             automatic.current = undefined;
@@ -82,7 +91,7 @@ export function useLiveVoice(
       automatic.current = app;
       setAutoApp(app);
     },
-    [cancel, host],
+    [cancel, host, onError, pt],
   );
   const dispose = useCallback(() => {
     const active = current.current;
@@ -105,7 +114,7 @@ export function useLiveVoice(
     setState(null);
   };
 
-  const start = (target: Target) => {
+  const start = (target: Target, control?: { deviceOnly: boolean; unhandled: (text: string) => void }) => {
     if (current.current) return;
     onError(null);
     const { server, orgId, agentId } = target;
@@ -117,6 +126,16 @@ export function useLiveVoice(
       language,
       relayOrigin: server,
       prioritizeMic: true,
+      controlOnly: !!control,
+      device: control?.deviceOnly
+        ? {
+            start: async () => {
+              if (!host.pointerLocalStart) throw new Error("No local microphone");
+              return host.pointerLocalStart({ ...target, language });
+            },
+            unhandled: control.unhandled,
+          }
+        : undefined,
       onConnectionLost: () =>
         onError(pt ? "A conexão caiu. Inicie a voz novamente." : "Connection lost. Start voice again."),
       onSpokenCancel: () => {
@@ -238,7 +257,15 @@ export function useLiveVoice(
     } catch {
       if (active !== current.current) return;
       stop();
-      onError(pt ? "Não confirmei a seleção. Encerrei a chamada." : "Couldn’t confirm the selection. Call ended.");
+      onError(
+        auto && host.platform === "mac"
+          ? pt
+            ? "Controle do Mac indisponível. Nenhum comando foi enviado."
+            : "Mac control unavailable. No command was sent."
+          : pt
+            ? "Não consegui compartilhar a seleção. Tente enviar o recorte."
+            : "Couldn’t share the selection. Try sending a crop.",
+      );
     } finally {
       if (active === current.current) setUpdating(false);
     }
@@ -903,29 +930,33 @@ export function CallBar({
   const moveLabel = pt ? "Arraste ou use as setas para mover" : "Drag or use arrow keys to move";
   const suggested = state.ambiguousCommand?.button;
   const label =
-    automatic && waiting === "slow"
+    call.localOnly && state.micOn
       ? pt
-        ? "Aguardando…"
-        : "Waiting…"
-      : !listening
+        ? "Ouvindo neste Mac"
+        : "Listening on this Mac"
+      : automatic && waiting === "slow"
         ? pt
-          ? "Conectando…"
-          : "Connecting…"
-        : speaking
+          ? "Aguardando…"
+          : "Waiting…"
+        : !listening
           ? pt
-            ? "Falando"
-            : "Speaking"
-          : waiting
+            ? "Conectando…"
+            : "Connecting…"
+          : speaking
             ? pt
-              ? "Pensando"
-              : "Thinking"
-            : state.micOn
+              ? "Falando"
+              : "Speaking"
+            : waiting
               ? pt
-                ? "Ouvindo"
-                : "Listening"
-              : pt
-                ? "Mudo"
-                : "Mic off";
+                ? "Pensando"
+                : "Thinking"
+              : state.micOn
+                ? pt
+                  ? "Ouvindo"
+                  : "Listening"
+                : pt
+                  ? "Mudo"
+                  : "Mic off";
   return (
     <div
       className="pt-live"
