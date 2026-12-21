@@ -9,6 +9,19 @@ export const cutText = (text: string, max: number) => text.slice(0, Math.max(0, 
 export const cutMarked = (text: string, max: number) =>
   max < 1 ? "" : text.length > max ? `${cutText(text, max - 1)}…` : text;
 
+/** Give short sources their full text, then split what is left equally, keeping the input order. */
+export function shareTextBudget(texts: string[], budget: number, cut = cutText): string[] {
+  const parts = [...texts];
+  const order = texts.map((text, i) => ({ text, i })).sort((a, b) => a.text.length - b.text.length);
+  let left = budget;
+  for (const [k, { text, i }] of order.entries()) {
+    const take = Math.min(text.length, Math.max(0, Math.floor(left / (order.length - k))));
+    if (take < text.length) parts[i] = cut(text, take);
+    left -= take;
+  }
+  return parts;
+}
+
 /** "Ana's", for the English the agents read. */
 export const possessive = (name: string) => `${name}'s`;
 

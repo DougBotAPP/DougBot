@@ -9,6 +9,7 @@ import {
   pgSafeJson,
   pgSafeStringify,
   pgSafeText,
+  shareTextBudget,
   textOfBytes,
 } from "../src/format";
 import { oneLine } from "../src/mail/text";
@@ -101,5 +102,32 @@ test("a map entry is made once even when its value is absent", () => {
         }),
       ).toBe(value);
     expect(made).toBe(1);
+  }
+});
+
+test("2378254117: short sources keep their space and the long ones split what remains in any order", () => {
+  for (const short of ["", "Oi", "📌"]) {
+    for (const cut of [cutText, cutMarked]) {
+      for (let budget = 0; budget <= 60; budget++) {
+        const first = "a".repeat(12);
+        const second = "b".repeat(20);
+        for (const texts of [
+          [short, first, second],
+          [first, second, short],
+          [second, short, first],
+        ]) {
+          const parts = shareTextBudget(texts, budget, cut);
+          expect(parts.join("").length).toBeLessThanOrEqual(budget);
+          if (budget >= texts.join("").length) expect(parts).toEqual(texts);
+          const small = parts[texts.indexOf(short)];
+          if (budget >= 3 * short.length) expect(small).toBe(short);
+          const a = parts[texts.indexOf(first)] ?? "";
+          const b = parts[texts.indexOf(second)] ?? "";
+          expect(a).toEqual(cut(first, a.length));
+          expect(b).toEqual(cut(second, b.length));
+          if (a.length < first.length) expect(Math.abs(a.length - b.length)).toBeLessThanOrEqual(1);
+        }
+      }
+    }
   }
 });

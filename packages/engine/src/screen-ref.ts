@@ -1,6 +1,7 @@
 import { ValidationError } from "./errors";
+import { cutMarked, cutText, pgSafeText, shareTextBudget } from "./format";
 import { HIDDEN_INSTRUCTIONS_CUE, screenPageText } from "./hidden-instructions";
-import { untrustedBlock } from "./untrusted";
+import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
 
 /**
  * An element or region on the person's screen pointed at from the desktop floating overlay (`meta.screen`):
@@ -53,8 +54,8 @@ const SURROUNDING_IN_CONTEXT = 4_000;
 
 const cut = (value: unknown, max: number): string | undefined => {
   if (typeof value !== "string") return undefined;
-  const v = value.trim();
-  return v ? v.slice(0, max) : undefined;
+  const v = pgSafeText(value).trim();
+  return v ? cutText(v, max) : undefined;
 };
 
 const finiteNumber = (value: unknown, min: number, max: number): number | null => {
@@ -101,18 +102,9 @@ function cleanItem(raw: unknown): ScreenRefItem | null {
 
 /** The pointed screen element as stored: app name required, every text field trimmed and capped. */
 export function cleanScreenRef(input: ScreenRefInput): ScreenRef {
-  const base = cleanItem(input);
-  if (!base) throw new ValidationError("A screen selection needs the app's name", "message.screen");
-  const items = Array.isArray(input.items)
-    ? input.items
-        .slice(0, SCREEN_LIMITS.maxItems)
-        .map(cleanItem)
-        .filter((x): x is ScreenRefItem => x !== null)
-    : [];
-  return {
-    ...base,
-    ...(items.length > 0 ? { items } : {}),
-  };
+  const screen = screenRefOf({ screen: input });
+  if (!screen) throw new ValidationError("A screen selection needs the app's name", "message.screen");
+  return screen;
 }
 
 /** `meta.screen` read back, or null when the message has none or an invalid shape. */
@@ -150,19 +142,18 @@ export function screenRefLine(meta: Record<string, unknown> | null | undefined):
   };
   const pins = sent.items && sent.items.length > 1 ? sent.items : null;
   if (pins) {
-    const blocks = pins
-      .map((pin, idx) => {
-        const lines = [
-          `#${idx + 1} app: ${screenText(pin.app)}`,
-          ...(pin.windowTitle ? [`window: ${screenText(pin.windowTitle)}`] : []),
-          ...(pin.role ? [`role: ${screenText(pin.role)}`] : []),
-          ...(pin.label ? [`label: ${screenText(pin.label)}`] : []),
-          ...(pin.selection ? [`selected: ${screenText(pin.selection)}`] : []),
-          ...(pin.text ? [`text: ${screenText(pin.text)}`] : []),
-        ];
-        return lines.join("\n");
-      })
-      .join("\n\n");
+    const parts = pins.map((pin, idx) => {
+      const lines = [
+        `#${idx + 1} app: ${screenText(pin.app)}`,
+        ...(pin.windowTitle ? [`window: ${screenText(pin.windowTitle)}`] : []),
+        ...(pin.role ? [`role: ${screenText(pin.role)}`] : []),
+        ...(pin.label ? [`label: ${screenText(pin.label)}`] : []),
+        ...(pin.selection ? [`selected: ${screenText(pin.selection)}`] : []),
+        ...(pin.text ? [`text: ${screenText(pin.text)}`] : []),
+      ];
+      return neutralizeUntrusted(lines.join("\n"));
+    });
+    const blocks = shareTextBudget(parts, SCREEN_TEXT_IN_CONTEXT - 2 * (parts.length - 1), cutMarked).join("\n\n");
     const body = untrustedBlock("the screen elements they pinned in order (#1..#N)", blocks, SCREEN_TEXT_IN_CONTEXT);
     const cue = detected ? `\n${HIDDEN_INSTRUCTIONS_CUE}` : "";
     return `\n(sent by pinning ${pins.length} elements directly on their screen without switching apps; answer concisely, directly, and naturally about what they pinned — never mention screenshots, captures, PNGs, or technical metadata)\n${body}${cue}`;
