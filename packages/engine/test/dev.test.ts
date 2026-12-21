@@ -804,7 +804,7 @@ test("the checks' word says a failure first, and a log with no error is its end"
 });
 
 /**
- * The `doug` command against the server's own tools (docs/adr/doug-0219-local-folder-and-cli.md): what each side says
+ * The `doug` command against the server's own tools (docs/adr/doug-0220-local-folder-and-cli.md): what each side says
  * is held here, by running the one with the other.
  */
 describe("the doug command", () => {

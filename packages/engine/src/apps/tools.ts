@@ -89,7 +89,7 @@ export const APP_TOOL_NAMES = [
   "cancel_task",
   "list_files",
   "read_file",
-  // The DEV area (`dev-tools.ts`, docs/adr/doug-0219-local-folder-and-cli.md).
+  // The DEV area (`dev-tools.ts`, docs/adr/doug-0220-local-folder-and-cli.md).
   "dev_agents",
   "dev_projects",
   "dev_new",

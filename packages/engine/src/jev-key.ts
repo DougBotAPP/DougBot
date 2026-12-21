@@ -26,18 +26,34 @@ export type JevShownState = "off" | "ok" | "invalid" | "no_credit";
  * Where Jev is called and paid: TypeSafe's own API, OpenRouter with an OpenRouter key (ADR 0073 §9), or DougBot's
  * relay during the courtesy week (docs/adr/doug-0105-jev-courtesy-relay.md), paid by DougBot.
  */
-export type JevVia = "typesafe" | "openrouter" | "relay";
+export type JevVia = "typesafe" | "openrouter" | "opencode-go" | "relay";
 
 /** The courtesy week's credentials as a key: `jevr_<trialId>.<secret>`, sent to the relay without the prefix. */
 export const JEV_RELAY_KEY_PREFIX = "jevr_";
 
+// Internal only. A space cannot occur in a saved key (KEY_SHAPE). Go keys have no unique prefix.
+const GO_PREFIX = "opencode-go ";
+const GO_URL = "https://opencode.ai/inference/go/systemone/v1/systemone";
+
 /** OpenRouter's keys start with `sk-or-` (`sk-or-v1-…`), the relay's with `jevr_`; any other key is TypeSafe's. */
 export const jevViaOf = (key: string): JevVia =>
-  key.startsWith(JEV_RELAY_KEY_PREFIX) ? "relay" : key.startsWith("sk-or-") ? "openrouter" : "typesafe";
+  key.startsWith(GO_PREFIX)
+    ? "opencode-go"
+    : key.startsWith(JEV_RELAY_KEY_PREFIX)
+      ? "relay"
+      : key.startsWith("sk-or-")
+        ? "openrouter"
+        : "typesafe";
 
 /** Who answered, in an error's words. */
 const whoOf = (via: JevVia) =>
-  via === "openrouter" ? "OpenRouter" : via === "relay" ? "DougBot's Jev relay" : "TypeSafe";
+  via === "opencode-go"
+    ? "OpenCode Go"
+    : via === "openrouter"
+      ? "OpenRouter"
+      : via === "relay"
+        ? "DougBot's Jev relay"
+        : "TypeSafe";
 
 /**
  * Jev's name on OpenRouter: the aliases go to `~typesafe/jev-latest`, which also answers images and boxes there
@@ -58,6 +74,7 @@ export interface JevTrialHold {
 }
 
 export interface JevKeyView {
+  testResult?: JevState | "expired";
   /** `trial`: the courtesy week, while no key of its own is set and it hasn't ended. */
   source: "env" | "settings" | "trial" | null;
   /** Who the key is from. Null: no key, or a saved one this server can't open. */
@@ -86,9 +103,14 @@ export interface JevKey {
   /** How a call went. `key`: the one it was made with, so an answer for a key replaced since is dropped. */
   report(state: JevState, retryAfterMs?: number, key?: string): void;
   view(): Promise<JevKeyView>;
-  /** Checked with TypeSafe or OpenRouter first: a refused key is never stored (`jev_key_invalid`). */
+  /** Checked with the chosen provider first: a refused key is never stored (`jev_key_invalid`). */
   /** `from`: a workspace's own key it was copied from (§9), named in the audit rows. */
-  save(apiKey: string, userId: string, from?: { orgId: string; credentialId: string }): Promise<JevKeyView>;
+  save(
+    apiKey: string,
+    userId: string,
+    from?: { orgId: string; credentialId: string },
+    provider?: "typesafe" | "openrouter" | "opencode-go",
+  ): Promise<JevKeyView>;
   remove(userId: string): Promise<JevKeyView>;
   /** The relay Jev's courtesy week calls (`JEV_RELAY_URL`); null when it is off. */
   relayUrl: string | null;
@@ -132,6 +154,12 @@ export interface JevOrgSource {
   usable(): boolean;
   /** The way a call goes now; null when none (no key, the wallet empty, off or unserved, or skipped for now). */
   way(): Promise<JevWay | null>;
+  /**
+   * Whether Jev is set up for this workspace, paused for an outage or a rate limit or not: false only for what lasts
+   * until someone acts (no key, a key refused or out of credit, the wallet empty or not serving Jev). A judge that
+   * fails while this holds failed; without it there is no judge (ADR 9004 addendum 2026-12-17).
+   */
+  there(): boolean;
 }
 
 /** A fixed key (evals, tests), or the installation's. */
@@ -209,7 +237,11 @@ export function jevStateOf(status: number, body?: unknown, via: JevVia = "typesa
   const words = `${typeof detail === "string" ? detail : `${detail?.error_type ?? ""} ${detail?.message ?? ""}`} ${
     typeof b?.error?.message === "string" ? b.error.message : ""
   }`;
-  if (status === 402 || CREDIT_WORDS.test(words)) return "no_credit";
+  if (status === 402) return "no_credit";
+  // A rate limit or an outage passes whatever its words say ("add credits" in a 429 is no empty account).
+  if (status === 429) return "rate_limited";
+  if (status >= 500) return "down";
+  if (CREDIT_WORDS.test(words)) return "no_credit";
   if (via === "openrouter") {
     if (status === 403 && /key limit/i.test(words)) return "no_credit";
     if (status === 403 && /flagged|moderation/i.test(words)) return null;
@@ -217,8 +249,6 @@ export function jevStateOf(status: number, body?: unknown, via: JevVia = "typesa
   }
   // 403 is TypeSafe's answer to a request without a key (probed 2026-10-26), and OpenRouter's to a key it won't serve.
   if (status === 401 || status === 403) return "invalid";
-  if (status === 429) return "rate_limited";
-  if (status >= 500) return "down";
   return null;
 }
 
@@ -241,21 +271,38 @@ export interface JevCall {
  */
 async function systemOne(apiKey: string, call: JevCall) {
   const via = jevViaOf(apiKey);
+  const go = via === "opencode-go";
   const openRouter = via === "openrouter";
   if (via === "relay" && !call.relayUrl) return { state: "invalid" as const, status: 0, body: null };
-  const url = openRouter
-    ? `${OPENROUTER_URL}/api/alpha/decisions`
+  const url = go
+    ? GO_URL
+    : openRouter
+      ? `${OPENROUTER_URL}/api/alpha/decisions`
+      : via === "relay"
+        ? `${call.relayUrl}/api/jev-relay/v1/systemone`
+        : `${(call.baseURL ?? "https://api.typesafe.ai").replace(/\/$/, "")}/v1/systemone`;
+  const bearer = go
+    ? apiKey.slice(GO_PREFIX.length)
     : via === "relay"
-      ? `${call.relayUrl}/api/jev-relay/v1/systemone`
-      : `${(call.baseURL ?? "https://api.typesafe.ai").replace(/\/$/, "")}/v1/systemone`;
-  const bearer = via === "relay" ? apiKey.slice(JEV_RELAY_KEY_PREFIX.length) : apiKey;
+      ? apiKey.slice(JEV_RELAY_KEY_PREFIX.length)
+      : apiKey;
   const auth = { authorization: `Bearer ${bearer}`, "content-type": "application/json" };
+  // Go exposes the numbered release for both decisions and image questions.
+  const model = call.body.model;
+  const bodyModel = openRouter
+    ? openRouterJevModel(model)
+    : go && (model === "jev-latest" || model === "jev-preview")
+      ? "jev-1.14"
+      : model;
   let res: Response;
   try {
     res = await (call.fetch ?? fetch)(url, {
       method: "POST",
-      headers: openRouter ? { ...auth, ...OPENROUTER_HEADERS } : { ...auth, ...call.headers },
-      body: JSON.stringify(openRouter ? { ...call.body, model: openRouterJevModel(call.body.model) } : call.body),
+      ...(go ? { redirect: "error" as const } : {}),
+      headers: openRouter
+        ? { ...auth, ...OPENROUTER_HEADERS }
+        : { ...call.headers, ...(go ? { "user-agent": "DougBot" } : {}), ...auth },
+      body: JSON.stringify({ ...call.body, model: bodyModel }),
       signal: AbortSignal.timeout(call.timeoutMs),
     });
   } catch (error) {
@@ -294,7 +341,7 @@ export async function callJev<T>(source: JevKeySource, call: JevCall): Promise<T
 /** A tiny real call (about 50 tokens): only a real call can say that a key has no credit. */
 export async function checkJevKey(
   apiKey: string,
-  o: { fetch?: typeof fetch; baseURL?: string } = {},
+  o: { fetch?: typeof fetch; baseURL?: string; strict?: boolean } = {},
 ): Promise<JevState> {
   const question = {
     type: "noul",
@@ -306,6 +353,14 @@ export async function checkJevKey(
     timeoutMs: CHECK_TIMEOUT_MS,
     body: { model: "jev-latest", state: "ok", questions: { ok: question } },
   });
+  if (o.strict) {
+    const data = r.body as { answers?: { ok?: { noul?: number } }; error?: { code?: string } } | null;
+    if (r.state === "invalid" && data?.error?.code === "api_key_expired" && jevViaOf(apiKey) === "opencode-go") {
+      throw new ValidationError("OpenCode Go key expired", "jev_key_expired");
+    }
+    const score = data?.answers?.ok?.noul;
+    if (r.state === "ok" && !(typeof score === "number" && score > 0.5 && score <= 1)) return "down";
+  }
   return r.state ?? "unchecked";
 }
 
@@ -336,7 +391,10 @@ export async function deleteJevKey(tx: Executor, actor: AuditEntry["actor"]) {
 }
 
 const envError = () =>
-  new ConflictError("The Jev key is set in this server's settings (TYPESAFE_API_KEY).", "jev_key_env");
+  new ConflictError(
+    "The Jev key is set in this server's settings (TYPESAFE_API_KEY or JEV_OPENCODE_GO_API_KEY).",
+    "jev_key_env",
+  );
 const invalidError = (key: string) =>
   new ValidationError(`${whoOf(jevViaOf(key))} didn't accept this key.`, "jev_key_invalid");
 const TRIAL_AAD = "instance-jev-trial";
@@ -350,6 +408,8 @@ export function createJevKey(deps: {
   keyWrapper: KeyWrapper;
   keyWrappers: KeyWrapper[];
   envKey?: string;
+  /** Dedicated OpenCode Go subscription for server-wide decisions. Never inferred from a chat account. */
+  goKey?: string;
   fetch?: typeof fetch;
   baseURL?: string;
   /** `JEV_RELAY_URL`: where the courtesy week calls; null or undefined when it is off (or this server is the relay). */
@@ -361,9 +421,10 @@ export function createJevKey(deps: {
   now?: () => number;
 }): JevKey {
   const now = deps.now ?? Date.now;
-  const env = deps.envKey?.trim() || null;
+  const go = deps.goKey?.trim();
+  const env = go || deps.envKey?.trim() || null;
   // An env key that can't be sent reads as not accepted, and nothing calls with it.
-  const envKey = env && KEY_SHAPE.test(env) ? env : null;
+  const envKey = env && KEY_SHAPE.test(env) ? (go ? GO_PREFIX + go : env) : null;
   const tsa = { fetch: deps.fetch, baseURL: deps.baseURL };
   /** The saved row as last read. `key` is null when it doesn't open (another `DOUGBOT_SECRET`). */
   let saved: { key: string | null; hint: string; at: number } | null = null;
@@ -438,7 +499,7 @@ export function createJevKey(deps: {
     const onTrial = !env && !saved && trialKey() !== null;
     return {
       source: env ? "env" : saved ? "settings" : onTrial ? "trial" : null,
-      via: env ? jevViaOf(env) : saved?.key ? jevViaOf(saved.key) : onTrial ? "relay" : null,
+      via: go ? "opencode-go" : env ? jevViaOf(env) : saved?.key ? jevViaOf(saved.key) : onTrial ? "relay" : null,
       hint: env ? env.slice(-4) : (saved?.hint ?? null),
       state: !env && !saved && !onTrial ? "off" : state === "invalid" || state === "no_credit" ? state : "ok",
       trial: trialHold(),
@@ -467,10 +528,13 @@ export function createJevKey(deps: {
 
   // ── Doug Wallet, per workspace (docs/adr/doug-0135-doug-wallet.md §8.4) ──────────────────────────────────────
   const wallet = deps.wallet ?? null;
-  /** Each workspace's last `ready` answer, and when an empty wallet skips it until. */
+  /**
+   * Each workspace's last `ready` answer, and when an empty wallet skips it until. `seen`: the wallet said `ready` for
+   * it once in this process, so a relay away since is an outage, not a wallet that was never there (`there`).
+   */
   const orgs = new Map<
     string,
-    { ready: WalletReady | null; at: number; asking: Promise<WalletReady> | null; skip: number }
+    { ready: WalletReady | null; at: number; asking: Promise<WalletReady> | null; skip: number; seen: boolean }
   >();
   /** The relay's outages and limits, as a key's: three outages in a row skip it a minute, for every workspace. */
   let relayDowns = 0;
@@ -478,7 +542,7 @@ export function createJevKey(deps: {
   const memoOf = (orgId: string) => {
     let memo = orgs.get(orgId);
     if (!memo) {
-      memo = { ready: null, at: Number.NEGATIVE_INFINITY, asking: null, skip: 0 };
+      memo = { ready: null, at: Number.NEGATIVE_INFINITY, asking: null, skip: 0, seen: false };
       orgs.set(orgId, memo);
     }
     return memo;
@@ -492,6 +556,7 @@ export function createJevKey(deps: {
       .catch((): WalletReady => "unavailable")
       .then((ready) => {
         memo.ready = ready;
+        if (ready === "ready") memo.seen = true;
         memo.at = now();
         return ready;
       })
@@ -595,6 +660,15 @@ export function createJevKey(deps: {
       if (!wallet || walletSkipped(orgId) || (await walletReady(orgId)) !== "ready") return null;
       return wallet.mode === "relay" ? relayWay(orgId) : null;
     },
+    there() {
+      if (current() !== null) return state !== "invalid" && state !== "no_credit";
+      if (!wallet) return false;
+      // Ready, or a relay away for now after it was ready in this process. Not asked yet, a relay never reached, an
+      // empty wallet, off or not serving Jev: not there. A first call that fills the memo is read after it too
+      // (`withJudgeFallback` asks `there` before and after).
+      const memo = memoOf(orgId);
+      return memo.ready === "ready" || (memo.ready === "unavailable" && memo.seen);
+    },
   });
 
   return {
@@ -617,12 +691,20 @@ export function createJevKey(deps: {
       await refresh();
       return fullView();
     },
-    async save(apiKey, userId, from) {
+    async save(apiKey, userId, from, provider) {
       if (env) throw envError();
-      const key = apiKey.trim();
-      if (!KEY_SHAPE.test(key)) throw invalidError(key);
-      const checked = await checkJevKey(key, tsa);
+      const raw = apiKey.trim();
+      if (
+        !KEY_SHAPE.test(raw) ||
+        raw.startsWith(JEV_RELAY_KEY_PREFIX) ||
+        (provider === "opencode-go" && raw.startsWith("sk-or-"))
+      )
+        throw invalidError(raw);
+      const key = provider === "opencode-go" ? GO_PREFIX + raw : raw;
+      if (provider && jevViaOf(key) !== provider) throw invalidError(key);
+      const checked = await checkJevKey(key, { ...tsa, strict: !!provider });
       if (checked === "invalid") throw invalidError(key);
+      if (provider && checked !== "ok") throw new ValidationError("Jev check failed", `jev_key_${checked}`);
       const values = {
         ...(await sealSecret(deps.keyWrapper, key, AAD)),
         keyHint: key.slice(-4),
@@ -699,8 +781,18 @@ export function createJevKey(deps: {
       await refresh();
       const key = current();
       if (key) {
-        const checked = await checkJevKey(key, tsa);
+        let checked: JevState;
+        try {
+          checked = await checkJevKey(key, { ...tsa, strict: true });
+        } catch (e) {
+          if (!(e instanceof ValidationError && e.code === "jev_key_expired")) throw e;
+          if (key !== current()) return fullView();
+          report("invalid", undefined, key);
+          return { ...(await fullView()), testResult: "expired" };
+        }
+        if (key !== current()) return fullView();
         if (checked === "ok" || checked === "invalid" || checked === "no_credit") report(checked, undefined, key);
+        return { ...(await fullView()), testResult: checked };
       }
       return fullView();
     },

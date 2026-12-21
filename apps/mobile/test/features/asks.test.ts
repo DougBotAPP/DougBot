@@ -13,6 +13,7 @@ import {
   type Measurable,
   mayAsk,
   type PendingAsk,
+  proposalPages,
   SHOWN_MIN_PX,
   secretRequestOf,
   timerDelay,
@@ -325,6 +326,18 @@ describe("matching pending asks to a consultation's run and subscribing", () => 
     expect(store.getWaiting()).toEqual([]);
     off();
   });
+});
+
+test("Ver pages through proposals in message order, keeps grouped decisions together and closes on removal", () => {
+  const a = ask("a,b", 2, { kind: "proposal", proposalIds: ["a", "b"] });
+  const c = ask("c", 1, { kind: "proposal", proposalIds: ["c"] });
+  const store = new AskStore();
+  for (const item of [a, ask("approval", 0), c]) store.put(item);
+  expect(proposalPages(store.getWaiting(), a.id)).toEqual({ pages: [c, a], at: 1, ids: ["a", "b"] });
+  store.drop(c.id);
+  expect(proposalPages(store.getWaiting(), a.id).at).toBe(0);
+  store.drop(a.id);
+  expect(proposalPages(store.getWaiting(), a.id).ids).toBeUndefined();
 });
 
 describe("a proposal's short form", () => {

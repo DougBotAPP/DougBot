@@ -779,7 +779,7 @@ export function createApp(options: AppOptions) {
         "cache-control": "no-cache",
       });
     });
-    // The `doug` command and what installs it, of this server's own build and address (docs/adr/doug-0219-local-folder-and-cli.md).
+    // The `doug` command and what installs it, of this server's own build and address (docs/adr/doug-0220-local-folder-and-cli.md).
     const publicUrl = options.services?.config.PUBLIC_URL;
     if (publicUrl) registerDougCli(app, { webDir: options.webDir, publicUrl });
     // The runner bundle (ADR 0025): always revalidated, JavaScript, and never the SPA when missing.

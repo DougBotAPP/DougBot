@@ -18,7 +18,7 @@ import type { Fetch } from "./api";
 import { CliError } from "./errors";
 
 /**
- * Where `doug` lives on a computer (docs/adr/doug-0219-local-folder-and-cli.md): one file in a folder of its own and a
+ * Where `doug` lives on a computer (docs/adr/doug-0220-local-folder-and-cli.md): one file in a folder of its own and a
  * launcher the shell finds. The launcher enters that folder before starting the program, so a Bun never reads the
  * `.env` or `bunfig.toml` of the project the person is in, and says where they were in `DOUG_CWD`.
  */
@@ -61,7 +61,7 @@ const isRunner = (runtime: string) => /^(dougbot|agentes)-runner(\.exe)?$/i.test
 
 export function shellLauncher(dir: string, runtime: string, runner?: string): string {
   return `#!/bin/sh
-# ${MARK} (docs/adr/doug-0219-local-folder-and-cli.md). Remove it with: doug uninstall
+# ${MARK} (docs/adr/doug-0220-local-folder-and-cli.md). Remove it with: doug uninstall
 DOUG_CWD=$(pwd)
 export DOUG_CWD
 ${runner ? `DOUG_RUNNER=${quoted(runner)}\nexport DOUG_RUNNER\n` : ""}cd ${quoted(dir)} || exit 1

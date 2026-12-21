@@ -5,7 +5,7 @@ import { join } from "node:path";
 import { dougCommand, refreshDougCommand, setDougCommand } from "../../electron/main/doug-cli";
 import { configurePaths } from "../../electron/main/paths";
 
-/** The app puts the `doug` it carries in the terminal and takes it back (docs/adr/doug-0219-local-folder-and-cli.md). */
+/** The app puts the `doug` it carries in the terminal and takes it back (docs/adr/doug-0220-local-folder-and-cli.md). */
 
 let root = "";
 let env: Record<string, string> = {};

@@ -11,7 +11,7 @@ import {
 } from "../runner/install-script";
 
 /**
- * Installing the `doug` command (packages/cli, docs/adr/doug-0219-local-folder-and-cli.md) from this very server, of
+ * Installing the `doug` command (packages/cli, docs/adr/doug-0220-local-folder-and-cli.md) from this very server, of
  * this server's build and pointed at it:
  *
  *   curl -fsSL <PUBLIC_URL>/install/doug.sh | sh

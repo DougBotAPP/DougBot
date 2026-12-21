@@ -196,7 +196,7 @@ export async function buildFolders(out: string, version: string, dougTexts = DOU
   if (!runner.success) throw new AggregateError(runner.logs, "the runner didn't bundle");
   // Under DougBot's name too (apps/server/runner/names.ts): a computer's update fetches the one it runs as.
   cpSync(join(base, "web/runner/agentes-runner.mjs"), join(base, "web/runner/dougbot-runner.mjs"));
-  // The `doug` command (docs/adr/doug-0219-local-folder-and-cli.md): served by the server here, and what the desktop
+  // The `doug` command (docs/adr/doug-0220-local-folder-and-cli.md): served by the server here, and what the desktop
   // app installs from its own resources.
   const doug = await Bun.build({
     entrypoints: [join(ROOT, "packages/cli/src/index.ts")],

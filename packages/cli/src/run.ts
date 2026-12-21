@@ -15,7 +15,7 @@ import type { Agent, Agents, Diff, Landing, Projects, PullAnswer, Request, Reque
 import { VERSION } from "./version";
 
 /**
- * `doug` (docs/adr/doug-0219-local-folder-and-cli.md): the DEV area from the terminal. A client of the server's `/mcp`
+ * `doug` (docs/adr/doug-0220-local-folder-and-cli.md): the DEV area from the terminal. A client of the server's `/mcp`
  * and nothing more: every permission is the person's, checked there, and what an agent asks is answered in DougBot.
  */
 

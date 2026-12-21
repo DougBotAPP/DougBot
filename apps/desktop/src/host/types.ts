@@ -346,7 +346,7 @@ export interface Host {
   setCompatMode(on: boolean): Promise<void>;
   /** Quits and opens the app again, for a setting read only when it starts. */
   reopen(): Promise<void>;
-  /** The `doug` command in the terminal (docs/adr/doug-0219-local-folder-and-cli.md); null: not in this build. */
+  /** The `doug` command in the terminal (docs/adr/doug-0220-local-folder-and-cli.md); null: not in this build. */
   dougCommand(): Promise<DougCommand | null>;
   setDougCommand(on: boolean): Promise<DougCommand>;
   autostart(): Promise<boolean>;

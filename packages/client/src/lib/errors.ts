@@ -282,6 +282,10 @@ const KNOWN = {
   "dev.outdated": "devArea.errors.folderState",
   "dev.unreadable": "devArea.errors.folderState",
   "dev.github_not_connected": "devArea.errors.notConnected",
+  "dev.bridge": "devArea.errors.bridge",
+  "dev.session_not_found": "devArea.errors.sessionNotFound",
+  "dev.commands_off": "devArea.errors.commandsOff",
+  "dev.t3_account_not_allowed": "devArea.errors.t3AccountNotAllowed",
   "dev.github_repo_not_allowed": "devArea.errors.repoNotAllowed",
   "dev.github_no_access": "devArea.errors.noAccess",
   "dev.github_not_installed": "devArea.errors.notInstalled",
@@ -469,6 +473,8 @@ const KNOWN = {
   human_check_blocked: "errors.humanCheckBlocked",
   // TypeSafe refused the key pasted for Jev: said under its field, nothing kept.
   jev_key_invalid: "jev.steps.invalid",
+  // Only OpenCode Go says a key is past its date.
+  jev_key_expired: "jev.go.expired",
   // GIPHY refused the key pasted for GIFs (ADR 0091): said under its field, nothing kept.
   gif_key_invalid: "settings.media.giphy.invalid",
   // A key's test call on save: nothing kept (`keyRefusal` adds the provider's words and where to fix it).

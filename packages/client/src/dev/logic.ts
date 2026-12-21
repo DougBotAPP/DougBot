@@ -24,7 +24,7 @@ const lastPart = (path: string) =>
     .split(/[\\/]/)
     .at(-1) ?? "";
 
-/** A folder of the computer itself, written in full, and not one in the agent's (docs/adr/doug-0219-local-folder-and-cli.md). */
+/** A folder of the computer itself, written in full, and not one in the agent's (docs/adr/doug-0220-local-folder-and-cli.md). */
 export const isLocalFolder = (dir: string | null | undefined): dir is string =>
   Boolean(dir && /^(\/|[A-Za-z]:[\\/])/.test(dir));
 

@@ -112,6 +112,18 @@ describe("compaction ownership matrix and pure budget state", () => {
     expect(effectiveWindow(null, 400_000)).toBe(400_000);
   });
 
+  test("a large incoming turn reserves headroom only for in-place compaction", () => {
+    const state = { ...EMPTY_COMPACTION_STATE, lastUsedTokens: 67_000, contextWindow: 100_000 };
+    const input = "x".repeat(20_000);
+    expect(planPreTurnCompaction(state, "events", input).action).toBe("compact_first");
+    expect(planPreTurnCompaction(state, "events", "hi").action).toBe("none");
+    expect(planPreTurnCompaction(state, "handoff", input).action).toBe("none");
+    expect(planPreTurnCompaction(state, "events", input, null, { autoCompact: false }).action).toBe("none");
+    expect(planPreTurnCompaction({ ...state, compactionStoppedReason: "ineffective" }, "events", input).action).toBe(
+      "none",
+    );
+  });
+
   test("pre-turn 80% threshold uses ceil(chars/4) + lastUsedTokens and ignores unknown windows", () => {
     // Unknown window never triggers.
     expect(

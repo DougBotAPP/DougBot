@@ -104,7 +104,7 @@ export const missionCwd = (mission: Pick<MissionRow, "repoDir" | "worktreePath" 
 
 /**
  * The mission's project is a folder of the computer allowed for the agent, written in full, and not one in the
- * agent's own folder (docs/adr/doug-0219-local-folder-and-cli.md): nothing of ours is ever written there.
+ * agent's own folder (docs/adr/doug-0220-local-folder-and-cli.md): nothing of ours is ever written there.
  */
 export const localProject = (mission: Pick<MissionRow, "repoDir">) => isAbsoluteMachinePath(mission.repoDir);
 
@@ -914,7 +914,7 @@ async function turnMission(db: Executor, turn: Turn) {
 }
 
 /**
- * A turn about to start anywhere but the mission's own copy of a person's project (docs/adr/doug-0219-local-folder-and-cli.md):
+ * A turn about to start anywhere but the mission's own copy of a person's project (docs/adr/doug-0220-local-folder-and-cli.md):
  * the project itself, as the planning turn that was still going when they pressed Start, or a copy not ready yet.
  */
 const outsideCopy = (mission: MissionRow, turn: Turn) =>
@@ -936,7 +936,7 @@ const readsOnly = async (db: Executor, mission: MissionRow, turn: Turn) =>
  * `permissions`): plan before Start, while a write item of the mission is
  * live (ADR 0044: the item's end-of-item commit takes every change there, so
  * the main session only reads until it ends) or it stands outside the copy
- * of a person's own project (doug-0219); work otherwise, whoever woke
+ * of a person's own project (doug-0220); work otherwise, whoever woke
  * the run (ADR 0109). Its branches and allowed commands.
  * Null: not a mission run.
  */

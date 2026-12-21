@@ -158,7 +158,7 @@ const BRIDGE_PREFIX = `${CODEX_MCP_SERVER}_`;
  * Every action allows or denies (see the header); `question` is denied (nobody answers mid-turn: the agent asks in its
  * reply), and `execute` (OpenCode 2's code mode) so our bridge's tools are called by name. `external_directory` holds its
  * file tools, not its shell, which has no sandbox: a command that names a held folder (a person's own project, whose
- * mission works in a copy, docs/adr/doug-0219) is denied by its words.
+ * mission works in a copy, docs/adr/doug-0220) is denied by its words.
  */
 export function opencodePermissions(
   profile: CommandProfile,

@@ -1,5 +1,5 @@
 /**
- * The `doug` command in the terminal, from the app (docs/adr/doug-0219-local-folder-and-cli.md): the app carries the
+ * The `doug` command in the terminal, from the app (docs/adr/doug-0220-local-folder-and-cli.md): the app carries the
  * program its server serves at `/install/doug.js` and runs it with its own runner, which is a Bun when told so, so a
  * computer with no Node.js has it too. Preferences › General turns it on and off.
  */

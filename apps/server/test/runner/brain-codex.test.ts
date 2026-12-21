@@ -75,6 +75,7 @@ test("a Codex that refuses its command line: its own line; any other failure isn
 });
 
 test("command line: first turn with instructions, resume by id without them, options before resume", () => {
+  expect(codexTurnArgs({ cwd: "/w", lastFile: "/l.txt", runId: RUN, ephemeral: true })).toContain("--ephemeral");
   const first = codexTurnArgs({
     cwd: "/w/my app",
     lastFile: "/r/last.txt",

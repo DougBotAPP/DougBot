@@ -16,18 +16,21 @@ import {
   rowStatus,
   staleCount,
 } from "@dougbot/client/lib/proposals";
-import { useState } from "react";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
-import { Button, Chip, DiffView, haptics, Icon, Text, ToggleSwitch, useTheme, useToast } from "@/ui";
+import { Button, Chip, DiffView, haptics, Icon, IconButton, Text, ToggleSwitch, useTheme, useToast } from "@/ui";
 import { boldRuns } from "../chat/actions";
-import { type AskAnswer, AskButtons, AskCard, AskFoot } from "../chat/asks";
+import { type AskStore, proposalPages } from "../chat/ask-store";
+import { type AskAnswer, AskButtons, AskCard, AskFoot, useWaitingAsks } from "../chat/asks";
 import { MessageText } from "../chat/MessageText";
 import { IconTile } from "../connectors/ConnectorIcon";
 import { useFailed } from "../routines/hooks";
 import { Face } from "../shared/Face";
 import { useDirectory, useMeId, useWhen } from "../shared/hooks";
+import { SheetTitle } from "../shared/PromptForm";
+import { useSheet } from "../shared/SheetHost";
 
 /** The proposal cards an agent's message carries (`meta.memoryUpdates`, or an older `meta.proposalId`). */
 export function InstructionProposals({ message: m }: { message: Message }) {
@@ -40,12 +43,50 @@ export function InstructionProposals({ message: m }: { message: Message }) {
   );
 }
 
+/** The bar can open a proposal even while its message is outside the list's render window. */
+export function InstructionProposalSheet({ id, store }: { id: string; store: AskStore }) {
+  const sheet = useSheet();
+  const { t } = useTranslation();
+  const [selected, select] = useState(id);
+  const { pages, at, ids } = proposalPages(useWaitingAsks(store), selected);
+  useEffect(() => {
+    if (!ids) sheet.close();
+  }, [ids, sheet]);
+  if (!ids) return null;
+  return (
+    <>
+      {pages.length > 1 && (
+        <View style={styles.steps}>
+          <IconButton
+            small
+            icon="left"
+            label={t("approval.draft.previous")}
+            disabled={at === 0}
+            onPress={() => select(pages[at - 1]?.id ?? selected)}
+          />
+          <Text variant="footnote" tone="muted">
+            {t("approval.draft.position", { n: at + 1, total: pages.length })}
+          </Text>
+          <IconButton
+            small
+            icon="right"
+            label={t("approval.draft.next")}
+            disabled={at === pages.length - 1}
+            onPress={() => select(pages[at + 1]?.id ?? selected)}
+          />
+        </View>
+      )}
+      <InstructionProposalCard ids={ids} review />
+    </>
+  );
+}
+
 /**
  * The web's card for what an agent proposed (its own or its teammates' instructions, roles and apps, or the org
  * context): each change once, a row per agent and kind of change with its switch when there are several, and
  * Aceitar and Recusar for the rows you may decide. Each row applies on its own. No Editar on the phone.
  */
-export function InstructionProposalCard({ ids }: { ids: string[] }) {
+export function InstructionProposalCard({ ids, review = false }: { ids: string[]; review?: boolean }) {
   const { t } = useTranslation();
   const { orgId, org } = useOrg();
   const dir = useDirectory();
@@ -57,6 +98,7 @@ export function InstructionProposalCard({ ids }: { ids: string[] }) {
   const rows = useCardProposals(orgId, ids);
   const decide = useDecideProposals(orgId);
   const [off, setOff] = useState<ReadonlySet<string>>(new Set());
+  const decides = rows.some((p) => isOpen(p) && p.canDecide);
   const [first] = rows;
   if (!first) return null;
   const agentName = (id: string) => dir.anyAgent(id)?.name || t("channel.unknownAgent");
@@ -65,7 +107,6 @@ export function InstructionProposalCard({ ids }: { ids: string[] }) {
   const runs = boldRuns(t(head.key, head.values) as string);
   const { chosen, all } = chosenRows(rows, off);
   const many = rows.length > 1;
-  const decides = rows.some((p) => isOpen(p) && p.canDecide);
   const toggle = (id: string) =>
     setOff((prev) => {
       const next = new Set(prev);
@@ -160,6 +201,58 @@ export function InstructionProposalCard({ ids }: { ids: string[] }) {
         words: cardDecidedBy(t, rows, meId ?? ""),
         time: decidedAt ? when.short(decidedAt) : undefined,
       };
+  const lead = only ? proposalTitle(t, only, org ?? orgName, agentName) : runs.map((r) => r.text).join("");
+  const body = only ? (
+    only.target.type === "agent_access" ? (
+      <SettingChange p={only} />
+    ) : null
+  ) : (
+    rowList(groups.flatMap((g) => g.rows))
+  );
+  const buttons = decides && (
+    <AskButtons
+      primary={
+        <Button
+          variant="primary"
+          size="card"
+          wide
+          label={
+            !many
+              ? t("proposals.accept")
+              : all
+                ? t("proposals.acceptAll")
+                : t("proposals.acceptSome", { count: chosen.length })
+          }
+          disabled={decide.isPending || chosen.length === 0}
+          onPress={() => run("accept")}
+        />
+      }
+      secondary={
+        <Button
+          variant="secondary"
+          size="card"
+          wide
+          label={t("proposals.refuse")}
+          disabled={decide.isPending || chosen.length === 0}
+          onPress={() => run("refuse")}
+        />
+      }
+    />
+  );
+  if (review) {
+    return (
+      <>
+        <SheetTitle
+          leading={<Face who={{ type: "agent", id: proposerOf(first) }} size={32} live={false} />}
+          title={lead}
+        />
+        {change?.content}
+        {only?.target.type === "agent_role" && <SettingChange p={only} />}
+        {body}
+        {buttons}
+      </>
+    );
+  }
   return (
     <AskCard
       id={ids.join(",")}
@@ -167,7 +260,7 @@ export function InstructionProposalCard({ ids }: { ids: string[] }) {
       agentId={proposerOf(first)}
       waitsFor={decides ? "you" : rowStatus(t, first)}
       answer={answer}
-      lead={only ? proposalTitle(t, only, org ?? orgName, agentName) : runs.map((r) => r.text).join("")}
+      lead={lead}
       well={
         only
           ? {
@@ -183,49 +276,8 @@ export function InstructionProposalCard({ ids }: { ids: string[] }) {
             ? { tile: <IconTile name="file" size={20} bare />, title: firstLine.text, more: change }
             : null
       }
-      body={
-        only ? (
-          only.target.type === "agent_access" ? (
-            <SettingChange p={only} />
-          ) : undefined
-        ) : (
-          rowList(groups.flatMap((g) => g.rows))
-        )
-      }
-      foot={
-        decides ? (
-          <AskFoot>
-            <AskButtons
-              primary={
-                <Button
-                  variant="primary"
-                  size="card"
-                  wide
-                  label={
-                    !many
-                      ? t("proposals.accept")
-                      : all
-                        ? t("proposals.acceptAll")
-                        : t("proposals.acceptSome", { count: chosen.length })
-                  }
-                  disabled={decide.isPending || chosen.length === 0}
-                  onPress={() => run("accept")}
-                />
-              }
-              secondary={
-                <Button
-                  variant="secondary"
-                  size="card"
-                  wide
-                  label={t("proposals.refuse")}
-                  disabled={decide.isPending || chosen.length === 0}
-                  onPress={() => run("refuse")}
-                />
-              }
-            />
-          </AskFoot>
-        ) : undefined
-      }
+      body={body}
+      foot={buttons && <AskFoot>{buttons}</AskFoot>}
     />
   );
 }
@@ -280,6 +332,7 @@ function SettingChange({ p }: { p: Proposal }) {
 }
 
 const styles = StyleSheet.create({
+  steps: { flexDirection: "row", alignItems: "center", justifyContent: "center", gap: 12 },
   row: { flexDirection: "row", alignItems: "flex-start", gap: 10 },
   /** A row's first line, as tall as its switch: the face, the name and the state sit centered on it. */
   line: { minHeight: 28, justifyContent: "center" },

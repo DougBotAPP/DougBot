@@ -119,16 +119,18 @@ export interface WorkspaceBoot {
 
 /** The installation's Jev key, for its pinned owner on a self-hosted server (`GET /api/app/jev`, ADR 0073). */
 export interface JevKey {
+  /** Outcome of the manual probe, separate from the persistent badge. */
+  testResult?: "ok" | "invalid" | "no_credit" | "expired" | "unchecked" | "down" | "rate_limited" | "off";
   /**
-   * `env`: `TYPESAFE_API_KEY`, read-only here. `settings`: added in Settings. `trial`: DougBot's courtesy week
+   * `env`: `TYPESAFE_API_KEY` or `JEV_OPENCODE_GO_API_KEY`, read-only here. `settings`: added in Settings. `trial`: DougBot's courtesy week
    * (docs/adr/doug-0105-jev-courtesy-relay.md), while no key is set. Null: none.
    */
   source: "env" | "settings" | "trial" | null;
-  /** Who the key is from: Jev called and paid through TypeSafe, OpenRouter, or DougBot's relay (the week). */
-  via: "typesafe" | "openrouter" | "relay" | null;
+  /** Who the key is from: Jev called and paid through OpenCode Go, TypeSafe, OpenRouter, or DougBot's relay (the week). */
+  via: "typesafe" | "openrouter" | "opencode-go" | "relay" | null;
   /** The key's last 4 characters (the key itself is never returned). */
   hint: string | null;
-  /** What its owner can fix: TypeSafe or OpenRouter refused the key, or its account is out of credit. Else `ok`. */
+  /** What its owner can fix: The provider refused the key, or its account is out of credit. Else `ok`. */
   state: "off" | "ok" | "invalid" | "no_credit";
   /** Jev's calls this month (UTC), every workspace together. */
   month: { decisions: number; costUsd: number };
@@ -153,8 +155,11 @@ export interface JevCourtesyAsk {
   codeChallenge: string;
 }
 
-/** Jev's key to save: one pasted (TypeSafe's or OpenRouter's), or the workspace's own OpenRouter key. */
-export type JevKeyInput = string | { orgId: string; credentialId: string };
+/** Jev's key to save: one pasted with its provider (including OpenCode Go), or the workspace's own OpenRouter key. */
+export type JevKeyInput =
+  | string
+  | { apiKey: string; provider: "typesafe" | "openrouter" | "opencode-go" }
+  | { orgId: string; credentialId: string };
 
 /**
  * The installation's GIPHY key, for its pinned owner on a server that isn't DougBot's own (`GET
@@ -6964,7 +6969,7 @@ export interface Ronda {
   level?: ProactivityLevel;
   /** Watched sources and sectors. */
   sources?: RondaSources;
-  /** Its latest slots, newest first; a passed slot's `code` says why (`ronda_nothing`, `ronda_quiet`). */
+  /** Its latest slots, newest first; a passed slot's `code` says why (`ronda_nothing`, `ronda_quiet`, `ronda_judge_down`). */
   recent: { at: string; status: string; code: string | null; summary: string }[];
 }
 
@@ -7645,7 +7650,7 @@ export interface MissionFinding {
 }
 
 /** What a colleague does for the lead, and what it hands back (docs/adr/doug-0217-dev-area.md). */
-export type TeammateJob = "build" | "test" | "review" | "risks" | "design";
+export type TeammateJob = "reproduce" | "build" | "test" | "review" | "risks" | "design";
 export interface MissionTeammate {
   agentId: string;
   job: TeammateJob;

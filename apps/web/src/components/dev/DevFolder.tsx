@@ -7,7 +7,7 @@ import { useOrg } from "@/components/org-context";
 import { OpenPrefsButton, useIsThisMac } from "@/components/ThisMac";
 
 /**
- * A project in a folder of the computer (docs/adr/doug-0219-local-folder-and-cli.md), under the request's choices: what
+ * A project in a folder of the computer (docs/adr/doug-0220-local-folder-and-cli.md), under the request's choices: what
  * the copy leaves out, or how the folder is allowed. Allowing happens on the computer itself, never from the site.
  */
 export function DevFolder({

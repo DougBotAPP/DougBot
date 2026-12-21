@@ -27,6 +27,7 @@ import {
   rightAltDown,
   screenRefFromHit,
   WINDOWS_WORKER_SCRIPT,
+  windowsHoldDown,
 } from "../../electron/main/screen-hit";
 import { sitePathAllowed } from "../../electron/main/workspaces";
 import { APP_EVENTS, APP_WINDOWS, WINDOW_COMMANDS } from "../../electron/shared/commands";
@@ -328,4 +329,29 @@ sys.modules["gi.repository"] = Record(Atspi=Record(get_desktop=lambda index: des
       rmSync(home, { recursive: true, force: true });
     }
   });
+});
+
+test("Windows samples only the selected trigger and ignores AltGr and modified keys", () => {
+  const read =
+    (...keys: number[]) =>
+    (key: number) =>
+      keys.includes(key) ? 0x8000 : 0;
+  expect(windowsHoldDown(read(0xa5), "RightAlt")).toBe(true);
+  expect(windowsHoldDown(read(0xa5, 0x11), "RightAlt")).toBe(false);
+  expect(windowsHoldDown(read(5), "Mouse4")).toBe(true);
+  expect(windowsHoldDown(read(5), "Mouse5")).toBe(false);
+  expect(windowsHoldDown(read(6), "Mouse5")).toBe(true);
+  expect(windowsHoldDown(read(120), "F9")).toBe(true);
+  expect(windowsHoldDown(read(120, 0x11), "F9")).toBe(false);
+});
+test("custom delay and toggle respect release and a locked selection", () => {
+  const state = { downSince: 0, visible: false, openedByHold: false, locked: false };
+  const control = { key: "Mouse5", delay: 400, toggle: true } as const;
+  expect(stepHoldState(true, 399, state, control)).toBeNull();
+  expect(stepHoldState(true, 400, state, control)).toBe("open");
+  state.visible = true;
+  expect(stepHoldState(false, 401, state, control)).toBeNull();
+  expect(stepHoldState(true, 810, state, control)).toBe("hide");
+  state.locked = true;
+  expect(stepHoldState(true, 820, state, control)).toBeNull();
 });

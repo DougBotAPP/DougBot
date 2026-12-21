@@ -35,7 +35,7 @@ import { type AppsToolDeps, cleanUntrusted, holdWait, type RegisterTool, WAIT_MA
 import { appsUrls } from "./urls";
 
 /**
- * The DEV area on `/mcp` (docs/adr/doug-0219-local-folder-and-cli.md): a request to an agent that programs, its plan,
+ * The DEV area on `/mcp` (docs/adr/doug-0220-local-folder-and-cli.md): a request to an agent that programs, its plan,
  * its changes, its pull request and bringing the work into the person's folder. The `doug` command is a client of
  * these, as any AI app is. Each goes through the call the web's DEV area makes, so every permission is the person's
  * own; none answers an approval, merges, or allows a folder.

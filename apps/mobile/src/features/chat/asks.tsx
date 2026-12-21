@@ -331,6 +331,7 @@ function ChangeProposalProbe({ ids, messageId, order }: { ids: string[]; message
     ? {
         id,
         kind: "proposal" as const,
+        proposalIds: ids,
         agentId: proposerOf(open),
         what: proposalTarget(t, open, agentName, org ?? ""),
         messageId,
@@ -1035,8 +1036,8 @@ function pillWords(words: string, color: string) {
 /**
  * The line above the composer while a request waits out of view (waiting beats working): the agent's face,
  * the breathing square, "Ada espera sua aprovação · Enviar e-mail", "+1" when more wait, and Ver, which
- * scrolls to it. While one agent works here with its live row out of view, the working line's "Parar" stays at its
- * end (a row on screen carries its own).
+ * opens a proposal in place or scrolls to the other requests. While one agent works here with its live row out of
+ * view, the working line's "Parar" stays at its end (a row on screen carries its own).
  */
 export function AskBar({
   away,
@@ -1078,7 +1079,6 @@ export function AskBar({
     runs,
     canStop,
   );
-  // "See" scrolls to the card: no haptic.
   const see = onSee;
   return (
     <View style={styles.dock}>

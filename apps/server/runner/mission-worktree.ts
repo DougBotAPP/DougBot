@@ -189,7 +189,7 @@ async function checkBranch(cwd: string, branch: unknown): Promise<string> {
 /**
  * The repository at `repo`: its top level, which must be inside the agent's folder (a folder that only sits inside a
  * bigger repository, such as a workspace kept in git, is not one), or, written in full, inside a folder the
- * computer's owner allowed for the agent (`grants`; docs/adr/doug-0219-local-folder-and-cli.md), its git dir with it.
+ * computer's owner allowed for the agent (`grants`; docs/adr/doug-0220-local-folder-and-cli.md), its git dir with it.
  */
 export async function repoRoot(folder: string, repo: unknown, grants?: string[]): Promise<string> {
   const resolved = await resolveForAgent(folder, grants, typeof repo === "string" ? repo : "");

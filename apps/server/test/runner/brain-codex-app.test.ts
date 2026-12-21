@@ -58,6 +58,24 @@ afterEach(() => {
 });
 
 const posix = process.platform !== "win32";
+
+test.skipIf(!posix)("ephemeral Codex reuses one warm thread without a saved resume pointer", async () => {
+  const prior = process.env.DOUGBOT_CODEX_EPHEMERAL;
+  process.env.DOUGBOT_CODEX_EPHEMERAL = "1";
+  try {
+    const t = await setup();
+    await start(t.ctx, request(1, "Say pong")).done;
+    await start(t.ctx, request(2, "Say pong", { requireResume: true })).done;
+    expect(t.rpcs("thread/start")).toHaveLength(1);
+    expect(t.rpcs("thread/start")[0]).toMatchObject({ ephemeral: true });
+    expect(t.rpcs("thread/resume")).toHaveLength(0);
+    expect(t.rpcs("turn/start")).toHaveLength(2);
+    expect(existsSync(path.join(t.home, "brain", "codex-threads.json"))).toBe(false);
+  } finally {
+    if (prior === undefined) delete process.env.DOUGBOT_CODEX_EPHEMERAL;
+    else process.env.DOUGBOT_CODEX_EPHEMERAL = prior;
+  }
+});
 const FAKE = path.join(import.meta.dir, "fake-codex-app.mjs");
 const THREAD = "01a1463b-6712-7b53-9f12-2499fb614d2d";
 const SESSION = "0193cccc-0000-7000-8000-000000000001";

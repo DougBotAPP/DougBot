@@ -18,7 +18,7 @@ RUN rm -rf .source-offer \
 # The runner under both its names (apps/server/runner/names.ts): a computer's update fetches the one it runs as.
 # DougBot: the setup the installer runs, served at /install/setup.js so it matches this image
 # (docs/adr/doug-0044-dougbot-official-repo.md), and the `doug` command, at /install/doug.js
-# (docs/adr/doug-0219-local-folder-and-cli.md).
+# (docs/adr/doug-0220-local-folder-and-cli.md).
 RUN bun build packages/setup/src/index.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/install/setup.js \
  && bun build packages/cli/src/index.ts --target=node --banner '#!/usr/bin/env node' --outfile apps/web/dist/install/doug.js
 # The Doug team's texts, when the build context has them (`.doug-texts/texts.json`, never in git:

@@ -6,7 +6,7 @@ import type { DougCommand } from "../../host/types";
 import { hintFor, PrefRow } from "../../ui/settings";
 import { useToast } from "../../ui/Toast";
 
-/** The `doug` command in the terminal (docs/adr/doug-0219-local-folder-and-cli.md). Nothing where a build has none. */
+/** The `doug` command in the terminal (docs/adr/doug-0220-local-folder-and-cli.md). Nothing where a build has none. */
 export function DougCommandRow() {
   const { t } = useTranslation();
   const host = useHost();

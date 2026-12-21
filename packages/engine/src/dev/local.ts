@@ -26,7 +26,7 @@ import {
 import { auditDev } from "./github";
 
 /**
- * A project in a folder of the person's own computer (docs/adr/doug-0219-local-folder-and-cli.md): which there are, and
+ * A project in a folder of the person's own computer (docs/adr/doug-0220-local-folder-and-cli.md): which there are, and
  * the mission's branch brought into the person's checkout. The folder was allowed on the computer itself, for one
  * agent; the mission works in a copy, and only a person's press changes anything in the folder.
  */
@@ -38,7 +38,7 @@ export type DevLocalState =
   /** It is someone else's: only who connected it, or an admin, sees its folders. */
   | "not_yours"
   | "offline"
-  /** The runner there is older than protocol 89. */
+  /** The runner there is older than protocol 90. */
   | "outdated";
 
 export interface DevLocalProjects {

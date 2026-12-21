@@ -15003,6 +15003,7 @@
       "previous_running": "Dilewati: yang sebelumnya masih berjalan",
       "ronda_nothing": "Dilewati: tidak ada perubahan sejak patroli terakhir",
       "ronda_quiet": "Dilewati: tidak ada yang perlu ditindak",
+      "ronda_judge_down": "Dilewati: perubahan tidak bisa dinilai, pemeriksaan berikutnya melihatnya lagi",
       "previous_waiting": "Dilewati: yang sebelumnya masih menunggu seseorang",
       "waiting_computer": "Dilewati: menunggu komputer agen",
       "waiting_plan": "Dilewati: menunggu paket",
@@ -15663,6 +15664,21 @@
       "no_credit": "Tambahkan saldo di TypeSafe. Jev lanjut dengan sendirinya.",
       "env": "Diatur di pengaturan server ini (`TYPESAFE_API_KEY`).",
       "envInvalid": "TypeSafe tidak menerima kunci ini. Ubah di pengaturan server ini (`TYPESAFE_API_KEY`)."
+    },
+    "go": {
+      "open": "Buka OpenCode",
+      "create": "Buat kunci di OpenCode Go",
+      "hint": "Gunakan langganan Go Anda untuk seluruh instalasi ini. Jev dapat menerima cuplikan pesan dan gambar.",
+      "key": "Kunci OpenCode Go",
+      "save": "Uji dan simpan",
+      "test": "Uji koneksi",
+      "ok": "Jev menjawab dengan benar.",
+      "invalid": "OpenCode Go menolak kunci ini. Periksa kunci dan penyedia.",
+      "expired": "Kunci OpenCode Go Anda kedaluwarsa. Buat kunci baru di konsol.",
+      "credit": "Periksa saldo dan kuota di penyedia.",
+      "limit": "Batas permintaan tercapai. Coba lagi nanti.",
+      "retry": "Jev tidak dapat mengonfirmasi koneksi. Coba lagi.",
+      "mismatch": "Periksa penyedia yang dipilih."
     },
     "checkAgain": "Periksa lagi",
     "via": {

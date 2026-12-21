@@ -1,4 +1,4 @@
-# doug-0219: a project in the person's own folder, and the `doug` command
+# doug-0220: a project in the person's own folder, and the `doug` command
 
 Status: accepted, 2026-12-21. This instance's own. Extends the DEV area ([doug-0217](doug-0217-dev-area.md)), missions
 in a copy of the project (ADR [0044](0044-mission-worktree.md)) and DougBot's own MCP server for other AI apps.
@@ -22,10 +22,16 @@ and to ask from the terminal they are in, as other tools of this kind let them.
 2. **The agent never works in the folder.** A mission there gets a copy (a git worktree) kept in the agent's folder, on
    a branch of its own, from what is committed. What the person has open and not committed stays theirs, and the plan
    says it isn't in the copy. With no git there is no copy, so there is no mission.
+   The folder is held for everything the mission's thread sends to the computer (`AgentScope.readOnlyFolders`): its turns
+   start in the copy, read the folder again before each turn (Começar can be pressed while the planning turn still
+   runs), and a turn outside the copy only plans. The runner takes the folder out of what the work may write, refuses
+   a command or script that names it, and denies it to OpenCode's shell, which has no sandbox. Where there is no
+   sandbox the words are what is checked: a command that reaches the folder by a relative path or a variable is not
+   seen. Reading it stays allowed.
 3. **The work enters by a person's press.** "Trazer para a minha pasta" commits what is left and merges the mission's branch
    into the one checked out there. A conflict, or changes of theirs in the way, leaves the folder exactly as it was and
    names the files. A pull request is still there when the project is on GitHub.
-4. Protocol 89 (`mission.git` `projects` and `land`). An older runner answers "update this computer".
+4. Protocol 90 (`mission.git` `projects` and `land`, `AgentScope.readOnlyFolders`). An older runner answers "update this computer".
 
 ### The same from other apps
 

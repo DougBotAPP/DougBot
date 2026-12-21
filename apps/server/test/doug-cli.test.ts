@@ -8,7 +8,7 @@ import { dougInstallPs1, dougInstallSh, registerDougCli } from "../src/doug-cli"
 import { authorize } from "./ai-apps";
 import { type Browser, browser, createTestServer, ORIGIN, seedOrg, signUp, type TestServer } from "./harness";
 
-/** The `doug` command of this server (docs/adr/doug-0219-local-folder-and-cli.md): installed from it, signed in to it. */
+/** The `doug` command of this server (docs/adr/doug-0220-local-folder-and-cli.md): installed from it, signed in to it. */
 
 setDefaultTimeout(60_000);
 

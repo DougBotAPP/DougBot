@@ -2,7 +2,7 @@ import { realpath } from "node:fs/promises";
 import path from "node:path";
 import type { MachineRequest } from "@dougbot/adapters";
 
-/** `AgentScope.readOnlyFolders`: a person's own project, whose mission works in a copy (docs/adr/doug-0219). */
+/** `AgentScope.readOnlyFolders`: a person's own project, whose mission works in a copy (docs/adr/doug-0220). */
 const asked = (req: Pick<MachineRequest, "agent">): string[] => {
   const folders = req.agent?.readOnlyFolders;
   return Array.isArray(folders)

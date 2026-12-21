@@ -2,7 +2,7 @@ import { CliError } from "./errors";
 import type { SignIn, Store } from "./store";
 
 /**
- * The server, as any AI app reaches it (ADR 0119, docs/adr/doug-0219-local-folder-and-cli.md): one tool call per
+ * The server, as any AI app reaches it (ADR 0119, docs/adr/doug-0220-local-folder-and-cli.md): one tool call per
  * request on `/mcp`, with the connection the person allowed. The access token is renewed here, by itself.
  */
 

@@ -142,4 +142,4 @@ workspace had connected. At the owner's request it offers all of them:
 ## Addendum 2026-12-21 (4): a folder of the computer, and the terminal
 
 A request may also be on a project in a folder the person allowed on their own computer, and be made and followed from
-the terminal: [doug-0219](doug-0219-local-folder-and-cli.md).
+the terminal: [doug-0220](doug-0220-local-folder-and-cli.md).

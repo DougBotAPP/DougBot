@@ -127,9 +127,14 @@ export function replyPolicyFor(
   // it has nothing to add (docs/adr/doug-0161-whatsapp-group-autopilot.md). Only the server writes that meta.
   const group = trigger?.meta?.whatsappGroup as { mayPass?: unknown } | undefined;
   if (group?.mayPass === true) return { mayPass: true, background: false };
-  const notice = trigger?.meta?.notice as { kind?: unknown; refs?: { report?: unknown } } | undefined;
+  const notice = trigger?.meta?.notice as
+    | { kind?: unknown; refs?: { report?: unknown; issueId?: unknown } }
+    | undefined;
   if (typeof notice?.kind === "string" && INFORMING_NOTICES.has(notice.kind))
     return { mayPass: true, background: false };
+  // What the server found watching Gestão de projetos is handled out of sight: the person hears only what needs them.
+  // The start of a task's work (`refs.issueId`) is work like any other, answered in the task's conversation.
+  if (notice?.kind === "portal_watch" && !notice.refs?.issueId) return { mayPass: true, background: false };
   // A routine that speaks only when there is news (ADR 0053 §7): the run its report woke may find nothing new
   // for the people (only what it already told them) and stay quiet. One that reports every time always posts.
   if (notice?.kind === "routine_handoff" && notice.refs?.report !== "always")

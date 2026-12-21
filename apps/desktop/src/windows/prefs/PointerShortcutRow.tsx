@@ -1,7 +1,11 @@
-import { Button, Dialog, DialogBody, DialogFooter, Icon, Kbd, Switch } from "@dougbot/ui";
+import { Button, Dialog, DialogBody, DialogFooter, Icon, Kbd, Select, Switch } from "@dougbot/ui";
 import { type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
+  defaultHold,
+  type HoldControl,
+  holdDelays,
+  holdKeys,
   type PointerShortcutKind,
   type PointerShortcutSettings,
   pointShortcutFromKey,
@@ -66,10 +70,14 @@ export function PointerShortcutRow() {
     }
   };
 
-  const toggleHold = async (holdToPoint: boolean) => {
+  const windows = host.platform === "windows";
+  const control = settings?.holdControl ?? defaultHold;
+  const toggleHold = async (holdToPoint: boolean, change?: Partial<HoldControl>) => {
     setBusy(true);
     try {
-      setSettings(await host.setPointerShortcuts({ holdToPoint }));
+      setSettings(
+        await host.setPointerShortcuts({ holdToPoint, ...(change && { holdControl: { ...control, ...change } }) }),
+      );
     } catch {
       toast(t("desktop.common.error"), "alert");
     } finally {
@@ -80,7 +88,9 @@ export function PointerShortcutRow() {
   const pointTitle = t("desktop.prefs.pointer.title");
   const quickTitle = t("desktop.prefs.pointer.quickTitle");
   const altKey = keys("Alt")[0];
-  const holdTitle = t("desktop.prefs.pointer.holdTitle", { key: altKey });
+  const holdTitle = windows
+    ? t("desktop.prefs.pointer.triggerTitle")
+    : t("desktop.prefs.pointer.holdTitle", { key: altKey });
   const pointLabel = keys(settings?.accelerator ?? SHORTCUT_POINT).join(" + ");
   const quickLabel = keys(settings?.quickAccelerator ?? SHORTCUT_QUICK).join(" + ");
   const disabled = !settings?.on || busy;
@@ -154,7 +164,11 @@ export function PointerShortcutRow() {
       {hasHold && (
         <PrefRow
           title={holdTitle}
-          hint={hintFor(t, holdTitle, t("desktop.prefs.pointer.holdHint", { key: altKey }))}
+          hint={hintFor(
+            t,
+            holdTitle,
+            windows ? t("desktop.prefs.pointer.triggerHint") : t("desktop.prefs.pointer.holdHint", { key: altKey }),
+          )}
           htmlFor="pointer-hold"
           end={
             <Switch
@@ -162,10 +176,70 @@ export function PointerShortcutRow() {
               aria-describedby="pointer-hold-hint"
               checked={!!settings?.holdToPoint}
               disabled={disabled}
-              onCheckedChange={toggleHold}
+              onCheckedChange={(on) => toggleHold(on)}
             />
           }
         />
+      )}
+      {windows && settings && (
+        <>
+          <PrefRow
+            title={t("desktop.prefs.pointer.triggerKey")}
+            htmlFor="pointer-trigger-key"
+            end={
+              <Select
+                id="pointer-trigger-key"
+                size="sm"
+                align="end"
+                disabled={disabled}
+                value={control.key}
+                options={holdKeys.map((key) => ({
+                  value: key,
+                  label:
+                    key === "RightAlt"
+                      ? t("desktop.prefs.pointer.rightAlt")
+                      : key === "Mouse4" || key === "Mouse5"
+                        ? t("desktop.prefs.pointer.mouseButton", { number: key.slice(-1) })
+                        : key,
+                }))}
+                onValueChange={(value) => {
+                  const key = holdKeys.find((item) => item === value);
+                  if (key) void toggleHold(settings.holdToPoint, { key });
+                }}
+              />
+            }
+          />
+          <PrefRow
+            title={t("desktop.prefs.pointer.triggerDelay")}
+            htmlFor="pointer-trigger-delay"
+            end={
+              <Select
+                id="pointer-trigger-delay"
+                size="sm"
+                align="end"
+                disabled={disabled}
+                value={String(control.delay)}
+                options={holdDelays.map((ms) => ({ value: String(ms), label: `${ms} ms` }))}
+                onValueChange={(value) => {
+                  const delay = holdDelays.find((ms) => String(ms) === value);
+                  if (delay) void toggleHold(settings.holdToPoint, { delay });
+                }}
+              />
+            }
+          />
+          <PrefRow
+            title={t("desktop.prefs.pointer.triggerToggle")}
+            htmlFor="pointer-trigger-toggle"
+            end={
+              <Switch
+                id="pointer-trigger-toggle"
+                checked={control.toggle}
+                disabled={disabled}
+                onCheckedChange={(toggle) => toggleHold(settings.holdToPoint, { toggle })}
+              />
+            }
+          />
+        </>
       )}
       {editor && settings && (
         <ShortcutEditor

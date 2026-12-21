@@ -13,7 +13,7 @@ import { missionWorktree } from "../../runner/mission-worktree";
 import { agentWorkspace } from "../../runner/paths";
 import { errorCode, removeDirs, tempDir } from "./helpers";
 
-// docs/adr/doug-0219-local-folder-and-cli.md: a project in a folder of the person's computer.
+// docs/adr/doug-0220-local-folder-and-cli.md: a project in a folder of the person's computer.
 
 const dirs: string[] = [];
 afterEach(() => removeDirs(dirs));

@@ -1,10 +1,14 @@
 import { mkdirSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import {
+  conflictsWithHold,
+  defaultHold,
+  type HoldControl,
   LEGACY_SHORTCUT_POINT,
   type PointerShortcutKind,
   type PointerShortcutSettings,
   type PointerShortcutUpdate,
+  parseHold,
   SHORTCUT_POINT,
   SHORTCUT_QUICK,
   validPointShortcut,
@@ -22,6 +26,7 @@ export class PointerShortcuts {
   private accelerator = SHORTCUT_POINT;
   private quickAccelerator = SHORTCUT_QUICK;
   private holdToPoint = false;
+  private holdControl?: HoldControl;
   private configured = false;
   private candidate: string | null = null;
   private editorTarget: "prefs" | "welcome" | null = null;
@@ -36,6 +41,7 @@ export class PointerShortcuts {
       accelerator: this.accelerator,
       quickAccelerator: this.quickAccelerator,
       holdToPoint: this.holdToPoint,
+      ...(this.holdControl && { holdControl: this.holdControl }),
       configured: this.configured,
       registered: this.owned.has(this.accelerator),
       quickRegistered: this.owned.has(this.quickAccelerator),
@@ -59,7 +65,14 @@ export class PointerShortcuts {
       this.quickAccelerator = validPointShortcut(saved?.quickAccelerator, this.accelerator)
         ? saved.quickAccelerator
         : defaultQuick;
+      this.holdControl = parseHold(saved?.holdControl);
+      if (
+        this.holdControl &&
+        [this.accelerator, this.quickAccelerator].some((key) => conflictsWithHold(this.holdControl ?? defaultHold, key))
+      )
+        this.holdToPoint = false;
     } catch {
+      this.holdControl = undefined;
       this.on = true;
       this.configured = false;
       this.holdToPoint = false;
@@ -105,6 +118,12 @@ export class PointerShortcuts {
     }
     const other = kind === "quick" ? this.accelerator : this.quickAccelerator;
     if (accelerator !== "" && !validPointShortcut(accelerator, other)) return false;
+    if (
+      this.holdToPoint &&
+      typeof accelerator === "string" &&
+      conflictsWithHold(this.holdControl ?? defaultHold, accelerator)
+    )
+      return false;
     if (accelerator === this.candidate && this.editing) return true;
     if (!this.editing) {
       const focused = api().BrowserWindow.getFocusedWindow();
@@ -154,11 +173,15 @@ export class PointerShortcuts {
     const nextQuick = update.quickAccelerator !== undefined ? update.quickAccelerator : this.quickAccelerator;
     const nextHold = update.holdToPoint ?? this.holdToPoint;
     const nextConfigured = update.configured ?? true;
+    const control = update.holdControl === undefined ? this.holdControl : parseHold(update.holdControl);
+    if (update.holdControl !== undefined && !control) throw "invalid_shortcut";
 
     if (!validPointShortcut(nextAccelerator, nextQuick) || !validPointShortcut(nextQuick, nextAccelerator)) {
       throw "invalid_shortcut";
     }
 
+    if (nextHold && [nextAccelerator, nextQuick].some((key) => conflictsWithHold(control ?? defaultHold, key)))
+      throw "invalid_shortcut";
     const prevAccelerator = this.accelerator;
     const prevQuick = this.quickAccelerator;
     const newlyOwned: string[] = [];
@@ -188,6 +211,7 @@ export class PointerShortcuts {
           accelerator: nextAccelerator,
           quickAccelerator: nextQuick,
           holdToPoint: nextHold,
+          holdControl: control,
           configured: nextConfigured,
         }),
         true,
@@ -200,6 +224,7 @@ export class PointerShortcuts {
     this.on = nextOn;
     this.accelerator = nextAccelerator;
     this.quickAccelerator = nextQuick;
+    this.holdControl = control;
     this.holdToPoint = nextHold;
     this.configured = nextConfigured;
     this.endPreview();

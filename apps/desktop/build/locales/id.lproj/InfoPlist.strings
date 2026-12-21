@@ -3,5 +3,7 @@
 "NSDesktopFolderUsageDescription" = "Membuat agen yang bekerja di Mac ini bisa membuka file di Desktop-mu.";
 "NSDocumentsFolderUsageDescription" = "Membuat agen yang bekerja di Mac ini bisa membuka file di folder Dokumen.";
 "NSDownloadsFolderUsageDescription" = "Membuat agen yang bekerja di Mac ini bisa membuka file di folder Unduhan.";
+"NSRemovableVolumesUsageDescription" = "Memungkinkan agen yang bekerja di Mac ini membuka file di disk eksternal yang Anda izinkan.";
+"NSNetworkVolumesUsageDescription" = "Memungkinkan agen yang bekerja di Mac ini membuka file di folder jaringan yang Anda izinkan.";
 "NSLocalNetworkUsageDescription" = "Membuat agen yang bekerja di Mac ini bisa menemukan dan terhubung ke ponsel Android di Wi-Fi-mu.";
 "NSAppleEventsUsageDescription" = "Memungkinkan agen yang bekerja di Mac ini mengotomatiskan aplikasi yang Anda izinkan.";
