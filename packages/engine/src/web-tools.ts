@@ -1,3 +1,5 @@
+import { promisify } from "node:util";
+import { gunzip } from "node:zlib";
 import { decodeEntities, htmlMediaTags, htmlToText } from "@dougbot/adapters";
 import { bytesToBase64, type ToolImage } from "@dougbot/providers";
 import type { AnswerCard } from "@dougbot/ui/answer/cards";
@@ -616,7 +618,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     // A lent connection needs no pin here: the lending computer resolves the name and reaches public addresses only.
     const direct = deps.fetch ?? outboundFetch({ resolveHost: deps.resolveHost });
     const openPage = await lentFirst(ctx.orgId, direct);
-    let retry = false;
+    let retry: "unconditional" | "plain" | undefined;
     for (let hop = 0; ; ) {
       let at: URL;
       try {
@@ -633,6 +635,8 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       // The starting address can also point to a page kept under its redirect destination.
       const prior = kept?.url === at.href ? validations.get(kept) : undefined;
       const tag = retry ? undefined : prior?.tag;
+      // The pinned HTTPS client returns raw bytes. Native fetch and lent routes handle their own encoding.
+      const rawBytes = eligible && direct !== fetch;
       let res: Response;
       try {
         res = await openPage(at.toString(), {
@@ -642,6 +646,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
             "user-agent": USER_AGENT,
             accept: "text/html,text/plain,application/json;q=0.9,*/*;q=0.5",
             ...(tag ? { "if-none-match": tag } : {}),
+            ...(rawBytes ? { "accept-encoding": retry === "plain" ? "identity" : "gzip" } : {}),
           },
           signal: wait,
         });
@@ -650,22 +655,29 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       }
       const type = res.headers.get("content-type") ?? "";
       const reusable = eligible && !/\b(?:private|no-store)\b/i.test(res.headers.get("cache-control") ?? "");
-      const confirmed = reusable ? publicTag(res.headers) : undefined;
+      const confirmed = reusable && retry !== "plain" ? publicTag(res.headers) : undefined;
       if (prior && tag && (res.status === 304 || res.status === 412)) {
         await res.body?.cancel();
         if (res.status === 304 && confirmed === tag && (!type || type === prior.type)) return prior.page;
-        retry = true;
+        retry = "unconditional";
         continue;
       }
       const location = res.headers.get("location");
       if (res.status >= 300 && res.status < 400 && res.status !== 304 && location) {
         await res.body?.cancel();
-        retry = false;
+        retry = undefined;
         if (hop++ >= MAX_REDIRECTS) return { ok: false, text: `${at.host} redirects too many times.` };
         next = new URL(location, at).toString();
         continue;
       }
-      const { body, complete } = await readCapped(res);
+      const decoded = await readCapped(res, rawBytes);
+      if (!decoded) {
+        if (retry || res.status !== 200)
+          return { ok: false, text: `${at.host} answered ${res.status} with an unreadable body.` };
+        retry = "plain";
+        continue;
+      }
+      const { body, complete } = decoded;
       const digest = reusable && res.status === 200 && complete ? sha256(body) : undefined;
       if (digest && prior?.digest === digest && prior.type === type) {
         // Fresh, identical input to the screener. The site's validation policy may have changed.
@@ -1728,8 +1740,10 @@ const timeout = (signal?: AbortSignal) =>
 
 const errorText = (error: unknown) => (error instanceof Error ? error.message : String(error));
 
-/** A body as text, cut at `MAX_BYTES` while it streams (a page with no length can't run us out of memory). */
-async function readCapped(res: Response) {
+const unzip = promisify(gunzip);
+
+/** Bound both the download and the expanded text. A bad or oversized gzip gets one ordinary capped GET. */
+async function readCapped(res: Response, rawBytes: boolean) {
   if (!res.body) return { body: "", complete: true };
   const chunks: Uint8Array[] = [];
   let size = 0;
@@ -1738,5 +1752,15 @@ async function readCapped(res: Response) {
     size += chunk.byteLength;
     if (size >= MAX_BYTES) break;
   }
-  return { body: new TextDecoder().decode(Buffer.concat(chunks).subarray(0, MAX_BYTES)), complete: size < MAX_BYTES };
+  const bytes = Buffer.concat(chunks, Math.min(size, MAX_BYTES));
+  const encoding = rawBytes && res.headers.get("content-encoding")?.toLowerCase();
+  if (!encoding || encoding === "identity")
+    return { body: new TextDecoder().decode(bytes), complete: size < MAX_BYTES };
+  if (encoding !== "gzip" || size >= MAX_BYTES) return null;
+  try {
+    const decoded = await unzip(bytes, { maxOutputLength: MAX_BYTES });
+    return { body: new TextDecoder().decode(decoded), complete: true };
+  } catch {
+    return null;
+  }
 }

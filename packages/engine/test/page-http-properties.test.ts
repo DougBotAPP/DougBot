@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { gzipSync } from "node:zlib";
 import type { ToolContext } from "../src/tools/types";
 import { createWebToolSource, ReadPages, thinPage, type WebToolDeps } from "../src/web-tools";
 
@@ -212,4 +213,79 @@ test("3583a9f7d2: the script fallback depends on normalized length even across t
       }
     }
   }
+});
+
+test("3583a9f7d2: gzip and identity give identical safe pages, including after a conditional GET", async () => {
+  for (const text of ["First", "🧭 Café", "x".repeat(300_000)]) {
+    const expected = await (await reader(() => html(text))).read();
+    for (const encoding of ["gzip", "GZip"]) {
+      const headers = {
+        "content-encoding": encoding,
+        "content-type": "text/html",
+        etag: version,
+        vary: "Accept-Encoding",
+      };
+      const bytes = gzipSync(await html(text).text());
+      const requests: string[] = [];
+      const { read } = await reader(() => html("Unused"), {
+        fetch: async (_url, init) => {
+          const h = new Headers(init?.headers);
+          requests.push(h.get("accept-encoding") ?? "");
+          return h.get("if-none-match") === version ? unchanged() : new Response(bytes, { headers });
+        },
+      });
+      for (let i = 0; i < 2; i++) expect(await read()).toEqual(expected);
+      expect(requests).toEqual(["gzip", "gzip"]);
+    }
+  }
+});
+
+test("ab439390fe: invalid or oversized gzip retries as plain once, without stale text or a new validator", async () => {
+  const limit = 2 * 1024 * 1024;
+  const valid = gzipSync("Fresh");
+  for (const bytes of [
+    valid.subarray(0, valid.length - 2),
+    Buffer.alloc(limit + 100),
+    gzipSync("x".repeat(limit + 1)),
+  ]) {
+    const requests: (string | null)[][] = [];
+    const { read } = await reader(() => html("Unused"), {
+      fetch: async (_url, init) => {
+        const h = new Headers(init?.headers);
+        requests.push([h.get("accept-encoding"), h.get("if-none-match")]);
+        if (requests.length === 1) return html("Old");
+        if (requests.length === 3) return html("New");
+        return new Response(bytes, { headers: { "content-encoding": "gzip", etag: version } });
+      },
+    });
+    await read();
+    expect((await read()).content).toContain("New");
+    expect((await read()).isError).toBe(true);
+    expect(requests).toEqual([
+      ["gzip", null],
+      ["gzip", version],
+      ["identity", null],
+      ["gzip", null],
+      ["identity", null],
+    ]);
+  }
+});
+
+test("a blocked gzip and a borrowed connection never cause a plain retry", async () => {
+  for (const status of [403, 429, 500]) {
+    const { read, calls } = await reader(
+      () => new Response("bad", { status, headers: { "content-encoding": "gzip" } }),
+    );
+    expect((await read()).isError).toBe(true);
+    expect(calls.length).toBe(1);
+  }
+  const encodings: (string | null)[] = [];
+  const { read } = await reader(() => html("Unused"), {
+    lent: async () => async (_url, init) => {
+      encodings.push(new Headers(init?.headers).get("accept-encoding"));
+      return html("Already decoded", { "content-encoding": "gzip" });
+    },
+  });
+  expect((await read()).content).toContain("Already decoded");
+  expect(encodings).toEqual([null]);
 });
