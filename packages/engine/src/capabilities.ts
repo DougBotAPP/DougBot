@@ -488,8 +488,7 @@ function compactGuidance(names: ReadonlySet<string>, loaded: ReadonlySet<string>
     );
   if (loaded.has("show_block")) out.push(SHOW_BLOCK_GUIDANCE);
   if (loaded.has("create_app")) out.push(LOCAL_APPS_COMPACT_GUIDANCE);
-  if (loaded.has("run_code"))
-    out.push("- A command failing on the network (DNS, refused): say what the tool says; don't blame permissions.");
+  if (loaded.has("run_code")) out.push("- Report network errors (DNS, refused) as given. Don't blame permissions.");
   if (loaded.has("git_clone") || [...loaded].some((n) => n.startsWith("github_")))
     out.push(noComputer ? GITHUB_TOOLS_GUIDANCE : GITHUB_GUIDANCE);
   if (loaded.has("browser_read") || loaded.has("browser_do") || loaded.has("browser_open")) out.push(BROWSER_GUIDANCE);
@@ -511,25 +510,24 @@ function compactGuidance(names: ReadonlySet<string>, loaded: ReadonlySet<string>
     );
   if (loaded.has("schedule_reminder"))
     out.push(
-      "- Reminders: schedule_reminder (once, the asker's time zone); one-off tasks: schedule_once (done once at a set time: never a routine); routines: create_routine (only what repeats; `channel` posts there). Change one with list_routines + update_routine, also when described as how you handle it; never say it can't. Confirm the time in the tool's words; ask_user when missing or ambiguous, never pick one; a changed reminder is `replaces`, never a second. A routine speaks only on news (`report` when_new); `always` for a report every time.",
+      "- In the asker's time zone: schedule_reminder once, schedule_once for one-off tasks, create_routine only for repeats (`channel` posts there). Edit routines, even behavior, via list_routines + update_routine, never say it can't. Confirm the tool's time verbatim. Missing or unclear? ask_user. Change reminders with `replaces`, never duplicate. Routine `report`: when_new for news only, always for every run.",
     );
   if (loaded.has("keep_running")) out.push(KEEP_RUNNING_GUIDANCE);
   if (loaded.has("schedule_action"))
     out.push(
-      "- An app's action for later: schedule_action with its exact tool and full content (approved now, out by itself at its time; `replaces` to change it); never merge, deploy or rollback.",
+      "- schedule_action: approve exact app tool and full content now for automatic delivery later. Edit via `replaces`. Never merge, deploy or roll back.",
     );
   const keep = persistenceLine(names, true);
   if (keep) out.push(keep);
   if (names.has("save_how_to") && names.has("run_code"))
-    out.push("- A script you'll rerun goes in `scripts/`; reuse it next time.");
+    out.push("- Keep reusable scripts in `scripts/` and reuse them.");
   if (loaded.has("product_help")) out.push(productHelpGuidance(names.has("offer_open_page")));
   const skills: string[] = [];
-  if (names.has("update_skill"))
-    skills.push("fix a skill you used that was wrong with update_skill before your turn ends");
+  if (names.has("update_skill")) skills.push("fix faulty skills you used via update_skill this turn");
   if (names.has("offer_install_skill"))
-    skills.push("install with offer_install_skill, update from links with update_skill_from_source");
+    skills.push("offer_install_skill to install, update_skill_from_source for links");
   if (names.has("create_skill") || names.has("offer_install_skill"))
-    skills.push("never in a repository or your CLI's skills folder (~/.claude/skills…)");
+    skills.push("never in repos or CLI skill folders (~/.claude/skills…)");
   if (skills.length > 0) out.push(`- Skills: ${skills.join("; ")}.`);
   if (names.has("request_settings_change"))
     out.push(
@@ -538,10 +536,9 @@ function compactGuidance(names: ReadonlySet<string>, loaded: ReadonlySet<string>
   const drive: string[] = [];
   if (loaded.has("file_artifacts"))
     drive.push(
-      "each file in its project's folder (`folder`, reuse drive_folders), working files as `draft`, your loose files filed (file_artifacts) or trashed (trash_artifacts)",
+      "reuse project `folder` (drive_folders), mark work `draft`, file or trash your loose files (file_artifacts, trash_artifacts)",
     );
-  if (loaded.has("share_artifact"))
-    drive.push("a file you already made: list_artifacts + share_artifact, never made again");
+  if (loaded.has("share_artifact")) drive.push("existing work: list_artifacts + share_artifact, never remake");
   if (drive.length > 0) out.push(`- Drive: ${drive.join("; ")}.`);
   return out;
 }
@@ -600,11 +597,17 @@ function delegationLine(names: ReadonlySet<string>, compact: boolean): string {
   const tell = names.has("tell_agent");
   if (!ask && !tell) return "";
   const find = names.has("find_agent")
-    ? `${q("find_agent")} first with what you need, even when you think you know who, then `
+    ? compact
+      ? "always find_agent by need first, then "
+      : `${q("find_agent")} first with what you need, even when you think you know who, then `
     : "";
   const how = [
     ask ? `${q("ask_agent")} for an answer` : "",
-    tell ? `${q("tell_agent")} to hand it the whole job with what it needs` : "",
+    tell
+      ? compact
+        ? "tell_agent for the full job with context"
+        : `${q("tell_agent")} to hand it the whole job with what it needs`
+      : "",
   ]
     .filter(Boolean)
     .join(" or ");
@@ -619,19 +622,37 @@ function delegationLine(names: ReadonlySet<string>, compact: boolean): string {
 function persistenceLine(names: ReadonlySet<string>, compact: boolean): string {
   const q = (n: string) => (compact ? n : `\`${n}\``);
   const parts: string[] = [];
-  if (names.has("remember")) parts.push(`a lasting fact, or a person's preference about you → ${q("remember")}`);
-  if (names.has("set_strategy")) parts.push(`a client's strategy a person decided or changed → ${q("set_strategy")}`);
+  if (names.has("remember"))
+    parts.push(
+      compact
+        ? "lasting fact or preference about you → remember"
+        : `a lasting fact, or a person's preference about you → ${q("remember")}`,
+    );
+  if (names.has("set_strategy"))
+    parts.push(
+      compact
+        ? "human-decided client strategy → set_strategy"
+        : `a client's strategy a person decided or changed → ${q("set_strategy")}`,
+    );
   if (names.has("update_skill") || names.has("create_skill"))
     parts.push(
-      `a person's rule for how one task is done (format, order, sections) → that task's skill, in their words, now (${[
+      `${compact ? "task rule → its skill now, verbatim" : "a person's rule for how one task is done (format, order, sections) → that task's skill, in their words, now"} (${[
         names.has("update_skill") ? `${q("update_skill")} with \`old_text\`/\`new_text\`` : "",
         names.has("create_skill") ? `${q("create_skill")} with \`person_rules: true\`` : "",
       ]
         .filter(Boolean)
         .join(", or ")})`,
     );
-  if (names.has("save_how_to")) parts.push(`how you got something working → ${q("save_how_to")} before you answer`);
-  if (names.has("edit_instructions")) parts.push(`a general rule for how you work → ${q("edit_instructions")}`);
+  if (names.has("save_how_to"))
+    parts.push(
+      compact
+        ? "working method → save_how_to before replying"
+        : `how you got something working → ${q("save_how_to")} before you answer`,
+    );
+  if (names.has("edit_instructions"))
+    parts.push(
+      compact ? "general work rule → edit_instructions" : `a general rule for how you work → ${q("edit_instructions")}`,
+    );
   return parts.length > 0 ? `- What to keep, one place each: ${parts.join("; ")}. Never a secret.` : "";
 }
 
