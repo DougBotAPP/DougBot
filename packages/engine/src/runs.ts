@@ -673,7 +673,6 @@ export async function transitionRun(
     caches.orgResources.delete(`${row.orgId}:waitingInput`);
   }
   if (row && isTerminal(to)) {
-    nextStepSeq.delete(row.id);
     await recordRunFinished(
       db,
       row,
@@ -747,21 +746,9 @@ export async function runAtWork(db: Executor, runId: string): Promise<boolean> {
   return step !== undefined;
 }
 
-/** Per-run optimistic step sequence counter to avoid correlated `max(seq)` subqueries on every insert. */
-const nextStepSeq = new Map<string, number>();
-const MAX_TRACKED_RUN_SEQS = 4_000;
-
-function trackNextSeq(runId: string, next: number) {
-  if (!nextStepSeq.has(runId) && nextStepSeq.size >= MAX_TRACKED_RUN_SEQS) {
-    const oldest = nextStepSeq.keys().next().value;
-    if (oldest !== undefined) nextStepSeq.delete(oldest);
-  }
-  nextStepSeq.set(runId, next);
-}
-
 /**
- * Appends a step to a run's trail (numbered in order). Two at once read the same last number, and the unique
- * `(run_id, seq)` would fail the whole run: the loser takes the next one.
+ * Append above the stored maximum even after a rollback or restart. Filling a hole would hide the new step
+ * from readers that already passed it. The unique (run_id, seq) index settles races between writers.
  */
 export async function addRunStep(
   db: Executor,
@@ -771,22 +758,6 @@ export async function addRunStep(
 ) {
   if (kind === "tool_result") markOrgResource(run.orgId, "toolResultSteps");
   const safe = pgSafeJson(data);
-  const optimistic = nextStepSeq.get(run.id) ?? 1;
-  // Reserve the next number eagerly so concurrent calls on the same run in this process don't collide.
-  trackNextSeq(run.id, optimistic + 1);
-  const fast = await db
-    .insert(agentRunSteps)
-    .values({
-      orgId: run.orgId,
-      runId: run.id,
-      kind,
-      data: safe,
-      seq: optimistic,
-    })
-    .onConflictDoNothing()
-    .returning({ seq: agentRunSteps.seq });
-  if (fast.length > 0) return;
-
   for (let i = 0; i < STEP_TRIES; i++) {
     const added = await db
       .insert(agentRunSteps)
@@ -799,11 +770,7 @@ export async function addRunStep(
       })
       .onConflictDoNothing()
       .returning({ seq: agentRunSteps.seq });
-    const row = added[0];
-    if (row) {
-      if ((nextStepSeq.get(run.id) ?? 0) <= row.seq) trackNextSeq(run.id, row.seq + 1);
-      return;
-    }
+    if (added.length) return;
   }
   throw new Error(`No free step number on run ${run.id}`);
 }
