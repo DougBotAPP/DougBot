@@ -1,6 +1,6 @@
-import { afterEach, describe, expect, test } from "bun:test";
+import { afterEach, describe, expect, spyOn, test } from "bun:test";
 import { createFakeApprovalPortal, type PortalItem } from "@dougbot/adapters";
-import { and, eq, rowsOf, schema, sql } from "@dougbot/db";
+import { and, eq, rowsOf, schema, sql, tracingLogger } from "@dougbot/db";
 import {
   announcePortalStages,
   assigneesOfIssue,
@@ -576,27 +576,19 @@ describe("a pass with nothing changed writes nothing", () => {
     const before = await versions();
     expect(before.length).toBe(cards);
 
-    const assigneeReads = async (fn: () => Promise<unknown>) => {
-      const seen: string[] = [];
-      const client = (f.db as unknown as { $client: { query: (q: string, ...rest: unknown[]) => unknown } }).$client;
-      const query = client.query.bind(client);
-      client.query = (q: string, ...rest: unknown[]) => {
-        if (/from "issue_assignees"/.test(q)) seen.push(q);
-        return query(q, ...rest);
-      };
-      try {
-        await fn();
-      } finally {
-        client.query = query;
-      }
-      return seen.length;
-    };
-    const reads = await assigneeReads(async () => {
+    // Drizzle logs both postgres.js and PGlite. Only the latter exposes client.query.
+    const statements = spyOn(tracingLogger, "logQuery");
+    try {
       expect(await syncPortalTasks(deps, portal, f.org.id)).toMatchObject({ created: 0, toTasks: 0, toCards: 0 });
-    });
-
+      const reads = statements.mock.calls.filter((args) => {
+        const [query] = args as readonly unknown[];
+        return typeof query === "string" && query.includes('from "issue_assignees"');
+      });
+      expect(reads).toHaveLength(1);
+    } finally {
+      statements.mockRestore();
+    }
     expect(await versions()).toEqual(before);
-    expect(reads).toBe(1);
   });
 });
 
