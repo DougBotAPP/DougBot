@@ -32,7 +32,13 @@ import { enqueue, type JobHandler, PermanentJobError } from "./outbox";
 import { ACTIVE_RUN_STATUSES } from "./run-inbox";
 import type { GenerationLook } from "./run-tools";
 import { replyThreadOf } from "./runs";
-import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
+import {
+  PROMPT_LIST_GRACE_MS,
+  type ToolContext,
+  type ToolDefinition,
+  type ToolOutput,
+  type ToolSource,
+} from "./tools/types";
 import { monthStartUtc } from "./usage";
 
 /**
@@ -81,7 +87,23 @@ export type MediaRow = typeof mediaGenerations.$inferSelect;
 // ---------- the catalog, cached ----------
 
 type Catalog = { models: MediaModel[]; packs: MediaPack[] };
-let catalogCache: { at: number; value: Catalog } | null = null;
+type CatalogEntry = { until: number; value?: Catalog; pending?: Promise<Catalog> };
+let catalogs = new WeakMap<ZimMedia, WeakMap<Database | ZimMedia, CatalogEntry>>();
+
+// A request without storage cannot borrow a database's fallback or prevent a later read from saving it.
+function catalogEntry(zim: ZimMedia, db?: Database) {
+  let stores = catalogs.get(zim);
+  if (!stores) {
+    stores = new WeakMap();
+    catalogs.set(zim, stores);
+  }
+  let entry = stores.get(db ?? zim);
+  if (!entry) {
+    entry = { until: 0 };
+    stores.set(db ?? zim, entry);
+  }
+  return entry;
+}
 const CATALOG_TTL_MS = 10 * 60_000;
 /** A kept catalog read because the service didn't answer is asked again after this, not on every call. */
 const KEPT_RETRY_MS = 60_000;
@@ -93,17 +115,27 @@ const KEPT_RETRY_MS = 60_000;
  * service's refusal stands.
  */
 export async function mediaCatalog(zim: ZimMedia, db?: Database): Promise<Catalog> {
-  if (catalogCache && Date.now() - catalogCache.at < CATALOG_TTL_MS) return catalogCache.value;
+  const entry = catalogEntry(zim, db);
+  if (entry.value && entry.until > Date.now()) return entry.value;
+  entry.pending ??= readCatalog(entry, zim, db).finally(() => {
+    delete entry.pending;
+  });
+  return entry.pending;
+}
+
+async function readCatalog(entry: CatalogEntry, zim: ZimMedia, db?: Database): Promise<Catalog> {
   let value: Catalog;
   try {
     value = await zim.catalog();
   } catch (error) {
     const kept = db ? await keptCatalog(db).catch(() => null) : null;
     if (!kept) throw error;
-    catalogCache = { at: Date.now() - CATALOG_TTL_MS + KEPT_RETRY_MS, value: kept };
+    entry.until = Date.now() + KEPT_RETRY_MS;
+    entry.value = kept;
     return kept;
   }
-  catalogCache = { at: Date.now(), value };
+  entry.until = Date.now() + CATALOG_TTL_MS;
+  entry.value = value;
   // Kept only when it lists models: an empty answer (a service with no provider up) never replaces a good one.
   if (db && value.models?.length) await keepCatalog(db, value).catch(() => {});
   return value;
@@ -128,7 +160,7 @@ async function keepCatalog(db: Database, catalog: Catalog): Promise<void> {
 
 /** Tests start from an empty cache. */
 export function forgetMediaCatalog() {
-  catalogCache = null;
+  catalogs = new WeakMap();
 }
 
 /**
@@ -1465,7 +1497,7 @@ function planImageTool(deps: MediaDeps, kind: PlanImageKind): ToolDefinition {
 export function createMediaGenerationToolSource(deps: MediaDeps): ToolSource {
   return {
     name: "media-generation",
-    async tools(ctx) {
+    async tools(ctx, listing) {
       if (!ctx.runId) return [];
       const agent = await getAgentCached(ctx.db, ctx.orgId, ctx.agentId);
       if (!agent || agent.archivedAt) return [];
@@ -1473,9 +1505,23 @@ export function createMediaGenerationToolSource(deps: MediaDeps): ToolSource {
       const onPlan = (via === "codex" || via === "antigravity") && deps.machines ? via : null;
       const plan = onPlan ? [planImageTool(deps, onPlan)] : [];
       if (!deps.zimMedia || agent.mediaMonthlyCredits <= 0) return plan;
-      const models = await mediaCatalog(deps.zimMedia, deps.db)
-        .then((c) => c.models)
-        .catch(() => null);
+      const entry = catalogEntry(deps.zimMedia, deps.db);
+      const prompt = listing && !listing.names && !listing.queries;
+      const unrelated =
+        listing?.names &&
+        !listing.queries &&
+        !listing.names.some((name) => name === GENERATE_VIDEO_TOOL || (!onPlan && name === GENERATE_IMAGE_TOOL));
+      // Discovery keeps a cold wallet off the critical path. Searches, actual media calls and
+      // callers without discovery still wait for the full catalog, including its approval prices.
+      const cold = entry.until <= Date.now();
+      if (listing && cold && (unrelated || (prompt && entry.pending))) {
+        listing.deferred = true;
+        return plan;
+      }
+      const read = mediaCatalog(deps.zimMedia, deps.db).catch(() => null);
+      const catalog = prompt && cold ? await Promise.race([read, Bun.sleep(PROMPT_LIST_GRACE_MS)]) : await read;
+      if (prompt && !catalog) listing.deferred = true;
+      const models = catalog?.models;
       if (!models?.length) return plan;
       const limits = { askAbove: agent.mediaAskAbove ?? null, monthly: agent.mediaMonthlyCredits };
       return [

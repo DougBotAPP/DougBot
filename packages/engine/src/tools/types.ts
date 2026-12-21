@@ -277,6 +277,9 @@ export interface ToolReload {
   problems: { connectionId: string; message: string }[];
 }
 
+/** Share one cold discovery with any subsequent search or call, without holding the model for its whole deadline. */
+export const PROMPT_LIST_GRACE_MS = 40;
+
 /** One listing that can tolerate cold servers. Omit for a complete catalog. */
 export interface ToolListing {
   /** Exact calls and descriptions wait for the servers of these tool names. */
