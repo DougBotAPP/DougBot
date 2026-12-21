@@ -106,3 +106,19 @@ test("media attributes decode once, outside quoted markup, even with commas in a
     new URL("/x,y.jpg", base).href,
   ]);
 });
+
+test("equally ranked candidates select the last URL, while a video's two attributes share the limit", () => {
+  for (const [first, last] of [
+    ["a", "b"],
+    ["b", "a"],
+  ] as const) {
+    for (const score of ["", " 2x", " 1200w"]) {
+      const image = `<img srcset="/${first}.jpg${score}, /${last}.jpg${score}">`;
+      const video = '<video poster="/cover.jpg" src="/movie.mp4">';
+      const expected = [`${last}.jpg`, "cover.jpg", "movie.mp4"].map((file) => new URL(`/${file}`, base).href);
+      for (let limit = 0; limit <= expected.length + 1; limit++) {
+        expect(extractPageMedia(image + image + video, base, limit)).toEqual(expected.slice(0, limit));
+      }
+    }
+  }
+});

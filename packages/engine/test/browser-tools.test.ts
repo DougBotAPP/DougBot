@@ -23,6 +23,7 @@ import {
   cleanBrowserDomains,
   createBrowserToolSource,
   createFakeJudge,
+  createWebToolSource,
   DESKTOP_SCOPE,
   getAgentBrowser,
   grantScopes,
@@ -166,14 +167,49 @@ test("offered only with browser:use (never through 'all tools') and a machine th
   expect(await agentBrowserStatus(f.db, b.hub, f.org.id, f.agent.id)).toMatchObject({ code: "no_machine" });
 });
 
-test("readPage: null without a browser the agent may use, an empty page when the page doesn't open", async () => {
+test("feb0c35a8d: no browser stops the browser search, a failed page advances up to the first result", async () => {
   const b = await browserSetup();
+  const hosts = ["www.google.com", "www.bing.com", "html.duckduckgo.com"];
+  const query = "café & pão";
+  const opened: string[] = [];
+  let successAt = 0;
+  let fallback = 0;
+  const source = createWebToolSource({
+    browser: async (ctx, url) => {
+      opened.push(url);
+      b.s.reply =
+        opened.length === successAt + 1
+          ? ok({ snapshot: "Resultados", origin: url })
+          : { success: false, data: null, error: "site unavailable" };
+      return b.readPage(ctx, url);
+    },
+    fetch: async () => {
+      fallback++;
+      return new Response("", { status: 503 });
+    },
+  });
+  const search = (await source.tools(b.ctx)).find((t) => t.name === "web_search");
+  if (!search) throw new Error("web_search");
+  const run = () => search.execute({ query }, b.ctx);
   expect(await b.readPage(b.ctx, "https://www.google.com/search?q=x")).toBeNull();
+  expect((await run()).data?.provider).toBeNull();
+  expect(opened).toHaveLength(1);
+  expect(fallback).toBe(1);
+
   await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "browser:use" }]);
   b.s.reply = { success: false, data: null, error: "www.google.com is not in the allowed domains" };
   expect(await b.readPage(b.ctx, "https://www.google.com/search?q=x")).toEqual({ text: "", url: null });
-  b.s.reply = ok({ snapshot: "Resultados", origin: "https://www.bing.com/search?q=x" });
-  expect((await b.readPage(b.ctx, "https://www.bing.com/search?q=x"))?.text).toContain("Resultados");
+  for (successAt = 0; successAt <= hosts.length; successAt++) {
+    opened.length = 0;
+    fallback = 0;
+    const result = await run();
+    expect(opened.map((url) => new URL(url).host)).toEqual(hosts.slice(0, successAt + 1));
+    for (const url of opened) expect(new URL(url).searchParams.get("q")).toBe(query);
+    const found = successAt < hosts.length;
+    expect(fallback).toBe(found ? 0 : 1);
+    expect(result.data?.provider).toBe(found ? "browser" : null);
+    if (found) expect(result.content).toContain("Resultados");
+  }
 });
 
 test("each tool is one agent-browser command in the agent's session, with its site allowlist", async () => {

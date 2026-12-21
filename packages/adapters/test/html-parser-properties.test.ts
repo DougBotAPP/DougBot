@@ -27,7 +27,7 @@ test("5bc638fadf: the detector and text reader agree on outer ranges across tag 
     ["HIDDEN", "attribute"],
     ["ARIA-hidden='tr&#117;e'", "aria"],
     ["sTYle='display:n&#111;ne'", "style"],
-  ]) {
+  ] as const) {
     for (const name of ["div", "A-b:c_1", "span"]) {
       for (const prefix of prefixes) {
         for (let depth = 0; depth <= 8; depth++) {
