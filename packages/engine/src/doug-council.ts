@@ -2,17 +2,12 @@ import { and, asc, desc, eq, inArray, isNull, lt, schema, sql } from "@dougbot/d
 import { modelInfo, parseCustomModel } from "@dougbot/providers";
 import type { Agent } from "./agents";
 import { canTalkTo, speakerOf } from "./audience";
-import {
-  DOUG_CENTRAL_TIMEOUT_MS,
-  type DougCentralDeps,
-  dougCentralMemberships,
-  standingOf,
-  withinTime,
-} from "./doug-central";
+import { DOUG_CENTRAL_TIMEOUT_MS, type DougCentralDeps, dougCentralMemberships, withinTime } from "./doug-central";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { can } from "./organizations";
 import { enqueue } from "./outbox";
 import { thinkingAgent } from "./right-hand";
+import { workRefusal } from "./standing";
 
 const { agents, dougCouncils: councils } = schema;
 export type CouncilRecord = typeof councils.$inferSelect;
@@ -48,7 +43,7 @@ function visible(row: CouncilRecord, roster: Candidate[]) {
 /** Only public profile fields. Never expose a credential id, a plan's account or private instructions. */
 async function candidates(deps: DougCentralDeps, userId: string): Promise<Candidate[]> {
   const orgs = (await dougCentralMemberships(deps, userId)).filter(
-    (m) => standingOf(m.standing) === "active" && can(m, "post") && can(m, "read"),
+    (m) => !workRefusal(m.standing) && can(m, "post") && can(m, "read"),
   );
   if (!orgs.length) return [];
   const allowed = new Map(orgs.map((m) => [m.orgId, speakerOf(m)]));

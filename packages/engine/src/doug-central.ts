@@ -23,7 +23,7 @@ import { notificationCountsByOrg } from "./notifications";
 import { can, listMemberships, type Membership } from "./organizations";
 import { RIGHT_HAND } from "./right-hand";
 import { type CardLang, cardLang } from "./sector-cards/words";
-import type { WorkspaceStanding } from "./standing";
+import { closedRefusal, readRefusal, workRefusal, workspaceStatus } from "./standing";
 
 /**
  * Doug Central (docs/adr/doug-0212-doug-central.md): one person's command center over every workspace they are in,
@@ -36,7 +36,8 @@ const { agents, channels, messages, organizationMembers, users } = schema;
 export type { DougCentralDecisionKind, DougCentralRisk } from "@dougbot/ui/doug-central";
 
 /** How a workspace stands for Doug Central: only `active` ones are acted on; `suspended` ones are not even read. */
-export type DougCentralStanding = "active" | "hold" | "suspended" | "deleting";
+export type DougCentralStanding = ReturnType<typeof workspaceStatus>;
+export { workspaceStatus as standingOf };
 
 export interface DougCentralDoug {
   agentId: string;
@@ -207,14 +208,6 @@ export async function setDougCentralColor(
   return rows[0] ? { color } : null;
 }
 
-export function standingOf(standing: WorkspaceStanding | undefined): DougCentralStanding {
-  if (!standing) return "active";
-  if (standing.state === "suspended") return "suspended";
-  if (standing.deletionDueAt) return "deleting";
-  if (standing.state === "hold") return "hold";
-  return "active";
-}
-
 /** The workspaces Doug Central shows for this person, in the order they joined them (their colors follow it). */
 export async function dougCentralMemberships(deps: Pick<DougCentralDeps, "db" | "hidden">, userId: string) {
   const [memberships, joined] = await Promise.all([
@@ -237,10 +230,7 @@ export async function dougCentralMemberships(deps: Pick<DougCentralDeps, "db" | 
 
 /** Whether the app offers Doug Central to someone with these memberships (`shouldOfferDougCentral`). */
 export function offersDougCentral(prefs: DougCentralPrefs, memberships: readonly Pick<Membership, "standing">[]) {
-  const open = memberships.filter((m) => {
-    const s = standingOf(m.standing);
-    return s === "active" || s === "hold";
-  }).length;
+  const open = memberships.filter((m) => !closedRefusal(m.standing)).length;
   return shouldOfferDougCentral(prefs, open);
 }
 
@@ -568,7 +558,7 @@ export async function getDougCentralOverview(
   const colors = assignDougColors(all.map((m) => ({ orgId: m.orgId, chosen: m.chatPrefs?.dougColor })));
   const memberships = options.only ? all.filter((m) => m.orgId === options.only) : all;
   // A suspended workspace is not read at all (`readRefusal`); one being deleted or on hold is read but not acted on.
-  const readable = memberships.filter((m) => standingOf(m.standing) !== "suspended" && can(m, "read"));
+  const readable = memberships.filter((m) => !readRefusal(m.standing) && can(m, "read"));
   const dougs = await dougsOf(
     db,
     readable.map((m) => m.orgId),
@@ -586,7 +576,7 @@ export async function getDougCentralOverview(
   const timeoutMs = deps.timeoutMs ?? DOUG_CENTRAL_TIMEOUT_MS;
   const decided = await Promise.all(
     memberships.map(async (m) => {
-      if (standingOf(m.standing) !== "active" || !can(m, "read")) return { orgId: m.orgId, ok: true, list: [] };
+      if (workRefusal(m.standing) || !can(m, "read")) return { orgId: m.orgId, ok: true, list: [] };
       try {
         return {
           orgId: m.orgId,
@@ -600,7 +590,7 @@ export async function getDougCentralOverview(
   );
   const decisionsOf = new Map(decided.map((d) => [d.orgId, d]));
   const workspaces: DougCentralWorkspace[] = memberships.map((m) => {
-    const standing = standingOf(m.standing);
+    const readableHere = !readRefusal(m.standing);
     const doug = dougs.get(m.orgId) ?? null;
     const dmChannelId = dms.get(m.orgId) ?? null;
     const lm = dmChannelId ? last.get(dmChannelId) : undefined;
@@ -609,7 +599,7 @@ export async function getDougCentralOverview(
     const d = decisionsOf.get(m.orgId);
     const color = colors.get(m.orgId) ?? { color: "green" as DougColor, chosen: false };
     const talks =
-      standing === "active" &&
+      !workRefusal(m.standing) &&
       !!doug &&
       can(m, "post") &&
       canTalkTo({ ownerUserId: doug.ownerUserId }, userId, speakerOf(m));
@@ -619,14 +609,14 @@ export async function getDougCentralOverview(
       logo: m.orgLogo ?? null,
       color: color.color,
       colorChosen: color.chosen,
-      standing,
+      standing: workspaceStatus(m.standing),
       state: d?.ok === false ? "unavailable" : "ok",
       canTalk: talks,
       doug: doug ? { agentId: doug.id, name: doug.name, handle: doug.handle, dmChannelId } : null,
       activity: { working: run?.working ?? 0, open: run?.open ?? 0, dougWorking: (run?.doug ?? 0) > 0 },
       decisions: d?.list.length ?? 0,
-      unread: standing === "suspended" ? 0 : (c?.unread ?? 0),
-      waiting: standing === "suspended" ? 0 : (c?.waiting ?? 0),
+      unread: readableHere ? (c?.unread ?? 0) : 0,
+      waiting: readableHere ? (c?.waiting ?? 0) : 0,
       lastMessage: lm
         ? {
             id: lm.id,
