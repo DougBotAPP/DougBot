@@ -3464,7 +3464,12 @@ export const EXTRA_COLUMNS = [
        WHEN NOT EXISTS (SELECT 1 FROM "channels" o
          WHERE o."org_id" = d."org_id" AND o."dm_key" = replace(d."dm_key", '|x:desktop', ''))
        THEN replace(d."dm_key", '|x:desktop', '')
-       ELSE split_part(d."dm_key", '|x:desktop', 1) || '|x:tab:' || d."id"
+       -- A client may already have used the channel id as a tab id, even on a desktop tab moving in this update.
+       ELSE split_part(d."dm_key", '|x:desktop', 1) || '|x:tab:' ||
+         CASE WHEN EXISTS (SELECT 1 FROM "channels" t WHERE t."org_id" = d."org_id" AND t."dm_key" IN (
+           split_part(d."dm_key", '|x:desktop', 1) || '|x:tab:' || d."id",
+           split_part(d."dm_key", '|x:desktop', 1) || '|x:desktop|x:tab:' || d."id"
+         )) THEN gen_random_uuid() ELSE d."id" END
      END,
      "name" = 'dm-' || left(replace(d."id"::text, '-', ''), 20)
    WHERE d."kind" = 'dm' AND d."dm_key" LIKE '%|x:desktop%'`,

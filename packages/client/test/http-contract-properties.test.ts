@@ -48,7 +48,7 @@ test("bedd4dffca: feature groups survive promise resolution and JSON serializati
 });
 
 // Stop at the transport boundary so the test observes exactly the outgoing request.
-function capture(dmSurface?: "chrome" | "desktop") {
+function capture(dmSurface?: "chrome") {
   const calls: Request[] = [];
   const stop = new Error("recorded");
   const api = createHttpApi({
@@ -73,8 +73,8 @@ function capture(dmSurface?: "chrome" | "desktop") {
   return { api, sent };
 }
 
-test("b5200e6d0b: boot, list, tabs and agent DMs agree on the surface, and people share a single DM", async () => {
-  for (const surface of [undefined, "chrome", "desktop"] as const) {
+test("afb5fd2aa7 b5200e6d0b: boot, list, tabs and agent DMs agree on the surface, and people share a single DM", async () => {
+  for (const surface of [undefined, "chrome"] as const) {
     const { api, sent } = capture(surface);
     const where: Record<string, string> = surface ? { surface } : {};
     expect((await sent(api.orgs.boot?.("o"), "GET", "/boot")).query).toEqual(where);

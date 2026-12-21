@@ -4,6 +4,7 @@ import {
   consolidateItem,
   createAgent,
   currentSessionTitle,
+  DM_SURFACES,
   dmTabs,
   ForbiddenError,
   isPersonAgentDmKey,
@@ -33,9 +34,9 @@ async function workspace() {
   return fixture;
 }
 
-const surfaces = [undefined, "desktop", "chrome"] as const;
+const surfaces = [undefined, ...DM_SURFACES] as const;
 
-test("b5200e6d0b b3776ee383: reusing tab ids across people, agents and surfaces preserves each directory", async () => {
+test("afb5fd2aa7 b5200e6d0b b3776ee383: reusing tab ids across people, agents and surfaces preserves each directory", async () => {
   const { db, org, owner, agent, pubsub } = await workspace();
   const member = await addMember(db, org.id, "member");
   const qa = await createAgent(db, owner.id, org.id, { name: "QA", handle: "qa" }, { model: agent.model });
@@ -77,6 +78,7 @@ test("b5200e6d0b b3776ee383: reusing tab ids across people, agents and surfaces 
     expect(tabs.map((t) => t.id).sort()).toEqual([base.id, used.id, empty.id].sort());
     for (const tab of tabs) {
       const active = tab.id === used.id;
+      expect(tab.lastAt !== null).toBe(active);
       expect([tab.name, tab.title, tab.used]).toEqual(active ? [name, title, true] : [null, null, false]);
     }
     if (!surface) expect((await openPersonAgentDm(db, org.id, person.id, agentId)).id).toBe(base.id);
@@ -87,6 +89,15 @@ test("b5200e6d0b b3776ee383: reusing tab ids across people, agents and surfaces 
       const bases = groups.filter((g) => g.person === person && g.surface === surface).map((g) => g.base.id);
       expect(listed.map((d) => d.channelId).sort()).toEqual([shared.id, ...bases].sort());
       expect(listed.every((d) => d.lastMessage === null)).toBe(true);
+      for (const { base, used, empty, title } of groups) {
+        const row = listed.find((d) => d.channelId === base.id);
+        if (!row) continue;
+        if (surface) expect(row.tabs).toBeUndefined();
+        else {
+          expect(row.tabs?.map((t) => t.channelId).sort()).toEqual([used.id, empty.id].sort());
+          expect(row.tabs?.find((t) => t.channelId === used.id)?.lastMessage?.body).toBe(title);
+        }
+      }
     }
   }
 });
