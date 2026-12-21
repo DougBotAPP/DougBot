@@ -9526,7 +9526,6 @@
     "projects": "プロジェクト",
     "noProject": "プロジェクトなし",
     "ended": "終了",
-    "emptyTitle": "依頼して、コードの進み具合をここで確認",
     "emptyText": "依頼ごとに専用のブランチ、会話、チェック、プルリクエストが作られます。",
     "emptyViewer": "誰かがエージェントにコードを頼むと、ここに表示されます。",
     "gone": "この依頼はもう存在しません",
@@ -9691,7 +9690,6 @@
     "access": "アクセスを変更",
     "retry": "もう一度試す",
     "issues": "GitHubのIssue",
-    "issuesShort": "Issue",
     "issuesText": "選ぶと依頼になります。",
     "issuesSearch": "Issueを検索",
     "noIssues": "未解決のIssueはありません",
@@ -9733,7 +9731,52 @@
       "notInstalled": "DougBotのアプリがこのリポジトリにインストールされていません。",
       "unreachable": "GitHubから応答がありませんでした。もう一度お試しください。",
       "missing": "GitHubで見つかりません。",
-      "refused": "GitHubに拒否されました: {{why}}"
+      "refused": "GitHubに拒否されました: {{why}}",
+      "teamTooBig": "リーダーを手伝えるエージェントは{{max}}人までです。",
+      "teamRepeated": "各エージェントがチームに入れるのは1回だけです。リーダーはすでに入っています。",
+      "teamGone": "チームのエージェントがもうここにいません。",
+      "teamNotCallable": "リーダーは{{name}}を呼び出せません。エージェントのページで変更するか、ほかのエージェントを選んでください。",
+      "teamInvalid": "各エージェントの担当と成果物を選んでください。"
+    },
+    "home": {
+      "title": "何を作りますか？",
+      "drop": "ここにドロップ",
+      "issue": "Issueを取り込む",
+      "sending": "ファイルを送信中…",
+      "sendingOf": "{{total}}件中{{at}}件目のファイルを送信中…",
+      "tooMany": "1件の依頼につきファイルは{{max}}個までです。"
+    },
+    "team": {
+      "title": "チーム",
+      "hint": "リーダーがそれぞれに担当を頼み、納得したものを反映します。ほかの誰もプロジェクトを変更しません。",
+      "agent": "エージェント",
+      "job": "担当",
+      "jobs": {
+        "build": "一部を作る",
+        "test": "テストする",
+        "review": "コードをレビューする",
+        "risks": "リスクを探す",
+        "design": "画面を担当する"
+      },
+      "delivers": "成果物",
+      "advice": "意見",
+      "code": "コード",
+      "note": "{{name}}への指示",
+      "notePlaceholder": "例: スマートフォンでもテストして。",
+      "remove": "{{name}}をチームから外す",
+      "addTest": "テスト",
+      "addReview": "レビュー",
+      "addRisks": "リスクを探す",
+      "addOther": "ほかのエージェント",
+      "newAgent": "手伝うエージェントを作成",
+      "does": "{{name}}: {{job}}（{{delivers}}）"
+    },
+    "links": {
+      "title": "接続",
+      "connected": "接続済み",
+      "connect": "{{name}}を接続",
+      "reconnect": "{{name}}を再接続",
+      "ask": "管理者が接続します"
     }
   },
   "inlineProposal": {
@@ -13227,6 +13270,14 @@
     "google_workspace_gmail_write": {
       "label": "Gmail で作成と送信",
       "description": "下書きの作成、ラベル整理、ルールに従ったメールの送信・返信・転送を行います。"
+    },
+    "vercel_projects_read": {
+      "label": "プロジェクトを読む",
+      "description": "プロジェクト、デプロイ、ビルドログ、ドメインを一覧表示します。"
+    },
+    "vercel_deploys_write": {
+      "label": "デプロイ",
+      "description": "デプロイのやり直しと本番への反映を行います。毎回必ず承認を求めます。"
     }
   },
   "issues": {
@@ -17070,7 +17121,9 @@
         "2": "デプロイして設定を変更する"
       },
       "vercel": {
-        "1": "プロジェクト、デプロイ、ログを見る"
+        "1": "プロジェクト、デプロイ、ログを見る",
+        "2": "デプロイのやり直しや本番への反映",
+        "ask": "デプロイのたびに、先にあなたの承認を求めます"
       },
       "railway": {
         "1": "サービスとログを見る",
@@ -18431,7 +18484,9 @@
       "list_videos": "動画を一覧",
       "get_creator_info": "投稿オプションを見る",
       "get_post_status": "アップロード状況を見る",
-      "upload_draft": "下書きに送る"
+      "upload_draft": "下書きに送る",
+      "list_domains": "ドメインを一覧表示",
+      "redeploy": "もう一度デプロイ"
     }
   },
   "toolReview": {
@@ -18674,6 +18729,10 @@
     },
     "x": {
       "consent": "Xを使えるエージェントはこのアカウントに自分でポストします。ポストの削除は事前に確認し、各エージェントのページでできることを絞り込めます。Xアカウントは一度に1つのワークスペースでのみ使えます。"
+    },
+    "vercel": {
+      "token": "Vercelのトークン",
+      "steps": "Vercelでvercel.com/account/tokensを開き、チーム用のトークンを作成して、ここに貼り付けてください。"
     }
   },
   "database": {

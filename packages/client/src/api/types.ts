@@ -7615,6 +7615,16 @@ export interface MissionFinding {
   refs?: string[];
 }
 
+/** What a colleague does for the lead, and what it hands back (docs/adr/doug-0217-dev-area.md). */
+export type TeammateJob = "build" | "test" | "review" | "risks" | "design";
+export interface MissionTeammate {
+  agentId: string;
+  job: TeammateJob;
+  /** Its written opinion, or code the lead reviews and applies. */
+  delivers: "advice" | "code";
+  note?: string;
+}
+
 export interface Mission {
   id: string;
   /** The home thread (root message id). */
@@ -7632,6 +7642,8 @@ export interface Mission {
   openQuestion: string | null;
   status: MissionStatus;
   repoDir: string;
+  /** The agents who help the lead; absent on a server from before DEV had teams. */
+  team?: MissionTeammate[];
   resumeTasks: boolean;
   /** Autonomia: when the mission stops to ask a person before a command. */
   commandApproval: CommandApproval;
@@ -8470,6 +8482,10 @@ export interface MissionCreateInput {
   executor?: MissionExecutor;
   /** Default: low_risk_auto. */
   commandApproval?: CommandApproval;
+  /** The agents who help the lead. */
+  team?: MissionTeammate[];
+  /** Drive files that go with the request (uploaded to its conversation first). */
+  attachments?: string[];
 }
 
 export interface MissionDecision {

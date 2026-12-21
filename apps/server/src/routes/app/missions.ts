@@ -5,6 +5,9 @@ import {
   chooseDecision,
   closeMission,
   createMission,
+  DEV_DELIVERIES,
+  DEV_JOBS,
+  DEV_TEAM_MAX,
   decideCommand,
   decideJoinRequest,
   decideReview,
@@ -84,6 +87,15 @@ const PlanItem = z.object({
   note: z.string().optional(),
 });
 
+const Teammate = z.object({
+  agentId: z.uuid(),
+  job: z.enum(DEV_JOBS),
+  delivers: z.enum(DEV_DELIVERIES).openapi({
+    description: "`advice`: a written opinion. `code`: a patch or a branch the lead reviews and applies.",
+  }),
+  note: z.string().max(300).optional().openapi({ description: "What the person asked of it in particular." }),
+});
+
 const Mission = z
   .object({
     id: z.uuid(),
@@ -146,6 +158,7 @@ const Mission = z
       })
       .nullable()
       .openapi({ description: "Its branch's pull request, as last read from GitHub (the DEV area)." }),
+    team: z.array(Teammate).openapi({ description: "The agents who help the lead, as the person chose them." }),
     resumeTasks: z.boolean(),
     commandApproval: CommandApproval,
     plan: z.object({
@@ -455,6 +468,13 @@ export function missionRoutes(deps: AppDeps) {
               description: "Default: Claude Code when the computer has it, else the agent itself.",
             }),
             commandApproval: CommandApproval.optional().openapi({ description: "Default: low_risk_auto." }),
+            team: z.array(Teammate).max(DEV_TEAM_MAX).optional().openapi({
+              description:
+                "The agents who help the lead, what each does and hands back (docs/adr/doug-0217-dev-area.md).",
+            }),
+            attachments: z.array(z.uuid()).max(10).optional().openapi({
+              description: "Drive files that go with the request: your uploads or files of that conversation.",
+            }),
           }),
         ),
       },

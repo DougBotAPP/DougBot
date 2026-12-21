@@ -10295,7 +10295,6 @@
     "projects": "Projets",
     "noProject": "Sans projet",
     "ended": "Terminés",
-    "emptyTitle": "Demandez quelque chose et suivez le code ici",
     "emptyText": "Chaque demande a sa propre branch, sa conversation, ses checks et sa PR.",
     "emptyViewer": "Quand quelqu'un demandera du code à un agent, cela apparaîtra ici.",
     "gone": "Cette demande n'est plus ici",
@@ -10474,7 +10473,6 @@
     "access": "Changer l'accès",
     "retry": "Réessayer",
     "issues": "Issues GitHub",
-    "issuesShort": "Issues",
     "issuesText": "Choisissez-en une et elle devient la demande.",
     "issuesSearch": "Chercher des issues",
     "noIssues": "Aucune issue ouverte",
@@ -10516,7 +10514,52 @@
       "notInstalled": "L'app DougBot n'est pas installée sur ce dépôt.",
       "unreachable": "GitHub n'a pas répondu. Réessayez.",
       "missing": "GitHub ne trouve plus cela.",
-      "refused": "GitHub a refusé : {{why}}"
+      "refused": "GitHub a refusé : {{why}}",
+      "teamTooBig": "Jusqu'à {{max}} agents aident qui dirige.",
+      "teamRepeated": "Chaque agent rejoint l'équipe une seule fois, et qui dirige en fait déjà partie.",
+      "teamGone": "Un agent de l'équipe n'est plus là.",
+      "teamNotCallable": "Qui dirige ne peut pas appeler {{name}}. Changez-le sur sa page ou choisissez un autre agent.",
+      "teamInvalid": "Choisissez ce que chaque agent fait et rend."
+    },
+    "home": {
+      "title": "Que construisons-nous ?",
+      "drop": "Déposez ici",
+      "issue": "Apporter une issue",
+      "sending": "Envoi des fichiers…",
+      "sendingOf": "Envoi du fichier {{at}} sur {{total}}…",
+      "tooMany": "Jusqu'à {{max}} fichiers par demande."
+    },
+    "team": {
+      "title": "Équipe",
+      "hint": "Qui dirige demande à chacun sa part et applique ce qui lui convient. Personne d'autre ne modifie le projet.",
+      "agent": "Agent",
+      "job": "Ce qu'il fait",
+      "jobs": {
+        "build": "Fait une partie",
+        "test": "Teste",
+        "review": "Relit le code",
+        "risks": "Cherche les risques",
+        "design": "S'occupe des écrans"
+      },
+      "delivers": "Ce qu'il rend",
+      "advice": "Avis",
+      "code": "Code",
+      "note": "Consignes pour {{name}}",
+      "notePlaceholder": "Ex. : teste aussi sur mobile.",
+      "remove": "Retirer {{name}} de l'équipe",
+      "addTest": "Tester",
+      "addReview": "Relire",
+      "addRisks": "Chercher les risques",
+      "addOther": "Un autre agent",
+      "newAgent": "Créer un autre agent pour aider",
+      "does": "{{name}} : {{job}} ({{delivers}})"
+    },
+    "links": {
+      "title": "Connexions",
+      "connected": "Connecté",
+      "connect": "Connecter {{name}}",
+      "reconnect": "Reconnecter {{name}}",
+      "ask": "Un administrateur le connecte"
     }
   },
   "inlineProposal": {
@@ -14239,6 +14282,14 @@
     "google_workspace_gmail_write": {
       "label": "Écrire dans Gmail",
       "description": "Créer des brouillons, organiser les libellés et envoyer, répondre ou transférer selon les règles de la boîte."
+    },
+    "vercel_projects_read": {
+      "label": "Lire les projets",
+      "description": "Voir les projets, leurs déploiements, les journaux de build et les domaines."
+    },
+    "vercel_deploys_write": {
+      "label": "Déployer",
+      "description": "Relancer un déploiement et mettre un déploiement en production. Chacun demande toujours une approbation."
     }
   },
   "issues": {
@@ -18269,7 +18320,9 @@
         "2": "Déployer et modifier les paramètres"
       },
       "vercel": {
-        "1": "Voir les projets, les déploiements et les logs"
+        "1": "Voir les projets, les déploiements et les logs",
+        "2": "Relancer un déploiement ou le mettre en production",
+        "ask": "Chaque déploiement demande d'abord votre approbation"
       },
       "railway": {
         "1": "Voir les services et les logs",
@@ -19640,7 +19693,9 @@
       "list_videos": "Lister les vidéos",
       "get_creator_info": "Voir les options de publication",
       "get_post_status": "Voir l'état de l'envoi",
-      "upload_draft": "Envoyer aux brouillons"
+      "upload_draft": "Envoyer aux brouillons",
+      "list_domains": "Voir les domaines",
+      "redeploy": "Relancer le déploiement"
     }
   },
   "toolReview": {
@@ -19923,6 +19978,10 @@
     },
     "x": {
       "consent": "Les agents qui ont accès à X publient seuls sur ce compte. Supprimer un post demande d'abord, et la page de chaque agent limite ce qu'il peut faire. Un compte X fonctionne dans un seul workspace à la fois."
+    },
+    "vercel": {
+      "token": "Jeton Vercel",
+      "steps": "Dans Vercel, ouvrez vercel.com/account/tokens, créez un jeton pour votre équipe et collez-le ici."
     }
   },
   "database": {

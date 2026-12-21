@@ -10649,7 +10649,6 @@
     "projects": "Projekty",
     "noProject": "Bez projektu",
     "ended": "Zakończone",
-    "emptyTitle": "Poproś o coś i śledź kod tutaj",
     "emptyText": "Każda prośba ma własny branch, rozmowę, testy i pull request.",
     "emptyViewer": "Gdy ktoś poprosi agenta o kod, pojawi się tutaj.",
     "gone": "Tej prośby już tu nie ma",
@@ -10835,7 +10834,6 @@
     "access": "Zmień dostęp",
     "retry": "Spróbuj ponownie",
     "issues": "Issues na GitHubie",
-    "issuesShort": "Issues",
     "issuesText": "Wybierz jedno, a stanie się prośbą.",
     "issuesSearch": "Szukaj issues",
     "noIssues": "Brak otwartych issues",
@@ -10877,7 +10875,52 @@
       "notInstalled": "Aplikacja DougBot nie jest zainstalowana w tym repozytorium.",
       "unreachable": "GitHub nie odpowiedział. Spróbuj ponownie.",
       "missing": "GitHub już tego nie znajduje.",
-      "refused": "GitHub odmówił: {{why}}"
+      "refused": "GitHub odmówił: {{why}}",
+      "teamTooBig": "Prowadzącemu pomaga do {{max}} agentów.",
+      "teamRepeated": "Każdy agent jest w zespole raz, a kto prowadzi, już w nim jest.",
+      "teamGone": "Jednego z agentów zespołu już tu nie ma.",
+      "teamNotCallable": "Kto prowadzi, nie może wywołać {{name}}. Zmień to na stronie agenta albo wybierz innego.",
+      "teamInvalid": "Wybierz, co robi i co oddaje każdy agent."
+    },
+    "home": {
+      "title": "Co budujemy?",
+      "drop": "Upuść tutaj",
+      "issue": "Dodaj issue",
+      "sending": "Wysyłanie plików…",
+      "sendingOf": "Wysyłanie pliku {{at}} z {{total}}…",
+      "tooMany": "Do {{max}} plików na prośbę."
+    },
+    "team": {
+      "title": "Zespół",
+      "hint": "Kto prowadzi, prosi każdego o jego część i stosuje to, z czym się zgadza. Nikt inny nie zmienia projektu.",
+      "agent": "Agent",
+      "job": "Co robi",
+      "jobs": {
+        "build": "Robi część",
+        "test": "Testuje",
+        "review": "Sprawdza kod",
+        "risks": "Szuka ryzyk",
+        "design": "Dba o ekrany"
+      },
+      "delivers": "Co oddaje",
+      "advice": "Opinię",
+      "code": "Kod",
+      "note": "Wskazówki dla {{name}}",
+      "notePlaceholder": "Np.: sprawdź też na telefonie.",
+      "remove": "Usuń {{name}} z zespołu",
+      "addTest": "Testy",
+      "addReview": "Przegląd kodu",
+      "addRisks": "Szukanie ryzyk",
+      "addOther": "Inny agent",
+      "newAgent": "Utwórz kolejnego agenta do pomocy",
+      "does": "{{name}}: {{job}} ({{delivers}})"
+    },
+    "links": {
+      "title": "Połączenia",
+      "connected": "Połączono",
+      "connect": "Połącz {{name}}",
+      "reconnect": "Połącz ponownie {{name}}",
+      "ask": "Łączy to administrator"
     }
   },
   "inlineProposal": {
@@ -14713,6 +14756,14 @@
     "google_workspace_gmail_write": {
       "label": "Pisz w Gmailu",
       "description": "Twórz wersje robocze, porządkuj etykiety i wysyłaj, odpowiadaj lub przesyłaj dalej zgodnie z zasadami."
+    },
+    "vercel_projects_read": {
+      "label": "Czytanie projektów",
+      "description": "Przeglądanie projektów, ich wdrożeń, logów budowania i domen."
+    },
+    "vercel_deploys_write": {
+      "label": "Wdrażanie",
+      "description": "Ponawianie wdrożenia i przenoszenie wdrożenia na produkcję. Każde zawsze wymaga zgody."
     }
   },
   "issues": {
@@ -18828,7 +18879,9 @@
         "2": "Wdrażanie i zmiana ustawień"
       },
       "vercel": {
-        "1": "Podgląd projektów, wdrożeń i logów"
+        "1": "Podgląd projektów, wdrożeń i logów",
+        "2": "Ponowić wdrożenie albo przenieść je na produkcję",
+        "ask": "Każde wdrożenie wymaga najpierw twojej zgody"
       },
       "railway": {
         "1": "Podgląd usług i logów",
@@ -20204,7 +20257,9 @@
       "list_videos": "Lista filmów",
       "get_creator_info": "Pokaż opcje publikacji",
       "get_post_status": "Pokaż stan przesyłania",
-      "upload_draft": "Wyślij do wersji roboczych"
+      "upload_draft": "Wyślij do wersji roboczych",
+      "list_domains": "Pokaż domeny",
+      "redeploy": "Wdróż ponownie"
     }
   },
   "toolReview": {
@@ -20510,6 +20565,10 @@
     },
     "x": {
       "consent": "Agenci z dostępem do X publikują na tym koncie samodzielnie. Usunięcie posta najpierw pyta, a strona każdego agenta ogranicza, co może robić. Konto X działa naraz tylko w jednym workspace."
+    },
+    "vercel": {
+      "token": "Token Vercel",
+      "steps": "W Vercel otwórz vercel.com/account/tokens, utwórz token dla swojego zespołu i wklej go tutaj."
     }
   },
   "database": {

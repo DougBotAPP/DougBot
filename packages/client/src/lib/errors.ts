@@ -252,6 +252,11 @@ const KNOWN = {
   // The DEV area (docs/adr/doug-0217-dev-area.md).
   "dev.not_allowed": "devArea.errors.notAllowed",
   "dev.busy": "devArea.errors.busy",
+  "dev.team_too_big": "devArea.errors.teamTooBig",
+  "dev.team_repeated": "devArea.errors.teamRepeated",
+  "dev.team_agent_gone": "devArea.errors.teamGone",
+  "dev.team_not_callable": "devArea.errors.teamNotCallable",
+  "dev.team_invalid": "devArea.errors.teamInvalid",
   "dev.stale": "devArea.errors.stale",
   "dev.timeout": "devArea.errors.timeout",
   "dev.folder": "devArea.errors.folder",

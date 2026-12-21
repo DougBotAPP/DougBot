@@ -9971,7 +9971,6 @@
     "projects": "Projecten",
     "noProject": "Geen project",
     "ended": "Afgerond",
-    "emptyTitle": "Vraag iets en volg de code hier",
     "emptyText": "Elk verzoek krijgt een eigen branch, gesprek, checks en pull request.",
     "emptyViewer": "Als iemand een agent om code vraagt, verschijnt dat hier.",
     "gone": "Dit verzoek is er niet meer",
@@ -10143,7 +10142,6 @@
     "access": "Toegang wijzigen",
     "retry": "Probeer opnieuw",
     "issues": "Issues op GitHub",
-    "issuesShort": "Issues",
     "issuesText": "Kies er een en die wordt het verzoek.",
     "issuesSearch": "Zoek issues",
     "noIssues": "Geen open issues",
@@ -10185,7 +10183,52 @@
       "notInstalled": "De app van DougBot is niet geïnstalleerd op deze repository.",
       "unreachable": "GitHub gaf geen antwoord. Probeer opnieuw.",
       "missing": "GitHub vindt dit niet meer.",
-      "refused": "GitHub weigerde: {{why}}"
+      "refused": "GitHub weigerde: {{why}}",
+      "teamTooBig": "Tot {{max}} agents helpen wie leidt.",
+      "teamRepeated": "Elke agent zit één keer in het team, en wie leidt zit er al in.",
+      "teamGone": "Een agent van het team is er niet meer.",
+      "teamNotCallable": "Wie leidt mag {{name}} niet roepen. Wijzig dat op de pagina van de agent of kies een andere.",
+      "teamInvalid": "Kies wat elke agent doet en levert."
+    },
+    "home": {
+      "title": "Wat gaan we bouwen?",
+      "drop": "Zet het hier neer",
+      "issue": "Een issue ophalen",
+      "sending": "Bestanden worden verstuurd…",
+      "sendingOf": "Bestand {{at}} van {{total}} wordt verstuurd…",
+      "tooMany": "Tot {{max}} bestanden per verzoek."
+    },
+    "team": {
+      "title": "Team",
+      "hint": "Wie leidt vraagt ieder om een deel en gebruikt wat overtuigt. Niemand anders wijzigt het project.",
+      "agent": "Agent",
+      "job": "Wat die doet",
+      "jobs": {
+        "build": "Bouwt een deel",
+        "test": "Test",
+        "review": "Beoordeelt de code",
+        "risks": "Zoekt risico's",
+        "design": "Zorgt voor de schermen"
+      },
+      "delivers": "Wat die levert",
+      "advice": "Advies",
+      "code": "Code",
+      "note": "Instructies voor {{name}}",
+      "notePlaceholder": "Bijv.: test ook op een telefoon.",
+      "remove": "{{name}} uit het team halen",
+      "addTest": "Testen",
+      "addReview": "Beoordelen",
+      "addRisks": "Risico's zoeken",
+      "addOther": "Nog een agent",
+      "newAgent": "Nog een agent maken om te helpen",
+      "does": "{{name}}: {{job}} ({{delivers}})"
+    },
+    "links": {
+      "title": "Verbindingen",
+      "connected": "Verbonden",
+      "connect": "{{name}} verbinden",
+      "reconnect": "{{name}} opnieuw verbinden",
+      "ask": "Een beheerder verbindt dit"
     }
   },
   "inlineProposal": {
@@ -13827,6 +13870,14 @@
     "google_workspace_gmail_write": {
       "label": "Schrijven in Gmail",
       "description": "Concepten maken, labels ordenen en mail verzenden, beantwoorden of doorsturen volgens de regels."
+    },
+    "vercel_projects_read": {
+      "label": "Projecten lezen",
+      "description": "De projecten, hun deployments, buildlogs en domeinen bekijken."
+    },
+    "vercel_deploys_write": {
+      "label": "Deployen",
+      "description": "Een deployment herhalen en een deployment in productie zetten. Elke keer is goedkeuring nodig."
     }
   },
   "issues": {
@@ -17772,7 +17823,9 @@
         "2": "Deployen en instellingen wijzigen"
       },
       "vercel": {
-        "1": "Projecten, deployments en logs bekijken"
+        "1": "Projecten, deployments en logs bekijken",
+        "2": "Een deployment herhalen of in productie zetten",
+        "ask": "Elke deployment vraagt eerst je goedkeuring"
       },
       "railway": {
         "1": "Services en logs bekijken",
@@ -19138,7 +19191,9 @@
       "list_videos": "Video's tonen",
       "get_creator_info": "Postopties bekijken",
       "get_post_status": "Uploadstatus bekijken",
-      "upload_draft": "Naar concepten sturen"
+      "upload_draft": "Naar concepten sturen",
+      "list_domains": "Domeinen bekijken",
+      "redeploy": "Opnieuw deployen"
     }
   },
   "toolReview": {
@@ -19402,6 +19457,10 @@
     },
     "x": {
       "consent": "Agents met toegang tot X posten zelf op dit account. Een post verwijderen vraagt eerst, en de pagina van elke agent beperkt wat hij mag. Een X-account werkt in één workspace tegelijk."
+    },
+    "vercel": {
+      "token": "Vercel-token",
+      "steps": "Open in Vercel vercel.com/account/tokens, maak een token voor je team en plak het hier."
     }
   },
   "database": {

@@ -3451,6 +3451,7 @@ export const EXTRA_COLUMNS = [
   // The DEV area: a mission's GitHub repository and pull request, for its lists (docs/adr/doug-0217-dev-area.md).
   `ALTER TABLE "missions" ADD COLUMN IF NOT EXISTS "dev_repo" text`,
   `ALTER TABLE "missions" ADD COLUMN IF NOT EXISTS "dev_pull" jsonb`,
+  `ALTER TABLE "missions" ADD COLUMN IF NOT EXISTS "team" jsonb NOT NULL DEFAULT '[]'::jsonb`,
   `CREATE INDEX IF NOT EXISTS "missions_org_branch_idx" ON "missions" ("org_id", "branch") WHERE "branch" IS NOT NULL`,
 ];
 

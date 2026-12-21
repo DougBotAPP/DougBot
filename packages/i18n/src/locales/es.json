@@ -10289,7 +10289,6 @@
     "projects": "Proyectos",
     "noProject": "Sin proyecto",
     "ended": "Terminados",
-    "emptyTitle": "Pide algo y sigue el código aquí",
     "emptyText": "Cada solicitud tiene su propio branch, conversación, checks y PR.",
     "emptyViewer": "Cuando alguien pida código a un agente, aparecerá aquí.",
     "gone": "Esta solicitud ya no está aquí",
@@ -10468,7 +10467,6 @@
     "access": "Cambiar acceso",
     "retry": "Intentar de nuevo",
     "issues": "Issues de GitHub",
-    "issuesShort": "Issues",
     "issuesText": "Elige una y se convierte en la solicitud.",
     "issuesSearch": "Buscar issues",
     "noIssues": "No hay issues abiertas",
@@ -10510,7 +10508,52 @@
       "notInstalled": "La app de DougBot no está instalada en este repositorio.",
       "unreachable": "GitHub no respondió. Inténtalo de nuevo.",
       "missing": "GitHub ya no encuentra esto.",
-      "refused": "GitHub rechazó: {{why}}"
+      "refused": "GitHub rechazó: {{why}}",
+      "teamTooBig": "Hasta {{max}} agentes ayudan a quien lidera.",
+      "teamRepeated": "Cada agente entra una vez en el equipo, y quien lidera ya está en él.",
+      "teamGone": "Un agente del equipo ya no está aquí.",
+      "teamNotCallable": "Quien lidera no puede llamar a {{name}}. Cámbialo en su página o elige otro agente.",
+      "teamInvalid": "Elige qué hace y qué entrega cada agente."
+    },
+    "home": {
+      "title": "¿Qué vamos a construir?",
+      "drop": "Suéltalo aquí",
+      "issue": "Traer una issue",
+      "sending": "Enviando los archivos…",
+      "sendingOf": "Enviando el archivo {{at}} de {{total}}…",
+      "tooMany": "Hasta {{max}} archivos por solicitud."
+    },
+    "team": {
+      "title": "Equipo",
+      "hint": "Quien lidera pide a cada uno su parte y aplica lo que le convence. Nadie más toca el proyecto.",
+      "agent": "Agente",
+      "job": "Qué hace",
+      "jobs": {
+        "build": "Hace una parte",
+        "test": "Prueba",
+        "review": "Revisa el código",
+        "risks": "Busca riesgos",
+        "design": "Cuida las pantallas"
+      },
+      "delivers": "Qué entrega",
+      "advice": "Opinión",
+      "code": "Código",
+      "note": "Instrucciones para {{name}}",
+      "notePlaceholder": "Ej.: prueba también en el móvil.",
+      "remove": "Quitar a {{name}} del equipo",
+      "addTest": "Probar",
+      "addReview": "Revisar",
+      "addRisks": "Buscar riesgos",
+      "addOther": "Otro agente",
+      "newAgent": "Crear otro agente para ayudar",
+      "does": "{{name}}: {{job}} ({{delivers}})"
+    },
+    "links": {
+      "title": "Conexiones",
+      "connected": "Conectado",
+      "connect": "Conectar {{name}}",
+      "reconnect": "Reconectar {{name}}",
+      "ask": "Lo conecta un administrador"
     }
   },
   "inlineProposal": {
@@ -14194,6 +14237,14 @@
     "google_workspace_gmail_write": {
       "label": "Escribir en Gmail",
       "description": "Crear borradores, organizar etiquetas y enviar, responder o reenviar correos según las reglas del buzón."
+    },
+    "vercel_projects_read": {
+      "label": "Leer proyectos",
+      "description": "Ver los proyectos, sus despliegues, los registros de compilación y los dominios."
+    },
+    "vercel_deploys_write": {
+      "label": "Desplegar",
+      "description": "Repetir un despliegue y poner un despliegue en producción. Cada uno pide siempre aprobación."
     }
   },
   "issues": {
@@ -18216,7 +18267,9 @@
         "2": "Hacer deploys y cambiar la configuración"
       },
       "vercel": {
-        "1": "Ver proyectos, deployments y logs"
+        "1": "Ver proyectos, deployments y logs",
+        "2": "Repetir un despliegue o ponerlo en producción",
+        "ask": "Cada despliegue pide antes tu aprobación"
       },
       "railway": {
         "1": "Ver servicios y logs",
@@ -19587,7 +19640,9 @@
       "list_videos": "Listar videos",
       "get_creator_info": "Ver opciones de publicación",
       "get_post_status": "Ver estado de la subida",
-      "upload_draft": "Enviar a borradores"
+      "upload_draft": "Enviar a borradores",
+      "list_domains": "Ver los dominios",
+      "redeploy": "Repetir el despliegue"
     }
   },
   "toolReview": {
@@ -19870,6 +19925,10 @@
     },
     "x": {
       "consent": "Los agentes con acceso a X publican en esta cuenta por su cuenta. Borrar una publicación pregunta antes, y la página de cada agente limita lo que puede hacer. Una cuenta de X funciona en un workspace a la vez."
+    },
+    "vercel": {
+      "token": "Token de Vercel",
+      "steps": "En Vercel, abre vercel.com/account/tokens, crea un token para tu equipo y pégalo aquí."
     }
   },
   "database": {

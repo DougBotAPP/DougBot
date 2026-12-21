@@ -88,6 +88,18 @@ export interface MissionPull {
   merge?: "ready" | "conflict" | "behind" | "blocked" | "checking";
 }
 
+/**
+ * A colleague the lead brings in (docs/adr/doug-0217-dev-area.md): what it is for and what it hands back, its written
+ * opinion or code the lead reviews and applies.
+ */
+export interface MissionTeammate {
+  agentId: string;
+  job: "build" | "test" | "review" | "risks" | "design";
+  delivers: "advice" | "code";
+  /** What the person asked of it in particular. */
+  note?: string;
+}
+
 export const missions = pgTable(
   "missions",
   {
@@ -138,6 +150,8 @@ export const missions = pgTable(
     devRepo: text(),
     /** Its branch's pull request as last read, for the lists (the DEV area reads GitHub itself). */
     devPull: jsonb().$type<MissionPull>(),
+    /** The agents who help the lead, as the person chose them; empty: the lead alone. */
+    team: jsonb().$type<MissionTeammate[]>().notNull().default([]),
     /** Interrupted mission tasks resume by themselves when the machine comes back. */
     resumeTasks: boolean().notNull().default(true),
     /**
