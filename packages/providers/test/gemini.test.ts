@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import {
   createGeminiProvider,
+  geminiRetryAt,
   keyCheckRequest,
   keyRefusalOf,
   type ModelRequest,
@@ -312,6 +313,12 @@ describe("Gemini adapter (Interactions API, scripted transport)", () => {
     expect([(none as ProviderError).quota, (perDay as ProviderError).quota]).toEqual([{ none: true }, { none: true }]);
     const minute = await errorFor(429, "too_many_requests", "limit: 5 requests per minute on Free Tier");
     expect(minute.quota).toBeUndefined();
+    expect(minute.retryNotBefore).toBeUndefined();
+    const before = Date.now();
+    const later = await errorFor(429, "too_many_requests", "Please retry in 37.2s.");
+    expect(later.quota).toBeUndefined();
+    expect(later.retryNotBefore).toBeGreaterThanOrEqual(before + 38_000);
+    expect(later.retryNotBefore).toBeLessThanOrEqual(Date.now() + 38_000);
     expect(shape(await errorFor(503, "service_unavailable"))).toMatchObject({
       message: "provider error",
       retryable: true,
@@ -541,4 +548,18 @@ describe("a Gemini reply that breaks off with no HTTP status", () => {
       expect(error?.dropped).toBeUndefined();
     }
   });
+});
+
+test("Retry-After dates, delta seconds and RetryInfo preserve the longest advertised minimum", () => {
+  const now = Math.floor(Date.now() / 1000) * 1000;
+  for (let seconds = 1; seconds <= 3600; seconds++) {
+    const deadline = now + seconds * 1000;
+    expect(geminiRetryAt("", [], String(seconds), now)).toBe(deadline);
+    expect(geminiRetryAt("", [], new Date(deadline).toUTCString(), now)).toBe(deadline);
+    expect(geminiRetryAt("", [{ retryDelay: `${seconds - 1}.2s` }], "0", now)).toBe(deadline);
+    expect(geminiRetryAt("", [{ retryDelay: `${seconds}s` }], "60", now)).toBe(Math.max(now + 60000, deadline));
+  }
+  for (const header of [null, "", "0", "-1", String(Infinity), new Date(now - 1000).toUTCString()]) {
+    expect(geminiRetryAt("", [], header, now)).toBeUndefined();
+  }
 });

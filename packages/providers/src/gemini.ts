@@ -146,8 +146,7 @@ export function createGeminiProvider(
         }
         if (!res.ok || !res.body) {
           const { code, message, details } = failureOf(await res.json().catch(() => null));
-          const quota = spentQuota(res.status, code, message, details, res.headers.get("retry-after"));
-          throw quota ? quotaError(quota, message) : errorOf(res.status, code, message);
+          throw errorOf(res.status, code, message, details, res.headers.get("retry-after"));
         }
         reading = true;
         for await (const data of sseData(res.body)) {
@@ -413,11 +412,30 @@ function spentQuota(
   if (!daily) return null;
   // Nothing on this tier: a "retry in" it may carry brings none either.
   if (NONE_ON_TIER.test(message)) return { none: true };
+  const retryAt = geminiRetryAt(message, details, retryAfter, now);
+  return retryAt ? { retryAt } : {};
+}
+
+/** Google's RetryInfo, its message, and the HTTP Retry-After (seconds or an HTTP date). */
+export function geminiRetryAt(
+  message = "",
+  details: unknown[] = [],
+  retryAfter: string | null = null,
+  now = Date.now(),
+) {
   const said = RETRY_IN.exec(message);
   const inWords = said ? Number(said[1] ?? 0) * 3600 + Number(said[2] ?? 0) * 60 + Number(said[3] ?? 0) : 0;
-  const delay = detail.map((d) => d?.retryDelay).find((d) => typeof d === "string");
-  const seconds = inWords || Number.parseFloat(String(delay ?? "")) || Number(retryAfter ?? "") || 0;
-  return seconds > 0 ? { retryAt: now + Math.ceil(seconds) * 1000 } : {};
+  let seconds = Number.isFinite(inWords) ? inWords : 0;
+  for (const detail of details) {
+    const delay = (detail as { retryDelay?: unknown } | null)?.retryDelay;
+    if (typeof delay === "string" && /^\d+(?:\.\d+)?s$/.test(delay))
+      seconds = Math.max(seconds, Number.parseFloat(delay));
+  }
+  const header = retryAfter?.trim() ?? "";
+  if (/^\d+$/.test(header)) seconds = Math.max(seconds, Number(header));
+  const until = header.endsWith("GMT") ? Date.parse(header) : 0;
+  const retryAt = Math.max(now + Math.ceil(seconds) * 1000, until || 0);
+  return retryAt > now && retryAt <= 8.64e15 ? retryAt : undefined;
 }
 
 /** Retryable: it passes by itself, at `quota.retryAt`; the engine answers with another model meanwhile. */
@@ -438,15 +456,24 @@ function streamError(code: string, message?: string): ProviderError {
 }
 
 /** A failure by Google's HTTP status or error code, in the words the other adapters use. */
-function errorOf(status: number | undefined, code: string | undefined, message?: string): ProviderError {
+function errorOf(
+  status: number | undefined,
+  code: string | undefined,
+  message?: string,
+  details?: unknown[],
+  retryAfter?: string | null,
+): ProviderError {
   if (status === 401 || code === "authentication") return new ProviderError("invalid provider API key", false, 401);
   if (status === 402 || code === "payment_required")
     return new ProviderError("no prepaid credit left at the provider", false, 402);
   if (status === 403 || code === "permission_denied") return deniedError(code, message ? shortSaid(message) : "");
-  const spent = spentQuota(status, code, message);
+  const spent = spentQuota(status, code, message, details, retryAfter);
   if (spent) return quotaError(spent, message);
-  if (status === 429 || status === 408 || code === "rate_limit_exceeded" || code === "too_many_requests")
-    return new ProviderError("rate limited by provider", true, status ?? 429);
+  if (status === 429 || status === 408 || code === "rate_limit_exceeded" || code === "too_many_requests") {
+    const error = new ProviderError("rate limited by provider", true, status ?? 429);
+    if (error.status === 429) error.retryNotBefore = geminiRetryAt(message, details, retryAfter);
+    return error;
+  }
   if ((status ?? 0) >= 500 || (code && RETRYABLE.has(code))) return new ProviderError("provider error", true, status);
   const why = [status, code].filter(Boolean).join(" ");
   const said = message ? shortSaid(message) : "";

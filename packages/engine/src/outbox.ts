@@ -1,5 +1,6 @@
 import { startInFlight } from "@dougbot/adapters/in-flight";
 import { and, type Database, type Executor, eq, inArray, type SQL, schema, sql } from "@dougbot/db";
+import { ProviderError } from "@dougbot/providers";
 import { runAutomatically } from "./audit-chain";
 import { errorNumber } from "./errors";
 import { percentile } from "./format";
@@ -393,6 +394,13 @@ export async function failJob(
     return "retry";
   }
   const final = !options.retryable || job.attempts >= job.maxAttempts;
+  const normal = now.getTime() + retryDelayMs(job.attempts);
+  // A 429 can arrive just before a quota window resets. Don't spend attempts while it is still closed.
+  const announced = error instanceof ProviderError ? error.retryNotBefore : undefined;
+  const next =
+    announced && Number.isFinite(announced)
+      ? Math.max(normal, Math.min(announced, now.getTime() + Math.max(...RETRY_BACKOFF_MS)))
+      : normal;
   await db
     .update(outbox)
     .set(
@@ -402,7 +410,7 @@ export async function failJob(
             status: "pending",
             ...said,
             lockedUntil: null,
-            nextAttemptAt: new Date(now.getTime() + retryDelayMs(job.attempts)),
+            nextAttemptAt: new Date(next),
           },
     )
     .where(held(job));
