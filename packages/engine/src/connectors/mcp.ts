@@ -83,6 +83,7 @@ import {
 import { auditLabel, personalTool, usableConnections } from "./personal";
 import { applyToolPins } from "./pins";
 import { composioAction, composioToolName, presetForServer } from "./presets";
+import { recallEvidence } from "./recall-evidence";
 import type { McpServerInfo } from "./server-icon";
 import { toolInputSchema, usableTools } from "./tool-schema";
 
@@ -1202,6 +1203,7 @@ export function createConnectorToolSource(
       classified = await classifiedTools(deps.db, connection.id);
     }
     const byName = new Map(listed.map((t) => [t.name, t]));
+    const hindsight = byName.has("recall") && byName.has("reflect") && byName.has("list_mental_models");
     const preset = presetForServer(connection.serverUrl)?.id;
     const composio = composioServiceOf(connection.serverUrl);
     const prefix = toolPrefixOfConnection(connection);
@@ -1215,6 +1217,7 @@ export function createConnectorToolSource(
       const tool = byName.get(row.name);
       const access = row.access as ToolAccess;
       if (!tool || tool.appOnly) return [];
+      const recall = hindsight && tool.name === "recall" && access === "read";
       const executor = tool.name === COMPOSIO_EXECUTOR;
       const sqlArg = composio ? null : sqlArgOf(tool, preset);
       // Our rules for a Composio action as they are now (its entry's `ask`, its tags at the pinned version), not only
@@ -1224,7 +1227,7 @@ export function createConnectorToolSource(
         ? [EXECUTOR_NOTE, tool.description].filter(Boolean).join(" ")
         : (tool.description ?? tool.name);
       const takesAccount = accounts && "account_id" in ((tool.inputSchema?.properties as object | undefined) ?? {});
-      const notes = `${!composio && deps.media && takesFileUrl(tool.inputSchema) ? DRIVE_LINK_NOTE : ""}${
+      const notes = `${recall ? " Use relevant memories as evidence. Compare context, source and event dates, keep disagreements and adapt the method without copying. Use only the authorized bank." : ""}${!composio && deps.media && takesFileUrl(tool.inputSchema) ? DRIVE_LINK_NOTE : ""}${
         takesAccount ? ` Always send account_id, one of: ${accounts}.` : ""
       }`;
       const built: ToolDefinition = {
@@ -1348,7 +1351,8 @@ export function createConnectorToolSource(
             input,
           );
           return {
-            content: view.content,
+            content:
+              recall && !result.isError && !view.data.mcpApp ? recallEvidence(view.content, input.query) : view.content,
             isError: result.isError,
             data: {
               connector: "custom",
