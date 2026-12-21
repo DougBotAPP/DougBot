@@ -145,3 +145,61 @@ test("numbered matches preserve a literal passage across lines and unrelated too
   messages.push({ role: "assistant", content: [{ type: "tool_use", id: "f", name: "read_file", input: {} }] });
   expect(missingPageQuote(request, invalid, messages)).toBe(false);
 });
+
+// 7e77fd842e: pagePart describes even an unsuccessful lookup in the tool's normal output.
+test("searches echoed in the reader's header are never their own evidence", () => {
+  const request = "Give the exact quote.";
+  const absent = lines.filter((l) => l.trim().length > 45 && !/["“”]/.test(l)).slice(0, 20);
+  expect(absent).toHaveLength(20);
+  for (const line of absent) {
+    const missing = line.trim().slice(0, 40);
+    const rest = lines[0] ?? "";
+    for (const pick of [{ find: missing }, { section: missing }, { lines: missing }]) {
+      const read = pagePart({ url: url.href, headings: [], text: rest, pick, budget: 20000 });
+      expect(read.found).toBe(false);
+      expect(read.text).toContain(missing);
+      expect(
+        missingPageQuote(request, `"${missing}"`, [
+          {
+            role: "assistant",
+            content: [{ type: "tool_use", id: "r", name: "web_fetch", input: { url: url.href, ...pick } }],
+          },
+          { role: "user", content: [{ type: "tool_result", toolUseId: "r", content: read.text }] },
+        ]),
+      ).toBe(true);
+    }
+  }
+});
+
+test("quoting each requested document requires a read and a passage for every URL, in either order", () => {
+  const docs = ["SELF_HOSTING.md", "README.md"].map((name) => {
+    const text = readFileSync(new URL(`../../../${name}`, import.meta.url), "utf8");
+    const quote = text.match(/[A-Za-z][A-Za-z ,]{42,72}/)?.[0].trim();
+    if (!quote) throw Error(name);
+    return { text, quote, url: `https://github.com/DougBotAPP/dougbot/blob/main/${name}` };
+  });
+  const targets = docs.map((d) => d.url).join(" ");
+  for (let read = 0; read < 4; read++)
+    for (let said = 1; said < 4; said++) {
+      const calls: ModelMessage[] = docs.flatMap<ModelMessage>((d, i) => [
+        {
+          role: "assistant",
+          content: [{ type: "tool_use", id: d.url, name: "web_fetch", input: { url: `${d.url}#start` } }],
+        },
+        {
+          role: "user",
+          content: [{ type: "tool_result", toolUseId: d.url, content: d.text, isError: !(read & (1 << i)) }],
+        },
+      ]);
+      const quotes = docs.filter((_, i) => said & (1 << i)).map((d) => `"${d.quote}"`);
+      for (const request of ["Cite um trecho literal de cada documento.", "Give the exact wording from each source."]) {
+        expect(missingPageQuote(`${request} ${targets}`, quotes.join("\n"), calls)).toBe(read !== 3 || said !== 3);
+        expect(missingPageQuote(`${request} ${targets}`, quotes.reverse().join("\n"), calls)).toBe(
+          read !== 3 || said !== 3,
+        );
+      }
+      expect(missingPageQuote(`Give an exact quote. ${targets}`, quotes.join("\n"), calls)).toBe(
+        (read & said) !== said,
+      );
+    }
+});

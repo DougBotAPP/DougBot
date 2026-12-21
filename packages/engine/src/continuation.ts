@@ -1,4 +1,4 @@
-import type { PubSub } from "@dougbot/adapters";
+import { normalizeUrl, type PubSub, urlsIn } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, schema, sql } from "@dougbot/db";
 import type { ModelMessage } from "@dougbot/providers";
 import { getAgentCached } from "./agents";
@@ -635,26 +635,45 @@ export function missingPageQuote(request: string, reply: string, messages: reado
     .map((m) => flat(m[1] ?? m[2] ?? ""))
     .filter((q) => q.length >= 24 && !q.includes("…") && !q.includes("..."));
   if (!quotes.length) return false;
-  const fetches = new Set<string>();
-  const pages: string[] = [];
+  const fetches = new Map<string, string | null>();
+  const pages: { url: string | null; text: string }[] = [];
   for (const message of messages) {
     if (typeof message.content === "string") continue;
     for (const block of message.content) {
       if (block.type === "tool_use" && message.role === "assistant") {
-        if (block.name === "web_fetch") fetches.add(block.id);
+        if (block.name === "web_fetch")
+          fetches.set(block.id, normalizeUrl(typeof block.input.url === "string" ? block.input.url : ""));
         else if (!isSayNow(block.name)) return false;
       }
       if (block.type === "tool_result" && message.role === "user" && fetches.has(block.toolUseId) && !block.isError) {
-        pages.push(flat(block.content.replace(/^[\t ]*\d+:\s*/gm, "")));
+        // The reader echoes the query even on a miss. Only the returned lines can substantiate a quote.
+        const body = block.content.replace(/^(?:<external_data [^>]+>\n)?Page: [^\n]+\n/, "");
+        if (/^(?:Nothing on this page says |No (?:heading|lines) ")/.test(body)) continue;
+        let text = body;
+        if (/^\d+ lines? of \d+ say "/.test(body)) {
+          const start = body.indexOf("\n\n");
+          if (start < 0) continue;
+          text = body.slice(start + 2);
+        }
+        pages.push({ url: fetches.get(block.toolUseId) ?? null, text: flat(text.replace(/^[\t ]*\d+:\s*/gm, "")) });
       }
     }
   }
   const prompt = flat(request);
-  return fetches.size > 0 && quotes.some((q) => !prompt.includes(q) && !pages.some((p) => p.includes(q)));
+  const cited = quotes.filter((q) => !prompt.includes(q));
+  if (!fetches.size || !cited.length) return false;
+  if (cited.some((q) => !pages.some((p) => p.text.includes(q)))) return true;
+  if (!/\b(?:cada (?:documento|fonte|página|link)|each (?:document|source|page|link))\b/i.test(request)) return false;
+  const sources = new Set(urlsIn(request));
+  if (sources.size < 2) return false;
+  for (const page of pages) {
+    if (page.url && sources.has(page.url) && cited.some((q) => page.text.includes(q))) sources.delete(page.url);
+  }
+  return sources.size > 0;
 }
 
 const QUOTE_NUDGE =
-  "A passage in quotation marks does not match your web reads. Use web_fetch with find on each source, searching for a short distinctive term or the number, then read the surrounding lines. Copy only words you actually read, preserving the units. If you cannot verify a passage, say so and omit the unsupported quotation.";
+  "Check the quotations against each requested source. Use web_fetch with find for the specific condition or number, then read the surrounding lines. Copy only exact words that support the claim in the requested units. If you cannot verify a passage, say so and omit the unsupported quotation.";
 
 /** Keeps both the opening and the ending of a long reply so the judge never misses either half. */
 function answerPart(text: string, max: number): string {

@@ -495,7 +495,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     name: WEB_FETCH_TOOL,
     scope: "",
     external: true,
-    description: `${fetchDescription(Boolean(deps.firecrawl))} For a quotation, use find on each source and copy the exact words from the returned lines.`,
+    description: `${fetchDescription(Boolean(deps.firecrawl))} For quotes, find the specific condition in each source. Copy exact lines with the requested units.`,
     inputSchema: {
       type: "object",
       properties: {
