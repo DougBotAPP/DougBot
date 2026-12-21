@@ -293,3 +293,56 @@ test("a hit near the end of a section includes its last few lines when every mat
   }
   expect(checked).toBeGreaterThan(0);
 });
+
+test("every wrapped passage in the guides keeps its two source lines, including on a cached page", () => {
+  let checked = 0;
+  const page = {};
+  for (const name of ["README.md", "SELF_HOSTING.md", "docs/adr/doug-0215-whoever-asks-is-heard.md"]) {
+    const address = new URL(`../../../${name}`, import.meta.url);
+    const text = readFileSync(address, "utf8");
+    const headings = pageHeadings(text);
+    const source = text.split("\n");
+    for (const [i, row] of source.entries()) {
+      const next = source[i + 1];
+      if (!next || row.length > 180 || next.length > 180) continue;
+      const a = row.trim().split(/\s+/),
+        b = next.trim().split(/\s+/);
+      if (a.length < 6 || b.length < 6) continue;
+      const find = [...a.slice(-3), ...b.slice(0, 3)].join(" ");
+      const input = { url: address.href, text, headings, pick: { find }, budget: 20000 };
+      const read = pagePart(input, page);
+      expect(read).toEqual(pagePart(input));
+      expect(read.found).toBe(true);
+      for (const line of [i, i + 1]) expect(read.text).toContain(`\n${line + 1}: ${source[line]}`);
+      checked++;
+    }
+  }
+  expect(checked).toBeGreaterThan(15);
+});
+
+test("wrapped searches never displace a literal line and cannot cross a blank paragraph", () => {
+  const page = {};
+  let checked = 0;
+  for (const row of lines) {
+    const words = row.trim().split(/\s+/);
+    if (words.length < 10 || row.length > 150) continue;
+    const find = words.slice(0, 6).join(" ");
+    const a = words.slice(0, 3).join(" ");
+    const b = words.slice(3).join(" ");
+    const read = (text: string, budget = 20000) =>
+      pagePart({ url: url.href, text, headings: [], pick: { find }, budget }, page);
+    const split = [a, b].join("\n");
+    // A single line may still match the fallback search for all significant words, in any order.
+    const either = read(a).found || read(b).found;
+    expect(read([a, "", b].join("\n")).found).toBe(either);
+    expect(read(split).found).toBe(true);
+    const combined = [split, "\n".repeat(10), row].join("\n");
+    const both = read(combined);
+    expect(both.text).toContain(`1: ${a}`);
+    expect(both.text).toContain(`14: ${row}`);
+    expect(read(combined, 512).text).toContain(`14: ${row}`);
+    expect(read([a, "", b].join("\n")).found).toBe(either);
+    checked++;
+  }
+  expect(checked).toBeGreaterThan(10);
+});

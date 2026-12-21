@@ -220,12 +220,70 @@ function rawOffset(line: string, index: number): number {
   return index;
 }
 
-function around(line: string, normalized: string, index: number): string {
+function around(line: string, index: number): string {
   if (line.length <= HIT_LINE_CHARS) return line;
-  const offset = line.length === normalized.length ? index : rawOffset(line, index);
+  const offset = line.length === fold(line).length ? index : rawOffset(line, index);
   const start = Math.max(0, offset - HIT_LINE_CHARS / 2);
   const part = cutText(line.slice(start).replace(/^[\uDC00-\uDFFF]/, ""), HIT_LINE_CHARS);
   return `${start > 0 ? "…" : ""}${part}${start + part.length < line.length ? "…" : ""}`;
+}
+
+/** Maximum retained text per page, also the upper bound for caching its search index. */
+export const KEPT_PAGE_CHARS = 600_000;
+
+// Keep only the search index of a retained page. A different body (a refresh or a truncated
+// copy) cannot reuse offsets. The page cache owns its lifetime, never a URL shared by tenants.
+interface SearchIndex {
+  text: string;
+  lines: string[];
+  normalized: string;
+  starts: Uint32Array;
+}
+const indexed = new WeakMap<object, SearchIndex>();
+
+function searchIndex(text: string, lines: string[], owner?: object): SearchIndex {
+  const starts = new Uint32Array(lines.length);
+  let length = 0;
+  const normalized = lines
+    .map((line, i) => {
+      const s = fold(line);
+      starts[i] = length;
+      length += s.length + 1;
+      return s;
+    })
+    .join(" ");
+  const index = { text, lines, normalized, starts };
+  // Don't retain a large array of tiny lines (or a full page that the reader itself would trim).
+  if (owner && lines.length * 24 <= text.length && text.length <= KEPT_PAGE_CHARS) indexed.set(owner, index);
+  return index;
+}
+
+function findLines(index: SearchIndex, phrase: string, words: string[]) {
+  const { normalized, starts } = index;
+  const exact = new Map<number, number>();
+  const wrapped = new Map<number, number>();
+  for (let at = phrase ? normalized.indexOf(phrase) : -1; at >= 0; ) {
+    let line = 0,
+      end = starts.length;
+    while (line + 1 < end) {
+      const mid = (line + end) >>> 1;
+      if ((starts[mid] ?? Infinity) <= at) line = mid;
+      else end = mid;
+    }
+    const next = starts[end] ?? normalized.length + 1;
+    // Keep literal line hits first. A phrase may wrap at the next newline, never across a blank line.
+    const stop = at + phrase.length;
+    if (stop < next) exact.set(line, at - (starts[line] ?? 0));
+    else if (stop < (starts[end + 1] ?? normalized.length + 1)) wrapped.set(line, at - (starts[line] ?? 0));
+    at = normalized.indexOf(phrase, next);
+  }
+  if (exact.size || wrapped.size || words.length < 2) return { exact, wrapped };
+  // Only after no phrase was found, try its words on a single line in any order.
+  for (let i = 0; i < starts.length; i++) {
+    const line = normalized.slice(starts[i], (starts[i + 1] ?? normalized.length + 1) - 1);
+    if (words.every((w) => line.includes(w))) exact.set(i, line.indexOf(words[0] ?? ""));
+  }
+  return { exact, wrapped };
 }
 
 interface PartRequest {
@@ -240,14 +298,16 @@ interface PartRequest {
  * The part of a page an agent asked for, within `budget`: a section by its heading, the lines with some words, or a
  * range of lines. What isn't there says what is (the closest headings, or none).
  */
-export function pagePart(o: PartRequest): { text: string; found: boolean } {
-  const { text, found } = readPart(o);
+export function pagePart(o: PartRequest, owner?: object): { text: string; found: boolean } {
+  const { text, found } = readPart(o, owner);
   // Even an empty result includes its URL, the query and possibly the nearest headings.
   return { text: cutText(text, Math.max(0, o.budget)), found };
 }
 
-function readPart(o: PartRequest) {
-  const lines = pageLines(o.text);
+function readPart(o: PartRequest, owner?: object) {
+  const cached = owner && indexed.get(owner);
+  const known = cached?.text === o.text ? cached : undefined;
+  const lines = known?.lines ?? pageLines(o.text);
   const total = lines.length;
   const tail = (last: number, to: number) =>
     last < to ? `\n\n[Cut at line ${last} of ${to}: continue with lines "${last + 1}-${to}".]` : "";
@@ -288,27 +348,31 @@ function readPart(o: PartRequest) {
 
   const phrase = fold(o.pick.find ?? "");
   const words = phrase.split(" ").filter((w) => w.length > 1);
-  const folded = lines.map(fold);
-  const matches = folded.map((line) => (phrase ? line.indexOf(phrase) : -1));
-  // A page full of the individual words can otherwise push the requested phrase past the cap.
-  if (words.length > 1 && matches.every((at) => at < 0)) {
-    folded.forEach((line, i) => {
-      if (words.every((w) => line.includes(w))) matches[i] = line.indexOf(words[0] ?? "");
-    });
-  }
-  const hits = matches.flatMap((at, i) => (at >= 0 ? [i] : []));
-  if (hits.length === 0) {
+  const { exact, wrapped } = findLines(known ?? searchIndex(o.text, lines, owner), phrase, words);
+  if (!exact.size && !wrapped.size) {
     return {
       found: false,
       text: `Page: ${o.url}\nNothing on this page says "${o.pick.find}" (${total} lines). Try other words, fewer of them, or read its map.`,
     };
   }
+  // A wrapped phrase must not displace literal hits. Combine them only when all windows fit.
+  if (exact.size && wrapped.size && exact.size + wrapped.size <= FIND_HITS) {
+    const both = new Map([...exact, ...wrapped].sort(([a], [b]) => a - b));
+    const result = excerptsFor(o, lines, both, phrase, words.length);
+    if (result.complete && result.text.length <= o.budget) return result;
+  }
+  return excerptsFor(o, lines, exact.size ? exact : wrapped, phrase, words.length);
+}
+
+function excerptsFor(o: PartRequest, lines: string[], matches: Map<number, number>, phrase: string, wordCount: number) {
+  const total = lines.length;
+  const hits = [...matches.keys()];
   // A phrase in a unique heading can identify the right section without appearing in its answer.
   // Show its short introduction only if this preserves every hit that fits in the normal windows.
   const room = Math.min(FIND_CHARS, o.budget - 300);
   const titles =
-    words.length > 1 && hits.length <= FIND_HITS
-      ? o.headings.filter((h) => fold(h.title).includes(phrase) && (matches[h.line - 1] ?? -1) >= 0)
+    wordCount > 1 && hits.length <= FIND_HITS
+      ? o.headings.filter((h) => fold(h.title).includes(phrase) && matches.has(h.line - 1))
       : [];
   const title = titles.length === 1 ? titles[0] : undefined;
   const excerpts = (expand: boolean) => {
@@ -336,8 +400,8 @@ function readPart(o: PartRequest) {
       const rows: string[] = [];
       for (let j = Math.max(from, lastLine + 1); j <= to; j++) {
         const raw = lines[j] ?? "";
-        const at = matches[j] ?? -1;
-        const shownLine = at >= 0 ? around(raw, folded[j] ?? "", at) : cutText(raw, 200);
+        const at = matches.get(j) ?? -1;
+        const shownLine = at >= 0 ? around(raw, at) : cutText(raw, 200);
         if (shownLine.trim()) rows.push(`${j + 1}: ${shownLine}`);
       }
       if (!rows.length) {
@@ -354,10 +418,11 @@ function readPart(o: PartRequest) {
     return { blocks, shown, used, expanded };
   };
   const draft = excerpts(hits.length <= FIND_HITS);
-  const { blocks, shown } =
+  const { blocks, shown, used } =
     draft.expanded && (draft.shown < hits.length || draft.used > room) ? excerpts(false) : draft;
   const more = hits.length - shown;
   return {
+    complete: !more && used <= room,
     found: true,
     text: `Page: ${o.url}\n${hits.length} line${hits.length === 1 ? "" : "s"} of ${total} say "${o.pick.find}"${more > 0 ? ` (the first ${shown} below; ${more} more: narrow the words or read with \`lines\`)` : ""}:\n\n${blocks.join("\n\n")}`,
   };

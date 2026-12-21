@@ -16,7 +16,15 @@ import {
 import { fetchWebPicture } from "./live/web-pictures";
 import { assertPublicHttpsUrl, outboundFetch, privateServerAllowed, type ResolveHost } from "./net-guard";
 import { outboundRefusal } from "./outbound";
-import { longPageText, type PageHeading, type PagePick, pageHeadings, pagePart, picksPart } from "./page-parts";
+import {
+  KEPT_PAGE_CHARS,
+  longPageText,
+  type PageHeading,
+  type PagePick,
+  pageHeadings,
+  pagePart,
+  picksPart,
+} from "./page-parts";
 import { stepOutcomeOf } from "./step-outcome";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { withoutTrailingSlashes } from "./url-text";
@@ -533,7 +541,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
   /** A page as `web_fetch` answers it: whole when it fits, else its start and its map, or the part asked for. */
   function pageAnswer(read: KeptPage, pick: PagePick): { text: string; found: boolean } {
     if (picksPart(pick)) {
-      return pagePart({ url: read.url, text: read.body, headings: read.headings, pick, budget: MAX_PAGE_CHARS });
+      return pagePart({ url: read.url, text: read.body, headings: read.headings, pick, budget: MAX_PAGE_CHARS }, read);
     }
     const text = longPageText({
       url: read.url,
@@ -1270,7 +1278,6 @@ const pickOf = (input: Record<string, unknown>): PagePick => {
 
 /** How long a page read is kept for its parts, and how much this server keeps of them at once. */
 const KEPT_PAGE_MS = 15 * 60_000;
-const KEPT_PAGE_CHARS = 600_000;
 const KEPT_PAGES_CHARS = 12_000_000;
 
 /**
