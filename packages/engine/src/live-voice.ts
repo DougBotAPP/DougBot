@@ -4238,6 +4238,7 @@ export function openHouseRelay(
   watching.set(id, watch);
 
   // The model's socket opened with the session (`warmModel`); one that dropped meanwhile opens again.
+  let requestedNativeReview = false;
   const warm = pending.warm && !pending.warm.closed() ? pending.warm : null;
   const call = brain
     ? agentCall(deps, id, brain, (event, role) => session.command(event, role), {
@@ -4246,8 +4247,9 @@ export function openHouseRelay(
           if (!ended && desktopListening && !session.muted()) session.converse(answer);
         },
         reviewSite: (text, app) => {
-          if (!ended && !session.muted())
-            client.text(JSON.stringify({ type: "session.pointer.site", delta: text, app }));
+          if (ended || session.muted()) return;
+          requestedNativeReview = true;
+          client.text(JSON.stringify({ type: "session.pointer.site", delta: text, app }));
         },
         desktopSubmitted: (callId, replaced) => session.desktopSubmitted(callId, replaced),
         clarifyCommand: () => {
@@ -4538,6 +4540,8 @@ export function openHouseRelay(
     const startedAt = Date.now();
     watch.onEnd = () => {
       logTimings(deps, id, "house", call.timings(), pointer);
+      // A control transcript can describe a pending native confirmation, not the outcome.
+      if (requestedNativeReview) return Promise.resolve();
       return postCallSummary(deps, brain, id, call.lines(), startedAt);
     };
     const idle = setInterval(() => {

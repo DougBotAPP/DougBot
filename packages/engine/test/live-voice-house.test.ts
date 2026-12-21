@@ -1221,6 +1221,7 @@ describe("a house voice session", () => {
     delegate("unpinned");
     await tick();
     speak("homophone");
+    m.emit({ type: "response.output_audio_transcript.delta", delta: "Já vejo." });
     final("homophone", "Abriu o YouTube.");
     delegate("homophone");
     await tick();
@@ -1258,6 +1259,8 @@ describe("a house voice session", () => {
       prepareLiveCommand(d, f.owner.id, f.org.id, s.id, { ...task, requestId: crypto.randomUUID() }),
     ).rejects.toThrow();
     relay.close();
+    await tick(150);
+    expect(posted).toHaveLength(2); // A native review is not proof of execution.
   });
 
   test("desktop navigation takes exclusive audio ownership and Qwen gets occasional results only", async () => {
