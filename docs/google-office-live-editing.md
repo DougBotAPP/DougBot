@@ -1,7 +1,5 @@
 # Edição ao vivo de arquivos Google no DougBot
 
-![Fluxo visual de edição ao vivo](images/google-office-live-editing.svg)
-
 ## O que a PR entrega
 
 O DougBot abre o Google Docs, Planilhas ou Apresentações dentro do painel. A aba ativa fica vinculada à próxima mensagem, então o agente recebe o arquivo certo mesmo quando o link não é colado novamente.
