@@ -38,6 +38,7 @@
     },
     "./message-file": "./src/message-file.ts",
     "./video-speed": "./src/video-speed.ts",
+    "./screen-ref": "./src/screen-ref.ts",
     "./desktop-events": "./src/desktop-events.ts",
     "./brand/marks": "./src/brand/marks.ts",
     "./brand/sector-marks": "./src/brand/sector-marks.ts",

@@ -84,7 +84,7 @@ sys.modules["gi.repository"] = Record(Atspi=Record(get_desktop=lambda index: des
       { x: -1440, y: 0, width: 1440, height: 900 },
       { width: 1440, height: 900 },
     );
-    expect(clamped).toEqual({ x: 0, y: 0, width: 400, height: 120 });
+    expect(clamped).toEqual({ x: 0, y: 0, width: 240, height: 100 });
   });
 
   test("screenRefFromHit produces a clean ScreenRefInput payload", () => {

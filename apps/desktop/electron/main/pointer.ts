@@ -11,7 +11,8 @@
  */
 import { execFile } from "node:child_process";
 import { join } from "node:path";
-import type { BrowserWindow } from "electron";
+import { SCREEN_LIMITS } from "@dougbot/ui/screen-ref";
+import type { BrowserWindow, Display } from "electron";
 import {
   defaultHold,
   type HoldControl,
@@ -73,8 +74,7 @@ const str = (value: unknown): string => (typeof value === "string" ? value.trim(
 let win: BrowserWindow | null = null;
 let shortcuts = new PointerShortcuts(activateShortcut);
 let waitForRelease = false;
-let currentDisplay: ScreenHitRect = { x: 0, y: 0, width: 1440, height: 900 };
-let currentScaleFactor = 1;
+let currentDisplay: Display | null = null;
 let hitInFlight = false;
 let lastHitAt = 0;
 let lastHitResult: ScreenHitTarget | null = null;
@@ -307,22 +307,23 @@ export async function open(mode: PointerOpenMode, fromHold = false): Promise<voi
   const { screen } = api();
   const cursor = screen.getCursorScreenPoint();
   const display = screen.getDisplayNearestPoint(cursor);
-  currentDisplay = { ...display.bounds };
-  currentScaleFactor = display.scaleFactor || 1;
+  currentDisplay = display;
+  const { bounds } = display;
   lastHitAt = 0;
   lastHitResult = null;
   openedByHold = fromHold;
   selectionLocked = mode === "quick";
-  const target = await ensureWindow(currentDisplay);
-  target.setBounds(currentDisplay, false);
+  const target = await ensureWindow(bounds);
+  if (display !== currentDisplay) return;
+  target.setBounds(bounds, false);
   target.setIgnoreMouseEvents(false);
   target.setFocusable(true);
   target.show();
   target.focus();
   const payload: PointerOpenPayload = {
     mode,
-    display: currentDisplay,
-    cursor: { x: cursor.x - currentDisplay.x, y: cursor.y - currentDisplay.y },
+    display: bounds,
+    cursor: { x: cursor.x - bounds.x, y: cursor.y - bounds.y },
   };
   emitTo(LABEL, OPEN_EVENT, payload);
 }
@@ -431,13 +432,17 @@ function stopHoldWatcher(): void {
  */
 export async function hitAt(clientX: number, clientY: number): Promise<ScreenHitTarget | null> {
   const now = Date.now();
+  const display = currentDisplay;
+  if (!display) return null;
+  const { bounds } = display;
   if (hitInFlight || now - lastHitAt < 65) return lastHitResult;
   hitInFlight = true;
   lastHitAt = now;
-  const screenX = Math.round(currentDisplay.x + clientX);
-  const screenY = Math.round(currentDisplay.y + clientY);
+  const screenX = Math.round(bounds.x + clientX);
+  const screenY = Math.round(bounds.y + clientY);
   try {
-    const hit = await hitTestScreen(screenX, screenY, process.pid, currentScaleFactor);
+    const hit = await hitTestScreen(screenX, screenY, process.pid, display.scaleFactor || 1);
+    if (display !== currentDisplay) return null;
     if (!hit) {
       lastHitResult = null;
       return null;
@@ -446,8 +451,8 @@ export async function hitAt(clientX: number, clientY: number): Promise<ScreenHit
     lastHitResult = {
       ...hit,
       rect: {
-        x: hit.rect.x - currentDisplay.x,
-        y: hit.rect.y - currentDisplay.y,
+        x: hit.rect.x - bounds.x,
+        y: hit.rect.y - bounds.y,
         width: hit.rect.width,
         height: hit.rect.height,
       },
@@ -522,25 +527,26 @@ export async function ask(input: PointerAskInput): Promise<PointerAskResult> {
   if (!bodyText || Array.from(bodyText).length > ASK_MAX) throw "bad_text";
 
   lastChosen = { server, orgId, agentId };
+  const display = currentDisplay;
   const channelId = await resolveDmChannel(server, orgId, agentId, input.channelId);
 
   const validPins = Array.isArray(input.pins)
-    ? input.pins.filter((p) => p && typeof p.app === "string").slice(0, 5)
+    ? input.pins.filter((p) => p && typeof p.app === "string").slice(0, SCREEN_LIMITS.maxItems)
     : [];
   const primaryScreen = input.screen ?? validPins[0] ?? null;
 
   // Optional cropped screenshot of the pointed element/region (converted back to global screen coords).
   let attachmentId: string | null = null;
   const captureLocal = input.captureRect ?? primaryScreen?.rect ?? null;
-  if (captureLocal && captureLocal.width >= 8 && captureLocal.height >= 8) {
+  if (display && display === currentDisplay && captureLocal && captureLocal.width >= 8 && captureLocal.height >= 8) {
     const globalRect: ScreenHitRect = {
-      x: Math.round(currentDisplay.x + captureLocal.x),
-      y: Math.round(currentDisplay.y + captureLocal.y),
-      width: Math.round(captureLocal.width),
-      height: Math.round(captureLocal.height),
+      x: display.bounds.x + captureLocal.x,
+      y: display.bounds.y + captureLocal.y,
+      width: captureLocal.width,
+      height: captureLocal.height,
     };
-    const png = await captureRegionPng(globalRect).catch(() => null);
-    if (png) {
+    const png = await captureRegionPng(globalRect, display).catch(() => null);
+    if (png && display === currentDisplay) {
       attachmentId = await uploadArtifactWithSession(
         server,
         orgId,
@@ -922,7 +928,7 @@ export function resetPointer(): void {
   win = null;
   shortcuts.uninstall();
   shortcuts = new PointerShortcuts(activateShortcut);
-  currentDisplay = { x: 0, y: 0, width: 1440, height: 900 };
+  currentDisplay = null;
   hitInFlight = false;
   lastHitAt = 0;
   lastHitResult = null;

@@ -10,6 +10,8 @@
 import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { promisify } from "node:util";
+import { screenTextFields } from "@dougbot/ui/screen-ref";
+import type { Display } from "electron";
 import type { HoldControl } from "../shared/pointer-shortcut";
 import type { ScreenHitRect, ScreenHitTarget } from "../shared/pointer-types";
 import { api } from "./api";
@@ -25,20 +27,31 @@ export function cropBoxFor(
   displayBounds: ScreenHitRect,
   imageSize: { width: number; height: number },
 ): ScreenHitRect | null {
-  if (displayBounds.width <= 0 || displayBounds.height <= 0 || imageSize.width <= 0 || imageSize.height <= 0) {
+  const { width, height } = imageSize;
+  const { x, y, width: w, height: h } = displayBounds;
+  if (
+    ![rect.x, rect.y, rect.width, rect.height, x, y, w, h].every(Number.isFinite) ||
+    !Number.isSafeInteger(width) ||
+    !Number.isSafeInteger(height) ||
+    w <= 0 ||
+    h <= 0 ||
+    width <= 0 ||
+    height <= 0
+  )
     return null;
-  }
-  const scaleX = imageSize.width / displayBounds.width;
-  const scaleY = imageSize.height / displayBounds.height;
-  const relX = (rect.x - displayBounds.x) * scaleX;
-  const relY = (rect.y - displayBounds.y) * scaleY;
-  const relW = rect.width * scaleX;
-  const relH = rect.height * scaleY;
-  const x = Math.max(0, Math.min(imageSize.width - 1, Math.round(relX)));
-  const y = Math.max(0, Math.min(imageSize.height - 1, Math.round(relY)));
-  const width = Math.max(1, Math.min(imageSize.width - x, Math.round(relW)));
-  const height = Math.max(1, Math.min(imageSize.height - y, Math.round(relH)));
-  return { x, y, width, height };
+  // Clip the two edges independently. Moving the origin and keeping the width can expose adjacent content.
+  const left = Math.max(0, Math.ceil(((rect.x - x) * width) / w));
+  const top = Math.max(0, Math.ceil(((rect.y - y) * height) / h));
+  const right = Math.min(width, Math.floor(((rect.x - x + rect.width) * width) / w));
+  const bottom = Math.min(height, Math.floor(((rect.y - y + rect.height) * height) / h));
+  return right > left && bottom > top ? { x: left, y: top, width: right - left, height: bottom - top } : null;
+}
+
+/** Some platforms omit display_id. Only a single screen and a single unnamed source are unambiguous. */
+export function sourceForDisplay<T extends { display_id: string }>(sources: T[], id: number, displays: number) {
+  if (displays === 1 && sources.length === 1 && sources[0]?.display_id === "") return sources[0];
+  const matches = sources.filter((s) => s.display_id === String(id));
+  return matches.length === 1 ? matches[0] : undefined;
 }
 
 /** Converts a Windows physical-pixel rect back to Electron DIP coordinates using `scaleFactor`. */
@@ -53,28 +66,9 @@ export function physicalRectToDip(rect: ScreenHitRect, scaleFactor: number): Scr
 }
 
 /** Normalizes a hit-test result into the server's `ScreenRefInput` payload shape. */
-export function screenRefFromHit(hit: ScreenHitTarget): {
-  app: string;
-  bundleId?: string;
-  windowTitle?: string;
-  role?: string;
-  label?: string;
-  text?: string;
-  selection?: string;
-  surroundingText?: string;
-  rect: ScreenHitRect;
-} {
-  return {
-    app: hit.app.trim().slice(0, 120) || "Screen",
-    ...(hit.bundleId ? { bundleId: hit.bundleId.slice(0, 200) } : {}),
-    ...(hit.windowTitle ? { windowTitle: hit.windowTitle.slice(0, 300) } : {}),
-    ...(hit.role ? { role: hit.role.slice(0, 80) } : {}),
-    ...(hit.label ? { label: hit.label.slice(0, 300) } : {}),
-    ...(hit.text ? { text: hit.text.slice(0, 8000) } : {}),
-    ...(hit.selection ? { selection: hit.selection.slice(0, 4000) } : {}),
-    ...(hit.surroundingText ? { surroundingText: hit.surroundingText.slice(0, 8000) } : {}),
-    rect: hit.rect,
-  };
+export function screenRefFromHit(hit: ScreenHitTarget): ScreenHitTarget {
+  const item = screenTextFields(hit);
+  return { ...item, app: item.app || "Screen", rect: hit.rect };
 }
 
 export const LINUX_HIT_SCRIPT = `
@@ -468,22 +462,35 @@ export async function hitTestScreen(
 }
 
 /**
- * Captures a cropped PNG of `rect` from the screen containing it, using Electron's `desktopCapturer`.
+ * Captures the part of `rect` on the display where the pointer opened, using Electron's `desktopCapturer`.
  * Returns null if Screen Recording is unavailable or capture fails.
  */
-export async function captureRegionPng(rect: ScreenHitRect): Promise<Buffer | null> {
+export async function captureRegionPng(rect: ScreenHitRect, display: Display): Promise<Buffer | null> {
   if (rect.width < 2 || rect.height < 2) return null;
   try {
     const { desktopCapturer, screen } = api();
-    const display = screen.getDisplayMatching(rect);
+    const { x, y, width, height } = display.bounds;
     const scale = Math.min(2, Math.max(1, display.scaleFactor || 1));
     const thumbW = Math.round(display.bounds.width * scale);
     const thumbH = Math.round(display.bounds.height * scale);
+    if (!cropBoxFor(rect, display.bounds, { width: thumbW, height: thumbH })) return null;
     const sources = await desktopCapturer.getSources({
       types: ["screen"],
       thumbnailSize: { width: thumbW, height: thumbH },
     });
-    const source = sources.find((s) => s.display_id === String(display.id)) ?? sources[0];
+    const displays = screen.getAllDisplays();
+    const current = displays.find((d) => d.id === display.id);
+    if (
+      !current ||
+      current.scaleFactor !== display.scaleFactor ||
+      current.rotation !== display.rotation ||
+      current.bounds.x !== x ||
+      current.bounds.y !== y ||
+      current.bounds.width !== width ||
+      current.bounds.height !== height
+    )
+      return null;
+    const source = sourceForDisplay(sources, display.id, displays.length);
     if (!source) return null;
     const size = source.thumbnail.getSize();
     const crop = cropBoxFor(rect, display.bounds, size);

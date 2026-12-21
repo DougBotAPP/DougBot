@@ -1,9 +1,7 @@
 import { type AppLocale, localeInfo } from "@dougbot/i18n/locale";
-/**
- * At most `max` UTF-16 units of `text`, never half of a pair (an emoji) at the end: Postgres refuses jsonb that
- * holds a lone surrogate.
- */
-export const cutText = (text: string, max: number) => text.slice(0, Math.max(0, max)).replace(/[\uD800-\uDBFF]$/, "");
+import { cutText, pgSafeText } from "@dougbot/tokens/text";
+
+export { cutText, pgSafeText };
 
 /** `cutText` for text people read: a cut ends in "…", never passing for the whole. */
 export const cutMarked = (text: string, max: number) =>
@@ -72,10 +70,6 @@ export const stringsOf = (value: unknown): string[] =>
 /** `value` when it is a whole number from `min` to `max`, else null: a stored hour or weekday that may hold anything. */
 export const wholeIn = (value: unknown, min: number, max: number): number | null =>
   typeof value === "number" && Number.isInteger(value) && value >= min && value <= max ? value : null;
-
-/** Postgres text and jsonb refuse NUL and lone UTF-16 surrogates: `text` without either. */
-export const pgSafeText = (text: string) =>
-  text.replaceAll("\0", "").replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, "");
 
 /** `JSON.stringify` with every string and key in it `pgSafeText`, for a jsonb write that must never fail on its text. */
 export const pgSafeStringify = (value: unknown) =>

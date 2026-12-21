@@ -17,6 +17,7 @@
     "./message-links": "./src/message-links.ts",
     "./names": "./src/names.ts",
     "./skills": "./src/skills.ts",
+    "./text": "./src/text.ts",
     "./vault": "./src/vault.ts"
   },
   "scripts": {

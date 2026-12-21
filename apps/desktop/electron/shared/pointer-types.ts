@@ -1,19 +1,8 @@
-export interface ScreenHitRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
+import type { ScreenRect as ScreenHitRect, ScreenRefItem } from "@dougbot/ui/screen-ref";
 
-export interface ScreenHitTarget {
-  app: string;
-  bundleId?: string;
-  windowTitle?: string;
-  role?: string;
-  label?: string;
-  text?: string;
-  selection?: string;
-  surroundingText?: string;
+export type { ScreenHitRect };
+
+export interface ScreenHitTarget extends ScreenRefItem {
   rect: ScreenHitRect;
 }
 
