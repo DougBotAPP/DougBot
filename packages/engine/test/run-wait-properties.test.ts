@@ -1,8 +1,9 @@
 import { expect, test } from "bun:test";
-import { rowsOf, schema, sql } from "@dougbot/db";
+import { eq, rowsOf, schema, sql } from "@dougbot/db";
 import { createTestDatabase } from "@dougbot/db/testing";
 import { outageIn, outageQuotaIn, quotaWaitOf } from "../src/agent-work";
 import { consultationWait } from "../src/consultations";
+import { wakeParkedOnAiChange, wakeParkedOnMessage } from "../src/outage-wake";
 import {
   type AgentRun,
   computerWaitOf,
@@ -13,6 +14,7 @@ import {
   usageWaitOf,
   usageWaitSql,
 } from "../src/runs";
+import { setup } from "./fixtures";
 
 // b3d668510b. Missing keys and JSON null both represent an absent marker.
 test("every wait agrees across the run, receipt, task list and hand-off, including after a retry", async () => {
@@ -21,6 +23,8 @@ test("every wait agrees across the run, receipt, task list and hand-off, includi
   const brain = [
     undefined,
     null,
+    false,
+    "",
     { code: "busy" },
     { code: "work_queue" },
     { code: "plan_limit" },
@@ -29,7 +33,7 @@ test("every wait agrees across the run, receipt, task list and hand-off, includi
   ];
   for (const status of schema.agentRunStatusEnum.enumValues)
     for (const waitingMachineId of [null, crypto.randomUUID()])
-      for (const outage of [undefined, null, {}, { quota }])
+      for (const outage of [undefined, null, false, 0, "", [], "unknown", true, {}, { quota }])
         for (const waitingForBrain of brain)
           cases.push({ status, waitingMachineId, transcript: { outage, waitingForBrain } });
   const values = cases.map(({ status, waitingMachineId, transcript }, i) => ({
@@ -84,5 +88,69 @@ test("every wait agrees across the run, receipt, task list and hand-off, includi
     }
   } finally {
     await close();
+  }
+});
+
+// 648b8a1685, f24c0421b3: switching AI may wake a provider wait only.
+// A stale outage marker can outlive the transition to a computer or plan wait.
+test("changing AI queues exactly the provider waits and preserves every other wait", async () => {
+  const f = await setup();
+  const { agentRuns, outbox } = schema;
+  try {
+    const rows: (typeof agentRuns.$inferInsert)[] = [];
+    const eligible = new Set<string>();
+    for (const waitingMachineId of [null, crypto.randomUUID()])
+      for (const marker of [
+        undefined,
+        null,
+        false,
+        0,
+        "",
+        [],
+        {},
+        { waitId: "" },
+        { waitId: 1 },
+        { since: Date.now(), n: 1 },
+      ])
+        for (const waitingForBrain of [undefined, null, { code: "busy" }, { code: "plan_limit" }]) {
+          const id = crypto.randomUUID();
+          const outage = marker && typeof marker === "object" && "since" in marker ? { ...marker, waitId: id } : marker;
+          if (!waitingMachineId && !waitingForBrain && outage && typeof outage === "object" && "since" in outage)
+            eligible.add(id);
+          rows.push({
+            id,
+            orgId: f.org.id,
+            agentId: f.agent.id,
+            channelId: f.general.id,
+            triggerMessageId: crypto.randomUUID(),
+            threadRootId: crypto.randomUUID(),
+            trigger: "mention",
+            status: "waiting_input",
+            waitingMachineId,
+            hop: 1,
+            transcript: { outage, waitingForBrain, failedTries: 3 },
+          });
+        }
+    const before = await f.db.insert(agentRuns).values(rows).returning();
+    expect(await wakeParkedOnAiChange(f.db, f.org.id, [])).toEqual([]);
+    const ids = await wakeParkedOnAiChange(f.db, f.org.id, [f.agent.id]);
+    expect(ids.sort()).toEqual([...eligible].sort());
+    const after = new Map((await f.db.select().from(agentRuns)).map((r) => [r.id, r]));
+    for (const row of before) {
+      const current = after.get(row.id);
+      if (eligible.has(row.id)) expect(current?.transcript?.failedTries).toBeUndefined();
+      else expect(current).toEqual(row);
+    }
+    const jobs = await f.db.select().from(outbox).where(eq(outbox.kind, "agent_run.execute"));
+    expect(jobs.map((j) => j.payload).sort((a, b) => String(a.runId).localeCompare(String(b.runId)))).toEqual(
+      [...eligible].sort().map((id) => ({ runId: id, wait: id })),
+    );
+    for (const row of before) {
+      expect(await wakeParkedOnMessage(f.db, row, row.triggerMessageId)).toBe(eligible.has(row.id));
+    }
+    const retried = await f.db.select().from(outbox).where(eq(outbox.kind, "agent_run.execute"));
+    expect(retried).toHaveLength(2 * eligible.size);
+  } finally {
+    await f.close();
   }
 });

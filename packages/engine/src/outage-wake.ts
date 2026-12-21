@@ -1,7 +1,7 @@
 import { and, type Database, type Executor, eq, inArray, schema, sql } from "@dougbot/db";
 import { forgetSpentModels } from "./model-quota";
 import { enqueue } from "./outbox";
-import { type AgentRun, outageParkedOf } from "./runs";
+import { type AgentRun, outageParkedOf, outageParkedSql } from "./runs";
 
 const { agentRuns } = schema;
 
@@ -25,9 +25,10 @@ export async function wakeParkedOnAiChange(db: Executor, orgId: string, agentIds
       .where(
         and(
           eq(agentRuns.orgId, orgId),
-          eq(agentRuns.status, "waiting_input"),
+          outageParkedSql,
           agentIds ? inArray(agentRuns.agentId, agentIds) : undefined,
-          sql`${agentRuns.transcript} -> 'outage' is not null and ${agentRuns.transcript} -> 'waitingForBrain' is null`,
+          sql`jsonb_typeof(${agentRuns.transcript}->'outage'->'waitId') = 'string'
+            and ${agentRuns.transcript}->'outage'->>'waitId' <> ''`,
         ),
       )
       .limit(200)
@@ -82,7 +83,7 @@ export async function wakeParkedOnAiChange(db: Executor, orgId: string, agentIds
 export async function wakeParkedOnMessage(db: Database, run: AgentRun, messageId: string): Promise<boolean> {
   if (!outageParkedOf(run)) return false;
   const outage = (run.transcript as Parked | null)?.outage;
-  if (!outage) return false;
+  if (typeof outage?.waitId !== "string" || !outage.waitId) return false;
   await enqueue(db, {
     orgId: run.orgId,
     kind: "agent_run.execute",

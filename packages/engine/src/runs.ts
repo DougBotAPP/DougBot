@@ -22,7 +22,8 @@ export type RunStatus = AgentRun["status"];
 export function outageIn(alias: string) {
   const r = sql.identifier(alias);
   return sql<boolean>`(${r}.status = 'waiting_input' and ${r}.waiting_machine_id is null
-    and ${r}.transcript ->> 'outage' is not null and ${r}.transcript ->> 'waitingForBrain' is null)`;
+    and jsonb_typeof(${r}.transcript -> 'outage') is not distinct from 'object'
+    and ${r}.transcript ->> 'waitingForBrain' is null)`;
 }
 
 export const outageParkedSql = outageIn("agent_runs");
@@ -37,7 +38,15 @@ export const outageQuotaSql = outageQuotaIn("agent_runs");
 /** `outageParkedSql` for a loaded run. */
 export function outageParkedOf(run: Pick<AgentRun, "status" | "waitingMachineId" | "transcript">): boolean {
   const t = run.transcript as { outage?: unknown; waitingForBrain?: unknown } | null;
-  return run.status === "waiting_input" && !run.waitingMachineId && Boolean(t?.outage) && !t?.waitingForBrain;
+  const outage = t?.outage;
+  return (
+    run.status === "waiting_input" &&
+    !run.waitingMachineId &&
+    outage !== null &&
+    typeof outage === "object" &&
+    !Array.isArray(outage) &&
+    t?.waitingForBrain == null
+  );
 }
 
 /**
