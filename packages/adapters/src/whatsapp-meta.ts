@@ -159,7 +159,7 @@ export function createMetaCloudGateway(options?: MetaCloudGatewayOptions): Whats
           to: digits,
           type: "text",
           text: { preview_url: false, body: text },
-          ...(replyTo ? { context: { message_id: replyTo } } : {}),
+          ...(replyTo ? { context: { message_id: replyTo.id } } : {}),
         }),
       );
       const id = firstMessageId(data);
@@ -212,7 +212,7 @@ export function createMetaCloudGateway(options?: MetaCloudGatewayOptions): Whats
           to: digits,
           type: kind,
           [kind]: mediaPayload,
-          ...(replyTo ? { context: { message_id: replyTo } } : {}),
+          ...(replyTo ? { context: { message_id: replyTo.id } } : {}),
         }),
       );
       const id = firstMessageId(sent);

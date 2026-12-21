@@ -253,7 +253,12 @@ describe("sending and reading", () => {
     expect(sent.chatId).toBe(chatId);
     expect(typeof sent.messageId).toBe("string");
     const send = gateway.last("send");
-    expect(send).toMatchObject({ to: ANA, text: "oi, Ana", replyTo: "A1" });
+    expect(send).toMatchObject({
+      to: ANA,
+      text: "oi, Ana",
+      replyTo: "A1",
+      quote: { id: "A1", sender: ANA, text: "bom dia" },
+    });
     // The gateway's own event for what it sent: the same message, not a second one.
     await post(
       event("SendMessage", {

@@ -134,6 +134,38 @@ describe("WhatsApp mentions, group participants, files and handoff", () => {
     ]);
   });
 
+  test("a reply in a group says who wrote the message and shows it, or goes with no quote at all", async () => {
+    f = await setup();
+    const { gateway, deps, account, post } = await connected();
+    const said = (id: string, sender: string, message: Record<string, unknown>) =>
+      post(
+        ev("Message", {
+          Info: { Chat: GROUP, Sender: sender, IsFromMe: false, ID: id, PushName: "", Timestamp: AT },
+          groupData: { Name: "Equipe" },
+          Message: message,
+        }),
+      );
+    const photo = { imageMessage: { URL: "https://mmg.whatsapp.net/a/b", mimetype: "image/jpeg", caption: "praia" } };
+    await said("g-text", JOAO, { conversation: "é gratuito?" });
+    await said("g-photo", MARIA, photo);
+    await said("g-nobody", JOAO, { conversation: "quem disse?" });
+    const { whatsappMessages: messages } = schema;
+    await f.db.update(messages).set({ senderJid: "" }).where(eq(messages.waId, "g-nobody"));
+
+    const chatId = (await listWhatsAppChats(deps, f.owner.id, f.org.id, account.id)).chats[0]?.id as string;
+    const reply = async (waId: string) => {
+      const [row] = await f.db.select({ id: messages.id }).from(messages).where(eq(messages.waId, waId));
+      await sendWhatsAppText(deps, f.owner.id, f.org.id, account.id, { chatId, text: "sim", replyToId: row?.id });
+      return gateway.last("send")?.quote;
+    };
+    expect(await reply("g-text")).toEqual({ id: "g-text", sender: JOAO, text: "é gratuito?", message: null });
+    expect(await reply("g-photo")).toEqual({ id: "g-photo", sender: MARIA, text: "praia", message: photo });
+    // The number's own message: the number, without the device part.
+    expect(await reply("SENT1")).toMatchObject({ sender: "5511911112222@s.whatsapp.net", text: "sim" });
+    // Nobody knows who wrote it: a quote would show on every phone as that person's own.
+    expect(await reply("g-nobody")).toBeUndefined();
+  });
+
   test("whatsappGroupInfo resolves contact and profile names for participants", async () => {
     f = await setup();
     const { gateway, deps, account, post } = await connected();
