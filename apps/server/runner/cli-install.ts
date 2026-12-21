@@ -1,4 +1,3 @@
-import type { EventEmitter } from "node:events";
 import os from "node:os";
 import path, { win32 } from "node:path";
 import {
@@ -7,7 +6,7 @@ import {
   type InstallableCli,
   isInstallableCli,
 } from "@dougbot/adapters/machine-protocol";
-import { killTree } from "./exec";
+import { killTree, onProgramExit } from "./exec";
 import { envValue, findOnWindowsPath, isFile } from "./executors";
 import { CLAUDE_INSTALL_PS1_URL, CLAUDE_INSTALL_URL, CLI_TO_SH, CODEX_RELEASES, installScript } from "./install-script";
 import { mergePathWith } from "./login-path";
@@ -183,15 +182,6 @@ export class CliInstaller {
       return { ...this.install };
     }
     this.child = child;
-    // The pipes drain independently. A progress line arriving late must not bury the installer's error.
-    let output = "";
-    let diagnostic = "";
-    child.stdout?.setEncoding("utf8").on("data", (chunk: string) => {
-      output = (output + chunk).slice(-4000);
-    });
-    child.stderr?.setEncoding("utf8").on("data", (chunk: string) => {
-      diagnostic = (diagnostic + chunk).slice(-4000);
-    });
     this.timer = setTimeout(() => {
       if (this.child !== child) return;
       this.install = { tool, state: "failed", message: "It took too long" };
@@ -199,20 +189,10 @@ export class CliInstaller {
       killTree(child, "SIGTERM");
     }, this.opts.runMs ?? CLI_INSTALL_RUN_MS);
     this.timer.unref?.();
-    const finish = (code: number | null) => {
+    onProgramExit(child, CLI_ERROR_MAX, (message) => {
       if (this.child !== child) return;
       this.end();
-      if (code !== 0) {
-        const lastLine = (text: string) =>
-          text
-            // biome-ignore lint/suspicious/noControlCharactersInRegex: the installers' colors
-            .replace(/\u001b\[[0-9;]*[A-Za-z]/g, "")
-            .trim()
-            .split(/[\r\n]/)
-            .at(-1)
-            ?.trim()
-            .slice(0, CLI_ERROR_MAX);
-        const message = lastLine(diagnostic) || lastLine(output) || `exit code ${code}`;
+      if (message !== null) {
         this.install = { tool, state: "failed", message };
         this.opts.log(`cli install: ${tool} failed: ${this.install.message}`);
         return;
@@ -232,13 +212,7 @@ export class CliInstaller {
           this.install = found ? { tool, state: "done" } : { tool, state: "failed", cause: "still_missing" };
           this.opts.log(`cli install: ${tool} ${this.install.state}`);
         });
-    };
-    const events = child as unknown as EventEmitter;
-    events.on("error", (err: Error) => {
-      diagnostic = err.message;
-      finish(null);
     });
-    events.on("close", finish);
     this.opts.log(`cli install: ${tool} started`);
     return { ...this.install };
   }

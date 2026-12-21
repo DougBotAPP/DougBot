@@ -23,6 +23,36 @@ export function formatBytes(bytes: number): string {
   return at === 0 ? `${bytes} bytes` : `${Number(value.toFixed(1))}${units[at]}`;
 }
 
+/** Progress and diagnostics drain independently. Preserve the final error even when stdout drains last. */
+export function onProgramExit(child: ChildProcess, max: number, done: (error: string | null) => void) {
+  const tail = (stream: ChildProcess["stdout"]) => {
+    let output = "";
+    stream?.setEncoding("utf8").on("data", (chunk: string) => {
+      output = (output + chunk).slice(-4000);
+    });
+    return () => output;
+  };
+  const stdout = tail(child.stdout);
+  const stderr = tail(child.stderr);
+  const last = (text: string) =>
+    text
+      // biome-ignore lint/suspicious/noControlCharactersInRegex: strip terminal colors
+      .replace(/\u001b\[[0-9;]*[A-Za-z]/g, "")
+      .trim()
+      .split(/[\r\n]/)
+      .at(-1)
+      ?.trim()
+      .slice(0, max);
+  const events = child as unknown as EventEmitter;
+  const close = (code: number | null) =>
+    done(code === 0 ? null : last(stderr()) || last(stdout()) || `exit code ${code}`);
+  events.once("close", close);
+  events.once("error", (err: Error) => {
+    events.off("close", close);
+    done(last(err.message) || last(stdout()) || "exit code null");
+  });
+}
+
 /** Keeps the first and last `limit / 2` bytes of a stream. */
 export class OutputBuffer {
   private head: Buffer[] = [];
