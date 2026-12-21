@@ -44,7 +44,6 @@ import {
   applyDesktopDevice,
   askForPhone,
   asksForPhone,
-  desktopDmSurface,
   desktopPlatform,
   desktopRenderer,
   inDesktopApp,
@@ -87,8 +86,8 @@ const api = createApiClient({
       }
     : undefined,
   // The extension's side panel keeps its own conversations with agents (doug-0078 addendum 2026-12-18); the desktop
-  // app does the same unless the person chose to share the web/mobile conversation (doug-0056).
-  ...(inExtension() ? { dmSurface: "chrome" as const } : desktopDmSurface() ? { dmSurface: "desktop" as const } : {}),
+  // app opens the ones the web and the phone open (doug-0056 addendum 2026-12-21 (2)).
+  ...(inExtension() ? { dmSurface: "chrome" as const } : {}),
 });
 const authConfig = api.account.authConfig();
 void authConfig.then(

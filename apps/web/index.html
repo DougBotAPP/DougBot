@@ -67,11 +67,7 @@
           const orgMatch = !isPublic && !hasAs ? /^\/org\/([^/?#]+)/.exec(location.pathname) : null;
           if (orgMatch) {
             const orgId = orgMatch[1];
-            let desktopSeparate = Boolean(window.__agentesDesktop);
-            try {
-              if (desktopSeparate && localStorage.getItem("agentes.desktop.dmMode") === "shared") desktopSeparate = false;
-            } catch {}
-            if (window.parent === window) fire(`/api/app/organizations/${orgId}/boot${desktopSeparate ? "?surface=desktop" : ""}`);
+            if (window.parent === window) fire(`/api/app/organizations/${orgId}/boot`);
             if (/^\/org\/[^/?#]+\/routines\/?$/.test(location.pathname)) {
               fire(`/api/app/organizations/${orgId}/routines`);
             }

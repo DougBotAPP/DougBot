@@ -13,6 +13,7 @@ import type {
 } from "@dougbot/client";
 import { isRoutineWork } from "@dougbot/client/lib/agent-work";
 import { hiddenAgentIds, hiddenDm } from "@dougbot/client/lib/audience";
+import { dmOfChannel, frontOf, unreadOf } from "@dougbot/client/lib/dm-tabs";
 import { dmActivityAt } from "@dougbot/client/lib/recent";
 import type { ServerCheck, ServerProblem } from "@dougbot/client/lib/server";
 import { looksUnread, unreadTotal } from "@dougbot/client/lib/unread";
@@ -59,10 +60,14 @@ export type ConversationRow =
   | {
       kind: "dm";
       key: string;
+      /** The DM itself, whatever its row opens: what pins, categories and presence go by. */
       channelId: string;
+      /** The tab its row opens and speaks of, while one is in front of the DM itself (`frontOf`). */
+      openId?: string;
       with: DirectMessage["with"];
       last: LastLine | null;
       at: string | null;
+      /** Its tabs' too. */
       unread: number;
       /** An agent DM where the agent is working right now ("trabalhando…"). */
       working: boolean;
@@ -129,7 +134,6 @@ export function buildConversations(input: {
   hiddenAgents?: ReadonlySet<string>;
 }): ConversationRow[] {
   const rows: ConversationRow[] = [];
-  const dmWith = new Map(input.dms.map((d) => [d.channelId, d.with]));
   for (const t of input.threads) {
     if (!isListedThread(t)) continue;
     const m = t.mission ?? null;
@@ -141,7 +145,7 @@ export function buildConversations(input: {
       title: threadTitle(t),
       channelName: t.channelName,
       channelKind: t.channelKind,
-      dmWith: t.channelKind === "dm" ? (dmWith.get(t.channelId) ?? null) : null,
+      dmWith: t.channelKind === "dm" ? (dmOfChannel(input.dms, t.channelId)?.with ?? null) : null,
       closed: t.state === "closed",
       working: t.working,
       needsYou: t.needsYou,
@@ -174,22 +178,27 @@ export function buildConversations(input: {
   }
   for (const d of input.dms) {
     if (hiddenDm(d, input.hiddenAgents)) continue;
+    const front = frontOf(d);
+    const said = front.lastMessage;
     rows.push({
       kind: "dm",
       key: `d:${d.channelId}`,
       channelId: d.channelId,
+      ...(front.channelId === d.channelId ? {} : { openId: front.channelId }),
       with: d.with,
-      last: d.lastMessage
+      last: said
         ? {
-            author: d.lastMessage.authorType === "agent" ? { type: "agent", id: d.with.id } : null,
-            text: previewOf(d.lastMessage.body),
-            ...(d.lastMessage.meta ? { meta: d.lastMessage.meta } : {}),
-            ...(d.lastMessage.mediaKind ? { mediaKind: d.lastMessage.mediaKind } : {}),
+            author: said.authorType === "agent" ? { type: "agent", id: d.with.id } : null,
+            text: previewOf(said.body),
+            ...(said.meta ? { meta: said.meta } : {}),
+            ...(said.mediaKind ? { mediaKind: said.mediaKind } : {}),
           }
         : null,
-      at: dmActivityAt(d),
-      unread: Math.max(0, d.unread),
-      working: d.with.type === "agent" && Boolean(input.workingChannels?.has(d.channelId)),
+      at: dmActivityAt(front),
+      unread: Math.max(0, unreadOf(d)),
+      working:
+        d.with.type === "agent" &&
+        [d, ...(d.tabs ?? [])].some((one) => Boolean(input.workingChannels?.has(one.channelId))),
     });
   }
   for (const c of input.channels) {
@@ -262,6 +271,9 @@ export function rowBadge(r: ConversationRow): { count: number; mention: boolean 
   return mentions > 0 ? { count: mentions, mention: true } : { count: r.unread, mention: false };
 }
 
+/** The conversation a row opens: an agent's tab in front of its DM, else the row's own. */
+export const opensAt = (r: ConversationRow) => (r.kind === "dm" ? (r.openId ?? r.channelId) : r.channelId);
+
 /** The "Não lidas" count: conversations with something unread. */
 export const unreadConversations = (rows: ConversationRow[]) => rows.filter((r) => r.unread > 0).length;
 
@@ -272,21 +284,22 @@ export const unreadConversations = (rows: ConversationRow[]) => rows.filter((r) 
  */
 export function unreadConversationCount(input: {
   channels: Pick<Channel, "isMember" | "unreadCount" | "muted">[];
-  dms: Pick<DirectMessage, "unread" | "with">[];
+  dms: Pick<DirectMessage, "unread" | "with" | "tabs">[];
   hiddenAgents?: ReadonlySet<string>;
 }): number {
   const channels = input.channels.filter(looksUnread).length;
-  const dms = input.dms.filter((d) => d.unread > 0 && !hiddenDm(d, input.hiddenAgents)).length;
+  const dms = input.dms.filter((d) => unreadOf(d) > 0 && !hiddenDm(d, input.hiddenAgents)).length;
   return channels + dms;
 }
 
 /** The app icon's number: the web tab title's total (unread DM messages and mentions of me), DMs the home hides left out. */
 export function appBadgeCount(input: {
   channels: Pick<Channel, "isMember" | "mentionCount">[];
-  dms: Pick<DirectMessage, "unread" | "with">[];
+  dms: Pick<DirectMessage, "unread" | "with" | "tabs">[];
   hiddenAgents?: ReadonlySet<string>;
 }): number {
-  return unreadTotal(input.channels, input.dms, input.hiddenAgents);
+  const dms = input.dms.map((d) => ({ ...d, unread: unreadOf(d) }));
+  return unreadTotal(input.channels, dms, input.hiddenAgents);
 }
 
 // ── The home by kind ───────────────────────────────────────────────────────
@@ -691,9 +704,9 @@ export function agentDmWorkDisplay(input: {
  */
 export function threadHome(
   thread: Pick<ThreadInfo, "channelId" | "channelKind" | "channelName">,
-  dms: readonly Pick<DirectMessage, "channelId" | "with">[] | undefined,
+  dms: readonly Pick<DirectMessage, "channelId" | "with" | "tabs">[] | undefined,
 ): { kind: "channel"; channel: string } | { kind: "dm"; name: string } {
   return thread.channelKind === "dm"
-    ? { kind: "dm", name: dms?.find((d) => d.channelId === thread.channelId)?.with.name ?? "" }
+    ? { kind: "dm", name: dmOfChannel(dms, thread.channelId)?.with.name ?? "" }
     : { kind: "channel", channel: thread.channelName };
 }

@@ -5,7 +5,7 @@ import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
 import { Count, GroupedHeader, GroupedList, GroupedRow, SearchField, Text } from "@/ui";
-import { type ConversationRow, rowName } from "../chats/logic";
+import { type ConversationRow, opensAt, rowName } from "../chats/logic";
 import { matches } from "../search/logic";
 import { AgentFace, Face } from "../shared/Face";
 import { useDirectory } from "../shared/hooks";
@@ -91,7 +91,7 @@ export function ConversationSwitcher({
                       : r.unread > 0
                         ? { valueLeading: <Count value={r.unread} max={99} inverted /> }
                         : {})}
-                    onPress={() => onPick(r.channelId)}
+                    onPress={() => onPick(current ? r.channelId : opensAt(r))}
                   />
                 );
               })}

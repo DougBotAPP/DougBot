@@ -30046,10 +30046,5 @@
     "start": {
       "hint": "打开时集中显示每个工作区的 Doug"
     }
-  },
-  "desktopDm": {
-    "label": "智能体对话",
-    "separate": "应用内独立",
-    "shared": "与网页和手机同步"
   }
 }

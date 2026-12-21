@@ -73654,14 +73654,5 @@
   },
   "connectors.descriptions.elevenlabs": {
     "value": "Voices, speech and voice agents, paid in ElevenLabs credits."
-  },
-  "desktopDm.label": {
-    "value": "Agent chats"
-  },
-  "desktopDm.separate": {
-    "value": "Separate in app"
-  },
-  "desktopDm.shared": {
-    "value": "Same as web & mobile"
   }
 }

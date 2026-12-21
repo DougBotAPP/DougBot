@@ -31549,10 +31549,5 @@
     "start": {
       "hint": "Si apre con il Doug di ogni spazio di lavoro riunito"
     }
-  },
-  "desktopDm": {
-    "label": "Chat con agenti",
-    "separate": "Separata nell’app",
-    "shared": "Come web e mobile"
   }
 }

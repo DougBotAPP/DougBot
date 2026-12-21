@@ -1,4 +1,5 @@
 import { useChannels, useDms, useSearch } from "@dougbot/client";
+import { frontOf } from "@dougbot/client/lib/dm-tabs";
 import { previewBody, searchHitText } from "@dougbot/client/lib/message-body";
 import { makesAgents } from "@dougbot/client/lib/permissions";
 import { searchTerms } from "@dougbot/client/lib/search-filters";
@@ -115,7 +116,7 @@ export function SearchResults({ q, filter = "all" }: { q: string; filter?: Searc
                         ),
                       }
                     : {}),
-                  onPress: () => router.push(chatHref(d.channelId)),
+                  onPress: () => router.push(chatHref(frontOf(d).channelId)),
                 })),
                 ...r.channels.map((ch) => ({
                   key: `c:${ch.id}`,

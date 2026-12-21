@@ -27517,11 +27517,6 @@ export const enRest = {
     moveDown: "Move down",
     restoreOrder: "Restore default order",
   },
-  desktopDm: {
-    label: "Agent chats",
-    separate: "Separate in app",
-    shared: "Same as web & mobile",
-  },
   widgets: {
     tab: "Widgets",
     kinds: {

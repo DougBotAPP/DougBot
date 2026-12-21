@@ -1,4 +1,5 @@
-import type { ConversationSession, DmTab } from "@dougbot/client";
+import { type ConversationSession, type DmTab, keys } from "@dougbot/client";
+import { latestTab } from "@dougbot/client/lib/dm-tabs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect, useRef, useState } from "react";
 import { useApi } from "@/api/context";
@@ -46,15 +47,10 @@ export function useDmTabs(
 ): DmTabs | undefined | null | { error: unknown; retry: () => void } {
   const api = useApi();
   const qc = useQueryClient();
-  const key = ["org", orgId, "dm-tabs", userId, base];
+  const key = keys.dmTabs(orgId, userId, base);
   const local = `${STORAGE_KEYS.sessionTabs}.active.${userId}.${orgId}.${base}`;
   const [picked, setPicked] = useState<{ local: string; id: string }>();
   const initialPost = useRef<{ id: string; body: string } | null>(null);
-  const wanted = picked?.local === local ? picked.id : (sessionStore.get(local) ?? storage.get(local));
-  // Pin the restored choice in this window before another window updates the last-used fallback.
-  useEffect(() => {
-    if (base && agentId && !sessionStore.get(local)) sessionStore.set(local, wanted ?? base);
-  }, [base, agentId, local, wanted]);
   const directory = useQuery({
     queryKey: key,
     enabled: Boolean(base && agentId && api.dms.tabs),
@@ -64,6 +60,15 @@ export function useDmTabs(
     },
     retry: false,
   });
+  // This window's own choice; a window just opened goes to the conversation said to last, wherever that was (another
+  // window, the desktop app, the phone), else, from a server that doesn't say when, to this browser's last choice.
+  const chosen = picked?.local === local ? picked.id : sessionStore.get(local);
+  const wanted = chosen ?? latestTab(directory.data?.tabs ?? [])?.id ?? storage.get(local);
+  const ready = Boolean(base && agentId && directory.data);
+  // Kept for this window, so a message in another conversation never takes the screen from under the person.
+  useEffect(() => {
+    if (ready && base && !sessionStore.get(local)) sessionStore.set(local, wanted ?? base);
+  }, [ready, base, local, wanted]);
   const select = (id: string) => {
     sessionStore.set(local, id);
     storage.set(local, id);

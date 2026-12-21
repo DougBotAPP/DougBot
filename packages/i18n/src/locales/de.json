@@ -30693,10 +30693,5 @@
     "start": {
       "hint": "Öffnet mit dem Doug jedes Workspace zusammen"
     }
-  },
-  "desktopDm": {
-    "label": "Agenten-Chats",
-    "separate": "Eigene in der App",
-    "shared": "Wie Web & Mobil"
   }
 }

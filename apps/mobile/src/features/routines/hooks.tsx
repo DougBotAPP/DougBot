@@ -7,6 +7,7 @@ import {
   useRoutineAction,
 } from "@dougbot/client";
 import { cronSentence } from "@dougbot/client/lib/cron-words";
+import { dmOfChannel } from "@dougbot/client/lib/dm-tabs";
 import { knownErrorText } from "@dougbot/client/lib/errors";
 import { relativeTime, toYmd, whenAt } from "@dougbot/client/lib/format";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
@@ -169,7 +170,7 @@ export function useTargetLabel() {
       }
       // From the chat: "na DM com o Dev", "no #produto (thread)".
       if (target.type === "conversation") {
-        const dm = dms.data?.find((d) => d.channelId === target.channelId);
+        const dm = dmOfChannel(dms.data, target.channelId);
         if (dm) return t("routines.inDm", agentGrammar(dm.with.name));
         const c = channels.data?.find((x) => x.id === target.channelId);
         if (!c) return t("routines.inConversation");

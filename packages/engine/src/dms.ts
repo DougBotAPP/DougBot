@@ -29,11 +29,15 @@ export type DmTarget = { userId: string } | { agentId: string };
 /**
  * Where a person talks to an agent (docs/adr/doug-0078-browser-extension.md, addendum 2026-12-18): the browser
  * extension's side panel keeps a conversation of its own with each agent, its sessions and history apart from the one
- * the apps open. Its DM key carries `CHROME_DM_PART`; the apps never list it, the panel lists only it.
+ * the apps open. Its DM key carries `CHROME_DM_PART`; the apps never list it, the panel lists only it. The web, the
+ * desktop app and the phone open the same conversation: the desktop's own one is gone
+ * (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-21 (2)).
  */
-export const DM_SURFACES = ["chrome", "desktop"] as const;
+export const DM_SURFACES = ["chrome"] as const;
 export type DmSurface = (typeof DM_SURFACES)[number];
 const TAB_PART = "|x:tab:";
+/** How many of an agent's tabs the list of DMs carries, the latest opened: the rest are in the agent's own directory. */
+const LISTED_TABS = 20;
 const agentKey = (userId: string, agentId: string, surface?: DmSurface) =>
   keyOf([`u:${userId}`, `a:${agentId}`, ...(surface ? [`x:${surface}`] : [])]);
 export const CHROME_DM_PART = "x:chrome";
@@ -274,7 +278,8 @@ export async function dmTabs(db: Database, userId: string, orgId: string, agentI
   await requirePermission(db, userId, orgId, "read");
   const base = agentKey(userId, agentId, surface);
   const rows = await db.execute(sql`
-    select c.id, c.created_at as "startedAt", n.title as name, left(m.body, 80) as title, m.id is not null as used
+    select c.id, c.created_at as "startedAt", n.title as name, left(m.body, 80) as title, m.id is not null as used,
+      (select max(l.created_at) from messages l where l.org_id=c.org_id and l.channel_id=c.id and l.deleted_at is null) as "lastAt"
     from channels c join channel_members cm on cm.channel_id=c.id and cm.user_id=${userId}
     left join conversation_session_names n on n.org_id=c.org_id and n.channel_id=c.id and n.tab='first'
     left join lateral (select id, body from messages where org_id=c.org_id and channel_id=c.id
@@ -282,9 +287,18 @@ export async function dmTabs(db: Database, userId: string, orgId: string, agentI
     where c.org_id=${orgId}::uuid and c.kind='dm' and c.archived_at is null
       and (c.dm_key=${base} or starts_with(c.dm_key,${base + TAB_PART}))
     order by c.created_at desc`);
-  return rowsOf<{ id: string; startedAt: Date | string; name: string | null; title: string | null; used: boolean }>(
-    rows,
-  ).map((row) => ({ ...row, startedAt: new Date(row.startedAt).toISOString() }));
+  return rowsOf<{
+    id: string;
+    startedAt: Date | string;
+    name: string | null;
+    title: string | null;
+    used: boolean;
+    lastAt: Date | string | null;
+  }>(rows).map((row) => ({
+    ...row,
+    startedAt: new Date(row.startedAt).toISOString(),
+    lastAt: row.lastAt ? new Date(row.lastAt).toISOString() : null,
+  }));
 }
 
 /** The DM key of a conversation between two agents (`ask_agent`, ADR 0034): no person in it. */
@@ -359,7 +373,15 @@ export interface DmSummary {
   everRead: boolean;
   /** When the DM began: where it sorts until its first message. */
   openedAt: Date;
+  /**
+   * The other conversations open with this agent ("+", `openDm`'s `tabId`), latest activity first: conversations of
+   * their own that stay out of the list, so an app that shows one row per agent knows about them. Absent for a person
+   * and in the extension's list.
+   */
+  tabs?: DmTabSummary[];
 }
+
+export type DmTabSummary = Omit<DmSummary, "with" | "tabs">;
 
 /** How far back "the agents I talk to most" looks: long enough to be a habit, short enough to follow a new one. */
 export const MOST_TALKED_DAYS = 30;
@@ -416,9 +438,20 @@ export async function listDms(
   const key = sql`coalesce(${channels.dmKey}, '')`;
   const here = surface
     ? sql`(${key} like ${`%|x:${surface}`} or ${key} not like '%a:%')`
-    : sql`${key} not like '%|x:%'`;
+    : sql`(${key} not like '%|x:%' or ${channels.id} in (
+        select t.id from (
+          select c.id, row_number() over (partition by split_part(c.dm_key, ${TAB_PART}, 1) order by c.created_at desc, c.id) as n
+          from channels c join channel_members cm on cm.channel_id = c.id and cm.user_id = ${actorId}
+          where c.org_id = ${orgId}::uuid and c.kind = 'dm' and c.archived_at is null
+            and c.dm_key like ${`%${TAB_PART}%`} and c.dm_key not like ${`%|${CHROME_DM_PART}|%`}
+        ) t where t.n <= ${LISTED_TABS}))`;
   const mine = await db
-    .select({ id: channels.id, createdAt: channels.createdAt, createdByUserId: channels.createdByUserId })
+    .select({
+      id: channels.id,
+      dmKey: channels.dmKey,
+      createdAt: channels.createdAt,
+      createdByUserId: channels.createdByUserId,
+    })
     .from(channels)
     .innerJoin(channelMembers, and(eq(channelMembers.channelId, channels.id), eq(channelMembers.userId, actorId)))
     .where(
@@ -507,7 +540,7 @@ export async function listDms(
   const unread = new Map(unreadRows.map((r) => [r.channelId, r.n]));
   const lastBy = new Map(last.map((m) => [m.channelId, m]));
   const otherBy = new Map(others.map((o) => [o.channelId, o]));
-  return mine
+  const rows = mine
     .flatMap((c) => {
       const o = otherBy.get(c.id);
       if (!o) return [];
@@ -539,12 +572,24 @@ export async function listDms(
           lastReadAt: readAt.get(c.id) ?? null,
           everRead: readAt.has(c.id),
           openedAt: c.createdAt,
+          dmKey: c.dmKey ?? "",
           sortAt: lastCreatedAt ?? c.createdAt,
         },
       ];
     })
-    .sort((a, b) => b.sortAt.getTime() - a.sortAt.getTime())
-    .map(({ sortAt: _, ...dm }) => dm);
+    .sort((a, b) => b.sortAt.getTime() - a.sortAt.getTime());
+  const plain = ({ sortAt: _s, dmKey: _k, ...dm }: (typeof rows)[number]): DmSummary => dm;
+  if (only || surface) return rows.map(plain);
+  const tabsOf = new Map<string, DmTabSummary[]>();
+  for (const row of rows) {
+    const [base = "", tab] = row.dmKey.split(TAB_PART);
+    if (tab === undefined) continue;
+    const { with: _w, ...rest } = plain(row);
+    tabsOf.set(base, [...(tabsOf.get(base) ?? []), rest]);
+  }
+  return rows
+    .filter((row) => !row.dmKey.includes(TAB_PART))
+    .map((row) => (row.with.type === "agent" ? { ...plain(row), tabs: tabsOf.get(row.dmKey) ?? [] } : plain(row)));
 }
 
 /**
