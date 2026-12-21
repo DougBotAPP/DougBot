@@ -3,7 +3,7 @@ import { and, type Database, desc, eq, gt, gte, inArray, ne, schema, sql } from 
 import { planCheckedAt } from "@dougbot/ui/plan-state";
 import { managesAgent, REACH_COLUMNS } from "./audience";
 import { cancelRun, mayStopRun, runRequester } from "./cancel";
-import { writtenSince } from "./catch-up";
+import { writtenSinceEach } from "./catch-up-news";
 import { ANSWER_ANYWAY_MS, type ClosedNote } from "./catch-up-triage";
 import { readableChannelIds } from "./channels";
 import { ForbiddenError, NotFoundError } from "./errors";
@@ -86,17 +86,37 @@ const USAGE_CODES = sql`(${agentRuns.transcript}->'waitingForBrain'->>'code' in 
 /** People's conversations first, then long work, then routines, each by when it first paused. */
 const rank = (r: { background: boolean; workId: string | null }) => (r.background ? 2 : r.workId ? 1 : 0);
 
-export async function usageQueue(db: Database, viewerId: string, orgId: string, agentId: string): Promise<UsageQueue> {
+async function queueAccess(db: Database, viewerId: string, orgId: string, agentId: string) {
   const membership = await requirePermission(db, viewerId, orgId, "read");
   const [agent] = await db
     .select({ id: agents.id, ...REACH_COLUMNS })
     .from(agents)
     .where(and(eq(agents.orgId, orgId), eq(agents.id, agentId)));
   if (!agent) throw new NotFoundError("Agent not found");
+  const mayAll = agent.ownerUserId === viewerId || managesAgent(agent, viewerId, membership);
+  return { membership, agent, mayAll };
+}
+
+export async function usageQueue(db: Database, viewerId: string, orgId: string, agentId: string): Promise<UsageQueue> {
+  const { membership, agent, mayAll } = await queueAccess(db, viewerId, orgId, agentId);
   const runs = await db
     .select({
-      run: agentRuns,
+      run: {
+        id: agentRuns.id,
+        orgId: agentRuns.orgId,
+        agentId: agentRuns.agentId,
+        channelId: agentRuns.channelId,
+        createdAt: agentRuns.createdAt,
+        status: agentRuns.status,
+        triggerMessageId: agentRuns.triggerMessageId,
+        threadRootId: agentRuns.threadRootId,
+        replyInThread: agentRuns.replyInThread,
+        background: agentRuns.background,
+        workId: agentRuns.workId,
+        pendingMessageIds: agentRuns.pendingMessageIds,
+      },
       requester: runRequester,
+      triggeredAt: messages.createdAt,
       code: sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'code'`,
       source: sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'source'`,
       waitKey: sql<string | null>`${agentRuns.transcript}->'waitingForBrain'->>'waitKey'`,
@@ -139,7 +159,7 @@ export async function usageQueue(db: Database, viewerId: string, orgId: string, 
   const workIds = shown.flatMap((r) => (r.run.workId ? [r.run.workId] : []));
   const bgIds = shown.filter((r) => r.run.background).map((r) => r.run.id);
   const pendingIds = shown.flatMap((r) => r.run.pendingMessageIds);
-  const [works, routineNames, joined] = await Promise.all([
+  const [works, routineNames, joined, activity] = await Promise.all([
     workIds.length
       ? db
           .select({ id: agentWorks.id, title: agentWorks.title })
@@ -159,10 +179,23 @@ export async function usageQueue(db: Database, viewerId: string, orgId: string, 
           .from(messages)
           .where(and(eq(messages.orgId, orgId), inArray(messages.id, pendingIds)))
       : [],
+    writtenSinceEach(
+      db,
+      orgId,
+      shown.map(({ run, triggeredAt }) => ({
+        channelId: run.channelId,
+        threadId: replyThreadOf(run),
+        after: triggeredAt ?? run.createdAt,
+        triggerId: run.triggerMessageId,
+        exceptAgentId: agentId,
+        runId: run.id,
+        createdAt: run.createdAt,
+      })),
+    ),
   ]);
   const authorOf = new Map(joined.map((m) => [m.id, m.userId]));
   const rows: UsageQueueRow[] = [];
-  for (const r of shown) {
+  for (const [i, r] of shown.entries()) {
     const threadId = replyThreadOf(r.run);
     const askers = [
       ...new Set(
@@ -171,11 +204,6 @@ export async function usageQueue(db: Database, viewerId: string, orgId: string, 
         ),
       ),
     ];
-    const trigger = await db
-      .select({ at: messages.createdAt })
-      .from(messages)
-      .where(and(eq(messages.orgId, orgId), eq(messages.id, r.run.triggerMessageId)))
-      .then((m) => m[0]?.at ?? r.run.createdAt);
     rows.push({
       runId: r.run.id,
       kind: r.run.background ? "routine" : r.run.workId ? "work" : "conversation",
@@ -186,13 +214,7 @@ export async function usageQueue(db: Database, viewerId: string, orgId: string, 
       messageId: r.run.triggerMessageId,
       askers,
       since: new Date(r.sinceMs).toISOString(),
-      after: await writtenSince(db, orgId, {
-        channelId: r.run.channelId,
-        threadId,
-        after: trigger,
-        triggerId: r.run.triggerMessageId,
-        exceptAgentId: agentId,
-      }),
+      after: activity[i] ?? { count: 0, names: [] },
       state: r.run.status === "running" ? "answering" : "queued",
       title: r.run.workId
         ? (works.find((w) => w.id === r.run.workId)?.title ?? null)
@@ -205,6 +227,7 @@ export async function usageQueue(db: Database, viewerId: string, orgId: string, 
           run: r.run,
           requester: r.requester,
           ownerUserId: agent.ownerUserId,
+          agent,
         })),
     });
   }
@@ -225,8 +248,6 @@ export async function usageQueue(db: Database, viewerId: string, orgId: string, 
     : [];
   const budget = head?.code === "budget" || head?.source === "budget";
   const read = !budget && head?.waitKey ? await planKeyRead(db, orgId, head.waitKey) : null;
-  // Its owner and who manages it (`managesAgent`, ADR 0085 addendum of 2026-11-17) stop all of it.
-  const mayAll = agent.ownerUserId === viewerId || managesAgent(agent, viewerId, membership);
   return {
     agentId,
     reason: head ? (budget ? "budget" : "plan") : null,
@@ -284,7 +305,12 @@ async function closedRows(
   now = Date.now(),
 ): Promise<UsageQueueClosedRow[]> {
   const found = await db
-    .select({ run: agentRuns, channelKind: channels.kind, channelName: channels.name })
+    .select({
+      id: agentRuns.id,
+      channelId: agentRuns.channelId,
+      channelKind: channels.kind,
+      channelName: channels.name,
+    })
     .from(agentRuns)
     .innerJoin(channels, eq(channels.id, agentRuns.channelId))
     .where(
@@ -302,34 +328,40 @@ async function closedRows(
     db,
     orgId,
     viewerId,
-    found.map((r) => r.run.channelId),
+    found.map((r) => r.channelId),
   );
+  const ids = found.filter((r) => readable.has(r.channelId)).map((r) => r.id);
+  if (!ids.length) return [];
+  const notes = await db
+    .selectDistinctOn([agentRuns.id], {
+      runId: agentRuns.id,
+      id: messages.id,
+      threadId: messages.threadId,
+      wait: sql<Record<string, unknown>>`${messages.meta}->'usageWait'`,
+    })
+    .from(agentRuns)
+    .innerJoin(
+      messages,
+      and(
+        eq(messages.orgId, agentRuns.orgId),
+        eq(messages.channelId, agentRuns.channelId),
+        gte(messages.createdAt, agentRuns.createdAt),
+        sql`${messages.meta}->'usageWait'->>'runId' = ${agentRuns.id}::text`,
+        sql`${messages.meta}->'usageWait'->'closed' is not null`,
+      ),
+    )
+    .where(and(eq(agentRuns.orgId, orgId), inArray(agentRuns.id, ids)))
+    .orderBy(agentRuns.id, messages.createdAt, messages.id);
+  const byRun = new Map(notes.map((n) => [n.runId, n]));
   const out: UsageQueueClosedRow[] = [];
   for (const r of found) {
-    if (!readable.has(r.run.channelId)) continue;
-    const [note] = await db
-      .select({
-        id: messages.id,
-        threadId: messages.threadId,
-        wait: sql<Record<string, unknown>>`${messages.meta}->'usageWait'`,
-      })
-      .from(messages)
-      .where(
-        and(
-          eq(messages.orgId, orgId),
-          eq(messages.channelId, r.run.channelId),
-          gte(messages.createdAt, r.run.createdAt),
-          sql`${messages.meta}->'usageWait'->>'runId' = ${r.run.id}`,
-          sql`${messages.meta}->'usageWait'->'closed' is not null`,
-        ),
-      )
-      .limit(1);
+    const note = byRun.get(r.id);
     if (!note) continue;
     const closed = note.wait.closed as ClosedNote;
     const continuedRunId = typeof note.wait.continuedRunId === "string" ? note.wait.continuedRunId : null;
     out.push({
-      runId: r.run.id,
-      channelId: r.run.channelId,
+      runId: r.id,
+      channelId: r.channelId,
       threadId: note.threadId,
       channelKind: r.channelKind,
       channelName: r.channelKind === "dm" ? null : r.channelName,
@@ -356,8 +388,8 @@ export async function cancelUsageQueue(
   agentId: string,
 ): Promise<{ canceled: number; skipped: number }> {
   const { db } = deps;
-  const queue = await usageQueue(db, userId, orgId, agentId);
-  if (!queue.mayStopAll)
+  const { mayAll } = await queueAccess(db, userId, orgId, agentId);
+  if (!mayAll)
     throw new ForbiddenError("Only the agent's owner or an admin can do this", "usage_queue.cancel_forbidden");
   const waitingNow = () =>
     db
