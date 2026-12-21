@@ -54,6 +54,10 @@ html[data-desktop] .dev-side__top [data-sidebar-toggle] {
   font: inherit;
   font-size: 14px;
 }
+/* The first screen is open: its button says so, as the rows do. */
+.dev-side__new > .ac-btn[aria-current] > .ac-icon {
+  color: var(--accent-text);
+}
 .dev-side__scroll {
   flex: 1;
   min-height: 0;

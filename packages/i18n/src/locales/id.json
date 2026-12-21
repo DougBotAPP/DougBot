@@ -9594,7 +9594,6 @@
     "projects": "Proyek",
     "noProject": "Tanpa proyek",
     "ended": "Selesai",
-    "emptyTitle": "Minta sesuatu dan ikuti kodenya di sini",
     "emptyText": "Setiap permintaan punya branch, percakapan, check, dan PR sendiri.",
     "emptyViewer": "Saat seseorang meminta kode ke agen, hasilnya muncul di sini.",
     "gone": "Permintaan ini sudah tidak ada di sini",
@@ -9759,7 +9758,6 @@
     "access": "Ubah akses",
     "retry": "Coba lagi",
     "issues": "Issue di GitHub",
-    "issuesShort": "Issue",
     "issuesText": "Pilih satu dan jadilah permintaan.",
     "issuesSearch": "Cari issue",
     "noIssues": "Tidak ada issue terbuka",
@@ -9801,7 +9799,52 @@
       "notInstalled": "Aplikasi DougBot belum terpasang di repositori ini.",
       "unreachable": "GitHub tidak menjawab. Coba lagi.",
       "missing": "GitHub tidak menemukan ini lagi.",
-      "refused": "GitHub menolak: {{why}}"
+      "refused": "GitHub menolak: {{why}}",
+      "teamTooBig": "Hingga {{max}} agen membantu yang memimpin.",
+      "teamRepeated": "Tiap agen masuk tim satu kali, dan yang memimpin sudah ada di dalamnya.",
+      "teamGone": "Satu agen di tim sudah tidak ada di sini.",
+      "teamNotCallable": "Yang memimpin tidak boleh memanggil {{name}}. Ubah di halamannya atau pilih agen lain.",
+      "teamInvalid": "Pilih tugas dan hasil tiap agen."
+    },
+    "home": {
+      "title": "Apa yang kita buat?",
+      "drop": "Lepaskan di sini",
+      "issue": "Ambil issue",
+      "sending": "Mengirim file…",
+      "sendingOf": "Mengirim file {{at}} dari {{total}}…",
+      "tooMany": "Hingga {{max}} file per permintaan."
+    },
+    "team": {
+      "title": "Tim",
+      "hint": "Yang memimpin meminta bagian tiap agen dan menerapkan yang disetujuinya. Tidak ada lagi yang mengubah proyek.",
+      "agent": "Agen",
+      "job": "Tugasnya",
+      "jobs": {
+        "build": "Membuat satu bagian",
+        "test": "Menguji",
+        "review": "Meninjau kode",
+        "risks": "Mencari risiko",
+        "design": "Mengurus tampilan"
+      },
+      "delivers": "Yang diserahkan",
+      "advice": "Pendapat",
+      "code": "Kode",
+      "note": "Instruksi untuk {{name}}",
+      "notePlaceholder": "Mis.: uji juga di ponsel.",
+      "remove": "Keluarkan {{name}} dari tim",
+      "addTest": "Uji",
+      "addReview": "Tinjau",
+      "addRisks": "Cari risiko",
+      "addOther": "Agen lain",
+      "newAgent": "Buat agen lain untuk membantu",
+      "does": "{{name}}: {{job}} ({{delivers}})"
+    },
+    "links": {
+      "title": "Koneksi",
+      "connected": "Terhubung",
+      "connect": "Hubungkan {{name}}",
+      "reconnect": "Hubungkan ulang {{name}}",
+      "ask": "Admin yang menghubungkannya"
     }
   },
   "inlineProposal": {
@@ -13295,6 +13338,14 @@
     "google_workspace_gmail_write": {
       "label": "Tulis di Gmail",
       "description": "Buat draf, atur label, dan kirim, balas, atau teruskan email sesuai aturan kotak surat."
+    },
+    "vercel_projects_read": {
+      "label": "Baca proyek",
+      "description": "Melihat proyek, deployment, log build, dan domainnya."
+    },
+    "vercel_deploys_write": {
+      "label": "Deploy",
+      "description": "Mengulang deployment dan memasang deployment ke produksi. Masing-masing selalu meminta persetujuan."
     }
   },
   "issues": {
@@ -17149,7 +17200,9 @@
         "2": "Melakukan deploy dan mengubah pengaturan"
       },
       "vercel": {
-        "1": "Melihat proyek, deployment, dan log"
+        "1": "Melihat proyek, deployment, dan log",
+        "2": "Mengulang deployment atau memasangnya ke produksi",
+        "ask": "Setiap deployment meminta persetujuan Anda dulu"
       },
       "railway": {
         "1": "Melihat layanan dan log",
@@ -18510,7 +18563,9 @@
       "list_videos": "Daftar video",
       "get_creator_info": "Lihat opsi posting",
       "get_post_status": "Lihat status unggahan",
-      "upload_draft": "Kirim ke draf"
+      "upload_draft": "Kirim ke draf",
+      "list_domains": "Lihat domain",
+      "redeploy": "Deploy ulang"
     }
   },
   "toolReview": {
@@ -18753,6 +18808,10 @@
     },
     "x": {
       "consent": "Agen yang diberi X memposting di akun ini sendiri. Menghapus postingan bertanya dulu, dan halaman tiap agen membatasi apa yang boleh dilakukannya. Satu akun X berfungsi di satu workspace dalam satu waktu."
+    },
+    "vercel": {
+      "token": "Token Vercel",
+      "steps": "Di Vercel, buka vercel.com/account/tokens, buat token untuk tim Anda, lalu tempel di sini."
     }
   },
   "database": {

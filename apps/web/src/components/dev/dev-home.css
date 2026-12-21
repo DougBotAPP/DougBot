@@ -1,0 +1,223 @@
+/*
+ * DEV's first screen (docs/adr/doug-0217-dev-area.md): a new request, open. One column in the middle of the panel,
+ * everything in it laid out by the column's own width.
+ */
+.dev-home {
+  position: relative;
+  flex: 1;
+  min-height: 0;
+  display: flex;
+  flex-direction: column;
+}
+.dev-home__in {
+  container: dev-home / inline-size;
+  flex: 1;
+  min-height: 0;
+  box-sizing: border-box;
+  overflow-y: auto;
+  padding: var(--space-6) max(var(--page-x), calc((100% - 760px) / 2)) var(--space-8);
+}
+.dev-home__in > * + * {
+  margin-top: var(--space-6);
+}
+.dev-home__in .ac-hintline > .ac-grouphead {
+  margin: 0;
+}
+.dev-home__part > .ac-hintline {
+  margin-bottom: var(--space-2);
+}
+.dev-home__head > h1 {
+  margin: 0;
+  font-size: 28px;
+  line-height: 36px;
+  font-weight: 650;
+  letter-spacing: -0.02em;
+  color: var(--ink);
+  text-wrap: balance;
+}
+.dev-home__head > p {
+  margin: var(--space-1) 0 0;
+  color: var(--faint);
+  font-size: 15px;
+  line-height: 24px;
+}
+.dev-home__in > .dev-home__ask {
+  margin-top: var(--space-4);
+}
+/* The request's own box: its words take the whole width from the "+"'s edge, the tools stand on a line under them. */
+.dev-home__ask textarea {
+  min-height: 72px;
+}
+[data-theme] .dev-home__ask .ac-composer__row {
+  flex-wrap: wrap;
+  align-items: flex-end;
+  justify-content: space-between;
+}
+.dev-home__ask .ac-composer__text {
+  order: -1;
+  flex: 1 0 100%;
+}
+/* A phone's box is tighter: its words stay clear of the round corner. */
+@media (max-width: 760px) {
+  .dev-home__ask .ac-composer__text {
+    box-sizing: border-box;
+    padding-inline: var(--space-2);
+  }
+}
+.dev-home__tools {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+  margin-top: var(--space-2);
+}
+.dev-home__status,
+.dev-home__note,
+.dev-home__offline {
+  margin: var(--space-2) 0 0;
+  color: var(--faint);
+  font-size: 14px;
+  line-height: 20px;
+}
+.dev-home__note {
+  margin: 0;
+  color: var(--ink);
+}
+.dev-home__in > .dev-home__offline {
+  margin-top: var(--space-3);
+}
+.dev-home__ask > .ac-alert {
+  margin-top: var(--space-2);
+}
+.dev-home__grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-4);
+  min-width: 0;
+  margin-inline: 0;
+  padding: 0;
+  border: 0;
+}
+.dev-home__adds {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space-2);
+}
+.dev-home__link {
+  font-size: 14px;
+}
+
+/* The team: who, at what and what it hands back on one line, its instructions under it. */
+.dev-team {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-3);
+  margin: 0 0 var(--space-3);
+  padding: 0;
+  list-style: none;
+}
+.dev-mate {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  align-items: center;
+  gap: var(--space-2);
+}
+.dev-mate__agent,
+.dev-mate__job {
+  min-width: 0;
+}
+.dev-mate__agent > *,
+.dev-mate__job > * {
+  width: 100%;
+}
+.dev-mate__end {
+  display: flex;
+  gap: var(--space-2);
+  grid-area: 1 / 2;
+}
+.dev-mate__note {
+  grid-column: 1 / -1;
+}
+
+/* The services: a mark, a name and where it stands. */
+.dev-links {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr);
+  gap: var(--space-2);
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.dev-link {
+  display: flex;
+  align-items: center;
+  gap: var(--space-3);
+  box-sizing: border-box;
+  min-height: 56px;
+  padding: var(--space-2) var(--space-3);
+  border: 1px solid var(--vd-hair);
+  border-radius: 16px;
+}
+.dev-link > b {
+  flex: 1;
+  min-width: 0;
+  color: var(--ink);
+  font-size: 14px;
+  font-weight: 550;
+  overflow-wrap: anywhere;
+}
+.dev-link > .ac-btn,
+.dev-link__on {
+  flex: none;
+}
+.dev-link__on,
+.dev-link__ask {
+  color: var(--faint);
+  font-size: 13px;
+  line-height: 20px;
+}
+.dev-link__on > .ac-icon {
+  color: var(--accent-text);
+}
+
+@container dev-home (min-width: 480px) {
+  .dev-home__grid {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@container dev-home (min-width: 620px) {
+  .dev-mate {
+    grid-template-columns: minmax(0, 1.2fr) minmax(0, 1fr) auto auto;
+  }
+  .dev-mate__end {
+    grid-area: auto;
+  }
+  .dev-links {
+    grid-template-columns: repeat(3, minmax(0, 1fr));
+  }
+}
+
+/* A file over the page: the whole panel takes it. */
+.dev-home__drop {
+  position: absolute;
+  inset: var(--space-2);
+  z-index: 2;
+  display: grid;
+  place-content: center;
+  justify-items: center;
+  gap: var(--space-2);
+  border: 2px dashed var(--accent);
+  border-radius: 18px;
+  background: color-mix(in srgb, var(--vd-base) 88%, transparent);
+  color: var(--ink);
+  pointer-events: none;
+}
+
+@media (max-width: 760px) {
+  .dev-home__in {
+    padding-block: var(--space-4) calc(var(--space-6) + var(--vd-tabbar-room, 0px));
+  }
+  .dev-home__head > h1 {
+    font-size: 24px;
+    line-height: 32px;
+  }
+}

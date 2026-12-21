@@ -9513,7 +9513,6 @@
     "projects": "프로젝트",
     "noProject": "프로젝트 없음",
     "ended": "종료됨",
-    "emptyTitle": "요청하고 코드가 진행되는 모습을 여기서 확인하세요",
     "emptyText": "요청마다 전용 브랜치, 대화, 검사, 풀 리퀘스트가 만들어져요.",
     "emptyViewer": "누군가 에이전트에게 코드를 요청하면 여기에 표시돼요.",
     "gone": "이 요청은 더 이상 없어요",
@@ -9678,7 +9677,6 @@
     "access": "접근 권한 변경",
     "retry": "다시 시도",
     "issues": "GitHub 이슈",
-    "issuesShort": "이슈",
     "issuesText": "하나를 고르면 요청이 돼요.",
     "issuesSearch": "이슈 검색",
     "noIssues": "열린 이슈가 없어요",
@@ -9720,7 +9718,52 @@
       "notInstalled": "DougBot 앱이 이 저장소에 설치되어 있지 않아요.",
       "unreachable": "GitHub가 응답하지 않았어요. 다시 시도하세요.",
       "missing": "GitHub에서 더 이상 찾을 수 없어요.",
-      "refused": "GitHub가 거부했어요: {{why}}"
+      "refused": "GitHub가 거부했어요: {{why}}",
+      "teamTooBig": "리더를 돕는 에이전트는 {{max}}명까지예요.",
+      "teamRepeated": "에이전트는 팀에 한 번만 들어가고, 리더는 이미 들어 있어요.",
+      "teamGone": "팀의 에이전트 하나가 더는 여기에 없어요.",
+      "teamNotCallable": "리더가 {{name}}을(를) 부를 수 없어요. 에이전트 페이지에서 바꾸거나 다른 에이전트를 고르세요.",
+      "teamInvalid": "에이전트마다 하는 일과 내놓는 것을 고르세요."
+    },
+    "home": {
+      "title": "무엇을 만들까요?",
+      "drop": "여기에 놓으세요",
+      "issue": "이슈 가져오기",
+      "sending": "파일을 보내는 중…",
+      "sendingOf": "파일 {{total}}개 중 {{at}}번째를 보내는 중…",
+      "tooMany": "요청마다 파일은 {{max}}개까지예요."
+    },
+    "team": {
+      "title": "팀",
+      "hint": "리더가 각자에게 맡을 부분을 부탁하고 동의하는 것을 적용해요. 다른 누구도 프로젝트를 바꾸지 않아요.",
+      "agent": "에이전트",
+      "job": "하는 일",
+      "jobs": {
+        "build": "일부를 만들어요",
+        "test": "테스트해요",
+        "review": "코드를 검토해요",
+        "risks": "위험을 찾아요",
+        "design": "화면을 맡아요"
+      },
+      "delivers": "내놓는 것",
+      "advice": "의견",
+      "code": "코드",
+      "note": "{{name}}에게 줄 지침",
+      "notePlaceholder": "예: 휴대폰에서도 테스트해 줘.",
+      "remove": "팀에서 {{name}} 빼기",
+      "addTest": "테스트",
+      "addReview": "검토",
+      "addRisks": "위험 찾기",
+      "addOther": "다른 에이전트",
+      "newAgent": "도와줄 에이전트 더 만들기",
+      "does": "{{name}}: {{job}} ({{delivers}})"
+    },
+    "links": {
+      "title": "연결",
+      "connected": "연결됨",
+      "connect": "{{name}} 연결",
+      "reconnect": "{{name}} 다시 연결",
+      "ask": "관리자가 연결해요"
     }
   },
   "inlineProposal": {
@@ -13201,6 +13244,14 @@
     "google_workspace_gmail_write": {
       "label": "Gmail 쓰기",
       "description": "임시보관함을 만들고 라벨을 정리하며 편지함 규칙에 따라 이메일을 보내거나 답장 및 전달합니다."
+    },
+    "vercel_projects_read": {
+      "label": "프로젝트 읽기",
+      "description": "프로젝트와 배포, 빌드 로그, 도메인을 봐요."
+    },
+    "vercel_deploys_write": {
+      "label": "배포",
+      "description": "다시 배포하고 배포를 프로덕션에 올려요. 매번 승인을 요청해요."
     }
   },
   "issues": {
@@ -17044,7 +17095,9 @@
         "2": "배포와 설정 변경"
       },
       "vercel": {
-        "1": "프로젝트, 배포, 로그 보기"
+        "1": "프로젝트, 배포, 로그 보기",
+        "2": "다시 배포하거나 프로덕션에 올리기",
+        "ask": "배포할 때마다 먼저 승인을 요청해요"
       },
       "railway": {
         "1": "서비스와 로그 보기",
@@ -18405,7 +18458,9 @@
       "list_videos": "동영상 목록",
       "get_creator_info": "게시 옵션 보기",
       "get_post_status": "업로드 상태 보기",
-      "upload_draft": "임시 보관함에 보내기"
+      "upload_draft": "임시 보관함에 보내기",
+      "list_domains": "도메인 보기",
+      "redeploy": "다시 배포"
     }
   },
   "toolReview": {
@@ -18648,6 +18703,10 @@
     },
     "x": {
       "consent": "X 권한을 받은 에이전트는 이 계정에 스스로 게시합니다. 게시물 삭제는 먼저 묻고, 각 에이전트 페이지에서 할 수 있는 일을 좁힐 수 있습니다. X 계정은 한 번에 하나의 워크스페이스에서만 작동합니다."
+    },
+    "vercel": {
+      "token": "Vercel 토큰",
+      "steps": "Vercel에서 vercel.com/account/tokens를 열고 팀용 토큰을 만들어 여기에 붙여넣으세요."
     }
   },
   "database": {

@@ -615,9 +615,9 @@ function ConnectStep({
   const busy = start.isPending || complete.isPending || withKey.isPending || connect.isPending || installer.busy;
   const serverUrl = fixed ?? (def?.kind === "remote_mcp" ? def.serverUrl : url.trim());
   const shownName = name || serverUrl.replace(/^https:\/\//, "").split("/")[0] || "";
-  // A Telegram bot connects with the token @BotFather gives, not an API key.
-  const telegram = def?.id === "telegram";
-  const keyLabel = telegram ? t("connectFlow.telegram.token") : t("mobile.connectors.keyLabel", { name: shownName });
+  // What some services call their key, and where it is made: @BotFather's token, Vercel's access token.
+  const own = def?.id === "telegram" || def?.id === "vercel" ? def.id : null;
+  const keyLabel = own ? t(`connectFlow.${own}.token`) : t("mobile.connectors.keyLabel", { name: shownName });
   // The service's name: the server names another account after it ("Stripe 2"). A catalog entry's goes in English,
   // so each viewer reads a name nobody changed in their own language.
   const first = fixed ? (servers.data ?? []).find((s) => sameServer(s.serverUrl, fixed)) : undefined;
@@ -896,7 +896,7 @@ function ConnectStep({
               <Locked when={busy} style={styles.fieldBox}>
                 <InfoHint
                   name={t("common.about", { label: keyLabel })}
-                  text={telegram ? t("connectFlow.telegram.steps") : t("mobile.connectors.keyHelp")}
+                  text={own ? t(`connectFlow.${own}.steps`) : t("mobile.connectors.keyHelp")}
                   variant="footnote"
                 >
                   <Text variant="footnote" tone="faint">

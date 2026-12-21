@@ -688,15 +688,6 @@ export const MCP_PRESETS: readonly McpPreset[] = [
     serverUrl: "https://netlify-mcp.netlify.app/mcp",
   },
   {
-    id: "vercel",
-    category: "dev",
-    label: "Vercel",
-    description: "Vercel projects, deployments and logs.",
-    icon: "vercel",
-    serverUrl: "https://mcp.vercel.com",
-    soon: true,
-  },
-  {
     id: "railway",
     category: "dev",
     label: "Railway",

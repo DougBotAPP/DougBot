@@ -6,6 +6,7 @@ import {
   checksInOrder,
   devForMe,
   devPicks,
+  devPlaceOf,
   devProjects,
   devRepoPicks,
   devStep,
@@ -128,9 +129,9 @@ describe("the list", () => {
     expect(
       devRepoPicks(
         [],
-        Array.from({ length: 30 }, (_, i) => repo(`acme/r${i}`, 2)),
+        Array.from({ length: 130 }, (_, i) => repo(`acme/r${i}`, 2)),
       ),
-    ).toHaveLength(10);
+    ).toHaveLength(100);
   });
 });
 
@@ -337,5 +338,27 @@ deleted file mode 100644
     expect([draggedValue("16000", 1), draggedValue("16000", -20)]).toEqual(["17000", "0"]);
     expect([draggedValue("150", 1), draggedValue("7", 3), draggedValue("0", 2)]).toEqual(["160", "10", "2"]);
     expect([draggedValue("1.50", 1), draggedValue("0.5", -9)]).toEqual(["1.51", "0.0"]);
+  });
+});
+
+describe("where a request works", () => {
+  const lead = { id: "iris", machineId: "vps" };
+  const pick = (name: string, folder?: string) =>
+    ({
+      name,
+      folders: folder ? [{ agentId: "iris", machineId: "vps", folder }] : [],
+    }) as unknown as Parameters<typeof devPlaceOf>[0];
+
+  test("a repository goes by its name, unless the lead already keeps it in a folder of its own", () => {
+    expect(devPlaceOf(pick("acme/loja"), lead)).toEqual({ repo: "acme/loja" });
+    expect(devPlaceOf(pick("acme/loja", "repos/Acme/loja"), lead)).toEqual({ repo: "acme/loja" });
+    expect(devPlaceOf(pick("acme/loja", "work/loja"), lead)).toEqual({ folder: "work/loja" });
+  });
+
+  test("another agent's or another computer's folder is not the lead's: a folder's name is only said", () => {
+    expect(devPlaceOf(pick("site", "site"), lead)).toEqual({ folder: "site" });
+    expect(devPlaceOf(pick("site", "site"), { id: "teo", machineId: "vps" })).toEqual({ named: "site" });
+    expect(devPlaceOf(pick("site", "site"), { id: "iris", machineId: "mac" })).toEqual({ named: "site" });
+    expect(devPlaceOf(undefined, lead)).toBeNull();
   });
 });
