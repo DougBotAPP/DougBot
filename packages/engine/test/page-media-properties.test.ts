@@ -98,7 +98,7 @@ test("media attributes decode once, outside quoted markup, even with commas in a
   for (const prefix of ["<p title='<img src=wrong.jpg>'>", '<p title="> <video src=wrong.mp4>">']) {
     for (const src of ["src", "data-original", "data-src", "srcset", "data-srcset"]) {
       const first = src.endsWith("set") ? "/small.jpg, " : "";
-      const html = prefix + "<img " + src + '="' + first + '/Hero.jpg?a=1&amp;amp;b=2" src="wrong.jpg">';
+      const html = `${prefix}<img ${src}="${first}/Hero.jpg?a=1&amp;amp;b=2" src="wrong.jpg">`;
       expect(extractPageMedia(html, base)).toEqual([expected]);
     }
   }
