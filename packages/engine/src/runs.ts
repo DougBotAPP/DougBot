@@ -1,4 +1,4 @@
-import { and, type Executor, eq, notInArray, rowsOf, type SQL, schema, sql } from "@dougbot/db";
+import { and, type Executor, eq, inArray, notInArray, rowsOf, type SQL, schema, sql } from "@dougbot/db";
 import { PROVIDERS, type ProviderCause, ProviderError, providerCause, withoutModelNames } from "@dougbot/providers";
 import { batchById } from "./batch-by-id";
 import { BRAIN_NAMES, type ComputerBrainKind, planName } from "./brains/types";
@@ -14,6 +14,7 @@ import { parseUsageCapRunError, USAGE_CAP_ERROR } from "./usage-caps";
 const { agentRuns, agentRunSteps } = schema;
 
 export type AgentRun = typeof agentRuns.$inferSelect;
+
 export type RunStatus = AgentRun["status"];
 
 /**
@@ -746,6 +747,36 @@ export async function runAtWork(db: Executor, runId: string): Promise<boolean> {
     )
     .limit(1);
   return step !== undefined;
+}
+
+/** Messages read between steps or live. Read only their ids, including on a resumed run. */
+export async function steeredMessageIds(db: Executor, orgId: string, scope: string[] | { workId: string }) {
+  const runs = Array.isArray(scope)
+    ? inArray(agentRunSteps.runId, scope)
+    : inArray(
+        agentRunSteps.runId,
+        db
+          .select({ id: agentRuns.id })
+          .from(agentRuns)
+          .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.workId, scope.workId))),
+      );
+  const rows = await db
+    .select({ ids: sql<unknown>`${agentRunSteps.data} -> 'steeredMessageIds'` })
+    .from(agentRunSteps)
+    .where(
+      and(
+        eq(agentRunSteps.orgId, orgId),
+        runs,
+        eq(agentRunSteps.kind, "context"),
+        sql`${agentRunSteps.data} ? 'steeredMessageIds'`,
+      ),
+    );
+  const read = new Set<string>();
+  for (const { ids } of rows) {
+    if (!Array.isArray(ids)) continue;
+    for (const id of ids) if (typeof id === "string") read.add(id);
+  }
+  return [...read];
 }
 
 type StepRun = Pick<AgentRun, "id" | "orgId">;

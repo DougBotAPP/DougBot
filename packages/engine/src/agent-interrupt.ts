@@ -8,11 +8,11 @@ import { agentDmKey, isAgentOnlyDm, openAgentDm } from "./dms";
 import { ConflictError } from "./errors";
 import { insertMessage } from "./messages";
 import { isRoutineRoomKey } from "./routine-brief";
-import type { AgentRun } from "./runs";
+import { type AgentRun, steeredMessageIds } from "./runs";
 import { noAgentText } from "./team";
 import type { ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 
-const { agentConsultations, agentRunSteps, agentRuns, agents, channels, messages, outbox } = schema;
+const { agentConsultations, agentRuns, agents, channels, messages, outbox } = schema;
 
 export const INTERRUPT_AGENT_TOOL = "interrupt_agent";
 
@@ -99,24 +99,11 @@ export async function isRunOwnedSolelyBy(
     return { owned: false, reason: "shared_run" };
   }
 
-  const steeredSteps = await db
-    .select({ data: agentRunSteps.data })
-    .from(agentRunSteps)
-    .where(
-      and(
-        eq(agentRunSteps.orgId, run.orgId),
-        eq(agentRunSteps.runId, run.id),
-        eq(agentRunSteps.kind, "context"),
-        sql`${agentRunSteps.data} ? 'steeredMessageIds'`,
-      ),
-    );
-  const inspectedIds = new Set<string>([...(run.pendingMessageIds ?? []), ...(run.afterMessageIds ?? [])]);
-  for (const s of steeredSteps) {
-    const ids = (s.data as { steeredMessageIds?: unknown }).steeredMessageIds;
-    if (Array.isArray(ids)) {
-      for (const id of ids) if (typeof id === "string") inspectedIds.add(id);
-    }
-  }
+  const inspectedIds = new Set([
+    ...(run.pendingMessageIds ?? []),
+    ...(run.afterMessageIds ?? []),
+    ...(await steeredMessageIds(db, run.orgId, [run.id])),
+  ]);
   inspectedIds.delete(run.triggerMessageId);
 
   if (inspectedIds.size > 0) {

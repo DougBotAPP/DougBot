@@ -33,6 +33,7 @@ import {
   personStopOf,
   replyThreadOf,
   runErrorDetail,
+  steeredMessageIds,
 } from "./runs";
 import { runStretchOf } from "./stretch";
 import { nameConversation } from "./thread-assess";
@@ -1304,21 +1305,7 @@ async function queueWorkFollowUp(tx: Executor, work: WorkRow, runId: string, end
   if (end === "continued") await takeUnreadAsks(tx, work, runId, { keep: true });
   else if (end === "stopped") own = await takeUnreadAsks(tx, work, runId);
   else {
-    const reads = await tx
-      .select({ data: agentRunSteps.data })
-      .from(agentRunSteps)
-      .innerJoin(agentRuns, eq(agentRuns.id, agentRunSteps.runId))
-      .where(
-        and(
-          eq(agentRuns.orgId, work.orgId),
-          eq(agentRuns.workId, work.id),
-          eq(agentRunSteps.kind, "context"),
-          sql`${agentRunSteps.data} ? 'steeredMessageIds'`,
-        ),
-      );
-    const read = [
-      ...new Set(reads.flatMap((r) => (Array.isArray(r.data.steeredMessageIds) ? r.data.steeredMessageIds : []))),
-    ].filter((id): id is string => typeof id === "string");
+    const read = await steeredMessageIds(tx, work.orgId, { workId: work.id });
     own = [...(await passedOnTo(tx, work.orgId, work.id, read)), ...(await takeUnreadAsks(tx, work, runId))];
   }
   const asks = [...new Set([...own, ...held])];

@@ -36,7 +36,7 @@ import type { Judge } from "./judge";
 import { agentMachines, machineWords, type TeamMachine } from "./machine-channels";
 import { machineOnline } from "./machines";
 import { getMessage, insertMessage, type Message, type MessageView, withMessageDetails } from "./messages";
-import { CONSULT_REPORT_RULES, type Notice } from "./notices";
+import { CONSULT_REPORT_RULES, type Notice, type NoticeKind, SELF_REPORT_NOTICES } from "./notices";
 import { notifyAgentUnreached } from "./notification-producers";
 import { runReadOutsideById } from "./outside";
 import { actingRoutineOfCall, personBehindCall, routineCreatorOf } from "./requester";
@@ -53,6 +53,7 @@ import {
   outageParkedSql,
   type RunStatus,
   replyThreadOf,
+  steeredMessageIds,
 } from "./runs";
 import { MAX_HANDOFF_LINKS, refusedAtLimit } from "./stretch";
 import { channelReaderSql } from "./task-access";
@@ -68,7 +69,6 @@ import { inWorkspaceWords } from "./workspace-mode";
 
 const {
   agentConsultations,
-  agentRunSteps,
   agentRuns,
   agents,
   artifacts,
@@ -504,23 +504,7 @@ async function chainInfoOf(
 
   if (runIds.length === 0) return { chain: [], maxDepth: 0, replyIds };
 
-  const steeredSteps = await db
-    .select({ data: agentRunSteps.data })
-    .from(agentRunSteps)
-    .where(
-      and(
-        eq(agentRunSteps.orgId, ctx.orgId),
-        inArray(agentRunSteps.runId, runIds),
-        eq(agentRunSteps.kind, "context"),
-        sql`${agentRunSteps.data} ? 'steeredMessageIds'`,
-      ),
-    );
-  for (const s of steeredSteps) {
-    const ids = (s.data as { steeredMessageIds?: unknown }).steeredMessageIds;
-    if (Array.isArray(ids)) {
-      for (const id of ids) if (typeof id === "string") messageIds.add(id);
-    }
-  }
+  for (const id of await steeredMessageIds(db, ctx.orgId, runIds)) messageIds.add(id);
 
   const allMessageIds = [...messageIds];
   const [parents, agentMsgs] = await Promise.all([
@@ -682,12 +666,12 @@ function createTellAgentTool(deps: { pubsub?: PubSub; ai?: AiCheck; judge?: Judg
         consultationId: sent.consultationId,
         kind: "note",
       });
-      const handed = ctx.background
-        ? `Handed to @${handle}. What comes of it reaches the people where this routine reports, by itself, and wakes you there: don't wait for it. Do your own part now, and say in hand_off who has what.`
-        : headsUp
-          ? inDm
-            ? `Told @${handle}. Your answer goes back without waiting for it: do your own part now, then end your turn.`
-            : `Sent heads-up to @${handle} (no reply expected; it will not wake you back). Carry on with your turn.`
+      const handed = headsUp
+        ? inDm
+          ? `Told @${handle}. Your answer goes back without waiting for it: do your own part now, then end your turn.`
+          : `Sent heads-up to @${handle} (no reply expected; it will not wake you back). Carry on with your turn.`
+        : ctx.background
+          ? `Handed to @${handle}. What comes of it reaches the people where this routine reports, by itself, and wakes you there: don't wait for it. Do your own part now, and say in hand_off who has what.`
           : inDm
             ? `Handed to @${handle}. Your answer goes back once @${handle} is done, together with what came of it: do your own part now, then end your turn saying what you handed on.`
             : `Handed to @${handle}; it's on it, and the people here can see that. What comes of it reaches you here by itself once everything you handed off this turn is back. Tell the people in a line who has it, without promising a time, then do your own part or end your turn.`;
@@ -1249,24 +1233,12 @@ const headsUpSql = (row: SQL) => sql<boolean>`exists (select 1 from ${messages} 
   where hm.org_id = ${row}.org_id and hm.id = ${row}.message_id and hm.meta -> 'agentNote' ->> 'headsUp' = 'true')`;
 
 /** Whether a run (one in an agents' DM) still owes an answer to a question or a note. */
-export async function answersOpen(db: Executor, run: Pick<AgentRun, "id" | "orgId">) {
-  if (!(await hasConsultations(db, run.orgId))) return false;
-  const [row] = await db
-    .select({ id: agentConsultations.id })
-    .from(agentConsultations)
-    .where(
-      and(
-        eq(agentConsultations.orgId, run.orgId),
-        eq(agentConsultations.targetRunId, run.id),
-        eq(agentConsultations.status, "open"),
-      ),
-    )
-    .limit(1);
-  return Boolean(row);
-}
+export const answersOpen = (db: Executor, run: Pick<AgentRun, "id" | "orgId">) => openFor(db, run, false);
 
-/** Whether a run still owes an answer to an open `ask_agent` question (expects a substantive answer, never `DONE_TEXT`). */
-export async function answersOpenQuestion(db: Executor, run: Pick<AgentRun, "id" | "orgId">) {
+/** An open question needs a substantive answer, never a generic closing line. */
+export const answersOpenQuestion = (db: Executor, run: Pick<AgentRun, "id" | "orgId">) => openFor(db, run, true);
+
+async function openFor(db: Executor, run: Pick<AgentRun, "id" | "orgId">, question: boolean) {
   if (!(await hasConsultations(db, run.orgId))) return false;
   const [row] = await db
     .select({ id: agentConsultations.id })
@@ -1276,7 +1248,8 @@ export async function answersOpenQuestion(db: Executor, run: Pick<AgentRun, "id"
         eq(agentConsultations.orgId, run.orgId),
         eq(agentConsultations.targetRunId, run.id),
         eq(agentConsultations.status, "open"),
-        eq(agentConsultations.kind, "question"),
+        eq(agentConsultations.expectsReply, true),
+        question ? eq(agentConsultations.kind, "question") : undefined,
       ),
     )
     .limit(1);
@@ -3342,6 +3315,15 @@ export async function markConsultationsHandled(
     );
 }
 
+async function readMessages(db: Executor, orgId: string, ids: readonly string[]) {
+  return ids.length
+    ? db
+        .select({ meta: messages.meta })
+        .from(messages)
+        .where(and(eq(messages.orgId, orgId), inArray(messages.id, [...ids])))
+    : [];
+}
+
 /**
  * Marks any real `consult_reply` consultations consumed by a finished run (trigger, drained person-turn hand-offs,
  * and steered inbox messages). Costs zero queries when the run touched no `consult_reply` and drained none.
@@ -3358,20 +3340,33 @@ export async function markConsultationsHandledForRun(
   if (fromTrigger && !fromTrigger.syntheticFailure) {
     for (const id of fromTrigger.ids) ids.add(id);
   }
-  if (readMessageIds.length > 0) {
-    const rows = await db
-      .select({ meta: messages.meta })
-      .from(messages)
-      .where(and(eq(messages.orgId, run.orgId), inArray(messages.id, [...readMessageIds])));
-    for (const r of rows) {
-      const parsed = consultReplyMetaOf(r.meta);
-      if (parsed && !parsed.syntheticFailure) {
-        for (const id of parsed.ids) ids.add(id);
-      }
-    }
+  for (const { meta } of await readMessages(db, run.orgId, readMessageIds)) {
+    const parsed = consultReplyMetaOf(meta);
+    if (parsed && !parsed.syntheticFailure) for (const id of parsed.ids) ids.add(id);
   }
   if (ids.size === 0) return;
   await markConsultationsHandled(db, run.orgId, run.id, [...ids]);
+}
+
+function isSilentTurnTrigger(meta: Record<string, unknown> | null | undefined): boolean {
+  if ((meta?.agentNote as { headsUp?: unknown } | undefined)?.headsUp === true) return true;
+  const kind = (meta?.notice as { kind?: unknown } | undefined)?.kind as NoticeKind | undefined;
+  return kind === "agent_interrupted" || (kind !== undefined && SELF_REPORT_NOTICES.includes(kind));
+}
+
+/** An informational trigger cannot silence a later question or task, including across a restart (ADR doug-0090). */
+export async function isQuietWake(
+  db: Executor,
+  run: Pick<AgentRun, "orgId" | "id" | "triggerMessageId" | "transcript">,
+  meta: Message["meta"] | undefined,
+  read: string[],
+) {
+  const silent = isSilentTurnTrigger(meta);
+  if (!silent && !consultReplyMetaOf(meta)) return false;
+  const ids = run.transcript ? [...new Set([...read, ...(await steeredMessageIds(db, run.orgId, [run.id]))])] : read;
+  if (!silent) return isHandledDuplicateWake(db, run, meta, ids);
+  const rows = await readMessages(db, run.orgId, ids);
+  return rows.length === ids.length && rows.every((r) => isSilentTurnTrigger(r.meta));
 }
 
 /**
@@ -3391,10 +3386,7 @@ export async function isHandledDuplicateWake(
   const consultationIds = new Set<string>(fromTrigger.ids);
   if (readMessageIds.length > 0) {
     const read = [...new Set(readMessageIds)];
-    const rows = await db
-      .select({ meta: messages.meta })
-      .from(messages)
-      .where(and(eq(messages.orgId, run.orgId), inArray(messages.id, read)));
+    const rows = await readMessages(db, run.orgId, read);
     if (rows.length !== read.length) return false;
     for (const r of rows) {
       const parsed = consultReplyMetaOf(r.meta);

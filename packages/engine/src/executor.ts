@@ -259,7 +259,7 @@ import {
   answersOpen,
   answersOpenQuestion,
   consultedInBackground,
-  isHandledDuplicateWake,
+  isQuietWake,
   markConsultationsHandledForRun,
   onConsultedRunFinished,
   owesTaskHandOff,
@@ -451,7 +451,6 @@ import {
   unspentModel,
 } from "./model-quota";
 import { type NoAiCardReason, postNoAiCard, postStandInLine } from "./no-ai";
-import { type NoticeKind, SELF_REPORT_NOTICES } from "./notices";
 import {
   notifyCatchUpClosed,
   notifyCatchUpClosedAsker,
@@ -10215,8 +10214,7 @@ async function executeRunInner(
       if (zeroStepEmpty && !unrecoveredFailure) {
         const quietTurn =
           run.background ||
-          isSilentTurnTrigger(triggerMessage?.meta) ||
-          (await isHandledDuplicateWake(db, run, triggerMessage?.meta, [...readIds]).catch(() => false));
+          (!t.answerOwed && (await isQuietWake(db, run, triggerMessage?.meta, [...readIds]).catch(() => false)));
         if (quietTurn) {
           if (await endQuietly("empty", "quiet_turn")) return;
           continue;
@@ -11446,17 +11444,6 @@ export async function executeToolForRun(
     call,
   );
   return { ...result, isError: result.isError === true };
-}
-
-/**
- * Whether a trigger message expects no reply when the model outputs nothing (docs/adr/doug-0090-agent-handoff-contract.md):
- * a `heads_up` note, an `agent_interrupted` notice, or a self-report notice (`SELF_REPORT_NOTICES`).
- * Real `consult_reply` wakes are NOT silent unless `isHandledDuplicateWake` confirms they were already handled.
- */
-function isSilentTurnTrigger(meta: Record<string, unknown> | null | undefined): boolean {
-  if ((meta?.agentNote as { headsUp?: unknown } | undefined)?.headsUp === true) return true;
-  const kind = (meta?.notice as { kind?: unknown } | undefined)?.kind as NoticeKind | undefined;
-  return kind === "agent_interrupted" || (kind !== undefined && SELF_REPORT_NOTICES.includes(kind));
 }
 
 const hasToolUse = (m: Transcript["messages"][number]) =>

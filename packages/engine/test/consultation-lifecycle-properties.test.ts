@@ -2,22 +2,26 @@ import { afterEach, expect, test } from "bun:test";
 import { eq, schema, sql } from "@dougbot/db";
 import {
   type AgentRun,
+  addRunStep,
   BUSY_MESSAGE_MODES,
   CONSULTATION_HUNG_MS,
   CONSULTATION_TTL_MS,
   claimJobs,
   createAgent,
   createAgentRuns,
+  executeRun,
   expireConsultations,
   INBOX_JOB,
   insertMessage,
   isAsyncConsultation,
+  isQuietWake,
   LATER_JOB,
   onConsultedRunFinished,
   queueOnRun,
   releaseInbox,
   sentOpen,
   setWorkspaceBusyMessageMode,
+  steeredMessageIds,
   takeInbox,
   transitionRun,
 } from "../src";
@@ -33,8 +37,8 @@ afterEach(async () => {
   await open?.close();
 });
 
-async function workspace() {
-  fixture = await setup({ askAgent: true });
+async function workspace(empty = false) {
+  fixture = await setup({ askAgent: true, ...(empty ? { reply: () => ({ chunks: [] }) } : {}) });
   const f = fixture;
   const infra = await createAgent(
     f.db,
@@ -120,6 +124,81 @@ const replies = (f: Fixture) =>
     })
     .from(messages)
     .where(sql`${messages.meta} -> 'notice' ->> 'kind' = 'consult_reply'`);
+
+test.each(["question", "work", "news"])(
+  "2f92b3e1f6 ae0aed521f: a heads-up followed by %s can end silently only when nobody expects a reply",
+  async (kind) => {
+    const { f } = await workspace(true);
+    await setWorkspaceBusyMessageMode(f.db, f.owner.id, f.org.id, "steer");
+    const asker = await start(f);
+    const first = await send(f, asker, "tell_agent", { agent: "infra", message: "Versão publicada", heads_up: true });
+    const next =
+      kind === "question"
+        ? await send(f, asker, "ask_agent", { agent: "infra", question: "Qual versão foi instalada?" })
+        : await send(f, asker, "tell_agent", {
+            agent: "infra",
+            message: "Confira a versão",
+            heads_up: kind === "news",
+          });
+    if (!first.targetRunId) throw Error("Missing helper");
+    expect(next.targetRunId).toBe(first.targetRunId);
+    expect(next.expectsReply).toBe(kind !== "news");
+    await executeRun(f.jobDeps, first.targetRunId, { finalAttempt: true });
+    const [target] = await f.db.select().from(agentRuns).where(eq(agentRuns.id, first.targetRunId));
+    expect(JSON.stringify(f.provider.calls[0]?.request.messages)).toContain(next.question);
+    expect(f.provider.calls.length).toBe(kind === "news" ? 1 : 2);
+    expect(target?.status).toBe(kind === "news" ? "done" : "failed");
+    expect(target?.error).toBe(kind === "news" ? null : "empty_reply");
+    if (!target) throw Error("Missing helper");
+    const [trigger] = await f.db.select().from(messages).where(eq(messages.id, first.messageId));
+    expect(await steeredMessageIds(f.db, f.org.id, [target.id])).toEqual([next.messageId]);
+    expect(await isQuietWake(f.db, { ...target, transcript: target.transcript ?? {} }, trigger?.meta, [])).toBe(
+      kind === "news",
+    );
+    expect((await replies(f)).map((r) => r.refs.consultationId)).toEqual(kind === "news" ? [] : [next.id]);
+  },
+);
+
+test("1a19815d56 66074ef0f9: live steering and restarts see only context steps of the requested runs and organization", async () => {
+  const { f } = await workspace();
+  const a = await start(f);
+  const b = await start(f);
+  const org = f.org.id;
+  for (const [run, other] of [
+    [a, b],
+    [b, a],
+  ] as const) {
+    const id = run.triggerMessageId;
+    for (const live of [true, false]) {
+      await addRunStep(f.db, run, "context", { live, steeredMessageIds: [id, id, null, 3] });
+      await addRunStep(f.db, run, "context", { live, steeredMessageIds: other.triggerMessageId });
+      await addRunStep(f.db, run, "tool_result", { steeredMessageIds: [other.triggerMessageId] });
+    }
+    expect(await steeredMessageIds(f.db, org, [run.id])).toEqual([id]);
+    expect(await steeredMessageIds(f.db, Bun.randomUUIDv7(), [run.id])).toEqual([]);
+  }
+  for (const ids of [[], [a.id, b.id], [b.id, a.id, a.id]]) {
+    const results = await steeredMessageIds(f.db, org, ids);
+    expect(results.sort()).toEqual(ids.length ? [a.triggerMessageId, b.triggerMessageId].sort() : []);
+  }
+});
+
+test.each([true, false])(
+  "93dee08972 d18f19e0e9: a routine's tell_agent receipt matches actual delivery with heads_up=%s",
+  async (heads_up) => {
+    const { f } = await workspace();
+    const routine = await start(f, { background: true });
+    const output = await invoke(f, routine, "tell_agent", { agent: "infra", message: "Versão publicada", heads_up });
+    const [row] = await f.db.select().from(agentConsultations).where(eq(agentConsultations.askerRunId, routine.id));
+    if (!row) throw Error(output.content);
+    expect(row.expectsReply).toBe(!heads_up);
+    expect(await sentOpen(f.db, routine)).toBe(!heads_up);
+    expect(output.content.includes("no reply expected")).toBe(heads_up);
+    expect(output.content.includes("where this routine reports")).toBe(!heads_up);
+    await finish(f, row.targetRunId);
+    expect((await replies(f)).length).toBe(heads_up ? 0 : 1);
+  },
+);
 
 test.each([...BUSY_MESSAGE_MODES])(
   "fbdb629809 a hung helper stops without restarting on an unread %s request",

@@ -89,7 +89,7 @@ import { isRightHand, isRightHandId, RIGHT_HAND_NOT_OFFERED } from "../right-han
 import { type RoutineBrief, routineBriefOf } from "../routine-brief";
 import { keysOfCall, RUN_CODE_TOOL, routineKeysAllowed, routineKeysKind } from "../routine-keys";
 import { routineReadKey } from "../routine-script";
-import { addRunStep } from "../runs";
+import { addRunStep, steeredMessageIds } from "../runs";
 import { describeWhen } from "../schedule";
 import { REQUEST_SECRET_TOOL } from "../secrets";
 import {
@@ -1433,23 +1433,6 @@ export function createToolGateway(deps: {
     return row?.creator ? decidesAgentApprovals(ctx.db, ctx.orgId, row.creator, row.owner) : false;
   }
 
-  /** The messages a run read after its trigger, as they joined it (between steps or live: `steeredMessageIds`). */
-  async function joinedReads(ctx: ToolContext, runId: string) {
-    const steps = await ctx.db
-      .select({ data: agentRunSteps.data })
-      .from(agentRunSteps)
-      .where(
-        and(
-          eq(agentRunSteps.orgId, ctx.orgId),
-          eq(agentRunSteps.runId, runId),
-          eq(agentRunSteps.kind, "context"),
-          sql`${agentRunSteps.data} ? 'steeredMessageIds'`,
-        ),
-      );
-    const ids = steps.flatMap((s) => (Array.isArray(s.data.steeredMessageIds) ? s.data.steeredMessageIds : []));
-    return [...new Set(ids)].filter((id): id is string => typeof id === "string" && UUID.test(id));
-  }
-
   /** The notice a message is, as the server wrote it; never a person's message. */
   async function noticeOfMessage(ctx: ToolContext, messageId: string) {
     const [m] = await ctx.db
@@ -1509,7 +1492,7 @@ export function createToolGateway(deps: {
       // A person who wrote into a run is behind it from then on: what it asked is theirs, not the routine's.
       if (mustBeRoutine || steeredByOf(run.transcript)) return false;
       const notice = await noticeOfMessage(ctx, run.triggerMessageId);
-      const joined = await joinedReads(ctx, runId);
+      const joined = (await steeredMessageIds(ctx.db, ctx.orgId, [runId])).filter((id) => UUID.test(id));
       if (notice?.kind === "routine_handoff") {
         const reporter = notice.refs?.runId;
         if (joined.length > 0 || typeof reporter !== "string" || !UUID.test(reporter)) return false;
