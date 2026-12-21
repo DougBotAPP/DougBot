@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { eq, schema, sql } from "@dougbot/db";
+import { countQueries, eq, schema, sql } from "@dougbot/db";
 import {
   type AgentRun,
   addRunStep,
@@ -22,6 +22,7 @@ import {
   isQuietWake,
   LATER_JOB,
   onConsultedRunFinished,
+  openAgentDm,
   queueOnRun,
   releaseInbox,
   sendNote,
@@ -131,6 +132,77 @@ const replies = (f: Fixture) =>
     })
     .from(messages)
     .where(sql`${messages.meta} -> 'notice' ->> 'kind' = 'consult_reply'`);
+
+const dmStates = ["new", "active", "archived"] as const;
+
+async function noteCase(state: (typeof dmStates)[number]) {
+  const { f, infra } = await workspace();
+  const { orgId, agentId, id: runId, hop } = await start(f);
+  const dm = state === "new" ? null : await openAgentDm(f.db, orgId, agentId, infra.id);
+  if (dm && state === "archived")
+    await f.db.update(schema.channels).set({ archivedAt: new Date() }).where(eq(schema.channels.id, dm.id));
+  const input = {
+    orgId,
+    runId,
+    agentId,
+    hop,
+    targetAgentId: infra.id,
+    chain: [agentId],
+    body: "Entrega concluída",
+    deferStart: true,
+  };
+  return { f, dm, input };
+}
+
+test.each([...dmStates])(
+  "1c4cdde8b1 89d5351474: opening the %s DM preserves one note and a two-query retry",
+  async (state) => {
+    const { f, dm, input } = await noteCase(state);
+    const tell = (body: string) => sendNote(f.db, { ...input, body });
+    const sent = await Promise.all(["Entrega concluída!", "entrega concluida", "ENTREGA  CONCLUÍDA"].map(tell));
+    expect(sent.filter(Boolean)).toHaveLength(1);
+    const [note] = await f.db.select().from(agentConsultations);
+    if (!note) throw Error("Missing note");
+    const [channel] = await f.db.select().from(schema.channels).where(eq(schema.channels.id, note.channelId));
+    expect(channel?.archivedAt).toBeNull();
+    if (dm) expect(channel?.id).toBe(dm.id);
+    const retry = await countQueries(() => tell("entrega concluída."));
+    expect(retry.result).toBeNull();
+    expect(retry.queries).toBeLessThanOrEqual(2);
+    await f.db.update(agentConsultations).set({ status: "expired" }).where(eq(agentConsultations.id, note.id));
+    expect((await tell("entrega concluída."))?.consultationId).toBeTruthy();
+  },
+);
+
+for (const state of dmStates) {
+  for (const commit of [true, false]) {
+    test.skipIf(!process.env.TEST_DATABASE_URL)(
+      `1c4cdde8b1: a retry sees the previous writer's ${commit ? "commit" : "rollback"} after waiting on a ${state} DM`,
+      async () => {
+        const { f, dm, input } = await noteCase(state);
+        const rollback = new Error("roll back first delivery");
+        let next: ReturnType<typeof sendNote> | undefined;
+        await f.db
+          .transaction(async (tx) => {
+            // An older server locks this sender and DM before looking for duplicates.
+            if (dm && state === "active")
+              await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`note:${dm.id}:${input.agentId}`}))`);
+            else expect(await sendNote(tx, input)).not.toBeNull();
+            next = sendNote(f.db, input);
+            await waitForWriter(tx);
+            if (state === "active") expect(await sendNote(tx, input)).not.toBeNull();
+            if (!commit) throw rollback;
+          })
+          .catch((e) => {
+            if (e !== rollback) throw e;
+          });
+        expect(next).toBeDefined();
+        expect((await next) === null).toBe(commit);
+        expect(await f.db.select().from(agentConsultations)).toHaveLength(1);
+      },
+    );
+  }
+}
 
 test.each(["tell", "mention", "legacy"])(
   "a97a3ea2db ae0aed521f: a heads-up cannot swallow later work or its return path (%s)",

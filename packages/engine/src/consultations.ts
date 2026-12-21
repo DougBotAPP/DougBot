@@ -28,7 +28,7 @@ import { hasOrgResource, markOrgResource } from "./cache";
 import { canceledBy, stopRun } from "./cancel";
 import { publishDelivery } from "./delivery";
 import { INBOX_JOB, mayWakeConsultation, startOrJoinRun, takeConsultation } from "./dispatch";
-import { isAgentOnlyDm, openAgentDm } from "./dms";
+import { isAgentOnlyDm, openAgentDm, openNoteDm } from "./dms";
 import { publishChannelEvent } from "./events";
 import { cutText } from "./format";
 import { checkGuardrailPause, formatGuardrailPauseMessage } from "./guardrails";
@@ -736,10 +736,8 @@ type NoteInput = {
 /** Work or news for another agent. Null when this request already reached it in the last hour. */
 export async function sendNote(db: Database, input: NoteInput) {
   return db.transaction(async (tx) => {
-    const channel = await openAgentDm(tx, input.orgId, input.agentId, input.targetAgentId);
-    // Even simultaneous retries after a failure must see the note that won.
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`note:${channel.id}:${input.agentId}`}))`);
-    if (await sameNoteSent(tx, input, channel.id)) return null;
+    const { channel, created } = await openNoteDm(tx, input.orgId, input.agentId, input.targetAgentId);
+    if (!created && (await sameNoteSent(tx, input, channel.id))) return null;
     const delivery = await deliverConsultation(tx, channel.id, "note", input);
     markOrgResource(input.orgId, "consultations");
     return delivery;

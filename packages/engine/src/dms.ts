@@ -1,5 +1,17 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, inArray, isNull, ne, rowsOf, schema, sql } from "@dougbot/db";
+import {
+  and,
+  type Database,
+  type Executor,
+  eq,
+  inArray,
+  isNull,
+  ne,
+  rowsOf,
+  schema,
+  sql,
+  type Transaction,
+} from "@dougbot/db";
 import type { Agent } from "./agents";
 import { canTalkTo, managesAgent, speakerOf, talkError } from "./audience";
 import { blockedBetween } from "./block-checks";
@@ -73,12 +85,21 @@ async function readmit(db: Executor, orgId: string, channelId: string, userIds: 
   if (back.length) caches.channelMembers.delete(`${orgId}:${channelId}`);
 }
 
-async function findDm(db: Executor, orgId: string, dmKey: string) {
+// Same key as older servers. Check duplicates in the *next* statement, after the lock holder commits.
+const noteLock = (id: string | typeof channels.id, sender: string) =>
+  sql`pg_advisory_xact_lock(hashtext('note:' || ${id}::text || ':' || ${sender}::text))`;
+
+async function findDm(db: Executor, orgId: string, dmKey: string, noteFrom?: string) {
   const [dm] = await db
-    .select()
+    .select({
+      channel: channels,
+      ...(noteFrom
+        ? { lock: sql`case when ${channels.archivedAt} is null then ${noteLock(channels.id, noteFrom)} end` }
+        : {}),
+    })
     .from(channels)
     .where(and(eq(channels.orgId, orgId), eq(channels.dmKey, dmKey)));
-  return dm;
+  return dm?.channel;
 }
 
 /** All three ways to open a DM use the same creation and restoration rules. */
@@ -315,15 +336,20 @@ export const isAgentOnlyDm = (channel: { kind: string; dmKey: string | null }) =
  * agent consults another; no person is a member.
  */
 export async function openAgentDm(db: Executor, orgId: string, a: string, b: string) {
-  const dmKey = agentDmKey(a, b);
-  const { channel } = await ensureDm(
-    db,
-    orgId,
-    dmKey,
-    [{ agentId: a }, { agentId: b }],
-    await findDm(db, orgId, dmKey),
-  );
-  return channel;
+  return (await agentConversation(db, orgId, a, b)).channel;
+}
+
+/** A DM created in this transaction is invisible to competitors and cannot have any earlier notes. */
+export const openNoteDm = (tx: Transaction, orgId: string, a: string, b: string) =>
+  agentConversation(tx, orgId, a, b, true);
+
+async function agentConversation(tx: Executor, orgId: string, a: string, b: string, note = false) {
+  const key = agentDmKey(a, b);
+  const found = await findDm(tx, orgId, key, note ? a : undefined);
+  const dm = await ensureDm(tx, orgId, key, [{ agentId: a }, { agentId: b }], found);
+  // A concurrent creator won, or we restored a DM. Lock after restoring, in the same order as older servers.
+  if (note && !dm.created && (!found || found.archivedAt)) await tx.execute(sql`select ${noteLock(dm.channel.id, a)}`);
+  return dm;
 }
 
 export interface DmSummary {
