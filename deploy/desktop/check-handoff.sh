@@ -19,8 +19,8 @@ for suffix in "$@"; do
     x64.app.tar.gz) digest=377bc7c142ac93ac0ade9e8f3712c648781c1d64bacd18cdf4d36c1c04f6ee7e ;;
     *) exit 1 ;;
   esac
-  curl -fsSL --retry 3 --max-time 240 "$base/$name" -o "$file"
-  curl -fsSL --retry 3 --max-time 30 "$base/$name.sig" -o "$file.sig"
+  curl -fsSL --retry 3 --retry-all-errors --max-time 240 "$base/$name" -o "$file"
+  curl -fsSL --retry 3 --retry-all-errors --max-time 30 "$base/$name.sig" -o "$file.sig"
   (cd "$directory" && printf '%s  %s\n' "$digest" "$name" | "${checksum[@]}" -c -)
   bun apps/desktop/scripts/bridge-sig.ts verify "$file"
 done

@@ -475,7 +475,7 @@ jobs:
           ' > "$RUNNER_TEMP/agent-browser.txt"
           while read -r ARCH AB_VERSION ASSET SHA; do
             OUT="$BIN_DIR/$ARCH/agent-browser"
-            curl -fsSL --retry 3 -o "$OUT" \
+            curl -fsSL --retry 3 --retry-all-errors -o "$OUT" \
               "https://github.com/vercel-labs/agent-browser/releases/download/v$AB_VERSION/$ASSET"
             echo "$SHA  $OUT" | shasum -a 256 -c -
             chmod +x "$OUT"
@@ -884,7 +884,7 @@ jobs:
             console.log([AGENT_BROWSER_VERSION, agentBrowserAsset("win32-x64"), AGENT_BROWSER_SHA256["win32-x64"]].join(" "));
           ')
           OUT="$BIN_DIR/x64/agent-browser.exe"
-          curl -fsSL --retry 3 -o "$OUT" \
+          curl -fsSL --retry 3 --retry-all-errors -o "$OUT" \
             "https://github.com/vercel-labs/agent-browser/releases/download/v$AB_VERSION/$ASSET"
           echo "$SHA  $OUT" | sha256sum -c -
           cp "$OUT" "$BIN_DIR/arm64/agent-browser.exe"
@@ -1315,7 +1315,7 @@ jobs:
             console.log([AGENT_BROWSER_VERSION, agentBrowserAsset("${{ matrix.browser }}"), AGENT_BROWSER_SHA256["${{ matrix.browser }}"]].join(" "));
           ')
           OUT="$BIN_DIR/agent-browser"
-          curl -fsSL --retry 3 -o "$OUT" \
+          curl -fsSL --retry 3 --retry-all-errors -o "$OUT" \
             "https://github.com/vercel-labs/agent-browser/releases/download/v$AB_VERSION/$ASSET"
           echo "$SHA  $OUT" | sha256sum -c -
           chmod +x "$OUT"
