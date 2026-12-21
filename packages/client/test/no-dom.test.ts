@@ -37,7 +37,7 @@ const FORBIDDEN: [RegExp, string][] = [
   [/from\s+["']react-dom(\/[^"']*)?["']/, "react-dom"],
   // Only these plain TypeScript modules may be shared. Check their imports and browser globals below too.
   [
-    /from\s+["']@dougbot\/ui(?!\/(?:markdown|agent-talk|answer\/cards|answer\/origins|blocks\/pipeline|blocks\/spec|clip|brand\/doug-colors|doug-central|plan-state|mcp-apps|message-file|search|voice-facts|recurrence|widgets\/contracts)["'])(\/[^"']*)?["']/,
+    /from\s+["']@dougbot\/ui(?!\/(?:markdown|agent-talk|answer\/cards|answer\/origins|blocks\/contracts|blocks\/pipeline|blocks\/spec|clip|brand\/doug-colors|doug-central|plan-state|mcp-apps|message-file|search|voice-facts|recurrence|widgets\/contracts)["'])(\/[^"']*)?["']/,
     "@dougbot/ui",
   ],
   [/from\s+["']@tanstack\/react-router["']/, "@tanstack/react-router (web routing)"],
@@ -77,7 +77,8 @@ describe("@dougbot/client stays platform-neutral", () => {
     ["blocks/expr.ts", []],
     ["blocks/creative-review.ts", ["./expr", "./spec"]],
     ["blocks/impact-review.ts", ["./expr", "./spec"]],
-    ["blocks/pipeline.ts", ["./card-sheet", "./spec"]],
+    ["blocks/contracts.ts", ["./pipeline"]],
+    ["blocks/pipeline.ts", ["../clip", "./card-sheet", "./spec"]],
     ["blocks/card-sheet.ts", ["./spec"]],
     ["clip.ts", []],
     ["doug-central.ts", []],

@@ -16,6 +16,7 @@ import {
   createFakeJudge,
   createFileArtifact,
   createOrganization,
+  createPortalToolSource,
   executeBlockPipeline,
   forgetPipelineDecisions,
   getBlockState,
@@ -24,6 +25,7 @@ import {
   type JudgeAnswer,
   type JudgeQuestion,
   orchestrateBlockNextStep,
+  PORTAL_CARD_TOOL,
   pipelineLine,
   pipelineNamesBlock,
   portalTaskRefs,
@@ -32,6 +34,7 @@ import {
   withJudgmentLog,
 } from "../src";
 import { openDm } from "../src/dms";
+import type { ToolContext } from "../src/tools/types";
 import { addMember, addUser, everyoneWithout, type Fixture, setup } from "./fixtures";
 
 /**
@@ -1430,4 +1433,117 @@ describe("10. human producers, assignment history, alternative producers and exi
     expect(plan.recommendation.agentId).toBe(secondEditor.id);
     expect(plan.recommendation.alternativeAgents?.map((a) => a.id)).toEqual([s.team.editor.id]);
   });
+});
+
+describe("a block on the embedded board", () => {
+  test("84bfc86d5c beadd04534: only the post goes onto the card through either the panel or portal_card", async () => {
+    const s = await studio({ judge: "none" });
+    const { t, portal, channel } = s;
+    const agentId = s.team.writer.id;
+    const caption = "Café novo na loja";
+    const block = await showBlock(t, t.org.id, agentId, channel.id, "Post", [
+      { type: "channel_draft", channel: "email", subject: "Privado", text: "Privado por e-mail" },
+      { type: "channel_draft", channel: "linkedin", text: caption },
+      { type: "channel_draft", channel: "slack", text: "Privado no Slack" },
+    ]);
+    const client = "cafe-aurora";
+    const done = await executeBlockPipeline(s.deps, person(s), t.org.id, block.id, {
+      version: 1,
+      clientRequestId: "mixed-panel",
+      action: "create_card_only",
+      client,
+    });
+    expect(done.plan.cardPreview.caption).toBe(caption);
+    expect(JSON.stringify(done.plan.cardPreview)).not.toContain("Privado");
+    const asked = await insertMessage(t.db, {
+      orgId: t.org.id,
+      channelId: channel.id,
+      author: { type: "person", userId: person(s) },
+      body: "Aprovado, crie o cartão.",
+    });
+    const ctx = {
+      db: t.db,
+      orgId: t.org.id,
+      agentId,
+      channelId: channel.id,
+      runId: crypto.randomUUID(),
+      threadRootId: null,
+      triggerMessageId: asked.id,
+    } as unknown as ToolContext;
+    const tools = await createPortalToolSource({ artifacts: t.artifactDeps, portal }).tools(ctx);
+    const tool = tools.find((x) => x.name === PORTAL_CARD_TOOL);
+    if (!tool) throw new Error("Missing portal_card");
+    const result = await tool.execute(
+      { action: "create", title: "Lançamento", client, description_from: block.id },
+      ctx,
+    );
+    expect(result.isError ?? false).toBe(false);
+    const cards = await portal.cards(client);
+    expect(cards).toHaveLength(2);
+    for (const card of cards) {
+      expect(card.caption).toBe(caption);
+      expect(card.description).toContain(caption);
+      expect(JSON.stringify(card)).not.toContain("Privado");
+    }
+    const card = cards.find((c) => c.id !== done.execution.cardId);
+    if (!card) throw new Error("Missing agent card");
+    // All the words of a short post can appear in the person's own notes.
+    const note = `LinkedIn — ${caption}. Aguardar autorização até sexta.`;
+    await portal.updateCard(card.id, { description: `${card.description}\n\n${note}` }, person(s));
+    for (let i = 0; i < 2; i++) {
+      const put = await tool.execute({ action: "update", card: card.id, description_from: block.id }, ctx);
+      expect(put.isError ?? false).toBe(false);
+      expect((await portal.cards(client)).find((c) => c.id === card.id)?.description).toBe(
+        `${card.description}\n\n${note}`,
+      );
+    }
+  });
+
+  test("c318413e0a: overflow preserves the card and lists and leaves the same request free to retry", async () => {
+    const s = await studio({ judge: "none" });
+    const { t, portal } = s;
+    const client = "cafe-aurora";
+    const block = await showBlock(t, t.org.id, s.team.writer.id, s.channel.id, "Carrossel do café", CAROUSEL);
+    const card = await portal.createCard(client, { title: "Pauta", description: "x".repeat(19999) }, person(s));
+    const lists = await portal.lists(client);
+    const put = () =>
+      executeBlockPipeline(s.deps, person(s), t.org.id, block.id, {
+        version: 1,
+        clientRequestId: "try-same-card",
+        action: "create_card_only",
+        client,
+        cardId: card.id,
+        newListName: "Fevereiro",
+      });
+    await expect(put()).rejects.toMatchObject({ name: "ValidationError" });
+    expect(await portal.cards(client)).toEqual([card]);
+    expect(await portal.lists(client)).toEqual(lists);
+    await portal.updateCard(card.id, { description: "Briefing menor" }, person(s));
+    expect((await put()).deduplicated).toBe(false);
+    expect((await portal.cards(client))[0]?.description.endsWith("Briefing menor")).toBe(true);
+    expect(await portal.lists(client)).toHaveLength(lists.length + 1);
+  });
+
+  for (const action of ["create_card_only", "attach_to_card", "send_to_client_portal"] as const) {
+    test(`c318413e0a: the client and card must agree before ${action}`, async () => {
+      const s = await studio({ judge: "none" });
+      const { t, portal, channel } = s;
+      const client = "cafe-aurora";
+      const file = await agentFile(t, t.org.id, s.team.designer.id, channel.id, "capa.png");
+      const block = await showBlock(t, t.org.id, s.team.designer.id, channel.id, "Capa", ART_REVIEW, [file]);
+      const card = await portal.createCard(client, { title: "Outra pauta" }, person(s));
+      await expect(
+        executeBlockPipeline(s.deps, person(s), t.org.id, block.id, {
+          version: 1,
+          clientRequestId: `client-${action}`,
+          action,
+          client: "padaria-sol",
+          cardId: card.id,
+          artifactIds: [file.id],
+        }),
+      ).rejects.toMatchObject({ name: "NotFoundError" });
+      expect(await portal.cards(client)).toEqual([card]);
+      expect(await portal.items()).toHaveLength(0);
+    });
+  }
 });
