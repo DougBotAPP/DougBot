@@ -81,6 +81,7 @@ mac:
   entitlementsInherit: build/Entitlements.plist
   binaries:
     - Contents/Resources/bin/mac-desktop-helper
+    - Contents/Resources/bin/doug-whisper
   icon: build/icons/app-icon.png
   darkModeSupport: true
   # Each language's usage descriptions (`InfoPlist.strings`) go to the bundle's Resources, where the Mac reads them.

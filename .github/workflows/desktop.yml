@@ -445,6 +445,9 @@ jobs:
           chmod +x "$BIN_DIR/arm64/agentes-runner" "$BIN_DIR/x64/agentes-runner"
           file "$BIN_DIR/arm64/agentes-runner" "$BIN_DIR/x64/agentes-runner"
 
+      - name: Bundle offline Mac command recognition
+        run: bash apps/desktop/scripts/build-mac-command-audio.sh
+
       - name: Compile the Mac screen helper
         shell: bash
         run: |
@@ -614,6 +617,14 @@ jobs:
           ./node_modules/.bin/electron ./out/qa/voice-window.mjs --compact
           ./node_modules/.bin/electron ./out/qa/voice-window.mjs --compact --automatic
 
+      - name: Open YouTube from Portuguese audio using the packaged offline recognizer
+        timeout-minutes: 3
+        working-directory: apps/desktop
+        run: |
+          APP=$(ls -d release/mac-arm64/*.app | head -1)
+          bun build scripts/native-apps-qa/mac-audio.ts --target=node --external=electron --outfile=out/qa/mac-audio.mjs
+          ./node_modules/.bin/electron ./out/qa/mac-audio.mjs "$APP/Contents/Resources"
+
       - name: Check the signature and the notarization
         shell: bash
         env:
@@ -633,6 +644,9 @@ jobs:
             codesign --verify --strict --verbose=2 "$RES/bin/agent-desktop"
             codesign --verify --strict --verbose=2 "$RES/bin/agent-desktop-macos-helper"
             codesign --verify --strict --verbose=2 "$RES/bin/mac-desktop-helper"
+            codesign --verify --strict --verbose=2 "$RES/bin/doug-whisper"
+            test "$(lipo -archs "$RES/bin/doug-whisper")" = "$macho"
+            test -s "$RES/bin/command-model.bin"
             test -x "$RES/bin/mac-desktop-helper"
             if [ "$APPLE" = "true" ] || [ "$SELF_SIGNED" = "true" ]; then
               signer=$(codesign -dv "$APP" 2>&1 | sed -n '/^Authority=/{p;q;}')

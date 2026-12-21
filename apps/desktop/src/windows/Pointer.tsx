@@ -275,11 +275,11 @@ function PointerSession({
     };
   }, [host, targets, calling, chosen]);
   const [launch, setLaunch] = useState<{ call: NonNullable<typeof live.call>; app: string }>();
-  const onUnsupported = () =>
+  const onUnsupported = (text: string) =>
     setError(
       pt
-        ? "Neste Mac, posso abrir sites e apps. Para mostrar algo, segure Option e selecione a área."
-        : "I can open sites and apps on this Mac. Hold Option to select an area.",
+        ? `Ouvi “${text.slice(0, 100)}”. Não executei. Tente “Abre o YouTube”.`
+        : `I heard “${text.slice(0, 100)}”. No action taken. Try “Open YouTube”.`,
     );
   const startControl = (option: NonNullable<typeof initial>) => {
     const { workspace, agent, value } = option;
@@ -288,9 +288,7 @@ function PointerSession({
       mac
         ? {
             deviceOnly: !!workspace.localControlOnly,
-            unhandled: () => {
-              onUnsupported();
-            },
+            unhandled: onUnsupported,
           }
         : undefined,
     );

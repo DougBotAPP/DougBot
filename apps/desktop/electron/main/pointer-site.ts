@@ -50,3 +50,14 @@ export async function openLocalDestination(text: string, pt: boolean, active: ()
   await api().shell.openExternal(destination);
   return true;
 }
+
+// A near match from speech can suggest only a built-in site. Never execute it
+// without the same native confirmation required for an untrusted transcript.
+export function suggestedLocalSite(words: string) {
+  const match =
+    /^(?:(?:dad|dog|dá)[, ]+)?(?:abre|abra|abrir|abriu|abreu|abrau)[, ]+(?:(?:pra|para) mim )?(?:no |um |o )?(you ?tube|google)[.!]?$/iu.exec(
+      words.trim(),
+    );
+  if (!match) return;
+  return `Abra ${match[1]}`;
+}

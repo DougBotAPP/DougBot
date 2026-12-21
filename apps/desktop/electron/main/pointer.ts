@@ -39,7 +39,7 @@ import {
 import { type ControlOutcome, controlRequest, needsMacReview } from "./pointer-point";
 import { PointerReview } from "./pointer-review";
 import { PointerShortcuts } from "./pointer-shortcuts";
-import { openDownloads, openLocalDestination, reviewSite } from "./pointer-site";
+import { openDownloads, openLocalDestination, reviewSite, suggestedLocalSite } from "./pointer-site";
 import { appPage, isAppPage } from "./protocol";
 import { runners } from "./runners";
 import {
@@ -249,7 +249,7 @@ async function localInput(args: Json) {
   if (isMac() && call.app === MAC_DESKTOP) {
     if (args.operation === "start" && args.app === MAC_DESKTOP) {
       endLocalAudio();
-      const worker = startMacVoice(call.pt);
+      const worker = startMacVoice(call.pt, call.localOnly);
       macVoice = worker;
       return worker && (await worker.started) && macVoice === worker && call === localCall && isVisible() ? true : null;
     }
@@ -257,18 +257,16 @@ async function localInput(args: Json) {
     const worker = macVoice;
     const result = worker.frame(args.pcm);
     if (!result || result === true || result.kind === "partial") return result;
-    if (requestedMacDestination(result.text) || openDownloads(result.text)) {
+    const destination = requestedMacDestination(result.text);
+    const suggestion = !destination && call.localOnly ? suggestedLocalSite(result.text) : undefined;
+    if (destination || suggestion || openDownloads(result.text)) {
       const revision = siteRevision;
       const active = () => revision === siteRevision && worker === macVoice && call === localCall && isVisible();
       // This is the on-device recognizer's final input. Remote transcripts never reach this branch.
-      void openLocalDestination(result.text, call.pt, active)
-        .catch(() => false)
+      void (suggestion ? reviewSite(suggestion, call.pt, active) : openLocalDestination(result.text, call.pt, active))
+        .catch(() => null)
         .then((opened) => {
-          if (
-            !opened &&
-            active() &&
-            (openDownloads(result.text) || requestedMacDestination(result.text)?.startsWith("/"))
-          ) {
+          if (!opened && active() && (opened === null || openDownloads(result.text) || destination?.startsWith("/"))) {
             void api()
               .dialog.showMessageBox({
                 type: "warning",

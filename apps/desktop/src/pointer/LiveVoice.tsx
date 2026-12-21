@@ -17,6 +17,7 @@ import { pointedText } from "../../electron/shared/pointed-text";
 import { useHost } from "../app";
 import type { ScreenHitTarget } from "../host/types";
 import { prefersReducedMotion } from "../notch/spring-motion";
+import { readPref } from "../preferences";
 import { BrandFace } from "../ui/bits";
 import type { Pin } from "./selection";
 import { useDictation } from "./use-dictation";
@@ -75,8 +76,8 @@ export function useLiveVoice(
             if (call?.localOnly) {
               onError(
                 pt
-                  ? "Ditado local indisponível. Confira o idioma do Ditado no Mac ou digite o comando."
-                  : "Local dictation unavailable. Check Dictation language on this Mac or type your command.",
+                  ? "A voz local parou. Reative o microfone ou digite o comando."
+                  : "Local voice stopped. Turn the microphone back on or type your command.",
               );
               if (call.getState().micOn) call.toggleMic();
               return;
@@ -131,9 +132,13 @@ export function useLiveVoice(
         ? {
             start: async () => {
               if (!host.pointerLocalStart) throw new Error("No local microphone");
-              return host.pointerLocalStart({ ...target, language });
+              return host.pointerLocalStart({
+                ...target,
+                language: readPref<string>("pointer.commandLanguage", "pt-BR") === "en" ? "en" : "pt-BR",
+              });
             },
             unhandled: control.unhandled,
+            handled: () => onError(null),
           }
         : undefined,
       onConnectionLost: () =>

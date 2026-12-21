@@ -1,6 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { provideApi } from "../../electron/main/api";
-import { reviewSite } from "../../electron/main/pointer-site";
+import { reviewSite, suggestedLocalSite } from "../../electron/main/pointer-site";
 
 afterEach(() => provideApi(null));
 
@@ -130,4 +130,17 @@ test("a single local request for Downloads uses the Mac folder and never a spoke
   ])
     await openLocalDestination(command, true, () => true);
   expect(opened).toEqual(["/fixed/downloads"]);
+});
+
+test("misheard wake words can only suggest an explicit favorite for confirmation", () => {
+  expect(suggestedLocalSite("Dad, abre para mim o YouTube.")).toBe("Abra YouTube");
+  for (const phrase of [
+    "Não abra o YouTube",
+    "Não, abre o YouTube",
+    "Abriu o YouTube?",
+    "Abra o YouTube e clique",
+    "Abriu example.org",
+    "Dad, abre para mim o YouTube.com",
+  ])
+    expect(suggestedLocalSite(phrase)).toBeUndefined();
 });

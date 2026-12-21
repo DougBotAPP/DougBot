@@ -1,4 +1,4 @@
-import { Button, Dialog, DialogBody, DialogFooter, Icon, Kbd, Switch } from "@dougbot/ui";
+import { Button, Dialog, DialogBody, DialogFooter, Icon, Kbd, Select, Switch } from "@dougbot/ui";
 import { type KeyboardEvent, useEffect, useEffectEvent, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -13,6 +13,7 @@ import {
   validPointShortcut,
 } from "../../../electron/shared/pointer-shortcut";
 import { useHost } from "../../app";
+import { usePref } from "../../hooks";
 import { hintFor, PrefRow } from "../../ui/settings";
 import { useToast } from "../../ui/Toast";
 import "./pointer-shortcut.css";
@@ -38,6 +39,7 @@ export function useShortcutKeys() {
 export function PointerShortcutRow() {
   const { t, i18n } = useTranslation();
   const host = useHost();
+  const [speech, setSpeech] = usePref("pointer.commandLanguage", "pt-BR");
   const toast = useToast();
   const keys = useShortcutKeys();
   const [settings, setSettings] = useState<PointerShortcutSettings | null>(null);
@@ -103,6 +105,23 @@ export function PointerShortcutRow() {
                   ? "Com a barra aberta, segure Option e selecione uma área."
                   : "With the bar open, hold Option and select an area."}
               </small>
+            )}
+            {host.platform === "mac" && (
+              <div>
+                <label htmlFor="pointer-speech">
+                  {i18n.language.startsWith("pt") ? "Idioma dos comandos locais" : "Local command language"}
+                </label>{" "}
+                <Select
+                  id="pointer-speech"
+                  size="sm"
+                  value={speech}
+                  onValueChange={setSpeech}
+                  options={[
+                    { value: "pt-BR", label: "Português (Brasil)" },
+                    { value: "en", label: "English" },
+                  ]}
+                />
+              </div>
             )}
             {settings?.autoRegistered !== undefined && (
               <small>

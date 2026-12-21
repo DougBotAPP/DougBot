@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { CommandAudio } from "../../electron/main/mac-command-audio";
 import { MacUtterance } from "../../electron/main/mac-voice";
 
 test("Mac input never acts on partials and preserves the 360 ms correction interval", () => {
@@ -47,4 +48,25 @@ test("low background noise does not restart the correction window while waiting 
   text.audio(noise);
   text.push({ final: "Abra o Safari." }, 500);
   expect(text.take(1000)?.kind).toBe("partial");
+});
+
+test("offline Mac capture waits for 360 ms, joins corrections and discards long or isolated noises", () => {
+  const capture = new CommandAudio();
+  const packet = Buffer.alloc(960, 8);
+  const silent = Buffer.alloc(960);
+  const repeat = (frame: Buffer, n: number) => {
+    for (let i = 0; i < n; i++) expect(capture.push(frame)).toBeUndefined();
+  };
+  repeat(packet, 1);
+  repeat(silent, 25);
+  repeat(packet, 20);
+  repeat(silent, 17);
+  repeat(packet, 13);
+  repeat(silent, 17);
+  expect(capture.push(silent)?.length).toBe(960 * (7 + 20 + 17 + 13 + 18));
+  repeat(packet, 601);
+  repeat(silent, 20);
+  repeat(packet, 20);
+  repeat(silent, 17);
+  expect(capture.push(silent)).toBeTruthy();
 });

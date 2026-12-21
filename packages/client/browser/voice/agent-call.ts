@@ -63,7 +63,7 @@ export class AgentCall {
       onSpokenAction?: (action?: { app: string; approvalId: string }) => void;
       prioritizeMic?: boolean;
       controlOnly?: boolean;
-      device?: { start(): Promise<string>; unhandled(text: string): void };
+      device?: { start(): Promise<string>; unhandled(text: string): void; handled?(): void };
       workletUrl?: string;
       foldBands?: (bins: Uint8Array, rate: number, out: Float32Array) => void;
     },
@@ -164,6 +164,7 @@ export class AgentCall {
         this.device = new LocalMicrophone(
           id,
           (type, text) => {
+            if (!this.done && type === "session.pointer.activity") this.o.device?.handled?.();
             if (!this.done && type === "session.pointer.utterance") this.o.device?.unhandled(text);
           },
           (text) => this.caption("me", text, true),

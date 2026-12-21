@@ -1,6 +1,7 @@
 import { spawn } from "node:child_process";
 import { existsSync } from "node:fs";
 import { join } from "node:path";
+import { macCommandAudio } from "./mac-command-audio";
 import { binDir, isMac } from "./paths";
 
 type Speech = { kind: "partial" | "utterance"; text: string };
@@ -56,8 +57,9 @@ export class MacUtterance {
   }
 }
 
-export function startMacVoice(pt: boolean) {
+export function startMacVoice(pt: boolean, standalone = false) {
   if (!isMac()) return;
+  if (standalone) return macCommandAudio(binDir(), pt ? "pt" : "en");
   const binary = join(binDir(), "mac-desktop-helper");
   if (!existsSync(binary)) return;
   const child = spawn(binary, ["--transcribe", pt ? "pt-BR" : "en-US"], { stdio: ["pipe", "pipe", "ignore"] });
