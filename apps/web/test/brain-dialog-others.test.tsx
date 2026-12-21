@@ -7,7 +7,16 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { brainDialog, brainRows, brainScreen, mainButton, pickRow, toScreen } from "./ai-picker";
-import { ADA_ID, ATLAS_ID, createFakeApi, fakeAgentBrain, fakeMachinesOf, ORG_ID, seedLegacyState, seedState } from "./fake-api";
+import {
+  ADA_ID,
+  ATLAS_ID,
+  createFakeApi,
+  fakeAgentBrain,
+  fakeMachinesOf,
+  ORG_ID,
+  seedLegacyState,
+  seedState,
+} from "./fake-api";
 import { shownText } from "./hint";
 import { renderApp, settle } from "./render";
 
