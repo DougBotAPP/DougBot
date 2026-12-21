@@ -1,11 +1,14 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { userTopic } from "@dougbot/adapters";
-import { eq, schema } from "@dougbot/db";
+import { eq, rowsOf, schema, sql, type Transaction } from "@dougbot/db";
 import {
+  addAgentsToLiveRoom,
   agentCallInstructions,
   callInstructions,
   channelLiveRoom,
+  clearAgentSessionStage,
   clearLiveCallStageState,
+  clearRoomStage,
   createLiveCallStageToolSource,
   endLiveRoom,
   endLiveSession,
@@ -16,6 +19,7 @@ import {
   type MachineCaller,
   maybeAutoShareCallScreen,
   openDm,
+  removeAgentFromLiveRoom,
   SHARE_CALL_SCREEN_TOOL,
   SHOW_CALL_FILE_TOOL,
   saveLiveVoiceKey,
@@ -36,6 +40,21 @@ async function waitUntil(done: () => Promise<boolean>, what: string, ms = 3000) 
     await Bun.sleep(10);
   }
   throw new Error(`timed out waiting for ${what}`);
+}
+
+async function waitForWriter(tx: Transaction) {
+  await waitUntil(
+    async () => {
+      const [row] = rowsOf<{ blocked: boolean }>(
+        await tx.execute(sql`
+              select exists(select from pg_locks where not granted
+                and pg_backend_pid() = any(pg_blocking_pids(pid))) as blocked`),
+      );
+      return row?.blocked === true;
+    },
+    "overlapping writes to the call",
+    10_000,
+  );
 }
 
 /**
@@ -291,6 +310,8 @@ describe("live call stage tools, auto-share, live-file presence linger, and voic
 
     const room = await joinLiveRoom(d, f.owner.id, f.org.id, f.general.id, { agentIds: [f.agent.id] });
     const docs = liveDocsFor(f, "rep-stage", {
+      // Presence ends explicitly here. Do not let the independent idle timeout close the second file.
+      timing: { agentLingerMs: 30_000 },
       onAgentPresence: (event) => liveCallStageChanged(d, event),
     });
     openDocs.push(docs);
@@ -308,7 +329,6 @@ describe("live call stage tools, auto-share, live-file presence linger, and voic
 
     // Agent leaves spreadsheet -> stays on stage during linger window, then clears.
     await docs.setAgentPresence(f.org.id, sheet.id, { agentId: f.agent.id, runId }, null);
-    await new Promise((r) => setTimeout(r, 25));
     expect((await channelLiveRoom(d, f.owner.id, f.org.id, f.general.id))?.stageWork?.fileId).toBe(sheet.id);
     await waitUntil(
       async () => (await channelLiveRoom(d, f.owner.id, f.org.id, f.general.id))?.stageWork === null,
@@ -336,6 +356,215 @@ describe("live call stage tools, auto-share, live-file presence linger, and voic
 
     await endLiveRoom(d, f.owner.id, f.org.id, room.id);
   });
+
+  test("leaving two live files in either order expires the file still on stage", async () => {
+    f = await setup();
+    const d = voiceDeps(f, { stageLingerMs: 40 });
+    const { id: orgId } = f.org;
+    const { id: agentId } = f.agent;
+    await saveLiveVoiceKey(d, f.owner.id, orgId, KEY);
+    const room = await joinLiveRoom(d, f.owner.id, orgId, f.general.id, { agentIds: [agentId] });
+    const files = [
+      { fileId: (await makeLiveFile(f, "spreadsheet")).id, kind: "spreadsheet" },
+      { fileId: (await makeLiveFile(f, "slides")).id, kind: "slides" },
+    ] as const;
+    for (const work of files) {
+      expect(await setLiveCallStage(d, { orgId, agentId, work })).toEqual({ updated: 1 });
+      for (const file of files) await liveCallStageChanged(d, { orgId, agentId, ...file, present: false });
+      await waitUntil(
+        async () => (await channelLiveRoom(d, f.owner.id, orgId, f.general.id))?.stageWork === null,
+        `expiry of ${work.kind}`,
+      );
+    }
+    await endLiveRoom(d, f.owner.id, orgId, room.id);
+  });
+
+  // Only PostgreSQL has independent connections. Let the clear read the old stage, then make
+  // sure its UPDATE is waiting on the replacement before committing the change.
+  for (const scope of ["room", "session"] as const) {
+    for (const by of ["expiry", "participant"] as const) {
+      test.skipIf(!process.env.TEST_DATABASE_URL)(
+        `stale ${scope} clear by ${by} preserves either replacement`,
+        async () => {
+          f = await setup();
+          const d = voiceDeps(f);
+          const { id: orgId } = f.org;
+          const { id: agentId } = f.agent;
+          const userId = f.owner.id;
+          await saveLiveVoiceKey(d, userId, orgId, KEY);
+          const call =
+            scope === "room"
+              ? await joinLiveRoom(d, userId, orgId, f.general.id, { agentIds: [agentId] })
+              : await startLiveSession(d, userId, orgId, {
+                  kind: "agent",
+                  sdp: "v=0",
+                  agentId,
+                  channelId: (await openDm(f.db, userId, orgId, { agentId })).id,
+                });
+          const callId = call.id;
+          if (!callId) throw new Error("no active call");
+          const table = scope === "room" ? schema.liveVoiceRooms : schema.liveVoiceSessions;
+          const target = { orgId, agentId, ...(scope === "room" ? { roomId: callId } : { sessionId: callId }) };
+          const sheet = { fileId: (await makeLiveFile(f, "spreadsheet")).id, kind: "spreadsheet" } as const;
+          const slides = { fileId: (await makeLiveFile(f, "slides")).id, kind: "slides" } as const;
+          for (const [first, next] of [
+            [sheet, slides],
+            [slides, sheet],
+          ] as const) {
+            expect(await setLiveCallStage(d, { ...target, work: first })).toEqual({ updated: 1 });
+            const events: unknown[] = [];
+            const off = f.pubsub.subscribe(userTopic(orgId, userId), (event) => {
+              if (event.type === "live.stage") events.push(event);
+            });
+            const { pending } = await f.db.transaction(async (tx) => {
+              await tx
+                .update(table)
+                .set({ stageFileId: next.fileId, stageKind: next.kind })
+                .where(eq(table.id, callId));
+              const pending =
+                by === "expiry"
+                  ? setLiveCallStage(d, { ...target, work: null, onlyFileId: first.fileId })
+                  : scope === "room"
+                    ? clearRoomStage(d, userId, orgId, callId)
+                    : clearAgentSessionStage(d, userId, orgId, callId);
+              await waitForWriter(tx);
+              return { pending };
+            });
+            const result = await pending;
+            off();
+            const [current] = await f.db
+              .select({ fileId: table.stageFileId, kind: table.stageKind })
+              .from(table)
+              .where(eq(table.id, callId));
+            expect(current).toEqual(next);
+            expect(events).toHaveLength(0);
+            if (by === "expiry") expect(result).toEqual({ updated: 0 });
+            else if (scope === "room") expect(result).toMatchObject({ stageWork: { agentId, ...next } });
+            expect(await setLiveCallStage(d, { ...target, work: null, onlyFileId: next.fileId })).toEqual({
+              updated: 1,
+            });
+          }
+          if (scope === "room") await endLiveRoom(d, userId, orgId, callId);
+          else await endLiveSession(d, userId, orgId, callId);
+        },
+      );
+    }
+  }
+
+  test.skipIf(!process.env.TEST_DATABASE_URL)(
+    "reopening the same file survives an expiry already writing to the database",
+    async () => {
+      f = await setup();
+      const d = voiceDeps(f, { stageLingerMs: 1 });
+      const { id: orgId } = f.org;
+      const { id: agentId } = f.agent;
+      const userId = f.owner.id;
+      await saveLiveVoiceKey(d, userId, orgId, KEY);
+      const room = await joinLiveRoom(d, userId, orgId, f.general.id, { agentIds: [agentId] });
+      const table = schema.liveVoiceRooms;
+      for (const kind of ["spreadsheet", "slides"] as const) {
+        const fileId = (await makeLiveFile(f, kind)).id;
+        const event = { orgId, agentId, fileId, kind };
+        await liveCallStageChanged(d, { ...event, present: true });
+        const { pending } = await f.db.transaction(async (tx) => {
+          await tx.select({ id: table.id }).from(table).where(eq(table.id, room.id)).for("update");
+          await liveCallStageChanged(d, { ...event, present: false });
+          await waitForWriter(tx);
+          const pending = liveCallStageChanged(d, { ...event, present: true });
+          // Give a stale read a chance to finish. A correct reopen can wait for the lock.
+          await Promise.race([pending, Bun.sleep(100)]);
+          return { pending };
+        });
+        await pending;
+        const [row] = await f.db.select().from(table).where(eq(table.id, room.id)).for("update");
+        expect(row).toMatchObject({ stageFileId: fileId, stageAgentId: agentId, stageKind: kind });
+      }
+      await endLiveRoom(d, userId, orgId, room.id);
+    },
+  );
+
+  // Revoking one agent must respect another presenter's work, including on the very same file.
+  test.skipIf(!process.env.TEST_DATABASE_URL)(
+    "overlapping stage, screen and membership updates keep each agent's own changes",
+    async () => {
+      f = await setup();
+      const d = voiceDeps(f);
+      const { id: orgId } = f.org;
+      const { id: agentId } = f.agent;
+      const userId = f.owner.id;
+      await saveLiveVoiceKey(d, userId, orgId, KEY);
+      const [other] = await f.db
+        .insert(schema.agents)
+        .values({ orgId, handle: "lia", name: "Lia", model: f.agent.model })
+        .returning();
+      if (!other) throw new Error("no second agent");
+      const table = schema.liveVoiceRooms;
+      const room = await joinLiveRoom(d, userId, orgId, f.general.id, { agentIds: [agentId, other.id] });
+      const target = { orgId, agentId, roomId: room.id };
+      const sheet = { fileId: (await makeLiveFile(f, "spreadsheet")).id, kind: "spreadsheet" } as const;
+      const change = async <T>(set: Partial<typeof table.$inferInsert>, action: () => Promise<T>) => {
+        const { pending } = await f.db.transaction(async (tx) => {
+          await tx.update(table).set(set).where(eq(table.id, room.id));
+          const pending = action();
+          await waitForWriter(tx);
+          return { pending };
+        });
+        return pending;
+      };
+      const current = async () => {
+        const [row] = await f.db.select().from(table).where(eq(table.id, room.id));
+        if (!row) throw new Error("missing room");
+        return row;
+      };
+      expect(await change({ screenAgentIds: [other.id] }, () => setLiveCallScreen(d, { ...target, on: true }))).toEqual(
+        { updated: 1 },
+      );
+      expect((await current()).screenAgentIds).toEqual([other.id, agentId]);
+      for (const by of ["expiry", "participant", "removal"]) {
+        expect(await setLiveCallStage(d, { ...target, work: sheet })).toEqual({ updated: 1 });
+        await change<unknown>({ stageAgentId: other.id }, () =>
+          by === "expiry"
+            ? setLiveCallStage(d, { ...target, work: null, onlyFileId: sheet.fileId })
+            : by === "participant"
+              ? clearRoomStage(d, userId, orgId, room.id)
+              : removeAgentFromLiveRoom(d, userId, orgId, room.id, agentId),
+        );
+        expect(await current()).toMatchObject({
+          stageAgentId: other.id,
+          stageFileId: sheet.fileId,
+          stageKind: sheet.kind,
+        });
+      }
+      expect(await current()).toMatchObject({ agentIds: [other.id], screenAgentIds: [other.id] });
+      await addAgentsToLiveRoom(d, userId, orgId, room.id, { agentIds: [agentId] });
+      for (const feature of ["stage", "screen"]) {
+        expect(
+          await change({ agentIds: [other.id] }, () =>
+            feature === "stage"
+              ? setLiveCallStage(d, { ...target, work: sheet })
+              : setLiveCallScreen(d, { ...target, on: true }),
+          ),
+        ).toEqual({ updated: 0 });
+        expect(await current()).toMatchObject({
+          agentIds: [other.id],
+          screenAgentIds: [other.id],
+          stageAgentId: other.id,
+        });
+        await addAgentsToLiveRoom(d, userId, orgId, room.id, { agentIds: [agentId] });
+      }
+      // A concurrent departure must survive a different agent joining or leaving.
+      await removeAgentFromLiveRoom(d, userId, orgId, room.id, agentId);
+      await change({ agentIds: [], screenAgentIds: [], stageAgentId: null, stageFileId: null, stageKind: null }, () =>
+        addAgentsToLiveRoom(d, userId, orgId, room.id, { agentIds: [agentId] }),
+      );
+      expect((await current()).agentIds).toEqual([agentId]);
+      await change({ agentIds: [agentId, other.id] }, () =>
+        removeAgentFromLiveRoom(d, userId, orgId, room.id, agentId),
+      );
+      expect((await current()).agentIds).toEqual([other.id]);
+      await endLiveRoom(d, userId, orgId, room.id);
+    },
+  );
 
   test("real-time voice awareness pushes instructions into active voice sessions and prompts reflect desktop capability", async () => {
     f = await setup();
