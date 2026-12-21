@@ -10266,6 +10266,7 @@ async function executeRunInner(
           (sentinelOnly || (!emptyExempt && executedCountInTurn > 0 && !text && !anythingPosted)),
         unreached,
         judged: owesAnswer && !capped ? judged : "",
+        calculationRequest: betweenAgents ? undefined : request,
         missingPageQuote: !betweenAgents && !!judged && pageQuoteGap(request, judged, t.messages),
         outsider: triggerMessage?.authorType !== "person" && fromApp(await authority().catch(() => null)),
         mission: Boolean(plan.missionId),

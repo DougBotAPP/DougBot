@@ -211,6 +211,36 @@ export const ASK_NUDGE =
 const REPLACE_DRAFT =
   "Write the complete answer again in the requested format. Recheck all values and calculations against the evidence, including units. Correct any errors in the draft.";
 
+/** One requested binary operation, a three-field integer template and one matching row.
+ * The operands are draft claims. Check their arithmetic only, never infer values or change a posted answer. */
+export function calculationMismatch(request: string, reply: string): string | null {
+  if (!reply.includes("=") || !request.includes("=")) return null;
+  const [op, more] = request.matchAll(
+    /\b(?:calcule|calculate|compute)\s+([a-z]\w{0,31})\s+(minus|menos|plus|mais|times|vezes|[+*−-])\s+([a-z]\w{0,31})(?:\s+(?:em|in) decimal)?[ \t]*(?=[.!?;\n]|$)/gi,
+  );
+  if (!op?.[1] || !op[2] || !op[3] || more || op[1] === op[3]) return null;
+  const fields = [...request.matchAll(/\b([a-z]\w{0,31})=(?:integer|inteiro)\b/gi)].map((m) => m[1]);
+  if (fields.length !== 3 || new Set(fields).size !== 3) return null;
+  const [line, extra] = reply.matchAll(
+    /^[ \t]*([a-z]\w{0,31}=[+-]?\d{1,40}(?:[ \t]+[a-z]\w{0,31}=[+-]?\d{1,40}){2})[ \t]*$/gim,
+  );
+  if (!line?.[1] || extra) return null;
+  const values = new Map<string, bigint>();
+  for (const pair of line[1].split(/[ \t]+/)) {
+    const at = pair.indexOf("=");
+    values.set(pair.slice(0, at), BigInt(pair.slice(at + 1)));
+  }
+  if (!fields.every((key) => key && values.has(key))) return null;
+  const left = values.get(op[1]);
+  const right = values.get(op[3]);
+  if (left === undefined || right === undefined) return null;
+  values.delete(op[1]);
+  values.delete(op[3]);
+  const sign = /^(?:minus|menos|[−-])$/i.test(op[2]) ? "-" : /^(?:plus|mais|\+)$/i.test(op[2]) ? "+" : "*";
+  const expected = sign === "-" ? left - right : sign === "+" ? left + right : left * right;
+  return values.values().next().value === expected ? null : `${left} ${sign} ${right} = ${expected}`;
+}
+
 /**
  * What a run reads, once, when its reply asks a person for a secret in the chat (ADR 0109 addendum): its reply is not
  * posted, and a question card is never made of it, since the answer would stay in the conversation in plain text.
@@ -879,6 +909,7 @@ export interface TurnEnd {
   unreached: string;
   /** What is judged ("" skips the judgment: nothing to read, or an agents' DM run that owes no answer). */
   judged: string;
+  calculationRequest?: string;
   missingPageQuote?: boolean | QuoteGap;
   /** An outside app's message asked, nobody of this workspace (ADR 0251): turning it away is allowed. */
   outsider?: boolean;
@@ -1020,7 +1051,9 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
     return { outcome: "continue", rule: "turned_away", nudge: TURNED_AWAY_NUDGE };
   // The first read may come after a nudge. A further check still requires progress and a remaining turn.
   const checkQuote = t.missingPageQuote && goesOn;
-  if (!t.verdict && !checkQuote) return { outcome: "done", rule: "no_judge" };
+  const calculation =
+    goesOn && t.kind === "conversation" && t.calculationRequest && calculationMismatch(t.calculationRequest, t.judged);
+  if (!t.verdict && !checkQuote && !calculation) return { outcome: "done", rule: "no_judge" };
   if (!canNudge && !t.state.askPending && (t.state.askNudged || t.kind !== "conversation"))
     return { outcome: "done", rule: "cap" };
   if (await t.wakesLater().catch(() => false)) return { outcome: "waiting", rule: "wakes_later" };
@@ -1039,13 +1072,21 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
     return t.state.secretNudged
       ? { outcome: "done", rule: "secret_cap", verdict }
       : { outcome: "continue", rule: "secret", verdict, nudge: SECRET_NUDGE };
-  if (checkQuote && (verdict === "done" || verdict === "unbacked" || verdict === "untried")) {
+  if ((checkQuote || calculation) && (verdict === "done" || verdict === "unbacked" || verdict === "untried")) {
     const gap = t.missingPageQuote;
     const where =
       typeof gap === "object"
         ? ` Quotation ${gap.quotation} first differs at word ${gap.word}. Recheck that word and its punctuation, or stop the quote earlier if it still proves the answer.`
         : "";
-    return { outcome: "continue", rule: "unbacked", verdict: "unbacked", nudge: QUOTE_NUDGE + where };
+    const arithmetic = calculation
+      ? ` With your draft's operands, the requested order gives ${calculation}. Verify the operands independently.`
+      : "";
+    const instruction = checkQuote
+      ? QUOTE_NUDGE + where
+      : verdict === "unbacked"
+        ? UNBACKED_NUDGE
+        : `Not posted. ${REPLACE_DRAFT}`;
+    return { outcome: "continue", rule: "unbacked", verdict: "unbacked", nudge: instruction + arithmetic };
   }
   // A result it claims that no call produced (ADR 0167): never posted; once more to do it or say it can't.
   if (verdict === "unbacked")

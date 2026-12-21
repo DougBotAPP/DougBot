@@ -247,3 +247,61 @@ test("e1c8f9ea2c: a held draft needs a complete replacement even when only a quo
     }
   }
 });
+
+// 27c1a94105, 7722cd7c5d: the operands matched both sources but the draft reversed the subtraction.
+test("an explicitly ordered integer calculation is checked in either direction and in any field order", async () => {
+  const values = [-9007199254740993n, -1n, 0n, 1n, 63n, 512n, 9007199254740993n];
+  for (const x of values)
+    for (const y of values) {
+      for (const [operation, answer] of [
+        ["menos", x - y],
+        ["minus", x - y],
+        ["+", x + y],
+        ["times", x * y],
+      ] as const) {
+        const row = (result: bigint) => `custo=${y} saldo=${result} total=${x}`;
+        const request = `Calcule total ${operation} custo em decimal. Formato total=inteiro custo=inteiro saldo=inteiro.`;
+        const t = { ...turn("conversation", "done", { count: 0 }), calculationRequest: request };
+        expect((await decideTurnEnd({ ...t, judged: row(answer) })).outcome).toBe("done");
+        for (const wrong of [answer + 1n, ...(answer !== 0n ? [-answer] : [])]) {
+          const d = await decideTurnEnd({ ...t, judged: row(wrong) });
+          expect(d.rule).toBe("unbacked");
+          expect(d.nudge).toContain(`= ${answer}`);
+        }
+      }
+    }
+});
+
+test("checking arithmetic preserves turn limits, source checks and higher priority decisions and abstains on ambiguity", async () => {
+  const t = {
+    ...turn("conversation", "done", { count: 0 }),
+    calculationRequest: "Compute x minus y. Format x=integer y=integer delta=integer.",
+    judged: "x=63 y=512 delta=449",
+  };
+  const d = await decideTurnEnd(t);
+  expect(d.nudge).toContain("63 - 512 = -449");
+  expect((await decideTurnEnd({ ...t, missingPageQuote: true })).nudge).toContain("web_fetch");
+  expect((await decideTurnEnd({ ...t, missingPageQuote: true })).nudge).toContain("63 - 512 = -449");
+  expect((await decideTurnEnd({ ...t, bound: "turn_cap" })).rule).toBe("turn_cap");
+  expect((await decideTurnEnd({ ...t, verdict: async () => "secret" })).rule).toBe("secret");
+  expect((await decideTurnEnd({ ...t, wakesLater: async () => true })).outcome).toBe("waiting");
+  expect((await decideTurnEnd({ ...t, state: advance(t.state, d, t.executed) })).outcome).toBe("done");
+  for (const judged of [
+    t.judged + " more",
+    t.judged + " z=1",
+    t.judged + "\n" + t.judged,
+    "x=63 x=512 delta=449",
+    "x=6.3 y=512 delta=449",
+    "x=63 y=512 b=449",
+  ]) {
+    expect((await decideTurnEnd({ ...t, judged })).outcome).toBe("done");
+  }
+  for (const calculationRequest of [
+    "Compute x minus y.",
+    "Show an example.",
+    "Compute x minus y times z. Format x=integer y=integer delta=integer.",
+    t.calculationRequest + " Compute y minus x.",
+  ]) {
+    expect((await decideTurnEnd({ ...t, calculationRequest })).outcome).toBe("done");
+  }
+});
