@@ -5,7 +5,7 @@ import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite-pgvector";
-import { sql } from "drizzle-orm";
+import { type Logger, sql } from "drizzle-orm";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -24,9 +24,10 @@ import { tracingLogger } from "../src/trace";
 // pg_prepared_statements sees only the current connection. Observe the actual statements on every
 // connection used by the test, without recording parameter values or concurrent tests' queries.
 const capture = new AsyncLocalStorage<string[]>();
-const testLogger = {
-  logQuery(statement: string) {
-    tracingLogger.logQuery();
+const trace: Logger = tracingLogger;
+const testLogger: Logger = {
+  logQuery(statement, params) {
+    trace.logQuery(statement, params);
     capture.getStore()?.push(statement);
   },
 };
