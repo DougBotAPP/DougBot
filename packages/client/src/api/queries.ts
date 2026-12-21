@@ -5485,9 +5485,7 @@ export function cachedThreadInfo(qc: QueryClient, orgId: string, threadId: strin
   const root = cachedTopLevel(qc, orgId, threadId);
   if (!root || threadStartOf(root.meta)) return undefined;
   const channel = qc.getQueryData<Channel[]>(keys.channels(orgId))?.find((c) => c.id === root.channelId);
-  const dm = channel
-    ? undefined
-    : qc.getQueryData<DirectMessage[]>(keys.dms(orgId))?.find((d) => d.channelId === root.channelId);
+  const dm = channel ? undefined : dmOfChannel(qc.getQueryData<DirectMessage[]>(keys.dms(orgId)), root.channelId);
   if (!channel && !dm) return undefined;
   const author = { type: root.author.type, id: root.author.id ?? null } as ThreadInfo["rootAuthor"];
   return {

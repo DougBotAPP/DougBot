@@ -1,4 +1,7 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
+import { join } from "node:path";
+import { Glob } from "bun";
 import type { DirectMessage, DmTabSummary } from "../src/api/types";
 import { dmOfChannel, frontOf, latestTab, unreadOf, withTabRead } from "../src/lib/dm-tabs";
 
@@ -48,4 +51,18 @@ test("a new window opens on the tab said to last; an older server doesn't say", 
   });
   expect(latestTab([tab("a", at(3)), tab("b", at(7)), tab("c", null)])?.id).toBe("b");
   expect(latestTab([tab("a"), tab("b")])).toBeUndefined();
+});
+
+/** A tab is a channel of its own: a DM looked up by its own channel alone misses it, and the tab reads as "not found". */
+test("the apps ask whose DM a channel is with `dmOfChannel`, which counts the tabs", () => {
+  const repo = join(import.meta.dir, "..", "..", "..");
+  const alone = /\bdms(?:\.data)?\??\.(?:find|some)\(\s*\(?(\w+)\)? => \1\.channelId ===/;
+  const wrong = ["apps/web/src", "apps/mobile/src", "packages/client/src"].flatMap((dir) =>
+    [...new Glob("**/*.{ts,tsx}").scanSync(join(repo, dir))]
+      .map((file) => join(dir, file))
+      .filter((file) => file !== "packages/client/src/lib/dm-tabs.ts")
+      .filter((file) => alone.test(readFileSync(join(repo, file), "utf8"))),
+  );
+  expect(wrong).toEqual([]);
+  expect(alone.test("dms.data?.find((d) => d.channelId === id)")).toBe(true);
 });

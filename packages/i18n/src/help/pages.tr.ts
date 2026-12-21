@@ -396,6 +396,40 @@ export const helpTr: Partial<Record<HelpSlug, HelpDocument>> = {
       },
     ],
   },
+  conversations: {
+    title: "Bir ajanla konuşmalar",
+    summary: "Yeni bir konuşma başlatmak, öncekine dönmek ve bir ajanın konuşmalar arasında neyi hatırladığı.",
+    sections: [
+      {
+        id: "go-back",
+        heading: "Önceki bir konuşmaya dönmek",
+        blocks: [
+          "Yeni bir konuşma başladığında geçmiş kaybolmaz. Ajanla olan konuşmayı açın ve öncekini bulun:",
+          {
+            list: [
+              "**Web sitesinde ve bilgisayar uygulamasında**: konuşmalar üstte, ajanın adının yanındaki sekmelerdir. **+** düğmesinden sonraki aşağı ok, sekmelerde olmayanları **Diğer oturumlar** altında listeler. Kaldığınız yerden devam etmek için birine tıklayın.",
+              "**Telefonda**: konuşmanın üstündeki **···** simgesine, ardından **Önceki oturumlar** seçeneğine dokunun.",
+            ],
+          },
+          "Ajan size konuşmanın bağlantısını da gönderebilir. Bağlantı, kullandığınız uygulamada hemen açılır.",
+        ],
+      },
+      {
+        id: "new",
+        heading: "Yeni bir konuşma başlatmak",
+        blocks: [
+          "Sekmelerin yanındaki **+**, aynı ajanla boş bir konuşma açar. Önceki kayıtlı kalır ve çalışmaya devam edebilir. Ajan yenisine diğerinde söylenenler olmadan başlar ama öğrendiklerini korur, bkz. [Bellek](/help/memory).",
+        ],
+      },
+      {
+        id: "everywhere",
+        heading: "Bilgisayarda ve telefonda",
+        blocks: [
+          "Konuşmalar web sitesinde, bilgisayar uygulamasında ve telefonda aynıdır. Yalnızca tarayıcı uzantısının her ajanla kendine ait bir konuşması vardır.",
+        ],
+      },
+    ],
+  },
   memory: {
     title: "Bellek",
     summary: "Her ajanın sohbetlerden ve ekibin düzeltmelerinden öğrendikleri.",

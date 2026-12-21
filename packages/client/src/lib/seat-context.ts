@@ -1,5 +1,6 @@
 import { createContext, createElement, type ReactNode, useCallback, useContext, useMemo } from "react";
 import { useDms } from "../api/queries";
+import { dmOfChannel } from "./dm-tabs";
 import { conversationSeat, type Seat, type SeatOf } from "./seat";
 
 /**
@@ -40,7 +41,7 @@ export function ConversationSeat({
   children?: ReactNode;
 }) {
   const dms = useDms(orgId).data;
-  const ownDm = dms ? dms.some((d) => d.channelId === channelId && d.with.id === rightHandId) : dm;
+  const ownDm = dms ? dmOfChannel(dms, channelId)?.with.id === rightHandId : dm;
   const value = useMemo(() => conversationSeat(rightHandId, ownDm), [rightHandId, ownDm]);
   return createElement(SeatContext.Provider, { value }, children);
 }

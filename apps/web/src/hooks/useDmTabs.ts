@@ -39,6 +39,17 @@ export function tabSessions(legacy: ConversationSession[], base: string, tabs: D
   return [...legacy.map((s) => (tabs.active === base ? s : { ...s, current: false })), ...list];
 }
 
+/** Where this browser keeps the tab in front of a DM (`base`: the agent's own conversation). */
+const frontKey = (userId: string, orgId: string, base: string | undefined) =>
+  `${STORAGE_KEYS.sessionTabs}.active.${userId}.${orgId}.${base}`;
+
+/** Puts a DM's tab in front before its page opens: a link that names that conversation (`/c/<channel>`). */
+export function frontDmTab(userId: string, orgId: string, base: string, id: string) {
+  const key = frontKey(userId, orgId, base);
+  sessionStore.set(key, id);
+  storage.set(key, id);
+}
+
 export function useDmTabs(
   userId: string,
   orgId: string,
@@ -48,7 +59,7 @@ export function useDmTabs(
   const api = useApi();
   const qc = useQueryClient();
   const key = keys.dmTabs(orgId, userId, base);
-  const local = `${STORAGE_KEYS.sessionTabs}.active.${userId}.${orgId}.${base}`;
+  const local = frontKey(userId, orgId, base);
   const [picked, setPicked] = useState<{ local: string; id: string }>();
   const initialPost = useRef<{ id: string; body: string } | null>(null);
   const directory = useQuery({

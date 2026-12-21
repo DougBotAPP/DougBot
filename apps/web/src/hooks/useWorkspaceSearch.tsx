@@ -1,5 +1,6 @@
 import type { SearchHit, SearchKind, SearchSort } from "@dougbot/client";
 import { useChannels, useDms, useSearch } from "@dougbot/client/core-queries";
+import { dmOfChannel } from "@dougbot/client/lib/dm-tabs";
 import {
   formatSearch,
   hasSearch,
@@ -144,7 +145,7 @@ export function useWorkspaceSearch(lazy = false, initial?: { q?: string; filter?
     filtered,
     setShown,
     placeOf: (id: string | undefined) => places.find((p) => p.id === id),
-    dmWith: (id: string | undefined) => dms.data?.find((d) => d.channelId === id)?.with,
+    dmWith: (id: string | undefined) => (id ? dmOfChannel(dms.data, id)?.with : undefined),
     /** The search as typed, kept with the recent ones. */
     remember: () => {
       const text = formatSearch(chips, parseSearch(input, directory, words).text);
