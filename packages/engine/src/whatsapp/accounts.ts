@@ -3,6 +3,7 @@ import {
   bareJid,
   createFfmpegWhatsAppMedia,
   createMetaCloudGateway,
+  isGroupJid,
   isVoiceOutId,
   type KeyWrapper,
   type PubSub,
@@ -10,6 +11,8 @@ import {
   type VoiceOut,
   type WhatsAppGateway,
   type WhatsAppMediaTools,
+  type WhatsAppQuote,
+  whatsappQuotedFile,
 } from "@dougbot/adapters";
 import { and, asc, type Database, eq, inArray, schema, sql } from "@dougbot/db";
 import { openSecret, sealSecret } from "../crypto";
@@ -221,6 +224,41 @@ export function gatewayOrNull(
 /** What carries this number, or the refusal every call makes without one. */
 export function gatewayForAccount(deps: GatewayDeps, account: Pick<WhatsAppAccountRow, "provider">): WhatsAppGateway {
   return gatewayOrNull(deps, account) ?? whatsappGateway(deps);
+}
+
+/**
+ * What a reply carries of the message it answers (`waId`), for whoever reads it on WhatsApp: who wrote it, its words
+ * and its file. Null when it isn't among the number's messages or nobody knows who wrote it: it then goes as an
+ * ordinary message, since a quote with no author shows on every phone as that person's own ("You").
+ */
+export async function whatsappQuoteOf(
+  db: Database,
+  account: Pick<WhatsAppAccountRow, "id" | "jid" | "lid">,
+  chatJid: string,
+  waId: string | null | undefined,
+): Promise<WhatsAppQuote | null> {
+  if (!waId) return null;
+  const messages = schema.whatsappMessages;
+  const [row] = await db
+    .select({
+      fromMe: messages.fromMe,
+      senderJid: messages.senderJid,
+      body: messages.body,
+      raw: messages.raw,
+      mentions: messages.mentions,
+    })
+    .from(messages)
+    .where(and(eq(messages.accountId, account.id), eq(messages.waId, waId)));
+  if (!row) return null;
+  const sender = row.fromMe
+    ? account.jid || account.lid || row.senderJid
+    : row.senderJid || (isGroupJid(chatJid) ? "" : chatJid);
+  if (!sender) return null;
+  // An @ in the quoted words shows as a name only with the addresses beside it, as in the message itself.
+  const words = row.mentions?.length
+    ? { extendedTextMessage: { text: row.body, contextInfo: { mentionedJID: row.mentions } } }
+    : null;
+  return { id: waId, sender: bareJid(sender), text: row.body, message: whatsappQuotedFile(row.raw) ?? words };
 }
 
 /**
