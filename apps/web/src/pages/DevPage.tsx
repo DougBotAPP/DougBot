@@ -1,4 +1,11 @@
-import { type Mission, newClientId, useDevChanges, useDevPull, useMissionParticipants } from "@dougbot/client";
+import {
+  type Mission,
+  newClientId,
+  useDevBridge,
+  useDevChanges,
+  useDevPull,
+  useMissionParticipants,
+} from "@dougbot/client";
 import { type DevWord, devWord } from "@dougbot/client/dev";
 import { ErrorBoundary } from "@dougbot/client/lib/error-boundary";
 import { errorText } from "@dougbot/client/lib/errors";
@@ -27,6 +34,7 @@ import { NAV_ID, NavToggle, useNavDrawer } from "@/components/nav-id";
 import { useOrg } from "@/components/org-context";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
+import { DevBridgePanel, type DevBridgeUiState, initialDevBridgeUiState } from "../components/dev/DevBridgePanel";
 import { DevDiff } from "../components/dev/DevDiff";
 import { DevPullPanel } from "../components/dev/DevPullPanel";
 import { DevResult } from "../components/dev/DevResult";
@@ -148,7 +156,7 @@ export function DevPage() {
   );
 }
 
-const TABS = ["talk", "changes", "terminal"] as const;
+const TABS = ["talk", "changes", "bridge", "terminal"] as const;
 type Tab = (typeof TABS)[number];
 type Pane = "talk" | "result" | "code" | "pull";
 
@@ -169,6 +177,7 @@ function DevWork({ mission: m, fit }: { mission: Mission; fit: Fit }) {
   const [tab, setTab] = useState<Tab>(fit === "mid" && view !== "code" ? "talk" : "changes");
   const [pane, setPane] = useState<Pane>("talk");
   const [terminal, setTerminal] = useState(false);
+  const [bridgeUi, setBridgeUi] = useState<DevBridgeUiState>(initialDevBridgeUiState);
   const [dialog, setDialog] = useState<MissionDialog | null>(null);
   const [jump, setJump] = useState<{ path: string; at: number } | null>(null);
   const word = devWord(m);
@@ -228,6 +237,8 @@ function DevWork({ mission: m, fit }: { mission: Mission; fit: Fit }) {
     <DevResult mission={m} agent={agent} pull={gh.data} onTell={tell} compact={fit !== "narrow" && view === "split"} />
   );
   const shown: Tab = fit !== "mid" && tab === "talk" ? "changes" : tab;
+  const bridge = useDevBridge(org.id, m.id, shown === "bridge");
+  const bridgeSessions = bridge.data?.sessions.length ?? 0;
   const canTerminal = Boolean(m.machine);
   const tabProps = (value: Tab) => ({
     id: `${tabs}-${value}`,
@@ -252,6 +263,11 @@ function DevWork({ mission: m, fit }: { mission: Mission; fit: Fit }) {
           <TabButton {...tabProps("changes")} icon="code" count={files}>
             {t("devArea.changes")}
           </TabButton>
+          {canTerminal && (
+            <TabButton {...tabProps("bridge")} icon="computer" count={bridgeSessions}>
+              {t("devArea.bridge.tab")}
+            </TabButton>
+          )}
           {canTerminal && (
             <TabButton {...tabProps("terminal")} icon="computerLinux">
               {t("devArea.terminal")}
@@ -280,6 +296,20 @@ function DevWork({ mission: m, fit }: { mission: Mission; fit: Fit }) {
             alone={fit === "narrow"}
             onTell={tell}
             onRetry={() => void folder.refetch()}
+          />
+        </div>
+      )}
+      {shown === "bridge" && (
+        <div className="dev-panel" {...panelProps("bridge")}>
+          <DevBridgePanel
+            mission={m}
+            bridge={bridge.data}
+            pending={bridge.isPending}
+            error={bridge.error}
+            hasFailedCheck={Boolean(gh.data?.checks.some((c) => c.status === "failed"))}
+            ui={bridgeUi}
+            onUiChange={setBridgeUi}
+            onRetry={() => void bridge.refetch()}
           />
         </div>
       )}
@@ -491,7 +521,7 @@ function TabButton({
   id: string;
   panel: string;
   on: boolean;
-  icon: "comment" | "code" | "computerLinux";
+  icon: "comment" | "code" | "computer" | "computerLinux";
   count?: number;
   onClick: () => void;
   children: ReactNode;

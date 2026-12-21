@@ -2024,7 +2024,7 @@ export function agentRoutes(deps: AppDeps) {
       security,
       summary: "The agent's ronda: when it looks at the operation on its own, and how its last ones ended",
       description:
-        "ADR 9004. `schedule` `off` when it has none or it is switched off; `recent` are its latest slots, newest first, with the code a passed slot ended with (`ronda_nothing`: nothing changed; `ronda_quiet`: nothing worth a run).",
+        "ADR 9004. `schedule` `off` when it has none or it is switched off; `recent` are its latest slots, newest first, with the code a passed slot ended with (`ronda_nothing`: nothing changed; `ronda_quiet`: nothing worth a run; `ronda_judge_down`: the judge failed, the changes wait for the next slot).",
       request: { params: AgentParams },
       responses: { 200: json(Ronda), ...errors },
     }),

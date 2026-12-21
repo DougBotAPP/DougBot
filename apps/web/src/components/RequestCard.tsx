@@ -1,7 +1,11 @@
 import type { Agent } from "@dougbot/client";
 import { askKindWords } from "@dougbot/client/lib/approval-words";
 import {
+  Button,
   cx,
+  Dialog,
+  DialogBody,
+  DialogFooter,
   DougOutline,
   EventPill,
   EventPillMore,
@@ -22,11 +26,14 @@ import {
   useContext,
   useEffect,
   useLayoutEffect,
+  useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
 import { inlineWords } from "@/lib/markdown";
+import { AgentAvatar } from "./AgentAvatar";
 import { CardSky, colorOf } from "./Sky";
 import "./request-card.css";
 
@@ -49,11 +56,24 @@ export type RequestKind =
  * A request waiting for the viewer, as its card registers it: the bar above the composer says it. `runId`: the run that
  * asked, null when the card doesn't know it.
  */
-export type PendingAsk = { id: string; kind: RequestKind; agentId: string; runId: string | null; what: string };
+export type PendingAsk = {
+  id: string;
+  kind: RequestKind;
+  agentId: string;
+  runId: string | null;
+  what: string;
+  /** A proposal is reviewed where the person is, with the original card's draft and choices. */
+  review?: ReturnType<typeof createProposalReview> | undefined;
+};
 
 /** The same request, said the same way: nothing for the bar to redraw. */
 export const sameAsk = (a: PendingAsk | undefined, b: PendingAsk | undefined) =>
-  a?.id === b?.id && a?.kind === b?.kind && a?.agentId === b?.agentId && a?.runId === b?.runId && a?.what === b?.what;
+  a?.id === b?.id &&
+  a?.kind === b?.kind &&
+  a?.agentId === b?.agentId &&
+  a?.runId === b?.runId &&
+  a?.what === b?.what &&
+  a?.review === b?.review;
 
 /**
  * The request cards waiting for the viewer in one conversation's scroller, by their root element. A card puts
@@ -123,12 +143,12 @@ export function useAskRegistration(
   dismiss?: AskDismiss,
 ) {
   const registry = useContext(AskRegistryContext);
-  const { id, kind, agentId, runId, what } = ask;
+  const { id, kind, agentId, runId, what, review } = ask;
   useAskDismiss(registry, mine ? id : null, dismiss);
   useEffect(() => {
     const el = root.current;
-    if (registry && mine && el) registry.put(el, { id, kind, agentId, runId, what });
-  }, [registry, mine, id, kind, agentId, runId, what, root]);
+    if (registry && mine && el) registry.put(el, { id, kind, agentId, runId, what, review });
+  }, [registry, mine, id, kind, agentId, runId, what, review, root]);
   useEffect(() => {
     const el = root.current;
     if (!registry || !mine || !el) return;
@@ -429,17 +449,14 @@ export function RequestCard({
   }, [ended, id]);
   // A waiting card that left the screen for good (scrolled out of a long list) is no start for a later one.
   useEffect(() => () => void waitingHeights.delete(id), [id]);
-  useAskDismiss(registry, mine ? id : null, onDismiss);
-  // Waiting for the viewer: in the conversation's list, with what the bar says (kept current in place).
-  useEffect(() => {
-    const el = root.current;
-    if (registry && mine && el) registry.put(el, { id, kind, agentId, runId, what });
-  }, [registry, mine, id, kind, agentId, runId, what]);
-  useEffect(() => {
-    const el = root.current;
-    if (!registry || !mine || !el) return;
-    return () => registry.drop(el);
-  }, [registry, mine]);
+  const review = useMemo(
+    () => (kind === "proposal" && mine && registry ? createProposalReview() : undefined),
+    [kind, mine, registry],
+  );
+  useLayoutEffect(() => {
+    review?.update({ label, agent, lead, source, object, details, body, actions, locked });
+  });
+  useAskRegistration(root, mine, { id, kind, agentId, runId, what, review }, onDismiss);
   const [openSelf, setOpenSelf] = useState(false);
   const open = openProp ?? openSelf;
   const toggle = () => {
@@ -621,6 +638,112 @@ export function RequestCard({
     </div>
   );
 }
+
+type ReviewContent = Pick<
+  Parameters<typeof RequestCard>[0],
+  "label" | "agent" | "lead" | "source" | "object" | "details" | "body" | "actions" | "locked"
+>;
+
+/** Only the open dialog follows the card's edits and mutation state. They never redraw the conversation. */
+function createProposalReview() {
+  let current: ReviewContent | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    read: () => current,
+    subscribe(listener: () => void) {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+    update(content: ReviewContent) {
+      current = content;
+      for (const listener of listeners) listener();
+    },
+  };
+}
+
+/** One focus trap across proposals. Stay on this exact card until the person changes pages or it stops waiting. */
+export function ProposalDialog({
+  asks,
+  id,
+  select,
+}: {
+  asks: readonly PendingAsk[];
+  id: string;
+  select: (id: string | null) => void;
+}) {
+  const { t } = useTranslation();
+  const proposals = asks.filter((ask) => ask.review);
+  const at = proposals.findIndex((ask) => ask.id === id);
+  const review = proposals[at]?.review;
+  useEffect(() => {
+    if (!review) select(null);
+  }, [review, select]);
+  const sourceCard = review ?? emptyReview;
+  const content = useSyncExternalStore(sourceCard.subscribe, sourceCard.read);
+  if (!content) return null;
+  const { label, agent, lead, source, object, details, body, actions, locked } = content;
+  const go = (index: number) => select(proposals[index]?.id ?? id);
+  return (
+    <Dialog
+      open
+      onOpenChange={(open) => {
+        if (!open) select(null);
+      }}
+      title={label}
+      leading={agent && <AgentAvatar agentId={agent.id} name={agent.name} size="md" />}
+      closeLabel={t("common.close")}
+      width={560}
+      className="proposal-review"
+      actions={
+        proposals.length > 1 && (
+          <span className="proposal-review__steps">
+            <Button
+              iconOnly
+              icon="chevronLeft"
+              variant="ghost"
+              size="sm"
+              aria-label={t("approval.draft.previous")}
+              disabled={at === 0}
+              onClick={() => go(at - 1)}
+            />
+            <span aria-live="polite">{t("approval.draft.position", { n: at + 1, total: proposals.length })}</span>
+            <Button
+              iconOnly
+              icon="chevronRight"
+              variant="ghost"
+              size="sm"
+              aria-label={t("approval.draft.next")}
+              disabled={at === proposals.length - 1}
+              onClick={() => go(at + 1)}
+            />
+          </span>
+        )
+      }
+    >
+      <Locked when={!!locked}>
+        <DialogBody key={id}>
+          {lead && <strong>{inlineWords(lead)}</strong>}
+          {source}
+          {details ||
+            (object && (object.title !== lead || object.detail) && (
+              <div className={object.logo ? "ac-iconline" : undefined}>
+                {object.logo}
+                <div>
+                  {object.title !== lead && <b>{object.title}</b>}
+                  {object.detail && <div>{inlineWords(object.detail)}</div>}
+                </div>
+              </div>
+            ))}
+          {body}
+        </DialogBody>
+        <DialogFooter bar>{actions}</DialogFooter>
+      </Locked>
+    </Dialog>
+  );
+}
+const emptyReview = createProposalReview();
 
 /** "Ver …": opens what a request holds back; its arrow turns while it is open. */
 export function RequestMore({ open, onClick, children }: { open: boolean; onClick: () => void; children: ReactNode }) {

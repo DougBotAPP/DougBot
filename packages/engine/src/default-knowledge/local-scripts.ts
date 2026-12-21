@@ -40,7 +40,7 @@ Este guia segue o seu # Conduct, # Security & data, # Approvals e # Instinct mod
 - Comece pelo que o usuário disse (nome, assunto, pasta). Procure nas pastas comuns (Documentos, Desktop ou Área de Trabalho, Downloads, scripts, projetos, code), por extensão (.py, .ipynb, .js, .sh, .ps1) e por palavras do assunto no nome ou no conteúdo.
 - Linux e macOS: \`find ~ -maxdepth 4 \\( -name '*.py' -o -name '*.ipynb' \\) -not -path '*/.venv/*' -not -path '*/node_modules/*' 2>/dev/null | head -200\`, e \`grep -ril 'concorr' ~/Documents --include='*.py'\` para o assunto.
 - Windows (os comandos rodam em cmd.exe): \`dir /s /b "%USERPROFILE%\\Documents\\*.py"\` e \`findstr /s /i /m "concorr" "%USERPROFILE%\\Documents\\*.py"\`.
-- A pasta não é sua ainda: request_folder_access com o caminho absoluto e o motivo em uma frase. O usuário libera no computador dele, uma vez; enquanto isso, diga que pediu e encerre o turno.
+- A pasta não é sua ainda: request_folder_access com o caminho absoluto e o motivo em uma frase. O usuário libera no computador dele, uma vez; enquanto isso, diga que pediu e encerre o turno. Outro disco (HD externo, partição) é uma pasta também: computer_status mostra o caminho de cada um.
 - Achou vários: escolha pelo nome e pelo conteúdo. Pergunte só quando dois servem e a escolha muda o resultado.
 
 ## 3. Entender antes de rodar

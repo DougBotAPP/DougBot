@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
+import os from "node:os";
 import path from "node:path";
 import { PassThrough } from "node:stream";
 import { COMPUTER_USE_STOPPED, MACHINE_PROTOCOL_VERSION, type ServerFrame } from "@dougbot/adapters/machine-protocol";
@@ -875,6 +876,40 @@ test("access requests: pending until the person answers on the machine; the answ
   expect(s.of("access.changed").at(-1)).toMatchObject({ access: { folders: [sharedGrant(), { path: other }] } });
   // Terminal mode would print the command; the app gets the event instead (both kept in sync).
   expect(lines.some((l) => l.includes(`agentes-runner folders allow ${other} --agent dev`))).toBe(true);
+});
+
+test("a folder that could never be allowed is refused to the agent, with the disks to ask for, and nobody is asked", async () => {
+  const { home } = pairedHome();
+  const folder = tempDir("proj-");
+  dirs.push(folder);
+  writeFileSync(path.join(folder, "a.txt"), "a");
+  const disks = [{ name: "HD 2", path: "/Volumes/HD 2", sizeGb: 2000, freeGb: 340 }];
+  const c = control(home, { disks: async () => disks });
+  const s = await c.connect();
+  expect(s.of("hello")[0]).toMatchObject({ disks });
+  s.frame({ type: "agents", agents: [AGENT] });
+  for (const [i, p, why] of [
+    [1, "/", "system folder"],
+    [2, os.homedir(), "pick a folder inside it"],
+    [3, path.join(folder, "gone"), "doesn't exist on this computer"],
+    [4, path.join(folder, "a.txt"), "is a file"],
+  ] as const) {
+    s.frame({
+      type: "request",
+      id: `n${i}`,
+      op: "access.request",
+      requestId: `req-1000000${i}`,
+      path: p,
+      reason: "find the videos",
+      agent: AGENT,
+    });
+    await waitFor(() => s.sent.some((f) => f.id === `n${i}`));
+    const reply = s.sent.find((f) => f.id === `n${i}`) as { ok: boolean; error: { message: string } };
+    expect(reply.ok).toBe(false);
+    expect(reply.error.message).toContain(why);
+    expect(reply.error.message).toContain('"/Volumes/HD 2"');
+  }
+  expect(c.events("access.requested")).toEqual([]);
 });
 
 test("a tool turned on from the apps: the switch is written, the server and the app are told, and Undo turns it off", async () => {

@@ -3185,7 +3185,15 @@ function backstageSimple(s: Simple, scope: CommandScope, depth: number): "local"
   }
   if (!BACKSTAGE_FILES.has(base)) return null;
   // A file tool names its files plainly: each one stays in the agent's folders (or /tmp).
-  if (WRITERS.has(base) && args.some((a) => !a.startsWith("-") && !insideOrTmp(scope, a))) return "outside";
+  // `cp` only reads what it copies: a file brought into the folder, as the refusal itself tells the agent to do. With
+  // an option that names the target (`-t dir`, `-tdir`, `--target-directory=dir`), every path counts, its own too.
+  const target = args.flatMap((a) => /^(?:-[a-zA-Z]*?t|--t[a-z-]*=)(.*)$/.exec(a)?.[1] ?? []);
+  const plain = [
+    ...args.filter((a) => !a.startsWith("-")),
+    ...(/^(cp|mv|ln)$/.test(base) ? target.filter(Boolean) : []),
+  ];
+  const copiesIn = base === "cp" && plain.length > 1 && !args.some((a) => /^(-[a-zA-Z]*t|--t)/.test(a));
+  if (WRITERS.has(base) && (copiesIn ? plain.slice(-1) : plain).some((a) => !insideOrTmp(scope, a))) return "outside";
   // Media and archive tools: an address may send data out, and a place outside may be what they write.
   if (BACKSTAGE_MEDIA.has(base) && args.some((a) => namesAddress(a) || namesOutside(a, scope))) return null;
   return "local";

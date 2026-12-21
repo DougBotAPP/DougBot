@@ -9815,6 +9815,17 @@ async function executeRunInner(
             await saveTranscript(db, transcript);
             continue;
           }
+          // Persist a resumable transition before sizing the session. If the worker
+          // stops here, a retry can continue the verified stage on this session.
+          // A rotation replaces the transition and session id in one transaction.
+          transcript.pendingStage = {
+            stageIndex: stages.length - 1,
+            stage: finishedStage.stage,
+            next: finishedStage.next,
+            rotated: false,
+            ...(unsent ? { unsent } : {}),
+          };
+          await saveTranscript(db, transcript);
           const currentSession = turnPlan.session;
           const dbSize = currentSession
             ? await sessionSize(db, run.orgId, agent.id, currentSession.id).catch(() => null)
@@ -9830,13 +9841,10 @@ async function executeRunInner(
             const conversation = replyThreadId ?? run.channelId;
             const freshId = brainSessionId(agent.id, `${conversation}:${run.id}:stage:${stages.length}`, turnPlan.kind);
             transcript.pendingStage = {
-              stageIndex: stages.length - 1,
-              stage: finishedStage.stage,
-              next: finishedStage.next,
+              ...transcript.pendingStage,
               rotated: true,
               fromSessionId: oldSessionId,
               targetSessionId: freshId,
-              ...(unsent ? { unsent } : {}),
             };
             await db.transaction(async (tx) => {
               await tx
@@ -9901,15 +9909,7 @@ async function executeRunInner(
               },
             });
           } else {
-            transcript.pendingStage = {
-              stageIndex: stages.length - 1,
-              stage: finishedStage.stage,
-              next: finishedStage.next,
-              rotated: false,
-              ...(unsent ? { unsent } : {}),
-            };
             nextPrompt = stagePrompt(finishedStage, transcript.pendingStage);
-            await saveTranscript(db, transcript);
             await addRunStep(db, run, "context", {
               stageCompleted: {
                 stage: finishedStage.stage,

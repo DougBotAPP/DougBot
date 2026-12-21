@@ -1,17 +1,27 @@
 import {
+  activateDevOrca,
   commitDevChanges,
+  connectDevOrca,
   type DevDeps,
   discardDevFiles,
   editDevValue,
   fixDevCheck,
+  getDevBridge,
   getDevChanges,
   getDevCheckLog,
+  getDevComputerTools,
   getDevDiff,
   getDevPull,
   listDevIssues,
   mergeDevPull,
   openDevPull,
+  postDevBridgeSummary,
+  readDevBridgeSession,
   rerunDevCheck,
+  sendDevBridgeSession,
+  startDevOrcaSession,
+  startDevT3Session,
+  stopDevBridgeSession,
   updateDevPull,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
@@ -158,8 +168,77 @@ const Pull = z
 
 const MissionParams = OrgParams.extend({ missionId: z.uuid() });
 const CheckParams = MissionParams.extend({ checkId: z.string().min(1).max(200) });
+const BridgeSessionParams = MissionParams.extend({
+  tool: z.enum(["t3", "orca"]),
+  sessionId: z.string().min(1).max(160),
+});
 const Path = z.string().min(1).max(1000);
 const Sha = z.string().regex(/^[0-9a-f]{40,64}$/);
+
+const BridgeToolState = z.enum(["ready", "not_installed", "not_running", "unreachable_boxed", "system_mode", "error"]);
+const BridgeToolStatus = z.object({
+  state: BridgeToolState,
+  version: z.string().optional(),
+  why: z.string().optional(),
+  running: z.boolean().optional(),
+  syncedCount: z.number().int().min(0).optional(),
+});
+const BridgeOrcaAgent = z.enum(["claude", "codex", "opencode"]);
+const BridgeSession = z.object({
+  id: z.string(),
+  tool: z.enum(["t3", "orca"]),
+  kind: z.enum(["thread", "agent", "worker"]),
+  title: z.string(),
+  state: z.enum(["working", "waiting", "idle", "done", "failed", "unknown"]),
+  model: z.string().optional(),
+  agent: z.string().optional(),
+  updatedAt: z.string().optional(),
+  summary: z.string().optional(),
+  canSend: z.boolean(),
+  canStop: z.boolean(),
+  pendingQuestion: z.string().optional(),
+});
+const BridgeComputerTools = z
+  .object({
+    state: z.enum(["ready", "no_computer", "offline", "outdated", "unreadable"]),
+    why: z.string().nullable(),
+    machineName: z.string().nullable(),
+    orca: BridgeToolStatus.nullable(),
+    t3: BridgeToolStatus.nullable(),
+    orcaAgents: z.array(BridgeOrcaAgent),
+    canDriveOrca: z.boolean(),
+  })
+  .openapi("DevComputerTools");
+const BridgeView = z
+  .object({
+    state: Changes.shape.state,
+    why: z.string().nullable(),
+    orca: BridgeToolStatus.nullable(),
+    t3: BridgeToolStatus.nullable(),
+    worktree: z.object({
+      linked: z.boolean(),
+      branch: z.string().optional(),
+      canActivate: z.boolean(),
+    }),
+    project: z.object({
+      linked: z.boolean(),
+      id: z.string().optional(),
+      name: z.string().optional(),
+    }),
+    sessions: z.array(BridgeSession),
+    orcaAgents: z.array(BridgeOrcaAgent),
+    canAct: z.boolean(),
+    canDriveOrca: z.boolean(),
+    activeWriter: BridgeSession.nullable(),
+  })
+  .openapi("DevBridge");
+const BridgeRead = z
+  .object({
+    session: BridgeSession,
+    text: z.string(),
+    truncated: z.boolean(),
+  })
+  .openapi("DevBridgeRead");
 
 /** What the DEV area works with: missions, the workspace's GitHub and our git proxy. */
 export function devDeps(deps: AppDeps): DevDeps {
@@ -449,6 +528,211 @@ export function devRoutes(deps: AppDeps) {
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ issues: await listDevIssues(dev(), c.get("user").id, orgId, c.req.valid("query")) }, 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/dev/computer-tools",
+      tags,
+      security,
+      summary: "Passive Orca and T3 Code readiness on the selected lead agent's computer",
+      request: { params: OrgParams, query: z.object({ agentId: z.uuid() }) },
+      responses: { 200: json(BridgeComputerTools), ...errors },
+    }),
+    async (c) => {
+      const { orgId } = c.req.valid("param");
+      const { agentId } = c.req.valid("query");
+      return c.json(await getDevComputerTools(dev(), c.get("user").id, orgId, agentId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: `${base}/bridge`,
+      tags,
+      security,
+      summary: "Passive Orca and T3 Code (MCP) inspection for the mission's worktree folder",
+      request: { params: MissionParams },
+      responses: { 200: json(BridgeView), ...errors },
+    }),
+    async (c) => {
+      const { orgId, missionId } = c.req.valid("param");
+      return c.json(await getDevBridge(dev(), c.get("user").id, orgId, missionId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: `${base}/bridge/orca/connect`,
+      tags,
+      security,
+      summary: "Registers the mission's repository in the computer pairer's local Orca runtime",
+      request: { params: MissionParams, body: body(z.object({})) },
+      responses: { 200: json(BridgeView), ...errors },
+    }),
+    async (c) => {
+      const { orgId, missionId } = c.req.valid("param");
+      return c.json(await connectDevOrca(dev(), c.get("user").id, orgId, missionId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: `${base}/bridge/orca/activate`,
+      tags,
+      security,
+      summary: "Opens the mission's worktree in the computer pairer's Orca desktop app",
+      request: { params: MissionParams, body: body(z.object({})) },
+      responses: { 200: json(z.object({ ok: z.boolean() })), ...errors },
+    }),
+    async (c) => {
+      const { orgId, missionId } = c.req.valid("param");
+      return c.json(await activateDevOrca(dev(), c.get("user").id, orgId, missionId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: `${base}/bridge/t3/start`,
+      tags,
+      security,
+      summary: "Launches a T3 Code thread via MCP inside the mission's worktree (with optional Orca handoff)",
+      request: {
+        params: MissionParams,
+        body: body(
+          z.object({
+            prompt: z.string().min(1).max(16_000),
+            title: z.string().max(200).optional(),
+            fromOrcaSessionId: z.string().min(1).max(160).optional(),
+            clientRequestId: z.string().min(1).max(120).optional(),
+          }),
+        ),
+      },
+      responses: { 200: json(BridgeView.extend({ session: BridgeSession.optional() })), ...errors },
+    }),
+    async (c) => {
+      const { orgId, missionId } = c.req.valid("param");
+      return c.json(await startDevT3Session(dev(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: `${base}/bridge/orca/start`,
+      tags,
+      security,
+      summary: "Launches an allowlisted coding agent in the pairer's Orca runtime on this mission's worktree",
+      request: {
+        params: MissionParams,
+        body: body(
+          z.object({
+            agent: BridgeOrcaAgent,
+            prompt: z.string().min(1).max(16_000),
+            model: z.string().max(120).optional(),
+          }),
+        ),
+      },
+      responses: { 200: json(BridgeView.extend({ session: BridgeSession.optional() })), ...errors },
+    }),
+    async (c) => {
+      const { orgId, missionId } = c.req.valid("param");
+      return c.json(await startDevOrcaSession(dev(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: `${base}/bridge/sessions/{tool}/{sessionId}`,
+      tags,
+      security,
+      summary: "Reads bounded, redacted transcript for a verified Orca or T3 Code session in this mission's folder",
+      request: {
+        params: BridgeSessionParams,
+        query: z.object({ limit: z.coerce.number().int().min(1).max(100).optional() }),
+      },
+      responses: { 200: json(BridgeRead), ...errors },
+    }),
+    async (c) => {
+      const { orgId, missionId, tool, sessionId } = c.req.valid("param");
+      const { limit } = c.req.valid("query");
+      return c.json(await readDevBridgeSession(dev(), c.get("user").id, orgId, missionId, tool, sessionId, limit), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: `${base}/bridge/sessions/{tool}/{sessionId}/send`,
+      tags,
+      security,
+      summary: "Sends a steering message to a verified T3 Code thread or Orca chat agent",
+      request: {
+        params: BridgeSessionParams,
+        body: body(
+          z.object({ message: z.string().min(1).max(8_000), clientRequestId: z.string().max(120).optional() }),
+        ),
+      },
+      responses: { 200: json(BridgeView), ...errors },
+    }),
+    async (c) => {
+      const { orgId, missionId, tool, sessionId } = c.req.valid("param");
+      return c.json(
+        await sendDevBridgeSession(dev(), c.get("user").id, orgId, missionId, tool, sessionId, c.req.valid("json")),
+        200,
+      );
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: `${base}/bridge/sessions/{tool}/{sessionId}/stop`,
+      tags,
+      security,
+      summary: "Interrupts a single T3 Code thread or verified Orca orchestration worker",
+      request: { params: BridgeSessionParams, body: body(z.object({})) },
+      responses: { 200: json(BridgeView), ...errors },
+    }),
+    async (c) => {
+      const { orgId, missionId, tool, sessionId } = c.req.valid("param");
+      return c.json(await stopDevBridgeSession(dev(), c.get("user").id, orgId, missionId, tool, sessionId), 200);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: `${base}/bridge/sessions/{tool}/{sessionId}/post`,
+      tags,
+      security,
+      summary: "Brings a bounded summary of a T3 Code or Orca session back into the mission's conversation",
+      request: {
+        params: BridgeSessionParams,
+        body: body(z.object({ note: z.string().max(500).optional() })),
+      },
+      responses: { 200: json(z.object({ delivered: z.boolean() })), ...errors },
+    }),
+    async (c) => {
+      const { orgId, missionId, tool, sessionId } = c.req.valid("param");
+      const out = await postDevBridgeSummary(
+        dev(),
+        c.get("user").id,
+        orgId,
+        missionId,
+        tool,
+        sessionId,
+        c.req.valid("json").note,
+      );
+      deps.wakeWorkers?.();
+      return c.json(out, 200);
     },
   );
 

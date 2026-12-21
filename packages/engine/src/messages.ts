@@ -1634,8 +1634,12 @@ export async function postPersonMessage(
      * as `meta.qa`, read by the agent as "test what this names in their browser, then report" (`qaModeLine`).
      */
     qa?: boolean;
-    /** How it reached the server (ADR 0250): `app` by default, for what the person typed in DougBot's own apps. */
-    origin?: "app" | "mcp" | "surface" | "whatsapp" | "portal";
+    /**
+     * How it reached the server (ADR 0250): `app` by default, for what the person typed in DougBot's own apps. Nothing
+     * the server decides to say on its own goes here: that is a notice to the agent (`deliverNotice`), never a message
+     * in a person's name.
+     */
+    origin?: "app" | "mcp" | "surface" | "whatsapp";
   },
   /**
    * `place`: the conversation and this person's keys there, when the caller already let them speak in it without

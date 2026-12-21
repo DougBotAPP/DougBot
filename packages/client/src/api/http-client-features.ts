@@ -14,7 +14,17 @@ import type {
 } from "../conversation/types";
 import { createCrmApi } from "../crm/api";
 import { createDashboardsApi } from "../dashboards/api";
-import type { DevChanges, DevCheck, DevDiff, DevIssue, DevPull } from "../dev/types";
+import type {
+  DevBridge,
+  DevBridgeRead,
+  DevBridgeSession,
+  DevChanges,
+  DevCheck,
+  DevComputerTools,
+  DevDiff,
+  DevIssue,
+  DevPull,
+} from "../dev/types";
 import { createKanbanApi } from "../kanban/api";
 import type { SignatureRequest } from "../lib/action-cards";
 import type {
@@ -2713,6 +2723,38 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
               query: { agentId, repo, q: q || undefined },
             })
           ).issues,
+        computerTools: (orgId, agentId) =>
+          request<DevComputerTools>(`${org(orgId)}/dev/computer-tools`, { query: { agentId } }),
+        bridge: (orgId, missionId) => request<DevBridge>(`${one(orgId, missionId)}/bridge`),
+        connectOrca: (orgId, missionId) =>
+          request<DevBridge>(`${one(orgId, missionId)}/bridge/orca/connect`, { json: {} }),
+        activateOrca: (orgId, missionId) =>
+          request<{ ok: boolean }>(`${one(orgId, missionId)}/bridge/orca/activate`, { json: {} }),
+        startT3: (orgId, missionId, input) =>
+          request<DevBridge & { session?: DevBridgeSession }>(`${one(orgId, missionId)}/bridge/t3/start`, {
+            json: input,
+          }),
+        startOrca: (orgId, missionId, input) =>
+          request<DevBridge & { session?: DevBridgeSession }>(`${one(orgId, missionId)}/bridge/orca/start`, {
+            json: input,
+          }),
+        readSession: (orgId, missionId, tool, sessionId, limit) =>
+          request<DevBridgeRead>(`${one(orgId, missionId)}/bridge/sessions/${enc(tool)}/${enc(sessionId)}`, {
+            query: { limit: limit ? String(limit) : undefined },
+          }),
+        sendSession: (orgId, missionId, tool, sessionId, input) =>
+          request<DevBridge>(`${one(orgId, missionId)}/bridge/sessions/${enc(tool)}/${enc(sessionId)}/send`, {
+            json: input,
+          }),
+        stopSession: (orgId, missionId, tool, sessionId) =>
+          request<DevBridge>(`${one(orgId, missionId)}/bridge/sessions/${enc(tool)}/${enc(sessionId)}/stop`, {
+            json: {},
+          }),
+        postSessionSummary: (orgId, missionId, tool, sessionId, note) =>
+          request<{ delivered: boolean }>(
+            `${one(orgId, missionId)}/bridge/sessions/${enc(tool)}/${enc(sessionId)}/post`,
+            { json: note ? { note } : {} },
+          ),
       };
     })(),
     aiGovernance: {

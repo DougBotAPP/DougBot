@@ -1289,6 +1289,15 @@ describe("server verification and end-to-end stage runs", () => {
     expect(rotatedSessionId).toBeDefined();
     expect(rotatedSessionId).not.toBe(seen[0]?.session?.id);
 
+    const [checkpoint] = await fx.db
+      .select({ transcript: schema.agentRuns.transcript })
+      .from(schema.agentRuns)
+      .where(eq(schema.agentRuns.id, run.id));
+    expect(checkpoint?.transcript).toMatchObject({
+      stages: [{ stage: "stage 1" }],
+      pendingStage: { stageIndex: 0, next: "stage 2 work", rotated: true, targetSessionId: rotatedSessionId },
+    });
+
     // Simulate a server restart / job retry re-claiming the run from DB.
     await executeRun(engineDeps, run.id, { finalAttempt: false });
     expect(seen).toHaveLength(3);
