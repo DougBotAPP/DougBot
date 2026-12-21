@@ -1274,7 +1274,7 @@
         "developer": "Pengembang",
         "governance": "Tata kelola"
       },
-      "devOnLead": "Mode dev aktif: pengaturan teknis ada di Pengembang, dengan tampilan yang sama.",
+      "devOnLead": "Mode teknis aktif: pengaturan teknis ada di Pengembang, dengan tampilan yang sama.",
       "company": "Perusahaan",
       "companySub": "{{name}} · logo, nama, dan zona waktu",
       "about": "Tentang perusahaan",
@@ -1315,9 +1315,9 @@
       "notificationsSub": "Keputusan dan permintaan klien",
       "notificationsOn": "Aktif",
       "notificationsOff": "Nonaktif",
-      "simpleMode": "Mode sederhana",
+      "simpleMode": "Antarmuka sederhana",
       "simpleModeHelp": "Mengurangi efek visual dan menyembunyikan detail laporan rutinitas.",
-      "devMode": "Mode dev",
+      "devMode": "Mode teknis",
       "devModeOff": "Menampilkan pengaturan teknis: konektor MCP, kunci, webhook, komputer, log",
       "devModeOn": "Anda dapat melihat pengaturan teknis."
     },

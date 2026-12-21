@@ -3321,7 +3321,7 @@
     "value": "Governance"
   },
   "places.settings.devOnLead": {
-    "value": "Dev mode is on: the technical settings are in Developer, with the same look."
+    "value": "Technical mode is on: the technical settings are in Developer, with the same look."
   },
   "places.settings.company": {
     "value": "Company"
@@ -3426,13 +3426,13 @@
     "value": "Off"
   },
   "places.settings.simpleMode": {
-    "value": "Simple mode"
+    "value": "Simple interface"
   },
   "places.settings.simpleModeHelp": {
     "value": "Reduces visual effects and collapses the details of routine reports."
   },
   "places.settings.devMode": {
-    "value": "Dev mode"
+    "value": "Technical mode"
   },
   "places.settings.devModeOff": {
     "value": "Shows the technical settings: MCP connectors, keys, webhooks, computers, logs"

@@ -16,7 +16,8 @@ the branches well and hide what the work looks like running; a chat does the opp
 
 1. **One page per workspace, DEV**, with everything of a request side by side: the conversation, what runs, the code
    and the pull request. It is a view over missions: it keeps no list, state or permission of its own, and what starts
-   in it is a mission like any other. It stands in the rail of whoever has Modo Dev on.
+   in it is a mission like any other. It stands in everyone's rail (addendum
+   2026-12-21).
 2. **The list speaks of the work, not of git.** Requests by repository, each with one word (Espera você, Trabalhando,
    Check falhou, Pronto), and on top only what waits on the person reading it. The branch is there, second. The word follows the order of the
    panel's next step, and what GitHub said last, whether it would merge included, is kept on the mission: the list, the
@@ -79,3 +80,17 @@ changed:
   fast-forwards its folder to the branch on GitHub, as it does after "Atualizar com main": the computer's permissions
   may refuse the agent's own `git pull`. When the folder has changes of its own, the agent is told to bring the commits
   in first.
+
+## Addendum 2026-12-21: DEV for everyone
+
+DEV was shown only with Modo Dev on, so whoever had never opened that setting could not find it. At the owner's request:
+
+- **It is in everyone's rail**: under "…" by default, on the bar itself, after Tarefas, with the technical mode on
+  (`railDefault` in `packages/client/src/lib/rail-pages.ts`). A bar someone arranged keeps its arrangement, with DEV
+  under "…" until they put it on the bar. The command menu lists it for everyone too.
+- **The two modes have other names.** "Modo Dev" is now "Modo técnico" (Technical mode) and "Modo simples" is
+  "Interface simples" (Simple interface), so neither is taken for the DEV page. The choice behind them
+  (`chatPrefs.advanced`, doug-0045) and the names in the code stay.
+- **A long list opens with a search.** The kit's `Select` with ten options or more (`SEARCH_FROM`) opens as a
+  `SearchSelect`, its field focused, accents and capitals ignored: "Quem lidera" in a workspace of thirty agents was a
+  list to scroll. An app gives the words through `SelectSearchContext`; with none, the list stays as it was.

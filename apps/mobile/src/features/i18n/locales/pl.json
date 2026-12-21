@@ -4326,7 +4326,7 @@
       "connectors": "Połączone aplikacje",
       "usage": "AI i plan",
       "developer": "Deweloper",
-      "devMode": "Tryb Dev",
+      "devMode": "Tryb techniczny",
       "devModeOff": "Pokazuje ustawienia techniczne: konektory MCP, klucze, webhooki, komputery, logi",
       "devModeOn": "Ustawienia techniczne są dla Ciebie widoczne."
     },

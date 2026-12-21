@@ -3840,7 +3840,7 @@
       "connectors": "已连接的应用",
       "usage": "AI 和套餐",
       "developer": "开发者",
-      "devMode": "开发者模式",
+      "devMode": "技术模式",
       "devModeOff": "显示技术设置:MCP 连接器、密钥、Webhook、电脑、日志",
       "devModeOn": "你可以查看技术设置。"
     },

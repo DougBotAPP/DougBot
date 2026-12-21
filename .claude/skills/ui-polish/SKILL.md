@@ -92,7 +92,7 @@ The glass (docs/adr/doug-0055-redesign-vidro.md; the owner's QA of 24 November 2
 42. Fields are glass inside glass panels. A token computed from tokens a panel overrides (`--field-bg` from `--sunken`) is computed once at the root: re-declare it in the panel's scope too.
 43. One class names one thing. A button sharing its class with a dialog's body (`portal-send`) took the body's column and stacked its icon over its words.
 44. Only the brand's colours on a chart or a meter: lines silver, lime for now and today. An agent's own colour stays on its face.
-45. Simple screens show no ids and no field names in another language: a request's values are labelled in the reader's words (`approvals.fields`), ids only with Modo Dev.
+45. Simple screens show no ids and no field names in another language: a request's values are labelled in the reader's words (`approvals.fields`), ids only with Modo técnico.
 46. A button floating over words ("Fim da resposta", the jump to the latest) is opaque, its hover too: built on `--vd-base`, never `--vd-pill`. `apps/web/test/vidro-rules.test.ts` holds it.
 47. One agent, one face: a still bot (`BotFace`, small sizes, the Mac at rest) is the figure the living one (`BotVivo`) has, never the old SVG form. `packages/ui/test/bot-still.test.ts` holds it.
 
@@ -308,6 +308,11 @@ An email is an email (20 December 2026)
     where, until when) in a narrow one beside it, parted by its own room, its top clear of the notice island. How it got there is one quiet line that opens on a click, never a card of its own. A time ahead is said by `upcomingAt`, never `whenAt` ("agora").
     `apps/web/test/approval-email.test.tsx`, `packages/engine/test/connector-email.test.ts` and
     `packages/client/test/approval-email.test.ts` hold it.
+
+A long list has a search (21 December 2026)
+91. A select of ten options or more opens with a search field, focused, that ignores accents and capitals. The kit's
+    `Select` does it alone (`SEARCH_FROM`): never a long list to scroll, nor a search of a screen's own beside one.
+    `packages/ui/test/select.test.tsx` holds it.
 
 No machine words
 53. No raw markup or server English reaches a person. An agent's line in an answer line's shape that draws nothing

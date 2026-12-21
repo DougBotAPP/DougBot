@@ -71,7 +71,7 @@ describe("the settings", () => {
 
   test("the first setting changes the look immediately, survives reopening and leaves the rail and Dev mode alone", async () => {
     const state = withChatPrefs(seedState(), { advanced: true, textSize: "xl" });
-    const toggle = () => screen().getByRole("switch", { name: "Modo simples" });
+    const toggle = () => screen().getByRole("switch", { name: "Interface simples" });
     const root = document.documentElement;
     await go("settings", state);
     expect(document.querySelector(".settings__body [data-row]")?.contains(toggle())).toBe(true);
@@ -105,7 +105,7 @@ describe("the settings", () => {
     expect(root.style.getPropertyValue("--vd-accent")).toBe("#D0B9FF");
     expect(root.style.getPropertyValue("--lab-pane")).toBe("#14171C");
     expect(document.querySelector('[data-row="accent"]')?.textContent).toContain("Violeta");
-    await click(screen().getByRole("switch", { name: "Modo simples" }));
+    await click(screen().getByRole("switch", { name: "Interface simples" }));
     expect(document.querySelector('[data-row="palette"]')).toBeNull();
     expect(root.style.getPropertyValue("--lab-pane")).toBe("");
     expect(root.style.getPropertyValue("--vd-accent")).toBe("#D0B9FF");
@@ -121,7 +121,7 @@ describe("the settings", () => {
     };
     await renderApp(`/org/${ORG_ID}/settings`, { api });
     await settle(8);
-    const toggle = screen().getByRole("switch", { name: "Modo simples" });
+    const toggle = screen().getByRole("switch", { name: "Interface simples" });
     expect(document.querySelector(".settings__body [data-row]")?.contains(toggle)).toBe(true);
     await click(toggle);
     expect(document.documentElement.hasAttribute("data-simple-mode")).toBe(false);
@@ -132,7 +132,7 @@ describe("the settings", () => {
   test("Modo Dev in Geral (doug-0045's choice, renamed: docs/adr/doug-0055-redesign-vidro.md) saves it and adds Desenvolvedor", async () => {
     const { state } = await go("settings/start");
     expect(rows()).not.toContain("Desenvolvedor");
-    const toggle = screen().getByRole("switch", { name: "Modo Dev" });
+    const toggle = screen().getByRole("switch", { name: "Modo técnico" });
     expect(toggle.getAttribute("aria-checked")).toBe("false");
     await click(toggle);
     expect(state.me?.organizations[0]?.chatPrefs).toEqual({ advanced: true });
