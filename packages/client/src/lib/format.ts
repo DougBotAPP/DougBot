@@ -39,19 +39,32 @@ export function formatTokensShort(t: TFunction, locale: string, value: number) {
   return formatInt(locale, value);
 }
 
-const dateFormats = new Map<string, Intl.DateTimeFormat>();
+// A cached Intl formatter fixes its time zone. Two devices' zones can have the same offset today and
+// different offsets on the day of a message. Copy that instant's local calendar fields before formatting.
+// These formats show no zone name. A routine with an explicit zone uses the original instant instead.
+function localClock(date: Date) {
+  const clock = new Date(0);
+  clock.setUTCFullYear(date.getFullYear(), date.getMonth(), date.getDate());
+  clock.setUTCHours(date.getHours(), date.getMinutes(), date.getSeconds(), date.getMilliseconds());
+  return clock;
+}
 
-/**
- * One formatter per language and options, kept: making one costs far more than using it, and opening a conversation
- * formats every message's time (over a thousand made for a conversation of 185 messages before they were kept).
- * A formatter fixes the time zone it was made in, so the device's offset is in the key: an app left open across a
- * time zone change formats in the new zone.
- */
+function makeDateFormat(locale: string, options: Intl.DateTimeFormatOptions) {
+  const fmt = new Intl.DateTimeFormat(locale, { timeZone: "UTC", ...options });
+  return {
+    hour12: fmt.resolvedOptions().hour12 === true,
+    format: (date: Date) => fmt.format(options.timeZone ? date : localClock(date)),
+    formatToParts: (date: Date) => fmt.formatToParts(options.timeZone ? date : localClock(date)),
+  };
+}
+
+const dateFormats = new Map<string, ReturnType<typeof makeDateFormat>>();
+
 function dateFormat(locale: string, options: Intl.DateTimeFormatOptions) {
-  const key = `${locale}|${new Date().getTimezoneOffset()}|${JSON.stringify(options)}`;
+  const key = `${locale}|${JSON.stringify(options)}`;
   let format = dateFormats.get(key);
   if (!format) {
-    format = new Intl.DateTimeFormat(locale, options);
+    format = makeDateFormat(locale, options);
     dateFormats.set(key, format);
   }
   return format;
@@ -60,7 +73,7 @@ function dateFormat(locale: string, options: Intl.DateTimeFormatOptions) {
 /** Whether the locale writes 12-hour times ("1 PM") rather than 24-hour ("13:00"). */
 export function uses12h(locale: string) {
   try {
-    return dateFormat(locale, { hour: "numeric" }).resolvedOptions().hour12 === true;
+    return dateFormat(locale, { hour: "numeric" }).hour12;
   } catch {
     return false;
   }
