@@ -7,7 +7,7 @@ setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { brainDialog, brainRows, brainScreen, mainButton, pickRow, toScreen } from "./ai-picker";
-import { ADA_ID, ATLAS_ID, createFakeApi, fakeAgentBrain, fakeMachinesOf, ORG_ID, seedState } from "./fake-api";
+import { ADA_ID, ATLAS_ID, createFakeApi, fakeAgentBrain, fakeMachinesOf, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { shownText } from "./hint";
 import { renderApp, settle } from "./render";
 
@@ -40,8 +40,7 @@ const account = (patch: Partial<MachineAccount> & Pick<MachineAccount, "id" | "l
 });
 
 /** Ada on the MacBook, thinking with `view`'s account; `owner`: who owns Ada and Atlas. */
-async function ada(view: Partial<AgentBrain>, owner = "u-walter") {
-  const state = seedState();
+async function ada(view: Partial<AgentBrain>, owner = "u-walter", state = seedState()) {
   for (const a of state.agents)
     if (a.id === ADA_ID || a.id === ATLAS_ID) {
       a.ownerUserId = owner;
@@ -77,8 +76,7 @@ describe("an admin on someone else's agent", () => {
     const admin = { canUsePlans: false, canManageAccounts: false, ownSignIn: false };
     await ada({ account: "acct_joao", accounts: [theirs, other], ...admin }, "u-joao");
     const d = await brainDialog("Quem pensa pela Ada");
-    // Whose accounts these are, said on the first screen.
-    expect(shownText(d)).toContain("Só contas de João");
+    expect(shownText(d)).not.toContain("Só contas de");
     await toScreen(d, "Trocar de conta");
     // The one in use; by AI, João's other account, his to give: saying whose it is, not to be picked; the workspace's
     // key, the admin's to pick, picked.
@@ -93,6 +91,30 @@ describe("an admin on someone else's agent", () => {
     // No sign-in here and no other AI to connect: those are the owner's (ADR 0160, addendum).
     expect(within(d).queryByRole("button", { name: /^Conectar outra IA/ })).toBeNull();
     expect(within(d).queryByRole("button", { name: /^Entrar/ })).toBeNull();
+  });
+});
+
+describe("who answers for the agent, on its settings", () => {
+  const LEAVES = "Esta IA só atende os agentes de quem a conectou.";
+  const nobody = async (serves: "everyone" | "owner") => {
+    const own = account({ id: "acct_own", label: "Claude Max", serves });
+    const { api } = await ada({ account: "acct_own", accounts: [own] }, "u-walter", seedLegacyState());
+    cleanup();
+    await renderApp(`/org/${ORG_ID}/agents/${ADA_ID}?tab=settings`, { api });
+    await settle(8);
+    expect(document.body.textContent).not.toContain(LEAVES);
+    const field = within(document.body).getByRole("combobox", { name: "Responsável" });
+    field.focus();
+    await act(async () => fireEvent.keyDown(field, { key: "Enter" }));
+    await click(within(document.body).getByRole("option", { name: /^Sem responsável/ }));
+  };
+
+  test("nobody: its AI stays and nothing is said; one kept to its person says it leaves, before saving", async () => {
+    await nobody("everyone");
+    expect(document.body.textContent).not.toContain(LEAVES);
+    cleanup();
+    await nobody("owner");
+    expect(document.body.textContent).toContain(LEAVES);
   });
 });
 

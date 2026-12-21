@@ -3871,7 +3871,7 @@
       "answering": "{{name}} yanıtlıyor…",
       "stillMissing": "{{name}} hâlâ bağlı bir yapay zekaya sahip değil."
     },
-    "locked": "{{name}} için yapay zekayı kim bağlar: API anahtarıyla bir yönetici ya da kendi planıyla {{owner}}.",
+    "locked": "{{name}} için yapay zekayı kim bağlar: {{owner}} ya da bir yönetici.",
     "lockedAdmins": "Yapay zekayı yalnızca bir yönetici bağlayabilir.",
     "cheapest": {
       "action": "OpenCode'u ücretsiz kullan",
@@ -9014,8 +9014,7 @@
       "allTitle": "Tüm hesaplar",
       "search": "Hesap veya kişi ara",
       "none": "Bu adla bir hesap yok.",
-      "other": "Başka bir yapay zeka bağla",
-      "told": "{{name}} bununla ilgili bir e-posta alır."
+      "other": "Başka bir yapay zeka bağla"
     },
     "team": {
       "title": "Ekip için bir yapay zeka bağlayın",
@@ -11497,7 +11496,6 @@
         "none": "Hiçbir bilgisayarda yok",
         "planModel": "Model",
         "account": "Hesap",
-        "accountWho": "Yalnızca {{name}} sorumlusu {{owner}} hesapları: bir plan yalnızca sahibinin ajanları için düşünür.",
         "accountSignedOut": "Oturum kapandı, yeniden giriş yapın",
         "accountUnknown": "Giriş doğrulanmadı, yakında yeniden kontrol edilecek",
         "thisComputer": "{{computer}} hesabı",
@@ -12817,6 +12815,7 @@
     "noOwnerOption": "Sahip yok",
     "noOwnerShort": "Uyarıları yöneticiler alır ve onaylar",
     "noOwnerHelp": "Sahip olmadan uyarıları yöneticiler alır ve hassas işlemleri onaylar.",
+    "ownerPlanLeaves": "Bu yapay zeka yalnızca onu bağlayan kişinin ajanlarına hizmet eder. Kaydettiğinizde burada bağlı başka bir hesap ya da API anahtarı devreye girer.",
     "ownerHelp": "Bütçe uyarılarını alır ve hassas işlemleri onaylar.",
     "ownerYours": "Ajanı oluşturan kişi onun sahibidir. Bir yönetici daha sonra başka birine devredebilir.",
     "accessAdmins": "Ajanlara uygulama ve posta kutusu erişimini yalnızca yöneticiler verir. Oluşturulduktan sonra bir yöneticiye sorun.",
@@ -28209,7 +28208,7 @@
       "brain_unavailable_paused": "{{brain}} uygulamasının çalıştığı bilgisayar duraklatıldı. Devam ettirilince yanıtlayacağım.",
       "brain_unavailable_commands_off": "{{brain}} bilgisayarımda kapalı. Bilgisayarla ilgilenen kişi açınca yanıtlayacağım.",
       "brain_unavailable_outdated": "{{brain}}'ın yanıt verebilmesi için bilgisayarımdaki programın güncellenmesi gerekiyor. Güncellenir güncellenmez yanıt vereceğim.",
-      "brain_unavailable_plan_owner": "{{brain}}, sahibime ait olmayan bir planla düşünecekti, bu yüzden kullanmıyorum. Sayfamda sahibimin hesabını bağlayın.",
+      "brain_unavailable_plan_owner": "{{brain}}, yalnızca kendisini bağlayan kişinin ajanlarına hizmet eden bir hesapta. Sayfamda başka bir hesap seçin.",
       "provider_unavailable": "Yapay zeka sağlayıcım şu anda yanıt vermiyor. Geri gelir gelmez yanıt vereceğim.",
       "provider_wait_rate_limit": "{{provider}} şu anda bu anahtarın isteklerini sınırlıyor. İzin verir vermez yanıt vereceğim.",
       "provider_wait_down": "{{provider}} şu anda çalışmıyor veya aşırı yüklü. Geri gelir gelmez yanıt vereceğim.",

@@ -7,11 +7,12 @@ import type { Agent } from "./agents";
 import { effectiveFallbackMode } from "./brains/fallback-chain";
 import {
   accountFailureKey,
+  accountWithNonePicked,
   type BrainPlan,
   computerBrainUnavailable,
   NO_AI_CODES,
-  planIsOwners,
   planLimitOf,
+  planThinksFor,
   providerFailureHeld,
   standInEffortOf,
   storedPlanUsage,
@@ -19,6 +20,7 @@ import {
 import type { BrainAccount, BrainKind, BrainSession } from "./brains/types";
 import { machineRule, mayUseDevice } from "./devices";
 import type { MachineStatus } from "./machine-hub";
+import { accountServesSql } from "./plan-access";
 import { isRightHand } from "./right-hand";
 
 const { agentRuns, machineAccounts, machines } = schema;
@@ -32,8 +34,8 @@ export interface SpillRecord {
 type SpillDeps = { db: Executor; machines?: { status(machineId: string): Promise<MachineStatus | null> } };
 
 /**
- * The run's computer plan moved to `machineId`, on a sign-in there the agent's owner has (an account of theirs, else
- * the computer's own sign-in when they connected it): null when that plan can't think there now.
+ * The run's computer plan moved to `machineId`, on a sign-in there that serves the agent (`accountWithNonePicked`):
+ * null when that plan can't think there now.
  */
 export async function spillPlan(
   deps: SpillDeps,
@@ -43,44 +45,22 @@ export async function spillPlan(
   session: { id: string; resume: boolean },
 ): Promise<BrainPlan | null> {
   if (plan.kind === "model" || !deps.machines) return null;
-  const [status, row] = await Promise.all([
+  const [status, account] = await Promise.all([
     deps.machines.status(machineId).catch(() => null),
-    deps.db
-      .select({
-        id: machineAccounts.id,
-        label: machineAccounts.label,
-        status: machineAccounts.status,
-        provider: machineAccounts.provider,
-      })
-      .from(machineAccounts)
-      .where(
-        and(
-          eq(machineAccounts.orgId, agent.orgId),
-          eq(machineAccounts.machineId, machineId),
-          eq(machineAccounts.kind, plan.kind),
-          eq(machineAccounts.status, "active"),
-          eq(machineAccounts.createdBy, agent.ownerUserId ?? ""),
-        ),
-      )
-      .limit(1)
-      .then(([r]) => r),
+    accountWithNonePicked(deps.db, agent, plan.kind, machineId),
   ]);
-  const account: BrainAccount | undefined = row
-    ? { id: row.id, label: row.label, status: "active", ...(row.provider ? { provider: row.provider } : {}) }
-    : undefined;
   const usage = await storedPlanUsage(deps.db, agent.orgId, machineId, plan.kind, account?.id).catch(() => null);
   const model =
     plan.kind === "claude_code" && plan.model && !isAutoModel(plan.model)
       ? claudeCodeModel(planOf(account?.provider), plan.model)
       : plan.model;
-  const ownersPlan = await planIsOwners(
+  const serves = await planThinksFor(
     deps.db,
     { orgId: agent.orgId, ownerUserId: agent.ownerUserId },
     machineId,
     account,
   );
-  if (computerBrainUnavailable(plan.kind, machineId, status, Date.now(), account, ownersPlan, usage, model))
-    return null;
+  if (computerBrainUnavailable(plan.kind, machineId, status, Date.now(), account, serves, usage, model)) return null;
   const { account: _home, usage: _homeUsage, ...rest } = plan;
   return {
     ...rest,
@@ -124,7 +104,7 @@ type ChainAgent = Pick<Agent, "id" | "orgId" | "ownerUserId" | "brainAccountPinn
 /**
  * The accounts on `machineId` of `kind` a run of `agent` may go on with at its plan's limit (ADR 0041 §6): a CLI
  * sign-in (never a key, which is paid by the token) shared between agents, whose owner is still a member
- * (`planIsOwners`) and that serves this agent: its owner's own, or one that serves everyone. The right hand goes on
+ * (`planThinksFor`) and that serves this agent: its owner's own, or one that serves everyone. The right hand goes on
  * only with the accounts of the person it answers (`forPerson`), so never on a plan someone else gave it. `keep`: the run's own
  * accounts, whatever their sharing. A one-agent login is never another's: the runner lends its folder to that agent only.
  */
@@ -144,14 +124,14 @@ function chainWhere(agent: ChainAgent, kind: string, machineId: string, forPerso
       ? forPerson === owner
         ? eq(machineAccounts.createdBy, owner)
         : sql`false`
-      : or(eq(machineAccounts.createdBy, owner), eq(machineAccounts.serves, "everyone")),
+      : accountServesSql(agent.ownerUserId),
     keep.length > 0
       ? or(inArray(machineAccounts.id, keep), eq(machineAccounts.shared, true))
       : eq(machineAccounts.shared, true),
   );
 }
 
-/** Its owner still in the workspace (`planIsOwners`). */
+/** Its owner still in the workspace (`planThinksFor`). */
 const ownerIsMember = and(
   eq(schema.organizationMembers.orgId, machineAccounts.orgId),
   eq(schema.organizationMembers.userId, machineAccounts.createdBy),
@@ -178,9 +158,9 @@ export async function nextAccountPlan(
   } = {},
 ): Promise<NextAccount> {
   const machineId = plan.session?.machineId;
-  const owner = agent.ownerUserId;
+  const owner = agent.ownerUserId ?? "";
   const none = { plan: null, chain: 0 } as const;
-  if (!machineId || !owner || !plan.account || plan.missionId || !NEXT_ACCOUNT_KINDS.includes(plan.kind)) return none;
+  if (!machineId || !plan.account || plan.missionId || !NEXT_ACCOUNT_KINDS.includes(plan.kind)) return none;
   if (effectiveFallbackMode(agent) !== "inherit" || plan.account.provider) return none;
   const keep = [plan.account.id, ...(options.own ? [options.own] : [])];
   const [status, rows] = await Promise.all([
@@ -409,8 +389,7 @@ export async function movedAccountPlan(
   // Of its own account's refusal only what holds for the run on any account (the right hand's, say): its limit,
   // its sign-in or its owner's sharing belong to that account.
   const own = plan.unavailable;
-  const carried =
-    own && own.code !== "plan_limit" && own.code !== "plan_not_owner" && !NO_AI_CODES.has(own.code) ? own : null;
+  const carried = own && own.code !== "plan_limit" && !NO_AI_CODES.has(own.code) ? own : null;
   const why =
     computerBrainUnavailable(plan.kind, machineId, status, Date.now(), account, true, usage, model) ?? carried;
   const { unavailable: _, usage: _usage, ...rest } = plan;
@@ -442,8 +421,8 @@ export async function spillMayHelp(db: Executor, orgId: string, home: string): P
 /**
  * Spill-over: another online computer of the workspace that may think `personId`'s waited-on turn now, while the
  * agent's own (`plan.session.machineId`) is full. Its owner allowed it (`spill_own` for the owner's own turns,
- * `spill_others` for anyone's whose agents may use it), nothing waits in its line, and the agent's owner has a
- * sign-in there. A server install (an OS user per agent) is never one: the agent has no user of its own there.
+ * `spill_others` for anyone's whose agents may use it), nothing waits in its line, and a sign-in
+ * there serves the agent. A server install (an OS user per agent) is never one: the agent has no user of its own there.
  */
 export async function spillTarget(
   deps: SpillDeps,

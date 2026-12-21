@@ -14,6 +14,7 @@ import type {
   PlanUsage,
 } from "../api/types";
 import { ACCOUNT_KINDS } from "./account-kinds";
+import { looksAfter } from "./audience";
 import { joinNames } from "./format";
 import { isPlanId, loginPerAgent, planName } from "./plans";
 import { shownKeys } from "./providers";
@@ -193,17 +194,17 @@ export function removableLogins<A extends MachineAccount>(accounts: readonly A[]
 
 /**
  * "Use for…" an account that thinks for all of its owner's agents there (`shared`): the viewer's agents on its
- * computer that don't think with it yet. Never one on the workspace's API key: a plan makes an agent answer only
- * its owner, so that one moves on its own page.
+ * computer that don't think with it yet, and those nobody answers for that they manage, unless the account is kept to
+ * its person. Never one on the workspace's API key: that one moves on its own page.
  */
-export function agentsToGive<A extends { id: string; ownerUserId: string | null }>({
+export function agentsToGive<A extends { id: string; ownerUserId: string | null; canManage?: boolean }>({
   account,
   agents,
   machine,
   viewerId,
   onKey,
 }: {
-  account: Pick<MachineAccount, "shared" | "mine" | "usedByIds">;
+  account: Pick<MachineAccount, "shared" | "mine" | "usedByIds" | "serves">;
   agents: readonly A[];
   /** The account's computer (`useMachines`): the agents on it. */
   machine: Pick<Machine, "agents"> | undefined;
@@ -214,7 +215,8 @@ export function agentsToGive<A extends { id: string; ownerUserId: string | null 
   if (account.shared !== true || !account.mine || !machine) return [];
   const here = new Set(machine.agents.map((a) => a.id));
   const using = new Set(account.usedByIds ?? []);
-  return agents.filter((a) => here.has(a.id) && a.ownerUserId === viewerId && !using.has(a.id) && !onKey(a.id));
+  const gives = (a: A) => (a.ownerUserId === null && account.serves === "owner" ? false : looksAfter(a, viewerId));
+  return agents.filter((a) => here.has(a.id) && gives(a) && !using.has(a.id) && !onKey(a.id));
 }
 
 /**
@@ -489,6 +491,25 @@ export const ownSignInReady = (
       row.canAdd === true &&
       (brain?.ownSignIn === true || (brain !== undefined && row.mine === false))
     : brain?.ownSignIn === true && row?.own?.[kind] !== undefined;
+
+/** The viewer may connect a plan of theirs for the agent. An older server lets only its owner. */
+export const mayConnectPlans = (brain: Pick<AgentBrain, "canUsePlans" | "canConnectPlans">) =>
+  brain.canConnectPlans ?? brain.canUsePlans;
+
+/**
+ * What the agent thinks with stops serving it once `next` (null: nobody) answers for it in place of `owner`: an
+ * account kept to its person ("Só eu"), or its computer's own sign-in. Any other AI stays whoever answers for it.
+ */
+export function planLeavesWithOwner(
+  brain: Pick<AgentBrain, "brain" | "account" | "accounts" | "ownSignIn">,
+  owner: string | null | undefined,
+  next: string | null,
+): boolean {
+  if (brain.brain === "model" || next === (owner ?? null)) return false;
+  if (brain.account === null) return brain.ownSignIn;
+  const account = brain.accounts.find((a) => a.id === brain.account);
+  return account?.serves === "owner" && account.ownerId !== next;
+}
 
 /**
  * An agent's account choice lists the computer's own sign-in where it is ready (`ownSignInReady`), and while the

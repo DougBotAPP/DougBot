@@ -639,8 +639,8 @@ async function computerNamed(db: Database, at: DraftPlace, asked: string): Promi
 /**
  * The AI the draft suggests (ADR 0081): the first account of `userId`'s that thinks for no agent (an active
  * sign-in on a computer still there), else the workspace's model when a new agent on it would have a key, else
- * none. A plan thinks only for its owner's agents (ADR 0059 §3), so an account is suggested only to someone who
- * may create the agent and own it. `onMachine`: the agent works on that computer (`AgentDraft.computer`), so only an
+ * none. An account of theirs is suggested only to someone who may create the agent and own it, which it serves
+ * whomever it is kept to (ADR 0059 §3). `onMachine`: the agent works on that computer (`AgentDraft.computer`), so only an
  * account signed in there thinks for it (a computer's AI runs where its agent works).
  */
 export async function suggestAgentAi(
@@ -1153,7 +1153,7 @@ async function giveLines(
       return { ok: false as const, error: error instanceof Error ? error.message : String(error) };
     }
   };
-  // Its AI: an account of this person's that thinks for no agent (a plan thinks only for its owner's agents).
+  // Its AI: an account of this person's that thinks for no agent.
   // Its computer (docs/adr/doug-0166-agents-on-the-persons-computer.md): only who connected it gives it.
   const computer = draft.computer?.ownerUserId === userId ? draft.computer : null;
   const ai: SuggestedAi = apiOnly

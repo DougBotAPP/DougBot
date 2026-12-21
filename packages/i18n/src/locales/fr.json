@@ -4027,7 +4027,7 @@
       "answering": "{{name}} répond…",
       "stillMissing": "{{name}} n'a toujours aucune IA connectée."
     },
-    "locked": "Qui connecte l'IA de {{name}} : un admin, avec une clé API, ou {{owner}}, avec son propre abonnement.",
+    "locked": "Qui connecte l'IA de {{name}} : {{owner}} ou un admin.",
     "lockedAdmins": "Seul un admin peut connecter une IA.",
     "cheapest": {
       "action": "Utiliser OpenCode gratuitement",
@@ -9400,8 +9400,7 @@
       "allTitle": "Tous les comptes",
       "search": "Rechercher un compte ou une personne",
       "none": "Aucun compte à ce nom.",
-      "other": "Connecter une autre IA",
-      "told": "{{name}} reçoit un e-mail à ce sujet."
+      "other": "Connecter une autre IA"
     },
     "team": {
       "title": "Connecter une IA pour l'équipe",
@@ -11939,7 +11938,6 @@
         "none": "Aucun ordinateur ne l'a",
         "planModel": "Modèle",
         "account": "Compte",
-        "accountWho": "Seulement les comptes de {{owner}}, responsable de {{name}} : un plan ne pense que pour les agents de son propriétaire.",
         "accountSignedOut": "Déconnecté, reconnectez-vous",
         "accountUnknown": "Connexion non confirmée, vérifiée de nouveau bientôt",
         "thisComputer": "Compte de {{computer}}",
@@ -13332,6 +13330,7 @@
     "noOwnerOption": "Aucun responsable",
     "noOwnerShort": "Les admins reçoivent les alertes et approuvent",
     "noOwnerHelp": "Sans responsable, les admins reçoivent les alertes et approuvent les actions sensibles.",
+    "ownerPlanLeaves": "Cette IA ne sert que les agents de la personne qui l'a connectée. À l'enregistrement, un autre compte connecté ici ou la clé API prend le relais.",
     "ownerHelp": "Reçoit les alertes de budget et approuve les actions sensibles.",
     "ownerYours": "La personne qui crée l'agent en est responsable. Un admin peut le confier à quelqu'un d'autre plus tard.",
     "accessAdmins": "Seuls les admins donnent aux agents l'accès aux apps et aux boîtes mail. Une fois l'agent créé, demandez à un admin.",
@@ -29092,7 +29091,7 @@
       "brain_unavailable_paused": "L'ordinateur sur lequel tourne {{brain}} est en pause. Je répondrai dès qu'il aura repris.",
       "brain_unavailable_commands_off": "{{brain}} est désactivé sur mon ordinateur. Je répondrai dès que la personne qui s'en occupe l'activera.",
       "brain_unavailable_outdated": "Le programme de mon ordinateur doit être mis à jour pour que {{brain}} puisse répondre. Je répondrai dès qu'il sera à jour.",
-      "brain_unavailable_plan_owner": "{{brain}} réfléchirait avec un abonnement qui n'est pas celui de mon propriétaire, donc je ne l'utilise pas. Connectez le compte de mon propriétaire sur ma page.",
+      "brain_unavailable_plan_owner": "{{brain}} est sur un compte qui ne sert que les agents de la personne qui l'a connecté. Choisissez un autre compte sur ma page.",
       "provider_unavailable": "Mon fournisseur d'IA ne répond pas pour le moment. Je répondrai dès son retour.",
       "provider_wait_rate_limit": "{{provider}} limite les requêtes de cette clé pour le moment. Je répondrai dès que possible.",
       "provider_wait_down": "{{provider}} est en panne ou surchargé pour le moment. Je répondrai dès son retour.",

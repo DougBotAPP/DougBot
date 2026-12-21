@@ -265,9 +265,7 @@ describe("My Home as a mural (ADR 0135)", () => {
     await open(`/org/${ORG_ID}/home`, member.s);
     const locked = widget("Visitas");
     expect(locked.textContent).toContain("O plano de Ada foi desconectado.");
-    expect(locked.textContent).toContain(
-      "Quem conecta a IA de Ada: um admin, com uma chave de API, ou João, com o próprio plano.",
-    );
+    expect(locked.textContent).toContain("Quem conecta a IA de Ada: João ou um admin.");
     expect(within(locked).queryByRole("button", { name: "Conectar" })).toBeNull();
     cleanup();
 
@@ -352,9 +350,7 @@ describe("My Home as a mural (ADR 0135)", () => {
     await open(`/org/${ORG_ID}/home`, member);
     const locked = widget("Resumo");
     expect(within(locked).queryByRole("button", { name: "Conectar" })).toBeNull();
-    expect(locked.textContent).toContain(
-      "Quem conecta a IA de Doug: um admin, com uma chave de API, ou João, com o próprio plano.",
-    );
+    expect(locked.textContent).toContain("Quem conecta a IA de Doug: João ou um admin.");
   });
 
   test("a refresh that waits says what for and stands still; Update now on it says why it can't go sooner", async () => {

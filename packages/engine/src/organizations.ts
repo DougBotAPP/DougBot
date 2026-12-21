@@ -66,6 +66,7 @@ import { addressDomain } from "./mail/text";
 import { recordOperatorEvent } from "./operator-events";
 import { enqueue } from "./outbox";
 import { memberKeysSql, memberRankSql, type Permission, resolvePermissions } from "./permissions";
+import { settlePlansOfOwners } from "./plan-access";
 import { ensureRightHand, followOwner } from "./right-hand";
 import { queueWelcome } from "./right-hand-welcome";
 import { addMemberRolesInTx, createDefaultRoles, givableRoleIds, rolesStillThere, stillGivableRoleIds } from "./roles";
@@ -1268,30 +1269,6 @@ export async function removalPreview(
 }
 
 /**
- * A plan thinks only for its owner's agents (ADR 0059 §3, `updateAgent`): of these agents, each one on a computer
- * brain (any of them: Claude Code, Codex, Cursor, OpenCode, Grok, Antigravity) whose plan (an account, or the computer's own sign-in)
- * isn't its owner's, or that has no computer left, goes back to the API.
- */
-async function offPlansNotOwners(tx: Executor, orgId: string, ids: string[]) {
-  if (ids.length === 0) return [];
-  const rows = await tx
-    .update(agents)
-    .set({ brain: "model", brainAccountId: null, updatedAt: new Date() })
-    .where(
-      and(
-        eq(agents.orgId, orgId),
-        inArray(agents.id, ids),
-        ne(agents.brain, "model"),
-        sql`not exists (select 1 from ${schema.machines} m where m.id = ${agents.machineId} and m.deleted_at is null
-            and ${agents.ownerUserId} = case when ${agents.brainAccountId} is null then m.paired_by_user_id
-              else (select a.created_by from ${schema.machineAccounts} a where a.id = ${agents.brainAccountId}) end)`,
-      ),
-    )
-    .returning({ id: agents.id });
-  return rows.map((r) => r.id);
-}
-
-/**
  * Removes a member (or lets a member leave). The last owner can't leave. Their agents pass on (`heirOf`); the plans they signed in leave the agents, which go back to the API, and the computers they connected
  * here go with them (`personalMachines`) unless marked the workspace's (`releaseLeaverDevices`). Every agent loses their mailboxes (`dropMailOfOwner`). Their messages stay.
  */
@@ -1450,7 +1427,7 @@ export async function removeMember(
       }
       await releaseLeaverDevices(tx, orgId, targetUserId);
       const touched = [...new Set([...handed.map((a) => a.id), ...removed.flatMap((r) => r.freed)])];
-      const toApi = await offPlansNotOwners(tx, orgId, touched);
+      const toApi = await settlePlansOfOwners(tx, orgId, touched, actorId);
       const changed = [...new Set([...touched, ...released.agents.flatMap((a) => a.agentIds)])];
       await followOwner(tx, orgId);
       return { released, removed, handed, changed, heir, secrets, mailActions, toApi, tasks };
@@ -1605,27 +1582,26 @@ export async function deleteAccount(
     for (const computer of plan.computers) {
       const freed = await detachMachine(tx, { ...computer, kind: "connected" });
       // Their computer's own sign-in thought for these agents, whatever the brain: back to the API (`removeMember`).
-      await offPlansNotOwners(tx, computer.orgId, freed);
+      await settlePlansOfOwners(tx, computer.orgId, freed, userId);
       removed.push({ computer, freed });
     }
-    // Their agents are left with no owner, and a plan thinks only for its owner's (`planIsOwners`): whatever computer
-    // brain they had, they go back to the API.
-    const ownerless = plan.leaves.length
-      ? await tx
-          .update(agents)
-          .set({ brain: "model", brainAccountId: null, updatedAt: new Date() })
-          .where(
-            and(
-              inArray(
-                agents.orgId,
-                plan.leaves.map((o) => o.id),
-              ),
-              eq(agents.ownerUserId, userId),
-              ne(agents.brain, "model"),
-            ),
-          )
-          .returning({ id: agents.id, orgId: agents.orgId })
-      : [];
+    // Their agents are left with no owner: they keep a plan that serves the workspace, and the ones on a plan that
+    // served only their agents go back to the API (`plan-access.ts`).
+    const orphans: { orgId: string; id: string; toApi: boolean }[] = [];
+    for (const org of plan.leaves) {
+      const theirs = await tx
+        .select({ id: agents.id })
+        .from(agents)
+        .where(and(eq(agents.orgId, org.id), eq(agents.ownerUserId, userId)));
+      const off = await settlePlansOfOwners(
+        tx,
+        org.id,
+        theirs.map((a) => a.id),
+        userId,
+        null,
+      );
+      orphans.push(...theirs.map((a) => ({ orgId: org.id, id: a.id, toApi: off.includes(a.id) })));
+    }
     if (options.emails) await queueAccountDeletedEmail(tx, userId, closed, options.emails);
     await enqueueAccountContact(tx, userId);
     await tx.delete(users).where(eq(users.id, userId));
@@ -1649,10 +1625,10 @@ export async function deleteAccount(
       payload: { userId },
       maxAttempts: ORG_FILES_PURGE_ATTEMPTS,
     });
-    return { plan, closed, released, removed, mailActions, ownerless };
+    return { plan, closed, released, removed, mailActions, orphans };
   });
   if (!done) return false;
-  const { plan, closed, released, removed, mailActions, ownerless } = done;
+  const { plan, closed, released, removed, mailActions, orphans } = done;
   caches.pinnedOwner.clear();
   caches.userNames.delete(userId);
   caches.userLocales.delete(userId);
@@ -1676,11 +1652,12 @@ export async function deleteAccount(
   const { releaseQuestionsOf } = await import("./questions");
   for (const org of plan.leaves) {
     await releaseQuestionsOf({ db, pubsub: options.pubsub }, org.id, userId);
-    const toApi = ownerless.filter((a) => a.orgId === org.id).map((a) => a.id);
+    const left = orphans.filter((a) => a.orgId === org.id);
+    const toApi = left.filter((a) => a.toApi).map((a) => a.id);
     const changed = [
       ...released.agents.filter((a) => a.orgId === org.id).flatMap((a) => a.agentIds),
       ...removed.filter((r) => r.computer.orgId === org.id).flatMap((r) => r.freed),
-      ...toApi,
+      ...left.map((a) => a.id),
     ];
     for (const id of changed) caches.agents.delete(`${org.id}:${id}`);
     await wakeAgentsBrainWaits({ db, pubsub: options.pubsub }, org.id, toApi);

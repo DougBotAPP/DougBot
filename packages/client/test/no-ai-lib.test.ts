@@ -18,6 +18,8 @@ import {
   CLOUD_INSTALL_WAIT_MS,
   catchUp,
   cheapestWayOut,
+  connectsAmong,
+  connectsPlanFor,
   defaultChoice,
   defaultTarget,
   dimmedLine,
@@ -123,6 +125,32 @@ const MAC: AiComputer = {
 const gate = (patch: Partial<Parameters<typeof planGate>[0]> = {}) =>
   planGate({ choice: "claude", edition: "selfhost", setup: null, brain: brain(), computer: MAC, ...patch });
 
+describe("who connects a plan for which agent", () => {
+  const agent = (id: string, ownerUserId: string | null, over: Partial<Agent> = {}) => ({
+    id,
+    ownerUserId,
+    builtin: null,
+    canManage: false,
+    ...over,
+  });
+
+  test("its owner, who manages it, and on the right hand anyone; never a passer-by", () => {
+    expect(connectsPlanFor(agent("a", "ana"), "ana")).toBe(true);
+    expect(connectsPlanFor(agent("a", "bia", { canManage: true }), "ana")).toBe(true);
+    expect(connectsPlanFor(agent("a", null, { canManage: true }), "ana")).toBe(true);
+    expect(connectsPlanFor(agent("a", null, { builtin: "right_hand" }), "ana")).toBe(true);
+    for (const owner of ["bia", null]) expect(connectsPlanFor(agent("a", owner), "ana")).toBe(false);
+  });
+
+  test("of several named, the ones the person looks after; a teammate's only when none is theirs", () => {
+    const mine = agent("mine", "ana");
+    const nobodys = agent("nobodys", null, { canManage: true });
+    const bias = agent("bias", "bia", { canManage: true });
+    expect(connectsAmong([bias, mine, nobodys], "ana").map((a) => a.id)).toEqual(["mine", "nobodys"]);
+    expect(connectsAmong([bias, agent("other", "bia")], "ana").map((a) => a.id)).toEqual(["bias"]);
+  });
+});
+
 describe("planGate: what a plan's panel can do now", () => {
   test("the Cloud's computer on its way (preparing, a capacity wait, a problem) waits in place, before anything loads", () => {
     for (const view of [setup(), setup({ state: "waiting", reason: "capacity" }), setup({ state: "problem" })]) {
@@ -182,6 +210,14 @@ describe("planGate: what a plan's panel can do now", () => {
 
   test("an agent the viewer doesn't own, before anything about its computer", () => {
     expect(gate({ brain: brain({ canUsePlans: false, computer: null }) })).toEqual({ state: "locked", who: "owner" });
+  });
+
+  test("whoever may connect a plan for it signs in, whoever owns it or nobody", () => {
+    expect(gate({ brain: brain({ canUsePlans: false, canConnectPlans: true }) })).toEqual({ state: "ready" });
+    expect(gate({ brain: brain({ canUsePlans: true, canConnectPlans: false }) })).toEqual({
+      state: "locked",
+      who: "owner",
+    });
   });
 
   test("self-host with no computer for the agent: missing", () => {
@@ -1068,7 +1104,7 @@ describe("a card says the real cause, not that the agent has no AI", () => {
         "O programa no meu computador precisa ser atualizado para o Codex responder. Respondo assim que ele for atualizado.",
       );
     expect(serverBody(pt, "…", wait("plan_not_owner"))).toBe(
-      "O Codex pensaria com um plano que não é do meu dono, então não uso. Conecte a conta do meu dono na minha página.",
+      "O Codex está numa conta que só atende os agentes de quem a conectou. Escolha outra conta na minha página.",
     );
     // Its computer gone still waits for it to come back.
     expect(serverBody(pt, "…", wait("machine_offline"))).toBe(

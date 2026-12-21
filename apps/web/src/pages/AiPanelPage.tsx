@@ -118,8 +118,10 @@ function buildRuleOptions(
   agent?: AiCockpitAgent,
 ): { value: string; label: string }[] {
   const opts: { value: string; label: string }[] = [];
-  const allowPlans = agent ? agent.canUsePlans : true;
-  if (allowPlans && primaryAccount) {
+  // An account kept to its person ("Só eu") serves only the agents they own.
+  const serves = (a: SlottedAccount) =>
+    !agent || agent.canUsePlans || (agent.canConnectPlans === true && a.serves !== "owner");
+  if (primaryAccount && serves(primaryAccount)) {
     opts.push({
       value: FOLLOW_PRIMARY,
       label:
@@ -128,15 +130,13 @@ function buildRuleOptions(
           : t("aiCockpit.ruleFollowPrimary"),
     });
   }
-  if (allowPlans) {
-    for (const a of accounts) {
-      if ((a.accountRole ?? "queue") === "paused") continue;
-      const label = slotAccountName(t, a);
-      if ((a.accountRole ?? "queue") === "queue") {
-        opts.push({ value: `queue:${a.id}`, label: t("aiCockpit.ruleAccountQueue", { label }) });
-      }
-      opts.push({ value: `pinned:${a.id}`, label: t("aiCockpit.ruleAccountPinned", { label }) });
+  for (const a of accounts) {
+    if ((a.accountRole ?? "queue") === "paused" || !serves(a)) continue;
+    const label = slotAccountName(t, a);
+    if ((a.accountRole ?? "queue") === "queue") {
+      opts.push({ value: `queue:${a.id}`, label: t("aiCockpit.ruleAccountQueue", { label }) });
     }
+    opts.push({ value: `pinned:${a.id}`, label: t("aiCockpit.ruleAccountPinned", { label }) });
   }
   opts.push({
     value: API_ONLY,

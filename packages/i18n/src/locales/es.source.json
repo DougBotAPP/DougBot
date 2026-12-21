@@ -1,8 +1,14 @@
 {
   "shared": true,
   "changes": {
+    "noAi.locked": {
+      "value": "Who connects {{name}}'s AI: {{owner}} or an admin."
+    },
     "issues.now.stalledText": {
       "value": "Continue picks up where the agent stopped. Clear only takes it off this list, and the task stays on the board."
+    },
+    "chat.body.brain_unavailable_plan_owner": {
+      "value": "{{brain}} is on an account that only serves the agents of whoever connected it. Pick another account on my page."
     },
     "auth.desktop.doneLead": {
       "value": "You're signed in to the DougBot app. You can close this tab."
@@ -90,6 +96,11 @@
         "one": "{{count}} task cleared from the stalled ones",
         "other": "{{count}} tasks cleared from the stalled ones"
       }
-    }
+    },
+    "newAgent.ownerPlanLeaves": {
+      "value": "This AI only serves the agents of whoever connected it. When you save, another account connected here or the API key takes over."
+    },
+    "connectAi.chat.told": null,
+    "agentPage.work.brain.accountWho": null
   }
 }

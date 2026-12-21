@@ -18,7 +18,7 @@ Gemini that way. Then every turn failed `not_logged_in`:
 
 ## Decision
 
-1. **The engine** (`brainAccountFor` in `packages/engine/src/brains/select.ts`, `ownSignInStandIn`). An agent with no
+1. **The engine** (`brainAccountFor` in `packages/engine/src/brains/select.ts`, `accountWithNonePicked`). An agent with no
    account on its own computer thinks with a connected account of the same CLI there when the computer never proved
    its own sign-in (`ownSignInProven`: Claude Code's `claude auth status`, or a usage read of that CLI's own plan, the
    only two things a runner reports) and such an account may think for the agent (`planIsOwners`: it serves everyone,
@@ -51,7 +51,7 @@ The same happened for Gemini. Two causes:
    computer never proved its own sign-in. The views keyed it to the computer's own sign-in anyway, which listed a row
    no sign-in stands behind (Gemini's own sign-in is never proven: its CLI reports no usage of its own). Now
    `currentKey` (`packages/engine/src/plan-usage.ts`) picks the same account the turns do (`pickOwnSignInStandIn`,
-   shared with `ownSignInStandIn`).
+   shared with `accountWithNonePicked`).
 2. **The same Claude account signed in twice.** On a person's own computer Claude Code is often signed in at the
    terminal (the computer's own sign-in) and the person also adds that account. Both were real sign-ins and both
    were listed, with the same windows. The runner now reports which account its own sign-in is, as fingerprints

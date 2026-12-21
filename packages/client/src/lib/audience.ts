@@ -88,6 +88,12 @@ export const createsRoutinesFor = (agent: { canManageRoutines?: boolean; canTalk
 export const setsEditors = (agent: Pick<Agent, "ownerUserId" | "canManage">, myUserId: string) =>
   managesAgent(agent) || (agent.ownerUserId != null && agent.ownerUserId === myUserId);
 
+/** An agent whose AI is mine to look after without being asked: my own, and one nobody answers for that I manage. */
+export const looksAfter = (
+  agent: { ownerUserId?: string | null; canManage?: boolean } | null | undefined,
+  myUserId: string | null | undefined,
+) => (agent?.ownerUserId ? agent.ownerUserId === myUserId : managesAgent(agent));
+
 type NameOf = (id: string) => string | undefined;
 
 /** `agent.unavailable` (my own topic): a message of mine named an agent that won't answer me, never stored. */

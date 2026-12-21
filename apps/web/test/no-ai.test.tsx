@@ -888,14 +888,12 @@ describe("the agent's no-AI card", () => {
     expect(within(cardRow()).getByRole("button", { name: "Conectar" })).toBeTruthy();
   });
 
-  test("someone without the rights is told who connects it (an admin with a key, the owner with a plan)", async () => {
+  test("someone without the rights is told who connects it (its owner or an admin)", async () => {
     const state = withCard();
     if (state.me?.organizations[0]) state.me.organizations[0].role = "member";
     await open(state);
     // No Conectar that leads nowhere: the card itself says who can.
-    expect(cardRow().textContent).toContain(
-      "Quem conecta a IA de Ada: um admin, com uma chave de API, ou João, com o próprio plano.",
-    );
+    expect(cardRow().textContent).toContain("Quem conecta a IA de Ada: João ou um admin.");
     expect(within(cardRow()).queryByRole("button", { name: "Conectar" })).toBeNull();
   });
 
@@ -1188,7 +1186,7 @@ describe("Conectar uma IA for an agent with no AI: what the person already has, 
     expect(box.textContent).not.toContain("agora pensa com");
   });
 
-  test("someone else's agent: its owner's account shows, locked, his alone to pick; an admin may still give her a key", async () => {
+  test("someone else's agent: an admin uses a plan that serves everyone, or connects one of their own", async () => {
     const joao = acct({
       id: "acct_joao",
       label: "Claude Max",
@@ -1196,21 +1194,20 @@ describe("Conectar uma IA for an agent with no AI: what the person already has, 
       ownerId: "u-joao",
       ownerName: "João",
       mine: false,
+      serves: "everyone",
     });
     // Ada is João's; Walter owns the workspace.
     const state = withCard();
-    const { box, picker } = await connectAda(state, { accounts: [joao], canUsePlans: false, canManageAccounts: false });
-    const locked = within(picker).getByRole("button", { name: /^Claude Max/ }) as HTMLButtonElement;
-    expect(shownText(locked)).toBe("Claude MaxDe João");
-    expect(locked.disabled).toBe(true);
-    await click(locked);
-    expect(calls(state, "agents.setBrain")).toHaveLength(0);
-    expect(within(picker).getByRole("button", { name: /^Claude da Acme/ })).toBeTruthy();
-    // A plan for her is João's to connect, as his account is his to pick.
-    await chooseAi(box, "Claude");
-    expect(box.textContent).toContain(
-      "Quem conecta a IA de Ada: um admin, com uma chave de API, ou João, com o próprio plano.",
-    );
+    const { box, group } = await connectAda(state, {
+      accounts: [joao],
+      canUsePlans: false,
+      canConnectPlans: true,
+      canUseOthersPlans: true,
+    });
+    expect(haveTitles(box)).toContain("Claude Max");
+    expect(group()).toBeTruthy();
+    // Nobody is sent to her owner.
+    expect(box.textContent).not.toMatch(/Quem conecta a IA|dono|responsável/);
   });
 
   test("who may use other people's plans picks a teammate's in one click; one another agent has stays locked", async () => {
@@ -1232,18 +1229,17 @@ describe("Conectar uma IA for an agent with no AI: what the person already has, 
       usedBy: ["Atlas"],
     });
     const state = withCard();
-    const { box, picker } = await connectAda(state, {
+    const { box } = await connectAda(state, {
       accounts: [bia, busy],
       canUsePlans: false,
+      canConnectPlans: true,
       canManageAccounts: false,
       canUseOthersPlans: true,
     });
-    const theirs = within(picker).getByRole("button", { name: /^Claude Max/ }) as HTMLButtonElement;
-    expect(shownText(theirs)).toBe("Claude MaxDe Bia");
-    expect(theirs.disabled).toBe(false);
-    expect((within(picker).getByRole("button", { name: /^Claude Pro/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect(picker.textContent).toContain("Os planos que atendem o workspace todo mostram de quem são.");
-    await click(theirs, 8);
+    // Whose each one is, said beside it; the one another agent has can't be picked.
+    expect(shownText(box)).toContain("De Bia");
+    expect(haveRow(box, "Claude Pro").querySelector("[role='radio']:not([disabled])")).toBeNull();
+    await useHave(box, "Claude Max");
     expect(calls(state, "agents.setBrain").map((c) => c.args)).toEqual([
       [ORG_ID, ADA_ID, { brain: "claude_code", account: "acct_bia" }],
     ]);

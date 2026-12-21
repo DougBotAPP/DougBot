@@ -13,13 +13,14 @@ import {
   brainModelFor,
   computerBrainUnavailable,
   ownSignInProven,
-  planIsOwners,
+  planThinksFor,
 } from "./brains/select";
 import { requireChannelAccess } from "./channels";
 import { reserveFirstTurn } from "./cli-session/first-turn";
 import type { MachineHub } from "./machine-hub";
 import { cliMcpPolicyForTurn } from "./machine-mcps";
 import { can } from "./organizations";
+import { ownSignInServes } from "./plan-access";
 import { isRightHand } from "./right-hand";
 import { workRefusal } from "./standing";
 import { isT3CoderAgent } from "./t3-code/eligible";
@@ -236,11 +237,11 @@ export function createCliPrewarm(deps: {
           status.protocol < FIRST_TURN_PREWARM_PROTOCOL ||
           status.mode === "system" ||
           status.standby ||
-          status.pairedByUserId !== agent.ownerUserId ||
+          !ownSignInServes({ pairedByUserId: status.pairedByUserId ?? null }, agent.ownerUserId) ||
           !supportsDeferredSystem(status.executors?.claude?.version) ||
           !ownSignInProven(status.executors, "claude_code") ||
           computerBrainUnavailable("claude_code", machineId, status, at) ||
-          !(await planIsOwners(deps.db, agent, machineId, undefined))
+          !(await planThinksFor(deps.db, agent, machineId, undefined))
         )
           return 0;
         const chat = isRightHand(agent);
