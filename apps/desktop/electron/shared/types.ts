@@ -153,3 +153,9 @@ export interface Candidate {
   server: string;
   where: "here" | "tailnet";
 }
+
+/** Where the `doug` command is; `foreign`: another program of that name, left alone. */
+export interface DougCommand {
+  path: string | null;
+  foreign?: string;
+}

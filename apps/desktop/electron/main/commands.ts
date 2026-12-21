@@ -10,6 +10,7 @@ import * as appUpdate from "./app-update";
 import { autostartEnabled, setAutostart } from "./autostart";
 import * as deepLink from "./deep-link";
 import { discover } from "./discover";
+import { dougCommand, setDougCommand } from "./doug-cli";
 import { openPath, openUrl } from "./external";
 import { rememberMacVersion } from "./graphics";
 import { hooks } from "./hooks";
@@ -176,6 +177,8 @@ export function registerCommands(): void {
   register("app_info", () => appInfo());
   register("autostart_get", () => autostartEnabled());
   register("autostart_set", (args) => setAutostart(flag(args, "on")));
+  register("doug_command_get", () => dougCommand(), ["prefs"]);
+  register("doug_command_set", (args) => setDougCommand(flag(args, "on")), ["prefs"]);
   register("background_service_get", () => backgroundServiceEnabled());
   register("background_service_set", (args) => setBackgroundService(flag(args, "on")));
   register("update_install", () => updater.installUpdate());

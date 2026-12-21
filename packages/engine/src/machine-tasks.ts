@@ -35,6 +35,7 @@ import {
 } from "./machines";
 import { getMessage, insertMessage, type Message, messageView } from "./messages";
 import { blockedOfTask, missionAllowRules, recordTaskDenials } from "./mission-command-rules";
+import { holdingFolders } from "./mission-folder";
 import { MISSION_RULES } from "./mission-rules";
 import { recordTaskFinished } from "./operator-events";
 import { enqueue } from "./outbox";
@@ -488,7 +489,11 @@ export async function launchTask(
         })
       : null;
     const started = await deps.call<"task.start">(input.machineId, {
-      agent: input.scopeId ? { ...input.agent, id: input.scopeId } : input.agent,
+      agent: {
+        ...input.agent,
+        ...(input.scopeId ? { id: input.scopeId } : {}),
+        ...(await holdingFolders(deps.db, input)),
+      },
       op: "task.start",
       taskId: row.id,
       executor: input.executor,

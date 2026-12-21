@@ -1971,6 +1971,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         edit: (orgId, missionId, edit) => request(`${one(orgId, missionId)}/edit`, { json: edit }),
         discard: (orgId, missionId, files) => request(`${one(orgId, missionId)}/discard`, { json: { files } }),
         commit: (orgId, missionId, input) => request(`${one(orgId, missionId)}/commit`, { json: input }),
+        projects: (orgId, { agentId, at }) => request(`${org(orgId)}/dev/projects`, { query: { agentId, at } }),
+        land: (orgId, missionId) => request(`${one(orgId, missionId)}/land`, { json: {} }),
         pull: (orgId, missionId) => request(`${one(orgId, missionId)}/pull`),
         openPull: (orgId, missionId, input) => request(`${one(orgId, missionId)}/pull`, { json: input }),
         merge: (orgId, missionId, input) => request(`${one(orgId, missionId)}/pull/merge`, { json: input }),

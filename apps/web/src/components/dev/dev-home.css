@@ -85,6 +85,24 @@
 .dev-home__in > .dev-home__offline {
   margin-top: var(--space-3);
 }
+.dev-folder {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: var(--space-2);
+  font-size: 14px;
+  line-height: 20px;
+}
+.dev-folder > p {
+  margin: 0;
+  color: var(--faint);
+}
+.dev-folder > :not(p, b, button) {
+  align-self: stretch;
+}
+.dev-home__in > .dev-folder {
+  margin-top: var(--space-4);
+}
 .dev-home__ask > .ac-alert {
   margin-top: var(--space-2);
 }

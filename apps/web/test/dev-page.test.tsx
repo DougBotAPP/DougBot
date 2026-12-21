@@ -6,7 +6,7 @@ setupDom();
 import { ApiError } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import { forgetDevDrafts } from "../src/components/dev/draft";
-import { type DevScene, devChanges, devLoose, devPull, devScene } from "./dev-scene";
+import { type DevScene, devChanges, devFolderChanges, devLocal, devLoose, devPull, devScene } from "./dev-scene";
 import { meWithRole, ORG_ID } from "./fake-api";
 import { renderApp, screen, settle } from "./render";
 
@@ -49,6 +49,10 @@ const home = () => document.querySelector(".dev-home") as HTMLElement;
 const box = () => within(home()).getByRole("textbox", { name: "O que você quer que façam?" }) as HTMLTextAreaElement;
 const write = (value: string) => act(async () => void fireEvent.change(box(), { target: { value } }));
 const send = () => press(within(home()).getByRole("button", { name: "Começar o pedido" }));
+const pick = async (label: string, option: string) => {
+  await press(within(home()).getByLabelText(label));
+  await press(screen().getByRole("option", { name: option }));
+};
 const dialog = () => screen().getByRole("dialog");
 const called = (scene: DevScene, name: string) => scene.calls.filter((c) => c.name === name).map((c) => c.input);
 
@@ -210,6 +214,70 @@ describe("DEV (ADR doug-0217)", () => {
     expect(team).toBeUndefined();
     // It opens where it is followed.
     expect(router.state.location.search.m).toBeTruthy();
+  });
+
+  test("a folder of the computer: picked in the list, says what the copy leaves out, and goes in full", async () => {
+    const asked: { folder?: string; repo?: string }[] = [];
+    await open({ local: devLocal() }, "", ({ api }) => {
+      const create = api.missions.create;
+      api.missions.create = async (org, input) => {
+        asked.push(input);
+        return create(org, input);
+      };
+    });
+    await write("Arruma o login");
+    await pick("Projeto", "clientes / site");
+    expect(home().textContent).toContain("3 arquivos sem commit ficam de fora");
+    await send();
+    expect(asked[0]).toMatchObject({ folder: "/Users/ana/projetos/clientes/site" });
+    expect(asked[0]?.repo).toBeUndefined();
+  });
+
+  test("no folder allowed yet: says where it is allowed, and nothing goes out without one", async () => {
+    const asked: unknown[] = [];
+    await open({ local: devLocal({ folders: [], projects: [] }) }, "", ({ api }) => {
+      const create = api.missions.create;
+      api.missions.create = async (org, input) => {
+        asked.push(input);
+        return create(org, input);
+      };
+    });
+    await write("Arruma o login");
+    await pick("Projeto", "Uma pasta do computador…");
+    expect(home().textContent).toContain("Preferências\u00a0›\u00a0Pastas");
+    expect(home().textContent).toContain("Escolha uma pasta, ou outro projeto, para começar.");
+    await send();
+    expect(asked).toHaveLength(0);
+    // Someone else's computer: its folders aren't offered at all.
+    cleanup();
+    forgetDevDrafts();
+    sessionStorage.clear();
+    await open({}, "");
+    await press(within(home()).getByLabelText("Projeto"));
+    expect(screen().queryByRole("option", { name: /pasta do computador/ })).toBeNull();
+  });
+
+  test("the work goes into the person's folder by one button, and what is in the way stays said", async () => {
+    const none = { ...devPull(), state: "no_repo" as const, pull: null, checks: [], previews: [], remoteSha: null };
+    const at = { repoDir: "/Users/ana/projetos/blog", local: devLocal(), pull: none, changes: devFolderChanges() };
+    const { scene } = await open({ ...at, land: { state: "conflict", branch: "main", files: ["src/frete.ts"] } });
+    const land = () => within(panel()).queryByRole("button", { name: "Trazer para a minha pasta" });
+    expect(panel().textContent).toContain("Entra em main");
+    expect(within(panel()).queryByRole("button", { name: /commit/ })).toBeNull();
+    await press(land() as HTMLElement);
+    expect(called(scene, "land")).toHaveLength(1);
+    expect(within(panel()).getByRole("alert").textContent).toContain("src/frete.ts");
+    expect(within(panel()).getByRole("button", { name: "Pedir para Junin resolver" })).toBeTruthy();
+
+    scene.land = { state: "landed", branch: "main", files: [] };
+    await press(land() as HTMLElement);
+    expect(panel().textContent).toContain("Já está na sua pasta, em main.");
+    expect(land()).toBeNull();
+
+    // Someone who didn't connect the computer reads, with no button that would be refused.
+    cleanup();
+    await open({ ...at, changes: devFolderChanges(), local: { ...devLocal(), state: "not_yours" } });
+    expect(land()).toBeNull();
   });
 
   test("who programs is any AI the lead has: the plans, the keys, the models and the effort, and it goes with the request", async () => {

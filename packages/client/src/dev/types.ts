@@ -41,11 +41,40 @@ export interface DevChanges {
     files: DevFile[];
     more: boolean;
     commits: DevCommit[];
+    /** The project is a folder of the computer: the branch there now, and whether it has this work. */
+    project?: { branch: string; landed: boolean };
   } | null;
   /** The mission's copy of the project, from the agent's folder; null until it is there. */
   dir: string | null;
   /** The agent is writing in the folder now: people only read. */
   busy: boolean;
+}
+
+/** A git project in a folder of the computer allowed for the agent (docs/adr/doug-0220-local-folder-and-cli.md). */
+export interface DevLocalProject {
+  path: string;
+  name: string;
+  /** The branch checked out there; "" on none. */
+  branch: string;
+  repo: string | null;
+  /** Files no commit has, when one project was asked for. */
+  loose?: number;
+}
+
+export interface DevLocalProjects {
+  /** `ready`: they were read. `not_yours`: only who connected the computer, or an admin, sees its folders. */
+  state: "ready" | "no_computer" | "not_yours" | "offline" | "outdated";
+  /** `system`: its folders are allowed by the computer's administrator. */
+  computer: { id: string; name: string; os: string; kind: string; system: boolean } | null;
+  folders: string[];
+  projects: DevLocalProject[];
+}
+
+export interface DevLand {
+  state: "landed" | "already" | "conflict" | "local_changes" | "in_progress" | "no_branch";
+  /** What the person has checked out in the folder. */
+  branch: string;
+  files: string[];
 }
 
 export interface DevDiff {
@@ -233,6 +262,8 @@ export interface DevApi {
     missionId: string,
     input: { message?: string; push?: boolean },
   ): Promise<DevChanges & { pushed: boolean }>;
+  projects(orgId: string, query: { agentId: string; at?: string }): Promise<DevLocalProjects>;
+  land(orgId: string, missionId: string): Promise<DevChanges & { land: DevLand }>;
   pull(orgId: string, missionId: string): Promise<DevPull>;
   openPull(
     orgId: string,

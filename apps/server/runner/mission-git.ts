@@ -24,7 +24,7 @@ import {
   type MissionGitRequest,
 } from "@dougbot/adapters/machine-protocol";
 import { RunnerError } from "./errors";
-import { checkProxy, credentialHelper, writeSecret } from "./git";
+import { checkProxy, credentialHelper, githubRepoOf, writeSecret } from "./git";
 import {
   CONFIG_LIST_ARGS,
   HARDENED_GIT_ARGS,
@@ -32,6 +32,7 @@ import {
   unsafeConfigMessage,
   unsafeRepoConfig,
 } from "./git-guard";
+import { landBranch, localProjects, projectNow } from "./local-projects";
 import { commitPathspecs, type GitResult, gitWhy } from "./mission-worktree";
 import { isInside, normalizeRequestPath, resolveInWorkspace } from "./paths";
 import { spawn } from "./spawn";
@@ -46,6 +47,8 @@ export interface MissionGitContext {
   /** The agent's folder (a real path). */
   folder: string;
   agentId: string;
+  /** The folders of the computer allowed for the agent (real paths). */
+  grants?: string[];
   /** Where the agents' proxy credentials are kept; absent: nothing is pushed or pulled from here. */
   gitDir?: string;
   server?: string;
@@ -172,15 +175,6 @@ export async function missionFolder(folder: string, requested: unknown): Promise
   const key = unsafeRepoConfig(listed.stdout);
   if (key) throw new RunnerError("bad_request", unsafeConfigMessage(key));
   return real;
-}
-
-/** `owner/name` of a GitHub address in any of its forms, ours through the proxy included. Never the credentials. */
-export function githubRepoOf(url: string): string | null {
-  const m =
-    /^(?:https?:\/\/(?:[^@/]+@)?github\.com\/|(?:ssh:\/\/)?git@github\.com[:/])([^/]+\/[^/]+?)(?:\.git)?\/?$/i.exec(
-      url,
-    ) ?? /^https?:\/\/[^/]+\/(?:.*\/)?api\/git\/[^/]+\/[^/]+\/([^/]+\/[^/]+?)(?:\.git)?\/?$/i.exec(url);
-  return m?.[1] && isGitRepoName(m[1]) ? m[1] : null;
 }
 
 /** The commit the changes are counted from. */
@@ -454,10 +448,24 @@ export async function missionGit(
   ctx: MissionGitContext,
   req: MissionGitRequest,
 ): Promise<MachineReplies["mission.git"]> {
+  if (req.action === "projects") return { projects: await localProjects(ctx.grants ?? [], req.at) };
+  if (req.action === "land") {
+    // A mission that ended has no folder any more: its branch stays in the person's project.
+    const dir = await missionFolder(ctx.folder, req.path).catch((e) => {
+      if (e instanceof RunnerError && e.code === "not_found") return null;
+      throw e;
+    });
+    return { land: await landBranch(ctx.folder, ctx.grants, dir, req) };
+  }
   const dir = await missionFolder(ctx.folder, req.path);
   switch (req.action) {
     case "changes":
-      return { changes: await readChanges(dir, req) };
+      return {
+        changes: {
+          ...(await readChanges(dir, req)),
+          ...(req.project ? { project: await projectNow(ctx.folder, ctx.grants, req.project, dir) } : {}),
+        },
+      };
     case "diff":
       return { diff: await readDiff(dir, req) };
     case "edit":

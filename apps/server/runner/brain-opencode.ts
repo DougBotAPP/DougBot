@@ -25,6 +25,7 @@ import { opencodeEnabledAcpServers } from "./cli-mcp";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { cliSpawn, envValue, OPENCODE_BIN } from "./executors";
+import { heldNames } from "./held-folders";
 import { CODEX_MCP_ENV, CODEX_MCP_SERVER, redactDeep } from "./mcp";
 import { resolveForAgent } from "./paths";
 import { fetchPlanKeyUsage } from "./plan-usage";
@@ -151,13 +152,24 @@ const BRIDGE_PREFIX = `${CODEX_MCP_SERVER}_`;
 /**
  * OpenCode's permissions for a profile (ADR 0053 §3): `plan` reads only; nothing reaches outside the turn's folder.
  * Every action allows or denies (see the header); `question` is denied (nobody answers mid-turn: the agent asks in its
- * reply), and `execute` (OpenCode 2's code mode) so our bridge's tools are called by name.
+ * reply), and `execute` (OpenCode 2's code mode) so our bridge's tools are called by name. `external_directory` holds its
+ * file tools, not its shell, which has no sandbox: a command that names a held folder (a person's own project, whose
+ * mission works in a copy, docs/adr/doug-0220) is denied by its words.
  */
-export function opencodePermissions(profile: CommandProfile): Record<string, string> {
+export function opencodePermissions(
+  profile: CommandProfile,
+  held: string[] = [],
+): Record<string, string | Record<string, string>> {
   const always = { external_directory: "deny", question: "deny", execute: "deny" };
   return profile === "plan"
     ? { "*": "allow", edit: "deny", bash: "deny", task: "deny", ...always }
-    : { "*": "allow", ...always };
+    : {
+        "*": "allow",
+        ...(held.length > 0
+          ? { bash: { "*": "allow", ...Object.fromEntries(held.map((folder) => [`*${folder}*`, "deny"])) } }
+          : {}),
+        ...always,
+      };
 }
 
 /**
@@ -170,6 +182,8 @@ export const OPENCODE_CHAT_PERMISSION: Record<string, string> = { "*": "deny", [
 /** The turn's `OPENCODE_CONFIG_CONTENT`: the permissions, the model, the account's key, the free tier's provider. */
 export function opencodeConfig(input: {
   profile: CommandProfile;
+  /** The folders the turn's shell may not name (`heldNames`). */
+  held?: string[];
   /** A `chat` turn: `OPENCODE_CHAT_PERMISSION`. */
   chat?: boolean;
   /**
@@ -185,7 +199,7 @@ export function opencodeConfig(input: {
 }): string {
   return JSON.stringify({
     agent: { title: { disable: true } },
-    permission: input.chat ? OPENCODE_CHAT_PERMISSION : opencodePermissions(input.profile),
+    permission: input.chat ? OPENCODE_CHAT_PERMISSION : opencodePermissions(input.profile, input.held),
     ...(input.model ? { model: input.model, small_model: input.model } : {}),
     share: "disabled",
     autoupdate: false,
@@ -551,6 +565,8 @@ export interface OpencodeTurnInput {
   /** The account (its sessions are its own): its folder, and its key. */
   account?: { id: string; home: string; key?: string };
   profile?: CommandProfile;
+  /** The folders this turn's shell may not name (`heldNames`). */
+  held?: string[];
   freeTier?: boolean;
   /** Protocol 41: the team's right hand, OpenCode's tools all off, stopped at the first one it calls anyway. */
   chat?: boolean;
@@ -714,6 +730,7 @@ export async function runOpencodeTurn(input: OpencodeTurnInput, opts: OpencodeTu
     configDir,
     config: opencodeConfig({
       profile: input.profile ?? "work",
+      ...(input.held ? { held: input.held } : {}),
       ...(input.chat ? { chat: true } : {}),
       ...(model ? { model } : {}),
       key: Boolean(key),
@@ -1199,6 +1216,7 @@ export async function handleOpencodeBrainTurn(
     account = { id: accountId, home, ...(key ? { key } : {}) };
   }
   const secrets = chat ? null : await agentSecrets(ctx.secretsDir, req.agent);
+  const held = await heldNames(req);
   const file = opencodeSessionsFile(ctx.runnerHome);
   const sessions = ctx.sessions ?? sessionStores.get(file) ?? new CodexThreads(file);
   sessionStores.set(file, sessions);
@@ -1214,6 +1232,7 @@ export async function handleOpencodeBrainTurn(
       mcp: { token: req.mcp.token, ...(typeof req.mcp.url === "string" && req.mcp.url ? { url: req.mcp.url } : {}) },
       ...(account ? { account } : {}),
       profile: codexProfileOf(req),
+      ...(held.length > 0 ? { held } : {}),
       ...(freeTier ? { freeTier } : {}),
       ...(chat ? { chat } : {}),
       agentId: String(req.agent.id),

@@ -12,6 +12,7 @@ import { bootInfo } from "./boot-info";
 import { registerCommands } from "./commands";
 import { logLine } from "./cover";
 import * as deepLink from "./deep-link";
+import { refreshDougCommand } from "./doug-cli";
 import { COMPAT_ARG, warmDetails } from "./graphics";
 import * as homeWidgets from "./home-widgets";
 import { type BootResult, hooks } from "./hooks";
@@ -90,6 +91,11 @@ export async function bootLate(): Promise<void> {
       registerLinkHandler();
     } catch {
       // The links still open the app where the package registered them.
+    }
+    try {
+      refreshDougCommand();
+    } catch {
+      // The command stays as it was.
     }
   }, 1_500);
   linkTimer.unref();

@@ -10486,7 +10486,8 @@
       "pull_opened": "Abrió un pull request",
       "pull_merged": "Fusionó un pull request",
       "pull_updated": "Actualizó el branch de un pull request",
-      "check_rerun": "Ejecutó un check de nuevo"
+      "check_rerun": "Ejecutó un check de nuevo",
+      "landed": "Trajo el trabajo a la carpeta del proyecto"
     },
     "errors": {
       "notAllowed": "Solo ve el código quien trabaja con este agente.",
@@ -10514,7 +10515,11 @@
       "teamRepeated": "Cada agente entra una vez en el equipo, y quien lidera ya está en él.",
       "teamGone": "Un agente del equipo ya no está aquí.",
       "teamNotCallable": "Quien lidera no puede llamar a {{name}}. Cámbialo en su página o elige otro agente.",
-      "teamInvalid": "Elige qué hace y qué entrega cada agente."
+      "teamInvalid": "Elige qué hace y qué entrega cada agente.",
+      "notYourComputer": "Solo quien conectó esta computadora, o un administrador, trabaja en sus carpetas.",
+      "notLocal": "Este proyecto no está en una carpeta tuya.",
+      "folderNotAllowed": "{{folder}} no es un proyecto con git en una carpeta permitida para este agente en {{computer}}.",
+      "folderOutdated": "{{computer}} necesita la actualización de DougBot para trabajar en una carpeta tuya."
     },
     "home": {
       "title": "¿Qué vamos a construir?",
@@ -10523,6 +10528,31 @@
       "sending": "Enviando los archivos…",
       "sendingOf": "Enviando el archivo {{at}} de {{total}}…",
       "tooMany": "Hasta {{max}} archivos por solicitud."
+    },
+    "local": {
+      "group": "Carpetas en {{computer}}",
+      "another": "Una carpeta de la computadora…",
+      "copy": "El trabajo se hace en una copia. Tu carpeta solo cambia cuando lo traes.",
+      "loose_one": "La copia parte del último commit. {{count}} archivo sin commit queda fuera.",
+      "loose_many": "La copia parte del último commit. {{count}} de archivos sin commit quedan fuera.",
+      "loose_other": "La copia parte del último commit. {{count}} archivos sin commit quedan fuera.",
+      "allowTitle": "Permite la carpeta para {{name}}",
+      "allowHere": "Elígela en las Preferencias de la app y aparece en la lista.",
+      "allowApp": "En {{computer}}, abre DougBot en Preferencias › Carpetas y permítela. Aparece en la lista.",
+      "allowTerminal": "En la terminal de {{computer}}, con la ruta del proyecto:",
+      "allowOpen": "Elegir la carpeta",
+      "path": "~/proyectos/sitio",
+      "noGit": "Las carpetas permitidas en {{computer}} no tienen ningún proyecto con git.",
+      "outdated": "{{computer}} necesita la actualización de DougBot para trabajar en una carpeta tuya.",
+      "pick": "Elige una carpeta, u otro proyecto, para empezar.",
+      "land": "Traer a mi carpeta",
+      "landText": "Entra en {{branch}}, en la carpeta del proyecto.",
+      "landed": "Ya está en tu carpeta, en {{branch}}.",
+      "conflict": "Tiene conflicto con {{branch}} en tu carpeta: {{files}}",
+      "resolveAsk": "Este branch tiene conflicto con {{branch}} en la carpeta del proyecto. Fusiona {{branch}} en este branch aquí en tu copia, resuelve los conflictos y haz commit.",
+      "localChanges": "Cambiaste estos archivos allí sin hacer commit: {{files}}. Haz commit o deshazlos e inténtalo de nuevo.",
+      "inProgress": "Tu carpeta está en medio de un merge o rebase. Termínalo e inténtalo de nuevo.",
+      "noBranch": "Tu carpeta no está en ningún branch. Cambia a uno e inténtalo de nuevo."
     },
     "team": {
       "title": "Equipo",

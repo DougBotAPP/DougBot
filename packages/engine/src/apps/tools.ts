@@ -28,6 +28,7 @@ import { listChannels, requireChannelAccess } from "../channels";
 import { consultationWait } from "../consultations";
 import type { ContextDeps } from "../context/summaries";
 import { sha256 } from "../crypto";
+import type { DevDeps } from "../dev";
 import { openDm } from "../dms";
 import { ConflictError, ForbiddenError, NotFoundError, TooManyError, ValidationError } from "../errors";
 import { type IntegrationPrincipal, isIntegrationPrincipal } from "../integrations/apps";
@@ -37,6 +38,7 @@ import { getMessage, listMessages, type MessageView, postPersonMessage } from ".
 import { getMembership } from "../organizations";
 import { outageParkedOf } from "../runs";
 import { listWorkingRuns } from "../working";
+import { registerDevTools } from "./dev-tools";
 import type { AppPrincipal } from "./grants";
 import { type APP_MANAGE_TOOL_NAMES, registerManageTools } from "./manage-tools";
 import { type McpSessionRow, setMcpSubscription } from "./mcp-sessions";
@@ -62,6 +64,8 @@ export interface AppsToolDeps {
   context?: ContextDeps;
   /** Where skills keep their files (`create_skill`). */
   blobs?: BlobStoreResolver;
+  /** The DEV area's own (missions, GitHub, the computers): without it, none of its tools is offered. */
+  dev?: DevDeps;
   /** Wakes the in-process workers after a send (the agent starts sooner than at the next poll). */
   wakeWorkers?: () => void;
   /** Unknown failures, for the error reporter; their text never reaches the app. */
@@ -85,12 +89,31 @@ export const APP_TOOL_NAMES = [
   "cancel_task",
   "list_files",
   "read_file",
+  // The DEV area (`dev-tools.ts`, docs/adr/doug-0220-local-folder-and-cli.md).
+  "dev_agents",
+  "dev_projects",
+  "dev_new",
+  "dev_list",
+  "dev_status",
+  "dev_diff",
+  "dev_start",
+  "dev_pull_request",
+  "dev_apply",
 ] as const;
 
 /** The tools that act (`write` scope): a read connection lists every other one. */
-export const APP_WRITE_TOOL_NAMES = ["send_to_agent", "create_task", "steer_task", "cancel_task"] as const;
+export const APP_WRITE_TOOL_NAMES = [
+  "send_to_agent",
+  "create_task",
+  "steer_task",
+  "cancel_task",
+  "dev_new",
+  "dev_start",
+  "dev_pull_request",
+  "dev_apply",
+] as const;
 
-const WAIT_MAX_S = 45;
+export const WAIT_MAX_S = 45;
 const NO_RUN_AFTER_MS = 10_000;
 const RECHECK_MS = 3_000;
 const REPLY_CHARS = 8_000;
@@ -164,18 +187,29 @@ class AppToolError extends Error {
   }
 }
 
+/** The error's code beside its words, for a client that says it in the person's language (the `doug` command). */
+const coded = (result: CallToolResult, code: unknown, params: unknown): CallToolResult =>
+  typeof code === "string" ? { ...result, _meta: { "dougbot/error": { code, params: params ?? {} } } } : result;
+
 /** Engine errors as words the model can act on; anything else is reported and stays generic. */
 export function errorResult(
   error: unknown,
   deps: Pick<AppsToolDeps, "report">,
   context: Record<string, unknown>,
 ): CallToolResult {
-  if (error instanceof AppToolError) return toolError(error.message, error.extra);
-  if (error instanceof NotFoundError) return toolError(`Not found: ${error.message}.`);
-  if (error instanceof ForbiddenError) return toolError(error.message);
-  if (error instanceof ValidationError) return toolError(error.message);
-  if (error instanceof TooManyError) return toolError(`${error.message} Try again later.`);
-  if (error instanceof ConflictError) return toolError(`Busy, try again: ${error.message}`);
+  if (error instanceof AppToolError) return coded(toolError(error.message, error.extra), error.extra.code, error.extra);
+  if (error instanceof NotFoundError) return coded(toolError(`Not found: ${error.message}.`), error.code, error.params);
+  if (error instanceof ForbiddenError || error instanceof ValidationError)
+    return coded(toolError(error.message), error.code, error.params);
+  if (error instanceof TooManyError)
+    return coded(toolError(`${error.message} Try again later.`), error.code, error.params);
+  // A conflict the DEV area names says what is in the way: trying again changes nothing.
+  if (error instanceof ConflictError)
+    return coded(
+      toolError(/^(dev|mission)\./.test(error.code) ? error.message : `Busy, try again: ${error.message}`),
+      error.code,
+      error.params,
+    );
   deps.report?.(error, context);
   return toolError("Something went wrong in DougBot. Try again in a moment.");
 }
@@ -358,6 +392,25 @@ let waitsTotal = 0;
 /** Test hook: how many waits are open now. */
 export const openWaits = () => waitsTotal;
 
+/** Takes one open wait of this person, workspace and server: what gives it back, or null when there is no room. */
+export function holdWait(p: Pick<AppPrincipal, "userId" | "orgId">): (() => void) | null {
+  const slots = [
+    [`person:${p.userId}`, WAITS_PER_PERSON],
+    [`org:${p.orgId}`, WAITS_PER_ORG],
+  ] as const;
+  if (slots.some(([key, max]) => (waits.get(key) ?? 0) >= max) || waitsTotal >= WAITS_PER_PROCESS) return null;
+  for (const [key] of slots) waits.set(key, (waits.get(key) ?? 0) + 1);
+  waitsTotal++;
+  return () => {
+    for (const [key] of slots) {
+      const n = (waits.get(key) ?? 1) - 1;
+      if (n <= 0) waits.delete(key);
+      else waits.set(key, n);
+    }
+    waitsTotal--;
+  };
+}
+
 /**
  * Waits for the run of a message to reach a state the app can act on, up to `seconds` (45 at most): subscribed
  * to the channel before reading, so no change is missed, with a check every 3 s in case an event is. Three waits
@@ -373,19 +426,12 @@ async function waitForTask(
   progress?: Progress,
 ) {
   const deadline = Date.now() + Math.min(seconds, WAIT_MAX_S) * 1000;
-  const slots = [
-    [`person:${p.userId}`, WAITS_PER_PERSON],
-    [`org:${p.orgId}`, WAITS_PER_ORG],
-  ] as const;
-  if (seconds > 0 && (slots.some(([key, max]) => (waits.get(key) ?? 0) >= max) || waitsTotal >= WAITS_PER_PROCESS)) {
+  const release = seconds > 0 ? holdWait(p) : null;
+  if (seconds > 0 && !release) {
     const state = await taskState(deps, p, message, await runFor(deps.db, message, agentId));
     return state.status === "still_running"
       ? { ...state, retry_after_seconds: 5, activity: await taskActivity(deps.db, p.orgId, state.run ?? null) }
       : state;
-  }
-  if (seconds > 0) {
-    for (const [key] of slots) waits.set(key, (waits.get(key) ?? 0) + 1);
-    waitsTotal++;
   }
   let wake: () => void = () => {};
   const unsubscribe = deps.pubsub.subscribe(channelTopic(message.channelId), (event) => {
@@ -417,14 +463,7 @@ async function waitForTask(
   } finally {
     unsubscribe();
     signal?.removeEventListener("abort", onAbort);
-    if (seconds > 0) {
-      for (const [key] of slots) {
-        const n = (waits.get(key) ?? 1) - 1;
-        if (n <= 0) waits.delete(key);
-        else waits.set(key, n);
-      }
-      waitsTotal--;
-    }
+    release?.();
   }
 }
 
@@ -1066,6 +1105,11 @@ export function buildAppsMcpServer(deps: AppsToolDeps, p: AppPrincipal, version:
     readableTask: (taskId) => readableTask(deps, p, taskId),
     agentOfTask: (message) => agentOfTask(deps, p, message),
     runFor: (message, agentId) => runFor(deps.db, message, agentId),
+  });
+  registerDevTools(deps, p, tool, {
+    fail: (message, extra) => new AppToolError(message, extra),
+    resolveAgent: (ref) => resolveAgent(deps, p, ref),
+    spendSend: () => spendSend(deps, p),
   });
   registerManageTools(deps, p, tool);
   registerAppResources(server, deps, p);
