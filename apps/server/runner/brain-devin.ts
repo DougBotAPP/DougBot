@@ -1,4 +1,3 @@
-import type { EventEmitter } from "node:events";
 import { mkdirSync, writeFileSync } from "node:fs";
 import os from "node:os";
 import path from "node:path";
@@ -16,6 +15,7 @@ import {
 import { ACP_METHOD_NOT_FOUND, ACP_PROTOCOL_VERSION, AcpConnection, AcpError } from "./acp";
 import { type CodexBrainEvent, CodexThreads, chatFolder, codexProfileOf, codexThreadKey } from "./brain-codex";
 import { acpProblem, githubConfigDir, OpencodeTurnReader, opencodeBridge, opencodePrompt } from "./brain-opencode";
+import { brainExit, type ExitError, finishBrainProcess, within } from "./brain-process";
 import { RunnerError } from "./errors";
 import { killTree } from "./exec";
 import { cliSpawn, DEVIN_BIN, envValue } from "./executors";
@@ -49,10 +49,6 @@ import { type ChildProcess, spawn } from "./spawn";
 
 /** After asking Devin to stop, how long the turn waits for it before the process is killed. */
 const STOP_WAIT_MS = 8000;
-/** After the turn, how long the process may take to exit by itself before it is killed. */
-const EXIT_GRACE_MS = 3000;
-/** How long a process told to end has to go before the turn stops waiting for it. */
-const KILL_WAIT_MS = 2000;
 /** How long each step of starting (initialize, the session, the mode) may take. */
 const SETUP_TIMEOUT_MS = 120_000;
 /** A turn that hears nothing from Devin this long, with no tool running, stops. */
@@ -176,26 +172,6 @@ export interface DevinTurnOptions {
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === "object" && v !== null && !Array.isArray(v);
 
-/** `p`, or a rejection after `ms` (the timer cleared either way). */
-function within<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  return Promise.race([
-    p,
-    new Promise<never>((_, reject) => {
-      timer = setTimeout(() => reject(new Error(message)), ms);
-    }),
-  ]).finally(() => clearTimeout(timer));
-}
-
-const goneWithin = (exited: Promise<unknown>, ms: number) =>
-  within(
-    exited.then(() => true),
-    ms,
-    "",
-  ).catch(() => false);
-
-type ExitError = Error & { exit?: { code: number | null; error?: Error } };
-
 /** The option a permission request is answered with: an allow, or a reject (else the request is cancelled). */
 function answerPermission(params: unknown, allow: boolean) {
   const p = isRecord(params) ? params : {};
@@ -256,11 +232,7 @@ export async function runDevinTurn(input: DevinTurnInput, opts: DevinTurnOptions
     );
   }
 
-  let stderr = "";
-  child.stderr?.on("data", (c: Buffer) => {
-    // Devin logs to stderr: only its last lines say why it stopped.
-    stderr = (stderr + c.toString("utf8")).slice(-2000);
-  });
+  const exited = brainExit(child);
   const reader = new OpencodeTurnReader({
     ...(chat ? { chat: true } : {}),
     ...(redact ? { redact } : {}),
@@ -314,12 +286,7 @@ export async function runDevinTurn(input: DevinTurnInput, opts: DevinTurnOptions
     },
   );
 
-  const exited = new Promise<{ code: number | null; error?: Error }>((resolve) => {
-    const proc = child as unknown as EventEmitter;
-    proc.on("error", (error: Error) => resolve({ code: null, error }));
-    proc.on("close", (code: number | null) => resolve({ code }));
-  });
-  void exited.then(({ code, error }) => {
+  void exited.then(({ code, error, stderr }) => {
     const last = stderr.trim().split("\n").at(-1)?.trim() ?? "";
     const why = error?.message ?? `The Devin CLI exited with code ${code ?? "?"}${last ? `: ${last}` : ""}`;
     const closed: ExitError = new Error(redact ? redact(why) : why);
@@ -483,14 +450,7 @@ export async function runDevinTurn(input: DevinTurnInput, opts: DevinTurnOptions
     opts.signal.removeEventListener("abort", onAbort);
     conn.close();
     if (!ended) fail("devin_failed", "The Devin CLI ended without an answer.", true);
-    child.stdin?.end();
-    if (!(await goneWithin(exited, s.stopping === "breach" ? 0 : (opts.exitGraceMs ?? EXIT_GRACE_MS)))) {
-      killTree(child, "SIGTERM");
-      if (!(await goneWithin(exited, KILL_WAIT_MS))) {
-        killTree(child, "SIGKILL");
-        await goneWithin(exited, KILL_WAIT_MS);
-      }
-    }
+    await finishBrainProcess(child, exited, s.stopping === "breach" ? 0 : opts.exitGraceMs);
   }
 }
 

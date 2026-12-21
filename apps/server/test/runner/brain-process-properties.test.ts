@@ -8,8 +8,10 @@ import { runAntigravityTurn } from "../../runner/brain-antigravity";
 import { type CodexBrainEvent, CodexThreads, runCodexTurn } from "../../runner/brain-codex";
 import { runCursorTurn } from "../../runner/brain-cursor";
 import { runGrokTurn } from "../../runner/brain-grok";
+import { BrainTextStream, brainExit, finishBrainProcess } from "../../runner/brain-process";
 import { CODEX_MCP_SERVER } from "../../runner/mcp";
 import type { Spawn } from "../../runner/scope-gate";
+import { type ChildProcess, spawn } from "../../runner/spawn";
 import { removeDirs, tempDir } from "./helpers";
 
 const dirs: string[] = [];
@@ -177,6 +179,81 @@ test("redaction across deltas gives the same text as redaction in one piece", as
       ]);
       expect(events.flatMap((e) => (e.type === "text_delta" ? [e.text] : [])).join("")).toBe("before [secret] after");
       expect(events.at(-1)?.type).toBe("done");
+    }
+  }
+});
+
+// c9428be905: a completed turn cannot give up its bridge while its process is still draining stdio.
+test("closing stdin waits for the real child's trailing bytes and exit status", async () => {
+  for (const status of [0, 1, 7]) {
+    const child = spawn(
+      process.execPath,
+      [
+        "-e",
+        `
+      for await (const _ of process.stdin) {}
+      await Bun.sleep(10);
+      await Bun.write(Bun.stderr, "done 🧭");
+      process.exitCode = ${status};
+    `,
+      ],
+      { stdio: "pipe" },
+    );
+    const exited = brainExit(child);
+    await finishBrainProcess(child, exited);
+    expect(child.exitCode).toBe(status);
+    expect(await exited).toEqual({ code: status, stderr: "done 🧭" });
+  }
+});
+
+test("diagnostics are independent of UTF-8 chunk boundaries and keep whole characters at both tail limits", async () => {
+  for (const limit of [2000, 4000]) {
+    const text = `α🧭${"x".repeat(limit - 3)}é🙂`;
+    const bytes = Buffer.from(text);
+    for (const i of [
+      1,
+      2,
+      3,
+      4,
+      5,
+      6,
+      bytes.length - 5,
+      bytes.length - 4,
+      bytes.length - 3,
+      bytes.length - 2,
+      bytes.length - 1,
+    ]) {
+      const child = Object.assign(new EventEmitter(), { stderr: new PassThrough() });
+      const result = brainExit(child as unknown as ChildProcess, limit);
+      child.stderr.write(bytes.subarray(0, i));
+      child.stderr.end(bytes.subarray(i));
+      child.emit("close", 0);
+      expect((await result).stderr).toBe(text.slice(-limit));
+    }
+    const child = Object.assign(new EventEmitter(), { stderr: new PassThrough() });
+    const result = brainExit(child as unknown as ChildProcess, limit);
+    const rest = "y".repeat(limit - 1);
+    child.stderr.end(Buffer.from(`🧭${rest}`));
+    child.emit("close", 0);
+    expect((await result).stderr).toBe(rest);
+  }
+});
+
+test("a streamed delta never splits a supplementary character at the redaction boundary", () => {
+  const text = "a🧭b👩‍💻🙂";
+  for (let hold = 0; hold <= text.length; hold++) {
+    for (let i = 0; i <= text.length; i++) {
+      const chunks: string[] = [];
+      const stream = new BrainTextStream(
+        (s) => s,
+        hold,
+        (e) => chunks.push(e.text),
+      );
+      stream.flush(text.slice(0, i));
+      stream.flush(text.slice(i));
+      stream.flush();
+      expect(chunks.join("")).toBe(text);
+      expect(chunks.map((s) => Buffer.from(s).toString()).join("")).toBe(text);
     }
   }
 });

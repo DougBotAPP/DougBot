@@ -1,5 +1,6 @@
 import type { EventEmitter } from "node:events";
 import { createInterface } from "node:readline";
+import { StringDecoder } from "node:string_decoder";
 import { killTree } from "./exec";
 import type { ChildProcess } from "./spawn";
 
@@ -20,13 +21,60 @@ interface BrainExit {
   breach?: string;
 }
 
+/** All six CLIs can finish with output still in the pipes. Wait for close, keeping a bounded diagnostic. */
+export function brainExit(child: ChildProcess, limit = 2000) {
+  const decoder = new StringDecoder("utf8");
+  let stderr = "";
+  const append = (text: string) => {
+    stderr = (stderr + text).slice(-limit).replace(/^[\uDC00-\uDFFF]/, "");
+  };
+  child.stderr?.on("data", (chunk: Buffer) => append(decoder.write(chunk)));
+  return new Promise<Omit<BrainExit, "breach">>((resolve) => {
+    const proc = child as unknown as EventEmitter;
+    proc.on("error", (error: NodeJS.ErrnoException) => resolve({ code: null, error, stderr }));
+    proc.once("close", (code: number | null) => {
+      append(decoder.end());
+      resolve({ code, stderr });
+    });
+  });
+}
+
+/** `p`, or a rejection after `ms` (the timer cleared either way). */
+export function within<T>(p: Promise<T>, ms: number, message: string): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  return Promise.race([
+    p,
+    new Promise<never>((_, reject) => {
+      timer = setTimeout(() => reject(new Error(message)), ms);
+    }),
+  ]).finally(() => clearTimeout(timer));
+}
+
+/** Whether the process has exited within `ms`. */
+const goneWithin = (exited: Promise<unknown>, ms: number) =>
+  within(
+    exited.then(() => true),
+    ms,
+    "",
+  ).catch(() => false);
+
+/** An error that carries how the process ended (it closed the connection). */
+export type ExitError = Error & { exit?: { code: number | null; error?: Error } };
+
+/** Give ACP clients time to shut down their bridge before the turn's token expires (ADR 0032). */
+export async function finishBrainProcess(child: ChildProcess, exited: Promise<unknown>, graceMs = 3000) {
+  child.stdin?.end();
+  if (await goneWithin(exited, graceMs)) return;
+  killTree(child, "SIGTERM");
+  if (await goneWithin(exited, 2000)) return;
+  killTree(child, "SIGKILL");
+  await goneWithin(exited, 2000);
+}
+
 /** One CLI process per attempt. Wait for close, since its last event can arrive after exit. */
 export async function readBrainProcess(child: ChildProcess, opts: BrainProcessOptions): Promise<BrainExit> {
-  const { signal, stderrLimit = 2000 } = opts;
-  let stderr = "";
-  child.stderr?.on("data", (chunk: Buffer) => {
-    stderr = (stderr + chunk.toString("utf8")).slice(-stderrLimit);
-  });
+  const { signal } = opts;
+  const exited = brainExit(child, opts.stderrLimit);
   let breach: string | undefined;
   const lines = createInterface({ input: child.stdout as NonNullable<ChildProcess["stdout"]> });
   (lines as unknown as EventEmitter).on("line", (line: string) => {
@@ -49,16 +97,11 @@ export async function readBrainProcess(child: ChildProcess, opts: BrainProcessOp
   };
   if (signal.aborted) abort();
   else signal.addEventListener("abort", abort, { once: true });
-  const exit = await new Promise<Pick<BrainExit, "code" | "error">>((resolve) => {
-    // A spawn error can also be followed by close. The first event settles the promise.
-    const proc = child as unknown as EventEmitter;
-    proc.on("error", (error: NodeJS.ErrnoException) => resolve({ code: null, error }));
-    proc.once("close", (code: number | null) => resolve({ code }));
-  });
+  const exit = await exited;
   signal.removeEventListener("abort", abort);
   if (killTimer) clearTimeout(killTimer);
   lines.close();
-  return { ...exit, stderr, breach };
+  return { ...exit, breach };
 }
 
 export function brainJsonLine(line: string): Record<string, unknown> | null {
@@ -83,7 +126,8 @@ export class BrainTextStream {
 
   flush(text?: string) {
     const out = this.clean(this.tail + (text ?? ""));
-    const at = text === undefined ? out.length : Math.max(0, out.length - this.hold);
+    let at = text === undefined ? out.length : Math.max(0, out.length - this.hold);
+    if (text !== undefined && at && /[\uD800-\uDBFF]/.test(out[at - 1] ?? "")) at--;
     this.tail = out.slice(at);
     if (at > 0) {
       this.streamed = true;
