@@ -2563,7 +2563,9 @@ test("auto-moved anchor is silent when the run already spoke, and visible withou
         scope: "context:read",
         inputSchema: { type: "object", properties: {} },
         execute: async () => {
-          await Bun.sleep(250);
+          // Keep the second tool open until the move is committed, even on a busy database.
+          const deadline = Date.now() + 5000;
+          while (!(await works()).length && Date.now() < deadline) await Bun.sleep(10);
           return { content: "built" };
         },
       },
@@ -2573,7 +2575,7 @@ test("auto-moved anchor is silent when the run already spoke, and visible withou
     workTools: true,
     sayNow: true,
     toolSources: [slow],
-    workAuto: { afterMs: 80, tickMs: 20 },
+    workAuto: { afterCalls: 2, minMs: 0, tickMs: 10 },
     reply: (_req, call) => {
       if (call === 1) return { chunks: [], toolUses: [{ name: SAY_NOW_TOOL, input: { text: "Já tô olhando isso." } }] };
       if (call === 2) return { chunks: [], toolUses: [{ name: "build", input: {} }] };
