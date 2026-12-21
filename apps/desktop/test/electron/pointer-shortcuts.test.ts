@@ -100,6 +100,28 @@ describe("pointing shortcuts on this computer", () => {
     rmSync(home, { force: true, recursive: true });
   });
 
+  test("a side button survives restart without changing the two global shortcuts", () => {
+    const holdControl = { key: "Mouse4", delay: 400, toggle: true } as const;
+    shortcuts.save({ holdToPoint: true, holdControl });
+    shortcuts.uninstall();
+    shortcuts = new PointerShortcuts(() => {});
+    shortcuts.load();
+    expect(shortcuts.settings.holdControl).toEqual(holdControl);
+    expect(shortcuts.settings.accelerator).toBe(SHORTCUT_POINT);
+    expect(shortcuts.settings.quickAccelerator).toBe(SHORTCUT_QUICK);
+    expect(() => shortcuts.save({ holdControl: { ...holdControl, delay: 0 as 400 } })).toThrow();
+    expect(shortcuts.settings.holdControl).toEqual(holdControl);
+  });
+  test("a hold cannot also be a shortcut in either editor", () => {
+    const holdControl = { key: "F9", delay: 140, toggle: false } as const;
+    shortcuts.save({ holdToPoint: true, holdControl });
+    expect(shortcuts.preview("F9", "point")).toBe(false);
+    expect(shortcuts.preview("Control+F9", "quick")).toBe(false);
+    expect(() => shortcuts.save({ accelerator: "F9" })).toThrow();
+    expect(() => shortcuts.save({ quickAccelerator: "F9" })).toThrow();
+    shortcuts.save({ holdToPoint: false, quickAccelerator: "F9" });
+    expect(() => shortcuts.save({ holdToPoint: true })).toThrow();
+  });
   test("defaults avoid Alt and keep Right Alt hold off until opted in", () => {
     expect(SHORTCUT_POINT).not.toContain("Alt");
     expect(SHORTCUT_QUICK).not.toContain("Alt");

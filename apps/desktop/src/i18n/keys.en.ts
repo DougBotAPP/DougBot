@@ -802,6 +802,14 @@ export const desktopEn = {
       hint: "Use the shortcut to select an item or area in another app.",
       quickTitle: "Quick ask",
       quickHint: "Opens a floating bar to ask without switching apps.",
+      triggerTitle: "Point with one key or mouse button",
+      triggerHint:
+        "Hold the selected key or side button until the delay passes. Its usual action still works. AltGr is ignored.",
+      triggerKey: "Key or button",
+      rightAlt: "Right Alt",
+      mouseButton: "Mouse button {{number}}",
+      triggerDelay: "Activation delay",
+      triggerToggle: "Press again to close",
       holdTitle: "Hold right {{key}} to point",
       holdHint:
         "Optional. Off by default so it does not interfere with keyboards that use right {{key}} for symbols like ?.",
