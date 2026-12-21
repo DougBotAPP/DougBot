@@ -531,7 +531,7 @@ export const envVars = {
     section: "Sign-in",
   },
   AGENT_DEFAULT_MODEL: {
-    schema: modelId.default("claude-sonnet-5-5"),
+    schema: modelId.default("claude-sonnet-5-6"),
     description:
       "Unused: new agents start on Automático (`auto`, each run picks the model and effort), whatever this says. Still checked when set; to be removed.",
     section: "Agents",

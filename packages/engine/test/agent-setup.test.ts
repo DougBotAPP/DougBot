@@ -140,7 +140,7 @@ describe("Usar em outros agentes", () => {
       { agentId: w.theo, status: "applied" },
       { agentId: w.lia, status: "skipped", reason: "other_computer", params: { computer: "PC" } },
       // Zoe keeps Bia's GLM Coding plan, which has no Opus.
-      { agentId: w.zoe, status: "skipped", reason: "model_missing", params: { plan: "GLM Coding", model: "Opus 5.5" } },
+      { agentId: w.zoe, status: "skipped", reason: "model_missing", params: { plan: "GLM Coding", model: "Opus 5.6" } },
     ];
     const preview = await applyAgentSetup(deps, fx.owner.id, fx.org.id, {
       setup: ANA_CLAUDE(w.mac),
@@ -320,7 +320,7 @@ describe("Usar em outros agentes on someone else's plan (ADR 0059 §5)", () => {
     await fx.db.update(schema.agents).set({ brainAccountId: BIAS }).where(eq(schema.agents.id, w.zoe));
     await fx.db.update(schema.machineAccounts).set({ serves: "owner" }).where(eq(schema.machineAccounts.id, ANAS));
     expect(await use()).toEqual([
-      { agentId: w.zoe, status: "skipped", reason: "model_missing", params: { plan: "GLM Coding", model: "Opus 5.5" } },
+      { agentId: w.zoe, status: "skipped", reason: "model_missing", params: { plan: "GLM Coding", model: "Opus 5.6" } },
     ]);
     expect(await w.row(w.zoe)).toMatchObject({ brainAccountId: BIAS });
   });
@@ -474,7 +474,7 @@ describe("the Autonomia goes with the setup", () => {
         agentId: w.zoe,
         status: "skipped",
         reason: "model_missing",
-        params: { plan: "GLM Coding", model: "Opus 5.5" },
+        params: { plan: "GLM Coding", model: "Opus 5.6" },
         autonomy: { from: "low_risk_auto", to: "never" },
       },
     ];

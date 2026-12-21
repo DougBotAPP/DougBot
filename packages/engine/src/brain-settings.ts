@@ -172,7 +172,7 @@ export interface BrainModelOption {
   /** What is stored and passed to the CLI (`--model opus`, `-m gpt-…`). */
   value: string;
   label: string;
-  /** The model id behind an alias (Claude Code's `opus` → `claude-opus-5-5`). */
+  /** The model id behind an alias (Claude Code's `opus` → `claude-opus-5-6`). */
   modelId?: string;
   recommended?: boolean;
   /** Its context window in tokens: which context limits are worth offering with it. */
@@ -253,14 +253,14 @@ export const antigravityModels = (listed: readonly { id: string; label?: string 
 
 /**
  * Claude Code's aliases (`--model fable|opus|sonnet|haiku`), mapped to today's ids in the catalog. Each is named by
- * its catalog row without the maker ("Opus 5.5"), so moving an alias to a new id renames it with no copy change.
+ * its catalog row without the maker ("Opus 5.6"), so moving an alias to a new id renames it with no copy change.
  * Fable, the strongest, first: Claude's plans run it in Claude Code under its own alias.
  */
 export const CLAUDE_CODE_MODELS: readonly BrainModelOption[] = (
   [
     { value: "fable", modelId: "claude-fable-5-2" },
-    { value: "opus", modelId: "claude-opus-5-5" },
-    { value: "sonnet", modelId: "claude-sonnet-5-5", recommended: true },
+    { value: "opus", modelId: "claude-opus-5-6" },
+    { value: "sonnet", modelId: "claude-sonnet-5-6", recommended: true },
     { value: "haiku", modelId: "claude-haiku-5-5" },
   ] as const
 ).map((o) => ({ ...o, label: MODEL_CATALOG[o.modelId]?.label.replace(/^Claude /, "") ?? o.value }));
@@ -2849,7 +2849,7 @@ export interface AgentBrainSummary {
 }
 
 /**
- * The label of a computer brain's model ("opus" → "Opus 5.5", "GLM-5.3" on a plan; a typed Codex model as is): what it
+ * The label of a computer brain's model ("opus" → "Opus 5.6", "GLM-5.3" on a plan; a typed Codex model as is): what it
  * runs, so a plan's model kept while Claude thinks reads as Sonnet.
  */
 export function brainModelLabel(
@@ -2863,7 +2863,9 @@ export function brainModelLabel(
   const stored = model ?? defaultBrainModel(kind);
   if (!stored) return null;
   const value = kind === "claude_code" && !isAutoModel(stored) ? claudeCodeModel(undefined, stored) : stored;
-  return brainModelOptions(kind).find((o) => o.value === value)?.label ?? value;
+  const option = brainModelOptions(kind).find((o) => o.value === value)?.label;
+  // A Claude model kept by its id (the previous generation) is named as the aliases are.
+  return option ?? (kind === "claude_code" ? MODEL_CATALOG[value]?.label.replace(/^Claude /, "") : undefined) ?? value;
 }
 
 /**

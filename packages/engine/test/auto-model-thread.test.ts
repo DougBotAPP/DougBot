@@ -47,7 +47,7 @@ const input = {
 const opusBefore = (ago: number) => ({
   tier: "large" as const,
   effort: "high" as const,
-  apiModel: "claude-opus-5-5",
+  apiModel: "claude-opus-5-6",
   at: NOW - ago,
 });
 
@@ -59,7 +59,7 @@ describe("chooseAutoModel in the same thread", () => {
   });
 
   test("one tier up the judge isn't sure of keeps it too; one it is sure of changes", async () => {
-    const before = { tier: "medium" as const, apiModel: "claude-sonnet-5-5", at: NOW - 3 * MIN };
+    const before = { tier: "medium" as const, apiModel: "claude-sonnet-5-6", at: NOW - 3 * MIN };
     expect(await chooseAutoModel(judgeSays("large", 0.6), { ...input, previous: before })).toMatchObject({
       tier: "medium",
       held: "large",
@@ -122,10 +122,10 @@ describe("chooseAutoModel in the same thread", () => {
 describe("the thread's pick read back", () => {
   test("from a previous run's transcript record", () => {
     const at = new Date(NOW);
-    expect(autoModel.threadAutoPick({ tier: "large", effort: "high", apiModel: "claude-opus-5-5" }, at)).toEqual({
+    expect(autoModel.threadAutoPick({ tier: "large", effort: "high", apiModel: "claude-opus-5-6" }, at)).toEqual({
       tier: "large",
       effort: "high",
-      apiModel: "claude-opus-5-5",
+      apiModel: "claude-opus-5-6",
       at: NOW,
     });
     expect(autoModel.threadAutoPick({ tier: "huge" }, at)).toBeNull();
@@ -134,14 +134,14 @@ describe("the thread's pick read back", () => {
 
   test("small talk after everyday work in a warm thread keeps the model; after hard work it changes", () => {
     const at = { now: NOW };
-    const medium = { tier: "medium" as const, apiModel: "claude-sonnet-5-5", at: NOW - MIN };
+    const medium = { tier: "medium" as const, apiModel: "claude-sonnet-5-6", at: NOW - MIN };
     expect(autoModel.stickyChoice(autoModel.SMALL_TALK_CHOICE, medium, at).tier).toBe("medium");
     expect(autoModel.stickyChoice(autoModel.SMALL_TALK_CHOICE, opusBefore(MIN), at).tier).toBe("small");
   });
 
   test("a quick answer keeps its own model in a warm thread, whatever the thread thought with", () => {
     const at = { now: NOW, cacheTtl: "1h" as const };
-    const medium = { tier: "medium" as const, apiModel: "claude-sonnet-5-5", at: NOW - MIN };
+    const medium = { tier: "medium" as const, apiModel: "claude-sonnet-5-6", at: NOW - MIN };
     expect(autoModel.stickyChoice(autoModel.ANSWER_FAST_CHOICE, medium, at)).toEqual(autoModel.ANSWER_FAST_CHOICE);
     expect(autoModel.stickyChoice(autoModel.ANSWER_FAST_CHOICE, opusBefore(MIN), at)).toEqual(
       autoModel.ANSWER_FAST_CHOICE,
@@ -152,8 +152,8 @@ describe("the thread's pick read back", () => {
     const at = new Date(NOW);
     expect(autoModel.threadAutoPick(autoModel.ANSWER_FAST_CHOICE, at)).toBeNull();
     expect(autoModel.threadAutoPick(autoModel.SMALL_TALK_CHOICE, at)).toBeNull();
-    const held = { ...autoModel.SMALL_TALK_CHOICE, tier: "medium", held: "small", apiModel: "claude-sonnet-5-5" };
-    expect(autoModel.threadAutoPick(held, at)).toEqual({ tier: "medium", apiModel: "claude-sonnet-5-5", at: NOW });
+    const held = { ...autoModel.SMALL_TALK_CHOICE, tier: "medium", held: "small", apiModel: "claude-sonnet-5-6" };
+    expect(autoModel.threadAutoPick(held, at)).toEqual({ tier: "medium", apiModel: "claude-sonnet-5-6", at: NOW });
   });
 });
 
@@ -175,7 +175,7 @@ test("engine: the next run in the same place keeps the model while its cache is 
     body: "@dev refatora o módulo de cobrança",
   });
   await drainOutbox(f.db, f.handlers);
-  expect(f.provider.calls.at(-1)?.request.model).toBe("claude-opus-5-5");
+  expect(f.provider.calls.at(-1)?.request.model).toBe("claude-opus-5-6");
 
   // The judge would pick one tier down for the follow-up: the thread's model stays.
   tier.current = "medium";
@@ -183,14 +183,14 @@ test("engine: the next run in the same place keeps the model while its cache is 
     body: "@dev e ajusta o teste também",
   });
   await drainOutbox(f.db, f.handlers);
-  expect(f.provider.calls.at(-1)?.request.model).toBe("claude-opus-5-5");
+  expect(f.provider.calls.at(-1)?.request.model).toBe("claude-opus-5-6");
   const steps = await f.db
     .select({ data: schema.agentRunSteps.data })
     .from(schema.agentRunSteps)
     .where(eq(schema.agentRunSteps.kind, "context"))
     .orderBy(asc(schema.agentRunSteps.createdAt));
   const picks = steps.flatMap((s) => (s.data.autoModel ? [s.data.autoModel] : []));
-  expect(picks.at(-1)).toMatchObject({ tier: "large", held: "medium", model: "claude-opus-5-5" });
+  expect(picks.at(-1)).toMatchObject({ tier: "large", held: "medium", model: "claude-opus-5-6" });
 
   // The previous run ended more than an hour ago: its cache is gone, the run's own pick stands.
   await f.db
@@ -200,7 +200,7 @@ test("engine: the next run in the same place keeps the model while its cache is 
     body: "@dev e o changelog?",
   });
   await drainOutbox(f.db, f.handlers);
-  expect(f.provider.calls.at(-1)?.request.model).toBe("claude-sonnet-5-5");
+  expect(f.provider.calls.at(-1)?.request.model).toBe("claude-sonnet-5-6");
 });
 
 test("engine: a quick answer in between runs on the small model at once and leaves the thread's model in place", async () => {
@@ -216,10 +216,10 @@ test("engine: a quick answer in between runs on the small model at once and leav
     await drainOutbox(f.db, handlers);
     return f.provider.calls.at(-1)?.request.model;
   };
-  expect(await say("@dev refatora o módulo de cobrança")).toBe("claude-opus-5-5");
+  expect(await say("@dev refatora o módulo de cobrança")).toBe("claude-opus-5-6");
   expect(await say("@dev qual é a capital da França?")).toBe("claude-haiku-5-5");
   tier.current = "medium";
-  expect(await say("@dev refatora o teste também")).toBe("claude-opus-5-5");
+  expect(await say("@dev refatora o teste também")).toBe("claude-opus-5-6");
 });
 
 test("engine: a new session picks its own model, with nothing of the one before to keep", async () => {
@@ -234,10 +234,10 @@ test("engine: a new session picks its own model, with nothing of the one before 
     await drainOutbox(f.db, f.handlers);
     return f.provider.calls.at(-1)?.request.model;
   };
-  expect(await say("@dev refatora o módulo de cobrança")).toBe("claude-opus-5-5");
+  expect(await say("@dev refatora o módulo de cobrança")).toBe("claude-opus-5-6");
   await f.db
     .insert(schema.conversationSessions)
     .values({ id: crypto.randomUUID(), orgId: f.org.id, channelId: f.general.id, startedBy: f.owner.id });
   tier.current = "medium";
-  expect(await say("@dev e ajusta o teste também")).toBe("claude-sonnet-5-5");
+  expect(await say("@dev e ajusta o teste também")).toBe("claude-sonnet-5-6");
 });
