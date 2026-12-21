@@ -442,3 +442,25 @@ test("numbered sections of retained pages survive a wrapped title and offer the 
   }
   expect(request(license, "#").found).toBe(false);
 });
+
+test("every license title wrapped after a hyphen is found with or without the line break's space", () => {
+  const license = readFileSync(new URL("../../../LICENSE", import.meta.url), "utf8");
+  const owner = {};
+  const request = (text: string, section: string) =>
+    pagePart({ url: url.href, text, headings: [], pick: { section }, budget: 20_000 }, owner);
+  let checked = 0;
+  for (const [full, number, title] of license.matchAll(/^(\d+)\. (.*-.*)$/gm)) {
+    if (!title || !number) continue;
+    const spaced = title.replace("-", "- ");
+    const split = title.replace("-", "-\n" + " ".repeat(full.length - title.length));
+    const text = license.replace(title, split + "\n");
+    const expected = request(text, number);
+    expect(expected.found).toBe(true);
+    expect(expected.text).toContain(split);
+    for (const key of [full, title, spaced, full.replace(title, spaced)]) expect(request(text, key)).toEqual(expected);
+    expect(request(license.replace(title, spaced), title).found).toBe(false);
+    expect(request(text, title.replace("-", "")).found).toBe(false);
+    checked++;
+  }
+  expect(checked).toBeGreaterThan(1);
+});

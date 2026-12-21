@@ -290,8 +290,7 @@ function findLines(index: SearchIndex, phrase: string, words: string[]) {
 
 interface NumberedHeading extends PageHeading {
   id: string;
-  name: string;
-  full: string;
+  names: string[];
 }
 
 /** Plain text specifications and licenses: a numbered heading after an empty line, outside code.
@@ -310,13 +309,18 @@ function numberedHeadings(lines: string[]): NumberedHeading[] {
     const indent = line.length - m[2].length;
     const wrap = extra.length <= 150 && extra.search(/\S/) === indent && !lines[i + 2]?.trim() ? extra : "";
     const title = cleanTitle(line + wrap);
+    const names = [fold(title), fold(cleanTitle(m[2] + wrap))];
+    // A word broken after a hyphen may be quoted either way. Keep the original in the excerpt.
+    if (wrap && line.endsWith("-")) {
+      const rest = wrap.trimStart();
+      names.push(fold(cleanTitle(line + rest)), fold(cleanTitle(m[2] + rest)));
+    }
     headings.push({
       id,
       line: i + 1,
       level: id.split(".").length,
       title,
-      full: fold(title),
-      name: fold(cleanTitle(m[2] + wrap)),
+      names,
     });
   }
   return headings.length > 1 ? headings : [];
@@ -371,7 +375,7 @@ function readPart(o: PartRequest, owner?: object) {
       const numbered = page.sections ?? numberedHeadings(lines);
       if (keep && numbered.length * 384 <= o.text.length) page.sections = numbered;
       const id = /^(?:(?:section|appendix|§)\s*)?((?:[a-z]|\d{1,4})(?:\.\d{1,4}){0,5})\.?$/.exec(want)?.[1];
-      const options = numbered.filter((h) => (id ? h.id === id : h.name === want || h.full === want));
+      const options = numbered.filter((h) => (id ? h.id === id : h.names.includes(want)));
       if (options.length > 1) {
         const choices = options
           .slice(0, 15)
