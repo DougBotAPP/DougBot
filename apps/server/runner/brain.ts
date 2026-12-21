@@ -667,7 +667,8 @@ export class ClaudeStreamParser {
             name: name.slice(0, BRAIN_LIMITS.toolName),
             input: cutInput(call.input),
             executed: {
-              content: resultText.slice(0, BRAIN_LIMITS.toolText),
+              // The tried list keeps the tail in jsonb, which rejects a split surrogate pair.
+              content: resultText.slice(0, BRAIN_LIMITS.toolText).replace(/[\uD800-\uDBFF]$/, ""),
               ...(block.is_error === true ? { isError: true } : {}),
             },
           });
