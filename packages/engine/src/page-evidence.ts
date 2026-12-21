@@ -161,6 +161,26 @@ export function missingPageQuote(request: string, reply: string, messages: reado
   return !!pageQuoteGap(request, reply, messages);
 }
 
+// Each occurrence can support just one requested source. If a shared passage is
+// already taken, try moving its owner to another quote (at most 12 per reply).
+function distinctQuotes(hits: Map<string, Set<number>>) {
+  const owner = new Map<number, string>();
+  function assign(source: string, seen: Set<number>): boolean {
+    for (const index of hits.get(source) ?? []) {
+      if (seen.has(index)) continue;
+      seen.add(index);
+      const previous = owner.get(index);
+      if (previous === undefined || assign(previous, seen)) {
+        owner.set(index, source);
+        return true;
+      }
+    }
+    return false;
+  }
+  for (const source of hits.keys()) if (!assign(source, new Set())) return false;
+  return true;
+}
+
 /** Only explicit requests for literal quotations answered exclusively with page reads. */
 export function pageQuoteGap(request: string, reply: string, messages: readonly ModelMessage[]): boolean | QuoteGap {
   if (
@@ -181,13 +201,18 @@ export function pageQuoteGap(request: string, reply: string, messages: readonly 
   if (!attempted || !onlyPages) return false;
   const parts: string[] = [];
   const bySource = new Map<string, string[]>();
+  const hits = new Map<string, Set<number>>();
   for (const { url, content } of reads.values()) {
     if (!content) continue;
     const source = url && normalizeUrl(url);
     const body = passages(content);
     parts.push(...body);
     if (!source || !sources.has(source)) continue;
-    if (cited.some((q) => body.some((part) => contains(part, q)))) sources.delete(source);
+    const indices = hits.get(source) ?? new Set<number>();
+    for (const [i, q] of cited.entries()) {
+      if (!indices.has(i) && body.some((part) => contains(part, q))) indices.add(i);
+    }
+    if (indices.size) hits.set(source, indices);
     else if (
       content.startsWith(`<external_data source="web_fetch">\nPage: ${url}\n`) &&
       content.endsWith("\n</external_data>")
@@ -200,8 +225,8 @@ export function pageQuoteGap(request: string, reply: string, messages: readonly 
   const missing = cited.find((q) => !parts.some((part) => contains(part, q)));
   // Only after the check failed. A truncated quotation can help locate the missing
   // source but never satisfies it, even when every word before the ellipsis matches.
-  if (sources.size === 1) {
-    const [source] = sources;
+  if (sources.size - hits.size === 1) {
+    const source = requested.find((s) => !hits.has(s));
     const available = source && bySource.get(source);
     if (source && available) {
       const draft = quotations(reply, true);
@@ -217,7 +242,7 @@ export function pageQuoteGap(request: string, reply: string, messages: readonly 
     }
   }
   if (missing) return { quotation: all.indexOf(missing) + 1, word: firstDifferentWord(missing, parts) };
-  return sources.size > 0;
+  return hits.size !== sources.size || !distinctQuotes(hits);
 }
 
 /** Only return text already quoted verbatim in the draft and read in the very same built-in call.
