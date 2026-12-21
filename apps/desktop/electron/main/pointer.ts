@@ -19,6 +19,23 @@ import {
   type PointerShortcutUpdate,
   parseHold,
 } from "../shared/pointer-shortcut";
+import type {
+  PointerAgent,
+  PointerAskInput,
+  PointerAskResult,
+  PointerCreateTaskInput,
+  PointerCreateTaskResult,
+  PointerHandoffInput,
+  PointerMessage,
+  PointerOpenMode,
+  PointerOpenPayload,
+  PointerPollResult,
+  PointerTargets,
+  PointerTranscribeInput,
+  PointerWorkspace,
+  ScreenHitRect,
+  ScreenHitTarget,
+} from "../shared/pointer-types";
 import { api } from "./api";
 import { goodId } from "./ids";
 import { register } from "./ipc";
@@ -33,8 +50,6 @@ import {
   hitTestScreen,
   isHoldTriggerPressed,
   prepareScreenHitWorker,
-  type ScreenHitRect,
-  type ScreenHitTarget,
   screenRefFromHit,
 } from "./screen-hit";
 import * as servers from "./servers";
@@ -46,51 +61,7 @@ export const OPEN_EVENT = "pointer://open";
 export { SHORTCUT_POINT, SHORTCUT_QUICK } from "../shared/pointer-shortcut";
 export const ASK_MAX = 4000;
 
-export type PointerOpenMode = "pointing" | "quick";
-
-export interface PointerOpenPayload {
-  mode: PointerOpenMode;
-  display: ScreenHitRect;
-  cursor: { x: number; y: number };
-}
-
-export interface PointerAgent {
-  id: string;
-  name: string;
-  handle: string;
-  isRightHand: boolean;
-  look?: { color?: string; eyes?: string; accessory?: string };
-}
-
-export interface PointerWorkspace {
-  server: string;
-  orgId: string;
-  orgName: string;
-  agents: PointerAgent[];
-}
-
-export interface PointerTargets {
-  workspaces: PointerWorkspace[];
-  defaultServer: string | null;
-  defaultOrgId: string | null;
-  defaultAgentId: string | null;
-}
-
-export interface PointerMessage {
-  id: string;
-  authorType: "person" | "agent" | "system";
-  authorId: string;
-  authorName: string;
-  body: string;
-  createdAt: string;
-  screen?: { app: string; label?: string; text?: string } | null;
-}
-
-export interface PointerPollResult {
-  messages: PointerMessage[];
-  statusText: string | null;
-  working: boolean;
-}
+export type * from "../shared/pointer-types";
 
 type Json = Record<string, unknown>;
 
@@ -527,64 +498,6 @@ export async function targets(): Promise<PointerTargets> {
     defaultOrgId: defaultWs?.orgId ?? null,
     defaultAgentId: defaultAgent?.id ?? null,
   };
-}
-
-export interface PointerAskInput {
-  server: string;
-  orgId: string;
-  agentId: string;
-  channelId?: string | null;
-  text: string;
-  screen?: ScreenHitTarget | null;
-  pins?: ScreenHitTarget[] | null;
-  captureRect?: ScreenHitRect | null;
-}
-
-export interface PointerAskResult {
-  server: string;
-  orgId: string;
-  agentId: string;
-  channelId: string;
-  messageId: string;
-  createdAt: string;
-}
-
-export interface PointerTranscribeInput {
-  server: string;
-  orgId: string;
-  agentId: string;
-  channelId?: string | null;
-  audioBase64: string;
-  mimeType: string;
-  durationMs: number;
-  language?: string;
-}
-
-export interface PointerHandoffInput {
-  server: string;
-  orgId: string;
-  orgName?: string;
-  agentId: string;
-  agentName: string;
-  agentLook?: unknown;
-  channelId: string;
-  text: string;
-  label?: string;
-}
-
-export interface PointerCreateTaskInput {
-  server: string;
-  orgId: string;
-  agentId?: string | null;
-  title: string;
-  description?: string;
-}
-
-export interface PointerCreateTaskResult {
-  id: string;
-  number: number;
-  title: string;
-  path: string;
 }
 
 async function resolveDmChannel(

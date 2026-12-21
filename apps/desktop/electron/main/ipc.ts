@@ -20,6 +20,7 @@ import {
   WINDOW_COMMANDS,
   type WindowLabel,
 } from "../shared/commands";
+import type { BootInfo } from "../shared/types";
 import { isAppPage } from "./protocol";
 import { labelOf } from "./windows";
 
@@ -136,12 +137,7 @@ export function fromWebPage(event: IpcEventLike): boolean {
   }
 }
 
-export interface BootInfo {
-  version: string;
-  platform: "mac" | "windows" | "linux";
-  renderer: "gpu" | "cpu";
-  system: Record<string, string> | null;
-}
+export type { BootInfo };
 
 /**
  * Installs the app's channels: `invoke` for the app windows and the cover, the window's label and the boot facts the

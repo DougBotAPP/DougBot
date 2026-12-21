@@ -11,6 +11,7 @@ import {
   type ServerProblem,
   serverHost,
 } from "@dougbot/client/lib/server";
+import type { Candidate } from "../../electron/shared/types";
 import { appServer, serverName } from "./server";
 
 export type FirstScreen = "choose" | "install" | "connect" | "here" | "link" | "pair";
@@ -33,11 +34,7 @@ export const INSTALL_COMMAND = "curl -fsSL https://dougbot.app/install | sh";
 export const LOOK_MS = 4000;
 export const CHECK_MS = 6000;
 
-/** Where discovery found a server: this computer, or the person's Tailscale network (`discover` in Rust). */
-export interface Candidate {
-  server: string;
-  where: "here" | "tailnet";
-}
+export type { Candidate };
 
 /** A server discovery found, and what keeps it from being used yet when it answered with a problem. */
 export interface Found extends Candidate {

@@ -11,29 +11,13 @@ import { type ChildProcess, execFile, spawn } from "node:child_process";
 import { createRequire } from "node:module";
 import { promisify } from "node:util";
 import type { HoldControl } from "../shared/pointer-shortcut";
+import type { ScreenHitRect, ScreenHitTarget } from "../shared/pointer-types";
 import { api } from "./api";
 import { isLinux, isMac, isWindows } from "./paths";
 
 const execFileAsync = promisify(execFile);
 
-export interface ScreenHitRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-export interface ScreenHitTarget {
-  app: string;
-  bundleId?: string;
-  windowTitle?: string;
-  role?: string;
-  label?: string;
-  text?: string;
-  selection?: string;
-  surroundingText?: string;
-  rect: ScreenHitRect;
-}
+export type { ScreenHitRect, ScreenHitTarget } from "../shared/pointer-types";
 
 /** Pure crop math: maps a screen-space DIP rect onto a display's captured pixel image, clamped to image bounds. */
 export function cropBoxFor(
