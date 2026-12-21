@@ -281,6 +281,7 @@ import type {
   MessageCard,
   MessagePin,
   Mission,
+  MissionAiView,
   MissionBrain,
   MissionCommand,
   MissionCommandRule,
@@ -2971,6 +2972,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
           }),
         eligibleAgents: async (orgId) =>
           (await request<{ agents: MissionEligibleAgent[] }>(`${org(orgId)}/missions/eligible-agents`)).agents,
+        ai: (orgId, agentId, missionId) =>
+          request<MissionAiView>(`${org(orgId)}/missions/ai`, { query: { agentId, missionId } }),
         taskOutput: (orgId, taskId, tail) =>
           request<TaskOutput>(`${org(orgId)}/tasks/${enc(taskId)}/output`, {
             query: { tail: tail === undefined ? undefined : String(tail) },
@@ -3011,8 +3014,8 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
             method: "PUT",
             json: { machineId, ...(repoDir ? { repoDir } : {}) },
           }),
-        setExecutor: (orgId, missionId, executor) =>
-          request<Mission>(`${one(orgId, missionId)}/executor`, { method: "PUT", json: { executor } }),
+        setExecutor: (orgId, missionId, who) =>
+          request<Mission>(`${one(orgId, missionId)}/executor`, { method: "PUT", json: who }),
         setCommandApproval: (orgId, missionId, commandApproval) =>
           request<{ commandApproval: CommandApproval }>(`${one(orgId, missionId)}/command-approval`, {
             method: "PUT",

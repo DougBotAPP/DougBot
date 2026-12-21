@@ -5606,6 +5606,7 @@ export function createFakeApi(state: FakeState = seedState(), options: { seed?: 
       members: (orgId) => http.orgs.members(orgId),
       messages: async () => state.messages,
       dms: async () => state.dms,
+      agentBrain: (orgId, agentId) => http.agents.brain(orgId, agentId).catch(() => fakeAgentBrain(agentId)),
     },
   };
   const threads = createFakeThreads(ctx, (method, ...args) => state.calls.push({ method, args }));

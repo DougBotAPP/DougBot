@@ -3452,6 +3452,7 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "missions" ADD COLUMN IF NOT EXISTS "dev_repo" text`,
   `ALTER TABLE "missions" ADD COLUMN IF NOT EXISTS "dev_pull" jsonb`,
   `ALTER TABLE "missions" ADD COLUMN IF NOT EXISTS "team" jsonb NOT NULL DEFAULT '[]'::jsonb`,
+  `ALTER TABLE "missions" ADD COLUMN IF NOT EXISTS "ai" jsonb`,
   `CREATE INDEX IF NOT EXISTS "missions_org_branch_idx" ON "missions" ("org_id", "branch") WHERE "branch" IS NOT NULL`,
 ];
 

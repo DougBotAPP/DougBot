@@ -484,6 +484,7 @@ export * from "./message-origin";
 export * from "./message-place";
 export * from "./message-preview";
 export * from "./messages";
+export * from "./mission-ai";
 export * from "./mission-brief";
 export * from "./mission-command-rules";
 export * from "./mission-commands";

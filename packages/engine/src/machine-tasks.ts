@@ -317,14 +317,28 @@ const TASK_CLIS = {
  */
 export async function taskSignIn(
   db: Database,
-  input: Pick<QueuedTaskStart, "orgId" | "agent" | "machineId" | "executor">,
+  input: Pick<QueuedTaskStart, "orgId" | "agent" | "machineId" | "executor"> &
+    Partial<Pick<QueuedTaskStart, "mission" | "missionId">>,
 ): Promise<{ account?: string; model?: string }> {
   if (input.executor !== "claude" && input.executor !== "codex") return {};
-  const [agent, machine] = await Promise.all([
+  const missionId = input.mission?.id ?? input.missionId;
+  const [stored, machine, [mission]] = await Promise.all([
     getAgentCached(db, input.orgId, input.agent.id),
     getMachineById(db, input.machineId),
+    missionId
+      ? db
+          .select({ ai: schema.missions.ai, brainModel: schema.missions.brainModel })
+          .from(schema.missions)
+          .where(and(eq(schema.missions.orgId, input.orgId), eq(schema.missions.id, missionId)))
+      : [],
   ]);
-  if (!agent || !machine) return {};
+  if (!stored || !machine) return {};
+  // A mission's items think with the AI picked for it, as its main session does (docs/adr/doug-0217-dev-area.md).
+  const { routineBrainOf, routineThinker } = await import("./routine-brain");
+  const ai = routineBrainOf(mission?.ai);
+  const agent = ai && ai.brain === TASK_CLIS[input.executor].kind ? routineThinker(stored, ai) : stored;
+  // The model picked for the mission; a runner that takes none runs its CLI's own.
+  const named = mission?.brainModel ? { model: mission.brainModel } : {};
   // Loaded here: the brains' selection builds on the missions, which build on this module.
   const { brainAccountFor, planIsOwners, storedPlanUsage } = await import("./brains/select");
   const { kind, cli, plan } = TASK_CLIS[input.executor];
@@ -368,10 +382,10 @@ export async function taskSignIn(
       `its owner can sign it in there, or your owner can connect a ${plan} account on your page`,
     );
   }
-  if (!account) return {};
+  if (!account) return named;
   // On a coding plan's key, the agent's model there (its turns'), "Automático" as its turns run it.
   const keyPlan = input.executor === "claude" ? planOf(account.provider) : undefined;
-  if (!keyPlan) return { account: account.id };
+  if (!keyPlan) return { account: account.id, ...named };
   const chosen = agent.brainModel && !isAutoModel(agent.brainModel) ? agent.brainModel : undefined;
   const usage = chosen ? null : await storedPlanUsage(db, input.orgId, machine.id, kind, account.id).catch(() => null);
   const model = chosen ?? autoPlanModel(account.provider, "sonnet", usage);

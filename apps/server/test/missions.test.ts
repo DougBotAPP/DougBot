@@ -93,12 +93,30 @@ test("missions API: session and same origin; create, read, start (owner only), l
   const input = { agentId, channelId, goal: "Build our mobile app", title: "Mobile app" };
   expect((await api("/missions", { json: input, origin: "https://evil.example" })).status).toBe(403);
 
+  // What "Quem programa" reads and sends (docs/adr/doug-0217-dev-area.md): the lead's AIs, and the one picked.
+  const ais = await api(`/missions/ai?agentId=${agentId}`);
+  expect(ais.status).toBe(200);
+  expect(await ais.json()).toMatchObject({ agentId, fullAccess: true, options: expect.any(Array) });
+  expect((await api("/missions", { json: { ...input, ai: { brain: { brain: "nope" } } } })).status).toBe(400);
+
   const created = await api("/missions", { json: input });
   expect(created.status).toBe(201);
   const mission = (await created.json()) as Mission;
   expect(mission).toMatchObject({ status: "proposed", role: "owner", canAct: true });
   // The planning is the main session's run in the thread (ADR 0032 §6): nothing starts on the computer.
   expect(runner.started).toHaveLength(0);
+  const picked = await api(`/missions/${mission.id}/executor`, {
+    method: "PUT",
+    json: { ai: { model: "claude-haiku-5-5", brain: { brain: "model" } } },
+  });
+  expect(await picked.json()).toMatchObject({
+    executor: "agent",
+    ai: { brain: "model", model: "claude-haiku-5-5", provider: "anthropic" },
+  });
+  expect((await api(`/missions/${mission.id}/executor`, { method: "PUT", json: {} })).status).toBe(400);
+  expect(
+    await (await api(`/missions/${mission.id}/executor`, { method: "PUT", json: { executor: "claude" } })).json(),
+  ).toMatchObject({ executor: "claude", ai: null });
   // An item session of the mission on the computer (what the main session's start_task starts).
   await startSessionTask(
     { db: t.db, hub: t.engine.machineHub },

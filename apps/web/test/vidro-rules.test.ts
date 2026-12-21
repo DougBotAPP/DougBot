@@ -30,6 +30,19 @@ const rulesOf = (css: string) =>
   [...css.matchAll(/([^{}]+)\{([^{}]*)\}/g)].map((m) => ({ selector: (m[1] ?? "").trim(), body: m[2] ?? "" }));
 
 describe("the glass's rules in every stylesheet", () => {
+  test("an ⓘ's note keeps its ink plate: a rule that repaints every glass leaves it out, or its words vanish", () => {
+    // The simple interface put its dark plate under the note's dark words (21 December 2026).
+    const found = sheets.flatMap(({ path, css }) =>
+      path.endsWith("simple-mode.css")
+        ? rulesOf(css)
+            .filter(({ body }) => /(^|[;\s])background(-color)?\s*:/.test(body))
+            .flatMap(({ selector }) => [...selector.matchAll(/\.ac-glass(?![-\w])(?!:not\(\.ac-hint__bubble\))/g)])
+            .map(() => path)
+        : [],
+    );
+    expect(found).toEqual([]);
+  });
+
   test("a button over the conversation is opaque: the words under it read through its label", () => {
     const vidro = sheets.find((s) => s.path.endsWith("styles/vidro.css"))?.css ?? "";
     for (const name of [".ac-new-messages", ".channel__latest-btn"]) {

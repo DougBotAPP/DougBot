@@ -385,6 +385,7 @@ import type {
   MessageCards,
   MessagePin,
   Mission,
+  MissionAiView,
   MissionBrain,
   MissionCommand,
   MissionCommandDecision,
@@ -2787,6 +2788,8 @@ export interface ApiClient {
     list(orgId: string, query?: MissionListQuery): Promise<MissionList>;
     /** "Nova missão": agents that can run a mission for you. */
     eligibleAgents(orgId: string): Promise<MissionEligibleAgent[]>;
+    /** "Quem programa": every AI this agent can program with, and the one that would (or does, on `missionId`). */
+    ai(orgId: string, agentId: string, missionId?: string): Promise<MissionAiView>;
     /** "Ver saída": the last lines of a background task. */
     taskOutput(orgId: string, taskId: string, tail?: number): Promise<TaskOutput>;
     /** Pending requests to join (all for whoever answers them; else your own). */
@@ -2837,7 +2840,11 @@ export interface ApiClient {
     /** Its owner points it at a computer they paired (new sessions start from the mission files). */
     setMachine(orgId: string, missionId: string, machineId: string, repoDir?: string): Promise<Mission>;
     /** Before Start, its owner switches who programs (the planning starts again). */
-    setExecutor(orgId: string, missionId: string, executor: MissionExecutor): Promise<Mission>;
+    setExecutor(
+      orgId: string,
+      missionId: string,
+      who: { executor: MissionExecutor } | { ai: RoutineBrainInput },
+    ): Promise<Mission>;
     /** Autonomia (owner or deciders; Revogar sets always). */
     setCommandApproval(
       orgId: string,

@@ -1,4 +1,4 @@
-import type { Mission, MissionExecutor, MissionParticipantRole } from "@dougbot/client";
+import type { Mission, MissionParticipantRole, RoutineBrainInput } from "@dougbot/client";
 import {
   cacheMission,
   keys,
@@ -47,7 +47,8 @@ import { useNamesComputers } from "@/components/WorkspaceComputer";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useTextLimit } from "@/hooks/useTextLimit";
 import { useToast } from "@/lib/toast";
-import { CommandApprovalSelect, executorOptions } from "./MissionBits";
+import { MissionAiPicker } from "./MissionAiPicker";
+import { CommandApprovalSelect } from "./MissionBits";
 import { MissionHome, NoMissionLead, useMissionLead } from "./MissionLead";
 import "./missions.css";
 
@@ -86,6 +87,9 @@ export function NewMissionDialog({
   const [agentId, setAgentId] = useState(initialAgentId ?? "");
   const lead = useMissionLead({ open, agentId, initialChannelId });
   const { agent, machine, names, none } = lead;
+  // Who programs: picked among this lead's AIs, so another lead starts from its own.
+  const [ai, setAi] = useState<{ agentId: string; ai: RoutineBrainInput } | null>(null);
+  const picked = ai && ai.agentId === agent?.id ? ai.ai : null;
   const [error, setError] = useState<string | null>(null);
   const goalId = useId();
   const submit = async () => {
@@ -104,7 +108,7 @@ export function NewMissionDialog({
         goal: goal.trim(),
         channelId: where,
         ...(lead.pickedApproval ? { commandApproval: lead.pickedApproval } : {}),
-        ...(lead.executor ? { executor: lead.executor } : {}),
+        ...(picked ? { ai: picked } : {}),
       },
       {
         onSuccess: (mission) => {
@@ -206,15 +210,10 @@ export function NewMissionDialog({
                 ))}
             </ul>
           )}
-          {agent && agent.executors.length > 0 && (
+          {agent && (
             <div className="ac-field">
               <span className="ac-field__label">{t("missions.new.who")}</span>
-              <Select
-                aria-label={t("missions.new.who")}
-                value={lead.executor}
-                onValueChange={(v) => lead.setExecutor(v as MissionExecutor)}
-                options={executorOptions(t, agent.executors, agent.name, agent.id)}
-              />
+              <MissionAiPicker agent={agent} draft={picked} onChange={(ai) => setAi({ agentId: agent.id, ai })} />
             </div>
           )}
           {!none && (
@@ -419,7 +418,7 @@ export function ShareMissionDialog({
   const [lend, setLend] = useState(true);
   const [busy, setBusy] = useState(false);
   const lendId = useId();
-  const executor = executorName(mission.executor, dir.agentById.get(mission.agentId)?.name ?? "");
+  const executor = executorName(mission.executor, dir.agentById.get(mission.agentId)?.name ?? "", mission.ai);
   const list = people.data;
   const taken = new Set([list?.owner?.userId, ...(list?.participants ?? []).map((p) => p.userId)].filter(Boolean));
   const query = q.trim().toLowerCase();

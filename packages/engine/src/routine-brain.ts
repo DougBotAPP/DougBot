@@ -168,6 +168,7 @@ export async function runOriginOf(
 
 /**
  * Resolves the effective thinker for a run:
+ * - A run in an open mission's thread applies the AI picked for it (`missions.ai`, docs/adr/doug-0217-dev-area.md);
  * - Bot-to-bot consultations (`agent_consultations.target_run_id`) apply `agent.handoffBrain` when configured;
  * - Routine runs apply per-routine `authority.brief.brain`, else legacy `authority.brief.model`, else agent-level
  *   `agent.routineBrain` (docs/adr/doug-0085-routine-brain.md, docs/adr/doug-0171-surgical-plan-control.md).
@@ -177,7 +178,21 @@ export async function withRoutineBrain<
     routineBrain?: unknown;
     handoffBrain?: unknown;
   },
->(db: Executor, agent: T, run: { orgId: string; id: string; background?: boolean }): Promise<T> {
+>(
+  db: Executor,
+  agent: T,
+  run: {
+    orgId: string;
+    id: string;
+    background?: boolean;
+    agentId?: string;
+    threadRootId?: string | null;
+    triggerMessageId?: string | null;
+  },
+): Promise<T> {
+  const { missionThinker } = await import("./mission-ai");
+  const programs = await missionThinker(db, agent, run);
+  if (programs) return programs;
   const handoff = routineBrainOf(agent.handoffBrain);
   if (handoff && (!cachesEnabled() || "rollback" in db || (await orgHasConsultations(db, run.orgId)))) {
     const [consult] = await db
@@ -296,7 +311,12 @@ async function resolveAgentMachine(
  * live API keys (id + provider only) and, if the agent already uses a computer plan, only that exact plan and account
  * so `model`/`effort` can be tuned without switching to another person's plan or account.
  */
-async function restrictedBaseView(db: Database, userId: string, orgId: string, agent: Agent): Promise<AgentBrainView> {
+export async function restrictedBaseView(
+  db: Database,
+  userId: string,
+  orgId: string,
+  agent: Agent,
+): Promise<AgentBrainView> {
   const agentBrain = brainOf(agent.brain);
   const [machine, keys] = await Promise.all([
     resolveAgentMachine(db, orgId, agent),

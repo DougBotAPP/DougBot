@@ -152,6 +152,8 @@ const OUTPUT_READ_BYTES = 512 * 1024;
 const MAX_LINE_BUFFER = 1024 * 1024;
 const CANCEL_GRACE_MS = 10_000;
 const TASK_ID = /^[a-zA-Z0-9-]{8,64}$/;
+/** A model as the CLIs name one, never an option or a word of the shell. */
+const TASK_MODEL = /^[a-zA-Z0-9][\w.:/[\]-]{0,99}$/;
 const SESSION_ID = /^[a-zA-Z0-9-]{8,64}$/;
 
 /** The text Claude Code gets when the server resumes a task interrupted by the machine going away. */
@@ -1336,6 +1338,10 @@ export class TaskManager {
     }
     // A coding plan serves only its own models: Claude Code asks for one by the alias the plan maps (as a turn).
     if (planModel) extra.push("--model", planModel);
+    // On the CLI's own plan, the model picked for the mission, as its main session's turns take it.
+    else if (executor !== "shell" && typeof req.model === "string" && TASK_MODEL.test(req.model)) {
+      extra.push(executor === "codex" ? "-m" : "--model", shellArg(req.model));
+    }
     const command = hosted
       ? "claude"
       : executorCommand(executor, {

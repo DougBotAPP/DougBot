@@ -18,6 +18,7 @@ import { fullMachinePath } from "./machine-access";
 import type { MachineMissionHooks } from "./machine-hub";
 import { createMachineSandboxProvider } from "./machine-provider";
 import { getTask, type MachineTaskRow, publishTaskEvent, setTaskPrUrl } from "./machine-tasks";
+import { PROGRAMS_ALONE, programsAlone } from "./mission-ai";
 import { handlePermissionPrompt, runPermissionPrompt } from "./mission-commands";
 import { NOT_FOR_MISSION, runActsForMission } from "./mission-context";
 import { completeMission } from "./mission-delivery";
@@ -572,6 +573,7 @@ async function run(
       return handlePermissionPrompt(deps, mission, task, args);
     case "start_task": {
       if (!main) return "Only the mission's main session can start tasks. Report what you need instead.";
+      if (programsAlone(mission)) return `Not started: ${PROGRAMS_ALONE}`;
       // A new task is new work: a mission waiting to be concluded is active again.
       if (mission.status === "awaiting_close") mission = await reactivateMission(deps, mission, "task");
       if (mission.status === "paused") {

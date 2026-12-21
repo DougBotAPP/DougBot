@@ -167,7 +167,17 @@ html[data-simple-mode][data-shape="lab"]
   backdrop-filter: none;
 }
 html[data-simple-mode][data-shape="lab"]
-  :is(.ac-dialog, .ac-menu, .ac-popover, .ac-toast, .ac-glass, .dg-glass, .vd-inl, .ac-msg__actions, .lab-rail-label) {
+  :is(
+    .ac-dialog,
+    .ac-menu,
+    .ac-popover,
+    .ac-toast,
+    .ac-glass:not(.ac-hint__bubble),
+    .dg-glass,
+    .vd-inl,
+    .ac-msg__actions,
+    .lab-rail-label
+  ) {
   --r-outer: var(--lab-radius);
   border-radius: var(--lab-radius);
   border-color: var(--lab-hair);

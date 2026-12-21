@@ -1,4 +1,4 @@
-import { ApiError, type MissionExecutor, useCreateMission, useGitHubRepos, useSettings } from "@dougbot/client";
+import { ApiError, useCreateMission, useGitHubRepos, useSettings } from "@dougbot/client";
 import { devPicks, devPlaceOf, devRepoPicks, OTHER_PROJECT } from "@dougbot/client/dev";
 import { errorText } from "@dougbot/client/lib/errors";
 import { formatBytes } from "@dougbot/client/lib/files";
@@ -7,7 +7,8 @@ import { useNavigate } from "@tanstack/react-router";
 import { lazy, type ReactNode, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
-import { CommandApprovalSelect, executorOptions } from "@/components/missions/MissionBits";
+import { MissionAiPicker } from "@/components/missions/MissionAiPicker";
+import { CommandApprovalSelect } from "@/components/missions/MissionBits";
 import { MissionHome, NoMissionLead, useMissionLead } from "@/components/missions/MissionLead";
 import { useOrg } from "@/components/org-context";
 import { useDictation } from "@/hooks/useDictation";
@@ -57,6 +58,8 @@ export function DevHome({ place, focus }: { place: DevPlace; focus: boolean }) {
   const lead = useMissionLead({ open: true, agentId: draft.agentId ?? project?.agentId ?? "" });
   const { agent, machine } = lead;
   const team = draft.team.filter((m) => m.agentId !== agent?.id);
+  // Who programs: picked among this lead's AIs, so another lead starts from its own.
+  const ai = draft.ai && draft.ai.agentId === agent?.id ? draft.ai.input : null;
 
   const [sending, setSending] = useState<{ at: number; total: number } | null>(null);
   const [error, setError] = useState<string | null>(null);
@@ -122,7 +125,7 @@ export function DevHome({ place, focus }: { place: DevPlace; focus: boolean }) {
         ...(on && "folder" in on ? { folder: on.folder } : {}),
         channelId,
         ...(lead.pickedApproval ? { commandApproval: lead.pickedApproval } : {}),
-        ...(lead.executor ? { executor: lead.executor } : {}),
+        ...(ai ? { ai } : {}),
         ...(team.length > 0 ? { team } : {}),
         ...(attachments.length > 0 ? { attachments } : {}),
       });
@@ -269,14 +272,14 @@ export function DevHome({ place, focus }: { place: DevPlace; focus: boolean }) {
                   />
                 )}
               </Pick>
-              {agent && agent.executors.length > 0 && (
+              {agent && (
                 <Pick label={t("missions.new.who")}>
-                  {(label) => (
-                    <Select
-                      aria-label={label}
-                      value={lead.executor}
-                      onValueChange={(v) => lead.setExecutor(v as MissionExecutor)}
-                      options={executorOptions(t, agent.executors, agent.name, agent.id)}
+                  {() => (
+                    <MissionAiPicker
+                      agent={agent}
+                      draft={ai}
+                      disabled={busy}
+                      onChange={(next) => change({ ai: { agentId: agent.id, input: next } })}
                     />
                   )}
                 </Pick>

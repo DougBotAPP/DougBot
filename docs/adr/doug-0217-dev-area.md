@@ -117,3 +117,24 @@ delivers. At the owner's request:
   had been "Em breve" (ADR 0107: it takes only a key): it is now a connector of our own over its REST API with an
   access token (`packages/engine/src/connectors/native/vercel.ts`), reading projects, deployments, build logs and
   domains, with deploying again and putting a deployment in production always asking for approval.
+
+## Addendum 2026-12-21 (3): any AI programs
+
+"Quem programa" offered the coding CLIs the computer had (Claude Code, Codex) and the lead itself, whatever AIs the
+workspace had connected. At the owner's request it offers all of them:
+
+- **The same picker as a conversation's** (`MissionAiPicker` over `LabPickerBody`): every plan and account signed in on
+  the lead's computer, coding plans included, every API key of the workspace, each one's models and effort, and "+" to
+  connect another. It is on the first screen, in "Nova missão", on the plan's card and in the mission's settings, where
+  it can be changed until the start.
+- **The pick is the mission's alone** (`missions.ai`, `packages/engine/src/mission-ai.ts`), in the shape a routine's own
+  AI has and under its rules (doug-0085): who owns or manages the lead picks any plan and account; anyone else, the
+  workspace's keys, the lead's own plan, and Claude Code or Codex where they already sign in for that agent. The lead's
+  own AI doesn't change, and changing it later leaves the mission's as picked.
+- **`executor` follows it.** On Claude Code and Codex, coding plans included, the lead still hands items to separate
+  sessions, now on the picked account and model. Any other AI writes the code itself, with its file tools and
+  `run_code` in the mission's folder: `start_task` refuses to hand its work to a CLI nobody picked.
+- **Nobody picked:** Claude Code where it can sign in for the lead, then the lead's own AI. Before, a mission could
+  start on a Claude Code nobody had signed in, and stop at its first turn.
+- **A plan lives on its computer.** Moving the mission to another one drops a picked plan, whose account isn't there, and
+  the executor alone decides again.
