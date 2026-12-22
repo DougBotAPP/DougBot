@@ -8168,6 +8168,7 @@ async function executeRunInner(
       brainFailure = undefined;
       /** The computer turned the turn away for want of room: nothing ended there that frees room. */
       let refused = false;
+      let attemptMs: number | undefined;
       // Whose month this turn counts for (ADR 0141): the person behind the run, else a routine's creator. The
       // team's right hand helping someone set up counts for nobody.
       const personId =
@@ -8524,7 +8525,18 @@ async function executeRunInner(
                 stopReason: "tool_use",
                 executedCount: 0,
               })
-            : thinkOnce;
+            : async (...args) => {
+                const start = performance.now();
+                try {
+                  const step = await thinkOnce(...args);
+                  attemptMs = performance.now() - start;
+                  return step;
+                } catch (error) {
+                  // A failed attempt can end the claim before we reach the successful turn's mark.
+                  prof.mark(`model_failed#${run.turns + 1}`, performance.now() - start);
+                  throw error;
+                }
+              };
         result = await nextStep(
           // A CLI session's turns go to its work log as they stream (docs/adr/doug-0068-agent-as-cli-session.md §9).
           sessionTurn.bound ? recordedBrain(catalogBrain(brain), db, run) : brain,
@@ -9407,7 +9419,7 @@ async function executeRunInner(
         await saveTranscript(db, transcript);
         await kickKeyLine(db, run.orgId, passedLine);
       }
-      prof.mark(`${localCall || receipt ? "desktop" : "model"}#${run.turns + 1}`);
+      prof.mark(`${localCall || receipt ? "desktop" : "model"}#${run.turns + 1}`, attemptMs);
       if (result.imagesLeftOut) transcript.filesTextOnly = true;
       if (result.timings) prof.brain.push(result.timings);
       await deferred;
