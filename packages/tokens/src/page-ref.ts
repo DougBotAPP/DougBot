@@ -1,4 +1,4 @@
-import { cutText, pgSafeText } from "./text";
+import { cutText, pgTextPrefix } from "./text";
 
 /** The tab sent with a message and its visual pins (ADRs doug-0078 and doug-0087). */
 export interface PageViewport {
@@ -128,7 +128,7 @@ const FRAMEWORK_SET: ReadonlySet<string> = new Set(ANNOTATION_FRAMEWORKS);
 
 const cut = (value: unknown, max: number): string | undefined => {
   if (typeof value !== "string") return undefined;
-  return cutText(pgSafeText(value).trim(), max).trimEnd() || undefined;
+  return pgTextPrefix(value, max) || undefined;
 };
 
 const cutList = (value: unknown, maxItems: number, maxLen: number): string[] | undefined => {
