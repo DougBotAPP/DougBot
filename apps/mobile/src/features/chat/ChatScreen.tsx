@@ -289,6 +289,7 @@ import {
   draftMessageOf,
   groupsWith,
   keepSameRows,
+  liveHandoffsOf,
   mayStopRun,
   mergeTimeline,
   mobileLineConsults,
@@ -1060,6 +1061,8 @@ function Chat({
     () => new Set(atWork.flatMap((r) => (shownMessages.some((m) => m.agentRunId === r.runId) ? [] : [r.runId]))),
     [atWork, shownMessages],
   );
+  // Calm chat's line says no hand-off: those of a run at work that posted nothing yet draw over its dots.
+  const liveHandoffs = useMemo(() => liveHandoffsOf(consultList, liveTurns), [consultList, liveTurns]);
   const foldsNow = useMemo(
     () => consultNoticeFolds(shownMessages, consultList, liveTurns, "first"),
     [shownMessages, consultList, liveTurns],
@@ -2424,6 +2427,18 @@ function Chat({
         stop: lineStop,
         onIdea: () => setReplyAt(Date.now()),
         rest: returns.length > 0 ? <ReturnLine returns={returns} onOpen={openReturns} /> : null,
+        handoffs:
+          liveHandoffs.length > 0
+            ? liveHandoffs.map((g) => (
+                <ConsultPairRow
+                  key={g.askerId}
+                  askerId={g.askerId}
+                  channelId={channelId}
+                  items={g.items}
+                  place="list"
+                />
+              ))
+            : null,
       }
     : null;
   // "Buscar nesta conversa" (as the web's header search): on the timeline, not in a thread.
