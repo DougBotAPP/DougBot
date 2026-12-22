@@ -30,6 +30,35 @@ function labelCount(request: string) {
   }
 }
 
+/** A shorter review is only for a closed data response. Every passage supplied
+ * by the built-in reader must occur as a field value, with no free-form additions. */
+export function citedData(request: string, reply: string, quotes: ReadonlySet<string>) {
+  if (!quotes.size || reply.length > 4000 || !/\bjson\b/i.test(request) || !isObjectDraft(reply)) return false;
+  let fields: [string, unknown][];
+  try {
+    fields = Object.entries(JSON.parse(reply));
+  } catch {
+    return false;
+  }
+  // JSON.parse keeps just the last occurrence of a repeated key.
+  if (fields.length !== reply.match(/"\s*:/g)?.length) return false;
+  const missing = new Set(quotes);
+  const keys = new Set(request.match(/[\p{L}\d_-]+/gu));
+  let labeled = false;
+  for (const [key, value] of fields) {
+    if (key.length > 48 || !keys.has(key)) return false;
+    if (typeof value === "string") {
+      if (!missing.delete(value)) return false;
+    } else {
+      if (labeled || !/^(?:classes|labels|r[oó]tulos)$/iu.test(key) || !Array.isArray(value)) return false;
+      const choices = jsonLabels(request);
+      if (!choices || value.length !== labelCount(request) || !value.every((x) => choices.has(x))) return false;
+      labeled = true;
+    }
+  }
+  return missing.size === 0;
+}
+
 // Only report the shape of an explicitly case-sensitive list. Neither the items nor
 // their meanings belong in the instruction. A partial or ambiguous list contributes nothing.
 function caseHint(request: string, count: number | undefined) {

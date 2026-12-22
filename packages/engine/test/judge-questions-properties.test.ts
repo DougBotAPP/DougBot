@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { continuationVerdict } from "../src/continuation";
-import { type Judge, type JudgeRequest, withJudgeFallback } from "../src/judge";
+import { createLlmJudge, type Judge, type JudgeRequest, withJudgeFallback } from "../src/judge";
 
 const request = {
   orgId: "workspace",
@@ -12,6 +12,32 @@ const request = {
   tried: [],
   runKind: "conversation" as const,
 };
+
+test("b6a2141f9b e859453d7c: a learn retry shares the review deadline and stops once it expires", async () => {
+  for (const expires of [false, true]) {
+    const calls: AbortSignal[] = [];
+    const controller = new AbortController();
+    const judge = createLlmJudge({
+      resolveModel: async () => "gemini-3.5-flash-lite",
+      gateway: {
+        async complete(r) {
+          if (!r.signal) throw Error("missing signal");
+          calls.push(r.signal);
+          if (expires) controller.abort();
+          throw Error("refused");
+        },
+      },
+    });
+    await expect(
+      continuationVerdict(judge, { ...request, llmSignal: controller.signal, onLearn: () => {} }),
+    ).rejects.toThrow();
+    expect(calls.length).toBe(expires ? 1 : 2);
+    controller.abort();
+    expect(calls.every((s) => s.aborted)).toBe(true);
+    await expect(continuationVerdict(judge, { ...request, llmSignal: controller.signal })).rejects.toThrow();
+    expect(calls.length).toBe(expires ? 1 : 2);
+  }
+});
 
 // 587cc16f32, a2c2b7223e: a wallet's synchronous hint can differ from the judge actually answering.
 test("the text question follows the real judge through a cold wallet, failure and retry", async () => {

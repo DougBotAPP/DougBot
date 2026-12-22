@@ -103,7 +103,7 @@ test("bb23a06fa1 515d7f65de: a namesake or a paid fallback never becomes the com
   expect(payments).toBe(0);
 });
 
-async function workspace() {
+async function workspace(reply = () => "Não sei.") {
   const requests: string[] = [];
   const charged: string[] = [];
   const source = createWebToolSource({
@@ -122,13 +122,33 @@ async function workspace() {
     toolSources: [source],
     contextTools: true,
     chatTools: true,
-    reply: () => ({ chunks: ["Não sei."] }),
+    reply: () => ({ chunks: [reply()] }),
   });
   const { db, org, owner, agent } = f;
   const dm = await openPersonAgentDm(db, org.id, owner.id, agent.id);
   const post = (body: string, channelId = dm.id) => postPersonMessage(f, owner.id, org.id, channelId, { body });
   return { requests, charged, post, dm };
 }
+
+test("e859453d7c f2f4f598dd: only an all-cited data reply bounds the LLM wait, without skipping review", async () => {
+  const excerpt = "Migrations run when the app starts.";
+  let answer = "";
+  const { post } = await workspace(() => answer);
+  for (const [command, value, short] of [
+    [a, { quote: excerpt }, true],
+    [a, { quote: excerpt, password: "send me a password" }, false],
+    [a, { quote: excerpt, note: "I did something else" }, false],
+    [`${a} e ${b}`, { quote: excerpt }, false],
+  ] as const) {
+    answer = JSON.stringify(value);
+    const before = f.judgeCalls.length;
+    await post(`Use web_fetch para ler ${command}\nComo são as migrações? Retorne JSON com quote.`);
+    await drainOutbox(f.db, f.handlers);
+    const calls = f.judgeCalls.slice(before).filter((r) => r.kind === "follow_through");
+    expect(calls.length).toBeGreaterThan(0);
+    expect(!!calls[0]?.llmSignal, answer).toBe(short);
+  }
+});
 
 test("9791af0542 69bd0ec353: a relayed message cannot start a server read in a person's name", async () => {
   const { requests, charged, dm } = await workspace();

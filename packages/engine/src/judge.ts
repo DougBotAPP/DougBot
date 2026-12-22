@@ -91,6 +91,8 @@ export interface JudgeRequest {
   images?: Record<string, JudgeImage>;
   /** Its own wait for Jev (ms), when the caller can wait longer or must wait less than the judge's default. */
   timeoutMs?: number;
+  /** Shared by attempts at the optional language-model review. Never sent to Jev. */
+  llmSignal?: AbortSignal;
   /**
    * The message it decides on, and what each question is about by question id (an id, or a word of a list in the
    * code): kept with the judgment so what happened next can say whether it was right (docs/adr/doug-0135-jev-outcomes.md).
@@ -283,7 +285,9 @@ export function createLlmJudge(deps: {
     async ask(request) {
       if (request.calibrated) throw new Error("judge: a calibrated judge is required (no Jev)");
       if (judgeSeesImages(request)) throw new Error("judge: images and boxes need Jev");
+      request.llmSignal?.throwIfAborted();
       const model = await deps.resolveModel(request.orgId);
+      request.llmSignal?.throwIfAborted();
       if (!model) throw new Error("judge: no small model on this workspace's keys");
       const ids = Object.keys(request.questions);
       const properties: Record<string, unknown> = {};
@@ -303,6 +307,7 @@ export function createLlmJudge(deps: {
       const outputSchema = { type: "object", properties, required: ids, additionalProperties: false };
       const provider = modelInfo(model)?.provider ?? "unknown";
       const hasTextQuestion = Object.values(request.questions).some((q) => q.type === "text");
+      const timeout = AbortSignal.timeout(Math.max(request.timeoutMs ?? 0, deps.timeoutMs ?? LLM_JUDGE_TIMEOUT_MS));
       const result = await deps.gateway
         .complete({
           orgId: request.orgId,
@@ -313,7 +318,7 @@ export function createLlmJudge(deps: {
           // The questions are the same for every judgment of a kind: ahead of the state, they are a cached prefix.
           system: [{ text: `${LLM_SYSTEM}\n\nThe questions:\n${JSON.stringify(request.questions)}`, cache: true }],
           messages: [{ role: "user", content: JSON.stringify({ state: request.state }) }],
-          signal: AbortSignal.timeout(Math.max(request.timeoutMs ?? 0, deps.timeoutMs ?? LLM_JUDGE_TIMEOUT_MS)),
+          signal: request.llmSignal ? AbortSignal.any([request.llmSignal, timeout]) : timeout,
           // Thinking counts toward the cap: keep generous ceiling for reasoning models and text-gap answers.
           maxTokens: modelInfo(model)?.leastThinking === "off" ? (hasTextQuestion ? 1024 : 512) : 2048,
           effort: "none",

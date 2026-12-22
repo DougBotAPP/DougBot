@@ -1,7 +1,46 @@
 import { expect, test } from "bun:test";
 import { mediaCandidate, replyTextSkip } from "../src/agent-media";
 import { isJsonContainer } from "../src/format";
-import { labelInstruction } from "../src/json-labels";
+import { citedData, labelInstruction } from "../src/json-labels";
+
+test("f2f4f598dd b6a2141f9b: the short review only covers quoted fields and explicit choices", () => {
+  const a = 'The first document says "alpha" in English.';
+  const b = "A different source describes the second item.";
+  const quotes = new Set([a, b]);
+  const ask = "Return JSON with first and second. Use one label per item from hot and cold. List of two labels.";
+  const answer = { first: a, second: b };
+  for (const labels of [
+    ["hot", "cold"],
+    ["cold", "cold"],
+  ]) {
+    for (const spacing of [0, 2]) {
+      const body = JSON.stringify({ ...answer, labels }, null, spacing);
+      expect(citedData(ask, body, quotes)).toBe(true);
+      expect(citedData(ask.replace("JSON", "text"), body, quotes)).toBe(false);
+      expect(citedData(ask, body, new Set([a]))).toBe(false);
+      expect(citedData(ask, body.replace("{", '{"first":"Unverified",'), quotes)).toBe(false);
+      expect(citedData(ask, body.replace("first", "extra"), quotes)).toBe(false);
+    }
+  }
+  expect(citedData(ask, JSON.stringify(answer), quotes)).toBe(true);
+  for (const invalid of [
+    null,
+    1,
+    true,
+    "hot",
+    { second: b },
+    [a],
+    ["hot"],
+    ["hot", "new"],
+    [],
+    ["cold", "hot", "hot"],
+  ]) {
+    expect(citedData(ask, JSON.stringify({ ...answer, labels: invalid }), quotes)).toBe(false);
+    expect(citedData(ask, JSON.stringify({ ...answer, second: invalid }), quotes)).toBe(false);
+  }
+  for (const bad of ["{}", "{", "[]", JSON.stringify({ labels: ["hot", "cold"] }), JSON.stringify({ first: a })])
+    expect(citedData(ask, bad, quotes)).toBe(false);
+});
 
 test("8006a39e3f 961aae3bb1: preserve explicit case and order without copying any item or inferring its label", () => {
   const rows = [

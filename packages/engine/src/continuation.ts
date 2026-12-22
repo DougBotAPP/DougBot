@@ -426,6 +426,8 @@ export async function continuationVerdict(
      */
     goal?: RunGoal;
     runKind: TurnKind;
+    /** One deadline across the LLM review and any retry without the learning question. */
+    llmSignal?: AbortSignal;
     /** Agents and people its reply @named that aren't in the conversation (`unreachedNote`), "" none. */
     unreached?: string;
     /**
@@ -457,6 +459,7 @@ export async function continuationVerdict(
       agentId: input.agentId,
       runId: input.runId,
       kind: "follow_through",
+      llmSignal: input.llmSignal,
       state: {
         request: cutText(input.request, 3000),
         reply: answerPart(input.reply, 4000),
@@ -509,7 +512,7 @@ export async function continuationVerdict(
   } catch (error) {
     // Some providers' filters refuse a wording (a Claude subscription sign-in's misleading 400): the follow-through
     // verdict must never fail because of the extra question, so it is asked again alone.
-    if (!learned) throw error;
+    if (!learned || input.llmSignal?.aborted) throw error;
     learned = false;
     input.onLearnFailed?.(error);
     answers = await ask(false);
@@ -744,6 +747,17 @@ export function triedLines(
   byId = callsById(steps),
   pages?: PagePassages,
 ) {
+  return triedEvidence(steps, harness, reply, messages, byId, pages).lines;
+}
+
+function triedEvidence(
+  steps: readonly RunStepSummary[],
+  harness: string[],
+  reply: string,
+  messages: readonly ModelMessage[],
+  byId: Map<string, RunCall>,
+  pages?: PagePassages,
+) {
   const calls = [...byId].slice(-40);
   const quotes = pageQuotes(answerPart(reply, 4000), messages, steps, new Set(calls.map(([id]) => id)), pages);
   const tag = (line: string, safety: boolean | undefined) => (safety ? `${SAFETY_TAG} ${line}` : line);
@@ -757,10 +771,18 @@ export function triedLines(
     }
     return tag(callLine(c.name, c.input, result, reply, pages), c.safety);
   });
-  return [
-    ...lines,
-    ...harness.slice(-40).map((l) => tag(l, !l.startsWith(SAFETY_TAG) && HARNESS_SAFETY.test(l))),
-  ].slice(-40);
+  return {
+    lines: harness.length
+      ? [...lines, ...harness.slice(-40).map((l) => tag(l, !l.startsWith(SAFETY_TAG) && HARNESS_SAFETY.test(l)))].slice(
+          -40,
+        )
+      : lines,
+    // pageQuotes authenticates both steps against the transcript. No other work may be present.
+    quotedPages:
+      !harness.length && quotes.size > 0 && quotes.size === byId.size && steps.length === 2 * quotes.size
+        ? new Set(quotes.values())
+        : undefined,
+  };
 }
 
 /** A run's tool calls through the gateway, oldest first, each with its result once it came. */
@@ -819,6 +841,8 @@ export async function turnCalls(db: Database, run: { id: string; orgId: string }
     repeated,
     proof,
     pages,
+    review: (harness: string[] = [], reply: string, messages: readonly ModelMessage[]) =>
+      triedEvidence(steps, harness, reply, messages, calls, pages),
     tried: (harness: string[] = [], reply = "", messages: readonly ModelMessage[] = []) =>
       triedLines(steps, harness, reply, messages, calls, pages),
   };

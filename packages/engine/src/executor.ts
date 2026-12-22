@@ -402,7 +402,7 @@ import { houseThinker } from "./house-ai";
 import { instinctModeOf, leaveByWords } from "./instinct";
 import { UPDATE_ISSUE_TOOL } from "./issue-tools";
 import { linkRunToIssue, mirrorReplyToIssue } from "./issues";
-import { labelInstruction } from "./json-labels";
+import { citedData, labelInstruction } from "./json-labels";
 import { type Judge, judgeCallOf } from "./judge";
 import {
   KEY_LINE_PERSON_MINUTES,
@@ -4936,11 +4936,11 @@ async function executeRunInner(
       ]);
       evidence.means = [...turnMeans(names, teammates, personal), ...own];
       // Retry the read only if it failed when counting progress.
+      const review = calls?.review(t.harnessTried, reply, t.messages);
       evidence.tried = t.executedCalls
-        ? (calls?.tried(t.harnessTried, reply, t.messages) ??
-          (await triedCalls(db, run, t.harnessTried, reply, t.messages)))
+        ? (review?.lines ?? (await triedCalls(db, run, t.harnessTried, reply, t.messages)))
         : (t.harnessTried ?? []);
-      return { ...evidence, personal, proof: proof ? proofLines(proof.items) : [] };
+      return { ...evidence, personal, proof: proof ? proofLines(proof.items) : [], quotedPages: review?.quotedPages };
     };
     return { evidence, gather, work, pages: calls?.pages };
   };
@@ -10542,18 +10542,36 @@ async function executeRunInner(
             ? async () => {
                 if (!judgeHere) return leaveByWords(judged);
                 try {
+                  const { quotedPages, ...facts } = await judging.gather(judged);
+                  const backgroundWork = await backgroundWorkHere();
+                  const cited =
+                    quotedPages &&
+                    !betweenAgents &&
+                    !viaRoutine &&
+                    !plan.missionId &&
+                    !t.goal &&
+                    !unreached &&
+                    !backgroundWork.length &&
+                    !unrecoveredFailure &&
+                    !state.askPending &&
+                    plan.kind === "model" &&
+                    toolChoice?.source === "web_lookup" &&
+                    !SECRET_WORDS.test(request) &&
+                    !SECRET_WORDS.test(judged) &&
+                    citedData(request, judged, quotedPages);
                   const v = await continuationVerdict(judgeHere, {
                     orgId: run.orgId,
                     agentId: run.agentId,
                     runId: run.id,
                     request,
                     reply: judged,
-                    ...(await judging.gather(judged)),
+                    ...facts,
+                    llmSignal: cited ? AbortSignal.timeout(2000) : undefined,
                     ...(t.goal ? { goal: t.goal } : {}),
                     runKind: betweenAgents ? "agents_dm" : "conversation",
                     unreached,
                     instinct,
-                    backgroundWork: await backgroundWorkHere(),
+                    backgroundWork,
                     ...(noConductJudges
                       ? {}
                       : {

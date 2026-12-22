@@ -127,3 +127,7 @@ eligible backup with the original prompt, and fails immediately with `empty_repl
 When a person asks for one label per item from a closed list, a value outside that list or a mismatch with an explicit label count can trigger the same bounded revision as an arithmetic mismatch. The check reports only positions and counts. The agent checks meaning against the evidence. Secret handling, wakeups and progress limits keep precedence.
 
 The same revision covers a closed but malformed object when the person explicitly requires a JSON object or a closed list of labels in JSON. A syntax error never supplies text for the correction. The model rewrites the draft within the existing allowance.
+
+## Addendum (2026-12-22) — Review time for cited data
+
+For direct page lookups that return only verified passages and optional labels from the requested list, the language model reviewing the turn shares two seconds across attempts. Each built-in read must supply a quotation. A secret indicator, other work or an open handoff keeps the usual wait. Jev keeps its own timeout. On expiry the controller follows its existing judgment failure rules, including independent checks on the draft. This bounds the wait while retaining the opportunity for a semantic correction.
