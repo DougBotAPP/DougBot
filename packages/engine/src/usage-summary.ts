@@ -3,6 +3,7 @@ import { listPriceModelOf, MODEL_CATALOG, nanoUsdToUsd, planModelPricesOf } from
 import type * as AppApi from "@dougbot/ui/app-api";
 import { listChannels, requireChannelAccess } from "./channels";
 import { runInSessionSql, sessionWindowAt } from "./conversation-sessions";
+import { dayClock, zonedParts } from "./cron";
 import { apiNano } from "./plan-usage";
 import { getThread } from "./threads";
 import { agentModelUsage, canViewCost } from "./usage";
@@ -272,22 +273,12 @@ export async function conversationUsage(
   return summary.tokens === 0 ? EMPTY_USAGE : finishModels(summary);
 }
 
-/** The start of today in a time zone, as a UTC instant (the offset at `now`; a DST midnight is the rare miss). */
+/** The first instant of the local day, including skipped and repeated midnights. */
 export function startOfToday(timeZone: string, now = new Date()): Date {
-  const parts = new Intl.DateTimeFormat("en-CA", {
-    timeZone,
-    year: "numeric",
-    month: "2-digit",
-    day: "2-digit",
-    hour: "2-digit",
-    minute: "2-digit",
-    second: "2-digit",
-    hourCycle: "h23",
-  }).formatToParts(now);
-  const get = (type: string) => Number(parts.find((p) => p.type === type)?.value ?? 0);
-  const asUtc = Date.UTC(get("year"), get("month") - 1, get("day"), get("hour"), get("minute"), get("second"));
-  const offset = asUtc - now.getTime();
-  return new Date(Date.UTC(get("year"), get("month") - 1, get("day")) - offset);
+  const { year, month, day } = zonedParts(now, timeZone);
+  const start = dayClock(year, month, day, timeZone)(0, 0);
+  if (!start) throw new RangeError("No valid minute in the current local day");
+  return start;
 }
 
 /** The workspace's day: its own time zone, else UTC. */
