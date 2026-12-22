@@ -1181,7 +1181,7 @@ function ChannelView({
   const getDraft = () => draftBridgeRef.current.get();
   const setDraft: Dispatch<SetStateAction<string>> = (value) => draftBridgeRef.current.set(value);
   // Stopping is immediate, nothing asked (what it did stays, "Continuar" picks it up): the composer's
-  // button when the box is empty, or Esc anywhere on the page (composer empty, nothing open).
+  // button when the box is empty. Never Esc: a key pressed to close something must not stop an agent.
   const { canStop: mayStop, stop: stopRun } = useStopRun();
   const stoppableKey = useStreamsStructural((s) =>
     scopedRuns(s)
@@ -1201,24 +1201,6 @@ function ChannelView({
         .filter((r) => isStoppable(r) && !r.stopping && mayStop(r))
         .at(-1)
     : undefined;
-  const stopEscRef = useRef({ stopTarget, stopRun });
-  stopEscRef.current = { stopTarget, stopRun };
-  useEffect(() => {
-    const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape" || e.defaultPrevented || draftBridgeRef.current.get().trim()) return;
-      if (document.querySelector(OPEN_LAYER)) return;
-      // An Esc in another field (the search, a card's answer) is that field's: the composer stops agents on its own.
-      if (typingInField(e.target)) return;
-      // An Esc from a panel is that panel's, and one from the conversation beside a thread isn't the thread's.
-      const inPanel = e.target instanceof Element && Boolean(e.target.closest(".thread-panel"));
-      const { stopTarget: target, stopRun: stop } = stopEscRef.current;
-      if (!target || inPanel !== Boolean(chrome?.panel)) return;
-      e.preventDefault();
-      stop(target);
-    };
-    window.addEventListener("keydown", onKey);
-    return () => window.removeEventListener("keydown", onKey);
-  }, [chrome?.panel]);
   // "Ir para" from another conversation's results: they stay open here.
   const headerSearch = useHeaderSearch();
   useEffect(() => {
@@ -1232,8 +1214,7 @@ function ChannelView({
   const [panel, setPanel] = useThreadPanel(!thread);
   // "Responder" in a thread view: the next message from here answers this one (`meta.replyTo`).
   const [quote, setQuote] = useState<MessageType | null>(null);
-  // Before the panel's Esc, whose close the bar holds back (`data-esc-layer`), and before the composer's, which stops
-  // an agent: spent here, they see it taken.
+  // Before the panel's Esc, whose close the bar holds back (`data-esc-layer`): spent here, it sees it taken.
   useEffect(() => {
     if (!quote) return;
     const onKey = (e: KeyboardEvent) => {
@@ -3638,7 +3619,6 @@ function ChannelView({
   const working = stopTarget
     ? {
         stopLabel: t("run.stopAgent", stopGrammar),
-        stopText: `${t("run.stopAgent", stopGrammar)} · Esc`,
         onStop: () => stopRun(stopTarget),
         // In an agent's DM its pane's "Parar" stops it (docs/adr/doug-0055-redesign-vidro.md): the box keeps its voice
         // button while that pane is open. Closed, the box takes the stop: the DM otherwise had no visible button.
@@ -4437,7 +4417,6 @@ function ChannelView({
                                       pickerLabels: mediaTabs?.labels,
                                       id: `composer-${thread?.id ?? channel.id}`,
                                       textareaRef: composer,
-                                      keepsEsc: Boolean(stopTarget) && !chrome?.panel,
                                       onSend,
                                       working: chrome?.locked ? null : working,
                                       agentBusy: Boolean(busyTarget),
@@ -6173,7 +6152,7 @@ function ActivityBar({
   waiting: WaitingItem[];
   /** "Ver" on that count: goes to the oldest one. */
   onSeeWaiting: (item: WaitingItem) => void;
-  /** The run Esc stops (the pill shows its stop). */
+  /** The run the viewer may stop (the pill shows its stop). */
   stoppable?: string;
   /** Runs whose questions a block near the end shows (`ConsultGroup`): the line doesn't say them again. */
   consultBlocks: ReadonlySet<string>;

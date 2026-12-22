@@ -287,14 +287,4 @@ describe("live row and Parar", () => {
       Reflect.deleteProperty(document, "visibilityState");
     }
   });
-
-  test("Esc with an empty composer stops the latest run I may stop, right away", async () => {
-    const { state, ev } = await open();
-    await ev({ type: "agent.run", ...ids, status: "running" });
-    await settle(2);
-    await act(async () => fireEvent.keyDown(window, { key: "Escape" }));
-    await settle(2);
-    expect(screen().queryByRole("dialog")).toBeNull();
-    expect(state.calls.find((c) => c.method === "agents.cancelRun")?.args).toEqual([ORG_ID, "r-live"]);
-  });
 });

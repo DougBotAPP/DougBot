@@ -66203,7 +66203,7 @@
     "value": "Stopping…"
   },
   "run.stopHint": {
-    "value": "Stop task · Esc"
+    "value": "Stop task"
   },
   "run.confirmTitle": {
     "value": "Stop {{name}}'s task?"

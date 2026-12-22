@@ -26176,7 +26176,7 @@ export const ptBRRest = {
     refresh: "Atualizar",
     stop: "Parar",
     stopping: "Parando…",
-    stopHint: "Parar tarefa · Esc",
+    stopHint: "Parar tarefa",
     confirmTitle: "Parar a tarefa do {{name}}?",
     confirmTitle_female: "Parar a tarefa da {{name}}?",
     kept: "O que já foi feito fica salvo.",
