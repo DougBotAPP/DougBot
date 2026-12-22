@@ -2,6 +2,7 @@ import { isObjectDraft } from "./format";
 import { carriesCredential, SECRET_WORDS } from "./tool-detail";
 
 const LABEL_KEY = /^(?:classes|labels|r[oó]tulos)$/iu;
+const LABEL_LIST = /\b(?:lista de|list of) ([\p{L}\d]+) (?:r[oó]tulos|labels)\b/iu;
 const OBJECT_ONLY =
   /(?:^|[.?!;\n])[ \t]*(?:(?:return|answer|respond) only (?:with )?(?:a )?(?:valid )?json object|responda (?:somente|apenas) com (?:um )?objeto json)\b/i;
 
@@ -101,7 +102,7 @@ const counts = [
 ].map((words) => words.split(" "));
 
 function labelCount(request: string) {
-  const [list, other] = request.matchAll(/\b(?:lista de|list of) ([\p{L}\d]+) (?:r[oó]tulos|labels)\b/giu);
+  const [list, other] = request.matchAll(new RegExp(LABEL_LIST.source, "giu"));
   if (!list?.[1] || other) return;
   const word = list[1].toLowerCase();
   if (/^[1-9]\d{0,2}$/.test(word)) return Number(word);
@@ -135,19 +136,21 @@ export function citedData(request: string, reply: string, quotes: ReadonlySet<st
     return false;
   const missing = new Set(quotes);
   const keys = declared?.keys ?? new Set(request.match(/[\p{L}\d_-]+/gu));
+  const choices = jsonLabels(request);
+  const needsLabels = !!declared && (!!choices || LABEL_LIST.test(request));
   let labeled = false;
   for (const [key, value] of Object.entries(data)) {
     if (key.length > 48 || !keys.has(key) || SECRET_WORDS.test(key)) return false;
     if (typeof value === "string") {
+      if (needsLabels && LABEL_KEY.test(key)) return false;
       if (SECRET_WORDS.test(value) || carriesCredential(value) || !missing.delete(value)) return false;
     } else {
       if (labeled || !LABEL_KEY.test(key) || !Array.isArray(value)) return false;
-      const choices = jsonLabels(request);
       if (!choices || value.length !== labelCount(request) || !value.every((x) => choices.has(x))) return false;
       labeled = true;
     }
   }
-  return missing.size === 0;
+  return missing.size === 0 && (!needsLabels || labeled);
 }
 
 // Only report the shape of an explicitly case-sensitive list. Neither the items nor

@@ -154,6 +154,39 @@ test("3a92f3a8dc: the shorter wait excludes sensitive fields even when encoded o
     expect(citedData(`Responda apenas com um objeto JSON com as chaves ${spec}.`, reply, new Set([plain]))).toBe(false);
 });
 
+test("e045819536 8006a39e3f: a passage cannot replace a declared list of labels", () => {
+  const left = "Migrations run when the app starts.";
+  const right = "Thanks for your interest.";
+  const quotes = new Set([left, right]);
+  for (const key of ["labels", "classes", "rótulos"]) {
+    const ask = (fields: string) =>
+      `Use one label per item from hot and cold. Return only a JSON object with exactly the keys ${fields}.`;
+    const list = `${key} (list of two labels)`;
+    const spec = ask(`${list} and source`);
+    const swapped = JSON.stringify({ [key]: left, source: right });
+    expect(labelInstruction(spec, swapped)).toBeDefined();
+    expect(citedData(spec, swapped, quotes)).toBe(false);
+    for (const prefix of ["", "Use um rótulo por item entre quente e frio. "]) {
+      const pt = `${prefix}Responda apenas com um objeto JSON com as chaves ${key} (lista de dois rótulos) e source.`;
+      expect(citedData(pt, swapped, quotes)).toBe(false);
+    }
+    const labels = ["hot", "cold"];
+    const second = key === "labels" ? "classes" : "labels";
+    for (const data of [
+      { [second]: labels, [key]: left },
+      { [key]: left, [second]: labels },
+    ])
+      expect(citedData(ask(`${list}, ${second} and source`), JSON.stringify({ ...data, source: right }), quotes)).toBe(
+        false,
+      );
+    const fields = { setup: left, source: right };
+    expect(citedData(ask("setup and source"), JSON.stringify(fields), quotes)).toBe(false);
+    expect(citedData(ask(`${list}, setup and source`), JSON.stringify({ ...fields, [key]: labels }), quotes)).toBe(
+      true,
+    );
+  }
+});
+
 test("f2f4f598dd b6a2141f9b: the short review only covers quoted fields and explicit choices", () => {
   const a = 'The first document says "alpha" in English.';
   const b = "A different source describes the second item.";

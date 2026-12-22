@@ -135,3 +135,5 @@ For direct page lookups that return only verified passages and optional labels f
 Each read must contribute a distinct, complete passage. In a fully recognized JSON field declaration, “chaves” introduces field names. The credential check still covers the names, values and surrounding request. Missing or repeated top-level fields share the existing revision allowance. An explicit exact list also rules out extra fields.
 
 When two named fields require literal quotations with explicit beginnings and endings, a reciprocal match in the wrong fields shares the same correction as a label error. The model checks the evidence again. The controller never inserts page text into its instruction or swaps values itself.
+
+Within this time limit the LLM checks the full request, source attribution and label meanings using shorter verdict instructions. The evidence, answer choices, secret handling and optional questions stay the same. A truncated request or a quotation in place of a declared label list keeps the full review. Jev always receives its original questions.

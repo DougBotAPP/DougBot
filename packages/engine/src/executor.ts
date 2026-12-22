@@ -402,7 +402,7 @@ import { houseThinker } from "./house-ai";
 import { instinctModeOf, leaveByWords } from "./instinct";
 import { UPDATE_ISSUE_TOOL } from "./issue-tools";
 import { linkRunToIssue, mirrorReplyToIssue } from "./issues";
-import { citedData, labelInstruction } from "./json-labels";
+import { labelInstruction } from "./json-labels";
 import { type Judge, judgeCallOf } from "./judge";
 import {
   KEY_LINE_PERSON_MINUTES,
@@ -10545,19 +10545,14 @@ async function executeRunInner(
                 try {
                   const { quotedPages, ...facts } = await judging.gather(judged);
                   const backgroundWork = await backgroundWorkHere();
-                  const cited =
-                    quotedPages &&
+                  const directRead =
                     !betweenAgents &&
                     !viaRoutine &&
                     !plan.missionId &&
-                    !t.goal &&
-                    !unreached &&
-                    !backgroundWork.length &&
                     !unrecoveredFailure &&
                     !state.askPending &&
                     plan.kind === "model" &&
-                    toolChoice?.source === "web_lookup" &&
-                    citedData(request, judged, quotedPages);
+                    toolChoice?.source === "web_lookup";
                   const v = await continuationVerdict(judgeHere, {
                     orgId: run.orgId,
                     agentId: run.agentId,
@@ -10565,7 +10560,7 @@ async function executeRunInner(
                     request,
                     reply: judged,
                     ...facts,
-                    llmSignal: cited ? AbortSignal.timeout(2000) : undefined,
+                    quotedPages: directRead ? quotedPages : undefined,
                     ...(t.goal ? { goal: t.goal } : {}),
                     runKind: betweenAgents ? "agents_dm" : "conversation",
                     unreached,

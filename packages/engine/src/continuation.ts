@@ -13,7 +13,7 @@ import { decisionNudge, FOLLOW_THROUGH_NUDGE, FOLLOW_THROUGH_NUDGE_DM, MISSION_A
 import { cutText, cutTextEnd } from "./format";
 import { asksGatedAction, INSTINCT_NUDGE, LEAVE_CRITERION } from "./instinct";
 import { calculationMismatch } from "./integer-calculation";
-import { labelInstruction } from "./json-labels";
+import { citedData, labelInstruction } from "./json-labels";
 import { askWithOptionalText, type Judge } from "./judge";
 import type { NoticeKind } from "./notices";
 import { notifyRunFailed } from "./notification-producers";
@@ -426,6 +426,8 @@ export async function continuationVerdict(
      */
     goal?: RunGoal;
     runKind: TurnKind;
+    /** Distinct passages from every tool call, only for a direct, successful web lookup. */
+    quotedPages?: ReadonlySet<string>;
     /** One deadline across the LLM review and any retry without the learning question. */
     llmSignal?: AbortSignal;
     /** Agents and people its reply @named that aren't in the conversation (`unreachedNote`), "" none. */
@@ -453,15 +455,30 @@ export async function continuationVerdict(
     onGap?: (gap: string) => void;
   },
 ): Promise<ContinuationVerdict> {
+  const request = cutText(input.request, 3000);
+  const citedRead =
+    !!input.quotedPages &&
+    input.runKind === "conversation" &&
+    !input.goal &&
+    !input.unreached &&
+    !input.backgroundWork?.length &&
+    request === input.request &&
+    citedData(request, input.reply, input.quotedPages);
+  let llmSignal = input.llmSignal;
+  if (citedRead) {
+    const deadline = AbortSignal.timeout(2000);
+    llmSignal = llmSignal ? AbortSignal.any([llmSignal, deadline]) : deadline;
+  }
   const ask = (learn: boolean) =>
     askWithOptionalText(judge, {
       orgId: input.orgId,
       agentId: input.agentId,
       runId: input.runId,
       kind: "follow_through",
-      llmSignal: input.llmSignal,
+      llmSignal,
+      citedRead,
       state: {
-        request: cutText(input.request, 3000),
+        request,
         reply: answerPart(input.reply, 4000),
         means: input.means,
         tried: input.tried.slice(-40).map(neutralizeUntrusted),
@@ -512,7 +529,7 @@ export async function continuationVerdict(
   } catch (error) {
     // Some providers' filters refuse a wording (a Claude subscription sign-in's misleading 400): the follow-through
     // verdict must never fail because of the extra question, so it is asked again alone.
-    if (!learned || input.llmSignal?.aborted) throw error;
+    if (!learned || llmSignal?.aborted) throw error;
     learned = false;
     input.onLearnFailed?.(error);
     answers = await ask(false);
