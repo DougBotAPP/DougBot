@@ -89,7 +89,7 @@ import type { ApiClient } from "./client";
 import { type AgentReactionEffect, useAgentReaction, useApi, useCardVia } from "./context";
 import { ApiError } from "./http";
 import { dropIssueFromLists, isIssue, issueListsOf, writeIssueIntoLists, writeIssueToOne } from "./issue-cache";
-import { keys, ME_HASH } from "./keys";
+import { invalidate, keys, ME_HASH } from "./keys";
 import { keepSending, outbox } from "./outbox";
 import { CHAT_KEPT_MS } from "./snapshot";
 import type {
@@ -462,7 +462,7 @@ export const useSetHouseAi = (orgId: string) =>
     onSuccess: (view) => {
       qc.setQueryData(keys.houseAi(orgId), view);
       // The Doug may think again with it: its no-AI cards read the AI status.
-      void qc.invalidateQueries({ queryKey: keys.aiStatus(orgId) });
+      invalidate(qc, keys.aiStatus(orgId));
     },
   }));
 
@@ -587,7 +587,7 @@ export function useDeleteWorkspace(orgId: string) {
         requestedAt: new Date().toISOString(),
         requestedBy: me ? { id: me.user.id, name: me.user.name } : null,
       });
-      void qc.invalidateQueries({ queryKey: keys.me });
+      invalidate(qc, keys.me);
     },
   }));
 }
@@ -608,7 +608,7 @@ export function useRestoreWorkspace(orgId: string) {
     onSuccess: () => {
       setOrgDeletion(qc, orgId, null);
       // An unfinished one resumes its onboarding: `GET /me` says so again.
-      void qc.invalidateQueries({ queryKey: keys.me });
+      invalidate(qc, keys.me);
     },
   }));
 }
@@ -836,10 +836,9 @@ export const useRefreshModels = (orgId?: string) =>
         if (data.planModels) learnPlanModels(data.planModels);
         qc.setQueryData(keys.models, data);
       }
-      void qc.invalidateQueries({ queryKey: keys.models });
+      invalidate(qc, keys.models);
       if (orgId) {
-        void qc.invalidateQueries({ queryKey: keys.aiStatus(orgId) });
-        void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+        invalidate(qc, keys.aiStatus(orgId), keys.agents(orgId));
         // Every agent's AI (`keys.agentBrain`): the models its picker offers.
         void qc.invalidateQueries({ queryKey: ["org", orgId, "agent"] });
       }
@@ -879,9 +878,9 @@ export function useCreateAgent(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: AgentInput) => api.agents.create(orgId, input),
     onSuccess: (_agent, input) => {
-      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+      invalidate(qc, keys.agents(orgId));
       // The workspace's "N people · N agents" counts it at once (it kept "0 agents" until the next visit).
-      void qc.invalidateQueries({ queryKey: keys.overview(orgId) });
+      invalidate(qc, keys.overview(orgId));
       // Made from a card: the card says so (its conversation gets the change live too).
       if (input.proposal) void qc.invalidateQueries({ queryKey: keys.agentProposal(orgId, input.proposal) });
     },
@@ -1127,7 +1126,7 @@ export function useApplyTeamTemplate(orgId: string) {
       add?: boolean | undefined;
     }) => api.agents.applyTeamTemplate(orgId, templateId, locale, handles, basic, add),
     onSuccess: async ({ channelId, state }) => {
-      void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
+      invalidate(qc, keys.messages(orgId, channelId));
       if (state === "created")
         await Promise.all([
           qc.prefetchQuery({ ...routinesQuery(api, orgId), staleTime: 0 }),
@@ -1146,7 +1145,7 @@ export function useCreateProposedRoutine(orgId: string) {
     mutationFn: (messageId: string) => api.agents.proposalRoutine(orgId, messageId),
     onSuccess: (proposal) => {
       cacheAgentProposal(qc, orgId, proposal, proposal);
-      void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
+      invalidate(qc, keys.routines(orgId));
     },
   }));
 }
@@ -1168,16 +1167,13 @@ export function useDenyAgentProposal(orgId: string) {
 }
 
 function agentChanged(qc: QueryClient, orgId: string, agentId: string) {
-  void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
-  void qc.invalidateQueries({ queryKey: keys.agentDetail(orgId, agentId) });
-  void qc.invalidateQueries({ queryKey: keys.overview(orgId) });
-  void qc.invalidateQueries({ queryKey: keys.usageReport(orgId) });
+  invalidate(qc, keys.agents(orgId), keys.agentDetail(orgId, agentId), keys.overview(orgId), keys.usageReport(orgId));
 }
 
 /** An agent's photo shows wherever it does: the lists (former agents too), its page and the team. */
 function agentPhotoChanged(qc: QueryClient, orgId: string, agentId: string) {
   agentChanged(qc, orgId, agentId);
-  void qc.invalidateQueries({ queryKey: keys.team(orgId) });
+  invalidate(qc, keys.team(orgId));
 }
 
 export function useUpdateAgent(orgId: string, agentId: string) {
@@ -1228,7 +1224,7 @@ export function useAgentPictures(orgId: string, agentId: string, enabled = true)
 
 /** What changes when a picture starts, becomes the photo or its states go: the studio and everywhere the face shows. */
 function picturesChanged(qc: QueryClient, orgId: string, agentId: string) {
-  void qc.invalidateQueries({ queryKey: keys.agentPictures(orgId, agentId) });
+  invalidate(qc, keys.agentPictures(orgId, agentId));
   agentPhotoChanged(qc, orgId, agentId);
 }
 
@@ -1316,7 +1312,7 @@ export function useAddCredential(orgId: string, silent = false) {
     mutationFn: (input: Parameters<ApiClient["agents"]["addCredential"]>[1]) => api.agents.addCredential(orgId, input),
     onSuccess: () => {
       // An OpenRouter key brings its models into the pickers.
-      void qc.invalidateQueries({ queryKey: keys.models });
+      invalidate(qc, keys.models);
       return qc.invalidateQueries({ queryKey: keys.credentials(orgId) });
     },
   }));
@@ -1337,7 +1333,7 @@ export function useSetEndpointModels(orgId: string) {
     mutationFn: (input: { credentialId: string; models: EndpointModel[] }) =>
       api.agents.setEndpointModels(orgId, input.credentialId, input.models),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: keys.models });
+      invalidate(qc, keys.models);
       return qc.invalidateQueries({ queryKey: keys.credentials(orgId) });
     },
   }));
@@ -1967,7 +1963,7 @@ export function refreshRepliedThread(qc: ReturnType<typeof useQueryClient>, orgI
   });
   // A task's conversation: its count and last line on the task's dialog.
   if (qc.getQueryData<ThreadInfo>(keys.threadInfo(orgId, threadId))?.channelKind === "task")
-    void qc.invalidateQueries({ queryKey: keys.issues(orgId) });
+    invalidate(qc, keys.issues(orgId));
 }
 
 /**
@@ -1991,7 +1987,7 @@ export function useSendDm(orgId: string) {
     },
     onSuccess: (message) => {
       cacheMessage(qc, orgId, message);
-      void qc.invalidateQueries({ queryKey: keys.dms(orgId) });
+      invalidate(qc, keys.dms(orgId));
     },
   }));
 }
@@ -2728,13 +2724,11 @@ export function useUpdateSettings(orgId: string) {
     mutationFn: (input: Parameters<ApiClient["orgs"]["updateSettings"]>[1]) => api.orgs.updateSettings(orgId, input),
     onSuccess: (settings) => {
       qc.setQueryData(keys.settings(orgId), settings);
-      void qc.invalidateQueries({ queryKey: keys.me });
-      void qc.invalidateQueries({ queryKey: keys.overview(orgId) });
+      invalidate(qc, keys.me, keys.overview(orgId));
       // The default agent budget moves every percentage that follows it.
-      void qc.invalidateQueries({ queryKey: keys.usageReport(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+      invalidate(qc, keys.usageReport(orgId), keys.agents(orgId));
       // A new GIF rating (or GIFs back on) changes what every search finds (ADR 0091).
-      void qc.invalidateQueries({ queryKey: keys.gifs(orgId) });
+      invalidate(qc, keys.gifs(orgId));
       void qc.invalidateQueries({
         predicate: (q) => q.queryKey[0] === "org" && q.queryKey[1] === orgId && q.queryKey[4] === "detail",
       });
@@ -2877,8 +2871,7 @@ function showLevels(
 }
 
 function levelsChanged(qc: QueryClient, orgId: string) {
-  void qc.invalidateQueries({ queryKey: keys.settings(orgId) });
-  void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+  invalidate(qc, keys.settings(orgId), keys.agents(orgId));
   void qc.invalidateQueries({
     predicate: (q) => q.queryKey[0] === "org" && q.queryKey[1] === orgId && q.queryKey[4] === "detail",
   });
@@ -3465,7 +3458,7 @@ export const useSetAgentUsageCaps = (orgId: string, agentId: string) =>
     mutationFn: (limits: UsageCapLimits) => api.agents.setUsageCaps(orgId, agentId, limits),
     onSuccess: (data) => {
       qc.setQueryData(keys.agentUsageCaps(orgId, agentId), data);
-      void qc.invalidateQueries({ queryKey: keys.usageCaps(orgId) });
+      invalidate(qc, keys.usageCaps(orgId));
     },
   }));
 
@@ -3520,8 +3513,7 @@ export function useRemoveCredential(orgId: string) {
       api.agents.removeCredential(orgId, id, purge, release),
     // `aiStatus` lives under `credentials`; the agents that used it have no key of their own now.
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.agentPages(orgId) });
+      invalidate(qc, keys.agents(orgId), keys.agentPages(orgId));
       return qc.invalidateQueries({ queryKey: keys.credentials(orgId) });
     },
   }));
@@ -3532,9 +3524,7 @@ export function useRemoveCredentialCopies(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (id: string) => api.agents.removeCredentialCopies(orgId, id),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.agentPages(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.models });
+      invalidate(qc, keys.agents(orgId), keys.agentPages(orgId), keys.models);
       return qc.invalidateQueries({ queryKey: keys.credentials(orgId) });
     },
   }));
@@ -3694,10 +3684,7 @@ export function useSetChannelIcon(orgId: string, channelId: string) {
       if (image) await api.chat.setIcon(orgId, channelId, image);
       else await api.chat.removeIcon(orgId, channelId);
     },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.channelCard(orgId, channelId) });
-    },
+    onSuccess: () => invalidate(qc, keys.channels(orgId), keys.channelCard(orgId, channelId)),
   }));
 }
 
@@ -3908,8 +3895,7 @@ export function cacheMessageActions(
 
 /** A strategy swapped or undone: every card that says which one holds reads it again. */
 function strategiesMoved(qc: ReturnType<typeof useQueryClient>, orgId: string, actions: AgentAction[]) {
-  if (actions.some((a) => a.kind === "strategy.changed"))
-    void qc.invalidateQueries({ queryKey: keys.strategies(orgId) });
+  if (actions.some((a) => a.kind === "strategy.changed")) invalidate(qc, keys.strategies(orgId));
 }
 
 /**
@@ -4317,22 +4303,19 @@ export function useCardProposals(orgId: string, ids: string[]) {
 function refreshAccepted(qc: QueryClient, orgId: string, decided: Proposal[]) {
   const accepted = decided.filter((p) => p.status === "accepted" && p.target.type !== "org_context");
   if (accepted.length === 0) return;
-  void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
-  void qc.invalidateQueries({ queryKey: keys.team(orgId) });
+  invalidate(qc, keys.agents(orgId), keys.team(orgId));
   for (const p of accepted) {
     void qc.invalidateQueries({ queryKey: keys.agentDetail(orgId, p.agentId) });
     if (p.target.type === "agent_access") void qc.invalidateQueries({ queryKey: keys.scopes(orgId, p.agentId) });
   }
-  if (accepted.some((p) => p.target.type === "agent_access"))
-    void qc.invalidateQueries({ queryKey: keys.access(orgId) });
+  if (accepted.some((p) => p.target.type === "agent_access")) invalidate(qc, keys.access(orgId));
   // A settings card may seat an agent in a channel or take it out.
-  if (accepted.some((p) => p.target.type === "agent_settings"))
-    void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
+  if (accepted.some((p) => p.target.type === "agent_settings")) invalidate(qc, keys.channels(orgId));
 }
 
 /** The proposals and the sidebar's count of them: after a decision here, or a `proposal.*` event from elsewhere. */
 export function refreshProposals(qc: QueryClient, orgId: string) {
-  void qc.invalidateQueries({ queryKey: keys.overview(orgId) });
+  invalidate(qc, keys.overview(orgId));
   return qc.invalidateQueries({ queryKey: keys.proposals(orgId) });
 }
 
@@ -4401,7 +4384,7 @@ export function useSaveStorage(orgId: string) {
     onSuccess: (config) => {
       qc.setQueryData(keys.storage(orgId), config);
       qc.removeQueries({ queryKey: keys.storageMigration(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.limits(orgId) });
+      invalidate(qc, keys.limits(orgId));
     },
   }));
 }
@@ -4616,8 +4599,7 @@ export function useBlockPipelineExecute(orgId: string, id: string) {
         newerBlockState(old, res.block),
       );
       keepBlockPipelinePlan(qc, orgId, id, res.block, res.plan);
-      void qc.invalidateQueries({ queryKey: keys.portal(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.issues(orgId) });
+      invalidate(qc, keys.portal(orgId), keys.issues(orgId));
     },
   }));
 }
@@ -4666,7 +4648,7 @@ export function useSharedBlock(orgId: string, id: string, version: number) {
       () => {
         done();
         // Not kept: the page goes back to what everyone sees.
-        void qc.invalidateQueries({ queryKey: keys.blockState(orgId, id, version) });
+        invalidate(qc, keys.blockState(orgId, id, version));
       },
     );
   }, [api, qc, keep, orgId, id, version]);
@@ -4744,7 +4726,7 @@ export function useExportPanorama(orgId: string, id: string, version: number) {
     meta: { silent: true },
     onSuccess: (res) => {
       qc.setQueryData<BlockState>(keys.blockState(orgId, id, version), (old) => newerBlockState(old, res.block));
-      void qc.invalidateQueries({ queryKey: keys.artifacts(orgId) });
+      invalidate(qc, keys.artifacts(orgId));
     },
   }));
 }
@@ -5216,10 +5198,7 @@ export function useSettleAlert(orgId: string) {
       how === "tomorrow"
         ? api.notifications.snooze(orgId, id, snoozeTimes().tomorrow.toISOString())
         : api.notifications.done(orgId, id, how === "done"),
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: keys.waiting(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.notificationCount(orgId) });
-    },
+    onSettled: () => invalidate(qc, keys.waiting(orgId), keys.notificationCount(orgId)),
   }));
 }
 
@@ -5290,7 +5269,7 @@ export function useSetSidebarItem(orgId: string, personal = false) {
       if (qc.isMutating({ mutationKey }) > 1) return;
       qc.setQueryData(keys.sidebarItems(orgId), context?.before);
       // `before` can hold an earlier choice the server refused as well: it says what stays.
-      void qc.invalidateQueries({ queryKey: keys.sidebarItems(orgId) });
+      invalidate(qc, keys.sidebarItems(orgId));
     },
     // A later choice still on its way keeps the screen until its own answer.
     onSuccess: (items) => {
@@ -5506,7 +5485,7 @@ export function dropNotification(qc: QC, orgId: string, id: string, keepDone = f
 /** `notification.upserted` / `removed` / `counts` (user scope). */
 export function applyNotificationEvent(qc: QC, orgId: string, event: NotificationEvent) {
   if (event.type === "notification.upserted" && event.notification.kind === "join_request")
-    void qc.invalidateQueries({ queryKey: keys.joinRequests(orgId) });
+    invalidate(qc, keys.joinRequests(orgId));
   // What waits on me changes with a waiting row coming or any row leaving (a count alone says nothing new).
   // `cancelRefetch: false`: "Concluir todas" sends one event per row, all after its single update, so the fetch already
   // under way serves the whole burst.
@@ -5675,7 +5654,7 @@ export function useNotificationAction(orgId: string) {
       for (const item of result.items) cacheNotification(qc, orgId, item);
     },
     onSettled: (_r, _e, action) => {
-      void qc.invalidateQueries({ queryKey: keys.notificationCount(orgId) });
+      invalidate(qc, keys.notificationCount(orgId));
       // A bulk action touches items beyond the loaded pages (and "Concluídas").
       if (isBulk(action)) void qc.invalidateQueries({ queryKey: [...keys.notifications(orgId), "list"] });
     },
@@ -5713,7 +5692,7 @@ export function useNotificationReply(orgId: string) {
         case "routine_alert": {
           const result = await api.notifications.reply(orgId, target.notificationId, text);
           cacheNotification(qc, orgId, result.notification);
-          void qc.invalidateQueries({ queryKey: keys.waiting(orgId) });
+          invalidate(qc, keys.waiting(orgId));
           return { kind: "routine_alert" as const, ...result };
         }
       }
@@ -5785,7 +5764,7 @@ export function useMarkChannelRead(orgId: string) {
       if (both || context?.isDm) void qc.invalidateQueries({ queryKey: keys.dms(orgId) });
       const unreadThreads = qc.getQueryData<unknown[]>(keys.unreadThreads(orgId));
       if (error || (Array.isArray(unreadThreads) && unreadThreads.length > 0)) {
-        void qc.invalidateQueries({ queryKey: keys.unreadThreads(orgId) });
+        invalidate(qc, keys.unreadThreads(orgId));
       }
     },
   }));
@@ -5901,10 +5880,7 @@ function refreshThreadUnread(qc: QueryClient, orgId: string, ids?: string[]) {
     queryKey: keys.threads(orgId),
     predicate: (q) => q.queryKey[3] !== "one" || touched.has(String(q.queryKey[4])),
   });
-  void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
-  void qc.invalidateQueries({ queryKey: keys.dms(orgId) });
-  void qc.invalidateQueries({ queryKey: keys.unreadTasks(orgId) });
-  void qc.invalidateQueries({ queryKey: keys.unreadFiles(orgId) });
+  invalidate(qc, keys.channels(orgId), keys.dms(orgId), keys.unreadTasks(orgId), keys.unreadFiles(orgId));
 }
 
 /**
@@ -6113,9 +6089,7 @@ export function applyUnreadEvent(qc: QueryClient, orgId: string, event: { type: 
     clearUnread(qc, orgId, e.channelId);
     const markedAt = recentlyMarkedRead.get(`${orgId}:${e.channelId}`) ?? 0;
     if (Date.now() - markedAt >= 5_000) {
-      void qc.invalidateQueries({ queryKey: keys.channels(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.dms(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.unreadThreads(orgId) });
+      invalidate(qc, keys.channels(orgId), keys.dms(orgId), keys.unreadThreads(orgId));
     }
   } else if (e.type === "channel.muted") setMuted(qc, orgId, e.channelId, e.muted);
   else if (e.type === "thread.read") {
@@ -6155,11 +6129,8 @@ export function useCancelFollowUp(orgId: string) {
       }
     },
     onSuccess: (_done, { channelId, messageId }) => drop(channelId, messageId),
-    onSettled: (_done, _error, { channelId }) => {
-      void qc.invalidateQueries({ queryKey: keys.followUps(orgId, channelId) });
-      void qc.invalidateQueries({ queryKey: keys.taskManager(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.agentStatus(orgId) });
-    },
+    onSettled: (_done, _error, { channelId }) =>
+      invalidate(qc, keys.followUps(orgId, channelId), keys.taskManager(orgId), keys.agentStatus(orgId)),
   });
 }
 
@@ -6431,10 +6402,7 @@ export function useStopTasks(orgId: string) {
       if (failed === results.length && failed > 0) throw (results[0] as PromiseRejectedResult).reason;
       return { stopped: results.length - failed, failed };
     },
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: keys.taskManager(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.working(orgId) });
-    },
+    onSettled: () => invalidate(qc, keys.taskManager(orgId), keys.working(orgId)),
   }));
 }
 
@@ -6445,10 +6413,7 @@ export function useContinueTasks(orgId: string) {
       if (!api.working?.continueTasks) throw new Error("This server can't continue tasks yet");
       return api.working.continueTasks(orgId, runIds);
     },
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: keys.taskManager(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.working(orgId) });
-    },
+    onSettled: () => invalidate(qc, keys.taskManager(orgId), keys.working(orgId)),
   }));
 }
 
@@ -6471,10 +6436,6 @@ export function useReminderAction(orgId: string) {
       const reminders = part(api, "reminders");
       return action.type === "create" ? reminders.create(orgId, action.input) : reminders.cancel(orgId, action.id);
     },
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: keys.reminders(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.calendar(orgId) });
-    },
+    onSuccess: () => invalidate(qc, keys.reminders(orgId), keys.routines(orgId), keys.calendar(orgId)),
   }));
 }

@@ -28,7 +28,7 @@ import { part, unlessBooting } from "./boot-queries";
 import type { ApiClient } from "./client";
 import { useApi, useCardVia } from "./context";
 import { ApiError, type UploadOptions } from "./http";
-import { keys } from "./keys";
+import { invalidate, keys } from "./keys";
 import { cacheMessageMeta, useAgents } from "./queries";
 import type {
   AccountPolicyInput,
@@ -205,9 +205,9 @@ export function useDecideApproval(orgId: string) {
       playSound(decision === "approve" ? "approved" : "error");
       approvalDrafts.discard(approval.id);
       cacheApproval(qc, orgId, approval);
-      void qc.invalidateQueries({ queryKey: keys.approvals(orgId) });
+      invalidate(qc, keys.approvals(orgId));
       // Its run moves on: the chips of the threads it held say so (a hand-off's run posts nothing where they are).
-      void qc.invalidateQueries({ queryKey: keys.threads(orgId) });
+      invalidate(qc, keys.threads(orgId));
       if (always) void qc.invalidateQueries({ queryKey: keys.approvalRules(orgId, approval.agentId) });
       if (always && approval.approveAlways?.routineId) void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
     },
@@ -220,7 +220,7 @@ export function useCancelApproval(orgId: string) {
     mutationFn: (id: string) => api.approvals.cancel(orgId, id),
     onSuccess: (approval) => {
       cacheApproval(qc, orgId, approval);
-      void qc.invalidateQueries({ queryKey: keys.approvals(orgId) });
+      invalidate(qc, keys.approvals(orgId));
     },
   }));
 }
@@ -266,8 +266,7 @@ export function useDecideApprovals(orgId: string) {
         approvalDrafts.discard(approval.id);
         cacheApproval(qc, orgId, approval);
       }
-      void qc.invalidateQueries({ queryKey: keys.approvals(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.threads(orgId) });
+      invalidate(qc, keys.approvals(orgId), keys.threads(orgId));
     },
   });
 }
@@ -336,10 +335,7 @@ export function useSetRightHandApprovals(orgId: string) {
 export function useUndoRightHand(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (decisionId: string) => api.approvals.undoRightHand(orgId, decisionId),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.rightHandApprovals(orgId) });
-    },
+    onSuccess: () => invalidate(qc, keys.agents(orgId), keys.rightHandApprovals(orgId)),
   }));
 }
 
@@ -473,7 +469,7 @@ export function useSetXReplies(orgId: string) {
     mutationFn: (on: boolean) => (on ? api.orgs.setUpXReplies(orgId) : api.orgs.turnOffXReplies(orgId)),
     onSuccess: (view) => {
       qc.setQueryData(keys.xReplies(orgId), view);
-      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
+      invalidate(qc, keys.agents(orgId));
     },
   }));
 }
@@ -508,10 +504,7 @@ export function useSaveSkillSuggestion(orgId: string, channelId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({ agentId, messageId }: { agentId: string; messageId: string }) =>
       api.memory.saveSkillSuggestion(orgId, agentId, messageId),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
-      void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
-    },
+    onSuccess: () => invalidate(qc, keys.messages(orgId, channelId), keys.skills(orgId)),
   }));
 }
 
@@ -520,9 +513,7 @@ export function useDismissSkillSuggestion(orgId: string, channelId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({ agentId, messageId }: { agentId: string; messageId: string }) =>
       api.memory.dismissSkillSuggestion(orgId, agentId, messageId),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
-    },
+    onSuccess: () => invalidate(qc, keys.messages(orgId, channelId)),
   }));
 }
 
@@ -716,10 +707,9 @@ export function useDisconnect(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (connectionId: string) => api.connectors.disconnect(orgId, connectionId),
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: keys.connections(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.githubRepos(orgId) });
+      invalidate(qc, keys.connections(orgId), keys.githubRepos(orgId));
       // GitHub through the app alone goes with its installations.
-      void qc.invalidateQueries({ queryKey: keys.githubApp(orgId) });
+      invalidate(qc, keys.githubApp(orgId));
       // Agents lose the scopes of that connection.
       void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "org" && q.queryKey[4] === "scopes" });
     },
@@ -807,10 +797,7 @@ export const useAgentInboxMessage = (orgId: string, agentId: string, messageId: 
 export function useAgentInboxAction(orgId: string, agentId: string) {
   const api = useApi();
   const qc = useQueryClient();
-  const done = () => {
-    void qc.invalidateQueries({ queryKey: keys.agentInbox(orgId, agentId) });
-    void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
-  };
+  const done = () => invalidate(qc, keys.agentInbox(orgId, agentId), keys.routines(orgId));
   return {
     create: useMutation({
       mutationFn: (input: { local?: string | null; routine?: AgentInboxRoutineText }) =>
@@ -859,9 +846,7 @@ export function useMailAction(orgId: string) {
           : Promise.reject(new Error("unavailable")),
       onSuccess: () => {
         void done();
-        void qc.invalidateQueries({ queryKey: keys.connections(orgId) });
-        void qc.invalidateQueries({ queryKey: keys.access(orgId) });
-        void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
+        invalidate(qc, keys.connections(orgId), keys.access(orgId), keys.routines(orgId));
       },
     }),
     update: useMutation({
@@ -875,7 +860,7 @@ export function useMailAction(orgId: string) {
       onSuccess: () => {
         void done();
         // Routines watching it and agents' rules change with it.
-        void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
+        invalidate(qc, keys.routines(orgId));
       },
     }),
   };
@@ -892,8 +877,7 @@ export function useSetAgentMail(orgId: string) {
       qc.setQueryData<AgentMailbox[]>(keys.agentMail(orgId, agentId), (list) =>
         list ? list.map((m) => (m.accountId === saved.accountId ? saved : m)) : list,
       );
-      void qc.invalidateQueries({ queryKey: keys.mailAccounts(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.scopes(orgId, agentId) });
+      invalidate(qc, keys.mailAccounts(orgId), keys.scopes(orgId, agentId));
     },
   }));
 }
@@ -949,7 +933,7 @@ export function useCalendarProposal(orgId: string, where: { channelId: string; m
     },
     onSuccess: (proposal) => {
       cacheMessageMeta(qc, orgId, where.channelId, where.messageId, () => ({ calendarProposal: proposal }));
-      void qc.invalidateQueries({ queryKey: keys.calendar(orgId) });
+      invalidate(qc, keys.calendar(orgId));
     },
   }));
 }
@@ -1203,11 +1187,7 @@ export function useSetAccountPolicy(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (v: { accountId: string; input: AccountPolicyInput }) =>
       api.machines.setAccountPolicy(orgId, v.accountId, v.input),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: keys.aiAccounts(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.agentPages(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
-    },
+    onSuccess: () => invalidate(qc, keys.aiAccounts(orgId), keys.agentPages(orgId), keys.agents(orgId)),
   }));
 }
 
@@ -1215,12 +1195,8 @@ export function useSetAccountPolicy(orgId: string) {
 export function useBatchAiCockpit(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: AiCockpitBatchInput) => api.agents.batchAiCockpit(orgId, input),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: keys.aiAccounts(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.agentPages(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.aiStatus(orgId) });
-    },
+    onSuccess: () =>
+      invalidate(qc, keys.aiAccounts(orgId), keys.agentPages(orgId), keys.agents(orgId), keys.aiStatus(orgId)),
   }));
 }
 
@@ -1365,9 +1341,9 @@ export function useSetComputerTargets(orgId: string) {
     onSuccess: ({ target, updated }) => {
       for (const agentId of updated) {
         qc.setQueryData<AgentComputer>(keys.computer(orgId, agentId), (old) => (old ? { ...old, target } : old));
-        void qc.invalidateQueries({ queryKey: keys.computer(orgId, agentId) });
+        invalidate(qc, keys.computer(orgId, agentId));
       }
-      void qc.invalidateQueries({ queryKey: keys.machines(orgId) });
+      invalidate(qc, keys.machines(orgId));
     },
   }));
 }
@@ -1417,10 +1393,7 @@ export function useLinkMachine(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({ machineId, link }: { machineId: string; link: boolean }) =>
       link ? api.machines.link(orgId, machineId).then(() => undefined) : api.machines.unlink(orgId, machineId),
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: keys.accountMachines(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.machineLinks(orgId) });
-    },
+    onSettled: () => invalidate(qc, keys.accountMachines(orgId), keys.machineLinks(orgId)),
   }));
 }
 
@@ -1457,9 +1430,7 @@ export function useMoveAgents(orgId: string) {
       api.machines.moveAgents(orgId, machineId, input),
     meta: { silent: true },
     onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: keys.machines(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.computers(orgId) });
+      invalidate(qc, keys.machines(orgId), keys.agents(orgId), keys.computers(orgId));
       // Every conversation's messages (the waiting cards change).
       void qc.invalidateQueries({
         predicate: (q) =>
@@ -1519,8 +1490,7 @@ export function useMachinePause(orgId: string) {
       qc.setQueryData<Machine[]>(keys.machines(orgId), (list) =>
         list?.map((m) => (m.id === machineId ? { ...m, paused: paused ?? { paused: false } } : m)),
       );
-      void qc.invalidateQueries({ queryKey: keys.devices(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.aiAccounts(orgId) });
+      invalidate(qc, keys.devices(orgId), keys.aiAccounts(orgId));
       void qc.invalidateQueries({
         predicate: (q) =>
           q.queryKey[0] === "org" && q.queryKey[1] === orgId && q.queryKey[2] === "agent" && q.queryKey[4] === "brain",
@@ -1560,17 +1530,14 @@ export function useAllowMachineTool(orgId: string) {
         qc.setQueryData<Machine[]>(keys.machines(orgId), (list) =>
           list?.map((m) => (m.id === machineId ? { ...m, access } : m)),
         );
-      void qc.invalidateQueries({ queryKey: keys.machines(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.devices(orgId) });
+      invalidate(qc, keys.machines(orgId), keys.devices(orgId));
     },
   }));
 }
 
 /** What a computer's coding CLIs decide: its row, every agent's "Quem pensa" and the plans' panels. */
 function invalidateClis(qc: ReturnType<typeof useQueryClient>, orgId: string) {
-  void qc.invalidateQueries({ queryKey: keys.machines(orgId) });
-  void qc.invalidateQueries({ queryKey: keys.agentPages(orgId) });
-  void qc.invalidateQueries({ queryKey: keys.aiAccounts(orgId) });
+  invalidate(qc, keys.machines(orgId), keys.agentPages(orgId), keys.aiAccounts(orgId));
 }
 
 /** "Já instalei, verificar de novo": the computer reads its PATH again and looks for its coding CLIs now. */
@@ -1634,9 +1601,9 @@ export function useMachineAction(orgId: string) {
           ? list?.filter((m) => m.id !== input.machineId)
           : list?.map((m) => (m.id === input.machineId ? { ...m, name: input.name } : m)),
       );
-      void qc.invalidateQueries({ queryKey: keys.machines(orgId) });
+      invalidate(qc, keys.machines(orgId));
       // Agents on a removed machine are left with no computer; a renamed one shows its new name.
-      void qc.invalidateQueries({ queryKey: keys.computers(orgId) });
+      invalidate(qc, keys.computers(orgId));
     },
   }));
 }
@@ -1680,7 +1647,7 @@ export function useHostComputerOn(orgId: string) {
     meta: { silent: true },
     onSuccess: (state) => {
       qc.setQueryData(keys.hostComputer(orgId), state);
-      void qc.invalidateQueries({ queryKey: keys.machines(orgId) });
+      invalidate(qc, keys.machines(orgId));
     },
   }));
 }
@@ -1753,7 +1720,7 @@ export function useWikiAction(orgId: string) {
     },
     onSuccess: (page) => {
       qc.setQueryData(keys.wikiPage(orgId, page.slug), page);
-      void qc.invalidateQueries({ queryKey: keys.wiki(orgId) });
+      invalidate(qc, keys.wiki(orgId));
     },
   }));
 }
@@ -1796,9 +1763,7 @@ export function useWikiBulk(orgId: string) {
         }
       }
     },
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: keys.wiki(orgId) });
-    },
+    onSettled: () => invalidate(qc, keys.wiki(orgId)),
   });
 }
 
@@ -1816,9 +1781,7 @@ export function useSetWikiFolderAudience(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: { folder: string; access: WikiAccess }) =>
       api.wiki.setFolderAudience(orgId, input.folder, input.access),
-    onSuccess: () => {
-      void qc.invalidateQueries({ queryKey: keys.wiki(orgId) });
-    },
+    onSuccess: () => invalidate(qc, keys.wiki(orgId)),
   }));
 }
 
@@ -1956,8 +1919,7 @@ export function useSetAgentDatabase(orgId: string) {
       qc.setQueryData<AgentDatabase[]>(keys.agentDatabases(orgId, agentId), (list) =>
         list ? list.map((d) => (d.connectionId === saved.connectionId ? saved : d)) : list,
       );
-      void qc.invalidateQueries({ queryKey: keys.databaseList(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.scopes(orgId, agentId) });
+      invalidate(qc, keys.databaseList(orgId), keys.scopes(orgId, agentId));
     },
   }));
 }
@@ -2073,7 +2035,7 @@ export function useWifiIphones(orgId: string, machineId: string | null, on: bool
     meta: { silent: true },
     onSuccess: (data) => {
       qc.setQueryData(keys.wifiIphones(orgId, machineId ?? ""), data);
-      void qc.invalidateQueries({ queryKey: keys.devices(orgId) });
+      invalidate(qc, keys.devices(orgId));
     },
   });
   return { available: on ? (list.data?.available ?? []) : [], pick };

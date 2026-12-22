@@ -9,7 +9,7 @@ import { routinesQuery } from "./boot-queries";
 import type { ApiClient } from "./client";
 import { useApi } from "./context";
 import { dropIssueFromLists, isIssue, issueListsOf, writeIssueIntoLists, writeIssueToOne } from "./issue-cache";
-import { keys } from "./keys";
+import { invalidate, keys } from "./keys";
 import { applyIssueEvent, refreshBoardReads } from "./queries";
 import type {
   Actor,
@@ -168,9 +168,7 @@ export function useIssueLive(
     };
     const offOrg = connection.onUserEvent(take);
     const offChannel = channelId ? connection.subscribe(channelId, take) : undefined;
-    const offReconnect = connection.onReconnect(() => {
-      void qc.invalidateQueries({ queryKey: keys.issueActivity(orgId, issueId) });
-    });
+    const offReconnect = connection.onReconnect(() => invalidate(qc, keys.issueActivity(orgId, issueId)));
     return () => {
       offOrg();
       offChannel?.();
@@ -186,10 +184,7 @@ export function useIssueLive(
 export function useTaskFromMessage(orgId: string) {
   return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (messageId: string) => api.issues.fromMessage(orgId, messageId),
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: keys.issues(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.threads(orgId) });
-    },
+    onSettled: () => invalidate(qc, keys.issues(orgId), keys.threads(orgId)),
   }));
 }
 
@@ -260,7 +255,7 @@ export function useIssueAction(orgId: string) {
       refreshBoardReads(qc, orgId, true);
       // Who sees it changed: the list this person may see it in is the server's answer, read now.
       if (action.type === "audience") void qc.invalidateQueries(issueListsOf(orgId));
-      void qc.invalidateQueries({ queryKey: keys.calendar(orgId) });
+      invalidate(qc, keys.calendar(orgId));
     },
   });
 }
@@ -356,7 +351,7 @@ export function useStartAgentOnTask(orgId: string) {
     },
     onSettled: () => {
       refreshBoardReads(qc, orgId, true);
-      void qc.invalidateQueries({ queryKey: keys.calendar(orgId) });
+      invalidate(qc, keys.calendar(orgId));
     },
   }));
 }
@@ -641,9 +636,6 @@ export function useRoutineAction(orgId: string) {
           : list && [...list, routine],
       );
     },
-    onSettled: () => {
-      void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
-      void qc.invalidateQueries({ queryKey: keys.calendar(orgId) });
-    },
+    onSettled: () => invalidate(qc, keys.routines(orgId), keys.calendar(orgId)),
   }));
 }

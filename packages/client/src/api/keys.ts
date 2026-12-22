@@ -1,4 +1,4 @@
-import { hashKey } from "@tanstack/react-query";
+import { hashKey, type QueryClient, type QueryKey } from "@tanstack/react-query";
 import type { ScreenKind } from "./types";
 
 /** React Query keys. Everything under ["org", orgId] is dropped when switching organizations. */
@@ -430,3 +430,8 @@ export const keys = {
 
 /** `keys.me` as the query cache names it, for telling its events apart. */
 export const ME_HASH = hashKey(keys.me);
+
+/** Schedule each refresh in order. Callers that need to wait use invalidateQueries directly. */
+export function invalidate(qc: QueryClient, ...prefixes: QueryKey[]) {
+  for (const queryKey of prefixes) void qc.invalidateQueries({ queryKey });
+}
