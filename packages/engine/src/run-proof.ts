@@ -1,4 +1,6 @@
+import { isUuid } from "@dougbot/adapters";
 import { and, asc, type Executor, eq, gt, inArray, isNull, or, schema } from "@dougbot/db";
+import { cutMarked, cutText } from "./format";
 import { shownTarget } from "./team-actions";
 import { HARNESS_PREFIX } from "./tools/directory";
 
@@ -52,7 +54,7 @@ export interface ProofAction {
 }
 
 const LABEL_CHARS = 80;
-const cut = (s: string) => (s.length > LABEL_CHARS ? `${s.slice(0, LABEL_CHARS - 1)}…` : s);
+const cut = (s: string) => cutMarked(s, LABEL_CHARS);
 
 /** A connector call that makes or changes something: only its answer's page is proof of it. */
 const WRITES =
@@ -201,7 +203,8 @@ export async function runProof(
     actions,
     // Cut after the files people here can't see are out (below), never before: a hidden one takes no visible one's place.
     Number.POSITIVE_INFINITY,
-  );
+    // A connector's artifact id may be empty or not a Drive UUID. Reject it before the query can abort the post.
+  ).filter((i) => (i.kind !== "file" && i.kind !== "image") || isUuid(i.ref));
   const ids = items.flatMap((i) => ((i.kind === "file" || i.kind === "image") && i.ref ? [i.ref] : []));
   if (ids.length === 0) return { items: items.slice(0, PROOF_MAX), mark };
   const seen = new Set(
@@ -235,15 +238,9 @@ export const STEP_RESULT_CHARS = 40;
 
 /** One line of plain text: control characters out, spaces collapsed, cut at `max` with "…". */
 function oneLine(text: string, max = STEP_RESULT_CHARS): string | null {
-  const line = Array.from(text, (ch) => {
-    const code = ch.codePointAt(0) ?? 0;
-    return code < 32 || code === 127 ? " " : ch;
-  })
-    .join("")
-    .replace(/\s+/g, " ")
-    .trim();
+  const line = text.replace(/[\p{Cc}\s]+/gu, " ").trim();
   if (!line) return null;
-  return line.length > max ? `${line.slice(0, max - 1).trimEnd()}…` : line;
+  return line.length > max ? `${cutText(line, max - 1).trimEnd()}…` : line;
 }
 
 /**
