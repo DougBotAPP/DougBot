@@ -24,10 +24,12 @@ import {
   withoutDirectories,
 } from "../src";
 import { type Fixture, SECRET, setup } from "./fixtures";
+import { connectedComputer } from "./machine-fixtures";
 import { everywhere } from "./portals";
 
 let f: Fixture;
 afterEach(async () => {
+  await f?.machineHub?.stop();
   await f?.close();
 });
 
@@ -155,6 +157,7 @@ test("an explicit page read with or without a judge gets one focused instruction
 
 test("587cc16f32: file tools remain searchable on page questions, and explicit groups and calculation stay direct", async () => {
   f = await setup({ machines: true, artifactTools: true, toolSources: [web] });
+  await connectedComputer(f);
   const { db, org, agent, general, owner } = f;
   await grantScopes(db, org.id, agent.id, [
     { connectionId: null, scope: "sandbox:run" },
@@ -217,7 +220,7 @@ test("52d83ed5ee 0a88401da5: tell the agent when the draft has a code check with
     reply: () => ({ chunks: ["Sem informação."] }),
   });
   const { db, agent, owner, org } = f;
-  await grantScopes(db, org.id, agent.id, [{ connectionId: null, scope: "sandbox:run" }]);
+  await connectedComputer(f);
   const dm = await openPersonAgentDm(db, org.id, owner.id, agent.id);
   const first = "Read https://www.postgresql.org/docs/current/limits.html. How many bytes? ";
   const format = " Use this exact format size=integer count=integer total=integer. Cite the source.";
@@ -243,5 +246,71 @@ test("52d83ed5ee 0a88401da5: tell the agent when the draft has a code check with
     expect(listed).toContain("web_fetch");
     tools ??= listed;
     expect(listed).toEqual(tools);
+  }
+});
+
+test("587cc16f32 ff138de6ef: a page read without a computer keeps commands discoverable with their approval", async () => {
+  f = await setup({
+    machines: true,
+    toolsOnDemand: true,
+    toolSources: [web, portal],
+    contextTools: true,
+    chatTools: true,
+    workTools: true,
+    artifactTools: true,
+    mediaTools: true,
+    permissionTools: true,
+    reply: () => ({ chunks: ["Sem informação."] }),
+  });
+  const { db, agent, owner, org } = f;
+  await grantScopes(db, org.id, agent.id, [{ connectionId: null, scope: "sandbox:run" }]);
+  const dm = await openPersonAgentDm(db, org.id, owner.id, agent.id);
+  const msg = await postPersonMessage(f, owner.id, org.id, dm.id, {
+    body: "Read https://www.postgresql.org/docs/current/limits.html. How many bytes? Compute size times count. Use size=integer count=integer total=integer.",
+  });
+  await drainOutbox(db, f.handlers);
+  const req = f.provider.calls.at(-1)?.request;
+  const listed = req?.tools?.map((t) => t.name) ?? [];
+  expect(systemText(req?.system ?? "")).toContain("independent reads together");
+  expect(listed).toContain("web_fetch");
+  expect(listed).not.toContain("run_code");
+  expect(listed).toContain("find_tools");
+  expect(listed).toContain("use_tool");
+  expect(systemText(req?.system ?? "")).toContain("# Approvals");
+  const [run] = await db.select().from(schema.agentRuns).where(eq(schema.agentRuns.triggerMessageId, msg.id));
+  if (!run || !f.tools) throw Error("missing run");
+  const ctx = {
+    db,
+    orgId: org.id,
+    agentId: agent.id,
+    channelId: dm.id,
+    runId: run.id,
+    threadRootId: msg.id,
+    triggerMessageId: msg.id,
+    replyInThread: run.replyInThread,
+  };
+  const tools = await f.tools.granted(ctx);
+  const command = tools.find((t) => t.name === "run_code");
+  if (!command) throw Error("missing command");
+  for (const sensitive of [false, true]) {
+    const tool = { ...command, sensitive };
+    const shown = presentTools([tool], undefined, [PAGE_TOOLS]);
+    expect(shown.map((t) => t.name)).toEqual(["find_tools", "use_tool"]);
+    expect(withoutDirectories(shown)[0]).toBe(tool);
+    const found = await shown[0]?.execute({ query: "run_code" }, ctx);
+    expect(found?.content).toContain("run_code");
+    expect(found?.content.includes("asks a person's approval")).toBe(sensitive);
+    const call = resolveCall(shown, new Map([[tool.name, tool]]), {
+      name: "use_tool",
+      input: { tool: "run_code", arguments: {} },
+    });
+    expect("call" in call && call.call.name).toBe("run_code");
+    for (const groups of [undefined, [], [ANSWER_TOOLS], [EVERY_TOOL], [PAGE_TOOLS, "sandbox"]])
+      expect(presentTools([tool], undefined, groups)).toContain(tool);
+    for (const same of [
+      { ...tool, connectionId: "other" },
+      { ...tool, scope: "context:read" },
+    ])
+      expect(presentTools([same], undefined, [PAGE_TOOLS])).toEqual([same]);
   }
 });

@@ -122,6 +122,8 @@ export interface ToolDefinition {
   scope: string;
   /** Org connector connection the scope belongs to; null/undefined for built-in tools. */
   connectionId?: string | null;
+  /** Listing hint for the built-in terminal when no target is available. The gateway still checks every call. */
+  noCommandTarget?: boolean;
   /**
    * A built-in tool the agent must also be allowed to call for this one to work (the desktop runs commands:
    * `run_code`). Without it the gateway neither lists nor runs this tool, and names that tool's scope.

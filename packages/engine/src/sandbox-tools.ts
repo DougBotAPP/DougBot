@@ -952,6 +952,7 @@ export function createSandboxToolSource(
   ): ToolDefinition[] => [
     {
       name: "run_code",
+      noCommandTarget: computerInfo.kind === "none" && !computerInfo.preparing && !devices,
       description: `Run Python, Node.js or bash code. ${computerSentence(computerInfo)}${computerInfo.kind === "machine" && computerInfo.execAllowed && sessionId ? ` ${claudeCodeSentence(sessionId, tasksOn(computerInfo), computerInfo.managed)}` : ""}${computerInfo.kind === "machine" && computerInfo.execAllowed && !tasksOn(computerInfo) ? ` Runner too old for background tasks. ${runnerUpdateWay({ kind: computerInfo.managed ? "managed" : null })}` : ""} Default timeout ${execTimeout} s, at most ${maxTimeout} s.${deps.vault ? " `keys`: Vault env var names from vault_list (never printed)." : ""}`,
       scope: SANDBOX_SCOPE,
       readsOutside: true,

@@ -751,7 +751,7 @@ export const isCore = (tool: Pick<ToolDefinition, "name" | "scope" | "connection
  * A core tool whose definition is the same in every run of the agent (`ToolSpec.stable`, the cached start of the
  * tool list): not the on-demand pair (it names what isn't loaded) nor `pass` (only a run nobody called gets it).
  */
-export const isStableTool = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId">) =>
+export const isStableTool = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId" | "noCommandTarget">) =>
   isCore(tool) &&
   !canDeferForAnswer(tool) &&
   !pageDeferredGroup(tool) &&
@@ -763,7 +763,7 @@ export const isStableTool = (tool: Pick<ToolDefinition, "name" | "scope" | "conn
 
 /** Persist this choice with the loaded groups, so search, execution and a resumed turn agree on the list. */
 export const ANSWER_TOOLS = ":answer";
-/** Public page reads keep the reader and computation in hand. Authoring and meeting tools stay searchable. */
+/** Public page reads keep the reader and usable computation in hand. Other tools stay searchable. */
 export const PAGE_TOOLS = ":pages";
 const PORTAL_TOOLS = new Set([
   "portal_board",
@@ -780,9 +780,10 @@ const PORTAL_TOOLS = new Set([
 ]);
 const COMPUTER_FILES = new Set(["read_file", "write_file", "list_files"]);
 const MEETING_CONTROLS = new Set(["meeting_join", "meeting_leave", "meeting_read_live", "meeting_status"]);
-function pageDeferredGroup(t: Pick<ToolDefinition, "name" | "scope" | "connectionId">) {
+function pageDeferredGroup(t: Pick<ToolDefinition, "name" | "scope" | "connectionId" | "noCommandTarget">) {
   if (t.connectionId) return;
-  if (t.scope === SANDBOX_SCOPE && COMPUTER_FILES.has(t.name)) return "sandbox";
+  if (t.scope === SANDBOX_SCOPE && (COMPUTER_FILES.has(t.name) || (t.name === "run_code" && t.noCommandTarget)))
+    return "sandbox";
   if (t.scope === "drive:write" && t.name === "create_artifact") return "drive";
   if (t.scope) return;
   if (MEETING_CONTROLS.has(t.name)) return ":meetings";
