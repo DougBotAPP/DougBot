@@ -1,6 +1,6 @@
-import { and, desc, type Executor, eq, lt, ne, schema, sql } from "@dougbot/db";
+import { and, desc, type Executor, eq, schema, sql } from "@dougbot/db";
 import { type ThreadAutoPick, threadAutoPick } from "./auto-model";
-import { inChannelRun, inSessionOf } from "./run-scope";
+import { inChannelRun, inSessionOf, runInstant } from "./run-scope";
 import { replyThreadOf } from "./runs";
 
 /**
@@ -13,6 +13,8 @@ export interface PreviousThreadRun {
   id: string;
   /** `Transcript.prefix` of that run, unchecked (older rows have none). */
   prefix: unknown;
+  /** Tool calls on that run alone. The caller still intersects these with the current grants. */
+  tools: string[];
   /**
    * The latest pick that was the thread's own, with when that run last worked: a quick answer or a greeting in between
    * thought with another model and left that cache as it was (`threadAutoPick`). Null: none among the last runs.
@@ -35,15 +37,27 @@ export async function previousThreadRun(
     replyInThread: boolean;
     createdAt: Date;
   },
+  { tools = true, model = true } = {},
 ): Promise<PreviousThreadRun | null> {
   const r = schema.agentRuns;
+  const at = runInstant(run.createdAt, run.id, run.orgId, run.channelId);
+  const order = [desc(r.createdAt), desc(r.id)];
+  // Only the model pick may come from an older run. Read steps once, in the same snapshot as the prefix.
+  const first = model ? sql`row_number() over (order by ${sql.join(order, sql`, `)}) = 1` : sql`true`;
   const rows = await db
     .select({
       id: r.id,
       finishedAt: r.finishedAt,
       updatedAt: r.updatedAt,
-      prefix: sql<unknown>`${r.transcript}->'prefix'`,
-      autoModel: sql<unknown>`${r.transcript}->'autoModel'`,
+      prefix: sql<unknown>`case when ${first} then ${r.transcript}->'prefix' end`,
+      autoModel: model ? sql<unknown>`${r.transcript}->'autoModel'` : sql`null`,
+      tools: tools
+        ? sql<string[] | null>`case when ${first} then (
+        select json_agg(distinct s.data->>'name') from agent_run_steps s
+        where s.org_id = ${r}.org_id and s.run_id = ${r}.id and s.kind = 'tool_call'
+          and s.data->>'name' is not null
+      ) end`
+        : sql<null>`null`,
     })
     .from(r)
     .where(
@@ -53,13 +67,12 @@ export async function previousThreadRun(
         eq(r.channelId, run.channelId),
         replyThreadOf(run) ? eq(r.threadRootId, run.threadRootId) : inChannelRun(sql`${r}`),
         // A new session starts another conversation: nothing of the one before is in its prompt, or worth keeping for it.
-        inSessionOf(sql`${r}`, run.createdAt, run.id),
-        ne(r.id, run.id),
-        lt(r.createdAt, run.createdAt),
+        inSessionOf(sql`${r}`, at, run.id),
+        sql`(${r.createdAt}, ${r.id}) < (${at}, ${run.id}::uuid)`,
       ),
     )
-    .orderBy(desc(r.createdAt))
-    .limit(RUNS_READ);
+    .orderBy(...order)
+    .limit(model ? RUNS_READ : 1);
   const latest = rows[0];
   if (!latest) return null;
   let pick: ThreadAutoPick | null = null;
@@ -67,5 +80,5 @@ export async function previousThreadRun(
     pick = threadAutoPick(row.autoModel, row.finishedAt ?? row.updatedAt);
     if (pick) break;
   }
-  return { id: latest.id, prefix: latest.prefix ?? null, pick };
+  return { id: latest.id, prefix: latest.prefix ?? null, tools: latest.tools ?? [], pick };
 }

@@ -137,16 +137,21 @@ const sessionIdAt = (r: SQL, at: SQL, id?: SQL) =>
       ${id ? sql`and not (cs.held_run_ids @> jsonb_build_array(${id}::text))` : sql``}
     order by cs.started_at desc, cs.id desc limit 1)`;
 
+/** Keep PostgreSQL's microseconds. A run not yet persisted only has its client timestamp. */
+export function runInstant(at: Date, id: string | undefined, orgId: string | SQL, channelId: string | SQL) {
+  const when = sql`${at.toISOString()}::timestamptz`;
+  return id
+    ? sql`coalesce((select ref.created_at from agent_runs ref where ref.id = ${id}::uuid
+    and ref.org_id = ${orgId}::uuid and ref.channel_id = ${channelId}::uuid), ${when})`
+    : when;
+}
+
 /**
  * SQL: a thread belongs to itself. For the main timeline compare the actual sessions: two runs held back
  * at the same time may belong to different tabs, and one may be a late continuation of the other.
  */
-export function inSessionOf(r: SQL, at: Date, ofRunId?: string) {
-  const when = sql`${at.toISOString()}::timestamptz`;
-  const ref = ofRunId
-    ? sql`coalesce((select ref.created_at from agent_runs ref where ref.id = ${ofRunId}::uuid
-    and ref.org_id = ${r}.org_id and ref.channel_id = ${r}.channel_id), ${when})`
-    : when;
+export function inSessionOf(r: SQL, at: Date | SQL, ofRunId?: string) {
+  const ref = at instanceof Date ? runInstant(at, ofRunId, sql`${r}.org_id`, sql`${r}.channel_id`) : at;
   return sql`(not ${inChannelRun(r)} or ${sessionIdAt(r, sql`${r}.created_at`, sql`${r}.id`)}
     is not distinct from ${sessionIdAt(r, ref, ofRunId ? sql`${ofRunId}` : undefined)})`;
 }

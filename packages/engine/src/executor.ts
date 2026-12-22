@@ -2957,10 +2957,15 @@ async function executeRunInner(
         .then((recent) => !answersAgentQuestion(recent))
         .catch(() => true)
     : Promise.resolve(smallTalkWords);
-  /** The agent's run before this one where it answers, read once (its model's pick, its prompt's prefix). */
+  const chooseGroups = needsContext && deps.toolsOnDemand && !cliPure && hasTools && !every && !control;
+  const chooseModel = needsContext && autoWanted(agent);
+  /** Read the previous prefix, tool names and model pick in one snapshot, only as needed. */
   let previousRead: Promise<PreviousThreadRun | null> | null = null;
   const previousRun = () => {
-    previousRead ??= previousThreadRun(db, run).catch(() => null);
+    previousRead ??= previousThreadRun(db, run, {
+      tools: !!chooseGroups && !voiceDesktop,
+      model: chooseModel && !cliPure,
+    }).catch(() => null);
     return previousRead;
   };
   const cacheTtl = promptCacheTtl(deps.promptCacheTtl, run.background);
@@ -3010,88 +3015,86 @@ async function executeRunInner(
     !isRightHand(agent) &&
     agent.brain === "model" &&
     (chatOnly || (!needsLocalTools(question) && !needsExternalLookup(question) && !namedAppGroup(question, granted)));
-  const autoAsked =
-    needsContext && autoWanted(agent)
-      ? cliPure
-        ? Promise.resolve(CLI_SESSION_CHOICE)
-        : smallTalkKnown.then((smallTalk) =>
-            smallTalk
-              ? threadPick().then((previous) => stickyChoice(SMALL_TALK_CHOICE, previous, { cacheTtl }))
-              : // The fast lane reads its own compact prompt, never the thread's: holding it to the thread's model
-                // would cost more and cache nothing (`ANSWER_FAST_CHOICE`).
-                answerFast
-                ? ANSWER_FAST_CHOICE
-                : askAuto(),
-          )
-      : null;
+  const autoAsked = chooseModel
+    ? cliPure
+      ? Promise.resolve(CLI_SESSION_CHOICE)
+      : smallTalkKnown.then((smallTalk) =>
+          smallTalk
+            ? threadPick().then((previous) => stickyChoice(SMALL_TALK_CHOICE, previous, { cacheTtl }))
+            : // The fast lane reads its own compact prompt, never the thread's: holding it to the thread's model
+              // would cost more and cache nothing (`ANSWER_FAST_CHOICE`).
+              answerFast
+              ? ANSWER_FAST_CHOICE
+              : askAuto(),
+        )
+    : null;
   // The judge's answer is awaited where the tools are needed: the context is read meanwhile (`CONTEXT_TOOLS`).
   // Also runs without a judge so self-hosted/VPS workspaces keep `toolsOnDemand` active instead of dumping all tools.
-  const judging: Promise<void> | null =
-    needsContext && deps.toolsOnDemand && !cliPure && hasTools && !every && !control
-      ? (async () => {
-          if (voiceDesktop) {
-            const groups = [toolGroupKey({ scope: DESKTOP_SCOPE })];
-            toolChoice = { groups, scores: {}, source: "desktop", kept: [] };
-            ctx.loadedGroups = groups;
-            tools = presentTools(granted, isSensitive, groups);
-            return;
-          }
-          const smallTalk = await smallTalkKnown;
-          const app = (judge || pages) && question && !chatOnly && !smallTalk ? namedAppGroup(question, granted) : null;
-          const lookup = app && !trigger?.meta.via && simpleAppLookup(question);
-          const [recent, kept, live] = await Promise.all([
-            !judge || smallTalk || chatOnly || lookup || pages ? null : recentMessages(),
-            keptToolGroups(db, run, granted, previousRun()).catch(() => [] as string[]),
-            // Asked from inside a live file, one attached, or in a file's own conversation: its own tools come with
-            // it (ADR 0196 §6, ADR 0199).
-            carriesLiveFile(db, run.orgId, trigger?.meta, run.channelId).catch(() => false),
-          ]);
-          const keep = [
-            ...kept,
-            ...(app && !kept.includes(app) ? [app] : []),
-            ...(live ? [LIVE_FILES_GROUP] : []),
-            ...(judge && aboutStrategy(trigger?.body ?? "") ? [STRATEGY_GROUP] : []),
-          ];
-          const withAttachments = Array.isArray(trigger?.meta.artifacts)
-            ? [...keep, toolGroupKey({ scope: "drive:read" })]
-            : keep;
-          // A short lookup whose app is present already has every schema it asked for. Without a judge, keep core +
-          // `withAttachments` constant across turns so the prompt prefix stays cacheable while everything else loads on demand.
-          const source = smallTalk
-            ? "small_talk"
-            : chatOnly
-              ? "chat_only"
-              : lookup && !live
-                ? "named_app"
-                : pages && !app && !live
-                  ? "web_lookup"
-                  : !judge
-                    ? "none"
-                    : null;
-          const choice: ToolGroupChoice =
-            source || !judge
-              ? { groups: [...new Set(withAttachments)], scores: {}, source: source ?? "none", kept: keep }
-              : await chooseToolGroups(judge, {
-                  orgId: run.orgId,
-                  agentId: agent.id,
-                  runId: run.id,
-                  agent: { name: agent.name, role: agent.role, instructions: agentInstructions(agent) },
-                  message: trigger?.body ?? "",
-                  recent: recent ?? (await recentMessages()),
-                  tools: granted,
-                  // The message's words may not mention its file (it may have none), and the agent has to open it.
-                  keep: withAttachments,
-                });
-          if (answering) choice.groups = [...choice.groups, source === "web_lookup" ? PAGE_TOOLS : ANSWER_TOOLS];
-          toolChoice = choice;
-          if (source === "web_lookup") ctx.pageMeasurement = pageMeasurement(question);
-          ctx.loadedGroups = choice.groups;
-          tools = toolsForTurn();
-          if (choice.groups.includes(toolGroupKey({ scope: BROWSER_SCOPE }))) {
-            deps.warmBrowser?.({ orgId: run.orgId, agentId: agent.id, threadRootId: run.threadRootId });
-          }
-        })()
-      : null;
+  const judging: Promise<void> | null = chooseGroups
+    ? (async () => {
+        if (voiceDesktop) {
+          const groups = [toolGroupKey({ scope: DESKTOP_SCOPE })];
+          toolChoice = { groups, scores: {}, source: "desktop", kept: [] };
+          ctx.loadedGroups = groups;
+          tools = presentTools(granted, isSensitive, groups);
+          return;
+        }
+        const smallTalk = await smallTalkKnown;
+        const app = (judge || pages) && question && !chatOnly && !smallTalk ? namedAppGroup(question, granted) : null;
+        const lookup = app && !trigger?.meta.via && simpleAppLookup(question);
+        const [recent, kept, live] = await Promise.all([
+          !judge || smallTalk || chatOnly || lookup || pages ? null : recentMessages(),
+          keptToolGroups(db, run, granted, previousRun()).catch(() => [] as string[]),
+          // Asked from inside a live file, one attached, or in a file's own conversation: its own tools come with
+          // it (ADR 0196 §6, ADR 0199).
+          carriesLiveFile(db, run.orgId, trigger?.meta, run.channelId).catch(() => false),
+        ]);
+        const keep = [
+          ...kept,
+          ...(app && !kept.includes(app) ? [app] : []),
+          ...(live ? [LIVE_FILES_GROUP] : []),
+          ...(judge && aboutStrategy(trigger?.body ?? "") ? [STRATEGY_GROUP] : []),
+        ];
+        const withAttachments = Array.isArray(trigger?.meta.artifacts)
+          ? [...keep, toolGroupKey({ scope: "drive:read" })]
+          : keep;
+        // A short lookup whose app is present already has every schema it asked for. Without a judge, keep core +
+        // `withAttachments` constant across turns so the prompt prefix stays cacheable while everything else loads on demand.
+        const source = smallTalk
+          ? "small_talk"
+          : chatOnly
+            ? "chat_only"
+            : lookup && !live
+              ? "named_app"
+              : pages && !app && !live
+                ? "web_lookup"
+                : !judge
+                  ? "none"
+                  : null;
+        const choice: ToolGroupChoice =
+          source || !judge
+            ? { groups: [...new Set(withAttachments)], scores: {}, source: source ?? "none", kept: keep }
+            : await chooseToolGroups(judge, {
+                orgId: run.orgId,
+                agentId: agent.id,
+                runId: run.id,
+                agent: { name: agent.name, role: agent.role, instructions: agentInstructions(agent) },
+                message: trigger?.body ?? "",
+                recent: recent ?? (await recentMessages()),
+                tools: granted,
+                // The message's words may not mention its file (it may have none), and the agent has to open it.
+                keep: withAttachments,
+              });
+        if (answering) choice.groups = [...choice.groups, source === "web_lookup" ? PAGE_TOOLS : ANSWER_TOOLS];
+        toolChoice = choice;
+        if (source === "web_lookup") ctx.pageMeasurement = pageMeasurement(question);
+        ctx.loadedGroups = choice.groups;
+        tools = toolsForTurn();
+        if (choice.groups.includes(toolGroupKey({ scope: BROWSER_SCOPE }))) {
+          deps.warmBrowser?.({ orgId: run.orgId, agentId: agent.id, threadRootId: run.threadRootId });
+        }
+      })()
+    : null;
   // Read only when the context is built; a failure surfaces there.
   judging?.catch(() => {});
   // The first words (docs/adr/doug-0037): a person who asks for work hears a line in about a second, while the run

@@ -1,5 +1,5 @@
 import { urlsIn } from "@dougbot/adapters";
-import { and, type Database, desc, eq, gt, isNull, ne, or, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, eq, gt, isNull, ne, or, schema } from "@dougbot/db";
 import type { Channel } from "./channels";
 import { inSessionSql, sessionWindowOfRun } from "./conversation-sessions";
 import { isAgentOnlyDm } from "./dms";
@@ -383,16 +383,10 @@ export async function keptToolGroups(
   db: Database,
   run: Parameters<typeof previousThreadRun>[1],
   tools: ToolDefinition[],
-  previousRead = previousThreadRun(db, run),
+  previousRead = previousThreadRun(db, run, { model: false }),
 ): Promise<string[]> {
-  const st = schema.agentRunSteps;
   const previous = await previousRead;
   if (!previous) return [];
-  const used = await db
-    .selectDistinct({ name: sql<string>`${st.data}->>'name'` })
-    .from(st)
-    .where(and(eq(st.orgId, run.orgId), eq(st.runId, previous.id), eq(st.kind, "tool_call")))
-    .limit(200);
-  const names = new Set(used.map((u) => u.name));
+  const names = new Set(previous.tools);
   return [...new Set(tools.filter((t) => names.has(t.name)).map(toolGroupKey))].filter((k) => !CORE_GROUPS.has(k));
 }
