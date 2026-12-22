@@ -835,6 +835,10 @@ export class AppControl {
     }
     const directory = path.join(this.opts.home, "apps", agentId);
     await mkdir(directory, { recursive: true, mode: 0o700 });
+    // POSIX mode bits do not make a Windows ACL private. Let the driver create
+    // and validate its own leaf, including on upgrades with a pre-existing parent.
+    // Never relax its ACL checks or move old references between stores.
+    if (this.platform === "win32") return path.join(directory, "private-refs-v1");
     return directory;
   }
 
