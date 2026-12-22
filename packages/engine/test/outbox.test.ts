@@ -439,6 +439,41 @@ test("createOutboxPump: a slow job doesn't hold back jobs claimed after it, and 
   expect((await rows()).every((r) => r.status === "done")).toBe(true);
 });
 
+test.each([384, 1024, 2048])(
+  "0e28b282ae 4a68790969: a %i MiB worker limits archive imports while messages and runs continue",
+  async (mb) => {
+    let release = () => {};
+    const held = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const cap = Math.max(1, Math.floor(mb / 512));
+    const key = "doug_team.skills";
+    const pump = createOutboxPump(
+      db,
+      { [key]: () => held, "agent_run.execute": () => held, "message.posted": () => held },
+      { workerId: "small", maxInFlight: 12, quickSlots: 2, memoryBytes: mb * 1024 ** 2 },
+    );
+    for (let n = 0; n < 14; n++) await enqueue(db, job(key));
+    try {
+      await Promise.all([pump.pump(), pump.pump()]);
+      expect(pump.inFlight()).toBe(cap);
+      expect(await pump.pump()).toBe(0);
+      for (const kind of ["agent_run.execute", "message.posted"]) await enqueue(db, job(kind));
+      expect(await pump.pump()).toBe(2);
+      expect(pump.longInFlight()).toBe(cap + 1);
+      expect((await rows()).filter((r) => r.kind === key && r.attempts > 0)).toHaveLength(cap);
+    } finally {
+      release();
+      await pump.idle();
+    }
+    for (let left = 14 - cap; left > 0; left -= cap) {
+      expect(await pump.pump()).toBe(Math.min(cap, left));
+      await pump.idle();
+    }
+    expect((await rows()).every((r) => r.status === "done" && r.attempts === 1)).toBe(true);
+  },
+);
+
 test("createOutboxPump: routines hold at most half of the slots, so other work always finds one", async () => {
   let release: () => void = () => {};
   const held = new Promise<void>((r) => {

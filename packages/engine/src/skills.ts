@@ -1515,6 +1515,23 @@ async function readGithubLink(
   return { found, about, skillAt, via: repository.via };
 }
 
+/** A team card already names its picks. Read its link once and verify each name on the very
+ * content to be installed, including a single link used when a parent folder is too large. */
+export async function teamSkillReader(deps: SkillDeps, actorId: string, orgId: string, url: string) {
+  const member = await requirePermission(deps.db, actorId, orgId, "manage_agents");
+  const link = await readGithubLink(githubFor(deps, member), orgId, url);
+  return async (slug: string, dir?: string) => {
+    if (dir === undefined && link.found.size !== 1)
+      throw new ValidationError("This link holds several skills", "skill.link_holds_several");
+    const path = dir ?? link.found.keys().next().value;
+    if (path === undefined || !link.found.has(path))
+      throw new ValidationError("The requested skill was not found", "skill.no_skill_md");
+    const skill = await link.skillAt(path);
+    if (skill.name !== slug) throw new ValidationError("The link names a different skill", "skill.name_mismatch");
+    return skill;
+  };
+}
+
 /**
  * A GitHub link holding several skills: those that can be installed, to pick, and those that can't, with why. `via`:
  * which of the workspace's GitHub connections read it, when the repository needed one.
