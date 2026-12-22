@@ -5232,3 +5232,92 @@ test("before a start every copy of the tabs Chrome saved goes, Chrome 156's encr
   // A profile Chrome never ran on: nothing to remove, nothing fails.
   await forgetTabs(path.join(profile, "none"));
 });
+
+describe("browser.check", () => {
+  const found = {
+    found: true,
+    url: "https://forms.example.com/contact",
+    kind: "turnstile",
+    siteKey: "0xKEY",
+    answered: false,
+    fields: [],
+    buttons: ["Send"],
+  };
+  /** The tab as `browser-check.ts` asks it: its frame, a world of ours, and what the script found there. */
+  class CheckedPage extends FakeSocket {
+    override send(data: string) {
+      super.send(data);
+      const msg = JSON.parse(data) as { id: number; method: string; params: { expression?: string } };
+      const value = msg.params.expression?.includes("field.value =") ? { field: true, callback: "" } : found;
+      const result =
+        msg.method === "Page.getFrameTree"
+          ? { frameTree: { frame: { id: "F1" } } }
+          : msg.method === "Page.createIsolatedWorld"
+            ? { executionContextId: 7 }
+            : { result: { value } };
+      queueMicrotask(() => this.push({ id: msg.id, result }));
+    }
+  }
+  const real = globalThis.fetch;
+  afterEach(() => {
+    globalThis.fetch = real;
+  });
+  const start = async (targets: { id: string; url: string }[], over: Partial<BrowserManagerOptions> = {}) => {
+    const pages: CheckedPage[] = [];
+    const t = setup({
+      connectPage: (url) => {
+        const p = new CheckedPage(url);
+        pages.push(p);
+        queueMicrotask(() => p.onopen?.());
+        return p;
+      },
+      ...over,
+    });
+    await t.act("open", [found.url]);
+    globalThis.fetch = (async () =>
+      Response.json(targets.map((x) => ({ type: "page", ...x })))) as unknown as typeof globalThis.fetch;
+    const check = async (req: { act: "read" } | { act: "answer"; handle: string; token: string }) =>
+      t.manager.check(dev, await t.folder(), req);
+    return { ...t, pages, check };
+  };
+  const handleOf = (r: object) => (r as { handle: string }).handle;
+
+  test("read on the agent's own tab, answered once with its handle", async () => {
+    const t = await start([
+      { id: "AB12CD34", url: found.url },
+      { id: "EF56AB78", url: "https://other.example.com/" },
+    ]);
+    const got = await t.check({ act: "read" });
+    expect(got).toMatchObject({ check: found, handle: expect.any(String) });
+    expect(t.pages[0]?.url).toEndWith("/devtools/page/AB12CD34");
+    const answer = { act: "answer", handle: handleOf(got), token: "tok" } as const;
+    expect(await t.check({ ...answer, handle: "another" })).toEqual({ applied: false, why: "gone" });
+    // A wrong handle spends the read too.
+    expect(await t.check(answer)).toEqual({ applied: false, why: "gone" });
+    const again = { ...answer, handle: handleOf(await t.check({ act: "read" })) };
+    expect(await t.check(again)).toEqual({ applied: true });
+    expect(await t.check(again)).toEqual({ applied: false, why: "gone" });
+    expect(t.pages.every((p) => p.closed)).toBe(true);
+  });
+
+  test("too late, or two tabs at the same address: a person's", async () => {
+    let now = Date.now();
+    const t = await start([{ id: "AB12CD34", url: found.url }], { now: () => now });
+    const handle = handleOf(await t.check({ act: "read" }));
+    now += 3 * 60_000 + 1;
+    expect(await t.check({ act: "answer", handle, token: "tok" })).toEqual({ applied: false, why: "gone" });
+    const two = await start([
+      { id: "AB12CD34", url: found.url },
+      { id: "EF56AB78", url: found.url },
+    ]);
+    expect(await two.check({ act: "read" })).toEqual({ check: { found: false, why: "unreadable" } });
+    expect(two.pages).toHaveLength(0);
+  });
+
+  test("never while a person drives the browser", async () => {
+    const t = await start([{ id: "AB12CD34", url: found.url }]);
+    await t.manager.streamStart(dev, "control");
+    await expect(t.check({ act: "read" })).rejects.toThrow();
+    expect(t.pages).toHaveLength(0);
+  });
+});

@@ -35,13 +35,19 @@ the service learns which page the agent is on.
    The same agreement (§6.14) names one's own sites and those with permission among the uses it allows.
 9. **What the provider is sent:** the page's site and path, never its query, and the site key. Its answer passes only as
    a token of the characters tokens are made of.
+10. **The computer reads the check and puts the answer back, and nothing else** (protocol 92, `browser.check`). The page is
+    read in a world of its own, so its scripts can't lie to the reading: the kind, the site key, and the guarded form's
+    fields and buttons, never a value. More than one check, one drawn by a script with no key to read, fields inside a
+    component, or two tabs at one address go to a person. An answer goes once, within three minutes, to the check it was
+    asked for on the same tab, address and key: in the check's own field and to the callback the site named. The form is
+    never submitted here, and nothing runs while a person drives the browser.
 
 ## Consequences
 
 - Here so far: the rules and the ledger (`packages/engine/src/browser/captcha-rules.ts`), the provider
-  (`packages/adapters/src/captcha.ts`), the one door to it (`browser/captcha-solve.ts`) and Doug Wallet's way to pay
-  (`browser/captcha-wallet.ts`). No agent can use them yet: the computer's side, the agent's tool, a workspace's own key
-  and the screens come after, each in its own change.
+  (`packages/adapters/src/captcha.ts`), the one door to it (`browser/captcha-solve.ts`), Doug Wallet's way to pay
+  (`browser/captcha-wallet.ts`) and the computer's side (`apps/server/runner/browser-check.ts`). No agent can use them
+  yet: the agent's tool, a workspace's own key and the screens come after, each in its own change.
 - Its API was read from its public client and tried only against a fake: no real task was sent.
 - A task the provider took and gave up on counts in full, since it doesn't say what that costs.
 - Until then the agent's guides keep saying a CAPTCHA is a person's.
