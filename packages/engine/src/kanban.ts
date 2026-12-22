@@ -13,6 +13,7 @@ import {
   type SQL,
   schema,
   sql,
+  type Transaction,
 } from "@dougbot/db";
 import { recordAudit } from "./audit";
 import { formatCsv, parseCsvRecords } from "./csv";
@@ -886,7 +887,7 @@ export function computeBoardAggregations(
 }
 
 async function recordCardActivity(
-  tx: Parameters<Parameters<Database["transaction"]>[0]>[0] | Database,
+  tx: Executor,
   input: {
     orgId: string;
     boardId: string;
@@ -1238,10 +1239,68 @@ export async function deleteBoard(deps: KanbanDeps, actor: KanbanActor, orgId: s
 
 // ── Lists ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-function placed(ids: string[], id: string, index: number | undefined): string[] {
-  const rest = ids.filter((x) => x !== id);
-  const at = index === undefined ? rest.length : Math.max(0, Math.min(rest.length, Math.floor(index)));
-  return [...rest.slice(0, at), id, ...rest.slice(at)];
+// Take the board lock before reading limits, sibling positions or a card's prior values.
+// The board touch commits with the change, and a denied or failed edit rolls it back.
+async function editBoardItems<T>(
+  deps: KanbanDeps,
+  actor: KanbanActor,
+  orgId: string,
+  target: { boardId: string } | { listId: string } | { cardId: string },
+  edit: (tx: Transaction, board: BoardRow) => Promise<T>,
+): Promise<T> {
+  await mayChange(deps.db, actor, orgId);
+  const result = await deps.db.transaction(async (tx) => {
+    const boardId =
+      "boardId" in target
+        ? target.boardId
+        : "listId" in target
+          ? tx
+              .select({ id: kanbanLists.boardId })
+              .from(kanbanLists)
+              .where(and(eq(kanbanLists.orgId, orgId), eq(kanbanLists.id, target.listId)))
+          : tx
+              .select({ id: kanbanCards.boardId })
+              .from(kanbanCards)
+              .where(and(eq(kanbanCards.orgId, orgId), eq(kanbanCards.id, target.cardId)));
+    const [board] = await tx
+      .update(kanbanBoards)
+      .set({ updatedAt: new Date() })
+      .where(and(eq(kanbanBoards.orgId, orgId), eq(kanbanBoards.id, boardId)))
+      .returning();
+    if (!board) {
+      const what = "boardId" in target ? "Board" : "listId" in target ? "List" : "Card";
+      throw new NotFoundError(`${what} not found`, "kanban.not_found");
+    }
+    await requireBoardAccess(tx, actor, board);
+    return edit(tx, board);
+  });
+  await publishListChanged(deps.pubsub, orgId, "kanban");
+  return result;
+}
+
+// Rank the siblings without the moving item, then open a single slot at its clamped position.
+// A move out of a list just closes the gap. Unchanged rows are never rewritten.
+async function reindex(
+  tx: Transaction,
+  orgId: string,
+  parent: { boardId: string } | { listId: string },
+  place?: { id: string; at?: number },
+) {
+  const table = "boardId" in parent ? kanbanLists : kanbanCards;
+  const scope = "boardId" in parent ? eq(kanbanLists.boardId, parent.boardId) : eq(kanbanCards.listId, parent.listId);
+  const at = Math.max(0, Math.min(KANBAN_LIMITS.cards, Math.floor(place?.at ?? KANBAN_LIMITS.cards) || 0));
+  const moving = place?.id ?? null;
+  await tx.execute(sql`
+    with siblings as (
+      select id, row_number() over (order by position, created_at, id) - 1 as pos
+      from ${table} where ${scope} and org_id = ${orgId} and id is distinct from ${moving}::uuid
+    ), positions as (
+      select id, case when pos >= ${at} then pos + 1 else pos end as pos from siblings
+      union all select ${moving}::uuid, least(${at}::bigint, count(*)) from siblings
+    )
+    update ${table} as dest set position = p.pos from positions p
+    where dest.id = p.id and dest.org_id = ${orgId} and dest.position <> p.pos
+  `);
 }
 
 export async function createList(
@@ -1257,45 +1316,34 @@ export async function createList(
     staleAfterHours?: number | null;
   },
 ): Promise<KanbanListView> {
-  const { db } = deps;
-  await mayChange(db, actor, orgId);
-  const board = await boardRow(db, orgId, boardId);
-  await requireBoardAccess(db, actor, board);
-  const existing = await db
-    .select({ id: kanbanLists.id })
-    .from(kanbanLists)
-    .where(eq(kanbanLists.boardId, boardId))
-    .orderBy(asc(kanbanLists.position));
-  if (existing.length >= KANBAN_LIMITS.lists)
-    throw new ValidationError("This board has too many lists", "kanban.limit");
-  const name = oneLine(input.name, KANBAN_LIMITS.name, "list");
-  const stageKind = cleanStageKind(input.stageKind);
-  const wipLimit = cleanPositiveInt(input.wipLimit, 1000, "kanban.wip_limit");
-  const staleAfterHours = cleanPositiveInt(input.staleAfterHours, 24 * 365, "kanban.stale_after_hours");
-  const row = await db.transaction(async (tx) => {
+  const row = await editBoardItems(deps, actor, orgId, { boardId }, async (tx) => {
+    const [existing] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(kanbanLists)
+      .where(eq(kanbanLists.boardId, boardId));
+    const count = Number(existing?.n ?? 0);
+    if (count >= KANBAN_LIMITS.lists) throw new ValidationError("This board has too many lists", "kanban.limit");
+    const position = Math.max(0, Math.min(count, Math.floor(input.position ?? count) || 0));
+    const name = oneLine(input.name, KANBAN_LIMITS.name, "list");
+    const stageKind = cleanStageKind(input.stageKind);
+    const wipLimit = cleanPositiveInt(input.wipLimit, 1000, "kanban.wip_limit");
+    const staleAfterHours = cleanPositiveInt(input.staleAfterHours, 24 * 365, "kanban.stale_after_hours");
     const [created] = await tx
       .insert(kanbanLists)
       .values({
         orgId,
         boardId,
         name,
-        position: existing.length,
+        position,
         stageKind,
         wipLimit,
         staleAfterHours,
       })
       .returning();
     if (!created) throw new Error("list insert failed");
-    const order = placed(
-      existing.map((e) => e.id),
-      created.id,
-      input.position,
-    );
-    for (const [position, id] of order.entries())
-      await tx.update(kanbanLists).set({ position }).where(eq(kanbanLists.id, id));
-    return { ...created, position: order.indexOf(created.id) };
+    await reindex(tx, orgId, { boardId }, { id: created.id, at: position });
+    return created;
   });
-  await touched(deps, orgId, boardId);
   return {
     id: row.id,
     name: row.name,
@@ -1320,20 +1368,17 @@ export async function updateList(
     staleAfterHours?: number | null;
   },
 ) {
-  const { db } = deps;
-  await mayChange(db, actor, orgId);
-  const list = await listRow(db, orgId, listId);
-  const board = await boardRow(db, orgId, list.boardId);
-  await requireBoardAccess(db, actor, board);
-  const stageKind = patch.stageKind === undefined ? undefined : cleanStageKind(patch.stageKind);
-  const wipLimit =
-    patch.wipLimit === undefined ? undefined : cleanPositiveInt(patch.wipLimit, 1000, "kanban.wip_limit");
-  const staleAfterHours =
-    patch.staleAfterHours === undefined
-      ? undefined
-      : cleanPositiveInt(patch.staleAfterHours, 24 * 365, "kanban.stale_after_hours");
+  await editBoardItems(deps, actor, orgId, { listId }, async (tx, board) => {
+    // The subquery that found the board can predate a concurrent deletion.
+    await listRow(tx, orgId, listId);
+    const stageKind = patch.stageKind === undefined ? undefined : cleanStageKind(patch.stageKind);
+    const wipLimit =
+      patch.wipLimit === undefined ? undefined : cleanPositiveInt(patch.wipLimit, 1000, "kanban.wip_limit");
+    const staleAfterHours =
+      patch.staleAfterHours === undefined
+        ? undefined
+        : cleanPositiveInt(patch.staleAfterHours, 24 * 365, "kanban.stale_after_hours");
 
-  await db.transaction(async (tx) => {
     if (
       patch.name !== undefined ||
       stageKind !== undefined ||
@@ -1348,34 +1393,21 @@ export async function updateList(
           ...(wipLimit !== undefined && { wipLimit }),
           ...(staleAfterHours !== undefined && { staleAfterHours }),
         })
-        .where(eq(kanbanLists.id, list.id));
+        .where(eq(kanbanLists.id, listId));
     }
-    if (patch.position !== undefined) {
-      const ids = await tx
-        .select({ id: kanbanLists.id })
-        .from(kanbanLists)
-        .where(eq(kanbanLists.boardId, list.boardId))
-        .orderBy(asc(kanbanLists.position));
-      const order = placed(
-        ids.map((r) => r.id),
-        list.id,
-        patch.position,
-      );
-      for (const [position, id] of order.entries())
-        await tx.update(kanbanLists).set({ position }).where(eq(kanbanLists.id, id));
-    }
+    if (patch.position !== undefined)
+      await reindex(tx, orgId, { boardId: board.id }, { id: listId, at: patch.position });
   });
-  await touched(deps, orgId, list.boardId);
 }
 
 export async function deleteList(deps: KanbanDeps, actor: KanbanActor, orgId: string, listId: string) {
-  const { db } = deps;
-  await mayChange(db, actor, orgId);
-  const list = await listRow(db, orgId, listId);
-  const board = await boardRow(db, orgId, list.boardId);
-  await requireBoardAccess(db, actor, board);
-  await db.delete(kanbanLists).where(eq(kanbanLists.id, list.id));
-  await touched(deps, orgId, list.boardId);
+  await editBoardItems(deps, actor, orgId, { listId }, async (tx) => {
+    const [removed] = await tx
+      .delete(kanbanLists)
+      .where(and(eq(kanbanLists.orgId, orgId), eq(kanbanLists.id, listId)))
+      .returning({ id: kanbanLists.id });
+    if (!removed) throw new NotFoundError("List not found", "kanban.not_found");
+  });
 }
 
 // ── Cards ─────────────────────────────────────────────────────────────────────────────────────────────────────────
@@ -1488,22 +1520,6 @@ async function cardFields(db: Database, orgId: string, board: BoardRow, input: C
   };
 }
 
-async function reindex(
-  tx: Parameters<Parameters<Database["transaction"]>[0]>[0],
-  listId: string,
-  place?: { id: string; at?: number },
-) {
-  const rows = await tx
-    .select({ id: kanbanCards.id })
-    .from(kanbanCards)
-    .where(eq(kanbanCards.listId, listId))
-    .orderBy(asc(kanbanCards.position), asc(kanbanCards.createdAt));
-  const ids = rows.map((r) => r.id);
-  const order = place ? placed(ids, place.id, place.at) : ids;
-  for (const [position, id] of order.entries())
-    await tx.update(kanbanCards).set({ position }).where(eq(kanbanCards.id, id));
-}
-
 export async function createCard(
   deps: KanbanDeps,
   actor: KanbanActor,
@@ -1512,21 +1528,18 @@ export async function createCard(
   input: CardInput & { title: string; listId: string },
 ): Promise<KanbanCardView> {
   const { db } = deps;
-  await mayChange(db, actor, orgId);
-  const board = await boardRow(db, orgId, boardId);
-  await requireBoardAccess(db, actor, board);
-  const list = await listRow(db, orgId, input.listId);
-  if (list.boardId !== board.id) throw new ValidationError("That list is on another board", "kanban.list");
-  const [count] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(kanbanCards)
-    .where(eq(kanbanCards.boardId, board.id));
-  if (Number(count?.n ?? 0) >= KANBAN_LIMITS.cards)
-    throw new ValidationError("This board has too many cards", "kanban.limit");
   const author = authorOf(actor);
-  const fields = await cardFields(db, orgId, board, input);
-  const now = new Date();
-  const created = await db.transaction(async (tx) => {
+  const { created, board } = await editBoardItems(deps, actor, orgId, { boardId }, async (tx, board) => {
+    const list = await listRow(tx, orgId, input.listId);
+    if (list.boardId !== board.id) throw new ValidationError("That list is on another board", "kanban.list");
+    const [count] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(kanbanCards)
+      .where(eq(kanbanCards.boardId, board.id));
+    if (Number(count?.n ?? 0) >= KANBAN_LIMITS.cards)
+      throw new ValidationError("This board has too many cards", "kanban.limit");
+    const fields = await cardFields(tx, orgId, board, input);
+    const now = new Date();
     const [row] = await tx
       .insert(kanbanCards)
       .values({
@@ -1543,7 +1556,7 @@ export async function createCard(
       })
       .returning();
     if (!row) throw new Error("card insert failed");
-    await reindex(tx, list.id, { id: row.id, at: input.position });
+    await reindex(tx, orgId, { listId: list.id }, { id: row.id, at: input.position });
     await recordCardActivity(tx, {
       orgId,
       boardId: board.id,
@@ -1553,9 +1566,8 @@ export async function createCard(
       diff: { listId: list.id, listName: list.name, stageKind: list.stageKind ?? null },
     });
     const [fresh] = await tx.select().from(kanbanCards).where(eq(kanbanCards.id, row.id));
-    return fresh ?? row;
+    return { created: fresh ?? row, board };
   });
-  await touched(deps, orgId, board.id);
   const assignedPeople = (created.members ?? []).filter((m) => m.type === "person").map((m) => m.id);
   if (assignedPeople.length > 0) {
     notifyKanbanCardAssigned(deps, author, board, created, { added: assignedPeople, removed: [] }).catch(() => {});
@@ -1590,29 +1602,32 @@ export async function updateCard(
   patch: CardInput,
 ): Promise<KanbanCardView> {
   const { db } = deps;
-  await mayChange(db, actor, orgId);
-  const { card, board } = await accessibleCard(db, actor, orgId, cardId);
-  const fields = await cardFields(db, orgId, board, patch, card);
-  const target = patch.listId ?? card.listId;
-  let fromList: ListRow | undefined;
-  let toList: ListRow | undefined;
-  if (target !== card.listId) {
-    [fromList, toList] = await Promise.all([listRow(db, orgId, card.listId), listRow(db, orgId, target)]);
-    if (toList.boardId !== board.id) throw new ValidationError("That list is on another board", "kanban.list");
-  }
-  const moves = target !== card.listId || patch.position !== undefined;
-  const stageChanged = target !== card.listId;
-  const now = new Date();
-  const archiving = patch.archived === true && !card.archivedAt;
-  const restoring = patch.archived === false && Boolean(card.archivedAt);
+  const { updated, board, card, fields } = await editBoardItems(deps, actor, orgId, { cardId }, async (tx, board) => {
+    const [card] = await tx
+      .select()
+      .from(kanbanCards)
+      .where(and(eq(kanbanCards.id, cardId), eq(kanbanCards.boardId, board.id), eq(kanbanCards.orgId, orgId)))
+      .for("update");
+    if (!card) throw new NotFoundError("Card not found", "kanban.not_found");
+    const fields = await cardFields(tx, orgId, board, patch, card);
+    const target = patch.listId ?? card.listId;
+    let fromList: ListRow | undefined;
+    let toList: ListRow | undefined;
+    if (target !== card.listId) {
+      [fromList, toList] = await Promise.all([listRow(tx, orgId, card.listId), listRow(tx, orgId, target)]);
+      if (toList.boardId !== board.id) throw new ValidationError("That list is on another board", "kanban.list");
+    }
+    const moves = target !== card.listId || patch.position !== undefined;
+    const stageChanged = target !== card.listId;
+    const now = new Date();
+    const archiving = patch.archived === true && !card.archivedAt;
+    const restoring = patch.archived === false && Boolean(card.archivedAt);
 
-  const updated = await db.transaction(async (tx) => {
     const [row] = await tx
       .update(kanbanCards)
       .set({
         ...fields,
-        listId: target,
-        ...(stageChanged && { stageEnteredAt: now }),
+        ...(stageChanged && { listId: target, stageEnteredAt: now }),
         ...(archiving && { archivedAt: now }),
         ...(restoring && { archivedAt: null }),
         updatedAt: now,
@@ -1620,8 +1635,8 @@ export async function updateCard(
       .where(eq(kanbanCards.id, card.id))
       .returning();
     if (moves) {
-      if (stageChanged) await reindex(tx, card.listId);
-      await reindex(tx, target, { id: card.id, at: patch.position });
+      if (stageChanged) await reindex(tx, orgId, { listId: card.listId });
+      await reindex(tx, orgId, { listId: target }, { id: card.id, at: patch.position });
     }
     if (stageChanged && toList) {
       await recordCardActivity(tx, {
@@ -1705,10 +1720,9 @@ export async function updateCard(
         diff: { changed: generalChanges },
       });
     }
-    const [fresh] = await tx.select().from(kanbanCards).where(eq(kanbanCards.id, card.id));
-    return fresh ?? row ?? card;
+    const [fresh] = moves ? await tx.select().from(kanbanCards).where(eq(kanbanCards.id, card.id)) : [row];
+    return { updated: fresh ?? row ?? card, board, card, fields };
   });
-  await touched(deps, orgId, board.id);
   if (fields.members !== undefined) {
     const beforePeople = new Set((card.members ?? []).filter((m) => m.type === "person").map((m) => m.id));
     const afterPeople = new Set((updated.members ?? []).filter((m) => m.type === "person").map((m) => m.id));
@@ -1725,11 +1739,13 @@ export async function updateCard(
 }
 
 export async function deleteCard(deps: KanbanDeps, actor: KanbanActor, orgId: string, cardId: string) {
-  const { db } = deps;
-  await mayChange(db, actor, orgId);
-  const { card } = await accessibleCard(db, actor, orgId, cardId);
-  await db.delete(kanbanCards).where(eq(kanbanCards.id, card.id));
-  await touched(deps, orgId, card.boardId);
+  await editBoardItems(deps, actor, orgId, { cardId }, async (tx) => {
+    const [removed] = await tx
+      .delete(kanbanCards)
+      .where(and(eq(kanbanCards.orgId, orgId), eq(kanbanCards.id, cardId)))
+      .returning({ id: kanbanCards.id });
+    if (!removed) throw new NotFoundError("Card not found", "kanban.not_found");
+  });
 }
 
 async function changeComment(

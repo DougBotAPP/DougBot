@@ -4,7 +4,10 @@ import {
   addCardComment,
   createBoard,
   createCard,
+  createList,
+  deleteCard,
   deleteCardComment,
+  deleteList,
   exportBoardCsv,
   ForbiddenError,
   getBoard,
@@ -16,6 +19,7 @@ import {
   searchBoardCards,
   updateBoard,
   updateCard,
+  updateList,
   ValidationError,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
@@ -273,4 +277,135 @@ test("ce3fd49c06: pruning is a projection of labels and fields, with constant qu
     expect(await read()).toEqual(original);
   }
   expect(costs).toEqual(costs.map(() => costs[0] ?? 0));
+});
+
+test("6d66e6ce9c: reordering either level preserves relative order, compacts gaps and has bounded query cost", async () => {
+  const { db, person, orgId, board, card } = await workspace();
+  const lists = [card.listId],
+    cards = [card.id];
+  const costs = new Map<string, number[]>();
+  async function measure<T>(op: string, fn: () => Promise<T>) {
+    const { result, queries } = await countQueries(fn);
+    costs.set(op, [...(costs.get(op) ?? []), queries]);
+    return result;
+  }
+  for (const [i, position] of [undefined, 0, 1.9, 100, -3, 1, undefined].entries()) {
+    const name = String(i);
+    const list = await measure("list", () => createList({ db }, person, orgId, board.id, { name, position }));
+    const added = await measure("card", () =>
+      createCard({ db }, person, orgId, board.id, { listId: card.listId, title: name, position }),
+    );
+    const at = Math.min(cards.length, Math.max(0, Math.floor(position ?? cards.length)));
+    expect([list.position, added.position]).toEqual([at, at]);
+    lists.splice(at, 0, list.id);
+    cards.splice(at, 0, added.id);
+    const view = await getBoard(db, person, orgId, board.id);
+    expect(view.lists.map((l) => l.id)).toEqual(lists);
+    expect(view.lists.find((l) => l.id === card.listId)?.cards.map((c) => c.id)).toEqual(cards);
+  }
+  const erased = lists.find((id) => id !== card.listId);
+  if (!erased) throw new Error("missing list");
+  await deleteList({ db }, person, orgId, erased);
+  await deleteCard({ db }, person, orgId, cards[0] ?? "");
+  lists.splice(lists.indexOf(erased), 1);
+  cards.shift();
+  for (const at of [0, 2, 1, 99]) {
+    const list = lists.pop() ?? "",
+      item = cards.pop() ?? "";
+    await updateList({ db }, person, orgId, list, { position: at });
+    await updateCard({ db }, person, orgId, item, { position: at });
+    lists.splice(at, 0, list);
+    cards.splice(at, 0, item);
+    const view = await getBoard(db, person, orgId, board.id);
+    expect(view.lists.map((l) => [l.id, l.position])).toEqual(lists.map((id, i) => [id, i]));
+    expect(view.lists.find((l) => l.id === card.listId)?.cards.map((c) => [c.id, c.position])).toEqual(
+      cards.map((id, i) => [id, i]),
+    );
+  }
+  for (const [level, counts] of costs)
+    expect({ level, spread: Math.max(...counts) - Math.min(...counts) }).toEqual({ level, spread: 0 });
+});
+
+test("6d66e6ce9c: concurrent insertions reserve distinct list and card positions", async () => {
+  const { db, person, orgId, board, card } = await workspace();
+  const names = Array.from({ length: 6 }, (_, i) => String(i));
+  const results = await Promise.allSettled(
+    names.flatMap((name) => [
+      createList({ db }, person, orgId, board.id, { name, position: 0 }),
+      createCard({ db }, person, orgId, board.id, { listId: card.listId, title: name, position: 0 }),
+    ]),
+  );
+  expect(results.filter((x) => x.status === "rejected").length).toBe(0);
+  const view = await getBoard(db, person, orgId, board.id);
+  const expected = Array.from({ length: 7 }, (_, i) => i);
+  expect(view.lists.map((l) => l.position)).toEqual(expected);
+  expect(view.lists.find((l) => l.id === card.listId)?.cards.map((c) => c.position)).toEqual(expected);
+}, 30000);
+
+test("ce3fd49c06 438db165c4: disjoint field patches and a move commute and record each transition once", async () => {
+  const { db, person, orgId, board, card, read } = await workspace();
+  const other = await createList({ db }, person, orgId, board.id, { name: "B" });
+  await updateBoard({ db }, person, orgId, board.id, { fields });
+  for (const [i, listId] of [other.id, card.listId].entries()) {
+    const changes = ids.map((id) => ({ values: { [id]: i } }));
+    const actions = [{ listId }, ...changes];
+    await Promise.all(
+      (i ? actions.reverse() : actions).map((patch) => updateCard({ db }, person, orgId, card.id, patch)),
+    );
+    const saved = await read();
+    expect(saved.values).toEqual(record(i));
+    expect(saved.listId).toBe(listId);
+    const { items } = await listCardActivity(db, person, orgId, card.id);
+    expect(items.filter((a) => a.kind === "moved")).toHaveLength(i + 1);
+    expect(items.filter((a) => a.kind === "values_changed")).toHaveLength(ids.length * (i + 1));
+  }
+});
+
+test("6d66e6ce9c: the last board slot is granted once for either cards or lists", async () => {
+  const { db, person, orgId, board, card } = await workspace();
+  const base = { orgId, boardId: board.id };
+  await db
+    .insert(schema.kanbanLists)
+    .values(Array.from({ length: KANBAN_LIMITS.lists - 2 }, (_, i) => ({ ...base, position: i + 1, name: String(i) })));
+  for (let i = 1; i < KANBAN_LIMITS.cards - 1; i += 250) {
+    await db.insert(schema.kanbanCards).values(
+      Array.from({ length: Math.min(250, KANBAN_LIMITS.cards - 1 - i) }, (_, j) => ({
+        ...base,
+        title: String(i + j),
+        listId: card.listId,
+        position: i + j,
+        createdByType: "person" as const,
+        createdById: person.userId,
+      })),
+    );
+  }
+  const addList = (name: string) => createList({ db }, person, orgId, board.id, { name });
+  const addCard = (title: string) => createCard({ db }, person, orgId, board.id, { title, listId: card.listId });
+  const admissions = [];
+  for (const add of [addList, addCard]) {
+    const settled = await Promise.allSettled([add("first"), add("second")]);
+    admissions.push(settled.filter((r) => r.status === "fulfilled").length);
+    for (const result of settled)
+      if (result.status === "rejected") expect(result.reason).toBeInstanceOf(ValidationError);
+  }
+  expect(admissions).toEqual([1, 1]);
+}, 30000);
+
+test("6d66e6ce9c: a deleted item cannot be moved or removed a second time after waiting on its board", async () => {
+  const { db, person, orgId, board, card } = await workspace();
+  const list = await createList({ db }, person, orgId, board.id, { name: "B" });
+  const removeCard = () => deleteCard({ db }, person, orgId, card.id);
+  const removeList = () => deleteList({ db }, person, orgId, list.id);
+  const editList = () => updateList({ db }, person, orgId, list.id, { position: 0 });
+  const first = await Promise.allSettled([removeCard(), removeCard(), removeCard()]);
+  const second = await Promise.allSettled([removeList(), removeList(), removeList(), editList()]);
+  for (const [results, count] of [
+    [first, 3],
+    [second, 3],
+  ] as const) {
+    const removals = results.slice(0, count);
+    expect(removals.filter((r) => r.status === "fulfilled")).toHaveLength(1);
+    for (const result of results) if (result.status === "rejected") expect(result.reason).toBeInstanceOf(NotFoundError);
+  }
+  expect((await getBoard(db, person, orgId, board.id)).lists.map((l) => l.id)).toEqual([card.listId]);
 });
