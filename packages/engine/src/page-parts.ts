@@ -143,6 +143,8 @@ export function mapLines(headings: PageHeading[], max = MAP_CHARS): string[] {
 }
 
 // Only fixed terms can become a local search. No part of the question goes to a site.
+const oneUnit = (plural: string) => (plural === "meses" ? "mês" : plural.slice(0, -1));
+const unitGap = "[ \\t]+|[ \\t]*\\r?\\n[ \\t]*";
 const UNITS = [
   "bytes",
   "bits",
@@ -170,7 +172,11 @@ const UNITS = [
     `\\b(?:in|em|of|de|many|quantos|quantas|and|e) (?:${terms})(?![\\p{L}\\p{N}\\p{M}/_-]| (?:per|por) )`,
     "iu",
   ),
-  value: new RegExp(`\\d(?:[ \\t]+|[ \\t]*\\r?\\n[ \\t]*)(${terms})(?![\\p{L}\\p{N}\\p{M}/_-])`, "iu"),
+  // A question in seconds can have an answer of "1 second". Don't turn the end of 2011 into a one.
+  value: new RegExp(
+    `(?:\\d(?:${unitGap})(${terms})|(?<![\\p{L}\\p{N}\\p{M}.,/_+−-])1(?:${unitGap})(${terms.split("|").map(oneUnit).join("|")}))(?![\\p{L}\\p{N}\\p{M}/_-])`,
+    "iu",
+  ),
 }));
 
 /** Only for direct measurement reads. A requested chart or workspace comparison still needs its usual context. */
@@ -251,22 +257,30 @@ function measuredLines(
   // A full read has more room than find. Still bound the number of windows before building them.
   const limit = Math.max(FIND_HITS, Math.floor(budget / HIT_LINE_CHARS));
   let unit = "";
+  const forms = new Set<string>();
   let i = 0;
   let start = 0;
   for (const match of text.matchAll(new RegExp(measure, "giu"))) {
-    if (!match[1]) continue;
+    const plural = match[1]?.toLowerCase();
+    const word = plural ? oneUnit(plural) : match[2]?.toLowerCase();
+    if (!word) continue;
     while (start + (lines[i]?.length ?? 0) < match.index) start += (lines[i++]?.length ?? 0) + 1;
-    const word = match[1].toLowerCase();
     // HTML often puts several values in a single paragraph. Keep the whole row or use the opening.
     if ((unit && word !== unit) || (lines[i]?.length ?? 0) > (headings.length ? budget : HIT_LINE_CHARS)) return;
     // The following line is context. Never clip a wrapped unit in it.
     if (match[0].includes("\n") && (lines[i + 1]?.length ?? 0) > CONTEXT_LINE_CHARS) return;
     unit = word;
+    forms.add(plural ?? word);
     hits.set(i, match.index - start);
     if (hits.size > limit) return;
   }
   if (!hits.size) return;
-  const part = excerptsFor({ url, headings, pick: { find: unit }, budget, measure }, lines, hits, unit);
+  const part = excerptsFor(
+    { url, headings, pick: { find: [...forms].join('" or "') }, budget, measure },
+    lines,
+    hits,
+    unit,
+  );
   if (part.complete && part.text.length <= budget) return part.text;
 }
 
