@@ -8,11 +8,11 @@ import {
   CURATED_ITEM_VERSION,
   currentTrackedKnowledgeValue,
   locallyEdited,
+  MARKETPLACE_SKILL_PARTS,
   partHash,
   publisherChanged,
   skillReleaseHash,
   skillReleaseValues,
-  takesRelease,
 } from "./parts";
 import type { MarketplaceOriginView, MarketplaceSyncStatus } from "./types";
 
@@ -33,7 +33,7 @@ type ListingRow = typeof schema.marketplaceListings.$inferSelect;
 type ContextItemRow = typeof schema.contextItems.$inferSelect;
 type FeedRow = typeof schema.marketplaceFeedRemote.$inferSelect;
 
-export interface LatestBotRelease {
+interface ReleaseOrigin {
   itemKey: string;
   listingId: string | null;
   source: "builtin" | "listing" | "feed";
@@ -41,6 +41,9 @@ export interface LatestBotRelease {
   authorName: string;
   visibility: "curated" | "org" | "public";
   version: number;
+}
+
+export interface LatestBotRelease extends ReleaseOrigin {
   releaseHash: string;
   name: string;
   role: string;
@@ -49,14 +52,7 @@ export interface LatestBotRelease {
   skills: schema.MarketplaceBundledSkill[];
 }
 
-export interface LatestSkillRelease {
-  itemKey: string;
-  listingId: string | null;
-  source: "builtin" | "listing" | "feed";
-  sourceName: string;
-  authorName: string;
-  visibility: "curated" | "org" | "public";
-  version: number;
+export interface LatestSkillRelease extends ReleaseOrigin {
   releaseHash: string;
   slug: string;
   description: string;
@@ -82,78 +78,19 @@ function isSkillPayload(
   return "slug" in payload && "body" in payload && !("handle" in payload);
 }
 
-export function latestBotFromListing(listing: ListingRow): LatestBotRelease | null {
-  if (listing.kind !== "bot" || !isBotPayload(listing.payload)) return null;
-  const computedHash = botReleaseHash({
-    name: listing.name,
-    role: listing.payload.role,
-    instructions: listing.payload.instructions,
-    skills: listing.payload.skills,
-    knowledge: listing.payload.knowledge,
-  });
+function listingOrigin(row: ListingRow): ReleaseOrigin {
   return {
-    itemKey: `listing-${listing.id}`,
-    listingId: listing.id,
+    itemKey: `listing-${row.id}`,
+    listingId: row.id,
     source: "listing",
-    sourceName: listing.name,
-    authorName: listing.authorName,
-    visibility: listing.visibility,
-    version: listing.version,
-    releaseHash: listing.releaseHash || computedHash,
-    name: listing.name,
-    role: listing.payload.role,
-    instructions: listing.payload.instructions,
-    knowledge: listing.payload.knowledge,
-    skills: listing.payload.skills,
+    sourceName: row.name,
+    authorName: row.authorName,
+    visibility: row.visibility,
+    version: row.version,
   };
 }
 
-export function latestSkillFromListing(listing: ListingRow, bundledSlug?: string): LatestSkillRelease | null {
-  if (listing.kind === "skill" && isSkillPayload(listing.payload)) {
-    const computedHash = skillReleaseHash({
-      slug: listing.payload.slug,
-      description: listing.payload.description,
-      body: listing.payload.body,
-    });
-    return {
-      itemKey: `listing-${listing.id}`,
-      listingId: listing.id,
-      source: "listing",
-      sourceName: listing.name,
-      authorName: listing.authorName,
-      visibility: listing.visibility,
-      version: listing.version,
-      releaseHash: listing.releaseHash || computedHash,
-      slug: listing.payload.slug,
-      description: listing.payload.description,
-      body: listing.payload.body,
-      metadata: listing.payload.metadata,
-    };
-  }
-  if (listing.kind === "bot" && isBotPayload(listing.payload) && bundledSlug) {
-    const bundled = listing.payload.skills.find((s) => s.slug === bundledSlug);
-    if (!bundled) return null;
-    return {
-      itemKey: `listing-${listing.id}`,
-      listingId: listing.id,
-      source: "listing",
-      sourceName: listing.name,
-      authorName: listing.authorName,
-      visibility: listing.visibility,
-      version: listing.version,
-      releaseHash: skillReleaseHash(bundled),
-      slug: bundled.slug,
-      description: bundled.description,
-      body: bundled.body,
-      metadata: bundled.metadata,
-    };
-  }
-  return null;
-}
-
-/** A feed item's release as this server last read it (docs/adr/doug-0151-marketplace-feed.md). */
-export function latestBotFromFeed(row: FeedRow): LatestBotRelease | null {
-  if (row.kind !== "bot" || !isBotPayload(row.payload)) return null;
+function feedOrigin(row: FeedRow): ReleaseOrigin {
   return {
     itemKey: feedItemKey(row.id),
     listingId: null,
@@ -162,48 +99,69 @@ export function latestBotFromFeed(row: FeedRow): LatestBotRelease | null {
     authorName: row.authorName,
     visibility: "public",
     version: row.version,
-    releaseHash: row.releaseHash,
-    name: row.name,
-    role: row.payload.role,
-    instructions: row.payload.instructions,
-    knowledge: row.payload.knowledge,
-    skills: row.payload.skills,
   };
 }
 
-export function latestSkillFromFeed(row: FeedRow, bundledSlug?: string): LatestSkillRelease | null {
-  const base = {
-    itemKey: feedItemKey(row.id),
+function builtinOrigin(item: { id: string; name: string; authorName: string }): ReleaseOrigin {
+  return {
+    itemKey: item.id,
     listingId: null,
-    source: "feed" as const,
-    sourceName: row.name,
-    authorName: row.authorName,
-    visibility: "public" as const,
-    version: row.version,
+    source: "builtin",
+    sourceName: item.name,
+    authorName: item.authorName,
+    visibility: "curated",
+    version: CURATED_ITEM_VERSION,
   };
-  if (row.kind === "skill" && isSkillPayload(row.payload)) {
-    return {
-      ...base,
-      releaseHash: row.releaseHash,
-      slug: row.payload.slug,
-      description: row.payload.description,
-      body: row.payload.body,
-      metadata: row.payload.metadata,
-    };
-  }
+}
+
+function publishedBot(origin: ReleaseOrigin, row: ListingRow | FeedRow): LatestBotRelease | null {
+  if (row.kind !== "bot" || !isBotPayload(row.payload)) return null;
+  const { role, instructions, knowledge, skills } = row.payload;
+  const bot = { name: row.name, role, instructions, knowledge, skills };
+  const releaseHash = origin.source === "listing" && !row.releaseHash ? botReleaseHash(bot) : row.releaseHash;
+  return { ...origin, releaseHash, ...bot };
+}
+
+function bundledSkill(
+  origin: ReleaseOrigin,
+  bundle: readonly schema.MarketplaceBundledSkill[],
+  slug: string,
+): LatestSkillRelease | null {
+  const skill = bundle.find((s) => s.slug === slug);
+  if (!skill) return null;
+  const { description, body, metadata } = skill;
+  return { ...origin, releaseHash: skillReleaseHash(skill), slug, description, body, metadata };
+}
+
+function publishedSkill(
+  origin: ReleaseOrigin,
+  row: ListingRow | FeedRow,
+  bundledSlug?: string,
+): LatestSkillRelease | null {
   if (row.kind === "bot" && isBotPayload(row.payload) && bundledSlug) {
-    const bundled = row.payload.skills.find((s) => s.slug === bundledSlug);
-    if (!bundled) return null;
-    return {
-      ...base,
-      releaseHash: skillReleaseHash(bundled),
-      slug: bundled.slug,
-      description: bundled.description,
-      body: bundled.body,
-      metadata: bundled.metadata,
-    };
+    return bundledSkill(origin, row.payload.skills, bundledSlug);
   }
-  return null;
+  if (row.kind !== "skill" || !isSkillPayload(row.payload)) return null;
+  const { slug, description, body, metadata } = row.payload;
+  const releaseHash = origin.source === "listing" && !row.releaseHash ? skillReleaseHash(row.payload) : row.releaseHash;
+  return { ...origin, releaseHash, slug, description, body, metadata };
+}
+
+export function latestBotFromListing(listing: ListingRow): LatestBotRelease | null {
+  return publishedBot(listingOrigin(listing), listing);
+}
+
+export function latestSkillFromListing(listing: ListingRow, bundledSlug?: string): LatestSkillRelease | null {
+  return publishedSkill(listingOrigin(listing), listing, bundledSlug);
+}
+
+/** A feed item's release as this server last read it (docs/adr/doug-0151-marketplace-feed.md). */
+export function latestBotFromFeed(row: FeedRow): LatestBotRelease | null {
+  return publishedBot(feedOrigin(row), row);
+}
+
+export function latestSkillFromFeed(row: FeedRow, bundledSlug?: string): LatestSkillRelease | null {
+  return publishedSkill(feedOrigin(row), row, bundledSlug);
 }
 
 async function feedRows(db: Database, itemKeys: readonly string[]): Promise<Map<string, FeedRow>> {
@@ -218,13 +176,7 @@ function latestBuiltinBot(itemKey: string, locale?: "pt" | "en"): LatestBotRelea
   const bot = catalog.bots.find((b) => b.id === itemKey);
   if (!bot) return null;
   return {
-    itemKey: bot.id,
-    listingId: null,
-    source: "builtin",
-    sourceName: bot.name,
-    authorName: bot.authorName,
-    visibility: "curated",
-    version: CURATED_ITEM_VERSION,
+    ...builtinOrigin(bot),
     releaseHash: botReleaseHash(bot),
     name: bot.name,
     role: bot.role,
@@ -238,33 +190,12 @@ function latestBuiltinSkill(itemKey: string, locale?: "pt" | "en", bundledSlug?:
   const catalog = catalogForLocale(locale ?? "pt");
   if (itemKey.startsWith("builtin-bot-") && bundledSlug) {
     const bot = catalog.bots.find((b) => b.id === itemKey);
-    const bundled = bot?.skills.find((s) => s.slug === bundledSlug);
-    if (!bot || !bundled) return null;
-    return {
-      itemKey: bot.id,
-      listingId: null,
-      source: "builtin",
-      sourceName: bot.name,
-      authorName: bot.authorName,
-      visibility: "curated",
-      version: CURATED_ITEM_VERSION,
-      releaseHash: skillReleaseHash(bundled),
-      slug: bundled.slug,
-      description: bundled.description,
-      body: bundled.body,
-      metadata: bundled.metadata,
-    };
+    return bot ? bundledSkill(builtinOrigin(bot), bot.skills, bundledSlug) : null;
   }
   const skill = catalog.skills.find((s) => s.id === itemKey);
   if (!skill) return null;
   return {
-    itemKey: skill.id,
-    listingId: null,
-    source: "builtin",
-    sourceName: skill.name,
-    authorName: skill.authorName,
-    visibility: "curated",
-    version: CURATED_ITEM_VERSION,
+    ...builtinOrigin(skill),
     releaseHash: skillReleaseHash(skill),
     slug: skill.slug,
     description: skill.description,
@@ -322,6 +253,87 @@ interface AttachedSkillSnapshot {
   marketplaceSource: schema.SkillMarketplaceStamp | null;
 }
 
+type MarketplaceStamp = schema.AgentMarketplaceStamp | schema.SkillMarketplaceStamp;
+
+function lastSyncView(stamp: MarketplaceStamp): MarketplaceOriginView["lastSync"] {
+  const sync = stamp.lastSync;
+  if (!sync) return null;
+  const view: NonNullable<MarketplaceOriginView["lastSync"]> = {
+    at: sync.at,
+    fromVersion: sync.fromVersion,
+    toVersion: sync.toVersion,
+    updatedParts: [...sync.updatedParts],
+    keptCustomParts: [...sync.keptCustomParts],
+  };
+  if ("bundledSkills" in stamp && stamp.lastSync) {
+    const { addedSkills, preservedDisabledSkills } = stamp.lastSync;
+    if (addedSkills.length) view.addedSkills = [...addedSkills];
+    if (preservedDisabledSkills.length) view.preservedDisabledSkills = [...preservedDisabledSkills];
+  }
+  return view;
+}
+
+function scalarDiff(pair: schema.MarketplacePartPair, current: string, released: unknown, checkRelease = true) {
+  const edited = locallyEdited(pair, current);
+  const changed = checkRelease && publisherChanged(pair, released);
+  return {
+    edited,
+    pending: changed && !edited,
+    conflict: changed && edited && partHash(current) !== partHash(released),
+  };
+}
+
+function originWithScalars(
+  stamp: MarketplaceStamp,
+  latest: LatestBotRelease | LatestSkillRelease | null,
+  current: Record<schema.MarketplaceSkillPart, string>,
+  released: Record<schema.MarketplaceSkillPart, unknown> | null,
+): MarketplaceOriginView {
+  const status: MarketplaceSyncStatus = !latest
+    ? "source_removed"
+    : latest.version !== stamp.version || latest.releaseHash !== stamp.releaseHash
+      ? "update_available"
+      : "up_to_date";
+
+  const customizedParts: string[] = [];
+  const pendingUpdateParts: string[] = [];
+  const conflictingParts: string[] = [];
+  for (const part of MARKETPLACE_SKILL_PARTS) {
+    const diff = scalarDiff(stamp.parts[part], current[part], released?.[part], status === "update_available");
+    if (diff.edited) customizedParts.push(part);
+    if (diff.pending) pendingUpdateParts.push(part);
+    if (diff.conflict) conflictingParts.push(part);
+  }
+
+  return {
+    itemKey: stamp.itemKey,
+    listingId: stamp.listingId,
+    source: stamp.source,
+    sourceName: latest?.sourceName ?? stamp.sourceName,
+    authorName: latest?.authorName ?? stamp.authorName,
+    visibility: latest?.visibility ?? stamp.visibility,
+    installedVersion: stamp.version,
+    latestVersion: latest?.version ?? null,
+    status,
+    customizedParts,
+    pendingUpdateParts,
+    conflictingParts,
+    autoUpdate: stamp.autoUpdate,
+    installedAt: stamp.installedAt,
+    syncedAt: stamp.syncedAt,
+    lastSync: lastSyncView(stamp),
+  };
+}
+
+function evaluateSkillOrigin(
+  skill: SkillRow,
+  stamp: schema.SkillMarketplaceStamp,
+  latest: LatestSkillRelease | null,
+): MarketplaceOriginView {
+  const current = { name: skill.name, description: skill.description, instructions: skill.body };
+  return originWithScalars(stamp, latest, current, latest ? skillReleaseValues(latest) : null);
+}
+
 function evaluateBotOrigin(
   agent: AgentRow,
   stamp: schema.AgentMarketplaceStamp,
@@ -329,45 +341,19 @@ function evaluateBotOrigin(
   knowledgeById: ReadonlyMap<string, ContextItemRow>,
   attachedSkills: readonly AttachedSkillSnapshot[],
 ): MarketplaceOriginView {
-  const customizedParts: string[] = [];
-  const pendingUpdateParts: string[] = [];
-  const conflictingParts: string[] = [];
-
-  const hasNewerRelease = Boolean(
-    latest && (latest.version !== stamp.version || latest.releaseHash !== stamp.releaseHash),
-  );
   const released = latest ? botReleaseValues(latest) : null;
+  const current = { name: agent.name, description: agent.role, instructions: agent.instructions };
+  const origin = originWithScalars(stamp, latest, current, released);
+  const { customizedParts, pendingUpdateParts, conflictingParts } = origin;
 
-  const currentScalars = {
-    name: agent.name,
-    description: agent.role,
-    instructions: agent.instructions,
-  } as const;
-  for (const part of ["name", "description", "instructions"] as const) {
-    const current = currentScalars[part];
-    const pairStamp = stamp.parts[part];
-    const edited = locallyEdited(pairStamp, current);
-    if (edited) customizedParts.push(part);
-    if (hasNewerRelease && released && publisherChanged(pairStamp, released[part])) {
-      if (!edited) pendingUpdateParts.push(part);
-      else if (partHash(current) !== partHash(released[part])) conflictingParts.push(part);
-    }
-  }
-
-  // Knowledge 3-way check
-  if (stamp.includeKnowledge === false) {
-    if (partHash([]) !== stamp.parts.knowledge.r) customizedParts.push("knowledge");
-    if (hasNewerRelease && released && publisherChanged(stamp.parts.knowledge, released.knowledge)) {
-      conflictingParts.push("knowledge");
-    }
-  } else {
-    const currentKnowledge = currentTrackedKnowledgeValue(stamp.knowledgeItemIds, knowledgeById);
-    const knowledgeEdited = locallyEdited(stamp.parts.knowledge, currentKnowledge);
-    if (knowledgeEdited) customizedParts.push("knowledge");
-    if (hasNewerRelease && released && publisherChanged(stamp.parts.knowledge, released.knowledge)) {
-      if (!knowledgeEdited) pendingUpdateParts.push("knowledge");
-      else conflictingParts.push("knowledge");
-    }
+  const excluded = stamp.includeKnowledge === false;
+  const knowledgeEdited = excluded
+    ? partHash([]) !== stamp.parts.knowledge.r
+    : locallyEdited(stamp.parts.knowledge, currentTrackedKnowledgeValue(stamp.knowledgeItemIds, knowledgeById));
+  if (knowledgeEdited) customizedParts.push("knowledge");
+  if (origin.status === "update_available" && released && publisherChanged(stamp.parts.knowledge, released.knowledge)) {
+    if (excluded || knowledgeEdited) conflictingParts.push("knowledge");
+    else pendingUpdateParts.push("knowledge");
   }
 
   // Skills 3-way check
@@ -394,7 +380,7 @@ function evaluateBotOrigin(
   }
   if (skillsCustomized) customizedParts.push("skills");
 
-  if (hasNewerRelease && latest) {
+  if (origin.status === "update_available" && latest) {
     let skillsPending = false;
     let skillsConflicting = false;
     for (const bundled of latest.skills) {
@@ -402,23 +388,12 @@ function evaluateBotOrigin(
       if (existing) {
         if (!existing.enabled) continue;
         if (existing.marketplaceSource?.itemKey !== stamp.itemKey) continue;
-        const skillStamp = existing.marketplaceSource;
+        const { parts } = existing.marketplaceSource;
         const rel = skillReleaseValues(bundled);
-        if (
-          takesRelease(skillStamp.parts.description, rel.description, existing.description) ||
-          takesRelease(skillStamp.parts.instructions, rel.instructions, existing.body)
-        ) {
-          skillsPending = true;
-        }
-        const descConflict =
-          publisherChanged(skillStamp.parts.description, rel.description) &&
-          locallyEdited(skillStamp.parts.description, existing.description) &&
-          partHash(existing.description) !== partHash(rel.description);
-        const bodyConflict =
-          publisherChanged(skillStamp.parts.instructions, rel.instructions) &&
-          locallyEdited(skillStamp.parts.instructions, existing.body) &&
-          partHash(existing.body) !== partHash(rel.instructions);
-        if (descConflict || bodyConflict) skillsConflicting = true;
+        const description = scalarDiff(parts.description, existing.description, rel.description);
+        const instructions = scalarDiff(parts.instructions, existing.body, rel.instructions);
+        if (description.pending || instructions.pending) skillsPending = true;
+        if (description.conflict || instructions.conflict) skillsConflicting = true;
       } else if (!stamp.releasedSkillSlugs.includes(bundled.slug) && stamp.includeSkills !== false) {
         const disabledRow = anyBySlug.get(bundled.slug);
         if (!disabledRow || disabledRow.enabled) skillsPending = true;
@@ -428,106 +403,7 @@ function evaluateBotOrigin(
     if (skillsConflicting) conflictingParts.push("skills");
   }
 
-  const status: MarketplaceSyncStatus = !latest
-    ? "source_removed"
-    : hasNewerRelease || pendingUpdateParts.length > 0
-      ? "update_available"
-      : "up_to_date";
-
-  return {
-    itemKey: stamp.itemKey,
-    listingId: stamp.listingId,
-    source: stamp.source,
-    sourceName: latest?.sourceName ?? stamp.sourceName,
-    authorName: latest?.authorName ?? stamp.authorName,
-    visibility: latest?.visibility ?? stamp.visibility,
-    installedVersion: stamp.version,
-    latestVersion: latest?.version ?? null,
-    status,
-    customizedParts,
-    pendingUpdateParts,
-    conflictingParts,
-    autoUpdate: stamp.autoUpdate,
-    installedAt: stamp.installedAt,
-    syncedAt: stamp.syncedAt,
-    lastSync: stamp.lastSync
-      ? {
-          at: stamp.lastSync.at,
-          fromVersion: stamp.lastSync.fromVersion,
-          toVersion: stamp.lastSync.toVersion,
-          updatedParts: [...stamp.lastSync.updatedParts],
-          keptCustomParts: [...stamp.lastSync.keptCustomParts],
-          ...(stamp.lastSync.addedSkills.length > 0 ? { addedSkills: [...stamp.lastSync.addedSkills] } : {}),
-          ...(stamp.lastSync.preservedDisabledSkills.length > 0
-            ? { preservedDisabledSkills: [...stamp.lastSync.preservedDisabledSkills] }
-            : {}),
-        }
-      : null,
-  };
-}
-
-function evaluateSkillOrigin(
-  skill: SkillRow,
-  stamp: schema.SkillMarketplaceStamp,
-  latest: LatestSkillRelease | null,
-): MarketplaceOriginView {
-  const customizedParts: string[] = [];
-  const pendingUpdateParts: string[] = [];
-  const conflictingParts: string[] = [];
-
-  const hasNewerRelease = Boolean(
-    latest && (latest.version !== stamp.version || latest.releaseHash !== stamp.releaseHash),
-  );
-  const released = latest ? skillReleaseValues(latest) : null;
-  const current = {
-    name: skill.name,
-    description: skill.description,
-    instructions: skill.body,
-  } as const;
-
-  for (const part of ["name", "description", "instructions"] as const) {
-    const val = current[part];
-    const pairStamp = stamp.parts[part];
-    const edited = locallyEdited(pairStamp, val);
-    if (edited) customizedParts.push(part);
-    if (hasNewerRelease && released && publisherChanged(pairStamp, released[part])) {
-      if (!edited) pendingUpdateParts.push(part);
-      else if (partHash(val) !== partHash(released[part])) conflictingParts.push(part);
-    }
-  }
-
-  const status: MarketplaceSyncStatus = !latest
-    ? "source_removed"
-    : hasNewerRelease || pendingUpdateParts.length > 0
-      ? "update_available"
-      : "up_to_date";
-
-  return {
-    itemKey: stamp.itemKey,
-    listingId: stamp.listingId,
-    source: stamp.source,
-    sourceName: latest?.sourceName ?? stamp.sourceName,
-    authorName: latest?.authorName ?? stamp.authorName,
-    visibility: latest?.visibility ?? stamp.visibility,
-    installedVersion: stamp.version,
-    latestVersion: latest?.version ?? null,
-    status,
-    customizedParts,
-    pendingUpdateParts,
-    conflictingParts,
-    autoUpdate: stamp.autoUpdate,
-    installedAt: stamp.installedAt,
-    syncedAt: stamp.syncedAt,
-    lastSync: stamp.lastSync
-      ? {
-          at: stamp.lastSync.at,
-          fromVersion: stamp.lastSync.fromVersion,
-          toVersion: stamp.lastSync.toVersion,
-          updatedParts: [...stamp.lastSync.updatedParts],
-          keptCustomParts: [...stamp.lastSync.keptCustomParts],
-        }
-      : null,
-  };
+  return origin;
 }
 
 /**
