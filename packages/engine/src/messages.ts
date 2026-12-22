@@ -292,6 +292,12 @@ export const referencedOf = (meta: Record<string, unknown>) =>
     ? meta.referencedAgentIds.filter((v): v is string => typeof v === "string")
     : [];
 
+// A stale metadata entry must not make an entire page fail its uuid[] query.
+const receiptId = (id: unknown) => (typeof id === "string" && UUID.test(id) ? id.toLowerCase() : null);
+const steeredOf = (m: Message) =>
+  Array.isArray(m.meta.steeredRunIds) ? m.meta.steeredRunIds.flatMap((id) => receiptId(id) ?? []) : [];
+const questionOf = (m: Message) => receiptId(m.meta.answersQuestionId);
+
 /**
  * Receipts for messages, from what is already stored: the routing decision
  * (candidates = seen), mentions, the runs each message triggered, the task in
@@ -299,12 +305,8 @@ export const referencedOf = (meta: Record<string, unknown>) =>
  * resumed (`meta.answersQuestionId`). Router off or no candidates → empty receipts.
  */
 export async function receiptsFor(db: Database, orgId: string, list: Message[]): Promise<Map<string, Receipts>> {
-  const out = new Map<string, Receipts>();
   const ids = list.map((m) => m.id);
-  if (ids.length === 0) return out;
-  const steeredOf = (m: Message) =>
-    Array.isArray(m.meta.steeredRunIds) ? m.meta.steeredRunIds.filter((v): v is string => typeof v === "string") : [];
-  const questionOf = (m: Message) => (typeof m.meta.answersQuestionId === "string" ? m.meta.answersQuestionId : null);
+  if (ids.length === 0) return new Map();
   const steeredIds = [...new Set(list.flatMap(steeredOf))];
   const questionIds = [...new Set(list.map(questionOf).filter((v): v is string => v !== null))];
   const runFields = {
@@ -345,18 +347,21 @@ export async function receiptsFor(db: Database, orgId: string, list: Message[]):
           .select({ questionId: agentQuestions.id, ...runFields })
           .from(agentQuestions)
           .innerJoin(schema.agentRuns, eq(schema.agentRuns.id, agentQuestions.runId))
-          .where(and(eq(agentQuestions.orgId, orgId), inArray(agentQuestions.id, questionIds)))
+          .where(
+            and(
+              eq(agentQuestions.orgId, orgId),
+              eq(schema.agentRuns.orgId, orgId),
+              inArray(agentQuestions.id, questionIds),
+            ),
+          )
       : Promise.resolve([]),
   ]);
-  const seen = new Map(decisions.map((d) => [d.messageId, d.candidates.map((c) => c.agentId)]));
-  const noAi = new Set(decisions.filter((d) => d.error === NO_AI).map((d) => d.messageId));
-  const capped = new Set(decisions.filter((d) => d.error === PLATFORM_CAP).map((d) => d.messageId));
-  const strategyOf = new Map(decisions.map((d) => [d.messageId, d.strategy]));
-  // An agent's mentions the judge was sure need nothing (`delegatedAgents`); the ones it woke that a stretch's limit
-  // held are its pause card's to explain.
-  const handedOff = new Map(
-    decisions.filter((d) => d.strategy.startsWith("mention-")).map((d) => [d.messageId, d.selected]),
-  );
+  return messageReceipts(list, { decisions, runs, steeredRuns, answeredRuns });
+}
+
+function messageReceipts(list: Message[], { decisions, runs, steeredRuns, answeredRuns }: ReceiptRows) {
+  const out = new Map<string, Receipts>();
+  const byMessage = new Map(decisions.map((d) => [d.messageId, d]));
   const steeredById = new Map(steeredRuns.map((r) => [r.id, r]));
   const answeredByQuestion = new Map(answeredRuns.map((r) => [r.questionId, r]));
   const runsByTrigger = new Map<string, typeof runs>();
@@ -372,11 +377,19 @@ export async function receiptsFor(db: Database, orgId: string, list: Message[]):
       ...steeredOf(m).flatMap((id) => steeredById.get(id) ?? []),
       ...(answered ? [answered] : []),
     ];
-    // One entry per agent (its own run first).
-    const mine = all.filter((r, i) => all.findIndex((o) => o.agentId === r.agentId) === i);
-    const picked = new Set(mine.map((r) => r.agentId));
-    const seenBy = [...new Set([...(seen.get(m.id) ?? []), ...m.mentionedAgentIds, ...picked])];
-    const selected = m.authorType === "agent" ? handedOff.get(m.id) : undefined;
+    // First match per agent wins, in trigger, steering and answer order.
+    const picked = new Set<string>();
+    const mine = all.filter(({ agentId }) => {
+      if (picked.has(agentId)) return false;
+      picked.add(agentId);
+      return true;
+    });
+    const decision = byMessage.get(m.id);
+    const seenBy = [
+      ...new Set([...(decision?.candidates ?? []).map((c) => c.agentId), ...m.mentionedAgentIds, ...picked]),
+    ];
+    const selected =
+      m.authorType === "agent" && decision?.strategy.startsWith("mention-") ? (decision.selected ?? []) : undefined;
     const referenced = (
       selected ? m.mentionedAgentIds.filter((id) => !selected.includes(id)) : referencedOf(m.meta)
     ).filter((id) => !picked.has(id));
@@ -403,10 +416,10 @@ export async function receiptsFor(db: Database, orgId: string, list: Message[]):
           ? m.mentionedAgentIds.filter((id) => !picked.has(id) && !referenced.includes(id))
           : [],
       ...(referenced.length > 0 ? { referenced } : {}),
-      ...(noAi.has(m.id) ? { noAi: true as const } : {}),
-      ...(strategyOf.get(m.id) === KEPT_ON_HOLD ? { kept: true as const } : {}),
-      ...(capped.has(m.id) ? { platformCap: true as const } : {}),
-      ...decisionOf(strategyOf.get(m.id), m.authorUserId),
+      ...(decision?.error === NO_AI ? { noAi: true as const } : {}),
+      ...(decision?.strategy === KEPT_ON_HOLD ? { kept: true as const } : {}),
+      ...(decision?.error === PLATFORM_CAP ? { platformCap: true as const } : {}),
+      ...decisionOf(decision?.strategy, m.authorUserId),
     });
   }
   return out;
@@ -2499,7 +2512,19 @@ async function pinnedOf(db: Database, orgId: string, list: Message[]): Promise<S
   return new Set(rows.map((r) => r.messageId));
 }
 
-interface MessageExtrasPayload {
+interface ReceiptRun {
+  id: string;
+  triggerMessageId: string;
+  agentId: string;
+  status: Receipts["handled"][number]["status"];
+  error: string | null;
+  outage: boolean;
+  quota: { until?: string } | null;
+  computer: "queued" | "away" | "line" | null;
+  usage: "plan" | "budget" | null;
+  passed: boolean;
+}
+interface ReceiptRows {
   decisions: {
     messageId: string;
     candidates: { agentId: string; score: number }[];
@@ -2507,43 +2532,12 @@ interface MessageExtrasPayload {
     strategy: string;
     selected: string[];
   }[];
-  runs: {
-    id: string;
-    triggerMessageId: string;
-    agentId: string;
-    status: string;
-    error: string | null;
-    outage: boolean;
-    quota: { until?: string } | null;
-    computer: "queued" | "away" | "line" | null;
-    usage: "plan" | "budget" | null;
-    passed: boolean;
-  }[];
-  steeredRuns: {
-    id: string;
-    triggerMessageId: string;
-    agentId: string;
-    status: string;
-    error: string | null;
-    outage: boolean;
-    quota: { until?: string } | null;
-    computer: "queued" | "away" | "line" | null;
-    usage: "plan" | "budget" | null;
-    passed: boolean;
-  }[];
-  answeredRuns: {
-    questionId: string;
-    id: string;
-    triggerMessageId: string;
-    agentId: string;
-    status: string;
-    error: string | null;
-    outage: boolean;
-    quota: { until?: string } | null;
-    computer: "queued" | "away" | "line" | null;
-    usage: "plan" | "budget" | null;
-    passed: boolean;
-  }[];
+  runs: ReceiptRun[];
+  steeredRuns: ReceiptRun[];
+  answeredRuns: (ReceiptRun & { questionId: string })[];
+}
+
+interface MessageExtrasPayload extends ReceiptRows {
   usage: { runId: string; model: string; input: number; output: number }[];
   reactions: { messageId: string; reaction: string; userId: string | null; agentId: string | null }[];
   memories: {
@@ -2579,6 +2573,17 @@ async function loadMessageExtras(
   agentMessageIds: string[],
 ): Promise<MessageExtrasPayload> {
   const arr = (ids: string[]) => `{${ids.join(",")}}`;
+  const runFields = sql`
+    'id', agent_runs.id,
+    'triggerMessageId', agent_runs.trigger_message_id,
+    'agentId', agent_runs.agent_id,
+    'status', agent_runs.status,
+    'error', agent_runs.error,
+    'outage', ${outageParkedSql},
+    'quota', ${outageQuotaSql},
+    'computer', ${computerWaitSql},
+    'usage', ${usageWaitSql},
+    'passed', ${passedSql}`;
   const [row] = rowsOf<{ extras: MessageExtrasPayload }>(
     await db.execute(sql`select json_build_object(
       'decisions', coalesce((
@@ -2594,32 +2599,14 @@ async function loadMessageExtras(
       ), '[]'::json),
       'runs', coalesce((
         select json_agg(json_build_object(
-          'id', agent_runs.id,
-          'triggerMessageId', agent_runs.trigger_message_id,
-          'agentId', agent_runs.agent_id,
-          'status', agent_runs.status,
-          'error', agent_runs.error,
-          'outage', ${outageParkedSql},
-          'quota', ${outageQuotaSql},
-          'computer', ${computerWaitSql},
-          'usage', ${usageWaitSql},
-          'passed', ${passedSql}
+          ${runFields}
         ))
         from ${schema.agentRuns} agent_runs
         where agent_runs.org_id = ${orgId}::uuid and agent_runs.trigger_message_id = any(${arr(receiptIds)}::uuid[])
       ), '[]'::json),
       'steeredRuns', coalesce((
         select json_agg(json_build_object(
-          'id', agent_runs.id,
-          'triggerMessageId', agent_runs.trigger_message_id,
-          'agentId', agent_runs.agent_id,
-          'status', agent_runs.status,
-          'error', agent_runs.error,
-          'outage', ${outageParkedSql},
-          'quota', ${outageQuotaSql},
-          'computer', ${computerWaitSql},
-          'usage', ${usageWaitSql},
-          'passed', ${passedSql}
+          ${runFields}
         ))
         from ${schema.agentRuns} agent_runs
         where agent_runs.org_id = ${orgId}::uuid and agent_runs.id = any(${arr(steeredIds)}::uuid[])
@@ -2627,20 +2614,11 @@ async function loadMessageExtras(
       'answeredRuns', coalesce((
         select json_agg(json_build_object(
           'questionId', q.id,
-          'id', agent_runs.id,
-          'triggerMessageId', agent_runs.trigger_message_id,
-          'agentId', agent_runs.agent_id,
-          'status', agent_runs.status,
-          'error', agent_runs.error,
-          'outage', ${outageParkedSql},
-          'quota', ${outageQuotaSql},
-          'computer', ${computerWaitSql},
-          'usage', ${usageWaitSql},
-          'passed', ${passedSql}
+          ${runFields}
         ))
         from ${agentQuestions} q
         inner join ${schema.agentRuns} agent_runs on agent_runs.id = q.run_id
-        where q.org_id = ${orgId}::uuid and q.id = any(${arr(questionIds)}::uuid[])
+        where q.org_id = ${orgId}::uuid and agent_runs.org_id = q.org_id and q.id = any(${arr(questionIds)}::uuid[])
       ), '[]'::json),
       'usage', coalesce((
         select json_agg(json_build_object(
@@ -2751,10 +2729,6 @@ export async function withReceipts(db: Database, orgId: string, list: Message[])
   const agentMessageIds: string[] = [];
   const workIds: string[] = [];
 
-  const steeredOf = (m: Message) =>
-    Array.isArray(m.meta.steeredRunIds) ? m.meta.steeredRunIds.filter((v): v is string => typeof v === "string") : [];
-  const questionOf = (m: Message) => (typeof m.meta.answersQuestionId === "string" ? m.meta.answersQuestionId : null);
-
   for (const m of list) {
     allIds.push(m.id);
     if (m.authorType === "person" || m.authorType === "app" || m.mentionedAgentIds.length > 0) {
@@ -2790,63 +2764,7 @@ export async function withReceipts(db: Database, orgId: string, list: Message[])
     workIds.length ? workViews(db, orgId, workIds) : Promise.resolve(new Map<string, WorkView>()),
   ]);
 
-  const seen = new Map(extras.decisions.map((d) => [d.messageId, (d.candidates ?? []).map((c) => c.agentId)]));
-  const noAi = new Set(extras.decisions.filter((d) => d.error === NO_AI).map((d) => d.messageId));
-  const capped = new Set(extras.decisions.filter((d) => d.error === PLATFORM_CAP).map((d) => d.messageId));
-  const strategyOf = new Map(extras.decisions.map((d) => [d.messageId, d.strategy]));
-  const handedOff = new Map(
-    extras.decisions.filter((d) => d.strategy.startsWith("mention-")).map((d) => [d.messageId, d.selected ?? []]),
-  );
-  const steeredById = new Map(extras.steeredRuns.map((r) => [r.id, r]));
-  const answeredByQuestion = new Map(extras.answeredRuns.map((r) => [r.questionId, r]));
-  const runsByTrigger = new Map<string, typeof extras.runs>();
-  for (const r of extras.runs) {
-    const bucket = runsByTrigger.get(r.triggerMessageId);
-    if (bucket) bucket.push(r);
-    else runsByTrigger.set(r.triggerMessageId, [r]);
-  }
-  const receipts = new Map<string, Receipts>();
-  for (const m of receiptMessages) {
-    const answered = answeredByQuestion.get(questionOf(m) ?? "");
-    const all = [
-      ...(runsByTrigger.get(m.id) ?? []),
-      ...steeredOf(m).flatMap((id) => steeredById.get(id) ?? []),
-      ...(answered ? [answered] : []),
-    ];
-    const mine = all.filter((r, i) => all.findIndex((o) => o.agentId === r.agentId) === i);
-    const picked = new Set(mine.map((r) => r.agentId));
-    const seenBy = [...new Set([...(seen.get(m.id) ?? []), ...m.mentionedAgentIds, ...picked])];
-    const selected = m.authorType === "agent" ? handedOff.get(m.id) : undefined;
-    const referenced = (
-      selected ? m.mentionedAgentIds.filter((id) => !selected.includes(id)) : referencedOf(m.meta)
-    ).filter((id) => !picked.has(id));
-    receipts.set(m.id, {
-      seenBy,
-      pickedBy: [...picked],
-      handled: mine.map((r) => ({
-        agentId: r.agentId,
-        runId: r.id,
-        status:
-          r.computer === "queued" ? ("waiting_input" as const) : (r.status as Receipts["handled"][number]["status"]),
-        ...(r.error === NO_AI ? { reason: NO_AI } : {}),
-        ...(r.status === "failed" && r.error !== NO_AI ? runErrorDetail(r.error) : {}),
-        ...(r.outage ? { outage: true as const } : {}),
-        ...(r.quota ? { quota: r.quota } : {}),
-        ...(r.computer ? { computer: r.computer } : {}),
-        ...(r.usage ? { usage: r.usage } : {}),
-        ...(r.passed ? { passed: true as const } : {}),
-      })),
-      blocked:
-        m.authorType === "person"
-          ? m.mentionedAgentIds.filter((id) => !picked.has(id) && !referenced.includes(id))
-          : [],
-      ...(referenced.length > 0 ? { referenced } : {}),
-      ...(noAi.has(m.id) ? { noAi: true as const } : {}),
-      ...(strategyOf.get(m.id) === KEPT_ON_HOLD ? { kept: true as const } : {}),
-      ...(capped.has(m.id) ? { platformCap: true as const } : {}),
-      ...decisionOf(strategyOf.get(m.id), m.authorUserId),
-    });
-  }
+  const receipts = messageReceipts(receiptMessages, extras);
 
   const usage = new Map<string, MessageUsage>();
   for (const r of extras.usage) {
