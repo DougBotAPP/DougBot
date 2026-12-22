@@ -8,13 +8,21 @@ import { bareName, directoryCall } from "./tools/directory";
 const flat = (s: string) => s.replace(/\s+/g, " ").trim();
 
 function quotations(reply: string, includeEllipses = false) {
-  // Match the closing delimiter of the outer quote before trying mixed punctuation.
+  // A hard wrap inside a paragraph is whitespace, just as it is in a page read.
+  // Prefer the outer pair to mixed punctuation. Keep Markdown quote lines separate.
   const pattern =
-    /“([^“”\n]{4,600})”|«([^«»\n]{4,600})»|"([^"\n]{4,600})"|["“«]([^"”»\n]{4,600})["”»]|^>[ \t]+([^\n]{4,600})$/gm;
-  return [...reply.matchAll(pattern)]
-    .map((m) => flat(m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5] ?? ""))
-    .filter((q) => (q.length >= 24 || /\b\d+ \p{L}{2}/u.test(q)) && (includeEllipses || !/…|\.\.\./.test(q)))
-    .slice(0, 12);
+    /“([^“”]{4,600})”|«([^«»]{4,600})»|"([^"]{4,600})"|["“«]([^"”»]{4,600})["”»]|^>[ \t]+([^\n]{4,600})$/gm;
+  const found: string[] = [];
+  for (const paragraph of reply.split(/\n[ \t]*\r?\n/)) {
+    for (const m of paragraph.matchAll(pattern)) {
+      const q = flat(m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5] ?? "");
+      if (q.length < 24 && !/\b\d+ \p{L}{2}/u.test(q)) continue;
+      if (!includeEllipses && /…|\.\.\./.test(q)) continue;
+      found.push(q);
+      if (found.length === 12) return found;
+    }
+  }
+  return found;
 }
 
 /** A literal excerpt cannot turn 125 into 12, 12.5 into 12, or MB/s into MB.
@@ -200,8 +208,9 @@ export function pageQuoteGap(request: string, reply: string, messages: readonly 
     )
   )
     return false;
-  const prompt = flat(request).toLowerCase();
   const all = quotations(reply);
+  if (!all.length) return false;
+  const prompt = flat(request).toLowerCase();
   const cited = all.filter((q) => !contains(prompt, q.toLowerCase()));
   if (!cited.length) return false;
   const each = /\b(?:cada (?:documento|fonte|página|link)|each (?:document|source|page|link))\b/i.test(request);
@@ -213,6 +222,7 @@ export function pageQuoteGap(request: string, reply: string, messages: readonly 
   const parts: string[] = [];
   const bySource = new Map<string, string[]>();
   const hits = new Map<string, Set<number>>();
+  const verified = new Set<number>();
   for (const { url, content } of reads.values()) {
     if (!content) continue;
     const source = url && normalizeUrl(url);
@@ -221,7 +231,10 @@ export function pageQuoteGap(request: string, reply: string, messages: readonly 
     if (!source || !sources.has(source)) continue;
     const indices = hits.get(source) ?? new Set<number>();
     for (const [i, q] of cited.entries()) {
-      if (!indices.has(i) && body.some((part) => contains(part, q))) indices.add(i);
+      if (!indices.has(i) && body.some((part) => contains(part, q))) {
+        indices.add(i);
+        verified.add(i);
+      }
     }
     if (indices.size) hits.set(source, indices);
     else if (
@@ -233,7 +246,9 @@ export function pageQuoteGap(request: string, reply: string, messages: readonly 
       bySource.set(source, seen);
     }
   }
-  const missing = cited.find((q) => !parts.some((part) => contains(part, q)));
+  // The per-source scan already verified these occurrences. Only the remaining
+  // quotes need a search across all reads, including any extra sources.
+  const missing = cited.find((q, i) => !verified.has(i) && !parts.some((part) => contains(part, q)));
   // Only after the check failed. A truncated quotation can help locate the missing
   // source but never satisfies it, even when every word before the ellipsis matches.
   if (sources.size - hits.size === 1) {

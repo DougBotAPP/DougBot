@@ -96,6 +96,67 @@ test("7e11da4a79: matching a partial prefix for correction never rejects the res
   }
 });
 
+test("4738f704f5 7e11da4a79: wrapping a measured quote keeps the entire passage and the first mismatch", () => {
+  for (const q of quantities) {
+    const literal = lead + q;
+    const { messages, verified } = source(literal);
+    for (const gap of ["\n", "\r\n", " \n  ", "\t\r\n\t"]) {
+      for (const [at, char] of [...literal].entries()) {
+        if (char !== " ") continue;
+        const wrapped = literal.slice(0, at) + gap + literal.slice(at + 1);
+        expect(verified(wrapped)).toBe(literal);
+        for (const [open, close] of [
+          ['"', '"'],
+          ["“", "”"],
+          ["«", "»"],
+        ] as const) {
+          expect(pageQuoteGap(request, open + wrapped + close, messages)).toBe(false);
+          expect(pageQuoteGap(request, `${open}${wrapped} per hour${close}`, messages)).toEqual({
+            quotation: 1,
+            word: literal.split(" ").length,
+          });
+        }
+      }
+    }
+  }
+});
+
+test("4dcb81a81d: wrapped quotations count once each and never bridge gaps in the read", () => {
+  const first = source(`${lead}125 bytes`, "first");
+  const second = source(`${lead}1200 bytes`, "second");
+  const ask = `Cite um trecho literal de cada documento. ${first.input.url} ${second.input.url}`;
+  for (const gap of ["\n", "\r\n"]) {
+    const a = `“${lead}125${gap}bytes”`;
+    const b = `"${lead}1200${gap}bytes"`;
+    const messages = [...first.messages, ...second.messages];
+    for (const join of [" ", gap, gap + gap]) {
+      expect(pageQuoteGap(ask, a + join + b, messages)).toBe(false);
+      expect(pageQuoteGap(ask, b + join + a, messages)).toBe(false);
+      expect(pageQuoteGap(ask, a + join + a, messages)).toBeTruthy();
+      expect(pageQuoteGap(ask, `${a}${join}"${lead}1200 bytes"`, messages)).toBe(false);
+    }
+    for (const n of [2, 3, 10]) {
+      const read = source(`2 lines of 10 say "bytes":\n\n1: ${lead}125\n${n}: bytes`);
+      expect(!!pageQuoteGap(request, a, read.messages)).toBe(n !== 2);
+      expect(read.verified(`${lead}125${gap}bytes`)).toBe(n === 2 ? `${lead}125 bytes` : undefined);
+    }
+  }
+});
+
+test("32fd59aacc: a paragraph break or two separate blockquotes cannot create a single long quote", () => {
+  const first = `${lead}125 bytes`;
+  const second = `${lead}1200 bytes`;
+  const read = source(`${first} ${second}`);
+  for (const gap of ["\n\n", "\n \t\n", "\r\n\r\n"]) {
+    expect(read.verified(first + gap + second)).toBeUndefined();
+    expect(pageQuoteGap(request, `“${first}”${gap}“${second}”`, read.messages)).toBe(false);
+    expect(pageQuoteGap(request, `“${first}”${gap}“${second} per hour”`, read.messages)).toBeTruthy();
+  }
+  const reversed = source(`${second} ${first}`);
+  expect(pageQuoteGap(request, `> ${first}\n> ${second}`, reversed.messages)).toBe(false);
+  expect(pageQuoteGap(request, `“${first}\n${second}”`, reversed.messages)).toBeTruthy();
+});
+
 test("4dcb81a81d: plural literal requests keep the same per-document obligation", () => {
   const first = source(`${lead}1200 bytes`, "a");
   const second = source(`${lead}125 bytes`, "b");
