@@ -52,12 +52,13 @@ const MADE_IDS = MADE_ICONS.map((icon) => icon.id);
 
 const GENERATOR = "scripts/made-icons.mjs";
 /** What the made icons are drawn from: a change to any of these draws them again. */
-const GENERATOR_SOURCES = [GENERATOR, "src/brand/doug-icons.js", "src/brand/dougbot-avatar.js"];
+const GENERATOR_SOURCES = [GENERATOR, "scripts/icon-png.mjs", "src/brand/doug-icons.js", "src/brand/dougbot-avatar.js"];
 
 /** The folder with the made icons' files, drawn now if these scripts never drew them. */
 function madeFiles(projectRoot) {
   const hash = createHash("sha1");
   for (const file of GENERATOR_SOURCES) hash.update(fs.readFileSync(path.join(projectRoot, file)));
+  hash.update(fs.readFileSync(require.resolve("@dougbot/ui/brand/dougbot-avatar")));
   const dir = path.join(projectRoot, "node_modules", ".cache", "app-icons", hash.digest("hex").slice(0, 16));
   const done = path.join(dir, "done");
   if (!fs.existsSync(done)) {

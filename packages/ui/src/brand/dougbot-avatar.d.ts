@@ -89,5 +89,8 @@ export interface DougBotApi {
   versao: string;
 }
 
+/** Static app icons and CarPlay frames, with their own SVG id sequence. */
+export function createIconDrawer(): DougBotApi;
+
 declare const DougBot: DougBotApi;
 export default DougBot;
