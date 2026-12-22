@@ -183,14 +183,31 @@ export function fixedPageFormat(question: string): boolean {
   );
 }
 
-/** A direct question requesting a quoted measurement in one unit, only at the given addresses. */
+/** A quoted measurement in one unit, or one explicit question per distinct address. */
 export function pageMeasurement(question: string) {
   const text = question.replace(/https?:\/\/\S+/gi, " ").replace(/\s+/g, " ");
   if (!/\b(?:quote|verbatim|literal|cite)\b/i.test(text)) return;
-  const matches = UNITS.filter((u) => u.ask.test(text));
-  if (matches.length !== 1) return;
-  const pages = new Set(urlsIn(question));
-  return (url: string) => (pages.has(normalizeUrl(url) ?? "") ? matches[0]?.value : undefined);
+  const units = (s: string) => UNITS.filter((u) => u.ask.test(s));
+  const matches = units(text);
+  if (!matches.length) return;
+  const pages = urlsIn(question);
+  if (matches.length === 1) {
+    const addresses = new Set(pages);
+    return (url: string) => (addresses.has(normalizeUrl(url) ?? "") ? matches[0]?.value : undefined);
+  }
+  // Skip ambiguous lists, conversions and conflicting instructions for fragments of one page.
+  if (/\b(?:convert\p{L}*|convers(?:ão|ões|ao|oes|ions?))\b/iu.test(text)) return;
+  const sections = question.replace(/\s+/g, " ").split(/https?:\/\/\S+/i);
+  if (pages.length < 2 || sections.length !== pages.length + 1 || units(sections[0] ?? "").length) return;
+  const byPage = new Map<string, RegExp>();
+  for (const [i, page] of pages.entries()) {
+    const [ask, rest, extra] = sections[i + 1]?.split(/[?？]/) ?? [];
+    if (!ask || rest === undefined || extra !== undefined || units(rest).length || byPage.has(page)) return;
+    const [unit, other] = units(ask);
+    if (!unit || other) return;
+    byPage.set(page, unit.value);
+  }
+  return (url: string) => byPage.get(normalizeUrl(url) ?? "");
 }
 
 /** A page that fits is given whole. Otherwise use its opening and map, or the measurements requested. */

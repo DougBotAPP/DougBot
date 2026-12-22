@@ -229,7 +229,13 @@ const REPLACE_DRAFT =
  * The operands are draft claims. Check their arithmetic only, never infer values or change a posted answer. */
 export function calculationMismatch(request: string, reply: string): string | null {
   if (!reply.includes("=") || !request.includes("=")) return null;
-  const [op, more] = request.matchAll(
+  // "Subtract A from B" and "subtraia A de B" name the subtrahend first.
+  // Only rewrite a direct instruction, keeping the single-operation check below.
+  const expression = request.replace(
+    /(^|[.!?;\n])[ \t]*(?:subtract|subtraia)\s+([a-z]\w{0,31})\s+(?:from|de)\s+([a-z]\w{0,31})(?=[ \t]*(?:[.!?;](?:\s|$)|\r?\n|$)|\s+(?:em|in) decimal\b)/gi,
+    "$1Compute $3 minus $2",
+  );
+  const [op, more] = expression.matchAll(
     /\b(?:calcule|calculate|compute)\s+([a-z]\w{0,31})\s+(minus|menos|plus|mais|times|vezes|[+*−-])\s+([a-z]\w{0,31})(?:\s+(?:em|in) decimal)?[ \t]*(?=[.!?;\n]|$)/gi,
   );
   if (!op?.[1] || !op[2] || !op[3] || more || op[1] === op[3]) return null;

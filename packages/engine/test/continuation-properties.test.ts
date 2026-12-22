@@ -274,6 +274,42 @@ test("an explicitly ordered integer calculation is checked in either direction a
     }
 });
 
+test("52d83ed5ee: subtracting a field from another reverses the order of the operands, never the field names", async () => {
+  const amounts = [-9007199254740993n, -1n, 0n, 63n, 512n, 9007199254740993n];
+  for (const [command, left, right] of [
+    ["Subtraia A de B", "B", "A"],
+    ["Subtract B from A", "A", "B"],
+  ] as const) {
+    for (const a of amounts)
+      for (const b of amounts) {
+        const values = { A: a, B: b };
+        const result = values[left] - values[right];
+        const row = (n: bigint) => `A=${a} B=${b} D=${n}\n\n"the first source"\n"the second source"`;
+        const calculationRequest = `Two sources? ${command}. Format A=integer B=integer D=integer.`;
+        const t = { ...turn("conversation", "done", { count: 0 }), calculationRequest };
+        expect((await decideTurnEnd({ ...t, judged: row(result) })).outcome).toBe("done");
+        const wrong = { ...t, judged: row(result === 0n ? 1n : -result) };
+        const d = await decideTurnEnd(wrong);
+        expect(d.rule).toBe("unbacked");
+        expect(d.nudge).toContain(`${values[left]} - ${values[right]} = ${result}`);
+        expect((await decideTurnEnd({ ...wrong, state: advance(t.state, d, t.executed) })).outcome).toBe("done");
+      }
+  }
+  for (const instruction of [
+    "Não subtraia A de B.",
+    "Do not subtract A from B.",
+    "Avoid this: subtract A from B.",
+    "Subtract A from B.total.",
+    "Subtraia A de B. Compute B minus A.",
+    "Subtract A from B twice.",
+    "Subtraia A de A.",
+  ]) {
+    const calculationRequest = `${instruction} A=inteiro B=inteiro D=inteiro`;
+    const t = { ...turn("conversation", "done", { count: 0 }), calculationRequest, judged: "A=63 B=512 D=-449" };
+    expect((await decideTurnEnd(t)).outcome).toBe("done");
+  }
+});
+
 test("checking arithmetic preserves turn limits, source checks and higher priority decisions and abstains on ambiguity", async () => {
   const t = {
     ...turn("conversation", "done", { count: 0 }),
