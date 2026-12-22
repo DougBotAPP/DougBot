@@ -28,12 +28,12 @@ function quotations(reply: string, includeEllipses = false) {
 /** A literal excerpt cannot turn 125 into 12, 12.5 into 12, or MB/s into MB.
  * Prefixes used to locate a mismatch can end partway through a number or unit. */
 function contains(part: string, quote: string, prefix = false) {
-  const startsNumber = /^\d/.test(quote);
+  const startsNumber = /^[+−-]?\d/.test(quote);
   const endsNumber = !prefix && /\d[.,]?$/.test(quote);
   const endsUnit = !prefix && /\d [\p{L}\p{M}]+$/u.test(quote);
   if (!startsNumber && !endsNumber && !endsUnit) return part.includes(quote);
   for (let i = part.indexOf(quote); i >= 0; i = part.indexOf(quote, i + 1)) {
-    if (startsNumber && /[\d.,+−-]/.test(part[i - 1] ?? "")) continue;
+    if (startsNumber && /[\p{L}\p{M}\p{N}.,/_+−-]$/u.test(part.slice(Math.max(0, i - 2), i))) continue;
     const end = i + quote.length;
     if (endsNumber && /^[.,]?\d/.test(part.slice(end, end + 2))) continue;
     if (endsUnit && /^[\p{L}\p{M}\p{N}/_-]/u.test(part.slice(end, end + 2))) continue;
@@ -149,32 +149,62 @@ export interface QuoteGap {
 
 // A location to check, never proof. Match the entire signed quantity and unit in one
 // continuous passage. Keep the lead-in so a condition or negation stays visible.
-function measuredExcerpt(quote: string, parts: readonly string[]) {
-  const quantity = /(?<![\p{L}\p{N}.,+−-])[+−-]?\d{1,20}(?:[.,]\d{1,12})? \p{L}{2,24}(?![\p{L}\p{N}\p{M}/-])/gu;
+function measuredExcerpt(
+  quote: string,
+  requested: string[],
+  hits: ReadonlyMap<string, Set<number>>,
+  bySource: ReadonlyMap<string, string[]>,
+) {
+  const quantity =
+    /(?<![\p{L}\p{N}\p{M}.,/_+−-])[+−-]?\d{1,20}(?:[.,]\d{1,12})? \p{L}[\p{L}\p{M}]{0,23}(?![\p{L}\p{N}\p{M}/_-])/gu;
   const wanted = new Set(quote.match(quantity));
   if (!wanted.size) return;
-  let best = "";
+  const terms = [...wanted];
+  let best: { text: string; parts: string[] } | undefined;
   let score = 0;
-  for (const part of parts) {
-    if (carriesCredential(part)) continue;
-    for (const match of part.matchAll(quantity)) {
-      if (!wanted.has(match[0])) continue;
-      const start = Math.max(0, match.index - 184);
-      // Unicode letters may occupy two UTF-16 units. Trim the following context first.
-      const end = Math.min(start + 288, match.index + match[0].length + 44);
-      const left = start ? part.indexOf(" ", start - 1) + 1 : 0;
-      const right = end < part.length ? part.lastIndexOf(" ", end) : part.length;
-      if (left > match.index || right < match.index + match[0].length) continue;
-      const excerpt = part.slice(left, right);
-      const count = new Set(excerpt.match(quantity)?.filter((q) => wanted.has(q))).size;
-      if (count === wanted.size) return excerpt;
-      if (count > score) {
-        score = count;
-        best = excerpt;
+  let source = 0;
+  for (const [index, url] of requested.entries()) {
+    if (hits.has(url)) continue;
+    const parts = bySource.get(url);
+    // A location is useful only if all outstanding sources were read and exactly one
+    // of them contains any of the draft's measures. Never guess based on read order.
+    if (!parts?.length) return;
+    for (const part of parts) {
+      if (source === index + 1 && score === wanted.size) break;
+      if (!terms.some((term) => part.includes(term))) continue;
+      let sensitive: boolean | undefined;
+      for (const match of part.matchAll(quantity)) {
+        if (!wanted.has(match[0])) continue;
+        if (source && source !== index + 1) return;
+        source = index + 1;
+        if (score === wanted.size) break;
+        sensitive ??= carriesCredential(part);
+        if (sensitive) break;
+        const start = Math.max(0, match.index - 184);
+        const left = start ? part.indexOf(" ", start - 1) + 1 : 0;
+        if (left > match.index) continue;
+        // A trailing condition can change the rule. Finish the sentence when it fits,
+        // otherwise keep the old short tail without splitting the unit or a word.
+        const after = match.index + match[0].length;
+        const stop = part.slice(after, left + 289).search(/[.!?](?= |$)/);
+        const end = Math.min(left + 288, after + 44);
+        const right =
+          stop >= 0 && after + stop < left + 288
+            ? after + stop + 1
+            : end < part.length
+              ? part.lastIndexOf(" ", end)
+              : part.length;
+        if (right < after) continue;
+        const excerpt = part.slice(left, right);
+        const count = new Set(excerpt.match(quantity)?.filter((q) => wanted.has(q))).size;
+        if (count > score) {
+          score = count;
+          best = { text: excerpt, parts };
+        }
       }
     }
   }
-  return best || undefined;
+  if (best) return { word: firstDifferentWord(quote, best.parts), excerpt: { source, text: best.text } };
 }
 
 /** Find the first word that breaks the longest verbatim prefix, including punctuation.
@@ -236,15 +266,15 @@ export function pageQuoteGap(
   const sources = new Set(each ? urlsIn(request) : []);
   if (sources.size < 2) sources.clear();
   // An omission in every quote must not turn a per-source request into a reply with no claims.
-  if (!cited.length) {
-    if (!sources.size) return false;
-    const clipped = quotations(reply, true).some((q) => /…|\.\.\./.test(q) && !contains(prompt, q.toLowerCase()));
-    if (!clipped) return false;
-  }
+  let draft: string[] | undefined;
+  const omitted = () => {
+    draft ??= quotations(reply, true);
+    return draft.find((q) => /…|\.\.\./.test(q) && !contains(prompt, q.toLowerCase()));
+  };
+  if (!cited.length && (!sources.size || !omitted())) return false;
   const requested = [...sources];
   const { reads, onlyPages, attempted } = pageReads(messages, sources.size > 0);
   if (!attempted || !onlyPages) return false;
-  if (!cited.length) return true;
   const parts: string[] = [];
   const bySource = new Map<string, string[]>();
   const hits = new Map<string, Set<number>>();
@@ -277,20 +307,12 @@ export function pageQuoteGap(
   const missing = cited.find((q, i) => !verified.has(i) && !parts.some((part) => contains(part, q)));
   // Only after the check failed. A truncated quotation can help locate the missing
   // source but never satisfies it, even when every word before the ellipsis matches.
-  if (sources.size - hits.size === 1) {
-    const source = requested.find((s) => !hits.has(s));
-    const available = source && bySource.get(source);
-    if (source && available) {
-      const draft = quotations(reply, true);
-      const q = missing ?? draft.find((s) => /…|\.\.\./.test(s));
-      const text = q && measuredExcerpt(q, available);
-      if (q && text && draft.includes(q)) {
-        return {
-          quotation: draft.indexOf(q) + 1,
-          word: firstDifferentWord(q, available),
-          excerpt: { source: requested.indexOf(source) + 1, text },
-        };
-      }
+  if (sources.size > hits.size) {
+    const q = missing ?? omitted();
+    if (q) {
+      const index = (draft ?? quotations(reply, true)).indexOf(q);
+      const location = index >= 0 && measuredExcerpt(q, requested, hits, bySource);
+      if (location) return { quotation: index + 1, ...location };
     }
   }
   if (missing) return { quotation: all.indexOf(missing) + 1, word: firstDifferentWord(missing, parts) };

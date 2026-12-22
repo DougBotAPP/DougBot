@@ -239,3 +239,116 @@ test("4738f704f5 4068153aa2: reused passage text never carries authority from an
     }
   }
 });
+
+test("24bc33af99 4dcb81a81d: multiple gaps can locate one unambiguous reading without crediting its paraphrase", () => {
+  const unrelated = source("The documentation also covers other settings.", "other");
+  const extra = source("An additional requested page with no matching quantity.", "extra");
+  const cached = new PagePassages();
+  for (const q of [...quantities, "1 s", "-7.5 g", "−13 m"]) {
+    const text = `Requests SHOULD NOT exceed ${q} when offline.`;
+    const match = source(text, "target");
+    for (const order of [
+      [match, unrelated],
+      [unrelated, match],
+      [extra, match, unrelated],
+    ]) {
+      const ask = `Give the exact quote from each source. ${order.map((r) => r.input.url).join(" ")}`;
+      const messages = order.flatMap((r) => r.messages);
+      for (const quote of [`“the specification gives ${q} as the value”`, `“This is the limit... ${q}”`]) {
+        const gap = pageQuoteGap(ask, quote, messages, cached);
+        expect(typeof gap === "object" && gap.excerpt).toEqual({ source: order.indexOf(match) + 1, text });
+        expect(pageQuotes(quote, messages, match.steps, new Set(["target"]), cached).size).toBe(0);
+      }
+      expect(pageQuoteGap(ask, `“${text}”`, messages, cached)).toBe(true);
+    }
+  }
+});
+
+test("24bc33af99 4738f704f5: incomplete, conflicting or sensitive reads cannot identify a unique source", () => {
+  const draft = "“the setting's default is 15 seconds”";
+  const a = source("Use an interval of at least 15 seconds when possible.", "a");
+  const b = source("Consult the manual for the default.", "b");
+  const ask = `Give the exact quote from each source. ${a.input.url} ${b.input.url}`;
+  const cached = new PagePassages();
+  const hint = (reads: ModelMessage[], reply = draft) => {
+    const gap = pageQuoteGap(ask, reply, reads, cached);
+    expect(gap).toBeTruthy();
+    return typeof gap === "object" ? gap.excerpt : undefined;
+  };
+  const duplicate = source("Another task takes 15 seconds.", "b");
+  const secret = source("-----BEGIN PRIVATE KEY----- 15 seconds", "b");
+  const wrongHeader = source("No data here.", "wrong").messages;
+  const mixed = [
+    ...b.messages.slice(0, 1),
+    { role: "user", content: [{ type: "tool_result", toolUseId: "b", content: "Page: other\nno match" }] },
+  ] as ModelMessage[];
+  for (const reads of [
+    [],
+    wrongHeader,
+    mixed,
+    b.messages.slice(0, 1),
+    [...b.messages, ...b.messages],
+    duplicate.messages,
+    secret.messages,
+  ]) {
+    expect(hint([...a.messages, ...reads])).toBeUndefined();
+  }
+  expect(hint([...secret.messages, ...source("A different passage.", "a").messages])).toBeUndefined();
+  const different = source("By default, allow 7 seconds.", "b");
+  expect(hint([...a.messages, ...different.messages], "“The guide requires 15 seconds and 7 seconds”")).toBeUndefined();
+  expect(
+    hint([...a.messages, ...b.messages, ...source("The interval is 15 seconds.", "ignored").messages])?.source,
+  ).toBe(1);
+});
+
+test("5d88b573be 0bf6593622: a location never starts inside a larger quantity or ends early inside a unit", () => {
+  const a = source("A complete and verified quotation appears here.", "a");
+  for (const q of ["125 bytes", "2.5 seconds", "3 m"]) {
+    const draft = `“A complete and verified quotation appears here.” “No more than ${q} in the manual”`;
+    for (const partial of [`2/${q}`, `x_${q}`, `${q}_per_day`, `${q}/hour`, `${q}²`, `${q}2`]) {
+      const b = source(partial, "b");
+      const ask = `Give exact quotes from each source. ${a.input.url} ${b.input.url}`;
+      const gap = pageQuoteGap(ask, draft, [...a.messages, ...b.messages]);
+      expect(gap).toBeTruthy();
+      expect(typeof gap === "object" ? gap.excerpt : undefined, partial).toBeUndefined();
+    }
+  }
+});
+
+test("0bf6593622 5d88b573be: a quantity cannot begin inside a fraction, identifier, exponent or signed range", () => {
+  for (const amount of ["125 bytes", "1.5 meters", "12 ms", "3 m", "-30 seconds", "+2 hours", "−15 days"]) {
+    for (const prefix of ["2/", "volume_", "M", "三", "𐐀", "3e", "0.", "+", "−", "-", "1"]) {
+      const read = source(prefix + amount);
+      expect(pageQuoteGap(request, `“${amount}”`, read.messages), prefix + amount).toBeTruthy();
+      expect(read.verified(amount)).toBeUndefined();
+      const whole = source(`${prefix}${amount} then (${amount})`);
+      expect(whole.verified(amount)).toBe(amount);
+    }
+    for (const prefix of ["", "The manual sets ", "(", "= ", "≈", ":", "[", ">"]) {
+      const read = source(prefix + amount);
+      expect(pageQuoteGap(request, `“${amount}”`, read.messages)).toBe(false);
+      expect(read.verified(amount)).toBe(amount);
+    }
+  }
+});
+
+test("033e095648 24bc33af99: retain a whole qualifying sentence when it fits without adding later sentences", () => {
+  const a = source("The documentation also covers other settings.", "other");
+  const suffix = " and SHOULD use longer intervals when possible.";
+  const anchor = "SHOULD NOT transmit them more frequently than once every 15 seconds";
+  const draft = "“The interval must be 15 seconds for all traffic.”";
+  for (const before of [0, 48, 105, 145, 164, 170]) {
+    for (const stop of [".", "!", "?"]) {
+      const condition = anchor + suffix.slice(0, -1) + stop;
+      const sentence = `${"x".repeat(before)} ${condition}`;
+      const b = source(`${sentence} Start a separate topic here.`, "target");
+      const ask = `Give the exact quote from each source. ${a.input.url} ${b.input.url}`;
+      const gap = pageQuoteGap(ask, draft, [...a.messages, ...b.messages]);
+      const text = typeof gap === "object" ? gap.excerpt?.text : undefined;
+      expect(text).toContain(condition);
+      expect(text).not.toContain("Start a separate");
+      expect(text?.length).toBeLessThanOrEqual(288);
+      expect(sentence).toContain(text ?? "");
+    }
+  }
+});
