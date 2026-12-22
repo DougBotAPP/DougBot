@@ -4927,7 +4927,7 @@ async function executeRunInner(
         : (t.harnessTried ?? []);
       return { ...evidence, personal, proof: proof ? proofLines(proof.items) : [] };
     };
-    return { evidence, gather, work };
+    return { evidence, gather, work, pages: calls?.pages };
   };
   /**
    * The titles of the agent's own work running in the background in this conversation (ADR 0121), other than this
@@ -10462,7 +10462,7 @@ async function executeRunInner(
         unreached,
         judged: owesAnswer && !capped ? judged : "",
         calculationRequest: betweenAgents ? undefined : request,
-        missingPageQuote: !betweenAgents && !!judged && pageQuoteGap(request, judged, t.messages),
+        missingPageQuote: !betweenAgents && !!judged && pageQuoteGap(request, judged, t.messages, judging.pages),
         outsider: triggerMessage?.authorType !== "person" && fromApp(await authority().catch(() => null)),
         mission: Boolean(plan.missionId),
         // A mission's card already asking a person brings it back too.

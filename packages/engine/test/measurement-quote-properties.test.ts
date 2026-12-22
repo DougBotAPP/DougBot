@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import type { ModelMessage } from "@dougbot/providers";
-import { pageQuoteGap, pageQuotes } from "../src/page-evidence";
+import { PagePassages, pageQuoteGap, pageQuotes } from "../src/page-evidence";
 import { untrustedBlock } from "../src/untrusted";
 
 const guide = readFileSync(new URL("../../../SELF_HOSTING.md", import.meta.url), "utf8");
@@ -32,6 +32,7 @@ function source(body: string, id = "read") {
   ];
   return {
     input,
+    steps,
     messages,
     verified: (quote: string) => pageQuotes(`“${quote}”`, messages, steps, new Set([id])).get(id),
   };
@@ -210,6 +211,31 @@ test("5d88b573be: a short quantity with a one-letter unit is evidence only when 
         expect(invalid.verified(q)).toBeUndefined();
         expect(pageQuoteGap(request, `“${q}”`, invalid.messages)).toBeTruthy();
       }
+    }
+  }
+});
+
+test("4738f704f5 4068153aa2: reused passage text never carries authority from another tool or transcript", () => {
+  const pages = new PagePassages();
+  for (const q of quantities) {
+    const hit = source(lead + q);
+    const miss = source(`${lead}${q}/s`);
+    const quote = `“${lead}${q}”`;
+    const visible = new Set(["read"]);
+    for (const r of [hit, miss, hit]) {
+      const expected = r === hit ? lead + q : undefined;
+      expect(!!pageQuoteGap(request, quote, r.messages, pages)).toBe(r === miss);
+      expect(pageQuotes(quote, r.messages, r.steps, visible, pages).get("read")).toBe(expected);
+      expect(pageQuotes(quote, r.messages, r.steps, new Set(), pages).size).toBe(0);
+      for (const steps of [
+        r.steps.slice(1),
+        [...r.steps, ...r.steps],
+        [...r.steps].reverse(),
+        r.steps.map((step) => ({ ...step, data: { ...step.data, isError: true } })),
+        r.steps.map((step) => ({ ...step, data: { ...step.data, builtIn: false } })),
+        r.steps.map((step) => ({ ...step, data: { ...step.data, input: { url: "https://other.example.org" } } })),
+      ])
+        expect(pageQuotes(quote, r.messages, steps, visible, pages).size).toBe(0);
     }
   }
 });

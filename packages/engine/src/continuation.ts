@@ -15,7 +15,7 @@ import { asksGatedAction, INSTINCT_NUDGE, LEAVE_CRITERION } from "./instinct";
 import { type Judge, judgeNameFor } from "./judge";
 import type { NoticeKind } from "./notices";
 import { notifyRunFailed } from "./notification-producers";
-import { pagePreview, pageQuotes, type QuoteGap } from "./page-evidence";
+import { PagePassages, pagePreview, pageQuotes, type QuoteGap } from "./page-evidence";
 import { ANSWER_NUDGE } from "./reply-policy";
 import { goalForJudge, goalReminder, type RunGoal } from "./run-goal";
 import { readRunTools } from "./run-proof";
@@ -766,9 +766,10 @@ export function triedLines(
   reply: string,
   messages: readonly ModelMessage[],
   byId = callsById(steps),
+  pages?: PagePassages,
 ) {
   const calls = [...byId].slice(-40);
-  const quotes = pageQuotes(answerPart(reply, 4000), messages, steps, new Set(calls.map(([id]) => id)));
+  const quotes = pageQuotes(answerPart(reply, 4000), messages, steps, new Set(calls.map(([id]) => id)), pages);
   const tag = (line: string, safety: boolean | undefined) => (safety ? `${SAFETY_TAG} ${line}` : line);
   const lines = calls.map(([id, c]) => {
     const quote = quotes.get(id);
@@ -837,11 +838,13 @@ export async function turnCalls(db: Database, run: { id: string; orgId: string }
     if (done.has(key)) repeated++;
     else if (call.result && !call.result.isError) done.add(key);
   }
+  const pages = new PagePassages();
   return {
     repeated,
     proof,
+    pages,
     tried: (harness: string[] = [], reply = "", messages: readonly ModelMessage[] = []) =>
-      triedLines(steps, harness, reply, messages, calls),
+      triedLines(steps, harness, reply, messages, calls, pages),
   };
 }
 

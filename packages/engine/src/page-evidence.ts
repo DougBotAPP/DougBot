@@ -126,6 +126,21 @@ function passages(content: string): string[] {
   return parts.map((part) => flat(part.join(" ")));
 }
 
+/** Reuse only parsing, within a single turn-end decision. The transcript and the step ledger
+ * independently validate calls, URLs, result status and visibility before looking up the text. */
+export class PagePassages {
+  private readonly parsed = new Map<string, string[]>();
+
+  read(content: string): readonly string[] {
+    const saved = this.parsed.get(content);
+    if (saved) return saved;
+    const result = passages(content);
+    // The judge sees at most 40 calls. Large reads still work without retaining a second copy.
+    if (this.parsed.size < 40 && content.length <= 32_000) this.parsed.set(content, result);
+    return result;
+  }
+}
+
 export interface QuoteGap {
   quotation: number;
   word: number;
@@ -201,7 +216,12 @@ function distinctQuotes(hits: Map<string, Set<number>>) {
 }
 
 /** Only explicit requests for literal quotations answered exclusively with page reads. */
-export function pageQuoteGap(request: string, reply: string, messages: readonly ModelMessage[]): boolean | QuoteGap {
+export function pageQuoteGap(
+  request: string,
+  reply: string,
+  messages: readonly ModelMessage[],
+  pages?: PagePassages,
+): boolean | QuoteGap {
   if (
     !/\b(?:verbatim|exact (?:quotes?|wording|passages?)|(?:trechos?|citaç(?:ão|ões)|frases?|textos?) (?:literal|literais|exat[oa]s?)|literalmente)\b/i.test(
       request,
@@ -232,7 +252,7 @@ export function pageQuoteGap(request: string, reply: string, messages: readonly 
   for (const { url, content } of reads.values()) {
     if (!content) continue;
     const source = url && normalizeUrl(url);
-    const body = passages(content);
+    const body = pages?.read(content) ?? passages(content);
     parts.push(...body);
     if (!source || !sources.has(source)) continue;
     const indices = hits.get(source) ?? new Set<number>();
@@ -284,6 +304,7 @@ export function pageQuotes(
   messages: readonly ModelMessage[],
   steps: readonly { kind: string; data: Record<string, unknown> }[],
   visible: ReadonlySet<string>,
+  pages?: PagePassages,
 ) {
   const matches = new Map<string, string>();
   if (!messages.length) return matches;
@@ -328,7 +349,7 @@ export function pageQuotes(
   for (const id of finished) {
     const read = reads.get(id);
     if (!read?.content || !read.url) continue;
-    const parts = passages(read.content);
+    const parts = pages?.read(read.content) ?? passages(read.content);
     const found = quotes.filter((quote) => parts.some((s) => contains(s, quote)));
     candidates.set(id, found);
     for (const quote of found) {
