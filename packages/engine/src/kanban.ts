@@ -1,5 +1,18 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, desc, eq, inArray, isNotNull, isNull, type SQL, schema, sql } from "@dougbot/db";
+import {
+  and,
+  asc,
+  type Database,
+  desc,
+  type Executor,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  type SQL,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { recordAudit } from "./audit";
 import { formatCsv, parseCsvRecords } from "./csv";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -324,12 +337,15 @@ async function listRow(db: Database, orgId: string, listId: string): Promise<Lis
   return row;
 }
 
-async function cardRow(db: Database, orgId: string, cardId: string): Promise<CardRow> {
-  const [row] = await db
-    .select()
+async function accessibleCard(db: Executor, actor: KanbanActor, orgId: string, cardId: string, lock = false) {
+  const query = db
+    .select({ card: kanbanCards, board: kanbanBoards })
     .from(kanbanCards)
+    .innerJoin(kanbanBoards, and(eq(kanbanBoards.id, kanbanCards.boardId), eq(kanbanBoards.orgId, kanbanCards.orgId)))
     .where(and(eq(kanbanCards.id, cardId), eq(kanbanCards.orgId, orgId)));
+  const [row] = await (lock ? query.for("update", { of: kanbanCards }) : query);
   if (!row) throw new NotFoundError("Card not found", "kanban.not_found");
+  await requireBoardAccess(db, actor, row.board);
   return row;
 }
 
@@ -1539,9 +1555,7 @@ export async function getCard(
   cardId: string,
 ): Promise<KanbanCardView> {
   await mayRead(db, actor, orgId);
-  const row = await cardRow(db, orgId, cardId);
-  const board = await boardRow(db, orgId, row.boardId);
-  await requireBoardAccess(db, actor, board);
+  const { card: row } = await accessibleCard(db, actor, orgId, cardId);
   const rels = await resolveCardRelations(db, orgId, [row]);
   return cardView(row, rels);
 }
@@ -1559,9 +1573,7 @@ export async function updateCard(
 ): Promise<KanbanCardView> {
   const { db } = deps;
   await mayChange(db, actor, orgId);
-  const card = await cardRow(db, orgId, cardId);
-  const board = await boardRow(db, orgId, card.boardId);
-  await requireBoardAccess(db, actor, board);
+  const { card, board } = await accessibleCard(db, actor, orgId, cardId);
   const fields = await cardFields(db, orgId, board, patch, card);
   const target = patch.listId ?? card.listId;
   let fromList: ListRow | undefined;
@@ -1697,70 +1709,68 @@ export async function updateCard(
 export async function deleteCard(deps: KanbanDeps, actor: KanbanActor, orgId: string, cardId: string) {
   const { db } = deps;
   await mayChange(db, actor, orgId);
-  const card = await cardRow(db, orgId, cardId);
-  const board = await boardRow(db, orgId, card.boardId);
-  await requireBoardAccess(db, actor, board);
+  const { card } = await accessibleCard(db, actor, orgId, cardId);
   await db.delete(kanbanCards).where(eq(kanbanCards.id, card.id));
   await touched(deps, orgId, card.boardId);
 }
 
-export async function addCardComment(
+async function changeComment(
   deps: KanbanDeps,
   actor: KanbanActor,
   orgId: string,
   cardId: string,
-  text: string,
+  change: { text: string } | { remove: string },
 ): Promise<KanbanCardView> {
   const { db } = deps;
   await mayChange(db, actor, orgId);
-  const card = await cardRow(db, orgId, cardId);
-  const board = await boardRow(db, orgId, card.boardId);
-  await requireBoardAccess(db, actor, board);
-  const body = longText(text, KANBAN_LIMITS.comment).trim();
-  if (!body) throw new ValidationError("Write something", "kanban.comment");
-  if (card.comments.length >= KANBAN_LIMITS.comments)
-    throw new ValidationError("This card has too many comments", "kanban.limit");
-  const commentId = newId();
-  const comment: KanbanComment = { id: commentId, by: authorOf(actor), text: body, at: Date.now() };
-  const comments = [...card.comments, comment];
-  await db.transaction(async (tx) => {
+  const me = authorOf(actor);
+  const { board, card, added } = await db.transaction(async (tx) => {
+    // Comments share one JSON array. Check capacity and authorship on the locked version.
+    const { board, card } = await accessibleCard(tx, actor, orgId, cardId, true);
+    let comments: KanbanComment[];
+    let added: KanbanComment | undefined;
+    if ("remove" in change) {
+      const comment = card.comments.find((c) => c.id === change.remove);
+      if (!comment) throw new NotFoundError("Comment not found", "kanban.not_found");
+      if (comment.by.type !== me.type || comment.by.id !== me.id) throw new ForbiddenError();
+      comments = card.comments.filter((c) => c.id !== change.remove);
+    } else {
+      const body = longText(change.text, KANBAN_LIMITS.comment).trim();
+      if (!body) throw new ValidationError("Write something", "kanban.comment");
+      if (card.comments.length >= KANBAN_LIMITS.comments)
+        throw new ValidationError("This card has too many comments", "kanban.limit");
+      added = { id: newId(), by: me, text: body, at: Date.now() };
+      comments = [...card.comments, added];
+    }
     await tx.update(kanbanCards).set({ comments, updatedAt: new Date() }).where(eq(kanbanCards.id, card.id));
-    await recordCardActivity(tx, {
-      orgId,
-      boardId: board.id,
-      cardId: card.id,
-      actor,
-      kind: "commented",
-      diff: { commentId },
-    });
+    if (added)
+      await recordCardActivity(tx, {
+        orgId,
+        boardId: board.id,
+        cardId,
+        actor,
+        kind: "commented",
+        diff: { commentId: added.id },
+      });
+    return { board, card, added };
   });
-  await touched(deps, orgId, card.boardId);
-  notifyKanbanCardComment(deps, authorOf(actor), board, card, commentId, body).catch(() => {});
-  return getCard(db, actor, orgId, card.id);
+  await touched(deps, orgId, board.id);
+  if (added) notifyKanbanCardComment(deps, me, board, card, added.id, added.text).catch(() => {});
+  return getCard(db, actor, orgId, cardId);
 }
 
-export async function deleteCardComment(
+export function addCardComment(deps: KanbanDeps, actor: KanbanActor, orgId: string, cardId: string, text: string) {
+  return changeComment(deps, actor, orgId, cardId, { text });
+}
+
+export function deleteCardComment(
   deps: KanbanDeps,
   actor: KanbanActor,
   orgId: string,
   cardId: string,
   commentId: string,
-): Promise<KanbanCardView> {
-  const { db } = deps;
-  await mayChange(db, actor, orgId);
-  const card = await cardRow(db, orgId, cardId);
-  const board = await boardRow(db, orgId, card.boardId);
-  await requireBoardAccess(db, actor, board);
-  const comment = card.comments.find((c) => c.id === commentId);
-  if (!comment) throw new NotFoundError("Comment not found", "kanban.not_found");
-  const me = authorOf(actor);
-  if (comment.by.type !== me.type || comment.by.id !== me.id) throw new ForbiddenError();
-  await db
-    .update(kanbanCards)
-    .set({ comments: card.comments.filter((c) => c.id !== commentId), updatedAt: new Date() })
-    .where(eq(kanbanCards.id, card.id));
-  await touched(deps, orgId, card.boardId);
-  return getCard(db, actor, orgId, card.id);
+) {
+  return changeComment(deps, actor, orgId, cardId, { remove: commentId });
 }
 
 // ── Search, Activity & CSV ────────────────────────────────────────────────────────────────────────────────────────
@@ -1903,9 +1913,7 @@ export async function listCardActivity(
   options: { limit?: number; offset?: number } = {},
 ): Promise<{ items: KanbanCardActivityView[]; total: number }> {
   await mayRead(db, actor, orgId);
-  const card = await cardRow(db, orgId, cardId);
-  const board = await boardRow(db, orgId, card.boardId);
-  await requireBoardAccess(db, actor, board);
+  const { card } = await accessibleCard(db, actor, orgId, cardId);
   const limit = Math.max(1, Math.min(200, Math.floor(options.limit ?? 50)));
   const offset = Math.max(0, Math.floor(options.offset ?? 0));
   const [rows, countRows] = await Promise.all([
