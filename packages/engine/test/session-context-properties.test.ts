@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { and, eq, schema, sql } from "@dougbot/db";
 import {
+  addRunStep,
   buildReplacementHandoff,
   buildRunContext,
   createContextToolSource,
@@ -21,6 +22,7 @@ import {
   resolveConversationScope,
   sessionMessages,
   startSession,
+  whileHeld,
 } from "../src";
 import { runInSessionSql, sessionWindowOfRun } from "../src/conversation-sessions";
 import { inSessionOf } from "../src/run-scope";
@@ -54,6 +56,61 @@ async function conversation() {
   const next = () => startSession(db, owner.id, org.id, dm.id);
   return { fx, db, org, dm, agent, owner, status, say, next };
 }
+
+test("481e8bb10c: resuming the main conversation never reports a browser panel as another answer here", async () => {
+  const { db, say } = await conversation();
+  const { run } = await say("Aguarde a confirmação");
+  await addRunStep(db, run, "approval", { approvalId: "hold" });
+  for (let i = 0; i < 3; i++) {
+    const panel = await say(`PAINEL-${i}`, { panelSession: true });
+    await say(`CONTINUAÇÃO-${i}`, { threadId: panel.message.id });
+    await say(`PRINCIPAL-${i}`);
+    const note = await whileHeld(db, run);
+    expect(note).toContain(`PRINCIPAL-${i}`);
+    expect(note).not.toContain("PAINEL-");
+    expect(note).not.toContain("CONTINUAÇÃO-");
+  }
+});
+
+test("0f1fad2b3d: only messages and sibling runs strictly after the pause enter the catch-up", async () => {
+  const { db, say } = await conversation();
+  const { run } = await say("Espere a aprovação");
+  await addRunStep(db, run, "approval", { approvalId: "hold" });
+  const { run: sibling } = await say("PEDIDO");
+  const answer = await insertMessage(db, {
+    orgId: sibling.orgId,
+    channelId: sibling.channelId,
+    author: { type: "agent", agentId: sibling.agentId, runId: sibling.id, hop: sibling.hop },
+    body: "RESPOSTA",
+  });
+  // Redispatches happen later but do not move the time the agent actually paused.
+  await addRunStep(db, run, "context", { redispatchedMessageIds: [sibling.triggerMessageId] });
+  const steps = schema.agentRunSteps;
+  const moment = (n: number) => sql`timestamptz '2026-03-01 01:02:03+00' + ${n} * interval '1 microsecond'`;
+  for (const cut of [1, 501, 999, 1000]) {
+    await db
+      .update(steps)
+      .set({ createdAt: moment(cut) })
+      .where(and(eq(steps.runId, run.id), eq(steps.kind, "approval")));
+    for (const start of [-1, 0, 1]) {
+      await db
+        .update(runs)
+        .set({ createdAt: moment(cut + start) })
+        .where(eq(runs.id, sibling.id));
+      for (const end of [-1, 0, 1].filter((n) => n >= start)) {
+        await db
+          .update(schema.messages)
+          .set({ createdAt: moment(cut + end) })
+          .where(eq(schema.messages.id, answer.id));
+        const note = (await whileHeld(db, run)) ?? "";
+        expect([note.includes("PEDIDO"), note.includes("RESPOSTA")], `${cut}:${start},${end}`).toEqual([
+          start > 0,
+          end > 0,
+        ]);
+      }
+    }
+  }
+});
 
 test("99fc393f32: every new session starts without the preceding model, prefix or tool groups", async () => {
   const { fx, db, org, agent, say, next } = await conversation();

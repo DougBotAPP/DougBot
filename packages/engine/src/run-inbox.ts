@@ -5,7 +5,6 @@ import {
   type Database,
   type Executor,
   eq,
-  gt,
   gte,
   inArray,
   isNull,
@@ -25,7 +24,7 @@ import type { Message } from "./messages";
 import { type NoticeKind, SELF_REPORT_NOTICES } from "./notices";
 import { stripSentinel } from "./reply-policy";
 import { holdsMessages } from "./run-hold";
-import { inChannelRun, inCurrentSession, inSessionOf } from "./run-scope";
+import { inChannelRun, inCurrentSession, inSessionOf, mainTimelineSql } from "./run-scope";
 import { type AgentRun, addRunStep, replyThreadOf } from "./runs";
 
 const { agentConsultations, agentRunSteps, agentRuns, agentWorks, agents, approvals, channels, messages, users } =
@@ -521,11 +520,12 @@ export async function whileHeld(
   // The pause: its last step of its own. Handing its inbox on (`handOn`) writes a step after the run it
   // started, which would hide that run and its trigger.
   const [paused] = await db
-    .select({ at: sql<string | null>`max(${agentRunSteps.createdAt})` })
+    .select({ at: sql<string | null>`max(${agentRunSteps.createdAt})::text` })
     .from(agentRunSteps)
     .where(and(eq(agentRunSteps.runId, run.id), sql`not (${agentRunSteps.data} ? 'redispatchedMessageIds')`));
   if (!paused?.at) return null;
-  const since = new Date(paused.at);
+  // Keep the database instant: a Date would also admit messages from just before the pause.
+  const since = sql`${paused.at}::timestamptz`;
   const threadId = replyThreadOf(run);
   const rows = await db
     .select({
@@ -544,7 +544,7 @@ export async function whileHeld(
         eq(messages.channelId, run.channelId),
         // Its conversation, as `startOrJoinRun` finds the run: its thread (a run asked in the main timeline
         // answers there and in the replies under its trigger).
-        or(eq(messages.threadId, run.threadRootId), threadId ? undefined : isNull(messages.threadId)),
+        or(eq(messages.threadId, run.threadRootId), threadId ? undefined : mainTimelineSql()),
         isNull(messages.deletedAt),
         // Only its own session's (docs/adr/doug-0056-conversation-sessions.md): what came after a "Nova sessão" is the
         // new session's, which a run of the one before never reads (`inSessionOf`, run-scope.ts).
@@ -552,18 +552,18 @@ export async function whileHeld(
           and(
             eq(messages.authorAgentId, run.agentId),
             ne(messages.agentRunId, run.id),
-            gt(messages.createdAt, since),
+            sql`${messages.createdAt} > ${since}`,
             sql`exists (select 1 from agent_runs mr where mr.id = ${messages.agentRunId}
               and ${inSessionOf(sql`mr`, run.createdAt, run.id)})`,
           ),
           // A run started since: its trigger may be older (queued here while it ran, then handed on).
           sql`${messages.id} in (select r.trigger_message_id from agent_runs r where r.org_id = ${run.orgId}::uuid
             and r.agent_id = ${run.agentId}::uuid and r.channel_id = ${run.channelId}::uuid and r.id <> ${run.id}::uuid
-            and r.created_at > ${since.toISOString()}::timestamptz and ${inSessionOf(sql`r`, run.createdAt, run.id)})`,
+            and r.created_at > ${since} and ${inSessionOf(sql`r`, run.createdAt, run.id)})`,
         ),
       ),
     )
-    .orderBy(asc(messages.createdAt))
+    .orderBy(asc(messages.createdAt), asc(messages.id))
     .limit(10);
   // Background work reads only what was said for its asker: anyone else's ask runs after it, as them (`steerWork`), so
   // neither their words nor the agent's answers to them reach it.
