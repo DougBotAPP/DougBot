@@ -1462,7 +1462,8 @@ async function insertArtifact(
   const note = input.note?.trim().slice(0, 500) || null;
   const runId = actor.type === "agent" ? (actor.runId ?? null) : null;
   const versionId = Bun.randomUUIDv7();
-  const { row, versionRow: createdVersion } = await db.transaction(async (tx) => {
+  let rejected = false;
+  const creation = db.transaction(async (tx) => {
     if (!input.inTx) {
       // One statement: insert artifact, version 1, search outbox job, and acquire+read the org audit head.
       const orgLower = uuidCase(orgId);
@@ -1625,7 +1626,12 @@ async function insertArtifact(
         runId,
       })
       .returning();
-    await input.inTx(tx, a);
+    try {
+      await input.inTx(tx, a);
+    } catch (error) {
+      rejected = true;
+      throw error;
+    }
     if (inDrive) await enqueueIndex(tx, { orgId, kind: "file", sourceId: id });
     await recordAudit(tx, {
       orgId,
@@ -1635,6 +1641,11 @@ async function insertArtifact(
       details: { kind: input.kind, version: 1, size: blob.size },
     });
     return { row: a, versionRow: v ?? null };
+  });
+  const { row, versionRow: createdVersion } = await creation.catch(async (error) => {
+    // A rejected attachment never reaches COMMIT. An ambiguous connection failure at COMMIT must keep the bytes.
+    if (rejected) await blob.store.delete(blob.key).catch(() => undefined);
+    throw error;
   });
   if (cachesEnabled()) {
     caches.artifacts.updateAndNotify(`${orgId}:${row.id}`, row);
@@ -1767,11 +1778,12 @@ export async function createArtifact(
  * A document from Markdown (ADR 0200): a live file people and agents then edit together, made where `createArtifact`
  * makes any file. Refused past the documents' limits, as a live file is.
  */
-async function createDocument(
+export async function createDocument(
   deps: ArtifactDeps,
   actor: ArtifactActor,
   orgId: string,
   input: { title: string; markdown: string; channelId?: string | null; threadId?: string | null; note?: string | null },
+  link?: (tx: Executor, id: string) => Promise<void>,
 ): Promise<ArtifactDetailView> {
   const doc = documentFromMarkdown(input.markdown, originOfActor(actor));
   try {
@@ -1779,14 +1791,20 @@ async function createDocument(
     if (over) throw new ValidationError(`The file would be too large (${over})`, "live.too_large", { limit: over });
     const problems = liveProblems(doc);
     if (problems.length > 0) throw new ValidationError(`The file can't be made: ${problems[0]}`);
-    const artifact = await insertLiveArtifact(deps, actor, orgId, {
-      kind: "document",
-      title: input.title,
-      channelId: input.channelId,
-      threadId: input.threadId,
-      doc,
-      note: input.note ?? null,
-    });
+    const artifact = await insertLiveArtifact(
+      deps,
+      actor,
+      orgId,
+      {
+        kind: "document",
+        title: input.title,
+        channelId: input.channelId,
+        threadId: input.threadId,
+        doc,
+        note: input.note ?? null,
+      },
+      link,
+    );
     return detail(artifact, 1, liveContentOf(doc, "document"));
   } finally {
     doc.destroy();
@@ -4597,6 +4615,8 @@ export async function insertLiveArtifact(
     /** Who else sees it, when not the default of where it is placed (`insertArtifact`). */
     sharing?: FileSharing;
   },
+  /** Attach the new live file to its source in the same transaction, before publishing it. */
+  link?: (tx: Executor, id: string) => Promise<void>,
 ): Promise<ArtifactView> {
   const place = await placeFile(deps.db, actor, orgId, input);
   const id = Bun.randomUUIDv7();
@@ -4630,6 +4650,7 @@ export async function insertLiveArtifact(
         createdAt: at,
         updatedAt: at,
       });
+      await link?.(tx, id);
       if (assets.length > 0) await tx.insert(schema.liveAssets).values(assets);
     },
   });
