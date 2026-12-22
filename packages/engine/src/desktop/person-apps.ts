@@ -24,6 +24,7 @@ import { canonicalJson, type JsonSchema } from "../tools/json-schema";
 import { accessWithNeeds, freshGrantedKeys, grantedScopeKeys, isAllowed } from "../tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { untrustedBlock } from "../untrusted";
+import { AppChanges } from "./app-changes";
 import { type AppGuide, exactVoiceControl, snapshotOf } from "./app-guide";
 import {
   approvedControl,
@@ -549,6 +550,7 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
   const hub = deps.machines?.hub;
   const enabled = deps.enabled === true;
   /** Snapshot -> the app it read, so an action's answer can read that app again. */
+  const changes = new AppChanges();
   const snapshotApps = new Map<string, string>();
   const snapshotKey = (ctx: ToolContext, machineId: string, snapshot: string) =>
     `${ctx.orgId}:${ctx.agentId}:${ctx.runId}:${machineId}:${snapshot}`;
@@ -652,6 +654,7 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
     find: boolean,
     machineId?: string,
     guide?: string,
+    changesOnly = false,
   ): Promise<ToolOutput> {
     const done = await run(ctx, find ? "find" : "snapshot", ["--app", app, ...args], { machineId });
     if ("refused" in done) return { content: done.refused, isError: true };
@@ -740,6 +743,13 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
         content: `One matching control. No mouse movement or click. Only for an explicit request to show where: name the app and control in the approval reason, request apps_act point once, then stop.\n${screenBlock(control)}`,
       };
     }
+    const key = JSON.stringify([ctx.orgId, ctx.agentId, ctx.runId, done.ownerUserId, done.machineId, app]);
+    const text = changes.render(
+      key,
+      done.reply.data,
+      seen.text,
+      changesOnly && !find && !guide && !args.includes("--root") && seen.wholeTree,
+    );
     if (!seen.text) {
       return {
         content: find
@@ -748,7 +758,7 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
       };
     }
     const partial = seen.complete ? "" : "\nThis is only part of it: name a region with `root` to read inside it.";
-    return { content: `${app} on ${done.machineName}:${partial}\n${screenBlock(seen.text)}` };
+    return { content: `${app} on ${done.machineName}:${partial}\n${screenBlock(text)}` };
   }
 
   const tool = (
@@ -888,6 +898,11 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
             description: "Only the elements whose name, value or text has these words.",
             maxLength: 200,
           },
+          changes_only: {
+            type: "boolean",
+            description:
+              "Opt in on consecutive whole app reads. Omit unchanged table rows after the first. Old refs expire. Omit this option to see all current refs.",
+          },
           root: { type: "string", description: "A ref of a region (a list, a pane) to read inside.", maxLength: 60 },
         },
         required: ["app"],
@@ -920,6 +935,7 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
           false,
           machineId,
           guide,
+          input.changes_only === true,
         );
       },
     ),
