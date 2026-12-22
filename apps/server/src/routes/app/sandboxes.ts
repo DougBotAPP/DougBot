@@ -8,9 +8,9 @@ import {
   setAgentBrowserDomains,
   updateSandboxSettings,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { ComputerTarget } from "../machines";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Agent computer"];
 const Computer = z
@@ -60,6 +60,7 @@ const AgentBrowser = z
 export function sandboxRoutes(deps: AppDeps) {
   const { db } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const settingsView = async (orgId: string) => {
     const s = await getSandboxSettings(db, orgId);
@@ -70,32 +71,26 @@ export function sandboxRoutes(deps: AppDeps) {
       requireApproval: s.requireApproval,
     };
   };
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/computer",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/computer",
+    {
       summary: "Which computer the agent uses (owner or admins)",
       request: { params: AgentParams },
       responses: { 200: json(Computer), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json(await getAgentComputer(db, c.get("user").id, orgId, agentId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/sandbox-settings",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/sandbox-settings",
+    {
       summary: "Settings of the agents' computers in the organization",
       request: { params: OrgParams },
       responses: { 200: json(Settings), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
@@ -103,12 +98,9 @@ export function sandboxRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/sandbox-settings",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/sandbox-settings",
+    {
       summary: "Change the computers' settings (admins): on/off, a command's default timeout, approval",
       request: {
         params: OrgParams,
@@ -121,7 +113,7 @@ export function sandboxRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Settings), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await updateSandboxSettings(db, c.get("user").id, orgId, c.req.valid("json"));
@@ -130,28 +122,22 @@ export function sandboxRoutes(deps: AppDeps) {
   );
 
   const machinesHub = () => deps.extras?.sandbox?.machines?.hub;
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/browser",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/browser",
+    {
       summary: "The agent's browser: whether its computer can serve it, and the sites it may open (ADR 0040)",
       request: { params: AgentParams },
       responses: { 200: json(AgentBrowser), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json(await getAgentBrowser(db, machinesHub(), c.get("user").id, orgId, agentId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/agents/{agentId}/browser",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/agents/{agentId}/browser",
+    {
       summary: "Set the sites the agent's browser may open (owner or admins); null or empty = any site",
       request: {
         params: AgentParams,
@@ -162,7 +148,7 @@ export function sandboxRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(AgentBrowser), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const { allowedDomains } = c.req.valid("json");

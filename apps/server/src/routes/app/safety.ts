@@ -7,7 +7,7 @@ import {
   reportMessage,
   unblockPerson,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { bodyLimit } from "hono/body-limit";
 import { apiError } from "../../http/errors";
 import { version } from "../../version";
@@ -20,7 +20,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 
 const tags = ["Safety"];
@@ -40,6 +40,7 @@ const BlockedPerson = z
 export function safetyRoutes(deps: AppDeps) {
   const { db, config, adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const support = config.SUPPORT_EMAIL
     ? {
@@ -57,12 +58,9 @@ export function safetyRoutes(deps: AppDeps) {
     }),
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/channels/{channelId}/messages/{messageId}/report",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/channels/{channelId}/messages/{messageId}/report",
+    {
       summary: "Report a message (a person's or an agent's)",
       description:
         "Anyone who reads the conversation. One report per person and message: `reported` is false when it was already sent. " +
@@ -77,7 +75,7 @@ export function safetyRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ reported: z.boolean() })), 429: errors[400], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, channelId, messageId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -88,34 +86,28 @@ export function safetyRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/blocks",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/blocks",
+    {
       summary: "The people I blocked in this workspace",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ blocks: z.array(BlockedPerson) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ blocks: await listBlocked(db, c.get("user").id, orgId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/blocks/{userId}",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/blocks/{userId}",
+    {
       summary: "Block a member",
       description:
         "No DM either way between the two, and nothing they do reaches me as a notification. Blocking again changes nothing.",
       request: { params: BlockParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, userId } = c.req.valid("param");
       await blockPerson(db, c.get("user").id, orgId, userId);
@@ -123,16 +115,13 @@ export function safetyRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/blocks/{userId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/blocks/{userId}",
+    {
       summary: "Unblock a person",
       request: { params: BlockParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, userId } = c.req.valid("param");
       await unblockPerson(db, c.get("user").id, orgId, userId);

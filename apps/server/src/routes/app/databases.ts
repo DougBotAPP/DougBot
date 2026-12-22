@@ -9,7 +9,7 @@ import {
   setAgentDatabase,
   updateDatabaseConnection,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import {
   type AppDeps,
   body,
@@ -19,7 +19,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 
 const tags = ["Databases"];
@@ -105,6 +105,7 @@ const ConnectionParams = OrgParams.extend({ connectionId: z.uuid() });
 export function databaseRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const dbDeps: DatabaseDeps = {
     db,
@@ -113,34 +114,28 @@ export function databaseRoutes(deps: AppDeps) {
     resolveHost: deps.extras?.resolveHost,
   };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/databases",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/databases",
+    {
       summary: "Connected databases and which agents read them (no passwords)",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ connections: z.array(DatabaseConnection) })), ...errors },
-    }),
+    },
     async (c) => {
       const connections = await listDatabaseConnections(db, c.get("user").id, c.req.valid("param").orgId);
       return c.json({ connections }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/databases",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/databases",
+    {
       summary: "Connect a Postgres database (admins); tested before saving",
       description:
         "Give `url` (postgres://user:password@host:5432/database) or the fields; fields win. 409 when databases are off on this server.",
       request: { params: OrgParams, body: body(ConnectionInput) },
       responses: { 201: json(z.object({ connection: DatabaseConnection }), "Connected"), ...testFailed, ...errors },
-    }),
+    },
     async (c) => {
       const r = await createDatabaseConnection(
         dbDeps,
@@ -153,12 +148,9 @@ export function databaseRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/databases/{connectionId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/databases/{connectionId}",
+    {
       summary:
         "Rename a database, turn its tools on or off for every agent, or reconnect it with a new address or password (tested first) (admins)",
       request: {
@@ -166,7 +158,7 @@ export function databaseRoutes(deps: AppDeps) {
         body: body(ConnectionInput.extend({ offActions: z.array(DbAction).max(3).optional() })),
       },
       responses: { 200: json(z.object({ connection: DatabaseConnection })), ...testFailed, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, connectionId } = c.req.valid("param");
       const r = await updateDatabaseConnection(dbDeps, c.get("user").id, orgId, connectionId, c.req.valid("json"));
@@ -175,16 +167,13 @@ export function databaseRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/databases/{connectionId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/databases/{connectionId}",
+    {
       summary: "Disconnect a database (agents lose access; the password is forgotten) (admins)",
       request: { params: ConnectionParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, connectionId } = c.req.valid("param");
       await revokeDatabaseConnection(dbDeps, c.get("user").id, orgId, connectionId);
@@ -192,17 +181,14 @@ export function databaseRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/databases/{connectionId}/tables",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/databases/{connectionId}/tables",
+    {
       summary: "A database's tables (for limiting an agent to some of them) (admins)",
       description: "On a whole server, `database` picks one of its databases (default: the sample).",
       request: { params: ConnectionParams, query: z.object({ database: z.string().min(1).max(63).optional() }) },
       responses: { 200: json(z.object({ tables: z.array(DatabaseTable) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, connectionId } = c.req.valid("param");
       const { database } = c.req.valid("query");
@@ -211,16 +197,13 @@ export function databaseRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/databases/{connectionId}/databases",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/databases/{connectionId}/databases",
+    {
       summary: "The databases of a whole-server connection (admins); `refresh=1` reads the list again",
       request: { params: ConnectionParams, query: z.object({ refresh: z.enum(["0", "1"]).optional() }) },
       responses: { 200: json(z.object({ databases: z.array(z.string()) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, connectionId } = c.req.valid("param");
       const refresh = c.req.valid("query").refresh === "1";
@@ -231,28 +214,22 @@ export function databaseRoutes(deps: AppDeps) {
 
   // ── Agents' access ─────────────────────────────────────────────────────────
   const AgentParams = OrgParams.extend({ agentId: z.uuid() });
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/databases",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/databases",
+    {
       summary: "What an agent may read in each connected database",
       request: { params: AgentParams },
       responses: { 200: json(z.object({ databases: z.array(AgentDatabase) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json({ databases: await getAgentDatabases(db, c.get("user").id, orgId, agentId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/agents/{agentId}/databases/{connectionId}",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/agents/{agentId}/databases/{connectionId}",
+    {
       summary: "Set an agent's access to a database: read or not, and its rules (admins)",
       description:
         'Tables are `schema.table` and hidden columns `schema.table.column` (`public` when no schema), written as SQL: names with capitals, spaces, dots or symbols in double quotes (`dbo.customers."Tax ID"`).',
@@ -261,7 +238,7 @@ export function databaseRoutes(deps: AppDeps) {
         body: body(z.object({ level: z.enum(["none", "read"]), policy: DatabasePolicy })),
       },
       responses: { 200: json(AgentDatabase), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId, connectionId } = c.req.valid("param");
       const r = await setAgentDatabase(db, c.get("user").id, orgId, agentId, connectionId, c.req.valid("json"));

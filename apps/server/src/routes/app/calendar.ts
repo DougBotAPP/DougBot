@@ -8,7 +8,7 @@ import {
   respondToEvent,
   updateCalendarEvent,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import {
   type AppDeps,
   body,
@@ -18,7 +18,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 
 const tags = ["Calendar"];
@@ -106,15 +106,13 @@ const Proposal = z
 export function calendarRoutes(deps: AppDeps) {
   const { db, adapters, config } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const calendar: CalendarDeps = { db, pubsub: adapters.pubsub, publicUrl: config.PUBLIC_URL };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/calendar",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/calendar",
+    {
       summary: "Events, routine runs, reminders, issue deadlines and my pending proposals between from and to",
       request: { params: OrgParams, query: z.object({ from: z.string(), to: z.string() }) },
       responses: {
@@ -158,7 +156,7 @@ export function calendarRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { from, to } = c.req.valid("query");
@@ -166,12 +164,9 @@ export function calendarRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/calendar/events",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/calendar/events",
+    {
       summary: "Create an event and invite the participants",
       request: {
         params: OrgParams,
@@ -195,7 +190,7 @@ export function calendarRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(CalendarEvent, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const created = await createCalendarEvent(
         calendar,
@@ -208,12 +203,9 @@ export function calendarRoutes(deps: AppDeps) {
   );
 
   const EventParams = OrgParams.extend({ eventId: z.uuid() });
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/calendar/events/{eventId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/calendar/events/{eventId}",
+    {
       summary: "Edit an event (its creator or admins); repeating ones: only this, this and the next ones, or all",
       request: {
         params: EventParams,
@@ -236,26 +228,23 @@ export function calendarRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(CalendarEvent), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, eventId } = c.req.valid("param");
       return c.json(await updateCalendarEvent(calendar, c.get("user").id, orgId, eventId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/calendar/events/{eventId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/calendar/events/{eventId}",
+    {
       summary: "Delete an event; repeating ones: only this, this and the next ones, or all",
       request: {
         params: EventParams,
         query: z.object({ scope: Scope.optional(), occurrenceStart: z.string().optional() }),
       },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, eventId } = c.req.valid("param");
       await deleteCalendarEvent(calendar, c.get("user").id, orgId, eventId, c.req.valid("query"));
@@ -263,19 +252,16 @@ export function calendarRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/calendar/events/{eventId}/rsvp",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/calendar/events/{eventId}/rsvp",
+    {
       summary: "Accept or decline an invitation",
       request: {
         params: OrgParams.extend({ eventId: z.uuid() }),
         body: body(z.object({ status: z.enum(["accepted", "declined"]) })),
       },
       responses: { 200: json(CalendarEvent), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, eventId } = c.req.valid("param");
       return c.json(await respondToEvent(calendar, c.get("user").id, orgId, eventId, c.req.valid("json").status), 200);
@@ -283,32 +269,26 @@ export function calendarRoutes(deps: AppDeps) {
   );
 
   const ProposalParams = OrgParams.extend({ proposalId: z.uuid() });
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/calendar/proposals/{proposalId}/confirm",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/calendar/proposals/{proposalId}/confirm",
+    {
       summary: "Confirm an agent's proposal: creates the event and invites the people",
       request: { params: ProposalParams },
       responses: { 200: json(CalendarEvent), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, proposalId } = c.req.valid("param");
       return c.json(await confirmCalendarProposal(calendar, c.get("user").id, orgId, proposalId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/calendar/proposals/{proposalId}/dismiss",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/calendar/proposals/{proposalId}/dismiss",
+    {
       summary: "Dismiss an agent's proposal",
       request: { params: ProposalParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, proposalId } = c.req.valid("param");
       await dismissCalendarProposal(calendar, c.get("user").id, orgId, proposalId);

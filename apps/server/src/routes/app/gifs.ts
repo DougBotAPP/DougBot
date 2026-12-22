@@ -1,9 +1,9 @@
 import { GIF_ID_PATTERN, GIF_PAGE_MAX, GIF_SIZES, type GifSize } from "@dougbot/adapters";
 import { GIF_CATEGORIES, GIF_CATEGORY_IDS, mediaSettings, requirePermission } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
 import { imageFile } from "../../http/image-file";
-import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Chat"];
 
@@ -31,6 +31,7 @@ const Gif = z
 export function gifRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
   /** The provider and the workspace's rating for a member; null while GIFs are off here (no key, or turned off). */
@@ -42,12 +43,9 @@ export function gifRoutes(deps: AppDeps) {
     return settings.gifs ? { gifs, rating: settings.gifRating } : null;
   };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/gifs",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/gifs",
+    {
       summary: "Search GIFs: free text, a category, or what's trending (members)",
       description:
         "`category` searches that category's own query (English, which the provider matches best); else `q`; neither: trending. At the workspace's `gifRating`. Load each GIF with `GET …/gifs/{gifId}/media`. 404 `gifs.off` when the server has no GIF provider or no key for it, or the workspace turned GIFs off; 502 `gifs.unavailable` when the provider doesn't answer; 429 past 60 searches a minute.",
@@ -82,7 +80,7 @@ export function gifRoutes(deps: AppDeps) {
         502: errorResponse("The GIF provider didn't answer"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { q, category, offset = 0, limit = DEFAULT_PAGE, lang } = c.req.valid("query");

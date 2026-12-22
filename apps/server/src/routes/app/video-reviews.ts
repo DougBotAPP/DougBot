@@ -33,7 +33,7 @@ import {
   ValidationError,
   type VideoReviewDeps,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { rangedResponse } from "../../http/byte-range";
 import { apiError, errorResponse } from "../../http/errors";
 import {
@@ -45,7 +45,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 
 const tags = ["Video review"];
@@ -271,6 +271,7 @@ const VideoTemplate = z
  */
 export function videoReviewRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const reviews = (): VideoReviewDeps => {
     const d = deps.extras?.videoReviews;
@@ -285,16 +286,13 @@ export function videoReviewRoutes(deps: AppDeps) {
     (await deps.adapters.rateLimiter.consume(key, limit)).allowed;
 
   // The house editor's styles, each with its moving preview (docs/adr/doug-0136-sony-video-studio-and-encrypted-craft.md).
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/video-templates",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/video-templates",
+    {
       summary: "The editing styles a video can be made in, each with its moving preview",
       request: { params: OrgParams, query: z.object({ locale: z.string().max(20).optional() }) },
       responses: { 200: json(z.object({ templates: z.array(VideoTemplate) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       if (!(await getMembership(deps.db, c.get("user").id, orgId))) throw new NotFoundError();
@@ -303,28 +301,22 @@ export function videoReviewRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/video-reviews",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/video-reviews",
+    {
       summary: "Every review of the workspace (every member sees them, doug-0014), newest first",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ reviews: z.array(Summary) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ reviews: await listVideoReviews(reviews(), c.get("user").id, orgId) }, 200);
     },
   );
   // A person's work sent from Revisão itself (docs/adr/doug-0015-team-work-review.md).
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/video-reviews",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/video-reviews",
+    {
       summary:
         "Send work a person made (a video, or a design piece's slides) for the team's review, or its next version",
       description:
@@ -348,7 +340,7 @@ export function videoReviewRoutes(deps: AppDeps) {
         ...errors,
         429: errorResponse("Too many (`rate_limited`)"),
       },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       if (!(await allowed(`person-work:${user.id}`, SENDS))) return apiError(c, 429, "rate_limited", "Slow down");
@@ -357,16 +349,13 @@ export function videoReviewRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/video-reviews/{reviewId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/video-reviews/{reviewId}",
+    {
       summary: "A video in review: its versions and every note",
       request: { params: ReviewParams },
       responses: { 200: json(Review), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, reviewId } = c.req.valid("param");
       return c.json(await getVideoReview(reviews(), c.get("user").id, orgId, reviewId), 200);
@@ -517,28 +506,22 @@ export function videoReviewRoutes(deps: AppDeps) {
   });
   // A version's edit as a multi-track timeline (`video-timeline.ts` in the engine): read by whoever sees the review,
   // corrected by them in the editor; the agent keeps it with `set_review_timeline`.
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/video-reviews/{reviewId}/versions/{version}/timeline",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/video-reviews/{reviewId}/versions/{version}/timeline",
+    {
       summary: "A version's edit as a multi-track timeline; null when none was kept",
       request: { params: VersionParams },
       responses: { 200: json(z.object({ timeline: Timeline.nullable() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, reviewId, version } = c.req.valid("param");
       const timeline = await getReviewTimeline(reviews(), c.get("user").id, orgId, reviewId, version);
       return c.json({ timeline: timeline as Record<string, unknown> | null }, 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/video-reviews/{reviewId}/versions/{version}/timeline",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/video-reviews/{reviewId}/versions/{version}/timeline",
+    {
       summary: "Replace a version's timeline",
       description: "Answers with the timeline as kept: unknown keys dropped, waveform points within 0..1.",
       request: { params: VersionParams, body: body(z.object({ timeline: Timeline })) },
@@ -547,7 +530,7 @@ export function videoReviewRoutes(deps: AppDeps) {
         ...errors,
         429: errorResponse("Too many (`rate_limited`)"),
       },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       if (!(await allowed(`video-timeline:${user.id}`, TIMELINE_EDITS))) {
@@ -565,12 +548,9 @@ export function videoReviewRoutes(deps: AppDeps) {
       return c.json({ timeline: timeline as Record<string, unknown> }, 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/video-reviews/{reviewId}/design",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/video-reviews/{reviewId}/design",
+    {
       summary: "Save a design piece edited by hand as its next version (the open notes move along with it)",
       description:
         "Only on the newest version while it is in review: 409 `video_review.stale_version` when another version arrived, `video_review.not_open` once decided.",
@@ -585,7 +565,7 @@ export function videoReviewRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Summary), ...errors, 429: errorResponse("Too many (`rate_limited`)") },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       if (!(await allowed(`design-edit:${user.id}`, EDITS))) return apiError(c, 429, "rate_limited", "Slow down");
@@ -593,12 +573,9 @@ export function videoReviewRoutes(deps: AppDeps) {
       return c.json(await saveDesignEdit(reviews(), user.id, orgId, reviewId, c.req.valid("json")), 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/video-reviews/{reviewId}/notes",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/video-reviews/{reviewId}/notes",
+    {
       summary: "Pin a typed note to a second of a version (`atMs` null: about the whole video)",
       request: {
         params: ReviewParams,
@@ -617,7 +594,7 @@ export function videoReviewRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Note), ...errors, 429: errorResponse("Too many (`rate_limited`)") },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       if (!(await allowed(`video-review-note:${user.id}`, NOTES))) {
@@ -628,12 +605,9 @@ export function videoReviewRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/video-reviews/{reviewId}/notes/voice",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/video-reviews/{reviewId}/notes/voice",
+    {
       summary: "Pin a note said aloud: it is transcribed now and kept as its words",
       description:
         "422 `video_review.no_words` when nothing could be made out, `video_review.no_speech` on a server without speech-to-text.",
@@ -673,7 +647,7 @@ export function videoReviewRoutes(deps: AppDeps) {
         413: errorResponse("The recording is too large (`video_review.too_large`)"),
         429: errorResponse("Too many (`rate_limited`)"),
       },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       if (!(await allowed(`video-review-voice:${user.id}`, VOICE))) {
@@ -720,16 +694,13 @@ export function videoReviewRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/video-reviews/{reviewId}/notes/{noteId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/video-reviews/{reviewId}/notes/{noteId}",
+    {
       summary: "Take back one's own note, while it was not sent to the agent",
       request: { params: NoteParams },
       responses: { ...noContent, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, reviewId, noteId } = c.req.valid("param");
       await deleteReviewNote(reviews(), c.get("user").id, orgId, reviewId, noteId);
@@ -737,19 +708,16 @@ export function videoReviewRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/video-reviews/{reviewId}/dismissal",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/video-reviews/{reviewId}/dismissal",
+    {
       summary: "Hide or restore a version in the signed-in person's review feed",
       request: {
         params: ReviewParams,
         body: body(z.object({ version: z.number().int().positive(), dismissed: z.boolean() })),
       },
       responses: { ...noContent, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, reviewId } = c.req.valid("param");
       await dismissVideoReview(reviews(), c.get("user").id, orgId, reviewId, c.req.valid("json"));
@@ -757,12 +725,9 @@ export function videoReviewRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/video-reviews/{reviewId}/decision",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/video-reviews/{reviewId}/decision",
+    {
       summary:
         "Approve the newest version, or ask for changes: the notes go to the agent as a message from this person",
       request: {
@@ -781,7 +746,7 @@ export function videoReviewRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Summary), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, reviewId } = c.req.valid("param");
       return c.json(await decideVideoReview(reviews(), c.get("user").id, orgId, reviewId, c.req.valid("json")), 200);
@@ -789,28 +754,22 @@ export function videoReviewRoutes(deps: AppDeps) {
   );
 
   // Where each person is told of the changes asked of them (docs/adr/doug-0012-editor-delivery.md §11).
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/review-whatsapp",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/review-whatsapp",
+    {
       summary: "Each person's WhatsApp conversation for the changes asked of them",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ targets: z.array(WhatsAppTarget) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requireReviewer(c.get("user").id, orgId);
       return c.json({ targets: await reviewWhatsAppTargets(reviews().db, orgId) }, 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/review-whatsapp/{userId}",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/review-whatsapp/{userId}",
+    {
       summary: "Set where a person is told of the changes asked of them (a conversation of a number), or none",
       description:
         "Needs `assign_work`. 400 `review.bad_whatsapp` for a conversation that isn't one of this workspace's numbers.",
@@ -819,7 +778,7 @@ export function videoReviewRoutes(deps: AppDeps) {
         body: body(z.object({ accountId: z.uuid(), chatId: z.uuid() }).nullable()),
       },
       responses: { 200: json(z.object({ target: WhatsAppTarget.nullable() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, userId } = c.req.valid("param");
       const target = await setReviewWhatsApp(reviews().db, c.get("user").id, orgId, userId, c.req.valid("json"));
@@ -827,30 +786,24 @@ export function videoReviewRoutes(deps: AppDeps) {
     },
   );
   // An editor's delivery from a task (docs/adr/doug-0012-editor-delivery.md).
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/issues/{issueId}/video-delivery",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/issues/{issueId}/video-delivery",
+    {
       summary: "The video reviews sent from this task, one per video, in their order",
       request: { params: TaskParams },
       responses: {
         200: json(z.object({ reviewId: z.uuid().nullable(), reviewIds: z.array(z.uuid()) })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, issueId } = c.req.valid("param");
       return c.json(await taskDelivery(reviews(), c.get("user").id, orgId, issueId), 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/issues/{issueId}/video-delivery",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/issues/{issueId}/video-delivery",
+    {
       summary:
         "Send the video edited for this task: to the team's review, or straight to the client after a change they asked for",
       description:
@@ -870,7 +823,7 @@ export function videoReviewRoutes(deps: AppDeps) {
         ...errors,
         429: errorResponse("Too many (`rate_limited`)"),
       },
-    }),
+    },
     async (c) => {
       const user = c.get("user");
       if (!(await allowed(`editor-video:${user.id}`, SENDS))) return apiError(c, 429, "rate_limited", "Slow down");
@@ -878,12 +831,9 @@ export function videoReviewRoutes(deps: AppDeps) {
       return c.json(await submitEditorVideo(reviews(), user.id, orgId, issueId, c.req.valid("json")), 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/video-reviews/{reviewId}/post",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/video-reviews/{reviewId}/post",
+    {
       summary: "Set the post's cover and caption, and approve each (changing one takes its approval back)",
       request: {
         params: ReviewParams,
@@ -898,18 +848,15 @@ export function videoReviewRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Post), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, reviewId } = c.req.valid("param");
       return c.json(await setReviewPost(reviews(), c.get("user").id, orgId, reviewId, c.req.valid("json")), 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/video-reviews/{reviewId}/send",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/video-reviews/{reviewId}/send",
+    {
       summary: "Send the approved post to the client (or straight to scheduling, for a client set to `direct`)",
       description: "Needs `assign_work`, the video approved and the cover and caption approved.",
       request: { params: ReviewParams },
@@ -919,22 +866,19 @@ export function videoReviewRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, reviewId } = c.req.valid("param");
       return c.json(await sendPostToClient(reviews(), c.get("user").id, orgId, reviewId), 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/video-reviews/{reviewId}/final/retry",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/video-reviews/{reviewId}/final/retry",
+    {
       summary: "Try the final's backup again, after it failed",
       request: { params: ReviewParams },
       responses: { ...noContent, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, reviewId } = c.req.valid("param");
       await retryEditorFinal(reviews(), c.get("user").id, orgId, reviewId);

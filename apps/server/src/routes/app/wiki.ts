@@ -39,7 +39,7 @@ import {
   wikiGraph,
   wikiTree,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { errorResponse } from "../../http/errors";
 import { githubAppOf } from "../github-app";
 import {
@@ -51,7 +51,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 import { AudienceChoice } from "./schemas";
 
@@ -196,6 +196,7 @@ const conflict = errorResponse("`version_conflict`: someone saved first; `slug_t
 export function wikiRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const wiki = (): WikiDeps => ({
     db,
@@ -204,12 +205,9 @@ export function wikiRoutes(deps: AppDeps) {
   });
   const person = (userId: string): WikiActor => ({ type: "person", userId });
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/wiki/pages",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/wiki/pages",
+    {
       summary: "Pages without bodies (all, or by folder, tag or title words), most recent first",
       request: {
         params: OrgParams,
@@ -226,19 +224,16 @@ export function wikiRoutes(deps: AppDeps) {
         }),
       },
       responses: { 200: json(z.object({ pages: z.array(Summary) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ pages: await listWikiPages(db, person(c.get("user").id), orgId, c.req.valid("query")) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/wiki/tree",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/wiki/tree",
+    {
       summary: "Folders and tags with counts, all pages and the latest ones (the sidebar)",
       request: { params: OrgParams },
       responses: {
@@ -252,20 +247,17 @@ export function wikiRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => c.json(await wikiTree(db, person(c.get("user").id), c.req.valid("param").orgId), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/wiki/search",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/wiki/search",
+    {
       summary: "Title search for the `[[` autocomplete (titles starting with the text first)",
       request: { params: OrgParams, query: z.object({ q: z.string().max(200).default("") }) },
       responses: { 200: json(z.object({ pages: z.array(Summary) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const pages = await suggestWikiPages(db, person(c.get("user").id), orgId, c.req.valid("query").q);
@@ -273,12 +265,9 @@ export function wikiRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/wiki/resolve",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/wiki/resolve",
+    {
       summary: "Resolve `[[…]]` links (or a text containing them): for issues and documents",
       request: {
         params: OrgParams,
@@ -310,7 +299,7 @@ export function wikiRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
@@ -320,12 +309,9 @@ export function wikiRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/wiki/graph",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/wiki/graph",
+    {
       summary: "Pages and the links between them (`unresolved`: links to pages not written yet)",
       request: { params: OrgParams },
       responses: {
@@ -348,16 +334,13 @@ export function wikiRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => c.json(await wikiGraph(db, person(c.get("user").id), c.req.valid("param").orgId), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/wiki/pages",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/wiki/pages",
+    {
       summary: "Create a page (the slug comes from the title)",
       request: {
         params: OrgParams,
@@ -375,19 +358,16 @@ export function wikiRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(Page, "Created"), ...errors, 409: conflict },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await createWikiPage(wiki(), person(c.get("user").id), orgId, c.req.valid("json")), 201);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/wiki/save",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/wiki/save",
+    {
       summary: '"Salvar na wiki" on a new page: a message, with a link back to it',
       request: {
         params: OrgParams,
@@ -396,35 +376,29 @@ export function wikiRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(Page, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await createPageFromSource(wiki(), c.get("user").id, orgId, c.req.valid("json")), 201);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/wiki/pages/{slug}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/wiki/pages/{slug}",
+    {
       summary: "A page with its backlinks (an old slug still finds it)",
       request: { params: PageParams },
       responses: { 200: json(Page), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, slug } = c.req.valid("param");
       return c.json(await getWikiPage(db, person(c.get("user").id), orgId, slug), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/wiki/pages/{slug}",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/wiki/pages/{slug}",
+    {
       summary: "Save an edit (409 `version_conflict` if someone saved after `baseVersion`)",
       request: {
         params: PageParams,
@@ -440,19 +414,16 @@ export function wikiRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Page), ...errors, 409: conflict },
-    }),
+    },
     async (c) => {
       const { orgId, slug } = c.req.valid("param");
       return c.json(await updateWikiPage(wiki(), person(c.get("user").id), orgId, slug, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/wiki/pages/{slug}/append",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/wiki/pages/{slug}/append",
+    {
       summary: '"Salvar na wiki" on an existing page: appends the message, with where it came from',
       request: {
         params: PageParams,
@@ -465,39 +436,33 @@ export function wikiRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Page), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, slug } = c.req.valid("param");
       return c.json(await appendSourceToWiki(wiki(), c.get("user").id, orgId, slug, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/wiki/pages/{slug}/rename",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/wiki/pages/{slug}/rename",
+    {
       summary: "New title and slug; links in other pages follow, old links keep working",
       request: { params: PageParams, body: body(z.object({ title: Title })) },
       responses: { 200: json(Page), ...errors, 409: conflict },
-    }),
+    },
     async (c) => {
       const { orgId, slug } = c.req.valid("param");
       return c.json(await renameWikiPage(wiki(), person(c.get("user").id), orgId, slug, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/wiki/pages/{slug}/move",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/wiki/pages/{slug}/move",
+    {
       summary: 'Move to another folder ("" = the root)',
       request: { params: PageParams, body: body(z.object({ folder: Folder })) },
       responses: { 200: json(Page), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, slug } = c.req.valid("param");
       return c.json(await moveWikiPage(wiki(), person(c.get("user").id), orgId, slug, c.req.valid("json").folder), 200);
@@ -507,12 +472,9 @@ export function wikiRoutes(deps: AppDeps) {
   const Ids = z.array(z.uuid()).max(5000);
   const Failed = z.array(z.object({ id: z.string(), title: z.string(), code: z.string() }));
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/wiki/bulk/delete",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/wiki/bulk/delete",
+    {
       summary: "Move many pages to the trash: chosen ones, a folder with its subfolders, or one import",
       description:
         "Give one of `ids`, `folder`, `importId` or `source` (an import made before imports had ids). Pages this person may not delete (locked, or off their editors) stay and are counted in `kept`. `wiki.folder_required`: an empty folder.",
@@ -528,19 +490,16 @@ export function wikiRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ deleted: z.number(), kept: z.number() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await deleteWikiPages(wiki(), c.get("user").id, orgId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/wiki/trash/restore",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/wiki/trash/restore",
+    {
       summary: "Bring pages back from the trash",
       description:
         "A page whose address a live page took since stays in the trash, in `failed` with `wiki.restore_slug_taken`.",
@@ -549,40 +508,34 @@ export function wikiRoutes(deps: AppDeps) {
         200: json(z.object({ restored: z.number(), kept: z.number(), failed: Failed })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await restoreWikiPages(wiki(), c.get("user").id, orgId, c.req.valid("json").ids), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/wiki/trash/purge",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/wiki/trash/purge",
+    {
       summary: `Delete pages of the trash for good (\`ids\`), or empty it (no \`ids\`), before the ${WIKI_TRASH_DAYS} days`,
       request: { params: OrgParams, body: body(z.object({ ids: Ids.optional() })) },
       responses: { 200: json(z.object({ purged: z.number(), kept: z.number() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await purgeWikiPages(wiki(), c.get("user").id, orgId, c.req.valid("json").ids), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/wiki/bulk/agents",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/wiki/bulk/agents",
+    {
       summary: "Choose which agents read many pages at once (`agentIds` null = every agent); who sees them stays",
       description: "For people who edit the wiki and manage roles. Pages that can't change come back in `failed`.",
       request: { params: OrgParams, body: body(z.object({ ids: Ids, agentIds: AgentIds.nullable() })) },
       responses: { 200: json(z.object({ changed: z.number(), failed: Failed })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { ids, agentIds } = c.req.valid("json");
@@ -590,52 +543,43 @@ export function wikiRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/wiki/pages/{slug}/context",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/wiki/pages/{slug}/context",
+    {
       summary: `"Sempre no contexto dos agentes": the page goes into every run of an agent that reads it (at most ${WIKI_CONTEXT_MAX})`,
       description: "`wiki.context_full`: the workspace already has the most pages always in context.",
       request: { params: PageParams, body: body(z.object({ on: z.boolean() })) },
       responses: { 200: json(Page), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, slug } = c.req.valid("param");
       return c.json(await setWikiPageAgentContext(wiki(), c.get("user").id, orgId, slug, c.req.valid("json").on), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/wiki/pages/{slug}/pin",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/wiki/pages/{slug}/pin",
+    {
       summary: "Pin a page to the top of the wiki (or unpin it)",
       request: { params: PageParams, body: body(z.object({ pinned: z.boolean() })) },
       responses: { 200: json(Page), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, slug } = c.req.valid("param");
       return c.json(await setWikiPagePinned(wiki(), c.get("user").id, orgId, slug, c.req.valid("json").pinned), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/wiki/reads",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/wiki/reads",
+    {
       summary: "What the agents opened most in the last 7 days (pages that only went into a run's context don't count)",
       request: { params: OrgParams },
       responses: {
         200: json(z.array(AgentReads.extend({ slug: z.string(), title: z.string() })).openapi("WikiTopReads")),
         ...errors,
       },
-    }),
+    },
     async (c) => c.json(await topWikiReads(db, person(c.get("user").id), c.req.valid("param").orgId), 200),
   );
 
@@ -671,12 +615,9 @@ export function wikiRoutes(deps: AppDeps) {
     });
   });
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/wiki/import",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/wiki/import",
+    {
       summary: "Import notes (an Obsidian vault, a GitHub link or Markdown files, read by the app) as pages",
       description: `Up to ${WIKI_IMPORT_MAX_NOTES} notes per call; the app sends a big vault in batches with one \`importId\`. Attachments go to the Drive first (upload), and each note says which ones it embeds. A note that can't be a page comes back in \`failed\` and the others still go in; tags, aliases and attachment names past their limits are cut.`,
       request: {
@@ -717,35 +658,29 @@ export function wikiRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await importWikiPages(wiki(), c.get("user").id, orgId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/wiki/pages/{slug}/lock",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/wiki/pages/{slug}/lock",
+    {
       summary: "Lock (only admins edit) or unlock a page; admins only",
       request: { params: PageParams, body: body(z.object({ locked: z.boolean() })) },
       responses: { 200: json(Page), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, slug } = c.req.valid("param");
       return c.json(await setWikiPageLock(wiki(), c.get("user").id, orgId, slug, c.req.valid("json").locked), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/wiki/pages/{slug}/audience",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/wiki/pages/{slug}/audience",
+    {
       summary:
         "Limit a page to roles and people (owners always read it) and to some agents, or open it with `null`; for people who edit the wiki and manage roles",
       description:
@@ -762,7 +697,7 @@ export function wikiRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Page), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, slug } = c.req.valid("param");
       const { audience, agentIds, editors, agentEditorIds } = c.req.valid("json");
@@ -774,19 +709,16 @@ export function wikiRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/wiki/folder-audience",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/wiki/folder-audience",
+    {
       summary: "A folder's audience and the closest limited folder above it (\"\" = the wiki's root)",
       request: { params: OrgParams, query: z.object({ folder: z.string().max(200) }) },
       responses: {
         200: json(z.object({ own: FolderAudience.nullable(), above: FolderAudience.nullable() })),
         ...errors,
       },
-    }),
+    },
     async (c) =>
       c.json(
         await getWikiFolderAudience(db, c.get("user").id, c.req.valid("param").orgId, c.req.valid("query").folder),
@@ -794,12 +726,9 @@ export function wikiRoutes(deps: AppDeps) {
       ),
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/wiki/folder-audience",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/wiki/folder-audience",
+    {
       summary:
         "Limit a folder to roles, people and agents (both `null` opens it); for people who edit the wiki and manage roles",
       description:
@@ -817,7 +746,7 @@ export function wikiRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ folder: z.string(), pages: z.number() })), ...errors },
-    }),
+    },
     async (c) => {
       const { folder, audience, agentIds, editors, agentEditorIds } = c.req.valid("json");
       const edit = { editors: editors ?? null, agentEditorIds: agentEditorIds ?? null };
@@ -829,16 +758,13 @@ export function wikiRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/wiki/pages/{slug}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/wiki/pages/{slug}",
+    {
       summary: "Move a page to the trash (restore brings it back)",
       request: { params: PageParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, slug } = c.req.valid("param");
       await deleteWikiPage(wiki(), person(c.get("user").id), orgId, slug);
@@ -846,44 +772,35 @@ export function wikiRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/wiki/pages/{slug}/restore",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/wiki/pages/{slug}/restore",
+    {
       summary: "Bring a deleted page back (by id, or the latest deleted page with that slug)",
       request: { params: PageParams },
       responses: { 200: json(Page), ...errors, 409: conflict },
-    }),
+    },
     async (c) => {
       const { orgId, slug } = c.req.valid("param");
       return c.json(await restoreWikiPage(wiki(), person(c.get("user").id), orgId, slug), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/wiki/pages/{slug}/history",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/wiki/pages/{slug}/history",
+    {
       summary: "Every version, newest first, with author (and for whom, for agents) and note",
       request: { params: PageParams },
       responses: { 200: json(z.object({ versions: z.array(Version) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, slug } = c.req.valid("param");
       return c.json({ versions: await listWikiVersions(db, person(c.get("user").id), orgId, slug) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/wiki/pages/{slug}/versions/{version}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/wiki/pages/{slug}/versions/{version}",
+    {
       summary: "One version's content",
       request: { params: PageParams.extend({ version: z.coerce.number().int().min(1) }) },
       responses: {
@@ -901,19 +818,16 @@ export function wikiRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, slug, version } = c.req.valid("param");
       return c.json(await getWikiVersion(db, person(c.get("user").id), orgId, slug, version), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/wiki/pages/{slug}/diff",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/wiki/pages/{slug}/diff",
+    {
       summary: "What changed between two versions (lines and a unified patch)",
       request: {
         params: PageParams,
@@ -933,7 +847,7 @@ export function wikiRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, slug } = c.req.valid("param");
       const { from, to } = c.req.valid("query");

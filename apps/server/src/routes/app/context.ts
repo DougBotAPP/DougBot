@@ -23,7 +23,7 @@ import {
   withComposio,
 } from "@dougbot/engine";
 import type { ClientOverrides } from "@dougbot/modules";
-import { OpenAPIHono, z } from "@hono/zod-openapi";
+import { createRoute, OpenAPIHono, type RouteConfig, z } from "@hono/zod-openapi";
 import type { MiddlewareHandler } from "hono";
 import { createMiddleware } from "hono/factory";
 import { type Auth, type SessionUser, sessionUser, signInPageUrl } from "../../auth";
@@ -413,6 +413,23 @@ export const oauthFailedUrl = (base: string, landing: string, param: string, rea
 // ── Shared OpenAPI pieces ─────────────────────────────────────────────────────
 
 export const security = [{ session: [] }];
+
+/** Document a group of session routes. The router's requireSession middleware still enforces access. */
+export function sessionRoutes(app: OpenAPIHono<AppEnv>, tags: string[]) {
+  type Shared = "method" | "path" | "tags" | "security";
+  const verb =
+    <M extends RouteConfig["method"]>(method: M) =>
+    <P extends string, S extends Omit<RouteConfig, Shared>>(
+      path: P,
+      spec: S & Record<Extract<keyof S, Shared>, never>,
+      handler: Parameters<typeof app.openapi<S & { method: M; path: P }>>[1],
+    ) => {
+      const config = { method, path, tags, security, ...spec };
+      app.openapi<S & { method: M; path: P }>(createRoute(config), handler);
+    };
+  return { get: verb("get"), post: verb("post"), put: verb("put"), patch: verb("patch"), delete: verb("delete") };
+}
+
 export const errors = {
   400: errorResponse("Invalid request"),
   401: errorResponse("Not signed in"),
