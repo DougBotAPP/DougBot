@@ -15,6 +15,7 @@ import {
   sql,
   type Transaction,
 } from "@dougbot/db";
+import type * as Wire from "@dougbot/ui/kanban";
 import { recordAudit } from "./audit";
 import { formatCsv, parseCsvRecords } from "./csv";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
@@ -40,7 +41,6 @@ import { notifyKanbanCardAssigned, notifyKanbanCardComment } from "./notificatio
 import { can, getMembership, requireActiveMembership } from "./organizations";
 
 type KanbanActivityKind = schema.KanbanActivityKind;
-type KanbanBoardAudienceMode = schema.KanbanBoardAudienceMode;
 type KanbanBoardKind = schema.KanbanBoardKind;
 type KanbanCardLink = schema.KanbanCardLink;
 type KanbanCardValues = schema.KanbanCardValues;
@@ -134,126 +134,34 @@ export interface KanbanDeps {
   pubsub?: PubSub;
 }
 
-export interface KanbanAuthor {
-  type: "person" | "agent";
-  id: string;
-}
+export type KanbanAuthor = Wire.KanbanAuthor;
+export type KanbanCardContactSummary = Wire.KanbanCardContactSummary;
+export type KanbanCardCompanySummary = Wire.KanbanCardCompanySummary;
+export type KanbanFieldAggregation = Wire.KanbanFieldAggregation;
+export type KanbanListAggregation = Wire.KanbanListAggregation;
+export type KanbanBoardAggregations = Wire.KanbanBoardAggregations;
 
-export interface KanbanCardContactSummary {
-  id: string;
-  name: string;
-  email: string | null;
-  phone: string | null;
-  companyId: string | null;
-  companyName: string | null;
-}
-
-export interface KanbanCardCompanySummary {
-  id: string;
-  name: string;
-  domain: string | null;
-}
-
-export interface KanbanCardView {
-  id: string;
-  boardId: string;
-  listId: string;
-  title: string;
-  description: string;
-  position: number;
-  due: string | null;
-  labels: string[];
-  members: KanbanMember[];
-  checklist: KanbanCheckItem[];
-  comments: KanbanComment[];
-  done: boolean;
+// Clients accept older servers. This engine always includes CRM data, except optional relation summaries.
+export interface KanbanCardView extends Wire.KanbanCard {
   values: KanbanCardValues;
   stageEnteredAt: string;
   archivedAt: string | null;
   contactId: string | null;
   companyId: string | null;
   links: KanbanCardLink[];
-  contact?: KanbanCardContactSummary | null;
-  company?: KanbanCardCompanySummary | null;
-  createdBy: KanbanAuthor;
-  createdAt: string;
-  updatedAt: string;
 }
 
-export interface KanbanListView {
-  id: string;
-  name: string;
-  position: number;
-  stageKind: KanbanStageKind | null;
-  wipLimit: number | null;
-  staleAfterHours: number | null;
+export interface KanbanListView extends Required<Wire.KanbanList> {
   cards: KanbanCardView[];
 }
 
-export interface KanbanFieldAggregation {
-  fieldId: string;
-  fieldName: string;
-  type: "currency" | "number";
-  currency?: string;
-  sum: number;
-  avg: number | null;
-  count: number;
-}
-
-export interface KanbanListAggregation {
-  listId: string;
-  count: number;
-  doneCount: number;
-  staleCount: number;
-  wipExceeded: boolean;
-  fields: Record<string, { sum: number; avg: number | null; count: number }>;
-}
-
-export interface KanbanBoardAggregations {
-  totalCards: number;
-  archivedCount: number;
-  staleCount: number;
-  byList: Record<string, KanbanListAggregation>;
-  byStageKind: {
-    open: { count: number; fields: Record<string, number> };
-    won: { count: number; fields: Record<string, number> };
-    lost: { count: number; fields: Record<string, number> };
-  };
-  fields: KanbanFieldAggregation[];
-}
-
-export interface KanbanBoardSummary {
-  id: string;
-  name: string;
-  description: string;
-  kind: KanbanBoardKind;
-  fields: KanbanFieldDef[];
-  views: KanbanViewDef[];
-  audience: BoardAudience;
-  canManageAccess: boolean;
-  lists: number;
-  cards: number;
-  done: number;
-  createdBy: KanbanAuthor;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface KanbanBoardView extends Omit<KanbanBoardSummary, "lists" | "cards" | "done"> {
-  labels: KanbanLabel[];
+export type KanbanBoardSummary = Required<Wire.KanbanBoardSummary>;
+export interface KanbanBoardView extends Required<Wire.KanbanBoard> {
   lists: KanbanListView[];
-  aggregations: KanbanBoardAggregations;
 }
 
-export interface KanbanCardActivityView {
-  id: string;
-  boardId: string;
-  cardId: string;
-  actorType: "person" | "agent" | "system";
-  actorId: string;
+export interface KanbanCardActivityView extends Wire.KanbanCardActivity {
   kind: KanbanActivityKind;
-  diff: Record<string, unknown>;
-  createdAt: string;
 }
 
 type CardRow = typeof kanbanCards.$inferSelect;
@@ -375,15 +283,7 @@ function cleanBoardKind(kind: KanbanBoardKind | undefined): KanbanBoardKind {
   return kind;
 }
 
-export interface BoardFieldInput {
-  id?: string;
-  name: string;
-  type: KanbanFieldType;
-  options?: { id?: string; label: string; color?: string }[];
-  currency?: string;
-  required?: boolean;
-  showOnCard?: boolean;
-}
+export type BoardFieldInput = Wire.KanbanFieldInput;
 
 function cleanBoardFields(fields: BoardFieldInput[]): KanbanFieldDef[] {
   const seen = new Set<string>();
@@ -1010,25 +910,9 @@ export async function getBoard(
   };
 }
 
-export type CreateBoardListInput =
-  | string
-  | {
-      name: string;
-      stageKind?: KanbanStageKind | null;
-      wipLimit?: number | null;
-      staleAfterHours?: number | null;
-    };
-
-export interface CreateBoardInput {
-  name: string;
-  description?: string;
-  kind?: KanbanBoardKind;
-  /** The lists it starts with, in order (a template's, named in the person's language by the app). */
-  lists?: CreateBoardListInput[];
+export type CreateBoardListInput = Wire.CreateKanbanBoardListInput;
+export interface CreateBoardInput extends Omit<Wire.CreateKanbanBoardInput, "labels"> {
   labels?: { name: string; color: string }[];
-  fields?: BoardFieldInput[];
-  views?: KanbanViewDef[];
-  audience?: { mode: KanbanBoardAudienceMode; userIds?: string[]; roleIds?: string[] };
 }
 
 export async function createBoard(
@@ -1117,14 +1001,8 @@ export async function createBoard(
   return getBoard(db, actor, orgId, board.id);
 }
 
-export interface UpdateBoardInput {
-  name?: string;
-  description?: string;
-  kind?: KanbanBoardKind;
+export interface UpdateBoardInput extends Omit<Wire.UpdateKanbanBoardInput, "labels"> {
   labels?: { id?: string; name: string; color: string }[];
-  fields?: BoardFieldInput[];
-  views?: KanbanViewDef[];
-  audience?: { mode: KanbanBoardAudienceMode; userIds?: string[]; roleIds?: string[] };
 }
 
 export async function updateBoard(
@@ -1412,22 +1290,8 @@ export async function deleteList(deps: KanbanDeps, actor: KanbanActor, orgId: st
 
 // ── Cards ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export interface CardInput {
-  title?: string;
-  description?: string;
-  due?: string | null;
-  labels?: string[];
-  members?: KanbanMember[];
-  checklist?: { id?: string; text: string; done?: boolean }[];
-  done?: boolean;
-  /** Moves it to this list (of the same board). */
-  listId?: string;
-  position?: number;
+export interface CardInput extends Omit<Wire.KanbanCardPatch, "values"> {
   values?: Record<string, unknown>;
-  contactId?: string | null;
-  companyId?: string | null;
-  links?: KanbanCardLink[];
-  archived?: boolean;
 }
 
 function cleanChecklist(items: { id?: string; text: string; done?: boolean }[]): KanbanCheckItem[] {
@@ -1809,22 +1673,7 @@ export function deleteCardComment(
 
 // ── Search, Activity & CSV ────────────────────────────────────────────────────────────────────────────────────────
 
-export interface SearchBoardCardsQuery {
-  q?: string;
-  listId?: string;
-  label?: string;
-  memberId?: string;
-  done?: boolean;
-  archived?: boolean;
-  staleOnly?: boolean;
-  contactId?: string;
-  companyId?: string;
-  fieldFilters?: Record<string, string>;
-  sortBy?: string;
-  sortDir?: "asc" | "desc";
-  limit?: number;
-  offset?: number;
-}
+export type SearchBoardCardsQuery = Wire.SearchKanbanCardsQuery;
 
 export async function searchBoardCards(
   db: Database,

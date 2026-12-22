@@ -45,6 +45,7 @@
     "./brand/doug-colors": "./src/brand/doug-colors.ts",
     "./approval-title": "./src/approval-title.ts",
     "./tool-names": "./src/tool-names.ts",
+    "./kanban": "./src/kanban.ts",
     "./dev-pull": "./src/dev-pull.ts",
     "./meeting-insights": "./src/meeting-insights.ts",
     "./doug-central": "./src/doug-central.ts",
