@@ -9,6 +9,7 @@ import {
 } from "@dougbot/adapters";
 import { startInFlight } from "@dougbot/adapters/in-flight";
 import { and, desc, eq, inArray, isNotNull, isNull, or, schema, sql } from "@dougbot/db";
+import { completeValuePrefix } from "@dougbot/ui/answer/origins";
 import { ADMIN_TOOL } from "../admin-commands";
 import { auditsCall, callSubject, callTitle, recordToolCall, type ToolCallSubject } from "../agent-audit";
 import { getAgentCached } from "../agents";
@@ -450,12 +451,27 @@ const withHiddenCue = (output: ToolOutput): ToolOutput =>
     : output;
 
 /** What run steps and approvals keep: the text people see, without the model's envelope or the server's note to it. */
-const shown = (text: string) => {
+const visibleResult = (text: string) => {
   // Only the one at the end is the server's: a page may write the same words.
   const cue = `\n${HIDDEN_INSTRUCTIONS_CUE}`;
   const own = text.endsWith(cue) ? text.slice(0, -cue.length) : text;
-  return cutText(own.replace(/^<external_data source="[^"]*">\n([\s\S]*)\n<\/external_data>$/, "$1"), 4000);
+  return own.replace(/^<external_data source="[^"]*">\n([\s\S]*)\n<\/external_data>$/, "$1");
 };
+const PREVIEW_CHARS = 4000;
+const shown = (text: string) => cutText(visibleResult(text), PREVIEW_CHARS);
+
+/** Preserve the visible preview. If it ends in a partial value, only the preceding text can support an answer. */
+function resultStep(output: ToolOutput) {
+  const text = visibleResult(output.shownContent ?? output.content);
+  const content = cutText(text, PREVIEW_CHARS);
+  const evidenceChars = completeValuePrefix(text, PREVIEW_CHARS).length;
+  return {
+    content,
+    isError: output.isError === true,
+    ...resultSize(output.content),
+    ...(evidenceChars < content.length ? { evidenceChars } : {}),
+  };
+}
 
 /**
  * How big a tool's whole result was, in characters and UTF-8 bytes, as the model got it: the step keeps only its first
@@ -1730,9 +1746,7 @@ export function createToolGateway(deps: {
       toolUseId,
       name: approval.tool,
       approvalId: approval.id,
-      isError: output.isError === true,
-      content: shown(output.shownContent ?? output.content),
-      ...resultSize(output.content),
+      ...resultStep(output),
       ...(tool?.external ? { external: true } : {}),
       ...(output.data || outside ? { data: { ...output.data, ...(outside ? { outside: true } : {}) } } : {}),
     });
@@ -1974,9 +1988,7 @@ export function createToolGateway(deps: {
         await record(ctx.db, step, "tool_result", {
           toolUseId: call.toolUseId,
           name: call.name,
-          isError: output.isError === true,
-          content: shown(output.shownContent ?? output.content),
-          ...resultSize(output.content),
+          ...resultStep(output),
           ...(routineRead && ran && !dlpFound && !output.isError && !output.images?.length ? { routineRead } : {}),
           // Pictures put before the model: what a run's usage detail counts (docs/adr/0063-usage-views.md).
           ...(output.images?.length ? { images: output.images.length } : {}),

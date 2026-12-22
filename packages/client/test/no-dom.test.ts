@@ -29,7 +29,7 @@ const SHARED: [string, string[]][] = [
   ["widgets/contracts.ts", ["./spec"]],
   ["recurrence.ts", []],
   ["answer/cards.ts", []],
-  ["answer/origins.ts", []],
+  ["answer/origins.ts", ["@dougbot/tokens/text"]],
   ["search.ts", []],
   ["voice-facts.ts", []],
   ["blocks/spec.ts", ["./expr", "./creative-review", "./impact-review", "./pipeline"]],
