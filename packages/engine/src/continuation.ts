@@ -12,7 +12,7 @@ import { isAgentOnlyDm } from "./dms";
 import { decisionNudge, FOLLOW_THROUGH_NUDGE, FOLLOW_THROUGH_NUDGE_DM, MISSION_ASK_NUDGE } from "./follow-through";
 import { cutText, cutTextEnd } from "./format";
 import { asksGatedAction, INSTINCT_NUDGE, LEAVE_CRITERION } from "./instinct";
-import { type Judge, judgeNameFor } from "./judge";
+import { askWithOptionalText, type Judge } from "./judge";
 import type { NoticeKind } from "./notices";
 import { notifyRunFailed } from "./notification-producers";
 import { PagePassages, pagePreview, pageQuotes, type QuoteGap } from "./page-evidence";
@@ -485,10 +485,8 @@ export async function continuationVerdict(
     onGap?: (gap: string) => void;
   },
 ): Promise<ContinuationVerdict> {
-  const isLlmJudge = judgeNameFor(judge, input.orgId) === "llm";
-  const wantGap = isLlmJudge && input.onGap !== undefined;
   const ask = (learn: boolean) =>
-    judge.ask({
+    askWithOptionalText(judge, {
       orgId: input.orgId,
       agentId: input.agentId,
       runId: input.runId,
@@ -525,18 +523,18 @@ export async function continuationVerdict(
             ...(input.instinct ? { leave: LEAVE_CRITERION } : {}),
           },
         },
-        ...(wantGap
-          ? {
-              missing: {
-                type: "text" as const,
-                instructions:
-                  "If verdict is NOT done, state the exact concrete missing items, unverified claims, or failed steps to fix (<=220 chars). If verdict is done, return empty string.",
-                maxChars: 220,
-              },
-            }
-          : {}),
         ...(learn ? { learn: input.personal ? LEARN_QUESTION_PERSONAL : LEARN_QUESTION } : {}),
       },
+      llmOnly: input.onGap
+        ? {
+            missing: {
+              type: "text",
+              instructions:
+                "If verdict is NOT done, state the exact concrete missing items, unverified claims, or failed steps to fix (<=220 chars). If verdict is done, return empty string.",
+              maxChars: 220,
+            },
+          }
+        : undefined,
     });
   let learned = input.onLearn !== undefined;
   let answers: Awaited<ReturnType<typeof ask>>;

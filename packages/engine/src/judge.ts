@@ -75,6 +75,8 @@ export interface JudgeRequest {
   /** What the questions are about; message text goes in as written. */
   state: Record<string, unknown>;
   questions: Record<string, JudgeQuestion>;
+  /** Optional text fields reserved for the LLM branch. Only `questions` goes on the wire. */
+  llmOnly?: Record<string, Extract<JudgeQuestion, { type: "text" }>>;
   /**
    * Only a calibrated judge (Jev) may answer: the caller acts on the probabilities, and the
    * LLM fallback can't give real ones (it answers 1). Without Jev the request fails, and the
@@ -111,6 +113,16 @@ export interface Judge {
 
 /** Who a judge would have answer for the workspace now (`Judge.nameFor`, else its `name`). */
 export const judgeNameFor = (judge: Judge, orgId: string) => judge.nameFor?.(orgId) ?? judge.name;
+
+/** Re-select at each branch. A cold wallet may become ready during the call, or Jev may fail.
+ * Never mutate the questions an earlier attempt's log still holds. */
+export function askWithOptionalText(judge: Judge, request: JudgeRequest) {
+  if (!request.llmOnly) return judge.ask(request);
+  const questions = { ...request.questions };
+  if (judgeNameFor(judge, request.orgId) === "llm") Object.assign(questions, request.llmOnly);
+  else for (const id of Object.keys(request.llmOnly)) delete questions[id];
+  return judge.ask({ ...request, questions });
+}
 
 /** The model call a judge made, as an error report tags it (`judgeCallOf`). */
 export interface JudgeCallTags {
@@ -363,11 +375,11 @@ export function withJudgeFallback(
       // Read before asking: a failure (a 429, an outage) pauses the key on its way out.
       const there = primaryThere(request.orgId);
       try {
-        return await primary.ask(request);
+        return await askWithOptionalText(primary, request);
       } catch (error) {
         if (request.calibrated) throw error;
         try {
-          return await fallback.ask(request);
+          return await askWithOptionalText(fallback, request);
         } catch (late) {
           // Jev was there for this workspace and failed: the fallback's own error ("no small model") must not read as
           // a workspace with no judge at all (`judgeWasTried`); nor does Jev's pause after a failure (`JevOffError`
