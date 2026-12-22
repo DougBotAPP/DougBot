@@ -1,3 +1,4 @@
+import { frameJpegSize as jpegSize } from "@dougbot/tokens/images";
 import { type BrowserFrameMetadata, type BrowserInputEvent, type BrowserModifiers, TEXT_EVENT_MAX } from "./live";
 
 /**
@@ -6,37 +7,7 @@ import { type BrowserFrameMetadata, type BrowserInputEvent, type BrowserModifier
  * events to send.
  */
 
-/** A JPEG's pixel size from its bytes or its base64 (the start of the file is enough), or null. */
-export function jpegSize(picture: string | Uint8Array): { width: number; height: number } | null {
-  let bytes: Uint8Array;
-  if (typeof picture !== "string") bytes = picture.subarray(0, 65536);
-  else {
-    try {
-      const head = atob(picture.slice(0, 65536 - (65536 % 4)));
-      bytes = Uint8Array.from(head, (c) => c.charCodeAt(0));
-    } catch {
-      return null;
-    }
-  }
-  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
-  let i = 2;
-  while (i + 9 < bytes.length) {
-    if (bytes[i] !== 0xff) {
-      i += 1;
-      continue;
-    }
-    const marker = bytes[i + 1] ?? 0;
-    const length = ((bytes[i + 2] ?? 0) << 8) | (bytes[i + 3] ?? 0);
-    // Start of frame (baseline, extended, progressive, lossless): height then width.
-    if (marker >= 0xc0 && marker <= 0xc3) {
-      const height = ((bytes[i + 5] ?? 0) << 8) | (bytes[i + 6] ?? 0);
-      const width = ((bytes[i + 7] ?? 0) << 8) | (bytes[i + 8] ?? 0);
-      return width > 0 && height > 0 ? { width, height } : null;
-    }
-    i += 2 + length;
-  }
-  return null;
-}
+export { frameJpegSize as jpegSize } from "@dougbot/tokens/images";
 
 /**
  * The page size a frame shows, for mapping clicks. The stream's `deviceHeight` can be the

@@ -8,9 +8,11 @@
   "types": "./src/index.ts",
   "exports": {
     ".": "./src/index.ts",
+    "./browser-capture": "./src/browser-capture.ts",
     "./channel-refs": "./src/channel-refs.ts",
     "./crm": "./src/crm.ts",
     "./database-identifiers": "./src/database-identifiers.ts",
+    "./images": "./src/images.ts",
     "./local-apps": "./src/local-apps.ts",
     "./look": "./src/look.ts",
     "./marketplace": "./src/marketplace.ts",

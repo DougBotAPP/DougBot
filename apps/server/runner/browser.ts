@@ -54,6 +54,8 @@ import {
 import type { ControlBrowser, ControlBrowserDoing } from "@dougbot/adapters/runner-control";
 import { SECRET_NAME } from "@dougbot/adapters/secret-box";
 import { vaultRuleLabel, vaultRuleMatches } from "@dougbot/adapters/vault/site";
+import { captureDetails } from "@dougbot/tokens/browser-capture";
+import { frameJpegSize, jpegSize } from "@dougbot/tokens/images";
 import { inspectElementExpression, parseInspectReply } from "./browser-inspect";
 import type { BrowserPorts } from "./browser-ports";
 import { type CrashedPage, countChromeTraffic, emulationCommands, type TrafficCounter } from "./browser-traffic";
@@ -188,6 +190,9 @@ import {
  *   before the agent heard of it shows our own notice there, once, never a
  *   reload loop (`pageCrashed`).
  */
+
+export { captureMarks } from "@dougbot/tokens/browser-capture";
+export { jpegSize } from "@dougbot/tokens/images";
 
 /** A session with no command for this long is closed (its Chrome stops; the profile stays). */
 export const BROWSER_IDLE_MS = 15 * 60_000;
@@ -2209,10 +2214,15 @@ export function tabLabel(url: string): string {
  * command line.
  */
 export function tabsToReopen(urls: readonly unknown[]): string[] {
-  const pages = urls.filter(
-    (u): u is string => typeof u === "string" && u.length <= TAB_URL_CHARS && pageHost(u) !== null,
-  );
-  return [...new Set(pages.map((u) => new URL(u).href))].slice(0, BROWSER_TABS_KEPT);
+  const pages = new Set<string>();
+  for (const raw of urls) {
+    if (typeof raw !== "string" || raw.length > TAB_URL_CHARS) continue;
+    const url = URL.parse(raw);
+    if (url && (url.protocol === "https:" || url.protocol === "http:") && url.href.length <= TAB_URL_CHARS)
+      pages.add(url.href);
+    if (pages.size === BROWSER_TABS_KEPT) break;
+  }
+  return [...pages];
 }
 
 /**
@@ -2252,46 +2262,6 @@ interface Prepared {
 
 const allowedDomainsOf = (v: unknown): string[] =>
   Array.isArray(v) ? v.filter((d): d is string => typeof d === "string" && d.trim() !== "") : [];
-
-/** A JPEG's size from its frame header (SOF0–SOF15, not DHT/JPG/DAC), or null. */
-export function jpegSize(bytes: Uint8Array): { width: number; height: number } | null {
-  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
-  let i = 2;
-  while (i + 9 < bytes.length) {
-    if (bytes[i] !== 0xff) {
-      i++;
-      continue;
-    }
-    const marker = bytes[i + 1] as number;
-    const length = ((bytes[i + 2] as number) << 8) | (bytes[i + 3] as number);
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-      const height = ((bytes[i + 5] as number) << 8) | (bytes[i + 6] as number);
-      const width = ((bytes[i + 7] as number) << 8) | (bytes[i + 8] as number);
-      return width > 0 && height > 0 ? { width, height } : null;
-    }
-    i += 2 + length;
-  }
-  return null;
-}
-
-/** `screenshot --annotate`'s numbered elements, as the protocol carries them. */
-export function captureMarks(v: unknown): MachineReplies["browser.capture"]["marks"] {
-  if (!Array.isArray(v)) return [];
-  const out: MachineReplies["browser.capture"]["marks"] = [];
-  for (const a of v.slice(0, 500)) {
-    if (!isRecord(a) || typeof a.ref !== "string" || !/^@?e\d{1,6}$/.test(a.ref) || !isRecord(a.box)) continue;
-    const box = a.box;
-    const n = (k: string) => (typeof box[k] === "number" ? (box[k] as number) : 0);
-    out.push({
-      ref: a.ref.replace(/^@/, ""),
-      number: typeof a.number === "number" ? a.number : 0,
-      role: typeof a.role === "string" ? a.role.slice(0, 64) : "",
-      ...(typeof a.name === "string" ? { name: a.name.slice(0, 200) } : {}),
-      box: { x: n("x"), y: n("y"), width: n("width"), height: n("height") },
-    });
-  }
-  return out;
-}
 
 const exeName = (platform: string = process.platform) => `agent-browser${platform === "win32" ? ".exe" : ""}`;
 
@@ -2936,18 +2906,10 @@ export class BrowserManager {
           timeoutMs: QUICK_TIMEOUT_MS,
           ...(signal ? { signal } : {}),
         });
-        const inner = isRecord(sized.data) && Array.isArray(sized.data.result) ? sized.data.result : [];
-        const viewport =
-          typeof inner[0] === "number" && typeof inner[1] === "number" && inner[0] > 0 && inner[1] > 0
-            ? { width: Math.round(inner[0]), height: Math.round(inner[1]) }
-            : size;
         const url = await this.pageUrl(session, signal);
         return {
           data: bytes.toString("base64"),
-          width: size.width,
-          height: size.height,
-          viewport,
-          marks: captureMarks(isRecord(shot.data) ? shot.data.annotations : null),
+          ...captureDetails(size, shot.data, sized.data),
           ...(url ? { url } : {}),
         };
       } finally {
@@ -5270,7 +5232,7 @@ export class BrowserManager {
    */
   private shownSize(session: Session, stream: Stream, data: string): { width: number; height: number } | null {
     // The start of the file holds its size: 64 KiB of it at most.
-    const picture = jpegSize(Buffer.from(data.slice(0, 87_380), "base64"));
+    const picture = frameJpegSize(data);
     if (!picture) return null;
     const key = `${stream.targetId ?? ""}:${picture.width}x${picture.height}`;
     if (stream.shown?.key === key) return stream.shown;
