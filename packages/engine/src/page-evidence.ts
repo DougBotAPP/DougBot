@@ -1,6 +1,7 @@
 import { normalizeUrl, urlsIn } from "@dougbot/adapters";
 import type { ModelMessage } from "@dougbot/providers";
 import { cutMarked } from "./format";
+import { MAX_PROSE_LINES, MEASUREMENT_NOTE } from "./page-parts";
 import { isSayNow } from "./say-now";
 import { carriesCredential } from "./tool-detail";
 import { bareName, directoryCall } from "./tools/directory";
@@ -122,15 +123,19 @@ function parsePassages(text: string): string[] {
   }
   const lines = body.split(/\r?\n/);
   if (find && (!lines[0]?.endsWith(":") || lines[1] !== "")) return [];
+  const measured = find && lines[0]?.endsWith(`${MEASUREMENT_NOTE}:`);
+  const total = measured ? Number(/^\d+ lines? of (\d+)/.exec(body)?.[1]) : 0;
   const parts: string[][] = [];
   let previous = -1;
   for (const line of lines) {
-    const row = /^(\d+): (.*)$/.exec(line);
+    const row = /^(\d+)(?:-(\d+))?: (.*)$/.exec(line);
     if (!row) continue;
     const n = Number(row[1]);
+    const end = row[2] ? Number(row[2]) : n;
+    if (row[2] && !(n >= 1 && end > n && end <= total && end - n < MAX_PROSE_LINES)) continue;
     if (n !== previous + 1 || !parts.length) parts.push([]);
-    parts.at(-1)?.push(row[2] ?? "");
-    previous = n;
+    parts.at(-1)?.push(row[3] ?? "");
+    previous = end;
   }
   return parts.map((part) => flat(part.join(" ")));
 }

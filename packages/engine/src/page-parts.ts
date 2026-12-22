@@ -26,6 +26,9 @@ const FIND_REFERENCES = 100;
 /** A matched line longer than this shows the part around its match. */
 const HIT_LINE_CHARS = 400;
 const CONTEXT_LINE_CHARS = 200;
+export const MEASUREMENT_NOTE = " after a number (selected excerpts, use find or lines for other context)";
+/** At most one ordinary excerpt window, from three lines before the hit to four after it. */
+export const MAX_PROSE_LINES = 8;
 
 export const pageLines = (text: string) => text.split("\n");
 
@@ -630,6 +633,14 @@ function relatedMeasurements(unit: RegExp, lines: string[], hits: Map<number, nu
   return related.size ? related : undefined;
 }
 
+// Keep hard-wrapped prose quotable. Exclude common list, column and code markers.
+function proseLine(line: string) {
+  if (line.length > 120 || !line.startsWith(" ")) return;
+  const text = line.trim();
+  if (!/^\p{L}/u.test(text) || /[|<>{}`=\t]| {3}/.test(text)) return;
+  return { indent: line.search(/\S/), text };
+}
+
 function excerptsFor(
   o: Omit<PartRequest, "text"> & { measure?: RegExp },
   lines: string[],
@@ -700,6 +711,21 @@ function excerptsFor(
       const rows: string[] = [];
       for (let j = Math.max(from, lastLine + 1); j <= to; j++) {
         const raw = lines[j] ?? "";
+        const first = o.measure && !o.headings.length && proseLine(raw);
+        if (first) {
+          const start = j;
+          let paragraph = first.text;
+          while (j < to && j - start + 1 < MAX_PROSE_LINES && (lines[j]?.trim().length ?? 0) >= 40) {
+            const next = proseLine(lines[j + 1] ?? "");
+            if (!next || next.indent !== first.indent) break;
+            paragraph += ` ${next.text}`;
+            j++;
+          }
+          if (start !== j) {
+            rows.push(`${start + 1}-${j + 1}: ${paragraph}`);
+            continue;
+          }
+        }
         const at = matches.get(j) ?? -1;
         const shownLine = at < 0 ? cutMarked(raw, CONTEXT_LINE_CHARS) : o.measure ? raw : around(raw, at);
         if (shownLine.trim()) rows.push(`${j + 1}: ${shownLine}`);
@@ -725,7 +751,7 @@ function excerptsFor(
   const header =
     `Page: ${o.url}\n${literal} line${literal === 1 ? "" : "s"} of ${total} say "${compactSpaces(o.pick.find ?? "")}"` +
     (related ? " (also showing related measurements)" : "") +
-    (o.measure ? " after a number (selected excerpts, use find or lines for other context)" : "");
+    (o.measure ? MEASUREMENT_NOTE : "");
   let hint = "";
   if (more) {
     hint = ` (the first ${shown} below; ${more} more: narrow the words or read with \`lines\``;
