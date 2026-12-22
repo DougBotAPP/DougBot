@@ -9,6 +9,7 @@ import {
   inArray,
   isNotNull,
   isNull,
+  or,
   type SQL,
   schema,
   sql,
@@ -1168,40 +1169,35 @@ export async function updateBoard(
       })
       .where(eq(kanbanBoards.id, board.id));
 
-    if (labels) {
-      const keep = new Set(labels.map((l) => l.id));
-      const cards = await tx
-        .select({ id: kanbanCards.id, labels: kanbanCards.labels })
-        .from(kanbanCards)
-        .where(eq(kanbanCards.boardId, board.id));
-      for (const c of cards) {
-        const next = c.labels.filter((id) => keep.has(id));
-        if (next.length !== c.labels.length)
-          await tx.update(kanbanCards).set({ labels: next }).where(eq(kanbanCards.id, c.id));
-      }
-    }
-
-    if (fields) {
-      const keep = new Set(fields.map((f) => f.id));
-      const cards = await tx
-        .select({ id: kanbanCards.id, values: kanbanCards.values })
-        .from(kanbanCards)
-        .where(eq(kanbanCards.boardId, board.id));
-      for (const c of cards) {
-        const vals = c.values ?? {};
-        const keys = Object.keys(vals);
-        const removed = keys.some((k) => !keep.has(k));
-        if (removed) {
-          const next: KanbanCardValues = Object.create(null);
-          for (const k of keys) {
-            if (keep.has(k)) next[k] = vals[k]!;
-          }
-          await tx
-            .update(kanbanCards)
-            .set({ values: { ...next } })
-            .where(eq(kanbanCards.id, c.id));
-        }
-      }
+    if (labels || fields) {
+      // Filter the live row in place, including archived cards. A label may occur more than once.
+      const ids = (items: { id: string }[]) => sql`${JSON.stringify(items.map((item) => item.id))}::jsonb`;
+      const keepLabels = labels && ids(labels);
+      const keepFields = fields && ids(fields);
+      const c = kanbanCards;
+      await tx
+        .update(c)
+        .set({
+          labels:
+            keepLabels &&
+            sql`coalesce((select jsonb_agg(item order by ord)
+          from jsonb_array_elements_text(${c.labels}) with ordinality as labels(item,ord)
+          where ${keepLabels} ? item), '[]'::jsonb)`,
+          values:
+            keepFields &&
+            sql`coalesce((select jsonb_object_agg(key,value)
+          from jsonb_each(${c.values}) where ${keepFields} ? key), '{}'::jsonb)`,
+        })
+        .where(
+          and(
+            eq(c.orgId, orgId),
+            eq(c.boardId, board.id),
+            or(
+              keepLabels && sql`not (${c.labels} <@ ${keepLabels})`,
+              keepFields && sql`exists(select 1 from jsonb_object_keys(${c.values}) k where not (${keepFields} ? k))`,
+            ),
+          ),
+        );
     }
 
     if (audience) {

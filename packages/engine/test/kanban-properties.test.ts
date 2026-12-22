@@ -1,5 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
-import { eq, schema } from "@dougbot/db";
+import { countQueries, eq, schema } from "@dougbot/db";
 import {
   addCardComment,
   createBoard,
@@ -215,4 +215,62 @@ test("ce3fd49c06: CSV headers that share names with object properties round trip
   expect(result.csv).toContain(",5,5,5,5,5");
   expect(result.csv).not.toContain("[object Object]");
   expect(result.csv).not.toContain("function ");
+});
+
+test("ce3fd49c06: pruning is a projection of labels and fields, with constant queries for every batch size", async () => {
+  const { db, person, orgId, board: other, card: untouched, read } = await workspace();
+  const costs: number[] = [];
+  const labels = ["a", "b", "c"].map((id) => ({ id, name: id, color: "red" }));
+  const defs: schema.KanbanFieldDef[] = [
+    { id: "__proto__", name: "Zero", type: "number" },
+    { id: "ok", name: "Flag", type: "checkbox" },
+    { id: "tags", name: "Tags", type: "multi_select", options: [{ id: "a", label: "A" }] },
+    { id: "d", name: "D", type: "text" },
+  ];
+  await updateBoard({ db }, person, orgId, other.id, { labels, fields: defs });
+  await updateCard({ db }, person, orgId, untouched.id, { labels: ["b"], values: { d: "other" } });
+  const original = await read();
+  for (const n of [1, 9, 65]) {
+    const b = await createBoard({ db }, person, orgId, { name: String(n), lists: ["Lista"] });
+    await updateBoard({ db }, person, orgId, b.id, { labels, fields: defs });
+    const rows = await db
+      .insert(schema.kanbanCards)
+      .values(
+        Array.from({ length: n }, (_, i) => ({
+          orgId,
+          boardId: b.id,
+          listId: b.lists[0]?.id ?? "",
+          title: String(i),
+          position: i,
+          createdByType: "person" as const,
+          createdById: person.userId,
+          archivedAt: i % 2 ? new Date() : null,
+          labels: i % 3 === 1 ? ["a"] : ["c", "b", "a", "c"],
+          values: { ["__proto__"]: 0, ok: false, tags: i % 2 ? [] : ["a"], ...(i % 4 === 2 ? {} : { d: "remove" }) },
+        })),
+      )
+      .returning();
+    const scoped = () => db.select().from(schema.kanbanCards).where(eq(schema.kanbanCards.boardId, b.id));
+    const sorted = (items: typeof rows) => items.sort((a, b) => a.position - b.position);
+    const { queries } = await countQueries(() =>
+      updateBoard({ db }, person, orgId, b.id, {
+        fields: defs.slice(0, 3),
+        labels: labels.filter((l) => l.id !== "b"),
+      }),
+    );
+    expect(queries).toBeGreaterThan(0);
+    costs.push(queries);
+    const projected = sorted(rows).map((row) => {
+      const values = { ...row.values };
+      delete values.d;
+      return { ...row, labels: row.labels.filter((id) => id !== "b"), values };
+    });
+    expect(sorted(await scoped())).toEqual(projected);
+    await updateBoard({ db }, person, orgId, b.id, { fields: [] });
+    expect(sorted(await scoped())).toEqual(projected.map((row) => ({ ...row, values: {} })));
+    await updateBoard({ db }, person, orgId, b.id, { labels: [] });
+    expect(sorted(await scoped())).toEqual(projected.map((row) => ({ ...row, values: {}, labels: [] })));
+    expect(await read()).toEqual(original);
+  }
+  expect(costs).toEqual(costs.map(() => costs[0] ?? 0));
 });
