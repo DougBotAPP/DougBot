@@ -1,7 +1,15 @@
 import { expect, test } from "bun:test";
 import { schema } from "@dougbot/db";
 import { holdUsageCap, setUsageCaps } from "../src";
-import { blockingCap, capPeriodEnd, dayKeyUtc, dayStartUtc, evaluateUsageCaps, monthKeyUtc } from "../src/usage-caps";
+import {
+  blockingCap,
+  capPeriodEnd,
+  dayKeyUtc,
+  dayStartUtc,
+  evaluateUsageCaps,
+  monthKeyUtc,
+  orgUsageCapTotals,
+} from "../src/usage-caps";
 import { setup } from "./fixtures";
 
 test("667e518034: UTC reset boundaries agree at the first and last millisecond of every day in a Gregorian cycle", () => {
@@ -29,6 +37,42 @@ test("667e518034: UTC reset boundaries agree at the first and last millisecond o
   }
   expect(months).toBe(4800);
   expect(monthEnd).toBe(Date.UTC(2400, 0, 1));
+});
+
+test("f77fc505e7: a cap query straddling a UTC reset never charges the next period to the previous one", async () => {
+  const { db, org, agent, close } = await setup();
+  try {
+    const boundaries = ["2024-02-29", "2024-03-01", "2025-01-01"].map(Date.parse);
+    const rows = boundaries.flatMap((boundary, i) =>
+      [-1, 0].map((delta) => ({
+        orgId: org.id,
+        agentId: agent.id,
+        provider: "anthropic",
+        model: agent.model,
+        requestedModel: agent.model,
+        inputTokens: 2 ** (2 * i + delta + 1),
+        outputTokens: 1,
+        costNanoUsd: 2 ** (2 * i + delta + 1),
+        createdAt: new Date(boundary + delta),
+      })),
+    );
+    await db.insert(schema.usageRecords).values(rows);
+    for (const { createdAt } of rows) {
+      const period = (length: number) =>
+        rows.filter((r) => r.createdAt.toISOString().slice(0, length) === createdAt.toISOString().slice(0, length));
+      const expected = {
+        dayTokens: period(10).reduce((sum, r) => sum + r.inputTokens + r.outputTokens, 0),
+        monthTokens: period(7).reduce((sum, r) => sum + r.inputTokens + r.outputTokens, 0),
+        dayUsd: period(10).reduce((sum, r) => sum + r.costNanoUsd, 0) / 1e9,
+        monthUsd: period(7).reduce((sum, r) => sum + r.costNanoUsd, 0) / 1e9,
+      };
+      const totals = await orgUsageCapTotals(db, org.id, createdAt);
+      expect(totals.workspace, createdAt.toISOString()).toEqual(expected);
+      expect(totals.agents.get(agent.id), createdAt.toISOString()).toEqual(expected);
+    }
+  } finally {
+    await close();
+  }
 });
 
 test("667e518034, 49ed0f2280: every subset of eight caps waits for the last blocking period, independent of order or warnings", () => {

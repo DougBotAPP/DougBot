@@ -1,4 +1,5 @@
 import { afterEach, expect, test } from "bun:test";
+import { noPlatformCredentials } from "@dougbot/adapters";
 import { countQueries, eq, schema } from "@dougbot/db";
 import {
   agentBudgetState,
@@ -7,7 +8,9 @@ import {
   BudgetExceededError,
   budgetUsedPercent,
   createHomeWidget,
+  createModelGateway,
   monthStartUtc,
+  setUsageCaps,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
 
@@ -113,6 +116,73 @@ test("41f4af76bc: a refusal after reclaiming abandoned holds must not roll back 
     expect(rows.map((r) => r.amountNanoUsd)).toEqual([999_999_900]);
     const [counter] = await f.db.select().from(schema.agentBudgetPeriods);
     expect(counter).toMatchObject({ spentNanoUsd: 100, reservedNanoUsd: 999_999_900 });
+  }
+  expect(f.provider.calls).toHaveLength(0);
+});
+
+test("0b140298b4: refusing background work reclaims expired budget holds and releases only its own usage cap hold", async () => {
+  const budget = 1_000_000_000;
+  await startMonth(budget);
+  const { db, org, owner, agent } = f;
+  await setUsageCaps(db, owner.id, org.id, { workspace: { dailyTokens: 1 } });
+  const now = new Date("2026-03-01T00:00:00Z");
+  const gateway = createModelGateway({
+    db,
+    now: () => now,
+    capHoldWaitMs: 0,
+    keyWrappers: [f.keyWrapper],
+    platformCredentials: noPlatformCredentials,
+    providers: { anthropic: f.provider },
+  });
+  const keys = { orgId: org.id, agentId: agent.id, periodStart: "2026-03-01" };
+  const prior = await db
+    .insert(schema.usageCapHolds)
+    .values({
+      orgId: org.id,
+      agentId: null,
+      tokens: 1,
+      nanoUsd: 0,
+      expiresAt: new Date(+now + 1),
+    })
+    .returning();
+  const attempt = (maxTokens: number) =>
+    gateway.completeForAgent({
+      orgId: org.id,
+      agentId: agent.id,
+      model: agent.model,
+      maxTokens,
+      system: "test",
+      messages: [{ role: "user", content: "test" }],
+    });
+  // First establish that this path takes a cap hold before reaching the budget check.
+  await expect(attempt(128)).rejects.toMatchObject({ name: "UsageCapExceededError", byHolds: true });
+  await setUsageCaps(db, owner.id, org.id, { workspace: { dailyTokens: 2 } });
+  for (const spentNanoUsd of [0, budget]) {
+    for (const split of [1, budget / 2, budget - 1]) {
+      await db.insert(schema.agentBudgetPeriods).values({ ...keys, spentNanoUsd, reservedNanoUsd: budget + 100 });
+      await db.insert(schema.budgetReservations).values([
+        { ...keys, amountNanoUsd: 100, expiresAt: new Date(+now - 1) },
+        { ...keys, amountNanoUsd: split, expiresAt: now },
+        { ...keys, amountNanoUsd: budget - split, expiresAt: new Date(+now + 1) },
+      ]);
+      for (const maxTokens of [128, 512]) {
+        await expect(attempt(maxTokens)).rejects.toMatchObject({
+          name: "BudgetExceededError",
+          spentNanoUsd,
+          byReservations: spentNanoUsd === 0,
+        });
+        expect(await db.select().from(schema.usageCapHolds)).toEqual(prior);
+        const remaining = await db
+          .select()
+          .from(schema.budgetReservations)
+          .orderBy(schema.budgetReservations.expiresAt);
+        expect(remaining.map((row) => row.amountNanoUsd)).toEqual([split, budget - split]);
+        const [counter] = await db.select().from(schema.agentBudgetPeriods);
+        expect(counter).toMatchObject({ spentNanoUsd, reservedNanoUsd: budget });
+      }
+      await db.delete(schema.budgetReservations);
+      await db.delete(schema.agentBudgetPeriods);
+    }
   }
   expect(f.provider.calls).toHaveLength(0);
 });

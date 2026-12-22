@@ -100,7 +100,10 @@ export async function planAfterOwnerChange(
   const [same] = await db
     .select({ planOwner: machineAccounts.createdBy })
     .from(agents)
-    .leftJoin(machineAccounts, eq(machineAccounts.id, agents.brainAccountId))
+    .leftJoin(
+      machineAccounts,
+      and(eq(machineAccounts.orgId, agents.orgId), eq(machineAccounts.id, agents.brainAccountId)),
+    )
     .where(and(eq(agents.orgId, agent.orgId), eq(agents.id, agent.id), planStaysSql(owner)));
   if (same) {
     const { planOwner } = same;
@@ -169,7 +172,7 @@ export async function settlePlansOfOwners(
       and(
         these,
         isNull(agents.brainAccountLentBy),
-        sql`exists (select 1 from ${machineAccounts} pa where pa.id = ${agents.brainAccountId}
+        sql`exists (select 1 from ${machineAccounts} pa where pa.org_id = ${agents.orgId} and pa.id = ${agents.brainAccountId}
           and pa.created_by is distinct from ${theirs})`,
       ),
     );
