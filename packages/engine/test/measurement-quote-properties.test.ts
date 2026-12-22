@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import type { ModelMessage } from "@dougbot/providers";
-import { PagePassages, pageQuoteGap, pageQuotes } from "../src/page-evidence";
+import { PagePassages, pagePreview, pageQuoteGap, pageQuotes } from "../src/page-evidence";
 import { untrustedBlock } from "../src/untrusted";
 
 const guide = readFileSync(new URL("../../../SELF_HOSTING.md", import.meta.url), "utf8");
@@ -350,5 +350,21 @@ test("033e095648 24bc33af99: retain a whole qualifying sentence when it fits wit
       expect(text?.length).toBeLessThanOrEqual(288);
       expect(sentence).toContain(text ?? "");
     }
+  }
+});
+
+test("43298c61c6 4738f704f5: only identical numbered previews and reads share parsed text", () => {
+  for (const q of quantities) {
+    const pages = new PagePassages();
+    const raw = `Page: https://docs.example.org/source\n1 line of 3 say "unit":\n\n1: ${lead}${q}\n2: Keep this condition.`;
+    const external = untrustedBlock("web_fetch", raw);
+    const parsed = pages.read(external);
+    expect(parsed).toEqual([`${lead}${q} Keep this condition.`]);
+    expect(pagePreview(raw, pages)).toBe(pagePreview(raw));
+    expect(pages.read(raw)).toBe(parsed);
+    const partial = raw.slice(0, raw.indexOf("\n2:"));
+    expect(pagePreview(partial, pages)).toBe(lead + q);
+    expect(pages.read(partial)).toEqual([lead + q]);
+    expect(pages.read(partial)).not.toBe(parsed);
   }
 });

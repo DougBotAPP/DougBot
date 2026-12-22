@@ -87,18 +87,27 @@ const FIND = /^\d+ lines? of \d+ say "/;
 const MISS = /^(?:Nothing on this page says |No (?:heading|lines) ")/;
 
 /** Keep search arguments out of the outcome, even on an empty or truncated search. */
-export function pagePreview(text: string) {
+export function pagePreview(text: string, pages?: PagePassages) {
   if (!text.startsWith("Page: ")) return text;
   const body = text.slice(text.indexOf("\n") + 1);
   if (MISS.test(body)) return "(no match)";
   if (!FIND.test(body)) return text;
-  return passages(text).join(" … ") || "(no excerpt)";
+  return (pages?.read(text) ?? passages(text)).join(" … ") || "(no excerpt)";
+}
+
+function readText(content: string) {
+  const text = content.replace(/^<external_data source="[^"]*">\n/, "");
+  const end = text.indexOf("\n</external_data>");
+  return end < 0 ? text : text.slice(0, end);
+}
+
+function passages(content: string) {
+  return parsePassages(readText(content));
 }
 
 /** Undo the reader's presentation, keeping discontinuous excerpts in separate strings.
  * A line reference, the map and an echoed search (even a successful one) aren't source text. */
-function passages(content: string): string[] {
-  const text = content.replace(/^<external_data source="[^"]*">\n/, "").split("\n</external_data>", 1)[0] ?? "";
+function parsePassages(text: string): string[] {
   const body =
     text
       .replace(/^Page: [^\n]+\n/, "")
@@ -132,11 +141,13 @@ export class PagePassages {
   private readonly parsed = new Map<string, string[]>();
 
   read(content: string): readonly string[] {
-    const saved = this.parsed.get(content);
+    // A run step omits the model's envelope. A clipped preview still has a distinct key.
+    const text = readText(content);
+    const saved = this.parsed.get(text);
     if (saved) return saved;
-    const result = passages(content);
+    const result = parsePassages(text);
     // The judge sees at most 40 calls. Large reads still work without retaining a second copy.
-    if (this.parsed.size < 40 && content.length <= 32_000) this.parsed.set(content, result);
+    if (this.parsed.size < 40 && content.length <= 32_000) this.parsed.set(text, result);
     return result;
   }
 }

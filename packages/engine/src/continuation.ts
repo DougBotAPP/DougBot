@@ -646,11 +646,12 @@ export function callLine(
   input: unknown,
   result?: { content: string; isError?: boolean } | null,
   reply = "",
+  pages?: PagePassages,
 ) {
   const i = (input && typeof input === "object" ? input : {}) as Record<string, unknown>;
   // `use_tool` runs another tool: the judge reads that one.
   if (typeof i.tool === "string" && i.arguments && typeof i.arguments === "object")
-    return callLine(i.tool, i.arguments, result, reply);
+    return callLine(i.tool, i.arguments, result, reply, pages);
   // A screen plan (`browser_do`, `desktop_do`, `person_browser_do`) is its steps, and its outcome what it did and what
   // its reads found: cut at its first words, a plan that opened, searched, clicked and read a price reads as "Opened
   // the site", and a reply saying it clicked and found the price was judged unbacked and redone (measured end to end).
@@ -667,7 +668,7 @@ export function callLine(
     ? ""
     : result.isError
       ? ` → failed: ${oneLineCut(result.content, 500) || "(empty)"}`
-      : ` → ${oneLineHeadTail(web ? pagePreview(result.content) : result.content, 360, web ? reply : "") || "(empty)"}`;
+      : ` → ${oneLineHeadTail(web ? pagePreview(result.content, pages) : result.content, 360, web ? reply : "") || "(empty)"}`;
   return `${name}${arg ? `(${oneLineCut(arg, 120)})` : ""}${outcome}`;
 }
 
@@ -775,11 +776,11 @@ export function triedLines(
     const quote = quotes.get(id);
     const result = c.result;
     if (quote && result) {
-      const shown = pagePreview(result.content).replace(/\s+/g, " ").trim();
+      const shown = pagePreview(result.content, pages).replace(/\s+/g, " ").trim();
       if (shown.length > 360 || !shown.includes(quote))
         return callLine(c.name, c.input, { content: withPassage(shown, 360, quote) });
     }
-    return tag(callLine(c.name, c.input, result, reply), c.safety);
+    return tag(callLine(c.name, c.input, result, reply, pages), c.safety);
   });
   return [
     ...lines,
