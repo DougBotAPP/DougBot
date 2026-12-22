@@ -37,66 +37,14 @@ export interface AuditEntry {
  * the workspace's advisory lock it reads the head and writes the next place with its hash (`audit-chain.ts`). The lock
  * is held until the caller's transaction ends, so write audit rows late in a long transaction.
  */
-export async function recordAudit(
-  db: Executor,
-  input: AuditEntry,
-  options?: {
-    /** Caller already holds `lockAuditChain(tx, orgId)` in the same transaction and read its head. */
-    lockedHead?: { seq: number; hash: string } | null;
-  },
-) {
-  // The `uuid` columns as Postgres stores them, so the hash covers what is read back (`uuidCase`, ADR doug-0152).
-  const entry = attributed({
-    ...input,
-    orgId: uuidCase(input.orgId),
-    runId: input.runId ? uuidCase(input.runId) : input.runId,
-    channelId: input.channelId ? uuidCase(input.channelId) : input.channelId,
-  });
-  // Through JSON once: what the hash covers is what `jsonb` gives back (no `undefined`, dates as strings).
-  const details = JSON.parse(JSON.stringify(entry.details ?? {})) as Record<string, unknown>;
-  const operationId = currentAuditOperation();
-  const write = async (tx: Executor) => {
-    const head =
-      options && options.lockedHead !== undefined && isTransaction(db)
-        ? options.lockedHead
-        : await lockAndAuditChainHead(tx, entry.orgId);
-    const prevHash = head?.hash ?? GENESIS_HASH;
-    const row = {
-      id: Bun.randomUUIDv7(),
-      orgId: entry.orgId,
-      seq: (head?.seq ?? 0) + 1,
-      actorType: entry.actor.type,
-      actorId: entry.actor.id,
-      action: entry.action,
-      targetType: entry.target.type,
-      targetId: entry.target.id,
-      details,
-      runId: entry.runId || null,
-      channelId: entry.channelId || null,
-      onBehalfOfUserId: entry.onBehalfOfUserId ?? null,
-      outcome: entry.outcome ?? null,
-      operationId,
-      cause: entry.cause ?? null,
-      createdAt: new Date(),
-    };
-    await tx.insert(schema.auditLog).values({ ...row, prevHash, hash: auditRowHash(row, prevHash) });
-  };
-  if (isTransaction(db)) await write(db);
-  else await db.transaction(write);
-  if (operationId) countInOperation();
+export function recordAudit(db: Executor, input: AuditEntry) {
+  return recordAuditBatch(db, input.orgId, [input]);
 }
 
-/**
- * Appends several audit rows of one workspace in a single multi-row insert, chained in order (`seq+1`, `seq+2`, …).
- * Preserves the exact same hash chain and attribution rules as calling `recordAudit` once per entry.
- */
-export async function recordAuditBatch(
-  db: Executor,
-  orgId: string,
-  entries: Omit<AuditEntry, "orgId">[],
-  options?: { lockedHead?: { seq: number; hash: string } | null },
-) {
+/** A single multi-row insert keeps the workspace's audit entries consecutive and in input order. */
+export async function recordAuditBatch(db: Executor, orgId: string, entries: Omit<AuditEntry, "orgId">[]) {
   if (entries.length === 0) return;
+  // Normalize UUIDs and JSON as they will be read back from PostgreSQL before hashing.
   const normalizedOrg = uuidCase(orgId);
   const prepared = entries.map((input) => {
     const entry = attributed({
@@ -110,10 +58,7 @@ export async function recordAuditBatch(
   });
   const operationId = currentAuditOperation();
   const write = async (tx: Executor) => {
-    const head =
-      options && options.lockedHead !== undefined && isTransaction(db)
-        ? options.lockedHead
-        : await lockAndAuditChainHead(tx, normalizedOrg);
+    const head = await lockAndAuditChainHead(tx, normalizedOrg);
     let seq = head?.seq ?? 0;
     let prevHash = head?.hash ?? GENESIS_HASH;
     const now = new Date();

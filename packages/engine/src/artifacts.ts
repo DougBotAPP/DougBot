@@ -39,7 +39,7 @@ import type { McpAppInfo } from "@dougbot/ui/mcp-apps";
 import * as Y from "yjs";
 import { type AgentsDmReads, agentsDmReads, readerOfRun } from "./agents-dm-reads";
 import { recordAudit, recordAuditBatch } from "./audit";
-import { AUDIT_CHAIN_LOCK, actingFor, uuidCase } from "./audit-chain";
+import { actingFor } from "./audit-chain";
 import { runAuthorityById, runPerson, UUID } from "./authority";
 import { routineBriefOfRun } from "./background";
 import { rangePart } from "./byte-range";
@@ -1456,8 +1456,7 @@ async function insertArtifact(
   let rejected = false;
   const creation = db.transaction(async (tx) => {
     if (!input.inTx) {
-      // One statement: insert artifact, version 1, search outbox job, and acquire+read the org audit head.
-      const orgLower = uuidCase(orgId);
+      // Insert the artifact, version 1 and search job together. The audit writer takes its own fresh snapshot.
       const userIdsLit = `{${sharing.userIds.map((u) => JSON.stringify(u)).join(",")}}`;
       const roleIdsLit = `{${sharing.roleIds.join(",")}}`;
       const outboxId = Bun.randomUUIDv7();
@@ -1465,8 +1464,6 @@ async function insertArtifact(
       const [r] = rowsOf<{
         created_at: Date | string;
         updated_at: Date | string;
-        audit_seq: string | number | null;
-        audit_hash: string | null;
       }>(
         await tx.execute(sql`with ins_a as (
             insert into ${artifacts} (
@@ -1499,33 +1496,19 @@ async function insertArtifact(
             on conflict do nothing
           )`
               : sql``
-          }, _lock as materialized (
-            select pg_advisory_xact_lock(${AUDIT_CHAIN_LOCK}::int, hashtext(${orgLower}))
-          )
-          select ins_a.created_at, ins_a.updated_at, h.seq as audit_seq, h.hash as audit_hash
-          from ins_a
-          cross join _lock
-          left join lateral (
-            select seq, hash from ${schema.auditLog}
-            where org_id = ${orgLower}::uuid and seq is not null
-            order by seq desc limit 1
-          ) h on true`),
+          }
+          select created_at, updated_at from ins_a`),
       );
       if (!r) throw new Error("artifact insert returned nothing");
       const createdAt = r.created_at instanceof Date ? r.created_at : new Date(r.created_at);
       const updatedAt = r.updated_at instanceof Date ? r.updated_at : new Date(r.updated_at);
-      const lockedHead = r.audit_seq && r.audit_hash ? { seq: Number(r.audit_seq), hash: r.audit_hash } : null;
-      await recordAudit(
-        tx,
-        {
-          orgId,
-          ...auditActor(authorOf(actor)),
-          action: "artifact.created",
-          target: { type: "artifact", id },
-          details: { kind: input.kind, version: 1, size: blob.size },
-        },
-        { lockedHead },
-      );
+      await recordAudit(tx, {
+        orgId,
+        ...auditActor(authorOf(actor)),
+        action: "artifact.created",
+        target: { type: "artifact", id },
+        details: { kind: input.kind, version: 1, size: blob.size },
+      });
       const a: ArtifactRow = {
         id,
         orgId,
@@ -2104,7 +2087,6 @@ export async function createFileArtifactsBatch(
 
   const sharing = place.channelId ? CONVERSATION_ALONE : SHARED_WITH_EVERYONE;
   const author = authorOf(actor);
-  const orgLower = uuidCase(orgId);
   const items = prepared.map((p, idx) => {
     const b = blobs[idx];
     if (!b) throw new Error("missing uploaded blob");
@@ -2130,8 +2112,6 @@ export async function createFileArtifactsBatch(
   const { rows, versionRows } = await deps.db.transaction(async (tx) => {
     const [r] = rowsOf<{
       created_at: Date | string;
-      audit_seq: string | number | null;
-      audit_hash: string | null;
     }>(
       await tx.execute(sql`with batch as (
           select * from jsonb_to_recordset(${recordsJson}::jsonb) as x(
@@ -2167,19 +2147,10 @@ export async function createFileArtifactsBatch(
           select b.outbox_id, ${orgId}::uuid, 'search.index', b.index_payload, now(), 8
           from batch b
           on conflict do nothing
-        ), _lock as materialized (
-          select pg_advisory_xact_lock(${AUDIT_CHAIN_LOCK}::int, hashtext(${orgLower}))
         )
-        select (select min(created_at) from ins_a) as created_at, h.seq as audit_seq, h.hash as audit_hash
-        from _lock
-        left join lateral (
-          select seq, hash from ${schema.auditLog}
-          where org_id = ${orgLower}::uuid and seq is not null
-          order by seq desc limit 1
-        ) h on true`),
+        select min(created_at) as created_at from ins_a`),
     );
     const createdAt = r?.created_at instanceof Date ? r.created_at : new Date(r?.created_at ?? Date.now());
-    const lockedHead = r?.audit_seq && r.audit_hash ? { seq: Number(r.audit_seq), hash: r.audit_hash } : null;
     await recordAuditBatch(
       tx,
       orgId,
@@ -2189,7 +2160,6 @@ export async function createFileArtifactsBatch(
         target: { type: "artifact", id: p.id },
         details: { kind: "file", version: 1, size: b.size },
       })),
-      { lockedHead },
     );
     const createdRows: ArtifactRow[] = items.map(({ p }) => ({
       id: p.id,
