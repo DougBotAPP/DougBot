@@ -13,6 +13,7 @@ import {
   EVERY_TOOL,
   grantScopes,
   isStableTool,
+  openPersonAgentDm,
   PAGE_TOOLS,
   postPersonMessage,
   presentTools,
@@ -203,5 +204,44 @@ test("587cc16f32: file tools remain searchable on page questions, and explicit g
       { ...t, scope: "context:read" },
     ])
       expect(presentTools([same], undefined, [PAGE_TOOLS])).toEqual([same]);
+  }
+});
+
+test("52d83ed5ee 0a88401da5: tell the agent when the draft has a code check without changing its tools", async () => {
+  f = await setup({
+    toolsOnDemand: true,
+    machines: true,
+    toolSources: [web, portal],
+    contextTools: true,
+    chatTools: true,
+    reply: () => ({ chunks: ["Sem informação."] }),
+  });
+  const { db, agent, owner, org } = f;
+  await grantScopes(db, org.id, agent.id, [{ connectionId: null, scope: "sandbox:run" }]);
+  const dm = await openPersonAgentDm(db, org.id, owner.id, agent.id);
+  const first = "Read https://www.postgresql.org/docs/current/limits.html. How many bytes? ";
+  const format = " Use this exact format size=integer count=integer total=integer. Cite the source.";
+  let tools: string[] | undefined;
+  for (const [command, check] of [
+    ["Compute size times count.", true],
+    ["Do not compute size times count.", false],
+    ["Subtract size from count.", true],
+    ["Compute other plus count.", false],
+    ["Compute size minus count. Calculate count plus size.", false],
+    ["Calcule count mais size.", true],
+  ] as const) {
+    const body = first + command + format;
+    await postPersonMessage(f, owner.id, org.id, dm.id, { body });
+    await drainOutbox(db, f.handlers);
+    const req = f.provider.calls.at(-1)?.request;
+    const system = systemText(req?.system ?? "");
+    const listed = req?.tools?.map((t) => t.name) ?? [];
+    expect(system.includes("check this integer row in code"), command).toBe(check);
+    expect(system).toContain("# Approvals");
+    expect(system).toContain("# Security & data");
+    expect(listed).toContain("run_code");
+    expect(listed).toContain("web_fetch");
+    tools ??= listed;
+    expect(listed).toEqual(tools);
   }
 });

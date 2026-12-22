@@ -4,6 +4,7 @@ import {
   CONTINUE,
   type ContinuationState,
   type ContinuationVerdict,
+  calculationMismatch,
   continuationDraft,
   decideTurnEnd,
   hasUnrecoveredFailure,
@@ -310,6 +311,48 @@ test("52d83ed5ee: subtracting a field from another reverses the order of the ope
   }
 });
 
+test("52d83ed5ee 0a88401da5: a negated operation or part of a field path cannot reject the draft", async () => {
+  const base = { ...turn("conversation", "done", { count: 0 }), judged: "X=7 Y=2 T=0" };
+  for (const instruction of ["Compute X plus Y", "Calculate X times Y", "Calcule X menos Y", "Subtract X from Y"]) {
+    for (const [prefix, suffix] of [
+      ["Do not ", "."],
+      ["Do not\n", "."],
+      ["Não ", "."],
+      ["Não\r\n", "."],
+      ["If asked, ", "."],
+      ["", ".net."],
+      ["", ".other."],
+      ["", " in decimal.fraction."],
+    ] as const) {
+      const calculationRequest = `${prefix}${instruction}${suffix} Format X=integer Y=integer T=integer.`;
+      expect((await decideTurnEnd({ ...base, calculationRequest })).outcome, calculationRequest).toBe("done");
+    }
+    for (const separator of ["", "First read. ", "Measurements?\n", "Facts!\r\n"]) {
+      const calculationRequest = `${separator}${instruction}. Format X=integer Y=integer T=integer.`;
+      expect((await decideTurnEnd({ ...base, calculationRequest })).rule, calculationRequest).toBe("unbacked");
+    }
+  }
+});
+
+test("52d83ed5ee: a product can need twice the digits of either signed operand", () => {
+  const max = 10n ** 40n - 1n;
+  for (const x of [max, -max, 0n]) {
+    for (const y of [max, -max, 1n]) {
+      for (const [command, answer] of [
+        ["Please compute X times Y", x * y],
+        ["Por favor, calcule X mais Y", x + y],
+        ["Subtraia X de Y", y - x],
+      ] as const) {
+        const request = `${command}. Format X=integer Y=integer T=integer.`;
+        const row = (n: bigint) => `T=${n} X=${x} Y=${y}`;
+        expect(calculationMismatch(request, row(answer))).toBeNull();
+        expect(calculationMismatch(request, row(answer + 1n))).toEndWith(`= ${answer}`);
+        expect(calculationMismatch(request, `T=0 X=${max}0 Y=1`)).toBeNull();
+      }
+    }
+  }
+});
+
 test("checking arithmetic preserves turn limits, source checks and higher priority decisions and abstains on ambiguity", async () => {
   const t = {
     ...turn("conversation", "done", { count: 0 }),
@@ -325,9 +368,9 @@ test("checking arithmetic preserves turn limits, source checks and higher priori
   expect((await decideTurnEnd({ ...t, wakesLater: async () => true })).outcome).toBe("waiting");
   expect((await decideTurnEnd({ ...t, state: advance(t.state, d, t.executed) })).outcome).toBe("done");
   for (const judged of [
-    t.judged + " more",
-    t.judged + " z=1",
-    t.judged + "\n" + t.judged,
+    `${t.judged} more`,
+    `${t.judged} z=1`,
+    `${t.judged}\n${t.judged}`,
     "x=63 x=512 delta=449",
     "x=6.3 y=512 delta=449",
     "x=63 y=512 b=449",
@@ -338,7 +381,7 @@ test("checking arithmetic preserves turn limits, source checks and higher priori
     "Compute x minus y.",
     "Show an example.",
     "Compute x minus y times z. Format x=integer y=integer delta=integer.",
-    t.calculationRequest + " Compute y minus x.",
+    `${t.calculationRequest} Compute y minus x.`,
   ]) {
     expect((await decideTurnEnd({ ...t, calculationRequest })).outcome).toBe("done");
   }

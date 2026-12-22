@@ -225,40 +225,52 @@ export const ASK_NUDGE =
 const REPLACE_DRAFT =
   "Write the complete answer again in the requested format. Recheck all values and calculations against the evidence, including units. Correct any errors in the draft.";
 
-/** One requested binary operation, a three-field integer template and one matching row.
- * The operands are draft claims. Check their arithmetic only, never infer values or change a posted answer. */
-export function calculationMismatch(request: string, reply: string): string | null {
-  if (!reply.includes("=") || !request.includes("=")) return null;
-  // "Subtract A from B" and "subtraia A de B" name the subtrahend first.
-  // Only rewrite a direct instruction, keeping the single-operation check below.
-  const expression = request.replace(
-    /(^|[.!?;\n])[ \t]*(?:subtract|subtraia)\s+([a-z]\w{0,31})\s+(?:from|de)\s+([a-z]\w{0,31})(?=[ \t]*(?:[.!?;](?:\s|$)|\r?\n|$)|\s+(?:em|in) decimal\b)/gi,
-    "$1Compute $3 minus $2",
+/** One direct instruction over two of the three integer fields. A negation, a second operation
+ * or the first component of a dotted path must never become a reason to reject a draft. */
+export function integerCalculation(request: string) {
+  if (!request.includes("=")) return;
+  const [op, more] = request.matchAll(
+    /\b(calcule|calculate|compute|subtract|subtraia)\s+([a-z]\w{0,31})\s+(minus|menos|plus|mais|times|vezes|[+*−-]|from|de)\s+([a-z]\w{0,31})(?:\s+(?:em|in) decimal)?[ \t]*(?=[.!?;](?:\s|$)|\r?\n|$)/gi,
   );
-  const [op, more] = expression.matchAll(
-    /\b(?:calcule|calculate|compute)\s+([a-z]\w{0,31})\s+(minus|menos|plus|mais|times|vezes|[+*−-])\s+([a-z]\w{0,31})(?:\s+(?:em|in) decimal)?[ \t]*(?=[.!?;\n]|$)/gi,
-  );
-  if (!op?.[1] || !op[2] || !op[3] || more || op[1] === op[3]) return null;
+  if (!op?.[1] || !op[2] || !op[3] || !op[4] || more || op[2] === op[4]) return;
+  const before = request.slice(0, op.index).replace(/\b(?:please|por favor),?[ \t]+$/i, "");
+  if (!/(?:^|[.!?;\n])[ \t]*$/.test(before) || /\b(?:n[aã]o|nunca|not|never|don['’]t)\s+$/iu.test(before)) return;
+  // "Subtract A from B" names the subtrahend first.
+  const reverse = /^(?:subtract|subtraia)$/i.test(op[1]);
+  if (reverse !== /^(?:from|de)$/i.test(op[3])) return;
+  const left = reverse ? op[4] : op[2];
+  const right = reverse ? op[2] : op[4];
   const fields = [...request.matchAll(/\b([a-z]\w{0,31})=(?:integer|inteiro)\b/gi)].map((m) => m[1]);
-  if (fields.length !== 3 || new Set(fields).size !== 3) return null;
+  if (fields.length !== 3 || !fields.includes(left) || !fields.includes(right)) return;
+  const result = fields.find((field) => field !== left && field !== right);
+  if (!result) return;
+  const sign = reverse || /^(?:minus|menos|[−-])$/i.test(op[3]) ? "-" : /^(?:plus|mais|\+)$/i.test(op[3]) ? "+" : "*";
+  return { left, right, result, sign };
+}
+
+/** The operands are draft claims. Check their arithmetic only, never infer values or change a posted answer. */
+export function calculationMismatch(request: string, reply: string): string | null {
+  if (!reply.includes("=")) return null;
+  const op = integerCalculation(request);
+  if (!op) return null;
+  // Two 40-digit operands can produce an 80-digit result. Keep the operand limit independent.
   const [line, extra] = reply.matchAll(
-    /^[ \t]*([a-z]\w{0,31}=[+-]?\d{1,40}(?:[ \t]+[a-z]\w{0,31}=[+-]?\d{1,40}){2})[ \t]*$/gim,
+    /^[ \t]*([a-z]\w{0,31}=[+-]?\d{1,80}(?:[ \t]+[a-z]\w{0,31}=[+-]?\d{1,80}){2})[ \t]*$/gim,
   );
   if (!line?.[1] || extra) return null;
   const values = new Map<string, bigint>();
   for (const pair of line[1].split(/[ \t]+/)) {
-    const at = pair.indexOf("=");
-    values.set(pair.slice(0, at), BigInt(pair.slice(at + 1)));
+    const [field, n] = pair.split("=");
+    if (!field || !n || (field !== op.result && /\d{41}/.test(n))) return null;
+    values.set(field, BigInt(n));
   }
-  if (!fields.every((key) => key && values.has(key))) return null;
-  const left = values.get(op[1]);
-  const right = values.get(op[3]);
-  if (left === undefined || right === undefined) return null;
-  values.delete(op[1]);
-  values.delete(op[3]);
-  const sign = /^(?:minus|menos|[−-])$/i.test(op[2]) ? "-" : /^(?:plus|mais|\+)$/i.test(op[2]) ? "+" : "*";
+  const { sign } = op;
+  const left = values.get(op.left);
+  const right = values.get(op.right);
+  const result = values.get(op.result);
+  if (left === undefined || right === undefined || result === undefined) return null;
   const expected = sign === "-" ? left - right : sign === "+" ? left + right : left * right;
-  return values.values().next().value === expected ? null : `${left} ${sign} ${right} = ${expected}`;
+  return result === expected ? null : `${left} ${sign} ${right} = ${expected}`;
 }
 
 /**

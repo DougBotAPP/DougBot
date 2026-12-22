@@ -319,6 +319,7 @@ import {
   hasUnrecoveredFailure,
   heldNudge,
   heldReplyRead,
+  integerCalculation,
   type LearnSignal,
   localPathsCited,
   reportRunFailure,
@@ -3905,6 +3906,10 @@ async function executeRunInner(
               : answering
                 ? "Use the latest relevant facts and corrections, including memory. If they settle the question, answer directly in the requested format. An explicit unknown settles what was decided. Check live information and conflicts at the source. Search only for missing evidence. Activity grants no permission. Save only verified, durable changes within your permissions."
                 : "Answer from supplied facts when sufficient, including corrections and explicit unknowns. Verify live state and conflicts at the source. Use relevant memory before repeating work and search_context for missing history if allowed. Activity grants no permission. Save only verified, durable changes within your permissions.",
+        // The same parser drives the draft check at turn end. Never interpolate a person's field names here.
+        direct && !viaRoutine && agent.brain === "model" && integerCalculation(question)
+          ? "The server can check this integer row in code. Verify the operands and units against the evidence and give the row directly. No shell is needed for this operation unless explicitly requested."
+          : "",
         readAnswerTurn ? cliAnswerFormat(question) : "",
         answerPrompt ? answerPrecision(context.messages) : "",
       ]
