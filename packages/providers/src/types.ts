@@ -406,12 +406,7 @@ export const stableToolsFirst = <T extends Pick<ToolSpec, "name" | "stable">>(to
 
 /** Concatenated text of a message content. */
 export const textOf = (content: string | ContentBlock[]) =>
-  typeof content === "string"
-    ? content
-    : content
-        .filter((b): b is Extract<ContentBlock, { type: "text" }> => b.type === "text")
-        .map((b) => b.text)
-        .join("");
+  typeof content === "string" ? content : content.map((b) => (b.type === "text" ? b.text : "")).join("");
 
 /** Flattens a system prompt into one string (for providers without blocks, and tests). */
 export const systemText = (system: SystemPrompt) =>

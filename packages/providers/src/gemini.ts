@@ -1,10 +1,10 @@
 import { MODEL_CATALOG } from "./catalog";
 import { sseData } from "./sse";
+import { estimatedUsage, initialUsage } from "./stream-usage";
 import {
   type ContentBlock,
   deniedError,
   droppedReply,
-  estimateTokens,
   laidOut,
   type ModelMessage,
   type ModelProvider,
@@ -12,15 +12,14 @@ import {
   type ModelResult,
   type ModelUsage,
   oneShot,
-  type PartialUsage,
   PDF_MEDIA_TYPE,
   ProviderError,
-  promptChars,
   type SpentQuota,
   type StopReason,
   shortSaid,
   stableToolsFirst,
   systemText,
+  textOf,
 } from "./types";
 
 /** The most `max_output_tokens` a call that isn't in the background may ask for: above it Google answers 400. */
@@ -119,13 +118,7 @@ export function createGeminiProvider(
     id: "gemini",
     async stream(input, { apiKey, session, onDelta, onReasoning, onOutput }): Promise<ModelResult> {
       const request = laidOut(input);
-      const partial: PartialUsage = {
-        inputTokens: null,
-        cacheReadTokens: 0,
-        cacheWriteTokens: 0,
-        outputTokens: null,
-        outputChars: 0,
-      };
+      const partial = initialUsage();
       const steps: Built[] = [];
       let model = request.model;
       let status: string | undefined;
@@ -211,7 +204,7 @@ export function createGeminiProvider(
         }
         if (!blocked && !status) throw droppedReply("could not read the model's reply: the stream ended early");
         reading = false;
-        const content = steps.flatMap((s) => (s ? [blockOf(s)] : [])).filter((b) => b.type !== "text" || b.text);
+        const content = steps.map(blockOf).filter((b) => b.type !== "text" || b.text);
         const stopReason: StopReason = blocked
           ? "refusal"
           : content.some((b) => b.type === "tool_use")
@@ -222,18 +215,11 @@ export function createGeminiProvider(
                 ? "end_turn"
                 : "other";
         return {
-          text: content.map((b) => (b.type === "text" ? b.text : "")).join(""),
+          text: textOf(content),
           content,
           model,
           stopReason,
-          usage: usage
-            ? usageOf(usage)
-            : {
-                inputTokens: estimateTokens(promptChars(request)),
-                outputTokens: estimateTokens(partial.outputChars),
-                cacheReadTokens: 0,
-                cacheWriteTokens: 0,
-              },
+          usage: usage ? usageOf(usage) : estimatedUsage(request, partial.outputChars),
         };
       } catch (error) {
         const mapped = request.signal?.aborted
@@ -354,14 +340,7 @@ function thoughtSummaryText(content: unknown): string {
 function blockOf({ step, text, args }: Built): ContentBlock {
   if (step.type === "model_output") return { type: "text", text };
   if (step.type !== "function_call") return { type: "opaque", provider: "gemini", data: step };
-  let input = step.arguments as Record<string, unknown> | undefined;
-  if (args) {
-    try {
-      input = JSON.parse(args) as Record<string, unknown>;
-    } catch (error) {
-      throw new ProviderError(`could not read the model's reply: ${(error as Error).message}`, true);
-    }
-  }
+  const input = (args ? JSON.parse(args) : step.arguments) as Record<string, unknown> | undefined;
   return { type: "tool_use", id: String(step.id), name: String(step.name), input: input ?? {} };
 }
 

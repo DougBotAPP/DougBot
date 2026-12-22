@@ -1,12 +1,16 @@
 import Anthropic from "@anthropic-ai/sdk";
 import type {
+  BetaBase64ImageSource,
   BetaContentBlock,
   BetaContentBlockParam,
+  BetaMessage,
   BetaMessageParam,
   BetaTextBlockParam,
   BetaTool,
+  BetaToolResultContentBlockParam,
 } from "@anthropic-ai/sdk/resources/beta/messages/messages";
 import { MODEL_CATALOG } from "./catalog";
+import { initialUsage } from "./stream-usage";
 import {
   type ContentBlock,
   deniedError,
@@ -17,13 +21,15 @@ import {
   type ModelProvider,
   type ModelRequest,
   type ModelResult,
-  type PartialUsage,
+  type ModelUsage,
   PDF_MEDIA_TYPE,
   ProviderError,
   type StopReason,
   shortSaid,
   stableToolsFirst,
+  type ToolImage,
   type ToolSpec,
+  textOf,
   withoutImages,
 } from "./types";
 
@@ -128,13 +134,7 @@ export function createAnthropicProvider(
       const thinkingOff = (request.effort === "none" || forced) && info?.leastThinking === "off";
       const asked = thinkingOff && compat ? undefined : request.effort === "none" ? "low" : request.effort;
       const effort = compat && asked === "medium" ? "high" : asked;
-      const partial: PartialUsage = {
-        inputTokens: null,
-        cacheReadTokens: 0,
-        cacheWriteTokens: 0,
-        outputTokens: null,
-        outputChars: 0,
-      };
+      const partial = initialUsage();
       const textOnly = Boolean(compat && !compat.images);
       const leftOut = textOnly && hasToolImages(request.messages);
       const params = (withThinking: boolean) => {
@@ -193,15 +193,7 @@ export function createAnthropicProvider(
             content: [],
             model: message.model,
             stopReason: "max_tokens",
-            usage: {
-              inputTokens: message.usage.input_tokens,
-              outputTokens: message.usage.output_tokens,
-              cacheReadTokens: message.usage.cache_read_input_tokens ?? 0,
-              cacheWriteTokens: message.usage.cache_creation_input_tokens ?? 0,
-              ...((message.usage.cache_creation?.ephemeral_1h_input_tokens ?? 0) > 0
-                ? { cacheWriteLongTokens: message.usage.cache_creation?.ephemeral_1h_input_tokens }
-                : {}),
-            },
+            usage: usageOf(message),
           };
         } catch (error) {
           throw toProviderError(error);
@@ -253,19 +245,11 @@ export function createAnthropicProvider(
         const [first] = content;
         if (first && (!withThinking || dropped.prefix_binding_mismatch)) first.restart = id;
         return {
-          text: content.map((b) => (b.type === "text" ? b.text : "")).join(""),
+          text: textOf(content),
           content,
           model: message.model,
           stopReason: answer ? "end_turn" : mapStopReason(message.stop_reason),
-          usage: {
-            inputTokens: message.usage.input_tokens,
-            outputTokens: message.usage.output_tokens,
-            cacheReadTokens: message.usage.cache_read_input_tokens ?? 0,
-            cacheWriteTokens: message.usage.cache_creation_input_tokens ?? 0,
-            ...((message.usage.cache_creation?.ephemeral_1h_input_tokens ?? 0) > 0
-              ? { cacheWriteLongTokens: message.usage.cache_creation?.ephemeral_1h_input_tokens }
-              : {}),
-          },
+          usage: usageOf(message),
           ...(Object.keys(dropped).length > 0 ? { thinking: { dropped } } : {}),
           ...(leftOut ? { imagesLeftOut: true as const } : {}),
         };
@@ -392,19 +376,25 @@ function toMessageParams(
   messages.forEach((m, i) => {
     if (typeof m.content !== "string" && m.content.some((b) => b.restart === provider)) from = i;
   });
-  return messages
-    .map((m, i) => toMessageParam(m, provider, withThinking && i >= from, control))
-    .filter((m) => typeof m.content === "string" || m.content.length > 0);
+  return messages.flatMap<BetaMessageParam>(({ role, content }, i) => {
+    if (typeof content === "string") return { role, content };
+    const blocks = content.flatMap((b) => toBlockParam(b, provider, withThinking && i >= from, control));
+    return blocks.length ? { role, content: blocks } : [];
+  });
 }
 
-function toMessageParam(
-  message: ModelMessage,
-  provider: string,
-  thinking: boolean,
-  control: CacheControl,
-): BetaMessageParam {
-  if (typeof message.content === "string") return { role: message.role, content: message.content };
-  return { role: message.role, content: message.content.flatMap((b) => toBlockParam(b, provider, thinking, control)) };
+function attachment({ mediaType, data, name }: ToolImage): BetaToolResultContentBlockParam {
+  if (mediaType === PDF_MEDIA_TYPE) {
+    return {
+      type: "document",
+      source: { type: "base64", media_type: mediaType, data },
+      ...(name ? { title: name } : {}),
+    };
+  }
+  return {
+    type: "image",
+    source: { type: "base64", media_type: mediaType as BetaBase64ImageSource["media_type"], data },
+  };
 }
 
 function toBlockParam(
@@ -425,25 +415,7 @@ function toBlockParam(
           type: "tool_result",
           tool_use_id: block.toolUseId,
           content: block.images?.length
-            ? [
-                { type: "text", text: block.content },
-                ...block.images.map((i) =>
-                  i.mediaType === PDF_MEDIA_TYPE
-                    ? {
-                        type: "document" as const,
-                        source: { type: "base64" as const, media_type: PDF_MEDIA_TYPE, data: i.data },
-                        ...(i.name ? { title: i.name } : {}),
-                      }
-                    : {
-                        type: "image" as const,
-                        source: {
-                          type: "base64" as const,
-                          media_type: i.mediaType as "image/png" | "image/jpeg" | "image/gif" | "image/webp",
-                          data: i.data,
-                        },
-                      },
-                ),
-              ]
+            ? [{ type: "text", text: block.content }, ...block.images.map(attachment)]
             : block.content,
           ...(block.isError ? { is_error: true } : {}),
         },
@@ -453,6 +425,18 @@ function toBlockParam(
       if (block.provider !== provider || (!thinking && isThinking(block.data))) return [];
       return [block.data as unknown as BetaContentBlockParam];
   }
+}
+
+function usageOf(message: BetaMessage): ModelUsage {
+  return {
+    inputTokens: message.usage.input_tokens,
+    outputTokens: message.usage.output_tokens,
+    cacheReadTokens: message.usage.cache_read_input_tokens ?? 0,
+    cacheWriteTokens: message.usage.cache_creation_input_tokens ?? 0,
+    ...((message.usage.cache_creation?.ephemeral_1h_input_tokens ?? 0) > 0
+      ? { cacheWriteLongTokens: message.usage.cache_creation?.ephemeral_1h_input_tokens }
+      : {}),
+  };
 }
 
 function fromContentBlock(block: BetaContentBlock, provider: string): ContentBlock {
