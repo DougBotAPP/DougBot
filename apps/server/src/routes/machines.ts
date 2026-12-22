@@ -14,6 +14,7 @@ import {
   CLI_MCP_TRANSPORTS,
   INSTALLABLE_CLIS,
   limitIp,
+  readCappedStream,
   uploadHeaderOf,
 } from "@dougbot/adapters";
 import {
@@ -1665,31 +1666,6 @@ export function machineAppRoutes(deps: AppDeps) {
   return app;
 }
 
-/** Reads at most `max` bytes of a body; null when it is longer. */
-async function readCapped(req: Request, max: number): Promise<Uint8Array | null> {
-  if (!req.body) return new Uint8Array(0);
-  const reader = req.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    size += value.byteLength;
-    if (size > max) {
-      await reader.cancel().catch(() => undefined);
-      return null;
-    }
-    chunks.push(value);
-  }
-  const out = new Uint8Array(size);
-  let at = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, at);
-    at += chunk.byteLength;
-  }
-  return out;
-}
-
 const DeviceBody = z.object({
   name: z.string().max(80).default(""),
   os: z.string().max(20).default("other"),
@@ -1951,7 +1927,7 @@ export function registerMachinePublicRoutes(api: OpenAPIHono, deps: AppDeps) {
     if (headerUpload && headerUpload !== uploadId) {
       return apiError(c, 400, "invalid_request", "x-dougbot-upload-id does not match the URL");
     }
-    const bytes = await readCapped(c.req.raw, max);
+    const bytes = await readCappedStream(c.req.raw.body, max);
     if (!bytes) return tooLarge();
     try {
       const { artifact } = await receiveMachineUpload(

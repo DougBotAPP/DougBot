@@ -1,4 +1,4 @@
-import type { BlobStoreResolver, PubSub } from "@dougbot/adapters";
+import { type BlobStoreResolver, type PubSub, readCapped } from "@dougbot/adapters";
 import { and, asc, type Database, eq, gt, inArray, isNull, lte, or, type SQL, schema, sql } from "@dougbot/db";
 import { SKILL_ASSET_BYTES, SKILL_TEXT_BYTES, SKILL_ZIP_BYTES } from "@dougbot/tokens/skills";
 import type * as AppApi from "@dougbot/ui/app-api";
@@ -905,23 +905,12 @@ export class GithubMissingError extends ValidationError {}
 async function githubBody(res: Response, at: URL, options: GithubFetchOptions) {
   if (res.status === 404) throw new GithubMissingError(`GitHub answered 404 for ${at.pathname}`);
   if (!res.ok) throw new ValidationError(`GitHub answered ${res.status} for ${at.pathname}`);
-  const tooLarge = () => new ValidationError(options.tooLarge, options.tooLargeCode, options.tooLargeParams);
-  if (Number(res.headers.get("content-length") ?? 0) > options.maxBytes) throw tooLarge();
-  const chunks: Uint8Array[] = [];
-  let size = 0;
-  try {
-    if (res.body) {
-      for await (const chunk of res.body) {
-        size += chunk.byteLength;
-        if (size > options.maxBytes) throw tooLarge();
-        chunks.push(chunk);
-      }
-    }
-  } catch (err) {
+  const bytes = await readCapped(res, options.maxBytes).catch((err) => {
     if (err instanceof ValidationError) throw err;
     throw unreachable();
-  }
-  return Buffer.concat(chunks);
+  });
+  if (!bytes) throw new ValidationError(options.tooLarge, options.tooLargeCode, options.tooLargeParams);
+  return bytes;
 }
 
 /**
