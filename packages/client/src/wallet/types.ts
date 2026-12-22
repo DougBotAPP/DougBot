@@ -15,7 +15,8 @@ export type WalletServiceId =
   | "web-scrape"
   | "places"
   | "gemini-live"
-  | "phone-call";
+  | "phone-call"
+  | "captcha";
 
 /** One service on the wallet's page: whether it is offered here, its switch, who pays it, its month and its price. */
 export interface WalletServiceView {

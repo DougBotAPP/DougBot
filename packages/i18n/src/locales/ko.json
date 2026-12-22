@@ -5319,6 +5319,10 @@
         "name": "전화 통화",
         "line": "Doug가 사람들의 전화로 겁니다"
       },
+      "captcha": {
+        "name": "사이트 확인",
+        "line": "선택한 사이트의 CAPTCHA"
+      },
       "other": {
         "name": "기타",
         "line": "지갑의 기타 사용"

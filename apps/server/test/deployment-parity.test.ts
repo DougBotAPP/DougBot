@@ -379,7 +379,8 @@ describe("OVH, DougBot's own server", () => {
       services: { id: string }[];
       capabilities: { gifs: boolean };
     };
-    expect(services.services.map((s) => s.id).sort()).toEqual([...WALLET_SERVICES].sort());
+    // Site checks wait for CapMonster's written permission (docs/adr/doug-0221-captcha-on-chosen-sites.md §7): no key.
+    expect(services.services.map((s) => s.id).sort()).toEqual(WALLET_SERVICES.filter((id) => id !== "captcha").sort());
     expect(services.capabilities.gifs).toBe(true);
     const craft = await app.request("/api/wallet-relay/v1/craft/unlock", {
       method: "POST",

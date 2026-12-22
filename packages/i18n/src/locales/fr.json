@@ -5811,6 +5811,10 @@
         "name": "Appels téléphoniques",
         "line": "le Doug qui appelle le téléphone des personnes"
       },
+      "captcha": {
+        "name": "Vérification de sites",
+        "line": "les CAPTCHA des sites que vous avez choisis"
+      },
       "other": {
         "name": "Autres",
         "line": "autres usages du portefeuille"

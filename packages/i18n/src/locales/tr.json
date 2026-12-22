@@ -5555,6 +5555,10 @@
         "name": "Telefon aramaları",
         "line": "Doug'ın insanların telefonunu araması"
       },
+      "captcha": {
+        "name": "Site doğrulamaları",
+        "line": "seçtiğin sitelerdeki CAPTCHA'lar"
+      },
       "other": {
         "name": "Diğer",
         "line": "cüzdanın diğer kullanımları"

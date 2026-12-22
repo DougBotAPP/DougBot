@@ -5324,6 +5324,10 @@
         "name": "電話",
         "line": "Doug が人の電話にかけます"
       },
+      "captcha": {
+        "name": "サイトの確認",
+        "line": "選んだサイトのCAPTCHA"
+      },
       "other": {
         "name": "その他",
         "line": "ウォレットのその他の利用"

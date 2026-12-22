@@ -91,6 +91,7 @@ export * from "./brains/types";
 export * from "./brakes";
 export * from "./browser/captcha-rules";
 export * from "./browser/captcha-solve";
+export * from "./browser/captcha-wallet";
 export * from "./browser/handoff";
 export * from "./browser/live";
 export * from "./browser/profiles";

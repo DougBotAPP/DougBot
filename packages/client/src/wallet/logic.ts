@@ -47,6 +47,7 @@ export const WALLET_COUNT_UNIT: Readonly<Record<WalletServiceId, WalletCountUnit
   places: "searches",
   "gemini-live": "calls",
   "phone-call": "calls",
+  captcha: "uses",
 };
 
 /** Price units the apps can say in plain words (`wallet.price.<unit>`); another one shows no price, never a raw unit. */

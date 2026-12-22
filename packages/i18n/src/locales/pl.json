@@ -6028,6 +6028,10 @@
         "name": "Połączenia telefoniczne",
         "line": "Doug dzwoni na telefony ludzi"
       },
+      "captcha": {
+        "name": "Weryfikacja stron",
+        "line": "CAPTCHA na wybranych stronach"
+      },
       "other": {
         "name": "Inne",
         "line": "inne użycia portfela"

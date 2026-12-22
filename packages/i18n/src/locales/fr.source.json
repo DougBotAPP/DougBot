@@ -13560,6 +13560,12 @@
   "wallet.services.phone-call.line": {
     "value": "the Doug calling people's phones"
   },
+  "wallet.services.captcha.name": {
+    "value": "Site checks"
+  },
+  "wallet.services.captcha.line": {
+    "value": "CAPTCHAs on the sites you chose"
+  },
   "wallet.services.other.name": {
     "value": "Others"
   },

@@ -15,6 +15,7 @@ import { apiError } from "../../http/errors";
 import type { Logger } from "../../logger";
 import type { WalletRelayAiDeps } from "./ai";
 import type { WalletRelayAudioBankDeps } from "./audio-bank";
+import type { WalletRelayCaptchaDeps } from "./captcha";
 import type { WalletRelayGifsDeps } from "./gifs";
 import type { WalletRelayJevDeps } from "./jev";
 import type { WalletRelayMeetingsDeps } from "./meetings";
@@ -68,6 +69,8 @@ export interface WalletRelayServiceDeps {
   meetings?: WalletRelayMeetingsDeps;
   /** The house phone line, where this server has one (addendum 2026-12-11). */
   phone?: WalletRelayPhoneDeps;
+  /** Site checks, where this server has CapMonster's key (docs/adr/doug-0221-captcha-on-chosen-sites.md). */
+  captcha?: WalletRelayCaptchaDeps;
 }
 
 /** What `GET services` says of a served service besides its id: what a screen or an installation's client needs. */
@@ -136,6 +139,7 @@ export function serviceOfPath(path: string): string {
     [/\/gifs/, "gifs"],
     [/\/meetings/, "meetings"],
     [/\/phone/, "phone_call"],
+    [/\/captcha/, "captcha"],
     [/\/voice\//, "house_voice"],
   ];
   return rules.find(([at]) => at.test(path))?.[1] ?? "wallet";
