@@ -1,7 +1,77 @@
 import { expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { mediaCandidate, replyTextSkip } from "../src/agent-media";
 import { isJsonContainer } from "../src/format";
 import { citedData, labelInstruction } from "../src/json-labels";
+
+test("725465dfa6 e045819536: a verified quote belongs under the requested field regardless of JSON order", () => {
+  const left = "Migrations run when the app starts.";
+  const right = "Thanks for your interest.";
+  expect(readFileSync(new URL("../../../SELF_HOSTING.md", import.meta.url), "utf8")).toContain(left);
+  expect(readFileSync(new URL("../../../CONTRIBUTING.md", import.meta.url), "utf8")).toContain(right);
+  const passages = new Set([left, right]);
+  for (const [ask, first, second] of [
+    [
+      "Return only a JSON object with fields setup and guide.",
+      "In setup quote verbatim the sentence beginning Migrations run and ending app starts.",
+      "In guide quote verbatim the sentence beginning Thanks for and ending your interest.",
+    ],
+    [
+      "Responda apenas com um objeto JSON com os campos setup e guide.",
+      "Em setup copie literalmente a frase que começa por Migrations run e termina com app starts.",
+      "Em guide copie literalmente a frase que começa por Thanks for e termina com your interest.",
+    ],
+    [
+      "Responda somente com um objeto JSON com exatamente as chaves guide e setup.",
+      "Em setup copie literalmente a frase, desde Migrations run até o ponto de starts.",
+      "Em guide copie literalmente a frase, desde Thanks for até o ponto de interest.",
+    ],
+  ] as const) {
+    for (const order of [
+      [first, second],
+      [second, first],
+    ])
+      for (const flip of [true, false]) {
+        const request = [ask, ...order].join(" ");
+        const reply = (setup: string, guide: string) => JSON.stringify(flip ? { setup, guide } : { guide, setup });
+        const correct = reply(left, right);
+        const swapped = reply(right, left);
+        expect(citedData(request, correct, passages)).toBe(true);
+        expect(labelInstruction(request, correct)).toBeUndefined();
+        expect(citedData(request, swapped, passages)).toBe(false);
+        const nudge = labelInstruction(request, swapped);
+        expect(nudge).toContain("quotation");
+        const marked = left.replace("run ", "run, ");
+        expect(labelInstruction(request, reply(right, marked))).toContain("quotation");
+        expect(labelInstruction(request, reply(marked, right))).toBeUndefined();
+        const plus = request
+          .replace("setup and guide", "labels, setup and guide")
+          .replace("setup e guide", "labels, setup e guide")
+          .replace("guide e setup", "labels, guide e setup");
+        const both = labelInstruction(
+          `Use one label per item from hot and cold. ${plus}`,
+          JSON.stringify({ ...JSON.parse(swapped), labels: ["other"] }),
+        );
+        expect(both).toContain("quotation");
+        expect(both).toContain("Label 1");
+        for (const s of [left, right, "Migrations", "Thanks", "setup", "guide"]) expect(nudge).not.toContain(s);
+        for (const ambiguous of [ask, `${ask} ${first}`, `${request} ${first}`, `${ask} Never ${first} ${second}`]) {
+          expect(labelInstruction(ambiguous, swapped)).toBeUndefined();
+        }
+        expect(labelInstruction(request, reply(left, "Could not verify the second text."))).toBeUndefined();
+        expect(labelInstruction(request, reply(right.replace("Thanks", "Thanksgiving"), left))).toBeUndefined();
+        expect(labelInstruction(request, reply(right, left.replace("starts", "restarts")))).toBeUndefined();
+        const negative = first
+          .replace(" beginning ", " not beginning ")
+          .replace(" que começa ", " que não começa ")
+          .replace(", desde ", ", não desde ");
+        expect(negative).not.toBe(first);
+        const opposite = [ask, negative, second].join(" ");
+        expect(labelInstruction(opposite, swapped)).toBeUndefined();
+        expect(citedData(opposite, swapped, passages)).toBe(false);
+      }
+  }
+});
 
 test("3a92f3a8dc 565fd71de9: explicit JSON keys are field names only when the declaration is complete", () => {
   const first = 'An exact quotation with a "title": its contents follow.';

@@ -13,7 +13,7 @@ function declaredKeys(request: string) {
   const end = start.index + start[0].length;
   const tail = request.slice(end);
   const list =
-    /^(?: v[áa]lido)?(?:, (?:sem|without) markdown)?,? (?:com (?:exatamente )?as chaves|with (?:exactly )?(?:the )?keys):? ([^.!?;\n]{1,512})(?=[.!?;\n]|$)/iu.exec(
+    /^(?: v[áa]lido)?(?:, (?:sem|without) markdown)?,? (?:com (?:exatamente )?(?:as chaves|os campos)|with (?:exactly )?(?:the )?(?:keys|fields)):? ([^.!?;\n]{1,512})(?=[.!?;\n]|$)/iu.exec(
       tail,
     );
   if (!list?.[1]) return;
@@ -45,6 +45,40 @@ function matchesKeys(reply: string, fields: string[], keys?: Set<string>, exact 
     else if (token === ":" && depth === 1) count++;
   }
   return fields.length === count;
+}
+
+// A pair of literal quotation requests can identify a transposition without
+// interpreting page contents. Require both ends of each passage, in full words.
+function quotePlacement(request: string, keys: Set<string>, data: Record<string, unknown>) {
+  const [a, b, other] = request.matchAll(
+    /(?:^|[.?!;\n])[ \t]*(?:em|in) ([\p{L}\d_-]{1,48}) (?:copie literalmente|quote verbatim) ([^.!?;\n]{1,256})(?=[.!?;\n]|$)/giu,
+  );
+  if (!a || !b) return;
+  if (other || a[1] === b[1]) return "unclear";
+  function field(match: RegExpExecArray) {
+    const [, key, description] = match;
+    if (!key || !keys.has(key) || !description || !Object.hasOwn(data, key)) return;
+    const value = data[key];
+    if (typeof value !== "string") return;
+    const ends =
+      /(?:(?:^| que )começa por|(?:^|, )desde|(?:^| (?:sentence|passage|text|quote) )beginning(?: with)?) ([\p{L}\d -]{2,64}?) (?:e termina com|até o ponto de|and ending(?: with)?) ([\p{L}\d -]{2,64})$/iu.exec(
+        description,
+      );
+    if (!ends?.[1] || !ends[2]) return;
+    const [, start, end] = ends;
+    return {
+      text: value.trim().replace(/\s+/g, " ").replace(/\.$/, ""),
+      fits: (s: string) => s.startsWith(start) && /^[ ,;:]/.test(s.slice(start.length)) && s.endsWith(` ${end}`),
+    };
+  }
+  const first = field(a);
+  const second = field(b);
+  if (!first || !second) return "unclear";
+  const left = first.fits(first.text);
+  const right = second.fits(second.text);
+  if (left && right) return;
+  if (!left && !right && first.fits(second.text) && second.fits(first.text)) return "swapped";
+  return "unclear";
 }
 
 /** A direct request for one label per item from an explicit list of simple names.
@@ -81,16 +115,17 @@ function labelCount(request: string) {
  * by the built-in reader must occur as a field value, with no free-form additions. */
 export function citedData(request: string, reply: string, quotes: ReadonlySet<string>) {
   if (!quotes.size || reply.length > 4000 || !/\bjson\b/i.test(request) || !isObjectDraft(reply)) return false;
-  let fields: [string, unknown][];
+  let data: Record<string, unknown>;
   try {
-    fields = Object.entries(JSON.parse(reply));
+    data = JSON.parse(reply);
   } catch {
     return false;
   }
   const declared = declaredKeys(request);
-  if (!declared && /\bwith (?:exactly )?(?:the )?keys\b/i.test(request)) return false;
-  const names = fields.map(([k]) => k);
-  if (!matchesKeys(reply, names, declared?.keys)) return false;
+  if (!declared && /\b(?:with (?:exactly )?(?:the )?(?:keys|fields)|com (?:exatamente )?os campos)\b/i.test(request))
+    return false;
+  if (!matchesKeys(reply, Object.keys(data), declared?.keys)) return false;
+  if (declared && quotePlacement(request, declared.keys, data)) return false;
   if (
     SECRET_WORDS.test(declared?.words ?? request) ||
     SECRET_WORDS.test(reply) ||
@@ -101,7 +136,7 @@ export function citedData(request: string, reply: string, quotes: ReadonlySet<st
   const missing = new Set(quotes);
   const keys = declared?.keys ?? new Set(request.match(/[\p{L}\d_-]+/gu));
   let labeled = false;
-  for (const [key, value] of fields) {
+  for (const [key, value] of Object.entries(data)) {
     if (key.length > 48 || !keys.has(key) || SECRET_WORDS.test(key)) return false;
     if (typeof value === "string") {
       if (SECRET_WORDS.test(value) || carriesCredential(value) || !missing.delete(value)) return false;
@@ -183,7 +218,20 @@ export function labelInstruction(request: string, reply?: string) {
   const declared = data && declaredKeys(request);
   if (declared && data && !matchesKeys(reply ?? "", Object.keys(data), declared.keys, declared.exact))
     return "Check the requested JSON fields and their spelling. Include each once and respect any limit on extra fields.";
-  if (!choices) return;
+  const quote =
+    declared && data && quotePlacement(request, declared.keys, data) === "swapped"
+      ? "The two quotations appear under each other's JSON fields. Check each requested beginning and ending against the evidence before reassigning them."
+      : undefined;
+  const labels = choices && checkLabels(request, choices, data, !!declared);
+  return quote && labels ? `${quote} ${labels}` : (quote ?? labels);
+}
+
+function checkLabels(
+  request: string,
+  choices: Set<string>,
+  data: Record<string, unknown> | undefined,
+  declared: boolean,
+) {
   const count = labelCount(request);
   const instruction = `Return ${count ? `exactly ${count} labels, ` : ""}one label per input item in its original order. Check each item's case against the evidence.${caseHint(request, count)} Options may repeat or go unused. Copy each chosen label exactly into the JSON array.`;
   if (!data) return instruction;
