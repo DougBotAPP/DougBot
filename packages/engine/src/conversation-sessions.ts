@@ -479,7 +479,35 @@ export function runInSessionSql(window: SessionWindow, alias?: SQL): SQL {
 
 type SessionRows = "messages" | "runs" | { at: SQL; id: SQL };
 
-function windowSql(window: SessionWindow, rows: SessionRows): SQL {
+/** A delayed reaction belongs to the session on screen. Recheck that boundary in the
+ * history query itself, including when there was no session yet when the job started. */
+export async function currentSessionFilters(db: Executor, orgId: string, channelId: string) {
+  const c = conversationSessions;
+  const scope = and(eq(c.orgId, orgId), eq(c.channelId, channelId));
+  const order = [desc(c.startedAt), desc(c.id)];
+  const [last] = await db
+    .select({ id: c.id, from: c.startedAt, fromIso: instant(sql`${c.startedAt}`), spans: c.spans, held: c.heldRunIds })
+    .from(c)
+    .where(scope)
+    .orderBy(...order)
+    .limit(1);
+  // holdInTabOf can move a late run without opening another session.
+  const expected = last ? JSON.stringify([last.id, last.held]) : null;
+  const latest = db
+    .select({ ownership: sql`jsonb_build_array(${c.id}, ${c.heldRunIds})` })
+    .from(c)
+    .where(scope)
+    .orderBy(...order)
+    .limit(1);
+  const same = sql`(${latest}) is not distinct from ${expected}::jsonb`;
+  const window = last && { ...last, until: null };
+  return {
+    messages: and(same, window && windowSql(window, "messages")),
+    runs: window && windowSql(window, "runs"),
+  };
+}
+
+function windowSql(window: Omit<SessionWindow, "sessionId" | "tab">, rows: SessionRows): SQL {
   const own = ownedSql(
     window.fromIso ?? window.from.toISOString(),
     window.untilIso ?? window.until?.toISOString() ?? null,
