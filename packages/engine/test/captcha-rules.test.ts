@@ -13,6 +13,7 @@ import { type Fixture, setup } from "./fixtures";
 /** Who may have a site's check solved, where and for how much (docs/adr/doug-0221-captcha-on-chosen-sites.md). */
 
 const rules = { on: true, sites: ["example.com", "*.loja.com.br"], monthNanoUsd: 2_000_000_000 };
+const listed = { sites: ["example.com"], authorizedSites: ["example.com"] };
 const contact: CaptchaRequest = {
   kind: "turnstile",
   url: "https://example.com/contato",
@@ -111,29 +112,52 @@ describe("the workspace", () => {
       canEdit: true,
     });
     expect(await hold()).toEqual({ refused: "off" });
-    const view = await setCaptchaRules(f.db, f.owner.id, f.org.id, { on: true, sites: ["https://Example.com/x"] });
+    const view = await setCaptchaRules(f.db, f.owner.id, f.org.id, {
+      on: true,
+      sites: ["https://Example.com/x"],
+      authorizedSites: ["example.com"],
+    });
     expect(view).toMatchObject({ on: true, sites: ["example.com"], monthNanoUsd: 2_000_000_000 });
     const audit = await f.db
       .select()
       .from(schema.auditLog)
       .where(eq(schema.auditLog.action, "organization.captcha_rules"));
-    expect(audit.map((a) => a.details)).toEqual([{ on: true, sites: ["example.com"], monthNanoUsd: 2_000_000_000 }]);
+    expect(audit.map((a) => a.details)).toEqual([
+      { on: true, sites: ["example.com"], monthNanoUsd: 2_000_000_000, authorizedSites: ["example.com"] },
+    ]);
     await expect(setCaptchaRules(f.db, "nobody", f.org.id, { on: false })).rejects.toThrow();
   });
 
   test("refuses a list too wide, a bank's or a government's site, and a limit out of range", async () => {
     f = await setup();
     for (const site of ["*.com.br", "meu.inss.gov.br", "*.banco.b.br", "not a site"]) {
-      await expect(setCaptchaRules(f.db, f.owner.id, f.org.id, { sites: [site] })).rejects.toThrow();
+      await expect(
+        setCaptchaRules(f.db, f.owner.id, f.org.id, { sites: [site], authorizedSites: [site] }),
+      ).rejects.toThrow();
     }
     for (const monthNanoUsd of [-1, 0.5, 20_000_000_001]) {
       await expect(setCaptchaRules(f.db, f.owner.id, f.org.id, { monthNanoUsd })).rejects.toThrow();
     }
   });
 
+  test("a site joins the list only with the person's word for it, and stays without saying it again", async () => {
+    f = await setup();
+    const set = (input: Parameters<typeof setCaptchaRules>[3]) => setCaptchaRules(f.db, f.owner.id, f.org.id, input);
+    await expect(set({ on: true, sites: ["example.com"] })).rejects.toThrow("example.com");
+    await set({ on: true, ...listed });
+    await expect(set({ sites: ["example.com", "other.com"], authorizedSites: ["example.com"] })).rejects.toThrow(
+      "other.com",
+    );
+    expect((await getCaptchaRules(f.db, f.owner.id, f.org.id)).sites).toEqual(["example.com"]);
+    expect((await set({ sites: ["example.com"], monthNanoUsd: 1 })).monthNanoUsd).toBe(1);
+    // Taken off and put back is a new word.
+    await set({ sites: [] });
+    await expect(set({ sites: ["example.com"] })).rejects.toThrow();
+  });
+
   test("one try a run, its price held before and settled once after", async () => {
     f = await setup();
-    await setCaptchaRules(f.db, f.owner.id, f.org.id, { on: true, sites: ["example.com"] });
+    await setCaptchaRules(f.db, f.owner.id, f.org.id, { on: true, ...listed });
     const runId = crypto.randomUUID();
     const id = idOf(await hold({ runId, url: "https://example.com/contato?cpf=12345678900" }));
     const spent = async () => (await getCaptchaRules(f.db, f.owner.id, f.org.id)).spentNanoUsd;
@@ -152,7 +176,7 @@ describe("the workspace", () => {
 
   test("the month's limit counts what is held, even for tries at once; an unknown end keeps its price", async () => {
     f = await setup();
-    await setCaptchaRules(f.db, f.owner.id, f.org.id, { on: true, sites: ["example.com"], monthNanoUsd: 8_000_000 });
+    await setCaptchaRules(f.db, f.owner.id, f.org.id, { on: true, ...listed, monthNanoUsd: 8_000_000 });
     const results = await Promise.all([hold(), hold(), hold()]);
     expect(results.filter((r) => "refused" in r)).toEqual([{ refused: "month" }]);
     const [first, second] = (await tries()).map((t) => t.id) as [string, string];

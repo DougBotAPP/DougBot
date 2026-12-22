@@ -27,6 +27,8 @@ export * from "./avatar-gif";
 export * from "./blob";
 export * from "./blob-disk";
 export * from "./blob-postgres";
+export * from "./captcha";
+export { createFakeCaptchaSolver } from "./captcha-fake";
 export * from "./command-policy";
 export * from "./composio";
 export { parseAddressList } from "./composio-mail";
