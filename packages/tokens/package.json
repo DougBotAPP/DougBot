@@ -16,6 +16,7 @@
     "./marketplace": "./src/marketplace.ts",
     "./message-links": "./src/message-links.ts",
     "./names": "./src/names.ts",
+    "./page-ref": "./src/page-ref.ts",
     "./skills": "./src/skills.ts",
     "./text": "./src/text.ts",
     "./vault": "./src/vault.ts"
