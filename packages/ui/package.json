@@ -43,6 +43,8 @@
     "./brand/marks": "./src/brand/marks.ts",
     "./brand/sector-marks": "./src/brand/sector-marks.ts",
     "./brand/doug-colors": "./src/brand/doug-colors.ts",
+    "./dev-pull": "./src/dev-pull.ts",
+    "./meeting-insights": "./src/meeting-insights.ts",
     "./doug-central": "./src/doug-central.ts",
     "./brand/dougbot-time": "./src/brand/dougbot-time.ts",
     "./brand/dougbot-files": "./src/brand/dougbot-files.ts",

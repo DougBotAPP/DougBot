@@ -1,6 +1,19 @@
 import { createHash } from "node:crypto";
 import { MEETING_TERMINAL_STATES, type MeetingSessionPlatform } from "@dougbot/adapters";
 import { and, type Database, desc, eq, inArray, schema, sql } from "@dougbot/db";
+import type {
+  MeetingBriefing,
+  MeetingFollowUpChannel,
+  MeetingFollowUpDraft,
+  MeetingHistoryAnswer,
+  MeetingHistoryCitation,
+  MeetingHistoryHit,
+  MeetingStructuredSummary,
+  MeetingSummaryActionItem,
+  MeetingSummaryDecision,
+  MeetingsInsights,
+  MeetingTalkShare,
+} from "@dougbot/ui/meeting-insights";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { requireChannelAccess } from "./channels";
@@ -28,42 +41,22 @@ import { untrustedBlock } from "./untrusted";
  * asked for, the minutes are written by code from the transcript, so a summary always exists.
  */
 
+export type {
+  MeetingBriefing,
+  MeetingFollowUpChannel,
+  MeetingFollowUpDraft,
+  MeetingHistoryAnswer,
+  MeetingHistoryCitation,
+  MeetingHistoryHit,
+  MeetingStructuredSummary,
+  MeetingSummaryActionItem,
+  MeetingSummaryDecision,
+  MeetingsInsights,
+  MeetingTalkShare,
+} from "@dougbot/ui/meeting-insights";
+
 export const MEETING_SUMMARY_TEMPLATES = ["executive", "sales", "daily", "one_on_one"] as const;
 export type MeetingSummaryTemplateId = (typeof MEETING_SUMMARY_TEMPLATES)[number];
-
-export interface MeetingSummaryDecision {
-  id: string;
-  text: string;
-  quoteSeq: number | null;
-}
-
-export interface MeetingSummaryActionItem {
-  id: string;
-  title: string;
-  ownerHint: string | null;
-  dueHint: string | null;
-  quoteSeq: number | null;
-  issueId: string | null;
-  issueNumber: number | null;
-}
-
-export interface MeetingTalkShare {
-  speakerName: string;
-  segmentCount: number;
-  durationMs: number;
-  sharePct: number;
-}
-
-export interface MeetingStructuredSummary {
-  templateId: MeetingSummaryTemplateId;
-  generatedAt: string;
-  overview: string;
-  highlights: { label: string; value: string }[];
-  decisions: MeetingSummaryDecision[];
-  actionItems: MeetingSummaryActionItem[];
-  topics: string[];
-  talkShare: MeetingTalkShare[];
-}
 
 /** What each template asks the minutes to bring out, in the order the page shows it. */
 interface HighlightRule {
@@ -641,14 +634,6 @@ async function quoteOf(db: Database, orgId: string, sessionId: string, seq: numb
 
 // ─── Follow-up ───────────────────────────────────────────────────────────────
 
-export type MeetingFollowUpChannel = "email" | "whatsapp";
-
-export interface MeetingFollowUpDraft {
-  channel: MeetingFollowUpChannel;
-  subject: string | null;
-  body: string;
-}
-
 /** A follow-up written by code from the minutes, in Portuguese, for an email or a WhatsApp message. */
 export function formatMeetingFollowUp(
   session: Pick<SessionRow, "title" | "urlLabel" | "startedAt" | "createdAt">,
@@ -752,21 +737,6 @@ export async function generateMeetingFollowUp(
 }
 
 // ─── Pre-call briefing ───────────────────────────────────────────────────────
-
-export interface MeetingBriefing {
-  generatedAt: string;
-  relatedSessions: { id: string; title: string; endedAt: string | null; overview: string }[];
-  openActionItems: {
-    sessionId: string;
-    sessionTitle: string;
-    itemId: string;
-    title: string;
-    ownerHint: string | null;
-    dueHint: string | null;
-  }[];
-  recentDecisions: { sessionId: string; sessionTitle: string; text: string }[];
-  attendeeCount: number;
-}
 
 const MIN_KEYWORD = 4;
 const BRIEFING_SESSIONS = 3;
@@ -969,19 +939,6 @@ async function stillVisible(
 }
 
 // ─── Search across meetings (phase 3) ────────────────────────────────────────
-
-export interface MeetingHistoryHit {
-  sessionId: string;
-  sessionTitle: string;
-  platform: MeetingSessionPlatform;
-  endedAt: string | null;
-  seq: number;
-  startMs: number;
-  endMs: number;
-  speakerName: string;
-  excerpt: string;
-  score: number;
-}
 
 export interface MeetingHistorySearchInput {
   query: string;
@@ -1243,24 +1200,6 @@ export async function searchMeetingHistory(
 
 // ─── Questions across meetings (phase 3) ─────────────────────────────────────
 
-export interface MeetingHistoryCitation {
-  index: number;
-  sessionId: string;
-  sessionTitle: string;
-  platform: MeetingSessionPlatform;
-  endedAt: string | null;
-  seq: number;
-  startMs: number;
-  speakerName: string;
-  excerpt: string;
-}
-
-export interface MeetingHistoryAnswer {
-  answer: string;
-  mode: "llm" | "extractive" | "empty";
-  citations: MeetingHistoryCitation[];
-}
-
 export const MEETING_HISTORY_EMPTY_ANSWER =
   "Não encontrei trechos relevantes nas reuniões que você tem acesso para responder a essa pergunta.";
 
@@ -1411,38 +1350,6 @@ export async function askMeetingsHistory(
 export const MEETING_INSIGHT_RANGES = ["7d", "30d", "90d"] as const;
 export type MeetingInsightRange = (typeof MEETING_INSIGHT_RANGES)[number];
 const RANGE_DAYS: Record<MeetingInsightRange, number> = { "7d": 7, "30d": 30, "90d": 90 };
-
-export interface MeetingsInsights {
-  range: MeetingInsightRange;
-  totals: {
-    sessionsCount: number;
-    totalMinutes: number;
-    meetCount: number;
-    teamsCount: number;
-    decisionsCount: number;
-    openActionItemsCount: number;
-  };
-  topTopics: { topic: string; count: number }[];
-  recentDecisions: {
-    sessionId: string;
-    sessionTitle: string;
-    endedAt: string | null;
-    id: string;
-    text: string;
-    quoteSeq: number | null;
-  }[];
-  openActionItems: {
-    sessionId: string;
-    sessionTitle: string;
-    endedAt: string | null;
-    itemId: string;
-    title: string;
-    ownerHint: string | null;
-    dueHint: string | null;
-    quoteSeq: number | null;
-  }[];
-  topSpeakers: { speakerName: string; durationMs: number; sharePct: number; sessionsCount: number }[];
-}
 
 /**
  * The meetings of the last 7, 30 or 90 days in the conversations the person reads (`userVisibleChannels`): how many
