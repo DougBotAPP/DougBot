@@ -132,22 +132,7 @@ export async function setDougCentralColor(
 
 /** The workspaces Doug Central shows for this person, in the order they joined them (their colors follow it). */
 export async function dougCentralMemberships(deps: Pick<DougCentralDeps, "db" | "hidden">, userId: string) {
-  const [memberships, joined] = await Promise.all([
-    listMemberships(deps.db, userId),
-    deps.db
-      .select({ orgId: organizationMembers.orgId, at: organizationMembers.createdAt })
-      .from(organizationMembers)
-      .where(eq(organizationMembers.userId, userId)),
-  ]);
-  const joinedAt = new Map(joined.map((j) => [j.orgId, j.at.getTime()]));
-  return memberships
-    .filter((m) => !deps.hidden?.(m))
-    .sort(
-      (a, b) =>
-        (joinedAt.get(a.orgId) ?? 0) - (joinedAt.get(b.orgId) ?? 0) ||
-        (a.orgCreatedAt?.getTime() ?? 0) - (b.orgCreatedAt?.getTime() ?? 0) ||
-        a.orgId.localeCompare(b.orgId),
-    );
+  return (await listMemberships(deps.db, userId, "joined")).filter((m) => !deps.hidden?.(m));
 }
 
 /** Whether the app offers Doug Central to someone with these memberships (`shouldOfferDougCentral`). */

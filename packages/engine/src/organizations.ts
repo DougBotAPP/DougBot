@@ -185,7 +185,20 @@ const ROLE_COLUMNS = {
   roleIds: MEMBER_ROLE_IDS,
 };
 
-export async function listMemberships(db: Database, userId: string): Promise<Membership[]> {
+export async function listMemberships(
+  db: Database,
+  userId: string,
+  order: "created" | "joined" = "created",
+): Promise<Membership[]> {
+  // Doug Central assigns colors in join order. Preserve the millisecond ties of the JS dates.
+  const sort =
+    order === "joined"
+      ? [
+          sql`date_trunc('milliseconds', ${organizationMembers.createdAt})`,
+          sql`date_trunc('milliseconds', ${organizations.createdAt})`,
+          asc(organizations.id),
+        ]
+      : [asc(organizations.createdAt)];
   const rows = await db
     .select({
       orgId: organizations.id,
@@ -208,7 +221,7 @@ export async function listMemberships(db: Database, userId: string): Promise<Mem
     .innerJoin(users, eq(users.id, organizationMembers.userId))
     .leftJoin(schema.organizationSettings, eq(schema.organizationSettings.orgId, organizations.id))
     .where(and(eq(organizationMembers.userId, userId), accountInUse))
-    .orderBy(asc(organizations.createdAt));
+    .orderBy(...sort);
   return rows.map(({ startPage, startChannelId, chatPrefs, mode, hiddenTools, ...row }) => ({
     ...withPermissions(row),
     hiddenTools: hiddenToolsOf(hiddenTools),

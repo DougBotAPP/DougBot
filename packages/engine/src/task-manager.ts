@@ -23,7 +23,7 @@ import { isAgentOnlyDm } from "./dms";
 import { NotFoundError } from "./errors";
 import { type CanceledReturn, canceledReturns, type PendingReturn, pendingReturns } from "./follow-through";
 import { replyExcerpt } from "./messages";
-import { requireActiveMembership } from "./organizations";
+import { requireActiveMembership, requirePermission } from "./organizations";
 import { pendingIds } from "./recovery";
 import { canceledBySql, personStopOf, replyThreadOf, shownStatusSql } from "./runs";
 import { channelReaderSql } from "./task-access";
@@ -270,7 +270,7 @@ const threadOfRow = (r: { thread_root_id: string; trigger_message_id: string; re
     replyInThread: r.reply_in_thread === true || r.reply_in_thread === "t",
   });
 
-type Row = {
+type TaskListRow = {
   id: string;
   agent_id: string;
   channel_id: string;
@@ -281,13 +281,21 @@ type Row = {
   started_at: string | Date | null;
   created_at: string | Date;
   finished_at: string | Date | null;
-  error: string | null;
   kind: "channel" | "dm";
-  name: string;
   dm_key: string | null;
   title: string | null;
-  pending: string[] | string | null;
   background: boolean | string;
+  routine_id: string | null;
+  routine_name: string | null;
+  work_title: string | null;
+  last_data: Record<string, unknown> | string | null;
+  last_at: string | Date | null;
+};
+
+type Row = TaskListRow & {
+  name: string;
+  error: string | null;
+  pending: string[] | string | null;
   brain: string | null;
   owner_user_id: string | null;
   machine_id: string | null;
@@ -296,12 +304,7 @@ type Row = {
   requester_name: string | null;
   asker_agent_id: string | null;
   question: string | null;
-  routine_id: string | null;
-  routine_name: string | null;
-  work_title: string | null;
   work_plan: { state: string }[] | string | null;
-  last_data: Record<string, unknown> | string | null;
-  last_at: string | Date | null;
   steps: number | string | null;
   stopper_name: string | null;
   wait: StoredWait | string | null;
@@ -378,13 +381,11 @@ const CARD_OF_RUN = sql`(case when r.status in ('waiting_approval', 'waiting_inp
 const HANDED_AT = sql`(case when not r.background and ${agentsOnlyIn("c")} and c.dm_key not like 'routine|%' then (
     select max(ac.created_at) from ${agentConsultations} ac where ac.org_id = r.org_id and ac.target_run_id = r.id) end)`;
 
-/** The runs the caller sees, by status (`active`: still on; else ended since `since`). */
-async function visibleRuns(
-  db: Database,
-  userId: string,
-  orgId: string,
-  which: { active: true } | { active: false; since: Date },
-): Promise<Row[]> {
+type TaskList = { active: true } | { active: false; since: Date };
+
+/** Both lists use exactly the same membership, task visibility, stop, order and time rules.
+ * Doug Central shows only a few rows. Leave the transcript, usage and controls out of that read. */
+function visibleRunsSql(userId: string, orgId: string, which: TaskList, central = false) {
   const status = which.active
     ? sql`r.status in ('queued', 'running', 'waiting_approval', 'waiting_input')`
     : // Stopped to read a message a person sent it (`stoppedToSend`): the task goes on in the run that message
@@ -395,16 +396,14 @@ async function visibleRuns(
           where sm.org_id = r.org_id and sm.channel_id = r.channel_id and sm.created_at >= r.created_at
             and sm.meta->'stoppedRunIds' @> to_jsonb(r.id::text)))`;
   const limit = which.active ? TASK_MANAGER_MAX : TASK_MANAGER_ENDED_MAX;
-  return rowsOf<Row>(
-    await db.execute(sql`select r.id, r.agent_id, r.channel_id, ${shownStatusSql} as status, r.thread_root_id, r.trigger_message_id,
-        r.reply_in_thread,
-        r.started_at, r.created_at, r.finished_at, r.error, c.kind, c.name, c.dm_key, t.title,
-        array_to_json(r.pending_message_ids || r.after_message_ids) as pending, r.background, r.brain,
+  const fields = central
+    ? sql`a.name as agent_name`
+    : sql`r.error, c.name,
+        array_to_json(r.pending_message_ids || r.after_message_ids) as pending, r.brain,
         a.owner_user_id, a.machine_id, mc.name as machine_name,
         trig.author_user_id as requester_id, ru.name as requester_name, trig.author_agent_id as asker_agent_id,
         ${which.active ? sql`consult.question` : sql`null`} as question,
-        rt.id as routine_id, rt.name as routine_name, w.title as work_title, w.plan as work_plan,
-        last.data as last_data, last.created_at as last_at,
+        w.plan as work_plan,
         ${which.active ? sql`(select count(*) from ${agentRunSteps} s where s.run_id = r.id and s.kind = 'tool_call')` : sql`0`} as steps,
         su.name as stopper_name,
         ${
@@ -421,14 +420,11 @@ async function visibleRuns(
         ${which.active ? outageQuotaIn("r") : sql`null`} as outage_quota,
         ${which.active ? waitSinceIn("r") : sql`null`} as wait_since,
         ${which.active ? CARD_OF_RUN : sql`null`} as card_id,
-        ${which.active ? HANDED_AT : sql`null`} as handed_at
-      from ${agentRuns} r
-      join ${channels} c on c.id = r.channel_id and c.org_id = ${orgId}::uuid
-        and c.archived_at is null and c.kind in ('channel', 'dm')
-      join ${agents} a on a.id = r.agent_id and a.org_id = ${orgId}::uuid
+        ${which.active ? HANDED_AT : sql`null`} as handed_at`;
+  const extra = central
+    ? sql``
+    : sql`
       left join ${machines} mc on mc.org_id = ${orgId}::uuid and mc.id = a.machine_id
-      left join ${schema.agentWorks} w on w.id = r.work_id
-      left join ${threads} t on t.org_id = ${orgId}::uuid and t.root_message_id = r.thread_root_id
       left join lateral (
         select m.author_user_id, m.author_agent_id from ${messages} m
         where m.org_id = ${orgId}::uuid and m.id = r.trigger_message_id
@@ -445,6 +441,21 @@ async function visibleRuns(
       }
       left join ${users} ru on ru.id = trig.author_user_id
       left join ${users} su on su.id = ${canceledBySql(sql`r.error`)}
+      left join lateral (
+        select s.data->'pause' as data from ${agentRunSteps} s
+        where s.run_id = r.id and s.kind = 'error' and s.data->>'reason' = 'usage_wait'
+        order by s.seq desc limit 1
+      ) pause on ${which.active ? sql`r.transcript->'waitingForBrain'->>'code' = 'usage_pause'` : sql`false`}`;
+  return sql`select r.id, r.agent_id, r.channel_id, ${shownStatusSql} as status, r.thread_root_id, r.trigger_message_id,
+        r.reply_in_thread, r.started_at, r.created_at, r.finished_at, c.kind, c.dm_key, t.title, r.background,
+        rt.id as routine_id, rt.name as routine_name, w.title as work_title,
+        last.data as last_data, last.created_at as last_at, ${fields}
+      from ${agentRuns} r
+      join ${channels} c on c.id = r.channel_id and c.org_id = ${orgId}::uuid
+        and c.archived_at is null and c.kind in ('channel', 'dm')
+      join ${agents} a on a.id = r.agent_id and a.org_id = ${orgId}::uuid
+      left join ${schema.agentWorks} w on w.id = r.work_id
+      left join ${threads} t on t.org_id = ${orgId}::uuid and t.root_message_id = r.thread_root_id
       left join ${routineRuns} rr on rr.org_id = ${orgId}::uuid and rr.agent_run_id = r.id
       left join ${routines} rt on rt.id = rr.routine_id
       left join lateral (
@@ -452,15 +463,14 @@ async function visibleRuns(
         where s.run_id = r.id and s.kind = 'tool_call'
         order by s.seq desc limit 1
       ) last on ${which.active ? sql`true` : sql`false`}
-      left join lateral (
-        select s.data->'pause' as data from ${agentRunSteps} s
-        where s.run_id = r.id and s.kind = 'error' and s.data->>'reason' = 'usage_wait'
-        order by s.seq desc limit 1
-      ) pause on ${which.active ? sql`r.transcript->'waitingForBrain'->>'code' = 'usage_pause'` : sql`false`}
+      ${extra}
       where r.org_id = ${orgId}::uuid and ${status} and ${seesSql(userId, orgId)}
       order by ${which.active ? sql`r.created_at desc` : sql`r.finished_at desc`}, r.id desc
-      limit ${limit}`),
-  );
+      limit ${central ? ACTIVITY_PER_WORKSPACE : limit}`;
+}
+
+async function visibleRuns(db: Database, userId: string, orgId: string, which: TaskList) {
+  return rowsOf<Row>(await db.execute(visibleRunsSql(userId, orgId, which)));
 }
 
 /** How many of the runs the caller sees ended done since `since`. */
@@ -681,9 +691,9 @@ const betweenAgents = (r: Pick<Row, "kind" | "dm_key">) => isAgentOnlyDm({ kind:
  * What a task is called: its work's title or its thread's, never the words of the message that started it (a raw
  * ask, a link, a GIF). With neither, the apps say where it is ("#produto", "Conversa direta").
  */
-const labelOf = (r: Row) => replyExcerpt(r.work_title?.trim() || r.title?.trim() || "", 80) || null;
+const labelOf = (r: TaskListRow) => replyExcerpt(r.work_title?.trim() || r.title?.trim() || "", 80) || null;
 
-function nowOf(r: Row): TaskNow | null {
+function nowOf(r: TaskListRow): TaskNow | null {
   const data = typeof r.last_data === "string" ? (JSON.parse(r.last_data) as Record<string, unknown>) : r.last_data;
   const tool = str(data?.name);
   if (!data || !tool || !r.last_at) return null;
@@ -695,6 +705,38 @@ function nowOf(r: Row): TaskNow | null {
     serviceIcon: str(data.serviceIcon),
     at: iso(r.last_at) as string,
   };
+}
+
+/** Tasks shown per workspace and list in Doug Central. */
+export const ACTIVITY_PER_WORKSPACE = 20;
+
+export async function centralTasks(db: Database, userId: string, orgId: string, since: Date) {
+  await requirePermission(db, userId, orgId, "read");
+  const list = async (which: TaskList) => {
+    const rows = rowsOf<TaskListRow & { agent_name: string }>(
+      await db.execute(visibleRunsSql(userId, orgId, which, true)),
+    );
+    return rows.map((r) => ({
+      runId: r.id,
+      orgId,
+      agent: { id: r.agent_id, name: r.agent_name },
+      label: labelOf(r),
+      status: r.status as TaskStatus | EndedTask["status"],
+      routine: r.routine_id ? (r.routine_name ?? "") : null,
+      background: truthy(r.background),
+      betweenAgents: betweenAgents(r),
+      channelId: r.channel_id,
+      threadId: threadOfRow(r),
+      at: iso(which.active ? (r.started_at ?? r.created_at) : r.finished_at) as string,
+      tool: which.active ? (nowOf(r)?.tool ?? null) : null,
+    }));
+  };
+  const [inProgress, done, hidden] = await Promise.all([
+    list({ active: true }),
+    list({ active: false, since }),
+    hiddenTasks(db, userId, orgId),
+  ]);
+  return { inProgress, done, hidden: hidden.total };
 }
 
 /** The caller's task manager. */

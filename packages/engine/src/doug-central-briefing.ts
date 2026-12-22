@@ -1,5 +1,4 @@
 import { type RateLimiter, VOICE_OUT_MAX_CHARS, type VoiceOut } from "@dougbot/adapters";
-import { inArray, schema } from "@dougbot/db";
 import type * as Central from "@dougbot/ui/doug-central";
 import type { DougCentralBriefing, DougCentralChapter } from "@dougbot/ui/doug-central";
 import { sha256 } from "./crypto";
@@ -19,7 +18,7 @@ import { cutText } from "./format";
 import { can } from "./organizations";
 import type { CardLang } from "./sector-cards/words";
 import { readRefusal, workspaceStatus } from "./standing";
-import { type TaskStatus, taskManager } from "./task-manager";
+import { centralTasks, type TaskStatus } from "./task-manager";
 
 /**
  * In progress, done, and the narrated round of Doug Central (docs/adr/doug-0212-doug-central.md §3, §7): what each
@@ -33,8 +32,8 @@ export type DougCentralWorkspaceActivity = Central.DougCentralWorkspaceActivity<
 export type DougCentralActivity = Central.DougCentralActivity<CentralStatus>;
 export type { DougCentralBriefing, DougCentralChapter } from "@dougbot/ui/doug-central";
 
-/** Tasks shown per workspace and list. */
-export const ACTIVITY_PER_WORKSPACE = 20;
+export { ACTIVITY_PER_WORKSPACE } from "./task-manager";
+
 const DAY_MS = 24 * 3600_000;
 
 /** Every workspace's work as its task manager shows this person; a suspended one isn't read. */
@@ -48,77 +47,22 @@ export async function getDougCentralActivity(
   const all = await dougCentralMemberships(deps, userId);
   const memberships = options.only ? all.filter((m) => m.orgId === options.only) : all;
   const timeoutMs = deps.timeoutMs ?? DOUG_CENTRAL_TIMEOUT_MS;
-  const read = await Promise.all(
-    memberships.map(async (m) => {
+  const since = new Date(now.getTime() - DAY_MS);
+  const workspaces = await Promise.all(
+    memberships.map(async (m): Promise<DougCentralWorkspaceActivity> => {
+      const orgId = m.orgId;
       const standing = workspaceStatus(m.standing);
-      if (readRefusal(m.standing) || !can(m, "read")) return { orgId: m.orgId, standing, view: null, ok: true };
+      const empty = { inProgress: [], done: [], hidden: 0 };
+      if (readRefusal(m.standing) || !can(m, "read")) return { orgId, standing, state: "ok", ...empty };
       try {
-        const view = await withinTime(
-          taskManager(db, userId, m.orgId, { now, since: new Date(now.getTime() - DAY_MS) }),
-          timeoutMs,
-        );
-        return { orgId: m.orgId, standing, view, ok: true };
+        const view = await withinTime(centralTasks(db, userId, orgId, since), timeoutMs);
+        return { orgId, standing, state: "ok", ...view };
       } catch {
-        return { orgId: m.orgId, standing, view: null, ok: false };
+        return { orgId, standing, state: "unavailable", ...empty };
       }
     }),
   );
-  const agentIds = [
-    ...new Set(
-      read.flatMap((r) => [
-        ...(r.view?.tasks ?? []).map((t) => t.agentId),
-        ...(r.view?.ended ?? []).map((t) => t.agentId),
-      ]),
-    ),
-  ];
-  const names = new Map(
-    agentIds.length
-      ? (
-          await db
-            .select({ id: schema.agents.id, name: schema.agents.name })
-            .from(schema.agents)
-            .where(inArray(schema.agents.id, agentIds))
-        ).map((a) => [a.id, a.name])
-      : [],
-  );
-  const agentOf = (id: string) => (names.has(id) ? { id, name: names.get(id) ?? "" } : null);
-  return {
-    workspaces: read.map((r) => ({
-      orgId: r.orgId,
-      standing: r.standing,
-      state: r.ok ? "ok" : "unavailable",
-      inProgress: (r.view?.tasks ?? []).slice(0, ACTIVITY_PER_WORKSPACE).map((t) => ({
-        runId: t.runId,
-        orgId: r.orgId,
-        agent: agentOf(t.agentId),
-        label: t.label,
-        status: t.status,
-        routine: t.routine?.name ?? null,
-        background: t.background,
-        betweenAgents: t.betweenAgents,
-        channelId: t.channelId,
-        threadId: t.threadId,
-        at: t.startedAt ?? t.createdAt,
-        tool: t.now?.tool ?? null,
-      })),
-      done: (r.view?.ended ?? []).slice(0, ACTIVITY_PER_WORKSPACE).map((t) => ({
-        runId: t.runId,
-        orgId: r.orgId,
-        agent: agentOf(t.agentId),
-        label: t.label,
-        status: t.status,
-        routine: t.routine?.name ?? null,
-        background: t.background,
-        betweenAgents: t.betweenAgents,
-        channelId: t.channelId,
-        threadId: t.threadId,
-        at: t.finishedAt,
-        tool: null,
-      })),
-      hidden: r.view?.hidden.total ?? 0,
-    })),
-    generatedAt: now.toISOString(),
-  };
+  return { workspaces, generatedAt: now.toISOString() };
 }
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);

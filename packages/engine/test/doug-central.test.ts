@@ -6,7 +6,7 @@ import {
   type PortalItem,
   type RateLimiter,
 } from "@dougbot/adapters";
-import { and, type Database, eq, schema } from "@dougbot/db";
+import { and, countQueries, type Database, eq, schema, sql } from "@dougbot/db";
 import { createTestDatabase } from "@dougbot/db/testing";
 import {
   cardWords,
@@ -17,6 +17,7 @@ import {
   delegatedWithoutWords,
   dispatchDougCentralMessage,
   dougCentralChapterAudio,
+  dougCentralMemberships,
   dougCentralView,
   getDougCentralActivity,
   getDougCentralBriefing,
@@ -136,6 +137,37 @@ const dmMessages = async (db: Database, orgId: string) => {
 };
 
 describe("Doug Central", () => {
+  test("0fcf746861: colors follow join time, creation time and id, with millisecond ties", async () => {
+    const { db, ana, a, b, c, d } = await world();
+    const orgs = [a, b, c, d];
+    const ids = orgs.map((o) => o.id).sort();
+    for (const [i, id] of ids.entries()) {
+      // Creation order is deliberately the reverse of id order within each millisecond.
+      await db.execute(sql`update organizations set created_at = timestamptz '2026-01-01 00:00:00Z'
+        + ${(3 - i) * 100} * interval '1 microsecond' where id = ${id}`);
+    }
+    expect((await listMemberships(db, ana.id)).map((m) => m.orgId)).toEqual([...ids].reverse());
+    for (const groups of [
+      [0, 0, 0, 0],
+      [1, 0, 1, 0],
+      [3, 2, 1, 0],
+    ]) {
+      for (const [i, id] of ids.entries()) {
+        await db.execute(sql`update organization_members set created_at = timestamptz '2026-01-02 00:00:00Z'
+          + ${(groups[i] ?? 0) * 1000 + (3 - i) * 100} * interval '1 microsecond'
+          where org_id = ${id} and user_id = ${ana.id}`);
+      }
+      const order = [...ids].sort((x, y) => (groups[ids.indexOf(x)] ?? 0) - (groups[ids.indexOf(y)] ?? 0));
+      for (const skip of [null, ...ids]) {
+        const { result, queries } = await countQueries(() =>
+          dougCentralMemberships({ db, hidden: (m) => m.orgId === skip }, ana.id),
+        );
+        expect(result.map((m) => m.orgId)).toEqual(order.filter((id) => id !== skip));
+        expect(queries).toBe(1);
+      }
+    }
+  });
+
   test("the overview reads each workspace on its own: Dougs, standing, permissions, colors and one triage", async () => {
     const w = await world();
     const send = await approval(w.db, w.a.id, {
