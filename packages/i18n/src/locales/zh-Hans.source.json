@@ -21918,6 +21918,9 @@
   "connectAi.cli.claudeApp": {
     "value": "The Claude app isn't enough: agents use Claude Code, which runs on the computer."
   },
+  "connectAi.cli.opencodeApp": {
+    "value": "The OpenCode app isn't enough: agents use the terminal version, installed separately."
+  },
   "connectAi.cli.install": {
     "value": "Install {{program}} for me"
   },

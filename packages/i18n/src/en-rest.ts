@@ -4746,11 +4746,13 @@ export const enRest = {
     },
     /**
      * A coding CLI that isn't on a computer someone connected (`program`: "Claude Code" or "Codex"), and installing it
-     * from here. `claudeApp` sits behind an ⓘ on Windows and macOS, where a Claude chat app is likely.
+     * from here. `claudeApp` sits behind an ⓘ on Windows and macOS, where a Claude chat app is likely,
+     * and `opencodeApp` where OpenCode's window app is.
      */
     cli: {
       missing: "{{program}} isn't on {{computer}} yet.",
       claudeApp: "The Claude app isn't enough: agents use Claude Code, which runs on the computer.",
+      opencodeApp: "The OpenCode app isn't enough: agents use the terminal version, installed separately.",
       install: "Install {{program}} for me",
       check: "I installed it, check again",
       checked: "Checked just now: {{program}} still isn't on {{computer}}.",

@@ -14,6 +14,7 @@ import {
   browserOffMessage,
   cliInstallFailure,
   cliKind,
+  cliNotTheApp,
   cliOneClick,
   commandInReason,
   computerKind,
@@ -638,6 +639,12 @@ describe("one click where a tool is off (ADR 0036 §8)", () => {
     expect(cliOneClick(pc, "u-bia", "claude")).toEqual({ kind: "allow" });
     expect(cliOneClick({ ...pc, cliInstall: false }, "u-bia", "claude")).toEqual({ kind: "outdated" });
     expect(cliOneClick(pc, "u-caio", "claude")).toEqual({ kind: "ask", ownerId: "u-bia", ownerName: "Bia Rocha" });
+    // OpenCode there since the runner has its Windows installer: before, its app updates first.
+    expect(cliOneClick(pc, "u-bia", "opencode")).toEqual({ kind: "outdated" });
+    expect(cliOneClick({ ...pc, cliInstalls: ["claude", "opencode"] }, "u-bia", "opencode")).toEqual({ kind: "allow" });
+    expect(cliNotTheApp("opencode", "windows")).toBe("connectAi.cli.opencodeApp");
+    expect(cliNotTheApp("opencode", "linux")).toBeNull();
+    expect(cliNotTheApp("codex", "windows")).toBeNull();
     // OpenAI's Windows build has no installer of its own.
     expect(cliOneClick(pc, "u-bia", "codex")).toBeNull();
     expect(cliOneClick({ ...pc, os: "darwin" }, "u-bia", "codex")).toEqual({ kind: "allow" });

@@ -147,6 +147,7 @@ test("a computer says which coding CLIs it installs from the apps: by its runner
   const {
     CLI_INSTALL_ALL_PROTOCOL: all,
     CLI_INSTALL_PROTOCOL: first,
+    CLI_INSTALL_WINDOWS_OPENCODE_PROTOCOL: windows,
     cliInstallsOn,
   } = await import("../src/machine-protocol");
   const on = (protocol: number, os = "linux", system = false) => cliInstallsOn({ protocol, os, system });
@@ -155,5 +156,6 @@ test("a computer says which coding CLIs it installs from the apps: by its runner
   expect(on(all)).toEqual(["claude", "codex", "opencode", "antigravity"]);
   expect(on(all - 1, "linux", true)).toEqual([]);
   expect(on(all, "linux", true)).toEqual(["claude", "codex", "opencode", "antigravity"]);
-  expect(on(all, "windows")).toEqual(["claude"]);
+  expect(on(windows - 1, "windows")).toEqual(["claude"]);
+  expect(on(windows, "windows")).toEqual(["claude", "opencode"]);
 });

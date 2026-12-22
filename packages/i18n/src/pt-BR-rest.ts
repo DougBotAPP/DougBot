@@ -4656,11 +4656,13 @@ export const ptBRRest = {
     },
     /**
      * A coding CLI that isn't on a computer someone connected (`program`: "Claude Code" or "Codex"), and installing it
-     * from here. `claudeApp` sits behind an ⓘ on Windows and macOS, where a Claude chat app is likely.
+     * from here. `claudeApp` sits behind an ⓘ on Windows and macOS, where a Claude chat app is likely,
+     * and `opencodeApp` where OpenCode's window app is.
      */
     cli: {
       missing: "O {{program}} ainda não está no {{computer}}.",
       claudeApp: "O app do Claude não basta: os agentes usam o Claude Code, que roda no computador.",
+      opencodeApp: "O app do OpenCode não basta: os agentes usam a versão de terminal, instalada à parte.",
       install: "Instalar o {{program}} para mim",
       check: "Já instalei, verificar de novo",
       checked: "Verifiquei agora: o {{program}} ainda não está no {{computer}}.",

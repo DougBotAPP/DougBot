@@ -39,6 +39,18 @@ The notice of a newer server had the same gap: its command only worked in the in
 
 ## Consequences
 
-- A new OpenCode version is a change here: the version and its six sums, together.
-- Windows has an installer only for Claude Code; the others are installed by hand there.
+- A new OpenCode version is a change here: the version and its eight sums, together.
+- Windows has an installer only for Claude Code and OpenCode (addendum); the others are installed by hand there.
 - The server's own runner still updates only when its installer runs again.
+
+## Addendum, 2026-12-21: OpenCode on Windows
+
+Someone with OpenCode's window app on their PC read "OpenCode isn't on this computer" with nothing but "check again":
+agents run the terminal version, a separate install, and Windows had no installer for it here.
+
+- A Windows runner installs OpenCode from protocol 91 on (`CLI_INSTALL_WINDOWS_OPENCODE_PROTOCOL`): the same pinned
+  release, its archive held to a SHA-256 in the code, into the person's `.local\bin` (`OPENCODE_TO_PS1`). No Node
+  or administrator needed. x64 gets the `baseline` build, which every x64 processor runs. An older app there is told
+  to update.
+- Where the app of the same name is likely the one installed (Windows and macOS), the line says it isn't enough
+  (`cliNotTheApp`), also after "check again", which is when it is needed.

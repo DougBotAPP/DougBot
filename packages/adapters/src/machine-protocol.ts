@@ -7,7 +7,7 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 90;
+export const MACHINE_PROTOCOL_VERSION = 91;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** Protocol 76 (ADR doug-0100): native macOS automation ops (`mac.*`) and macOS ScreenSurface desktop use. */
 export const MAC_AUTOMATION_PROTOCOL = 76;
@@ -741,12 +741,15 @@ export const isInstallableCli = (v: unknown): v is InstallableCli =>
  * older runner is asked for Claude Code and Codex alone, and never in system mode.
  */
 export const CLI_INSTALL_ALL_PROTOCOL = 86;
+/** From this protocol on, a Windows computer installs OpenCode too (doug-0196, addendum); an older one, only Claude Code. */
+export const CLI_INSTALL_WINDOWS_OPENCODE_PROTOCOL = 91;
 /** Which of them a computer installs when the apps ask: by its runner, its system and its mode. */
 export function cliInstallsOn(m: { protocol: number; os: string; system: boolean }): InstallableCli[] {
   const all = m.protocol >= CLI_INSTALL_ALL_PROTOCOL;
   if (m.protocol < CLI_INSTALL_PROTOCOL || (m.system && !all)) return [];
-  // On Windows only Anthropic's installer is one we run.
-  if (m.os === "windows") return ["claude"];
+  // Codex and the Antigravity CLI have no installer we run on Windows.
+  if (m.os === "windows")
+    return m.protocol >= CLI_INSTALL_WINDOWS_OPENCODE_PROTOCOL ? ["claude", "opencode"] : ["claude"];
   return all ? [...INSTALLABLE_CLIS] : ["claude", "codex"];
 }
 export const CLI_INSTALL_STATES = ["running", "done", "failed", "canceled", "unsupported"] as const;

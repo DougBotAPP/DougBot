@@ -785,10 +785,10 @@ test("a coding CLI from the apps: anyone looks again; only whoever connected it 
   expect(status.status).toBe(200);
   expect(sent.at(-1)).toMatchObject({ op: "cli.install", action: "status", tool: "claude" });
 
-  // On Windows only Claude Code has an installer: the rest is refused here, and nothing reaches the computer.
-  expect(await listed(bia)).toMatchObject({ cliInstalls: ["claude"] });
+  // On Windows only Claude Code and OpenCode have an installer: the rest is refused here, and nothing reaches the computer.
+  expect(await listed(bia)).toMatchObject({ cliInstalls: ["claude", "opencode"] });
   const asked = sent.length;
-  const none = await orgApi(bia)(`${path}/cli-install`, { json: { tool: "opencode" } });
+  const none = await orgApi(bia)(`${path}/cli-install`, { json: { tool: "codex" } });
   expect(none.status).toBe(400);
   expect(((await none.json()) as { error: { code: string } }).error.code).toBe("machine.cli_outdated");
   const nowhere = await orgApi(bia)(`${path}/cli-install?tool=antigravity`);

@@ -8632,6 +8632,7 @@
     "cli": {
       "missing": "{{program}} はまだ {{computer}} にありません。",
       "claudeApp": "Claude アプリだけでは足りません。エージェントはコンピューターで動く Claude Code を使います。",
+      "opencodeApp": "OpenCode アプリだけでは足りません。エージェントは別途インストールするターミナル版を使います。",
       "install": "{{program}} をインストールする",
       "check": "インストールした。もう一度確認",
       "checked": "確認しました。{{program}} はまだ {{computer}} にありません。",

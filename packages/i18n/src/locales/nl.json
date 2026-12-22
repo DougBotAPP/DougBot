@@ -9060,6 +9060,7 @@
     "cli": {
       "missing": "{{program}} staat nog niet op {{computer}}.",
       "claudeApp": "De Claude-app is niet genoeg: agents gebruiken Claude Code, dat op de computer draait.",
+      "opencodeApp": "De OpenCode-app is niet genoeg: agents gebruiken de terminalversie, die je apart installeert.",
       "install": "{{program}} voor mij installeren",
       "check": "Al geïnstalleerd, opnieuw controleren",
       "checked": "Net gecontroleerd: {{program}} staat nog steeds niet op {{computer}}.",
