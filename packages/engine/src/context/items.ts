@@ -1,6 +1,7 @@
 import {
   and,
   arrayContained,
+  arrayContains,
   type Database,
   desc,
   type Executor,
@@ -458,6 +459,40 @@ export interface MemoryJudging {
   personsRule?: boolean;
 }
 
+/** Candidate boundaries shared by the semantic and word-based paths. A
+ * tabless write cannot consume a tab's memory either. Access facts are
+ * keyed by holder and service even when their descriptions look identical. */
+export function memoryScope(input: NewContextItem, subjectKey: string) {
+  const holder = isAccess({ kind: input.kind, agentId: input.agentId ?? null, subjectKey });
+  return and(
+    eq(contextItems.orgId, input.orgId),
+    eq(contextItems.status, "active"),
+    isNull(contextItems.supersededBy),
+    isNull(contextItems.strategy),
+    input.agentId ? eq(contextItems.agentId, input.agentId) : isNull(contextItems.agentId),
+    eq(contextItems.scopeType, input.scopeType),
+    input.kind === "rule" ? eq(contextItems.createdById, input.createdById ?? "") : undefined,
+    input.scopeType === "person" ? eq(contextItems.scopeId, input.scopeId ?? "") : undefined,
+    input.scopeType === "channel"
+      ? input.scopeId?.includes(":tab:")
+        ? eq(contextItems.scopeId, input.scopeId)
+        : sql`coalesce(${contextItems.scopeId}, '') not like '%:tab:%'`
+      : undefined,
+    holder
+      ? and(accessSql(), eq(contextItems.subjectKey, subjectKey))
+      : input.agentId
+        ? undefined
+        : sql`not ${accessSql()}`,
+  );
+}
+
+/** Set equality, independent of order and duplicate memberships. */
+function sameSources(ids: string[] = []) {
+  return ids.length
+    ? and(arrayContained(contextItems.channelIds, ids), arrayContains(contextItems.channelIds, ids))
+    : sql`${contextItems.channelIds} = '{}'`;
+}
+
 /**
  * Adds a fact, decision, preference or lesson, consolidating with what
  * exists on the same subject in the same scope (same agent for lessons):
@@ -488,22 +523,9 @@ export async function consolidateItem(
       .from(contextItems)
       .where(
         and(
-          eq(contextItems.orgId, input.orgId),
+          memoryScope(input, subjectKey),
           eq(contextItems.kind, input.kind),
-          eq(contextItems.status, "active"),
-          isNull(contextItems.supersededBy),
-          input.agentId ? eq(contextItems.agentId, input.agentId) : isNull(contextItems.agentId),
-          eq(contextItems.scopeType, input.scopeType),
-          // A rule holds by its giver (`rulesForPerson`): the same words from someone else are their own rule.
-          input.kind === "rule" ? eq(contextItems.createdById, input.createdById ?? "") : undefined,
-          // One person's preference never merges into another's: it would read in that person's runs.
-          input.scopeType === "person" ? eq(contextItems.scopeId, input.scopeId ?? "") : undefined,
-          // One tab's compacted memory stays scoped to its own tab so sibling tabs never merge into each other.
-          input.scopeType === "channel" && input.scopeId?.includes(":tab:")
-            ? eq(contextItems.scopeId, input.scopeId)
-            : undefined,
-          // A strategy is replaced only by another (`saveStrategy`).
-          isNull(contextItems.strategy),
+          sameSources(input.channelIds),
           or(eq(contextItems.subjectKey, subjectKey), sql`${contextItems.content} = ${input.content}`),
         ),
       )
@@ -561,7 +583,6 @@ async function mergeInto(tx: Executor, old: ContextItem, input: NewContextItem) 
       // Low trust is sticky: one untrusted source taints the item, unless a person vouches for it.
       trust: low ? "low" : "high",
       sourceIds: [...new Set([...old.sourceIds, ...(input.sourceIds ?? [])])],
-      channelIds: [...new Set([...old.channelIds, ...(input.channelIds ?? [])])],
       updatedAt: new Date(),
     })
     .where(eq(contextItems.id, old.id))
@@ -603,18 +624,19 @@ async function applyPlan(
     .select()
     .from(contextItems)
     .where(
-      and(eq(contextItems.id, plan.target.id), eq(contextItems.status, "active"), isNull(contextItems.supersededBy)),
+      and(
+        eq(contextItems.id, plan.target.id),
+        eq(contextItems.status, "active"),
+        isNull(contextItems.supersededBy),
+        sameSources(input.channelIds),
+      ),
     )
     .for("update");
   if (!target) return null;
   if (plan.action === "merge") return { action: "merged", item: await mergeInto(tx, target, input) };
   if (mayReplace && !mayReplace(target) && (plan.action === "supersede" || plan.winner === "new"))
     return keepBeside(tx, target, input);
-  if (plan.action === "supersede") {
-    const item = await supersede(tx, target, { ...input, subject: input.subject ?? target.subjectKey });
-    return { action: "superseded", item, previous: target };
-  }
-  if (plan.winner === "new") {
+  if (plan.action === "supersede" || plan.winner === "new") {
     const item = await supersede(tx, target, { ...input, subject: input.subject ?? target.subjectKey });
     return { action: "superseded", item, previous: target };
   }

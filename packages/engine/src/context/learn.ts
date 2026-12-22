@@ -1,9 +1,22 @@
 import type { ErrorTags } from "@dougbot/adapters";
-import { and, type Database, desc, type Executor, eq, inArray, isNull, ne, or, schema, sql } from "@dougbot/db";
+import {
+  and,
+  arrayContained,
+  type Database,
+  desc,
+  type Executor,
+  eq,
+  inArray,
+  isNull,
+  lt,
+  ne,
+  or,
+  schema,
+  sql,
+} from "@dougbot/db";
 import { modelInfo } from "@dougbot/providers";
 import { recordAgentActions } from "../agent-actions";
 import { steeredByOthers } from "../authority";
-import { isChannelIsolated } from "../channel-policies";
 import { callLine, type LearnSignal, type RunCall, runCalls } from "../continuation";
 import { UsageCapExceededError } from "../errors";
 import { cutMarked, cutText } from "../format";
@@ -17,7 +30,9 @@ import { runReadOutsideById } from "../outside";
 import { lineLocale, typedPersonBehindCall } from "../requester";
 import { isRightHand } from "../right-hand";
 import { addRunStep } from "../runs";
+import { injectableChannels } from "../search";
 import type { ToolContext } from "../tools/types";
+import { workingsOpenInRun } from "../workings";
 import { isPersonalWorkspace } from "../workspace-mode";
 import {
   accessSubject,
@@ -145,14 +160,19 @@ export const readsOutside = (c: RunCall) =>
  * fetches, a screen, or a conversation relaying any of these: `runReadOutside`, ADR 0117). Everything else stays low:
  * data, never shared, never promoted.
  */
-export async function learnTrust(ctx: Pick<ToolContext, "orgId" | "runId" | "triggerMessageId"> & { db: Database }) {
+async function learningEvidence(ctx: Pick<ToolContext, "orgId" | "runId" | "triggerMessageId"> & { db: Database }) {
   const [person, calls, relayed] = await Promise.all([
     typedPersonBehindCall(ctx),
     ctx.runId ? runCalls(ctx.db, { id: ctx.runId, orgId: ctx.orgId }) : Promise.resolve([] as RunCall[]),
     ctx.runId ? runReadOutsideById(ctx.db, ctx.orgId, ctx.runId) : Promise.resolve(false),
   ]);
   const outside = relayed || calls.some(readsOutside);
-  return { trust: person && !outside ? ("high" as const) : ("low" as const), person, outside };
+  return { calls, trust: person && !outside ? ("high" as const) : ("low" as const), person, outside };
+}
+
+export async function learnTrust(ctx: Parameters<typeof learningEvidence>[0]) {
+  const { trust, person, outside } = await learningEvidence(ctx);
+  return { trust, person, outside };
 }
 
 /**
@@ -508,15 +528,21 @@ export async function learnRun(
     const spent = await agentBudgetState(db, run.orgId, agent.id);
     if (spent.spentNanoUsd + spent.reservedNanoUsd >= agent.monthlyBudgetNanoUsd) return { ...out, skipped: "budget" };
   }
-  const [day] = await db
-    .insert(agentLearningDays)
-    .values({ orgId: run.orgId, agentId: agent.id, day: today(), jobs: 1 })
-    .onConflictDoUpdate({
-      target: [agentLearningDays.agentId, agentLearningDays.day],
-      set: { jobs: sql`${agentLearningDays.jobs} + 1` },
-    })
-    .returning({ jobs: agentLearningDays.jobs });
-  if ((day?.jobs ?? 0) > cfg.maxPerAgentDay && input.signal !== "correction") return { ...out, skipped: "cap_reached" };
+  // The job may have waited in the queue while learning was disabled. Corrections
+  // are exempt from the daily count while learning is on, including at the cap.
+  if (cfg.maxPerAgentDay <= 0) return { ...out, skipped: "cap_reached" };
+  if (input.signal !== "correction") {
+    const [day] = await db
+      .insert(agentLearningDays)
+      .values({ orgId: run.orgId, agentId: agent.id, day: today(), jobs: 1 })
+      .onConflictDoUpdate({
+        target: [agentLearningDays.agentId, agentLearningDays.day],
+        set: { jobs: sql`${agentLearningDays.jobs} + 1` },
+        setWhere: lt(agentLearningDays.jobs, cfg.maxPerAgentDay),
+      })
+      .returning({ jobs: agentLearningDays.jobs });
+    if (!day) return { ...out, skipped: "cap_reached" };
+  }
 
   const ctx = {
     db,
@@ -527,9 +553,14 @@ export async function learnRun(
     threadRootId: run.threadRootId,
     triggerMessageId: run.triggerMessageId,
   };
-  const runTrust = await learnTrust(ctx);
-  const conversation = await conversationOf(db, run);
-  const calls = await runCalls(db, run);
+  // Number the same steps used to determine trust. A fresh query could give
+  // the reviewer additional evidence that the trust check never saw.
+  const [{ calls, ...runTrust }, conversation, allowed, workingsOpen] = await Promise.all([
+    learningEvidence(ctx),
+    conversationOf(db, run),
+    injectableChannels(db, run.orgId, agent.id, run.channelId),
+    workingsOpenInRun(db, run, agent),
+  ]);
   const loaded = [
     ...new Set(
       calls
@@ -562,6 +593,7 @@ export async function learnRun(
   const ownSkills = enabledSkillRows.filter((s) => s.ownerAgentId === agent.id);
   const personRuleBodies = enabledSkillRows.filter((s) => holdsPersonRules(s.metadata)).map((s) => s.body);
   const personRuleSlugs = new Set(enabledSkillRows.filter((s) => holdsPersonRules(s.metadata)).map((s) => s.slug));
+  // Titles and subject keys disclose facts too. Apply visibility before the limit.
   const known = await db
     .select({ title: contextItems.title, subject: contextItems.subjectKey })
     .from(contextItems)
@@ -569,7 +601,15 @@ export async function learnRun(
       and(
         eq(contextItems.orgId, run.orgId),
         eq(contextItems.status, "active"),
-        or(eq(contextItems.agentId, agent.id), isNull(contextItems.agentId)),
+        isNull(contextItems.supersededBy),
+        arrayContained(contextItems.channelIds, allowed),
+        or(isNull(contextItems.agentId), workingsOpen ? eq(contextItems.agentId, agent.id) : undefined),
+        or(
+          ne(contextItems.scopeType, "person"),
+          runTrust.person ? eq(contextItems.scopeId, runTrust.person) : undefined,
+        ),
+        // This job has no session tab. Omit tab-specific summaries from its hints.
+        sql`coalesce(${contextItems.scopeId}, '') not like '%:tab:%'`,
       ),
     )
     .orderBy(desc(contextItems.updatedAt))
@@ -652,12 +692,19 @@ export async function learnRun(
   const parsed = parseLearnOutput(result.text);
   const now = new Date().toISOString();
   // Who holds what reaches every channel from a public one; from a DM, a private channel or a task it stays there.
-  const [where] = parsed.items.some((i) => i.kind === "access" || i.kind === "how_to")
+  const [where] = parsed.items.length
     ? await db
-        .select({ id: channels.id, kind: channels.kind, visibility: channels.visibility, dmKey: channels.dmKey })
+        .select({
+          id: channels.id,
+          kind: channels.kind,
+          visibility: channels.visibility,
+          dmKey: channels.dmKey,
+          isolated: channels.isolated,
+        })
         .from(channels)
         .where(and(eq(channels.orgId, run.orgId), eq(channels.id, run.channelId)))
     : [];
+  const isolated = where?.kind === "channel" && where.isolated;
   const everywhere = where?.kind === "channel" && where.visibility === "public";
   const judging = {
     ...memoryJudging(deps),
@@ -682,7 +729,7 @@ export async function learnRun(
       out.rejected.push({ content: item.content, reason: "no_sources" });
       continue;
     }
-    if (looksLikeSecret(`${item.title}\n${item.content}`)) {
+    if (looksLikeSecret(`${item.title}\n${item.content}\n${typeof item.key === "string" ? item.key : ""}`)) {
       out.rejected.push({ content: item.content, reason: "secret" });
       continue;
     }
@@ -720,8 +767,8 @@ export async function learnRun(
               (conversation.names.get(m.id) ?? "").toLowerCase() === item.about_person.trim().toLowerCase(),
           )?.authorUserId ?? null)
         : null;
-    const title = item.title.trim().slice(0, 200);
-    const key = (typeof item.key === "string" ? item.key.trim().slice(0, 200) : "") || title;
+    const title = cutText(item.title.trim(), 200);
+    const key = (typeof item.key === "string" ? cutText(item.key.trim(), 200) : "") || title;
     // Who holds which access is the whole team's to know, read from a page or not: it only points at the holder (it
     // grants nothing, and an untrusted one is labeled so), and kept to one agent it can't stop another from saying
     // nobody has it. Untrusted, it may only name this agent as the holder: a page can't point the team at someone.
@@ -734,7 +781,6 @@ export async function learnRun(
             ? "own"
             : item.scope;
     const confidence = trust === "low" ? 0.5 : evidence.some((e) => e.type === "human") ? 0.7 : 0.8;
-    const isolated = await isChannelIsolated(db, run.orgId, run.channelId);
     const base: NewContextItem = {
       orgId: run.orgId,
       kind: item.kind === "how_to" ? "note" : item.kind === "term" || item.kind === "access" ? "fact" : item.kind,

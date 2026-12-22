@@ -6,6 +6,7 @@ import { enqueue } from "../outbox";
 import {
   accessSql,
   type ContextItem,
+  isAccess,
   isVerified,
   mergeEvidence,
   type NewContextItem,
@@ -66,6 +67,23 @@ export async function duplicatePairs<T extends { id: string; content: string }>(
     }
   }
   return pairs;
+}
+
+/** Both daily passes must carry every source forward. A weak source stays
+ * weak across any number of pairwise merges. */
+function mergedFields(keep: ContextItem, dup: ContextItem, now: Date) {
+  const evidence = mergeEvidence(keep.evidence, dup.evidence);
+  const trust: ContextItem["trust"] = keep.trust === "low" || dup.trust === "low" ? "low" : "high";
+  return {
+    evidence,
+    trust,
+    verified: trust === "high" && (evidence.length === 0 ? keep.verified : isVerified(evidence)),
+    recurrence: keep.recurrence + dup.recurrence,
+    confidence: Math.max(keep.confidence, dup.confidence),
+    relevance: Math.max(keep.relevance, dup.relevance),
+    sourceIds: [...new Set([...keep.sourceIds, ...dup.sourceIds])],
+    updatedAt: now,
+  };
 }
 
 /**
@@ -133,31 +151,28 @@ export async function consolidateOrg(deps: ContextDeps, orgId: string, now = new
     .orderBy(asc(contextItems.createdAt));
   const groups = new Map<string, typeof active>();
   for (const item of active) {
-    if (item.kind === "thread_summary" || item.kind === "period_summary" || item.kind === "entity_profile") continue;
-    // What is kept for one person, or a rule one person gave, never merges into another person's: the survivor
-    // reads only in its own person's runs, so the other would lose theirs.
-    const person = item.scopeType === "person" ? item.scopeId : "";
-    const giver = item.kind === "rule" ? item.createdById : "";
-    const key = `${item.kind}|${item.agentId ?? ""}|${item.scopeType}|${person ?? ""}|${giver ?? ""}`;
-    groups.set(key, [...(groups.get(key) ?? []), item]);
+    if (SUMMARY_KINDS.has(item.kind)) continue;
+    // Same visibility and holder as an inline write, before the pairwise scan.
+    const key = JSON.stringify([
+      item.kind,
+      item.agentId,
+      item.scopeType,
+      item.scopeType === "person" || (item.scopeType === "channel" && item.scopeId?.includes(":tab:"))
+        ? item.scopeId
+        : null,
+      item.kind === "rule" ? item.createdById : null,
+      isAccess(item) ? item.subjectKey : null,
+      [...new Set(item.channelIds)].sort(),
+    ]);
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
   }
   for (const items of groups.values()) {
     for (const [keep, dup] of await duplicatePairs(items)) {
-      const evidence = mergeEvidence(keep.evidence, dup.evidence);
+      const fields = mergedFields(keep, dup, now);
       await db.transaction(async (tx) => {
-        await tx
-          .update(contextItems)
-          .set({
-            evidence,
-            verified: evidence.length === 0 ? keep.verified : isVerified(evidence),
-            recurrence: keep.recurrence + dup.recurrence,
-            confidence: Math.max(keep.confidence, dup.confidence),
-            relevance: Math.max(keep.relevance, dup.relevance),
-            trust: keep.trust === "low" || dup.trust === "low" ? "low" : "high",
-            sourceIds: [...new Set([...keep.sourceIds, ...dup.sourceIds])],
-            updatedAt: now,
-          })
-          .where(eq(contextItems.id, keep.id));
+        await tx.update(contextItems).set(fields).where(eq(contextItems.id, keep.id));
         await tx
           .update(contextItems)
           .set({ status: "archived", supersededBy: keep.id, updatedAt: now })
@@ -165,8 +180,7 @@ export async function consolidateOrg(deps: ContextDeps, orgId: string, now = new
         for (const id of [keep.id, dup.id])
           await enqueue(tx, { orgId, kind: "search.index", payload: { kind: "context_item", sourceId: id } });
       });
-      keep.recurrence += dup.recurrence;
-      keep.evidence = evidence;
+      Object.assign(keep, fields);
       merged++;
     }
   }
@@ -313,6 +327,7 @@ const asNew = (item: ContextItem): NewContextItem => ({
   scopeId: item.scopeId,
   agentId: item.agentId,
   subject: item.subjectKey,
+  createdById: item.createdById,
   title: item.title ?? undefined,
   content: item.content,
   channelIds: item.channelIds,
@@ -390,19 +405,9 @@ export async function consolidateByMeaning(deps: ContextDeps, orgId: string, now
           ? [target, item]
           : [item, target];
       if (plan.action === "merge") {
-        const evidence = mergeEvidence(winner.evidence, loser.evidence);
         await tx
           .update(contextItems)
-          .set({
-            evidence,
-            verified: evidence.length === 0 ? winner.verified : isVerified(evidence),
-            recurrence: winner.recurrence + loser.recurrence,
-            confidence: Math.max(winner.confidence, loser.confidence),
-            relevance: Math.max(winner.relevance, loser.relevance),
-            trust: winner.trust === "low" || loser.trust === "low" ? "low" : "high",
-            sourceIds: [...new Set([...winner.sourceIds, ...loser.sourceIds])],
-            updatedAt: now,
-          })
+          .set(mergedFields(winner, loser, now))
           .where(eq(contextItems.id, winner.id));
       } else {
         await tx
