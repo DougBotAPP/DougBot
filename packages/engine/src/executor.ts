@@ -4915,15 +4915,17 @@ async function executeRunInner(
         reachesTeammates(names) && auth
           ? await teammateMeans(ctx, auth.personId ?? routineCreatorOf(auth)).catch(() => [])
           : [];
-      evidence.means = [...turnMeans(names, teammates, await isPersonalWorkspace(db, run.orgId)), ...own];
+      const [personal, proof] = await Promise.all([
+        isPersonalWorkspace(db, run.orgId),
+        t.executedCalls ? (calls ? calls.proof(run.channelId) : runProof(db, run)).catch(() => null) : null,
+      ]);
+      evidence.means = [...turnMeans(names, teammates, personal), ...own];
       // Retry the read only if it failed when counting progress.
       evidence.tried = t.executedCalls
         ? (calls?.tried(t.harnessTried, reply, t.messages) ??
           (await triedCalls(db, run, t.harnessTried, reply, t.messages)))
         : (t.harnessTried ?? []);
-      // What the whole run delivered, read from its steps (docs/adr/doug-0040-proof-on-delivery.md).
-      const proof = t.executedCalls ? await runProof(db, run).catch(() => null) : null;
-      return { ...evidence, proof: proof ? proofLines(proof.items) : [] };
+      return { ...evidence, personal, proof: proof ? proofLines(proof.items) : [] };
     };
     return { evidence, gather, work };
   };
@@ -9940,7 +9942,6 @@ async function executeRunInner(
                     ...(await judging.gather(record)),
                     ...(transcript.goal ? { goal: transcript.goal } : {}),
                     runKind: "routine",
-                    personal: await isPersonalWorkspace(db, run.orgId),
                     onLearn: (signal) => {
                       learned = signal;
                     },
@@ -10485,7 +10486,6 @@ async function executeRunInner(
                     ...(t.goal ? { goal: t.goal } : {}),
                     runKind: betweenAgents ? "agents_dm" : "conversation",
                     unreached,
-                    personal: await isPersonalWorkspace(db, run.orgId),
                     instinct,
                     backgroundWork: await backgroundWorkHere(),
                     ...(noConductJudges

@@ -150,29 +150,63 @@ export function proofOf(steps: ProofStep[], actions: ProofAction[] = [], max = P
     .slice(0, max);
 }
 
+type RunKey = { orgId: string; id: string };
+type Delivery = RunKey & { channelId: string };
+
+function toolSteps(db: Executor, run: RunKey, kind: "both" | "results", since?: ProofMark | null) {
+  return db
+    .select({ seq: agentRunSteps.seq, kind: agentRunSteps.kind, data: agentRunSteps.data })
+    .from(agentRunSteps)
+    .where(
+      and(
+        eq(agentRunSteps.orgId, run.orgId),
+        eq(agentRunSteps.runId, run.id),
+        kind === "both"
+          ? inArray(agentRunSteps.kind, ["tool_call", "tool_result"])
+          : eq(agentRunSteps.kind, "tool_result"),
+        since ? gt(agentRunSteps.seq, since.seq) : undefined,
+      ),
+    )
+    .orderBy(asc(agentRunSteps.seq));
+}
+
+/** The judge considers exactly the tool results it saw when counting progress. Check file access and team
+ * actions only if it asks for proof. Posting the actual reply always reads fresh rows in its own transaction. */
+export async function readRunTools(db: Executor, { orgId, id }: RunKey) {
+  const steps = await toolSteps(db, { orgId, id }, "both");
+  return {
+    steps,
+    proof: (channelId: string) =>
+      deliveryProof(
+        db,
+        { orgId, id, channelId },
+        null,
+        steps.filter((s) => s.kind === "tool_result"),
+      ),
+  };
+}
+
 /**
  * The proof of a run since `since` (none: from its start), with where it read up to. A file shows only when the
  * people of `channelId` see it (`filesOfRun`'s rule: its conversation's or the Drive's at large), and only while it
  * is in the Drive: a block or a poll is in the chat already, a file in the trash proves nothing.
  */
-export async function runProof(
+export function runProof(
   db: Executor,
-  run: { orgId: string; id: string; channelId: string },
+  run: Delivery,
   since: ProofMark | null = null,
 ): Promise<{ items: ProofItem[]; mark: ProofMark }> {
+  return deliveryProof(db, run, since);
+}
+
+async function deliveryProof(
+  db: Executor,
+  run: Delivery,
+  since: ProofMark | null,
+  results?: Awaited<ReturnType<typeof toolSteps>>,
+) {
   const [steps, actions] = await Promise.all([
-    db
-      .select({ seq: agentRunSteps.seq, data: agentRunSteps.data })
-      .from(agentRunSteps)
-      .where(
-        and(
-          eq(agentRunSteps.orgId, run.orgId),
-          eq(agentRunSteps.runId, run.id),
-          eq(agentRunSteps.kind, "tool_result"),
-          ...(since ? [gt(agentRunSteps.seq, since.seq)] : []),
-        ),
-      )
-      .orderBy(asc(agentRunSteps.seq)),
+    results ?? toolSteps(db, run, "results", since),
     db
       .select({ id: teamActions.id, tool: teamActions.tool, targets: teamActions.targets })
       .from(teamActions)
@@ -189,24 +223,25 @@ export async function runProof(
     seq: steps.at(-1)?.seq ?? since?.seq ?? 0,
     action: actions.at(-1)?.id ?? since?.action ?? null,
   };
+  const isFile = (i: ProofItem) => i.kind === "file" || i.kind === "image";
   const items = proofOf(
-    steps.map(({ data }) => {
-      const d = data as Record<string, unknown>;
-      return {
-        name: typeof d.name === "string" ? d.name : "",
-        isError: d.isError === true,
-        external: d.external === true,
-        content: d.content,
-        data: (d.data as Record<string, unknown> | undefined) ?? null,
-      };
-    }),
+    steps.map(({ data: d }) => ({
+      name: typeof d.name === "string" ? d.name : "",
+      isError: d.isError === true,
+      external: d.external === true,
+      content: d.content,
+      data: (d.data as Record<string, unknown> | undefined) ?? null,
+    })),
     actions,
     // Cut after the files people here can't see are out (below), never before: a hidden one takes no visible one's place.
     Number.POSITIVE_INFINITY,
-    // A connector's artifact id may be empty or not a Drive UUID. Reject it before the query can abort the post.
-  ).filter((i) => (i.kind !== "file" && i.kind !== "image") || isUuid(i.ref));
-  const ids = items.flatMap((i) => ((i.kind === "file" || i.kind === "image") && i.ref ? [i.ref] : []));
-  if (ids.length === 0) return { items: items.slice(0, PROOF_MAX), mark };
+  );
+  // A connector's artifact id may be empty or not a Drive UUID. Reject it before the query can abort the post.
+  const ids = items
+    .filter(isFile)
+    .map((i) => i.ref)
+    .filter(isUuid);
+  if (!ids.length) return { items: items.filter((i) => !isFile(i)).slice(0, PROOF_MAX), mark };
   const seen = new Set(
     (
       await db
@@ -224,7 +259,7 @@ export async function runProof(
     ).map((r) => r.id),
   );
   return {
-    items: items.filter((i) => (i.kind !== "file" && i.kind !== "image") || seen.has(i.ref ?? "")).slice(0, PROOF_MAX),
+    items: items.filter((i) => !isFile(i) || seen.has(i.ref ?? "")).slice(0, PROOF_MAX),
     mark,
   };
 }

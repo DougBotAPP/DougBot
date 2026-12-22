@@ -18,6 +18,7 @@ import { notifyRunFailed } from "./notification-producers";
 import { pagePreview, pageQuotes, type QuoteGap } from "./page-evidence";
 import { ANSWER_NUDGE } from "./reply-policy";
 import { goalForJudge, goalReminder, type RunGoal } from "./run-goal";
+import { readRunTools } from "./run-proof";
 import { deliverNoticeToRun } from "./run-resume";
 import { isFinishStage } from "./run-stages";
 import { type AgentRun, parseGuardrailPausedRunError } from "./runs";
@@ -756,7 +757,7 @@ export async function triedCalls(
   reply = "",
   messages: readonly ModelMessage[] = [],
 ) {
-  return triedLines(await callSteps(db, run), harness, reply, messages);
+  return triedLines((await readRunTools(db, run)).steps, harness, reply, messages);
 }
 
 export function triedLines(
@@ -787,21 +788,7 @@ export function triedLines(
 
 /** A run's tool calls through the gateway, oldest first, each with its result once it came. */
 export async function runCalls(db: Database, run: { id: string; orgId: string }) {
-  return [...callsById(await callSteps(db, run)).values()];
-}
-
-function callSteps(db: Database, run: { id: string; orgId: string }) {
-  return db
-    .select({ kind: schema.agentRunSteps.kind, data: schema.agentRunSteps.data })
-    .from(schema.agentRunSteps)
-    .where(
-      and(
-        eq(schema.agentRunSteps.orgId, run.orgId),
-        eq(schema.agentRunSteps.runId, run.id),
-        inArray(schema.agentRunSteps.kind, ["tool_call", "tool_result"]),
-      ),
-    )
-    .orderBy(schema.agentRunSteps.seq);
+  return [...callsById((await readRunTools(db, run)).steps).values()];
 }
 
 function callsById(steps: readonly RunStepSummary[]) {
@@ -836,7 +823,7 @@ function callsById(steps: readonly RunStepSummary[]) {
  */
 export async function turnCalls(db: Database, run: { id: string; orgId: string }) {
   // Scope this snapshot to one decision. On the next turn the same run may have made new calls.
-  const steps = await callSteps(db, run);
+  const { steps, proof } = await readRunTools(db, run);
   const calls = callsById(steps);
   const done = new Set<string>();
   let repeated = 0;
@@ -852,6 +839,7 @@ export async function turnCalls(db: Database, run: { id: string; orgId: string }
   }
   return {
     repeated,
+    proof,
     tried: (harness: string[] = [], reply = "", messages: readonly ModelMessage[] = []) =>
       triedLines(steps, harness, reply, messages, calls),
   };

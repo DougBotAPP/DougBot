@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
-import { eq, schema, sql } from "@dougbot/db";
+import { countQueries, eq, schema, sql } from "@dougbot/db";
 import { addRunStep, PROOF_MAX, type ProofMark, proofOf, runProof, STEP_RESULT_CHARS, stepResult } from "../src";
+import { turnCalls } from "../src/continuation";
 import { type Fixture, setup } from "./fixtures";
 
 let f: Fixture | undefined;
@@ -30,6 +31,25 @@ async function start() {
 
 const delivered = (id: string, title: string) => ({ name: "create_artifact", data: { artifact: { id, title } } });
 
+async function saved({ db, run }: Awaited<ReturnType<typeof start>>) {
+  const { orgId, channelId, agentId } = run;
+  const [file] = await db
+    .insert(schema.artifacts)
+    .values({
+      orgId,
+      channelId,
+      kind: "document",
+      title: "Notas da reunião",
+      createdByType: "agent",
+      createdById: agentId,
+      updatedByType: "agent",
+      updatedById: agentId,
+    })
+    .returning();
+  if (!file) throw Error("missing file");
+  return file;
+}
+
 for (const limit of [STEP_RESULT_CHARS, 80]) {
   test(`687497144c 3bc6c40e09: a result label cut at ${limit} still round-trips through jsonb`, async () => {
     const { db } = await start();
@@ -51,21 +71,7 @@ for (const limit of [STEP_RESULT_CHARS, 80]) {
 
 test("19d264d3df: absent, deleted or malformed file references never hide valid proof or roll back the message", async () => {
   const { db, run } = await start();
-  const { orgId, channelId, agentId } = run;
-  const [file] = await db
-    .insert(schema.artifacts)
-    .values({
-      orgId,
-      channelId,
-      kind: "document",
-      title: "Notas da reunião",
-      createdByType: "agent",
-      createdById: agentId,
-      updatedByType: "agent",
-      updatedById: agentId,
-    })
-    .returning();
-  if (!file) throw Error("missing file");
+  const file = await saved({ db, run });
   let mark: ProofMark | null = null;
   for (const id of [crypto.randomUUID(), "", "missing-id", "1", `${file.id}x`]) {
     for (let i = 0; i < PROOF_MAX + 1; i++)
@@ -94,5 +100,80 @@ test("19d264d3df: a missing file id by itself cannot bypass the Drive visibility
   for (const id of ["", "invalid", crypto.randomUUID()]) {
     await addRunStep(db, run, "tool_result", delivered(id, "Unrecognized"));
     expect((await runProof(db, run)).items).toEqual([]);
+  }
+});
+
+test("4068153aa2 19d264d3df: a turn reads each result once, including failures and steps outside the last 40", async () => {
+  const { db, run } = await start();
+  const task = { name: "create_issue", data: { issue: { number: 55 } } };
+  for (const n of [0, 1, 2, 41, 42]) {
+    if (n) {
+      const name = n === 1 ? task.name : "web_fetch";
+      for (let i = 0; i < (n === 41 ? 39 : 1); i++) {
+        const toolUseId = crypto.randomUUID();
+        await addRunStep(db, run, "tool_call", {
+          name,
+          toolUseId,
+          input: { url: "https://www.rfc-editor.org/rfc/rfc4861.txt" },
+        });
+        await addRunStep(
+          db,
+          run,
+          "tool_result",
+          n === 1 ? { ...task, toolUseId } : { name, toolUseId, isError: n === 2 },
+        );
+      }
+    }
+    const { queries, result } = await countQueries(async () => {
+      const calls = await turnCalls(db, run);
+      return { proof: await calls.proof(run.channelId), tried: calls.tried() };
+    });
+    expect(queries).toBe(2);
+    expect(result.proof).toEqual(await runProof(db, run));
+    expect(result.tried.length).toBe(Math.min(n, 40));
+    expect(result.proof.items.length).toBe(n ? 1 : 0);
+  }
+  const other = await turnCalls(db, { ...run, orgId: crypto.randomUUID() });
+  expect(other.tried()).toEqual([]);
+  expect((await other.proof(run.channelId)).items).toEqual([]);
+});
+
+test("19d264d3df 3bc6c40e09: one turn freezes tool results but rechecks Drive visibility and team actions", async () => {
+  const { db, run } = await start();
+  const file = await saved({ db, run });
+  await addRunStep(db, run, "tool_call", delivered(crypto.randomUUID(), "Not a result"));
+  await addRunStep(db, run, "tool_result", delivered(file.id, file.title));
+  const decision = await turnCalls(db, run);
+  const full = await runProof(db, run);
+  expect(full.items).toHaveLength(1);
+  expect(await decision.proof(run.channelId)).toEqual(full);
+  await addRunStep(db, run, "tool_result", { name: "create_issue", data: { issue: { number: 15 } } });
+  expect(await decision.proof(run.channelId)).toEqual(full);
+  const next = await turnCalls(db, run);
+  await db.insert(schema.teamActions).values({
+    orgId: run.orgId,
+    runId: run.id,
+    agentId: run.agentId,
+    channelId: run.channelId,
+    source: "tool",
+    tool: "create_issue",
+    targets: ["github:DougBotAPP/dougbot#15"],
+  });
+  for (const [changes, visible] of [
+    [{ channelId: crypto.randomUUID() }, false],
+    [{ channelId: null }, true],
+    [{ inDrive: false }, false],
+    [{ inDrive: true, channelId: run.channelId }, true],
+    [{ deletedAt: new Date() }, false],
+    [{ deletedAt: null }, true],
+  ] as const) {
+    await db.update(schema.artifacts).set(changes).where(eq(schema.artifacts.id, file.id));
+    const { queries, result } = await countQueries(() => next.proof(run.channelId));
+    expect(queries).toBe(2);
+    expect(result).toEqual(await runProof(db, run));
+    expect(result.items.map((x) => x.kind)).toEqual(visible ? ["file", "task", "link"] : ["task", "link"]);
+    const original = await decision.proof(run.channelId);
+    expect(original.mark.seq).toBe(full.mark.seq);
+    expect(original.items.map((x) => x.kind)).toEqual(visible ? ["file", "link"] : ["link"]);
   }
 });
