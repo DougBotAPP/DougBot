@@ -2763,6 +2763,9 @@
       "noGemini": "Gemini Live n'est pas disponible ici.",
       "noGeminiKey": "Gemini Live a besoin d'une clé Gemini dans cet espace.",
       "geminiApp": "Les appels ici passent par Gemini Live. Appelez depuis le site ou l'app de bureau.",
+      "invalidApp": "Dites uniquement le nom de l’application, sans lire le texte à l’écran.",
+      "invalidCommand": "Demandez à l’agent de pointer ou de cliquer, une action à la fois.",
+      "pointerUnavailable": "Le contrôle du pointeur est indisponible pendant cet appel.",
       "badLimit": "Une limite est un nombre entier de crédits.",
       "agentForbidden": "Vous ne pouvez pas parler à cet agent ici.",
       "tooManyAgents": "Un appel peut compter au maximum 5 agents."
@@ -20944,6 +20947,7 @@
     "approval": {
       "alwaysUnavailable": "Cette demande ne peut pas être approuvée définitivement. Approuvez seulement celle-ci.",
       "notEditable": "Cette demande n’a pas de texte que vous puissiez modifier.",
+      "pointChanged": "La cible a changé ou a expiré. Demandez à l’agent de la pointer à nouveau.",
       "editsOnRefuse": "Un refus ne peut pas modifier le message. Indiquez dans le motif ce qu’il faut changer.",
       "fieldNotEditable": "Cette partie de la demande ne peut pas être modifiée.",
       "editInvalid": "L’application n’accepte pas ce texte. Vérifiez-le et réessayez.",

@@ -236,6 +236,18 @@
       "value": "{{computer}} needs DougBot's update to work in a folder of yours."
     },
     "connectAi.chat.told": null,
-    "agentPage.work.brain.accountWho": null
+    "agentPage.work.brain.accountWho": null,
+    "liveVoice.errors.invalidApp": {
+      "value": "Say just the app name. Leave out any text from the screen."
+    },
+    "liveVoice.errors.invalidCommand": {
+      "value": "Ask the agent to point or click, one action at a time."
+    },
+    "liveVoice.errors.pointerUnavailable": {
+      "value": "Pointer control is unavailable during this call."
+    },
+    "errors.approval.pointChanged": {
+      "value": "The target changed or expired. Ask the agent to point again."
+    }
   }
 }

@@ -2678,6 +2678,9 @@
       "noGemini": "Gemini Live burada kullanılamıyor.",
       "noGeminiKey": "Gemini Live bu çalışma alanında bir Gemini anahtarı gerektirir.",
       "geminiApp": "Buradaki aramalar Gemini Live kullanır. Web sitesinden veya masaüstü uygulamasından arayın.",
+      "invalidApp": "Ekrandaki metni okumadan yalnızca uygulamanın adını söyleyin.",
+      "invalidCommand": "Ajandan işaret etmesini veya tıklamasını isteyin. Her seferinde tek bir komut verin.",
+      "pointerUnavailable": "Bu görüşmede işaretçiyi kontrol edemezsiniz.",
       "badLimit": "Sınır tam sayı olarak kredi cinsindendir.",
       "agentForbidden": "Burada bu ajanla konuşamazsınız.",
       "tooManyAgents": "Bir aramada en fazla 5 ajan olabilir."
@@ -20258,6 +20261,7 @@
     "approval": {
       "alwaysUnavailable": "Bu istek kalıcı olarak onaylanamaz. Yalnızca bunu onaylayın.",
       "notEditable": "Bu istekte değiştirebileceğin bir metin yok.",
+      "pointChanged": "Hedef değişti veya süresi doldu. Ajandan yeniden işaret etmesini isteyin.",
       "editsOnRefuse": "Ret mesajı değiştiremez. Neyin değişeceğini gerekçeye yaz.",
       "fieldNotEditable": "İsteğin o kısmı değiştirilemez.",
       "editInvalid": "Uygulama bu metni kabul etmiyor. Kontrol edip tekrar dene.",

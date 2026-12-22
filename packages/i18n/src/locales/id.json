@@ -2595,6 +2595,9 @@
       "noGemini": "Gemini Live tidak tersedia di sini.",
       "noGeminiKey": "Gemini Live butuh kunci Gemini di workspace ini.",
       "geminiApp": "Panggilan di sini memakai Gemini Live. Telepon dari web atau aplikasi desktop.",
+      "invalidApp": "Cukup sebutkan nama aplikasi tanpa membaca teks di layar.",
+      "invalidCommand": "Minta agen untuk menunjuk atau mengeklik, satu tindakan setiap kali.",
+      "pointerUnavailable": "Anda tidak dapat mengontrol penunjuk dalam panggilan ini.",
       "badLimit": "Batas berupa bilangan bulat kredit.",
       "agentForbidden": "Anda tidak dapat berbicara dengan agen ini di sini.",
       "tooManyAgents": "Satu panggilan maksimal dapat memiliki 5 agen."
@@ -19771,6 +19774,7 @@
     "approval": {
       "alwaysUnavailable": "Permintaan ini tidak bisa disetujui untuk seterusnya. Setujui yang ini saja.",
       "notEditable": "Permintaan ini tidak punya teks yang bisa Anda ubah.",
+      "pointChanged": "Target berubah atau sudah kedaluwarsa. Minta agen untuk menunjukkannya lagi.",
       "editsOnRefuse": "Penolakan tidak bisa mengubah pesan. Tulis di alasan apa yang perlu diubah.",
       "fieldNotEditable": "Bagian permintaan itu tidak bisa diubah.",
       "editInvalid": "Aplikasi tidak menerima teks itu. Periksa lalu coba lagi.",

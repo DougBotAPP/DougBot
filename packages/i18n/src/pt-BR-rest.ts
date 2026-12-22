@@ -13265,6 +13265,9 @@ export const ptBRRest = {
       noGemini: "O Gemini Live não está disponível aqui.",
       noGeminiKey: "O Gemini Live precisa de uma chave Gemini neste workspace.",
       geminiApp: "As chamadas daqui usam o Gemini Live. Ligue pelo site ou pelo app de computador.",
+      invalidApp: "Diga só o nome do app, sem ler o texto da tela.",
+      invalidCommand: "Peça ao agente para apontar ou clicar, uma ação por vez.",
+      pointerUnavailable: "Não dá para controlar o ponteiro nesta chamada.",
       badLimit: "O limite é um número inteiro de créditos.",
       agentForbidden: "Você não pode falar com este agente aqui.",
       tooManyAgents: "Uma chamada pode ter no máximo 5 agentes.",
@@ -17488,6 +17491,7 @@ export const ptBRRest = {
     approval: {
       alwaysUnavailable: "Este pedido não pode ser aprovado para sempre. Aprove só este.",
       notEditable: "Este pedido não tem texto que você possa mudar.",
+      pointChanged: "O alvo mudou ou expirou. Peça ao agente para apontar de novo.",
       editsOnRefuse: "Uma recusa não muda a mensagem. Diga no motivo o que mudar.",
       fieldNotEditable: "Essa parte do pedido não pode ser mudada.",
       editInvalid: "O app não aceita esse texto. Revise e tente de novo.",

@@ -2678,6 +2678,9 @@
       "noGemini": "Gemini Live ist hier nicht verfügbar.",
       "noGeminiKey": "Gemini Live braucht einen Gemini-Schlüssel in diesem Workspace.",
       "geminiApp": "Anrufe hier laufen über Gemini Live. Ruf über die Website oder die Desktop-App an.",
+      "invalidApp": "Nenne nur den Namen der App, ohne den Text auf dem Bildschirm vorzulesen.",
+      "invalidCommand": "Bitte den Agenten, auf etwas zu zeigen oder zu klicken. Gib jeweils nur einen Befehl.",
+      "pointerUnavailable": "In diesem Anruf kannst du den Mauszeiger nicht steuern.",
       "badLimit": "Ein Limit ist eine ganze Zahl von Credits.",
       "agentForbidden": "Du kannst hier nicht mit diesem Agenten sprechen.",
       "tooManyAgents": "Ein Anruf kann höchstens 5 Agenten haben."
@@ -20318,6 +20321,7 @@
     "approval": {
       "alwaysUnavailable": "Diese Anfrage kann nicht dauerhaft freigegeben werden. Gib nur diese eine frei.",
       "notEditable": "Diese Anfrage hat keinen Text, den du ändern kannst.",
+      "pointChanged": "Das Ziel hat sich geändert oder ist abgelaufen. Bitte den Agenten, erneut darauf zu zeigen.",
       "editsOnRefuse": "Eine Ablehnung kann die Nachricht nicht ändern. Schreib in die Begründung, was geändert werden soll.",
       "fieldNotEditable": "Dieser Teil der Anfrage kann nicht geändert werden.",
       "editInvalid": "Die App nimmt diesen Text nicht an. Prüf ihn und versuch es noch einmal.",

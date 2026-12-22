@@ -2684,6 +2684,9 @@
       "noGemini": "Gemini Live is hier niet beschikbaar.",
       "noGeminiKey": "Gemini Live heeft een Gemini-sleutel nodig in deze workspace.",
       "geminiApp": "Gesprekken hier gaan via Gemini Live. Bel vanaf de website of de desktopapp.",
+      "invalidApp": "Zeg alleen de naam van de app. Lees de tekst op het scherm niet voor.",
+      "invalidCommand": "Vraag de agent om iets aan te wijzen of erop te klikken, één actie tegelijk.",
+      "pointerUnavailable": "Je kunt de aanwijzer tijdens dit gesprek niet bedienen.",
       "badLimit": "Een limiet is een heel aantal credits.",
       "agentForbidden": "Je kunt hier niet met deze agent praten.",
       "tooManyAgents": "Een gesprek kan hoogstens 5 agents hebben."
@@ -20411,6 +20414,7 @@
     "approval": {
       "alwaysUnavailable": "Dit verzoek kan niet voorgoed goedgekeurd worden. Keur alleen dit verzoek goed.",
       "notEditable": "Dit verzoek heeft geen tekst die je kunt wijzigen.",
+      "pointChanged": "Het doel is gewijzigd of verlopen. Vraag de agent het opnieuw aan te wijzen.",
       "editsOnRefuse": "Een weigering kan het bericht niet wijzigen. Zet in de reden wat er anders moet.",
       "fieldNotEditable": "Dat deel van het verzoek kan niet worden gewijzigd.",
       "editInvalid": "De app accepteert die tekst niet. Controleer hem en probeer het opnieuw.",

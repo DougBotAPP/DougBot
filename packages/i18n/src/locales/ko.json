@@ -2593,6 +2593,9 @@
       "noGemini": "여기서는 Gemini Live를 쓸 수 없습니다.",
       "noGeminiKey": "Gemini Live에는 이 워크스페이스의 Gemini 키가 필요합니다.",
       "geminiApp": "여기 통화는 Gemini Live를 씁니다. 웹이나 데스크톱 앱에서 통화하세요.",
+      "invalidApp": "화면의 텍스트를 읽지 말고 앱 이름만 말하세요.",
+      "invalidCommand": "에이전트에게 가리키기와 클릭 중 한 번에 한 가지 동작만 요청하세요.",
+      "pointerUnavailable": "이 통화에서는 포인터를 제어할 수 없습니다.",
       "badLimit": "한도는 크레딧의 정수여야 합니다.",
       "agentForbidden": "여기서는 이 에이전트와 대화할 수 없습니다.",
       "tooManyAgents": "통화에는 에이전트를 최대 5명까지 초대할 수 있습니다."
@@ -19666,6 +19669,7 @@
     "approval": {
       "alwaysUnavailable": "이 요청은 영구 승인할 수 없어요. 이번 요청만 승인하세요.",
       "notEditable": "이 요청에는 바꿀 수 있는 텍스트가 없습니다.",
+      "pointChanged": "대상이 변경되었거나 만료되었습니다. 에이전트에게 다시 가리켜 달라고 요청하세요.",
       "editsOnRefuse": "거절로는 메시지를 바꿀 수 없습니다. 바꿀 내용은 이유에 적어 주세요.",
       "fieldNotEditable": "요청의 그 부분은 바꿀 수 없습니다.",
       "editInvalid": "앱이 이 텍스트를 받지 않습니다. 확인하고 다시 시도하세요.",

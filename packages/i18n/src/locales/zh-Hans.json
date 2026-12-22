@@ -2599,6 +2599,9 @@
       "noGemini": "此处无法使用 Gemini Live。",
       "noGeminiKey": "Gemini Live 需要此工作区的 Gemini 密钥。",
       "geminiApp": "这里的通话使用 Gemini Live。请在网页或桌面应用中通话。",
+      "invalidApp": "只说应用名称，无需读出屏幕上的文字。",
+      "invalidCommand": "请让智能体指向目标或点击目标，每次只要求一个操作。",
+      "pointerUnavailable": "本次通话中无法控制指针。",
       "badLimit": "上限须为整数点数。",
       "agentForbidden": "你无法在此与该智能体对话。",
       "tooManyAgents": "一次通话最多只能有 5 个智能体。"
@@ -19764,6 +19767,7 @@
     "approval": {
       "alwaysUnavailable": "这个请求不能永久批准，只能批准这一次。",
       "notEditable": "这个请求没有可以修改的文字。",
+      "pointChanged": "目标已更改或过期。请让智能体重新指向目标。",
       "editsOnRefuse": "拒绝时不能修改消息。请在理由里说明要改什么。",
       "fieldNotEditable": "请求的这一部分不能修改。",
       "editInvalid": "应用不接受这段文字。请检查后重试。",

@@ -13276,6 +13276,9 @@ export const enRest = {
       noGemini: "Gemini Live isn't available here.",
       noGeminiKey: "Gemini Live needs a Gemini key for this workspace.",
       geminiApp: "Calls here use Gemini Live. Call from the web or desktop app.",
+      invalidApp: "Say just the app name. Leave out any text from the screen.",
+      invalidCommand: "Ask the agent to point or click, one action at a time.",
+      pointerUnavailable: "Pointer control is unavailable during this call.",
       badLimit: "A limit is a whole number of credits.",
       agentForbidden: "You can't talk to this agent here.",
       tooManyAgents: "A call can have at most 5 agents.",
@@ -17544,6 +17547,7 @@ export const enRest = {
     approval: {
       alwaysUnavailable: "This request can't be approved for good. Approve just this one.",
       notEditable: "This request has no text you can change.",
+      pointChanged: "The target changed or expired. Ask the agent to point again.",
       editsOnRefuse: "A refusal can't change the message. Say what to change in the reason.",
       fieldNotEditable: "That part of the request can't be changed.",
       editInvalid: "The app doesn't take that text. Check it and try again.",
