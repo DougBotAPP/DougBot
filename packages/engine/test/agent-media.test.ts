@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import type { Gif, GifProvider } from "@dougbot/adapters";
-import { asc, eq, schema } from "@dougbot/db";
+import { asc, countQueries, eq, schema } from "@dougbot/db";
 import {
   addChannelMember,
   createAgent,
@@ -29,7 +29,8 @@ import {
   pickGifIndex,
   replyTextSkip,
 } from "../src/agent-media";
-import { holdInTabOf } from "../src/conversation-sessions";
+import { caches, enableCaches } from "../src/cache";
+import { currentSessionFilters, holdInTabOf } from "../src/conversation-sessions";
 import { GIF_CATEGORIES, mediaOf } from "../src/media";
 import { type Fixture, setup } from "./fixtures";
 
@@ -588,6 +589,36 @@ describe("a778d99b03 481e8bb10c 617f936bab: a reaction reads only its conversati
     const next = await handMade(LIGHT);
     expect(await judgeReply(next.reply.id)).toEqual({ skipped: "busy" });
     expect(mediaJudgments()).toHaveLength(1);
+  });
+
+  test("a778d99b03: a stale session cache never sends a different conversation to the judge", async () => {
+    f = await setup();
+    const key = `${f.org.id}:${f.general.id}`;
+    const scope = () => currentSessionFilters(f.db, f.org.id, f.general.id);
+    enableCaches();
+    try {
+      for (const body of ["First", "Second", "Third"]) {
+        await byPerson(body);
+        await scope();
+        const previous = caches.sessions.get(key);
+        expect(previous).toBeDefined();
+        expect((await countQueries(scope)).queries).toBe(0);
+        await reset();
+        const { reply, trigger } = await handMade(LIGHT);
+        // Another worker has not received the invalidation yet.
+        caches.sessions.set(key, previous);
+        const calls = mediaJudgments().length;
+        expect(await judgeReply(reply.id)).toEqual({ skipped: "newer" });
+        expect(mediaJudgments()).toHaveLength(calls);
+        caches.sessions.delete(key);
+        expect(await judgeReply(reply.id)).toEqual({ skipped: "unfit" });
+        expect(mediaJudgments().at(-1)?.state.conversation).toEqual([
+          { from: "ana", kind: "person", text: trigger.body },
+        ]);
+      }
+    } finally {
+      enableCaches(false);
+    }
   });
 
   test("c8aeee16fb: delayed work assigned to the earlier tab invalidates the pending reaction", async () => {

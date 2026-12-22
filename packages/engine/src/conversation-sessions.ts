@@ -142,6 +142,10 @@ async function rowsOf(db: Executor, orgId: string, channelId: string): Promise<R
   return rows.map(({ row, iso }) => ({ ...row, iso }));
 }
 
+function cachedRows(db: Executor, orgId: string, channelId: string) {
+  return caches.sessions.getOrLoad(`${orgId}:${channelId}`, () => rowsOf(db, orgId, channelId)) as Promise<Row[]>;
+}
+
 const isEpochSpan = (span: SessionSpan) => new Date(span.from).getTime() === 0;
 
 function directParentOfRow(
@@ -291,9 +295,7 @@ export async function holdForMessage(
 ): Promise<boolean> {
   const anchorId = sessionRunOfMeta(message.meta);
   if (!anchorId || message.threadId) return false;
-  const rows = (await caches.sessions.getOrLoad(`${message.orgId}:${message.channelId}`, () =>
-    rowsOf(tx, message.orgId, message.channelId),
-  )) as Row[];
+  const rows = await cachedRows(tx, message.orgId, message.channelId);
   if (rows.length === 0) return false;
   const [anchor] = await tx
     .select({ id: agentRuns.id, createdAt: agentRuns.createdAt, channelId: agentRuns.channelId })
@@ -316,15 +318,13 @@ export async function runSessionClosed(
   db: Executor,
   run: { id: string; orgId: string; channelId: string; createdAt: Date },
 ): Promise<boolean> {
-  const rows = (await caches.sessions.getOrLoad(`${run.orgId}:${run.channelId}`, () =>
-    rowsOf(db, run.orgId, run.channelId),
-  )) as Row[];
+  const rows = await cachedRows(db, run.orgId, run.channelId);
   return rows.length > 0 && (await sessionIndexOf(db, rows, run)) < rows.length - 1;
 }
 
 /** Maps each session id of a conversation to its tab root (`first` for the first session). */
 export async function sessionTabMap(db: Executor, orgId: string, channelId: string): Promise<Map<string, string>> {
-  const rows = (await caches.sessions.getOrLoad(`${orgId}:${channelId}`, () => rowsOf(db, orgId, channelId))) as Row[];
+  const rows = await cachedRows(db, orgId, channelId);
   const tabOf = tabResolver(rows);
   const map = new Map<string, string>([[FIRST_TAB, FIRST_TAB]]);
   for (const row of rows) map.set(row.id, tabOf(row));
@@ -356,7 +356,7 @@ export async function sessionWindowAt(
 ): Promise<SessionWindow | null> {
   // Every boundary of the conversation in one read, kept per process (`caches.sessions`, dropped by `openSession`):
   // a run reads it on every turn, and a conversation has few.
-  const rows = (await caches.sessions.getOrLoad(`${orgId}:${channelId}`, () => rowsOf(db, orgId, channelId))) as Row[];
+  const rows = await cachedRows(db, orgId, channelId);
   // The last that began by `at` (rows are in start order); for a run, the one it belongs to (`sessionIndexOf`).
   if (rows.length === 0) return null;
   const i = await sessionIndexOf(db, rows, { id: runId ?? null, createdAt: at });
@@ -484,27 +484,19 @@ type SessionRows = "messages" | "runs" | { at: SQL; id: SQL };
 export async function currentSessionFilters(db: Executor, orgId: string, channelId: string) {
   const c = conversationSessions;
   const scope = and(eq(c.orgId, orgId), eq(c.channelId, channelId));
-  const order = [desc(c.startedAt), desc(c.id)];
-  const [last] = await db
-    .select({ id: c.id, from: c.startedAt, fromIso: instant(sql`${c.startedAt}`), spans: c.spans, held: c.heldRunIds })
-    .from(c)
-    .where(scope)
-    .orderBy(...order)
-    .limit(1);
+  const last = (await cachedRows(db, orgId, channelId)).at(-1);
+  if (!last) return { messages: sql`not exists (${db.select({ id: c.id }).from(c).where(scope)})`, runs: undefined };
   // holdInTabOf can move a late run without opening another session.
-  const expected = last ? JSON.stringify([last.id, last.held]) : null;
+  const expected = JSON.stringify([last.id, last.heldRunIds]);
   const latest = db
     .select({ ownership: sql`jsonb_build_array(${c.id}, ${c.heldRunIds})` })
     .from(c)
     .where(scope)
-    .orderBy(...order)
+    .orderBy(desc(c.startedAt), desc(c.id))
     .limit(1);
-  const same = sql`(${latest}) is not distinct from ${expected}::jsonb`;
-  const window = last && { ...last, until: null };
-  return {
-    messages: and(same, window && windowSql(window, "messages")),
-    runs: window && windowSql(window, "runs"),
-  };
+  const same = sql`(${latest}) = ${expected}::jsonb`;
+  const window = { from: last.startedAt, fromIso: last.iso, until: null, spans: last.spans, held: last.heldRunIds };
+  return { messages: and(same, windowSql(window, "messages")), runs: windowSql(window, "runs") };
 }
 
 function windowSql(window: Omit<SessionWindow, "sessionId" | "tab">, rows: SessionRows): SQL {
@@ -1089,7 +1081,7 @@ export async function earlierSessionOf(
     .from(messages)
     .where(and(eq(messages.orgId, orgId), eq(messages.channelId, channelId), eq(messages.id, messageId)));
   if (!m) return null;
-  const rows = (await caches.sessions.getOrLoad(`${orgId}:${channelId}`, () => rowsOf(db, orgId, channelId))) as Row[];
+  const rows = await cachedRows(db, orgId, channelId);
   if (rows.length === 0) return null;
   const at = await sessionIndexOf(db, rows, { id: m.runId, createdAt: m.createdAt, iso: m.iso });
   if (at === rows.length - 1) return null;
