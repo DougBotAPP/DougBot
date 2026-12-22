@@ -20,6 +20,7 @@ import { getChannelCached } from "./context";
 import { currentSessionFilters } from "./conversation-sessions";
 import { isAgentOnlyDm } from "./dms";
 import { publishMessageCreated } from "./events";
+import { isJsonContainer } from "./format";
 import type { Judge, JudgeQuestion } from "./judge";
 import {
   AGENT_GIF_CATEGORIES,
@@ -196,14 +197,9 @@ const TABLE_RULE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/m;
 const MEASUREMENT_ROW =
   /^(?:[\p{L}_][\p{L}\p{N}\p{M}_]*[ \t]*=[ \t]*[+-]?\d+(?:[.,]\d+)?(?:[eE][+-]?\d+)?(?:[ \t]+|$)){2,}$/u;
 function structuredReply(text: string) {
-  if (text.includes("=") && MEASUREMENT_ROW.test(text.split(/\r?\n/, 1)[0]?.trimEnd() ?? "")) return true;
-  if (!text.startsWith("{") && !text.startsWith("[")) return false;
-  try {
-    JSON.parse(text);
-    return true;
-  } catch {
-    return false;
-  }
+  return (
+    (text.includes("=") && MEASUREMENT_ROW.test(text.split(/\r?\n/, 1)[0]?.trimEnd() ?? "")) || isJsonContainer(text)
+  );
 }
 /** Ends asking something (an emoji after the question mark still asks). */
 const ASKS = /[?？](?:\s|\p{Extended_Pictographic}|\p{Emoji_Modifier}|\u{FE0F}|\u{200D})*$/u;

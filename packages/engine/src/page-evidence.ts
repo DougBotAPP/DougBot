@@ -1,6 +1,6 @@
 import { normalizeUrl, urlsIn } from "@dougbot/adapters";
 import type { ModelMessage } from "@dougbot/providers";
-import { cutMarked } from "./format";
+import { cutMarked, isJsonContainer } from "./format";
 import { integerDraft } from "./integer-calculation";
 import { fixedPageFormat, MAX_PROSE_LINES, MEASUREMENT_NOTE, pageMeasurement } from "./page-parts";
 import { isSayNow } from "./say-now";
@@ -9,22 +9,36 @@ import { bareName, directoryCall } from "./tools/directory";
 
 const flat = (s: string) => s.replace(/\s+/g, " ").trim();
 
-function quotations(reply: string, includeEllipses = false) {
+function* quotedText(reply: string) {
+  if (isJsonContainer(reply)) {
+    // Scan validated JSON in response order, even with numeric keys. Decode
+    // each string value once. Escaped quotes inside it belong to the source.
+    for (const [token, key] of reply.matchAll(/"(?:[^"\\]|\\.)*"(\s*:)?/g)) {
+      if (!key && token.length <= 6 * 600 + 2) yield JSON.parse(token) as string;
+    }
+    return;
+  }
   // A hard wrap inside a paragraph is whitespace, just as it is in a page read.
   // A quoted name inside a sentence belongs to the evidence too. Keep adjacent
   // independent quotations separate, even when both use straight quotes.
   const pattern =
     /“([^“”]{3,600})”|«([^«»]{3,600})»|"((?:[^"]|(?<=[ \t(])"(?=[^\s"])[^"\n\r]{1,120}"(?=[ \t),.:;!?])){3,600})"|["“«]([^"”»]{3,600})["”»]|^>[ \t]+([^\n]{3,600})$/gm;
-  const found: string[] = [];
   for (const paragraph of reply.split(/\n[ \t]*\r?\n/)) {
     for (const m of paragraph.matchAll(pattern)) {
-      if (m[3] && m[3].length > 600) continue;
-      const q = flat(m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5] ?? "");
-      if (q.length < 24 && !/\b\d+ \p{L}{2}|^[+−-]?\d+(?:[.,]\d+)? \p{L}$/u.test(q)) continue;
-      if (!includeEllipses && /…|\.\.\./.test(q)) continue;
-      found.push(q);
-      if (found.length === 12) return found;
+      yield m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5] ?? "";
     }
+  }
+}
+
+function quotations(reply: string, includeEllipses = false) {
+  const found: string[] = [];
+  for (const text of quotedText(reply)) {
+    if (text.length > 600) continue;
+    const q = flat(text);
+    if (q.length < 24 && !/\b\d+ \p{L}{2}|^[+−-]?\d+(?:[.,]\d+)? \p{L}$/u.test(q)) continue;
+    if (!includeEllipses && /…|\.\.\./.test(q)) continue;
+    found.push(q);
+    if (found.length === 12) break;
   }
   return found;
 }

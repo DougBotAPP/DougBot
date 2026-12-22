@@ -564,6 +564,48 @@ function reading(content: string, input: Record<string, unknown> = { url: url.hr
   ];
 }
 
+test("0096b33abf 4738f704f5: JSON escapes represent the original quotation, including punctuation and quoted names", () => {
+  const ask = "Copie literalmente a frase.";
+  const phrase =
+    'This phrase, or the phrase "SHALL NOT", mean that the definition is an absolute prohibition of the specification.';
+  for (const word of ["SHALL NOT", "foobar", "C:\\read\\file", "🍏", "TÍTULO", "line\\n"]) {
+    const source = phrase.replace("SHALL NOT", word);
+    for (const indent of [0, 2, 4]) {
+      for (const space of [" ", "\r\n", "\t"]) {
+        const q = source.replace("mean that", `mean${space}that`);
+        for (const item of [{ quote: q }, [q], { labels: ["low", "high"], items: [{ text: q }] }]) {
+          const json = JSON.stringify(item, null, indent);
+          for (const answer of [json, json.replaceAll('\\"', "\\u0022")]) {
+            expect(missingPageQuote(ask, answer, reading(source))).toBe(false);
+            expect(missingPageQuote(ask, answer, reading(source.replace(word, "changed")))).toBe(true);
+            expect(missingPageQuote(ask, answer, reading(source.replace("prohibition", "requirement")))).toBe(true);
+          }
+        }
+      }
+    }
+  }
+});
+
+test("4dcb81a81d: JSON keys never attest a page, and separate values cannot form one quotation", () => {
+  const a = "https://example.org/a";
+  const b = "https://example.org/b";
+  const ask = `Give the exact quote from each source. ${a} ${b}`;
+  const first = "The original text about one subject.";
+  const other = "The other text about a different subject.";
+  const messages = [...reading(first, { url: a }, "1"), ...reading(other, { url: b }, "2")];
+  for (const indent of [0, 2]) {
+    for (const [value, missing] of [
+      [{ one: first, two: other }, false],
+      [{ [first]: null, two: other }, true],
+      [{ one: first, two: other.slice(0, 20), three: other.slice(20) }, true],
+      [{ one: first, two: other.replace("different", "wrong") }, true],
+      [{ one: first, two: other, "Metadata that does not occur in any source": 1 }, false],
+    ] as const) {
+      expect(missingPageQuote(ask, JSON.stringify(value, null, indent), messages)).toBe(missing);
+    }
+  }
+});
+
 test("a numbered excerpt proves only consecutive rows, irrespective of how a page was split into hits", () => {
   const request = "Give the exact quote.";
   let checked = 0;
