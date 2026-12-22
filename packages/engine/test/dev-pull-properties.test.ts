@@ -146,10 +146,10 @@ test("766aa7c4f9: two repositories cannot both claim an unbound mission and mix 
       ),
     );
     const [saved] = await db.select().from(schema.missions).where(eq(schema.missions.id, one.id));
-    expect(results.toSorted()).toEqual([0, 1]);
+    expect([...results].sort()).toEqual([0, 1]);
     expect(events).toHaveLength(1);
     expect(saved?.devRepo).toBe(names[results.indexOf(1)]);
-    expect(saved?.devPull?.title).toBe(saved?.devRepo);
+    expect(saved?.devRepo).toBe(saved?.devPull?.title);
   }
 });
 
