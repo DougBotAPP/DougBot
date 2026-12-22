@@ -18,6 +18,7 @@ import { modelInfo } from "@dougbot/providers";
 import { recordAgentActions } from "../agent-actions";
 import { steeredByOthers } from "../authority";
 import { callLine, type LearnSignal, type RunCall, runCalls } from "../continuation";
+import { inSessionSql, sessionWindowOfRun } from "../conversation-sessions";
 import { UsageCapExceededError } from "../errors";
 import { cutMarked, cutText } from "../format";
 import { agentBudgetState } from "../gateway";
@@ -29,7 +30,8 @@ import { enqueue } from "../outbox";
 import { runReadOutsideById } from "../outside";
 import { lineLocale, typedPersonBehindCall } from "../requester";
 import { isRightHand } from "../right-hand";
-import { addRunStep } from "../runs";
+import { mainTimelineSql } from "../run-scope";
+import { addRunStep, replyThreadOf } from "../runs";
 import { injectableChannels } from "../search";
 import type { ToolContext } from "../tools/types";
 import { workingsOpenInRun } from "../workings";
@@ -873,8 +875,8 @@ type ConversationMessage = typeof messages.$inferSelect;
  */
 async function conversationOf(db: Database, run: typeof agentRuns.$inferSelect) {
   // Keep the database key whole. A Date truncates the last source's microseconds and can drop m1 itself.
-  const anchors = await db
-    .select({ id: messages.id, threadId: messages.threadId, at: sql<string>`${messages.createdAt}::text` })
+  const [until] = await db
+    .select({ id: messages.id, at: sql<string>`${messages.createdAt}::text` })
     .from(messages)
     .where(
       and(
@@ -883,9 +885,12 @@ async function conversationOf(db: Database, run: typeof agentRuns.$inferSelect) 
         or(eq(messages.id, run.triggerMessageId), eq(messages.agentRunId, run.id)),
       ),
     )
-    .orderBy(desc(messages.createdAt), desc(messages.id));
-  const until = anchors[0];
-  const threadId = anchors.find((m) => m.id === run.triggerMessageId)?.threadId ?? null;
+    .orderBy(desc(messages.createdAt), desc(messages.id))
+    .limit(1);
+  // A panel starts its own thread at the very first message. A delayed job for
+  // the main chat reads the run's tab even when the person has switched tabs.
+  const threadId = replyThreadOf(run);
+  const session = threadId ? null : await sessionWindowOfRun(db, run);
   const rows: ConversationMessage[] = await db
     .select()
     .from(messages)
@@ -893,7 +898,9 @@ async function conversationOf(db: Database, run: typeof agentRuns.$inferSelect) 
       and(
         eq(messages.orgId, run.orgId),
         eq(messages.channelId, run.channelId),
-        threadId ? or(eq(messages.threadId, threadId), eq(messages.id, threadId)) : isNull(messages.threadId),
+        isNull(messages.deletedAt),
+        threadId ? or(eq(messages.threadId, threadId), eq(messages.id, threadId)) : mainTimelineSql(),
+        session ? inSessionSql(session, run.id) : undefined,
         until ? sql`${messagePosition} <= (${until.at}::timestamptz, ${until.id}::uuid)` : sql`false`,
       ),
     )

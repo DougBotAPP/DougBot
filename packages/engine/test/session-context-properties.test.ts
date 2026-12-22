@@ -9,18 +9,24 @@ import {
   currentSessionTitle,
   deliverNoticeToRun,
   earlierSessionOf,
+  enqueueIdleMemoryReviews,
   grantScopes,
   HistoryReferenceUnavailable,
   insertMessage,
   keptToolGroups,
+  learnRun,
   listSessions,
+  MEMORY_REVIEW_JOB,
   openPersonAgentDm,
   postPersonMessage,
   readConversationHistory,
   recentForJudge,
+  recordReviewTurn,
   reopenSession,
   resolveConversationScope,
+  runMemoryReviewJob,
   sessionMessages,
+  setMemoryReviewSettings,
   startSession,
   whileHeld,
 } from "../src";
@@ -275,6 +281,126 @@ async function sideBySide() {
   ];
   return { ...c, groups };
 }
+
+/** Inspect the numbered sources sent by the learning worker, before any interpretation by a model. */
+async function learningSources(fx: Fixture, run: Run) {
+  const count = fx.provider.calls.length;
+  const result = await learnRun(fx.context, { orgId: run.orgId, runId: run.id });
+  expect(result.skipped).toBeUndefined();
+  const turn = String(fx.provider.calls[count]?.request.messages[0]?.content);
+  return turn
+    .split("\n")
+    .filter((line) => /^m\d+ /.test(line))
+    .map((line) => line.slice(line.lastIndexOf("]: ") + 3));
+}
+
+test("481e8bb10c b5200e6d0b: learning from either panel or the main DM cites only that conversation", async () => {
+  const { fx, groups } = await sideBySide();
+  const actual = [];
+  const expected = [];
+  for (const group of groups) {
+    for (const [i, turn] of group.entries()) {
+      actual.push(await learningSources(fx, turn.run));
+      expected.push(group.slice(0, i + 1).map((entry) => entry.message.body));
+    }
+  }
+  expect(actual).toEqual(expected);
+});
+
+test("24e90026d1 c35255276d: delayed learning stays in the original tab, including its late reply", async () => {
+  const { fx, db, org, owner, agent, dm, say, next, status } = await conversation();
+  const { run } = await say("Planejamento inicial");
+  await status(run, "running");
+  await next();
+  const other = await say("Conversa independente");
+  await insertMessage(db, {
+    orgId: org.id,
+    channelId: dm.id,
+    author: { type: "agent", agentId: agent.id, runId: run.id, hop: 1 },
+    body: "Resultado tardio",
+  });
+  await status(run, "done");
+  const more = await say("Continuar a conversa independente");
+  await reopenSession(db, owner.id, org.id, dm.id, null);
+  const resumed = await say("Retomar o planejamento");
+  const original = ["Planejamento inicial", "Resultado tardio"];
+  const second = ["Conversa independente"];
+  const sources = [];
+  for (const turn of [run, other.run, more.run, resumed.run]) sources.push(await learningSources(fx, turn));
+  expect(sources).toEqual([
+    original,
+    second,
+    [...second, "Continuar a conversa independente"],
+    [...original, "Retomar o planejamento"],
+  ]);
+});
+
+test("a removed message cannot be a numbered source in a later learning job", async () => {
+  const { fx, db, say } = await conversation();
+  const rows = [];
+  for (let i = 0; i < 6; i++) {
+    const { message } = await say(`Decisão ${i}`);
+    if (i % 2)
+      await db.update(schema.messages).set({ deletedAt: new Date() }).where(eq(schema.messages.id, message.id));
+    else rows.push(message.body);
+  }
+  const last = await say("Conferir decisões");
+  expect(await learningSources(fx, last.run)).toEqual([...rows, last.message.body]);
+});
+
+test("6af0722f5a: scheduled review reads each panel root with its replies and never as main chat", async () => {
+  const { fx, db, org, owner, dm, agent, groups } = await sideBySide();
+  await setMemoryReviewSettings(db, owner.id, org.id, { interval: 10 });
+  const seen = [];
+  for (const pair of groups) {
+    const before = fx.provider.calls.length;
+    const threadId = pair[1].message.threadId;
+    const payload = { orgId: org.id, agentId: agent.id, channelId: dm.id, threadId };
+    expect((await runMemoryReviewJob(fx.context, payload)).status).toBe("done");
+    const prompt = String(fx.provider.calls[before]?.request.messages[0]?.content);
+    seen.push(
+      groups
+        .flat()
+        .filter(({ message }) => prompt.includes(message.body))
+        .map(({ message }) => message.id),
+    );
+    expect((await runMemoryReviewJob(fx.context, payload)).status).toBe("skipped");
+  }
+  expect(seen).toEqual(groups.map((pair) => pair.map(({ message }) => message.id)));
+});
+
+test("6af0722f5a: an in-turn memory commit only advances the cursor in its own conversation", async () => {
+  const { db, org, owner, say } = await conversation();
+  await setMemoryReviewSettings(db, owner.id, org.id, { interval: 10, skillLearning: "off" });
+  const main = await say("Planejamento");
+  const a = await say("Contrato", { panelSession: true });
+  const b = await say("Orçamento", { panelSession: true });
+  for (const { run } of [a, main, b])
+    await recordReviewTurn({ db }, { ...run, status: "done" }, { memoryCommitted: true });
+  const states = await db.select().from(schema.memoryReviewState);
+  const cursor = new Map(states.map((row) => [row.threadId, row.lastReviewedMessageId]));
+  expect([null, a.message.id, b.message.id].map((id) => cursor.get(id))).toEqual([
+    main.message.id,
+    a.message.id,
+    b.message.id,
+  ]);
+});
+
+test("6af0722f5a: a busy panel blocks only its own idle review", async () => {
+  const { fx, db, org, owner, say, status } = await conversation();
+  await setMemoryReviewSettings(db, owner.id, org.id, { interval: 10 });
+  const panel = await say("Em segundo plano", { panelSession: true });
+  for (let i = 0; i < 3; i++) {
+    for (const threadId of [undefined, panel.message.id]) {
+      const { run } = await say(`Decisão ${i}`, { threadId });
+      await recordReviewTurn({ db }, { ...run, status: "done" }, { memoryCommitted: false });
+    }
+  }
+  await status(panel.run, "running");
+  expect(await enqueueIdleMemoryReviews(fx.context, new Date(Date.now() + 3600000))).toBe(1);
+  const jobs = await db.select().from(schema.outbox).where(eq(schema.outbox.kind, MEMORY_REVIEW_JOB));
+  expect(jobs.map((job) => job.payload.threadId)).toEqual([null]);
+});
 
 test("6af0722f5a: a panel, a second panel and the main DM each list and reopen their own messages", async () => {
   const { db, groups } = await sideBySide();
