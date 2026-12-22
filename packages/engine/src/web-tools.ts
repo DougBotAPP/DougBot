@@ -303,6 +303,9 @@ type Paid = { model: string; costNanoUsd: number };
 export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
   const http = deps.fetch ?? ((url: string, init?: RequestInit) => fetch(url, init));
   const readPages = deps.readPages ?? new ReadPages();
+  // Parallel first requests for different parts can share the download, never a cancellation
+  // across callers. Whole-page refreshes still reach the source independently.
+  const opening = new Map<string, Map<AbortSignal | undefined, Promise<ToolOutput>>>();
   // Only an intact direct GET can be validated. Truncation creates a different object, and eviction frees both.
   const validations = new WeakMap<KeptPage, { page: FetchedPage; type: string; digest: string; tag?: string }>();
   /** `open`, through the organization's lending computer first when one lends now. */
@@ -538,7 +541,8 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       if (refused) return refused;
       const pick = pickOf(input);
       // A part of a page read moments ago is read from it: no second request, no second Firecrawl credit.
-      const kept = picksPart(pick) ? readPages.get(ctx.orgId, asked) : null;
+      const part = picksPart(pick);
+      const kept = part ? readPages.get(ctx.orgId, asked) : null;
       const measure = ctx.pageMeasurement?.(asked);
       if (kept) {
         return {
@@ -546,12 +550,28 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
           data: { url: kept.url, status: kept.status, kept: true, ...(kept.via ? { via: kept.via } : {}) },
         };
       }
-      const answer = await readPage(asked, ctx);
-      const read = answer.data?.read as KeptPage | undefined;
-      if (!read) return answer;
-      const { read: _kept, ...data } = answer.data ?? {};
-      readPages.set(ctx.orgId, [asked, read.url], read);
-      return { ...answer, content: pageAnswer(read, pick, measure), data };
+      const key = part ? JSON.stringify([ctx.orgId, ctx.agentId, ctx.runId, asked]) : "";
+      const batch = key ? (opening.get(key) ?? new Map<AbortSignal | undefined, Promise<ToolOutput>>()) : null;
+      const { signal } = ctx;
+      const pending = batch?.get(signal);
+      const download = pending ?? readPage(asked, ctx);
+      if (batch && !pending) opening.set(key, batch.set(signal, download));
+      try {
+        const answer = await download;
+        const read = answer.data?.read as KeptPage | undefined;
+        if (!read) return answer;
+        const { read: _kept, ...data } = answer.data ?? {};
+        if (pending) {
+          data.kept = true;
+          delete data.paidBy;
+        } else readPages.set(ctx.orgId, [asked, read.url], read);
+        return { ...answer, content: pageAnswer(read, pick, measure), data };
+      } finally {
+        if (batch && !pending) {
+          batch.delete(signal);
+          if (!batch.size) opening.delete(key);
+        }
+      }
     },
   };
 
