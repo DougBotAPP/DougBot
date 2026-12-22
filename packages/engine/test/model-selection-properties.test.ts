@@ -127,18 +127,16 @@ test("259ce79e46 1e33ba349d: an inherited agent stops borrowing precisely when i
   for (const createdBy of [lender.id, owner.id]) {
     const departing = await addMember(db, org.id, "member", createdBy === owner.id ? "lia" : "dan");
     const id = crypto.randomUUID();
-    await db
-      .insert(schema.machineAccounts)
-      .values({
-        id,
-        orgId: org.id,
-        machineId,
-        createdBy,
-        kind: "codex",
-        label: "Team",
-        shared: true,
-        serves: "everyone",
-      });
+    await db.insert(schema.machineAccounts).values({
+      id,
+      orgId: org.id,
+      machineId,
+      createdBy,
+      kind: "codex",
+      label: "Team",
+      shared: true,
+      serves: "everyone",
+    });
     await db
       .update(schema.agents)
       .set({ ownerUserId: departing.id, machineId, brain: "codex", brainAccountId: id, brainAccountLentBy: createdBy })

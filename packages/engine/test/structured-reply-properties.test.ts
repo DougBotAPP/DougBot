@@ -174,6 +174,29 @@ test("8006a39e3f 961aae3bb1: preserve explicit case and order without copying an
   }
 });
 
+test("9211132b41: a case-restricted rule sees only its eligible positions, compounds stay whole", () => {
+  const examples = ["Une Lettre", "FOR SALE", "sous vide", "Čaj", "ΛΟΓΟΣ", "neu"];
+  for (const a of examples)
+    for (const b of examples)
+      for (const c of examples) {
+        const items = [a, b, c];
+        const req = `Preserve case, in this order: ${items.join(", ")}? Use one label per item from hot and cold. JSON labels (list of three labels).`;
+        const before = labelInstruction(req);
+        const correction = labelInstruction(req, '{"labels":["unknown"]}');
+        const positions = (selected: (s: string) => boolean) =>
+          items.flatMap((s, i) => (selected(s) ? [i + 1] : [])).join(", ");
+        const mixed = positions((s) => /[\p{Lu}]/u.test(s) && /[\p{Ll}]/u.test(s));
+        const multiple = positions((s) => s.includes(" "));
+        for (const hint of [before, correction]) {
+          if (mixed) expect(hint).toContain(`Mixed case at ${mixed} cannot match`);
+          else expect(hint).not.toContain("Mixed case at ");
+          if (multiple) expect(hint).toContain(`whole phrases at ${multiple}.`);
+          else expect(hint).not.toContain("whole phrases at ");
+          for (const input of items) expect(hint).not.toContain(input);
+        }
+      }
+});
+
 function eligible(body: string) {
   return mediaCandidate(
     {

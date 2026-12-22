@@ -126,12 +126,20 @@ function caseHint(request: string, count: number | undefined) {
   const items = list[1].split(",").map((s) => s.trim());
   if (items.length !== count) return "";
   const positions = [];
+  const mixed = [];
+  const phrases = [];
   for (const [i, item] of items.entries()) {
     if (!/^[\p{L}\p{M} -]+$/u.test(item) || !/\p{Cased}/u.test(item)) return "";
     const shape = item === item.toUpperCase() ? "upper" : item === item.toLowerCase() ? "lower" : "mixed";
     positions.push(`${i + 1}=${shape}`);
+    if (shape === "mixed") mixed.push(i + 1);
+    if (item.includes(" ")) phrases.push(i + 1);
   }
-  return ` Input case by position: ${positions.join(", ")}. Apply case-sensitive rules to the original spelling, including mixed case.`;
+  return [
+    ` Input case by position: ${positions.join(", ")}.`,
+    mixed.length ? ` Mixed case at ${mixed.join(", ")} cannot match a rule limited to all caps or all lowercase.` : "",
+    phrases.length ? ` Keep modifiers and negation when classifying whole phrases at ${phrases.join(", ")}.` : "",
+  ].join("");
 }
 
 // Report a single substitution by position. Another one-edit spelling (even an
