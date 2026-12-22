@@ -30,14 +30,19 @@ function quotations(reply: string, includeEllipses = false) {
  * Prefixes used to locate a mismatch can end partway through a number or unit. */
 function contains(part: string, quote: string, prefix = false) {
   const startsNumber = /^[+−-]?\d/.test(quote);
+  const startsGroup = /^\d{3}(?!\d)/.test(quote);
   const endsNumber = !prefix && /\d[.,]?$/.test(quote);
-  const endsUnit = !prefix && /\d [\p{L}\p{M}]+$/u.test(quote);
+  const endsUnit = !prefix && /\d [\p{L}\p{M}]+(?: ?[/⁄∕] ?[\p{L}\p{M}]+)?$/u.test(quote);
   if (!startsNumber && !endsNumber && !endsUnit) return part.includes(quote);
   for (let i = part.indexOf(quote); i >= 0; i = part.indexOf(quote, i + 1)) {
-    if (startsNumber && /[\p{L}\p{M}\p{N}.,/_+−-]$/u.test(part.slice(Math.max(0, i - 2), i))) continue;
+    const before = part.slice(Math.max(0, i - 2), i);
+    if (startsNumber && /[\p{L}\p{M}\p{N}.,/_+−-]$/u.test(before)) continue;
+    // Thin spaces, nonbreaking spaces and line wraps are already folded to one space.
+    if (startsGroup && /\d $/.test(before)) continue;
     const end = i + quote.length;
-    if (endsNumber && /^[.,]?\d/.test(part.slice(end, end + 2))) continue;
-    if (endsUnit && /^[\p{L}\p{M}\p{N}/_-]/u.test(part.slice(end, end + 2))) continue;
+    const after = part.slice(end, end + 5);
+    if (endsNumber && (/^[.,]?\d/.test(after) || (/\d$/.test(quote) && /^ \d{3}(?!\d)/.test(after)))) continue;
+    if (endsUnit && /^(?:[\p{L}\p{M}\p{N}_-]| ?[/⁄∕])/u.test(after)) continue;
     return true;
   }
   return false;
@@ -172,7 +177,7 @@ function measuredExcerpt(
   bySource: ReadonlyMap<string, string[]>,
 ) {
   const quantity =
-    /(?<![\p{L}\p{N}\p{M}.,/_+−-])[+−-]?\d{1,20}(?:[.,]\d{1,12})? \p{L}[\p{L}\p{M}]{0,23}(?![\p{L}\p{N}\p{M}/_-])/gu;
+    /(?<![\p{L}\p{N}\p{M}.,/_+−-])(?!(?<=\d )\d{3}(?!\d))[+−-]?\d{1,20}(?: \d{3}){0,6}(?:[.,]\d{1,12})? \p{L}[\p{L}\p{M}]{0,23}(?![\p{L}\p{N}\p{M}_-]| ?[/⁄∕])/gu;
   const wanted = new Set(quote.match(quantity));
   if (!wanted.size) return;
   const terms = [...wanted];
@@ -241,11 +246,11 @@ export function missingPageQuote(request: string, reply: string, messages: reado
   return !!pageQuoteGap(request, reply, messages);
 }
 
-// Each occurrence can support just one requested source. If a shared passage is
-// already taken, try moving its owner to another quote (at most 12 per reply).
-function distinctQuotes(hits: Map<string, Set<number>>) {
-  const owner = new Map<number, string>();
-  function assign(source: string, seen: Set<number>): boolean {
+// Maximum matching. Each occurrence can support just one requested source.
+// The judge uses the reverse mapping to pick distinct passages (at most 12).
+function distinctQuotes<T>(hits: Map<string, Set<T>>) {
+  const owner = new Map<T, string>();
+  function assign(source: string, seen: Set<T>): boolean {
     for (const index of hits.get(source) ?? []) {
       if (seen.has(index)) continue;
       seen.add(index);
@@ -257,8 +262,8 @@ function distinctQuotes(hits: Map<string, Set<number>>) {
     }
     return false;
   }
-  for (const source of hits.keys()) if (!assign(source, new Set())) return false;
-  return true;
+  for (const source of hits.keys()) assign(source, new Set());
+  return owner;
 }
 
 /** Only explicit requests for literal quotations answered exclusively with page reads. */
@@ -332,7 +337,7 @@ export function pageQuoteGap(
     }
   }
   if (missing) return { quotation: all.indexOf(missing) + 1, word: firstDifferentWord(missing, parts) };
-  return hits.size !== sources.size || !distinctQuotes(hits);
+  return hits.size !== sources.size || distinctQuotes(hits).size !== hits.size;
 }
 
 /** Only return text already quoted verbatim in the draft and read in the very same built-in call.
@@ -346,7 +351,7 @@ export function pageQuotes(
 ) {
   const matches = new Map<string, string>();
   if (!messages.length) return matches;
-  const quotes = quotations(reply).sort((a, b) => b.length - a.length);
+  const quotes = [...new Set(quotations(reply))].sort((a, b) => b.length - a.length);
   if (!quotes.length) return matches;
   const { reads } = pageReads(messages);
   const started = new Set<string>();
@@ -382,22 +387,28 @@ export function pageQuotes(
     }
   }
   // Prefer passages specific to one document. Repeated reads of that URL still count as one source.
-  const candidates = new Map<string, string[]>();
+  const candidates = new Map<string, { url: string; found: string[] }>();
   const sources = new Map<string, Set<string>>();
   for (const id of finished) {
     const read = reads.get(id);
     if (!read?.content || !read.url) continue;
     const parts = pages?.read(read.content) ?? passages(read.content);
     const found = quotes.filter((quote) => parts.some((s) => contains(s, quote)));
-    candidates.set(id, found);
+    const url = normalizeUrl(read.url) ?? read.url;
+    candidates.set(id, { url, found });
     for (const quote of found) {
       const urls = sources.get(quote) ?? new Set<string>();
-      urls.add(read.url);
+      urls.add(url);
       sources.set(quote, urls);
     }
   }
-  for (const [id, found] of candidates) {
-    const best = found.find((q) => sources.get(q)?.size === 1) ?? found[0];
+  // Match in the other direction for the judge. Give specific evidence first
+  // choice, then show as many distinct passages as the visible sources allow.
+  const ranked = [...sources].sort(([x, a], [y, b]) => a.size - b.size || y.length - x.length);
+  const selected = distinctQuotes(new Map(ranked));
+  for (const [id, { url, found }] of candidates) {
+    const best =
+      found.find((q) => q === selected.get(url)) ?? found.find((q) => sources.get(q)?.size === 1) ?? found[0];
     if (best) matches.set(id, cutMarked(best, 288));
   }
   return matches;

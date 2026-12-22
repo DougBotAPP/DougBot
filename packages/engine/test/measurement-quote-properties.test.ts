@@ -305,7 +305,9 @@ test("5d88b573be 0bf6593622: a location never starts inside a larger quantity or
   const a = source("A complete and verified quotation appears here.", "a");
   for (const q of ["125 bytes", "2.5 seconds", "3 m"]) {
     const draft = `“A complete and verified quotation appears here.” “No more than ${q} in the manual”`;
-    for (const partial of [`2/${q}`, `x_${q}`, `${q}_per_day`, `${q}/hour`, `${q}²`, `${q}2`]) {
+    const partials = [`2/${q}`, `x_${q}`, `${q}_per_day`, `${q}/hour`, `${q} / hour`, `${q}²`, `${q}2`];
+    if (q.startsWith("125")) partials.push(`1\u202f${q}`, `1 000 ${q}`);
+    for (const partial of partials) {
       const b = source(partial, "b");
       const ask = `Give exact quotes from each source. ${a.input.url} ${b.input.url}`;
       const gap = pageQuoteGap(ask, draft, [...a.messages, ...b.messages]);
@@ -366,5 +368,67 @@ test("43298c61c6 4738f704f5: only identical numbered previews and reads share pa
     expect(pagePreview(partial, pages)).toBe(lead + q);
     expect(pages.read(partial)).toEqual([lead + q]);
     expect(pages.read(partial)).not.toBe(parsed);
+  }
+});
+
+test("c6cec29fd6 4dcb81a81d: the judge sees the maximum number of distinct quotations backed by visible sources", () => {
+  const values = quantities.filter((q) => !quantities.some((s) => s !== q && s.includes(q))).slice(0, 3);
+  expect(values).toHaveLength(3);
+  const pages = new PagePassages();
+  let errors = 0;
+  let checked = 0;
+  for (let mask = 1; mask < 1 << 9; mask++) {
+    const choices = values.map((_, i) => values.filter((_, j) => mask & (1 << (3 * i + j))));
+    const [a, b, c] = choices;
+    if (!a?.length || !b?.length || !c?.length) continue;
+    const records = choices.map((subset, i) => source(subset.join("; "), String(i)));
+    const messages = records.flatMap((r) => r.messages);
+    const steps = records.flatMap((r) => r.steps);
+    const ask = `Give the exact quote from each source. ${records.map((r) => r.input.url).join(" ")}`;
+    for (const visible of [new Set(["0", "1", "2"]), new Set(["0", "2"])]) {
+      let optimum = 0;
+      for (const x of a)
+        for (const y of b)
+          for (const z of c) {
+            optimum = Math.max(optimum, new Set(visible.has("1") ? [x, y, z] : [x, z]).size);
+          }
+      for (const order of [values, [...values].reverse()]) {
+        const reply = order.map((value) => `“${value}”`).join(" ");
+        const shown = pageQuotes(reply, messages, steps, visible, pages);
+        expect(shown.size).toBe(visible.size);
+        for (const [id, text] of shown) expect(visible.has(id) && choices[Number(id)]?.includes(text)).toBe(true);
+        if (new Set(shown.values()).size !== optimum) errors++;
+        if (visible.size === 3) expect(!pageQuoteGap(ask, reply, messages, pages)).toBe(optimum === 3);
+        checked++;
+      }
+    }
+  }
+  expect(checked).toBe(1372);
+  expect(errors).toBe(0);
+});
+
+test("5d88b573be 0bf6593622: a quote cannot strip groups of thousands or a spaced rate denominator", () => {
+  for (const space of [" ", "\u00a0", "\u202f", "\u2009", "\n   "]) {
+    for (const digits of ["125", "576", "800", "900"]) {
+      const amount = `${digits} bytes`;
+      const full = `1${space}${amount}`;
+      const read = source(lead + full);
+      for (const cut of [amount, `${lead}1`]) {
+        expect(read.verified(cut)).toBeUndefined();
+        expect(pageQuoteGap(request, `“${cut}”`, read.messages)).toBeTruthy();
+      }
+      expect(read.verified(full)).toBe(`1 ${amount}`);
+      expect(read.verified(lead + full)).toBe(`${lead}1 ${amount}`);
+      for (const tail of ["/s", "/ second", "⁄s", "∕s"]) {
+        const rate = source(amount + space + tail);
+        expect(rate.verified(amount)).toBeUndefined();
+        expect(pageQuoteGap(request, `“${amount}”`, rate.messages)).toBeTruthy();
+        const whole = `${amount} ${tail}`;
+        expect(rate.verified(whole)).toBe(whole);
+        expect(source(`${whole}extra`).verified(whole)).toBeUndefined();
+      }
+      const separate = source(`${full}, then ${amount}`);
+      expect(separate.verified(amount)).toBe(amount);
+    }
   }
 });
