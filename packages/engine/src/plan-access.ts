@@ -32,6 +32,10 @@ export const ownSignInServes = (
   ownerUserId: string | null | undefined,
 ): boolean => machine.pairedByUserId !== null && machine.pairedByUserId === ownerUserId;
 
+/** A status without pairing information leaves this decision to the machine check. */
+export const pairingAllowsOwner = (pairedByUserId: string | null | undefined, ownerUserId: string | null) =>
+  pairedByUserId === undefined || ownSignInServes({ pairedByUserId }, ownerUserId);
+
 /** A plan lives on one computer. When the account goes, its lender and the previous release's paid switch go too. */
 export const leaveMachineAccount = () => ({
   brainAccountId: null,
@@ -165,15 +169,20 @@ export async function settlePlansOfOwners(
     .where(and(these, not(planStaysSql(owner))))
     .returning({ id: agents.id });
   const theirs = owner === undefined ? sql`${agents.ownerUserId}` : sql`${owner}::text`;
+  // The heir may be the person who lent the account. Preserve the existing
+  // lender on a third party's plan, just as on a single handover.
+  const lender = sql`case when ${machineAccounts.createdBy} is distinct from ${theirs}
+    then coalesce(${agents.brainAccountLentBy}, ${actorId}) end`;
   await tx
     .update(agents)
-    .set({ brainAccountLentBy: actorId, updatedAt: new Date() })
+    .set({ brainAccountLentBy: lender, updatedAt: new Date() })
+    .from(machineAccounts)
     .where(
       and(
         these,
-        isNull(agents.brainAccountLentBy),
-        sql`exists (select 1 from ${machineAccounts} pa where pa.org_id = ${agents.orgId} and pa.id = ${agents.brainAccountId}
-          and pa.created_by is distinct from ${theirs})`,
+        eq(machineAccounts.orgId, agents.orgId),
+        eq(machineAccounts.id, agents.brainAccountId),
+        sql`${agents.brainAccountLentBy} is distinct from ${lender}`,
       ),
     );
   return off.map((a) => a.id);

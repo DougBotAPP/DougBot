@@ -31,7 +31,7 @@ import type { ModelGateway } from "./gateway";
 import type { MachineStatus } from "./machine-hub";
 import { TASK_OFFLINE_GRACE_MS } from "./machine-tasks";
 import { missionTurnFor } from "./missions-engine";
-import { ownSignInServes } from "./plan-access";
+import { pairingAllowsOwner } from "./plan-access";
 import {
   isRightHand,
   membersAmong,
@@ -175,9 +175,7 @@ async function servesHere(
   if (!machineId || isRightHand(agent)) return true;
   const ownerUserId = agent.ownerUserId ?? null;
   if (account) return planThinksFor(db, { orgId: agent.orgId, ownerUserId }, machineId, account);
-  return (
-    status?.pairedByUserId === undefined || ownSignInServes({ pairedByUserId: status.pairedByUserId }, ownerUserId)
-  );
+  return pairingAllowsOwner(status?.pairedByUserId, ownerUserId);
 }
 
 /** `not_logged_in` with no account of the agent's: the computer's own sign-in of that CLI isn't there (`own`). */

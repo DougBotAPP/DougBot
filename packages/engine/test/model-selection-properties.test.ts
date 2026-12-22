@@ -6,6 +6,7 @@ import {
   createOrganization,
   getAgentBrain,
   getAiCockpit,
+  removeMember,
   revokeCredential,
   updateAgent,
 } from "../src";
@@ -13,6 +14,7 @@ import { apiFailureKey, forgetModelLimit, noteModelLimit, planLimitOf, storedPla
 import { forgetFreeLimits, freeModelsOn, nextFreeModel } from "../src/free-model-rotation";
 import { forgetSpentModels, noteSpentModel } from "../src/model-quota";
 import { settlePlansOfOwners } from "../src/plan-access";
+import { paysExtraUsage } from "../src/usage-pause";
 import { addMember, addUser, type Fixture, setup } from "./fixtures";
 import { pairMachine } from "./machine-fixtures";
 
@@ -114,6 +116,44 @@ test("73e6b3d656: after a restart, each saved free model renewal or successful r
     } finally {
       forgetFreeLimits(machineId, id);
     }
+  }
+});
+
+test("259ce79e46 1e33ba349d: an inherited agent stops borrowing precisely when its plan belongs to the heir", async () => {
+  f = await setup();
+  const { db, owner, org, agent } = f;
+  const lender = await addMember(db, org.id, "member", "lender");
+  const { machineId } = await pairMachine(f, owner.id, org.id);
+  for (const createdBy of [lender.id, owner.id]) {
+    const departing = await addMember(db, org.id, "member", createdBy === owner.id ? "lia" : "dan");
+    const id = crypto.randomUUID();
+    await db
+      .insert(schema.machineAccounts)
+      .values({
+        id,
+        orgId: org.id,
+        machineId,
+        createdBy,
+        kind: "codex",
+        label: "Team",
+        shared: true,
+        serves: "everyone",
+      });
+    await db
+      .update(schema.agents)
+      .set({ ownerUserId: departing.id, machineId, brain: "codex", brainAccountId: id, brainAccountLentBy: createdBy })
+      .where(eq(schema.agents.id, agent.id));
+    await removeMember(db, owner.id, org.id, departing.id, { pubsub: f.pubsub });
+    const [row] = await db.select().from(schema.agents).where(eq(schema.agents.id, agent.id));
+    if (!row) throw Error("missing inherited agent");
+    const own = createdBy === owner.id;
+    expect(row).toMatchObject({
+      ownerUserId: owner.id,
+      brain: "codex",
+      brainAccountId: id,
+      brainAccountLentBy: own ? null : createdBy,
+    });
+    expect(paysExtraUsage(row)).toBe(own);
   }
 });
 

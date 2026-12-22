@@ -1,8 +1,15 @@
 import { describe, expect, test } from "bun:test";
 import { Glob } from "bun";
-import { accountServes, ownSignInServes, servesWorkspace } from "../src/plan-access";
+import { accountServes, ownSignInServes, pairingAllowsOwner, servesWorkspace } from "../src/plan-access";
 
 describe("which plan thinks for which agent (ADR 0059 §3)", () => {
+  test("0ba0e9cfd7: only omitted pairing data defers the owner check in desktop and AI status", () => {
+    for (const owner of ["ana", "bia", null]) {
+      expect(pairingAllowsOwner(undefined, owner)).toBe(true);
+      for (const paired of ["ana", "bia", null])
+        expect(pairingAllowsOwner(paired, owner)).toBe(paired !== null && paired === owner);
+    }
+  });
   test("an account that serves the workspace: every agent, whoever owns it or nobody", () => {
     for (const serves of ["everyone", null])
       for (const owner of ["ana", "bia", null, undefined])
