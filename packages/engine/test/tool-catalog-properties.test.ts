@@ -120,3 +120,32 @@ test("8eabc9dbb6, 00a85342ad: qualified batches beyond the 200-name app summary 
     }
   }
 });
+
+test("8eabc9dbb6 59c6a08e6a: batches of exact names behave like individual lookups, in request order", () => {
+  const tools = [...account(1), ...account(2)];
+  const read = new Set<string>();
+  const observed = tools.map((t) => ({
+    name: t.name,
+    get description() {
+      read.add(t.name);
+      return t.description;
+    },
+    get inputSchema() {
+      read.add(t.name);
+      return t.inputSchema;
+    },
+  }));
+  for (const n of [1, 2, 3, 5, 8, 10]) {
+    const batch = tools.slice(-n).reverse();
+    const names = batch.map((t) => t.name);
+    const queries = names.map((name, i) => ["", "default_api:", "mcp__agentes__"][i % 3] + name);
+    if (n < 10) queries.push(names[0] as string);
+    for (const limit of [1, 3, 8, 10]) {
+      read.clear();
+      const found = searchTools(observed, { queries, limit });
+      expect(found.map((t) => t.name)).toEqual(names.slice(0, limit));
+      expect([...read]).toEqual(names.slice(0, limit));
+      for (const [i, t] of found.entries()) expect(t.inputSchema).toBe(i < 2 ? batch[i]?.inputSchema : undefined);
+    }
+  }
+});

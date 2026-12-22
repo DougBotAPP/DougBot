@@ -1000,6 +1000,7 @@ export function createToolGateway(deps: {
     ctx: ToolContext,
     found: Map<string, ToolDefinition>,
     asked: { queries: readonly string[]; names: readonly string[] },
+    search?: ToolListing,
   ) {
     const listed = new Set([...found.values()].map((t) => t.connectionId));
     const named = asked.queries.map(queryNames);
@@ -1013,15 +1014,36 @@ export function createToolGateway(deps: {
     ];
     const read = again.length > 0 ? await reread(ctx, again) : { reloaded: false, problems: [] };
     const [all, problems, waiting] = await Promise.all([
-      read.reloaded ? allTools(ctx, searchListing(asked)) : found,
+      read.reloaded ? allTools(ctx, search) : found,
       heldProblems(ctx, read.problems),
       waitingReview(ctx),
     ]);
     return { all, problems, waiting };
   }
 
-  function searchListing(asked: { queries: readonly string[]; names: readonly string[] }): ToolListing | undefined {
-    return asked.queries.length && !asked.names.length ? { queries: asked.queries } : undefined;
+  function searchListing(queries: readonly string[]): ToolListing | undefined {
+    if (!queries.length) return;
+    const names = queries.map(bareName);
+    return names.every((n) => TOOL_NAME.test(n) && /[_-]/.test(n)) ? { queries, exactSearch: { names } } : { queries };
+  }
+
+  /** Both searches can omit cold prices only when every exact name wins outright after permissions.
+   * Missing names, denials and connector directories need the ordinary ranking and guidance. */
+  async function grantedSearch(
+    ctx: ToolContext,
+    authority: RunAuthority | null,
+    all: Map<string, ToolDefinition>,
+    search?: ToolListing,
+  ) {
+    const usable = await grantedFor(ctx, authority, all);
+    if (
+      search?.exactSearch?.deferred &&
+      search.exactSearch.names.some((n) => !usable.some((t) => t.name === n && !t.connectionId))
+    ) {
+      const full = await allTools(ctx, { queries: search.queries });
+      return { all: full, usable: await grantedFor(ctx, authority, full) };
+    }
+    return { all, usable };
   }
 
   /**
@@ -1037,12 +1059,11 @@ export function createToolGateway(deps: {
     const authority = await authorityOf(ctx);
     const queries = (asked.queries ?? []).filter((q) => q.trim() !== "");
     const names = (asked.names ?? []).filter(Boolean);
+    const search = names.length ? undefined : searchListing(queries);
     const found =
-      names.length && !queries.length
-        ? await toolsForNames(ctx, names.map(bareName))
-        : await allTools(ctx, searchListing({ queries, names }));
-    const { all, problems, waiting } = await askedApps(ctx, found, { queries, names });
-    const tools = await grantedFor(ctx, authority, all);
+      names.length && !queries.length ? await toolsForNames(ctx, names.map(bareName)) : await allTools(ctx, search);
+    const { all: listed, problems, waiting } = await askedApps(ctx, found, { queries, names }, search);
+    const { all, usable: tools } = await grantedSearch(ctx, authority, listed, search);
     const unknown = names.filter((n) => !closestTool(tools, n));
     const why = new Map<string, string>();
     if (queries.length === 0 && unknown.length === 0) return { tools, notes: [], why };
@@ -1765,12 +1786,10 @@ export function createToolGateway(deps: {
         target === RUN_APPROVED_ACTION ||
         (deps.catalog &&
           (target === REQUEST_SECRET_TOOL || browserOpens(target, (args ?? {}) as Record<string, unknown>).length > 0));
-      const findQueries = name === ON_DEMAND_FIND && ctx.loadedGroups != null ? directoryQueries(requested.input) : [];
-      const search: ToolListing | undefined = findQueries.length > 0 ? { queries: findQueries } : undefined;
-      if (search) {
-        const names = findQueries.map(bareName);
-        if (names.every((n) => TOOL_NAME.test(n) && /[_-]/.test(n))) search.exactSearch = { names };
-      }
+      const search =
+        name === ON_DEMAND_FIND && ctx.loadedGroups != null
+          ? searchListing(directoryQueries(requested.input))
+          : undefined;
       const [listed, authority] = await Promise.all([
         nativeVoice
           ? personalAppTools(ctx)
@@ -1803,7 +1822,7 @@ export function createToolGateway(deps: {
       if (!ctx.personalControl && FIND_TOOLS.test(call.name) && !all.has(call.name)) {
         const queries = directoryQueries(call.input);
         if (queries.length > 0) {
-          const apps = await askedApps(ctx, all, { queries, names: [] });
+          const apps = await askedApps(ctx, all, { queries, names: [] }, search ?? { queries });
           all = apps.all;
           appsNotes = appNotes(apps, queries);
         }
@@ -1830,14 +1849,9 @@ export function createToolGateway(deps: {
           call = { ...call, name: target, input: args as Record<string, unknown> };
           return;
         }
-        let usable = await grantedFor(ctx, authority, all);
-        // Only a granted, exact name wins outright in toolRanker. Missing names, denials and connector
-        // directories can change the matches and guidance, so include the cold catalog for the whole batch.
-        const exact = search?.exactSearch;
-        if (exact?.deferred && exact.names.some((n) => !usable.some((t) => t.name === n && !t.connectionId))) {
-          all = await allTools(ctx, { queries: findQueries });
-          usable = await grantedFor(ctx, authority, all);
-        }
+        const granted = await grantedSearch(ctx, authority, all, search);
+        all = granted.all;
+        const { usable } = granted;
         const blocked = async () => ({ ...(await lacking(ctx, authority, all, usable)), notes: appsNotes });
         const discovery = FIND_TOOLS.test(name) || name === ON_DEMAND_USE;
         const resolved = resolveCall(

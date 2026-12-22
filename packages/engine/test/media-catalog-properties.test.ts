@@ -16,6 +16,7 @@ import {
   PAGE_TOOLS,
   presentTools,
   resolveDirectoryTool,
+  searchAnswer,
   type ToolContext,
   type ToolListing,
   toolDenyScope,
@@ -74,43 +75,58 @@ test("8472806ac4: finding exact tools keeps an unrelated cold wallet out of the 
   const wallet = createMediaGenerationToolSource({ zimMedia: zim, db: f.db, artifacts: f.artifactDeps });
   const web = createWebToolSource();
   const ctx = await runContext(f);
-  const find = async (queries: string[], loadedGroups: string[], reverse: boolean) => {
+  const find = async (queries: string[], loadedGroups: string[] | null, reverse: boolean) => {
     const sources = reverse ? [wallet, web] : [web, wallet];
-    const result = await createToolGateway({ sources }).invoke(
+    const gateway = createToolGateway({ sources });
+    if (!loadedGroups) {
+      const { tools, notes } = await gateway.reach(ctx, { queries });
+      return JSON.stringify(searchAnswer(tools, { queries }, notes));
+    }
+    const result = await gateway.invoke(
       { ...ctx, loadedGroups },
       { toolUseId: crypto.randomUUID(), name: "find_tools", input: { queries } },
     );
     if (result.type !== "result" || result.output.isError) throw Error("missing search result");
     return result.output.content;
   };
-  for (const loaded of [[], [EVERY_TOOL], [PAGE_TOOLS], [ANSWER_TOOLS]]) {
+  for (const loaded of [[], [EVERY_TOOL], [PAGE_TOOLS], [ANSWER_TOOLS], null]) {
     for (const prefix of ["", "default_api:", "mcp__agentes__"]) {
       const queries = ["web_fetch", "web_search"].map((n) => prefix + n);
       forgetMediaCatalog();
       const before = reads;
       const cold = await find(queries, loaded, false);
       expect(reads).toBe(before);
-      expect(cold).toContain("- web_fetch:");
-      expect(cold).toContain("- web_search:");
+      if (loaded) {
+        expect(cold).toContain("- web_fetch:");
+        expect(cold).toContain("- web_search:");
+      } else {
+        expect(JSON.parse(cold).map((t: { name: string }) => t.name)).toEqual(["web_fetch", "web_search"]);
+      }
       await mediaCatalog(zim, f.db);
       expect(await find(queries, loaded, true)).toEqual(cold);
     }
   }
   for (const query of ["generate_video", "generate_image", "generate image", "generate_images", "other_tool"]) {
-    forgetMediaCatalog();
-    const before = reads;
-    const queries = ["web_fetch", query];
-    const cold = await find(queries, [PAGE_TOOLS], false);
-    expect(reads).toBe(before + 1);
-    expect(await find(queries, [PAGE_TOOLS], true)).toEqual(cold);
-    if (media.includes(query)) expect(cold).toContain(query);
+    for (const loaded of [[PAGE_TOOLS], null]) {
+      forgetMediaCatalog();
+      const before = reads;
+      const queries = ["web_fetch", query];
+      const cold = await find(queries, loaded, false);
+      expect(reads).toBe(before + 1);
+      expect(await find(queries, loaded, true)).toEqual(cold);
+      if (media.includes(query)) expect(cold).toContain(query);
+    }
   }
   await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: toolDenyScope("web_fetch") }]);
-  forgetMediaCatalog();
-  const denied = await find(["web_fetch"], [PAGE_TOOLS], false);
-  expect(denied).toContain("Turned off for you by an admin");
-  await mediaCatalog(zim, f.db);
-  expect(await find(["web_fetch"], [PAGE_TOOLS], true)).toBe(denied);
+  for (const loaded of [[PAGE_TOOLS], null]) {
+    const before = reads;
+    forgetMediaCatalog();
+    const denied = await find(["web_fetch"], loaded, false);
+    expect(reads).toBe(before + 1);
+    expect(denied).toContain("Turned off for you by an admin");
+    await mediaCatalog(zim, f.db);
+    expect(await find(["web_fetch"], loaded, true)).toBe(denied);
+  }
 }, 30000);
 const context = (): ToolContext => ({
   db: f.db,

@@ -230,16 +230,21 @@ export function searchTools(
   all: readonly BrainTool[],
   input: { queries?: unknown; query?: unknown; limit?: unknown },
 ): Record<string, unknown>[] {
-  const queries = catalogQueriesOf(input);
+  const queries = catalogQueriesOf(input).filter((q) => q.trim() !== "");
   const limit =
     typeof input.limit === "number" && Number.isInteger(input.limit)
       ? Math.min(Math.max(input.limit, 1), SEARCH_MAX)
       : SEARCH_DEFAULT;
-  if (queries.length === 1) {
-    const tool = namedTool(all, queries[0] as string);
-    if (tool && !DISCOVERY_TOOLS.has(tool.name))
-      return [{ name: tool.name, description: firstSentence(tool.description), inputSchema: tool.inputSchema }];
-  }
+  const match = (t: BrainTool, i: number) => ({
+    name: t.name,
+    description: firstSentence(t.description),
+    ...(i < SCHEMA_WITH_BEST ? { inputSchema: t.inputSchema } : {}),
+  });
+  // A batch of qualified names is a sequence of lookups. Keep the requested order for the schema slots.
+  // If even one is missing, keep the full search so a spelling suggestion can still surface.
+  const lookups = queries.map((query) => namedTool(all, query));
+  if (lookups.length && lookups.every((t): t is BrainTool => !!t && !DISCOVERY_TOOLS.has(t.name)))
+    return [...new Set(lookups)].slice(0, limit).map(match);
   const terms = queries.map(toolWords);
   const said = new Set(terms.flat());
   const named = new Set(queries.flatMap(labelWords));
@@ -279,11 +284,7 @@ export function searchTools(
     .filter((s) => s.priority || s.score > 0)
     .sort((a, b) => b.priority - a.priority || b.score - a.score || a.t.name.localeCompare(b.t.name))
     .slice(0, limit);
-  return scored.map(({ t }, i) => ({
-    name: t.name,
-    description: firstSentence(t.description),
-    ...(i < SCHEMA_WITH_BEST ? { inputSchema: t.inputSchema } : {}),
-  }));
+  return scored.map(({ t }, i) => match(t, i));
 }
 
 /** Most names a search by an app's name lists, all its apps together. */
