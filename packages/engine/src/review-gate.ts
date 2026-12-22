@@ -328,6 +328,45 @@ export async function approvedOnCard(
 }
 
 /**
+ * An approved piece replaced by a person's edit (doug-0010, addendum 2026-12-22): on its Gestão card the new files take
+ * the place of the ones earlier versions of the same review left there. Every other file of the card stays.
+ */
+export async function replacedOnCard(
+  db: Database,
+  portal: ApprovalPortal | null | undefined,
+  orgId: string,
+  reviewId: string,
+  by: string,
+): Promise<{ card: string } | null> {
+  if (!portal) return null;
+  const review = await reviewRow(db, orgId, reviewId);
+  if (review?.status !== "approved") return null;
+  const card = await cardOfReview(db, portal, orgId, review);
+  if (!card) return null;
+  const versions = await db
+    .select({
+      version: videoReviewVersions.version,
+      artifactId: videoReviewVersions.artifactId,
+      pages: videoReviewVersions.pages,
+    })
+    .from(videoReviewVersions)
+    .where(and(eq(videoReviewVersions.orgId, orgId), eq(videoReviewVersions.reviewId, reviewId)));
+  const filesOf = (v: (typeof versions)[number]) =>
+    v.pages?.length ? v.pages.map((p) => p.artifactId) : [v.artifactId];
+  const current = versions.find((v) => v.version === review.version);
+  if (!current) return null;
+  const ids = [...new Set(filesOf(current))];
+  const ours = new Set([...versions.flatMap(filesOf), ...ids]);
+  const names = await fileNames(db, orgId, ids);
+  const fresh = ids.map((id) => ({ id, name: names.get(id) ?? "" }));
+  const first = card.files.findIndex((f) => ours.has(f.id));
+  const at = first < 0 ? card.files.length : first;
+  const files = [...card.files.slice(0, at), ...fresh, ...card.files.slice(at).filter((f) => !ours.has(f.id))];
+  await portal.updateCard(card.id, { files }, by);
+  return { card: card.id };
+}
+
+/**
  * A cover or a caption the team approved on a review (`setReviewPost`) goes onto the review's Gestão card at once:
  * the cover among its files, the caption as its caption (docs/adr/doug-0162). Nothing goes to the client.
  */
