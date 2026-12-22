@@ -5807,6 +5807,10 @@
         "name": "Llamadas telefónicas",
         "line": "el Doug llamando al teléfono de las personas"
       },
+      "captcha": {
+        "name": "Verificación de sitios",
+        "line": "CAPTCHA en los sitios que elegiste"
+      },
       "other": {
         "name": "Otros",
         "line": "otros usos de la cartera"

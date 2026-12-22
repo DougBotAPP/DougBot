@@ -42,14 +42,16 @@ export interface CaptchaSolver {
 
 const CAPMONSTER_URL = "https://api.capmonster.cloud";
 /** Twice the list price of 2026-12-22 (US$ 1.30 and US$ 0.60 a thousand), so a price change isn't under-held. */
-const MAX_COST_NANO_USD: Record<CaptchaKind, number> = { turnstile: 2_600_000, recaptcha_v2: 1_200_000 };
+export const CAPTCHA_MAX_COST_NANO_USD: Record<CaptchaKind, number> = { turnstile: 2_600_000, recaptcha_v2: 1_200_000 };
 /** The service takes at most 40 reads a task, no more than one in 2 seconds. */
 const READ_EVERY_MS = 2_500;
 const READS = 32;
+/** A try ends by then, however slow the reads are. */
+const DEADLINE_MS = 80_000;
 const REQUEST_TIMEOUT_MS = 10_000;
 const MAX_ANSWER_BYTES = 64 * 1024;
 /** What both kinds' tokens are made of: it goes into a page's field, so nothing else passes. */
-const TOKEN = /^[\w.-]{1,8192}$/;
+export const CAPTCHA_TOKEN = /^[\w.-]{1,8192}$/;
 
 const FAILURES: Record<string, CaptchaFailure> = {
   KEY_DOES_NOT_EXIST: "key",
@@ -123,11 +125,12 @@ export function createCapMonsterSolver(options: {
 
   return {
     name: "capmonster",
-    maxCostNanoUsd: (kind) => MAX_COST_NANO_USD[kind],
+    maxCostNanoUsd: (kind) => CAPTCHA_MAX_COST_NANO_USD[kind],
     async solve(task, { signal } = {}) {
       const page = URL.parse(task.url);
       if (!page) return { status: "failed", reason: "site", costNanoUsd: 0 };
       if (signal?.aborted) return { status: "canceled" };
+      const deadline = Date.now() + DEADLINE_MS;
       const common = { websiteURL: `${page.origin}${page.pathname}`, websiteKey: task.siteKey };
       const made = await ask(
         "createTask",
@@ -145,8 +148,8 @@ export function createCapMonsterSolver(options: {
       const { taskId } = made;
       if (typeof taskId !== "number" && typeof taskId !== "string") return { status: "unknown", reason: "unanswered" };
 
-      const max = MAX_COST_NANO_USD[task.kind];
-      for (let read = 0; read < READS; read++) {
+      const max = CAPTCHA_MAX_COST_NANO_USD[task.kind];
+      for (let read = 0; read < READS && Date.now() < deadline; read++) {
         if (!(await pause(readEveryMs, signal))) return { status: "unknown", reason: "stopped" };
         const answer = await ask("getTaskResult", { taskId }, signal);
         // No answer to one read loses nothing: the task goes on there.
@@ -159,7 +162,7 @@ export function createCapMonsterSolver(options: {
             ? Math.round(answer.cost * 1e9)
             : max;
         const token = task.kind === "turnstile" ? answer.solution?.token : answer.solution?.gRecaptchaResponse;
-        return typeof token === "string" && TOKEN.test(token)
+        return typeof token === "string" && CAPTCHA_TOKEN.test(token)
           ? { status: "solved", token, costNanoUsd }
           : { status: "failed", reason: "other", costNanoUsd };
       }

@@ -18,6 +18,7 @@ export const WALLET_SERVICES = [
   "places",
   "gemini-live",
   "phone-call",
+  "captcha",
 ] as const;
 
 export type WalletServiceId = (typeof WALLET_SERVICES)[number];

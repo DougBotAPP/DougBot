@@ -5395,6 +5395,10 @@
         "name": "Panggilan telepon",
         "line": "Doug menelepon ponsel orang"
       },
+      "captcha": {
+        "name": "Verifikasi situs",
+        "line": "CAPTCHA di situs yang kamu pilih"
+      },
       "other": {
         "name": "Lainnya",
         "line": "penggunaan dompet lainnya"

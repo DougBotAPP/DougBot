@@ -73,7 +73,7 @@ function cleanSites(sites: string[]): string[] {
   const clean = cleanBrowserDomains(sites);
   const wide = clean.find((site) => EVERYONES.test(site));
   if (wide) throw new ValidationError(`Too wide, name the site: ${wide}`);
-  const persons = clean.find((site) => personsHost(site.replace(/^\*\./, "")));
+  const persons = clean.find((site) => captchaPersonsHost(site.replace(/^\*\./, "")));
   if (persons) throw new ValidationError(`A bank's or a government's site is always a person's: ${persons}`);
   return clean;
 }
@@ -149,7 +149,7 @@ export interface CaptchaRequest {
 export type CaptchaRefusal = "off" | "kind" | "site" | "person" | "used" | "month";
 
 /** Governments and Brazil's banks (`.b.br` is theirs alone), whatever the workspace listed. */
-const personsHost = (host: string) =>
+export const captchaPersonsHost = (host: string) =>
   /(^|\.)(gov|mil|jus|leg|b)\.br$|(^|\.)(gov|mil)(\.[a-z]{2})?$|(^|\.)bank$/.test(host) ||
   /(^|[.-])(banco|bank|caixa|itau|bradesco|santander|dataprev|serpro|inss)([.-]|$)/.test(host);
 
@@ -167,7 +167,7 @@ const PERSONS_WORDS =
 
 /** Whether the page is one a person does by hand: they sign in, sign up, type a code or pay there. */
 function isPersons(url: URL, request: CaptchaRequest): boolean {
-  if (personsHost(url.hostname) || !request.fields) return true;
+  if (captchaPersonsHost(url.hostname) || !request.fields) return true;
   if (PERSONS_WORDS.test(plain(url.pathname))) return true;
   if (request.buttons.some((button) => PERSONS_WORDS.test(plain(button)))) return true;
   return request.fields.some(

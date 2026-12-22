@@ -5630,6 +5630,10 @@
         "name": "Telefoongesprekken",
         "line": "de Doug die de telefoon van mensen belt"
       },
+      "captcha": {
+        "name": "Sitecontroles",
+        "line": "CAPTCHA's op de sites die je hebt gekozen"
+      },
       "other": {
         "name": "Overig",
         "line": "ander gebruik van de portemonnee"

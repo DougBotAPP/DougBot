@@ -939,6 +939,13 @@ export const envVars = {
     section: "Search",
     secret: true,
   },
+  CAPMONSTER_API_KEY: {
+    schema: z.string().optional(),
+    description:
+      "CapMonster Cloud key of this server's operator, optional (docs/adr/doug-0221-captcha-on-chosen-sites.md): site checks (CAPTCHA) on the sites a workspace's owner listed as theirs or as allowing automation, paid by its Doug Wallet, on this server and through its wallet relay. Read only by a server that reaches the wallet itself. CapMonster's user agreement prohibits reselling: set it only with their written permission. Without it nothing is sent and a person answers every check.",
+    section: "Search",
+    secret: true,
+  },
   MAP_TILES_URL: {
     schema: z.string().optional(),
     description:

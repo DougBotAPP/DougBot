@@ -72,6 +72,7 @@ describe("services", () => {
       "places",
       "gemini-live",
       "phone-call",
+      "captcha",
     ]);
     expect(isWalletService("jev")).toBe(true);
     expect(isWalletService("claude")).toBe(false);

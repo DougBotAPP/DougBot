@@ -873,6 +873,7 @@ export const ptBRRest = {
       places: { name: "Lugares", line: "endereços e estabelecimentos no mapa" },
       "gemini-live": { name: "Gemini Live", line: "a voz do Google nas chamadas" },
       "phone-call": { name: "Ligações telefônicas", line: "o Doug ligando para o telefone das pessoas" },
+      captcha: { name: "Verificação de sites", line: "captcha nos sites que você escolheu" },
       other: { name: "Outros", line: "outros usos da carteira" },
     },
     packs: {

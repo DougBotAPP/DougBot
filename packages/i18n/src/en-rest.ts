@@ -820,6 +820,7 @@ export const enRest = {
       places: { name: "Places", line: "addresses and businesses on the map" },
       "gemini-live": { name: "Gemini Live", line: "Google's voice on calls" },
       "phone-call": { name: "Phone calls", line: "the Doug calling people's phones" },
+      captcha: { name: "Site checks", line: "CAPTCHAs on the sites you chose" },
       other: { name: "Others", line: "other uses of the wallet" },
     },
     packs: {

@@ -1,7 +1,9 @@
 import {
   type Adapters,
   type BrainTurnRequest,
+  CAPTCHA_MAX_COST_NANO_USD,
   type CliMcpEngine,
+  createCapMonsterSolver,
   createFfmpegAvatarGif,
   createFfmpegImagePreview,
   createFfmpegLightCopy,
@@ -387,6 +389,8 @@ export function buildEngine(o: EngineOptions) {
           "gemini-live": () => Boolean(config.LIVE_VOICE_GEMINI_KEY),
           // The house phone line (addendum 2026-12-11).
           "phone-call": () => Boolean(config.PHONE_SERVICE_URL && config.PHONE_SERVICE_SECRET),
+          // Site checks on the sites an owner chose (docs/adr/doug-0221-captcha-on-chosen-sites.md).
+          captcha: () => Boolean(config.CAPMONSTER_API_KEY),
         },
         // Who tops the wallet up hears it runs low and ran out, once per crossing (addendum 2026-12-06).
         observe: createWalletAlerts({ db, pubsub: adapters.pubsub, ...(o.log ? { log: o.log } : {}) }).observe,
@@ -888,6 +892,15 @@ export function buildEngine(o: EngineOptions) {
       ...(o.resolveHost ? { resolveHost: o.resolveHost } : {}),
     };
   }
+  // A site's check on the sites an owner chose, paid by Doug Wallet (docs/adr/doug-0221-captcha-on-chosen-sites.md):
+  // served to other installations with the same house key. No agent reaches it yet.
+  walletRelayServices.captcha = {
+    solver: config.CAPMONSTER_API_KEY ? createCapMonsterSolver({ apiKey: config.CAPMONSTER_API_KEY }) : null,
+  };
+  walletPrice.captcha = async (pricing) => ({
+    unit: "call",
+    credits: creditsAt(CAPTCHA_MAX_COST_NANO_USD.turnstile, pricing),
+  });
   // The agent's own browser on its connected computer (ADR 0040): `browser:use`, when the machine serves it.
   // Targets in words, checks and finds go to the judge (ADR 0054); screenshots only to Jev's vision model.
   // A saved login from the Vault is sealed for the agent's computer at the step that types it (ADR 0144).

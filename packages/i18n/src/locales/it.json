@@ -5832,6 +5832,10 @@
         "name": "Telefonate",
         "line": "il Doug che chiama il telefono delle persone"
       },
+      "captcha": {
+        "name": "Verifica dei siti",
+        "line": "CAPTCHA sui siti che hai scelto"
+      },
       "other": {
         "name": "Altro",
         "line": "altri usi del portafoglio"

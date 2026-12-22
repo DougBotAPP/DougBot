@@ -55,6 +55,7 @@ export const WALLET_MARK: Readonly<Record<WalletServiceId | "other", IconName>> 
   places: "pin",
   "gemini-live": "waveform",
   "phone-call": "phone",
+  captcha: "shield",
   other: "more",
 };
 

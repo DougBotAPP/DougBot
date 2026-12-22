@@ -5378,6 +5378,10 @@
         "name": "电话呼叫",
         "line": "Doug 拨打人们的电话"
       },
+      "captcha": {
+        "name": "网站验证",
+        "line": "所选网站上的 CAPTCHA"
+      },
       "other": {
         "name": "其他",
         "line": "钱包的其他用途"

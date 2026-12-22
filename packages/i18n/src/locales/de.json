@@ -5576,6 +5576,10 @@
         "name": "Telefonanrufe",
         "line": "der Doug ruft die Telefone von Personen an"
       },
+      "captcha": {
+        "name": "Website-Prüfungen",
+        "line": "CAPTCHAs auf den Seiten, die du ausgewählt hast"
+      },
       "other": {
         "name": "Sonstiges",
         "line": "andere Nutzungen des Wallets"

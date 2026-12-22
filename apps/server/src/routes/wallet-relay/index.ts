@@ -12,6 +12,7 @@ import type { Context } from "hono";
 import { requestLimitIp } from "../../http/client-ip";
 import { walletRelayAiHints, walletRelayAiRoutes } from "./ai";
 import { walletRelayAudioBankRoutes } from "./audio-bank";
+import { walletRelayCaptchaHints, walletRelayCaptchaRoutes } from "./captcha";
 import { walletRelayCraftRoutes } from "./craft";
 import { walletRelayGifsRoutes, walletRelayGifsServed } from "./gifs";
 import { walletRelayJevHints, walletRelayJevRoutes } from "./jev";
@@ -107,6 +108,7 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
       ...walletRelayAiHints(deps),
       ...walletRelaySpeechHints(deps),
       ...walletRelayWebHints(deps),
+      ...walletRelayCaptchaHints(deps),
     };
     // Never whether an older installation had this one's address (addendum 2026-12-05): the address is the caller's
     // to say, so the answer would tell anyone about any address.
@@ -227,6 +229,7 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
   app.route("/", walletRelayAiRoutes(deps));
   app.route("/", walletRelaySpeechRoutes(deps));
   app.route("/", walletRelayWebRoutes(deps));
+  app.route("/", walletRelayCaptchaRoutes(deps));
   app.route("/", walletRelayCraftRoutes(deps));
   app.route("/", walletRelayAudioBankRoutes(deps));
   app.route("/", walletRelayGifsRoutes(deps));
