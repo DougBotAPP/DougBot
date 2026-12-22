@@ -1,4 +1,4 @@
-import { type NativeStackNavigationOptions, Stack, useIsFocused } from "expo-router";
+import { type NativeStackNavigationOptions, Stack } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
 import { createContext, type ReactElement, type ReactNode, useContext, useEffect, useMemo } from "react";
 import { Platform, type RefreshControlProps, StyleSheet, View } from "react-native";
@@ -9,6 +9,7 @@ import { brandSpot } from "@/lib/brand-spot";
 import { CoverBarBackdrop, CoverParallax, FadingHeaderTitle, useCoverScroll, useScrollFade } from "./cover";
 import { type HeaderAction, useHeaderActionOptions } from "./headerActions";
 import { SCREEN_X } from "./rhythm";
+import { useSettledFocus } from "./settled-focus";
 import { Text } from "./Text";
 import { useTheme } from "./theme";
 
@@ -95,7 +96,7 @@ export function LargeTitleScreen({
   bare = false,
 }: LargeTitleScreenProps) {
   const { colors } = useTheme();
-  const focused = useIsFocused();
+  const focused = useSettledFocus();
   const headerHeight = useHeaderHeight();
   const safe = useSafeAreaInsets();
   const foot = useContext(TabFoot);

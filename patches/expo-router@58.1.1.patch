@@ -1,0 +1,77 @@
+diff --git a/build/fork/getStateFromPath.js b/build/fork/getStateFromPath.js
+index 9ad1376a4f4936ac2d848f3e89a83f01090c39cf..bf18353e81b21307427442010007bdc5c852937b 100644
+--- a/build/fork/getStateFromPath.js
++++ b/build/fork/getStateFromPath.js
+@@ -115,18 +115,46 @@ function getStateFromPath(path, options, segments) {
+     return result;
+ }
+ /**
+- * Reference to the most recently computed config resources.
+- */ let cachedConfigResources = [
+-    undefined,
+-    prepareConfigResources()
+-];
++ * DougBot: the route table is kept. It depends on the options and on the current segments (its order), and was built
++ * again, one regular expression a route, on every navigation: most of the wait between a tap and the next screen.
++ */ const keptConfigResources = new WeakMap();
++const KEPT_PLACES = 48;
+ function getConfigResources(options, previousSegments) {
+-    // Recompute every time because config resources depend on the current state.
+-    cachedConfigResources = [
+-        options,
+-        prepareConfigResources(options, previousSegments)
+-    ];
+-    return cachedConfigResources[1];
++    if (!options) {
++        return prepareConfigResources(options, previousSegments);
++    }
++    let kept = keptConfigResources.get(options);
++    if (!kept) {
++        (0, _validatePathConfig.validatePathConfig)(options);
++        const initialRoutes = getInitialRoutes(options);
++        const configs = getUnsortedConfigs(initialRoutes, options.screens);
++        checkForDuplicatedConfigs(configs);
++        kept = {
++            initialRoutes,
++            configs: getConfigsWithRegexes(configs),
++            byPlace: new Map()
++        };
++        keptConfigResources.set(options, kept);
++    }
++    const place = previousSegments ? `/${previousSegments.join('/')}` : '';
++    let sorted = kept.byPlace.get(place);
++    if (!sorted) {
++        sorted = [
++            ...kept.configs
++        ].sort(_getStateFromPathforks.getRouteConfigSorter(previousSegments));
++        if (kept.byPlace.size >= KEPT_PLACES) {
++            kept.byPlace.clear();
++        }
++        kept.byPlace.set(place, sorted);
++    }
++    return {
++        initialRoutes: kept.initialRoutes,
++        configs: sorted,
++        // `sortGroupedRouteCopies` moves entries in place when there are no segments: it gets a list of its own.
++        configWithRegexes: previousSegments ? sorted : [
++            ...sorted
++        ]
++    };
+ }
+ function prepareConfigResources(options, previousSegments) {
+     if (options) {
+@@ -152,9 +180,12 @@ function getInitialRoutes(options) {
+     }
+     return initialRoutes;
+ }
+-function getNormalizedConfigs(initialRoutes, screens = {}, previousSegments) {
++function getUnsortedConfigs(initialRoutes, screens = {}) {
+     // Create a normalized configs array which will be easier to use
+-    return [].concat(...Object.keys(screens).map((key)=>createNormalizedConfigs(key, screens, [], initialRoutes, []))).map(_getStateFromPathforks.appendIsInitial(initialRoutes)).sort(_getStateFromPathforks.getRouteConfigSorter(previousSegments));
++    return [].concat(...Object.keys(screens).map((key)=>createNormalizedConfigs(key, screens, [], initialRoutes, []))).map(_getStateFromPathforks.appendIsInitial(initialRoutes));
++}
++function getNormalizedConfigs(initialRoutes, screens = {}, previousSegments) {
++    return getUnsortedConfigs(initialRoutes, screens).sort(_getStateFromPathforks.getRouteConfigSorter(previousSegments));
+ }
+ function checkForDuplicatedConfigs(configs) {
+     // Check for duplicate patterns in the config

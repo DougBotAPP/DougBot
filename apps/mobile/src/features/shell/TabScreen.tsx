@@ -1,6 +1,15 @@
 import { BlurTargetView } from "expo-blur";
-import { useIsFocused, usePathname, useScrollToTop } from "expo-router";
-import { type ComponentRef, type ReactElement, type ReactNode, useContext, useEffect, useRef, useState } from "react";
+import { useIsFocused, useRoute, useScrollToTop } from "expo-router";
+import {
+  type ComponentRef,
+  type ReactElement,
+  type ReactNode,
+  type RefObject,
+  useContext,
+  useEffect,
+  useRef,
+  useState,
+} from "react";
 import { useTranslation } from "react-i18next";
 import {
   Platform,
@@ -43,6 +52,7 @@ import { router } from "@/ui/navigation";
 import { PressScale } from "@/ui/PressScale";
 import { PAGE_X } from "@/ui/rhythm";
 import { Stage } from "@/ui/Stage";
+import { useSettledFocus } from "@/ui/settled-focus";
 import { useSimpleMode } from "@/ui/simple-mode";
 import { useReducedTransparency } from "@/ui/transparency";
 import { CHROME_MAX_SCALE } from "@/ui/type-scale";
@@ -627,7 +637,7 @@ export function TabScreen({
   large = false,
 }: TabScreenProps) {
   const safe = useSafeAreaInsets();
-  const focused = useIsFocused();
+  const focused = useSettledFocus();
   const foot = useContext(TabFoot);
   const { y, onScroll } = useTabScroll();
   // Pull to refresh with the Doug (docs/adr/doug-0060-animations.md): he rises in the gap under the top bar.
@@ -635,7 +645,9 @@ export function TabScreen({
   // A press on the tab already on show takes its list back to the top, as the system's bar did.
   const list = useRef<Animated.ScrollView>(null);
   useScrollToTop(list);
-  const route = usePathname();
+  // The tab's own name, for what it records: the address is the whole app's, and reading it drew every tab again on
+  // each navigation.
+  const route = tabPath(useRoute().name);
   const search = find ? observeSearch(find, route) : null;
   // A large page (Conversas) searches from the tab bar's round button on iOS 26 (`noSearch`), else from a field under
   // its title (`SearchUnderTitle`): never from the top bar, which keeps the bell, the face and the name's room.
@@ -651,9 +663,9 @@ export function TabScreen({
   // (`ActiveTabBlurHost`). A glass inside the target reads none (`AndroidBlurTargetProvider value={null}`).
   const gpuBlur = androidLiveBlurEnabled(Platform.OS, Platform.Version);
   const blurTargetRef = useRef<ComponentRef<typeof View> | null>(null);
-  useRegisterActiveTabBlurTarget(gpuBlur ? blurTargetRef : null, focused);
   const scene = (
     <>
+      {gpuBlur ? <LendBlur target={blurTargetRef} /> : null}
       <Stage />
       <LivePause paused={!focused}>
         <Animated.ScrollView
@@ -745,6 +757,15 @@ export function TabScreen({
  * The page's own search (`TabSearch`), recorded as it opens and closes: which screen the person searched on, never
  * what they looked for (`breadcrumbs.ts`).
  */
+/** A tab's address from its route's name (`index` is the first tab, at `/`). */
+const tabPath = (name: string) => (name === "index" ? "/" : `/${name}`);
+
+/** Lends the tab to the bottom bar's glass while it is on show (Android 12+): on its own, so only this follows focus. */
+export function LendBlur({ target }: { target: RefObject<ComponentRef<typeof View> | null> }) {
+  useRegisterActiveTabBlurTarget(target, useIsFocused());
+  return null;
+}
+
 function observeSearch(find: TabSearch, route: string) {
   return {
     find: {

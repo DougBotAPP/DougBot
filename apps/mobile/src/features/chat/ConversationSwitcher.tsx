@@ -1,6 +1,6 @@
 import { previewBody } from "@dougbot/client/lib/message-body";
 import { isPersonal } from "@dougbot/client/lib/workspace-mode";
-import { useMemo, useState } from "react";
+import { startTransition, useEffect, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
 import { useOrg } from "@/providers/org";
@@ -12,6 +12,9 @@ import { useDirectory } from "../shared/hooks";
 import { SheetTitle } from "../shared/PromptForm";
 import { Tile } from "../shared/parts";
 import { useConversations } from "../shared/queries";
+
+/** Rows drawn as the sheet opens: more than it shows at its height. */
+const FIRST_ROWS = 10;
 
 type Conversation = Extract<ConversationRow, { kind: "dm" | "channel" }>;
 
@@ -48,6 +51,19 @@ export function ConversationSwitcher({
     ].filter((g) => g.rows.length > 0);
   }, [rows, q, dir.agentById, t, channelsLabel]);
 
+  // The sheet rises over its first screen of rows; the rest come right after, in a transition.
+  const [whole, setWhole] = useState(false);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() => startTransition(() => setWhole(true)));
+    return () => cancelAnimationFrame(frame);
+  }, []);
+  let room = whole ? Number.POSITIVE_INFINITY : FIRST_ROWS;
+  const drawn = groups.flatMap((g) => {
+    const now = g.rows.slice(0, room);
+    room -= now.length;
+    return now.length > 0 ? [{ ...g, rows: now }] : [];
+  });
+
   // The sheets' rows (a face or a tile in the 32 column), as Novo's and the actions' sheets.
   const leading = (r: Conversation) =>
     r.kind === "channel" ? (
@@ -73,7 +89,7 @@ export function ConversationSwitcher({
           {t("mobile.chat.switchNone")}
         </Text>
       ) : (
-        groups.map((g) => (
+        drawn.map((g) => (
           <View key={g.key}>
             <GroupedHeader>{g.label}</GroupedHeader>
             <GroupedList>

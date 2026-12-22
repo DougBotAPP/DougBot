@@ -8,7 +8,7 @@ import { SOUND_STYLES } from "@dougbot/ui/sfx";
 import Constants from "expo-constants";
 import { usePathname } from "expo-router";
 import { useHeaderHeight } from "expo-router/react-navigation";
-import type { ReactNode } from "react";
+import { type ReactNode, useEffect, useRef } from "react";
 import { useTranslation } from "react-i18next";
 import { Alert, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
@@ -117,7 +117,7 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
   const appLock = useAppLockSettings();
   const support = supportContactOf(useAuthConfig().data, me.data);
   // The page the person is on now: Support's draft names it as where they came from.
-  const pathname = usePathname();
+  const cameFrom = useRef("/");
   const about = showsAbout(useAuthConfig().data);
   const mine = meId ? dir.memberById.get(meId) : undefined;
   // How you appear (to yourself: hidden stays hidden), on your photo's corner (ADR 0084).
@@ -273,6 +273,7 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
 
   return (
     <View style={[styles.fill, { backgroundColor: c.grouped }]}>
+      <CameFrom at={cameFrom} />
       <PushedHeader
         title={t("mobile.me.title")}
         plate
@@ -560,7 +561,7 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
                 chevron
                 // Support's draft names the page the person came from: the one they left for it.
                 onPress={() => {
-                  setSupportCameFrom(pathname);
+                  setSupportCameFrom(cameFrom.current);
                   open("/me/support");
                 }}
               />
@@ -673,3 +674,12 @@ const styles = StyleSheet.create({
   grow: { flex: 1, minWidth: 0 },
   shrink: { flexShrink: 1, minWidth: 0 },
 });
+
+/** Keeps the address the person is on in `at`, drawing nothing: read in the page, every navigation drew it again. */
+function CameFrom({ at }: { at: { current: string } }) {
+  const pathname = usePathname();
+  useEffect(() => {
+    at.current = pathname;
+  }, [at, pathname]);
+  return null;
+}
