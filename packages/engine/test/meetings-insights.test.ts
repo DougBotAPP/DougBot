@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { randomUUID } from "node:crypto";
-import { and, eq, schema } from "@dougbot/db";
+import { and, countQueries, eq, schema } from "@dougbot/db";
 import {
   askMeetingsHistory,
   createChannel,
@@ -732,4 +732,125 @@ describe("meeting_search_history tool (doug-0127 phase 3)", () => {
     expect(none.data).toEqual({ count: 0 });
     expect(await source.tools({ ...biaCtx, background: true })).toEqual([]);
   });
+});
+
+describe("meeting evidence across transcript and summary boundaries", () => {
+  test("4612601c79 687497144c: citations keep the hit and whole characters after folding and cropping", async () => {
+    f = await setup();
+    const search = () => searchMeetingHistory(deps(f), f.owner.id, f.org.id, { query: "renovação" });
+    const id = await seedSession(f, { title: "Comercial", lines: [{ who: "Bia", text: "Renovação", ms: 500 }] });
+    for (const left of [
+      "🍏".repeat(220),
+      "ᄒ".repeat(210),
+      "한".repeat(200),
+      "A\u0301".repeat(200),
+      "x".repeat(4200),
+      `${"🍐".repeat(140)} `,
+    ]) {
+      const text = `${left} renovação do contrato ${"b".repeat(300)}`;
+      await f.db.update(schema.meetingSegments).set({ text }).where(eq(schema.meetingSegments.sessionId, id));
+      const [hit] = await search();
+      expect(hit?.seq).toBe(1);
+      expect(hit?.excerpt).toContain("renovação");
+      expect(hit?.excerpt).not.toMatch(/[\uD800-\uDFFF]/u);
+      expect(hit?.excerpt.length).toBeLessThanOrEqual(242);
+      expect(text.replace(/ +/g, " ")).toContain(hit?.excerpt.replace(/^…|…$/g, "") ?? "missing");
+    }
+  });
+
+  test("4612601c79: combining marks in a Portuguese transcript do not hide the requested word", async () => {
+    f = await setup();
+    for (const word of ["preço", "câmbio", "crédito", "título", "votação", "tributário"]) {
+      const text = `${"a".repeat(300)} ${word.normalize("NFD")} ${"z".repeat(300)}`;
+      const id = await seedSession(f, { title: "Diálogo", lines: [{ who: "Ana", text, ms: 300 }] });
+      const [hit] = await searchMeetingHistory(deps(f), f.owner.id, f.org.id, { query: word });
+      expect(hit?.sessionId).toBe(id);
+      expect(hit?.excerpt).toContain(word.normalize("NFD"));
+    }
+  });
+
+  test("4612601c79: LIKE punctuation in a speaker filter stays literal", async () => {
+    f = await setup();
+    for (const mark of ["%", "_", "\\"]) {
+      const who = `Equipe${mark}Azul`;
+      const id = await seedSession(f, {
+        title: "Marca",
+        lines: [who, "EquipeAzul", "Outra"].map((who) => ({ who, text: "Contrato", ms: 50 })),
+      });
+      for (const speaker of [who, mark]) {
+        const hits = await searchMeetingHistory(deps(f), f.owner.id, f.org.id, { query: "contrato", speaker });
+        expect(hits.map((h) => [h.sessionId, h.speakerName])).toEqual([[id, who]]);
+      }
+    }
+  });
+
+  test("4612601c79: summary keys alone are not evidence of speech", async () => {
+    f = await setup();
+    const id = await seedSession(f, { title: "Produto", lines: SALES_CALL });
+    await generateMeetingStructuredSummary(deps(f), f.owner.id, f.org.id, id);
+    for (const query of ["overview", "issueNumber", "quoteSeq", "speakerName", "actionItems"]) {
+      const hits = await searchMeetingHistory(deps(f), f.owner.id, f.org.id, { query });
+      expect(hits).toEqual([]);
+    }
+  });
+
+  test("4612601c79: the first speech or the quoted decision for any number of meetings takes a single batch", async () => {
+    f = await setup();
+    const expected = new Map<string, number>();
+    const find = () => searchMeetingHistory(deps(f), f.owner.id, f.org.id, { query: "faturamento", limit: 50 });
+    let first = 0;
+    for (let n = 1; n <= 12; n++) {
+      const quoted = n % 3 !== 0;
+      const seq = quoted ? 2 + (n % 2) : 2;
+      const id = await seedSession(f, {
+        title: quoted ? "Comercial" : "Faturamento",
+        lines: [
+          { who: "", kind: "system", text: "Início", ms: 0 },
+          { who: "Ana", text: "Resultado", ms: 100 },
+          { who: "Leo", text: "Totais", ms: 400 },
+        ],
+      });
+      if (quoted)
+        await f.db
+          .update(schema.meetingSessions)
+          .set({
+            summaryJson: {
+              templateId: "executive",
+              overview: "Resultados",
+              decisions: [{ id: "d-1", text: "Faturamento anual", quoteSeq: seq }],
+            },
+          })
+          .where(eq(schema.meetingSessions.id, id));
+      expected.set(id, seq);
+      if ([1, 4, 12].includes(n)) {
+        const { queries, result } = await countQueries(find);
+        expect(new Map(result.map((h) => [h.sessionId, h.seq]))).toEqual(expected);
+        if (!first) first = queries;
+        expect(queries).toBeLessThanOrEqual(first);
+      }
+    }
+  });
+
+  for (const [lead, max] of [
+    ["Eu vou enviar ", 140],
+    ["Fechamos ", 240],
+  ] as const) {
+    test(`ebd8490605 687497144c: the ${max}-unit limit on minutes preserves complete characters in jsonb`, async () => {
+      f = await setup();
+      const texts = [-3, -2, -1, 0].map((d) => `${lead.padEnd(max + d, "x")}🍏 e mais detalhes`);
+      const id = await seedSession(f, {
+        title: "Contrato",
+        lines: texts.map((text) => ({ text, who: "Ana", ms: 200 })),
+      });
+      const { summaryJson: summary } = await generateMeetingStructuredSummary(deps(f), f.owner.id, f.org.id, id);
+      if (!summary) throw Error("missing minutes");
+      const fields = max === 140 ? summary.actionItems.map((a) => a.title) : summary.decisions.map((d) => d.text);
+      expect(fields).toHaveLength(texts.length);
+      for (const [i, t] of fields.entries()) {
+        expect(t.length).toBeLessThanOrEqual(max);
+        expect(t.endsWith("…")).toBe(true);
+        expect(texts[i]?.startsWith(t.slice(0, -1))).toBe(true);
+      }
+    });
+  }
 });
