@@ -116,6 +116,7 @@ export function snapshotPage(maxLines: number): Snapshot {
     if ((el as HTMLElement).isContentEditable) return "textbox";
     if (/^H[1-6]$/.test(tag)) return "heading";
     if (tag === "IMG") return "img";
+    if (tag === "AUDIO") return "audio";
     return PLACES[tag] ?? "";
   };
   const nameOf = (el: Element, role: string): string => {
@@ -199,6 +200,8 @@ export function snapshotPage(maxLines: number): Snapshot {
     if (el.matches(INTERACTIVE) || ["button", "link", "checkbox", "radio", "textbox", "combobox"].includes(role)) {
       if (role) return element(el, role, depth);
     }
+    // A player the agent can hear (`person_browser_listen`).
+    if (el.tagName === "AUDIO") return element(el, role, depth);
     if (role === "heading") {
       const level = el.getAttribute("aria-level") ?? el.tagName.slice(1);
       push(depth, `heading ${quote(clean((el as HTMLElement).innerText, 200))} [level=${level}]`);

@@ -248,6 +248,7 @@ const BUILTIN: Record<string, ActivityKind> = {
   person_browser: "browsing",
   person_browser_read: "browsing",
   person_browser_devtools: "browsing",
+  person_browser_listen: "browsing",
   person_browser_do: "browsing",
   person_browser_task: "browsing",
   person_browser_hand_over: "browsing",

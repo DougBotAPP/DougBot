@@ -16,7 +16,7 @@ export function personalSurface(tool: { name: string; scope: string; connectionI
     (tool.scope === DESKTOP_SCOPE &&
       ["apps_list", "apps_read", "apps_act", "desktop_read", "desktop_do", "desktop_screenshot"].includes(tool.name)) ||
     (tool.scope === BROWSER_SCOPE &&
-      ["person_browser_read", "person_browser_do", "person_browser_task"].includes(tool.name))
+      ["person_browser_read", "person_browser_do", "person_browser_task", "person_browser_listen"].includes(tool.name))
   );
 }
 
