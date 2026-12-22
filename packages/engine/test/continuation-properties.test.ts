@@ -126,6 +126,35 @@ test("e290f7ef25: a list of the options cannot substitute for the requested numb
   }
 });
 
+test("8006a39e3f: a spelling hint points only to an unambiguous option and character", async () => {
+  const check = async (choices: string[], label: string) => {
+    const draftRequest = `Use one label per item from ${choices.join(", ")}. JSON labels.`;
+    const judged = JSON.stringify({ labels: [choices[0], label] });
+    const d = await decideTurnEnd({ ...turn("conversation", "done", { count: 0 }), draftRequest, judged });
+    expect(d.rule).toBe("unbacked");
+    expect(d.nudge).toContain("Label 2 ");
+    for (const word of [label, ...choices]) expect(d.nudge).not.toContain(word);
+    return d.nudge;
+  };
+  for (const target of ["médio", "comum", "𐐀verde", "修理済み", "me\u0301dio"]) {
+    const chars = Array.from(new Intl.Segmenter().segment(target), (s) => s.segment);
+    for (let i = 0; i < chars.length; i++) {
+      const replace = (letter: string) => chars.map((c, k) => (k === i ? letter : c)).join("");
+      const bad = replace("z");
+      const other = replace("x");
+      for (let j = 0; j < 3; j++) {
+        const choices = ["urgente", "pendente", "aberto"];
+        choices[j] = target;
+        expect(await check(choices, bad)).toContain(`Option ${j + 1} differs only at character ${i + 1}.`);
+        for (const ambiguous of [other, `${bad}x`, bad.slice(0, -1)])
+          expect(await check([...choices, ambiguous], bad)).not.toContain("differs only");
+      }
+    }
+  }
+  for (const bad of ["xyz", "abcd", "comumx", "x".repeat(100_000)])
+    expect(await check(["urgente", "comum"], bad)).not.toContain("differs only");
+});
+
 test("all decision families consume a finite allowance, even with no tool progress", async () => {
   const cases: Partial<TurnEnd>[] = [
     {},
