@@ -1,4 +1,5 @@
 import { and, type Executor, eq, inArray, isNull, or, schema, sql } from "@dougbot/db";
+import { nameWords as words } from "@dougbot/ui/tool-names";
 import { CONNECTOR_CATALOG, fillTitle } from "./connectors/catalog";
 import { type ConnectorConnection, toolPrefixOfConnection } from "./connectors/connections";
 import { COMPOSIO_ANY_ACTION, COMPOSIO_EXECUTOR, isCustom } from "./connectors/custom";
@@ -99,13 +100,6 @@ interface DraftPlan {
 }
 
 // ── Which calls are outbound messages ──────────────────────────────────────────
-
-const words = (name: string) =>
-  name
-    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean);
 
 /** A word anywhere in the name (or its plural) that makes a call something other than saying words to someone. */
 const NEVER = new Set(

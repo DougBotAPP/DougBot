@@ -1,3 +1,4 @@
+import { nameWords as wordsOf } from "@dougbot/ui/tool-names";
 import type { TFunction } from "i18next";
 
 /**
@@ -57,14 +58,6 @@ const APPS: Record<string, string> = {
 const SKIPPED = new Set(["mcp", "ai", "com", "io", "app", "dev"]);
 const ARTICLES = new Set(["a", "an", "the"]);
 
-/** A name's words: `mergePullRequest`, `merge-pull-request`, `github.merge_pull_request`, `SLACK_SEND_MESSAGE`. */
-const wordsOf = (name: string) =>
-  name
-    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean);
-
 /**
  * A tool's own name as the catalog keys it, and the app its name starts with (null: none known), however it is
  * written: `github.merge_pull_request`, `GITHUB_CREATE_AN_ISSUE` (`create_issue`), `mcp__higgsfield__generate_image`,
@@ -82,7 +75,7 @@ export function toolKey(name: string): { app: string | null; key: string } {
       continue;
     }
     for (const n of [3, 2, 1]) {
-      const brand = words.length > n ? APPS[words.slice(0, n).join("")] : undefined;
+      const brand = words.length > n ? appNameOf(words.slice(0, n).join("")) : undefined;
       if (!brand) continue;
       app ??= brand;
       words = words.slice(n);
