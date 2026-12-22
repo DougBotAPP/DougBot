@@ -1,5 +1,17 @@
 import { expect, test } from "bun:test";
-import { readCapped } from "../src/read-capped";
+import { readCapped, readCappedStream } from "../src/read-capped";
+
+test("25041d1dc4: only the written bytes are exposed, independently of reserved space", async () => {
+  for (const size of [0, 1, 257, 65_537]) {
+    const data = new Uint8Array(size).fill(127);
+    for (const max of [size, size + 1, 50 * 1024 ** 2, Number.MAX_SAFE_INTEGER]) {
+      const bytes = await readCappedStream(new Response(data).body, max);
+      expect(bytes).toEqual(data);
+      expect(bytes?.byteOffset).toBe(0);
+      expect(bytes?.buffer.byteLength).toBe(size);
+    }
+  }
+});
 
 test("19428a8728: read bytes survive reuse of the producer's buffer at every split and cap", async () => {
   const expected = new TextEncoder().encode("a\0🍅Áz");

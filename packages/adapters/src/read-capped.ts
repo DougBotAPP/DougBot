@@ -9,12 +9,12 @@ export async function readCapped(res: Response, max: number): Promise<Uint8Array
   return bytes.length > max ? null : bytes;
 }
 
-/** Copy each view before the next pull can reuse its backing buffer. The sink grows as bytes arrive,
- * without keeping all the original chunks for a second, contiguous copy at the end. */
+/** Copy each view before the next pull can reuse its backing buffer. Reserve up to the server's
+ * cap to avoid copying large downloads on every growth. Never size this from an untrusted header. */
 export async function readCappedStream(body: ReadableStream<Uint8Array> | null, max: number) {
   if (!body) return new Uint8Array();
   const sink = new Bun.ArrayBufferSink();
-  sink.start({ asUint8Array: true });
+  sink.start({ asUint8Array: true, highWaterMark: Math.min(max, 64 * 1024 ** 2) });
   const reader = body.getReader();
   let total = 0;
   try {
