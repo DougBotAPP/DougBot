@@ -1076,10 +1076,14 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
     return { outcome: "done", rule: "cap" };
   if (await t.wakesLater().catch(() => false)) return { outcome: "waiting", rule: "wakes_later" };
   let verdict: ContinuationVerdict;
+  let judgeError = false;
   try {
     verdict = t.verdict ? await t.verdict() : "done";
   } catch {
-    return { outcome: "done", rule: "judge_error", judgeError: true };
+    // A failed judgment counts as done (ADR 0097). Independent checks still apply, just as with no judge.
+    if (!checkQuote && !calculation) return { outcome: "done", rule: "judge_error", judgeError: true };
+    verdict = "done";
+    judgeError = true;
   }
   // No person reads a routine's run or an agents' DM: what it lacks goes out in its report or its answer, and
   // the controller of the run that reads it can ask.
@@ -1099,7 +1103,13 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
       : verdict === "unbacked"
         ? UNBACKED_NUDGE
         : `Not posted. ${REPLACE_DRAFT}`;
-    return { outcome: "continue", rule: "unbacked", verdict: "unbacked", nudge: instruction + arithmetic };
+    return {
+      outcome: "continue",
+      rule: "unbacked",
+      verdict: "unbacked",
+      nudge: instruction + arithmetic,
+      ...(judgeError ? { judgeError } : {}),
+    };
   }
   // A result it claims that no call produced (ADR 0167): never posted; once more to do it or say it can't.
   if (verdict === "unbacked")

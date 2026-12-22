@@ -178,3 +178,38 @@ test("4dcb81a81d: plural literal requests keep the same per-document obligation"
     expect(pageQuoteGap(`${ask} ${targets}`, one, messages)).toBe(false);
   }
 });
+
+test("4dcb81a81d: omitting parts of every quotation still leaves each requested document unsupported", () => {
+  const first = source(`${lead}125 bytes`, "one");
+  const second = source(`${lead}1200 bytes`, "two");
+  const messages = [...first.messages, ...second.messages];
+  const targets = `${first.input.url} ${second.input.url}`;
+  for (const intro of ["Give exact quotes from each source.", "Cite trechos literais de cada documento."]) {
+    const ask = `${intro} ${targets}`;
+    for (const ellipsis of ["…", "..."]) {
+      const truncated = [125, 1200].map((n) => `“${lead}${ellipsis} ${n} bytes”`).join("\n");
+      expect(pageQuoteGap(ask, truncated, messages)).toBeTruthy();
+      expect(pageQuoteGap(ask, truncated, [])).toBe(false);
+      expect(pageQuoteGap(ask, "I could not verify the passages.", messages)).toBe(false);
+      expect(pageQuoteGap("Summarize each source.", truncated, messages)).toBe(false);
+      const full = [125, 1200].map((n) => `“${lead}${n} bytes”`).join("\n");
+      expect(pageQuoteGap(ask, full, messages)).toBe(false);
+    }
+  }
+});
+
+test("5d88b573be: a short quantity with a one-letter unit is evidence only when the entire unit matches", () => {
+  for (const unit of ["s", "m", "h", "g", "V", "A", "W", "K"]) {
+    for (const amount of ["1", "20", "125"]) {
+      const q = `${amount} ${unit}`;
+      const valid = source(q);
+      expect(valid.verified(q)).toBe(q);
+      expect(pageQuoteGap(request, `“${q}”`, valid.messages)).toBe(false);
+      for (const rest of ["/s", "s", "2", "_min", "\u0301"]) {
+        const invalid = source(q + rest);
+        expect(invalid.verified(q)).toBeUndefined();
+        expect(pageQuoteGap(request, `“${q}”`, invalid.messages)).toBeTruthy();
+      }
+    }
+  }
+});

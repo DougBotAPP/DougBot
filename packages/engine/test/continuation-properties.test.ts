@@ -365,3 +365,42 @@ test("a judge observation can neither close its envelope nor replace the control
       expect(withJudgeGap(nudge, "")).toBe(nudge);
     }
 });
+
+test("52d83ed5ee e1c8f9ea2c: a failed judge cannot erase independent evidence or arithmetic checks", async () => {
+  const request = "Calcule B menos A. Formato A=inteiro B=inteiro D=inteiro.";
+  for (const quote of [false, true]) {
+    for (const error of [false, true]) {
+      for (const count of [0, 1, CONTINUE.maxPerRun]) {
+        for (const executed of [1, 2]) {
+          const t = {
+            ...turn("conversation", "done", { count, executedAtNudge: 1 }),
+            calculationRequest: request,
+            judged: `A=125 B=1200 D=${error ? -1075 : 1075}`,
+            missingPageQuote: quote,
+            executed,
+          };
+          const expected = await decideTurnEnd({ ...t, verdict: null });
+          const failing = {
+            ...t,
+            verdict: async (): Promise<never> => {
+              throw new Error("judgment unavailable");
+            },
+          };
+          const decision = await decideTurnEnd(failing);
+          expect(decision.judgeError).toBe(true);
+          expect(decision.outcome).toBe(expected.outcome);
+          expect(decision.nudge).toBe(expected.nudge);
+          expect(decision.rule).toBe(expected.outcome === "continue" ? "unbacked" : "judge_error");
+          if (decision.outcome === "continue") {
+            expect(continuationDraft(decision.rule)).toBe("discard");
+            expect((await decideTurnEnd({ ...failing, state: advance(t.state, decision, executed) })).outcome).toBe(
+              "done",
+            );
+          }
+          expect((await decideTurnEnd({ ...failing, bound: "turn_cap" })).rule).toBe("turn_cap");
+          expect((await decideTurnEnd({ ...failing, wakesLater: async () => true })).outcome).toBe("waiting");
+        }
+      }
+    }
+  }
+});

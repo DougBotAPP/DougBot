@@ -11,12 +11,12 @@ function quotations(reply: string, includeEllipses = false) {
   // A hard wrap inside a paragraph is whitespace, just as it is in a page read.
   // Prefer the outer pair to mixed punctuation. Keep Markdown quote lines separate.
   const pattern =
-    /“([^“”]{4,600})”|«([^«»]{4,600})»|"([^"]{4,600})"|["“«]([^"”»]{4,600})["”»]|^>[ \t]+([^\n]{4,600})$/gm;
+    /“([^“”]{3,600})”|«([^«»]{3,600})»|"([^"]{3,600})"|["“«]([^"”»]{3,600})["”»]|^>[ \t]+([^\n]{3,600})$/gm;
   const found: string[] = [];
   for (const paragraph of reply.split(/\n[ \t]*\r?\n/)) {
     for (const m of paragraph.matchAll(pattern)) {
       const q = flat(m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5] ?? "");
-      if (q.length < 24 && !/\b\d+ \p{L}{2}/u.test(q)) continue;
+      if (q.length < 24 && !/\b\d+ \p{L}{2}|^[+−-]?\d+(?:[.,]\d+)? \p{L}$/u.test(q)) continue;
       if (!includeEllipses && /…|\.\.\./.test(q)) continue;
       found.push(q);
       if (found.length === 12) return found;
@@ -209,16 +209,22 @@ export function pageQuoteGap(request: string, reply: string, messages: readonly 
   )
     return false;
   const all = quotations(reply);
-  if (!all.length) return false;
   const prompt = flat(request).toLowerCase();
   const cited = all.filter((q) => !contains(prompt, q.toLowerCase()));
-  if (!cited.length) return false;
+
   const each = /\b(?:cada (?:documento|fonte|página|link)|each (?:document|source|page|link))\b/i.test(request);
   const sources = new Set(each ? urlsIn(request) : []);
   if (sources.size < 2) sources.clear();
+  // An omission in every quote must not turn a per-source request into a reply with no claims.
+  if (!cited.length) {
+    if (!sources.size) return false;
+    const clipped = quotations(reply, true).some((q) => /…|\.\.\./.test(q) && !contains(prompt, q.toLowerCase()));
+    if (!clipped) return false;
+  }
   const requested = [...sources];
   const { reads, onlyPages, attempted } = pageReads(messages, sources.size > 0);
   if (!attempted || !onlyPages) return false;
+  if (!cited.length) return true;
   const parts: string[] = [];
   const bySource = new Map<string, string[]>();
   const hits = new Map<string, Set<number>>();
