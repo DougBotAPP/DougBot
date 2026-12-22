@@ -167,6 +167,19 @@ test("961aae3bb1: broken JSON gets one bounded revision, without overriding secr
   }
 });
 
+test("3a92f3a8dc: field corrections share the draft allowance and yield to secrets, stops and wakeups", async () => {
+  const draftRequest = "Return only a JSON object with exactly the keys left and right.";
+  for (const judged of ['{"left":1}', '{"left":1,"right":2,"extra":3}', '{"left":1,"right":2,"left":3}']) {
+    const t = { ...turn("conversation", "done", { count: 0 }), draftRequest, judged };
+    const decision = await decideTurnEnd(t);
+    expect(decision.nudge).toContain("JSON fields");
+    expect((await decideTurnEnd({ ...t, state: advance(t.state, decision, t.executed) })).outcome).toBe("done");
+    expect((await decideTurnEnd({ ...t, verdict: async () => "secret" })).rule).toBe("secret");
+    expect((await decideTurnEnd({ ...t, bound: "step_limit" })).rule).toBe("step_limit");
+    expect((await decideTurnEnd({ ...t, wakesLater: async () => true })).outcome).toBe("waiting");
+  }
+});
+
 test("all decision families consume a finite allowance, even with no tool progress", async () => {
   const cases: Partial<TurnEnd>[] = [
     {},

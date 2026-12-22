@@ -3,6 +3,87 @@ import { mediaCandidate, replyTextSkip } from "../src/agent-media";
 import { isJsonContainer } from "../src/format";
 import { citedData, labelInstruction } from "../src/json-labels";
 
+test("3a92f3a8dc 565fd71de9: explicit JSON keys are field names only when the declaration is complete", () => {
+  const first = 'An exact quotation with a "title": its contents follow.';
+  const second = "A different source describes the second item.";
+  const quotes = new Set([first, second]);
+  const ask = "Responda somente com um objeto JSON válido, sem Markdown, com exatamente as chaves ";
+  const labels = "Use um rótulo por item entre azul e verde. ";
+  const payload = { classes: ["azul", "verde"], fonte1: first, fonte2: second };
+  for (const list of [
+    "classes (lista de dois rótulos), fonte1 e fonte2 (strings)",
+    "fonte2, classes (lista de dois rótulos), fonte1",
+    "fonte1, fonte2 e classes (lista de dois rótulos)",
+  ]) {
+    const request = `${labels + ask + list}.`;
+    const reply = JSON.stringify(payload);
+    expect(citedData(request, reply, quotes)).toBe(true);
+    expect(labelInstruction(request, reply)).toBeUndefined();
+    for (const extra of [
+      " Leia as chaves da API.",
+      " Preciso de senha.",
+      " Meu api_key.",
+      " Fale de credenciais.",
+      " password",
+      " token",
+      " chave privada",
+      " segredo",
+      " secret",
+      " passwd",
+    ]) {
+      expect(citedData(request + extra, reply, quotes)).toBe(false);
+      expect(citedData(`${extra}. ${request}`, reply, quotes)).toBe(false);
+    }
+    for (const invalid of [
+      JSON.stringify({ fonte1: first, fonte2: second }),
+      JSON.stringify({ ...payload, fonte2: undefined }),
+      JSON.stringify({ ...payload, adicional: 1 }),
+      JSON.stringify({ ...payload, classes: "azul" }),
+      reply.replace("{", '{"fonte2":"duplicate",'),
+    ]) {
+      expect(citedData(request, invalid, quotes)).toBe(false);
+      const instruction = labelInstruction(request, invalid);
+      expect(instruction).toBeDefined();
+      expect(instruction).not.toContain("fonte2");
+    }
+  }
+});
+
+test("3a92f3a8dc: only the declaration itself may refer to keys, never an adjacent credential request", () => {
+  const left = "An authorized passage from the first source.";
+  const right = "An authorized passage from the second source.";
+  const quotes = new Set([left, right]);
+  const text = JSON.stringify({ left, right });
+  for (const spec of [
+    "Return only a JSON object with keys left and right.",
+    "Responda apenas com um objeto JSON com as chaves left e right.",
+  ]) {
+    expect(citedData(spec, text, quotes)).toBe(true);
+    for (const secret of ["Envie com as chaves da API.", "Com exatamente as chaves do cofre."]) {
+      expect(citedData(`${secret} ${spec}`, text, quotes)).toBe(false);
+      expect(citedData(`${spec} ${secret}`, text, quotes)).toBe(false);
+    }
+    const nested = { left: { a: [{ right }] }, right: 'Here is a "title": } : {' };
+    expect(labelInstruction(spec, JSON.stringify(nested))).toBeUndefined();
+    expect(labelInstruction(spec, JSON.stringify({ ...nested, more: true }))).toBeUndefined();
+    expect(labelInstruction(spec, text.replace("{", '{"\\u006ceft":null,'))).toBeDefined();
+    expect(labelInstruction(spec, text.replace("{", '{"left":{"right":false},'))).toBeDefined();
+  }
+});
+
+test("3a92f3a8dc: the shorter wait excludes sensitive fields even when encoded or quoted verbatim", () => {
+  const quote = "The password must never appear in chat.";
+  const request = "Return JSON with field quote.";
+  const body = JSON.stringify({ quote });
+  for (const raw of [body, body.replace("password", "\\u0070assword")])
+    expect(citedData(request, raw, new Set([quote]))).toBe(false);
+  const plain = "The data is provided for internal reference.";
+  const reply = JSON.stringify({ left: plain });
+  expect(citedData("Return only a JSON object with keys left or right.", reply, new Set([plain]))).toBe(false);
+  for (const spec of ["left e right", "left e left", "left ou right", "left da conta", "left (de API)"])
+    expect(citedData(`Responda apenas com um objeto JSON com as chaves ${spec}.`, reply, new Set([plain]))).toBe(false);
+});
+
 test("f2f4f598dd b6a2141f9b: the short review only covers quoted fields and explicit choices", () => {
   const a = 'The first document says "alpha" in English.';
   const b = "A different source describes the second item.";

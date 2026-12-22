@@ -771,17 +771,22 @@ function triedEvidence(
     }
     return tag(callLine(c.name, c.input, result, reply, pages), c.safety);
   });
+  // The judge can see a shared or clipped excerpt. Only distinct, intact
+  // passages from every authenticated call qualify for a shorter review.
+  const passages = new Set(quotes.values());
+  const allCited =
+    !harness.length &&
+    passages.size > 0 &&
+    passages.size === byId.size &&
+    steps.length === 2 * passages.size &&
+    ![...passages].some((q) => q.endsWith("…"));
   return {
     lines: harness.length
       ? [...lines, ...harness.slice(-40).map((l) => tag(l, !l.startsWith(SAFETY_TAG) && HARNESS_SAFETY.test(l)))].slice(
           -40,
         )
       : lines,
-    // pageQuotes authenticates both steps against the transcript. No other work may be present.
-    quotedPages:
-      !harness.length && quotes.size > 0 && quotes.size === byId.size && steps.length === 2 * quotes.size
-        ? new Set(quotes.values())
-        : undefined,
+    quotedPages: allCited ? passages : undefined,
   };
 }
 

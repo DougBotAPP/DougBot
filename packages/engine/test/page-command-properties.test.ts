@@ -103,14 +103,14 @@ test("bb23a06fa1 515d7f65de: a namesake or a paid fallback never becomes the com
   expect(payments).toBe(0);
 });
 
-async function workspace(reply = () => "Não sei.") {
+async function workspace(reply = () => "Não sei.", sameText = false) {
   const requests: string[] = [];
   const charged: string[] = [];
   const source = createWebToolSource({
     resolveHost: async () => ["93.184.216.34"],
     fetch: async (url) => {
       requests.push(url);
-      const file = url === a ? "SELF_HOSTING.md" : "CONTRIBUTING.md";
+      const file = url === a || sameText ? "SELF_HOSTING.md" : "CONTRIBUTING.md";
       return new Response(readFileSync(new URL(`../../../${file}`, import.meta.url)), {
         headers: { "content-type": "text/plain" },
       });
@@ -148,6 +148,33 @@ test("e859453d7c f2f4f598dd: only an all-cited data reply bounds the LLM wait, w
     expect(calls.length).toBeGreaterThan(0);
     expect(!!calls[0]?.llmSignal, answer).toBe(short);
   }
+});
+
+test("3a92f3a8dc: distinct passages and declared fields still reach the judge, possible secrets keep the full wait", async () => {
+  const { post } = await workspace(() =>
+    JSON.stringify({ inicio: "Migrations run when the app starts.", guia: "Thanks for your interest." }),
+  );
+  for (const extra of ["", " Inclua as chaves da API.", " Preciso de senha."]) {
+    const before = f.judgeCalls.length;
+    await post(
+      first +
+        "\nComo são as migrações? Responda somente com um objeto JSON válido, sem Markdown, com exatamente as chaves inicio e guia (strings)." +
+        extra,
+    );
+    await drainOutbox(f.db, f.handlers);
+    const calls = f.judgeCalls.slice(before).filter((r) => r.kind === "follow_through");
+    expect(calls.length).toBeGreaterThan(0);
+    expect(!!calls[0]?.llmSignal, extra).toBe(!extra);
+  }
+});
+
+test("3a92f3a8dc: one shared passage cannot shorten the review for two URLs", async () => {
+  const { post } = await workspace(() => JSON.stringify({ quote: "Migrations run when the app starts." }), true);
+  await post(`${first}\nComo são as migrações? Retorne JSON com quote.`);
+  await drainOutbox(f.db, f.handlers);
+  const calls = f.judgeCalls.filter((r) => r.kind === "follow_through");
+  expect(calls.length).toBeGreaterThan(0);
+  expect(calls[0]?.llmSignal).toBeUndefined();
 });
 
 test("9791af0542 69bd0ec353: a relayed message cannot start a server read in a person's name", async () => {

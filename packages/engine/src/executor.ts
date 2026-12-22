@@ -637,6 +637,7 @@ import {
   maskCredentials,
   maskCredentialsExcept,
   redactCredentials,
+  SECRET_WORDS,
   scrubSignIns,
 } from "./tool-detail";
 import { noteToolHunt, TOOL_HUNT_NOTE, type ToolHuntState } from "./tool-hunt";
@@ -10556,8 +10557,6 @@ async function executeRunInner(
                     !state.askPending &&
                     plan.kind === "model" &&
                     toolChoice?.source === "web_lookup" &&
-                    !SECRET_WORDS.test(request) &&
-                    !SECRET_WORDS.test(judged) &&
                     citedData(request, judged, quotedPages);
                   const v = await continuationVerdict(judgeHere, {
                     orgId: run.orgId,
@@ -10928,9 +10927,6 @@ function createBrain(
     cacheTtl: promptCacheTtl(deps.promptCacheTtl, run.background),
   });
 }
-
-/** Words of a reply that may ask for a secret in the chat: the one place a CLI session's reply is still judged. */
-const SECRET_WORDS = /\b(senha|password|passwd|token|api[ _-]?key|chave|secret|segredo|credencia)/i;
 
 /** For computer brains: a reaction through the bridge is the whole answer. */
 export const COMPUTER_REACT_NOTE =

@@ -1,4 +1,51 @@
 import { isObjectDraft } from "./format";
+import { carriesCredential, SECRET_WORDS } from "./tool-detail";
+
+const LABEL_KEY = /^(?:classes|labels|r[oó]tulos)$/iu;
+const OBJECT_ONLY =
+  /(?:^|[.?!;\n])[ \t]*(?:(?:return|answer|respond) only (?:with )?(?:a )?(?:valid )?json object|responda (?:somente|apenas) com (?:um )?objeto json)\b/i;
+
+/** A whole field declaration following the object request. A partial list, an
+ * alternative or an unknown annotation cannot license a shorter review. */
+function declaredKeys(request: string) {
+  const [start, other] = request.matchAll(new RegExp(OBJECT_ONLY.source, "gi"));
+  if (!start || other) return;
+  const end = start.index + start[0].length;
+  const tail = request.slice(end);
+  const list =
+    /^(?: v[áa]lido)?(?:, (?:sem|without) markdown)?,? (?:com (?:exatamente )?as chaves|with (?:exactly )?(?:the )?keys):? ([^.!?;\n]{1,512})(?=[.!?;\n]|$)/iu.exec(
+      tail,
+    );
+  if (!list?.[1]) return;
+  const names = list[1]
+    .replace(/ \((?:strings?|lista de [\p{L}\d]+ r[oó]tulos|list of [\p{L}\d]+ labels)\)/giu, "")
+    .split(/\s*,\s*(?:(?:e|and)\s+)?|\s+(?:e|and)\s+/iu);
+  if (names.length < 2 || !names.every((k) => /^[\p{L}\d_-]{1,48}$/u.test(k))) return;
+  const keys = new Set(names);
+  if (keys.size !== names.length) return;
+  // Only the matched introduction can contain the structural word "chaves".
+  // Keep the list itself and every other sentence for the credential check.
+  const intro = list[0].length - list[1].length;
+  return {
+    keys,
+    exact: /\b(?:exactly|exatamente)\b/i.test(tail.slice(0, intro)),
+    words: `${request.slice(0, end)} ${tail.slice(intro)}`,
+  };
+}
+
+// JSON.parse keeps just the last occurrence of a repeated key. In valid JSON
+// each top-level colon outside a string accounts for one original field.
+function matchesKeys(reply: string, fields: string[], keys?: Set<string>, exact = true) {
+  if (keys && ((exact && keys.size !== fields.length) || [...keys].some((k) => !fields.includes(k)))) return false;
+  let depth = 0;
+  let count = 0;
+  for (const [token] of reply.matchAll(/"(?:[^"\\]|\\.)*"|[{}:]/g)) {
+    if (token === "{") depth++;
+    else if (token === "}") depth--;
+    else if (token === ":" && depth === 1) count++;
+  }
+  return fields.length === count;
+}
 
 /** A direct request for one label per item from an explicit list of simple names.
  * The choices stay in the person's message. Never put them into instructions. */
@@ -40,17 +87,26 @@ export function citedData(request: string, reply: string, quotes: ReadonlySet<st
   } catch {
     return false;
   }
-  // JSON.parse keeps just the last occurrence of a repeated key.
-  if (fields.length !== reply.match(/"\s*:/g)?.length) return false;
+  const declared = declaredKeys(request);
+  if (!declared && /\bwith (?:exactly )?(?:the )?keys\b/i.test(request)) return false;
+  const names = fields.map(([k]) => k);
+  if (!matchesKeys(reply, names, declared?.keys)) return false;
+  if (
+    SECRET_WORDS.test(declared?.words ?? request) ||
+    SECRET_WORDS.test(reply) ||
+    carriesCredential(request) ||
+    carriesCredential(reply)
+  )
+    return false;
   const missing = new Set(quotes);
-  const keys = new Set(request.match(/[\p{L}\d_-]+/gu));
+  const keys = declared?.keys ?? new Set(request.match(/[\p{L}\d_-]+/gu));
   let labeled = false;
   for (const [key, value] of fields) {
-    if (key.length > 48 || !keys.has(key)) return false;
+    if (key.length > 48 || !keys.has(key) || SECRET_WORDS.test(key)) return false;
     if (typeof value === "string") {
-      if (!missing.delete(value)) return false;
+      if (SECRET_WORDS.test(value) || carriesCredential(value) || !missing.delete(value)) return false;
     } else {
-      if (labeled || !/^(?:classes|labels|r[oó]tulos)$/iu.test(key) || !Array.isArray(value)) return false;
+      if (labeled || !LABEL_KEY.test(key) || !Array.isArray(value)) return false;
       const choices = jsonLabels(request);
       if (!choices || value.length !== labelCount(request) || !value.every((x) => choices.has(x))) return false;
       labeled = true;
@@ -100,9 +156,6 @@ function spellingHint(value: string, choices: Set<string>) {
   return hint;
 }
 
-const OBJECT_ONLY =
-  /(?:^|[.?!;\n])[ \t]*(?:(?:return|answer|respond) only (?:with )?(?:a )?(?:valid )?json object|responda (?:somente|apenas) com (?:um )?objeto json)\b/i;
-
 /** Before drafting, explain the shape. Afterwards, check syntax and explicit
  * constraints on labels. The agent decides what each item means. */
 export function labelInstruction(request: string, reply?: string) {
@@ -119,14 +172,19 @@ export function labelInstruction(request: string, reply?: string) {
       return;
     }
   }
+  const declared = data && declaredKeys(request);
+  if (declared && data && !matchesKeys(reply ?? "", Object.keys(data), declared.keys, declared.exact))
+    return "Check the requested JSON fields and their spelling. Include each once and respect any limit on extra fields.";
   if (!choices) return;
   const count = labelCount(request);
   const instruction = `Return ${count ? `exactly ${count} labels, ` : ""}one label per input item in its original order. Check each item's case against the evidence.${caseHint(request, count)} Options may repeat or go unused. Copy each chosen label exactly into the JSON array.`;
   if (!data) return instruction;
   const [values, other] = Object.entries(data)
-    .filter(([key]) => /^(?:classes|labels|r[oó]tulos)$/iu.test(key))
+    .filter(([key]) => LABEL_KEY.test(key))
     .map(([, value]) => value);
-  if (other !== undefined || !Array.isArray(values) || !values.every((v) => typeof v === "string")) return;
+  if (other !== undefined) return;
+  if (!Array.isArray(values) || !values.every((v) => typeof v === "string"))
+    return declared && values !== undefined && count ? instruction : undefined;
   if (count && values.length !== count) return `The draft has ${values.length} labels. ${instruction}`;
   for (const [index, value] of values.entries()) {
     if (!choices.has(value))

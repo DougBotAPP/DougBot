@@ -131,3 +131,5 @@ The same revision covers a closed but malformed object when the person explicitl
 ## Addendum (2026-12-22) — Review time for cited data
 
 For direct page lookups that return only verified passages and optional labels from the requested list, the language model reviewing the turn shares two seconds across attempts. Each built-in read must supply a quotation. A secret indicator, other work or an open handoff keeps the usual wait. Jev keeps its own timeout. On expiry the controller follows its existing judgment failure rules, including independent checks on the draft. This bounds the wait while retaining the opportunity for a semantic correction.
+
+Each read must contribute a distinct, complete passage. In a fully recognized JSON field declaration, “chaves” introduces field names. The credential check still covers the names, values and surrounding request. Missing or repeated top-level fields share the existing revision allowance. An explicit exact list also rules out extra fields.
