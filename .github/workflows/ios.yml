@@ -33,6 +33,13 @@ on:
         description: "Apple Watch app and complications (needs app.dougbot.watchkitapp and app.dougbot.watchkitapp.widgets at Apple)"
         type: boolean
         default: false
+      # The app in CarPlay (docs/adr/doug-0130-carplay-voice.md): the car's scene and the entitlement
+      # com.apple.developer.carplay-voice-based-conversation, which Apple gave app.dougbot. Off keeps CarPlay out of the
+      # build. A build sent to the App Store with it on shows the icon in everyone's car: on for TestFlight first.
+      carplay:
+        description: "CarPlay voice conversation (app.dougbot has Apple's entitlement)"
+        type: boolean
+        default: false
 
 permissions:
   contents: read
@@ -93,6 +100,7 @@ jobs:
           APPLE_TEAM_ID: ${{ secrets.APPLE_TEAM_ID }}
           DOUGBOT_APPLE_TARGETS: ${{ inputs.widgets && '1' || '' }}
           DOUGBOT_WATCH: ${{ inputs.watch && '1' || '' }}
+          DOUGBOT_CARPLAY: ${{ inputs.carplay && '1' || '' }}
         run: |
           bunx expo prebuild --platform ios --clean --no-install
           cd ios

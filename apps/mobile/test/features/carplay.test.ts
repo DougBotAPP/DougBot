@@ -427,6 +427,20 @@ describe("DOUGBOT_CARPLAY", () => {
     expect(on).toEqual(off);
   });
 
+  test("builds turn it on only when asked: the iOS workflow's input, off by default, and the EAS profile carplay", () => {
+    const workflow = readFileSync(join(APP, "../../.github/workflows/ios.yml"), "utf8");
+    expect(workflow).toMatch(/carplay:\n\s+description: [^\n]+\n\s+type: boolean\n\s+default: false/);
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, written as the workflow has it
+    expect(workflow.match(/DOUGBOT_CARPLAY:[^\n]*/g)).toEqual(["DOUGBOT_CARPLAY: ${{ inputs.carplay && '1' || '' }}"]);
+    const eas = JSON.parse(readFileSync(join(APP, "eas.json"), "utf8"));
+    const withCar = Object.entries(eas.build as Record<string, unknown>)
+      .filter(([, profile]) => JSON.stringify(profile).includes("DOUGBOT_CARPLAY"))
+      .map(([name]) => name);
+    expect(withCar).toEqual(["carplay"]);
+    expect(eas.build.carplay.extends).toBe("production");
+    expect(eas.build.carplay.ios.env).toEqual({ DOUGBOT_APPLE_TARGETS: "1", DOUGBOT_CARPLAY: "1" });
+  });
+
   test("the native side is in no pod: nothing of it is found without the plugin", () => {
     expect(existsSync(join(APP, "modules/carplay"))).toBe(false);
     for (const file of SOURCES) expect(file.startsWith("plugins/carplay/")).toBe(true);
