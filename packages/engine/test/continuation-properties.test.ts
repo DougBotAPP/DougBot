@@ -43,6 +43,60 @@ function remaining(kind: TurnKind, s: ContinuationState) {
   return cap(kind) - s.count + TURNED_AWAY_MAX - (s.turnedAway ?? 0) + available;
 }
 
+test("ddc37c609d: invalid JSON labels earn one joint correction, without exposing the label text", async () => {
+  for (const [field, ask] of [
+    ["classes", "Use um rótulo por expressão entre urgente, médio, baixo e comum (sem prioridade)."],
+    ["labels", "Use one label per item from urgente, médio, baixo and comum."],
+    ["rotulos", "Use um rotulo por tarefa entre urgente, médio, baixo ou comum."],
+  ] as const) {
+    const draftRequest = `${ask} JSON ${field}.`;
+    const labels = ["urgente", "médio", "baixo", "comum"];
+    const reply = (values: unknown[]) => JSON.stringify({ [field]: values, summary: "ok" });
+    const base = { ...turn("conversation", "done", { count: 0 }), draftRequest };
+    for (let i = 0; i < labels.length; i++) {
+      for (const bad of ["comun", "Comum", "medio", "invented"]) {
+        const judged = reply(labels.map((label, index) => (index === i ? bad : label)));
+        for (const verdict of [
+          null,
+          base.verdict,
+          async () => {
+            throw Error("offline");
+          },
+        ]) {
+          const t = { ...base, judged, verdict };
+          const decision = await decideTurnEnd(t);
+          expect(decision.rule).toBe("unbacked");
+          expect(decision.nudge).toContain(`Label ${i + 1} `);
+          expect(decision.nudge).not.toContain(bad);
+          expect(decision.nudge).not.toContain("urgente");
+          const state = advance(t.state, decision, t.executed);
+          expect((await decideTurnEnd({ ...t, state })).outcome).toBe("done");
+        }
+      }
+    }
+    const bad = { ...base, judged: reply(["comun", "baixo"]) };
+    expect((await decideTurnEnd({ ...bad, missingPageQuote: true })).nudge).toContain("web_fetch");
+    expect((await decideTurnEnd({ ...bad, missingPageQuote: true })).nudge).toContain("Label 1 ");
+    expect((await decideTurnEnd({ ...bad, bound: "step_limit" })).rule).toBe("step_limit");
+    expect((await decideTurnEnd({ ...bad, verdict: async () => "secret" })).rule).toBe("secret");
+    expect((await decideTurnEnd({ ...bad, wakesLater: async () => true })).outcome).toBe("waiting");
+    for (const judged of [
+      reply(labels),
+      reply(labels.reverse()),
+      reply([1, 2]),
+      reply([]),
+      "ok",
+      "{",
+      '{"title":["x"]}',
+    ])
+      expect((await decideTurnEnd({ ...base, judged })).outcome).toBe("done");
+    for (const req of [ask, `Never ${draftRequest}`, `${draftRequest} ${ask}`, "JSON labels."])
+      expect((await decideTurnEnd({ ...bad, draftRequest: req })).outcome).toBe("done");
+    for (const kind of ["agents_dm", "routine"] as const)
+      expect((await decideTurnEnd({ ...bad, kind })).outcome).toBe("done");
+  }
+});
+
 test("all decision families consume a finite allowance, even with no tool progress", async () => {
   const cases: Partial<TurnEnd>[] = [
     {},
@@ -264,7 +318,7 @@ test("an explicitly ordered integer calculation is checked in either direction a
       ] as const) {
         const row = (result: bigint) => `custo=${y} saldo=${result} total=${x}`;
         const request = `Calcule total ${operation} custo em decimal. Formato total=inteiro custo=inteiro saldo=inteiro.`;
-        const t = { ...turn("conversation", "done", { count: 0 }), calculationRequest: request };
+        const t = { ...turn("conversation", "done", { count: 0 }), draftRequest: request };
         expect((await decideTurnEnd({ ...t, judged: row(answer) })).outcome).toBe("done");
         for (const wrong of [answer + 1n, ...(answer !== 0n ? [-answer] : [])]) {
           const d = await decideTurnEnd({ ...t, judged: row(wrong) });
@@ -286,8 +340,8 @@ test("52d83ed5ee: subtracting a field from another reverses the order of the ope
         const values = { A: a, B: b };
         const result = values[left] - values[right];
         const row = (n: bigint) => `A=${a} B=${b} D=${n}\n\n"the first source"\n"the second source"`;
-        const calculationRequest = `Two sources? ${command}. Format A=integer B=integer D=integer.`;
-        const t = { ...turn("conversation", "done", { count: 0 }), calculationRequest };
+        const draftRequest = `Two sources? ${command}. Format A=integer B=integer D=integer.`;
+        const t = { ...turn("conversation", "done", { count: 0 }), draftRequest };
         expect((await decideTurnEnd({ ...t, judged: row(result) })).outcome).toBe("done");
         const wrong = { ...t, judged: row(result === 0n ? 1n : -result) };
         const d = await decideTurnEnd(wrong);
@@ -305,8 +359,8 @@ test("52d83ed5ee: subtracting a field from another reverses the order of the ope
     "Subtract A from B twice.",
     "Subtraia A de A.",
   ]) {
-    const calculationRequest = `${instruction} A=inteiro B=inteiro D=inteiro`;
-    const t = { ...turn("conversation", "done", { count: 0 }), calculationRequest, judged: "A=63 B=512 D=-449" };
+    const draftRequest = `${instruction} A=inteiro B=inteiro D=inteiro`;
+    const t = { ...turn("conversation", "done", { count: 0 }), draftRequest, judged: "A=63 B=512 D=-449" };
     expect((await decideTurnEnd(t)).outcome).toBe("done");
   }
 });
@@ -324,12 +378,12 @@ test("52d83ed5ee 0a88401da5: a negated operation or part of a field path cannot 
       ["", ".other."],
       ["", " in decimal.fraction."],
     ] as const) {
-      const calculationRequest = `${prefix}${instruction}${suffix} Format X=integer Y=integer T=integer.`;
-      expect((await decideTurnEnd({ ...base, calculationRequest })).outcome, calculationRequest).toBe("done");
+      const draftRequest = `${prefix}${instruction}${suffix} Format X=integer Y=integer T=integer.`;
+      expect((await decideTurnEnd({ ...base, draftRequest })).outcome, draftRequest).toBe("done");
     }
     for (const separator of ["", "First read. ", "Measurements?\n", "Facts!\r\n"]) {
-      const calculationRequest = `${separator}${instruction}. Format X=integer Y=integer T=integer.`;
-      expect((await decideTurnEnd({ ...base, calculationRequest })).rule, calculationRequest).toBe("unbacked");
+      const draftRequest = `${separator}${instruction}. Format X=integer Y=integer T=integer.`;
+      expect((await decideTurnEnd({ ...base, draftRequest })).rule, draftRequest).toBe("unbacked");
     }
   }
 });
@@ -388,7 +442,7 @@ test("52d83ed5ee: a product can need twice the digits of either signed operand",
 test("checking arithmetic preserves turn limits, source checks and higher priority decisions and abstains on ambiguity", async () => {
   const t = {
     ...turn("conversation", "done", { count: 0 }),
-    calculationRequest: "Compute x minus y. Format x=integer y=integer delta=integer.",
+    draftRequest: "Compute x minus y. Format x=integer y=integer delta=integer.",
     judged: "x=63 y=512 delta=449",
   };
   const d = await decideTurnEnd(t);
@@ -409,13 +463,13 @@ test("checking arithmetic preserves turn limits, source checks and higher priori
   ]) {
     expect((await decideTurnEnd({ ...t, judged })).outcome).toBe("done");
   }
-  for (const calculationRequest of [
+  for (const draftRequest of [
     "Compute x minus y.",
     "Show an example.",
     "Compute x minus y times z. Format x=integer y=integer delta=integer.",
-    `${t.calculationRequest} Compute y minus x.`,
+    `${t.draftRequest} Compute y minus x.`,
   ]) {
-    expect((await decideTurnEnd({ ...t, calculationRequest })).outcome).toBe("done");
+    expect((await decideTurnEnd({ ...t, draftRequest })).outcome).toBe("done");
   }
 });
 
@@ -485,7 +539,7 @@ test("52d83ed5ee e1c8f9ea2c: a failed judge cannot erase independent evidence or
         for (const executed of [1, 2]) {
           const t = {
             ...turn("conversation", "done", { count, executedAtNudge: 1 }),
-            calculationRequest: request,
+            draftRequest: request,
             judged: `A=125 B=1200 D=${error ? -1075 : 1075}`,
             missingPageQuote: quote,
             executed,

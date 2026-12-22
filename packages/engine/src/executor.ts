@@ -402,6 +402,7 @@ import { houseThinker } from "./house-ai";
 import { instinctModeOf, leaveByWords } from "./instinct";
 import { UPDATE_ISSUE_TOOL } from "./issue-tools";
 import { linkRunToIssue, mirrorReplyToIssue } from "./issues";
+import { jsonLabels } from "./json-labels";
 import { type Judge, judgeCallOf } from "./judge";
 import {
   KEY_LINE_PERSON_MINUTES,
@@ -3909,6 +3910,9 @@ async function executeRunInner(
         // The same parser drives the draft check at turn end. Never interpolate a person's field names here.
         direct && !viaRoutine && agent.brain === "model" && integerCalculation(question)
           ? "The server can check this integer row in code. Verify the operands and units against the evidence and give the row directly. No shell is needed for this operation unless explicitly requested."
+          : "",
+        direct && !viaRoutine && agent.brain === "model" && jsonLabels(question)
+          ? "For each item in its original order, check the exact input including capitalization against the requested criteria. Copy the chosen label exactly from the allowed set. Keep the requested JSON valid."
           : "",
         readAnswerTurn ? cliAnswerFormat(question) : "",
         answerPrompt ? answerPrecision(context.messages) : "",
@@ -10481,7 +10485,7 @@ async function executeRunInner(
           (sentinelOnly || (!emptyExempt && executedCountInTurn > 0 && !text && !anythingPosted)),
         unreached,
         judged: owesAnswer && !capped ? judged : "",
-        calculationRequest: betweenAgents ? undefined : request,
+        draftRequest: betweenAgents ? undefined : request,
         missingPageQuote: !betweenAgents && !!judged && pageQuoteGap(request, judged, t.messages, judging.pages),
         outsider: triggerMessage?.authorType !== "person" && fromApp(await authority().catch(() => null)),
         mission: Boolean(plan.missionId),

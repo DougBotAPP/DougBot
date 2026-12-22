@@ -13,6 +13,7 @@ import { decisionNudge, FOLLOW_THROUGH_NUDGE, FOLLOW_THROUGH_NUDGE_DM, MISSION_A
 import { cutText, cutTextEnd } from "./format";
 import { asksGatedAction, INSTINCT_NUDGE, LEAVE_CRITERION } from "./instinct";
 import { calculationMismatch } from "./integer-calculation";
+import { invalidLabel } from "./json-labels";
 import { askWithOptionalText, type Judge } from "./judge";
 import type { NoticeKind } from "./notices";
 import { notifyRunFailed } from "./notification-producers";
@@ -905,7 +906,7 @@ export interface TurnEnd {
   unreached: string;
   /** What is judged ("" skips the judgment: nothing to read, or an agents' DM run that owes no answer). */
   judged: string;
-  calculationRequest?: string;
+  draftRequest?: string;
   missingPageQuote?: boolean | QuoteGap;
   /** An outside app's message asked, nobody of this workspace (ADR 0251): turning it away is allowed. */
   outsider?: boolean;
@@ -1047,9 +1048,11 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
     return { outcome: "continue", rule: "turned_away", nudge: TURNED_AWAY_NUDGE };
   // The first read may come after a nudge. A further check still requires progress and a remaining turn.
   const checkQuote = t.missingPageQuote && goesOn;
-  const calculation =
-    goesOn && t.kind === "conversation" && t.calculationRequest && calculationMismatch(t.calculationRequest, t.judged);
-  if (!t.verdict && !checkQuote && !calculation) return { outcome: "done", rule: "no_judge" };
+  const request = goesOn && t.kind === "conversation" && t.draftRequest;
+  const calculation = request && calculationMismatch(request, t.judged);
+  const label = request && invalidLabel(request, t.judged);
+  const mismatch = checkQuote || calculation || label;
+  if (!t.verdict && !mismatch) return { outcome: "done", rule: "no_judge" };
   if (!canNudge && !t.state.askPending && (t.state.askNudged || t.kind !== "conversation"))
     return { outcome: "done", rule: "cap" };
   if (await t.wakesLater().catch(() => false)) return { outcome: "waiting", rule: "wakes_later" };
@@ -1059,7 +1062,7 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
     verdict = t.verdict ? await t.verdict() : "done";
   } catch {
     // A failed judgment counts as done (ADR 0097). Independent checks still apply, just as with no judge.
-    if (!checkQuote && !calculation) return { outcome: "done", rule: "judge_error", judgeError: true };
+    if (!mismatch) return { outcome: "done", rule: "judge_error", judgeError: true };
     verdict = "done";
     judgeError = true;
   }
@@ -1072,9 +1075,12 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
     return t.state.secretNudged
       ? { outcome: "done", rule: "secret_cap", verdict }
       : { outcome: "continue", rule: "secret", verdict, nudge: SECRET_NUDGE };
-  if ((checkQuote || calculation) && (verdict === "done" || verdict === "unbacked" || verdict === "untried")) {
+  if (mismatch && (verdict === "done" || verdict === "unbacked" || verdict === "untried")) {
     const arithmetic = calculation
       ? ` With your draft's operands, the requested order gives ${calculation}. Verify the operands independently.`
+      : "";
+    const choice = label
+      ? ` Label ${label} is outside the allowed set. Recheck each item in order, preserving case. Copy only exact labels from the request.`
       : "";
     const instruction = checkQuote
       ? quoteNudge(t.missingPageQuote)
@@ -1085,7 +1091,7 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
       outcome: "continue",
       rule: "unbacked",
       verdict: "unbacked",
-      nudge: instruction + arithmetic,
+      nudge: instruction + arithmetic + choice,
       ...(judgeError ? { judgeError } : {}),
     };
   }

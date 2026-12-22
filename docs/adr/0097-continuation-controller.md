@@ -121,3 +121,7 @@ exempt by `mayPass`, `NO_REPLY`, background routine silence, compaction, plan mo
 handled by `ANSWER_NUDGE` in `decideTurnEnd`; instead, `executor.ts` performs a single automatic retry preferring an
 eligible backup with the original prompt, and fails immediately with `empty_reply` on a second consecutive empty turn.
 `ANSWER_NUDGE` stays scoped to turns that ran steps or emitted only `NO_REPLY` when directly addressed.
+
+## Addendum (2026-12-22) — Explicit JSON label lists
+
+When a person asks for one label per item from a closed list, a value outside that list can trigger the same bounded revision as an arithmetic mismatch. The check returns only the position. The agent checks meaning against the evidence. Secret handling, wakeups and progress limits keep precedence.
