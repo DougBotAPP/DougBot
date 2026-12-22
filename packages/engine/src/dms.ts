@@ -8,6 +8,7 @@ import {
   isNull,
   ne,
   rowsOf,
+  type SQL,
   schema,
   sql,
   type Transaction,
@@ -287,6 +288,9 @@ export async function openPersonAgentDm(db: Executor, orgId: string, userId: str
 /** The DM key of a conversation between a person and an agent. */
 export const personAgentDmKey = (userId: string, agentId: string) => keyOf([`u:${userId}`, `a:${agentId}`]);
 
+/** The same sorted pair when the agent id comes from a query. */
+export const personAgentDmKeySql = (userId: string, agentId: SQL) => sql`'a:' || ${agentId}::text || ${`|u:${userId}`}`;
+
 export const isPersonAgentDmKey = (dmKey: string | null | undefined, userId: string, agentId: string) => {
   const base = dmKey?.split(TAB_PART)[0];
   return (
@@ -419,6 +423,18 @@ export async function mostTalkedAgents(db: Database, actorId: string, orgId: str
   };
 }
 
+/** Shared by the DM list and Doug Central. The caller has already checked membership. */
+export const lastDmMessageSql = (orgId: SQL, channelId: SQL) => sql`
+    select m.channel_id, m.id, m.body, m.meta, m.created_at, m.author_type, m.author_agent_id
+    from ${messages} m
+    where m.org_id = ${orgId} and m.channel_id = ${channelId} and m.deleted_at is null
+      and not (m.author_type = 'person' and m.meta->'routine' is not null)
+      and not ${quietNoticeSql(sql`m.meta`)}
+      and m.meta->>'mediaAfter' is null
+      and not ${silentAutoWorkSql(sql`m.meta`)}
+    order by m.created_at desc, m.id desc
+    limit 1`;
+
 /**
  * My direct conversations, newest activity first (one with no message yet sorts by when it began, so a new one is on
  * top), with unread counts. An empty DM the other person opened isn't one yet: it shows with its first message, or
@@ -493,15 +509,7 @@ export async function listDms(
       .execute(sql`select lm.channel_id as "channelId", lm.id, lm.body, lm.meta, lm.created_at as "createdAt", lm.author_type as "authorType"
         from unnest(${idArray}) as d(cid)
         join lateral (
-          select m.channel_id, m.id, m.body, m.meta, m.created_at, m.author_type
-          from ${messages} m
-          where m.org_id = ${orgId}::uuid and m.channel_id = d.cid and m.deleted_at is null
-            and not (m.author_type = 'person' and m.meta->'routine' is not null)
-            and not ${quietNoticeSql(sql`m.meta`)}
-            and m.meta->>'mediaAfter' is null
-            and not ${silentAutoWorkSql(sql`m.meta`)}
-          order by m.created_at desc, m.id desc
-          limit 1
+          ${lastDmMessageSql(sql`${orgId}::uuid`, sql`d.cid`)}
         ) lm on true`)
       .then((res) =>
         rowsOf<{
