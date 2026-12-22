@@ -3,14 +3,17 @@ export function jpegFrame(
   b: Uint8Array,
   visit?: (marker: number, start: number, length: number, from: number) => void,
   throughScans = false,
+  maxBytes = b.length,
 ) {
-  if (b[0] !== 0xff || b[1] !== 0xd8) return null;
+  const limit = Math.min(maxBytes, b.length);
+  if (limit < 2 || b[0] !== 0xff || b[1] !== 0xd8) return null;
   let scan = false;
-  for (let i = 2; i < b.length; ) {
+  for (let i = 2; i < limit; ) {
     if (scan) i = b.indexOf(0xff, i);
-    if (i < 0 || b[i] !== 0xff) break;
+    if (i < 0 || i >= limit || b[i] !== 0xff) break;
     const from = i;
-    while (b[i + 1] === 0xff) i++;
+    while (i + 1 < limit && b[i + 1] === 0xff) i++;
+    if (i + 1 >= limit) break;
     const marker = b[i + 1];
     if (marker === undefined || marker === 0xd9 || (!throughScans && marker === 0xda)) break;
     // Scan data escapes a literal FF as FF 00. TEM, restart markers and SOI carry no length.
@@ -18,18 +21,18 @@ export function jpegFrame(
       i += 2;
       continue;
     }
-    if (!marker || i + 4 > b.length) break;
+    if (!marker || i + 4 > limit) break;
     const length = ((b[i + 2] ?? 0) << 8) | (b[i + 3] ?? 0);
     if (length < 2) break;
     const end = i + 2 + length;
     // SOF0–SOF15 except DHT, JPG and DAC. A prefix need only contain the first ten bytes of the frame.
     if (!throughScans && marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-      if (length < 8 || i + 10 > b.length) break;
+      if (length < 8 || i + 10 > limit) break;
       const height = ((b[i + 5] ?? 0) << 8) | (b[i + 6] ?? 0);
       const width = ((b[i + 7] ?? 0) << 8) | (b[i + 8] ?? 0);
       return width && height ? { width, height, components: b[i + 9] } : null;
     }
-    if (end > b.length) break;
+    if (end > limit) break;
     visit?.(marker, i + 4, length - 2, from);
     scan = marker === 0xda;
     i = end;
@@ -37,8 +40,8 @@ export function jpegFrame(
   return null;
 }
 
-export function jpegSize(b: Uint8Array) {
-  const frame = jpegFrame(b);
+export function jpegSize(b: Uint8Array, maxBytes = b.length) {
+  const frame = jpegFrame(b, undefined, false, maxBytes);
   return frame ? { width: frame.width, height: frame.height } : null;
 }
 
@@ -47,14 +50,13 @@ const JPEG_HEADER_BASE64 = Math.ceil(JPEG_HEADER_BYTES / 3) * 4;
 
 /** The live view only reads a header, whether it got the bytes directly or as base64. */
 export function frameJpegSize(picture: string | Uint8Array) {
-  if (typeof picture !== "string")
-    return jpegSize(picture.length <= JPEG_HEADER_BYTES ? picture : picture.subarray(0, JPEG_HEADER_BYTES));
+  if (typeof picture !== "string") return jpegSize(picture, JPEG_HEADER_BYTES);
   try {
     // Chrome normally sends the size within a few hundred bytes. Only longer metadata needs the full budget.
     const short = 1024;
     const size = jpegSize(decode(picture.slice(0, short)));
     if (size || picture.length <= short) return size;
-    return jpegSize(decode(picture.slice(0, JPEG_HEADER_BASE64)).subarray(0, JPEG_HEADER_BYTES));
+    return jpegSize(decode(picture.slice(0, JPEG_HEADER_BASE64)), JPEG_HEADER_BYTES);
   } catch {
     return null;
   }

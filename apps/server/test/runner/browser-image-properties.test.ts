@@ -44,10 +44,19 @@ test("856f62d8f2 fc7bbf38d2 55899a0d33: extra marker padding never changes a fra
 });
 
 test("fc7bbf38d2 55899a0d33: base64 covers the same 64 KiB of a frame as the binary channel", () => {
+  const file = read("menu.jpg");
   for (const n of [48000, 49152, 56000, 62000]) {
-    const b = withMetadata(read("menu.jpg"), 0, n);
+    const b = withMetadata(file, 0, n);
     expect(clientSize(b)).toEqual(expected);
     expect(clientSize(b.toString("base64"))).toEqual(expected);
+  }
+  const frame = [0xc0, 0xc2].map((n) => file.indexOf(Buffer.from([255, n]))).find((n) => n > 0);
+  if (!frame) throw Error("missing frame");
+  for (const delta of [-2, -1, 0, 1, 2, 3]) {
+    // Ten frame bytes through the component count, four more for the inserted comment's header.
+    const b = withMetadata(file, 0, 65536 - frame - 14 + delta);
+    expect(jpegSize(b)).toEqual(expected);
+    for (const picture of [b, b.toString("base64")]) expect(clientSize(picture)).toEqual(delta > 0 ? null : expected);
   }
 });
 

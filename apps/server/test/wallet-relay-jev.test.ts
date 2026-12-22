@@ -387,6 +387,15 @@ describe("a Jev call holds the most it can cost (§8.4)", () => {
     const one = jevRequestMostTokens({ ...REQUEST, assets: { s: { data_base64: image, format: "jpeg" } } });
     expect(one - base).toBeGreaterThanOrEqual((3840 * 2160) / JEV_HOLD_RULES.pixelsPerImageToken);
     expect(imageSizeOf(pngHeader(800, 600), "png")).toEqual({ width: 800, height: 600 });
+    for (const make of [jpegHeader, pngHeader]) {
+      const format = make === jpegHeader ? "jpeg" : "png";
+      for (const invalid of [make(0, 0), make(0, 600), make(800, 0)]) {
+        expect(imageSizeOf(invalid, format)).toBeNull();
+        expect(() =>
+          jevRequestMostTokens({ assets: { s: { data_base64: invalid.toString("base64"), format } } }),
+        ).toThrow();
+      }
+    }
     const refused = [
       { s: { url: "https://example.com/a.png", format: "png" } },
       { s: { data_base64: image, format: "gif" } },
