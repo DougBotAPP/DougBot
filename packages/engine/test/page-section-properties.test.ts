@@ -124,7 +124,7 @@ test("039b3ea55a 029ee494ef: a heading index cannot change the visible text or a
         expect(text).toBe(htmlToText(html));
         expect(text.endsWith("After")).toBe(true);
         for (const h of tags) {
-          expect(h.title).toBe(text.split("\n")[h.line - 1]);
+          expect(text.split("\n")[h.line - 1]).toBe(h.title);
           expect(h.title).not.toContain("secret");
         }
       }
