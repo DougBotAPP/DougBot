@@ -126,9 +126,17 @@ export function directPageLookup(message: string, tools: readonly ToolDefinition
   const request = words
     .replace(/\b(quant[oa]s \p{L}+ (?:no m(?:ax|in)imo )?)pode (?=ter\b)/gu, "$1")
     .replace(/\b(?:nao |do not |don't )(\w+)\b/g, (whole, verb) => (asksForWork(verb) ? "" : whole));
+  // A file named in a document's example can be the subject of the question.
+  // Keep the name, paths, local qualifiers and any other work in the checks.
+  const sources = words
+    .replace(/\b(?:configuravel|configuraveis|configurable|local-part)\b/g, " ")
+    .replace(
+      /\b(no exemplo(?: de [\p{L} -]{1,60})? para o |in the example(?: of [\p{L} -]{1,60})? for the )(?:arquivo|file) (?=[\p{L}\d_-]+, (?:quais|qual|quant[oa]s|what|how|which)\b)/gu,
+      "$1",
+    );
   return (
     /[?？](?:$|\s)/.test(words) &&
-    !mentionsLocalTools(words.replace(/\b(?:configuravel|configuraveis|configurable|local-part)\b/g, " ")) &&
+    !mentionsLocalTools(sources) &&
     !/[@`$]|\b(?:chat|conversa|wiki|issues?|tarefas?|portal|gestao|cards?|quadros? (?:de projetos|do cliente|de tarefas)|boards?|cronograma|email|mail|calendario|calendar|agenda|drive|monitor|monitore|avise|notify|login|sign in|reuniao|reunioes|meetings?|calls?|chamadas?|transcri(?:cao|coes)|transcripts?|marcas?|brands?|planilhas?|spreadsheets?|slides?|artefatos?|artifacts?)\b/.test(
       words,
     ) &&

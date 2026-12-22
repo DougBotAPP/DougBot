@@ -11,12 +11,14 @@ const flat = (s: string) => s.replace(/\s+/g, " ").trim();
 
 function quotations(reply: string, includeEllipses = false) {
   // A hard wrap inside a paragraph is whitespace, just as it is in a page read.
-  // Prefer the outer pair to mixed punctuation. Keep Markdown quote lines separate.
+  // A quoted name inside a sentence belongs to the evidence too. Keep adjacent
+  // independent quotations separate, even when both use straight quotes.
   const pattern =
-    /“([^“”]{3,600})”|«([^«»]{3,600})»|"([^"]{3,600})"|["“«]([^"”»]{3,600})["”»]|^>[ \t]+([^\n]{3,600})$/gm;
+    /“([^“”]{3,600})”|«([^«»]{3,600})»|"((?:[^"]|(?<=[ \t(])"(?=[^\s"])[^"\n\r]{1,120}"(?=[ \t),.:;!?])){3,600})"|["“«]([^"”»]{3,600})["”»]|^>[ \t]+([^\n]{3,600})$/gm;
   const found: string[] = [];
   for (const paragraph of reply.split(/\n[ \t]*\r?\n/)) {
     for (const m of paragraph.matchAll(pattern)) {
+      if (m[3] && m[3].length > 600) continue;
       const q = flat(m[1] ?? m[2] ?? m[3] ?? m[4] ?? m[5] ?? "");
       if (q.length < 24 && !/\b\d+ \p{L}{2}|^[+−-]?\d+(?:[.,]\d+)? \p{L}$/u.test(q)) continue;
       if (!includeEllipses && /…|\.\.\./.test(q)) continue;

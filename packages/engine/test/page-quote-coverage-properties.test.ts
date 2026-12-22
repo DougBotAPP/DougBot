@@ -26,6 +26,24 @@ function read({ address, passages }: { address: string; passages: string[] }, in
   ];
 }
 
+test("725465dfa6: changing a quoted name inside a passage cannot leave both halves verified", () => {
+  const request = `Give the exact quote from each source. ${url(0)} ${url(1)}`;
+  for (const name of ["original", "Example 42", "Água", "🍏"]) {
+    for (const separator of [", ", " ", ". "]) {
+      const phrase = `The document identifies the first file as "${name}"${separator}with a total length of 1428 octets.`;
+      const messages = [
+        ...read({ address: url(0), passages: [specific] }, 0),
+        ...read({ address: url(1), passages: [phrase] }, 1),
+      ];
+      for (const between of [" ", "\n", "\r\n"]) {
+        const answer = `"${specific}"${between}"${phrase}"`;
+        expect(pageQuoteGap(request, answer, messages)).toBe(false);
+        expect(pageQuoteGap(request, answer.replace(`"${name}"`, '"wrong"'), messages)).toBeTruthy();
+      }
+    }
+  }
+});
+
 function* permutations<T>(items: T[]): Generator<T[]> {
   if (!items.length) yield [];
   for (const [i, item] of items.entries()) {

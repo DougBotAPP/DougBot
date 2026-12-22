@@ -5,6 +5,32 @@ import { pageMeasurement } from "../src/page-parts";
 const first = "https://www.rfc-editor.org/rfc/rfc5321.txt";
 const second = "https://www.rfc-editor.org/rfc/rfc5322.txt";
 
+test("587cc16f32: files in documented examples keep the reader, local work keeps normal selection", async () => {
+  const tools = await createWebToolSource().tools({} as ToolContext);
+  for (const name of ["sample", "dados", "a-42"]) {
+    for (const example of [
+      `No exemplo de transferência para o arquivo ${name}, qual o tamanho em bytes?`,
+      `No exemplo para o arquivo ${name}, quantos caracteres cabem?`,
+      `In the example of a request for the file ${name}, what is the size?`,
+      `In the example for the file ${name}, how many rows are allowed?`,
+    ]) {
+      const request = `Read ${first} — ${example}`;
+      expect(directPageLookup(request, tools)).toBe(true);
+      for (const local of ["~/data", "local", "my.csv", "meu arquivo", "logs", "Drive", "a/b"]) {
+        expect(directPageLookup(request.replace(name, local), tools)).toBe(false);
+      }
+      for (const other of [
+        "Compare com o arquivo vendas.",
+        "Save file x.",
+        "Verifique o servidor.",
+        "Use o terminal.",
+      ]) {
+        expect(directPageLookup(`${request} ${other}`, tools)).toBe(false);
+      }
+    }
+  }
+});
+
 test("587cc16f32: asking how many units a field can hold stays a reading until another action is requested", async () => {
   const tools = await createWebToolSource().tools({} as ToolContext);
   for (const field of ["um título", "a linha", "o local-part", "a senha"]) {
