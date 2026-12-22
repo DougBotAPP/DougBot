@@ -56,13 +56,15 @@ const yieldTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
  */
 export async function duplicatePairs<T extends { id: string; content: string }>(items: T[]): Promise<[T, T][]> {
   if (items.length < 2) return [];
+  // On small groups one shared bucket costs less than counting and sorting the words.
+  const indexed = items.length > 48;
   const frequency = new Map<string, number>();
   const sets: Set<string>[] = [];
   for (const [i, item] of items.entries()) {
-    if (i && i % NOTES_PER_YIELD === 0) await yieldTurn();
+    if (indexed && i && i % NOTES_PER_YIELD === 0) await yieldTurn();
     const words = wordSet(item.content);
     sets.push(words);
-    for (const w of words) frequency.set(w, (frequency.get(w) ?? 0) + 1);
+    if (indexed) for (const w of words) frequency.set(w, (frequency.get(w) ?? 0) + 1);
   }
   const rank = (a: string, b: string) =>
     (frequency.get(a) ?? 0) - (frequency.get(b) ?? 0) || (a < b ? -1 : a > b ? 1 : 0);
@@ -71,10 +73,10 @@ export async function duplicatePairs<T extends { id: string; content: string }>(
   const matches: [T, T][][] = [];
   let compared = 0;
   for (const [i, words] of sets.entries()) {
-    if (i && i % NOTES_PER_YIELD === 0) await yieldTurn();
+    if (indexed && i && i % NOTES_PER_YIELD === 0) await yieldTurn();
     // The empty string is not a word. Two empty word sets match one another.
     const length = words.size - Math.ceil(words.size * SAME_ITEM_SIMILARITY) + 1;
-    const prefix = words.size ? [...words].sort(rank).slice(0, length) : [""];
+    const prefix = indexed && words.size ? [...words].sort(rank).slice(0, length) : [""];
     let first = i;
     for (const word of prefix) {
       for (const j of index.get(word) ?? []) {

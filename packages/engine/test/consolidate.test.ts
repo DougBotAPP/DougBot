@@ -53,7 +53,14 @@ describe("periodic consolidation", () => {
           expected.push([String(i), String(j)]);
         }
       }
-      expect((await duplicatePairs(rows)).map(([a, b]) => [a.id, b.id])).toEqual(expected);
+      // Unrelated notes move the group across the indexing threshold without changing the order or the matches.
+      for (const count of [rows.length, 48, 49]) {
+        const extra = Array.from({ length: count - rows.length }, (_, i) => ({
+          id: `n${i}`,
+          content: `unrelated${i}`,
+        }));
+        expect((await duplicatePairs([...rows, ...extra])).map(([a, b]) => [a.id, b.id])).toEqual(expected);
+      }
     }
     await check(
       [],
@@ -77,7 +84,10 @@ describe("periodic consolidation", () => {
         id: String(start),
         content: words.slice(start, size).join(" "),
       }));
-      expect((await duplicatePairs(rows)).map(([a, b]) => [a.id, b.id])).toEqual([["0", String(size / 5)]]);
+      const extra = Array.from({ length: 48 }, (_, i) => ({ id: `n${i}`, content: `unrelated${i}` }));
+      for (const group of [rows, [...rows, ...extra]]) {
+        expect((await duplicatePairs(group)).map(([a, b]) => [a.id, b.id])).toEqual([["0", String(size / 5)]]);
+      }
     }
   });
 
