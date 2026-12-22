@@ -2276,22 +2276,19 @@ interface ChannelLatestPage {
 }
 
 export async function getMessage(db: Executor, orgId: string, messageId: string): Promise<Message | null> {
-  if (cachesEnabled() && !("rollback" in db)) {
-    const key = `${orgId}:${messageId}`;
-    const hit = caches.recentMessages.get(key) as Message | undefined;
-    if (hit) return hit;
+  const load = async () => {
     const [row] = await db
       .select()
       .from(messages)
       .where(and(eq(messages.id, messageId), eq(messages.orgId, orgId)));
-    if (row) caches.recentMessages.set(key, row);
     return row ?? null;
-  }
-  const [row] = await db
-    .select()
-    .from(messages)
-    .where(and(eq(messages.id, messageId), eq(messages.orgId, orgId)));
-  return row ?? null;
+  };
+  if ("rollback" in db) return load();
+  return caches.recentMessages.getOrLoad(
+    `${orgId}:${messageId}`,
+    load,
+    (row) => row !== null,
+  ) as Promise<Message | null>;
 }
 
 /**

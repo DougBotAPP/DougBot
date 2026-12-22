@@ -1,9 +1,7 @@
 import { grantedTo, type MachineDisk, SHARED_COMPUTER_PROTOCOL, sharedFolderOf } from "@dougbot/adapters";
 import { and, type Database, desc, eq, inArray, isNull, ne, notInArray, or, rowsOf, schema, sql } from "@dougbot/db";
 import { BRAND_NAME } from "@dougbot/i18n/brand";
-import { isAppLocale, localeInfo } from "@dougbot/i18n/locale";
 import type { ModelMessage, SystemBlock } from "@dougbot/providers";
-import { agentStyleLine, agentStyleOf, isAgentStyle } from "./agent-style";
 import type { Agent } from "./agents";
 import { readerOf, readerOfMessage } from "./agents-dm-reads";
 import type { AiStatusDeps } from "./ai-status";
@@ -29,6 +27,7 @@ import {
 import { conductPolicy, FOLLOW_THROUGH } from "./conduct-policy";
 import { consultationOrigin, flushReadyHandOffsForPersonTurn, type HandOff, handOffsFrom } from "./consultations";
 import type { SkillLearningMode } from "./context/memory-review";
+import { personNotes } from "./context/person-notes";
 import { OTHER_SKILLS_RULE, type PromptSkillEntry, skillsPromptBlock } from "./context/skill-rules";
 import { teamMemoryForPrompt } from "./context/tools";
 import { inSessionSql, runInSessionSql, sessionWindowAt } from "./conversation-sessions";
@@ -93,7 +92,6 @@ import {
   WHY_YOU_WERE_CALLED,
 } from "./reply-policy";
 import { linePrompt } from "./reporting";
-import { wikiPersonOf } from "./requester";
 import { isRightHand } from "./right-hand";
 import { RIGHT_HAND_RESOLVE } from "./right-hand-defaults";
 import { rightHandPrompt, rightHandTools } from "./right-hand-prompt";
@@ -2500,70 +2498,6 @@ async function loadZone(db: Database, orgId: string, userId: string | null) {
     )
     .where(eq(organizations.id, orgId));
   return row?.mine ?? row?.org ?? "UTC";
-}
-
-/**
- * In one read, the language the person's app shows, for what the agent writes for the app rather than the chat (a
- * file's title, a form's labels; replies still follow the language the person writes in), and how they want agents to
- * talk to them (ADR 0147). Nobody wrote the trigger (another agent's message, a routine's brief): the style of the
- * person behind the run, or of the routine's creator.
- */
-async function personNotes(
-  db: Database,
-  run: AgentRun,
-  authorUserId: string | null,
-  want: { language: boolean; style: boolean },
-): Promise<string[]> {
-  if (!authorUserId) {
-    const line = want.style
-      ? agentStyleLine(await agentStyleOf(db, run.orgId, wikiPersonOf(await runAuthority(db, run))))
-      : null;
-    return line ? [line] : [];
-  }
-  if (!want.language && !want.style) return [];
-  if (cachesEnabled()) {
-    const styleKey = `${run.orgId}:agentStyle:${authorUserId}`;
-    const cachedLocale = caches.userLocales.get(authorUserId);
-    const cachedStyle = caches.orgResources.get(styleKey) as string | null | undefined;
-    let locale: string | null | undefined = cachedLocale;
-    let rawStyle: unknown = cachedStyle;
-    if ((want.language && cachedLocale === undefined) || (want.style && cachedStyle === undefined)) {
-      const { organizationMembers } = schema;
-      const [row] = await db
-        .select({ locale: users.locale, style: organizationMembers.agentStyle })
-        .from(users)
-        .leftJoin(
-          organizationMembers,
-          and(eq(organizationMembers.orgId, run.orgId), eq(organizationMembers.userId, users.id)),
-        )
-        .where(eq(users.id, authorUserId));
-      locale = row?.locale ?? null;
-      rawStyle = isAgentStyle(row?.style) ? row.style : null;
-      caches.userLocales.set(authorUserId, locale);
-      caches.orgResources.set(styleKey, rawStyle);
-    }
-    const language =
-      want.language && isAppLocale(locale)
-        ? `Match the person's message language (including English); app language (${locale}, ${localeInfo(locale).english}) is fallback only.`
-        : null;
-    const style = want.style ? agentStyleLine(isAgentStyle(rawStyle) ? rawStyle : null) : null;
-    return [language, style].filter((l): l is string => l !== null);
-  }
-  const { organizationMembers } = schema;
-  const [row] = await db
-    .select({ locale: users.locale, style: organizationMembers.agentStyle })
-    .from(users)
-    .leftJoin(
-      organizationMembers,
-      and(eq(organizationMembers.orgId, run.orgId), eq(organizationMembers.userId, users.id)),
-    )
-    .where(eq(users.id, authorUserId));
-  const language =
-    want.language && isAppLocale(row?.locale)
-      ? `Match the person's message language (including English); app language (${row.locale}, ${localeInfo(row.locale).english}) is fallback only.`
-      : null;
-  const style = want.style ? agentStyleLine(isAgentStyle(row?.style) ? row.style : null) : null;
-  return [language, style].filter((l): l is string => l !== null);
 }
 
 /** A zone the formatter knows, else "UTC". */
