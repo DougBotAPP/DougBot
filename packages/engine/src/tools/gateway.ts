@@ -66,10 +66,12 @@ import { cutMarked, cutText, pgSafeJson, pgSafeText } from "../format";
 import { mergeReposOfCall, recordMergeDone, reposOfGithubCall } from "../git/repos";
 import {
   formatGuardrailPauseMessage,
+  freshGuardrailsConfig,
   GUARDRAIL_AUDIT_ACTIONS,
   GUARDRAIL_REFUSALS,
   getGuardrailsConfig,
   guardrailPauseOf,
+  type WorkspaceGuardrailsConfig,
 } from "../guardrails";
 import {
   checkDomainPolicy,
@@ -175,6 +177,47 @@ export const PROMPT_INJECTION_AUDIT = "guardrail.prompt_injection";
 
 /** What a guardrail's refusal tells the agent after its reason: the workspace decided it, not the agent's grants. */
 const GUARDRAIL_NOTE = "This is the workspace's own rule: don't retry or work around it; tell the person in one line.";
+
+const policyBlock = (content: string, data: Record<string, unknown>): ToolOutput => ({
+  content: `${content} ${GUARDRAIL_NOTE}`,
+  isError: true,
+  data,
+});
+
+function destinationBlock(guardrails: WorkspaceGuardrailsConfig, tool: ToolDefinition, input: Record<string, unknown>) {
+  if (guardrails.domains.mode !== "off") {
+    const urls = extractUrlsFromToolInput(tool.name, input);
+    const verdict = urls.length > 0 ? checkDomainPolicy(urls, guardrails.domains) : null;
+    if (verdict && !verdict.allowed) {
+      return policyBlock(
+        `Blocked by the workspace's domain policy: ${verdict.reason ?? "that domain is not allowed"}.`,
+        {
+          code: "guardrail.domain_blocked",
+          refusal: GUARDRAIL_REFUSALS.domain,
+          domain: verdict.blockedDomain,
+        },
+      );
+    }
+  }
+  if (guardrails.outbound.emailDomainsMode !== "off" || guardrails.outbound.whatsappMode !== "off") {
+    const verdict = checkOutboundPolicy(tool.name, tool.scope, input, guardrails.outbound);
+    if (!verdict.allowed) {
+      return policyBlock(
+        `Blocked by the workspace's recipient policy: ${verdict.reason ?? "that recipient is not allowed"}.`,
+        { code: "guardrail.outbound_blocked", refusal: GUARDRAIL_REFUSALS.outbound, target: verdict.target },
+      );
+    }
+  }
+  return null;
+}
+
+function dlpBlock(findings: ReturnType<typeof scanDlpInput>["findings"]) {
+  const found = findings.map((f) => `${f.detector}(${f.count})`).join(", ");
+  return policyBlock(
+    `Blocked by the workspace's DLP policy: sensitive data detected (${found}). Remove or redact it and try again.`,
+    { code: "guardrail.dlp_blocked", refusal: GUARDRAIL_REFUSALS.dlp, detectors: findings.map((f) => f.detector) },
+  );
+}
 
 /** Merge, deploy and rollback need a person whatever a connector says, unless the agent never asks (ADR 0173). */
 export const ALWAYS_SENSITIVE = /(^|[^a-z])(merge|deploy|rollback|revert_deploy|promote)([^a-z]|$)/i;
@@ -1373,14 +1416,8 @@ export function createToolGateway(deps: {
     const guardrails = await getGuardrailsConfig(ctx.db, ctx.orgId);
     const pause = guardrailPauseOf(guardrails, { agentId: ctx.agentId, personWaiting: false });
     if (pause) return { refused: `${formatGuardrailPauseMessage(pause)} ${GUARDRAIL_NOTE}` };
-    if (guardrails.outbound.emailDomainsMode !== "off" || guardrails.outbound.whatsappMode !== "off") {
-      const verdict = checkOutboundPolicy(tool.name, tool.scope, input, guardrails.outbound);
-      if (!verdict.allowed) {
-        return {
-          refused: `Blocked by the workspace's recipient policy: ${verdict.reason ?? "that recipient is not allowed"}. ${GUARDRAIL_NOTE}`,
-        };
-      }
-    }
+    const destination = destinationBlock(guardrails, tool, input);
+    if (destination) return { refused: destination.content };
     let asks = false;
     if (guardrails.dlp.mode !== "off" && shouldScanToolForDlp(tool, guardrails.dlp.scope, true)) {
       const scan = scanDlpInput(input, guardrails.dlp);
@@ -1663,7 +1700,8 @@ export function createToolGateway(deps: {
     const listed = personalAction ? await personalAppTools(ctx) : await allToolsWith(ctx, approval.tool);
     const tool = listed.get(approval.tool);
     // Why the approved action can't run any more; null = it may.
-    const refusal = async (): Promise<string | null> => {
+    let auditInput = approval.params;
+    const refusal = async (): Promise<string | ToolOutput | null> => {
       if (expected !== approval.actionHash) return "Approval does not match the action";
       if (!tool) {
         const lost = await personalLostNote(ctx, approval.tool);
@@ -1671,9 +1709,24 @@ export function createToolGateway(deps: {
       }
       if (!tool || tool.scope !== approval.scope || (tool.connectionId ?? null) !== approval.connectionId)
         return `The tool ${approval.tool} is no longer available (its connector was removed or changed since the approval): say so, and that once it's connected again, asking again runs it`;
-      const access = accessWithNeeds(await freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId), tool);
+      const [keys, rules] = await Promise.all([
+        freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId),
+        freshGuardrailsConfig(ctx.db, ctx.orgId),
+      ]);
+      const access = accessWithNeeds(keys, tool);
+      // The exact approved arguments are immutable. If they now require redaction, refuse the send.
+      const dlp = rules.dlp;
+      if (dlp.mode !== "off" && shouldScanToolForDlp(tool, dlp.scope, isOutsideTool(tool, approval.params))) {
+        const scan = scanDlpInput(approval.params, dlp);
+        if (scan.matched) {
+          auditInput = scan.redactedInput;
+          if (dlp.mode === "block" || dlp.mode === "redact") return dlpBlock(scan.findings);
+        }
+      }
       if (!isAllowed(access.state))
         return `Not allowed: this agent lost the scope ${access.of.scope} since the approval. An admin can give it back on the agent's page in Tools and access (in Portuguese, Ferramentas e acesso); then asking again runs it`;
+      const destination = destinationBlock(rules, tool, approval.params);
+      if (destination) return destination;
       // Rules about the arguments again: a repository or recipient may have been removed while waiting.
       const check = await checkToolCall(tool, approval.params, ctx);
       if (!check.ok) return check.message;
@@ -1691,7 +1744,8 @@ export function createToolGateway(deps: {
     let output: ToolOutput;
     let outside = false;
     const refused = await refusal();
-    if (refused || !tool) output = { content: refused ?? "Not allowed", isError: true };
+    if (refused || !tool)
+      output = typeof refused === "object" && refused ? refused : { content: refused ?? "Not allowed", isError: true };
     else {
       // Claim the execution first: a retried job never runs the action twice. One approved ahead may have been
       // withdrawn or lapsed since it was read: only a row still approved runs.
@@ -1764,8 +1818,9 @@ export function createToolGateway(deps: {
           tool: tool.name,
           kind,
           connector: tool.connectorLabel ?? null,
-          title: approval.title,
-          input: approval.params,
+          title: auditInput === approval.params ? approval.title : callTitle(tool, auditInput),
+          input: auditInput,
+          refusal: typeof output.data?.refusal === "string" ? output.data.refusal : null,
           outcome,
           reason: outcome === "done" ? null : shown(output.shownContent ?? output.content),
           approvalId: approval.id,
@@ -2188,31 +2243,8 @@ export function createToolGateway(deps: {
       // The workspace's guardrails (docs/adr/doug-0136-guardrails-and-governance.md), on every brain: the web domains
       // and recipients it allows, what DLP finds in what leaves, and the calls it says a person approves.
       const guardrails = await getGuardrailsConfig(ctx.db, ctx.orgId);
-      const refusedBy = (content: string, data: Record<string, unknown>) =>
-        finish({ content: `${content} ${GUARDRAIL_NOTE}`, isError: true, data }, "refused");
-      if (guardrails.domains.mode !== "off") {
-        const urls = extractUrlsFromToolInput(tool.name, call.input);
-        const verdict = urls.length > 0 ? checkDomainPolicy(urls, guardrails.domains) : null;
-        if (verdict && !verdict.allowed) {
-          return refusedBy(
-            `Blocked by the workspace's domain policy: ${verdict.reason ?? "that domain is not allowed"}.`,
-            {
-              code: "guardrail.domain_blocked",
-              refusal: GUARDRAIL_REFUSALS.domain,
-              domain: verdict.blockedDomain,
-            },
-          );
-        }
-      }
-      if (guardrails.outbound.emailDomainsMode !== "off" || guardrails.outbound.whatsappMode !== "off") {
-        const verdict = checkOutboundPolicy(tool.name, tool.scope, call.input, guardrails.outbound);
-        if (!verdict.allowed) {
-          return refusedBy(
-            `Blocked by the workspace's recipient policy: ${verdict.reason ?? "that recipient is not allowed"}.`,
-            { code: "guardrail.outbound_blocked", refusal: GUARDRAIL_REFUSALS.outbound, target: verdict.target },
-          );
-        }
-      }
+      const destination = destinationBlock(guardrails, tool, call.input);
+      if (destination) return finish(destination, "refused");
       /** Why the workspace's DLP holds this call for a person (`approve`), when it does. */
       let dlpAsks: string | null = null;
       if (guardrails.dlp.mode !== "off" && shouldScanToolForDlp(tool, guardrails.dlp.scope, outside)) {
@@ -2222,14 +2254,7 @@ export function createToolGateway(deps: {
           // Detectors and counts only: never the data itself, in the answer or the log.
           const found = scan.findings.map((f) => `${f.detector}(${f.count})`).join(", ");
           if (guardrails.dlp.mode === "block") {
-            return refusedBy(
-              `Blocked by the workspace's DLP policy: sensitive data detected (${found}). Remove or redact it and try again.`,
-              {
-                code: "guardrail.dlp_blocked",
-                refusal: GUARDRAIL_REFUSALS.dlp,
-                detectors: scan.findings.map((f) => f.detector),
-              },
-            );
+            return finish(dlpBlock(scan.findings), "refused");
           }
           await recordAudit(ctx.db, {
             orgId: ctx.orgId,

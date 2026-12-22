@@ -429,13 +429,18 @@ const cacheKey = (orgId: string) => `${orgId}:guardrails`;
 
 /** The workspace's guardrails, cached per process (`caches.orgs`) and dropped by every write here. */
 export async function getGuardrailsConfig(db: Executor, orgId: string): Promise<WorkspaceGuardrailsConfig> {
-  return (await caches.orgs.getOrLoad(cacheKey(orgId), async () => {
-    const [row] = await db
-      .select({ guardrails: organizationSettings.guardrails })
-      .from(organizationSettings)
-      .where(eq(organizationSettings.orgId, orgId));
-    return normalizeGuardrails(row?.guardrails);
-  })) as WorkspaceGuardrailsConfig;
+  return (await caches.orgs.getOrLoad(cacheKey(orgId), () =>
+    freshGuardrailsConfig(db, orgId),
+  )) as WorkspaceGuardrailsConfig;
+}
+
+/** A decision may have waited on a different worker from the one that changed the policy. */
+export async function freshGuardrailsConfig(db: Executor, orgId: string): Promise<WorkspaceGuardrailsConfig> {
+  const [row] = await db
+    .select({ guardrails: organizationSettings.guardrails })
+    .from(organizationSettings)
+    .where(eq(organizationSettings.orgId, orgId));
+  return normalizeGuardrails(row?.guardrails);
 }
 
 // ── The kill switch ──────────────────────────────────────────────────────────
