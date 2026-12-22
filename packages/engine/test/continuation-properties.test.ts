@@ -155,6 +155,18 @@ test("8006a39e3f: a spelling hint points only to an unambiguous option and chara
     expect(await check(["urgente", "comum"], bad)).not.toContain("differs only");
 });
 
+test("961aae3bb1: broken JSON gets one bounded revision, without overriding secrets or a stop", async () => {
+  const draftRequest = "Return only a valid JSON object.";
+  for (const judged of ['{"ke\ny":"text"}', '{"key":"te\rxt"}', '{"key":true,}', '{"key":"value" "other":2}']) {
+    const t = { ...turn("conversation", "done", { count: 0 }), draftRequest, judged };
+    const decision = await decideTurnEnd(t);
+    expect(decision.nudge).toContain("invalid JSON");
+    expect((await decideTurnEnd({ ...t, state: advance(t.state, decision, t.executed) })).outcome).toBe("done");
+    expect((await decideTurnEnd({ ...t, verdict: async () => "secret" })).rule).toBe("secret");
+    expect((await decideTurnEnd({ ...t, bound: "step_limit" })).rule).toBe("step_limit");
+  }
+});
+
 test("all decision families consume a finite allowance, even with no tool progress", async () => {
   const cases: Partial<TurnEnd>[] = [
     {},

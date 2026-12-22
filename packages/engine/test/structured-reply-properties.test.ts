@@ -1,5 +1,7 @@
 import { expect, test } from "bun:test";
 import { mediaCandidate, replyTextSkip } from "../src/agent-media";
+import { isJsonContainer } from "../src/format";
+import { labelInstruction } from "../src/json-labels";
 
 function eligible(body: string) {
   return mediaCandidate(
@@ -49,5 +51,39 @@ test("617f936bab 48509d214b: JSON answers need no spontaneous reaction, and pros
   ]) {
     expect(replyTextSkip(prose)).toBeNull();
     expect(eligible(prose)).toBe(true);
+  }
+});
+
+test("961aae3bb1: a raw control in a JSON key or value must not escape review or invite media", () => {
+  for (const draftRequest of [
+    "Use um rótulo por tarefa entre aberto e pronto. JSON classes.",
+    "Responda somente com um objeto JSON válido, sem Markdown.",
+    "Return only a valid JSON object.",
+  ])
+    for (let i = 0; i < 32; i++) {
+      const bad = String.fromCharCode(i);
+      for (const [k, v] of [
+        [`ch${bad}ave`, "valor"],
+        ["chave", `va${bad}lor`],
+      ] as const) {
+        const valid = JSON.stringify({ [k]: v, classes: ["pronto"] }, null, 2);
+        const broken = valid.replace(JSON.stringify(bad).slice(1, -1), bad);
+        expect(isJsonContainer(valid)).toBe(true);
+        expect(isJsonContainer(broken)).toBe(false);
+        expect(eligible(valid)).toBe(false);
+        expect(eligible(broken)).toBe(false);
+        expect(labelInstruction(draftRequest, valid)).toBeUndefined();
+        const correction = labelInstruction(draftRequest, broken);
+        expect(correction).toContain("invalid JSON");
+        expect(correction).not.toContain(k);
+        expect(correction).not.toContain(v);
+      }
+    }
+  const draft = '{"key":"abc\ndef"}';
+  for (const request of ["Show a JSON example.", "Do not return only a valid JSON object.", "Explain this."])
+    expect(labelInstruction(request, draft)).toBeUndefined();
+  for (const prose of ["{ok}", '{"hi"}', '{"hi":', 'Text {"k":"v"}', "[link](https://example.org)"]) {
+    expect(eligible(prose)).toBe(true);
+    expect(labelInstruction("Return only a valid JSON object.", prose)).toBeUndefined();
   }
 });

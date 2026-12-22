@@ -1,3 +1,5 @@
+import { isObjectDraft } from "./format";
+
 /** A direct request for one label per item from an explicit list of simple names.
  * The choices stay in the person's message. Never put them into instructions. */
 function jsonLabels(request: string) {
@@ -50,27 +52,36 @@ function spellingHint(value: string, choices: Set<string>) {
   return hint;
 }
 
-/** Before drafting, explain the shape. Afterwards, only request a revision for a
- * demonstrable count or membership mismatch. The agent decides what each item means. */
+const OBJECT_ONLY =
+  /(?:^|[.?!;\n])[ \t]*(?:(?:return|answer|respond) only (?:with )?(?:a )?(?:valid )?json object|responda (?:somente|apenas) com (?:um )?objeto json)\b/i;
+
+/** Before drafting, explain the shape. Afterwards, check syntax and explicit
+ * constraints on labels. The agent decides what each item means. */
 export function labelInstruction(request: string, reply?: string) {
   if (reply !== undefined && !/^\s*\{/.test(reply)) return;
   const choices = jsonLabels(request);
+  if (!choices && (reply === undefined || !OBJECT_ONLY.test(request))) return;
+  let data: Record<string, unknown> | undefined;
+  if (reply !== undefined) {
+    try {
+      data = JSON.parse(reply);
+    } catch {
+      if (isObjectDraft(reply))
+        return "The draft is invalid JSON. Return one valid object. Check every key and value, escape control characters inside strings and preserve the requested spellings.";
+      return;
+    }
+  }
   if (!choices) return;
   const count = labelCount(request);
   const instruction = `Return ${count ? `exactly ${count} labels, ` : ""}one label per input item in its original order. Check each item's case against the evidence. Options may repeat or go unused. Copy each chosen label exactly into the JSON array.`;
-  if (reply === undefined) return instruction;
-  try {
-    const data = JSON.parse(reply);
-    const [values, other] = Object.entries(data)
-      .filter(([key]) => /^(?:classes|labels|r[oó]tulos)$/iu.test(key))
-      .map(([, value]) => value);
-    if (other !== undefined || !Array.isArray(values) || !values.every((v) => typeof v === "string")) return;
-    if (count && values.length !== count) return `The draft has ${values.length} labels. ${instruction}`;
-    for (const [index, value] of values.entries()) {
-      if (!choices.has(value))
-        return `Label ${index + 1} is outside the allowed set. ${spellingHint(value, choices)}${instruction}`;
-    }
-  } catch {
-    // A partial answer has no reliable field positions.
+  if (!data) return instruction;
+  const [values, other] = Object.entries(data)
+    .filter(([key]) => /^(?:classes|labels|r[oó]tulos)$/iu.test(key))
+    .map(([, value]) => value);
+  if (other !== undefined || !Array.isArray(values) || !values.every((v) => typeof v === "string")) return;
+  if (count && values.length !== count) return `The draft has ${values.length} labels. ${instruction}`;
+  for (const [index, value] of values.entries()) {
+    if (!choices.has(value))
+      return `Label ${index + 1} is outside the allowed set. ${spellingHint(value, choices)}${instruction}`;
   }
 }

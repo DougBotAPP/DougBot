@@ -125,3 +125,5 @@ eligible backup with the original prompt, and fails immediately with `empty_repl
 ## Addendum (2026-12-22) — Explicit JSON label lists
 
 When a person asks for one label per item from a closed list, a value outside that list or a mismatch with an explicit label count can trigger the same bounded revision as an arithmetic mismatch. The check reports only positions and counts. The agent checks meaning against the evidence. Secret handling, wakeups and progress limits keep precedence.
+
+The same revision covers a closed but malformed object when the person explicitly requires a JSON object or a closed list of labels in JSON. A syntax error never supplies text for the correction. The model rewrites the draft within the existing allowance.

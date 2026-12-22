@@ -3,6 +3,10 @@ import { cutText, pgSafeText } from "@dougbot/tokens/text";
 
 export { cutText, pgSafeText };
 
+/** A closed object with a quoted first key can be a data delivery even if parsing fails. */
+export const isObjectDraft = (text: string) =>
+  text.trimEnd().endsWith("}") && /^\s*\{\s*"(?:[^"\\]|\\.)*"\s*:/.test(text);
+
 /** Whether the entire reply is a JSON object or array. */
 export function isJsonContainer(text: string) {
   if (!/^\s*[[{]/.test(text)) return false;

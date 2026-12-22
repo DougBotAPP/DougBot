@@ -20,7 +20,7 @@ import { getChannelCached } from "./context";
 import { currentSessionFilters } from "./conversation-sessions";
 import { isAgentOnlyDm } from "./dms";
 import { publishMessageCreated } from "./events";
-import { isJsonContainer } from "./format";
+import { isJsonContainer, isObjectDraft } from "./format";
 import type { Judge, JudgeQuestion } from "./judge";
 import {
   AGENT_GIF_CATEGORIES,
@@ -198,7 +198,9 @@ const MEASUREMENT_ROW =
   /^(?:[\p{L}_][\p{L}\p{N}\p{M}_]*[ \t]*=[ \t]*[+-]?\d+(?:[.,]\d+)?(?:[eE][+-]?\d+)?(?:[ \t]+|$)){2,}$/u;
 function structuredReply(text: string) {
   return (
-    (text.includes("=") && MEASUREMENT_ROW.test(text.split(/\r?\n/, 1)[0]?.trimEnd() ?? "")) || isJsonContainer(text)
+    (text.includes("=") && MEASUREMENT_ROW.test(text.split(/\r?\n/, 1)[0]?.trimEnd() ?? "")) ||
+    isObjectDraft(text) ||
+    isJsonContainer(text)
   );
 }
 /** Ends asking something (an emoji after the question mark still asks). */
