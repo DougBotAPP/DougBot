@@ -1,4 +1,5 @@
 import {
+  notifyManager,
   type QueryClient,
   useInfiniteQuery,
   useIsMutating,
@@ -92,6 +93,8 @@ export const useApprovals = (orgId: string) => {
   });
 };
 
+const cardApprovalsKey = (orgId: string, messageId: string) => [...keys.approvals(orgId), "card", messageId];
+
 /** One approval (inline card when it isn't in the list yet). */
 export const useApproval = (orgId: string, approvalId: string, enabled = true) => {
   const api = useApi();
@@ -109,7 +112,7 @@ export const useApproval = (orgId: string, approvalId: string, enabled = true) =
 export const useCardApprovals = (orgId: string, messageId: string, enabled = true) => {
   const api = useApi();
   return useQuery({
-    queryKey: [...keys.approvals(orgId), "card", messageId],
+    queryKey: cardApprovalsKey(orgId, messageId),
     queryFn: () => api.approvals.list(orgId, { messageId }),
     enabled,
   });
@@ -117,13 +120,23 @@ export const useCardApprovals = (orgId: string, messageId: string, enabled = tru
 
 /** Puts a fresh approval in the caches (decision responses, WebSocket events). */
 export function cacheApproval(qc: ReturnType<typeof useQueryClient>, orgId: string, approval: Approval) {
-  qc.setQueryData<Approval[]>(keys.approvals(orgId), (list) => {
-    if (!list) return list;
-    const previous = list.find((a) => a.id === approval.id);
-    const merged = keepOwnRights(previous, approval);
-    return previous ? list.map((a) => (a.id === approval.id ? merged : a)) : [merged, ...list];
+  const listKey = keys.approvals(orgId);
+  const oneKey = keys.approval(orgId, approval.id);
+  const cardKey = approval.messageId && cardApprovalsKey(orgId, approval.messageId);
+  const list = qc.getQueryData<Approval[]>(listKey);
+  const card = cardKey ? qc.getQueryData<Approval[]>(cardKey) : undefined;
+  const same = (a: Approval) => a.id === approval.id;
+  // Any of the three reads may have overtaken the event. An old card can also outlive the newest-100 list.
+  const known = [qc.getQueryData<Approval>(oneKey), list?.find(same), card?.find(same)];
+  const latest = known.reduce<Approval>((current, old) => mergeApproval(old, current), approval);
+  // Older servers set canDecide on every personal event, even the one announcing a decision.
+  const merged = latest.canDecide && latest.status !== "pending" ? { ...latest, canDecide: false } : latest;
+  const update = (rows: Approval[]) => (rows.some(same) ? rows.map((a) => (same(a) ? merged : a)) : [merged, ...rows]);
+  notifyManager.batch(() => {
+    if (list) qc.setQueryData(listKey, update(list));
+    if (cardKey && card) qc.setQueryData(cardKey, update(card));
+    qc.setQueryData(oneKey, merged);
   });
-  qc.setQueryData<Approval>(keys.approval(orgId, approval.id), (prev) => keepOwnRights(prev, approval));
   // One prepared ahead is also on its routine's page (approved, ran, withdrawn).
   if (approval.routineId) void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
   // One in a thread is in the Threads entry's red count: decided elsewhere, nothing is posted there to refresh it.
@@ -136,8 +149,15 @@ export function cacheApproval(qc: ReturnType<typeof useQueryClient>, orgId: stri
  * read) says they may decide, and it wins whichever arrives first: the channel's event usually lands before it, and
  * keeping the earlier false left the card with "Esperando <you>" and no buttons.
  */
-function keepOwnRights(previous: Approval | undefined, approval: Approval): Approval {
+function mergeApproval(previous: Approval | undefined, approval: Approval): Approval {
   if (!previous) return approval;
+  // A decision cannot go back to pending. A scheduled approval can still be withdrawn or expire before it runs.
+  if (previous.status !== "pending" && approval.status === "pending") return previous;
+  if (approval.status === "approved" && previous.status !== "pending") {
+    if (previous.status !== "approved") return previous;
+    // A result can also explain why the action was skipped, without an execution timestamp.
+    if ((previous.executedAt && !approval.executedAt) || (previous.result && !approval.result)) return previous;
+  }
   // A waiting request's call never changes: what we may edit of it stays too.
   if (approval.status === "pending") {
     return {

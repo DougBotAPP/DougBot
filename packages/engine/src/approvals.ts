@@ -1127,7 +1127,7 @@ export async function publishApproval(
       approval: {
         ...theirs,
         editableDraft,
-        canDecide: true,
+        canDecide: approval.status === "pending",
         canCancel: approval.status === "approved" && aheadLive(approval),
       },
     });
