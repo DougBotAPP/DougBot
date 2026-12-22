@@ -285,23 +285,25 @@ function lineRange(asked: string, total: number): { from: number; to: number } |
 }
 
 /** Reserve the actual URL and heading, plus room for the largest continuation in this range. */
-function linesText(o: PartRequest, lines: string[], from: number, to: number, title?: string) {
+function linesText(o: PartRequest, page: PageIndex, from: number, to: number, title?: string) {
+  const { lines } = page;
   const label = title ? `Section "${title}", lines` : "Lines";
   const head = (last: number) => `Page: ${o.url}\n${label} ${from}-${last} of ${lines.length}:\n`;
   const tail = (last: number) =>
     last < to ? `\n\n[Cut at line ${last} of ${to}: continue with lines "${last + 1}-${to}".]` : "";
   const budget = o.budget - head(to).length - (from < to ? tail(to - 1).length : 0);
-  let used = 0;
-  let last = from - 1;
-  const out: string[] = [];
-  for (let i = from; i <= to; i++) {
-    const line = lines[i - 1] ?? "";
-    if (out.length > 0 && used + line.length + 1 > budget) break;
-    out.push(out.length === 0 ? cutText(line, Math.max(0, budget)) : line);
-    used += line.length + 1;
-    last = i;
-  }
-  return { found: true, text: head(last) + out.join("\n") + tail(last) };
+  let last = from;
+  const first = lines[from - 1] ?? "";
+  let used = first.length + 1;
+  while (last < to && used + (lines[last]?.length ?? 0) + 1 <= budget) used += (lines[last++]?.length ?? 0) + 1;
+  const start = page.offsets?.[from - 1];
+  const body =
+    last === from
+      ? cutText(first, Math.max(0, budget))
+      : start === undefined
+        ? lines.slice(from - 1, last).join("\n")
+        : o.text.slice(start, start + used - 1);
+  return { found: true, text: head(last) + body + tail(last) };
 }
 
 /** A line around its match, when it is too long to give whole. */
@@ -349,6 +351,7 @@ interface PageIndex {
   lines: string[];
   search?: SearchIndex;
   sections?: NumberedHeading[];
+  offsets?: Uint32Array;
   titles?: ReturnType<typeof headingIndex>;
 }
 const indexed = new WeakMap<object, PageIndex>();
@@ -546,12 +549,18 @@ function readPart(o: PartRequest, owner?: object) {
   const keep = Boolean(owner) && lines.length * 24 <= o.text.length && o.text.length <= KEPT_PAGE_CHARS;
   if (owner && keep && cached !== page) indexed.set(owner, page);
   const total = lines.length;
+  // Only a second read of a retained page pays for the line offsets. Reuse its original text for excerpts.
+  if (cached === page && !page.offsets && (o.pick.lines || o.pick.section)) {
+    const offsets = new Uint32Array(total);
+    for (let i = 1; i < total; i++) offsets[i] = (offsets[i - 1] ?? 0) + (lines[i - 1]?.length ?? 0) + 1;
+    page.offsets = offsets;
+  }
   if (o.pick.lines?.trim()) {
     const range = lineRange(o.pick.lines, total);
     if (!range) {
       return { found: false, text: `Page: ${o.url}\nNo lines "${o.pick.lines}": it has lines 1-${total}.` };
     }
-    return linesText(o, lines, range.from, range.to);
+    return linesText(o, page, range.from, range.to);
   }
 
   if (o.pick.section?.trim()) {
@@ -590,9 +599,13 @@ function readPart(o: PartRequest, owner?: object) {
         text: `Page: ${o.url}\nNo heading "${o.pick.section}" on this page. ${listed.length > 0 ? `Its headings closest to it:\n${listed.map((h) => `${h.line}: ${h.title}`).join("\n")}` : "It has no headings: use `find` or `lines`."}`,
       };
     }
-    const next = headings.find((h) => h.line > within.line && h.level <= within.level);
-    const to = next ? next.line - 1 : total;
-    return linesText(o, lines, within.line, to, within.title);
+    let next = headings.indexOf(within) + 1;
+    while (next < headings.length) {
+      const h = headings[next++];
+      if (h && h.line > within.line && h.level <= within.level)
+        return linesText(o, page, within.line, h.line - 1, within.title);
+    }
+    return linesText(o, page, within.line, total, within.title);
   }
 
   const phrase = fold(o.pick.find ?? "");

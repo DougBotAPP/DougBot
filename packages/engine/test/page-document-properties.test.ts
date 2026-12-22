@@ -159,3 +159,32 @@ test("7e77fd842e: continued ranges and sections never skip a line when the URL o
         }
       }
 });
+
+test("b1c387f17b 7e77fd842e: a retained range never reuses line offsets after the same page changes", () => {
+  const owner = {};
+  for (const n of [2048, 80, 900, 8])
+    for (const nl of ["\n", "\r\n"]) {
+      const lines = Array.from({ length: n }, (_, i) =>
+        i % 17 === 0 ? "" : (i % 2 ? "é🌍中" : "⚙️").repeat(15 + (i % 4)),
+      );
+      lines[2] = "## Event";
+      lines[n - 2] = "## Other";
+      const text = lines.join(nl);
+      const page = { text, headings: pageHeadings(text), url };
+      for (const budget of [350, 4096, 20000])
+        for (const pick of [
+          { section: "Event" },
+          { lines: "2-7" },
+          { lines: "3-300" },
+          { lines: `${n - 5}-${n}` },
+          { lines: `1-${n}` },
+          { lines: `${n}-${n}` },
+        ]) {
+          const read = { ...page, budget, pick };
+          const expected = pagePart(read);
+          expect(pagePart(read, owner)).toEqual(expected);
+          expect(pagePart(read, owner)).toEqual(expected);
+          expect(expected.text.length).toBeLessThanOrEqual(budget);
+        }
+    }
+});
