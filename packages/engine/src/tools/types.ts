@@ -290,6 +290,8 @@ export interface ToolListing {
   names?: readonly string[];
   /** Searches can skip a cold server only when every query names a specific app. */
   queries?: readonly string[];
+  /** A source that skips this tentative exact lookup needs the ordinary search if any name is unavailable. */
+  exactSearch?: { names: readonly string[]; deferred?: true };
   /** Set by a source when discovery must stay available even if it returned no tools. */
   deferred?: boolean;
   /** A pending personal account binds this session to its requester before its tools arrive (ADR 0099). */

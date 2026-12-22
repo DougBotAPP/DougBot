@@ -1497,15 +1497,15 @@ export function createMediaGenerationToolSource(deps: MediaDeps): ToolSource {
       if (!deps.zimMedia || agent.mediaMonthlyCredits <= 0) return plan;
       const entry = catalogEntry(deps.zimMedia, deps.db);
       const prompt = listing && !listing.names && !listing.queries;
+      const names = listing?.queries ? listing.exactSearch?.names : listing?.names;
       const unrelated =
-        listing?.names &&
-        !listing.queries &&
-        !listing.names.some((name) => name === GENERATE_VIDEO_TOOL || (!onPlan && name === GENERATE_IMAGE_TOOL));
-      // Discovery keeps a cold wallet off the critical path. Searches, actual media calls and
+        names && !names.some((name) => name === GENERATE_VIDEO_TOOL || (!onPlan && name === GENERATE_IMAGE_TOOL));
+      // Discovery keeps a cold wallet off the critical path. Broad searches, actual media calls and
       // callers without discovery still wait for the full catalog, including its approval prices.
       const cold = entry.until <= Date.now();
       if (listing && cold && (unrelated || (prompt && entry.pending))) {
-        listing.deferred = true;
+        if (listing.exactSearch) listing.exactSearch.deferred = true;
+        else listing.deferred = true;
         return plan;
       }
       const read = mediaCatalog(deps.zimMedia, deps.db).catch(() => null);

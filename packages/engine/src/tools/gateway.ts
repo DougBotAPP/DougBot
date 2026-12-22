@@ -1766,7 +1766,11 @@ export function createToolGateway(deps: {
         (deps.catalog &&
           (target === REQUEST_SECRET_TOOL || browserOpens(target, (args ?? {}) as Record<string, unknown>).length > 0));
       const findQueries = name === ON_DEMAND_FIND && ctx.loadedGroups != null ? directoryQueries(requested.input) : [];
-      const search = findQueries.length > 0 ? { queries: findQueries } : undefined;
+      const search: ToolListing | undefined = findQueries.length > 0 ? { queries: findQueries } : undefined;
+      if (search) {
+        const names = findQueries.map(bareName);
+        if (names.every((n) => TOOL_NAME.test(n) && /[_-]/.test(n))) search.exactSearch = { names };
+      }
       const [listed, authority] = await Promise.all([
         nativeVoice
           ? personalAppTools(ctx)
@@ -1826,7 +1830,14 @@ export function createToolGateway(deps: {
           call = { ...call, name: target, input: args as Record<string, unknown> };
           return;
         }
-        const usable = await grantedFor(ctx, authority, all);
+        let usable = await grantedFor(ctx, authority, all);
+        // Only a granted, exact name wins outright in toolRanker. Missing names, denials and connector
+        // directories can change the matches and guidance, so include the cold catalog for the whole batch.
+        const exact = search?.exactSearch;
+        if (exact?.deferred && exact.names.some((n) => !usable.some((t) => t.name === n && !t.connectionId))) {
+          all = await allTools(ctx, { queries: findQueries });
+          usable = await grantedFor(ctx, authority, all);
+        }
         const blocked = async () => ({ ...(await lacking(ctx, authority, all, usable)), notes: appsNotes });
         const discovery = FIND_TOOLS.test(name) || name === ON_DEMAND_USE;
         const resolved = resolveCall(
