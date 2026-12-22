@@ -1,10 +1,12 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useEffect } from "react";
 import { usagePauseRefetchMs } from "../lib/routine-view";
 import { movedInAgenda } from "../lib/team-agenda";
 import type { AudienceChoice } from "../lib/who-sees";
 import type { RealtimeConnection } from "../realtime/connection";
+import { useApiMutation, useApiQuery } from "./api-hooks";
 import { routinesQuery } from "./boot-queries";
+import type { ApiClient } from "./client";
 import { useApi } from "./context";
 import { dropIssueFromLists, isIssue, issueListsOf, writeIssueIntoLists, writeIssueToOne } from "./issue-cache";
 import { keys } from "./keys";
@@ -90,15 +92,11 @@ export function useMoveInQueue(orgId: string) {
   });
 }
 
-export const useIssue = (orgId: string, number: number, enabled = true) => {
-  const api = useApi();
-  return useQuery({
+export const useIssue = (orgId: string, number: number, enabled = true) =>
+  useApiQuery(keys.issue(orgId, number), (api) => api.issues.get(orgId, number), {
     enabled,
-    queryKey: keys.issue(orgId, number),
-    queryFn: () => api.issues.get(orgId, number),
     refetchInterval: (query) => (query.state.data?.work && query.state.data.work.state !== "stalled" ? 10_000 : false),
   });
-};
 
 /**
  * Where a task's conversation lives (ADR 0145): the one the task already carries, or, once `open`, the one the
@@ -115,14 +113,10 @@ export function useTaskConversation(orgId: string, issue: Pick<Issue, "id" | "co
   return issue.conversation ?? made.data ?? null;
 }
 
-export const useIssueActivity = (orgId: string, id: string | undefined) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.issueActivity(orgId, id ?? ""),
-    queryFn: () => api.issues.activity(orgId, id ?? ""),
+export const useIssueActivity = (orgId: string, id: string | undefined) =>
+  useApiQuery(keys.issueActivity(orgId, id ?? ""), (api) => api.issues.activity(orgId, id ?? ""), {
     enabled: Boolean(id),
   });
-};
 
 export const useIssueConsultations = (orgId: string, id: string | undefined) => {
   const api = useApi();
@@ -190,15 +184,13 @@ export function useIssueLive(
  * already is a task's gives that task back. The board and the thread (its "Tarefa #N") refetch.
  */
 export function useTaskFromMessage(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (messageId: string) => api.issues.fromMessage(orgId, messageId),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: keys.issues(orgId) });
       void qc.invalidateQueries({ queryKey: keys.threads(orgId) });
     },
-  });
+  }));
 }
 
 export function useIssueAction(orgId: string) {
@@ -278,9 +270,7 @@ export function useIssueAction(orgId: string) {
  * list and on the open task, and come back if the server refuses.
  */
 export function useClearStalled(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({ ids, cleared }: { ids: string[]; cleared: boolean }) => api.issues.clearStalled(orgId, ids, cleared),
     onMutate: async ({ ids, cleared }) => {
       const lists = issueListsOf(orgId);
@@ -307,7 +297,7 @@ export function useClearStalled(orgId: string) {
       }
     },
     onSettled: () => refreshBoardReads(qc, orgId, true),
-  });
+  }));
 }
 
 /**
@@ -337,9 +327,7 @@ export function patchedIssue(issue: Issue, patch: IssuePatch): Issue {
  * task's own words and offers to ask again, so it's silent here (no second toast).
  */
 export function useStartAgentOnTask(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: async ({
       issueId,
@@ -370,19 +358,15 @@ export function useStartAgentOnTask(orgId: string) {
       refreshBoardReads(qc, orgId, true);
       void qc.invalidateQueries({ queryKey: keys.calendar(orgId) });
     },
-  });
+  }));
 }
 
 /** The board's columns; they live under the issues key, so any issue change refreshes them too. */
-export const useIssueColumns = (orgId: string) => {
-  const api = useApi();
-  return useQuery({ queryKey: keys.issueColumns(orgId), queryFn: () => api.issues.columns(orgId) });
-};
+export const useIssueColumns = (orgId: string) =>
+  useApiQuery(keys.issueColumns(orgId), (api) => api.issues.columns(orgId));
 
 export function useIssueColumnAction(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (
       action:
         | { type: "add"; name: string; stage: IssueStatus; afterId?: string | null }
@@ -401,19 +385,15 @@ export function useIssueColumnAction(orgId: string) {
     onSuccess: (columns) => qc.setQueryData(keys.issueColumns(orgId), columns),
     // Deleting a column moves its tasks.
     onSettled: () => void qc.invalidateQueries({ queryKey: keys.issues(orgId) }),
-  });
+  }));
 }
 
 /** The tasks' projects; they live under the issues key, so their counts follow every task change. */
-export const useIssueProjects = (orgId: string) => {
-  const api = useApi();
-  return useQuery({ queryKey: keys.issueProjects(orgId), queryFn: () => api.issues.projects(orgId) });
-};
+export const useIssueProjects = (orgId: string) =>
+  useApiQuery(keys.issueProjects(orgId), (api) => api.issues.projects(orgId));
 
 export function useIssueProjectAction(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (
       action:
         | { type: "create"; name: string; color: string }
@@ -433,7 +413,7 @@ export function useIssueProjectAction(orgId: string) {
     },
     // The tasks carry their project's name and colour: they read again too.
     onSettled: () => qc.invalidateQueries({ queryKey: keys.issues(orgId) }),
-  });
+  }));
 }
 
 // ── Routines ─────────────────────────────────────────────────────────────────
@@ -460,30 +440,18 @@ export function useRoutineById(orgId: string, id: string) {
   });
 }
 
-export const useRoutineRuns = (orgId: string, id: string | null) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.routineRuns(orgId, id ?? ""),
-    queryFn: () => api.routines.runs(orgId, id ?? ""),
-    enabled: Boolean(id),
-  });
-};
+export const useRoutineRuns = (orgId: string, id: string | null) =>
+  useApiQuery(keys.routineRuns(orgId, id ?? ""), (api) => api.routines.runs(orgId, id ?? ""), { enabled: Boolean(id) });
 
 /** What thinks on one routine: its own AI, or its agent's (`docs/adr/doug-0085-routine-brain.md`). */
-export const useRoutineBrain = (orgId: string, id: string | null, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.routineBrain(orgId, id ?? ""),
-    queryFn: () => api.routines.brain(orgId, id ?? ""),
+export const useRoutineBrain = (orgId: string, id: string | null, enabled = true) =>
+  useApiQuery(keys.routineBrain(orgId, id ?? ""), (api) => api.routines.brain(orgId, id ?? ""), {
     enabled: Boolean(id) && enabled,
   });
-};
 
 /** Sets an AI of its own for a routine (`RoutineBrainInput`), or `null` to return to the agent's own AI. */
 export function useSetRoutineBrain(orgId: string, id: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: RoutineBrainInput | null): Promise<RoutineBrain> =>
       input === null ? api.routines.clearBrain(orgId, id) : api.routines.setBrain(orgId, id, input),
     meta: { silent: true },
@@ -491,35 +459,23 @@ export function useSetRoutineBrain(orgId: string, id: string) {
       qc.setQueryData(keys.routineBrain(orgId, id), next);
       void qc.invalidateQueries({ queryKey: keys.routines(orgId), exact: true });
     },
-  });
+  }));
 }
 
 /** A webhook routine's address and latest calls (ADR 0106), for who manages it. */
-export const useRoutineHook = (orgId: string, id: string | null) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.routineHook(orgId, id ?? ""),
-    queryFn: () => api.routines.hook(orgId, id ?? ""),
-    enabled: Boolean(id),
-  });
-};
+export const useRoutineHook = (orgId: string, id: string | null) =>
+  useApiQuery(keys.routineHook(orgId, id ?? ""), (api) => api.routines.hook(orgId, id ?? ""), { enabled: Boolean(id) });
 
 /** An MCP event routine's subscriptions (doug-0159), refreshed every 15 s while shown: whether each one listens. */
-export const useRoutineMcpEvents = (orgId: string, id: string | null) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.routineMcpEvents(orgId, id ?? ""),
-    queryFn: () => api.routines.mcpEvents(orgId, id ?? ""),
+export const useRoutineMcpEvents = (orgId: string, id: string | null) =>
+  useApiQuery(keys.routineMcpEvents(orgId, id ?? ""), (api) => api.routines.mcpEvents(orgId, id ?? ""), {
     enabled: Boolean(id),
     refetchInterval: 15_000,
   });
-};
 
 /** Add, change, remove or reconnect one of a routine's MCP event subscriptions. */
 export function useRoutineMcpEventAction(orgId: string, id: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: async (
       action:
         | { kind: "add"; input: McpEventSubscriptionInput }
@@ -534,7 +490,7 @@ export function useRoutineMcpEventAction(orgId: string, id: string) {
       else await api.routines.reconnectMcpEvent(orgId, id, action.subscriptionId);
     },
     onSettled: () => void qc.invalidateQueries({ queryKey: keys.routineMcpEvents(orgId, id) }),
-  });
+  }));
 }
 
 /**
@@ -542,9 +498,7 @@ export function useRoutineMcpEventAction(orgId: string, id: string) {
  * turned off, since a test needs it on).
  */
 export function useRoutineHookAction(orgId: string, id: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: async (
       action: "address" | "secret" | "unsign" | "test" | "onAndTest",
     ): Promise<{ hook: RoutineHook; secret?: string; runId?: string | null }> => {
@@ -557,7 +511,7 @@ export function useRoutineHookAction(orgId: string, id: string) {
     onSuccess: ({ hook }) => qc.setQueryData(keys.routineHook(orgId, id), hook),
     // The list carries the address too, and a test starts a run (both under the routines' key).
     onSettled: () => void qc.invalidateQueries({ queryKey: keys.routines(orgId) }),
-  });
+  }));
 }
 
 /**
@@ -587,9 +541,7 @@ export const useWebhookSetup = (orgId: string, provider: WebhookProvider | null,
 
 /** Makes the webhook, pastes the service's secret or adds it to a GitHub repository; the routines' states follow. */
 export function useWebhookSetupAction(orgId: string, provider: WebhookProvider) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (
       action: { type: "ensure" } | { type: "secret"; secret: string } | { type: "repo"; repo: string },
     ): Promise<WebhookSetup> =>
@@ -602,7 +554,7 @@ export function useWebhookSetupAction(orgId: string, provider: WebhookProvider) 
       qc.setQueryData(keys.webhookSetup(orgId, provider), setup);
       if (setup.receivedAt) void qc.invalidateQueries({ queryKey: keys.routines(orgId), exact: true });
     },
-  });
+  }));
 }
 
 export const useScheduleParse = (
@@ -624,15 +576,12 @@ export const useScheduleParse = (
 };
 
 /** `POST …/routines/parse-rule`: a phrase → rule (fills the picker). */
-export const useRuleParse = (orgId: string, phrase: string, enabled: boolean, timezone?: string) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: ["org", orgId, "routines", "parse-rule", phrase, timezone ?? ""] as const,
-    queryFn: () => api.routines.parseRule(orgId, phrase, timezone),
-    enabled,
-    staleTime: Number.POSITIVE_INFINITY,
-  });
-};
+export const useRuleParse = (orgId: string, phrase: string, enabled: boolean, timezone?: string) =>
+  useApiQuery(
+    ["org", orgId, "routines", "parse-rule", phrase, timezone ?? ""] as const,
+    (api) => api.routines.parseRule(orgId, phrase, timezone),
+    { enabled, staleTime: Number.POSITIVE_INFINITY },
+  );
 
 /** `POST …/routines/describe-rule`: the picker's sentence and next runs. */
 export const useRuleDescribe = (orgId: string, rule: ApiRule | null) => {
@@ -648,9 +597,7 @@ export const useRuleDescribe = (orgId: string, rule: ApiRule | null) => {
 };
 
 export function useRoutineAction(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: async (
       action:
         | { type: "create"; input: RoutineInput }
@@ -698,5 +645,5 @@ export function useRoutineAction(orgId: string) {
       void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
       void qc.invalidateQueries({ queryKey: keys.calendar(orgId) });
     },
-  });
+  }));
 }

@@ -1,5 +1,6 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useMemo } from "react";
+import { useApiMutation } from "../api/api-hooks";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { keys } from "../api/keys";
@@ -152,9 +153,7 @@ function inLane(
 
 /** "Nova sessão": the screen empties and the agent starts fresh. */
 export function useStartSession(orgId: string, channelId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: async () => ({
       session: await inLane(
         qc,
@@ -165,7 +164,7 @@ export function useStartSession(orgId: string, channelId: string) {
       ),
     }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ["org", orgId, "channel", channelId, "context-status"] }),
-  });
+  }));
 }
 
 /**
@@ -174,9 +173,7 @@ export function useStartSession(orgId: string, channelId: string) {
  * from the tab's latest session then: a tab left and gone back to before the first answer carries what it said since.
  */
 export function useReopenSession(orgId: string, channelId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: async (sessionId: string | null) => {
       const listKey = sessionKeys.list(orgId, channelId);
       const server = qc.getQueryData<ConversationSession[]>(listKey) ?? [];
@@ -194,7 +191,7 @@ export function useReopenSession(orgId: string, channelId: string) {
       if (session) void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
       return { session };
     },
-  });
+  }));
 }
 
 /**
@@ -257,16 +254,14 @@ export function useContextStatus(
 
 /** Triggers manual context compaction (`/compact [instructions]`) and refreshes `/context`. */
 export function useCompactConversation(orgId: string, channelId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input?: CompactConversationInput) => {
       const fn = sessionsOf(api).compact;
       if (!fn) throw new Error("This server does not support /compact");
       return fn(orgId, channelId, input);
     },
     onSuccess: () => qc.invalidateQueries({ queryKey: ["org", orgId, "channel", channelId, "context-status"] }),
-  });
+  }));
 }
 
 /** Whether the Doug here can call for me, and my own number. */
@@ -282,12 +277,10 @@ export function usePhoneCallReadiness(orgId: string, enabled = true) {
 
 /** Asks the Doug for a call; my number, given once, is kept (the readiness reads it again). */
 export function useRequestPhoneCall(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: PhoneCallRequest) => callsOf(api).request(orgId, input),
     onSuccess: () => qc.invalidateQueries({ queryKey: callKeys.ready(orgId) }),
-  });
+  }));
 }
 
 /** One call, updated live over WebSocket and polled while active as a fallback. */
@@ -303,30 +296,26 @@ export function usePhoneCall(orgId: string, callId: string | null) {
 
 /** Hangs up an active phone call cleanly. */
 export function useEndPhoneCall(orgId: string, callId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: () => {
       const end = callsOf(api).end;
       if (!end) throw new Error("This server doesn't support ending phone calls");
       return end(orgId, callId);
     },
     onSuccess: (call) => qc.setQueryData(callKeys.one(orgId, callId), call),
-  });
+  }));
 }
 
 /** Takes over an active phone call live (in-app PCM relay or phone bridge). */
 export function useTakeOverPhoneCall(orgId: string, callId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input?: { mode?: "relay" | "phone"; sampleRate?: number }) => {
       const takeOver = callsOf(api).takeOver;
       if (!takeOver) throw new Error("This server doesn't support taking over phone calls");
       return takeOver(orgId, callId, input);
     },
     onSuccess: (res) => qc.setQueryData(callKeys.one(orgId, callId), res.call),
-  });
+  }));
 }
 
 /** My own phone number and Verified Caller ID status for this workspace's line. */
@@ -345,9 +334,7 @@ export function usePhoneCallerId(orgId: string, enabled = true) {
 
 /** Starts 1-step Caller ID verification for the user's own number. */
 export function useVerifyCallerId(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (number: string) => {
       const verify = callsOf(api).verifyCallerId;
       if (!verify) throw new Error("This server doesn't support caller ID verification");
@@ -357,14 +344,12 @@ export function useVerifyCallerId(orgId: string) {
       void qc.invalidateQueries({ queryKey: callKeys.callerId(orgId) });
       void qc.invalidateQueries({ queryKey: callKeys.ready(orgId) });
     },
-  });
+  }));
 }
 
 /** Enables or disables calling with the user's verified number on eligible calls. */
 export function useSetUseCallerId(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (enabled: boolean) => {
       const setUse = callsOf(api).setUseCallerId;
       if (!setUse) throw new Error("This server doesn't support caller ID preferences");
@@ -374,5 +359,5 @@ export function useSetUseCallerId(orgId: string) {
       void qc.invalidateQueries({ queryKey: callKeys.callerId(orgId) });
       void qc.invalidateQueries({ queryKey: callKeys.ready(orgId) });
     },
-  });
+  }));
 }

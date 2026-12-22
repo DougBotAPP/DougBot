@@ -1,5 +1,6 @@
 import type { DougColor } from "@dougbot/ui/brand/doug-colors";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation } from "@tanstack/react-query";
+import { useApiMutation, useApiQuery } from "../api/api-hooks";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
@@ -33,41 +34,29 @@ const dougCentralOf = (api: ApiClient) => {
   return api.dougCentral;
 };
 
-export const useDougCentral = (options: { enabled?: boolean; refetchInterval?: number | false } = {}) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: dougCentralKeys.overview,
-    queryFn: () => dougCentralOf(api).overview(),
+export const useDougCentral = (options: { enabled?: boolean; refetchInterval?: number | false } = {}) =>
+  useApiQuery(dougCentralKeys.overview, (api) => dougCentralOf(api).overview(), {
     enabled: options.enabled ?? true,
     staleTime: 10_000,
     refetchInterval: options.refetchInterval ?? DOUG_CENTRAL_REFRESH_MS,
     retry: false,
   });
-};
 
-export const useDougCentralActivity = (enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: dougCentralKeys.activity,
-    queryFn: () => dougCentralOf(api).activity(),
+export const useDougCentralActivity = (enabled = true) =>
+  useApiQuery(dougCentralKeys.activity, (api) => dougCentralOf(api).activity(), {
     enabled,
     staleTime: 15_000,
     refetchInterval: DOUG_CENTRAL_REFRESH_MS,
     retry: false,
   });
-};
 
 /** The round's chapters; each one's audio is `useDougCentralAudioUrl`'s address, asked for only when played. */
-export const useDougCentralBriefing = (enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: dougCentralKeys.briefing,
-    queryFn: () => dougCentralOf(api).briefing(),
+export const useDougCentralBriefing = (enabled = true) =>
+  useApiQuery(dougCentralKeys.briefing, (api) => dougCentralOf(api).briefing(), {
     enabled,
     staleTime: 60_000,
     retry: false,
   });
-};
 
 /** The address of one chapter's audio, or null on a client without Doug Central. */
 export const useDougCentralAudioUrl = (orgId: string | null) => {
@@ -81,20 +70,15 @@ export const useDougCentralRoute = () => {
   return useMutation({ mutationFn: (text: string) => dougCentralOf(api).route(text) });
 };
 
-export const useDispatchDougCentral = () => {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+export const useDispatchDougCentral = () =>
+  useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: { orgIds: string[]; body: string; clientId?: string }) => dougCentralOf(api).dispatch(input),
     onSettled: () => qc.invalidateQueries({ queryKey: dougCentralKeys.overview }),
-  });
-};
+  }));
 
 /** Decides one decision in its own workspace; it leaves the triage at once and comes back if the server refuses. */
-export const useDecideDougCentral = () => {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+export const useDecideDougCentral = () =>
+  useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: DougCentralDecideInput) => dougCentralOf(api).decide(input),
     onMutate: async (input) => {
       await qc.cancelQueries({ queryKey: dougCentralKeys.overview });
@@ -109,24 +93,18 @@ export const useDecideDougCentral = () => {
       void qc.invalidateQueries({ queryKey: dougCentralKeys.overview });
       void qc.invalidateQueries({ queryKey: keys.approvals(input.orgId) });
     },
-  });
-};
+  }));
 
 /** Hands decisions to their workspaces' Dougs: one message per workspace. */
-export const useDelegateDougCentral = () => {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+export const useDelegateDougCentral = () =>
+  useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: DougCentralDelegateInput) => dougCentralOf(api).delegate(input),
     onSettled: () => qc.invalidateQueries({ queryKey: dougCentralKeys.overview }),
-  });
-};
+  }));
 
 /** Turns Doug Central on or off, says no to its offer, or opens the apps in it; `GET /me` follows at once. */
-export const useUpdateDougCentralPrefs = () => {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+export const useUpdateDougCentralPrefs = () =>
+  useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (patch: Partial<DougCentralPrefs>) => dougCentralOf(api).setPrefs(patch),
     onSuccess: (prefs) => {
       qc.setQueryData<Me>(keys.me, (me) =>
@@ -145,17 +123,14 @@ export const useUpdateDougCentralPrefs = () => {
       void qc.invalidateQueries({ queryKey: keys.me });
       void qc.invalidateQueries({ queryKey: dougCentralKeys.overview });
     },
-  });
-};
+  }));
 
 /**
  * Picks (or, with `null`, gives back the default of) one workspace's Doug color: the card wears it at once and goes back
  * if the server refuses; the others may move to stay apart once it answers.
  */
-export const useSetDougCentralColor = () => {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+export const useSetDougCentralColor = () =>
+  useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({ orgId, color }: { orgId: string; color: DougColor | null }) =>
       dougCentralOf(api).setColor(orgId, color),
     onMutate: async ({ orgId, color }) => {
@@ -171,5 +146,4 @@ export const useSetDougCentralColor = () => {
       void qc.invalidateQueries({ queryKey: dougCentralKeys.all });
       void qc.invalidateQueries({ queryKey: keys.me });
     },
-  });
-};
+  }));

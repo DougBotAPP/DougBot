@@ -1,4 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery } from "@tanstack/react-query";
+import { useApiMutation, useApiQuery } from "../api/api-hooks";
+import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { keys } from "../api/keys";
 import type {
@@ -34,18 +36,15 @@ export function useMarketplaceCatalog(orgId: string, query?: MarketplaceCatalogQ
 }
 
 export function useMarketplaceBotPublishPreview(orgId: string, agentId: string | null | undefined, enabled = true) {
-  const api = useApi();
-  return useQuery({
-    queryKey: [...keys.marketplace(orgId), "publish-preview", agentId ?? ""] as const,
-    queryFn: () => api.marketplace.previewBotPublish(orgId, agentId as string),
-    enabled: Boolean(orgId) && Boolean(agentId) && enabled,
-  });
+  return useApiQuery(
+    [...keys.marketplace(orgId), "publish-preview", agentId ?? ""] as const,
+    (api) => api.marketplace.previewBotPublish(orgId, agentId as string),
+    { enabled: Boolean(orgId) && Boolean(agentId) && enabled },
+  );
 }
 
 export function useImportMarketplaceBot(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: ({ itemId, input }: { itemId: string; input?: ImportMarketplaceBotInput }) =>
       api.marketplace.importBot(orgId, itemId, input),
@@ -56,14 +55,12 @@ export function useImportMarketplaceBot(orgId: string) {
       void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
       void qc.invalidateQueries({ queryKey: keys.agentSkills(orgId, result.agent.id) });
     },
-  });
+  }));
 }
 
 /** Installs an operation's whole team; the agents, routines and sidebar change at once. */
 export function useInstallMarketplaceOperation(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: ({ itemId, input }: { itemId: string; input: InstallMarketplaceOperationInput }) =>
       api.marketplace.installOperation(orgId, itemId, input),
@@ -75,13 +72,11 @@ export function useInstallMarketplaceOperation(orgId: string) {
       void qc.invalidateQueries({ queryKey: keys.routines(orgId) });
       void qc.invalidateQueries({ queryKey: keys.sidebarView(orgId) });
     },
-  });
+  }));
 }
 
 export function useImportMarketplaceSkill(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: ({ itemId, input }: { itemId: string; input?: ImportMarketplaceSkillInput }) =>
       api.marketplace.importSkill(orgId, itemId, input),
@@ -99,37 +94,31 @@ export function useImportMarketplaceSkill(orgId: string) {
         void qc.invalidateQueries({ queryKey: keys.agentSkills(orgId, agentId) });
       }
     },
-  });
+  }));
 }
 
 export function usePublishMarketplaceBot(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: (input: PublishMarketplaceBotInput) => api.marketplace.publishBot(orgId, input),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
     },
-  });
+  }));
 }
 
 export function usePublishMarketplaceSkill(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: (input: PublishMarketplaceSkillInput) => api.marketplace.publishSkill(orgId, input),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) });
     },
-  });
+  }));
 }
 
 export function useDeleteMarketplaceListing(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: (listingId: string) => api.marketplace.deleteListing(orgId, listingId),
     onSuccess: () => {
@@ -138,24 +127,20 @@ export function useDeleteMarketplaceListing(orgId: string) {
       void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
       void qc.invalidateQueries({ queryKey: keys.agentPages(orgId) });
     },
-  });
+  }));
 }
 
 /** Sends a listing to every DougBot server's Marketplace, once the feed's reviewers approve it. */
 export function useSendMarketplaceToFeed(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: (listingId: string) => api.marketplace.sendToFeed(orgId, listingId),
     onSuccess: () => void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) }),
-  });
+  }));
 }
 
 export function usePublishMarketplaceVersion(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: ({ listingId, input }: { listingId: string; input?: PublishMarketplaceVersionInput }) =>
       api.marketplace.publishVersion(orgId, listingId, input),
@@ -165,13 +150,11 @@ export function usePublishMarketplaceVersion(orgId: string) {
       void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
       void qc.invalidateQueries({ queryKey: keys.agentPages(orgId) });
     },
-  });
+  }));
 }
 
 export function useSyncMarketplaceAgent(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: (agentId: string) => api.marketplace.syncAgent(orgId, agentId),
     onSuccess: (_res, agentId) => {
@@ -183,13 +166,11 @@ export function useSyncMarketplaceAgent(orgId: string) {
       void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
       void qc.invalidateQueries({ queryKey: keys.agentSkills(orgId, agentId) });
     },
-  });
+  }));
 }
 
 export function useSyncMarketplaceSkill(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: (skillId: string) => api.marketplace.syncSkill(orgId, skillId),
     onSuccess: (_res, skillId) => {
@@ -199,13 +180,11 @@ export function useSyncMarketplaceSkill(orgId: string) {
       void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
       void qc.invalidateQueries({ queryKey: keys.team(orgId) });
     },
-  });
+  }));
 }
 
 export function useSyncMarketplaceOrg(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: () => api.marketplace.syncAll(orgId),
     onSuccess: () => {
@@ -215,13 +194,11 @@ export function useSyncMarketplaceOrg(orgId: string) {
       void qc.invalidateQueries({ queryKey: keys.agentPages(orgId) });
       void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
     },
-  });
+  }));
 }
 
 export function useSetMarketplaceAgentAutoUpdate(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: ({ agentId, autoUpdate }: { agentId: string; autoUpdate: boolean }) =>
       api.marketplace.setAgentAutoUpdate(orgId, agentId, autoUpdate),
@@ -230,13 +207,11 @@ export function useSetMarketplaceAgentAutoUpdate(orgId: string) {
       void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
       void qc.invalidateQueries({ queryKey: keys.agentDetail(orgId, agentId) });
     },
-  });
+  }));
 }
 
 export function useSetMarketplaceSkillAutoUpdate(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: ({ skillId, autoUpdate }: { skillId: string; autoUpdate: boolean }) =>
       api.marketplace.setSkillAutoUpdate(orgId, skillId, autoUpdate),
@@ -245,15 +220,12 @@ export function useSetMarketplaceSkillAutoUpdate(orgId: string) {
       void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
       void qc.invalidateQueries({ queryKey: keys.skill(orgId, skillId) });
     },
-  });
+  }));
 }
 
 /** A shared bot or skill's public page (doug-0114 addendum 2026-12-10): read without a session. */
 export function useSharedMarketplaceItem(shareId: string) {
-  const api = useApi();
-  return useQuery({
-    queryKey: ["marketplace-share", shareId] as const,
-    queryFn: () => api.marketplace.shared(shareId),
+  return useApiQuery(["marketplace-share", shareId] as const, (api) => api.marketplace.shared(shareId), {
     enabled: Boolean(shareId),
     retry: false,
     staleTime: 60_000,
@@ -262,10 +234,7 @@ export function useSharedMarketplaceItem(shareId: string) {
 
 /** The Marketplace's grid (doug-0114 addendum 2026-12-10): for people signed in (addendum 2026-12-11). */
 export function usePublicMarketplace(locale: string, enabled = true) {
-  const api = useApi();
-  return useQuery({
-    queryKey: ["marketplace-public", locale] as const,
-    queryFn: () => api.marketplace.publicCatalog(locale),
+  return useApiQuery(["marketplace-public", locale] as const, (api) => api.marketplace.publicCatalog(locale), {
     enabled,
     staleTime: 5 * 60_000,
   });
@@ -273,38 +242,31 @@ export function usePublicMarketplace(locale: string, enabled = true) {
 
 /** One Marketplace item's page: open to all, its texts whole only for someone signed in. */
 export function usePublicMarketplaceItem(itemId: string, locale: string) {
-  const api = useApi();
-  return useQuery({
-    queryKey: ["marketplace-public", locale, itemId] as const,
-    queryFn: () => api.marketplace.publicItem(itemId, locale),
-    enabled: Boolean(itemId),
-    retry: false,
-    staleTime: 5 * 60_000,
-  });
+  return useApiQuery(
+    ["marketplace-public", locale, itemId] as const,
+    (api) => api.marketplace.publicItem(itemId, locale),
+    { enabled: Boolean(itemId), retry: false, staleTime: 5 * 60_000 },
+  );
 }
 
 /** "Copiar link" on a bot or a skill, or on a listing: the listing's link, made once. */
 export function useShareMarketplace(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: (target: { agentId: string } | { skillId: string } | { listingId: string }) =>
       "listingId" in target
         ? api.marketplace.shareListing(orgId, target.listingId)
         : api.marketplace.shareSource(orgId, target),
     onSuccess: () => void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) }),
-  });
+  }));
 }
 
 export function useUnshareMarketplace(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: (listingId: string) => api.marketplace.unshareListing(orgId, listingId),
     onSuccess: () => void qc.invalidateQueries({ queryKey: keys.marketplace(orgId) }),
-  });
+  }));
 }
 
 /** Reports what a shared link shows, to whoever can take it down. */
@@ -315,9 +277,7 @@ export function useReportSharedMarketplace() {
 
 /** Adds a shared bot or skill to one of the person's workspaces. */
 export function useImportSharedMarketplace() {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: ({
       orgId,
@@ -334,14 +294,12 @@ export function useImportSharedMarketplace() {
       void qc.invalidateQueries({ queryKey: keys.team(orgId) });
       void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
     },
-  });
+  }));
 }
 
 /** Adds a public Marketplace item to one of the person's workspaces (the Marketplace's own import). */
 export function useImportPublicMarketplace() {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: async ({
       orgId,
@@ -367,5 +325,5 @@ export function useImportPublicMarketplace() {
       void qc.invalidateQueries({ queryKey: keys.team(orgId) });
       void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
     },
-  });
+  }));
 }

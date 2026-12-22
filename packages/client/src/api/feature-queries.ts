@@ -23,7 +23,9 @@ import { CLI_INSTALL_POLL_MS, LoginReadError, loginReadPasses } from "../lib/mac
 import { GIF_PAGE } from "../lib/media";
 import { playSound } from "../lib/sounds";
 import type { WikiAccess } from "../lib/wiki";
+import { useApiMutation, useApiQuery } from "./api-hooks";
 import { part, unlessBooting } from "./boot-queries";
+import type { ApiClient } from "./client";
 import { useApi, useCardVia } from "./context";
 import { ApiError, type UploadOptions } from "./http";
 import { keys } from "./keys";
@@ -83,40 +85,24 @@ import type {
 // ── Approvals ───────────────────────────────────────────────────────────────
 
 /** Every approval you can see (pending and decided); `canDecide` says if you may act. */
-export const useApprovals = (orgId: string) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.approvals(orgId),
-    queryFn: () => api.approvals.list(orgId),
+export const useApprovals = (orgId: string) =>
+  useApiQuery(keys.approvals(orgId), (api) => api.approvals.list(orgId), {
     staleTime: 15_000,
     refetchOnMount: unlessBooting,
   });
-};
 
 const cardApprovalsKey = (orgId: string, messageId: string) => [...keys.approvals(orgId), "card", messageId];
 
 /** One approval (inline card when it isn't in the list yet). */
-export const useApproval = (orgId: string, approvalId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.approval(orgId, approvalId),
-    queryFn: () => api.approvals.get(orgId, approvalId),
-    enabled,
-  });
-};
+export const useApproval = (orgId: string, approvalId: string, enabled = true) =>
+  useApiQuery(keys.approval(orgId, approvalId), (api) => api.approvals.get(orgId, approvalId), { enabled });
 
 /**
  * The requests on one approval card, by its message: for a card older than the org's list reaches. Under the
  * list's key, so whatever refreshes the list refreshes it.
  */
-export const useCardApprovals = (orgId: string, messageId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: cardApprovalsKey(orgId, messageId),
-    queryFn: () => api.approvals.list(orgId, { messageId }),
-    enabled,
-  });
-};
+export const useCardApprovals = (orgId: string, messageId: string, enabled = true) =>
+  useApiQuery(cardApprovalsKey(orgId, messageId), (api) => api.approvals.list(orgId, { messageId }), { enabled });
 
 /** Puts a fresh approval in the caches (decision responses, WebSocket events). */
 export function cacheApproval(qc: ReturnType<typeof useQueryClient>, orgId: string, approval: Approval) {
@@ -230,15 +216,13 @@ export function useDecideApproval(orgId: string) {
 
 /** Withdraws an action approved ahead before its time (its routine's page, its card). */
 export function useCancelApproval(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (id: string) => api.approvals.cancel(orgId, id),
     onSuccess: (approval) => {
       cacheApproval(qc, orgId, approval);
       void qc.invalidateQueries({ queryKey: keys.approvals(orgId) });
     },
-  });
+  }));
 }
 
 /**
@@ -289,35 +273,23 @@ export function useDecideApprovals(orgId: string) {
 }
 
 /** What the agent runs without asking ("Aprovar sempre"), on its page. */
-export const useApprovalRules = (orgId: string, agentId: string) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.approvalRules(orgId, agentId),
-    queryFn: () => api.approvals.rules(orgId, agentId),
-    staleTime: 30_000,
-  });
-};
+export const useApprovalRules = (orgId: string, agentId: string) =>
+  useApiQuery(keys.approvalRules(orgId, agentId), (api) => api.approvals.rules(orgId, agentId), { staleTime: 30_000 });
 
 export function useRemoveApprovalRule(orgId: string, agentId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (ruleId: string) => api.approvals.removeRule(orgId, agentId, ruleId),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.approvalRules(orgId, agentId) }),
-  });
+  }));
 }
 
 /** "Quem aprova por mim" (ADR 0139): who covers me, and whom I cover. */
-export const useApprovalCovers = (orgId: string) => {
-  const api = useApi();
-  return useQuery({ queryKey: keys.approvalCovers(orgId), queryFn: () => api.approvals.covers(orgId) });
-};
+export const useApprovalCovers = (orgId: string) =>
+  useApiQuery(keys.approvalCovers(orgId), (api) => api.approvals.covers(orgId));
 
 /** Chooses who covers me (`input`), or with null ends it. */
 export function useSetApprovalCover(orgId: string, meId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: async (input: ApprovalCoverInput | null) => {
       if (input) return api.approvals.setCover(orgId, input);
       await api.approvals.endCover(orgId, meId);
@@ -327,24 +299,20 @@ export function useSetApprovalCover(orgId: string, meId: string) {
       covers
         ? qc.setQueryData(keys.approvalCovers(orgId), covers)
         : qc.invalidateQueries({ queryKey: keys.approvalCovers(orgId) }),
-  });
+  }));
 }
 
 /** "Não quero cobrir": I stop covering `userId`. */
 export function useDeclineApprovalCover(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (userId: string) => api.approvals.endCover(orgId, userId),
     onSuccess: () => qc.invalidateQueries({ queryKey: keys.approvalCovers(orgId) }),
-  });
+  }));
 }
 
 /** "O Gerente aprova por você" (ADR 0139 §2). */
-export const useRightHandApprovals = (orgId: string) => {
-  const api = useApi();
-  return useQuery({ queryKey: keys.rightHandApprovals(orgId), queryFn: () => api.approvals.rightHand(orgId) });
-};
+export const useRightHandApprovals = (orgId: string) =>
+  useApiQuery(keys.rightHandApprovals(orgId), (api) => api.approvals.rightHand(orgId));
 
 /** Saves a change at once, shown before the answer (a switch, a box, the budget, the guidance). */
 export function useSetRightHandApprovals(orgId: string) {
@@ -366,15 +334,13 @@ export function useSetRightHandApprovals(orgId: string) {
 
 /** Desfazer on a card the right hand approved: the card says "Desfeito por …" when its event arrives. */
 export function useUndoRightHand(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (decisionId: string) => api.approvals.undoRightHand(orgId, decisionId),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
       void qc.invalidateQueries({ queryKey: keys.rightHandApprovals(orgId) });
     },
-  });
+  }));
 }
 
 /** `card.delegate`: what the right hand did with a card, on the message in the cache. */
@@ -391,26 +357,19 @@ export function cacheCardDelegate(
 
 // ── Connectors and agent scopes ─────────────────────────────────────────────
 
-export const useCatalog = () => {
-  const api = useApi();
-  return useQuery({ queryKey: keys.catalog, queryFn: () => api.connectors.catalog(), staleTime: 10 * 60_000 });
-};
+export const useCatalog = () =>
+  useApiQuery(keys.catalog, (api) => api.connectors.catalog(), { staleTime: 10 * 60_000 });
 
 /** `others`: also everyone else's personal ones (who manages connectors gets them, as read-only rows). */
-export const useConnections = (orgId: string, enabled = true, { others = false } = {}) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: others ? [...keys.connections(orgId), "others"] : keys.connections(orgId),
-    queryFn: () => api.connectors.list(orgId, { others }),
-    staleTime: 30_000,
-    enabled,
-  });
-};
+export const useConnections = (orgId: string, enabled = true, { others = false } = {}) =>
+  useApiQuery(
+    others ? [...keys.connections(orgId), "others"] : keys.connections(orgId),
+    (api) => api.connectors.list(orgId, { others }),
+    { staleTime: 30_000, enabled },
+  );
 
 export function useConnectWithKey(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: { connector: string; apiKey: string; label?: string; personal?: boolean }) =>
       api.connectors.connectWithKey(orgId, input),
     // A new connection is every agent's: their access trees change too, and so do the repositories GitHub reaches.
@@ -420,7 +379,7 @@ export function useConnectWithKey(orgId: string) {
         qc.invalidateQueries({ queryKey: keys.access(orgId) }),
         qc.invalidateQueries({ queryKey: keys.githubRepos(orgId) }),
       ]),
-  });
+  }));
 }
 
 export function useStartOAuth(orgId: string) {
@@ -450,9 +409,7 @@ export function useStartOAuth(orgId: string) {
  * is the form's to say, not a toast.
  */
 export function useRenameConnection(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({ id, label }: { id: string; label: string }) => api.connectors.rename(orgId, id, label),
     onSuccess: () =>
       Promise.all([
@@ -461,20 +418,17 @@ export function useRenameConnection(orgId: string) {
         qc.invalidateQueries({ queryKey: keys.access(orgId) }),
       ]),
     meta: { silent: true },
-  });
+  }));
 }
 
 /** What the person can bring into this workspace from their others. For who manages connectors or creates agents. */
 export function useCarrySources(orgId: string, enabled = true) {
-  const api = useApi();
-  return useQuery({ queryKey: keys.carrySources(orgId), queryFn: () => api.carry.sources(orgId), enabled });
+  return useApiQuery(keys.carrySources(orgId), (api) => api.carry.sources(orgId), { enabled });
 }
 
 /** Brings connections and agents from the person's other workspaces: every list they show in is read again. */
 export function useCarry(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: { connectionIds?: string[]; agentIds?: string[]; credentialIds?: string[] }) =>
       api.carry.bring(orgId, input),
     onSuccess: () =>
@@ -488,153 +442,120 @@ export function useCarry(orgId: string) {
         qc.invalidateQueries({ queryKey: keys.credentials(orgId) }),
       ]),
     meta: { silent: true },
-  });
+  }));
 }
 
 /** The same agent in the person's other workspaces, trained as one with it (ADR doug-0013). */
 export function useAgentTwins(orgId: string, agentId: string) {
-  const api = useApi();
-  return useQuery({ queryKey: keys.agentTwins(orgId, agentId), queryFn: () => api.carry.twins(orgId, agentId) });
+  return useApiQuery(keys.agentTwins(orgId, agentId), (api) => api.carry.twins(orgId, agentId));
 }
 
 /** Whether this workspace is in instinct mode (docs/adr/doug-0080-instinct-mode.md). */
 export function useInstinctMode(orgId: string, enabled = true) {
-  const api = useApi();
-  return useQuery({ queryKey: keys.instinct(orgId), queryFn: () => api.orgs.instinct(orgId), enabled });
+  return useApiQuery(keys.instinct(orgId), (api) => api.orgs.instinct(orgId), { enabled });
 }
 
 export function useSetInstinctMode(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: { on?: boolean; purchaseLimitCents?: number | null }) => api.orgs.setInstinct(orgId, input),
     onSuccess: (view) => qc.setQueryData(keys.instinct(orgId), view),
-  });
+  }));
 }
 
 /** Replies on X that call DougBot (docs/adr/doug-0148-x-replies.md): the workspace's X agent. */
 export function useXReplies(orgId: string, enabled = true) {
-  const api = useApi();
-  return useQuery({ queryKey: keys.xReplies(orgId), queryFn: () => api.orgs.xReplies(orgId), enabled });
+  return useApiQuery(keys.xReplies(orgId), (api) => api.orgs.xReplies(orgId), { enabled });
 }
 
 /** Sets up (`on: true`, making the X agent) or turns off replies on X. */
 export function useSetXReplies(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (on: boolean) => (on ? api.orgs.setUpXReplies(orgId) : api.orgs.turnOffXReplies(orgId)),
     onSuccess: (view) => {
       qc.setQueryData(keys.xReplies(orgId), view);
       void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
     },
-  });
+  }));
 }
 
 /** Workspace-wide common instructions inherited by all agents (docs/adr/doug-0086-common-agent-instructions.md). */
 export function useCommonInstructions(orgId: string, enabled = true) {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.commonInstructions(orgId),
-    queryFn: () => api.orgs.commonInstructions(orgId),
-    enabled,
-  });
+  return useApiQuery(keys.commonInstructions(orgId), (api) => api.orgs.commonInstructions(orgId), { enabled });
 }
 
 export function useSetCommonInstructions(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (instructions: string) => api.orgs.setCommonInstructions(orgId, instructions),
     onSuccess: (view: CommonInstructions) => qc.setQueryData(keys.commonInstructions(orgId), view),
-  });
+  }));
 }
 
 /** Workspace background memory reviewer & skill learning settings (docs/adr/doug-0096-memory-reviewer.md). */
 export function useMemoryReview(orgId: string, enabled = true) {
-  const api = useApi();
-  return useQuery({ queryKey: keys.memoryReview(orgId), queryFn: () => api.orgs.memoryReview(orgId), enabled });
+  return useApiQuery(keys.memoryReview(orgId), (api) => api.orgs.memoryReview(orgId), { enabled });
 }
 
 export function useSetMemoryReview(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: { interval?: 0 | 10 | 20 | 40; skillLearning?: "automatic" | "ask" | "off" }) =>
       api.orgs.setMemoryReview(orgId, input),
     onSuccess: (view) => qc.setQueryData(keys.memoryReview(orgId), view),
-  });
+  }));
 }
 
 /** Saves an Ask-first skill suggestion from the background memory reviewer without starting a full turn. */
 export function useSaveSkillSuggestion(orgId: string, channelId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({ agentId, messageId }: { agentId: string; messageId: string }) =>
       api.memory.saveSkillSuggestion(orgId, agentId, messageId),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
       void qc.invalidateQueries({ queryKey: keys.skills(orgId) });
     },
-  });
+  }));
 }
 
 /** Dismisses a pending Ask-first skill suggestion. */
 export function useDismissSkillSuggestion(orgId: string, channelId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({ agentId, messageId }: { agentId: string; messageId: string }) =>
       api.memory.dismissSkillSuggestion(orgId, agentId, messageId),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.messages(orgId, channelId) });
     },
-  });
+  }));
 }
 
 /** Workspace channel lead rollout setting (docs/adr/doug-0097-channel-lead-and-context.md). */
 export function useChannelLeadMode(orgId: string, enabled = true) {
-  const api = useApi();
-  return useQuery({ queryKey: keys.channelLead(orgId), queryFn: () => api.orgs.channelLead(orgId), enabled });
+  return useApiQuery(keys.channelLead(orgId), (api) => api.orgs.channelLead(orgId), { enabled });
 }
 
 export function useSetChannelLeadMode(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (mode: OrgChannelLeadMode) => api.orgs.setChannelLead(orgId, mode),
     onSuccess: (view) => qc.setQueryData(keys.channelLead(orgId), view),
-  });
+  }));
 }
 
 /** Whether this workspace is a separate operation (ADR doug-0035): what its agents carry to the owner's others. */
 export function useSeparateOperation(orgId: string, enabled = true) {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.separateOperation(orgId),
-    queryFn: () => api.carry.separateOperation(orgId),
-    enabled,
-  });
+  return useApiQuery(keys.separateOperation(orgId), (api) => api.carry.separateOperation(orgId), { enabled });
 }
 
 export function useSetSeparateOperation(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: { on?: boolean; names?: string[] }) => api.carry.setSeparateOperation(orgId, input),
     onSuccess: (view) => {
       qc.setQueryData(keys.separateOperation(orgId), view);
       return qc.invalidateQueries({ queryKey: ["org", orgId, "agent-twins"] });
     },
-  });
+  }));
 }
 
 /** Joins the agent with its copy in another workspace, or takes it out (`otherAgentId` null). */
 export function useSetAgentTwin(orgId: string, agentId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (otherAgentId: string | null) =>
       otherAgentId ? api.carry.joinTwin(orgId, agentId, otherAgentId) : api.carry.leaveTwin(orgId, agentId),
     onSuccess: (view) => {
@@ -645,14 +566,12 @@ export function useSetAgentTwin(orgId: string, agentId: string) {
         qc.invalidateQueries({ queryKey: keys.access(orgId) }),
       ]);
     },
-  });
+  }));
 }
 
 /** "Tirar de um agente": the agent loses every grant on the connection; its access tree and the lists change. */
 export function useTakeConnectionOffAgent(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({ connectionId, agentId }: { connectionId: string; agentId: string }) =>
       api.connectors.takeOffAgent(orgId, connectionId, agentId),
     onSuccess: () =>
@@ -661,14 +580,12 @@ export function useTakeConnectionOffAgent(orgId: string) {
         qc.invalidateQueries({ queryKey: keys.connections(orgId) }),
         qc.invalidateQueries({ queryKey: keys.customServers(orgId) }),
       ]),
-  });
+  }));
 }
 
 /** Moves the person's own connection to the team: it leaves Pessoal for Equipe, and every member sees it. */
 export function useMoveConnectionToTeam(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (id: string) => api.connectors.moveToTeam(orgId, id),
     onSuccess: () =>
       Promise.all([
@@ -676,7 +593,7 @@ export function useMoveConnectionToTeam(orgId: string) {
         qc.invalidateQueries({ queryKey: keys.customServers(orgId) }),
         qc.invalidateQueries({ queryKey: keys.access(orgId) }),
       ]),
-  });
+  }));
 }
 
 /**
@@ -690,9 +607,7 @@ export const LEGACY_APP_OAUTH_RETURN = "app:connectors";
 
 /** The phone app (see `APP_OAUTH_RETURN`) or the desktop app's window finishes an authorization it started. */
 export function useCompleteOAuth(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: { state: string; code: string }) => api.connectors.completeOAuth(orgId, input),
     // Its callers say why it failed in words of their own (oauthReturnText on the web), once.
     meta: { silent: true },
@@ -704,18 +619,11 @@ export function useCompleteOAuth(orgId: string) {
         qc.invalidateQueries({ queryKey: keys.access(orgId) }),
         qc.invalidateQueries({ queryKey: keys.githubRepos(orgId) }),
       ]),
-  });
+  }));
 }
 
-export const useGitHubApp = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.githubApp(orgId),
-    queryFn: () => api.githubApp.info(orgId),
-    enabled,
-    staleTime: 30_000,
-  });
-};
+export const useGitHubApp = (orgId: string, enabled = true) =>
+  useApiQuery(keys.githubApp(orgId), (api) => api.githubApp.info(orgId), { enabled, staleTime: 30_000 });
 
 export function useInstallGitHubApp(orgId: string) {
   const api = useApi();
@@ -736,15 +644,13 @@ const githubAppChanged = (qc: QueryClient, orgId: string) =>
 
 /** The phone finishes an install it opened in the browser (`APP_OAUTH_RETURN`). */
 export function useCompleteGitHubApp(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: { state: string; code: string; installationId: number }) =>
       api.githubApp.complete(orgId, input),
     // Its callers say why it failed in words of their own (oauthReturnText), once.
     meta: { silent: true },
     onSuccess: () => githubAppChanged(qc, orgId),
-  });
+  }));
 }
 
 /** The server's owner starts making this server's GitHub App: the page to open, which sends the manifest to GitHub. */
@@ -755,83 +661,59 @@ export function useStartGitHubAppManifest() {
 
 /** The server's owner removes the app made from Settings: every workspace's view of it changes. */
 export function useRemoveGitHubAppSettings() {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: () => api.githubApp.removeSettings(),
     onSuccess: () =>
       qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "org" && q.queryKey[2] === "github-app" }),
-  });
+  }));
 }
 
 /** The repositories the organization's GitHub reaches (the picker of an agent's repositories). */
-export const useGitHubRepos = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.githubRepos(orgId),
-    queryFn: () => api.githubApp.repositories(orgId),
+export const useGitHubRepos = (orgId: string, enabled = true) =>
+  useApiQuery(keys.githubRepos(orgId), (api) => api.githubApp.repositories(orgId), {
     enabled,
     staleTime: 60_000,
     retry: false,
   });
-};
 
 /** The organizations GitHub lets us reach. Read again on every return to the tab: they're granted on GitHub's own page. */
-export const useGithubAccess = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.githubAccess(orgId),
-    queryFn: () => api.githubApp.access(orgId),
+export const useGithubAccess = (orgId: string, enabled = true) =>
+  useApiQuery(keys.githubAccess(orgId), (api) => api.githubApp.access(orgId), {
     enabled,
     refetchOnWindowFocus: "always",
     retry: false,
   });
-};
 
 /** The GitHub repositories an agent may use, in order (empty = every repository). */
-export const useAgentRepos = (orgId: string, agentId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.agentRepos(orgId, agentId),
-    queryFn: () => api.repositories.get(orgId, agentId),
+export const useAgentRepos = (orgId: string, agentId: string, enabled = true) =>
+  useApiQuery(keys.agentRepos(orgId, agentId), (api) => api.repositories.get(orgId, agentId), {
     enabled,
     retry: false,
   });
-};
 
 /** Where the agent merges with no approval card ("Pode fazer merge sem perguntar"). */
-export const useAgentMergeRepos = (orgId: string, agentId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.agentMergeRepos(orgId, agentId),
-    queryFn: () => api.repositories.merge(orgId, agentId),
+export const useAgentMergeRepos = (orgId: string, agentId: string, enabled = true) =>
+  useApiQuery(keys.agentMergeRepos(orgId, agentId), (api) => api.repositories.merge(orgId, agentId), {
     enabled,
     retry: false,
   });
-};
 
 export function useSetAgentMergeRepos(orgId: string, agentId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (repositories: string[]) => api.repositories.setMerge(orgId, agentId, repositories),
     onSuccess: (repositories) => qc.setQueryData(keys.agentMergeRepos(orgId, agentId), repositories),
-  });
+  }));
 }
 
 export function useRemoveGitHubApp(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (id: string) => api.githubApp.remove(orgId, id),
     onSuccess: () => githubAppChanged(qc, orgId),
-  });
+  }));
 }
 
 export function useDisconnect(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (connectionId: string) => api.connectors.disconnect(orgId, connectionId),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.connections(orgId) });
@@ -841,85 +723,53 @@ export function useDisconnect(orgId: string) {
       // Agents lose the scopes of that connection.
       void qc.invalidateQueries({ predicate: (q) => q.queryKey[0] === "org" && q.queryKey[4] === "scopes" });
     },
-  });
+  }));
 }
 
-export const useAgentScopes = (orgId: string, agentId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({ queryKey: keys.scopes(orgId, agentId), queryFn: () => api.scopes.get(orgId, agentId), enabled });
-};
+export const useAgentScopes = (orgId: string, agentId: string, enabled = true) =>
+  useApiQuery(keys.scopes(orgId, agentId), (api) => api.scopes.get(orgId, agentId), { enabled });
 
 // ── Mailboxes (ADR 0038) ────────────────────────────────────────────────────
 
 /** Which ways in this server offers (Gmail/Outlook, IMAP) and the IMAP presets. */
-export const useMailProviders = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.mailProviders(orgId),
-    queryFn: () => api.mail.providers(orgId),
+export const useMailProviders = (orgId: string, enabled = true) =>
+  useApiQuery(keys.mailProviders(orgId), (api) => api.mail.providers(orgId), {
     enabled,
     staleTime: 10 * 60_000,
     retry: false,
   });
-};
 
 /** The organization's mailboxes (no passwords), with the agents that use each. */
-export const useMailAccounts = (orgId: string, enabled = true, { others = false } = {}) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: others ? [...keys.mailAccounts(orgId), "others"] : keys.mailAccounts(orgId),
-    queryFn: () => api.mail.accounts(orgId, { others }),
-    enabled,
-    staleTime: 30_000,
-    retry: false,
-  });
-};
+export const useMailAccounts = (orgId: string, enabled = true, { others = false } = {}) =>
+  useApiQuery(
+    others ? [...keys.mailAccounts(orgId), "others"] : keys.mailAccounts(orgId),
+    (api) => api.mail.accounts(orgId, { others }),
+    { enabled, staleTime: 30_000, retry: false },
+  );
 
 /** A mailbox's folders (the rules' and routines' folder pickers). */
-export const useMailFolders = (orgId: string, accountId: string | null) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.mailFolders(orgId, accountId ?? ""),
-    queryFn: () => api.mail.folders(orgId, accountId ?? ""),
+export const useMailFolders = (orgId: string, accountId: string | null) =>
+  useApiQuery(keys.mailFolders(orgId, accountId ?? ""), (api) => api.mail.folders(orgId, accountId ?? ""), {
     enabled: Boolean(accountId),
     staleTime: 5 * 60_000,
     retry: false,
   });
-};
 
 /** Addresses a mailbox has sent from: what the addresses screen offers. */
-export const useMailSuggestedAddresses = (orgId: string, accountId: string | null) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.mailSuggested(orgId, accountId ?? ""),
-    queryFn: () => api.mail.suggestedAddresses(orgId, accountId ?? ""),
-    enabled: Boolean(accountId),
-    staleTime: 5 * 60_000,
-    retry: false,
-  });
-};
+export const useMailSuggestedAddresses = (orgId: string, accountId: string | null) =>
+  useApiQuery(
+    keys.mailSuggested(orgId, accountId ?? ""),
+    (api) => api.mail.suggestedAddresses(orgId, accountId ?? ""),
+    { enabled: Boolean(accountId), staleTime: 5 * 60_000, retry: false },
+  );
 
 /** An agent's access and rules per mailbox. */
-export const useAgentMail = (orgId: string, agentId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.agentMail(orgId, agentId),
-    queryFn: () => api.mail.agent(orgId, agentId),
-    enabled,
-    retry: false,
-  });
-};
+export const useAgentMail = (orgId: string, agentId: string, enabled = true) =>
+  useApiQuery(keys.agentMail(orgId, agentId), (api) => api.mail.agent(orgId, agentId), { enabled, retry: false });
 
 /** The agent's own mailbox (docs/adr/doug-0134-agent-mailbox.md): its address, routine and unread count. */
-export const useAgentInbox = (orgId: string, agentId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.agentInbox(orgId, agentId),
-    queryFn: () => api.mail.inbox(orgId, agentId),
-    enabled,
-    retry: false,
-  });
-};
+export const useAgentInbox = (orgId: string, agentId: string, enabled = true) =>
+  useApiQuery(keys.agentInbox(orgId, agentId), (api) => api.mail.inbox(orgId, agentId), { enabled, retry: false });
 
 /** What arrived in the agent's mailbox, newest first; read again every minute while shown. */
 export const useAgentInboxMessages = (
@@ -1033,9 +883,7 @@ export function useMailAction(orgId: string) {
 
 /** Saves an agent's level and rules for one mailbox. */
 export function useSetAgentMail(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({ agentId, accountId, input }: { agentId: string; accountId: string; input: AgentMailboxInput }) =>
       api.mail.setAgent(orgId, agentId, accountId, input),
     // The rules panel shows the error next to the rules.
@@ -1047,7 +895,7 @@ export function useSetAgentMail(orgId: string) {
       void qc.invalidateQueries({ queryKey: keys.mailAccounts(orgId) });
       void qc.invalidateQueries({ queryKey: keys.scopes(orgId, agentId) });
     },
-  });
+  }));
 }
 
 // ── Calendar ─────────────────────────────────────────────────────────────────
@@ -1063,9 +911,7 @@ export const useCalendar = (orgId: string, from: string, to: string, enabled = t
 };
 
 export function useCalendarAction(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (
       action:
         | { type: "create"; input: CalendarEventInput }
@@ -1087,7 +933,7 @@ export function useCalendarAction(orgId: string) {
       return api.calendar.dismissProposal(orgId, action.id);
     },
     onSettled: () => qc.invalidateQueries({ queryKey: keys.calendar(orgId) }),
-  });
+  }));
 }
 
 /**
@@ -1095,9 +941,7 @@ export function useCalendarAction(orgId: string) {
  * at once (others see it through `calendar.proposal.updated`).
  */
 export function useCalendarProposal(orgId: string, where: { channelId: string; messageId: string }) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: async ({ proposal, decision }: { proposal: CalendarProposal; decision: "confirm" | "dismiss" }) => {
       if (decision === "confirm") await api.calendar.confirmProposal(orgId, proposal.id);
       else await api.calendar.dismissProposal(orgId, proposal.id);
@@ -1107,7 +951,7 @@ export function useCalendarProposal(orgId: string, where: { channelId: string; m
       cacheMessageMeta(qc, orgId, where.channelId, where.messageId, () => ({ calendarProposal: proposal }));
       void qc.invalidateQueries({ queryKey: keys.calendar(orgId) });
     },
-  });
+  }));
 }
 
 /**
@@ -1118,93 +962,67 @@ export function useFeedbackOffer(
   orgId: string,
   where: { channelId: string; threadId?: string | null; messageId: string },
 ) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (decision: "send" | "dismiss") => api.system.decideFeedbackOffer(orgId, where.messageId, decision),
     onSuccess: (offer) => {
       cacheMessageMeta(qc, orgId, where.channelId, where.messageId, () => ({ feedbackOffer: offer }));
       if (where.threadId) void qc.invalidateQueries({ queryKey: keys.thread(orgId, where.channelId, where.threadId) });
     },
-  });
+  }));
 }
 
 // ── Agent access (tool tree) ─────────────────────────────────────────────────
 
 /** The agent's tool tree. `retry: false`: a 404 means the backend doesn't have it yet. */
 /** `others`: someone else's personal connection the agent holds comes too, with no scopes (it can only go off). */
-export const useAgentAccess = (orgId: string, agentId: string, enabled = true, { others = false } = {}) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: others ? [...keys.agentAccess(orgId, agentId), "others"] : keys.agentAccess(orgId, agentId),
-    queryFn: () => api.access.get(orgId, agentId, { others }),
-    enabled,
-    retry: false,
-  });
-};
+export const useAgentAccess = (orgId: string, agentId: string, enabled = true, { others = false } = {}) =>
+  useApiQuery(
+    others ? [...keys.agentAccess(orgId, agentId), "others"] : keys.agentAccess(orgId, agentId),
+    (api) => api.access.get(orgId, agentId, { others }),
+    { enabled, retry: false },
+  );
 
 // ── Skills ───────────────────────────────────────────────────────────────────
 
 /** The org library. `retry: false`: a 404 means the server doesn't have skills. */
-export const useSkills = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({ queryKey: keys.skills(orgId), queryFn: () => api.skills.list(orgId), enabled, retry: false });
-};
+export const useSkills = (orgId: string, enabled = true) =>
+  useApiQuery(keys.skills(orgId), (api) => api.skills.list(orgId), { enabled, retry: false });
 
 /**
  * The skills the person's own computers have, read again each time it is asked for (`enabled`, the install dialog
  * opening): a skill added there since shows. Each look reaches the computers, so never on focus. Older servers: none.
  */
-export const useComputerSkills = (orgId: string, personal: boolean, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.computerSkills(orgId, personal),
-    queryFn: () => api.skills.computer?.(orgId, personal) ?? Promise.resolve({ computers: [] }),
-    enabled,
-    retry: false,
-    refetchOnWindowFocus: false,
-  });
-};
+export const useComputerSkills = (orgId: string, personal: boolean, enabled = true) =>
+  useApiQuery(
+    keys.computerSkills(orgId, personal),
+    (api) => api.skills.computer?.(orgId, personal) ?? Promise.resolve({ computers: [] }),
+    { enabled, retry: false, refetchOnWindowFocus: false },
+  );
 
 /** "Agentes melhoram as skills sozinhos" for the workspace; on when the server doesn't say (older servers). */
-export const useSkillSettings = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.skillSettings(orgId),
-    queryFn: () => api.skills.settings?.(orgId) ?? Promise.resolve({ agentsImprove: true }),
+export const useSkillSettings = (orgId: string, enabled = true) =>
+  useApiQuery(
+    keys.skillSettings(orgId),
+    (api) => api.skills.settings?.(orgId) ?? Promise.resolve({ agentsImprove: true }),
+    { enabled, retry: false },
+  );
+
+export const useSkill = (orgId: string, id: string | null) =>
+  useApiQuery(keys.skill(orgId, id ?? ""), (api) => api.skills.get(orgId, id ?? ""), { enabled: Boolean(id) });
+
+export const useAgentSkills = (orgId: string, agentId: string, enabled = true) =>
+  useApiQuery(keys.agentSkills(orgId, agentId), (api) => api.skills.forAgent(orgId, agentId), {
     enabled,
     retry: false,
   });
-};
-
-export const useSkill = (orgId: string, id: string | null) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.skill(orgId, id ?? ""),
-    queryFn: () => api.skills.get(orgId, id ?? ""),
-    enabled: Boolean(id),
-  });
-};
-
-export const useAgentSkills = (orgId: string, agentId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.agentSkills(orgId, agentId),
-    queryFn: () => api.skills.forAgent(orgId, agentId),
-    enabled,
-    retry: false,
-  });
-};
 
 /** Skills the agent made from its own how-tos ("Aprendizados"); empty on a server without them. */
-export const useLearnedSkills = (orgId: string, agentId: string) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.learnedSkills(orgId, agentId),
-    queryFn: () => api.skills.learned?.(orgId, agentId) ?? Promise.resolve([]),
-    retry: false,
-  });
-};
+export const useLearnedSkills = (orgId: string, agentId: string) =>
+  useApiQuery(
+    keys.learnedSkills(orgId, agentId),
+    (api) => api.skills.learned?.(orgId, agentId) ?? Promise.resolve([]),
+    { retry: false },
+  );
 
 /** Preview a reusable skill drafted from a completed run's steps. */
 export const useRunSkillDraft = (orgId: string, runId: string | null, enabled = true) => {
@@ -1224,9 +1042,7 @@ export const useRunSkillDraft = (orgId: string, runId: string | null, enabled = 
 
 /** Save a completed run as a reusable skill (`silent`: caller handles dialog inline error). */
 export function useSaveRunSkill(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: ({ runId, input }: { runId: string; input?: SaveRunSkillInput }) => {
       if (!api.skills.saveFromRun) {
@@ -1239,7 +1055,7 @@ export function useSaveRunSkill(orgId: string) {
       void qc.invalidateQueries({ queryKey: keys.runSkillDraft(orgId, vars.runId) });
       void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
     },
-  });
+  }));
 }
 
 /** Which agents use each skill (the API lists skills per agent): skillId → agents. */
@@ -1268,9 +1084,7 @@ export function useSkillUsage(orgId: string, enabled: boolean) {
 
 /** `silent`: the screen says every refusal itself (Instalar skill), so the app's own error toast stays out. */
 export function useSkillAction(orgId: string, { silent = false } = {}) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     ...(silent ? { meta: { silent: true } } : {}),
     mutationFn: (
       action:
@@ -1332,7 +1146,7 @@ export function useSkillAction(orgId: string, { silent = false } = {}) {
     },
     // The library and every agent's lists (`keys.skills` is their prefix).
     onSettled: () => qc.invalidateQueries({ queryKey: keys.skills(orgId) }),
-  });
+  }));
 }
 
 // ── Agent computer and Run code settings ─────────────────────────────────────
@@ -1348,37 +1162,20 @@ export const useAgentBrain = (
   pollMs: number | false = false,
   /** The team's right hand's workspace AI (admins), under the same key so every invalidation reaches it. */
   scope?: BrainScope,
-) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: scope ? [...keys.agentBrain(orgId, agentId), scope] : keys.agentBrain(orgId, agentId),
-    queryFn: () => api.agents.brain(orgId, agentId, scope),
-    enabled,
-    retry: false,
-    refetchInterval: pollMs,
-  });
-};
+) =>
+  useApiQuery(
+    scope ? [...keys.agentBrain(orgId, agentId), scope] : keys.agentBrain(orgId, agentId),
+    (api) => api.agents.brain(orgId, agentId, scope),
+    { enabled, retry: false, refetchInterval: pollMs },
+  );
 
 /** "Quem pensa" for an agent still being created ("Criar agente"): the workspace's computers and what each offers. */
-export const useBrainMachines = (orgId: string) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.brainMachines(orgId),
-    queryFn: () => api.agents.brainMachines(orgId),
-    retry: false,
-  });
-};
+export const useBrainMachines = (orgId: string) =>
+  useApiQuery(keys.brainMachines(orgId), (api) => api.agents.brainMachines(orgId), { retry: false });
 
 /** "Criar agente": what a new agent starts thinking with (ADR 0094), for whoever creates agents. */
-export const useNewAgentSetup = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.newAgentSetup(orgId),
-    queryFn: () => api.agents.newAgentSetup(orgId),
-    enabled,
-    retry: false,
-  });
-};
+export const useNewAgentSetup = (orgId: string, enabled = true) =>
+  useApiQuery(keys.newAgentSetup(orgId), (api) => api.agents.newAgentSetup(orgId), { enabled, retry: false });
 
 /** "Usar em outros agentes": what the setup would do to each agent, nothing kept; asked again when either changes. */
 export const useSetupPreview = (orgId: string, setup: AgentSetup | null, agentIds: readonly string[]) => {
@@ -1394,32 +1191,16 @@ export const useSetupPreview = (orgId: string, setup: AgentSetup | null, agentId
 };
 
 /** "Contas de IA": the viewer's AI accounts on every computer, and where they can add one. */
-export const useAiAccounts = (orgId: string, enabled = true, pollMs: number | false = false) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.aiAccounts(orgId),
-    queryFn: () => api.machines.aiAccounts(orgId),
-    enabled,
-    refetchInterval: pollMs,
-  });
-};
+export const useAiAccounts = (orgId: string, enabled = true, pollMs: number | false = false) =>
+  useApiQuery(keys.aiAccounts(orgId), (api) => api.machines.aiAccounts(orgId), { enabled, refetchInterval: pollMs });
 
 /** Surgical AI plans cockpit (`docs/adr/doug-0171-surgical-plan-control.md`). */
-export const useAiCockpit = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.aiCockpit(orgId),
-    queryFn: () => api.agents.aiCockpit(orgId),
-    enabled,
-    retry: false,
-  });
-};
+export const useAiCockpit = (orgId: string, enabled = true) =>
+  useApiQuery(keys.aiCockpit(orgId), (api) => api.agents.aiCockpit(orgId), { enabled, retry: false });
 
 /** Update slot role, primary slot, stand-in model/effort, or guardrails on one account. */
 export function useSetAccountPolicy(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (v: { accountId: string; input: AccountPolicyInput }) =>
       api.machines.setAccountPolicy(orgId, v.accountId, v.input),
     onSuccess: () => {
@@ -1427,14 +1208,12 @@ export function useSetAccountPolicy(orgId: string) {
       void qc.invalidateQueries({ queryKey: keys.agentPages(orgId) });
       void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
     },
-  });
+  }));
 }
 
 /** Batch-update chat, routine, handoff, reserve chain, or context limits across agents. */
 export function useBatchAiCockpit(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: AiCockpitBatchInput) => api.agents.batchAiCockpit(orgId, input),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.aiAccounts(orgId) });
@@ -1442,7 +1221,7 @@ export function useBatchAiCockpit(orgId: string) {
       void qc.invalidateQueries({ queryKey: keys.agents(orgId) });
       void qc.invalidateQueries({ queryKey: keys.aiStatus(orgId) });
     },
-  });
+  }));
 }
 
 /** Dry-run stand-in queue simulator (0 tokens, read-only). */
@@ -1458,28 +1237,22 @@ export function useSimulateAiCockpit(orgId: string) {
  * The user event `ai.limit` and every change to the accounts refetch it; while one shows it reads again each minute,
  * so it goes by itself at its reset.
  */
-export const useAiLimits = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.aiLimits(orgId),
-    queryFn: () => api.machines.aiLimits(orgId),
+export const useAiLimits = (orgId: string, enabled = true) =>
+  useApiQuery(keys.aiLimits(orgId), (api) => api.machines.aiLimits(orgId), {
     enabled,
     retry: false,
     refetchInterval: (q) => ((q.state.data?.alerts.length ?? 0) > 0 ? 60_000 : false),
     refetchOnWindowFocus: true,
     meta: { quiet: true },
   });
-};
 
 /** "Usar … como backup": in one click, then the alerts and the accounts read again. */
 export function useChooseBackup(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (v: { accountId: string; backupId: string }) =>
       api.machines.chooseBackup(orgId, v.accountId, v.backupId),
     onSuccess: () => void qc.invalidateQueries({ queryKey: keys.aiAccounts(orgId) }),
-  });
+  }));
 }
 
 /**
@@ -1511,16 +1284,12 @@ export const useAccountLogin = (orgId: string, machineId: string, loginId: strin
   });
 };
 
-export const useComputer = (orgId: string, agentId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.computer(orgId, agentId),
-    queryFn: () => api.sandbox.computer(orgId, agentId),
+export const useComputer = (orgId: string, agentId: string, enabled = true) =>
+  useApiQuery(keys.computer(orgId, agentId), (api) => api.sandbox.computer(orgId, agentId), {
     enabled,
     retry: false,
     meta: { quiet: true },
   });
-};
 
 async function refreshTargets(qc: QueryClient, orgId: string, agentIds: string[]) {
   await Promise.all(
@@ -1576,9 +1345,7 @@ export function useAssignComputerBatch(orgId: string, batches: ComputerBatch[]) 
 
 /** A connected machine for the agent, or none; the computer view follows the answer. */
 export function useSetComputerTarget(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({ agentId, machineId }: { agentId: string; machineId: string | null }) =>
       api.sandbox.setTarget(orgId, agentId, machineId),
     meta: { silent: true },
@@ -1586,14 +1353,12 @@ export function useSetComputerTarget(orgId: string) {
       qc.setQueryData<AgentComputer>(keys.computer(orgId, agentId), (old) => (old ? { ...old, target } : old));
       void refreshTargets(qc, orgId, [agentId]);
     },
-  });
+  }));
 }
 
 /** One connected machine for many agents at once; each moved agent's computer view and the list follow. */
 export function useSetComputerTargets(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({ machineId, agentIds }: { machineId: string | null; agentIds?: string[] }) =>
       api.sandbox.setTargets(orgId, machineId, agentIds),
     meta: { silent: true },
@@ -1604,23 +1369,19 @@ export function useSetComputerTargets(orgId: string) {
       }
       void qc.invalidateQueries({ queryKey: keys.machines(orgId) });
     },
-  });
+  }));
 }
 
 // ── Connected computers ─────────────────────────────────────────────────────
 
 /** `pollMs`: also refetch this often (while waiting for a new machine to pair); events keep it live otherwise. */
-export const useMachines = (orgId: string, enabled = true, pollMs: number | false = false) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.machines(orgId),
-    queryFn: () => api.machines.list(orgId),
+export const useMachines = (orgId: string, enabled = true, pollMs: number | false = false) =>
+  useApiQuery(keys.machines(orgId), (api) => api.machines.list(orgId), {
     enabled,
     retry: false,
     refetchInterval: pollMs,
     meta: { quiet: true },
   });
-};
 
 /** Whether this person's Chrome extension side panel is currently connected (`GET …/tab-link`). */
 export const useTabLinkStatus = (orgId: string, enabled = true) => {
@@ -1635,53 +1396,40 @@ export const useTabLinkStatus = (orgId: string, enabled = true) => {
 };
 
 /** The person's own computers across their workspaces, and whether each is in this one (doug-0160). */
-export const useAccountMachines = (orgId: string, enabled = true, pollMs: number | false = false) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.accountMachines(orgId),
-    queryFn: () => api.machines.accountMachines(orgId),
+export const useAccountMachines = (orgId: string, enabled = true, pollMs: number | false = false) =>
+  useApiQuery(keys.accountMachines(orgId), (api) => api.machines.accountMachines(orgId), {
     enabled,
     refetchInterval: pollMs,
     retry: false,
     meta: { quiet: true },
   });
-};
 
 /** People's own computers from their other workspaces brought into this one. */
-export const useMachineLinks = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.machineLinks(orgId),
-    queryFn: () => api.machines.links(orgId),
+export const useMachineLinks = (orgId: string, enabled = true) =>
+  useApiQuery(keys.machineLinks(orgId), (api) => api.machines.links(orgId), {
     enabled,
     retry: false,
     meta: { quiet: true },
   });
-};
 
 /** Brings (`link: true`) or takes out one of the person's own computers from another workspace. */
 export function useLinkMachine(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({ machineId, link }: { machineId: string; link: boolean }) =>
       link ? api.machines.link(orgId, machineId).then(() => undefined) : api.machines.unlink(orgId, machineId),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: keys.accountMachines(orgId) });
       void qc.invalidateQueries({ queryKey: keys.machineLinks(orgId) });
     },
-  });
+  }));
 }
 
 /**
  * Offline computers that agents wait for, and where they could move. While any is shown it refetches
  * every 30 s (and on focus); `machine.status` / `machine.agents_moved` events refresh it too.
  */
-export const useMachineOutages = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.machineOutages(orgId),
-    queryFn: () => api.machines.outages(orgId),
+export const useMachineOutages = (orgId: string, enabled = true) =>
+  useApiQuery(keys.machineOutages(orgId), (api) => api.machines.outages(orgId), {
     enabled,
     retry: false,
     refetchInterval: (q) => ((q.state.data?.outages.length ?? 0) > 0 ? 30_000 : false),
@@ -1689,29 +1437,22 @@ export const useMachineOutages = (orgId: string, enabled = true) => {
     refetchOnWindowFocus: true,
     meta: { quiet: true },
   });
-};
 
 /**
  * A computer's line (who works on it, who waits, estimates). `computer.queue` events refetch it; while anything
  * waits it also refetches every 30 s, so the estimates keep counting down.
  */
-export const useMachineQueue = (orgId: string, machineId: string | null | undefined, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.machineQueue(orgId, machineId ?? ""),
-    queryFn: () => api.machines.queue(orgId, machineId ?? ""),
+export const useMachineQueue = (orgId: string, machineId: string | null | undefined, enabled = true) =>
+  useApiQuery(keys.machineQueue(orgId, machineId ?? ""), (api) => api.machines.queue(orgId, machineId ?? ""), {
     enabled: enabled && Boolean(machineId),
     retry: false,
     refetchInterval: (q) => ((q.state.data?.waiting.length ?? 0) > 0 ? 30_000 : false),
     meta: { quiet: true },
   });
-};
 
 /** "Trocar computador": moves waiting agents off an offline computer; outages, agents, computers and chats follow. */
 export function useMoveAgents(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({ machineId, ...input }: MoveAgentsInput & { machineId: string }) =>
       api.machines.moveAgents(orgId, machineId, input),
     meta: { silent: true },
@@ -1728,32 +1469,26 @@ export function useMoveAgents(orgId: string) {
           q.queryKey[4] === "messages",
       });
     },
-  });
+  }));
 }
 
 /** `/conectar?code=`: the computer that made this code (ADR 0036 §5). */
-export const useMachineDevice = (userCode: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.machineDevice(userCode),
-    queryFn: () => api.machines.device(userCode),
+export const useMachineDevice = (userCode: string, enabled = true) =>
+  useApiQuery(keys.machineDevice(userCode), (api) => api.machines.device(userCode), {
     enabled: enabled && userCode.length > 0,
     retry: false,
     staleTime: Number.POSITIVE_INFINITY,
     meta: { quiet: true },
   });
-};
 
 /** "Conectar": the computer joins `orgId`; the list refreshes. */
 export function useConfirmDevice() {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: { orgId: string; userCode: string; name?: string }) =>
       api.machines.confirmDevice(input.orgId, input.userCode, input.name ? { name: input.name } : {}),
     meta: { silent: true },
     onSuccess: (_m, input) => void qc.invalidateQueries({ queryKey: keys.machines(input.orgId) }),
-  });
+  }));
 }
 
 /** "Não fui eu". */
@@ -1766,23 +1501,17 @@ export function useDenyDevice() {
 }
 
 /** The newest desktop app build (`null`: none published, or the server can't read releases). */
-export const useDesktopLatest = (target: string, arch: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.desktopLatest(target, arch),
-    queryFn: () => api.machines.desktopLatest(target, arch),
+export const useDesktopLatest = (target: string, arch: string, enabled = true) =>
+  useApiQuery(keys.desktopLatest(target, arch), (api) => api.machines.desktopLatest(target, arch), {
     enabled,
     retry: false,
     staleTime: 5 * 60_000,
     meta: { quiet: true },
   });
-};
 
 /** Pauses a computer from the apps (`until` null: until resumed) or resumes it; the list follows at once. */
 export function useMachinePause(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({ machineId, input }: { machineId: string; input: { until: string | null } | "resume" }) =>
       api.machines.setPause(orgId, machineId, input),
     meta: { silent: true },
@@ -1797,14 +1526,12 @@ export function useMachinePause(orgId: string) {
           q.queryKey[0] === "org" && q.queryKey[1] === orgId && q.queryKey[2] === "agent" && q.queryKey[4] === "brain",
       });
     },
-  });
+  }));
 }
 
 /** Removes a folder (for everyone or one agent) or turns a tool off; the machine follows. */
 export function useReduceMachineAccess(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({ machineId, ...input }: MachineAccessReduce & { machineId: string }) =>
       api.machines.reduceAccess(orgId, machineId, input),
     meta: { silent: true },
@@ -1813,7 +1540,7 @@ export function useReduceMachineAccess(orgId: string) {
         list?.map((m) => (m.id === machineId ? { ...m, access } : m)),
       );
     },
-  });
+  }));
 }
 
 /**
@@ -1821,9 +1548,7 @@ export function useReduceMachineAccess(orgId: string) {
  * machines and devices lists refetch so every screen that waited on it moves on.
  */
 export function useAllowMachineTool(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: async ({ machineId, tool, ask }: { machineId: string; tool: MachineTool; ask?: boolean }) => {
       if (!ask) return api.machines.allowTool(orgId, machineId, tool);
       await api.machines.askTool(orgId, machineId, tool);
@@ -1838,7 +1563,7 @@ export function useAllowMachineTool(orgId: string) {
       void qc.invalidateQueries({ queryKey: keys.machines(orgId) });
       void qc.invalidateQueries({ queryKey: keys.devices(orgId) });
     },
-  });
+  }));
 }
 
 /** What a computer's coding CLIs decide: its row, every agent's "Quem pensa" and the plans' panels. */
@@ -1850,13 +1575,11 @@ function invalidateClis(qc: ReturnType<typeof useQueryClient>, orgId: string) {
 
 /** "Já instalei, verificar de novo": the computer reads its PATH again and looks for its coding CLIs now. */
 export function useCheckMachineClis(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (machineId: string) => api.machines.checkClis(orgId, machineId),
     meta: { silent: true },
     onSettled: () => invalidateClis(qc, orgId),
-  });
+  }));
 }
 
 /**
@@ -1897,9 +1620,7 @@ export function useCliInstall(orgId: string, machineId: string | null, tool: Ins
 }
 
 export function useMachineAction(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (
       input: { machineId: string; action: "rename"; name: string } | { machineId: string; action: "remove" },
     ) =>
@@ -1917,20 +1638,16 @@ export function useMachineAction(orgId: string) {
       // Agents on a removed machine are left with no computer; a renamed one shows its new name.
       void qc.invalidateQueries({ queryKey: keys.computers(orgId) });
     },
-  });
+  }));
 }
 
 /** The server's own computer in this organization; null when the server has none or doesn't serve it. */
-export const useHostComputer = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.hostComputer(orgId),
-    queryFn: () => api.machines.host(orgId),
+export const useHostComputer = (orgId: string, enabled = true) =>
+  useApiQuery(keys.hostComputer(orgId), (api) => api.machines.host(orgId), {
     enabled,
     retry: false,
     meta: { quiet: true },
   });
-};
 
 /**
  * The workspace's own computer on its way (ADR 0056 §10): `machine.provisioning` events keep it live in the
@@ -1958,70 +1675,40 @@ export const useComputerSetup = (
 
 /** "Usar o computador deste servidor": it comes back in the list and connects at its next sync. */
 export function useHostComputerOn(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: () => api.machines.hostOn(orgId),
     meta: { silent: true },
     onSuccess: (state) => {
       qc.setQueryData(keys.hostComputer(orgId), state);
       void qc.invalidateQueries({ queryKey: keys.machines(orgId) });
     },
-  });
+  }));
 }
 
 // ── Wiki ─────────────────────────────────────────────────────────────────────
 
 /** Every page (titles, folders, tags): the tree, `[[link]]` resolution, ⌘K. */
-export const useWikiTree = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.wikiTree(orgId),
-    queryFn: () => api.wiki.tree(orgId),
-    enabled,
-    staleTime: 30_000,
-  });
-};
+export const useWikiTree = (orgId: string, enabled = true) =>
+  useApiQuery(keys.wikiTree(orgId), (api) => api.wiki.tree(orgId), { enabled, staleTime: 30_000 });
 
-export const useWikiPage = (orgId: string, slug: string | null) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.wikiPage(orgId, slug ?? ""),
-    queryFn: () => api.wiki.get(orgId, slug ?? ""),
+export const useWikiPage = (orgId: string, slug: string | null) =>
+  useApiQuery(keys.wikiPage(orgId, slug ?? ""), (api) => api.wiki.get(orgId, slug ?? ""), {
     enabled: slug !== null && slug !== "",
     retry: false,
   });
-};
 
-export const useWikiHistory = (orgId: string, slug: string, enabled: boolean) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.wikiHistory(orgId, slug),
-    queryFn: () => api.wiki.history(orgId, slug),
-    enabled,
-  });
-};
+export const useWikiHistory = (orgId: string, slug: string, enabled: boolean) =>
+  useApiQuery(keys.wikiHistory(orgId, slug), (api) => api.wiki.history(orgId, slug), { enabled });
 
-export const useWikiGraph = (orgId: string, enabled: boolean) => {
-  const api = useApi();
-  return useQuery({ queryKey: keys.wikiGraph(orgId), queryFn: () => api.wiki.graph(orgId), enabled });
-};
+export const useWikiGraph = (orgId: string, enabled: boolean) =>
+  useApiQuery(keys.wikiGraph(orgId), (api) => api.wiki.graph(orgId), { enabled });
 
 /** What the agents read most in the last 7 days (the wiki's home). */
-export const useWikiReads = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.wikiReads(orgId),
-    queryFn: () => api.wiki.reads(orgId),
-    enabled,
-    staleTime: 60_000,
-  });
-};
+export const useWikiReads = (orgId: string, enabled = true) =>
+  useApiQuery(keys.wikiReads(orgId), (api) => api.wiki.reads(orgId), { enabled, staleTime: 60_000 });
 
 export function useWikiAction(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     meta: { silent: true },
     mutationFn: (
       action:
@@ -2068,14 +1755,12 @@ export function useWikiAction(orgId: string) {
       qc.setQueryData(keys.wikiPage(orgId, page.slug), page);
       void qc.invalidateQueries({ queryKey: keys.wiki(orgId) });
     },
-  });
+  }));
 }
 
 /** The wiki's Lixeira: pages deleted in the last 30 days. */
-export const useWikiTrash = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({ queryKey: keys.wikiTrash(orgId), queryFn: () => api.wiki.trash(orgId), enabled });
-};
+export const useWikiTrash = (orgId: string, enabled = true) =>
+  useApiQuery(keys.wikiTrash(orgId), (api) => api.wiki.trash(orgId), { enabled });
 
 /** Delete, restore or purge many pages, or set their agents: the whole wiki is read again after. */
 export function useWikiBulk(orgId: string) {
@@ -2119,25 +1804,22 @@ export function useWikiBulk(orgId: string) {
 
 /** A wiki folder's audience and the closest limited folder above it. */
 export function useWikiFolderAudience(orgId: string, folder: string, enabled = true) {
-  const api = useApi();
-  return useQuery({
-    enabled,
-    queryKey: [...keys.wiki(orgId), "folder-audience", folder],
-    queryFn: () => api.wiki.folderAudience(orgId, folder),
-  });
+  return useApiQuery(
+    [...keys.wiki(orgId), "folder-audience", folder],
+    (api) => api.wiki.folderAudience(orgId, folder),
+    { enabled },
+  );
 }
 
 /** Saves a folder's audience: it reaches its pages, so everything in the wiki is read again. */
 export function useSetWikiFolderAudience(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: { folder: string; access: WikiAccess }) =>
       api.wiki.setFolderAudience(orgId, input.folder, input.access),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: keys.wiki(orgId) });
     },
-  });
+  }));
 }
 
 // ── GIFs (ADR 0091) ─────────────────────────────────────────────────────────
@@ -2189,28 +1871,20 @@ export function useGifSearch(
 // ── Databases (ADR 0039) ────────────────────────────────────────────────────
 
 /** The organization's databases (no passwords), with the agents that read each. */
-export const useDatabases = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.databaseList(orgId),
-    queryFn: () => api.databases.list(orgId),
+export const useDatabases = (orgId: string, enabled = true) =>
+  useApiQuery(keys.databaseList(orgId), (api) => api.databases.list(orgId), {
     enabled,
     staleTime: 30_000,
     retry: false,
   });
-};
 
 /** A database's tables (the rules' table picker); on a whole server, of `database` (default: the sample). */
-export const useDatabaseTables = (orgId: string, connectionId: string | null, database?: string) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.databaseTables(orgId, connectionId ?? "", database),
-    queryFn: () => api.databases.tables(orgId, connectionId ?? "", database),
-    enabled: Boolean(connectionId),
-    staleTime: 5 * 60_000,
-    retry: false,
-  });
-};
+export const useDatabaseTables = (orgId: string, connectionId: string | null, database?: string) =>
+  useApiQuery(
+    keys.databaseTables(orgId, connectionId ?? "", database),
+    (api) => api.databases.tables(orgId, connectionId ?? "", database),
+    { enabled: Boolean(connectionId), staleTime: 5 * 60_000, retry: false },
+  );
 
 /** A whole-server connection's databases; `refresh()` reads the list again on the server. */
 export const useServerDatabases = (orgId: string, connectionId: string, enabled = true) => {
@@ -2231,15 +1905,11 @@ export const useServerDatabases = (orgId: string, connectionId: string, enabled 
 };
 
 /** An agent's access and rules per database. */
-export const useAgentDatabases = (orgId: string, agentId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.agentDatabases(orgId, agentId),
-    queryFn: () => api.databases.agent(orgId, agentId),
+export const useAgentDatabases = (orgId: string, agentId: string, enabled = true) =>
+  useApiQuery(keys.agentDatabases(orgId, agentId), (api) => api.databases.agent(orgId, agentId), {
     enabled,
     retry: false,
   });
-};
 
 /** Connect, rename or reconnect, and disconnect a database; each refreshes every database read. */
 export function useDatabaseAction(orgId: string) {
@@ -2271,9 +1941,7 @@ export function useDatabaseAction(orgId: string) {
 
 /** Saves an agent's access and rules for one database. */
 export function useSetAgentDatabase(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({
       agentId,
       connectionId,
@@ -2291,44 +1959,32 @@ export function useSetAgentDatabase(orgId: string) {
       void qc.invalidateQueries({ queryKey: keys.databaseList(orgId) });
       void qc.invalidateQueries({ queryKey: keys.scopes(orgId, agentId) });
     },
-  });
+  }));
 }
 
 /** `/autorizar?req=`: the app asking and the workspaces it could get (ADR 0119). Asked once: it answers once. */
-export const useAppConsent = (requestId: string) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.appConsent(requestId),
-    queryFn: () => api.apps.consent(requestId),
+export const useAppConsent = (requestId: string) =>
+  useApiQuery(keys.appConsent(requestId), (api) => api.apps.consent(requestId), {
     enabled: requestId.length > 0,
     retry: false,
     staleTime: Number.POSITIVE_INFINITY,
     meta: { quiet: true },
   });
-};
 
 /** Permitir or Cancelar on the consent page; the page goes to `redirectTo` once. */
 export function useDecideAppConsent(requestId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: AppConsentDecision) => api.apps.decide(requestId, input),
     meta: { silent: true },
     onSuccess: (_r, input) => {
       if (input.orgId) void qc.invalidateQueries({ queryKey: ["org", input.orgId, "apps"] });
     },
-  });
+  }));
 }
 
 /** Settings → AI apps. `pollMs`: also refetch this often (while waiting for an app to connect). */
-export const useApps = (orgId: string, all = false, pollMs: number | false = false) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.apps(orgId, all),
-    queryFn: () => api.apps.list(orgId, all),
-    refetchInterval: pollMs,
-  });
-};
+export const useApps = (orgId: string, all = false, pollMs: number | false = false) =>
+  useApiQuery(keys.apps(orgId, all), (api) => api.apps.list(orgId, all), { refetchInterval: pollMs });
 
 /** Desconectar an app, Revogar a token, Criar token: both lists refresh. */
 export function useAppActions(orgId: string) {
@@ -2350,14 +2006,8 @@ export function useAppActions(orgId: string) {
 }
 
 /** Settings › Integrations (ADR 0251): the workspace's integration apps. */
-export const useIntegrationApps = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.integrationApps(orgId),
-    queryFn: () => api.integrationApps.list(orgId),
-    enabled,
-  });
-};
+export const useIntegrationApps = (orgId: string, enabled = true) =>
+  useApiQuery(keys.integrationApps(orgId), (api) => api.integrationApps.list(orgId), { enabled });
 
 /** Make, change, rotate and remove integration apps; what shows once comes back in each answer. */
 export function useIntegrationAppActions(orgId: string) {
@@ -2511,13 +2161,9 @@ export function useWifiPairState(orgId: string, machineId: string | null, starte
  * (`cacheSent` marks it stale), else at most every ten minutes; nothing from an older server, where the caller goes by
  * the latest conversations.
  */
-export const useMostTalkedAgents = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: keys.mostTalkedAgents(orgId),
-    queryFn: () => api.dms.mostTalked(orgId),
+export const useMostTalkedAgents = (orgId: string, enabled = true) =>
+  useApiQuery(keys.mostTalkedAgents(orgId), (api) => api.dms.mostTalked(orgId), {
     enabled,
     staleTime: 10 * 60_000,
     retry: false,
   });
-};
