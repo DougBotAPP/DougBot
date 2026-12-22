@@ -43,30 +43,63 @@ export const CONSOLIDATE_SPREAD_MS = 6 * 3600_000;
 export const consolidateRunAt = (orgId: string, tickAt: Date) =>
   new Date(tickAt.getTime() + (createHash("sha256").update(orgId).digest().readUInt32BE(0) % CONSOLIDATE_SPREAD_MS));
 
-/** Comparisons between yields to the event loop: a workspace with thousands of notes makes millions of pairs. */
+/** Yield during indexing as well as when many notes share the same prefix. */
 const PAIRS_PER_YIELD = 5_000;
+const NOTES_PER_YIELD = 24;
+const yieldTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 /**
- * Near-identical items of one group, in order: each later item merges into the first earlier one it matches, and a
- * merged item matches nothing after. Word sets are built once per item, and the loop yields every
- * `PAIRS_PER_YIELD` comparisons so one big workspace doesn't hold the server for its whole O(n²) scan.
+ * A Jaccard match shares at least ceil(threshold * size) words with each set.
+ * In any common order, its first shared word must therefore occur within
+ * size - ceil(threshold * size) + 1 words of both. Index these prefixes
+ * rarest first and still check the exact similarity for every candidate.
  */
 export async function duplicatePairs<T extends { id: string; content: string }>(items: T[]): Promise<[T, T][]> {
-  const sets = items.map((item) => wordSet(item.content));
-  const archived = new Set<number>();
-  const pairs: [T, T][] = [];
+  if (items.length < 2) return [];
+  const frequency = new Map<string, number>();
+  const sets: Set<string>[] = [];
+  for (const [i, item] of items.entries()) {
+    if (i && i % NOTES_PER_YIELD === 0) await yieldTurn();
+    const words = wordSet(item.content);
+    sets.push(words);
+    for (const w of words) frequency.set(w, (frequency.get(w) ?? 0) + 1);
+  }
+  const rank = (a: string, b: string) =>
+    (frequency.get(a) ?? 0) - (frequency.get(b) ?? 0) || (a < b ? -1 : a > b ? 1 : 0);
+  const index = new Map<string, number[]>();
+  const seen = new Uint32Array(items.length);
+  const matches: [T, T][][] = [];
   let compared = 0;
-  for (let i = 0; i < items.length; i++) {
-    if (archived.has(i)) continue;
-    for (let j = i + 1; j < items.length; j++) {
-      if (archived.has(j)) continue;
-      if (++compared % PAIRS_PER_YIELD === 0) await new Promise((resolve) => setImmediate(resolve));
-      if (wordSetSimilarity(sets[i] as Set<string>, sets[j] as Set<string>) < SAME_ITEM_SIMILARITY) continue;
-      pairs.push([items[i] as T, items[j] as T]);
-      archived.add(j);
+  for (const [i, words] of sets.entries()) {
+    if (i && i % NOTES_PER_YIELD === 0) await yieldTurn();
+    // The empty string is not a word. Two empty word sets match one another.
+    const length = words.size - Math.ceil(words.size * SAME_ITEM_SIMILARITY) + 1;
+    const prefix = words.size ? [...words].sort(rank).slice(0, length) : [""];
+    let first = i;
+    for (const word of prefix) {
+      for (const j of index.get(word) ?? []) {
+        if (j >= first) break;
+        if (++compared % PAIRS_PER_YIELD === 0) await yieldTurn();
+        if (seen[j] === i) continue;
+        seen[j] = i;
+        const other = sets[j] as Set<string>;
+        if (Math.min(words.size, other.size) < Math.max(words.size, other.size) * SAME_ITEM_SIMILARITY) continue;
+        if (wordSetSimilarity(words, other) >= SAME_ITEM_SIMILARITY) first = j;
+      }
+    }
+    if (first < i) {
+      // Emit in survivor order, then duplicate order. A duplicate never becomes a candidate.
+      matches[first] ??= [];
+      (matches[first] as [T, T][]).push([items[first] as T, items[i] as T]);
+      continue;
+    }
+    for (const word of prefix) {
+      const positions = index.get(word);
+      if (positions) positions.push(i);
+      else index.set(word, [i]);
     }
   }
-  return pairs;
+  return matches.flat();
 }
 
 /** Both daily passes must carry every source forward. A weak source stays
