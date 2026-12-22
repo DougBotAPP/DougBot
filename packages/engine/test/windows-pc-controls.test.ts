@@ -98,15 +98,7 @@ function multiHub(statuses: Map<string, MachineStatus>, responder?: (machineId: 
 }
 
 describe("Windows paired PC with Linux main server", () => {
-  test("apps_* targets the owner's paired Windows PC while keeping the Linux server as main computer", async () => {
-    const statuses = new Map<string, MachineStatus>();
-    const { hub, calls } = multiHub(statuses, (_id, r) => {
-      if (r.op !== "apps.run") return undefined;
-      if (r.command === "list-apps") return { ok: true, data: { apps: [{ name: "Notepad" }, { name: "Excel" }] } };
-      if (r.command === "snapshot") return { ok: true, data: SNAPSHOT };
-      return { ok: true, data: { action: r.command } };
-    });
-
+  async function connected(hub: MachineCaller, statuses: Map<string, MachineStatus>) {
     const appsSource = createPersonAppsToolSource({ machines: { hub }, enabled: true });
     f = await setup({ toolSources: [appsSource] });
 
@@ -192,6 +184,73 @@ describe("Windows paired PC with Linux main server", () => {
       .sort();
     expect(offered).toEqual(["apps_act", "apps_list", "apps_read"]);
 
+    return { ownerCtx, tools, win, linux, status };
+  }
+  test("a delayed button stays read-only across complete, ambiguous and interrupted reads", async () => {
+    const button = { role: "button", name: "Submit", ref_id: "@s9win:e2" };
+    let n = 0;
+    let mode = "late";
+    function reply() {
+      n++;
+      if (mode === "permission") statuses.clear();
+      const children =
+        mode === "duplicate"
+          ? [button, { ...button, ref_id: "@s9win:e3" }]
+          : (mode === "late" || mode === "switch") && n === 1
+            ? []
+            : [{ ...button, enabled: mode !== "disabled" }];
+      return {
+        ok: true,
+        data: {
+          ...SNAPSHOT,
+          window: { id: mode === "switch" && n > 1 ? "another" : "first" },
+          complete: mode !== "partial",
+          tree: { ...SNAPSHOT.tree, name: mode === "change" ? "Other" : "Form", children },
+        },
+      };
+    }
+
+    const statuses = new Map<string, MachineStatus>();
+    const { hub, calls } = multiHub(statuses, (_id, r) => {
+      if (r.op !== "apps.run") return undefined;
+      if (r.command === "list-apps") return { ok: true, data: { apps: [{ name: "Notepad" }, { name: "Excel" }] } };
+      if (r.command === "snapshot") return reply();
+      return { ok: true, data: { action: r.command } };
+    });
+
+    const { ownerCtx, tools } = await connected(hub, statuses);
+    const check = async (id: string) => {
+      mode = id;
+      n = 0;
+      const r = await tools.invoke(ownerCtx, {
+        toolUseId: id,
+        name: "apps_read",
+        input: { app: "Notepad", wait_for_button: { window: "Form", name: "Submit" } },
+      });
+      if (r.type !== "result") throw Error("expected a read");
+      return r.output;
+    };
+    expect((await check("late")).content).toContain("One enabled");
+    expect(n).toBe(2);
+    expect((await check("switch")).content).toContain("Window changed");
+    expect((await check("duplicate")).content).toContain("ambiguous");
+    expect((await check("disabled")).isError).toBe(true);
+    expect((await check("partial")).content).toContain("Incomplete");
+    expect((await check("change")).content).toContain("Window changed");
+    expect((await check("permission")).isError).toBe(true);
+    expect(calls.every((c) => c.request.op === "apps.run" && c.request.command === "snapshot")).toBe(true);
+  });
+
+  test("apps_* targets the owner's paired Windows PC while keeping the Linux server as main computer", async () => {
+    const statuses = new Map<string, MachineStatus>();
+    const { hub, calls } = multiHub(statuses, (_id, r) => {
+      if (r.op !== "apps.run") return undefined;
+      if (r.command === "list-apps") return { ok: true, data: { apps: [{ name: "Notepad" }, { name: "Excel" }] } };
+      if (r.command === "snapshot") return { ok: true, data: SNAPSHOT };
+      return { ok: true, data: { action: r.command } };
+    });
+
+    const { ownerCtx, tools, win, linux } = await connected(hub, statuses);
     // Auto-selects the owner's paired Windows PC when omitted (Linux server stays main computer).
     const listed = await tools.invoke(ownerCtx, { toolUseId: "t1", name: "apps_list", input: {} });
     if (listed.type !== "result") throw new Error("expected result");

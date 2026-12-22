@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import {
   APPS_LIMITS,
   APPS_WAYLAND_OPT_IN,
@@ -883,6 +884,17 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
                 },
               }
             : {}),
+          wait_for_button: {
+            type: "object",
+            description:
+              "Read only. Wait up to three seconds for one enabled button in the exact named window. Use a fresh read before deciding what to do. No click.",
+            properties: {
+              window: { type: "string", minLength: 1, maxLength: 200 },
+              name: { type: "string", minLength: 1, maxLength: 100 },
+            },
+            required: ["window", "name"],
+            additionalProperties: false,
+          },
           find: {
             type: "string",
             description: "Only the elements whose name, value or text has these words.",
@@ -911,6 +923,67 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
         const guide = str(input.guide).trim();
         if (input.guide !== undefined && (!deps.guide || find || !guide || guide.length > 200))
           return { content: "Give one short control description in `guide`, without `find`.", isError: true };
+        if (input.wait_for_button !== undefined) {
+          const spec = input.wait_for_button;
+          if (
+            !isRecord(spec) ||
+            !str(spec.window).trim() ||
+            !str(spec.name).trim() ||
+            input.find !== undefined ||
+            input.root !== undefined ||
+            input.guide !== undefined ||
+            ctx.controlLookup ||
+            ctx.directVoiceCommand
+          )
+            return { content: "Give an exact window and button on a whole app read.", isError: true };
+          const signal = AbortSignal.any([AbortSignal.timeout(3000), ...(ctx.signal ? [ctx.signal] : [])]);
+          const stopped = { content: "Stopped waiting for the button. Nothing clicked.", isError: true };
+          const scoped = { ...ctx, signal };
+          let windowId: string | undefined;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            if (signal.aborted) return stopped;
+            const res = await run(scoped, "snapshot", ["--app", app], { machineId });
+            if (signal.aborted) return stopped;
+            if ("refused" in res) return { content: res.refused, isError: true };
+            if (!res.reply.ok) return { content: failureText(res.reply.error, res.machineName), isError: true };
+            machineId = res.machineId;
+            const data = res.reply.data;
+            const seen = appsText(data);
+            if (
+              !seen.wholeTree ||
+              !isRecord(data) ||
+              !isRecord(data.window) ||
+              !str(data.window.id) ||
+              !isRecord(data.tree) ||
+              !str(data.tree.name) ||
+              !/^(ax)?window$/i.test(str(data.tree.role))
+            )
+              return { content: "Incomplete window read. The button may still be present.", isError: true };
+            if (data.tree.name !== spec.window || (windowId && windowId !== data.window.id))
+              return { content: "Window changed. Read the app again.", isError: true };
+            windowId = str(data.window.id);
+            const key = buttonKey(str(spec.name));
+            const ref = seen.buttons.get(key);
+            if (seen.buttons.has(key)) {
+              if (!ref || !snapshotOf(ref) || seen.disabledRefs.has(ref))
+                return { content: "Button ambiguous, disabled or unavailable. Nothing clicked.", isError: true };
+              const current = await gate(scoped, "apps_read");
+              if (signal.aborted) return stopped;
+              if ("refused" in current || current.machineId !== machineId || current.ownerUserId !== res.ownerUserId)
+                return { content: OWNER_ONLY, isError: true };
+              return {
+                content:
+                  "One enabled button found. Nothing clicked. Read the app for a current reference before acting.",
+                data: { buttonReady: true },
+              };
+            }
+            if (attempt < 2) await delay(400, undefined, { signal }).catch(() => {});
+          }
+          return {
+            content: "No matching button in three complete window reads. Nothing clicked.",
+            data: { buttonReady: false },
+          };
+        }
         if (find) return read(ctx, app, ["--text", find, "--limit", "40"], true, machineId);
         const root = str(input.root).trim();
         return read(
