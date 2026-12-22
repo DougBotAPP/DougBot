@@ -284,8 +284,13 @@ function lineRange(asked: string, total: number): { from: number; to: number } |
   return { from, to };
 }
 
-/** Lines `from`..`to` within `budget`, and where a cut one stops. */
-function linesText(lines: string[], from: number, to: number, budget: number): { text: string; last: number } {
+/** Reserve the actual URL and heading, plus room for the largest continuation in this range. */
+function linesText(o: PartRequest, lines: string[], from: number, to: number, title?: string) {
+  const label = title ? `Section "${title}", lines` : "Lines";
+  const head = (last: number) => `Page: ${o.url}\n${label} ${from}-${last} of ${lines.length}:\n`;
+  const tail = (last: number) =>
+    last < to ? `\n\n[Cut at line ${last} of ${to}: continue with lines "${last + 1}-${to}".]` : "";
+  const budget = o.budget - head(to).length - (from < to ? tail(to - 1).length : 0);
   let used = 0;
   let last = from - 1;
   const out: string[] = [];
@@ -296,7 +301,7 @@ function linesText(lines: string[], from: number, to: number, budget: number): {
     used += line.length + 1;
     last = i;
   }
-  return { text: out.join("\n"), last };
+  return { found: true, text: head(last) + out.join("\n") + tail(last) };
 }
 
 /** A line around its match, when it is too long to give whole. */
@@ -432,6 +437,7 @@ function findLines(index: SearchIndex, phrase: string) {
 interface NumberedHeading extends PageHeading {
   id: string;
   names: string[];
+  first?: string;
 }
 
 // In a structured document the numbered lines before the body can be the table
@@ -467,21 +473,38 @@ function headingMatches(index: ReturnType<typeof headingIndex>, want: string, id
 function numberedHeadings(lines: string[]): NumberedHeading[] {
   const headings: NumberedHeading[] = [];
   const inCode = codeFence();
-  for (const [i, line] of lines.entries()) {
-    if (inCode(line) || !line || line.length > 150 || lines[i - 1]?.trim()) continue;
-    const m = /^(?:Appendix )?((?:[A-Z]|\d{1,4})(?:\.\d{1,4}){0,5})\.[ \t]+(\S.*)$/.exec(line);
-    if (!m?.[1] || !m[2] || /(?:\.\s*){3,}\d+$/.test(line)) continue;
+  const roots = new Set<string>();
+  const bare = new Set<number>();
+  let hierarchy = false;
+  for (const [i, raw] of lines.entries()) {
+    if (inCode(raw) || !raw || lines[i - 1]?.trim() || !/^[A-Z\d]/.test(raw)) continue;
+    // A license can put the body on the same line as the title. Keep the whole original line in the excerpt.
+    const rawTitle = raw.endsWith("\r") ? raw.slice(0, -1) : raw;
+    const line =
+      rawTitle.length > 150 ? /^\d{1,4}\. +\p{Lu}[^.\r\n]{1,140}\.(?= +\p{Lu})/u.exec(rawTitle)?.[0] : rawTitle;
+    if (!line || /(?:\.\s*){3,}\d+$/.test(line)) continue;
+    const m = /^(?:Appendix )?((?:[A-Z]|\d{1,4})(?:\.\d{1,4}){0,5})(\.?)[ \t]+(\S.*)$/.exec(line);
+    if (!m?.[1] || !m[3]) continue;
     const id = m[1].toLowerCase();
     // A wrapped title is aligned under its first word, with a blank before the body.
     const extra = lines[i + 1] ?? "";
-    const indent = line.length - m[2].length;
-    const wrap = extra.length <= 150 && extra.search(/\S/) === indent && !lines[i + 2]?.trim() ? extra : "";
+    const indent = line.length - m[3].length;
+    const wrap = extra.length <= 151 && extra.search(/\S/) === indent && !lines[i + 2]?.trim() ? extra.trimEnd() : "";
+    // Older specifications omit the final period. Require an actual parent and child, not just numbers in a list.
+    if (!m[2] && (!/^\d/.test(id) || (extra.trim() && !wrap))) continue;
+    const dot = id.indexOf(".");
+    if (dot === -1) roots.add(id);
+    else if (!m[2] && !roots.has(id.slice(0, dot))) continue;
+    if (!m[2]) {
+      if (dot !== -1) hierarchy = true;
+      bare.add(i + 1);
+    }
     const title = cleanTitle(line + wrap);
-    const names = [fold(title), fold(cleanTitle(m[2] + wrap))];
+    const names = [fold(title), fold(cleanTitle(m[3] + wrap))];
     // A word broken after a hyphen may be quoted either way. Keep the original in the excerpt.
     if (wrap && line.endsWith("-")) {
       const rest = wrap.trimStart();
-      names.push(fold(cleanTitle(line + rest)), fold(cleanTitle(m[2] + rest)));
+      names.push(fold(cleanTitle(line + rest)), fold(cleanTitle(m[3] + rest)));
     }
     headings.push({
       id,
@@ -489,9 +512,11 @@ function numberedHeadings(lines: string[]): NumberedHeading[] {
       level: id.split(".").length,
       title,
       names,
+      ...(wrap ? { first: fold(cleanTitle(m[3])) } : {}),
     });
   }
-  return headings.length > 1 ? headings : [];
+  const found = hierarchy || !bare.size ? headings : headings.filter((h) => !bare.has(h.line));
+  return found.length > 1 ? found : [];
 }
 
 interface PartRequest {
@@ -521,19 +546,12 @@ function readPart(o: PartRequest, owner?: object) {
   const keep = Boolean(owner) && lines.length * 24 <= o.text.length && o.text.length <= KEPT_PAGE_CHARS;
   if (owner && keep && cached !== page) indexed.set(owner, page);
   const total = lines.length;
-  const tail = (last: number, to: number) =>
-    last < to ? `\n\n[Cut at line ${last} of ${to}: continue with lines "${last + 1}-${to}".]` : "";
-
   if (o.pick.lines?.trim()) {
     const range = lineRange(o.pick.lines, total);
     if (!range) {
       return { found: false, text: `Page: ${o.url}\nNo lines "${o.pick.lines}": it has lines 1-${total}.` };
     }
-    const got = linesText(lines, range.from, range.to, o.budget - 200);
-    return {
-      found: true,
-      text: `Page: ${o.url}\nLines ${range.from}-${got.last} of ${total}:\n${got.text}${tail(got.last, range.to)}`,
-    };
+    return linesText(o, lines, range.from, range.to);
   }
 
   if (o.pick.section?.trim()) {
@@ -548,6 +566,8 @@ function readPart(o: PartRequest, owner?: object) {
       const numbered = page.sections ?? numberedHeadings(lines);
       if (keep && numbered.length * 384 <= o.text.length) page.sections = numbered;
       matches = numbered.filter((h) => (id ? h.id === id : h.names.includes(want)));
+      // Some tables of contents link just the first physical line of a wrapped heading.
+      if (!id && !matches.length) matches = numbered.filter((h) => h.first === want);
       if (matches.length || !headings.length) headings = numbered;
     }
     if (matches.length > 1) {
@@ -572,11 +592,7 @@ function readPart(o: PartRequest, owner?: object) {
     }
     const next = headings.find((h) => h.line > within.line && h.level <= within.level);
     const to = next ? next.line - 1 : total;
-    const got = linesText(lines, within.line, to, o.budget - 200);
-    return {
-      found: true,
-      text: `Page: ${o.url}\nSection "${within.title}", lines ${within.line}-${got.last} of ${total}:\n${got.text}${tail(got.last, to)}`,
-    };
+    return linesText(o, lines, within.line, to, within.title);
   }
 
   const phrase = fold(o.pick.find ?? "");
