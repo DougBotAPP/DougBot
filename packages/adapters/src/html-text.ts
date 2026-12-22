@@ -505,7 +505,7 @@ function replaceImages(html: string): string {
 }
 
 /** `html` with each tag that `opening` (global) starts, through the first `>` after it, as `put`. */
-function replaceTags(html: string, opening: RegExp, put: string): string {
+function replaceTags(html: string, opening: RegExp, put: string, markHeadings = false): string {
   opening.lastIndex = 0;
   let out = "";
   let from = 0;
@@ -513,6 +513,7 @@ function replaceTags(html: string, opening: RegExp, put: string): string {
     const gt = html.indexOf(">", m.index + m[0].length);
     if (gt < 0) break;
     out += html.slice(from, m.index) + put;
+    if (markHeadings && /^<\/?h[1-6]$/i.test(m[0])) out += `\0${m[0][1] === "/" ? "-" : "+"}${m[0].at(-1)}`;
     from = gt + 1;
     opening.lastIndex = from;
   }
@@ -667,13 +668,19 @@ export function withoutCode(html: string): string {
   return out + html.slice(last);
 }
 
+export interface HtmlHeading {
+  line: number;
+  level: number;
+  title: string;
+}
+
 /**
  * HTML to readable plain text: drops head/style/script and comments and every element a person can't see
  * (`dropHidden`), turns blocks and `<br>` into line breaks, list items into "- ", table cells into tabs,
  * images into their alt text, and links into "text (url)" (just the url when the text is the url). The
  * result goes through `cleanOutside`.
  */
-export function htmlToText(html: string): string {
+export function htmlToText(html: string, headings?: HtmlHeading[]): string {
   let text = rewriteElements(withoutComments(html), /<(?:head|style|script|title|noscript)\b/gi);
   text = replaceTags(text, /<!doctype/gi, "");
   text = dropHidden(text);
@@ -689,13 +696,37 @@ export function htmlToText(html: string): string {
   });
   text = replaceImages(text).replace(/<br\s*\/?>/gi, "\n");
   text = replaceTags(text, /<li\b/gi, "\n- ").replace(/<\/(td|th)\s*>/gi, "\t");
-  text = replaceTags(text, new RegExp(`</?(?:${BLOCK_TAGS})\\b`, "gi"), "\n");
+  // Record boundaries on the block breaks themselves. The same words can also be
+  // in a menu or table of contents. decodeEntities never creates a NUL.
+  const mark = Boolean(headings) && !text.includes("\0");
+  text = replaceTags(text, new RegExp(`</?(?:${BLOCK_TAGS})\\b`, "gi"), "\n", mark);
   text = withoutTags(text.replace(/<\/li\s*>/gi, ""));
   text = decodeEntities(text).replace(/ /g, " ");
-  return cleanOutside(text)
-    .split("\n")
-    .map((line) => line.replace(/[ \t\f\v\r]+/g, " ").trim())
-    .join("\n")
-    .replace(/\n{3,}/g, "\n\n")
-    .trim();
+  const out: string[] = [];
+  let blank = false;
+  let level = 0;
+  let start = 0;
+  for (let row of cleanOutside(text).split("\n")) {
+    if (mark && row.startsWith("\0")) {
+      const n = Number(row[2]);
+      if (row[1] === "+") {
+        level = n;
+        start = out.length;
+      } else {
+        const title = out.at(-1);
+        if (n === level && title && out.length === start + (out[start] === "" ? 2 : 1)) {
+          headings?.push({ line: out.length, level, title });
+        }
+        level = 0;
+      }
+      row = row.slice(3);
+    }
+    const line = row.replace(/[ \t\f\v\r]+/g, " ").trim();
+    if (line) {
+      if (blank && out.length) out.push("");
+      out.push(line);
+    }
+    blank = !line;
+  }
+  return out.join("\n");
 }

@@ -1,14 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { htmlToText } from "@dougbot/adapters";
-import {
-  htmlHeadings,
-  longPageText,
-  mapLines,
-  markdownHeadings,
-  pageHeadings,
-  pagePart,
-  placeHeadings,
-} from "../src/page-parts";
+import { longPageText, mapLines, markdownHeadings, pageHeadings, pagePart } from "../src/page-parts";
 import { ReadPages } from "../src/web-tools";
 
 // ADR 0109, addendum 2026-12-09: a long page read in parts, its start and map first.
@@ -26,7 +18,7 @@ describe("headings", () => {
   test("an HTML page's headings, at their lines of its text", () => {
     const text = htmlToText(LONG_HTML);
     const lines = text.split("\n");
-    const placed = placeHeadings(lines, htmlHeadings(LONG_HTML));
+    const placed = pageHeadings(text, LONG_HTML);
     expect(placed.map((h) => [h.level, h.title])).toEqual([
       [1, "Guide"],
       [2, "Setup"],

@@ -676,7 +676,8 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       }
       const isMarkup = /html|xml/i.test(type) || /^\s*</.test(body);
       // What the page hid for agents is cut out before anything reads it, and said to the people.
-      const markup = isMarkup ? screenHtmlPage(at.toString(), body) : null;
+      const headings: PageHeading[] = [];
+      const markup = isMarkup ? screenHtmlPage(at.toString(), body, headings) : null;
       const screened =
         markup ??
         (isMarkdownFile(at.toString(), type)
@@ -697,7 +698,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
         status: res.status,
         url: at.toString(),
         body: text,
-        headings: pageHeadings(text, markup?.html),
+        headings: pageHeadings(text, headings),
         media: mediaBlock,
         hidden: screened.report,
       };

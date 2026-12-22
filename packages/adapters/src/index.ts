@@ -46,6 +46,7 @@ export {
   decodeEntities,
   disguisedSpans,
   foldDisguised,
+  type HtmlHeading,
   hasInvisible,
   htmlMediaTags,
   htmlToText,

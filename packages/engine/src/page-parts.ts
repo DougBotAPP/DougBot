@@ -1,4 +1,4 @@
-import { htmlToText, normalizeUrl, urlsIn } from "@dougbot/adapters";
+import { type HtmlHeading, htmlToText, normalizeUrl, urlsIn } from "@dougbot/adapters";
 import { cutMarked, cutText } from "./format";
 
 /**
@@ -8,11 +8,7 @@ import { cutMarked, cutText } from "./format";
  */
 
 /** A heading of the page, at its line (1-based) of the page's text. */
-export interface PageHeading {
-  line: number;
-  level: number;
-  title: string;
-}
+export type PageHeading = HtmlHeading;
 
 /** What part of a page an agent asks for. */
 export interface PagePick {
@@ -55,52 +51,27 @@ const cleanTitle = (s: string) =>
     .replace(/\s+/g, " ")
     .trim();
 
-/** The headings of an HTML page in order, as `htmlToText` writes their words. */
-export function htmlHeadings(html: string): Array<{ level: number; title: string }> {
-  const out: Array<{ level: number; title: string }> = [];
-  const re = /<h([1-6])\b[^>]*>([\s\S]*?)<\/h\1\s*>/gi;
-  for (let m = re.exec(html); m; m = re.exec(html)) {
-    const title = htmlToText(m[2] ?? "")
-      .replace(/\s+/g, " ")
-      .trim();
-    if (title) out.push({ level: Number(m[1]), title });
-  }
-  return out;
-}
-
-/**
- * The HTML's headings at their lines of the text, found in order: a heading the text doesn't show on a line of its
- * own (hidden, or merged into a paragraph) is left out rather than guessed.
- */
-export function placeHeadings(lines: string[], headings: Array<{ level: number; title: string }>): PageHeading[] {
-  const folded = lines.map(fold);
-  const out: PageHeading[] = [];
-  let at = 0;
-  for (const h of headings) {
-    const want = fold(h.title);
-    if (!want) continue;
-    let found = -1;
-    for (let i = at; i < folded.length; i++) {
-      const line = folded[i] ?? "";
-      if (line === want || (line.startsWith(want) && line.length <= want.length + 12)) {
-        found = i;
-        break;
-      }
-    }
-    if (found < 0) continue;
-    out.push({ line: found + 1, level: h.level, title: cleanTitle(lines[found] ?? h.title) || cleanTitle(h.title) });
-    at = found + 1;
-  }
-  return out;
+// A shorter fence, a different marker or a line with more code cannot close the example.
+function codeFence() {
+  let open = "";
+  return (line: string) => {
+    const marker = /^\s*(`{3,}|~{3,})/.exec(line);
+    if (!marker) return Boolean(open);
+    const rest = line.slice(marker[0].length);
+    if (!open) {
+      if (marker[1]?.startsWith("`") && rest.includes("`")) return false;
+      open = marker[1] ?? "";
+    } else if (marker[1]?.startsWith(open) && !rest.trim()) open = "";
+    return true;
+  };
 }
 
 /** Markdown's own headings (`# …`), outside fenced code. */
 export function markdownHeadings(lines: string[]): PageHeading[] {
   const out: PageHeading[] = [];
-  let fenced = false;
+  const inCode = codeFence();
   lines.forEach((line, i) => {
-    if (/^\s*(```|~~~)/.test(line)) fenced = !fenced;
-    if (fenced) return;
+    if (inCode(line)) return;
     const m = /^(#{1,6})\s+(.+?)\s*#*\s*$/.exec(line);
     const title = m ? cleanTitle(m[2] ?? "") : "";
     if (m && title) out.push({ line: i + 1, level: m[1]?.length ?? 1, title });
@@ -109,13 +80,18 @@ export function markdownHeadings(lines: string[]): PageHeading[] {
 }
 
 /** The headings of a page: the HTML's when it was HTML, else its Markdown's. */
-export function pageHeadings(text: string, html?: string | null): PageHeading[] {
+export function pageHeadings(text: string, source?: string | PageHeading[] | null): PageHeading[] {
   const lines = pageLines(text);
-  if (html) {
-    const placed = placeHeadings(lines, htmlHeadings(html));
-    if (placed.length > 0) return placed;
+  const tags = Array.isArray(source) ? source : [];
+  if (typeof source === "string") htmlToText(source, tags);
+  // Screening can remove phrases. Only show headings still present on the same line.
+  const placed: PageHeading[] = [];
+  for (const h of tags) {
+    if (lines[h.line - 1] !== h.title) continue;
+    const title = cleanTitle(h.title);
+    if (title) placed.push({ ...h, title });
   }
-  return markdownHeadings(lines);
+  return placed.length ? placed : markdownHeadings(lines);
 }
 
 /**
@@ -123,23 +99,32 @@ export function pageHeadings(text: string, html?: string | null): PageHeading[] 
  * many more there are.
  */
 export function mapLines(headings: PageHeading[], max = MAP_CHARS): string[] {
-  if (headings.length === 0) return [];
-  const top = Math.min(...headings.map((h) => h.level));
+  if (!headings.length || max <= 0) return [];
+  const top = headings.reduce((min, h) => Math.min(min, h.level), 6);
   const line = (h: PageHeading) => `${h.line}: ${"  ".repeat(Math.max(0, h.level - top))}${cutText(h.title, 120)}`;
-  const size = (ls: string[]) => ls.reduce((n, l) => n + l.length + 1, 0);
-  for (let depth = 6; depth >= top; depth--) {
-    const ls = headings.filter((h) => h.level <= depth).map(line);
-    if (size(ls) <= max) return ls;
+  levels: for (let depth = 6; depth >= top; depth--) {
+    const shown: string[] = [];
+    let used = 0;
+    for (const h of headings) {
+      if (h.level > depth) continue;
+      const row = line(h);
+      if (used + row.length > max) {
+        if (depth !== top) continue levels;
+        const total = headings.reduce((n, h) => n + Number(h.level === top), 0);
+        for (;;) {
+          const end = `… and ${total - shown.length} more headings: ask with \`find\` for the words you want.`;
+          if (used + end.length <= max) return [...shown, end];
+          const last = shown.pop();
+          if (!last) return [];
+          used -= last.length + 1;
+        }
+      }
+      shown.push(row);
+      used += row.length + 1;
+    }
+    return shown;
   }
-  const shown: string[] = [];
-  const firsts = headings.filter((h) => h.level === top);
-  for (const h of firsts) {
-    const l = line(h);
-    if (size(shown) + l.length + 60 > max) break;
-    shown.push(l);
-  }
-  shown.push(`… and ${firsts.length - shown.length} more headings: ask with \`find\` for the words you want.`);
-  return shown;
+  return [];
 }
 
 // Only fixed terms can become a local search. No part of the question goes to a site.
@@ -354,6 +339,7 @@ interface PageIndex {
   lines: string[];
   search?: SearchIndex;
   sections?: NumberedHeading[];
+  titles?: ReturnType<typeof headingIndex>;
 }
 const indexed = new WeakMap<object, PageIndex>();
 
@@ -443,14 +429,41 @@ interface NumberedHeading extends PageHeading {
   names: string[];
 }
 
+// In a structured document the numbered lines before the body can be the table
+// of contents. Adjacent links often join the section number and its title.
+function headingIndex(headings: PageHeading[]) {
+  let numbered = false;
+  const entries = headings.map((h) => {
+    const title = fold(h.title);
+    const m = /^(?:Appendix )?((?:[A-Z]|\d{1,4})(?:\.\d{1,4}){0,5})\.\s*(\S.*)$/.exec(h.title);
+    if (!m?.[1] || !m[2]) return { h, title };
+    numbered = true;
+    const id = m[1].toLowerCase();
+    const name = fold(m[2]);
+    return { h, title, id, name, full: `${id}. ${name}` };
+  });
+  return { headings, numbered, entries };
+}
+
+function headingMatches(index: ReturnType<typeof headingIndex>, want: string, id?: string) {
+  const exact: PageHeading[] = [];
+  const named: PageHeading[] = [];
+  const partial: PageHeading[] = [];
+  for (const entry of index.entries) {
+    if (entry.title === want) exact.push(entry.h);
+    else if (id ? entry.id === id : entry.name === want || entry.full === want) named.push(entry.h);
+    else if (want && !id && entry.title.includes(want)) partial.push(entry.h);
+  }
+  return exact.length ? exact : named.length ? named : partial;
+}
+
 /** Plain text specifications and licenses: a numbered heading after an empty line, outside code.
  * An indented table of contents or a line of dots and a page number is not the clause itself. */
 function numberedHeadings(lines: string[]): NumberedHeading[] {
   const headings: NumberedHeading[] = [];
-  let fenced = false;
+  const inCode = codeFence();
   for (const [i, line] of lines.entries()) {
-    if (/^\s*(?:```|~~~)/.test(line)) fenced = !fenced;
-    if (fenced || !line || line.length > 150 || lines[i - 1]?.trim()) continue;
+    if (inCode(line) || !line || line.length > 150 || lines[i - 1]?.trim()) continue;
     const m = /^(?:Appendix )?((?:[A-Z]|\d{1,4})(?:\.\d{1,4}){0,5})\.[ \t]+(\S.*)$/.exec(line);
     if (!m?.[1] || !m[2] || /(?:\.\s*){3,}\d+$/.test(line)) continue;
     const id = m[1].toLowerCase();
@@ -521,28 +534,28 @@ function readPart(o: PartRequest, owner?: object) {
   if (o.pick.section?.trim()) {
     const want = fold(cleanTitle(o.pick.section));
     let headings = o.headings;
-    let within = want ? headings.find((h) => fold(h.title) === want) : undefined;
-    if (!within && want) {
+    const id = /^(?:(?:section|appendix|§)\s*)?((?:[a-z]|\d{1,4})(?:\.\d{1,4}){0,5})\.?$/.exec(want)?.[1];
+    const index = page.titles?.headings === headings ? page.titles : headingIndex(headings);
+    if (keep && index !== page.titles && headings.reduce((n, h) => n + 384 + 4 * h.title.length, 0) <= o.text.length)
+      page.titles = index;
+    let matches = headingMatches(index, want, id);
+    if (want && !matches.length && !index.numbered) {
       const numbered = page.sections ?? numberedHeadings(lines);
       if (keep && numbered.length * 384 <= o.text.length) page.sections = numbered;
-      const id = /^(?:(?:section|appendix|§)\s*)?((?:[a-z]|\d{1,4})(?:\.\d{1,4}){0,5})\.?$/.exec(want)?.[1];
-      const options = numbered.filter((h) => (id ? h.id === id : h.names.includes(want)));
-      if (options.length > 1) {
-        const choices = options
-          .slice(0, 15)
-          .map((h) => `${h.line}: ${h.title}`)
-          .join("\n");
-        return {
-          found: false,
-          text: `Page: ${o.url}\nNo heading "${o.pick.section}" is unique. Ask by section number or line:\n${choices}`,
-        };
-      }
-      if (options.length) {
-        headings = numbered;
-        within = options[0];
-      } else if (headings.length) within = headings.find((h) => fold(h.title).includes(want));
-      else headings = numbered;
+      matches = numbered.filter((h) => (id ? h.id === id : h.names.includes(want)));
+      if (matches.length || !headings.length) headings = numbered;
     }
+    if (matches.length > 1) {
+      const choices = matches
+        .slice(0, 15)
+        .map((h) => `${h.line}: ${h.title}`)
+        .join("\n");
+      return {
+        found: false,
+        text: `Page: ${o.url}\nNo heading "${o.pick.section}" is unique. Ask by section number or line:\n${choices}`,
+      };
+    }
+    const within = matches[0];
     if (!within) {
       const words = want.split(" ").filter((w) => w.length > 2);
       const close = headings.filter((h) => words.some((w) => fold(h.title).includes(w))).slice(0, 15);
