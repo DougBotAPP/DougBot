@@ -8579,7 +8579,11 @@ async function executeRunInner(
             })
           : directCalls
             ? async () => ({
-                content: directCalls.map((call) => ({ type: "tool_use" as const, ...call })),
+                content: directCalls.map((call) => ({
+                  type: "tool_use" as const,
+                  ...call,
+                  ...(reader ? { serverRead: true as const } : {}),
+                })),
                 toolCalls: directCalls,
                 stopReason: "tool_use",
                 executedCount: 0,

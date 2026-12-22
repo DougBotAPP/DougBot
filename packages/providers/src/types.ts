@@ -9,7 +9,8 @@ export type ContentBlock =
   /** `cache`: a prompt-cache breakpoint after this text, where the provider takes one (the history's end). */
   (
     | { type: "text"; text: string; cache?: boolean }
-    | { type: "tool_use"; id: string; name: string; input: Record<string, unknown> }
+    /** A server read has a real result but no preceding model output. */
+    | { type: "tool_use"; id: string; name: string; input: Record<string, unknown>; serverRead?: true }
     /** `images`: pictures and PDFs the tool returned (base64), shown to models that read them. */
     | { type: "tool_result"; toolUseId: string; content: string; isError?: boolean; images?: ToolImage[] }
     /**
