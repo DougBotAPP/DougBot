@@ -779,7 +779,7 @@ const PORTAL_TOOLS = new Set([
   "delete_portal_post",
 ]);
 const COMPUTER_FILES = new Set(["read_file", "write_file", "list_files"]);
-const MEETING_CONTROLS = new Set(["meeting_leave", "meeting_read_live", "meeting_status"]);
+const MEETING_CONTROLS = new Set(["meeting_join", "meeting_leave", "meeting_read_live", "meeting_status"]);
 function pageDeferredGroup(t: Pick<ToolDefinition, "name" | "scope" | "connectionId">) {
   if (t.connectionId) return;
   if (t.scope === SANDBOX_SCOPE && COMPUTER_FILES.has(t.name)) return "sandbox";

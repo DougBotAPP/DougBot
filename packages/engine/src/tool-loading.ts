@@ -6,6 +6,7 @@ import { isAgentOnlyDm } from "./dms";
 import { cutText } from "./format";
 import { tunedBar } from "./jev-tuning";
 import type { Judge } from "./judge";
+import { extractMeetingUrls } from "./meetings";
 import { postedBySql } from "./message-place";
 import type { Message } from "./messages";
 import { isPanelSession, mainTimelineSql } from "./run-scope";
@@ -109,6 +110,8 @@ export function directPageLookup(message: string, tools: readonly ToolDefinition
     .replace(/^(?:(?:por favor|please),?|preciso do seguinte[.:])\s+/i, "");
   if (!/^(?:(?:leia|consulte|read|check)\s+|use\s+(?:o\s+)?web_fetch\b)/i.test(instruction)) return false;
   if (!urlsIn(text).length || !tools.some((t) => t.name === "web_fetch" && !t.connectionId && !t.scope)) return false;
+  // An invitation, possibly with a passcode, isn't a public document to fetch.
+  if (extractMeetingUrls(text).length) return false;
   const words = normalized(text.replace(/https?:\/\/[^\s<>"'`]+/gi, " "))
     .replace(/\s+/g, " ")
     .replaceAll("’", "'");

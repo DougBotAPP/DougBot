@@ -173,6 +173,20 @@ const UNITS = [
   value: new RegExp(`\\d(?:[ \\t]+|[ \\t]*\\r?\\n[ \\t]*)(${terms})(?![\\p{L}\\p{N}\\p{M}/_-])`, "iu"),
 }));
 
+/** Only for direct measurement reads. A requested chart or workspace comparison still needs its usual context. */
+export function fixedPageFormat(question: string): boolean {
+  const text = question.replace(/https?:\/\/\S+/gi, " ").replace(/\s+/g, " ");
+  if (/\b(?:n[ãa]o|nunca|never|do not|don['’]t)\b[^.?!]{0,60}\b(?:formato|format)\b/iu.test(text)) return false;
+  return (
+    /\b(?:formato exato|exatamente (?:no|neste|nesse|o) formato|exact (?:output )?format|exactly (?:in )?(?:(?:this|the|the following) )?format)\b/i.test(
+      text,
+    ) &&
+    !/\b(?:charts?|graphs?|gr[áa]ficos?|tabelas?|tables?|equipe|nosso time|agentes?|agents?|team|workspace|or[çc]amento|budget|channels?|canal|canais|empresa|company|settings|configura[çc][ãa]o)\b/iu.test(
+      text,
+    )
+  );
+}
+
 /** A direct question requesting a quoted measurement in one unit, only at the given addresses. */
 export function pageMeasurement(question: string) {
   const text = question.replace(/https?:\/\/\S+/gi, " ").replace(/\s+/g, " ");

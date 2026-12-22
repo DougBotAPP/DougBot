@@ -463,7 +463,7 @@ import { openRequestNudge, openRequestsOf, WITHDRAW_REQUEST_TOOL } from "./open-
 import { enqueue, PermanentJobError } from "./outbox";
 import { type OutsideMemo, personWords, runReadOutside } from "./outside";
 import { pageQuoteGap } from "./page-evidence";
-import { pageMeasurement } from "./page-parts";
+import { fixedPageFormat, pageMeasurement } from "./page-parts";
 import { hiddenInPageRef } from "./page-ref";
 import { assertPersonUnderLimit } from "./person-usage";
 import { createProfiler, type StageTiming } from "./profile";
@@ -3739,6 +3739,10 @@ async function executeRunInner(
           routine: Boolean(viaRoutine),
           mayPass: policy.mayPass,
           answerCompact,
+          // The capabilities callback waits for tool selection, which sets pageMeasurement.
+          get fixedPageAnswer() {
+            return !run.background && !viaRoutine && !!ctx.pageMeasurement && fixedPageFormat(question);
+          },
           machines: deps.machines,
           ai: { gateway: deps.gateway, machines: deps.machines },
           workspaceComputer: deps.workspaceComputer,

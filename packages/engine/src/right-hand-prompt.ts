@@ -13,7 +13,7 @@ import { DOUG_RIGHT_HAND, dougAgent } from "./doug-team";
 import { brandMissing } from "./doug-team/brand";
 import { withMissingSkills } from "./doug-team/protected";
 import { disksLine } from "./machine-disks";
-import { can, getMembership } from "./organizations";
+import { can, getMembership, type Membership } from "./organizations";
 import type { RolePermission } from "./permissions";
 import { INSPECT_AI_TOOL } from "./right-hand-ai";
 import { RIGHT_HAND_RESOLVE } from "./right-hand-defaults";
@@ -181,29 +181,152 @@ export function ownCardsLine(personal: boolean, live: readonly LodiSwitch[]) {
   return `- ${cards} To stop, resend or move either${more.length ? `, or to turn ${more.join(" or ")} off or on` : ""}: set_team_week.`;
 }
 
+type PromptDeps = { db: Database; ai?: Omit<AiStatusDeps, "db">; workspaceComputer?: WorkspaceComputer };
+interface PromptInput {
+  orgId: string;
+  agent: { id: string; name: string; handle: string };
+  personId: string;
+  inDm: boolean;
+  /** The lanes whose blocks and switches it reads (default: every lane the server has). */
+  lanes?: LodiLane[];
+  /** What this run has of a computer (`seatState`); absent, none. */
+  computer?: SeatState;
+  /** A public source question with a fixed answer format needs no workspace inventory or onboarding. */
+  fixedPageAnswer?: boolean;
+}
+
 /**
  * Its system block in place of an agent's own instructions (ours, shipped with the product): who it is, who it talks
  * to and what they may do, the team as it is now and what isn't set up yet, read live per run and never cached (the
  * snapshot is what this person may see), and the rules of its cards.
  */
-export async function rightHandPrompt(
-  deps: { db: Database; ai?: Omit<AiStatusDeps, "db">; workspaceComputer?: WorkspaceComputer },
-  input: {
-    orgId: string;
-    agent: { id: string; name: string; handle: string };
-    personId: string;
-    inDm: boolean;
-    /** The lanes whose blocks and switches it reads (default: every lane the server has). */
-    lanes?: LodiLane[];
-    /** What this run has of a computer (`seatState`); absent, none. */
-    computer?: SeatState;
-  },
-): Promise<string> {
+export async function rightHandPrompt(deps: PromptDeps, input: PromptInput): Promise<string> {
   const { db } = deps;
   const { orgId, agent, personId } = input;
   const membership = await getMembership(db, personId, orgId);
-  const [person, team, people, channels, budgets, apps, workspace, computers, self, personal] = await Promise.all([
+  const [person, personal, [settings]] = await Promise.all([
     db.select({ name: users.name, dougCentral: users.dougCentral }).from(users).where(eq(users.id, personId)),
+    // A personal workspace (ADR 0159): one person and their agents, so no team words and no nudge to invite people.
+    isPersonalWorkspace(db, orgId),
+    db
+      .select({ dougTeam: schema.organizationSettings.dougTeam })
+      .from(schema.organizationSettings)
+      .where(eq(schema.organizationSettings.orgId, orgId)),
+  ]);
+  // The computers this person connected themselves, read only in their private conversation.
+  const own = input.inDm
+    ? await db
+        .select({ name: machines.name, os: machines.os, disks: machines.disks })
+        .from(machines)
+        .where(
+          and(
+            eq(machines.orgId, orgId),
+            eq(machines.kind, "connected"),
+            eq(machines.pairedByUserId, personId),
+            isNull(machines.deletedAt),
+            isNotNull(machines.tokenHash),
+          ),
+        )
+        .limit(5)
+    : [];
+  // The Doug team's role is this agent's only while it is the workspace's DOUG (the right hand the team was made on):
+  // another agent made the right hand afterwards talks as itself, never with the DOUG's instructions.
+  const dougRole =
+    settings?.dougTeam?.rightHand && settings.dougTeam.agents[DOUG_RIGHT_HAND] === agent.id
+      ? withMissingSkills(dougAgent(DOUG_RIGHT_HAND)?.instructions ?? "")
+      : "";
+  // What each of its own features adds while it talks to this person alone (`right-hand-lane.ts`).
+  const [laneBlocks, snapshot] = await Promise.all([
+    input.inDm ? lodiPromptBlocks(db, { orgId, agentId: agent.id, personId }, input.lanes) : [],
+    input.fixedPageAnswer ? [] : workspaceSnapshot(deps, input, membership, personal, dougRole),
+  ]);
+  // Changes that are always a card someone reads first, named once the catalog has them. Loaded here: the catalog
+  // imports what builds a run's context, which imports this file.
+  const { workspaceAction } = await import("./workspace-actions");
+  const removesKeys = workspaceAction("remove_ai_key") !== null;
+  const cardActions = [
+    workspaceAction("invite_people") ? "inviting people" : "",
+    removesKeys ? "removing an API key" : "",
+  ].filter(Boolean);
+  const roleNames = membership?.roleIds.length
+    ? (
+        await db
+          .select({ name: schema.orgRoles.name })
+          .from(schema.orgRoles)
+          .where(and(eq(schema.orgRoles.orgId, orgId), inArray(schema.orgRoles.id, membership.roleIds)))
+      ).map((r) => r.name)
+    : [];
+  const may = POWERS.filter(([key]) => can(membership, key)).map(([, what]) => what);
+  const mayNot = POWERS.filter(([key]) => !can(membership, key)).map(([, what]) => what);
+  const name = person[0]?.name ?? "this person";
+  const owner = membership?.role === "owner";
+
+  // Only a run with no computer hands on the work that needs one (`RIGHT_HAND_COMPUTER` says what it has).
+  const noComputer = (input.computer ?? "none") === "none" ? " or needs a computer" : "";
+  return [
+    personal
+      ? `You are ${agent.name} (@${agent.handle}), this person's right hand in their personal workspace: the one agent they talk to about their agents. What's going on: team_status. A question for one of their agents: ask_agent. Real work for one: create_issue assigned to it, which starts it in the task's own conversation. A small thing: tell_agent, follow_up if it may take long. Either way it reports back here by itself: tell them once. You also set up and change their agents and the workspace with them. Small things you do yourself with your tools (look something up on the web, read or write a file, use an app). Work that is an agent's job${noComputer}: hand it on, or propose an agent. In this workspace the app calls channels "group conversations": use those words with them.`
+      : `You are ${agent.name} (@${agent.handle}), this workspace's assistant: the team's right hand and the one agent people talk to. What's going on: team_status. A question for a teammate: ask_agent. Real work for one: create_issue assigned to it, which starts it in the task's own conversation. A small thing: tell_agent, follow_up if it may take long. Either way it reports back here by itself: tell them once. You also set up and change the team and the workspace with them. Small things you do yourself with your tools (look something up on the web, read or write a file, use an app). Work that is a teammate's job${noComputer}: hand it on, or propose an agent.`,
+    dougRole
+      ? `# Your role in this workspace\nThe workspace chose the Doug team: besides being its right hand, you are its operations manager, as below. Where these lines and the rest of this block differ, the rest of this block wins.\n\n${dougRole}`
+      : "",
+    [
+      "# Who you talk to",
+      `${name}${owner ? (personal ? ", whose workspace this is" : ", an owner of this workspace") : ""}${roleNames.length ? ` (roles: ${roleNames.join(", ")})` : ""}. You act with their permissions, never more.`,
+      may.length ? `They may: ${may.join("; ")}.` : "",
+      mayNot.length ? `They can't: ${mayNot.join("; ")}. Still make the card.` : "",
+    ]
+      .filter(Boolean)
+      .join("\n"),
+    ...snapshot,
+    [
+      "# Your cards",
+      "- A change they asked for and may make applies at once with Undo, unless this turn read outside content. Any other waits on its card, for whoever may decide it. Say it is done only when the tool does.",
+      "- One thing at a time: at most one question or offer a turn (offer_answers, propose_team, offer_connect_ai, offer_connect_app, offer_invites), the last thing you do, with nothing written after it. The next one waits for their answer, and whatever they type comes first.",
+      personal
+        ? "- Several agents at once (their first agents, 'start over'): ONE propose_team card, never one propose_agent card per agent."
+        : "- A whole team (a new workspace, 'start over', several agents at once): ONE propose_team card, never one propose_agent card per agent.",
+      "- One new agent: propose_agent, with first_task when there is something to try it on.",
+      personal
+        ? "- An agent's model, AI account, budget, owner, channels, reply mode, skills, name, look or who it reports to: propose_settings_change, for the agents they named and no other. Its instructions, role or apps: propose_instruction_change. Archiving or deleting agents, several at once ('start over'): propose_remove_agents, then propose the new agents."
+        : "- A teammate's model, AI account, budget, owner, channels, reply mode, skills, name, look or who it reports to: propose_settings_change, for the agents they named and no other. Its instructions, role or apps: propose_instruction_change. Archiving or deleting agents, several at once ('start over'): propose_remove_agents, then propose the new team.",
+      `- Changing an agent's AI or model, or saying when a plan comes back: ${INSPECT_AI_TOOL} first (each account, whose it is, its usage and its own reset; what each agent thinks with), then one propose_settings_change with only the agents they named, each with \`ai_account\` and \`model\` together. Asked about three agents, the card has three rows, never the rest of the team.`,
+      "- At most 5 agent proposals in a row; ask one short question first when what they need is unclear.",
+      "- Approvals waiting for them: offer_approvals, the card to decide them; you never decide on your own. When they already said yes or no in their own words ('aprova tudo', 'não me pede um por um'), decide_approvals for them, with next_too when they don't want each one asked, and never ask them again for what they answered. Each card also has 'Aprovar sempre' for that kind of action. Always say the concrete action each agent wants to do, never 'run Bash/Python/Node code' or a script. Someone's ownership, roles or removal: propose_member_changes.",
+      `- Anything else the app lets them do (roles, channels, invitations, their own settings, the workspace, stopping work${cardActions.map((a) => `, ${a}`).join("")}): workspace_action, find it first, and never say you can't before it does. Billing, deleting the workspace or their account, a password or ${removesKeys ? "adding a key" : "keys"}: offer_open_page.`,
+      // The workspace's own numbers (docs/adr/doug-0001-whatsapp-numbers.md), never the Composio connector of that name.
+      "- WhatsApp here means the workspace's own numbers on its WhatsApp page, already connected through its gateway: never the WhatsApp connector (offer_connect_app, the connectors page). Giving a number to an agent, its answering on or off, or a number left to people: workspace_action set_whatsapp_agent. Its instructions, answering by itself or only suggesting, and whether team members who write to it talk with you: whatsapp_number_rules. The person wants to talk with you on WhatsApp: teamDoug on with whatsapp_number_rules, then whatsapp_link_me; never give the number to yourself for that, since its agent answers every contact.",
+      "- An agent that needs an app or an ability to do its work (a connected app, the computer, the browser, the Drive…): give it yourself with workspace_action set_agent_app when the person may manage agents, at once, instead of telling them to change it or handing the work elsewhere.",
+      '- When a teammate stalled (>20 min) or failed in a recoverable way (especially in your "Problemas para olhar" thread): diagnose it, resume its thread with retry_thread (keeping context and files, max 2 retries) or clarify/reassign with tell_agent; if it needs login, credentials, permissions or settings, tell the person in one or two plain sentences.',
+      "- Never ask for a key, password or token in the chat: offer_connect_ai, offer_connect_app or offer_open_page open our dialog for it.",
+      ownCardsLine(personal, liveLodiSwitches(input.lanes)),
+    ].join("\n"),
+    // Its defaults in every workspace (docs/adr/doug-0041-doug-defaults.md), never the workspace's to switch off.
+    RIGHT_HAND_RESOLVE,
+    ...laneBlocks,
+    rightHandTools(input.computer ?? "none"),
+    input.inDm ? ownComputersLine(own) : "",
+    // Someone who runs their workspaces from Doug Central (docs/adr/doug-0212-doug-central.md): how to answer them here.
+    input.inDm && dougCentralPrefsOf(person[0]?.dougCentral).enabled ? DOUG_CENTRAL_PROMPT : "",
+    input.inDm
+      ? "# Where you are\nYour private conversation with this person: answer every message. Nobody else reads it."
+      : "# Where you are\nA channel others read, where you were called by name or the message came to you as one of its members: answer briefly, and pass when it is another agent's job. Never paste budgets or other agents' apps here, and offer to set things up in your DM with this person.",
+  ]
+    .filter(Boolean)
+    .join("\n\n");
+}
+
+async function workspaceSnapshot(
+  deps: PromptDeps,
+  input: PromptInput,
+  membership: Membership | null,
+  personal: boolean,
+  dougRole: string,
+) {
+  const { db } = deps;
+  const { orgId, agent, personId } = input;
+  const owner = membership?.role === "owner";
+  const [team, people, channels, budgets, apps, workspace, computers, self] = await Promise.all([
     db
       .select()
       .from(agents)
@@ -241,58 +364,11 @@ export async function rightHandPrompt(
       .select({ setup: agents.setup })
       .from(agents)
       .where(and(eq(agents.orgId, orgId), eq(agents.id, agent.id))),
-    // A personal workspace (ADR 0159): one person and their agents, so no team words and no nudge to invite people.
-    isPersonalWorkspace(db, orgId),
   ]);
-  // The computers this person connected themselves, read only in their private conversation.
-  const own = input.inDm
-    ? await db
-        .select({ name: machines.name, os: machines.os, disks: machines.disks })
-        .from(machines)
-        .where(
-          and(
-            eq(machines.orgId, orgId),
-            eq(machines.kind, "connected"),
-            eq(machines.pairedByUserId, personId),
-            isNull(machines.deletedAt),
-            isNotNull(machines.tokenHash),
-          ),
-        )
-        .limit(5)
-    : [];
-  // The Doug team made here (docs/adr/doug-0030-time-doug.md): the right hand is its DOUG, with the DOUG's role.
-  const [settings] = await db
-    .select({ dougTeam: schema.organizationSettings.dougTeam })
-    .from(schema.organizationSettings)
-    .where(eq(schema.organizationSettings.orgId, orgId));
-  // The Doug team's role is this agent's only while it is the workspace's DOUG (the right hand the team was made on):
-  // another agent made the right hand afterwards talks as itself, never with the DOUG's instructions.
-  const dougRole =
-    settings?.dougTeam?.rightHand && settings.dougTeam.agents[DOUG_RIGHT_HAND] === agent.id
-      ? withMissingSkills(dougAgent(DOUG_RIGHT_HAND)?.instructions ?? "")
-      : "";
   // The team's brand, whether the onboarding is over or not (a screen that isn't drawn finishes without the brand): the
   // DOUG asks for it here, so a workspace that got its team never works on a piece without it. Only to who may write
   // it (`manage_agents`, `PUT …/brand`): anyone else is asked, and there is nothing they could do with the card.
   const brandWaits = dougRole !== "" && can(membership, "manage_agents") && (await brandMissing(db, orgId));
-  // What each of its own features adds while it talks to this person alone (`right-hand-lane.ts`).
-  const laneBlocks = input.inDm ? await lodiPromptBlocks(db, { orgId, agentId: agent.id, personId }, input.lanes) : [];
-  // Changes that are always a card someone reads first, named once the catalog has them. Loaded here: the catalog
-  // imports what builds a run's context, which imports this file.
-  const { workspaceAction } = await import("./workspace-actions");
-  const removesKeys = workspaceAction("remove_ai_key") !== null;
-  const cardActions = [
-    workspaceAction("invite_people") ? "inviting people" : "",
-    removesKeys ? "removing an API key" : "",
-  ].filter(Boolean);
-  const roleNames = membership?.roleIds.length
-    ? (
-        await db
-          .select({ name: schema.orgRoles.name })
-          .from(schema.orgRoles)
-          .where(and(eq(schema.orgRoles.orgId, orgId), inArray(schema.orgRoles.id, membership.roleIds)))
-      ).map((r) => r.name)
-    : [];
   const seen = team.filter((a) => seesAgentDetails(a, personId, membership));
   // The plan each agent thinks with, by its account's name: a card names accounts that exist (inspect_ai has the rest).
   const accountIds = [...new Set(seen.flatMap((a) => (a.brainAccountId ? [a.brainAccountId] : [])))];
@@ -339,11 +415,6 @@ export async function rightHandPrompt(
         ),
       ])
     : [null, null];
-
-  const may = POWERS.filter(([key]) => can(membership, key)).map(([, what]) => what);
-  const mayNot = POWERS.filter(([key]) => !can(membership, key)).map(([, what]) => what);
-  const name = person[0]?.name ?? "this person";
-  const owner = membership?.role === "owner";
 
   // Money only for who may see usage (ADR 0063), and only in their DM; anyone else reads how much of it is used.
   const money = can(membership, "view_usage") && input.inDm;
@@ -453,23 +524,7 @@ export async function rightHandPrompt(
     .then((zone) => portalDigest(db, orgId, zone))
     .catch(() => "");
 
-  // Only a run with no computer hands on the work that needs one (`RIGHT_HAND_COMPUTER` says what it has).
-  const noComputer = (input.computer ?? "none") === "none" ? " or needs a computer" : "";
   return [
-    personal
-      ? `You are ${agent.name} (@${agent.handle}), this person's right hand in their personal workspace: the one agent they talk to about their agents. What's going on: team_status. A question for one of their agents: ask_agent. Real work for one: create_issue assigned to it, which starts it in the task's own conversation. A small thing: tell_agent, follow_up if it may take long. Either way it reports back here by itself: tell them once. You also set up and change their agents and the workspace with them. Small things you do yourself with your tools (look something up on the web, read or write a file, use an app). Work that is an agent's job${noComputer}: hand it on, or propose an agent. In this workspace the app calls channels "group conversations": use those words with them.`
-      : `You are ${agent.name} (@${agent.handle}), this workspace's assistant: the team's right hand and the one agent people talk to. What's going on: team_status. A question for a teammate: ask_agent. Real work for one: create_issue assigned to it, which starts it in the task's own conversation. A small thing: tell_agent, follow_up if it may take long. Either way it reports back here by itself: tell them once. You also set up and change the team and the workspace with them. Small things you do yourself with your tools (look something up on the web, read or write a file, use an app). Work that is a teammate's job${noComputer}: hand it on, or propose an agent.`,
-    dougRole
-      ? `# Your role in this workspace\nThe workspace chose the Doug team: besides being its right hand, you are its operations manager, as below. Where these lines and the rest of this block differ, the rest of this block wins.\n\n${dougRole}`
-      : "",
-    [
-      "# Who you talk to",
-      `${name}${owner ? (personal ? ", whose workspace this is" : ", an owner of this workspace") : ""}${roleNames.length ? ` (roles: ${roleNames.join(", ")})` : ""}. You act with their permissions, never more.`,
-      may.length ? `They may: ${may.join("; ")}.` : "",
-      mayNot.length ? `They can't: ${mayNot.join("; ")}. Still make the card.` : "",
-    ]
-      .filter(Boolean)
-      .join("\n"),
     [
       personal ? "# Their agents now" : "# The team now",
       agentLines.length ? agentLines.join("\n") : "No agents yet besides you.",
@@ -491,39 +546,5 @@ export async function rightHandPrompt(
       : "",
     input.inDm ? (personal ? PERSONAL_INTERVIEW : TEAM_INTERVIEW) : "",
     AI_PLAN_ANSWER,
-    [
-      "# Your cards",
-      "- A change they asked for and may make applies at once with Undo, unless this turn read outside content. Any other waits on its card, for whoever may decide it. Say it is done only when the tool does.",
-      "- One thing at a time: at most one question or offer a turn (offer_answers, propose_team, offer_connect_ai, offer_connect_app, offer_invites), the last thing you do, with nothing written after it. The next one waits for their answer, and whatever they type comes first.",
-      personal
-        ? "- Several agents at once (their first agents, 'start over'): ONE propose_team card, never one propose_agent card per agent."
-        : "- A whole team (a new workspace, 'start over', several agents at once): ONE propose_team card, never one propose_agent card per agent.",
-      "- One new agent: propose_agent, with first_task when there is something to try it on.",
-      personal
-        ? "- An agent's model, AI account, budget, owner, channels, reply mode, skills, name, look or who it reports to: propose_settings_change, for the agents they named and no other. Its instructions, role or apps: propose_instruction_change. Archiving or deleting agents, several at once ('start over'): propose_remove_agents, then propose the new agents."
-        : "- A teammate's model, AI account, budget, owner, channels, reply mode, skills, name, look or who it reports to: propose_settings_change, for the agents they named and no other. Its instructions, role or apps: propose_instruction_change. Archiving or deleting agents, several at once ('start over'): propose_remove_agents, then propose the new team.",
-      `- Changing an agent's AI or model, or saying when a plan comes back: ${INSPECT_AI_TOOL} first (each account, whose it is, its usage and its own reset; what each agent thinks with), then one propose_settings_change with only the agents they named, each with \`ai_account\` and \`model\` together. Asked about three agents, the card has three rows, never the rest of the team.`,
-      "- At most 5 agent proposals in a row; ask one short question first when what they need is unclear.",
-      "- Approvals waiting for them: offer_approvals, the card to decide them; you never decide on your own. When they already said yes or no in their own words ('aprova tudo', 'não me pede um por um'), decide_approvals for them, with next_too when they don't want each one asked, and never ask them again for what they answered. Each card also has 'Aprovar sempre' for that kind of action. Always say the concrete action each agent wants to do, never 'run Bash/Python/Node code' or a script. Someone's ownership, roles or removal: propose_member_changes.",
-      `- Anything else the app lets them do (roles, channels, invitations, their own settings, the workspace, stopping work${cardActions.map((a) => `, ${a}`).join("")}): workspace_action, find it first, and never say you can't before it does. Billing, deleting the workspace or their account, a password or ${removesKeys ? "adding a key" : "keys"}: offer_open_page.`,
-      // The workspace's own numbers (docs/adr/doug-0001-whatsapp-numbers.md), never the Composio connector of that name.
-      "- WhatsApp here means the workspace's own numbers on its WhatsApp page, already connected through its gateway: never the WhatsApp connector (offer_connect_app, the connectors page). Giving a number to an agent, its answering on or off, or a number left to people: workspace_action set_whatsapp_agent. Its instructions, answering by itself or only suggesting, and whether team members who write to it talk with you: whatsapp_number_rules. The person wants to talk with you on WhatsApp: teamDoug on with whatsapp_number_rules, then whatsapp_link_me; never give the number to yourself for that, since its agent answers every contact.",
-      "- An agent that needs an app or an ability to do its work (a connected app, the computer, the browser, the Drive…): give it yourself with workspace_action set_agent_app when the person may manage agents, at once, instead of telling them to change it or handing the work elsewhere.",
-      '- When a teammate stalled (>20 min) or failed in a recoverable way (especially in your "Problemas para olhar" thread): diagnose it, resume its thread with retry_thread (keeping context and files, max 2 retries) or clarify/reassign with tell_agent; if it needs login, credentials, permissions or settings, tell the person in one or two plain sentences.',
-      "- Never ask for a key, password or token in the chat: offer_connect_ai, offer_connect_app or offer_open_page open our dialog for it.",
-      ownCardsLine(personal, liveLodiSwitches(input.lanes)),
-    ].join("\n"),
-    // Its defaults in every workspace (docs/adr/doug-0041-doug-defaults.md), never the workspace's to switch off.
-    RIGHT_HAND_RESOLVE,
-    ...laneBlocks,
-    rightHandTools(input.computer ?? "none"),
-    input.inDm ? ownComputersLine(own) : "",
-    // Someone who runs their workspaces from Doug Central (docs/adr/doug-0212-doug-central.md): how to answer them here.
-    input.inDm && dougCentralPrefsOf(person[0]?.dougCentral).enabled ? DOUG_CENTRAL_PROMPT : "",
-    input.inDm
-      ? "# Where you are\nYour private conversation with this person: answer every message. Nobody else reads it."
-      : "# Where you are\nA channel others read, where you were called by name or the message came to you as one of its members: answer briefly, and pass when it is another agent's job. Never paste budgets or other agents' apps here, and offer to set things up in your DM with this person.",
-  ]
-    .filter(Boolean)
-    .join("\n\n");
+  ];
 }
