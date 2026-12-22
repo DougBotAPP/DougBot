@@ -280,10 +280,9 @@ export function keyboardEvents(
   e: { key: string; altKey?: boolean; ctrlKey?: boolean; metaKey?: boolean; shiftKey?: boolean },
   remoteIsMac: boolean,
 ): BrowserInputEvent[] | null {
-  if (["Shift", "Control", "Alt", "Meta", "CapsLock"].includes(e.key)) return null;
   const mods = modifiersOf(e, remoteIsMac);
-  const shortcut = (mods & (1 | 2 | 4)) !== 0;
-  if (isSpecialKey(e.key) || (shortcut && e.key.length === 1)) return keyEvents(e.key, mods);
-  if (e.key.length === 1) return [{ kind: "text", text: e.key }];
-  return null;
+  if (isSpecialKey(e.key)) return keyEvents(e.key, mods);
+  // One Unicode scalar, including a complete UTF-16 pair. Ignore named keys and lone surrogates.
+  if (!/^[^\uD800-\uDFFF]$/u.test(e.key)) return null;
+  return mods & 7 ? keyEvents(e.key, mods) : [{ kind: "text", text: e.key }];
 }

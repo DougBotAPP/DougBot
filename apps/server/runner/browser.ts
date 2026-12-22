@@ -1633,7 +1633,8 @@ export function dragDelay(
   until = Number.POSITIVE_INFINITY,
 ): number {
   if (e.kind !== "mouse" || e.type === "mouseWheel") return 0;
-  const drag = state.drag;
+  // An explicit hover also releases a lost press in relayCommands. Older senders omit the button during drags.
+  const drag = e.type === "mouseMoved" && e.button === "none" ? undefined : state.drag;
   const wait = Math.min(
     drag && e.at !== undefined && e.type !== "mousePressed"
       ? Math.max(0, drag.sent + Math.min(Math.max(e.at - drag.at, 0), DRAG_GAP_MAX_MS) - now)
