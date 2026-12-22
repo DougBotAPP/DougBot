@@ -1,7 +1,7 @@
 import { expect, test } from "bun:test";
 import { htmlToText } from "@dougbot/adapters";
 import { pagePreview } from "../src/page-evidence";
-import { mapLines, type PageHeading, pageHeadings, pagePart } from "../src/page-parts";
+import { mapLines, markdownHeadings, type PageHeading, pageHeadings, pagePart } from "../src/page-parts";
 
 const url = "https://docs.example/manual";
 function reader(text: string, html?: string) {
@@ -80,6 +80,24 @@ test("7e77fd842e e49711c28a: only a matching fence of at least the opening lengt
         expect(plain("3").text).toContain("Body");
       }
     }
+});
+
+test("7e77fd842e 1cf547e619: only placed HTML headings take precedence over the full Markdown scan", () => {
+  for (const newline of ["\n", "\r\n", "\r", "\u2028", "\u2029"]) {
+    for (const first of ["", "İ🍋", "# One", "~~~", "`".repeat(4)]) {
+      for (const marker of ["", " ", "## ", " # ", "######\t", "####### ", "~~~", "`".repeat(3)]) {
+        for (const last of ["", " # End", "# End", "~~~\n## End"]) {
+          const text = [first, `${marker}Árvore 🍏`, last].join(newline);
+          const expected = markdownHeadings(text.split("\n"));
+          for (const source of [undefined, null, [], "<p>Body</p>", [{ line: 1, title: "Removed", level: 2 }]]) {
+            expect(pageHeadings(text, source)).toEqual(expected);
+          }
+          const html = [{ title: "Visible", line: 1, level: 3 }];
+          expect(pageHeadings(`Visible\n${text}`, html)).toEqual(html);
+        }
+      }
+    }
+  }
 });
 
 test("7e77fd842e: the map fits its room including digits, newlines and the exact omitted count", () => {

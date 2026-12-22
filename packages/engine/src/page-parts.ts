@@ -84,9 +84,11 @@ export function markdownHeadings(lines: string[]): PageHeading[] {
 
 /** The headings of a page: the HTML's when it was HTML, else its Markdown's. */
 export function pageHeadings(text: string, source?: string | PageHeading[] | null): PageHeading[] {
-  const lines = pageLines(text);
   const tags = Array.isArray(source) ? source : [];
   if (typeof source === "string") htmlToText(source, tags);
+  // Markdown headings start in column one. Skip splitting plain text without any candidates.
+  if (!tags.length && !text.startsWith("#") && !text.includes("\n#")) return [];
+  const lines = pageLines(text);
   // Screening can remove phrases. Only show headings still present on the same line.
   const placed: PageHeading[] = [];
   for (const h of tags) {
