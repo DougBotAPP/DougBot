@@ -120,3 +120,46 @@ test("0bf6593622: only complete consecutive ranges in measurement results can co
   }
   expect(missing(requestBody("1-4", ""), `${lead} 15 seconds`)).toBe(true);
 });
+
+test("8593454a01 4738f704f5: only blank layout between numbered excerpts can preserve a quotation", () => {
+  const first = "The maximum interval in the manual is";
+  const second = "15 seconds for all clients.";
+  const quote = `${first} ${second}`;
+  for (const eol of ["\n", "\r\n"]) {
+    for (const gap of ["", " ", "\t", "[under 2: Constraints]", "omitted", "4-2: broken", "9: outside", "0: outside"]) {
+      const body = [`Page: ${url}`, '2 lines of 8 say "interval":', "", `4: ${first}`, gap, `5: ${second}`].join(eol);
+      expect(missing(body, quote)).toBe(Boolean(gap.trim()));
+      expect(new PagePassages().read(body)).toEqual(gap.trim() ? [first, second] : [quote]);
+    }
+  }
+});
+
+test("963ff0fca8: individual lines and measured ranges share the same bounds", () => {
+  const q = "The maximum interval is 15 seconds per client.";
+  for (const total of [1, 2, 9, 100]) {
+    for (const at of [0, 1, total, total + 1, Number.MAX_SAFE_INTEGER]) {
+      for (const note of ["", " after a number (selected excerpts, use find or lines for other context)"]) {
+        const body = `Page: ${url}\n1 line of ${total} say "seconds"${note}:\n\n${at}: ${q}`;
+        expect(missing(body, q)).toBe(at < 1 || at > total);
+      }
+    }
+  }
+});
+
+test("8593454a01: contiguous windows share one heading without breaking a real paragraph", () => {
+  const title = "Configuration";
+  const lines = Array.from({ length: 28 }, (_, i) => `This is the text of line ${i + 2}.`);
+  for (const distance of [4, 5, 6, 7, 8, 9]) {
+    const body = [title, ...lines];
+    body[4] = "A limit applies.";
+    body[4 + distance] = "Another limit applies.";
+    const result = pagePart({
+      ...base,
+      headings: [{ level: 1, title, line: 1 }],
+      text: body.join("\n"),
+      pick: { find: "limit" },
+    });
+    expect(result.text.split("[under 1: Configuration]").length - 1).toBe(distance <= 8 ? 1 : 2);
+    expect(missing(result.text, body.slice(8, 11).join(" "))).toBe(distance > 8);
+  }
+});

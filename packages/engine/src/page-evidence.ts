@@ -92,7 +92,7 @@ function pageReads(messages: readonly ModelMessage[], requiredSources = false) {
   return { reads, onlyPages: !other.size, attempted };
 }
 
-const FIND = /^\d+ lines? of \d+ say "/;
+const FIND = /^\d+ lines? of (\d+) say "/;
 const MISS = /^(?:Nothing on this page says |No (?:heading|lines) ")/;
 
 /** Keep search arguments out of the outcome, even on an empty or truncated search. */
@@ -122,7 +122,7 @@ function parsePassages(text: string): string[] {
       .replace(/^Page: [^\n]+\n/, "")
       .split(/\n\n(?:Map of the page \(line: heading\):|Media found on page:|\[Cut at line )/, 1)[0] ?? "";
   if (MISS.test(body)) return [];
-  const find = FIND.test(body);
+  const find = FIND.exec(body);
   if (!find && (body !== text || !/^\d+: /.test(body))) {
     const source = body
       .replace(/^(?:Lines |Section "[^\n]*", lines )\d+-\d+ of \d+:\n/, "")
@@ -132,16 +132,22 @@ function parsePassages(text: string): string[] {
   const lines = body.split(/\r?\n/);
   if (find && (!lines[0]?.endsWith(":") || lines[1] !== "")) return [];
   const measured = find && lines[0]?.endsWith(`${MEASUREMENT_NOTE}:`);
-  const total = measured ? Number(/^\d+ lines? of (\d+)/.exec(body)?.[1]) : 0;
+  const total = find ? Number(find[1]) : Number.MAX_SAFE_INTEGER;
+  if (!Number.isSafeInteger(total)) return [];
   const parts: string[][] = [];
   let previous = -1;
   for (const line of lines) {
+    // Whitespace between excerpt windows belongs to the presentation. A
+    // navigation line or a malformed reference breaks the passage.
+    if (!line.trim()) continue;
     const row = /^(\d+)(?:-(\d+))?: (.*)$/.exec(line);
+    const prior = previous;
+    previous = -1;
     if (!row) continue;
     const n = Number(row[1]);
     const end = row[2] ? Number(row[2]) : n;
-    if (row[2] && !(n >= 1 && end > n && end <= total && end - n < MAX_PROSE_LINES)) continue;
-    if (n !== previous + 1 || !parts.length) parts.push([]);
+    if (n < 1 || end > total || (row[2] && (!measured || end <= n || end - n >= MAX_PROSE_LINES))) continue;
+    if (n !== prior + 1 || !parts.length) parts.push([]);
     parts.at(-1)?.push(row[3] ?? "");
     previous = end;
   }

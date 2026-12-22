@@ -38,6 +38,7 @@ People wanted to answer with a GIF, and agents had no light way to show they wer
 - Then one judgment by Jev (`judge.ts`, `calibrated`): a `noul` on whether a light visual reaction fits right after this reply among teammates, a `choice` of mood, and a `choice` of GIF category when a GIF may go. The level sets the threshold (`sometimes` 0.8, `often` 0.6, tuned by `bun run eval:media`). Without a Jev key nothing is sent: a calibrated probability is what the level means, and a cosmetic touch isn't worth the workspace's own model on every reply.
 - A GIF goes only where people already send GIFs (a person's GIF in the conversation lately); otherwise the agent's own sticker. Jev picks a category, never a search: it doesn't write text.
 - The sticker or GIF is a message of its own from the same agent, right after the reply, with `meta.mediaAfter` (the reply's id). It is silent: it starts no run, routes to nobody and notifies nobody.
+- Since 2026-12-22, short data deliveries also skip this job. A JSON object or array and a first line of two or more named numeric values count as work, even with quotations below. The agent can still send media on request.
 
 ### 5. Settings
 

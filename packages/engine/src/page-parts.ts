@@ -712,6 +712,7 @@ function excerptsFor(
     let used = 0;
     let shown = 0;
     let lastLine = -2;
+    let lastHeading: PageHeading | undefined;
     let next = 0;
     let expanded = false;
     for (const i of hits) {
@@ -782,11 +783,14 @@ function excerptsFor(
         shown++;
         continue;
       }
-      const block = `${heading && heading.line !== i + 1 ? `[under ${heading.line}: ${cutText(heading.title, 80)}]\n` : ""}${rows.join("\n")}`;
+      // Repeating the same heading between touching windows would split a quotation.
+      const label = heading && heading.line !== i + 1 && (heading !== lastHeading || from > lastLine + 1);
+      const block = `${label ? `[under ${heading.line}: ${cutText(heading.title, 80)}]\n` : ""}${rows.join("\n")}`;
       if (used + block.length + 2 > room && shown > 0) break;
       blocks.push(block);
       used += block.length + 2;
       lastLine = to;
+      lastHeading = heading;
       shown++;
     }
     return { blocks, shown, used, expanded, lastLine };
