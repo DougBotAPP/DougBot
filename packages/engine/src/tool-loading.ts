@@ -1,4 +1,4 @@
-import { urlsIn } from "@dougbot/adapters";
+import { outboundUrlProblem, urlsIn } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gt, isNull, ne, or, schema } from "@dougbot/db";
 import type { Channel } from "./channels";
 import { inSessionSql, sessionWindowOfRun } from "./conversation-sessions";
@@ -9,6 +9,7 @@ import type { Judge } from "./judge";
 import { extractMeetingUrls } from "./meetings";
 import { postedBySql } from "./message-place";
 import type { Message } from "./messages";
+import { isPublicHostName } from "./net-guard";
 import { isPanelSession, mainTimelineSql } from "./run-scope";
 import type { AgentRun } from "./runs";
 import { previousThreadRun } from "./thread-previous-run";
@@ -142,6 +143,37 @@ export function directPageLookup(message: string, tools: readonly ToolDefinition
     ) &&
     !asksForWork(request)
   );
+}
+
+/** Only after directPageLookup. A standalone command followed by a question. Never infer a
+ * target from the question or use urlsIn's normalized spelling as the actual address. */
+export function requestedPages(message: string): string[] | null {
+  if (message.length > 1600) return null;
+  const [command, rest, more] = message.split(/\r?\n/, 3);
+  if (!command || !rest || more !== undefined) return null;
+  const pt = "Use web_fetch para ler ";
+  const en = "Use web_fetch to read ";
+  const prefix = command.startsWith(pt) ? pt : command.startsWith(en) ? en : null;
+  if (!prefix) return null;
+  const words = normalized(rest);
+  if (
+    !/^(?:qual|quais|quant[oa]s?|como|what|which|how)\b[^?]+\?/.test(words) ||
+    /[/\\<>$@`]|[\p{Cf}\p{Cc}]|\b(?:se|quando|caso|desde|antes|depois|exceto|salvo|mas|nao|nunca|nem|espere|pare|aguarde|cancele|ignore|exemplo|corrigindo|esqueca|melhor|apenas se|condicao|futuro|aguardando|if|unless|when|before|after|except|but|not|never|don|stop|wait|cancel|example|instead|provided|actually|later|web_fetch)\b/u.test(
+      words,
+    )
+  )
+    return null;
+  const urls = command.slice(prefix.length).split(prefix === pt ? " e " : " and ");
+  if (urls.length > 2 || new Set(urlsIn(command)).size !== urls.length) return null;
+  for (const raw of urls) {
+    if (!/^https:\/\/[a-z0-9.-]+\/[a-zA-Z0-9._/-]*[a-zA-Z0-9]$/.test(raw)) return null;
+    const url = URL.parse(raw);
+    if (!url || url.href !== raw || !isPublicHostName(url.hostname) || outboundUrlProblem(raw, { privateText: [] }))
+      return null;
+    if (/\b(?:login|join|invite|reuniao|meet|reset|approve|unsubscribe|confirm|delete|token|password)\b/i.test(raw))
+      return null;
+  }
+  return urls;
 }
 
 /** A short request for an answer can leave unrelated authoring schemas in find_tools. This never narrows

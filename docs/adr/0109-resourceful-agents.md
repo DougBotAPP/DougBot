@@ -71,3 +71,9 @@ A second production case: asked to pull its owner's spend on one product from an
    Every right answer the old tool got past the cut came from another address the model found for the same text (Wikipedia's raw sections, the Go spec's source on GitHub), never from the page asked for. Codex sends about 13,000 tokens of its own instructions with each model call, which is why its tokens fall least.
 
    "Grounded" is a right answer whose fact was in what the tool returned; the old tool's right answers came from memory or from other pages the model opened. Before the change, a model sent for a fact past the cut read the same start again until its turns ran out. The weaker model sometimes searches once or twice more on a page whose answer is at its start (the 9 → 13 calls), with fewer tokens; wall time, read through busy public APIs, moved with their load and isn't a measure here. Gemini 4 Hydrogen ran out of its key's quota during the run and is not counted.
+
+## 2026-12-22 · A literal page command can supply the first turn
+
+For a new personal DM, an explicit `Use web_fetch to read …` or `Use web_fetch para ler …` line followed by a question can provide the arguments for one or two public reads. The executor can give the model their results on its first call. Mere links, conditional instructions, pending messages, other sources and paid readers stay on the ordinary path.
+
+This costs a tool turn. Each read goes through the gateway with its selected reader, the current policy and no paid fallback. A read that needs review returns control to the model. The transcript keeps the ordered calls and untrusted results. Only a provider call counts as a model call or clears a provider failure.

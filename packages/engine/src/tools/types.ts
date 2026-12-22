@@ -63,6 +63,8 @@ export interface ToolContext {
   background?: boolean;
   /** A server-initiated read must still resolve to this same read and proceed without asking. */
   routineRead?: string;
+  /** A literal page request may run only on the free, built-in reader selected for this turn. */
+  directPageReader?: ToolDefinition["execute"];
   /**
    * The call runs because a person approved it (`executeApproved`): the computer runs its command even
    * when its command policy would hold it. Never set from a call's input.

@@ -1971,6 +1971,7 @@ export function createToolGateway(deps: {
         name: call.name,
         input: call.input,
         ...(ctx.routineRead ? { scripted: true } : {}),
+        ...(ctx.directPageReader ? { requestedRead: true } : {}),
         ...(detail ? { detail } : {}),
         ...(command ? { command } : {}),
         // What the name was resolved to, kept with the call: the same name may be a connected server's another day.
@@ -2093,6 +2094,9 @@ export function createToolGateway(deps: {
       }
       if (ctx.routineRead && ctx.routineRead !== routineRead) {
         return finish({ content: "Routine read changed. Check the current tools.", isError: true }, "refused");
+      }
+      if (ctx.directPageReader && (ctx.directPageReader !== tool.execute || tool.connectionId || tool.scope)) {
+        return finish({ content: "Page reader changed. Check the current tools.", isError: true }, "refused");
       }
       // Put right before anything reads it: every check below sees what will really run.
       const { why: saidWhy, ...bare } = call.input;
@@ -2242,7 +2246,7 @@ export function createToolGateway(deps: {
       }
       // The workspace's guardrails (docs/adr/doug-0136-guardrails-and-governance.md), on every brain: the web domains
       // and recipients it allows, what DLP finds in what leaves, and the calls it says a person approves.
-      const guardrails = await getGuardrailsConfig(ctx.db, ctx.orgId);
+      const guardrails = await (ctx.directPageReader ? freshGuardrailsConfig : getGuardrailsConfig)(ctx.db, ctx.orgId);
       const destination = destinationBlock(guardrails, tool, call.input);
       if (destination) return finish(destination, "refused");
       /** Why the workspace's DLP holds this call for a person (`approve`), when it does. */
@@ -2312,8 +2316,9 @@ export function createToolGateway(deps: {
           : null;
       const forced = dlpAsks ?? mandatoryAsks ?? catalogAsks ?? personalDesktop;
       // A speculative read never opens a card or consumes an approval. A normal call can ask in context.
-      if (ctx.routineRead && (wouldAsk || forced || dlpFound)) {
-        return finish({ content: "Routine read requires review. Use the normal tool flow.", isError: true }, "refused");
+      if ((ctx.routineRead || ctx.directPageReader) && (wouldAsk || forced || dlpFound)) {
+        const kind = ctx.routineRead ? "Routine" : "Page";
+        return finish({ content: `${kind} read requires review. Use the normal tool flow.`, isError: true }, "refused");
       }
       if (forced) {
         approves = true;

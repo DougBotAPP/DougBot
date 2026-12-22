@@ -48,6 +48,15 @@ export const WEB_USAGE_PROVIDER = "web";
  */
 export const WEB_SEARCH_TOOL = "web_search";
 export const WEB_FETCH_TOOL = "web_fetch";
+
+// A same-named tool supplied by another source is never a direct command target.
+const plainReaders = new WeakSet<ToolDefinition>();
+export function plainPageReader(tools: readonly ToolDefinition[]) {
+  const found = tools.filter((t) => t.name === WEB_FETCH_TOOL);
+  const reader = found[0];
+  return found.length === 1 && reader && plainReaders.has(reader) ? reader : null;
+}
+
 /**
  * A site's addresses, and several of its pages at once (docs/adr/doug-0113-firecrawl-local.md): Firecrawl's own map
  * and crawl, offered where this server has Firecrawl Local or a Firecrawl key.
@@ -589,7 +598,9 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     await record(ctx, "fetch");
     // Never for an address the guard refused: Firecrawl would open it from its own network.
     const cloud =
-      !(page.ok === false && page.guarded) && (!page.ok || thinPage(page.body)) ? await hostedFirecrawl(ctx) : null;
+      !ctx.directPageReader && !(page.ok === false && page.guarded) && (!page.ok || thinPage(page.body))
+        ? await hostedFirecrawl(ctx)
+        : null;
     if (cloud) {
       const scraped = await scrape(cloud, page.ok ? page.url : asked, ctx);
       if (scraped.ok) {
@@ -1277,6 +1288,8 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     },
   };
 
+  // When the wallet is usable, tools() returns its own definition instead of this one.
+  if (!deps.firecrawlLocal && !deps.firecrawl) plainReaders.add(fetchTool);
   return {
     name: "web",
     async tools(ctx) {
