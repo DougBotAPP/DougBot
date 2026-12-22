@@ -26862,7 +26862,7 @@
     "refresh": "Muat ulang",
     "stop": "Hentikan",
     "stopping": "Menghentikan…",
-    "stopHint": "Hentikan tugas · Esc",
+    "stopHint": "Hentikan tugas",
     "confirmTitle": "Hentikan tugas {{name}}?",
     "confirmTitle_female": "Hentikan tugas {{name}}?",
     "kept": "Yang sudah dikerjakan tetap disimpan.",

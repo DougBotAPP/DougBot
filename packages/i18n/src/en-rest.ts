@@ -26435,7 +26435,7 @@ export const enRest = {
     refresh: "Refresh",
     stop: "Stop",
     stopping: "Stopping…",
-    stopHint: "Stop task · Esc",
+    stopHint: "Stop task",
     confirmTitle: "Stop {{name}}'s task?",
     kept: "What's done so far is kept.",
     continue: "Keep going",

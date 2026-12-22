@@ -26754,7 +26754,7 @@
     "refresh": "새로고침",
     "stop": "중지",
     "stopping": "중지하는 중…",
-    "stopHint": "작업 중지 · Esc",
+    "stopHint": "작업 중지",
     "confirmTitle": "{{name}}의 작업을 중지할까요?",
     "confirmTitle_female": "{{name}}의 작업을 중지할까요?",
     "kept": "지금까지 한 내용은 유지돼요.",

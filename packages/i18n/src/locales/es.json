@@ -28200,7 +28200,7 @@
     "refresh": "Actualizar",
     "stop": "Detener",
     "stopping": "Deteniendo…",
-    "stopHint": "Detener tarea · Esc",
+    "stopHint": "Detener tarea",
     "confirmTitle": "¿Detener la tarea de {{name}}?",
     "confirmTitle_female": "¿Detener la tarea de {{name}}?",
     "kept": "Lo hecho hasta ahora se conserva.",

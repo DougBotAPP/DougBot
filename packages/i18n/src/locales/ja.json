@@ -26761,7 +26761,7 @@
     "refresh": "更新",
     "stop": "停止",
     "stopping": "停止中…",
-    "stopHint": "タスクを停止 · Esc",
+    "stopHint": "タスクを停止",
     "confirmTitle": "{{name}}のタスクを停止しますか？",
     "confirmTitle_female": "{{name}}のタスクを停止しますか？",
     "kept": "ここまでの作業は保持されます。",

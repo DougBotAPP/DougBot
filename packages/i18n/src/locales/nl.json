@@ -27667,7 +27667,7 @@
     "refresh": "Vernieuwen",
     "stop": "Stoppen",
     "stopping": "Stoppen…",
-    "stopHint": "Taak stoppen · Esc",
+    "stopHint": "Taak stoppen",
     "confirmTitle": "De taak van {{name}} stoppen?",
     "kept": "Wat al gedaan is, blijft bewaard.",
     "continue": "Doorgaan",
