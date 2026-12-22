@@ -92,10 +92,12 @@ interface VisibilityContext {
   specialChannelReadable: Map<string, boolean>;
 }
 
+function directlyVisible(row: LocalAppRow, userId: string, membership: Membership) {
+  return row.sample || row.ownerUserId === userId || can(membership, "administrator");
+}
+
 function canSeeRow(row: LocalAppRow, ctx: VisibilityContext): boolean {
-  if (row.sample) return true;
-  const isAdmin = can(ctx.membership, "administrator");
-  if (row.ownerUserId === ctx.userId || isAdmin) return true;
+  if (directlyVisible(row, ctx.userId, ctx.membership)) return true;
   if (row.channelId) {
     const ch = ctx.channelsById.get(row.channelId);
     if (!ch || ch.archivedAt) return false;
@@ -285,16 +287,16 @@ export async function listLocalApps(deps: LocalAppsDeps, userId: string, orgId: 
   return hydrateViews(deps, orgId, userId, membership, rows);
 }
 
-/** Reads one Mini-App visible to `userId` in `orgId`. */
-export async function getLocalApp(
+async function readAppRow(
   deps: LocalAppsDeps,
   userId: string,
   orgId: string,
   appId: string,
-): Promise<LocalAppView> {
-  const membership = await requirePermission(deps.db, userId, orgId, "read");
+  permission: "read" | "post",
+) {
+  const membership = await requirePermission(deps.db, userId, orgId, permission);
   assertValidAppId(appId);
-  if (isStarterAppId(appId)) {
+  if (permission === "read" && isStarterAppId(appId)) {
     await ensureStarterApps(deps.db, orgId);
   }
   const [row] = await deps.db
@@ -302,6 +304,35 @@ export async function getLocalApp(
     .from(localApps)
     .where(and(eq(localApps.orgId, orgId), eq(localApps.id, appId)));
   if (!row) throw new NotFoundError("Mini-app not found", "local_app.not_found");
+  return { membership, row };
+}
+
+/** Permission-only callers do not need version history, author details or release metadata. */
+export async function requireVisibleApp(
+  deps: LocalAppsDeps,
+  userId: string,
+  orgId: string,
+  appId: string,
+  permission: "read" | "post",
+) {
+  const { membership, row } = await readAppRow(deps, userId, orgId, appId, permission);
+  if (
+    !directlyVisible(row, userId, membership) &&
+    !canSeeRow(row, await buildVisibilityContext(deps, orgId, userId, membership, [row]))
+  ) {
+    throw new NotFoundError("Mini-app not found", "local_app.not_found");
+  }
+  return { membership, row, canChange: canChangeLocalApp(membership, userId, row) };
+}
+
+/** Reads one Mini-App visible to `userId` in `orgId`. */
+export async function getLocalApp(
+  deps: LocalAppsDeps,
+  userId: string,
+  orgId: string,
+  appId: string,
+): Promise<LocalAppView> {
+  const { membership, row } = await readAppRow(deps, userId, orgId, appId, "read");
   const views = await hydrateViews(deps, orgId, userId, membership, [row]);
   const view = views[0];
   if (!view) throw new NotFoundError("Mini-app not found", "local_app.not_found");
@@ -412,16 +443,8 @@ export async function updateLocalApp(
   appId: string,
   input: { name?: string; pinnedRev?: number | null },
 ): Promise<LocalAppView> {
-  const membership = await requirePermission(deps.db, userId, orgId, "post");
-  assertValidAppId(appId);
-  const [row] = await deps.db
-    .select()
-    .from(localApps)
-    .where(and(eq(localApps.orgId, orgId), eq(localApps.id, appId)));
-  if (!row) throw new NotFoundError("Mini-app not found", "local_app.not_found");
-  const ctx = await buildVisibilityContext(deps, orgId, userId, membership, [row]);
-  if (!canSeeRow(row, ctx)) throw new NotFoundError("Mini-app not found", "local_app.not_found");
-  if (!canChangeLocalApp(membership, userId, row)) {
+  const { canChange } = await requireVisibleApp(deps, userId, orgId, appId, "post");
+  if (!canChange) {
     throw new ForbiddenError("Only an admin or the mini-app's creator can change it");
   }
 
@@ -470,16 +493,8 @@ export async function removeLocalApp(
   orgId: string,
   appId: string,
 ): Promise<{ removed: true }> {
-  const membership = await requirePermission(deps.db, userId, orgId, "post");
-  assertValidAppId(appId);
-  const [row] = await deps.db
-    .select()
-    .from(localApps)
-    .where(and(eq(localApps.orgId, orgId), eq(localApps.id, appId)));
-  if (!row) throw new NotFoundError("Mini-app not found", "local_app.not_found");
-  const ctx = await buildVisibilityContext(deps, orgId, userId, membership, [row]);
-  if (!canSeeRow(row, ctx)) throw new NotFoundError("Mini-app not found", "local_app.not_found");
-  if (!canChangeLocalApp(membership, userId, row)) {
+  const { row, membership, canChange } = await requireVisibleApp(deps, userId, orgId, appId, "post");
+  if (!canChange) {
     throw new ForbiddenError("Only an admin or the mini-app's creator can remove it");
   }
 

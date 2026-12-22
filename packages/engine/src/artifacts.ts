@@ -80,7 +80,7 @@ import {
   versionDoc,
 } from "./live/preview";
 import { docOf, liveDocMeta, loadStored, toB64 } from "./live/store";
-import { syncLocalAppInTransaction } from "./local-apps/sync";
+import { type DraftRevision, syncLocalAppInTransaction } from "./local-apps/sync";
 import { LOCAL_APP_HTML_MAX_BYTES, validateUses } from "./local-apps/types";
 import {
   cachedPicture,
@@ -1657,7 +1657,7 @@ export async function insertVersion(
   const author = authorOf(actor);
   const title = input.title?.trim().slice(0, ARTIFACT_LIMITS.titleChars) || current.title;
   const note = input.note?.trim().slice(0, 500) || null;
-  const row = await db.transaction(async (tx) => {
+  const saved = db.transaction(async (tx) => {
     const [a] = await tx
       .update(artifacts)
       .set({
@@ -1700,6 +1700,11 @@ export async function insertVersion(
       details: { version, size: blob.size, note },
     });
     return a;
+  });
+  const row = await saved.catch(async (error) => {
+    // A version conflict rolls back the rows. The upload key belongs to this writer alone.
+    if (error instanceof ConflictError) await blob.store.delete(blob.key).catch(() => undefined);
+    throw error;
   });
   caches.artifacts.delete(`${orgId}:${artifactId}`);
   const artifact = view(row, editableKind(row.kind));
@@ -1873,6 +1878,7 @@ export async function updateArtifact(
   orgId: string,
   artifactId: string,
   input: { content: unknown; note?: string | null; baseVersion?: number; title?: string },
+  draft?: DraftRevision,
 ): Promise<ArtifactDetailView> {
   const current = await writable(deps, actor, orgId, artifactId);
   if (current.kind === "file") {
@@ -1896,7 +1902,8 @@ export async function updateArtifact(
     await checkOpeningFiles(deps, actor, orgId, current.channelId, content.spec);
   const { artifact, version } = await insertVersion(deps, actor, orgId, current, {
     inTx: async (tx) => {
-      appChanged = await syncLocalAppInTransaction(tx, orgId, artifactId, current.currentVersion + 1, content);
+      const next = current.currentVersion + 1;
+      appChanged = await syncLocalAppInTransaction(tx, orgId, artifactId, next, content, {}, draft);
     },
     stored: encode(content),
     excerpt: excerptOf(content),
