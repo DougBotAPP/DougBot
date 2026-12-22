@@ -21162,6 +21162,7 @@
       "connectionGone": "La conexión de GitHub que leyó {{repo}} ya no existe. Conecta GitHub de nuevo para actualizar esta habilidad.",
       "linkHoldsSeveral": "Su enlace ahora tiene varias habilidades. Instala esta de nuevo desde su propia carpeta.",
       "linkRenamed": "Su enlace ahora tiene la habilidad {{name}}.",
+      "nameMismatch": "El enlace apunta a otra habilidad. Revisa la carpeta del enlace.",
       "noLink": "Solo una habilidad instalada desde un enlace se actualiza desde él.",
       "noPendingUpdate": "No hay ninguna actualización de esta habilidad en espera.",
       "fileTooLarge": "{{name}} es demasiado grande para el .zip de una habilidad.",

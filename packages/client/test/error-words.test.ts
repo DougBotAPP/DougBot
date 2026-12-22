@@ -949,6 +949,23 @@ describe("a message past the length limit", () => {
 describe("every refusal has words", () => {
   const codes = serverCodes();
 
+  test("1b8676187a: a mismatched skill folder names neither the remote skill nor a missing placeholder", () => {
+    for (const [lng, strings] of [
+      ["en", enStrings],
+      ["pt-BR", ptBR],
+    ] as const) {
+      const t = i18next.createInstance();
+      void t.init({ lng, resources, initAsync: false, interpolation: { escapeValue: false } });
+      for (const params of [undefined, { name: "untrusted-name" }]) {
+        const error = new ApiError(400, "skill.name_mismatch", "untrusted-name", params);
+        const message = errorText(t.t, error, lng);
+        expect(message).toBe(strings.errors.skill.nameMismatch);
+        expect(message).not.toContain("{{");
+        expect(message).not.toContain("untrusted-name");
+      }
+    }
+  });
+
   test("the scan finds the server's codes", () => {
     expect(codes.length).toBeGreaterThan(300);
     expect(codes).toContain("mission.tasks_live");

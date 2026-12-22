@@ -49201,6 +49201,9 @@
   "errors.skill.linkRenamed": {
     "value": "Its link holds the skill {{name}} now."
   },
+  "errors.skill.nameMismatch": {
+    "value": "The link points to a different skill. Check the folder in the link."
+  },
   "errors.skill.noLink": {
     "value": "Only a skill installed from a link updates from it."
   },

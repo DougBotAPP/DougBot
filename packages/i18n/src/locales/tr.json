@@ -20528,6 +20528,7 @@
       "connectionGone": "{{repo}} deposunu okuyan GitHub bağlantısı artık yok. Bu beceriyi güncellemek için GitHub'ı yeniden bağlayın.",
       "linkHoldsSeveral": "Bağlantısında artık birden fazla beceri var. Bunu kendi klasöründen yeniden yükleyin.",
       "linkRenamed": "Bağlantısında artık {{name}} becerisi var.",
+      "nameMismatch": "Bağlantı başka bir beceriye yönlendiriyor. Bağlantıdaki klasörü kontrol edin.",
       "noLink": "Yalnızca bağlantıdan yüklenen bir beceri oradan güncellenir.",
       "noPendingUpdate": "Bu beceri için bekleyen güncelleme yok.",
       "fileTooLarge": "{{name}}, bir becerinin .zip dosyası için çok büyük.",

@@ -17776,6 +17776,7 @@ export const ptBRRest = {
         "A conexão do GitHub que lia {{repo}} não existe mais. Conecte o GitHub de novo para atualizar esta habilidade.",
       linkHoldsSeveral: "O link agora tem várias habilidades. Instale esta de novo pela pasta dela.",
       linkRenamed: "O link agora tem a habilidade {{name}}.",
+      nameMismatch: "O link aponta para outra habilidade. Confira a pasta no link.",
       noLink: "Só uma habilidade instalada de um link se atualiza dele.",
       noPendingUpdate: "Nenhuma atualização desta habilidade está esperando.",
       fileTooLarge: "{{name}} é grande demais para o .zip de uma habilidade.",

@@ -17836,6 +17836,7 @@ export const enRest = {
       connectionGone: "The GitHub connection that read {{repo}} is gone. Connect GitHub again to update this skill.",
       linkHoldsSeveral: "Its link holds several skills now. Install this one again from its own folder.",
       linkRenamed: "Its link holds the skill {{name}} now.",
+      nameMismatch: "The link points to a different skill. Check the folder in the link.",
       noLink: "Only a skill installed from a link updates from it.",
       noPendingUpdate: "No update of this skill is waiting.",
       fileTooLarge: "{{name}} is too large for a skill's .zip.",

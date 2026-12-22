@@ -21229,6 +21229,7 @@
       "connectionGone": "Il collegamento GitHub che ha letto {{repo}} non c'è più. Ricollega GitHub per aggiornare questa skill.",
       "linkHoldsSeveral": "Il suo link ora contiene più skill. Installa di nuovo questa dalla sua cartella.",
       "linkRenamed": "Il suo link ora contiene la skill {{name}}.",
+      "nameMismatch": "Il link rimanda a un’altra skill. Controlla la cartella nel link.",
       "noLink": "Solo una skill installata da un link si aggiorna da lì.",
       "noPendingUpdate": "Nessun aggiornamento di questa skill è in attesa.",
       "fileTooLarge": "{{name}} è troppo grande per lo .zip di una skill.",

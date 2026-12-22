@@ -19935,6 +19935,7 @@
       "connectionGone": "{{repo}}을(를) 읽은 GitHub 연결이 없어졌어요. 이 스킬을 업데이트하려면 GitHub를 다시 연결하세요.",
       "linkHoldsSeveral": "링크에 이제 스킬이 여러 개 있어요. 이 스킬의 폴더에서 다시 설치하세요.",
       "linkRenamed": "링크에 이제 {{name}} 스킬이 있어요.",
+      "nameMismatch": "링크가 다른 스킬을 가리켜요. 링크의 폴더를 확인하세요.",
       "noLink": "링크에서 설치한 스킬만 그 링크에서 업데이트돼요.",
       "noPendingUpdate": "이 스킬의 대기 중인 업데이트가 없어요.",
       "fileTooLarge": "{{name}}은(는) 스킬 .zip에 넣기에 너무 커요.",

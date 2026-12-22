@@ -21215,6 +21215,7 @@
       "connectionGone": "La connexion GitHub qui a lu {{repo}} n'existe plus. Reconnectez GitHub pour mettre à jour cette compétence.",
       "linkHoldsSeveral": "Son lien contient maintenant plusieurs compétences. Installez celle-ci à nouveau depuis son propre dossier.",
       "linkRenamed": "Son lien contient maintenant la compétence {{name}}.",
+      "nameMismatch": "Le lien mène à une autre compétence. Vérifiez le dossier indiqué dans le lien.",
       "noLink": "Seule une compétence installée depuis un lien se met à jour depuis celui-ci.",
       "noPendingUpdate": "Aucune mise à jour de cette compétence n'est en attente.",
       "fileTooLarge": "{{name}} est trop volumineux pour le .zip d’une compétence.",

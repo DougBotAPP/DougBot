@@ -20033,6 +20033,7 @@
       "connectionGone": "读取 {{repo}} 的 GitHub 连接已失效。请重新连接 GitHub 以更新这个技能。",
       "linkHoldsSeveral": "链接里现在有多个技能。请从这个技能自己的文件夹重新安装。",
       "linkRenamed": "链接里现在是技能 {{name}}。",
+      "nameMismatch": "链接指向了其他技能。请检查链接中的文件夹。",
       "noLink": "只有从链接安装的技能才会从链接更新。",
       "noPendingUpdate": "这个技能没有待处理的更新。",
       "fileTooLarge": "{{name}} 太大，放不进技能的 .zip。",

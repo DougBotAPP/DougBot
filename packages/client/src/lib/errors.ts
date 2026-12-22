@@ -511,6 +511,7 @@ const KNOWN = {
   "skill.connection_gone": "errors.skill.connectionGone",
   "skill.link_holds_several": "errors.skill.linkHoldsSeveral",
   "skill.link_renamed": "errors.skill.linkRenamed",
+  "skill.name_mismatch": "errors.skill.nameMismatch",
   "skill.no_link": "errors.skill.noLink",
   "skill.no_pending_update": "errors.skill.noPendingUpdate",
   "skill.file_too_large": "errors.skill.fileTooLarge",
