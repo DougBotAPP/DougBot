@@ -1,6 +1,7 @@
 import { createHash, randomBytes } from "node:crypto";
 import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, desc, eq, gt, inArray, isNotNull, isNull, like, lt, or, schema } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { caches } from "./cache";
 import { currentSessionTitle } from "./conversation-sessions";
 import { openDm, personAgentDmKey } from "./dms";
@@ -138,16 +139,7 @@ export const BUG_REPORTS_REPO = "DougBotAPP/dougbot";
  * "my pull requests"): `state` from GitHub (`unknown` when GitHub didn't answer), and `deployed` whether this server
  * runs a commit that has its merge (null when it can't say: not merged, or the server doesn't know its own commit).
  */
-export interface ReportPull {
-  number: number;
-  url: string;
-  title: string | null;
-  state: "open" | "closed" | "merged" | "unknown";
-  mergedAt: string | null;
-  deployed: boolean | null;
-  /** When the agent first linked it in the conversation. */
-  linkedAt: string;
-}
+export type ReportPull = AppApi.ReportPull;
 
 const PULL_LINK = new RegExp(`https://github\\.com/${BUG_REPORTS_REPO.replace("/", "\\/")}/pull/(\\d+)`, "gi");
 
@@ -525,13 +517,7 @@ export const ON_NOW_MS = 3 * 60_000;
  * and what they work on, their current session's title (its first line, or its summary's once written), and whether
  * the agent is at work on it. Never their conversation itself.
  */
-export interface BugDeskPeer {
-  id: string;
-  name: string;
-  title: string | null;
-  working: boolean;
-  seenAt: string;
-}
+export type BugDeskPeer = AppApi.BugDeskPeer;
 
 /** The other partners on the page now, the most recently seen first. */
 export async function bugDeskNow(

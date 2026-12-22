@@ -1,4 +1,5 @@
 import { and, type Database, eq, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { ValidationError } from "./errors";
 import { requirePermission } from "./organizations";
 import { isPersonalWorkspace } from "./workspace-mode";
@@ -358,11 +359,7 @@ function railOf(raw: unknown): string[] | null {
   );
 }
 
-export interface SidebarFolder {
-  id: string;
-  name: string;
-  items: string[];
-}
+export type SidebarFolder = AppApi.SidebarFolder;
 
 /** At most this many categories, names this long, conversations in one. */
 export const SIDEBAR_FOLDER_LIMIT = 20;

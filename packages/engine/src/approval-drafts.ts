@@ -1,4 +1,5 @@
 import { and, type Executor, eq, inArray, isNull, or, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { nameWords as words } from "@dougbot/ui/tool-names";
 import { CONNECTOR_CATALOG, fillTitle } from "./connectors/catalog";
 import { type ConnectorConnection, toolPrefixOfConnection } from "./connectors/connections";
@@ -30,23 +31,10 @@ export const DRAFT_FIELDS = ["from", "subject", "body", "bcc"] as const;
 export type DraftField = (typeof DRAFT_FIELDS)[number];
 
 /** What an approver changes: only the fields the approval's `editableDraft` offers. */
-export interface ApprovalEdits {
-  subject?: string;
-  body?: string;
-  bcc?: string[];
-  from?: string;
-}
+export type ApprovalEdits = AppApi.ApprovalDraftEdits;
 
 /** What of a waiting request its approver may edit, with each field's whole current value. */
-export interface ApprovalDraft {
-  /** Null: this call has no subject that can change (a reply or a forward keeps its thread's). */
-  subject: { value: string; maxLength: number; required: boolean } | null;
-  body: { value: string; maxLength: number; required: boolean };
-  /** A mailbox's hidden copies; null for everything else. */
-  bcc: { value: string[]; max: number } | null;
-  /** The addresses the agent may send this from; null when there is no choice. */
-  from: { value: string; options: string[] } | null;
-}
+export type ApprovalDraft = AppApi.ApprovalDraft;
 
 const MAIL_VERBS = ["send", "reply", "forward", "draft"] as const;
 type MailVerb = (typeof MAIL_VERBS)[number];

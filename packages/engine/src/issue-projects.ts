@@ -1,5 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, eq, inArray, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { ForbiddenError, isUniqueViolation, NotFoundError, ValidationError } from "./errors";
 import { publishOrgEvent } from "./events";
 import { can, requireActiveMembership } from "./organizations";
@@ -14,12 +15,7 @@ export const PROJECT_NAME_MAX = 80;
 export const PROJECTS_MAX = 200;
 
 /** A task's project as its card shows it. */
-export interface IssueProjectRef {
-  id: string;
-  name: string;
-  color: string;
-  archived: boolean;
-}
+export type IssueProjectRef = AppApi.IssueProjectRef;
 
 /** A project in the projects menu. `open`: the open tasks in it that the reader sees. */
 export interface IssueProjectView extends IssueProjectRef {

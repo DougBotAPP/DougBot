@@ -18,6 +18,7 @@ import {
   sql,
 } from "@dougbot/db";
 import { type AppLocale, appLocale, isAppLocale, LOCALE_CODES } from "@dougbot/i18n/locale";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { enqueueAccountContact } from "./account-contacts";
 import { type AgentStyle, isAgentStyle, saveAgentStyle } from "./agent-style";
 import { dropAgentRules } from "./approval-rules";
@@ -1212,18 +1213,7 @@ async function heirOf(db: Executor, actorId: string, orgId: string, targetUserId
 }
 
 /** What goes with a person leaving the workspace, for the confirmation of `removeMember`. */
-export interface RemovalPreview {
-  /** Who answers for their agents from then on. */
-  heir: { userId: string; name: string } | null;
-  /** The agents they answer for. */
-  agents: { id: string; name: string }[];
-  /** Their agents (or others) that think with a plan they signed in, or on their computer: back to the API. */
-  losePlan: { id: string; name: string }[];
-  /** The computers they connected here: removed. */
-  computers: { id: string; name: string }[];
-  /** Their routines still on: paused. */
-  routines: number;
-}
+export type RemovalPreview = AppApi.RemovalPreview;
 
 /** What `removeMember` would do, refused exactly as it would be (`removableMember`). */
 export async function removalPreview(

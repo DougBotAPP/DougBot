@@ -1,4 +1,5 @@
 import { and, type Database, desc, type Executor, eq, inArray, isNotNull, isNull, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { recordAudit } from "./audit";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { type MachineRow, machineOnline } from "./machines";
@@ -194,16 +195,7 @@ async function activeMember(db: Database, userId: string, orgId: string) {
 const ownedBy = (m: Pick<MachineRow, "kind" | "pairedByUserId" | "belongsToWorkspace" | "deletedAt">, userId: string) =>
   m.kind === "connected" && m.pairedByUserId === userId && !m.belongsToWorkspace && !m.deletedAt;
 
-export interface AccountMachine {
-  id: string;
-  name: string;
-  os: string;
-  online: boolean;
-  orgId: string;
-  orgName: string;
-  /** `native`: it is this workspace's; `linked`: brought in already; `available`: can be brought in. */
-  state: "native" | "linked" | "available";
-}
+export type AccountMachine = AppApi.AccountMachine;
 
 /**
  * The person's own connected computers in every workspace where they are an active member, each with whether it is
@@ -257,19 +249,7 @@ export async function listAccountPersonalMachines(
   }));
 }
 
-export interface MachineLinkView {
-  id: string;
-  machineId: string;
-  name: string;
-  os: string;
-  online: boolean;
-  sourceOrgId: string;
-  sourceOrgName: string;
-  ownerUserId: string;
-  /** The person asking may remove it (its owner, or an administrator). */
-  canRemove: boolean;
-  createdAt: string;
-}
+export type MachineLinkView = AppApi.MachineLink;
 
 type LinkRow = typeof accountMachineLinks.$inferSelect;
 

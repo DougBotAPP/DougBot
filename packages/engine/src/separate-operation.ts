@@ -10,7 +10,9 @@
  * (`entity_profile`). A text crosses into a workspace unless it names something of another workspace of the group
  * that this one doesn't know as well.
  */
+
 import { and, type Database, eq, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { CRAFT_KINDS } from "./context/items";
@@ -231,18 +233,7 @@ export async function namesFence(db: Database, orgIds: readonly string[]): Promi
 
 // ── The setting ─────────────────────────────────────────────────────────────
 
-export interface SeparateOperationView {
-  on: boolean;
-  /** The names kept here by hand. */
-  names: string[];
-  /** Whether the person may change it (the workspace's owners). */
-  canEdit: boolean;
-  /**
-   * Connections here signed in with an account another workspace also uses: they reach what that account reaches,
-   * whatever this setting says. Each should be connected again with this operation's own account.
-   */
-  sharedSignIns: { id: string; label: string; workspaces: string[] }[];
-}
+export type SeparateOperationView = AppApi.SeparateOperation;
 
 export async function getSeparateOperation(
   db: Database,

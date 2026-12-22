@@ -19,6 +19,7 @@ import {
   PROVIDERS,
 } from "@dougbot/providers";
 import { autoPlanModel, claudeCodeModel, modelLimitOf, ownLimitsModel, planOf } from "@dougbot/providers/plans";
+import type * as AppApi from "@dougbot/ui/app-api";
 import {
   accountRoleOf,
   policyViolation,
@@ -372,15 +373,7 @@ export async function batchSetAiCockpit(
 export type SimulationContext = AccountRunOrigin;
 export type SimulationOutcome = "ready" | "stand_in" | "waiting" | "blocked";
 export type SimulationSource = "subscription" | "free_model" | "paid_api" | "house_ai" | "none";
-export type SimulationStepStatus =
-  | "selected"
-  | "skipped_ceiling"
-  | "skipped_limited"
-  | "skipped_paused"
-  | "skipped_offline"
-  | "skipped_blocked_paid_api"
-  | "skipped_policy"
-  | "available_backup";
+export type SimulationStepStatus = AppApi.SimulationStepStatus;
 
 export interface SimulationChainStep {
   slotIndex: number;

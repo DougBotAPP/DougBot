@@ -1,5 +1,6 @@
 import { and, asc, type Executor, eq, inArray, isNull, ne, schema } from "@dougbot/db";
 import { ensureOpenRouterModels, isAutoModel, routerModelOf } from "@dougbot/providers";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { policyViolation, readAgentBrainChain, usedPercentOf } from "./account-policy";
 import type { Agent } from "./agents";
 import { type AutoLine, autoLine, autoModelFor, autoProvider } from "./auto-model";
@@ -557,14 +558,7 @@ export async function orgHasAi(deps: AiStatusDeps, orgId: string): Promise<boole
  * Who picks the agents for a message nobody mentioned (ADR 0074), as Settings and the members menu say it:
  * `by` for the workspace, `mine` for the person asking (a plan picks only for its owner's own messages).
  */
-export interface AiRouting {
-  by: "jev" | "model" | "plans" | "rules" | "off";
-  mine: "jev" | "model" | "plan" | "rules" | "off";
-  /** The small model, while it picks. */
-  model: string | null;
-  /** With `rules`: the default key's provider, which has no small model (Kimi alone). */
-  noSmallModel: string | null;
-}
+export type AiRouting = AppApi.AiRouting;
 
 /**
  * The first step of the chain that can pick for this workspace now, without asking any. `off`: the router is

@@ -1,5 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gt, gte, inArray, ne, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { planCheckedAt } from "@dougbot/ui/plan-state";
 import { managesAgent, REACH_COLUMNS } from "./audience";
 import { cancelRun, mayStopRun, runRequester } from "./cancel";
@@ -13,29 +14,7 @@ import { replyThreadOf } from "./runs";
 const { agentRuns, agents, agentWorks, channels, messages, routineRuns, routines } = schema;
 
 /** One conversation (or routine, or long work) an agent picks up when its plan or budget is back. */
-export interface UsageQueueRow {
-  runId: string;
-  kind: "conversation" | "routine" | "work";
-  channelId: string;
-  threadId: string | null;
-  channelKind: string;
-  /** The channel's name (a DM has none). */
-  channelName: string | null;
-  /** What it answers: where "Ver conversa" goes. */
-  messageId: string;
-  /** Who asked (people's ids): the trigger's author, then whoever joined it, in order. */
-  askers: string[];
-  /** When it first paused, ISO. */
-  since: string;
-  /** What was posted after it in its conversation: how many messages, and by whom. */
-  after: { count: number; names: string[] };
-  /** In line, or answering right now (the line reached it). */
-  state: "queued" | "answering";
-  /** The routine's or the work's title. */
-  title: string | null;
-  /** The viewer may say not to run it (`mayStopRun`). */
-  mayStop: boolean;
-}
+export type UsageQueueRow = AppApi.UsageQueueRow;
 
 /** A catch-up the check skipped as already handled (ADR 0136), in the queue for a day with "Responder mesmo assim". */
 export interface UsageQueueClosedRow {

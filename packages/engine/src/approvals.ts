@@ -19,6 +19,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { approvalActionTitle } from "./approval-action-title";
 import { type ActiveCover, activeCoversFrom, activeCoversTo } from "./approval-covers";
 import {
@@ -99,14 +100,7 @@ export interface ApprovalEmail extends MailPreview {
   scheduledAt?: string;
 }
 
-export interface ApprovalEmailFile {
-  /** Empty: nothing says it. */
-  name: string;
-  contentType: string | null;
-  bytes: number | null;
-  /** The Drive file it is, when it is one. */
-  artifactId: string | null;
-}
+export type ApprovalEmailFile = AppApi.ApprovalEmailFile;
 
 export interface ApprovalView {
   id: string;

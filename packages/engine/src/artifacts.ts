@@ -26,6 +26,7 @@ import {
   sql,
 } from "@dougbot/db";
 import type { LiveMode } from "@dougbot/live/protocol";
+import type * as AppApi from "@dougbot/ui/app-api";
 import {
   type BlockSpec,
   BlockSpecError,
@@ -185,17 +186,7 @@ export const TEXT_ARTIFACT_KINDS: readonly Exclude<ArtifactKind, "file" | Conver
 ];
 
 /** A binary file as is: metadata only (the bytes are the blob); `text` for small UTF-8 text files. */
-export interface FileContent {
-  kind: "file";
-  name: string;
-  contentType: string;
-  size: number;
-  sha256: string;
-  text?: string;
-  /** A picture's own size, read from its header when it was stored (`imageSize`); absent for older files. */
-  width?: number;
-  height?: number;
-}
+export type FileContent = AppApi.ArtifactFileContent;
 
 export type ArtifactContent =
   | { kind: "table"; columns: string[]; rows: string[][] }

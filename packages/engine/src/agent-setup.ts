@@ -2,6 +2,7 @@ import { type BrainSpeed, isBrainSpeed } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { type ContextLimit, isAutoModel, isContextLimit } from "@dougbot/providers";
 import { type CodingPlan, planOf } from "@dougbot/providers/plans";
+import type * as AppApi from "@dougbot/ui/app-api";
 import {
   type Agent,
   type AgentInput,
@@ -70,20 +71,7 @@ export interface AgentSetupInput {
 type Setup = schema.AgentSetup & { onlyOwner?: boolean; autonomy?: CommandApproval; speed?: BrainSpeed };
 
 /** Why an agent can't take the setup. */
-export type SetupReason =
-  /** Neither an admin nor its owner. */
-  | "not_allowed"
-  /** Its API model or key: only admins change them. */
-  | "admins_only"
-  /** The plan thinks only for its owner's agents, chosen by that owner (`params.owner`: whose, when not the caller's). */
-  | "account_owner"
-  /** That account's sign-in thinks for one agent, another one (`params.agent`). */
-  | "account_single"
-  /** It works on another computer (`params.computer`), or on none. */
-  | "other_computer"
-  /** It keeps its own plan, which lacks the model (`params.plan`, `params.model`). */
-  | "model_missing"
-  | "failed";
+export type SetupReason = AppApi.AgentSetupReason;
 
 export interface SetupResult {
   agentId: string;

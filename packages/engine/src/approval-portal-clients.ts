@@ -4,6 +4,7 @@ import { PORTAL_CLIENT_COLORS, StorageError } from "@dougbot/adapters";
 import type { Database, PortalPolicy } from "@dougbot/db";
 import { and, asc, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { isAppLocale, LOCALE_CODES } from "@dougbot/i18n/locale";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { rangePart } from "./byte-range";
@@ -39,13 +40,7 @@ export const PORTAL_CLIENT_ID = /^[a-z0-9][a-z0-9-]{0,63}$/;
 const PORTAL_PHONE = /^\d{8,15}$/;
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]{2,}$/;
 
-export interface PortalContactView {
-  id: string;
-  name: string;
-  email: string | null;
-  /** Digits only, country code first. */
-  whatsapp: string | null;
-}
+export type PortalContactView = AppApi.PortalContact;
 
 export interface PortalClientView {
   id: string;

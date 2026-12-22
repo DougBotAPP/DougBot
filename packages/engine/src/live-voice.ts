@@ -30,6 +30,7 @@ import {
   liveVoiceCost,
   liveVoiceFor,
 } from "@dougbot/providers/live-voice";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { type Agent, getAgent } from "./agents";
 import type { ArtifactDeps } from "./artifacts";
 import { audienceSql, workingsOpenTo } from "./audience";
@@ -3039,13 +3040,7 @@ export async function setLiveFloor(
  * When the small model is asked who speaks: after a person spoke to nobody by name (`person`), after an agent finished
  * (`after`: does a colleague build on it?), or while an agent talks (`during`: does a colleague jump in now?).
  */
-export interface LiveSpeakerAsk {
-  moment?: "person" | "after" | "during";
-  /** The agent talking now and its words so far (`during`), or the one that just finished (`after`). */
-  speaking?: { agentId: string; text?: string } | null;
-  /** Agents that may not take the word now (the room's limits, kept by the host's app). */
-  skip?: string[];
-}
+export type LiveSpeakerAsk = AppApi.LiveSpeakerAsk;
 
 /**
  * Who speaks next, and when: a judgment, so the workspace's small model makes it. After a person: with several people

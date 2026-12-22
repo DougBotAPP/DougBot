@@ -1,5 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, or, type SQL, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { recordAudit } from "./audit";
 import { notifyRoutinePaused } from "./notification-producers";
 import { channelMaySql } from "./permissions";
@@ -14,14 +15,7 @@ const { routines, routineRuns, outbox, channels, channelMembers, organizationMem
  */
 
 /** Why a routine turned itself off (`routines.paused_reason`); `completed`: its own run said its goal was met. */
-export type RoutinePausedReason =
-  | "completed"
-  | "creator_left"
-  | "creator_no_access"
-  | "agent_archived"
-  | "agent_not_in_channel"
-  | "audience"
-  | "failing";
+export type RoutinePausedReason = AppApi.RoutinePausedReason;
 
 /** Failed runs in a row that pause a routine (`failing`). */
 export const ROUTINE_FATIGUE_LIMIT = 5;

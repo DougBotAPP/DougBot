@@ -13,6 +13,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { getAgentCached } from "../agents";
 import { managesAgent, REACH_COLUMNS } from "../audience";
 import { recordAudit } from "../audit";
@@ -96,12 +97,7 @@ export async function dropForeignMailGrants(
 const notKeepers = (keeperId: string | null) => sql`${mailAccounts.createdByUserId} is distinct from ${keeperId}`;
 
 /** A mailbox someone else gave the agent: what `dropForeignMailGrants` would take, with whose it is. */
-export interface ForeignMailbox {
-  accountId: string;
-  address: string;
-  ownerUserId: string | null;
-  ownerName: string | null;
-}
+export type ForeignMailbox = AppApi.ForeignMailbox;
 
 /** The mailboxes `dropForeignMailGrants` would take from the agent, taking nothing. */
 export async function foreignMailboxes(

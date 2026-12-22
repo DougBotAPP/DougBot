@@ -18,6 +18,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { clipWhole } from "@dougbot/ui/clip";
 import { plainLine } from "@dougbot/ui/markdown";
 import { decidableBySql } from "./approvals";
@@ -539,14 +540,7 @@ export interface NotificationLatest {
 }
 
 /** A run that failed, as its `run_failed` row lists it: `key` its agent and conversation, the rest its source. */
-export interface RunFailure {
-  key: string;
-  agentId: string;
-  channelId: string;
-  threadId?: string;
-  messageId: string;
-  label?: string;
-}
+export type RunFailure = AppApi.RunFailure;
 
 export interface NotificationView {
   id: string;

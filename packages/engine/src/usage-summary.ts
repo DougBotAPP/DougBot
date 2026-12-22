@@ -1,5 +1,6 @@
 import { and, type Database, eq, gte, inArray, schema, sql } from "@dougbot/db";
 import { listPriceModelOf, MODEL_CATALOG, nanoUsdToUsd, planModelPricesOf } from "@dougbot/providers";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { listChannels, requireChannelAccess } from "./channels";
 import { runInSessionSql, sessionWindowAt } from "./conversation-sessions";
 import { apiNano } from "./plan-usage";
@@ -18,21 +19,7 @@ const { usageRecords, agentRuns, organizationSettings, agents, channelMembers } 
  * money rather than showing a number that doesn't add up; its tokens still count, and the detail says which model it
  * was. No usage: null, and the apps draw nothing.
  */
-export interface UsageModelView {
-  model: string;
-  provider: string;
-  /** Its tokens came from a plan (no charge); the amount, when shown, is the list price. */
-  plan: boolean;
-  tokens: number;
-  inputTokens: number;
-  outputTokens: number;
-  cacheReadTokens: number;
-  cacheWriteTokens: number;
-  /** Null: not shown to this viewer, or the model has no known price. */
-  costUsd: number | null;
-  /** US$ per million tokens, when known and money is shown. */
-  price: { input: number; output: number } | null;
-}
+export type UsageModelView = AppApi.UsageModelShare;
 
 export interface UsageSummary {
   tokens: number;

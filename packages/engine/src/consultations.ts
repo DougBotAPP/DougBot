@@ -17,6 +17,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { waitSinceIn } from "./agent-work";
 import { currentHandles } from "./agents";
 import { type AiStatusDeps, agentAiState } from "./ai-status";
@@ -2140,13 +2141,7 @@ const handedOnSql = sql<boolean>`exists (select 1 from ${agentConsultations} s
  * a 3 colegas"): who, the question, where it is and, once closed, the answer. The same words the `consult_reply`
  * notice already shows in that conversation; nothing of the agents' private DM beyond them.
  */
-export interface RunConsultationUsage {
-  tokens: number;
-  inputTokens: number;
-  outputTokens: number;
-  calls: number;
-  costUsd: number | null;
-}
+export type RunConsultationUsage = AppApi.RunConsultationUsage;
 
 export interface RunConsultation {
   id: string;

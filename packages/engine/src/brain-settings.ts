@@ -59,6 +59,7 @@ import {
   speedFits,
   standInEfforts,
 } from "@dougbot/providers/plans";
+import type * as AppApi from "@dougbot/ui/app-api";
 import {
   accountRoleOf,
   isMachineAccountRole,
@@ -168,23 +169,7 @@ export const brainOf = (v: unknown): BrainKind => (isBrainKind(v) ? v : "model")
 /** The brains "Automático" picks a model for (`brainModelForTier` in `auto-model.ts`): the rest keep their default. */
 export const AUTO_BRAINS: ReadonlySet<BrainKind> = new Set(["model", "claude_code", "codex"]);
 
-export interface BrainModelOption {
-  /** What is stored and passed to the CLI (`--model opus`, `-m gpt-…`). */
-  value: string;
-  label: string;
-  /** The model id behind an alias (Claude Code's `opus` → `claude-opus-5-6`). */
-  modelId?: string;
-  recommended?: boolean;
-  /** Its context window in tokens: which context limits are worth offering with it. */
-  contextWindow?: number;
-  /**
-   * Cursor (ADR 0114): its CLI said the person's plan includes it. Other models Cursor bills at API prices; absent
-   * when the CLI didn't say.
-   */
-  inPlan?: boolean;
-  /** OpenCode (ADR 0132): a model of OpenCode's free tier (no key, no cost). */
-  free?: boolean;
-}
+export type BrainModelOption = AppApi.BrainModelOption;
 
 /**
  * OpenCode's models: what its CLI listed on the agent's computer (`opencode models`, `provider/model`), else OpenCode's

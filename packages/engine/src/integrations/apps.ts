@@ -1,6 +1,7 @@
 import { randomBytes } from "node:crypto";
 import type { KeyWrapper } from "@dougbot/adapters";
 import { and, type Database, desc, type Executor, eq, inArray, isNull, lt, or, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { randomBase62 } from "../apps/urls";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
@@ -31,22 +32,7 @@ export const INTEGRATION_LIMITS = {
 
 export type IntegrationColor = (typeof ROLE_COLORS)[number];
 
-export interface IntegrationAppView {
-  id: string;
-  name: string;
-  color: string;
-  channels: { channelId: string; canPost: boolean }[];
-  /** The live token's last four characters; null once revoked. */
-  tokenHint: string | null;
-  tokenCreatedAt: string | null;
-  webhookUrl: string | null;
-  webhookLastAt: string | null;
-  /** Why the last delivery failed (status or network), null when it went through. */
-  webhookLastError: string | null;
-  createdByUserId: string | null;
-  createdAt: string;
-  lastUsedAt: string | null;
-}
+export type IntegrationAppView = AppApi.IntegrationApp;
 
 export interface IntegrationDeps {
   db: Database;
@@ -55,13 +41,7 @@ export interface IntegrationDeps {
   resolveHost?: ResolveHost;
 }
 
-export interface IntegrationInput {
-  name: string;
-  color?: string;
-  channels: { channelId: string; canPost: boolean }[];
-  /** An https address that gets agents' replies; null or absent: the app polls. */
-  webhookUrl?: string | null;
-}
+export type IntegrationInput = AppApi.IntegrationAppInput;
 
 type AppRow = typeof integrationApps.$inferSelect;
 

@@ -8,6 +8,7 @@
  * mailboxes at DougBot's mail relay (addendum 2026-12-11, `agent-mail-relay-client.ts`): the addresses are claimed
  * there, the mail is taken from there (`storeAgentMailMessage`) and replies go out through it.
  */
+
 import {
   type AgentMailAdapter,
   AgentMailRelayUnreachableError,
@@ -35,6 +36,7 @@ import {
   verifyAgentMail,
 } from "@dougbot/adapters";
 import { and, type Database, desc, type Executor, eq, gte, ilike, isNull, lt, or, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { requireAgentManager } from "../agents";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
@@ -644,24 +646,7 @@ async function relayWorkspacePart(db: Database, on: AgentMailAdapter, orgId: str
   return part;
 }
 
-export interface AgentMailboxView {
-  /** Whether this server gives agents mailboxes (`AGENT_MAIL_DOMAIN`). */
-  available: boolean;
-  domain: string | null;
-  /** Whether replies can go out (the server's email sender delivers). */
-  sends: boolean;
-  /** A free address to offer when there is no mailbox yet. */
-  suggested: string | null;
-  /** The workspace's part every new address here ends with (`acme` in `rosa.acme@…`); null with a mailbox or off. */
-  workspacePart: string | null;
-  mailbox: {
-    accountId: string;
-    address: string;
-    unread: number;
-    /** The routine that wakes the agent on each message; null when there is none (deleted, or never made). */
-    routine: { id: string; active: boolean } | null;
-  } | null;
-}
+export type AgentMailboxView = AppApi.AgentInbox;
 
 type ManageDeps = MailDeps & { routines: RoutineDeps };
 

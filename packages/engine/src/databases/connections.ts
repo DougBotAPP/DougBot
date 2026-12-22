@@ -7,6 +7,7 @@ import {
   type KeyWrapper,
 } from "@dougbot/adapters";
 import { and, asc, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { caches, TtlCache } from "../cache";
@@ -710,12 +711,7 @@ export async function markDatabaseNeedsReconnect(db: Database, connectionId: str
     .where(and(eq(dbConnections.id, connectionId), isNull(dbConnections.revokedAt)));
 }
 
-export interface DatabaseTable {
-  schema: string;
-  name: string;
-  kind: string;
-  rowsEstimate: number;
-}
+export type DatabaseTable = AppApi.DatabaseTable;
 
 /** A database's tables (agents' rules picker) (admins); on a whole server, of `database` (default: the sample). */
 export async function listDatabaseTables(

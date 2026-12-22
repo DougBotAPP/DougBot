@@ -1,4 +1,5 @@
 import { and, type Database, type Executor, eq, inArray, like, schema } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { type Agent, getAgent } from "../agents";
 import { canTalkTo, managesAgent, speakerFor, talkError } from "../audience";
 import { recordAudit } from "../audit";
@@ -13,15 +14,7 @@ import { isEmailAddress, normalizeAddress, normalizeAddressRule } from "./text";
 const { mailAccounts, mailAgentPolicies, agentScopes } = schema;
 
 /** What one agent may do with one mailbox beyond its scopes (checked per call). Empty lists = no limit. */
-export interface MailPolicy {
-  folders: string[];
-  senders: string[];
-  windowDays: number | null;
-  allowedRecipients: string[];
-  dailySendCap: number;
-  sendWithoutAsking: boolean;
-  fromAddress: string | null;
-}
+export type MailPolicy = AppApi.MailPolicy;
 
 export type MailLevel = "none" | "read" | "read_write";
 

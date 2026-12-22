@@ -13,6 +13,7 @@ import {
   ZimMediaError,
 } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, gte, inArray, isNull, lt, ne, or, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { getAgentCached } from "./agents";
 import {
   type ArtifactActor,
@@ -833,18 +834,7 @@ async function fileInMediaFolder(deps: MediaDeps, actor: ArtifactActor, row: Med
 }
 
 /** What a Drive file made by a generation says of it: its id, its model and how it was asked. */
-export interface MediaGenerationFact {
-  id: string;
-  kind: "image" | "video";
-  model: string;
-  prompt: string;
-  quality: string | null;
-  aspect: string | null;
-  seconds: number | null;
-  credits: number;
-  agentId: string | null;
-  createdAt: string;
-}
+export type MediaGenerationFact = AppApi.MediaGenerationFact;
 
 const hasMediaGenerations = (db: Database, orgId: string) =>
   hasOrgResource(orgId, "media_generations", async () => {

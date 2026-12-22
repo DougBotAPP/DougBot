@@ -25,6 +25,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { caches } from "../cache";
@@ -334,17 +335,7 @@ export function mailSlugs(accounts: { id: string; address: string }[]) {
 
 // ── IMAP accounts ───────────────────────────────────────────────────────────
 
-export interface ImapAccountInput {
-  preset: string;
-  address: string;
-  password: string;
-  label?: string;
-  username?: string;
-  imapHost?: string;
-  imapPort?: number;
-  smtpHost?: string;
-  smtpPort?: number;
-}
+export type ImapAccountInput = AppApi.MailImapInput;
 
 const HOST = /^[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)+$/;
 

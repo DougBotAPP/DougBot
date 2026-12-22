@@ -17,6 +17,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { getAgent } from "./agents";
 import { type AiStatusDeps, rightHandWorkAi } from "./ai-status";
 import { decidesAgentApprovals, MAX_OWN_ACTIONS, OWN_ACTION_NAME } from "./approval-rules";
@@ -336,17 +337,7 @@ export type RoutineTrigger =
  * A routine run as Rotinas shows it (ADR 0053 §5): the open ledger states read with its agent run
  * (`queued`, `running`, `waiting` for a person or a computer), then its one end as stored.
  */
-export type RoutineRunStatus =
-  | "queued"
-  | "running"
-  | "waiting"
-  | "reported"
-  | "silent"
-  | "failed"
-  | "canceled"
-  | "superseded"
-  | "missed"
-  | "skipped";
+export type RoutineRunStatus = AppApi.RoutineRunStatus;
 
 export interface RoutineRunView {
   id: string;
@@ -378,15 +369,7 @@ export const RECENT_RUNS = 14;
 export const ROUTINE_WEEK_MS = 7 * 86_400_000;
 
 /** What a routine is doing now, for its line in Rotinas (`needs_webhook`: its event has no way in, `EVENT_WEBHOOK`). */
-export type RoutineState =
-  | "active"
-  | "paused"
-  | "running"
-  | "waiting_computer"
-  | "waiting_person"
-  | "usage_paused"
-  | "failing"
-  | "needs_webhook";
+export type RoutineState = AppApi.RoutineState;
 
 export interface RoutineView {
   id: string;
@@ -3234,18 +3217,7 @@ export async function takeOverRoutine(
 
 // ── Reminders from the chat (agents' `schedule_reminder`) ────────────────────
 
-export interface ReminderView {
-  id: string;
-  message: string;
-  at: string | null;
-  timezone: string;
-  description: string;
-  /** The person it reminds (default: whoever asked). */
-  forUserId: string;
-  channelId: string;
-  threadId: string | null;
-  done: boolean;
-}
+export type ReminderView = AppApi.Reminder;
 
 const reminderView = (r: RoutineRow): ReminderView => {
   // Any one-off: a reminder or ask in a conversation, or a task made in Rotinas that reports in a channel or a DM.

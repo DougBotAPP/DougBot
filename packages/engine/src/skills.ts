@@ -1,6 +1,7 @@
 import type { BlobStoreResolver, PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, eq, gt, inArray, isNull, lte, or, type SQL, schema, sql } from "@dougbot/db";
 import { SKILL_ASSET_BYTES, SKILL_TEXT_BYTES, SKILL_ZIP_BYTES } from "@dougbot/tokens/skills";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { getAgent } from "./agents";
 import { type ArtifactActor, storedFileOfArtifact } from "./artifacts";
 import { editsAgent } from "./audience";
@@ -313,14 +314,7 @@ export interface SkillView {
 }
 
 /** An agent's change to a skill's text (`skill.updated`), newest first: the skill's page shows each with its diff. */
-export interface SkillAgentChange {
-  id: string;
-  agentId: string;
-  at: string;
-  before: string;
-  after: string;
-  undone: boolean;
-}
+export type SkillAgentChange = AppApi.SkillAgentChange;
 
 /** How many of a skill's changes by agents its page lists. */
 export const SKILL_CHANGES_SHOWN = 20;
@@ -1424,12 +1418,7 @@ async function repositorySkill<E extends { size: number }>(
  * `replaces`: a skill of this name is installed (it becomes a new version of it, for every agent that has it) or was
  * removed (it comes back on for none of its old agents).
  */
-export interface SkillChoice {
-  path: string;
-  name: string;
-  description: string;
-  replaces?: "installed" | "removed";
-}
+export type SkillChoice = AppApi.SkillChoice;
 
 /** A skill a GitHub link holds that can't be installed, with the refusal: its code, English text and params. */
 export interface SkillSkipped {

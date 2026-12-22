@@ -1,6 +1,7 @@
 import { and, type Database, eq, inArray, rowsOf, schema, sql } from "@dougbot/db";
 import { planOf as codingPlan, PLAN_IDS, planModel } from "@dougbot/providers/plans";
 import { CONSULT_SUBJECT_CHARS, consultSubject } from "@dougbot/ui/agent-talk";
+import type * as AppApi from "@dougbot/ui/app-api";
 import {
   type AgentWorkState,
   agentsOnlyIn,
@@ -61,18 +62,7 @@ export const TASK_MANAGER_ENDED_MAX = 50;
 export const ACTIVITY_MINUTES = 60;
 
 /** What a task uses right now: its latest tool call (the same fields as the chat's live chip, `agent.tool`). */
-export interface TaskNow {
-  /** The tool's name (`browser_do`, `run_code`, `github_create_pull_request`…). */
-  tool: string;
-  /** A short label: the command, the issue, the file (built-in tools only). */
-  detail: string | null;
-  /** The app, for a connector's tool. */
-  connector: string | null;
-  /** The service it works in, for its logo (`ToolDefinition.service`), and a custom server's own icon. */
-  service: string | null;
-  serviceIcon: string | null;
-  at: string;
-}
+export type TaskNow = AppApi.TaskNow;
 
 export type TaskStatus = "queued" | "running" | "waiting_approval" | "waiting_input";
 
@@ -204,14 +194,7 @@ export interface ManagedTask {
 }
 
 /** A computer with work on it or a line for its room: the task manager's computers row and "Ver fila". */
-export interface ComputerSummary {
-  id: string;
-  name: string;
-  /** Turns running on it now (people's and agents'), counted across the workspace. */
-  working: number;
-  /** Turns waiting for room (the line), counted across the workspace. */
-  inLine: number;
-}
+export type ComputerSummary = AppApi.ComputerSummary;
 
 export interface EndedTask {
   runId: string;

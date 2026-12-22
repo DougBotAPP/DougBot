@@ -13,6 +13,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { outageIn, waitSinceIn, workStateOf } from "./agent-work";
 import { decidableBySql } from "./approvals";
 import { recordAudit } from "./audit";
@@ -63,17 +64,7 @@ const { threads, messages, channels, channelMembers } = schema;
  */
 
 export type ThreadState = "open" | "closed" | "archived";
-export type ThreadChange =
-  | "created"
-  | "title"
-  | "context"
-  | "moved"
-  | "returned"
-  | "closed"
-  | "reopened"
-  | "archived"
-  | "unarchived"
-  | "deleted";
+export type ThreadChange = AppApi.ThreadChange;
 export type ThreadTab = "all" | "working" | "missions" | "closed" | "archived";
 
 /** What a thread's work waits on (`ThreadInfo.wait`). */
@@ -95,16 +86,7 @@ export interface ThreadDeps {
 /** An app (ADR 0251) shows by its `meta.app`: in a thread's faces only through its latest message. */
 type Actor = { type: "person" | "agent" | "app"; id: string | null };
 
-export interface ThreadContextView {
-  channelId: string;
-  firstMessageId: string;
-  lastMessageId: string;
-  excludedMessageIds: string[];
-  /** The range left the channel and lives in the thread (a stub stays in the channel). */
-  moved: boolean;
-  /** Messages in the range now (deleted and excluded ones don't count). */
-  count: number;
-}
+export type ThreadContextView = AppApi.ThreadContext;
 
 export interface ThreadInfo {
   /** The root message id (what replies carry as `threadId`). */
@@ -213,15 +195,7 @@ export interface ThreadMissionSummary {
 }
 
 /** `meta.threadStart` of a root written by `createThreadFromRange` (the web's context marker and stub). */
-export interface ThreadStartMeta {
-  title: string;
-  contextChannelId: string;
-  firstMessageId: string;
-  lastMessageId: string;
-  count: number;
-  moved: boolean;
-  movedCount: number;
-}
+export type ThreadStartMeta = AppApi.ThreadStartMeta;
 
 // ── Access ─────────────────────────────────────────────────────────────────────
 
@@ -1706,12 +1680,7 @@ export async function countWaitingThreads(db: Database, userId: string, orgId: s
 }
 
 /** A task's conversation with something I haven't read (ADR 0145): replies, and of them the ones that mention me. */
-export interface UnreadTask {
-  issueId: string;
-  /** Replies I haven't read: every one in a conversation I follow, else only those that mention me. */
-  unread: number;
-  mentions: number;
-}
+export type UnreadTask = AppApi.UnreadTask;
 
 /**
  * The tasks whose conversation has a reply I haven't read, by the threads' rule (`unreadReplySql`, at most
@@ -1740,12 +1709,7 @@ export async function unreadTaskConversations(db: Database, userId: string, orgI
 }
 
 /** A live file's conversation with something I haven't read (ADR 0199): replies, and of them those that mention me. */
-export interface UnreadFile {
-  artifactId: string;
-  /** Replies I haven't read: every one in a conversation I follow, else only those that mention me. */
-  unread: number;
-  mentions: number;
-}
+export type UnreadFile = AppApi.UnreadFile;
 
 /**
  * The live files whose conversation has a reply I haven't read, by the threads' rule (`unreadReplySql`, at most
