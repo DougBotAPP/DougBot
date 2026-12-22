@@ -7,7 +7,7 @@ import type { MergeDone } from "./command-policy";
  */
 
 /** Bumped on breaking changes; the server refuses runners older than `MIN_RUNNER_PROTOCOL`. */
-export const MACHINE_PROTOCOL_VERSION = 91;
+export const MACHINE_PROTOCOL_VERSION = 92;
 export const MIN_RUNNER_PROTOCOL = 1;
 /** Protocol 76 (ADR doug-0100): native macOS automation ops (`mac.*`) and macOS ScreenSurface desktop use. */
 export const MAC_AUTOMATION_PROTOCOL = 76;
@@ -2774,6 +2774,32 @@ export interface MissionGitDiff {
 }
 
 /**
+ * From this protocol on (docs/adr/doug-0221-captcha-on-chosen-sites.md): `browser.check`, reading a site's check on the
+ * agent's page and putting an answer in it. On an older runner a check goes to a person.
+ */
+export const BROWSER_CHECK_PROTOCOL = 92;
+
+/** A site's check (CAPTCHA) as the page shows it, and the form it guards. Never a field's value. */
+export type SiteCheck =
+  /** `none`: no check. `many`: more than one. `unreadable`: the page couldn't be read, or which tab it is. */
+  | { found: false; why: "none" | "many" | "unreadable" }
+  | {
+      found: true;
+      url: string;
+      /** `turnstile`, `recaptcha_v2`, `hcaptcha`, or `other` (a scored or Enterprise one, or one with no key to read). */
+      kind: string;
+      siteKey: string;
+      action?: string;
+      data?: string;
+      invisible?: boolean;
+      /** It has its answer already. */
+      answered: boolean;
+      fields: { type: string; name?: string; autocomplete?: string; label?: string }[];
+      /** The words of its buttons, and the form's own name and address. */
+      buttons: string[];
+    };
+
+/**
  * From this protocol on (docs/adr/doug-0218-orca-t3-dev-bridge.md): `dev.bridge`, bridging Orca and headless T3 Code
  * (MCP) inside the DEV area over one mission's canonical worktree folder.
  */
@@ -4100,6 +4126,12 @@ export type MachineRequest = (
    */
   | { op: "browser.inspect"; x: number; y: number }
   /**
+   * `BROWSER_CHECK_PROTOCOL`: `read` the check on the agent's page; `answer` puts `token` in the check a `read` gave
+   * `handle` for, once, and only while the page still has it. Neither runs while a person drives the browser.
+   */
+  | { op: "browser.check"; act: "read" }
+  | { op: "browser.check"; act: "answer"; handle: string; token: string }
+  /**
    * Protocol 17: several `browser.act` commands in one round trip, run back to
    * back in the agent's session (nothing else in between), each with the
    * same checks. Stops at the first failure of a command without `tolerate`.
@@ -4295,6 +4327,7 @@ export const MACHINE_OPS: readonly MachineOp[] = [
   "browser.stream.stop",
   "browser.input",
   "browser.inspect",
+  "browser.check",
   "browser.batch",
   "browser.capture",
   "browser.warm",
@@ -4489,6 +4522,11 @@ export interface MachineReplies {
     title?: string;
     viewport?: { width: number; height: number; dpr?: number };
   };
+  /** `browser.check`: what `read` found, with the `handle` to answer it; or whether `answer` went in. */
+  "browser.check":
+    | { check: SiteCheck; handle?: string }
+    /** `gone`: no such handle now (used, or too old). `changed`: the page has another check, or none. */
+    | { applied: boolean; why?: "gone" | "changed" | "answered" | "no_field" | "token" };
   /** One answer per command run, in order: fewer than asked when one failed without `tolerate`. */
   "browser.batch": {
     answers: { success: boolean; data: unknown; error?: string; code?: string }[];

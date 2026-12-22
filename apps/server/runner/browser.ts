@@ -48,12 +48,14 @@ import {
   type RunnerBrowserInfo,
   type RunnerFrame,
   SITE_SECRET_TTL_MS,
+  type SiteCheck,
   usesChromium,
   type VaultTypeRefusal,
 } from "@dougbot/adapters/machine-protocol";
 import type { ControlBrowser, ControlBrowserDoing } from "@dougbot/adapters/runner-control";
 import { SECRET_NAME } from "@dougbot/adapters/secret-box";
 import { vaultRuleLabel, vaultRuleMatches } from "@dougbot/adapters/vault/site";
+import { answerCheck, openCheckPage, readCheck } from "./browser-check";
 import { inspectElementExpression, parseInspectReply } from "./browser-inspect";
 import type { BrowserPorts } from "./browser-ports";
 import { type CrashedPage, countChromeTraffic, emulationCommands, type TrafficCounter } from "./browser-traffic";
@@ -1896,6 +1898,9 @@ interface PageLink {
   mouseByScript?: boolean;
 }
 
+/** How long a check read on the page can still be answered: past any solver's deadline. */
+const CHECK_KEPT_MS = 3 * 60_000;
+
 /** A DevTools target id as Chrome makes them: anything else never goes into a socket's address. */
 const TARGET_ID = /^[A-Za-z0-9_-]{1,128}$/;
 
@@ -2065,6 +2070,8 @@ interface Session {
   folder: string;
   /** Commands run one at a time. */
   queue: Promise<unknown>;
+  /** The site check read last, waiting for its one answer (`browser.check`). */
+  check?: { handle: string; targetId: string; check: SiteCheck; at: number };
   /** Commands in `queue` not finished yet. */
   queued?: number;
   lastUsed: number;
@@ -5538,6 +5545,77 @@ export class BrowserManager {
       return parseInspectReply(val);
     }
     return { found: false };
+  }
+
+  /**
+   * `browser.check` (docs/adr/doug-0221-captcha-on-chosen-sites.md): the check on the tab the agent is on, or an answer
+   * for one read before. In the agent's queue, so none of its commands moves the page meanwhile.
+   */
+  async check(
+    agent: AgentScope,
+    folder: string,
+    req: { act: "read" } | { act: "answer"; handle: string; token: string },
+    signal?: AbortSignal,
+  ): Promise<MachineReplies["browser.check"]> {
+    const driven = this.sessions.get(String(agent.id ?? ""));
+    if (driven && this.driving(driven)) throw new RunnerError("bad_request", PERSON_DRIVING.error ?? "");
+    const session = await this.session(agent, folder);
+    return this.enqueue(session, async (): Promise<MachineReplies["browser.check"]> => {
+      if (signal?.aborted) throw new RunnerError("bad_request", "Stopped");
+      if (this.driving(session)) throw new RunnerError("bad_request", PERSON_DRIVING.error ?? "");
+      if (!session.chrome || !(await this.browserOpen(session, signal))) {
+        throw new RunnerError("browser_closed", "The browser isn't open: open a page first");
+      }
+      const held = session.check;
+      // One answer a read, whatever becomes of it.
+      if (req.act === "answer") {
+        session.check = undefined;
+        if (!held || held.handle !== req.handle || this.now() - held.at > CHECK_KEPT_MS) {
+          return { applied: false, why: "gone" };
+        }
+      }
+      const { port } = session.chrome;
+      const targetId = await this.targetShowing(port, await this.pageUrl(session, signal));
+      const page =
+        targetId &&
+        (await openCheckPage(
+          `ws://127.0.0.1:${port}/devtools/page/${targetId}`,
+          this.opts.connectPage ?? ((u: string) => new WebSocket(u) as unknown as StreamSocket),
+        ));
+      if (!targetId || !page) {
+        return req.act === "read" ? { check: { found: false, why: "unreadable" } } : { applied: false, why: "changed" };
+      }
+      try {
+        if (req.act === "answer") {
+          // A person may have taken it while the page was looked up.
+          if (!held || held.targetId !== targetId || this.driving(session)) return { applied: false, why: "changed" };
+          return await answerCheck(page, held.check, String(req.token));
+        }
+        const check = await readCheck(page);
+        session.check = undefined;
+        if (!check.found || check.answered) return { check };
+        const handle = randomUUID();
+        session.check = { handle, targetId, check, at: this.now() };
+        return { check, handle };
+      } finally {
+        page.close();
+      }
+    });
+  }
+
+  /** The one tab at `url`; null when none is, or more than one (which the agent is on can't be told). */
+  private async targetShowing(port: number, url: string | null): Promise<string | null> {
+    if (!url) return null;
+    try {
+      const res = await fetch(`http://127.0.0.1:${port}/json/list`, { signal: AbortSignal.timeout(PAGE_OPEN_MS) });
+      const targets: unknown = await res.json();
+      const at = (Array.isArray(targets) ? targets : []).filter(
+        (t) => isRecord(t) && t.type === "page" && t.url === url && typeof t.id === "string" && TARGET_ID.test(t.id),
+      );
+      return at.length === 1 ? String(at[0].id) : null;
+    } catch {
+      return null;
+    }
   }
 
   /** Finds the first active `"page"` target on Chrome's local debugging port; null if unreachable. */
