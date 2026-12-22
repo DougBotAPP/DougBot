@@ -72,7 +72,10 @@ export async function previousThreadRun(
       ),
     )
     .orderBy(...order)
-    .limit(model ? RUNS_READ : 1);
+    .limit(model ? RUNS_READ : 1)
+    // The driver keys prepared statements by SQL and parameter types. Each shape gets its own plan.
+    .prepare("previous_thread_run")
+    .execute();
   const latest = rows[0];
   if (!latest) return null;
   let pick: ThreadAutoPick | null = null;
