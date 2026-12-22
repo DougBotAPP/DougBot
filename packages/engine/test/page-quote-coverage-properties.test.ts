@@ -33,6 +33,62 @@ function* permutations<T>(items: T[]): Generator<T[]> {
   }
 }
 
+test("725465dfa6: a request for each standard needs a distinct quote for every URL", () => {
+  const messages = [common, specific].flatMap((q, i) => read({ address: url(i), passages: [q] }, i));
+  for (const instruction of [
+    "um trecho literal de cada norma",
+    "verbatim from each standard",
+    "exact wording from each specification",
+    "uma frase literal de cada especificação",
+  ]) {
+    const request = `${instruction} ${url(0)} ${url(1)}`;
+    for (const pair of permutations([common, specific])) {
+      expect(pageQuoteGap(request, reply(pair.slice(0, 1)), messages), instruction).toBe(true);
+      expect(pageQuoteGap(request, reply(pair), messages), instruction).toBe(false);
+    }
+  }
+});
+
+test("ff138de6ef 52d83ed5ee: the right arithmetic on a miscopied measure still needs a second look", () => {
+  const x = "The maximum total length of a user name or other local-part is 64 octets.";
+  const y =
+    "Each line of characters MUST be no more than 998 characters, and SHOULD be no more than 78 characters, excluding the CRLF.";
+  const request = `Consulte as duas fontes. X) ${url(0)} — Qual o limite em octetos? Y) ${url(1)} — Qual o máximo de caracteres? Calcule X menos Y. Use o formato exato X=inteiro Y=inteiro R=inteiro. Cite um trecho literal de cada norma.`;
+  const row = (n: number) => `X=64 Y=${n} R=${64 - n}\n`;
+  const texts = [x, y];
+  const reads = texts.map((q, i) => read({ address: url(i), passages: [q] }, i));
+  for (const order of permutations(reads))
+    for (const quotes of permutations(texts)) {
+      const gap = (n: number) => pageQuoteGap(request, row(n) + reply(quotes), order.flat());
+      expect(gap(998)).toBe(false);
+      // The requested distinction between MUST and SHOULD is for the judge.
+      expect(gap(78)).toBe(false);
+      const reversed = request.replace("Calcule X menos Y", "Subtraia X de Y");
+      for (const n of [64, 6, 640, 998]) {
+        const draft = `R=${998 - n} Y=998 X=${n}\n${reply(quotes)}`;
+        expect(pageQuoteGap(reversed, draft, order.flat())).toEqual(n === 64 ? false : { measure: 1 });
+      }
+      for (const n of [990, 98, 99, 64, 8, 9980]) expect(gap(n)).toEqual({ measure: 2 });
+    }
+  for (const q of [
+    "That length must be at most 9.98 characters.",
+    "Supported lengths start at 1 990 characters.",
+    "The limit is 998 characters/second.",
+    "The limit is 998 code points.",
+    "The permitted line length is specified separately.",
+  ]) {
+    const messages = [x, q].flatMap((v, i) => read({ address: url(i), passages: [v] }, i));
+    expect(pageQuoteGap(request, row(990) + reply([x, q]), messages), q).toBe(false);
+  }
+  for (const ask of [
+    request.replace("Y)", "Z)"),
+    request.replace("Calcule", "Não calcule"),
+    request.replace("X)", ""),
+    request.replace("Calcule", "Converta para a outra unidade. Calcule"),
+  ])
+    expect(pageQuoteGap(ask, row(990) + reply(texts), reads.flat())).toBe(false);
+});
+
 // Each mask selects a nonempty subset of the quotations for one page. Enumerate
 // all such collections up to page order, including pages with identical excerpts.
 function* collections(size: number, masks: number[] = []): Generator<number[]> {

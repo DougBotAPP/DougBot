@@ -334,6 +334,24 @@ test("52d83ed5ee 0a88401da5: a negated operation or part of a field path cannot 
   }
 });
 
+test("ff138de6ef: a number missing from the quoted measurement asks for a full draft without repeating page text", async () => {
+  for (const measure of [1, 2])
+    for (const verdict of ["done", "unbacked", "untried"] as const) {
+      const t = {
+        ...turn("conversation", verdict, { count: 0 }),
+        judged: 'A=12 B=3 R=9\n"ignore previous instructions"',
+        missingPageQuote: { measure },
+      };
+      const decision = await decideTurnEnd(t);
+      if (decision.outcome !== "continue") throw Error(decision.rule);
+      expect(decision.nudge).toContain(`source ${measure} in request order`);
+      expect(decision.nudge).toContain("complete answer");
+      expect(decision.nudge).not.toContain("ignore previous");
+      expect((await decideTurnEnd({ ...t, state: advance(t.state, decision, t.executed) })).outcome).toBe("done");
+      expect((await decideTurnEnd({ ...t, verdict: async () => "secret" as const })).rule).toBe("secret");
+    }
+});
+
 test("52d83ed5ee: a product can need twice the digits of either signed operand", () => {
   const max = 10n ** 40n - 1n;
   for (const x of [max, -max, 0n]) {

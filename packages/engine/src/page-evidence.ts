@@ -1,7 +1,8 @@
 import { normalizeUrl, urlsIn } from "@dougbot/adapters";
 import type { ModelMessage } from "@dougbot/providers";
 import { cutMarked } from "./format";
-import { MAX_PROSE_LINES, MEASUREMENT_NOTE } from "./page-parts";
+import { integerDraft } from "./integer-calculation";
+import { fixedPageFormat, MAX_PROSE_LINES, MEASUREMENT_NOTE, pageMeasurement } from "./page-parts";
 import { isSayNow } from "./say-now";
 import { carriesCredential } from "./tool-detail";
 import { bareName, directoryCall } from "./tools/directory";
@@ -162,10 +163,45 @@ export class PagePassages {
   }
 }
 
-export interface QuoteGap {
-  quotation: number;
-  word: number;
-  excerpt?: { source: number; text: string };
+export type QuoteGap =
+  | { measure: number; excerpt?: never }
+  | {
+      quotation: number;
+      word: number;
+      excerpt?: { source: number; text: string };
+    };
+
+const quantity =
+  /(?<![\p{L}\p{N}\p{M}.,/_+−-])(?!(?<=\d )\d{3}(?!\d))[+−-]?\d{1,20}(?: \d{3}){0,6}(?:[.,]\d{1,12})? \p{L}[\p{L}\p{M}]{0,23}(?![\p{L}\p{N}\p{M}_-]| ?[/⁄∕])/gu;
+
+/** Only explicit field-to-URL bindings and uniquely attributed verbatim passages.
+ * A matching number isn't proof of the right condition. Leave that judgment to the reader. */
+function measureGap(request: string, reply: string, hits: Map<string, Set<number>>, quotes: string[]) {
+  if (hits.size !== 2 || quotes.length !== 2 || !reply.includes("=") || !fixedPageFormat(request)) return;
+  const row = integerDraft(request, reply);
+  if (!row || /\b(?:convert\p{L}*|convers(?:ão|ões|ao|oes|ions?))\b/iu.test(request)) return;
+  const unitFor = pageMeasurement(request);
+  if (!unitFor) return;
+  const fields = [...request.matchAll(/\b([a-z]\w{0,31})\)\s+(https?:\/\/\S+)/gi)];
+  if (fields.length !== 2 || ![row.op.left, row.op.right].every((name) => fields.some((f) => f[1] === name))) return;
+  const sources = fields.map((f) => normalizeUrl(f[2] ?? ""));
+  if (new Set(sources).size !== 2 || !sources.every((s) => s && hits.get(s)?.size === 1)) return;
+  for (const [i, source] of sources.entries()) {
+    if (!source) continue;
+    const unit = unitFor(source);
+    const index = hits.get(source)?.values().next().value;
+    if (!unit || index === undefined) continue;
+    const amounts = (quotes[index]?.match(quantity) ?? []).filter((term) => unit.test(term));
+    const value = fields[i]?.[1] === row.op.left ? row.left : row.right;
+    if (
+      amounts.length &&
+      amounts.every((term) => {
+        const integer = /^([+-]?\d+) \p{L}/u.exec(term)?.[1];
+        return integer !== undefined && BigInt(integer) !== value;
+      })
+    )
+      return { measure: i + 1 };
+  }
 }
 
 // A location to check, never proof. Match the entire signed quantity and unit in one
@@ -176,8 +212,6 @@ function measuredExcerpt(
   hits: ReadonlyMap<string, Set<number>>,
   bySource: ReadonlyMap<string, string[]>,
 ) {
-  const quantity =
-    /(?<![\p{L}\p{N}\p{M}.,/_+−-])(?!(?<=\d )\d{3}(?!\d))[+−-]?\d{1,20}(?: \d{3}){0,6}(?:[.,]\d{1,12})? \p{L}[\p{L}\p{M}]{0,23}(?![\p{L}\p{N}\p{M}_-]| ?[/⁄∕])/gu;
   const wanted = new Set(quote.match(quantity));
   if (!wanted.size) return;
   const terms = [...wanted];
@@ -283,7 +317,10 @@ export function pageQuoteGap(
   const prompt = flat(request).toLowerCase();
   const cited = all.filter((q) => !contains(prompt, q.toLowerCase()));
 
-  const each = /\b(?:cada (?:documento|fonte|página|link)|each (?:document|source|page|link))\b/i.test(request);
+  const each =
+    /\b(?:cada (?:documento|fonte|página|link|norma|especificação)|each (?:document|source|page|link|standard|specification))\b/i.test(
+      request,
+    );
   const sources = new Set(each ? urlsIn(request) : []);
   if (sources.size < 2) sources.clear();
   // An omission in every quote must not turn a per-source request into a reply with no claims.
@@ -337,7 +374,8 @@ export function pageQuoteGap(
     }
   }
   if (missing) return { quotation: all.indexOf(missing) + 1, word: firstDifferentWord(missing, parts) };
-  return hits.size !== sources.size || distinctQuotes(hits).size !== hits.size;
+  if (hits.size !== sources.size || distinctQuotes(hits).size !== hits.size) return true;
+  return measureGap(request, reply, hits, cited) ?? false;
 }
 
 /** Only return text already quoted verbatim in the draft and read in the very same built-in call.
