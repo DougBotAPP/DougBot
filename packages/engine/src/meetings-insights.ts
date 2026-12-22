@@ -154,17 +154,7 @@ const STOPWORDS = new Set(
 
 const sha = (v: string) => createHash("sha256").update(v).digest("hex");
 const clean = (v: unknown, max: number) =>
-  typeof v === "string"
-    ? cutText(
-        pgSafeText(
-          v
-            .replace(/\p{Cc}+/gu, " ")
-            .replace(/\s+/g, " ")
-            .trim(),
-        ),
-        max,
-      )
-    : "";
+  typeof v === "string" ? cutText(pgSafeText(v.replace(/[\p{Cc}\s]+/gu, " ").trim()), max) : "";
 const normalTitle = (v: string) =>
   normalOf(v)
     .replace(/[^a-z0-9]+/g, " ")
@@ -1001,7 +991,8 @@ function excerptAround(text: string, terms: readonly string[], max = 240): strin
     first = offset;
   }
   let start = Math.max(0, Math.min(first - Math.floor(max / 3), flat.length - max));
-  if (/[\uDC00-\uDFFF]/.test(flat[start] ?? "")) start--;
+  // Skip the split pair. Backing up can displace the final letter of the match.
+  if (/[\uDC00-\uDFFF]/.test(flat[start] ?? "")) start++;
   const piece = cutText(flat.slice(start), max).trim();
   return `${start > 0 ? "…" : ""}${piece}${start + max < flat.length ? "…" : ""}`;
 }

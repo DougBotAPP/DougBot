@@ -735,6 +735,24 @@ describe("meeting_search_history tool (doug-0127 phase 3)", () => {
 });
 
 describe("meeting evidence across transcript and summary boundaries", () => {
+  test("66924e62d2: a whole character at the left boundary never displaces the last word", async () => {
+    f = await setup();
+    const id = await seedSession(f, { title: "Comercial", lines: [{ who: "Ana", text: "renda", ms: 200 }] });
+    for (const ch of ["🍏", "𐐷", "𝄞"]) {
+      for (const prefix of [0, 1, 200, 4096]) {
+        for (const length of [232, 233, 234]) {
+          const text = `${"a".repeat(prefix)}${ch}${"a".repeat(length)} renda`;
+          await f.db.update(schema.meetingSegments).set({ text }).where(eq(schema.meetingSegments.sessionId, id));
+          const [hit] = await searchMeetingHistory(deps(f), f.owner.id, f.org.id, { query: "renda" });
+          expect(hit?.excerpt.endsWith("renda")).toBe(true);
+          expect(hit?.excerpt).not.toMatch(/[\uD800-\uDFFF]/u);
+          expect(hit?.excerpt.length).toBeLessThanOrEqual(241);
+          expect(text.endsWith(hit?.excerpt.replace(/^…/, "") ?? "missing")).toBe(true);
+        }
+      }
+    }
+  });
+
   test("4612601c79 687497144c: citations keep the hit and whole characters after folding and cropping", async () => {
     f = await setup();
     const search = () => searchMeetingHistory(deps(f), f.owner.id, f.org.id, { query: "renovação" });
