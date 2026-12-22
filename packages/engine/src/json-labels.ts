@@ -30,6 +30,25 @@ function labelCount(request: string) {
   }
 }
 
+// Only report the shape of an explicitly case-sensitive list. Neither the items nor
+// their meanings belong in the instruction. A partial or ambiguous list contributes nothing.
+function caseHint(request: string, count: number | undefined) {
+  if (!count || count > 24) return "";
+  const [list, other] = request.matchAll(
+    /(?:^|[.?!;,\n])[ \t]*(?:preserv(?:e|ing) (?:the )?case(?:,? in this order)?|preserv(?:e|ando) a caixa(?:,? nesta ordem)?): *([^.!?:;\n]{1,512})(?=[.?!;\n]|$)/giu,
+  );
+  if (!list?.[1] || other) return "";
+  const items = list[1].split(",").map((s) => s.trim());
+  if (items.length !== count) return "";
+  const positions = [];
+  for (const [i, item] of items.entries()) {
+    if (!/^[\p{L}\p{M} -]+$/u.test(item) || !/\p{Cased}/u.test(item)) return "";
+    const shape = item === item.toUpperCase() ? "upper" : item === item.toLowerCase() ? "lower" : "mixed";
+    positions.push(`${i + 1}=${shape}`);
+  }
+  return ` Input case by position: ${positions.join(", ")}. Apply case-sensitive rules to the original spelling, including mixed case.`;
+}
+
 // Report a single substitution by position. Another one-edit spelling (even an
 // insertion or deletion) makes the suggestion ambiguous. Never supply an answer.
 function spellingHint(value: string, choices: Set<string>) {
@@ -73,7 +92,7 @@ export function labelInstruction(request: string, reply?: string) {
   }
   if (!choices) return;
   const count = labelCount(request);
-  const instruction = `Return ${count ? `exactly ${count} labels, ` : ""}one label per input item in its original order. Check each item's case against the evidence. Options may repeat or go unused. Copy each chosen label exactly into the JSON array.`;
+  const instruction = `Return ${count ? `exactly ${count} labels, ` : ""}one label per input item in its original order. Check each item's case against the evidence.${caseHint(request, count)} Options may repeat or go unused. Copy each chosen label exactly into the JSON array.`;
   if (!data) return instruction;
   const [values, other] = Object.entries(data)
     .filter(([key]) => /^(?:classes|labels|r[oó]tulos)$/iu.test(key))

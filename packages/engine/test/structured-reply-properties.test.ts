@@ -3,6 +3,57 @@ import { mediaCandidate, replyTextSkip } from "../src/agent-media";
 import { isJsonContainer } from "../src/format";
 import { labelInstruction } from "../src/json-labels";
 
+test("8006a39e3f 961aae3bb1: preserve explicit case and order without copying any item or inferring its label", () => {
+  const rows = [
+    ["ÁGUA", "upper"],
+    ["fluxo", "lower"],
+    ["Vento", "mixed"],
+    ["São Paulo", "mixed"],
+    ["ÉTÉ CHAUD", "upper"],
+    ["προϊόν", "lower"],
+    ["ПРИМЕР", "upper"],
+    ["e\u0301cole", "lower"],
+  ] as const;
+  for (const [prefix, tail] of [
+    [
+      "Preservando a caixa, nesta ordem: ",
+      "Use um rótulo por item entre azul e verde. JSON classes (lista de três rótulos).",
+    ],
+    [
+      "Preserve case, in this order: ",
+      "Use one label per item from azul and verde. JSON labels (list of three labels).",
+    ],
+  ] as const) {
+    const request = (list: string) => `${prefix}${list}? ${tail}`;
+    for (const a of rows)
+      for (const b of rows)
+        for (const c of rows) {
+          const inputs = [a, b, c];
+          const req = request(inputs.map((e) => e[0]).join(", "));
+          const hint = labelInstruction(req);
+          expect(hint).toContain(`Input case by position: ${inputs.map((e, i) => `${i + 1}=${e[1]}`).join(", ")}.`);
+          for (const word of [...inputs.map((e) => e[0]), "azul", "verde"]) expect(hint).not.toContain(word);
+          expect(labelInstruction(req, '{"classes":["verde","azul","azul"]}')).toBeUndefined();
+        }
+    for (const list of ["a, b", "a, b, c, d", "x, 2, z", "a, 水, b", "x, @person, z", "x, a\nb, y", "a, b, \u200bz"]) {
+      expect(labelInstruction(request(list))).not.toContain("Input case");
+    }
+    expect(labelInstruction(request("A, b, Cd").replace(prefix, "Which items: "))).not.toContain("Input case");
+    for (const other of [
+      "Do not preserve case: ",
+      "Don't preserve the case: ",
+      "Não preserve a caixa: ",
+      "Sem estar preservando a caixa: ",
+      "Not case-sensitive: ",
+      "Preserve case only for comments, ignore case for input: ",
+      "Preserve case in these examples: ",
+    ]) {
+      expect(labelInstruction(request("A, b, Cd").replace(prefix, other))).not.toContain("Input case");
+    }
+    expect(labelInstruction(`${request("A, b, Cd")} ${prefix}X, w, Z?`)).not.toContain("Input case");
+  }
+});
+
 function eligible(body: string) {
   return mediaCandidate(
     {
