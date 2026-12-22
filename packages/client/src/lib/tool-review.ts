@@ -49,11 +49,9 @@ const MANY = new Set(["list", "search", "add", "assign", "export", "sync"]);
 
 /** A word of a tool name in the person's language: [singular, plural, "of" form] (en: the "of" form is the word). */
 function noun(t: TFunction, word: string): [string, string, string] | null {
-  const raw =
-    tt(t)(`toolNames.noun.${word}`, { defaultValue: "" }) ||
-    tt(t)(`toolNames.noun.${singular(word)}`, {
-      defaultValue: "",
-    });
+  const lookup = (w: string) => tt(t)(`toolNames.noun.${w}`, { defaultValue: "" });
+  const singularWord = singular(word);
+  const raw = lookup(word) || (word !== singularWord && lookup(singularWord));
   if (typeof raw !== "string" || !raw) return null;
   const [s = word, p = s, of = s] = raw.split("|");
   return [s, p, of];

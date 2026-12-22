@@ -7,6 +7,7 @@ import {
   nameWords,
   openEnded,
   sharedPrefix,
+  sqlArgOf,
 } from "../src/connectors/classify";
 import { NATIVE_SERVICES } from "../src/connectors/native/services";
 import { MCP_PRESETS } from "../src/connectors/presets";
@@ -31,7 +32,7 @@ test("cb969b4491: the destructive hint and migration agree across verb positions
   }
 });
 
-test("f6122ec2a4 7509e00e5f: an open-ended call is never read-only and posting exceptions remain narrow", () => {
+test("f6122ec2a4: an open-ended call is never read-only and posting exceptions remain narrow", () => {
   const real = MCP_PRESETS.flatMap((p) => p.composio?.actions ?? []);
   expect(real.length).toBeGreaterThan(300);
   for (const slug of real) {
@@ -58,5 +59,29 @@ test("48832c83fb: app prefixes are shared only when all names contain them, with
     expect(sharedPrefix(["list_issues", "list_tickets"])).toBeNull();
     for (const [i, n] of names.entries())
       expect(describeToolName(joined[i] ?? "", prefix)).toEqual(describeToolName(n));
+  }
+});
+
+test("7509e00e5f: SQL read approval requires a known preset or a description specific to Postgres", () => {
+  for (const [name, key, preset] of [
+    ["execute_sql", "query", "supabase"],
+    ["execute_sql", "query", "supabase-readonly"],
+    ["run_sql", "sql", "neon"],
+  ] as const) {
+    for (const type of ["string", "number", "object", "array"]) {
+      const tool = { name, inputSchema: { properties: { [key]: { type } } } };
+      const expected = type === "string" ? key : null;
+      expect(sqlArgOf(tool, preset)).toBe(expected);
+      expect(sqlArgOf(tool)).toBeNull();
+      for (const pg of ["Postgres", "PostgreSQL", "POSTGRESQL"]) {
+        expect(sqlArgOf({ ...tool, description: pg })).toBe(expected);
+        expect(sqlArgOf({ ...tool, description: pg }, "github")).toBeNull();
+        for (const other of ["MySQL", "MariaDB", "SQL Server", "SQLite", "Oracle", "BigQuery", "DuckDB", "Snowflake"]) {
+          for (const description of [`${pg} or ${other}`, `${other} and ${pg}`]) {
+            expect(sqlArgOf({ ...tool, description })).toBeNull();
+          }
+        }
+      }
+    }
   }
 });

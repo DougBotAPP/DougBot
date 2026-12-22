@@ -72,3 +72,18 @@ test("dbed6d0787 0a0e1d9166: grouping the complete catalog keeps each tool once 
     for (const g of groups) expect(g.tools).toEqual(tools.filter((x) => x.subject === g.subject));
   }
 });
+
+test("0a0e1d9166 79c1f54440: split app names and repeated account prefixes preserve each catalog key", () => {
+  for (const [prefix, app] of [
+    ["google_Drive", "Google Drive"],
+    ["mcp__GIT_HUB", "GitHub"],
+    ["microsoft_teams", "Microsoft Teams"],
+    ["mcp__go_ogle_docs", "Google Docs"],
+    ["stripe_2", "Stripe"],
+    ["ONE_DRIVE_ONEDRIVE", "OneDrive"],
+  ] as const) {
+    for (const key of Object.keys(en.toolNames.label)) {
+      expect(toolKey(`${prefix}_${key}`)).toEqual({ app, key });
+    }
+  }
+});
