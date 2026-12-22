@@ -16,6 +16,7 @@ import {
   type SQL,
   schema,
   sql,
+  type Transaction,
 } from "@dougbot/db";
 import type * as AppApi from "@dougbot/ui/app-api";
 import { waitSinceIn } from "./agent-work";
@@ -1376,44 +1377,63 @@ async function closeConsultation(
   answer: string | null,
   options: { told?: boolean; followTarget?: boolean; unchanged?: SQL } = {},
 ) {
-  const now = new Date();
-  const out = await deps.db.transaction(async (tx) => {
-    const [closed] = await tx
-      .update(agentConsultations)
-      .set({
-        status,
-        answer,
-        answeredAt: now,
-        ...(status !== "answered" ? { syntheticFailure: true } : {}),
-        ...(options.told || row.expectsReply === false ? { reportedAt: now } : {}),
-      })
-      .where(
-        and(
-          eq(agentConsultations.id, row.id),
-          eq(agentConsultations.status, "open"),
-          options.unchanged,
-          // A delayed wake or an inbox transfer may have moved the ask since we read it.
-          // Only cancellation by the asker follows the ask onto a new target.
-          options.followTarget
-            ? undefined
-            : sql`${agentConsultations.targetRunId} is not distinct from ${row.targetRunId}::uuid`,
-        ),
-      )
-      .returning();
-    if (!closed) return null;
-    // Locked until this commits: a run that asked from an agents' DM neither ends nor reads its inbox in between, so
-    // what came back is in what it owes before anything settles that.
-    const [asker] = await tx.select().from(agentRuns).where(eq(agentRuns.id, closed.askerRunId)).for("update");
-    const handle = await handleOf(tx, closed.orgId, closed.targetAgentId);
-    const between = Boolean(asker && isAsyncConsultation(closed) && (await inAgentsDm(tx, asker)));
-    const delivered = asker && between ? await handBack(tx, asker, closed, handle, Boolean(options.told)) : null;
-    return { closed, asker, handle, between, delivered };
-  });
+  const out = await deps.db.transaction((tx) => recordClose(tx, row, status, answer, options));
+  return out && reportClose(deps, out);
+}
+
+/** Withdraw the ask and its wake atomically. Report any ready siblings only after the caller commits. */
+export async function interruptConsultation(tx: Transaction, row: AgentConsultationRow) {
+  const out = await recordClose(tx, row, "failed", "interrupted by requester", { told: true });
   if (!out) return null;
-  const { closed, asker, handle } = out;
+  await dropWake(tx, out.closed);
+  return (deps: Deps) => reportClose(deps, out);
+}
+
+async function recordClose(
+  tx: Executor,
+  row: AgentConsultationRow,
+  status: "answered" | "expired" | "failed",
+  answer: string | null,
+  options: { told?: boolean; followTarget?: boolean; unchanged?: SQL },
+) {
+  const now = new Date();
+  const [closed] = await tx
+    .update(agentConsultations)
+    .set({
+      status,
+      answer,
+      answeredAt: now,
+      ...(status !== "answered" ? { syntheticFailure: true } : {}),
+      ...(options.told || row.expectsReply === false ? { reportedAt: now } : {}),
+    })
+    .where(
+      and(
+        eq(agentConsultations.id, row.id),
+        eq(agentConsultations.status, "open"),
+        options.unchanged,
+        // A delayed wake or an inbox transfer may have moved the ask since we read it.
+        // Only cancellation by the asker follows the ask onto a new target.
+        options.followTarget
+          ? undefined
+          : sql`${agentConsultations.targetRunId} is not distinct from ${row.targetRunId}::uuid`,
+      ),
+    )
+    .returning();
+  if (!closed) return null;
+  // Locked until this commits: a run that asked from an agents' DM neither ends nor reads its inbox in between, so
+  // what came back is in what it owes before anything settles that.
+  const [asker] = await tx.select().from(agentRuns).where(eq(agentRuns.id, closed.askerRunId)).for("update");
+  const handle = await handleOf(tx, closed.orgId, closed.targetAgentId);
+  const between = Boolean(asker && isAsyncConsultation(closed) && (await inAgentsDm(tx, asker)));
+  const delivered = asker && between ? await handBack(tx, asker, closed, handle, Boolean(options.told)) : null;
+  return { closed, asker, handle, between, delivered, status };
+}
+
+async function reportClose(deps: Deps, out: NonNullable<Awaited<ReturnType<typeof recordClose>>>) {
+  const { closed, asker, handle, status } = out;
   if (!asker) return closed;
-  const hidden = await keptFromPeople(deps.db, closed);
   if (!isAsyncConsultation(closed)) {
+    const hidden = await keptFromPeople(deps.db, closed);
     const readOutside = await answerReadOutside(deps.db, closed);
     const notice = consultationNotice(closed, handle, { hidden, readOutside });
     await resumeRunWithResult(deps.db, {

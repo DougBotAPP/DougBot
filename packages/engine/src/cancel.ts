@@ -1,5 +1,5 @@
 import { type AgentScope, DESKTOP_PROTOCOL, type PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, gte, inArray, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, gte, inArray, schema, sql, type Transaction } from "@dougbot/db";
 import { announceAgentStatus } from "./agent-status";
 import { publishApproval } from "./approvals";
 import { managesAgent, REACH_COLUMNS } from "./audience";
@@ -378,7 +378,13 @@ export async function stopRun(
   channelKind: string | null,
   actor: StopActor,
   /** `forAll`: the person stops a conversation's catch-up for everyone in it (the agent's owner, an admin). */
-  options: { stopMessageId?: string; sendMessageId?: string; forAll?: boolean } = {},
+  options: {
+    stopMessageId?: string;
+    sendMessageId?: string;
+    forAll?: boolean;
+    /** A delegator must own even the requests that arrived after it listed the run. */
+    beforeStop?: (tx: Transaction, current: typeof start) => Promise<void>;
+  } = {},
 ): Promise<{ id: string; status: RunStatus; previousStatus: RunStatus; joined?: string[] }> {
   const { db } = deps;
   const error = stopError(actor);
@@ -395,6 +401,15 @@ export async function stopRun(
     let closedApprovals: (typeof approvals.$inferSelect)[] = [];
     let heldPost: Message | null = null;
     const done = await db.transaction(async (tx) => {
+      if (options.beforeStop) {
+        const [current] = await tx
+          .select()
+          .from(agentRuns)
+          .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.id, run.id), eq(agentRuns.status, status)))
+          .for("update");
+        if (!current) return null;
+        await options.beforeStop(tx, current);
+      }
       const moved = await transitionRun(tx, run.id, status, "canceled", { error });
       if (!moved) return null;
       // Parked with a reply held for its wording, nobody runs its worker's stop (`stopCanceled`): that finished answer
