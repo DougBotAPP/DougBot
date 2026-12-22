@@ -26,6 +26,10 @@ if (process.env.FAKE_AD_LOG) {
 if (state.delay) await new Promise((resolve) => setTimeout(resolve, state.delay));
 const command = argv[0];
 const print = (v) => process.stdout.write(`${JSON.stringify({ version: "2.6", command, ...v })}\n`);
+if (command === "snapshot" && argv.includes("--root") && state.recheck) {
+  print({ ok: true, data: state.recheck });
+  process.exit(0);
+}
 if (state.reply) {
   print(state.reply);
   process.exit(state.exit ?? 0);

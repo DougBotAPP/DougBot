@@ -415,6 +415,33 @@ describe("the person's apps through agent-desktop (ADR 0258)", () => {
     expect((await identity.read("Mail", window, nativeControls(tree), new AbortController().signal)).size).toBe(0);
     identity.dispose();
   });
+  test("Windows confirms the original control again after approval, even under the same title", async () => {
+    const window = { id: "w-1", title: "Inbox" };
+    const button = {
+      role: "button",
+      name: "Send",
+      ref_id: "@s1:e1",
+      native_id: { kind: "automation_id", value: "submit" },
+      bounds: { x: 20, y: 40, width: 80, height: 20 },
+    };
+    for (const change of [
+      {},
+      { bounds: { ...button.bounds, x: 90 } },
+      { enabled: false },
+      { name: "Delete" },
+      { native_id: { ...button.native_id, value: "other" } },
+    ]) {
+      const fixture = setup({}, { platform: "win32" });
+      const data = { app: "Mail", window, snapshot_id: "s1", complete: true, tree: button };
+      fixture.setState({ reply: { ok: true, data } });
+      ok(await fixture.apps.run(dev, { command: "snapshot", args: ["--app", "Mail"] }));
+      fixture.setState({ snapshot: "s1", recheck: { ...data, tree: { ...button, ref_id: "@s1:e9", ...change } } });
+      const result = await fixture.apps.run(dev, { command: "click", args: ["@s1:e1"] });
+      const same = Object.keys(change).length === 0;
+      expect(result.ok).toBe(same);
+      expect(fixture.calls().filter((c) => c.args[0] === "click")).toHaveLength(same ? 1 : 0);
+    }
+  });
   test("the protocol carries apps.run and hello.apps", () => {
     expect(MACHINE_OPS).toContain("apps.run");
     const hello = parseRunnerFrame(
