@@ -161,11 +161,15 @@ const en = {
     editKeys:
       "Click to select · drag to move · corners resize · double-click a text to rewrite · ⌘Z undo · arrows nudge",
     noSource: "This version is pictures only: there is nothing to edit.",
-    editClosed: "Only the newest version, while in review, can be edited.",
+    editClosed: "Only the newest version can be edited, and not while the agent works on changes.",
     editedBy: (name: string) => `Edited by ${name}`,
     saveAs: (n: number) => `Save as V${n}`,
+    saveOver: "Replace the approved one",
     saveNote: "What you changed (optional)",
     saved: (n: number) => `V${n} saved. Your open notes moved to it.`,
+    savedOver: (n: number) => `V${n} saved in place of the approved one.`,
+    savedOverSent: (n: number) =>
+      `V${n} saved in place of the approved one. The client still sees what was sent: send it again from the card.`,
     stale: "A newer version arrived while you edited. Open it and redo your changes there.",
     discard: "Discard",
     discardConfirm: "Discard what you changed on this piece?",
@@ -656,11 +660,15 @@ const ptBR: ReviewWords = {
     editKeys:
       "Clique para selecionar · arraste para mover · cantos mudam o tamanho · dois cliques num texto reescrevem · ⌘Z desfaz · setas ajustam",
     noSource: "Esta versão é só imagem: não há o que editar.",
-    editClosed: "Só a versão mais nova, em revisão, pode ser editada.",
+    editClosed: "Só a versão mais nova pode ser editada, e não enquanto o agente faz os ajustes.",
     editedBy: (name) => `Editada por ${name}`,
     saveAs: (n) => `Salvar como V${n}`,
+    saveOver: "Substituir a aprovada",
     saveNote: "O que você mudou (opcional)",
     saved: (n) => `V${n} salva. Suas notas abertas foram junto.`,
+    savedOver: (n) => `V${n} salva no lugar da aprovada.`,
+    savedOverSent: (n) =>
+      `V${n} salva no lugar da aprovada. O cliente ainda vê a que foi enviada: envie de novo pelo cartão.`,
     stale: "Chegou uma versão mais nova enquanto você editava. Abra a nova e refaça lá.",
     discard: "Descartar",
     discardConfirm: "Descartar o que você mudou nesta peça?",

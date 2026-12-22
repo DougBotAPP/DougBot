@@ -2667,6 +2667,74 @@ async function reachReviewAuthor(
   if (delivered) await publishDelivery(deps.pubsub, delivered).catch(() => {});
 }
 
+/**
+ * An approved piece a person edited, whose slides this server couldn't picture (doug-0010, addendum 2026-12-22): the
+ * agent that made it is asked to export them from the page and put them in the old ones' place.
+ */
+export async function askAgentForEditedSlides(
+  deps: Pick<VideoReviewDeps, "db" | "pubsub">,
+  userId: string,
+  review: typeof videoReviews.$inferSelect,
+  sourceArtifactId: string,
+) {
+  if (!review.agentId) return;
+  const [agent] = await deps.db
+    .select({ handle: agents.handle, archivedAt: agents.archivedAt })
+    .from(agents)
+    .where(and(eq(agents.orgId, review.orgId), eq(agents.id, review.agentId)));
+  if (!agent || agent.archivedAt) return;
+  const [editor] = await deps.db.select({ name: users.name }).from(users).where(eq(users.id, userId));
+  const said = "Editei a peça aprovada. Esta versão fica no lugar da anterior.";
+  const body = [
+    decisionMessage({
+      handle: agent.handle,
+      title: review.title,
+      version: review.version,
+      reviewId: review.id,
+      decision: "approve",
+      design: {
+        sourceArtifactId,
+        editedBy: editor?.name ?? "",
+        portal: review.portalClient
+          ? {
+              client: review.portalClient,
+              afterApprove: await afterApproveOf(deps.db, review.orgId, review.portalClient),
+              delivered: false,
+              savedOnCard: false,
+            }
+          : null,
+      },
+      notes: [],
+      message: "",
+    }),
+    "",
+    "Esta versão substitui a que já estava aprovada: troque as lâminas antigas pelas novas onde elas estiverem guardadas.",
+  ].join("\n");
+  const place = await decisionPlace(deps.db, userId, review.orgId, review.channelId);
+  const posted = await postPersonMessage(
+    deps,
+    userId,
+    review.orgId,
+    review.channelId,
+    {
+      body,
+      threadId: review.threadId,
+      meta: {
+        videoReview: {
+          id: review.id,
+          version: review.version,
+          decision: "approve",
+          title: review.title,
+          handle: agent.handle,
+          said,
+        },
+      },
+    },
+    { place },
+  );
+  await reachReviewAuthor(deps, { ...review, agentId: review.agentId }, userId, posted.id, body);
+}
+
 export async function decideVideoReview(
   deps: Pick<VideoReviewDeps, "db" | "pubsub" | "portal">,
   userId: string,

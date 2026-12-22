@@ -99,7 +99,6 @@ function Colors({
 
 export function LayerPanel({
   w,
-  version,
   layers,
   selected,
   count,
@@ -108,6 +107,7 @@ export function LayerPanel({
   colors,
   history,
   saving,
+  saveLabel,
   saveNote,
   onSaveNote,
   onSelect,
@@ -123,7 +123,6 @@ export function LayerPanel({
   onDone,
 }: {
   w: ReviewWords;
-  version: number;
   layers: FrameLayer[];
   selected: LayerInfo | null;
   /** How many things are selected (Shift+click, or "Select several" on a phone). */
@@ -133,6 +132,7 @@ export function LayerPanel({
   colors: string[];
   history: { changes: number; undo: boolean; redo: boolean };
   saving: boolean;
+  saveLabel: string;
   saveNote: string;
   onSaveNote: (v: string) => void;
   onSelect: (id: string) => void;
@@ -189,7 +189,7 @@ export function LayerPanel({
           <>
             <Textarea value={saveNote} rows={1} placeholder={d.saveNote} onChange={(e) => onSaveNote(e.target.value)} />
             <Button variant="primary" icon="check" loading={saving} onClick={onSave}>
-              {d.saveAs(version + 1)}
+              {saveLabel}
             </Button>
           </>
         )}
