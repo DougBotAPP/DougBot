@@ -1,13 +1,13 @@
 import { type RateLimiter, VOICE_OUT_MAX_CHARS, type VoiceOut } from "@dougbot/adapters";
 import { inArray, schema } from "@dougbot/db";
-import type { DougColor } from "@dougbot/ui/brand/doug-colors";
+import type * as Central from "@dougbot/ui/doug-central";
+import type { DougCentralBriefing, DougCentralChapter } from "@dougbot/ui/doug-central";
 import { sha256 } from "./crypto";
 import {
   DOUG_CENTRAL_TIMEOUT_MS,
   type DougCentralDecision,
   type DougCentralDeps,
   type DougCentralOnly,
-  type DougCentralStanding,
   type DougCentralWorkspace,
   dougCentralLang,
   dougCentralMemberships,
@@ -27,41 +27,11 @@ import { type TaskStatus, taskManager } from "./task-manager";
  * workspace that the apps read out with the server's voice when it has one, or show as text.
  */
 
-export interface DougCentralTask {
-  runId: string;
-  orgId: string;
-  agent: { id: string; name: string } | null;
-  /** What it works on (the long work's or the thread's title), never a message's words; null without one. */
-  label: string | null;
-  status: TaskStatus | "done" | "failed" | "canceled";
-  /** The routine behind it, for a routine's run. */
-  routine: string | null;
-  background: boolean;
-  /** A conversation only agents are in: nobody opens it. */
-  betweenAgents: boolean;
-  channelId: string;
-  threadId: string | null;
-  /** When it started (in progress) or ended (done). */
-  at: string;
-  /** The tool it uses now; null when idle or done. */
-  tool: string | null;
-}
-
-export interface DougCentralWorkspaceActivity {
-  orgId: string;
-  standing: DougCentralStanding;
-  state: "ok" | "unavailable";
-  inProgress: DougCentralTask[];
-  /** Ended in the last 24 hours, the latest first: done, failed or stopped. */
-  done: DougCentralTask[];
-  /** Work there the person may not see: how much, never what. */
-  hidden: number;
-}
-
-export interface DougCentralActivity {
-  workspaces: DougCentralWorkspaceActivity[];
-  generatedAt: string;
-}
+type CentralStatus = TaskStatus | "done" | "failed" | "canceled";
+export type DougCentralTask = Central.DougCentralTask<CentralStatus>;
+export type DougCentralWorkspaceActivity = Central.DougCentralWorkspaceActivity<CentralStatus>;
+export type DougCentralActivity = Central.DougCentralActivity<CentralStatus>;
+export type { DougCentralBriefing, DougCentralChapter } from "@dougbot/ui/doug-central";
 
 /** Tasks shown per workspace and list. */
 export const ACTIVITY_PER_WORKSPACE = 20;
@@ -149,27 +119,6 @@ export async function getDougCentralActivity(
     })),
     generatedAt: now.toISOString(),
   };
-}
-
-export interface DougCentralChapter {
-  orgId: string;
-  name: string;
-  color: DougColor;
-  standing: DougCentralStanding;
-  state: "ok" | "unavailable";
-  facts: { decisions: number; inProgress: number; done: number; unread: number };
-  /** What the chapter says, in the person's language: the transcript, and the words the audio speaks. */
-  text: string;
-  /** Its audio can be asked for (`GET …/doug-central/briefing/{orgId}/audio`). */
-  audio: boolean;
-}
-
-export interface DougCentralBriefing {
-  lang: CardLang;
-  chapters: DougCentralChapter[];
-  /** The server speaks: with none, the apps show the chapters' text instead. */
-  audioAvailable: boolean;
-  generatedAt: string;
 }
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);

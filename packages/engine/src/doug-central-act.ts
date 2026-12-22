@@ -1,5 +1,6 @@
 import type { PortalProvider, PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, schema } from "@dougbot/db";
+import type { DougCentralDecideInput, DougCentralSendResult } from "@dougbot/ui/doug-central";
 import { approvalActionTitle } from "./approval-action-title";
 import { portalColumnOf } from "./approval-portal";
 import { portalClientNaming } from "./approval-portal-clients";
@@ -32,9 +33,7 @@ export const DOUG_CENTRAL_INSTRUCTION_MAX = 2000;
 /** At most this many decisions handed over in one go. */
 export const DOUG_CENTRAL_DELEGATE_MAX = 50;
 
-export type DougCentralSendResult =
-  | { orgId: string; ok: true; channelId: string; messageId: string }
-  | { orgId: string; ok: false; code: string; message: string };
+export type { DougCentralDecisionChoice, DougCentralSendResult } from "@dougbot/ui/doug-central";
 
 export interface DougCentralActDeps {
   db: Database;
@@ -142,8 +141,6 @@ export async function dispatchDougCentralMessage(
   return results;
 }
 
-export type DougCentralDecisionChoice = "approve" | "adjust" | "refuse";
-
 export interface DougCentralDecideDeps extends Pick<DougCentralActDeps, "db" | "pubsub" | "now"> {
   /** How a refusal's lesson is judged (`decideApproval`'s `memory`). */
   memory?: Parameters<typeof decideApproval>[0]["memory"];
@@ -160,13 +157,7 @@ export interface DougCentralDecideDeps extends Pick<DougCentralActDeps, "db" | "
 export async function decideDougCentralDecision(
   deps: DougCentralDecideDeps,
   userId: string,
-  input: {
-    orgId: string;
-    kind: DougCentralDecisionKind;
-    targetId: string;
-    decision: DougCentralDecisionChoice;
-    reason?: string;
-  },
+  input: DougCentralDecideInput,
 ): Promise<{ orgId: string; kind: DougCentralDecisionKind; targetId: string; status: string }> {
   const membership = await getMembership(deps.db, userId, input.orgId);
   if (!membership) throw new NotFoundError("You are not in this workspace", "doug_central.not_member");

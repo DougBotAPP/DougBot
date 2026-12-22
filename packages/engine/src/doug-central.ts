@@ -3,8 +3,11 @@ import { and, type Database, type Executor, eq, inArray, isNull, rowsOf, schema,
 import { assignDougColors, type DougColor, isDougColor } from "@dougbot/ui/brand/doug-colors";
 import {
   compareDougCentralDecisions,
-  type DougCentralDecisionKind,
+  type DougCentralDecision,
+  type DougCentralOverview,
+  type DougCentralPrefsView,
   type DougCentralRisk,
+  type DougCentralWorkspace,
   shouldOfferDougCentral,
 } from "@dougbot/ui/doug-central";
 import { approvalActionTitle } from "./approval-action-title";
@@ -33,99 +36,18 @@ import { closedRefusal, readRefusal, workRefusal, workspaceStatus } from "./stan
 
 const { agents, channels, messages, organizationMembers, users } = schema;
 
-export type { DougCentralDecisionKind, DougCentralRisk } from "@dougbot/ui/doug-central";
-
-/** How a workspace stands for Doug Central: only `active` ones are acted on; `suspended` ones are not even read. */
-export type DougCentralStanding = ReturnType<typeof workspaceStatus>;
+export type {
+  DougCentralAction,
+  DougCentralDecision,
+  DougCentralDecisionKind,
+  DougCentralDoug,
+  DougCentralLastMessage,
+  DougCentralOverview,
+  DougCentralRisk,
+  DougCentralStanding,
+  DougCentralWorkspace,
+} from "@dougbot/ui/doug-central";
 export { workspaceStatus as standingOf };
-
-export interface DougCentralDoug {
-  agentId: string;
-  name: string;
-  handle: string;
-  /** The person's conversation with it; null until it is first opened (`dispatch` opens it). */
-  dmChannelId: string | null;
-}
-
-export interface DougCentralLastMessage {
-  id: string;
-  /** Its words as a list shows them (`readableWords`), at most `LAST_MESSAGE_CHARS`. */
-  text: string;
-  at: string;
-  /** Written by the Doug (else by the person, or the system). */
-  fromDoug: boolean;
-}
-
-export interface DougCentralWorkspace {
-  orgId: string;
-  name: string;
-  logo: string | null;
-  color: DougColor;
-  /** The person picked the color (`chatPrefs.dougColor`); else it is the default. */
-  colorChosen: boolean;
-  standing: DougCentralStanding;
-  /** `unavailable`: its read failed or took too long; the rest of Doug Central is unaffected. */
-  state: "ok" | "unavailable";
-  /** The person may write to its Doug from Doug Central now (an active workspace, `post`, and they may talk to it). */
-  canTalk: boolean;
-  doug: DougCentralDoug | null;
-  activity: {
-    /** Runs at work now in the workspace, anyone's (a count, never what). */
-    working: number;
-    /** Runs not finished (at work, queued or waiting). */
-    open: number;
-    /** Its Doug is at work in the conversation with this person. */
-    dougWorking: boolean;
-  };
-  /** Decisions waiting on this person there (as `decisions` lists them). */
-  decisions: number;
-  unread: number;
-  waiting: number;
-  lastMessage: DougCentralLastMessage | null;
-}
-
-export interface DougCentralDecision {
-  /** `${kind}:${targetId}`: unique across one server's answer. */
-  key: string;
-  kind: DougCentralDecisionKind;
-  /** The approval's or proposal's id; for the Portal, the client and the post (`portalTargetId`). */
-  targetId: string;
-  orgId: string;
-  title: string;
-  /** Why it is asked or what the client said, at most `DETAIL_CHARS`. */
-  detail: string | null;
-  /** `detail` is outside text (a client's words on the Portal): the apps show it as such. */
-  outside: boolean;
-  agent: { id: string; name: string } | null;
-  /** The Portal's client. */
-  client: string | null;
-  createdAt: string;
-  /** When it stops waiting (an approval expires) or is due (a post's date); null: no date. */
-  dueAt: string | null;
-  risk: DougCentralRisk;
-  /** What Doug Central can do with it (`decide` and `delegate`); the rest is done where it lives (`open`). */
-  actions: DougCentralAction[];
-  /** It carries a draft (an email, a post) the person should read before approving: open it first. */
-  review: boolean;
-  /** Where it lives in its workspace. */
-  open: {
-    place: "conversation" | "proposals" | "portal";
-    channelId: string | null;
-    threadId: string | null;
-    messageId: string | null;
-    link: string | null;
-  };
-}
-
-export type DougCentralAction = "approve" | "adjust" | "refuse" | "delegate";
-
-export interface DougCentralOverview {
-  workspaces: DougCentralWorkspace[];
-  /** Every workspace's decisions in one triage (`compareDougCentralDecisions`), at most `DECISIONS_MAX`. */
-  decisions: DougCentralDecision[];
-  prefs: DougCentralPrefs & { shouldOffer: boolean };
-  generatedAt: string;
-}
 
 export interface DougCentralDeps {
   db: Database;
@@ -238,7 +160,7 @@ export function offersDougCentral(prefs: DougCentralPrefs, memberships: readonly
 export function dougCentralView(
   stored: unknown,
   memberships: readonly Pick<Membership, "standing">[],
-): DougCentralPrefs & { shouldOffer: boolean } {
+): DougCentralPrefsView {
   const prefs = dougCentralPrefsOf(stored);
   return { ...prefs, shouldOffer: offersDougCentral(prefs, memberships) };
 }
