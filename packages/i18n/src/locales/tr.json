@@ -8988,6 +8988,7 @@
     "cli": {
       "missing": "{{program}} henüz {{computer}} üzerinde yok.",
       "claudeApp": "Claude uygulaması yetmez: ajanlar bilgisayarda çalışan Claude Code'u kullanır.",
+      "opencodeApp": "OpenCode uygulaması yetmez: ajanlar ayrıca kurulan terminal sürümünü kullanır.",
       "install": "{{program}} benim için kur",
       "check": "Kurdum, yeniden kontrol et",
       "checked": "Az önce kontrol edildi: {{program}} hâlâ {{computer}} üzerinde yok.",

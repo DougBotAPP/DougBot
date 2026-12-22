@@ -8630,6 +8630,7 @@
     "cli": {
       "missing": "{{program}}이(가) 아직 {{computer}}에 없습니다.",
       "claudeApp": "Claude 앱만으로는 부족합니다. 에이전트는 컴퓨터에서 실행되는 Claude Code를 사용합니다.",
+      "opencodeApp": "OpenCode 앱만으로는 부족합니다. 에이전트는 따로 설치하는 터미널 버전을 사용합니다.",
       "install": "{{program}} 설치해 주기",
       "check": "설치했어요, 다시 확인",
       "checked": "방금 확인했습니다. {{program}}이(가) 아직 {{computer}}에 없습니다.",

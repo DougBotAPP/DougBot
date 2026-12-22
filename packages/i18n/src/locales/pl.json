@@ -9718,6 +9718,7 @@
     "cli": {
       "missing": "{{program}} nie ma jeszcze na {{computer}}.",
       "claudeApp": "Sama aplikacja Claude nie wystarczy: agenci używają Claude Code, który działa na komputerze.",
+      "opencodeApp": "Sama aplikacja OpenCode nie wystarczy: agenci używają wersji terminalowej, instalowanej osobno.",
       "install": "Zainstaluj {{program}} za mnie",
       "check": "Zainstalowałem, sprawdź ponownie",
       "checked": "Sprawdzone przed chwilą: {{program}} nadal nie ma na {{computer}}.",

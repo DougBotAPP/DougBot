@@ -6,6 +6,7 @@ import {
   CLI_GIT_MISSING,
   cliInstallFailure,
   cliKind,
+  cliNotTheApp,
   cliOneClick,
   GIT_FOR_WINDOWS_URL,
   installableCli,
@@ -88,19 +89,18 @@ export function CliMissing({
                   a: t("connectAi.cli.missing", words),
                   b: t(command ? "connectAi.cli.serverCommand" : "connectAi.cli.outdated", { computer }),
                 })
-              : null));
-    // The Claude chat app is likely on a Mac or a PC, and isn't Claude Code: said once, behind the ⓘ.
-    const why = cli === "claude" && (machine.os === "windows" || machine.os === "darwin");
+              : t("connectAi.cli.missing", words)));
+    // The app of the same name is likely on a Mac or a PC, and isn't what agents run: said once, behind the ⓘ.
+    const why = !gitMissing && broken === null && install?.state !== "failed" ? cliNotTheApp(cli, machine.os) : null;
     line = (
       <SettingNote icon="alert" live>
-        {text ??
-          (why ? (
-            <HintLine name={t("common.about", { label: program })} hint={t("connectAi.cli.claudeApp")}>
-              {t("connectAi.cli.missing", words)}
-            </HintLine>
-          ) : (
-            t("connectAi.cli.missing", words)
-          ))}
+        {why ? (
+          <HintLine name={t("common.about", { label: program })} hint={t(why)}>
+            {text}
+          </HintLine>
+        ) : (
+          text
+        )}
       </SettingNote>
     );
   }

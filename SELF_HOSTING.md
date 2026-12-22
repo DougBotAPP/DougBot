@@ -1676,7 +1676,7 @@ Chrome, which must be installed there: get it from google.com/chrome; it keeps i
 each agent uses a profile of its own, never yours), and Claude Code, Codex, Cursor's, OpenCode's, xAI's Grok
 Build, Google's Antigravity CLI or Cognition's Devin CLI when an agent thinks with a subscription signed in there (OpenCode's free models need no sign-in at all).
 Claude Code, Codex, OpenCode and the Antigravity CLI install from the app, with **Install it for me** where an agent's AI
-is connected (on Windows, only Claude Code), or on the computer itself with
+is connected (on Windows, only Claude Code and OpenCode), or on the computer itself with
 `curl -fsSL <your server>/api/machines/install.sh | sh -s -- --requirements opencode,antigravity`, as root on Linux: they land
 in `/usr/local/bin`, which agents of any user see. Never install one as root with its vendor's own command: it goes to
 root's home, which no agent can read, and DougBot keeps saying it isn't there

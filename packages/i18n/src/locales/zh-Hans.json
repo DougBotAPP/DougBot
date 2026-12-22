@@ -8685,6 +8685,7 @@
     "cli": {
       "missing": "{{computer}} 上还没有 {{program}}。",
       "claudeApp": "只有 Claude 应用还不够：智能体使用在电脑上运行的 Claude Code。",
+      "opencodeApp": "只有 OpenCode 应用还不够：智能体使用需要单独安装的终端版本。",
       "install": "帮我安装 {{program}}",
       "check": "我已安装，再检查一次",
       "checked": "刚刚检查过：{{computer}} 上仍然没有 {{program}}。",
