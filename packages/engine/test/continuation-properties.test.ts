@@ -97,6 +97,35 @@ test("ddc37c609d: invalid JSON labels earn one joint correction, without exposin
   }
 });
 
+test("e290f7ef25: a list of the options cannot substitute for the requested number of classifications", async () => {
+  for (const [count, size] of [
+    ["six", 6],
+    ["seis", 6],
+    ["three", 3],
+    ["três", 3],
+    ["12", 12],
+  ] as const) {
+    for (const draftRequest of [
+      `Use um rótulo por tarefa entre aberto, fechado e novo. JSON classes (lista de ${count} rótulos).`,
+      `Use one label per task from aberto, fechado or novo. JSON classes (list of ${count} labels).`,
+    ]) {
+      for (const n of [0, 1, 3, 5, size, size + 1]) {
+        const judged = JSON.stringify({
+          classes: Array.from({ length: n }, (_, i) => ["aberto", "fechado", "novo"][i % 3]),
+        });
+        const t = { ...turn("conversation", "done", { count: 0 }), draftRequest, judged };
+        const d = await decideTurnEnd(t);
+        expect(d.outcome).toBe(n === size ? "done" : "continue");
+        if (n !== size) {
+          expect(d.nudge).toContain(`exactly ${size} labels`);
+          expect(d.nudge).not.toContain("aberto");
+          expect((await decideTurnEnd({ ...t, state: advance(t.state, d, 1) })).outcome).toBe("done");
+        }
+      }
+    }
+  }
+});
+
 test("all decision families consume a finite allowance, even with no tool progress", async () => {
   const cases: Partial<TurnEnd>[] = [
     {},

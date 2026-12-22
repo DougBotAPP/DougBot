@@ -13,7 +13,7 @@ import { decisionNudge, FOLLOW_THROUGH_NUDGE, FOLLOW_THROUGH_NUDGE_DM, MISSION_A
 import { cutText, cutTextEnd } from "./format";
 import { asksGatedAction, INSTINCT_NUDGE, LEAVE_CRITERION } from "./instinct";
 import { calculationMismatch } from "./integer-calculation";
-import { invalidLabel } from "./json-labels";
+import { labelInstruction } from "./json-labels";
 import { askWithOptionalText, type Judge } from "./judge";
 import type { NoticeKind } from "./notices";
 import { notifyRunFailed } from "./notification-producers";
@@ -1050,7 +1050,7 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
   const checkQuote = t.missingPageQuote && goesOn;
   const request = goesOn && t.kind === "conversation" && t.draftRequest;
   const calculation = request && calculationMismatch(request, t.judged);
-  const label = request && invalidLabel(request, t.judged);
+  const label = request && labelInstruction(request, t.judged);
   const mismatch = checkQuote || calculation || label;
   if (!t.verdict && !mismatch) return { outcome: "done", rule: "no_judge" };
   if (!canNudge && !t.state.askPending && (t.state.askNudged || t.kind !== "conversation"))
@@ -1079,9 +1079,6 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
     const arithmetic = calculation
       ? ` With your draft's operands, the requested order gives ${calculation}. Verify the operands independently.`
       : "";
-    const choice = label
-      ? ` Label ${label} is outside the allowed set. Recheck each item in order, preserving case. Copy only exact labels from the request.`
-      : "";
     const instruction = checkQuote
       ? quoteNudge(t.missingPageQuote)
       : verdict === "unbacked"
@@ -1091,7 +1088,7 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
       outcome: "continue",
       rule: "unbacked",
       verdict: "unbacked",
-      nudge: instruction + arithmetic + choice,
+      nudge: instruction + arithmetic + (label ? ` ${label}` : ""),
       ...(judgeError ? { judgeError } : {}),
     };
   }

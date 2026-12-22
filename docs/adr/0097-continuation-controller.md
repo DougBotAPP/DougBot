@@ -124,4 +124,4 @@ eligible backup with the original prompt, and fails immediately with `empty_repl
 
 ## Addendum (2026-12-22) — Explicit JSON label lists
 
-When a person asks for one label per item from a closed list, a value outside that list can trigger the same bounded revision as an arithmetic mismatch. The check returns only the position. The agent checks meaning against the evidence. Secret handling, wakeups and progress limits keep precedence.
+When a person asks for one label per item from a closed list, a value outside that list or a mismatch with an explicit label count can trigger the same bounded revision as an arithmetic mismatch. The check reports only positions and counts. The agent checks meaning against the evidence. Secret handling, wakeups and progress limits keep precedence.

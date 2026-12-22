@@ -402,7 +402,7 @@ import { houseThinker } from "./house-ai";
 import { instinctModeOf, leaveByWords } from "./instinct";
 import { UPDATE_ISSUE_TOOL } from "./issue-tools";
 import { linkRunToIssue, mirrorReplyToIssue } from "./issues";
-import { jsonLabels } from "./json-labels";
+import { labelInstruction } from "./json-labels";
 import { type Judge, judgeCallOf } from "./judge";
 import {
   KEY_LINE_PERSON_MINUTES,
@@ -3911,9 +3911,7 @@ async function executeRunInner(
         direct && !viaRoutine && agent.brain === "model" && integerCalculation(question)
           ? "The server can check this integer row in code. Verify the operands and units against the evidence and give the row directly. No shell is needed for this operation unless explicitly requested."
           : "",
-        direct && !viaRoutine && agent.brain === "model" && jsonLabels(question)
-          ? "For each item in its original order, check the exact input including capitalization against the requested criteria. Copy the chosen label exactly from the allowed set. Keep the requested JSON valid."
-          : "",
+        direct && !viaRoutine && agent.brain === "model" ? labelInstruction(question) : "",
         readAnswerTurn ? cliAnswerFormat(question) : "",
         answerPrompt ? answerPrecision(context.messages) : "",
       ]
