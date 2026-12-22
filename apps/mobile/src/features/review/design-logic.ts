@@ -95,9 +95,11 @@ export const openOn = (notes: VideoReviewNote[], page: number) =>
 export const designVersion = (review: Pick<VideoReview, "versions">, version: number) =>
   review.versions.find((v) => v.version === version) ?? review.versions.at(-1);
 
-/** Whether a version can be opened in the editor: it has its page, it is the newest, and it is in review. */
+/** Whether a version opens in the editor: it has its page, is the newest, and is in review or approved (replaced then). */
 export const editable = (review: Pick<VideoReview, "versions" | "status" | "version">, version: number) =>
-  Boolean(designVersion(review, version)?.source) && review.status === "in_review" && version === review.version;
+  Boolean(designVersion(review, version)?.source) &&
+  (review.status === "in_review" || review.status === "approved") &&
+  version === review.version;
 
 /** A version's page, from one of its slides' address (`…/versions/{v}/pages/{n}` → `…/versions/{v}/source`). */
 export const sourceUrlOf = (pageUrl: string) => pageUrl.replace(/\/pages\/\d+(?:\?.*)?$/, "/source");

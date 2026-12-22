@@ -51,6 +51,7 @@ import { ensureThreadSummary, judgeOf, SUMMARIZE_AHEAD_JOB, summaryModelReady } 
 import { reportDroppedMentions, tellWakeSkipped } from "./continuation";
 import { SESSION_COMPACT_JOB } from "./conversation-sessions";
 import { DESIGN_DELIVER_JOB, deliverDesign } from "./design-delivery";
+import { DESIGN_PICTURES_JOB, pictureApprovedEdit } from "./design-reviews";
 import { DEVICE_WAIT_EXPIRED_JOB, expireDeviceWait } from "./device-waits";
 import {
   deferMentionReport,
@@ -1186,6 +1187,17 @@ export function createJobHandlers(deps: JobDeps): JobHandlers {
     [REVIEW_LIGHT_JOB]: async (job, ctx) => {
       if (!deps.videoReviews) throw new PermanentJobError("no video review configured");
       await makeLightCopy(deps.videoReviews, String(job.payload.versionId), { finalAttempt: ctx.finalAttempt });
+    },
+    // An approved piece a person edited: its slides pictured and put in the old ones' place (doug-0010).
+    [DESIGN_PICTURES_JOB]: async (job, ctx) => {
+      if (!deps.videoReviews) throw new PermanentJobError("no video review configured");
+      await pictureApprovedEdit(
+        deps.videoReviews,
+        job.orgId ?? "",
+        String(job.payload.reviewId),
+        Number(job.payload.version),
+        { finalAttempt: ctx.finalAttempt },
+      );
     },
     [DESIGN_DELIVER_JOB]: async (job) => {
       if (!deps.videoReviews) throw new PermanentJobError("no video review configured");

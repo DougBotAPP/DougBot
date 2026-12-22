@@ -230,7 +230,10 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
   const pages = shown?.pages ?? [];
   const isLatest = version === latest;
   const open = isLatest && review.status === "in_review";
-  const canEdit = Boolean(shown?.source) && open;
+  // An approved piece opens too: saving puts the edit in its place (doug-0010, addendum 2026-12-22).
+  const approved = isLatest && review.status === "approved";
+  const canEdit = Boolean(shown?.source) && (open || approved);
+  const saveLabel = approved ? d.saveOver : d.saveAs(review.version + 1);
   // The live page shows while editing, for a version made by hand (no pictures), and while edits wait to be saved.
   const live = Boolean(shown?.source) && (mode === "edit" || pages.length === 0 || dirty);
   const source = useDesignSource(org.id, review.id, version, live);
@@ -378,7 +381,13 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
         { baseVersion: version, html, note: saveNote.trim() || undefined },
         {
           onSuccess: (r) => {
-            toast.show(d.saved(r.version));
+            toast.show(
+              !approved
+                ? d.saved(r.version)
+                : review.delivery?.state && review.delivery.state !== "failed"
+                  ? d.savedOverSent(r.version)
+                  : d.savedOver(r.version),
+            );
             setSaveNote("");
             setHistory({ changes: 0, undo: false, redo: false });
             setMode("comment");
@@ -628,7 +637,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
   const slideRemoved = Boolean(shown?.missingPages?.includes(slide)) || Boolean(slideFailed[slideKey]);
   const slideIsLoaded = Boolean(slideLoaded[slideKey]);
   const slideNotes = (n: number) => notes.filter((x) => x.page === n && !x.sent).length;
-  const editTitle = !shown?.source ? d.noSource : !open ? d.editClosed : undefined;
+  const editTitle = !shown?.source ? d.noSource : !canEdit ? d.editClosed : undefined;
 
   const pins = [
     ...notes
@@ -653,7 +662,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
             }}
             options={[
               { value: "comment", label: d.comment },
-              { value: "edit", label: d.edit },
+              { value: "edit", label: d.edit, disabled: !canEdit, title: editTitle },
             ]}
           />
         )}
@@ -918,7 +927,6 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
     mode === "edit" ? (
       <LayerPanel
         w={w}
-        version={version}
         layers={layers}
         selected={selected}
         count={selectedCount}
@@ -927,6 +935,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
         colors={colors}
         history={history}
         saving={save.isPending}
+        saveLabel={saveLabel}
         saveNote={saveNote}
         onSaveNote={setSaveNote}
         onSelect={(id) => send({ ed: "select", id })}
@@ -1029,7 +1038,7 @@ export function DesignReviewBody({ review, w }: { review: VideoReview; w: Review
                   {d.discard}
                 </Button>
                 <Button size="sm" variant="primary" loading={save.isPending} onClick={() => void saveEdit()}>
-                  {d.saveAs(review.version + 1)}
+                  {saveLabel}
                 </Button>
               </span>
             </div>

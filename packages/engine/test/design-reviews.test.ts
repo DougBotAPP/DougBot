@@ -191,7 +191,11 @@ describe("design review", () => {
     expect(body).toContain(`editou a V2 à mão no editor`);
     expect(body).toContain(`import_file artifact_id ${source}, exporte as lâminas dele`);
 
-    // Decided: nothing more to edit.
+    // Changes asked: the agent has it, nobody edits under it.
+    await decideVideoReview(deps(), f.owner.id, f.org.id, sent.review.id, {
+      decision: "changes",
+      message: "outra foto",
+    });
     await expect(
       saveDesignEdit(deps(), f.owner.id, f.org.id, sent.review.id, { baseVersion: 2, html: edited }),
     ).rejects.toThrow("not in review");

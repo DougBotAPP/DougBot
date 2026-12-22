@@ -573,7 +573,7 @@ export function videoReviewRoutes(deps: AppDeps) {
       security,
       summary: "Save a design piece edited by hand as its next version (the open notes move along with it)",
       description:
-        "Only on the newest version while it is in review: 409 `video_review.stale_version` when another version arrived, `video_review.not_open` once decided.",
+        "Only on the newest version, in review or approved: 409 `video_review.stale_version` when another version arrived, `video_review.not_open` while changes are asked or once archived. An approved piece stays approved, with the edit in its place.",
       request: {
         params: ReviewParams,
         body: body(

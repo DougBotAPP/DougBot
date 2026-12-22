@@ -173,6 +173,9 @@ export function DesignEditor({ id, version }: { id: string; version: number }) {
     patch({ src: `data:${a.mimeType ?? "image/jpeg"};base64,${a.base64}` });
   };
 
+  const approved = review?.status === "approved";
+  const sent = Boolean(review?.delivery?.state) && review?.delivery?.state !== "failed";
+  const savedWords = (n: number) => (!approved ? d.saved(n) : sent ? d.savedOverSent(n) : d.savedOver(n));
   const saveAs = () => {
     const req = Date.now();
     const html = new Promise<string>((resolve, reject) => {
@@ -193,7 +196,7 @@ export function DesignEditor({ id, version }: { id: string; version: number }) {
             onSuccess: (r) => {
               successHaptic();
               done.current = true;
-              toast({ title: d.saved(r.version), icon: "check" });
+              toast({ title: savedWords(r.version), icon: "check" });
               router.back();
             },
             onError: (e: unknown) =>
@@ -440,7 +443,13 @@ export function DesignEditor({ id, version }: { id: string; version: number }) {
 
         {/* Only once something changed: an untouched piece has nothing to save. */}
         {dirty ? (
-          <Button variant="primary" wide label={d.saveAs(version + 1)} loading={save.isPending} onPress={saveAs} />
+          <Button
+            variant="primary"
+            wide
+            label={approved ? d.saveOver : d.saveAs(version + 1)}
+            loading={save.isPending}
+            onPress={saveAs}
+          />
         ) : null}
       </Glass>
 
