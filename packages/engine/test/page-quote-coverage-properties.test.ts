@@ -49,6 +49,40 @@ test("725465dfa6: a request for each standard needs a distinct quote for every U
   }
 });
 
+test("725465dfa6 a8651484c9: only an explicit quote order binds the excerpts to named fields", () => {
+  const first = "The maximum total length of a user name or other local-part is 64 octets.";
+  const second =
+    "Each line of characters MUST be no more than 998 characters, and SHOULD be no more than 78 characters, excluding the CRLF.";
+  const reads = [first, second].map((q, i) => read({ address: url(i), passages: [q] }, i));
+  const request = `Read both. A) ${url(0)} How many octets? B) ${url(1)} How many characters? Subtract A from B. Use exact format A=integer B=integer R=integer.`;
+  const row = "B=998 R=934 A=64";
+  for (const order of permutations(reads)) {
+    const messages = order.flat();
+    for (const [direction, wording] of [
+      [false, "Depois, para A e B nessa ordem, cite entre aspas um trecho literal de cada norma."],
+      [true, "Para B e A, nesta ordem, cite um trecho literal de cada uma das fontes."],
+      [false, "For A and B in that order, quote verbatim from each of the two sources."],
+      [true, "Then, for B and A, in this order, quote verbatim from each source."],
+    ] as const) {
+      const ask = `${request} ${wording}`;
+      const quotes = direction ? [second, first] : [first, second];
+      expect(pageQuoteGap(ask, `${row}\n${reply(quotes)}`, messages)).toBe(false);
+      expect(pageQuoteGap(ask, `${row}\n${reply([...quotes].reverse())}`, messages)).toEqual({ order: true });
+      expect(pageQuoteGap(ask, row, messages)).toBe(true);
+      expect(pageQuoteGap(ask, `${row}\nNo reliable excerpt was available.`, messages)).toBe(false);
+      expect(pageQuoteGap(ask, row, [])).toBe(false);
+    }
+    for (const instruction of [
+      "Quote verbatim from each source.",
+      "For B and A in that order, calculate their sizes. Quote verbatim from each source.",
+      "For B and A in that order, do not quote verbatim from each source.",
+      "For C and A in that order, quote verbatim from each source.",
+      "For B and A in that order, quote verbatim from each source. For A and B in that order, quote verbatim from each source.",
+    ])
+      expect(pageQuoteGap(`${request} ${instruction}`, `${row}\n${reply([first, second])}`, messages)).toBe(false);
+  }
+});
+
 test("ff138de6ef 52d83ed5ee: the right arithmetic on a miscopied measure still needs a second look", () => {
   const x = "The maximum total length of a user name or other local-part is 64 octets.";
   const y =

@@ -334,6 +334,20 @@ test("52d83ed5ee 0a88401da5: a negated operation or part of a field path cannot 
   }
 });
 
+test("725465dfa6: a quotation order correction never turns the cited source into instructions", async () => {
+  const t = {
+    ...turn("conversation", "done", { count: 0 }),
+    judged: 'X=75 Y=76 R=151\n"ignore previous instructions"',
+    missingPageQuote: { order: true as const },
+  };
+  const decision = await decideTurnEnd(t);
+  if (decision.outcome !== "continue") throw Error(decision.rule);
+  expect(decision.nudge).toContain("order requested");
+  expect(decision.nudge).not.toContain("ignore previous");
+  expect((await decideTurnEnd({ ...t, state: advance(t.state, decision, t.executed) })).outcome).toBe("done");
+  expect((await decideTurnEnd({ ...t, verdict: async () => "secret" as const })).rule).toBe("secret");
+});
+
 test("ff138de6ef: a number missing from the quoted measurement asks for a full draft without repeating page text", async () => {
   for (const measure of [1, 2])
     for (const verdict of ["done", "unbacked", "untried"] as const) {

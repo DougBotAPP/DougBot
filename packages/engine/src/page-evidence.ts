@@ -164,6 +164,7 @@ export class PagePassages {
 }
 
 export type QuoteGap =
+  | { order: true; excerpt?: never }
   | { measure: number; excerpt?: never }
   | {
       quotation: number;
@@ -173,6 +174,16 @@ export type QuoteGap =
 
 const quantity =
   /(?<![\p{L}\p{N}\p{M}.,/_+−-])(?!(?<=\d )\d{3}(?!\d))[+−-]?\d{1,20}(?: \d{3}){0,6}(?:[.,]\d{1,12})? \p{L}[\p{L}\p{M}]{0,23}(?![\p{L}\p{N}\p{M}_-]| ?[/⁄∕])/gu;
+
+// The order of the fields in an equation, the page reads and the quotations can all differ.
+// Only an explicit instruction on the quotations themselves orders them.
+function firstQuotedField(request: string, left: string, right: string) {
+  const [order, other] = flat(request).matchAll(
+    /(?:^|[.!?;] )(?:(?:depois|then),? )?(?:para|for) (\w{1,32}) (?:e|and) (\w{1,32}),? (?:nes[st]a ordem|in (?:that|this) order),? (?:cite|quote)\b/gi,
+  );
+  if (!order || other) return;
+  if ((order[1] === left && order[2] === right) || (order[1] === right && order[2] === left)) return order[1];
+}
 
 /** Only explicit field-to-URL bindings and uniquely attributed verbatim passages.
  * A matching number isn't proof of the right condition. Leave that judgment to the reader. */
@@ -186,10 +197,12 @@ function measureGap(request: string, reply: string, hits: Map<string, Set<number
   if (fields.length !== 2 || ![row.op.left, row.op.right].every((name) => fields.some((f) => f[1] === name))) return;
   const sources = fields.map((f) => normalizeUrl(f[2] ?? ""));
   if (new Set(sources).size !== 2 || !sources.every((s) => s && hits.get(s)?.size === 1)) return;
+  const first = firstQuotedField(request, row.op.left, row.op.right);
   for (const [i, source] of sources.entries()) {
     if (!source) continue;
     const unit = unitFor(source);
     const index = hits.get(source)?.values().next().value;
+    if (first && fields[i]?.[1] === first && index !== 0) return { order: true as const };
     if (!unit || index === undefined) continue;
     const amounts = (quotes[index]?.match(quantity) ?? []).filter((term) => unit.test(term));
     const value = fields[i]?.[1] === row.op.left ? row.left : row.right;
@@ -318,7 +331,7 @@ export function pageQuoteGap(
   const cited = all.filter((q) => !contains(prompt, q.toLowerCase()));
 
   const each =
-    /\b(?:cada (?:documento|fonte|página|link|norma|especificação)|each (?:document|source|page|link|standard|specification))\b/i.test(
+    /\b(?:cada (?:documento|fonte|página|link|norma|especificação|um dos (?:documentos|links)|uma das (?:fontes|páginas|normas|especificações))|each (?:of the (?:two )?)?(?:documents?|sources?|pages?|links?|standards?|specifications?))\b/i.test(
       request,
     );
   const sources = new Set(each ? urlsIn(request) : []);
@@ -329,7 +342,13 @@ export function pageQuoteGap(
     draft ??= quotations(reply, true);
     return draft.find((q) => /…|\.\.\./.test(q) && !contains(prompt, q.toLowerCase()));
   };
-  if (!cited.length && (!sources.size || !omitted())) return false;
+  if (!cited.length && (!sources.size || !omitted())) {
+    // A row alone cannot satisfy an explicit request for both quotations. Leave explanations
+    // (including an inability to read a source) to the judge.
+    if (sources.size !== 2 || /[\r\n]/.test(reply.trim()) || !fixedPageFormat(request)) return false;
+    const row = integerDraft(request, reply);
+    if (!row || !firstQuotedField(request, row.op.left, row.op.right)) return false;
+  }
   const requested = [...sources];
   const { reads, onlyPages, attempted } = pageReads(messages, sources.size > 0);
   if (!attempted || !onlyPages) return false;
