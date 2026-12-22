@@ -106,6 +106,8 @@ export const RESET_KEEPS = [
   // Purchases agents declared before paying (docs/adr/doug-0080-instinct-mode.md): money's history, and what the owner's
   // rule compares a new purchase with.
   "instinct_purchases",
+  // Site checks paid for (docs/adr/doug-0221-captcha-on-chosen-sites.md): the month's spending is summed from them.
+  "captcha_tries",
   "portal_clients",
   "portal_client_links",
   "portal_client_settings",

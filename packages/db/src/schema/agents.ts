@@ -787,6 +787,14 @@ export const organizationSettings = pgTable("organization_settings", {
    * may cost, in cents, and only for an item a person already approved at a price no higher. Null: every purchase asks.
    */
   purchaseLimitCents: integer(),
+  /**
+   * Site checks an agent may have solved by the server's provider (docs/adr/doug-0221-captcha-on-chosen-sites.md): off
+   * until an owner turns it on, only on the sites listed (none: nowhere), at most this much a month. Columns of this
+   * instance's own (`EXTRA_COLUMNS`).
+   */
+  captchaSolving: boolean().notNull().default(false),
+  captchaSites: jsonb().$type<string[]>().notNull().default([]),
+  captchaMonthNanoUsd: bigint({ mode: "number" }).notNull().default(2_000_000_000),
   /** Standing instructions inherited by every agent in the workspace (docs/adr/doug-0086-common-agent-instructions.md). */
   commonInstructions: text().notNull().default(""),
   /**
