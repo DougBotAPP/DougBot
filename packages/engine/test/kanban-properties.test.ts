@@ -5,11 +5,17 @@ import {
   createBoard,
   createCard,
   deleteCardComment,
+  exportBoardCsv,
   ForbiddenError,
+  getBoard,
   getCard,
+  importBoardCsv,
   KANBAN_LIMITS,
   listCardActivity,
   NotFoundError,
+  searchBoardCards,
+  updateBoard,
+  updateCard,
   ValidationError,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
@@ -102,4 +108,111 @@ test("6d66e6ce9c: with one place left only one writer can succeed and record an 
   const current = (await read()).comments;
   expect(current.slice(0, -1)).toEqual(comments);
   expect(await history()).toEqual([current.at(-1)?.id]);
+});
+
+test("687497144c bfc2c4b195: text and nested jsonb keep the longest whole prefix around every board cut", async () => {
+  const { db, person, orgId, board, card, read } = await workspace();
+  for (const delta of [-2, -1, 0, 1, 2]) {
+    const raw = (n: number) => `\0\udc00${"a".repeat(n + delta)}🦀\ud800`;
+    const kept = (n: number) => "a".repeat(Math.min(n, n + delta)) + (delta === -2 ? "🦀" : "");
+    const updated = await updateBoard({ db }, person, orgId, board.id, {
+      name: raw(120),
+      description: raw(20000),
+      labels: [{ name: raw(60), color: "blue" }],
+      fields: [
+        { id: "d", type: "text", name: raw(80) },
+        { id: "m", type: "currency", name: "R", currency: raw(8) },
+        { id: "o", type: "select", name: "Tipo", options: [{ label: raw(80) }] },
+      ],
+      views: [{ id: "v", kind: "table", name: raw(80) }],
+    });
+    expect(updated.name).toBe(kept(120));
+    expect(updated.description).toBe(kept(20000));
+    expect(updated.labels[0]?.name).toBe(kept(60));
+    expect(updated.fields[0]?.name).toBe(kept(80));
+    expect(updated.fields[1]?.currency).toBe(kept(8).toUpperCase());
+    expect(updated.fields[2]?.options?.[0]?.label).toBe(kept(80));
+    expect(updated.views[0]?.name).toBe(kept(80));
+    await updateCard({ db }, person, orgId, card.id, {
+      title: raw(500),
+      description: raw(20000),
+      values: { d: raw(1000) },
+      links: [{ kind: "mail", id: "msg", label: raw(120) }],
+      checklist: [{ text: raw(300) }],
+    });
+    await addCardComment({ db }, person, orgId, card.id, raw(4000));
+    const saved = await read();
+    expect(saved.title).toBe(kept(500));
+    expect(saved.description).toBe(kept(20000));
+    expect(saved.values.d).toBe(kept(1000));
+    expect(saved.checklist[0]?.text).toBe(kept(300));
+    expect(saved.links[0]?.label).toBe(kept(120));
+    expect(saved.comments.at(-1)?.text).toBe(kept(4000));
+  }
+});
+
+test("687497144c: malformed identifiers must not silently resolve to a different target", async () => {
+  const { db, person, orgId, board, card, read } = await workspace();
+  for (const id of ["\0abc", "a\ud800", "\udfff", `${"x".repeat(199)}🦀`]) {
+    await expect(updateCard({ db }, person, orgId, card.id, { links: [{ kind: "mail", id }] })).rejects.toBeInstanceOf(
+      ValidationError,
+    );
+    await expect(
+      updateBoard({ db }, person, orgId, board.id, {
+        views: [{ id: "v", kind: "table", name: "V", filters: { nested: [`${id}\0`] } }],
+      }),
+    ).rejects.toBeInstanceOf(ValidationError);
+  }
+  expect((await read()).links).toEqual([]);
+});
+
+const ids = ["__proto__", "constructor", "toString", "hasOwnProperty", "normal"];
+const fields = ids.map((id) => ({ id, name: id, type: "number" as const }));
+const record = <T>(value: T) => Object.fromEntries(ids.map((id) => [id, value]));
+
+test("ce3fd49c06: every allowed field id survives values, activity, deletion, search and numeric totals", async () => {
+  const { db, person, orgId, board, card, read } = await workspace();
+  await updateBoard({ db }, person, orgId, board.id, { fields });
+  for (const n of [0, 7, -4, null]) {
+    await updateCard({ db }, person, orgId, card.id, { values: record(n) });
+    const values = n === null ? {} : record(n);
+    const saved = await read();
+    expect(Object.keys(saved.values).sort()).toEqual(Object.keys(values).sort());
+    expect(saved.values).toEqual(values);
+    const { aggregations } = await getBoard(db, person, orgId, board.id);
+    expect(aggregations.byStageKind.open.fields).toEqual(values);
+    const list = aggregations.byList[card.listId];
+    expect(list?.fields).toEqual(record({ sum: n ?? 0, avg: n, count: n === null ? 0 : 1 }));
+    const matches = await searchBoardCards(db, person, orgId, board.id, { fieldFilters: record(String(n)) });
+    expect(matches.total).toBe(n === null ? 0 : 1);
+  }
+  const events = (await listCardActivity(db, person, orgId, card.id)).items.filter((a) => a.kind === "values_changed");
+  expect(events).toHaveLength(4);
+  for (const [from, to] of [
+    [null, 0],
+    [0, 7],
+    [7, -4],
+    [-4, null],
+  ])
+    expect(events.map((a) => a.diff.fields)).toContainEqual(record({ from, to }));
+  const missing = await searchBoardCards(db, person, orgId, board.id, {
+    fieldFilters: { ["__proto__"]: "[object Object]" },
+  });
+  expect(missing.total).toBe(0);
+});
+
+test("ce3fd49c06: CSV headers that share names with object properties round trip as data", async () => {
+  const { db, person, orgId, board } = await workspace();
+  await updateBoard({ db }, person, orgId, board.id, { fields });
+  const csv = `Title,${ids.join(",")}\nTeste,${ids.map(() => "5").join(",")}`;
+  expect(await importBoardCsv({ db }, person, orgId, board.id, { csv, mapping: {} })).toEqual({
+    created: 1,
+    errors: [],
+  });
+  const current = await getBoard(db, person, orgId, board.id);
+  expect(current.lists[0]?.cards.find((c) => c.title === "Teste")?.values).toEqual(record(5));
+  const result = await exportBoardCsv(db, person, orgId, board.id);
+  expect(result.csv).toContain(",5,5,5,5,5");
+  expect(result.csv).not.toContain("[object Object]");
+  expect(result.csv).not.toContain("function ");
 });

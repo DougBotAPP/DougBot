@@ -17,6 +17,7 @@ import { recordAudit } from "./audit";
 import { formatCsv, parseCsvRecords } from "./csv";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishListChanged } from "./events";
+import { cutText, pgSafeStringify, pgSafeText } from "./format";
 import {
   type BoardAudience,
   boardAudienceOf,
@@ -263,13 +264,15 @@ const authorOf = (actor: KanbanActor): KanbanAuthor =>
 
 const newId = () => Bun.randomUUIDv7();
 
+const shortText = (raw: string, max: number) => cutText(pgSafeText(raw).replace(/\s+/g, " ").trim(), max);
+
 const oneLine = (raw: string, max: number, what: string) => {
-  const text = raw.replace(/\s+/g, " ").trim().slice(0, max);
+  const text = shortText(raw, max);
   if (!text) throw new ValidationError(`Give the ${what} a name`, "kanban.name");
   return text;
 };
 
-const longText = (raw: string, max: number) => raw.replace(/\r\n?/g, "\n").slice(0, max);
+const longText = (raw: string, max: number) => cutText(pgSafeText(raw).replace(/\r\n?/g, "\n"), max);
 
 const DUE = /^\d{4}-\d{2}-\d{2}$/;
 function cleanDue(due: string | null | undefined): string | null {
@@ -357,7 +360,7 @@ async function touched(deps: KanbanDeps, orgId: string, boardId: string) {
 function cleanLabels(labels: { id?: string; name: string; color: string }[]): KanbanLabel[] {
   return labels.slice(0, KANBAN_LIMITS.labels).map((l) => ({
     id: l.id && /^[\w-]{1,64}$/.test(l.id) ? l.id : newId(),
-    name: l.name.replace(/\s+/g, " ").trim().slice(0, 60),
+    name: shortText(l.name, 60),
     color: (KANBAN_COLORS as readonly string[]).includes(l.color) ? l.color : "gray",
   }));
 }
@@ -401,7 +404,13 @@ function cleanBoardFields(fields: BoardFieldInput[]): KanbanFieldDef[] {
     };
 
     if (raw.type === "currency") {
-      const currency = (raw.currency ?? "BRL").trim().toUpperCase().slice(0, 8) || "BRL";
+      const currency =
+        cutText(
+          pgSafeText(raw.currency ?? "BRL")
+            .trim()
+            .toUpperCase(),
+          8,
+        ) || "BRL";
       def.currency = currency;
     }
 
@@ -445,6 +454,9 @@ function cleanBoardViews(views: KanbanViewDef[]): KanbanViewDef[] {
       ...(v.columns ? { columns: v.columns.slice(0, 50) } : {}),
     });
   }
+  // Filter keys and sort columns may be field ids. Never silently rename one during cleanup.
+  if (pgSafeStringify(out) !== JSON.stringify(out))
+    throw new ValidationError("Invalid view text", "kanban.field_value");
   return out;
 }
 
@@ -472,7 +484,9 @@ async function cleanLinks(db: Database, orgId: string, links: KanbanCardLink[]):
     if (!(KANBAN_LINK_KINDS as readonly string[]).includes(link.kind)) {
       throw new ValidationError(`Unsupported link kind: ${link.kind}`, "kanban.link");
     }
-    const id = link.kind === "url" ? validHttpUrl(link.id) : link.id.trim().slice(0, 200);
+    if (pgSafeText(link.id) !== link.id || (link.kind !== "url" && link.id.trim().length > 200))
+      throw new ValidationError("Invalid link id", "kanban.link");
+    const id = link.kind === "url" ? validHttpUrl(link.id) : link.id.trim();
     if (!id) throw new ValidationError("Link id cannot be empty", "kanban.link");
     if (link.kind === "issue") {
       const [issue] = await db
@@ -490,11 +504,15 @@ async function cleanLinks(db: Database, orgId: string, links: KanbanCardLink[]):
     const key = `${link.kind}:${id}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const label = link.label?.replace(/\s+/g, " ").trim().slice(0, 120);
+    const label = shortText(link.label ?? "", 120);
     out.push({ kind: link.kind, id, ...(label ? { label } : {}) });
   }
   return out;
 }
+
+// Every allowed field id is data, including constructor and __proto__.
+const own = <T>(record: Record<string, T> | undefined, key: string) =>
+  record && Object.hasOwn(record, key) ? record[key] : undefined;
 
 /** Validate and normalize `patch.values` against `boardFields`, returning the merged card values object. */
 export async function validateCardValues(
@@ -505,7 +523,7 @@ export async function validateCardValues(
   existingValues: KanbanCardValues = {},
 ): Promise<KanbanCardValues> {
   const byId = new Map(boardFields.map((f) => [f.id, f]));
-  const result: KanbanCardValues = { ...existingValues };
+  const result: KanbanCardValues = Object.assign(Object.create(null), existingValues);
   const personIdsToCheck: string[] = [];
   const contactIdsToCheck: string[] = [];
 
@@ -532,7 +550,7 @@ export async function validateCardValues(
         if (typeof raw !== "string") {
           throw new ValidationError(`Field "${def.name}" requires text`, "kanban.field_value");
         }
-        const trimmed = raw.replace(/\r\n?/g, "\n").trim().slice(0, KANBAN_LIMITS.textValue);
+        const trimmed = cutText(pgSafeText(raw).replace(/\r\n?/g, "\n").trim(), KANBAN_LIMITS.textValue);
         if (!trimmed) delete result[key];
         else result[key] = trimmed;
         break;
@@ -593,7 +611,7 @@ export async function validateCardValues(
           throw new ValidationError(`Field "${def.name}" requires an email address`, "kanban.field_value");
         }
         const em = raw.trim().toLowerCase();
-        if (em.length > 254 || !EMAIL_RE.test(em)) {
+        if (em.length > 254 || pgSafeText(em) !== em || !EMAIL_RE.test(em)) {
           throw new ValidationError(`Field "${def.name}" must be a valid email`, "kanban.field_value");
         }
         result[key] = em;
@@ -625,7 +643,7 @@ export async function validateCardValues(
         break;
       }
       case "person": {
-        if (typeof raw !== "string" || !raw.trim()) {
+        if (typeof raw !== "string" || !raw.trim() || pgSafeText(raw) !== raw) {
           throw new ValidationError(`Field "${def.name}" requires a user id`, "kanban.field_value");
         }
         const uid = raw.trim();
@@ -634,7 +652,7 @@ export async function validateCardValues(
         break;
       }
       case "contact": {
-        if (typeof raw !== "string" || !raw.trim()) {
+        if (typeof raw !== "string" || !raw.trim() || pgSafeText(raw) !== raw) {
           throw new ValidationError(`Field "${def.name}" requires a contact id`, "kanban.field_value");
         }
         const cid = raw.trim();
@@ -669,7 +687,8 @@ export async function validateCardValues(
     }
   }
 
-  return result;
+  // Drizzle inspects the prototype of a column value. Spread defines own keys even for __proto__.
+  return { ...result };
 }
 
 async function resolveCardRelations(
@@ -785,9 +804,9 @@ export function computeBoardAggregations(
   const listById = new Map(lists.map((l) => [l.id, l]));
   const byList: Record<string, KanbanListAggregation> = {};
   const byStageKind: KanbanBoardAggregations["byStageKind"] = {
-    open: { count: 0, fields: {} },
-    won: { count: 0, fields: {} },
-    lost: { count: 0, fields: {} },
+    open: { count: 0, fields: Object.create(null) },
+    won: { count: 0, fields: Object.create(null) },
+    lost: { count: 0, fields: Object.create(null) },
   };
   const globalAccum = new Map<string, { sum: number; count: number }>();
   for (const f of numericFields) globalAccum.set(f.id, { sum: 0, count: 0 });
@@ -799,7 +818,7 @@ export function computeBoardAggregations(
       doneCount: 0,
       staleCount: 0,
       wipExceeded: false,
-      fields: {},
+      fields: Object.create(null),
     };
     for (const f of numericFields) {
       byList[list.id]!.fields[f.id] = { sum: 0, avg: null, count: 0 };
@@ -821,7 +840,7 @@ export function computeBoardAggregations(
     byStageKind[sk].count += 1;
 
     for (const f of numericFields) {
-      const raw = c.values?.[f.id];
+      const raw = own(c.values, f.id);
       if (typeof raw === "number" && Number.isFinite(raw)) {
         const lf = listAgg.fields[f.id]!;
         lf.sum += raw;
@@ -1173,11 +1192,14 @@ export async function updateBoard(
         const keys = Object.keys(vals);
         const removed = keys.some((k) => !keep.has(k));
         if (removed) {
-          const next: KanbanCardValues = {};
+          const next: KanbanCardValues = Object.create(null);
           for (const k of keys) {
             if (keep.has(k)) next[k] = vals[k]!;
           }
-          await tx.update(kanbanCards).set({ values: next }).where(eq(kanbanCards.id, c.id));
+          await tx
+            .update(kanbanCards)
+            .set({ values: { ...next } })
+            .where(eq(kanbanCards.id, c.id));
         }
       }
     }
@@ -1382,7 +1404,7 @@ export interface CardInput {
 
 function cleanChecklist(items: { id?: string; text: string; done?: boolean }[]): KanbanCheckItem[] {
   return items.slice(0, KANBAN_LIMITS.checklist).flatMap((i) => {
-    const text = i.text.replace(/\s+/g, " ").trim().slice(0, KANBAN_LIMITS.checkText);
+    const text = shortText(i.text, KANBAN_LIMITS.checkText);
     return text ? [{ id: i.id && /^[\w-]{1,64}$/.test(i.id) ? i.id : newId(), text, done: i.done === true }] : [];
   });
 }
@@ -1622,11 +1644,11 @@ export async function updateCard(
       });
     }
     if (fields.values && !shallowEqualJson(fields.values, card.values ?? {})) {
-      const changed: Record<string, { from: unknown; to: unknown }> = {};
+      const changed: Record<string, { from: unknown; to: unknown }> = Object.create(null);
       const allKeys = new Set([...Object.keys(card.values ?? {}), ...Object.keys(fields.values)]);
       for (const k of allKeys) {
-        const prev = (card.values ?? {})[k] ?? null;
-        const next = fields.values[k] ?? null;
+        const prev = own(card.values, k) ?? null;
+        const next = own(fields.values, k) ?? null;
         if (!shallowEqualJson(prev, next)) changed[k] = { from: prev, to: next };
       }
       if (Object.keys(changed).length > 0) {
@@ -1845,7 +1867,7 @@ export async function searchBoardCards(
   if (query.fieldFilters && Object.keys(query.fieldFilters).length > 0) {
     filtered = filtered.filter((c) => {
       for (const [fid, want] of Object.entries(query.fieldFilters!)) {
-        const val = c.values?.[fid];
+        const val = own(c.values, fid);
         if (val === undefined || val === null) return false;
         if (Array.isArray(val)) {
           if (!val.includes(want)) return false;
@@ -1862,8 +1884,8 @@ export async function searchBoardCards(
   filtered = [...filtered].sort((a, b) => {
     if (sortBy.startsWith("field:")) {
       const fid = sortBy.slice(6);
-      const va = a.values?.[fid];
-      const vb = b.values?.[fid];
+      const va = own(a.values, fid);
+      const vb = own(b.values, fid);
       if (va == null && vb == null) return 0;
       if (va == null) return 1;
       if (vb == null) return -1;
@@ -1975,7 +1997,7 @@ export async function exportBoardCsv(
         card.company?.name ?? "",
         card.stageEnteredAt,
         ...fieldDefs.map((f) => {
-          const val = card.values[f.id];
+          const val = own(card.values, f.id);
           if (val === undefined || val === null) return "";
           const optMap = optionLabels.get(f.id);
           if (f.type === "select" && optMap && typeof val === "string") return optMap.get(val) ?? val;
@@ -2019,8 +2041,8 @@ export async function importBoardCsv(
   const listByName = new Map(lists.map((l) => [l.name.trim().toLowerCase(), l.id]));
   const fieldByName = new Map((board.fields ?? []).map((f) => [f.name.trim().toLowerCase(), f]));
   const mapCol = (row: Record<string, string>, canonical: string): string => {
-    const mapped = input.mapping?.[canonical];
-    if (mapped && row[mapped] !== undefined) return row[mapped]!;
+    const mapped = own(input.mapping, canonical);
+    if (mapped && Object.hasOwn(row, mapped)) return row[mapped] ?? "";
     for (const [k, v] of Object.entries(row)) {
       if (k.trim().toLowerCase() === canonical) return v;
     }
@@ -2046,11 +2068,11 @@ export async function importBoardCsv(
       const doneRaw = (mapCol(r, "done") || mapCol(r, "concluído")).toLowerCase();
       const done = doneRaw === "true" || doneRaw === "1" || doneRaw === "sim" || doneRaw === "yes";
 
-      const values: Record<string, unknown> = {};
+      const values: Record<string, unknown> = Object.create(null);
       for (const [header, val] of Object.entries(r)) {
         const cleanVal = val.replace(/^'([=+\-@\t\r])/, "$1").trim();
         if (!cleanVal) continue;
-        const fieldKey = input.mapping?.[header] ?? header;
+        const fieldKey = own(input.mapping, header) ?? header;
         const def =
           (board.fields ?? []).find((f) => f.id === fieldKey) ?? fieldByName.get(fieldKey.trim().toLowerCase());
         if (!def) continue;

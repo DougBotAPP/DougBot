@@ -56,11 +56,7 @@ export function parseCsvRecords(
   const outRows: Record<string, string>[] = [];
   for (let r = 1; r < records.length; r++) {
     const line = records[r]!;
-    const obj: Record<string, string> = {};
-    for (let c = 0; c < headers.length; c++) {
-      obj[headers[c]!] = (line[c] ?? "").trim();
-    }
-    outRows.push(obj);
+    outRows.push(Object.fromEntries(headers.map((header, c) => [header, (line[c] ?? "").trim()])));
   }
   return { headers, rows: outRows };
 }
