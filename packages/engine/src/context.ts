@@ -27,7 +27,7 @@ import {
 import { conductPolicy, FOLLOW_THROUGH } from "./conduct-policy";
 import { consultationOrigin, flushReadyHandOffsForPersonTurn, type HandOff, handOffsFrom } from "./consultations";
 import type { SkillLearningMode } from "./context/memory-review";
-import { personNotes } from "./context/person-notes";
+import { personNotes, promptNames } from "./context/person-notes";
 import { OTHER_SKILLS_RULE, type PromptSkillEntry, skillsPromptBlock } from "./context/skill-rules";
 import { teamMemoryForPrompt } from "./context/tools";
 import { inSessionSql, runInSessionSql, sessionWindowAt } from "./conversation-sessions";
@@ -2448,8 +2448,7 @@ async function saidThere(
 
 /** A person's name, or null. */
 async function userNameOf(db: Database, userId: string) {
-  const [u] = await db.select({ name: users.name }).from(users).where(eq(users.id, userId));
-  return u?.name ?? null;
+  return (await promptNames(db, new Set([userId]))).get(userId) ?? null;
 }
 
 /**
@@ -2597,55 +2596,34 @@ async function originNotes(
 }
 
 async function authorNames(db: Database, history: Message[]) {
-  const names = new Map<string, string>();
-  const userIds: string[] = [];
-  const seenUsers = new Set<string>();
-  const useCache = cachesEnabled();
+  const userIds = new Set<string>();
+  const authors = new Map<string, Pick<Agent, "id" | "name" | "handle"> | null>();
+  const missing: string[] = [];
   for (const m of history) {
-    const uid = m.authorUserId;
-    if (!uid || seenUsers.has(uid)) continue;
-    seenUsers.add(uid);
-    if (useCache) {
-      const cached = caches.userNames.get(uid);
-      if (cached !== undefined) {
-        if (cached !== null) names.set(uid, cached);
-        continue;
-      }
-    }
-    userIds.push(uid);
-  }
-  const nameAgent = (a: { id: string; name: string; handle: string }) => {
-    names.set(a.id, `${a.name} (@${a.handle})`);
-    names.set(stickerNameKey(a.id), a.name);
-  };
-  // Agents usually sit in the per-process cache (the running agent always does): read only the misses. Besides
-  // the authors, the agents whose stickers were sent (ADR 0091).
-  const agentIds: string[] = [];
-  for (const m of history) {
+    if (m.authorUserId) userIds.add(m.authorUserId);
     const media = mediaOf(m.meta);
     for (const id of [m.authorAgentId, media?.kind === "sticker" ? media.agentId : null]) {
-      if (!id || names.has(id) || agentIds.includes(id)) continue;
+      if (!id || authors.has(id)) continue;
       const cached = caches.agents.get(`${m.orgId}:${id}`) as Agent | null | undefined;
-      if (cached) nameAgent(cached);
-      else agentIds.push(id);
+      authors.set(id, cached ?? null);
+      if (!cached) missing.push(id);
     }
   }
-  const [userRows, agentRows] = await Promise.all([
-    userIds.length > 0
-      ? db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, userIds))
-      : Promise.resolve([]),
-    agentIds.length > 0
+  const [names, agentsFound] = await Promise.all([
+    promptNames(db, userIds),
+    missing.length
       ? db
           .select({ id: agents.id, name: agents.name, handle: agents.handle })
           .from(agents)
-          .where(inArray(agents.id, agentIds))
-      : Promise.resolve([]),
+          .where(inArray(agents.id, missing))
+      : [],
   ]);
-  for (const u of userRows) {
-    names.set(u.id, u.name);
-    if (useCache) caches.userNames.set(u.id, u.name);
+  for (const a of agentsFound) authors.set(a.id, a);
+  for (const a of authors.values()) {
+    if (!a) continue;
+    names.set(a.id, `${a.name} (@${a.handle})`);
+    names.set(stickerNameKey(a.id), a.name);
   }
-  for (const a of agentRows) nameAgent(a);
   return names;
 }
 

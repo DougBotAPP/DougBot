@@ -2,6 +2,7 @@ import { afterEach, expect, test } from "bun:test";
 import { countQueries, type Executor, eq, schema } from "@dougbot/db";
 import {
   agentStyleOf,
+  announceProfile,
   caches,
   clearCaches,
   commonInstructionsForOrg,
@@ -12,12 +13,13 @@ import {
   getMessage,
   groupInstructionsForAgent,
   insertMessage,
+  peopleHere,
   saveAgentStyle,
   setCommonInstructions,
   setMyLocale,
   TECHNICAL_STYLE_LINE,
 } from "../src";
-import { personNotes } from "../src/context/person-notes";
+import { personNotes, promptNames } from "../src/context/person-notes";
 import { deviceRoster } from "../src/device-resolve";
 import { addMember, type Fixture, setup } from "./fixtures";
 
@@ -30,6 +32,39 @@ afterEach(async () => {
 });
 
 const both = { language: true, style: true };
+
+test("07a9e29177: a rename during a batch retires only that name, even without pubsub", async () => {
+  fixture = await setup();
+  const { db, org, owner, pubsub } = fixture;
+  const bia = await addMember(db, org.id, "member", "bia");
+  const ids = new Set([owner.id, bia.id]);
+  const expected = await promptNames(db, ids);
+  enableCaches();
+  for (const bus of [pubsub, undefined]) {
+    clearCaches();
+    const old = await peopleHere(db, org.id);
+    const start = () => Promise.all(Array.from({ length: 19 }, () => promptNames(db, ids)));
+    const waiting = countQueries(start);
+    await announceProfile(db, bus, bia.id);
+    const { queries, result } = await waiting;
+    expect(queries).toBe(1);
+    for (const batch of result) expect(batch).toEqual(expected);
+    expect(caches.userNames.get(bia.id)).toBeUndefined();
+    expect(caches.userNames.get(owner.id)).toBe(expected.get(owner.id));
+    const name = bus ? "Beatriz" : "Bia";
+    await db.update(schema.users).set({ name }).where(eq(schema.users.id, bia.id));
+    await announceProfile(db, bus, bia.id);
+    expected.set(bia.id, name);
+    const refreshed = await peopleHere(db, org.id);
+    expect(refreshed).not.toEqual(old);
+    expect(refreshed.find((p) => p.userId === bia.id)?.name).toBe(name);
+    for (const n of [1, 0]) {
+      const next = await countQueries(start);
+      expect(next.queries).toBe(n);
+      for (const batch of next.result) expect(batch).toEqual(expected);
+    }
+  }
+});
 
 async function prepare() {
   fixture = await setup();

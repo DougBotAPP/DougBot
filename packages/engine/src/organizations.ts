@@ -25,7 +25,7 @@ import { dropAgentRules } from "./approval-rules";
 import { revokeMemberApps } from "./apps/revoke";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
-import { caches } from "./cache";
+import { caches, cachesEnabled } from "./cache";
 import { memberCardVia } from "./card-via";
 import { type ChatPrefs, chatPrefsOf, saveChatPrefs } from "./chat-prefs";
 import { deleteCompanyRequestsByEmail } from "./company-requests";
@@ -1101,7 +1101,8 @@ export const announceMembers = (pubsub: PubSub | undefined, orgId: string, agent
 
 /** A person's name or photo changed (theirs in every workspace): each of their workspaces reads its people again. */
 export async function announceProfile(db: Database, pubsub: PubSub | undefined, userId: string) {
-  if (!pubsub) return;
+  caches.userNames.delete(userId);
+  if (!pubsub && !cachesEnabled()) return;
   const rows = await db
     .select({ orgId: organizationMembers.orgId })
     .from(organizationMembers)

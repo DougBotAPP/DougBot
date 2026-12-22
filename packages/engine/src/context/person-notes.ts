@@ -1,4 +1,4 @@
-import { and, type Executor, eq, schema } from "@dougbot/db";
+import { and, type Executor, eq, inArray, schema } from "@dougbot/db";
 import { isAppLocale, localeInfo } from "@dougbot/i18n/locale";
 import { agentStyleLine, agentStyleOf, isAgentStyle } from "../agent-style";
 import { type AuthorityRun, runAuthority } from "../authority";
@@ -55,4 +55,35 @@ export async function personNotes(
       : null;
   const style = want.style ? agentStyleLine(isAgentStyle(rawStyle) ? rawStyle : null) : null;
   return [language, style].filter((l): l is string => l !== null);
+}
+
+/** One batch of uncached authors per history. A profile change can retire one name while the rest are loading. */
+export async function promptNames(db: Executor, ids: Set<string>) {
+  const names = new Map<string, string>();
+  const missing: string[] = [];
+  const shared = cachesEnabled() && !("rollback" in db);
+  for (const id of ids) {
+    const name = shared ? caches.userNames.get(id) : undefined;
+    if (name === undefined) missing.push(id);
+    else if (name !== null) names.set(id, name);
+  }
+  if (!missing.length) return names;
+  const read = async () => {
+    const rows = await db.select({ id: users.id, name: users.name }).from(users).where(inArray(users.id, missing));
+    return new Map(rows.map((r) => [r.id, r.name]));
+  };
+  if (!shared) return read();
+  let pending: ReturnType<typeof read> | undefined;
+  const batch = () => (pending ??= read());
+  await Promise.all(
+    missing.map(async (id) => {
+      const name = await caches.userNames.getOrLoad(
+        id,
+        async () => (await batch()).get(id) ?? null,
+        (value) => value !== null,
+      );
+      if (name !== null) names.set(id, name);
+    }),
+  );
+  return names;
 }
