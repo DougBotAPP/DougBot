@@ -1,3 +1,4 @@
+import type { CaptchaKind } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, gte, schema, sql } from "@dougbot/db";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
@@ -13,7 +14,6 @@ import { cleanBrowserDomains } from "./settings";
  */
 const { captchaTries, organizationSettings } = schema;
 
-export type CaptchaKind = "turnstile" | "recaptcha_v2";
 const KINDS: ReadonlySet<string> = new Set<CaptchaKind>(["turnstile", "recaptcha_v2"]);
 
 /** The month's limit a workspace starts with, and the most it may choose. */
@@ -43,6 +43,10 @@ async function rulesOf(db: Executor, orgId: string): Promise<CaptchaRules> {
     .where(eq(organizationSettings.orgId, orgId));
   return row ?? { on: false, sites: [], monthNanoUsd: CAPTCHA_MONTH_NANO_USD };
 }
+
+/** The workspace's rules and money take turns, till the transaction ends. */
+const lockOrg = (tx: Executor, orgId: string) =>
+  tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`captcha:${orgId}`}))`);
 
 async function spentThisMonth(db: Executor, orgId: string, now: Date): Promise<number> {
   const from = new Date(Date.UTC(now.getUTCFullYear(), now.getUTCMonth(), 1));
@@ -74,12 +78,15 @@ function cleanSites(sites: string[]): string[] {
   return clean;
 }
 
-/** Changes the rules. Owners and administrators: they move every agent of the workspace. */
+/**
+ * Changes the rules. Owners and administrators: they move every agent of the workspace. A site joins the list only
+ * with the person's word, in `authorizedSites`, that it is theirs or allowed the automation.
+ */
 export async function setCaptchaRules(
   db: Database,
   actorId: string,
   orgId: string,
-  input: Partial<CaptchaRules>,
+  input: Partial<CaptchaRules> & { authorizedSites?: string[] },
 ): Promise<CaptchaRulesView> {
   await requirePermission(db, actorId, orgId, "administrator");
   const change: { captchaSolving?: boolean; captchaSites?: string[]; captchaMonthNanoUsd?: number } = {};
@@ -93,7 +100,18 @@ export async function setCaptchaRules(
     change.captchaMonthNanoUsd = limit;
   }
   if (Object.keys(change).length > 0) {
+    const authorized = new Set(cleanBrowserDomains(input.authorizedSites ?? []));
     await db.transaction(async (tx) => {
+      await lockOrg(tx, orgId);
+      const before = new Set((await rulesOf(tx, orgId)).sites);
+      const added = (change.captchaSites ?? []).filter((site) => !before.has(site));
+      const unsaid = added.find((site) => !authorized.has(site));
+      if (unsaid) {
+        throw new ValidationError(
+          `Say the site is yours or allowed the automation: ${unsaid}`,
+          "captcha.site_not_authorized",
+        );
+      }
       await tx
         .insert(organizationSettings)
         .values({ orgId, ...change })
@@ -103,7 +121,7 @@ export async function setCaptchaRules(
         ...actingFor(actorId),
         action: "organization.captcha_rules",
         target: { type: "organization", id: orgId },
-        details: { ...(await rulesOf(tx, orgId)) },
+        details: { ...(await rulesOf(tx, orgId)), ...(added.length > 0 ? { authorizedSites: added } : {}) },
       });
     });
   }
@@ -199,7 +217,7 @@ export async function holdCaptchaTry(
   if (!Number.isSafeInteger(maxCostNanoUsd) || maxCostNanoUsd <= 0) throw new ValidationError("A try needs its price");
   const now = input.now ?? new Date();
   return db.transaction(async (tx) => {
-    await tx.execute(sql`select pg_advisory_xact_lock(hashtext(${`captcha:${orgId}`}))`);
+    await lockOrg(tx, orgId);
     const rules = await rulesOf(tx, orgId);
     const refused = captchaRefusal(rules, input);
     if (refused) return { refused };
