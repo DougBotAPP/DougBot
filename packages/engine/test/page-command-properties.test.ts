@@ -127,8 +127,23 @@ async function workspace() {
   const { db, org, owner, agent } = f;
   const dm = await openPersonAgentDm(db, org.id, owner.id, agent.id);
   const post = (body: string, channelId = dm.id) => postPersonMessage(f, owner.id, org.id, channelId, { body });
-  return { requests, charged, post };
+  return { requests, charged, post, dm };
 }
+
+test("9791af0542 69bd0ec353: a relayed message cannot start a server read in a person's name", async () => {
+  const { requests, charged, dm } = await workspace();
+  for (const origin of ["mcp", "surface", "whatsapp"] as const) {
+    const msg = await postPersonMessage(f, f.owner.id, f.org.id, dm.id, { body, origin });
+    await drainOutbox(f.db, f.handlers);
+    const [stored] = await f.db
+      .select({ origin: schema.messages.origin })
+      .from(schema.messages)
+      .where(eq(schema.messages.id, msg.id));
+    expect(stored?.origin).toBe(origin);
+    expect(requests, origin).toEqual([]);
+    expect(charged, origin).toEqual([]);
+  }
+});
 
 test("87c4d98720 f4cd5cd483 6c2962b922: requested pages reach the first model call in order, counted once", async () => {
   const { requests, charged, post } = await workspace();

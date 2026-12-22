@@ -7881,6 +7881,7 @@ async function executeRunInner(
                 eq(messages.id, run.triggerMessageId),
                 eq(messages.body, question),
                 isNull(messages.deletedAt),
+                ownTypedSql(),
                 sql`cardinality(${agentRuns.pendingMessageIds}) = 0 and cardinality(${agentRuns.afterMessageIds}) = 0`,
               ),
             ),
