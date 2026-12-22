@@ -1,6 +1,7 @@
 import { expect, test } from "bun:test";
-import { countQueries, schema } from "@dougbot/db";
+import { countQueries, eq, schema } from "@dougbot/db";
 import {
+  botsUsage,
   conversationUsage,
   postPersonMessage,
   reopenSession,
@@ -10,7 +11,7 @@ import {
   usageForRuns,
 } from "../src";
 import { startOfToday } from "../src/usage-summary";
-import { type Fixture, setup } from "./fixtures";
+import { addMember, type Fixture, setup } from "./fixtures";
 
 const transitions = [
   ["America/New_York", "2026-03-08T05:00:00Z", 23],
@@ -163,6 +164,79 @@ test("9e7936db5e 3113b94c6f: each reopened branch carries only its own usage and
     // Branching from the original stretch omits all its later continuations.
     await reopenSession(db, owner.id, org.id, general.id, null);
     expect(await usage()).toMatchObject({ calls: 1, inputTokens: 10, tokens: 16 });
+  } finally {
+    await f.close();
+  }
+});
+
+test("06cd705148 5cab63dceb 515d7f65de: five views agree on the same calls, with cost only for allowed viewers", async () => {
+  const f = await setup();
+  try {
+    const { db, org, owner, agent, general } = f;
+    const member = await addMember(db, org.id, "member", "bia");
+    await expect(conversationUsage(db, member.id, org.id, { channelId: general.id })).rejects.toMatchObject({
+      code: "forbidden",
+    });
+    await db.insert(schema.channelMembers).values({ orgId: org.id, channelId: general.id, userId: member.id });
+    const now = new Date("2026-03-01T12:00:00Z");
+    const runId = await record(f, 0, now);
+    await db
+      .update(schema.usageRecords)
+      .set({
+        outputTokens: 0,
+        cacheReadTokens: 0,
+        cacheWriteTokens: 0,
+        costNanoUsd: 0,
+      })
+      .where(eq(schema.usageRecords.runId, runId));
+    const model = "claude-sonnet-5-5";
+    const row = {
+      runId,
+      orgId: org.id,
+      agentId: agent.id,
+      provider: "anthropic",
+      model,
+      requestedModel: model,
+      inputTokens: 4,
+      outputTokens: 3,
+      cacheReadTokens: 2,
+      cacheWriteTokens: 1,
+      costNanoUsd: 100_000_000,
+      createdAt: now,
+    };
+    await db.insert(schema.usageRecords).values([
+      { ...row, kind: "router" },
+      { ...row, provider: "web", model: "fetch" },
+    ]);
+    for (const [i, extra] of [
+      null,
+      { billedTo: "org" },
+      { billedTo: "plan", costNanoUsd: 0 },
+      { billedTo: "plan", model: "unlisted-usage-model", costNanoUsd: 0 },
+    ].entries()) {
+      if (extra) await db.insert(schema.usageRecords).values({ ...row, ...extra });
+      for (const actor of [owner, member]) {
+        const money = actor.id === owner.id;
+        const usage = (await usageForRuns(db, org.id, [runId], money)).get(runId);
+        if (!usage) throw new Error("Missing run usage");
+        expect(usage).toMatchObject({ calls: i + 1, tokens: 10 * i, estimated: i >= 2 });
+        expect(usage.models).toHaveLength(i + 1);
+        if (!money) expect(usage.models.every((m) => m.price === null && m.costUsd === null)).toBe(true);
+        if (money && (i === 1 || i === 2)) expect(usage.costUsd).toBeGreaterThanOrEqual(0.1);
+        else expect(usage.costUsd).toBeNull();
+        const section = { key: "all", channelIds: [general.id, general.id] };
+        const views = [
+          await conversationUsage(db, actor.id, org.id, { channelId: general.id }),
+          (await sectionsUsage(db, actor.id, org.id, now)).sections[0]?.usage,
+          (await sidebarUsage(db, actor.id, org.id, [section], now)).sections[0]?.usage,
+          (await botsUsage(db, actor.id, org.id, general.id, now)).bots[0]?.usage,
+        ];
+        for (const view of views) {
+          if (i === 0) expect(view).toMatchObject({ calls: 0, tokens: 0, costUsd: null, models: [] });
+          else expect(view).toEqual(usage);
+        }
+      }
+    }
   } finally {
     await f.close();
   }
