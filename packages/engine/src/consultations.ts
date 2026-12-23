@@ -284,7 +284,7 @@ export function createAskAgentToolSource(
 ): ToolSource {
   const tool: ToolDefinition = {
     name: ASK_AGENT_TOOL,
-    description: `${ASK_TEAM_EXAMPLE} For optional advice, set optional_contribution to the missing evidence or check. Skip if you can do it yourself. Ask only for expertise you lack with full context (they can't see this chat); never repeat a request they already received. Returns immediately and wakes you with their reply. Use ask_user for people, tell_agent for full hand-offs.`,
+    description: `${ASK_TEAM_EXAMPLE} Ask only for expertise you lack with full context (they can't see this chat); never repeat a request they already received. Returns immediately and wakes you with their reply. Use ask_user for people, tell_agent for full hand-offs.`,
     scope: "",
     inputSchema: {
       type: "object",
@@ -295,8 +295,7 @@ export function createAskAgentToolSource(
           type: "string",
           minLength: 1,
           maxLength: 320,
-          description:
-            "Only for discretionary advice. Name what the specialist adds. Skip if another consultation already spent this run's allowance or you are answering one. Omit for required work.",
+          description: "Only for optional advice, once per run: the evidence or check it adds. Omit for required work.",
         },
         artifact_ids: { type: "array", items: { type: "string" }, maxItems: 10 },
       },
