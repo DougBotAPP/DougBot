@@ -284,13 +284,20 @@ export function createAskAgentToolSource(
 ): ToolSource {
   const tool: ToolDefinition = {
     name: ASK_AGENT_TOOL,
-    description: `${ASK_TEAM_EXAMPLE} Ask only for expertise you lack with full context (they can't see this chat); never repeat a request they already received. Returns immediately and wakes you with their reply. Use ask_user for people, tell_agent for full hand-offs.`,
+    description: `${ASK_TEAM_EXAMPLE} For optional advice, set optional_contribution to the missing evidence or check. Skip if you can do it yourself. Ask only for expertise you lack with full context (they can't see this chat); never repeat a request they already received. Returns immediately and wakes you with their reply. Use ask_user for people, tell_agent for full hand-offs.`,
     scope: "",
     inputSchema: {
       type: "object",
       properties: {
         agent: { type: "string", minLength: 2, maxLength: 33, description: "The agent's handle, e.g. @infra." },
         question: { type: "string", minLength: 1, maxLength: 16000 },
+        optional_contribution: {
+          type: "string",
+          minLength: 1,
+          maxLength: 320,
+          description:
+            "Only for discretionary advice. Name what the specialist adds. Skip if another consultation already spent this run's allowance or you are answering one. Omit for required work.",
+        },
         artifact_ids: { type: "array", items: { type: "string" }, maxItems: 10 },
       },
       required: ["agent", "question"],
@@ -301,7 +308,16 @@ export function createAskAgentToolSource(
       const rawQuestion = String(input.question).trim();
       if (!rawQuestion) return refuse("Write the question.");
       const { db } = ctx;
-      const question = await appendArtifacts(db, ctx.orgId, rawQuestion, input.artifact_ids);
+      const optional = typeof input.optional_contribution === "string";
+      const gain = optional ? String(input.optional_contribution).trim() : "";
+      if (optional && (!gain || gain === rawQuestion))
+        return refuse("Name a distinct contribution or proceed without the optional consultation.");
+      const question = await appendArtifacts(
+        db,
+        ctx.orgId,
+        optional ? rawQuestion + "\nRequested contribution: " + gain : rawQuestion,
+        input.artifact_ids,
+      );
       const reached = await reachableAgent(ctx, input.agent, deps.ai, deps.pubsub);
       if (reached.refused) return reached.refused;
       const { target, handle } = reached;
@@ -312,6 +328,8 @@ export function createAskAgentToolSource(
       if (same) return same;
       // This run may itself answer a consultation: the chain goes on from there.
       const parentChain = await chainInfoOf(db, ctx);
+      if (optional && parentChain.chain.length)
+        return refuse("Skip optional follow-ups while answering a consultation. Use your own evidence.");
       const chain = [...parentChain.chain, ctx.agentId];
       if (chain.includes(target.id)) {
         return refuse(`@${handle} is already part of this consultation (it asked you). Answer with what you know.`);
@@ -355,6 +373,15 @@ export function createAskAgentToolSource(
           )
           .limit(1);
         if (repeat) return repeat.status === "open" ? "pending" : "answered";
+        // Optional advice has one place per run, counted under the same lock.
+        if (optional) {
+          const [prior] = await tx
+            .select({ id: agentConsultations.id })
+            .from(agentConsultations)
+            .where(and(eq(agentConsultations.orgId, ctx.orgId), eq(agentConsultations.askerRunId, ctx.runId)))
+            .limit(1);
+          if (prior) return "budget";
+        }
         const channel = await openAgentDm(tx, ctx.orgId, ctx.agentId, target.id);
         return deliverConsultation(tx, channel.id, "question", {
           orgId: ctx.orgId,
@@ -376,6 +403,8 @@ export function createAskAgentToolSource(
           data: { duplicateOf: { agentId: target.id, status: created } },
         };
       }
+      if (created === "budget")
+        return refuse("This run already consulted a teammate. Finish without further optional advice.");
       markOrgResource(ctx.orgId, "consultations");
       await publishConsultEvent(db, deps.pubsub, ctx.orgId, ctx.runId, {
         type: "agent.consulting",
