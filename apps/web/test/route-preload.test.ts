@@ -128,30 +128,95 @@ describe("a route's page loads beside the app (vite-route-preload.ts)", () => {
   });
 });
 
-test("large DM routes preload a bounded set of big dependencies, leaving other large pages alone", () => {
+test("the first screen's files are all listed, its pages' own included; another large page lists only its own", () => {
   const parts = Array.from({ length: 60 }, (_, i) => ({
     type: "chunk",
     fileName: `part-${i}.js`,
-    code: "x".repeat(i === 0 ? 500 : 33_000 + i),
+    facadeModuleId: null,
     imports: [],
   }));
   const route = (file: string) => ({
     type: "chunk",
     fileName: `${file}.js`,
-    facadeModuleId: `/repo/apps/web/src/routes/org.$orgId.${file}.tsx?tsr-split=component`,
+    facadeModuleId: `/repo/apps/web/src/routes/${file}.tsx?tsr-split=component`,
     imports: parts.map((p) => p.fileName),
+  });
+  const page = (path: string) => ({
+    type: "chunk",
+    fileName: `${path.split("/").at(-1)}.js`,
+    facadeModuleId: `/repo/apps/web/src/${path}.tsx`,
+    imports: ["part-0.js"],
   });
   const hook = preloadRoutes().transformIndexHtml as unknown as {
     handler: (html: string, ctx: { bundle: unknown }) => string;
   };
-  const bundle = [...parts, route("dm.agent.$agentId"), route("settings")];
+  const bundle = [
+    ...parts,
+    route("org.$orgId"),
+    route("org.$orgId.dm.agent.$agentId"),
+    route("org.$orgId.c.$channelId"),
+    route("org.$orgId.settings"),
+    route("org.$orgId.home"),
+    page("pages/LabHome"),
+    page("components/lab/LabShell"),
+    page("pages/DmPage"),
+    page("pages/ChannelPage"),
+  ];
   const list = JSON.parse(hook.handler(ROUTE_FILES, { bundle })) as { files: string[]; routes: [string, number[]][] };
-  const at = (path: string) =>
-    list.routes.filter(([p]) => new RegExp(p).test(path)).flatMap(([, ids]) => ids.map((i) => list.files[i]));
-  const dm = at("/org/one/dm/agent/two");
-  expect(dm).toHaveLength(25);
-  expect(dm[0]).toBe("/dm.agent.$agentId.js");
-  expect(dm).toContain("/part-59.js");
-  expect(dm).not.toContain("/part-0.js");
-  expect(at("/org/one/settings")).toEqual(["/settings.js"]);
+  const of = (route: string) => {
+    const [, places] = list.routes.find(([p]) => p === routePattern(`${route}.tsx`)) ?? [];
+    return (places ?? []).map((i) => list.files[i]);
+  };
+  const all = parts.map((p) => `/${p.fileName}`);
+  expect(new Set(of("org.$orgId"))).toEqual(new Set([...all, "/org.$orgId.js", "/LabShell.js"]));
+  expect(new Set(of("org.$orgId.home"))).toEqual(new Set([...all, "/org.$orgId.home.js", "/LabHome.js"]));
+  expect(new Set(of("org.$orgId.dm.agent.$agentId"))).toEqual(
+    new Set([...all, "/org.$orgId.dm.agent.$agentId.js", "/DmPage.js"]),
+  );
+  expect(new Set(of("org.$orgId.c.$channelId"))).toEqual(
+    new Set([...all, "/org.$orgId.c.$channelId.js", "/ChannelPage.js"]),
+  );
+  expect(of("org.$orgId.settings")).toEqual(["/org.$orgId.settings.js"]);
+});
+
+test("a direct conversation's messages are asked for as soon as the boot says which it is", async () => {
+  const requests = async (pathname: string, dms: unknown[]) => {
+    const doc = new DOMParser().parseFromString(INDEX, "text/html");
+    const calls: string[] = [];
+    const script = [...doc.querySelectorAll("script:not([src])")].find((item) =>
+      item.textContent?.includes("__agentesEarlyFetch"),
+    );
+    const win: Record<string, unknown> = {
+      fetch: async (url: string) => {
+        calls.push(url);
+        return new Response(JSON.stringify({ parts: { dms: { status: 200, body: { dms } } } }));
+      },
+    };
+    win.parent = win;
+    const globals = {
+      window: win,
+      document: doc,
+      location: { pathname, search: "" },
+      localStorage: { getItem: () => null },
+    };
+    new Function(...Object.keys(globals), script?.textContent ?? "")(...Object.values(globals));
+    await Bun.sleep(5);
+    // The app still reads the boot's answer itself.
+    const early = win.__agentesEarlyFetch as Record<string, Promise<Response>>;
+    expect((await early["/api/app/organizations/a1/boot"])?.bodyUsed).toBe(false);
+    return calls.filter((url) => url.includes("/messages"));
+  };
+  const dms = [
+    { with: { type: "person", id: "b2" }, channelId: "c-person" },
+    { with: { type: "agent", id: "b2" }, channelId: "c-agent" },
+  ];
+  // The address `fastMessagesQuery` asks: any other would be a second request.
+  expect(await requests("/org/a1/dm/agent/b2", dms)).toEqual([
+    "/api/app/organizations/a1/channels/c-agent/messages?limit=100&include=cards",
+  ]);
+  expect(await requests("/org/a1/dm/person/b2", dms)).toEqual([
+    "/api/app/organizations/a1/channels/c-person/messages?limit=100&include=cards",
+  ]);
+  expect(await requests("/org/a1/dm/agent/new", dms)).toEqual([]);
+  expect(await requests("/org/a1/issues", dms)).toEqual([]);
 });

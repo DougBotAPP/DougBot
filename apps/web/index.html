@@ -67,7 +67,20 @@
           const orgMatch = !isPublic && !hasAs ? /^\/org\/([^/?#]+)/.exec(location.pathname) : null;
           if (orgMatch) {
             const orgId = orgMatch[1];
-            if (window.parent === window) fire(`/api/app/organizations/${orgId}/boot`);
+            const boot = `/api/app/organizations/${orgId}/boot`;
+            if (window.parent === window) fire(boot);
+            // A direct conversation is addressed by who it is with: its messages leave as soon as the boot says which it
+            // is, not once the app has loaded and run (the same address the app asks, `fastMessagesQuery`).
+            const dmMatch = /^\/org\/[^/?#]+\/dm\/(agent|person)\/([^/?#]+)\/?$/.exec(location.pathname);
+            if (dmMatch && early[boot]) {
+              Promise.resolve(early[boot])
+                .then((r) => (r.ok ? r.clone().json() : null))
+                .then((b) => {
+                  const dm = b?.parts?.dms?.body?.dms?.find((d) => d.with?.type === dmMatch[1] && d.with?.id === dmMatch[2]);
+                  if (dm) fire(`/api/app/organizations/${orgId}/channels/${dm.channelId}/messages?limit=100&include=cards`);
+                })
+                .catch(() => {});
+            }
             if (/^\/org\/[^/?#]+\/routines\/?$/.test(location.pathname)) {
               fire(`/api/app/organizations/${orgId}/routines`);
             }

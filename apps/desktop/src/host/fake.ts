@@ -699,6 +699,7 @@ export function createFakeHost(
           reject("cancelled");
         };
       }),
+    quietSeconds: async () => 0,
     cancelUpdate: async () => dropUpdate?.(),
     appUpdateFound: async () => false,
     onUpdateProgress: (cb) => {

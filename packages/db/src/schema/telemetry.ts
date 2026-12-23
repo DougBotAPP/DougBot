@@ -57,3 +57,19 @@ export const instanceServerUpdate = pgTable(
   },
   (t) => [check("instance_server_update_one_row", sql`${t.id} = 1`)],
 );
+
+/**
+ * The newest model list this server read from DougBot's site (docs/adr/doug-0225-model-list-feed.md), as it was signed:
+ * one row, checked again at each start, so a server that starts with no internet still knows the models its agents use.
+ * Not a tenant's, so no `org_id`.
+ */
+export const instanceModelFeed = pgTable(
+  "instance_model_feed",
+  {
+    id: integer().primaryKey().default(1),
+    revision: integer().notNull(),
+    signed: jsonb().$type<{ body: string; signature: string; keyId: string }>().notNull(),
+    fetchedAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [check("instance_model_feed_one_row", sql`${t.id} = 1`)],
+);

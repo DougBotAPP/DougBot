@@ -15,6 +15,7 @@ import { OFFER_ACT_KINDS } from "../learned-words";
 import { insertMessage, type MessageView, messageView } from "../messages";
 import { can, getMembership } from "../organizations";
 import { enqueue } from "../outbox";
+import { initiativeFeedback } from "../proactivity";
 import { personLocale } from "../requester";
 import { isRightHand, isRightHandId, rightHandReader } from "../right-hand";
 import type { RondaSources } from "../ronda-changes";
@@ -461,6 +462,10 @@ export async function runBlockAct(
     await release();
     throw error;
   }
+  if (row.kind.startsWith("propose_") || row.kind === "dismiss_proposal")
+    await initiativeFeedback(deps.db, orgId, userId, artifactId, row.kind !== "dismiss_proposal").catch(
+      () => undefined,
+    );
   await markBlockActed(deps, userId, orgId, artifactId, a.version, act).catch(() => undefined);
   return { act, done: true, messageId };
 }

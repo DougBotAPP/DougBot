@@ -143,6 +143,8 @@ export interface ModelInfo {
   pick?: boolean;
   /** No prices known (a workspace's own endpoint, ADR 0146): its calls cost 0 and count tokens only. */
   unpriced?: true;
+  /** The code this row needs (`MODEL_FEED_LEVEL`, `model-feed.ts`); absent: any server can run it. */
+  needs?: number;
   /** A workspace endpoint's name (ADR 0146), which the pickers group its models under. */
   endpoint?: string;
 }
@@ -927,6 +929,17 @@ export const MODEL_CATALOG: Record<string, ModelInfo> = {
   },
 };
 
+/**
+ * Claude Code's aliases (`--model fable|opus|sonnet|haiku`) and today's ids in the catalog. Beside it, so the model list
+ * read while the server runs moves both (docs/adr/doug-0225-model-list-feed.md).
+ */
+export const CLAUDE_CODE_ALIASES: Record<"fable" | "opus" | "sonnet" | "haiku", string> = {
+  fable: "claude-fable-5-2",
+  opus: "claude-opus-5-6",
+  sonnet: "claude-sonnet-5-6",
+  haiku: "claude-haiku-5-5",
+};
+
 /** Models a provider lists at run time (OpenRouter's, `openrouter.ts`), beside the fixed catalog. */
 let listed = new Map<string, ModelInfo>();
 
@@ -1018,6 +1031,10 @@ const MODEL_FAMILY =
   "(?:claude|gpt|gemini|deepseek)-(?=[a-z0-9.-]*?(?:\\d|\\b(?:opus|sonnet|haiku|fable|pro|flash|lite|chat|reasoner|coder)\\b))[a-z0-9]+(?:[.-][a-z0-9]+)*";
 
 let modelNames: RegExp | undefined;
+/** The catalog changed: its names are read again. */
+export const forgetModelNames = () => {
+  modelNames = undefined;
+};
 const modelNamePattern = () => {
   const known = Object.entries(MODEL_CATALOG).flatMap(([id, model]) => {
     const bare = id.slice(id.indexOf(":") + 1);

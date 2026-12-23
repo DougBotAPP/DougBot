@@ -283,7 +283,7 @@ html:not([data-pointer]) .gen-card__dots button:focus-visible {
   .gen-card__sep {
     display: none;
   }
-  .gen-card__foot:has(.gen-card__sep) > .ac-btn {
+  .gen-card__foot > .gen-card__sep ~ .ac-btn {
     grid-column: 1 / -1;
     justify-self: end;
   }

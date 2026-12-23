@@ -74071,5 +74071,140 @@
   },
   "notifications.what.taskReminder": {
     "value": "Your task is at {{time}}"
+  },
+  "settings.section.proactivity": {
+    "value": "Proactivity"
+  },
+  "settings.sectionText.proactivity": {
+    "value": "Choose when agents can start a conversation with you."
+  },
+  "proactivity.enabled": {
+    "value": "Allow agents to start conversations"
+  },
+  "proactivity.frequency": {
+    "value": "How often {{name}} checks in"
+  },
+  "proactivity.follow": {
+    "value": "Follow-ups"
+  },
+  "proactivity.empty": {
+    "value": "Nothing to follow up on right now."
+  },
+  "proactivity.subjects": {
+    "value": "Topics"
+  },
+  "proactivity.alerts": {
+    "value": "Alerts"
+  },
+  "proactivity.sources": {
+    "value": "Sources"
+  },
+  "proactivity.startHour": {
+    "value": "Start time"
+  },
+  "proactivity.endHour": {
+    "value": "End time"
+  },
+  "proactivity.dailyLimit": {
+    "value": "Daily message limit"
+  },
+  "proactivity.allowUrgent": {
+    "value": "Allow urgent interruptions"
+  },
+  "proactivity.quietMeetings": {
+    "value": "Mute during meetings"
+  },
+  "proactivity.learning": {
+    "value": "Learn from my responses"
+  },
+  "proactivity.reset": {
+    "value": "Reset learning"
+  },
+  "proactivity.resetHelp": {
+    "value": "Agents will stop using your previous responses to adjust suggestions. Your settings will stay the same."
+  },
+  "proactivity.topics.deadlines": {
+    "value": "Deadlines and deliveries"
+  },
+  "proactivity.topics.conflicts": {
+    "value": "Schedule conflicts"
+  },
+  "proactivity.topics.replies": {
+    "value": "Unanswered messages"
+  },
+  "proactivity.topics.commitments": {
+    "value": "Pending commitments"
+  },
+  "proactivity.topics.blocked": {
+    "value": "Blocked work"
+  },
+  "proactivity.topics.next": {
+    "value": "Next steps"
+  },
+  "proactivity.topics.opportunities": {
+    "value": "Business opportunities"
+  },
+  "proactivity.topics.ideas": {
+    "value": "Ideas and suggestions"
+  },
+  "proactivity.mode.instant": {
+    "value": "Right away"
+  },
+  "proactivity.mode.digest": {
+    "value": "Daily digest"
+  },
+  "proactivity.mode.off": {
+    "value": "Off"
+  },
+  "proactivity.status.open": {
+    "value": "Open"
+  },
+  "proactivity.status.paused": {
+    "value": "Paused"
+  },
+  "proactivity.status.snoozed": {
+    "value": "Snoozed"
+  },
+  "proactivity.status.digest": {
+    "value": "In digest"
+  },
+  "proactivity.until": {
+    "value": "Snoozed until {{when}}"
+  },
+  "proactivity.resolve": {
+    "value": "Resolved"
+  },
+  "proactivity.snooze": {
+    "value": "Snooze"
+  },
+  "proactivity.accept": {
+    "value": "Mark as helpful"
+  },
+  "proactivity.tomorrow": {
+    "value": "Tomorrow at 9 AM"
+  },
+  "proactivity.custom": {
+    "value": "Choose date and time"
+  },
+  "proactivity.future": {
+    "value": "Choose a future time within 365 days."
+  },
+  "proactivity.stats.sent": {
+    "value": "Sent"
+  },
+  "proactivity.stats.costPerAcceptance": {
+    "value": "Cost per accepted suggestion"
+  },
+  "proactivity.stats.accepted": {
+    "value": "Accepted"
+  },
+  "proactivity.stats.dismissed": {
+    "value": "Dismissed"
+  },
+  "proactivity.stats.ignored": {
+    "value": "Ignored"
+  },
+  "proactivity.stats.snoozed": {
+    "value": "Snoozed"
   }
 }

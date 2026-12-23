@@ -1,4 +1,6 @@
+import { type Executor, sql } from "@dougbot/db";
 import { cutText } from "./format";
+import { activeInitiatives } from "./proactivity";
 import { maskCredentials } from "./tool-detail";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
 
@@ -14,6 +16,7 @@ interface Check {
   at: string;
   match?: string;
   attempts: number;
+  initiativeId?: string;
 }
 
 export const CHECKS_PROPERTY = {
@@ -84,19 +87,73 @@ export function amendChecks(raw: unknown, edits: unknown, now: Date) {
       return { error: "Give verify and a future ISO timestamp at with time zone within 90 days." } as const;
     if (edit.match !== undefined && (match.length < 6 || match.length > 100))
       return { error: "Use a distinctive match of 6–100 characters or omit it." } as const;
-    open.set(key, { key, verify, at: new Date(at).toISOString(), ...(match ? { match } : {}), attempts: 0 });
+    const initiativeId = open.get(key)?.initiativeId;
+    open.set(key, {
+      key,
+      ...(initiativeId ? { initiativeId } : {}),
+      verify,
+      at: new Date(at).toISOString(),
+      ...(match ? { match } : {}),
+      attempts: 0,
+    });
   }
   if (open.size > LIMIT) return { error: "At most 12 open checks. Close resolved checks first." } as const;
   return { checks: [...open.values()], closed } as const;
 }
 
-export function reviewChecks(raw: unknown, now: Date, evidence: string) {
-  const checks = checksOf(raw).map((c) => ({ ...c }));
+// Keep the verification text private. Only the server can attach a delivered initiative to a check.
+export async function linkChecks(
+  db: Executor,
+  orgId: string,
+  routineId: string,
+  before: unknown,
+  patch: ReturnType<typeof amendChecks>,
+  edits: unknown,
+  initiativeId?: string,
+) {
+  if (!patch.checks || !Array.isArray(edits)) return;
+  const previous = checksOf(before);
+  for (const check of patch.checks) {
+    if (initiativeId && !check.initiativeId && edits.some((e) => e.key === check.key))
+      check.initiativeId = initiativeId;
+  }
+  const done = previous.flatMap((c) =>
+    c.initiativeId && !patch.checks.some((next) => next.initiativeId === c.initiativeId) ? [c.initiativeId] : [],
+  );
+  if (done.length)
+    await db.execute(sql`update proactive_initiatives set status='resolved', acted_at=now(),until_at=null
+    where org_id=${orgId} and routine_id=${routineId} and status in ('open','paused','snoozed','digest')
+    and id in (${sql.join(
+      done.map((id) => sql`${id}::uuid`),
+      sql`,`,
+    )})`);
+}
+
+export async function checkStates(
+  db: Executor,
+  orgId: string,
+  routineId: string,
+  userId: string,
+  raw: unknown,
+  now: Date,
+) {
+  const ids = checksOf(raw).flatMap((c) => (c.initiativeId ? [c.initiativeId] : []));
+  if (!ids.length) return undefined;
+  const current = await activeInitiatives(db, orgId, userId, now, { checks: { ids, routineId } });
+  return new Map(current.map((row) => [row.id, row.status]));
+}
+
+export function reviewChecks(raw: unknown, now: Date, evidence: string, states?: Map<string, string>) {
+  const checks = checksOf(raw)
+    .filter((c) => !c.initiativeId || states?.has(c.initiativeId))
+    .map((c) => ({ ...c }));
   const hits: string[] = [];
   const due: string[] = [];
   const lines: string[] = [];
   const source = evidence.split("\n").filter((l) => l.trimStart().startsWith("- "));
   for (const c of checks.sort((a, b) => a.at.localeCompare(b.at))) {
+    const status = c.initiativeId && states?.get(c.initiativeId);
+    if (status === "paused" || status === "snoozed") continue;
     const needle = c.match?.toLowerCase();
     const found = needle && source.find((l) => l.toLowerCase().includes(needle));
     if (found) hits.push(`[${c.key}] Possible new evidence: ${cutText(found.trim(), 480)}`);

@@ -90,7 +90,8 @@ export function signFeed(body: MarketplaceFeedBody, privateKey: string): SignedM
   return signBody(body, privateKey);
 }
 
-function signBody(body: object, privateKey: string): SignedMarketplaceFeed {
+/** Signs any body served with the feed's key; each kind of body names itself, so none is read as another. */
+export function signBody(body: object, privateKey: string): SignedMarketplaceFeed {
   const key = createPrivateKey({ key: Buffer.from(privateKey, "base64"), format: "der", type: "pkcs8" });
   const bytes = Buffer.from(JSON.stringify(body));
   const publicKey = createPublicKey(key).export({ type: "spki", format: "der" }).toString("base64");
@@ -161,7 +162,8 @@ export function openFeedLink(signed: unknown, publicKey: string, shareId: string
   return { format: raw.format, kind: "link", issuedAt: raw.issuedAt, shareId, unlisted: raw.unlisted !== false, item };
 }
 
-function openSigned(signed: unknown, publicKey: string): unknown {
+/** Checks a signed body and reads its JSON; the shape is the caller's to check. */
+export function openSigned(signed: unknown, publicKey: string): unknown {
   if (!signed || typeof signed !== "object") throw new FeedError("invalid");
   const { body, signature } = signed as Partial<SignedMarketplaceFeed>;
   if (typeof body !== "string" || typeof signature !== "string") throw new FeedError("invalid");

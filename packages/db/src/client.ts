@@ -1975,6 +1975,37 @@ export const EXTRA_COLUMNS = [
   // proactivity level and watched sources.
   `ALTER TABLE "agents" ADD COLUMN IF NOT EXISTS "proactivity" jsonb NOT NULL DEFAULT '{}'::jsonb`,
   `ALTER TABLE "routines" ADD COLUMN IF NOT EXISTS "proactivity" jsonb`,
+  // The key belongs to a person across agents. A retry or a second agent cannot publish the same event twice.
+  `CREATE TABLE IF NOT EXISTS proactive_initiatives (
+    id uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    org_id uuid NOT NULL, user_id text NOT NULL,
+    FOREIGN KEY (org_id, user_id) REFERENCES organization_members(org_id, user_id) ON DELETE CASCADE,
+    agent_id uuid NOT NULL REFERENCES agents(id) ON DELETE CASCADE,
+    routine_id uuid NOT NULL REFERENCES routines(id) ON DELETE CASCADE,
+    run_id uuid NOT NULL,
+    event_key text NOT NULL,
+    topic text NOT NULL,
+    source text,
+    source_channel_id uuid,
+    source_ref jsonb,
+    plan_at timestamptz,
+    task_id uuid,
+    channel_id uuid NOT NULL REFERENCES channels(id) ON DELETE CASCADE,
+    message_id uuid,
+    body text NOT NULL,
+    status text NOT NULL DEFAULT 'open',
+    until_at timestamptz,
+    expires_at timestamptz,
+    digest_at timestamptz,
+    sent_at timestamptz,
+    snoozed_at timestamptz,
+    acted_at timestamptz,
+    created_at timestamptz NOT NULL DEFAULT now(),
+    UNIQUE(org_id, user_id, event_key)
+  )`,
+  `CREATE INDEX IF NOT EXISTS proactive_recent ON proactive_initiatives (org_id, user_id, created_at)`,
+  `CREATE INDEX IF NOT EXISTS proactive_due ON proactive_initiatives (until_at) WHERE status = 'snoozed'`,
+  `CREATE INDEX IF NOT EXISTS proactive_by_message ON proactive_initiatives (org_id, message_id)`,
   // Flexible internal CRM & extended Boards (docs/adr/doug-0088-flexible-crm-boards.md): companies, contacts,
   // typed board fields, stage metadata, per-board audience, card links/values/archival, immutable card activity,
   // and WhatsApp chat contact link.
@@ -2893,6 +2924,8 @@ export const EXTRA_COLUMNS = [
   // marks its hold taken, and the charges' rows are found by when they were taken.
   `ALTER TABLE "wallet_relay_holds" ADD COLUMN IF NOT EXISTS "taken_at" timestamp with time zone`,
   `CREATE INDEX IF NOT EXISTS "wallet_charges_sent_index" ON "wallet_charges" ("wallet", "sent_at")`,
+  // A batch marked sent, found by its key instead of by reading every charge.
+  `CREATE INDEX IF NOT EXISTS "wallet_charges_batch_index" ON "wallet_charges" ("batch_id") WHERE "batch_id" IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS "wallet_relay_ai_charges_charged_index" ON "wallet_relay_ai_charges" ("wallet", "charged_at")`,
   // A voice session's heartbeat, so the sweep picks up one a restart lost at its next tick, and a session whose charge
   // the wallet service refused for good, parked and holding nothing (docs/adr/doug-0135-doug-wallet.md §6, §8.2, §8.3).
@@ -2986,6 +3019,14 @@ export const EXTRA_COLUMNS = [
     "due_at" timestamp with time zone NOT NULL DEFAULT now(),
     "last_error" text,
     CONSTRAINT "instance_marketplace_feed_one_row" CHECK ("id" = 1)
+  )`,
+  // The newest model list read from DougBot's site (docs/adr/doug-0225-model-list-feed.md): no tenant's.
+  `CREATE TABLE IF NOT EXISTS "instance_model_feed" (
+    "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+    "revision" integer NOT NULL,
+    "signed" jsonb NOT NULL,
+    "fetched_at" timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT "instance_model_feed_one_row" CHECK ("id" = 1)
   )`,
   `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "feed_key" text`,
   `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "feed_submission" jsonb`,

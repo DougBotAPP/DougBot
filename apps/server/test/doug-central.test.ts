@@ -1,4 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
+import type { DougCentralOverview } from "@dougbot/client/lib/doug-central";
+import { schema, sql } from "@dougbot/db";
 import { browser, createTestServer, joinByInvitation, signUp, type TestServer } from "./harness";
 
 /** Doug Central over HTTP (docs/adr/doug-0212-doug-central.md): the person's own, each workspace on its own. */
@@ -11,7 +13,7 @@ afterEach(async () => {
 });
 
 async function workspace(b: ReturnType<typeof browser>, name: string) {
-  const res = await b("/api/app/organizations", { json: { name } });
+  const res = await b("/api/app/organizations", { json: { name, finished: true } });
   expect(res.ok).toBe(true);
   return ((await res.json()) as { organization: { id: string } }).organization.id;
 }
@@ -160,4 +162,65 @@ test("signed in only, CSRF-checked, validated, and each workspace answers for it
     "/app/doug-central/colors/{orgId}",
   ])
     expect(Object.keys(doc.paths)).toContain(path);
+});
+
+test("the overview keeps personal follow-ups in their workspace and separate from decisions", async () => {
+  t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+  const ana = browser(t);
+  await signUp(ana, "ana@example.com");
+  const { user } = (await (await ana("/api/app/me")).json()) as { user: { id: string } };
+  const orgId = await workspace(ana, "Oficina Norte");
+  const other = await workspace(ana, "Padaria Aurora");
+  expect(other).not.toBe(orgId);
+  const bia = await joinByInvitation(t, ana, orgId, "bia@example.com");
+  const overview = async (account: typeof ana) => {
+    const response = await account("/api/app/doug-central");
+    expect(response.status).toBe(200);
+    return (await response.json()) as DougCentralOverview;
+  };
+  const agentId = (await overview(ana)).workspaces.find((w) => w.orgId === orgId)?.doug?.agentId;
+  if (!agentId) throw new Error("Missing Doug");
+  const sent = await ana("/api/app/doug-central/dispatch", { json: { orgIds: [orgId], body: "Bom dia!" } });
+  const { results } = (await sent.json()) as { results: { channelId: string; messageId: string }[] };
+  const dm = results[0];
+  if (!dm?.channelId) throw new Error("Missing DM");
+  const [routine] = await t.db
+    .insert(schema.routines)
+    .values({
+      orgId,
+      agentId,
+      name: "Ronda",
+      prompt: "Check deadlines",
+      target: { type: "dm" },
+      triggerType: "schedule",
+    })
+    .returning();
+  if (!routine) throw new Error("Missing routine");
+  for (const status of ["open", "digest", "paused", "snoozed", "resolved", "dismissed"]) {
+    await t.db.execute(sql`insert into proactive_initiatives
+        (org_id, user_id, agent_id, routine_id, run_id, event_key, topic, channel_id, message_id, body, status, source)
+        values (${orgId}, ${user.id}, ${agentId}, ${routine.id}, gen_random_uuid(), ${status}, 'deadlines',
+          ${dm.channelId}, ${status === "open" ? dm.messageId : null}, ${`personal ${status}`}, ${status}, 'tasks')`);
+  }
+  const view = await overview(ana);
+  expect(view.decisions).toEqual([]);
+  const items = view.workspaces.find((w) => w.orgId === orgId)?.initiatives ?? [];
+  expect(items.map((item) => item.status).sort()).toEqual(["digest", "open"]);
+  const item = items.find((item) => item.status === "open");
+  expect(item).toMatchObject({ agentId, text: "personal open", channelId: dm.channelId, messageId: dm.messageId });
+  expect(item).not.toHaveProperty("source");
+  expect(view.workspaces.find((w) => w.orgId === other)?.initiatives).toEqual([]);
+  expect((await overview(bia)).workspaces[0]?.initiatives).toEqual([]);
+  const act = (who: typeof ana, org: string) =>
+    who(`/api/app/organizations/${org}/me/proactivity/actions`, { json: { id: item?.id, action: "resolve" } });
+  expect((await act(bia, orgId)).status).toBe(404);
+  expect((await act(ana, other)).status).toBe(404);
+  expect((await act(ana, orgId)).status).toBe(200);
+  expect((await overview(ana)).workspaces.flatMap((w) => w.initiatives?.map((i) => i.status) ?? [])).toEqual([
+    "digest",
+  ]);
+  await t.db.execute(
+    sql`delete from channel_members where org_id=${orgId} and channel_id=${dm.channelId} and user_id=${user.id}`,
+  );
+  expect((await overview(ana)).workspaces.find((w) => w.orgId === orgId)?.initiatives).toEqual([]);
 });

@@ -49,6 +49,7 @@ export const SETTINGS_SECTIONS: {
   { id: "account", icon: "person", allowed: () => true },
   // What reaches my devices as a notification here (ADR 0071 §8).
   { id: "notifications", icon: "bell", allowed: () => true },
+  { id: "proactivity", icon: "eye", allowed: () => true },
   // The desktop app for this computer and the phone apps, for everyone: a tab of Your account.
   { id: "download", icon: "download", allowed: () => true },
   // Who approves for me, and whom I approve for (ADR 0139).

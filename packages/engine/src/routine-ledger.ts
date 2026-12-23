@@ -8,6 +8,7 @@ import { deliverRoutineReport, routineDeliveryBlock } from "./hand-off";
 import { releaseRoutineEmails } from "./mail/inbound";
 import { notifyRoutineFailed, notifyRoutineFinished, resolveRoutineTrouble } from "./notification-producers";
 import { enqueue } from "./outbox";
+import { claimInitiative } from "./proactive-delivery";
 import { lodiFor, lodiSwitches, saidKey, saidOnce } from "./right-hand-proactive";
 import { startGatheredRun, startGatheredRuns } from "./routine-events";
 import {
@@ -256,7 +257,12 @@ async function reportEveryTime(
   const brief = await routineBriefOfRun(deps.db, run);
   if (brief?.report !== "always") return null;
   const [row] = await deps.db
-    .select({ status: routineRuns.status, code: routineRuns.code, finishedAt: routineRuns.finishedAt })
+    .select({
+      status: routineRuns.status,
+      code: routineRuns.code,
+      finishedAt: routineRuns.finishedAt,
+      event: routineRuns.event,
+    })
     .from(routineRuns)
     .where(and(eq(routineRuns.id, ref.routineRunId), eq(routineRuns.orgId, ref.orgId)));
   if (!row || row.finishedAt || row.status === "reported" || !OPEN.includes(row.status)) return null;
@@ -272,6 +278,17 @@ async function reportEveryTime(
         );
       return { block };
     }
+    const decision = await claimInitiative(tx, {
+      orgId: run.orgId,
+      runId: run.id,
+      agentId,
+      brief,
+      event: row.event,
+      text: record,
+      privateWake: true,
+      now: new Date(),
+    });
+    if (decision.kind === "quiet") return { delivered: null };
     return {
       delivered: await deliverRoutineReport(tx, {
         run: { id: run.id, orgId: run.orgId, agentId },

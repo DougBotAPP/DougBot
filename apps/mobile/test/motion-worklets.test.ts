@@ -65,8 +65,9 @@ function loader(caller: (typeof CALLERS)[number]) {
   return load;
 }
 
-// hover-pill.ts is the web's alone (a listener on the document); the phone never loads it, so no worklet transform.
-const WEB_ONLY = new Set(["hover-pill.ts"]);
+// hover-pill.ts and beat.ts are the web's alone (listeners on the document, CSS animations); the phone never loads
+// them, so no worklet transform.
+const WEB_ONLY = new Set(["beat.ts", "hover-pill.ts"]);
 const FILES = readdirSync(motionDir).filter((f) => f.endsWith(".ts") && !f.endsWith(".gen.ts") && !WEB_ONLY.has(f));
 
 const from = { x: 148, y: 380, size: 93.75 };

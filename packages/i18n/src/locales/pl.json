@@ -4935,7 +4935,8 @@
       "keysPersonal": "AI i aplikacje",
       "membersPersonal": "Osoby",
       "governance": "Zabezpieczenia i nadzór",
-      "mcps": "Serwery MCP narzędzi CLI"
+      "mcps": "Serwery MCP narzędzi CLI",
+      "proactivity": "Proaktywność"
     },
     "notOpen": "Twoja rola w tej przestrzeni roboczej nie otwiera sekcji {{section}}. Osoba zarządzająca rolami może ją dla ciebie otworzyć.",
     "nav": "Sekcje ustawień",
@@ -4981,7 +4982,8 @@
       "membersPersonal": "Kto jest tu z tobą.",
       "rolesPersonal": "Co może robić każda osoba tutaj. Właściciel może wszystko.",
       "governance": "Co agenci mogą robić, jeden przełącznik, który ich zatrzymuje, i czego próbowali.",
-      "mcps": "Serwery MCP, które każde CLI ładuje na komputerze, i skąd pochodzą. Wyłączenie tutaj działa tylko w turach DougBot."
+      "mcps": "Serwery MCP, które każde CLI ładuje na komputerze, i skąd pochodzą. Wyłączenie tutaj działa tylko w turach DougBot.",
+      "proactivity": "Wybierz, kiedy agenci mogą sami rozpocząć z Tobą rozmowę."
     },
     "support": {
       "title": "Skontaktuj się z pomocą",
@@ -32501,6 +32503,59 @@
       "write": "Napisz powyżej pierwsze zadanie, tak jak byś to powiedział na głos.",
       "calendar": "Twoje spotkania pojawią się tutaj, gdy połączysz kalendarz.",
       "connect": "Połącz kalendarz"
+    }
+  },
+  "proactivity": {
+    "enabled": "Zezwól agentom na kontakt",
+    "frequency": "Częstotliwość kontroli agenta {{name}}",
+    "follow": "Sprawy do śledzenia",
+    "empty": "Nie ma teraz żadnych spraw do śledzenia.",
+    "subjects": "Tematy",
+    "alerts": "Powiadomienia",
+    "sources": "Źródła",
+    "startHour": "Godzina rozpoczęcia",
+    "endHour": "Godzina zakończenia",
+    "dailyLimit": "Dzienny limit wiadomości",
+    "allowUrgent": "Zezwalaj na pilne powiadomienia",
+    "quietMeetings": "Wyciszaj podczas spotkań",
+    "learning": "Ucz się z moich odpowiedzi",
+    "reset": "Zresetuj uczenie",
+    "resetHelp": "Agenci przestaną dostosowywać sugestie na podstawie wcześniejszych odpowiedzi. Ustawienia pozostaną bez zmian.",
+    "topics": {
+      "deadlines": "Terminy i dostawy",
+      "conflicts": "Konflikty w kalendarzu",
+      "replies": "Wiadomości bez odpowiedzi",
+      "commitments": "Zaległe zobowiązania",
+      "blocked": "Zablokowana praca",
+      "next": "Kolejne kroki",
+      "opportunities": "Szanse biznesowe",
+      "ideas": "Pomysły i sugestie"
+    },
+    "mode": {
+      "instant": "Od razu",
+      "digest": "Podsumowanie dnia",
+      "off": "Wyłączone"
+    },
+    "status": {
+      "open": "Otwarte",
+      "paused": "Wstrzymano",
+      "snoozed": "Odłożono",
+      "digest": "W podsumowaniu"
+    },
+    "until": "Odłożono do {{when}}",
+    "resolve": "Rozwiązane",
+    "snooze": "Odłóż",
+    "accept": "Oznacz jako przydatne",
+    "tomorrow": "Jutro o 9:00",
+    "custom": "Wybierz datę i godzinę",
+    "future": "Wybierz czas w ciągu najbliższych 365 dni.",
+    "stats": {
+      "sent": "Wysłane",
+      "costPerAcceptance": "Koszt zaakceptowanej sugestii",
+      "accepted": "Przyjęte",
+      "dismissed": "Odrzucone",
+      "ignored": "Zignorowane",
+      "snoozed": "Odłożone"
     }
   }
 }

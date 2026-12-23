@@ -897,7 +897,7 @@ html:not([data-pointer]) .lab-side__doug:focus-visible {
 }
 .lab-side__row-more {
   position: absolute;
-  top: 8px;
+  top: var(--row-more-top, 8px);
   right: 8px;
   opacity: 0;
 }
@@ -905,14 +905,16 @@ html:not([data-pointer]) .lab-side__doug:focus-visible {
 .lab-side__row-more[aria-expanded="true"] {
   opacity: 1;
 }
-.lab-side__item:is(:hover, :focus-within) .lab-side__row-time,
-.lab-side__item:has(> .lab-side__row-more[aria-expanded="true"]) .lab-side__row-time {
-  /* Also while its menu is open: the pointer has left the row for the menu, the "…" stays in the time's place. */
+.lab-side__item:is(:hover, :focus-within) .lab-side__row-time {
   visibility: hidden;
 }
+/* Also while its menu is open: the pointer has left the row for the menu, the "…" stays in the time's place. */
+.lab-side__item:has(> .lab-side__row-more[aria-expanded="true"]) {
+  --row-time: hidden;
+}
 /* A row of one line (nothing said, no role, no topic): its menu on that line's middle, as its time is. */
-.lab-side__item:not(:has(.lab-side__row-bottom)) > .lab-side__row-more {
-  top: 18px;
+.lab-side__item:not(:has(.lab-side__row-bottom)) {
+  --row-more-top: 18px;
 }
 @media (hover: none) and (pointer: coarse) {
   .lab-side__row-more {
@@ -1243,6 +1245,7 @@ html[data-shape="lab"] .lab-side__item[data-moving] {
   line-height: 20px;
 }
 .lab-side__row-time {
+  visibility: var(--row-time, inherit);
   flex: none;
   margin-left: auto;
   color: var(--faint);

@@ -12,7 +12,7 @@ import { type ApiClient, keys, pickSnapshotQueries, prefetchDmRoute } from "@dou
 import { Avatar, BotVivo, installLiquidGlass } from "@dougbot/ui";
 import { SETTLE_CAP_MS, SETTLE_QUIET_MS } from "@/lib/desktop";
 import { mermaidRunsApart } from "@/lib/mermaid";
-import { ALIVE_MAX, GLASS_ALIVE, MAC_ALIVE_MAX, MAC_GLASS_ALIVE } from "../../../packages/ui/src/components/bot-budget";
+import { ALIVE_MAX, GLASS_ALIVE } from "../../../packages/ui/src/components/bot-budget";
 
 const ROOT = path.join(import.meta.dir, "../../..");
 
@@ -95,12 +95,9 @@ describe("Mac desktop web performance regressions", () => {
     expect(src).toMatch(/if\s*\(\s*!ro\s*\|\|\s*!isNativeResizeObserver\(\)\s*\)/);
   });
 
-  test("bot budget defines tighter macOS live WebGL limits while keeping standard caps intact", () => {
-    expect(GLASS_ALIVE).toBe(24);
-    expect(ALIVE_MAX).toBe(96);
-    expect(MAC_GLASS_ALIVE).toBe(4);
-    expect(MAC_ALIVE_MAX).toBe(12);
-    expect(MAC_GLASS_ALIVE).toBeLessThanOrEqual(GLASS_ALIVE / 4);
+  test("the faces drawn live at once are few, in every browser and app", () => {
+    expect(GLASS_ALIVE).toBeLessThanOrEqual(4);
+    expect(ALIVE_MAX).toBeLessThanOrEqual(12);
   });
 
   test("desktop.css disables heavy blur on all desktop platforms with -webkit prefix first and preserves auto content-visibility", () => {
@@ -121,8 +118,7 @@ describe("Mac desktop web performance regressions", () => {
     stop();
   });
 
-  test("idle agents on macOS desktop render static BotFace without mounting canvas elements", () => {
-    document.documentElement.dataset.desktop = "mac";
+  test("idle agents render a still face without mounting canvas elements", () => {
     const avatarView = render(createElement(Avatar, { kind: "agent", name: "Rosa", size: "md", state: "idle" }));
     expect(avatarView.container.querySelectorAll("canvas").length).toBe(0);
     expect(avatarView.container.querySelector(".ac-bot")).toBeTruthy();

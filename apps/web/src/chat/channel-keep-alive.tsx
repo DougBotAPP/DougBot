@@ -1,28 +1,30 @@
-import type { Channel } from "@dougbot/client";
+import type { Channel, DirectMessage } from "@dougbot/client";
 import { keys } from "@dougbot/client/boot";
-import { QueryClientContext } from "@tanstack/react-query";
+import { type QueryClient, QueryClientContext } from "@tanstack/react-query";
 import { useRouterState } from "@tanstack/react-router";
 import {
   Activity,
   Component,
   createContext,
   createRef,
-  lazy,
   memo,
   type ReactNode,
   Suspense,
   useContext,
+  useLayoutEffect,
   useMemo,
   useState,
 } from "react";
 import { ChannelSkeleton } from "@/chat/ChannelSkeleton";
+import { KEPT_AWAY } from "@/chat/on-screen";
+import { readyLazy } from "@/lib/ready-lazy";
 
 /**
  * The last conversations opened stay mounted, out of sight, so going back to one is a switch and not a new page: its
  * messages, its scroll, its draft and what was open in it are where they were. Each one waits in React's `Activity`
  * hidden: its effects are cleaned up (no shortcut, read mark, live subscription or window title of a conversation not
- * on screen) and its state and DOM stay. Only channels' own page (`/org/$orgId/c/$channelId`); the pool belongs to one
- * workspace and starts empty in another.
+ * on screen) and its state and DOM stay. A channel's page (`/org/$orgId/c/$channelId`) and a direct message's, with an
+ * agent or a person (`/org/$orgId/dm/…`), share one pool; it belongs to one workspace and starts empty in another.
  *
  * The page reads some things once, as it opens: where to open (the last read message, with its line, ADR 0108's
  * `openAt`), a search hit carried over, a thread or an agent the address names. So a conversation comes back warm
@@ -34,15 +36,31 @@ import { ChannelSkeleton } from "@/chat/ChannelSkeleton";
 
 /** The channel's page, as its route names it. */
 export const CHANNEL_ROUTE_ID = "/org/$orgId/c/$channelId";
-/** How many conversations stay mounted, the one on screen included. */
-export const KEPT_CHANNELS = 4;
+/** A direct message's pages, as their routes name them, and who each is with. */
+export const DM_ROUTE_IDS = {
+  "/org/$orgId/dm/agent/$agentId": { dm: "agent", param: "agentId" },
+  "/org/$orgId/dm/person/$userId": { dm: "person", param: "userId" },
+} as const;
+/** How many conversations stay mounted, the one on screen included: the handful a person goes back and forth between. */
+export const KEPT_CHANNELS = 6;
 
 export const loadChannelPage = () => import("@/pages/ChannelPage");
-export const LazyChannelPage = lazy(() => loadChannelPage().then((m) => ({ default: m.ChannelPage })));
+export const LazyChannelPage = readyLazy(() => loadChannelPage().then((m) => ({ default: m.ChannelPage })));
+export const loadDmPage = () => import("@/pages/DmPage");
+export const LazyDmPage = readyLazy(() => loadDmPage().then((m) => ({ default: m.DmPage })));
+
+/** The page's code of the conversation an address opens: on its way, or null when it is here or none opens. */
+export function conversationReady(pathname: string): Promise<void> | null {
+  const kind = /^\/org\/[^/]+\/(c|dm)\//.exec(pathname)?.[1];
+  return kind === "c" ? LazyChannelPage.ready() : kind === "dm" ? LazyDmPage.ready() : null;
+}
 
 /** A conversation in the pool, with what its address asked of it when it was last on screen. */
 export interface KeptChannel {
-  channelId: string;
+  /** The channel's id; in a direct message, the id of who it is with. */
+  id: string;
+  /** Who a direct message is with; absent for a channel. */
+  dm?: "agent" | "person";
   /** `?m=`: open at this message. */
   focusMessageId?: string;
   /** `?adjust=`: "Ajustar trecho" for this thread. */
@@ -52,7 +70,7 @@ export interface KeptChannel {
 }
 
 const sameChannel = (a: KeptChannel, b: KeptChannel) =>
-  a.channelId === b.channelId && a.focusMessageId === b.focusMessageId && a.adjustThreadId === b.adjustThreadId;
+  a.id === b.id && a.focusMessageId === b.focusMessageId && a.adjustThreadId === b.adjustThreadId;
 
 /**
  * The pool with `open` on screen: the most recent first, at most `limit`, the oldest let go. `fresh`: it arrives in a
@@ -67,35 +85,49 @@ export function keepChannel(
 ): readonly KeptChannel[] {
   const first = pool[0];
   if (!fresh && first && sameChannel(first, open) && pool.length <= limit) return pool;
-  const kept = pool.find((c) => c.channelId === open.channelId);
+  const kept = pool.find((c) => c.id === open.id);
   const gen = (kept?.gen ?? 0) + (fresh && kept ? 1 : 0);
-  const rest = pool.filter((c) => c.channelId !== open.channelId);
+  const rest = pool.filter((c) => c.id !== open.id);
   return [{ ...open, gen }, ...rest].slice(0, Math.max(1, limit));
 }
 
-/** The channel on screen, as one string (the router's state changes on every navigation; this only when it does). */
+/** The conversation on screen, as one string (the router's state changes on every navigation; this only when it does). */
 function openKey(matches: ReadonlyArray<{ routeId: string; params: unknown; search: unknown }>): string {
-  const match = matches.find((m) => m.routeId === CHANNEL_ROUTE_ID);
-  if (!match) return "";
-  const channelId = (match.params as { channelId?: string }).channelId;
-  if (!channelId) return "";
-  const search = (match.search ?? {}) as Record<string, unknown>;
-  // Nothing after the address: a plain return. A message, a range, a thread, an agent, a session…: an arrival.
-  const plain = Object.values(search).every((v) => v === undefined);
-  return JSON.stringify([
-    channelId,
-    typeof search.m === "string" ? search.m : null,
-    typeof search.adjust === "string" ? search.adjust : null,
-    plain,
-  ]);
+  for (const match of matches) {
+    const place =
+      match.routeId === CHANNEL_ROUTE_ID
+        ? { dm: null, param: "channelId" }
+        : DM_ROUTE_IDS[match.routeId as keyof typeof DM_ROUTE_IDS];
+    if (!place) continue;
+    const id = (match.params as Record<string, string | undefined>)[place.param];
+    if (!id) return "";
+    const search = (match.search ?? {}) as Record<string, unknown>;
+    // Nothing after the address: a plain return. A message, a range, a thread, an agent, a session…: an arrival.
+    const plain = Object.values(search).every((v) => v === undefined);
+    return JSON.stringify([
+      id,
+      place.dm,
+      typeof search.m === "string" ? search.m : null,
+      typeof search.adjust === "string" ? search.adjust : null,
+      plain,
+    ]);
+  }
+  return "";
 }
 
 function channelOfKey(key: string): { open: KeptChannel; plain: boolean } | null {
   if (!key) return null;
-  const [channelId, m, adjust, plain] = JSON.parse(key) as [string, string | null, string | null, boolean];
+  const [id, dm, m, adjust, plain] = JSON.parse(key) as [
+    string,
+    "agent" | "person" | null,
+    string | null,
+    string | null,
+    boolean,
+  ];
   return {
     open: {
-      channelId,
+      id,
+      ...(dm ? { dm } : {}),
       ...(m ? { focusMessageId: m } : {}),
       ...(adjust ? { adjustThreadId: adjust } : {}),
     },
@@ -103,20 +135,29 @@ function channelOfKey(key: string): { open: KeptChannel; plain: boolean } | null
   };
 }
 
-/** Something unread or a mention in the channel, as the cached list says. */
-function unreadIn(list: Channel[] | undefined, channelId: string): boolean {
-  const c = list?.find((x) => x.id === channelId);
+/** Something unread or a mention in the conversation, as the cached lists say. */
+function unreadIn(queryClient: QueryClient | undefined, orgId: string, open: KeptChannel): boolean {
+  if (open.dm) {
+    const dms = queryClient?.getQueryData<DirectMessage[]>(keys.dms(orgId));
+    const dm = dms?.find((x) => x.with.type === open.dm && x.with.id === open.id);
+    return Boolean(dm && (dm.unread > 0 || dm.tabs?.some((t) => t.unread > 0)));
+  }
+  const c = queryClient?.getQueryData<Channel[]>(keys.channels(orgId))?.find((x) => x.id === open.id);
   return Boolean(c && ((c.unreadCount ?? 0) > 0 || (c.mentionCount ?? 0) > 0));
 }
 
 const KeptContext = createContext(false);
 
-/** Whether the conversations' pool draws the channel's page: its route then draws only what goes over it. */
+/** Whether the conversations' pool draws the conversation's page: its route then draws only what goes over it. */
 export const useChannelsKept = () => useContext(KeptContext);
 
 const defaultPage = (c: KeptChannel) => (
-  <Suspense fallback={<ChannelSkeleton delayMs={0} />}>
-    <LazyChannelPage channelId={c.channelId} focusMessageId={c.focusMessageId} adjustThreadId={c.adjustThreadId} />
+  <Suspense fallback={<ChannelSkeleton dm={c.dm} delayMs={0} />}>
+    {c.dm ? (
+      <LazyDmPage target={c.dm === "agent" ? { agentId: c.id } : { userId: c.id }} focusMessageId={c.focusMessageId} />
+    ) : (
+      <LazyChannelPage channelId={c.id} focusMessageId={c.focusMessageId} adjustThreadId={c.adjustThreadId} />
+    )}
   </Suspense>
 );
 
@@ -135,8 +176,22 @@ const KeptPage = memo(function KeptPage({
 });
 
 /**
- * Around the workspace's pages (its `Outlet`): the pages first, then the kept conversations, the one on screen first
- * in the document so anything that looks one up finds it before the hidden ones.
+ * First in the pool's layout effects: takes away and brings back before any page measures itself. `shown` is a prop so
+ * it runs on every switch: with the set alone, the compiler keeps the same element and React skips it.
+ */
+function Settle({ all, shown }: { all: ReadonlySet<KeptConversation>; shown: string | null }) {
+  // biome-ignore lint/correctness/useExhaustiveDependencies: again on every switch
+  useLayoutEffect(() => {
+    for (const one of all) one.mark();
+  }, [all, shown]);
+  return null;
+}
+
+/**
+ * Around the workspace's pages (its `Outlet`): the pages first, then the kept conversations in an order that never
+ * changes while they are kept. The most recent first would move the others in the document on every switch, and a node
+ * that moves loses its styles, its layout, its scroll and its frames. A look-up of the conversation on screen goes
+ * through `onScreen`.
  */
 export function KeptChannels({
   orgId,
@@ -147,11 +202,11 @@ export function KeptChannels({
 }: {
   orgId: string;
   children?: ReactNode;
-  /** Draws one conversation (the channel's page; a test's stand-in). */
+  /** Draws one conversation (its page; a test's stand-in). */
   page?: (c: KeptChannel) => ReactNode;
   limit?: number;
-  /** Whether a channel has something unread (by default the cached channel list says). */
-  unread?: (channelId: string) => boolean;
+  /** Whether a conversation has something unread (by default the cached lists say). */
+  unread?: (id: string) => boolean;
 }) {
   const queryClient = useContext(QueryClientContext);
   const key = useRouterState({ select: (s) => openKey(s.matches) });
@@ -160,36 +215,32 @@ export function KeptChannels({
   const [kept, setKept] = useState<{ orgId: string; pool: readonly KeptChannel[]; shown: string | null }>(() => ({
     orgId,
     pool: open ? keepChannel([], open, limit) : [],
-    shown: open?.channelId ?? null,
+    shown: open?.id ?? null,
   }));
   // Another workspace: none of this one's conversations.
   const same = kept.orgId === orgId;
   let pool = same ? kept.pool : [];
-  const shown = open?.channelId ?? null;
+  const shown = open?.id ?? null;
   if (arrival && open) {
     // Arriving (it wasn't the one on screen): warm only on a plain return to nothing unread.
-    const arriving = (same ? kept.shown : null) !== open.channelId;
-    const hasUnread = unread
-      ? unread(open.channelId)
-      : unreadIn(queryClient?.getQueryData<Channel[]>(keys.channels(orgId)), open.channelId);
+    const arriving = (same ? kept.shown : null) !== open.id;
+    const hasUnread = unread ? unread(open.id) : unreadIn(queryClient, orgId, open);
     pool = keepChannel(pool, open, limit, arriving && (!arrival.plain || hasUnread));
   }
   // Settled in this render, before anything is drawn: the conversation opened shows in the same commit.
   if (!same || kept.pool !== pool || kept.shown !== shown) setKept({ orgId, pool, shown });
-  const letGo = (channelId: string) =>
-    setKept((now) => ({
-      ...now,
-      pool: now.pool.filter((c) => c.channelId !== channelId || c.channelId === now.shown),
-    }));
+  const [all] = useState(() => new Set<KeptConversation>());
+  const placed = pool
+    .map((c) => ({ c, key: `${orgId}:${c.id}:${c.gen ?? 0}` }))
+    .sort((a, b) => (a.key < b.key ? -1 : a.key > b.key ? 1 : 0));
+  const letGo = (id: string) =>
+    setKept((now) => ({ ...now, pool: now.pool.filter((c) => c.id !== id || c.id === now.shown) }));
   return (
     <KeptContext.Provider value={true}>
+      <Settle all={all} shown={shown} />
       {children}
-      {pool.map((c) => (
-        <KeptConversation
-          key={`${orgId}:${c.channelId}:${c.gen ?? 0}`}
-          shown={open?.channelId === c.channelId}
-          onLeftOpen={() => letGo(c.channelId)}
-        >
+      {placed.map(({ c, key }) => (
+        <KeptConversation key={key} all={all} shown={open?.id === c.id} onLeftOpen={() => letGo(c.id)}>
           <KeptPage channel={c} page={page} />
         </KeptConversation>
       ))}
@@ -203,6 +254,28 @@ interface Scrolled {
   /** It was at its end: it goes back to its end, under what arrived meanwhile. */
   end: boolean;
 }
+
+/**
+ * Whether this browser can keep a hidden box's styles and layout (`content-visibility: hidden`). `display: none`, what
+ * `Activity` hides with, throws both away: showing the conversation again then drew every message of it anew.
+ */
+const keepsLayout = () => typeof CSS !== "undefined" && CSS.supports?.("content-visibility", "hidden") === true;
+
+/**
+ * `Activity` hides a conversation once more whenever something in it is drawn in the background (a list that changed),
+ * after the switch: taken off again at once, before the browser makes any style, or the layout it keeps would go.
+ */
+let hiddenAgain: MutationObserver | null = null;
+const stayLaidOut = (node: HTMLElement) => {
+  if (node.style.display === "none") node.style.removeProperty("display");
+  if (typeof MutationObserver === "undefined") return;
+  hiddenAgain ??= new MutationObserver((changes) => {
+    for (const { target } of changes)
+      if (target instanceof HTMLElement && target.matches(KEPT_AWAY) && target.style.display === "none")
+        target.style.removeProperty("display");
+  });
+  hiddenAgain.observe(node, { attributes: true, attributeFilter: ["style"] });
+};
 
 /** What scrolls in a conversation: its messages, and a page's own column. */
 const SCROLLERS = ".channel__messages, [data-keep-scroll]";
@@ -222,11 +295,20 @@ function hiddenInBody(doc: Document | undefined): Element[] {
 }
 
 /**
- * One kept conversation: hidden, out of the accessibility tree and out of reach (`display: none` by `Activity`, then
- * `inert` and `aria-hidden`), its scroll put back when it shows again. Two empty `<template>`s (no box, never a flex
+ * One kept conversation: hidden, out of the accessibility tree and out of reach, its scroll put back when it shows
+ * again. Where the browser can (`keepsLayout`) it waits laid out: `data-kept-away` (layout.css) takes its box out of
+ * sight and its contents out of rendering, focus and the accessibility tree, in the place of `Activity`'s
+ * `display: none`. No `inert` there: it is handed down to every element, whose styles would all be made again.
+ * Elsewhere `display: none`, `inert` and `aria-hidden`. Two empty `<template>`s (no box, never a flex
  * item) mark where its nodes are, since the page's own nodes sit straight in the work area, whose styles count on it.
  */
-class KeptConversation extends Component<{ shown: boolean; onLeftOpen: () => void; children: ReactNode }> {
+class KeptConversation extends Component<{
+  shown: boolean;
+  /** The pool's conversations now, for `Settle`. */
+  all: Set<KeptConversation>;
+  onLeftOpen: () => void;
+  children: ReactNode;
+}> {
   private readonly start = createRef<HTMLTemplateElement>();
   private readonly end = createRef<HTMLTemplateElement>();
   private scrolled: Scrolled[] = [];
@@ -257,7 +339,12 @@ class KeptConversation extends Component<{ shown: boolean; onLeftOpen: () => voi
   }
 
   override componentDidMount() {
+    this.props.all.add(this);
     this.mark();
+  }
+
+  override componentWillUnmount() {
+    this.props.all.delete(this);
   }
 
   override componentDidUpdate(prev: { shown: boolean }) {
@@ -278,16 +365,20 @@ class KeptConversation extends Component<{ shown: boolean; onLeftOpen: () => voi
     }
   }
 
-  private mark() {
+  mark() {
     const hidden = !this.props.shown;
+    const laidOut = keepsLayout();
     for (const node of this.nodes()) {
       const before = ownHidden.get(node);
       if (hidden && !before) {
         ownHidden.set(node, { ariaHidden: node.getAttribute("aria-hidden"), inert: node.hasAttribute("inert") });
-        node.setAttribute("inert", "");
+        node.setAttribute("data-kept-away", "");
+        if (laidOut && node instanceof HTMLElement) stayLaidOut(node);
+        else node.setAttribute("inert", "");
         node.setAttribute("aria-hidden", "true");
       } else if (!hidden && before) {
         ownHidden.delete(node);
+        node.removeAttribute("data-kept-away");
         if (!before.inert) node.removeAttribute("inert");
         if (before.ariaHidden === null) node.removeAttribute("aria-hidden");
         else node.setAttribute("aria-hidden", before.ariaHidden);

@@ -57,8 +57,12 @@ test("on a phone a switch stays beside its words only while they keep 24 charact
   const status =
     ".settings-row--lead:has(>.settings-row__end>.ac-switch)>.settings-row__text:has(>.settings-row__status)";
   expect(last(phone, status, "display")).toBe("contents");
-  expect(last(phone, `${status}>:first-child`, "flex")).toBe("24ch");
-  expect(last(phone, `${status}>:first-child`, "max-width")).toBe("max-content");
+  expect(last(phone, `${status}>:first-child:where(.settings-row__label,.ac-hintline,.settings-tool)`, "flex")).toBe(
+    "24ch",
+  );
+  expect(
+    last(phone, `${status}>:first-child:where(.settings-row__label,.ac-hintline,.settings-tool)`, "max-width"),
+  ).toBe("max-content");
   const line = ".settings-row--lead:has(>.settings-row__end>.ac-switch)>.settings-row__text>.settings-row__status";
   expect(last(phone, line, "flex-basis")).toBe("100%");
   expect(last(phone, line, "order")).toBe("1");

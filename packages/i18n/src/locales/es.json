@@ -4696,7 +4696,8 @@
       "keysPersonal": "IA y apps",
       "membersPersonal": "Personas",
       "governance": "Límites y gobernanza",
-      "mcps": "Servidores MCP de las CLI"
+      "mcps": "Servidores MCP de las CLI",
+      "proactivity": "Proactividad"
     },
     "notOpen": "Tu rol en este espacio de trabajo no abre {{section}}. Quien administra los roles puede habilitarlo para ti.",
     "nav": "Secciones de la configuración",
@@ -4742,7 +4743,8 @@
       "membersPersonal": "Quién está aquí contigo.",
       "rolesPersonal": "Lo que cada persona de aquí puede hacer. Quien es propietario puede hacerlo todo.",
       "governance": "Qué pueden hacer los agentes, un botón para detenerlos y lo que intentaron.",
-      "mcps": "Los servidores MCP que cada CLI carga en un ordenador, y de dónde vienen. Apagarlos aquí solo vale en los turnos de DougBot."
+      "mcps": "Los servidores MCP que cada CLI carga en un ordenador, y de dónde vienen. Apagarlos aquí solo vale en los turnos de DougBot.",
+      "proactivity": "Elige cuándo pueden iniciar una conversación contigo los agentes."
     },
     "support": {
       "title": "Contactar al soporte",
@@ -31592,6 +31594,59 @@
       "write": "Escribe la primera tarea aquí arriba, tal como la dirías.",
       "calendar": "Tus reuniones aparecen aquí cuando conectas tu calendario.",
       "connect": "Conectar el calendario"
+    }
+  },
+  "proactivity": {
+    "enabled": "Permitir que los agentes me escriban",
+    "frequency": "Frecuencia de las rondas de {{name}}",
+    "follow": "Seguimientos",
+    "empty": "No hay nada pendiente por ahora.",
+    "subjects": "Temas",
+    "alerts": "Alertas",
+    "sources": "Fuentes",
+    "startHour": "Desde las",
+    "endHour": "Hasta las",
+    "dailyLimit": "Límite diario de mensajes",
+    "allowUrgent": "Permitir interrupciones urgentes",
+    "quietMeetings": "Silenciar durante reuniones",
+    "learning": "Aprender de mis respuestas",
+    "reset": "Reiniciar aprendizaje",
+    "resetHelp": "Los agentes dejarán de usar tus respuestas anteriores para ajustar las sugerencias. Se conservarán tus ajustes.",
+    "topics": {
+      "deadlines": "Plazos y entregas",
+      "conflicts": "Conflictos de agenda",
+      "replies": "Mensajes sin respuesta",
+      "commitments": "Compromisos pendientes",
+      "blocked": "Trabajo bloqueado",
+      "next": "Próximos pasos",
+      "opportunities": "Oportunidades de negocio",
+      "ideas": "Ideas y sugerencias"
+    },
+    "mode": {
+      "instant": "Al instante",
+      "digest": "Resumen diario",
+      "off": "Desactivado"
+    },
+    "status": {
+      "open": "Pendiente",
+      "paused": "En pausa",
+      "snoozed": "Pospuesto",
+      "digest": "En el resumen"
+    },
+    "until": "Pospuesto hasta {{when}}",
+    "resolve": "Resuelto",
+    "snooze": "Posponer",
+    "accept": "Marcar como útil",
+    "tomorrow": "Mañana a las 9",
+    "custom": "Elegir fecha y hora",
+    "future": "Elige una hora futura en los próximos 365 días.",
+    "stats": {
+      "sent": "Enviadas",
+      "costPerAcceptance": "Costo por sugerencia aceptada",
+      "accepted": "Aceptadas",
+      "dismissed": "Descartadas",
+      "ignored": "Ignoradas",
+      "snoozed": "Pospuestas"
     }
   }
 }

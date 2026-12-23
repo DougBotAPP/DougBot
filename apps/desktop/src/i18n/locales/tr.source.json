@@ -1814,9 +1814,6 @@
   "prefs.pointer.hint": {
     "value": "You can also hold the right {{key}} key to point. {{quick}} opens quick ask."
   },
-  "prefs.pointer.hintLinux": {
-    "value": "Use the shortcut to select an item or area in another app."
-  },
   "prefs.pointer.edit": {
     "value": "Change shortcut: {{keys}}"
   },
@@ -2328,10 +2325,10 @@
     "value": "Couldn't update on its own. Download and install it by hand."
   },
   "prefs.updates.autoInstall": {
-    "value": "Install updates by itself, at night"
+    "value": "Install updates by itself"
   },
   "prefs.updates.autoInstallDesc": {
-    "value": "The server and agents restart for a minute. If the new version doesn't start, it goes back by itself."
+    "value": "When you're away and no agent is working. The server and agents restart for a minute. If the new version doesn't start, it goes back by itself."
   },
   "prefs.updates.download": {
     "value": "Download version {{version}}"

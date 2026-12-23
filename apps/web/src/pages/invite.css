@@ -47,7 +47,7 @@
   grid-column: 2;
   align-self: start;
 }
-.invite__org.ac-faceline:has(.invite__org-text > :nth-child(2)) .invite__org-text > :not(.invite__org-name) {
+.invite__org.ac-faceline.ac-faceline .invite__org-text.invite__org-text > .invite__org-name ~ * {
   grid-column: 1 / -1;
 }
 .invite__org.ac-faceline:has(.invite__org-text > :nth-child(2)) .invite__crew {

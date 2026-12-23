@@ -27,6 +27,17 @@ export function routeFileOf(id: string): string | null {
   return m?.[1] ?? null;
 }
 
+/** The workspace's shell, its home and a conversation: most openings, so all their files are listed, however many. */
+const FIRST_SCREEN = /^org\.\$orgId\.(?:tsx$|home\.tsx$|c\.|dm\.)/;
+/** The pages they open by `lazy`, and which of those routes opens each. */
+const PAGE_OF: Record<string, RegExp> = {
+  "components/lab/LabShell": /^org\.\$orgId\.tsx$/,
+  "pages/LabHome": /^org\.\$orgId\.home\.tsx$/,
+  "pages/ChannelPage": /^org\.\$orgId\.c\./,
+  "pages/DmPage": /^org\.\$orgId\.dm\./,
+};
+const pageOf = (id: string | null) => /\/apps\/web\/src\/([^?]+)\.tsx$/.exec(id?.replaceAll("\\", "/") ?? "")?.[1];
+
 interface BundleChunk {
   type: "chunk";
   fileName: string;
@@ -87,19 +98,15 @@ export function preloadRoutes(): Plugin {
           if (!pattern) continue;
           const own = new Set<string>();
           walk(chunk.fileName, own, first);
-          // Limit the inline route table for pages with hundreds of imports.
-          if (own.size > 45) {
-            // A direct conversation is a frequent cold start. Its tiny route facade only imports
-            // the page, so start the largest dependencies in parallel without listing the entire graph.
-            const largest = file.startsWith("org.$orgId.dm.")
-              ? [...own]
-                  .filter((name) => name !== chunk.fileName && (chunks.get(name)?.code?.length ?? 0) >= 32_768)
-                  .sort((a, b) => (chunks.get(b)?.code?.length ?? 0) - (chunks.get(a)?.code?.length ?? 0))
-                  .slice(0, 24)
-              : [];
+          if (FIRST_SCREEN.test(file)) {
+            // The page itself is asked for once the shell runs, by a file of its own that only names it: one more trip
+            // to the server, unless it is on its way already.
+            for (const [name, page] of chunks)
+              if (PAGE_OF[pageOf(page.facadeModuleId) ?? ""]?.test(file)) walk(name, own, first);
+          } else if (own.size > 45) {
+            // Limit the inline route table for the other pages with hundreds of imports.
             own.clear();
             own.add(chunk.fileName);
-            for (const name of largest) own.add(name);
           }
           const mine = [...own].flatMap((name) => [
             at(base + name),

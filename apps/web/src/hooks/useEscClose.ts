@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { onScreen } from "@/chat/on-screen";
 import { holdsText } from "@/lib/keys";
 
 /** What takes Esc before any panel. */
@@ -50,8 +51,7 @@ export function useEscClose(close: (() => void) | undefined) {
       open.splice(open.indexOf(me), 1);
       if (!escaped || document.activeElement !== document.body) return;
       opener?.focus({ preventScroll: true });
-      if (document.activeElement === document.body)
-        document.querySelector<HTMLElement>('[id^="composer-"]')?.focus({ preventScroll: true });
+      if (document.activeElement === document.body) onScreen('[id^="composer-"]')?.focus({ preventScroll: true });
     };
   }, [active, opener]);
 }

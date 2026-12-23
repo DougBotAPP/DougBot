@@ -159,6 +159,7 @@ import { FactSource } from "./FactSource";
 import { FeedbackOfferRow } from "./FeedbackOffer";
 import { HiddenInstructionsLine } from "./HiddenInstructionsLine";
 import { HouseAwayLine } from "./HouseAwayLine";
+import { MessageInitiative } from "./InitiativeActions";
 import { HandedTaskChips, IssueWorkCard } from "./issue-work";
 import { keepOpen, keptOpen } from "./kept-sizes";
 import { cacheContinued } from "./live";
@@ -1305,6 +1306,7 @@ function RowBody({
             {/* Never folded away with the work: a warning the people read with the reply (ADR 0117, addendum). */}
             {isAgent ? <HiddenInstructionsLine message={m} /> : null}
             {isAgent ? <HouseAwayLine message={m} /> : null}
+            {isAgent && typeof meta?.proactiveId === "string" ? <MessageInitiative orgId={orgId} message={m} /> : null}
             {workShown ? trailCards : null}
             {cards}
             {phoneCall ? <PhoneCallCard call={phoneCall} /> : null}

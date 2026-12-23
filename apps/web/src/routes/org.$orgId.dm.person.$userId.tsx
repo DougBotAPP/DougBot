@@ -1,10 +1,11 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { useChannelsKept } from "@/chat/channel-keep-alive";
 import { agentPanelSearch, threadSearch } from "@/lib/open-param";
 import { DmPage } from "@/pages/DmPage";
 import { requestRealtime } from "@/realtime/DeferredRealtimeProvider";
 
-/** Direct message with a person (sidebar "Mensagens diretas"). */
+/** Direct message with a person (sidebar "Mensagens diretas"), drawn by the kept conversations as an agent's is. */
 export const Route = createFileRoute("/org/$orgId/dm/person/$userId")({
   // As in a channel, a ready conversation can replace its skeleton immediately.
   pendingMinMs: 0,
@@ -22,9 +23,11 @@ export const Route = createFileRoute("/org/$orgId/dm/person/$userId")({
   },
   component: function PersonDm() {
     const { userId } = Route.useParams();
+    const { m } = Route.useSearch();
+    const kept = useChannelsKept();
     useEffect(() => {
       requestRealtime();
     }, []);
-    return <DmPage key={userId} target={{ userId }} focusMessageId={Route.useSearch().m} />;
+    return kept ? null : <DmPage key={userId} target={{ userId }} focusMessageId={m} />;
   },
 });

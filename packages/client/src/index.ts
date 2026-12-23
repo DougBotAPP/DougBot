@@ -46,6 +46,7 @@ export * from "./lib/doug-central-day";
 export * from "./lib/doug-council";
 export * from "./lib/doug-team";
 export * from "./lib/generation-look";
+export * from "./lib/proactivity";
 export * from "./lib/slash-commands";
 export * from "./live/light";
 export * from "./local-apps";

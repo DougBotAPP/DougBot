@@ -17,6 +17,7 @@ import { createQueryClient } from "@/app/query-client";
 import type { RouterContext } from "@/app/router-context";
 import { backToSignIn } from "@/app/unauthorized";
 import type { AuthClient } from "@/auth/client";
+import { onScreen as shown } from "@/chat/on-screen";
 import { OrgProvider } from "@/components/org-context";
 import { loadSidebarState } from "@/components/shell-events";
 import { forgetComposerDrafts } from "@/hooks/useComposerDraft";
@@ -85,7 +86,7 @@ export const afterSealing = (check: () => void) => waitFor(check, { timeout: 10_
 export const screen = () => within(document.body);
 
 /** A conversation header's search field, opened from its icon when it is still closed. */
-export function headerSearchBox(header = document.querySelector(".channel__header") as HTMLElement) {
+export function headerSearchBox(header = shown(".channel__header") as HTMLElement) {
   const field = () => within(header).queryByRole("combobox", { name: "Buscar" }) as HTMLInputElement | null;
   if (!field()) fireEvent.click(within(header).getByRole("button", { name: "Buscar" }));
   return field() as HTMLInputElement;

@@ -4721,7 +4721,8 @@
       "keysPersonal": "IA e app",
       "membersPersonal": "Persone",
       "governance": "Protezioni e governance",
-      "mcps": "Server MCP delle CLI"
+      "mcps": "Server MCP delle CLI",
+      "proactivity": "Proattività"
     },
     "notOpen": "Il tuo ruolo in questo spazio di lavoro non apre {{section}}. Chi gestisce i ruoli può aprirlo per te.",
     "nav": "Sezioni delle impostazioni",
@@ -4767,7 +4768,8 @@
       "membersPersonal": "Chi è qui con te.",
       "rolesPersonal": "Cosa può fare ogni persona qui. Chi è proprietario può fare tutto.",
       "governance": "Cosa possono fare gli agenti, un interruttore per fermarli e cosa hanno tentato.",
-      "mcps": "I server MCP che ogni CLI carica su un computer, e da dove vengono. Spegnerli qui vale solo nei turni di DougBot."
+      "mcps": "I server MCP che ogni CLI carica su un computer, e da dove vengono. Spegnerli qui vale solo nei turni di DougBot.",
+      "proactivity": "Scegli quando gli agenti possono iniziare una conversazione con te."
     },
     "support": {
       "title": "Contatta l'assistenza",
@@ -31729,6 +31731,59 @@
       "write": "Scrivi la prima attività qui sopra, come la diresti a voce.",
       "calendar": "Le tue riunioni appaiono qui quando colleghi il calendario.",
       "connect": "Collega il calendario"
+    }
+  },
+  "proactivity": {
+    "enabled": "Consenti agli agenti di contattarmi",
+    "frequency": "Frequenza dei controlli di {{name}}",
+    "follow": "Attività da seguire",
+    "empty": "Niente da seguire per ora.",
+    "subjects": "Argomenti",
+    "alerts": "Avvisi",
+    "sources": "Fonti",
+    "startHour": "Ora di inizio",
+    "endHour": "Ora di fine",
+    "dailyLimit": "Limite giornaliero di messaggi",
+    "allowUrgent": "Consenti interruzioni urgenti",
+    "quietMeetings": "Silenzia durante le riunioni",
+    "learning": "Impara dalle mie risposte",
+    "reset": "Azzera l’apprendimento",
+    "resetHelp": "Gli agenti smetteranno di usare le risposte precedenti per adattare i suggerimenti. Le impostazioni resteranno invariate.",
+    "topics": {
+      "deadlines": "Scadenze e consegne",
+      "conflicts": "Conflitti di calendario",
+      "replies": "Messaggi senza risposta",
+      "commitments": "Impegni in sospeso",
+      "blocked": "Lavoro bloccato",
+      "next": "Prossimi passi",
+      "opportunities": "Opportunità commerciali",
+      "ideas": "Idee e suggerimenti"
+    },
+    "mode": {
+      "instant": "Subito",
+      "digest": "Riepilogo giornaliero",
+      "off": "Disattivato"
+    },
+    "status": {
+      "open": "In sospeso",
+      "paused": "In pausa",
+      "snoozed": "Rinviato",
+      "digest": "Nel riepilogo"
+    },
+    "until": "Rinviato al {{when}}",
+    "resolve": "Risolto",
+    "snooze": "Rinvia",
+    "accept": "Segna come utile",
+    "tomorrow": "Domani alle 9",
+    "custom": "Scegli data e ora",
+    "future": "Scegli un orario futuro entro 365 giorni.",
+    "stats": {
+      "sent": "Inviati",
+      "costPerAcceptance": "Costo per suggerimento accettato",
+      "accepted": "Accettati",
+      "dismissed": "Scartati",
+      "ignored": "Ignorati",
+      "snoozed": "Rinviati"
     }
   }
 }

@@ -1,5 +1,5 @@
 import type { DougColor } from "@dougbot/ui/brand/doug-colors";
-import { DOUG_CENTRAL_MIN_WORKSPACES } from "@dougbot/ui/doug-central";
+import { DOUG_CENTRAL_MIN_WORKSPACES, inDougCentral } from "@dougbot/ui/doug-central";
 import type { Me } from "../api/types";
 import type {
   DougCentralActivity,
@@ -7,6 +7,7 @@ import type {
   DougCentralDecision,
   DougCentralOverview,
   DougCentralWorkspace,
+  MergedDougCentral,
 } from "./doug-central";
 import { talkableWorkspaces } from "./doug-central";
 import { settingUp } from "./guards";
@@ -17,10 +18,25 @@ import { settingUp } from "./guards";
  * opens and when the app opens in Doug Central. Pure, so the web, the desktop and the phone read one answer.
  */
 
+/** Only this account's groups may link or act here. A remote server can have the same org and item ids. */
+export function centralFollowUps(
+  workspaces: MergedDougCentral["workspaces"],
+  source: string,
+  memberships: ReadonlySet<string>,
+) {
+  return workspaces.flatMap(({ orgId, name, color, standing, state, source: owner, initiatives }) => {
+    if (owner !== source || !memberships.has(orgId) || standing !== "active" || state !== "ok") return [];
+    const items = initiatives?.filter(inDougCentral);
+    return items?.length ? [{ orgId, name, color, items }] : [];
+  });
+}
+
+export type CentralFollowUpGroup = ReturnType<typeof centralFollowUps>[number];
+
 /** What a Doug's card says under its name, the most pressing first. */
 export type DougPulse =
   | { kind: "unavailable" | "suspended" | "deleting" | "hold" | "noDoug" | "dougWorking" | "idle" }
-  | { kind: "decisions" | "working" | "unread"; count: number };
+  | { kind: "decisions" | "working" | "unread" | "followUps"; count: number };
 
 export function dougPulse(w: DougCentralWorkspace): DougPulse {
   if (w.state === "unavailable") return { kind: "unavailable" };
@@ -30,6 +46,7 @@ export function dougPulse(w: DougCentralWorkspace): DougPulse {
   if (w.activity.working > 0) return { kind: "working", count: w.activity.working };
   if (w.activity.dougWorking) return { kind: "dougWorking" };
   if (w.unread > 0) return { kind: "unread", count: w.unread };
+  if (w.initiatives?.length) return { kind: "followUps", count: w.initiatives.length };
   return { kind: "idle" };
 }
 

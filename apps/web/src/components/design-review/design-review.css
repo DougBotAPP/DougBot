@@ -191,7 +191,7 @@
   align-self: center;
   line-height: 24px;
 }
-.vr-note.dr-note:has(> .dr-pin--row) .vr-note__words > :not(.vr-note__body) {
+.vr-note.dr-note > .dr-pin--row ~ .vr-note__words > :not(.vr-note__body) {
   grid-column: 1 / -1;
 }
 .dr-pop {

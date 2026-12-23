@@ -123,6 +123,7 @@ export function createElectronHost(): Host {
     setBackgroundService: (on) => invoke<void>("background_service_set", { on }),
     notify: (title, body) => invoke<void>("notify", { title, body }),
     installUpdate: () => invoke<boolean>("update_install"),
+    quietSeconds: () => invoke<number>("update_quiet"),
     cancelUpdate: () => invoke<void>("update_cancel"),
     appUpdateFound: (version, notes) => invoke<boolean>("app_update_found", { version, notes }),
     onUpdateProgress: (cb) => subscribe<[number, number | null]>("update://progress", ([got, total]) => cb(got, total)),

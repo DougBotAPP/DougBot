@@ -1019,9 +1019,9 @@ export const desktopEn = {
       downloading: "Downloading…",
       installing: "Installing…",
       installFailed: "Couldn't update on its own. Download and install it by hand.",
-      autoInstall: "Install updates by itself, at night",
+      autoInstall: "Install updates by itself",
       autoInstallDesc:
-        "The server and agents restart for a minute. If the new version doesn't start, it goes back by itself.",
+        "When you're away and no agent is working. The server and agents restart for a minute. If the new version doesn't start, it goes back by itself.",
       download: "Download version {{version}}",
       howTitle: "Update by hand",
       step1: "Quit DougBot (⌘Q).",

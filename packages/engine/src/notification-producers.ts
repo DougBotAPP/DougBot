@@ -1101,6 +1101,7 @@ export async function notifyRoutineAlerts(
     routineId: string;
     routineRunId?: string;
     alerts: readonly RoutineAlert[];
+    silent?: boolean;
     said?: { channelId: string; threadId: string | null; messageId: string } | null;
   },
 ): Promise<{ raised: number; resolved: number }> {
@@ -1174,6 +1175,7 @@ export async function notifyRoutineAlerts(
       orgId: input.orgId,
       userIds: [to],
       kind: "routine_alert",
+      silent: input.silent,
       groupKey,
       waiting: true,
       actor: agent(r.agentId),

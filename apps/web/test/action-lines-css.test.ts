@@ -49,11 +49,10 @@ test("buttons side by side stand 8 apart: header glyph boxes 32, bulk pairs, a r
   const card = await sheet("components/request-card.css");
   // A lone button with nothing else to press fills the footer; one main button beside ghosts (Depois, or a waiting
   // card's Lembrar depois and Concluído) grows into their row; two main buttons keep their widths.
-  expect(rule(card, ".rq__foot:not(:has(> .ac-btn ~ .ac-btn)):not(:has(.ac-btn--ghost)) > .ac-btn")).toContain(
-    "flex: 1 1 100%",
-  );
+  const main = ".rq__foot.rq__foot > .ac-btn.ac-btn:not(.ac-btn--ghost";
+  expect(rule(card, `${main}, .ac-btn ~ *, :has(~ .ac-btn), :has(~ * .ac-btn--ghost))`)).toContain("flex: 1 1 100%");
   expect(card.replace(/\s+/g, " ")).toContain(
-    ".rq__foot:has(.ac-btn--ghost):not(:has(> .ac-btn:not(.ac-btn--ghost) ~ .ac-btn:not(.ac-btn--ghost))) > .ac-btn:not(.ac-btn--ghost) { flex: 1 1 auto; }",
+    `${main}):is(.ac-btn--ghost ~ *, :has(~ .ac-btn--ghost), :has(~ * .ac-btn--ghost)):not( .ac-btn:not(.ac-btn--ghost) ~ *, :has(~ .ac-btn:not(.ac-btn--ghost)) ) { flex: 1 1 auto; }`,
   );
   for (const [path, selector] of [
     ["components/members/members.css", ".members-sheet__acts"],

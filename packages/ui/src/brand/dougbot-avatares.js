@@ -3276,11 +3276,14 @@ function tick(now) {
   frame = 0;
   const time = (now - startedAt) / 1000;
   let busy = false;
+  // DougBot: with every avatar waiting for its time, the loop sleeps until the first one's instead of asking for each
+  // frame of the screen in between (docs/adr/doug-0223-quiet-at-rest.md).
+  let first = Infinity;
   const ready = [];
   for (const s of subscribers) {
     const at = due.get(s);
     if (at !== undefined && at > time)
-      busy = true;
+      first = Math.min(first, at);
     else
       ready.push(s);
   }
@@ -3292,11 +3295,13 @@ function tick(now) {
       const s = ready[(start + i) % ready.length];
       s.measure?.(pointer, now);
       const next = s.draw(time, pointer);
-      if (typeof next === "number")
+      if (typeof next === "number") {
         due.set(s, time + next);
-      else
+        first = Math.min(first, time + next);
+      } else {
         due.delete(s);
-      busy = next !== false || busy;
+        busy = next !== false || busy;
+      }
       drawn += 1;
       if (
         i + 1 < ready.length &&
@@ -3312,10 +3317,23 @@ function tick(now) {
   }
   if (busy)
     wake();
+  else if (first < Infinity)
+    sleep(first);
+}
+var asleep = 0;
+function sleep(until) {
+  clearTimeout(asleep);
+  asleep = setTimeout(() => {
+    asleep = 0;
+    wake();
+  }, Math.max(0, until * 1000 - (performance.now() - startedAt)));
 }
 function wake() {
-  if (!frame && subscribers.size > 0 && typeof requestAnimationFrame !== "undefined")
+  if (!frame && subscribers.size > 0 && typeof requestAnimationFrame !== "undefined") {
+    clearTimeout(asleep);
+    asleep = 0;
     frame = requestAnimationFrame(tick);
+  }
 }
 function subscribeFrames(subscriber) {
   subscribers.add(subscriber);
@@ -3326,6 +3344,8 @@ function subscribeFrames(subscriber) {
       if (frame)
         cancelAnimationFrame(frame);
       frame = 0;
+      clearTimeout(asleep);
+      asleep = 0;
     }
   };
 }
@@ -7029,7 +7049,7 @@ function ficha(o) {
   };
 }
 var PEQUENO = 128;
-var FPS_PEQUENO = 30;
+var FPS_PEQUENO = 15;
 var MARGEM_VISTA = 100;
 var FOLGA_QUADRO = 0.004;
 var PROFUNDIDADE = 4;
