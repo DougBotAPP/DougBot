@@ -120,6 +120,18 @@ describe("a new folder", () => {
     expect(f.envGet(env, f.SECRET_ENV)).toBeNull();
   });
 
+  test("after an erase, the next folder has the same wallet recovery key and a new secret (doug-0135)", async () => {
+    const dir = folder();
+    await f.prepare(dir, true, async () => 4317);
+    const before = f.readEnv(dir);
+    rmSync(dir.path, { recursive: true });
+    await f.prepare(dir, true, async () => 4317);
+    const after = f.readEnv(dir);
+    expect(f.envGet(after, "WALLET_RECOVERY_KEY")).toMatch(/^[0-9a-f]{64}$/);
+    expect(f.envGet(after, "WALLET_RECOVERY_KEY")).toBe(f.envGet(before, "WALLET_RECOVERY_KEY"));
+    expect(f.envGet(after, "DOUGBOT_SECRET")).not.toBe(f.envGet(before, "DOUGBOT_SECRET"));
+  });
+
   test("no port to take stops the setup with the words the page reads", async () => {
     await expect(f.prepare(folder(), true, async () => null)).rejects.toThrow("no free port between 4310 and 4329");
   });

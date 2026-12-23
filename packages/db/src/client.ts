@@ -2822,6 +2822,16 @@ export const EXTRA_COLUMNS = [
   // 2026-12-05).
   `ALTER TABLE "wallet_relay_installations" ADD COLUMN IF NOT EXISTS "craft_unlocks" integer NOT NULL DEFAULT 0`,
   `ALTER TABLE "wallet_relay_installations" ADD COLUMN IF NOT EXISTS "craft_unlocked_at" timestamp with time zone`,
+  // The credits of a server installed again from nothing (docs/adr/doug-0135, addendum 2026-12-23).
+  `ALTER TABLE "wallet_relay_installations"
+    ADD COLUMN IF NOT EXISTS "first_org_id" uuid,
+    ADD COLUMN IF NOT EXISTS "recovery_hashes" text[],
+    ADD COLUMN IF NOT EXISTS "succeeded_by" uuid,
+    ADD COLUMN IF NOT EXISTS "succeeded_at" timestamp with time zone,
+    ADD COLUMN IF NOT EXISTS "claim_attempts" integer NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS "claim_next_at" timestamp with time zone`,
+  `CREATE INDEX IF NOT EXISTS "wallet_relay_installations_public_url_index"
+    ON "wallet_relay_installations" ("public_url")`,
   `CREATE TABLE IF NOT EXISTS "instance_wallet_relay" (
     "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
     "relay_url" text NOT NULL,
