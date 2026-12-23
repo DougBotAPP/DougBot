@@ -100,7 +100,15 @@ export function Timeline({
       )}
       {past.map(block)}
       <Line time={clock(nowMinutes)} k="now" className="agenda-line--now">
-        <NowCard what={what} open={open} onOpen={onOpen} actions={actions} drag={drag} onLater={onLater} clock={clock} />
+        <NowCard
+          what={what}
+          open={open}
+          onOpen={onOpen}
+          actions={actions}
+          drag={drag}
+          onLater={onLater}
+          clock={clock}
+        />
       </Line>
       {rows.map((r) => {
         if (r.kind === "block") return block(r.block);
@@ -129,17 +137,7 @@ export function Timeline({
 }
 
 /** One line of the day: its time, then what is there. */
-function Line({
-  time,
-  k,
-  className,
-  children,
-}: {
-  time: string;
-  k: string;
-  className?: string;
-  children: ReactNode;
-}) {
+function Line({ time, k, className, children }: { time: string; k: string; className?: string; children: ReactNode }) {
   return (
     <div className={["agenda-line", className].filter(Boolean).join(" ")} data-k={k}>
       <span className="agenda-hour">{time}</span>
@@ -193,7 +191,17 @@ export function EventName({ event, ymd }: { event: AgendaEvent; ymd: string }) {
   );
 }
 
-function EventRow({ block, time, actions, ymd }: { block: AgendaBlock; time: string; actions: TaskActions; ymd: string }) {
+function EventRow({
+  block,
+  time,
+  actions,
+  ymd,
+}: {
+  block: AgendaBlock;
+  time: string;
+  actions: TaskActions;
+  ymd: string;
+}) {
   const { i18n } = useTranslation();
   const event = block.event as AgendaEvent;
   const over = block.end <= minutesOf(actions.now);
@@ -207,10 +215,7 @@ function EventRow({ block, time, actions, ymd }: { block: AgendaBlock; time: str
         <div className="agenda-card__text">
           <EventName event={event} ymd={ymd} />
           {!over && (
-            <EventFacts
-              event={event}
-              until={formatTime(i18n.language, atMinutes(ymd, block.end).toISOString())}
-            />
+            <EventFacts event={event} until={formatTime(i18n.language, atMinutes(ymd, block.end).toISOString())} />
           )}
         </div>
         <Join event={event} now={actions.now} />
@@ -286,9 +291,7 @@ function NowCard({
         </span>
         <div className="agenda-facts">
           <span>
-            {next
-              ? t("agenda.day.next", { title: next.title, time: clock(next.start) })
-              : t("agenda.head.rest")}
+            {next ? t("agenda.day.next", { title: next.title, time: clock(next.start) }) : t("agenda.head.rest")}
           </span>
         </div>
       </div>
@@ -313,11 +316,7 @@ function NowCard({
         >
           {task.title}
         </Link>
-        <TaskFacts
-          task={task}
-          now={actions.now}
-          until={what.kind === "running" ? clock(what.block.end) : undefined}
-        />
+        <TaskFacts task={task} now={actions.now} until={what.kind === "running" ? clock(what.block.end) : undefined} />
       </div>
       {actions.mayPost && (
         <div className="agenda-now__acts" data-nodrag>

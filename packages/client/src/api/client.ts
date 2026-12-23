@@ -116,10 +116,10 @@ import type {
   AccountMachine,
   AccountPolicyInput,
   ActiveRun,
+  AdminAsk,
   Agenda,
   AgendaMove,
   AgendaTaskInput,
-  AdminAsk,
   Agent,
   AgentAccess,
   AgentAction,
@@ -3092,7 +3092,7 @@ export interface ApiClient {
     /** "Pedir a um admin": an inbox row for whoever may do it (`admin_ask`); how many it reached. */
     askAdmins(orgId: string, ask: AdminAsk): Promise<{ sent: number }>;
   };
-  /** My days: my meetings and my tasks with when I mean to do them (docs/adr/doug-0221-agenda.md). */
+  /** My days: my meetings and my tasks with when I mean to do them (docs/adr/doug-0222-agenda.md). */
   agenda: {
     get(orgId: string, range: { from: string; to: string; lastDay: string }): Promise<Agenda>;
     /** Moves tasks on my days, all or none. */

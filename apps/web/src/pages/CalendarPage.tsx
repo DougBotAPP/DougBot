@@ -44,6 +44,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActorAvatar } from "@/components/AgentAvatar";
 import { actorKey, useActors } from "@/components/actors";
+import { AgendaTabs } from "@/components/agenda/AgendaTabs";
 import { AgendaView } from "@/components/calendar/AgendaView";
 import { dayLabel, ItemDetails } from "@/components/calendar/EventChip";
 import { EventDialog, type EventDraft, type EventSave } from "@/components/calendar/EventDialog";
@@ -55,7 +56,6 @@ import { SeriesPrompt } from "@/components/calendar/SeriesPrompt";
 import { TimeGrid } from "@/components/calendar/TimeGrid";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { PHONE_QUERY } from "@/components/NavDrawer";
-import { AgendaTabs } from "@/components/agenda/AgendaTabs";
 import { useOrg } from "@/components/org-context";
 import { ZoneSelect } from "@/components/ZoneSelect";
 import { matchesNow } from "@/hooks/useMatchMedia";
@@ -95,7 +95,7 @@ const shortcutsFree = (e: KeyboardEvent) => {
 };
 
 /**
- * The Agenda's "Calendário" (docs/adr/doug-0221-agenda.md), v2: Dia / Semana / Mês / Agenda, a collapsible side panel
+ * The Agenda's "Calendário" (docs/adr/doug-0222-agenda.md), v2: Dia / Semana / Mês / Agenda, a collapsible side panel
  * (mini month, Agentes e pessoas, Próximos, filters by source), drag to create
  * and to move, recurring events with "Só este / Este e os próximos / Todos".
  * Keys: ←/→ move the day, N creates, T goes to today.

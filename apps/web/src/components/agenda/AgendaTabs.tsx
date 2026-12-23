@@ -6,7 +6,7 @@ import { useOrg } from "@/components/org-context";
 export type AgendaTab = "today" | "week" | "calendar";
 const TABS: AgendaTab[] = ["today", "week", "calendar"];
 
-/** Hoje, Semana, Calendário: the three ways to look at the Agenda, on each of them (docs/adr/doug-0221-agenda.md). */
+/** Hoje, Semana, Calendário: the three ways to look at the Agenda, on each of them (docs/adr/doug-0222-agenda.md). */
 export function AgendaTabs({ value }: { value: AgendaTab }) {
   const { t } = useTranslation();
   const { org } = useOrg();

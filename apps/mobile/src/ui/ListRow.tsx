@@ -62,6 +62,8 @@ export interface ListRowProps extends Omit<PressableProps, "style" | "children">
   subLines?: number;
   /** On the right of line 2 (a count badge, a state). */
   trailing?: ReactNode;
+  /** A button on the right, centered on the row (the row itself opens nothing then). */
+  action?: ReactNode;
   /** A hairline above, inset to the text column (every row but the first). */
   divider?: boolean;
   /** A red dot on the right, centered on the row (unread), as messaging apps do. */
@@ -126,6 +128,7 @@ export const ListRow = memo(function ListRow({
   sub,
   subLines = 2,
   trailing,
+  action,
   divider = false,
   dot = false,
   unread = false,
@@ -247,6 +250,8 @@ export const ListRow = memo(function ListRow({
           </View>
         ) : null}
       </View>
+      {/* In a box of its own: the kit's button sets its own alignment. */}
+      {action ? <View>{action}</View> : null}
       {dot ? <View style={[styles.dot, { backgroundColor: c.badge }]} /> : null}
       {chevron ? <Icon name="right" size={15} color={c.faint} /> : null}
     </Pressable>

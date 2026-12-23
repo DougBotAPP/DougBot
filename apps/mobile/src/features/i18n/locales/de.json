@@ -1213,7 +1213,9 @@
       "computer_no_chrome_one": "Ein Computer braucht Google Chrome. Lade es unter google.com/chrome herunter",
       "computer_no_chrome_other": "Computer brauchen Google Chrome. Lade es unter google.com/chrome herunter",
       "app_created_one": "Eine KI-App hat etwas für dich erstellt",
-      "app_created_other": "KI-Apps haben etwas für dich erstellt"
+      "app_created_other": "KI-Apps haben etwas für dich erstellt",
+      "task_reminder_one": "Deine Aufgabe steht an",
+      "task_reminder_other": "Deine Aufgaben stehen an"
     },
     "markRead": "Als gelesen markieren",
     "markUnread": "Als ungelesen markieren",
@@ -1790,7 +1792,7 @@
     "mission": "Mission",
     "summary": "Zusammenfassung",
     "remind": "Erinnerung",
-    "calendar": "Kalender",
+    "calendar": "Agenda",
     "people": "Personen",
     "computer": "Computer",
     "vault": "Passwörter und Zugänge",

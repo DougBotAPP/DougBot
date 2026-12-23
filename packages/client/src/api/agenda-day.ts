@@ -38,7 +38,7 @@ const EMPTY: Agenda = {
 export type AgendaSay = (text: string, tone: "success" | "info" | "error", undo?: () => Promise<unknown>) => void;
 
 /**
- * The person's day and all that can be done to it (docs/adr/doug-0221-agenda.md), the same on the web and the phone:
+ * The person's day and all that can be done to it (docs/adr/doug-0222-agenda.md), the same on the web and the phone:
  * each screen draws it and gives the way it says things. Every change shows at once and has its way back.
  */
 export function useAgendaDay({
@@ -163,7 +163,8 @@ export function useAgendaDay({
       return false;
     }
   };
-  const setLength = (task: AgendaTask, minutes: number) => void act.plan([{ ...planOf(task), minutes }]).catch(() => {});
+  const setLength = (task: AgendaTask, minutes: number) =>
+    void act.plan([{ ...planOf(task), minutes }]).catch(() => {});
   const stopRepeat = (task: AgendaTask) =>
     void act.stopRepeat(task.id).then(
       () => say(t("agenda.said.noRepeat"), "success"),

@@ -67,7 +67,7 @@ type Row =
   | { type: "entry"; key: string; entry: DayEntry; divider: boolean };
 
 /**
- * Agenda (docs/adr/doug-0221-agenda.md), the web's on the phone: the person's day as one list, with a line to write a
+ * Agenda (docs/adr/doug-0222-agenda.md), the web's on the phone: the person's day as one list, with a line to write a
  * task as it is said, what to do now, and what agents have of theirs. "Calendário" keeps the workspace's own (what
  * people committed to and what routines will run), the next 14 days.
  */
@@ -120,11 +120,26 @@ function MyAgenda({ org }: { org: Organization }) {
     b.event
       ? [{ type: "event", key: `e:${ymd}:${b.id}`, block: b, ymd }]
       : b.task
-        ? [{ type: "task", key: `t:${b.id}`, task: b.task, time: clockOn(ymd, b.start), ymd, ...(b.done ? { done: true } : {}) }]
+        ? [
+            {
+              type: "task",
+              key: `t:${b.id}`,
+              task: b.task,
+              time: clockOn(ymd, b.start),
+              ymd,
+              ...(b.done ? { done: true } : {}),
+            },
+          ]
         : [];
   const allDayRow = (day: AgendaDay): Row[] =>
     day.allDay.length > 0
-      ? [{ type: "note", key: `all:${day.ymd}`, text: `${t("agenda.day.allDay")}: ${day.allDay.map((e) => e.title).join(", ")}` }]
+      ? [
+          {
+            type: "note",
+            key: `all:${day.ymd}`,
+            text: `${t("agenda.day.allDay")}: ${day.allDay.map((e) => e.title).join(", ")}`,
+          },
+        ]
       : [];
 
   const todayRows = (): Row[] => {
@@ -185,7 +200,9 @@ function MyAgenda({ org }: { org: Organization }) {
                 onPress: () => setShowUndated((v) => !v),
               },
             } satisfies Row,
-            ...(showUndated ? undated.map((task): Row => ({ type: "task", key: `t:${task.id}`, task, ymd: null })) : []),
+            ...(showUndated
+              ? undated.map((task): Row => ({ type: "task", key: `t:${task.id}`, task, ymd: null }))
+              : []),
           ]
         : []),
       ...(team.length > 0
@@ -239,12 +256,14 @@ function MyAgenda({ org }: { org: Organization }) {
           key: `day:${day.toISOString()}`,
           title: dayName(day, calendar.today, words, shortDay(lang, day)),
         },
-        ...list.map((entry, i): Row => ({
-          type: "entry",
-          key: `${day.toISOString()}:${entry.key}`,
-          entry,
-          divider: i > 0,
-        })),
+        ...list.map(
+          (entry, i): Row => ({
+            type: "entry",
+            key: `${day.toISOString()}:${entry.key}`,
+            entry,
+            divider: i > 0,
+          }),
+        ),
       ]),
     ];
   };

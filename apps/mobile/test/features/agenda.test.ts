@@ -1,6 +1,7 @@
 import { describe, expect, test } from "bun:test";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import type { AgendaTask } from "@dougbot/client";
 import type { CalItem } from "@dougbot/client/lib/calendar";
 import { addDays, startOfDay, toItems } from "@dougbot/client/lib/calendar";
 import {
@@ -13,6 +14,7 @@ import {
   routineMaker,
   todayGlance,
 } from "../../src/features/calendar/agenda";
+import { eventFacts, taskFacts } from "../../src/features/calendar/words";
 import { toolLiveLine } from "../../src/features/shell/tools";
 import { translator } from "./fixtures";
 
@@ -173,5 +175,55 @@ describe("Agenda filter, dense routine collapsing, and screen performance", () =
     expect(screen).not.toContain("BlurView");
     expect(screen).not.toContain("boxShadow");
     expect(screen).not.toContain("allowFontScaling={false}");
+  });
+});
+
+describe("a day's rows on the phone say what the web's do", () => {
+  const now = new Date(2026, 11, 23, 10, 20);
+  const task: AgendaTask = {
+    id: "t1",
+    number: 1,
+    title: "Enviar a proposta",
+    status: "todo",
+    priority: "high",
+    dueDate: "2026-12-22",
+    day: "2026-12-22",
+    at: null,
+    minutes: 45,
+    project: { id: "p1", name: "Aurora", color: "green" },
+    repeat: null,
+    blocked: false,
+    assignees: [],
+    own: true,
+    doneAt: null,
+  };
+
+  test("a task: how late apart, then what matters, whose project and how long", async () => {
+    const t = await translator("pt-BR");
+    expect(taskFacts(t, "pt-BR", task, now)).toEqual({
+      late: "era para ontem",
+      rest: "Importante · Aurora · 45\u00a0min",
+    });
+    const plain = { ...task, priority: "normal" as const, project: null, day: "2026-12-23", dueDate: "2026-12-23" };
+    expect(taskFacts(t, "pt-BR", plain, now)).toEqual({ late: "", rest: "45\u00a0min" });
+  });
+
+  test("a meeting: until when, on what call and with how many", async () => {
+    const t = await translator("pt-BR");
+    const meeting = {
+      id: "e1",
+      provider: "google_calendar" as const,
+      title: "Aurora",
+      start: now.toISOString(),
+      end: now.toISOString(),
+      allDay: false,
+      startDate: null,
+      endDate: null,
+      location: "https://meet.example/abc",
+      others: 1,
+      call: "google_meet" as const,
+    };
+    expect(eventFacts(t, meeting, "11:00")).toBe("até 11:00 · Google Meet · com 1 pessoa");
+    expect(eventFacts(t, { ...meeting, call: null, others: 0 }, "11:00")).toBe("até 11:00");
   });
 });

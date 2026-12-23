@@ -1,4 +1,4 @@
-/* The Agenda (docs/adr/doug-0221-agenda.md): the line a task is written in, the day as one list, what stands beside it,
+/* The Agenda (docs/adr/doug-0222-agenda.md): the line a task is written in, the day as one list, what stands beside it,
    and the week. Lime is for now and for what is the person's own to do; meetings are plain glass. */
 
 .agenda {
@@ -8,6 +8,10 @@
   --agenda-line: color-mix(in srgb, var(--vd-accent) 55%, transparent);
   --agenda-late: color-mix(in srgb, var(--danger) 62%, var(--vd-ink));
   max-width: 1180px;
+}
+/* "10:30 AM" on one line. */
+.agenda--12h {
+  --agenda-hour: 72px;
 }
 .agenda .ac-pagehead__title em {
   color: var(--vd-accent);
@@ -508,18 +512,26 @@ a.agenda-open:hover {
 }
 .agenda-mate {
   display: flex;
+  flex-direction: column;
   align-items: flex-start;
-  gap: var(--space-3);
+  min-width: 0;
   padding: var(--space-2);
   border-radius: var(--radius-lg);
   transition: background var(--dur-fast);
 }
-.agenda-mate > div {
+/* The face with its name alone, and what it does under both. */
+.agenda-mate__head {
   display: flex;
+  align-items: center;
+  align-self: stretch;
+  gap: var(--space-3);
+}
+.agenda-mate__head > .agenda-name {
   flex: 1;
-  flex-direction: column;
-  align-items: flex-start;
   min-width: 0;
+}
+.agenda-mate__head + .agenda-mate__task {
+  margin-top: var(--space-1);
 }
 .agenda-mate__task,
 .agenda-mate__state,

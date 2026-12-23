@@ -418,7 +418,7 @@ export const WORKER_INTERVALS_MS = {
   rightHandRondas: 3600_000,
   /** Instinct mode's check-ins on questions left unanswered (docs/adr/doug-0080-instinct-mode.md). */
   instinctCheckIns: 3600_000,
-  /** Tasks whose person gave them a time that is about to come (docs/adr/doug-0221-agenda.md). */
+  /** Tasks whose person gave them a time that is about to come (docs/adr/doug-0222-agenda.md). */
   taskReminders: 60_000,
   /** Access reviews due on their cadence, impact assessments asked for and overdue (docs/adr/doug-0152-auditable-ai-governance.md, part 2). */
   aiGovernance: 3600_000,

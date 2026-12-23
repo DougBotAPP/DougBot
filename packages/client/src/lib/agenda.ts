@@ -3,7 +3,7 @@ import { addDays, startOfDay } from "./calendar";
 import { dateOnly, toYmd } from "./format";
 
 /**
- * The rules of the Agenda (docs/adr/doug-0221-agenda.md), the same on the web and the phone: which day a task is on,
+ * The rules of the Agenda (docs/adr/doug-0222-agenda.md), the same on the web and the phone: which day a task is on,
  * where there is room, what is now. Everything is in the reader's own clock.
  */
 
@@ -59,6 +59,10 @@ export function agendaRange(now: Date) {
   };
 }
 
+const LENGTHS = [15, 30, 60, 120];
+/** The lengths offered for a task, its own among them. */
+export const lengthsFor = (task: Pick<AgendaTask, "minutes">) =>
+  [...new Set([...LENGTHS, taskMinutes(task)])].sort((a, b) => a - b);
 export const taskMinutes = (task: Pick<AgendaTask, "minutes">) => task.minutes ?? TASK_MINUTES;
 
 /** The day a task is on: what the person planned, else its deadline; a day gone by is today. Null: no date. */
@@ -206,6 +210,7 @@ const moveTo = (task: AgendaTask, ymd: string | null, minutes: number | null): A
   day: ymd,
   at: ymd && minutes !== null ? atMinutes(ymd, minutes).toISOString() : null,
 });
+
 export { moveTo as agendaMove };
 
 /** The plan a task has now, to put it back. */

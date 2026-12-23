@@ -12,7 +12,9 @@ import {
   dropTime,
   firstFit,
   fitTasks,
+  freeMinutes,
   freeSpans,
+  lengthsFor,
   placeFrom,
   placeLink,
   teamRows,
@@ -67,7 +69,7 @@ const agenda = (over: Partial<Agenda> = {}): Agenda => ({
   ...over,
 });
 
-describe("the Agenda's days (docs/adr/doug-0221-agenda.md)", () => {
+describe("the Agenda's days (docs/adr/doug-0222-agenda.md)", () => {
   test("a task is on the day planned, else on its deadline, and one left behind is today's", () => {
     expect(dayOfTask({ day: "2026-12-23", dueDate: "2026-12-30" }, TODAY)).toBe("2026-12-23");
     expect(dayOfTask({ day: null, dueDate: "2026-12-30" }, TODAY)).toBe("2026-12-30");
@@ -86,7 +88,11 @@ describe("the Agenda's days (docs/adr/doug-0221-agenda.md)", () => {
   test("late and what matters come first among the ones with no time", () => {
     const day = agendaDay(
       agenda({
-        tasks: [task("low", { priority: "low" }), task("high", { priority: "high" }), task("late", { dueDate: "2026-12-18" })],
+        tasks: [
+          task("low", { priority: "low" }),
+          task("high", { priority: "high" }),
+          task("late", { dueDate: "2026-12-18" }),
+        ],
       }),
       TODAY,
       now,
@@ -190,5 +196,27 @@ describe("the Agenda's days (docs/adr/doug-0221-agenda.md)", () => {
     expect(placeLink("Sala 2, https://meet.example.com/abc")).toBe("https://meet.example.com/abc");
     expect(placeLink("Sala 2")).toBeNull();
     expect(undatedTasks({ tasks: [task("a", { day: null }), task("b")] }).map((t) => t.id)).toEqual(["a"]);
+  });
+});
+
+describe("how full a day is", () => {
+  test("today counts only what is left of it, less the tasks with no time", () => {
+    const meeting = event("m", at(11), at(12));
+    const data = agenda({ events: [meeting], tasks: [task("a", { minutes: 45 })] });
+    const day = agendaDay(data, TODAY, now);
+    // From 10:30, the next round time: the meeting and the task with no time come off.
+    const left = dayEnd(day, N) - (N + 10) - 60 - 45;
+    expect(freeMinutes(day, now)).toBe(left);
+    expect(freeMinutes(day, atMinutes(TODAY, 23 * 60 + 59))).toBe(0);
+  });
+
+  test("another day never reads less than nothing", () => {
+    const tasks = Array.from({ length: 12 }, (_, i) => task(`t${i}`, { day: "2026-12-22", minutes: 60 }));
+    expect(freeMinutes(agendaDay(agenda({ tasks }), "2026-12-22", now), now)).toBe(0);
+  });
+
+  test("a task's own length is always among the ones offered", () => {
+    expect(lengthsFor({ minutes: 45 })).toEqual([15, 30, 45, 60, 120]);
+    expect(lengthsFor({ minutes: 60 })).toEqual([15, 30, 60, 120]);
   });
 });

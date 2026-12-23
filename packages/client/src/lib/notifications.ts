@@ -436,6 +436,7 @@ export function replyTarget(n: AppNotification): ReplyTarget | null {
       return hasAgent ? { kind: "routine_alert", notificationId: n.id } : null;
     }
     case "issue_assigned":
+    case "task_reminder":
     case "issue_comment":
       return s.issueId ? { kind: "issue", issueId: s.issueId } : null;
     case "mention":

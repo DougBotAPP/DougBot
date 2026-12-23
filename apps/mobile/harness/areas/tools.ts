@@ -152,7 +152,7 @@ function agendaRange() {
 }
 
 /**
- * Ana's own Agenda (docs/adr/doug-0221-agenda.md): the meetings of `agendaRange`, one late task, some with an hour and
+ * Ana's own Agenda (docs/adr/doug-0222-agenda.md): the meetings of `agendaRange`, one late task, some with an hour and
  * some without, one done, and what two bots have of hers.
  */
 function myAgenda() {

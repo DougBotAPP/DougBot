@@ -292,7 +292,7 @@
       "wiki": "Wat het team weet, voor iedereen opgeschreven",
       "drive": "Bestanden, rapporten en tabellen",
       "routines": "Wat agents zelf doen, op tijd",
-      "calendar": "Vergaderingen en deadlines",
+      "calendar": "Je dag: taken en vergaderingen",
       "team": "Wie is wie: mensen, agents en hun groepen",
       "taskManager": "Wat elke agent nu doet, en stoppen wat nodig is",
       "approvalsPersonal": "Wat je agents je vragen toe te staan",
@@ -300,7 +300,7 @@
       "threadsPersonal": "Zijgesprekken, en missies",
       "issuesPersonal": "Jouw taken en die van je agents",
       "wikiPersonal": "Notities die je agents kunnen lezen",
-      "calendarPersonal": "Je afspraken en deadlines",
+      "calendarPersonal": "Je dag: taken en afspraken",
       "teamPersonal": "Je agents, en wie er verder is",
       "taskManagerPersonal": "Wat je agents nu doen, en stoppen wat nodig is",
       "homePersonal": "Je dag: wat op je wacht en wat je agents nu doen"
@@ -4389,7 +4389,8 @@
       "usageLimitReached": "<b>{{name}}</b> heeft de limiet van {{amount}} bereikt",
       "usageLimitRequest": "<b>{{name}}</b> heeft de limiet van {{amount}} bereikt en vraagt om meer",
       "usageLimitRaised": "<b>{{name}}</b> heeft je limiet voor deze maand verhoogd",
-      "usageLimitRefused": "<b>{{name}}</b> heeft je verzoek om meer gebruik afgewezen"
+      "usageLimitRefused": "<b>{{name}}</b> heeft je verzoek om meer gebruik afgewezen",
+      "taskReminder": "Je taak is om {{time}}"
     },
     "usageLimit": {
       "runs_one": "{{count}} verzoek deze maand",
@@ -30913,6 +30914,123 @@
     },
     "start": {
       "hint": "Opent met de Doug van elke werkruimte samen"
+    }
+  },
+  "agenda": {
+    "view": "Wat je ziet",
+    "views": {
+      "today": "Vandaag",
+      "week": "Week",
+      "calendar": "Kalender"
+    },
+    "undo": "Ongedaan maken",
+    "head": {
+      "free": "<0>{{length}} vrij</0> tot {{time}}",
+      "busy": "Bezet tot {{time}}",
+      "rest": "De rest van de dag is van jou",
+      "empty": "De dag is van jou",
+      "week": "Je week",
+      "done_one": "{{count}} klaar",
+      "done_other": "{{count}} klaar",
+      "left_one": "nog {{count}}",
+      "left_other": "nog {{count}}",
+      "clear": "niets open"
+    },
+    "write": {
+      "label": "Nieuwe taak",
+      "example": "Boekhouder bellen 16:00",
+      "add": "Toevoegen",
+      "talk": "Spreken",
+      "listening": "Stoppen met luisteren",
+      "dayAt": "{{day}} om {{time}}",
+      "noDay": "Geen datum",
+      "changeDay": "Wijzigen in: {{day}}",
+      "past": "Dat tijdstip is al voorbij",
+      "clash": "Dan heb je {{title}}",
+      "use": "{{time}} gebruiken",
+      "fits": "Past om {{time}}",
+      "agent": "{{name}} doet het",
+      "high": "Belangrijk",
+      "drop": "Hoort bij de titel: {{words}}"
+    },
+    "day": {
+      "now": "Nu",
+      "until": "tot {{time}}",
+      "allDay": "Hele dag",
+      "others_one": "met {{count}} persoon",
+      "others_other": "met {{count}} personen",
+      "join": "Deelnemen",
+      "free": "{{length}} vrij",
+      "freeRest": "Vrij tot het einde van de dag",
+      "drop": "Neerzetten om {{time}}",
+      "check": "Afronden: {{title}}",
+      "uncheck": "Heropenen: {{title}}",
+      "done": "Klaar",
+      "later": "Later",
+      "pass": "Doorgeven",
+      "nothingShort": "Niets kort genoeg voor nu",
+      "nothing": "Nu niets open",
+      "next": "Hierna: {{title}}, {{time}}",
+      "yesterday": "was voor gisteren",
+      "late_one": "{{count}} dag te laat",
+      "late_other": "{{count}} dagen te laat",
+      "missed": "was om {{time}}",
+      "due": "deadline {{date}}",
+      "blocked": "Geblokkeerd"
+    },
+    "task": {
+      "when": "Wanneer",
+      "tomorrow": "Morgen",
+      "today": "Vandaag",
+      "noTime": "Geen tijd",
+      "length": "Hoelang",
+      "who": "Wie doet het",
+      "me": "Ik",
+      "others": "Anderen",
+      "open": "Taak openen",
+      "noRepeat": "Niet meer herhalen"
+    },
+    "side": {
+      "loose": "Geen tijd",
+      "placed": "Alles heeft een plek in je dag.",
+      "fit": "In de dag passen",
+      "undated": "Geen datum",
+      "team": "Je team",
+      "free": "Nu vrij",
+      "review": "Bekijken en goedkeuren",
+      "waiting_approval": "Wacht op je goedkeuring",
+      "waiting_input": "Heeft een vraag voor je",
+      "stalled": "Gestopt",
+      "queued": "Nog niet begonnen",
+      "more": "en nog {{count}}",
+      "all": "Iedereen bekijken",
+      "show": "Tonen",
+      "hide": "Verbergen"
+    },
+    "week": {
+      "free": "{{length}} vrij",
+      "full": "vol",
+      "noTime": "geen tijd"
+    },
+    "said": {
+      "done": "Klaar: {{title}}",
+      "atTime": "{{title}}, om {{time}}",
+      "on": "{{title}}. {{day}}",
+      "laterAt": "Verplaatst naar {{time}}",
+      "later": "Komt later",
+      "noTime": "Nu zonder tijd",
+      "fitted_one": "{{count}} taak in je dag gepast",
+      "fitted_other": "{{count}} taken in je dag gepast",
+      "noRoom": "Er past vandaag niets meer bij",
+      "started": "{{name}} is begonnen met ‘{{title}}’",
+      "notStarted": "{{name}} kon niet beginnen: {{why}}",
+      "added": "{{title}}. {{when}}",
+      "noRepeat": "Hij komt niet meer terug"
+    },
+    "empty": {
+      "write": "Schrijf hierboven je eerste taak, zoals je het zou zeggen.",
+      "calendar": "Je vergaderingen staan hier zodra je je agenda koppelt.",
+      "connect": "Agenda koppelen"
     }
   }
 }

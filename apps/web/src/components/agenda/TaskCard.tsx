@@ -1,5 +1,5 @@
 import type { AgendaTask } from "@dougbot/client";
-import { atMinutes, shortLength, taskMinutes } from "@dougbot/client/lib/agenda";
+import { atMinutes, lengthsFor, shortLength, taskMinutes } from "@dougbot/client/lib/agenda";
 import { shortDay } from "@dougbot/client/lib/calendar";
 import { dateOnly, formatTime, toYmd } from "@dougbot/client/lib/format";
 import { Button, DatePicker, Icon, Menu, MenuItem } from "@dougbot/ui";
@@ -118,7 +118,6 @@ export function TaskCard({
   );
 }
 
-const LENGTHS = [15, 30, 60, 120];
 const AGENTS_SHOWN = 3;
 
 /** When, how long and who: the choices a finger has where the mouse drags. */
@@ -178,7 +177,7 @@ export function TaskPanel({ task, actions, onClose }: { task: AgendaTask; action
             />
           </Choice>
           <Choice label={t("agenda.task.length")}>
-            {LENGTHS.map((m) => (
+            {lengthsFor(task).map((m) => (
               <Button
                 key={m}
                 size="sm"

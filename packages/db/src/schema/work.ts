@@ -160,7 +160,7 @@ export const issues = pgTable(
      */
     queuePosition: doublePrecision(),
     /**
-     * Comes back on its rule (docs/adr/doug-0221-agenda.md): done, the next one is made and takes this over. `from`:
+     * Comes back on its rule (docs/adr/doug-0222-agenda.md): done, the next one is made and takes this over. `from`:
      * the task it came from, so opening that one again takes the untouched next one back.
      */
     repeat: jsonb().$type<{ rule?: Record<string, unknown> | null; from?: string | null }>(),
@@ -207,7 +207,7 @@ export const issueAssignees = pgTable(
      */
     queuePosition: doublePrecision(),
     /**
-     * When this person means to do it (docs/adr/doug-0221-agenda.md), theirs alone: the day, the time of that day and
+     * When this person means to do it (docs/adr/doug-0222-agenda.md), theirs alone: the day, the time of that day and
      * how long it takes. The deadline is the task's `due_date`; with no plan, its day is that one.
      */
     planDay: date({ mode: "string" }),

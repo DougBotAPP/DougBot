@@ -10,12 +10,13 @@ import {
   taskMinutes,
 } from "@dougbot/client/lib/agenda";
 import { mayAsk } from "@dougbot/client/lib/audience";
-import { upperFirst } from "@dougbot/client/lib/format";
+import { upperFirst, uses12h } from "@dougbot/client/lib/format";
 import { can } from "@dougbot/client/lib/permissions";
 import { rightHandOf } from "@dougbot/client/lib/right-hand";
-import { PageHeader } from "@dougbot/ui";
+import { cx, PageHeader } from "@dougbot/ui";
 import { useRef, useState } from "react";
 import { Trans, useTranslation } from "react-i18next";
+import { useActors } from "@/components/actors";
 import { AgendaTabs } from "@/components/agenda/AgendaTabs";
 import { Capture, type Draft } from "@/components/agenda/Capture";
 import { Side } from "@/components/agenda/Side";
@@ -24,7 +25,6 @@ import { Timeline } from "@/components/agenda/Timeline";
 import { type AgendaDrop, useAgendaDrag } from "@/components/agenda/useAgendaDrag";
 import { useGlide } from "@/components/agenda/useGlide";
 import { WeekGrid } from "@/components/agenda/WeekGrid";
-import { useActors } from "@/components/actors";
 import { Proposal } from "@/components/calendar/Proposal";
 import { ErrorState, LoadingList } from "@/components/Loading";
 import { useOrg } from "@/components/org-context";
@@ -34,7 +34,7 @@ import { useToast } from "@/lib/toast";
 import "./agenda.css";
 
 /**
- * The Agenda (docs/adr/doug-0221-agenda.md): the person's day as one list, their meetings, their tasks and the free
+ * The Agenda (docs/adr/doug-0222-agenda.md): the person's day as one list, their meetings, their tasks and the free
  * time between. A line at the top takes a task as it is said, the lit card says what to do now, and what agents have of
  * the person's stands beside it. Every change shows at once and has its Desfazer.
  */
@@ -78,8 +78,7 @@ export function AgendaPage({ view, now: fixed }: { view: "today" | "week"; now?:
     now,
     t,
     locale: i18n.language,
-    say: (text, tone, undo) =>
-      toast.show(text, tone, undo && { label: t("agenda.undo"), run: () => void undo() }),
+    say: (text, tone, undo) => toast.show(text, tone, undo && { label: t("agenda.undo"), run: () => void undo() }),
     nameOf: (id) => actors.name({ type: "agent", id }),
     onChange: () => setOpen(null),
   });
@@ -133,24 +132,15 @@ export function AgendaPage({ view, now: fixed }: { view: "today" | "week"; now?:
   const nothing = data.events.length + data.tasks.length + data.done.length === 0;
 
   return (
-    <div className="page page--full agenda" ref={root}>
+    <div className={cx("page page--full agenda", uses12h(i18n.language) && "agenda--12h")} ref={root}>
       <PageHeader
-        title={view === "week" ? t("agenda.head.week") : <Headline day={day} what={what} now={nowMinutes} clock={clock} />}
-        meta={
-          [date, count].filter(Boolean).join(", ")
+        title={
+          view === "week" ? t("agenda.head.week") : <Headline day={day} what={what} now={nowMinutes} clock={clock} />
         }
+        meta={[date, count].filter(Boolean).join(", ")}
         actions={<AgendaTabs value={view} />}
       />
-      {mayPost && (
-        <Capture
-          now={now}
-          today={day}
-          agents={agents}
-          fits={fits}
-          onDraft={setDraft}
-          onAdd={add}
-        />
-      )}
+      {mayPost && <Capture now={now} today={day} agents={agents} fits={fits} onDraft={setDraft} onAdd={add} />}
       {view === "today" && data.proposals.length > 0 && (
         <div className="agenda-stack">
           {data.proposals.map((p) => (

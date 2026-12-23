@@ -4,7 +4,7 @@ import { atMinutes, daysLate, missedAt } from "./agenda";
 import { shortDay } from "./calendar";
 import { dateOnly, formatTime, relativeDay, toYmd, upperFirst } from "./format";
 
-/** The Agenda's days and times in words (docs/adr/doug-0221-agenda.md), the same on the web and the phone. */
+/** The Agenda's days and times in words (docs/adr/doug-0222-agenda.md), the same on the web and the phone. */
 
 /** "Hoje", "Amanhã", "Sex, 25 dez". */
 export function dayWords(locale: string, ymd: string, now: Date) {

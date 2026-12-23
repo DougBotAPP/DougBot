@@ -97,8 +97,7 @@ interface Words {
 
 const PT: Words = {
   weekdays: ["domingo", "segunda", "terca", "quarta", "quinta", "sexta", "sabado"],
-  months:
-    "janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro".split("|"),
+  months: "janeiro|fevereiro|marco|abril|maio|junho|julho|agosto|setembro|outubro|novembro|dezembro".split("|"),
   numbers: "uma|duas|tres|quatro|cinco|seis|sete|oito|nove|dez|onze|doze".split("|"),
   before: "na proxima|no proximo|nesta|neste|proxima|proximo|ate|para a|para o|para|pra|pro|na|no",
   after: "as|a partir|ao|de manha|a tarde|de tarde|a noite|de noite|que vem|cedo|por|todo|toda",
@@ -120,7 +119,8 @@ const PT: Words = {
   ],
   pm: "da tarde|da noite",
   am: "da manha|da madrugada",
-  length: /\b(?:por|durante) (?:(\d{1,3}) ?(?:min(?:utos?)?|m)|(\d{1,2}|uma|duas|tres) ?h(?:oras?)?(?: ?e? ?(\d{2}|meia))?)\b/,
+  length:
+    /\b(?:por|durante) (?:(\d{1,3}) ?(?:min(?:utos?)?|m)|(\d{1,2}|uma|duas|tres) ?h(?:oras?)?(?: ?e? ?(\d{2}|meia))?)\b/,
   bareLength: /\b(\d{1,3}) ?min(?:utos?)?\b/,
   hours: "horas?",
   halfHour: "(?:por )?meia hora",
@@ -162,7 +162,8 @@ const EN: Words = {
   ],
   pm: "in the afternoon|in the evening",
   am: "in the morning",
-  length: /\bfor (?:(\d{1,3}) ?(?:min(?:ute)?s?|m)|(\d{1,2}|an|one|two|three) ?h(?:(?:ou)?rs?)?(?: (?:and )?(?:a )?(\d{2}|half))?)\b/,
+  length:
+    /\bfor (?:(\d{1,3}) ?(?:min(?:ute)?s?|m)|(\d{1,2}|an|one|two|three) ?h(?:(?:ou)?rs?)?(?: (?:and )?(?:a )?(\d{2}|half))?)\b/,
   bareLength: /\b(\d{1,3}) ?min(?:ute)?s?\b/,
   hours: "hours?",
   halfHour: "(?:for )?half an hour",
@@ -205,7 +206,8 @@ const ES: Words = {
   ],
   pm: "de la tarde|de la noche",
   am: "de la manana",
-  length: /\b(?:por|durante) (?:(\d{1,3}) ?(?:min(?:utos?)?|m)|(\d{1,2}|una|dos|tres) ?h(?:oras?)?(?: ?y? ?(\d{2}|media))?)\b/,
+  length:
+    /\b(?:por|durante) (?:(\d{1,3}) ?(?:min(?:utos?)?|m)|(\d{1,2}|una|dos|tres) ?h(?:oras?)?(?: ?y? ?(\d{2}|media))?)\b/,
   bareLength: /\b(\d{1,3}) ?min(?:utos?)?\b/,
   hours: "horas?",
   halfHour: "(?:por )?media hora",
@@ -304,14 +306,10 @@ export function readPhrase(text: string, ctx: PhraseContext): Phrase {
     repeat({ freq: "monthly", byMonthDay: [day] });
   });
   take("repeat", b(e.workday), () => repeat({ freq: "weekly", byWeekday: ["MO", "TU", "WE", "TH", "FR"] }));
-  take(
-    "repeat",
-    new RegExp(`\\b(?:${e.each})(${weekday}${e.plural}(?:${e.and}${weekday}${e.plural})*)\\b`),
-    (m) => {
-      const said = new Set((m[1]?.match(new RegExp(w.weekdays.join("|"), "g")) ?? []).map((d) => w.weekdays.indexOf(d)));
-      repeat({ freq: "weekly", byWeekday: WEEK.filter((_, i) => said.has(i)) });
-    },
-  );
+  take("repeat", new RegExp(`\\b(?:${e.each})(${weekday}${e.plural}(?:${e.and}${weekday}${e.plural})*)\\b`), (m) => {
+    const said = new Set((m[1]?.match(new RegExp(w.weekdays.join("|"), "g")) ?? []).map((d) => w.weekdays.indexOf(d)));
+    repeat({ freq: "weekly", byWeekday: WEEK.filter((_, i) => said.has(i)) });
+  });
   take("repeat", b(e.day), () => repeat({ freq: "daily" }));
   take("repeat", b(e.week), () => repeat({ freq: "weekly" }));
   take("repeat", b(e.month), () => repeat({ freq: "monthly" }));
@@ -384,7 +382,7 @@ export function readPhrase(text: string, ctx: PhraseContext): Phrase {
   });
   take("day", w.inDays, (m) => on(addDays(today, Number(m[1]))));
   take("day", w.inWeeks, (m) => on(addDays(today, Number(m[1]) * 7)));
-  take("day", b(w.nextWeek), () => on(addDays(today, ((8 - today.getDay()) % 7 || 7))));
+  take("day", b(w.nextWeek), () => on(addDays(today, (8 - today.getDay()) % 7 || 7)));
   take("day", w.monthDay, (m) => {
     const day = Number(m[1]);
     for (let i = 0; i < 12; i++) {

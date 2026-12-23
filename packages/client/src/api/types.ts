@@ -6163,7 +6163,7 @@ export interface CalendarRange {
   proposals: CalendarProposal[];
 }
 
-/** What a task that comes back repeats on (docs/adr/doug-0221-agenda.md): never by the hour. */
+/** What a task that comes back repeats on (docs/adr/doug-0222-agenda.md): never by the hour. */
 export interface TaskRepeat {
   freq: "daily" | "weekly" | "monthly" | "yearly";
   interval?: number;

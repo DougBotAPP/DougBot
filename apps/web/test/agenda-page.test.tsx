@@ -69,7 +69,7 @@ async function go({ search = "", empty = false } = {}) {
 const calls = (state: Awaited<ReturnType<typeof go>>["state"], method: string) =>
   state.calls.filter((c) => c.method === method).map((c) => c.args[0]);
 
-describe("Agenda: today (docs/adr/doug-0221-agenda.md)", () => {
+describe("Agenda: today (docs/adr/doug-0222-agenda.md)", () => {
   test("says how long is free and the one thing to do now, the late one first", async () => {
     await go();
     expect(screen().getByRole("heading", { level: 1 }).textContent).toBe("40\u00a0min livres até 11:00");
@@ -112,7 +112,9 @@ describe("Agenda: today (docs/adr/doug-0221-agenda.md)", () => {
 
   test("a task's name opens when, how long and who: tomorrow in one press", async () => {
     const { state, ids } = await go();
-    await click(within(line(ids["Ligar para a gráfica"] as string)).getByRole("button", { name: "Ligar para a gráfica" }));
+    await click(
+      within(line(ids["Ligar para a gráfica"] as string)).getByRole("button", { name: "Ligar para a gráfica" }),
+    );
     const when = screen().getByRole("group", { name: "Quando" });
     await click(within(when).getByRole("button", { name: "Amanhã" }));
     expect(calls(state, "agenda.plan")).toEqual([
@@ -155,6 +157,8 @@ describe("Agenda: today (docs/adr/doug-0221-agenda.md)", () => {
     expect(calls(state, "agenda.create")).toMatchObject([
       { title: "Ligar pro contador", day: today, at: at(12), minutes: 45 },
     ]);
+    // What was being written leaves the day once it is a task of it.
+    expect(document.querySelector(".agenda-ghost")).toBeNull();
     expect(input.value).toBe("");
     await click(button("Desfazer"));
     expect(state.calls.some((c) => c.method === "issues.delete")).toBe(true);

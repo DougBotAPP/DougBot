@@ -3468,7 +3468,7 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "missions" ADD COLUMN IF NOT EXISTS "team" jsonb NOT NULL DEFAULT '[]'::jsonb`,
   `ALTER TABLE "missions" ADD COLUMN IF NOT EXISTS "ai" jsonb`,
   `CREATE INDEX IF NOT EXISTS "missions_org_branch_idx" ON "missions" ("org_id", "branch") WHERE "branch" IS NOT NULL`,
-  // Agenda: when each person means to do a task, and the tasks that come back (docs/adr/doug-0221-agenda.md).
+  // Agenda: when each person means to do a task, and the tasks that come back (docs/adr/doug-0222-agenda.md).
   `ALTER TABLE "issue_assignees" ADD COLUMN IF NOT EXISTS "plan_day" date`,
   `ALTER TABLE "issue_assignees" ADD COLUMN IF NOT EXISTS "plan_at" timestamp with time zone`,
   `ALTER TABLE "issue_assignees" ADD COLUMN IF NOT EXISTS "plan_minutes" integer`,

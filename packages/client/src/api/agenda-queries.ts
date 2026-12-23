@@ -8,7 +8,7 @@ import type { Agenda, AgendaMove, AgendaTask, AgendaTaskInput } from "./types";
 /** How long the first read of a connected calendar is waited for before my days are asked for again. */
 const SYNCING_MS = 2_500;
 
-/** My days from today: meetings and tasks (docs/adr/doug-0221-agenda.md). */
+/** My days from today: meetings and tasks (docs/adr/doug-0222-agenda.md). */
 export function useAgenda(orgId: string, now: Date, enabled = true) {
   const api = useApi();
   const range = agendaRange(now);

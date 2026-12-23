@@ -4381,7 +4381,7 @@
     "value": "Reminder"
   },
   "homeTools.calendar": {
-    "value": "Calendar"
+    "value": "Agenda"
   },
   "homeTools.people": {
     "value": "People"
@@ -10700,5 +10700,11 @@
   },
   "vidro.phone.callerIdBrazil": {
     "value": "Calls to Brazil (+55) go out from {{line}} because carriers block external caller IDs."
+  },
+  "activity.kind.task_reminder": {
+    "value": {
+      "one": "Your task is coming up",
+      "other": "Your tasks are coming up"
+    }
   }
 }

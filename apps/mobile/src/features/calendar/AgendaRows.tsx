@@ -8,7 +8,20 @@ import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
 import { openLink } from "@/lib/open-link";
-import { Button, CARD_PAD, Card, Icon, LIST_AVATAR, ListRow, PAGE_X, SCREEN_X, SwipeRow, Text, TOUCH, useToast } from "@/ui";
+import {
+  Button,
+  CARD_PAD,
+  Card,
+  Icon,
+  LIST_AVATAR,
+  ListRow,
+  PAGE_X,
+  SCREEN_X,
+  SwipeRow,
+  Text,
+  TOUCH,
+  useToast,
+} from "@/ui";
 import { router } from "@/ui/navigation";
 import { Face } from "../shared/Face";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
@@ -128,7 +141,11 @@ function Facts({ late, rest }: { late: string; rest: string }) {
   const c = useColors();
   return (
     <Text variant="footnote" tone="muted">
-      {late ? <Text style={{ color: c.amberInk }}>{rest ? `${late} · ` : late}</Text> : null}
+      {late ? (
+        <Text variant="footnote" style={{ color: c.amberInk }}>
+          {rest ? `${late} · ` : late}
+        </Text>
+      ) : null}
       {rest}
     </Text>
   );
@@ -188,7 +205,7 @@ function Join({ block, now, primary = false }: { block: AgendaBlock; now: Date; 
 export function GapRow({ time, text }: { time: string; text: string }) {
   return (
     <Line time={time} quiet>
-      <Text variant="footnote" tone="faint" style={styles.text}>
+      <Text variant="footnote" tone="faint" style={styles.gap}>
         {text}
       </Text>
     </Line>
@@ -276,10 +293,11 @@ export function MateRow({ row, divider }: { row: TeamRow; divider: boolean }) {
         .filter(Boolean)
         .join(" · ")}
       divider={divider}
-      {...(item?.state === "review" && open
-        ? { trailing: <Button variant="primary" size="sm" label={t("agenda.side.review")} onPress={open} /> }
-        : {})}
-      {...(open ? { onPress: open, accessibilityRole: "button" as const } : {})}
+      {...(!open
+        ? {}
+        : item?.state === "review"
+          ? { action: <Button variant="primary" size="sm" label={t("agenda.side.review")} onPress={open} /> }
+          : { onPress: open, accessibilityRole: "button" as const })}
     />
   );
 }
@@ -344,6 +362,8 @@ const styles = StyleSheet.create({
   // As wide as the mark, so names line up down the day.
   bar: { width: 4, alignSelf: "stretch", borderRadius: 2, marginHorizontal: (CHECK - 4) / 2 },
   text: { flex: 1, gap: 2 },
+  // On the hour's own line.
+  gap: { flex: 1, paddingTop: 2 },
   over: { textDecorationLine: "line-through" },
   now: { paddingHorizontal: SCREEN_X, paddingVertical: 8 },
   nowIn: { padding: CARD_PAD, gap: 4 },

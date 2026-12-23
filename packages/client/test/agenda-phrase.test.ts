@@ -16,7 +16,7 @@ const read = (text: string, language = "pt-BR") => {
 const repeat = (text: string, language = "pt-BR") => readPhrase(text, { now, language, projects, agents }).repeat;
 const at = (h: number, m = 0) => h * 60 + m;
 
-describe("a task as one says it (docs/adr/doug-0221-agenda.md)", () => {
+describe("a task as one says it (docs/adr/doug-0222-agenda.md)", () => {
   test("Portuguese: the day, the time, how long, the project", () => {
     expect(read("Ligar pro contador às 16h")).toEqual({ title: "Ligar pro contador", time: at(16) });
     expect(read("ligar pro contador amanhã às 15h30 por 45 min #financeiro")).toEqual({

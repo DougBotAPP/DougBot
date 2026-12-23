@@ -5704,7 +5704,7 @@ export const enRest = {
   /** The strategy's card in the chat (docs/adr/doug-0173-strategy-in-force.md). Loosely typed: see `ai-gov.ts`. */
   strategyCard: strategyCardEn as LooseWords,
   devArea: devAreaEn as unknown as LooseWords,
-  /** docs/adr/doug-0221-agenda.md. */
+  /** docs/adr/doug-0222-agenda.md. */
   agenda: agendaEn as unknown as LooseWords,
   inlineProposal: {
     group: "Change proposed by {{name}}",
@@ -6720,6 +6720,7 @@ export const enRest = {
       answeredIn: "<b>{{name}}</b> replied in <b>{{label}}</b>",
       dm: "<b>{{name}}</b> sent you a message",
       question: "<b>{{name}}</b> asked a question",
+      taskReminder: "Your task is at {{time}}",
       issueAssigned: "<b>{{name}}</b> assigned you a task",
       kanbanAssigned: "<b>{{name}}</b> assigned you to a card",
       issueComment_one: "<b>{{names}}</b> commented on a task you follow",
@@ -12254,7 +12255,7 @@ export const enRest = {
     today: "Today",
     nav: "Move through the calendar",
     view: "View",
-    views: { day: "Day", week: "Week", month: "Month", agenda: "Agenda" },
+    views: { day: "Day", week: "Week", month: "Month", agenda: "List" },
     businessDays: "Weekdays",
     showPanel: "Show panel",
     hidePanel: "Hide panel",

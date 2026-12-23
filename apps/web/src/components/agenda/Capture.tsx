@@ -189,7 +189,9 @@ export function Capture({
               </Piece>
             )}
             {past && <span className="agenda-fact agenda-late">{t("agenda.write.past")}</span>}
-            {clash && <span className="agenda-fact agenda-late">{t("agenda.write.clash", { title: clash.title })}</span>}
+            {clash && (
+              <span className="agenda-fact agenda-late">{t("agenda.write.clash", { title: clash.title })}</span>
+            )}
             {offer !== null && (
               <button
                 type="button"

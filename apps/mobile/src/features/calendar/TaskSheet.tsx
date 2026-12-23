@@ -1,5 +1,5 @@
 import type { AgendaTask, useAgendaDay } from "@dougbot/client";
-import { atMinutes, shortLength, taskMinutes } from "@dougbot/client/lib/agenda";
+import { atMinutes, lengthsFor, shortLength, taskMinutes } from "@dougbot/client/lib/agenda";
 import { dayWords } from "@dougbot/client/lib/agenda-words";
 import { addDays } from "@dougbot/client/lib/calendar";
 import { formatTime, toYmd } from "@dougbot/client/lib/format";
@@ -12,7 +12,6 @@ import { Face } from "../shared/Face";
 import { SheetTitle } from "../shared/PromptForm";
 import { taskFacts } from "./words";
 
-const LENGTHS = [15, 30, 60, 120];
 const DAYS = 7;
 
 /** What a task takes: when, how long and who, each one tap (the web's panel). */
@@ -63,14 +62,18 @@ function Choices({
   const on = task.day ?? task.dueDate;
   const planned = on && on < today ? today : on;
   const facts = taskFacts(t, lang, task, now);
-  const times = day.starts(task).map((m): FilterItem => ({
-    key: `at:${m}`,
-    label: formatTime(lang, atMinutes(today, m).toISOString()),
-  }));
-  const days = Array.from({ length: DAYS }, (_, i) => toYmd(addDays(now, i))).map((ymd): FilterItem => ({
-    key: `day:${ymd}`,
-    label: dayWords(lang, ymd, now),
-  }));
+  const times = day.starts(task).map(
+    (m): FilterItem => ({
+      key: `at:${m}`,
+      label: formatTime(lang, atMinutes(today, m).toISOString()),
+    }),
+  );
+  const days = Array.from({ length: DAYS }, (_, i) => toYmd(addDays(now, i))).map(
+    (ymd): FilterItem => ({
+      key: `day:${ymd}`,
+      label: dayWords(lang, ymd, now),
+    }),
+  );
   const pickDay = (key: string) => {
     if (key.startsWith("at:")) return day.place(task, today, Number(key.slice(3)));
     day.place(task, key.slice(4), null);
@@ -82,14 +85,18 @@ function Choices({
         <>
           <Choice label={t("agenda.task.when")}>
             <Filters
-              items={[...times, ...(times.length > 0 ? [{ ...days[0], divider: true } as FilterItem] : days.slice(0, 1)), ...days.slice(1)]}
+              items={[
+                ...times,
+                ...(times.length > 0 ? [{ ...days[0], divider: true } as FilterItem] : days.slice(0, 1)),
+                ...days.slice(1),
+              ]}
               value={planned && !task.at ? `day:${planned}` : ""}
               onChange={pickDay}
             />
           </Choice>
           <Choice label={t("agenda.task.length")}>
             <Filters
-              items={LENGTHS.map((m) => ({ key: String(m), label: shortLength(m) }))}
+              items={lengthsFor(task).map((m) => ({ key: String(m), label: shortLength(m) }))}
               value={String(taskMinutes(task))}
               onChange={(m) => day.setLength(task, Number(m))}
             />

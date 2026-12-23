@@ -1244,7 +1244,12 @@ export function createMockPlanning(
                 title: i.title,
                 agentId: agent.id,
                 status: i.status,
-                state: i.status === "in_review" ? ("review" as const) : i.status === "in_progress" ? ("running" as const) : null,
+                state:
+                  i.status === "in_review"
+                    ? ("review" as const)
+                    : i.status === "in_progress"
+                      ? ("running" as const)
+                      : null,
                 runId: null,
                 since: i.updatedAt,
               },

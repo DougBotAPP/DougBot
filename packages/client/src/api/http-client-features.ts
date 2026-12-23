@@ -115,8 +115,8 @@ import type {
   AccountLoginStatus,
   AccountMachine,
   AccountPolicyInput,
-  Agent,
   Agenda,
+  Agent,
   AgentAccess,
   AgentAction,
   AgentBrain,
@@ -3248,8 +3248,7 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
     agenda: {
       get: (orgId, range) => request<Agenda>(`${org(orgId)}/agenda`, { query: range }),
       plan: (orgId, moves) => request<void>(`${org(orgId)}/agenda/plan`, { method: "PUT", json: { moves } }),
-      create: (orgId, input) =>
-        request<{ id: string; number: number }>(`${org(orgId)}/agenda/tasks`, { json: input }),
+      create: (orgId, input) => request<{ id: string; number: number }>(`${org(orgId)}/agenda/tasks`, { json: input }),
       stopRepeat: (orgId, issueId) =>
         request<void>(`${org(orgId)}/agenda/tasks/${enc(issueId)}/repeat`, { method: "DELETE" }),
       link: (orgId, eventId) => request<{ url: string }>(`${org(orgId)}/agenda/events/${enc(eventId)}/link`),

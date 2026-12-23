@@ -141,33 +141,34 @@ function Mate({ row, actions, drag }: { row: TeamRow; actions: TaskActions; drag
       data-drop={mayAsk ? `agent:${row.agentId}` : undefined}
       data-over={over || undefined}
     >
-      <ActorAvatar actor={{ type: "agent", id: row.agentId }} name={name} size="md" />
-      <div>
+      <div className="agenda-mate__head">
+        <ActorAvatar actor={{ type: "agent", id: row.agentId }} name={name} size="md" />
         <span className="agenda-name">{name}</span>
-        {item && (
-          <Link
-            to="/org/$orgId/issues/$number"
-            params={{ orgId: actions.orgId, number: String(item.number) }}
-            className="agenda-open agenda-mate__task"
-            draggable={false}
-          >
-            {item.title}
-          </Link>
-        )}
-        {item?.state === "review" ? (
-          <Link
-            to="/org/$orgId/issues/$number"
-            params={{ orgId: actions.orgId, number: String(item.number) }}
-            className="ac-btn ac-btn--primary ac-btn--sm"
-            aria-label={`${t("agenda.side.review")}: ${item.title}`}
-          >
-            {t("agenda.side.review")}
-          </Link>
-        ) : (
-          state && <span className={item && item.state ? "agenda-late" : "agenda-mate__state"}>{state}</span>
-        )}
-        {row.more > 0 && <span className="agenda-mate__state">{t("agenda.side.more", { count: row.more })}</span>}
+        {!item && <span className="agenda-mate__state">{state}</span>}
       </div>
+      {item && (
+        <Link
+          to="/org/$orgId/issues/$number"
+          params={{ orgId: actions.orgId, number: String(item.number) }}
+          className="agenda-open agenda-mate__task"
+          draggable={false}
+        >
+          {item.title}
+        </Link>
+      )}
+      {item?.state === "review" ? (
+        <Link
+          to="/org/$orgId/issues/$number"
+          params={{ orgId: actions.orgId, number: String(item.number) }}
+          className="ac-btn ac-btn--primary ac-btn--sm"
+          aria-label={`${t("agenda.side.review")}: ${item.title}`}
+        >
+          {t("agenda.side.review")}
+        </Link>
+      ) : (
+        item && state && <span className={item.state ? "agenda-late" : "agenda-mate__state"}>{state}</span>
+      )}
+      {row.more > 0 && <span className="agenda-mate__state">{t("agenda.side.more", { count: row.more })}</span>}
     </div>
   );
 }

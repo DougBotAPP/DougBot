@@ -24,7 +24,14 @@ export function useGlide(root: RefObject<HTMLElement | null>, what: string) {
       places.set(key, at);
       if (!moves || typeof el.animate !== "function") continue;
       const old = before.places.get(key);
-      if (!old) el.animate([{ opacity: 0, transform: "translateY(6px)" }, { opacity: 1, transform: "none" }], ARRIVE);
+      if (!old)
+        el.animate(
+          [
+            { opacity: 0, transform: "translateY(6px)" },
+            { opacity: 1, transform: "none" },
+          ],
+          ARRIVE,
+        );
       else if (Math.abs(old.left - at.left) + Math.abs(old.top - at.top) > 1)
         el.animate(
           [{ transform: `translate(${old.left - at.left}px, ${old.top - at.top}px)` }, { transform: "none" }],

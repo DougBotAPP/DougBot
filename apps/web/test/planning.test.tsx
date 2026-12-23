@@ -540,7 +540,7 @@ describe("Issue detail", () => {
     // "Ver no calendário" went from under the field to the date's own popover.
     await click(within(strip).getByRole("button", { name: "Prazo" }));
     expect(screen().getByRole("link", { name: "Ver no calendário" }).getAttribute("href")).toBe(
-      `/org/${ORG_ID}/calendar`,
+      `/org/${ORG_ID}/calendar?view=calendar`,
     );
   });
 
@@ -1150,7 +1150,7 @@ describe("Calendário", () => {
     const api = createFakeApi(seedState());
     const monday = mondayOf(new Date());
     await api.issues.create(ORG_ID, { title: "Fechar a release", dueDate: toYmd(monday) });
-    await go("calendar", api);
+    await go("calendar?view=calendar", api);
     expect(screen().getByRole("heading", { level: 1, name: "Calendário" })).toBeTruthy();
     expect(document.querySelectorAll(".cal-week__col")).toHaveLength(7);
     expect(screen().getByRole("button", { name: "Daily de produto, 10:00–11:00" })).toBeTruthy();
@@ -1185,7 +1185,7 @@ describe("Calendário", () => {
   });
 
   test("an event opens its details in a popover; an agent's proposal is confirmed by a person", async () => {
-    await go("calendar");
+    await go("calendar?view=calendar");
     await click(screen().getByRole("button", { name: "Daily de produto, 10:00–11:00" }));
     await settle(2);
     const details = screen().getByRole("region", { name: "Daily de produto" });

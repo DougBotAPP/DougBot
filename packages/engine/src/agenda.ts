@@ -19,7 +19,14 @@ import { type CalendarProposalView, calendarRange } from "./calendar";
 import { ValidationError } from "./errors";
 import { publishUserEvent } from "./events";
 import { assigneesOf } from "./issue-assignees";
-import { createIssue, type IssueDeps, type IssuePriority, type IssueWork, agentWorkOnIssues, updateIssue } from "./issues";
+import {
+  agentWorkOnIssues,
+  createIssue,
+  type IssueDeps,
+  type IssuePriority,
+  type IssueWork,
+  updateIssue,
+} from "./issues";
 import { isValidTimeZone } from "./management";
 import { freshExternalCalendars, type MeetingHubDeps } from "./meetings-hub";
 import { notify } from "./notifications";
@@ -29,7 +36,7 @@ import { queueJoin, queueOrder } from "./task-queue";
 import { cleanRepeat, type RepeatRule } from "./task-repeat";
 
 /**
- * Agenda (docs/adr/doug-0221-agenda.md): one person's days, their meetings and their tasks on one line, with what
+ * Agenda (docs/adr/doug-0222-agenda.md): one person's days, their meetings and their tasks on one line, with what
  * their agents are doing beside it. When a person means to do a task is theirs (`issue_assignees.plan_*`); the task's
  * deadline is the task's.
  */

@@ -1295,7 +1295,10 @@
       "computer_no_chrome_other": "Alcuni computer hanno bisogno di Google Chrome. Scaricalo da google.com/chrome",
       "app_created_one": "Un'app di IA ha creato qualcosa per te",
       "app_created_many": "Un'app di IA ha creato qualcosa per te",
-      "app_created_other": "Un'app di IA ha creato qualcosa per te"
+      "app_created_other": "Un'app di IA ha creato qualcosa per te",
+      "task_reminder_one": "La tua attività si avvicina",
+      "task_reminder_many": "Le tue attività si avvicinano",
+      "task_reminder_other": "Le tue attività si avvicinano"
     },
     "markRead": "Segna come letto",
     "markUnread": "Segna come non letto",
@@ -1890,7 +1893,7 @@
     "mission": "Missione",
     "summary": "Riepilogo",
     "remind": "Promemoria",
-    "calendar": "Calendario",
+    "calendar": "Agenda",
     "people": "Persone",
     "computer": "Computer",
     "vault": "Password e accessi",

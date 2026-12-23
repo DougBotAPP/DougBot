@@ -1,9 +1,9 @@
 import type { Agenda, AgendaTask } from "@dougbot/client";
 import {
   AGENDA_STEP,
+  type AgendaDay,
   agendaDay,
   atMinutes,
-  type AgendaDay,
   DAY_LOAD,
   dayLoad,
   freeMinutes,
@@ -36,9 +36,7 @@ export function WeekGrid({
   actions: TaskActions;
   drag: Drag;
 }) {
-  const days = Array.from({ length: DAYS }, (_, i) =>
-    agendaDay(data, toYmd(addDays(actions.now, i)), actions.now),
-  );
+  const days = Array.from({ length: DAYS }, (_, i) => agendaDay(data, toYmd(addDays(actions.now, i)), actions.now));
   return (
     <div className="agenda-week">
       {days.map((day) => (

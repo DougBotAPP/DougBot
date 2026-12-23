@@ -6,7 +6,7 @@ import { whenWords } from "@dougbot/client/lib/agenda-words";
 import { formatTime, toYmd } from "@dougbot/client/lib/format";
 import { useTranslation } from "react-i18next";
 import { StyleSheet, View } from "react-native";
-import { Button, PAGE_X, Text, Token, TokenWrap, TOUCH } from "@/ui";
+import { Button, PAGE_X, Text, TOUCH, Token, TokenWrap } from "@/ui";
 import { useOrgId } from "../shared/hooks";
 import { TextArea } from "../shared/TextArea";
 import { repeatText } from "./words";
@@ -66,7 +66,11 @@ export function AgendaWrite({
     phrase.agentId &&
       piece(["agent"], t("agenda.write.agent", { name: agents.find((a) => a.id === phrase.agentId)?.name ?? "" })),
   ].filter(Boolean);
-  const warn = line.past ? t("agenda.write.past") : line.clash ? t("agenda.write.clash", { title: line.clash.title }) : null;
+  const warn = line.past
+    ? t("agenda.write.past")
+    : line.clash
+      ? t("agenda.write.clash", { title: line.clash.title })
+      : null;
 
   return (
     <View style={styles.box}>

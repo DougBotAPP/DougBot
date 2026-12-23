@@ -54,7 +54,8 @@ export function useAgendaDrag(onDrop: (task: AgendaTask, drop: AgendaDrop) => vo
       name.style.left = `${Math.max(8, Math.min(x + 12, window.innerWidth - name.offsetWidth - 8))}px`;
       name.style.top = `${y + 10}px`;
       const next = read(x, y, task);
-      if (next?.key === over?.key && (next?.kind !== "gap" || (over?.kind === "gap" && next.time === over.time))) return;
+      if (next?.key === over?.key && (next?.kind !== "gap" || (over?.kind === "gap" && next.time === over.time)))
+        return;
       over = next;
       setState({ id: task.id, over });
     };
