@@ -1,5 +1,5 @@
 import { expect, test } from "bun:test";
-import { TASK_MANAGER_IDLE_POLL_MS, TASK_MANAGER_POLL_MS, taskManagerPoll } from "../src/api/queries.ts";
+import { TASK_MANAGER_IDLE_POLL_MS, TASK_MANAGER_POLL_MS, taskManagerPoll } from "../src/api/queries";
 
 const busy = { tasks: [{}] } as unknown as Parameters<typeof taskManagerPoll>[1];
 

@@ -54,6 +54,7 @@ setupDom();
 
 import { createHttpApi, UNREAD_REFRESH_MS, UNREAD_SPREAD_MS } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { onScreen as shown } from "@/chat/on-screen";
 import { DESKTOP_QUERY } from "@/components/NavDrawer";
 import { STORAGE_KEYS } from "@/lib/storage";
 import { renderApp, settle } from "./render";
@@ -197,7 +198,7 @@ const live = () => real(900);
 /** Past the longest wait of a list read again on a new message or task (a burst is one read). */
 const burst = () => real(UNREAD_REFRESH_MS + UNREAD_SPREAD_MS + 300);
 
-const column = () => document.querySelector("aside.members-side");
+const column = () => shown("aside.members-side");
 const memberNames = () =>
   [...(column()?.querySelectorAll(".members-side__label") ?? [])].map((l) => l.textContent ?? "").sort();
 /** The badge on a face in the members column, by name. */
