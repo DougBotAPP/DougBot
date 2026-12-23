@@ -1,5 +1,6 @@
 import type { DougColor } from "@dougbot/ui/brand/doug-colors";
 import {
+  type CentralInitiative,
   compareDougCentralDecisions,
   type DougCentralDecisionKind,
   type DougCentralRisk,
@@ -55,6 +56,8 @@ export interface DougCentralWorkspace {
   doug: { agentId: string; name: string; handle: string; dmChannelId: string | null } | null;
   activity: { working: number; open: number; dougWorking: boolean };
   decisions: number;
+  /** Absent on servers before personal follow-ups. */
+  initiatives?: CentralInitiative[];
   unread: number;
   waiting: number;
   lastMessage: { id: string; text: string; at: string; fromDoug: boolean } | null;

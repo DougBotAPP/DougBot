@@ -37,7 +37,7 @@ const FORBIDDEN: [RegExp, string][] = [
   [/from\s+["']react-dom(\/[^"']*)?["']/, "react-dom"],
   // Only these plain TypeScript modules may be shared. Check their imports and browser globals below too.
   [
-    /from\s+["']@dougbot\/ui(?!\/(?:markdown|agent-talk|answer\/cards|answer\/origins|blocks\/pipeline|blocks\/spec|clip|plan-state|mcp-apps|message-file|search|voice-facts|brand\/doug-colors|doug-central)["'])(\/[^"']*)?["']/,
+    /from\s+["']@dougbot\/ui(?!\/(?:markdown|agent-talk|answer\/cards|answer\/origins|blocks\/pipeline|blocks\/spec|clip|plan-state|proactivity|mcp-apps|message-file|search|voice-facts|brand\/doug-colors|doug-central)["'])(\/[^"']*)?["']/,
     "@dougbot/ui",
   ],
   [/from\s+["']@tanstack\/react-router["']/, "@tanstack/react-router (web routing)"],
@@ -79,6 +79,7 @@ describe("@dougbot/client stays platform-neutral", () => {
     ["blocks/card-sheet.ts", ["./spec"]],
     ["clip.ts", []],
     ["plan-state.ts", []],
+    ["proactivity.ts", []],
     ["mcp-apps/index.ts", []],
     ["message-file.ts", []],
   ])("@dougbot/ui's %s, shared with it, holds to the same rules", (file, imports) => {

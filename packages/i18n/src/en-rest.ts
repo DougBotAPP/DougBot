@@ -5,6 +5,7 @@ import { centralToolsEn } from "./central-tools";
 import { creativeReviewEn } from "./creative-review";
 import { devAreaEn } from "./dev-area";
 import { impactReviewEn } from "./impact-review";
+import { proactivityEn } from "./proactivity";
 import { scrollTestEn } from "./scroll-test";
 import { strategyCardEn } from "./strategy-card";
 
@@ -5702,6 +5703,7 @@ export const enRest = {
     },
   },
   /** The strategy's card in the chat (docs/adr/doug-0173-strategy-in-force.md). Loosely typed: see `ai-gov.ts`. */
+  proactivity: proactivityEn as unknown as LooseWords,
   strategyCard: strategyCardEn as LooseWords,
   devArea: devAreaEn as unknown as LooseWords,
   /** docs/adr/doug-0222-agenda.md. */
@@ -19623,6 +19625,7 @@ export const enRest = {
       org: "Workspace",
     },
     section: {
+      proactivity: "Proactivity",
       start: "General",
       developer: "Developer",
       account: "Your account",
@@ -19667,6 +19670,7 @@ export const enRest = {
     /** An entry's own tab, beside the sections its page holds. */
     tab: { account: "Profile" },
     sectionText: {
+      proactivity: "Choose when agents can start a conversation with you.",
       start: "The basics of the company. Ask the Doug for the rest.",
       developer:
         "The technical settings: MCP connectors, keys, webhooks, computers, tools per agent and the technical history.",

@@ -2,9 +2,11 @@ import type { PortalItem, PortalProvider, PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { assignDougColors, type DougColor, isDougColor } from "@dougbot/ui/brand/doug-colors";
 import {
+  type CentralInitiative,
   compareDougCentralDecisions,
   type DougCentralDecisionKind,
   type DougCentralRisk,
+  inDougCentral,
   shouldOfferDougCentral,
 } from "@dougbot/ui/doug-central";
 import { approvalActionTitle } from "./approval-action-title";
@@ -21,6 +23,7 @@ import { readableWords } from "./message-preview";
 import { quietNoticeSql, silentAutoWorkSql } from "./notices";
 import { notificationCountsByOrg } from "./notifications";
 import { can, listMemberships, type Membership } from "./organizations";
+import { activeInitiatives } from "./proactivity";
 import { RIGHT_HAND } from "./right-hand";
 import { type CardLang, cardLang } from "./sector-cards/words";
 import { standingIs, type WorkspaceStanding } from "./standing";
@@ -78,6 +81,7 @@ export interface DougCentralWorkspace {
   };
   /** Decisions waiting on this person there (as `decisions` lists them). */
   decisions: number;
+  initiatives: CentralInitiative[];
   unread: number;
   waiting: number;
   lastMessage: DougCentralLastMessage | null;
@@ -554,7 +558,7 @@ async function runCounts(db: Database, orgIds: string[], dmIds: string[]) {
 export async function getDougCentralOverview(
   deps: DougCentralDeps,
   userId: string,
-  options: DougCentralOnly = {},
+  options: DougCentralOnly & { skipInitiatives?: boolean } = {},
 ): Promise<DougCentralOverview> {
   const { db } = deps;
   const now = deps.now?.() ?? new Date();
@@ -586,17 +590,19 @@ export async function getDougCentralOverview(
   const timeoutMs = deps.timeoutMs ?? DOUG_CENTRAL_TIMEOUT_MS;
   const decided = await Promise.all(
     memberships.map(async (m) => {
+      const orgId = m.orgId;
       if (!standingIs(standingOf(m.standing), "active") || !can(m, "read"))
-        return { orgId: m.orgId, ok: true, list: [] };
-      try {
-        return {
-          orgId: m.orgId,
-          ok: true,
-          list: await withinTime(workspaceDecisions(deps, userId, m, lang), timeoutMs),
-        };
-      } catch {
-        return { orgId: m.orgId, ok: false, list: [] as DougCentralDecision[] };
-      }
+        return { orgId, ok: true, list: [], initiatives: [] };
+      // These personal reminders never enter delegation, command routing or the spoken briefing.
+      const [list, initiatives] = await Promise.all([
+        withinTime(workspaceDecisions(deps, userId, m, lang), timeoutMs).catch(() => null),
+        options.skipInitiatives
+          ? []
+          : withinTime(activeInitiatives(db, orgId, userId, now), timeoutMs)
+              .then((items) => items.map(({ source: _, ...item }) => item).filter(inDougCentral))
+              .catch(() => null),
+      ]);
+      return { orgId, ok: list !== null && initiatives !== null, list: list ?? [], initiatives: initiatives ?? [] };
     }),
   );
   const decisionsOf = new Map(decided.map((d) => [d.orgId, d]));
@@ -626,6 +632,7 @@ export async function getDougCentralOverview(
       doug: doug ? { agentId: doug.id, name: doug.name, handle: doug.handle, dmChannelId } : null,
       activity: { working: run?.working ?? 0, open: run?.open ?? 0, dougWorking: (run?.doug ?? 0) > 0 },
       decisions: d?.list.length ?? 0,
+      initiatives: d?.initiatives ?? [],
       unread: standingIs(standing, "suspended") ? 0 : (c?.unread ?? 0),
       waiting: standingIs(standing, "suspended") ? 0 : (c?.waiting ?? 0),
       lastMessage: lm

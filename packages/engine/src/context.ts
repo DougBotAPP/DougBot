@@ -80,6 +80,7 @@ import {
   tabLinkOf,
 } from "./person-browser/link";
 import { portalCardContextBlock } from "./portal-card-links";
+import { initiativeBrief } from "./proactive-delivery";
 import { qaModeLine } from "./qa-mode";
 import { isQuickAck } from "./quick-ack";
 import { reachNote, reachOf } from "./reach";
@@ -2253,6 +2254,7 @@ async function routineContext(
         ? [
             checkBrief(event),
             rondaEventText(event),
+            initiativeBrief(event),
             // The right hand runs the operation with its person (ADR 9005 §5), outside the data envelope;
             // specialist agents get their role-aware proactive brief (ADR doug-0089).
             isRightHand(agent)

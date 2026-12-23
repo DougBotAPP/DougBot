@@ -1,5 +1,6 @@
 import type { DougColor } from "@dougbot/ui/brand/doug-colors";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMe } from "../api/boot-queries";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
@@ -10,9 +11,10 @@ import {
   type DougCentralDelegateInput,
   type DougCentralOverview,
   type DougCentralPrefs,
+  type MergedDougCentral,
   withoutDougCentralDecision,
 } from "../lib/doug-central";
-import { withDougColor } from "../lib/doug-central-view";
+import { centralFollowUps, centralWorkspaces, withDougColor } from "../lib/doug-central-view";
 
 /**
  * Doug Central (docs/adr/doug-0212-doug-central.md). Its keys are the person's, not one workspace's: they stay out of
@@ -33,17 +35,25 @@ const dougCentralOf = (api: ApiClient) => {
   return api.dougCentral;
 };
 
+const overviewKey = (person: string | undefined) => [...dougCentralKeys.overview, person] as const;
+
 export const useDougCentral = (options: { enabled?: boolean; refetchInterval?: number | false } = {}) => {
   const api = useApi();
+  const person = useMe().data?.user.id;
   return useQuery({
-    queryKey: dougCentralKeys.overview,
+    queryKey: overviewKey(person),
     queryFn: () => dougCentralOf(api).overview(),
-    enabled: options.enabled ?? true,
+    enabled: (options.enabled ?? true) && !!person,
     staleTime: 10_000,
     refetchInterval: options.refetchInterval ?? DOUG_CENTRAL_REFRESH_MS,
     retry: false,
   });
 };
+
+export function useCentralFollowUps(workspaces: MergedDougCentral["workspaces"], source: string) {
+  const me = useMe().data;
+  return me ? centralFollowUps(workspaces, source, new Set(centralWorkspaces(me).map((w) => w.id))) : [];
+}
 
 export const useDougCentralActivity = (enabled = true) => {
   const api = useApi();
@@ -94,19 +104,20 @@ export const useDispatchDougCentral = () => {
 export const useDecideDougCentral = () => {
   const api = useApi();
   const qc = useQueryClient();
+  const queryKey = overviewKey(useMe().data?.user.id);
   return useMutation({
     mutationFn: (input: DougCentralDecideInput) => dougCentralOf(api).decide(input),
     onMutate: async (input) => {
-      await qc.cancelQueries({ queryKey: dougCentralKeys.overview });
-      const before = qc.getQueryData<DougCentralOverview>(dougCentralKeys.overview);
-      qc.setQueryData(dougCentralKeys.overview, withoutDougCentralDecision(before, input));
+      await qc.cancelQueries({ queryKey });
+      const before = qc.getQueryData<DougCentralOverview>(queryKey);
+      qc.setQueryData(queryKey, withoutDougCentralDecision(before, input));
       return { before };
     },
     onError: (_error, _input, context) => {
-      if (context?.before) qc.setQueryData(dougCentralKeys.overview, context.before);
+      if (context?.before) qc.setQueryData(queryKey, context.before);
     },
     onSettled: (_data, _error, input) => {
-      void qc.invalidateQueries({ queryKey: dougCentralKeys.overview });
+      void qc.invalidateQueries({ queryKey });
       void qc.invalidateQueries({ queryKey: keys.approvals(input.orgId) });
     },
   });
@@ -155,17 +166,18 @@ export const useUpdateDougCentralPrefs = () => {
 export const useSetDougCentralColor = () => {
   const api = useApi();
   const qc = useQueryClient();
+  const queryKey = overviewKey(useMe().data?.user.id);
   return useMutation({
     mutationFn: ({ orgId, color }: { orgId: string; color: DougColor | null }) =>
       dougCentralOf(api).setColor(orgId, color),
     onMutate: async ({ orgId, color }) => {
-      await qc.cancelQueries({ queryKey: dougCentralKeys.overview });
-      const before = qc.getQueryData<DougCentralOverview>(dougCentralKeys.overview);
-      qc.setQueryData(dougCentralKeys.overview, withDougColor(before, orgId, color));
+      await qc.cancelQueries({ queryKey });
+      const before = qc.getQueryData<DougCentralOverview>(queryKey);
+      qc.setQueryData(queryKey, withDougColor(before, orgId, color));
       return { before };
     },
     onError: (_error, _input, context) => {
-      if (context?.before) qc.setQueryData(dougCentralKeys.overview, context.before);
+      if (context?.before) qc.setQueryData(queryKey, context.before);
     },
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: dougCentralKeys.all });

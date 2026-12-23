@@ -67,12 +67,15 @@ export function DateSheet({
   title,
   day,
   time,
+  required,
   onSave,
 }: {
   title: string;
   day: string | null;
   /** The post's time (`HH:MM`); undefined: a date with no time (the production date). */
   time?: string | undefined;
+  /** When the date is required, keep the picker open on invalid choices. */
+  required?: { label: string; error: (at: Date) => string | null };
   onSave: (day: string | null, time: string) => void;
 }) {
   const { i18n } = useTranslation();
@@ -82,6 +85,7 @@ export function DateSheet({
   const today = ymdOf(new Date());
   const [pick, setPick] = useState<string | null>(day);
   const [clock, setClock] = useState(time ?? "09:00");
+  const error = required && pick ? required.error(new Date(`${pick}T${clock}`)) : null;
   const start = pick ?? today;
   const [view, setView] = useState({ y: Number(start.slice(0, 4)), m: Number(start.slice(5, 7)) - 1 });
   const cells = monthCells(view.y, view.m);
@@ -184,8 +188,21 @@ export function DateSheet({
         </View>
       ) : null}
       <View style={styles.acts}>
-        <Button variant="primary" wide label={w.edit.saveDate} disabled={!pick} onPress={() => done(pick)} />
-        {day ? <Button variant="secondary" wide label={w.edit.clearDate} onPress={() => done(null)} /> : null}
+        {error ? (
+          <Text variant="small" tone="danger" accessibilityRole="alert">
+            {error}
+          </Text>
+        ) : null}
+        <Button
+          variant="primary"
+          wide
+          label={required?.label ?? w.edit.saveDate}
+          disabled={!pick || !!error}
+          onPress={() => done(pick)}
+        />
+        {day && !required ? (
+          <Button variant="secondary" wide label={w.edit.clearDate} onPress={() => done(null)} />
+        ) : null}
         <Button variant="ghost" wide label={w.cancel} onPress={() => sheet.close()} />
       </View>
     </>

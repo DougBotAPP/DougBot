@@ -415,6 +415,14 @@ export function MeScreen({ tab = false }: { tab?: boolean }) {
               onPress={() => open("/me/notifications")}
             />
             <GroupedRow
+              key="proactivity"
+              icon="clock"
+              tint="violeta"
+              label={t("settings.section.proactivity")}
+              chevron
+              onPress={() => open("/me/proactivity")}
+            />
+            <GroupedRow
               key="appLock"
               icon="lock"
               tint="violeta"

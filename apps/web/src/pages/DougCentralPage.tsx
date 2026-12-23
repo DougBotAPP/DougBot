@@ -1,4 +1,4 @@
-import { ApiError, useDougCentralActivity, useMe } from "@dougbot/client";
+import { ApiError, useCentralFollowUps, useDougCentralActivity, useMe } from "@dougbot/client";
 import { centralWorkspaces, dougCentralCounts } from "@dougbot/client/lib/doug-central-view";
 import { errorCode } from "@dougbot/client/lib/errors";
 import { Button, DougTileLogo, Segmented, SettingNote, Skeleton } from "@dougbot/ui";
@@ -55,6 +55,7 @@ export function DougCentralPage({
   const openRemote = (doug: RemoteDoug) => openElsewhere(api, doug.group, doug.orgId, doug.name, t);
   const workspaces = merged?.workspaces ?? [];
   const decisions = merged?.decisions ?? [];
+  const followUps = useCentralFollowUps(workspaces, HERE);
   const chatting = ws ? workspaces.find((w) => w.orgId === ws) : undefined;
 
   // Live voice is the workspace's own (its key, its voice): the Doug's conversation there starts the call.
@@ -189,6 +190,7 @@ export function DougCentralPage({
                 />
               )}
               <Triage
+                followUps={followUps}
                 decisions={decisions}
                 workspaces={workspaces}
                 unavailable={counts.unavailable}
