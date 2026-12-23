@@ -324,6 +324,20 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
     }
     return out;
   };
+  /** The voice note of a point or of a general request, as the page records it. */
+  const voiceOf = async (form: Record<string, unknown>) => {
+    const voice = form.voice instanceof File ? form.voice : null;
+    if (!voice) return null;
+    if (voice.size > CLIENT_VOICE_BYTES) {
+      throw new ValidationError("The recording is too long", "portal.voice_too_long");
+    }
+    return {
+      bytes: new Uint8Array(await voice.arrayBuffer()),
+      contentType: voice.type,
+      seconds: numberOf(form.seconds) ?? 0,
+      wave: typeof form.wave === "string" ? form.wave.split(",").map(Number).slice(0, 64) : [],
+    };
+  };
   const linksOf = (value: unknown) => {
     if (typeof value !== "string" || !value.trim()) return [];
     try {
@@ -355,10 +369,6 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
     const form = await formOf(c);
     if (!form) return apiError(c, 413, "too_large", "Too large");
     try {
-      const voice = form.voice instanceof File ? form.voice : null;
-      if (voice && voice.size > CLIENT_VOICE_BYTES) {
-        throw new ValidationError("The recording is too long", "portal.voice_too_long");
-      }
       const mark = await addClientMark(markDeps(), got.client, c.req.param("postId"), {
         version: versionOf(form.version),
         page: numberOf(form.page),
@@ -366,14 +376,7 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
         y: numberOf(form.y),
         atSeconds: numberOf(form.atSeconds),
         text: typeof form.text === "string" ? form.text : "",
-        voice: voice
-          ? {
-              bytes: new Uint8Array(await voice.arrayBuffer()),
-              contentType: voice.type,
-              seconds: numberOf(form.seconds) ?? 0,
-              wave: typeof form.wave === "string" ? form.wave.split(",").map(Number).slice(0, 64) : [],
-            }
-          : null,
+        voice: await voiceOf(form),
         files: await filesOf(form.files),
         links: linksOf(form.links),
         by: byOf(form.by),
@@ -411,7 +414,7 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
     }
   });
 
-  // A general request, with no point marked: words, prints and links, sent at once.
+  // A general request, with no point marked: words, a voice note, prints and links, sent at once.
   app.post("/p/api/:token/posts/:postId/request", async (c) => {
     const got = await clientOf(c, PORTAL_DECISION_PER_IP, "request");
     if (got.refused) return got.refused;
@@ -425,6 +428,7 @@ export function registerPortalPublicRoutes(app: OpenAPIHono, deps: AppDeps) {
       const sent = await clientGeneralRequest(markDeps(), got.client, c.req.param("postId"), {
         version: versionOf(form.version),
         text: typeof form.text === "string" ? form.text : "",
+        voice: await voiceOf(form),
         files,
         links: linksOf(form.links),
         by: byOf(form.by),

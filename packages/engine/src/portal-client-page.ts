@@ -459,16 +459,22 @@ export function cleanLink(raw: string) {
  * slide, a second of a video, or nowhere in particular. It holds words, a voice note (transcribed now, while the client
  * waits a moment), prints and links: at least one of them.
  */
-export async function addClientMark(deps: ClientMarkDeps, row: ClientRow, postId: string, input: ClientMarkInput) {
+export async function addClientMark(
+  deps: ClientMarkDeps,
+  row: ClientRow,
+  postId: string,
+  input: ClientMarkInput,
+  limits: { text: number; files: number } = { text: CLIENT_MARK_TEXT_MAX, files: CLIENT_MARK_ATTACHMENTS },
+) {
   const post = await clientPost(deps.db, row, postId);
   if (!OPEN.includes(post.status)) throw new ConflictError("This post can't take changes now", "portal.closed");
   if (input.version !== post.version) {
     throw new ConflictError("This post has a new version: reload the page", "portal.version_changed");
   }
-  const text = (input.text ?? "").trim().slice(0, CLIENT_MARK_TEXT_MAX);
+  const text = (input.text ?? "").trim().slice(0, limits.text);
   const files = input.files ?? [];
-  if (files.length > CLIENT_MARK_ATTACHMENTS) {
-    throw new ValidationError(`At most ${CLIENT_MARK_ATTACHMENTS} files on one mark`, "portal.too_many_files");
+  if (files.length > limits.files) {
+    throw new ValidationError(`At most ${limits.files} files at once`, "portal.too_many_files");
   }
   const links = (input.links ?? [])
     .map(cleanLink)
@@ -638,23 +644,18 @@ export async function sendClientMarks(
 }
 
 /**
- * A general request, with no point marked: words, prints and links, sent at once with any drafts of the version.
+ * A general request, with no point marked: words, a voice note, prints and links, sent at once with any drafts of the
+ * version.
  */
 export async function clientGeneralRequest(
   deps: ClientMarkDeps & { wake?: () => void },
   row: ClientRow,
   postId: string,
-  input: { version: number; text: string; files?: ClientFile[]; links?: string[]; by?: string | null },
+  input: Pick<ClientMarkInput, "version" | "text" | "voice" | "files" | "links" | "by">,
 ) {
-  if ((input.files?.length ?? 0) > CLIENT_REQUEST_ATTACHMENTS) {
-    throw new ValidationError(`At most ${CLIENT_REQUEST_ATTACHMENTS} files`, "portal.too_many_files");
-  }
-  await addClientMark(deps, row, postId, {
-    version: input.version,
-    text: input.text.slice(0, CLIENT_REQUEST_TEXT_MAX),
-    files: input.files,
-    links: input.links,
-    by: input.by,
+  await addClientMark(deps, row, postId, input, {
+    text: CLIENT_REQUEST_TEXT_MAX,
+    files: CLIENT_REQUEST_ATTACHMENTS,
   });
   return sendClientMarks(deps, row, postId, input.by ?? null);
 }
