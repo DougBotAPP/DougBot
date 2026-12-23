@@ -113,6 +113,7 @@ import {
   isBlockedAddress,
   laneLimits,
   loadDougTeamTexts,
+  loadModelFeed,
   memoryBudget,
   meterComposio,
   moveIssueComments,
@@ -178,6 +179,7 @@ import { checkHumanCheckAtBoot, createHumanCheck } from "./http/human-check";
 import { createRouteTimings } from "./http/route-timings";
 import { createLogger, type Logger } from "./logger";
 import { marketplaceFeedSourceOf } from "./marketplace-feed";
+import { modelFeedSourceOf } from "./model-feed";
 import { OPERATOR_API_PREFIX, serveOperatorApi } from "./operator/app";
 import { isLoopbackUrl, peopleUrl } from "./people-url";
 import { preparePublicTunnel } from "./public-tunnel";
@@ -803,6 +805,13 @@ async function boot(
   shareCacheInvalidations(adapters.pubsub);
   // OpenRouter's public model list (ADR 0087): read only while a workspace has an OpenRouter key.
   enableOpenRouterModels(fetch);
+  // The newest model list read before this start, before anything asks for a model (docs/adr/doug-0225-model-list-feed.md).
+  const modelFeed = modelFeedSourceOf(config);
+  if (modelFeed) {
+    await loadModelFeed(database.db, modelFeed.publicKey).catch((error) =>
+      log.warn("model list not loaded", { error: String(error) }),
+    );
+  }
   applyBootSwitches(config);
   enableAccountContacts(config.PUBLIC_URL, adapters.email);
   if (config.OPERATOR_API_TOKEN) {
@@ -976,6 +985,7 @@ async function boot(
   const workers = startWorkers({
     db: database.db,
     marketplaceFeed: marketplaceFeedSourceOf(config),
+    modelFeed,
     ...(sandboxes ? { sandboxes } : {}),
     house: engine.house,
     walletCharges: engine.walletCharges,

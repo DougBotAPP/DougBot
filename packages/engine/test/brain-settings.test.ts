@@ -34,7 +34,7 @@ import {
   brainModelOptions,
   brainOf,
   brainOptions,
-  CLAUDE_CODE_MODELS,
+  claudeCodeModels,
   defaultBrainModel,
   executorBrain,
   normalizeBrainModel,
@@ -111,7 +111,7 @@ describe("brain settings", () => {
   });
 
   test("a Claude alias is named with its version from the catalog row it runs, so a new row renames it", () => {
-    for (const o of CLAUDE_CODE_MODELS) {
+    for (const o of claudeCodeModels()) {
       const row = MODEL_CATALOG[o.modelId ?? ""];
       expect(row?.provider).toBe("anthropic");
       expect(`Claude ${o.label}`).toBe(row?.label ?? "");

@@ -67,6 +67,8 @@ import {
   type MachineCaller,
   type MailDeps,
   type MarketplaceFeedSource,
+  MODEL_FEED_EVERY_MS,
+  type ModelFeedSource,
   type OutboxJob,
   type PhoneDeps,
   pollMailWatches,
@@ -102,6 +104,7 @@ import {
   reconcileWorks,
   recoverStaleRuns,
   refreshMarketplaceFeed,
+  refreshModelFeed,
   refreshNativeTokens,
   refreshPlanModels,
   refreshTunedBars,
@@ -185,6 +188,8 @@ export interface WorkerDeps {
   db: Database;
   /** Where the Marketplace's catalog over the internet comes from (docs/adr/doug-0151-marketplace-feed.md); null: none. */
   marketplaceFeed?: MarketplaceFeedSource | null;
+  /** Where newer model lists come from (docs/adr/doug-0225-model-list-feed.md); null: none are read. */
+  modelFeed?: ModelFeedSource | null;
   /**
    * `MACHINE_PROVISIONING=server`: starts each waiting workspace's runner on this host (docs/adr/doug-0068, addendum
    * 2026-11-27); absent otherwise.
@@ -359,6 +364,8 @@ export const WORKER_INTERVALS_MS = {
    * sooner after a review on the server that serves it.
    */
   marketplaceFeed: 60_000,
+  /** Every replica asks for itself: the list is in its memory. */
+  modelFeed: MODEL_FEED_EVERY_MS,
   /**
    * Schedule lists made before a list held its own week take it once (`backfillListWeeks`): right after boot, never in
    * it; each list is marked, so once all are, the pass reads nothing.
@@ -909,6 +916,17 @@ export function startWorkers(deps: WorkerDeps) {
     const unloaded = await unloadIdleSessions(db);
     if (unloaded.length > 0) log.info("idle CLI sessions unloaded", { sessions: unloaded.length });
   });
+
+  const modelFeed = deps.modelFeed;
+  if (modelFeed) {
+    every("modelFeed", WORKER_INTERVALS_MS.modelFeed, async () => {
+      const read = await refreshModelFeed(db, modelFeed);
+      if (read === "applied") log.info("newer model list in use");
+      // A computer with no internet asks every few minutes: nothing for its operator to act on.
+      else if (read === "unreachable") log.debug("model list not read", { outcome: read });
+      else if (read !== "unchanged") log.warn("model list not read", { outcome: read });
+    });
+  }
 
   const files = deps.artifacts;
   if (files) {
