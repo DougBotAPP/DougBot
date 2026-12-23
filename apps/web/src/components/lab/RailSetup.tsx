@@ -15,6 +15,7 @@ export interface RailSetupPage {
 
 type Place = "always" | "more";
 type Look = NonNullable<SidebarView["railLook"]>;
+type Side = NonNullable<SidebarView["railSide"]>;
 
 /**
  * "Personalizar a barra lateral" for the rail (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-08): every page this
@@ -45,12 +46,21 @@ export function RailSetupDialog({
     setView((now) => ({ ...now, rail: change(now.rail) }));
   const compact = useMediaQuery(COMPACT_QUERY);
   const look: Look = view.railLook ?? "icons";
-  const changed = Boolean(view.rail) || look !== "icons";
+  const side: Side = view.railSide ?? "right";
+  const changed = Boolean(view.rail) || look !== "icons" || side !== "right";
   const shownOnBar = barIds.filter((id) => id !== RAIL_FIXED);
   return (
     <Dialog
       open
-      onOpenChange={(next) => !next && onClose()}
+      onOpenChange={(next) => {
+        if (next) return;
+        onClose();
+        // The rail changed sides, and with it went the button this was opened from: the focus goes to the new one.
+        requestAnimationFrame(() => {
+          if (document.activeElement === document.body)
+            document.querySelector<HTMLElement>("[data-rail-more]")?.focus({ preventScroll: true });
+        });
+      }}
       title={t("shell.customizeSidebar")}
       closeLabel={t("common.close")}
       width={640}
@@ -70,6 +80,21 @@ export function RailSetupDialog({
                 options={[
                   { value: "icons", label: t("shell.sidebarSetup.looks.icons") },
                   { value: "names", label: t("shell.sidebarSetup.looks.names") },
+                ]}
+              />
+            </div>
+            <div className="settings-row">
+              <span className="settings-row__text">
+                <span className="settings-row__label">{t("shell.sidebarSetup.side")}</span>
+              </span>
+              <Segmented<Side>
+                size="sm"
+                label={t("shell.sidebarSetup.side")}
+                value={side}
+                onValueChange={(railSide) => setView((now) => ({ ...now, railSide }))}
+                options={[
+                  { value: "right", label: t("shell.sidebarSetup.sides.right") },
+                  { value: "left", label: t("shell.sidebarSetup.sides.left") },
                 ]}
               />
             </div>
@@ -131,7 +156,7 @@ export function RailSetupDialog({
           variant="ghost"
           icon="undo"
           disabled={!changed}
-          onClick={() => setView((now) => ({ ...now, rail: null, railLook: "icons" }))}
+          onClick={() => setView((now) => ({ ...now, rail: null, railLook: "icons", railSide: "right" }))}
         >
           {t("shell.sidebarSetup.reset")}
         </Button>

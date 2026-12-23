@@ -9993,6 +9993,8 @@ export interface SidebarView {
    * (docs/adr/doug-0227-sidebar-choices.md). Absent: the icons alone.
    */
   railLook?: "icons" | "names";
+  /** Where the rail stands: right of the page, or the window's left edge, before the conversations. Absent: right. */
+  railSide?: "right" | "left";
 }
 
 export interface SidebarFolder {

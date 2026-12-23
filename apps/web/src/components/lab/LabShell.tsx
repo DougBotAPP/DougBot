@@ -154,6 +154,7 @@ import { RAIL_KEYS, RailCaption, RailLabel } from "./RailLabel";
 import { RailSetupDialog } from "./RailSetup";
 import { RailUsage } from "./RailUsage";
 import { RailWallet } from "./RailWallet";
+import { railClass } from "./rail-class";
 import { attachSideDrag, type SideDrag, type SideDragOptions } from "./side-drag";
 
 /** What the list shows: everything, or one kind. */
@@ -2066,7 +2067,7 @@ function useRailPages(): { pages: RailPage[]; byDefault: readonly string[] } {
 }
 
 /**
- * The slim rail of pages, right of the page, or a row at the foot of the phone's drawer (`inline`). Few, well chosen,
+ * The slim rail of pages, right of the page (or at the window's left edge, `SidebarView.railSide`), or a row at the foot of the phone's drawer (`inline`). Few, well chosen,
  * as the full app's dock was: Início, Revisão and Portal where the workspace has them, Arquivos and Time; "…" holds the
  * rest of the pages, Apps, Ajuda and the other workspaces. Below: the notifications, the person's AI plans
  * (`RailUsage`) and their face. The icons stand straight on the window's ground, no pill around either group
@@ -2084,6 +2085,10 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   const { bar: pages, more } = railSplit(allPages, view.rail, byDefault);
   // Each page with its name under it and its count (docs/adr/doug-0227-sidebar-choices.md); never the drawer's row.
   const names = !inline && view.railLook === "names";
+  // At the window's left edge what the rail opens goes to its right, else to its left; from the drawer's row, up.
+  const left = !inline && view.railSide === "left";
+  const beside = left ? "right" : "left";
+  const opens = inline ? "top" : beside;
   // Novidades (docs/adr/doug-0166-novidades.md): what changed, under "…", with a dot on "…" while some is unseen.
   const [showingUpdates, setShowingUpdates] = useState(false);
   const updates = useUnseenUpdates();
@@ -2105,12 +2110,8 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
     void navigate({ to, params: { orgId, ...params } } as never);
 
   return (
-    <nav
-      ref={railRef}
-      className={cx("lab-rail", inline && "lab-rail--inline", names && "lab-rail--names")}
-      aria-label={t("lab.pages")}
-    >
-      {!inline && <RailLabel rail={railRef} />}
+    <nav ref={railRef} className={inline ? "lab-rail lab-rail--inline" : railClass(view)} aria-label={t("lab.pages")}>
+      {!inline && <RailLabel rail={railRef} side={beside} />}
       <div ref={mainGroupRef} className="lab-rail__group" data-has-lens={(animateRail && mainLens.active) || undefined}>
         {animateRail && <RailLens lens={mainLens} />}
         {pages.map((p) => (
@@ -2133,7 +2134,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           </Link>
         ))}
         <Menu
-          side={inline ? "top" : "left"}
+          side={opens}
           align={inline ? "end" : "start"}
           label={t("shell.more")}
           className="profile-menu"
@@ -2192,7 +2193,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
         {animateRail && <RailLens lens={endLens} />}
         {/* From the top: the usage of every AI connected (one icon, its card on hover), Configurações, the notifications, the face (the owner, 27
             November 2026). */}
-        <RailUsage inline={inline} names={names} />
+        <RailUsage side={opens} names={names} />
         {/* Configurações between the usage and the notifications (the owner, 27 November 2026). */}
         <Link
           to="/org/$orgId/settings"
@@ -2217,7 +2218,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           {names && <RailCaption>{t("shell.notifications")}</RailCaption>}
           {unread > 0 && <CountBadge className="lab-rail__count">{badgeCount(unread)}</CountBadge>}
         </Link>
-        <AccountMenu face names={names} />
+        <AccountMenu face side={opens} names={names} />
       </div>
       {showingUpdates && <UpdatesPanel orgId={orgId} onClose={() => setShowingUpdates(false)} />}
     </nav>

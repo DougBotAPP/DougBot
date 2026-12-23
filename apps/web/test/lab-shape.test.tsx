@@ -244,6 +244,37 @@ describe("the rail, as each person wants it (addendum 2026-12-08)", () => {
     expect(names()).toEqual([]);
   });
 
+  test("Posição do trilho: Esquerda puts the pages before the conversations, and what the rail opens to its right", async () => {
+    const state = seedState();
+    await go("home", state);
+    /** The shell's columns in the order the eye and the keyboard meet them. */
+    const columns = () =>
+      [...(document.querySelector(".shell")?.children ?? [])]
+        .map((c) => ["lab-rail", "lab-side", "shell__work"].find((name) => c.classList.contains(name)))
+        .filter(Boolean);
+    expect(columns()).toEqual(["lab-side", "shell__work", "lab-rail"]);
+    const page = document.querySelector(".shell__work");
+    await act(async () =>
+      fireEvent.click(within(await more()).getByRole("menuitem", { name: "Personalizar a barra lateral" })),
+    );
+    await settle(4);
+    const dialog = screen().getByRole("dialog", { name: "Personalizar a barra lateral" });
+    const side = within(dialog).getByRole("radiogroup", { name: "Posição do trilho" });
+    await act(async () => fireEvent.click(within(side).getByRole("radio", { name: "Esquerda" })));
+    await settle(6);
+    expect(state.sidebarView?.railSide).toBe("left");
+    expect(columns()).toEqual(["lab-rail", "lab-side", "shell__work"]);
+    // The page is never taken down for it, nor the dialog, and closing it leaves the focus on the new rail's "…".
+    expect(document.querySelector(".shell__work")).toBe(page);
+    expect(dialog.isConnected).toBe(true);
+    await act(async () => fireEvent.click(within(dialog).getByRole("button", { name: "Fechar" })));
+    await act(async () => void (await new Promise((done) => setTimeout(done, 60))));
+    expect(screen().queryByRole("dialog")).toBeNull();
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Mais");
+    expect(document.querySelector(".lab-rail-label[data-side='right']")).toBeTruthy();
+    expect((await more()).getAttribute("data-side") ?? "right").toBe("right");
+  });
+
   test("a saved choice opens as it was, a page under … still one click away", async () => {
     const state = seedState();
     state.sidebarView = { agentSort: "recent", showAllAgents: false, pins: null, rail: ["routines", "issues"] };

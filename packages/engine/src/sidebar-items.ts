@@ -314,6 +314,9 @@ export const SIDEBAR_PIN_KINDS = ["agents", "channels", "people"] as const;
 /** How the rail draws its pages: the icons alone (the default), or each with its name under it and its count. */
 export const RAIL_LOOKS = ["icons", "names"] as const;
 export type RailLook = (typeof RAIL_LOOKS)[number];
+/** Where the rail stands: right of the page (the default), or at the window's left edge, before the conversations. */
+export const RAIL_SIDES = ["right", "left"] as const;
+export type RailSide = (typeof RAIL_SIDES)[number];
 export type SidebarPins = Record<(typeof SIDEBAR_PIN_KINDS)[number], string[]>;
 
 /**
@@ -348,6 +351,7 @@ export interface SidebarView {
   pinOrder: string[];
   /** The rail with its pages' names and counts, or the icons alone (docs/adr/doug-0227-sidebar-choices.md). */
   railLook: RailLook;
+  railSide: RailSide;
 }
 
 /** At most this many pages on the rail, each id this long. */
@@ -456,6 +460,7 @@ export function sidebarViewOf(raw: unknown): SidebarView {
     rail: railOf(v.rail),
     pinOrder: pinOrderOf(v.pinOrder, pins),
     railLook: RAIL_LOOKS.find((look) => look === v.railLook) ?? "icons",
+    railSide: RAIL_SIDES.find((side) => side === v.railSide) ?? "right",
   };
 }
 
@@ -488,11 +493,12 @@ export async function setMySidebarView(
     rail?: string[] | null;
     pinOrder?: string[];
     railLook?: RailLook;
+    railSide?: RailSide;
   },
 ): Promise<SidebarView> {
   await requirePermission(db, userId, orgId, "read");
   const saved =
-    view.hiddenAgents && view.folders && view.rail !== undefined && view.pinOrder && view.railLook
+    view.hiddenAgents && view.folders && view.rail !== undefined && view.pinOrder && view.railLook && view.railSide
       ? null
       : await mySidebarView(db, orgId, userId);
   const clean = sidebarViewOf({
@@ -502,6 +508,7 @@ export async function setMySidebarView(
     rail: view.rail === undefined ? saved?.rail : view.rail,
     pinOrder: view.pinOrder ?? saved?.pinOrder,
     railLook: view.railLook ?? saved?.railLook,
+    railSide: view.railSide ?? saved?.railSide,
   });
   const items = organizationMembers.sidebarItems;
   await db

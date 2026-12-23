@@ -6,7 +6,7 @@
 ## Context
 
 The rail of pages (doug-0045, addendum 2026-12-08) is a column of icons with a dot where something waits. People asked
-to read the pages' names and how much waits, without hovering each one.
+to read the pages' names and how much waits, without hovering each one, and to have the rail beside the conversations.
 
 ## Decision
 
@@ -16,7 +16,10 @@ to read the pages' names and how much waits, without hovering each one.
 2. **`railLook`: `icons` or `names`.** With names the rail is 84 wide, each page's name under its icon, and a page with
    something waiting shows how much in place of the dot. Only a real count becomes a number: the dot of Novidades and
    the usage's level stay dots.
-3. **They are chosen in "Personalizar a barra lateral"**, over the pages, and "Restaurar o padrão" puts all of them back.
+3. **`railSide`: `right` or `left`.** At the left the rail stands at the window's edge, before the conversations, in the
+   order the keyboard meets it too, and what it opens goes to its right. The page is never taken down by the change. In
+   the Mac app it starts under the title bar, where the window's buttons are.
+4. **They are chosen in "Personalizar a barra lateral"**, over the pages, and "Restaurar o padrão" puts all of them back.
    The dialog lives outside the rail, so what it changes there never closes it. A phone has no column to change and
    isn't asked.
 

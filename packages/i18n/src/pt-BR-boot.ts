@@ -370,6 +370,9 @@ export const ptBRBoot = {
       /** How the rail of pages looks (RailSetup.tsx): its icons alone, or each with its name under it. */
       look: "Formato",
       looks: { icons: "Só ícones", names: "Ícones com nomes" },
+      /** Which side of the window the rail of pages stands on. */
+      side: "Posição do trilho",
+      sides: { right: "Direita", left: "Esquerda" },
       tools: "Ferramentas",
       toolsTitle: "No topo",
       order: "Ordem das seções",

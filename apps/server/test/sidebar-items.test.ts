@@ -81,6 +81,7 @@ test("a stored sidebar view is never trusted as is: known orders only, each pin 
     rail: null,
     pinOrder: [],
     railLook: "icons",
+    railSide: "right",
   });
   expect(
     sidebarViewOf({
@@ -97,6 +98,7 @@ test("a stored sidebar view is never trusted as is: known orders only, each pin 
     rail: null,
     pinOrder: [],
     railLook: "icons",
+    railSide: "right",
   });
   // The old default every view saved reads as the latest message first (doug-0014); the arranged order is kept.
   expect(sidebarViewOf({ agentSort: "workspace" }).agentSort).toBe("recent");
@@ -360,6 +362,7 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
     rail: null,
     pinOrder: [],
     railLook: "icons",
+    railSide: "right",
   });
   await owner(sidebar, { method: "PATCH", json: { item: "wiki", place: "always" } });
   const mine = {
@@ -371,6 +374,7 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
     rail: ["home", "whatsapp", "drive"],
     pinOrder: ["c:channel-2", "a:agent-1", "c:channel-1"],
     railLook: "names",
+    railSide: "left",
   };
   const saved = await put({ view: mine });
   expect(saved.status).toBe(200);
@@ -389,9 +393,17 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
   expect((await put({ view: { ...mine, agentSort: "workspace" } })).status).toBe(200);
   expect(await view()).toEqual({ ...mine, agentSort: "recent" });
   await put({ view: mine });
-  // An older app knows neither the hidden agents nor the categories, the rail, its look or the pins' order: a pin it
+  // An older app knows neither the hidden agents nor the categories, the rail, its look, its side or the pins' order: a pin it
   // saves keeps them as they were.
-  const { hiddenAgents: _hidden, folders: _folders, rail: _rail, pinOrder: _order, railLook: _look, ...older } = mine;
+  const {
+    hiddenAgents: _hidden,
+    folders: _folders,
+    rail: _rail,
+    pinOrder: _order,
+    railLook: _look,
+    railSide: _side,
+    ...older
+  } = mine;
   const pinned = { ...mine.pins, people: ["user-1"] };
   expect((await put({ view: { ...older, pins: pinned } })).status).toBe(200);
   expect(await view()).toEqual({ ...mine, pins: pinned });
@@ -418,9 +430,10 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
   expect((await put({ view: { ...mine, rail: null } })).status).toBe(200);
   expect(await view()).toEqual({ ...mine, rail: null });
   expect((await put({ view: { ...mine, rail: Array.from({ length: 31 }, (_, i) => `p${i}`) } })).status).toBe(400);
-  // A look the apps don't know is refused, and never read from a row.
+  // A look or a side the apps don't know is refused, and never read from a row.
   expect((await put({ view: { ...mine, railLook: "huge" } })).status).toBe(400);
-  expect(sidebarViewOf({ railLook: "huge" }).railLook).toBe("icons");
+  expect((await put({ view: { ...mine, railSide: "top" } })).status).toBe(400);
+  expect(sidebarViewOf({ railLook: "huge", railSide: "top" })).toMatchObject({ railLook: "icons", railSide: "right" });
   await put({ view: mine });
 
   // Someone else keeps their own.
@@ -434,6 +447,7 @@ test("the sidebar view: each person's own, per workspace, beside the tools' plac
     rail: null,
     pinOrder: [],
     railLook: "icons",
+    railSide: "right",
   });
 });
 

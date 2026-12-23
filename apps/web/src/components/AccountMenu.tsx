@@ -80,6 +80,7 @@ export function AccountMenu({
   head = false,
   face = false,
   names = false,
+  side = "left",
   sub,
   onWorkspace,
   actions,
@@ -94,6 +95,8 @@ export function AccountMenu({
   face?: boolean;
   /** Under the face, its name: the rail with names. */
   names?: boolean;
+  /** Where the face's menu opens. */
+  side?: "top" | "left" | "right";
   /** Opens the workspace's full-screen menu, which holds the account's actions too ("Você"): from the head, and as an
    * item of the menu at the rail's foot. */
   onWorkspace?: () => void;
@@ -242,7 +245,7 @@ export function AccountMenu({
   return (
     <>
       <Menu
-        side={face ? "left" : onTop ? "bottom" : "top"}
+        side={face ? side : onTop ? "bottom" : "top"}
         align={face ? "end" : undefined}
         className="profile-menu"
         onClosed={() => {

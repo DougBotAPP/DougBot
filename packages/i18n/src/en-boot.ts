@@ -379,6 +379,9 @@ export const enBoot = {
       /** How the rail of pages looks (RailSetup.tsx): its icons alone, or each with its name under it. */
       look: "Look",
       looks: { icons: "Icons only", names: "Icons with names" },
+      /** Which side of the window the rail of pages stands on. */
+      side: "Position",
+      sides: { right: "Right", left: "Left" },
       tools: "Tools",
       toolsTitle: "On top",
       order: "Section order",

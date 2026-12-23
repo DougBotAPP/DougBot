@@ -282,6 +282,12 @@ html[data-simple-mode][data-shape="lab"] .lab-head__pill:not(:hover) {
     --rail-count-y: 0px;
     margin-left: calc(-1 * var(--simple-gap));
   }
+  html[data-shape="lab"][data-simple-mode] .shell:has(> .lab-rail--left) {
+    padding-inline: 0 4px;
+  }
+  html[data-simple-mode] .lab-rail.lab-rail--left {
+    margin-inline: 0 calc(-1 * var(--simple-gap));
+  }
   html[data-simple-mode] .lab-rail.lab-rail--names {
     --rail-btn: 76px;
   }

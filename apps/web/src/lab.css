@@ -1981,6 +1981,16 @@ html:not([data-pointer]) .lab-usage__open:focus-visible {
   letter-spacing: -0.02em;
   line-height: 14px;
 }
+/* At the window's left edge, before the conversations (docs/adr/doug-0227-sidebar-choices.md): the shell's rooms and the
+   gap it reaches into, mirrored. */
+@media (min-width: 761px) {
+  html[data-shape="lab"] .shell:has(> .lab-rail--left) {
+    padding-inline: 0 12px;
+  }
+  .lab-rail.lab-rail--left {
+    margin: 0 calc(-1 * var(--rail-air)) 0 0;
+  }
+}
 /* What waits stands on the icon's corner, not the button's. */
 .lab-rail--names :is(.lab-rail__dot, .lab-rail-usage__dot) {
   right: auto;

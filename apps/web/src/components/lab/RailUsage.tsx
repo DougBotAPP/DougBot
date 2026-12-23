@@ -36,7 +36,7 @@ const OPEN_MS = 250;
 const CLOCK_MS = 30_000;
 
 /** The usage button on the lab's rail above Configurações: the icon alone, its card on hover. */
-export function RailUsage({ inline = false, names = false }: { inline?: boolean; names?: boolean }) {
+export function RailUsage({ side = "left", names = false }: { side?: "top" | "left" | "right"; names?: boolean }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const navigate = useNavigate();
@@ -121,7 +121,7 @@ export function RailUsage({ inline = false, names = false }: { inline?: boolean;
   return (
     <Popover
       hover={hover}
-      side={inline ? "top" : "left"}
+      side={side}
       align="end"
       sideOffset={12}
       label={t("lab.aiUsage")}

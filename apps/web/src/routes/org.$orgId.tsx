@@ -1,4 +1,5 @@
 import { keys, labShape, type Me, useBoot, useMe } from "@dougbot/client/boot";
+import { useSidebarView } from "@dougbot/client/core-queries";
 import { accentColors, paletteColors } from "@dougbot/client/lib/appearance";
 import { simpleModeOf } from "@dougbot/client/lib/chat-look";
 import { membershipIn, settingUp } from "@dougbot/client/lib/guards";
@@ -16,6 +17,7 @@ import { DetailsHost } from "@/components/DetailsHost";
 import { InviteDialogProvider } from "@/components/invite/InviteDialog";
 import type { LeavingChannel } from "@/components/LeaveChannelDialog";
 import { RefetchBar } from "@/components/LoadingPrimitives";
+import { railClass } from "@/components/lab/rail-class";
 import { NavDrawerProvider, NavScrim, ShellBar, useNavDrawer } from "@/components/NavDrawer";
 import { NewAgentProvider } from "@/components/new-agent/NewAgentDialog";
 import { OrgProvider } from "@/components/org-context";
@@ -89,12 +91,16 @@ function OrgLabSidebarSlot() {
   );
 }
 
-/** Mounts PageRail on desktop viewports only (hidden at compact mobile breakpoints). */
-function OrgLabRailSlot() {
+/**
+ * Mounts PageRail on desktop viewports only (hidden at compact mobile breakpoints), in the one of its two places the
+ * person chose (docs/adr/doug-0227-sidebar-choices.md): the keyboard meets it where the eye does.
+ */
+function OrgLabRailSlot({ orgId, side }: { orgId: string; side: "left" | "right" }) {
   const drawer = useNavDrawer();
-  if (drawer?.compact) return null;
+  const view = useSidebarView(orgId);
+  if (drawer?.compact || side !== (view.railSide ?? "right")) return null;
   return (
-    <Suspense fallback={<nav className="lab-rail" aria-hidden="true" />}>
+    <Suspense fallback={<nav className={railClass(view)} aria-hidden="true" />}>
       <LazyPageRail />
     </Suspense>
   );
@@ -379,6 +385,7 @@ function OrgLayout() {
                         {!focused && (
                           <>
                             <NavScrim />
+                            {lab && <OrgLabRailSlot orgId={membership.id} side="left" />}
                             {lab ? (
                               <OrgLabSidebarSlot />
                             ) : (
@@ -431,7 +438,7 @@ function OrgLayout() {
                             </ComputerDialogProvider>
                           </div>
                         </div>
-                        {lab && !focused && <OrgLabRailSlot />}
+                        {lab && !focused && <OrgLabRailSlot orgId={membership.id} side="right" />}
                       </div>
                     </NewAgentProvider>
                   </ConnectAiProvider>
