@@ -563,6 +563,7 @@ const CORE_TOOLS: ReadonlySet<string> = new Set([
   "person_browser_task",
   "person_browser_read",
   "person_browser_devtools",
+  "person_browser_listen",
   "person_browser_do",
   "person_browser_hand_over",
   // Interactive web apps: create_app is offered up front when LOCAL_APPS is enabled; editing/data tools load on demand.

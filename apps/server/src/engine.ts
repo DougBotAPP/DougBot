@@ -1339,6 +1339,8 @@ export function buildEngine(o: EngineOptions) {
         vision,
         vault,
         navigator: webTask.navigator,
+        // Attached below, with the engines that hear an audio file.
+        speech: () => artifacts.speech?.() ?? [],
       }),
       // Git through our proxy (ADR 0024): connected machines clone and push through the runner's `git.sync`
       // (only our credential reaches the machine; nothing global changes there).
