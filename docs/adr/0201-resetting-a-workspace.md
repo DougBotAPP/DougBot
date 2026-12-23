@@ -103,3 +103,12 @@ signed out of computers) does not apply: a reset keeps connectors and AI account
 secrets and sign-ins on its computer, its desktop) goes through `eraseAgent`, as in the original. `RESET_KEEPS_JOBS`
 lists only job kinds this server runs (`machine.wake_overdue` is not one here). `RateLimiter.release` came with it, so a
 reset that fails to start gives its take of the day back.
+
+## Addendum 2026-12-23: a reset that fails keeps a right hand
+
+The agents went first and the right hand was made again only in the last transaction, so a reset that failed between
+the two left the workspace open with no Doug until a retry or a restart. Now the right hand goes last of the agents,
+stays in use until its tombstone, and its replacement is made in the tombstone's own transaction (`eraseAgent`'s
+`replace`). A retry keeps the replacement an earlier try made while nobody has talked to it. The last transaction still
+makes the workspace's final one. The confirmation says that Doug goes too, and that a new one appears once the first
+setup is finished.

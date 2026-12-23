@@ -190,6 +190,42 @@ describe("workspace reset", () => {
     expect(channels.map((c) => c.name)).toEqual(["general"]);
   });
 
+  test("a reset that fails never leaves the workspace without its right hand, whatever step it fails at", async () => {
+    f = await setup({ rightHand: true });
+    const doug = async () =>
+      f.db
+        .select({ id: schema.agents.id, handle: schema.agents.handle, archivedAt: schema.agents.archivedAt })
+        .from(schema.agents)
+        .where(
+          and(
+            eq(schema.agents.orgId, f.org.id),
+            eq(schema.agents.builtin, "right_hand"),
+            isNull(schema.agents.deletedAt),
+          ),
+        );
+    const [first] = await doug();
+    await requestReset(f.db, f.owner.id, f.org.id);
+    await f.db.execute(sql`create function crash() returns trigger language plpgsql as $$
+      begin raise exception 'crash'; end $$`);
+    const failing = async (on: string) => {
+      await f.db.execute(sql.raw(`create trigger crash ${on} execute function crash()`));
+      expect(await resetWorkspace(resetDeps(), f.org.id).catch(() => "failed")).toBe("failed");
+      await f.db.execute(sql.raw(`drop trigger crash on ${on.split(" on ")[1]?.split(" ")[0]}`));
+      const now = await doug();
+      expect(now).toMatchObject([{ handle: "doug", archivedAt: null }]);
+      return now[0]?.id;
+    };
+    // Its own erasing fails: the same one stays, in use.
+    expect(await failing("before delete on agent_budget_periods for each statement")).toBe(first?.id);
+    // The last transaction fails: a new one is there, and trying again makes no other.
+    const second = await failing("before insert on channels for each row");
+    expect(second).not.toBe(first?.id);
+    expect(await failing("before insert on channels for each row")).toBe(second);
+
+    expect(await resetWorkspace(resetDeps(), f.org.id)).toBe(true);
+    expect(await doug()).toHaveLength(1);
+  });
+
   test("a hold placed while its messages go keeps the rest", async () => {
     f = await setup();
     for (let i = 0; i < 7; i++) {

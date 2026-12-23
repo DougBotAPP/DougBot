@@ -23979,9 +23979,9 @@
       "title": "Réinitialiser l'espace de travail",
       "text": "Efface tout ce qui y a été fait et repart de zéro, avec les mêmes personnes."
     },
-    "goes": "Les agents, conversations, messages privés, fichiers, tâches, routines et la mémoire",
+    "goes": "Doug et les autres agents, les conversations, messages privés, fichiers, tâches, routines et la mémoire",
     "stays": "Les personnes, rôles, invitations, comptes d'IA, ordinateurs et connecteurs",
-    "fresh": "Ensuite il s'ouvre comme un nouvel espace de travail, avec la configuration de départ",
+    "fresh": "Ensuite la configuration de départ s'ouvre. Un nouveau Doug, sans historique, apparaît quand vous la terminez",
     "plan": "L'abonnement reste le même, sans nouveau prélèvement",
     "now": "Cela se fait tout de suite et ne peut pas être annulé.",
     "title": "Réinitialiser {{name}} ?",

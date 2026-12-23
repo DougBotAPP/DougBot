@@ -55856,13 +55856,13 @@
     "value": "Erases everything made in it and starts over, with the same people."
   },
   "resetOrg.goes": {
-    "value": "Agents, conversations, DMs, files, tasks, routines and memory"
+    "value": "Doug and the other agents, conversations, DMs, files, tasks, recurring tasks and memory"
   },
   "resetOrg.stays": {
     "value": "People, roles, invitations, AI accounts, computers and connectors"
   },
   "resetOrg.fresh": {
-    "value": "Then it opens like a new workspace, with the first setup"
+    "value": "Then the first setup opens. A new Doug, with no history, appears when you finish it"
   },
   "resetOrg.plan": {
     "value": "The plan stays the same, with no new charge"

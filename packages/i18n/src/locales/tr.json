@@ -23218,9 +23218,9 @@
       "title": "Çalışma alanını sıfırla",
       "text": "İçinde yapılan her şeyi siler ve aynı kişilerle baştan başlar."
     },
-    "goes": "Ajanlar, konuşmalar, özel mesajlar, dosyalar, görevler, rutinler ve bellek",
+    "goes": "Doug ve diğer ajanlar, konuşmalar, özel mesajlar, dosyalar, görevler, rutinler ve bellek",
     "stays": "Kişiler, roller, davetler, yapay zekâ hesapları, bilgisayarlar ve bağlayıcılar",
-    "fresh": "Sonra ilk kurulumla yeni bir çalışma alanı gibi açılır",
+    "fresh": "Sonra ilk kurulum açılır. Kurulum bitince geçmişi olmayan yeni bir Doug görünür",
     "plan": "Plan aynı kalır, yeni ücret alınmaz",
     "now": "Hemen olur ve geri alınamaz.",
     "title": "{{name}} sıfırlansın mı?",

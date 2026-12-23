@@ -137,9 +137,9 @@ export function DeleteWorkspaceScreen({
       <GroupedHeader>{title}</GroupedHeader>
       {reset ? (
         <GroupedList>
-          <GroupedRow key="goes" icon="archive" label={t("resetOrg.goes")} labelLines={3} />
+          <GroupedRow key="goes" icon="archive" label={t("resetOrg.goes")} labelLines={5} />
           <GroupedRow key="stays" icon="check" label={t("resetOrg.stays")} labelLines={3} />
-          <GroupedRow key="fresh" icon="undo" label={t("resetOrg.fresh")} labelLines={3} />
+          <GroupedRow key="fresh" icon="undo" label={t("resetOrg.fresh")} labelLines={5} />
         </GroupedList>
       ) : (
         <GroupedList>

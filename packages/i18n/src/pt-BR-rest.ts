@@ -21113,9 +21113,9 @@ export const ptBRRest = {
       title: "Recomeçar o workspace",
       text: "Apaga o que foi feito nele e começa de novo, com as mesmas pessoas.",
     },
-    goes: "Os agentes, as conversas, as DMs, os arquivos, as tarefas, as tarefas que se repetem e a memória",
+    goes: "O Doug e os outros agentes, as conversas, as DMs, os arquivos, as tarefas, as tarefas que se repetem e a memória",
     stays: "As pessoas, os cargos, os convites, as IAs, os computadores e os apps conectados",
-    fresh: "Depois ele abre como um workspace novo, com a configuração do começo",
+    fresh: "Depois abre a configuração do começo. Um Doug novo, sem histórico, aparece quando você terminar",
     /** Only where plans are billed. */
     plan: "O plano continua o mesmo, sem cobrança nova",
     now: "Acontece na hora e não tem volta.",
