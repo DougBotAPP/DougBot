@@ -1,5 +1,5 @@
 export const proactivityEn = {
-  enabled: "Allow agents to reach out",
+  enabled: "Allow agents to start conversations",
   frequency: "How often {{name}} checks in",
   follow: "Follow-ups",
   empty: "Nothing to follow up on right now.",
