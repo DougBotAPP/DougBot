@@ -19,6 +19,7 @@ import { NotFoundError, TooManyError } from "./errors";
 import { cutText } from "./format";
 import { can } from "./organizations";
 import type { CardLang } from "./sector-cards/words";
+import { standingIs } from "./standing";
 import { type TaskStatus, taskManager } from "./task-manager";
 
 /**
@@ -81,7 +82,8 @@ export async function getDougCentralActivity(
   const read = await Promise.all(
     memberships.map(async (m) => {
       const standing = standingOf(m.standing);
-      if (standing === "suspended" || !can(m, "read")) return { orgId: m.orgId, standing, view: null, ok: true };
+      if (standingIs(standing, "suspended") || !can(m, "read"))
+        return { orgId: m.orgId, standing, view: null, ok: true };
       try {
         const view = await withinTime(
           taskManager(db, userId, m.orgId, { now, since: new Date(now.getTime() - DAY_MS) }),
@@ -212,25 +214,24 @@ export function chapterText(
   const words = WORDS[lang];
   const last =
     w.lastMessage?.fromDoug && w.lastMessage.text ? words.said(cutText(w.lastMessage.text, LAST_SAID_CHARS)) : "";
-  const parts =
-    w.standing === "suspended"
-      ? [words.suspended(w.name)]
-      : w.standing === "deleting"
-        ? [words.deleting(w.name)]
-        : w.standing === "hold"
-          ? [words.hold(w.name), last]
-          : w.state === "unavailable"
-            ? [words.unavailable(w.name)]
-            : [
-                `${w.name}.`,
-                facts.decisions === 0
-                  ? words.noDecisions
-                  : facts.decisions === 1
-                    ? words.oneDecision(facts.top?.title ?? "")
-                    : words.decisions(facts.decisions, facts.top?.title ?? ""),
-                words.work(facts.inProgress, facts.done),
-                last,
-              ];
+  const parts = standingIs(w.standing, "suspended")
+    ? [words.suspended(w.name)]
+    : w.standing === "deleting"
+      ? [words.deleting(w.name)]
+      : standingIs(w.standing, "hold")
+        ? [words.hold(w.name), last]
+        : w.state === "unavailable"
+          ? [words.unavailable(w.name)]
+          : [
+              `${w.name}.`,
+              facts.decisions === 0
+                ? words.noDecisions
+                : facts.decisions === 1
+                  ? words.oneDecision(facts.top?.title ?? "")
+                  : words.decisions(facts.decisions, facts.top?.title ?? ""),
+              words.work(facts.inProgress, facts.done),
+              last,
+            ];
   return cutText(parts.filter(Boolean).join(" ").replace(/\s+/g, " ").trim(), VOICE_OUT_MAX_CHARS);
 }
 

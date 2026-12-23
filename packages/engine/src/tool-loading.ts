@@ -330,6 +330,10 @@ export async function recentForJudge(
 export const aboutStrategy = (message: string) =>
   /strat[eé]g|\bverbas?\b|or[cç]amento|budget|戦略|战略|전략/i.test(message);
 
+/** A message asking to send or handle something for review/approval keeps the review tools without asking the judge. */
+export const aboutReview = (message: string) =>
+  /\b(?:revis(?:[aã]o|ar|e)|aprova(?:[cç][aã]o|r)|review|approv(?:e|al))\b/i.test(message);
+
 /**
  * The groups a run keeps without asking the judge (ADR 0043, token-trim B1): those of the tools the agent's previous
  * run in this conversation called (the thread; in a channel's or DM's main timeline, its previous run there). Only

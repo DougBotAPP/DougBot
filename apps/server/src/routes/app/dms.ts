@@ -207,7 +207,9 @@ export function dmRoutes(deps: AppDeps) {
         surface: surfaceOf(c.req.raw.headers, surface),
         tabId,
       });
-      const [dm] = await listDms(db, userId, orgId, channel.id);
+      const surfaced = surfaceOf(c.req.raw.headers, surface);
+      const listed = await listDms(db, userId, orgId, undefined, surfaced);
+      const dm = listed.find((d) => d.channelId === channel.id) ?? (await listDms(db, userId, orgId, channel.id))[0];
       return c.json({ channelId: channel.id, ...(dm ? { dm: dmView(dm) } : {}) }, 200);
     },
   );

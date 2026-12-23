@@ -2179,7 +2179,7 @@ export function NotificationsPage({
           </EmptyState>
         )}
         {shown.length > 0 && (
-          <section className="dc-section dc-section--first" aria-label={t("notifications.wait.title")}>
+          <section className="dc-section" aria-label={t("notifications.wait.title")}>
             <ul className="dc-grid">
               {shown.map((n) =>
                 n.kind === "routine_alert" ? (

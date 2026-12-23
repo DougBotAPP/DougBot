@@ -11,6 +11,9 @@ import { requestRealtime } from "@/realtime/DeferredRealtimeProvider";
  * Direct message with an agent (sidebar "Agentes"). Inside the workspace its page is drawn by the kept conversations
  * (`KeptChannels`, chat/channel-keep-alive.tsx), as a channel's; this route then draws only what goes over it.
  */
+type AgentDmSearch = { m?: string; paid?: true; call?: string } & ReturnType<typeof threadSearch> &
+  ReturnType<typeof agentPanelSearch>;
+
 export const Route = createFileRoute("/org/$orgId/dm/agent/$agentId")({
   // As in a channel, a ready conversation can replace its skeleton immediately.
   pendingMinMs: 0,
@@ -18,10 +21,7 @@ export const Route = createFileRoute("/org/$orgId/dm/agent/$agentId")({
   // banner says the payment is being confirmed), where a new workspace opens its right hand's DM (ADR 0137); `?thread=`
   // is the one in its panel, `?agent=` the agent's page there instead. `?call=<channelId>`: Doug Central's "Voz ao vivo"
   // (docs/adr/doug-0212-doug-central.md, addendum 2026-12-18) starts a live call with the agent once the page opens.
-  validateSearch: (
-    search: Record<string, unknown>,
-  ): { m?: string; paid?: true; call?: string } & ReturnType<typeof threadSearch> &
-    ReturnType<typeof agentPanelSearch> => ({
+  validateSearch: (search: Record<string, unknown>): AgentDmSearch => ({
     ...threadSearch(search),
     ...agentPanelSearch(search),
     ...(typeof search.m === "string" && search.m ? { m: search.m } : {}),

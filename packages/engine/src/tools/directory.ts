@@ -397,8 +397,9 @@ export function presentTools(
 ): ToolDefinition[] {
   if (loaded?.includes(EVERY_TOOL)) {
     if (tools.length === 0 && !keepDiscovery) return [];
+    const rank = (name: string) => (name === ON_DEMAND_FIND ? 1 : name === ON_DEMAND_USE ? 2 : 0);
     const shown = presentTools(
-      [...tools].sort((a, b) => (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
+      [...tools].sort((a, b) => rank(a.name) - rank(b.name) || (a.name < b.name ? -1 : a.name > b.name ? 1 : 0)),
       sensitive,
     );
     const taken = new Set(shown.map((t) => t.name));

@@ -65,6 +65,9 @@ export const accountBlockKind = (reason: string | null) =>
  * membership anywhere): ADR 0056 §9.
  */
 export const STANDING_STATES = ["active", "hold", "suspended"] as const;
+/** Whether a standing state (or a derived Doug Central standing) is one of `wanted`; absent reads `active`. */
+export const standingIs = (state: string | undefined, ...wanted: string[]): boolean =>
+  wanted.includes(state ?? "active");
 export type StandingState = (typeof STANDING_STATES)[number];
 export const STANDING_NOTICES = ["shown", "silent"] as const;
 export type StandingNotice = (typeof STANDING_NOTICES)[number];

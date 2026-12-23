@@ -635,6 +635,7 @@ import {
 } from "./tool-detail";
 import { noteToolHunt, TOOL_HUNT_NOTE, type ToolHuntState } from "./tool-hunt";
 import {
+  aboutReview,
   aboutStrategy,
   asksForAnswer,
   asksFromChatOnly,
@@ -3024,6 +3025,7 @@ async function executeRunInner(
             ...(app && !kept.includes(app) ? [app] : []),
             ...(live ? [LIVE_FILES_GROUP] : []),
             ...(judge && aboutStrategy(trigger?.body ?? "") ? [STRATEGY_GROUP] : []),
+            ...(aboutReview(trigger?.body ?? "") ? ["review"] : []),
           ];
           const withAttachments = Array.isArray(trigger?.meta.artifacts)
             ? [...keep, toolGroupKey({ scope: "drive:read" })]
