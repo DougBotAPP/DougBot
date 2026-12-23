@@ -1213,7 +1213,9 @@
       "computer_no_chrome_one": "Een computer heeft Google Chrome nodig. Download het op google.com/chrome",
       "computer_no_chrome_other": "Computers hebben Google Chrome nodig. Download het op google.com/chrome",
       "app_created_one": "Een AI-app heeft dingen voor je aangemaakt",
-      "app_created_other": "AI-apps hebben dingen voor je aangemaakt"
+      "app_created_other": "AI-apps hebben dingen voor je aangemaakt",
+      "task_reminder_one": "Je taak komt eraan",
+      "task_reminder_other": "Je taken komen eraan"
     },
     "markRead": "Markeren als gelezen",
     "markUnread": "Markeren als ongelezen",

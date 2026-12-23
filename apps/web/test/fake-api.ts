@@ -1473,6 +1473,7 @@ type FakedParts =
   | "artifacts"
   | "issues"
   | "routines"
+  | "agenda"
   | "threads"
   | "missions"
   | "marketplace"

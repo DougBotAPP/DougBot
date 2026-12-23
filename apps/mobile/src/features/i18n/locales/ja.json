@@ -1130,7 +1130,8 @@
       "plan_model_dropped_other": "{{model}}が{{plan}}から外れました。{{names}}は当面{{runs}}を使います",
       "computer_disk_full_other": "コンピューターのディスクがほぼいっぱいです",
       "computer_no_chrome_other": "コンピューターにGoogle Chromeが必要です。google.com/chromeからダウンロードしてください",
-      "app_created_other": "AIアプリがあなたのために作成しました"
+      "app_created_other": "AIアプリがあなたのために作成しました",
+      "task_reminder_other": "タスクの時間が近づいています"
     },
     "markRead": "既読にする",
     "markUnread": "未読にする",
@@ -1684,7 +1685,7 @@
     "mission": "ミッション",
     "summary": "要約",
     "remind": "リマインダー",
-    "calendar": "カレンダー",
+    "calendar": "予定",
     "people": "メンバー",
     "computer": "コンピューター",
     "vault": "パスワードとアクセス",

@@ -6562,6 +6562,9 @@ export function applyIssueEvent(
   orgId: string,
   event: { type: string; issue?: unknown; issueId?: unknown },
 ) {
+  // A task's news may be mine: my days (docs/adr/doug-0222-agenda.md), where they are on screen.
+  if (event.type.startsWith("issue."))
+    readOncePerBurst(`${orgId}:agenda`, () => void qc.invalidateQueries({ queryKey: keys.agenda(orgId) }));
   if (event.type === "issue.created" || event.type === "issue.updated") {
     // The whole task comes with the event; a server that names none still has the board read.
     if (isIssue(event.issue)) {

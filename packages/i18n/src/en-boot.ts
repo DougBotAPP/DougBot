@@ -332,7 +332,7 @@ export const enBoot = {
       wiki: "What the team knows, written for everyone",
       drive: "Files, reports and tables",
       routines: "What agents do on their own, on time",
-      calendar: "Meetings and deadlines",
+      calendar: "Your day: tasks and meetings",
       team: "Who's who: people, agents and their groups",
       taskManager: "What each agent does now, and stop what you need",
       /** In a personal workspace (ADR 0159): one person (maybe a family) and their agents, no team. */
@@ -341,7 +341,7 @@ export const enBoot = {
       threadsPersonal: "Side conversations, and missions",
       issuesPersonal: "Your to-dos and your agents'",
       wikiPersonal: "Notes your agents can read",
-      calendarPersonal: "Your appointments and deadlines",
+      calendarPersonal: "Your day: tasks and appointments",
       teamPersonal: "Your agents, and who else is here",
       taskManagerPersonal: "What your agents do now, and stop what you need",
       /** In a personal workspace's More (ADR 0159), where Início lives. */
@@ -473,7 +473,7 @@ export const enBoot = {
     team: "Team",
     kanban: "Boards",
     taskManager: "Agent activity",
-    calendar: "Calendar",
+    calendar: "Agenda",
     drive: "Drive",
     members: "Members",
     channels: "Groups",
@@ -1260,7 +1260,7 @@ export const enBoot = {
     tiles: {
       routines: "Routines",
       drive: "Files",
-      calendar: "Calendar",
+      calendar: "Agenda",
       team: "Team",
       driveHint: "everything the team made",
       mediaHint: "images and videos",

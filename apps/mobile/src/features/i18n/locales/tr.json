@@ -1213,7 +1213,9 @@
       "computer_no_chrome_one": "Bir bilgisayarın Google Chrome'a ihtiyacı var. google.com/chrome adresinden indirin",
       "computer_no_chrome_other": "Bilgisayarların Google Chrome'a ihtiyacı var. google.com/chrome adresinden indirin",
       "app_created_one": "Bir yapay zeka uygulaması sizin için bir şeyler oluşturdu",
-      "app_created_other": "Bir yapay zeka uygulaması sizin için bir şeyler oluşturdu"
+      "app_created_other": "Bir yapay zeka uygulaması sizin için bir şeyler oluşturdu",
+      "task_reminder_one": "Göreviniz yaklaşıyor",
+      "task_reminder_other": "Görevleriniz yaklaşıyor"
     },
     "markRead": "Okundu olarak işaretle",
     "markUnread": "Okunmadı olarak işaretle",
@@ -1790,7 +1792,7 @@
     "mission": "Görev",
     "summary": "Özet",
     "remind": "Hatırlatıcı",
-    "calendar": "Takvim",
+    "calendar": "Ajanda",
     "people": "Kişiler",
     "computer": "Bilgisayar",
     "vault": "Şifreler ve erişimler",

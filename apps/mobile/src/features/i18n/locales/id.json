@@ -1130,7 +1130,8 @@
       "plan_model_dropped_other": "{{model}} keluar dari {{plan}}. {{names}} memakai {{runs}} untuk sementara",
       "computer_disk_full_other": "Disk komputer hampir penuh",
       "computer_no_chrome_other": "Komputer memerlukan Google Chrome. Unduh di google.com/chrome",
-      "app_created_other": "Aplikasi AI membuat sesuatu untukmu"
+      "app_created_other": "Aplikasi AI membuat sesuatu untukmu",
+      "task_reminder_other": "Tugasmu sebentar lagi"
     },
     "markRead": "Tandai sudah dibaca",
     "markUnread": "Tandai belum dibaca",
@@ -1684,7 +1685,7 @@
     "mission": "Misi",
     "summary": "Ringkasan",
     "remind": "Pengingat",
-    "calendar": "Kalender",
+    "calendar": "Agenda",
     "people": "Orang",
     "computer": "Komputer",
     "vault": "Kata sandi dan akses",

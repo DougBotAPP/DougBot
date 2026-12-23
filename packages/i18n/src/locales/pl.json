@@ -298,7 +298,7 @@
       "wiki": "Co wie zespół, spisane dla wszystkich",
       "drive": "Pliki, raporty i tabele",
       "routines": "Co agenci robią sami, o czasie",
-      "calendar": "Spotkania i terminy",
+      "calendar": "Twój dzień: zadania i spotkania",
       "team": "Kto jest kim: ludzie, agenci i ich grupy",
       "taskManager": "Co teraz robi każdy agent i zatrzymywanie tego, co trzeba",
       "approvalsPersonal": "O co twoi agenci proszą cię o zgodę",
@@ -306,7 +306,7 @@
       "threadsPersonal": "Rozmowy na boku i misje",
       "issuesPersonal": "Twoje zadania i zadania twoich agentów",
       "wikiPersonal": "Notatki, które twoi agenci mogą czytać",
-      "calendarPersonal": "Twoje spotkania i terminy",
+      "calendarPersonal": "Twój dzień: zadania i terminy",
       "teamPersonal": "Twoi agenci i kto jeszcze tu jest",
       "taskManagerPersonal": "Co teraz robią twoi agenci i zatrzymywanie tego, co trzeba",
       "homePersonal": "Twój dzień: co na ciebie czeka i co robią twoi agenci"
@@ -431,7 +431,7 @@
     "team": "Zespół",
     "kanban": "Tablice",
     "taskManager": "Aktywność agentów",
-    "calendar": "Kalendarz",
+    "calendar": "Agenda",
     "drive": "Drive",
     "members": "Członkowie",
     "channels": "Kanały",
@@ -1263,7 +1263,7 @@
     "tiles": {
       "routines": "Rutyny",
       "drive": "Pliki",
-      "calendar": "Kalendarz",
+      "calendar": "Agenda",
       "team": "Zespół",
       "driveHint": "wszystko, co zrobił zespół",
       "mediaHint": "obrazy i wideo",
@@ -4769,7 +4769,8 @@
       "usageLimitReached": "<b>{{name}}</b> osiąga limit {{amount}}",
       "usageLimitRequest": "<b>{{name}}</b> osiąga limit {{amount}} i prosi o więcej",
       "usageLimitRaised": "<b>{{name}}</b> podnosi Twój limit na ten miesiąc",
-      "usageLimitRefused": "<b>{{name}}</b> odrzuca Twoją prośbę o więcej użycia"
+      "usageLimitRefused": "<b>{{name}}</b> odrzuca Twoją prośbę o więcej użycia",
+      "taskReminder": "Twoje zadanie jest o {{time}}"
     },
     "usageLimit": {
       "runs_one": "{{count}} prośba w tym miesiącu",
@@ -16802,7 +16803,7 @@
       "day": "Dzień",
       "week": "Tydzień",
       "month": "Miesiąc",
-      "agenda": "Agenda"
+      "agenda": "Lista"
     },
     "businessDays": "Dni robocze",
     "showPanel": "Pokaż panel",
@@ -32373,6 +32374,133 @@
     },
     "start": {
       "hint": "Otwiera się z Dougami wszystkich przestrzeni roboczych razem"
+    }
+  },
+  "agenda": {
+    "view": "Co pokazać",
+    "views": {
+      "today": "Dziś",
+      "week": "Tydzień",
+      "calendar": "Kalendarz"
+    },
+    "undo": "Cofnij",
+    "head": {
+      "free": "<0>{{length}} wolne</0> do {{time}}",
+      "busy": "Zajęte do {{time}}",
+      "rest": "Reszta dnia należy do ciebie",
+      "empty": "Dzień należy do ciebie",
+      "week": "Twój tydzień",
+      "done_one": "{{count}} zrobione",
+      "done_few": "{{count}} zrobione",
+      "done_many": "{{count}} zrobionych",
+      "done_other": "{{count}} zrobione",
+      "left_one": "zostało {{count}}",
+      "left_few": "zostały {{count}}",
+      "left_many": "zostało {{count}}",
+      "left_other": "zostało {{count}}",
+      "clear": "nic nie czeka"
+    },
+    "write": {
+      "label": "Nowe zadanie",
+      "example": "Zadzwonić do księgowej 16:00",
+      "add": "Dodaj",
+      "talk": "Mów",
+      "listening": "Przestań słuchać",
+      "dayAt": "{{day}} o {{time}}",
+      "noDay": "Bez daty",
+      "changeDay": "Zmień na: {{day}}",
+      "past": "Ta godzina już minęła",
+      "clash": "O tej porze jest {{title}}",
+      "use": "Wybierz {{time}}",
+      "fits": "Zmieści się o {{time}}",
+      "agent": "Robi to {{name}}",
+      "high": "Ważne",
+      "drop": "To część tytułu: {{words}}"
+    },
+    "day": {
+      "now": "Teraz",
+      "until": "do {{time}}",
+      "allDay": "Cały dzień",
+      "others_one": "z {{count}} osobą",
+      "others_few": "z {{count}} osobami",
+      "others_many": "z {{count}} osobami",
+      "others_other": "z {{count}} osobami",
+      "join": "Dołącz",
+      "free": "Wolne przez {{length}}",
+      "freeRest": "Wolne do końca dnia",
+      "drop": "Upuść o {{time}}",
+      "check": "Oznacz jako zrobione: {{title}}",
+      "uncheck": "Otwórz ponownie: {{title}}",
+      "done": "Zrobione",
+      "later": "Później",
+      "pass": "Przekaż",
+      "nothingShort": "Nic wystarczająco krótkiego na teraz",
+      "nothing": "Teraz nic nie czeka",
+      "next": "Następne: {{title}}, {{time}}",
+      "yesterday": "termin był wczoraj",
+      "late_one": "{{count}} dzień po terminie",
+      "late_few": "{{count}} dni po terminie",
+      "late_many": "{{count}} dni po terminie",
+      "late_other": "{{count}} dnia po terminie",
+      "missed": "było o {{time}}",
+      "due": "termin {{date}}",
+      "blocked": "Zablokowane"
+    },
+    "task": {
+      "when": "Kiedy",
+      "tomorrow": "Jutro",
+      "today": "Dziś",
+      "noTime": "Bez godziny",
+      "length": "Ile czasu",
+      "who": "Kto to robi",
+      "me": "Ja",
+      "others": "Inni",
+      "open": "Otwórz zadanie",
+      "noRepeat": "Przestań powtarzać"
+    },
+    "side": {
+      "loose": "Bez godziny",
+      "placed": "Wszystko ma swoje miejsce w ciągu dnia.",
+      "fit": "Wpasuj w dzień",
+      "undated": "Bez daty",
+      "team": "Twój zespół",
+      "free": "Teraz wolny",
+      "review": "Zobacz i zatwierdź",
+      "waiting_approval": "Czeka na twoją zgodę",
+      "waiting_input": "Ma do ciebie pytanie",
+      "stalled": "Zatrzymane",
+      "queued": "Jeszcze nie zaczęte",
+      "more": "i jeszcze {{count}}",
+      "all": "Zobacz wszystkich",
+      "show": "Pokaż",
+      "hide": "Ukryj"
+    },
+    "week": {
+      "free": "{{length}} wolne",
+      "full": "pełny",
+      "noTime": "bez godziny"
+    },
+    "said": {
+      "done": "Zrobione: {{title}}",
+      "atTime": "{{title}}, o {{time}}",
+      "on": "{{title}}. {{day}}",
+      "laterAt": "Przeniesione na {{time}}",
+      "later": "Zostaje na później",
+      "noTime": "Zostało bez godziny",
+      "fitted_one": "{{count}} zadanie wpasowane w twój dzień",
+      "fitted_few": "{{count}} zadania wpasowane w twój dzień",
+      "fitted_many": "{{count}} zadań wpasowanych w twój dzień",
+      "fitted_other": "{{count}} zadania wpasowanego w twój dzień",
+      "noRoom": "Dziś nic więcej się nie zmieści",
+      "started": "{{name}} zaczyna „{{title}}”",
+      "notStarted": "{{name}} nie może zacząć: {{why}}",
+      "added": "{{title}}. {{when}}",
+      "noRepeat": "Już nie wróci"
+    },
+    "empty": {
+      "write": "Napisz powyżej pierwsze zadanie, tak jak byś to powiedział na głos.",
+      "calendar": "Twoje spotkania pojawią się tutaj, gdy połączysz kalendarz.",
+      "connect": "Połącz kalendarz"
     }
   }
 }
