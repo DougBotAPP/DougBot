@@ -3045,10 +3045,10 @@ async function fireClaimedRun(deps: RoutineDeps, run: RunRow) {
       },
       { routine, run, agent, personId: creator },
     );
-    // The right hand's cards (docs/adr/doug-0020-doug-sector-cards.md): the day's brief at the opening, else what
-    // arrived and needs the person. In code, before the gate's verdict: a quiet slot still brings a lead that came in.
+    // The scheduled briefing and manual runs can include sector cards. Later interruptions go through
+    // the same personal limit and deduplication as other agents' initiatives.
     const shown =
-      deps.sectorCards && isRightHand(agent) && !("skip" in ronda && ronda.disabled)
+      deps.sectorCards && isRightHand(agent) && !ronda.hideCards && !("skip" in ronda && ronda.disabled)
         ? await deliverSectorCards(deps.sectorCards, {
             orgId: routine.orgId,
             agentId: agent.id,

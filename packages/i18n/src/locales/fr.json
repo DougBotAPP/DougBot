@@ -4700,7 +4700,8 @@
       "keysPersonal": "IA et applications",
       "membersPersonal": "Personnes",
       "governance": "Garde-fous et gouvernance",
-      "mcps": "Serveurs MCP des CLI"
+      "mcps": "Serveurs MCP des CLI",
+      "proactivity": "Proactivité"
     },
     "notOpen": "Votre rôle dans cet espace de travail n'ouvre pas {{section}}. Les personnes qui gèrent les rôles peuvent vous l'ouvrir.",
     "nav": "Sections des paramètres",
@@ -4746,7 +4747,8 @@
       "membersPersonal": "Qui est ici avec vous.",
       "rolesPersonal": "Ce que chaque personne ici peut faire. Les propriétaires peuvent tout faire.",
       "governance": "Ce que les agents peuvent faire, un bouton pour les arrêter et ce qu'ils ont tenté.",
-      "mcps": "Les serveurs MCP que chaque CLI charge sur un ordinateur, et d'où ils viennent. Les couper ici ne vaut que pour les tours de DougBot."
+      "mcps": "Les serveurs MCP que chaque CLI charge sur un ordinateur, et d'où ils viennent. Les couper ici ne vaut que pour les tours de DougBot.",
+      "proactivity": "Choisissez quand les agents peuvent lancer une conversation avec vous."
     },
     "support": {
       "title": "Contacter le support",
@@ -31722,6 +31724,59 @@
       "write": "Écrivez la première tâche ci-dessus, comme vous la diriez.",
       "calendar": "Vos réunions s'affichent ici dès que vous connectez votre calendrier.",
       "connect": "Connecter le calendrier"
+    }
+  },
+  "proactivity": {
+    "enabled": "Autoriser les agents à me contacter",
+    "frequency": "Fréquence des vérifications de {{name}}",
+    "follow": "Suivis",
+    "empty": "Rien à suivre pour le moment.",
+    "subjects": "Sujets",
+    "alerts": "Alertes",
+    "sources": "Sources utilisées",
+    "startHour": "Heure de début",
+    "endHour": "Heure de fin",
+    "dailyLimit": "Limite quotidienne de messages",
+    "allowUrgent": "Autoriser les interruptions urgentes",
+    "quietMeetings": "Couper le son pendant les réunions",
+    "learning": "Apprendre de mes réponses",
+    "reset": "Réinitialiser l’apprentissage",
+    "resetHelp": "Les agents cesseront d’utiliser vos anciennes réponses pour adapter leurs suggestions. Vos réglages seront conservés.",
+    "topics": {
+      "deadlines": "Échéances et livraisons",
+      "conflicts": "Conflits d’agenda",
+      "replies": "Messages sans réponse",
+      "commitments": "Engagements en attente",
+      "blocked": "Travail bloqué",
+      "next": "Prochaines étapes",
+      "opportunities": "Opportunités commerciales",
+      "ideas": "Idées et suggestions"
+    },
+    "mode": {
+      "instant": "Tout de suite",
+      "digest": "Résumé quotidien",
+      "off": "Désactivé"
+    },
+    "status": {
+      "open": "En cours",
+      "paused": "En pause",
+      "snoozed": "Reporté",
+      "digest": "Dans le résumé"
+    },
+    "until": "Reporté au {{when}}",
+    "resolve": "Résolu",
+    "snooze": "Reporter",
+    "accept": "Marquer comme utile",
+    "tomorrow": "Demain à 9 h",
+    "custom": "Choisir la date et l’heure",
+    "future": "Choisissez une date à venir dans les 365 prochains jours.",
+    "stats": {
+      "sent": "Envoyées",
+      "costPerAcceptance": "Coût par suggestion acceptée",
+      "accepted": "Acceptées",
+      "dismissed": "Écartées",
+      "ignored": "Ignorées",
+      "snoozed": "Reportées"
     }
   }
 }

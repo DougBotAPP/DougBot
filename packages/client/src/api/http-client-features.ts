@@ -1,4 +1,5 @@
 import type { DougColor } from "@dougbot/ui/brand/doug-colors";
+import type { ProactivityView } from "@dougbot/ui/proactivity";
 import { createCalibrationApi } from "../calibration/api";
 import { createCliMcpsApi } from "../cli-mcps/api";
 import type {
@@ -2665,6 +2666,12 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
         }),
       topupStatus: (orgId, id) =>
         request<{ topup: MediaTopup; balance: number }>(`${org(orgId)}/media/topups/${enc(id)}`),
+    },
+    proactivity: {
+      get: (orgId) => request<ProactivityView>(`${org(orgId)}/me/proactivity`),
+      update: (orgId, patch) =>
+        request<ProactivityView>(`${org(orgId)}/me/proactivity`, { method: "PATCH", json: patch }),
+      act: (orgId, input) => request<ProactivityView>(`${org(orgId)}/me/proactivity/actions`, { json: input }),
     },
     dougCentral: {
       overview: () => request<DougCentralOverview>("/api/app/doug-central"),

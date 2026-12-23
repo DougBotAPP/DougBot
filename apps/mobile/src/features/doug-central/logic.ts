@@ -13,6 +13,7 @@ import {
   startsInDougCentral,
 } from "@dougbot/client/lib/doug-central-view";
 import { DOUG_COLORS, type DougColor } from "@dougbot/ui/brand/doug-colors";
+import type { Initiative } from "@dougbot/ui/proactivity";
 import { ICON_HEX, iconSvg } from "../../brand/doug-icons.js";
 import { chatHref } from "../links/logic";
 import { isSafeId } from "../shared/logic";
@@ -71,6 +72,13 @@ export function placeTarget(place: DougCentralPlace): { href: string } | { web: 
     return { href: workspaceHref(place.orgId, "/portal") };
   }
   return { href: workspaceHref(place.orgId, "/") };
+}
+
+/** A digest can have no message yet. Never create a new conversation just to show a follow-up. */
+export function initiativeHref(orgId: string, { channelId, messageId }: Pick<Initiative, "channelId" | "messageId">) {
+  return isSafeId(channelId)
+    ? workspaceHref(orgId, chatHref(channelId, null, isSafeId(messageId) ? messageId : null))
+    : null;
 }
 
 /** A task of "Em andamento" or "Concluídas": its conversation in its own workspace. */

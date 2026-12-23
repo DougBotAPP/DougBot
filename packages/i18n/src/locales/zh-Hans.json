@@ -4313,7 +4313,8 @@
       "keysPersonal": "AI 和应用",
       "membersPersonal": "成员",
       "governance": "护栏与治理",
-      "mcps": "CLI 的 MCP 服务器"
+      "mcps": "CLI 的 MCP 服务器",
+      "proactivity": "主动提醒"
     },
     "notOpen": "你在这个工作区的角色打不开 {{section}}。管理角色的人可以为你开放。",
     "nav": "设置分区",
@@ -4359,7 +4360,8 @@
       "membersPersonal": "谁和你一起在这里。",
       "rolesPersonal": "这里每个人可以做什么。所有者可以做任何事。",
       "governance": "智能体可以做什么、让它们停下的开关，以及它们尝试过的事。",
-      "mcps": "每个 CLI 在电脑上加载的 MCP 服务器，以及它们的来源。在这里关闭只对 DougBot 的轮次生效。"
+      "mcps": "每个 CLI 在电脑上加载的 MCP 服务器，以及它们的来源。在这里关闭只对 DougBot 的轮次生效。",
+      "proactivity": "选择智能体何时可以主动与你交谈。"
     },
     "support": {
       "title": "联系支持",
@@ -30214,6 +30216,59 @@
       "write": "在上面写下第一个任务，就像你平时说话那样。",
       "calendar": "连接日历后，你的会议会显示在这里。",
       "connect": "连接日历"
+    }
+  },
+  "proactivity": {
+    "enabled": "允许智能体主动联系我",
+    "frequency": "{{name}} 的检查频率",
+    "follow": "跟进事项",
+    "empty": "目前没有需要跟进的事项。",
+    "subjects": "主题",
+    "alerts": "提醒",
+    "sources": "来源",
+    "startHour": "开始时间",
+    "endHour": "结束时间",
+    "dailyLimit": "每日消息上限",
+    "allowUrgent": "允许紧急打扰",
+    "quietMeetings": "会议期间静音",
+    "learning": "从我的回复中学习",
+    "reset": "重置学习记录",
+    "resetHelp": "智能体将不再使用你以前的回复来调整建议。你的设置将保留。",
+    "topics": {
+      "deadlines": "截止日期和交付",
+      "conflicts": "日程冲突",
+      "replies": "未回复的消息",
+      "commitments": "待履行的承诺",
+      "blocked": "受阻的工作",
+      "next": "后续步骤",
+      "opportunities": "商机",
+      "ideas": "想法和建议"
+    },
+    "mode": {
+      "instant": "立即",
+      "digest": "每日摘要",
+      "off": "关闭"
+    },
+    "status": {
+      "open": "待处理",
+      "paused": "已暂停",
+      "snoozed": "已推迟",
+      "digest": "摘要中"
+    },
+    "until": "推迟至 {{when}}",
+    "resolve": "已解决",
+    "snooze": "推迟",
+    "accept": "标为有用",
+    "tomorrow": "明天上午 9 点",
+    "custom": "选择日期和时间",
+    "future": "请选择未来 365 天内的时间。",
+    "stats": {
+      "sent": "已发送",
+      "costPerAcceptance": "每条已采纳建议的费用",
+      "accepted": "已接受",
+      "dismissed": "已忽略",
+      "ignored": "未回应",
+      "snoozed": "已推迟"
     }
   }
 }

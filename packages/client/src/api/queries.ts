@@ -16,6 +16,7 @@ import {
   useQueryClient,
 } from "@tanstack/react-query";
 import { useCallback, useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
+import { dougCentralKeys } from "../doug-central/queries";
 import { cardSendsMail } from "../lib/action-card-mail";
 import { moveInGroups } from "../lib/agent-groups";
 import { type LevelsBefore, levelsBefore, undoNeedsReason } from "../lib/approvals-level";
@@ -5015,7 +5016,14 @@ export const useBlockReply = (orgId: string, id: string) => {
  */
 export const useBlockAct = (orgId: string, id: string) => {
   const api = useApi();
-  return useMutation({ mutationFn: (act: string) => api.artifacts.blockAct(orgId, id, act) });
+  const qc = useQueryClient();
+  return useMutation({
+    mutationFn: (act: string) => api.artifacts.blockAct(orgId, id, act),
+    onSuccess: () => {
+      void qc.invalidateQueries({ queryKey: [...keys.org(orgId), "proactivity"] });
+      void qc.invalidateQueries({ queryKey: dougCentralKeys.overview });
+    },
+  });
 };
 
 /**

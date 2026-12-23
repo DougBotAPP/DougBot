@@ -25,6 +25,7 @@ import {
 } from "@dougbot/engine";
 import { DOUG_COLORS } from "@dougbot/ui/brand/doug-colors";
 import { DOUG_CENTRAL_DECISION_KINDS, DOUG_CENTRAL_RISKS } from "@dougbot/ui/doug-central";
+import { PROACTIVE_TOPICS } from "@dougbot/ui/proactivity";
 import { createRoute, z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
 import {
@@ -94,6 +95,20 @@ const Workspace = z
       .nullable(),
     activity: z.object({ working: z.number().int(), open: z.number().int(), dougWorking: z.boolean() }),
     decisions: z.number().int(),
+    initiatives: z.array(
+      z.object({
+        id: z.uuid(),
+        agentId: z.uuid(),
+        agentName: z.string(),
+        topic: z.enum(PROACTIVE_TOPICS),
+        text: z.string(),
+        channelId: z.uuid().nullable(),
+        messageId: z.uuid().nullable(),
+        status: z.enum(["open", "digest"]),
+        until: z.string().nullable(),
+        createdAt: z.string(),
+      }),
+    ),
     unread: z.number().int(),
     waiting: z.number().int(),
     lastMessage: z.object({ id: z.uuid(), text: z.string(), at: z.string(), fromDoug: z.boolean() }).nullable(),
@@ -256,7 +271,7 @@ export function dougCentralRoutes(deps: AppDeps) {
       path: "/doug-central",
       tags,
       security,
-      summary: "Every workspace of yours with its Doug, and every decision waiting on you",
+      summary: "Your workspaces, their Dougs, your pending decisions and personal follow-ups",
       description:
         "Each workspace is read on its own with your permissions there; a slow or failing one shows `state: unavailable` and the rest still answer. Decisions are the approvals and proposals you may decide and, in the workspace the Portal belongs to, a client's change requests, in one order (`compareDougCentralDecisions`).",
       responses: { 200: json(Overview), ...errors },

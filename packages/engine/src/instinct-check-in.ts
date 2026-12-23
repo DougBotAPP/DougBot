@@ -77,7 +77,7 @@ async function openQuestion(db: Executor, run: AgentRun): Promise<string | null>
     )
     .orderBy(desc(messages.createdAt), desc(messages.id))
     .limit(1);
-  if (!last || last.authorAgentId !== run.agentId) return null;
+  if (!last || last.authorAgentId !== run.agentId || last.meta?.proactiveId) return null;
   if (endsAsking(last.body) || OPEN_PROPOSAL_WORDS.test(last.body.slice(-600))) return last.body;
   const meta = (last.meta ?? {}) as {
     artifacts?: { id?: string }[];
