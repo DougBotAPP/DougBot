@@ -125,6 +125,7 @@ import {
   memo,
   type ReactNode,
   type Ref,
+  startTransition,
   useCallback,
   useContext,
   useEffect,
@@ -204,6 +205,7 @@ import { androidLiveBlurEnabled } from "@/ui/android/glass-android";
 import { ComposerFloat, createComposerFloat, PILLS_ROOM } from "@/ui/Composer";
 import { useLightMotion } from "@/ui/motion/light";
 import { router } from "@/ui/navigation";
+import { SETTLE_MS } from "@/ui/settled-focus";
 import { headerMenuOf } from "@/ui/system-menu";
 import { openAgentInfo } from "../agents/AgentInfoSheet";
 import { InstructionProposalSheet } from "../agents/InstructionProposalCard";
@@ -482,14 +484,18 @@ const SHOW_LIST_MS = 700;
  * The same when the conversation opened with its messages already kept (a cache, the copy from the disk): the rows are
  * there to place at once, and the skeleton held a conversation the person had just seen (ms).
  */
-const SHOW_KEPT_LIST_MS = 250;
+const SHOW_KEPT_LIST_MS = 120;
 /**
  * Android's kept conversation: the rows are already in memory and its skeleton only flashed a frame the person had
  * just seen, so the list shows almost at once (ms).
  */
 export const ANDROID_KEPT_LIST_MS = 60;
-/** How long the list takes to fade in once placed: shorter on Android, where the fade read as a delay (ms). */
-const LIST_FADE_MS = Platform.OS === "android" ? 90 : 160;
+/** How long the list takes to fade in once placed: any longer and the fade reads as a delay (ms). */
+const LIST_FADE_MS = 90;
+/** The list keeps its last row drawn wherever the person reads. */
+const KEEP_LATEST = { alwaysRender: { bottom: 1 } };
+/** How far past the screen the list draws while the conversation opens (points): the messages on show alone. */
+const OPENING_DRAW = 40;
 /** Android 12 (API 31) and later blur a view's sibling through `RenderEffect` (`expo-blur`'s `BlurTargetView`), when `ANDROID_LIVE_BLUR` is enabled. */
 const ANDROID_BLUR = androidLiveBlurEnabled(Platform.OS, Platform.Version);
 /** Going to a pinned message: at most this many older pages loaded looking for it. */
@@ -1939,6 +1945,8 @@ function Chat({
   );
   // The camera with a guide (ADR 0100's addendum of 2026-12-15): open, with the earlier photo or video it follows.
   const [capture, setCapture] = useState<{ reference: CaptureReference | null; mode: CaptureMode } | null>(null);
+  const captured = useRef(false);
+  if (capture) captured.current = true;
   const openCapture = async (reference: CaptureReference | null, mode: CaptureMode) => {
     const perm = await ImagePicker.requestCameraPermissionsAsync();
     if (!perm.granted) {
@@ -3575,6 +3583,14 @@ function Chat({
     setPlaced(true);
     watchList();
   }, [listShown, watchList, stillRows]);
+  // Standing: the list is placed and the slide is over. Only then does it draw past the screen (a window each side, so
+  // a flick finds its rows drawn); opening, it draws what fits and nothing else (`OPENING_DRAW`).
+  const [standing, setStanding] = useState(false);
+  useEffect(() => {
+    if (!placed) return;
+    const timer = setTimeout(() => startTransition(() => setStanding(true)), SETTLE_MS);
+    return () => clearTimeout(timer);
+  }, [placed]);
   const [openedKept] = useState(() => (isThread ? threadMessages.data : top.data) !== undefined);
   useEffect(() => {
     if (!showList) return;
@@ -4065,13 +4081,16 @@ function Chat({
       <WorkLineContext.Provider value={workLine}>
         <AskProbes messages={shownMessages} />
         {prints.current ? <PrintReview key={prints.current.id} request={prints.current} /> : null}
-        <GuidedCamera
-          open={capture !== null}
-          reference={capture?.reference ?? null}
-          mode={capture?.mode ?? "photo"}
-          onClose={() => setCapture(null)}
-          onCaptured={(file) => addPending([file])}
-        />
+        {/* From its first use on: closed, it only cost the opening. */}
+        {captured.current ? (
+          <GuidedCamera
+            open={capture !== null}
+            reference={capture?.reference ?? null}
+            mode={capture?.mode ?? "photo"}
+            onClose={() => setCapture(null)}
+            onCaptured={(file) => addPending([file])}
+          />
+        ) : null}
         {rail > 0 ? (
           <View
             style={{
@@ -4200,7 +4219,11 @@ function Chat({
                                                   // a message's average, so opening a long conversation corrects few places.
                                                   estimatedItemSize={ESTIMATED_ROW}
                                                   estimatedListSize={listSize}
-                                                  drawDistance={Math.round(windowHeight)}
+                                                  drawDistance={standing ? Math.round(windowHeight) : OPENING_DRAW}
+                                                  // The latest row stays drawn: going back to the end finds it, and
+                                                  // pinning it is what makes the list draw its wider range at once,
+                                                  // never on the first flick.
+                                                  {...(standing ? KEEP_LATEST : null)}
                                                   // Opens at the latest message; a short conversation starts under the header and
                                                   // grows down to the composer (the redesign's conversation, as the mockups draw it).
                                                   initialScrollAtEnd

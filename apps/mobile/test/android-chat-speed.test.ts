@@ -7,15 +7,15 @@ const chat = read("features/chat/ChatScreen.tsx");
 const composer = read("ui/Composer.tsx");
 
 describe("Android conversation opening", () => {
-  test("keeps iOS's kept-list wait and the light-motion rows", () => {
-    expect(chat).toContain("const SHOW_KEPT_LIST_MS = 250;");
+  test("shows a kept conversation on iOS after 120 ms and keeps the light-motion rows", () => {
+    expect(chat).toContain("const SHOW_KEPT_LIST_MS = 120;");
     expect(chat).toContain("const stillRows = !useLightMotion();");
   });
 
   test("shows a kept conversation on Android after 60 ms, with a shorter fade", () => {
     expect(chat).toContain("export const ANDROID_KEPT_LIST_MS = 60;");
     expect(chat).toMatch(/Platform\.OS === "android" \? ANDROID_KEPT_LIST_MS : SHOW_KEPT_LIST_MS/);
-    expect(chat).toContain('const LIST_FADE_MS = Platform.OS === "android" ? 90 : 160;');
+    expect(chat).toContain("const LIST_FADE_MS = 90;");
     expect(chat).toMatch(
       /duration: LIST_FADE_MS,\s+\.\.\.\(stillRows \? \{\} : \{ reduceMotion: ReduceMotion\.Never \}\)/,
     );
