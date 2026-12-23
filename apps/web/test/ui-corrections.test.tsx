@@ -475,13 +475,15 @@ describe("live reasoning disclosure (doug-0226)", () => {
     expect(value(css, calm, "max-width")).toBe(calmWidth);
     expect(value(css, activity, "width")).toBe("min(560px, calc(100vw - 48px))");
     expect(value(css, activity, "max-width")).toBe("min(560px, calc(100vw - 48px))");
-    // Shared paint and float: the panel stays opaque, above the line, never shifting it.
+    // Shared paint and flow: the panel stays opaque, takes its own room above the line (order -1) and never overlays
+    // the messages or the composer.
     expect(value(css, ".calm-reasoning", "background")).toBe(
       "var(--db-palco-3, var(--vd-base, var(--raised, var(--surface))))",
     );
-    expect(value(css, calm, "position")).toBe("absolute");
-    expect(value(css, calm, "left")).toBe("0");
-    expect(value(css, calm, "bottom")).toBe("calc(100% + 6px)");
+    expect(value(css, ".calm-reasoning", "color")).toBe("var(--muted, var(--db-texto-2))");
+    expect(value(css, calm, "position")).toBe("static");
+    expect(value(css, calm, "order")).toBe("-1");
+    expect(value(css, calm, "bottom")).toBeUndefined();
     // Geometry of the formula: at 390px, the line starts at 1 + 12 + (32 + 8) = 53; the panel is 390 - 48 - 40 = 302,
     // so its right edge is 355 (inside 390) and still wider than the line. At 1280px min() picks 560.
     const panelWidth = (viewport: number, face = 32) => Math.min(560, viewport - 48 - face - 8);

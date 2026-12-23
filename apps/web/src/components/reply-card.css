@@ -654,16 +654,13 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
   max-width: 100%;
   min-width: 0;
 }
-/* The expanded reasoning floats above the line: opening it never shifts the conversation or the composer. It reads
-   as a solid card of its own (the glass panels' `--surface` is transparent there) and keeps a usable width instead of
-   the inline phrase's own. */
+/* The expanded reasoning takes its own room above the line, in the flow of the working line: opening it makes the
+   composer area grow and never covers a message, bubble or card. It reads as a quiet card of its own (the glass
+   panels' `--surface` is transparent there) and keeps a usable width instead of the inline phrase's own. */
 .calm-typing-wrap > .calm-reasoning,
 .vd-inl-wrap > .calm-reasoning {
-  position: absolute;
-  left: 0;
-  bottom: calc(100% + 6px);
-  z-index: 5;
-  box-shadow: 0 4px 12px rgba(0, 0, 0, 0.12);
+  position: static;
+  order: -1;
 }
 /* Calm's line sits indented under the agent's face (`.vd-inl-list` pads left by `--name-face + 8px`), so on a phone
    its panel subtracts that indent as well: at 390 px it is 302 px wide from x=53 (right=355), never cut off. */
@@ -934,9 +931,9 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
   border-radius: 12px;
   background: var(--db-palco-3, var(--vd-base, var(--raised, var(--surface))));
   box-shadow:
-    0 4px 12px rgba(0, 0, 0, 0.12),
+    0 1px 2px rgba(0, 0, 0, 0.06),
     inset 0 0 0 1px color-mix(in srgb, var(--line) 85%, transparent);
-  color: var(--ink2, var(--muted));
+  color: var(--muted, var(--db-texto-2));
   font-size: 12.5px;
   line-height: 1.5;
 }
