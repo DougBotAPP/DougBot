@@ -9,11 +9,14 @@ import {
   cardShape,
   changedWithin,
   changeKey,
-  driveFolders,
+  DRIVE_TYPES,
+  driveConversations,
   driveSections,
   fileMark,
+  folderLine,
   gridRows,
   kindKey,
+  kindsOfType,
   matchesType,
   orderFiles,
   suggestedFiles,
@@ -813,27 +816,63 @@ describe("Arquivos as the phone's file apps show it", () => {
     expect(changeKey(a({ kind: "document", version: 3 }))).toBe("edited");
   });
 
-  test("the conversations the files came from are the folders, newest change first; outside ones stay loose", () => {
+  test("the conversations the files came from are the filter's choices, newest change first; outside ones are not", () => {
     const chan = (name: string) => ({ kind: "channel" as const, name, private: false });
     const list = [
       a({ id: "1", channelId: "c1", audience: chan("Café Aurora"), updatedAt: at(600, NOW2) }),
-      a({
-        id: "2",
-        channelId: "c2",
-        audience: chan("Brutos"),
-        updatedAt: at(30, NOW2),
-        updatedBy: { type: "agent", id: "ed" },
-      }),
+      a({ id: "2", channelId: "c2", audience: chan("Brutos"), updatedAt: at(30, NOW2) }),
       a({ id: "3", channelId: "c1", audience: chan("Café Aurora"), updatedAt: at(5, NOW2) }),
       a({ id: "4", channelId: "c3", audience: { kind: "channel", name: "Fora", private: true, outside: true } }),
       a({ id: "5" }),
     ];
-    const folders = driveFolders(list);
-    expect(folders.map((f) => [f.id, f.name, f.count])).toEqual([
-      ["c1", "Café Aurora", 2],
-      ["c2", "Brutos", 1],
+    expect(driveConversations(list).map((c) => [c.id, c.name])).toEqual([
+      ["c1", "Café Aurora"],
+      ["c2", "Brutos"],
     ]);
-    expect(folders[1]?.updatedBy).toEqual({ type: "agent", id: "ed" });
+  });
+
+  test("a folder says its files, or the folders in it when it holds no file of its own", () => {
+    const folder = (id: string, parentId: string | null, name: string, files: number) => ({
+      id,
+      parentId,
+      name,
+      files,
+      createdBy: { type: "person" as const, id: "p" },
+      createdAt: at(0, NOW2),
+      updatedAt: at(0, NOW2),
+    });
+    const tree = [
+      folder("a", null, "Clientes", 0),
+      folder("b", "a", "Reels", 4),
+      folder("c", "a", "Ângulos", 0),
+      folder("d", null, "Marca", 2),
+      folder("e", "d", "Logos", 9),
+    ];
+    const line = (id: string) =>
+      folderLine(tree.find((f) => f.id === id) as (typeof tree)[number], tree, (n) => `${n} arquivos`, "pt-BR");
+    expect(["a", "b", "c", "d"].map(line)).toEqual(["Ângulos, Reels", "4 arquivos", "0 arquivos", "2 arquivos"]);
+  });
+
+  test("the kinds asked of the server for a type leave out nothing that type matches", () => {
+    const every = [
+      ...(["document", "table", "diff", "spreadsheet", "slides", "canvas", "diagram", "html"] as const).map((kind) =>
+        a({ kind }),
+      ),
+      ...["a.pdf", "a.docx", "a.xlsx", "a.pptx", "a.png", "a.mp4", "a.zip"].map((title) => a({ title })),
+    ];
+    for (const type of DRIVE_TYPES) {
+      const kinds = kindsOfType(type);
+      for (const f of every.filter((x) => matchesType(x, type))) expect(kinds ?? [f.kind]).toContain(f.kind);
+    }
+  });
+
+  test("the Drive's folders are the web's, each a page of its own, and what is made there goes in it", () => {
+    const code = readFileSync(join(import.meta.dir, "../../src/features/drive/DriveScreen.tsx"), "utf8");
+    expect(code).toContain("useDriveFolders(orgId)");
+    expect(code).toContain("folder: { id: here, deep: filtered }");
+    expect(code).toContain('router.push({ pathname: "/drive", params: { folder: id');
+    expect(code).toContain("maker.make(kind, { folderId: here })");
+    expect(code).toContain("useDriveUpload(here,");
   });
 
   test("Modificado reaches back a day, 7 or 30 days, or the calendar year", () => {

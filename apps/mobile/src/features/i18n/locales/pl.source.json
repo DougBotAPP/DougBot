@@ -2607,6 +2607,12 @@
       "other": "Tasks for you"
     }
   },
+  "activity.kind.task_reminder": {
+    "value": {
+      "one": "Your task is coming up",
+      "other": "Your tasks are coming up"
+    }
+  },
   "activity.kind.kanban_assigned": {
     "value": {
       "one": "A card for you",
@@ -3986,6 +3992,9 @@
   "drive.anyone": {
     "value": "Anyone"
   },
+  "drive.anyChat": {
+    "value": "Any conversation"
+  },
   "drive.filter.type": {
     "value": "Type"
   },
@@ -3994,6 +4003,9 @@
   },
   "drive.filter.modified": {
     "value": "Modified"
+  },
+  "drive.filter.chat": {
+    "value": "Conversation"
   },
   "drive.when.any": {
     "value": "Any time"
@@ -4024,18 +4036,6 @@
   },
   "drive.list": {
     "value": "Files"
-  },
-  "drive.folder": {
-    "value": {
-      "one": "conversation with {{count}} file",
-      "other": "conversation with {{count}} files"
-    }
-  },
-  "drive.moreFolders": {
-    "value": {
-      "one": "{{count}} more conversation",
-      "other": "{{count}} more conversations"
-    }
   },
   "drive.menu": {
     "value": "Options for {{name}}"
@@ -10700,11 +10700,5 @@
   },
   "vidro.phone.callerIdBrazil": {
     "value": "Calls to Brazil (+55) go out from {{line}} because carriers block external caller IDs."
-  },
-  "activity.kind.task_reminder": {
-    "value": {
-      "one": "Your task is coming up",
-      "other": "Your tasks are coming up"
-    }
   }
 }

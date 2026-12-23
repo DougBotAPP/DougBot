@@ -1114,6 +1114,8 @@
       "agent_question_other": "{{names}} fragen",
       "issue_assigned_one": "Eine Aufgabe für dich",
       "issue_assigned_other": "Aufgaben für dich",
+      "task_reminder_one": "Deine Aufgabe steht an",
+      "task_reminder_other": "Deine Aufgaben stehen an",
       "kanban_assigned_one": "Eine Karte für dich",
       "kanban_assigned_other": "Karten für dich",
       "issue_comment_one": "{{names}} hat eine Aufgabe kommentiert",
@@ -1213,9 +1215,7 @@
       "computer_no_chrome_one": "Ein Computer braucht Google Chrome. Lade es unter google.com/chrome herunter",
       "computer_no_chrome_other": "Computer brauchen Google Chrome. Lade es unter google.com/chrome herunter",
       "app_created_one": "Eine KI-App hat etwas für dich erstellt",
-      "app_created_other": "KI-Apps haben etwas für dich erstellt",
-      "task_reminder_one": "Deine Aufgabe steht an",
-      "task_reminder_other": "Deine Aufgaben stehen an"
+      "app_created_other": "KI-Apps haben etwas für dich erstellt"
     },
     "markRead": "Als gelesen markieren",
     "markUnread": "Als ungelesen markieren",
@@ -1633,10 +1633,12 @@
     "more": "Mehr zeigen",
     "you": "Du",
     "anyone": "Alle",
+    "anyChat": "Alle Unterhaltungen",
     "filter": {
       "type": "Typ",
       "people": "Personen",
-      "modified": "Geändert"
+      "modified": "Geändert",
+      "chat": "Unterhaltung"
     },
     "when": {
       "any": "Jederzeit",
@@ -1652,10 +1654,6 @@
     },
     "suggested": "Vorschläge",
     "list": "Dateien",
-    "folder_one": "Unterhaltung mit {{count}} Datei",
-    "folder_other": "Unterhaltung mit {{count}} Dateien",
-    "moreFolders_one": "{{count}} weitere Unterhaltung",
-    "moreFolders_other": "{{count}} weitere Unterhaltungen",
     "menu": "Optionen für {{name}}",
     "more2": "Weitere Optionen",
     "open": "Öffnen",

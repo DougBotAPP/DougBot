@@ -1076,6 +1076,7 @@
       "dm_other": "{{names}}からメッセージが届きました",
       "agent_question_other": "{{names}}から質問があります",
       "issue_assigned_other": "あなたへのタスク",
+      "task_reminder_other": "タスクの時間が近づいています",
       "kanban_assigned_other": "あなた宛てのカード",
       "issue_comment_other": "{{names}}がタスクにコメントしました",
       "issue_status_other": "{{names}}がタスクを変更しました",
@@ -1130,8 +1131,7 @@
       "plan_model_dropped_other": "{{model}}が{{plan}}から外れました。{{names}}は当面{{runs}}を使います",
       "computer_disk_full_other": "コンピューターのディスクがほぼいっぱいです",
       "computer_no_chrome_other": "コンピューターにGoogle Chromeが必要です。google.com/chromeからダウンロードしてください",
-      "app_created_other": "AIアプリがあなたのために作成しました",
-      "task_reminder_other": "タスクの時間が近づいています"
+      "app_created_other": "AIアプリがあなたのために作成しました"
     },
     "markRead": "既読にする",
     "markUnread": "未読にする",
@@ -1536,10 +1536,12 @@
     "more": "もっと見る",
     "you": "あなた",
     "anyone": "すべての人",
+    "anyChat": "すべての会話",
     "filter": {
       "type": "種類",
       "people": "人",
-      "modified": "更新日"
+      "modified": "更新日",
+      "chat": "会話"
     },
     "when": {
       "any": "いつでも",
@@ -1555,8 +1557,6 @@
     },
     "suggested": "おすすめ",
     "list": "ファイル",
-    "folder_other": "{{count}}件のファイルがある会話",
-    "moreFolders_other": "ほかに{{count}}件の会話",
     "menu": "{{name}}のオプション",
     "more2": "その他のオプション",
     "open": "開く",

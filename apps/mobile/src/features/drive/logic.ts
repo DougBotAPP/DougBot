@@ -1,5 +1,6 @@
-import type { Artifact, ArtifactContent, ArtifactLiveContent } from "@dougbot/client";
+import type { Artifact, ArtifactContent, ArtifactLiveContent, DriveFolder } from "@dougbot/client";
 import { documentPreview, parsePatch } from "@dougbot/client/lib/artifacts";
+import { foldersIn } from "@dougbot/client/lib/drive-folders";
 import { fileIcon, previewKind } from "@dougbot/client/lib/files";
 import { daysBetween } from "@dougbot/client/lib/format";
 
@@ -50,6 +51,31 @@ export function cardShape(a: Pick<Artifact, "kind" | "title">): CardShape {
     default:
       // Diagrams and HTML pages: a file tile.
       return "file";
+  }
+}
+
+/**
+ * The kinds a type may be among, for the server to look through every file and not only the pages loaded: an uploaded
+ * file's type is in its name, so `matchesType` still picks among those.
+ */
+export function kindsOfType(type: DriveType): Artifact["kind"][] | undefined {
+  switch (type) {
+    case "all":
+      return undefined;
+    case "documents":
+      return ["document", "file"];
+    case "images":
+      return ["file"];
+    case "tables":
+      return ["table", "file"];
+    case "presentations":
+      return ["slides", "file"];
+    case "diffs":
+      return ["diff"];
+    case "spreadsheets":
+      return ["spreadsheet"];
+    case "canvases":
+      return ["canvas"];
   }
 }
 
@@ -259,49 +285,48 @@ export function changeKey(a: Pick<Artifact, "kind" | "version">): "edited" | "se
   return a.kind === "file" ? "sent" : "made";
 }
 
-/** A conversation that holds files, as a folder: its name, the newest change and who made it. */
-export interface DriveFolder {
+/** A conversation that files came from, one choice of the "Conversa" filter. */
+export interface DriveConversation {
   /** The conversation's id (the files' `channelId`). */
   id: string;
   /** A channel's name; a DM's other side, for the screen to name. */
   name: string | null;
   dmWith: Artifact["createdBy"] | null;
-  count: number;
-  updatedAt: string;
-  updatedBy: Artifact["updatedBy"];
 }
 
 /**
- * The folders of the top level: one per conversation the files came from, newest change first. Files outside any
- * conversation, and those shared from one I can't open (`outside`, `between`), stay loose in the list.
+ * The conversations the files came from, the one with the newest change first. Those I can't open (a file shared with
+ * me from one: `outside`, `between`) are no choice.
  */
-export function driveFolders(list: readonly Artifact[]): DriveFolder[] {
-  const byId = new Map<string, DriveFolder>();
-  for (const a of list) {
-    if (!a.channelId) continue;
+export function driveConversations(list: readonly Artifact[]): DriveConversation[] {
+  const byId = new Map<string, DriveConversation>();
+  for (const a of [...list].sort((x, y) => y.updatedAt.localeCompare(x.updatedAt))) {
+    if (!a.channelId || byId.has(a.channelId)) continue;
     const au = a.audience;
     if (au.kind === "workspace") continue;
     if (au.kind === "channel" && au.outside) continue;
     if (au.kind === "dm" && (au.between || au.gone)) continue;
-    const had = byId.get(a.channelId);
-    if (had) {
-      had.count += 1;
-      if (a.updatedAt > had.updatedAt) {
-        had.updatedAt = a.updatedAt;
-        had.updatedBy = a.updatedBy;
-      }
-      continue;
-    }
     byId.set(a.channelId, {
       id: a.channelId,
       name: au.kind === "channel" ? au.name : null,
       dmWith: au.kind === "dm" ? au.with : null,
-      count: 1,
-      updatedAt: a.updatedAt,
-      updatedBy: a.updatedBy,
     });
   }
-  return [...byId.values()].sort((x, y) => y.updatedAt.localeCompare(x.updatedAt));
+  return [...byId.values()];
+}
+
+/**
+ * What a folder's row says it holds: its files, counted as the web counts them, or, when it only holds folders, their
+ * names ("0 arquivos" over full folders reads as empty). `files` words the count.
+ */
+export function folderLine(
+  folder: Pick<DriveFolder, "id" | "files">,
+  folders: DriveFolder[],
+  files: (count: number) => string,
+  locale: string,
+): string {
+  const inside = folder.files ? [] : foldersIn(folders, folder.id, locale);
+  return inside.length > 0 ? inside.map((f) => f.name).join(", ") : files(folder.files ?? 0);
 }
 
 /** "Nome ↑", "Nome ↓" or the newest first. */

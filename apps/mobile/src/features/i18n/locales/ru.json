@@ -1190,6 +1190,10 @@
       "issue_assigned_few": "Задачи для вас",
       "issue_assigned_many": "Задачи для вас",
       "issue_assigned_other": "Задачи для вас",
+      "task_reminder_one": "Скоро ваша задача",
+      "task_reminder_few": "Скоро ваши задачи",
+      "task_reminder_many": "Скоро ваши задачи",
+      "task_reminder_other": "Скоро ваши задачи",
       "kanban_assigned_one": "Карточка для вас",
       "kanban_assigned_few": "Карточки для вас",
       "kanban_assigned_many": "Карточки для вас",
@@ -1379,11 +1383,7 @@
       "app_created_one": "Приложение ИИ кое-что создало для вас",
       "app_created_few": "Приложение ИИ кое-что создало для вас",
       "app_created_many": "Приложение ИИ кое-что создало для вас",
-      "app_created_other": "Приложение ИИ кое-что создало для вас",
-      "task_reminder_one": "Скоро ваша задача",
-      "task_reminder_few": "Скоро ваши задачи",
-      "task_reminder_many": "Скоро ваши задачи",
-      "task_reminder_other": "Скоро ваши задачи"
+      "app_created_other": "Приложение ИИ кое-что создало для вас"
     },
     "markRead": "Отметить как прочитанное",
     "markUnread": "Отметить как непрочитанное",
@@ -1827,10 +1827,12 @@
     "more": "Показать ещё",
     "you": "Вы",
     "anyone": "Кто угодно",
+    "anyChat": "Любая беседа",
     "filter": {
       "type": "Тип",
       "people": "Люди",
-      "modified": "Изменено"
+      "modified": "Изменено",
+      "chat": "Беседа"
     },
     "when": {
       "any": "За всё время",
@@ -1846,14 +1848,6 @@
     },
     "suggested": "Рекомендуемые",
     "list": "Файлы",
-    "folder_one": "беседа с {{count}} файлом",
-    "folder_few": "беседа с {{count}} файлами",
-    "folder_many": "беседа с {{count}} файлами",
-    "folder_other": "беседа с {{count}} файла",
-    "moreFolders_one": "Ещё {{count}} беседа",
-    "moreFolders_few": "Ещё {{count}} беседы",
-    "moreFolders_many": "Ещё {{count}} бесед",
-    "moreFolders_other": "Ещё {{count}} беседы",
     "menu": "Действия для {{name}}",
     "more2": "Другие действия",
     "open": "Открыть",

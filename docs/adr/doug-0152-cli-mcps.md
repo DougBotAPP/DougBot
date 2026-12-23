@@ -75,3 +75,12 @@ Adding and removing write a person's own files: only the person who connected th
 - An older runner keeps loading what it loaded before, and nothing about it is listed: the apps say to update it.
 - A server turned off in the apps still works when the person uses the CLI themselves.
 - A new CLI joins by adding its engine to `CLI_MCP_ENGINES`, a reader, a writer and its per-turn switch.
+
+## Addendum 2026-12-23: a tool of the person's own server that wanted a confirmation
+
+Codex asks before running a tool its server doesn't mark as only reading, unless its settings allow it. It asks by `mcpServer/elicitation/request`, which no screen of DougBot shows, and once that is refused it tells the model "user rejected MCP tool call": agents told people they had refused what nobody had asked them.
+
+- The runner still refuses it, and first tells the running turn what happened (`turn/steer`): the call didn't run, nobody rejected it, and what the person can do (connect the server to DougBot as a connector, which asks in the chat, or allow its tools with `default_tools_approval_mode`). `unaskedElicitation` and `unaskedToolCall` in `brain-codex-app.ts`; Claude Code's turns were told the same already.
+- Where Codex asks nothing (`never`) and fails the call itself, the model is told the same.
+- Nothing is allowed on its own: which of a person's own tools run unasked stays their choice, made in their settings.
+- DougBot's own bridge isn't touched by this: its tools reach the server's rules and the approval card.
