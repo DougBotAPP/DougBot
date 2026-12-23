@@ -106,9 +106,10 @@ html:not([data-pointer]) .members-side__add:focus-visible {
 }
 .members-side__inner:has(> .members-side__text > :nth-child(2)) {
   align-items: flex-start;
+  --row-rest: center;
 }
-.members-side__inner:has(> .members-side__text > :nth-child(2)) > :nth-child(n + 3) {
-  align-self: center;
+.members-side__inner.members-side__inner > .members-side__text ~ :nth-child(n + 3) {
+  align-self: var(--row-rest, auto);
 }
 .members-side__row.profile-trigger:hover {
   background: var(--side-hover);

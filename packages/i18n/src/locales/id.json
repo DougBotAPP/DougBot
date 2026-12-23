@@ -289,7 +289,7 @@
       "wiki": "Yang diketahui tim, ditulis untuk semua orang",
       "drive": "File, laporan, dan tabel",
       "routines": "Yang dikerjakan agen sendiri, tepat waktu",
-      "calendar": "Rapat dan tenggat",
+      "calendar": "Harimu: tugas dan rapat",
       "team": "Siapa siapa: orang, agen, dan grupnya",
       "taskManager": "Apa yang dikerjakan tiap agen sekarang, dan hentikan yang perlu",
       "approvalsPersonal": "Yang diminta agenmu untuk kamu izinkan",
@@ -297,7 +297,7 @@
       "threadsPersonal": "Percakapan sampingan, dan misi",
       "issuesPersonal": "Tugasmu dan tugas agenmu",
       "wikiPersonal": "Catatan yang bisa dibaca agenmu",
-      "calendarPersonal": "Janji dan tenggatmu",
+      "calendarPersonal": "Harimu: tugas dan janji",
       "teamPersonal": "Agenmu, dan siapa lagi yang ada di sini",
       "taskManagerPersonal": "Apa yang dikerjakan agenmu sekarang, dan hentikan yang perlu",
       "homePersonal": "Harimu: apa yang menunggumu dan apa yang sedang dikerjakan agenmu"
@@ -416,7 +416,7 @@
     "team": "Tim",
     "kanban": "Papan",
     "taskManager": "Aktivitas agen",
-    "calendar": "Kalender",
+    "calendar": "Agenda",
     "drive": "Drive",
     "members": "Anggota",
     "channels": "Kanal",
@@ -4187,7 +4187,8 @@
       "usageLimitReached": "<b>{{name}}</b> mencapai batas {{amount}}",
       "usageLimitRequest": "<b>{{name}}</b> mencapai batas {{amount}} dan meminta tambahan",
       "usageLimitRaised": "<b>{{name}}</b> menaikkan batasmu bulan ini",
-      "usageLimitRefused": "<b>{{name}}</b> menolak permintaan tambahan pemakaianmu"
+      "usageLimitRefused": "<b>{{name}}</b> menolak permintaan tambahan pemakaianmu",
+      "taskReminder": "Tugasmu pukul {{time}}"
     },
     "usageLimit": {
       "runs_other": "{{count}} permintaan bulan ini",
@@ -15423,7 +15424,7 @@
       "day": "Hari",
       "week": "Minggu",
       "month": "Bulan",
-      "agenda": "Agenda"
+      "agenda": "Daftar"
     },
     "businessDays": "Hari kerja",
     "showPanel": "Tampilkan panel",
@@ -30200,6 +30201,118 @@
     },
     "start": {
       "hint": "Dibuka dengan Doug dari tiap ruang kerja sekaligus"
+    }
+  },
+  "agenda": {
+    "view": "Yang ditampilkan",
+    "views": {
+      "today": "Hari ini",
+      "week": "Minggu",
+      "calendar": "Kalender"
+    },
+    "undo": "Urungkan",
+    "head": {
+      "free": "<0>{{length}} luang</0> sampai {{time}}",
+      "busy": "Sibuk sampai {{time}}",
+      "rest": "Sisa hari ini milikmu",
+      "empty": "Hari ini milikmu",
+      "week": "Minggumu",
+      "done_other": "{{count}} selesai",
+      "left_other": "sisa {{count}}",
+      "clear": "tidak ada yang tertunda"
+    },
+    "write": {
+      "label": "Tugas baru",
+      "example": "Telepon akuntan 16:00",
+      "add": "Tambah",
+      "talk": "Bicara",
+      "listening": "Berhenti mendengarkan",
+      "dayAt": "{{day}} pukul {{time}}",
+      "noDay": "Tanpa tanggal",
+      "changeDay": "Ubah ke: {{day}}",
+      "past": "Jam itu sudah lewat",
+      "clash": "Pada jam itu ada {{title}}",
+      "use": "Pakai {{time}}",
+      "fits": "Muat pukul {{time}}",
+      "agent": "Dikerjakan {{name}}",
+      "high": "Penting",
+      "drop": "Bagian dari judul: {{words}}"
+    },
+    "day": {
+      "now": "Sekarang",
+      "until": "sampai {{time}}",
+      "allDay": "Sepanjang hari",
+      "others_other": "dengan {{count}} orang",
+      "join": "Gabung",
+      "free": "Luang selama {{length}}",
+      "freeRest": "Luang sampai akhir hari",
+      "drop": "Letakkan pukul {{time}}",
+      "check": "Selesaikan {{title}}",
+      "uncheck": "Buka lagi {{title}}",
+      "done": "Selesai",
+      "later": "Nanti",
+      "pass": "Serahkan",
+      "nothingShort": "Tidak ada yang cukup singkat untuk sekarang",
+      "nothing": "Tidak ada yang tertunda sekarang",
+      "next": "Berikutnya: {{title}}, {{time}}",
+      "yesterday": "seharusnya kemarin",
+      "late_other": "terlambat {{count}} hari",
+      "missed": "seharusnya pukul {{time}}",
+      "due": "tenggat {{date}}",
+      "blocked": "Terhambat"
+    },
+    "task": {
+      "when": "Kapan",
+      "tomorrow": "Besok",
+      "today": "Hari ini",
+      "noTime": "Tanpa jam",
+      "length": "Berapa lama",
+      "who": "Siapa yang mengerjakan",
+      "me": "Saya",
+      "others": "Lainnya",
+      "open": "Buka tugas",
+      "noRepeat": "Berhenti mengulang"
+    },
+    "side": {
+      "loose": "Tanpa jam",
+      "placed": "Semua sudah punya tempat hari ini.",
+      "fit": "Masukkan ke hari ini",
+      "undated": "Tanpa tanggal",
+      "team": "Timmu",
+      "free": "Sedang luang",
+      "review": "Lihat dan setujui",
+      "waiting_approval": "Menunggu persetujuanmu",
+      "waiting_input": "Punya pertanyaan untukmu",
+      "stalled": "Berhenti",
+      "queued": "Belum mulai",
+      "more": "dan {{count}} lagi",
+      "all": "Lihat semua",
+      "show": "Tampilkan",
+      "hide": "Sembunyikan"
+    },
+    "week": {
+      "free": "{{length}} luang",
+      "full": "penuh",
+      "noTime": "tanpa jam"
+    },
+    "said": {
+      "done": "Selesai: {{title}}",
+      "atTime": "{{title}}, pukul {{time}}",
+      "on": "{{title}}. {{day}}",
+      "laterAt": "Dipindah ke {{time}}",
+      "later": "Ditunda dulu",
+      "noTime": "Jadi tanpa jam",
+      "fitted_other": "{{count}} tugas masuk ke harimu",
+      "noRoom": "Tidak ada lagi yang muat hari ini",
+      "started": "{{name}} mulai mengerjakan “{{title}}”",
+      "notStarted": "{{name}} tidak bisa mulai: {{why}}",
+      "added": "{{title}}. {{when}}",
+      "noRepeat": "Tugas ini tidak akan muncul lagi"
+    },
+    "empty": {
+      "write": "Tulis tugas pertama di atas, seperti kamu mengucapkannya.",
+      "calendar": "Rapatmu muncul di sini setelah kamu menghubungkan kalender.",
+      "connect": "Hubungkan kalender"
     }
   }
 }

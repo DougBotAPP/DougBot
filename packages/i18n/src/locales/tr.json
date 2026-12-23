@@ -292,7 +292,7 @@
       "wiki": "Ekibin bildikleri, herkes için yazılmış",
       "drive": "Dosyalar, raporlar ve tablolar",
       "routines": "Ajanların zamanında kendi başlarına yaptıkları",
-      "calendar": "Toplantılar ve son tarihler",
+      "calendar": "Gününüz: görevler ve toplantılar",
       "team": "Kim kimdir: kişiler, ajanlar ve grupları",
       "taskManager": "Her ajanın şu an ne yaptığı ve gerekeni durdurma",
       "approvalsPersonal": "Ajanlarınızın sizden izin istedikleri",
@@ -300,7 +300,7 @@
       "threadsPersonal": "Yan sohbetler ve misyonlar",
       "issuesPersonal": "Sizin ve ajanlarınızın görevleri",
       "wikiPersonal": "Ajanlarınızın okuyabileceği notlar",
-      "calendarPersonal": "Randevularınız ve son tarihleriniz",
+      "calendarPersonal": "Gününüz: görevler ve randevular",
       "teamPersonal": "Ajanlarınız ve burada başka kimler var",
       "taskManagerPersonal": "Ajanlarınızın şu an ne yaptığı ve gerekeni durdurma",
       "homePersonal": "Günün: seni bekleyenler ve ajanlarının şu an yaptıkları"
@@ -421,7 +421,7 @@
     "team": "Ekip",
     "kanban": "Panolar",
     "taskManager": "Ajan etkinliği",
-    "calendar": "Takvim",
+    "calendar": "Ajanda",
     "drive": "Drive",
     "members": "Üyeler",
     "channels": "Kanallar",
@@ -4366,7 +4366,8 @@
       "usageLimitReached": "<b>{{name}}</b> {{amount}} limitine ulaştı",
       "usageLimitRequest": "<b>{{name}}</b> {{amount}} limitine ulaştı ve daha fazlasını istiyor",
       "usageLimitRaised": "<b>{{name}}</b> bu ayki limitini artırdı",
-      "usageLimitRefused": "<b>{{name}}</b> daha fazla kullanım isteğini reddetti"
+      "usageLimitRefused": "<b>{{name}}</b> daha fazla kullanım isteğini reddetti",
+      "taskReminder": "Göreviniz saat {{time}}"
     },
     "usageLimit": {
       "runs_one": "Bu ay {{count}} istek",
@@ -15834,7 +15835,7 @@
       "day": "Gün",
       "week": "Hafta",
       "month": "Ay",
-      "agenda": "Ajanda"
+      "agenda": "Liste"
     },
     "businessDays": "Hafta içi",
     "showPanel": "Paneli göster",
@@ -30841,6 +30842,123 @@
     },
     "start": {
       "hint": "Her çalışma alanının Doug'ı bir arada açılır"
+    }
+  },
+  "agenda": {
+    "view": "Ne gösterilsin",
+    "views": {
+      "today": "Bugün",
+      "week": "Hafta",
+      "calendar": "Takvim"
+    },
+    "undo": "Geri al",
+    "head": {
+      "free": "{{time}} saatine kadar <0>{{length}} boş</0>",
+      "busy": "{{time}} saatine kadar dolu",
+      "rest": "Günün geri kalanı sizin",
+      "empty": "Gün sizin",
+      "week": "Haftanız",
+      "done_one": "{{count}} tamamlandı",
+      "done_other": "{{count}} tamamlandı",
+      "left_one": "{{count}} kaldı",
+      "left_other": "{{count}} kaldı",
+      "clear": "bekleyen yok"
+    },
+    "write": {
+      "label": "Yeni görev",
+      "example": "Muhasebeciyi ara 16:00",
+      "add": "Ekle",
+      "talk": "Konuş",
+      "listening": "Dinlemeyi durdur",
+      "dayAt": "{{day}}, saat {{time}}",
+      "noDay": "Tarihsiz",
+      "changeDay": "Şuna değiştir: {{day}}",
+      "past": "Bu saat geçti",
+      "clash": "O saatte {{title}} var",
+      "use": "{{time}} saatini kullan",
+      "fits": "{{time}} uygun",
+      "agent": "{{name}} yapıyor",
+      "high": "Önemli",
+      "drop": "Başlığın parçası: {{words}}"
+    },
+    "day": {
+      "now": "Şimdi",
+      "until": "bitiş {{time}}",
+      "allDay": "Tüm gün",
+      "others_one": "{{count}} kişiyle",
+      "others_other": "{{count}} kişiyle",
+      "join": "Katıl",
+      "free": "{{length}} boş",
+      "freeRest": "Gün sonuna kadar boş",
+      "drop": "{{time}} saatine bırak",
+      "check": "Tamamla: {{title}}",
+      "uncheck": "Yeniden aç: {{title}}",
+      "done": "Tamamla",
+      "later": "Sonra",
+      "pass": "Devret",
+      "nothingShort": "Şimdilik yeterince kısa bir şey yok",
+      "nothing": "Şu anda bekleyen yok",
+      "next": "Sırada: {{title}}, {{time}}",
+      "yesterday": "dün bitmeliydi",
+      "late_one": "{{count}} gün gecikti",
+      "late_other": "{{count}} gün gecikti",
+      "missed": "saati {{time}} idi",
+      "due": "son tarih {{date}}",
+      "blocked": "Engellendi"
+    },
+    "task": {
+      "when": "Ne zaman",
+      "tomorrow": "Yarın",
+      "today": "Bugün",
+      "noTime": "Saatsiz",
+      "length": "Ne kadar sürer",
+      "who": "Kim yapıyor",
+      "me": "Ben",
+      "others": "Diğerleri",
+      "open": "Görevi aç",
+      "noRepeat": "Tekrarlamayı bırak"
+    },
+    "side": {
+      "loose": "Saatsiz",
+      "placed": "Her şeyin günde bir yeri var.",
+      "fit": "Güne yerleştir",
+      "undated": "Tarihsiz",
+      "team": "Ekibiniz",
+      "free": "Şu anda boş",
+      "review": "Gör ve onayla",
+      "waiting_approval": "Onayınızı bekliyor",
+      "waiting_input": "Size bir sorusu var",
+      "stalled": "Durdu",
+      "queued": "Henüz başlamadı",
+      "more": "ve {{count}} tane daha",
+      "all": "Herkesi gör",
+      "show": "Göster",
+      "hide": "Gizle"
+    },
+    "week": {
+      "free": "{{length}} boş",
+      "full": "dolu",
+      "noTime": "saatsiz"
+    },
+    "said": {
+      "done": "Tamamlandı: {{title}}",
+      "atTime": "{{title}}, saat {{time}}",
+      "on": "{{title}}. {{day}}",
+      "laterAt": "{{time}} saatine taşındı",
+      "later": "Sonraya bırakıldı",
+      "noTime": "Saatsiz kaldı",
+      "fitted_one": "{{count}} görev gününüze yerleştirildi",
+      "fitted_other": "{{count}} görev gününüze yerleştirildi",
+      "noRoom": "Bugün başka bir şey sığmıyor",
+      "started": "{{name}} “{{title}}” görevine başladı",
+      "notStarted": "{{name}} başlayamadı: {{why}}",
+      "added": "{{title}}. {{when}}",
+      "noRepeat": "Bir daha gelmeyecek"
+    },
+    "empty": {
+      "write": "İlk görevi yukarıya, söylediğiniz gibi yazın.",
+      "calendar": "Takviminizi bağladığınızda toplantılarınız burada görünür.",
+      "connect": "Takvimi bağla"
     }
   }
 }

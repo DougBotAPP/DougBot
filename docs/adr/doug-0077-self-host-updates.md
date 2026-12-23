@@ -96,3 +96,13 @@ are in the person's own folder.
 pulls and swaps to those hours. Empty is any hour, as before. One that doesn't read is ignored and said in the log: a
 typo must not leave a server without security updates. `doug-update.sh` has none, since a person asks for each of its
 updates.
+
+## Addendum 2026-12-23: the desktop app doesn't wait for the night
+
+Installing only between 03:00 and 05:00 left behind every computer that is off at night: a person asked why a model out
+for two days wasn't in their app. The app now looks for a version every 15 minutes (it was 6 hours) and installs it,
+at any hour, once nobody has touched the computer for 10 minutes and no agent works on it. A window of the app that
+plays sound counts as someone there, so a call or a video isn't cut. The night stays, for systems that can't say how
+long they have been idle. An install that fails is tried again after 6 hours, or at once with a newer version, since
+each try downloads the whole build. A server running inside the app goes away for about a minute for whoever reaches it
+from elsewhere, now in the day too, as the Docker one already does.

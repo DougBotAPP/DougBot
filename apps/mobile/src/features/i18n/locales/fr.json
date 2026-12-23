@@ -1295,7 +1295,10 @@
       "computer_no_chrome_other": "Des ordinateurs ont besoin de Google Chrome. Téléchargez-le sur google.com/chrome",
       "app_created_one": "Une app d'IA a créé des choses pour vous",
       "app_created_many": "Une app d'IA a créé des choses pour vous",
-      "app_created_other": "Une app d'IA a créé des choses pour vous"
+      "app_created_other": "Une app d'IA a créé des choses pour vous",
+      "task_reminder_one": "Votre tâche approche",
+      "task_reminder_many": "Vos tâches approchent",
+      "task_reminder_other": "Vos tâches approchent"
     },
     "markRead": "Marquer comme lu",
     "markUnread": "Marquer comme non lu",

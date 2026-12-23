@@ -502,6 +502,23 @@ export function createFakeZimMedia(
         return { ...take(orgId, Math.floor(tokens / 1_000_000), { kind: "ai", ...none }), repeated: false };
       });
     },
+    async takeOver(orgId, installation) {
+      step("takeover", orgId);
+      let credits = 0;
+      let wallets = 0;
+      for (const old of [...ledgers.keys()].filter((id) => id.startsWith(`r_${installation}_`) && id !== orgId)) {
+        const paid = (ledgers.get(old) ?? [])
+          .filter((row) => row.kind === "topup" || row.kind === "adjust")
+          .reduce((sum, row) => sum + row.credits, 0);
+        const amount = Math.min(balanceOf(old), paid);
+        if (amount <= 0) continue;
+        write(old, { kind: "adjust", credits: -amount, ...none });
+        write(orgId, { kind: "adjust", credits: amount, ...none });
+        credits += amount;
+        wallets++;
+      }
+      return { credits, wallets, balance: balanceOf(orgId) };
+    },
     async chargeUsage(orgId, input) {
       step(`usage ${input.service}`, orgId);
       if (missing.has("usage")) throw notThere();

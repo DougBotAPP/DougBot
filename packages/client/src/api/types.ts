@@ -5564,6 +5564,96 @@ export interface CalendarRange {
   proposals: CalendarProposal[];
 }
 
+/** What a task that comes back repeats on (docs/adr/doug-0222-agenda.md): never by the hour. */
+export interface TaskRepeat {
+  freq: "daily" | "weekly" | "monthly" | "yearly";
+  interval?: number;
+  /** "MO" to "SU". */
+  byWeekday?: string[];
+  byMonthDay?: number[];
+  timezone: string;
+  start?: string;
+}
+
+/** One of my meetings on the Agenda: DougBot's own calendar or one I connected. */
+export interface AgendaEvent {
+  id: string;
+  provider: "internal" | "google_calendar" | "microsoft_teams";
+  title: string;
+  start: string;
+  end: string;
+  allDay: boolean;
+  startDate: string | null;
+  endDate: string | null;
+  location: string | null;
+  /** How many go besides me. */
+  others: number;
+  /** A call: `agenda.link` opens it. */
+  call: "google_meet" | "microsoft_teams" | null;
+}
+
+export interface AgendaTask {
+  id: string;
+  number: number;
+  title: string;
+  status: "todo" | "in_progress" | "done";
+  priority: "low" | "normal" | "high";
+  /** The task's deadline. */
+  dueDate: string | null;
+  /** When I mean to do it: mine alone. */
+  day: string | null;
+  at: string | null;
+  minutes: number | null;
+  project: { id: string; name: string; color: string } | null;
+  repeat: TaskRepeat | null;
+  blocked: boolean;
+  assignees: Actor[];
+  /** Made by me and only mine: its deadline goes along with my plan while both are the same day. */
+  own: boolean;
+  doneAt: string | null;
+}
+
+/** A task of mine an agent has. */
+export interface AgendaTeamItem {
+  id: string;
+  number: number;
+  title: string;
+  agentId: string;
+  status: "todo" | "in_progress" | "in_review";
+  /** `review`: ready for me to look; null: nothing started yet. */
+  state: "review" | "running" | "waiting_approval" | "waiting_input" | "stalled" | null;
+  runId: string | null;
+  since: string;
+}
+
+export interface Agenda {
+  events: AgendaEvent[];
+  tasks: AgendaTask[];
+  /** What I finished since the first day read. */
+  done: AgendaTask[];
+  team: AgendaTeamItem[];
+  proposals: CalendarProposal[];
+  /** `connected`: a calendar outside DougBot is read. `syncing`: it is being read now, ask again shortly. */
+  calendar: { connected: boolean; syncing: boolean };
+}
+
+export interface AgendaMove {
+  issueId: string;
+  day: string | null;
+  at: string | null;
+  minutes?: number | null;
+}
+
+export interface AgendaTaskInput {
+  title: string;
+  day?: string | null;
+  at?: string | null;
+  minutes?: number | null;
+  priority?: AgendaTask["priority"];
+  projectId?: string | null;
+  repeat?: TaskRepeat | null;
+}
+
 export interface CalendarEventInput {
   title: string;
   description?: string;
@@ -8120,6 +8210,8 @@ export type NotificationKind =
    * `source.channelId` and `agentId`, waiting until added; `create_agents`; `webhook` with the service in `latest.title`).
    */
   | "admin_ask"
+  /** A task its person gave a time to is about to start (`latest.text` the time). Opens the task. */
+  | "task_reminder"
   /** Someone's agent waits for this person's device to come back. `source.phoneId` or `machineId`. */
   | "device.waiting"
   /** ADR 0040 §6: an agent needs a person in its browser (sign in, a code). `source.handoffId`. */

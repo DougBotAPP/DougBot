@@ -25,3 +25,8 @@ Desktop windows keep background rendering active so realtime state stays current
 ## Consequences
 
 - Idle and backgrounded web/desktop windows drop to zero animation frames, zero idle audio device hold, and zero periodic polling while resuming seamlessly on the first interaction or focus event.
+
+## Addendum, 2026-12-23
+
+Amended by [doug-0223](doug-0223-quiet-at-rest.md): at rest a robot is still and breathes once, live drawing is for work
+alone, and what repeats moves on one beat of 100 ms.

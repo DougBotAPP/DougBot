@@ -105,6 +105,6 @@ describe("a connect flow's title", () => {
     const app = await Bun.file(new URL("../src/styles.css", import.meta.url).pathname).text();
     expect(app).toContain("--title-cap-mid: 1.19px;");
     expect(rule(".cflow__title:has(> .ac-captop)")).toContain("align-items: flex-start");
-    expect(rule(".cflow__title:has(> .ac-captop) > :first-child")).toContain("translate: none");
+    expect(rule(".cflow__title > :first-child:is(.ac-captop, :has(~ .ac-captop))")).toContain("translate: none");
   });
 });

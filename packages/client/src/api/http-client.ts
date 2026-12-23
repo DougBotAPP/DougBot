@@ -490,6 +490,7 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
     missions: lazyNamespace(loadFeatures, "missions"),
     routines: lazyNamespace(loadFeatures, "routines"),
     wiki: lazyNamespace(loadFeatures, "wiki"),
+    agenda: lazyNamespace(loadFeatures, "agenda"),
     calendar: lazyNamespace(loadFeatures, "calendar"),
     customConnectors: lazyNamespace(loadFeatures, "customConnectors"),
     questions: lazyNamespace(loadFeatures, "questions"),

@@ -27,6 +27,7 @@ import { previewLine, withSharedPreview } from "./http/shared-page";
 import { createPrecompressedStatic } from "./http/static-assets";
 import { createLogger, type Logger, loggedPath } from "./logger";
 import { marketplaceFeedSourceOf } from "./marketplace-feed";
+import { modelFeedRoutes } from "./model-feed";
 import { directPushSenders, relayServeSender } from "./push-senders";
 import { agentMailRelayRoutes } from "./routes/agent-mail-relay";
 import { accessRoutes } from "./routes/app/access";
@@ -548,6 +549,22 @@ export function createApp(options: AppOptions) {
         }),
       );
     }
+    // This installation's answer when DougBot's wallet relay asks its public address who it is, so the credits of the
+    // same server before it was installed again come back (docs/adr/doug-0135, addendum 2026-12-23). Nothing secret in it.
+    const relayClient = deps.adapters.walletRelay;
+    if (relayClient) {
+      api.get("/wallet-relay-proof/:nonce", async (c) => {
+        const nonce = c.req.param("nonce");
+        const ip = requestLimitIp(c.req.raw.headers, deps.config.TRUSTED_PROXIES);
+        const allowed = await deps.adapters.rateLimiter.consume(`wallet-relay-proof:${ip}`, {
+          limit: 30,
+          windowMs: 60_000,
+        });
+        const proof = allowed.allowed && /^[A-Za-z0-9_-]{32,128}$/.test(nonce) ? await relayClient.prove(nonce) : null;
+        c.header("cache-control", "no-store");
+        return proof ? c.json({ proof }) : c.json({ error: { code: "not_found", message: "Not found" } }, 404);
+      });
+    }
     // DougBot's wallet relay for other installations (docs/adr/doug-0135-doug-wallet.md §5): only where this server
     // reaches the wallet service itself.
     const ownWallet = deps.extras?.wallet;
@@ -581,6 +598,8 @@ export function createApp(options: AppOptions) {
           log,
         }),
       );
+      // And its model list (docs/adr/doug-0225-model-list-feed.md), signed with the same key.
+      api.route("/model-feed/v1", modelFeedRoutes({ signingKey: deps.config.MARKETPLACE_FEED_SIGNING_KEY }));
     }
     // Jev's courtesy week for other installations (docs/adr/doug-0105-jev-courtesy-relay.md), with this server's own
     // Jev key: each call checks the key is still there.

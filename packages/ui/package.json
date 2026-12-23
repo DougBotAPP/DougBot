@@ -63,6 +63,7 @@
     "./brand/bot-kit": "./src/brand/bot-kit.ts",
     "./brand/bot-budget": "./src/brand/bot-budget.ts",
     "./motion/bot-motion": "./src/motion/bot-motion.ts",
+    "./motion/beat": "./src/motion/beat.ts",
     "./motion/hover-pill": "./src/motion/hover-pill.ts",
     "./motion/doug-face": "./src/motion/doug-face.ts",
     "./motion/pull": "./src/motion/pull.ts",

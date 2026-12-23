@@ -181,7 +181,7 @@ export function appClientOf(headers: Pick<Headers, "get">): string | null {
 }
 
 /**
- * CSRF rule for state-changing requests and WebSocket upgrades: with an
+ * CSRF rule for state-changing requests (upgrades: `socketOriginAllowed`): with an
  * `Origin`, it must be one of ours; without one, only the phone app
  * (`X-DougBot-Client: mobile`) gets through. Either way the session still
  * comes from the cookie.
@@ -190,6 +190,17 @@ export function requestOriginAllowed(origins: Set<string>, headers: Headers): bo
   const origin = headers.get("origin");
   if (origin) return origins.has(origin);
   return appClientOf(headers) === MOBILE_CLIENT;
+}
+
+/**
+ * The same rule for a WebSocket upgrade, where the phone app's header is enough even beside a foreign `Origin`: React
+ * Native adds one of its own, the address the app was given, and a self-hosted server is reached at addresses that
+ * aren't its `PUBLIC_URL` (a tailnet name, a LAN IP, the address from before a new domain). There every HTTP request
+ * passed and only the socket was refused, so the app said "Reconectando" for good. A web page can't send the header:
+ * a browser's `WebSocket` takes no headers at all.
+ */
+export function socketOriginAllowed(origins: Set<string>, headers: Headers): boolean {
+  return appClientOf(headers) === MOBILE_CLIENT || requestOriginAllowed(origins, headers);
 }
 
 /**

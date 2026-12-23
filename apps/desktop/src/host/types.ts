@@ -246,6 +246,8 @@ export interface Host {
    * there is nothing to install. Rejects with "cancelled" after `cancelUpdate`.
    */
   installUpdate(): Promise<boolean>;
+  /** Seconds since anyone touched this computer; 0 while one of the app's windows plays sound (a call, a video). */
+  quietSeconds(): Promise<number>;
   /** Drops the download under way: nothing is installed until it is whole. */
   cancelUpdate(): Promise<void>;
   /**

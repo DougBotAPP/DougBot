@@ -73,6 +73,8 @@ export async function createWalletRelayPair(
     services?: WalletRelayServiceDeps;
     /** The sealed Doug team texts the relay's image carries (default: none). */
     bundledTexts?: string;
+    /** What proves the installation is the same server after its database is lost. */
+    recoveryKey?: string;
   } = {},
 ): Promise<WalletRelayPair> {
   const relayDb = await createTestDatabase();
@@ -122,6 +124,7 @@ export async function createWalletRelayPair(
     credentials: walletRelayCredentials(installationDb.db, () => [keyWrapper], RELAY_URL),
     publicUrl: INSTALLATION_URL,
     version: "test",
+    ...(options.recoveryKey ? { recoveryKey: options.recoveryKey } : {}),
     fetch: relayFetch,
   });
   // A relay that never answered isn't there (§7): the installation has asked once, as it does behind the scenes at

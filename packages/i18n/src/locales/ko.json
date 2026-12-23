@@ -289,7 +289,7 @@
       "wiki": "모두를 위해 정리한 팀의 지식",
       "drive": "파일, 보고서, 표",
       "routines": "에이전트가 정해진 시간에 스스로 하는 일",
-      "calendar": "회의와 마감일",
+      "calendar": "내 하루: 작업과 회의",
       "team": "누가 누구인지: 사람, 에이전트, 그룹",
       "taskManager": "에이전트마다 지금 하는 일과, 필요한 작업 중지",
       "approvalsPersonal": "내 에이전트가 허락을 구하는 일",
@@ -297,7 +297,7 @@
       "threadsPersonal": "따로 이어지는 대화와 미션",
       "issuesPersonal": "내 할 일과 에이전트의 할 일",
       "wikiPersonal": "에이전트가 읽을 수 있는 메모",
-      "calendarPersonal": "내 일정과 마감일",
+      "calendarPersonal": "내 하루: 작업과 약속",
       "teamPersonal": "내 에이전트와 여기 있는 다른 사람",
       "taskManagerPersonal": "내 에이전트가 지금 하는 일과, 필요한 작업 중지",
       "homePersonal": "오늘 하루: 나를 기다리는 일과 에이전트가 하고 있는 일"
@@ -416,7 +416,7 @@
     "team": "팀",
     "kanban": "보드",
     "taskManager": "에이전트 활동",
-    "calendar": "캘린더",
+    "calendar": "일정",
     "drive": "Drive",
     "members": "멤버",
     "channels": "채널",
@@ -4160,7 +4160,8 @@
       "usageLimitReached": "<b>{{name}}</b> 님이 {{amount}} 한도에 도달했어요",
       "usageLimitRequest": "<b>{{name}}</b> 님이 {{amount}} 한도에 도달해 추가를 요청했어요",
       "usageLimitRaised": "<b>{{name}}</b> 님이 이번 달 내 한도를 올렸어요",
-      "usageLimitRefused": "<b>{{name}}</b> 님이 추가 사용 요청을 거절했어요"
+      "usageLimitRefused": "<b>{{name}}</b> 님이 추가 사용 요청을 거절했어요",
+      "taskReminder": "{{time}}에 할 작업이 있어요"
     },
     "usageLimit": {
       "runs_other": "이번 달 요청 {{count}}건",
@@ -15320,7 +15321,7 @@
       "day": "일",
       "week": "주",
       "month": "월",
-      "agenda": "일정 목록"
+      "agenda": "목록"
     },
     "businessDays": "평일",
     "showPanel": "패널 표시",
@@ -30090,6 +30091,118 @@
     },
     "start": {
       "hint": "각 워크스페이스의 Doug를 모아서 열어요"
+    }
+  },
+  "agenda": {
+    "view": "표시할 내용",
+    "views": {
+      "today": "오늘",
+      "week": "주",
+      "calendar": "캘린더"
+    },
+    "undo": "실행 취소",
+    "head": {
+      "free": "{{time}}까지 <0>{{length}} 비어 있음</0>",
+      "busy": "{{time}}까지 일정 있음",
+      "rest": "남은 하루는 자유예요",
+      "empty": "오늘은 자유예요",
+      "week": "이번 주",
+      "done_other": "{{count}}개 완료",
+      "left_other": "{{count}}개 남음",
+      "clear": "남은 일 없음"
+    },
+    "write": {
+      "label": "새 작업",
+      "example": "회계사에게 전화 16:00",
+      "add": "추가",
+      "talk": "말하기",
+      "listening": "그만 듣기",
+      "dayAt": "{{day}} {{time}}",
+      "noDay": "날짜 없음",
+      "changeDay": "변경: {{day}}",
+      "past": "이미 지난 시간이에요",
+      "clash": "그 시간에는 {{title}} 일정이 있어요",
+      "use": "{{time}} 사용",
+      "fits": "{{time}}에 가능",
+      "agent": "{{name}} 담당",
+      "high": "중요",
+      "drop": "제목의 일부: {{words}}"
+    },
+    "day": {
+      "now": "지금",
+      "until": "{{time}}까지",
+      "allDay": "하루 종일",
+      "others_other": "{{count}}명과 함께",
+      "join": "참여",
+      "free": "{{length}} 비어 있음",
+      "freeRest": "하루가 끝날 때까지 비어 있음",
+      "drop": "{{time}}에 놓기",
+      "check": "완료로 표시: {{title}}",
+      "uncheck": "다시 열기: {{title}}",
+      "done": "완료",
+      "later": "나중에",
+      "pass": "맡기기",
+      "nothingShort": "지금 할 만큼 짧은 일이 없어요",
+      "nothing": "지금은 남은 일이 없어요",
+      "next": "다음: {{title}}, {{time}}",
+      "yesterday": "어제까지였어요",
+      "late_other": "{{count}}일 늦음",
+      "missed": "{{time}} 예정이었어요",
+      "due": "마감 {{date}}",
+      "blocked": "막힘"
+    },
+    "task": {
+      "when": "언제",
+      "tomorrow": "내일",
+      "today": "오늘",
+      "noTime": "시간 없음",
+      "length": "소요 시간",
+      "who": "담당",
+      "me": "나",
+      "others": "다른 에이전트",
+      "open": "작업 열기",
+      "noRepeat": "반복 중지"
+    },
+    "side": {
+      "loose": "시간 없음",
+      "placed": "모든 일이 하루에 자리를 잡았어요.",
+      "fit": "하루에 끼워 넣기",
+      "undated": "날짜 없음",
+      "team": "내 팀",
+      "free": "지금 비어 있음",
+      "review": "보고 승인하기",
+      "waiting_approval": "내 승인을 기다려요",
+      "waiting_input": "나에게 질문이 있어요",
+      "stalled": "멈춤",
+      "queued": "아직 시작 안 함",
+      "more": "외 {{count}}개",
+      "all": "모두 보기",
+      "show": "보기",
+      "hide": "숨기기"
+    },
+    "week": {
+      "free": "{{length}} 비어 있음",
+      "full": "꽉 참",
+      "noTime": "시간 없음"
+    },
+    "said": {
+      "done": "완료: {{title}}",
+      "atTime": "{{title}}, {{time}}",
+      "on": "{{title}}. {{day}}",
+      "laterAt": "{{time}}로 옮겼어요",
+      "later": "나중으로 미뤘어요",
+      "noTime": "시간 없이 두었어요",
+      "fitted_other": "작업 {{count}}개를 오늘에 끼워 넣었어요",
+      "noRoom": "오늘은 더 들어갈 자리가 없어요",
+      "started": "{{name}} 에이전트가 “{{title}}” 작업을 시작했어요",
+      "notStarted": "{{name}} 에이전트가 시작하지 못했어요: {{why}}",
+      "added": "{{title}}. {{when}}",
+      "noRepeat": "더 이상 반복되지 않아요"
+    },
+    "empty": {
+      "write": "위에 첫 작업을 말하듯이 적어 보세요.",
+      "calendar": "캘린더를 연결하면 회의가 여기에 표시돼요.",
+      "connect": "캘린더 연결"
     }
   }
 }

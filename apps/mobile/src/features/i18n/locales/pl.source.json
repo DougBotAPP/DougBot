@@ -1,4 +1,14 @@
 {
   "shared": true,
-  "changes": {}
+  "changes": {
+    "homeTools.calendar": {
+      "value": "Agenda"
+    },
+    "activity.kind.task_reminder": {
+      "value": {
+        "one": "Your task is coming up",
+        "other": "Your tasks are coming up"
+      }
+    }
+  }
 }

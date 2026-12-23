@@ -519,6 +519,34 @@ export function mobileLineConsults<T extends Pick<LiveConsult, "runId" | "kind" 
   ];
 }
 
+/** One asking agent's hand-offs still out from a run at work that has posted nothing here yet. */
+export interface LiveHandoffs {
+  askerId: string;
+  items: RunConsultation[];
+}
+
+/**
+ * Calm chat's working line says only "writing…" (docs/adr/doug-0046, addendum 2026-12-13), so the questions and
+ * hand-offs of a run still at work would show nowhere until its reply arrives: the web draws them over the dots
+ * (`LiveConsultTree`), and the phone draws one pair row per asking agent there. `list` is the conversation's
+ * questions as their rows draw them (`asExchanges`); `liveTurns`: the runs at work with no message here yet (a run
+ * with one draws its row under it).
+ */
+export function liveHandoffsOf(list: readonly RunConsultation[], liveTurns: ReadonlySet<string>): LiveHandoffs[] {
+  if (liveTurns.size === 0) return [];
+  const byAsker = new Map<string, RunConsultation[]>();
+  for (const c of list) {
+    if (c.parentConsultationId || c.status !== "open" || !liveTurns.has(c.runId)) continue;
+    const own = byAsker.get(c.agentId);
+    if (own) own.push(c);
+    else byAsker.set(c.agentId, [c]);
+  }
+  return [...byAsker].map(([askerId, items]) => ({
+    askerId,
+    items: items.sort((a, b) => Date.parse(a.createdAt) - Date.parse(b.createdAt)),
+  }));
+}
+
 /**
  * Still working (thinking, queued, running a tool or writing): what "Parar" stops, right away, also while
  * the words arrive. A guessed "pensando…" has no run to stop yet.

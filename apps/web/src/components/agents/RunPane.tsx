@@ -11,6 +11,7 @@ import { Button, Icon, Segmented } from "@dougbot/ui";
 import type { TFunction } from "i18next";
 import { lazy, type ReactNode, Suspense, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { onScreen } from "@/chat/on-screen";
 import { AgentAvatar } from "@/components/AgentAvatar";
 import { ArtifactCard } from "@/components/artifacts/ArtifactCard";
 import { relocalize } from "@/components/live/live-cover-helpers";
@@ -187,10 +188,7 @@ export function RunPane({
                   {t("places.run.stop")}
                 </Button>
               )}
-              <Button
-                className="vd-runpane__btn"
-                onClick={() => document.querySelector<HTMLTextAreaElement>(".ac-composer textarea")?.focus()}
-              >
+              <Button className="vd-runpane__btn" onClick={() => onScreen(".ac-composer textarea")?.focus()}>
                 {t("places.run.idea")}
               </Button>
             </div>

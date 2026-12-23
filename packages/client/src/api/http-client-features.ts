@@ -23,6 +23,7 @@ import { createRequester, enc, type RequestOptions } from "./http";
 import type { FeatureApiDeps } from "./http-client";
 import type {
   AccountPolicyInput,
+  Agenda,
   AgentInboxItem,
   AgentPicture,
   AgentSetupResult,
@@ -2416,6 +2417,14 @@ export function createFeatureApis({ request, files, base, nullOn, fetch: fetchIm
       import: (orgId, input) => request(`${org(orgId)}/wiki/import`, { json: input }),
       githubNotes: (orgId, url) => files.blob(`${org(orgId)}/wiki/import/github?url=${enc(url)}`),
       append: (orgId, slug, input) => request(`${org(orgId)}/wiki/pages/${enc(slug)}/append`, { json: input }),
+    },
+    agenda: {
+      get: (orgId, range) => request<Agenda>(`${org(orgId)}/agenda`, { query: range }),
+      plan: (orgId, moves) => request<void>(`${org(orgId)}/agenda/plan`, { method: "PUT", json: { moves } }),
+      create: (orgId, input) => request<{ id: string; number: number }>(`${org(orgId)}/agenda/tasks`, { json: input }),
+      stopRepeat: (orgId, issueId) =>
+        request<void>(`${org(orgId)}/agenda/tasks/${enc(issueId)}/repeat`, { method: "DELETE" }),
+      link: (orgId, eventId) => request<{ url: string }>(`${org(orgId)}/agenda/events/${enc(eventId)}/link`),
     },
     calendar: {
       range: (orgId, from, to) => request(`${org(orgId)}/calendar`, { query: { from, to } }),

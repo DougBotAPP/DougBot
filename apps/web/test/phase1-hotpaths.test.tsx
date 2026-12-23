@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { join } from "node:path";
 import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
@@ -16,11 +17,13 @@ import { useCallback, useEffect, useState } from "react";
 import { createPortal } from "react-dom";
 import {
   CHANNEL_ROUTE_ID,
+  DM_ROUTE_IDS,
   KEPT_CHANNELS,
   type KeptChannel,
   KeptChannels,
   keepChannel,
 } from "@/chat/channel-keep-alive";
+import { onScreen } from "@/chat/on-screen";
 import { ensureSpecProperties, useSpecularPointer } from "@/components/lab/lab-motion";
 import { EMPTY_LIVE_STATE, type LiveState, RealtimeContext, useLive } from "@/realtime/live-context";
 
@@ -30,24 +33,33 @@ const settle = async (times = 3) => {
   for (let i = 0; i < times; i++) await act(() => new Promise((r) => setTimeout(r, 0)));
 };
 
+test("a look-up of the conversation on screen never finds a kept one", async () => {
+  const src = join(import.meta.dir, "..", "src");
+  const raw = /document\.querySelector(?:All)?(?:<[^>]*>)?\(\s*['"`][^)]*(?:composer|channel__|thread-panel)/;
+  const found: string[] = [];
+  for await (const file of new Bun.Glob("**/*.{ts,tsx}").scan(src))
+    if (raw.test(await Bun.file(join(src, file)).text())) found.push(file);
+  expect(found, "use onScreen (src/chat/on-screen.ts)").toEqual([]);
+});
+
 describe("the kept conversations' order", () => {
-  const c = (channelId: string, extra: Partial<KeptChannel> = {}): KeptChannel => ({ channelId, ...extra });
+  const c = (id: string, extra: Partial<KeptChannel> = {}): KeptChannel => ({ id, ...extra });
 
   test("the one opened goes first, the least recent leaves past the limit, nothing changes when nothing does", () => {
     let pool: readonly KeptChannel[] = [];
-    for (const id of ["a", "b", "a", "c", "d", "e"]) pool = keepChannel(pool, c(id));
-    expect(KEPT_CHANNELS).toBe(4);
-    expect(pool.map((x) => x.channelId)).toEqual(["e", "d", "c", "a"]);
+    for (const id of ["a", "b", "a", "c", "d", "e"]) pool = keepChannel(pool, c(id), 4);
+    expect(KEPT_CHANNELS).toBe(6);
+    expect(pool.map((x) => x.id)).toEqual(["e", "d", "c", "a"]);
     expect(keepChannel(pool, c("e"))).toBe(pool);
     // What its address asks (a message, a range) is the one on screen's, kept with it.
     const at = keepChannel(pool, c("a", { focusMessageId: "m1" }));
-    expect(at.map((x) => x.channelId)).toEqual(["a", "e", "d", "c"]);
-    expect(at[0]).toEqual({ channelId: "a", focusMessageId: "m1", gen: 0 });
-    expect(keepChannel(at, c("a"))[0]).toEqual({ channelId: "a", gen: 0 });
-    expect(keepChannel(pool, c("x"), 1).map((x) => x.channelId)).toEqual(["x"]);
+    expect(at.map((x) => x.id)).toEqual(["a", "e", "d", "c"]);
+    expect(at[0]).toEqual({ id: "a", focusMessageId: "m1", gen: 0 });
+    expect(keepChannel(at, c("a"))[0]).toEqual({ id: "a", gen: 0 });
+    expect(keepChannel(pool, c("x"), 1).map((x) => x.id)).toEqual(["x"]);
     // An arrival the page must open anew for: the kept one made again, under a new key.
     const fresh = keepChannel(pool, c("d"), 4, true);
-    expect(fresh.map((x) => [x.channelId, x.gen])).toEqual([
+    expect(fresh.map((x) => [x.id, x.gen])).toEqual([
       ["d", 1],
       ["e", 0],
       ["c", 0],
@@ -106,13 +118,10 @@ function workspaceApp(initial: string) {
     path: "/org/$orgId",
     component: function Org() {
       const { orgId } = org.useParams();
-      const page = useCallback(
-        (c: KeptChannel) => <Conversation id={`${orgId}:${c.channelId}`} channel={c} />,
-        [orgId],
-      );
+      const page = useCallback((c: KeptChannel) => <Conversation id={`${orgId}:${c.id}`} channel={c} />, [orgId]);
       return (
         <div className="shell__pages">
-          <KeptChannels orgId={orgId} page={page} unread={(id) => unreadNow.has(id)}>
+          <KeptChannels orgId={orgId} page={page} limit={4} unread={(id) => unreadNow.has(id)}>
             <Outlet />
           </KeptChannels>
         </div>
@@ -129,25 +138,35 @@ function workspaceApp(initial: string) {
     }),
     component: () => null,
   });
+  const agentDm = createRoute({ getParentRoute: () => org, path: "dm/agent/$agentId", component: () => null });
+  const personDm = createRoute({ getParentRoute: () => org, path: "dm/person/$userId", component: () => null });
   const issues = createRoute({
     getParentRoute: () => org,
     path: "issues",
     component: () => <main className="shell__main" data-page="issues" />,
   });
   const router = createRouter({
-    routeTree: root.addChildren([org.addChildren([channel, issues])]),
+    routeTree: root.addChildren([org.addChildren([channel, agentDm, personDm, issues])]),
     history: createMemoryHistory({ initialEntries: [initial] }),
   });
   expect(channel.id as string).toBe(CHANNEL_ROUTE_ID);
+  expect([agentDm.id, personDm.id] as string[]).toEqual(Object.keys(DM_ROUTE_IDS));
   return router;
 }
 
 const probe = (id: string) => document.querySelector<HTMLElement>(`[data-probe="${id}"]`);
 const probes = () => [...document.querySelectorAll<HTMLElement>("[data-probe]")].map((el) => el.dataset.probe);
-const isHidden = (el: HTMLElement | null) =>
-  Boolean(el) && el?.style.display === "none" && el.hasAttribute("inert") && el.getAttribute("aria-hidden") === "true";
+/** Kept laid out where the browser can (`data-kept-away`, layout.css), else out of the layout and `inert`. */
+const isHidden = (el: HTMLElement | null) => {
+  if (!el?.hasAttribute("data-kept-away") || el.getAttribute("aria-hidden") !== "true") return false;
+  const out = el.style.display === "none" && el.hasAttribute("inert");
+  const laidOut = el.style.display !== "none" && !el.hasAttribute("inert");
+  return CSS.supports("content-visibility", "hidden") ? laidOut : out;
+};
 const isShown = (el: HTMLElement | null) =>
-  Boolean(el) && el?.style.display !== "none" && !el?.hasAttribute("inert") && !el?.hasAttribute("aria-hidden");
+  Boolean(el) &&
+  el?.style.display !== "none" &&
+  !["inert", "aria-hidden", "data-kept-away"].some((mark) => el?.hasAttribute(mark));
 
 /** A list with something to scroll, as a browser lays one out (happy-dom lays nothing out). */
 function scrollable(el: HTMLElement, height: { scroll: number; client: number }) {
@@ -187,7 +206,10 @@ describe("the last conversations stay mounted, hidden, and come back as they wer
     list.scrollTop = 300;
 
     await go("/org/o1/c/b?m=m9");
-    expect(probes()).toEqual(["o1:b", "o1:a"]);
+    // Where a conversation is in the document never changes while it is kept: a node that moves loses its styles,
+    // its layout and its scroll.
+    expect(probes()).toEqual(["o1:a", "o1:b"]);
+    expect(onScreen("[data-probe]")?.dataset.probe).toBe("o1:b");
     expect(isShown(probe("o1:b"))).toBe(true);
     expect(isHidden(probe("o1:a"))).toBe(true);
     expect(probe("o1:b")?.querySelector("[data-focus]")?.getAttribute("data-focus")).toBe("m9");
@@ -209,7 +231,8 @@ describe("the last conversations stay mounted, hidden, and come back as they wer
     expect(life.effects.get("o1:a")).toBe(2);
     expect(list.isConnected).toBe(true);
     expect(list.scrollTop).toBe(300);
-    expect(probes()[0]).toBe("o1:a");
+    expect(probes()).toEqual(["o1:a", "o1:b"]);
+    expect(onScreen("[data-probe]")?.dataset.probe).toBe("o1:a");
     console.info(`[phase1] back to a kept conversation: ${took.toFixed(2)} ms, no remount`);
 
     // At its end when left, at its end again under what arrived meanwhile.
@@ -235,13 +258,13 @@ describe("the last conversations stay mounted, hidden, and come back as they wer
     // Four at most: the least recent goes, unmounted.
     await go("/org/o1/c/d");
     await go("/org/o1/c/e");
-    expect(probes()).toEqual(["o1:e", "o1:d", "o1:a", "o1:c"]);
+    expect(probes()).toEqual(["o1:a", "o1:c", "o1:d", "o1:e"]);
     expect(probe("o1:b")).toBeNull();
     expect(life.made.get("o1:a")).toBe(1);
 
     // A thread in its panel (`?thread=`) is the same conversation: no new one.
     await go("/org/o1/c/e?thread=t1");
-    expect(probes()).toEqual(["o1:e", "o1:d", "o1:a", "o1:c"]);
+    expect(probes()).toEqual(["o1:a", "o1:c", "o1:d", "o1:e"]);
     expect(life.made.get("o1:e")).toBe(1);
 
     // Coming back by an address that asks for something (a thread, a message) opens it anew, as it always did; so does
@@ -264,7 +287,7 @@ describe("the last conversations stay mounted, hidden, and come back as they wer
     await go("/org/o1/c/e");
     expect(probe("o1:a")).toBeNull();
     expect(document.querySelector('aside[data-panel="o1:a"]')).toBeNull();
-    expect(probes()).toEqual(["o1:e", "o1:d", "o1:c"]);
+    expect(probes()).toEqual(["o1:c", "o1:d", "o1:e"]);
     const madeE = life.made.get("o1:e");
     await go("/org/o1/c/a");
     expect(life.made.get("o1:a")).toBe(madeA + 2);
@@ -276,6 +299,32 @@ describe("the last conversations stay mounted, hidden, and come back as they wer
     expect(probes()).toEqual(["o2:a"]);
     expect(life.made.get("o2:a")).toBe(1);
     expect([...life.live]).toEqual(["o2:a"]);
+  });
+
+  test("a direct message is kept as a channel is, in the same pool", async () => {
+    life.made.clear();
+    const router = workspaceApp("/org/o1/dm/agent/ana");
+    render(<RouterProvider router={router} />);
+    await settle();
+    const go = async (to: string) => {
+      await act(async () => {
+        await router.history.push(to);
+      });
+      await settle(2);
+    };
+    expect(isShown(probe("o1:ana"))).toBe(true);
+    await go("/org/o1/dm/person/bia");
+    await go("/org/o1/c/a");
+    expect(probes()).toEqual(["o1:a", "o1:ana", "o1:bia"]);
+    expect(isHidden(probe("o1:ana"))).toBe(true);
+    await go("/org/o1/dm/agent/ana");
+    expect(isShown(probe("o1:ana"))).toBe(true);
+    expect(life.made.get("o1:ana")).toBe(1);
+    // An answer that came meanwhile: opened anew, at the last message read.
+    unreadNow.add("bia");
+    await go("/org/o1/dm/person/bia");
+    expect(life.made.get("o1:bia")).toBe(2);
+    unreadNow.clear();
   });
 
   test("outside the pool there's nothing kept: the route draws the page itself", async () => {

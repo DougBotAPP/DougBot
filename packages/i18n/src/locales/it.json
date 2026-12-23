@@ -295,7 +295,7 @@
       "wiki": "Ciò che sa il team, scritto per tutti",
       "drive": "File, report e tabelle",
       "routines": "Ciò che gli agenti fanno da soli, all'orario giusto",
-      "calendar": "Riunioni e scadenze",
+      "calendar": "La tua giornata: attività e riunioni",
       "team": "Chi è chi: persone, agenti e i loro gruppi",
       "taskManager": "Cosa fa ogni agente ora, e fermare ciò che serve",
       "approvalsPersonal": "Cosa ti chiedono di consentire i tuoi agenti",
@@ -303,7 +303,7 @@
       "threadsPersonal": "Conversazioni a parte, e missioni",
       "issuesPersonal": "Le tue attività e quelle dei tuoi agenti",
       "wikiPersonal": "Note che i tuoi agenti possono leggere",
-      "calendarPersonal": "I tuoi appuntamenti e scadenze",
+      "calendarPersonal": "La tua giornata: attività e appuntamenti",
       "teamPersonal": "I tuoi agenti, e chi altro c'è",
       "taskManagerPersonal": "Cosa fanno ora i tuoi agenti, e fermare ciò che serve",
       "homePersonal": "La tua giornata: cosa ti aspetta e cosa fanno i tuoi agenti"
@@ -426,7 +426,7 @@
     "team": "Team",
     "kanban": "Bacheche",
     "taskManager": "Attività degli agenti",
-    "calendar": "Calendario",
+    "calendar": "Agenda",
     "drive": "Drive",
     "members": "Membri",
     "channels": "Canali",
@@ -4564,7 +4564,8 @@
       "usageLimitReached": "<b>{{name}}</b> ha raggiunto il limite di {{amount}}",
       "usageLimitRequest": "<b>{{name}}</b> ha raggiunto il limite di {{amount}} e chiede di più",
       "usageLimitRaised": "<b>{{name}}</b> ha alzato il tuo limite di questo mese",
-      "usageLimitRefused": "<b>{{name}}</b> ha rifiutato la tua richiesta di più utilizzo"
+      "usageLimitRefused": "<b>{{name}}</b> ha rifiutato la tua richiesta di più utilizzo",
+      "taskReminder": "La tua attività è alle {{time}}"
     },
     "usageLimit": {
       "runs_one": "{{count}} richiesta questo mese",
@@ -16451,7 +16452,7 @@
       "day": "Giorno",
       "week": "Settimana",
       "month": "Mese",
-      "agenda": "Agenda"
+      "agenda": "Elenco"
     },
     "businessDays": "Giorni feriali",
     "showPanel": "Mostra pannello",
@@ -31767,6 +31768,128 @@
     },
     "start": {
       "hint": "Si apre con il Doug di ogni spazio di lavoro riunito"
+    }
+  },
+  "agenda": {
+    "view": "Cosa mostrare",
+    "views": {
+      "today": "Oggi",
+      "week": "Settimana",
+      "calendar": "Calendario"
+    },
+    "undo": "Annulla",
+    "head": {
+      "free": "<0>{{length}} liberi</0> fino alle {{time}}",
+      "busy": "Occupato fino alle {{time}}",
+      "rest": "Il resto della giornata è tuo",
+      "empty": "La giornata è tua",
+      "week": "La tua settimana",
+      "done_one": "{{count}} fatta",
+      "done_many": "{{count}} fatte",
+      "done_other": "{{count}} fatte",
+      "left_one": "{{count}} da fare",
+      "left_many": "{{count}} da fare",
+      "left_other": "{{count}} da fare",
+      "clear": "niente in sospeso"
+    },
+    "write": {
+      "label": "Nuova attività",
+      "example": "Chiamare il commercialista 16:00",
+      "add": "Aggiungi",
+      "talk": "Parla",
+      "listening": "Smetti di ascoltare",
+      "dayAt": "{{day}} alle {{time}}",
+      "noDay": "Senza data",
+      "changeDay": "Cambia in: {{day}}",
+      "past": "Quell'ora è già passata",
+      "clash": "A quell'ora c'è {{title}}",
+      "use": "Usa le {{time}}",
+      "fits": "Ci sta alle {{time}}",
+      "agent": "Lo fa {{name}}",
+      "high": "Importante",
+      "drop": "Fa parte del titolo: {{words}}"
+    },
+    "day": {
+      "now": "Adesso",
+      "until": "fino alle {{time}}",
+      "allDay": "Tutto il giorno",
+      "others_one": "con {{count}} persona",
+      "others_many": "con {{count}} persone",
+      "others_other": "con {{count}} persone",
+      "join": "Partecipa",
+      "free": "Libero per {{length}}",
+      "freeRest": "Libero fino a fine giornata",
+      "drop": "Rilascia alle {{time}}",
+      "check": "Completa {{title}}",
+      "uncheck": "Riapri {{title}}",
+      "done": "Fatto",
+      "later": "Dopo",
+      "pass": "Affida",
+      "nothingShort": "Niente di abbastanza breve per ora",
+      "nothing": "Niente in sospeso adesso",
+      "next": "Prossimo: {{title}}, {{time}}",
+      "yesterday": "era per ieri",
+      "late_one": "{{count}} giorno di ritardo",
+      "late_many": "{{count}} giorni di ritardo",
+      "late_other": "{{count}} giorni di ritardo",
+      "missed": "era alle {{time}}",
+      "due": "scade il {{date}}",
+      "blocked": "Bloccata"
+    },
+    "task": {
+      "when": "Quando",
+      "tomorrow": "Domani",
+      "today": "Oggi",
+      "noTime": "Senza ora",
+      "length": "Quanto tempo",
+      "who": "Chi lo fa",
+      "me": "Io",
+      "others": "Altri",
+      "open": "Apri l'attività",
+      "noRepeat": "Non ripetere più"
+    },
+    "side": {
+      "loose": "Senza ora",
+      "placed": "Tutto ha un posto nella giornata.",
+      "fit": "Inserisci nella giornata",
+      "undated": "Senza data",
+      "team": "Il tuo team",
+      "free": "Libero adesso",
+      "review": "Vedi e approva",
+      "waiting_approval": "Aspetta la tua approvazione",
+      "waiting_input": "Ha una domanda per te",
+      "stalled": "Fermo",
+      "queued": "Non ha ancora iniziato",
+      "more": "e altri {{count}}",
+      "all": "Vedi tutti",
+      "show": "Mostra",
+      "hide": "Nascondi"
+    },
+    "week": {
+      "free": "{{length}} liberi",
+      "full": "pieno",
+      "noTime": "senza ora"
+    },
+    "said": {
+      "done": "Fatta: {{title}}",
+      "atTime": "{{title}}, alle {{time}}",
+      "on": "{{title}}. {{day}}",
+      "laterAt": "Spostata alle {{time}}",
+      "later": "Rimandata a dopo",
+      "noTime": "Rimasta senza ora",
+      "fitted_one": "{{count}} attività inserita nella tua giornata",
+      "fitted_many": "{{count}} attività inserite nella tua giornata",
+      "fitted_other": "{{count}} attività inserite nella tua giornata",
+      "noRoom": "Oggi non ci sta più niente",
+      "started": "{{name}} ha iniziato “{{title}}”",
+      "notStarted": "{{name}} non è riuscito a iniziare: {{why}}",
+      "added": "{{title}}. {{when}}",
+      "noRepeat": "Non tornerà più"
+    },
+    "empty": {
+      "write": "Scrivi la prima attività qui sopra, come la diresti a voce.",
+      "calendar": "Le tue riunioni appaiono qui quando colleghi il calendario.",
+      "connect": "Collega il calendario"
     }
   }
 }

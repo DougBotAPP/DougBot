@@ -1860,6 +1860,12 @@ button.vd-fold {
    own glass steps back, the conversation's glass is drawn once behind its header and messages (a grid item of its own,
    so it costs no extra DOM), and the pane takes the full height beside it. */
 @media (min-width: 761px) {
+  [data-theme]
+    .shell__pages:has(.shell__main--chat:not([data-kept-away]) > .channel__body > .dm-side:not(.dm-side--float)) {
+    border-color: transparent;
+    background: none;
+    box-shadow: none;
+  }
   [data-theme] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float)) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1877,7 +1883,13 @@ button.vd-fold {
       var(--vd-rim) border-box;
     box-shadow: var(--vd-shadow);
   }
-  [data-theme] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float)) > * {
+  [data-theme]
+    .shell__main--chat
+    > :is(
+      .channel__body:has(> .dm-side:not(.dm-side--float)),
+      .channel__body:has(> .dm-side:not(.dm-side--float)) ~ :where([class]),
+      :has(~ .channel__body > .dm-side:not(.dm-side--float))
+    ) {
     grid-column: 1;
     position: relative;
   }
@@ -1914,6 +1926,11 @@ button.vd-fold {
     box-shadow: var(--vd-shadow);
     overflow: hidden;
   }
+  [data-theme] .shell__pages:has(.shell__main--chat:not([data-kept-away]) > .channel__body > .thread-panel--docked) {
+    border-color: transparent;
+    background: none;
+    box-shadow: none;
+  }
   [data-theme] .shell__main--chat:has(> .channel__body > .thread-panel--docked) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1931,7 +1948,13 @@ button.vd-fold {
       var(--vd-rim) border-box;
     box-shadow: var(--vd-shadow);
   }
-  [data-theme] .shell__main--chat:has(> .channel__body > .thread-panel--docked) > * {
+  [data-theme]
+    .shell__main--chat
+    > :is(
+      .channel__body:has(> .thread-panel--docked),
+      .channel__body:has(> .thread-panel--docked) ~ :where([class]),
+      :has(~ .channel__body > .thread-panel--docked)
+    ) {
     grid-column: 1;
     position: relative;
   }
@@ -2261,7 +2284,7 @@ html[data-theme] .ac-composer .ac-btn {
     align-content: start;
     column-gap: 18px;
   }
-  [data-theme] .page.nt:has(> .tabs-bar) > * {
+  [data-theme] .page.nt > :is(.tabs-bar, .tabs-bar ~ *, :has(~ .tabs-bar)) {
     grid-column: 1 / -1;
   }
   [data-theme] .page.nt:has(> .tabs-bar) > .ac-pagehead {
@@ -2323,7 +2346,7 @@ html[data-theme] .ac-composer .ac-btn {
 [data-theme] .channel__head-text:has(> .channel__faces) .channel__who::before {
   display: none;
 }
-[data-theme] .channel__head-text:has(> .channel__faces) .channel__who > span {
+[data-theme] .channel__head-text > .channel__faces ~ .channel__who > span {
   line-height: 16px;
   font-size: 12px;
   color: var(--vd-ink-3);
@@ -2396,10 +2419,12 @@ html[data-theme] .ac-composer .ac-btn {
    is in it, the glass pill), the rest of the header's buttons in the pill's "···". Small controls keep their drawing
    and get a 44 px hit area around it (WCAG 2.5.5). */
 @media (max-width: 760px) {
-  [data-theme] .shell:is(:has(.channel__header), :has(.wa[data-open="chat"])) .vd-tabbar {
+  [data-theme] .shell:is(:has(.channel__header:not([data-kept-away] *)), :has(.wa[data-open="chat"])) .vd-tabbar {
     display: none;
   }
-  [data-theme] .shell.shell:is(:has(.channel__header), :has(.wa[data-open="chat"])) :is(.shell__work, .shell__pages) {
+  [data-theme]
+    .shell.shell:is(:has(.channel__header:not([data-kept-away] *)), :has(.wa[data-open="chat"]))
+    :is(.shell__work, .shell__pages) {
     padding-bottom: 0;
   }
   /* Who is in a group, under its name, as the phone mock's ("Rosa, Sony, Doug e você"). Only where the two faces
@@ -2408,7 +2433,7 @@ html[data-theme] .ac-composer .ac-btn {
   [data-theme] .channel__head-text:has(> .channel__faces) .channel__topic.channel__who {
     display: flex;
   }
-  [data-theme] .channel__head-text:has(> .channel__faces) .channel__who > span {
+  [data-theme] .channel__head-text > .channel__faces ~ .channel__who > span {
     color: var(--vd-accent);
   }
   [data-theme] .channel__header:not(.mh):not(.thread-head) {
@@ -2565,7 +2590,7 @@ html[data-theme] .ac-composer .ac-btn {
   [data-theme] .shell:has(.vd-tabbar) .agp-savebar {
     bottom: calc(76px + env(safe-area-inset-bottom, 0px));
   }
-  [data-theme] .shell:is(:has(.channel__header), :has(.wa[data-open="chat"])) .shell__main {
+  [data-theme] .shell:is(:has(.channel__header:not([data-kept-away] *)), :has(.wa[data-open="chat"])) .shell__main {
     padding-bottom: 0;
   }
 }
@@ -4818,22 +4843,27 @@ html:not([data-pointer]) .sidebar__below:focus-visible {
 }
 /* With the pane docked the page steps back (its glass is the conversation's panel). */
 @media (min-width: 761px) {
-  [data-theme] .shell__pages:has(.shell__main--chat > .channel__body > .dm-side:not(.dm-side--float)) {
+  [data-theme]
+    .shell__pages:has(.shell__main--chat:not([data-kept-away]) > .channel__body > .dm-side:not(.dm-side--float)) {
     border-color: transparent;
     background: none;
     box-shadow: none;
   }
-  [data-theme] .shell__pages:has(.shell__main--chat > .channel__body > .dm-side:not(.dm-side--float))::before {
+  [data-theme]
+    .shell__pages:has(
+      .shell__main--chat:not([data-kept-away]) > .channel__body > .dm-side:not(.dm-side--float)
+    )::before {
     content: none;
   }
 }
 @media (min-width: 1280px) {
-  [data-theme] .shell__pages:has(.shell__main--chat > .channel__body > .thread-panel--docked) {
+  [data-theme] .shell__pages:has(.shell__main--chat:not([data-kept-away]) > .channel__body > .thread-panel--docked) {
     border-color: transparent;
     background: none;
     box-shadow: none;
   }
-  [data-theme] .shell__pages:has(.shell__main--chat > .channel__body > .thread-panel--docked)::before {
+  [data-theme]
+    .shell__pages:has(.shell__main--chat:not([data-kept-away]) > .channel__body > .thread-panel--docked)::before {
     content: none;
   }
 }
@@ -6413,7 +6443,7 @@ html:not([data-pointer]) .channel__head-hit:focus-visible {
   color: var(--vd-ink);
   transform: translateX(2px);
 }
-[data-theme] .channel__head-text:has(> .channel__faces) .channel__who > span {
+[data-theme] .channel__head-text > .channel__faces ~ .channel__who > span {
   font-size: 12.5px;
   line-height: 16px;
 }

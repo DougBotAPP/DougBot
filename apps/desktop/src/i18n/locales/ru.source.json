@@ -1,6 +1,12 @@
 {
   "shared": true,
   "changes": {
+    "prefs.updates.autoInstall": {
+      "value": "Install updates by itself"
+    },
+    "prefs.updates.autoInstallDesc": {
+      "value": "When you're away and no agent is working. The server and agents restart for a minute. If the new version doesn't start, it goes back by itself."
+    },
     "prefs.general.dougTitle": {
       "value": "The doug command in the terminal"
     },
@@ -12,6 +18,7 @@
     },
     "prefs.general.dougTaken": {
       "value": "This computer already has another doug command, at {{path}}."
-    }
+    },
+    "prefs.pointer.hintLinux": null
   }
 }

@@ -425,6 +425,7 @@
   },
   "patchedDependencies": {
     "react-native-screens@4.31.0": "patches/react-native-screens@4.31.0.patch",
+    "expo-router@58.1.1": "patches/expo-router@58.1.1.patch",
   },
   "overrides": {
     "react": "19.3.0",

@@ -42,6 +42,7 @@ function fakeService() {
   };
   const zim: ZimMedia = {
     mode: "direct",
+    takeOver: async () => ({ credits: 0, wallets: 0, balance: 0 }),
     catalog: async () => ({ models: [VEO], packs: [] }),
     quote: notUsed,
     balance: async () => ({ balance: 1_000_000 }),

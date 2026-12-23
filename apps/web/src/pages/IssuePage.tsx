@@ -1057,7 +1057,12 @@ function PropsLine({ issue: i }: { issue: Issue }) {
           {...f.due}
           footer={
             i.dueDate && (
-              <Link to="/org/$orgId/calendar" params={{ orgId: org.id }} className="ac-link">
+              <Link
+                to="/org/$orgId/calendar"
+                params={{ orgId: org.id }}
+                search={{ view: "calendar" }}
+                className="ac-link"
+              >
                 {t("issues.seeCalendar")}
               </Link>
             )

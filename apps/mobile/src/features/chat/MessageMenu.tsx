@@ -1,7 +1,8 @@
 import { type Href, Link } from "expo-router";
-import type { ComponentProps, ReactNode } from "react";
+import { type ComponentProps, memo, type ReactNode, useLayoutEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Platform } from "react-native";
+import { Platform, View } from "react-native";
+import { useHeldMenu } from "@/ui/held-menu";
 import { QUICK_REACTIONS } from "./logic";
 import { type MessageActionsContext, useMessageActions } from "./sheets";
 
@@ -19,45 +20,85 @@ export interface MenuItem {
 
 const noop = () => {};
 
+/** The reactions as one palette row, then the actions in groups: what `Link.Menu` holds for a message. */
+interface MenuContent {
+  react: (emoji: string) => void;
+  groups: MenuItem[][];
+}
+
 /**
- * The system's context menu on a message (iOS): hold it and the platform lifts the row, dims the rest and shows the
- * reactions as a palette, then the actions in groups. No tap goes anywhere: the row's own link is kept from
- * navigating, so the menu is the one thing the hold adds. Where the platform has no such menu (Android), the row
- * is handed back as it is and its long press opens the app's sheet.
+ * The message's actions read while its row is held (`useMessageActions`: queries, mutations), handed up as they
+ * change. Apart and memoized: what it hands up redraws the row's menu, never this again.
  */
-export function MessageMenu({
+const Actions = memo(function Actions({
+  context,
+  onContent,
+}: {
+  context: MessageActionsContext;
+  onContent: (content: MenuContent) => void;
+}) {
+  // The system closes its menu by itself: nothing to close before an action.
+  const { react, groups } = useMessageActions(context, noop);
+  useLayoutEffect(() => {
+    onContent({
+      react,
+      groups: groups
+        .filter((g) => g.length > 0)
+        .map((g) =>
+          g.map((a) => ({
+            key: a.key,
+            label: a.label,
+            icon: a.symbol,
+            destructive: a.danger,
+            onPress: a.onPress ?? noop,
+          })),
+        ),
+    });
+  });
+  return null;
+});
+
+/**
+ * A message's row under the system's context menu (iOS), with the same actions as the app's sheet
+ * (`useMessageActions`): hold it and the platform lifts the row, dims the rest and shows the reactions as a palette,
+ * then the actions in groups. No tap goes anywhere: the row's own link is kept from navigating (`href` is the
+ * message's own place), so the menu is the one thing the hold adds. Where the platform has no such menu (Android), the
+ * row is handed back as it is and its long press opens the app's sheet.
+ *
+ * The actions are drawn when a finger lands on the row, half a second before the system asks for them, and not with
+ * the row: about twenty native views each, they were a third of what opening a conversation drew and nobody saw them
+ * (docs/adr/doug-0154-mobile-chat-fast-scroll.md, addendum of 2026-12-22). A screen reader opens the menu with no
+ * touch, so with one on they are there from the start.
+ */
+export function MessageMenuFor({
+  context,
   href,
-  reactions,
-  onReact,
-  reactLabel,
-  groups,
   children,
 }: {
+  context: MessageActionsContext;
   href: string;
-  /** The quick reactions, as one palette row at the top. */
-  reactions: readonly string[];
-  onReact: (emoji: string) => void;
-  /** The palette's name, read aloud. */
-  reactLabel: string;
-  /** The actions, each group divided from the next. */
-  groups: MenuItem[][];
   children: ReactNode;
 }) {
+  const { t } = useTranslation();
+  const [held, hold] = useHeldMenu();
+  const [content, setContent] = useState<MenuContent | null>(null);
   if (Platform.OS !== "ios") return <>{children}</>;
   return (
-    <Link href={href as Href} asChild onPress={(e) => e.preventDefault()}>
-      <Link.Trigger>{children}</Link.Trigger>
-      <Link.Menu>
-        <Link.Menu title={reactLabel} palette inline>
-          {reactions.map((emoji) => (
-            <Link.MenuAction key={emoji} onPress={() => onReact(emoji)}>
-              {emoji}
-            </Link.MenuAction>
-          ))}
-        </Link.Menu>
-        {groups
-          .filter((g) => g.length > 0)
-          .map((group) => (
+    <View onTouchStart={hold}>
+      <Link href={href as Href} asChild onPress={(e) => e.preventDefault()}>
+        <Link.Trigger>{children}</Link.Trigger>
+        {/* Always there, empty until held: the link changes its own shape with and without a menu. */}
+        <Link.Menu>
+          {content ? (
+            <Link.Menu title={t("mobile.chat.react")} palette inline>
+              {QUICK_REACTIONS.map((emoji) => (
+                <Link.MenuAction key={emoji} onPress={() => content.react(emoji)}>
+                  {emoji}
+                </Link.MenuAction>
+              ))}
+            </Link.Menu>
+          ) : null}
+          {(content?.groups ?? []).map((group) => (
             <Link.Menu key={group[0]?.key ?? ""} inline>
               {group.map((it) => (
                 <Link.MenuAction
@@ -71,45 +112,9 @@ export function MessageMenu({
               ))}
             </Link.Menu>
           ))}
-      </Link.Menu>
-    </Link>
-  );
-}
-
-/**
- * A message's row under the system's menu, with the same actions as the app's sheet (`useMessageActions`): the
- * conversation wraps each row it lets the person act on. `href` is the message's own place, never navigated to.
- */
-export function MessageMenuFor({
-  context,
-  href,
-  children,
-}: {
-  context: MessageActionsContext;
-  href: string;
-  children: ReactNode;
-}) {
-  const { t } = useTranslation();
-  // The system closes its menu by itself: nothing to close before an action.
-  const { react, groups } = useMessageActions(context, noop);
-  const items: MenuItem[][] = groups.map((g) =>
-    g.map((a) => ({
-      key: a.key,
-      label: a.label,
-      icon: a.symbol,
-      destructive: a.danger,
-      onPress: a.onPress ?? noop,
-    })),
-  );
-  return (
-    <MessageMenu
-      href={href}
-      reactions={QUICK_REACTIONS}
-      onReact={react}
-      reactLabel={t("mobile.chat.react")}
-      groups={items}
-    >
-      {children}
-    </MessageMenu>
+        </Link.Menu>
+      </Link>
+      {held ? <Actions context={context} onContent={setContent} /> : null}
+    </View>
   );
 }

@@ -295,7 +295,7 @@
       "wiki": "Ce que l'équipe sait, écrit pour tous",
       "drive": "Fichiers, rapports et tableaux",
       "routines": "Ce que les agents font seuls, à heure fixe",
-      "calendar": "Réunions et échéances",
+      "calendar": "Votre journée : tâches et réunions",
       "team": "Qui est qui : personnes, agents et leurs groupes",
       "taskManager": "Ce que chaque agent fait maintenant, et arrêter ce qu'il faut",
       "approvalsPersonal": "Ce que vos agents vous demandent d'autoriser",
@@ -303,7 +303,7 @@
       "threadsPersonal": "Les conversations à part, et les missions",
       "issuesPersonal": "Vos tâches et celles de vos agents",
       "wikiPersonal": "Des notes que vos agents peuvent lire",
-      "calendarPersonal": "Vos rendez-vous et échéances",
+      "calendarPersonal": "Votre journée : tâches et rendez-vous",
       "teamPersonal": "Vos agents, et qui d'autre est là",
       "taskManagerPersonal": "Ce que font vos agents maintenant, et arrêter ce qu'il faut",
       "homePersonal": "Ta journée : ce qui t'attend et ce que font tes agents"
@@ -4544,7 +4544,8 @@
       "usageLimitReached": "<b>{{name}}</b> a atteint sa limite de {{amount}}",
       "usageLimitRequest": "<b>{{name}}</b> a atteint sa limite de {{amount}} et en demande plus",
       "usageLimitRaised": "<b>{{name}}</b> a relevé votre limite pour ce mois",
-      "usageLimitRefused": "<b>{{name}}</b> a refusé votre demande d'utilisation supplémentaire"
+      "usageLimitRefused": "<b>{{name}}</b> a refusé votre demande d'utilisation supplémentaire",
+      "taskReminder": "Votre tâche est à {{time}}"
     },
     "usageLimit": {
       "runs_one": "{{count}} demande ce mois-ci",
@@ -16433,7 +16434,7 @@
       "day": "Jour",
       "week": "Semaine",
       "month": "Mois",
-      "agenda": "Planning"
+      "agenda": "Liste"
     },
     "businessDays": "Jours ouvrés",
     "showPanel": "Afficher le panneau",
@@ -31760,6 +31761,128 @@
     },
     "start": {
       "hint": "S'ouvre avec les Dougs de tous vos espaces de travail réunis"
+    }
+  },
+  "agenda": {
+    "view": "Quoi afficher",
+    "views": {
+      "today": "Aujourd'hui",
+      "week": "Semaine",
+      "calendar": "Calendrier"
+    },
+    "undo": "Annuler",
+    "head": {
+      "free": "<0>{{length}} libres</0> jusqu'à {{time}}",
+      "busy": "Occupé jusqu'à {{time}}",
+      "rest": "Le reste de la journée est à vous",
+      "empty": "La journée est à vous",
+      "week": "Votre semaine",
+      "done_one": "{{count}} terminée",
+      "done_many": "{{count}} terminées",
+      "done_other": "{{count}} terminées",
+      "left_one": "{{count}} restante",
+      "left_many": "{{count}} restantes",
+      "left_other": "{{count}} restantes",
+      "clear": "rien en attente"
+    },
+    "write": {
+      "label": "Nouvelle tâche",
+      "example": "Appeler le comptable 16:00",
+      "add": "Ajouter",
+      "talk": "Parler",
+      "listening": "Arrêter d'écouter",
+      "dayAt": "{{day}} à {{time}}",
+      "noDay": "Sans date",
+      "changeDay": "Changer pour : {{day}}",
+      "past": "Cette heure est déjà passée",
+      "clash": "{{title}} est prévu à cette heure",
+      "use": "Choisir {{time}}",
+      "fits": "Possible à {{time}}",
+      "agent": "{{name}} s'en charge",
+      "high": "Important",
+      "drop": "Fait partie du titre : {{words}}"
+    },
+    "day": {
+      "now": "Maintenant",
+      "until": "jusqu'à {{time}}",
+      "allDay": "Toute la journée",
+      "others_one": "avec {{count}} personne",
+      "others_many": "avec {{count}} personnes",
+      "others_other": "avec {{count}} personnes",
+      "join": "Rejoindre",
+      "free": "Libre pendant {{length}}",
+      "freeRest": "Libre jusqu'à la fin de la journée",
+      "drop": "Déposer à {{time}}",
+      "check": "Terminer {{title}}",
+      "uncheck": "Rouvrir {{title}}",
+      "done": "Terminer",
+      "later": "Plus tard",
+      "pass": "Confier",
+      "nothingShort": "Rien d'assez court pour l'instant",
+      "nothing": "Rien en attente pour l'instant",
+      "next": "Ensuite : {{title}}, {{time}}",
+      "yesterday": "prévue pour hier",
+      "late_one": "{{count}} jour de retard",
+      "late_many": "{{count}} jours de retard",
+      "late_other": "{{count}} jours de retard",
+      "missed": "prévue à {{time}}",
+      "due": "échéance {{date}}",
+      "blocked": "Bloquée"
+    },
+    "task": {
+      "when": "Quand",
+      "tomorrow": "Demain",
+      "today": "Aujourd'hui",
+      "noTime": "Sans heure",
+      "length": "Combien de temps",
+      "who": "Qui s'en charge",
+      "me": "Moi",
+      "others": "Autres",
+      "open": "Ouvrir la tâche",
+      "noRepeat": "Ne plus répéter"
+    },
+    "side": {
+      "loose": "Sans heure",
+      "placed": "Tout a sa place dans la journée.",
+      "fit": "Placer dans la journée",
+      "undated": "Sans date",
+      "team": "Votre équipe",
+      "free": "Libre maintenant",
+      "review": "Voir et approuver",
+      "waiting_approval": "Attend votre approbation",
+      "waiting_input": "A une question pour vous",
+      "stalled": "Arrêté",
+      "queued": "Pas encore commencé",
+      "more": "et {{count}} de plus",
+      "all": "Tout voir",
+      "show": "Afficher",
+      "hide": "Masquer"
+    },
+    "week": {
+      "free": "{{length}} libres",
+      "full": "plein",
+      "noTime": "sans heure"
+    },
+    "said": {
+      "done": "Terminée : {{title}}",
+      "atTime": "{{title}}, à {{time}}",
+      "on": "{{title}}. {{day}}",
+      "laterAt": "Déplacée à {{time}}",
+      "later": "Remise à plus tard",
+      "noTime": "Laissée sans heure",
+      "fitted_one": "{{count}} tâche placée dans votre journée",
+      "fitted_many": "{{count}} tâches placées dans votre journée",
+      "fitted_other": "{{count}} tâches placées dans votre journée",
+      "noRoom": "Plus rien ne rentre aujourd'hui",
+      "started": "{{name}} a commencé « {{title}} »",
+      "notStarted": "{{name}} n'a pas pu commencer : {{why}}",
+      "added": "{{title}}. {{when}}",
+      "noRepeat": "Elle ne reviendra plus"
+    },
+    "empty": {
+      "write": "Écrivez la première tâche ci-dessus, comme vous la diriez.",
+      "calendar": "Vos réunions s'affichent ici dès que vous connectez votre calendrier.",
+      "connect": "Connecter le calendrier"
     }
   }
 }

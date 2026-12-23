@@ -58,9 +58,6 @@ function whenIdle(run: () => void): () => void {
   return () => clearTimeout(id);
 }
 
-function isMacDesktop(): boolean {
-  return typeof document !== "undefined" && Boolean(document.documentElement.dataset.desktop);
-}
 function isCpuDesktopRenderer(): boolean {
   return typeof document !== "undefined" && document.documentElement.dataset.desktopRenderer === "cpu";
 }
@@ -363,15 +360,14 @@ export function Avatar({
   // face at work keeps the glass first, then the larger ones.
   const prioridade =
     (vivo === "ok" || vivo === "dormindo" ? 0 : 4) + (size === "lg" || size === "xl" ? 2 : size === "xs" ? 0 : 1);
-  // Where a face may not move (the desktop app at rest, a processor-drawn screen) it stands still in its material, the
-  // kit's picture of it (`BotPortrait`); the SVG only where the kit can't draw at all or the face is a dot of text.
+  // A face at rest, or on a processor-drawn screen, stands still in its material, the kit's picture of it
+  // (`BotPortrait`): moving, it had the page drawn again 60 times a second with nobody at work (ADR doug-0223). The SVG
+  // only where the kit can't draw at all or the face is a dot of text.
   const svgOnly = staticSvg || !bot || size === "xs" || !canDrawPortraits();
   const stillOnly =
     !svgOnly &&
     parado !== false &&
-    (isCpuDesktopRenderer() ||
-      (isMacDesktop() && (vivo === "ok" || vivo === "dormindo" || vivo === "pedindo")) ||
-      !hasHardwareWebGL2());
+    (isCpuDesktopRenderer() || vivo === "ok" || vivo === "dormindo" || vivo === "pedindo" || !hasHardwareWebGL2());
   const staticFallback = svgOnly || stillOnly;
   const isTestAct = Boolean((globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT);
   const deferIdleVivo = !staticFallback && !isTestAct && parado !== false && (vivo === "ok" || vivo === "dormindo");

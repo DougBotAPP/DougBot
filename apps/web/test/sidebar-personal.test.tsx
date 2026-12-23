@@ -137,7 +137,7 @@ describe("a personal workspace's sidebar", () => {
       "Propostas de melhoria",
       "Rotinas",
       "Drive",
-      "Calendário",
+      "Agenda",
       "Tarefas",
       // Threads is no tool (a channel's header opens its threads, ADR doug-0018); Quadros, this instance's boards.
       "Quadros",

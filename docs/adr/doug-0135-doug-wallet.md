@@ -945,3 +945,46 @@ cloned there included. Now both sides read one list, the recommended voices of d
 (addendum 2026-12-16): the installation offers them, the relay speaks and plays samples of them and refuses any other
 (`unknown_voice`). The default an installation not updated yet still sends is spoken in today's default, so its notes
 sound natural before it updates. The price per character is the same.
+
+## Addendum 2026-12-23: a server installed again gets its credits back by itself
+
+A self-hosted owner wiped the server and installed it again at the same address. Both of its workspaces' credits
+(two R$ 100 top-ups) stayed in the old installation's wallets: the wiped database took the identity (§5) and the
+workspaces' ids with it, and attaching the old identity again wouldn't have been enough, since the new workspaces have new
+ids. Resetting a workspace in the app (ADR 0201) never had this problem: the workspace, and so its wallet, stays.
+
+The relay now joins the two by itself (`packages/engine/src/wallet/reclaim.ts`, the workers' `walletReclaim` tick,
+every minute). A new installation is looked at once it has named a workspace (`first_org_id`), when an older one that was
+at **the same address** has been **quiet since before the new one registered**, and for at least 15 minutes, and isn't
+cut off. A live server never looks quiet: it says hello to the relay every five minutes (`walletRelayHello`). It must also prove
+it is the same server, one of two ways:
+
+- **The recovery key.** The installation sends a key with `GET services` (`x-dougbot-recovery`); the relay keeps its
+  hash. It says two, either of which proves it: one from `WALLET_RECOVERY_KEY` and one from `DOUGBOT_SECRET`, which
+  outlives a wiped database while the `.env` stays. The installer and the desktop app write `WALLET_RECOVERY_KEY` and keep a copy in the person's home
+  (`~/.config/dougbot/wallet-recovery-key`), so a deleted folder, or the app's "Erase and start over", still has it. This
+  is the only proof for an address the relay can't reach (`localhost`, a tailnet). The address must match too, so a
+  staging copy at another address takes nothing, and one at the same private address nothing while the first one runs.
+- **The address.** For a public `https` address the relay asks `GET /api/wallet-relay-proof/<nonce>` there; the answer is
+  an HMAC of the nonce that only the new installation's secret makes. Registering someone else's address therefore gets
+  nothing: their server answers with its own secret. The question goes through the public-address guard (every address
+  public, the socket pinned), follows no redirect, reads 1 KB at most and waits 8 seconds. Hosts lent to whoever asks next
+  (quick tunnels) prove nothing. This closes the "proof of ownership the installation gives itself" of "Not done".
+
+Then the wallet service moves the credits in one transaction (`POST /v1/wallets/:org/takeover {installation}`,
+`ZimMedia.takeOver`), from every wallet of the old installation to the new one's **first** workspace: the relay knows no
+names, so it can't tell which new workspace stands for which old one. Only paid credits move (top-ups and adjustments by
+hand), and never while the old wallets still owe: a hold, a charge to send or an uncharged voice session makes it wait,
+so credits already spent are never moved away from their charge. A welcome credit stays, so installing again is no way to collect them. It is an `adjust` row on both sides. The old
+installation is then marked (`succeeded_by`), and looked at every hour for four days, for a payment approved late, unless it
+calls the relay again: then it is alive, stands on its own and its credits stay with it. A proof that fails is tried again
+eight times over about three days; a new recovery key gives one more try, at the end of the queue. The relay's
+passthrough never lets an installation ask for a move (404).
+
+Where neither proof can be given, DougBot's operator does it: `main.ts wallet-relay-reclaim <old id> <new id>` shows both
+installations' facts, and `--yes` moves the credits, in either direction, after checking the payment id as for a re-attach (§5).
+
+What it accepts: whoever takes over a domain whose server has been silent holds that server's leftover credits, as they
+would hold its password-reset mail; and an owner who tries a fresh install at the address and then restores the old
+server finds the credits with the fresh one, which the operator moves by hand. The old wallet's fixed IP isn't carried
+over: it ends at its renewal, and the new workspace turns one on if it wants one.

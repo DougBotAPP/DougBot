@@ -1,14 +1,21 @@
 import {
+  AGENDA_MOVES_MAX,
+  type AgendaDeps,
   type CalendarDeps,
   calendarRange,
   confirmCalendarProposal,
+  createAgendaTask,
   createCalendarEvent,
   deleteCalendarEvent,
   dismissCalendarProposal,
+  personAgenda,
+  planTasks,
   respondToEvent,
+  scheduledMeetingLink,
+  stopRepeating,
   updateCalendarEvent,
 } from "@dougbot/engine";
-import { z } from "@hono/zod-openapi";
+import { createRoute, z } from "@hono/zod-openapi";
 import {
   type AppDeps,
   body,
@@ -18,6 +25,8 @@ import {
   noContent,
   OrgParams,
   requireSession,
+  routineConnectorDeps,
+  security,
   sessionRoutes,
 } from "./context";
 
@@ -101,6 +110,74 @@ const Proposal = z
     rule: EventRule.nullable(),
   })
   .openapi("CalendarProposal");
+
+const Repeat = z
+  .object({
+    freq: z.enum(["daily", "weekly", "monthly", "yearly"]),
+    interval: z.number().int().min(1).max(100).optional(),
+    byWeekday: z
+      .array(z.string().regex(/^(MO|TU|WE|TH|FR|SA|SU)$/))
+      .max(7)
+      .optional(),
+    byMonthDay: z.array(z.number().int().min(-1).max(31)).max(31).optional(),
+    timezone: z.string().max(64),
+    start: Day.optional(),
+  })
+  .openapi("TaskRepeat");
+const AgendaTask = z
+  .object({
+    id: z.uuid(),
+    number: z.number(),
+    title: z.string(),
+    status: z.enum(["todo", "in_progress", "done"]),
+    priority: z.enum(["low", "normal", "high"]),
+    dueDate: Day.nullable().openapi({ description: "The task's deadline." }),
+    day: Day.nullable().openapi({ description: "The day this person means to do it." }),
+    at: z.string().nullable().openapi({ description: "The time of that day (ISO 8601)." }),
+    minutes: z.number().nullable(),
+    project: z.object({ id: z.uuid(), name: z.string(), color: z.string() }).nullable(),
+    repeat: Repeat.nullable(),
+    blocked: z.boolean(),
+    assignees: z.array(Actor),
+    own: z.boolean().openapi({ description: "Made by this person and only theirs." }),
+    doneAt: z.string().nullable(),
+  })
+  .openapi("AgendaTask");
+const Agenda = z
+  .object({
+    events: z.array(
+      z.object({
+        id: z.uuid(),
+        provider: z.enum(["internal", "google_calendar", "microsoft_teams"]),
+        title: z.string(),
+        start: z.string(),
+        end: z.string(),
+        allDay: z.boolean(),
+        startDate: Day.nullable(),
+        endDate: Day.nullable(),
+        location: z.string().nullable(),
+        others: z.number(),
+        call: z.enum(["google_meet", "microsoft_teams"]).nullable(),
+      }),
+    ),
+    tasks: z.array(AgendaTask),
+    done: z.array(AgendaTask),
+    team: z.array(
+      z.object({
+        id: z.uuid(),
+        number: z.number(),
+        title: z.string(),
+        agentId: z.uuid(),
+        status: z.enum(["todo", "in_progress", "in_review"]),
+        state: z.enum(["review", "running", "waiting_approval", "waiting_input", "stalled"]).nullable(),
+        runId: z.uuid().nullable(),
+        since: z.string(),
+      }),
+    ),
+    proposals: z.array(Proposal),
+    calendar: z.object({ connected: z.boolean(), syncing: z.boolean() }),
+  })
+  .openapi("Agenda");
 
 /** The native calendar: events, agents' proposals (confirmed by a person), and a range view with routines and deadlines. */
 export function calendarRoutes(deps: AppDeps) {
@@ -199,6 +276,128 @@ export function calendarRoutes(deps: AppDeps) {
         c.req.valid("json"),
       );
       return c.json(created, 201);
+    },
+  );
+
+  const agenda: AgendaDeps = {
+    db,
+    pubsub: adapters.pubsub,
+    hub: deps.extras?.meetingsHub ?? {
+      db,
+      keyWrapper: adapters.keyWrapper,
+      keyWrappers: [adapters.keyWrapper, ...adapters.legacyKeyWrappers],
+      pubsub: adapters.pubsub,
+      publicUrl: config.PUBLIC_URL,
+      connectors: routineConnectorDeps(deps),
+      log: deps.log,
+    },
+  };
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/agenda",
+      tags,
+      security,
+      summary: "My agenda: my meetings, my tasks with when I mean to do them, and what agents have of mine",
+      request: { params: OrgParams, query: z.object({ from: z.string(), to: z.string(), lastDay: Day }) },
+      responses: { 200: json(Agenda), ...errors },
+    }),
+    async (c) =>
+      c.json(await personAgenda(agenda, c.get("user").id, c.req.valid("param").orgId, c.req.valid("query")), 200),
+  );
+
+  app.openapi(
+    createRoute({
+      method: "put",
+      path: "/organizations/{orgId}/agenda/plan",
+      tags,
+      security,
+      summary: "Move tasks on my days, all or none",
+      request: {
+        params: OrgParams,
+        body: body(
+          z.object({
+            moves: z
+              .array(
+                z.object({
+                  issueId: z.uuid(),
+                  day: Day.nullable(),
+                  at: z.string().nullable(),
+                  minutes: z.number().int().min(5).max(1440).nullable().optional(),
+                }),
+              )
+              .max(AGENDA_MOVES_MAX),
+          }),
+        ),
+      },
+      responses: { 204: noContent[204], ...errors },
+    }),
+    async (c) => {
+      await planTasks(agenda, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json").moves);
+      return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "post",
+      path: "/organizations/{orgId}/agenda/tasks",
+      tags,
+      security,
+      summary: "Write a task of mine on my agenda",
+      request: {
+        params: OrgParams,
+        body: body(
+          z.object({
+            title: z.string().min(1).max(300),
+            day: Day.nullable().optional(),
+            at: z.string().nullable().optional(),
+            minutes: z.number().int().min(5).max(1440).nullable().optional(),
+            priority: z.enum(["low", "normal", "high"]).optional(),
+            projectId: z.uuid().nullable().optional(),
+            repeat: Repeat.nullable().optional(),
+          }),
+        ),
+      },
+      responses: { 201: json(z.object({ id: z.uuid(), number: z.number() }), "Created"), ...errors },
+    }),
+    async (c) => {
+      const made = await createAgendaTask(agenda, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json"));
+      return c.json({ id: made.id, number: made.number }, 201);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "delete",
+      path: "/organizations/{orgId}/agenda/tasks/{issueId}/repeat",
+      tags,
+      security,
+      summary: "Stop a task from coming back",
+      request: { params: OrgParams.extend({ issueId: z.uuid() }) },
+      responses: { 204: noContent[204], ...errors },
+    }),
+    async (c) => {
+      const { orgId, issueId } = c.req.valid("param");
+      await stopRepeating(agenda, c.get("user").id, orgId, issueId);
+      return c.body(null, 204);
+    },
+  );
+
+  app.openapi(
+    createRoute({
+      method: "get",
+      path: "/organizations/{orgId}/agenda/events/{eventId}/link",
+      tags,
+      security,
+      summary: "The call's link of a meeting on my connected calendar",
+      request: { params: OrgParams.extend({ eventId: z.uuid() }) },
+      responses: { 200: json(z.object({ url: z.string() })), ...errors },
+    }),
+    async (c) => {
+      const { orgId, eventId } = c.req.valid("param");
+      return c.json(await scheduledMeetingLink(agenda.hub!, c.get("user").id, orgId, eventId), 200);
     },
   );
 

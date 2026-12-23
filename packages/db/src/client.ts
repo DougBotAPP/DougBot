@@ -2822,6 +2822,16 @@ export const EXTRA_COLUMNS = [
   // 2026-12-05).
   `ALTER TABLE "wallet_relay_installations" ADD COLUMN IF NOT EXISTS "craft_unlocks" integer NOT NULL DEFAULT 0`,
   `ALTER TABLE "wallet_relay_installations" ADD COLUMN IF NOT EXISTS "craft_unlocked_at" timestamp with time zone`,
+  // The credits of a server installed again from nothing (docs/adr/doug-0135, addendum 2026-12-23).
+  `ALTER TABLE "wallet_relay_installations"
+    ADD COLUMN IF NOT EXISTS "first_org_id" uuid,
+    ADD COLUMN IF NOT EXISTS "recovery_hashes" text[],
+    ADD COLUMN IF NOT EXISTS "succeeded_by" uuid,
+    ADD COLUMN IF NOT EXISTS "succeeded_at" timestamp with time zone,
+    ADD COLUMN IF NOT EXISTS "claim_attempts" integer NOT NULL DEFAULT 0,
+    ADD COLUMN IF NOT EXISTS "claim_next_at" timestamp with time zone`,
+  `CREATE INDEX IF NOT EXISTS "wallet_relay_installations_public_url_index"
+    ON "wallet_relay_installations" ("public_url")`,
   `CREATE TABLE IF NOT EXISTS "instance_wallet_relay" (
     "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
     "relay_url" text NOT NULL,
@@ -2883,6 +2893,8 @@ export const EXTRA_COLUMNS = [
   // marks its hold taken, and the charges' rows are found by when they were taken.
   `ALTER TABLE "wallet_relay_holds" ADD COLUMN IF NOT EXISTS "taken_at" timestamp with time zone`,
   `CREATE INDEX IF NOT EXISTS "wallet_charges_sent_index" ON "wallet_charges" ("wallet", "sent_at")`,
+  // A batch marked sent, found by its key instead of by reading every charge.
+  `CREATE INDEX IF NOT EXISTS "wallet_charges_batch_index" ON "wallet_charges" ("batch_id") WHERE "batch_id" IS NOT NULL`,
   `CREATE INDEX IF NOT EXISTS "wallet_relay_ai_charges_charged_index" ON "wallet_relay_ai_charges" ("wallet", "charged_at")`,
   // A voice session's heartbeat, so the sweep picks up one a restart lost at its next tick, and a session whose charge
   // the wallet service refused for good, parked and holding nothing (docs/adr/doug-0135-doug-wallet.md §6, §8.2, §8.3).
@@ -2976,6 +2988,14 @@ export const EXTRA_COLUMNS = [
     "due_at" timestamp with time zone NOT NULL DEFAULT now(),
     "last_error" text,
     CONSTRAINT "instance_marketplace_feed_one_row" CHECK ("id" = 1)
+  )`,
+  // The newest model list read from DougBot's site (docs/adr/doug-0225-model-list-feed.md): no tenant's.
+  `CREATE TABLE IF NOT EXISTS "instance_model_feed" (
+    "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+    "revision" integer NOT NULL,
+    "signed" jsonb NOT NULL,
+    "fetched_at" timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT "instance_model_feed_one_row" CHECK ("id" = 1)
   )`,
   `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "feed_key" text`,
   `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "feed_submission" jsonb`,
@@ -3458,6 +3478,13 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "missions" ADD COLUMN IF NOT EXISTS "team" jsonb NOT NULL DEFAULT '[]'::jsonb`,
   `ALTER TABLE "missions" ADD COLUMN IF NOT EXISTS "ai" jsonb`,
   `CREATE INDEX IF NOT EXISTS "missions_org_branch_idx" ON "missions" ("org_id", "branch") WHERE "branch" IS NOT NULL`,
+  // Agenda: when each person means to do a task, and the tasks that come back (docs/adr/doug-0222-agenda.md).
+  `ALTER TABLE "issue_assignees" ADD COLUMN IF NOT EXISTS "plan_day" date`,
+  `ALTER TABLE "issue_assignees" ADD COLUMN IF NOT EXISTS "plan_at" timestamp with time zone`,
+  `ALTER TABLE "issue_assignees" ADD COLUMN IF NOT EXISTS "plan_minutes" integer`,
+  `ALTER TABLE "issue_assignees" ADD COLUMN IF NOT EXISTS "plan_reminded_at" timestamp with time zone`,
+  `CREATE INDEX IF NOT EXISTS "issue_assignees_plan_at_idx" ON "issue_assignees" ("plan_at") WHERE "plan_at" IS NOT NULL`,
+  `ALTER TABLE "issues" ADD COLUMN IF NOT EXISTS "repeat" jsonb`,
   // The desktop app kept conversations of its own with each agent for a day, which the web and the phone never listed
   // (docs/adr/doug-0056-conversation-sessions.md, addendum 2026-12-21 (2)): they join the ones every app shares. The
   // only one with its agent becomes the conversation; beside another it becomes one of its tabs, nothing lost.

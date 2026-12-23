@@ -270,6 +270,9 @@ export const keys = {
   routineMcpEvents: (orgId: string, id: string) => ["org", orgId, "routines", "mcp-events", id] as const,
   webhookSetup: (orgId: string, provider: string) => ["org", orgId, "routines", "webhook", provider] as const,
   calendar: (orgId: string) => ["org", orgId, "calendar"] as const,
+  /** Under the calendar's key: whatever changes the calendar changes my days. */
+  agenda: (orgId: string) => ["org", orgId, "calendar", "agenda"] as const,
+  agendaFrom: (orgId: string, from: string) => ["org", orgId, "calendar", "agenda", from] as const,
   calendarRange: (orgId: string, from: string) => ["org", orgId, "calendar", from] as const,
   artifactList: (orgId: string, filters: object) => ["org", orgId, "artifacts", "list", filters] as const,
   artifactWeek: (orgId: string, who: string, tz: string) => ["org", orgId, "artifacts", "week", who, tz] as const,

@@ -246,7 +246,7 @@ describe("The room a bubble's last line keeps for its time", () => {
 
   test("the sheet reads those words, and keeps the mark's room on a row of mine before the mark is there", () => {
     const css = readFileSync(join(import.meta.dir, "../src/chat/looks.css"), "utf8");
-    expect(css).toContain('content: var(--stamp-text, "00:00 PM");');
+    expect(css).toContain('content: var(--stamp-gone, var(--stamp-text, "00:00 PM"));');
     expect(css).toContain(
       '.ac-msg--own[data-look="bubbles"],\n.ac-msg[data-look="bubbles"]:has(.ac-msg__stamp .ac-msg__aside) {',
     );

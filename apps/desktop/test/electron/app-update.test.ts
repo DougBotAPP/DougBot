@@ -14,6 +14,7 @@ import {
   NOTES_MAX,
   pending,
   progressScript,
+  quietSeconds,
   resetForTests,
   updateOf,
 } from "../../electron/main/app-update";
@@ -51,6 +52,21 @@ describe("what the popover's check hands over", () => {
   test("only the popover may say it", () => {
     expect(WINDOW_COMMANDS.popover).toContain("app_update_found");
     expect(WINDOW_COMMANDS.prefs).not.toContain("app_update_found");
+  });
+});
+
+describe("how long nobody has been there", () => {
+  test("the system's idle time, counted again from the last sound in a window", () => {
+    expect(quietSeconds(700, false, 1_000_000)).toBe(700);
+    expect(quietSeconds(700, true, 1_000_000)).toBe(0);
+    // A pause in a call: still there.
+    expect(quietSeconds(730, false, 1_030_000)).toBe(30);
+    expect(quietSeconds(1_400, false, 1_700_000)).toBe(700);
+  });
+
+  test("only the popover asks", () => {
+    expect(WINDOW_COMMANDS.popover).toContain("update_quiet");
+    expect(WINDOW_COMMANDS.prefs).not.toContain("update_quiet");
   });
 });
 

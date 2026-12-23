@@ -331,7 +331,7 @@ Unless it has builds of its own (`DESKTOP_RELEASES_TOKEN`), the page that offers
 Devices, and onboarding's computer step) asks DougBot for its newest version as it opens, from
 your browser or the app's window: the request names the system and, like any request a page makes to
 another site, carries this instance's address (its `Origin` header) and the browser's IP. The app asks
-DougBot for its own updates when it starts and every 6 hours, naming its system and processor (its
+DougBot for its own updates when it starts and every 15 minutes, naming its system and processor (its
 version too, when it installs one). On Linux the AppImage updates itself; a deb downloads the new deb.
 
 </details>
@@ -1071,6 +1071,7 @@ ones a self-hosted instance usually touches:
 | `COMPOSIO_API_KEY`, `COMPOSIO_WEBHOOK_SECRET` | | Your Composio project: Gmail and Outlook mailboxes and the services connected through Composio (below). Without it they go through DougBot's connector relay. |
 | `COMPOSIO_RELAY_URL` | `https://dougbot.app/api/composio-relay/v1` | DougBot's connector relay, used when `COMPOSIO_API_KEY` is unset; `off` turns it off. |
 | `WALLET_RELAY_URL` | `https://dougbot.app/api/wallet-relay/v1` | DougBot's wallet relay: Doug Wallet and the paid services that aren't an agent's brain (below), used when `ZIM_MEDIA_URL` and `ZIM_MEDIA_SECRET` are unset; `off` turns it off. |
+| `WALLET_RECOVERY_KEY` | written by the installer | Proves this is the same server after it is installed again from nothing, so its workspaces' Doug Wallet credits come back; a copy stays in `~/.config/dougbot/wallet-recovery-key`. Unset: derived from `DOUGBOT_SECRET`. |
 | `AGENT_MAIL_RELAY_URL` | `https://dougbot.app/api/agent-mail-relay/v1` | DougBot's mail relay: agents' own addresses at DougBot's mail domain, used when `AGENT_MAIL_DOMAIN` and `AGENT_MAIL_SECRET` are unset (works behind NAT: the server only calls out); `off` turns it off. |
 | `COMPOSIO_AUTH_CONFIGS`, `COMPOSIO_CALLS_PER_MONTH` | `0` for the cap (none) | Auth configs of your own per toolkit (`googledrive=ac_…`), and the Composio calls a workspace may make per month. |
 | `CONNECTOR_GOOGLE_CLIENT_ID`, `CONNECTOR_GOOGLE_CLIENT_SECRET` | | Direct Google Workspace OAuth app (Gmail, Google Calendar and Google Drive), redirect URI `{PUBLIC_URL}/api/app/connectors/oauth/callback`. Works without Composio or `GOOGLE_RELAY`. |
@@ -1298,11 +1299,13 @@ free way.
 the relay: the `instance_wallet_relay` row in your database, sealed with `DOUGBOT_SECRET` (or a module's key). A
 backup that carries the database and `.env` carries both; restore them together. A server never registers over an
 identity it still holds, and when the relay refuses the one it has it says so in its log and reads the wallet as
-unavailable. If the identity is lost, or a backup from before the first registration is restored, the server
-registers a new one and its log says that the workspaces' earlier credits are under another identity. To get them
-back, write to DougBot with the server's address and the Mercado Pago payment id of a top-up: once that is checked
-you receive `<id>.<secret>`, which you store with `docker compose run --rm dougbot wallet-relay-attach
-<id>.<secret>` (the same command moves a server to another relay address on purpose).
+unavailable. **Installed again from nothing at the same address?** The credits come back by themselves in
+about 15 minutes, to the first workspace you make: the relay checks that it is the same server by its public `https` address or
+by its recovery key (`WALLET_RECOVERY_KEY`, kept in `.env` and in `~/.config/dougbot/wallet-recovery-key`). With a new
+address, or a private one and both copies of that key gone, write to DougBot with the server's address and the
+Mercado Pago payment id of a top-up: once that is checked, the credits are moved to the new server, or, for a database
+restored without its identity, you receive `<id>.<secret>`, which you store with `docker compose run --rm dougbot
+wallet-relay-attach <id>.<secret>` (the same command moves a server to another relay address on purpose).
 
 **On the phone.** The phone app shows Doug Wallet wherever the server has one. On Android, credits are added through
 Mercado Pago's checkout in the app's own browser, from the wallet's screen and from Mídia, with no purchase inside the
@@ -1507,7 +1510,7 @@ carry nothing about the instance beyond what any download does: the installer
 (`curl -fsSL https://dougbot.app/install`), the compose file the setup fetches into a folder that has
 none (`https://dougbot.app/install/docker-compose.yml`), the packages that run it without Docker
 (`https://dougbot.app/api/native/latest` names them, `/api/native/download/…` serves them), and
-the desktop app's own updates: a check at start and every 6 hours
+the desktop app's own updates: a check at start and every 15 minutes
 (`https://dougbot.app/api/desktop/latest`, naming its system and processor) and, when it installs
 one, `https://dougbot.app/api/desktop/update` (its version and package type too) and
 `/api/desktop/download/…`. The page that offers the app asks
@@ -2154,7 +2157,8 @@ between looks can be missed),
 and a version tag or digest in `DOUGBOT_IMAGE` holds that version. It works wherever Docker runs
 DougBot: Linux, a Mac (Docker Desktop, OrbStack, Colima) and Windows (Docker Desktop, from WSL 2 or
 PowerShell). A server installed before the updater existed gets it with one upgrade by hand, below.
-The server the desktop app runs on a Mac or a PC updates with the app, at night.
+The server the desktop app runs on a Mac or a PC updates with the app, once nobody uses
+the computer for 10 minutes and no agent works there, or at night.
 
 By hand: download the compose file again with each release, since a release can change it, then pull and
 restart. Take it from the release's tag (here `v1.2.3`, the newest on the

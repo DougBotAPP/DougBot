@@ -154,7 +154,7 @@ html:not([data-pointer]) .channel__icon.ac-btn:focus-visible {
 .channel__acts > .channel__search.search-box {
   min-width: 120px;
 }
-.channel__acts:has(> .channel__search) > :not(.channel__search) {
+.channel__acts > :not(.channel__search):is(.channel__search ~ *, :has(~ .channel__search)) {
   flex-shrink: 0;
 }
 .channel__search .search-box__field {

@@ -1,3 +1,4 @@
+import { createHash, createHmac } from "node:crypto";
 import { ZimMediaError, type ZimMediaTransport, zimMediaRefusal } from "./zim-media";
 
 /**
@@ -20,6 +21,14 @@ import { ZimMediaError, type ZimMediaTransport, zimMediaRefusal } from "./zim-me
 export interface WalletRelayIdentity {
   instanceId: string;
   secret: string;
+}
+
+/**
+ * An installation's answer to the relay's question at its own address (docs/adr/doug-0135-doug-wallet.md, addendum
+ * 2026-12-23): only its secret makes it, and the relay, which keeps the secret's SHA-256 (hex), can check it.
+ */
+export function walletRelayProof(secretHash: string, nonce: string): string {
+  return createHmac("sha256", secretHash).update(`dougbot-wallet-relay-proof\n${nonce}`).digest("hex");
 }
 
 /** What an installation keeps from the wallet relay (the engine stores it sealed in `instance_wallet_relay`). */
@@ -162,6 +171,10 @@ export interface WalletRelayClient {
    * therefore has no wallet to show anyone (§7); true keeps the wallet's page there while the relay is merely away.
    */
   registered(): boolean;
+  /** Its proof for the relay's question (`walletRelayProof`); null with no usable identity. Never registers. */
+  prove(nonce: string): Promise<string | null>;
+  /** Asks the relay for its services now, never from memory: it sees this installation is alive. Never registers. */
+  hello(): Promise<void>;
 }
 
 /** How long `services()` keeps the relay's answer. */
@@ -191,6 +204,8 @@ export function createWalletRelayClient(o: {
   credentials: WalletRelayCredentials;
   publicUrl: string;
   version: string;
+  /** What proves this is the same server after its database is lost (`walletRecoveryKey` in the engine). */
+  recoveryKey?: string;
   fetch?: typeof fetch;
   now?: () => number;
   log?: WalletRelayLog;
@@ -370,7 +385,7 @@ export function createWalletRelayClient(o: {
   async function readServices(): Promise<WalletRelayServices | null> {
     if (services && now() - services.at < SERVICES_TTL_MS) return services.value;
     try {
-      const res = await request("services");
+      const res = await request("services", o.recoveryKey ? { headers: { "x-dougbot-recovery": o.recoveryKey } } : {});
       if (!res.ok) {
         await res.body?.cancel().catch(() => undefined);
         return services?.value ?? null;
@@ -412,6 +427,17 @@ export function createWalletRelayClient(o: {
     registered: () => {
       if (!identified) probe();
       return identified;
+    },
+
+    async prove(nonce) {
+      const who = await o.credentials.get().catch(() => null);
+      return who ? walletRelayProof(createHash("sha256").update(who.secret).digest("hex"), nonce) : null;
+    },
+
+    async hello() {
+      if (!(await o.credentials.get().catch(() => null))) return;
+      if (services) services = { ...services, at: Number.NEGATIVE_INFINITY };
+      await readServices();
     },
 
     async socket(path, { org, query }) {

@@ -25,7 +25,7 @@ import type { ChatPrefs } from "../lib/chat-look";
 import type { ChoiceAnswer } from "../lib/choices";
 import { CONSULT_CONVERSATION_POLL_MS, CONSULT_GROUP_POLL_MS, exchangeIds } from "../lib/consult-group";
 import { forPeople } from "../lib/consultations";
-import { dmOfChannel, unreadOf, withTabRead } from "../lib/dm-tabs";
+import { dmOfChannel, frontOf, unreadOf, withTabRead } from "../lib/dm-tabs";
 import { answerWithin, isGone, sendFailureOf, sendWaits, sessionEnded } from "../lib/error-checks";
 import { houseAskAgainMs, houseAwayOf } from "../lib/house-texts";
 import { ISSUES_VIEW_DEFAULT, type IssuesViewChange, withIssuesView } from "../lib/issues-view";
@@ -1771,7 +1771,7 @@ export function usePrefetchMessages(orgId: string) {
 }
 
 /** Conversations loaded when the workspace opens (no hover on a phone, nor before the first click). */
-export const RECENT_PREFETCH = 5;
+export const RECENT_PREFETCH = 20;
 
 /** Prefetches a conversation's latest page (or thread) along with its thread summaries and consultations. */
 export function prefetchConversation(
@@ -1831,7 +1831,8 @@ export function usePrefetchRecent(
     const ids = recentConversations(channels.data ?? [], dms.data ?? [], count + 1);
     const lastIds = new Map<string, string | null>();
     for (const c of channels.data ?? []) lastIds.set(c.id, c.lastMessage?.id ?? null);
-    for (const d of dms.data ?? []) lastIds.set(d.channelId, d.lastMessage?.id ?? null);
+    for (const d of dms.data ?? [])
+      for (const c of [d, ...(d.tabs ?? [])]) lastIds.set(c.channelId, c.lastMessage?.id ?? null);
     // One conversation at a time (docs/adr/doug-0154-mobile-chat-fast-scroll.md): five pages with their cards asked
     // together took the connection from the first screen's own reads and the conversation the person opened.
     let stopped = false;
@@ -3744,8 +3745,10 @@ export function prefetchDmRoute(
     if (!qc.getQueryData(dmKey)) {
       qc.setQueryData(dmKey, { channelId: dm.channelId, dm });
     }
-    void qc.prefetchQuery(messagesQuery(api, orgId, dm.channelId));
-    void qc.prefetchQuery(channelMembersQuery(api, orgId, dm.channelId));
+    // The conversation its row stands for: a tab said to last, or the DM itself.
+    const front = frontOf(dm).channelId;
+    void qc.prefetchQuery(messagesQuery(api, orgId, front));
+    void qc.prefetchQuery(channelMembersQuery(api, orgId, front));
   };
 
   const cached = qc.getQueryData<DirectMessage[]>(keys.dms(orgId));
@@ -6022,6 +6025,9 @@ export function applyIssueEvent(
   orgId: string,
   event: { type: string; issue?: unknown; issueId?: unknown },
 ) {
+  // A task's news may be mine: my days (docs/adr/doug-0222-agenda.md), where they are on screen.
+  if (event.type.startsWith("issue."))
+    readOncePerBurst(`${orgId}:agenda`, () => void qc.invalidateQueries({ queryKey: keys.agenda(orgId) }));
   if (event.type === "issue.created" || event.type === "issue.updated") {
     // The whole task comes with the event; a server that names none still has the board read.
     if (isIssue(event.issue)) {
@@ -6228,6 +6234,18 @@ export function useWorkingRuns(orgId: string, enabled = true, pollMs: number | f
 /** How often the task manager asks again while it's open (ADR 0128): it follows every conversation at once. */
 export const TASK_MANAGER_POLL_MS = 3_000;
 
+/** With no task there is nothing to follow second by second (ADR doug-0223): only whether one started. */
+export const TASK_MANAGER_IDLE_POLL_MS = 15_000;
+
+/** The wait before the next ask: `asked` while a task is listed, never under the idle wait while none is. */
+export function taskManagerPoll(
+  asked: number | false,
+  view: Pick<TaskManagerView, "tasks"> | undefined,
+): number | false {
+  if (asked === false) return false;
+  return view && view.tasks.length === 0 ? Math.max(asked, TASK_MANAGER_IDLE_POLL_MS) : asked;
+}
+
 /**
  * The task manager (ADR 0128): what the agents are doing now, what each one uses, each agent's last hour and what
  * ended since `since` (default: the last 24 h). Asked again every `pollMs` while shown. `doneToday` also asks the
@@ -6254,7 +6272,7 @@ export function useTaskManager(
       : () => qc.getQueryData<TaskManagerView>([...keys.taskManager(orgId), since, true]),
     enabled: (options.enabled ?? true) && Boolean(api.working?.taskManager),
     staleTime: 1_000,
-    refetchInterval: options.pollMs ?? TASK_MANAGER_POLL_MS,
+    refetchInterval: (query) => taskManagerPoll(options.pollMs ?? TASK_MANAGER_POLL_MS, query.state.data),
   });
 }
 

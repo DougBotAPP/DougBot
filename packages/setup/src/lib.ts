@@ -4,9 +4,9 @@
  */
 
 import { createHash, randomBytes } from "node:crypto";
-import { existsSync, lstatSync, readFileSync } from "node:fs";
+import { existsSync, lstatSync, mkdirSync, readFileSync, writeFileSync } from "node:fs";
 import { isIP } from "node:net";
-import { join } from "node:path";
+import { dirname, join } from "node:path";
 import { parseArgs } from "node:util";
 import { renderUnicodeCompact } from "uqr";
 import { dougbotEnv } from "./env";
@@ -613,6 +613,30 @@ export function secretEntries(content: string | null): Record<string, string> {
     // Hex: the compose file puts it inside the database URL.
     ...(envValue(content, "POSTGRES_PASSWORD") ? {} : { POSTGRES_PASSWORD: randomBytes(24).toString("hex") }),
   };
+}
+
+/** Where the wallet's recovery key is kept: the person's home, so it outlives the server's folder. */
+export const recoveryKeyFile = (home: string) => join(home, ".config", "dougbot", "wallet-recovery-key");
+
+/**
+ * What proves this is the same server after someone deletes its folder and database and installs again, so the credits
+ * its workspaces bought come back by themselves (`WALLET_RECOVERY_KEY`): the one kept in the home, else the .env's, else
+ * a new one. The copy is best effort: a home that can't be written never stops the setup.
+ */
+export function walletRecoveryKey(home: string, current: string | null): string {
+  const file = recoveryKeyFile(home);
+  let kept: string | null = null;
+  try {
+    kept = readFileSync(file, "utf8").trim();
+  } catch {}
+  const key = current || (kept && kept.length >= 32 ? kept : randomBytes(32).toString("hex"));
+  if (kept !== key) {
+    try {
+      mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+      writeFileSync(file, `${key}\n`, { mode: 0o600 });
+    } catch {}
+  }
+  return key;
 }
 
 /** Compose's memory limits when .env names none (docker-compose.yml), in MiB. */

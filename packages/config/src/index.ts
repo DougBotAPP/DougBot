@@ -119,6 +119,8 @@ export function loadConfig(env: Record<string, string | undefined> = process.env
   if (raw.WALLET_RELAY_URL === undefined && config.NODE_ENV !== "production") config.WALLET_RELAY_URL = "off";
   // The same for the Marketplace feed (docs/adr/doug-0151-marketplace-feed.md): a test reads no catalog off the internet.
   if (raw.MARKETPLACE_FEED_URL === undefined && config.NODE_ENV !== "production") config.MARKETPLACE_FEED_URL = "off";
+  // And for the models' list (docs/adr/doug-0225-model-list-feed.md).
+  if (raw.MODEL_FEED_URL === undefined && config.NODE_ENV !== "production") config.MODEL_FEED_URL = "off";
   // And for agents' mailboxes through DougBot's mail relay (docs/adr/doug-0134-agent-mailbox.md, addendum 2026-12-11).
   if (raw.AGENT_MAIL_RELAY_URL === undefined && config.NODE_ENV !== "production") config.AGENT_MAIL_RELAY_URL = "off";
   if (config.HOST_COMPUTER_TOKEN && config.ALLOW_SIGNUP) {

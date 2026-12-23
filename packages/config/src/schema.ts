@@ -1016,6 +1016,13 @@ export const envVars = {
       "Doug Wallet through DougBot (docs/adr/doug-0135-doug-wallet.md): a server without `ZIM_MEDIA_URL` and `ZIM_MEDIA_SECRET` reaches the credit wallet and the paid services that aren't an agent's brain (images and videos, the fixed IP, and the house services as DougBot adds them) through DougBot's wallet relay, paid by each workspace in credits. The server registers there on first use, no account needed, sending its `PUBLIC_URL` and version; what a wallet-paid service needs then passes through DougBot's site to its provider, which keeps only what each call cost. Default: `https://dougbot.app/api/wallet-relay/v1` with `NODE_ENV=production` (the image, the installer's compose file, the desktop app); `off` otherwise, so a test or a development server registers nowhere unless this is set. `off` turns it off (no wallet, as before).",
     section: "Connectors",
   },
+  WALLET_RECOVERY_KEY: {
+    schema: z.string().min(32, "must be at least 32 characters").optional(),
+    description:
+      "What proves to DougBot's wallet relay that this is the same server after it is installed again from nothing, so the credits its workspaces bought come back by themselves (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-23). The installer and the desktop app write it and keep a copy in the person's home (`~/.config/dougbot/wallet-recovery-key`), outside the server's folder. Unset: derived from `DOUGBOT_SECRET`, which is enough while the `.env` stays. Only a hash of what is derived from it is kept at the relay.",
+    section: "Connectors",
+    secret: true,
+  },
   MARKETPLACE_FEED_URL: {
     schema: z
       .union([
@@ -1028,6 +1035,21 @@ export const envVars = {
       .default("https://dougbot.app"),
     description:
       "The Marketplace's catalog over the internet (docs/adr/doug-0151-marketplace-feed.md): every hour this server reads the bots and skills DougBot's site serves at `/api/marketplace-feed/v1/feed`, checks the feed's signature (`MARKETPLACE_FEED_PUBLIC_KEY`) and offers them in every workspace's Marketplace beside the ones built in, so a new item shows up with no update of this server; an item installed with automatic updates takes its new versions the same way. Workspaces send their own listings there to be reviewed. The request carries nothing of this server's but its address when a listing is sent. Default: DougBot's own site with `NODE_ENV=production`; `off` otherwise, so a test or a development server reads nothing unless this is set. `off`: only the built-in catalog and this server's own listings.",
+    section: "Connectors",
+    example: "https://dougbot.app",
+  },
+  MODEL_FEED_URL: {
+    schema: z
+      .union([
+        z.literal("off"),
+        z
+          .url()
+          .refine((u) => u.startsWith("https://"), "must be an https URL")
+          .transform((u) => new URL(u).origin),
+      ])
+      .default("https://dougbot.app"),
+    description:
+      "The AI models' list over the internet (docs/adr/doug-0225-model-list-feed.md): every five minutes this server asks DougBot's site for a list newer than its own (`/api/model-feed/v1/models`), checks its signature with the Marketplace feed's key (`MARKETPLACE_FEED_PUBLIC_KEY`) and uses it at once, so a new model of a provider it already knows shows up with no update and no restart. The request carries only the number of the list in use. A server with `MARKETPLACE_FEED_SERVE=on` serves its own. Default: DougBot's own site with `NODE_ENV=production`; `off` otherwise. `off`: only the models this version came with.",
     section: "Connectors",
     example: "https://dougbot.app",
   },
