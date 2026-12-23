@@ -92,8 +92,11 @@ import {
   purgeMcpSessions,
   purgeTelegramUpdates,
   queueApprovalDigests,
+  type ReclaimDeps,
+  type ReclaimedCredits,
   reapRoutineRuns,
   recheckStuckPlans,
+  reclaimWalletRelayCredits,
   reconcileComposioAccounts,
   reconcileComposioConnectors,
   reconcileWorks,
@@ -105,6 +108,7 @@ import {
   releaseJobs,
   remindPlannedTasks,
   renewGoogleMailWatches,
+  resweepReclaimedCredits,
   revisitOpenWork,
   runAutomatically,
   runHomeWidgetRoutines,
@@ -204,6 +208,10 @@ export interface WorkerDeps {
   walletRelayVoice?: { sweep(): Promise<number> } | null;
   /** This server runs the wallet relay: registrations never used are forgotten after a day (§5). */
   walletRelayServe?: boolean;
+  /** On the relay: the credits of servers installed again follow them (docs/adr/doug-0135, addendum 2026-12-23). */
+  walletReclaim?: ReclaimDeps | null;
+  /** On an installation: tells the wallet relay it is alive, so it is never taken for a server that is gone. */
+  walletRelayHello?: (() => Promise<unknown>) | null;
   /**
    * Calls on DougBot's house line through the wallet relay (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11):
    * what the calling service reported there is read back; null: this server has no relay line.
@@ -362,6 +370,9 @@ export const WORKER_INTERVALS_MS = {
   walletCharges: 20_000,
   walletRelayVoice: 60_000,
   walletRelayRegistrations: 3600_000,
+  walletReclaim: 60_000,
+  walletRelayHello: 5 * 60_000,
+  walletReclaimLate: 3600_000,
   /**
    * Calls on the relay's house line (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11): a call's lines show
    * within two seconds. One SQL look first: with no call or check under way, nothing is asked of the relay.
@@ -805,6 +816,22 @@ export function startWorkers(deps: WorkerDeps) {
       WORKER_INTERVALS_MS.phoneRelayPoll,
       async () => ((await pollRelayPhoneCalls(phoneRelay)) === null ? "idle" : undefined),
       RELAY_IDLE_MS.phone,
+    );
+  }
+
+  const hello = deps.walletRelayHello;
+  if (hello) every("walletRelayHello", WORKER_INTERVALS_MS.walletRelayHello, hello);
+
+  const reclaim = deps.walletReclaim;
+  if (reclaim) {
+    const said = (moved: ReclaimedCredits[]) => {
+      for (const one of moved) log.info("wallet relay: credits followed a server installed again", { ...one });
+    };
+    every("walletReclaim", WORKER_INTERVALS_MS.walletReclaim, async () =>
+      said(await reclaimWalletRelayCredits(reclaim)),
+    );
+    every("walletReclaimLate", WORKER_INTERVALS_MS.walletReclaimLate, async () =>
+      said(await resweepReclaimedCredits(reclaim)),
     );
   }
 

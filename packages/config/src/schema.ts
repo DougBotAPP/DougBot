@@ -1016,6 +1016,13 @@ export const envVars = {
       "Doug Wallet through DougBot (docs/adr/doug-0135-doug-wallet.md): a server without `ZIM_MEDIA_URL` and `ZIM_MEDIA_SECRET` reaches the credit wallet and the paid services that aren't an agent's brain (images and videos, the fixed IP, and the house services as DougBot adds them) through DougBot's wallet relay, paid by each workspace in credits. The server registers there on first use, no account needed, sending its `PUBLIC_URL` and version; what a wallet-paid service needs then passes through DougBot's site to its provider, which keeps only what each call cost. Default: `https://dougbot.app/api/wallet-relay/v1` with `NODE_ENV=production` (the image, the installer's compose file, the desktop app); `off` otherwise, so a test or a development server registers nowhere unless this is set. `off` turns it off (no wallet, as before).",
     section: "Connectors",
   },
+  WALLET_RECOVERY_KEY: {
+    schema: z.string().min(32, "must be at least 32 characters").optional(),
+    description:
+      "What proves to DougBot's wallet relay that this is the same server after it is installed again from nothing, so the credits its workspaces bought come back by themselves (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-23). The installer and the desktop app write it and keep a copy in the person's home (`~/.config/dougbot/wallet-recovery-key`), outside the server's folder. Unset: derived from `DOUGBOT_SECRET`, which is enough while the `.env` stays. Only a hash of what is derived from it is kept at the relay.",
+    section: "Connectors",
+    secret: true,
+  },
   MARKETPLACE_FEED_URL: {
     schema: z
       .union([

@@ -22,7 +22,7 @@ import {
 } from "node:fs";
 import { cp, rename, rm } from "node:fs/promises";
 import { connect, createServer } from "node:net";
-import { basename, join } from "node:path";
+import { basename, dirname, join } from "node:path";
 import type { Installed } from "../shared/types";
 
 /** The ports a new folder may take (`NATIVE_PORTS`): not 3000, the Docker install's. */
@@ -229,6 +229,26 @@ export function telemetryOn(value: string | null): boolean {
 }
 
 /**
+ * What proves this is the same server after "Erase and start over", so the Doug Wallet credits its workspaces bought come
+ * back by themselves (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-23): kept beside the folder, in the person's
+ * home, where the terminal's installer keeps it too (`walletRecoveryKey` in packages/setup). A home that can't be written
+ * never stops the setup.
+ */
+export function walletRecoveryKey(home: string): string {
+  const file = join(home, ".config", "dougbot", "wallet-recovery-key");
+  try {
+    const kept = readFileSync(file, "utf8").trim();
+    if (kept.length >= 32) return kept;
+  } catch {}
+  const key = randomBytes(32).toString("hex");
+  try {
+    mkdirSync(dirname(file), { recursive: true, mode: 0o700 });
+    writeFileSync(file, `${key}\n`, { mode: 0o600 });
+  } catch {}
+  return key;
+}
+
+/**
  * Makes the folder and its settings the first time (the secrets, a free port, the address), and keeps the person's
  * usage choice and the install's kind in `.env` every time. Never replaces a secret it already has.
  */
@@ -253,6 +273,9 @@ export async function prepare(folder: Folder, usage: boolean, pickPort: () => Pr
   // second one beside it, or the keys stored in its database would no longer open (docs/adr/doug-0210-dougbot-env-names.md).
   if (envGet(env, SECRET_ENV) === null && envGet(env, LEGACY_SECRET_ENV) === null) {
     entries.push([SECRET_ENV, randomBytes(48).toString("base64")]);
+  }
+  if (envGet(env, "WALLET_RECOVERY_KEY") === null) {
+    entries.push(["WALLET_RECOVERY_KEY", walletRecoveryKey(dirname(folder.path))]);
   }
   if (envGet(env, "PUBLIC_TUNNEL") === null) entries.push(["PUBLIC_TUNNEL", "off"]);
   if (envGet(env, "PORT") === null) {

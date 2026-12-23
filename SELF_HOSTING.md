@@ -1071,6 +1071,7 @@ ones a self-hosted instance usually touches:
 | `COMPOSIO_API_KEY`, `COMPOSIO_WEBHOOK_SECRET` | | Your Composio project: Gmail and Outlook mailboxes and the services connected through Composio (below). Without it they go through DougBot's connector relay. |
 | `COMPOSIO_RELAY_URL` | `https://dougbot.app/api/composio-relay/v1` | DougBot's connector relay, used when `COMPOSIO_API_KEY` is unset; `off` turns it off. |
 | `WALLET_RELAY_URL` | `https://dougbot.app/api/wallet-relay/v1` | DougBot's wallet relay: Doug Wallet and the paid services that aren't an agent's brain (below), used when `ZIM_MEDIA_URL` and `ZIM_MEDIA_SECRET` are unset; `off` turns it off. |
+| `WALLET_RECOVERY_KEY` | written by the installer | Proves this is the same server after it is installed again from nothing, so its workspaces' Doug Wallet credits come back; a copy stays in `~/.config/dougbot/wallet-recovery-key`. Unset: derived from `DOUGBOT_SECRET`. |
 | `AGENT_MAIL_RELAY_URL` | `https://dougbot.app/api/agent-mail-relay/v1` | DougBot's mail relay: agents' own addresses at DougBot's mail domain, used when `AGENT_MAIL_DOMAIN` and `AGENT_MAIL_SECRET` are unset (works behind NAT: the server only calls out); `off` turns it off. |
 | `COMPOSIO_AUTH_CONFIGS`, `COMPOSIO_CALLS_PER_MONTH` | `0` for the cap (none) | Auth configs of your own per toolkit (`googledrive=ac_…`), and the Composio calls a workspace may make per month. |
 | `CONNECTOR_GOOGLE_CLIENT_ID`, `CONNECTOR_GOOGLE_CLIENT_SECRET` | | Direct Google Workspace OAuth app (Gmail, Google Calendar and Google Drive), redirect URI `{PUBLIC_URL}/api/app/connectors/oauth/callback`. Works without Composio or `GOOGLE_RELAY`. |
@@ -1292,11 +1293,13 @@ free way.
 the relay: the `instance_wallet_relay` row in your database, sealed with `DOUGBOT_SECRET` (or a module's key). A
 backup that carries the database and `.env` carries both; restore them together. A server never registers over an
 identity it still holds, and when the relay refuses the one it has it says so in its log and reads the wallet as
-unavailable. If the identity is lost, or a backup from before the first registration is restored, the server
-registers a new one and its log says that the workspaces' earlier credits are under another identity. To get them
-back, write to DougBot with the server's address and the Mercado Pago payment id of a top-up: once that is checked
-you receive `<id>.<secret>`, which you store with `docker compose run --rm dougbot wallet-relay-attach
-<id>.<secret>` (the same command moves a server to another relay address on purpose).
+unavailable. **Installed again from nothing at the same address?** The credits come back by themselves in
+about 15 minutes, to the first workspace you make: the relay checks that it is the same server by its public `https` address or
+by its recovery key (`WALLET_RECOVERY_KEY`, kept in `.env` and in `~/.config/dougbot/wallet-recovery-key`). With a new
+address, or a private one and both copies of that key gone, write to DougBot with the server's address and the
+Mercado Pago payment id of a top-up: once that is checked, the credits are moved to the new server, or, for a database
+restored without its identity, you receive `<id>.<secret>`, which you store with `docker compose run --rm dougbot
+wallet-relay-attach <id>.<secret>` (the same command moves a server to another relay address on purpose).
 
 **On the phone.** The phone app shows Doug Wallet wherever the server has one. On Android, credits are added through
 Mercado Pago's checkout in the app's own browser, from the wallet's screen and from Mídia, with no purchase inside the

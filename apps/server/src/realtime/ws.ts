@@ -51,7 +51,7 @@ import {
 } from "@dougbot/engine";
 import type { Auth, SessionUser } from "../auth";
 import type { Logger } from "../logger";
-import { allowedOrigins, requestOriginAllowed } from "../routes/app/context";
+import { allowedOrigins, socketOriginAllowed } from "../routes/app/context";
 import type { WalletRelayVoiceSockets, WalletVoiceSocketData } from "../routes/wallet-relay/voice";
 import {
   BROWSER_FRAMES_PATH,
@@ -240,8 +240,8 @@ const MEMBERSHIP_CHECK_TIMEOUT_MS = 5_000;
 
 /**
  * The checks before a person's socket opens (`/api/ws`, and the desktop and
- * terminal streams): our Origin, or the phone app without one (cross-site
- * WebSocket hijacking); a session from the cookie; membership of `orgId`,
+ * terminal streams): our Origin, or the phone app whatever its Origin says
+ * (`socketOriginAllowed`: cross-site WebSocket hijacking); a session from the cookie; membership of `orgId`,
  * a workspace its people can read (`readRefusal`: one being deleted still
  * reads, the streams refuse it on their own). The person, or the refusal.
  */
@@ -251,7 +251,7 @@ export async function personUpgrade(
   req: Request,
   orgId: string,
 ): Promise<(SessionUser & { sessionToken: string }) | Response> {
-  if (!requestOriginAllowed(origins, req.headers)) {
+  if (!socketOriginAllowed(origins, req.headers)) {
     return new Response("Cross-origin WebSocket refused", { status: 403 });
   }
   if (!UUID.test(orgId)) return new Response("orgId is required", { status: 400 });

@@ -3,6 +3,7 @@
  * directly (two copies of drizzle in node_modules break its types).
  */
 export {
+  aliasedTable,
   and,
   arrayContained,
   arrayContains,
@@ -11,6 +12,7 @@ export {
   count,
   desc,
   eq,
+  exists,
   gt,
   gte,
   ilike,

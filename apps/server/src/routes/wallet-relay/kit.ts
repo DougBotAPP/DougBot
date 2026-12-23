@@ -95,6 +95,9 @@ export type WalletRelayEnv = {
 };
 
 /** A router of the relay: its routes declare `requireOrg` on their own paths (`app.use("/jev/*", requireOrg)`). */
+/** The workspace a call names (`x-dougbot-org`); false: none, or no uuid. */
+export const workspaceOf = (org: string | undefined) => (org !== undefined && isUuid(org) ? org : false);
+
 export const walletRelayRouter = () => new Hono<WalletRelayEnv>();
 
 /** A refusal in the API's shape, which `WalletRelayError.from` reads back on the installation. */

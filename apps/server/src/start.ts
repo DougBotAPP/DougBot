@@ -143,6 +143,7 @@ import {
   syncHouseAgentSkills,
   vapidKeys,
   vapidSubject,
+  walletRecoveryKey,
   walletRelayCredentials,
   widenDmHowTos,
 } from "@dougbot/engine";
@@ -539,6 +540,7 @@ async function boot(
           credentials: walletRelayCredentials(database.db, keyWrappers, config.WALLET_RELAY_URL),
           publicUrl: config.PUBLIC_URL,
           version: release,
+          recoveryKey: walletRecoveryKey(config),
           log,
         })
       : null;
@@ -979,6 +981,17 @@ async function boot(
     walletCharges: engine.walletCharges,
     walletRelayVoice: config.WALLET_RELAY_SERVE === "on" ? (engine.walletRelayServices.voice ?? null) : null,
     walletRelayServe: config.WALLET_RELAY_SERVE === "on",
+    walletReclaim:
+      config.WALLET_RELAY_SERVE === "on" && walletMode === "direct" && adapters.zimMedia
+        ? {
+            db: database.db,
+            media: adapters.zimMedia,
+            forgetBalances: (prefix) => engine.walletCharges?.forgetBalances(prefix),
+            failed: (error, from, to) =>
+              log.warn("wallet relay: credits not moved yet", { from, to, error: String(error) }),
+          }
+        : null,
+    walletRelayHello: adapters.walletRelay ? async () => adapters.walletRelay?.hello() : null,
     phoneRelay: engine.phone.relay ? engine.phone : null,
     handlers: engine.handlers,
     pubsub: adapters.pubsub,
