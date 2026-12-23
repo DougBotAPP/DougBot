@@ -24756,9 +24756,9 @@
       "title": "Zresetuj przestrzeń roboczą",
       "text": "Usuwa wszystko, co w niej powstało, i zaczyna od nowa, z tymi samymi osobami."
     },
-    "goes": "Agenci, rozmowy, wiadomości prywatne, pliki, zadania, rutyny i pamięć",
+    "goes": "Doug i pozostali agenci, rozmowy, wiadomości prywatne, pliki, zadania, rutyny i pamięć",
     "stays": "Osoby, role, zaproszenia, konta AI, komputery i konektory",
-    "fresh": "Potem otwiera się jak nowa przestrzeń robocza, z początkową konfiguracją",
+    "fresh": "Potem otwiera się początkowa konfiguracja. Nowy Doug, bez historii, pojawi się po jej ukończeniu",
     "plan": "Plan zostaje ten sam, bez nowej opłaty",
     "now": "Dzieje się od razu i nie da się tego cofnąć.",
     "title": "Zresetować {{name}}?",

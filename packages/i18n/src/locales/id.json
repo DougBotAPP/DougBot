@@ -22874,9 +22874,9 @@
       "title": "Atur ulang ruang kerja",
       "text": "Menghapus semua yang dibuat di dalamnya dan mulai lagi, dengan orang-orang yang sama."
     },
-    "goes": "Agen, percakapan, DM, file, tugas, rutinitas, dan memori",
+    "goes": "Doug dan agen lainnya, percakapan, DM, file, tugas, rutinitas, dan memori",
     "stays": "Orang, peran, undangan, akun AI, komputer, dan konektor",
-    "fresh": "Setelah itu ruang kerja terbuka seperti baru, dengan penyiapan awal",
+    "fresh": "Setelah itu penyiapan awal terbuka. Doug baru, tanpa riwayat, muncul setelah penyiapan selesai",
     "plan": "Paketnya tetap sama, tanpa tagihan baru",
     "now": "Terjadi seketika dan tidak bisa dibatalkan.",
     "title": "Atur ulang {{name}}?",

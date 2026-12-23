@@ -24039,9 +24039,9 @@
       "title": "Reiniciar espacio de trabajo",
       "text": "Borra todo lo que se hizo en él y empieza de cero, con las mismas personas."
     },
-    "goes": "Agentes, conversaciones, mensajes directos, archivos, tareas, rutinas y memoria",
+    "goes": "Doug y los demás agentes, conversaciones, mensajes directos, archivos, tareas, rutinas y memoria",
     "stays": "Personas, roles, invitaciones, cuentas de IA, computadoras y conectores",
-    "fresh": "Después se abre como un espacio de trabajo nuevo, con la configuración inicial",
+    "fresh": "Después se abre la configuración inicial. Un Doug nuevo, sin historial, aparece cuando la terminas",
     "plan": "El plan sigue igual, sin cobros nuevos",
     "now": "Ocurre al instante y no se puede deshacer.",
     "title": "¿Reiniciar {{name}}?",

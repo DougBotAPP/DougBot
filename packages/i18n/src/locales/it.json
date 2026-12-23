@@ -24147,9 +24147,9 @@
       "title": "Reimposta lo spazio di lavoro",
       "text": "Cancella tutto ciò che è stato fatto al suo interno e riparte da zero, con le stesse persone."
     },
-    "goes": "Agenti, conversazioni, messaggi diretti, file, attività, routine e memoria",
+    "goes": "Doug e gli altri agenti, conversazioni, messaggi diretti, file, attività, routine e memoria",
     "stays": "Persone, ruoli, inviti, account IA, computer e connettori",
-    "fresh": "Poi si apre come uno spazio di lavoro nuovo, con la configurazione iniziale",
+    "fresh": "Poi si apre la configurazione iniziale. Un nuovo Doug, senza cronologia, appare quando la completi",
     "plan": "Il piano resta lo stesso, senza nuovi addebiti",
     "now": "Succede subito e non si può annullare.",
     "title": "Reimpostare {{name}}?",
