@@ -7787,7 +7787,8 @@ html:not([data-pointer]) .ac-react:focus-visible {
 .ac-composer__stop {
   flex: none;
   height: var(--control-h-sm);
-  min-width: var(--control-h-sm);
+  min-height: var(--touch-target, 44px);
+  min-width: var(--touch-target, 44px);
   padding: 0 10px;
   border-radius: var(--control-r-sm);
   border: 1px solid color-mix(in srgb, var(--danger, #b42318) 35%, transparent);
@@ -7820,12 +7821,6 @@ html:not([data-pointer]) .ac-react:focus-visible {
   display: flex;
   justify-content: flex-end;
   padding: 0 8px 6px;
-}
-@media (max-width: 560px) {
-  .ac-composer__stop {
-    min-height: 44px;
-    min-width: 44px;
-  }
 }
 .ac-composer__send {
   margin-left: auto;

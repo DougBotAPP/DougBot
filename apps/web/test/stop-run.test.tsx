@@ -17,10 +17,15 @@ afterEach(() => cleanup());
 
 const ids = { threadId: null, runId: "r-live", agentId: ADA_ID };
 
-const open = async (configure?: (s: ReturnType<typeof seedState>) => void) => {
+const open = async (
+  configure?: (s: ReturnType<typeof seedState>) => void,
+  patch?: (api: ReturnType<typeof createFakeApi>) => void,
+) => {
   const state = seedLegacyState();
   configure?.(state);
-  const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api: createFakeApi(state) });
+  const api = createFakeApi(state);
+  patch?.(api);
+  const r = await renderApp(`/org/${ORG_ID}/c/${ENG_ID}`, { api });
   await settle(5);
   const socket = r.sockets.last();
   await act(async () => socket.open());
@@ -66,6 +71,43 @@ describe("Parar is immediate", () => {
     await settle(2);
     expect(screen().queryByRole("dialog")).toBeNull();
     expect(cancels(state)).toHaveLength(1);
+  });
+
+  test("while the cancel is pending the stop reads Parando… and is disabled; run.canceled then clears it, nothing asked", async () => {
+    let release = () => {};
+    let asked = 0;
+    const gate = new Promise<void>((resolve) => {
+      release = resolve;
+    });
+    const { state, ev } = await open(undefined, (api) => {
+      const cancel = api.agents.cancelRun.bind(api.agents);
+      api.agents.cancelRun = async (...args) => {
+        asked += 1;
+        await gate;
+        return cancel(...args);
+      };
+    });
+    await ev({ type: "agent.run", ...ids, status: "running" });
+    await ev({ type: "agent.typing", ...ids });
+    await settle(2);
+    await act(async () => fireEvent.click(screen().getByRole("button", { name: "Parar a Ada" })));
+    await settle(2);
+    // No confirmation dialog: the label and the disabled state carry the wait until the run is actually canceled.
+    expect(screen().queryByRole("dialog")).toBeNull();
+    const pending = screen().getByRole("button", { name: "Parando…" }) as HTMLButtonElement;
+    expect(pending.disabled).toBe(true);
+    expect(pending.getAttribute("data-stopping")).toBe("true");
+    expect(pending.getAttribute("data-mode")).toBe("stop");
+    await act(async () => fireEvent.click(pending));
+    await settle(2);
+    expect(asked).toBe(1);
+    await act(async () => release());
+    await settle(2);
+    expect(cancels(state)).toHaveLength(1);
+    await ev({ type: "run.canceled", ...ids, byUserId: "u-walter" });
+    await settle(2);
+    expect(screen().queryByRole("button", { name: "Parando…" })).toBeNull();
+    expect(screen().queryByRole("button", { name: "Parar a Ada" })).toBeNull();
   });
 
   test("Esc never stops an agent: not from the page, not from the empty composer", async () => {
