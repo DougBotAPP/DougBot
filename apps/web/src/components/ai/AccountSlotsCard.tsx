@@ -523,7 +523,7 @@ export function AccountSlotsCard({
   };
 
   return (
-    <Card padded aria-labelledby={headingId}>
+    <Card padded aria-labelledby={headingId} data-setting="account-slots">
       <CardHeader
         id={headingId}
         title={t("aiCockpit.slotsTitle")}

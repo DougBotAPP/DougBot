@@ -87,9 +87,11 @@ import { useOrg } from "@/components/org-context";
 import { RequestDone, RequestOpen } from "@/components/RequestCard";
 import { RunUsageTab } from "@/components/RunUsage";
 import { colorOf } from "@/components/Sky";
+import { SETTING_PARAM } from "@/components/settings/setting-landing";
 import { useDirectory } from "@/hooks/useDirectory";
 import { usePersonalView } from "@/hooks/usePersonalView";
 import { useRightHandLook } from "@/hooks/useRightHandLook";
+import { useOpenParam } from "@/lib/open-param";
 import { useToast } from "@/lib/toast";
 import "./people-usage.css";
 
@@ -122,6 +124,11 @@ export function UsageTabs({ summary, person }: { summary: ReactNode; person?: st
   useEffect(() => {
     if (person) setTab("people");
   }, [person]);
+  // The settings' search leads to cards of Resumo.
+  const [wanted] = useOpenParam(SETTING_PARAM);
+  useEffect(() => {
+    if (wanted) setTab("summary");
+  }, [wanted]);
   if (solo && !person) return <>{summary}</>;
   // Por execução (ADR 0063 addendum 2026-12-11) where the server has it.
   const runs = Boolean(api.orgs.usageRuns);

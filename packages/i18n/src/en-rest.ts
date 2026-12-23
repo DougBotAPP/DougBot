@@ -7,6 +7,7 @@ import { devAreaEn } from "./dev-area";
 import { impactReviewEn } from "./impact-review";
 import { proactivityEn } from "./proactivity";
 import { scrollTestEn } from "./scroll-test";
+import { settingsFinderEn } from "./settings-finder";
 import { strategyCardEn } from "./strategy-card";
 
 export const enRest = {
@@ -5704,6 +5705,7 @@ export const enRest = {
   },
   /** The strategy's card in the chat (docs/adr/doug-0173-strategy-in-force.md). Loosely typed: see `ai-gov.ts`. */
   proactivity: proactivityEn as unknown as LooseWords,
+  settingsFinder: settingsFinderEn as unknown as LooseWords,
   strategyCard: strategyCardEn as LooseWords,
   devArea: devAreaEn as unknown as LooseWords,
   /** docs/adr/doug-0222-agenda.md. */
