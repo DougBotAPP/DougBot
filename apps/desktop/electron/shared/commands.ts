@@ -123,6 +123,7 @@ export const WINDOW_COMMANDS: Readonly<Record<WindowLabel, readonly string[]>> =
     "disk_access",
     "privacy_open",
     "update_install",
+    "update_quiet",
     "app_update_found",
     "pointer_open",
   ],

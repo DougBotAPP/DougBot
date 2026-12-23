@@ -1,5 +1,5 @@
 /**
- * A new version of the app, said in the window people look at. The popover's check (every 6 h and at start, `hooks.ts`
+ * A new version of the app, said in the window people look at. The popover's check (every 15 min and at start, `hooks.ts`
  * `useUpdateCheck`) hands the version it found here; every server window's page then shows the site's own card (the
  * Doug rising over its edge, "DougBot 0.8.34 is here", Update now). "Update now" downloads with its progress on the
  * card and reopens the app (`updater.ts`), the same path as Preferences › Updates. Before, only the tray's menu and
@@ -47,8 +47,21 @@ export const cardScript = (update: AppUpdate): string =>
 export const progressScript = (step: number | "reopening", total: number | null = null): string =>
   `window.__agentesAppUpdateProgress?.(${JSON.stringify(step)},${JSON.stringify(total)})`;
 
-/** For tests: nothing found. */
+let heardAt = Number.NEGATIVE_INFINITY;
+
+/**
+ * How long nobody has been at the computer, for an update to install by itself: the system's idle time, counted only
+ * from the last sound of the app's windows. A person in a call or watching something touches nothing and is there; a
+ * pause in the talk doesn't make them gone.
+ */
+export function quietSeconds(idleSeconds: number, audible: boolean, now: number): number {
+  if (audible) heardAt = now;
+  return Math.max(0, Math.min(idleSeconds, (now - heardAt) / 1000));
+}
+
+/** For tests: nothing found and nothing heard. */
 export function resetForTests(): void {
+  heardAt = Number.NEGATIVE_INFINITY;
   kept = null;
 }
 

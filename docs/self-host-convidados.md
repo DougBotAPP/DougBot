@@ -102,7 +102,7 @@ instala, espera os agentes pararem no próximo passo e volta para a anterior se 
 ([doug-0077](adr/doug-0077-self-host-updates.md)). `docker compose logs updater` mostra o que ele fez, e
 `AUTO_UPDATE=off` no `.env` desliga. Vale para Linux, Mac (Docker Desktop, OrbStack, Colima) e Windows (Docker
 Desktop, pelo WSL 2 ou pelo PowerShell). O servidor que roda dentro do app DougBot, no Mac ou no Windows, se atualiza
-junto com o app, de madrugada.
+junto com o app, quando ninguém mexe no computador por 10 minutos e nenhum agente está trabalhando, ou de madrugada.
 
 Um servidor instalado antes do atualizador precisa de uma última atualização à mão, que já o traz. Na pasta da
 instalação (`/opt/dougbot`, ou `~/dougbot`):
