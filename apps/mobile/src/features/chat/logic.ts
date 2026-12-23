@@ -31,6 +31,7 @@ import { issueWorkOf } from "@dougbot/client/lib/issues";
 import { detailsAt, MENTION, plainLine, type TableAlign, tableAt } from "@dougbot/client/lib/markdown";
 import { messageMediaOf } from "@dougbot/client/lib/media";
 import { parseMessageLink } from "@dougbot/client/lib/message-links";
+import { missionCommandOf } from "@dougbot/client/lib/missions";
 import {
   answeredNotices,
   isAgentOnlyNotice,
@@ -217,6 +218,9 @@ export function standsAlone(m: Message) {
       meta.missionPlan ||
       meta.missionReview ||
       meta.missionDecision ||
+      meta.missionCommand ||
+      meta.missionDelivery ||
+      meta.missionSuggestion ||
       meta.missionSetup ||
       meta.missionStart ||
       meta.missionLink ||
@@ -479,6 +483,8 @@ export const hidesBody = (m: Message) =>
       m.meta?.issueWork ||
       m.meta?.browserHandoff ||
       m.meta?.missionSetup ||
+      missionCommandOf(m.meta) ||
+      missionCardRef(m.meta, "missionDelivery") ||
       // A voice message shows only what was typed beside it as text; its words are the player's.
       (voiceOf(m.meta) && !voiceOf(m.meta)?.text) ||
       questionOf(m.meta)?.text.trim() === m.body.trim(),
