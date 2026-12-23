@@ -410,15 +410,6 @@ onDesktopEvent(window, "server-recovered", () => {
   void queryClient.refetchQueries({ type: "active" });
 });
 
-// In the desktop shell, warm an immutable hashed `/assets/*` cache lazily after load without delaying boot.
-if (inDesktopApp() && typeof navigator !== "undefined" && "serviceWorker" in navigator) {
-  const registerAssetSw = () => {
-    void navigator.serviceWorker.register("/sw.js", { scope: "/" }).catch(() => {});
-  };
-  if (document.readyState === "complete") registerAssetSw();
-  else window.addEventListener("load", registerAssetSw, { once: true });
-}
-
 // The account the address names comes first, however long its answer takes: the page never opens as another one.
 void arrived
   .then(() => Promise.race([restored, new Promise((resolve) => setTimeout(resolve, SNAPSHOT_WAIT_MS))]))
