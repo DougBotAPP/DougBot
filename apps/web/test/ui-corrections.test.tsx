@@ -476,7 +476,9 @@ describe("live reasoning disclosure (doug-0226)", () => {
     expect(value(css, activity, "width")).toBe("min(560px, calc(100vw - 48px))");
     expect(value(css, activity, "max-width")).toBe("min(560px, calc(100vw - 48px))");
     // Shared paint and float: the panel stays opaque, above the line, never shifting it.
-    expect(value(css, ".calm-reasoning", "background")).toBe("var(--vd-base, var(--raised, var(--surface)))");
+    expect(value(css, ".calm-reasoning", "background")).toBe(
+      "var(--db-palco-3, var(--vd-base, var(--raised, var(--surface))))",
+    );
     expect(value(css, calm, "position")).toBe("absolute");
     expect(value(css, calm, "left")).toBe("0");
     expect(value(css, calm, "bottom")).toBe("calc(100% + 6px)");

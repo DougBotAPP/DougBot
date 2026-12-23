@@ -27,15 +27,17 @@ Stop was the Send button morphing only while the box was empty, so a draft, a re
 4. **The live line is always expandable while a run is active.** Calm mode's disclosure and activity mode's line
    and card open a panel with elapsed time and streamed reasoning as plain text; with no reasoning text (opaque
    reasoning) the panel still opens with elapsed time, the last step or plan and a clear notice. The panel scrolls
-   inside a fixed height on a solid surface of its own, `min(560px, calc(100vw - 48px))` wide in activity and
-   `min(560px, calc(100vw - 48px - var(--name-face) - 8px))` in calm, where the line is indented and so on a 390 px
-   phone its 302 px panel starts at x=53 and ends at 355, inside the screen (never the inline phrase's width), and
-   floats above the line so opening it does not shift the conversation. It is never stored and disappears when the
-   run ends or stops.
-5. **Stop is a dedicated control, always visible while the run is active.** The composer keeps a Stop button beside
-   Send whatever the draft, recording, attached audio or open side pane; it shows "Parando…" until the server
-   confirms and keeps a 44 px target at every width. It calls `cancelRun`, which aborts the model stream and tools
-   and tells the runner to cancel; Esc remains a non-stop key.
+   inside a fixed height on the chat bubble's own opaque surface (`--db-palco-3`, falling back to `--vd-base`), with
+   muted `--ink2` text, 12 px radius and a subtle ring rather than a loud floating box. `min(560px, calc(100vw - 48px))`
+   wide in activity and `min(560px, calc(100vw - 48px - var(--name-face) - 8px))` in calm, where the line is indented
+   and so on a 390 px phone its 302 px panel starts at x=53 and ends at 355, inside the screen (never the inline
+   phrase's width), and floats above the line so opening it does not shift the conversation. It is never stored and
+   disappears when the run ends or stops.
+5. **Stop is a dedicated control, always visible while the run is active.** The composer keeps a 44 × 44 circular
+   icon Stop beside Send whatever the draft, recording, attached audio or open side pane; it uses the composer's
+   gray glass pill surface with the design system's red stop square inside, and the same shape stays while stopping
+   (showing "Parando…" / "Stopping…" as its accessible label, disabled with `data-stopping`, quiet square). It calls
+   `cancelRun`, which aborts the model stream and tools and tells the runner to cancel; Esc remains a non-stop key.
 
 ## Consequences
 

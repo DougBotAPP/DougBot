@@ -1419,8 +1419,7 @@ export function Composer({
         data-stopping={working.stopping || undefined}
         disabled={Boolean(working.stopping)}
       >
-        <PixelStop size={12} animated={!working.stopping} />
-        <span className="ac-composer__stop-text">{stopLabel}</span>
+        <PixelStop size={16} animated={!working.stopping} dim={Boolean(working.stopping)} />
       </button>
     ) : null;
   const micShown = showRecordButton || showDictation;
