@@ -10,6 +10,7 @@ import {
   useSetInstinctMode,
   useSettings,
   useSkills,
+  useUpdateSettings,
 } from "@dougbot/client";
 import { ACCENTS, accentColors, PALETTES, paletteColors } from "@dougbot/client/lib/appearance";
 import { simpleModeOf } from "@dougbot/client/lib/chat-look";
@@ -169,6 +170,42 @@ function InstinctRow() {
               onCheckedChange={(on) => set.mutate({ on }, { onError: () => toast.show(t("instinct.failed"), "error") })}
               disabled={!view.canEdit || set.isPending}
               aria-label={t("instinct.title")}
+            />
+          ),
+        },
+      ]}
+    />
+  );
+}
+
+/** Gestão de projetos on or off for the workspace (docs/adr/doug-0228-project-management-switch.md), for who configures it. */
+function ProjectManagementRow() {
+  const { t } = useTranslation();
+  const { org } = useOrg();
+  const configures = can(org, "configure");
+  const settings = useSettings(org.id).data;
+  const update = useUpdateSettings(org.id);
+  const toast = useToast();
+  // An older server, which can't turn it off, doesn't say.
+  if (!configures || settings?.projectManagement === undefined) return null;
+  return (
+    <MenuCard
+      rows={[
+        {
+          id: "projectManagement",
+          title: t("projectManagement.title"),
+          sub: t("projectManagement.switch"),
+          control: (
+            <Switch
+              checked={settings.projectManagement}
+              onCheckedChange={(projectManagement) =>
+                update.mutate(
+                  { projectManagement },
+                  { onError: () => toast.show(t("projectManagement.failed"), "error") },
+                )
+              }
+              disabled={update.isPending}
+              aria-label={t("projectManagement.title")}
             />
           ),
         },
@@ -364,6 +401,7 @@ function GeneralRows() {
         />
       )}
       <InstinctRow />
+      <ProjectManagementRow />
       <MenuCard
         rows={[
           {

@@ -187,6 +187,8 @@ const PT = {
   loading: "Um instante…",
   missingTitle: "Este link não abre nada",
   missingText: "Ele pode ter sido trocado ou desativado. Peça o link de novo a quem te enviou.",
+  pausedTitle: "Esta página não está disponível agora",
+  pausedText: "Fale com quem te enviou o link.",
   failedTitle: "Não conseguimos abrir agora",
   failedText: "Confira a conexão e tente de novo.",
   retry: "Tentar de novo",
@@ -194,6 +196,7 @@ const PT = {
   changed: "Este post tem uma versão nova. Recarregamos para você ver.",
   // What the server refused, by its code: the server's own line is in English and never reaches the client.
   refused: {
+    "portal.paused": "Esta página não está disponível agora.",
     "portal.bad_file": "Este tipo de arquivo não é aceito.",
     "portal.file_too_large": "Um dos arquivos passa de 10 MB.",
     "portal.too_many_files": "São arquivos demais de uma vez.",
@@ -382,12 +385,15 @@ const EN: Words = {
   loading: "One moment…",
   missingTitle: "This link doesn't open anything",
   missingText: "It may have been replaced or turned off. Ask whoever sent it for the link again.",
+  pausedTitle: "This page isn't available right now",
+  pausedText: "Get in touch with whoever sent you the link.",
   failedTitle: "We couldn't open it right now",
   failedText: "Check your connection and try again.",
   retry: "Try again",
   failed: "That didn't work. Try again.",
   changed: "This post has a new version. We reloaded it for you.",
   refused: {
+    "portal.paused": "This page isn't available right now.",
     "portal.bad_file": "This kind of file isn't accepted.",
     "portal.file_too_large": "One of the files is over 10 MB.",
     "portal.too_many_files": "Too many files at once.",

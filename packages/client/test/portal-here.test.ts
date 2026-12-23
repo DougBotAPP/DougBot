@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { portalEmbeddedHere, portalHere } from "../src/lib/sidebar-items";
+import { portalEmbeddedHere, portalHere, projectManagementOff } from "../src/lib/sidebar-items";
 
 /** The one check the web and the phone app read for the approval portal in a workspace (ADR 9001 §18). */
 describe("portalHere", () => {
@@ -30,4 +30,11 @@ describe("portalEmbeddedHere", () => {
     expect(portalEmbeddedHere({ portal: true }, true)).toBe(true);
     expect(portalEmbeddedHere({ portal: true }, undefined)).toBe(false);
   });
+});
+
+test("projectManagementOff: only a workspace that turned it off; an older server says nothing, and it is on", () => {
+  expect(projectManagementOff({ projectManagement: false, portal: false })).toBe(true);
+  expect(projectManagementOff({ projectManagement: true })).toBe(false);
+  expect(projectManagementOff({ portal: false })).toBe(false);
+  expect(projectManagementOff(undefined)).toBe(false);
 });

@@ -15,7 +15,7 @@ import "./client-portal/client-portal.css";
 export function ClientPortalPage({ token }: { token: string }) {
   const locale = useMemo(clientLocale, []);
   const w = WORDS[locale];
-  const [phase, setPhase] = useState<"loading" | "ready" | "missing" | "failed">("loading");
+  const [phase, setPhase] = useState<"loading" | "ready" | "missing" | "paused" | "failed">("loading");
   const [data, setData] = useState<ClientPortalData | null>(null);
   const [now, setNow] = useState(() => Date.now());
   const loaded = useRef(false);
@@ -23,7 +23,7 @@ export function ClientPortalPage({ token }: { token: string }) {
   const load = useCallback(async () => {
     try {
       const read = await readPortal(token);
-      if (read === "missing") return setPhase("missing");
+      if (read === "missing" || read === "paused") return setPhase(read);
       setData(read);
       setNow(Date.now());
       loaded.current = true;
@@ -65,6 +65,12 @@ export function ClientPortalPage({ token }: { token: string }) {
           <>
             <h1 className="cp-title">{w.missingTitle}</h1>
             <p className="cp-quiet">{w.missingText}</p>
+          </>
+        )}
+        {phase === "paused" && (
+          <>
+            <h1 className="cp-title">{w.pausedTitle}</h1>
+            <p className="cp-quiet">{w.pausedText}</p>
           </>
         )}
         {phase === "failed" && (
