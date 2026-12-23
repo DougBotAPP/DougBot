@@ -2825,7 +2825,7 @@ export const EXTRA_COLUMNS = [
   // The credits of a server installed again from nothing (docs/adr/doug-0135, addendum 2026-12-23).
   `ALTER TABLE "wallet_relay_installations"
     ADD COLUMN IF NOT EXISTS "first_org_id" uuid,
-    ADD COLUMN IF NOT EXISTS "recovery_hash" text,
+    ADD COLUMN IF NOT EXISTS "recovery_hashes" text[],
     ADD COLUMN IF NOT EXISTS "succeeded_by" uuid,
     ADD COLUMN IF NOT EXISTS "succeeded_at" timestamp with time zone,
     ADD COLUMN IF NOT EXISTS "claim_attempts" integer NOT NULL DEFAULT 0,

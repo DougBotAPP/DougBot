@@ -198,8 +198,14 @@ if (process.argv[2] === "wallet-relay-reclaim") {
   if (yes === "--yes") {
     const media = createZimMedia({ url: config.ZIM_MEDIA_URL, secret: config.ZIM_MEDIA_SECRET });
     const moved = await reclaimByHand({ db: database.db, media }, from, to);
-    process.stderr.write(moved ? `Moved ${moved.credits} credits.\n` : "Refused: these two can't be joined.\n");
-    if (!moved) process.exitCode = 1;
+    process.stderr.write(
+      typeof moved === "object"
+        ? `Moved ${moved.credits} credits.\n`
+        : moved === "owing"
+          ? "Nothing moved: it has calls still to be charged. Try again in a few minutes.\n"
+          : "Refused: these two can't be joined.\n",
+    );
+    if (typeof moved !== "object") process.exitCode = 1;
   } else {
     process.stderr.write(
       "Nothing moved. Check that the asker owns both (the Mercado Pago payment id of a top-up), then add --yes.\n",

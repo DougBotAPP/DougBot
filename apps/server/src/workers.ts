@@ -209,6 +209,8 @@ export interface WorkerDeps {
   walletRelayServe?: boolean;
   /** On the relay: the credits of servers installed again follow them (docs/adr/doug-0135, addendum 2026-12-23). */
   walletReclaim?: ReclaimDeps | null;
+  /** On an installation: tells the wallet relay it is alive, so it is never taken for a server that is gone. */
+  walletRelayHello?: (() => Promise<unknown>) | null;
   /**
    * Calls on DougBot's house line through the wallet relay (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11):
    * what the calling service reported there is read back; null: this server has no relay line.
@@ -368,6 +370,7 @@ export const WORKER_INTERVALS_MS = {
   walletRelayVoice: 60_000,
   walletRelayRegistrations: 3600_000,
   walletReclaim: 60_000,
+  walletRelayHello: 5 * 60_000,
   walletReclaimLate: 3600_000,
   /**
    * Calls on the relay's house line (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-11): a call's lines show
@@ -807,6 +810,9 @@ export function startWorkers(deps: WorkerDeps) {
       RELAY_IDLE_MS.phone,
     );
   }
+
+  const hello = deps.walletRelayHello;
+  if (hello) every("walletRelayHello", WORKER_INTERVALS_MS.walletRelayHello, hello);
 
   const reclaim = deps.walletReclaim;
   if (reclaim) {

@@ -1,8 +1,8 @@
 import { ZimMediaError, type ZimMediaTransport, zimMediaHmacTransport } from "@dougbot/adapters";
 import {
   authenticateWalletRelay,
-  isUuid,
   noteWalletRecovery,
+  noteWalletRelayWorkspace,
   registerWalletRelay,
   relayPassthrough,
   WALLET_RELAY_LIMITS,
@@ -16,7 +16,7 @@ import { walletRelayAudioBankRoutes } from "./audio-bank";
 import { walletRelayCraftRoutes } from "./craft";
 import { walletRelayGifsRoutes, walletRelayGifsServed } from "./gifs";
 import { walletRelayJevHints, walletRelayJevRoutes } from "./jev";
-import { relayError, type WalletRelayDeps, type WalletRelayEnv, walletRelayRouter } from "./kit";
+import { relayError, type WalletRelayDeps, type WalletRelayEnv, walletRelayRouter, workspaceOf } from "./kit";
 import { walletRelayMeetingsRoutes, walletRelayMeetingsServed } from "./meetings";
 import { walletRelayPhoneHookRoutes, walletRelayPhoneRoutes } from "./phone";
 import { walletRelaySpeechHints, walletRelaySpeechRoutes } from "./speech";
@@ -134,6 +134,7 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
     const installation = c.get("installation");
     const pass = relayPassthrough(c.req.method, asked, installation.id);
     if (!pass.ok) return relayError(c, pass.status, pass.code, pass.message);
+    if (pass.orgId) await noteWalletRelayWorkspace(db, installation, pass.orgId);
     if (pass.needsCredit && pass.wallet) {
       const left = await deps.charges.available(pass.wallet);
       if (left === null)
@@ -243,8 +244,6 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
   });
   return app;
 }
-
-const workspaceOf = (org: string | undefined) => (org !== undefined && isUuid(org) ? org : false);
 
 /** The wallet service's refusal, in its own shape and status. */
 function walletRefusal(c: Context<WalletRelayEnv>, error: ZimMediaError) {

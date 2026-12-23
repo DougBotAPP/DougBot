@@ -1293,8 +1293,8 @@ free way.
 the relay: the `instance_wallet_relay` row in your database, sealed with `DOUGBOT_SECRET` (or a module's key). A
 backup that carries the database and `.env` carries both; restore them together. A server never registers over an
 identity it still holds, and when the relay refuses the one it has it says so in its log and reads the wallet as
-unavailable. **Installed again from nothing at the same address?** The credits come back by themselves within
-minutes, to the first workspace you make: the relay checks that it is the same server by its public `https` address or
+unavailable. **Installed again from nothing at the same address?** The credits come back by themselves in
+about 15 minutes, to the first workspace you make: the relay checks that it is the same server by its public `https` address or
 by its recovery key (`WALLET_RECOVERY_KEY`, kept in `.env` and in `~/.config/dougbot/wallet-recovery-key`). With a new
 address, or a private one and both copies of that key gone, write to DougBot with the server's address and the
 Mercado Pago payment id of a top-up: once that is checked, the credits are moved to the new server, or, for a database

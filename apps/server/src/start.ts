@@ -987,8 +987,14 @@ async function boot(
             db: database.db,
             media: adapters.zimMedia,
             forgetBalance: (wallet) => engine.walletCharges?.forgetBalance(wallet),
+            failed: (error, from, to) =>
+              log.warn("wallet relay: credits not moved yet", { from, to, error: String(error) }),
           }
         : null,
+    // Only one with an identity: saying hello never registers.
+    walletRelayHello: adapters.walletRelay
+      ? async () => (adapters.walletRelay?.registered() ? adapters.walletRelay.hello() : undefined)
+      : null,
     phoneRelay: engine.phone.relay ? engine.phone : null,
     handlers: engine.handlers,
     pubsub: adapters.pubsub,

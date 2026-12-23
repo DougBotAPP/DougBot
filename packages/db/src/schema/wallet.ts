@@ -37,7 +37,7 @@ export const walletRelayInstallations = pgTable(
     /** The first of its workspaces it named: where an older installation's credits go (addendum 2026-12-23). */
     firstOrgId: uuid(),
     /** SHA-256 (hex) of its recovery key, which outlives its database. */
-    recoveryHash: text(),
+    recoveryHashes: text().array(),
     /** The same server's newer installation, which has its credits now, and since when. */
     succeededBy: uuid(),
     succeededAt: timestamp({ withTimezone: true }),

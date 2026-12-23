@@ -3,6 +3,7 @@ import { createHash } from "node:crypto";
 import { walletRelayProof } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
 import {
+  noteWalletRecovery,
   type ReclaimDeps,
   reclaimByHand,
   reclaimWalletRelayCredits,
@@ -189,17 +190,119 @@ describe("credits after a server is installed again", () => {
     const fresh = await install(HOME, [org(2)]);
     pair.relay.media.failNext(502);
     expect(await reclaimWalletRelayCredits(deps(answeredBy(fresh)))).toEqual([]);
-    expect(await reclaimWalletRelayCredits(deps(answeredBy(fresh)), new Date(Date.now() + 120_000))).toHaveLength(1);
+    expect(await reclaimWalletRelayCredits(deps(answeredBy(fresh)), new Date(Date.now() + 360_000))).toHaveLength(1);
   });
 
-  test("the operator joins two by hand, only the older one's to the newer one", async () => {
+  test("the operator joins two by hand, in either direction", async () => {
     pair = await createWalletRelayPair();
     const old = await install("https://before.example.com", [org(1)]);
     pair.relay.media.credit(old.wallet(org(1)), 3000);
     const fresh = await install("https://after.example.com", [org(2)]);
-    expect(await reclaimByHand(deps(answeredBy(null)), fresh.id, old.id)).toBeNull();
+    expect(await reclaimByHand(deps(answeredBy(null)), old.id, old.id)).toBe("refused");
     expect(await reclaimByHand(deps(answeredBy(null)), old.id, fresh.id)).toMatchObject({ credits: 3000 });
     expect(balance(fresh.wallet(org(2)))).toBe(3000);
+  });
+
+  test("credits already owed never move: a call running, a charge to send or an open voice session waits", async () => {
+    pair = await createWalletRelayPair();
+    const { db } = pair.relay;
+    const old = await install(HOME, [org(1)]);
+    const wallet = old.wallet(org(1));
+    pair.relay.media.credit(wallet, 3000);
+    await quiet(old);
+    const fresh = await install(HOME, [org(2)]);
+    let at = Date.now();
+    const look = () => {
+      at += 10 * 60_000;
+      return reclaimWalletRelayCredits(deps(answeredBy(fresh)), new Date(at));
+    };
+    const id = crypto.randomUUID();
+    await db
+      .insert(schema.walletRelayHolds)
+      .values({ id, wallet, credits: 2000, expiresAt: new Date(at + 24 * 3600_000) });
+    expect(await look()).toEqual([]);
+    expect(await reclaimByHand(deps(answeredBy(null)), old.id, fresh.id)).toBe("owing");
+    await db.delete(schema.walletRelayHolds);
+    await db.insert(schema.walletCharges).values({ wallet, service: "jev", costNanoUsd: 1, key: "k" });
+    // Longer than the tries a failed proof has.
+    for (let i = 0; i < 10; i++) expect(await look()).toEqual([]);
+    await db.delete(schema.walletCharges);
+    await db
+      .insert(schema.walletRelaySessions)
+      .values({ installationId: old.id, wallet, key: "s", service: "house-voice", maxSeconds: 60 });
+    expect(await look()).toEqual([]);
+    await db.delete(schema.walletRelaySessions);
+    expect(await look()).toMatchObject([{ credits: 3000 }]);
+  });
+
+  test("one heard from minutes ago isn't gone yet", async () => {
+    pair = await createWalletRelayPair();
+    const old = await install(HOME, [org(1)]);
+    pair.relay.media.credit(old.wallet(org(1)), 3000);
+    await pair.relay.db
+      .update(rows)
+      .set({ lastSeenAt: new Date(Date.now() - 5 * 60_000) })
+      .where(eq(rows.id, old.id));
+    const fresh = await install(HOME, [org(2)]);
+    expect(await reclaimWalletRelayCredits(deps(answeredBy(fresh)))).toEqual([]);
+    expect(await reclaimWalletRelayCredits(deps(answeredBy(fresh)), new Date(Date.now() + 11 * 60_000))).toMatchObject([
+      { credits: 3000 },
+    ]);
+  });
+
+  test("an old server back from a backup keeps what it buys, and the operator gives back what moved", async () => {
+    pair = await createWalletRelayPair();
+    const old = await install(HOME, [org(1)]);
+    pair.relay.media.credit(old.wallet(org(1)), 3000);
+    await quiet(old);
+    const fresh = await install(HOME, [org(2)]);
+    expect(await reclaimWalletRelayCredits(deps(answeredBy(fresh)))).toHaveLength(1);
+    await pair.relay.app.request("/services", { headers: { authorization: `Bearer ${old.id}.${old.secret}` } });
+    pair.relay.media.credit(old.wallet(org(1)), 10_500);
+    expect(await resweepReclaimedCredits(deps(answeredBy(null)))).toEqual([]);
+    expect(await reclaimByHand(deps(answeredBy(null)), fresh.id, old.id)).toMatchObject({ credits: 3000 });
+    expect(await resweepReclaimedCredits(deps(answeredBy(null)))).toEqual([]);
+    expect(await reclaimWalletRelayCredits(deps(answeredBy(old)), new Date(Date.now() + 3600_000))).toEqual([]);
+    expect(balance(old.wallet(org(1)))).toBe(13_500);
+  });
+
+  test("a key added later is no new server: the older one still proves it", async () => {
+    pair = await createWalletRelayPair();
+    const url = "http://localhost:3000";
+    const old = await install(url, [org(1)], KEY);
+    pair.relay.media.credit(old.wallet(org(1)), 3000);
+    await quiet(old);
+    await install(url, [org(2)], `${OTHER_KEY},${KEY}`);
+    expect(await reclaimWalletRelayCredits(deps(answeredBy(null)))).toMatchObject([{ credits: 3000 }]);
+  });
+
+  test("installations that change keys over and over never hold up another's", async () => {
+    pair = await createWalletRelayPair();
+    const squat = "https://squat.example.com";
+    await quiet(await install(squat, [org(9)]));
+    const hostile: Server[] = [];
+    for (let i = 0; i < 22; i++) {
+      const id = Bun.randomUUIDv7();
+      hostile.push({ id, secret: "", wallet: (one) => relayWalletKey(id, one) });
+      await pair.relay.db.insert(rows).values({ id, secretHash: id, publicUrl: squat, firstOrgId: org(9) });
+    }
+    const old = await install(HOME, [org(1)]);
+    pair.relay.media.credit(old.wallet(org(1)), 3000);
+    await quiet(old);
+    const fresh = await install(HOME, [org(2)]);
+    const rotate = async () => {
+      for (const one of hostile) {
+        const [row] = await pair.relay.db.select().from(rows).where(eq(rows.id, one.id));
+        if (row)
+          await noteWalletRecovery(pair.relay.db, row, createHash("sha256").update(Bun.randomUUIDv7()).digest("hex"));
+      }
+    };
+    const moved = [];
+    for (let i = 1; i <= 2; i++) {
+      await rotate();
+      moved.push(...(await reclaimWalletRelayCredits(deps(answeredBy(fresh)), new Date(Date.now() + 1000))));
+    }
+    expect(moved).toMatchObject([{ credits: 3000 }]);
   });
 
   test("an installation can never ask the wallet service for a move itself", async () => {
@@ -219,7 +322,7 @@ describe("the installation's side", () => {
     pair = await createWalletRelayPair({ recoveryKey: KEY });
     await pair.installation.client.services();
     const [row] = await pair.relay.db.select().from(rows);
-    expect(row?.recoveryHash).toBe(createHash("sha256").update(KEY).digest("hex"));
+    expect(row?.recoveryHashes).toEqual([createHash("sha256").update(KEY).digest("hex")]);
     expect(await pair.installation.client.prove("n".repeat(43))).toBe(
       walletRelayProof(row?.secretHash ?? "", "n".repeat(43)),
     );
@@ -232,14 +335,32 @@ describe("the installation's side", () => {
     expect(await pair.relay.db.select().from(rows)).toHaveLength(1);
   });
 
-  test("the key comes from its own variable, else from the master secret", () => {
+  test("its hello reaches the relay even with the services in memory", async () => {
+    pair = await createWalletRelayPair();
+    await pair.installation.client.services();
+    await pair.relay.db.update(rows).set({ lastSeenAt: new Date(0) });
+    await pair.installation.client.services();
+    expect((await pair.relay.db.select().from(rows))[0]?.lastSeenAt.getTime()).toBe(0);
+    await pair.installation.client.hello();
+    expect((await pair.relay.db.select().from(rows))[0]?.lastSeenAt.getTime()).toBeGreaterThan(0);
+  });
+
+  test("a wallet read through the real client makes it used, with no header naming the workspace", async () => {
+    pair = await createWalletRelayPair();
+    await pair.installation.client.transport()("GET", `/v1/wallets/${org(7)}/balance`);
+    const [row] = await pair.relay.db.select().from(rows);
+    expect(row?.firstOrgId).toBe(org(7));
+    expect(row?.usedAt).not.toBeNull();
+  });
+
+  test("the keys come from its own variable and the master secret, so either one still proves it", () => {
     const DOUGBOT_SECRET = "m".repeat(48);
-    const derived = walletRecoveryKey({ DOUGBOT_SECRET });
-    expect(derived).toMatch(/^[0-9a-f]{64}$/);
     const own = { WALLET_RECOVERY_KEY: "r".repeat(64) };
-    expect(walletRecoveryKey({ DOUGBOT_SECRET, ...own })).not.toBe(derived);
-    expect(walletRecoveryKey({ DOUGBOT_SECRET: "x".repeat(48), ...own })).toBe(
-      walletRecoveryKey({ DOUGBOT_SECRET, ...own }),
-    );
+    const [alone] = walletRecoveryKey({ DOUGBOT_SECRET }).split(",");
+    expect(alone).toMatch(/^[0-9a-f]{64}$/);
+    const both = walletRecoveryKey({ DOUGBOT_SECRET, ...own }).split(",");
+    expect(both).toHaveLength(2);
+    expect(both[1]).toBe(alone as string);
+    expect(walletRecoveryKey({ DOUGBOT_SECRET: "x".repeat(48), ...own }).split(",")[0]).toBe(both[0] as string);
   });
 });

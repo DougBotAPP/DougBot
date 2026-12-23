@@ -170,17 +170,32 @@ export async function authenticateWalletRelay(
   const moved = address !== null && address !== row.publicUrl;
   const first = row.usedAt === null && workspace !== false;
   const org = row.firstOrgId === null && isUuid(workspace) ? workspace : null;
-  if (moved || first || org || now.getTime() - row.lastSeenAt.getTime() >= SEEN_EVERY_MS) {
+  // Taken for one that was gone, and here it is: it stands on its own again (addendum 2026-12-23).
+  const back = row.succeededBy !== null;
+  if (moved || first || org || back || now.getTime() - row.lastSeenAt.getTime() >= SEEN_EVERY_MS) {
     const set = {
       lastSeenAt: now,
       ...(moved ? { publicUrl: address } : {}),
       ...(first ? { usedAt: now } : {}),
       ...(org ? { firstOrgId: org } : {}),
+      ...(back ? { succeededBy: null, succeededAt: null } : {}),
     };
     await db.update(installations).set(set).where(eq(installations.id, row.id));
     Object.assign(row, set);
   }
   return row;
+}
+
+/**
+ * A wallet's call names its workspace in the path, not in `x-dougbot-org`: noted as the header is, so an installation
+ * that only buys credits and makes media is used too, and never forgotten with credits in its wallets.
+ */
+export async function noteWalletRelayWorkspace(db: Database, row: WalletRelayInstallation, orgId: string) {
+  if (row.usedAt && row.firstOrgId) return;
+  await db
+    .update(installations)
+    .set({ usedAt: row.usedAt ?? new Date(), firstOrgId: row.firstOrgId ?? orgId })
+    .where(eq(installations.id, row.id));
 }
 
 /** One request's share of an installation's per-minute limit. */
@@ -266,7 +281,7 @@ export async function reattachWalletRelay(
   const secret = randomToken(32);
   const rows = await db
     .update(installations)
-    .set({ secretHash: sha256(secret) })
+    .set({ secretHash: sha256(secret), succeededBy: null, succeededAt: null })
     .where(and(eq(installations.id, id), eq(installations.publicUrl, given)))
     .returning({ id: installations.id });
   return rows[0] ? { ok: true, id: rows[0].id, secret, facts } : { ok: false, why: "unknown" };

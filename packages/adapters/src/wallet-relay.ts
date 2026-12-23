@@ -171,6 +171,8 @@ export interface WalletRelayClient {
   registered(): boolean;
   /** Its proof for the relay's question (`walletRelayProof`); null with no usable identity. Never registers. */
   prove(nonce: string): Promise<string | null>;
+  /** Asks the relay for its services now, never from memory: it sees this installation is alive. */
+  hello(): Promise<void>;
 }
 
 /** How long `services()` keeps the relay's answer. */
@@ -415,6 +417,11 @@ export function createWalletRelayClient(o: {
     async prove(nonce) {
       const who = await o.credentials.get().catch(() => null);
       return who ? walletRelayProof(createHash("sha256").update(who.secret).digest("hex"), nonce) : null;
+    },
+
+    async hello() {
+      if (services) services = { ...services, at: Number.NEGATIVE_INFINITY };
+      await readServices();
     },
 
     async socket(path, { org, query }) {

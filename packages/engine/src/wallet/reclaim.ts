@@ -2,8 +2,8 @@ import { walletRelayProof, type ZimMedia } from "@dougbot/adapters";
 import {
   aliasedTable,
   and,
+  asc,
   type Database,
-  desc,
   eq,
   exists,
   gt,
@@ -37,31 +37,63 @@ const { walletRelayInstallations: installations } = schema;
 
 /** How many times a proof is asked for, and how long until the next: a server may take a while to be reachable. */
 const RETRY_MINUTES = [1, 2, 5, 15, 60, 360, 1440, 1440] as const;
+/**
+ * How long the older one must have said nothing: a live installation calls every few minutes (the workers'
+ * `walletRelayHello`), and its last calls' charges and sessions have time to be settled.
+ */
+const QUIET_MS = 15 * 60_000;
+/** How long a wallet still owing, or a wallet service that didn't answer, is left before another look. */
+const AGAIN_MS = 5 * 60_000;
 /** How long a server that moved on is looked at again: a payment approved late lands in the old wallet. */
 const RESWEEP_MS = 4 * 24 * 3600_000;
 const PROOF_MAX_BYTES = 1024;
 const RECOVERY = /^[0-9a-f]{64}$/;
 
 /** Hosts handed to whoever asks next: having one now says nothing of who had it before. */
-const LENT_HOSTS = ["trycloudflare.com", "ngrok-free.app", "ngrok-free.dev", "ngrok.app", "ngrok.io", "loca.lt"];
+const LENT_HOSTS = [
+  "trycloudflare.com",
+  "ngrok-free.app",
+  "ngrok-free.dev",
+  "ngrok.app",
+  "ngrok.dev",
+  "ngrok.io",
+  "loca.lt",
+  "lhr.life",
+  "localhost.run",
+  "serveo.net",
+  "sslip.io",
+  "nip.io",
+];
 
 /**
  * What an installation proves itself with after losing its database: from `WALLET_RECOVERY_KEY` (the installers keep it
- * in the person's home, outside the server's folder), else from the master secret, which outlives a wiped database when
- * the `.env` stays.
+ * in the person's home, outside the server's folder) and from the master secret, which outlives a wiped database when
+ * the `.env` stays. Both are said, as one header: a server that only later got the first is still known by the second.
  */
 export function walletRecoveryKey(config: { WALLET_RECOVERY_KEY?: string; DOUGBOT_SECRET: string }): string {
-  return deriveSecret(config.WALLET_RECOVERY_KEY ?? config.DOUGBOT_SECRET, "wallet-recovery");
+  return [config.WALLET_RECOVERY_KEY, config.DOUGBOT_SECRET]
+    .filter((key) => key !== undefined)
+    .map((key) => deriveSecret(key, "wallet-recovery"))
+    .join(",");
 }
 
-/** Keeps the hash of the recovery key an authenticated installation sent; a new one has its proofs tried again. */
-export async function noteWalletRecovery(db: Database, installation: WalletRelayInstallation, key: unknown) {
-  if (typeof key !== "string" || !RECOVERY.test(key)) return;
-  const hash = sha256(key);
-  if (hash === installation.recoveryHash) return;
+/**
+ * Keeps the hashes of the recovery keys an authenticated installation sent. New ones get one more try, at the end of the
+ * queue: changing them over and over never holds up another's.
+ */
+export async function noteWalletRecovery(db: Database, installation: WalletRelayInstallation, said: unknown) {
+  if (typeof said !== "string" || said.length > 200) return;
+  const keys = said.split(",");
+  if (keys.length > 2 || !keys.every((key) => RECOVERY.test(key))) return;
+  const hashes = keys.map(sha256);
+  if (hashes.join() === installation.recoveryHashes?.join()) return;
   await db
     .update(installations)
-    .set({ recoveryHash: hash, claimAttempts: 0, claimNextAt: null })
+    .set({
+      recoveryHashes: hashes,
+      claimAttempts: sql`least(${installations.claimAttempts}, ${RETRY_MINUTES.length - 1})`,
+      claimNextAt: new Date(),
+    })
     .where(eq(installations.id, installation.id));
 }
 
@@ -70,6 +102,8 @@ export interface ReclaimDeps {
   media: Pick<ZimMedia, "takeOver">;
   /** Told a wallet's balance changed. */
   forgetBalance?: (wallet: string) => void;
+  /** Told what the wallet service didn't take; it is tried again. */
+  failed?: (error: unknown, from: string, to: string) => void;
   /** Reaches an installation's address: the public-address guard's own by default. */
   fetch?: typeof fetch;
   resolveHost?: ResolveHost;
@@ -85,15 +119,16 @@ export interface ReclaimedCredits {
 export async function reclaimWalletRelayCredits(deps: ReclaimDeps, now = new Date()): Promise<ReclaimedCredits[]> {
   const { db } = deps;
   const old = aliasedTable(installations, "old");
-  // The older ones at this address: used, not cut off, not taken already, and quiet since before this one came.
+  // The older ones at this address: not cut off, not taken already, quiet since before this one came and quiet now.
   const older = and(
     eq(old.publicUrl, installations.publicUrl),
     lt(old.id, installations.id),
-    isNotNull(old.usedAt),
     isNull(old.blockedAt),
     isNull(old.succeededBy),
     lt(old.lastSeenAt, installations.createdAt),
+    lt(old.lastSeenAt, new Date(now.getTime() - QUIET_MS)),
   );
+  const sameKey = sql<boolean>`coalesce(${old.recoveryHashes} && ${installations.recoveryHashes}, false)`;
   const waiting = await db
     .select()
     .from(installations)
@@ -108,16 +143,12 @@ export async function reclaimWalletRelayCredits(deps: ReclaimDeps, now = new Dat
           db
             .select({ one: sql`1` })
             .from(old)
-            .where(
-              and(
-                older,
-                or(eq(old.recoveryHash, installations.recoveryHash), sql`${installations.publicUrl} like 'https://%'`),
-              ),
-            ),
+            .where(and(older, or(sameKey, sql`${installations.publicUrl} like 'https://%'`))),
         ),
       ),
     )
-    .orderBy(desc(installations.id))
+    // Whoever waited longest first, one never tried before all.
+    .orderBy(sql`${installations.claimNextAt} asc nulls first`, asc(installations.id))
     .limit(20);
 
   const done: ReclaimedCredits[] = [];
@@ -129,16 +160,30 @@ export async function reclaimWalletRelayCredits(deps: ReclaimDeps, now = new Dat
       .set({ claimAttempts: mine.claimAttempts + 1, claimNextAt: new Date(now.getTime() + wait * 60_000) })
       .where(eq(installations.id, mine.id));
     const candidates = await db
-      .select({ id: old.id, recoveryHash: old.recoveryHash })
+      .select({ id: old.id, byKey: sameKey })
       .from(old)
       .innerJoin(installations, eq(installations.id, mine.id))
       .where(older);
-    const byKey = candidates.filter((c) => mine.recoveryHash !== null && c.recoveryHash === mine.recoveryHash);
+    const byKey = candidates.filter((c) => c.byKey);
     const proven = byKey.length === candidates.length || !(await holdsAddress(deps, mine)) ? byKey : candidates;
+    let again = false;
     for (const { id } of proven) {
-      const moved = await succeed(deps, id, mine, now).catch(() => null);
+      // What it still owes comes out of its wallets first: credits already spent never move.
+      const moved = (await owes(db, id, now))
+        ? null
+        : await succeed(deps, id, mine, now).catch((error) => {
+            deps.failed?.(error, id, mine.id);
+            return null;
+          });
       if (moved?.credits) done.push(moved);
+      again ||= moved === null;
     }
+    // Proven, only not possible yet: that is no failed proof.
+    if (again)
+      await db
+        .update(installations)
+        .set({ claimAttempts: mine.claimAttempts, claimNextAt: new Date(now.getTime() + AGAIN_MS) })
+        .where(eq(installations.id, mine.id));
   }
   return done;
 }
@@ -150,10 +195,15 @@ export async function resweepReclaimedCredits(deps: ReclaimDeps, now = new Date(
     .select({ from: old.id, to: installations })
     .from(old)
     .innerJoin(installations, eq(installations.id, old.succeededBy))
-    .where(gt(old.succeededAt, new Date(now.getTime() - RESWEEP_MS)));
+    // Never from one that called again since: it is alive, and its credits are its own.
+    .where(and(gt(old.succeededAt, new Date(now.getTime() - RESWEEP_MS)), lte(old.lastSeenAt, old.succeededAt)));
   const done: ReclaimedCredits[] = [];
   for (const { from, to } of recent) {
-    const moved = await take(deps, from, to).catch(() => null);
+    if (await owes(deps.db, from, now)) continue;
+    const moved = await take(deps, from, to).catch((error) => {
+      deps.failed?.(error, from, to.id);
+      return null;
+    });
     if (moved?.credits) done.push(moved);
   }
   return done;
@@ -161,14 +211,47 @@ export async function resweepReclaimedCredits(deps: ReclaimDeps, now = new Date(
 
 /**
  * The operator's own word for it, where neither proof can be given (an address on a private network, a folder deleted
- * with its `.env`): the two ids, checked against the facts by a person (`main.ts wallet-relay-reclaim`).
+ * with its `.env`) or the older server came back from a backup: the two ids, in either direction, checked against the
+ * facts by a person (`main.ts wallet-relay-reclaim`). `owing`: the first one has calls still to be charged.
  */
-export async function reclaimByHand(deps: ReclaimDeps, from: string, to: string): Promise<ReclaimedCredits | null> {
-  if (!isUuid(from) || !isUuid(to) || from >= to) return null;
+export async function reclaimByHand(
+  deps: ReclaimDeps,
+  from: string,
+  to: string,
+  now = new Date(),
+): Promise<ReclaimedCredits | "refused" | "owing"> {
+  if (!isUuid(from) || !isUuid(to) || from === to) return "refused";
   const [mine] = await deps.db.select().from(installations).where(eq(installations.id, to)).limit(1);
   const [theirs] = await deps.db.select().from(installations).where(eq(installations.id, from)).limit(1);
-  if (!mine?.firstOrgId || !theirs || (theirs.succeededBy && theirs.succeededBy !== to)) return null;
-  return succeed(deps, from, mine, new Date());
+  if (!mine?.firstOrgId || !theirs || (theirs.succeededBy && theirs.succeededBy !== to)) return "refused";
+  if (await owes(deps.db, from, now)) return "owing";
+  // The one that receives stands on its own again, or the hourly look would take them straight back.
+  await deps.db.update(installations).set({ succeededBy: null, succeededAt: null }).where(eq(installations.id, to));
+  return succeed(deps, from, mine, now);
+}
+
+/** Whether an installation's wallets have calls running or not yet charged: holds, charges to send, voice sessions. */
+async function owes(db: Database, id: string, now: Date): Promise<boolean> {
+  const prefix = `r_${walletKeyId(id)}_`;
+  const { walletCharges: charges, walletRelayHolds: holds, walletRelaySessions: sessions } = schema;
+  const [charge] = await db
+    .select({ one: sql`1` })
+    .from(charges)
+    .where(and(sql`starts_with(${charges.wallet}, ${prefix})`, isNull(charges.sentAt), isNull(charges.failedAt)))
+    .limit(1);
+  if (charge) return true;
+  const [hold] = await db
+    .select({ one: sql`1` })
+    .from(holds)
+    .where(and(sql`starts_with(${holds.wallet}, ${prefix})`, gt(holds.expiresAt, now)))
+    .limit(1);
+  if (hold) return true;
+  const [session] = await db
+    .select({ one: sql`1` })
+    .from(sessions)
+    .where(and(eq(sessions.installationId, id), isNull(sessions.chargedAt), isNull(sessions.failedAt)))
+    .limit(1);
+  return Boolean(session);
 }
 
 /** The credits first, then the mark: a crash between them moves nothing twice (the service takes what is there). */
