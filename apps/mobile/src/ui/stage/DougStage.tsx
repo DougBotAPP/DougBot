@@ -87,14 +87,6 @@ export function setStageLift(y: number) {
 }
 
 /**
- * A screen has the logo in the middle of the screen now (the one under the launch): the launch's tile stays where it
- * is and hands over to it instead of lifting away. Not after a restart that found the stage elsewhere.
- */
-export function stageCovers(): boolean {
-  return store.active()?.request.shape.kind === "cover";
-}
-
-/**
  * The room the logo takes at the top of a page, as a style for an empty view before the page's content: as tall as the
  * stage's edge at every frame, so the content rides right under the logo as it moves.
  */

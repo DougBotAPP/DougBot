@@ -753,6 +753,25 @@ test("long work past the line on its owner's plan goes on with a free account be
   expect(moveOf((await runs(fx))[0])).toMatchObject({ from: OWN1, to: OWN2 });
 });
 
+/**
+ * A person's request that already paused once: long work too, and the one that may still go on with another account. A
+ * routine waits for its own plan instead (ADR doug-0003, addendum 2026-12-23; `routine-waits-for-its-plan.test.ts`).
+ */
+async function longAsk(fx: Fixture, handle = "dev") {
+  await ask(fx, `@${handle} confere os deploys`);
+  await fx.db
+    .update(schema.agentRuns)
+    .set({
+      transcript: {
+        system: [],
+        messages: [{ role: "user", content: [{ type: "text", text: "confere os deploys" }] }],
+        notesAt: 0,
+        usagePause: { paused: true },
+      } as never,
+    })
+    .where(eq(schema.agentRuns.status, "queued"));
+}
+
 /** A scheduled slot of a routine: long work by kind. */
 async function scheduledSlot(fx: Fixture) {
   const deps = { db: fx.db, pubsub: fx.pubsub, context: fx.context };
@@ -778,19 +797,19 @@ test("long work at the pause line goes on with the next account under it, quietl
   await usage(OWN2, 99);
   await usage(WALTER_ALL, 40);
   const { brain, seen } = scripted(() => answers);
-  await scheduledSlot(fx);
+  await longAsk(fx);
   await drainOutbox(fx.db, handlersWith(fx, brain));
   expect(seen.map((t) => t.account?.id)).toEqual([WALTER_ALL]);
   const [run] = await runs(fx);
   expect(run?.status).toBe("done");
   // Someone else's plan is lent to the run: its long work never spends that plan's paid extra usage.
   expect(moveOf(run)).toMatchObject({ to: WALTER_ALL, lentBy: walter.id });
-  // A routine's run says nothing in the conversation.
+  // A move at the pause line onto a free account is no limit reached: nothing is said of one.
   expect(await notes(fx, "plan_account_moved")).toHaveLength(0);
 
   // Every account over the line: it pauses on its own.
   await usage(WALTER_ALL, 99);
-  await scheduledSlot(fx);
+  await longAsk(fx);
   await drainOutbox(fx.db, handlersWith(fx, brain));
   expect(seen).toHaveLength(1);
   const [, paused] = await runs(fx);
@@ -925,7 +944,7 @@ test("long work moved onto a teammate's account that reaches the line there wait
   await usage(WALTER_ALL, 40);
   await usage(OWN1, 99, iso(3 * 3600_000));
   const { brain, seen } = fillsTheWeek(fx);
-  await scheduledSlot(fx);
+  await longAsk(fx);
   await drainOutbox(fx.db, handlersWith(fx, brain));
   expect(seen.map((t) => t.account?.id)).toEqual([WALTER_ALL]);
   const [run] = await runs(fx);
@@ -943,7 +962,7 @@ test("long work on a teammate's account it moved to stops at that plan's line, t
   await usage(WALTER_ALL, 40);
   await usage(OWN1, 99, iso(3 * 3600_000));
   const { brain, seen } = fillsTheWeek(fx, 1, true);
-  await scheduledSlot(fx);
+  await longAsk(fx);
   await drainOutbox(fx.db, handlersWith(fx, brain));
   // One turn on Walter's account, then a wait: never a second turn there on Walter's paid extra usage.
   expect(seen.map((t) => t.account?.id)).toEqual([WALTER_ALL]);
@@ -1074,7 +1093,7 @@ test("long work on a plan lent to its agent never goes back into that plan's pai
     .where(eq(schema.machineAccounts.id, WALTER_ALL));
   await usage(OWN1, 40);
   const { brain, seen } = fillsTheWeek(fx);
-  await scheduledSlot(fx);
+  await longAsk(fx);
   await drainOutbox(fx.db, handlersWith(fx, brain));
   expect(seen.map((t) => t.account?.id)).toEqual([OWN1]);
   const [run] = await runs(fx);
@@ -1102,7 +1121,7 @@ test("long work whose turn the plan cut on the account it moved to stays there a
         ]
       : answers,
   );
-  await scheduledSlot(fx);
+  await longAsk(fx);
   const handlers = handlersWith(fx, brain);
   await drainOutbox(fx.db, handlers);
   expect(moveOf((await runs(fx))[0])?.to).toBe(OWN2);
@@ -1393,19 +1412,7 @@ test("Lodi's long work on its person's other account it moved to stops at that p
   await setAgentBrain({ db: fx.db }, fx.owner.id, fx.org.id, lodi.id, { brain: "claude_code", account: OWN1 });
   await fx.db.insert(schema.channelMembers).values({ orgId: fx.org.id, channelId: fx.general.id, agentId: lodi.id });
   const { brain, seen } = fillsTheWeek(fx, 1, true);
-  const deps = { db: fx.db, pubsub: fx.pubsub, context: fx.context };
-  const routine = await createRoutine(deps, fx.owner.id, fx.org.id, {
-    name: "Deploys",
-    agentId: lodi.id,
-    prompt: "Check the deploys.",
-    target: { type: "channel", channelId: fx.general.id },
-    trigger: { type: "schedule", phrase: "todo dia às 8h" },
-  });
-  await runRoutineNow(deps, fx.owner.id, fx.org.id, routine.id);
-  await fx.db
-    .update(schema.routineRuns)
-    .set({ trigger: "schedule" })
-    .where(eq(schema.routineRuns.routineId, routine.id));
+  await longAsk(fx, lodi.handle);
   await drainOutbox(fx.db, handlersWith(fx, brain));
   // Its person's own account, yet the right hand's long work never spends paid extra usage: one turn, then a wait.
   expect(seen.map((t) => t.account?.id)).toEqual([OWN2]);

@@ -1,4 +1,5 @@
 import { deflateSync, inflateSync } from "node:zlib";
+import { jpegFrame } from "@dougbot/tokens/images";
 
 /**
  * Pictures as PDF image objects (ADR 0198), in pure TypeScript: a JPEG goes in as it is (DCT, the reader decodes it),
@@ -48,42 +49,26 @@ function exifOrientation(b: Uint8Array, start: number, length: number): number {
 }
 
 export function jpegImage(b: Uint8Array): PdfImage | null {
-  if (b[0] !== 0xff || b[1] !== 0xd8) return null;
-  let i = 2;
   let orientation = 1;
   let adobe = false;
-  while (i + 4 <= b.length) {
-    if (b[i] !== 0xff) return null;
-    const marker = b[i + 1] as number;
-    if (marker === 0xff) {
-      i++;
-      continue;
-    }
-    const length = ((b[i + 2] ?? 0) << 8) | (b[i + 3] ?? 0);
-    if (marker === 0xe1) orientation = exifOrientation(b, i + 4, length - 2);
-    if (marker === 0xee && String.fromCharCode(...b.subarray(i + 4, i + 9)) === "Adobe") adobe = true;
-    const sof = marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc;
-    if (sof) {
-      const height = ((b[i + 5] ?? 0) << 8) | (b[i + 6] ?? 0);
-      const width = ((b[i + 7] ?? 0) << 8) | (b[i + 8] ?? 0);
-      const components = b[i + 9] ?? 3;
-      if (!width || !height) return null;
-      const space = components === 1 ? "/DeviceGray" : components === 4 ? "/DeviceCMYK" : "/DeviceRGB";
-      // Photoshop writes CMYK inverted (its Adobe marker says so).
-      const decode = components === 4 && adobe ? " /Decode [1 0 1 0 1 0 1 0]" : "";
-      const turn = orientation === 3 ? 180 : orientation === 6 ? 90 : orientation === 8 ? 270 : 0;
-      return {
-        width,
-        height,
-        dict: `/ColorSpace ${space} /BitsPerComponent 8 /Filter /DCTDecode${decode}`,
-        data: b,
-        turn,
-      };
-    }
-    if (marker === 0xd9 || marker === 0xda) return null;
-    i += 2 + length;
-  }
-  return null;
+  const frame = jpegFrame(b, (marker, start, length) => {
+    if (marker === 0xe1) orientation = exifOrientation(b, start, length);
+    if (marker === 0xee && length >= 5 && String.fromCharCode(...b.subarray(start, start + 5)) === "Adobe")
+      adobe = true;
+  });
+  if (!frame) return null;
+  const { width, height, components } = frame;
+  const space = components === 1 ? "/DeviceGray" : components === 4 ? "/DeviceCMYK" : "/DeviceRGB";
+  // Photoshop writes CMYK inverted (its Adobe marker says so).
+  const decode = components === 4 && adobe ? " /Decode [1 0 1 0 1 0 1 0]" : "";
+  const turn = orientation === 3 ? 180 : orientation === 6 ? 90 : orientation === 8 ? 270 : 0;
+  return {
+    width,
+    height,
+    dict: `/ColorSpace ${space} /BitsPerComponent 8 /Filter /DCTDecode${decode}`,
+    data: b,
+    turn,
+  };
 }
 
 // ── PNG ──────────────────────────────────────────────────────────────────────

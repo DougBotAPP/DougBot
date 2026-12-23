@@ -7,9 +7,11 @@
  * Copies are joined by a person (the agent's page), by bringing an agent from another workspace (`carryOver`), and on
  * their own for a person who owns several workspaces: their agents of the same handle there (`autoLinkTwins`).
  */
+
 import { createHash } from "node:crypto";
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, isNull, lt, or, rowsOf, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { insertAnchored, joinInstructions, mergeInstructions } from "./agent-twins-merge";
 import { ownsOrManagesAgent } from "./audience";
 import { recordAudit } from "./audit";
@@ -267,13 +269,7 @@ export async function unlinkTwin(db: Database, actorId: string | null, agentId: 
 
 // ── What a person sees and does ─────────────────────────────────────────────
 
-export interface TwinCopy {
-  agentId: string;
-  orgId: string;
-  orgName: string;
-  name: string;
-  handle: string;
-}
+export type TwinCopy = AppApi.AgentTwinCopy;
 
 export interface TwinView {
   /** The other copies, in the person's other workspaces they are a member of. */

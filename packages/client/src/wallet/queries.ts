@@ -1,4 +1,5 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useQuery } from "@tanstack/react-query";
+import { useApiMutation, useApiQuery } from "../api/api-hooks";
 import { authConfigQuery } from "../api/boot-queries";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
@@ -19,15 +20,8 @@ const walletOf = (api: ApiClient) => {
   return api.wallet;
 };
 
-export const useWallet = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: walletKeys.view(orgId),
-    queryFn: () => walletOf(api).view(orgId),
-    enabled,
-    retry: false,
-  });
-};
+export const useWallet = (orgId: string, enabled = true) =>
+  useApiQuery(walletKeys.view(orgId), (api) => walletOf(api).view(orgId), { enabled, retry: false });
 
 /**
  * The server's way to the wallet, asked again by itself while the server hasn't reached it: the wallet's page, which
@@ -43,23 +37,13 @@ export const useWalletReach = () => {
 };
 
 /** Switches a service; the answer is the view again, so the page shows it at once. */
-export const useSetWalletService = (orgId: string) => {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+export const useSetWalletService = (orgId: string) =>
+  useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({ service, on }: { service: WalletServiceId; on: boolean }): Promise<WalletView> =>
       walletOf(api).setService(orgId, service, on),
     onSuccess: (view) => qc.setQueryData(walletKeys.view(orgId), view),
     onSettled: () => qc.invalidateQueries({ queryKey: walletKeys.view(orgId) }),
-  });
-};
+  }));
 
-export const useWalletHistory = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: walletKeys.history(orgId),
-    queryFn: () => walletOf(api).history(orgId),
-    enabled,
-    retry: false,
-  });
-};
+export const useWalletHistory = (orgId: string, enabled = true) =>
+  useApiQuery(walletKeys.history(orgId), (api) => walletOf(api).history(orgId), { enabled, retry: false });

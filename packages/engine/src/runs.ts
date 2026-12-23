@@ -1,8 +1,10 @@
-import { and, type Executor, eq, notInArray, type SQL, schema, sql } from "@dougbot/db";
+import { and, type Executor, eq, inArray, notInArray, rowsOf, type SQL, schema, sql } from "@dougbot/db";
 import { PROVIDERS, type ProviderCause, ProviderError, providerCause, withoutModelNames } from "@dougbot/providers";
+import { batchById } from "./batch-by-id";
 import { BRAIN_NAMES, type ComputerBrainKind, planName } from "./brains/types";
 import { caches, cachesEnabled, markOrgResource } from "./cache";
-import { cutText, pgSafeJson } from "./format";
+import { isUniqueViolation } from "./errors";
+import { cutText, pgSafeStringify } from "./format";
 import { GUARDRAIL_PAUSED_ERROR, type GuardrailPauseMatch } from "./guardrails";
 import { recordRunFinished } from "./operator-events";
 import { standingErrorDetail } from "./standing";
@@ -12,6 +14,7 @@ import { parseUsageCapRunError, USAGE_CAP_ERROR } from "./usage-caps";
 const { agentRuns, agentRunSteps } = schema;
 
 export type AgentRun = typeof agentRuns.$inferSelect;
+
 export type RunStatus = AgentRun["status"];
 
 /**
@@ -19,17 +22,34 @@ export type RunStatus = AgentRun["status"];
  * stays until a turn answers, so a run that waits on its computer or its plan since (`waitingMachineId`,
  * `waitingForBrain`) reads as that wait, never as the provider being down.
  */
-export const outageParkedSql = sql<boolean>`(${agentRuns.status} = 'waiting_input' and ${agentRuns.transcript} -> 'outage' is not null
-  and ${agentRuns.waitingMachineId} is null and ${agentRuns.transcript} -> 'waitingForBrain' is null)`;
+export function outageIn(alias: string) {
+  const r = sql.identifier(alias);
+  return sql<boolean>`(${r}.status = 'waiting_input' and ${r}.waiting_machine_id is null
+    and jsonb_typeof(${r}.transcript -> 'outage') is not distinct from 'object'
+    and ${r}.transcript ->> 'waitingForBrain' is null)`;
+}
 
-/** For a select over `agent_runs`: the parked outage is a spent quota, with when it renews if the provider said. */
-export const outageQuotaSql = sql<{ until?: string } | null>`case when ${outageParkedSql}
-  then ${agentRuns.transcript} -> 'outage' -> 'quota' end`;
+export const outageParkedSql = outageIn("agent_runs");
+
+/** The parked outage is a spent quota, with when it renews if the provider said. */
+export const outageQuotaIn = (alias: string) =>
+  sql<{ until?: string } | null>`case when ${outageIn(alias)}
+    then ${sql.identifier(alias)}.transcript -> 'outage' -> 'quota' end`;
+
+export const outageQuotaSql = outageQuotaIn("agent_runs");
 
 /** `outageParkedSql` for a loaded run. */
 export function outageParkedOf(run: Pick<AgentRun, "status" | "waitingMachineId" | "transcript">): boolean {
   const t = run.transcript as { outage?: unknown; waitingForBrain?: unknown } | null;
-  return run.status === "waiting_input" && !run.waitingMachineId && Boolean(t?.outage) && !t?.waitingForBrain;
+  const outage = t?.outage;
+  return (
+    run.status === "waiting_input" &&
+    !run.waitingMachineId &&
+    outage !== null &&
+    typeof outage === "object" &&
+    !Array.isArray(outage) &&
+    t?.waitingForBrain == null
+  );
 }
 
 /**
@@ -77,7 +97,8 @@ export const shownStatusSql = sql`(case when r.status = 'running' and r.waiting_
 export const usageWaitSql = sql<"plan" | "budget" | null>`(case when ${agentRuns.status} = 'waiting_input'
   and ${agentRuns.waitingMachineId} is null then (case ${agentRuns.transcript}->'waitingForBrain'->>'code'
   when 'plan_limit' then 'plan' when 'budget' then 'budget'
-  when 'usage_pause' then coalesce(${agentRuns.transcript}->'waitingForBrain'->>'source', 'plan') end) end)`;
+  when 'usage_pause' then case when ${agentRuns.transcript}->'waitingForBrain'->>'source' = 'budget'
+    then 'budget' else 'plan' end end) end)`;
 
 /** `usageWaitSql` for a loaded run. */
 export function usageWaitOf(run: Pick<AgentRun, "status" | "waitingMachineId" | "transcript">) {
@@ -127,7 +148,7 @@ export const KEPT_ON_HOLD = "plan_hold";
 /** A run's error when the person behind it is at their monthly AI limit (ADR 0141): its card says so. */
 export const PERSON_LIMIT = "person_limit" as const;
 /** A run's error when a workspace or agent daily/monthly usage cap blocked new work. */
-export const USAGE_CAP = USAGE_CAP_ERROR;
+export { USAGE_CAP_ERROR as USAGE_CAP };
 /**
  * A run's error when the workspace's kill switch stopped it before its first turn
  * (docs/adr/doug-0136-guardrails-and-governance.md): `guardrail_paused:<scope>[:<reason>]`.
@@ -174,33 +195,25 @@ const COMPUTER_ERRORS = new Set(["runner_error", "runner_failed"]);
 const OTHER_FAILED = /^[a-z]+(?:_[a-z]+)*_failed$/;
 
 /** A CLI's failed turn (`BrainFailure.code`), by the brain whose CLI it is. */
-const CLI_CODES: Readonly<Record<string, ComputerBrainKind>> = {
-  claude_failed: "claude_code",
-  codex_failed: "codex",
-  cursor_failed: "cursor",
-  opencode_failed: "opencode",
-  grok_failed: "grok",
-  antigravity_failed: "antigravity",
-  devin_failed: "devin",
-};
-/** The runner's causes that are the provider's answer or link (runner protocol 50), never the CLI's or the computer's. */
-const PROVIDER_CAUSES: ReadonlySet<string> = new Set([
-  "quota",
-  "billing",
-  "provider_transient",
-  "auth_rejected",
-  "account_disabled",
-  "network",
-  "timeout",
+const CLI_CODES = new Map<string, ComputerBrainKind>([
+  ["claude_failed", "claude_code"],
+  ["codex_failed", "codex"],
+  ["cursor_failed", "cursor"],
+  ["opencode_failed", "opencode"],
+  ["grok_failed", "grok"],
+  ["antigravity_failed", "antigravity"],
+  ["devin_failed", "devin"],
 ]);
-/** The status a provider's cause stands for when the CLI gave none, so it reads as a key's would. */
-const CAUSE_STATUS: Readonly<Record<string, number>> = {
-  quota: 429,
-  billing: 402,
-  provider_transient: 503,
-  network: 503,
-  timeout: 504,
-};
+/** Provider or link failures (protocol 50), with a fallback status only where the cause implies one. */
+const PROVIDER_CAUSES = new Map<string, number | undefined>([
+  ["quota", 429],
+  ["billing", 402],
+  ["provider_transient", 503],
+  ["auth_rejected", undefined],
+  ["account_disabled", undefined],
+  ["network", 503],
+  ["timeout", 504],
+]);
 /** "API Error: 529 {…}": a provider's answer, as Claude Code words it. */
 const API_ERROR = /\bAPI Error:? (\d{3})\b/;
 /**
@@ -216,7 +229,7 @@ const ENDED =
 const BARE_RESULT = /^\S.*? ended (?:with (?:\w+|an error)|without finishing the turn)$/;
 
 /** A CLI's own failed turn (`claude_failed`, `codex_failed`…), as against its computer's or its plan's. */
-export const isCliFailure = (code: string) => Object.hasOwn(CLI_CODES, code);
+export const isCliFailure = (code: string) => CLI_CODES.has(code);
 
 /** A CLI's failure, from its code and what it said (`BrainFailure`). */
 export interface CliFailure {
@@ -250,11 +263,11 @@ export function cliFailureOf(
   failure: CliFailure,
   account?: { provider?: string },
 ): { provider: ProviderError } | { brain: string; words: string; ended?: string } | null {
-  const kind = CLI_CODES[failure.code];
+  const kind = CLI_CODES.get(failure.code);
   if (!kind) return null;
   const { cause, httpStatus } = failure.provider ?? {};
   const status =
-    httpStatus ?? (Number(API_ERROR.exec(failure.message)?.[1]) || (cause ? CAUSE_STATUS[cause] : undefined));
+    httpStatus ?? (Number(API_ERROR.exec(failure.message)?.[1]) || (cause ? PROVIDER_CAUSES.get(cause) : undefined));
   if (status || (cause && PROVIDER_CAUSES.has(cause))) {
     const words = cliErrorWords(failure.message);
     const provider = new ProviderError(words, false, status, undefined, words || undefined);
@@ -348,7 +361,7 @@ const UNEXPLAINED = /^(?:provider error|provider rejected the request \([^)]*\)|
  * something to repeat; without it the apps say only that it answered with an error.
  */
 export function providerFailureOf(error: ProviderError) {
-  const found = providerCause(error);
+  const found = error.quota?.none && !error.platformKey ? "model_unavailable" : providerCause(error);
   const ours = error.platformKey && found !== null && OUR_KEY_CAUSES.has(found);
   return {
     cause: ours ? "ours" : (found ?? "said"),
@@ -418,7 +431,7 @@ export function runErrorDetail(error: string | null | undefined): {
       : { errorCode: "run.cli_stopped", errorParams: { brain } };
   }
   // Older rows kept only the CLI's code: whose CLI it was, not what it said.
-  const cliKind = CLI_CODES[error];
+  const cliKind = CLI_CODES.get(error);
   if (cliKind) return { errorCode: "run.cli_stopped", errorParams: { brain: BRAIN_NAMES[cliKind] } };
   // The runner refused a request of ours: nothing on the computer or the plan is wrong.
   if (error === "bad_request") return { errorCode: "run.our_error" };
@@ -663,7 +676,6 @@ export async function transitionRun(
     caches.orgResources.delete(`${row.orgId}:waitingInput`);
   }
   if (row && isTerminal(to)) {
-    nextStepSeq.delete(row.id);
     await recordRunFinished(
       db,
       row,
@@ -737,62 +749,68 @@ export async function runAtWork(db: Executor, runId: string): Promise<boolean> {
   return step !== undefined;
 }
 
-/** Per-run optimistic step sequence counter to avoid correlated `max(seq)` subqueries on every insert. */
-const nextStepSeq = new Map<string, number>();
-const MAX_TRACKED_RUN_SEQS = 4_000;
-
-function trackNextSeq(runId: string, next: number) {
-  if (!nextStepSeq.has(runId) && nextStepSeq.size >= MAX_TRACKED_RUN_SEQS) {
-    const oldest = nextStepSeq.keys().next().value;
-    if (oldest !== undefined) nextStepSeq.delete(oldest);
+/** Messages read between steps or live. Read only their ids, including on a resumed run. */
+export async function steeredMessageIds(db: Executor, orgId: string, scope: string[] | { workId: string }) {
+  const runs = Array.isArray(scope)
+    ? inArray(agentRunSteps.runId, scope)
+    : inArray(
+        agentRunSteps.runId,
+        db
+          .select({ id: agentRuns.id })
+          .from(agentRuns)
+          .where(and(eq(agentRuns.orgId, orgId), eq(agentRuns.workId, scope.workId))),
+      );
+  const rows = await db
+    .select({ ids: sql<unknown>`${agentRunSteps.data} -> 'steeredMessageIds'` })
+    .from(agentRunSteps)
+    .where(
+      and(
+        eq(agentRunSteps.orgId, orgId),
+        runs,
+        eq(agentRunSteps.kind, "context"),
+        sql`${agentRunSteps.data} ? 'steeredMessageIds'`,
+      ),
+    );
+  const read = new Set<string>();
+  for (const { ids } of rows) {
+    if (!Array.isArray(ids)) continue;
+    for (const id of ids) if (typeof id === "string") read.add(id);
   }
-  nextStepSeq.set(runId, next);
+  return [...read];
 }
 
-/**
- * Appends a step to a run's trail (numbered in order). Two at once read the same last number, and the unique
- * `(run_id, seq)` would fail the whole run: the loser takes the next one.
- */
-export async function addRunStep(
-  db: Executor,
-  run: Pick<AgentRun, "id" | "orgId">,
-  kind: StepKind,
-  data: Record<string, unknown>,
-) {
-  if (kind === "tool_result") markOrgResource(run.orgId, "toolResultSteps");
-  const safe = pgSafeJson(data);
-  const optimistic = nextStepSeq.get(run.id) ?? 1;
-  // Reserve the next number eagerly so concurrent calls on the same run in this process don't collide.
-  trackNextSeq(run.id, optimistic + 1);
-  const fast = await db
-    .insert(agentRunSteps)
-    .values({
-      orgId: run.orgId,
-      runId: run.id,
-      kind,
-      data: safe,
-      seq: optimistic,
-    })
-    .onConflictDoNothing()
-    .returning({ seq: agentRunSteps.seq });
-  if (fast.length > 0) return;
+type StepRun = Pick<AgentRun, "id" | "orgId">;
+type Step = { kind: StepKind; data: string };
+const appendTools = batchById((db, orgId, id, steps: Step[]) => appendSteps(db, { orgId, id }, steps));
 
+/** Concurrent tool calls in one run share one insert. Each still waits for its audit record before running. */
+export async function addRunStep(db: Executor, run: StepRun, kind: StepKind, data: Record<string, unknown>) {
+  if (kind === "tool_result") markOrgResource(run.orgId, "toolResultSteps");
+  const step = { kind, data: pgSafeStringify(data) };
+  if (kind === "tool_call" || kind === "tool_result") return appendTools(db, run.orgId, run.id, step);
+  return appendSteps(db, run, [step]);
+}
+
+/** Never fill a hole behind a reader's cursor. All offsets in a statement use the same snapshot of the maximum. */
+async function appendSteps(db: Executor, run: StepRun, steps: Step[]) {
+  const rows = steps.map(
+    ({ kind, data }, i) =>
+      sql`(${Bun.randomUUIDv7()}::uuid, ${i + 1}::int, ${kind}::agent_run_step_kind, ${data}::jsonb)`,
+  );
+  // A single row can skip a conflict inside an open transaction. A group must roll back together to keep its order.
+  const insert = sql`
+    insert into ${agentRunSteps} (id, org_id, run_id, seq, kind, data)
+    select step.id, ${run.orgId}, ${run.id},
+      (select coalesce(max(seq), 0) from ${agentRunSteps} where run_id = ${run.id}) + step.position,
+      step.kind, step.data
+    from (values ${sql.join(rows, sql`,`)}) as step(id, position, kind, data)
+    ${rows.length === 1 ? sql`on conflict (run_id, seq) do nothing` : sql``}
+    returning seq`;
   for (let i = 0; i < STEP_TRIES; i++) {
-    const added = await db
-      .insert(agentRunSteps)
-      .values({
-        orgId: run.orgId,
-        runId: run.id,
-        kind,
-        data: safe,
-        seq: sql`(select coalesce(max(${agentRunSteps.seq}), 0) + 1 from ${agentRunSteps} where ${agentRunSteps.runId} = ${run.id})`,
-      })
-      .onConflictDoNothing()
-      .returning({ seq: agentRunSteps.seq });
-    const row = added[0];
-    if (row) {
-      if ((nextStepSeq.get(run.id) ?? 0) <= row.seq) trackNextSeq(run.id, row.seq + 1);
-      return;
+    try {
+      if (rowsOf(await db.execute(insert)).length) return;
+    } catch (error) {
+      if (rows.length === 1 || !isUniqueViolation(error, "agent_run_steps_runId_seq_unique")) throw error;
     }
   }
   throw new Error(`No free step number on run ${run.id}`);

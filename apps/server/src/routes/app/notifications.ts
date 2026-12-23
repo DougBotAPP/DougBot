@@ -15,9 +15,9 @@ import {
   setNoticePref,
   snoozeNotification,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { ApprovalOrigin } from "./approvals";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Notifications"];
 
@@ -214,15 +214,13 @@ const NoticePrefs = z.object({
 export function notificationRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const nd = { db, pubsub: adapters.pubsub };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/notifications",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/notifications",
+    {
       summary: "The inbox: waiting first, then newest; counts per filter (done and snoozed left out)",
       request: {
         params: OrgParams,
@@ -236,7 +234,7 @@ export function notificationRoutes(deps: AppDeps) {
         200: json(z.object({ items: z.array(Notification), counts: Counts, nextCursor: z.string().nullable() })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const q = c.req.valid("query");
@@ -244,32 +242,26 @@ export function notificationRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/notifications/count",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/notifications/count",
+    {
       summary: "Unread and waiting (the sidebar badge)",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ unread: z.number().int(), waiting: z.number().int() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await notificationCounts(nd, c.get("user").id, orgId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/notifications/read-all",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/notifications/read-all",
+    {
       summary: "Mark everything (in a filter) read; returns the ids changed, for the undo",
       request: { params: OrgParams, body: body(z.object({ filter: Filter.optional() })) },
       responses: { 200: json(z.object({ ids: z.array(z.uuid()) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { filter } = c.req.valid("json");
@@ -277,18 +269,15 @@ export function notificationRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/notifications/done-all",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/notifications/done-all",
+    {
       summary: "Done for everything (in a filter) but what waits on you; returns the ids changed, for the undo",
       description:
         "Each leaves the inbox as with `POST …/{notificationId}/done` (undo it there with `done: false`). Approvals and questions waiting on you stay until answered; `waiting` and `done` change nothing.",
       request: { params: OrgParams, body: body(z.object({ filter: Filter.optional() })) },
       responses: { 200: json(z.object({ ids: z.array(z.uuid()) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { filter } = c.req.valid("json");
@@ -296,16 +285,13 @@ export function notificationRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/notifications/{notificationId}/read",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/notifications/{notificationId}/read",
+    {
       summary: "Mark one read or unread",
       request: { params: NotificationParams, body: body(z.object({ read: z.boolean() })) },
       responses: { 200: json(Notification), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, notificationId } = c.req.valid("param");
       const { read } = c.req.valid("json");
@@ -313,16 +299,13 @@ export function notificationRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/notifications/{notificationId}/done",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/notifications/{notificationId}/done",
+    {
       summary: "Done (out of the inbox), or undo it",
       request: { params: NotificationParams, body: body(z.object({ done: z.boolean() })) },
       responses: { 200: json(Notification), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, notificationId } = c.req.valid("param");
       const { done } = c.req.valid("json");
@@ -330,19 +313,16 @@ export function notificationRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/notifications/{notificationId}/snooze",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/notifications/{notificationId}/snooze",
+    {
       summary: "Hide it until a time (it comes back on top); `until: null` undoes it",
       request: {
         params: NotificationParams,
         body: body(z.object({ until: z.iso.datetime({ offset: true }).nullable() })),
       },
       responses: { 200: json(Notification), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, notificationId } = c.req.valid("param");
       const { until } = c.req.valid("json");
@@ -353,12 +333,9 @@ export function notificationRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/notifications/{notificationId}/reply",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/notifications/{notificationId}/reply",
+    {
       summary: "Reply to a routine alert in the agent's DM, preserving the alert open until resolved",
       request: {
         params: NotificationParams,
@@ -374,7 +351,7 @@ export function notificationRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, notificationId } = c.req.valid("param");
       const { text } = c.req.valid("json");
@@ -391,34 +368,28 @@ export function notificationRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/notification-prefs",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/notification-prefs",
+    {
       summary: "What reaches my devices as a notification in this workspace",
       description:
         "Per category, on or off (ADR 0071 §8): pushes to the phone app and browsers, and the desktop app's banners. The inbox keeps everything either way.",
       request: { params: OrgParams },
       responses: { 200: json(NoticePrefs), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await noticePrefsView(db, orgId, c.get("user").id), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/notification-prefs",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/notification-prefs",
+    {
       summary: "Turn one category of notifications on or off for me in this workspace",
       request: { params: OrgParams, body: body(z.object({ category: NoticeCategory, on: z.boolean() })) },
       responses: { 200: json(NoticePrefs), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { category, on } = c.req.valid("json");
@@ -426,12 +397,9 @@ export function notificationRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/admin-asks",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/admin-asks",
+    {
       summary: '"Pedir a um admin": an inbox row for whoever may do it, which does it or opens where it is done',
       description:
         "`channel_agent` (`channelId`, `agentId`): who manages channels, an Adicionar on the row, done once the agent is added. `create_agents`: who gives roles. `webhook` (`provider`): who sets up connectors. Refused: `admin_ask.self` (409) to someone who may do it.",
@@ -446,7 +414,7 @@ export function notificationRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ sent: z.number().int() })), ...errors },
-    }),
+    },
     async (c) => c.json(await askAdmins(nd, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json")), 200),
   );
 

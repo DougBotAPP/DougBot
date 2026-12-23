@@ -70,3 +70,10 @@ month is a yearly schedule, and the tool says so.
 - The cooldown has no control in the apps yet; people ask the agent for it.
 - Text from outside could still talk a routine's run into ending its own routine. It can reach no other routine, the
   stop is visible, reported and reversible, and an agent set to always ask needs a person first.
+
+## Addendum of 2026-12-22: a schedule whose rule has ended is spent too
+
+A schedule can end by itself: "every day, once" or "until Friday". Section 2 covered only one-offs, so such a routine
+kept `active` with no next time after its last slot: listed as on and never firing again. One was found that way in
+production, 35 days after its only slot failed. `retireSpentOnce` now turns off both kinds, however the last slot ended,
+and gives a schedule the reason `completed`, so the apps say it finished rather than that someone paused it.

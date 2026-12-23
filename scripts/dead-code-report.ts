@@ -3,7 +3,7 @@
  *
  *   bun scripts/dead-code-report.ts            the report as JSON (CSS rules, orphan modules, unused exports, inventory)
  *   bun scripts/dead-code-report.ts --fix-css  also deletes the dead rules and the earlier copy of identical rules
- *                                              in the pruned stylesheets (PRUNED_CSS)
+ *                                              in every front-end stylesheet
  *
  * A class is dead when no file of code (apps, packages, scripts, clients; stylesheets left out) names it as a word,
  * no class a template literal or a string concatenation can build matches it, and no library draws it. Whatever a
@@ -12,15 +12,12 @@
  * Of two identical rules (same selector, body, file and at-rule context) the earlier one never wins, so it goes.
  * A module is an orphan when nothing imports it, it is no entry (package exports, HTML pages, routes, configs) and
  * no file names it in a string; an export is dead when no other file names it and its own module doesn't use it.
- * `dead-code-report.test.ts` holds the pruned stylesheets, the front-end's orphan modules and dead exports at zero.
+ * `dead-code-report.test.ts` holds every front-end stylesheet, the front-end's orphan modules and dead exports at zero.
  */
 import { existsSync, readFileSync, writeFileSync } from "node:fs";
 import { dirname, join, resolve } from "node:path";
 
 const ROOT = resolve(import.meta.dir, "..");
-
-/** The stylesheets this check holds at zero dead rules (and `--fix-css` rewrites). */
-export const PRUNED_CSS = ["apps/web/src/layout.css", "packages/ui/src/styles/components.css"];
 
 /** Front-end source folders held at zero orphan modules. */
 export const FRONT_END = ["apps/web/src/", "packages/ui/src/", "packages/client/src/", "apps/desktop/src/"];
@@ -312,8 +309,9 @@ export function builtClasses(text: string): string[] {
       else if (letters === 0 && parts.some((p) => p === "--" || p === "__")) out.push(`^PAIR${parts.join("")}`);
     }
   }
-  // "chip--" + tone, tone + "--on"
-  for (const m of text.matchAll(/["'`]([A-Za-z0-9_-]*[-_])["'`]\s*\+/g)) out.push(`^${esc(m[1] as string)}${piece}$`);
+  // "chip--" + tone, 'class="chip chip--' + tone, tone + "--on"
+  for (const m of text.matchAll(/(?<![A-Za-z0-9_-])([A-Za-z0-9_-]*[-_])["'`]\s*\+/g))
+    out.push(`^${esc(m[1] as string)}${piece}$`);
   for (const m of text.matchAll(/\+\s*["'`]([-_][A-Za-z0-9_-]*)["'`]/g)) out.push(`^${piece}${esc(m[1] as string)}$`);
   return out;
 }
@@ -336,8 +334,11 @@ export function usageOf(files: SourceFile[]): Usage {
     if (SELF.has(file.path)) continue;
     const css = file.path.endsWith(".css");
     for (const m of file.text.matchAll(WORD)) {
-      addTo(anyWords, m[0], file.path);
-      if (!css) addTo(words, m[0], file.path);
+      // `chip${on ? " is-on" : ""}` names the class `chip`: the `$` before the brace is the template's, not the word's.
+      const word = m[0].endsWith("$") && file.text[(m.index ?? 0) + m[0].length] === "{" ? m[0].slice(0, -1) : m[0];
+      if (!word) continue;
+      addTo(anyWords, word, file.path);
+      if (!css) addTo(words, word, file.path);
     }
     if (buildsClasses(file.path)) for (const p of builtClasses(file.text)) built.add(p);
   }
@@ -767,8 +768,7 @@ export function inventory(files: SourceFile[], css: Report["css"], exportOnly: E
     return classes.length > 0 && classes.every((c) => c.startsWith("sidebar"));
   });
   const pixelFlag = files.filter((f) => front(f) && /\bPIXEL_ART\b/.test(f.text)).length;
-  const otherDead = Object.entries(css).filter(([sheet, f]) => !PRUNED_CSS.includes(sheet) && f.dead.length > 0);
-  const dynamicCount = PRUNED_CSS.reduce((n, sheet) => n + (css[sheet]?.dynamic.length ?? 0), 0);
+  const dynamicSheets = Object.entries(css).filter(([, f]) => f.dynamic.length > 0);
   return [
     item(
       "classic shell",
@@ -786,21 +786,11 @@ export function inventory(files: SourceFile[], css: Report["css"], exportOnly: E
       ),
     ),
     {
-      area: "dead selectors in other stylesheets",
-      why: "Rules whose classes no code names, in stylesheets outside PRUNED_CSS: adding a sheet to PRUNED_CSS and running --fix-css removes them.",
-      files: otherDead.map(([sheet]) => sheet).sort(),
-      lines: otherDead.reduce((n, [sheet, f]) => {
-        const dead = new Set(f.dead.map((d) => d.selector));
-        return n + ruleLines(text(sheet), (sel) => dead.has(sel.trim()));
-      }, 0),
-      count: otherDead.reduce((n, [, f]) => n + f.dead.length, 0),
-    },
-    {
-      area: "dynamic selectors in the pruned stylesheets",
+      area: "selectors a script may build",
       why: "Kept: a template or a glued string can build their class; a person checks each one before it goes.",
-      files: [...PRUNED_CSS],
+      files: dynamicSheets.map(([sheet]) => sheet).sort(),
       lines: 0,
-      count: dynamicCount,
+      count: dynamicSheets.reduce((n, [, f]) => n + f.dynamic.length, 0),
     },
     {
       area: "exports only their own module uses",
@@ -831,14 +821,6 @@ export type Report = {
   inventory: InventoryItem[];
 };
 
-/**
- * Dead exports left where they are while those files change elsewhere; each goes with its file's next change.
- */
-export const KEPT_DEAD_EXPORTS = [
-  "apps/web/src/pages/ChannelPage.tsx AgentProfileLink",
-  "packages/ui/src/components/Avatar.tsx agentMonogram",
-];
-
 export function report(files = readSources(), opts: { fix?: boolean } = {}): Report {
   const usage = usageOf(files);
   const css: Report["css"] = {};
@@ -846,7 +828,7 @@ export function report(files = readSources(), opts: { fix?: boolean } = {}): Rep
   for (const sheet of sheets) {
     const { edits, ...rest } = cssFindings(sheet.path, sheet.text, usage);
     css[sheet.path] = { ...rest, lines: sheet.text.split("\n").length };
-    if (opts.fix && PRUNED_CSS.includes(sheet.path) && edits.length) {
+    if (opts.fix && edits.length) {
       writeFileSync(join(ROOT, sheet.path), applyEdits(sheet.text, edits));
     }
   }

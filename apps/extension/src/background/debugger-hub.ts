@@ -123,15 +123,6 @@ export async function attach(tabId: number): Promise<void> {
     );
 }
 
-export async function markAttached(tabId: number): Promise<void> {
-  await restore();
-  const tab = await chrome.tabs.get(tabId).catch(() => undefined);
-  if (!attached.has(tabId)) {
-    attached.set(tabId, tab?.url ?? "");
-    await persist();
-  }
-}
-
 export async function detach(tabId: number): Promise<void> {
   await restore();
   const had = attached.delete(tabId);
@@ -158,10 +149,6 @@ export async function detachAll(): Promise<number[]> {
     await persist();
   }
   return ids;
-}
-
-export function isAttached(tabId: number): boolean {
-  return attached.has(tabId);
 }
 
 export function attachedTabIds(): number[] {

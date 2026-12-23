@@ -1,5 +1,5 @@
 import { afterEach, beforeEach, describe, expect, test } from "bun:test";
-import { eq, schema } from "@dougbot/db";
+import { countQueries, eq, schema, sql } from "@dougbot/db";
 import {
   activeRunsIn,
   addRunStep,
@@ -9,6 +9,7 @@ import {
   type RunStatus,
   transitionRun,
 } from "../src";
+import { turnCalls } from "../src/continuation";
 import { type Fixture, setup } from "./fixtures";
 
 describe("state machine", () => {
@@ -98,6 +99,38 @@ describe("transitionRun", () => {
     expect(row?.status).toBe("queued");
   });
 
+  // 1f5e261f75. A checkpoint consumes no work, so even repeated checkpoints cannot subtract work.
+  test("progress across turns and the judge's evidence use the same tool steps", async () => {
+    const run = { id: runId, orgId: f.org.id };
+    let executed = 0;
+    let repeats = 0;
+    for (const prefix of ["", "mcp__dougbot__"]) {
+      const completed = new Set<string>();
+      for (const isError of [true, false, false, true]) {
+        for (const tool of ["say_now", "finish_stage", "web_fetch", "web_search"]) {
+          const name = prefix + tool;
+          const toolUseId = crypto.randomUUID();
+          const input = { query: "RFC 9000", why: toolUseId };
+          await addRunStep(f.db, run, "tool_call", { name, toolUseId, input });
+          await addRunStep(f.db, run, "tool_result", { name, toolUseId, isError, content: "RFC 9000" });
+          if (tool.startsWith("web_")) {
+            executed++;
+            if (completed.has(name)) repeats++;
+            if (!isError) completed.add(name);
+          }
+        }
+        const { result, queries } = await countQueries(async () => {
+          const calls = await turnCalls(f.db, run);
+          return { repeated: calls.repeated, tried: calls.tried() };
+        });
+        expect(queries).toBe(1);
+        expect(executed - result.repeated).toBe(executed - repeats);
+        expect(result.tried.some((line) => line.includes("say_now"))).toBe(false);
+        expect(result.tried.filter((line) => line.includes("web_"))).toHaveLength(executed);
+      }
+    }
+  });
+
   test("steps are numbered in order", async () => {
     const run = { id: runId, orgId: f.org.id };
     await addRunStep(f.db, run, "context", { a: 1 });
@@ -111,16 +144,26 @@ describe("transitionRun", () => {
 
   test("a step that loses the race for its number takes the next one instead of failing the run", async () => {
     const run = { id: runId, orgId: f.org.id };
-    let lost = 0;
-    const racing = {
-      insert: (table: typeof schema.agentRunSteps) =>
-        lost++ === 0
-          ? { values: () => ({ onConflictDoNothing: () => ({ returning: async () => [] }) }) }
-          : f.db.insert(table),
-    } as unknown as typeof f.db;
-    await addRunStep(racing, run, "context", {});
-    expect(lost).toBe(2);
-    const steps = await f.db.select().from(schema.agentRunSteps).where(eq(schema.agentRunSteps.runId, runId));
-    expect(steps.map((s) => s.seq)).toEqual([1]);
+    await f.db.execute(sql`create function take_first() returns trigger language plpgsql as $$
+      begin
+        insert into agent_run_steps (id, org_id, run_id, seq, kind, data)
+        values (gen_random_uuid(), new.org_id, new.run_id, new.seq, 'model_call', '{}');
+        return new;
+      end $$`);
+    await f.db.execute(sql`create trigger take_first before insert on agent_run_steps
+      for each row when (new.kind = 'context' and new.seq = 1) execute function take_first()`);
+    await f.db.transaction(async (tx) => {
+      const { queries } = await countQueries(() => addRunStep(tx, run, "context", {}));
+      expect(queries).toBe(2);
+    });
+    const steps = await f.db
+      .select()
+      .from(schema.agentRunSteps)
+      .where(eq(schema.agentRunSteps.runId, runId))
+      .orderBy(schema.agentRunSteps.seq);
+    expect(steps.map((s) => [s.seq, s.kind])).toEqual([
+      [1, "model_call"],
+      [2, "context"],
+    ]);
   });
 });

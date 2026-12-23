@@ -16,7 +16,7 @@ import {
 } from "../src";
 import { insertMessage } from "../src/messages";
 import { writeCard } from "../src/team-proposals";
-import { askedAfter, heldToTruth, holdUnmadeClaims, type Unmade, unmadeOf } from "../src/unmade-claims";
+import { askedAfter, heldToTruth, holdUnmadeClaims, replyLocale, type Unmade, unmadeOf } from "../src/unmade-claims";
 import { offerWorkspaceAction, workspaceAction } from "../src/workspace-actions";
 import { addMember, type Fixture, setup } from "./fixtures";
 
@@ -634,5 +634,33 @@ describe("the words", () => {
         expect(heldToTruth(line, all, locale)).toContain(line);
       }
     }
+  });
+});
+
+describe("a reply in Spanish on a Portuguese account", () => {
+  const connect: Unmade = { waiting: new Set(["connect"]), applies: false, failed: [], unsent: [] };
+  // Cut on a real plan run, with the server's line in Portuguese under what was left.
+  const honest = [
+    "No puedo darte ninguno de los dos datos todavía: Linear no está conectado a este espacio de trabajo. Te dejé aquí una tarjeta para conectarlo.",
+    'En cuanto lo conectes, sigo solo y te paso:\n- **Críticos abiertos hoy:** contaré los de prioridad "Urgent" que no estén completados ni cancelados.\n- **SLA promedio de esta semana:** desde el lunes.',
+  ].join("\n\n");
+
+  test("what it will count, once connected, is no claim: nothing is cut or added", () => {
+    expect(heldToTruth(honest, connect, "pt-BR")).toBe(honest);
+  });
+
+  test("a false claim still goes, and the line is in the reply's language", () => {
+    const wrong = `Listo, Linear ya quedó conectado. ${honest}`;
+    const locale = replyLocale(wrong, "pt-BR");
+    expect(locale).toBe("es");
+    const held = heldToTruth(wrong, connect, locale);
+    expect(held).not.toContain("ya quedó conectado");
+    expect(held).toContain(serverText("es", "chat.held.cardWaiting"));
+  });
+
+  test("the account's language stands unless the reply is plainly in another", () => {
+    expect(replyLocale("Pronto, o canal está criado e o Rui já está nele com você.", "pt-BR")).toBe("pt-BR");
+    expect(replyLocale("Ok!", "pt-BR")).toBe("pt-BR");
+    expect(replyLocale("No puedo hoy.", "de")).toBe("de");
   });
 });

@@ -17,10 +17,10 @@ import {
   ValidationError,
   workspaceReturnPath,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { apiError, errorResponse } from "../../http/errors";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 /**
  * The Mídia page (ADR doug-0011): the workspace's credit wallet, its top-ups through Mercado Pago and the images and
@@ -177,6 +177,7 @@ export function mediaRoutes(deps: AppDeps) {
   const unlistedMode = async (zim: ZimMedia | null | undefined, mode: string | undefined) =>
     Boolean(mode && zim && !catalogModeNames((await mediaCatalog(zim, db)).models).includes(mode));
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
   const mediaDeps = (): MediaDeps | null =>
@@ -208,12 +209,9 @@ export function mediaRoutes(deps: AppDeps) {
     return apiError(c, 502, "media.unavailable", "O serviço de mídia não está respondendo agora. Tente em instantes.");
   };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/media",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/media",
+    {
       summary: "The models, their prices in credits, the top-up packs and the wallet's balance (members)",
       request: { params: OrgParams },
       responses: {
@@ -230,7 +228,7 @@ export function mediaRoutes(deps: AppDeps) {
         ...errors,
         404: off,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const membership = await requirePermission(db, c.get("user").id, orgId, "read");
@@ -253,12 +251,9 @@ export function mediaRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/media/wallet",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/media/wallet",
+    {
       summary: "The wallet's history and its top-ups (who manages billing)",
       request: { params: OrgParams },
       responses: {
@@ -268,7 +263,7 @@ export function mediaRoutes(deps: AppDeps) {
         ...errors,
         404: off,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "manage_billing");
@@ -303,16 +298,13 @@ export function mediaRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/media/generations",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/media/generations",
+    {
       summary: "The workspace's latest generations, people's and agents' (members)",
       request: { params: OrgParams, query: z.object({ mine: z.enum(["1"]).optional() }) },
       responses: { 200: json(z.object({ generations: z.array(Generation) })), ...errors, 404: off },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -323,12 +315,9 @@ export function mediaRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/media/generations/{id}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/media/generations/{id}",
+    {
       summary: "One generation, checked with the service while it runs (its file goes to the Drive when done)",
       request: { params: GenerationParams },
       responses: {
@@ -338,7 +327,7 @@ export function mediaRoutes(deps: AppDeps) {
         ...errors,
         404: off,
       },
-    }),
+    },
     async (c) => {
       const { orgId, id } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -353,12 +342,9 @@ export function mediaRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/media/refs",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/media/refs",
+    {
       summary:
         "Send a reference file for a generation, kept for a day: a picture (JPEG, PNG, WebP, up to 12 MB), a video (MP4, MOV, WebM, up to 50 MB) or an audio (MP3, WAV, M4A, AAC, OGG, up to 15 MB)",
       request: {
@@ -381,7 +367,7 @@ export function mediaRoutes(deps: AppDeps) {
         ...errors,
         404: off,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
@@ -408,12 +394,9 @@ export function mediaRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/media/refs/drive",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/media/refs/drive",
+    {
       summary:
         "Send a Drive file the person may read (a generation of the workspace) as a reference for a generation, without downloading it first",
       request: { params: OrgParams, body: body(z.object({ artifactId: z.string().min(1).max(64) })) },
@@ -431,7 +414,7 @@ export function mediaRoutes(deps: AppDeps) {
         ...errors,
         404: off,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -456,12 +439,9 @@ export function mediaRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/media/quote",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/media/quote",
+    {
       summary: "A generation's price before it runs, the service's own when a reference video is in it (members)",
       request: { params: OrgParams, body: body(MediaAsk.extend({ prompt: z.string().max(4000).optional() })) },
       responses: {
@@ -471,7 +451,7 @@ export function mediaRoutes(deps: AppDeps) {
         ...errors,
         404: off,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
@@ -489,12 +469,9 @@ export function mediaRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/media/generations",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/media/generations",
+    {
       summary: "Generate an image or a video, paid from the workspace's wallet (members)",
       request: {
         params: OrgParams,
@@ -513,7 +490,7 @@ export function mediaRoutes(deps: AppDeps) {
         ...errors,
         404: off,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const user = c.get("user");
@@ -543,12 +520,9 @@ export function mediaRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/media/topups",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/media/topups",
+    {
       summary: "Start a credit top-up: the address of Mercado Pago's checkout (who manages billing)",
       request: {
         params: OrgParams,
@@ -569,7 +543,7 @@ export function mediaRoutes(deps: AppDeps) {
         ...errors,
         404: off,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const user = c.get("user");
@@ -595,12 +569,9 @@ export function mediaRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/media/topups/{id}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/media/topups/{id}",
+    {
       summary: "A top-up's state, checked with Mercado Pago while it's pending (members)",
       request: { params: TopupParams },
       responses: {
@@ -610,7 +581,7 @@ export function mediaRoutes(deps: AppDeps) {
         ...errors,
         404: off,
       },
-    }),
+    },
     async (c) => {
       const { orgId, id } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");

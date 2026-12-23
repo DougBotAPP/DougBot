@@ -1,4 +1,5 @@
 import { and, type Database, desc, eq, schema } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { requireChannelAccess } from "./channels";
@@ -116,11 +117,7 @@ export async function reportMessage(
 
 /* ---------- blocking a person ---------- */
 
-export interface BlockedPerson {
-  userId: string;
-  name: string;
-  blockedAt: string;
-}
+export type BlockedPerson = AppApi.BlockedPerson;
 
 /** Whoever the person blocked in this workspace, the latest first. */
 export async function listBlocked(db: Database, userId: string, orgId: string): Promise<BlockedPerson[]> {

@@ -23,7 +23,6 @@ import { untrustedBlock } from "./untrusted";
 const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 export const MAC_TOOLS = ["mac_open_app", "mac_run_shortcut", "mac_applescript", "mac_clipboard"] as const;
-export type MacToolName = (typeof MAC_TOOLS)[number];
 
 export interface MacToolDeps {
   db?: Database;

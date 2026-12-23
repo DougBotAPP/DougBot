@@ -1,10 +1,10 @@
 import { MODEL_CATALOG } from "./catalog";
 import { sseData } from "./sse";
+import { estimatedUsage, initialUsage } from "./stream-usage";
 import {
   type ContentBlock,
   deniedError,
   droppedReply,
-  estimateTokens,
   laidOut,
   type ModelMessage,
   type ModelProvider,
@@ -12,15 +12,14 @@ import {
   type ModelResult,
   type ModelUsage,
   oneShot,
-  type PartialUsage,
   PDF_MEDIA_TYPE,
   ProviderError,
-  promptChars,
   type SpentQuota,
   type StopReason,
   shortSaid,
   stableToolsFirst,
   systemText,
+  textOf,
 } from "./types";
 
 /** The most `max_output_tokens` a call that isn't in the background may ask for: above it Google answers 400. */
@@ -73,6 +72,12 @@ interface Usage {
   total_tool_use_tokens?: number;
 }
 
+interface GeminiFailure {
+  code?: string;
+  message?: string;
+  details?: unknown[];
+}
+
 interface StreamEvent {
   event_type: string;
   index?: number;
@@ -80,8 +85,8 @@ interface StreamEvent {
   delta?: { type: string; text?: string; arguments?: string; signature?: string; content?: unknown };
   /** On `step.stop`: the running total since the interaction started. */
   usage?: Usage;
-  interaction?: { model?: string; status?: string; usage?: Usage; errors?: { code?: string; message?: string }[] };
-  error?: { code?: string; message?: string };
+  interaction?: { model?: string; status?: string; usage?: Usage; errors?: GeminiFailure[] };
+  error?: GeminiFailure;
 }
 
 /** A step as the stream builds it: the step (what is replayed), its text and its arguments so far. */
@@ -113,13 +118,7 @@ export function createGeminiProvider(
     id: "gemini",
     async stream(input, { apiKey, session, onDelta, onReasoning, onOutput }): Promise<ModelResult> {
       const request = laidOut(input);
-      const partial: PartialUsage = {
-        inputTokens: null,
-        cacheReadTokens: 0,
-        cacheWriteTokens: 0,
-        outputTokens: null,
-        outputChars: 0,
-      };
+      const partial = initialUsage();
       const steps: Built[] = [];
       let model = request.model;
       let status: string | undefined;
@@ -144,10 +143,10 @@ export function createGeminiProvider(
         } catch {
           throw new ProviderError("could not reach provider", true);
         }
+        const retryAfter = res.headers.get("retry-after");
         if (!res.ok || !res.body) {
           const { code, message, details } = failureOf(await res.json().catch(() => null));
-          const quota = spentQuota(res.status, code, message, details, res.headers.get("retry-after"));
-          throw quota ? quotaError(quota, message) : errorOf(res.status, code, message);
+          throw errorOf(res.status, code, message, details, retryAfter);
         }
         reading = true;
         for await (const data of sseData(res.body)) {
@@ -164,7 +163,7 @@ export function createGeminiProvider(
               const code = first?.code;
               if (status === "failed" || status === "cancelled") {
                 if (code && BLOCKED.has(code)) blocked = true;
-                else throw streamError(code ?? "api_error", first?.message);
+                else throw streamError(first, retryAfter);
               }
             }
           } else if (event.event_type === "step.start" && event.step && event.index !== undefined) {
@@ -198,15 +197,14 @@ export function createGeminiProvider(
           } else if (event.event_type === "step.stop" && event.usage) {
             usage = event.usage;
           } else if (event.event_type === "error") {
-            const code = event.error?.code ?? "api_error";
-            if (!BLOCKED.has(code)) throw streamError(code, event.error?.message);
+            if (!BLOCKED.has(event.error?.code ?? "")) throw streamError(event.error, retryAfter);
             blocked = true;
             break;
           }
         }
         if (!blocked && !status) throw droppedReply("could not read the model's reply: the stream ended early");
         reading = false;
-        const content = steps.flatMap((s) => (s ? [blockOf(s)] : [])).filter((b) => b.type !== "text" || b.text);
+        const content = steps.map(blockOf).filter((b) => b.type !== "text" || b.text);
         const stopReason: StopReason = blocked
           ? "refusal"
           : content.some((b) => b.type === "tool_use")
@@ -217,18 +215,11 @@ export function createGeminiProvider(
                 ? "end_turn"
                 : "other";
         return {
-          text: content.map((b) => (b.type === "text" ? b.text : "")).join(""),
+          text: textOf(content),
           content,
           model,
           stopReason,
-          usage: usage
-            ? usageOf(usage)
-            : {
-                inputTokens: estimateTokens(promptChars(request)),
-                outputTokens: estimateTokens(partial.outputChars),
-                cacheReadTokens: 0,
-                cacheWriteTokens: 0,
-              },
+          usage: usage ? usageOf(usage) : estimatedUsage(request, partial.outputChars),
         };
       } catch (error) {
         const mapped = request.signal?.aborted
@@ -349,14 +340,7 @@ function thoughtSummaryText(content: unknown): string {
 function blockOf({ step, text, args }: Built): ContentBlock {
   if (step.type === "model_output") return { type: "text", text };
   if (step.type !== "function_call") return { type: "opaque", provider: "gemini", data: step };
-  let input = step.arguments as Record<string, unknown> | undefined;
-  if (args) {
-    try {
-      input = JSON.parse(args) as Record<string, unknown>;
-    } catch (error) {
-      throw new ProviderError(`could not read the model's reply: ${(error as Error).message}`, true);
-    }
-  }
+  const input = (args ? JSON.parse(args) : step.arguments) as Record<string, unknown> | undefined;
   return { type: "tool_use", id: String(step.id), name: String(step.name), input: input ?? {} };
 }
 
@@ -374,7 +358,7 @@ function usageOf(u: Usage): ModelUsage {
  * What a failed call's body says. The streaming endpoint answers it as a list of one (`[{ error }]`, a refused key
  * included), with the HTTP status as `code`: only a word is an error code.
  */
-function failureOf(body: unknown): { code?: string; message?: string; details?: unknown[] } {
+function failureOf(body: unknown): GeminiFailure {
   const first = Array.isArray(body) ? body[0] : body;
   const error = (first as { error?: { code?: unknown; message?: unknown; details?: unknown } } | null | undefined)
     ?.error;
@@ -388,7 +372,7 @@ function failureOf(body: unknown): { code?: string; message?: string; details?: 
 // "limit: 20 requests per day on Free Tier", or a model the key's tier gives nothing of ("limit: 0 … on Free Tier").
 const PER_DAY = /\b(?:requests?|tokens?) per day\b|PerDay/i;
 const NONE_ON_TIER = /\blimit: 0\b[^)]{0,60}\bfree tier\b/i;
-const RETRY_IN = /\bretry in (?:(\d+)h)?(?:(\d+)m(?!s))?(?:([\d.]+)s)?/i;
+const RETRY_IN = /\bretry in (?:(\d+)h)?(?:(\d+)m)?(?:(\d+(?:\.\d+)?)(m?)s)?\b/gi;
 
 /**
  * A 429 that waiting a minute won't lift: this model's daily quota, or none on this key's tier. Read from Google's
@@ -402,22 +386,54 @@ function spentQuota(
   retryAfter: string | null = null,
   now = Date.now(),
 ): SpentQuota | null {
-  const detail = details as { violations?: { quotaId?: unknown }[]; retryDelay?: unknown }[];
+  const detail = details as { violations?: { quotaId?: unknown }[] }[];
   const limited = status === 429 || code === "too_many_requests" || code === "rate_limit_exceeded";
   const daily =
     code === "quota_exceeded" ||
     (limited &&
       (PER_DAY.test(message) ||
         NONE_ON_TIER.test(message) ||
-        detail.some((d) => d?.violations?.some((v) => PER_DAY.test(String(v.quotaId ?? ""))))));
+        detail.some(
+          (d) =>
+            Array.isArray(d?.violations) &&
+            d.violations.some((v) => typeof v?.quotaId === "string" && PER_DAY.test(v.quotaId)),
+        )));
   if (!daily) return null;
   // Nothing on this tier: a "retry in" it may carry brings none either.
   if (NONE_ON_TIER.test(message)) return { none: true };
-  const said = RETRY_IN.exec(message);
-  const inWords = said ? Number(said[1] ?? 0) * 3600 + Number(said[2] ?? 0) * 60 + Number(said[3] ?? 0) : 0;
-  const delay = detail.map((d) => d?.retryDelay).find((d) => typeof d === "string");
-  const seconds = inWords || Number.parseFloat(String(delay ?? "")) || Number(retryAfter ?? "") || 0;
-  return seconds > 0 ? { retryAt: now + Math.ceil(seconds) * 1000 } : {};
+  const retryAt = geminiRetryAt(message, details, retryAfter, now);
+  return retryAt ? { retryAt } : {};
+}
+
+/** Google's RetryInfo, its message, and the HTTP Retry-After (seconds or an HTTP date). */
+export function geminiRetryAt(
+  message = "",
+  details: unknown[] = [],
+  retryAfter: string | null = null,
+  now = Date.now(),
+) {
+  // An out-of-range hint must not hide a usable one from another source.
+  let latest = now;
+  const after = (seconds: number) => {
+    const at = now + Math.ceil(seconds) * 1000;
+    if (at > latest && at <= 8.64e15) latest = at;
+  };
+  for (const [, hours, minutes, amount, milli] of message.matchAll(RETRY_IN)) {
+    const seconds = Number(amount ?? 0) / (milli ? 1000 : 1);
+    after(Number(hours ?? 0) * 3600 + Number(minutes ?? 0) * 60 + seconds);
+  }
+  for (const detail of details) {
+    const delay = (detail as { retryDelay?: unknown } | null)?.retryDelay;
+    if (typeof delay === "string" && /^\d+(?:\.\d+)?s$/.test(delay)) after(Number.parseFloat(delay));
+  }
+  const header = retryAfter?.trim() ?? "";
+  if (/^\d+$/.test(header)) after(Number(header));
+  // Date.parse alone accepts even a bare year such as "2030 GMT".
+  if (/\d{2}:\d{2}:\d{2} GMT$/.test(header)) {
+    const until = Date.parse(header);
+    if (until > latest) latest = until;
+  }
+  return latest > now ? latest : undefined;
 }
 
 /** Retryable: it passes by itself, at `quota.retryAt`; the engine answers with another model meanwhile. */
@@ -432,21 +448,31 @@ function quotaError(quota: SpentQuota, message?: string): ProviderError {
 const unread = (message: string) => new ProviderError(message, true);
 
 /** A failure told inside a reply under way (an error event, a failed interaction): Google's own server's breaks it off. */
-function streamError(code: string, message?: string): ProviderError {
-  const error = errorOf(undefined, code, message);
+function streamError(failure: GeminiFailure | undefined, retryAfter: string | null): ProviderError {
+  const { code = "api_error", message, details } = failureOf({ error: failure });
+  const error = errorOf(undefined, code, message, details, retryAfter);
   return RETRYABLE.has(code) && !SAMPLED.has(code) ? droppedReply(error.message) : error;
 }
 
 /** A failure by Google's HTTP status or error code, in the words the other adapters use. */
-function errorOf(status: number | undefined, code: string | undefined, message?: string): ProviderError {
+function errorOf(
+  status: number | undefined,
+  code: string | undefined,
+  message?: string,
+  details?: unknown[],
+  retryAfter?: string | null,
+): ProviderError {
   if (status === 401 || code === "authentication") return new ProviderError("invalid provider API key", false, 401);
   if (status === 402 || code === "payment_required")
     return new ProviderError("no prepaid credit left at the provider", false, 402);
   if (status === 403 || code === "permission_denied") return deniedError(code, message ? shortSaid(message) : "");
-  const spent = spentQuota(status, code, message);
+  const spent = spentQuota(status, code, message, details, retryAfter);
   if (spent) return quotaError(spent, message);
-  if (status === 429 || status === 408 || code === "rate_limit_exceeded" || code === "too_many_requests")
-    return new ProviderError("rate limited by provider", true, status ?? 429);
+  if (status === 429 || status === 408 || code === "rate_limit_exceeded" || code === "too_many_requests") {
+    const error = new ProviderError("rate limited by provider", true, status ?? 429);
+    if (error.status === 429) error.retryNotBefore = geminiRetryAt(message, details, retryAfter);
+    return error;
+  }
   if ((status ?? 0) >= 500 || (code && RETRYABLE.has(code))) return new ProviderError("provider error", true, status);
   const why = [status, code].filter(Boolean).join(" ");
   const said = message ? shortSaid(message) : "";

@@ -90,8 +90,3 @@ export function takeReopened(): boolean {
   delete process.env[REOPENED_VAR];
   return reopened;
 }
-
-/** For tests. */
-export function resetLifecycle(): void {
-  leaving = false;
-}

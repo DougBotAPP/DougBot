@@ -19,6 +19,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { approvalActionTitle } from "./approval-action-title";
 import { type ActiveCover, activeCoversFrom, activeCoversTo } from "./approval-covers";
 import {
@@ -99,14 +100,7 @@ export interface ApprovalEmail extends MailPreview {
   scheduledAt?: string;
 }
 
-export interface ApprovalEmailFile {
-  /** Empty: nothing says it. */
-  name: string;
-  contentType: string | null;
-  bytes: number | null;
-  /** The Drive file it is, when it is one. */
-  artifactId: string | null;
-}
+export type ApprovalEmailFile = AppApi.ApprovalEmailFile;
 
 export interface ApprovalView {
   id: string;
@@ -1133,7 +1127,7 @@ export async function publishApproval(
       approval: {
         ...theirs,
         editableDraft,
-        canDecide: true,
+        canDecide: approval.status === "pending",
         canCancel: approval.status === "approved" && aheadLive(approval),
       },
     });
@@ -1811,14 +1805,4 @@ export async function getApproval(db: Database, actorId: string, orgId: string, 
   const [visible] = await listApprovals(db, actorId, orgId, { ids: [approvalId], limit: 1 });
   if (!visible) throw new NotFoundError("Approval not found");
   return { ...visible, trail: visible.trail ?? [] };
-}
-
-/** Pending approvals per agent, for badges. */
-export async function pendingApprovalCounts(db: Database, orgId: string) {
-  return db
-    .select({ agentId: approvals.agentId, handle: agents.handle, pending: sql<number>`count(*)::int` })
-    .from(approvals)
-    .innerJoin(agents, eq(agents.id, approvals.agentId))
-    .where(and(eq(approvals.orgId, orgId), eq(approvals.status, "pending")))
-    .groupBy(approvals.agentId, agents.handle);
 }

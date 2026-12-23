@@ -2599,6 +2599,9 @@
       "noGemini": "此处无法使用 Gemini Live。",
       "noGeminiKey": "Gemini Live 需要此工作区的 Gemini 密钥。",
       "geminiApp": "这里的通话使用 Gemini Live。请在网页或桌面应用中通话。",
+      "invalidApp": "只说应用名称，无需读出屏幕上的文字。",
+      "invalidCommand": "请让智能体指向目标或点击目标，每次只要求一个操作。",
+      "pointerUnavailable": "本次通话中无法控制指针。",
       "badLimit": "上限须为整数点数。",
       "agentForbidden": "你无法在此与该智能体对话。",
       "tooManyAgents": "一次通话最多只能有 5 个智能体。"
@@ -9237,6 +9240,14 @@
       "connector": "连接器"
     },
     "sign_document": {
+      "noSuggestion": "无法为此姓名生成签名建议。请手写签名或选择图片。",
+      "method": "你想用哪种方式签名？",
+      "draw": "手写",
+      "upload": "图片",
+      "suggest": "推荐签名",
+      "choose": "选择图片",
+      "invalidImage": "请使用签名清晰可见且不超过 10 MB 的 PNG 或 JPG 图片。",
+      "notice": "签名即表示你允许 DougBot 在 PDF 中加入你的姓名、IP 地址、日期、时间和签名 ID。",
       "title": "签署 {{name}}",
       "sign": "签署",
       "decline": "不签署",
@@ -9758,7 +9769,12 @@
       "pull_merged": "合并了拉取请求",
       "pull_updated": "更新了拉取请求的分支",
       "check_rerun": "重新运行了检查",
-      "landed": "已把工作合入项目文件夹"
+      "landed": "已把工作合入项目文件夹",
+      "orca_linked": "已在 Orca 中关联项目",
+      "bridge_started": "在 Orca 或 T3 Code 中启动了会话",
+      "bridge_sent": "向 Orca 或 T3 Code 会话发送了指令",
+      "bridge_stopped": "中断了 Orca 或 T3 Code 会话",
+      "bridge_posted": "将会话摘要发到了对话中"
     },
     "errors": {
       "notAllowed": "只有与这个智能体协作的人才能看到它的代码。",
@@ -9790,7 +9806,11 @@
       "notYourComputer": "只有连接这台电脑的人或管理员才能在它的文件夹中工作。",
       "notLocal": "这个项目不在你的文件夹里。",
       "folderNotAllowed": "{{folder}} 不是 {{computer}} 上允许此智能体使用的文件夹中的 git 项目。",
-      "folderOutdated": "{{computer}} 需要更新 DougBot 才能在你的文件夹中工作。"
+      "folderOutdated": "{{computer}} 需要更新 DougBot 才能在你的文件夹中工作。",
+      "bridge": "无法完成 Orca / T3 操作（{{why}}）",
+      "sessionNotFound": "该会话已不在此专项任务的文件夹中。",
+      "commandsOff": "这台电脑已关闭命令功能。请在偏好设置中开启“命令”。",
+      "t3AccountNotAllowed": "你的 T3 Code 用户账号无法使用此专项任务的 AI 账号。"
     },
     "home": {
       "title": "我们要做什么？",
@@ -9833,7 +9853,8 @@
         "test": "测试",
         "review": "审查代码",
         "risks": "查找风险",
-        "design": "负责界面"
+        "design": "负责界面",
+        "reproduce": "先复现问题"
       },
       "delivers": "交付什么",
       "advice": "意见",
@@ -9846,7 +9867,9 @@
       "addRisks": "查找风险",
       "addOther": "其他智能体",
       "newAgent": "再创建一个智能体来帮忙",
-      "does": "{{name}}：{{job}}（{{delivers}}）"
+      "does": "{{name}}：{{job}}（{{delivers}}）",
+      "addReproduce": "先复现问题",
+      "addReproduceRecording": "发送录屏，先复现问题"
     },
     "links": {
       "title": "连接",
@@ -9854,6 +9877,113 @@
       "connect": "连接 {{name}}",
       "reconnect": "重新连接 {{name}}",
       "ask": "由管理员连接"
+    },
+    "bridge": {
+      "tab": "Orca 与 T3",
+      "title": "Orca 与 T3 Code",
+      "subtitle": "通过 MCP 在当前分支的同一文件夹中运行 Orca 和 T3 Code。",
+      "refresh": "刷新",
+      "checking": "正在检查电脑…",
+      "computer": "{{name}} 上的工具",
+      "orca": "Orca",
+      "t3": "T3 Code（MCP）",
+      "toolState": {
+        "ready": "就绪",
+        "running": "运行中",
+        "standby": "已安装",
+        "not_installed": "未安装",
+        "not_running": "未打开",
+        "unreachable_boxed": "已隔离的 runner",
+        "system_mode": "智能体隔离模式",
+        "error": "不可用"
+      },
+      "computerState": {
+        "no_computer": "这个智能体还没有电脑。",
+        "offline": "{{name}} 已离线。",
+        "outdated": "要在 DEV 选项卡中使用 Orca 和 T3 Code，请更新 {{name}} 上的 DougBot 应用。",
+        "unreadable": "无法读取 {{name}} 上的工具信息。"
+      },
+      "orcaHint": {
+        "not_installed": "在这台电脑上安装 Orca 后，就能在 DEV 选项卡中管理 worktree 和本地智能体。",
+        "not_running": "请在这台电脑上打开 Orca 或运行 orca serve 命令以连接。",
+        "unreachable_boxed": "这个 runner 在隔离环境中运行，无法连接到你个人使用的 Orca。",
+        "system_mode": "在系统模式下，每个智能体都以独立用户身份运行，无法访问你个人使用的 Orca。",
+        "pairerOnly": "只有连接这台电脑的人才能在这里启动 Orca 会话或向会话发送指令。"
+      },
+      "t3Hint": {
+        "not_installed": "首次启动时会自动安装 T3 Code。",
+        "standby": "新建话题时会通过 MCP 启动。",
+        "accounts": "已同步 {{count}} 个 AI 账号",
+        "accounts_plural": "已同步 {{count}} 个 AI 账号"
+      },
+      "worktreeLinked": "已在 Orca 中关联 worktree",
+      "worktreeUnlinked": "尚未在 Orca 中关联",
+      "projectLinked": "已关联 T3 项目",
+      "projectUnlinked": "启动时会关联 T3 项目",
+      "connectOrca": "在 Orca 中关联",
+      "openOrca": "在 Orca 中打开",
+      "orcaConnected": "已在 Orca 中关联仓库",
+      "orcaOpened": "已在 Orca 中打开",
+      "startT3": "在 T3 中启动（MCP）",
+      "startT3Title": "通过 MCP 运行 T3 Code",
+      "startT3Placeholder": "描述你希望 T3 Code 在这个文件夹中开发、修复或审查的内容…",
+      "startT3Button": "新建 T3 话题",
+      "t3Started": "已新建 T3 Code 话题",
+      "handoffBadge": "从 Orca 接手的工作“{{title}}”",
+      "clearHandoff": "取消交接",
+      "sendToT3": "发送到 T3",
+      "startOrca": "在 Orca 中启动",
+      "startOrcaPlaceholder": "告诉 Orca 智能体要在这个文件夹中做什么…",
+      "startOrcaButton": "在 Orca 中启动",
+      "orcaStarted": "已在 Orca 中启动智能体",
+      "sessionsTitle": "此文件夹中的会话",
+      "noSessions": "此文件夹中还没有 Orca 或 T3 Code 会话。",
+      "sessionState": {
+        "working": "工作中",
+        "waiting": "等待中",
+        "idle": "空闲",
+        "done": "已完成",
+        "failed": "失败",
+        "unknown": "未知"
+      },
+      "sessionKind": {
+        "thread": "T3 话题",
+        "agent": "Orca 智能体",
+        "worker": "Orca 工作进程"
+      },
+      "read": "查看",
+      "closeRead": "关闭",
+      "steer": "追加指令",
+      "steerPlaceholder": "输入后续指令…",
+      "send": "发送",
+      "sent": "指令已发送",
+      "stop": "中断",
+      "stopped": "会话已中断",
+      "bringToChat": "将摘要发到对话",
+      "broughtToChat": "已将摘要发到专项任务的对话中",
+      "transcriptTitle": "会话记录",
+      "transcriptTruncated": "仅显示最新片段。",
+      "transcriptEmpty": "还没有输出记录。",
+      "busyNotice": "{{tool}} 正在此文件夹中工作（{{title}}）。请先中断会话或等待工作结束，再进行编辑。",
+      "busyWorking": "{{tool}} 工作中 · {{title}}",
+      "busyWaiting": "{{tool}} 等待输入 · {{title}}",
+      "viewSession": "查看会话",
+      "newThread": "新建话题",
+      "newAgent": "新智能体",
+      "agentLabel": "智能体",
+      "needsYou": "需要你处理",
+      "handoffDefaultPrompt": "请继续这个会话中的工作，并验证结果。",
+      "handoffStillBusy": "{{tool}} 仍在此文件夹中工作。",
+      "presets": {
+        "fixCheck": "修复检查失败的问题",
+        "fixCheckPrompt": "请排查检查失败的原因，修复问题并验证结果。",
+        "reviewDiff": "审查差异",
+        "reviewDiffPrompt": "请审查这个分支的代码差异，指出回归问题和风险，不要修改文件。",
+        "runTests": "运行测试",
+        "runTestsPrompt": "请运行相关测试，并汇总未通过的测试。",
+        "reproduceBug": "复现问题",
+        "reproduceBugPrompt": "请复现问题，说明复现步骤和可能的原因。"
+      }
     }
   },
   "inlineProposal": {
@@ -10974,6 +11104,7 @@
     "computerFilter": "电脑",
     "allComputers": "全部电脑",
     "primaryBadge": "账号 #1 · 主账号",
+    "primaryShort": "主账号",
     "reserveBadge": "备用 #{{n}}",
     "isolatedBadge": "隔离 · 专用",
     "pausedBadge": "已暂停",
@@ -10983,6 +11114,18 @@
     "makePrimary": "设为主账号 #1",
     "roleLabel": "账号角色",
     "roleQueue": "加入备用队列",
+    "unplaced": "未加入队列",
+    "joinQueue": "加入队列",
+    "queueFull": "队列最多容纳 12 个账号，含主账号。请隔离或暂停一个账号以腾出位置。",
+    "signInNeeded": "请重新登录以使用此账号。",
+    "antigravityQuota": "Antigravity 为每个模型组单独分配配额，与 Gemini 应用的配额相互独立。",
+    "queueState": {
+      "active": "下一个",
+      "ceiling": "已达设定上限",
+      "near": "接近限额",
+      "limited": "已达限额",
+      "signed_out": "已退出登录"
+    },
     "roleIsolated": "仅限专用",
     "rolePaused": "在此暂停",
     "ceilingLabel": "应用内使用上限",
@@ -19628,6 +19771,7 @@
     "approval": {
       "alwaysUnavailable": "这个请求不能永久批准，只能批准这一次。",
       "notEditable": "这个请求没有可以修改的文字。",
+      "pointChanged": "目标已更改或过期。请让智能体重新指向目标。",
       "editsOnRefuse": "拒绝时不能修改消息。请在理由里说明要改什么。",
       "fieldNotEditable": "请求的这一部分不能修改。",
       "editInvalid": "应用不接受这段文字。请检查后重试。",
@@ -19892,6 +20036,7 @@
       "connectionGone": "读取 {{repo}} 的 GitHub 连接已失效。请重新连接 GitHub 以更新这个技能。",
       "linkHoldsSeveral": "链接里现在有多个技能。请从这个技能自己的文件夹重新安装。",
       "linkRenamed": "链接里现在是技能 {{name}}。",
+      "nameMismatch": "链接指向了其他技能。请检查链接中的文件夹。",
       "noLink": "只有从链接安装的技能才会从链接更新。",
       "noPendingUpdate": "这个技能没有待处理的更新。",
       "fileTooLarge": "{{name}} 太大，放不进技能的 .zip。",
@@ -21618,6 +21763,18 @@
       "title": "运行",
       "calls": "模型调用: {{n}}",
       "noCalls": "没有带 token 的模型调用。",
+      "newSession": "新会话",
+      "resume": "已恢复会话",
+      "route": {
+        "limit": "达到套餐限额后切换",
+        "ceiling": "达到 DougBot 设定的上限后切换",
+        "near": "接近限额时切换",
+        "extra": "为避免额外费用而切换",
+        "provider": "服务商出现故障后切换",
+        "reserve": "备用账号",
+        "restart": "重启后继续",
+        "afterWait": "等待后继续"
+      },
       "tools": "工具: {{n}}",
       "noTools": "没有调用工具。",
       "tool": "工具",
@@ -27710,13 +27867,16 @@
       "brain_interrupted": "{{brain}} 在完成前停止了。已完成的不会重复：{{tools}}。",
       "plan_limit_cut": "我在 {{plan}} 套餐的限额处停了下来。{{when}}重置后，我会从停下的地方继续。",
       "plan_limit_cut_unknown": "我在 {{plan}} 套餐的限额处停了下来。重置后我会立即从停下的地方继续。",
+      "plan_ceiling_wait": "账号 {{plan}} 已达到 DougBot 中设置的 {{window}} 上限 {{percent}}%。我会在{{when}}重试。",
+      "plan_ceiling_wait_unknown": "账号 {{plan}} 已达到 DougBot 中设置的 {{window}} 上限 {{percent}}%。重置时间尚未确定。",
       "plan_limit_wait": "{{plan}} 套餐已达限额。{{when}}重置后我会回复。如果在 {{plan}} 中提前解除，我会察觉并立即回复。",
       "plan_limit_wait_unknown": "{{plan}} 套餐已达限额。重置后我会立即回复。",
       "plan_account_moved": "{{from}} 账号已达限额。我改用 {{to}} 账号继续。",
+      "plan_account_moved_ceiling": "账号 {{from}} 已达到 DougBot 中设置的上限。我将使用 {{to}} 继续。",
       "plan_account_moved_line": "{{from}} 账号快到上限了。我改用 {{to}} 账号继续。",
       "plan_account_moved_extra": "{{from}} 账号会进入付费额外用量。我改用 {{to}} 账号继续。",
       "plan_limit_all_wait": "{{plan}} 的 {{accounts}} 个账号都已达限额。{{when}}第一个重置后我会回复。",
-      "plan_limit_all_wait_unknown": "{{plan}} 的 {{accounts}} 个账号都已达限额。任意一个重置后我会立即回复。",
+      "plan_limit_all_wait_unknown": "全部 {{accounts}} 个账号都已达到限额。任一账号可用时我会重试。",
       "plan_model_limit_wait": "{{model}} 在 {{plan}} 中达到了自身的限额。套餐里的其他模型仍可正常使用：更换 {{agent}} 的模型，或等它{{when}}重置。",
       "plan_model_limit_wait_unknown": "{{model}} 在 {{plan}} 中达到了自身的限额。套餐里的其他模型仍可正常使用：更换 {{agent}} 的模型，或等它重置。",
       "plan_model_region_wait": "这个模型（{{model}}）需要在 OpenCode 的 设置 › 隐私 中开启 Global 区域。",
@@ -27816,7 +27976,8 @@
       },
       "interrupted": "因服务器重启而中断。请再问一次以继续。",
       "step_limit": "完成前步骤已用完。",
-      "stuck": "我卡住了，在完成前停了下来。"
+      "stuck": "我卡住了，在完成前停了下来。",
+      "dev_bridge_posted": "已从 {{tool}} 获取“{{title}}”的摘要。"
     }
   },
   "contextMenu": {

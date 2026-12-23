@@ -1,7 +1,5 @@
-import type { EventEmitter } from "node:events";
 import { mkdirSync, readFileSync, renameSync, rmSync, writeFileSync } from "node:fs";
 import path from "node:path";
-import { createInterface } from "node:readline";
 import type { CommandProfile } from "@dougbot/adapters/command-policy";
 import type { AgentScope, BrainEffort } from "@dougbot/adapters/machine-protocol";
 import { isAccountId } from "@dougbot/adapters/machine-protocol";
@@ -18,8 +16,8 @@ import {
 import { ClaudeStreamParser, LIMIT_TEXT } from "./brain";
 import { type CodexBrainEvent, CodexThreads, chatFolder, codexProfileOf, codexThreadKey } from "./brain-codex";
 import { cursorPrompt } from "./brain-cursor";
+import { BrainTextStream, brainJsonLine, readBrainProcess } from "./brain-process";
 import { RunnerError } from "./errors";
-import { killTree } from "./exec";
 import { GROK_BIN, resolveCommand } from "./executors";
 import { CODEX_MCP_ENV, CODEX_MCP_SERVER, redactDeep } from "./mcp";
 import { resolveForAgent } from "./paths";
@@ -51,8 +49,6 @@ import { type ChildProcess, spawn } from "./spawn";
  *   tools are, as what the turn tried. Usage is the plan's (`source: "plan"`).
  * - No live steering: `-p` takes nothing mid-turn (`brain.steer` answers `unsupported`).
  */
-
-const KILL_GRACE_MS = 5000;
 
 /** `brain.turn` with `kind: "grok"`. */
 export interface GrokBrainTurnRequest {
@@ -406,95 +402,51 @@ export async function runGrokTurn(input: GrokTurnInput, opts: GrokTurnOptions): 
     } catch (err) {
       return fail("grok_failed", err instanceof Error ? err.message : String(err));
     }
-    let stderr = "";
-    child.stderr?.on("data", (c: Buffer) => {
-      stderr = (stderr + c.toString("utf8")).slice(-2000);
-    });
-    let tail = "";
-    let streamed = false;
-    const flush = (text: string, whole: boolean) => {
-      const out = clean(tail + text);
-      const at = whole ? out.length : Math.max(0, out.length - hold);
-      tail = out.slice(at);
-      if (at > 0) {
-        streamed = true;
-        opts.emit({ type: "text_delta", text: out.slice(0, at) });
-      }
-    };
+    const textStream = new BrainTextStream(clean, hold, (event) => opts.emit(event));
     let final: CodexBrainEvent | undefined;
     let sawInit = false;
-    let breach: string | null = null;
-    const lines = createInterface({ input: child.stdout as NonNullable<ChildProcess["stdout"]> });
-    (lines as unknown as EventEmitter).on("line", (line: string) => {
-      if (breach || final) return;
-      let ev: unknown;
-      try {
-        ev = JSON.parse(line);
-      } catch {
-        return;
-      }
-      if (!isRecord(ev)) return;
-      if (input.chat) {
-        breach = grokChatBreach(ev, sawInit);
-        if (breach) {
-          killTree(child, "SIGKILL");
-          return;
+    const exit = await readBrainProcess(child, {
+      signal: opts.signal,
+      onLine(line) {
+        if (final) return;
+        const ev = brainJsonLine(line);
+        if (!ev) return;
+        if (input.chat) {
+          const breach = grokChatBreach(ev, sawInit);
+          if (breach) return breach;
         }
-      }
-      if (ev.type === "system" && ev.subtype === "init") sawInit = true;
-      const parsed = parser.push(line);
-      if (parser.session) opts.chats.set(chatKey, parser.session);
-      for (const event of parsed.events as CodexBrainEvent[]) {
-        if (event.type === "text_delta") {
-          flush(event.text, false);
-          continue;
+        if (ev.type === "system" && ev.subtype === "init") sawInit = true;
+        const parsed = parser.push(line);
+        if (parser.session) opts.chats.set(chatKey, parser.session);
+        for (const event of parsed.events as CodexBrainEvent[]) {
+          if (event.type === "text_delta") {
+            textStream.flush(event.text);
+            continue;
+          }
+          // Our bridge's calls: the engine ran them.
+          if ((event.type === "tool_call" || event.type === "tool_started") && GROK_META_TOOLS.includes(event.name))
+            continue;
+          textStream.flush();
+          opts.emit(
+            event.type === "tool_call"
+              ? {
+                  ...event,
+                  input: redactDeep(event.input, clean),
+                  ...(event.executed
+                    ? { executed: { ...event.executed, content: clean(event.executed.content) } }
+                    : {}),
+                }
+              : event,
+          );
         }
-        // Our bridge's calls: the engine ran them.
-        if ((event.type === "tool_call" || event.type === "tool_started") && GROK_META_TOOLS.includes(event.name))
-          continue;
-        flush("", true);
-        opts.emit(
-          event.type === "tool_call"
-            ? {
-                ...event,
-                input: redactDeep(event.input, clean),
-                ...(event.executed ? { executed: { ...event.executed, content: clean(event.executed.content) } } : {}),
-              }
-            : event,
-        );
-      }
-      if (parsed.final) final = parsed.final as CodexBrainEvent;
+        if (parsed.final) final = parsed.final as CodexBrainEvent;
+      },
     });
-    let killTimer: ReturnType<typeof setTimeout> | undefined;
-    const abort = () => {
-      killTree(child, "SIGTERM");
-      killTimer = setTimeout(() => killTree(child, "SIGKILL"), KILL_GRACE_MS);
-    };
-    if (opts.signal.aborted) abort();
-    else opts.signal.addEventListener("abort", abort, { once: true });
-    const exit = await new Promise<{ code: number | null; error?: Error }>((resolve) => {
-      let settled = false;
-      const proc = child as unknown as EventEmitter;
-      proc.on("error", (error: Error) => {
-        if (!settled) {
-          settled = true;
-          resolve({ code: null, error });
-        }
-      });
-      proc.on("close", (code: number | null) => {
-        if (!settled) {
-          settled = true;
-          resolve({ code });
-        }
-      });
-    });
-    opts.signal.removeEventListener("abort", abort);
-    if (killTimer) clearTimeout(killTimer);
-    lines.close();
+    const { stderr } = exit;
     if (opts.signal.aborted) return fail("canceled", "The turn was canceled.");
-    if (breach) return fail("tools_not_locked", breach);
+    if (exit.breach) return fail("tools_not_locked", exit.breach);
     if (exit.error) {
-      const missing = (exit.error as NodeJS.ErrnoException).code === "ENOENT";
+      const missing = exit.error.code === "ENOENT";
       return fail(
         missing ? "grok_missing" : "grok_failed",
         missing ? "Grok Build, xAI's CLI, is not installed on this computer." : exit.error.message,
@@ -505,9 +457,9 @@ export async function runGrokTurn(input: GrokTurnInput, opts: GrokTurnOptions): 
       opts.chats.delete(chatKey);
       continue;
     }
-    flush("", true);
+    textStream.flush();
     if (final?.type === "done") {
-      if (final.text && !streamed) opts.emit({ type: "text_delta", text: clean(final.text) });
+      if (final.text && !textStream.streamed) opts.emit({ type: "text_delta", text: clean(final.text) });
       opts.emit({ type: "done", text: clean(final.text), session: { id: input.sessionId } });
       return;
     }

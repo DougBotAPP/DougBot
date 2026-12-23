@@ -387,6 +387,15 @@ describe("a Jev call holds the most it can cost (§8.4)", () => {
     const one = jevRequestMostTokens({ ...REQUEST, assets: { s: { data_base64: image, format: "jpeg" } } });
     expect(one - base).toBeGreaterThanOrEqual((3840 * 2160) / JEV_HOLD_RULES.pixelsPerImageToken);
     expect(imageSizeOf(pngHeader(800, 600), "png")).toEqual({ width: 800, height: 600 });
+    for (const make of [jpegHeader, pngHeader]) {
+      const format = make === jpegHeader ? "jpeg" : "png";
+      for (const invalid of [make(0, 0), make(0, 600), make(800, 0)]) {
+        expect(imageSizeOf(invalid, format)).toBeNull();
+        expect(() =>
+          jevRequestMostTokens({ assets: { s: { data_base64: invalid.toString("base64"), format } } }),
+        ).toThrow();
+      }
+    }
     const refused = [
       { s: { url: "https://example.com/a.png", format: "png" } },
       { s: { data_base64: image, format: "gif" } },
@@ -405,21 +414,33 @@ describe("a Jev call holds the most it can cost (§8.4)", () => {
   test("a burst of large requests on a small wallet is refused once the holds reach what it can spend", async () => {
     // About three credits each: 60,000 bytes of state at a token a byte, Jev's price and the default pricing.
     const big = { ...REQUEST, state: { message: "x".repeat(60_000) } };
-    let arrived = 0;
-    let open: () => void = () => {};
-    const gate = new Promise<void>((resolve) => {
-      open = resolve;
-      setTimeout(resolve, 3000);
-    });
+    // Keep admitted calls in flight until every request has either arrived or been refused.
+    // A settled call frees unused credit and could otherwise let later requests in.
+    const count = 12;
+    const gate = Promise.withResolvers<void>();
+    const ready = Promise.withResolvers<void>();
+    let waiting = count;
+    function decided() {
+      if (--waiting === 0) ready.resolve();
+    }
     const calls: unknown[] = [];
     const slow = (async (_url: string, init: RequestInit) => {
       calls.push(init.body);
-      if (++arrived >= 3) open();
-      await gate;
+      decided();
+      await gate.promise;
       return Response.json({ ...ANSWER, usage: { input_tokens: 15_000 } }, { status: 200 });
     }) as unknown as typeof globalThis.fetch;
     const { pair: p } = await pairWith({ credits: 10, relayFetch: slow });
-    const answers = await Promise.all(Array.from({ length: 12 }, () => systemOne(p, big)));
+    const requests = Array.from({ length: count }, async () => {
+      const response = await systemOne(p, big);
+      if (!response.ok) decided();
+      return response;
+    });
+    const held = await ready.promise
+      .then(() => p.relay.db.select().from(schema.walletRelayHolds))
+      .finally(() => gate.resolve());
+    const answers = await Promise.all(requests);
+    expect(held.map((r) => r.credits)).toEqual([3, 3, 3]);
     const statuses = answers.map((r) => r.status);
     const served = statuses.filter((s) => s === 200).length;
     expect(served).toBe(3);

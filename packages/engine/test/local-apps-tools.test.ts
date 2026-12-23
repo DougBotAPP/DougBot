@@ -2,6 +2,7 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import {
   createAppRecord,
+  getArtifact,
   getLocalApp,
   getLocalAppDocument,
   isCore,
@@ -56,6 +57,119 @@ async function seedPersonRun(fx: Fixture) {
 }
 
 describe("local-apps agent tools", () => {
+  async function appTool(name: string, ctx: Awaited<ReturnType<typeof seedPersonRun>>, artifacts = f.artifactDeps) {
+    const tools = await createLocalAppsToolSource({ artifacts }).tools(ctx);
+    const tool = tools.find((t) => t.name === name);
+    if (!tool) throw new Error(`Missing tool ${name}`);
+    return tool;
+  }
+
+  test("ee895cf85c: copying an app revision to Drive never restores a superseded draft", async () => {
+    f = await setup();
+    const ctx = await seedPersonRun(f);
+    const { blobs } = f.artifactDeps;
+    const v = schema.localAppVersions;
+    for (const newerFirst of [true, false]) {
+      for (const first of ["write_app", "edit_app"]) {
+        for (const second of ["write_app", "edit_app"]) {
+          const boot = await (await appTool("create_app", ctx)).execute(
+            { name: "Revisions", manifest: { version: 1, uses: [] }, html: "<p>initial</p>" },
+            ctx,
+          );
+          const { appId, artifactId } = boot.data as { appId: string; artifactId: string };
+          // Both edits have committed before either Drive upload finishes. Exercise both completion orders.
+          const delayed = async (tool: string, baseRev: number, find: string, replace: string) => {
+            const started = Promise.withResolvers<void>();
+            const resume = Promise.withResolvers<void>();
+            const artifacts = {
+              ...f.artifactDeps,
+              blobs: {
+                ...blobs,
+                async forOrg(orgId: string) {
+                  started.resolve();
+                  await resume.promise;
+                  return blobs.forOrg(orgId);
+                },
+              },
+            };
+            const t = await appTool(tool, ctx, artifacts);
+            const input = tool === "write_app" ? { html: `<p>${replace}</p>` } : { edits: [{ find, replace }] };
+            const saved = t.execute({ appId, baseRev, ...input }, ctx);
+            await Promise.race([
+              started.promise,
+              saved.then(() => {
+                throw new Error("Missing Drive upload");
+              }),
+            ]);
+            return () => {
+              resume.resolve();
+              return saved;
+            };
+          };
+          const finishFirst = await delayed(first, 1, "initial", "middle");
+          const finishSecond = await delayed(second, 2, "middle", "last");
+          const early = await (newerFirst ? finishSecond : finishFirst)();
+          const late = await (newerFirst ? finishFirst : finishSecond)();
+          const [old, latest] = newerFirst ? [late, early] : [early, late];
+          const rows = await f.db
+            .select({ rev: v.rev, html: v.html, source: v.sourceVersion })
+            .from(v)
+            .where(eq(v.appId, appId))
+            .orderBy(v.rev);
+          expect(rows).toEqual([
+            { rev: 1, html: "<p>initial</p>", source: 1 },
+            { rev: 2, html: "<p>middle</p>", source: null },
+            { rev: 3, html: "<p>last</p>", source: 2 },
+          ]);
+          expect(old.data).toMatchObject({ rev: 2 });
+          expect(old.data).not.toHaveProperty("artifact");
+          expect(latest.data).toMatchObject({ rev: 3, artifact: { id: artifactId, version: 2 } });
+          const file = await getArtifact(f.artifactDeps, { type: "person", userId: f.owner.id }, ctx.orgId, artifactId);
+          expect(file.content).toMatchObject({ kind: "html", html: "<p>last</p>" });
+          const { store, prefix } = await blobs.forOrg(ctx.orgId);
+          const live = await f.db
+            .select({ key: schema.artifactVersions.blobKey })
+            .from(schema.artifactVersions)
+            .where(eq(schema.artifactVersions.artifactId, artifactId));
+          expect((await store.list(`${prefix}artifacts/${artifactId}/`)).sort()).toEqual(live.map((r) => r.key).sort());
+        }
+      }
+    }
+  });
+
+  test("ee895cf85c: one tool save produces one revision and keeps explicit uses, even for an empty list", async () => {
+    f = await setup();
+    const ctx = await seedPersonRun(f);
+    const v = schema.localAppVersions;
+    for (const uses of [[], ["state"]]) {
+      for (const marker of ['<!-- dougbot-uses:["state"] -->', '<meta name="dougbot-uses" content="state">']) {
+        const boot = await (await appTool("create_app", ctx)).execute(
+          { name: "Revision", html: "<p>initial</p>" },
+          ctx,
+        );
+        const { appId } = boot.data as { appId: string };
+        const html = `${marker}<p>first</p>`;
+        const write = await (await appTool("write_app", ctx)).execute(
+          { appId, html, manifest: { version: 1, uses } },
+          ctx,
+        );
+        expect(write.data).toMatchObject({ rev: 2, artifact: { version: 2 } });
+        const edit = await (await appTool("edit_app", ctx)).execute(
+          { appId, baseRev: 2, edits: [{ find: "first", replace: "second" }] },
+          ctx,
+        );
+        expect(edit.data).toMatchObject({ rev: 3, artifact: { version: 3 } });
+        const rows = await f.db.select().from(v).where(eq(v.appId, appId)).orderBy(v.rev);
+        expect(rows).toHaveLength(3);
+        for (const row of rows.slice(1)) {
+          expect(row.uses).toEqual(uses);
+          expect(row.sourceVersion).toBe(row.rev);
+          expect(row.securityReport).toMatchObject({ htmlSha256: row.htmlSha256 });
+        }
+      }
+    }
+  });
+
   test("exposes exactly 6 tools (no publish_app), gated by enabled flag, with expected directory/policy rules", async () => {
     f = await setup();
     const disabled = createLocalAppsToolSource({ artifacts: f.artifactDeps, pubsub: f.pubsub, enabled: false });

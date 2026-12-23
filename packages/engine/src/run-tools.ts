@@ -1,4 +1,4 @@
-import { PERMISSION_TOOL, type PubSub } from "@dougbot/adapters";
+import { MCP_TOOLS_MAX, PERMISSION_TOOL, type PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, type SQL, schema, sql } from "@dougbot/db";
 import { linkRunActions, publishMessageActions } from "./agent-actions";
 import { announceAgentStatus, followWork } from "./agent-status";
@@ -853,19 +853,25 @@ async function allBridgeTools(
         deferred: listing.deferred,
         answering,
       };
-  // Discovery tools (`find_tools`/`use_tool` and each connector's `*_find_tools`/`*_use_tool`) and up-front controls
-  // go first so a cap on the list (`MCP_TOOLS_MAX`) never drops them; then our own tools, then direct connector tools.
-  const isPriority = (t: ToolDefinition) =>
-    Boolean(directoryRole(t)) ||
-    t.name === ON_DEMAND_FIND ||
-    t.name === ON_DEMAND_USE ||
-    isSayNow(t.name) ||
-    (!answering && (isSetGoal(t.name) || isFinishStage(t.name)));
-  const ordered = [
-    ...tools.filter((t) => isPriority(t)),
-    ...tools.filter((t) => !isPriority(t) && !t.connectionId),
-    ...tools.filter((t) => !isPriority(t) && t.connectionId),
-  ];
+  const upFront = (name: string) => isSayNow(name) || (!answering && (isSetGoal(name) || isFinishStage(name)));
+  // Keep the gateway's cache order when the list fits. On overflow, even a long list
+  // of connector directories must leave room for global discovery and turn controls.
+  let ordered = tools;
+  if (tools.length > MCP_TOOLS_MAX) {
+    const discovery: ToolDefinition[] = [];
+    const controls: ToolDefinition[] = [];
+    const directories: ToolDefinition[] = [];
+    const native: ToolDefinition[] = [];
+    const connectors: ToolDefinition[] = [];
+    for (const t of tools) {
+      if (t.name === ON_DEMAND_FIND || t.name === ON_DEMAND_USE) discovery.push(t);
+      else if (upFront(t.name)) controls.push(t);
+      else if (directoryRole(t)) directories.push(t);
+      else if (t.connectionId) connectors.push(t);
+      else native.push(t);
+    }
+    ordered = discovery.concat(controls, directories, native, connectors);
+  }
   const authority = run ? await runAuthorityById(deps.db, run.orgId, run.id) : null;
   // Keep the first progress line in hand. A factual question discovers the long-work controls on demand.
   // Each with its group, for a CLI session's catalog (`withToolGroup`).
@@ -873,7 +879,12 @@ async function allBridgeTools(
   if (!(authority?.kind === "routine" && authority.brief?.widget)) {
     const listed = ordered.map((t) => {
       const tool = brainToolOf(t);
-      if (isSayNow(t.name) || (!answering && (isSetGoal(t.name) || isFinishStage(t.name)))) tool.upFront = true;
+      // The conversation's id would make every conversation's tools differ, and they come before everything else the
+      // provider caches: the turn carries it instead (`computerPrompt`, doug-0068 addendum 2026-12-23).
+      if (run && !id.taskId && !answering && !asked && t.name === "run_code" && ctx.threadRootId) {
+        tool.description = tool.description.replaceAll(ctx.threadRootId, "<session-uuid>");
+      }
+      if (upFront(t.name)) tool.upFront = true;
       const brief = answering && !asked && !t.connectionId && !isSensitive(t);
       return grouped(t, brief ? answerListing(tool) : tool);
     });

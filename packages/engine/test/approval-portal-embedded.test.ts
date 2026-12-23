@@ -5,8 +5,9 @@ import {
   announcePortalPost,
   backfillListWeeks,
   clientDecision,
+  clientOpenedPost,
+  clientPageData,
   clientPortalFile,
-  clientPortalPage,
   createEmbeddedApprovalPortal,
   listPortalClients,
   makeClientLink,
@@ -138,19 +139,19 @@ test("the portal's contract: a send becomes a post, a card is tied to it, the cl
   // The card stayed, tied to the post.
   expect((await portal.cards("padaria-aurora")).find((c) => c.id === card.id)?.item).toBe(job.item);
 
-  // The client's page shows the video and the caption, and marks it seen.
+  // The client's page shows the video and the caption; opening the post, not the page, marks it seen.
   const mine = await portalClientOfToken(f.db, token, SECRET);
   if (!mine) throw new Error("the client's link names none");
-  const before = await clientPortalPage(f.db, mine, false);
-  expect(before.waiting).toHaveLength(1);
-  expect(before.waiting[0]).toMatchObject({
+  const before = await clientPageData(f.db, mine);
+  expect(before.posts).toHaveLength(1);
+  expect(before.posts[0]).toMatchObject({
     title: "Reel de dezembro",
-    video: true,
+    status: "sent",
     caption: "Nosso menu de dezembro",
   });
-  expect(before.waiting[0]?.media).toHaveLength(1);
-  const seen = await clientPortalPage(f.db, mine, true);
-  expect(seen.waiting[0]?.status).toBe("seen");
+  expect(before.posts[0]?.versions[0]?.media.map((m) => m.kind)).toEqual(["video"]);
+  await clientOpenedPost(f.db, mine, job.item as string, null);
+  expect((await clientPageData(f.db, mine)).posts[0]?.status).toBe("seen");
 
   // The decision turns the post approved, and the workspace's watch reads it.
   const result = await clientDecision(
@@ -221,8 +222,8 @@ test("a client's file is read only through its own link, and nothing of another 
   const job = await portal.send({ client: "padaria-aurora", type: "image", files: [upload], caption: "Foto" });
   const auroraClient = await portalClientOfToken(f.db, auroraToken, SECRET);
   if (!auroraClient) throw new Error("the client's link names none");
-  const page = await clientPortalPage(f.db, auroraClient, false);
-  const fileId = page.waiting[0]?.media[0]?.id as string;
+  const page = await clientPageData(f.db, auroraClient);
+  const fileId = page.posts[0]?.versions[0]?.media[0]?.id as string;
 
   const auroraRead = await clientPortalFile({ db: f.db, blobs }, { orgId: f.org.id, client: "padaria-aurora" }, fileId);
   expect(auroraRead?.contentType).toStartWith("image/");

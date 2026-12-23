@@ -17,8 +17,8 @@ import {
   requirePermission,
   ValidationError,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
-import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { z } from "@hono/zod-openapi";
+import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 /*
  * Evidence on one click (docs/adr/doug-0152-auditable-ai-governance.md, part 3): the control map with what this
@@ -106,18 +106,16 @@ function momentOf(value: string, end: boolean): Date {
 export function auditEvidenceRoutes(deps: AppDeps) {
   const { db } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/audit/evidence",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/audit/evidence",
+    {
       summary: "The ISO/IEC 42001 control map with what this server evidences, and the trail's integrity",
       request: { params: OrgParams, query: z.object({ locale: Locale }) },
       responses: { 200: json(EvidenceOverview), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const user = c.get("user");
@@ -149,12 +147,9 @@ export function auditEvidenceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/audit/evidence-pack",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/audit/evidence-pack",
+    {
       summary: "The evidence pack for a period: a ZIP with a manifest of hashes and its signature",
       request: {
         params: OrgParams,
@@ -171,7 +166,7 @@ export function auditEvidenceRoutes(deps: AppDeps) {
         },
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { from, to, locale } = c.req.valid("query");

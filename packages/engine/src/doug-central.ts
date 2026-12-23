@@ -1,11 +1,14 @@
 import type { PortalItem, PortalProvider, PubSub } from "@dougbot/adapters";
-import { and, type Database, type Executor, eq, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, inArray, rowsOf, schema, sql } from "@dougbot/db";
 import { assignDougColors, type DougColor, isDougColor } from "@dougbot/ui/brand/doug-colors";
 import {
   type CentralInitiative,
   compareDougCentralDecisions,
-  type DougCentralDecisionKind,
+  type DougCentralDecision,
+  type DougCentralOverview,
+  type DougCentralPrefsView,
   type DougCentralRisk,
+  type DougCentralWorkspace,
   inDougCentral,
   shouldOfferDougCentral,
 } from "@dougbot/ui/doug-central";
@@ -16,17 +19,16 @@ import { portalOf } from "./approval-portal-source";
 import { type ApprovalView, listApprovals } from "./approvals";
 import { canTalkTo, speakerOf } from "./audience";
 import { listProposals } from "./context/proposals";
-import { personAgentDmKey } from "./dms";
+import { lastDmMessageSql, personAgentDmKeySql } from "./dms";
 import { type DougCentralPrefs, dougCentralPrefsOf } from "./doug-central-prefs";
-import { cutText } from "./format";
+import { cutMarked } from "./format";
 import { readableWords } from "./message-preview";
-import { quietNoticeSql, silentAutoWorkSql } from "./notices";
 import { notificationCountsByOrg } from "./notifications";
 import { can, listMemberships, type Membership } from "./organizations";
 import { activeInitiatives } from "./proactivity";
 import { RIGHT_HAND } from "./right-hand";
 import { type CardLang, cardLang } from "./sector-cards/words";
-import type { WorkspaceStanding } from "./standing";
+import { closedRefusal, readRefusal, workRefusal, workspaceStatus } from "./standing";
 
 /**
  * Doug Central (docs/adr/doug-0212-doug-central.md): one person's command center over every workspace they are in,
@@ -34,101 +36,23 @@ import type { WorkspaceStanding } from "./standing";
  * person's own permissions there, and nothing of one workspace ever reaches another's Doug.
  */
 
-const { agents, channels, messages, organizationMembers, users } = schema;
+const { agents, channels, channelMembers, organizationMembers, users } = schema;
 
-export type { DougCentralDecisionKind, DougCentralRisk } from "@dougbot/ui/doug-central";
+export type {
+  DougCentralAction,
+  DougCentralDecision,
+  DougCentralDecisionKind,
+  DougCentralDoug,
+  DougCentralLastMessage,
+  DougCentralOverview,
+  DougCentralRisk,
+  DougCentralStanding,
+  DougCentralWorkspace,
+} from "@dougbot/ui/doug-central";
+export { workspaceStatus as standingOf };
 
-/** How a workspace stands for Doug Central: only `active` ones are acted on; `suspended` ones are not even read. */
-export type DougCentralStanding = "active" | "hold" | "suspended" | "deleting";
-
-export interface DougCentralDoug {
-  agentId: string;
-  name: string;
-  handle: string;
-  /** The person's conversation with it; null until it is first opened (`dispatch` opens it). */
-  dmChannelId: string | null;
-}
-
-export interface DougCentralLastMessage {
-  id: string;
-  /** Its words as a list shows them (`readableWords`), at most `LAST_MESSAGE_CHARS`. */
-  text: string;
-  at: string;
-  /** Written by the Doug (else by the person, or the system). */
-  fromDoug: boolean;
-}
-
-export interface DougCentralWorkspace {
-  orgId: string;
-  name: string;
-  logo: string | null;
-  color: DougColor;
-  /** The person picked the color (`chatPrefs.dougColor`); else it is the default. */
-  colorChosen: boolean;
-  standing: DougCentralStanding;
-  /** `unavailable`: its read failed or took too long; the rest of Doug Central is unaffected. */
-  state: "ok" | "unavailable";
-  /** The person may write to its Doug from Doug Central now (an active workspace, `post`, and they may talk to it). */
-  canTalk: boolean;
-  doug: DougCentralDoug | null;
-  activity: {
-    /** Runs at work now in the workspace, anyone's (a count, never what). */
-    working: number;
-    /** Runs not finished (at work, queued or waiting). */
-    open: number;
-    /** Its Doug is at work in the conversation with this person. */
-    dougWorking: boolean;
-  };
-  /** Decisions waiting on this person there (as `decisions` lists them). */
-  decisions: number;
-  initiatives: CentralInitiative[];
-  unread: number;
-  waiting: number;
-  lastMessage: DougCentralLastMessage | null;
-}
-
-export interface DougCentralDecision {
-  /** `${kind}:${targetId}`: unique across one server's answer. */
-  key: string;
-  kind: DougCentralDecisionKind;
-  /** The approval's or proposal's id; for the Portal, the client and the post (`portalTargetId`). */
-  targetId: string;
-  orgId: string;
-  title: string;
-  /** Why it is asked or what the client said, at most `DETAIL_CHARS`. */
-  detail: string | null;
-  /** `detail` is outside text (a client's words on the Portal): the apps show it as such. */
-  outside: boolean;
-  agent: { id: string; name: string } | null;
-  /** The Portal's client. */
-  client: string | null;
-  createdAt: string;
-  /** When it stops waiting (an approval expires) or is due (a post's date); null: no date. */
-  dueAt: string | null;
-  risk: DougCentralRisk;
-  /** What Doug Central can do with it (`decide` and `delegate`); the rest is done where it lives (`open`). */
-  actions: DougCentralAction[];
-  /** It carries a draft (an email, a post) the person should read before approving: open it first. */
-  review: boolean;
-  /** Where it lives in its workspace. */
-  open: {
-    place: "conversation" | "proposals" | "portal";
-    channelId: string | null;
-    threadId: string | null;
-    messageId: string | null;
-    link: string | null;
-  };
-}
-
-export type DougCentralAction = "approve" | "adjust" | "refuse" | "delegate";
-
-export interface DougCentralOverview {
-  workspaces: DougCentralWorkspace[];
-  /** Every workspace's decisions in one triage (`compareDougCentralDecisions`), at most `DECISIONS_MAX`. */
-  decisions: DougCentralDecision[];
-  prefs: DougCentralPrefs & { shouldOffer: boolean };
-  generatedAt: string;
-}
+/** This server always says the person's follow-ups; the apps may be reading an older one. */
+type DougCentralFollowed = DougCentralWorkspace & { initiatives: CentralInitiative[] };
 
 export interface DougCentralDeps {
   db: Database;
@@ -166,10 +90,6 @@ async function personRow(db: Executor, userId: string) {
 /** The language Doug Central's own words take for this person (`cardLang` of their locale). */
 export async function dougCentralLang(db: Executor, userId: string): Promise<CardLang> {
   return cardLang((await personRow(db, userId))?.locale);
-}
-
-export async function dougCentralPrefs(db: Executor, userId: string): Promise<DougCentralPrefs> {
-  return dougCentralPrefsOf((await personRow(db, userId))?.dougCentral);
 }
 
 /** Merged in the database, so a choice made on another device in the meantime stays. */
@@ -211,40 +131,14 @@ export async function setDougCentralColor(
   return rows[0] ? { color } : null;
 }
 
-export function standingOf(standing: WorkspaceStanding | undefined): DougCentralStanding {
-  if (!standing) return "active";
-  if (standing.state === "suspended") return "suspended";
-  if (standing.deletionDueAt) return "deleting";
-  if (standing.state === "hold") return "hold";
-  return "active";
-}
-
 /** The workspaces Doug Central shows for this person, in the order they joined them (their colors follow it). */
 export async function dougCentralMemberships(deps: Pick<DougCentralDeps, "db" | "hidden">, userId: string) {
-  const [memberships, joined] = await Promise.all([
-    listMemberships(deps.db, userId),
-    deps.db
-      .select({ orgId: organizationMembers.orgId, at: organizationMembers.createdAt })
-      .from(organizationMembers)
-      .where(eq(organizationMembers.userId, userId)),
-  ]);
-  const joinedAt = new Map(joined.map((j) => [j.orgId, j.at.getTime()]));
-  return memberships
-    .filter((m) => !deps.hidden?.(m))
-    .sort(
-      (a, b) =>
-        (joinedAt.get(a.orgId) ?? 0) - (joinedAt.get(b.orgId) ?? 0) ||
-        (a.orgCreatedAt?.getTime() ?? 0) - (b.orgCreatedAt?.getTime() ?? 0) ||
-        a.orgId.localeCompare(b.orgId),
-    );
+  return (await listMemberships(deps.db, userId, "joined")).filter((m) => !deps.hidden?.(m));
 }
 
 /** Whether the app offers Doug Central to someone with these memberships (`shouldOfferDougCentral`). */
 export function offersDougCentral(prefs: DougCentralPrefs, memberships: readonly Pick<Membership, "standing">[]) {
-  const open = memberships.filter((m) => {
-    const s = standingOf(m.standing);
-    return s === "active" || s === "hold";
-  }).length;
+  const open = memberships.filter((m) => !closedRefusal(m.standing)).length;
   return shouldOfferDougCentral(prefs, open);
 }
 
@@ -252,7 +146,7 @@ export function offersDougCentral(prefs: DougCentralPrefs, memberships: readonly
 export function dougCentralView(
   stored: unknown,
   memberships: readonly Pick<Membership, "standing">[],
-): DougCentralPrefs & { shouldOffer: boolean } {
+): DougCentralPrefsView {
   const prefs = dougCentralPrefsOf(stored);
   return { ...prefs, shouldOffer: offersDougCentral(prefs, memberships) };
 }
@@ -269,7 +163,7 @@ export function withinTime<T>(work: Promise<T>, ms: number): Promise<T> {
 const iso = (d: Date | string) => (d instanceof Date ? d : new Date(d)).toISOString();
 const clip = (text: string | null | undefined, max: number) => {
   const t = (text ?? "").replace(/\s+/g, " ").trim();
-  return t ? (t.length > max ? `${cutText(t, max - 1)}…` : t) : null;
+  return t ? cutMarked(t, max) : null;
 };
 
 /** The Portal's post a decision is about: its client and its id, both kept whole. */
@@ -441,111 +335,47 @@ async function portalAdjusting(deps: Pick<DougCentralDeps, "db" | "portal">, org
   return items.filter((i) => portalColumnOf(i) === "adjusting" && !naming.hidden.has(i.client));
 }
 
-/** Each workspace's right hand (one query). */
-async function dougsOf(db: Database, orgIds: string[]) {
-  if (orgIds.length === 0)
-    return new Map<string, { id: string; name: string; handle: string; ownerUserId: string | null }>();
-  const rows = await db
-    .select({
-      id: agents.id,
-      orgId: agents.orgId,
-      name: agents.name,
-      handle: agents.handle,
-      ownerUserId: agents.ownerUserId,
-    })
-    .from(agents)
-    .where(
-      and(
-        inArray(agents.orgId, orgIds),
-        eq(agents.builtin, RIGHT_HAND),
-        isNull(agents.archivedAt),
-        isNull(agents.deletedAt),
-      ),
-    );
-  return new Map(rows.map((r) => [r.orgId, r]));
-}
-
-/** The person's conversation with each Doug, when it exists (one query). */
-async function dougDms(db: Database, userId: string, dougs: Map<string, { id: string }>) {
-  const keys = [...dougs.entries()].map(([orgId, d]) => ({ orgId, key: personAgentDmKey(userId, d.id) }));
-  if (keys.length === 0) return new Map<string, string>();
-  const rows = await db
-    .select({ id: channels.id, orgId: channels.orgId, dmKey: channels.dmKey })
-    .from(channels)
-    .where(
-      and(
-        inArray(
-          channels.orgId,
-          keys.map((k) => k.orgId),
-        ),
-        inArray(
-          channels.dmKey,
-          keys.map((k) => k.key),
-        ),
-      ),
-    );
-  const wanted = new Map(keys.map((k) => [k.orgId, k.key]));
-  return new Map(rows.filter((r) => wanted.get(r.orgId) === r.dmKey).map((r) => [r.orgId, r.id]));
-}
-
-/** The last message of each of those conversations, as a list shows it (`listDms`'s rule). */
-async function lastMessages(db: Database, dms: Map<string, string>) {
-  const pairs = [...dms.entries()];
-  if (pairs.length === 0)
-    return new Map<string, { id: string; body: string; meta: unknown; at: Date; agentId: string | null }>();
-  const orgArray = sql`${`{${pairs.map(([o]) => o).join(",")}}`}::uuid[]`;
-  const channelArray = sql`${`{${pairs.map(([, c]) => c).join(",")}}`}::uuid[]`;
-  const rows = rowsOf<{
-    channelId: string;
-    id: string;
-    body: string;
-    meta: unknown;
-    createdAt: Date | string;
-    agentId: string | null;
-  }>(
-    await db.execute(sql`select lm.channel_id as "channelId", lm.id, lm.body, lm.meta, lm.created_at as "createdAt",
-        lm.author_agent_id as "agentId"
-      from unnest(${orgArray}, ${channelArray}) as d(oid, cid)
-      join lateral (
-        select m.channel_id, m.id, m.body, m.meta, m.created_at, m.author_agent_id
-        from ${messages} m
-        where m.org_id = d.oid and m.channel_id = d.cid and m.deleted_at is null
-          and not (m.author_type = 'person' and m.meta->'routine' is not null)
-          and not ${quietNoticeSql(sql`m.meta`)}
-          and m.meta->>'mediaAfter' is null
-          and not ${silentAutoWorkSql(sql`m.meta`)}
-        order by m.created_at desc, m.id desc
-        limit 1
-      ) lm on true`),
-  );
-  return new Map(
-    rows.map((r) => [
-      r.channelId,
-      {
-        id: r.id,
-        body: r.body,
-        meta: r.meta,
-        at: r.createdAt instanceof Date ? r.createdAt : new Date(r.createdAt),
-        agentId: r.agentId,
-      },
-    ]),
-  );
-}
-
-/** Runs not finished per workspace, and whether its Doug is at work with this person (one query; counts only). */
-async function runCounts(db: Database, orgIds: string[], dmIds: string[]) {
-  if (orgIds.length === 0) return new Map<string, { working: number; open: number; doug: number }>();
-  const orgArray = sql`${`{${orgIds.join(",")}}`}::uuid[]`;
-  const dmArray = sql`${`{${dmIds.join(",")}}`}::uuid[]`;
+/** A readable workspace can have no Doug yet, or a Doug without a conversation.
+ * Only a main DM that still lists both participants can supply a preview or a working indicator. */
+async function workspacePulse(db: Database, userId: string, orgIds: string[]) {
+  type Pulse = {
+    orgId: string;
+    id: string | null;
+    name: string | null;
+    handle: string | null;
+    ownerUserId: string | null;
+    dmChannelId: string | null;
+    messageId: string | null;
+    body: string | null;
+    meta: Record<string, unknown> | null;
+    createdAt: Date | string | null;
+    fromDoug: boolean | null;
+    working: number;
+    open: number;
+    dougWorking: boolean;
+  };
+  if (!orgIds.length) return new Map<string, Pulse>();
   const statuses = sql`${`{${ACTIVE_RUN_STATUSES.join(",")}}`}::agent_run_status[]`;
-  const rows = rowsOf<{ orgId: string; working: number; open: number; doug: number }>(
-    await db.execute(sql`select r.org_id as "orgId",
-        count(*) filter (where r.status = 'running')::int as working,
-        count(*)::int as open,
-        count(*) filter (where r.status = 'running' and r.channel_id = any(${dmArray}))::int as doug
-      from ${schema.agentRuns} r
-      where r.org_id = any(${orgArray}) and r.status = any(${statuses})
-      group by r.org_id`),
+  const rows = rowsOf<Pulse>(
+    await db.execute(sql`select o.id as "orgId", a.id, a.name, a.handle, a.owner_user_id as "ownerUserId",
+        c.id as "dmChannelId", lm.id as "messageId", lm.body, lm.meta,
+        lm.created_at as "createdAt", lm.author_agent_id = a.id as "fromDoug",
+        runs.working, runs.open, runs.doug as "dougWorking"
+      from unnest(${`{${orgIds.join(",")}}`}::uuid[]) as o(id)
+      left join ${agents} a on a.org_id = o.id and a.builtin = ${RIGHT_HAND}
+        and a.archived_at is null and a.deleted_at is null
+      left join ${channels} c on c.org_id = o.id and c.kind = 'dm' and c.archived_at is null and c.deleted_at is null
+        and c.dm_key = ${personAgentDmKeySql(userId, sql`a.id`)}
+        and exists (select 1 from ${channelMembers} cm where cm.org_id = o.id and cm.channel_id = c.id and cm.user_id = ${userId})
+        and exists (select 1 from ${channelMembers} cm where cm.org_id = o.id and cm.channel_id = c.id and cm.agent_id = a.id)
+      left join lateral (${lastDmMessageSql(sql`o.id`, sql`c.id`)}) lm on true
+      cross join lateral (
+        select count(*) filter (where r.status = 'running')::int as working,
+          count(*)::int as open,
+          count(*) filter (where r.status = 'running' and r.channel_id = c.id) > 0 as doug
+        from ${schema.agentRuns} r
+        where r.org_id = o.id and r.status = any(${statuses})
+      ) runs`),
   );
   return new Map(rows.map((r) => [r.orgId, r]));
 }
@@ -559,7 +389,7 @@ export async function getDougCentralOverview(
   deps: DougCentralDeps,
   userId: string,
   options: DougCentralOnly & { skipInitiatives?: boolean } = {},
-): Promise<DougCentralOverview> {
+): Promise<DougCentralOverview & { workspaces: DougCentralFollowed[] }> {
   const { db } = deps;
   const now = deps.now?.() ?? new Date();
   const [all, person, counts] = await Promise.all([
@@ -572,76 +402,72 @@ export async function getDougCentralOverview(
   const colors = assignDougColors(all.map((m) => ({ orgId: m.orgId, chosen: m.chatPrefs?.dougColor })));
   const memberships = options.only ? all.filter((m) => m.orgId === options.only) : all;
   // A suspended workspace is not read at all (`readRefusal`); one being deleted or on hold is read but not acted on.
-  const readable = memberships.filter((m) => standingOf(m.standing) !== "suspended" && can(m, "read"));
-  const dougs = await dougsOf(
-    db,
-    readable.map((m) => m.orgId),
-  );
-  const dms = await dougDms(db, userId, dougs);
-  const [last, runs] = await Promise.all([
-    lastMessages(db, dms),
-    runCounts(
-      db,
-      readable.map((m) => m.orgId),
-      [...dms.values()],
-    ),
-  ]);
+  const readable = memberships.filter((m) => !readRefusal(m.standing) && can(m, "read"));
   const countOf = new Map(counts.map((c) => [c.orgId, c]));
   const timeoutMs = deps.timeoutMs ?? DOUG_CENTRAL_TIMEOUT_MS;
-  const decided = await Promise.all(
-    memberships.map(async (m) => {
-      const orgId = m.orgId;
-      if (standingOf(m.standing) !== "active" || !can(m, "read")) return { orgId, ok: true, list: [], initiatives: [] };
-      // These personal reminders never enter delegation, command routing or the spoken briefing.
-      const [list, initiatives] = await Promise.all([
-        withinTime(workspaceDecisions(deps, userId, m, lang), timeoutMs).catch(() => null),
-        options.skipInitiatives
-          ? []
-          : withinTime(activeInitiatives(db, orgId, userId, now), timeoutMs)
-              .then((items) => items.map(({ source: _, ...item }) => item).filter(inDougCentral))
-              .catch(() => null),
-      ]);
-      return { orgId, ok: list !== null && initiatives !== null, list: list ?? [], initiatives: initiatives ?? [] };
-    }),
-  );
+  const [pulse, decided] = await Promise.all([
+    workspacePulse(
+      db,
+      userId,
+      readable.map((m) => m.orgId),
+    ),
+    Promise.all(
+      memberships.map(async (m) => {
+        const orgId = m.orgId;
+        if (workRefusal(m.standing) || !can(m, "read")) return { orgId, ok: true, list: [], initiatives: [] };
+        // These personal reminders never enter delegation, command routing or the spoken briefing.
+        const [list, initiatives] = await Promise.all([
+          withinTime(workspaceDecisions(deps, userId, m, lang), timeoutMs).catch(() => null),
+          options.skipInitiatives
+            ? []
+            : withinTime(activeInitiatives(db, orgId, userId, now), timeoutMs)
+                .then((items) => items.map(({ source: _, ...item }) => item).filter(inDougCentral))
+                .catch(() => null),
+        ]);
+        return { orgId, ok: list !== null && initiatives !== null, list: list ?? [], initiatives: initiatives ?? [] };
+      }),
+    ),
+  ]);
   const decisionsOf = new Map(decided.map((d) => [d.orgId, d]));
-  const workspaces: DougCentralWorkspace[] = memberships.map((m) => {
-    const standing = standingOf(m.standing);
-    const doug = dougs.get(m.orgId) ?? null;
-    const dmChannelId = dms.get(m.orgId) ?? null;
-    const lm = dmChannelId ? last.get(dmChannelId) : undefined;
-    const run = runs.get(m.orgId);
+  const workspaces: DougCentralFollowed[] = memberships.map((m) => {
+    const readableHere = !readRefusal(m.standing);
+    const row = pulse.get(m.orgId);
+    const doug =
+      row?.id && row.name !== null && row.handle !== null
+        ? { agentId: row.id, name: row.name, handle: row.handle, dmChannelId: row.dmChannelId }
+        : null;
     const c = countOf.get(m.orgId);
     const d = decisionsOf.get(m.orgId);
     const color = colors.get(m.orgId) ?? { color: "green" as DougColor, chosen: false };
     const talks =
-      standing === "active" &&
-      !!doug &&
+      !workRefusal(m.standing) &&
+      !!row?.id &&
       can(m, "post") &&
-      canTalkTo({ ownerUserId: doug.ownerUserId }, userId, speakerOf(m));
+      canTalkTo({ ownerUserId: row.ownerUserId }, userId, speakerOf(m));
     return {
       orgId: m.orgId,
       name: m.orgName,
       logo: m.orgLogo ?? null,
       color: color.color,
       colorChosen: color.chosen,
-      standing,
+      standing: workspaceStatus(m.standing),
       state: d?.ok === false ? "unavailable" : "ok",
       canTalk: talks,
-      doug: doug ? { agentId: doug.id, name: doug.name, handle: doug.handle, dmChannelId } : null,
-      activity: { working: run?.working ?? 0, open: run?.open ?? 0, dougWorking: (run?.doug ?? 0) > 0 },
+      doug,
+      activity: { working: row?.working ?? 0, open: row?.open ?? 0, dougWorking: row?.dougWorking ?? false },
       decisions: d?.list.length ?? 0,
       initiatives: d?.initiatives ?? [],
-      unread: standing === "suspended" ? 0 : (c?.unread ?? 0),
-      waiting: standing === "suspended" ? 0 : (c?.waiting ?? 0),
-      lastMessage: lm
-        ? {
-            id: lm.id,
-            text: clip(readableWords(lm.body, lm.meta as Record<string, unknown> | null), LAST_MESSAGE_CHARS) ?? "",
-            at: lm.at.toISOString(),
-            fromDoug: !!doug && lm.agentId === doug.id,
-          }
-        : null,
+      unread: readableHere ? (c?.unread ?? 0) : 0,
+      waiting: readableHere ? (c?.waiting ?? 0) : 0,
+      lastMessage:
+        row?.messageId && row.createdAt
+          ? {
+              id: row.messageId,
+              text: clip(readableWords(row.body ?? "", row.meta), LAST_MESSAGE_CHARS) ?? "",
+              at: new Date(row.createdAt).toISOString(),
+              fromDoug: row.fromDoug === true,
+            }
+          : null,
     };
   });
   const decisions = decided

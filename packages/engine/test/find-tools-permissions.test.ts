@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { createFakeMailConnector, createFakeMailPoller, createFakeMailTester } from "@dougbot/adapters";
-import { eq, schema } from "@dougbot/db";
+import { countQueries, eq, schema } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import type { ModelRequest } from "@dougbot/providers";
 import { turnsWorld } from "../eval/turns";
 import {
@@ -17,6 +18,7 @@ import {
   grantScopes,
   listApprovals,
   postPersonMessage,
+  presentTools,
   rankTools,
   storeCustomConnection,
   type ToolContext,
@@ -478,5 +480,92 @@ test("what another workspace connected never shows: the search answers for this 
   expect(text).toEndWith(`\n\n${TO_GET}\n${CONNECT_SENTRY}`);
   for (const detail of [theirs.id, "Sentry da Bia", "not-a-real-key-bia", "Bia Labs"]) {
     expect(text).not.toContain(detail);
+  }
+});
+
+test("892209bffd: search checks permissions once per batch and reads teammates only for weak matches", async () => {
+  f = await setup({ askAgent: true, issueTools: true });
+  await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "issues:write" }]);
+  const ctx = await runContext(f);
+  const catalog = await f.tools?.list(ctx);
+  if (!catalog) throw new Error("no catalog");
+  const denied = catalog.find((t) => t.name === "create_issue");
+  if (!denied || !catalog.some((t) => t.name === "ask_agent")) throw new Error("missing issue or agent tools");
+  for (const load of [[], [EVERY_TOOL]]) {
+    let checks = 0;
+    const find = presentTools(
+      catalog.filter((t) => t !== denied),
+      undefined,
+      load,
+      async () => {
+        checks++;
+        return { tools: [{ tool: denied, permissions: null }], ask: null };
+      },
+    ).find((t) => t.name === "find_tools");
+    if (!find) throw new Error("no directory");
+    const search = async (...queries: string[]) => {
+      const before = checks;
+      const { queries: sql, result } = await countQueries(async () => find.execute({ queries }, ctx));
+      expect(checks - before).toBe(1);
+      return { sql, text: result.content };
+    };
+    const exact = await search("ask_agent", "find_agent");
+    expect(exact.text).toContain("- ask_agent:");
+    expect(exact.text).toContain("- find_agent:");
+    expect(exact.text).not.toContain("General means");
+    expect(exact.sql).toBe(0);
+    const miss = await search("xyzzyunmatched");
+    expect(miss.sql).toBeGreaterThan(0);
+    expect(miss.text).toContain("teammates");
+    const mixed = await search("xyzzyunmatched", "ask_agent", "create_issue", "zyxxyunknown");
+    expect(mixed.sql).toBe(miss.sql);
+    expect(mixed.text.split("\n\n---\n\n").map((part) => part.includes("General means"))).toEqual([
+      true,
+      false,
+      true,
+      true,
+    ]);
+    expect(mixed.text).toContain(TURNED_OFF);
+    expect(mixed.text).toContain("- create_issue:");
+    expect(mixed.text).not.toContain("- create_issue (already in your tool list");
+  }
+});
+
+test("59c6a08e6a: team catalogs skip personal history and only the owner sees their pending tools", async () => {
+  f = await setup({ issueTools: true, catalog: { oauthApps: {} } });
+  const ctx = await nothingLoaded();
+  const id = crypto.randomUUID();
+  await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "issues:write" }]);
+  const check = async (personal: boolean, visible: boolean) => {
+    for (const cli of [false, true]) {
+      const statements = await statementsDuring(async () => {
+        const query = "slack pin";
+        const text = cli
+          ? (await f.tools?.reach(ctx, { queries: [query] }))?.notes.join("\n")
+          : await findTools(ctx, query);
+        expect(text?.includes("slack_pin_message")).toBe(visible);
+      });
+      expect(statements.some((sql) => sql.includes('from "agent_questions"'))).toBe(personal);
+    }
+  };
+  await check(false, false);
+  await f.db.insert(schema.connectorConnections).values({
+    id,
+    orgId: f.org.id,
+    connector: `custom:${id}`,
+    label: "Slack",
+    serverUrl: "https://mcp.example.com/mcp",
+    authType: "none",
+    toolPrefix: "slack",
+    reviewedAt: new Date(),
+    createdByUserId: f.owner.id,
+  });
+  await f.db.insert(schema.customTools).values({ orgId: f.org.id, connectionId: id, name: "pin_message" });
+  await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: id, scope: CONNECTOR_ALL }]);
+  await check(false, true);
+  const other = await addUser(f.db, "bia-cat");
+  for (const ownerUserId of [f.owner.id, other.id, f.owner.id, null]) {
+    await f.db.update(schema.connectorConnections).set({ ownerUserId }).where(eq(schema.connectorConnections.id, id));
+    await check(!!ownerUserId, !ownerUserId || ownerUserId === f.owner.id);
   }
 });

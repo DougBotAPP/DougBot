@@ -48,16 +48,6 @@ import { auditDev } from "./github";
  * through protocol 89 (`dev.bridge`); opaque link and execution records live in `mission_events` with zero migrations.
  */
 
-export const DEV_BRIDGE_EVENT_KINDS = [
-  "dev_orca_linked",
-  "dev_t3_started",
-  "dev_orca_started",
-  "dev_session_sent",
-  "dev_session_stopped",
-  "dev_session_posted",
-] as const;
-export type DevBridgeEventKind = (typeof DEV_BRIDGE_EVENT_KINDS)[number];
-
 /** Only actively running or approval-waiting external sessions hold the mission's write lock. */
 export const isLiveBridgeSession = (s: Pick<DevBridgeSession, "state">) =>
   s.state === "working" || s.state === "waiting";

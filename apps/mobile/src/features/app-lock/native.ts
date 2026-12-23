@@ -89,15 +89,6 @@ export async function authenticateWithBiometrics(options: BiometricPromptOptions
   }
 }
 
-export async function cancelBiometricAuth(): Promise<void> {
-  if (platformName() !== "android") return;
-  try {
-    await LocalAuthentication.cancelAuthenticate();
-  } catch {
-    // Ignore cancellation errors when no prompt is active.
-  }
-}
-
 /**
  * Engages or releases native recent-apps / app-switcher privacy protection:
  * - Android: `FLAG_SECURE` via `expo-screen-capture`, hiding the Recents thumbnail and blocking screenshots.

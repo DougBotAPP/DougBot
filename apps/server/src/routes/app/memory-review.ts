@@ -9,8 +9,8 @@ import {
   saveSkillSuggestion,
   setMemoryReviewSettings,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { z } from "@hono/zod-openapi";
+import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Knowledge"];
 
@@ -75,28 +75,23 @@ function serializeProposal(row: Awaited<ReturnType<typeof proposeMemoryCleanup>>
  */
 export function memoryReviewRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/memory-review",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/memory-review",
+    {
       summary: "Workspace memory reviewer and skill learning settings",
       description: "Needs `configure`.",
       request: { params: OrgParams },
       responses: { 200: json(MemoryReviewView), ...errors },
-    }),
+    },
     async (c) => c.json(await getMemoryReviewSettings(deps.db, c.get("user").id, c.req.valid("param").orgId), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/memory-review",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/memory-review",
+    {
       summary: "Update memory review interval and skill learning mode",
       description: "Owners and administrators (`administrator`). Recorded in the audit log.",
       request: {
@@ -109,19 +104,16 @@ export function memoryReviewRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(MemoryReviewView), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await setMemoryReviewSettings(deps.db, c.get("user").id, orgId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agents/{agentId}/skill-suggestions/{messageId}/save",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agents/{agentId}/skill-suggestions/{messageId}/save",
+    {
       summary: "Save an Ask-first skill suggestion from the background memory reviewer",
       description:
         "Requires edit rights on the agent. Idempotent: runs the tool-less skill writer without starting a full agent turn.",
@@ -130,7 +122,7 @@ export function memoryReviewRoutes(deps: AppDeps) {
         body: body(z.object({})),
       },
       responses: { 200: json(SkillSuggestionSaved), ...errors },
-    }),
+    },
     async (c) => {
       if (!deps.extras?.context) {
         throw new MisconfiguredError("Model gateway is not configured on this server", "gateway.unconfigured");
@@ -140,12 +132,9 @@ export function memoryReviewRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agents/{agentId}/skill-suggestions/{messageId}/dismiss",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agents/{agentId}/skill-suggestions/{messageId}/dismiss",
+    {
       summary: "Dismiss a pending Ask-first skill suggestion",
       description: "Requires edit rights on the agent.",
       request: {
@@ -153,19 +142,16 @@ export function memoryReviewRoutes(deps: AppDeps) {
         body: body(z.object({})),
       },
       responses: { 200: json(z.object({ dismissed: z.literal(true) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId, messageId } = c.req.valid("param");
       return c.json(await dismissSkillSuggestion(deps.db, c.get("user").id, orgId, agentId, messageId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agents/{agentId}/memory-cleanup/propose",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agents/{agentId}/memory-cleanup/propose",
+    {
       summary: "Propose a one-time reversible memory cleanup for an agent (read-only until applied)",
       description: "Owners and administrators (`administrator`). Mutates nothing in `context_items` or `agents`.",
       request: {
@@ -173,7 +159,7 @@ export function memoryReviewRoutes(deps: AppDeps) {
         body: body(z.object({})),
       },
       responses: { 200: json(CleanupProposal), ...errors },
-    }),
+    },
     async (c) => {
       if (!deps.extras?.context) {
         throw new MisconfiguredError("Model gateway is not configured on this server", "gateway.unconfigured");
@@ -184,17 +170,14 @@ export function memoryReviewRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/memory-cleanup/latest",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/memory-cleanup/latest",
+    {
       summary: "Read the latest one-time memory cleanup proposal for an agent",
       description: "Owners and administrators (`administrator`).",
       request: { params: OrgParams.extend({ agentId: z.uuid() }) },
       responses: { 200: json(z.object({ proposal: CleanupProposal.nullable() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const row = await latestMemoryCleanupProposal(deps.db, c.get("user").id, orgId, agentId);
@@ -202,12 +185,9 @@ export function memoryReviewRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/memory-cleanup/{proposalId}/apply",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/memory-cleanup/{proposalId}/apply",
+    {
       summary: "Apply a proposed memory cleanup (stores snapshot for byte-for-byte revert)",
       description: "Owners and administrators (`administrator`).",
       request: {
@@ -215,7 +195,7 @@ export function memoryReviewRoutes(deps: AppDeps) {
         body: body(z.object({})),
       },
       responses: { 200: json(CleanupProposal), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, proposalId } = c.req.valid("param");
       const row = await applyMemoryCleanup(deps.db, c.get("user").id, orgId, proposalId);
@@ -223,12 +203,9 @@ export function memoryReviewRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/memory-cleanup/{proposalId}/revert",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/memory-cleanup/{proposalId}/revert",
+    {
       summary: "Revert an applied memory cleanup byte-for-byte from its snapshot",
       description: "Owners and administrators (`administrator`).",
       request: {
@@ -236,7 +213,7 @@ export function memoryReviewRoutes(deps: AppDeps) {
         body: body(z.object({})),
       },
       responses: { 200: json(CleanupProposal), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, proposalId } = c.req.valid("param");
       const row = await revertMemoryCleanup(deps.db, c.get("user").id, orgId, proposalId);

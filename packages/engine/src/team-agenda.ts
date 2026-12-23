@@ -1,4 +1,5 @@
 import { and, type Database, eq, inArray, isNull, lte, or, schema } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { ForbiddenError, ValidationError } from "./errors";
 import { can, requireActiveMembership } from "./organizations";
 import { CREATION_ISSUE_STATUSES } from "./portal-task-sync";
@@ -13,18 +14,7 @@ const TASKS_MAX = 500;
 
 const DAY = /^\d{4}-\d{2}-\d{2}$/;
 
-export interface TeamAgendaTask {
-  id: string;
-  number: number;
-  title: string;
-  status: "todo" | "in_progress" | "in_review";
-  priority: "low" | "normal" | "high";
-  /** `YYYY-MM-DD`; before `from` when it is late; null when it has no date. */
-  dueDate: string | null;
-  assignee: { type: "person" | "agent"; id: string };
-  project: { name: string; color: string } | null;
-  blocked: boolean;
-}
+export type TeamAgendaTask = AppApi.TeamAgendaTask;
 
 export interface TeamAgenda {
   from: string;

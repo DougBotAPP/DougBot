@@ -54,3 +54,9 @@ the goal stays. The escalation by tool family on a give-up is unchanged.
 - Not yet: the goal outlives its run (a task's or a conversation's goal read by the next run and by the ronda), and the
   proof line naming which check each item meets. Measure first: the share of runs ending at the cap with the judge
   still saying not done, before and after.
+
+## Addendum 2026-12-23: a doubt about proof doesn't send finished work back
+
+The turn-end judge reads the ends of long outcomes. Asked whether every `done_when` was shown met, it called finished work unproven in all 8 send-backs of 44 measured runs, each costing 5,000 to 20,000 tokens and more waiting. Its `continue` and `unbacked` no longer send a run back when the work stands in the run's own calls (`workShown` in `continuation.ts`): a call that changes something worked and the last call didn't fail.
+
+The judge's word stands when the reply leaves something for later or says what it couldn't do, when it claims what no file or script can back (sent, posted, booked, a picture), when the request asks for an act outside, when an agent it names wasn't reached, and in scripts these words don't read. What is lost: a check the agent skipped and didn't mention is no longer caught here when everything it ran worked.

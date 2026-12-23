@@ -316,6 +316,8 @@ export const MAILBOXES: {
 ];
 
 type Tools = Iterable<Pick<ToolDefinition, "connectionId">>;
+/** Resolve the caller afresh only when this listing contains a personal connection. */
+type ConnectionPerson = string | null | (() => Promise<string | null>);
 
 /** The connectors the agent has no tool of, and why (`connectorStates`). */
 export async function missingConnectors(
@@ -323,7 +325,7 @@ export async function missingConnectors(
   orgId: string,
   catalog: ServerCatalog,
   tools: { usable: Tools; listed: Tools },
-  person: string | null = null,
+  person: ConnectionPerson = null,
 ): Promise<MissingConnector[]> {
   const states = await connectorStates(db, orgId, catalog, tools, person);
   return states.filter((c): c is MissingConnector => c.state !== "usable");
@@ -340,10 +342,11 @@ export async function connectorStates(
   orgId: string,
   catalog: ServerCatalog,
   tools: { usable: Tools; listed: Tools },
-  person: string | null = null,
+  person: ConnectionPerson = null,
 ): Promise<ConnectorState[]> {
   const [all, mailboxes] = await Promise.all([activeConnections(db, orgId), orgMailAccounts(db, orgId)]);
-  const connections = all.filter((c) => !c.ownerUserId || c.ownerUserId === person);
+  const owner = typeof person === "function" ? (all.some((c) => c.ownerUserId) ? await person() : null) : person;
+  const connections = all.filter((c) => !c.ownerUserId || c.ownerUserId === owner);
   const services = new Map<
     string,
     {

@@ -1,4 +1,4 @@
-import { ApiError, keys, useWhatsApp } from "@dougbot/client";
+import { ApiError, useWhatsApp } from "@dougbot/client";
 import { errorText } from "@dougbot/client/lib/errors";
 import { useQueryClient } from "@tanstack/react-query";
 import { useFocusEffect } from "expo-router";
@@ -67,9 +67,6 @@ export function useWhatsAppKeepFresh(key: readonly unknown[] | null, everyMs: nu
   );
 }
 
-/** The whole of a workspace's WhatsApp, for a pull to refresh. */
-export const whatsappKey = (orgId: string) => keys.whatsapp(orgId);
-
 /** Opens a number's conversations. */
 export const openWhatsAppAccount = (accountId: string) => router.push(`/whatsapp/${accountId}`);
 
@@ -80,7 +77,3 @@ export const openWhatsAppChat = (accountId: string, chatId: string) =>
 /** Opens a conversation's photos and videos full screen, on this one: the viewer swipes through the rest. */
 export const openWhatsAppMedia = (accountId: string, chatId: string, messageId: string) =>
   router.push({ pathname: "/whatsapp/media", params: { account: accountId, chat: chatId, message: messageId } });
-
-/** Opens a WhatsApp photo full screen, saying who sent it and when. */
-export const openWhatsAppPhoto = (accountId: string, messageId: string, title: string, sub: string) =>
-  router.push({ pathname: "/whatsapp/photo", params: { account: accountId, message: messageId, title, sub } });

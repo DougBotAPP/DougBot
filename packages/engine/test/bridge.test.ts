@@ -4,6 +4,7 @@ import { and, eq, schema } from "@dougbot/db";
 import {
   createMission,
   createMissionRunToolSource,
+  EVERY_TOOL,
   grantScopes,
   issueRunToolToken,
   type MachineHub,
@@ -329,10 +330,11 @@ describe("mission tools through the bridge", () => {
   test("many native tools never push connector directories or discovery tools past MCP_TOOLS_MAX", async () => {
     const bigConnId = crypto.randomUUID();
     const smallConnId = crypto.randomUUID();
+    let nativeCount = MCP_TOOLS_MAX + 20;
     const manyNative: ToolSource = {
       name: "many-native",
       tools: async () =>
-        Array.from({ length: MCP_TOOLS_MAX + 20 }, (_, i) => ({
+        Array.from({ length: nativeCount }, (_, i) => ({
           name: `native_extra_${String(i).padStart(4, "0")}`,
           description: "An extra native tool",
           scope: "issues:read",
@@ -418,6 +420,32 @@ describe("mission tools through the bridge", () => {
     expect(listedWithDiscovery.ok).toBe(true);
     expect(listedWithDiscovery.ok && listedWithDiscovery.tools.length).toBe(MCP_TOOLS_MAX);
     expect(names(listedWithDiscovery)).toEqual(expect.arrayContaining(["find_tools", "use_tool"]));
+
+    // 714dbf07f0: Claude's cached list keeps its original order exactly up to the cap.
+    // Beyond it, both the global directory and each connector's pair survive the cut.
+    await f.db
+      .update(schema.agentRuns)
+      .set({ transcript: { toolGroups: [EVERY_TOOL] } })
+      .where(eq(schema.agentRuns.id, run.id));
+    const token = await issueRunToolToken(f.db, {
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      machineId: paired.machineId,
+      runId: run.id,
+    });
+    nativeCount = 0;
+    const fixed = names(await runner.list(token)).length;
+    for (const delta of [-2, -1, 0, 1, 2, 20]) {
+      nativeCount = MCP_TOOLS_MAX - fixed + delta;
+      const result = await runner.list(token);
+      if (!result.ok) throw Error(result.error.message);
+      const listed = result.tools.map((t) => t.name);
+      expect(listed).toHaveLength(Math.min(MCP_TOOLS_MAX, fixed + nativeCount));
+      expect(new Set(listed).size).toBe(listed.length);
+      const pair = ["find_tools", "use_tool"];
+      expect(listed).toEqual(expect.arrayContaining([...pair, "t3_code_find_tools", "t3_code_use_tool"]));
+      expect(delta <= 0 ? listed.slice(-2) : listed.slice(0, 2)).toEqual(pair);
+    }
   });
 
   test("more than 200 native tools still keep direct external connector tools inside MCP_TOOLS_MAX", async () => {
@@ -633,12 +661,12 @@ describe("a kept-alive computer brain after a grant (the Vega CRM case)", () => 
     expect(names(await runner.list(token2))).toEqual(
       expect.arrayContaining(["vega_crm_find_tools", "vega_crm_use_tool"]),
     );
-    // The same process still has `harness`: its search says the directory is listed, and how to run it if not.
+    // The same process still has `harness`: its search names the connector's own tools, inputs included, and how to
+    // run them from the list it has, with no second search inside the directory.
     const found = await runner.call(token2, "find_tools", { query: "Vega CRM" });
-    expect(found.ok && found.text).toStartWith(
-      `Already in your tool list for "Vega CRM": call them directly (if your list doesn't show them yet, use_tool runs them too).`,
-    );
-    expect(found.ok && found.text).toContain("- vega_crm_find_tools:");
+    expect(found.ok && found.text).toStartWith(`other tools for "Vega CRM" (call one with use_tool):`);
+    expect(found.ok && found.text).toContain("- vega_crm_buscar_atendimentos:");
+    expect(found.ok && found.text).not.toContain("portal_do_colaborador");
     // The call that failed then, as it was made: the directory's search through use_tool, by the name it had.
     const search = await runner.call(token2, "use_tool", {
       tool: "vega_find_tools",

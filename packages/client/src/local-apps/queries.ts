@@ -1,4 +1,6 @@
-import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQuery } from "@tanstack/react-query";
+import { useApiMutation, useApiQuery } from "../api/api-hooks";
+import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import type {
   AppAccessEntry,
@@ -45,33 +47,26 @@ export function applyLocalAppsEvent(qc: QueryClient, orgId: string, event: { typ
 }
 
 export function useLocalApps(orgId: string, enabled = true) {
-  const api = useApi();
-  return useQuery({
-    queryKey: localAppKeys.list(orgId),
-    queryFn: async () => (await api.localApps.list(orgId)).apps,
+  return useApiQuery(localAppKeys.list(orgId), async (api) => (await api.localApps.list(orgId)).apps, {
     enabled: Boolean(orgId) && enabled,
     staleTime: 15_000,
   });
 }
 
 export function useLocalApp(orgId: string, appId: string | null | undefined, enabled = true) {
-  const api = useApi();
-  return useQuery({
-    queryKey: localAppKeys.one(orgId, appId ?? ""),
-    queryFn: async () => (await api.localApps.get(orgId, appId ?? "")).app,
-    enabled: Boolean(orgId) && Boolean(appId) && enabled,
-    staleTime: 15_000,
-  });
+  return useApiQuery(
+    localAppKeys.one(orgId, appId ?? ""),
+    async (api) => (await api.localApps.get(orgId, appId ?? "")).app,
+    { enabled: Boolean(orgId) && Boolean(appId) && enabled, staleTime: 15_000 },
+  );
 }
 
 export function useLocalAppDocument(orgId: string, appId: string | null | undefined, rev?: number, enabled = true) {
-  const api = useApi();
-  return useQuery({
-    queryKey: localAppKeys.doc(orgId, appId ?? "", rev),
-    queryFn: async () => (await api.localApps.document(orgId, appId ?? "", rev)).document,
-    enabled: Boolean(orgId) && Boolean(appId) && enabled,
-    staleTime: 15_000,
-  });
+  return useApiQuery(
+    localAppKeys.doc(orgId, appId ?? "", rev),
+    async (api) => (await api.localApps.document(orgId, appId ?? "", rev)).document,
+    { enabled: Boolean(orgId) && Boolean(appId) && enabled, staleTime: 15_000 },
+  );
 }
 
 export function useLocalAppSlugCheck(orgId: string, slug: string, appId?: string, enabled = true) {
@@ -86,23 +81,19 @@ export function useLocalAppSlugCheck(orgId: string, slug: string, appId?: string
 }
 
 export function useLocalAppReleases(orgId: string, appId: string | null | undefined, enabled = true) {
-  const api = useApi();
-  return useQuery({
-    queryKey: localAppKeys.releases(orgId, appId ?? ""),
-    queryFn: async () => (await api.localApps.releases(orgId, appId ?? "")).releases,
-    enabled: Boolean(orgId) && Boolean(appId) && enabled,
-    staleTime: 15_000,
-  });
+  return useApiQuery(
+    localAppKeys.releases(orgId, appId ?? ""),
+    async (api) => (await api.localApps.releases(orgId, appId ?? "")).releases,
+    { enabled: Boolean(orgId) && Boolean(appId) && enabled, staleTime: 15_000 },
+  );
 }
 
 export function useLocalAppAccess(orgId: string, appId: string | null | undefined, enabled = true) {
-  const api = useApi();
-  return useQuery({
-    queryKey: localAppKeys.access(orgId, appId ?? ""),
-    queryFn: async () => (await api.localApps.getAccess(orgId, appId ?? "")).entries,
-    enabled: Boolean(orgId) && Boolean(appId) && enabled,
-    staleTime: 15_000,
-  });
+  return useApiQuery(
+    localAppKeys.access(orgId, appId ?? ""),
+    async (api) => (await api.localApps.getAccess(orgId, appId ?? "")).entries,
+    { enabled: Boolean(orgId) && Boolean(appId) && enabled, staleTime: 15_000 },
+  );
 }
 
 export function useLocalAppCollections(
@@ -111,13 +102,11 @@ export function useLocalAppCollections(
   env?: AppEnvironment,
   enabled = true,
 ) {
-  const api = useApi();
-  return useQuery({
-    queryKey: localAppKeys.collections(orgId, appId ?? "", env),
-    queryFn: async () => (await api.localApps.collections(orgId, appId ?? "", env)).collections,
-    enabled: Boolean(orgId) && Boolean(appId) && enabled,
-    staleTime: 15_000,
-  });
+  return useApiQuery(
+    localAppKeys.collections(orgId, appId ?? "", env),
+    async (api) => (await api.localApps.collections(orgId, appId ?? "", env)).collections,
+    { enabled: Boolean(orgId) && Boolean(appId) && enabled, staleTime: 15_000 },
+  );
 }
 
 export function useLocalAppPreviewRecords(
@@ -127,10 +116,9 @@ export function useLocalAppPreviewRecords(
   collection: string | null | undefined,
   enabled = true,
 ) {
-  const api = useApi();
-  return useQuery({
-    queryKey: localAppKeys.records(orgId, appId ?? "", env, collection ?? ""),
-    queryFn: async () => {
+  return useApiQuery(
+    localAppKeys.records(orgId, appId ?? "", env, collection ?? ""),
+    async (api) => {
       const res = await api.localApps.previewDb(orgId, appId ?? "", "list", {
         collection: collection ?? "",
         env,
@@ -138,45 +126,35 @@ export function useLocalAppPreviewRecords(
       });
       return res.result as AppDbListResult;
     },
-    enabled: Boolean(orgId) && Boolean(appId) && Boolean(collection) && enabled,
-    staleTime: 10_000,
-  });
+    { enabled: Boolean(orgId) && Boolean(appId) && Boolean(collection) && enabled, staleTime: 10_000 },
+  );
 }
 
 export function useLocalAppUsers(orgId: string, appId: string | null | undefined, enabled = true) {
-  const api = useApi();
-  return useQuery({
-    queryKey: localAppKeys.users(orgId, appId ?? ""),
-    queryFn: () => api.localApps.users(orgId, appId ?? ""),
+  return useApiQuery(localAppKeys.users(orgId, appId ?? ""), (api) => api.localApps.users(orgId, appId ?? ""), {
     enabled: Boolean(orgId) && Boolean(appId) && enabled,
     staleTime: 15_000,
   });
 }
 
 export function useLocalAppErrors(orgId: string, appId: string | null | undefined, enabled = true) {
-  const api = useApi();
-  return useQuery({
-    queryKey: localAppKeys.errors(orgId, appId ?? ""),
-    queryFn: async () => (await api.localApps.errors(orgId, appId ?? "")).errors,
-    enabled: Boolean(orgId) && Boolean(appId) && enabled,
-    staleTime: 10_000,
-  });
+  return useApiQuery(
+    localAppKeys.errors(orgId, appId ?? ""),
+    async (api) => (await api.localApps.errors(orgId, appId ?? "")).errors,
+    { enabled: Boolean(orgId) && Boolean(appId) && enabled, staleTime: 10_000 },
+  );
 }
 
 export function useLocalAppBindings(orgId: string, appId: string | null | undefined, enabled = true) {
-  const api = useApi();
-  return useQuery({
-    queryKey: localAppKeys.bindings(orgId, appId ?? ""),
-    queryFn: async () => (await api.localApps.bindings(orgId, appId ?? "")).bindings,
-    enabled: Boolean(orgId) && Boolean(appId) && enabled,
-    staleTime: 15_000,
-  });
+  return useApiQuery(
+    localAppKeys.bindings(orgId, appId ?? ""),
+    async (api) => (await api.localApps.bindings(orgId, appId ?? "")).bindings,
+    { enabled: Boolean(orgId) && Boolean(appId) && enabled, staleTime: 15_000 },
+  );
 }
 
 export function useSaveLocalApp(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: SaveLocalAppInput) => api.localApps.save(orgId, input),
     onSuccess: ({ app }) => {
       qc.setQueryData(localAppKeys.one(orgId, app.id), app);
@@ -187,13 +165,11 @@ export function useSaveLocalApp(orgId: string) {
       });
       void qc.invalidateQueries({ queryKey: localAppKeys.list(orgId) });
     },
-  });
+  }));
 }
 
 export function useUpdateLocalApp(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({ appId, input }: { appId: string; input: UpdateLocalAppInput }) =>
       api.localApps.update(orgId, appId, input),
     onSuccess: ({ app }) => {
@@ -203,13 +179,11 @@ export function useUpdateLocalApp(orgId: string) {
       );
       void qc.invalidateQueries({ queryKey: ["org", orgId, "local-apps", "doc", app.id] });
     },
-  });
+  }));
 }
 
 export function useRemoveLocalApp(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (appId: string) => api.localApps.remove(orgId, appId),
     onSuccess: (_res, appId) => {
       qc.removeQueries({ queryKey: localAppKeys.one(orgId, appId) });
@@ -219,19 +193,17 @@ export function useRemoveLocalApp(orgId: string) {
       );
       void qc.invalidateQueries({ queryKey: localAppKeys.list(orgId) });
     },
-  });
+  }));
 }
 
 export function useRestoreStarterLocalApp(orgId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (appId: string) => api.localApps.restoreStarter(orgId, appId),
     onSuccess: ({ app }) => {
       qc.setQueryData(localAppKeys.one(orgId, app.id), app);
       void qc.invalidateQueries({ queryKey: localAppKeys.list(orgId) });
     },
-  });
+  }));
 }
 
 export function useScanLocalApp(orgId: string, appId: string) {
@@ -242,9 +214,7 @@ export function useScanLocalApp(orgId: string, appId: string) {
 }
 
 export function usePublishLocalApp(orgId: string, appId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: PublishLocalAppInput) => api.localApps.publish(orgId, appId, input),
     onSuccess: ({ app }) => {
       qc.setQueryData(localAppKeys.one(orgId, app.id), app);
@@ -254,26 +224,22 @@ export function usePublishLocalApp(orgId: string, appId: string) {
       void qc.invalidateQueries({ queryKey: localAppKeys.releases(orgId, appId) });
       void qc.invalidateQueries({ queryKey: localAppKeys.collections(orgId, appId) });
     },
-  });
+  }));
 }
 
 export function useUnpublishLocalApp(orgId: string, appId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: () => api.localApps.unpublish(orgId, appId),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: localAppKeys.one(orgId, appId) });
       void qc.invalidateQueries({ queryKey: localAppKeys.list(orgId) });
       void qc.invalidateQueries({ queryKey: localAppKeys.releases(orgId, appId) });
     },
-  });
+  }));
 }
 
 export function useRollbackLocalApp(orgId: string, appId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: RollbackLocalAppInput) => api.localApps.rollback(orgId, appId, input),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: localAppKeys.one(orgId, appId) });
@@ -281,37 +247,31 @@ export function useRollbackLocalApp(orgId: string, appId: string) {
       void qc.invalidateQueries({ queryKey: localAppKeys.releases(orgId, appId) });
       void qc.invalidateQueries({ queryKey: localAppKeys.collections(orgId, appId) });
     },
-  });
+  }));
 }
 
 export function useUpdateLocalAppAccess(orgId: string, appId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (entries: AppAccessEntry[]) => api.localApps.updateAccess(orgId, appId, entries),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: localAppKeys.access(orgId, appId) });
       void qc.invalidateQueries({ queryKey: localAppKeys.one(orgId, appId) });
     },
-  });
+  }));
 }
 
 export function usePauseLocalApp(orgId: string, appId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (paused: boolean) => api.localApps.pause(orgId, appId, paused),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: localAppKeys.one(orgId, appId) });
       void qc.invalidateQueries({ queryKey: localAppKeys.list(orgId) });
     },
-  });
+  }));
 }
 
 export function useLocalAppPreviewDb(orgId: string, appId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({ op, input }: { op: AppPreviewDbOp; input: AppPreviewDbRequest }) =>
       api.localApps.previewDb(orgId, appId, op, input),
     onSuccess: (_res, vars) => {
@@ -322,38 +282,32 @@ export function useLocalAppPreviewDb(orgId: string, appId: string) {
         void qc.invalidateQueries({ queryKey: localAppKeys.collections(orgId, appId) });
       }
     },
-  });
+  }));
 }
 
 export function useCreateLocalAppInvite(orgId: string, appId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: CreateAppInviteInput) => api.localApps.createInvite(orgId, appId, input),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: localAppKeys.users(orgId, appId) });
     },
-  });
+  }));
 }
 
 export function useRevokeLocalAppSession(orgId: string, appId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (sessionId: string) => api.localApps.revokeSession(orgId, appId, sessionId),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: localAppKeys.users(orgId, appId) });
     },
-  });
+  }));
 }
 
 export function usePutLocalAppBinding(orgId: string, appId: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+  return useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: PutAppBindingInput) => api.localApps.putBinding(orgId, appId, input),
     onSuccess: () => {
       void qc.invalidateQueries({ queryKey: localAppKeys.bindings(orgId, appId) });
     },
-  });
+  }));
 }

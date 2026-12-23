@@ -1,6 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { type RealtimeEvent, userTopic } from "@dougbot/adapters";
-import { and, eq, rowsOf, schema, sql } from "@dougbot/db";
+import { and, eq, schema, sql } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import {
   addAgentReaction,
   addChannelMember,
@@ -154,21 +155,16 @@ test("a mention or a reply reaches who reads the conversation: its members, and 
   }
   await drainOutbox(f.db, f.handlers);
   await f.db.delete(schema.notifications);
-  await post(bia.id, "@dora @edu vejam a pauta", root.id);
+  const statements = await statementsDuring(() => post(bia.id, "@dora @edu vejam a pauta", root.id));
   const heard = async (userId: string) => (await inbox(userId)).items.map((n) => n.kind).sort();
   expect(await heard(dora.id)).toEqual(["mention"]);
   expect(await heard(edu.id)).toEqual([]);
   expect(await heard(f.owner.id)).toEqual(["thread_reply"]);
 
-  // The statement that tells who reads a channel carries only a channel's rule: a live file's alone took about 4 ms to
-  // plan on every call (the tests' database keeps statements as the built-in one does: `pg_prepared_statements`).
-  const kept = rowsOf<{ statement: string }>(
-    await f.db.execute(
-      sql`select statement from pg_prepared_statements where statement like 'select u.id from "users" u%'`,
-    ),
-  );
-  expect(kept.length).toBeGreaterThan(0);
-  expect(kept.filter((k) => k.statement.includes("artifacts"))).toEqual([]);
+  // Planning a live file's rule cost about 4 ms on every channel notification.
+  const readers = statements.filter((q) => q.startsWith('select u.id from "users" u'));
+  expect(readers.length).toBeGreaterThan(0);
+  expect(readers.filter((q) => q.includes("artifacts"))).toEqual([]);
 });
 
 test("an agent's answer reaches the person who asked, merged per conversation; reading it there resolves it", async () => {

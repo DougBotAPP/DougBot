@@ -1,4 +1,5 @@
 import { type QueryClient, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useApiQuery } from "../api/api-hooks";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
@@ -26,16 +27,12 @@ const devOf = (api: ApiClient) => {
 
 const part = (orgId: string, missionId: string, name: string) => keys.missionPart(orgId, missionId, name);
 
-export const useDevChanges = (orgId: string, missionId: string | null | undefined, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: part(orgId, missionId ?? "", DEV_PARTS.changes),
-    queryFn: () => devOf(api).changes(orgId, missionId ?? ""),
+export const useDevChanges = (orgId: string, missionId: string | null | undefined, enabled = true) =>
+  useApiQuery(part(orgId, missionId ?? "", DEV_PARTS.changes), (api) => devOf(api).changes(orgId, missionId ?? ""), {
     enabled: Boolean(missionId) && enabled,
     staleTime: 5_000,
     refetchInterval: (q) => (q.state.data?.busy ? FOLDER_BUSY_MS : FOLDER_STILL_MS),
   });
-};
 
 /** The whole patch. `stamp` is what the folder's files say now (`changesStamp`): it is read again only when it moved. */
 export const useDevDiff = (orgId: string, missionId: string, stamp: string, enabled = true) => {
@@ -49,27 +46,19 @@ export const useDevDiff = (orgId: string, missionId: string, stamp: string, enab
   });
 };
 
-export const useDevPull = (orgId: string, missionId: string | null | undefined, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: part(orgId, missionId ?? "", DEV_PARTS.pull),
-    queryFn: () => devOf(api).pull(orgId, missionId ?? ""),
+export const useDevPull = (orgId: string, missionId: string | null | undefined, enabled = true) =>
+  useApiQuery(part(orgId, missionId ?? "", DEV_PARTS.pull), (api) => devOf(api).pull(orgId, missionId ?? ""), {
     enabled: Boolean(missionId) && enabled,
     staleTime: 5_000,
     refetchInterval: (q) => (pullSettling(q.state.data) ? PULL_MOVING_MS : PULL_STILL_MS),
   });
-};
 
-export const useDevCheckLog = (orgId: string, missionId: string, checkId: string | null) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: [...part(orgId, missionId, "dev-log"), checkId],
-    queryFn: () => devOf(api).checkLog(orgId, missionId, checkId ?? ""),
-    enabled: Boolean(checkId),
-    staleTime: 30_000,
-    retry: false,
-  });
-};
+export const useDevCheckLog = (orgId: string, missionId: string, checkId: string | null) =>
+  useApiQuery(
+    [...part(orgId, missionId, "dev-log"), checkId],
+    (api) => devOf(api).checkLog(orgId, missionId, checkId ?? ""),
+    { enabled: Boolean(checkId), staleTime: 30_000, retry: false },
+  );
 
 export const useDevIssues = (orgId: string, query: { agentId: string; repo: string; q: string }, enabled = true) => {
   const api = useApi();
@@ -101,42 +90,30 @@ export const useDevProjects = (orgId: string, agentId: string | undefined, at?: 
   });
 };
 
-export const useDevComputerTools = (orgId: string, agentId: string | null | undefined, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: [...keys.missions(orgId), "dev-computer-tools", agentId ?? ""],
-    queryFn: () => devOf(api).computerTools(orgId, agentId ?? ""),
-    enabled: Boolean(agentId) && enabled,
-    staleTime: 30_000,
-    retry: false,
-  });
-};
+export const useDevComputerTools = (orgId: string, agentId: string | null | undefined, enabled = true) =>
+  useApiQuery(
+    [...keys.missions(orgId), "dev-computer-tools", agentId ?? ""],
+    (api) => devOf(api).computerTools(orgId, agentId ?? ""),
+    { enabled: Boolean(agentId) && enabled, staleTime: 30_000, retry: false },
+  );
 
-export const useDevBridge = (orgId: string, missionId: string | null | undefined, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: part(orgId, missionId ?? "", DEV_PARTS.bridge),
-    queryFn: () => devOf(api).bridge(orgId, missionId ?? ""),
+export const useDevBridge = (orgId: string, missionId: string | null | undefined, enabled = true) =>
+  useApiQuery(part(orgId, missionId ?? "", DEV_PARTS.bridge), (api) => devOf(api).bridge(orgId, missionId ?? ""), {
     enabled: Boolean(missionId) && enabled,
     staleTime: 5_000,
     refetchInterval: (q) => (q.state.data?.activeWriter ? FOLDER_BUSY_MS : FOLDER_STILL_MS),
   });
-};
 
 export const useDevBridgeRead = (
   orgId: string,
   missionId: string,
   session: { tool: "t3" | "orca"; id: string } | null,
-) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: [...part(orgId, missionId, "dev-bridge-read"), session?.tool ?? "", session?.id ?? ""],
-    queryFn: () => devOf(api).readSession(orgId, missionId, session?.tool ?? "t3", session?.id ?? ""),
-    enabled: Boolean(session?.id),
-    staleTime: 5_000,
-    retry: false,
-  });
-};
+) =>
+  useApiQuery(
+    [...part(orgId, missionId, "dev-bridge-read"), session?.tool ?? "", session?.id ?? ""],
+    (api) => devOf(api).readSession(orgId, missionId, session?.tool ?? "t3", session?.id ?? ""),
+    { enabled: Boolean(session?.id), staleTime: 5_000, retry: false },
+  );
 
 export function useDevBridgeActions(orgId: string, missionId: string) {
   const api = useApi();

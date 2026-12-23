@@ -2,6 +2,7 @@ import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { serverText } from "@dougbot/i18n";
 import type { AppLocale } from "@dougbot/i18n/locale";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { fileRefOf } from "../artifacts";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
@@ -39,19 +40,7 @@ export type BrandTone = (typeof BRAND_TONES)[number];
 /** The Doug team's templates that read the brand skill. */
 export const BRAND_READERS = ["rosa", "sony", "social-media", "chess"] as const;
 
-export interface BrandInput {
-  company: string;
-  tones?: string[];
-  /** The tone in the person's own words. */
-  tone?: string | null;
-  site?: string | null;
-  instagram?: string | null;
-  audience?: string | null;
-  /** Files of the brand manual, uploaded to the Drive first (their ids). */
-  files?: string[];
-  /** Links to the brand manual (a shared folder, a page). */
-  links?: string[];
-}
+export type BrandInput = AppApi.BrandInput;
 
 /** What was said, as the step shows it back. */
 export interface BrandView {

@@ -1,5 +1,6 @@
 import { afterEach, expect, test } from "bun:test";
 import { rowsOf, sql } from "@dougbot/db";
+import { statementsDuring } from "@dougbot/db/testing";
 import { createIssue, createLiveFile, openDm, openFileConversation, openTaskConversation } from "../src";
 import { insertMessageWithRuns, type NewMessage } from "../src/messages";
 import { addMember, type Fixture, setup } from "./fixtures";
@@ -16,19 +17,16 @@ afterEach(async () => {
   await current?.close();
 });
 
-/** The statements kept so far that wrote a message (the tests' database keeps them, as the built-in one does). */
-const kept = async () =>
-  new Set(
-    rowsOf<{ statement: string }>(
-      await f.db.execute(sql`select statement from pg_prepared_statements where statement like 'with archived as (%'`),
-    ).map((r) => r.statement),
+const writes = async (input: Omit<NewMessage, "orgId" | "channelId">, startRuns: boolean, kind?: "channel") => {
+  const statements = await statementsDuring(() =>
+    insertMessageWithRuns(f.db, { orgId: f.org.id, channelId: f.general.id, ...input }, { startRuns, kind }),
   );
+  return statements.filter((q) => q.startsWith("with archived as ("));
+};
 
 /** The statement that wrote this message. */
 async function statementOf(input: Omit<NewMessage, "orgId" | "channelId">, startRuns: boolean) {
-  const before = await kept();
-  await insertMessageWithRuns(f.db, { orgId: f.org.id, channelId: f.general.id, ...input }, { startRuns });
-  const added = [...(await kept())].filter((s) => !before.has(s));
+  const added = await writes(input, startRuns);
   expect(added).toHaveLength(1);
   return added[0] as string;
 }
@@ -88,15 +86,7 @@ test("a message's statement holds the parts that can find rows for it, and only 
 test("with the conversation's kind, a channel's statement leaves out what only a task, a file or a DM finds", async () => {
   f = await setup();
   const person = { type: "person", userId: f.owner.id } as const;
-  const shapeOf = async (kind?: "channel") => {
-    const before = await kept();
-    await insertMessageWithRuns(
-      f.db,
-      { orgId: f.org.id, channelId: f.general.id, author: person, body: `@dev olha isso ${kind ?? ""}` },
-      { startRuns: true, ...(kind ? { kind } : {}) },
-    );
-    return [...(await kept())].filter((s) => !before.has(s));
-  };
+  const shapeOf = (kind?: "channel") => writes({ author: person, body: `@dev olha isso ${kind ?? ""}` }, true, kind);
   const [read] = await shapeOf();
   const [known] = await shapeOf("channel");
   // The task's and the live file's reader rules, and the task's agent.

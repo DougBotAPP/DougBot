@@ -94,17 +94,27 @@ export interface FeatureApiDeps {
 
 type FeatureApis = ReturnType<typeof createFeatureApis>;
 type MethodMap = Record<string, (...args: unknown[]) => unknown>;
+type Namespace = keyof FeatureApis & keyof HttpApi;
+// Loading a feature always returns a promise. All other methods (notably attachment URLs),
+// and anything missing from the deferred implementation, must be present at startup.
+type Eager<K extends Namespace, Api = NonNullable<HttpApi[K]>> = {
+  [P in keyof Api as P extends keyof FeatureApis[K]
+    ? NonNullable<Api[P]> extends (...args: never[]) => Promise<unknown>
+      ? never
+      : P
+    : P]-?: NonNullable<Api[P]>;
+};
 
-function lazyNamespace<K extends keyof FeatureApis & keyof HttpApi>(
+function lazyNamespace<K extends Namespace>(
   load: () => Promise<FeatureApis>,
   name: K,
-  sync?: Partial<NonNullable<HttpApi[K]>>,
+  ...[sync]: keyof Eager<K> extends never ? [] : [Eager<K>]
 ): HttpApi[K] {
   const cache = new Map<string | symbol, unknown>();
   return new Proxy((sync ?? {}) as object, {
     get(target, prop, receiver) {
       if (Reflect.has(target, prop)) return Reflect.get(target, prop, receiver);
-      if (typeof prop !== "string") return undefined;
+      if (typeof prop !== "string" || prop === "then" || prop === "toJSON") return undefined;
       let fn = cache.get(prop);
       if (!fn) {
         fn = (...args: unknown[]) =>
@@ -370,7 +380,10 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
     threadFollows: lazyNamespace(loadFeatures, "threadFollows"),
     reads: lazyNamespace(loadFeatures, "reads"),
     working: lazyNamespace(loadFeatures, "working"),
-    mail: lazyNamespace(loadFeatures, "mail"),
+    mail: lazyNamespace(loadFeatures, "mail", {
+      inboxAttachmentUrl: (orgId, agentId, messageId, index) =>
+        `${base}${org(orgId)}/agents/${enc(agentId)}/mailbox/messages/${enc(messageId)}/attachments/${index}`,
+    }),
     databases: lazyNamespace(loadFeatures, "databases"),
     browser: lazyNamespace(loadFeatures, "browser"),
     browserProfiles: lazyNamespace(loadFeatures, "browserProfiles"),

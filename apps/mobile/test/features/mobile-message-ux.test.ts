@@ -91,8 +91,17 @@ describe("mobile hybrid Vidro message UX", () => {
     const capabilitiesTs = readRepo("packages/engine/src/capabilities.ts");
     const blocksTs = readRepo("packages/engine/src/blocks.ts");
 
-    expect(capabilitiesTs).toContain("`show_block` (`channel_draft`, `compare`, `checklist`, `meeting_actions`)");
-    expect(blocksTs).toContain("Show an interactive block (`channel_draft`, `compare`, `checklist`, `meeting_actions`");
+    // 164947e443, bdd4198b93, 67a18f7b97. Every advertised block also has an example and a mobile renderer.
+    const kinds = ["channel_draft", "compare", "checklist", "meeting_actions"];
+    const list = kinds.map((kind) => `\`${kind}\``).join(", ");
+    const description = blocksTs.match(/name: SHOW_BLOCK_TOOL,[\s\S]*?description:\s*"([^"]+)"/)?.[1];
+    expect(capabilitiesTs).toContain(`\`show_block\` (${list})`);
+    expect(description).toContain(`Show an interactive block (${list}`);
+    const renderer = readMobile("features/blocks/SpecBlock.tsx");
+    for (const kind of kinds) {
+      expect(blocksTs).toContain(`{"type":"${kind}"`);
+      expect(renderer).toContain(`case "${kind}":`);
+    }
     expect(blocksTs).toContain(
       '{"type":"channel_draft","channel":"email|linkedin|whatsapp","from","to","subject","attachment","tones":[{"label","text"}],"text","editable":true}',
     );

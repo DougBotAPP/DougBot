@@ -7,7 +7,6 @@ import {
   clientPageData,
   clientPortalFile,
   clientPortalFileRange,
-  clientPortalPage,
   createEmbeddedApprovalPortal,
   createFileArtifact,
   createPortalToolSource,
@@ -241,9 +240,7 @@ describe("portal: taking a post off the portal", () => {
     await portal.archiveItem?.(CLIENT, item, f.owner.id, "duplicado");
 
     expect((await postsOf(portal)).map((p) => p.id)).not.toContain(item);
-    const page = await clientPortalPage(f.db, { orgId: f.org.id, client: CLIENT, name: "Café", logo: null }, false);
-    expect([...page.waiting, ...page.history].map((p) => p.id)).not.toContain(item);
-    // The client's page reads clientPageData: the post is out of it too.
+    // The client's page is clientPageData: the post is out of it too.
     const data = await clientPageData(f.db, { orgId: f.org.id, client: CLIENT, name: "Café", logo: null });
     expect(data.posts.map((p) => p.id)).not.toContain(item);
     await expect(

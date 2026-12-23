@@ -272,6 +272,49 @@ services:
     tmpfs:
       - /tmp
 
+  embeddings-fast:
+    logging: *logging
+    # The same search vectors about five times sooner than `embeddings`, in a tenth of the memory, on x86-64 and arm64
+    # (ADR 0167, addendum 2026-12-22): Qwen3-Embedding-0.6B at 8 bits on llama.cpp. Its vectors match the other's, so
+    # what is already indexed stays as it is. On with embeddings-fast in COMPOSE_PROFILES, in the other's place and at
+    # the same EMBEDDINGS_URL. It serves this model alone, under its name: with another EMBEDDING_MODEL the app refuses
+    # its vectors, and `embeddings` is the one to use. The model's file is one revision, downloaded once.
+    image: ghcr.io/ggml-org/llama.cpp:server@sha256:717b514ae769fce39288dcc6eec8f19314d19e8339020881beae7fce03e6928e
+    profiles: ["embeddings-fast"]
+    environment:
+      LLAMA_CACHE: /data
+    # The context is what the app sends of one text at most (8,000 characters); one text at a time is as fast as four.
+    command: >-
+      --model /data/qwen3-embedding-0.6b-q8_0.gguf
+      --model-url https://huggingface.co/Qwen/Qwen3-Embedding-0.6B-GGUF/resolve/370f27d7550e0def9b39c1f16d3fbaa13aa67728/Qwen3-Embedding-0.6B-Q8_0.gguf
+      --alias Qwen/Qwen3-Embedding-0.6B --embedding --pooling last
+      --ctx-size 8192 --batch-size 8192 --ubatch-size 8192 --parallel 1
+      --threads ${EMBEDDINGS_THREADS:-2} --threads-batch ${EMBEDDINGS_THREADS:-2} --no-ui
+    volumes:
+      - embeddings-models:/data
+    networks:
+      embeddings:
+        aliases: [embeddings]
+    cpus: "${EMBEDDINGS_CPUS:-2}"
+    mem_limit: "${EMBEDDINGS_MEMORY:-2g}"
+    memswap_limit: "${EMBEDDINGS_MEMORY:-2g}"
+    restart: unless-stopped
+    healthcheck:
+      # 200 once the model is loaded; the first start downloads it first (640 MB).
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:8080/health"]
+      interval: 15s
+      timeout: 5s
+      retries: 3
+      start_period: 600s
+    init: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+    read_only: true
+    tmpfs:
+      - /tmp
+
   whatsapp-db:
     logging: *logging
     # The WhatsApp gateway's two databases, beside the app's on the same Postgres: made once, left alone after.

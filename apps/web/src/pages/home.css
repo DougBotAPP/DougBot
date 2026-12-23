@@ -99,22 +99,6 @@ html:not([data-pointer]) :is(a, button).home-row:focus-visible {
   color: var(--muted);
 }
 
-/* First steps: a check in place of the face; a done one reads quieter. */
-.home-step__mark {
-  color: var(--ink);
-}
-.home-step__mark:empty::before {
-  content: "";
-  width: 14px;
-  height: 14px;
-  box-sizing: border-box;
-  border: 1.6px solid var(--line-strong);
-  border-radius: 50%;
-}
-.home-step[data-done] .home-row__title {
-  color: var(--muted);
-}
-
 /* The mural's head: its title and count, Organize and + at its end. */
 .home-sec__acts {
   display: flex;

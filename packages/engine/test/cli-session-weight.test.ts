@@ -322,5 +322,5 @@ const CEILING = {
   agent: { system: 15_600, tools: 33_500 },
   noComputer: { tools: 25_000 },
   browser: { tools: 37_700 },
-  doug: { system: 27_100, tools: 33_500 },
+  doug: { system: 25_200, tools: 27_400 },
 };

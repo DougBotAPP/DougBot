@@ -56,10 +56,6 @@ export function useAppLock(): AppLockContextValue {
   return ctx;
 }
 
-export function useAppLockMaybe(): AppLockContextValue | null {
-  return useContext(AppLockContext);
-}
-
 /**
  * Manages the local device-level App Lock lifecycle: cold-launch locking, background/foreground auto-lock
  * timeouts, biometric authentication prompts, in-app PIN verification and OS app-switcher privacy protection.

@@ -78,28 +78,6 @@ const ACTIONS = {
 type AppsAction = keyof typeof ACTIONS;
 const isAction = (v: unknown): v is AppsAction => typeof v === "string" && Object.hasOwn(ACTIONS, v);
 
-const LATIN_COSTLY = [
-  "send|pay|buy|purchase|checkout|check out|place order|publish|post|tweet|delete|remove|erase|trash|discard|submit",
-  "transfer|confirm|approve|merge|deploy|uninstall|format",
-  "enviar|pagar|comprar|publicar|postar|excluir|apagar|eliminar|borrar|remover|confirmar|aprovar|aprobar|transferir",
-  "envoyer|payer|acheter|publier|supprimer|effacer|confirmer|approuver",
-  "senden|absenden|bezahlen|zahlen|kaufen|veröffentlichen|löschen|entfernen|bestätigen|genehmigen|überweisen",
-  "invia|paga|acquista|compra|pubblica|elimina|cancella|conferma|approva",
-  "verzenden|versturen|betalen|kopen|publiceren|verwijderen|bevestigen|goedkeuren",
-  "kirim|bayar|beli|terbitkan|hapus|konfirmasi|setujui",
-  "gönder|öde|satın al|yayınla|sil|onayla",
-  "wyślij|zapłać|kup|opublikuj|usuń|potwierdź|zatwierdź",
-  "отправить|оплатить|купить|опубликовать|удалить|подтвердить|одобрить",
-];
-const CJK_COSTLY =
-  "送信|支払|購入|公開|投稿|削除|承認|보내기|전송|결제|구매|게시|삭제|승인|发送|付款|支付|购买|发布|删除|批准";
-const COSTLY_WORDS = new RegExp(`(?:^|[^\\p{L}])(?:${LATIN_COSTLY.join("|")})(?![\\p{L}])|${CJK_COSTLY}`, "iu");
-/**
- * A press that can send or delete: Enter (a message field's), Delete, and any shortcut with a modifier other than Shift
- * (Mail sends on cmd+shift+d, Finder trashes on cmd+delete, cmd+v pastes the person's clipboard). Plain keys (Tab,
- * Escape, arrows, letters) don't.
- */
-export const costlyElement = (name: string) => COSTLY_WORDS.test(name);
 export type PersonAppsUnavailable =
   | "server_disabled"
   | "no_machine"

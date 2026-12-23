@@ -20,6 +20,7 @@ import {
   WINDOW_COMMANDS,
   type WindowLabel,
 } from "../shared/commands";
+import type { BootInfo } from "../shared/types";
 import { isAppPage } from "./protocol";
 import { labelOf } from "./windows";
 
@@ -47,8 +48,6 @@ export function register(name: string, handler: Handler, only?: readonly PageLab
 
 /** The windows a command answers beyond its table, when it checks its caller. */
 export const onlyOf = (name: string): readonly PageLabel[] | null => commands.get(name)?.only ?? null;
-
-export const hasCommand = (name: string): boolean => commands.has(name);
 
 /** The names registered (tests read them against the capabilities). */
 export const registeredCommands = (): string[] => [...commands.keys()];
@@ -136,12 +135,7 @@ export function fromWebPage(event: IpcEventLike): boolean {
   }
 }
 
-export interface BootInfo {
-  version: string;
-  platform: "mac" | "windows" | "linux";
-  renderer: "gpu" | "cpu";
-  system: Record<string, string> | null;
-}
+export type { BootInfo };
 
 /**
  * Installs the app's channels: `invoke` for the app windows and the cover, the window's label and the boot facts the

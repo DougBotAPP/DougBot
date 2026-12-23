@@ -1,4 +1,5 @@
 import { expect, test } from "bun:test";
+import { T3_CODE_ALLOWED_TOOLS } from "@dougbot/adapters/machine-protocol";
 import {
   answerToolHook,
   controlHooks,
@@ -142,4 +143,49 @@ test("the round's hook is always answered, so the CLI never waits for it", () =>
     },
   });
   expect(ask(round()).response).toEqual({ subtype: "success", request_id: "b1", response: {} });
+});
+
+test("4ed2c214ea: select preserves complete missing names across the text query limit", () => {
+  const prefix = "mcp__agentes__";
+  for (const [i] of T3_CODE_ALLOWED_TOOLS.entries()) {
+    const names = [...T3_CODE_ALLOWED_TOOLS.slice(i), ...T3_CODE_ALLOWED_TOOLS.slice(0, i)];
+    const query = `select:${names.flatMap((name) => [prefix + name, name]).join(",")}`;
+    for (let found = 0; found <= names.length; found++) {
+      const expected = names.slice(found, found + 10);
+      const input = searched(
+        query,
+        names.slice(0, found).map((name, j) => (j % 2 ? prefix : "") + name),
+      );
+      const hint = toolSearchHint(CLI, input);
+      if (!expected.length) {
+        expect(hint).toBeNull();
+        expect(toolSearchHint(RUN, input)).toBeNull();
+        continue;
+      }
+      expect(hint).toContain(JSON.stringify({ names: expected }));
+      const calls = [...(toolSearchHint(RUN, input) ?? "").matchAll(/mcp__agentes__find_tools (\{[^}]+\})/g)];
+      const searches = calls.map((m) => {
+        const { query, queries } = JSON.parse(m[1] ?? "");
+        const batch = queries ?? [query];
+        expect(batch.length).toBeLessThanOrEqual(5);
+        return batch;
+      });
+      expect(searches.flat()).toEqual(expected);
+    }
+  }
+});
+
+test("e7b66dc419: a missed batch gives the same complete search calls as a missed selection", () => {
+  for (let count = 1; count <= T3_CODE_ALLOWED_TOOLS.length; count++) {
+    const names = T3_CODE_ALLOWED_TOOLS.slice(0, count);
+    const input = names.flatMap((name) => [refused(name), refused(`mcp__agentes__${name}`)]);
+    const calls = (hint: string | null) => hint?.match(/mcp__agentes__find_tools \{[^}]+\}/g);
+    const expected = calls(toolSearchHint(RUN, searched(`select:${names.join(",")}`)));
+    expect(expected?.length).toBe(Math.ceil(Math.min(count, 10) / 5));
+    expect(calls(unlistedToolHint(RUN, round(...input)))).toEqual(expected);
+  }
+  for (const name of ["", "a".repeat(201)]) {
+    expect(unlistedToolHint(RUN, round(refused(`mcp__agentes__${name}`)))).toBeNull();
+    expect(toolSearchHint(CLI, searched(`select:mcp__agentes__${name}`))).toBeNull();
+  }
 });

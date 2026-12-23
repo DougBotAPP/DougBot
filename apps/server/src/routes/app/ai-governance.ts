@@ -34,8 +34,8 @@ import {
   setAccessReviewCadence,
   updateAiIncident,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { z } from "@hono/zod-openapi";
+import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 import { ApprovalsLevel } from "./schemas";
 
 const tags = ["AI governance"];
@@ -287,47 +287,39 @@ export function aiGovernanceRoutes(deps: AppDeps) {
   const { db } = deps;
   const pubsub = deps.adapters.pubsub;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: path("/inventory"),
-      tags,
-      security,
+  endpoints.get(
+    path("/inventory"),
+    {
       summary: "Every agent as an AI system: model, provider, key, reach, owner, approvals, risk and last review",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ systems: z.array(AiSystemSummarySchema) })), ...errors },
-    }),
+    },
     async (c) => c.json({ systems: await aiInventory(db, c.get("user").id, c.req.valid("param").orgId) }, 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: path("/agents/{agentId}"),
-      tags,
-      security,
+  endpoints.get(
+    path("/agents/{agentId}"),
+    {
       summary: "One agent's AI system card, with its change history from the audit trail",
       request: { params: AgentParams },
       responses: { 200: json(AiSystemCardSchema), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json(await aiSystemCard(db, c.get("user").id, orgId, agentId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: path("/questionnaire"),
-      tags,
-      security,
+  endpoints.get(
+    path("/questionnaire"),
+    {
       summary: "The impact assessment's questions and the review cadence each tier starts with",
       request: { params: OrgParams },
       responses: { 200: json(Questionnaire), ...errors },
-    }),
+    },
     async (c) => {
       await requireGovernanceReader(db, c.get("user").id, c.req.valid("param").orgId);
       return c.json(
@@ -342,28 +334,22 @@ export function aiGovernanceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: path("/agents/{agentId}/assessments"),
-      tags,
-      security,
+  endpoints.get(
+    path("/agents/{agentId}/assessments"),
+    {
       summary: "One agent's impact assessments, newest first",
       request: { params: AgentParams },
       responses: { 200: json(z.object({ assessments: z.array(Assessment) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json({ assessments: await listImpactAssessments(db, c.get("user").id, orgId, agentId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: path("/agents/{agentId}/assessments"),
-      tags,
-      security,
+  endpoints.post(
+    path("/agents/{agentId}/assessments"),
+    {
       summary: "Assess an agent (who manages it): every question answered; the tier is scored by the server",
       request: {
         params: AgentParams,
@@ -377,51 +363,42 @@ export function aiGovernanceRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(Assessment, "Saved"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json(await saveImpactAssessment(db, c.get("user").id, orgId, agentId, c.req.valid("json")), 201);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: path("/oversight"),
-      tags,
-      security,
+  endpoints.get(
+    path("/oversight"),
+    {
       summary: 'Share of sensitive actions a person decided, by agent and month, and the agents on "Nunca perguntar"',
       request: { params: OrgParams, query: MonthsQuery },
       responses: { 200: json(OversightSchema), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await humanOversight(db, c.get("user").id, orgId, c.req.valid("query")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: path("/data-flows"),
-      tags,
-      security,
+  endpoints.get(
+    path("/data-flows"),
+    {
       summary: "Which provider served which agents each month, and the data those agents can reach",
       request: { params: OrgParams, query: MonthsQuery },
       responses: { 200: json(DataFlows), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await providerDataFlows(db, c.get("user").id, orgId, c.req.valid("query")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: path("/access-reviews"),
-      tags,
-      security,
+  endpoints.get(
+    path("/access-reviews"),
+    {
       summary: "The workspace's access reviews, newest first, and how many months apart they open",
       request: { params: OrgParams },
       responses: {
@@ -433,7 +410,7 @@ export function aiGovernanceRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const reviews = await listAccessReviews(db, c.get("user").id, orgId);
@@ -441,28 +418,22 @@ export function aiGovernanceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: path("/access-reviews"),
-      tags,
-      security,
+  endpoints.post(
+    path("/access-reviews"),
+    {
       summary: "Open an access review now (owners and administrators): one item per agent grant",
       request: { params: OrgParams },
       responses: { 201: json(ReviewSummary, "Opened"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await openAccessReview({ db, pubsub }, c.get("user").id, orgId), 201);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: path("/access-review-cadence"),
-      tags,
-      security,
+  endpoints.put(
+    path("/access-review-cadence"),
+    {
       summary: "How many months apart access reviews open (owners and administrators); 0 opens none on its own",
       request: {
         params: OrgParams,
@@ -478,7 +449,7 @@ export function aiGovernanceRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ everyMonths: z.number().int() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const everyMonths = await setAccessReviewCadence(db, c.get("user").id, orgId, c.req.valid("json").everyMonths);
@@ -486,28 +457,22 @@ export function aiGovernanceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: path("/access-reviews/{reviewId}"),
-      tags,
-      security,
+  endpoints.get(
+    path("/access-reviews/{reviewId}"),
+    {
       summary: "One access review with the grants of the agents the caller sees",
       request: { params: ReviewParams },
       responses: { 200: json(z.object({ review: ReviewSummary, items: z.array(ReviewItem) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, reviewId } = c.req.valid("param");
       return c.json(await getAccessReview(db, c.get("user").id, orgId, reviewId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: path("/access-reviews/{reviewId}/refresh"),
-      tags,
-      security,
+  endpoints.post(
+    path("/access-reviews/{reviewId}/refresh"),
+    {
       summary: "Sync an open access review with current effective grants (owners and administrators)",
       request: { params: ReviewParams },
       responses: {
@@ -521,35 +486,29 @@ export function aiGovernanceRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, reviewId } = c.req.valid("param");
       return c.json(await refreshAccessReview(db, c.get("user").id, orgId, reviewId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: path("/access-reviews/{reviewId}/cancel"),
-      tags,
-      security,
+  endpoints.post(
+    path("/access-reviews/{reviewId}/cancel"),
+    {
       summary: "Cancel an open access review so a fresh one can be opened (owners and administrators)",
       request: { params: ReviewParams },
       responses: { 200: json(ReviewSummary), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, reviewId } = c.req.valid("param");
       return c.json(await cancelAccessReview(db, c.get("user").id, orgId, reviewId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: path("/access-reviews/{reviewId}/decide-batch"),
-      tags,
-      security,
+  endpoints.post(
+    path("/access-reviews/{reviewId}/decide-batch"),
+    {
       summary: "Keep or cut several grants of an open review at once (who manages their agents)",
       request: {
         params: ReviewParams,
@@ -572,39 +531,33 @@ export function aiGovernanceRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, reviewId } = c.req.valid("param");
       return c.json(await decideAccessReviewItems(db, c.get("user").id, orgId, reviewId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: path("/access-reviews/{reviewId}/close"),
-      tags,
-      security,
+  endpoints.post(
+    path("/access-reviews/{reviewId}/close"),
+    {
       summary: "Close an access review once every grant is decided (owners and administrators)",
       request: { params: ReviewParams },
       responses: { 200: json(ReviewSummary), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, reviewId } = c.req.valid("param");
       return c.json(await closeAccessReview(db, c.get("user").id, orgId, reviewId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: path("/access-review-items/{itemId}"),
-      tags,
-      security,
+  endpoints.put(
+    path("/access-review-items/{itemId}"),
+    {
       summary: "Keep or cut one grant (who manages its agent): cut takes the grant off the agent",
       request: { params: ItemParams, body: body(z.object({ decision: z.enum(["keep", "cut"]) }).strict()) },
       responses: { 200: json(ReviewItem), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, itemId } = c.req.valid("param");
       const { decision } = c.req.valid("json");
@@ -612,12 +565,9 @@ export function aiGovernanceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: path("/incidents"),
-      tags,
-      security,
+  endpoints.get(
+    path("/incidents"),
+    {
       summary: "The workspace's formal AI incident register and automatic operational incidents",
       request: { params: OrgParams },
       responses: {
@@ -630,7 +580,7 @@ export function aiGovernanceRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const userId = c.get("user").id;
       const { orgId } = c.req.valid("param");
@@ -642,32 +592,26 @@ export function aiGovernanceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: path("/incidents"),
-      tags,
-      security,
+  endpoints.post(
+    path("/incidents"),
+    {
       summary: "File an AI incident (owners and administrators)",
       request: { params: OrgParams, body: body(IncidentBody) },
       responses: { 201: json(Incident, "Filed"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await createAiIncident(db, c.get("user").id, orgId, c.req.valid("json")), 201);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: path("/incidents/{incidentId}"),
-      tags,
-      security,
+  endpoints.patch(
+    path("/incidents/{incidentId}"),
+    {
       summary: "Change an AI incident (owners and administrators): links given are added",
       request: { params: IncidentParams, body: body(IncidentPatch) },
       responses: { 200: json(Incident), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, incidentId } = c.req.valid("param");
       return c.json(await updateAiIncident(db, c.get("user").id, orgId, incidentId, c.req.valid("json")), 200);

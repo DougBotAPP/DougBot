@@ -1,3 +1,12 @@
+import {
+  isVerb,
+  nameWords,
+  OTHER_VERBS,
+  READ_VERBS,
+  SENSITIVE_VERBS,
+  verbIndex,
+  WRITE_VERBS,
+} from "@dougbot/ui/tool-names";
 import { cutText } from "../format";
 import type { Judge, JudgeQuestion } from "../judge";
 import { ALWAYS_SENSITIVE } from "../tools/gateway";
@@ -61,109 +70,7 @@ export interface ToolToClassify {
   destructiveHint?: boolean | null;
 }
 
-const READ_VERBS = new Set([
-  "get",
-  "list",
-  "search",
-  "read",
-  "describe",
-  "query",
-  "check",
-  "estimate",
-  "fetch",
-  "find",
-  "view",
-  "show",
-  "count",
-  "preview",
-  "download",
-  "lookup",
-]);
-const WRITE_VERBS = new Set([
-  "create",
-  "update",
-  "add",
-  "set",
-  "upload",
-  "bind",
-  "copy",
-  "edit",
-  "patch",
-  "insert",
-  "rename",
-  "assign",
-  "apply",
-  "duplicate",
-]);
-/** Sensitive: they delete, send, spend or publish. Merge, deploy and rollback always ask (ADR 0015). */
-const SENSITIVE_VERBS = new Set([
-  "delete",
-  "remove",
-  "send",
-  "pay",
-  "publish",
-  "transfer",
-  "refund",
-  "unbind",
-  "share",
-  "merge",
-  "deploy",
-  "rollback",
-  "destroy",
-  "drop",
-  "purge",
-]);
-/** Verbs a readable name starts with, whatever their level (the web translates them). */
-const OTHER_VERBS = new Set([
-  "track",
-  "sync",
-  "refresh",
-  "run",
-  "export",
-  "import",
-  "enable",
-  "disable",
-  "pause",
-  "resume",
-  "cancel",
-  "close",
-  "open",
-  "start",
-  "stop",
-  "archive",
-  "restore",
-  "revoke",
-  "invite",
-  "approve",
-  "reject",
-  "move",
-  "execute",
-  "write",
-  "post",
-  "reply",
-  "trigger",
-]);
-const isVerb = (w: string) => READ_VERBS.has(w) || WRITE_VERBS.has(w) || SENSITIVE_VERBS.has(w) || OTHER_VERBS.has(w);
-
-/** `campaignBudget_get` → ["campaign", "budget", "get"]. */
-export function nameWords(name: string): string[] {
-  return name
-    .replace(/([a-z0-9])([A-Z])/g, "$1_$2")
-    .toLowerCase()
-    .split(/[^a-z0-9]+/)
-    .filter(Boolean);
-}
-
-/**
- * The verb of a tool name: the last word when it is one (`ad_get`), else the
- * first (`list_tickets`), else the first verb in the middle (`github_create_issue`).
- */
-export function verbIndex(words: string[], known: (w: string) => boolean = isVerb): number {
-  if (words.length === 0) return -1;
-  if (known(words[words.length - 1] ?? "")) return words.length - 1;
-  if (known(words[0] ?? "")) return 0;
-  return words.findIndex(known);
-}
+export { describeToolName, nameWords, type ToolNameParts, verbIndex } from "@dougbot/ui/tool-names";
 
 const ruleVerb = (w: string) => READ_VERBS.has(w) || WRITE_VERBS.has(w) || SENSITIVE_VERBS.has(w);
 
@@ -240,13 +147,14 @@ const LEADING_READS = new Set([
 ]);
 const OPEN_ENDED = new Set(["graph", "ql", "graphql", "sql", "mutation", "proxy"]);
 
+const openWords = (words: string[]) => words.at(-1) === "query" || words.some((w) => OPEN_ENDED.has(w));
+
 /**
  * An action whose arguments say what it does (`GITHUB_RUN_GRAPH_QL_QUERY` can merge, `GOOGLEBIGQUERY_QUERY` can
  * drop a table): GraphQL, SQL, a raw request, a query it runs. Never a read, never approved for good.
  */
 export function openEnded(slug: string): boolean {
-  const words = nameWords(slug);
-  return words.at(-1) === "query" || words.some((w) => OPEN_ENDED.has(w));
+  return openWords(nameWords(slug));
 }
 
 /**
@@ -306,7 +214,7 @@ export function actionLevel(slug: string): "read" | "write" | "sensitive" {
   const posts = words.some((w) => w === "post" || w === "schedule") && words.some((w) => MESSAGE.test(w));
   if (posts || words.some(sensitiveWord)) return "sensitive";
   const acts = words.some((w) => WRITE_VERBS.has(w) || OTHER_VERBS.has(w) || w === "query" || w === "replace");
-  const reads = LEADING_READS.has(words[1] ?? "") && !acts && !openEnded(slug) && !ALWAYS_SENSITIVE.test(slug);
+  const reads = LEADING_READS.has(words[1] ?? "") && !acts && !openWords(words) && !ALWAYS_SENSITIVE.test(slug);
   return reads ? "read" : "write";
 }
 
@@ -434,43 +342,15 @@ export async function classifyTools(
   return out;
 }
 
-// ── Readable names and subjects ───────────────────────────────────────────────
-
-/**
- * What the web needs to say a tool's name in the person's language: the verb
- * (`get`, `create`…, or null) and the other words in order. The technical
- * name is shown only on hover or when a search matches it.
- */
-export interface ToolNameParts {
-  verb: string | null;
-  words: string[];
-}
-
 /** The first word every tool of a server shares (`github` in `github_create_issue`), when it isn't a verb. */
 export function sharedPrefix(names: string[]): string | null {
   if (names.length < 2) return null;
-  const firsts = names.map((n) => nameWords(n));
-  const first = firsts[0]?.[0];
-  if (!first || isVerb(first)) return null;
-  return firsts.every((w) => w[0] === first && w.length > 1) ? first : null;
-}
-
-const singular = (w: string) =>
-  w.endsWith("ies") && w.length > 4
-    ? `${w.slice(0, -3)}y`
-    : /(ss|us|is|data|info|news|status|analytics)$/.test(w)
-      ? w
-      : w.endsWith("s") && w.length > 3
-        ? w.slice(0, -1)
-        : w;
-
-/** Readable parts and the subject (the resource the tool is about: `campaign`, `ticket`; `other` when none). */
-export function describeToolName(name: string, prefix: string | null = null): ToolNameParts & { subject: string } {
-  let words = nameWords(name);
-  if (prefix && words[0] === prefix && words.length > 1) words = words.slice(1);
-  const v = verbIndex(words);
-  const verb = v >= 0 ? (words[v] ?? null) : null;
-  const rest = v >= 0 ? words.filter((_, i) => i !== v) : words;
-  const head = rest[0];
-  return { verb, words: rest, subject: head ? singular(head) : "other" };
+  const words = nameWords(names[0] ?? "");
+  const first = words[0];
+  if (!first || words.length < 2 || isVerb(first)) return null;
+  for (let i = 1; i < names.length; i++) {
+    const next = nameWords(names[i] ?? "");
+    if (next.length < 2 || next[0] !== first) return null;
+  }
+  return first;
 }

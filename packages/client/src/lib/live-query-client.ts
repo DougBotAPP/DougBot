@@ -3,6 +3,7 @@ import {
   type InvalidateQueryFilters,
   notifyManager,
   type Query,
+  type QueryCache,
   QueryClient,
   type QueryClientConfig,
 } from "@tanstack/react-query";
@@ -13,8 +14,8 @@ const isMessageList = (q: Query) =>
   q.queryKey[2] === "channel" &&
   (q.queryKey[4] === "messages" || q.queryKey[4] === "thread");
 
-/** Queries already set to be read again when their first read lands. */
-const waiting = new WeakSet<Query>();
+/** Clients can share a cache. One listener follows all its outstanding reads, even during a reconnect. */
+const waitingByCache = new WeakMap<QueryCache, Set<Query>>();
 
 /**
  * Lists one server read answers together (the workspace's `GET …/boot`). Back in front, those due a read are asked in
@@ -100,16 +101,28 @@ export class LiveQueryClient extends QueryClient {
   }
 
   private readAgainOnceLanded(queries: Query[]) {
+    if (!queries.length) return;
     const cache = this.getQueryCache();
+    const waiting = waitingByCache.get(cache) ?? new Set<Query>();
     for (const query of queries) {
-      if (query.state.fetchStatus === "idle" || waiting.has(query)) continue;
-      waiting.add(query);
-      const off = cache.subscribe((e) => {
-        if (e.query !== query || (e.type !== "removed" && query.state.fetchStatus !== "idle")) return;
-        off();
-        waiting.delete(query);
-        if (e.type !== "removed") void super.invalidateQueries({ queryKey: query.queryKey, exact: true });
-      });
+      if (query.state.fetchStatus !== "idle") waiting.add(query);
     }
+    if (!waiting.size || waitingByCache.has(cache)) return;
+    waitingByCache.set(cache, waiting);
+    const off = cache.subscribe(({ query, type }) => {
+      if (type !== "removed" && query.state.fetchStatus !== "idle") return;
+      if (!waiting.delete(query)) return;
+      if (!waiting.size) {
+        off();
+        waitingByCache.delete(cache);
+      }
+      if (type === "removed") return;
+      // We have the exact query. Looking it up by key scans the entire cache twice per
+      // completion and can match another list using a different queryKeyHashFn.
+      query.invalidate();
+      if (cache.get(query.queryHash) === query && query.isActive() && !query.isStatic()) {
+        void query.fetch(undefined, { cancelRefetch: false }).catch(() => {});
+      }
+    });
   }
 }

@@ -128,64 +128,76 @@ test("a refusal made only of other calls' reservations says so and tells nobody 
   expect(heard).toEqual([]);
 });
 
-test("concurrent calls reserve the worst case atomically and can't overshoot the budget", async () => {
-  // Each call may cost at most this (prompt at the cache-write rate, 300 output tokens).
-  const prompt = Math.ceil(promptChars({ system: "sys", messages: [{ role: "user", content: "hello" }] }) / 3);
-  const worst = maxCostNanoUsd("claude-sonnet-5-5", prompt, 300);
-  f = await setup({
-    budgetNanoUsd: worst * 2,
-    reply: () => ({ chunks: ["x"], usage: { inputTokens: 2, outputTokens: 1 } }),
-  });
-  // Hold every model call open until all five tried to reserve: reservations overlap for real.
-  let release: () => void = () => {};
-  const gate = new Promise<void>((r) => {
-    release = r;
-  });
-  const held = createModelGateway({
-    db: f.db,
-    keyWrappers: [f.keyWrapper],
-    platformCredentials: noPlatformCredentials,
-    providers: {
-      anthropic: {
-        id: "anthropic",
-        stream: async (req, opts) => {
-          await gate;
-          return f.provider.stream(req, opts);
+// d73e620902, 41f4af76bc: even a slow reservation must overlap the others.
+for (const capacity of [1, 2, 4, 5]) {
+  test(`concurrent calls reserve the worst case atomically for ${capacity} of five callers`, async () => {
+    // Each call may cost at most this (prompt at the cache-write rate, 300 output tokens).
+    const prompt = Math.ceil(promptChars({ system: "sys", messages: [{ role: "user", content: "hello" }] }) / 3);
+    const worst = maxCostNanoUsd("claude-sonnet-5-5", prompt, 300);
+    f = await setup({
+      budgetNanoUsd: worst * capacity,
+      reply: () => ({ chunks: ["x"], usage: { inputTokens: 2, outputTokens: 1 } }),
+    });
+    // Hold every model call open until all five tried to reserve: reservations overlap for real.
+    const ready = Promise.withResolvers<void>();
+    const gate = Promise.withResolvers<void>();
+    let pending = 5;
+    function decided() {
+      if (--pending === 0) ready.resolve();
+    }
+    const held = createModelGateway({
+      db: f.db,
+      keyWrappers: [f.keyWrapper],
+      platformCredentials: noPlatformCredentials,
+      providers: {
+        anthropic: {
+          id: "anthropic",
+          stream: async (req, opts) => {
+            decided();
+            await gate.promise;
+            return f.provider.stream(req, opts);
+          },
         },
       },
-    },
+    });
+    const attempts = Array.from({ length: pending }, () =>
+      held
+        .stream({
+          orgId: f.org.id,
+          agentId: f.agent.id,
+          system: "sys",
+          messages: [{ role: "user", content: "hello" }],
+          maxTokens: 300,
+          onDelta: () => {},
+        })
+        .catch((error: unknown) => {
+          decided();
+          throw error;
+        }),
+    );
+    const settled = Promise.allSettled(attempts);
+    await ready.promise;
+    const snapshot = await agentBudgetState(f.db, f.org.id, f.agent.id).finally(gate.resolve);
+    const calls = await settled;
+    expect(snapshot).toEqual({ spentNanoUsd: 0, reservedNanoUsd: worst * capacity });
+    expect(calls.filter((c) => c.status === "fulfilled")).toHaveLength(capacity);
+    for (const c of calls.filter((c) => c.status === "rejected")) {
+      expect((c as PromiseRejectedResult).reason).toBeInstanceOf(BudgetExceededError);
+    }
+    // Settled to the actual cost: the reservation is gone, spend is what the provider reported.
+    const state = await agentBudgetState(f.db, f.org.id, f.agent.id);
+    const actual = costNanoUsd("claude-sonnet-5-5", {
+      inputTokens: 2,
+      outputTokens: 1,
+      cacheReadTokens: 0,
+      cacheWriteTokens: 0,
+    });
+    expect(state).toEqual({ spentNanoUsd: actual * capacity, reservedNanoUsd: 0 });
+    expect(await f.db.select().from(schema.budgetReservations)).toHaveLength(0);
+    // With the reservations released, the next call fits again.
+    await call(f, [], 300);
   });
-  const attempts = [1, 2, 3, 4, 5].map(() =>
-    held.stream({
-      orgId: f.org.id,
-      agentId: f.agent.id,
-      system: "sys",
-      messages: [{ role: "user", content: "hello" }],
-      maxTokens: 300,
-      onDelta: () => {},
-    }),
-  );
-  const settled = Promise.allSettled(attempts);
-  await Bun.sleep(100);
-  release();
-  const calls = await settled;
-  expect(calls.filter((c) => c.status === "fulfilled")).toHaveLength(2);
-  for (const c of calls.filter((c) => c.status === "rejected")) {
-    expect((c as PromiseRejectedResult).reason).toBeInstanceOf(BudgetExceededError);
-  }
-  // Settled to the actual cost: the reservation is gone, spend is what the provider reported.
-  const state = await agentBudgetState(f.db, f.org.id, f.agent.id);
-  const actual = costNanoUsd("claude-sonnet-5-5", {
-    inputTokens: 2,
-    outputTokens: 1,
-    cacheReadTokens: 0,
-    cacheWriteTokens: 0,
-  });
-  expect(state).toEqual({ spentNanoUsd: actual * 2, reservedNanoUsd: 0 });
-  expect(await f.db.select().from(schema.budgetReservations)).toHaveLength(0);
-  // With the reservations released, the next call fits again.
-  await call(f, [], 300);
-});
+}
 
 test("the output cap shrinks to fit the remaining budget", async () => {
   const prompt = Math.ceil(promptChars({ system: "sys", messages: [{ role: "user", content: "hello" }] }) / 3);
@@ -391,6 +403,16 @@ test("no credential: core has no platform key; a module can provide one", async 
 test("provider errors propagate and record no usage", async () => {
   f = await setup({ reply: () => new ProviderError("overloaded", true, 529) });
   await expect(call(f)).rejects.toBeInstanceOf(ProviderError);
+  expect(await f.db.select().from(schema.usageRecords)).toHaveLength(0);
+});
+
+test("masking keeps the temporary retry deadline separate from the daily quota", async () => {
+  const limit = new ProviderError("rate limited by provider", true, 429);
+  f = await setup({ reply: () => limit });
+  for (const delay of [1, 5, 37, 61, 120]) {
+    limit.retryNotBefore = Date.now() + delay * 1000;
+    await expect(call(f)).rejects.toMatchObject({ status: 429, retryNotBefore: limit.retryNotBefore });
+  }
   expect(await f.db.select().from(schema.usageRecords)).toHaveLength(0);
 });
 

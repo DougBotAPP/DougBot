@@ -1,7 +1,6 @@
 import { type ReactNode, useLayoutEffect, useRef } from "react";
 import { cx } from "../cx";
 import { useStripScroll } from "../hooks/useStripScroll";
-import { Button, type ButtonProps } from "./Button";
 import { CountChip } from "./Chip";
 import { useFieldControl } from "./Field";
 
@@ -131,27 +130,6 @@ export function Segmented<V extends string>({
           {o.count ? <CountChip size={size === "sm" ? "sm" : undefined}>{o.count}</CountChip> : null}
         </button>
       ))}
-    </div>
-  );
-}
-
-/** A button with a second part that opens more options ("Criar issue" | ▾). */
-export function SplitButton({
-  children,
-  onClick,
-  menu,
-  className,
-  ...rest
-}: Omit<ButtonProps, "variant" | "asChild"> & {
-  /** The second part (e.g. a `Menu` whose trigger is a Button with `aria-label`). */
-  menu: ReactNode;
-}) {
-  return (
-    <div className={cx("ac-split", className)}>
-      <Button onClick={onClick} {...rest}>
-        {children}
-      </Button>
-      {menu}
     </div>
   );
 }

@@ -1,8 +1,8 @@
-import { and, desc, type Executor, eq, gt, inArray, isNull, ne, or, type SQL, schema, sql } from "@dougbot/db";
+import { and, desc, type Executor, eq, gt, inArray, isNull, ne, or, schema, sql } from "@dougbot/db";
+import { catchUpPosts, postFields, type WaitingConversation } from "./catch-up-news";
 import { ago } from "./context";
 import { andList, cutText, possessive } from "./format";
 import type { Judge, JudgeAnswer, JudgeQuestion } from "./judge";
-import { landedAfterSql } from "./message-place";
 import { stripSentinel } from "./reply-policy";
 import { inChannelRun } from "./run-scope";
 import { type AgentRun, replyThreadOf } from "./runs";
@@ -152,20 +152,7 @@ export interface ClosedNote {
   at: string;
 }
 
-const conversation = (
-  run: Pick<AgentRun, "orgId" | "channelId" | "threadRootId" | "triggerMessageId" | "replyInThread">,
-) => {
-  const threadId = replyThreadOf(run);
-  return and(
-    eq(messages.orgId, run.orgId),
-    eq(messages.channelId, run.channelId),
-    threadId ? eq(messages.threadId, threadId) : isNull(messages.threadId),
-  );
-};
-
-/** Asks a run let go (`releaseAsks`): no longer its to answer, so not news either. */
-export const releasedAsksOf = (run: Pick<AgentRun, "transcript">) =>
-  ((run.transcript as { releasedAsks?: ReleasedAsks[] } | null)?.releasedAsks ?? []).flatMap((r) => r.messageIds);
+export { releasedAsksOf } from "./catch-up-news";
 
 /** What a parked run let go of (`transcript.releasedAsks`): whose asks, handled by whom. */
 export interface ReleasedAsks {
@@ -181,63 +168,20 @@ export interface ReleasedAsks {
  */
 export async function triageSnapshot(
   db: Executor,
-  run: Pick<
-    AgentRun,
-    | "orgId"
-    | "agentId"
-    | "channelId"
-    | "threadRootId"
-    | "triggerMessageId"
-    | "replyInThread"
-    | "pendingMessageIds"
-    | "issueId"
-  > &
-    Partial<Pick<AgentRun, "transcript">>,
+  run: WaitingConversation & Pick<AgentRun, "issueId">,
   trigger: { createdAt: Date },
   agentName: string,
   since: number,
 ): Promise<TriageSnapshot> {
   const askIds = [run.triggerMessageId, ...run.pendingMessageIds];
-  const skip = [...askIds, ...releasedAsksOf({ transcript: run.transcript ?? null })];
-  const news = and(
-    isNull(messages.deletedAt),
-    sql`not (${messages.id} = any(${`{${skip.join(",")}}`}::uuid[]))`,
-    sql`${messages.authorAgentId} is distinct from ${run.agentId}::uuid`,
-    // A promise ("I'll answer when it resets") is no answer, nor is a notice.
-    sql`${messages.meta}->'usageWait' is null and ${messages.meta}->'notice' is null`,
-    landedAfterSql(messages, trigger.createdAt),
-  );
-  const author = {
-    id: messages.id,
-    body: messages.body,
-    at: messages.createdAt,
-    editedAt: messages.editedAt,
-    userId: messages.authorUserId,
-    agentId: messages.authorAgentId,
-    via: sql<string | null>`${messages.meta}->'via'->>'kind'`,
-    person: users.name,
-    agent: agents.name,
-  };
-  const postedWhere = (where: SQL | undefined) =>
+  const [asked, posted, reacted, task] = await Promise.all([
     db
-      .select({ ...author, threadId: messages.threadId })
-      .from(messages)
-      .leftJoin(users, eq(users.id, messages.authorUserId))
-      .leftJoin(agents, eq(agents.id, messages.authorAgentId))
-      .where(and(where, news))
-      .orderBy(desc(messages.createdAt))
-      .limit(STATE_MESSAGES);
-  const [asked, here, underAsks, reacted, task] = await Promise.all([
-    db
-      .select(author)
+      .select(postFields)
       .from(messages)
       .leftJoin(users, eq(users.id, messages.authorUserId))
       .leftJoin(agents, eq(agents.id, messages.authorAgentId))
       .where(and(eq(messages.orgId, run.orgId), inArray(messages.id, askIds), isNull(messages.deletedAt))),
-    postedWhere(conversation(run)),
-    postedWhere(
-      and(eq(messages.orgId, run.orgId), eq(messages.channelId, run.channelId), inArray(messages.threadId, askIds)),
-    ),
+    catchUpPosts(db, run, trigger.createdAt, askIds, STATE_MESSAGES, true),
     db
       .select({
         messageId: messageReactions.messageId,
@@ -298,7 +242,6 @@ export async function triageSnapshot(
     }
     a.asks.push({ id: m.id, text: m.body, at: m.at, editedSincePause: (m.editedAt?.getTime() ?? 0) > since });
   }
-  const posted = [...here, ...underAsks].sort((a, b) => a.at.getTime() - b.at.getTime());
   const posts = posted.map((m): TriageSnapshot["posts"][number] => {
     const kind = m.via || (!m.userId && !m.agentId) ? ("app" as const) : m.userId ? ("person" as const) : "agent";
     const from = m.person ?? m.agent ?? "App";

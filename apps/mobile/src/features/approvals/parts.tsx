@@ -8,7 +8,6 @@ import {
 } from "@dougbot/client";
 import { emailFileNote, emailFiles, emailScheduled, fromMailbox, missesFile } from "@dougbot/client/lib/approval-email";
 import { aheadPhase } from "@dougbot/client/lib/approval-kind";
-import { approvalOriginShort, approvalOriginWords } from "@dougbot/client/lib/approval-origin";
 import {
   type ApprovalChangeKind,
   type ApprovalWarning,
@@ -28,7 +27,7 @@ import { useTranslation } from "react-i18next";
 import { Alert, Platform, Pressable, StyleSheet, View } from "react-native";
 import Animated from "react-native-reanimated";
 import { useOrg } from "@/providers/org";
-import { Button, Chip, haptics, type IconName, LineIcon, Text, useTheme, useToast } from "@/ui";
+import { Button, haptics, type IconName, LineIcon, Text, useTheme, useToast } from "@/ui";
 import { useInfoHint } from "@/ui/InfoHint";
 import { useOpenMotion } from "@/ui/motion/light";
 import { router } from "@/ui/navigation";
@@ -39,16 +38,13 @@ import { Spans } from "../chat/MessageSpans";
 import { MessageText } from "../chat/MessageText";
 import { ConnectorIcon, IconTile } from "../connectors/ConnectorIcon";
 import { hasOwnMark } from "../connectors/logic";
-import { AgentFace } from "../shared/Face";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
 import { genderOf } from "../shared/logic";
 import { successHaptic } from "../shared/parts";
 import {
   actsOnTitle,
   approvalRisk,
-  approvalSaid,
   approvalTable,
-  approvalTraits,
   approveAlwaysHint,
   approveAlwaysLabel,
   approveAlwaysOffered,
@@ -63,22 +59,6 @@ import {
  * screen draw the same pieces.
  */
 
-const TRAIT_ICON = {
-  production: "globe",
-  irreversible: "x",
-  reversible: "undo",
-  external: "send",
-  unsent: "archive",
-  deletable: "undo",
-} as const;
-
-/**
- * A trait's words. What leaves a personal workspace (ADR 0159) leaves its person's workspace, not a company: the one
- * trait with a personal sibling.
- */
-export const traitKey = (trait: keyof typeof TRAIT_ICON, personal: boolean) =>
-  trait === "external" && personal ? "mobile.approval.trait.externalPersonal" : `mobile.approval.trait.${trait}`;
-
 /**
  * The action in words, as the web says it: an email's ("Salvar um rascunho de resposta para…"), a tool run by
  * name ("Ver stack trace do evento", never "Sentry: Execute sentry tool"), the app's own tools, else the server's.
@@ -88,15 +68,6 @@ export function approvalTitleText(
   a: Pick<Approval, "tool" | "title" | "params" | "email"> & Partial<Pick<Approval, "connector" | "scope" | "why">>,
 ) {
   return approvalTitle(t, a);
-}
-
-/** "rotina «X»" / "sem ninguém acompanhando", for the card's top line; null when a person was there. */
-export function useOriginShort(a: Pick<Approval, "origin">) {
-  const { t } = useTranslation();
-  const origin = approvalOriginShort(a);
-  if (!origin) return null;
-  const tt = t as unknown as (key: string, options?: Record<string, unknown>) => string;
-  return tt(origin.key, origin.values);
 }
 
 /**
@@ -619,45 +590,6 @@ export function ApprovalEmailLetter({
   );
 }
 
-/** What the agent said before asking, after the action: its face, "Lisa:" and its words. */
-export function ApprovalSaid({
-  approval: a,
-  name,
-}: {
-  approval: Pick<Approval, "agentId" | "why" | "trail">;
-  name: string;
-}) {
-  const { t } = useTranslation();
-  const said = approvalSaid(a);
-  if (!said) return null;
-  return (
-    <View style={styles.saidRow}>
-      <AgentFace agentId={a.agentId} size={20} />
-      <Text variant="small" tone="ink2" style={[styles.grow, styles.said]}>
-        <Text variant="small" tone="ink" style={styles.medium}>
-          {name}:{" "}
-        </Text>
-        {t("mobile.approval.saidText", { text: said })}
-      </Text>
-    </View>
-  );
-}
-
-/** "Para todos, em produção", "Dá para desfazer": only what the request itself says. */
-export function ApprovalTraits({ approval: a }: { approval: Approval }) {
-  const { t } = useTranslation();
-  const personal = isPersonal(useOrg().org);
-  const traits = approvalTraits(a);
-  if (traits.length === 0) return null;
-  return (
-    <View style={styles.chips}>
-      {traits.map((tr) => (
-        <Chip key={tr} icon={TRAIT_ICON[tr]} label={t(traitKey(tr, personal))} />
-      ))}
-    </View>
-  );
-}
-
 /**
  * Por onde, then the exact values (at most `max` rows; `long`: whole, every one), on a sunken plate.
  * `stacked`: each label above its value and no plate, for a request card where a label column squeezes the values.
@@ -707,40 +639,6 @@ export function ApprovalDetails({
           </Text>
         </View>
       ))}
-    </View>
-  );
-}
-
-/**
- * Why it asks, read before the action (ADR 0053 §8): "Pedido pela rotina «X» enquanto ninguém
- * acompanhava" when nobody was watching, then "Theo disse: “…”" (its reason, else its last words).
- * The request itself, or its notification (only its origin and why).
- */
-export function ApprovalWhy({
-  approval: a,
-  name,
-}: {
-  approval: Pick<Approval, "origin" | "why" | "trail">;
-  name: string;
-}) {
-  const { t } = useTranslation();
-  const said = approvalSaid(a);
-  const origin = approvalOriginWords(a);
-  if (!said && !origin) return null;
-  const tt = t as unknown as (key: string, options?: Record<string, unknown>) => string;
-  return (
-    <View style={styles.why}>
-      {/* No icon before it: these words wrap, and an icon would set them in from the title and the quote. */}
-      {origin ? (
-        <Text variant="footnote" tone="muted">
-          {tt(origin.key, origin.values)}
-        </Text>
-      ) : null}
-      {said ? (
-        <Text variant="small" tone="ink2" style={styles.said}>
-          {t("mobile.approval.why", { name, text: said })}
-        </Text>
-      ) : null}
     </View>
   );
 }

@@ -23,8 +23,8 @@ export type RecurrenceReading =
   | { type: "once"; localDateTime: string };
 
 export type MomentReading =
-  /** Local wall time in the question's zone: "YYYY-MM-DDTHH:mm". */
-  { localDateTime: string } | { error: "unreadable" | "time_missing" };
+  /** Relative durations carry the exact instant as well, since two instants may have the same wall time. */
+  { localDateTime: string; at?: Date } | { error: "unreadable" | "time_missing" };
 
 export interface ScheduleReader {
   name: string;
@@ -39,7 +39,7 @@ const DAY_NAMES = ["Sunday", "Monday", "Tuesday", "Wednesday", "Thursday", "Frid
 const FREQS: Freq[] = ["hourly", "daily", "weekly", "monthly", "yearly"];
 const pad = (n: number) => String(n).padStart(2, "0");
 const LOCAL_DATE_TIME = /^(\d{4})-(\d{2})-(\d{2})T(\d{2}):(\d{2})$/;
-const DATE = /^\d{4}-\d{2}-\d{2}$/;
+export const isScheduleDate = (date: string) => splitLocalDateTime(`${date}T00:00`) !== null;
 
 /** "YYYY-MM-DDTHH:mm" of an instant in a zone. */
 export function localDateTimeOf(instant: Date, timezone: string) {
@@ -205,7 +205,7 @@ export function recurrenceFromFields(fields: Partial<RecurrenceFields>, timezone
   const times = (fields.times ?? []).map((t) => ({ hour: intOr(t?.hour, -1), minute: intOr(t?.minute, -1) }));
   if (times.some((t) => t.hour < 0 || t.hour > 23 || t.minute < 0 || t.minute > 59)) return null;
   const until = String(fields.until ?? "").trim();
-  if (until && !DATE.test(until)) return null;
+  if (until && !isScheduleDate(until)) return null;
   const count = intOr(fields.count, 0);
   if (count < 0) return null;
   const rule: ScheduleRule = { freq, interval, timezone };
@@ -225,7 +225,12 @@ export function momentFromFields(fields: Partial<MomentFields>, timezone: string
   if (fields.status === "time_missing") return { error: "time_missing" };
   if (fields.status !== "ok") return { error: "unreadable" };
   const minutes = intOr(fields.in_minutes, 0);
-  if (minutes > 0) return { localDateTime: localDateTimeOf(new Date(now.getTime() + minutes * 60_000), timezone) };
+  if (minutes > 0) {
+    const at = new Date(now.getTime() + minutes * 60_000);
+    return Number.isFinite(at.getTime())
+      ? { at, localDateTime: localDateTimeOf(at, timezone) }
+      : { error: "unreadable" };
+  }
   const local = String(fields.local_date_time ?? "").trim();
   return splitLocalDateTime(local) ? { localDateTime: local } : { error: "unreadable" };
 }

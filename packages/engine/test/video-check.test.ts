@@ -15,16 +15,21 @@ import {
   analyzeReferenceVideo,
   buildReferenceBlueprint,
   CHECK_VIDEO_EDIT_TOOL,
+  catalogList,
   checkReviewEdit,
   checkVideoEdit,
   createFileArtifact,
   createVideoReviewToolSource,
+  describeCapabilities,
+  describeTools,
   FIND_REVIEWS_TOOL,
+  mcpListing,
   parseVideoTimeline,
   REFERENCE_BLUEPRINT_VERSION,
   type ReferenceBlueprint,
   resolveVideoReference,
   SEND_FOR_REVIEW_TOOL,
+  searchTools,
   sendForReview,
   ValidationError,
   type VideoReviewDeps,
@@ -442,6 +447,24 @@ describe("measuring a reference and checking an edit, as tools", () => {
       ANALYZE_REFERENCE_VIDEO_TOOL,
       CHECK_VIDEO_EDIT_TOOL,
     ]);
+    const catalog = catalogList(background);
+    const listed = catalog.map((t) => t.name);
+    const prompt = describeCapabilities(background, [], false, { compact: true });
+    expect(listed).toContain("tool_call");
+    for (const name of [ANALYZE_REFERENCE_VIDEO_TOOL, CHECK_VIDEO_EDIT_TOOL]) {
+      expect(listed).not.toContain(name);
+      expect(prompt).toContain(name);
+      const schema = background.find((t) => t.name === name)?.inputSchema;
+      expect(searchTools(background, { query: name })[0]?.inputSchema).toBe(schema);
+      expect(describeTools(background, { name })[0]?.inputSchema).toBe(schema);
+    }
+    if (process.env.WEIGHT_REPORT) {
+      const video = background.filter((t) => [ANALYZE_REFERENCE_VIDEO_TOOL, CHECK_VIDEO_EDIT_TOOL].includes(t.name));
+      console.log(
+        "Video QA listing characters",
+        mcpListing(video).map((t) => [t.name, JSON.stringify(t).length]),
+      );
+    }
     const send = await toolOf(deps, SEND_FOR_REVIEW_TOOL);
     expect(send.description).toContain(CHECK_VIDEO_EDIT_TOOL);
     expect((await toolOf(reviewDeps(null), SEND_FOR_REVIEW_TOOL)).description).not.toContain(CHECK_VIDEO_EDIT_TOOL);
