@@ -301,6 +301,7 @@ import {
   contextBudgetTokens,
   cutOldToolSteps,
   cutResultIds,
+  cutToolResultsForModel,
   dropOldImages,
   estimateRequestTokens,
   fitContextWindow,
@@ -3010,10 +3011,11 @@ async function executeRunInner(
             return;
           }
           const smallTalk = await smallTalkKnown;
-          const app = judge && question && !chatOnly && !smallTalk ? namedAppGroup(question, granted) : null;
+          const quick = smallTalk || answerFast;
+          const app = judge && question && !chatOnly && !quick ? namedAppGroup(question, granted) : null;
           const lookup = app && !trigger?.meta.via && simpleAppLookup(question);
           const [recent, kept, live] = await Promise.all([
-            !judge || smallTalk || chatOnly || lookup ? null : recentMessages(),
+            !judge || quick || chatOnly || lookup ? null : recentMessages(),
             keptToolGroups(db, run, granted).catch(() => [] as string[]),
             // Asked from inside a live file, one attached, or in a file's own conversation: its own tools come with
             // it (ADR 0196 §6, ADR 0199).
@@ -3032,13 +3034,15 @@ async function executeRunInner(
           // `withAttachments` constant across turns so the prompt prefix stays cacheable while everything else loads on demand.
           const source = smallTalk
             ? "small_talk"
-            : chatOnly
-              ? "chat_only"
-              : lookup && !live
-                ? "named_app"
-                : !judge
-                  ? "none"
-                  : null;
+            : answerFast
+              ? "answer"
+              : chatOnly
+                ? "chat_only"
+                : lookup && !live
+                  ? "named_app"
+                  : !judge
+                    ? "none"
+                    : null;
           const choice: ToolGroupChoice =
             source || !judge
               ? { groups: [...new Set(withAttachments)], scores: {}, source: source ?? "none", kept: keep }
@@ -10980,7 +10984,10 @@ function brainTurnOf(
       return turnParts()?.found || undefined;
     },
     get messages() {
-      return cutOldToolSteps(t.messages, tools).map((m) => ({ role: m.role, content: flattenContent(m.content) }));
+      return cutOldToolSteps(cutToolResultsForModel(t.messages), tools).map((m) => ({
+        role: m.role,
+        content: flattenContent(m.content),
+      }));
     },
     // Codex uses these names to refresh its MCP list when a later turn needs more tools.
     tools: (t.answerCatalog && plan.kind !== "model" ? tools.filter((d) => answerDirect(d.name)) : tools).map((d) =>
