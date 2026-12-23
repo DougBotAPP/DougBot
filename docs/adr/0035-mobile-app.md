@@ -28,7 +28,7 @@ We want a phone app with the same identity and behavior as the web. Today all cl
 - The plugin's `/api/auth/expo-authorization-proxy`, where that browser starts, would redirect to any https address and sign that address's `state` into the visitor's state cookie (an open redirect, and a way to plant someone else's sign-in). It only goes on to a configured provider's authorization endpoint (Google, GitHub, Apple) with our client id and our own callback as `redirect_uri`; anything else is a 400 (`expoProxyAllowed` in `apps/server/src/auth.ts`).
 - The app calls `/api/app/*` and `/api/ws` with the session cookie read from SecureStore (`authClient.getCookie()`) in a `Cookie` header, plus `X-Agentes-Client: mobile`, and no `Origin`.
 - The CSRF rule in `routes/app/context.ts` becomes: with an `Origin`, it must be one of ours (unchanged). Without an `Origin`, the request must carry `X-Agentes-Client: mobile`. A browser cannot send that custom header cross-site without a CORS preflight, and we never allow one. Plain HTML forms always send an `Origin`. The WebSocket upgrade follows the same rule.
-- React Native's WebSocket sends an `Origin` derived from the URL. It passes because the app's API URL is the server's `PUBLIC_URL`; a foreign `Origin` is refused even with the app header.
+- React Native's WebSocket sends an `Origin` derived from the URL. It passes because the app's API URL is the server's `PUBLIC_URL`; a foreign `Origin` is refused even with the app header. *Amended 2026-12-23:* the header is enough for a socket (see the addendum).
 - Nothing new reaches the client: provider keys and MCP stay server-side (ADR 0007).
 
 **4. Push notifications.**
@@ -68,3 +68,11 @@ Adds to decision 3. The browser that runs a provider's page is not the app: it s
 - The app asks for the trade after every browser sign-in. A server from before this answers 404 and has already sent the session in the link, so a new app signs in on an old server as before.
 
 **Apps from before the challenge.** They send none and expect the session in the link, so the server still sends it there while `LEGACY_PHONE_SIGN_IN` (same file) is `true`. Their browser gets no session either. What stays as it was for them: the link back carries the session, so another app on the same phone that takes the `agenteschat://` scheme could read it. Setting the constant to `false` retires them: the proxy refuses a sign-in without a challenge and no link carries a session; a person on an old build then updates the app or signs in another way. Apple's native sign-in on iOS never goes through the browser and is unchanged.
+
+## Addendum (2026-12-23): the app's header is enough to open a socket
+
+Amends decision 3's rule for the WebSocket upgrade. It assumed the app's address is the server's `PUBLIC_URL`. A self-hosted server is also reached at a tailnet name, a LAN IP or the address it had before a domain, and React Native puts that address in the socket's `Origin`. HTTP requests carry no `Origin` and passed, so messages were sent and answered while the socket was refused with 403 and the app said "Reconectando" for good.
+
+- An upgrade with `X-DougBot-Client: mobile` (or the older name) passes the origin check whatever its `Origin` (`socketOriginAllowed` in `routes/app/context.ts`; every person's socket goes through `personUpgrade`). A browser's `WebSocket` can't send a header, so no web page can use it. The session and the membership are checked as before.
+- HTTP requests keep the rule as it was: a foreign `Origin` is refused even with the header.
+- The fix is the server's, so apps already installed are fixed when their server updates.
