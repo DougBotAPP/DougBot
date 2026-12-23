@@ -1,4 +1,4 @@
-import { type Database, type Executor, eq, schema } from "@dougbot/db";
+import { and, type Database, type Executor, eq, schema, sql } from "@dougbot/db";
 import {
   endpointModelId,
   isAutoModel,
@@ -124,9 +124,40 @@ const pinnedPlanEffort = (kind: BrainKind): AutoEffort => (kind === "claude_code
  * docs/adr/doug-0068-agent-as-cli-session.md §12 for a CLI session). Stand-ins still take over for a limit or a
  * provider's error.
  */
-export function pinnedPlanChoice(kind: BrainKind): AutoChoice {
+export function pinnedPlanChoice(kind: BrainKind, smallPlan = false): AutoChoice {
   const effort = pinnedPlanEffort(kind);
+  if (smallPlan)
+    return {
+      tier: "medium",
+      effort,
+      reason: `The right hand on a small plan keeps the medium tier and ${effort} effort.`,
+      source: "kept",
+    };
   return { tier: "large", effort, reason: `A computer brain keeps one model and ${effort} effort.`, source: "kept" };
+}
+
+/**
+ * Whether the right hand thinks on Claude's smallest paid plan (`pro`), its account's or the computer's own sign-in.
+ * There "Automático" is the medium tier (doug-0093 addendum 2026-12-23): it answers for the whole workspace, the
+ * flagship spent a five-hour window in one morning, and the medium tier did the same work for half of it.
+ */
+export async function rightHandOnSmallPlan(
+  db: Executor,
+  agent: Pick<Agent, "orgId" | "builtin">,
+  plan: { kind: BrainKind; machineId?: string | null; accountId?: string | null },
+): Promise<boolean> {
+  if (!isRightHand(agent) || plan.kind !== "claude_code" || !plan.machineId) return false;
+  const { machineAccounts, machines } = schema;
+  const [row] = plan.accountId
+    ? await db
+        .select({ plan: machineAccounts.plan })
+        .from(machineAccounts)
+        .where(and(eq(machineAccounts.orgId, agent.orgId), eq(machineAccounts.id, plan.accountId)))
+    : await db
+        .select({ plan: sql<string | null>`${machines.executors}->'claude'->>'plan'` })
+        .from(machines)
+        .where(and(eq(machines.orgId, agent.orgId), eq(machines.id, plan.machineId)));
+  return row?.plan === "pro";
 }
 
 /** A short question a computer brain answers from its conversation, on "Automático": the same model, thinking less. */

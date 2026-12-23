@@ -98,6 +98,7 @@ import {
   orgAutoModels,
   pinnedPlanChoice,
   READ_ANSWER_EFFORT,
+  rightHandOnSmallPlan,
   SMALL_TALK_CHOICE,
   stickyChoice,
   withAuto,
@@ -4802,7 +4803,14 @@ async function executeRunInner(
     const choice: AutoModelRecord =
       kept ??
       (brainPlan.kind !== "model"
-        ? pinnedPlanChoice(brainPlan.kind)
+        ? pinnedPlanChoice(
+            brainPlan.kind,
+            await rightHandOnSmallPlan(db, agent, {
+              kind: brainPlan.kind,
+              machineId: brainPlan.session?.machineId,
+              accountId: brainPlan.account?.id,
+            }).catch(() => false),
+          )
         : await (autoAsked ?? (needsContext ? askAuto() : Promise.resolve(fallbackChoice("kept")))));
     const line: AutoLine =
       isAutoModel(thinker.model) && !choice.apiModel

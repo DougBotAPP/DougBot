@@ -7,7 +7,7 @@ import {
 import type { Database } from "@dougbot/db";
 import { and, desc, eq, gt, inArray, isNull, ne, schema, sql } from "@dougbot/db";
 import { ACCESS_COLUMNS, canTalkTo, speakerOf, workingsOpenTo } from "./audience";
-import { autoApplied, pinnedPlanChoice, READ_ANSWER_EFFORT } from "./auto-model";
+import { autoApplied, pinnedPlanChoice, READ_ANSWER_EFFORT, rightHandOnSmallPlan } from "./auto-model";
 import { contextFields } from "./brains/claude-code";
 import {
   brainEffortFor,
@@ -254,7 +254,8 @@ export function createCliPrewarm(deps: {
         // What the turn itself will ask for: the runner keeps an empty process only for the same model, effort and
         // speed, and "Automático" is none of them until it is resolved.
         const own = { kind: "claude_code" as const, model: brainModelFor("claude_code", agent) };
-        const auto = autoApplied(agent, own, pinnedPlanChoice(own.kind), "anthropic");
+        const smallPlan = await rightHandOnSmallPlan(deps.db, agent, { kind: own.kind, machineId });
+        const auto = autoApplied(agent, own, pinnedPlanChoice(own.kind, smallPlan), "anthropic");
         const model = auto.brainModel ?? own.model;
         const speed = brainSpeedFor(agent, { ...own, model }, { background: false, workId: null }, false);
         const first: FirstTurnPrewarm = {

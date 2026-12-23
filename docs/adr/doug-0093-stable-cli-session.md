@@ -173,3 +173,11 @@ account-side history or retention.
 
 A greeting, thanks or a short question on "Automático" runs at low effort on Claude Code, the right hand's included.
 The model stays the session's. Changing effort between turns was measured to keep the prompt cache on Claude Code.
+
+## Addendum 2026-12-23 (2): the right hand on a small plan
+
+The right hand answers for the whole workspace, so on a US$20 Claude plan it meets the five-hour window first. There
+(`pro`, its account's or the computer's own sign-in) its "Automático" is the medium tier (`rightHandOnSmallPlan`).
+Measured on a real plan, three runs of each of five tasks: the medium tier passed the same checks as the flagship, in
+29 s against 43 s on the right hand's own eight messages, for US$ 0.149 against US$ 0.319 at API prices. Larger plans,
+the other agents and a model someone chose stay as they were.

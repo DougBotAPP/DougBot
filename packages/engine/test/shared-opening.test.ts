@@ -73,7 +73,7 @@ for (const cliSession of [true, false]) {
   });
 }
 
-async function rightHandOnPlan() {
+async function rightHandOnPlan(plan?: string) {
   f = await setup({ rightHand: true, contextTools: true, machines: true, artifactTools: true, issueTools: true });
   const hand = (await f.db.select().from(schema.agents).where(eq(schema.agents.orgId, f.org.id))).find(
     (a) => a.builtin,
@@ -91,6 +91,7 @@ async function rightHandOnPlan() {
     status: "active",
     createdBy: f.owner.id,
     shared: true,
+    ...(plan ? { plan } : {}),
   });
   await f.db.update(schema.agents).set({ brainAccountId: account }).where(eq(schema.agents.id, hand.id));
   const listings: string[] = [];
@@ -173,3 +174,18 @@ test("the right hand opens on the same system text for an owner, a member, a cha
   expect(nobody).toContain("Nobody: another agent or the system started this run");
   expect(nobody).not.toContain("You act with their permissions");
 });
+
+for (const [plan, model] of [
+  ["pro", "sonnet"],
+  ["max", "opus"],
+] as const)
+  test(`the right hand on "Automático" thinks with ${model} on a ${plan} plan, and a chosen model stays`, async () => {
+    const { hand, handlers, seen } = await rightHandOnPlan(plan);
+    await post(f, `@${hand.handle} prepara o relatório de vendas`);
+    await drainOutbox(f.db, handlers);
+    expect(seen[0]?.model).toBe(model);
+    await f.db.update(schema.agents).set({ brainModel: "opus" }).where(eq(schema.agents.id, hand.id));
+    await post(f, `@${hand.handle} revisa a planilha de custos`);
+    await drainOutbox(f.db, handlers);
+    expect(seen[1]?.model).toBe("opus");
+  });
