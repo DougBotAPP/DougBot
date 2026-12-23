@@ -2,7 +2,7 @@ import { and, eq, inArray, isNull, schema, sql } from "@dougbot/db";
 import { ConflictError, ForbiddenError, NotFoundError, ValidationError } from "../errors";
 import { publishAgentsChanged } from "../events";
 import { PermanentJobError } from "../outbox";
-import { importPickedSkills, importSkillFromUrl, type SkillDeps, type SkillDetail } from "../skills";
+import { type SkillDeps, saveSkill, teamSkillReader } from "../skills";
 import type { DougSkillItem } from "./create";
 
 const { agentSkills, agents, messages, skills } = schema;
@@ -32,8 +32,8 @@ const lasting = (error: unknown) =>
 
 /**
  * `doug_team.skills` (docs/adr/doug-0030-time-doug.md): one folder's third-party skills of a Doug team, installed from
- * their public links through the same path as Settings › Skills' "From a GitHub link" (`importSkillFromUrl`, read
- * once for the folder, then `importPickedSkills`), each given to the agents that list it, its license kept in its
+ * their public links with the same reader as Settings › Skills' "From a GitHub link" (one read per
+ * folder and one skill in memory at a time), each given to the agents that list it, its license kept in its
  * `metadata` and its updates left off so a change upstream never reaches a prompt without review. A skill it made is
  * marked `metadata.dougTeam` (its card's id), so Desfazer takes it back even from a job that failed halfway. A card
  * undone (`undone`, `denied`, `superseded`) installs nothing. A card still being made (`creating`) or not yet read
@@ -87,78 +87,30 @@ export async function installDougSkills(deps: SkillDeps, orgId: string, payload:
   const missing = items.filter((i) => !have.has(i.slug));
   const made = new Map<string, string>();
   const fresh = new Set<string>();
-  if (missing.length > 0) {
-    const installed: { item: DougSkillItem; skill: SkillDetail }[] = [];
-    const lone = missing.filter((i) => !i.dir);
-    let inFolder = missing.filter((i) => i.dir);
-    let found = new Set<string>();
-    // What each folder of the link holds, by its path: the name its own SKILL.md gives it.
-    const named = new Map<string, string>();
-    if (inFolder.length > 0) {
-      try {
-        const listed = await importSkillFromUrl(deps, userId, orgId, url, { list: true });
-        if ("choices" in listed) {
-          found = new Set(listed.choices.map((c) => c.path));
-          for (const c of listed.choices) named.set(c.path, c.name);
-        }
-      } catch (error) {
-        if (!lasting(error)) throw error;
-        // The folder can't be read as one (too many skills in it): each from its own link.
-        lone.push(...inFolder);
-        inFolder = [];
-      }
+  let folder: Awaited<ReturnType<typeof teamSkillReader>> | undefined;
+  if (missing.some((item) => item.dir)) {
+    try {
+      folder = await teamSkillReader(deps, userId, orgId, url);
+    } catch (error) {
+      // The parent can't be read as one (e.g. too many skills). Try the individual links.
+      if (!lasting(error)) throw error;
     }
-    for (const item of lone) {
-      try {
-        const got = await importSkillFromUrl(deps, userId, orgId, item.source);
-        if ("choices" in got) out.failed.push({ slug: item.slug, code: "skill.link_holds_several" });
-        else if (got.name !== item.slug) out.failed.push({ slug: item.slug, code: "skill.name_mismatch" });
-        else installed.push({ item, skill: got });
-      } catch (error) {
-        if (!lasting(error)) throw error;
-        out.failed.push({ slug: item.slug, code: (error as ValidationError).code ?? null });
-      }
-    }
-    if (inFolder.length > 0) {
-      // The slug is the key Desfazer, the card and the agents go by: a folder whose SKILL.md names another skill than
-      // the one the material asked for is refused, as a renamed skill upstream is not the one the team was made for.
-      const there: DougSkillItem[] = [];
-      for (const i of inFolder) {
-        if (!found.has(i.dir)) out.failed.push({ slug: i.slug, code: "skill.no_skill_md" });
-        else if (named.get(i.dir) !== i.slug) out.failed.push({ slug: i.slug, code: "skill.name_mismatch" });
-        else there.push(i);
-      }
-      if (there.length > 0) {
-        const got = await importPickedSkills(
-          deps,
-          userId,
-          orgId,
-          url,
-          there.map((i) => i.dir),
-        ).catch((error) => {
-          if (!lasting(error)) throw error;
-          for (const i of there) out.failed.push({ slug: i.slug, code: (error as ValidationError).code ?? null });
-          return [] as SkillDetail[];
-        });
-        got.forEach((skill, n) => {
-          const item = there[n];
-          if (item) installed.push({ item, skill });
-        });
-      }
-    }
-    for (const { item, skill } of installed) {
-      made.set(item.slug, skill.id);
-      if (!listed.has(skill.id)) fresh.add(skill.id);
+  }
+  for (const item of missing) {
+    try {
+      const skill =
+        item.dir && folder
+          ? await folder(item.slug, item.dir)
+          : await (await teamSkillReader(deps, userId, orgId, item.source))(item.slug);
+      // Mark the same version we save so even an interrupted job leaves a receipt for Undo.
+      const metadata = { ...skill.metadata, dougTeam: cardId, ...(item.license ? { license: item.license } : {}) };
+      const { id } = await saveSkill(deps, userId, orgId, { ...skill, metadata });
+      made.set(item.slug, id);
+      if (!listed.has(id)) fresh.add(id);
       out.installed.push(item.slug);
-      // Marked as the Doug team's (its card's id), its license kept beside its own metadata, its updates off: an
-      // upstream change never reaches a prompt without review, and Desfazer finds it even if the job never ends.
-      const [row] = await deps.db.select({ metadata: skills.metadata }).from(skills).where(eq(skills.id, skill.id));
-      const meta = row?.metadata ?? {};
-      if (meta.dougTeam !== cardId || meta.license !== item.license)
-        await deps.db
-          .update(skills)
-          .set({ metadata: { ...meta, dougTeam: cardId, ...(item.license ? { license: item.license } : {}) } })
-          .where(eq(skills.id, skill.id));
+    } catch (error) {
+      if (!lasting(error)) throw error;
+      out.failed.push({ slug: item.slug, code: (error as ValidationError).code ?? null });
     }
   }
   // A skill the workspace already has is given too; it is the team's — so Desfazer takes it back — only when one of

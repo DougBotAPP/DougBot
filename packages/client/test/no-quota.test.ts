@@ -1,6 +1,14 @@
 import { describe, expect, test } from "bun:test";
 import type { Agent, AgentSetupResult, AgentStatus, AiAccounts, AiLimit, PlanUsage } from "../src/api/types";
-import { movers, quotaTargets, stuckAgents, targetHelps } from "../src/lib/no-quota";
+import {
+  movers,
+  quotaPreview,
+  quotaSelection,
+  quotaTargets,
+  stuckAgents,
+  targetHelps,
+  toggleQuotaAgent,
+} from "../src/lib/no-quota";
 
 const NOW = Date.parse("2026-11-28T12:00:00Z");
 const LATER = "2026-11-28T18:00:00.000Z";
@@ -83,15 +91,19 @@ describe("stuckAgents", () => {
     ]);
   });
 
-  test("never the right hand, nor an agent the viewer can't change", () => {
-    const list = stuckAgents(
-      [agent("doug", { builtin: "right_hand" }), agent("teo", { canManage: false, ownerUserId: "u-other" })],
-      [status("doug", "out_of_plan"), status("teo", "out_of_plan")],
-      [],
-      ME,
-      NOW,
-    );
-    expect(list).toEqual([]);
+  test("86d4265ed3 limits the list to agents the viewer can change and always excludes the right hand", () => {
+    const agents = [
+      agent("managed", { ownerUserId: "u-other" }),
+      agent("doug", { builtin: "right_hand" }),
+      agent("mine", { canManage: false }),
+      agent("edit", { canManage: false, canEdit: true, ownerUserId: "u-other" }),
+    ];
+    for (const kind of ["out_of_plan", "out_of_budget", "waiting_plan", "waiting_budget"]) {
+      const statuses = agents.map((a) => status(a.id, kind, kind.startsWith("out_") ? "out" : "busy")).reverse();
+      const listed = (viewer: string | null) => stuckAgents(agents, statuses, [], viewer, NOW).map((s) => s.agent.id);
+      expect(listed(ME)).toEqual(["managed", "mine"]);
+      expect(listed(null)).toEqual(["managed"]);
+    }
   });
 
   test("a passed reset reads as not known", () => {
@@ -127,7 +139,14 @@ describe("quotaTargets", () => {
       account("busy", 60),
       account("free", 10),
       account("out", 0, { status: "signed_out" }),
-      account("theirs", 20, { mine: false, ownerName: "Rui Lima", machineId: "m2", computer: "PC" }),
+      account("theirs", 20, {
+        mine: false,
+        ownerId: "u-other",
+        serves: "everyone",
+        ownerName: "Rui Lima",
+        machineId: "m2",
+        computer: "PC",
+      }),
     ],
     computers: [
       {
@@ -176,6 +195,55 @@ describe("quotaTargets", () => {
     expect(targetHelps({ kind: "key" }, { reason: "budget" })).toBe(false);
     expect(targetHelps({ kind: "account" }, { reason: "budget" })).toBe(true);
     expect(targetHelps({ kind: "key" }, { reason: "plan" })).toBe(true);
+  });
+
+  test("614a25775d only plan windows and explicit refusals limit account and computer targets", () => {
+    for (const used of [0, 20, 99, 100]) {
+      for (const limited of [false, true]) {
+        const reading = { ...usage(used), limited };
+        reading.windows.unshift({ kind: "other", label: "Claude and GPT models · 7d", usedPercent: 100 });
+        const accounts = [account("other", 30), account("plan", null, { usage: reading })];
+        const computers = ai.computers.map((c) => ({ ...c, own: { codex: { usage: reading } } }));
+        const keys = quotaTargets({ accounts, computers }, false, own, [], NOW).map((p) => p.key);
+        const available = limited || used === 100 ? [] : ["plan", "m1:codex"];
+        expect(keys).toEqual(used < 30 ? [...available, "other"] : ["other", ...available]);
+      }
+    }
+  });
+
+  test("86d4265ed3 155eef9396 selection follows directory order and the switch follows the server's full approvals", () => {
+    const ids = ["ana", "bia", "caio", "duda"];
+    const agents = ids.map((id) => agent(id));
+    const statuses = ids.map((id) => status(id, id === "bia" ? "waiting_budget" : "waiting_plan"));
+    const stuck = stuckAgents(agents, statuses, [], ME, NOW);
+    const targets = quotaTargets(ai, true, own, stuck, NOW);
+    const preview: AgentSetupResult[] = [
+      { agentId: "gone", status: "applied" },
+      { agentId: "duda", status: "applied", keeps: { account: null } },
+      { agentId: "caio", status: "applied" },
+      { agentId: "bia", status: "applied" },
+      { agentId: "ana", status: "applied" },
+    ];
+    for (let mask = 0; mask < 1 << ids.length; mask++) {
+      const excluded = ids.filter((_, i) => mask & (1 << i));
+      const off = new Set(excluded);
+      for (const id of ids) {
+        const tapped = toggleQuotaAgent(off, id);
+        expect(tapped.has(id)).toBe(!off.has(id));
+        expect(toggleQuotaAgent(off, id, off.has(id))).toEqual(tapped);
+        expect(toggleQuotaAgent(tapped, id)).toEqual(off);
+        expect(toggleQuotaAgent(tapped, id, off.has(id))).toEqual(tapped);
+      }
+      expect(off).toEqual(new Set(excluded));
+      for (const key of [null, "gone", "theirs", "m1:codex", "key"]) {
+        const { target, asked } = quotaSelection(targets, key, stuck, off);
+        expect(target?.key).toBe(key === "gone" || key === null ? "free" : key);
+        const eligible = ids.filter((id) => !excluded.includes(id) && (key !== "key" || id !== "bia"));
+        expect(asked).toEqual(eligible);
+        expect(quotaPreview(asked, preview).go).toEqual(eligible.filter((id) => id !== "duda").reverse());
+      }
+      expect(quotaSelection([], "gone", stuck, off).asked).toEqual([]);
+    }
   });
 });
 

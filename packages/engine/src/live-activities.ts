@@ -23,6 +23,7 @@ import { getMembership } from "./organizations";
 import { pushLocale, pushStrings } from "./push-messages";
 import { runPlanFromStep } from "./run-plan";
 import { runProof } from "./run-proof";
+import { outageParkedSql } from "./runs";
 
 const {
   liveActivities,
@@ -274,7 +275,7 @@ async function personRuns(db: Executor, userId: string, orgId: string, since: Da
       // Only what the activity reads of the transcript, never the whole of it.
       pending: sql<LiveRun["pending"]>`${agentRuns.transcript} -> 'pending'`,
       brainWait: sql<LiveRun["brainWait"]>`${agentRuns.transcript} -> 'waitingForBrain'`,
-      outage: sql<boolean>`coalesce(${agentRuns.transcript} -> 'outage' is not null, false)`,
+      outage: outageParkedSql,
       body: messages.body,
       issueTitle: issues.title,
       agentName: agents.name,

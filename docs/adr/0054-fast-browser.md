@@ -231,3 +231,27 @@ Measured end to end (a server, a runner paired as a computer, an agent on Claude
 - **At the computer's browser limit**, the browser idle longest (nobody on it, nothing queued, unused for 2 minutes) closes for the new one, its profile kept.
 
 Result on the same task, ten rounds through the app: one browser call and one model turn each, 9.1 to 10.4 s from the message to the answer, all right (from 20.6 s with three calls). A person's rhythm in the pointer and keys stays on; `BrowserManagerOptions.plainInput` turns it off for the benchmarks only.
+
+## Addendum 2026-12-22: a page is read once, when it is there
+
+Seven days of production (1,417 `browser_do` calls) spent more time waiting than acting: 2,552 s in pauses the agents asked for (about 1,100, mostly of 2 s), 2,143 s opening pages, 1,136 s in clicks. On 40 real sites the settle alone took 1.4 s of an open on average, and two waits in a row ran out their 2 s on pages whose placeholders never leave (a skeleton kept off screen, a word that "shimmers"). The same waits still handed over pages with a sixth of their content missing.
+
+- **A placeholder counts only when a person would see one**: shown, inside the window and with no words of its own (`aria-busy` always counts).
+- **One record per document** (`window[Symbol.for("agentes.settle")]`) keeps the last change, the requests open and whether a wait was enough. The second wait of an action returns at once when the first met this document or gave up on it, instead of waiting for the same page twice.
+- **A new page is ready** after 150 ms with no request open, or once it has 200 characters drawn and its elements stood still for 300 ms, whatever is still loading. Never while it is blank or shows a placeholder. It goes past 2 s only while its element count still grows, 5 s in all. A timer that comes back over 100 ms late means the page was busy, and counts as a change.
+- **A blank page is not an answer.** Under 40 characters and nothing to see in the window, the wait goes on to its limit: the "checking your browser" pages now hand over the site behind them.
+- **A pause ends when there is nothing left to wait for.** `wait` with `ms` returns once the page loaded, nothing it asked for is on its way, the pictures and frames in the window are in, and it stood still for a fifth of the pause (500 ms at least). It says so ("0.5 s: the page had nothing left to load"). The same pause asked again on a page that didn't change runs whole: the agent is waiting for something only it knows. Never longer than asked, and only on the agent's browser (`ScreenSurface.rest`): a desktop and the person's own tab keep whole pauses.
+- **A read right after a look** (250 ms) uses that look.
+
+Old and new taking turns on 28 real sites, through the runner, on a busy computer:
+
+| | Before | After |
+|---|---:|---:|
+| An open, average | 4.3 s | 3.5 s |
+| An open, slowest tenth | 6.8 s | 6.0 s |
+| An open, median | 2.6 s | 3.2 s |
+| Content missing from the first look, average | 16.1% | 5.7% |
+| A 2 s pause, average | 2.5 s | 1.5 s |
+| Opening and pausing, average | 6.8 s | 5.0 s |
+
+The median open is slower: a page that used to be handed over half drawn is waited for. An agent that reads a page with part of it missing asks for it again, and one more call of its model took about 3 s in the same week.

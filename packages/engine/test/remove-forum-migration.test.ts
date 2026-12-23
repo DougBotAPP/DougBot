@@ -122,3 +122,67 @@ test("without forum data it changes nothing", async () => {
   await runMigration(f.db, "remove_forum");
   expect(await Promise.all(tables.map(count))).toEqual(before);
 });
+
+// e42605adf0 retired a77e84f194's retry policy. Even a failed turn waiting for Retomar must go with its forum.
+test("e42605adf0: old posts and syntheses go, including stalled runs, unrelated runs and replies stay", async () => {
+  f = await setup();
+  const orgId = f.org.id;
+  const author = { type: "person" as const, userId: f.owner.id };
+  const keep = new Set<string>();
+  const messages = new Set<string>();
+  for (const synthesis of [false, true]) {
+    const [forum] = await f.db
+      .insert(schema.channels)
+      .values({ orgId, kind: "forum", visibility: "public", name: synthesis ? "forum-summary" : "forum-post" })
+      .returning();
+    if (!forum) throw new Error("no forum");
+    const topicId = crypto.randomUUID();
+    await f.db.execute(sql`insert into forum_topics (id, org_id, channel_id, title, goal, created_by_type, created_by_id)
+      values (${topicId}, ${orgId}, ${forum.id}, 'Preço', 'Decidir', 'person', ${f.owner.id})`);
+    for (const status of ["failed", "done", "queued"] as const) {
+      for (const channelId of synthesis ? [forum.id, f.general.id] : [f.general.id, forum.id]) {
+        const old = channelId === forum.id;
+        const body = synthesis ? "Resumo da proposta" : "Proposta";
+        const msg = await insertMessage(f.db, {
+          orgId,
+          channelId,
+          author,
+          body,
+          meta: old ? { forum: { topicId, round: 1, kickoff: true, synthesis } } : {},
+        });
+        const [run] = await f.db
+          .insert(schema.agentRuns)
+          .values({
+            orgId,
+            agentId: f.agent.id,
+            channelId,
+            threadRootId: msg.id,
+            triggerMessageId: msg.id,
+            trigger: old ? "forum" : "mention",
+            hop: 1,
+            status,
+            error: status === "failed" ? "too_many_tool_calls" : null,
+          })
+          .returning();
+        if (!run) throw new Error("no run");
+        if (!old) {
+          keep.add(run.id);
+          messages.add(msg.id);
+          const reply = await insertMessage(f.db, { orgId, channelId, author, body, threadId: msg.id });
+          messages.add(reply.id);
+        } else if (status === "done") {
+          await f.db.execute(sql`insert into forum_turns (id, org_id, topic_id, round, seat_type, seat_id, kind, run_id)
+            values (${crypto.randomUUID()}, ${orgId}, ${topicId}, 1, 'agent', ${f.agent.id}, ${synthesis ? "synthesis" : "post"}, ${run.id})`);
+        }
+      }
+    }
+  }
+  expect(await count("forum_turns")).toBe(2);
+  for (let pass = 0; pass < 2; pass++) {
+    await runMigration(f.db, "remove_forum");
+    expect(await count("forum_turns")).toBe(0);
+    expect(await count("forum_topics")).toBe(0);
+    expect(new Set((await f.db.select().from(schema.agentRuns)).map((r) => r.id))).toEqual(keep);
+    expect(new Set((await f.db.select().from(schema.messages)).map((m) => m.id))).toEqual(messages);
+  }
+});

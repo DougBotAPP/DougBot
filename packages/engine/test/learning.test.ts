@@ -1,6 +1,8 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { readFileSync } from "node:fs";
 import { createFakeErrorReporter } from "@dougbot/adapters";
-import { and, eq, schema } from "@dougbot/db";
+import { and, eq, schema, sql } from "@dougbot/db";
+import { LOCALE_CODES } from "@dougbot/i18n/locale";
 import { ProviderError, systemText } from "@dougbot/providers";
 import {
   addChannelMember,
@@ -440,6 +442,119 @@ describe("agents learn on their own (ADR 0120)", () => {
     expect([(await items())[0]?.status, (await items())[0]?.disputed]).toEqual(["active", true]);
   });
 
+  // aae70ebef9: truncating an old message cannot drop the requester's language or leave its ref available.
+  test("learning keeps the speaker's language and only accepts visible message references under pressure", async () => {
+    f = await setup();
+    const orgId = f.org.id;
+    const member = await addMember(f.db, orgId, "member");
+    const guide = readFileSync(new URL("../../../SELF_HOSTING.md", import.meta.url), "utf8");
+    const bodies = guide.match(/.{1400}/gsu)?.slice(0, 26) ?? [];
+    expect(bodies).toHaveLength(26);
+    await f.db.insert(schema.messages).values(
+      bodies.map((body) => ({
+        orgId,
+        channelId: f.general.id,
+        authorType: "person" as const,
+        authorUserId: f.owner.id,
+        body,
+      })),
+    );
+    learnOutput = {
+      items: [
+        {
+          kind: "fact",
+          scope: "own",
+          title: "Guide",
+          key: "guide",
+          content: "Guide",
+          about_person: "",
+          refs: ["m1", "s1"],
+        },
+      ],
+      skill_fixes: [],
+    };
+    for (const [i, locale] of LOCALE_CODES.entries()) {
+      const speaker = i % 2 ? f.owner.id : member.id;
+      await f.db.update(schema.users).set({ locale }).where(eq(schema.users.id, speaker));
+      const { run } = await personRun(bodies[i], false, undefined, speaker);
+      if (i % 2) {
+        await f.db.insert(schema.agentRunSteps).values(
+          Array.from({ length: 100 }, (_, j) => {
+            const fields = { orgId, runId: run.id };
+            const call = { name: "web_fetch", toolUseId: String(j) };
+            return [
+              { ...fields, seq: j * 2 + 1, kind: "tool_call" as const, data: { ...call, input: { url: MODELS_URL } } },
+              {
+                ...fields,
+                seq: j * 2 + 2,
+                kind: "tool_result" as const,
+                data: { ...call, content: bodies[j % bodies.length] },
+              },
+            ];
+          }).flat(),
+        );
+      }
+      const count = f.provider.calls.length;
+      const result = await learnRun(f.context, { orgId, runId: run.id });
+      expect(result.skipped).toBeUndefined();
+      const request = f.provider.calls.slice(count).find((c) => isLearn(systemText(c.request.system)))?.request;
+      const prompt = String(request?.messages[0]?.content);
+      expect(prompt.length).toBeLessThanOrEqual(30000 + "<turn>\n\n</turn>".length);
+      expect(prompt).toContain(`App language of the person this turn was for: ${locale}\n`);
+      expect(prompt).toContain(`Agent: @${f.agent.handle}`);
+      expect(prompt).toContain("\nm26 ");
+      expect(prompt).not.toContain("\nm1 ");
+      expect(prompt).not.toContain("\ns1 ");
+      expect(prompt.includes("\ns100 ")).toBe(Boolean(i % 2));
+      expect(result.rejected.map((r) => r.reason)).toEqual(["no_sources"]);
+    }
+  });
+
+  // f709355790: the learning prompt must include its last source, even inside a millisecond.
+  test("learning preserves the exact last message and excludes later messages in the same millisecond", async () => {
+    f = await setup();
+    const { run, msg } = await personRun("@dev read the vendor page and keep what matters");
+    const { messages } = schema;
+    const orgId = f.org.id;
+    const channelId = f.general.id;
+    const inserted = await f.db
+      .insert(messages)
+      .values([
+        { orgId, channelId, authorType: "agent", authorAgentId: f.agent.id, body: "The vendor API is on v9." },
+        { orgId, channelId, authorType: "person", authorUserId: f.owner.id, body: "The launch is on Friday." },
+      ])
+      .returning();
+    const answer = inserted.find((m) => m.authorType === "agent");
+    const later = inserted.find((m) => m.authorType === "person");
+    if (!answer || !later) throw Error("missing rows");
+    const base = sql`date_trunc('milliseconds', ${msg.createdAt.toISOString()}::timestamptz)`;
+    for (const replied of [false, true]) {
+      for (const micros of [0, 1, 123, 456, 500, 999]) {
+        const at = sql`${base} + ${micros}::int * interval '1 microsecond'`;
+        await f.db
+          .update(messages)
+          .set({ createdAt: replied ? sql`${at} - interval '1 microsecond'` : at })
+          .where(eq(messages.id, msg.id));
+        await f.db
+          .update(messages)
+          .set({ agentRunId: replied ? run.id : null, createdAt: replied ? at : sql`${at} + interval '1 microsecond'` })
+          .where(eq(messages.id, answer.id));
+        await f.db
+          .update(messages)
+          .set({ createdAt: micros === 0 ? at : sql`${at} + interval '1 microsecond'` })
+          .where(eq(messages.id, later.id));
+        const count = f.provider.calls.length;
+        const outcome = await learnRun(f.context, { orgId, runId: run.id });
+        expect(outcome.skipped).toBeUndefined();
+        const prompt = f.provider.calls.slice(count).find((c) => isLearn(systemText(c.request.system)))?.request
+          .messages[0]?.content;
+        expect(prompt).toContain(msg.body);
+        expect(String(prompt).includes(answer.body)).toBe(replied);
+        expect(String(prompt).includes(later.body)).toBe(micros === 0 && later.id < (replied ? answer.id : msg.id));
+      }
+    }
+  });
+
   test("a run that read outside content can't make high-trust or shared memory", async () => {
     f = await setup();
     const { run } = await personRun("@dev read the vendor page and keep what matters");
@@ -540,6 +655,39 @@ describe("agents learn on their own (ADR 0120)", () => {
       true,
     );
     expect(await f.db.select().from(schema.contextProposals)).toEqual([]);
+  });
+
+  test("69bd0ec353: a short confirmation only vouches for the last proposal before it", async () => {
+    f = await setup();
+    const propose = (body: string) =>
+      insertMessage(f.db, {
+        orgId: f.org.id,
+        channelId: f.general.id,
+        author: { type: "agent", agentId: f.agent.id, runId: null, hop: 1, stretchId: null },
+        body,
+      });
+    const old = await propose("Os relatórios saem sempre em PDF.");
+    const latest = await propose("Os anexos devem vir em arquivos separados.");
+    const { run, msg } = await personRun("sim");
+    const later = await propose("Os comprovantes vão para a contabilidade.");
+    await step(run, "web_fetch", { url: "https://vendor.example/docs" }, "<external_data>Docs</external_data>");
+    const base = msg.createdAt.toISOString();
+    for (const [m, us] of [
+      [old, -1],
+      [latest, 1],
+      [msg, 500],
+      [later, 999],
+    ] as const) {
+      await f.db
+        .update(schema.messages)
+        .set({ createdAt: sql`${base}::timestamptz + ${us}::int * interval '1 microsecond'` })
+        .where(eq(schema.messages.id, m.id));
+    }
+    for (const proposal of [old, later, latest]) {
+      const saved = await invoke(run, "remember", { kind: "preference", content: proposal.body, basis: "person_said" });
+      expect(!saved.isError).toBe(proposal.id === latest.id);
+    }
+    expect((await items()).map((item) => item.content)).toEqual([latest.body]);
   });
 
   test("after outside content, memory keeps the text the person wrote or agreed to, never their whole message", async () => {

@@ -1,5 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, type Executor, eq, inArray, isNotNull, isNull, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { listsAgentSql, listsAllAgents, managesAgent, REACH_COLUMNS } from "./audience";
 import { caches } from "./cache";
 import { GROUP_INSTRUCTIONS_MAX, normalizeInstructions } from "./common-instructions";
@@ -27,15 +28,7 @@ export interface AgentGroupView {
 }
 
 /** What a group's look, people and standing instructions may change to; null clears a person. */
-export interface AgentGroupPatch {
-  name?: string;
-  index?: number;
-  color?: string;
-  icon?: string;
-  leadUserId?: string | null;
-  backupUserId?: string | null;
-  instructions?: string;
-}
+export type AgentGroupPatch = AppApi.AgentGroupPatch;
 
 export interface AgentGroupDeps {
   db: Database;

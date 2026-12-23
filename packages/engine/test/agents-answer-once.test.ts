@@ -102,7 +102,7 @@ test("with other agents in the channel: ask them with ask_agent, never restate, 
   expect(text).not.toContain("never to thank or confirm");
 });
 
-test("a consulted agent answers the agent that asked, never the people too; a woken one never restates", async () => {
+test("20464fb990 e467fa3e37: an agent answers its peer without duplicating that answer to people", async () => {
   f = await setup();
   const qa = await qaAgent();
   const asking = await channelRun();
@@ -126,9 +126,23 @@ test("a consulted agent answers the agent that asked, never the people too; a wo
     })
     .returning();
   if (!consulted) throw new Error("no run");
-  const text = systemText((await buildRunContext(f.db, consulted, qa, { maxMessages: 10 })).system);
-  expect(text).toContain("never ask another agent to pass something on to a person");
-  expect(text).not.toContain("Never also answer the people yourself");
+  // This direct agent DM has a person behind it, but no consultation forwarding the reply.
+  const names = ["send_dm", "ask_user", "tell_agent"];
+  const subsets = Array.from({ length: 1 << names.length }, (_, mask) =>
+    names.filter((_, i) => mask & (1 << i)).map((name) => ({ name })),
+  );
+  for (const grantedTools of [undefined, ...subsets]) {
+    const text = systemText((await buildRunContext(f.db, consulted, qa, { maxMessages: 10, grantedTools })).system);
+    expect(text).toContain("Your last message is your answer to that agent. Avoid duplicating it");
+    expect(text).toContain(
+      "No person reads this conversation. Never ask another agent to pass something on to a person.",
+    );
+    expect(text).not.toContain("Never also answer the people yourself");
+    expect(text).not.toContain("reaches them, even unasked");
+    expect(text.includes("hand it on yourself (tell_agent)")).toBe(
+      grantedTools?.some((t) => t.name === "tell_agent") ?? true,
+    );
+  }
   expect(WHY_AN_AGENT_CALLED).toContain("never answer it again, restate its answer, confirm it or nitpick it here");
   expect(WHY_AN_AGENT_CALLED).toContain("tell that agent privately with tell_agent and pass");
 });

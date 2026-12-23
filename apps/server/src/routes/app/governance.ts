@@ -16,8 +16,8 @@ import {
   setWorkspacePause,
   updateGuardrailPolicies,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { z } from "@hono/zod-openapi";
+import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 import { ApprovalsLevel } from "./schemas";
 
 const tags = ["Governance"];
@@ -322,63 +322,52 @@ export function governanceRoutes(deps: AppDeps) {
   const pubsub = deps.adapters.pubsub;
   const hub = deps.extras?.sandbox?.machines?.hub;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/governance",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/governance",
+    {
       summary: "The workspace's guardrails, approval levels, isolation, brakes and last week's guardrail events",
       request: { params: OrgParams },
       responses: { 200: json(GovernanceOverviewSchema), ...errors },
-    }),
+    },
     async (c) => c.json(await getGovernanceOverview(db, c.get("user").id, c.req.valid("param").orgId), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/governance/policies",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/governance/policies",
+    {
       summary: "Change the domain, recipient, mandatory approval and DLP policies (admins)",
       request: { params: OrgParams, body: body(GuardrailsPolicyPatchSchema) },
       responses: { 200: json(WorkspaceGuardrailsConfigSchema), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await updateGuardrailPolicies(db, c.get("user").id, orgId, c.req.valid("json"), { pubsub }), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/governance/pause",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/governance/pause",
+    {
       summary: "Pause or resume autonomous work or every agent (admins)",
       request: { params: OrgParams, body: body(WorkspacePauseBody) },
       responses: { 200: json(PauseResultSchema), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await setWorkspacePause(db, c.get("user").id, orgId, c.req.valid("json"), { pubsub, hub }), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/governance/agents/{agentId}/pause",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/governance/agents/{agentId}/pause",
+    {
       summary: "Pause or resume one agent (admins, or who manages it)",
       request: { params: AgentParams, body: body(AgentPauseBody) },
       responses: { 200: json(PauseResultSchema), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const done = await setAgentPaused(db, c.get("user").id, orgId, agentId, c.req.valid("json"), { pubsub, hub });
@@ -386,35 +375,29 @@ export function governanceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/governance/approval-rules",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/governance/approval-rules",
+    {
       summary: 'Every "Aprovar sempre" rule of the agents whose approvals the caller decides or manages',
       request: { params: OrgParams },
       responses: { 200: json(z.object({ rules: z.array(OrgApprovalRuleSchema) })), ...errors },
-    }),
+    },
     async (c) => {
       const rules = await listOrgApprovalRules(db, c.get("user").id, c.req.valid("param").orgId);
       return c.json({ rules }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/governance/approval-rules/{ruleId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/governance/approval-rules/{ruleId}",
+    {
       summary: "Remove one rule: the next call of that kind asks again",
       request: { params: RuleParams },
       responses: {
         200: json(z.object({ ok: z.literal(true), agentId: z.string(), ruleId: z.string() })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, ruleId } = c.req.valid("param");
       const removed = await removeOrgApprovalRule(db, c.get("user").id, orgId, ruleId);
@@ -422,16 +405,13 @@ export function governanceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/governance/dlp/test",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/governance/dlp/test",
+    {
       summary: "Try the DLP detectors on a text: what they find and the text redacted (nothing is saved)",
       request: { params: OrgParams, body: body(DlpTestBody) },
       responses: { 200: json(DlpTestResultSchema), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const membership = await requirePermission(db, c.get("user").id, orgId, "read");
@@ -452,42 +432,33 @@ export function governanceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/governance/data-foundation",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/governance/data-foundation",
+    {
       summary: "The 15 Data Foundation protocols against the workspace now: each one's status and facts",
       request: { params: OrgParams },
       responses: { 200: json(DataFoundationSchema), ...errors },
-    }),
+    },
     async (c) => c.json(await getDataFoundation(db, c.get("user").id, c.req.valid("param").orgId), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/governance/data-catalog",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/governance/data-catalog",
+    {
       summary: "The workspace's data sources (shared connections and databases), each with its catalog entry",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ sources: z.array(DataSourceSchema) })), ...errors },
-    }),
+    },
     async (c) => c.json({ sources: await listDataSources(db, c.get("user").id, c.req.valid("param").orgId) }, 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/governance/data-catalog/{kind}/{sourceId}",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/governance/data-catalog/{kind}/{sourceId}",
+    {
       summary: "Catalog one source: domain, responsible person, classification, dictionary and retention (admins)",
       request: { params: SourceParams, body: body(DataCatalogPatchSchema) },
       responses: { 200: json(DataCatalogEntrySchema), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, kind, sourceId } = c.req.valid("param");
       return c.json(await setDataCatalogEntry(db, c.get("user").id, orgId, kind, sourceId, c.req.valid("json")), 200);

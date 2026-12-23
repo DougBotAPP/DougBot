@@ -32,7 +32,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 
 const tags = ["Mail"];
@@ -123,6 +123,7 @@ const CALLBACK_PER_IP = { limit: 30, windowMs: 10 * 60_000 };
 export function mailRoutes(deps: AppDeps, log: Logger) {
   const { db, config, adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const oauthApps = connectorOAuthApps(config);
   const mailDeps: MailDeps = {
@@ -136,12 +137,9 @@ export function mailRoutes(deps: AppDeps, log: Logger) {
     resolveHost: deps.extras?.resolveHost,
   };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/mail/providers",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/mail/providers",
+    {
       summary:
         "Which mailboxes this server can connect (direct Google OAuth, Gmail/Outlook through Composio, IMAP presets)",
       request: { params: OrgParams },
@@ -156,7 +154,7 @@ export function mailRoutes(deps: AppDeps, log: Logger) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "read");
@@ -164,18 +162,15 @@ export function mailRoutes(deps: AppDeps, log: Logger) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/mail/accounts",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/mail/accounts",
+    {
       summary: "Connected mailboxes and which agents use them (no secrets)",
       description:
         "A mailbox is its person's (who connected it, ADR 0038): the person's own and any left with no person. With `others=1`, for who manages connectors, also everyone else's, with only their name, person and agents.",
       request: { params: OrgParams, query: OthersQuery },
       responses: { 200: json(z.object({ accounts: z.array(MailAccount) })), ...errors },
-    }),
+    },
     async (c) => {
       const accounts = await listMailAccounts(db, c.get("user").id, c.req.valid("param").orgId, {
         others: c.req.valid("query").others === "1",
@@ -184,12 +179,9 @@ export function mailRoutes(deps: AppDeps, log: Logger) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/mail/accounts/imap",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/mail/accounts/imap",
+    {
       summary: "Connect an IMAP/SMTP mailbox with an app password (admins); tested before saving",
       request: {
         params: OrgParams,
@@ -208,7 +200,7 @@ export function mailRoutes(deps: AppDeps, log: Logger) {
         ),
       },
       responses: { 201: json(z.object({ account: MailAccount }), "Connected"), ...testFailed, ...errors },
-    }),
+    },
     async (c) => {
       const r = await createImapAccount(mailDeps, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json"));
       if (!r.ok) return c.json({ error: r.error }, 422);
@@ -216,12 +208,9 @@ export function mailRoutes(deps: AppDeps, log: Logger) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/mail/accounts/composio",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/mail/accounts/composio",
+    {
       summary: "Start connecting Gmail or Outlook (admins); open the returned URL",
       description:
         "409 when Gmail and Outlook are not configured on this server, or when `accountId` isn't a mailbox of `provider` that needs reconnecting.",
@@ -242,19 +231,16 @@ export function mailRoutes(deps: AppDeps, log: Logger) {
         ),
       },
       responses: { 200: json(z.object({ accountId: z.uuid(), redirectUrl: z.string() })), ...errors },
-    }),
+    },
     async (c) => {
       const r = await startComposioConnect(mailDeps, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json"));
       return c.json(r, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/mail/accounts/google",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/mail/accounts/google",
+    {
       summary: "Start connecting Gmail directly via Google Workspace OAuth",
       request: {
         params: OrgParams,
@@ -266,7 +252,7 @@ export function mailRoutes(deps: AppDeps, log: Logger) {
         ),
       },
       responses: { 200: json(z.object({ authorizeUrl: z.string() })), ...errors },
-    }),
+    },
     async (c) => {
       const r = await startGoogleMailConnect(
         mailDeps,
@@ -278,19 +264,16 @@ export function mailRoutes(deps: AppDeps, log: Logger) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/mail/accounts/{accountId}/migrate-google",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/mail/accounts/{accountId}/migrate-google",
+    {
       summary: "Switch an existing Composio Gmail mailbox to an active native Google Workspace connection",
       request: {
         params: AccountParams,
         body: body(z.object({ connectionId: z.uuid() })),
       },
       responses: { 200: json(z.object({ account: MailAccount })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
       const { connectionId } = c.req.valid("json");
@@ -335,12 +318,9 @@ export function mailRoutes(deps: AppDeps, log: Logger) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/mail/accounts/{accountId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/mail/accounts/{accountId}",
+    {
       summary:
         "Rename a mailbox, turn its actions on or off for every agent, set its other addresses, or replace an IMAP mailbox's app password (tested first) (admins)",
       description:
@@ -362,7 +342,7 @@ export function mailRoutes(deps: AppDeps, log: Logger) {
         ),
       },
       responses: { 200: json(z.object({ account: MailAccount })), ...testFailed, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
       const r = await updateMailAccount(mailDeps, c.get("user").id, orgId, accountId, c.req.valid("json"));
@@ -371,16 +351,13 @@ export function mailRoutes(deps: AppDeps, log: Logger) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/mail/accounts/{accountId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/mail/accounts/{accountId}",
+    {
       summary: "Disconnect a mailbox (agents lose access; routines watching it stop) (admins)",
       request: { params: AccountParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
       await revokeMailAccount(mailDeps, c.get("user").id, orgId, accountId);
@@ -388,16 +365,13 @@ export function mailRoutes(deps: AppDeps, log: Logger) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/mail/accounts/{accountId}/folders",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/mail/accounts/{accountId}/folders",
+    {
       summary: "A mailbox's folders (for limiting an agent to some of them) (admins)",
       request: { params: AccountParams },
       responses: { 200: json(z.object({ folders: z.array(MailFolder) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
       const folders = await listMailFolders(mailDeps, c.get("user").id, orgId, accountId);
@@ -405,17 +379,14 @@ export function mailRoutes(deps: AppDeps, log: Logger) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/mail/accounts/{accountId}/suggested-addresses",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/mail/accounts/{accountId}/suggested-addresses",
+    {
       summary:
         "Addresses this mailbox has sent from (its sent folder), to offer as its other addresses (its person only)",
       request: { params: AccountParams },
       responses: { 200: json(z.object({ addresses: z.array(z.string()) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, accountId } = c.req.valid("param");
       const addresses = await suggestMailAddresses(mailDeps, c.get("user").id, orgId, accountId);
@@ -425,28 +396,22 @@ export function mailRoutes(deps: AppDeps, log: Logger) {
 
   // ── Agents' access ─────────────────────────────────────────────────────────
   const AgentParams = OrgParams.extend({ agentId: z.uuid() });
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/mail",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/mail",
+    {
       summary: "What an agent may do with each connected mailbox",
       request: { params: AgentParams },
       responses: { 200: json(z.object({ mailboxes: z.array(AgentMailbox) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json({ mailboxes: await getAgentMail(db, c.get("user").id, orgId, agentId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/agents/{agentId}/mail/{accountId}",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/agents/{agentId}/mail/{accountId}",
+    {
       summary: "Set an agent's access to a mailbox: level, delete, and its policy",
       description:
         "Only the person who connected the mailbox gives access, to an agent they can talk to; admins and the agent's owner may only lower or remove it (403 `mail.owner_only` otherwise). `sendWithoutAsking` needs a non-empty `allowedRecipients` (422 otherwise). Addresses and domains are lowercased.",
@@ -461,7 +426,7 @@ export function mailRoutes(deps: AppDeps, log: Logger) {
         422: json(z.object({ error: z.literal("send_without_recipients") }), "Sending without asking needs recipients"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, agentId, accountId } = c.req.valid("param");
       try {

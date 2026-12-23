@@ -46,7 +46,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 import { approvalEmailGap, InvitationEmail } from "./email-delivery";
 
@@ -181,6 +181,7 @@ const Asked = z.object({
 export function inviteRoutes(deps: AppDeps) {
   const { db, config, adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const events = { db, pubsub: adapters.pubsub };
   const linkUrl = (token: string) => `${config.PUBLIC_URL.replace(/\/$/, "")}/invite/${token}`;
@@ -206,16 +207,13 @@ export function inviteRoutes(deps: AppDeps) {
     maxUses: link.maxUses,
   });
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/invite-links",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/invite-links",
+    {
       summary: "The invitation links people can still ask with (admins)",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ links: z.array(InviteLink) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const links = await listInviteLinks(db, config.DOUGBOT_SECRET, c.get("user").id, orgId);
@@ -234,12 +232,9 @@ export function inviteRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/invite-links",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/invite-links",
+    {
       summary: "The workspace's invitation link, or a link with choices (admins)",
       description:
         "Whoever opens a link can only ask to join; an admin approves each person (ADR 0068). With no choices: the " +
@@ -253,7 +248,7 @@ export function inviteRoutes(deps: AppDeps) {
         201: json(LinkMade, "Made"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const choices = choicesOf(c.req.valid("json"));
@@ -266,12 +261,9 @@ export function inviteRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/invite-links/{linkId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/invite-links/{linkId}",
+    {
       summary: "Change what a link gives (admins, ADR 0184): the same address",
       description:
         "Each choice sent is checked as when making a link; one left out stays. `expiresIn` counts from now. A " +
@@ -285,7 +277,7 @@ export function inviteRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(LinkChanged), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, linkId } = c.req.valid("param");
       const link = await editInviteLink(db, c.get("user").id, orgId, linkId, choicesOf(c.req.valid("json")));
@@ -294,17 +286,14 @@ export function inviteRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/invite-links/{linkId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/invite-links/{linkId}",
+    {
       summary: "Turn an invitation link off (admins)",
       description: "Nobody new can ask with it, and the requests made through it close without emailing anyone.",
       request: { params: LinkParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, linkId } = c.req.valid("param");
       await turnOffInviteLink(events, c.get("user").id, orgId, linkId);
@@ -312,17 +301,14 @@ export function inviteRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/invite-links/{linkId}/renew",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/invite-links/{linkId}/renew",
+    {
       summary: "Give an invitation link 30 more days (admins)",
       description: "The same link: whoever already has it keeps it (ADR 0090).",
       request: { params: LinkParams },
       responses: { 200: json(z.object({ expiresAt: z.string() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, linkId } = c.req.valid("param");
       const { expiresAt } = await renewInviteLink(db, c.get("user").id, orgId, linkId);
@@ -330,12 +316,9 @@ export function inviteRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/join-requests/suggest",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/join-requests/suggest",
+    {
       summary: "Suggest someone to the people who may invite (any member, ADR 0090)",
       description:
         "Waits among the requests to join, with who suggested it. Approving it sends the person an email " +
@@ -347,7 +330,7 @@ export function inviteRoutes(deps: AppDeps) {
         body: body(z.object({ email: z.email().max(254), note: z.string().max(JOIN_NOTE_MAX).optional() })),
       },
       responses: { 201: json(z.object({ id: z.uuid() })), 429: errorResponse("Too many (`rate_limited`)"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -358,12 +341,9 @@ export function inviteRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/join-requests/mine",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/join-requests/mine",
+    {
       summary: "The suggestions this member made that still wait (ADR 0090)",
       request: { params: OrgParams },
       responses: {
@@ -376,23 +356,20 @@ export function inviteRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const rows = await listMySuggestions(db, c.get("user").id, c.req.valid("param").orgId);
       return c.json({ suggestions: rows.map((r) => ({ ...r, createdAt: r.createdAt.toISOString() })) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/join-requests/{requestId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/join-requests/{requestId}",
+    {
       summary: "Take back a suggestion that still waits (its author, ADR 0090)",
       request: { params: RequestParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, requestId } = c.req.valid("param");
       await cancelSuggestion(events, c.get("user").id, orgId, requestId);
@@ -400,16 +377,13 @@ export function inviteRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/join-requests",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/join-requests",
+    {
       summary: "Requests to join waiting for an answer, oldest first (admins)",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ requests: z.array(JoinRequest) })), ...errors },
-    }),
+    },
     async (c) => {
       const rows = await listWaitingJoinRequests(db, c.get("user").id, c.req.valid("param").orgId);
       return c.json(
@@ -425,12 +399,9 @@ export function inviteRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/join-requests/{requestId}/approve",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/join-requests/{requestId}/approve",
+    {
       summary: "Approve a request to join, with roles (who may invite people)",
       description:
         "A confirmed account with this address joins at once when the address was proven (a code from its " +
@@ -487,7 +458,7 @@ export function inviteRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, requestId } = c.req.valid("param");
       const { roleIds, channelIds, agentIds } = c.req.valid("json");
@@ -520,12 +491,9 @@ export function inviteRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/join-requests/{requestId}/deny",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/join-requests/{requestId}/deny",
+    {
       summary: "Deny a request to join (admins)",
       description:
         "The person is told by email, with the reason when one is given. A member's suggestion is denied " +
@@ -535,7 +503,7 @@ export function inviteRoutes(deps: AppDeps) {
         body: body(z.object({ reason: z.string().max(JOIN_REASON_MAX).optional() })),
       },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, requestId } = c.req.valid("param");
       await denyJoinRequest(events, c.get("user").id, orgId, requestId, c.req.valid("json").reason);

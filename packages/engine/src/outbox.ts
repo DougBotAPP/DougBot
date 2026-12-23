@@ -1,10 +1,12 @@
 import { startInFlight } from "@dougbot/adapters/in-flight";
 import { and, type Database, type Executor, eq, inArray, type SQL, schema, sql } from "@dougbot/db";
+import { ProviderError } from "@dougbot/providers";
 import { runAutomatically } from "./audit-chain";
 import { errorNumber } from "./errors";
 import { percentile } from "./format";
 
 const { outbox } = schema;
+const TEAM_IMPORT = "doug_team.skills";
 
 export type OutboxJob = typeof outbox.$inferSelect;
 
@@ -80,6 +82,8 @@ export interface ClaimOptions {
    * free long slots. Undefined: no cap (batches, tests).
    */
   maxLong?: number;
+  /** Team archives still fitting in this worker's memory budget. */
+  maxTeamImports?: number;
   /**
    * At most this many background jobs in this claim (`backgroundJobSql`): the pump's free background
    * slots. Undefined: no cap (batches, tests).
@@ -116,7 +120,7 @@ export const LONG_JOB_KINDS = [
   "skills.update",
   // A Doug team's third-party skills, read from GitHub after the team is made (docs/adr/doug-0030-time-doug.md): the
   // same reads as an update, and a quick job never waits behind them.
-  "doug_team.skills",
+  TEAM_IMPORT,
   "vault.sync",
   "org.delete",
   "account.delete",
@@ -204,7 +208,17 @@ export async function claimJobs(db: Database, options: ProcessOptions): Promise<
   const quickRoom = Math.min(batch, options.maxQuick ?? batch);
   const quick = quickRoom > 0 && anyQuick ? await claimWhere(db, options, now, lanes.quick, quickRoom) : [];
   const longRoom = Math.min(batch - quick.length, options.maxLong ?? batch);
-  const long = longRoom > 0 && anyLong ? await claimWhere(db, options, now, lanes.long, longRoom, true) : [];
+  // An import holds the archive and its chunks (up to 50 MiB each), plus the expanded skill.
+  // Keep the normal order for the first turns. Fill the rest with non-imports only, even if a
+  // new import arrives between counting and claiming. Never lease jobs just to wait for memory.
+  const maxImports = options.maxTeamImports ?? longRoom;
+  const first =
+    maxImports >= longRoom || due.some((row) => row.kind === TEAM_IMPORT) ? Math.min(longRoom, maxImports) : 0;
+  const long = first > 0 && anyLong ? await claimWhere(db, options, now, lanes.long, first, true) : [];
+  if (first < longRoom && due.some((row) => row.kind !== TEAM_IMPORT && LONG_KINDS.has(row.kind))) {
+    const filter = sql`${lanes.long} and ${outbox.kind} <> ${TEAM_IMPORT}`;
+    long.push(...(await claimWhere(db, options, now, filter, longRoom - long.length, true)));
+  }
   const room = Math.min(longRoom - long.length, options.maxBackground ?? batch);
   // Every due row of `BACKGROUND_KINDS` (`agent_run.execute`, `routine.run`) is either long or background.
   // If `long` already claimed as many rows of those kinds as were due, no background row can be due right now.
@@ -401,6 +415,13 @@ export async function failJob(
     return "retry";
   }
   const final = !options.retryable || job.attempts >= job.maxAttempts;
+  const normal = now.getTime() + retryDelayMs(job.attempts);
+  // A 429 can arrive just before a quota window resets. Don't spend attempts while it is still closed.
+  const announced = error instanceof ProviderError ? error.retryNotBefore : undefined;
+  const next =
+    announced && Number.isFinite(announced)
+      ? Math.max(normal, Math.min(announced, now.getTime() + Math.max(...RETRY_BACKOFF_MS)))
+      : normal;
   await db
     .update(outbox)
     .set(
@@ -410,7 +431,7 @@ export async function failJob(
             status: "pending",
             ...said,
             lockedUntil: null,
-            nextAttemptAt: new Date(now.getTime() + retryDelayMs(job.attempts)),
+            nextAttemptAt: new Date(next),
           },
     )
     .where(held(job));
@@ -757,7 +778,7 @@ async function poolMs(db: Database) {
 export function createOutboxPump(
   db: Database,
   handlers: JobHandlers,
-  options: Omit<ProcessOptions, "batchSize" | "maxQuick" | "maxLong" | "maxBackground"> & {
+  options: Omit<ProcessOptions, "batchSize" | "maxQuick" | "maxLong" | "maxBackground" | "maxTeamImports"> & {
     maxInFlight?: number;
     quickSlots?: number;
     /** How far `tune` may grow the lanes (`laneLimits`); default: where they start, quick jobs in any free slot. */
@@ -781,6 +802,12 @@ export function createOutboxPump(
   const running = new Set<Promise<void>>();
   let longRunning = 0;
   let backgroundRunning = 0;
+  // Budget up to a quarter of memory for concurrent downloads, leaving room for the app and DB.
+  const importLimit = options.memoryBytes
+    ? Math.max(1, Math.floor(options.memoryBytes / (512 * 1024 ** 2)))
+    : limits.lanes.long;
+  let importing = 0;
+  let claiming = false;
   const noWaits = (): Record<Lane, number[]> => ({ quick: [], long: [], background: [] });
   let waits = noWaits();
   const peak: LaneSlots = { quick: 0, long: 0 };
@@ -794,25 +821,34 @@ export function createOutboxPump(
       const quickRunning = running.size - longRunning;
       // Runs the long lane shed while they ran (`MEMORY_SHED_AT`) hold none of the quick lane's slots.
       const free = slots.quick + slots.long - quickRunning - Math.min(longRunning, slots.long);
-      if (free <= 0) return 0;
+      if (free <= 0 || claiming) return 0;
       const held = options.holdLong?.() === true;
-      const jobs = await claimJobs(db, {
-        ...options,
-        onTiming,
-        batchSize: free,
-        maxQuick: Math.max(0, limits.lanes.quick - quickRunning),
-        maxLong: held ? 0 : Math.max(0, slots.long - longRunning),
-        maxBackground: held ? 0 : Math.max(0, backgroundSlotsOf(slots.long) - backgroundRunning),
-      });
+      let jobs: ClaimedJob[];
+      claiming = true;
+      try {
+        jobs = await claimJobs(db, {
+          ...options,
+          onTiming,
+          batchSize: free,
+          maxQuick: Math.max(0, limits.lanes.quick - quickRunning),
+          maxLong: held ? 0 : Math.max(0, slots.long - longRunning),
+          maxBackground: held ? 0 : Math.max(0, backgroundSlotsOf(slots.long) - backgroundRunning),
+          maxTeamImports: importLimit - importing,
+        });
+      } finally {
+        claiming = false;
+      }
       for (const job of jobs) {
         if (job.long) longRunning++;
         if (job.background) backgroundRunning++;
+        if (job.kind === TEAM_IMPORT) importing++;
         const p: Promise<void> = runJob(db, handlers, job, options)
           .then(() => undefined)
           .finally(() => {
             running.delete(p);
             if (job.long) longRunning--;
             if (job.background) backgroundRunning--;
+            if (job.kind === TEAM_IMPORT) importing--;
             options.onSlotFree?.();
           });
         running.add(p);

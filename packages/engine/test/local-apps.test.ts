@@ -1,4 +1,5 @@
 import { afterEach, describe, expect, test } from "bun:test";
+import { countQueries } from "@dougbot/db";
 import type { BlockSpec } from "@dougbot/ui/blocks/spec";
 import {
   addChannelMember,
@@ -13,6 +14,7 @@ import {
   listLocalApps,
   NotFoundError,
   removeLocalApp,
+  requireVisibleApp,
   restoreStarterLocalApp,
   STARTER_APPS,
   saveLocalApp,
@@ -158,7 +160,7 @@ describe("local apps (workspace mini-apps)", () => {
     expect(survivingDoc.html).toContain("<h1>v26</h1>");
   });
 
-  test("enforces multi-tenant isolation and private-channel / owner permissions", async () => {
+  test("f955166e82: the permission check agrees with the full app across roles, channels and workspaces", async () => {
     f = await setup();
     const bob = await addMember(f.db, f.org.id, "member", "Bob");
     const carol = await addMember(f.db, f.org.id, "member", "Carol");
@@ -200,5 +202,20 @@ describe("local apps (workspace mini-apps)", () => {
     // Cross-org isolation.
     const { organization: otherOrg } = await createOrganization(f.db, bob.id, { name: "Other Org" });
     await expect(getLocalApp(depsOf(f), bob.id, otherOrg.id, pubApp.id)).rejects.toBeInstanceOf(NotFoundError);
+    for (const id of [app.id, pubApp.id]) {
+      for (const user of [f.owner, bob, carol]) {
+        const check = () => requireVisibleApp(depsOf(f), user.id, f.org.id, id, "read");
+        if (user === carol && id === app.id) {
+          await expect(check()).rejects.toBeInstanceOf(NotFoundError);
+          continue;
+        }
+        const access = await countQueries(check);
+        const full = await countQueries(() => getLocalApp(depsOf(f), user.id, f.org.id, id));
+        expect(access.result.row.id).toBe(full.result.id);
+        expect(access.result.canChange).toBe(full.result.canChange);
+        expect(access.queries).toBeLessThan(full.queries);
+      }
+      await expect(requireVisibleApp(depsOf(f), bob.id, otherOrg.id, id, "read")).rejects.toBeInstanceOf(NotFoundError);
+    }
   });
 });

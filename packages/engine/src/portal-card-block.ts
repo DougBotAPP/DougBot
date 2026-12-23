@@ -1,7 +1,8 @@
 import { and, type Database, eq, schema } from "@dougbot/db";
-import { sheetTag } from "@dougbot/ui/blocks/card-sheet";
+import { afterSheetTag, sheetTag } from "@dougbot/ui/blocks/card-sheet";
 import { classifyContentBlock, compileBlockForPortalCard, parseBlockSpec } from "@dougbot/ui/blocks/spec";
 import { type ArtifactActor, type ArtifactDeps, getArtifact } from "./artifacts";
+import { ValidationError } from "./errors";
 
 /**
  * A live block of the conversation as a card in Gestão holds it (docs/adr/doug-0200-the-card-looks-like-the-chat.md):
@@ -63,13 +64,16 @@ export function shownArtifacts(rows: { meta: Record<string, unknown> | null }[])
  * again, only the block's part changes: what a person wrote after the tag stays.
  */
 export function describedByBlock(block: Pick<CardBlock, "id" | "text">, own: string): string {
-  const body = `${block.text}\n\n${sheetTag(block.id)}`;
-  return (own.trim() ? `${body}\n\n${own.trim()}` : body).slice(0, CARD_DESCRIPTION_CHARS);
+  const text = [block.text, sheetTag(block.id), own.trim()].filter(Boolean).join("\n\n");
+  // A cut here would silently erase existing notes or part of the work the tool reports as copied verbatim.
+  if (text.length > CARD_DESCRIPTION_CHARS)
+    throw new ValidationError(
+      "The block and the card's notes exceed 20,000 characters. Shorten the text or use a separate card.",
+    );
+  return text;
 }
 
 /** What of a card's description is its own and not `block`'s: what follows the block's tag, or all of it with none. */
 export function ownWords(description: string, blockId: string): string {
-  const tag = sheetTag(blockId);
-  const at = description.indexOf(tag);
-  return (at >= 0 ? description.slice(at + tag.length) : description).trim();
+  return afterSheetTag(description, blockId) ?? description.trim();
 }

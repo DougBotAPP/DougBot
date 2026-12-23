@@ -16,8 +16,6 @@ export function setCliSessionDefault(on: boolean) {
   serverDefault = on;
 }
 
-export const cliSessionServerDefault = () => serverDefault;
-
 /** Whether an agent made now in this workspace starts as a CLI session. */
 export async function newAgentCliSession(db: Executor, orgId: string): Promise<boolean> {
   if (!serverDefault) return false;

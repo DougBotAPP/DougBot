@@ -5,8 +5,6 @@ import {
   builtClasses,
   classVerdict,
   cssFindings,
-  KEPT_DEAD_EXPORTS,
-  PRUNED_CSS,
   parseCss,
   type Report,
   report,
@@ -79,6 +77,16 @@ describe("verdicts", () => {
     expect(classVerdict("gone--x", usage)).toBe("dead");
   });
 
+  test("a class right before a template's hole, or glued at the end of a longer string, is in use", () => {
+    const used = usageFor({
+      "apps/web/src/A.tsx": 'const a = <i className={`badge${on ? " is-on" : ""}`} />;',
+      "apps/web/src/b.js": "const b = '<i class=\"wrap size-' + size + '\"></i>';",
+    });
+    expect(classVerdict("badge", used)).toBe("live");
+    expect(classVerdict("size-2x4", used)).toBe("dynamic");
+    expect(classVerdict("badge--gone", used)).toBe("dead");
+  });
+
   test("dead rules go with their own comment; live selectors of a list stay; earlier identical rules go", () => {
     const css = [
       ".used {",
@@ -126,10 +134,9 @@ describe("the repository", () => {
     return full;
   };
 
-  test("the pruned stylesheets hold no dead rule, keyframes or duplicate (`bun scripts/dead-code-report.ts --fix-css`)", () => {
-    for (const sheet of PRUNED_CSS) {
-      const found = repo().css[sheet];
-      expect(found).toBeDefined();
+  test("no front-end stylesheet holds a dead rule, keyframes or duplicate (`bun scripts/dead-code-report.ts --fix-css`)", () => {
+    expect(Object.keys(repo().css).length).toBeGreaterThan(50);
+    for (const [sheet, found] of Object.entries(repo().css)) {
       expect({ sheet, dead: found?.dead, keyframes: found?.deadKeyframes, duplicates: found?.duplicates }).toEqual({
         sheet,
         dead: [],
@@ -144,10 +151,7 @@ describe("the repository", () => {
   }, 120_000);
 
   test("no front-end export is dead (declared, exported and named nowhere)", () => {
-    const dead = repo()
-      .exports.deadDeclarations.map((e) => `${e.file} ${e.name}`)
-      .filter((e) => !KEPT_DEAD_EXPORTS.includes(e));
-    expect(dead).toEqual([]);
+    expect(repo().exports.deadDeclarations.map((e) => `${e.file} ${e.name}`)).toEqual([]);
   }, 120_000);
 
   test("the inventory counts what only a product decision can cut", () => {

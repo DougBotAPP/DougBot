@@ -35,11 +35,6 @@ export function loadMobileLocale(code: AppLocale): LocaleStrings {
   return entry;
 }
 
-/** Whether `code` has already been parsed into memory in this process. */
-export function isMobileLocaleLoaded(code: AppLocale): boolean {
-  return loaded[code] !== undefined;
-}
-
 /** The app's own strings per language (English is the source; a missing key falls back to it), loaded lazily. */
 export const MOBILE = {} as Record<AppLocale, LocaleStrings>;
 for (const code of Object.keys(LOADERS) as AppLocale[]) {

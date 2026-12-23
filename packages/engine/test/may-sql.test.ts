@@ -1,7 +1,7 @@
 import { afterEach, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
-import { adminIds, approverIds, notifyComposioLimit } from "../src";
-import { maySql, memberKeysSql, memberRankSql } from "../src/permissions";
+import { adminIds, approverIds, createRole, getMembership, notifyComposioLimit, setMemberRoles } from "../src";
+import { maySql, memberKeysSql, memberRankSql, ROLE_PERMISSIONS } from "../src/permissions";
 import { addMember, type Fixture, setup } from "./fixtures";
 
 let f: Fixture;
@@ -11,13 +11,18 @@ afterEach(async () => {
 
 const om = schema.organizationMembers;
 
+// a425e0b141. Each correlated subquery must evaluate the member of its outer row, even next to an owner.
 test("a column passed to maySql keeps its table name in a single-table select, so a plain member doesn't hold the key", async () => {
   f = await setup();
   const caio = await addMember(f.db, f.org.id, "member", "caio");
+  await addMember(f.db, f.org.id, "admin", "bia");
+  const driver = await addMember(f.db, f.org.id, "member", "dora");
+  const role = await createRole(f.db, f.owner.id, f.org.id, { name: "Suporte", permissions: ["control_computers"] });
+  await setMemberRoles(f.db, f.owner.id, f.org.id, driver.id, [role.id]);
   const query = f.db
     .select({
       userId: om.userId,
-      may: maySql(f.org.id, om.userId, "manage_billing"),
+      may: Object.fromEntries(ROLE_PERMISSIONS.map((key) => [key, maySql(om.orgId, om.userId, key)])),
       keys: memberKeysSql({ orgId: om.orgId, userId: om.userId }),
       rank: memberRankSql({ orgId: om.orgId, userId: om.userId }),
     })
@@ -27,8 +32,15 @@ test("a column passed to maySql keeps its table name in a single-table select, s
   expect(text).not.toMatch(/= "(user_id|org_id)"/);
   expect(text).toContain('"organization_members"."user_id"');
   const rows = await query;
-  expect(rows.find((r) => r.userId === f.owner.id)?.may).toBe(true);
-  expect(rows.find((r) => r.userId === caio.id)?.may).toBe(false);
+  expect(rows.find((r) => r.userId === f.owner.id)?.may.manage_billing).toBe(true);
+  expect(rows.find((r) => r.userId === caio.id)?.may.manage_billing).toBe(false);
+  expect(rows).toHaveLength(4);
+  for (const row of rows) {
+    const member = await getMembership(f.db, row.userId, f.org.id);
+    if (!member) throw new Error("Missing membership");
+    expect(row.rank).toBe(member.rank);
+    for (const key of ROLE_PERMISSIONS) expect([key, row.may[key]]).toEqual([key, member.permissions.has(key)]);
+  }
 });
 
 test("a plain member is not a billing manager, not an approver, and doesn't hear admin-only notices", async () => {

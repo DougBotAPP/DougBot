@@ -134,8 +134,8 @@
 .dgc-day__line a:hover {
   text-decoration: underline;
 }
-.dgc-day__event:focus-visible,
-.dgc-day__line a:focus-visible {
+html:not([data-pointer]) .dgc-day__event:focus-visible,
+html:not([data-pointer]) .dgc-day__line a:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }

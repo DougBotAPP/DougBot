@@ -1,5 +1,14 @@
 import type { SocketFactory, SocketLike } from "@dougbot/client";
-import { type PageAnnotation, type PageRef, type PageViewport, pageRefOf } from "@dougbot/client/lib/page-ref";
+import {
+  cleanAnnotations,
+  cleanViewport,
+  type PageAnnotation,
+  type PageRef,
+  type PageViewport,
+  pageRefOf,
+  plainPage,
+  tabInfo,
+} from "@dougbot/client/lib/page-ref";
 import { useSyncExternalStore } from "react";
 import { setPendingAnnotatedPage } from "./annotations";
 import { extensionOrigin, inExtension } from "./extension-env";
@@ -62,23 +71,6 @@ function post(message: Record<string, unknown>): boolean {
   return true;
 }
 
-const text = (value: unknown, max: number) => (typeof value === "string" ? value.slice(0, max) : undefined);
-
-function pageFrom(value: unknown): PageRef | null {
-  if (!value || typeof value !== "object") return null;
-  const v = value as Record<string, unknown>;
-  const url = text(v.url, 2048);
-  if (!url || !/^https?:\/\//i.test(url)) return null;
-  const selection = text(v.selection, 4000);
-  const body = text(v.text, 30_000);
-  return {
-    url,
-    title: text(v.title, 300) || url,
-    ...(selection ? { selection } : {}),
-    ...(body ? { text: body } : {}),
-  };
-}
-
 let started = false;
 
 /** Listens to the panel and tells it the site is ready; nothing outside the extension. Called once at boot. */
@@ -92,11 +84,9 @@ export function startExtensionBridge() {
     const data = event.data as Record<string, unknown> | null;
     if (data?.[TAG] !== 1) return;
     if (data.type === "tab") {
-      const tab = data.tab as Record<string, unknown> | null;
-      const url = tab ? text(tab.url, 2048) : undefined;
-      set({ tab: url && /^https?:\/\//i.test(url) ? { url, title: text(tab?.title, 300) || url } : null });
+      set({ tab: tabInfo(data.tab) });
     } else if (data.type === "page") {
-      const page = pageFrom(data.page);
+      const page = plainPage(data.page);
       set(page ? { status: "ready", page, failed: false } : { status: "idle", page: null, failed: true });
     } else if (data.type === "page-error") {
       set({ status: state.page ? "ready" : "idle", failed: true });
@@ -109,35 +99,17 @@ export function startExtensionBridge() {
       void answerTabCall(data.id, data.reply);
     } else if (data.type === "annotate-state") {
       const active = data.active === true;
-      const parsed =
-        active && Array.isArray(data.annotations)
-          ? (pageRefOf({
-              page: {
-                url: state.tab?.url ?? "https://example.invalid",
-                title: state.tab?.title,
-                annotations: data.annotations,
-              },
-            })?.annotations ?? [])
-          : [];
       setAnnotate({
         active,
         capturing: false,
-        annotations: active ? parsed : [],
+        annotations: active ? (cleanAnnotations(data.annotations) ?? []) : [],
         failed: !active && typeof data.reason === "string",
       });
     } else if (data.type === "annotate-update") {
-      const parsed = pageRefOf({
-        page: {
-          url: state.tab?.url ?? "https://example.invalid",
-          title: state.tab?.title,
-          viewport: data.viewport,
-          annotations: data.annotations,
-        },
-      });
       setAnnotate({
         active: true,
-        annotations: parsed?.annotations ?? [],
-        viewport: parsed?.viewport ?? annotateState.viewport,
+        annotations: cleanAnnotations(data.annotations) ?? [],
+        viewport: cleanViewport(data.viewport) ?? annotateState.viewport,
         failed: false,
       });
     } else if (data.type === "annotate-captured") {

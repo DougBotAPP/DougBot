@@ -6,7 +6,8 @@ import {
   type DatabaseTarget,
   type KeyWrapper,
 } from "@dougbot/adapters";
-import { and, asc, type Database, eq, inArray, isNull, schema, sql } from "@dougbot/db";
+import { and, asc, type Database, eq, inArray, isNull, schema } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { caches, TtlCache } from "../cache";
@@ -710,12 +711,7 @@ export async function markDatabaseNeedsReconnect(db: Database, connectionId: str
     .where(and(eq(dbConnections.id, connectionId), isNull(dbConnections.revokedAt)));
 }
 
-export interface DatabaseTable {
-  schema: string;
-  name: string;
-  kind: string;
-  rowsEstimate: number;
-}
+export type DatabaseTable = AppApi.DatabaseTable;
 
 /** A database's tables (agents' rules picker) (admins); on a whole server, of `database` (default: the sample). */
 export async function listDatabaseTables(
@@ -755,7 +751,3 @@ export async function listServerDatabases(
   if (!row.wholeServer) return [row.database];
   return serverDatabases(deps, row, options);
 }
-
-/** Every database connection id of an org, connected or not (grants on them are managed only by the database API). */
-export const dbConnectionIdsSql = (orgId: string) =>
-  sql`(select ${dbConnections.id} from ${dbConnections} where ${dbConnections.orgId} = ${orgId})`;

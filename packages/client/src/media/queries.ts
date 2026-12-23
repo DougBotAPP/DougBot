@@ -1,4 +1,5 @@
-import { useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { type QueryClient, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useApiMutation, useApiQuery } from "../api/api-hooks";
 import type { ApiClient } from "../api/client";
 import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
@@ -29,15 +30,8 @@ const mediaOf = (api: ApiClient) => {
   return api.media;
 };
 
-export const useMediaOverview = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: mediaKeys.overview(orgId),
-    queryFn: () => mediaOf(api).overview(orgId),
-    enabled,
-    retry: false,
-  });
-};
+export const useMediaOverview = (orgId: string, enabled = true) =>
+  useApiQuery(mediaKeys.overview(orgId), (api) => mediaOf(api).overview(orgId), { enabled, retry: false });
 
 /** The latest generations, asked again while any is running; each running one is checked so its file lands. */
 export const useMediaGenerations = (orgId: string, mine: boolean) => {
@@ -74,11 +68,8 @@ export const useMediaGenerations = (orgId: string, mine: boolean) => {
  * One generation a reply holds the place of (`meta.generations`): asked again while it runs, the server checking it with
  * the service and saving the file, then left alone.
  */
-export const useMediaGeneration = (orgId: string, id: string) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: mediaKeys.generation(orgId, id),
-    queryFn: () => mediaOf(api).generation(orgId, id),
+export const useMediaGeneration = (orgId: string, id: string) =>
+  useApiQuery(mediaKeys.generation(orgId, id), (api) => mediaOf(api).generation(orgId, id), {
     refetchInterval: (q) =>
       q.state.data?.status === "running"
         ? q.state.data.kind === "image"
@@ -87,7 +78,6 @@ export const useMediaGeneration = (orgId: string, id: string) => {
         : false,
     meta: { quiet: true },
   });
-};
 
 /**
  * Every generation one reply holds the place of, in its order (the reply's card shows them as one gallery, with their
@@ -137,22 +127,16 @@ export const useDriveMediaRef = (orgId: string) => {
  * The price the server quotes, asked only when the form can't work it out itself (a reference video is in it): the
  * service measures the video and applies the Studio's rule.
  */
-export const useMediaQuote = (orgId: string, input: MediaQuoteInput, enabled: boolean) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: [...mediaKeys.all(orgId), "quote", input] as const,
-    queryFn: () => mediaOf(api).quote(orgId, input),
+export const useMediaQuote = (orgId: string, input: MediaQuoteInput, enabled: boolean) =>
+  useApiQuery([...mediaKeys.all(orgId), "quote", input] as const, (api) => mediaOf(api).quote(orgId, input), {
     enabled,
     staleTime: 60_000,
     retry: false,
     meta: { quiet: true },
   });
-};
 
-export const useGenerateMedia = (orgId: string) => {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+export const useGenerateMedia = (orgId: string) =>
+  useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: MediaGenerateInput) => mediaOf(api).generate(orgId, input),
     // A generation spends the wallet's credits: Doug Wallet's balance (the rail's too) follows.
     onSettled: () =>
@@ -160,8 +144,7 @@ export const useGenerateMedia = (orgId: string) => {
         qc.invalidateQueries({ queryKey: mediaKeys.all(orgId) }),
         qc.invalidateQueries({ queryKey: walletKeys.all(orgId) }),
       ]),
-  });
-};
+  }));
 
 /** A top-up: the pack, or the pack and the page of this workspace the checkout comes back to (Doug Wallet's). */
 export const useMediaTopup = (orgId: string) => {

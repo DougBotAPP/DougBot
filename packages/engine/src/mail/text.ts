@@ -1,5 +1,5 @@
 import type { MailAddress } from "@dougbot/adapters";
-import { cutText } from "../format";
+import { cutMarked, cutText } from "../format";
 import { neutralizeUntrusted } from "../untrusted";
 
 /**
@@ -25,7 +25,7 @@ export function cutBody(text: string, max = MAX_BODY_CHARS) {
 /** One line, at most `max` characters. */
 export const oneLine = (s: string, max = 200) => {
   const flat = s.replace(/\s+/g, " ").trim();
-  return flat.length > max ? `${cutText(flat, max - 1)}…` : flat;
+  return cutMarked(flat, max);
 };
 
 export const formatAddress = (a: MailAddress | null | undefined) =>

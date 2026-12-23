@@ -302,8 +302,3 @@ export function resetGraphics(): void {
   fellBackUnsaid = false;
   macVersion = null;
 }
-
-/** For tests: sets what was decided. */
-export function setDecision(next: Decision): void {
-  decided = next;
-}

@@ -81,6 +81,22 @@ test("a failing measurement ends failed with its last line; one that leaves noth
   expect(empty.calibrator.state()?.message).toBe("The measurement left no recommendation");
 });
 
+test("calibration failures keep the last diagnostic independently of progress, line endings and output volume", async () => {
+  for (const size of [1, 4000, 8000]) {
+    const progress = `printf '%${size}s\\n' '.'`;
+    const error = "printf 'retry\\r\\nfalha na medição\\r\\n  ' >&2";
+    for (const commands of [
+      [progress, error],
+      [error, progress],
+    ]) {
+      const { calibrator } = make(`${commands.join("; ")}; exit 9`);
+      calibrator.start("c1", "video", "padrao");
+      await waitFor(() => calibrator.state()?.state === "failed");
+      expect(calibrator.state()?.message).toBe("falha na medição");
+    }
+  }
+});
+
 test("a measurement past its time is stopped as too_long; a canceled one stops", async () => {
   const slow = make("sleep 30", { runMs: () => 100 });
   slow.calibrator.start("c1", "video", "completo");

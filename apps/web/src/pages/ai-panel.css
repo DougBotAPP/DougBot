@@ -12,10 +12,6 @@
   gap: var(--space-2);
 }
 
-.aip-list.ac-card {
-  padding-block: var(--space-1);
-}
-
 .aip-row {
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) auto auto;
@@ -37,11 +33,6 @@
 
 .aip-who:hover b {
   text-decoration: underline;
-}
-
-.aip-who__text {
-  min-width: 0;
-  overflow-wrap: anywhere;
 }
 
 .aip-selall {

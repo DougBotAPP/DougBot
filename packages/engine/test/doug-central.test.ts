@@ -6,7 +6,7 @@ import {
   type PortalItem,
   type RateLimiter,
 } from "@dougbot/adapters";
-import { and, type Database, eq, schema } from "@dougbot/db";
+import { and, countQueries, type Database, eq, schema, sql } from "@dougbot/db";
 import { createTestDatabase } from "@dougbot/db/testing";
 import {
   cardWords,
@@ -17,12 +17,16 @@ import {
   delegatedWithoutWords,
   dispatchDougCentralMessage,
   dougCentralChapterAudio,
+  dougCentralMemberships,
   dougCentralView,
   getDougCentralActivity,
   getDougCentralBriefing,
   getDougCentralOverview,
+  listDms,
   listMemberships,
+  openDm,
   portalOf,
+  postPersonMessage,
   proposeChange,
   rankDougCentralRoute,
   readSector,
@@ -136,6 +140,98 @@ const dmMessages = async (db: Database, orgId: string) => {
 };
 
 describe("Doug Central", () => {
+  for (const change of ["archive", "remove person", "remove agent"] as const) {
+    test(`89d5351474 b5200e6d0b: only a listed main DM can supply the last message after ${change}`, async () => {
+      const { db, ana, a, b, pubsub } = await world();
+      const user = ana.id;
+      const deps = { db, pubsub };
+      const sent = await dispatchDougCentralMessage(deps, user, {
+        orgIds: [a.id, b.id],
+        body: "Qual o próximo prazo?",
+      });
+      const verify = async () => {
+        const { workspaces } = await getDougCentralOverview(deps, user);
+        for (const result of sent) {
+          if (!result.ok) throw Error(result.code);
+          const w = workspaces.find((x) => x.orgId === result.orgId);
+          const [main] = await listDms(db, user, result.orgId, result.channelId);
+          expect(w?.activity.dougWorking).toBe(!!main && result.orgId === a.id);
+          expect(w?.activity.working).toBe(result.orgId === a.id ? 1 : 0);
+          expect(w?.lastMessage?.fromDoug).toBe(main ? result.orgId === a.id : undefined);
+          expect([w?.doug?.dmChannelId, w?.lastMessage?.id ?? null, w?.lastMessage?.text ?? null]).toEqual([
+            main?.channelId ?? null,
+            main?.lastMessage?.id ?? null,
+            main?.lastMessage?.body ?? null,
+          ]);
+        }
+      };
+      const first = sent[0];
+      const agentId = await rightHandId(db, a.id);
+      if (!first?.ok || !agentId) throw Error("missing main DM");
+      await db
+        .update(schema.agentRuns)
+        .set({ status: "running" })
+        .where(eq(schema.agentRuns.triggerMessageId, first.messageId));
+      await db.insert(schema.messages).values({
+        orgId: a.id,
+        channelId: first.channelId,
+        authorType: "agent",
+        authorAgentId: agentId,
+        body: "Amanhã às 14h.",
+      });
+      for (const tab of [{ surface: "chrome" as const }, { tabId: "other" }]) {
+        const dm = await openDm(db, user, a.id, { agentId }, tab);
+        await postPersonMessage(deps, user, a.id, dm.id, { body: "Outra conversa" });
+        await verify();
+      }
+      if (change === "archive") {
+        await db.update(schema.channels).set({ archivedAt: new Date() }).where(eq(schema.channels.id, first.channelId));
+      } else {
+        const cm = schema.channelMembers;
+        const who = change === "remove person" ? eq(cm.userId, user) : eq(cm.agentId, agentId);
+        await db.delete(cm).where(and(eq(cm.channelId, first.channelId), who));
+      }
+      await verify();
+      if (change === "remove agent") {
+        await db.insert(schema.channelMembers).values({ orgId: a.id, channelId: first.channelId, agentId });
+      } else {
+        await openDm(db, user, a.id, { agentId });
+      }
+      await verify();
+    });
+  }
+
+  test("0fcf746861: colors follow join time, creation time and id, with millisecond ties", async () => {
+    const { db, ana, a, b, c, d } = await world();
+    const orgs = [a, b, c, d];
+    const ids = orgs.map((o) => o.id).sort();
+    for (const [i, id] of ids.entries()) {
+      // Creation order is deliberately the reverse of id order within each millisecond.
+      await db.execute(sql`update organizations set created_at = timestamptz '2026-01-01 00:00:00Z'
+        + ${(3 - i) * 100} * interval '1 microsecond' where id = ${id}`);
+    }
+    expect((await listMemberships(db, ana.id)).map((m) => m.orgId)).toEqual([...ids].reverse());
+    for (const groups of [
+      [0, 0, 0, 0],
+      [1, 0, 1, 0],
+      [3, 2, 1, 0],
+    ]) {
+      for (const [i, id] of ids.entries()) {
+        await db.execute(sql`update organization_members set created_at = timestamptz '2026-01-02 00:00:00Z'
+          + ${(groups[i] ?? 0) * 1000 + (3 - i) * 100} * interval '1 microsecond'
+          where org_id = ${id} and user_id = ${ana.id}`);
+      }
+      const order = [...ids].sort((x, y) => (groups[ids.indexOf(x)] ?? 0) - (groups[ids.indexOf(y)] ?? 0));
+      for (const skip of [null, ...ids]) {
+        const { result, queries } = await countQueries(() =>
+          dougCentralMemberships({ db, hidden: (m) => m.orgId === skip }, ana.id),
+        );
+        expect(result.map((m) => m.orgId)).toEqual(order.filter((id) => id !== skip));
+        expect(queries).toBe(1);
+      }
+    }
+  });
+
   test("the overview reads each workspace on its own: Dougs, standing, permissions, colors and one triage", async () => {
     const w = await world();
     const send = await approval(w.db, w.a.id, {

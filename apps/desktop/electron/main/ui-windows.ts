@@ -331,9 +331,6 @@ export function togglePopover(now: number = Date.now()): void {
 
 /** For the tests: when the popover last hid because it lost focus. */
 export const closedAt = (): number => popoverClosedAt;
-export function markPopoverClosed(at: number): void {
-  popoverClosedAt = at;
-}
 
 /** The popover follows its content: its window takes this size, in points. */
 export function resizePage(label: string, width: number, height: number): void {

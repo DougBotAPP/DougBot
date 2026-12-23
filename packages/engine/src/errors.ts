@@ -162,10 +162,11 @@ export class MissingCredentialError extends Error {
 }
 
 /** Unique-violation detection that works with postgres.js and PGlite. */
-export function isUniqueViolation(error: unknown): boolean {
+export function isUniqueViolation(error: unknown, constraint?: string): boolean {
   let e: unknown = error;
   for (let i = 0; i < 4 && e; i++) {
-    if ((e as { code?: string }).code === "23505") return true;
+    const pg = e as { code?: string; constraint_name?: string; constraint?: string };
+    if (pg.code === "23505") return constraint === undefined || (pg.constraint_name ?? pg.constraint) === constraint;
     e = (e as { cause?: unknown }).cause;
   }
   return false;

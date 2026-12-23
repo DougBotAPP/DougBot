@@ -8,6 +8,7 @@ import {
 import { and, type Database, eq, gte, inArray, isNull, or, schema, sql } from "@dougbot/db";
 import { listPriceModelOf, nanoUsdToUsd, planModelCostNanoUsd, summedCostNanoUsd } from "@dougbot/providers";
 import { modelLimitOf } from "@dougbot/providers/plans";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { agentIdsWithDetails, canTalkTo, speakerFor } from "./audience";
 import { ownSignInProven, pickOwnSignInStandIn } from "./brains/select";
 import { sha256 } from "./crypto";
@@ -674,30 +675,7 @@ const apiUsageOf = (
     : {}),
 });
 
-export interface OrgCostBreakdown {
-  /** Estimated API-equivalent USD value of subscription (`billedTo = "plan"`) usage this month; null when no subscription model had a price. */
-  apiEquivalentUsd: number | null;
-  /** Total tokens consumed under subscriptions (`billedTo = "plan"`). */
-  subscriptionTokens: number;
-  /** Total calls under subscriptions (`billedTo = "plan"`). */
-  subscriptionCalls: number;
-  /** Actual workspace spend in USD (`paidApiUsd + paidCreditsUsd`). */
-  paidActualUsd: number;
-  /** Actual spend on the workspace's own API keys (`billedTo = "org"`). */
-  paidApiUsd: number;
-  /** Actual spend on credits/wallet and house AI (`billedTo = "wallet" | "house"`). */
-  paidCreditsUsd: number;
-  /** Platform-billed USD (`billedTo = "platform"`), present when > 0. */
-  platformUsd?: number;
-  /** Total tokens consumed on paid calls (`billedTo !== "plan"` and `costNanoUsd > 0`). */
-  paidTokens: number;
-  /** Total paid calls (`billedTo !== "plan"` and `costNanoUsd > 0`). */
-  paidCalls: number;
-  /** Total tokens consumed on zero-cost / free-tier models (`billedTo !== "plan"` and `costNanoUsd === 0`). */
-  freeModelsTokens: number;
-  /** Total calls on zero-cost / free-tier models (`billedTo !== "plan"` and `costNanoUsd === 0`). */
-  freeModelsCalls: number;
-}
+export type OrgCostBreakdown = AppApi.OrgCostBreakdown;
 
 export interface OrgPlanUsageView {
   /** `YYYY-MM` (UTC). */

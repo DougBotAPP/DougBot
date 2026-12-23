@@ -1,5 +1,6 @@
 import { isSafeRule, PERMISSION_WAIT_MS, TASK_LIMITS, type TaskDenial } from "@dougbot/adapters";
 import { type Executor, rowsOf, type SQL, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 
 const { missionEvents, missions } = schema;
 
@@ -38,12 +39,7 @@ export async function pendingCommandCounts(db: Executor, missionIds: string[]): 
 }
 
 /** A rule allowed for the whole mission ("O que já foi liberado"): its event id, who and when. */
-export interface MissionRuleView {
-  id: string;
-  rule: string;
-  by: string | null;
-  createdAt: string;
-}
+export type MissionRuleView = AppApi.MissionCommandRule;
 
 /**
  * The rules still in force, oldest first: every `command_rule` not taken

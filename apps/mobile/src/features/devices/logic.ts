@@ -127,17 +127,6 @@ export function phoneFacts(t: TFunction, p: Pick<PhoneDevice, "platform" | "osVe
   return [os, hostName ? t("mobile.devices.onHost", { host: hostName }) : null].filter(Boolean).join(" · ");
 }
 
-/** "macOS · 10 CPUs · 32 GB". */
-export function computerFacts(t: TFunction, d: Pick<ComputerDevice, "os" | "cpus" | "memoryGb">) {
-  return [
-    t(`machines.os.${osOf(d.os)}`),
-    d.cpus ? t("mobile.devices.cpus", { count: d.cpus }) : null,
-    d.memoryGb ? t("mobile.devices.memory", { gb: Math.round(d.memoryGb) }) : null,
-  ]
-    .filter(Boolean)
-    .join(" · ");
-}
-
 /** A join request's facts: "Linux · 203.0.113.7 · Lisbon". */
 /** A computer asking to join (named by what the list holds: the shared type's name changes). */
 export type DeviceJoin = DevicesList["requests"][number];

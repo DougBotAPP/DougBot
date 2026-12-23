@@ -1,6 +1,6 @@
 import { COMMON_INSTRUCTIONS_MAX, getCommonInstructions, setCommonInstructions } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { z } from "@hono/zod-openapi";
+import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Agents"];
 
@@ -21,27 +21,22 @@ const View = z
  */
 export function commonInstructionsRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/common-instructions",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/common-instructions",
+    {
       summary: "Workspace-wide common instructions inherited by all agents",
       request: { params: OrgParams },
       responses: { 200: json(View), ...errors },
-    }),
+    },
     async (c) => c.json(await getCommonInstructions(deps.db, c.get("user").id, c.req.valid("param").orgId), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/common-instructions",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/common-instructions",
+    {
       summary: "Update workspace-wide common instructions",
       description:
         "Requires `configure` or `manage_agents`. Applies to the next run of every agent that does not opt out (`skipCommonInstructions`). Recorded in the audit log.",
@@ -50,7 +45,7 @@ export function commonInstructionsRoutes(deps: AppDeps) {
         body: body(z.object({ instructions: z.string().max(COMMON_INSTRUCTIONS_MAX) })),
       },
       responses: { 200: json(View), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { instructions } = c.req.valid("json");

@@ -439,9 +439,6 @@ function Rest({ p, simple }: { p: ProfileViewProps; simple: boolean }) {
   );
 }
 
-/** Lines of the instructions shown before a tap shows them whole. */
-const _DOES_LINES = 6;
-
 function Line({
   label,
   first,

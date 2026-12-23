@@ -1,4 +1,3 @@
-import type { Widen } from "@dougbot/i18n/widen";
 import { boardEn } from "./vidro/board";
 import { chatEn } from "./vidro/chat";
 import { homeEn } from "./vidro/home";
@@ -4212,6 +4211,3 @@ export const featureKeysEn = {
     ...phoneEn,
   },
 };
-
-/** Every language of these strings has this shape (English is the source). */
-export type FeatureTranslations = Widen<typeof featureKeysEn>;

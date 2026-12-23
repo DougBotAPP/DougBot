@@ -1,9 +1,26 @@
 import type { PubSub } from "@dougbot/adapters";
-import { and, asc, type Database, desc, eq, inArray, isNotNull, isNull, type SQL, schema, sql } from "@dougbot/db";
+import {
+  and,
+  asc,
+  type Database,
+  desc,
+  type Executor,
+  eq,
+  inArray,
+  isNotNull,
+  isNull,
+  or,
+  type SQL,
+  schema,
+  sql,
+  type Transaction,
+} from "@dougbot/db";
+import type * as Wire from "@dougbot/ui/kanban";
 import { recordAudit } from "./audit";
 import { formatCsv, parseCsvRecords } from "./csv";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
 import { publishListChanged } from "./events";
+import { cutText, pgSafeStringify, pgSafeText } from "./format";
 import {
   type BoardAudience,
   boardAudienceOf,
@@ -24,7 +41,6 @@ import { notifyKanbanCardAssigned, notifyKanbanCardComment } from "./notificatio
 import { can, getMembership, requireActiveMembership } from "./organizations";
 
 type KanbanActivityKind = schema.KanbanActivityKind;
-type KanbanBoardAudienceMode = schema.KanbanBoardAudienceMode;
 type KanbanBoardKind = schema.KanbanBoardKind;
 type KanbanCardLink = schema.KanbanCardLink;
 type KanbanCardValues = schema.KanbanCardValues;
@@ -118,126 +134,34 @@ export interface KanbanDeps {
   pubsub?: PubSub;
 }
 
-export interface KanbanAuthor {
-  type: "person" | "agent";
-  id: string;
-}
+export type KanbanAuthor = Wire.KanbanAuthor;
+export type KanbanCardContactSummary = Wire.KanbanCardContactSummary;
+export type KanbanCardCompanySummary = Wire.KanbanCardCompanySummary;
+export type KanbanFieldAggregation = Wire.KanbanFieldAggregation;
+export type KanbanListAggregation = Wire.KanbanListAggregation;
+export type KanbanBoardAggregations = Wire.KanbanBoardAggregations;
 
-export interface KanbanCardContactSummary {
-  id: string;
-  name: string;
-  email: string | null;
-  phone: string | null;
-  companyId: string | null;
-  companyName: string | null;
-}
-
-export interface KanbanCardCompanySummary {
-  id: string;
-  name: string;
-  domain: string | null;
-}
-
-export interface KanbanCardView {
-  id: string;
-  boardId: string;
-  listId: string;
-  title: string;
-  description: string;
-  position: number;
-  due: string | null;
-  labels: string[];
-  members: KanbanMember[];
-  checklist: KanbanCheckItem[];
-  comments: KanbanComment[];
-  done: boolean;
+// Clients accept older servers. This engine always includes CRM data, except optional relation summaries.
+export interface KanbanCardView extends Wire.KanbanCard {
   values: KanbanCardValues;
   stageEnteredAt: string;
   archivedAt: string | null;
   contactId: string | null;
   companyId: string | null;
   links: KanbanCardLink[];
-  contact?: KanbanCardContactSummary | null;
-  company?: KanbanCardCompanySummary | null;
-  createdBy: KanbanAuthor;
-  createdAt: string;
-  updatedAt: string;
 }
 
-export interface KanbanListView {
-  id: string;
-  name: string;
-  position: number;
-  stageKind: KanbanStageKind | null;
-  wipLimit: number | null;
-  staleAfterHours: number | null;
+export interface KanbanListView extends Required<Wire.KanbanList> {
   cards: KanbanCardView[];
 }
 
-export interface KanbanFieldAggregation {
-  fieldId: string;
-  fieldName: string;
-  type: "currency" | "number";
-  currency?: string;
-  sum: number;
-  avg: number | null;
-  count: number;
-}
-
-export interface KanbanListAggregation {
-  listId: string;
-  count: number;
-  doneCount: number;
-  staleCount: number;
-  wipExceeded: boolean;
-  fields: Record<string, { sum: number; avg: number | null; count: number }>;
-}
-
-export interface KanbanBoardAggregations {
-  totalCards: number;
-  archivedCount: number;
-  staleCount: number;
-  byList: Record<string, KanbanListAggregation>;
-  byStageKind: {
-    open: { count: number; fields: Record<string, number> };
-    won: { count: number; fields: Record<string, number> };
-    lost: { count: number; fields: Record<string, number> };
-  };
-  fields: KanbanFieldAggregation[];
-}
-
-export interface KanbanBoardSummary {
-  id: string;
-  name: string;
-  description: string;
-  kind: KanbanBoardKind;
-  fields: KanbanFieldDef[];
-  views: KanbanViewDef[];
-  audience: BoardAudience;
-  canManageAccess: boolean;
-  lists: number;
-  cards: number;
-  done: number;
-  createdBy: KanbanAuthor;
-  createdAt: string;
-  updatedAt: string;
-}
-
-export interface KanbanBoardView extends Omit<KanbanBoardSummary, "lists" | "cards" | "done"> {
-  labels: KanbanLabel[];
+export type KanbanBoardSummary = Required<Wire.KanbanBoardSummary>;
+export interface KanbanBoardView extends Required<Wire.KanbanBoard> {
   lists: KanbanListView[];
-  aggregations: KanbanBoardAggregations;
 }
 
-export interface KanbanCardActivityView {
-  id: string;
-  boardId: string;
-  cardId: string;
-  actorType: "person" | "agent" | "system";
-  actorId: string;
+export interface KanbanCardActivityView extends Wire.KanbanCardActivity {
   kind: KanbanActivityKind;
-  diff: Record<string, unknown>;
-  createdAt: string;
 }
 
 type CardRow = typeof kanbanCards.$inferSelect;
@@ -250,13 +174,15 @@ const authorOf = (actor: KanbanActor): KanbanAuthor =>
 
 const newId = () => Bun.randomUUIDv7();
 
+const shortText = (raw: string, max: number) => cutText(pgSafeText(raw).replace(/\s+/g, " ").trim(), max);
+
 const oneLine = (raw: string, max: number, what: string) => {
-  const text = raw.replace(/\s+/g, " ").trim().slice(0, max);
+  const text = shortText(raw, max);
   if (!text) throw new ValidationError(`Give the ${what} a name`, "kanban.name");
   return text;
 };
 
-const longText = (raw: string, max: number) => raw.replace(/\r\n?/g, "\n").slice(0, max);
+const longText = (raw: string, max: number) => cutText(pgSafeText(raw).replace(/\r\n?/g, "\n"), max);
 
 const DUE = /^\d{4}-\d{2}-\d{2}$/;
 function cleanDue(due: string | null | undefined): string | null {
@@ -324,12 +250,15 @@ async function listRow(db: Database, orgId: string, listId: string): Promise<Lis
   return row;
 }
 
-async function cardRow(db: Database, orgId: string, cardId: string): Promise<CardRow> {
-  const [row] = await db
-    .select()
+async function accessibleCard(db: Executor, actor: KanbanActor, orgId: string, cardId: string, lock = false) {
+  const query = db
+    .select({ card: kanbanCards, board: kanbanBoards })
     .from(kanbanCards)
+    .innerJoin(kanbanBoards, and(eq(kanbanBoards.id, kanbanCards.boardId), eq(kanbanBoards.orgId, kanbanCards.orgId)))
     .where(and(eq(kanbanCards.id, cardId), eq(kanbanCards.orgId, orgId)));
+  const [row] = await (lock ? query.for("update", { of: kanbanCards }) : query);
   if (!row) throw new NotFoundError("Card not found", "kanban.not_found");
+  await requireBoardAccess(db, actor, row.board);
   return row;
 }
 
@@ -341,7 +270,7 @@ async function touched(deps: KanbanDeps, orgId: string, boardId: string) {
 function cleanLabels(labels: { id?: string; name: string; color: string }[]): KanbanLabel[] {
   return labels.slice(0, KANBAN_LIMITS.labels).map((l) => ({
     id: l.id && /^[\w-]{1,64}$/.test(l.id) ? l.id : newId(),
-    name: l.name.replace(/\s+/g, " ").trim().slice(0, 60),
+    name: shortText(l.name, 60),
     color: (KANBAN_COLORS as readonly string[]).includes(l.color) ? l.color : "gray",
   }));
 }
@@ -354,15 +283,7 @@ function cleanBoardKind(kind: KanbanBoardKind | undefined): KanbanBoardKind {
   return kind;
 }
 
-export interface BoardFieldInput {
-  id?: string;
-  name: string;
-  type: KanbanFieldType;
-  options?: { id?: string; label: string; color?: string }[];
-  currency?: string;
-  required?: boolean;
-  showOnCard?: boolean;
-}
+export type BoardFieldInput = Wire.KanbanFieldInput;
 
 function cleanBoardFields(fields: BoardFieldInput[]): KanbanFieldDef[] {
   const seen = new Set<string>();
@@ -385,7 +306,13 @@ function cleanBoardFields(fields: BoardFieldInput[]): KanbanFieldDef[] {
     };
 
     if (raw.type === "currency") {
-      const currency = (raw.currency ?? "BRL").trim().toUpperCase().slice(0, 8) || "BRL";
+      const currency =
+        cutText(
+          pgSafeText(raw.currency ?? "BRL")
+            .trim()
+            .toUpperCase(),
+          8,
+        ) || "BRL";
       def.currency = currency;
     }
 
@@ -429,6 +356,9 @@ function cleanBoardViews(views: KanbanViewDef[]): KanbanViewDef[] {
       ...(v.columns ? { columns: v.columns.slice(0, 50) } : {}),
     });
   }
+  // Filter keys and sort columns may be field ids. Never silently rename one during cleanup.
+  if (pgSafeStringify(out) !== JSON.stringify(out))
+    throw new ValidationError("Invalid view text", "kanban.field_value");
   return out;
 }
 
@@ -456,7 +386,9 @@ async function cleanLinks(db: Database, orgId: string, links: KanbanCardLink[]):
     if (!(KANBAN_LINK_KINDS as readonly string[]).includes(link.kind)) {
       throw new ValidationError(`Unsupported link kind: ${link.kind}`, "kanban.link");
     }
-    const id = link.kind === "url" ? validHttpUrl(link.id) : link.id.trim().slice(0, 200);
+    if (pgSafeText(link.id) !== link.id || (link.kind !== "url" && link.id.trim().length > 200))
+      throw new ValidationError("Invalid link id", "kanban.link");
+    const id = link.kind === "url" ? validHttpUrl(link.id) : link.id.trim();
     if (!id) throw new ValidationError("Link id cannot be empty", "kanban.link");
     if (link.kind === "issue") {
       const [issue] = await db
@@ -474,11 +406,15 @@ async function cleanLinks(db: Database, orgId: string, links: KanbanCardLink[]):
     const key = `${link.kind}:${id}`;
     if (seen.has(key)) continue;
     seen.add(key);
-    const label = link.label?.replace(/\s+/g, " ").trim().slice(0, 120);
+    const label = shortText(link.label ?? "", 120);
     out.push({ kind: link.kind, id, ...(label ? { label } : {}) });
   }
   return out;
 }
+
+// Every allowed field id is data, including constructor and __proto__.
+const own = <T>(record: Record<string, T> | undefined, key: string) =>
+  record && Object.hasOwn(record, key) ? record[key] : undefined;
 
 /** Validate and normalize `patch.values` against `boardFields`, returning the merged card values object. */
 export async function validateCardValues(
@@ -489,7 +425,7 @@ export async function validateCardValues(
   existingValues: KanbanCardValues = {},
 ): Promise<KanbanCardValues> {
   const byId = new Map(boardFields.map((f) => [f.id, f]));
-  const result: KanbanCardValues = { ...existingValues };
+  const result: KanbanCardValues = Object.assign(Object.create(null), existingValues);
   const personIdsToCheck: string[] = [];
   const contactIdsToCheck: string[] = [];
 
@@ -516,7 +452,7 @@ export async function validateCardValues(
         if (typeof raw !== "string") {
           throw new ValidationError(`Field "${def.name}" requires text`, "kanban.field_value");
         }
-        const trimmed = raw.replace(/\r\n?/g, "\n").trim().slice(0, KANBAN_LIMITS.textValue);
+        const trimmed = cutText(pgSafeText(raw).replace(/\r\n?/g, "\n").trim(), KANBAN_LIMITS.textValue);
         if (!trimmed) delete result[key];
         else result[key] = trimmed;
         break;
@@ -577,7 +513,7 @@ export async function validateCardValues(
           throw new ValidationError(`Field "${def.name}" requires an email address`, "kanban.field_value");
         }
         const em = raw.trim().toLowerCase();
-        if (em.length > 254 || !EMAIL_RE.test(em)) {
+        if (em.length > 254 || pgSafeText(em) !== em || !EMAIL_RE.test(em)) {
           throw new ValidationError(`Field "${def.name}" must be a valid email`, "kanban.field_value");
         }
         result[key] = em;
@@ -609,7 +545,7 @@ export async function validateCardValues(
         break;
       }
       case "person": {
-        if (typeof raw !== "string" || !raw.trim()) {
+        if (typeof raw !== "string" || !raw.trim() || pgSafeText(raw) !== raw) {
           throw new ValidationError(`Field "${def.name}" requires a user id`, "kanban.field_value");
         }
         const uid = raw.trim();
@@ -618,7 +554,7 @@ export async function validateCardValues(
         break;
       }
       case "contact": {
-        if (typeof raw !== "string" || !raw.trim()) {
+        if (typeof raw !== "string" || !raw.trim() || pgSafeText(raw) !== raw) {
           throw new ValidationError(`Field "${def.name}" requires a contact id`, "kanban.field_value");
         }
         const cid = raw.trim();
@@ -653,7 +589,8 @@ export async function validateCardValues(
     }
   }
 
-  return result;
+  // Drizzle inspects the prototype of a column value. Spread defines own keys even for __proto__.
+  return { ...result };
 }
 
 async function resolveCardRelations(
@@ -769,9 +706,9 @@ export function computeBoardAggregations(
   const listById = new Map(lists.map((l) => [l.id, l]));
   const byList: Record<string, KanbanListAggregation> = {};
   const byStageKind: KanbanBoardAggregations["byStageKind"] = {
-    open: { count: 0, fields: {} },
-    won: { count: 0, fields: {} },
-    lost: { count: 0, fields: {} },
+    open: { count: 0, fields: Object.create(null) },
+    won: { count: 0, fields: Object.create(null) },
+    lost: { count: 0, fields: Object.create(null) },
   };
   const globalAccum = new Map<string, { sum: number; count: number }>();
   for (const f of numericFields) globalAccum.set(f.id, { sum: 0, count: 0 });
@@ -783,7 +720,7 @@ export function computeBoardAggregations(
       doneCount: 0,
       staleCount: 0,
       wipExceeded: false,
-      fields: {},
+      fields: Object.create(null),
     };
     for (const f of numericFields) {
       byList[list.id]!.fields[f.id] = { sum: 0, avg: null, count: 0 };
@@ -805,7 +742,7 @@ export function computeBoardAggregations(
     byStageKind[sk].count += 1;
 
     for (const f of numericFields) {
-      const raw = c.values?.[f.id];
+      const raw = own(c.values, f.id);
       if (typeof raw === "number" && Number.isFinite(raw)) {
         const lf = listAgg.fields[f.id]!;
         lf.sum += raw;
@@ -850,7 +787,7 @@ export function computeBoardAggregations(
 }
 
 async function recordCardActivity(
-  tx: Parameters<Parameters<Database["transaction"]>[0]>[0] | Database,
+  tx: Executor,
   input: {
     orgId: string;
     boardId: string;
@@ -973,25 +910,9 @@ export async function getBoard(
   };
 }
 
-export type CreateBoardListInput =
-  | string
-  | {
-      name: string;
-      stageKind?: KanbanStageKind | null;
-      wipLimit?: number | null;
-      staleAfterHours?: number | null;
-    };
-
-export interface CreateBoardInput {
-  name: string;
-  description?: string;
-  kind?: KanbanBoardKind;
-  /** The lists it starts with, in order (a template's, named in the person's language by the app). */
-  lists?: CreateBoardListInput[];
+export type CreateBoardListInput = Wire.CreateKanbanBoardListInput;
+export interface CreateBoardInput extends Omit<Wire.CreateKanbanBoardInput, "labels"> {
   labels?: { name: string; color: string }[];
-  fields?: BoardFieldInput[];
-  views?: KanbanViewDef[];
-  audience?: { mode: KanbanBoardAudienceMode; userIds?: string[]; roleIds?: string[] };
 }
 
 export async function createBoard(
@@ -1080,14 +1001,8 @@ export async function createBoard(
   return getBoard(db, actor, orgId, board.id);
 }
 
-export interface UpdateBoardInput {
-  name?: string;
-  description?: string;
-  kind?: KanbanBoardKind;
+export interface UpdateBoardInput extends Omit<Wire.UpdateKanbanBoardInput, "labels"> {
   labels?: { id?: string; name: string; color: string }[];
-  fields?: BoardFieldInput[];
-  views?: KanbanViewDef[];
-  audience?: { mode: KanbanBoardAudienceMode; userIds?: string[]; roleIds?: string[] };
 }
 
 export async function updateBoard(
@@ -1133,37 +1048,35 @@ export async function updateBoard(
       })
       .where(eq(kanbanBoards.id, board.id));
 
-    if (labels) {
-      const keep = new Set(labels.map((l) => l.id));
-      const cards = await tx
-        .select({ id: kanbanCards.id, labels: kanbanCards.labels })
-        .from(kanbanCards)
-        .where(eq(kanbanCards.boardId, board.id));
-      for (const c of cards) {
-        const next = c.labels.filter((id) => keep.has(id));
-        if (next.length !== c.labels.length)
-          await tx.update(kanbanCards).set({ labels: next }).where(eq(kanbanCards.id, c.id));
-      }
-    }
-
-    if (fields) {
-      const keep = new Set(fields.map((f) => f.id));
-      const cards = await tx
-        .select({ id: kanbanCards.id, values: kanbanCards.values })
-        .from(kanbanCards)
-        .where(eq(kanbanCards.boardId, board.id));
-      for (const c of cards) {
-        const vals = c.values ?? {};
-        const keys = Object.keys(vals);
-        const removed = keys.some((k) => !keep.has(k));
-        if (removed) {
-          const next: KanbanCardValues = {};
-          for (const k of keys) {
-            if (keep.has(k)) next[k] = vals[k]!;
-          }
-          await tx.update(kanbanCards).set({ values: next }).where(eq(kanbanCards.id, c.id));
-        }
-      }
+    if (labels || fields) {
+      // Filter the live row in place, including archived cards. A label may occur more than once.
+      const ids = (items: { id: string }[]) => sql`${JSON.stringify(items.map((item) => item.id))}::jsonb`;
+      const keepLabels = labels && ids(labels);
+      const keepFields = fields && ids(fields);
+      const c = kanbanCards;
+      await tx
+        .update(c)
+        .set({
+          labels:
+            keepLabels &&
+            sql`coalesce((select jsonb_agg(item order by ord)
+          from jsonb_array_elements_text(${c.labels}) with ordinality as labels(item,ord)
+          where ${keepLabels} ? item), '[]'::jsonb)`,
+          values:
+            keepFields &&
+            sql`coalesce((select jsonb_object_agg(key,value)
+          from jsonb_each(${c.values}) where ${keepFields} ? key), '{}'::jsonb)`,
+        })
+        .where(
+          and(
+            eq(c.orgId, orgId),
+            eq(c.boardId, board.id),
+            or(
+              keepLabels && sql`not (${c.labels} <@ ${keepLabels})`,
+              keepFields && sql`exists(select 1 from jsonb_object_keys(${c.values}) k where not (${keepFields} ? k))`,
+            ),
+          ),
+        );
     }
 
     if (audience) {
@@ -1204,10 +1117,68 @@ export async function deleteBoard(deps: KanbanDeps, actor: KanbanActor, orgId: s
 
 // ── Lists ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-function placed(ids: string[], id: string, index: number | undefined): string[] {
-  const rest = ids.filter((x) => x !== id);
-  const at = index === undefined ? rest.length : Math.max(0, Math.min(rest.length, Math.floor(index)));
-  return [...rest.slice(0, at), id, ...rest.slice(at)];
+// Take the board lock before reading limits, sibling positions or a card's prior values.
+// The board touch commits with the change, and a denied or failed edit rolls it back.
+async function editBoardItems<T>(
+  deps: KanbanDeps,
+  actor: KanbanActor,
+  orgId: string,
+  target: { boardId: string } | { listId: string } | { cardId: string },
+  edit: (tx: Transaction, board: BoardRow) => Promise<T>,
+): Promise<T> {
+  await mayChange(deps.db, actor, orgId);
+  const result = await deps.db.transaction(async (tx) => {
+    const boardId =
+      "boardId" in target
+        ? target.boardId
+        : "listId" in target
+          ? tx
+              .select({ id: kanbanLists.boardId })
+              .from(kanbanLists)
+              .where(and(eq(kanbanLists.orgId, orgId), eq(kanbanLists.id, target.listId)))
+          : tx
+              .select({ id: kanbanCards.boardId })
+              .from(kanbanCards)
+              .where(and(eq(kanbanCards.orgId, orgId), eq(kanbanCards.id, target.cardId)));
+    const [board] = await tx
+      .update(kanbanBoards)
+      .set({ updatedAt: new Date() })
+      .where(and(eq(kanbanBoards.orgId, orgId), eq(kanbanBoards.id, boardId)))
+      .returning();
+    if (!board) {
+      const what = "boardId" in target ? "Board" : "listId" in target ? "List" : "Card";
+      throw new NotFoundError(`${what} not found`, "kanban.not_found");
+    }
+    await requireBoardAccess(tx, actor, board);
+    return edit(tx, board);
+  });
+  await publishListChanged(deps.pubsub, orgId, "kanban");
+  return result;
+}
+
+// Rank the siblings without the moving item, then open a single slot at its clamped position.
+// A move out of a list just closes the gap. Unchanged rows are never rewritten.
+async function reindex(
+  tx: Transaction,
+  orgId: string,
+  parent: { boardId: string } | { listId: string },
+  place?: { id: string; at?: number },
+) {
+  const table = "boardId" in parent ? kanbanLists : kanbanCards;
+  const scope = "boardId" in parent ? eq(kanbanLists.boardId, parent.boardId) : eq(kanbanCards.listId, parent.listId);
+  const at = Math.max(0, Math.min(KANBAN_LIMITS.cards, Math.floor(place?.at ?? KANBAN_LIMITS.cards) || 0));
+  const moving = place?.id ?? null;
+  await tx.execute(sql`
+    with siblings as (
+      select id, row_number() over (order by position, created_at, id) - 1 as pos
+      from ${table} where ${scope} and org_id = ${orgId} and id is distinct from ${moving}::uuid
+    ), positions as (
+      select id, case when pos >= ${at} then pos + 1 else pos end as pos from siblings
+      union all select ${moving}::uuid, least(${at}::bigint, count(*)) from siblings
+    )
+    update ${table} as dest set position = p.pos from positions p
+    where dest.id = p.id and dest.org_id = ${orgId} and dest.position <> p.pos
+  `);
 }
 
 export async function createList(
@@ -1223,45 +1194,34 @@ export async function createList(
     staleAfterHours?: number | null;
   },
 ): Promise<KanbanListView> {
-  const { db } = deps;
-  await mayChange(db, actor, orgId);
-  const board = await boardRow(db, orgId, boardId);
-  await requireBoardAccess(db, actor, board);
-  const existing = await db
-    .select({ id: kanbanLists.id })
-    .from(kanbanLists)
-    .where(eq(kanbanLists.boardId, boardId))
-    .orderBy(asc(kanbanLists.position));
-  if (existing.length >= KANBAN_LIMITS.lists)
-    throw new ValidationError("This board has too many lists", "kanban.limit");
-  const name = oneLine(input.name, KANBAN_LIMITS.name, "list");
-  const stageKind = cleanStageKind(input.stageKind);
-  const wipLimit = cleanPositiveInt(input.wipLimit, 1000, "kanban.wip_limit");
-  const staleAfterHours = cleanPositiveInt(input.staleAfterHours, 24 * 365, "kanban.stale_after_hours");
-  const row = await db.transaction(async (tx) => {
+  const row = await editBoardItems(deps, actor, orgId, { boardId }, async (tx) => {
+    const [existing] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(kanbanLists)
+      .where(eq(kanbanLists.boardId, boardId));
+    const count = Number(existing?.n ?? 0);
+    if (count >= KANBAN_LIMITS.lists) throw new ValidationError("This board has too many lists", "kanban.limit");
+    const position = Math.max(0, Math.min(count, Math.floor(input.position ?? count) || 0));
+    const name = oneLine(input.name, KANBAN_LIMITS.name, "list");
+    const stageKind = cleanStageKind(input.stageKind);
+    const wipLimit = cleanPositiveInt(input.wipLimit, 1000, "kanban.wip_limit");
+    const staleAfterHours = cleanPositiveInt(input.staleAfterHours, 24 * 365, "kanban.stale_after_hours");
     const [created] = await tx
       .insert(kanbanLists)
       .values({
         orgId,
         boardId,
         name,
-        position: existing.length,
+        position,
         stageKind,
         wipLimit,
         staleAfterHours,
       })
       .returning();
     if (!created) throw new Error("list insert failed");
-    const order = placed(
-      existing.map((e) => e.id),
-      created.id,
-      input.position,
-    );
-    for (const [position, id] of order.entries())
-      await tx.update(kanbanLists).set({ position }).where(eq(kanbanLists.id, id));
-    return { ...created, position: order.indexOf(created.id) };
+    await reindex(tx, orgId, { boardId }, { id: created.id, at: position });
+    return created;
   });
-  await touched(deps, orgId, boardId);
   return {
     id: row.id,
     name: row.name,
@@ -1286,20 +1246,17 @@ export async function updateList(
     staleAfterHours?: number | null;
   },
 ) {
-  const { db } = deps;
-  await mayChange(db, actor, orgId);
-  const list = await listRow(db, orgId, listId);
-  const board = await boardRow(db, orgId, list.boardId);
-  await requireBoardAccess(db, actor, board);
-  const stageKind = patch.stageKind === undefined ? undefined : cleanStageKind(patch.stageKind);
-  const wipLimit =
-    patch.wipLimit === undefined ? undefined : cleanPositiveInt(patch.wipLimit, 1000, "kanban.wip_limit");
-  const staleAfterHours =
-    patch.staleAfterHours === undefined
-      ? undefined
-      : cleanPositiveInt(patch.staleAfterHours, 24 * 365, "kanban.stale_after_hours");
+  await editBoardItems(deps, actor, orgId, { listId }, async (tx, board) => {
+    // The subquery that found the board can predate a concurrent deletion.
+    await listRow(tx, orgId, listId);
+    const stageKind = patch.stageKind === undefined ? undefined : cleanStageKind(patch.stageKind);
+    const wipLimit =
+      patch.wipLimit === undefined ? undefined : cleanPositiveInt(patch.wipLimit, 1000, "kanban.wip_limit");
+    const staleAfterHours =
+      patch.staleAfterHours === undefined
+        ? undefined
+        : cleanPositiveInt(patch.staleAfterHours, 24 * 365, "kanban.stale_after_hours");
 
-  await db.transaction(async (tx) => {
     if (
       patch.name !== undefined ||
       stageKind !== undefined ||
@@ -1314,59 +1271,32 @@ export async function updateList(
           ...(wipLimit !== undefined && { wipLimit }),
           ...(staleAfterHours !== undefined && { staleAfterHours }),
         })
-        .where(eq(kanbanLists.id, list.id));
+        .where(eq(kanbanLists.id, listId));
     }
-    if (patch.position !== undefined) {
-      const ids = await tx
-        .select({ id: kanbanLists.id })
-        .from(kanbanLists)
-        .where(eq(kanbanLists.boardId, list.boardId))
-        .orderBy(asc(kanbanLists.position));
-      const order = placed(
-        ids.map((r) => r.id),
-        list.id,
-        patch.position,
-      );
-      for (const [position, id] of order.entries())
-        await tx.update(kanbanLists).set({ position }).where(eq(kanbanLists.id, id));
-    }
+    if (patch.position !== undefined)
+      await reindex(tx, orgId, { boardId: board.id }, { id: listId, at: patch.position });
   });
-  await touched(deps, orgId, list.boardId);
 }
 
 export async function deleteList(deps: KanbanDeps, actor: KanbanActor, orgId: string, listId: string) {
-  const { db } = deps;
-  await mayChange(db, actor, orgId);
-  const list = await listRow(db, orgId, listId);
-  const board = await boardRow(db, orgId, list.boardId);
-  await requireBoardAccess(db, actor, board);
-  await db.delete(kanbanLists).where(eq(kanbanLists.id, list.id));
-  await touched(deps, orgId, list.boardId);
+  await editBoardItems(deps, actor, orgId, { listId }, async (tx) => {
+    const [removed] = await tx
+      .delete(kanbanLists)
+      .where(and(eq(kanbanLists.orgId, orgId), eq(kanbanLists.id, listId)))
+      .returning({ id: kanbanLists.id });
+    if (!removed) throw new NotFoundError("List not found", "kanban.not_found");
+  });
 }
 
 // ── Cards ─────────────────────────────────────────────────────────────────────────────────────────────────────────
 
-export interface CardInput {
-  title?: string;
-  description?: string;
-  due?: string | null;
-  labels?: string[];
-  members?: KanbanMember[];
-  checklist?: { id?: string; text: string; done?: boolean }[];
-  done?: boolean;
-  /** Moves it to this list (of the same board). */
-  listId?: string;
-  position?: number;
+export interface CardInput extends Omit<Wire.KanbanCardPatch, "values"> {
   values?: Record<string, unknown>;
-  contactId?: string | null;
-  companyId?: string | null;
-  links?: KanbanCardLink[];
-  archived?: boolean;
 }
 
 function cleanChecklist(items: { id?: string; text: string; done?: boolean }[]): KanbanCheckItem[] {
   return items.slice(0, KANBAN_LIMITS.checklist).flatMap((i) => {
-    const text = i.text.replace(/\s+/g, " ").trim().slice(0, KANBAN_LIMITS.checkText);
+    const text = shortText(i.text, KANBAN_LIMITS.checkText);
     return text ? [{ id: i.id && /^[\w-]{1,64}$/.test(i.id) ? i.id : newId(), text, done: i.done === true }] : [];
   });
 }
@@ -1454,22 +1384,6 @@ async function cardFields(db: Database, orgId: string, board: BoardRow, input: C
   };
 }
 
-async function reindex(
-  tx: Parameters<Parameters<Database["transaction"]>[0]>[0],
-  listId: string,
-  place?: { id: string; at?: number },
-) {
-  const rows = await tx
-    .select({ id: kanbanCards.id })
-    .from(kanbanCards)
-    .where(eq(kanbanCards.listId, listId))
-    .orderBy(asc(kanbanCards.position), asc(kanbanCards.createdAt));
-  const ids = rows.map((r) => r.id);
-  const order = place ? placed(ids, place.id, place.at) : ids;
-  for (const [position, id] of order.entries())
-    await tx.update(kanbanCards).set({ position }).where(eq(kanbanCards.id, id));
-}
-
 export async function createCard(
   deps: KanbanDeps,
   actor: KanbanActor,
@@ -1478,21 +1392,18 @@ export async function createCard(
   input: CardInput & { title: string; listId: string },
 ): Promise<KanbanCardView> {
   const { db } = deps;
-  await mayChange(db, actor, orgId);
-  const board = await boardRow(db, orgId, boardId);
-  await requireBoardAccess(db, actor, board);
-  const list = await listRow(db, orgId, input.listId);
-  if (list.boardId !== board.id) throw new ValidationError("That list is on another board", "kanban.list");
-  const [count] = await db
-    .select({ n: sql<number>`count(*)::int` })
-    .from(kanbanCards)
-    .where(eq(kanbanCards.boardId, board.id));
-  if (Number(count?.n ?? 0) >= KANBAN_LIMITS.cards)
-    throw new ValidationError("This board has too many cards", "kanban.limit");
   const author = authorOf(actor);
-  const fields = await cardFields(db, orgId, board, input);
-  const now = new Date();
-  const created = await db.transaction(async (tx) => {
+  const { created, board } = await editBoardItems(deps, actor, orgId, { boardId }, async (tx, board) => {
+    const list = await listRow(tx, orgId, input.listId);
+    if (list.boardId !== board.id) throw new ValidationError("That list is on another board", "kanban.list");
+    const [count] = await tx
+      .select({ n: sql<number>`count(*)::int` })
+      .from(kanbanCards)
+      .where(eq(kanbanCards.boardId, board.id));
+    if (Number(count?.n ?? 0) >= KANBAN_LIMITS.cards)
+      throw new ValidationError("This board has too many cards", "kanban.limit");
+    const fields = await cardFields(tx, orgId, board, input);
+    const now = new Date();
     const [row] = await tx
       .insert(kanbanCards)
       .values({
@@ -1509,7 +1420,7 @@ export async function createCard(
       })
       .returning();
     if (!row) throw new Error("card insert failed");
-    await reindex(tx, list.id, { id: row.id, at: input.position });
+    await reindex(tx, orgId, { listId: list.id }, { id: row.id, at: input.position });
     await recordCardActivity(tx, {
       orgId,
       boardId: board.id,
@@ -1519,9 +1430,8 @@ export async function createCard(
       diff: { listId: list.id, listName: list.name, stageKind: list.stageKind ?? null },
     });
     const [fresh] = await tx.select().from(kanbanCards).where(eq(kanbanCards.id, row.id));
-    return fresh ?? row;
+    return { created: fresh ?? row, board };
   });
-  await touched(deps, orgId, board.id);
   const assignedPeople = (created.members ?? []).filter((m) => m.type === "person").map((m) => m.id);
   if (assignedPeople.length > 0) {
     notifyKanbanCardAssigned(deps, author, board, created, { added: assignedPeople, removed: [] }).catch(() => {});
@@ -1539,9 +1449,7 @@ export async function getCard(
   cardId: string,
 ): Promise<KanbanCardView> {
   await mayRead(db, actor, orgId);
-  const row = await cardRow(db, orgId, cardId);
-  const board = await boardRow(db, orgId, row.boardId);
-  await requireBoardAccess(db, actor, board);
+  const { card: row } = await accessibleCard(db, actor, orgId, cardId);
   const rels = await resolveCardRelations(db, orgId, [row]);
   return cardView(row, rels);
 }
@@ -1558,31 +1466,32 @@ export async function updateCard(
   patch: CardInput,
 ): Promise<KanbanCardView> {
   const { db } = deps;
-  await mayChange(db, actor, orgId);
-  const card = await cardRow(db, orgId, cardId);
-  const board = await boardRow(db, orgId, card.boardId);
-  await requireBoardAccess(db, actor, board);
-  const fields = await cardFields(db, orgId, board, patch, card);
-  const target = patch.listId ?? card.listId;
-  let fromList: ListRow | undefined;
-  let toList: ListRow | undefined;
-  if (target !== card.listId) {
-    [fromList, toList] = await Promise.all([listRow(db, orgId, card.listId), listRow(db, orgId, target)]);
-    if (toList.boardId !== board.id) throw new ValidationError("That list is on another board", "kanban.list");
-  }
-  const moves = target !== card.listId || patch.position !== undefined;
-  const stageChanged = target !== card.listId;
-  const now = new Date();
-  const archiving = patch.archived === true && !card.archivedAt;
-  const restoring = patch.archived === false && Boolean(card.archivedAt);
+  const { updated, board, card, fields } = await editBoardItems(deps, actor, orgId, { cardId }, async (tx, board) => {
+    const [card] = await tx
+      .select()
+      .from(kanbanCards)
+      .where(and(eq(kanbanCards.id, cardId), eq(kanbanCards.boardId, board.id), eq(kanbanCards.orgId, orgId)))
+      .for("update");
+    if (!card) throw new NotFoundError("Card not found", "kanban.not_found");
+    const fields = await cardFields(tx, orgId, board, patch, card);
+    const target = patch.listId ?? card.listId;
+    let fromList: ListRow | undefined;
+    let toList: ListRow | undefined;
+    if (target !== card.listId) {
+      [fromList, toList] = await Promise.all([listRow(tx, orgId, card.listId), listRow(tx, orgId, target)]);
+      if (toList.boardId !== board.id) throw new ValidationError("That list is on another board", "kanban.list");
+    }
+    const moves = target !== card.listId || patch.position !== undefined;
+    const stageChanged = target !== card.listId;
+    const now = new Date();
+    const archiving = patch.archived === true && !card.archivedAt;
+    const restoring = patch.archived === false && Boolean(card.archivedAt);
 
-  const updated = await db.transaction(async (tx) => {
     const [row] = await tx
       .update(kanbanCards)
       .set({
         ...fields,
-        listId: target,
-        ...(stageChanged && { stageEnteredAt: now }),
+        ...(stageChanged && { listId: target, stageEnteredAt: now }),
         ...(archiving && { archivedAt: now }),
         ...(restoring && { archivedAt: null }),
         updatedAt: now,
@@ -1590,8 +1499,8 @@ export async function updateCard(
       .where(eq(kanbanCards.id, card.id))
       .returning();
     if (moves) {
-      if (stageChanged) await reindex(tx, card.listId);
-      await reindex(tx, target, { id: card.id, at: patch.position });
+      if (stageChanged) await reindex(tx, orgId, { listId: card.listId });
+      await reindex(tx, orgId, { listId: target }, { id: card.id, at: patch.position });
     }
     if (stageChanged && toList) {
       await recordCardActivity(tx, {
@@ -1610,11 +1519,11 @@ export async function updateCard(
       });
     }
     if (fields.values && !shallowEqualJson(fields.values, card.values ?? {})) {
-      const changed: Record<string, { from: unknown; to: unknown }> = {};
+      const changed: Record<string, { from: unknown; to: unknown }> = Object.create(null);
       const allKeys = new Set([...Object.keys(card.values ?? {}), ...Object.keys(fields.values)]);
       for (const k of allKeys) {
-        const prev = (card.values ?? {})[k] ?? null;
-        const next = fields.values[k] ?? null;
+        const prev = own(card.values, k) ?? null;
+        const next = own(fields.values, k) ?? null;
         if (!shallowEqualJson(prev, next)) changed[k] = { from: prev, to: next };
       }
       if (Object.keys(changed).length > 0) {
@@ -1675,10 +1584,9 @@ export async function updateCard(
         diff: { changed: generalChanges },
       });
     }
-    const [fresh] = await tx.select().from(kanbanCards).where(eq(kanbanCards.id, card.id));
-    return fresh ?? row ?? card;
+    const [fresh] = moves ? await tx.select().from(kanbanCards).where(eq(kanbanCards.id, card.id)) : [row];
+    return { updated: fresh ?? row ?? card, board, card, fields };
   });
-  await touched(deps, orgId, board.id);
   if (fields.members !== undefined) {
     const beforePeople = new Set((card.members ?? []).filter((m) => m.type === "person").map((m) => m.id));
     const afterPeople = new Set((updated.members ?? []).filter((m) => m.type === "person").map((m) => m.id));
@@ -1695,92 +1603,77 @@ export async function updateCard(
 }
 
 export async function deleteCard(deps: KanbanDeps, actor: KanbanActor, orgId: string, cardId: string) {
-  const { db } = deps;
-  await mayChange(db, actor, orgId);
-  const card = await cardRow(db, orgId, cardId);
-  const board = await boardRow(db, orgId, card.boardId);
-  await requireBoardAccess(db, actor, board);
-  await db.delete(kanbanCards).where(eq(kanbanCards.id, card.id));
-  await touched(deps, orgId, card.boardId);
+  await editBoardItems(deps, actor, orgId, { cardId }, async (tx) => {
+    const [removed] = await tx
+      .delete(kanbanCards)
+      .where(and(eq(kanbanCards.orgId, orgId), eq(kanbanCards.id, cardId)))
+      .returning({ id: kanbanCards.id });
+    if (!removed) throw new NotFoundError("Card not found", "kanban.not_found");
+  });
 }
 
-export async function addCardComment(
+async function changeComment(
   deps: KanbanDeps,
   actor: KanbanActor,
   orgId: string,
   cardId: string,
-  text: string,
+  change: { text: string } | { remove: string },
 ): Promise<KanbanCardView> {
   const { db } = deps;
   await mayChange(db, actor, orgId);
-  const card = await cardRow(db, orgId, cardId);
-  const board = await boardRow(db, orgId, card.boardId);
-  await requireBoardAccess(db, actor, board);
-  const body = longText(text, KANBAN_LIMITS.comment).trim();
-  if (!body) throw new ValidationError("Write something", "kanban.comment");
-  if (card.comments.length >= KANBAN_LIMITS.comments)
-    throw new ValidationError("This card has too many comments", "kanban.limit");
-  const commentId = newId();
-  const comment: KanbanComment = { id: commentId, by: authorOf(actor), text: body, at: Date.now() };
-  const comments = [...card.comments, comment];
-  await db.transaction(async (tx) => {
+  const me = authorOf(actor);
+  const { board, card, added } = await db.transaction(async (tx) => {
+    // Comments share one JSON array. Check capacity and authorship on the locked version.
+    const { board, card } = await accessibleCard(tx, actor, orgId, cardId, true);
+    let comments: KanbanComment[];
+    let added: KanbanComment | undefined;
+    if ("remove" in change) {
+      const comment = card.comments.find((c) => c.id === change.remove);
+      if (!comment) throw new NotFoundError("Comment not found", "kanban.not_found");
+      if (comment.by.type !== me.type || comment.by.id !== me.id) throw new ForbiddenError();
+      comments = card.comments.filter((c) => c.id !== change.remove);
+    } else {
+      const body = longText(change.text, KANBAN_LIMITS.comment).trim();
+      if (!body) throw new ValidationError("Write something", "kanban.comment");
+      if (card.comments.length >= KANBAN_LIMITS.comments)
+        throw new ValidationError("This card has too many comments", "kanban.limit");
+      added = { id: newId(), by: me, text: body, at: Date.now() };
+      comments = [...card.comments, added];
+    }
     await tx.update(kanbanCards).set({ comments, updatedAt: new Date() }).where(eq(kanbanCards.id, card.id));
-    await recordCardActivity(tx, {
-      orgId,
-      boardId: board.id,
-      cardId: card.id,
-      actor,
-      kind: "commented",
-      diff: { commentId },
-    });
+    if (added)
+      await recordCardActivity(tx, {
+        orgId,
+        boardId: board.id,
+        cardId,
+        actor,
+        kind: "commented",
+        diff: { commentId: added.id },
+      });
+    return { board, card, added };
   });
-  await touched(deps, orgId, card.boardId);
-  notifyKanbanCardComment(deps, authorOf(actor), board, card, commentId, body).catch(() => {});
-  return getCard(db, actor, orgId, card.id);
+  await touched(deps, orgId, board.id);
+  if (added) notifyKanbanCardComment(deps, me, board, card, added.id, added.text).catch(() => {});
+  return getCard(db, actor, orgId, cardId);
 }
 
-export async function deleteCardComment(
+export function addCardComment(deps: KanbanDeps, actor: KanbanActor, orgId: string, cardId: string, text: string) {
+  return changeComment(deps, actor, orgId, cardId, { text });
+}
+
+export function deleteCardComment(
   deps: KanbanDeps,
   actor: KanbanActor,
   orgId: string,
   cardId: string,
   commentId: string,
-): Promise<KanbanCardView> {
-  const { db } = deps;
-  await mayChange(db, actor, orgId);
-  const card = await cardRow(db, orgId, cardId);
-  const board = await boardRow(db, orgId, card.boardId);
-  await requireBoardAccess(db, actor, board);
-  const comment = card.comments.find((c) => c.id === commentId);
-  if (!comment) throw new NotFoundError("Comment not found", "kanban.not_found");
-  const me = authorOf(actor);
-  if (comment.by.type !== me.type || comment.by.id !== me.id) throw new ForbiddenError();
-  await db
-    .update(kanbanCards)
-    .set({ comments: card.comments.filter((c) => c.id !== commentId), updatedAt: new Date() })
-    .where(eq(kanbanCards.id, card.id));
-  await touched(deps, orgId, card.boardId);
-  return getCard(db, actor, orgId, card.id);
+) {
+  return changeComment(deps, actor, orgId, cardId, { remove: commentId });
 }
 
 // ── Search, Activity & CSV ────────────────────────────────────────────────────────────────────────────────────────
 
-export interface SearchBoardCardsQuery {
-  q?: string;
-  listId?: string;
-  label?: string;
-  memberId?: string;
-  done?: boolean;
-  archived?: boolean;
-  staleOnly?: boolean;
-  contactId?: string;
-  companyId?: string;
-  fieldFilters?: Record<string, string>;
-  sortBy?: string;
-  sortDir?: "asc" | "desc";
-  limit?: number;
-  offset?: number;
-}
+export type SearchBoardCardsQuery = Wire.SearchKanbanCardsQuery;
 
 export async function searchBoardCards(
   db: Database,
@@ -1835,7 +1728,7 @@ export async function searchBoardCards(
   if (query.fieldFilters && Object.keys(query.fieldFilters).length > 0) {
     filtered = filtered.filter((c) => {
       for (const [fid, want] of Object.entries(query.fieldFilters!)) {
-        const val = c.values?.[fid];
+        const val = own(c.values, fid);
         if (val === undefined || val === null) return false;
         if (Array.isArray(val)) {
           if (!val.includes(want)) return false;
@@ -1852,8 +1745,8 @@ export async function searchBoardCards(
   filtered = [...filtered].sort((a, b) => {
     if (sortBy.startsWith("field:")) {
       const fid = sortBy.slice(6);
-      const va = a.values?.[fid];
-      const vb = b.values?.[fid];
+      const va = own(a.values, fid);
+      const vb = own(b.values, fid);
       if (va == null && vb == null) return 0;
       if (va == null) return 1;
       if (vb == null) return -1;
@@ -1903,9 +1796,7 @@ export async function listCardActivity(
   options: { limit?: number; offset?: number } = {},
 ): Promise<{ items: KanbanCardActivityView[]; total: number }> {
   await mayRead(db, actor, orgId);
-  const card = await cardRow(db, orgId, cardId);
-  const board = await boardRow(db, orgId, card.boardId);
-  await requireBoardAccess(db, actor, board);
+  const { card } = await accessibleCard(db, actor, orgId, cardId);
   const limit = Math.max(1, Math.min(200, Math.floor(options.limit ?? 50)));
   const offset = Math.max(0, Math.floor(options.offset ?? 0));
   const [rows, countRows] = await Promise.all([
@@ -1967,7 +1858,7 @@ export async function exportBoardCsv(
         card.company?.name ?? "",
         card.stageEnteredAt,
         ...fieldDefs.map((f) => {
-          const val = card.values[f.id];
+          const val = own(card.values, f.id);
           if (val === undefined || val === null) return "";
           const optMap = optionLabels.get(f.id);
           if (f.type === "select" && optMap && typeof val === "string") return optMap.get(val) ?? val;
@@ -2011,8 +1902,8 @@ export async function importBoardCsv(
   const listByName = new Map(lists.map((l) => [l.name.trim().toLowerCase(), l.id]));
   const fieldByName = new Map((board.fields ?? []).map((f) => [f.name.trim().toLowerCase(), f]));
   const mapCol = (row: Record<string, string>, canonical: string): string => {
-    const mapped = input.mapping?.[canonical];
-    if (mapped && row[mapped] !== undefined) return row[mapped]!;
+    const mapped = own(input.mapping, canonical);
+    if (mapped && Object.hasOwn(row, mapped)) return row[mapped] ?? "";
     for (const [k, v] of Object.entries(row)) {
       if (k.trim().toLowerCase() === canonical) return v;
     }
@@ -2038,11 +1929,11 @@ export async function importBoardCsv(
       const doneRaw = (mapCol(r, "done") || mapCol(r, "concluído")).toLowerCase();
       const done = doneRaw === "true" || doneRaw === "1" || doneRaw === "sim" || doneRaw === "yes";
 
-      const values: Record<string, unknown> = {};
+      const values: Record<string, unknown> = Object.create(null);
       for (const [header, val] of Object.entries(r)) {
         const cleanVal = val.replace(/^'([=+\-@\t\r])/, "$1").trim();
         if (!cleanVal) continue;
-        const fieldKey = input.mapping?.[header] ?? header;
+        const fieldKey = own(input.mapping, header) ?? header;
         const def =
           (board.fields ?? []).find((f) => f.id === fieldKey) ?? fieldByName.get(fieldKey.trim().toLowerCase());
         if (!def) continue;

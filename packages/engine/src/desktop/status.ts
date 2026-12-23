@@ -3,6 +3,7 @@ import type { Database } from "@dougbot/db";
 import { getAgentCached } from "../agents";
 import type { MachineCaller, MachineStatus } from "../machine-hub";
 import { REMOVED_COMPUTER_MESSAGE } from "../machines";
+import { pairingAllowsOwner } from "../plan-access";
 import { toolMachineId } from "../right-hand-seats";
 
 /** Why the agent can't use its desktop, as a code (for the app) and a sentence (for the agent). */
@@ -80,8 +81,7 @@ export async function machineDesktopUseStatus(
   if (!machineId || !hub) return none("no_machine");
   const status = await hub.status(machineId);
   if (!status || status.id !== machineId || status.orgId !== orgId) return none("machine_removed", machineId);
-  if (ownerUserId && status.pairedByUserId !== undefined && status.pairedByUserId !== ownerUserId)
-    return none("not_ready", machineId);
+  if (ownerUserId && !pairingAllowsOwner(status.pairedByUserId, ownerUserId)) return none("not_ready", machineId);
   const mac = status.os === "darwin";
   if (
     mac &&

@@ -366,16 +366,6 @@ dialog h2[tabindex="-1"]:focus {
   font-family: var(--db-f-titulo);
   font-weight: 650;
 }
-.result__help {
-  margin: 0 0 10px;
-  font-size: 13.5px;
-  line-height: 20px;
-  color: var(--db-texto-2);
-  max-width: 60ch;
-}
-.result__hint {
-  display: none;
-}
 .ios-card {
   display: flex;
   align-items: center;
@@ -641,15 +631,13 @@ dialog h2[tabindex="-1"]:focus {
   color: var(--db-texto-leve);
   opacity: 1;
 }
-.composer__plus,
-.composer__mic {
+.composer__plus {
   border-radius: var(--dw-radius-full);
   background: var(--db-chapa-leve);
   box-shadow: var(--dw-e1);
   margin-bottom: 0;
 }
-.composer__plus:hover,
-.composer__mic:hover {
+.composer__plus:hover {
   background: var(--db-chapa);
 }
 .sendbtn {
@@ -1162,12 +1150,6 @@ dialog h2[tabindex="-1"]:focus {
   gap: 8px;
   min-width: 0;
   flex: 1 1 170px;
-}
-.iosmini__txt {
-  margin: 0;
-  font-size: 12.5px;
-  line-height: 17px;
-  color: var(--db-texto-2);
 }
 
 .wp-foot {
@@ -2034,32 +2016,6 @@ button.ios-app {
   width: 15px;
   height: 15px;
 }
-.result__help {
-  display: flex;
-  align-items: center;
-  gap: 8px;
-  flex-wrap: wrap;
-  margin: 0 0 10px;
-  font-size: 13.5px;
-  line-height: 20px;
-  color: var(--db-texto-2);
-}
-.result__help > .ic {
-  width: 16px;
-  height: 16px;
-  color: var(--db-verde-acento);
-  flex: none;
-}
-.side__note {
-  margin: 6px 6px 0;
-}
-.side__note .chip {
-  min-height: 26px;
-  padding: 2px 9px;
-  font-size: 11px;
-  white-space: normal;
-  text-align: left;
-}
 .ios-card {
   margin-bottom: 8px;
 }
@@ -2073,18 +2029,8 @@ button.ios-app {
 .ios-page .fold {
   margin-top: 6px;
 }
-.scard__chips {
-  margin-top: 2px;
-}
-.scard__chips .chip {
-  white-space: normal;
-  text-align: left;
-}
 .permcard__body.permcard__chips {
   margin: 0;
-}
-.sheet__lead--short {
-  margin-bottom: 8px;
 }
 
 @container (max-width: 560px) {
@@ -2093,13 +2039,6 @@ button.ios-app {
     white-space: normal;
     text-align: left;
   }
-}
-.scope-banner.scope-chips {
-  flex-direction: row;
-  flex-wrap: wrap;
-  align-items: center;
-  gap: 8px;
-  padding: 10px 12px;
 }
 .link-btn {
   display: inline-flex;

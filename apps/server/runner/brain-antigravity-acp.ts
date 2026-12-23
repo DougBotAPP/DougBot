@@ -291,6 +291,8 @@ export async function runAntigravityAcpTurn(t: AgyAcpSetup): Promise<"fallback" 
   /** What was refused (a permission the CLI asked for), for the nudge and the turn's error. */
   const refused: { action: string; display_name: string }[] = [];
   const used = { input: 0, output: 0, cacheRead: 0 };
+  let lastContext = 0;
+  let contextWindow = 0;
   let lastHeard = Date.now();
   let model = input.model;
   /** Prompts sent, and answered. */
@@ -366,6 +368,8 @@ export async function runAntigravityAcpTurn(t: AgyAcpSetup): Promise<"fallback" 
       return;
     }
     if (kind === "usage_update") {
+      lastContext = num(u.used) || lastContext;
+      contextWindow = num(u.size) || contextWindow;
       if (wake?.active) wake.settledAt = Date.now();
       return;
     }
@@ -724,6 +728,8 @@ export async function runAntigravityAcpTurn(t: AgyAcpSetup): Promise<"fallback" 
         source: "plan",
         ...(model ? { model } : {}),
         ...(used.cacheRead ? { cacheRead: used.cacheRead } : {}),
+        ...(lastContext ? { lastContextTokens: lastContext } : {}),
+        ...(contextWindow ? { contextWindow } : {}),
       });
     }
     const combinedAnswer = (text + clean(tail + leadBuffer)).trimEnd();

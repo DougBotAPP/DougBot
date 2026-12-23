@@ -1,4 +1,4 @@
-import { type Database, type Executor, eq, rowsOf, schema, sql } from "@dougbot/db";
+import { and, type Database, type Executor, eq, schema, sql } from "@dougbot/db";
 import {
   endpointModelId,
   isAutoModel,
@@ -9,7 +9,7 @@ import {
   parseCustomModel,
 } from "@dougbot/providers";
 import type { Agent } from "./agents";
-import { agentBrainSummaries, brainModelOptions, brainOf, claudeCodeModels } from "./brain-settings";
+import { agentBrainSummaries, brainOf, claudeCodeModels } from "./brain-settings";
 import type { BrainPlan } from "./brains/select";
 import type { BrainKind } from "./brains/types";
 import { caches } from "./cache";
@@ -104,37 +104,64 @@ export const ANSWER_FAST_CHOICE: AutoChoice = {
 };
 
 /**
- * What a CLI session thinks with when its model is "Automático" (docs/adr/doug-0068-agent-as-cli-session.md §12): one
- * model for every turn of the agent, the large tier and high effort, so a session never changes its reasoning midway
- * nor splits its cache. Stand-ins still take over for a limit or a provider's error.
- */
-export const CLI_SESSION_CHOICE: AutoChoice = {
-  tier: "large",
-  effort: "high",
-  reason: "A CLI session thinks with one model: large tier, high effort.",
-  source: "kept",
-};
-
-/**
- * Fixed default model for a computer/plan brain when `brainModel === "auto"` (docs/adr/doug-0093-stable-cli-session.md,
- * amending doug-0052): preserves the session's prompt cache instead of switching tiers per turn while matching
- * direct flagship quality (`opus`).
+ * The model of a computer brain on "Automático" (docs/adr/doug-0093-stable-cli-session.md, amending doug-0052): one per
+ * agent, so a session keeps its prompt cache instead of switching tiers per turn; the flagship on Claude Code, the
+ * account's own default elsewhere.
  */
 export function pinnedPlanModel(kind: BrainKind): string | undefined {
   if (kind === "claude_code") return "opus";
   return undefined;
 }
 
-/** Fixed default effort for a computer/plan brain when `brainEffort === "auto"` (docs/adr/doug-0093-stable-cli-session.md). */
-export const PINNED_PLAN_EFFORT: AutoEffort = "high";
+/**
+ * The effort of a computer brain on "Automático" (doug-0093, addendum of 2026-12-22): Claude Code's own default, the
+ * level measured to answer as well as `high` in a fifth less time. The other brains keep `high` until they are measured.
+ */
+const pinnedPlanEffort = (kind: BrainKind): AutoEffort => (kind === "claude_code" ? "medium" : "high");
 
-/** Fixed choice applied to computer/plan brains on `auto` without calling the per-turn judge (doug-0093). */
-export const PINNED_PLAN_CHOICE: AutoChoice = {
-  tier: "large",
-  effort: PINNED_PLAN_EFFORT,
-  reason: "Plan brain keeps a fixed flagship model and high effort per agent to preserve prompt cache.",
-  source: "kept",
-};
+/**
+ * What a computer brain on "Automático" thinks with, the same on every turn and with no judge asked (doug-0093, and
+ * docs/adr/doug-0068-agent-as-cli-session.md §12 for a CLI session). Stand-ins still take over for a limit or a
+ * provider's error.
+ */
+export function pinnedPlanChoice(kind: BrainKind, smallPlan = false): AutoChoice {
+  const effort = pinnedPlanEffort(kind);
+  if (smallPlan)
+    return {
+      tier: "medium",
+      effort,
+      reason: `The right hand on a small plan keeps the medium tier and ${effort} effort.`,
+      source: "kept",
+    };
+  return { tier: "large", effort, reason: `A computer brain keeps one model and ${effort} effort.`, source: "kept" };
+}
+
+/**
+ * Whether the right hand thinks on Claude's smallest paid plan (`pro`), its account's or the computer's own sign-in.
+ * There "Automático" is the medium tier (doug-0093 addendum 2026-12-23): it answers for the whole workspace, the
+ * flagship spent a five-hour window in one morning, and the medium tier did the same work for half of it.
+ */
+export async function rightHandOnSmallPlan(
+  db: Executor,
+  agent: Pick<Agent, "orgId" | "builtin">,
+  plan: { kind: BrainKind; machineId?: string | null; accountId?: string | null },
+): Promise<boolean> {
+  if (!isRightHand(agent) || plan.kind !== "claude_code" || !plan.machineId) return false;
+  const { machineAccounts, machines } = schema;
+  const [row] = plan.accountId
+    ? await db
+        .select({ plan: machineAccounts.plan })
+        .from(machineAccounts)
+        .where(and(eq(machineAccounts.orgId, agent.orgId), eq(machineAccounts.id, plan.accountId)))
+    : await db
+        .select({ plan: sql<string | null>`${machines.executors}->'claude'->>'plan'` })
+        .from(machines)
+        .where(and(eq(machines.orgId, agent.orgId), eq(machines.id, plan.machineId)));
+  return row?.plan === "pro";
+}
+
+/** A short question a computer brain answers from its conversation, on "Automático": the same model, thinking less. */
+export const READ_ANSWER_EFFORT: AutoEffort = "low";
 
 /**
  * What the agent's previous run where it answers (the same thread, or the channel's main timeline) thought with under
@@ -453,9 +480,7 @@ export function autoApplied(
     return out;
   }
   if (isAutoModel(plan.model)) {
-    const pinned =
-      choice === PINNED_PLAN_CHOICE ||
-      ("source" in choice && choice.source === "kept" && choice.tier === PINNED_PLAN_CHOICE.tier);
+    const pinned = choice.source === "kept" && choice.tier === "large";
     const model = pinned ? pinnedPlanModel(plan.kind) : brainModelForTier(plan.kind, choice.tier);
     if (model) out.brainModel = model;
   }

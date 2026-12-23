@@ -1,5 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
 import { type Database, eq, schema } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { createAgent, freeHandle, getAgent, NEW_AGENT_DEFAULTS, takenHandles } from "./agents";
 import { AGENT_LOOK, setAgentAppearance } from "./appearance";
 import { recordAudit } from "./audit";
@@ -42,14 +43,7 @@ export const X_AGENT = {
   ].join("\n"),
 } as const;
 
-export interface XRepliesView {
-  /** The workspace's X agent; null when it isn't set up (or its agent was deleted or archived). */
-  agent: { id: string; name: string; handle: string } | null;
-  /** DougBot's accounts on X that a reply mentions. */
-  handles: string[];
-  /** Whether you may set it up: makes an agent, so `create_agents`. */
-  canSetUp: boolean;
-}
+export type XRepliesView = AppApi.XReplies;
 
 async function agentOf(db: Database, orgId: string) {
   const [row] = await db

@@ -50,7 +50,7 @@ import {
   type ToolContext,
   wakesLater,
 } from "../src";
-import { chainOfRun } from "../src/consultations";
+import { chainOfRun, isHandledDuplicateWake } from "../src/consultations";
 import { continueRun } from "../src/continue-run";
 import { runErrorDetail } from "../src/runs";
 import { type Fixture, setup } from "./fixtures";
@@ -1444,6 +1444,83 @@ describe("tell_agent: what comes of work handed off comes back by itself (ADR 00
       input: { agent, message, ...more },
     });
   };
+  const ask = (run: AgentRun, agent: string, question: string) => {
+    if (!f.tools) throw new Error("no tools");
+    return f.tools.invoke(ctxOf(run), {
+      toolUseId: Bun.randomUUIDv7(),
+      name: "ask_agent",
+      input: { agent, question },
+    });
+  };
+
+  test("49f52ca3cf: parallel asks send each distinct question once per target and requester run", async () => {
+    f = await setup({ askAgent: true });
+    const targets = [await addInfra(), await addAgent("Ops")];
+    const questions = ["Check A", "Check a"];
+    for (const body of ["@dev check these", "@dev please check again"]) {
+      const run = await devRun(body);
+      for (const target of targets) {
+        for (const question of questions) {
+          await Promise.all([question, " " + question, question + "\n"].map((q) => ask(run, "@" + target.handle, q)));
+        }
+        const sent = (await consultations()).filter((r) => r.askerRunId === run.id && r.targetAgentId === target.id);
+        expect(sent.map((r) => r.question).sort()).toEqual(questions);
+      }
+      await ended(run.id);
+    }
+    expect(await consultations()).toHaveLength(2 * targets.length * questions.length);
+  });
+
+  test("a failed, expired or synthetic answer never prevents another attempt", async () => {
+    f = await setup({ askAgent: true });
+    const target = await addInfra();
+    const run = await devRun("@dev check these");
+    for (const status of ["failed", "expired", "answered"] as const) {
+      const question = "Check " + status;
+      await ask(run, "@infra", question);
+      const first = (await consultations()).find((r) => r.question === question);
+      if (!first) throw new Error("Missing first attempt");
+      await f.db
+        .update(schema.agentConsultations)
+        .set({ status, syntheticFailure: status === "answered", answer: "No usable answer" })
+        .where(eq(schema.agentConsultations.id, first.id));
+      await ask(run, "@infra", question);
+      const attempts = (await consultations()).filter((r) => r.question === question && r.targetAgentId === target.id);
+      expect(attempts.map((r) => r.status)).toEqual([status, "open"]);
+    }
+  });
+
+  test("2f92b3e1f6: a duplicate wake needs evidence for every reply and every inbox item", async () => {
+    f = await setup({ askAgent: true });
+    await addInfra();
+    await addAgent("Ops");
+    const run = await devRun("@dev check these");
+    await ask(run, "@infra", "Deploy status?");
+    await ask(run, "@ops", "Queue depth?");
+    const ids = (await consultations()).map((c) => c.id);
+    expect(ids).toHaveLength(2);
+    const unknown = Bun.randomUUIDv7();
+    const meta = (consultationIds: string[] | string) => ({
+      notice: { kind: "consult_reply", refs: { consultationIds } },
+    });
+    for (let mask = 0; mask < 4; mask++) {
+      for (const [i, id] of ids.entries()) {
+        await f.db
+          .update(schema.agentConsultations)
+          .set({ status: "answered", answer: "Ready", handledAt: mask & (1 << i) ? new Date() : null })
+          .where(eq(schema.agentConsultations.id, id));
+      }
+      for (let bits = 1; bits < 8; bits++) {
+        const batch = [...ids, unknown].filter((_, i) => bits & (1 << i));
+        for (const list of [batch, [...batch].reverse().join(","), [...batch, ...batch]]) {
+          expect(await isHandledDuplicateWake(f.db, run, meta(list))).toBe((mask & bits) === bits);
+        }
+      }
+      expect(await isHandledDuplicateWake(f.db, run, meta(ids), [unknown])).toBe(false);
+      expect(await isHandledDuplicateWake(f.db, run, meta(ids), [run.triggerMessageId])).toBe(false);
+    }
+  });
+
   /** The run another agent's note started (or joined). */
   const runFor = async (c: { targetRunId: string | null } | undefined) => {
     const [run] = await f.db

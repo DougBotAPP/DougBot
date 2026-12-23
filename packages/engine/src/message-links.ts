@@ -1,5 +1,6 @@
 import { and, type Database, type Executor, eq, inArray, isNull, schema } from "@dougbot/db";
 import { type MessagePlace, messagePath, parseMessageLink } from "@dougbot/tokens/message-links";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { UUID } from "./authority";
 import { channelCard } from "./channels";
 import { NotFoundError } from "./errors";
@@ -123,16 +124,7 @@ export async function describeMessages(db: Executor, orgId: string, ids: string[
 }
 
 /** A pasted message link's pill (`messageCard`): where the message is and who wrote it, never what it says. */
-export interface MessageCard {
-  id: string;
-  channelId: string;
-  /** The thread a reply is in; null for any other message. */
-  threadId: string | null;
-  kind: "channel" | "dm";
-  /** The channel's name, or who else is in the DM (people and agents, without the viewer). */
-  name: string;
-  author: string;
-}
+export type MessageCard = AppApi.MessageCard;
 
 /**
  * A message link's pill for `userId`: a channel's message when they can see that channel (its `#channel` card's rule),

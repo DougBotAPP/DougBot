@@ -2,11 +2,13 @@ import OpenAI from "openai";
 import type {
   FunctionTool,
   Response,
+  ResponseFunctionCallOutputItem,
   ResponseInputItem,
   ResponseOutputItem,
   ResponseStreamEvent,
 } from "openai/resources/responses/responses";
 import { MODEL_CATALOG } from "./catalog";
+import { initialUsage } from "./stream-usage";
 import {
   type ContentBlock,
   deniedError,
@@ -17,13 +19,14 @@ import {
   type ModelRequest,
   type ModelResult,
   oneShot,
-  type PartialUsage,
   PDF_MEDIA_TYPE,
   ProviderError,
   type StopReason,
   shortSaid,
   stableToolsFirst,
   systemText,
+  type ToolImage,
+  textOf,
 } from "./types";
 
 /**
@@ -80,13 +83,7 @@ export function createOpenAIProvider(
       { apiKey, organization, project, session, onDelta, onReasoning, onOutput },
     ): Promise<ModelResult> {
       const request = laidOut(input);
-      const partial: PartialUsage = {
-        inputTokens: null,
-        cacheReadTokens: 0,
-        cacheWriteTokens: 0,
-        outputTokens: null,
-        outputChars: 0,
-      };
+      const partial = initialUsage();
       const info = MODEL_CATALOG[request.model];
       const effort = muse
         ? museEffort(request.effort)
@@ -239,6 +236,13 @@ function museReply(content: ContentBlock[], at: number) {
   };
 }
 
+function attachment({ mediaType, name, data }: ToolImage): ResponseFunctionCallOutputItem {
+  const url = `data:${mediaType};base64,${data}`;
+  return mediaType === PDF_MEDIA_TYPE
+    ? { type: "input_file", filename: name ?? "file.pdf", file_data: url }
+    : { type: "input_image", image_url: url, detail: "auto" };
+}
+
 /** `breakpoints`: the history's end (a user text marked `cache`, `laidOut`) carries one. */
 function toInput(messages: ModelMessage[], breakpoints: boolean, reader: Reader): ResponseInputItem[] {
   const items: ResponseInputItem[] = [];
@@ -257,32 +261,14 @@ function toInput(messages: ModelMessage[], breakpoints: boolean, reader: Reader)
         });
       else if (b.type === "tool_use")
         items.push({ type: "function_call", call_id: b.id, name: b.name, arguments: JSON.stringify(b.input) });
-      else if (b.type === "tool_result")
+      else if (b.type === "tool_result") {
+        const text = b.isError ? `ERROR: ${b.content}` : b.content;
         items.push({
           type: "function_call_output",
           call_id: b.toolUseId,
-          output: b.images?.length
-            ? [
-                { type: "input_text", text: b.isError ? `ERROR: ${b.content}` : b.content },
-                ...b.images.map((i) =>
-                  i.mediaType === PDF_MEDIA_TYPE
-                    ? {
-                        type: "input_file" as const,
-                        filename: i.name ?? "file.pdf",
-                        file_data: `data:${PDF_MEDIA_TYPE};base64,${i.data}`,
-                      }
-                    : {
-                        type: "input_image" as const,
-                        image_url: `data:${i.mediaType};base64,${i.data}`,
-                        detail: "auto" as const,
-                      },
-                ),
-              ]
-            : b.isError
-              ? `ERROR: ${b.content}`
-              : b.content,
+          output: b.images?.length ? [inputText(text, false), ...b.images.map(attachment)] : text,
         });
-      else if (b.type === "opaque" && b.provider === reader.id) {
+      } else if (b.type === "opaque" && b.provider === reader.id) {
         if (!(reader.muse && museReply(m.content, at).dangling)) items.push(b.data as unknown as ResponseInputItem);
       }
       // Opaque blocks of another provider (e.g. Anthropic thinking) can't be replayed here.
@@ -325,7 +311,7 @@ function fromResponse(response: Response, provider: string): ModelResult {
           ? "end_turn"
           : "other";
   return {
-    text: content.map((b) => (b.type === "text" ? b.text : "")).join(""),
+    text: textOf(content),
     content,
     model: response.model,
     stopReason,

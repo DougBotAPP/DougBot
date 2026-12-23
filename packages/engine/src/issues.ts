@@ -16,6 +16,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { plainLine, plainLines } from "@dougbot/ui/markdown";
 import { getAgent } from "./agents";
 import { canTalkTo, speakerFor, talkError } from "./audience";
@@ -172,22 +173,7 @@ export interface IssueAudience {
  * an agent and no run is alive (it ended, failed or was stopped). With several
  * agents on it, the one whose run is alive, else the one whose run is the latest.
  */
-export interface IssueWork {
-  agentId: string;
-  runId: string | null;
-  state: "running" | "waiting_approval" | "waiting_input" | "stalled";
-  /** When the live run started, or when the work stopped (stalled). */
-  since: string;
-  /**
-   * The run's last tool calls, oldest first (safe labels only: built-in details, no connector inputs). A permission
-   * check also says when its command was refused or still waits on a person (`outcome`).
-   */
-  steps: { tool: string; detail?: string; at: string; outcome?: "refused" | "waiting" }[];
-  /** Stalled: how the last run ended, when it did not finish on its own. */
-  reason?: "failed" | "canceled" | "budget";
-  /** Stalled, and a person cleared it (`clearStalled`): it isn't said on the board, only on the task's own page. */
-  cleared?: true;
-}
+export type IssueWork = AppApi.IssueWork;
 
 /** One issue with its sub-issues. */
 export interface IssueDetailView extends IssueView {

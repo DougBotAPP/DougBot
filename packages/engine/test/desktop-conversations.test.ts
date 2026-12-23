@@ -62,3 +62,38 @@ test("beside the web's conversation, the desktop's becomes one of its tabs, list
   expect(row?.channelId).toBe(web.id);
   expect(row?.tabs?.map((t) => t.channelId)).toEqual([desktop.id]);
 });
+
+// afb5fd2aa7: tab ids are chosen by clients and can equal an existing channel id.
+// The old desktop and the shared conversation could both have opened the same tab.
+test("every desktop tab survives boot even when an app already used its fallback address", async () => {
+  f = await setup();
+  const desktop = await open();
+  await asDesktop(desktop.id);
+  const web = await open();
+  const channels = [web, desktop];
+  for (const reused of [false, true]) {
+    const id = crypto.randomUUID();
+    const tab = await open(id);
+    await asDesktop(tab.id);
+    channels.push(tab, await open(id));
+    const other = await open(tab.id);
+    if (!reused) await asDesktop(other.id);
+    channels.push(other);
+  }
+  channels.push(await open(desktop.id));
+  const sharedKeys = await Promise.all(channels.map((c) => keyOf(c.id)));
+  await boot();
+  const keys = await Promise.all(channels.map((c) => keyOf(c.id)));
+  expect(new Set(keys).size).toBe(channels.length);
+  for (const [i, c] of channels.entries()) {
+    const key = keys[i];
+    if (!key || !sharedKeys[i]) throw new Error("Missing DM");
+    if (!sharedKeys[i]?.includes("|x:desktop")) expect(key).toBe(sharedKeys[i]);
+    expect(key).not.toContain("|x:desktop");
+    expect((await open(key.split("|x:tab:")[1])).id).toBe(c.id);
+  }
+  await boot();
+  expect(await Promise.all(channels.map((c) => keyOf(c.id)))).toEqual(keys);
+  const tabs = await dmTabs(f.db, f.owner.id, f.org.id, f.agent.id);
+  expect(tabs.map((t) => t.id).sort()).toEqual(channels.map((c) => c.id).sort());
+});

@@ -25,10 +25,12 @@ export const ESSENTIAL_HEADING = "# Your memory (essential)";
 export const DELIVERY_HEADING = "# Delivering files";
 /**
  * Every CLI session's rule on files (doug-0068 addendum 2026-12-01), the lab's own: a file the agent makes on its
- * computer is delivered by attaching it, never by a path or by its content pasted in the reply.
+ * computer is delivered by attaching it, never by a path or by its content pasted in the reply. Only what the person
+ * asked for or needs as a file (addendum 2026-12-23 (3)): told to attach every file it made, an agent wrote a document
+ * that repeated its own reply and uploaded its scratch script, a third of what it wrote.
  */
 export const DELIVERY_RULE = `${DELIVERY_HEADING}
-Before your final answer, attach every file you made or changed with upload_file or save it with create_artifact. Never substitute a local path or pasted contents.`;
+Before your final answer, attach every file the person asked for or needs to have (what you made or changed for them) with upload_file, or save it with create_artifact. Never substitute a local path or pasted contents. An answer that fits in your reply goes in the reply alone: no document that repeats it. Your working scripts and notes stay on your computer unless they are what was asked for.`;
 
 const AVAILABLE_SKILLS_RE = /^Available skills/i;
 
@@ -38,6 +40,8 @@ const LEFT_OUT: readonly RegExp[] = [
   /^Team memory/i, // searchable with search_context; essentials are the agent's own
   /^(Your teammates now|The team now|Their agents now)/i, // changes every turn: asked when needed
   /^Your open tasks/i,
+  // The board moves with every card; the rule beside it says where to read it (`portal_board`).
+  /^The clients' posts now$/i,
   // The CLI lists `react` with its own description, which says the same (doug-0068 addendum 2026-12-05).
   /^Reacting$/i,
 ];
@@ -62,6 +66,22 @@ const VOLATILE = [
   /^Secrets on your computer$/i,
   /^Saved in your Vault$/i,
 ];
+/** Sections about who the agent talks to, which another person's session doesn't share. */
+const OF_THE_PERSON = [
+  /^Who you talk to$/i,
+  /^(Starting the team|Setting up their agents)$/i,
+  /^Their own computer$/i,
+  /^(Their first task|Someone new)$/i,
+  /^Doug Central$/i,
+  /^Team incident response$/i,
+];
+/**
+ * Read at the start of the conversation rather than in the system text (doug-0068 addendum 2026-12-23): the tools and
+ * the system text are what a provider caches for every session of the agent, and one different line there makes a new
+ * session write all of it again.
+ */
+export const opensConversation = (heading: string) => volatile(heading) || OF_THE_PERSON.some((r) => r.test(heading));
+
 const volatile = (heading: string) => VOLATILE.some((r) => r.test(heading));
 
 /** A section a CLI session never reads in its system text (`LEFT_OUT`): not dropped for want of room. */
@@ -378,4 +398,49 @@ export async function jobSkills(
       body: cliSkillBody(r.houseSkill, r.body),
     }))
     .filter((s) => s.body.trim().length > 0);
+}
+
+/**
+ * A replacement transcript (doug-0092), after the history reader has scoped and scrubbed it. The CLI can
+ * look up complete messages by text. Keep lookup ids on excerpts, attachments, work receipts and the latest
+ * exchange. Don't touch the other packet formats (routine, checkpoint or new chat).
+ */
+export function leanHandoff(packet: string): string {
+  const opening = "Continue this DougBot conversation.\nThe conversation so far (previous conversation excerpts).";
+  if (!packet.startsWith(opening)) return packet;
+  const recent = "\n--- recent messages ---\n\n";
+  const older = "\n\n--- older excerpts ---";
+  const steps = "\n\n--- captured work steps ---\n\n";
+  // A delimiter in quoted conversation text makes the structure ambiguous. Keep the original in that case.
+  const [header, messages, extra] = packet.split(recent);
+  if (!header || !messages || extra !== undefined) return packet;
+  const [body, rest, more] = messages.split(older);
+  if (!body || !rest || more !== undefined) return packet;
+  const [excerpts, work, duplicate] = rest.split(steps);
+  if (excerpts === undefined || !work || duplicate !== undefined) return packet;
+
+  const rows = body.split(/\n\n(?=\[messageId: )/);
+  const receipts = new Set([...work.matchAll(/^\[messageId: ([^\]]+)\]$/gm)].map((m) => m[1]));
+  const latest = new Set<string>();
+  for (let i = rows.length - 1; i >= 0; i--) {
+    const row = rows[i] ?? "";
+    const match = /^\[messageId: ([a-f0-9-]{36})\]\n(?=\[\d{4}-\d\d-\d\dT[\d:.]+Z\] (user|assistant)\b)/.exec(row);
+    if (!match?.[1] || !match[2]) return packet;
+    const id = match[1];
+    const author = match[2];
+    if (latest.has(author) && !receipts.has(id) && !row.includes("[... omitted") && !row.includes("[attachment:"))
+      rows[i] = row.slice(match[0].length);
+    latest.add(author);
+  }
+  return [
+    header.replace(
+      "Omitted details remain available: discover history_search and history_read. They read all messages of this conversation. Excerpts are not a complete summary.",
+      "Partial history. Find any message here with history_search, then history_read by messageId.",
+    ),
+    recent,
+    rows.join("\n\n"),
+    ...(excerpts ? [older, excerpts] : []),
+    steps,
+    work,
+  ].join("");
 }

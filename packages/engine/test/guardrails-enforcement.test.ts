@@ -200,6 +200,33 @@ describe("the domain policy", () => {
   });
 });
 
+test("d4ab307d56: approved messages still obey current destinations and cannot be changed to pass DLP", async () => {
+  const { db, owner, org, tools } = await world();
+  const ctx = await personRun();
+  const input = { to: "team@company.example", body: `CPF ${CPF}` };
+  await policies({ requireApproval: { tools: [SEND_EMAIL.name] } });
+  const outcomes = [];
+  for (const change of ["recipient", "block", "redact", "allow"] as const) {
+    await policies({ outbound: { emailDomainsMode: "off" }, dlp: { mode: "off" } });
+    const request = await invoke(ctx, SEND_EMAIL, input);
+    if (request.type !== "approval") throw new Error("expected approval");
+    const { id } = request.approval;
+    await decideApproval(fx(), owner.id, org.id, id, { decision: "approve" });
+    const [approved] = await db.select().from(schema.approvals).where(eq(schema.approvals.id, id));
+    if (!approved || !tools) throw new Error("missing approval or gateway");
+    if (change === "recipient")
+      await policies({ outbound: { emailDomainsMode: "denylist", emailDomains: ["company.example"] } });
+    else if (change !== "allow") await policies({ dlp: { mode: change } });
+    const output = await tools.executeApproved(ctx, approved);
+    outcomes.push(output.isError ? output.data?.refusal : "allowed");
+  }
+  expect(outcomes).toEqual([GUARDRAIL_REFUSALS.outbound, GUARDRAIL_REFUSALS.dlp, GUARDRAIL_REFUSALS.dlp, "allowed"]);
+  expect(calls.map((call) => call.input)).toEqual([input]);
+  const refused = (await toolCallsOf(SEND_EMAIL.name)).filter((row) => row.outcome === "refused");
+  expect(refused).toHaveLength(3);
+  expect(JSON.stringify(refused.filter((row) => row.details?.refusal === GUARDRAIL_REFUSALS.dlp))).not.toContain(CPF);
+});
+
 describe("the recipient policy", () => {
   test("email domains: a send to a blocked domain is refused, an allowed one goes, reading the inbox is never held", async () => {
     await world();
