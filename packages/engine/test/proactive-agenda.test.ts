@@ -246,7 +246,7 @@ test("Google briefings and follow-ups share a calendar read, filter invalid time
 
 test("linked tasks enrich a briefing only when readable, without turning a deadline into a time block", async () => {
   f = await setup();
-  const guest = await addMember(f.db, f.org.id, "member", "Gabriel");
+  const guest = await addMember(f.db, f.org.id, "member", "agenda-guest");
   const sensitive = await createAgendaTask(deps(), f.owner.id, f.org.id, { title: "Secret", day });
   await event("Launch", "09:15", "09:45", { issueId: sensitive.id, participants: [{ type: "person", id: guest.id }] });
   const owner = await agendaSignals(f.db, query());
