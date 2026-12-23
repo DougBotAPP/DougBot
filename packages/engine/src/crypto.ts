@@ -31,7 +31,8 @@ export type KeyPurpose =
   | "jev-trial"
   | "connector-media"
   | "scroll-tests"
-  | "account-tokens";
+  | "account-tokens"
+  | "wallet-recovery";
 
 function deriveKey(masterSecret: string, purpose: KeyPurpose): Buffer {
   return Buffer.from(hkdfSync("sha256", masterSecret, "agentes.chat", `agentes.chat/${purpose}/v1`, 32));

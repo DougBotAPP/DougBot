@@ -7,6 +7,7 @@
  * (`docker compose run --rm agentes telemetry`) prints the next usage report
  * and sends nothing.
  */
+import { createZimMedia } from "@dougbot/adapters";
 import { loadConfig } from "@dougbot/config";
 import { createDatabase, eq, or, schema } from "@dougbot/db";
 import {
@@ -18,8 +19,10 @@ import {
   passwordLinkNobody,
   passwordLinkNote,
   reattachWalletRelay,
+  reclaimByHand,
   revokeBugInvites,
   walletRelayCredentials,
+  walletRelayInstallationFacts,
 } from "@dougbot/engine";
 import { createLogger } from "./logger";
 import { commandOrigin } from "./public-tunnel";
@@ -175,6 +178,35 @@ if (process.argv[2] === "wallet-relay-reattach") {
   process.stdout.write(`${made.id}.${made.secret}\n`);
   await new Promise((resolve) => process.stdout.write("", resolve));
   process.exit(0);
+}
+
+// On DougBot's site, for a server installed again that can't prove it by itself (a private address, its `.env` gone):
+// `main.ts wallet-relay-reclaim <old installation id> <new installation id>` moves the old one's paid credits to the new
+// one's first workspace (docs/adr/doug-0135-doug-wallet.md, addendum 2026-12-23). `--yes` does it; without it, the facts.
+if (process.argv[2] === "wallet-relay-reclaim") {
+  const [from = "", to = "", yes = ""] = process.argv.slice(3);
+  const config = loadConfig();
+  if (!from || !to || !config.ZIM_MEDIA_URL || !config.ZIM_MEDIA_SECRET) {
+    process.stderr.write("On DougBot's site: wallet-relay-reclaim <old id> <new id> [--yes]\n");
+    process.exit(1);
+  }
+  const database = createDatabase({ url: config.DATABASE_URL, poolMax: 1 });
+  for (const id of [from, to]) {
+    const facts = await walletRelayInstallationFacts(database.db, id);
+    process.stderr.write(`${JSON.stringify(facts ?? { id, unknown: true })}\n`);
+  }
+  if (yes === "--yes") {
+    const media = createZimMedia({ url: config.ZIM_MEDIA_URL, secret: config.ZIM_MEDIA_SECRET });
+    const moved = await reclaimByHand({ db: database.db, media }, from, to);
+    process.stderr.write(moved ? `Moved ${moved.credits} credits.\n` : "Refused: these two can't be joined.\n");
+    if (!moved) process.exitCode = 1;
+  } else {
+    process.stderr.write(
+      "Nothing moved. Check that the asker owns both (the Mercado Pago payment id of a top-up), then add --yes.\n",
+    );
+  }
+  await database.close();
+  process.exit();
 }
 
 if (process.argv[2] === "wallet-relay-attach") {

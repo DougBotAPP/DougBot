@@ -52,7 +52,9 @@ function installationUrl(raw: unknown): string | null {
   }
 }
 
-const b64url = (uuid: string) => Buffer.from(uuid.replaceAll("-", ""), "hex").toString("base64url");
+/** An id as it is written in a wallet's key: a uuid's 16 bytes as 22 characters of base64url. */
+export const walletKeyId = (uuid: string) => Buffer.from(uuid.replaceAll("-", ""), "hex").toString("base64url");
+const b64url = walletKeyId;
 
 /**
  * The wallet service's key for an installation's workspace: `r_<installation>_<workspace>`, each uuid's 16 bytes as 22
@@ -145,14 +147,15 @@ export async function noteCraftUnlock(db: Database, installationId: string, now 
  * it says it has now, kept, so only an authenticated installation ever moves its own address (a top-up's return
  * address is checked against it, §5). `workspace`: the call names one of its workspaces (`x-dougbot-org`, a uuid);
  * only such a call marks the installation used (addendum 2026-12-05), so a registration that only reads `services`
- * is still forgotten.
+ * is still forgotten. The first one it names is kept (`firstOrgId`): its wallet receives the credits of the same
+ * server's older installation (`reclaimWalletRelayCredits`).
  */
 export async function authenticateWalletRelay(
   db: Database,
   bearer: string | null | undefined,
   publicUrl?: string | null,
   now = new Date(),
-  workspace = false,
+  workspace: string | boolean = false,
 ): Promise<WalletRelayInstallation | "unauthorized" | "blocked"> {
   const token = (bearer ?? "").replace(/^Bearer\s+/i, "").trim();
   const dot = token.indexOf(".");
@@ -165,9 +168,15 @@ export async function authenticateWalletRelay(
   if (row.blockedAt) return "blocked";
   const address = installationUrl(publicUrl);
   const moved = address !== null && address !== row.publicUrl;
-  const first = row.usedAt === null && workspace;
-  if (moved || first || now.getTime() - row.lastSeenAt.getTime() >= SEEN_EVERY_MS) {
-    const set = { lastSeenAt: now, ...(moved ? { publicUrl: address } : {}), ...(first ? { usedAt: now } : {}) };
+  const first = row.usedAt === null && workspace !== false;
+  const org = row.firstOrgId === null && isUuid(workspace) ? workspace : null;
+  if (moved || first || org || now.getTime() - row.lastSeenAt.getTime() >= SEEN_EVERY_MS) {
+    const set = {
+      lastSeenAt: now,
+      ...(moved ? { publicUrl: address } : {}),
+      ...(first ? { usedAt: now } : {}),
+      ...(org ? { firstOrgId: org } : {}),
+    };
     await db.update(installations).set(set).where(eq(installations.id, row.id));
     Object.assign(row, set);
   }

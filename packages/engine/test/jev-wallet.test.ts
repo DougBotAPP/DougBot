@@ -69,6 +69,7 @@ function fakeRelay(answer: (org: string) => Response | Promise<Response>) {
     },
     available: () => true,
     registered: () => true,
+    prove: async () => null,
   };
   return { relay, asked };
 }

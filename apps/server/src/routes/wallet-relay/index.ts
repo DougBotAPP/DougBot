@@ -2,6 +2,7 @@ import { ZimMediaError, type ZimMediaTransport, zimMediaHmacTransport } from "@d
 import {
   authenticateWalletRelay,
   isUuid,
+  noteWalletRecovery,
   registerWalletRelay,
   relayPassthrough,
   WALLET_RELAY_LIMITS,
@@ -73,7 +74,7 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
       c.req.header("x-dougbot-public-url"),
       new Date(),
       // Only a call for one of its workspaces makes a registration used (addendum 2026-12-05).
-      isUuid(c.req.header("x-dougbot-org")),
+      workspaceOf(c.req.header("x-dougbot-org")),
     );
     if (who === "unauthorized") return relayError(c, 401, "unauthorized", "Unknown installation or wrong secret");
     if (who === "blocked")
@@ -86,6 +87,8 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
   });
 
   app.get("/services", async (c) => {
+    // What proves this server is the same one after its database is lost (addendum 2026-12-23): only its hash is kept.
+    await noteWalletRecovery(db, c.get("installation"), c.req.header("x-dougbot-recovery"));
     // What this server offers its own workspaces, less what the relay keeps from other installations: the house voice
     // only where the relay's voices serve it (`WALLET_RELAY_HOUSE_VOICE`, §8.2); Gemini Live and the house phone line
     // only where their routers have what they need (addendum 2026-12-11).
@@ -240,6 +243,8 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
   });
   return app;
 }
+
+const workspaceOf = (org: string | undefined) => (org !== undefined && isUuid(org) ? org : false);
 
 /** The wallet service's refusal, in its own shape and status. */
 function walletRefusal(c: Context<WalletRelayEnv>, error: ZimMediaError) {
