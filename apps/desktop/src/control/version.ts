@@ -2,13 +2,13 @@ import { CLOUD_SERVER } from "@dougbot/client/lib/server";
 
 /**
  * The "new version" check (ADR 0036 §9): `GET https://dougbot.app/api/desktop/latest?target=…&arch=…`
- * at start and every 6 hours. A newer version shows the notes and "Update and reopen" (the Tauri
+ * at start and every 15 minutes. A newer version shows the notes and "Update and reopen" (the Tauri
  * updater, `update_install`); the download link and the manual steps are the fallback.
  */
 
 /** Where the app's own updates come from, whichever server it opens. */
 export const SITE_URL = CLOUD_SERVER;
-export const CHECK_EVERY_MS = 6 * 60 * 60 * 1000;
+export const CHECK_EVERY_MS = 15 * 60 * 1000;
 
 /** The release's target for Rust's OS name (`std::env::consts::OS`), as the updater names it too. */
 export function targetParam(os: string): string {
@@ -119,22 +119,36 @@ export function noteLines(notes: string | undefined): string[] {
 }
 
 /**
- * Preferences › Updates › "Install updates by itself, at night": unset, on for everyone, with the server here or one
- * elsewhere (docs/adr/doug-0077-self-host-updates.md), so the app keeps up as the servers do.
+ * Preferences › Updates › "Install updates by itself": unset, on for everyone, with the server here or one elsewhere
+ * (docs/adr/doug-0077-self-host-updates.md), so the app keeps up as the servers do.
  */
 export const AUTO_UPDATE_PREF = "autoUpdate";
 
 export const autoUpdateOn = (pref: boolean | null) => pref ?? true;
 
-/** The night's install window, local time: from 03:00 until 05:00. */
+/** The last install the app started by itself: which version, and when. Kept across reopens. */
+export const AUTO_TRY_PREF = "autoUpdateTry";
+
+export interface AutoTry {
+  version: string;
+  at: number;
+}
+
+/** Nobody touches the computer for this long before an update installs by itself. */
+export const QUIET_SECONDS = 10 * 60;
+/** A version that failed to install is downloaded again only after this: each try is the whole build. */
+export const RETRY_MS = 6 * 60 * 60 * 1000;
+
+/** The hours an update installs in even where the system can't say whether anyone is there: from 03:00 until 05:00. */
 const NIGHT_FROM = 3;
 const NIGHT_UNTIL = 5;
 
-/**
- * The night `now` falls in, while it is inside the install window ("2026-11-12"), else null: one try per night.
- */
-export function installNight(now: Date): string | null {
+/** Whether `version` may be tried now: another one than the last tried, or that one long enough ago. */
+export const mayTry = (version: string, last: AutoTry | null, now: number): boolean =>
+  last?.version !== version || now - last.at >= RETRY_MS;
+
+/** Whether now is a moment nobody would notice: away from the computer for `QUIET_SECONDS`, or the night. */
+export function quietMoment(quietSeconds: number, now: Date): boolean {
   const hour = now.getHours();
-  if (hour < NIGHT_FROM || hour >= NIGHT_UNTIL) return null;
-  return `${now.getFullYear()}-${now.getMonth() + 1}-${now.getDate()}`;
+  return quietSeconds >= QUIET_SECONDS || (hour >= NIGHT_FROM && hour < NIGHT_UNTIL);
 }

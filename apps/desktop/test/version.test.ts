@@ -3,11 +3,14 @@ import {
   archParam,
   autoUpdateOn,
   compareVersions,
-  installNight,
   isNewer,
   latestUrl,
+  mayTry,
   noteLines,
   parseLatest,
+  QUIET_SECONDS,
+  quietMoment,
+  RETRY_MS,
   targetParam,
   updateStateOf,
 } from "../src/control/version";
@@ -70,12 +73,21 @@ describe("latest release", () => {
   });
 });
 
-describe("night install", () => {
-  test("only from 03:00 until 05:00, one key per night", () => {
-    expect(installNight(new Date(2026, 10, 12, 2, 59))).toBeNull();
-    expect(installNight(new Date(2026, 10, 12, 3, 0))).toBe("2026-11-12");
-    expect(installNight(new Date(2026, 10, 12, 4, 59))).toBe("2026-11-12");
-    expect(installNight(new Date(2026, 10, 12, 5, 0))).toBeNull();
+describe("installing by itself", () => {
+  const noon = new Date(2026, 10, 12, 12, 0);
+  test("any hour once nobody is at the computer; in the night without knowing", () => {
+    expect(quietMoment(QUIET_SECONDS - 1, noon)).toBe(false);
+    expect(quietMoment(QUIET_SECONDS, noon)).toBe(true);
+    expect(quietMoment(0, new Date(2026, 10, 12, 2, 59))).toBe(false);
+    expect(quietMoment(0, new Date(2026, 10, 12, 3, 0))).toBe(true);
+    expect(quietMoment(0, new Date(2026, 10, 12, 5, 0))).toBe(false);
+  });
+  test("a version that failed waits before the next try; a newer one doesn't", () => {
+    const last = { version: "0.8.67", at: 1_000 };
+    expect(mayTry("0.8.67", null, 1_000)).toBe(true);
+    expect(mayTry("0.8.67", last, 1_000 + RETRY_MS - 1)).toBe(false);
+    expect(mayTry("0.8.67", last, 1_000 + RETRY_MS)).toBe(true);
+    expect(mayTry("0.8.68", last, 1_001)).toBe(true);
   });
   test("unset is on, a choice wins", () => {
     expect(autoUpdateOn(null)).toBe(true);

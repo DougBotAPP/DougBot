@@ -331,7 +331,7 @@ Unless it has builds of its own (`DESKTOP_RELEASES_TOKEN`), the page that offers
 Devices, and onboarding's computer step) asks DougBot for its newest version as it opens, from
 your browser or the app's window: the request names the system and, like any request a page makes to
 another site, carries this instance's address (its `Origin` header) and the browser's IP. The app asks
-DougBot for its own updates when it starts and every 6 hours, naming its system and processor (its
+DougBot for its own updates when it starts and every 15 minutes, naming its system and processor (its
 version too, when it installs one). On Linux the AppImage updates itself; a deb downloads the new deb.
 
 </details>
@@ -1499,7 +1499,7 @@ carry nothing about the instance beyond what any download does: the installer
 (`curl -fsSL https://dougbot.app/install`), the compose file the setup fetches into a folder that has
 none (`https://dougbot.app/install/docker-compose.yml`), the packages that run it without Docker
 (`https://dougbot.app/api/native/latest` names them, `/api/native/download/…` serves them), and
-the desktop app's own updates: a check at start and every 6 hours
+the desktop app's own updates: a check at start and every 15 minutes
 (`https://dougbot.app/api/desktop/latest`, naming its system and processor) and, when it installs
 one, `https://dougbot.app/api/desktop/update` (its version and package type too) and
 `/api/desktop/download/…`. The page that offers the app asks
@@ -2146,7 +2146,8 @@ between looks can be missed),
 and a version tag or digest in `DOUGBOT_IMAGE` holds that version. It works wherever Docker runs
 DougBot: Linux, a Mac (Docker Desktop, OrbStack, Colima) and Windows (Docker Desktop, from WSL 2 or
 PowerShell). A server installed before the updater existed gets it with one upgrade by hand, below.
-The server the desktop app runs on a Mac or a PC updates with the app, at night.
+The server the desktop app runs on a Mac or a PC updates with the app, once nobody uses
+the computer for 10 minutes and no agent works there, or at night.
 
 By hand: download the compose file again with each release, since a release can change it, then pull and
 restart. Take it from the release's tag (here `v1.2.3`, the newest on the
