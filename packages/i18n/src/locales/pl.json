@@ -29216,7 +29216,11 @@
     "wait": {
       "thinking": "Myśli…",
       "held": "Czeka na zatwierdzenie…",
-      "said": "„{{text}}”"
+      "said": "„{{text}}”",
+      "elapsed": "Pracuje od {{time}}",
+      "opaque": "Ten model nie pokazuje kroków; nadal pracuje.",
+      "show": "Pokaż szczegóły",
+      "hide": "Ukryj szczegóły"
     },
     "retry": {
       "next": "Dostawca niedostępny · ponowna próba za {{seconds}} s (próba {{attempt}})",

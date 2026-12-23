@@ -27095,7 +27095,11 @@
     "wait": {
       "thinking": "思考中…",
       "held": "等待审批…",
-      "said": "“{{text}}”"
+      "said": "“{{text}}”",
+      "elapsed": "已工作 {{time}}",
+      "opaque": "此模型不显示分步过程；它仍在工作。",
+      "show": "显示详情",
+      "hide": "隐藏详情"
     },
     "retry": {
       "next": "服务商暂不可用 · {{seconds}} 秒后重试（第 {{attempt}} 次）",

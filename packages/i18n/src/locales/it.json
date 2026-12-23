@@ -28516,7 +28516,11 @@
     "wait": {
       "thinking": "Sta pensando…",
       "held": "In attesa di approvazione…",
-      "said": "«{{text}}»"
+      "said": "«{{text}}»",
+      "elapsed": "Sta lavorando da {{time}}",
+      "opaque": "Questo modello non mostra i passaggi; sta ancora lavorando.",
+      "show": "Mostra dettagli",
+      "hide": "Nascondi dettagli"
     },
     "retry": {
       "next": "Provider non disponibile · nuovo tentativo tra {{seconds}} s (tentativo {{attempt}})",

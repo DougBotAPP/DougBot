@@ -646,12 +646,26 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
   padding-left: calc(var(--name-face, 24px) + 8px);
 }
 .calm-typing-wrap {
+  position: relative;
   display: flex;
   flex-direction: column;
   align-items: flex-start;
   gap: 6px;
   max-width: 100%;
   min-width: 0;
+}
+/* The expanded reasoning floats above the line: opening it never shifts the conversation or the composer. */
+.calm-typing-wrap > .calm-reasoning,
+.vd-inl-wrap > .calm-reasoning {
+  position: absolute;
+  left: 0;
+  bottom: calc(100% + 6px);
+  z-index: 5;
+  width: min(560px, calc(100vw - 48px));
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.12);
+}
+.vd-inl-wrap {
+  position: relative;
 }
 .calm-typing {
   display: inline-flex;
@@ -945,4 +959,18 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
   white-space: pre-wrap;
   word-break: break-word;
   color: var(--muted);
+}
+.calm-reasoning__live {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+}
+.calm-reasoning__elapsed {
+  color: var(--muted);
+  font-size: 11.5px;
+  font-variant-numeric: tabular-nums;
+}
+.calm-reasoning__opaque {
+  color: var(--muted);
+  font-size: 12px;
 }

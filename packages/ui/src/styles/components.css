@@ -7784,6 +7784,49 @@ html:not([data-pointer]) .ac-react:focus-visible {
   text-overflow: ellipsis;
 }
 /* Send: a compact primary button of the ruler (32, r10), dim until there is something to send. */
+.ac-composer__stop {
+  flex: none;
+  height: var(--control-h-sm);
+  min-width: var(--control-h-sm);
+  padding: 0 10px;
+  border-radius: var(--control-r-sm);
+  border: 1px solid color-mix(in srgb, var(--danger, #b42318) 35%, transparent);
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  font: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  cursor: pointer;
+  background: color-mix(in srgb, var(--danger, #b42318) 10%, var(--bg, transparent));
+  color: var(--danger, #b42318);
+}
+.ac-composer__stop:hover {
+  background: color-mix(in srgb, var(--danger, #b42318) 18%, var(--bg, transparent));
+}
+.ac-composer__stop:disabled {
+  cursor: default;
+  opacity: 0.7;
+}
+.ac-composer__stop:focus-visible {
+  outline: 2px solid var(--focus, #2563eb);
+  outline-offset: 2px;
+}
+.ac-composer__stop-text {
+  white-space: nowrap;
+}
+.ac-composer__stop-row {
+  display: flex;
+  justify-content: flex-end;
+  padding: 0 8px 6px;
+}
+@media (max-width: 560px) {
+  .ac-composer__stop {
+    min-height: 44px;
+    min-width: 44px;
+  }
+}
 .ac-composer__send {
   margin-left: auto;
   flex: none;

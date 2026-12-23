@@ -4,13 +4,13 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { join } from "node:path";
-import type { Message } from "@dougbot/client";
+import type { LiveRun, Message } from "@dougbot/client";
 import { markedPieces, markFaced, markInk } from "@dougbot/client/lib/activity";
 import { mentionsHandle } from "@dougbot/client/lib/markdown";
 import { apiProviderOf } from "@dougbot/client/lib/providers";
 import { splitAtNames, wordIndex } from "@dougbot/client/lib/text";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
-import type { ReactElement } from "react";
+import { type ReactElement, useState } from "react";
 import { ActorWho, AgentAvatar, withAgentFace, withAgentFaces } from "@/components/AgentAvatar";
 import { SidebarHorizon } from "@/components/Sky";
 import { boldNames, CalmTyping } from "@/components/WorkingLine";
@@ -403,6 +403,67 @@ describe("agent faces in a line of text", () => {
     const line = document.querySelector("p") as HTMLElement;
     expect(line.firstChild?.textContent).toBe("Maximizando a janela · ");
     expect(line.querySelector(".ac-who b")?.textContent).toBe("Max");
+  });
+});
+
+describe("live reasoning disclosure (doug-0226)", () => {
+  const baseRun = (extra: Partial<LiveRun> = {}): LiveRun => ({
+    runId: "r-live",
+    agentId: ADA_ID,
+    channelId: ENG_ID,
+    status: "running",
+    startedAt: Date.now() - 12_000,
+    threadId: "t-live",
+    ...extra,
+  });
+
+  test("with reasoning: toggles aria-expanded, updates live as text, keeps markup as text, clears with the run", async () => {
+    let setRun: (run: LiveRun | undefined) => void = () => {};
+    function Probe() {
+      const [run, set] = useState<LiveRun | undefined>(baseRun({ reasoning: "Primeira linha\n" }));
+      setRun = set;
+      return <CalmTyping agentId={ADA_ID} label="Ada está trabalhando" liveRun={run} now={Date.now()} />;
+    }
+    await renderPage(<Probe />, { api: createFakeApi(seedState()), org: true });
+    await settle(2);
+    const toggle = () => document.querySelector(".calm-typing__toggle") as HTMLButtonElement;
+    expect(toggle().getAttribute("aria-expanded")).toBe("false");
+    expect(document.querySelector(".calm-reasoning")).toBeNull();
+    await act(async () => fireEvent.click(toggle()));
+    expect(toggle().getAttribute("aria-expanded")).toBe("true");
+    const panel = () => document.querySelector(".calm-reasoning") as HTMLElement;
+    expect(panel().textContent).toContain("Trabalhando há");
+    expect(panel().textContent).toContain("Primeira linha");
+    // Live update; HTML-looking text is never parsed as markup.
+    await act(async () => setRun(baseRun({ reasoning: "<script>alert(1)</script>\nÚltimo passo" })));
+    expect(panel().textContent).toContain("<script>alert(1)</script>");
+    expect(panel().querySelector("script")).toBeNull();
+    expect(document.querySelector(".calm-typing__phrase")?.textContent).toBe("Último passo");
+    // The run ends: the live block disappears (nothing pending, no ghost reasoning).
+    await act(async () => setRun(undefined));
+    expect(document.querySelector(".calm-reasoning")).toBeNull();
+    expect(document.querySelector(".calm-typing__phrase")?.textContent ?? "").not.toContain("Último passo");
+  });
+
+  test("without reasoning (opaque): the panel still opens, shows elapsed time and a clear notice", async () => {
+    await renderPage(
+      <CalmTyping
+        agentId={ADA_ID}
+        label="Ada está trabalhando"
+        liveRun={baseRun({ status: "thinking", step: { tool: "read_file" } })}
+        now={Date.now()}
+      />,
+      { api: createFakeApi(seedState()), org: true },
+    );
+    await settle(2);
+    const toggle = document.querySelector(".calm-typing__toggle") as HTMLButtonElement;
+    expect(toggle).not.toBeNull();
+    expect(toggle.getAttribute("aria-expanded")).toBe("false");
+    await act(async () => fireEvent.click(toggle));
+    expect(toggle.getAttribute("aria-expanded")).toBe("true");
+    const panel = document.querySelector(".calm-reasoning") as HTMLElement;
+    expect(panel.textContent).toContain("Trabalhando há");
+    expect(panel.textContent).toContain("Este modelo não mostra o passo a passo; ainda está trabalhando.");
   });
 });
 

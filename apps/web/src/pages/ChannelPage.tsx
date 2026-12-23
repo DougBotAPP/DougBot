@@ -498,6 +498,7 @@ import {
   BarStep,
   CalmTyping,
   ConsultClock,
+  LiveReasoningText,
   TypingMark,
   WorkingStack,
 } from "@/components/WorkingLine";
@@ -1186,8 +1187,8 @@ function ChannelView({
   const { canStop: mayStop, stop: stopRun } = useStopRun();
   const stoppableKey = useStreamsStructural((s) =>
     scopedRuns(s)
-      .filter((r) => isStoppable(r) && !r.stopping)
-      .map((r) => r.runId)
+      .filter((r) => isStoppable(r))
+      .map((r) => `${r.runId}${r.stopping ? "!" : ""}`)
       .join(" "),
   );
   /** The most recent run at work here (anyone writing chooses "Juntar" or "Parar e mandar" for it). */
@@ -1196,10 +1197,10 @@ function ChannelView({
         .filter((r) => isStoppable(r) && !r.stopping)
         .at(-1)
     : undefined;
-  /** The most recent run here that I may stop. */
+  /** The most recent run here that I may stop (a stopping one stays for its "Parando…" label). */
   const stopTarget = stoppableKey
     ? scopedRuns(live.get().streams)
-        .filter((r) => isStoppable(r) && !r.stopping && mayStop(r))
+        .filter((r) => isStoppable(r) && mayStop(r))
         .at(-1)
     : undefined;
   // "Ir para" from another conversation's results: they stay open here.
@@ -3613,17 +3614,16 @@ function ChannelView({
           onReview: (take) => setReviewTake(take),
         }
       : undefined;
-  // While an agent works here: the send button turns into stop (box empty); a message sent with ↵ joins what it does,
-  // with ⌘↵ stops it to be read now (anyone who writes, the stop button only for who may stop it).
+  // While an agent works here: the send button stays Send; a message sent with ↵ joins what it does, with ⌘↵ stops
+  // it to be read now (anyone who writes, the dedicated stop button only for who may stop it, always visible).
   const stopName = stopTarget ? (dir.agentById.get(stopTarget.agentId)?.name ?? t("channel.unknownAgent")) : "";
   const stopGrammar = agentGrammar(stopName);
   const working = stopTarget
     ? {
         stopLabel: t("run.stopAgent", stopGrammar),
         onStop: () => stopRun(stopTarget),
-        // In an agent's DM its pane's "Parar" stops it (docs/adr/doug-0055-redesign-vidro.md): the box keeps its voice
-        // button while that pane is open. Closed, the box takes the stop: the DM otherwise had no visible button.
-        stopInPane: Boolean(chrome?.dmAgentId && dmSidebar.open),
+        stopping: Boolean(stopTarget.stopping),
+        stoppingLabel: t("run.stopping"),
       }
     : null;
   // The round button's count (red for a mention of me), and its label: how many, who spoke, who is writing now.
@@ -5759,9 +5759,12 @@ function LiveWorkSummary({ run, name, color }: { run: LiveRun; name: string; col
     ? retryWords(t, run.retry, now)
     : waitStep(t, work, elapsed >= STEP_WORDS_AFTER_MS ? run.step : undefined, simpleScreens(org));
   const steps = (
-    <Suspense fallback={null}>
-      <LazyLiveTools work={work} agentName={name} color={color} inDetails />
-    </Suspense>
+    <>
+      <LiveReasoningText run={run} now={now} />
+      <Suspense fallback={null}>
+        <LazyLiveTools work={work} agentName={name} color={color} inDetails />
+      </Suspense>
+    </>
   );
   if (look === "line")
     return (
@@ -6589,22 +6592,40 @@ function InlineWorkLine({
   };
   // How far it is in its own plan, when its computer brain keeps one ("3 de 4", `agent.plan`).
   const position = planPosition(run.plan);
+  const [open, setOpen] = useState(false);
   return (
-    <div className="vd-inl" role="status">
-      <LineFaces ids={[run.agentId]} runs={[run]} nameOf={() => name} onSee={onSee} />
-      <span className="vd-inl__text">
-        {named && (
-          <>
-            <LineName name={name} onSee={onSee && (() => onSee(run.agentId))} />
-            {" · "}
-          </>
-        )}
-        {stepOf(run)}
-        {position && ` · ${t("places.run.planAt", position)}`}
-      </span>
-      <Suspense fallback={null}>
-        <LazyRunPeek runs={[run]} nameOf={() => name} stepOf={stepOf} now={now} />
-      </Suspense>
+    <div className="vd-inl-wrap">
+      <div className="vd-inl" role="status">
+        <LineFaces ids={[run.agentId]} runs={[run]} nameOf={() => name} onSee={onSee} />
+        <span className="vd-inl__text">
+          {named && (
+            <>
+              <LineName name={name} onSee={onSee && (() => onSee(run.agentId))} />
+              {" · "}
+            </>
+          )}
+          {stepOf(run)}
+          {position && ` · ${t("places.run.planAt", position)}`}
+        </span>
+        <button
+          type="button"
+          className="vd-inl__expand"
+          aria-expanded={open}
+          aria-label={open ? t("chat.wait.hide") : t("chat.wait.show")}
+          title={open ? t("chat.wait.hide") : t("chat.wait.show")}
+          onClick={() => setOpen((was) => !was)}
+        >
+          <Icon name="chevronRight" size={14} />
+        </button>
+        <Suspense fallback={null}>
+          <LazyRunPeek runs={[run]} nameOf={() => name} stepOf={stepOf} now={now} />
+        </Suspense>
+      </div>
+      {open && (
+        <section className="calm-reasoning" aria-label={t("chat.wait.show")}>
+          <LiveReasoningText run={run} now={now} />
+        </section>
+      )}
     </div>
   );
 }

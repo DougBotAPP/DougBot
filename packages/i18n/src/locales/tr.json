@@ -27641,7 +27641,11 @@
     "wait": {
       "thinking": "Düşünüyor…",
       "held": "Onay bekleniyor…",
-      "said": "“{{text}}”"
+      "said": "“{{text}}”",
+      "elapsed": "{{time}} süredir çalışıyor",
+      "opaque": "Bu model adım adım göstermiyor; hâlâ çalışıyor.",
+      "show": "Detayları göster",
+      "hide": "Detayları gizle"
     },
     "retry": {
       "next": "Sağlayıcı kullanılamıyor · {{seconds}} sn sonra yeniden deneniyor ({{attempt}}. deneme)",

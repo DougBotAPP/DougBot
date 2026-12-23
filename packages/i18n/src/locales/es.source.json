@@ -74071,5 +74071,17 @@
   },
   "notifications.what.taskReminder": {
     "value": "Your task is at {{time}}"
+  },
+  "chat.wait.elapsed": {
+    "value": "Working for {{time}}"
+  },
+  "chat.wait.opaque": {
+    "value": "This model doesn't show its step by step; it's still working."
+  },
+  "chat.wait.show": {
+    "value": "Show details"
+  },
+  "chat.wait.hide": {
+    "value": "Hide details"
   }
 }

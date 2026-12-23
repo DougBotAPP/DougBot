@@ -18,7 +18,7 @@ import {
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { calmChat, simpleScreens } from "@dougbot/client/lib/simple-mode";
-import { barStep, liveCalmSummary } from "@dougbot/client/lib/work";
+import { barStep, formatDuration, liveCalmSummary } from "@dougbot/client/lib/work";
 import { type ReactNode, useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -227,6 +227,11 @@ export function WorkingLine({
           {calmOpen && summary?.hasDetails ? (
             <View style={[styles.calmPanel, { borderLeftColor: c.line, backgroundColor: c.surface }]}>
               <ScrollView style={styles.calmScroll} nestedScrollEnabled>
+                <Text variant="caption" tone="muted" style={styles.calmReasoningText}>
+                  {t("chat.wait.elapsed", {
+                    time: formatDuration(t, Math.max(1000, now - (liveRun?.workingSince ?? liveRun?.startedAt ?? now))),
+                  })}
+                </Text>
                 {summary.steps.map((s) => (
                   <View key={s.key} style={styles.calmStepRow}>
                     <Text
@@ -265,7 +270,11 @@ export function WorkingLine({
                   <Text variant="caption" tone="muted" style={styles.calmReasoningText}>
                     {summary.reasoning}
                   </Text>
-                ) : null}
+                ) : (
+                  <Text variant="caption" tone="muted" style={styles.calmReasoningText}>
+                    {t("chat.wait.opaque")}
+                  </Text>
+                )}
               </ScrollView>
             </View>
           ) : null}
