@@ -465,6 +465,31 @@ describe("live reasoning disclosure (doug-0226)", () => {
     expect(panel.textContent).toContain("Trabalhando há");
     expect(panel.textContent).toContain("Este modelo não mostra o passo a passo; ainda está trabalhando.");
   });
+
+  test("on a 390px phone the calm panel subtracts its line's indent, while desktop keeps 560px", async () => {
+    const css = await sheet("apps/web/src/components/reply-card.css");
+    const calm = ".calm-typing-wrap > .calm-reasoning";
+    const activity = ".vd-inl-wrap > .calm-reasoning";
+    const calmWidth = "min(560px, calc(100vw - 48px - var(--name-face, 24px) - 8px))";
+    expect(value(css, calm, "width")).toBe(calmWidth);
+    expect(value(css, calm, "max-width")).toBe(calmWidth);
+    expect(value(css, activity, "width")).toBe("min(560px, calc(100vw - 48px))");
+    expect(value(css, activity, "max-width")).toBe("min(560px, calc(100vw - 48px))");
+    // Shared paint and float: the panel stays opaque, above the line, never shifting it.
+    expect(value(css, ".calm-reasoning", "background")).toBe("var(--vd-base, var(--raised, var(--surface)))");
+    expect(value(css, calm, "position")).toBe("absolute");
+    expect(value(css, calm, "left")).toBe("0");
+    expect(value(css, calm, "bottom")).toBe("calc(100% + 6px)");
+    // Geometry of the formula: at 390px, the line starts at 1 + 12 + (32 + 8) = 53; the panel is 390 - 48 - 40 = 302,
+    // so its right edge is 355 (inside 390) and still wider than the line. At 1280px min() picks 560.
+    const panelWidth = (viewport: number, face = 32) => Math.min(560, viewport - 48 - face - 8);
+    const left = 1 + 12 + (32 + 8);
+    expect(left + panelWidth(390)).toBeLessThanOrEqual(390);
+    expect(panelWidth(390)).toBeGreaterThanOrEqual(280);
+    expect(panelWidth(1280)).toBe(560);
+    // In a DM `--name-face` shrinks and the formula follows it: 390 - 48 - 32 = 310 from x=45, right=355.
+    expect(13 + (24 + 8) + panelWidth(390, 24)).toBeLessThanOrEqual(390);
+  });
 });
 
 describe("an agent's presence badge", () => {

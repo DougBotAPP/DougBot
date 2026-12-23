@@ -663,11 +663,20 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
   left: 0;
   bottom: calc(100% + 6px);
   z-index: 5;
-  width: min(560px, calc(100vw - 48px));
-  max-width: min(560px, calc(100vw - 48px));
   box-shadow:
     0 8px 24px rgba(0, 0, 0, 0.18),
     inset 0 0 0 1px var(--line);
+}
+/* Calm's line sits indented under the agent's face (`.vd-inl-list` pads left by `--name-face + 8px`), so on a phone
+   its panel subtracts that indent as well: at 390 px it is 302 px wide from x=53 (right=355), never cut off. */
+.calm-typing-wrap > .calm-reasoning {
+  width: min(560px, calc(100vw - 48px - var(--name-face, 24px) - 8px));
+  max-width: min(560px, calc(100vw - 48px - var(--name-face, 24px) - 8px));
+}
+/* Activity's line starts at the channel edge, with only the 24 px side margins to reserve; desktop keeps 560 px. */
+.vd-inl-wrap > .calm-reasoning {
+  width: min(560px, calc(100vw - 48px));
+  max-width: min(560px, calc(100vw - 48px));
 }
 .vd-inl-wrap {
   position: relative;
