@@ -10,29 +10,43 @@ import { bigint, check, index, integer, pgTable, text, timestamp, unique, uuid }
  */
 
 /** An installation registered at the wallet relay: an id and a secret, of which only the SHA-256 is kept. */
-export const walletRelayInstallations = pgTable("wallet_relay_installations", {
-  id: uuid()
-    .primaryKey()
-    .$defaultFn(() => Bun.randomUUIDv7()),
-  /** SHA-256 (hex) of the installation's secret. */
-  secretHash: text().notNull().unique(),
-  /** Its `PUBLIC_URL`, as it last said. */
-  publicUrl: text(),
-  version: text(),
-  createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  /** Last time it called the relay (moved at most once a minute). */
-  lastSeenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
-  /** Set by the relay's operator: its requests are refused (`blocked`) from then on. */
-  blockedAt: timestamp({ withTimezone: true }),
-  /**
-   * Its first authenticated call that named one of its workspaces; null: never used, forgotten once a day old and a
-   * month quiet (§5, addendum 2026-12-05).
-   */
-  usedAt: timestamp({ withTimezone: true }),
-  /** How many times it was handed the house craft's key, and the last time (addendum 2026-12-05). */
-  craftUnlocks: integer().notNull().default(0),
-  craftUnlockedAt: timestamp({ withTimezone: true }),
-});
+export const walletRelayInstallations = pgTable(
+  "wallet_relay_installations",
+  {
+    id: uuid()
+      .primaryKey()
+      .$defaultFn(() => Bun.randomUUIDv7()),
+    /** SHA-256 (hex) of the installation's secret. */
+    secretHash: text().notNull().unique(),
+    /** Its `PUBLIC_URL`, as it last said. */
+    publicUrl: text(),
+    version: text(),
+    createdAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /** Last time it called the relay (moved at most once a minute). */
+    lastSeenAt: timestamp({ withTimezone: true }).notNull().defaultNow(),
+    /** Set by the relay's operator: its requests are refused (`blocked`) from then on. */
+    blockedAt: timestamp({ withTimezone: true }),
+    /**
+     * Its first authenticated call that named one of its workspaces; null: never used, forgotten once a day old and a
+     * month quiet (§5, addendum 2026-12-05).
+     */
+    usedAt: timestamp({ withTimezone: true }),
+    /** How many times it was handed the house craft's key, and the last time (addendum 2026-12-05). */
+    craftUnlocks: integer().notNull().default(0),
+    craftUnlockedAt: timestamp({ withTimezone: true }),
+    /** The first of its workspaces it named: where an older installation's credits go (addendum 2026-12-23). */
+    firstOrgId: uuid(),
+    /** SHA-256 (hex) of its recovery key, which outlives its database. */
+    recoveryHashes: text().array(),
+    /** The same server's newer installation, which has its credits now, and since when. */
+    succeededBy: uuid(),
+    succeededAt: timestamp({ withTimezone: true }),
+    /** Its tries at proving it was an older installation, and when the next may be. */
+    claimAttempts: integer().notNull().default(0),
+    claimNextAt: timestamp({ withTimezone: true }),
+  },
+  (t) => [index("wallet_relay_installations_public_url_index").on(t.publicUrl)],
+);
 
 /** This installation's identity at the wallet relay it uses (`WALLET_RELAY_URL`): one row, made on first use. */
 export const instanceWalletRelay = pgTable(

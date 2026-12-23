@@ -1,7 +1,8 @@
 import { ZimMediaError, type ZimMediaTransport, zimMediaHmacTransport } from "@dougbot/adapters";
 import {
   authenticateWalletRelay,
-  isUuid,
+  noteWalletRecovery,
+  noteWalletRelayWorkspace,
   registerWalletRelay,
   relayPassthrough,
   WALLET_RELAY_LIMITS,
@@ -15,7 +16,7 @@ import { walletRelayAudioBankRoutes } from "./audio-bank";
 import { walletRelayCraftRoutes } from "./craft";
 import { walletRelayGifsRoutes, walletRelayGifsServed } from "./gifs";
 import { walletRelayJevHints, walletRelayJevRoutes } from "./jev";
-import { relayError, type WalletRelayDeps, type WalletRelayEnv, walletRelayRouter } from "./kit";
+import { relayError, type WalletRelayDeps, type WalletRelayEnv, walletRelayRouter, workspaceOf } from "./kit";
 import { walletRelayMeetingsRoutes, walletRelayMeetingsServed } from "./meetings";
 import { walletRelayPhoneHookRoutes, walletRelayPhoneRoutes } from "./phone";
 import { walletRelaySpeechHints, walletRelaySpeechRoutes } from "./speech";
@@ -73,7 +74,7 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
       c.req.header("x-dougbot-public-url"),
       new Date(),
       // Only a call for one of its workspaces makes a registration used (addendum 2026-12-05).
-      isUuid(c.req.header("x-dougbot-org")),
+      workspaceOf(c.req.header("x-dougbot-org")),
     );
     if (who === "unauthorized") return relayError(c, 401, "unauthorized", "Unknown installation or wrong secret");
     if (who === "blocked")
@@ -86,6 +87,8 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
   });
 
   app.get("/services", async (c) => {
+    // What proves this server is the same one after its database is lost (addendum 2026-12-23): only its hash is kept.
+    await noteWalletRecovery(db, c.get("installation"), c.req.header("x-dougbot-recovery"));
     // What this server offers its own workspaces, less what the relay keeps from other installations: the house voice
     // only where the relay's voices serve it (`WALLET_RELAY_HOUSE_VOICE`, §8.2); Gemini Live and the house phone line
     // only where their routers have what they need (addendum 2026-12-11).
@@ -131,6 +134,7 @@ export function walletRelayRoutes(deps: WalletRelayDeps) {
     const installation = c.get("installation");
     const pass = relayPassthrough(c.req.method, asked, installation.id);
     if (!pass.ok) return relayError(c, pass.status, pass.code, pass.message);
+    if (pass.orgId) await noteWalletRelayWorkspace(db, installation, pass.orgId);
     if (pass.needsCredit && pass.wallet) {
       const left = await deps.charges.available(pass.wallet);
       if (left === null)

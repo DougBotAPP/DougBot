@@ -18,7 +18,14 @@ import {
   LIVE_VOICE_MODEL,
   LIVE_VOICE_NANO_USD_PER_SECOND,
 } from "@dougbot/providers/live-voice";
-import { relayError, requireOrg, type WalletRelayDeps, type WalletRelayHints, walletRelayRouter } from "./kit";
+import {
+  relayError,
+  requireOrg,
+  type WalletRelayDeps,
+  type WalletRelayHints,
+  walletRelayRouter,
+  workspaceOf,
+} from "./kit";
 import { WALLET_RELAY_PHONE_AUDIO_PATH } from "./phone";
 
 /**
@@ -152,7 +159,7 @@ export function walletRelayVoiceSockets(deps: WalletRelayDeps) {
       req.headers.get("authorization"),
       req.headers.get("x-dougbot-public-url"),
       new Date(),
-      isUuid(req.headers.get("x-dougbot-org")),
+      workspaceOf(req.headers.get("x-dougbot-org") ?? undefined),
     );
     if (found === "unauthorized") return unauthorized();
     if (found === "blocked")

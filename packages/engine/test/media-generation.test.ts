@@ -145,6 +145,7 @@ function fakeZim(balance = 10_000) {
     (r.videoRefs?.length ?? 0) * VIDEO_REF_CREDITS;
   const zim: ZimMedia = {
     mode: "direct",
+    takeOver: async () => ({ credits: 0, wallets: 0, balance: 0 }),
     catalog: async () => ({ models: MODELS, packs: [{ id: "topup_v3_30", brl: 30, credits: 3000 }] }),
     quote: async (r) => {
       quotes.push(r);

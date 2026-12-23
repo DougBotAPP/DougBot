@@ -66,6 +66,8 @@ export interface WalletCharges {
   noteBalance(wallet: string, balance: number, options?: { asked?: number; includes?: readonly string[] }): void;
   /** The wallet's balance changed where this server doesn't see it (a generation through the relay): read it again. */
   forgetBalance(wallet: string): void;
+  /** The balances of every wallet whose key starts with this were moved elsewhere: none stands in, not even stale. */
+  forgetBalances(prefix: string): void;
   /** The workers' tick: sends what is still to be charged. Never throws. */
   settle(): Promise<{ batches: number; credits: number }>;
 }
@@ -303,6 +305,10 @@ export function createWalletCharges(deps: {
       // Kept as a stale stand-in for an outage, never as the fresh balance.
       const seen = balances.get(wallet);
       if (seen) balances.set(wallet, { ...seen, noted: Math.min(seen.noted, now() - BALANCE_TTL_MS) });
+    },
+
+    forgetBalances(prefix) {
+      for (const wallet of balances.keys()) if (wallet.startsWith(prefix)) balances.delete(wallet);
     },
 
     async settle() {

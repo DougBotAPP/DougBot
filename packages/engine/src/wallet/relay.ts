@@ -52,7 +52,9 @@ function installationUrl(raw: unknown): string | null {
   }
 }
 
-const b64url = (uuid: string) => Buffer.from(uuid.replaceAll("-", ""), "hex").toString("base64url");
+/** An id as it is written in a wallet's key: a uuid's 16 bytes as 22 characters of base64url. */
+export const walletKeyId = (uuid: string) => Buffer.from(uuid.replaceAll("-", ""), "hex").toString("base64url");
+const b64url = walletKeyId;
 
 /**
  * The wallet service's key for an installation's workspace: `r_<installation>_<workspace>`, each uuid's 16 bytes as 22
@@ -145,14 +147,15 @@ export async function noteCraftUnlock(db: Database, installationId: string, now 
  * it says it has now, kept, so only an authenticated installation ever moves its own address (a top-up's return
  * address is checked against it, §5). `workspace`: the call names one of its workspaces (`x-dougbot-org`, a uuid);
  * only such a call marks the installation used (addendum 2026-12-05), so a registration that only reads `services`
- * is still forgotten.
+ * is still forgotten. The first one it names is kept (`firstOrgId`): its wallet receives the credits of the same
+ * server's older installation (`reclaimWalletRelayCredits`).
  */
 export async function authenticateWalletRelay(
   db: Database,
   bearer: string | null | undefined,
   publicUrl?: string | null,
   now = new Date(),
-  workspace = false,
+  workspace: string | boolean = false,
 ): Promise<WalletRelayInstallation | "unauthorized" | "blocked"> {
   const token = (bearer ?? "").replace(/^Bearer\s+/i, "").trim();
   const dot = token.indexOf(".");
@@ -165,13 +168,34 @@ export async function authenticateWalletRelay(
   if (row.blockedAt) return "blocked";
   const address = installationUrl(publicUrl);
   const moved = address !== null && address !== row.publicUrl;
-  const first = row.usedAt === null && workspace;
-  if (moved || first || now.getTime() - row.lastSeenAt.getTime() >= SEEN_EVERY_MS) {
-    const set = { lastSeenAt: now, ...(moved ? { publicUrl: address } : {}), ...(first ? { usedAt: now } : {}) };
+  const first = row.usedAt === null && workspace !== false;
+  const org = row.firstOrgId === null && isUuid(workspace) ? workspace : null;
+  // Taken for one that was gone, and here it is: it stands on its own again (addendum 2026-12-23).
+  const back = row.succeededBy !== null;
+  if (moved || first || org || back || now.getTime() - row.lastSeenAt.getTime() >= SEEN_EVERY_MS) {
+    const set = {
+      lastSeenAt: now,
+      ...(moved ? { publicUrl: address } : {}),
+      ...(first ? { usedAt: now } : {}),
+      ...(org ? { firstOrgId: org } : {}),
+      ...(back ? { succeededBy: null, succeededAt: null } : {}),
+    };
     await db.update(installations).set(set).where(eq(installations.id, row.id));
     Object.assign(row, set);
   }
   return row;
+}
+
+/**
+ * A wallet's call names its workspace in the path, not in `x-dougbot-org`: noted as the header is, so an installation
+ * that only buys credits and makes media is used too, and never forgotten with credits in its wallets.
+ */
+export async function noteWalletRelayWorkspace(db: Database, row: WalletRelayInstallation, orgId: string) {
+  if (row.usedAt && row.firstOrgId) return;
+  await db
+    .update(installations)
+    .set({ usedAt: row.usedAt ?? new Date(), firstOrgId: row.firstOrgId ?? orgId })
+    .where(eq(installations.id, row.id));
 }
 
 /** One request's share of an installation's per-minute limit. */
@@ -257,7 +281,7 @@ export async function reattachWalletRelay(
   const secret = randomToken(32);
   const rows = await db
     .update(installations)
-    .set({ secretHash: sha256(secret) })
+    .set({ secretHash: sha256(secret), succeededBy: null, succeededAt: null })
     .where(and(eq(installations.id, id), eq(installations.publicUrl, given)))
     .returning({ id: installations.id });
   return rows[0] ? { ok: true, id: rows[0].id, secret, facts } : { ok: false, why: "unknown" };
