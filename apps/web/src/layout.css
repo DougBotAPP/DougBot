@@ -7969,6 +7969,19 @@ html:not([data-pointer]) .save-wiki__page:focus-visible {
 .composer-reply {
   padding-right: 7px;
 }
+/* A passage quoted in the draft: enough of its words to know it, several to a row. */
+.composer-passage {
+  max-width: min(260px, 100%);
+}
+/* The 18 px × takes a press on the 32 around it. */
+.composer-passage .composer-reply__close {
+  position: relative;
+}
+.composer-passage .composer-reply__close::after {
+  content: "";
+  position: absolute;
+  inset: -7px;
+}
 .composer-reply__close {
   display: inline-grid;
   place-items: center;

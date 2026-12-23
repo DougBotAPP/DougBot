@@ -300,6 +300,9 @@ import {
   type VoiceTake,
 } from "@dougbot/ui";
 import { answerRefs, withoutStrayDirectives } from "@dougbot/ui/answer/cards";
+import { clipWhole } from "@dougbot/ui/clip";
+import { plainLine } from "@dougbot/ui/markdown";
+import { insertQuotes, quotesIn, removeQuote, withoutQuotes } from "@dougbot/ui/quote";
 import type { VoiceFix } from "@dougbot/ui/voice-facts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { Link, useNavigate, useRouter } from "@tanstack/react-router";
@@ -327,7 +330,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useAttachRecall } from "@/chat/AttachRecall";
@@ -347,6 +350,7 @@ import { MessageBody } from "@/chat/MessageBody";
 import { useBrowserOffline } from "@/chat/offline";
 import { onScreen } from "@/chat/on-screen";
 import { OpenPickContext, PickedFiles } from "@/chat/PickedFiles";
+import { QuoteSelection } from "@/chat/QuoteSelection";
 import { ownLanding, readingLanding } from "@/chat/reading";
 // Doug: the text a failed run copies.
 import { failedRunDetails } from "@/chat/run-details";
@@ -1439,6 +1443,21 @@ function ChannelView({
   );
   const channelSearch = useChannelSearch();
   const composer = useRef<HTMLTextAreaElement>(null);
+  /** The box had the focus since this conversation opened: its caret is where the person left it. */
+  const wroteHere = useRef(false);
+  // Where that caret was last. A selection made in a message while the box still has the focus (a hold on a phone)
+  // makes Chrome answer 0 for the box's own caret.
+  const caretHere = useRef(0);
+  useEffect(() => {
+    const keep = () => {
+      const box = composer.current;
+      if (!box || document.activeElement !== box) return;
+      const at = document.getSelection()?.anchorNode;
+      if (box.selectionEnd > 0 || !at || at.contains(box)) caretHere.current = box.selectionEnd;
+    };
+    document.addEventListener("selectionchange", keep);
+    return () => document.removeEventListener("selectionchange", keep);
+  }, []);
   // The live file beside its own conversation (ADR 0199): what is selected there rides on the next message, and its
   // buttons ("Pedir ao Atlas") put their words in this composer.
   const fileTalk = useFileTalk();
@@ -1517,7 +1536,7 @@ function ChannelView({
 
   /** Agents of this channel the text mentions (instant "pensando…" before the server answers). */
   const mentioned = (body: string) =>
-    tokenizeBody(body)
+    tokenizeBody(withoutQuotes(body))
       .flatMap((tok) => (tok.type === "mention" ? [dir.agentByHandle.get(tok.handle.toLowerCase())] : []))
       .filter((a): a is Agent => Boolean(a && canTalk(a) && channelAgents.some((c) => c.id === a.id)))
       .map((a) => a.id);
@@ -3807,6 +3826,24 @@ function ChannelView({
       setDraft((now) => (now.trim() ? `${now.replace(/\s+$/, "")}\n\n${text}` : text));
       composer.current?.focus();
     },
+    quotePassages: (passages) => {
+      const box = composer.current;
+      const draft = getDraft();
+      // A box nobody wrote in yet has its caret before the draft it opened with.
+      const caret =
+        box && wroteHere.current ? box.selectionEnd || Math.min(caretHere.current, draft.length) : draft.length;
+      const next = insertQuotes(draft, caret, passages);
+      // Drawn at once: the caret goes under the quote only once the box holds it.
+      flushSync(() => setDraft(next.value));
+      // The words are in the composer now: a selection left behind would offer them again.
+      document.getSelection()?.removeAllRanges();
+      if (!box) return;
+      box.setSelectionRange(next.start, next.end);
+      box.focus({ preventScroll: true });
+      wroteHere.current = true;
+      caretHere.current = next.end;
+      if (next.end === next.value.length) box.scrollTop = box.scrollHeight;
+    },
     followBottom: () => {
       if (stick.current && Date.now() >= autoScrollUntil.current) follow();
     },
@@ -3863,6 +3900,7 @@ function ChannelView({
       focusComposer: () => now().focusComposer(),
       fillComposer: (text) => now().fillComposer(text),
       addToComposer: takesDrop ? (text) => now().addToComposer(text) : undefined,
+      quotePassages: takesDrop ? (passages) => now().quotePassages(passages) : undefined,
       followBottom: () => now().followBottom(),
       letGo: () => now().letGo(),
       channelAgents,
@@ -3985,6 +4023,9 @@ function ChannelView({
                       className="channel__col"
                       onDragOver={takesDrop ? onConversationDragOver : undefined}
                       onDrop={takesDrop ? onConversationDrop : undefined}
+                      onFocus={(e) => {
+                        if (composer.current?.contains(e.target)) wroteHere.current = true;
+                      }}
                     >
                       {isMember && (
                         <ChannelPinnedBar
@@ -4209,6 +4250,9 @@ function ChannelView({
                               <LiveMemoryCards channelId={channel.id} />
                               <LiveNotices channelId={channel.id} />
                             </section>
+                            {actions.quotePassages && (
+                              <QuoteSelection view={root} list={scroller} onQuote={actions.quotePassages} />
+                            )}
                           </RowsProvider>
                           <ToLatest
                             shown={!adjustThreadId && !holding && (far || pillOn)}
@@ -4310,6 +4354,7 @@ function ChannelView({
                                 <div className="composer-line">
                                   <ChannelComposerDock
                                     bridgeRef={draftBridgeRef}
+                                    boxRef={composer}
                                     userId={me.user.id}
                                     orgId={org.id}
                                     channelId={channel.id}
@@ -4869,6 +4914,7 @@ const EMPTY_AGENTS: Agent[] = [];
 /** Isolates draft state from `ChannelView` so keystrokes only re-render the composer dock. */
 const ChannelComposerDock = memo(function ChannelComposerDock({
   bridgeRef,
+  boxRef,
   userId,
   orgId,
   channelId,
@@ -4893,6 +4939,7 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
   composerProps,
 }: {
   bridgeRef: RefObject<{ get: () => string; set: Dispatch<SetStateAction<string>> }>;
+  boxRef: RefObject<HTMLTextAreaElement | null>;
   userId: string;
   /** For the checks a draft gets before it leaves (`chat/SendChecks.tsx`). */
   orgId: string;
@@ -4939,7 +4986,7 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
     if (!draft.includes("@")) return EMPTY_AGENTS;
     return [
       ...new Set(
-        tokenizeBody(draft).flatMap((tok) =>
+        tokenizeBody(withoutQuotes(draft)).flatMap((tok) =>
           tok.type === "mention" ? [agentByHandle.get(tok.handle.toLowerCase())?.id] : [],
         ),
       ),
@@ -4948,9 +4995,36 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
       .filter((a): a is Agent => Boolean(a));
   }, [draft, agentByHandle, agentById]);
   const pillAgents = dmAgent || dmPerson ? [] : draftAgents;
+  // Each passage quoted in the draft, with a way to take it out whole; the comments around it stay.
+  const quotes = useMemo(() => quotesIn(draft), [draft]);
   const pills =
-    pillAgents.length > 0 || missionReply ? (
+    pillAgents.length > 0 || missionReply || quotes.length > 0 ? (
       <>
+        {quotes.map((q, i) => {
+          const words = plainLine(q.text) || q.text;
+          return (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the quotes of one draft, in order
+            <span key={i} className="ac-composer__pill composer-reply composer-passage">
+              <Icon name="quote" size={14} />
+              <span className="ac-composer__pill-text">{words}</span>
+              <button
+                type="button"
+                className="composer-reply__close"
+                aria-label={t("channel.passage.remove", { text: clipWhole(words, 60) })}
+                title={t("channel.passage.removeShort")}
+                onClick={() => {
+                  const next = removeQuote(draft, i);
+                  flushSync(() => setDraft(next.value));
+                  const box = boxRef.current;
+                  box?.setSelectionRange(next.start, next.end);
+                  box?.focus({ preventScroll: true });
+                }}
+              >
+                <Icon name="close" size={14} />
+              </button>
+            </span>
+          );
+        })}
         {missionReply && (
           <span className="ac-composer__pill composer-reply">
             <Icon name="message" size={14} />

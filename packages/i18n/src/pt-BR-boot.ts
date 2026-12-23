@@ -599,6 +599,14 @@ export const ptBRBoot = {
     working_other: "{{count}} agentes trabalhando",
   },
   channel: {
+    passage: {
+      title: "Citar trecho",
+      hint: "Toque no que você quer citar",
+      selected: "Trecho selecionado",
+      quote: "Citar",
+      remove: "Remover citação: {{text}}",
+      removeShort: "Remover citação",
+    },
     /** Channel settings' sections, for who manages it (ADR 0134). */
     settingsNav: {
       label: "Configurações do grupo",

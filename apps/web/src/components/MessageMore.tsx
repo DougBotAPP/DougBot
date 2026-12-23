@@ -10,6 +10,7 @@ import { chartBlocksOf, chartBlockToWidgetSpec } from "@dougbot/ui/widgets/spec"
 import { useNavigate } from "@tanstack/react-router";
 import { lazy, Suspense, useMemo, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { conversationOf, selectedPassages } from "@/chat/passages";
 import { useChannelActions } from "@/components/channel-actions";
 import { MenuEntries } from "@/components/DesktopMenus";
 import { useOrg } from "@/components/org-context";
@@ -99,7 +100,7 @@ export function PersonMessageActions({
 /**
  * A message's menu (lib/context-menu.ts), one list for its right click and its "…" (`more`): reactions with every
  * emoji, Responder, Copiar texto, Copiar link, Fixar mensagem, Salvar na wiki. With text selected in it, the
- * selection's own menu (Copiar, Responder; Salvar na wiki saves the selection). `touch` is the same menu for a tap on
+ * selection's own menu (Copiar, Citar, Responder; Salvar na wiki saves the selection). `touch` is the same menu for a tap on
  * touch, where it stands in for the bar. An agent's reply (`feedback`) has Ajudou, Não ajudou and Corrigir resposta in
  * it, on every screen: the bar keeps one way to react. `dialog` goes with the message. Fixar needs `post` (the server's rule) and a conversation that isn't
  * read only.
@@ -172,7 +173,30 @@ export function useMessageMenu(
       run: () => setSaving(text),
     });
     if (selected) {
-      return [copy(selected, "copy", t("contextMenu.copy")), ...reply, { kind: "separator" }, copyLink, wiki(selected)];
+      // Read now: the menu may drop the selection before the choice.
+      const quotePassages = actions?.quotePassages;
+      const view = quotePassages && conversationOf(document.getSelection()?.anchorNode ?? null);
+      const passages = view ? selectedPassages(view, document.getSelection()) : [];
+      const quote: MenuEntry[] =
+        quotePassages && passages.length > 0
+          ? [
+              {
+                kind: "item",
+                id: "quote",
+                label: t("channel.passage.quote"),
+                icon: "quote",
+                run: () => quotePassages(passages),
+              },
+            ]
+          : [];
+      return [
+        copy(selected, "copy", t("contextMenu.copy")),
+        ...quote,
+        ...reply,
+        { kind: "separator" },
+        copyLink,
+        wiki(selected),
+      ];
     }
     // A file with no words has no text to copy or save; a voice message only what was typed beside it.
     const text = listedText(message.body, message.meta);

@@ -607,6 +607,14 @@ export const enBoot = {
     working_other: "{{count}} agents working",
   },
   channel: {
+    passage: {
+      title: "Quote a passage",
+      hint: "Tap what you want to quote",
+      selected: "Selected text",
+      quote: "Quote",
+      remove: "Remove quote: {{text}}",
+      removeShort: "Remove quote",
+    },
     /** Channel settings' sections, for who manages it (ADR 0134). */
     settingsNav: {
       label: "Group settings",
