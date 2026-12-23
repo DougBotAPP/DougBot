@@ -74,6 +74,15 @@
         }
       }
     },
+    "carplay": {
+      "extends": "production",
+      "ios": {
+        "env": {
+          "DOUGBOT_APPLE_TARGETS": "1",
+          "DOUGBOT_CARPLAY": "1"
+        }
+      }
+    },
     "simulator": {
       "extends": "base",
       "env": {

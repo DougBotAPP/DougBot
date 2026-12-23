@@ -40,6 +40,9 @@ describe("the rules", () => {
     expect(carState({ ...live, working: true })).toBe("thinking");
     expect(carState({ ...live, working: true, caption: { who: "agent" }, level: 0.5 })).toBe("speaking");
     expect(carState({ ...live, micOn: false })).toBe("muted");
+    // Off is said whatever the Doug does: the mute button is drawn on that state alone.
+    expect(carState({ ...live, micOn: false, working: true })).toBe("muted");
+    expect(carState({ ...live, micOn: false, caption: { who: "agent" }, level: 0.5 })).toBe("muted");
   });
 
   test("each failure says its own thing", () => {
@@ -55,9 +58,10 @@ describe("the rules", () => {
     expect(carEnded(null)).toBe("ended");
   });
 
-  test("what needs the phone offers no button to try in the car", () => {
-    for (const n of ["signedOut", "noMic", "voiceOff", "noCredits"] as const) expect(carRetries(n)).toBe(false);
+  test("what needs the phone offers no button to try in the car, but the microphone, which the phone may give meanwhile", () => {
+    for (const n of ["signedOut", "voiceOff", "noCredits"] as const) expect(carRetries(n)).toBe(false);
     expect(carRetries("offline")).toBe(true);
+    expect(carRetries("noMic")).toBe(true);
   });
 
   test("the list fits the car, the agent talked to first", () => {
@@ -141,11 +145,12 @@ function callOf() {
 }
 
 function setup(over: Partial<CarDeps> = {}, status: Partial<CarStatus> = {}) {
+  const live = status;
   const shown: string[] = [];
   const calls: { agent: CarAgent; rules: string; call: ReturnType<typeof callOf> }[] = [];
   let send: (e: CarEvent) => void = () => {};
   const native: CarNative = {
-    status: async () => ({ connected: true, active: false, mic: "granted", maxItems: 100, ...status }),
+    status: async () => ({ connected: true, active: false, mic: "granted", maxItems: 100, ...live }),
     showVoice: async (v) => {
       shown.push(`voice:${v.states[0]?.titles[0]}`);
       return true;
@@ -178,7 +183,7 @@ function setup(over: Partial<CarDeps> = {}, status: Partial<CarStatus> = {}) {
     ...over,
   };
   const car = new CarController(deps);
-  return { car, shown, calls, send: (e: CarEvent) => send(e) };
+  return { car, shown, calls, status: live, send: (e: CarEvent) => send(e) };
 }
 
 /** Lets what is already resolved run. */
@@ -317,8 +322,8 @@ describe("the conversation", () => {
   test("nobody signed in, no microphone, a call on the phone, no agent: said, the microphone never opens", async () => {
     const cases: [Partial<CarDeps>, Partial<CarStatus>, string][] = [
       [{ agents: async () => "signedOut" }, {}, "notice:notice.signedOut"],
-      [{}, { mic: "undetermined" }, "notice:notice.noMic"],
-      [{}, { mic: "denied" }, "notice:notice.noMic"],
+      [{}, { mic: "undetermined" }, "notice:notice.noMic+talk"],
+      [{}, { mic: "denied" }, "notice:notice.noMic+talk"],
       [{ busy: () => true }, {}, "notice:notice.busy+talk"],
       [{ agents: async () => ({ agents: [], chosen: null }) }, {}, "notice:notice.noAgent+talk"],
     ];
@@ -330,6 +335,44 @@ describe("the conversation", () => {
       expect(t.shown.at(-1)).toBe(notice);
       expect(t.calls).toHaveLength(0);
     }
+  });
+
+  test("the microphone given on the phone while the car waits: the voice opens on its own", async () => {
+    const t = setup({}, { mic: "denied" });
+    await t.car.start();
+    t.send({ type: "active" });
+    await settle();
+    expect(t.shown.at(-1)).toBe("notice:notice.noMic+talk");
+    await pass(5000);
+    expect(t.calls).toHaveLength(0);
+    t.status.mic = "granted";
+    await pass(2500);
+    expect(t.calls).toHaveLength(1);
+    // Left before it was given: nothing opens behind another app.
+    const gone = setup({}, { mic: "denied" });
+    await gone.car.start();
+    gone.send({ type: "active" });
+    await settle();
+    gone.send({ type: "background" });
+    gone.status.mic = "granted";
+    await pass(5000);
+    expect(gone.calls).toHaveLength(0);
+  });
+
+  test("muted while the Doug works or speaks: the screen says muted, and the next press turns it on", async () => {
+    const t = await talking();
+    await pass(1000);
+    t.call.set({ working: true });
+    await pass(1000);
+    expect(t.shown.at(-1)).toBe("state:thinking");
+    t.send({ type: "mute" });
+    await pass(1000);
+    expect(t.shown.at(-1)).toBe("state:muted");
+    t.call.set({ caption: { who: "agent" }, level: 0.6 });
+    await pass(1000);
+    expect(t.shown.at(-1)).toBe("state:muted");
+    t.send({ type: "mute" });
+    expect(t.call.getState().micOn).toBe(true);
   });
 
   test("a server that doesn't answer", async () => {
@@ -372,6 +415,23 @@ describe("the conversation", () => {
     await pass(CAR_IDLE_MS + 2000);
     expect(t.call.log.at(-1)).toBe("stop");
     expect(t.shown.at(-1)).toBe("notice:notice.ended+talk");
+  });
+
+  test("an approval made as the work stops is told all the same", async () => {
+    let list: { id: string; agentId: string; status: "pending" }[] = [];
+    const t = await talking({ approvals: async () => list });
+    await pass(1000);
+    t.call.set({ working: true });
+    await pass(6000);
+    // The work stops at the approval: the request is there as "working" goes.
+    list = [{ id: "new", agentId: "a", status: "pending" }];
+    t.call.set({ working: false });
+    await settle();
+    expect(t.call.log.filter((l) => l === `tell:${CAR_APPROVAL_LINE}`)).toHaveLength(1);
+    // And one that comes a few seconds after it.
+    list = [...list, { id: "later", agentId: "a", status: "pending" }];
+    await pass(6000);
+    expect(t.call.log.filter((l) => l === `tell:${CAR_APPROVAL_LINE}`)).toHaveLength(2);
   });
 
   test("an approval is told by voice, once, and nothing in the car decides it", async () => {
@@ -427,6 +487,20 @@ describe("DOUGBOT_CARPLAY", () => {
     expect(on).toEqual(off);
   });
 
+  test("builds turn it on only when asked: the iOS workflow's input, off by default, and the EAS profile carplay", () => {
+    const workflow = readFileSync(join(APP, "../../.github/workflows/ios.yml"), "utf8");
+    expect(workflow).toMatch(/carplay:\n\s+description: [^\n]+\n\s+type: boolean\n\s+default: false/);
+    // biome-ignore lint/suspicious/noTemplateCurlyInString: a GitHub expression, written as the workflow has it
+    expect(workflow.match(/DOUGBOT_CARPLAY:[^\n]*/g)).toEqual(["DOUGBOT_CARPLAY: ${{ inputs.carplay && '1' || '' }}"]);
+    const eas = JSON.parse(readFileSync(join(APP, "eas.json"), "utf8"));
+    const withCar = Object.entries(eas.build as Record<string, unknown>)
+      .filter(([, profile]) => JSON.stringify(profile).includes("DOUGBOT_CARPLAY"))
+      .map(([name]) => name);
+    expect(withCar).toEqual(["carplay"]);
+    expect(eas.build.carplay.extends).toBe("production");
+    expect(eas.build.carplay.ios.env).toEqual({ DOUGBOT_APPLE_TARGETS: "1", DOUGBOT_CARPLAY: "1" });
+  });
+
   test("the native side is in no pod: nothing of it is found without the plugin", () => {
     expect(existsSync(join(APP, "modules/carplay"))).toBe(false);
     for (const file of SOURCES) expect(file.startsWith("plugins/carplay/")).toBe(true);
@@ -453,8 +527,13 @@ describe("DOUGBOT_CARPLAY", () => {
 
   // Apple's guide: a message may tell a condition, never ask to pick up or manipulate the iPhone.
   test("no word on the car's screen sends the driver to the phone", () => {
-    const words = JSON.parse(readFileSync(join(APP, WORDS), "utf8")) as Record<string, { locked: string }>;
+    const words = JSON.parse(readFileSync(join(APP, WORDS), "utf8")) as Record<
+      string,
+      { locked: string; stuck: string }
+    >;
     const said = [
+      words.en?.stuck ?? "",
+      words["pt-BR"]?.stuck ?? "",
       ...Object.values(featureKeysEn.carplay.notice),
       ...Object.values(featureKeysPtBR.carplay.notice),
       words.en?.locked ?? "",
@@ -482,8 +561,20 @@ describe("DOUGBOT_CARPLAY", () => {
     expect(bytes).toBeLessThan(2_000_000);
   });
 
+  test("the X in the corner ends the conversation, and a car that waits on an app that never opened is told", () => {
+    const swift = readFileSync(join(APP, "plugins/carplay/DougCarScene.swift"), "utf8");
+    expect(swift).toMatch(/backButton = CPBarButton\(image: UIImage\(systemName: "xmark"\)[^}]*"type": "end"/s);
+    expect(swift).toMatch(
+      /asyncAfter\(deadline: \.now\(\) \+ Self\.scriptWait\)[\s\S]*!self\.shownByScript[\s\S]*"stuck"/,
+    );
+  });
+
   test("words in every language", () => {
-    const words = JSON.parse(readFileSync(join(APP, WORDS), "utf8")) as Record<string, { locked: string }>;
+    const words = JSON.parse(readFileSync(join(APP, WORDS), "utf8")) as Record<
+      string,
+      { locked: string; stuck: string }
+    >;
+    for (const said of Object.values(words)) expect(said.stuck).toBeTruthy();
     expect(Object.keys(words).sort()).toEqual(
       LOCALES.filter((l) => l.ready)
         .map((l) => l.code as string)

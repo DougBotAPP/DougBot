@@ -95,6 +95,11 @@ final class DougCarScreen: NSObject, CPInterfaceControllerDelegate {
   private(set) var active = false
   private var voice: CPVoiceControlTemplate?
   private var list: CPListTemplate?
+  /// JavaScript has put a screen of its own since the car connected.
+  private var shownByScript = false
+  private var locked = false
+  /// How long the car waits for JavaScript before it says the app didn't open, instead of "DougBot" with nothing more.
+  private static let scriptWait: TimeInterval = 20
   var send: (([String: Any]) -> Void)?
 
   func connect(_ controller: CPInterfaceController) {
@@ -105,7 +110,13 @@ final class DougCarScreen: NSObject, CPInterfaceControllerDelegate {
     center.addObserver(
       self, selector: #selector(interruption(_:)), name: AVAudioSession.interruptionNotification, object: nil)
     // A root at once, as CarPlay asks for, before JavaScript has a word to show.
+    shownByScript = false
+    locked = false
     root(template([state("connecting", ["DougBot"])]))
+    DispatchQueue.main.asyncAfter(deadline: .now() + Self.scriptWait) { [weak self] in
+      guard let self, self.interface === controller, !self.shownByScript, !self.locked else { return }
+      self.root(self.template([self.state("notice", [NSLocalizedString("stuck", tableName: "DougCar", comment: "")])]))
+    }
   }
 
   func disconnect() {
@@ -123,10 +134,12 @@ final class DougCarScreen: NSObject, CPInterfaceControllerDelegate {
   }
 
   func showLocked() {
+    locked = true
     root(template([state("notice", [NSLocalizedString("locked", tableName: "DougCar", comment: "")])]))
   }
 
   func showVoice(_ view: [String: Any], done: @escaping (Bool) -> Void) {
+    shownByScript = true
     let labels = view["labels"] as? [String: String] ?? [:]
     let states = (view["states"] as? [[String: Any]] ?? []).compactMap { item -> CPVoiceControlState? in
       guard let id = item["id"] as? String, let titles = item["titles"] as? [String] else { return nil }
@@ -142,7 +155,14 @@ final class DougCarScreen: NSObject, CPInterfaceControllerDelegate {
     }
     guard !states.isEmpty else { return done(false) }
     let made = template(states)
-    if #available(iOS 26.4, *) { made.trailingNavigationBarButtons = agentsButton(labels["agents"]) }
+    if #available(iOS 26.4, *) {
+      made.trailingNavigationBarButtons = agentsButton(labels["agents"])
+      // The X CarPlay draws in the corner closes nothing on a root template: ours, in its place, ends the conversation
+      // as "Encerrar" does, so the microphone never stays open after the driver pressed X.
+      made.backButton = CPBarButton(image: UIImage(systemName: "xmark") ?? UIImage()) { [weak self] _ in
+        self?.send?(["type": "end"])
+      }
+    }
     voice = made
     root(made, done: done)
   }
@@ -152,6 +172,7 @@ final class DougCarScreen: NSObject, CPInterfaceControllerDelegate {
   }
 
   func showNotice(_ view: [String: Any], done: @escaping (Bool) -> Void) {
+    shownByScript = true
     voice = nil
     let made = state("notice", view["titles"] as? [String] ?? ["DougBot"])
     let shown: CPVoiceControlTemplate
