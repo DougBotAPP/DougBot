@@ -6213,6 +6213,60 @@
   "liveVoice.room.noNotes": {
     "value": "Too little was said for notes."
   },
+  "liveVoice.room.shareScreen": {
+    "value": "Show screen"
+  },
+  "liveVoice.room.hideScreen": {
+    "value": "Hide screen"
+  },
+  "liveVoice.room.screenShared": {
+    "value": "Sharing screen"
+  },
+  "liveVoice.room.openComputer": {
+    "value": "Open computer"
+  },
+  "liveVoice.room.spotlight": {
+    "value": "Focus view"
+  },
+  "liveVoice.room.grid": {
+    "value": "Grid view"
+  },
+  "liveVoice.room.sideChat": {
+    "value": "Conversation"
+  },
+  "liveVoice.room.people": {
+    "value": "People"
+  },
+  "liveVoice.room.openFile": {
+    "value": "Open file"
+  },
+  "liveVoice.room.stageFile": {
+    "value": "{{name}} is editing"
+  },
+  "liveVoice.room.stageScreen": {
+    "value": "{{name}}'s screen"
+  },
+  "liveVoice.room.switchToFile": {
+    "value": "File"
+  },
+  "liveVoice.room.switchToScreen": {
+    "value": "Screen"
+  },
+  "liveVoice.room.chatPlaceholder": {
+    "value": "Message the conversation…"
+  },
+  "liveVoice.room.chatEmpty": {
+    "value": "Messages in this conversation appear here while you talk."
+  },
+  "liveVoice.room.screenUnavailable": {
+    "value": "Screen unavailable"
+  },
+  "liveVoice.room.connectingScreen": {
+    "value": "Opening screen…"
+  },
+  "liveVoice.room.followAgent": {
+    "value": "Follow {{name}}"
+  },
   "liveVoice.listen.menu": {
     "value": "Listen"
   },
@@ -10672,6 +10726,9 @@
   },
   "notifications.what.question": {
     "value": "<b>{{name}}</b> asked a question"
+  },
+  "notifications.what.taskReminder": {
+    "value": "Your task is at {{time}}"
   },
   "notifications.what.issueAssigned": {
     "value": "<b>{{name}}</b> assigned you a task"
@@ -23193,6 +23250,30 @@
   "actionCard.connect_app.connector": {
     "value": "Connector"
   },
+  "actionCard.sign_document.noSuggestion": {
+    "value": "Unable to generate a suggestion for this name. Draw or choose an image."
+  },
+  "actionCard.sign_document.method": {
+    "value": "How would you like to sign?"
+  },
+  "actionCard.sign_document.draw": {
+    "value": "Draw"
+  },
+  "actionCard.sign_document.upload": {
+    "value": "Image"
+  },
+  "actionCard.sign_document.suggest": {
+    "value": "Suggestion"
+  },
+  "actionCard.sign_document.choose": {
+    "value": "Choose image"
+  },
+  "actionCard.sign_document.invalidImage": {
+    "value": "Use a PNG or JPG up to 10 MB with a visible signature."
+  },
+  "actionCard.sign_document.notice": {
+    "value": "By signing, you allow DougBot to include your name, IP, date, time and signature ID in the PDF."
+  },
   "actionCard.sign_document.title": {
     "value": "Sign {{name}}"
   },
@@ -23993,6 +24074,177 @@
   "devArea.gone": {
     "value": "This request isn't here anymore"
   },
+  "devArea.home.title": {
+    "value": "What are we building?"
+  },
+  "devArea.home.drop": {
+    "value": "Drop it here"
+  },
+  "devArea.home.issue": {
+    "value": "Bring an issue"
+  },
+  "devArea.home.sending": {
+    "value": "Sending the files…"
+  },
+  "devArea.home.sendingOf": {
+    "value": "Sending file {{at}} of {{total}}…"
+  },
+  "devArea.home.tooMany": {
+    "value": "Up to {{max}} files per request."
+  },
+  "devArea.local.group": {
+    "value": "Folders on {{computer}}"
+  },
+  "devArea.local.another": {
+    "value": "A folder of the computer…"
+  },
+  "devArea.local.copy": {
+    "value": "The work happens in a copy. Your folder only changes when you bring it in."
+  },
+  "devArea.local.loose": {
+    "value": {
+      "one": "The copy starts from the last commit. {{count}} file without one stays out.",
+      "other": "The copy starts from the last commit. {{count}} files without one stay out."
+    }
+  },
+  "devArea.local.allowTitle": {
+    "value": "Allow the folder for {{name}}"
+  },
+  "devArea.local.allowHere": {
+    "value": "Choose it in the app's Preferences and it shows up in the list."
+  },
+  "devArea.local.allowApp": {
+    "value": "On {{computer}}, open DougBot's Preferences › Folders and allow it. It shows up in the list."
+  },
+  "devArea.local.allowTerminal": {
+    "value": "In {{computer}}'s terminal, with the project's path:"
+  },
+  "devArea.local.allowOpen": {
+    "value": "Choose the folder"
+  },
+  "devArea.local.path": {
+    "value": "~/projects/site"
+  },
+  "devArea.local.noGit": {
+    "value": "The folders allowed on {{computer}} have no project with git."
+  },
+  "devArea.local.outdated": {
+    "value": "{{computer}} needs DougBot's update to work in a folder of yours."
+  },
+  "devArea.local.pick": {
+    "value": "Choose a folder, or another project, to start."
+  },
+  "devArea.local.land": {
+    "value": "Bring it into my folder"
+  },
+  "devArea.local.landText": {
+    "value": "It goes into {{branch}}, in the project's folder."
+  },
+  "devArea.local.landed": {
+    "value": "It's in your folder, on {{branch}}."
+  },
+  "devArea.local.conflict": {
+    "value": "It conflicts with {{branch}} in your folder: {{files}}"
+  },
+  "devArea.local.resolveAsk": {
+    "value": "This branch conflicts with {{branch}} in the project's folder. Merge {{branch}} into this branch here in your copy, resolve the conflicts and commit."
+  },
+  "devArea.local.localChanges": {
+    "value": "You changed these files there with no commit: {{files}}. Commit or undo them and try again."
+  },
+  "devArea.local.inProgress": {
+    "value": "Your folder is in the middle of a merge or rebase. Finish it and try again."
+  },
+  "devArea.local.noBranch": {
+    "value": "Your folder is on no branch. Switch to one and try again."
+  },
+  "devArea.team.title": {
+    "value": "Team"
+  },
+  "devArea.team.hint": {
+    "value": "The lead asks each one for its part and applies what it agrees with. Nobody else changes the project."
+  },
+  "devArea.team.agent": {
+    "value": "Agent"
+  },
+  "devArea.team.job": {
+    "value": "What it does"
+  },
+  "devArea.team.jobs.reproduce": {
+    "value": "Reproduces the bug first"
+  },
+  "devArea.team.jobs.build": {
+    "value": "Builds a part"
+  },
+  "devArea.team.jobs.test": {
+    "value": "Tests"
+  },
+  "devArea.team.jobs.review": {
+    "value": "Reviews the code"
+  },
+  "devArea.team.jobs.risks": {
+    "value": "Looks for risks"
+  },
+  "devArea.team.jobs.design": {
+    "value": "Looks after the screens"
+  },
+  "devArea.team.delivers": {
+    "value": "What it delivers"
+  },
+  "devArea.team.advice": {
+    "value": "Opinion"
+  },
+  "devArea.team.code": {
+    "value": "Code"
+  },
+  "devArea.team.note": {
+    "value": "Instructions for {{name}}"
+  },
+  "devArea.team.notePlaceholder": {
+    "value": "E.g. test on a phone too."
+  },
+  "devArea.team.remove": {
+    "value": "Take {{name}} off the team"
+  },
+  "devArea.team.addReproduce": {
+    "value": "Reproduce first"
+  },
+  "devArea.team.addReproduceRecording": {
+    "value": "Send recording to reproduce first"
+  },
+  "devArea.team.addTest": {
+    "value": "Test"
+  },
+  "devArea.team.addReview": {
+    "value": "Review"
+  },
+  "devArea.team.addRisks": {
+    "value": "Look for risks"
+  },
+  "devArea.team.addOther": {
+    "value": "Another agent"
+  },
+  "devArea.team.newAgent": {
+    "value": "Create another agent to help"
+  },
+  "devArea.team.does": {
+    "value": "{{name}}: {{job}} ({{delivers}})"
+  },
+  "devArea.links.title": {
+    "value": "Connections"
+  },
+  "devArea.links.connected": {
+    "value": "Connected"
+  },
+  "devArea.links.connect": {
+    "value": "Connect {{name}}"
+  },
+  "devArea.links.reconnect": {
+    "value": "Reconnect {{name}}"
+  },
+  "devArea.links.ask": {
+    "value": "An administrator connects it"
+  },
   "devArea.word.plan": {
     "value": "Plan ready"
   },
@@ -24491,6 +24743,9 @@
   "devArea.audit.pushed": {
     "value": "Pushed a branch to GitHub"
   },
+  "devArea.audit.landed": {
+    "value": "Brought the work into the project's folder"
+  },
   "devArea.audit.pull_opened": {
     "value": "Opened a pull request"
   },
@@ -24503,11 +24758,311 @@
   "devArea.audit.check_rerun": {
     "value": "Ran a check again"
   },
+  "devArea.audit.orca_linked": {
+    "value": "Linked the project in Orca"
+  },
+  "devArea.audit.bridge_started": {
+    "value": "Started an Orca or T3 Code session"
+  },
+  "devArea.audit.bridge_sent": {
+    "value": "Sent instructions to an Orca or T3 Code session"
+  },
+  "devArea.audit.bridge_stopped": {
+    "value": "Stopped an Orca or T3 Code session"
+  },
+  "devArea.audit.bridge_posted": {
+    "value": "Brought a session update into the conversation"
+  },
+  "devArea.bridge.tab": {
+    "value": "Orca & T3"
+  },
+  "devArea.bridge.title": {
+    "value": "Orca and T3 Code"
+  },
+  "devArea.bridge.subtitle": {
+    "value": "Run Orca and T3 Code via MCP in this same branch folder."
+  },
+  "devArea.bridge.refresh": {
+    "value": "Refresh"
+  },
+  "devArea.bridge.checking": {
+    "value": "Checking computer…"
+  },
+  "devArea.bridge.computer": {
+    "value": "On {{name}}"
+  },
+  "devArea.bridge.orca": {
+    "value": "Orca"
+  },
+  "devArea.bridge.t3": {
+    "value": "T3 Code (MCP)"
+  },
+  "devArea.bridge.toolState.ready": {
+    "value": "Ready"
+  },
+  "devArea.bridge.toolState.running": {
+    "value": "Running"
+  },
+  "devArea.bridge.toolState.standby": {
+    "value": "Installed"
+  },
+  "devArea.bridge.toolState.not_installed": {
+    "value": "Not installed"
+  },
+  "devArea.bridge.toolState.not_running": {
+    "value": "Not open"
+  },
+  "devArea.bridge.toolState.unreachable_boxed": {
+    "value": "Isolated runner"
+  },
+  "devArea.bridge.toolState.system_mode": {
+    "value": "Isolated agent mode"
+  },
+  "devArea.bridge.toolState.error": {
+    "value": "Unavailable"
+  },
+  "devArea.bridge.computerState.no_computer": {
+    "value": "This agent has no computer yet."
+  },
+  "devArea.bridge.computerState.offline": {
+    "value": "{{name}} is offline."
+  },
+  "devArea.bridge.computerState.outdated": {
+    "value": "Update the DougBot app on {{name}} to use Orca and T3 Code in DEV."
+  },
+  "devArea.bridge.computerState.unreadable": {
+    "value": "Could not read tools on {{name}}."
+  },
+  "devArea.bridge.orcaHint.not_installed": {
+    "value": "Install Orca on this computer to manage worktrees and local agents from DEV."
+  },
+  "devArea.bridge.orcaHint.not_running": {
+    "value": "Open Orca or run orca serve on this computer to connect."
+  },
+  "devArea.bridge.orcaHint.unreachable_boxed": {
+    "value": "This runner is boxed and cannot attach to a personal Orca runtime."
+  },
+  "devArea.bridge.orcaHint.system_mode": {
+    "value": "System mode isolates each agent under its own user, so personal Orca is unavailable."
+  },
+  "devArea.bridge.orcaHint.pairerOnly": {
+    "value": "Only the person who connected this computer can launch or steer Orca here."
+  },
+  "devArea.bridge.t3Hint.not_installed": {
+    "value": "T3 Code will be installed automatically on first launch."
+  },
+  "devArea.bridge.t3Hint.standby": {
+    "value": "Ready to start via MCP when you launch a thread."
+  },
+  "devArea.bridge.t3Hint.accounts": {
+    "value": "{{count}} AI account synced"
+  },
+  "devArea.bridge.t3Hint.accounts_plural": {
+    "value": "{{count}} AI accounts synced"
+  },
+  "devArea.bridge.worktreeLinked": {
+    "value": "Worktree linked in Orca"
+  },
+  "devArea.bridge.worktreeUnlinked": {
+    "value": "Not linked in Orca yet"
+  },
+  "devArea.bridge.projectLinked": {
+    "value": "T3 project linked"
+  },
+  "devArea.bridge.projectUnlinked": {
+    "value": "T3 project will link on start"
+  },
+  "devArea.bridge.connectOrca": {
+    "value": "Link in Orca"
+  },
+  "devArea.bridge.openOrca": {
+    "value": "Open in Orca"
+  },
+  "devArea.bridge.orcaConnected": {
+    "value": "Repository linked in Orca"
+  },
+  "devArea.bridge.orcaOpened": {
+    "value": "Opened in Orca"
+  },
+  "devArea.bridge.startT3": {
+    "value": "Start in T3 (MCP)"
+  },
+  "devArea.bridge.startT3Title": {
+    "value": "Run with T3 Code via MCP"
+  },
+  "devArea.bridge.startT3Placeholder": {
+    "value": "Describe what T3 Code should build, fix or review in this folder…"
+  },
+  "devArea.bridge.startT3Button": {
+    "value": "Launch T3 thread"
+  },
+  "devArea.bridge.t3Started": {
+    "value": "T3 Code thread started"
+  },
+  "devArea.bridge.handoffBadge": {
+    "value": "Handoff from Orca: {{title}}"
+  },
+  "devArea.bridge.clearHandoff": {
+    "value": "Clear handoff"
+  },
+  "devArea.bridge.sendToT3": {
+    "value": "Send to T3"
+  },
+  "devArea.bridge.startOrca": {
+    "value": "Start in Orca"
+  },
+  "devArea.bridge.startOrcaPlaceholder": {
+    "value": "Prompt for the Orca agent in this folder…"
+  },
+  "devArea.bridge.startOrcaButton": {
+    "value": "Launch in Orca"
+  },
+  "devArea.bridge.orcaStarted": {
+    "value": "Orca agent started"
+  },
+  "devArea.bridge.sessionsTitle": {
+    "value": "Sessions in this folder"
+  },
+  "devArea.bridge.noSessions": {
+    "value": "No Orca or T3 Code sessions in this folder yet."
+  },
+  "devArea.bridge.sessionState.working": {
+    "value": "Working"
+  },
+  "devArea.bridge.sessionState.waiting": {
+    "value": "Waiting"
+  },
+  "devArea.bridge.sessionState.idle": {
+    "value": "Idle"
+  },
+  "devArea.bridge.sessionState.done": {
+    "value": "Done"
+  },
+  "devArea.bridge.sessionState.failed": {
+    "value": "Failed"
+  },
+  "devArea.bridge.sessionState.unknown": {
+    "value": "Unknown"
+  },
+  "devArea.bridge.sessionKind.thread": {
+    "value": "T3 thread"
+  },
+  "devArea.bridge.sessionKind.agent": {
+    "value": "Orca agent"
+  },
+  "devArea.bridge.sessionKind.worker": {
+    "value": "Orca worker"
+  },
+  "devArea.bridge.read": {
+    "value": "Read"
+  },
+  "devArea.bridge.closeRead": {
+    "value": "Close"
+  },
+  "devArea.bridge.steer": {
+    "value": "Steer"
+  },
+  "devArea.bridge.steerPlaceholder": {
+    "value": "Send a follow-up instruction…"
+  },
+  "devArea.bridge.send": {
+    "value": "Send"
+  },
+  "devArea.bridge.sent": {
+    "value": "Instruction sent"
+  },
+  "devArea.bridge.stop": {
+    "value": "Interrupt"
+  },
+  "devArea.bridge.stopped": {
+    "value": "Session interrupted"
+  },
+  "devArea.bridge.bringToChat": {
+    "value": "Bring to chat"
+  },
+  "devArea.bridge.broughtToChat": {
+    "value": "Summary sent to the mission conversation"
+  },
+  "devArea.bridge.transcriptTitle": {
+    "value": "Transcript"
+  },
+  "devArea.bridge.transcriptTruncated": {
+    "value": "Showing the latest bounded excerpt."
+  },
+  "devArea.bridge.transcriptEmpty": {
+    "value": "No output recorded yet."
+  },
+  "devArea.bridge.busyNotice": {
+    "value": "{{tool}} is currently working in this folder ({{title}}). Interrupt it or wait before editing."
+  },
+  "devArea.bridge.busyWorking": {
+    "value": "{{tool}} working · {{title}}"
+  },
+  "devArea.bridge.busyWaiting": {
+    "value": "{{tool}} waiting for input · {{title}}"
+  },
+  "devArea.bridge.viewSession": {
+    "value": "View session"
+  },
+  "devArea.bridge.newThread": {
+    "value": "New thread"
+  },
+  "devArea.bridge.newAgent": {
+    "value": "New agent"
+  },
+  "devArea.bridge.agentLabel": {
+    "value": "Agent"
+  },
+  "devArea.bridge.needsYou": {
+    "value": "Needs you"
+  },
+  "devArea.bridge.handoffDefaultPrompt": {
+    "value": "Continue from this session and verify the result."
+  },
+  "devArea.bridge.handoffStillBusy": {
+    "value": "{{tool}} is still working in this folder."
+  },
+  "devArea.bridge.presets.fixCheck": {
+    "value": "Fix check"
+  },
+  "devArea.bridge.presets.fixCheckPrompt": {
+    "value": "Investigate the failing check, fix the cause and verify the result."
+  },
+  "devArea.bridge.presets.reviewDiff": {
+    "value": "Review diff"
+  },
+  "devArea.bridge.presets.reviewDiffPrompt": {
+    "value": "Review this branch's diff. Flag regressions and risks without editing files."
+  },
+  "devArea.bridge.presets.runTests": {
+    "value": "Run tests"
+  },
+  "devArea.bridge.presets.runTestsPrompt": {
+    "value": "Run the relevant tests and summarize any failures."
+  },
+  "devArea.bridge.presets.reproduceBug": {
+    "value": "Reproduce bug"
+  },
+  "devArea.bridge.presets.reproduceBugPrompt": {
+    "value": "Reproduce the bug and report the steps and likely cause."
+  },
   "devArea.errors.notAllowed": {
     "value": "Only who works with this agent sees its code."
   },
   "devArea.errors.busy": {
     "value": "The agent is writing now. Try again when it ends."
+  },
+  "devArea.errors.notYourComputer": {
+    "value": "Only who connected this computer, or an administrator, works in its folders."
+  },
+  "devArea.errors.notLocal": {
+    "value": "This project isn't in a folder of yours."
+  },
+  "devArea.errors.folderNotAllowed": {
+    "value": "{{folder}} isn't a git project in a folder allowed for this agent on {{computer}}."
+  },
+  "devArea.errors.folderOutdated": {
+    "value": "{{computer}} needs DougBot's update to work in a folder of yours."
   },
   "devArea.errors.stale": {
     "value": "This changed in the meantime. Look again and repeat."
@@ -24562,6 +25117,324 @@
   },
   "devArea.errors.refused": {
     "value": "GitHub refused: {{why}}"
+  },
+  "devArea.errors.teamTooBig": {
+    "value": "Up to {{max}} agents help the lead."
+  },
+  "devArea.errors.teamRepeated": {
+    "value": "Each agent joins the team once, and the lead is already in."
+  },
+  "devArea.errors.teamGone": {
+    "value": "An agent of the team isn't here anymore."
+  },
+  "devArea.errors.teamNotCallable": {
+    "value": "The lead may not call {{name}}. Change that on the lead's page or pick another agent."
+  },
+  "devArea.errors.teamInvalid": {
+    "value": "Choose what each agent does and delivers."
+  },
+  "devArea.errors.bridge": {
+    "value": "Could not complete the Orca / T3 action: {{why}}"
+  },
+  "devArea.errors.sessionNotFound": {
+    "value": "That session is no longer in this mission's folder."
+  },
+  "devArea.errors.commandsOff": {
+    "value": "Commands are turned off on this computer. Enable Commands in Preferences."
+  },
+  "devArea.errors.t3AccountNotAllowed": {
+    "value": "This mission's AI account is not available to your user in T3 Code."
+  },
+  "agenda.view": {
+    "value": "What to show"
+  },
+  "agenda.views.today": {
+    "value": "Today"
+  },
+  "agenda.views.week": {
+    "value": "Week"
+  },
+  "agenda.views.calendar": {
+    "value": "Calendar"
+  },
+  "agenda.undo": {
+    "value": "Undo"
+  },
+  "agenda.head.free": {
+    "value": "<0>{{length}} free</0> until {{time}}"
+  },
+  "agenda.head.busy": {
+    "value": "Busy until {{time}}"
+  },
+  "agenda.head.rest": {
+    "value": "The rest of the day is yours"
+  },
+  "agenda.head.empty": {
+    "value": "The day is yours"
+  },
+  "agenda.head.week": {
+    "value": "Your week"
+  },
+  "agenda.head.done": {
+    "value": {
+      "one": "{{count}} done",
+      "other": "{{count}} done"
+    }
+  },
+  "agenda.head.left": {
+    "value": {
+      "one": "{{count}} to go",
+      "other": "{{count}} to go"
+    }
+  },
+  "agenda.head.clear": {
+    "value": "nothing pending"
+  },
+  "agenda.write.label": {
+    "value": "New task"
+  },
+  "agenda.write.example": {
+    "value": "Call the accountant at 4pm"
+  },
+  "agenda.write.add": {
+    "value": "Add"
+  },
+  "agenda.write.talk": {
+    "value": "Speak"
+  },
+  "agenda.write.listening": {
+    "value": "Stop listening"
+  },
+  "agenda.write.dayAt": {
+    "value": "{{day}} at {{time}}"
+  },
+  "agenda.write.noDay": {
+    "value": "No date"
+  },
+  "agenda.write.changeDay": {
+    "value": "Change to: {{day}}"
+  },
+  "agenda.write.past": {
+    "value": "That time has passed"
+  },
+  "agenda.write.clash": {
+    "value": "{{title}} is at that time"
+  },
+  "agenda.write.use": {
+    "value": "Use {{time}}"
+  },
+  "agenda.write.fits": {
+    "value": "Fits at {{time}}"
+  },
+  "agenda.write.agent": {
+    "value": "{{name}} does it"
+  },
+  "agenda.write.high": {
+    "value": "Important"
+  },
+  "agenda.write.drop": {
+    "value": "Not a detail: {{words}}"
+  },
+  "agenda.day.now": {
+    "value": "Now"
+  },
+  "agenda.day.until": {
+    "value": "until {{time}}"
+  },
+  "agenda.day.allDay": {
+    "value": "All day"
+  },
+  "agenda.day.others": {
+    "value": {
+      "one": "with {{count}} person",
+      "other": "with {{count}} people"
+    }
+  },
+  "agenda.day.join": {
+    "value": "Join"
+  },
+  "agenda.day.free": {
+    "value": "Free for {{length}}"
+  },
+  "agenda.day.freeRest": {
+    "value": "Free until the end of the day"
+  },
+  "agenda.day.drop": {
+    "value": "Drop at {{time}}"
+  },
+  "agenda.day.check": {
+    "value": "Mark as done: {{title}}"
+  },
+  "agenda.day.uncheck": {
+    "value": "Open again: {{title}}"
+  },
+  "agenda.day.done": {
+    "value": "Done"
+  },
+  "agenda.day.later": {
+    "value": "Later"
+  },
+  "agenda.day.pass": {
+    "value": "Hand over"
+  },
+  "agenda.day.nothingShort": {
+    "value": "Nothing short enough for now"
+  },
+  "agenda.day.nothing": {
+    "value": "Nothing pending now"
+  },
+  "agenda.day.next": {
+    "value": "Next: {{title}}, {{time}}"
+  },
+  "agenda.day.yesterday": {
+    "value": "was due yesterday"
+  },
+  "agenda.day.late": {
+    "value": {
+      "one": "{{count}} day late",
+      "other": "{{count}} days late"
+    }
+  },
+  "agenda.day.missed": {
+    "value": "was at {{time}}"
+  },
+  "agenda.day.due": {
+    "value": "due {{date}}"
+  },
+  "agenda.day.blocked": {
+    "value": "Blocked"
+  },
+  "agenda.task.when": {
+    "value": "When"
+  },
+  "agenda.task.tomorrow": {
+    "value": "Tomorrow"
+  },
+  "agenda.task.today": {
+    "value": "Today"
+  },
+  "agenda.task.noTime": {
+    "value": "No time"
+  },
+  "agenda.task.length": {
+    "value": "How long"
+  },
+  "agenda.task.who": {
+    "value": "Who does it"
+  },
+  "agenda.task.me": {
+    "value": "Me"
+  },
+  "agenda.task.others": {
+    "value": "Others"
+  },
+  "agenda.task.open": {
+    "value": "Open the task"
+  },
+  "agenda.task.noRepeat": {
+    "value": "Stop repeating"
+  },
+  "agenda.side.loose": {
+    "value": "No time"
+  },
+  "agenda.side.placed": {
+    "value": "Everything has a place in the day."
+  },
+  "agenda.side.fit": {
+    "value": "Fit into the day"
+  },
+  "agenda.side.undated": {
+    "value": "No date"
+  },
+  "agenda.side.team": {
+    "value": "Your team"
+  },
+  "agenda.side.free": {
+    "value": "Free now"
+  },
+  "agenda.side.review": {
+    "value": "See and approve"
+  },
+  "agenda.side.waiting_approval": {
+    "value": "Waits for your approval"
+  },
+  "agenda.side.waiting_input": {
+    "value": "Has a question for you"
+  },
+  "agenda.side.stalled": {
+    "value": "Stopped"
+  },
+  "agenda.side.queued": {
+    "value": "Hasn't started yet"
+  },
+  "agenda.side.more": {
+    "value": "and {{count}} more"
+  },
+  "agenda.side.all": {
+    "value": "See everyone"
+  },
+  "agenda.side.show": {
+    "value": "Show"
+  },
+  "agenda.side.hide": {
+    "value": "Hide"
+  },
+  "agenda.week.free": {
+    "value": "{{length}} free"
+  },
+  "agenda.week.full": {
+    "value": "full"
+  },
+  "agenda.week.noTime": {
+    "value": "no time"
+  },
+  "agenda.said.done": {
+    "value": "Done: {{title}}"
+  },
+  "agenda.said.atTime": {
+    "value": "{{title}}, at {{time}}"
+  },
+  "agenda.said.on": {
+    "value": "{{title}}. {{day}}"
+  },
+  "agenda.said.laterAt": {
+    "value": "Moved to {{time}}"
+  },
+  "agenda.said.later": {
+    "value": "Left for later"
+  },
+  "agenda.said.noTime": {
+    "value": "Left with no time"
+  },
+  "agenda.said.fitted": {
+    "value": {
+      "one": "{{count}} task fitted into your day",
+      "other": "{{count}} tasks fitted into your day"
+    }
+  },
+  "agenda.said.noRoom": {
+    "value": "Nothing else fits today"
+  },
+  "agenda.said.started": {
+    "value": "{{name}} started on “{{title}}”"
+  },
+  "agenda.said.notStarted": {
+    "value": "{{name}} couldn't start: {{why}}"
+  },
+  "agenda.said.added": {
+    "value": "{{title}}. {{when}}"
+  },
+  "agenda.said.noRepeat": {
+    "value": "It won't come back"
+  },
+  "agenda.empty.write": {
+    "value": "Write the first task above, the way you'd say it."
+  },
+  "agenda.empty.calendar": {
+    "value": "Your meetings show here once you connect your calendar."
+  },
+  "agenda.empty.connect": {
+    "value": "Connect the calendar"
   },
   "inlineProposal.group": {
     "value": "Change proposed by {{name}}"
@@ -27447,6 +28320,9 @@
   "aiCockpit.primaryBadge": {
     "value": "Account #1 · Primary"
   },
+  "aiCockpit.primaryShort": {
+    "value": "Primary"
+  },
   "aiCockpit.reserveBadge": {
     "value": "Reserve #{{n}}"
   },
@@ -27473,6 +28349,36 @@
   },
   "aiCockpit.roleQueue": {
     "value": "Reserve queue"
+  },
+  "aiCockpit.unplaced": {
+    "value": "Outside the queue"
+  },
+  "aiCockpit.joinQueue": {
+    "value": "Add to queue"
+  },
+  "aiCockpit.queueFull": {
+    "value": "The queue holds 12 accounts including the primary. Isolate or pause one to make room."
+  },
+  "aiCockpit.signInNeeded": {
+    "value": "Sign in again to use this account."
+  },
+  "aiCockpit.antigravityQuota": {
+    "value": "Antigravity has separate quotas for each model group, independent of the Gemini app."
+  },
+  "aiCockpit.queueState.active": {
+    "value": "Next in line"
+  },
+  "aiCockpit.queueState.ceiling": {
+    "value": "Cap reached"
+  },
+  "aiCockpit.queueState.near": {
+    "value": "Near the limit"
+  },
+  "aiCockpit.queueState.limited": {
+    "value": "At limit"
+  },
+  "aiCockpit.queueState.signed_out": {
+    "value": "Signed out"
   },
   "aiCockpit.roleIsolated": {
     "value": "Isolated only"
@@ -33103,6 +34009,18 @@
   },
   "scopes.telegram_messages_write.description": {
     "value": "Send, edit and pin messages and files as the bot. Deleting messages, banning people and invite links ask for approval."
+  },
+  "scopes.vercel_projects_read.label": {
+    "value": "Read projects"
+  },
+  "scopes.vercel_projects_read.description": {
+    "value": "List the projects, their deployments, build logs and domains."
+  },
+  "scopes.vercel_deploys_write.label": {
+    "value": "Deploy"
+  },
+  "scopes.vercel_deploys_write.description": {
+    "value": "Deploy again and put a deployment in production. Each one always asks for approval."
   },
   "scopes.x_posts_read.label": {
     "value": "Read posts"
@@ -42510,6 +43428,12 @@
   "connectors.can.vercel.1": {
     "value": "See projects, deployments and logs"
   },
+  "connectors.can.vercel.2": {
+    "value": "Deploy again or put a deployment in production"
+  },
+  "connectors.can.vercel.ask": {
+    "value": "Every deployment asks for your approval first"
+  },
   "connectors.can.railway.1": {
     "value": "See services and logs"
   },
@@ -42743,6 +43667,15 @@
   },
   "connectors.can.zimstudio.ask": {
     "value": "Anything that spends credits asks for your approval first"
+  },
+  "connectors.can.elevenlabs.1": {
+    "value": "See voices, agents and their conversations"
+  },
+  "connectors.can.elevenlabs.2": {
+    "value": "Make speech and set up voice agents"
+  },
+  "connectors.can.elevenlabs.ask": {
+    "value": "Deleting an agent always asks for your approval"
   },
   "connectors.can.semrush.1": {
     "value": "Research keywords, domains and backlinks"
@@ -43349,6 +44282,9 @@
   },
   "connectors.descriptions.zimstudio": {
     "value": "Images, videos, voices and marketing pieces, paid in Zim Studio credits."
+  },
+  "connectors.descriptions.elevenlabs": {
+    "value": "Voices, speech and voice agents, paid in ElevenLabs credits."
   },
   "connectors.descriptions.semrush": {
     "value": "Keyword, domain and backlink data."
@@ -44372,6 +45308,12 @@
   },
   "toolNames.label.cancel_pipeline": {
     "value": "Cancel pipeline"
+  },
+  "toolNames.label.list_domains": {
+    "value": "List domains"
+  },
+  "toolNames.label.redeploy": {
+    "value": "Deploy again"
   },
   "toolNames.label.list_deployments": {
     "value": "List deployments"
@@ -46776,6 +47718,12 @@
   "connectFlow.routine.mailboxOnly": {
     "value": "Only the mailbox {{address}}."
   },
+  "connectFlow.vercel.token": {
+    "value": "Vercel token"
+  },
+  "connectFlow.vercel.steps": {
+    "value": "In Vercel, open vercel.com/account/tokens, create a token for your team and paste it here."
+  },
   "connectFlow.telegram.token": {
     "value": "Bot token"
   },
@@ -48204,6 +49152,30 @@
   },
   "errors.wallet.unknownService": {
     "value": "That isn't a service the wallet pays for."
+  },
+  "errors.dougCentral.notMember": {
+    "value": "You're not in this workspace anymore."
+  },
+  "errors.dougCentral.noDoug": {
+    "value": "This workspace has no Doug right now."
+  },
+  "errors.dougCentral.adjustNeedsReason": {
+    "value": "Say what to change so the agent can adjust it."
+  },
+  "errors.dougCentral.adjustProposal": {
+    "value": "To change a proposal, hand it to the Doug."
+  },
+  "errors.dougCentral.portalNotDecided": {
+    "value": "The client asked for this change on the Portal. Answer it there or hand it to the Doug."
+  },
+  "errors.dougCentral.decisionNotFound": {
+    "value": "This decision isn't waiting on you anymore. It may have been decided already."
+  },
+  "errors.dougCentral.audioUnavailable": {
+    "value": "Reading aloud isn't available here. Read the text instead."
+  },
+  "errors.dougCentral.audioRateLimited": {
+    "value": "Too many recordings for now. Read the text or try again later."
   },
   "errors.media.off": {
     "value": "GIFs and stickers are off in this workspace."
@@ -53516,6 +54488,36 @@
   },
   "runUsage.steps.noCalls": {
     "value": "No model call with tokens."
+  },
+  "runUsage.steps.newSession": {
+    "value": "New session"
+  },
+  "runUsage.steps.resume": {
+    "value": "Session resumed"
+  },
+  "runUsage.steps.route.limit": {
+    "value": "Switched at the plan limit"
+  },
+  "runUsage.steps.route.ceiling": {
+    "value": "Switched at the DougBot cap"
+  },
+  "runUsage.steps.route.near": {
+    "value": "Switched near the limit"
+  },
+  "runUsage.steps.route.extra": {
+    "value": "Switched to avoid paid extra usage"
+  },
+  "runUsage.steps.route.provider": {
+    "value": "Switched after a provider failure"
+  },
+  "runUsage.steps.route.reserve": {
+    "value": "Backup account"
+  },
+  "runUsage.steps.route.restart": {
+    "value": "Continued after a restart"
+  },
+  "runUsage.steps.route.afterWait": {
+    "value": "Continued after waiting"
   },
   "runUsage.steps.tools": {
     "value": "Tools: {{n}}"
@@ -68109,6 +69111,9 @@
   "chat.body.dev_check_fix": {
     "value": "The “{{name}}” check failed on the pull request. Please fix it."
   },
+  "chat.body.dev_bridge_posted": {
+    "value": "Summary brought from {{tool}}: “{{title}}”."
+  },
   "chat.body.mission_plan": {
     "value": "Plan for “{{title}}” on {{computer}}"
   },
@@ -68250,6 +69255,12 @@
   "chat.body.plan_limit_cut_unknown": {
     "value": "I stopped at the {{plan}} plan's limit. I'll pick up where I left off as soon as it resets."
   },
+  "chat.body.plan_ceiling_wait": {
+    "value": "The {{plan}} account reached the {{percent}}% cap {{window}} set in DougBot. I'll try again {{when}}."
+  },
+  "chat.body.plan_ceiling_wait_unknown": {
+    "value": "The {{plan}} account reached the {{percent}}% cap {{window}} set in DougBot. There's no confirmed reset time yet."
+  },
   "chat.body.plan_limit_wait": {
     "value": "The {{plan}} plan hit its limit. I'll answer {{when}}, when it resets. If it's freed sooner on {{plan}}, I'll notice and answer right away."
   },
@@ -68258,6 +69269,9 @@
   },
   "chat.body.plan_account_moved": {
     "value": "The {{from}} account hit its limit. I'm going on with the {{to}} account."
+  },
+  "chat.body.plan_account_moved_ceiling": {
+    "value": "The {{from}} account reached the cap set in DougBot. I'm continuing on {{to}}."
   },
   "chat.body.plan_account_moved_line": {
     "value": "The {{from}} account is near its limit. I'm going on with the {{to}} account."
@@ -68269,7 +69283,7 @@
     "value": "All {{accounts}} {{plan}} accounts hit their limit. I'll answer {{when}}, when the first one resets."
   },
   "chat.body.plan_limit_all_wait_unknown": {
-    "value": "All {{accounts}} {{plan}} accounts hit their limit. I'll answer as soon as one resets."
+    "value": "All {{accounts}} accounts reached their limits. I'll try again when one becomes available."
   },
   "chat.body.plan_model_limit_wait": {
     "value": "{{model}} hit its own limit on {{plan}}. The plan's other models keep working: change {{agent}}'s model or wait for it to reset {{when}}."
@@ -72770,84 +73784,6 @@
   "promiseCheck.selfCancel.cancelled": {
     "value": "Cancelled by itself: they already answered"
   },
-  "liveVoice.room.shareScreen": {
-    "value": "Show screen"
-  },
-  "liveVoice.room.hideScreen": {
-    "value": "Hide screen"
-  },
-  "liveVoice.room.screenShared": {
-    "value": "Sharing screen"
-  },
-  "liveVoice.room.openComputer": {
-    "value": "Open computer"
-  },
-  "liveVoice.room.spotlight": {
-    "value": "Focus view"
-  },
-  "liveVoice.room.grid": {
-    "value": "Grid view"
-  },
-  "liveVoice.room.sideChat": {
-    "value": "Conversation"
-  },
-  "liveVoice.room.people": {
-    "value": "People"
-  },
-  "liveVoice.room.openFile": {
-    "value": "Open file"
-  },
-  "liveVoice.room.stageFile": {
-    "value": "{{name}} is editing"
-  },
-  "liveVoice.room.stageScreen": {
-    "value": "{{name}}'s screen"
-  },
-  "liveVoice.room.switchToFile": {
-    "value": "File"
-  },
-  "liveVoice.room.switchToScreen": {
-    "value": "Screen"
-  },
-  "liveVoice.room.chatPlaceholder": {
-    "value": "Message the conversation…"
-  },
-  "liveVoice.room.chatEmpty": {
-    "value": "Messages in this conversation appear here while you talk."
-  },
-  "liveVoice.room.screenUnavailable": {
-    "value": "Screen unavailable"
-  },
-  "liveVoice.room.connectingScreen": {
-    "value": "Opening screen…"
-  },
-  "liveVoice.room.followAgent": {
-    "value": "Follow {{name}}"
-  },
-  "errors.dougCentral.notMember": {
-    "value": "You're not in this workspace anymore."
-  },
-  "errors.dougCentral.noDoug": {
-    "value": "This workspace has no Doug right now."
-  },
-  "errors.dougCentral.adjustNeedsReason": {
-    "value": "Say what to change so the agent can adjust it."
-  },
-  "errors.dougCentral.adjustProposal": {
-    "value": "To change a proposal, hand it to the Doug."
-  },
-  "errors.dougCentral.portalNotDecided": {
-    "value": "The client asked for this change on the Portal. Answer it there or hand it to the Doug."
-  },
-  "errors.dougCentral.decisionNotFound": {
-    "value": "This decision isn't waiting on you anymore. It may have been decided already."
-  },
-  "errors.dougCentral.audioUnavailable": {
-    "value": "Reading aloud isn't available here. Read the text instead."
-  },
-  "errors.dougCentral.audioRateLimited": {
-    "value": "Too many recordings for now. Read the text or try again later."
-  },
   "centralTools.overview": {
     "value": "Overview"
   },
@@ -73543,533 +74479,5 @@
   },
   "dougCentral.start.hint": {
     "value": "Opens with every workspace's Doug together"
-  },
-  "devArea.home.title": {
-    "value": "What are we building?"
-  },
-  "devArea.home.drop": {
-    "value": "Drop it here"
-  },
-  "devArea.home.issue": {
-    "value": "Bring an issue"
-  },
-  "devArea.home.sending": {
-    "value": "Sending the files…"
-  },
-  "devArea.home.sendingOf": {
-    "value": "Sending file {{at}} of {{total}}…"
-  },
-  "devArea.home.tooMany": {
-    "value": "Up to {{max}} files per request."
-  },
-  "devArea.team.title": {
-    "value": "Team"
-  },
-  "devArea.team.hint": {
-    "value": "The lead asks each one for its part and applies what it agrees with. Nobody else changes the project."
-  },
-  "devArea.team.agent": {
-    "value": "Agent"
-  },
-  "devArea.team.job": {
-    "value": "What it does"
-  },
-  "devArea.team.jobs.build": {
-    "value": "Builds a part"
-  },
-  "devArea.team.jobs.test": {
-    "value": "Tests"
-  },
-  "devArea.team.jobs.review": {
-    "value": "Reviews the code"
-  },
-  "devArea.team.jobs.risks": {
-    "value": "Looks for risks"
-  },
-  "devArea.team.jobs.design": {
-    "value": "Looks after the screens"
-  },
-  "devArea.team.delivers": {
-    "value": "What it delivers"
-  },
-  "devArea.team.advice": {
-    "value": "Opinion"
-  },
-  "devArea.team.code": {
-    "value": "Code"
-  },
-  "devArea.team.note": {
-    "value": "Instructions for {{name}}"
-  },
-  "devArea.team.notePlaceholder": {
-    "value": "E.g. test on a phone too."
-  },
-  "devArea.team.remove": {
-    "value": "Take {{name}} off the team"
-  },
-  "devArea.team.addTest": {
-    "value": "Test"
-  },
-  "devArea.team.addReview": {
-    "value": "Review"
-  },
-  "devArea.team.addRisks": {
-    "value": "Look for risks"
-  },
-  "devArea.team.addOther": {
-    "value": "Another agent"
-  },
-  "devArea.team.newAgent": {
-    "value": "Create another agent to help"
-  },
-  "devArea.team.does": {
-    "value": "{{name}}: {{job}} ({{delivers}})"
-  },
-  "devArea.links.title": {
-    "value": "Connections"
-  },
-  "devArea.links.connected": {
-    "value": "Connected"
-  },
-  "devArea.links.connect": {
-    "value": "Connect {{name}}"
-  },
-  "devArea.links.reconnect": {
-    "value": "Reconnect {{name}}"
-  },
-  "devArea.links.ask": {
-    "value": "An administrator connects it"
-  },
-  "devArea.errors.teamTooBig": {
-    "value": "Up to {{max}} agents help the lead."
-  },
-  "devArea.errors.teamRepeated": {
-    "value": "Each agent joins the team once, and the lead is already in."
-  },
-  "devArea.errors.teamGone": {
-    "value": "An agent of the team isn't here anymore."
-  },
-  "devArea.errors.teamNotCallable": {
-    "value": "The lead may not call {{name}}. Change that on the lead's page or pick another agent."
-  },
-  "devArea.errors.teamInvalid": {
-    "value": "Choose what each agent does and delivers."
-  },
-  "devArea.local.group": {
-    "value": "Folders on {{computer}}"
-  },
-  "devArea.local.another": {
-    "value": "A folder of the computer…"
-  },
-  "devArea.local.copy": {
-    "value": "The work happens in a copy. Your folder only changes when you bring it in."
-  },
-  "devArea.local.loose": {
-    "value": {
-      "one": "The copy starts from the last commit. {{count}} file without one stays out.",
-      "other": "The copy starts from the last commit. {{count}} files without one stay out."
-    }
-  },
-  "devArea.local.allowTitle": {
-    "value": "Allow the folder for {{name}}"
-  },
-  "devArea.local.allowHere": {
-    "value": "Choose it in the app's Preferences and it shows up in the list."
-  },
-  "devArea.local.allowApp": {
-    "value": "On {{computer}}, open DougBot's Preferences › Folders and allow it. It shows up in the list."
-  },
-  "devArea.local.allowTerminal": {
-    "value": "In {{computer}}'s terminal, with the project's path:"
-  },
-  "devArea.local.allowOpen": {
-    "value": "Choose the folder"
-  },
-  "devArea.local.path": {
-    "value": "~/projects/site"
-  },
-  "devArea.local.noGit": {
-    "value": "The folders allowed on {{computer}} have no project with git."
-  },
-  "devArea.local.outdated": {
-    "value": "{{computer}} needs DougBot's update to work in a folder of yours."
-  },
-  "devArea.local.pick": {
-    "value": "Choose a folder, or another project, to start."
-  },
-  "devArea.local.land": {
-    "value": "Bring it into my folder"
-  },
-  "devArea.local.landText": {
-    "value": "It goes into {{branch}}, in the project's folder."
-  },
-  "devArea.local.landed": {
-    "value": "It's in your folder, on {{branch}}."
-  },
-  "devArea.local.conflict": {
-    "value": "It conflicts with {{branch}} in your folder: {{files}}"
-  },
-  "devArea.local.resolveAsk": {
-    "value": "This branch conflicts with {{branch}} in the project's folder. Merge {{branch}} into this branch here in your copy, resolve the conflicts and commit."
-  },
-  "devArea.local.localChanges": {
-    "value": "You changed these files there with no commit: {{files}}. Commit or undo them and try again."
-  },
-  "devArea.local.inProgress": {
-    "value": "Your folder is in the middle of a merge or rebase. Finish it and try again."
-  },
-  "devArea.local.noBranch": {
-    "value": "Your folder is on no branch. Switch to one and try again."
-  },
-  "devArea.audit.landed": {
-    "value": "Brought the work into the project's folder"
-  },
-  "devArea.errors.notYourComputer": {
-    "value": "Only who connected this computer, or an administrator, works in its folders."
-  },
-  "devArea.errors.notLocal": {
-    "value": "This project isn't in a folder of yours."
-  },
-  "devArea.errors.folderNotAllowed": {
-    "value": "{{folder}} isn't a git project in a folder allowed for this agent on {{computer}}."
-  },
-  "devArea.errors.folderOutdated": {
-    "value": "{{computer}} needs DougBot's update to work in a folder of yours."
-  },
-  "scopes.vercel_projects_read.label": {
-    "value": "Read projects"
-  },
-  "scopes.vercel_projects_read.description": {
-    "value": "List the projects, their deployments, build logs and domains."
-  },
-  "scopes.vercel_deploys_write.label": {
-    "value": "Deploy"
-  },
-  "scopes.vercel_deploys_write.description": {
-    "value": "Deploy again and put a deployment in production. Each one always asks for approval."
-  },
-  "connectors.can.vercel.2": {
-    "value": "Deploy again or put a deployment in production"
-  },
-  "connectors.can.vercel.ask": {
-    "value": "Every deployment asks for your approval first"
-  },
-  "toolNames.label.list_domains": {
-    "value": "List domains"
-  },
-  "toolNames.label.redeploy": {
-    "value": "Deploy again"
-  },
-  "connectFlow.vercel.token": {
-    "value": "Vercel token"
-  },
-  "connectFlow.vercel.steps": {
-    "value": "In Vercel, open vercel.com/account/tokens, create a token for your team and paste it here."
-  },
-  "connectors.can.elevenlabs.1": {
-    "value": "See voices, agents and their conversations"
-  },
-  "connectors.can.elevenlabs.2": {
-    "value": "Make speech and set up voice agents"
-  },
-  "connectors.can.elevenlabs.ask": {
-    "value": "Deleting an agent always asks for your approval"
-  },
-  "connectors.descriptions.elevenlabs": {
-    "value": "Voices, speech and voice agents, paid in ElevenLabs credits."
-  },
-  "agenda.view": {
-    "value": "What to show"
-  },
-  "agenda.views.today": {
-    "value": "Today"
-  },
-  "agenda.views.week": {
-    "value": "Week"
-  },
-  "agenda.views.calendar": {
-    "value": "Calendar"
-  },
-  "agenda.undo": {
-    "value": "Undo"
-  },
-  "agenda.head.free": {
-    "value": "<0>{{length}} free</0> until {{time}}"
-  },
-  "agenda.head.busy": {
-    "value": "Busy until {{time}}"
-  },
-  "agenda.head.rest": {
-    "value": "The rest of the day is yours"
-  },
-  "agenda.head.empty": {
-    "value": "The day is yours"
-  },
-  "agenda.head.week": {
-    "value": "Your week"
-  },
-  "agenda.head.done": {
-    "value": {
-      "one": "{{count}} done",
-      "other": "{{count}} done"
-    }
-  },
-  "agenda.head.left": {
-    "value": {
-      "one": "{{count}} to go",
-      "other": "{{count}} to go"
-    }
-  },
-  "agenda.head.clear": {
-    "value": "nothing pending"
-  },
-  "agenda.write.label": {
-    "value": "New task"
-  },
-  "agenda.write.example": {
-    "value": "Call the accountant at 4pm"
-  },
-  "agenda.write.add": {
-    "value": "Add"
-  },
-  "agenda.write.talk": {
-    "value": "Speak"
-  },
-  "agenda.write.listening": {
-    "value": "Stop listening"
-  },
-  "agenda.write.dayAt": {
-    "value": "{{day}} at {{time}}"
-  },
-  "agenda.write.noDay": {
-    "value": "No date"
-  },
-  "agenda.write.changeDay": {
-    "value": "Change to: {{day}}"
-  },
-  "agenda.write.past": {
-    "value": "That time has passed"
-  },
-  "agenda.write.clash": {
-    "value": "{{title}} is at that time"
-  },
-  "agenda.write.use": {
-    "value": "Use {{time}}"
-  },
-  "agenda.write.fits": {
-    "value": "Fits at {{time}}"
-  },
-  "agenda.write.agent": {
-    "value": "{{name}} does it"
-  },
-  "agenda.write.high": {
-    "value": "Important"
-  },
-  "agenda.write.drop": {
-    "value": "Not a detail: {{words}}"
-  },
-  "agenda.day.now": {
-    "value": "Now"
-  },
-  "agenda.day.until": {
-    "value": "until {{time}}"
-  },
-  "agenda.day.allDay": {
-    "value": "All day"
-  },
-  "agenda.day.others": {
-    "value": {
-      "one": "with {{count}} person",
-      "other": "with {{count}} people"
-    }
-  },
-  "agenda.day.join": {
-    "value": "Join"
-  },
-  "agenda.day.free": {
-    "value": "Free for {{length}}"
-  },
-  "agenda.day.freeRest": {
-    "value": "Free until the end of the day"
-  },
-  "agenda.day.drop": {
-    "value": "Drop at {{time}}"
-  },
-  "agenda.day.check": {
-    "value": "Mark as done: {{title}}"
-  },
-  "agenda.day.uncheck": {
-    "value": "Open again: {{title}}"
-  },
-  "agenda.day.done": {
-    "value": "Done"
-  },
-  "agenda.day.later": {
-    "value": "Later"
-  },
-  "agenda.day.pass": {
-    "value": "Hand over"
-  },
-  "agenda.day.nothingShort": {
-    "value": "Nothing short enough for now"
-  },
-  "agenda.day.nothing": {
-    "value": "Nothing pending now"
-  },
-  "agenda.day.next": {
-    "value": "Next: {{title}}, {{time}}"
-  },
-  "agenda.day.yesterday": {
-    "value": "was due yesterday"
-  },
-  "agenda.day.late": {
-    "value": {
-      "one": "{{count}} day late",
-      "other": "{{count}} days late"
-    }
-  },
-  "agenda.day.missed": {
-    "value": "was at {{time}}"
-  },
-  "agenda.day.due": {
-    "value": "due {{date}}"
-  },
-  "agenda.day.blocked": {
-    "value": "Blocked"
-  },
-  "agenda.task.when": {
-    "value": "When"
-  },
-  "agenda.task.tomorrow": {
-    "value": "Tomorrow"
-  },
-  "agenda.task.today": {
-    "value": "Today"
-  },
-  "agenda.task.noTime": {
-    "value": "No time"
-  },
-  "agenda.task.length": {
-    "value": "How long"
-  },
-  "agenda.task.who": {
-    "value": "Who does it"
-  },
-  "agenda.task.me": {
-    "value": "Me"
-  },
-  "agenda.task.others": {
-    "value": "Others"
-  },
-  "agenda.task.open": {
-    "value": "Open the task"
-  },
-  "agenda.task.noRepeat": {
-    "value": "Stop repeating"
-  },
-  "agenda.side.loose": {
-    "value": "No time"
-  },
-  "agenda.side.placed": {
-    "value": "Everything has a place in the day."
-  },
-  "agenda.side.fit": {
-    "value": "Fit into the day"
-  },
-  "agenda.side.undated": {
-    "value": "No date"
-  },
-  "agenda.side.team": {
-    "value": "Your team"
-  },
-  "agenda.side.free": {
-    "value": "Free now"
-  },
-  "agenda.side.review": {
-    "value": "See and approve"
-  },
-  "agenda.side.waiting_approval": {
-    "value": "Waits for your approval"
-  },
-  "agenda.side.waiting_input": {
-    "value": "Has a question for you"
-  },
-  "agenda.side.stalled": {
-    "value": "Stopped"
-  },
-  "agenda.side.queued": {
-    "value": "Hasn't started yet"
-  },
-  "agenda.side.more": {
-    "value": "and {{count}} more"
-  },
-  "agenda.side.all": {
-    "value": "See everyone"
-  },
-  "agenda.side.show": {
-    "value": "Show"
-  },
-  "agenda.side.hide": {
-    "value": "Hide"
-  },
-  "agenda.week.free": {
-    "value": "{{length}} free"
-  },
-  "agenda.week.full": {
-    "value": "full"
-  },
-  "agenda.week.noTime": {
-    "value": "no time"
-  },
-  "agenda.said.done": {
-    "value": "Done: {{title}}"
-  },
-  "agenda.said.atTime": {
-    "value": "{{title}}, at {{time}}"
-  },
-  "agenda.said.on": {
-    "value": "{{title}}. {{day}}"
-  },
-  "agenda.said.laterAt": {
-    "value": "Moved to {{time}}"
-  },
-  "agenda.said.later": {
-    "value": "Left for later"
-  },
-  "agenda.said.noTime": {
-    "value": "Left with no time"
-  },
-  "agenda.said.fitted": {
-    "value": {
-      "one": "{{count}} task fitted into your day",
-      "other": "{{count}} tasks fitted into your day"
-    }
-  },
-  "agenda.said.noRoom": {
-    "value": "Nothing else fits today"
-  },
-  "agenda.said.started": {
-    "value": "{{name}} started on “{{title}}”"
-  },
-  "agenda.said.notStarted": {
-    "value": "{{name}} couldn't start: {{why}}"
-  },
-  "agenda.said.added": {
-    "value": "{{title}}. {{when}}"
-  },
-  "agenda.said.noRepeat": {
-    "value": "It won't come back"
-  },
-  "agenda.empty.write": {
-    "value": "Write the first task above, the way you'd say it."
-  },
-  "agenda.empty.calendar": {
-    "value": "Your meetings show here once you connect your calendar."
-  },
-  "agenda.empty.connect": {
-    "value": "Connect the calendar"
-  },
-  "notifications.what.taskReminder": {
-    "value": "Your task is at {{time}}"
   }
 }
