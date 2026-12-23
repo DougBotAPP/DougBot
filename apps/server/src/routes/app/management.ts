@@ -1292,6 +1292,10 @@ export function managementRoutes(deps: AppDeps) {
         description:
           "Where the rail of pages stands: right of the page, or at the window's left edge, before the conversations. Left out, what you saved stays.",
       }),
+      whatsapp: z.boolean().optional().openapi({
+        description:
+          "Each WhatsApp number you are on as a part of your conversations, its unread ones among the unread. Left out, what you saved stays.",
+      }),
     })
     .openapi("SidebarView");
 

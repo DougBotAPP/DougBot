@@ -382,6 +382,9 @@ export const enBoot = {
       /** Which side of the window the rail of pages stands on. */
       side: "Position",
       sides: { right: "Right", left: "Left" },
+      /** The person's WhatsApp numbers as parts of the conversations (WhatsAppParts.tsx). */
+      whatsapp: "WhatsApp in conversations",
+      whatsappHint: "Each number you answer gets a section, and its unread conversations count in Unread",
       tools: "Tools",
       toolsTitle: "On top",
       order: "Section order",
@@ -1018,6 +1021,8 @@ export const enBoot = {
     new: "New",
     show: "Show",
     all: "All",
+    /** A WhatsApp number's part of the list: the way to all of its conversations, and out of the list. */
+    whatsapp: { all: "See all WhatsApp conversations", hide: "Hide WhatsApp from conversations" },
     unread: "Unread",
     noUnread: "Nothing unread.",
     pinned: "Pinned",

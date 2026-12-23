@@ -1,3 +1,4 @@
+import type { WhatsAppChat } from "@dougbot/client";
 import { ignoreWords } from "@dougbot/client/lib/whatsapp-ignore";
 import { useTranslation } from "react-i18next";
 
@@ -903,3 +904,11 @@ export function showPhone(digits: string | null): string {
   const br = /^55(\d{2})(\d{4,5})(\d{4})$/.exec(digits);
   return br ? `+55 ${br[1]} ${br[2]}-${br[3]}` : `+${digits}`;
 }
+
+/** What a conversation is called: the name WhatsApp told, else its number, else what kind it is. */
+export const chatTitle = (chat: WhatsAppChat, w: WhatsAppWords) =>
+  chat.name || showPhone(chat.phone) || (chat.group ? w.group : w.unknown);
+
+/** A message's words for the list: its text, or its kind's name when it has none. */
+export const preview = (kind: string, text: string, w: WhatsAppWords) =>
+  text || (kind in w.kind ? w.kind[kind as keyof WhatsAppWords["kind"]] : kind === "text" ? "" : w.kind.other);

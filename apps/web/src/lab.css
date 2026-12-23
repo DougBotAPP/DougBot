@@ -705,7 +705,8 @@ html:not([data-pointer]) .lab-side__rail-face:focus-visible {
   flex-direction: column;
   flex-shrink: 0;
 }
-.lab-side__part + .lab-side__part {
+.lab-side__part + :is(.lab-side__part, .lab-side__list),
+.lab-side__list + .lab-side__part {
   margin-top: var(--space-1);
 }
 .lab-side__part-toggle {
@@ -740,14 +741,15 @@ html:not([data-pointer]) .lab-side__part-toggle:focus-visible {
   outline: none;
   box-shadow: var(--focus-ring);
 }
-.lab-side__part-name > :is(.ac-sectormark, .lab-side__part-rest) {
+.lab-side__part-name > :is(.ac-sectormark, .lab-side__part-rest, .wa-mark) {
   position: absolute;
   inset-block-start: 0;
   inset-inline-start: 0;
   width: var(--part-mark);
   height: var(--part-mark);
 }
-.lab-side__part-rest {
+.lab-side__part-rest,
+.lab-side__part-name > .wa-mark {
   color: var(--muted);
 }
 .lab-side__part-chevron {
@@ -811,6 +813,29 @@ html:not([data-pointer]) .lab-side__part-toggle:focus-visible {
   .lab-side__part-body
   > .lab-side__item:not(:has(> .lab-side__row[data-status="active"])) {
   display: none;
+}
+/* A WhatsApp number's last line (WhatsAppParts.tsx): the way to all of it, its words where the rows' start. */
+.lab-side__part-all {
+  display: flex;
+  align-items: center;
+  gap: var(--icon-gap);
+  padding: var(--row-py) var(--side-in);
+  padding-inline-start: calc(var(--side-in) + var(--side-doug-face) + 12px);
+  border-radius: var(--side-plate-r);
+  color: var(--muted);
+  font-size: var(--control-fs-sm);
+  font-weight: 550;
+  line-height: 1.4;
+  text-decoration: none;
+}
+.lab-side__part-all:hover {
+  background: var(--lab-lens-hover-bg);
+  box-shadow: var(--lab-lens-hover-shadow);
+  color: var(--ink);
+}
+html:not([data-pointer]) .lab-side__part-all:focus-visible {
+  outline: none;
+  box-shadow: var(--focus-ring);
 }
 /* The list's first load (ConversationsLoading): the real rows' boxes with shapes in them, so nothing moves when the
    rows take their place. */
@@ -905,7 +930,7 @@ html:not([data-pointer]) .lab-side__doug:focus-visible {
 .lab-side__row-more[aria-expanded="true"] {
   opacity: 1;
 }
-.lab-side__item:is(:hover, :focus-within) .lab-side__row-time {
+.lab-side__item:has(> .lab-side__row-more):is(:hover, :focus-within) .lab-side__row-time {
   visibility: hidden;
 }
 /* Also while its menu is open: the pointer has left the row for the menu, the "…" stays in the time's place. */
@@ -927,7 +952,7 @@ html:not([data-pointer]) .lab-side__doug:focus-visible {
     inset: -10px;
   }
   /* The time steps aside, 8 before the plate. */
-  .lab-side__item .lab-side__row-time {
+  .lab-side__item:has(> .lab-side__row-more) .lab-side__row-time {
     margin-right: 28px;
   }
 }

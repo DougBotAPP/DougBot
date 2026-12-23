@@ -68,7 +68,7 @@ import { shownName } from "@dougbot/client/lib/shown-name";
 import { pinOfKey, placeAmong } from "@dougbot/client/lib/sidebar-view";
 import { devModeOn } from "@dougbot/client/lib/simple-mode";
 import { badgeCount, looksUnread } from "@dougbot/client/lib/unread";
-import { whatsappShown, whatsappWaiting } from "@dougbot/client/lib/whatsapp-shown";
+import { whatsappMine, whatsappShown, whatsappWaiting } from "@dougbot/client/lib/whatsapp-shown";
 import {
   Avatar,
   Button,
@@ -138,6 +138,8 @@ import { useNewAgent } from "../new-agent/NewAgentDialog";
 import { UsageBadge } from "../UsageLine";
 
 const LazyNewChannelDialog = lazy(() => import("../NewChannelDialog").then((m) => ({ default: m.NewChannelDialog })));
+
+const LazyWhatsAppParts = lazy(() => import("./WhatsAppParts").then((m) => ({ default: m.WhatsAppParts })));
 
 import { AccountMenu, MenuWorkspaces } from "../AccountMenu";
 import { useOrg } from "../org-context";
@@ -263,6 +265,7 @@ export function LabSidebar() {
   const [creatingChannel, setCreatingChannel] = useState(false);
   const [folderDialog, setFolderDialog] = useState<FolderDialog | null>(null);
   const newAgent = useNewAgent();
+  const hiddenTools = useHiddenTools();
   const { view, setView, toggle, order, move, pinAt, unpin, hasRoom } = useSidebarPins();
   const folders = view.folders ?? [];
   // The team's sectors (agent groups, ADR 0083): tabs after Não lidas and, on Todas, parts of the list that close
@@ -417,7 +420,12 @@ export function LabSidebar() {
     ofKind(r) && (!q || r.name.toLocaleLowerCase(i18n.language).includes(q)) && (!unreadOnly || r.unread > 0);
   const everyRow = [...agentRows, ...personRows, ...groupRows];
   const rows = everyRow.filter(keep);
-  const unreadCount = everyRow.filter((r) => r.unread > 0).length;
+  // The person's WhatsApp numbers as parts of the list, once they ask for them (docs/adr/doug-0227-sidebar-choices.md).
+  const whatsappOn = Boolean(view.whatsapp) && !hiddenTools.includes("whatsapp");
+  const whatsapp = useWhatsApp(orgId, whatsappOn).data;
+  const numbers = whatsappOn ? whatsappMine(whatsapp) : [];
+  const unreadCount =
+    everyRow.filter((r) => r.unread > 0).length + numbers.reduce((n, a) => n + (a.unreadChats ?? 0), 0);
   // The sections' use today: each folder's and sector's conversations' channels, one read for the whole list.
   const channelOf = new Map<string, string>(
     everyRow.flatMap((r) => (r.channelId ? [[r.key, r.channelId] as const] : [])),
@@ -592,7 +600,18 @@ export function LabSidebar() {
   // as a place among every pin: one with no conversation to show keeps its own (`placeAmong`).
   const shownPins = (stripOn ? strip : pinnedPart).map((r) => r.key);
   const movePinned = (key: string, to: number) => move(key, placeAmong(order, shownPins, key, to));
-  const nothing = !doug && listed.length === 0;
+  // On Todas at rest and among what is unread: never where a name is looked for, nor in a category.
+  const shownNumbers = atRest
+    ? numbers
+    : unreadOnly && !q && kind === "all"
+      ? numbers.filter((a) => (a.unreadChats ?? 0) > 0)
+      : [];
+  const whatsappParts = shownNumbers.length > 0 && (
+    <Suspense fallback={null}>
+      <LazyWhatsAppParts accounts={shownNumbers} unreadOnly={unreadOnly} parts={parts} />
+    </Suspense>
+  );
+  const nothing = !doug && listed.length === 0 && shownNumbers.length === 0;
   const emptyWords =
     openFolder && !q && kind === "all"
       ? t("lab.folders.empty")
@@ -863,6 +882,22 @@ export function LabSidebar() {
   const rowOf = (r: Row) => (
     <ConversationRow key={r.key} row={r} onPrefetch={prefetch} menu={renderMenu} entries={renderEntries} />
   );
+  const pinnedParts = shownParts[0]?.id === PINNED_PART ? 1 : 0;
+  const partOf = (p: ListPartOf) => (
+    <ListPart
+      key={p.id}
+      id={p.id}
+      label={p.label}
+      mark={p.mark}
+      rows={p.rows}
+      open={parts.isOpen(p.id, p.byDefault)}
+      onToggle={() => parts.toggle(p.id, p.byDefault)}
+      atWork={atWork}
+      entries={p.entries}
+    >
+      {p.rows.map(rowOf)}
+    </ListPart>
+  );
   const createItems = [
     <MenuItem key="message" icon="message" onSelect={openPalette}>
       {t("shell.sidebarMenu.newMessage")}
@@ -1126,21 +1161,10 @@ export function LabSidebar() {
             77). */}
         {stripOn && <PinnedStrip rows={strip} onPrefetch={prefetch} entries={renderEntries} />}
         {stripOn && inList.length > 0 && <div className="lab-side__sep" />}
-        {shownParts.map((p) => (
-          <ListPart
-            key={p.id}
-            id={p.id}
-            label={p.label}
-            mark={p.mark}
-            rows={p.rows}
-            open={parts.isOpen(p.id, p.byDefault)}
-            onToggle={() => parts.toggle(p.id, p.byDefault)}
-            atWork={atWork}
-            entries={p.entries}
-          >
-            {p.rows.map(rowOf)}
-          </ListPart>
-        ))}
+        {/* WhatsApp's numbers under what is pinned, over every other part. */}
+        {shownParts.slice(0, pinnedParts).map(partOf)}
+        {atRest && whatsappParts}
+        {shownParts.slice(pinnedParts).map(partOf)}
         {!inParts && inList.length > 0 && (
           <ul className="lab-side__list lab-side__list--all">
             {inList.flatMap((r, i) =>
@@ -1150,6 +1174,7 @@ export function LabSidebar() {
             )}
           </ul>
         )}
+        {!atRest && whatsappParts}
         {nothing && !listLoading && <p className="lab-side__empty">{emptyWords}</p>}
         {/* An empty category's way to fill it: the same dialog that made it. */}
         {nothing && !listLoading && openFolder && !q && kind === "all" && (
@@ -1378,6 +1403,67 @@ function useArrangement(userId: string, orgId: string) {
   return [saved.value, change] as const;
 }
 
+/** A part's box: its name to press, what happens in it at that line's end, and its rows, put away while it is closed. */
+export function PartFrame({
+  id,
+  label,
+  mark,
+  count,
+  activity,
+  drops = false,
+  open,
+  onToggle,
+  entries,
+  children,
+}: {
+  id: SectionId;
+  label: string;
+  mark: ReactNode;
+  /** How many it holds, beside its name. */
+  count?: ReactNode;
+  activity?: ReactNode;
+  /** A row may be let go in it (`part-drag.ts`). */
+  drops?: boolean;
+  open: boolean;
+  onToggle: () => void;
+  entries: () => MenuEntry[];
+  children: ReactNode;
+}) {
+  const bodyId = `lab-part-${id.replaceAll(":", "-")}`;
+  return (
+    <section
+      className="lab-side__part"
+      data-part={drops ? id : undefined}
+      data-open={open || undefined}
+      aria-label={label}
+    >
+      <button
+        type="button"
+        className="lab-side__part-toggle"
+        aria-expanded={open}
+        aria-controls={bodyId}
+        onClick={onToggle}
+        {...entityMenu(entries)}
+      >
+        <span className="lab-side__part-content">
+          <span className="lab-side__part-title">
+            <span className="lab-side__part-name">
+              {mark}
+              {label}
+            </span>
+            {count}
+          </span>
+          {activity && <span className="lab-side__part-activity">{activity}</span>}
+        </span>
+        <Icon name="chevronDown" size={16} className="lab-side__part-chevron" />
+      </button>
+      <ul id={bodyId} className="lab-side__list lab-side__list--all lab-side__part-body">
+        {children}
+      </ul>
+    </section>
+  );
+}
+
 function ListPart({
   id,
   label,
@@ -1400,67 +1486,58 @@ function ListPart({
   children: ReactNode;
 }) {
   const { t } = useTranslation();
-  const bodyId = `lab-part-${id.replaceAll(":", "-")}`;
   const unread = rows.reduce((n, r) => n + r.unread, 0);
   const calls = rows.some((r) => r.unread > 0 && r.calls);
   const working = rows.filter((r) => r.agent && atWork.has(r.agent.id));
   return (
-    // `data-part`: where a row is let go (`part-drag.ts`).
-    <section className="lab-side__part" data-part={id} data-open={open || undefined} aria-label={label}>
-      <button
-        type="button"
-        className="lab-side__part-toggle"
-        aria-expanded={open}
-        aria-controls={bodyId}
-        onClick={onToggle}
-        {...entityMenu(entries)}
-      >
-        <span className="lab-side__part-content">
-          <span className="lab-side__part-title">
-            <span className="lab-side__part-name">
-              {mark ?? <Icon name="layers" className="lab-side__part-rest" />}
-              {label}
-            </span>
-            <CountChip
-              size="sm"
-              className="lab-side__part-count"
-              role={mark ? "img" : undefined}
-              aria-label={mark ? t("sidebarAgents.count", { count: rows.length }) : undefined}
-            >
-              {rows.length}
-            </CountChip>
-          </span>
-          {!open && (working.length > 0 || unread > 0) && (
-            <span className="lab-side__part-activity">
-              {working.length > 0 && (
-                <span
-                  className="lab-side__part-faces"
-                  role="img"
-                  aria-label={t("sidebarAgents.working", { count: working.length })}
-                >
-                  {working.slice(0, 3).map((row) => (
-                    <AgentAvatar key={row.key} agentId={row.agent?.id ?? ""} name={row.name} size="xs" />
-                  ))}
-                </span>
-              )}
-              {unread > 0 && (
-                <CountBadge
-                  className={cx("lab-side__part-unread", !calls && "lab-side__face-count--quiet")}
-                  role="img"
-                  aria-label={t("shell.unread", { count: unread })}
-                >
-                  {badgeCount(unread)}
-                </CountBadge>
-              )}
-            </span>
-          )}
-        </span>
-        <Icon name="chevronDown" size={16} className="lab-side__part-chevron" />
-      </button>
-      <ul id={bodyId} className="lab-side__list lab-side__list--all lab-side__part-body">
-        {children}
-      </ul>
-    </section>
+    <PartFrame
+      id={id}
+      drops
+      label={label}
+      mark={mark ?? <Icon name="layers" className="lab-side__part-rest" />}
+      open={open}
+      onToggle={onToggle}
+      entries={entries}
+      count={
+        <CountChip
+          size="sm"
+          className="lab-side__part-count"
+          role={mark ? "img" : undefined}
+          aria-label={mark ? t("sidebarAgents.count", { count: rows.length }) : undefined}
+        >
+          {rows.length}
+        </CountChip>
+      }
+      activity={
+        !open &&
+        (working.length > 0 || unread > 0) && (
+          <>
+            {working.length > 0 && (
+              <span
+                className="lab-side__part-faces"
+                role="img"
+                aria-label={t("sidebarAgents.working", { count: working.length })}
+              >
+                {working.slice(0, 3).map((row) => (
+                  <AgentAvatar key={row.key} agentId={row.agent?.id ?? ""} name={row.name} size="xs" />
+                ))}
+              </span>
+            )}
+            {unread > 0 && (
+              <CountBadge
+                className={cx("lab-side__part-unread", !calls && "lab-side__face-count--quiet")}
+                role="img"
+                aria-label={t("shell.unread", { count: unread })}
+              >
+                {badgeCount(unread)}
+              </CountBadge>
+            )}
+          </>
+        )
+      }
+    >
+      {children}
+    </PartFrame>
   );
 }
 
@@ -1527,7 +1604,15 @@ export function sameRowLook(a: Row, b: Row): boolean {
  * A conversation's words: its name and when it last spoke, over one line of what was said, with how much waits at
  * that line's end (in the accent only when it calls me: a DM, a mention in a group).
  */
-function RowWords({ row: r, line, nameClass }: { row: Row; line: string | null; nameClass?: string }) {
+export function RowWords({
+  row: r,
+  line,
+  nameClass,
+}: {
+  row: Pick<Row, "name" | "at" | "unread" | "calls">;
+  line: string | null;
+  nameClass?: string;
+}) {
   const { i18n } = useTranslation();
   return (
     <span className="lab-side__row-text">

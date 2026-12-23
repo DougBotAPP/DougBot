@@ -1,9 +1,11 @@
-import { type SidebarView, useSetSidebarView, useSidebarView } from "@dougbot/client";
+import { type SidebarView, useSetSidebarView, useSidebarView, useWhatsApp } from "@dougbot/client";
 import { moveRailPage, RAIL_FIXED, railSplit, withRailPage } from "@dougbot/client/lib/rail-pages";
-import { Button, Dialog, DialogBody, DialogFooter, Icon, type IconName, Segmented } from "@dougbot/ui";
+import { whatsappMine } from "@dougbot/client/lib/whatsapp-shown";
+import { Button, Dialog, DialogBody, DialogFooter, Icon, type IconName, Segmented, Switch } from "@dougbot/ui";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
-import { COMPACT_QUERY, useMediaQuery } from "../NavDrawer";
+import { COMPACT_QUERY, useMediaQuery, useNavDrawer } from "../NavDrawer";
+import { useHiddenTools } from "../sidebar-setup-hooks";
 
 /** A page the rail can hold: its id (`RAIL_PAGES`), name and icon (or a brand's mark). */
 export interface RailSetupPage {
@@ -47,7 +49,12 @@ export function RailSetupDialog({
   const compact = useMediaQuery(COMPACT_QUERY);
   const look: Look = view.railLook ?? "icons";
   const side: Side = view.railSide ?? "right";
-  const changed = Boolean(view.rail) || look !== "icons" || side !== "right";
+  const changed = Boolean(view.rail) || look !== "icons" || side !== "right" || Boolean(view.whatsapp);
+  // Asked only of who has a number to show there, and never in a phone's browser, which has no sidebar.
+  const hiddenTools = useHiddenTools();
+  const whatsapp = useWhatsApp(orgId).data;
+  const phone = Boolean(useNavDrawer()?.mobileWeb);
+  const hasNumber = !phone && !hiddenTools.includes("whatsapp") && whatsappMine(whatsapp).length > 0;
   const shownOnBar = barIds.filter((id) => id !== RAIL_FIXED);
   return (
     <Dialog
@@ -66,38 +73,57 @@ export function RailSetupDialog({
       width={640}
     >
       <DialogBody>
-        {!compact && (
+        {(!compact || hasNumber) && (
           <div className="sidebar-setup__looks">
-            <div className="settings-row">
-              <span className="settings-row__text">
-                <span className="settings-row__label">{t("shell.sidebarSetup.look")}</span>
-              </span>
-              <Segmented<Look>
-                size="sm"
-                label={t("shell.sidebarSetup.look")}
-                value={look}
-                onValueChange={(railLook) => setView((now) => ({ ...now, railLook }))}
-                options={[
-                  { value: "icons", label: t("shell.sidebarSetup.looks.icons") },
-                  { value: "names", label: t("shell.sidebarSetup.looks.names") },
-                ]}
-              />
-            </div>
-            <div className="settings-row">
-              <span className="settings-row__text">
-                <span className="settings-row__label">{t("shell.sidebarSetup.side")}</span>
-              </span>
-              <Segmented<Side>
-                size="sm"
-                label={t("shell.sidebarSetup.side")}
-                value={side}
-                onValueChange={(railSide) => setView((now) => ({ ...now, railSide }))}
-                options={[
-                  { value: "right", label: t("shell.sidebarSetup.sides.right") },
-                  { value: "left", label: t("shell.sidebarSetup.sides.left") },
-                ]}
-              />
-            </div>
+            {!compact && (
+              <>
+                <div className="settings-row">
+                  <span className="settings-row__text">
+                    <span className="settings-row__label">{t("shell.sidebarSetup.look")}</span>
+                  </span>
+                  <Segmented<Look>
+                    size="sm"
+                    label={t("shell.sidebarSetup.look")}
+                    value={look}
+                    onValueChange={(railLook) => setView((now) => ({ ...now, railLook }))}
+                    options={[
+                      { value: "icons", label: t("shell.sidebarSetup.looks.icons") },
+                      { value: "names", label: t("shell.sidebarSetup.looks.names") },
+                    ]}
+                  />
+                </div>
+                <div className="settings-row">
+                  <span className="settings-row__text">
+                    <span className="settings-row__label">{t("shell.sidebarSetup.side")}</span>
+                  </span>
+                  <Segmented<Side>
+                    size="sm"
+                    label={t("shell.sidebarSetup.side")}
+                    value={side}
+                    onValueChange={(railSide) => setView((now) => ({ ...now, railSide }))}
+                    options={[
+                      { value: "right", label: t("shell.sidebarSetup.sides.right") },
+                      { value: "left", label: t("shell.sidebarSetup.sides.left") },
+                    ]}
+                  />
+                </div>
+              </>
+            )}
+            {hasNumber && (
+              <div className="settings-row">
+                <span className="settings-row__text">
+                  <label className="settings-row__label" htmlFor="rail-setup-whatsapp">
+                    {t("shell.sidebarSetup.whatsapp")}
+                  </label>
+                  <span className="settings-row__status">{t("shell.sidebarSetup.whatsappHint")}</span>
+                </span>
+                <Switch
+                  id="rail-setup-whatsapp"
+                  checked={Boolean(view.whatsapp)}
+                  onCheckedChange={(whatsapp) => setView((now) => ({ ...now, whatsapp }))}
+                />
+              </div>
+            )}
           </div>
         )}
         <ul className="sidebar-setup" data-rail-setup>
@@ -156,7 +182,9 @@ export function RailSetupDialog({
           variant="ghost"
           icon="undo"
           disabled={!changed}
-          onClick={() => setView((now) => ({ ...now, rail: null, railLook: "icons", railSide: "right" }))}
+          onClick={() =>
+            setView((now) => ({ ...now, rail: null, railLook: "icons", railSide: "right", whatsapp: false }))
+          }
         >
           {t("shell.sidebarSetup.reset")}
         </Button>

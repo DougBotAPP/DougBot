@@ -352,6 +352,8 @@ export interface SidebarView {
   /** The rail with its pages' names and counts, or the icons alone (docs/adr/doug-0227-sidebar-choices.md). */
   railLook: RailLook;
   railSide: RailSide;
+  /** Each of the person's WhatsApp numbers as a part of the conversations, and what is unread there among the unread. */
+  whatsapp: boolean;
 }
 
 /** At most this many pages on the rail, each id this long. */
@@ -461,6 +463,7 @@ export function sidebarViewOf(raw: unknown): SidebarView {
     pinOrder: pinOrderOf(v.pinOrder, pins),
     railLook: RAIL_LOOKS.find((look) => look === v.railLook) ?? "icons",
     railSide: RAIL_SIDES.find((side) => side === v.railSide) ?? "right",
+    whatsapp: v.whatsapp === true,
   };
 }
 
@@ -494,11 +497,18 @@ export async function setMySidebarView(
     pinOrder?: string[];
     railLook?: RailLook;
     railSide?: RailSide;
+    whatsapp?: boolean;
   },
 ): Promise<SidebarView> {
   await requirePermission(db, userId, orgId, "read");
   const saved =
-    view.hiddenAgents && view.folders && view.rail !== undefined && view.pinOrder && view.railLook && view.railSide
+    view.hiddenAgents &&
+    view.folders &&
+    view.rail !== undefined &&
+    view.pinOrder &&
+    view.railLook &&
+    view.railSide &&
+    view.whatsapp !== undefined
       ? null
       : await mySidebarView(db, orgId, userId);
   const clean = sidebarViewOf({
@@ -509,6 +519,7 @@ export async function setMySidebarView(
     pinOrder: view.pinOrder ?? saved?.pinOrder,
     railLook: view.railLook ?? saved?.railLook,
     railSide: view.railSide ?? saved?.railSide,
+    whatsapp: view.whatsapp ?? saved?.whatsapp,
   });
   const items = organizationMembers.sidebarItems;
   await db

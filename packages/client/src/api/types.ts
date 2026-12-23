@@ -9995,6 +9995,8 @@ export interface SidebarView {
   railLook?: "icons" | "names";
   /** Where the rail stands: right of the page, or the window's left edge, before the conversations. Absent: right. */
   railSide?: "right" | "left";
+  /** Each of my WhatsApp numbers as a part of the conversations, what is unread there among the unread. Absent: no. */
+  whatsapp?: boolean;
 }
 
 export interface SidebarFolder {
