@@ -1298,7 +1298,7 @@ export function createSandboxToolSource(
     },
     {
       name: "upload_file",
-      description: `Upload from your workspace to Drive (copy in with run_code). Files up to ${ARTIFACT_LIMITS.heldFileBytes / 1024 / 1024} MB, folders zipped automatically. artifact_id versions a previous upload except images, videos or recordings. Native docs, tables, pages or diagrams: export_file. Edited video: attach false then send_for_review with artifact_id (review_id for revisions). Generated media stays a file. Use attach false for masters and stills too, naming them in words. Multiple attachments imply options.`,
+      description: `Share a file or screenshot in this channel or conversation: from your workspace to the Drive (copy in with run_code), attached to your reply. Files up to ${ARTIFACT_LIMITS.heldFileBytes / 1024 / 1024} MB, folders zipped automatically. artifact_id versions a previous upload except images, videos or recordings. Native docs, tables, pages or diagrams: export_file. Edited video: attach false then send_for_review with artifact_id (review_id for revisions). Generated media stays a file. Use attach false for masters and stills too, naming them in words. Multiple attachments imply options.`,
       scope: SANDBOX_SCOPE,
       inputSchema: {
         type: "object",

@@ -1860,12 +1860,6 @@ button.vd-fold {
    own glass steps back, the conversation's glass is drawn once behind its header and messages (a grid item of its own,
    so it costs no extra DOM), and the pane takes the full height beside it. */
 @media (min-width: 761px) {
-  [data-theme]
-    .shell__pages:has(.shell__main--chat:not([data-kept-away]) > .channel__body > .dm-side:not(.dm-side--float)) {
-    border-color: transparent;
-    background: none;
-    box-shadow: none;
-  }
   [data-theme] .shell__main--chat:has(> .channel__body > .dm-side:not(.dm-side--float)) {
     display: grid;
     grid-template-columns: minmax(0, 1fr) auto;
@@ -1925,11 +1919,6 @@ button.vd-fold {
       var(--vd-rim) border-box;
     box-shadow: var(--vd-shadow);
     overflow: hidden;
-  }
-  [data-theme] .shell__pages:has(.shell__main--chat:not([data-kept-away]) > .channel__body > .thread-panel--docked) {
-    border-color: transparent;
-    background: none;
-    box-shadow: none;
   }
   [data-theme] .shell__main--chat:has(> .channel__body > .thread-panel--docked) {
     display: grid;
