@@ -118,7 +118,7 @@ describe("the switch", () => {
   test("on by default, changed only by who configures, and audited once per change", async () => {
     expect(await projectManagementOn(f.db, orgId)).toBe(true);
     expect((await getOrgSettings(f.db, f.owner.id, orgId)).projectManagement).toBe(true);
-    const member = await addMember(f.db, orgId, "membro@example.com");
+    const member = await addMember(f.db, orgId, "member");
     await expect(updateOrgSettings(f.db, member.id, orgId, { projectManagement: false })).rejects.toThrow();
     expect(await projectManagementOn(f.db, orgId)).toBe(true);
 

@@ -36,8 +36,8 @@ test("off, every route of the board and the client's own link are closed; on, th
   const portal = await portalIn(t);
   const upload = await portal.upload("reel.mp4", new Uint8Array([1, 2, 3]));
   const job = await portal.send({ client: "padaria-aurora", type: "reel", files: [upload], title: "Reel" });
-  const post = () =>
-    t.app.request(link).then(async (r) => ((await r.json()) as { posts: Record<string, unknown>[] }).posts[0]);
+  const post = async () =>
+    ((await (await t.app.request(link)).json()) as { posts: Record<string, unknown>[] }).posts[0];
   const before = await post();
   const fileId = (before as { versions: { media: { id: string }[] }[] }).versions[0]?.media[0]?.id;
   expect((await t.app.request(`${link}/files/${fileId}`)).status).toBe(200);
