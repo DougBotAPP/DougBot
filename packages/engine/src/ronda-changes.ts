@@ -11,6 +11,7 @@ import { visibleBoardIdsFor } from "./kanban-access";
 import type { MailDeps } from "./mail/accounts";
 import { oneLine } from "./mail/text";
 import { readableBody } from "./message-preview";
+import { noticeOn, readNoticePrefs } from "./notice-prefs";
 import { can, getMembership } from "./organizations";
 import { notArchivedSql } from "./portal-archive";
 import { type ChatLine, conversationProgress, type SourceRef, sourceStamp } from "./proactive-source";
@@ -991,7 +992,9 @@ async function whatsappChanges(
   const inCritical = (t: number) => enteredInCriticalWindow(t, q.criticalSince, q.since, q.now);
 
   const topicOf = (c: (typeof chats)[number]) => (c.needsPerson ? "replies" : inboxTopic(c.lastText ?? ""));
-  const allowed = chats.filter((c) => q.enabled(topicOf(c)));
+  // WhatsApp notices off: only what was handed to a person, unless they chose which numbers this ronda watches.
+  const quiet = !watchedSet && !noticeOn(await readNoticePrefs(db, q.orgId, q.personId), "whatsapp_message", false);
+  const allowed = chats.filter((c) => q.enabled(topicOf(c)) && (c.needsPerson || !quiet));
   const needsPerson = allowed.filter((c) => {
     if (!c.needsPerson) return false;
     const t = c.lastAt ? c.lastAt.getTime() : q.since.getTime();
