@@ -367,6 +367,9 @@ export const ptBRBoot = {
       auto: "Quando tiver algo",
       autoHint: "Aparece quando tiver algo esperando você",
       reset: "Restaurar o padrão",
+      /** How the rail of pages looks (RailSetup.tsx): its icons alone, or each with its name under it. */
+      look: "Formato",
+      looks: { icons: "Só ícones", names: "Ícones com nomes" },
       tools: "Ferramentas",
       toolsTitle: "No topo",
       order: "Ordem das seções",

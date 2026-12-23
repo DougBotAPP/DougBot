@@ -282,6 +282,9 @@ html[data-simple-mode][data-shape="lab"] .lab-head__pill:not(:hover) {
     --rail-count-y: 0px;
     margin-left: calc(-1 * var(--simple-gap));
   }
+  html[data-simple-mode] .lab-rail.lab-rail--names {
+    --rail-btn: 76px;
+  }
   html[data-simple-mode] .lab-rail:not(.lab-rail--inline) .lab-rail-wallet {
     max-width: var(--rail-btn);
     min-height: var(--rail-btn);

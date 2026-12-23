@@ -173,6 +173,25 @@ describe("the rail of pages, its icons straight on the window's ground", () => {
     expect(last(TOP, ".lab-rail__button", "position")).toBe("relative");
   });
 
+  test("with names: 84 wide, each button a finger tall, its focus ring uncut, in the simple shape too", () => {
+    const names = ".lab-rail.lab-rail--names";
+    const simple = atRule(read("apps/web/src/simple-mode.css"), "@media (min-width: 761px)");
+    const plain = new Map([...RAIL, ...own(TOP, names)]);
+    const inSimple = new Map([
+      ...plain,
+      ...own(simple, "html[data-simple-mode] .lab-rail:not(.lab-rail--inline)"),
+      ...own(simple, `html[data-simple-mode] ${names}`),
+    ]);
+    for (const scope of [plain, inSimple]) {
+      expect(pixels(last(TOP, ".lab-rail", "width"), scope)).toBe(84);
+      expect(pixels("var(--rail-air)", scope)).toBeGreaterThanOrEqual(RING);
+    }
+    expect(pixels(last(TOP, ".lab-rail--names .lab-rail__button", "min-height"))).toBe(44);
+    // A long name (another language's) ends in "…", never over its neighbour.
+    expect(last(TOP, ".lab-rail__name", "text-overflow")).toBe("ellipsis");
+    expect(last(TOP, ".lab-rail__name", "white-space")).toBe("nowrap");
+  });
+
   test("the row at the drawer's foot keeps the sizes it has always had, 40 buttons with 20 icons, and cuts no focus ring", () => {
     expect(pixels("var(--rail-btn)", DRAWER)).toBe(40);
     expect(pixels("var(--rail-icon)", DRAWER)).toBe(20);

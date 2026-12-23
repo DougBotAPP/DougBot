@@ -14484,6 +14484,13 @@ html:not([data-pointer]) .sidebar__bell:focus-visible {
   padding: 0;
   list-style: none;
 }
+/* How the rail looks, over the pages it holds: the dialog has its own sides, so the rows bring none. */
+.sidebar-setup__looks {
+  border-bottom: 1px solid var(--line);
+}
+.sidebar-setup__looks > .settings-row {
+  padding-inline: 0;
+}
 .sidebar-setup__row {
   display: grid;
   grid-column: 1 / -1;

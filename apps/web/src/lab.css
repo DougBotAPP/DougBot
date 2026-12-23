@@ -1948,6 +1948,54 @@ html:not([data-pointer]) .lab-usage__open:focus-visible {
     translate: -50% -50%;
   }
 }
+/* The rail with names (docs/adr/doug-0227-sidebar-choices.md): 84 wide, each button its icon over its page's name, tall
+   enough for a finger, so touch needs no wider gap. A name the column has no room for ends in "…" and is told whole
+   beside it. */
+.lab-rail.lab-rail--names {
+  --rail-btn: 76px;
+  --rail-icon: var(--control-icon-lg);
+  --rail-air: var(--space-1);
+  --rail-gap: var(--space-1);
+}
+.lab-rail--names .lab-rail__button {
+  flex-direction: column;
+  gap: 2px;
+  height: auto;
+  min-height: var(--touch-target);
+  padding-block: var(--space-1);
+  border-radius: var(--radius-item);
+}
+.lab-rail--names .lab-rail__lens {
+  border-radius: var(--radius-item);
+}
+.lab-rail--names .lab-rail__button.lab-rail-wallet {
+  max-width: 100%;
+}
+.lab-rail__name {
+  max-width: 100%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: -0.02em;
+  line-height: 14px;
+}
+/* What waits stands on the icon's corner, not the button's. */
+.lab-rail--names :is(.lab-rail__dot, .lab-rail-usage__dot) {
+  right: auto;
+  left: calc(50% + 8px);
+}
+.lab-rail--names .lab-rail__count.ac-count {
+  top: 0;
+  right: auto;
+  left: calc(50% + 4px);
+}
+/* A page's own count calls the person as its dot does, in the same colour. */
+.lab-rail__count.lab-rail__count--waits.ac-count {
+  background: var(--agent);
+  color: var(--on-agent);
+}
 
 /* ── The conversation's header (the lab's): the pill, the sessions, how it thinks ── */
 .channel__header.lab-head,

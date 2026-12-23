@@ -142,7 +142,7 @@ const LazyNewChannelDialog = lazy(() => import("../NewChannelDialog").then((m) =
 import { AccountMenu, MenuWorkspaces } from "../AccountMenu";
 import { useOrg } from "../org-context";
 import { ChannelPhoto } from "../ProfilePhoto";
-import { openPalette, useSidebarCollapsed } from "../shell-events";
+import { openPalette, openRailSetup, useSidebarCollapsed } from "../shell-events";
 import { useHiddenTools, useHomeWidgetsOn, useLocalAppsOn, useMediaOn, usePortalOn } from "../sidebar-setup-hooks";
 import { UpdatesPanel, useUnseenUpdates, useUpdatesWords } from "../updates/UpdatesPanel";
 import { useReviewWords } from "../video-review/words";
@@ -150,7 +150,7 @@ import { WhatsAppMark } from "../whatsapp/WhatsAppMark";
 import { ConversationsGhost, ConversationsLoading, GHOST_NAMES } from "./ConversationsGhost";
 import { useSlidingIndicator, useSpecularPointer } from "./lab-motion";
 import { attachPartDrag, type PartDragOptions } from "./part-drag";
-import { RAIL_KEYS, RailLabel } from "./RailLabel";
+import { RAIL_KEYS, RailCaption, RailLabel } from "./RailLabel";
 import { RailSetupDialog } from "./RailSetup";
 import { RailUsage } from "./RailUsage";
 import { RailWallet } from "./RailWallet";
@@ -1985,19 +1985,11 @@ interface RailPage {
   aria?: string;
 }
 
-/**
- * The slim rail of pages, right of the page, or a row at the foot of the phone's drawer (`inline`). Few, well chosen,
- * as the full app's dock was: Início, Revisão and Portal where the workspace has them, Arquivos and Time; "…" holds the
- * rest of the pages, Apps, Ajuda and the other workspaces. Below: the notifications, the person's AI plans
- * (`RailUsage`) and their face. The icons stand straight on the window's ground, no pill around either group
- * (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-08).
- */
-export function PageRail({ inline = false }: { inline?: boolean }) {
+/** Every page this person has here, in the default order, with what waits in each, and the bar before any choice. */
+function useRailPages(): { pages: RailPage[]; byDefault: readonly string[] } {
   const { t } = useTranslation();
   const { org, me } = useOrg();
   const orgId = org.id;
-  const navigate = useNavigate();
-  const compact = useMediaQuery(COMPACT_QUERY);
   const hiddenTools = useHiddenTools();
   const shown = (id: string) => !hiddenTools.includes(id);
   const portalOn = usePortalOn();
@@ -2018,34 +2010,13 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
   const whatsapp = useWhatsApp(orgId).data;
   const whatsappHere = whatsappShown(whatsapp) && shown("whatsapp");
   const whatsappCount = whatsappHere ? whatsappWaiting(whatsapp) : 0;
-  const unread = useNotificationCount(orgId).data?.unread ?? 0;
-  const railChoice = useSidebarView(orgId).rail;
-  const [customizing, setCustomizing] = useState(false);
-  // Novidades (docs/adr/doug-0166-novidades.md): what changed, under "…", with a dot on "…" while some is unseen.
-  const [showingUpdates, setShowingUpdates] = useState(false);
-  const updates = useUnseenUpdates();
-  const updatesWords = useUpdatesWords();
-  const railRef = useRef<HTMLElement>(null);
-  const mainGroupRef = useRef<HTMLDivElement>(null);
-  const endGroupRef = useRef<HTMLDivElement>(null);
-  const railSelector = '.lab-rail__button[data-status="active"], .lab-rail__button[aria-expanded="true"]';
-  const animateRail = !inline && !compact && !simpleModeOf(org.chatPrefs);
-  const mainLens = useSlidingIndicator(mainGroupRef, railSelector, "y", animateRail, [
-    hiddenTools.length,
-    portalOn,
-    homeWidgetsOn,
-    whatsappHere,
-    railChoice?.join(),
-  ]);
-  const endLens = useSlidingIndicator(endGroupRef, railSelector, "y", animateRail, [unread]);
-  if (!inline && compact) return null;
 
   const page = (id: string, to: string, icon: IconName, label: string, count?: number): RailPage[] =>
     shown(id) ? [{ id, to, icon, label, ...(count ? { count } : {}) }] : [];
   // Every page here in `RAIL_PAGES`' order; the person's choice puts each on the bar or under "…" (doug-0045's
   // addendum of 2026-12-08). The owner, 27 November 2026, for the default: Tarefas, WhatsApp and Apps on the rail,
   // Drive and Equipe under "…".
-  const allPages: RailPage[] = [
+  const pages: RailPage[] = [
     { id: "home", to: "/org/$orgId/home", icon: "home", label: t("shell.home") },
     ...(reviews.isSuccess
       ? page("review", "/org/$orgId/review", "video", reviewWords.title, inReview + decisions).map((p) => ({
@@ -2091,14 +2062,54 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
     ...(homeWidgetsOn ? page("widgets", "/org/$orgId/widgets", "grid", t("widgets.tab")) : []),
     ...(mediaOn ? page("media", "/org/$orgId/media", "image", t("shell.media")) : []),
   ];
-  const byDefault = railDefault(devModeOn(org));
-  const { bar: pages, more } = railSplit(allPages, railChoice, byDefault);
+  return { pages, byDefault: railDefault(devModeOn(org)) };
+}
+
+/**
+ * The slim rail of pages, right of the page, or a row at the foot of the phone's drawer (`inline`). Few, well chosen,
+ * as the full app's dock was: Início, Revisão and Portal where the workspace has them, Arquivos and Time; "…" holds the
+ * rest of the pages, Apps, Ajuda and the other workspaces. Below: the notifications, the person's AI plans
+ * (`RailUsage`) and their face. The icons stand straight on the window's ground, no pill around either group
+ * (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-08).
+ */
+export function PageRail({ inline = false }: { inline?: boolean }) {
+  const { t } = useTranslation();
+  const { org, me } = useOrg();
+  const orgId = org.id;
+  const navigate = useNavigate();
+  const compact = useMediaQuery(COMPACT_QUERY);
+  const unread = useNotificationCount(orgId).data?.unread ?? 0;
+  const view = useSidebarView(orgId);
+  const { pages: allPages, byDefault } = useRailPages();
+  const { bar: pages, more } = railSplit(allPages, view.rail, byDefault);
+  // Each page with its name under it and its count (docs/adr/doug-0227-sidebar-choices.md); never the drawer's row.
+  const names = !inline && view.railLook === "names";
+  // Novidades (docs/adr/doug-0166-novidades.md): what changed, under "…", with a dot on "…" while some is unseen.
+  const [showingUpdates, setShowingUpdates] = useState(false);
+  const updates = useUnseenUpdates();
+  const updatesWords = useUpdatesWords();
+  const railRef = useRef<HTMLElement>(null);
+  const mainGroupRef = useRef<HTMLDivElement>(null);
+  const endGroupRef = useRef<HTMLDivElement>(null);
+  const railSelector = '.lab-rail__button[data-status="active"], .lab-rail__button[aria-expanded="true"]';
+  const animateRail = !inline && !compact && !simpleModeOf(org.chatPrefs);
+  const mainLens = useSlidingIndicator(mainGroupRef, railSelector, "y", animateRail, [
+    pages.map((p) => p.id).join(),
+    names,
+  ]);
+  const endLens = useSlidingIndicator(endGroupRef, railSelector, "y", animateRail, [unread, names]);
+  if (!inline && compact) return null;
+
   const others = me.organizations.length - 1;
   const go = (to: string, params: Record<string, string> = {}) =>
     void navigate({ to, params: { orgId, ...params } } as never);
 
   return (
-    <nav ref={railRef} className={cx("lab-rail", inline && "lab-rail--inline")} aria-label={t("lab.pages")}>
+    <nav
+      ref={railRef}
+      className={cx("lab-rail", inline && "lab-rail--inline", names && "lab-rail--names")}
+      aria-label={t("lab.pages")}
+    >
       {!inline && <RailLabel rail={railRef} />}
       <div ref={mainGroupRef} className="lab-rail__group" data-has-lens={(animateRail && mainLens.active) || undefined}>
         {animateRail && <RailLens lens={mainLens} />}
@@ -2113,7 +2124,12 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
             data-no-tip=""
           >
             {p.mark ?? <Icon name={p.icon} />}
-            {p.count ? <span className="lab-rail__dot" aria-hidden="true" /> : null}
+            {names && <RailCaption>{p.label}</RailCaption>}
+            {!p.count ? null : names ? (
+              <CountBadge className="lab-rail__count lab-rail__count--waits">{badgeCount(p.count)}</CountBadge>
+            ) : (
+              <span className="lab-rail__dot" aria-hidden="true" />
+            )}
           </Link>
         ))}
         <Menu
@@ -2127,9 +2143,11 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
               className="lab-rail__button"
               aria-label={t("shell.more")}
               data-rail-label={t("shell.more")}
+              data-rail-more=""
               data-no-tip=""
             >
               <Icon name="more" />
+              {names && <RailCaption>{t("shell.more")}</RailCaption>}
               {updates.unseen > 0 && <span className="lab-rail__dot" aria-hidden="true" />}
             </button>
           }
@@ -2140,7 +2158,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
             </MenuItem>
           ))}
           {more.length > 0 && <MenuSeparator />}
-          <MenuItem icon="edit" onSelect={() => setCustomizing(true)}>
+          <MenuItem icon="edit" onSelect={openRailSetup}>
             {t("shell.customizeSidebar")}
           </MenuItem>
           <MenuSeparator />
@@ -2174,7 +2192,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
         {animateRail && <RailLens lens={endLens} />}
         {/* From the top: the usage of every AI connected (one icon, its card on hover), Configurações, the notifications, the face (the owner, 27
             November 2026). */}
-        <RailUsage inline={inline} />
+        <RailUsage inline={inline} names={names} />
         {/* Configurações between the usage and the notifications (the owner, 27 November 2026). */}
         <Link
           to="/org/$orgId/settings"
@@ -2185,6 +2203,7 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           data-no-tip=""
         >
           <Icon name="cog" />
+          {names && <RailCaption>{t("shell.settings")}</RailCaption>}
         </Link>
         <Link
           to="/org/$orgId/notifications"
@@ -2195,16 +2214,24 @@ export function PageRail({ inline = false }: { inline?: boolean }) {
           data-no-tip=""
         >
           <Icon name="bell" />
+          {names && <RailCaption>{t("shell.notifications")}</RailCaption>}
           {unread > 0 && <CountBadge className="lab-rail__count">{badgeCount(unread)}</CountBadge>}
         </Link>
-        <AccountMenu face />
+        <AccountMenu face names={names} />
       </div>
       {showingUpdates && <UpdatesPanel orgId={orgId} onClose={() => setShowingUpdates(false)} />}
-      {customizing && (
-        <RailSetupDialog orgId={orgId} pages={allPages} byDefault={byDefault} onClose={() => setCustomizing(false)} />
-      )}
     </nav>
   );
+}
+
+/**
+ * "Personalizar a barra lateral", opened by `openRailSetup`: outside the rail (org.$orgId.tsx), so what it changes about
+ * the rail never closes it.
+ */
+export function RailSetup({ onClose }: { onClose: () => void }) {
+  const { org } = useOrg();
+  const { pages, byDefault } = useRailPages();
+  return <RailSetupDialog orgId={org.id} pages={pages} byDefault={byDefault} onClose={onClose} />;
 }
 
 function RailLens({ lens }: { lens: { active: boolean; pos: number; size: number; glide: boolean } }) {

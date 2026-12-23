@@ -17,6 +17,7 @@ import { planMeterText } from "@/lib/plan-usage";
 import { useOrg } from "../org-context";
 import { useMediaOn } from "../sidebar-setup-hooks";
 import { useWalletOn } from "../wallet/wallet-links";
+import { RailCaption } from "./RailLabel";
 import {
   apiBudgetLevel,
   apiSpendSummary,
@@ -35,7 +36,7 @@ const OPEN_MS = 250;
 const CLOCK_MS = 30_000;
 
 /** The usage button on the lab's rail above Configurações: the icon alone, its card on hover. */
-export function RailUsage({ inline = false }: { inline?: boolean }) {
+export function RailUsage({ inline = false, names = false }: { inline?: boolean; names?: boolean }) {
   const { t, i18n } = useTranslation();
   const { org, me } = useOrg();
   const navigate = useNavigate();
@@ -138,6 +139,7 @@ export function RailUsage({ inline = false }: { inline?: boolean }) {
           }}
         >
           <Icon name="chart" />
+          {names && <RailCaption>{t("lab.usage")}</RailCaption>}
           {level !== "ok" && <span className="lab-rail-usage__dot" data-level={level} aria-hidden="true" />}
         </button>
       }

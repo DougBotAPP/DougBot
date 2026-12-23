@@ -9988,6 +9988,11 @@ export interface SidebarView {
    * (lib/sidebar-view.ts). Absent (an older server, or a view sent without it): the server keeps what was saved.
    */
   pinOrder?: string[];
+  /**
+   * The rail's pages as icons alone, or each with its name under it and its count
+   * (docs/adr/doug-0227-sidebar-choices.md). Absent: the icons alone.
+   */
+  railLook?: "icons" | "names";
 }
 
 export interface SidebarFolder {

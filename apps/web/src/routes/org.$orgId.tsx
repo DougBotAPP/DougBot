@@ -23,7 +23,7 @@ import { PlacesTabBar } from "@/components/PlacesTabBar";
 import { RemoveMemberProvider } from "@/components/RemoveMember";
 import { ghostOnScreen, ShellGhost } from "@/components/ShellGhost";
 import { SidebarResizer } from "@/components/SidebarResizer";
-import { isPaletteShortcut } from "@/components/shell-events";
+import { isPaletteShortcut, RAIL_SETUP_EVENT } from "@/components/shell-events";
 import { useWebPushClear, useWebPushRefresh } from "@/components/web-push-hooks";
 import { DeferredHeaderSearchProvider } from "@/hooks/DeferredHeaderSearchProvider";
 import { useServerLocale } from "@/i18n";
@@ -51,6 +51,7 @@ const LazyLabSidebar = readyLazy(() => import("@/components/lab/LabShell").then(
 const DEV_PATH = /^\/org\/[^/]+\/dev\/?$/;
 const LazyDevSidebar = lazy(() => import("@/components/dev/DevSidebar").then((m) => ({ default: m.DevSidebar })));
 const LazyPageRail = readyLazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.PageRail })));
+const LazyRailSetup = lazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.RailSetup })));
 const LazyCommandMenu = lazy(() => import("@/components/CommandMenu").then((m) => ({ default: m.CommandMenu })));
 const LazyTabLinkBridge = lazy(() => import("@/components/PageBits").then((m) => ({ default: m.TabLinkBridge })));
 const LazyLeaveChannelDialog = lazy(() =>
@@ -112,6 +113,22 @@ function LeaveChannelHost() {
   return (
     <Suspense fallback={null}>
       <LazyLeaveChannelDialog initialChannel={initial} />
+    </Suspense>
+  );
+}
+
+/** "Personalizar a barra lateral", from the rail's "…" (`openRailSetup`): kept here, over a rail it redraws. */
+function RailSetupHost() {
+  const [open, setOpen] = useState(false);
+  useEffect(() => {
+    const onAsk = () => setOpen(true);
+    window.addEventListener(RAIL_SETUP_EVENT, onAsk);
+    return () => window.removeEventListener(RAIL_SETUP_EVENT, onAsk);
+  }, []);
+  if (!open) return null;
+  return (
+    <Suspense fallback={null}>
+      <LazyRailSetup onClose={() => setOpen(false)} />
     </Suspense>
   );
 }
@@ -358,6 +375,7 @@ function OrgLayout() {
                         <RefetchBar />
                         <PaletteHost />
                         <LeaveChannelHost />
+                        {lab && <RailSetupHost />}
                         {!focused && (
                           <>
                             <NavScrim />

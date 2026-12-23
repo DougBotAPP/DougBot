@@ -1,8 +1,9 @@
-import { useSetSidebarView, useSidebarView } from "@dougbot/client";
+import { type SidebarView, useSetSidebarView, useSidebarView } from "@dougbot/client";
 import { moveRailPage, RAIL_FIXED, railSplit, withRailPage } from "@dougbot/client/lib/rail-pages";
 import { Button, Dialog, DialogBody, DialogFooter, Icon, type IconName, Segmented } from "@dougbot/ui";
 import type { ReactNode } from "react";
 import { useTranslation } from "react-i18next";
+import { COMPACT_QUERY, useMediaQuery } from "../NavDrawer";
 
 /** A page the rail can hold: its id (`RAIL_PAGES`), name and icon (or a brand's mark). */
 export interface RailSetupPage {
@@ -13,11 +14,14 @@ export interface RailSetupPage {
 }
 
 type Place = "always" | "more";
+type Look = NonNullable<SidebarView["railLook"]>;
 
 /**
  * "Personalizar a barra lateral" for the rail (docs/adr/doug-0045-simple-mode.md, addendum 2026-12-08): every page this
  * person has here, each on the bar ("Sempre") or under "…" ("Em Mais"), the bar's in their order; Início always leads.
- * Saved as `SidebarView.rail`, the person's own on every device; "Restaurar o padrão" goes back to everyone's.
+ * Over them, how the rail looks (docs/adr/doug-0227-sidebar-choices.md), not asked on a phone, whose drawer has no
+ * column to change. All of it is the person's own on every device (`SidebarView`); "Restaurar o padrão" goes back to
+ * everyone's.
  */
 export function RailSetupDialog({
   orgId,
@@ -39,6 +43,9 @@ export function RailSetupDialog({
   const rows = [...bar, ...pages.filter((p) => !barIds.includes(p.id))].filter((p) => p.id !== RAIL_FIXED);
   const save = (change: (rail: string[] | null | undefined) => string[] | null) =>
     setView((now) => ({ ...now, rail: change(now.rail) }));
+  const compact = useMediaQuery(COMPACT_QUERY);
+  const look: Look = view.railLook ?? "icons";
+  const changed = Boolean(view.rail) || look !== "icons";
   const shownOnBar = barIds.filter((id) => id !== RAIL_FIXED);
   return (
     <Dialog
@@ -49,6 +56,25 @@ export function RailSetupDialog({
       width={640}
     >
       <DialogBody>
+        {!compact && (
+          <div className="sidebar-setup__looks">
+            <div className="settings-row">
+              <span className="settings-row__text">
+                <span className="settings-row__label">{t("shell.sidebarSetup.look")}</span>
+              </span>
+              <Segmented<Look>
+                size="sm"
+                label={t("shell.sidebarSetup.look")}
+                value={look}
+                onValueChange={(railLook) => setView((now) => ({ ...now, railLook }))}
+                options={[
+                  { value: "icons", label: t("shell.sidebarSetup.looks.icons") },
+                  { value: "names", label: t("shell.sidebarSetup.looks.names") },
+                ]}
+              />
+            </div>
+          </div>
+        )}
         <ul className="sidebar-setup" data-rail-setup>
           {rows.map((p) => {
             const on = barIds.includes(p.id);
@@ -101,7 +127,12 @@ export function RailSetupDialog({
         </ul>
       </DialogBody>
       <DialogFooter>
-        <Button variant="ghost" icon="undo" disabled={!view.rail} onClick={() => save(() => null)}>
+        <Button
+          variant="ghost"
+          icon="undo"
+          disabled={!changed}
+          onClick={() => setView((now) => ({ ...now, rail: null, railLook: "icons" }))}
+        >
           {t("shell.sidebarSetup.reset")}
         </Button>
       </DialogFooter>

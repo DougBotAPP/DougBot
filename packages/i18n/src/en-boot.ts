@@ -376,6 +376,9 @@ export const enBoot = {
       auto: "When there's something",
       autoHint: "Shows up when something waits for you",
       reset: "Reset to default",
+      /** How the rail of pages looks (RailSetup.tsx): its icons alone, or each with its name under it. */
+      look: "Look",
+      looks: { icons: "Icons only", names: "Icons with names" },
       tools: "Tools",
       toolsTitle: "On top",
       order: "Section order",

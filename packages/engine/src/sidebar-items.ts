@@ -311,6 +311,9 @@ export const LEGACY_AGENT_SORT = "workspace";
 /** At most this many pinned rows on top of each section ("Fixar no topo"). */
 export const SIDEBAR_PIN_LIMIT = 5;
 export const SIDEBAR_PIN_KINDS = ["agents", "channels", "people"] as const;
+/** How the rail draws its pages: the icons alone (the default), or each with its name under it and its count. */
+export const RAIL_LOOKS = ["icons", "names"] as const;
+export type RailLook = (typeof RAIL_LOOKS)[number];
 export type SidebarPins = Record<(typeof SIDEBAR_PIN_KINDS)[number], string[]>;
 
 /**
@@ -343,6 +346,8 @@ export interface SidebarView {
    * the kinds' order (agents, people, groups), which is the whole order while this is empty.
    */
   pinOrder: string[];
+  /** The rail with its pages' names and counts, or the icons alone (docs/adr/doug-0227-sidebar-choices.md). */
+  railLook: RailLook;
 }
 
 /** At most this many pages on the rail, each id this long. */
@@ -450,6 +455,7 @@ export function sidebarViewOf(raw: unknown): SidebarView {
     folders: foldersOf(v.folders),
     rail: railOf(v.rail),
     pinOrder: pinOrderOf(v.pinOrder, pins),
+    railLook: RAIL_LOOKS.find((look) => look === v.railLook) ?? "icons",
   };
 }
 
@@ -465,7 +471,7 @@ export async function mySidebarView(db: Database, orgId: string, userId: string)
 
 /**
  * Replaces the person's sidebar view in this workspace; the tools' places and both orders stay. A field an older app
- * doesn't send (`hiddenAgents`, `folders`, `rail`, `pinOrder`: it doesn't know them) keeps what was saved: pinning a
+ * doesn't send (every optional one of `view`: it doesn't know them) keeps what was saved: pinning a
  * conversation on an older phone never empties the person's categories, the agents they hid, their rail or the order
  * they gave their pins (the owner's pass of 4 December 2026). `rail: null` sent on purpose goes back to the default.
  * The kept order is read against the pins sent now, so what that phone took off loses its place.
@@ -475,17 +481,18 @@ export async function setMySidebarView(
   orgId: string,
   userId: string,
   // `hiddenAgents` and `folders` may be left out and `agentSort` be the old default (older apps).
-  view: Omit<SidebarView, "hiddenAgents" | "agentSort" | "folders" | "rail" | "pinOrder"> & {
+  view: Pick<SidebarView, "showAllAgents" | "pins"> & {
     agentSort: AgentSort | typeof LEGACY_AGENT_SORT;
     hiddenAgents?: string[];
     folders?: SidebarFolder[];
     rail?: string[] | null;
     pinOrder?: string[];
+    railLook?: RailLook;
   },
 ): Promise<SidebarView> {
   await requirePermission(db, userId, orgId, "read");
   const saved =
-    view.hiddenAgents && view.folders && view.rail !== undefined && view.pinOrder
+    view.hiddenAgents && view.folders && view.rail !== undefined && view.pinOrder && view.railLook
       ? null
       : await mySidebarView(db, orgId, userId);
   const clean = sidebarViewOf({
@@ -494,6 +501,7 @@ export async function setMySidebarView(
     folders: view.folders ?? saved?.folders,
     rail: view.rail === undefined ? saved?.rail : view.rail,
     pinOrder: view.pinOrder ?? saved?.pinOrder,
+    railLook: view.railLook ?? saved?.railLook,
   });
   const items = organizationMembers.sidebarItems;
   await db
