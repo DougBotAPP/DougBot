@@ -16,6 +16,7 @@
 
 import type {
   Actor,
+  AgendaTask,
   ApiClient,
   ApiRule,
   BrainEffortSetting,
@@ -274,12 +275,14 @@ interface Store {
   webhooks: Map<WebhookProvider, WebhookSetup>;
   events: CalendarEvent[];
   proposals: CalendarProposal[];
+  /** The Agenda's own: my plan and repeat per task. */
+  plans: Map<string, Pick<AgendaTask, "day" | "at" | "minutes" | "repeat">>;
 }
 
 export function createMockPlanning(
   ctx: MockContext,
   record: (method: string, ...args: unknown[]) => void = () => {},
-): Pick<ApiClient, "issues" | "routines" | "calendar"> {
+): Pick<ApiClient, "issues" | "routines" | "calendar" | "agenda"> {
   const me = async (): Promise<Actor> => ({ type: "person", id: (await ctx.lookup.me())?.user.id ?? "me" });
   const store = perOrg<Store>(async (orgId) => {
     const s: Store = {
@@ -293,6 +296,7 @@ export function createMockPlanning(
       webhooks: new Map(),
       events: [],
       proposals: [],
+      plans: new Map(),
     };
     if (!ctx.seed) return s;
     const [agents, members, channels] = await Promise.all([
@@ -580,7 +584,7 @@ export function createMockPlanning(
     return r;
   };
 
-  return {
+  const fakes: Pick<ApiClient, "issues" | "routines" | "calendar" | "agenda"> = {
     issues: {
       list: async (orgId, filters = {}) => {
         const q = filters.q?.trim().toLowerCase();
@@ -1184,6 +1188,111 @@ export function createMockPlanning(
         return clone(mockRoutineBrainView(r, agent));
       },
     },
+    agenda: {
+      get: async (orgId, range) => {
+        const s = await store(orgId);
+        const who = await me();
+        const [a, b] = [new Date(range.from), new Date(range.to)];
+        const isMe = (x: Actor) => x.type === who.type && x.id === who.id;
+        const task = (i: Issue): AgendaTask => {
+          const plan = s.plans.get(i.id);
+          return {
+            id: i.id,
+            number: i.number,
+            title: i.title,
+            status: i.status === "done" ? "done" : i.status === "in_progress" ? "in_progress" : "todo",
+            priority: i.priority,
+            dueDate: i.dueDate,
+            day: plan?.day ?? null,
+            at: plan?.at ?? null,
+            minutes: plan?.minutes ?? null,
+            project: i.project ? { id: i.project.id, name: i.project.name, color: i.project.color } : null,
+            repeat: plan?.repeat ?? null,
+            blocked: false,
+            assignees: i.assignees,
+            own: isMe(i.createdBy) && i.assignees.length === 1 && i.assignees.every(isMe),
+            doneAt: i.status === "done" ? i.updatedAt : null,
+          };
+        };
+        const mine = s.issues.filter((i) => i.assignees.some(isMe) && !i.assignees.some((x) => x.type === "agent"));
+        return clone({
+          events: expandEvents(s.events, a, b)
+            .filter((e) => e.participants.some((p) => isMe(p as Actor)) || isMe(e.createdBy))
+            .map((e) => ({
+              id: e.id,
+              provider: "internal" as const,
+              title: e.title,
+              start: e.start,
+              end: e.end,
+              allDay: e.allDay ?? false,
+              startDate: e.startDate ?? null,
+              endDate: e.endDate ?? null,
+              location: e.location ?? null,
+              others: e.participants.filter((p) => !isMe(p as Actor)).length,
+              call: null,
+            })),
+          tasks: mine.filter((i) => i.status === "todo" || i.status === "in_progress").map(task),
+          done: mine.filter((i) => i.status === "done" && new Date(i.updatedAt) >= a).map(task),
+          team: s.issues.flatMap((i) => {
+            const agent = i.assignees.find((x) => x.type === "agent");
+            if (!agent || !(isMe(i.createdBy) || i.assignees.some(isMe))) return [];
+            if (i.status !== "todo" && i.status !== "in_progress" && i.status !== "in_review") return [];
+            return [
+              {
+                id: i.id,
+                number: i.number,
+                title: i.title,
+                agentId: agent.id,
+                status: i.status,
+                state: i.status === "in_review" ? ("review" as const) : i.status === "in_progress" ? ("running" as const) : null,
+                runId: null,
+                since: i.updatedAt,
+              },
+            ];
+          }),
+          proposals: s.proposals,
+          calendar: { connected: false, syncing: false },
+        });
+      },
+      plan: async (orgId, moves) => {
+        record("agenda.plan", moves);
+        const s = await store(orgId);
+        for (const m of moves) {
+          const was = s.plans.get(m.issueId);
+          s.plans.set(m.issueId, {
+            repeat: null,
+            ...was,
+            day: m.day,
+            at: m.at,
+            minutes: m.minutes === undefined ? (was?.minutes ?? null) : m.minutes,
+          });
+        }
+      },
+      create: async (orgId, input) => {
+        record("agenda.create", input);
+        const s = await store(orgId);
+        const made = await fakes.issues.create(orgId, {
+          title: input.title,
+          projectId: input.projectId ?? null,
+          priority: input.priority,
+          dueDate: input.day ?? null,
+          assignees: [await me()],
+        } as Parameters<ApiClient["issues"]["create"]>[1]);
+        s.plans.set(made.id, {
+          day: input.day ?? null,
+          at: input.at ?? null,
+          minutes: input.minutes ?? null,
+          repeat: input.repeat ?? null,
+        });
+        return { id: made.id, number: made.number };
+      },
+      stopRepeat: async (orgId, id) => {
+        record("agenda.stopRepeat", id);
+        const plan = (await store(orgId)).plans.get(id);
+        if (plan) plan.repeat = null;
+      },
+      link: async () => ({ url: "https://meet.example.com/abc" }),
+    },
     calendar: {
       range: async (orgId, from, to) => {
         const s = await store(orgId);
@@ -1366,6 +1475,7 @@ export function createMockPlanning(
       },
     },
   };
+  return fakes;
 }
 
 /** A schedule trigger from a phrase (looked up in the table) or a rule. */

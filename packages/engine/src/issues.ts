@@ -77,6 +77,7 @@ import {
   taskOfThread,
 } from "./task-conversation";
 import { queueJoin, requeueTask } from "./task-queue";
+import { followRepeat } from "./task-repeat";
 import { promptAnswer, promptPoll, toolDetail } from "./tool-detail";
 import { syncWikiLinks, withWikiLinks } from "./wiki-links";
 import { type WorkRow, type WorkView, workViews } from "./works";
@@ -508,7 +509,7 @@ const STEPS_READ = 64;
  * The assigned agents' work on these issues: the linked run among them that is alive, else their latest, and its last
  * tool calls. One agent's finished run never hides another's that is still going.
  */
-async function workOf(
+export async function agentWorkOnIssues(
   db: Database,
   rows: IssueRow[],
   assignees: Map<string, WorkActor[]>,
@@ -672,7 +673,7 @@ async function views(db: Database, rows: IssueRow[], reader?: string): Promise<I
   );
   const [assignees, work, works, conversations, files, columns, tied, projects] = await Promise.all([
     assigneesRead,
-    assigneesRead.then((a) => workOf(db, rows, a)),
+    assigneesRead.then((a) => agentWorkOnIssues(db, rows, a)),
     backgroundWorksOf(db, rows, reader),
     taskConversationSummaries(db, rows),
     ids.length
@@ -1552,6 +1553,8 @@ export async function updateIssue(
   if (joined.length > 0 || left.length > 0 || row.status !== current.status) {
     await notifyIssueChanged(deps, author, current, row, { added: joined, removed: left }).catch(() => {});
   }
+  // One that repeats: done, the next one is made; opened again, the untouched next one goes (`task-repeat.ts`).
+  if (row.status !== current.status && row.repeat) await followRepeat(deps, current, row).catch(() => null);
   // After the inbox, so the row of this change is there to be done for them. Its job tells it if this fails.
   if (ended) await tellTaskEnd(deps, orgId, ended).catch(() => {});
   if (row.status !== current.status || joined.length > 0) {

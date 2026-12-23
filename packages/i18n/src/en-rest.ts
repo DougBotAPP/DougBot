@@ -1,3 +1,4 @@
+import { agendaEn } from "./agenda";
 import { agentFallbackEn } from "./agent-fallback";
 import { aiGovEn, type LooseWords } from "./ai-gov";
 import { centralToolsEn } from "./central-tools";
@@ -5703,6 +5704,8 @@ export const enRest = {
   /** The strategy's card in the chat (docs/adr/doug-0173-strategy-in-force.md). Loosely typed: see `ai-gov.ts`. */
   strategyCard: strategyCardEn as LooseWords,
   devArea: devAreaEn as unknown as LooseWords,
+  /** docs/adr/doug-0221-agenda.md. */
+  agenda: agendaEn as unknown as LooseWords,
   inlineProposal: {
     group: "Change proposed by {{name}}",
     groupMany: "{{name}}'s change proposal for {{count}} agents",

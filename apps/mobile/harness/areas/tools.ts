@@ -151,6 +151,83 @@ function agendaRange() {
   };
 }
 
+/**
+ * Ana's own Agenda (docs/adr/doug-0221-agenda.md): the meetings of `agendaRange`, one late task, some with an hour and
+ * some without, one done, and what two bots have of hers.
+ */
+function myAgenda() {
+  const day = (offset: number, h = 0, m = 0) => {
+    const d = new Date();
+    d.setDate(d.getDate() + offset);
+    d.setHours(h, m, 0, 0);
+    return d;
+  };
+  const ymd = (offset: number) => {
+    const d = day(offset);
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, "0")}-${String(d.getDate()).padStart(2, "0")}`;
+  };
+  const task = (n: number, title: string, on: number | null, at: Date | null, minutes: number, extra = {}) => ({
+    id: `00000000-0000-4000-8000-0000000009${n}`,
+    number: n,
+    title,
+    status: "todo",
+    priority: "normal",
+    dueDate: on === null ? null : ymd(on),
+    day: on === null ? null : ymd(on),
+    at: at?.toISOString() ?? null,
+    minutes,
+    project: null,
+    repeat: null,
+    blocked: false,
+    assignees: [{ type: "person", id: ME_ID }],
+    own: true,
+    doneAt: null,
+    ...extra,
+  });
+  const mate = (n: number, agentId: string, title: string, state: string, status: string) => ({
+    id: `00000000-0000-4000-8000-0000000009${n}`,
+    number: n,
+    title,
+    agentId,
+    status,
+    state,
+    runId: null,
+    since: ago(40),
+  });
+  const weekly = { freq: "weekly", interval: 1, byWeekday: ["FR"], timezone: ZONE, start: ymd(0) };
+  return {
+    events: agendaRange().events.map((e, i) => ({
+      id: e.id,
+      provider: "internal",
+      title: e.title,
+      start: e.start,
+      end: e.end,
+      allDay: false,
+      startDate: null,
+      endDate: null,
+      location: i === 0 ? "https://meet.example.com/aurora" : null,
+      others: i + 1,
+      call: null,
+    })),
+    tasks: [
+      task(20, "Enviar a proposta da Padaria Sol", -1, null, 15),
+      task(21, "Escolher as fotos do panetone", 0, null, 45, { priority: "high" }),
+      task(22, "Responder a contadora", 0, null, 15),
+      task(23, "Ligar para a gráfica", 0, day(0, 18), 15),
+      task(24, "Fechar as horas da semana", 2, null, 30, { repeat: weekly }),
+      task(25, "Orçamento da reforma do estúdio", 1, day(1, 14), 60),
+      task(26, "Organizar as pastas antigas", null, null, 60),
+    ],
+    done: [task(27, "Aprovar a capa do Ipê", 0, day(0, 8), 15, { status: "done", doneAt: ago(30) })],
+    team: [
+      mate(28, "a-rosa", "Capas da semana", "review", "in_review"),
+      mate(29, "a-sony", "Cortes do reels da Café Aurora", "running", "in_progress"),
+    ],
+    proposals: [],
+    calendar: { connected: false, syncing: false },
+  };
+}
+
 const chat = (id: string, name: string, unread: number, minutes: number) => ({
   id,
   phone: null,
@@ -165,6 +242,7 @@ export const TOOLS_FIXTURES: Fixture[] = [
   get("/issues", { issues: TASKS }),
   get("/routines", { routines: ROUTINES }),
   get("/calendar", () => agendaRange()),
+  get("/agenda", () => myAgenda()),
   get("/whatsapp", {
     on: true,
     manage: true,

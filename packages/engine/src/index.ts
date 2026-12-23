@@ -15,6 +15,7 @@ export {
 } from "./account-policy";
 export * from "./admin-asks";
 export * from "./admin-commands";
+export * from "./agenda";
 export * from "./agent-actions";
 export * from "./agent-audit";
 export * from "./agent-deletion";
@@ -678,6 +679,7 @@ export * from "./task-access";
 export * from "./task-conversation";
 export * from "./task-manager";
 export * from "./task-queue";
+export * from "./task-repeat";
 export * from "./team";
 export * from "./team-actions";
 export * from "./team-agenda";

@@ -1,3 +1,4 @@
+import { agendaPtBR } from "./agenda";
 import { agentFallbackPtBR } from "./agent-fallback";
 import { aiGovPtBR } from "./ai-gov";
 import { centralToolsPtBR } from "./central-tools";
@@ -5591,6 +5592,7 @@ export const ptBRRest = {
   /** The strategy's card in the chat (docs/adr/doug-0173-strategy-in-force.md). Loosely typed: see `ai-gov.ts`. */
   strategyCard: strategyCardPtBR as LocaleStrings,
   devArea: devAreaPtBR as LocaleStrings,
+  agenda: agendaPtBR as LocaleStrings,
   inlineProposal: {
     group: "Proposta de mudança de {{name}}",
     groupMany: "Proposta de mudança de {{name}} para {{count}} agentes",

@@ -30,6 +30,9 @@ export interface PushStrings {
   planResetUnknownBody: (agent: string) => string;
   aiLimitTitle: (account: string) => string;
   aiLimitBody: string;
+  /** A task with a time about to come: the title when it has none, and the time. */
+  taskReminderTitle: string;
+  taskReminderBody: (time: string) => string;
   /** `whatsapp_needs_person`: the agent's name; the conversation's in the body. */
   whatsappNeedsPersonTitle: (agent: string) => string;
   whatsappHandedBody: (chat: string) => string;
@@ -165,6 +168,8 @@ export const en: PushStrings = {
   planResetUnknownBody: (a) => `${a}'s work is still waiting.`,
   aiLimitTitle: (a) => `Your account ${a} reached its limit`,
   aiLimitBody: "Your agents on it stopped. Change their AI or add a backup account.",
+  taskReminderTitle: "Coming up",
+  taskReminderBody: (time) => `At ${time}`,
   whatsappNeedsPersonTitle: (a) => `${a} needs you on WhatsApp`,
   whatsappHandedBody: (c) => `It handed the conversation with ${c} to you.`,
   whatsappFailedBody: (c) => `It couldn't answer ${c}, even trying again. Answer there, or give it back.`,

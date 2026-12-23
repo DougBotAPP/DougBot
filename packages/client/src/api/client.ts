@@ -116,6 +116,9 @@ import type {
   AccountMachine,
   AccountPolicyInput,
   ActiveRun,
+  Agenda,
+  AgendaMove,
+  AgendaTaskInput,
   AdminAsk,
   Agent,
   AgentAccess,
@@ -3088,6 +3091,16 @@ export interface ApiClient {
     setPref(orgId: string, category: NoticeCategory, on: boolean): Promise<NoticePrefs>;
     /** "Pedir a um admin": an inbox row for whoever may do it (`admin_ask`); how many it reached. */
     askAdmins(orgId: string, ask: AdminAsk): Promise<{ sent: number }>;
+  };
+  /** My days: my meetings and my tasks with when I mean to do them (docs/adr/doug-0221-agenda.md). */
+  agenda: {
+    get(orgId: string, range: { from: string; to: string; lastDay: string }): Promise<Agenda>;
+    /** Moves tasks on my days, all or none. */
+    plan(orgId: string, moves: AgendaMove[]): Promise<void>;
+    create(orgId: string, input: AgendaTaskInput): Promise<{ id: string; number: number }>;
+    stopRepeat(orgId: string, issueId: string): Promise<void>;
+    /** The call's link of a meeting on a calendar I connected. */
+    link(orgId: string, eventId: string): Promise<{ url: string }>;
   };
   calendar: {
     /** Events, routine runs, reminders, issue deadlines and proposals between `from` and `to` (ISO). */

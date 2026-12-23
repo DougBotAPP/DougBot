@@ -31,6 +31,8 @@ export const strings: Partial<PushStrings> = {
   planResetUnknownBody: (a) => `El trabajo de ${a} sigue esperando.`,
   aiLimitTitle: (a) => `Tu cuenta ${a} llegó a su límite`,
   aiLimitBody: "Los agentes en ella se detuvieron. Cambia su IA o agrega una cuenta de respaldo.",
+  taskReminderTitle: "Tu tarea se acerca",
+  taskReminderBody: (time) => `A las ${time}`,
   whatsappNeedsPersonTitle: (a) => `${a} te necesita en WhatsApp`,
   whatsappHandedBody: (c) => `Te pasó la conversación con ${c}.`,
   whatsappFailedBody: (c) =>

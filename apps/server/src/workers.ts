@@ -103,6 +103,7 @@ import {
   refreshPlanModels,
   refreshTunedBars,
   releaseJobs,
+  remindPlannedTasks,
   renewGoogleMailWatches,
   revisitOpenWork,
   runAutomatically,
@@ -406,6 +407,8 @@ export const WORKER_INTERVALS_MS = {
   rightHandRondas: 3600_000,
   /** Instinct mode's check-ins on questions left unanswered (docs/adr/doug-0080-instinct-mode.md). */
   instinctCheckIns: 3600_000,
+  /** Tasks whose person gave them a time that is about to come (docs/adr/doug-0221-agenda.md). */
+  taskReminders: 60_000,
   /** Access reviews due on their cadence, impact assessments asked for and overdue (docs/adr/doug-0152-auditable-ai-governance.md, part 2). */
   aiGovernance: 3600_000,
   /** Routing decisions' outcomes once their window passed, and judgments past 30 days (docs/adr/doug-0135-jev-outcomes.md). */
@@ -675,6 +678,11 @@ export function startWorkers(deps: WorkerDeps) {
   every("instinctCheckIns", WORKER_INTERVALS_MS.instinctCheckIns, async () => {
     const sent = await sweepInstinctCheckIns({ db, pubsub: deps.pubsub });
     if (sent > 0) log.info("instinct check-ins sent", { sent });
+  });
+
+  every("taskReminders", WORKER_INTERVALS_MS.taskReminders, async () => {
+    const sent = await remindPlannedTasks({ db, pubsub: deps.pubsub });
+    if (sent > 0) log.info("task reminders sent", { sent });
   });
 
   every("aiGovernance", WORKER_INTERVALS_MS.aiGovernance, async () => {

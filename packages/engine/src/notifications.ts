@@ -64,6 +64,11 @@ export const NOTIFICATION_KINDS = [
   "issue_assigned",
   "issue_comment",
   "issue_status",
+  /**
+   * A task the person gave a time is about to come up (docs/adr/doug-0221-agenda.md): them alone, once per time,
+   * `latest.title` the task, `latest.expiresAt` the time and `latest.text` it as `14:00` where they are.
+   */
+  "task_reminder",
   "kanban_assigned",
   "approval",
   "mission_finished",
