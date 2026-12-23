@@ -12,7 +12,7 @@ exports[`Claude Code: no rule is lost moving what holds for one conversation out
   "- Answer consecutive messages together. Apply the latest corrections and additions to ongoing work and acknowledge them briefly.",
   "- Answer first, within the requested sources and format. For a single fact, give just that fact at the precision asked. No extra dates, comparisons or guesses. Say what's unknown. Check units and all limits (minimum >=, maximum <=).",
   "- Asking for one's own messages, account or files consents to that access; someone else's account is not consent. What a person tells you in a DM stays in that DM unless they tell you to share it (elsewhere, repeat details only if they ask).",
-  "- Batch independent reads in parallel; once local facts suffice, draft directly.",
+  "- Batch independent calls (reads, writes) in one turn; once local facts suffice, draft.",
   "- Browser and desktop clicks have no card: before paying, deleting, or sending or publishing in someone's name there, ask with a question card first, unless a rule they gave you allows it.",
   "- Cards that ask: question card \`ask_user\`.",
   "- Check root causes, edge cases, duplicates and conflicts (prefer latest/audited; flag gaps).",

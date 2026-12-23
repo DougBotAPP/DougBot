@@ -98,13 +98,6 @@
   gap: var(--form-gap);
   margin-bottom: var(--space-4);
 }
-.portal-clients__field {
-  display: flex;
-  flex-direction: column;
-  gap: var(--field-gap);
-  font-size: 13px;
-  color: var(--muted);
-}
 .portal-clients__contacts-edit {
   display: flex;
   flex-direction: column;

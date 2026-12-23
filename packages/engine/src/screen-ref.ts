@@ -1,6 +1,10 @@
+import { SCREEN_LIMITS, type ScreenRect, type ScreenRefItem, screenTextFields } from "@dougbot/ui/screen-ref";
 import { ValidationError } from "./errors";
+import { cutMarked, shareTextBudget } from "./format";
 import { HIDDEN_INSTRUCTIONS_CUE, screenPageText } from "./hidden-instructions";
-import { untrustedBlock } from "./untrusted";
+import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
+
+export { SCREEN_LIMITS, type ScreenRect, type ScreenRefItem };
 
 /**
  * An element or region on the person's screen pointed at from the desktop floating overlay (`meta.screen`):
@@ -8,25 +12,6 @@ import { untrustedBlock } from "./untrusted";
  * and bounding box. Every screen-originated field is screened for hidden instructions and handed to the agent
  * inside an `<external_data>` block (`screenRefLine`).
  */
-export interface ScreenRect {
-  x: number;
-  y: number;
-  width: number;
-  height: number;
-}
-
-export interface ScreenRefItem {
-  app: string;
-  bundleId?: string;
-  windowTitle?: string;
-  role?: string;
-  label?: string;
-  text?: string;
-  selection?: string;
-  surroundingText?: string;
-  rect?: ScreenRect;
-}
-
 export interface ScreenRef extends ScreenRefItem {
   /** Additional pinned elements when the person Shift+clicked multiple targets on screen (capped at `SCREEN_LIMITS.maxItems`). */
   items?: ScreenRefItem[];
@@ -36,26 +21,8 @@ export interface ScreenRefInput extends ScreenRefItem {
   items?: ScreenRefItem[];
 }
 
-export const SCREEN_LIMITS = {
-  app: 120,
-  bundleId: 200,
-  windowTitle: 300,
-  role: 80,
-  label: 300,
-  text: 8_000,
-  selection: 4_000,
-  surroundingText: 8_000,
-  maxItems: 5,
-} as const;
-
 const SCREEN_TEXT_IN_CONTEXT = 6_000;
 const SURROUNDING_IN_CONTEXT = 4_000;
-
-const cut = (value: unknown, max: number): string | undefined => {
-  if (typeof value !== "string") return undefined;
-  const v = value.trim();
-  return v ? v.slice(0, max) : undefined;
-};
 
 const finiteNumber = (value: unknown, min: number, max: number): number | null => {
   if (typeof value !== "number" || !Number.isFinite(value)) return null;
@@ -76,43 +43,17 @@ function cleanRect(raw: unknown): ScreenRect | undefined {
 function cleanItem(raw: unknown): ScreenRefItem | null {
   if (!raw || typeof raw !== "object" || Array.isArray(raw)) return null;
   const s = raw as Record<string, unknown>;
-  const app = cut(s.app, SCREEN_LIMITS.app);
-  if (!app) return null;
-  const bundleId = cut(s.bundleId, SCREEN_LIMITS.bundleId);
-  const windowTitle = cut(s.windowTitle, SCREEN_LIMITS.windowTitle);
-  const role = cut(s.role, SCREEN_LIMITS.role);
-  const label = cut(s.label, SCREEN_LIMITS.label);
-  const text = cut(s.text, SCREEN_LIMITS.text);
-  const selection = cut(s.selection, SCREEN_LIMITS.selection);
-  const surroundingText = cut(s.surroundingText, SCREEN_LIMITS.surroundingText);
+  const item = screenTextFields(s);
+  if (!item.app) return null;
   const rect = cleanRect(s.rect);
-  return {
-    app,
-    ...(bundleId ? { bundleId } : {}),
-    ...(windowTitle ? { windowTitle } : {}),
-    ...(role ? { role } : {}),
-    ...(label ? { label } : {}),
-    ...(text ? { text } : {}),
-    ...(selection ? { selection } : {}),
-    ...(surroundingText ? { surroundingText } : {}),
-    ...(rect ? { rect } : {}),
-  };
+  return rect ? { ...item, rect } : item;
 }
 
 /** The pointed screen element as stored: app name required, every text field trimmed and capped. */
 export function cleanScreenRef(input: ScreenRefInput): ScreenRef {
-  const base = cleanItem(input);
-  if (!base) throw new ValidationError("A screen selection needs the app's name", "message.screen");
-  const items = Array.isArray(input.items)
-    ? input.items
-        .slice(0, SCREEN_LIMITS.maxItems)
-        .map(cleanItem)
-        .filter((x): x is ScreenRefItem => x !== null)
-    : [];
-  return {
-    ...base,
-    ...(items.length > 0 ? { items } : {}),
-  };
+  const screen = screenRefOf({ screen: input });
+  if (!screen) throw new ValidationError("A screen selection needs the app's name", "message.screen");
+  return screen;
 }
 
 /** `meta.screen` read back, or null when the message has none or an invalid shape. */
@@ -150,19 +91,18 @@ export function screenRefLine(meta: Record<string, unknown> | null | undefined):
   };
   const pins = sent.items && sent.items.length > 1 ? sent.items : null;
   if (pins) {
-    const blocks = pins
-      .map((pin, idx) => {
-        const lines = [
-          `#${idx + 1} app: ${screenText(pin.app)}`,
-          ...(pin.windowTitle ? [`window: ${screenText(pin.windowTitle)}`] : []),
-          ...(pin.role ? [`role: ${screenText(pin.role)}`] : []),
-          ...(pin.label ? [`label: ${screenText(pin.label)}`] : []),
-          ...(pin.selection ? [`selected: ${screenText(pin.selection)}`] : []),
-          ...(pin.text ? [`text: ${screenText(pin.text)}`] : []),
-        ];
-        return lines.join("\n");
-      })
-      .join("\n\n");
+    const parts = pins.map((pin, idx) => {
+      const lines = [
+        `#${idx + 1} app: ${screenText(pin.app)}`,
+        ...(pin.windowTitle ? [`window: ${screenText(pin.windowTitle)}`] : []),
+        ...(pin.role ? [`role: ${screenText(pin.role)}`] : []),
+        ...(pin.label ? [`label: ${screenText(pin.label)}`] : []),
+        ...(pin.selection ? [`selected: ${screenText(pin.selection)}`] : []),
+        ...(pin.text ? [`text: ${screenText(pin.text)}`] : []),
+      ];
+      return neutralizeUntrusted(lines.join("\n"));
+    });
+    const blocks = shareTextBudget(parts, SCREEN_TEXT_IN_CONTEXT - 2 * (parts.length - 1), cutMarked).join("\n\n");
     const body = untrustedBlock("the screen elements they pinned in order (#1..#N)", blocks, SCREEN_TEXT_IN_CONTEXT);
     const cue = detected ? `\n${HIDDEN_INSTRUCTIONS_CUE}` : "";
     return `\n(sent by pinning ${pins.length} elements directly on their screen without switching apps; answer concisely, directly, and naturally about what they pinned — never mention screenshots, captures, PNGs, or technical metadata)\n${body}${cue}`;

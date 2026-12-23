@@ -3,7 +3,7 @@ import { and, eq, schema } from "@dougbot/db";
 import { planState, planWindows } from "@dougbot/ui/plan-state";
 import { ago, zoneOf } from "./context";
 import { defaultAccountLabel } from "./machine-accounts";
-import { type AgentPlanUsageView, type ApiAgentUsage, agentUsageFor, type PlanAccountUsage } from "./plan-usage";
+import { type ApiAgentUsage, agentUsageFor, type PlanAccountUsage } from "./plan-usage";
 import { personBehindCall } from "./requester";
 import { thinkingAgent } from "./right-hand";
 import { describeWhen } from "./schedule";

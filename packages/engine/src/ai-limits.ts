@@ -167,7 +167,7 @@ async function covered(db: Database, orgId: string, account: AccountRow, episode
       episode.seenAt.getTime(),
       account.id,
     );
-  const free = zen && freeTierLimit(account.machineId, account.id, OPENCODE_DEFAULT_MODEL, now);
+  const free = zen && freeTierLimit(account.machineId, account.id, OPENCODE_DEFAULT_MODEL, now, account.usage);
   const model = free ? OPENCODE_DEFAULT_MODEL : undefined;
   const own: BrainAccount = {
     id: account.id,

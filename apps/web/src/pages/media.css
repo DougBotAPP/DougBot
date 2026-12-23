@@ -753,36 +753,6 @@ html:not([data-pointer]) .media-tile--ready:focus-visible {
   max-width: min(420px, calc(100vw - var(--space-8)));
   white-space: pre-wrap;
 }
-.media-packs {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: var(--space-2);
-}
-.media-pack {
-  display: flex;
-  flex-direction: column;
-  align-items: flex-start;
-  gap: var(--space-1);
-  padding: var(--space-4);
-  border: 1px solid var(--line);
-  border-radius: var(--radius-lg);
-  background: transparent;
-  color: inherit;
-  font: inherit;
-  text-align: left;
-  cursor: pointer;
-}
-.media-pack[aria-pressed="true"] {
-  border-color: var(--focus-color);
-  box-shadow: 0 0 0 1px var(--focus-color);
-}
-.media-pack__credits {
-  font-weight: 600;
-  font-variant-numeric: tabular-nums;
-}
-.media-pack__price {
-  color: var(--muted);
-}
 
 /* With no file in it yet, the references' box holds only its hidden file field: it takes no place in the form's
    stack, so the fields around it stay 16 apart. */

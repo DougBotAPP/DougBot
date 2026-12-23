@@ -339,3 +339,23 @@ so the only time read was the reserve's, the run stayed moved to it, and Claude'
 - **Any of them wakes it.** The wait sits on the own account's line; the others' keys go in `waitingForBrain.wakeKeys`,
   which `wakePlanWaits` (`usage-pause.ts`) also matches, and `waitingForBrain.returnsFirst` names the account, its plan
   and its time, which is what the wait note says.
+
+## Addendum 2026-12-23: a routine waits for its own plan
+
+Routines drained one plan after another: at 90% of the main one each firing went on to the next account of the order,
+so work nobody was waiting for used up the backups a person's message would need. One customer emptied a subscription in
+under a week that way, with the second following.
+
+- **A routine never hands over at a limit.** Its run, and what it asks a colleague for (`waitsForItsPlan` in
+  `routine-brain.ts`), stays on its agent's own account to the plan's limit and then waits for the renewal, like an
+  agent with no backup. Neither the order of use, nor another account of the same plan (`AI_ACCOUNT_STAND_IN`), nor for
+  the right hand the workspace's key or the house AI, takes over (`limitRenews`). The rule is one flag, `waits`, read by
+  `standInAccount` and `chainStandIn`, so before a turn, in it and after a wait all say the same.
+- **People's messages are as before**: at 90% they go on with the next account.
+- **What still moves a routine.** Its account being refused to it or down (paused, kept from routines, signed out, its
+  provider failing), which is not a limit; an order written for that one agent (`brainChain` custom, `fallbackMode`
+  custom, `end: "api"`), which is how a person says a routine must not wait; and, for an agent set to pay for extra usage,
+  a free account before that is spent.
+- The right hand's background work reads as `waiting` at the limit, not as having no AI, so its routines are not refused.
+
+Held by `packages/engine/test/routine-waits-for-its-plan.test.ts`.

@@ -44,7 +44,7 @@ import {
   useToast,
 } from "@/ui";
 import { router } from "@/ui/navigation";
-import { useComputerSays, useWatchableComputer } from "../chat/DmComputerButton";
+import { useWatchableComputer } from "../chat/DmComputerButton";
 import { openComputer } from "../computer/AgentComputerRow";
 import { StatusLine } from "../devices/parts";
 import { useDeviceMutation, useDevices } from "../devices/queries";
@@ -109,11 +109,6 @@ export function QueueButton({
       </View>
     </PressScale>
   );
-}
-
-/** An agent's DM header while turns wait: the laptop with the count, saying what its computer says. */
-export function DmQueueButton({ agentId, ...props }: { agentId: string; queue: ComputerQueue; onPress: () => void }) {
-  return <QueueButton {...props} icon="laptop" says={useComputerSays(agentId)} />;
 }
 
 /**

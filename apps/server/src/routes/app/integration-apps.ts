@@ -8,7 +8,7 @@ import {
   rotateWebhookSecret,
   updateIntegrationApp,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import {
   type AppDeps,
   body,
@@ -18,7 +18,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 
 const App = z
@@ -70,107 +70,87 @@ export function integrationAppRoutes(deps: AppDeps) {
   };
   const AppParams = OrgParams.extend({ appId: z.uuid() });
   const tags = ["Integration apps"];
+  const endpoints = sessionRoutes(app, tags);
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/integration-apps",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/integration-apps",
+    {
       summary: "The workspace's integration apps",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ apps: z.array(App) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ apps: await listIntegrationApps(deps.db, c.get("user").id, orgId) }, 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/integration-apps",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/integration-apps",
+    {
       summary: "Connect an integration app: its token (and its webhook's secret) are shown once",
       request: { params: OrgParams, body: body(Fields) },
       responses: { 201: json(Secrets), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await createIntegrationApp(d, c.get("user").id, orgId, c.req.valid("json")), 201);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/integration-apps/{appId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/integration-apps/{appId}",
+    {
       summary: "Change an app's name, color, channels or webhook (a new webhook's secret is shown once)",
       request: { params: AppParams, body: body(Fields.partial()) },
       responses: { 200: json(Secrets), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, appId } = c.req.valid("param");
       return c.json(await updateIntegrationApp(d, c.get("user").id, orgId, appId, c.req.valid("json")), 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/integration-apps/{appId}/token",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/integration-apps/{appId}/token",
+    {
       summary: "A new token for the app (the old one stops at once), shown once",
       request: { params: AppParams },
       responses: { 200: json(Secrets), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, appId } = c.req.valid("param");
       return c.json(await rotateIntegrationToken(d, c.get("user").id, orgId, appId), 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/integration-apps/{appId}/token",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/integration-apps/{appId}/token",
+    {
       summary: "Revoke the app's token: it can't post or read until a new one is made",
       request: { params: AppParams },
       responses: { 200: json(z.object({ app: App })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, appId } = c.req.valid("param");
       return c.json({ app: await revokeIntegrationToken(d, c.get("user").id, orgId, appId) }, 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/integration-apps/{appId}/webhook-secret",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/integration-apps/{appId}/webhook-secret",
+    {
       summary: "A new signing secret for the app's webhook, shown once",
       request: { params: AppParams },
       responses: { 200: json(Secrets), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, appId } = c.req.valid("param");
       return c.json(await rotateWebhookSecret(d, c.get("user").id, orgId, appId), 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/integration-apps/{appId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/integration-apps/{appId}",
+    {
       summary: "Remove an integration app (its messages stay)",
       request: { params: AppParams },
       responses: { ...noContent, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, appId } = c.req.valid("param");
       await deleteIntegrationApp(d, c.get("user").id, orgId, appId);

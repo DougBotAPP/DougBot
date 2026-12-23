@@ -5,7 +5,6 @@ import {
   type Database,
   type Executor,
   eq,
-  gt,
   gte,
   inArray,
   isNull,
@@ -25,7 +24,7 @@ import type { Message } from "./messages";
 import { type NoticeKind, SELF_REPORT_NOTICES } from "./notices";
 import { stripSentinel } from "./reply-policy";
 import { holdsMessages } from "./run-hold";
-import { inChannelRun, inCurrentSession, inSessionOf } from "./run-scope";
+import { inChannelRun, inCurrentSession, inSessionOf, mainTimelineSql } from "./run-scope";
 import { type AgentRun, addRunStep, replyThreadOf } from "./runs";
 
 const { agentConsultations, agentRunSteps, agentRuns, agentWorks, agents, approvals, channels, messages, users } =
@@ -105,18 +104,16 @@ export async function queueOnRun(
   messageId: string,
   options: { after?: boolean } = {},
 ): Promise<boolean> {
+  // Redelivery may see a different busy mode, or arrive after queueAfterRun moved this item.
+  // Keep the first placement across both queues. The row update serializes competing deliveries.
+  const key = options.after ? "afterMessageIds" : "pendingMessageIds";
+  const dest = agentRuns[key];
   const queued = await tx
     .update(agentRuns)
     .set({
-      ...(options.after
-        ? {
-            afterMessageIds: sql`case when ${messageId}::uuid = any(${agentRuns.afterMessageIds})
-              then ${agentRuns.afterMessageIds} else array_append(${agentRuns.afterMessageIds}, ${messageId}::uuid) end`,
-          }
-        : {
-            pendingMessageIds: sql`case when ${messageId}::uuid = any(${agentRuns.pendingMessageIds})
-              then ${agentRuns.pendingMessageIds} else array_append(${agentRuns.pendingMessageIds}, ${messageId}::uuid) end`,
-          }),
+      [key]: sql`case when ${messageId}::uuid = any(${agentRuns.pendingMessageIds})
+        or ${messageId}::uuid = any(${agentRuns.afterMessageIds})
+        then ${dest} else array_append(${dest}, ${messageId}::uuid) end`,
       updatedAt: new Date(),
     })
     .where(
@@ -141,7 +138,8 @@ export async function queueAfterRun(db: Executor, runId: string, messageId: stri
     .update(agentRuns)
     .set({
       pendingMessageIds: sql`array_remove(${agentRuns.pendingMessageIds}, ${messageId}::uuid)`,
-      afterMessageIds: sql`array_append(${agentRuns.afterMessageIds}, ${messageId}::uuid)`,
+      afterMessageIds: sql`case when ${messageId}::uuid = any(${agentRuns.afterMessageIds}) then ${agentRuns.afterMessageIds}
+        else array_append(${agentRuns.afterMessageIds}, ${messageId}::uuid) end`,
       updatedAt: new Date(),
     })
     .where(
@@ -154,6 +152,12 @@ export async function queueAfterRun(db: Executor, runId: string, messageId: stri
     .returning({ id: agentRuns.id });
   return moved.length > 0;
 }
+
+/** Withdraw the unread message wherever the run put it, even if its queue changed meanwhile. */
+export const withoutInboxMessage = (id: string) => ({
+  pendingMessageIds: sql`array_remove(${agentRuns.pendingMessageIds}, ${id}::uuid)`,
+  afterMessageIds: sql`array_remove(${agentRuns.afterMessageIds}, ${id}::uuid)`,
+});
 
 /**
  * A message that went into the run's task (either `pending_message_ids` or `after_message_ids`) but isn't for its
@@ -170,8 +174,7 @@ export async function releaseFromRun(
     const released = await tx
       .update(agentRuns)
       .set({
-        pendingMessageIds: sql`array_remove(${agentRuns.pendingMessageIds}, ${message.id}::uuid)`,
-        afterMessageIds: sql`array_remove(${agentRuns.afterMessageIds}, ${message.id}::uuid)`,
+        ...withoutInboxMessage(message.id),
         updatedAt: new Date(),
       })
       .where(
@@ -517,11 +520,12 @@ export async function whileHeld(
   // The pause: its last step of its own. Handing its inbox on (`handOn`) writes a step after the run it
   // started, which would hide that run and its trigger.
   const [paused] = await db
-    .select({ at: sql<string | null>`max(${agentRunSteps.createdAt})` })
+    .select({ at: sql<string | null>`max(${agentRunSteps.createdAt})::text` })
     .from(agentRunSteps)
     .where(and(eq(agentRunSteps.runId, run.id), sql`not (${agentRunSteps.data} ? 'redispatchedMessageIds')`));
   if (!paused?.at) return null;
-  const since = new Date(paused.at);
+  // Keep the database instant: a Date would also admit messages from just before the pause.
+  const since = sql`${paused.at}::timestamptz`;
   const threadId = replyThreadOf(run);
   const rows = await db
     .select({
@@ -540,7 +544,7 @@ export async function whileHeld(
         eq(messages.channelId, run.channelId),
         // Its conversation, as `startOrJoinRun` finds the run: its thread (a run asked in the main timeline
         // answers there and in the replies under its trigger).
-        or(eq(messages.threadId, run.threadRootId), threadId ? undefined : isNull(messages.threadId)),
+        or(eq(messages.threadId, run.threadRootId), threadId ? undefined : mainTimelineSql()),
         isNull(messages.deletedAt),
         // Only its own session's (docs/adr/doug-0056-conversation-sessions.md): what came after a "Nova sessão" is the
         // new session's, which a run of the one before never reads (`inSessionOf`, run-scope.ts).
@@ -548,18 +552,18 @@ export async function whileHeld(
           and(
             eq(messages.authorAgentId, run.agentId),
             ne(messages.agentRunId, run.id),
-            gt(messages.createdAt, since),
+            sql`${messages.createdAt} > ${since}`,
             sql`exists (select 1 from agent_runs mr where mr.id = ${messages.agentRunId}
               and ${inSessionOf(sql`mr`, run.createdAt, run.id)})`,
           ),
           // A run started since: its trigger may be older (queued here while it ran, then handed on).
           sql`${messages.id} in (select r.trigger_message_id from agent_runs r where r.org_id = ${run.orgId}::uuid
             and r.agent_id = ${run.agentId}::uuid and r.channel_id = ${run.channelId}::uuid and r.id <> ${run.id}::uuid
-            and r.created_at > ${since.toISOString()}::timestamptz and ${inSessionOf(sql`r`, run.createdAt, run.id)})`,
+            and r.created_at > ${since} and ${inSessionOf(sql`r`, run.createdAt, run.id)})`,
         ),
       ),
     )
-    .orderBy(asc(messages.createdAt))
+    .orderBy(asc(messages.createdAt), asc(messages.id))
     .limit(10);
   // Background work reads only what was said for its asker: anyone else's ask runs after it, as them (`steerWork`), so
   // neither their words nor the agent's answers to them reach it.
@@ -616,31 +620,44 @@ async function handOn(
     .from(channels)
     .where(eq(channels.id, run.channelId));
   const betweenAgents = Boolean(channel && isAgentOnlyDm(channel));
-  // Between agents, a colleague's result the run didn't read is already in the answer it owes (`handBack`): no run
-  // starts to read it.
-  const rows = (
-    await db
-      .select()
-      .from(messages)
-      .where(and(eq(messages.orgId, run.orgId), inArray(messages.id, ids), isNull(messages.deletedAt)))
-      .orderBy(asc(messages.createdAt))
-  ).filter((m) => !(betweenAgents && (m.meta.notice as { kind?: unknown } | undefined)?.kind === "consult_reply"));
-  // The trigger: the last person's message, else the last notice (a routine's report, another agent's
-  // answer: events the agent must act on), else another agent's call. The agent's own fast reply
-  // (talker) and what reports on its own run (`SELF_REPORT_NOTICES`) are context only: neither starts a run by
-  // itself, and alone they wait in the conversation for its next turn.
-  const aboutItself = (m: Message) =>
-    Boolean(m.meta.talker) ||
-    SELF_REPORT_NOTICES.includes((m.meta.notice as { kind?: unknown } | undefined)?.kind as NoticeKind);
-  const callers = rows.filter((m) => !aboutItself(m));
-  const last =
-    callers.filter((m) => m.authorType === "person").at(-1) ??
-    callers.filter((m) => m.meta.notice).at(-1) ??
-    callers.at(-1);
-  if (!last) return null;
-  const trigger = await triggerFor(db, run, last);
   const droppedIds: string[] = [];
-  const started = await db.transaction(async (tx) => {
+  const delivery = await db.transaction(async (tx) => {
+    // Between agents, a colleague's result the run didn't read is already in the answer it owes (`handBack`): no run
+    // starts to read it.
+    const rows = (
+      await tx
+        .select()
+        .from(messages)
+        .where(
+          and(
+            eq(messages.orgId, run.orgId),
+            inArray(messages.id, ids),
+            isNull(messages.deletedAt),
+            // Lock before testing the state. A worker can take an ask, or a sweep can close it,
+            // between taking this inbox and starting the next run. Ordinary messages have no such row.
+            sql`not exists (select 1 from (
+            select c.status, c.target_run_id from ${agentConsultations} c
+            where c.org_id = ${run.orgId} and c.message_id = ${messages.id} and c.target_agent_id = ${run.agentId}
+            for update
+          ) locked where locked.status <> 'open' or locked.target_run_id is not null)`,
+          ),
+        )
+        .orderBy(asc(messages.createdAt))
+    ).filter((m) => !(betweenAgents && (m.meta.notice as { kind?: unknown } | undefined)?.kind === "consult_reply"));
+    // The trigger: the last person's message, else the last notice (a routine's report, another agent's
+    // answer: events the agent must act on), else another agent's call. The agent's own fast reply
+    // (talker) and what reports on its own run (`SELF_REPORT_NOTICES`) are context only: neither starts a run by
+    // itself, and alone they wait in the conversation for its next turn.
+    const aboutItself = (m: Message) =>
+      Boolean(m.meta.talker) ||
+      SELF_REPORT_NOTICES.includes((m.meta.notice as { kind?: unknown } | undefined)?.kind as NoticeKind);
+    const callers = rows.filter((m) => !aboutItself(m));
+    const last =
+      callers.filter((m) => m.authorType === "person").at(-1) ??
+      callers.filter((m) => m.meta.notice).at(-1) ??
+      callers.at(-1);
+    if (!last) return null;
+    const trigger = await triggerFor(tx, run, last);
     // A question or note from another agent is answered by the run that has it now (ADR 0095).
     const adopt = (runId: string, messageIds: string[]) =>
       tx
@@ -649,6 +666,7 @@ async function handOn(
         .where(
           and(
             eq(agentConsultations.orgId, run.orgId),
+            eq(agentConsultations.targetAgentId, run.agentId),
             inArray(agentConsultations.messageId, messageIds),
             isNull(agentConsultations.targetRunId),
             eq(agentConsultations.status, "open"),
@@ -656,7 +674,7 @@ async function handOn(
         );
     // Where the run answered (ADR 0214 / 0261): what it took goes on there.
     const out = await startOrJoinRun(tx, last, run.agentId, trigger, { after: run });
-    if (!out) return out;
+    if (!out) return { started: null, rows };
     const taker = "created" in out ? out.created.id : out.joined;
     // A new run that answers under the message that asked (ADR 0214 / 0261) reads that thread, not the main timeline.
     const thread = "created" in out && out.created.replyInThread ? out.created.threadRootId : null;
@@ -678,8 +696,10 @@ async function handOn(
       taken.push(m.id);
     }
     await adopt(taker, taken);
-    return out;
+    return { started: out, rows };
   });
+  if (!delivery) return null;
+  const { started, rows } = delivery;
   if (!started) {
     const { failDroppedConsultations } = await import("./consultations");
     await failDroppedConsultations(

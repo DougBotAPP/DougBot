@@ -6,7 +6,6 @@ import {
   type FileConversationRef,
   isLiveFileKind,
   keys,
-  type LiveRef,
   type LiveRun,
   type LiveSelection,
   type Message,
@@ -21,7 +20,7 @@ import { mayAsk } from "@dougbot/client/lib/audience";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { rightHandOf } from "@dougbot/client/lib/right-hand";
 import { useQueryClient } from "@tanstack/react-query";
-import { useIsFocused, useNavigation } from "expo-router";
+import { useIsFocused } from "expo-router";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useOrg } from "@/providers/org";
@@ -30,9 +29,8 @@ import { router } from "@/ui/navigation";
 import { requestComposerText } from "../../chat/composer-request";
 import { chatHref } from "../../links/logic";
 import { useConnection, useDirectory, useOrgId } from "../../shared/hooks";
-import { liveRoute } from "../routes";
-import { askText, fileAgentId, fileUnder, type TalkPin, talkPins } from "./logic";
-import { dropTalkAbout, revealOnOpen, setTalkAbout, takeReveal, useRevealFor } from "./store";
+import { askText, fileAgentId, type TalkPin, talkPins } from "./logic";
+import { dropTalkAbout, setTalkAbout, takeReveal, useRevealFor } from "./store";
 
 /*
  * A live file's own conversation on the phone (ADR 0199): opening it from the file (made on first use), what it holds
@@ -262,22 +260,5 @@ export function useTalkRuns(fileId: string, talk: FileConversationRef | null | u
   return useMemo(
     () => (channelId ? runsInChannel(streams, channelId).filter((r) => AT_WORK.has(r.status)) : []),
     [streams, channelId],
-  );
-}
-
-/**
- * A message's line about a file, tapped: the file's screen shows that part. From the file's own conversation it goes
- * back to the file under it; from anywhere else the file opens on its screen.
- */
-export function useOpenLiveRef() {
-  const navigation = useNavigation();
-  return useCallback(
-    (ref: LiveRef, messageId?: string) => {
-      if (ref.selection) revealOnOpen(ref.artifactId, ref.selection, messageId);
-      const routes = navigation.getState()?.routes as { name: string; params?: object }[] | undefined;
-      if (fileUnder(routes, ref.artifactId) && router.canGoBack()) router.back();
-      else router.push(liveRoute(ref.kind, ref.artifactId));
-    },
-    [navigation],
   );
 }

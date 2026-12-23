@@ -447,5 +447,3 @@ export function houseSession(
     cost: () => ({ tokens: { ...tokens }, costNanoUsd }),
   };
 }
-
-export type HouseSession = ReturnType<typeof houseSession>;

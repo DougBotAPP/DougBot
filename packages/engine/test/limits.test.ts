@@ -244,6 +244,48 @@ describe("storage", () => {
     });
   });
 
+  test("eb2f18a3d2: only bytes kept by each skill version need storage and upload room", async () => {
+    f = await setup();
+    await upload(5);
+    const empty = { path: "empty.txt", data: new Uint8Array() };
+    const skipped = { path: "large.mp4", data: new Uint8Array(), skippedSize: SKILL_LIMITS.assetBytes + 1 };
+    const file = { path: "guide.md", data: new TextEncoder().encode("é") };
+    const skill = parseSkillMarkdown("---\nname: weekly-report\ndescription: Writes the weekly report.\n---\nSteps.");
+    let version = 0;
+    let used = 5;
+    let blobs = await blobCount();
+    let rows = 0;
+    for (const meter of ["storageBytes", "uploadBytesPerDay"]) {
+      for (const room of [-1, 0, 1, 2]) {
+        for (const files of [[file, skipped], [skipped, file], [], [empty], [skipped], [skipped, empty]]) {
+          await limit({ [meter]: used + room });
+          const saving = saveSkill({ db: f.db, blobs: f.artifactDeps.blobs }, f.owner.id, f.org.id, {
+            ...skill,
+            source: "manual",
+            files,
+          });
+          const bytes = files.includes(file) ? 2 : 0;
+          if (bytes > 0 && bytes > room) {
+            await expect(saving).rejects.toMatchObject({
+              code: meter === "storageBytes" ? "storage.full" : "storage.daily_full",
+            });
+          } else {
+            expect((await saving).version).toBe(++version);
+            used += bytes;
+            rows += files.length;
+            blobs += files.filter((entry) => entry !== skipped).length;
+          }
+          expect(
+            (await f.db.select({ version: schema.skills.version }).from(schema.skills)).map((s) => s.version),
+          ).toEqual(version ? [version] : []);
+          expect(await blobCount()).toBe(blobs);
+          expect(await f.db.select({ path: schema.skillFiles.path }).from(schema.skillFiles)).toHaveLength(rows);
+          expect(await storageUsage(f.db, f.org.id)).toEqual({ usedBytes: used, uploadBytes24h: used });
+        }
+      }
+    }
+  });
+
   test("files out of the trash or copied back from its own bucket count again, never as the day's uploads", async () => {
     f = await setup();
     await limit({ storageBytes: 100, uploadBytesPerDay: 120 });

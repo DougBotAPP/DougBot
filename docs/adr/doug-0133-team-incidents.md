@@ -51,3 +51,10 @@ Instead of an in-memory map (unsafe across multiple worker replicas or restarts)
 ## Attribution
 
 Team incident architecture, limits, non-retryable fault classification, and untrusted failure-report isolation are adapted in part from **OpenMausBot** (<https://github.com/milind-soni/OpenMausBot>, Apache-2.0 License, Copyright 2026 Milind Soni and OpenMausBot contributors).
+
+## Addendum 2026-12-23: what only a person can fix wakes nobody
+
+A failure with no AI, a sign-in that ended, a refused key, no credit, a plan at its limit, a spent budget or a full
+disk has one answer, the same each time, and it is a person's. The server writes it in the incident's own line
+(`personFixes` in `team-incidents.ts`) and the right hand reads the notice on its next turn, instead of opening a
+session to say it. Failures an agent can work on still wake it.

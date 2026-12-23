@@ -1,3 +1,4 @@
+import type * as AppApi from "@dougbot/ui/app-api";
 import { actingFor } from "./audit-chain";
 /**
  * Workspace guardrails and governance (docs/adr/doug-0136-guardrails-and-governance.md): one policy object per
@@ -73,11 +74,7 @@ export interface DlpDetectorsConfig {
   pixKey: boolean;
 }
 
-export interface AiSourcesPolicyConfig {
-  allowSubscriptions: boolean;
-  allowFreeModels: boolean;
-  blockPaidApis: boolean;
-}
+export type AiSourcesPolicyConfig = AppApi.AiSourcesPolicyConfig;
 
 export type AiSourceKind = "subscription" | "free_model" | "paid_api";
 export type AiSourceBlockReason = "paid_api_blocked" | "subscriptions_disabled" | "free_models_disabled";
@@ -432,13 +429,18 @@ const cacheKey = (orgId: string) => `${orgId}:guardrails`;
 
 /** The workspace's guardrails, cached per process (`caches.orgs`) and dropped by every write here. */
 export async function getGuardrailsConfig(db: Executor, orgId: string): Promise<WorkspaceGuardrailsConfig> {
-  return (await caches.orgs.getOrLoad(cacheKey(orgId), async () => {
-    const [row] = await db
-      .select({ guardrails: organizationSettings.guardrails })
-      .from(organizationSettings)
-      .where(eq(organizationSettings.orgId, orgId));
-    return normalizeGuardrails(row?.guardrails);
-  })) as WorkspaceGuardrailsConfig;
+  return (await caches.orgs.getOrLoad(cacheKey(orgId), () =>
+    freshGuardrailsConfig(db, orgId),
+  )) as WorkspaceGuardrailsConfig;
+}
+
+/** A decision may have waited on a different worker from the one that changed the policy. */
+export async function freshGuardrailsConfig(db: Executor, orgId: string): Promise<WorkspaceGuardrailsConfig> {
+  const [row] = await db
+    .select({ guardrails: organizationSettings.guardrails })
+    .from(organizationSettings)
+    .where(eq(organizationSettings.orgId, orgId));
+  return normalizeGuardrails(row?.guardrails);
 }
 
 // ── The kill switch ──────────────────────────────────────────────────────────
@@ -805,30 +807,9 @@ export const canAccessGovernance = (membership: Pick<Membership, "permissions"> 
   can(membership, "view_audit") ||
   can(membership, "approve_actions");
 
-export interface GovernanceStats {
-  totalGuardrailEvents: number;
-  dlpDetections: number;
-  dlpBlocks: number;
-  dlpRedactions: number;
-  domainBlocks: number;
-  outboundBlocks: number;
-  promptInjections: number;
-  policyRefusals: number;
-  usageCaps: number;
-  approvalsDenied: number;
-}
+export type GovernanceStats = AppApi.GovernanceStats;
 
-export interface GovernanceEvent {
-  id: string;
-  at: string;
-  kind: string;
-  action: string;
-  actorName: string | null;
-  actorType: string;
-  summary: string;
-  outcome: string | null;
-  refusal: string | null;
-}
+export type GovernanceEvent = AppApi.GovernanceEvent;
 
 export interface GovernanceOverview {
   config: WorkspaceGuardrailsConfig;

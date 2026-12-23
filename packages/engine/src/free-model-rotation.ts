@@ -94,15 +94,31 @@ export function noteSpentFreeModel(
   spent.set(keyOf(machineId, accountId, model), { until: known ? until : now + MODEL_LIMIT_HOLD_MS, known });
 }
 
+/** Both readings must release a model before it can stand in. A reset persisted before restart still counts. */
+function modelHold(
+  machineId: string,
+  accountId: string | null | undefined,
+  model: string,
+  now: number,
+  usage?: PlanUsage | null,
+): Hold | null {
+  const local = holdOf(machineId, accountId, model, now);
+  const saved = modelLimitOf(usage?.models, model, now);
+  if (!saved) return local;
+  const until =
+    saved.until ??
+    (saved.region || saved.off ? Infinity : Date.parse(usage?.models?.[model]?.at ?? "") + MODEL_LIMIT_HOLD_MS);
+  return local && local.until >= until ? local : { until, known: saved.until !== null };
+}
+
 export function freeModelHeld(
   machineId: string,
   accountId: string | null | undefined,
   model: string,
   now = Date.now(),
-  /** The account's stored reading: what another process, or this one before a restart, saw refused. */
   usage?: PlanUsage | null,
 ): boolean {
-  return holdOf(machineId, accountId, model, now) !== null || modelLimitOf(usage?.models, model, now) !== null;
+  return modelHold(machineId, accountId, model, now, usage) !== null;
 }
 
 /**
@@ -115,11 +131,12 @@ export function freeTierLimit(
   accountId: string | null | undefined,
   model: string | null | undefined,
   now = Date.now(),
+  usage?: PlanUsage | null,
 ): { until: number | null } | null | undefined {
   const from = freeModelNow(machineId, accountId, model, now);
   if (!from) return undefined;
   const tier = holdOf(machineId, accountId, TIER, now);
-  if (!tier || !holdOf(machineId, accountId, from, now)) return null;
+  if (!tier || !freeModelHeld(machineId, accountId, from, now, usage)) return null;
   return { until: tier.known ? tier.until : null };
 }
 
@@ -175,11 +192,18 @@ export function nextFreeModel(
 ): FreeModel | null {
   const at = models.findIndex((m) => m.id === from);
   const order = at < 0 ? models : [...models.slice(at + 1), ...models.slice(0, at)];
-  const next = order.find((m) => m.id !== from && !freeModelHeld(machineId, accountId, m.id, now, usage)) ?? null;
-  if (!next) {
-    const holds = [from, ...models.map((m) => m.id)].flatMap((id) => holdOf(machineId, accountId, id, now) ?? []);
-    const [first] = holds.sort((a, b) => a.until - b.until);
-    if (first) spent.set(keyOf(machineId, accountId, TIER), first);
+  const tier = keyOf(machineId, accountId, TIER);
+  let first = modelHold(machineId, accountId, from, now, usage);
+  for (const model of order) {
+    if (model.id === from) continue;
+    const hold = modelHold(machineId, accountId, model.id, now, usage);
+    if (!hold) {
+      spent.delete(tier);
+      return model;
+    }
+    if (first && hold.until < first.until) first = hold;
   }
-  return next;
+  if (first) spent.set(tier, first);
+  else spent.delete(tier);
+  return null;
 }

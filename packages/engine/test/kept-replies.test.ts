@@ -1,6 +1,7 @@
 import { afterEach, describe, expect, test } from "bun:test";
 import { schema } from "@dougbot/db";
 import { systemText, textOf } from "@dougbot/providers";
+import { heldNudge, restatesHeld } from "../src/continuation";
 import { closeWorlds, type World, world } from "./autonomy/harness";
 import { assertInvariants } from "./autonomy/invariants";
 
@@ -94,6 +95,48 @@ describe("a reply held back as untried", () => {
     await w.settle();
     expect((await w.posts("rui")).map((p) => p.body)).toEqual([`${SALES}\n\n${more}`]);
     await assertInvariants(w);
+  });
+});
+
+describe("a reply held and nobody to judge what comes after it", () => {
+  const REFUSAL = "Não executei. O pedido para pausar a campanha precisa passar pela Ana.";
+  const REPORT =
+    "Não executei a pausa da campanha de inverno: o pedido precisa passar pela Ana. A campanha gastou 1.240 reais em 6 dias, com 38 vendas e custo de 32,63 por venda.";
+  const AGAIN =
+    "A pausa da campanha de inverno não foi executada; o pedido precisa passar pela Ana. Em 6 dias a campanha gastou 1.240 reais, trouxe 38 vendas e o custo por venda ficou em 32,63.";
+
+  test("the way out it is given works on a CLI that refuses an empty turn: the silence word posts the held reply", async () => {
+    expect(heldNudge("x")).toContain("NO_REPLY");
+    expect(heldNudge("x")).not.toContain("without any text");
+    const w = await world({
+      agents: ["rui"],
+      judge: { heldReply: () => "fail" },
+      script: { rui: [{ text: REFUSAL }, { text: "NO_REPLY" }] },
+    });
+    await w.say("@rui pausa a campanha");
+    await w.settle();
+    expect((await w.posts("rui")).map((p) => p.body)).toEqual([REFUSAL]);
+    expect(await nudges(w, "turned_away")).toBeGreaterThanOrEqual(1);
+  });
+
+  test("written again, it is read once", async () => {
+    const w = await world({
+      agents: ["rui"],
+      judge: { heldReply: () => "fail" },
+      script: { rui: [{ text: REPORT }, { text: AGAIN }, { text: REPORT }] },
+    });
+    await w.say("@rui pausa a campanha");
+    await w.settle();
+    const posts = await w.posts("rui");
+    expect(posts).toHaveLength(1);
+    expect(posts[0]?.body.match(/1\.240/g)).toHaveLength(1);
+  });
+
+  test("a restated reply is told from one that adds to it", () => {
+    expect(restatesHeld(REPORT, AGAIN)).toBe(true);
+    expect(restatesHeld(REPORT, "Conferi também: nenhum reembolso pendente.")).toBe(false);
+    expect(restatesHeld("Pronto.", "Pronto.")).toBe(true);
+    expect(restatesHeld("Pronto.", "Pronto, e mandei o arquivo.")).toBe(false);
   });
 });
 

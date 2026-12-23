@@ -166,6 +166,15 @@ test("DM API: open, list with unread, read, agent replies; memory undo API", asy
   const opened = (await (await api("/dms", { json: { agentId } })).json()) as { channelId: string; dm: unknown };
   // The DM as the list has it, so an app shows it there without asking for the list again.
   expect(opened.dm).toEqual(((await (await api("/dms")).json()) as { dms: unknown[] }).dms[0]);
+  // Its tabs too: the app adds this row to its list as it is.
+  const tabId = crypto.randomUUID();
+  const tab = (await (await api("/dms", { json: { agentId, tabId } })).json()) as { channelId: string };
+  const again = (await (await api("/dms", { json: { agentId } })).json()) as {
+    dm: { channelId: string; tabs: { channelId: string }[] };
+  };
+  expect(again.dm).toEqual(((await (await api("/dms")).json()) as { dms: (typeof again.dm)[] }).dms[0] as never);
+  expect(again.dm.channelId).toBe(opened.channelId);
+  expect(again.dm.tabs.map((x) => x.channelId)).toEqual([tab.channelId]);
   expect(((await (await api("/dms", { json: { agentId } })).json()) as { channelId: string }).channelId).toBe(
     opened.channelId,
   );

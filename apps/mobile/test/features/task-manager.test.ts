@@ -208,14 +208,6 @@ describe("one line a row", () => {
     expect(read("parts.tsx")).toContain("taskTime(t, task, now)");
     expect(read("parts.tsx")).not.toContain("taskClock");
   });
-
-  test("stopping several asks with the agent's face and the question on one line, what happens under them", () => {
-    const parts = read("parts.tsx");
-    expect(parts).toMatch(
-      /<MediaRow\s*size="row"\s*face=\{<AgentFace agentId=\{agentId\} size=\{MEDIA_ROW\.row\.face\}/,
-    );
-    expect(parts).not.toContain("confirmHead");
-  });
 });
 
 describe("what ended today", () => {

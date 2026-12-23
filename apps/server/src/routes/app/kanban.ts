@@ -29,7 +29,7 @@ import {
   updateList,
   ValidationError,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import {
   type AppDeps,
   body,
@@ -39,7 +39,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 
 /**
@@ -314,33 +314,28 @@ const boolQuery = z
 
 export function kanbanRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const { db } = deps;
   const kd: KanbanDeps = { db, pubsub: deps.adapters.pubsub };
   const me = (userId: string): KanbanActor => ({ type: "person", userId });
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/kanban",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/kanban",
+    {
       summary: "The workspace's visible boards, the last changed first",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ boards: z.array(BoardSummary) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ boards: await listBoards(db, me(c.get("user").id), orgId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/kanban",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/kanban",
+    {
       summary: "Make a board or CRM pipeline, with the lists and fields it starts with",
       request: {
         params: OrgParams,
@@ -361,38 +356,32 @@ export function kanbanRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(Board, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await createBoard(kd, me(c.get("user").id), orgId, c.req.valid("json")), 201);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/kanban/{boardId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/kanban/{boardId}",
+    {
       summary: "A board with its lists, custom fields, aggregations and cards",
       request: {
         params: BoardParams,
         query: z.object({ includeArchived: boolQuery }),
       },
       responses: { 200: json(Board), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, boardId } = c.req.valid("param");
       return c.json(await getBoard(db, me(c.get("user").id), orgId, boardId, c.req.valid("query")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/kanban/{boardId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/kanban/{boardId}",
+    {
       summary: "Update board metadata, labels, custom fields, saved views, or access audience",
       request: {
         params: BoardParams,
@@ -412,23 +401,20 @@ export function kanbanRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Board), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, boardId } = c.req.valid("param");
       return c.json(await updateBoard(kd, me(c.get("user").id), orgId, boardId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/kanban/{boardId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/kanban/{boardId}",
+    {
       summary: "Delete a board with its lists and cards",
       request: { params: BoardParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, boardId } = c.req.valid("param");
       await deleteBoard(kd, me(c.get("user").id), orgId, boardId);
@@ -436,12 +422,9 @@ export function kanbanRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/kanban/{boardId}/cards",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/kanban/{boardId}/cards",
+    {
       summary: "Search, filter, and sort cards on a board with pagination",
       request: {
         params: BoardParams,
@@ -466,7 +449,7 @@ export function kanbanRoutes(deps: AppDeps) {
         200: json(z.object({ cards: z.array(Card), total: z.number().int(), hasMore: z.boolean() })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, boardId } = c.req.valid("param");
       const raw = c.req.valid("query");
@@ -493,12 +476,9 @@ export function kanbanRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/kanban/{boardId}/export.csv",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/kanban/{boardId}/export.csv",
+    {
       summary: "Export board cards to CSV",
       request: {
         params: BoardParams,
@@ -511,7 +491,7 @@ export function kanbanRoutes(deps: AppDeps) {
         },
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, boardId } = c.req.valid("param");
       const { filename, csv } = await exportBoardCsv(db, me(c.get("user").id), orgId, boardId, c.req.valid("query"));
@@ -521,12 +501,9 @@ export function kanbanRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/kanban/{boardId}/import-csv",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/kanban/{boardId}/import-csv",
+    {
       summary: "Import cards from CSV into a board",
       request: {
         params: BoardParams,
@@ -547,19 +524,16 @@ export function kanbanRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, boardId } = c.req.valid("param");
       return c.json(await importBoardCsv(kd, me(c.get("user").id), orgId, boardId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/kanban/{boardId}/lists",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/kanban/{boardId}/lists",
+    {
       summary: "Add a list or funnel stage (at the end, or at `position`)",
       request: {
         params: BoardParams,
@@ -580,19 +554,16 @@ export function kanbanRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(List, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, boardId } = c.req.valid("param");
       return c.json(await createList(kd, me(c.get("user").id), orgId, boardId, c.req.valid("json")), 201);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/kanban-lists/{listId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/kanban-lists/{listId}",
+    {
       summary: "Rename, reorder, or configure stage settings of a list",
       request: {
         params: ListParams,
@@ -613,7 +584,7 @@ export function kanbanRoutes(deps: AppDeps) {
         ),
       },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, listId } = c.req.valid("param");
       await updateList(kd, me(c.get("user").id), orgId, listId, c.req.valid("json"));
@@ -621,16 +592,13 @@ export function kanbanRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/kanban-lists/{listId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/kanban-lists/{listId}",
+    {
       summary: "Delete a list with its cards",
       request: { params: ListParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, listId } = c.req.valid("param");
       await deleteList(kd, me(c.get("user").id), orgId, listId);
@@ -638,47 +606,38 @@ export function kanbanRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/kanban/{boardId}/cards",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/kanban/{boardId}/cards",
+    {
       summary: "Add a card to one of the board's lists",
       request: {
         params: BoardParams,
         body: body(CardPatch.extend({ title: z.string().min(1).max(2000), listId: z.uuid() })),
       },
       responses: { 201: json(Card, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, boardId } = c.req.valid("param");
       return c.json(await createCard(kd, me(c.get("user").id), orgId, boardId, c.req.valid("json")), 201);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/kanban-cards/{cardId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/kanban-cards/{cardId}",
+    {
       summary: "A card",
       request: { params: CardParams },
       responses: { 200: json(Card), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, cardId } = c.req.valid("param");
       return c.json(await getCard(db, me(c.get("user").id), orgId, cardId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/kanban-cards/{cardId}/activity",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/kanban-cards/{cardId}/activity",
+    {
       summary: "Immutable activity timeline for a card",
       request: {
         params: CardParams,
@@ -691,39 +650,33 @@ export function kanbanRoutes(deps: AppDeps) {
         200: json(z.object({ items: z.array(CardActivity), total: z.number().int() })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, cardId } = c.req.valid("param");
       return c.json(await listCardActivity(db, me(c.get("user").id), orgId, cardId, c.req.valid("query")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/kanban-cards/{cardId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/kanban-cards/{cardId}",
+    {
       summary: "Change a card, archive/restore it, or move it (`listId`, `position`)",
       request: { params: CardParams, body: body(CardPatch) },
       responses: { 200: json(Card), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, cardId } = c.req.valid("param");
       return c.json(await updateCard(kd, me(c.get("user").id), orgId, cardId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/kanban-cards/{cardId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/kanban-cards/{cardId}",
+    {
       summary: "Delete a card",
       request: { params: CardParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, cardId } = c.req.valid("param");
       await deleteCard(kd, me(c.get("user").id), orgId, cardId);
@@ -731,12 +684,9 @@ export function kanbanRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/kanban-cards/{cardId}/comments",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/kanban-cards/{cardId}/comments",
+    {
       summary: "Comment on a card",
       request: {
         params: CardParams,
@@ -750,23 +700,20 @@ export function kanbanRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(Card, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, cardId } = c.req.valid("param");
       return c.json(await addCardComment(kd, me(c.get("user").id), orgId, cardId, c.req.valid("json").text), 201);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/kanban-cards/{cardId}/comments/{commentId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/kanban-cards/{cardId}/comments/{commentId}",
+    {
       summary: "Take back one of my comments",
       request: { params: CommentParams },
       responses: { 200: json(Card), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, cardId, commentId } = c.req.valid("param");
       return c.json(await deleteCardComment(kd, me(c.get("user").id), orgId, cardId, commentId), 200);

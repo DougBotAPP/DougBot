@@ -68,6 +68,7 @@ import {
   OrgParams,
   requireSession,
   security,
+  sessionRoutes,
 } from "./context";
 import { devDeps } from "./dev";
 import { AgentBrain, BrainKind, CommandApproval, MissionBrain, RoutineBrainInputSchema } from "./schemas";
@@ -387,6 +388,7 @@ const Empty = body(z.object({}).openapi({ description: "Send `{}`." }));
 export function missionRoutes(deps: AppDeps) {
   const { db, adapters, config } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const missions = (): MissionDeps => ({
     db,
@@ -403,12 +405,9 @@ export function missionRoutes(deps: AppDeps) {
     return value;
   };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/missions",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/missions",
+    {
       summary:
         "Missions you can see (the Threads page's Missions tab), most recently changed first; `counts` (same filters, any status) for the tabs and the sidebar",
       request: {
@@ -434,36 +433,30 @@ export function missionRoutes(deps: AppDeps) {
         }),
       },
       responses: { 200: json(z.object({ missions: z.array(Mission), counts: Counts })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await listMissions(missions(), c.get("user").id, orgId, c.req.valid("query")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/missions/eligible-agents",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/missions/eligible-agents",
+    {
       summary:
         '"Nova missão": every agent, eligible ones first, each saying whether it can run a mission for you (a connected computer with commands on and a recent runner; you can talk to it) and why not',
       request: { params: OrgParams },
       responses: { 200: json(z.object({ agents: z.array(EligibleAgent) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ agents: await eligibleMissionAgents(missions(), c.get("user").id, orgId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/missions/ai",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/missions/ai",
+    {
       summary:
         '"Quem programa": every AI the agent can program with (plans, accounts, models, API keys), scoped to who asks, and the one that would',
       request: {
@@ -471,7 +464,7 @@ export function missionRoutes(deps: AppDeps) {
         query: z.object({ agentId: z.uuid(), missionId: z.uuid().optional() }),
       },
       responses: { 200: json(MissionAi), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { agentId, missionId } = c.req.valid("query");
@@ -479,12 +472,9 @@ export function missionRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/missions",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/missions",
+    {
       summary: "`/mission <goal>`: the agent's executor plans it on its computer; a plan card with Start follows",
       request: {
         params: OrgParams,
@@ -523,7 +513,7 @@ export function missionRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(Mission, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { folder, repo, giveAccess, ...input } = c.req.valid("json");
@@ -541,48 +531,39 @@ export function missionRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/missions/{missionId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/missions/{missionId}",
+    {
       summary: "One mission",
       request: { params: MissionParams },
       responses: { 200: json(Mission), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await getMission(missions(), c.get("user").id, orgId, missionId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/threads/{threadId}/mission",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/threads/{threadId}/mission",
+    {
       summary: "The mission of a thread (404 `mission.not_found` when it has none)",
       request: { params: ThreadParams },
       responses: { 200: json(Mission), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, threadId } = c.req.valid("param");
       return c.json(await getMissionByThread(missions(), c.get("user").id, orgId, threadId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/threads/{threadId}/tasks",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/threads/{threadId}/tasks",
+    {
       summary: "The background tasks of a thread (newest first); live changes come as `machine.task` events",
       request: { params: ThreadParams },
       responses: { 200: json(z.object({ tasks: z.array(Task) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, threadId } = c.req.valid("param");
       const rows = await listThreadMachineTasks(missions(), c.get("user").id, orgId, threadId);
@@ -590,12 +571,9 @@ export function missionRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/tasks/{taskId}/output",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/tasks/{taskId}/output",
+    {
       summary:
         '"Ver saída": the last lines of a background task (from the computer when it is online, else the lines we kept); anyone who reads its conversation',
       request: {
@@ -614,7 +592,7 @@ export function missionRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, taskId } = c.req.valid("param");
       return c.json(await getTaskOutput(missions(), c.get("user").id, orgId, taskId, c.req.valid("query")), 200);
@@ -644,28 +622,22 @@ export function missionRoutes(deps: AppDeps) {
     );
   }
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/missions/{missionId}/stop",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/missions/{missionId}/stop",
+    {
       summary: "`/stop`: its running tasks are canceled and it pauses",
       request: { params: MissionParams, body: Empty },
       responses: { 200: json(Mission.extend({ canceledTasks: z.number() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(after(await stopMission(missions(), c.get("user").id, orgId, missionId)), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/missions/{missionId}/close",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/missions/{missionId}/close",
+    {
       summary: "Close as done or canceled (its owner or an admin); optionally save decisions and lessons to the wiki",
       request: {
         params: MissionParams,
@@ -682,7 +654,7 @@ export function missionRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Mission), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(
@@ -692,33 +664,27 @@ export function missionRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/missions/{missionId}/worktree/retry",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/missions/{missionId}/worktree/retry",
+    {
       summary:
         '"Tentar de novo" (owner or deciders): the copy of the project is made or prepared again after a failure, and the mission resumes (mission.worktree_not_failed unless it failed)',
       request: { params: MissionParams, body: Empty },
       responses: { 200: json(Mission), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(after(await retryMissionWorktree(missions(), c.get("user").id, orgId, missionId)), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/missions/{missionId}/messages",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/missions/{missionId}/messages",
+    {
       summary: "Send something to the executor's main session (\"Mudar algo\"); queued when it can't hear now",
       request: { params: MissionParams, body: body(z.object({ text: z.string().min(1).max(8000) })) },
       responses: { 200: json(z.object({ delivered: z.boolean(), taskId: z.string().optional() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       const out = await sendMissionMessage(missions(), c.get("user").id, orgId, missionId, c.req.valid("json").text);
@@ -728,35 +694,29 @@ export function missionRoutes(deps: AppDeps) {
 
   // ── Participants and ownership ─────────────────────────────────────────────
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/missions/{missionId}/participants",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/missions/{missionId}/participants",
+    {
       summary: "Its owner and who can decide or comment",
       request: { params: MissionParams },
       responses: { 200: json(Participants), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await listParticipants(missions(), c.get("user").id, orgId, missionId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/missions/{missionId}/participants",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/missions/{missionId}/participants",
+    {
       summary: '"Compartilhar missão": add someone who reads its conversation, with a role',
       request: {
         params: MissionParams,
         body: body(z.object({ userId: z.string().min(1).max(200), role: z.enum(["decide", "comment"]) })),
       },
       responses: { 200: json(Participants), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await setParticipant(missions(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
@@ -764,16 +724,13 @@ export function missionRoutes(deps: AppDeps) {
   );
 
   const ParticipantParams = MissionParams.extend({ userId: z.string().min(1).max(200) });
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/missions/{missionId}/participants/{userId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/missions/{missionId}/participants/{userId}",
+    {
       summary: "Change someone's role",
       request: { params: ParticipantParams, body: body(z.object({ role: z.enum(["decide", "comment"]) })) },
       responses: { 200: json(Participants), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId, userId } = c.req.valid("param");
       const out = await setParticipant(missions(), c.get("user").id, orgId, missionId, {
@@ -784,16 +741,13 @@ export function missionRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/missions/{missionId}/participants/{userId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/missions/{missionId}/participants/{userId}",
+    {
       summary: "Remove someone (or leave it yourself)",
       request: { params: ParticipantParams },
       responses: { ...noContent, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId, userId } = c.req.valid("param");
       await removeParticipant(missions(), c.get("user").id, orgId, missionId, userId);
@@ -801,33 +755,27 @@ export function missionRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/missions/{missionId}/join-requests",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/missions/{missionId}/join-requests",
+    {
       summary: "Requests to join waiting for an answer (the owner and deciders see all; others their own)",
       request: { params: MissionParams },
       responses: { 200: json(z.object({ requests: z.array(JoinRequest) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json({ requests: await listJoinRequests(missions(), c.get("user").id, orgId, missionId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/missions/{missionId}/join-requests",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/missions/{missionId}/join-requests",
+    {
       summary:
         '"Pedir para participar": someone who sees it and takes no part asks to join (the owner and deciders are told; nothing is posted)',
       request: { params: MissionParams, body: Empty },
       responses: { 200: json(JoinRequest), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await requestToJoin(missions(), c.get("user").id, orgId, missionId), 200);
@@ -835,16 +783,13 @@ export function missionRoutes(deps: AppDeps) {
   );
 
   const JoinParams = MissionParams.extend({ userId: z.string().min(1).max(200) });
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/missions/{missionId}/join-requests/{userId}/accept",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/missions/{missionId}/join-requests/{userId}/accept",
+    {
       summary: "Accept a request to join with a role (owner or deciders)",
       request: { params: JoinParams, body: body(z.object({ role: z.enum(["decide", "comment"]) })) },
       responses: { 200: json(JoinRequest), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId, userId } = c.req.valid("param");
       const out = await decideJoinRequest(missions(), c.get("user").id, orgId, missionId, userId, {
@@ -855,16 +800,13 @@ export function missionRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/missions/{missionId}/join-requests/{userId}/decline",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/missions/{missionId}/join-requests/{userId}/decline",
+    {
       summary: "Decline a request to join (owner or deciders)",
       request: { params: JoinParams, body: Empty },
       responses: { 200: json(JoinRequest), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId, userId } = c.req.valid("param");
       const out = await decideJoinRequest(missions(), c.get("user").id, orgId, missionId, userId, {
@@ -874,12 +816,9 @@ export function missionRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/missions/{missionId}/transfer",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/missions/{missionId}/transfer",
+    {
       summary:
         "Hand it over. The computer doesn't move: the new owner's own machine, the previous owner lending theirs (`lendMachine`), or it pauses with `code: mission.needs_computer`",
       request: {
@@ -887,19 +826,16 @@ export function missionRoutes(deps: AppDeps) {
         body: body(z.object({ userId: z.string().min(1).max(200), lendMachine: z.boolean().optional() })),
       },
       responses: { 200: json(Mission.extend({ code: z.string().optional() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await transferMission(missions(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/missions/{missionId}/machine",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/missions/{missionId}/machine",
+    {
       summary:
         "Its owner points it at a computer they paired (new sessions start from the mission files). Refused (409 `mission.tasks_live`) while any of its tasks is running or queued: stop them first. The old computer's copy is removed in the background; when it is away, `code: mission.old_copy_left` and `oldComputer` say the copy stays there",
       request: {
@@ -910,19 +846,16 @@ export function missionRoutes(deps: AppDeps) {
         200: json(Mission.extend({ code: z.string().optional(), oldComputer: z.string().optional() })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await setMissionMachine(missions(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/missions/{missionId}/executor",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/missions/{missionId}/executor",
+    {
       summary:
         "Before Start, its owner switches who programs: an executor, or any AI (the planning starts again with it)",
       request: {
@@ -934,7 +867,7 @@ export function missionRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Mission), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       const { executor, ai } = c.req.valid("json");
@@ -945,32 +878,26 @@ export function missionRoutes(deps: AppDeps) {
 
   // ── Decisions, reviews, suggestions ─────────────────────────────────────────
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/missions/{missionId}/decisions",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/missions/{missionId}/decisions",
+    {
       summary: "Its decisions, newest first",
       request: { params: MissionParams },
       responses: { 200: json(z.object({ decisions: z.array(Decision) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json({ decisions: await listDecisions(missions(), c.get("user").id, orgId, missionId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/missions/{missionId}/decisions/approve-provisional",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/missions/{missionId}/decisions/approve-provisional",
+    {
       summary: "Take every provisional decision as the executor went with it",
       request: { params: MissionParams, body: Empty },
       responses: { 200: json(z.object({ decisions: z.array(Decision) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       const decisions = await approveProvisionalDecisions(missions(), c.get("user").id, orgId, missionId);
@@ -999,12 +926,9 @@ export function missionRoutes(deps: AppDeps) {
     })
     .openapi("MissionCommand");
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/missions/{missionId}/commands",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/missions/{missionId}/commands",
+    {
       summary:
         "Commands the executor asked to run (Claude Code's permission prompts), newest first, and the commands allowed for the whole mission",
       request: { params: MissionParams },
@@ -1012,7 +936,7 @@ export function missionRoutes(deps: AppDeps) {
         200: json(z.object({ commands: z.array(Command), rules: z.array(z.string()) })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await listMissionCommands(missions(), c.get("user").id, orgId, missionId), 200);
@@ -1020,12 +944,9 @@ export function missionRoutes(deps: AppDeps) {
   );
 
   const CommandParams = MissionParams.extend({ commandId: z.uuid() });
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/missions/{missionId}/commands/{commandId}/decide",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/missions/{missionId}/commands/{commandId}/decide",
+    {
       summary:
         "Aprovar / Recusar / Aprovar sempre nesta missão (owner or deciders) / Aprovar sempre para o agente (`agent`: its owner or an admin); the waiting executor gets the answer within seconds",
       request: {
@@ -1033,7 +954,7 @@ export function missionRoutes(deps: AppDeps) {
         body: body(z.object({ decision: z.enum(["allow", "deny", "always", "agent"]) })),
       },
       responses: { 200: json(Command), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId, commandId } = c.req.valid("param");
       const out = await decideCommand(
@@ -1048,12 +969,9 @@ export function missionRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/missions/{missionId}/commands/retry",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/missions/{missionId}/commands/retry",
+    {
       summary:
         '"Liberar e repetir": commands a task was refused become allowed for the mission and its session is resumed once to retry them (mission.paused while paused, mission.closed once closed)',
       request: {
@@ -1077,7 +995,7 @@ export function missionRoutes(deps: AppDeps) {
         200: json(z.object({ rules: z.array(z.string()), delivered: z.boolean() })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       const out = await retryBlockedCommand(missions(), c.get("user").id, orgId, missionId, c.req.valid("json"));
@@ -1085,17 +1003,14 @@ export function missionRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/missions/{missionId}/command-approval",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/missions/{missionId}/command-approval",
+    {
       summary:
         '"Pedir aprovação de comandos" (owner or deciders; Revogar on an automatic approval sets always). Audited.',
       request: { params: MissionParams, body: body(z.object({ commandApproval: CommandApproval })) },
       responses: { 200: json(z.object({ commandApproval: CommandApproval })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       const out = await setCommandApproval(
@@ -1120,12 +1035,9 @@ export function missionRoutes(deps: AppDeps) {
     })
     .openapi("MissionCommandRule");
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/missions/{missionId}/settings",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/missions/{missionId}/settings",
+    {
       summary:
         '"Configurações da missão": the rules allowed for the whole mission, what happened to its commands (allowed automatically, asked, blocked) and the agent\'s default autonomy for new missions',
       request: { params: MissionParams },
@@ -1146,36 +1058,30 @@ export function missionRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await getMissionSettings(missions(), c.get("user").id, orgId, missionId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/missions/{missionId}/brain",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/missions/{missionId}/brain",
+    {
       summary:
         "Who does the work (ADR 0032): the mission's brain and model (its override, or what its executor and the agent use) and what its computer offers",
       request: { params: MissionParams },
       responses: { 200: json(MissionBrain), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await getMissionBrain(missions(), c.get("user").id, orgId, missionId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/missions/{missionId}/brain",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/missions/{missionId}/brain",
+    {
       summary:
         "Override the brain (before Start) or its model (any time while open); the owner or someone who decides; audited",
       request: {
@@ -1188,41 +1094,35 @@ export function missionRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(MissionBrain), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await setMissionBrain(missions(), c.get("user").id, orgId, missionId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/missions/{missionId}/command-rules/{ruleId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/missions/{missionId}/command-rules/{ruleId}",
+    {
       summary:
         "Take back a command allowed for the whole mission (owner or deciders): it asks again; the computer gets the new list with its next task. Audited.",
       request: { params: MissionParams.extend({ ruleId: z.uuid() }) },
       responses: { 200: json(z.object({ rules: z.array(Rule) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId, ruleId } = c.req.valid("param");
       return c.json(await removeCommandRule(missions(), c.get("user").id, orgId, missionId, ruleId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/missions/{missionId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/missions/{missionId}",
+    {
       summary:
         '"Se o computador desligar": resumeTasks (interrupted tasks start again by themselves when it comes back). Owner or deciders; audited.',
       request: { params: MissionParams, body: body(z.object({ resumeTasks: z.boolean() })) },
       responses: { 200: json(Mission), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       const view = await setMissionResumeTasks(
@@ -1236,12 +1136,9 @@ export function missionRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/agents/{agentId}/mission-command-approval",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/agents/{agentId}/mission-command-approval",
+    {
       summary:
         "\"Usar como padrão\": the autonomy the agent's next missions start with (current ones don't change). An admin or the agent's owner; audited.",
       request: {
@@ -1249,7 +1146,7 @@ export function missionRoutes(deps: AppDeps) {
         body: body(z.object({ commandApproval: CommandApproval })),
       },
       responses: { 200: json(z.object({ commandApproval: CommandApproval })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const out = await setAgentMissionApproval(
@@ -1264,16 +1161,13 @@ export function missionRoutes(deps: AppDeps) {
   );
 
   const DecisionParams = MissionParams.extend({ decisionId: z.uuid() });
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/missions/{missionId}/decisions/{decisionId}/choose",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/missions/{missionId}/decisions/{decisionId}/choose",
+    {
       summary: "Choose (owner or deciders): the session that asked is resumed with it",
       request: { params: DecisionParams, body: body(z.object({ option: z.string().min(1).max(200) })) },
       responses: { 200: json(Decision), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId, decisionId } = c.req.valid("param");
       const out = await chooseDecision(
@@ -1288,16 +1182,13 @@ export function missionRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/missions/{missionId}/decisions/{decisionId}/opinion",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/missions/{missionId}/decisions/{decisionId}/opinion",
+    {
       summary: 'Give an opinion ("Ana prefere tabs"): anyone taking part, comment included; never decides',
       request: { params: DecisionParams, body: body(z.object({ option: z.string().min(1).max(200) })) },
       responses: { 200: json(Decision), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId, decisionId } = c.req.valid("param");
       const out = await opineDecision(
@@ -1312,16 +1203,13 @@ export function missionRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/missions/{missionId}/reviews",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/missions/{missionId}/reviews",
+    {
       summary: "Its reviews, newest first",
       request: { params: MissionParams },
       responses: { 200: json(z.object({ reviews: z.array(Review) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json({ reviews: await listReviews(missions(), c.get("user").id, orgId, missionId) }, 200);
@@ -1358,16 +1246,13 @@ export function missionRoutes(deps: AppDeps) {
     );
   }
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/missions/{missionId}/deliveries",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/missions/{missionId}/deliveries",
+    {
       summary: "Its delivery cards (complete_mission, or the automatic one when every item is done), newest first",
       request: { params: MissionParams },
       responses: { 200: json(z.array(Delivery)), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await listDeliveries(missions(), c.get("user").id, orgId, missionId), 200);
@@ -1375,19 +1260,16 @@ export function missionRoutes(deps: AppDeps) {
   );
 
   const DeliveryParams = MissionParams.extend({ deliveryId: z.uuid() });
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/missions/{missionId}/deliveries/{deliveryId}/checks/{itemId}",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/missions/{missionId}/deliveries/{deliveryId}/checks/{itemId}",
+    {
       summary: '"O que conferir": check or uncheck one item for yourself (owner or deciders)',
       request: {
         params: DeliveryParams.extend({ itemId: z.string().min(1).max(40) }),
         body: body(z.object({ checked: z.boolean() })),
       },
       responses: { 200: json(Delivery), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId, deliveryId, itemId } = c.req.valid("param");
       const out = await checkDeliveryItem(
@@ -1403,16 +1285,13 @@ export function missionRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/missions/{missionId}/deliveries/{deliveryId}/accept",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/missions/{missionId}/deliveries/{deliveryId}/accept",
+    {
       summary: '"Concluir missão" (owner or deciders): the mission closes as done, optionally its lessons in the wiki',
       request: { params: DeliveryParams, body: body(z.object({ saveToWiki: z.boolean().optional() })) },
       responses: { 200: json(Mission), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId, deliveryId } = c.req.valid("param");
       const out = await acceptDelivery(missions(), c.get("user").id, orgId, missionId, deliveryId, c.req.valid("json"));
@@ -1420,16 +1299,13 @@ export function missionRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/missions/{missionId}/deliveries/{deliveryId}/changes",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/missions/{missionId}/deliveries/{deliveryId}/changes",
+    {
       summary: '"Pedir ajustes" (owner or deciders): the mission is active again and the note goes to its main session',
       request: { params: DeliveryParams, body: body(z.object({ note: z.string().min(1).max(4000) })) },
       responses: { 200: json(Mission), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, missionId, deliveryId } = c.req.valid("param");
       const out = await requestDeliveryChanges(
@@ -1475,12 +1351,9 @@ export function missionRoutes(deps: AppDeps) {
 
   // ── Reading: files, summary, plan ───────────────────────────────────────────
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/missions/{missionId}/files",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/missions/{missionId}/files",
+    {
       summary: "The `.dougbot/` files (latest content) and the edits found on the machine",
       request: { params: MissionParams },
       responses: {
@@ -1500,19 +1373,16 @@ export function missionRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await getMissionFiles(missions(), c.get("user").id, orgId, missionId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/missions/{missionId}/summary",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/missions/{missionId}/summary",
+    {
       summary: "`/summary`: where it stands, from the database (no model)",
       request: { params: MissionParams },
       responses: {
@@ -1529,7 +1399,7 @@ export function missionRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await missionSummary(missions(), c.get("user").id, orgId, missionId), 200);
@@ -1543,19 +1413,16 @@ export function missionRoutes(deps: AppDeps) {
     taskId: z.string().nullable(),
     createdAt: z.string(),
   });
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/missions/{missionId}/plan",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/missions/{missionId}/plan",
+    {
       summary: "`/plan`: the latest version and the history",
       request: { params: MissionParams },
       responses: {
         200: json(z.object({ missionId: z.uuid(), current: PlanVersion.nullable(), history: z.array(PlanVersion) })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, missionId } = c.req.valid("param");
       return c.json(await getMissionPlan(missions(), c.get("user").id, orgId, missionId), 200);

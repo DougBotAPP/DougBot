@@ -2678,6 +2678,9 @@
       "noGemini": "Gemini Live burada kullanılamıyor.",
       "noGeminiKey": "Gemini Live bu çalışma alanında bir Gemini anahtarı gerektirir.",
       "geminiApp": "Buradaki aramalar Gemini Live kullanır. Web sitesinden veya masaüstü uygulamasından arayın.",
+      "invalidApp": "Ekrandaki metni okumadan yalnızca uygulamanın adını söyleyin.",
+      "invalidCommand": "Ajandan işaret etmesini veya tıklamasını isteyin. Her seferinde tek bir komut verin.",
+      "pointerUnavailable": "Bu görüşmede işaretçiyi kontrol edemezsiniz.",
       "badLimit": "Sınır tam sayı olarak kredi cinsindendir.",
       "agentForbidden": "Burada bu ajanla konuşamazsınız.",
       "tooManyAgents": "Bir aramada en fazla 5 ajan olabilir."
@@ -9546,6 +9549,14 @@
       "connector": "Bağlayıcı"
     },
     "sign_document": {
+      "noSuggestion": "Bu ad için imza önerisi oluşturamadım. İmzanı çiz veya bir görsel seç.",
+      "method": "Nasıl imzalamak istersin?",
+      "draw": "Çiz",
+      "upload": "Görsel",
+      "suggest": "Öneri",
+      "choose": "Görsel seç",
+      "invalidImage": "İmzanın açıkça göründüğü en fazla 10 MB boyutunda bir PNG veya JPG kullan.",
+      "notice": "İmzalayarak DougBot’un adını, IP adresini, tarihi, saati ve imza kimliğini PDF’ye eklemesine izin verirsin.",
       "title": "{{name}} imzala",
       "sign": "İmzala",
       "decline": "İmzalama",
@@ -10078,7 +10089,12 @@
       "pull_merged": "Pull request'i birleştirdi",
       "pull_updated": "Pull request'in branch'ini güncelledi",
       "check_rerun": "Bir kontrolü yeniden çalıştırdı",
-      "landed": "İşi projenin klasörüne aldı"
+      "landed": "İşi projenin klasörüne aldı",
+      "orca_linked": "Projeyi Orca'ya bağladı",
+      "bridge_started": "Orca veya T3 Code'da bir oturum başlattı",
+      "bridge_sent": "Orca veya T3 Code oturumuna talimat gönderdi",
+      "bridge_stopped": "Orca veya T3 Code oturumunu kesti",
+      "bridge_posted": "Oturum özetini sohbete gönderdi"
     },
     "errors": {
       "notAllowed": "Kodu yalnızca bu ajanla çalışanlar görebilir.",
@@ -10110,7 +10126,11 @@
       "notYourComputer": "Bu bilgisayarın klasörlerinde yalnızca onu bağlayan kişi ya da bir yönetici çalışır.",
       "notLocal": "Bu proje senin bir klasöründe değil.",
       "folderNotAllowed": "{{folder}}, {{computer}} üzerinde bu ajana izin verilen bir klasördeki git projesi değil.",
-      "folderOutdated": "Senin bir klasöründe çalışmak için {{computer}} DougBot güncellemesi gerektiriyor."
+      "folderOutdated": "Senin bir klasöründe çalışmak için {{computer}} DougBot güncellemesi gerektiriyor.",
+      "bridge": "Orca / T3 işlemi tamamlanamadı: {{why}}",
+      "sessionNotFound": "Bu oturum artık bu misyonun klasöründe değil.",
+      "commandsOff": "Bu bilgisayarda komutlar kapalı. Tercihler'de Komutlar seçeneğini açın.",
+      "t3AccountNotAllowed": "T3 Code'da bu misyonun yapay zekâ hesabına erişiminiz yok."
     },
     "home": {
       "title": "Ne yapıyoruz?",
@@ -10154,7 +10174,8 @@
         "test": "Test eder",
         "review": "Kodu inceler",
         "risks": "Riskleri arar",
-        "design": "Ekranlarla ilgilenir"
+        "design": "Ekranlarla ilgilenir",
+        "reproduce": "Önce hatayı yeniden üretir"
       },
       "delivers": "Ne teslim eder",
       "advice": "Görüş",
@@ -10167,7 +10188,9 @@
       "addRisks": "Riskleri ara",
       "addOther": "Başka ajan",
       "newAgent": "Yardım için başka bir ajan oluştur",
-      "does": "{{name}}: {{job}} ({{delivers}})"
+      "does": "{{name}}: {{job}} ({{delivers}})",
+      "addReproduce": "Önce hatayı yeniden üret",
+      "addReproduceRecording": "Önce hatayı yeniden üretmek için kaydı gönder"
     },
     "links": {
       "title": "Bağlantılar",
@@ -10175,6 +10198,113 @@
       "connect": "{{name}} bağla",
       "reconnect": "{{name}} yeniden bağla",
       "ask": "Bir yönetici bağlar"
+    },
+    "bridge": {
+      "tab": "Orca & T3",
+      "title": "Orca ve T3 Code",
+      "subtitle": "Orca ve T3 Code'u MCP üzerinden aynı branch klasöründe çalıştırın.",
+      "refresh": "Yenile",
+      "checking": "Bilgisayar kontrol ediliyor…",
+      "computer": "{{name}} bilgisayarında",
+      "orca": "Orca",
+      "t3": "T3 Code (MCP)",
+      "toolState": {
+        "ready": "Hazır",
+        "running": "Çalışıyor",
+        "standby": "Kurulu",
+        "not_installed": "Kurulu değil",
+        "not_running": "Kapalı",
+        "unreachable_boxed": "Yalıtılmış runner",
+        "system_mode": "Yalıtılmış ajan modu",
+        "error": "Kullanılamıyor"
+      },
+      "computerState": {
+        "no_computer": "Bu ajanın henüz bilgisayarı yok.",
+        "offline": "{{name}} çevrimdışı.",
+        "outdated": "DEV sekmesinde Orca ve T3 Code'u kullanmak için {{name}} bilgisayarındaki DougBot uygulamasını güncelleyin.",
+        "unreadable": "{{name}} bilgisayarındaki araçlar okunamadı."
+      },
+      "orcaHint": {
+        "not_installed": "Worktree'leri ve yerel ajanları DEV sekmesinden yönetmek için bu bilgisayara Orca'yı kurun.",
+        "not_running": "Bağlanmak için bu bilgisayarda Orca'yı açın veya orca serve komutunu çalıştırın.",
+        "unreachable_boxed": "Bu runner yalıtılmış bir ortamda çalıştığı için kişisel Orca ortamınıza bağlanamıyor.",
+        "system_mode": "Sistem modunda her ajan ayrı bir kullanıcı hesabıyla çalışır ve kişisel Orca ortamınıza erişemez.",
+        "pairerOnly": "Buradan yalnızca bu bilgisayarı bağlayan kişi Orca oturumu başlatabilir veya oturuma talimat gönderebilir."
+      },
+      "t3Hint": {
+        "not_installed": "T3 Code ilk çalıştırmada otomatik olarak kurulur.",
+        "standby": "Yeni bir yazışma başlattığınızda MCP üzerinden çalışmaya hazır.",
+        "accounts": "{{count}} yapay zekâ hesabı eşitlendi",
+        "accounts_plural": "{{count}} yapay zekâ hesabı eşitlendi"
+      },
+      "worktreeLinked": "Worktree Orca'ya bağlandı",
+      "worktreeUnlinked": "Henüz Orca'ya bağlı değil",
+      "projectLinked": "Proje T3'e bağlandı",
+      "projectUnlinked": "Proje başlatıldığında T3'e bağlanır",
+      "connectOrca": "Orca'ya bağla",
+      "openOrca": "Orca'da aç",
+      "orcaConnected": "Depo Orca'ya bağlandı",
+      "orcaOpened": "Orca'da açıldı",
+      "startT3": "T3'te başlat (MCP)",
+      "startT3Title": "MCP üzerinden T3 Code ile çalıştır",
+      "startT3Placeholder": "T3 Code'un bu klasörde ne oluşturmasını, düzeltmesini veya incelemesini istediğinizi yazın…",
+      "startT3Button": "T3'te yazışma başlat",
+      "t3Started": "T3 Code'da yazışma başlatıldı",
+      "handoffBadge": "Orca'dan aktarıldı: {{title}}",
+      "clearHandoff": "Bağlantıyı kaldır",
+      "sendToT3": "T3'e gönder",
+      "startOrca": "Orca'da başlat",
+      "startOrcaPlaceholder": "Bu klasördeki Orca ajanı için talimatlar…",
+      "startOrcaButton": "Orca'da başlat",
+      "orcaStarted": "Orca ajanı başlatıldı",
+      "sessionsTitle": "Bu klasördeki oturumlar",
+      "noSessions": "Bu klasörde henüz Orca veya T3 Code oturumu yok.",
+      "sessionState": {
+        "working": "Çalışıyor",
+        "waiting": "Bekliyor",
+        "idle": "Boşta",
+        "done": "Tamamlandı",
+        "failed": "Başarısız",
+        "unknown": "Bilinmiyor"
+      },
+      "sessionKind": {
+        "thread": "T3 yazışması",
+        "agent": "Orca ajanı",
+        "worker": "Orca işçisi"
+      },
+      "read": "Oku",
+      "closeRead": "Kapat",
+      "steer": "Yönlendir",
+      "steerPlaceholder": "Yeni bir talimat gönderin…",
+      "send": "Gönder",
+      "sent": "Talimat gönderildi",
+      "stop": "Oturumu kes",
+      "stopped": "Oturum kesildi",
+      "bringToChat": "Sohbete gönder",
+      "broughtToChat": "Özet misyon sohbetine gönderildi",
+      "transcriptTitle": "Oturum dökümü",
+      "transcriptTruncated": "Yalnızca son bölüm gösteriliyor.",
+      "transcriptEmpty": "Henüz çıktı kaydedilmedi.",
+      "busyNotice": "{{tool}} şu anda bu klasörde çalışıyor ({{title}}). Düzenleme yapmadan önce oturumu kesin veya bitmesini bekleyin.",
+      "busyWorking": "{{tool}} çalışıyor · {{title}}",
+      "busyWaiting": "{{tool}} yanıt bekliyor · {{title}}",
+      "viewSession": "Oturumu görüntüle",
+      "newThread": "Yeni yazışma",
+      "newAgent": "Yeni ajan",
+      "agentLabel": "Ajan",
+      "needsYou": "Yanıtınızı bekliyor",
+      "handoffDefaultPrompt": "Bu oturumda kalınan yerden devam et ve sonucu doğrula.",
+      "handoffStillBusy": "{{tool}} hâlâ bu klasörde çalışıyor.",
+      "presets": {
+        "fixCheck": "Kontrol hatasını düzelt",
+        "fixCheckPrompt": "Kontrolün neden başarısız olduğunu araştır, sorunu gider ve sonucu doğrula.",
+        "reviewDiff": "Diff'i incele",
+        "reviewDiffPrompt": "Bu branch'in diff'ini incele. Dosyaları değiştirmeden regresyonları ve riskleri belirt.",
+        "runTests": "Testleri çalıştır",
+        "runTestsPrompt": "İlgili testleri çalıştır ve varsa hataları özetle.",
+        "reproduceBug": "Hatayı yeniden üret",
+        "reproduceBugPrompt": "Hatayı yeniden üret, izlediğin adımları ve olası nedeni bildir."
+      }
     }
   },
   "inlineProposal": {
@@ -11326,6 +11456,7 @@
     "computerFilter": "Bilgisayar",
     "allComputers": "Tüm bilgisayarlar",
     "primaryBadge": "Hesap #1 · Asıl",
+    "primaryShort": "Birincil",
     "reserveBadge": "Yedek #{{n}}",
     "isolatedBadge": "Yalıtılmış · Özel",
     "pausedBadge": "Duraklatıldı",
@@ -11335,6 +11466,18 @@
     "makePrimary": "Hesap #1 olarak ayarla",
     "roleLabel": "Hesap rolü",
     "roleQueue": "Yedek kuyruğu",
+    "unplaced": "Kuyruk dışında",
+    "joinQueue": "Kuyruğa ekle",
+    "queueFull": "Kuyruğa birincil hesap dahil 12 hesap sığar. Yer açmak için birini ayır veya duraklat.",
+    "signInNeeded": "Bu hesabı kullanmak için tekrar oturum aç.",
+    "antigravityQuota": "Antigravity’nin her model grubu için Gemini uygulamasından bağımsız kotaları vardır.",
+    "queueState": {
+      "active": "Sıradaki",
+      "ceiling": "Belirlenen sınıra ulaşıldı",
+      "near": "Sınıra yakın",
+      "limited": "Sınırda",
+      "signed_out": "Oturum kapalı"
+    },
     "roleIsolated": "Yalnızca yalıtılmış",
     "rolePaused": "Burada duraklatıldı",
     "ceilingLabel": "Uygulama içi kullanım tavanı",
@@ -20122,6 +20265,7 @@
     "approval": {
       "alwaysUnavailable": "Bu istek kalıcı olarak onaylanamaz. Yalnızca bunu onaylayın.",
       "notEditable": "Bu istekte değiştirebileceğin bir metin yok.",
+      "pointChanged": "Hedef değişti veya süresi doldu. Ajandan yeniden işaret etmesini isteyin.",
       "editsOnRefuse": "Ret mesajı değiştiremez. Neyin değişeceğini gerekçeye yaz.",
       "fieldNotEditable": "İsteğin o kısmı değiştirilemez.",
       "editInvalid": "Uygulama bu metni kabul etmiyor. Kontrol edip tekrar dene.",
@@ -20387,6 +20531,7 @@
       "connectionGone": "{{repo}} deposunu okuyan GitHub bağlantısı artık yok. Bu beceriyi güncellemek için GitHub'ı yeniden bağlayın.",
       "linkHoldsSeveral": "Bağlantısında artık birden fazla beceri var. Bunu kendi klasöründen yeniden yükleyin.",
       "linkRenamed": "Bağlantısında artık {{name}} becerisi var.",
+      "nameMismatch": "Bağlantı başka bir beceriye yönlendiriyor. Bağlantıdaki klasörü kontrol edin.",
       "noLink": "Yalnızca bağlantıdan yüklenen bir beceri oradan güncellenir.",
       "noPendingUpdate": "Bu beceri için bekleyen güncelleme yok.",
       "fileTooLarge": "{{name}}, bir becerinin .zip dosyası için çok büyük.",
@@ -22126,6 +22271,18 @@
       "title": "Çalıştırma",
       "calls": "Model çağrıları: {{n}}",
       "noCalls": "Tokenlı model çağrısı yok.",
+      "newSession": "Yeni oturum",
+      "resume": "Oturuma devam edildi",
+      "route": {
+        "limit": "Plan sınırına ulaşınca geçiş yapıldı",
+        "ceiling": "DougBot sınırına ulaşınca geçiş yapıldı",
+        "near": "Sınıra yaklaşınca geçiş yapıldı",
+        "extra": "Ek ücret ödememek için geçiş yapıldı",
+        "provider": "Sağlayıcı hatasından sonra geçiş yapıldı",
+        "reserve": "Yedek hesap",
+        "restart": "Yeniden başlatıldıktan sonra devam edildi",
+        "afterWait": "Bekledikten sonra devam edildi"
+      },
       "tools": "Araçlar: {{n}}",
       "noTools": "Hiç araç çağrılmadı.",
       "tool": "Araç",
@@ -28251,13 +28408,16 @@
       "brain_interrupted": "{{brain}} bitirmeden durdu. Zaten yapılanlar tekrarlanmadı: {{tools}}.",
       "plan_limit_cut": "{{plan}} planının sınırında durdum. Sıfırlandığında, {{when}}, kaldığım yerden devam edeceğim.",
       "plan_limit_cut_unknown": "{{plan}} planının sınırında durdum. Sıfırlanır sıfırlanmaz kaldığım yerden devam edeceğim.",
+      "plan_ceiling_wait": "{{plan}} hesabı DougBot’ta {{window}} için belirlenen %{{percent}} sınırına ulaştı. {{when}} tekrar deneyeceğim.",
+      "plan_ceiling_wait_unknown": "{{plan}} hesabı DougBot’ta {{window}} için belirlenen %{{percent}} sınırına ulaştı. Sıfırlanma saati henüz kesinleşmedi.",
       "plan_limit_wait": "{{plan}} planı sınırına ulaştı. Sıfırlandığında, {{when}}, yanıt vereceğim. {{plan}} tarafında daha önce açılırsa fark eder ve hemen yanıt veririm.",
       "plan_limit_wait_unknown": "{{plan}} planı sınırına ulaştı. Sıfırlanır sıfırlanmaz yanıt vereceğim.",
       "plan_account_moved": "{{from}} hesabı sınırına ulaştı. {{to}} hesabıyla devam ediyorum.",
+      "plan_account_moved_ceiling": "{{from}} hesabı DougBot’ta belirlenen sınıra ulaştı. {{to}} ile devam ediyorum.",
       "plan_account_moved_line": "{{from}} hesabı sınırına yaklaştı. {{to}} hesabıyla devam ediyorum.",
       "plan_account_moved_extra": "{{from}} hesabı ücretli ek kullanıma geçecekti. {{to}} hesabıyla devam ediyorum.",
       "plan_limit_all_wait": "{{accounts}} {{plan}} hesabının hepsi sınırına ulaştı. İlki sıfırlandığında, {{when}}, yanıt vereceğim.",
-      "plan_limit_all_wait_unknown": "{{accounts}} {{plan}} hesabının hepsi sınırına ulaştı. Biri sıfırlanır sıfırlanmaz yanıt vereceğim.",
+      "plan_limit_all_wait_unknown": "{{accounts}} hesabın tümü sınırına ulaştı. Biri kullanılabilir olduğunda tekrar deneyeceğim.",
       "plan_model_limit_wait": "{{model}}, {{plan}} üzerinde kendi sınırına ulaştı. Planın diğer modelleri çalışmaya devam ediyor: {{agent}} için modeli değiştirin veya sıfırlanmasını bekleyin ({{when}}).",
       "plan_model_limit_wait_unknown": "{{model}}, {{plan}} üzerinde kendi sınırına ulaştı. Planın diğer modelleri çalışmaya devam ediyor: {{agent}} için modeli değiştirin veya sıfırlanmasını bekleyin.",
       "plan_model_region_wait": "Bu model ({{model}}) için OpenCode'da Global bölgesinin açık olması gerekiyor (Settings › Privacy).",
@@ -28360,7 +28520,8 @@
       },
       "interrupted": "Sunucu yeniden başlatıldığı için kesildi. Devam etmek için yeniden sorun.",
       "step_limit": "Bitirmeden adımlarım tükendi.",
-      "stuck": "Takıldım ve bitirmeden durdum."
+      "stuck": "Takıldım ve bitirmeden durdum.",
+      "dev_bridge_posted": "{{tool}} üzerinden aktarılan özet: “{{title}}”."
     }
   },
   "contextMenu": {

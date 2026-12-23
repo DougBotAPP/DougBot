@@ -5,7 +5,7 @@ import { seesAgentDetails } from "./audience";
 import { visibleMeetings } from "./calendar";
 import { readsOrMayJoin } from "./channels";
 import { sha256 } from "./crypto";
-import { cutText } from "./format";
+import { cutText, shareTextBudget } from "./format";
 import { listIssues } from "./issues";
 import { visibleBoardIdsFor } from "./kanban-access";
 import type { MailDeps } from "./mail/accounts";
@@ -387,15 +387,7 @@ function linkedWork(tasks: Map<string, string> | undefined, evidence: string) {
 function balanced(priority: string, texts: string[], budget: number) {
   const first = cutText(priority, Math.floor(budget / 3));
   const left = budget - first.length - texts.length * 2;
-  let spare = left;
-  const sizes = new Map<number, number>();
-  const sorted = texts.map((s, i) => ({ i, n: s.length })).sort((a, b) => a.n - b.n);
-  sorted.forEach(({ i, n }, index) => {
-    const take = Math.min(n, Math.floor(spare / (sorted.length - index)));
-    sizes.set(i, take);
-    spare -= take;
-  });
-  return [first, ...texts.map((s, i) => cutText(s, sizes.get(i) ?? 0))].filter(Boolean).join("\n\n");
+  return [first, ...shareTextBudget(texts, left)].filter(Boolean).join("\n\n");
 }
 
 interface Part {

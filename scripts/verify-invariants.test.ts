@@ -429,6 +429,44 @@ describe("security vectors", () => {
 
 // ───────────────────────────── the real code ─────────────────────────────
 
+// 01ff7afdbd. Even changing all the private fields must leave the same public card in a restricted run.
+test("withholding an agent's instructions and goal is idempotent and preserves its public role", async () => {
+  const { dougAgents } = await import("../packages/engine/src/doug-team");
+  const { withoutWorkings } = await import("../packages/engine/src/workings");
+  const team = dougAgents();
+  expect(team.length).toBeGreaterThan(1);
+  for (const { handle, name, role } of team) {
+    const card = { handle, name, role, instructions: "", goal: null } as const;
+    for (const { line, routines } of team) {
+      const instructions = routines[0]?.prompt || line;
+      const original = { ...card, instructions, goal: { goal: line, doneWhen: [instructions] } };
+      const copy = structuredClone(original);
+      const limited = withoutWorkings(original);
+      expect(limited).toEqual(card);
+      expect(withoutWorkings(limited)).toEqual(limited);
+      expect(original).toEqual(copy);
+    }
+  }
+});
+
+// 01ff7afdbd, bf52020ee2. An author's playbook never belongs to the memory a restricted run may read.
+test("playbook entries are private across all context kinds, scopes, authors and ownership states", async () => {
+  const { schema } = await import("../packages/db/src");
+  const { isPlaybook } = await import("../packages/engine/src/audience");
+  const { isAgentsOwn } = await import("../packages/engine/src/workings");
+  const scopes = ["thread", "channel", "org", "agent", "entity", "person"];
+  for (const kind of schema.contextKindEnum.enumValues)
+    for (const scopeType of scopes)
+      for (const agentId of [null, "doug"])
+        for (const createdByKind of ["person", "agent", "job"]) {
+          const item = { kind, scopeType, agentId, createdByKind };
+          const shared = !agentId || scopeType === "person";
+          const writtenByAgent = createdByKind === "agent" && !!agentId;
+          const playbook = writtenByAgent && scopeType === "agent" && ["note", "lesson"].includes(kind);
+          expect([isPlaybook(item), isAgentsOwn(item)]).toEqual([playbook, !shared]);
+        }
+});
+
 describe("the code as it is", () => {
   let results: Result[] = [];
   const verdict = (id: string) => results.find((r) => r.id === id)?.verdict;
@@ -450,6 +488,7 @@ describe("the code as it is", () => {
     for (const id of [
       "a.sight",
       "a.timeline-window",
+      "a.xml-characters",
       "a.runs.enum",
       "a.runs.terminal",
       "a.runs.reach",
@@ -480,6 +519,19 @@ describe("the code as it is", () => {
       "b.sight-pause",
     ])
       expect([id, verdict(id)]).toEqual([id, "PROVADO"]);
+  });
+
+  // 45813dbadd, bf52020ee2. Listing an agent and talking to it do not confer edit or playbook rights.
+  test("agent permissions hold for every combination of roles, grants, audience and editors", () => {
+    const result = results.find((r) => r.id === "c.agent-rights");
+    expect(result?.verdict).toBe("PROVADO");
+    expect(result?.explored).toBe(3 * 3 * 4 ** 5 * 17);
+  });
+
+  test("channel exceptions compose for all three keys, including roles that disagree", () => {
+    const result = results.find((r) => r.id === "c.channel-rights");
+    expect(result?.verdict).toBe("PROVADO");
+    expect(result?.explored).toBe((2 ** 3 + 2) * 3 ** (3 * 4));
   });
 
   test("security contracts hold", () => {

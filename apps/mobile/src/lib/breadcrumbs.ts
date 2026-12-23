@@ -85,11 +85,6 @@ export function recordAction(component: string, action: string, screen?: string)
   add({ category: "action", screen: screen ?? lastScreen() ?? "", component, action });
 }
 
-/** A part of a screen drew, named for what it is: the entry a crash of that part is read beside. */
-export function recordRender(component: string, screen?: string): void {
-  add({ category: "render", screen: screen ?? lastScreen() ?? "", component });
-}
-
 /** Where the person is now, as `recordScreen` last saw it (null before any screen). */
 export function lastScreen(): string | null {
   for (let i = trail.length - 1; i >= 0; i--) if (trail[i]?.category === "screen") return trail[i]?.screen ?? null;

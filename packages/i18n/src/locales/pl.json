@@ -2852,6 +2852,9 @@
       "noGemini": "Gemini Live nie jest tu dostępny.",
       "noGeminiKey": "Gemini Live potrzebuje klucza Gemini w tego workspace’u.",
       "geminiApp": "Rozmowy tutaj używają Gemini Live. Zadzwoń ze strony lub z aplikacji na komputer.",
+      "invalidApp": "Powiedz tylko nazwę aplikacji, bez odczytywania tekstu z ekranu.",
+      "invalidCommand": "Poproś agenta o wskazanie lub kliknięcie. Wydawaj po jednym poleceniu.",
+      "pointerUnavailable": "Podczas tej rozmowy nie można sterować wskaźnikiem.",
       "badLimit": "Limit to całkowita liczba kredytów.",
       "agentForbidden": "Nie możesz tutaj rozmawiać z tym agentem.",
       "tooManyAgents": "W rozmowie może być najwyżej 5 agentów."
@@ -10296,6 +10299,14 @@
       "connector": "Łącznik"
     },
     "sign_document": {
+      "noSuggestion": "Nie udało się wygenerować propozycji dla tego imienia i nazwiska. Narysuj podpis lub wybierz obraz.",
+      "method": "Jak chcesz się podpisać?",
+      "draw": "Narysuj",
+      "upload": "Obraz",
+      "suggest": "Propozycja",
+      "choose": "Wybierz obraz",
+      "invalidImage": "Użyj pliku PNG lub JPG do 10 MB z widocznym podpisem.",
+      "notice": "Składając podpis, zezwalasz DougBot na umieszczenie w pliku PDF imienia i nazwiska, adresu IP, daty, godziny i identyfikatora podpisu.",
       "title": "Podpisz {{name}}",
       "sign": "Podpisz",
       "decline": "Nie podpisuj",
@@ -10850,7 +10861,12 @@
       "pull_merged": "Merge pull requesta",
       "pull_updated": "Aktualizacja brancha pull requesta",
       "check_rerun": "Ponowne uruchomienie testu",
-      "landed": "Przeniesiono pracę do folderu projektu"
+      "landed": "Przeniesiono pracę do folderu projektu",
+      "orca_linked": "Powiązanie projektu w Orca",
+      "bridge_started": "Uruchomienie sesji w Orca lub T3 Code",
+      "bridge_sent": "Wysłanie wskazówek do sesji w Orca lub T3 Code",
+      "bridge_stopped": "Zatrzymanie sesji w Orca lub T3 Code",
+      "bridge_posted": "Udostępnienie podsumowania sesji w rozmowie"
     },
     "errors": {
       "notAllowed": "Kod widzą tylko osoby pracujące z tym agentem.",
@@ -10882,7 +10898,11 @@
       "notYourComputer": "W folderach tego komputera pracuje tylko osoba, która go podłączyła, albo administrator.",
       "notLocal": "Tego projektu nie ma w Twoim folderze.",
       "folderNotAllowed": "{{folder}} nie jest projektem git w folderze dozwolonym dla tego agenta na {{computer}}.",
-      "folderOutdated": "{{computer}} potrzebuje aktualizacji DougBot, żeby pracować w Twoim folderze."
+      "folderOutdated": "{{computer}} potrzebuje aktualizacji DougBot, żeby pracować w Twoim folderze.",
+      "bridge": "Nie udało się wykonać operacji w Orca / T3: {{why}}",
+      "sessionNotFound": "Tej sesji nie ma już w folderze tej misji.",
+      "commandsOff": "Polecenia są wyłączone na tym komputerze. Włącz „Polecenia” w preferencjach.",
+      "t3AccountNotAllowed": "Konto AI tej misji jest niedostępne dla twojego konta użytkownika w T3 Code."
     },
     "home": {
       "title": "Co budujemy?",
@@ -10928,7 +10948,8 @@
         "test": "Testuje",
         "review": "Sprawdza kod",
         "risks": "Szuka ryzyk",
-        "design": "Dba o ekrany"
+        "design": "Dba o ekrany",
+        "reproduce": "Najpierw odtwarza błąd"
       },
       "delivers": "Co oddaje",
       "advice": "Opinię",
@@ -10941,7 +10962,9 @@
       "addRisks": "Szukanie ryzyk",
       "addOther": "Inny agent",
       "newAgent": "Utwórz kolejnego agenta do pomocy",
-      "does": "{{name}}: {{job}} ({{delivers}})"
+      "does": "{{name}}: {{job}} ({{delivers}})",
+      "addReproduce": "Najpierw odtwórz błąd",
+      "addReproduceRecording": "Wyślij nagranie, by najpierw odtworzyć błąd"
     },
     "links": {
       "title": "Połączenia",
@@ -10949,6 +10972,113 @@
       "connect": "Połącz {{name}}",
       "reconnect": "Połącz ponownie {{name}}",
       "ask": "Łączy to administrator"
+    },
+    "bridge": {
+      "tab": "Orca & T3",
+      "title": "Orca i T3 Code",
+      "subtitle": "Korzystaj z Orca i T3 Code przez MCP w tym samym folderze brancha.",
+      "refresh": "Odśwież",
+      "checking": "Sprawdzanie komputera…",
+      "computer": "Na {{name}}",
+      "orca": "Orca",
+      "t3": "T3 Code (MCP)",
+      "toolState": {
+        "ready": "Gotowe",
+        "running": "Działa",
+        "standby": "Zainstalowano",
+        "not_installed": "Nie zainstalowano",
+        "not_running": "Nie uruchomiono",
+        "unreachable_boxed": "Izolowany runner",
+        "system_mode": "Tryb izolacji agentów",
+        "error": "Niedostępne"
+      },
+      "computerState": {
+        "no_computer": "Ten agent nie ma jeszcze komputera.",
+        "offline": "{{name}} jest offline.",
+        "outdated": "Zaktualizuj aplikację DougBot na komputerze {{name}}, by korzystać z Orca i T3 Code na karcie DEV.",
+        "unreadable": "Nie udało się odczytać listy narzędzi na komputerze {{name}}."
+      },
+      "orcaHint": {
+        "not_installed": "Zainstaluj Orca na tym komputerze, by z karty DEV zarządzać katalogami worktree i lokalnymi agentami.",
+        "not_running": "Aby się połączyć, otwórz Orca lub uruchom polecenie „orca serve” na tym komputerze.",
+        "unreachable_boxed": "Ten runner działa w izolacji i nie może się połączyć z twoją osobistą instancją Orca.",
+        "system_mode": "W trybie systemowym każdy agent działa na osobnym koncie użytkownika, więc nie ma dostępu do twojej osobistej instancji Orca.",
+        "pairerOnly": "Tylko osoba, która podłączyła ten komputer, może tu uruchamiać sesje Orca i nimi kierować."
+      },
+      "t3Hint": {
+        "not_installed": "T3 Code zainstaluje się automatycznie przy pierwszym uruchomieniu.",
+        "standby": "T3 Code uruchomi się przez MCP, gdy otworzysz wątek.",
+        "accounts": "Zsynchronizowano {{count}} konto AI",
+        "accounts_plural": "Zsynchronizowane konta AI: {{count}}"
+      },
+      "worktreeLinked": "Powiązano worktree w Orca",
+      "worktreeUnlinked": "Jeszcze nie powiązano w Orca",
+      "projectLinked": "Powiązano projekt w T3",
+      "projectUnlinked": "Projekt zostanie powiązany w T3 przy uruchomieniu",
+      "connectOrca": "Powiąż w Orca",
+      "openOrca": "Otwórz w Orca",
+      "orcaConnected": "Powiązano repozytorium w Orca",
+      "orcaOpened": "Otwarto w Orca",
+      "startT3": "Uruchom w T3 (MCP)",
+      "startT3Title": "Uruchom w T3 Code przez MCP",
+      "startT3Placeholder": "Opisz, co T3 Code ma stworzyć, naprawić lub sprawdzić w tym folderze…",
+      "startT3Button": "Rozpocznij wątek w T3",
+      "t3Started": "Rozpoczęto wątek w T3 Code",
+      "handoffBadge": "Przekazano z Orca: {{title}}",
+      "clearHandoff": "Usuń powiązanie",
+      "sendToT3": "Wyślij do T3",
+      "startOrca": "Uruchom w Orca",
+      "startOrcaPlaceholder": "Wskazówki dla agenta Orca w tym folderze…",
+      "startOrcaButton": "Uruchom w Orca",
+      "orcaStarted": "Uruchomiono agenta Orca",
+      "sessionsTitle": "Sesje w tym folderze",
+      "noSessions": "W tym folderze nie ma jeszcze sesji Orca ani T3 Code.",
+      "sessionState": {
+        "working": "Pracuje",
+        "waiting": "Czeka",
+        "idle": "Bezczynna",
+        "done": "Zakończona",
+        "failed": "Nieudana",
+        "unknown": "Stan nieznany"
+      },
+      "sessionKind": {
+        "thread": "Wątek T3",
+        "agent": "Agent Orca",
+        "worker": "Worker Orca"
+      },
+      "read": "Przeczytaj",
+      "closeRead": "Zamknij",
+      "steer": "Daj wskazówki",
+      "steerPlaceholder": "Wyślij kolejne wskazówki…",
+      "send": "Wyślij",
+      "sent": "Wysłano wskazówki",
+      "stop": "Przerwij",
+      "stopped": "Przerwano sesję",
+      "bringToChat": "Udostępnij na czacie",
+      "broughtToChat": "Wysłano podsumowanie do rozmowy w misji",
+      "transcriptTitle": "Zapis sesji",
+      "transcriptTruncated": "Widać tylko najnowszy fragment.",
+      "transcriptEmpty": "Brak zapisanych wyników sesji.",
+      "busyNotice": "{{tool}} pracuje teraz w tym folderze ({{title}}). Zanim coś zmienisz, przerwij sesję lub poczekaj.",
+      "busyWorking": "{{tool}} pracuje · {{title}}",
+      "busyWaiting": "{{tool}} czeka na odpowiedź · {{title}}",
+      "viewSession": "Zobacz sesję",
+      "newThread": "Nowy wątek",
+      "newAgent": "Nowy agent",
+      "agentLabel": "Agent",
+      "needsYou": "Czeka na ciebie",
+      "handoffDefaultPrompt": "Kontynuuj pracę z tej sesji i sprawdź wynik.",
+      "handoffStillBusy": "{{tool}} nadal pracuje w tym folderze.",
+      "presets": {
+        "fixCheck": "Napraw test",
+        "fixCheckPrompt": "Sprawdź, dlaczego test się nie powiódł, usuń przyczynę i zweryfikuj wynik.",
+        "reviewDiff": "Sprawdź diff",
+        "reviewDiffPrompt": "Sprawdź diff tego brancha. Wskaż regresje i ryzyka bez zmieniania plików.",
+        "runTests": "Uruchom testy",
+        "runTestsPrompt": "Uruchom odpowiednie testy i podsumuj ewentualne błędy.",
+        "reproduceBug": "Odtwórz błąd",
+        "reproduceBugPrompt": "Odtwórz błąd, opisz kolejne kroki i podaj prawdopodobną przyczynę."
+      }
     }
   },
   "inlineProposal": {
@@ -12174,6 +12304,7 @@
     "computerFilter": "Komputer",
     "allComputers": "Wszystkie komputery",
     "primaryBadge": "Konto #1 · Główne",
+    "primaryShort": "Główne",
     "reserveBadge": "Rezerwa #{{n}}",
     "isolatedBadge": "Izolowane · Dedykowane",
     "pausedBadge": "Wstrzymane",
@@ -12183,6 +12314,18 @@
     "makePrimary": "Ustaw jako Konto #1",
     "roleLabel": "Rola konta",
     "roleQueue": "Kolejka rezerwowa",
+    "unplaced": "Poza kolejką",
+    "joinQueue": "Dodaj do kolejki",
+    "queueFull": "W kolejce mieści się 12 kont wraz z głównym. Odizoluj lub wstrzymaj jedno z nich, aby zwolnić miejsce.",
+    "signInNeeded": "Zaloguj się ponownie, aby używać tego konta.",
+    "antigravityQuota": "Antigravity ma osobne limity dla każdej grupy modeli, niezależne od aplikacji Gemini.",
+    "queueState": {
+      "active": "Następne w kolejce",
+      "ceiling": "Osiągnięto ustalony próg",
+      "near": "Blisko limitu",
+      "limited": "Limit osiągnięty",
+      "signed_out": "Wylogowano"
+    },
     "roleIsolated": "Tylko izolowane",
     "rolePaused": "Wstrzymane tutaj",
     "ceilingLabel": "Limit użycia w aplikacji",
@@ -21407,6 +21550,7 @@
     "approval": {
       "alwaysUnavailable": "Tej prośby nie można zatwierdzić na stałe. Zatwierdź tylko tę jedną.",
       "notEditable": "Ta prośba nie ma tekstu, który możesz zmienić.",
+      "pointChanged": "Cel się zmienił lub wygasł. Poproś agenta o ponowne wskazanie celu.",
       "editsOnRefuse": "Odmowa nie może zmienić wiadomości. Napisz w uzasadnieniu, co zmienić.",
       "fieldNotEditable": "Tej części prośby nie można zmienić.",
       "editInvalid": "Aplikacja nie przyjmuje tego tekstu. Sprawdź go i spróbuj ponownie.",
@@ -21674,6 +21818,7 @@
       "connectionGone": "Połączenie z GitHub, które odczytało {{repo}}, już nie istnieje. Połącz ponownie GitHub, żeby zaktualizować tę umiejętność.",
       "linkHoldsSeveral": "Pod linkiem jest teraz kilka umiejętności. Zainstaluj tę ponownie z jej własnego folderu.",
       "linkRenamed": "Pod linkiem jest teraz umiejętność {{name}}.",
+      "nameMismatch": "Link prowadzi do innej umiejętności. Sprawdź folder w linku.",
       "noLink": "Z linku aktualizuje się tylko umiejętność z niego zainstalowana.",
       "noPendingUpdate": "Żadna aktualizacja tej umiejętności nie czeka.",
       "fileTooLarge": "{{name}} jest za duży na plik .zip umiejętności.",
@@ -23440,6 +23585,18 @@
       "title": "Uruchomienie",
       "calls": "Wywołania modelu: {{n}}",
       "noCalls": "Brak wywołań modelu z tokenami.",
+      "newSession": "Nowa sesja",
+      "resume": "Wznowiono sesję",
+      "route": {
+        "limit": "Zmiana po osiągnięciu limitu planu",
+        "ceiling": "Zmiana po osiągnięciu progu w DougBot",
+        "near": "Zmiana tuż przed limitem",
+        "extra": "Zmiana w celu uniknięcia dodatkowych opłat",
+        "provider": "Zmiana po awarii dostawcy",
+        "reserve": "Konto rezerwowe",
+        "restart": "Wznowiono po ponownym uruchomieniu",
+        "afterWait": "Wznowiono po oczekiwaniu"
+      },
       "tools": "Narzędzia: {{n}}",
       "noTools": "Nie wywołano żadnego narzędzia.",
       "tool": "Narzędzie",
@@ -29852,13 +30009,16 @@
       "brain_interrupted": "{{brain}} przerwał przed zakończeniem. Już zrobione, bez powtarzania: {{tools}}.",
       "plan_limit_cut": "Praca zatrzymana na limicie planu {{plan}}. Wrócę do niej w tym samym miejscu {{when}}, gdy limit się odnowi.",
       "plan_limit_cut_unknown": "Praca zatrzymana na limicie planu {{plan}}. Wrócę do niej w tym samym miejscu, gdy tylko limit się odnowi.",
+      "plan_ceiling_wait": "Konto {{plan}} osiągnęło próg {{percent}}% {{window}} ustawiony w DougBot. Spróbuję ponownie {{when}}.",
+      "plan_ceiling_wait_unknown": "Konto {{plan}} osiągnęło próg {{percent}}% {{window}} ustawiony w DougBot. Czas odnowienia limitu nie jest jeszcze znany.",
       "plan_limit_wait": "Plan {{plan}} osiągnął limit. Odpowiem {{when}}, gdy się odnowi. Jeśli zostanie odblokowany wcześniej w {{plan}}, zauważę to i od razu odpowiem.",
       "plan_limit_wait_unknown": "Plan {{plan}} osiągnął limit. Odpowiem, gdy tylko się odnowi.",
       "plan_account_moved": "Konto {{from}} osiągnęło limit. Kontynuuję na koncie {{to}}.",
+      "plan_account_moved_ceiling": "Konto {{from}} osiągnęło próg ustawiony w DougBot. Kontynuuję na koncie {{to}}.",
       "plan_account_moved_line": "Konto {{from}} jest blisko limitu. Kontynuuję na koncie {{to}}.",
       "plan_account_moved_extra": "Konto {{from}} weszłoby w płatne dodatkowe użycie. Kontynuuję na koncie {{to}}.",
       "plan_limit_all_wait": "Wszystkie konta {{plan}} ({{accounts}}) osiągnęły limit. Odpowiem {{when}}, gdy odnowi się pierwsze.",
-      "plan_limit_all_wait_unknown": "Wszystkie konta {{plan}} ({{accounts}}) osiągnęły limit. Odpowiem, gdy tylko któreś się odnowi.",
+      "plan_limit_all_wait_unknown": "Wszystkie konta ({{accounts}}) osiągnęły limit. Spróbuję ponownie, gdy któreś będzie dostępne.",
       "plan_model_limit_wait": "{{model}} osiągnął własny limit w {{plan}}. Pozostałe modele planu działają dalej: zmień model agenta {{agent}} albo poczekaj, aż się odnowi {{when}}.",
       "plan_model_limit_wait_unknown": "{{model}} osiągnął własny limit w {{plan}}. Pozostałe modele planu działają dalej: zmień model agenta {{agent}} albo poczekaj, aż się odnowi.",
       "plan_model_region_wait": "Ten model ({{model}}) wymaga włączonego regionu Global w OpenCode (Settings › Privacy).",
@@ -29967,7 +30127,8 @@
       },
       "interrupted": "Przerwane przez restart serwera. Poproś ponownie, żeby kontynuować.",
       "step_limit": "Skończył mi się limit kroków przed zakończeniem.",
-      "stuck": "Praca utknęła i została przerwana przed zakończeniem."
+      "stuck": "Praca utknęła i została przerwana przed zakończeniem.",
+      "dev_bridge_posted": "Podsumowanie z {{tool}}: „{{title}}”."
     }
   },
   "contextMenu": {

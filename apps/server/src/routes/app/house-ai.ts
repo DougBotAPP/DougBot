@@ -1,6 +1,6 @@
 import { houseAiView, setHouseAi } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { z } from "@hono/zod-openapi";
+import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["House AI"];
 
@@ -32,28 +32,23 @@ const View = z
  */
 export function houseAiRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const house = () => deps.extras?.house ?? null;
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/house-ai",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/house-ai",
+    {
       summary: "Whether the house AI stands in here, its limit and what it spent this month",
       request: { params: OrgParams },
       responses: { 200: json(View), ...errors },
-    }),
+    },
     async (c) => c.json(await houseAiView(deps.db, house(), c.get("user").id, c.req.valid("param").orgId), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/house-ai",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/house-ai",
+    {
       summary: "Turn the house AI on or off here, or set its monthly limit",
       description:
         "Needs `configure`. Turning it on where the server has none is 400 `house_ai.unavailable`. Recorded in the audit log.",
@@ -67,7 +62,7 @@ export function houseAiRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(View), ...errors },
-    }),
+    },
     async (c) =>
       c.json(
         await setHouseAi(deps.db, house(), c.get("user").id, c.req.valid("param").orgId, c.req.valid("json")),

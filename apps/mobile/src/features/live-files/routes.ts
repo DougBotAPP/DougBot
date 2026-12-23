@@ -1,5 +1,4 @@
 import { isLiveFileKind, type LiveKind } from "@dougbot/client";
-import type { SFSymbolName } from "../../ui/headerActions";
 import type { IconName } from "../../ui/icons.data";
 
 /**
@@ -49,21 +48,3 @@ export const LIVE_ICON: Record<LiveKind, IconName> = {
   canvas: "canvas",
   document: "doc",
 };
-export const LIVE_SF: Record<LiveKind, SFSymbolName> = {
-  spreadsheet: "tablecells",
-  slides: "rectangle.on.rectangle",
-  canvas: "square.on.circle",
-  document: "doc.text",
-};
-
-/** The editors' tools, as line icons with their SF Symbols (the slides and canvas screens' bars and menus). */
-export const LIVE_TOOL_SF = {
-  frame: "rectangle.dashed",
-  note: "note.text",
-  shape: "square.on.circle",
-  textTool: "textformat",
-  follow: "location.north.line",
-  present: "play.rectangle",
-  redo: "arrow.uturn.forward",
-  paste: "doc.on.clipboard",
-} as const satisfies Partial<Record<IconName, SFSymbolName>>;

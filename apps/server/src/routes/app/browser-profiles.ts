@@ -12,9 +12,9 @@ import {
   startProfileControl,
   ValidationError,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { PageTarget, pageTarget } from "./browser";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Browser profiles"];
 
@@ -51,18 +51,16 @@ export function browserProfileRoutes(deps: AppDeps) {
   const hub = deps.extras?.sandbox?.machines?.hub;
   const control = { db, hub, pubsub: adapters.pubsub };
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/browser-profiles",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/browser-profiles",
+    {
       summary: "The workspace's browser profiles (names and who may use them)",
       request: { params: OrgParams, query: z.object({ machineId: z.uuid().optional() }) },
       responses: { 200: json(z.object({ profiles: z.array(BrowserProfile) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { machineId } = c.req.valid("query");
@@ -71,12 +69,9 @@ export function browserProfileRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/browser-profiles",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/browser-profiles",
+    {
       summary: "Create a browser profile on a computer, for the chosen agents",
       description:
         "`manage_connectors`, and only agents the person may edit. 409 `browser_profile.name_taken`; 400 `browser_profile.machine` when the computer's runner is too old. Every call about a system-mode computer, or a profile on one, is refused with 400 `browser_profile.system_mode` (the apps never show profiles there).",
@@ -91,19 +86,16 @@ export function browserProfileRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(BrowserProfile), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await createBrowserProfile({ db, hub }, c.get("user").id, orgId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/browser-profiles/{profileId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/browser-profiles/{profileId}",
+    {
       summary: "Rename a profile, or change who may use it",
       request: {
         params: ProfileParams,
@@ -112,7 +104,7 @@ export function browserProfileRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(BrowserProfile), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, profileId } = c.req.valid("param");
       const { name, agentIds } = c.req.valid("json");
@@ -124,16 +116,13 @@ export function browserProfileRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/browser-profiles/{profileId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/browser-profiles/{profileId}",
+    {
       summary: "Delete a profile: its logins leave the computer and its agents lose it",
       request: { params: ProfileParams },
       responses: { 204: { description: "Deleted" }, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, profileId } = c.req.valid("param");
       await deleteBrowserProfile({ db, hub }, c.get("user").id, orgId, profileId);
@@ -141,50 +130,41 @@ export function browserProfileRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/browser-profiles/{profileId}/takeover",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/browser-profiles/{profileId}/takeover",
+    {
       summary: "Fazer login: take control of the profile (agents wait) and open its live view",
       description:
         '`manage_connectors` with `control_browsers`. The live view is `browser.watch` with `agentId: "profile:<id>"` on `/api/ws`. 409 `browser_profile.busy` while another person has it.',
       request: { params: ProfileParams },
       responses: { 200: json(BrowserProfile), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, profileId } = c.req.valid("param");
       return c.json(await startProfileControl(control, c.get("user").id, orgId, profileId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/browser-profiles/{profileId}/handback",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/browser-profiles/{profileId}/handback",
+    {
       summary: "Devolver: the person's control of the profile ends",
       request: { params: ProfileParams },
       responses: { 200: json(BrowserProfile), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, profileId } = c.req.valid("param");
       return c.json(await endProfileControl(control, c.get("user").id, orgId, profileId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/browser-profiles/{profileId}/open",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/browser-profiles/{profileId}/open",
+    {
       summary: "Open a site in the profile (the person in control), or go back, forward or reload (`go`)",
       request: { params: ProfileParams, body: body(PageTarget) },
       responses: { 204: { description: "Opened" }, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, profileId } = c.req.valid("param");
       await openProfilePage(control, c.get("user").id, orgId, profileId, pageTarget(c.req.valid("json")));
@@ -192,16 +172,13 @@ export function browserProfileRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/agents/{agentId}/browser-profile",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/agents/{agentId}/browser-profile",
+    {
       summary: "The agent's default browser: a profile it may use, or null for its own",
       request: { params: AgentParams, body: body(z.object({ profileId: z.uuid().nullable() })) },
       responses: { 204: { description: "Saved" }, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       await setAgentBrowserProfile(db, c.get("user").id, orgId, agentId, c.req.valid("json").profileId);
@@ -209,16 +186,13 @@ export function browserProfileRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agents/{agentId}/browser-profile/request",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agents/{agentId}/browser-profile/request",
+    {
       summary: "Pedir mais um perfil: ask the people who grant profiles to give this agent one",
       request: { params: AgentParams },
       responses: { 204: { description: "Asked" }, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       await requestBrowserProfile({ db, pubsub: adapters.pubsub }, c.get("user").id, orgId, agentId);

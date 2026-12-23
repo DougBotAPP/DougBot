@@ -18,6 +18,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { clipWhole } from "@dougbot/ui/clip";
 import { plainLine } from "@dougbot/ui/markdown";
 import { decidableBySql } from "./approvals";
@@ -544,14 +545,7 @@ export interface NotificationLatest {
 }
 
 /** A run that failed, as its `run_failed` row lists it: `key` its agent and conversation, the rest its source. */
-export interface RunFailure {
-  key: string;
-  agentId: string;
-  channelId: string;
-  threadId?: string;
-  messageId: string;
-  label?: string;
-}
+export type RunFailure = AppApi.RunFailure;
 
 export interface NotificationView {
   id: string;
@@ -1048,29 +1042,6 @@ export async function emitReadWholeConversation(
       await publishCounts(deps, orgId, userId);
     }
   }
-}
-
-export async function readWholeConversation(
-  deps: NotificationDeps,
-  orgId: string,
-  userId: string,
-  channelId: string,
-  at: Date,
-): Promise<number> {
-  const { where, doneAtExpr, readAtExpr } = readWholeConversationSql(orgId, userId, channelId, at, nowOf(deps));
-  const rows = await deps.db
-    .update(notifications)
-    .set({ doneAt: doneAtExpr, readAt: readAtExpr })
-    .where(where)
-    .returning();
-  await emitReadWholeConversation(
-    deps,
-    orgId,
-    userId,
-    channelId,
-    rows.map((r) => notificationView(r)),
-  );
-  return rows.length;
 }
 
 // ── Failures of one cause ─────────────────────────────────────────────────────

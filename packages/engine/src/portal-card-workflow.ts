@@ -99,15 +99,6 @@ export async function portalPolicyOf(db: Database, orgId: string, client: string
   return row?.portalPolicy === "required" ? "required" : "optional";
 }
 
-/** Reads every client's configured portal policy in the workspace. */
-export async function portalPoliciesOf(db: Database, orgId: string): Promise<Map<string, PortalPolicy>> {
-  const rows = await db
-    .select({ client: portalClientSettings.client, portalPolicy: portalClientSettings.portalPolicy })
-    .from(portalClientSettings)
-    .where(eq(portalClientSettings.orgId, orgId));
-  return new Map(rows.map((r) => [r.client, r.portalPolicy === "required" ? "required" : "optional"]));
-}
-
 /** Updates a client's portal policy (`optional` or `required`) in `portal_client_settings`, audited. */
 export async function setPortalClientPolicy(
   db: Database,

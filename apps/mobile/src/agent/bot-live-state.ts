@@ -78,11 +78,6 @@ export function clearChannelStreams(channelId: string): void {
   notify();
 }
 
-/** Marks an agent as having just finished a reply (shared 4 s celebration window). */
-export function markAgentFinished(agentId: string, now = Date.now()): void {
-  finishTracker.markFinished(agentId, now);
-}
-
 /** Snapshot of an agent's live run or celebration state (`""` when neither). */
 function snapshotOf(agentId: string | null | undefined, channelId?: string): BotKitState | "" {
   if (!agentId) return "";

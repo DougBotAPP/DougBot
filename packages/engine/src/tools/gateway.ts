@@ -9,6 +9,7 @@ import {
 } from "@dougbot/adapters";
 import { startInFlight } from "@dougbot/adapters/in-flight";
 import { and, desc, eq, inArray, isNotNull, isNull, or, schema, sql } from "@dougbot/db";
+import { completeValuePrefix } from "@dougbot/ui/answer/origins";
 import { ADMIN_TOOL } from "../admin-commands";
 import { auditsCall, callSubject, callTitle, recordToolCall, type ToolCallSubject } from "../agent-audit";
 import { getAgentCached } from "../agents";
@@ -65,10 +66,12 @@ import { cutMarked, cutText, pgSafeJson, pgSafeText } from "../format";
 import { mergeReposOfCall, recordMergeDone, reposOfGithubCall } from "../git/repos";
 import {
   formatGuardrailPauseMessage,
+  freshGuardrailsConfig,
   GUARDRAIL_AUDIT_ACTIONS,
   GUARDRAIL_REFUSALS,
   getGuardrailsConfig,
   guardrailPauseOf,
+  type WorkspaceGuardrailsConfig,
 } from "../guardrails";
 import {
   checkDomainPolicy,
@@ -81,7 +84,7 @@ import {
 } from "../guardrails-dlp";
 import { HIDDEN_INSTRUCTIONS_CUE, hiddenHostsOf } from "../hidden-instructions";
 import { oneOffTaskOf } from "../once-tasks";
-import { recordRead } from "../outbound";
+import { recordToolRead } from "../outbound";
 import { ownerOnlyPerson, personalLostNote } from "../personal-use";
 import { PAYMENT_REFUSED, paymentStepOf, takePurchasePermit } from "../purchases";
 import { relayedRefusal, routineCreatorOf } from "../requester";
@@ -89,7 +92,7 @@ import { isRightHand, isRightHandId, RIGHT_HAND_NOT_OFFERED } from "../right-han
 import { type RoutineBrief, routineBriefOf } from "../routine-brief";
 import { keysOfCall, RUN_CODE_TOOL, routineKeysAllowed, routineKeysKind } from "../routine-keys";
 import { routineReadKey } from "../routine-script";
-import { addRunStep } from "../runs";
+import { addRunStep, steeredMessageIds } from "../runs";
 import { describeWhen } from "../schedule";
 import { REQUEST_SECRET_TOOL } from "../secrets";
 import {
@@ -104,6 +107,7 @@ import {
 } from "../team-actions";
 import { carriesCredential, promptAnswer, toolCommand, toolDetail } from "../tool-detail";
 import { untrustedBlock } from "../untrusted";
+import { WEB_FETCH_TOOL, WEB_SEARCH_TOOL } from "../web-tools";
 import { isWhatsAppWeb, WHATSAPP_PAGE_FIRST, whatsappPageWay } from "../whatsapp/web-first";
 import { workHomePlace } from "../works";
 import { checkToolCall } from "./checks";
@@ -112,8 +116,8 @@ import {
   type BlockedTool,
   bareName,
   closestTool,
+  directoryQueries,
   fullCompactSchema,
-  HARNESS_PREFIX,
   ON_DEMAND_FIND,
   ON_DEMAND_USE,
   presentTools,
@@ -175,6 +179,47 @@ export const PROMPT_INJECTION_AUDIT = "guardrail.prompt_injection";
 
 /** What a guardrail's refusal tells the agent after its reason: the workspace decided it, not the agent's grants. */
 const GUARDRAIL_NOTE = "This is the workspace's own rule: don't retry or work around it; tell the person in one line.";
+
+const policyBlock = (content: string, data: Record<string, unknown>): ToolOutput => ({
+  content: `${content} ${GUARDRAIL_NOTE}`,
+  isError: true,
+  data,
+});
+
+function destinationBlock(guardrails: WorkspaceGuardrailsConfig, tool: ToolDefinition, input: Record<string, unknown>) {
+  if (guardrails.domains.mode !== "off") {
+    const urls = extractUrlsFromToolInput(tool.name, input);
+    const verdict = urls.length > 0 ? checkDomainPolicy(urls, guardrails.domains) : null;
+    if (verdict && !verdict.allowed) {
+      return policyBlock(
+        `Blocked by the workspace's domain policy: ${verdict.reason ?? "that domain is not allowed"}.`,
+        {
+          code: "guardrail.domain_blocked",
+          refusal: GUARDRAIL_REFUSALS.domain,
+          domain: verdict.blockedDomain,
+        },
+      );
+    }
+  }
+  if (guardrails.outbound.emailDomainsMode !== "off" || guardrails.outbound.whatsappMode !== "off") {
+    const verdict = checkOutboundPolicy(tool.name, tool.scope, input, guardrails.outbound);
+    if (!verdict.allowed) {
+      return policyBlock(
+        `Blocked by the workspace's recipient policy: ${verdict.reason ?? "that recipient is not allowed"}.`,
+        { code: "guardrail.outbound_blocked", refusal: GUARDRAIL_REFUSALS.outbound, target: verdict.target },
+      );
+    }
+  }
+  return null;
+}
+
+function dlpBlock(findings: ReturnType<typeof scanDlpInput>["findings"]) {
+  const found = findings.map((f) => `${f.detector}(${f.count})`).join(", ");
+  return policyBlock(
+    `Blocked by the workspace's DLP policy: sensitive data detected (${found}). Remove or redact it and try again.`,
+    { code: "guardrail.dlp_blocked", refusal: GUARDRAIL_REFUSALS.dlp, detectors: findings.map((f) => f.detector) },
+  );
+}
 
 /** Merge, deploy and rollback need a person whatever a connector says, unless the agent never asks (ADR 0173). */
 export const ALWAYS_SENSITIVE = /(^|[^a-z])(merge|deploy|rollback|revert_deploy|promote)([^a-z]|$)/i;
@@ -457,12 +502,27 @@ const withHiddenCue = (output: ToolOutput): ToolOutput =>
     : output;
 
 /** What run steps and approvals keep: the text people see, without the model's envelope or the server's note to it. */
-const shown = (text: string) => {
+const visibleResult = (text: string) => {
   // Only the one at the end is the server's: a page may write the same words.
   const cue = `\n${HIDDEN_INSTRUCTIONS_CUE}`;
   const own = text.endsWith(cue) ? text.slice(0, -cue.length) : text;
-  return cutText(own.replace(/^<external_data source="[^"]*">\n([\s\S]*)\n<\/external_data>$/, "$1"), 4000);
+  return own.replace(/^<external_data source="[^"]*">\n([\s\S]*)\n<\/external_data>$/, "$1");
 };
+const PREVIEW_CHARS = 4000;
+const shown = (text: string) => cutText(visibleResult(text), PREVIEW_CHARS);
+
+/** Preserve the visible preview. If it ends in a partial value, only the preceding text can support an answer. */
+function resultStep(output: ToolOutput) {
+  const text = visibleResult(output.shownContent ?? output.content);
+  const content = cutText(text, PREVIEW_CHARS);
+  const evidenceChars = completeValuePrefix(text, PREVIEW_CHARS).length;
+  return {
+    content,
+    isError: output.isError === true,
+    ...resultSize(output.content),
+    ...(evidenceChars < content.length ? { evidenceChars } : {}),
+  };
+}
 
 /**
  * How big a tool's whole result was, in characters and UTF-8 bytes, as the model got it: the step keeps only its first
@@ -749,16 +809,16 @@ const appNotes = (
 
 /** The names a call may mean: its own, and the one a directory's `use_tool` carries. */
 const calledNames = (call: { name: string; input: Record<string, unknown> }) =>
-  [call.name, call.input.tool]
-    .filter((n): n is string => typeof n === "string")
-    .map((n) => n.trim().replace(HARNESS_PREFIX, ""));
+  [call.name, call.input.tool].filter((n): n is string => typeof n === "string").map(bareName);
 
 /** A tool's answer carries text from outside the org (ADR 0117): an external or reading tool that said something. */
 const readsOutsideText = (tool: ToolDefinition, output: ToolOutput) =>
-  Boolean(tool.external || tool.readsOutside) && output.content.trim() !== "";
+  Boolean(tool.external || tool.readsOutside || output.readOutside) && output.content.trim() !== "";
 
 export function createToolGateway(deps: {
   sources: ToolSource[];
+  /** Built-in sources that never define either on-demand directory name. Unknown sources always participate. */
+  fixedNames?: ReadonlySet<ToolSource>;
   now?: () => Date;
   /** What this server can connect: `find_tools` names each connector a search asks for that the agent lacks. */
   catalog?: ServerCatalog;
@@ -779,8 +839,24 @@ export function createToolGateway(deps: {
   }
 
   /** Exact names only need their own server. Aliases must be unambiguous across every connection. */
-  async function toolsForNames(ctx: ToolContext, names: string[]) {
+  async function toolsForNames(ctx: ToolContext, names: string[], invokedAs?: string) {
     const listing: ToolListing = { names };
+    // A built-in from the first source wins every subsequent collision. For use_tool, first
+    // check every source that can own either directory name. A collision needs the full list.
+    const first = deps.sources[0];
+    const [name] = names;
+    const indirect = invokedAs === ON_DEMAND_USE && deps.fixedNames;
+    if (
+      (invokedAs === name || indirect) &&
+      first?.name === "web" &&
+      (name === WEB_FETCH_TOOL || name === WEB_SEARCH_TOOL)
+    ) {
+      const sources = indirect ? deps.sources.filter((s) => s === first || !indirect.has(s)) : [first];
+      const web = await withListingMemo(() => listAllTools(ctx, { names }, sources));
+      const tool = web.get(name);
+      if (tool && !tool.connectionId && (!indirect || (!web.has(ON_DEMAND_USE) && !web.has(ON_DEMAND_FIND))))
+        return web;
+    }
     const found = await allTools(ctx, listing);
     return listing.deferred && names.some((n) => !found.has(n)) ? allTools(ctx) : found;
   }
@@ -929,12 +1005,8 @@ export function createToolGateway(deps: {
     const [tools, connectors] = await Promise.all([
       notAllowed(ctx, authority, all).catch(() => []),
       deps.catalog
-        ? missingConnectors(
-            ctx.db,
-            ctx.orgId,
-            deps.catalog,
-            { usable, listed: all.values() },
-            await ownerOnlyPerson(ctx),
+        ? missingConnectors(ctx.db, ctx.orgId, deps.catalog, { usable, listed: all.values() }, () =>
+            ownerOnlyPerson(ctx),
           ).catch(() => [])
         : [],
     ]);
@@ -964,20 +1036,21 @@ export function createToolGateway(deps: {
    * says that instead of "it doesn't exist". Only of connections the agent holds and the run's person may use.
    */
   async function waitingReview(ctx: ToolContext): Promise<{ id: string; label: string; names: string[] }[]> {
-    const [keys, connections, person] = await Promise.all([
+    const reviewed = (await activeConnections(ctx.db, ctx.orgId)).filter((c) => c.reviewedAt);
+    if (!reviewed.length) return [];
+    const [keys, person] = await Promise.all([
       grantedScopeKeys(ctx.db, ctx.orgId, ctx.agentId),
-      activeConnections(ctx.db, ctx.orgId),
-      ownerOnlyPerson(ctx),
+      reviewed.some((c) => c.ownerUserId) ? ownerOnlyPerson(ctx) : null,
     ]);
     const everything = keys.has(grantKey(null, ALL_TOOLS));
-    const held = connections.filter((c) =>
+    const held = reviewed.filter((c) =>
       c.ownerUserId
         ? c.ownerUserId === person && holdsConnection(keys, c.id)
         : everything || holdsConnection(keys, c.id),
     );
     const undecided = await undecidedToolsOf(
       ctx.db,
-      held.filter((c) => c.reviewedAt).map((c) => c.id),
+      held.map((c) => c.id),
     );
     return held.flatMap((c) => {
       const names = undecided.filter((t) => t.connectionId === c.id).map((t) => t.name);
@@ -996,6 +1069,7 @@ export function createToolGateway(deps: {
     ctx: ToolContext,
     found: Map<string, ToolDefinition>,
     asked: { queries: readonly string[]; names: readonly string[] },
+    search?: ToolListing,
   ) {
     const listed = new Set([...found.values()].map((t) => t.connectionId));
     const named = asked.queries.map(queryNames);
@@ -1009,15 +1083,36 @@ export function createToolGateway(deps: {
     ];
     const read = again.length > 0 ? await reread(ctx, again) : { reloaded: false, problems: [] };
     const [all, problems, waiting] = await Promise.all([
-      read.reloaded ? allTools(ctx, searchListing(asked)) : found,
+      read.reloaded ? allTools(ctx, search) : found,
       heldProblems(ctx, read.problems),
       waitingReview(ctx),
     ]);
     return { all, problems, waiting };
   }
 
-  function searchListing(asked: { queries: readonly string[]; names: readonly string[] }): ToolListing | undefined {
-    return asked.queries.length && !asked.names.length ? { queries: asked.queries } : undefined;
+  function searchListing(queries: readonly string[]): ToolListing | undefined {
+    if (!queries.length) return;
+    const names = queries.map(bareName);
+    return names.every((n) => TOOL_NAME.test(n) && /[_-]/.test(n)) ? { queries, exactSearch: { names } } : { queries };
+  }
+
+  /** Both searches can omit cold prices only when every exact name wins outright after permissions.
+   * Missing names, denials and connector directories need the ordinary ranking and guidance. */
+  async function grantedSearch(
+    ctx: ToolContext,
+    authority: RunAuthority | null,
+    all: Map<string, ToolDefinition>,
+    search?: ToolListing,
+  ) {
+    const usable = await grantedFor(ctx, authority, all);
+    if (
+      search?.exactSearch?.deferred &&
+      search.exactSearch.names.some((n) => !usable.some((t) => t.name === n && !t.connectionId))
+    ) {
+      const full = await allTools(ctx, { queries: search.queries });
+      return { all: full, usable: await grantedFor(ctx, authority, full) };
+    }
+    return { all, usable };
   }
 
   /**
@@ -1033,12 +1128,11 @@ export function createToolGateway(deps: {
     const authority = await authorityOf(ctx);
     const queries = (asked.queries ?? []).filter((q) => q.trim() !== "");
     const names = (asked.names ?? []).filter(Boolean);
+    const search = names.length ? undefined : searchListing(queries);
     const found =
-      names.length && !queries.length
-        ? await toolsForNames(ctx, names.map(bareName))
-        : await allTools(ctx, searchListing({ queries, names }));
-    const { all, problems, waiting } = await askedApps(ctx, found, { queries, names });
-    const tools = await grantedFor(ctx, authority, all);
+      names.length && !queries.length ? await toolsForNames(ctx, names.map(bareName)) : await allTools(ctx, search);
+    const { all: listed, problems, waiting } = await askedApps(ctx, found, { queries, names }, search);
+    const { all, usable: tools } = await grantedSearch(ctx, authority, listed, search);
     const unknown = names.filter((n) => !closestTool(tools, n));
     const why = new Map<string, string>();
     if (queries.length === 0 && unknown.length === 0) return { tools, notes: [], why };
@@ -1069,7 +1163,7 @@ export function createToolGateway(deps: {
     }
     const notes = [
       ...problems,
-      ...queries.flatMap((q) => searchGaps(q, tools, blocked, asked.limit)),
+      ...searchGaps(queries, tools, blocked, asked.limit),
       ...appNotes({ problems: [], waiting }, queries),
     ];
     return { tools, notes: queries.length > 0 ? [...new Set(notes)] : [], why };
@@ -1339,14 +1433,8 @@ export function createToolGateway(deps: {
     const guardrails = await getGuardrailsConfig(ctx.db, ctx.orgId);
     const pause = guardrailPauseOf(guardrails, { agentId: ctx.agentId, personWaiting: false });
     if (pause) return { refused: `${formatGuardrailPauseMessage(pause)} ${GUARDRAIL_NOTE}` };
-    if (guardrails.outbound.emailDomainsMode !== "off" || guardrails.outbound.whatsappMode !== "off") {
-      const verdict = checkOutboundPolicy(tool.name, tool.scope, input, guardrails.outbound);
-      if (!verdict.allowed) {
-        return {
-          refused: `Blocked by the workspace's recipient policy: ${verdict.reason ?? "that recipient is not allowed"}. ${GUARDRAIL_NOTE}`,
-        };
-      }
-    }
+    const destination = destinationBlock(guardrails, tool, input);
+    if (destination) return { refused: destination.content };
     let asks = false;
     if (guardrails.dlp.mode !== "off" && shouldScanToolForDlp(tool, guardrails.dlp.scope, true)) {
       const scan = scanDlpInput(input, guardrails.dlp);
@@ -1436,23 +1524,6 @@ export function createToolGateway(deps: {
     return row?.creator ? decidesAgentApprovals(ctx.db, ctx.orgId, row.creator, row.owner) : false;
   }
 
-  /** The messages a run read after its trigger, as they joined it (between steps or live: `steeredMessageIds`). */
-  async function joinedReads(ctx: ToolContext, runId: string) {
-    const steps = await ctx.db
-      .select({ data: agentRunSteps.data })
-      .from(agentRunSteps)
-      .where(
-        and(
-          eq(agentRunSteps.orgId, ctx.orgId),
-          eq(agentRunSteps.runId, runId),
-          eq(agentRunSteps.kind, "context"),
-          sql`${agentRunSteps.data} ? 'steeredMessageIds'`,
-        ),
-      );
-    const ids = steps.flatMap((s) => (Array.isArray(s.data.steeredMessageIds) ? s.data.steeredMessageIds : []));
-    return [...new Set(ids)].filter((id): id is string => typeof id === "string" && UUID.test(id));
-  }
-
   /** The notice a message is, as the server wrote it; never a person's message. */
   async function noticeOfMessage(ctx: ToolContext, messageId: string) {
     const [m] = await ctx.db
@@ -1512,7 +1583,7 @@ export function createToolGateway(deps: {
       // A person who wrote into a run is behind it from then on: what it asked is theirs, not the routine's.
       if (mustBeRoutine || steeredByOf(run.transcript)) return false;
       const notice = await noticeOfMessage(ctx, run.triggerMessageId);
-      const joined = await joinedReads(ctx, runId);
+      const joined = (await steeredMessageIds(ctx.db, ctx.orgId, [runId])).filter((id) => UUID.test(id));
       if (notice?.kind === "routine_handoff") {
         const reporter = notice.refs?.runId;
         if (joined.length > 0 || typeof reporter !== "string" || !UUID.test(reporter)) return false;
@@ -1647,7 +1718,8 @@ export function createToolGateway(deps: {
     const listed = personalAction ? await personalAppTools(ctx) : await allToolsWith(ctx, approval.tool);
     const tool = listed.get(approval.tool);
     // Why the approved action can't run any more; null = it may.
-    const refusal = async (): Promise<string | null> => {
+    let auditInput = approval.params;
+    const refusal = async (): Promise<string | ToolOutput | null> => {
       if (expected !== approval.actionHash) return "Approval does not match the action";
       if (!tool) {
         const lost = await personalLostNote(ctx, approval.tool);
@@ -1655,9 +1727,24 @@ export function createToolGateway(deps: {
       }
       if (!tool || tool.scope !== approval.scope || (tool.connectionId ?? null) !== approval.connectionId)
         return `The tool ${approval.tool} is no longer available (its connector was removed or changed since the approval): say so, and that once it's connected again, asking again runs it`;
-      const access = accessWithNeeds(await freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId), tool);
+      const [keys, rules] = await Promise.all([
+        freshGrantedKeys(ctx.db, ctx.orgId, ctx.agentId),
+        freshGuardrailsConfig(ctx.db, ctx.orgId),
+      ]);
+      const access = accessWithNeeds(keys, tool);
+      // The exact approved arguments are immutable. If they now require redaction, refuse the send.
+      const dlp = rules.dlp;
+      if (dlp.mode !== "off" && shouldScanToolForDlp(tool, dlp.scope, isOutsideTool(tool, approval.params))) {
+        const scan = scanDlpInput(approval.params, dlp);
+        if (scan.matched) {
+          auditInput = scan.redactedInput;
+          if (dlp.mode === "block" || dlp.mode === "redact") return dlpBlock(scan.findings);
+        }
+      }
       if (!isAllowed(access.state))
         return `Not allowed: this agent lost the scope ${access.of.scope} since the approval. An admin can give it back on the agent's page in Tools and access (in Portuguese, Ferramentas e acesso); then asking again runs it`;
+      const destination = destinationBlock(rules, tool, approval.params);
+      if (destination) return destination;
       // Rules about the arguments again: a repository or recipient may have been removed while waiting.
       const check = await checkToolCall(tool, approval.params, ctx);
       if (!check.ok) return check.message;
@@ -1675,7 +1762,8 @@ export function createToolGateway(deps: {
     let output: ToolOutput;
     let outside = false;
     const refused = await refusal();
-    if (refused || !tool) output = { content: refused ?? "Not allowed", isError: true };
+    if (refused || !tool)
+      output = typeof refused === "object" && refused ? refused : { content: refused ?? "Not allowed", isError: true };
     else {
       // Claim the execution first: a retried job never runs the action twice. One approved ahead may have been
       // withdrawn or lapsed since it was read: only a row still approved runs.
@@ -1725,14 +1813,12 @@ export function createToolGateway(deps: {
       .update(approvals)
       .set({ result: { content: shown(output.shownContent ?? output.content), isError: output.isError === true } })
       .where(sql`${approvals.id} = ${approval.id}`);
-    recordRead(ctx.runId, approval.tool, output.content, output.data, approval.params);
+    await recordToolRead(ctx, approval.tool, output, approval.params);
     await addRunStep(ctx.db, { id: ctx.runId, orgId: ctx.orgId }, "tool_result", {
       toolUseId,
       name: approval.tool,
       approvalId: approval.id,
-      isError: output.isError === true,
-      content: shown(output.shownContent ?? output.content),
-      ...resultSize(output.content),
+      ...resultStep(output),
       ...(tool?.external ? { external: true } : {}),
       ...(output.data || outside ? { data: { ...output.data, ...(outside ? { outside: true } : {}) } } : {}),
     });
@@ -1750,8 +1836,9 @@ export function createToolGateway(deps: {
           tool: tool.name,
           kind,
           connector: tool.connectorLabel ?? null,
-          title: approval.title,
-          input: approval.params,
+          title: auditInput === approval.params ? approval.title : callTitle(tool, auditInput),
+          input: auditInput,
+          refusal: typeof output.data?.refusal === "string" ? output.data.refusal : null,
           outcome,
           reason: outcome === "done" ? null : shown(output.shownContent ?? output.content),
           approvalId: approval.id,
@@ -1786,22 +1873,16 @@ export function createToolGateway(deps: {
         target === RUN_APPROVED_ACTION ||
         (deps.catalog &&
           (target === REQUEST_SECRET_TOOL || browserOpens(target, (args ?? {}) as Record<string, unknown>).length > 0));
-      const findQueries =
+      const search =
         name === ON_DEMAND_FIND && ctx.loadedGroups != null
-          ? [
-              ...(typeof requested.input.query === "string" && requested.input.query.trim()
-                ? [requested.input.query.trim()]
-                : []),
-              ...(Array.isArray(requested.input.queries)
-                ? requested.input.queries
-                    .map((q) => (typeof q === "string" ? q.trim() : ""))
-                    .filter((q) => q.length > 0)
-                : []),
-            ].slice(0, 5)
-          : [];
-      const search = findQueries.length > 0 ? { queries: findQueries } : undefined;
+          ? searchListing(directoryQueries(requested.input))
+          : undefined;
       const [listed, authority] = await Promise.all([
-        nativeVoice ? personalAppTools(ctx) : full ? allTools(ctx, search) : toolsForNames(ctx, [target]),
+        nativeVoice
+          ? personalAppTools(ctx)
+          : full
+            ? allTools(ctx, search)
+            : toolsForNames(ctx, [target], requested.name),
         authorityOf(ctx),
       ]);
       let all = listed;
@@ -1826,14 +1907,9 @@ export function createToolGateway(deps: {
       // A search that names an app whose listing failed: listed again before it answers, or told why it has no tools.
       let appsNotes: string[] = [];
       if (!ctx.personalControl && FIND_TOOLS.test(call.name) && !all.has(call.name)) {
-        const queries = [
-          ...(typeof call.input?.query === "string" && call.input.query.trim() ? [call.input.query.trim()] : []),
-          ...(Array.isArray(call.input?.queries)
-            ? call.input.queries.map((q) => (typeof q === "string" ? q.trim() : "")).filter((q) => q.length > 0)
-            : []),
-        ].slice(0, 5);
+        const queries = directoryQueries(call.input);
         if (queries.length > 0) {
-          const apps = await askedApps(ctx, all, { queries, names: [] });
+          const apps = await askedApps(ctx, all, { queries, names: [] }, search ?? { queries });
           all = apps.all;
           appsNotes = appNotes(apps, queries);
         }
@@ -1847,7 +1923,22 @@ export function createToolGateway(deps: {
         directoryTool = undefined;
         unknownInDirectory = null;
         if (all.has(call.name)) return;
-        const usable = await grantedFor(ctx, authority, all);
+        // An exact target needs no discovery listing. The same policy, fresh scopes, schema and
+        // approval checks follow below. A real tool with either directory name wins the collision.
+        if (
+          call === requested &&
+          all.has(target) &&
+          (!viaUse || (!all.has(ON_DEMAND_USE) && !all.has(ON_DEMAND_FIND))) &&
+          args &&
+          typeof args === "object" &&
+          !Array.isArray(args)
+        ) {
+          call = { ...call, name: target, input: args as Record<string, unknown> };
+          return;
+        }
+        const granted = await grantedSearch(ctx, authority, all, search);
+        all = granted.all;
+        const { usable } = granted;
         const blocked = async () => ({ ...(await lacking(ctx, authority, all, usable)), notes: appsNotes });
         const discovery = FIND_TOOLS.test(name) || name === ON_DEMAND_USE;
         const resolved = resolveCall(
@@ -1966,13 +2057,11 @@ export function createToolGateway(deps: {
         // A result read from outside marks the run (`runReadOutside`, ADR 0117), an error too: its text came from there.
         const outside = ran && tool && readsOutsideText(tool, output) ? { outside: true } : null;
         const data = output.data || outside ? { ...output.data, ...outside } : null;
-        recordRead(ctx.runId, call.name, output.content, output.data, call.input);
+        await recordToolRead(ctx, call.name, output, call.input);
         await record(ctx.db, step, "tool_result", {
           toolUseId: call.toolUseId,
           name: call.name,
-          isError: output.isError === true,
-          content: shown(output.shownContent ?? output.content),
-          ...resultSize(output.content),
+          ...resultStep(output),
           ...(routineRead && ran && !dlpFound && !output.isError && !output.images?.length ? { routineRead } : {}),
           // Pictures put before the model: what a run's usage detail counts (docs/adr/0063-usage-views.md).
           ...(output.images?.length ? { images: output.images.length } : {}),
@@ -2176,31 +2265,8 @@ export function createToolGateway(deps: {
       // The workspace's guardrails (docs/adr/doug-0136-guardrails-and-governance.md), on every brain: the web domains
       // and recipients it allows, what DLP finds in what leaves, and the calls it says a person approves.
       const guardrails = await getGuardrailsConfig(ctx.db, ctx.orgId);
-      const refusedBy = (content: string, data: Record<string, unknown>) =>
-        finish({ content: `${content} ${GUARDRAIL_NOTE}`, isError: true, data }, "refused");
-      if (guardrails.domains.mode !== "off") {
-        const urls = extractUrlsFromToolInput(tool.name, call.input);
-        const verdict = urls.length > 0 ? checkDomainPolicy(urls, guardrails.domains) : null;
-        if (verdict && !verdict.allowed) {
-          return refusedBy(
-            `Blocked by the workspace's domain policy: ${verdict.reason ?? "that domain is not allowed"}.`,
-            {
-              code: "guardrail.domain_blocked",
-              refusal: GUARDRAIL_REFUSALS.domain,
-              domain: verdict.blockedDomain,
-            },
-          );
-        }
-      }
-      if (guardrails.outbound.emailDomainsMode !== "off" || guardrails.outbound.whatsappMode !== "off") {
-        const verdict = checkOutboundPolicy(tool.name, tool.scope, call.input, guardrails.outbound);
-        if (!verdict.allowed) {
-          return refusedBy(
-            `Blocked by the workspace's recipient policy: ${verdict.reason ?? "that recipient is not allowed"}.`,
-            { code: "guardrail.outbound_blocked", refusal: GUARDRAIL_REFUSALS.outbound, target: verdict.target },
-          );
-        }
-      }
+      const destination = destinationBlock(guardrails, tool, call.input);
+      if (destination) return finish(destination, "refused");
       /** Why the workspace's DLP holds this call for a person (`approve`), when it does. */
       let dlpAsks: string | null = null;
       if (guardrails.dlp.mode !== "off" && shouldScanToolForDlp(tool, guardrails.dlp.scope, outside)) {
@@ -2210,14 +2276,7 @@ export function createToolGateway(deps: {
           // Detectors and counts only: never the data itself, in the answer or the log.
           const found = scan.findings.map((f) => `${f.detector}(${f.count})`).join(", ");
           if (guardrails.dlp.mode === "block") {
-            return refusedBy(
-              `Blocked by the workspace's DLP policy: sensitive data detected (${found}). Remove or redact it and try again.`,
-              {
-                code: "guardrail.dlp_blocked",
-                refusal: GUARDRAIL_REFUSALS.dlp,
-                detectors: scan.findings.map((f) => f.detector),
-              },
-            );
+            return finish(dlpBlock(scan.findings), "refused");
           }
           await recordAudit(ctx.db, {
             orgId: ctx.orgId,

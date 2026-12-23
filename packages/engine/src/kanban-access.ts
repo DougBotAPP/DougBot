@@ -1,4 +1,5 @@
 import { and, type Executor, eq, inArray, schema } from "@dougbot/db";
+import type { KanbanBoardAudience } from "@dougbot/ui/kanban";
 import { ForbiddenError } from "./errors";
 import { can, getMembership, requireActiveMembership } from "./organizations";
 import { AUDIENCE_MAX } from "./task-access";
@@ -14,11 +15,7 @@ export type KanbanActor =
   | { type: "person"; userId: string }
   | { type: "agent"; agentId: string; onBehalfOfUserId?: string | null };
 
-export interface BoardAudience {
-  mode: KanbanBoardAudienceMode;
-  userIds: string[];
-  roleIds: string[];
-}
+export type BoardAudience = KanbanBoardAudience;
 
 export interface BoardPrivacyRow {
   id: string;

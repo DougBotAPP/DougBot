@@ -2,9 +2,10 @@ import type { ApprovalPortal, PortalCard } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gte, inArray, isNull, or, schema, sql } from "@dougbot/db";
 import { cachesEnabled, hasOrgResource } from "./cache";
 import { watchedFor } from "./notices";
+import { steeredMessageIds } from "./runs";
 import { untrustedBlock } from "./untrusted";
 
-const { agentRunSteps, issues, messages, portalCards, portalLists, videoReviews, videoReviewVersions } = schema;
+const { issues, messages, portalCards, portalLists, videoReviews, videoReviewVersions } = schema;
 
 /*
  * A Gestão card named in the conversation (docs/adr/doug-0162-manual-client-approval-upload.md): a person pastes a
@@ -451,21 +452,8 @@ export async function sendAuthorizationForRun(
   const ids = new Set<string>();
   if (ctx.triggerMessageId && UUID.test(ctx.triggerMessageId)) ids.add(ctx.triggerMessageId);
   if (ctx.runId && UUID.test(ctx.runId)) {
-    const steps = await db
-      .select({ data: agentRunSteps.data })
-      .from(agentRunSteps)
-      .where(
-        and(
-          eq(agentRunSteps.runId, ctx.runId),
-          eq(agentRunSteps.kind, "context"),
-          sql`${agentRunSteps.data} ? 'steeredMessageIds'`,
-        ),
-      )
-      .catch(() => [] as { data: Record<string, unknown> }[]);
-    for (const step of steps) {
-      const read = (step.data as { steeredMessageIds?: unknown }).steeredMessageIds;
-      if (Array.isArray(read)) for (const id of read) if (typeof id === "string" && UUID.test(id)) ids.add(id);
-    }
+    const read = await steeredMessageIds(db, orgId, [ctx.runId]).catch(() => []);
+    for (const id of read) if (UUID.test(id)) ids.add(id);
   }
   if (ids.size === 0) return { explicitRequest: false, blockedTrigger: null, personId: null };
   const rows = await db

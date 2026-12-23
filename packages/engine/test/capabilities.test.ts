@@ -4,14 +4,20 @@ import { systemText } from "@dougbot/providers";
 import {
   CAPABILITIES_LIMIT,
   COMPUTER_TOOLS_NOTE,
+  createSkillToolSource,
   describeCapabilities,
   drainOutbox,
   forComputerBrain,
   GITHUB_GUIDANCE,
+  grantKey,
   grantScopes,
+  isAllowed,
   postPersonMessage,
+  presentTools,
   setAgentScopes,
   summarizeGrants,
+  toolAccess,
+  toolDenyScope,
 } from "../src";
 import { type Fixture, setup } from "./fixtures";
 import { ALL_GITHUB_SCOPES, fakeGithub } from "./tool-fixtures";
@@ -183,4 +189,45 @@ test("an agent that can ask for a signature is told to ask on its own once the f
   expect(compact).toContain("ask for their signature yourself with request_signature, unasked");
   const without = describeCapabilities([{ name: "web_search", description: "Search the web.", scope: "" }]);
   expect(without).not.toContain("signature");
+});
+
+test("61ee4a226b: skill instructions name only permitted actions, even behind search", async () => {
+  f = await setup();
+  const catalog = await createSkillToolSource({ db: f.db, blobs: f.artifactDeps.blobs }).tools({
+    db: f.db,
+    orgId: f.org.id,
+    agentId: f.agent.id,
+    runId: crypto.randomUUID(),
+    channelId: f.general.id,
+    threadRootId: crypto.randomUUID(),
+    triggerMessageId: crypto.randomUUID(),
+  });
+  const actions = ["offer_install_skill", "create_skill", "update_skill", "update_skill_from_source"];
+  for (let mask = (1 << actions.length) - 1; mask >= 0; mask--) {
+    const denied = actions.filter((_, i) => mask & (1 << i));
+    const grants = new Set([
+      grantKey(null, "skills:read"),
+      ...denied.map((name) => grantKey(null, toolDenyScope(name))),
+    ]);
+    const held = catalog.filter((t) => isAllowed(toolAccess(grants, t)));
+    const allowed = actions.filter((name) => !denied.includes(name));
+    for (const load of [undefined, [], ["*"]]) {
+      const shown = presentTools(held, undefined, load);
+      for (const compact of [false, true]) {
+        const text = describeCapabilities(shown, [], false, { compact });
+        const answer = describeCapabilities(shown, [], false, { compact, answering: true });
+        for (const prompt of [text, answer]) {
+          const mentioned = new Set(prompt.match(/\b[a-z_]+\b/g));
+          expect(denied.filter((name) => mentioned.has(name))).toEqual([]);
+        }
+        const guidance = text.split("\n").filter((line) => line.includes("~/.claude/skills"));
+        const install = allowed.filter((name) => name !== "update_skill");
+        expect(guidance.length).toBe(install.length > 0 ? 1 : 0);
+        const fix = text.split("\n").filter((line) => /fix .*\bupdate_skill\b/i.test(line));
+        expect(fix.length).toBe(allowed.includes("update_skill") ? 1 : 0);
+        const words = new Set(guidance.join(" ").match(/\b[a-z_]+\b/g));
+        expect(actions.filter((name) => words.has(name))).toEqual(install);
+      }
+    }
+  }
 });

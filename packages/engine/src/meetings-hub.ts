@@ -91,11 +91,6 @@ export type MeetingAutoJoinReason =
   | "external"
   | "internal_only";
 
-export const MEETING_CALENDAR_PROVIDERS: readonly MeetingCalendarProvider[] = [
-  "internal",
-  "google_calendar",
-  "microsoft_teams",
-];
 export const MEETING_AUTO_JOIN_MODES: readonly MeetingAutoJoinMode[] = [
   "manual",
   "ask_before",
@@ -1273,11 +1268,6 @@ async function viewOf(deps: MeetingHubDeps, userId: string, orgId: string, row: 
   const self = await selfOf(deps.db, orgId, userId);
   const sessionOf = await linkedSessions(deps.db, orgId, [row]);
   return eventView(row, rules, self, sessionOf(row));
-}
-
-/** One of the person's upcoming meetings. */
-export async function getUpcomingMeeting(deps: MeetingHubDeps, userId: string, orgId: string, eventId: string) {
-  return viewOf(deps, userId, orgId, await ownRow(deps.db, userId, orgId, eventId));
 }
 
 // ─── Schedule, reschedule, cancel ────────────────────────────────────────────

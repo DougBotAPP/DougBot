@@ -2,14 +2,8 @@
 
 import type { CanvasPreview, DocumentPreview, SheetPreview, SlidesPreview } from "@dougbot/live";
 import type { AnswerCard } from "@dougbot/ui/answer/cards";
-import type {
-  ContentKind,
-  PersistedPipelineExecution,
-  PersistedPipelineState,
-  PipelineAction,
-  PipelineStage,
-  PipelineStepView,
-} from "@dougbot/ui/blocks/pipeline";
+import type * as AppApi from "@dougbot/ui/app-api";
+import type { BlockState } from "@dougbot/ui/blocks/contracts";
 import type { McpAppInfo } from "@dougbot/ui/mcp-apps";
 import type { PhoneCall, PhoneLineSource } from "../conversation/types";
 import type { ChatPrefs } from "../lib/chat-look";
@@ -296,13 +290,7 @@ export interface FeedbackOffer {
   decidedAt?: string;
 }
 
-export interface FeedbackAbout {
-  /** The app's own word for the thing: `message`, `card`, `button`… */
-  kind: string;
-  /** Its name on screen: an author, a title. */
-  label?: string;
-  text?: string;
-}
+export type FeedbackAbout = AppApi.FeedbackAbout;
 
 /** A picture or a video added to the feedback being written (`POST /api/app/feedback/files`). */
 export interface FeedbackFile {
@@ -333,28 +321,10 @@ export interface OpenedBugReport {
 }
 
 /** A pull request the bug reports' agent opened for me (docs/adr/doug-0064-report-a-bug.md, "my pull requests"). */
-export interface ReportPull {
-  number: number;
-  url: string;
-  title: string | null;
-  state: "open" | "closed" | "merged" | "unknown";
-  mergedAt: string | null;
-  /** Whether the server runs a commit that holds its merge; null when it can't say. */
-  deployed: boolean | null;
-  linkedAt: string;
-}
+export type ReportPull = AppApi.ReportPull;
 
 /** Another partner developer on `/reportabug` now (docs/adr/doug-0064-report-a-bug.md, "who else is on"). */
-export interface BugDeskPeer {
-  id: string;
-  /** Their first name. */
-  name: string;
-  /** Their current session's title; null while they haven't written in it. */
-  title: string | null;
-  /** The agent is at work on their report. */
-  working: boolean;
-  seenAt: string;
-}
+export type BugDeskPeer = AppApi.BugDeskPeer;
 
 export interface ReportPulls {
   pulls: ReportPull[];
@@ -855,18 +825,7 @@ export interface Organization extends OrgSummary {
 }
 
 /** What removing a member (or leaving) does (`GET …/members/{userId}/removal`). */
-export interface RemovalPreview {
-  /** Who answers for their agents from then on: whoever removes them, or the longest-standing other owner. */
-  heir: { userId: string; name: string } | null;
-  /** The agents they answer for. */
-  agents: { id: string; name: string }[];
-  /** Agents that think with a plan they signed in (or on their computer): they lose it. */
-  losePlan: { id: string; name: string }[];
-  /** The computers they connected here: removed. */
-  computers: { id: string; name: string }[];
-  /** Their routines still on: paused. */
-  routines: number;
-}
+export type RemovalPreview = AppApi.RemovalPreview;
 
 export interface Member {
   userId: string;
@@ -1225,12 +1184,7 @@ export interface AgentEditors {
 }
 
 /** A mailbox someone else gave an agent, which it may lose (only its owner gives it again). */
-export interface ForeignMailbox {
-  accountId: string;
-  address: string;
-  ownerUserId: string | null;
-  ownerName: string | null;
-}
+export type ForeignMailbox = AppApi.ForeignMailbox;
 
 export interface Agent {
   id: string;
@@ -1435,15 +1389,7 @@ export interface AgentGroup {
 }
 
 /** What a setor's look, people and instructions may change to; null clears a person. */
-export interface AgentGroupPatch {
-  name?: string;
-  index?: number;
-  color?: string;
-  icon?: string;
-  leadUserId?: string | null;
-  backupUserId?: string | null;
-  instructions?: string;
-}
+export type AgentGroupPatch = AppApi.AgentGroupPatch;
 
 /** An agent on the team screen: what it can do. What it does comes from its instructions (`Agent`). */
 export interface TeamAgent {
@@ -1581,16 +1527,7 @@ export type CostlyDecision = "go" | "not_now" | "never" | "always";
  * The AI a proposed agent starts with (ADR 0081): an account of the person it was proposed for that thinks for
  * no agent, else the workspace's model (it has a key), else none (connected after it is created).
  */
-export type SuggestedAi =
-  | {
-      kind: "account";
-      brain: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
-      machineId: string;
-      accountId: string;
-      label: string;
-    }
-  | { kind: "model" }
-  | { kind: "none" };
+export type SuggestedAi = AppApi.SuggestedAi;
 
 /** What an agent proposes, as "Criar agente" takes it. */
 export interface AgentDraft {
@@ -1630,13 +1567,7 @@ export interface ProposedRoutine {
 }
 
 /** What "Criar" on the card gave the agent of its draft (ids); the rest waits for who may give it. */
-export interface ProposalApplied {
-  channelIds: string[];
-  connectionIds: string[];
-  mailAccountIds: string[];
-  /** Its computer, when the draft had one (absent on cards from before). */
-  machineIds?: string[];
-}
+export type ProposalApplied = AppApi.ProposalApplied;
 
 /** One agent on the right hand's team card (ADR 0137 §10). */
 export interface TeamAgentDraft {
@@ -1652,14 +1583,7 @@ export interface TeamAgentDraft {
   firstTask: string | null;
 }
 
-export interface TeamSkillDraft {
-  name: string;
-  title: string;
-  description: string;
-  body: string;
-  /** Handles of the team's agents that get it. */
-  agents: string[];
-}
+export type TeamSkillDraft = AppApi.TeamSkillDraft;
 
 export interface TeamPlan {
   lead: string;
@@ -1805,20 +1729,7 @@ export interface BrandToneWord {
 }
 
 /** What the brand step sends (`PUT …/brand`, docs/adr/doug-0030-time-doug.md): `company` and a tone are required. */
-export interface BrandInput {
-  company: string;
-  /** Tones tapped from the list (`BRAND_TONES`); with `tone`, at least one of them is required. */
-  tones?: string[];
-  /** The tone in the person's own words. */
-  tone?: string | null;
-  site?: string | null;
-  instagram?: string | null;
-  audience?: string | null;
-  /** Files of the brand manual, from `POST …/artifacts/files` first. */
-  files?: string[];
-  /** Links to the brand manual (a shared folder, a page). */
-  links?: string[];
-}
+export type BrandInput = AppApi.BrandInput;
 
 /** The workspace's brand ("Sua marca", docs/adr/doug-0030-time-doug.md), as the step shows it back. */
 export interface BrandView {
@@ -1833,12 +1744,7 @@ export interface BrandView {
 }
 
 /** `meta.replyChips` of a right hand's question: answers to tap, each sent as the person's own message. */
-export interface ReplyChips {
-  choices: string[];
-  multiple: boolean;
-  step: number;
-  of: number;
-}
+export type ReplyChips = AppApi.ReplyChips;
 
 /** An agent's proposal of a new agent (`meta.actionCard` of its card, ADR 0081). A person creates it or says no. */
 export interface AgentProposalCard {
@@ -1875,13 +1781,7 @@ export type AgentProposalDecision = Pick<
  * "Editar antes" on the phone (ADR 0081 addendum 2026-11-20): the words as the person left them, and the draft's lines
  * left out by their key (`ProposalLine.key`: `channel:<id>`, `app:<id>`, `mail:<id>`, `routine`).
  */
-export interface ProposalEdits {
-  name?: string;
-  handle?: string;
-  role?: string;
-  instructions?: string;
-  leave?: string[];
-}
+export type ProposalEdits = AppApi.ProposalEdits;
 
 export interface AgentProposal extends AgentProposalCard {
   messageId: string;
@@ -2007,16 +1907,7 @@ export interface ChannelInput {
 
 /** A `#channel` link's card (`chat.card`): what the channel is and who is in it. */
 /** A pasted message link's pill (`GET …/messages/{id}/card`): where the message is and who wrote it, never its text. */
-export interface MessageCard {
-  id: string;
-  channelId: string;
-  /** The thread a reply is in; null for any other message. */
-  threadId: string | null;
-  kind: "channel" | "dm";
-  /** The channel's name, or who else is in the DM. */
-  name: string;
-  author: string;
-}
+export type MessageCard = AppApi.MessageCard;
 
 /** An archived channel the viewer may bring back (`GET …/archived-channels`). */
 export interface ArchivedChannel {
@@ -2116,30 +2007,10 @@ export interface ChannelMemberMachine {
 }
 
 /** One of the person's own connected computers in any of their workspaces (`GET /account/machines`). */
-export interface AccountMachine {
-  id: string;
-  name: string;
-  os: string;
-  online: boolean;
-  orgId: string;
-  orgName: string;
-  /** `native`: this workspace's; `linked`: brought in already; `available`: can be brought in. */
-  state: "native" | "linked" | "available";
-}
+export type AccountMachine = AppApi.AccountMachine;
 
 /** A person's own computer from another workspace brought into this one. */
-export interface MachineLink {
-  id: string;
-  machineId: string;
-  name: string;
-  os: string;
-  online: boolean;
-  sourceOrgId: string;
-  sourceOrgName: string;
-  ownerUserId: string;
-  canRemove: boolean;
-  createdAt: string;
-}
+export type MachineLink = AppApi.MachineLink;
 
 export interface Message {
   /** Client-only projection of consecutive copy revisions in the chat. */
@@ -2256,12 +2127,7 @@ export type DecidedBy =
  * the person asking (a plan picks only for its owner's own messages). `off`: only mentions. `model`: the small
  * model while it picks. `noSmallModel`: with `rules`, the default key's provider, which has none (Kimi).
  */
-export interface AiRouting {
-  by: "jev" | "model" | "plans" | "rules" | "off";
-  mine: "jev" | "model" | "plan" | "rules" | "off";
-  model: string | null;
-  noSmallModel: string | null;
-}
+export type AiRouting = AppApi.AiRouting;
 
 /** What a person who met "no AI" asked for (Jev): a Connect dialog step; `any` and `task` open its first step. */
 export type ConnectIntent = "claude" | "chatgpt" | "api_key" | "any" | "task";
@@ -2348,13 +2214,7 @@ export type ConsultationWait = "approval" | "input" | "computer" | "agents" | "o
  * …/channels/{id}/consultations`): drawn as one row before the reply of the run that asked ("Theo ⇄ Atlas · 2 min"),
  * with where each is and, once closed, the answer (shown only when opened).
  */
-export interface RunConsultationUsage {
-  tokens: number;
-  inputTokens: number;
-  outputTokens: number;
-  calls: number;
-  costUsd: number | null;
-}
+export type RunConsultationUsage = AppApi.RunConsultationUsage;
 
 export interface RunConsultation {
   id: string;
@@ -2955,23 +2815,10 @@ export interface PostDraft {
   link: string | null;
 }
 
-export interface ApprovalDraft {
-  /** Null: this call's subject can't change (a reply or a forward keeps its thread's). */
-  subject: { value: string; maxLength: number; required: boolean } | null;
-  body: { value: string; maxLength: number; required: boolean };
-  /** A mailbox's hidden copies; null for everything else. */
-  bcc: { value: string[]; max: number } | null;
-  /** The addresses the agent may send this from, when there is a choice. */
-  from: { value: string; options: string[] } | null;
-}
+export type ApprovalDraft = AppApi.ApprovalDraft;
 
 /** An approver's changes: only the fields the request's `editableDraft` offers. */
-export interface ApprovalDraftEdits {
-  subject?: string;
-  body?: string;
-  bcc?: string[];
-  from?: string;
-}
+export type ApprovalDraftEdits = AppApi.ApprovalDraftEdits;
 
 /** A sensitive action waiting for a person (apps/server/src/routes/app/approvals.ts). */
 export interface Approval {
@@ -3061,21 +2908,7 @@ export interface Approval {
 }
 
 /** A kind of call the agent runs without asking, approved for good by someone who decides its approvals. */
-export interface ApprovalRule {
-  id: string;
-  /** Null: a command on the agent's computer (`tool` is `command`, `action` its kind: `gh issue create`). */
-  connectionId: string | null;
-  /** The connection's name ("Composio"); null for a command. */
-  server: string | null;
-  /** The server's own tool name. */
-  tool: string;
-  /** How the workspace labelled that tool. */
-  toolLabel: string;
-  /** The wrapped action (`GITHUB_CREATE_AN_ISSUE_COMMENT`); empty: the tool itself. */
-  action: string;
-  createdByUserId: string | null;
-  createdAt: string;
-}
+export type ApprovalRule = AppApi.ApprovalRule;
 
 /** The email a mail approval writes (draft, send, reply, forward), as its card shows it. */
 export interface ApprovalEmail {
@@ -3102,14 +2935,7 @@ export interface ApprovalEmail {
   original: { subject: string; from: string | null } | null;
 }
 
-export interface ApprovalEmailFile {
-  /** Empty: nothing says it. */
-  name: string;
-  contentType: string | null;
-  bytes: number | null;
-  /** The Drive file it is, when it is one. */
-  artifactId: string | null;
-}
+export type ApprovalEmailFile = AppApi.ApprovalEmailFile;
 
 /** Who asked when nobody was watching (`approvals.origin`). */
 export type ApprovalOrigin = { kind: "routine"; routineId: string; routineName: string } | { kind: "unattended" };
@@ -3123,17 +2949,7 @@ export interface ScopeInfo {
 }
 
 /** Catalog groups: Desenvolvimento, Produto, Docs, Pagamentos, Suporte, Marketing, Automação, Redes sociais. */
-export type ConnectorCategory =
-  | "dev"
-  | "product"
-  | "docs"
-  | "data"
-  | "payments"
-  | "sales"
-  | "support"
-  | "marketing"
-  | "automation"
-  | "social";
+export type ConnectorCategory = AppApi.ConnectorCategory;
 
 /** A connector DougBot knows (`GET /connectors/catalog`: ours and the one-click MCP servers, one per service). */
 export interface ConnectorDef {
@@ -3218,23 +3034,10 @@ export interface CarrySource {
 }
 
 /** An AI provider key of another workspace: provider, name and last characters, never the key. */
-export interface CarrySourceKey {
-  id: string;
-  provider: string;
-  label: string;
-  hint: string;
-  /** This workspace has a live key of this provider with the same ending. */
-  here: boolean;
-}
+export type CarrySourceKey = AppApi.CarrySourceKey;
 
 /** The same agent in another of the person's workspaces (ADR doug-0013). */
-export interface AgentTwinCopy {
-  agentId: string;
-  orgId: string;
-  orgName: string;
-  name: string;
-  handle: string;
-}
+export type AgentTwinCopy = AppApi.AgentTwinCopy;
 
 /** One agent in several workspaces, trained as one: its copies, the ones that can join, what didn't reach a copy. */
 export interface AgentTwins {
@@ -3256,23 +3059,10 @@ export interface AgentTwins {
  * ways; facts, decisions, notes, clients and connections stay in each company.
  */
 /** Instinct mode (docs/adr/doug-0080-instinct-mode.md): the agents solve instead of asking leave. */
-export interface InstinctMode {
-  on: boolean;
-  /** The most one purchase an agent makes without a card may cost, in cents; null: every purchase asks. */
-  purchaseLimitCents: number | null;
-  /** Whether the person may change it (owners and administrators). */
-  canEdit: boolean;
-}
+export type InstinctMode = AppApi.InstinctMode;
 
 /** Replies on X that call DougBot (docs/adr/doug-0148-x-replies.md): the workspace's X agent. */
-export interface XReplies {
-  /** The agent that answers a reply on X mentioning DougBot; null when it isn't set up. */
-  agent: { id: string; name: string; handle: string } | null;
-  /** DougBot's accounts on X, without @. */
-  handles: string[];
-  /** Whether the person may set it up or turn it off (`create_agents`). */
-  canSetUp: boolean;
-}
+export type XReplies = AppApi.XReplies;
 
 /** Standing instructions inherited by every agent in the workspace (docs/adr/doug-0086-common-agent-instructions.md). */
 export interface CommonInstructions {
@@ -3308,13 +3098,7 @@ export interface MemoryReviewChangeMeta {
   inclusion?: MemoryInclusion;
 }
 
-export interface SkillEventMeta {
-  action: "created" | "updated";
-  skillId: string;
-  slug: string;
-  name: string;
-  revision: number;
-}
+export type SkillEventMeta = AppApi.SkillEventMeta;
 
 export interface SkillSuggestionMeta {
   action: "create" | "update";
@@ -3331,15 +3115,7 @@ export interface ChannelLeadSettings {
   mode: OrgChannelLeadMode;
   canEdit: boolean;
 }
-export interface SeparateOperation {
-  on: boolean;
-  /** Names kept here by hand: clients, projects, people. */
-  names: string[];
-  /** Whether the person may change it (the owners). */
-  canEdit: boolean;
-  /** Connections here signed in with an account another workspace also uses. */
-  sharedSignIns: { id: string; label: string; workspaces: string[] }[];
-}
+export type SeparateOperation = AppApi.SeparateOperation;
 
 /** What bringing did: what came, what was here already and what stayed behind, with why. */
 export interface CarryResult {
@@ -3423,14 +3199,7 @@ export interface GitHubAppInfo {
 }
 
 /** A repository the organization's GitHub reaches. */
-export interface GitHubRepository {
-  /** `owner/name`. */
-  fullName: string;
-  owner: string;
-  name: string;
-  private: boolean;
-  updatedAt: string | null;
-}
+export type GitHubRepository = AppApi.GitHubRepository;
 
 /** The repositories the organization's GitHub reaches (its connection and the app's installations), by account. */
 export interface GitHubRepositories {
@@ -3718,12 +3487,7 @@ export type MemberPresence = "online" | "away" | "busy" | "out" | "hidden" | "of
 /** What a person picks: `auto` = online while connected, `away`, `busy`, or `hidden` (offline to everyone else). */
 export type Availability = "auto" | "away" | "busy" | "out" | "hidden";
 
-export interface MemberStatus {
-  text: string;
-  emoji: string | null;
-  /** ISO; null = until changed. */
-  until: string | null;
-}
+export type MemberStatus = AppApi.MemberStatus;
 
 /** `PUT …/me/status`: either part may be left out; `status: null` clears the line. */
 export interface StatusInput {
@@ -3877,41 +3641,10 @@ export interface AgentWork {
  * A return an agent set (its `follow_up`, ADR 0037), still to come (`GET …/channels/{id}/follow-ups`, the task
  * manager): the bar above the composer says "Ada retorna às 00:32 · rever o deploy de hoje".
  */
-export interface PendingReturn {
-  /** Its line (`meta.notice.kind` `follow_up`), never drawn in the timeline. */
-  messageId: string;
-  agentId: string;
-  channelId: string;
-  channelKind: "channel" | "dm" | "task" | "file";
-  channelName: string | null;
-  /** Null: the conversation's main timeline. */
-  threadId: string | null;
-  at: string;
-  /** The agent's words for it, in the people's language: shown as written. */
-  about: string;
-  runId: string;
-  /** That run's reply, once posted: where "Ver a mensagem" lands. */
-  replyMessageId: string | null;
-  /** Its wake found what the agent asked there unanswered, and it waits for the answer. A late wake isn't held. */
-  held: boolean;
-  /** The person it is for, the agent's owner or an admin. */
-  canCancel: boolean;
-}
+export type PendingReturn = AppApi.PendingReturn;
 
 /** A return canceled (the task manager's "Terminadas hoje"). */
-export interface CanceledReturn {
-  messageId: string;
-  agentId: string;
-  channelId: string;
-  channelKind: "channel" | "dm" | "task" | "file";
-  channelName: string | null;
-  threadId: string | null;
-  at: string;
-  about: string;
-  canceledAt: string;
-  /** Null: its time found it couldn't come (the agent or the person left). */
-  canceledBy: { kind: "person"; userId: string; name: string } | { kind: "agent"; agentId: string } | null;
-}
+export type CanceledReturn = AppApi.CanceledReturn;
 
 export interface InvitationWithStatus {
   id: string;
@@ -4233,20 +3966,7 @@ export interface SearchFilterInput {
  * `message.meta.teamChecks` (ADR 0064, server-made): outside actions the agent didn't repeat because the
  * team already did them. `agentId` null = it happened where the agent can't see: only "someone" and when.
  */
-export interface TeamCheck {
-  id: string;
-  tool: string;
-  /** What it touched, as people read it (`ana@acme.com`, `acme/app#212`). */
-  targets: string[];
-  matches: {
-    agentId: string | null;
-    agentName: string | null;
-    channelId: string | null;
-    channelName: string | null;
-    summary: string | null;
-    at: string;
-  }[];
-}
+export type TeamCheck = AppApi.TeamCheck;
 
 /** `message.meta.replyTo`: the message a quote reply answers, as it was when quoted (server-made). */
 export interface ReplyRef {
@@ -4330,15 +4050,7 @@ export type GifRating = "g" | "pg";
 export type AgentMediaLevel = "never" | "sometimes" | "often";
 
 /** `meta.media` of a GIF message: what the app needs to draw it, never a URL (the file comes from our server). */
-export interface GifMedia {
-  kind: "gif";
-  provider: "giphy";
-  id: string;
-  /** The provider's title (outside text). */
-  title: string;
-  width: number;
-  height: number;
-}
+export type GifMedia = AppApi.GifMedia;
 
 /** `meta.media` of a sticker: each app draws it from the agent's look. */
 export interface StickerMedia {
@@ -4522,15 +4234,7 @@ export interface StrategyView {
 }
 
 /** What a swap did, on its receipt: a part is null where it didn't exist. */
-export interface StrategyChange {
-  about: string;
-  headline: string;
-  why: string;
-  by: string | null;
-  /** The one before; null: the first. */
-  previous: { headline: string; since: string } | null;
-  parts: { label: string; before: string | null; after: string | null }[];
-}
+export type StrategyChange = AppApi.StrategyChange;
 
 export interface AgentAction {
   id: string;
@@ -4897,18 +4601,7 @@ export type ArtifactKind =
  * An uploaded file as is (ADR 0025): metadata only; the bytes come from the
  * download link. `text`: small UTF-8 text files only.
  */
-export interface ArtifactFileContent {
-  kind: "file";
-  name: string;
-  contentType: string;
-  /** Bytes. */
-  size: number;
-  sha256: string;
-  text?: string;
-  /** A picture's own size (pixels), when the server read it: its box has its proportions before it loads. */
-  width?: number;
-  height?: number;
-}
+export type ArtifactFileContent = AppApi.ArtifactFileContent;
 
 export interface ArtifactAuthor {
   type: "agent" | "person";
@@ -4961,226 +4654,9 @@ export interface ChoiceQuestion {
  * A choice card's answer, once someone picked (`choices.updated`): the option of each question, in order; one past a
  * question's last option is a written answer, its text in `others` at that place.
  */
-export interface Choices {
-  id: string;
-  answer: {
-    userId: string;
-    picks: number[];
-    messageId: string | null;
-    at: string;
-    others?: (string | null)[];
-  } | null;
-}
+export type Choices = AppApi.Choices;
 
-/** Who set a block's value last; `drawn`: the server picked it among that many options. */
-export interface BlockChange {
-  by: string;
-  name: string;
-  at: string;
-  drawn?: number;
-}
-
-/** What a live block shows, the same for everyone in its conversation (ADR 0113). */
-export interface BlockState {
-  id: string;
-  version: number;
-  state: Record<string, unknown>;
-  changes: Record<string, BlockChange>;
-  /** Goes up on every change: the newest one wins. */
-  rev: number;
-}
-
-/** A content block's next step (`@dougbot/ui/blocks/pipeline`): its kind, its stage and what approving it leads to. */
-export type BlockPipelineContentKind = ContentKind;
-export type BlockPipelineStage = PipelineStage;
-export type BlockPipelineAction = PipelineAction;
-export type BlockPipelineStepView = PipelineStepView;
-export type BlockPipelineExecution = PersistedPipelineExecution;
-export type BlockPipelinePersistedState = PersistedPipelineState;
-/** The kinds of post a card in Gestão holds. */
-export type BlockPipelinePostType = "reel" | "carousel" | "image" | "story";
-
-/** A client's board in Gestão the work can go to. */
-export interface BlockPipelineClientOption {
-  client: string;
-  name: string;
-  handle: string | null;
-  color: string | null;
-}
-
-/** A week (a list) on a client's board. */
-export interface BlockPipelineListOption {
-  id: string;
-  client: string;
-  name: string;
-  /** The name with its days when the name doesn't say them ("Semana 2 · 08 a 14 dez"). */
-  label: string;
-  week: { from: string; to: string } | null;
-  cardCount: number;
-  isCurrentWeek: boolean;
-}
-
-/** A producer that can take the work: an agent of the workspace or one of its members. */
-export interface BlockPipelineAgentOption {
-  id: string;
-  /** Whether this producer is an AI agent or a person of the team; absent reads as `"agent"`. */
-  kind?: "agent" | "person";
-  name: string;
-  handle: string;
-  role: string;
-  line: string;
-  houseTemplate: string | null;
-  look: Required<AgentLookInput> | null;
-  /** A workspace member's avatar URL when `kind === "person"`. */
-  avatarUrl?: string | null;
-  /** Why it is the suggested producer, when it is. */
-  suggestedReason?: string | null;
-}
-
-/** Another matching producer the panel offers as a one-press alternative beside the main suggestion. */
-export interface BlockPipelineAlternativeAgent {
-  id: string;
-  kind: "agent" | "person";
-  name: string;
-  handle: string;
-}
-
-/** A Drive file the card can carry. */
-export interface BlockPipelineFileOption {
-  id: string;
-  title: string;
-  contentType: string | null;
-  kind: string;
-  preselected: boolean;
-}
-
-/** The card in Gestão the block is tied to. */
-export interface BlockPipelineLinkedCard {
-  id: string;
-  client: string;
-  title: string;
-  type: BlockPipelinePostType;
-  state: "todo" | "doing";
-  listId: string | null;
-  listName: string | null;
-  produceOn: string | null;
-  date: string | null;
-  taskId: string | null;
-  taskNumber: number | null;
-  memberIds: string[];
-  filesCount: number;
-  itemId: string | null;
-}
-
-/** What the server suggests doing next, and who decided it (Jev, a model, or the rules when neither answered). */
-export interface BlockPipelineRecommendation {
-  action: BlockPipelineAction;
-  agentId: string | null;
-  agentName: string | null;
-  agentHandle: string | null;
-  client: string | null;
-  clientName: string | null;
-  listId: string | null;
-  listName: string | null;
-  cardId: string | null;
-  headline: string;
-  reason: string;
-  ctaLabel: string;
-  secondaryAction: BlockPipelineAction | null;
-  secondaryLabel: string | null;
-  /** Runner-up matching producers for this content (e.g. a second editor), shown as quick choices. */
-  alternativeAgents?: BlockPipelineAlternativeAgent[];
-  source: "jev" | "llm" | "rules";
-  confidence: number;
-  latencyMs: number;
-}
-
-/** What the card in Gestão will hold. */
-export interface BlockPipelineCardPreview {
-  title: string;
-  type: BlockPipelinePostType;
-  caption: string;
-  descriptionPreview: string;
-  slidesCount: number;
-  scenesCount: number;
-  hasArtNotes: boolean;
-}
-
-/** A block's next step as the server reads it now, with the choices a person has. */
-export interface BlockPipelinePlan {
-  artifactId: string;
-  version: number;
-  applicable: boolean;
-  contentKind: BlockPipelineContentKind;
-  stage: BlockPipelineStage;
-  approved: boolean;
-  approvedAt: string | null;
-  approvedByName: string | null;
-  portalEnabled: boolean;
-  canAssignWork: boolean;
-  steps: BlockPipelineStepView[];
-  recommendation: BlockPipelineRecommendation;
-  cardPreview: BlockPipelineCardPreview;
-  linkedCard: BlockPipelineLinkedCard | null;
-  options: {
-    agents: BlockPipelineAgentOption[];
-    clients: BlockPipelineClientOption[];
-    listsByClient: Record<string, BlockPipelineListOption[]>;
-    existingCards: BlockPipelineLinkedCard[];
-    attachableFiles: BlockPipelineFileOption[];
-  };
-  persisted: BlockPipelinePersistedState | null;
-}
-
-/** Asking for a block's plan: its version, and `refresh` to decide again instead of reading the last decision. */
-export interface BlockPipelinePlanInput {
-  version?: number;
-  refresh?: boolean;
-}
-
-/** A person's approval of a block's work, from one of its buttons. `clientRequestId` keeps a double press single. */
-export interface BlockPipelineApproveInput {
-  version: number;
-  clientRequestId: string;
-  label?: string | null;
-  say?: string | null;
-  buttonKey?: string | null;
-}
-
-export interface BlockPipelineApproveResult {
-  ok: true;
-  block: BlockState;
-  plan: BlockPipelinePlan;
-}
-
-/** The next step a person confirmed. `clientRequestId` keeps a double press from doing it twice. */
-export interface BlockPipelineExecuteInput {
-  version: number;
-  clientRequestId: string;
-  action: BlockPipelineAction;
-  agentId?: string | null;
-  client?: string | null;
-  listId?: string | null;
-  newListName?: string | null;
-  newListWeek?: { from: string; to: string } | null;
-  cardId?: string | null;
-  title?: string | null;
-  caption?: string | null;
-  produceOn?: string | null;
-  postDate?: string | null;
-  note?: string | null;
-  artifactIds?: string[];
-  sendToClient?: boolean;
-}
-
-export interface BlockPipelineExecuteResult {
-  ok: true;
-  /** The same request came before: nothing was done again. */
-  deduplicated: boolean;
-  execution: BlockPipelineExecution;
-  block: BlockState;
-  plan: BlockPipelinePlan;
-}
+export type * from "@dougbot/ui/blocks/contracts";
 
 /** One person's mark in a poll: a row per option they chose. */
 export interface PollVote {
@@ -5270,12 +4746,7 @@ export interface FileConversation extends FileConversationRef {
 }
 
 /** A live file's conversation with something I haven't read (`GET …/unread-files`, ADR 0199). */
-export interface UnreadFile {
-  artifactId: string;
-  /** Replies I haven't read: every one where I follow the conversation, else only those that mention me. */
-  unread: number;
-  mentions: number;
-}
+export type UnreadFile = AppApi.UnreadFile;
 
 /**
  * Who sees a file past where it lives (ADR 0157): nobody more (`conversation`), the people and roles listed and
@@ -5328,18 +4799,7 @@ export interface ArtifactDetail extends Artifact {
 }
 
 /** A Drive file's generation: its id (the Zim Mídia service's), its model and how it was asked. */
-export interface MediaGenerationFact {
-  id: string;
-  kind: "image" | "video";
-  model: string;
-  prompt: string;
-  quality: string | null;
-  aspect: string | null;
-  seconds: number | null;
-  credits: number;
-  agentId: string | null;
-  createdAt: string;
-}
+export type MediaGenerationFact = AppApi.MediaGenerationFact;
 
 /** `message.meta.artifacts`: what the agent created or changed in that reply. */
 export interface ArtifactRef {
@@ -5425,31 +4885,10 @@ export interface IssueCriterion {
  * The assigned agent's work on an issue, from its runs: live (`running`,
  * waiting on a person) or `stalled` (in progress with the agent, no run alive).
  */
-export interface IssueWork {
-  agentId: string;
-  runId: string | null;
-  state: "running" | "waiting_approval" | "waiting_input" | "stalled";
-  since: string;
-  /** The run's last tool calls, oldest first; a computer command's check says when it was refused or waits. */
-  steps: { tool: string; detail?: string; at: string; outcome?: "refused" | "waiting" }[];
-  reason?: "failed" | "canceled" | "budget";
-  /** Stalled, and a person cleared it ("Limpar"): only the task's own page still says it. */
-  cleared?: true;
-}
+export type IssueWork = AppApi.IssueWork;
 
 /** A task on the team's agenda (owners and admins): open, assigned, due by the agenda's last day. */
-export interface TeamAgendaTask {
-  id: string;
-  number: number;
-  title: string;
-  status: "todo" | "in_progress" | "in_review";
-  priority: "low" | "normal" | "high";
-  /** `YYYY-MM-DD`; before `from` when it is late; null when it has no date. */
-  dueDate: string | null;
-  assignee: { type: "person" | "agent"; id: string };
-  project: { name: string; color: string } | null;
-  blocked: boolean;
-}
+export type TeamAgendaTask = AppApi.TeamAgendaTask;
 
 /** One task's move in its assignee's queue (ADR doug-0022): right after `afterId`, or to the top with null. */
 export interface TaskQueueMove {
@@ -5592,12 +5031,7 @@ export type IssuePatch = Partial<
 };
 
 /** A task's project as its card shows it: a name and one of the roles' colors. Archived: offered to no new task. */
-export interface IssueProjectRef {
-  id: string;
-  name: string;
-  color: string;
-  archived: boolean;
-}
+export type IssueProjectRef = AppApi.IssueProjectRef;
 
 /** A project in the projects menu, with the open tasks in it that I see. */
 export interface IssueProject extends IssueProjectRef {
@@ -5817,14 +5251,7 @@ export interface RoutineEmailTrigger {
   status?: "active" | "needs_reconnect" | "error";
 }
 
-export interface RoutineEmailFilter {
-  /** Addresses or `@domain`s. */
-  from?: string[];
-  /** Subject contains. */
-  subject?: string;
-  /** Body contains. */
-  text?: string;
-}
+export type RoutineEmailFilter = AppApi.RoutineEmailFilter;
 
 /** Where a routine created here delivers. */
 export type RoutineTargetInput = { type: "channel"; channelId: string } | { type: "dm" } | { type: "artifact" };
@@ -5859,26 +5286,10 @@ export type RoutineReport = "always" | "when_new";
  * or an answer), `usage_paused` (its run waits on its plan or budget: `usagePause`), `failing` (its last runs failed: `failuresInRow`), `needs_webhook` (its event comes through a
  * GitHub or Sentry webhook the workspace doesn't have: it can't run yet).
  */
-export type RoutineState =
-  | "active"
-  | "paused"
-  | "running"
-  | "waiting_computer"
-  | "waiting_person"
-  | "usage_paused"
-  | "failing"
-  | "needs_webhook";
+export type RoutineState = AppApi.RoutineState;
 
 /** Why the server turned a routine off (the app says it, with its one-tap fix); null: a person paused it. */
-export type RoutinePausedReason =
-  /** Its own run said its goal was met. */
-  | "completed"
-  | "creator_left"
-  | "creator_no_access"
-  | "agent_archived"
-  | "agent_not_in_channel"
-  | "audience"
-  | "failing";
+export type RoutinePausedReason = AppApi.RoutinePausedReason;
 
 export interface Routine {
   id: string;
@@ -5976,17 +5387,7 @@ export interface RoutineAhead {
  * (a person stopped it), `superseded` (the next slot took its place), `missed` (too late to run) or
  * `skipped` (the slot never started a run).
  */
-export type RoutineRunStatus =
-  | "queued"
-  | "running"
-  | "waiting"
-  | "reported"
-  | "silent"
-  | "failed"
-  | "canceled"
-  | "superseded"
-  | "missed"
-  | "skipped";
+export type RoutineRunStatus = AppApi.RoutineRunStatus;
 
 export interface RoutineRun {
   id: string;
@@ -6444,14 +5845,7 @@ export interface SkillPending {
 }
 
 /** An agent's change to a skill's text, newest first. */
-export interface SkillAgentChange {
-  id: string;
-  agentId: string;
-  at: string;
-  before: string;
-  after: string;
-  undone: boolean;
-}
+export type SkillAgentChange = AppApi.SkillAgentChange;
 
 export interface SkillDetail extends Skill {
   /** SKILL.md without the front matter (Markdown). */
@@ -6464,14 +5858,7 @@ export interface SkillDetail extends Skill {
 }
 
 /** A skill a GitHub link holds, offered to pick when it holds several. */
-export interface SkillChoice {
-  /** Its folder from the repository's root: what `importPicked` sends back. */
-  path: string;
-  name: string;
-  description: string;
-  /** A skill of this name is installed (it becomes a new version of it) or was removed (it comes back, on for nobody). */
-  replaces?: "installed" | "removed";
-}
+export type SkillChoice = AppApi.SkillChoice;
 
 /**
  * A skill folder of one of the person's computers (docs/adr/doug-0153-skills-from-the-computer.md). `cli`: the
@@ -6956,11 +6343,7 @@ export type OutageTarget = {
 };
 
 /** What a turn on a computer is for, never its content. Ids are null when the author is gone. */
-export type QueuePurpose =
-  | { kind: "person"; userId: string | null }
-  | { kind: "agent"; agentId: string | null }
-  | { kind: "routine" }
-  | { kind: "work" };
+export type QueuePurpose = AppApi.QueuePurpose;
 
 export interface QueueWhere {
   channelId: string;
@@ -7005,28 +6388,7 @@ export interface QueueWaiting extends QueueAccess {
 
 /** `GET …/machines/{machineId}/queue`: a computer's line; `computer.queue` org events say it changed. */
 /** One conversation (or routine, or long work) an agent picks up when its plan or budget is back (ADR 0118). */
-export interface UsageQueueRow {
-  runId: string;
-  kind: "conversation" | "routine" | "work";
-  channelId: string;
-  threadId: string | null;
-  channelKind: string;
-  /** Null for a DM. */
-  channelName: string | null;
-  /** What it answers ("Ver conversa" opens it). */
-  messageId: string;
-  /** Who asked (people's ids): the trigger's author, then whoever joined. */
-  askers: string[];
-  /** When it first paused. */
-  since: string;
-  /** What was posted after it in its conversation. */
-  after: { count: number; names: string[] };
-  state: "queued" | "answering";
-  /** A routine's or a long work's title. */
-  title: string | null;
-  /** The viewer may say not to run it. */
-  mayStop: boolean;
-}
+export type UsageQueueRow = AppApi.UsageQueueRow;
 
 /** When an agent's ronda passes (ADR 9004): `off`, every morning, three times a day, or every hour of the day. */
 export type RondaSchedule = "off" | "daily" | "three_daily" | "hourly";
@@ -7253,11 +6615,7 @@ export interface WikiImportInput {
 }
 
 /** What "Apagar" reaches: chosen pages, a folder with its subfolders, or one import (by id, or by vault for older ones). */
-export type WikiBulkTarget =
-  | { ids: string[] }
-  | { folder: string }
-  | { importId: string }
-  | { source: { type: string; name: string } };
+export type WikiBulkTarget = AppApi.WikiBulkTarget;
 
 /** Pages a bulk change couldn't reach, with the error code. */
 export type WikiBulkFailed = { id: string; title: string; code: string }[];
@@ -7299,18 +6657,7 @@ export interface MigrationBundle {
   leftOut: { kind: string; label: string }[];
 }
 
-export interface BundleAgent {
-  key: string;
-  name: string;
-  handle: string;
-  role: string;
-  instructions: string;
-  /** A model id of our catalog, else null (the workspace's suggestion). */
-  model: string | null;
-  appearance: { color?: string; eyes?: string; accessory?: string };
-  /** Keys in `skills` this agent had on. */
-  skills: string[];
-}
+export type BundleAgent = AppApi.BundleAgent;
 
 export interface BundleSkill {
   key: string;
@@ -7318,12 +6665,7 @@ export interface BundleSkill {
   markdown: string;
 }
 
-export interface BundleChannel {
-  key: string;
-  name: string;
-  topic: string;
-  agents: { key: string; autoReply: boolean }[];
-}
+export type BundleChannel = AppApi.BundleChannel;
 
 export interface BundleRoutine {
   key: string;
@@ -7355,20 +6697,7 @@ export interface BundleTodo {
 
 export type ImportItemKind = "agent" | "skill" | "channel" | "routine" | "note";
 
-export type ImportSkipReason =
-  | "exists"
-  | "model_not_in_catalog"
-  | "invalid_skill"
-  | "schedule_unsupported"
-  | "schedule_in_past"
-  | "secret_like"
-  | "agent_not_picked"
-  /** A routine whose channel isn't coming (unpicked, or a private channel with that name exists). */
-  | "channel_not_picked"
-  | "invalid"
-  | "failed"
-  /** A note on a created routine: its agent already had the most active routines, so it arrived paused. */
-  | "too_many_routines";
+export type ImportSkipReason = AppApi.ImportSkipReason;
 
 export interface ImportItemResult {
   kind: ImportItemKind;
@@ -7516,17 +6845,7 @@ export type ThreadTab = "all" | "working" | "missions" | "closed" | "archived";
 
 /** What a thread's work waits on when none of it runs (`ThreadInfo.wait`): someone's approval or answer, its computer, a place in line. */
 export type ThreadWait = "approval" | "input" | "computer" | "queued";
-export type ThreadChange =
-  | "created"
-  | "title"
-  | "context"
-  | "moved"
-  | "returned"
-  | "closed"
-  | "reopened"
-  | "archived"
-  | "unarchived"
-  | "deleted";
+export type ThreadChange = AppApi.ThreadChange;
 
 /** A person or an agent in a thread (`id` null: someone who left). */
 export interface ThreadActor {
@@ -7536,24 +6855,10 @@ export interface ThreadActor {
 }
 
 /** The range of a conversation a thread was made from. */
-export interface ThreadContext {
-  channelId: string;
-  firstMessageId: string;
-  lastMessageId: string;
-  excludedMessageIds: string[];
-  /** The range left the channel (a stub stays there). */
-  moved: boolean;
-  /** Messages in the range now (deleted and excluded ones don't count). */
-  count: number;
-}
+export type ThreadContext = AppApi.ThreadContext;
 
 /** A task's conversation with something I haven't read (`GET …/unread-tasks`, ADR 0145). */
-export interface UnreadTask {
-  issueId: string;
-  /** Replies I haven't read: every one where I follow the conversation, else only those that mention me. */
-  unread: number;
-  mentions: number;
-}
+export type UnreadTask = AppApi.UnreadTask;
 
 export interface ThreadInfo {
   /** The root message id (what replies carry as `threadId`). */
@@ -7683,15 +6988,7 @@ export interface ThreadPatch {
 export type ThreadAction = "move" | "return" | "close" | "reopen" | "archive" | "unarchive";
 
 /** `meta.threadStart` on the root of a thread made from a range: the channel shows it as a marker. */
-export interface ThreadStartMeta {
-  title: string;
-  contextChannelId: string;
-  firstMessageId: string;
-  lastMessageId: string;
-  count: number;
-  moved: boolean;
-  movedCount: number;
-}
+export type ThreadStartMeta = AppApi.ThreadStartMeta;
 
 // ── Missions (ADR 0029; apps/server/src/routes/app/missions.ts) ────────────────
 
@@ -7919,14 +7216,7 @@ export interface MissionEligibleAgent {
 }
 
 /** A command allowed for the whole mission ("Aprovar sempre"), in "O que já foi liberado". */
-export interface MissionCommandRule {
-  id: string;
-  /** `Bash(swift build *)`. */
-  rule: string;
-  /** Who allowed it (user id). */
-  by: string | null;
-  createdAt: string;
-}
+export type MissionCommandRule = AppApi.MissionCommandRule;
 
 /** "Configurações da missão": what the dialog reads besides the mission itself. */
 export interface MissionSettings {
@@ -7955,19 +7245,7 @@ export type BrainUnavailable =
   /** It is there and can't start: the computer's row has its error (`Machine.cliErrors`). */
   | "cant_start";
 
-export interface BrainModelOption {
-  /** What is stored (`fable`, `opus`, `sonnet`, `haiku`, a Codex model). */
-  value: string;
-  label: string;
-  modelId?: string;
-  recommended?: boolean;
-  /** Its context window in tokens. */
-  contextWindow?: number;
-  /** Cursor (ADR 0114): its CLI said the person's plan includes it; absent: it didn't say. */
-  inPlan?: boolean;
-  /** OpenCode (ADR 0132): a model of OpenCode's free tier (no key, no cost). */
-  free?: boolean;
-}
+export type BrainModelOption = AppApi.BrainModelOption;
 
 export interface BrainOption {
   kind: BrainKind;
@@ -8399,15 +7677,7 @@ export interface AiCockpitBatchResult {
 export type SimulationContext = "chat" | "routine" | "handoff";
 export type SimulationOutcome = "ready" | "stand_in" | "waiting" | "blocked";
 export type SimulationSource = "subscription" | "free_model" | "paid_api" | "house_ai" | "none";
-export type SimulationStepStatus =
-  | "selected"
-  | "skipped_ceiling"
-  | "skipped_limited"
-  | "skipped_paused"
-  | "skipped_offline"
-  | "skipped_blocked_paid_api"
-  | "skipped_policy"
-  | "available_backup";
+export type SimulationStepStatus = AppApi.SimulationStepStatus;
 
 export interface SimulationChainStep {
   slotIndex: number;
@@ -8466,14 +7736,7 @@ export interface AgentSetup {
 }
 
 /** Why an agent can't take a setup. */
-export type AgentSetupReason =
-  | "not_allowed"
-  | "admins_only"
-  | "account_owner"
-  | "account_single"
-  | "other_computer"
-  | "model_missing"
-  | "failed";
+export type AgentSetupReason = AppApi.AgentSetupReason;
 
 /** What a setup does to one agent (in a preview, would do). */
 export interface AgentSetupResult {
@@ -9096,23 +8359,7 @@ export type NotificationKind =
   | "company_request";
 
 /** "O Gerente aprova por você" (ADR 0139 §2): what the person let the workspace's right hand approve. */
-export interface RightHandApprovals {
-  enabled: boolean;
-  /** Creating agents other agents propose (no apps, open channels). */
-  newAgents: boolean;
-  /** Model on the same AI account, budget and open channels of an existing agent. */
-  agentChanges: boolean;
-  /** What it may add to one agent's budget in a month. */
-  budgetCapNanoUsd: number;
-  guidance: string;
-  /** Three decisions undone in a week stopped it. */
-  pausedAt: string | null;
-  rightHand: { id: string; name: string } | null;
-  /** What the person may decide themselves now: a kind they can't is greyed. */
-  mayDecide: { newAgents: boolean; agentChanges: boolean };
-  caps: { decisionsPerDay: number; newAgentsPerDay: number; monthNanoUsd: number };
-  used: { decisionsToday: number; newAgentsToday: number; monthNanoUsd: number };
-}
+export type RightHandApprovals = AppApi.RightHandApprovals;
 
 export type RightHandApprovalsInput = Partial<
   Pick<RightHandApprovals, "enabled" | "newAgents" | "agentChanges" | "budgetCapNanoUsd" | "guidance">
@@ -9123,16 +8370,7 @@ export type RightHandApprovalsInput = Partial<
  * (Desfazer until `undoUntil`, "Por quê?" reads `reason`), passed with its reason, out of reach, its own chain, a cap
  * reached, or undone.
  */
-export interface CardDelegate {
-  agentId: string;
-  forUserId: string;
-  state: "deciding" | "approved" | "passed" | "outside" | "own" | "limit" | "undone";
-  reason?: string;
-  decisionId?: string;
-  at: string;
-  undoUntil?: string;
-  undoneByUserId?: string;
-}
+export type CardDelegate = AppApi.CardDelegate;
 
 /** "Quem aprova por mim" (ADR 0139): how one cover reads, from either side. */
 export interface ApprovalCoverView {
@@ -9298,20 +8536,10 @@ export type RoutineAlertCard =
     };
 
 /** The person's latest reply to a `routine_alert` (kept on the notification row, doug-0165 addendum). */
-export interface RoutineAlertReply {
-  text: string;
-  at: string;
-  messageId: string;
-  channelId: string;
-}
+export type RoutineAlertReply = AppApi.RoutineAlertReply;
 
 /** `message.meta.alertRef`: context line above a reply sent from Decisões to an agent's DM. */
-export interface AlertMessageRef {
-  routineId?: string;
-  key: string;
-  title: string;
-  routineName?: string;
-}
+export type AlertMessageRef = AppApi.AlertMessageRef;
 
 export interface RoutineAlertReplyResult {
   notification: AppNotification;
@@ -9400,14 +8628,7 @@ export interface NotificationLatest {
 }
 
 /** A run a `run_failed` row lists: its agent and where it failed (`key` names both). */
-export interface RunFailure {
-  key: string;
-  agentId: string;
-  channelId: string;
-  threadId?: string;
-  messageId: string;
-  label?: string;
-}
+export type RunFailure = AppApi.RunFailure;
 
 export interface AppNotification {
   id: string;
@@ -9599,11 +8820,7 @@ export interface DlpDetectorsConfig {
   pixKey: boolean;
 }
 
-export interface AiSourcesPolicyConfig {
-  allowSubscriptions: boolean;
-  allowFreeModels: boolean;
-  blockPaidApis: boolean;
-}
+export type AiSourcesPolicyConfig = AppApi.AiSourcesPolicyConfig;
 
 /** A workspace's guardrails (`organization_settings.guardrails`), every one off by default. */
 export interface WorkspaceGuardrailsConfig {
@@ -9651,36 +8868,14 @@ export interface GuardrailPoliciesPatch {
 }
 
 /** The last 7 days' guardrail counts. */
-export interface GovernanceStats {
-  totalGuardrailEvents: number;
-  dlpDetections: number;
-  dlpBlocks: number;
-  dlpRedactions: number;
-  domainBlocks: number;
-  outboundBlocks: number;
-  promptInjections: number;
-  policyRefusals: number;
-  usageCaps: number;
-  approvalsDenied: number;
-}
+export type GovernanceStats = AppApi.GovernanceStats;
 
 /**
  * One guardrail or security event of the last 30 days, built from safe fields only. `kind`: `dlp`, `domain`,
  * `outbound`, `prompt_injection`, `usage_cap`, `approval_denied`, `config`, `paused`, `approval_required`, `policy`
  * or `other`.
  */
-export interface GovernanceEvent {
-  id: string;
-  at: string;
-  kind: string;
-  action: string;
-  actorName: string | null;
-  actorType: string;
-  /** One line in English from the server; the apps say it in the person's words from `kind`. */
-  summary: string;
-  outcome: string | null;
-  refusal: string | null;
-}
+export type GovernanceEvent = AppApi.GovernanceEvent;
 
 /** An agent the reader may list, with its approvals level and whether it is paused. */
 export interface GovernanceAgentLevel {
@@ -9990,11 +9185,7 @@ export interface SidebarView {
   pinOrder?: string[];
 }
 
-export interface SidebarFolder {
-  id: string;
-  name: string;
-  items: string[];
-}
+export type SidebarFolder = AppApi.SidebarFolder;
 
 /**
  * How I look at Tarefas in one workspace (`GET …/me/issues-view`), on every device: `ISSUES_VIEW_DEFAULT` in
@@ -10084,11 +9275,7 @@ export interface MessagePin {
 export type ReportReason = "spam" | "harassment" | "sexual" | "violence" | "illegal" | "harmful_ai" | "other";
 
 /** A person the signed-in person blocked in a workspace (`GET …/blocks`). */
-export interface BlockedPerson {
-  userId: string;
-  name: string;
-  blockedAt: string;
-}
+export type BlockedPerson = AppApi.BlockedPerson;
 
 /** "Trabalhando agora": an agent run in progress in a conversation you are in (`GET …/active-runs`). */
 export interface WorkingRun {
@@ -10127,14 +9314,7 @@ export interface WorkingRun {
 }
 
 /** What a task uses right now: its latest tool call, as the chat's live chip says it (ADR 0128). */
-export interface TaskNow {
-  tool: string;
-  detail: string | null;
-  connector: string | null;
-  service: string | null;
-  serviceIcon: string | null;
-  at: string;
-}
+export type TaskNow = AppApi.TaskNow;
 
 /** Who asked a task in agents' private conversation, and what started the chain. */
 export interface TaskDelegation {
@@ -10154,21 +9334,7 @@ export interface TaskDelegation {
 
 /** One task in the task manager (`GET …/task-manager`, ADR 0128): a run still on. No cost. */
 /** One model's part of a conversation's, a task's or a section's use (`GET …/usage/conversation`). */
-export interface UsageModelShare {
-  model: string;
-  provider: string;
-  /** Its tokens came from a plan; `costUsd`, when shown, is the list price, not a charge. */
-  plan: boolean;
-  tokens: number;
-  inputTokens: number;
-  outputTokens: number;
-  cacheReadTokens: number;
-  cacheWriteTokens: number;
-  /** Null: not shown to this viewer, or the model has no known price. */
-  costUsd: number | null;
-  /** US$ per million tokens, when known and money is shown. */
-  price: { input: number; output: number } | null;
-}
+export type UsageModelShare = AppApi.UsageModelShare;
 
 /**
  * What model calls used: tokens always, and money only for who may see it (`view_usage`). No usage: `tokens` 0, and
@@ -10354,12 +9520,7 @@ export interface TaskWait {
 }
 
 /** A computer with turns running or waiting for room (counts only). */
-export interface ComputerSummary {
-  id: string;
-  name: string;
-  working: number;
-  inLine: number;
-}
+export type ComputerSummary = AppApi.ComputerSummary;
 
 /** A task that ended (`ended` of the task manager). */
 export interface EndedTask {
@@ -10415,19 +9576,7 @@ export interface TaskManagerView {
 }
 
 /** A one-off reminder in a conversation (`reminders.*`; also a routine in Rotinas). */
-export interface Reminder {
-  id: string;
-  message: string;
-  /** When it fires; null once done. */
-  at: string | null;
-  timezone: string;
-  /** When, in English ("tomorrow, Oct 16, at 09:00 (…)"): show `at` in the app's words instead. */
-  description: string;
-  forUserId: string;
-  channelId: string;
-  threadId: string | null;
-  done: boolean;
-}
+export type Reminder = AppApi.Reminder;
 
 /**
  * "Lembrar": at `at` (ISO with offset) an agent of the conversation posts
@@ -10528,17 +9677,7 @@ export interface MailAccountUpdate {
   defaultFrom?: string | null;
 }
 
-export interface MailImapInput {
-  preset: string;
-  address: string;
-  password: string;
-  label?: string;
-  username?: string;
-  imapHost?: string;
-  imapPort?: number;
-  smtpHost?: string;
-  smtpPort?: number;
-}
+export type MailImapInput = AppApi.MailImapInput;
 
 export interface MailFolder {
   id: string;
@@ -10548,21 +9687,7 @@ export interface MailFolder {
 }
 
 /** An agent's rules for one mailbox. */
-export interface MailPolicy {
-  /** Folders it may read; empty = all. */
-  folders: string[];
-  /** Only mail from these addresses or `@domain`s; empty = anyone. */
-  senders: string[];
-  /** Only mail from the last N days; null = no limit. */
-  windowDays: number | null;
-  /** Only send to these addresses or `@domain`s; empty = anyone (always asking). */
-  allowedRecipients: string[];
-  dailySendCap: number;
-  /** Sends without asking (only with `allowedRecipients`). */
-  sendWithoutAsking: boolean;
-  /** The only address this agent sends from (one of the mailbox's); null = automatic (replies from where the email arrived). */
-  fromAddress: string | null;
-}
+export type MailPolicy = AppApi.MailPolicy;
 
 /** An agent's access to one mailbox. */
 export interface AgentMailbox {
@@ -10581,22 +9706,7 @@ export interface AgentMailboxInput {
 // ── An agent's own mailbox (docs/adr/doug-0134-agent-mailbox.md) ─────────────
 
 /** An agent's own address and the routine that wakes it on each message; `available` false: the server has none. */
-export interface AgentInbox {
-  available: boolean;
-  domain: string | null;
-  /** Whether replies can go out (the server's email sender delivers). */
-  sends: boolean;
-  /** A free address to offer when there is no mailbox yet. */
-  suggested: string | null;
-  /** The workspace's part every new address here ends with (`acme` in `rosa.acme@…`), unique on the server. */
-  workspacePart: string | null;
-  mailbox: {
-    accountId: string;
-    address: string;
-    unread: number;
-    routine: { id: string; active: boolean } | null;
-  } | null;
-}
+export type AgentInbox = AppApi.AgentInbox;
 
 export type AgentInboxFolder = "inbox" | "sent" | "drafts" | "archive" | "trash";
 
@@ -10682,26 +9792,10 @@ export interface DatabaseConnectionInput {
   databasePrefix?: string;
 }
 
-export interface DatabaseTable {
-  schema: string;
-  name: string;
-  kind: string;
-  rowsEstimate: number;
-}
+export type DatabaseTable = AppApi.DatabaseTable;
 
 /** An agent's rules for one database. */
-export interface DatabasePolicy {
-  /** `schema.table`; empty = every table. */
-  tables: string[];
-  /** `schema.table.column`, never read. */
-  hiddenColumns: string[];
-  /** Queries per day; null = no cap. */
-  dailyQueryCap: number | null;
-  /** Each query is cancelled past this. */
-  timeoutSeconds: number;
-  /** Whole-server connections: the only databases it reads; absent or empty = every one. */
-  databases?: string[];
-}
+export type DatabasePolicy = AppApi.DatabasePolicy;
 
 /** An agent's access to one database. */
 export interface AgentDatabase {
@@ -10758,13 +9852,7 @@ export interface BrowserHandoff {
 }
 
 /** Why an agent can't use its browser now (codes for the app's own text). */
-export type BrowserUnavailableReason =
-  | "no_machine"
-  | "machine_removed"
-  | "outdated"
-  | "switched_off"
-  | "not_installed"
-  | "not_reported";
+export type BrowserUnavailableReason = AppApi.BrowserUnavailableReason;
 
 /** `GET …/agents/{id}/browser`: whether its computer serves the browser, and the sites it may open. */
 export interface AgentBrowserSettings {
@@ -10811,18 +9899,7 @@ export interface DesktopStatus {
  * What an agent keeps running on its computer (`keep_running`, ADR 0176): one of its programs (it ends with it), its
  * browser, or a time alone.
  */
-export interface Hold {
-  id: string;
-  agentId: string;
-  machineId: string;
-  /** In the agent's words, for people. */
-  what: string;
-  why: string;
-  kind: "program" | "browser" | "time";
-  since: string;
-  /** When it ends at the latest; null: when its program stops (or its browser closes). */
-  until: string | null;
-}
+export type Hold = AppApi.Hold;
 
 /** `GET …/agents/{id}/holds`: for whoever may watch the agent's computer. */
 export interface AgentHolds {
@@ -10902,30 +9979,10 @@ export interface PlanAccountUsage extends PlanAccountInfo {
 }
 
 /** How much of the prompts came from the provider's cache; `inputTokens` leaves the cache's reads and writes out. */
-export interface PromptCache {
-  inputTokens: number;
-  cacheReadTokens: number;
-  cacheWriteTokens: number;
-  /** `inputTokens + cacheReadTokens + cacheWriteTokens`. */
-  totalPromptTokens: number;
-  /** `cacheReadTokens / totalPromptTokens`, 0–1; null without prompt tokens. */
-  cacheHitRate: number | null;
-}
+export type PromptCache = AppApi.PromptCache;
 
 /** `view_usage` only: 4-way separation of API-equivalent, subscriptions, actual paid spend, and free models. */
-export interface OrgCostBreakdown {
-  apiEquivalentUsd: number | null;
-  subscriptionTokens: number;
-  subscriptionCalls: number;
-  paidActualUsd: number;
-  paidApiUsd: number;
-  paidCreditsUsd: number;
-  platformUsd?: number;
-  paidTokens: number;
-  paidCalls: number;
-  freeModelsTokens: number;
-  freeModelsCalls: number;
-}
+export type OrgCostBreakdown = AppApi.OrgCostBreakdown;
 
 /** `GET …/usage/plans`: every plan account by computer, and the API per agent this month. */
 export interface OrgPlanUsage {
@@ -11389,18 +10446,7 @@ export interface ComputerDevice {
  * A computer that ran a connect link and waits for the link's maker to let it join. Not `JoinRequest`, a person's
  * request to join the workspace: two interfaces of one name would merge into one.
  */
-export interface DeviceJoinRequest {
-  id: string;
-  linkId: string;
-  name: string;
-  hostname: string;
-  os: string;
-  arch: string;
-  ip: string;
-  location: string | null;
-  createdAt: string;
-  expiresAt: string;
-}
+export type DeviceJoinRequest = AppApi.DeviceJoinRequest;
 
 export interface DevicesList {
   devices: ComputerDevice[];
@@ -11413,12 +10459,7 @@ export interface DevicesList {
 }
 
 /** A one-line install: works once, for a few minutes, and the computer still asks to join. */
-export interface ConnectLink {
-  id: string;
-  code: string;
-  expiresAt: string;
-  commands: { unix: string; windows: string };
-}
+export type ConnectLink = AppApi.ConnectLink;
 
 export interface ConnectLinkState {
   status: "waiting" | "asking" | "joined" | "denied" | "expired";
@@ -11739,11 +10780,7 @@ export interface PortalTaskRef {
 }
 
 /** Where an agent's work on a card's task stands (docs/adr/doug-0104-portal-agent-queue.md). */
-export interface PortalAgentWork {
-  agentId: string;
-  state: "working" | "queued";
-  place: number | null;
-}
+export type PortalAgentWork = AppApi.PortalAgentWork;
 
 /**
  * What the team decided in Review of a card not sent yet (ADR 9001, addendum 2026-11-18). `approved`: the team approved
@@ -11915,13 +10952,7 @@ export interface PortalClientSummary {
 }
 
 /** A contact of a client, told when a post waits on them (the installation's own portal, docs/adr/doug-0031). */
-export interface PortalContact {
-  id: string;
-  name: string;
-  email: string | null;
-  /** Digits only, country code first. */
-  whatsapp: string | null;
-}
+export type PortalContact = AppApi.PortalContact;
 
 /**
  * A client of the installation's own approval portal (`GET …/portal-clients`): its name, its contacts and the address
@@ -12209,11 +11240,7 @@ export interface LiveVoice {
 }
 
 /** What the host asks the small model about who speaks next (ADR doug-0006). */
-export interface LiveSpeakerAsk {
-  moment?: "person" | "after" | "during";
-  speaking?: { agentId: string; text?: string } | null;
-  skip?: string[];
-}
+export type LiveSpeakerAsk = AppApi.LiveSpeakerAsk;
 
 /** Its answer: an agent and whether it cuts in now or speaks after, or nobody. */
 export interface LiveSpeakerPick {
@@ -12366,29 +11393,9 @@ export interface LiveActivityInput {
 }
 
 /** An integration app (ADR 0251) as Settings › Integrations lists it. Its token is never shown again. */
-export interface IntegrationApp {
-  id: string;
-  name: string;
-  color: string;
-  channels: { channelId: string; canPost: boolean }[];
-  /** The live token's last four characters; null once revoked. */
-  tokenHint: string | null;
-  tokenCreatedAt: string | null;
-  webhookUrl: string | null;
-  webhookLastAt: string | null;
-  /** `http_<status>`, `network` or `address_refused`; null when the last delivery went through. */
-  webhookLastError: string | null;
-  createdByUserId: string | null;
-  createdAt: string;
-  lastUsedAt: string | null;
-}
+export type IntegrationApp = AppApi.IntegrationApp;
 
-export interface IntegrationAppInput {
-  name: string;
-  color?: string;
-  channels: { channelId: string; canPost: boolean }[];
-  webhookUrl?: string | null;
-}
+export type IntegrationAppInput = AppApi.IntegrationAppInput;
 
 /** What a change shows once: a new token, a new webhook signing secret. */
 export interface IntegrationAppSecrets {

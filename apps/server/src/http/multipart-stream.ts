@@ -81,24 +81,37 @@ const sha256Hex = (bytes: Uint8Array) => {
   return h.digest("hex");
 };
 
-/**
- * Synchronous zero-copy multipart parser for requests whose full body fits in memory (`content-length <= limit`):
- * avoids `ReadableStream` chunk loops and repeated `Buffer.concat` copies on typical chat attachments.
- */
+interface UploadOptions {
+  maxFileBytes: number;
+  fieldBytes: number;
+  inMemoryMaxBytes?: number;
+  fileField?: string;
+}
+
+interface BatchOptions extends UploadOptions {
+  maxFiles: number;
+  maxTotalBytes: number;
+}
+
+type Limits = Required<BatchOptions> & { single: boolean };
+
+/** A single upload ignores later files. A batch, even of one, accepts both field names and enforces the count. */
+function acceptsFile(name: string | null, count: number, options: Limits) {
+  if (options.single) return count === 0 && name === options.fileField;
+  if (name !== options.fileField && name !== `${options.fileField}s`) return false;
+  if (count >= options.maxFiles) throw new BadUpload(`at most ${options.maxFiles} files per batch`);
+  return true;
+}
+
+/** Zero-copy slices of a request small enough that even its largest file fits the memory limit. */
 function parseMultipartBuffer(
   raw: Buffer,
   boundary: string,
-  options: {
-    fileField: string;
-    maxFiles: number;
-    maxFileBytes: number;
-    maxTotalBytes: number;
-    fieldBytes: number;
-  },
-): { fields: Record<string, string>; files: (SpooledFile & { name: string; contentType: string | null })[] } {
+  options: Limits,
+): Pick<StreamedUploadBatch, "fields" | "files"> {
   const opening = Buffer.from(`--${boundary}`);
   const delimiter = Buffer.from(`\r\n--${boundary}`);
-  const fields: Record<string, string> = {};
+  const fields: Record<string, string> = Object.create(null);
   const files: (SpooledFile & { name: string; contentType: string | null })[] = [];
   let fieldBytes = 0;
   let totalFileBytes = 0;
@@ -128,14 +141,7 @@ function parseMultipartBuffer(
       fieldBytes += slice.length;
       if (fieldBytes > options.fieldBytes) throw new UploadTooLarge();
       fields[h.name] = slice.toString("utf8");
-    } else if (
-      (h.name === options.fileField || (options.maxFiles > 1 && h.name === `${options.fileField}s`)) &&
-      h.filename !== null
-    ) {
-      if (files.length >= options.maxFiles) {
-        if (options.maxFiles === 1) continue;
-        throw new BadUpload(`at most ${options.maxFiles} files per batch`);
-      }
+    } else if (h.filename !== null && acceptsFile(h.name, files.length, options)) {
       if (slice.length > options.maxFileBytes) throw new UploadTooLarge();
       totalFileBytes += slice.length;
       if (totalFileBytes > options.maxTotalBytes) throw new UploadTooLarge();
@@ -160,263 +166,25 @@ function parseMultipartBuffer(
  */
 export function readStreamedUpload(
   request: Request,
-  options: { maxFileBytes: number; fieldBytes: number; fileField?: string; inMemoryMaxBytes?: undefined },
+  options: UploadOptions & { inMemoryMaxBytes?: undefined },
 ): Promise<StreamedUpload<DiskSpooledFile>>;
 export function readStreamedUpload(
   request: Request,
-  options: { maxFileBytes: number; fieldBytes: number; fileField?: string; inMemoryMaxBytes: number },
+  options: UploadOptions & { inMemoryMaxBytes: number },
 ): Promise<StreamedUpload<SpooledFile>>;
 export async function readStreamedUpload(
   request: Request,
-  options: { maxFileBytes: number; fieldBytes: number; fileField?: string; inMemoryMaxBytes?: number },
+  options: UploadOptions,
 ): Promise<StreamedUpload<SpooledFile>> {
-  const fileField = options.fileField ?? "file";
-  const inMemoryLimit = options.inMemoryMaxBytes ?? 0;
-  const boundary = boundaryOf(request.headers.get("content-type"));
-  const rawLength = request.headers.get("content-length");
-  const length = rawLength !== null && rawLength.trim() !== "" ? Number(rawLength) : Number.NaN;
-  if (Number.isFinite(length) && length > options.maxFileBytes + options.fieldBytes) throw new UploadTooLarge();
-  if (!request.body) throw new BadUpload("send the file in the field file");
-  if (inMemoryLimit > 0 && Number.isFinite(length) && length > 0 && length <= inMemoryLimit) {
-    const raw = Buffer.from(await request.arrayBuffer());
-    const parsed = parseMultipartBuffer(raw, boundary, {
-      fileField,
-      maxFiles: 1,
-      maxFileBytes: options.maxFileBytes,
-      maxTotalBytes: options.maxFileBytes,
-      fieldBytes: options.fieldBytes,
-    });
-    return { fields: parsed.fields, file: parsed.files[0] ?? null, discard: async () => {} };
-  }
-
-  const opening = Buffer.from(`--${boundary}`);
-  const delimiter = Buffer.from(`\r\n--${boundary}`);
-  const fields: Record<string, string> = {};
-  let fieldBytes = 0;
-  let dir: string | null = null;
-  let file: StreamedUpload<SpooledFile>["file"] = null;
-  const discard = async () => {
-    if (dir) await rm(dir, { recursive: true, force: true });
-    dir = null;
-  };
-
-  // The part being read: a field's bytes in memory, or the file (in memory until `inMemoryLimit`, then on disk).
-  type Part =
-    | { kind: "field"; name: string; chunks: Buffer[] }
-    | {
-        kind: "file";
-        sink: ReturnType<ReturnType<typeof Bun.file>["writer"]> | null;
-        chunks: Buffer[];
-        unflushed: number;
-        hash: ReturnType<typeof createHash>;
-        size: number;
-        head: Buffer[];
-        headSize: number;
-        name: string;
-        contentType: string | null;
-        path: string | null;
-      }
-    | { kind: "skip" };
-  let part: Part | null = null;
-  type State = "preamble" | "headers" | "body" | "after" | "done";
-  let state = "preamble" as State;
-  let pending: Buffer = Buffer.alloc(0);
-
-  const openDiskSink = async (p: Extract<Part, { kind: "file" }>) => {
-    dir = await mkdtemp(join(tmpdir(), "dougbot-upload-"));
-    const path = join(dir, "file");
-    const sink = Bun.file(path).writer({ highWaterMark: DISK_FLUSH_BYTES });
-    p.path = path;
-    p.sink = sink;
-    if (p.chunks.length > 0) {
-      for (const c of p.chunks) {
-        sink.write(c);
-        p.unflushed += c.length;
-      }
-      p.chunks.length = 0;
-      if (p.unflushed >= DISK_FLUSH_BYTES) {
-        await sink.flush();
-        p.unflushed = 0;
-      }
-    }
-  };
-
-  const write = async (bytes: Buffer) => {
-    if (bytes.length === 0 || !part) return;
-    if (part.kind === "skip") return;
-    if (part.kind === "field") {
-      fieldBytes += bytes.length;
-      if (fieldBytes > options.fieldBytes) throw new UploadTooLarge();
-      part.chunks.push(bytes);
-      return;
-    }
-    part.size += bytes.length;
-    if (part.size > options.maxFileBytes) throw new UploadTooLarge();
-    part.hash.update(bytes);
-    if (part.sink === null) {
-      if (part.size <= inMemoryLimit) {
-        part.chunks.push(bytes);
-        return;
-      }
-      // Spilling past `inMemoryLimit`: populate `head` from buffered chunks before moving them to disk.
-      for (const c of part.chunks) {
-        if (part.headSize >= HEAD_BYTES) break;
-        const take = c.subarray(0, HEAD_BYTES - part.headSize);
-        part.head.push(Buffer.from(take));
-        part.headSize += take.length;
-      }
-      await openDiskSink(part);
-    }
-    if (part.headSize < HEAD_BYTES) {
-      const take = bytes.subarray(0, HEAD_BYTES - part.headSize);
-      part.head.push(Buffer.from(take));
-      part.headSize += take.length;
-    }
-    part.sink?.write(bytes);
-    part.unflushed += bytes.length;
-    // Lets the disk catch up without flushing every tiny chunk.
-    if (part.unflushed >= DISK_FLUSH_BYTES) {
-      await part.sink?.flush();
-      part.unflushed = 0;
-    }
-  };
-
-  const finishPart = async () => {
-    if (!part) return;
-    if (part.kind === "field") {
-      fields[part.name] = Buffer.concat(part.chunks).toString("utf8");
-    } else if (part.kind === "file") {
-      if (part.sink && part.path) {
-        await part.sink.end();
-        file = {
-          name: part.name,
-          contentType: part.contentType,
-          path: part.path,
-          size: part.size,
-          sha256: part.hash.digest("hex"),
-          head: new Uint8Array(Buffer.concat(part.head)),
-        };
-      } else {
-        const joined = part.chunks.length === 1 && part.chunks[0] ? part.chunks[0] : Buffer.concat(part.chunks);
-        const bytes = new Uint8Array(joined.buffer, joined.byteOffset, joined.byteLength);
-        file = {
-          name: part.name,
-          contentType: part.contentType,
-          bytes,
-          size: part.size,
-          sha256: part.hash.digest("hex"),
-          head: bytes.length <= HEAD_BYTES ? bytes : bytes.subarray(0, HEAD_BYTES),
-        };
-      }
-    }
-    part = null;
-  };
-
-  const startPart = async (rawHeaders: string) => {
-    const h = partHeaders(rawHeaders);
-    if (h.name === fileField && h.filename !== null && !file && !part) {
-      const next: Extract<Part, { kind: "file" }> = {
-        kind: "file",
-        sink: null,
-        chunks: [],
-        unflushed: 0,
-        hash: createHash("sha256"),
-        size: 0,
-        head: [],
-        headSize: 0,
-        name: h.filename,
-        contentType: h.contentType,
-        path: null,
-      };
-      if (inMemoryLimit <= 0) await openDiskSink(next);
-      part = next;
-    } else if (h.name && h.filename === null) {
-      part = { kind: "field", name: h.name, chunks: [] };
-    } else {
-      part = { kind: "skip" };
-    }
-  };
-
-  // One step over what is pending; false when it needs more bytes.
-  const step = async (ended: boolean): Promise<boolean> => {
-    switch (state) {
-      case "preamble": {
-        const at = pending.indexOf(opening);
-        if (at < 0) {
-          // Keeps what could still be the start of the boundary.
-          pending = pending.subarray(Math.max(0, pending.length - opening.length));
-          return false;
-        }
-        pending = pending.subarray(at + opening.length);
-        state = "after";
-        return true;
-      }
-      case "after": {
-        if (pending.length < 2) return false;
-        if (pending[0] === 0x2d && pending[1] === 0x2d) {
-          state = "done";
-          return false;
-        }
-        const crlf = pending.indexOf(CRLF);
-        if (crlf < 0) {
-          if (pending.length > 256) throw new BadUpload("the upload's parts are malformed");
-          return false;
-        }
-        pending = pending.subarray(crlf + 2);
-        state = "headers";
-        return true;
-      }
-      case "headers": {
-        const end = pending.indexOf(HEADERS_END);
-        if (end < 0) {
-          if (pending.length > HEADER_BYTES) throw new BadUpload("the upload's parts are malformed");
-          return false;
-        }
-        await startPart(pending.subarray(0, end).toString("utf8"));
-        pending = pending.subarray(end + HEADERS_END.length);
-        state = "body";
-        return true;
-      }
-      case "body": {
-        const at = pending.indexOf(delimiter);
-        if (at < 0) {
-          // Everything but a tail that could be the start of the delimiter.
-          const keep = ended ? 0 : delimiter.length - 1;
-          const out = pending.length - keep;
-          if (out > 0) {
-            await write(Buffer.from(pending.subarray(0, out)));
-            pending = pending.subarray(out);
-          }
-          return false;
-        }
-        await write(Buffer.from(pending.subarray(0, at)));
-        await finishPart();
-        pending = pending.subarray(at + delimiter.length);
-        state = "after";
-        return true;
-      }
-      case "done":
-        return false;
-    }
-  };
-
-  const reader = request.body.getReader();
-  try {
-    for (;;) {
-      const { done, value } = await reader.read();
-      if (value) pending = pending.length ? Buffer.concat([pending, value]) : Buffer.from(value);
-      while (await step(done)) {}
-      if (done || state === "done") break;
-    }
-    if (state !== "done") throw new BadUpload("the upload ended before its last part");
-  } catch (error) {
-    reader.cancel().catch(() => {});
-    const open = part as Part | null;
-    if (open?.kind === "file" && open.sink) await Promise.resolve(open.sink.end()).catch(() => {});
-    await discard();
-    throw error;
-  }
-  return { fields, file, discard };
+  const { fields, files, discard } = await readParts(request, {
+    ...options,
+    single: true,
+    fileField: options.fileField ?? "file",
+    inMemoryMaxBytes: options.inMemoryMaxBytes ?? 0,
+    maxFiles: 1,
+    maxTotalBytes: options.maxFileBytes,
+  });
+  return { fields, file: files[0] ?? null, discard };
 }
 
 export interface StreamedUploadBatch {
@@ -431,45 +199,35 @@ export interface StreamedUploadBatch {
  * request). Files up to `inMemoryMaxBytes` stay in memory; larger ones spill to disk. Caps count at `maxFiles`, each
  * file at `maxFileBytes`, and total bytes at `maxTotalBytes`.
  */
-export async function readStreamedUploadBatch(
-  request: Request,
-  options: {
-    maxFiles: number;
-    maxFileBytes: number;
-    maxTotalBytes: number;
-    fieldBytes: number;
-    inMemoryMaxBytes?: number;
-    fileField?: string;
-  },
-): Promise<StreamedUploadBatch> {
-  const fileField = options.fileField ?? "file";
-  const inMemoryLimit = options.inMemoryMaxBytes ?? IN_MEMORY_UPLOAD_BYTES;
+export function readStreamedUploadBatch(request: Request, options: BatchOptions): Promise<StreamedUploadBatch> {
+  return readParts(request, {
+    ...options,
+    single: false,
+    fileField: options.fileField ?? "file",
+    inMemoryMaxBytes: options.inMemoryMaxBytes ?? IN_MEMORY_UPLOAD_BYTES,
+  });
+}
+
+async function readParts(request: Request, options: Limits): Promise<StreamedUploadBatch> {
+  const inMemoryLimit = options.inMemoryMaxBytes;
   const boundary = boundaryOf(request.headers.get("content-type"));
   const rawLength = request.headers.get("content-length");
   const length = rawLength !== null && rawLength.trim() !== "" ? Number(rawLength) : Number.NaN;
   if (Number.isFinite(length) && length > options.maxTotalBytes + options.fieldBytes) throw new UploadTooLarge();
-  if (!request.body) throw new BadUpload("send the files in the field file");
-  const fastTotalLimit = Math.min(options.maxTotalBytes, inMemoryLimit * 4);
-  if (inMemoryLimit > 0 && Number.isFinite(length) && length > 0 && length <= fastTotalLimit) {
+  if (!request.body)
+    throw new BadUpload(options.single ? "send the file in the field file" : "send the files in the field file");
+  if (length > 0 && Number.isFinite(length) && length <= inMemoryLimit) {
     const raw = Buffer.from(await request.arrayBuffer());
-    const parsed = parseMultipartBuffer(raw, boundary, {
-      fileField,
-      maxFiles: options.maxFiles,
-      maxFileBytes: options.maxFileBytes,
-      maxTotalBytes: options.maxTotalBytes,
-      fieldBytes: options.fieldBytes,
-    });
-    return { fields: parsed.fields, files: parsed.files, discard: async () => {} };
+    return { ...parseMultipartBuffer(raw, boundary, options), discard: async () => {} };
   }
 
   const opening = Buffer.from(`--${boundary}`);
   const delimiter = Buffer.from(`\r\n--${boundary}`);
-  const fields: Record<string, string> = {};
+  const fields: Record<string, string> = Object.create(null);
   const files: (SpooledFile & { name: string; contentType: string | null })[] = [];
   let fieldBytes = 0;
   let totalFileBytes = 0;
   let dir: string | null = null;
-  let diskFileIndex = 0;
   const discard = async () => {
     if (dir) await rm(dir, { recursive: true, force: true });
     dir = null;
@@ -497,8 +255,8 @@ export async function readStreamedUploadBatch(
   let pending: Buffer = Buffer.alloc(0);
 
   const openDiskSink = async (p: Extract<Part, { kind: "file" }>) => {
-    if (!dir) dir = await mkdtemp(join(tmpdir(), "dougbot-upload-batch-"));
-    const path = join(dir, `file-${diskFileIndex++}`);
+    if (!dir) dir = await mkdtemp(join(tmpdir(), options.single ? "dougbot-upload-" : "dougbot-upload-batch-"));
+    const path = join(dir, options.single ? "file" : `file-${files.length}`);
     const sink = Bun.file(path).writer({ highWaterMark: DISK_FLUSH_BYTES });
     p.path = path;
     p.sink = sink;
@@ -586,8 +344,7 @@ export async function readStreamedUploadBatch(
 
   const startPart = async (rawHeaders: string) => {
     const h = partHeaders(rawHeaders);
-    if ((h.name === fileField || h.name === `${fileField}s`) && h.filename !== null) {
-      if (files.length >= options.maxFiles) throw new BadUpload(`at most ${options.maxFiles} files per batch`);
+    if (h.filename !== null && acceptsFile(h.name, files.length, options)) {
       const next: Extract<Part, { kind: "file" }> = {
         kind: "file",
         sink: null,
@@ -630,9 +387,10 @@ export async function readStreamedUploadBatch(
         }
         const crlf = pending.indexOf(CRLF);
         if (crlf < 0) {
-          if (pending.length > 256) throw new BadUpload("the upload's parts are malformed");
+          if (pending.length > 256 + CRLF.length - 1) throw new BadUpload("the upload's parts are malformed");
           return false;
         }
+        if (crlf > 256) throw new BadUpload("the upload's parts are malformed");
         pending = pending.subarray(crlf + 2);
         state = "headers";
         return true;
@@ -640,9 +398,11 @@ export async function readStreamedUploadBatch(
       case "headers": {
         const end = pending.indexOf(HEADERS_END);
         if (end < 0) {
-          if (pending.length > HEADER_BYTES) throw new BadUpload("the upload's parts are malformed");
+          if (pending.length > HEADER_BYTES + HEADERS_END.length - 1)
+            throw new BadUpload("the upload's parts are malformed");
           return false;
         }
+        if (end > HEADER_BYTES) throw new BadUpload("the upload's parts are malformed");
         await startPart(pending.subarray(0, end).toString("utf8"));
         pending = pending.subarray(end + HEADERS_END.length);
         state = "body";

@@ -13,6 +13,7 @@ import {
   or,
   schema,
 } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { caches } from "./cache";
 import { agentSearchChannels, enqueueIndex } from "./search";
 import { registerDocumentBuilder, registerReindexSource } from "./search-sources";
@@ -483,19 +484,7 @@ export function teamNoticeText(
 // ── On the reply ──────────────────────────────────────────────────────────
 
 /** What the app shows under the reply: an outside action the agent didn't repeat, and whose it found. */
-export interface TeamCheckView {
-  id: string;
-  tool: string;
-  targets: string[];
-  matches: {
-    agentId: string | null;
-    agentName: string | null;
-    channelId: string | null;
-    channelName: string | null;
-    summary: string | null;
-    at: string;
-  }[];
-}
+export type TeamCheckView = AppApi.TeamCheck;
 
 /** The run's held checks not yet on a message, as the reply's `meta.teamChecks` (the server writes it). */
 export async function runChecksForReply(db: Executor, orgId: string, runId: string): Promise<TeamCheckView[]> {

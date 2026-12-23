@@ -583,33 +583,6 @@ html:not([data-pointer]) .sidebar__hero-link:focus-visible {
 [data-theme] .sidebar__bell.ac-btn {
   border-radius: 999px;
 }
-/* How many agents work now: a breathing lime dot and a count, over the account pill. */
-.sidebar__working {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  padding: 0 var(--space-3) var(--space-2);
-  font-size: var(--text-xs);
-  color: var(--muted);
-}
-.sidebar__working-dot {
-  width: 8px;
-  height: 8px;
-  border-radius: var(--radius-full);
-  background: var(--agent);
-  box-shadow: 0 0 0 3px color-mix(in srgb, var(--agent) 22%, transparent);
-  animation: dg-breathe 2.4s var(--dg-ease, ease) infinite;
-}
-@keyframes dg-breathe {
-  50% {
-    box-shadow: 0 0 0 5px color-mix(in srgb, var(--agent) 8%, transparent);
-  }
-}
-@media (prefers-reduced-motion: reduce) {
-  .sidebar__working-dot {
-    animation: none;
-  }
-}
 
 /* ── The conversation's head: no bar. Floating chathead: the name in a glass pill and the buttons in another,
    floating over the conversation, which fades out under them. ── */
@@ -821,9 +794,6 @@ html[data-theme]:not([data-surface="extension"]) .channel__title-hash {
 [data-theme] .ac-msg__actions .ac-btn--sm {
   border-radius: 999px;
 }
-[data-theme] .ac-msg__name {
-  font-weight: 650;
-}
 /* Cards on the panel: the portal's glass card. */
 :where([data-theme] .ac-card) {
   --card-face-top: color-mix(in srgb, var(--dg-luz) 4.3%, transparent);
@@ -942,19 +912,6 @@ html[data-theme]:not([data-surface="extension"]) .channel__title-hash {
 }
 .ac-avatar--glass {
   container-type: inline-size;
-}
-.ac-avatar__monogram {
-  font-family: var(--font-display);
-  font-size: 46cqi;
-  font-weight: 800;
-  line-height: 1;
-  text-box: trim-both cap alphabetic;
-}
-.ac-avatar--glass > .ac-avatar__monogram {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  place-items: center;
 }
 .dg-band {
   position: absolute;
@@ -1802,9 +1759,6 @@ img.ac-logo__mark {
 /* Dialogs: a 44 corner, so a 40 field 24 from it is concentric (20 = 44 less 24). */
 :where([data-theme] .ac-dialog) {
   --r-outer: 44px;
-}
-[data-theme] .ac-input-affix > input {
-  padding-right: var(--dg-s3);
 }
 /* The drag grips sit inside the sidebar's 20, on the row's own left padding. */
 [data-theme] .sidebar:not([data-rail="true"]) :is(.sidebar__grip, .sidebar__tool-grip) {
@@ -3133,11 +3087,6 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
   justify-content: space-between;
   gap: var(--dg-s2);
 }
-[data-theme] .sidebar:not([data-rail="true"]) .sidebar__brand-acts {
-  display: flex;
-  align-items: center;
-  gap: var(--dg-s1);
-}
 [data-theme]
   .sidebar:not([data-rail="true"])
   :is(.sidebar__brand-acts > .sidebar__bell, .sidebar__brand-acts > .sidebar__collapse.ac-btn) {
@@ -3160,15 +3109,6 @@ html[data-sight="idle"] .ac-avatar--bot[data-estado="ok"] > .ac-bot:not(.ac-bot-
   :is(.sidebar__brand-acts > .sidebar__bell, .sidebar__brand-acts > .sidebar__collapse.ac-btn):hover {
   color: var(--db-texto);
   background: color-mix(in srgb, var(--dg-luz) 6%, transparent);
-}
-[data-theme] .sidebar:not([data-rail="true"]) .sidebar__brand-acts > .sidebar__bell > .ac-icon {
-  width: 20px;
-  height: 20px;
-}
-[data-theme] .sidebar:not([data-rail="true"]) .sidebar__brand-acts > .sidebar__bell > .sidebar__unread {
-  position: absolute;
-  top: -4px;
-  right: -4px;
 }
 [data-theme] .sidebar:not([data-rail="true"]) .sidebar__head-row > .sidebar__org--head,
 [data-theme] .sidebar:not([data-rail="true"]) .sidebar__jump-row > .sidebar__jump {
@@ -3775,43 +3715,6 @@ html[data-theme]:not([data-pointer]) .sky-welcome__close:focus-visible {
   background: var(--db-verde-acento);
 }
 
-/* ── The team sidebar, one column of rows (the owner's choice of 2026-11-15): the signature with Agora, the bell and
-   the collapse; the person flat under it; Go to… beside the tools' grid; the tools the team opens all day as named
-   rows; no dock at the foot. Rows are list rows (8 above and below a 20 line: 36). ── */
-[data-theme] .sidebar:not([data-rail="true"]) .sidebar__brand-acts {
-  display: flex;
-  align-items: center;
-  gap: var(--dg-s1);
-}
-[data-theme]
-  .sidebar:not([data-rail="true"])
-  .sidebar__brand-acts
-  > :is(.sidebar__agora, .sidebar__bell, .sidebar__collapse) {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 32px;
-  height: 32px;
-  min-height: 0;
-  margin: 0;
-  padding: 0;
-  border-radius: 10px;
-  color: var(--db-texto-2);
-  background: none;
-  box-shadow: none;
-}
-[data-theme]
-  .sidebar:not([data-rail="true"])
-  .sidebar__brand-acts
-  > :is(.sidebar__agora, .sidebar__bell, .sidebar__collapse):hover {
-  color: var(--db-texto);
-  background: none;
-}
-[data-theme] .sidebar:not([data-rail="true"]) .sidebar__brand-acts > .sidebar__bell > .sidebar__unread {
-  position: absolute;
-  top: -4px;
-  right: -4px;
-}
 /* The person: no card, the face and the two lines straight on the sidebar, its hover the rows' own. */
 [data-theme] .sidebar:not([data-rail="true"]) .sidebar__head-row > .sidebar__org--head {
   min-height: 0;
@@ -3830,153 +3733,14 @@ html[data-theme]:not([data-pointer]) .sky-welcome__close:focus-visible {
   align-items: center;
   gap: var(--dg-s2);
 }
-[data-theme] .sidebar:not([data-rail="true"]) .sidebar__launch.ac-btn {
-  flex: none;
-  width: 40px;
-  height: 40px;
-  min-height: 0;
-  padding: 0;
-  border-radius: 12px;
-  color: var(--db-texto);
-  background: var(--plate-soft);
-  box-shadow: none;
-}
-[data-theme] .sidebar:not([data-rail="true"]) .sidebar__launch.ac-btn:is(:hover, [data-state="open"]) {
-  background: var(--plate);
-}
-/* The tools as rows: the icon in the text's colour, the open one on a soft plate with its icon in the green. */
-[data-theme] .sidebar:not([data-rail="true"]) .sidebar__nav {
-  display: flex;
-  flex-direction: column;
-  gap: 2px;
-}
-[data-theme] .sidebar:not([data-rail="true"]) .sidebar__nav .sidebar__item {
-  min-height: 36px;
-  border-radius: 10px;
-  font-weight: 500;
-}
-[data-theme] .sidebar:not([data-rail="true"]) .sidebar__nav .sidebar__item > .ac-icon {
-  color: var(--db-texto-2);
-}
-[data-theme] .sidebar:not([data-rail="true"]) .sidebar__nav .sidebar__item {
-  color: var(--db-texto);
-}
-[data-theme] .sidebar:not([data-rail="true"]) .sidebar__nav .sidebar__item[data-status="active"] {
-  background: var(--plate-soft);
-  box-shadow: none;
-  font-weight: 700;
-}
-/* No green ring nor edge mark on the open tool: the plate and its green icon say it. */
-[data-theme] .sidebar:not([data-rail="true"]) .sidebar__nav .sidebar__item[data-status="active"]::after {
-  content: none;
-}
-[data-theme] .sidebar:not([data-rail="true"]) .sidebar__nav .sidebar__item[data-status="active"] > .ac-icon {
-  color: var(--db-verde-acento);
-}
-[data-theme] .sidebar:not([data-rail="true"]) .sidebar__nav .sidebar__item > :is(.ac-count, .ac-countchip) {
-  margin-left: auto;
-}
 /* The channels and the people: list rows too (36), so the list reads lighter. */
 [data-theme] .sidebar:not([data-rail="true"]) .sidebar__scroll .sidebar__item:not(:has(.ac-avatar)) {
   min-height: 36px;
 }
 
-/* The grid of every tool: 5 to a row (each group one row), an icon on its plate (40, its corner 12) and the name under it. */
-.sidebar__launcher {
-  width: 432px;
-  max-width: calc(100vw - 16px);
-  padding: var(--dg-s3, 12px);
-}
-.sidebar__launcher-group + .sidebar__launcher-group {
-  margin-top: var(--dg-s2, 8px);
-  padding-top: var(--dg-s2, 8px);
-  border-top: 1px solid var(--line);
-}
-.sidebar__launcher-head {
-  margin: 4px 4px 8px;
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--ink2);
-}
-.sidebar__launcher-grid {
-  display: grid;
-  grid-template-columns: repeat(5, minmax(0, 1fr));
-  gap: 4px;
-}
-.sidebar__launcher-tile {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  gap: 6px;
-  padding: 8px 4px;
-  border-radius: 12px;
-  color: var(--ink);
-  text-decoration: none;
-  text-align: center;
-  font-size: 12.5px;
-  line-height: 1.25;
-}
-.sidebar__launcher-tile:is(:hover, :focus-visible) {
-  background: var(--side-hover);
-}
-.sidebar__launcher-tile[data-status="active"] .sidebar__launcher-icon {
-  color: var(--db-verde-acento, currentColor);
-  box-shadow: inset 0 0 0 1px var(--line-strong);
-}
-.sidebar__launcher-icon {
-  position: relative;
-  display: grid;
-  place-items: center;
-  width: 40px;
-  height: 40px;
-  border-radius: 12px;
-  background: var(--plate-soft);
-}
-.sidebar__launcher-icon > .ac-count {
-  position: absolute;
-  top: -4px;
-  right: -6px;
-}
 /* Names wrap between words, never inside one ("Gerenciador / de tarefas"). */
 .sidebar__launcher-name {
   overflow-wrap: break-word;
-}
-/* A phone's screen: four to a row, so every name keeps its longest word whole. */
-@media (max-width: 640px) {
-  .sidebar__launcher-grid {
-    grid-template-columns: repeat(4, minmax(0, 1fr));
-  }
-}
-.sidebar__launcher-create {
-  display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
-  gap: 8px;
-}
-.sidebar__launcher-new {
-  display: flex;
-  align-items: center;
-  gap: 6px;
-  min-height: 32px;
-  padding: 4px 10px;
-  border: 0;
-  border-radius: 10px;
-  background: var(--plate-soft);
-  color: var(--ink);
-  font: inherit;
-  font-size: 13.5px;
-  text-align: left;
-  cursor: pointer;
-}
-.sidebar__launcher-new:hover {
-  background: var(--plate);
-}
-.sidebar__launcher-new > .ac-icon {
-  flex: none;
-  color: var(--ink2);
-}
-.sidebar__launcher-customize {
-  display: block;
-  margin: 12px 4px 2px;
 }
 /* The pinned faces under the rows: 40, so the top stays lighter than the list. */
 [data-theme] .sidebar:not([data-rail="true"]) .sidebar__hero .ac-avatar {
@@ -4001,18 +3765,6 @@ html[data-theme]:not([data-pointer]) .sky-welcome__close:focus-visible {
    the touch rules (layout.css, in the base layer) that keep a finger's rows 36 to 40 high on phones and tablets.
    There the tools are 28 high and 0 apart, the pinned faces 28, Go to… and the grid's button 34. */
 @media (min-width: 761px) and (pointer: fine) {
-  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__nav {
-    gap: 0;
-  }
-  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__nav .sidebar__item {
-    min-height: 28px;
-    font-size: 13.5px;
-  }
-  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__nav .sidebar__item > .ac-icon {
-    width: 20px;
-    height: 20px;
-    padding: 2px;
-  }
   /* The 28 faces' glow reaches 8 out: 4 above the row and the link's 4 keep it whole. */
   [data-theme] .sidebar:not([data-rail="true"]) .sidebar__hero {
     padding: var(--dg-s1) 0 0;
@@ -4047,14 +3799,6 @@ html[data-theme]:not([data-pointer]) .sky-welcome__close:focus-visible {
     height: 20px;
     min-width: 20px;
   }
-  [data-theme] .sidebar:not([data-rail="true"]) .sidebar__launch.ac-btn {
-    width: 34px;
-    height: 34px;
-  }
-}
-/* The "N working" line at the foot: no room of its own under the list beyond its line. */
-[data-theme] .sidebar:not([data-rail="true"]) .sidebar__working {
-  padding: 2px var(--dg-s3) 0;
 }
 
 /* ── A client's highlight (ADR doug-0032) ──

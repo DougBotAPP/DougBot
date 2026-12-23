@@ -7,18 +7,24 @@
  * - C, "smart": a front model answers people fast and never works; Jev routes each message (a conversation, simple
  *   work, hard work, complex work); work goes to Sonnet or Opus with a task card made of the person's own words; complex
  *   work is planned by Fable (never executed by it), its parts run in parallel and Sonnet joins them.
+ *
+ * And A at each reasoning effort (`low`, `medium`, `high`): what "Automático" thinks with on a computer
+ * (docs/adr/doug-0093-stable-cli-session.md).
  */
 import { chooseAutoModel } from "../../src/auto-model";
 import type { Judge } from "../../src/judge";
 import type { RoutingCase } from "./cases";
 import { type ClaudeAlias, type CliResult, type Effort, runAgy, runClaude } from "./cli";
 
-export type ConfigId = "A" | "B" | "C" | "D";
+export type ConfigId = "A" | "B" | "C" | "D" | Effort;
 export const CONFIG_NAMES: Record<ConfigId, string> = {
   A: "Só Opus",
   B: "Automático (Claude)",
   C: "Smart, Gemini na frente",
   D: "Smart, Haiku na frente",
+  low: "Só Opus, esforço baixo",
+  medium: "Só Opus, esforço médio",
+  high: "Só Opus, esforço alto",
 };
 
 export interface Step {
@@ -27,6 +33,8 @@ export interface Step {
   ms: number;
   firstTextMs: number | null;
   costUsd: number;
+  /** All the model wrote, its thinking included: most of the wait. */
+  outputTokens?: number;
   ok: boolean;
   error?: string;
   tools: string[];
@@ -72,14 +80,15 @@ const stepOf = (name: string, model: string, r: CliResult): Step => ({
   ms: Math.round(r.totalMs),
   firstTextMs: r.firstTextMs === null ? null : Math.round(r.firstTextMs),
   costUsd: r.costUsd,
+  outputTokens: r.tokens.output,
   ok: r.ok,
   error: r.error,
   tools: r.tools,
 });
 
-// A: Opus for everything.
-async function answerOpus(c: RoutingCase, cwd: string): Promise<Answer> {
-  const r = await runClaude({ prompt: conversation(c), model: "opus", cwd, tools: "work", system: PERSONA });
+// A: Opus for everything, at the CLI's own effort or a given one.
+async function answerOpus(c: RoutingCase, cwd: string, effort?: Effort): Promise<Answer> {
+  const r = await runClaude({ prompt: conversation(c), model: "opus", effort, cwd, tools: "work", system: PERSONA });
   return {
     firstMs: r.firstTextMs,
     doneMs: r.totalMs,
@@ -319,6 +328,7 @@ ${conversation(c)}`,
 
 export function answer(config: ConfigId, c: RoutingCase, cwd: string, env: Env): Promise<Answer> {
   if (config === "A") return answerOpus(c, cwd);
+  if (config === "low" || config === "medium" || config === "high") return answerOpus(c, cwd, config);
   if (config === "B") return answerAuto(c, cwd, env);
   if (config === "C") return answerSmart(c, cwd, env, geminiFront(env.frontModel));
   return answerSmart(c, cwd, env, haikuFront);

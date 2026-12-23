@@ -24,7 +24,7 @@ function field(text: string, min: number, max: number): Set<number> {
   const out = new Set<number>();
   for (const part of text.split(",")) {
     const m = /^(\*|\d+)(?:-(\d+))?(?:\/(\d+))?$/.exec(part.trim());
-    if (!m) throw new Error(`invalid cron field "${part}"`);
+    if (!m || (m[1] === "*" && m[2])) throw new Error(`invalid cron field "${part}"`);
     const step = m[3] ? Number(m[3]) : 1;
     let from: number;
     let to: number;
@@ -140,53 +140,67 @@ export function zonedTimeForward(
   mi: number,
   timeZone: string,
 ): Date | null {
+  if (!Number.isInteger(h) || !Number.isInteger(mi) || h < 0 || h >= 24 || mi < 0 || mi >= 60) return null;
   let at = zonedTime(y, mo, d, h, mi, timeZone);
-  // DST gaps are at most two hours.
-  for (let shift = 1; !at && shift <= 120; shift++) {
-    const total = h * 60 + mi + shift;
-    if (total >= 24 * 60) break;
-    at = zonedTime(y, mo, d, Math.floor(total / 60), total % 60, timeZone);
+  if (at) return at;
+  // A missing minute is in the day's gap. Find its end, including three-hour jumps and whole skipped days.
+  let lo = h * 60 + mi + 1;
+  let hi = 24 * 60;
+  while (lo < hi) {
+    const mid = Math.floor((lo + hi) / 2);
+    const candidate = zonedTime(y, mo, d, Math.floor(mid / 60), mid % 60, timeZone);
+    if (candidate) {
+      at = candidate;
+      hi = mid;
+    } else lo = mid + 1;
   }
   return at;
 }
 
-const daysInMonth = (y: number, m: number) => new Date(Date.UTC(y, m, 0)).getUTCDate();
+/** Resolve a day's sorted wall times together. Only transition days need gap and fold handling per slot. */
+export function dayClock(y: number, mo: number, d: number, zone: string) {
+  const day = Date.UTC(y, mo - 1, d);
+  const offset = offsetAt(day - 86_400_000, zone);
+  return offset === offsetAt(day + 2 * 86_400_000, zone)
+    ? (h: number, mi: number) => new Date(day - offset + (h * 60 + mi) * 60_000)
+    : (h: number, mi: number) => zonedTimeForward(y, mo, d, h, mi, zone);
+}
 
-/** The next instant strictly after `after` that matches, in `timeZone` (searches up to ~4 years). */
-export function nextCronTime(expression: string | CronSpec, timeZone: string, after: Date): Date | null {
+/** Keep one parsed expression and one clock per matching day across a whole calendar window. */
+export function* cronTimes(expression: string | CronSpec, timeZone: string, after: Date, to?: Date) {
   const spec = typeof expression === "string" ? parseCron(expression) : expression;
   const start = zonedParts(after, timeZone);
-  let y = start.year;
-  let mo = start.month;
-  let d = start.day;
+  const day = Date.UTC(start.year, start.month - 1, start.day);
   const minutes = [...spec.minutes].sort((a, b) => a - b);
   const hours = [...spec.hours].sort((a, b) => a - b);
-  for (let i = 0; i < 1500; i++) {
-    if (spec.months.has(mo) && d <= daysInMonth(y, mo)) {
-      const weekday = new Date(Date.UTC(y, mo - 1, d)).getUTCDay();
-      const dayOk =
-        spec.dayRestricted && spec.weekdayRestricted
-          ? spec.days.has(d) || spec.weekdays.has(weekday)
-          : spec.days.has(d) && spec.weekdays.has(weekday);
-      if (dayOk) {
-        for (const h of hours) {
-          for (const mi of minutes) {
-            // Several slots inside a DST gap move to the same instant: "strictly after" runs it once.
-            const at = zonedTimeForward(y, mo, d, h, mi, timeZone);
-            if (at && at.getTime() > after.getTime()) return at;
-          }
-        }
-      }
-    }
-    d++;
-    if (d > daysInMonth(y, mo)) {
-      d = 1;
-      mo++;
-      if (mo > 12) {
-        mo = 1;
-        y++;
+  let previous = after.getTime();
+  // A Feb 29 can be eight years away across a non-leap century.
+  for (let date = day; date < previous + 366 * 9 * 86_400_000; date += 86_400_000) {
+    if (to && date > to.getTime() + 86_400_000) return;
+    const local = new Date(date);
+    const mo = local.getUTCMonth() + 1;
+    if (!spec.months.has(mo)) continue;
+    const d = local.getUTCDate();
+    const dom = spec.days.has(d);
+    const dow = spec.weekdays.has(local.getUTCDay());
+    if (!(spec.dayRestricted && spec.weekdayRestricted ? dom || dow : dom && dow)) continue;
+    const clock = dayClock(local.getUTCFullYear(), mo, d, timeZone);
+    for (const h of hours) {
+      if (date === day && h < start.hour) continue;
+      for (const mi of minutes) {
+        // A repeated minute runs only on its first occurrence. Elapsed wall slots cannot fire again.
+        if (date === day && h === start.hour && mi <= start.minute) continue;
+        const at = clock(h, mi);
+        if (!at || at.getTime() <= previous) continue;
+        if (to && at >= to) return;
+        previous = at.getTime();
+        yield at;
       }
     }
   }
-  return null;
+}
+
+/** The next instant strictly after `after` that matches in `timeZone`. */
+export function nextCronTime(expression: string | CronSpec, timeZone: string, after: Date): Date | null {
+  return cronTimes(expression, timeZone, after).next().value ?? null;
 }

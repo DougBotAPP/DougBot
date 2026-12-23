@@ -17,6 +17,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { getAgent } from "./agents";
 import { type AiStatusDeps, rightHandWorkAi } from "./ai-status";
 import { decidesAgentApprovals, MAX_OWN_ACTIONS, OWN_ACTION_NAME } from "./approval-rules";
@@ -51,7 +52,7 @@ import {
   syncConnectorTrigger,
 } from "./connector-triggers";
 import { type ContextDeps, judgeOf, schedulesOf } from "./context/summaries";
-import { nextCronTime, zonedTimeForward } from "./cron";
+import { cronTimes, nextCronTime, zonedTimeForward } from "./cron";
 import { dashboardRights, viewerOf } from "./dashboards/access";
 import { isWidgetChangeRun, widgetFiring, widgetRunStarting } from "./dashboards/refresh-fire";
 import { widgetChangeOf, widgetRoutineGone, widgetRoutineHeld } from "./dashboards/refresh-ledger";
@@ -131,9 +132,10 @@ import {
   describeRule,
   nextOccurrence,
   normalizeRule,
-  ruleOccurrences,
+  ruleTimes,
   ruleToCron,
   type ScheduleRule,
+  takeTimes,
 } from "./rrule";
 import { providerFailure } from "./runs";
 import { describeWhen, parseSchedule, parseScheduleOrOnce, readSchedule, type ScheduleOrOnceParse } from "./schedule";
@@ -336,17 +338,7 @@ export type RoutineTrigger =
  * A routine run as Rotinas shows it (ADR 0053 §5): the open ledger states read with its agent run
  * (`queued`, `running`, `waiting` for a person or a computer), then its one end as stored.
  */
-export type RoutineRunStatus =
-  | "queued"
-  | "running"
-  | "waiting"
-  | "reported"
-  | "silent"
-  | "failed"
-  | "canceled"
-  | "superseded"
-  | "missed"
-  | "skipped";
+export type RoutineRunStatus = AppApi.RoutineRunStatus;
 
 export interface RoutineRunView {
   id: string;
@@ -378,15 +370,7 @@ export const RECENT_RUNS = 14;
 export const ROUTINE_WEEK_MS = 7 * 86_400_000;
 
 /** What a routine is doing now, for its line in Rotinas (`needs_webhook`: its event has no way in, `EVENT_WEBHOOK`). */
-export type RoutineState =
-  | "active"
-  | "paused"
-  | "running"
-  | "waiting_computer"
-  | "waiting_person"
-  | "usage_paused"
-  | "failing"
-  | "needs_webhook";
+export type RoutineState = AppApi.RoutineState;
 
 export interface RoutineView {
   id: string;
@@ -560,16 +544,14 @@ export function nextRoutineTime(r: Pick<RoutineRow, "rule" | "cron" | "timezone"
   return r.cron ? nextCronTime(r.cron, r.timezone ?? "UTC", after) : null;
 }
 
+function scheduledTimes(r: Pick<RoutineRow, "rule" | "cron" | "timezone">, from: Date, to: Date) {
+  if (r.rule) return ruleTimes(r.rule as unknown as ScheduleRule, from, to);
+  return r.cron ? cronTimes(r.cron, r.timezone ?? "UTC", new Date(from.getTime() - 1), to) : [];
+}
+
 /** Slots of a scheduled routine in [from, to) (the calendar). */
 export function routineSlots(r: Pick<RoutineRow, "rule" | "cron" | "timezone">, from: Date, to: Date, limit = 200) {
-  if (r.rule) return ruleOccurrences(r.rule as unknown as ScheduleRule, from, to, limit);
-  const out: Date[] = [];
-  let at = r.cron ? nextCronTime(r.cron, r.timezone ?? "UTC", new Date(from.getTime() - 1)) : null;
-  while (at && at < to && out.length < limit) {
-    out.push(at);
-    at = nextCronTime(r.cron as string, r.timezone ?? "UTC", at);
-  }
-  return out;
+  return takeTimes(scheduledTimes(r, from, to), limit);
 }
 
 function triggerOf(
@@ -1557,16 +1539,17 @@ const startsRuns = (triggerType: string, target: RoutineTarget) =>
 export function checkFrequency(
   r: Pick<RoutineRow, "triggerType" | "rule" | "cron" | "timezone">,
   target: RoutineTarget,
+  now = new Date(),
 ) {
   if (r.triggerType !== "schedule" || !startsRuns(r.triggerType, target)) return;
-  const now = new Date();
-  const slots = routineSlots(r, now, new Date(now.getTime() + FREQUENCY_WINDOW_MS), 300);
-  for (let i = 1; i < slots.length; i++) {
-    if ((slots[i] as Date).getTime() - (slots[i - 1] as Date).getTime() < MIN_ROUTINE_INTERVAL_MS) {
+  let previous = Number.NEGATIVE_INFINITY;
+  for (const at of scheduledTimes(r, now, new Date(now.getTime() + FREQUENCY_WINDOW_MS))) {
+    if (at.getTime() - previous < MIN_ROUTINE_INTERVAL_MS) {
       throw new ValidationError("A routine can run at most every 15 minutes", "routine.too_frequent", {
         minutes: MIN_ROUTINE_INTERVAL_MS / 60_000,
       });
     }
+    previous = at.getTime();
   }
 }
 
@@ -3304,18 +3287,7 @@ export async function takeOverRoutine(
 
 // ── Reminders from the chat (agents' `schedule_reminder`) ────────────────────
 
-export interface ReminderView {
-  id: string;
-  message: string;
-  at: string | null;
-  timezone: string;
-  description: string;
-  /** The person it reminds (default: whoever asked). */
-  forUserId: string;
-  channelId: string;
-  threadId: string | null;
-  done: boolean;
-}
+export type ReminderView = AppApi.Reminder;
 
 const reminderView = (r: RoutineRow): ReminderView => {
   // Any one-off: a reminder or ask in a conversation, or a task made in Rotinas that reports in a channel or a DM.

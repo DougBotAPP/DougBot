@@ -1,6 +1,15 @@
 import { and, desc, type Executor, eq, inArray, schema, sql } from "@dougbot/db";
 import type { AnswerCard } from "@dougbot/ui/answer/cards";
-import { type Claim, normalizeFact, type Origin, phrasesIn, valuesIn } from "@dougbot/ui/answer/origins";
+import {
+  type Claim,
+  completeValuePrefix,
+  normalizeFact,
+  type Origin,
+  phrasesIn,
+  valueSpans,
+  valuesIn,
+} from "@dougbot/ui/answer/origins";
+import { cutText } from "./format";
 
 export type Evidence = { origin: Origin; text: string };
 type Step = { kind: string; data: Record<string, unknown> };
@@ -47,10 +56,10 @@ export function toolEvidence(steps: Step[]): Evidence[] {
     const call = calls.get(key);
     if (!call || call.name !== d.name || d.isError || typeof d.content !== "string") continue;
     const input = call.input as Record<string, unknown> | undefined;
-    const text = d.content;
+    const text = typeof d.evidenceChars === "number" ? d.content.slice(0, d.evidenceChars) : d.content;
     const connector = call.connector ?? call.service;
     if (typeof connector === "string" && connector && !call.builtIn) {
-      out.push({ origin: { kind: "integration", label: connector.slice(0, 80) }, text });
+      out.push({ origin: { kind: "integration", label: cutText(connector, 80) }, text });
     } else if (call.builtIn && (d.name === "search_context" || d.name === "expand")) {
       out.push(...memoryEvidence(text));
     } else if (call.builtIn && (d.name === "read_artifact" || d.name === "read_document")) {
@@ -80,7 +89,7 @@ export function toolEvidence(steps: Step[]): Evidence[] {
         if (url)
           out.push({
             origin: { kind: "web", url },
-            text: [c.title, c.text, c.price, c.address].filter(Boolean).join("\n").slice(0, 3000),
+            text: completeValuePrefix([c.title, c.text, c.price, c.address].filter(Boolean).join("\n"), 3000),
           });
       }
     }
@@ -90,24 +99,43 @@ export function toolEvidence(steps: Step[]): Evidence[] {
 
 /** Literal matches are leads, not proof of causation. Suppress ambiguous matches rather than guessing which source. */
 export function matchOrigins(body: string, evidence: Evidence[]): Claim[] {
-  const text = body.slice(0, 16000).replace(/https?:\/\/\S+/g, "");
+  const text = completeValuePrefix(body, 16000).replace(/https?:\/\/\S+/g, "");
   const numbers = valuesIn(text).slice(0, 48);
   const values = new Set(numbers.map(normalizeFact));
   const phrases = phrasesIn(text).slice(0, 32);
   if (!numbers.length && !phrases.length) return [];
+  const wanted = new Map(phrases.map((p) => [p, normalizeFact(p)]));
   const matches = new Map<string, Origin | null>();
   function add(key: string, origin: Origin) {
     const old = matches.get(key);
+    if (old === origin || old === null) return;
     matches.set(key, old === undefined || JSON.stringify(old) === JSON.stringify(origin) ? origin : null);
   }
   let left = 180000;
   for (const entry of evidence) {
     if (left <= 0) break;
-    const source = entry.text.slice(0, Math.min(left, 16000));
-    left -= source.length;
+    const budget = Math.min(left, 16000, entry.text.length);
+    const source = completeValuePrefix(entry.text, budget);
+    left -= budget;
     const normalized = normalizeFact(source);
-    for (const p of phrases) if (normalized.includes(normalizeFact(p))) add(p, entry.origin);
-    for (const fact of new Set(valuesIn(source).map(normalizeFact))) if (values.has(fact)) add(fact, entry.origin);
+    // The client can attribute a value through its enclosing sentence. Neither edge of the
+    // sentence may split a price, date or other measurement in the source.
+    let inside: Uint8Array | undefined;
+    for (const m of valueSpans(normalized)) {
+      const fact = m[0];
+      if (values.has(fact)) add(fact, entry.origin);
+      if (wanted.size && fact.length > 1) {
+        inside ??= new Uint8Array(normalized.length);
+        inside.fill(1, m.index + 1, m.index + fact.length);
+      }
+    }
+    for (const [part, phrase] of wanted) {
+      for (let i = normalized.indexOf(phrase); i >= 0; i = normalized.indexOf(phrase, i + 1)) {
+        if (inside?.[i] || inside?.[i + phrase.length]) continue;
+        add(part, entry.origin);
+        break;
+      }
+    }
   }
   const result: Claim[] = [];
   for (const part of new Set([...numbers, ...phrases])) {
@@ -133,6 +161,7 @@ export async function readEvidence(db: Executor, run: { id: string; orgId: strin
       'name', ${s.data}->'name','toolUseId',${s.data}->'toolUseId',
       'builtIn',${s.data}->'builtIn','isError',${s.data}->'isError',
       'connector',${s.data}->'connector','service',${s.data}->'service','content',${s.data}->'content',
+      'evidenceChars',${s.data}->'evidenceChars',
       'input',jsonb_build_object('artifact_id',${s.data}#>'{input,artifact_id}','file',${s.data}#>'{input,file}','offset',${s.data}#>'{input,offset}'),
       'data',jsonb_build_object('url',${s.data}#>'{data,url}','cards',${s.data}#>'{data,cards}'))`,
     })

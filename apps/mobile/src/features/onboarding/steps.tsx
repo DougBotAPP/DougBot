@@ -1,48 +1,20 @@
-import type { Agent, TeamTemplate } from "@dougbot/client";
-import { useApplyTeamTemplate, useRoutines } from "@dougbot/client";
+import type { Agent } from "@dougbot/client";
+import { useRoutines } from "@dougbot/client";
 import { planHoldPhoneLine } from "@dougbot/client/lib/no-ai";
 import { type CompanyAnswers, firstJob } from "@dougbot/client/lib/onboarding";
-import { BUSINESS_TYPES, teamFailureText } from "@dougbot/client/lib/team-plan";
+import { BUSINESS_TYPES } from "@dougbot/client/lib/team-plan";
 import * as DocumentPicker from "expo-document-picker";
-import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { Pressable, StyleSheet, View } from "react-native";
-import {
-  AgentAvatar,
-  Button,
-  GroupedHeader,
-  GroupedList,
-  GroupedRow,
-  Icon,
-  LineIcon,
-  Locked,
-  MEDIA_ROW,
-  MediaRow,
-  SkeletonList,
-  Text,
-  useTheme,
-} from "@/ui";
+import { Button, GroupedHeader, GroupedList, GroupedRow, Icon, LineIcon, Text, useTheme } from "@/ui";
 import { AuthField } from "@/ui/auth/AuthField";
-import { CENTER } from "@/ui/auth/AuthScaffold";
-import { fullLook } from "../agents/edit";
-import { TeamRows } from "../right-hand/TeamCard";
-import { chooseAction } from "../settings/parts";
 import { tapHaptic } from "../shared/parts";
 import { TextArea } from "../shared/TextArea";
-import { stepFailedText } from "./logic";
 
 /*
  * The onboarding's steps (ADR 0162, docs/adr/doug-0042-onboarding-curto.md), as on the web, in the phone's own lists:
  * the company's fields under its name, its team, and, where it waits for its first plan, the plan in words only.
  */
-
-function Failed({ text }: { text: string }) {
-  return (
-    <Text variant="small" tone="danger" accessibilityRole="alert" style={CENTER}>
-      {text}
-    </Text>
-  );
-}
 
 /** A file picked on the company step, sent to the Drive once the workspace exists: React Native's FormData part. */
 export interface PickedFile {
@@ -198,142 +170,6 @@ export function CompanyFields({
           </View>
         </>
       ) : null}
-    </>
-  );
-}
-
-/**
- * Step 3, "Seu time": the template for the workspace's business (another from its row), made in one tap with no model
- * call. Once the team exists it shows who is in it. Bringing agents from another app instead opens the workspace's
- * import.
- */
-export function TeamStep({
-  orgId,
-  team,
-  templates,
-  chosen,
-  listFailed,
-  onRetryList,
-  reviewer,
-  onPick,
-  onContinue,
-  onImport,
-  leaving,
-}: {
-  orgId: string;
-  team: Agent[];
-  templates: TeamTemplate[];
-  chosen: TeamTemplate | undefined;
-  listFailed: boolean;
-  onRetryList: () => void;
-  reviewer: string;
-  onPick: (templateId: string) => void;
-  onContinue: () => void;
-  onImport: () => void;
-  leaving: boolean;
-}) {
-  const { t, i18n } = useTranslation();
-  const { colors: c } = useTheme();
-  // Pending until the team is in the agents' list, when the next step opens: a second tap never makes a second team.
-  const use = useApplyTeamTemplate(orgId);
-  const [failed, setFailed] = useState<string | null>(null);
-  if (team.length > 0)
-    return (
-      <>
-        <View style={styles.rows}>
-          {team.map((a, i) => (
-            <View key={a.id} style={i > 0 && [styles.divided, { borderTopColor: c.line2 }]}>
-              <MediaRow
-                face={
-                  <AgentAvatar agent={fullLook(a.appearance)} size={MEDIA_ROW.card.face} name={a.name} live={false} />
-                }
-                name={a.name}
-                meta={a.role}
-              />
-            </View>
-          ))}
-        </View>
-        <View style={styles.action}>
-          <Button
-            variant="primary"
-            wide
-            label={t("onboarding.actions.continue")}
-            loading={leaving}
-            onPress={onContinue}
-          />
-        </View>
-      </>
-    );
-  const create = () =>
-    chosen &&
-    use.mutate(
-      { templateId: chosen.id, locale: i18n.language, basic: chosen.basic },
-      {
-        onSuccess: (out) => {
-          // A step that failed: its reason here, and the same button tries again.
-          if (out.state !== "created")
-            return setFailed(out.error ? teamFailureText(t, out.error, i18n.language) : t("mobile.onb.failed"));
-          setFailed(null);
-        },
-        onError: (e) => setFailed(stepFailedText(t, e, i18n.language)),
-      },
-    );
-  return (
-    <>
-      <Locked when={use.isPending || leaving} style={styles.stack}>
-        {chosen ? (
-          <>
-            {/* The template's name as the row's own line, whole: a value beside a label is cut at half the row. */}
-            <View>
-              <GroupedHeader>{t("teamPlan.templates.title")}</GroupedHeader>
-              <GroupedList>
-                <GroupedRow
-                  label={chosen.name}
-                  labelLines={2}
-                  menu
-                  onPress={() =>
-                    chooseAction(
-                      t("teamPlan.templates.title"),
-                      templates.map((x) => ({
-                        label: x.name,
-                        checked: x.id === chosen.id,
-                        onPress: () => {
-                          onPick(x.id);
-                          setFailed(null);
-                        },
-                      })),
-                      t("mobile.common.cancel"),
-                    )
-                  }
-                />
-              </GroupedList>
-            </View>
-            <TeamRows plan={chosen.team} reviewer={reviewer} />
-          </>
-        ) : listFailed ? (
-          <View style={styles.center}>
-            <Failed text={t("common.loadFailed")} />
-            <Button variant="text" size="sm" label={t("mobile.common.retry")} onPress={onRetryList} />
-          </View>
-        ) : (
-          // The team's shape while the templates load, so nothing moves when they arrive.
-          <SkeletonList rows={4} />
-        )}
-        <View style={styles.start}>
-          <Button variant="text" size="sm" label={t("teamPlan.templates.import")} onPress={onImport} />
-        </View>
-      </Locked>
-      {failed ? <Failed text={failed} /> : null}
-      <View style={styles.action}>
-        <Button
-          variant="primary"
-          wide
-          label={t(failed ? "teamPlan.card.retry" : "teamPlan.templates.create")}
-          loading={use.isPending}
-          disabled={!chosen || leaving}
-          onPress={() => void create()}
-        />
-      </View>
     </>
   );
 }

@@ -7,8 +7,8 @@ import {
   undoAgentAction,
   undoMessageActions,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { z } from "@hono/zod-openapi";
+import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 import { AgentAction } from "./schemas";
 
 const tags = ["Chat"];
@@ -92,48 +92,40 @@ const WorkspaceActionCard = z
 export function actionRoutes(deps: AppDeps) {
   const { db } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const undoDeps = { db, pubsub: deps.adapters.pubsub };
   const ActionParams = OrgParams.extend({ actionId: z.uuid() });
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/actions/{actionId}/undo",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/actions/{actionId}/undo",
+    {
       summary: "Undo a change an agent made (Desfazer)",
       request: { params: ActionParams, body: body(z.object({})) },
       responses: { 200: json(AgentAction), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, actionId } = c.req.valid("param");
       return c.json(await undoAgentAction(undoDeps, c.get("user").id, orgId, actionId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/actions/{actionId}/redo",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/actions/{actionId}/redo",
+    {
       summary: "Redo a change that was undone (Refazer)",
       request: { params: ActionParams, body: body(z.object({})) },
       responses: { 200: json(AgentAction), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, actionId } = c.req.valid("param");
       return c.json(await redoAgentAction(undoDeps, c.get("user").id, orgId, actionId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/messages/{messageId}/actions/undo",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/messages/{messageId}/actions/undo",
+    {
       summary: "Undo every change of an agent's reply still undoable, newest first (Desfazer tudo)",
       request: { params: OrgParams.extend({ messageId: z.uuid() }), body: body(z.object({})) },
       responses: {
@@ -147,7 +139,7 @@ export function actionRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
       return c.json(await undoMessageActions(undoDeps, c.get("user").id, orgId, messageId), 200);
@@ -171,12 +163,9 @@ export function actionRoutes(deps: AppDeps) {
     mail: deps.adapters.mail,
   };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/action-cards/{messageId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/action-cards/{messageId}",
+    {
       summary: "A right hand's card of a workspace change, as it is now",
       description: "For whoever reads its conversation, or whom it was sent to and may make the change.",
       request: { params: CardParams },
@@ -191,19 +180,16 @@ export function actionRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
       return c.json(await getWorkspaceActionCard(db, c.get("user").id, orgId, messageId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/action-cards/{messageId}/{decision}",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/action-cards/{messageId}/{decision}",
+    {
       summary: "Apply, dismiss or send to whoever may a right hand's card of a workspace change",
       description:
         "`apply` makes the change as you, with the permissions its screen checks, and puts its receipt (with Undo) on " +
@@ -228,7 +214,7 @@ export function actionRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ card: WorkspaceActionCard })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, messageId, decision } = c.req.valid("param");
       const { knows } = c.req.valid("json");
@@ -243,12 +229,9 @@ export function actionRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/for-you",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/for-you",
+    {
       summary: "What an agent did for the viewer: their receipts, its files in shared conversations, approvals",
       description:
         "Newest first. Receipts of runs the viewer asked for (not undone, memory left out), files the agent made " +
@@ -266,7 +249,7 @@ export function actionRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const { limit } = c.req.valid("query");

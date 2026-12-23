@@ -6,6 +6,7 @@ import { enqueue } from "../outbox";
 import {
   accessSql,
   type ContextItem,
+  isAccess,
   isVerified,
   mergeEvidence,
   type NewContextItem,
@@ -42,30 +43,82 @@ export const CONSOLIDATE_SPREAD_MS = 6 * 3600_000;
 export const consolidateRunAt = (orgId: string, tickAt: Date) =>
   new Date(tickAt.getTime() + (createHash("sha256").update(orgId).digest().readUInt32BE(0) % CONSOLIDATE_SPREAD_MS));
 
-/** Comparisons between yields to the event loop: a workspace with thousands of notes makes millions of pairs. */
+/** Yield during indexing as well as when many notes share the same prefix. */
 const PAIRS_PER_YIELD = 5_000;
+const NOTES_PER_YIELD = 24;
+const yieldTurn = () => new Promise<void>((resolve) => setImmediate(resolve));
 
 /**
- * Near-identical items of one group, in order: each later item merges into the first earlier one it matches, and a
- * merged item matches nothing after. Word sets are built once per item, and the loop yields every
- * `PAIRS_PER_YIELD` comparisons so one big workspace doesn't hold the server for its whole O(n²) scan.
+ * A Jaccard match shares at least ceil(threshold * size) words with each set.
+ * In any common order, its first shared word must therefore occur within
+ * size - ceil(threshold * size) + 1 words of both. Index these prefixes
+ * rarest first and still check the exact similarity for every candidate.
  */
 export async function duplicatePairs<T extends { id: string; content: string }>(items: T[]): Promise<[T, T][]> {
-  const sets = items.map((item) => wordSet(item.content));
-  const archived = new Set<number>();
-  const pairs: [T, T][] = [];
+  if (items.length < 2) return [];
+  // On small groups one shared bucket costs less than counting and sorting the words.
+  const indexed = items.length > 48;
+  const frequency = new Map<string, number>();
+  const sets: Set<string>[] = [];
+  for (const [i, item] of items.entries()) {
+    if (indexed && i && i % NOTES_PER_YIELD === 0) await yieldTurn();
+    const words = wordSet(item.content);
+    sets.push(words);
+    if (indexed) for (const w of words) frequency.set(w, (frequency.get(w) ?? 0) + 1);
+  }
+  const rank = (a: string, b: string) =>
+    (frequency.get(a) ?? 0) - (frequency.get(b) ?? 0) || (a < b ? -1 : a > b ? 1 : 0);
+  const index = new Map<string, number[]>();
+  const seen = new Uint32Array(items.length);
+  const matches: [T, T][][] = [];
   let compared = 0;
-  for (let i = 0; i < items.length; i++) {
-    if (archived.has(i)) continue;
-    for (let j = i + 1; j < items.length; j++) {
-      if (archived.has(j)) continue;
-      if (++compared % PAIRS_PER_YIELD === 0) await new Promise((resolve) => setImmediate(resolve));
-      if (wordSetSimilarity(sets[i] as Set<string>, sets[j] as Set<string>) < SAME_ITEM_SIMILARITY) continue;
-      pairs.push([items[i] as T, items[j] as T]);
-      archived.add(j);
+  for (const [i, words] of sets.entries()) {
+    if (indexed && i && i % NOTES_PER_YIELD === 0) await yieldTurn();
+    // The empty string is not a word. Two empty word sets match one another.
+    const length = words.size - Math.ceil(words.size * SAME_ITEM_SIMILARITY) + 1;
+    const prefix = indexed && words.size ? [...words].sort(rank).slice(0, length) : [""];
+    let first = i;
+    for (const word of prefix) {
+      for (const j of index.get(word) ?? []) {
+        if (j >= first) break;
+        if (++compared % PAIRS_PER_YIELD === 0) await yieldTurn();
+        if (seen[j] === i) continue;
+        seen[j] = i;
+        const other = sets[j] as Set<string>;
+        if (Math.min(words.size, other.size) < Math.max(words.size, other.size) * SAME_ITEM_SIMILARITY) continue;
+        if (wordSetSimilarity(words, other) >= SAME_ITEM_SIMILARITY) first = j;
+      }
+    }
+    if (first < i) {
+      // Emit in survivor order, then duplicate order. A duplicate never becomes a candidate.
+      matches[first] ??= [];
+      (matches[first] as [T, T][]).push([items[first] as T, items[i] as T]);
+      continue;
+    }
+    for (const word of prefix) {
+      const positions = index.get(word);
+      if (positions) positions.push(i);
+      else index.set(word, [i]);
     }
   }
-  return pairs;
+  return matches.flat();
+}
+
+/** Both daily passes must carry every source forward. A weak source stays
+ * weak across any number of pairwise merges. */
+function mergedFields(keep: ContextItem, dup: ContextItem, now: Date) {
+  const evidence = mergeEvidence(keep.evidence, dup.evidence);
+  const trust: ContextItem["trust"] = keep.trust === "low" || dup.trust === "low" ? "low" : "high";
+  return {
+    evidence,
+    trust,
+    verified: trust === "high" && (evidence.length === 0 ? keep.verified : isVerified(evidence)),
+    recurrence: keep.recurrence + dup.recurrence,
+    confidence: Math.max(keep.confidence, dup.confidence),
+    relevance: Math.max(keep.relevance, dup.relevance),
+    sourceIds: [...new Set([...keep.sourceIds, ...dup.sourceIds])],
+    updatedAt: now,
+  };
 }
 
 /**
@@ -133,31 +186,28 @@ export async function consolidateOrg(deps: ContextDeps, orgId: string, now = new
     .orderBy(asc(contextItems.createdAt));
   const groups = new Map<string, typeof active>();
   for (const item of active) {
-    if (item.kind === "thread_summary" || item.kind === "period_summary" || item.kind === "entity_profile") continue;
-    // What is kept for one person, or a rule one person gave, never merges into another person's: the survivor
-    // reads only in its own person's runs, so the other would lose theirs.
-    const person = item.scopeType === "person" ? item.scopeId : "";
-    const giver = item.kind === "rule" ? item.createdById : "";
-    const key = `${item.kind}|${item.agentId ?? ""}|${item.scopeType}|${person ?? ""}|${giver ?? ""}`;
-    groups.set(key, [...(groups.get(key) ?? []), item]);
+    if (SUMMARY_KINDS.has(item.kind)) continue;
+    // Same visibility and holder as an inline write, before the pairwise scan.
+    const key = JSON.stringify([
+      item.kind,
+      item.agentId,
+      item.scopeType,
+      item.scopeType === "person" || (item.scopeType === "channel" && item.scopeId?.includes(":tab:"))
+        ? item.scopeId
+        : null,
+      item.kind === "rule" ? item.createdById : null,
+      isAccess(item) ? item.subjectKey : null,
+      [...new Set(item.channelIds)].sort(),
+    ]);
+    const group = groups.get(key);
+    if (group) group.push(item);
+    else groups.set(key, [item]);
   }
   for (const items of groups.values()) {
     for (const [keep, dup] of await duplicatePairs(items)) {
-      const evidence = mergeEvidence(keep.evidence, dup.evidence);
+      const fields = mergedFields(keep, dup, now);
       await db.transaction(async (tx) => {
-        await tx
-          .update(contextItems)
-          .set({
-            evidence,
-            verified: evidence.length === 0 ? keep.verified : isVerified(evidence),
-            recurrence: keep.recurrence + dup.recurrence,
-            confidence: Math.max(keep.confidence, dup.confidence),
-            relevance: Math.max(keep.relevance, dup.relevance),
-            trust: keep.trust === "low" || dup.trust === "low" ? "low" : "high",
-            sourceIds: [...new Set([...keep.sourceIds, ...dup.sourceIds])],
-            updatedAt: now,
-          })
-          .where(eq(contextItems.id, keep.id));
+        await tx.update(contextItems).set(fields).where(eq(contextItems.id, keep.id));
         await tx
           .update(contextItems)
           .set({ status: "archived", supersededBy: keep.id, updatedAt: now })
@@ -165,8 +215,7 @@ export async function consolidateOrg(deps: ContextDeps, orgId: string, now = new
         for (const id of [keep.id, dup.id])
           await enqueue(tx, { orgId, kind: "search.index", payload: { kind: "context_item", sourceId: id } });
       });
-      keep.recurrence += dup.recurrence;
-      keep.evidence = evidence;
+      Object.assign(keep, fields);
       merged++;
     }
   }
@@ -313,6 +362,7 @@ const asNew = (item: ContextItem): NewContextItem => ({
   scopeId: item.scopeId,
   agentId: item.agentId,
   subject: item.subjectKey,
+  createdById: item.createdById,
   title: item.title ?? undefined,
   content: item.content,
   channelIds: item.channelIds,
@@ -390,19 +440,9 @@ export async function consolidateByMeaning(deps: ContextDeps, orgId: string, now
           ? [target, item]
           : [item, target];
       if (plan.action === "merge") {
-        const evidence = mergeEvidence(winner.evidence, loser.evidence);
         await tx
           .update(contextItems)
-          .set({
-            evidence,
-            verified: evidence.length === 0 ? winner.verified : isVerified(evidence),
-            recurrence: winner.recurrence + loser.recurrence,
-            confidence: Math.max(winner.confidence, loser.confidence),
-            relevance: Math.max(winner.relevance, loser.relevance),
-            trust: winner.trust === "low" || loser.trust === "low" ? "low" : "high",
-            sourceIds: [...new Set([...winner.sourceIds, ...loser.sourceIds])],
-            updatedAt: now,
-          })
+          .set(mergedFields(winner, loser, now))
           .where(eq(contextItems.id, winner.id));
       } else {
         await tx

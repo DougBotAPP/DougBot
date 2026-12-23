@@ -35,7 +35,7 @@ import { addAgentReaction, isValidReaction, normalizeReaction } from "./context/
 import { createAgentRuns, requesterOf } from "./dispatch";
 import { agentInstructions } from "./doug-team/protected";
 import { type DecidedBy, MENTION_NEEDED } from "./events";
-import { cutText, hasQuestionMark, wordCount } from "./format";
+import { cutMarked, cutText, hasQuestionMark, wordCount } from "./format";
 import type { ModelGateway } from "./gateway";
 import { appAuthorOf } from "./integrations/author";
 import { PLATFORM_CAP } from "./limits";
@@ -233,13 +233,20 @@ export function withAddressee<T extends Pick<RoutingResult, "agents" | "needsAge
   result: T,
   spokenTo: ReadonlyMap<string, number>,
 ): T & Pick<RoutingResult, "addressee"> {
-  const [top] = [...spokenTo].sort((a, b) => b[1] - a[1]);
-  if (!top || top[1] < SPOKEN_TO_THRESHOLD || (result.forEveryone ?? 0) >= FOR_EVERYONE_THRESHOLD) return result;
-  const toAny = [...spokenTo.values()].reduce((sum, p) => sum + p, 0);
-  const scoreOf = (id: string) => Math.max(0, ...result.agents.filter((a) => a.agentId === id).map((a) => a.score));
-  const agents = [...new Set([...result.agents.map((a) => a.agentId), ...spokenTo.keys()])].map((agentId) => {
+  if ((result.forEveryone ?? 0) >= FOR_EVERYONE_THRESHOLD) return result;
+  let top: [string, number] | undefined;
+  let toAny = 0;
+  for (const entry of spokenTo) {
+    if (!top || entry[1] > top[1]) top = entry;
+    toAny += entry[1];
+  }
+  if (!top || top[1] < SPOKEN_TO_THRESHOLD) return result;
+  const scores = new Map<string, number>();
+  for (const { agentId, score } of result.agents) scores.set(agentId, Math.max(scores.get(agentId) ?? 0, score));
+  for (const id of spokenTo.keys()) if (!scores.has(id)) scores.set(id, 0);
+  const agents = Array.from(scores, ([agentId, score]) => {
     const p = spokenTo.get(agentId) ?? 0;
-    return { agentId, score: Math.max(Math.min(scoreOf(agentId), 1 - toAny + p), (result.needsAgent ?? 0) * p) };
+    return { agentId, score: Math.max(Math.min(score, 1 - toAny + p), (result.needsAgent ?? 0) * p) };
   });
   return { ...result, agents, addressee: top[0] };
 }
@@ -304,6 +311,7 @@ export function selectAgents(
   policy: RouterPolicy,
   context: { continuityAgentId?: string | null } = {},
 ): string[] {
+  if (policy.maxAgents < 1) return [];
   const allowed = new Set(candidates.map((c) => c.agentId));
   const single = candidates.length === 1;
   const thresholdOf = (agentId: string) => {
@@ -383,12 +391,15 @@ export const ROUTER_SYSTEM = routerSystem(false);
 /** `ROUTER_SYSTEM` in a personal workspace (ADR 0159). */
 export const ROUTER_SYSTEM_PERSONAL = routerSystem(true);
 
+/** "none" is a valid handle and also means nobody in a choice. Only the handle can take an @. */
+export const routingChoice = ({ handle }: RoutingCandidate) => (handle === "none" ? "@none" : handle);
+
 /** The router's question, the same for a small model and a plan: system prompt, prompt and answer schema. */
 export function routerPrompt(input: RoutingInput) {
   const schema = {
     type: "object",
     properties: {
-      addressee: { type: "string", enum: [...input.candidates.map((c) => c.handle), "none"] },
+      addressee: { type: "string", enum: [...input.candidates.map(routingChoice), "none"] },
       needs_agent: { type: "number" },
       for_everyone: { type: "number" },
       already_answered: { type: "number" },
@@ -462,7 +473,10 @@ export function scoresOf(
 > {
   const byHandle = new Map(input.candidates.map((c) => [c.handle, c.agentId]));
   const idOf = (handle: string) => byHandle.get(handle.replace(/^@/, "").toLowerCase());
-  const to = parsed.addressee && asksAddressee(input) ? idOf(parsed.addressee) : undefined;
+  const to =
+    parsed.addressee && parsed.addressee.toLowerCase() !== "none" && asksAddressee(input)
+      ? idOf(parsed.addressee)
+      : undefined;
   const scored = withAddressee(
     {
       agents: parsed.scores.flatMap((s) => {
@@ -979,22 +993,25 @@ export async function routeMessage(
   }
   // Routed to nobody without asking the strategy, and why (the receipts say it).
   const unrouted = async (
-    reason: typeof NO_AI | typeof PLATFORM_CAP,
+    reason: typeof NO_AI | typeof PLATFORM_CAP | "for people",
     strategy: string = NO_AI,
   ): Promise<RouteResult> => {
+    const error = reason === "for people" ? null : reason;
     const stored = await db
       .insert(routingDecisions)
       .values({
         orgId: message.orgId,
         channelId: message.channelId,
         messageId: message.id,
-        strategy,
+        strategy: error ? strategy : "rule:people",
         candidates: [],
-        error: reason,
+        error,
+        reason: error ? null : reason,
       })
       .onConflictDoNothing()
       .returning({ id: routingDecisions.id });
-    return stored.length > 0 ? { runs: [], selected: [], reason } : { runs: [], skipped: "already_routed" };
+    if (!stored.length) return { runs: [], skipped: "already_routed" };
+    return { runs: [], selected: [], ...(error ? { reason: error } : {}) };
   };
   // No AI anywhere in the organization: nobody could answer, whatever the strategy (Jev only scores, so it
   // never misses a key). Stored as `no_ai`, which "Responder agora" routes again once an AI is connected.
@@ -1025,60 +1042,6 @@ export async function routeMessage(
     }
     if (await continuedSoon(db, message, quietMs)) return { runs: [], skipped: "continued" };
   }
-  // What each one can reach, by name ("Sentry"): a question about an app goes to who has it. A person's own
-  // connection is never named: the router's reason is read by the whole conversation.
-  const [granted, connections] = await Promise.all([
-    db
-      .select({ agentId: agentScopes.agentId, scope: agentScopes.scope, connectionLabel: connectorConnections.label })
-      .from(agentScopes)
-      .leftJoin(
-        connectorConnections,
-        and(
-          eq(connectorConnections.id, agentScopes.connectionId),
-          isNull(connectorConnections.revokedAt),
-          isNull(connectorConnections.ownerUserId),
-        ),
-      )
-      .where(
-        and(
-          eq(agentScopes.orgId, message.orgId),
-          inArray(
-            agentScopes.agentId,
-            candidates.map((c) => c.agentId),
-          ),
-        ),
-      ),
-    db
-      .select({ label: connectorConnections.label })
-      .from(connectorConnections)
-      .where(
-        and(
-          eq(connectorConnections.orgId, message.orgId),
-          isNull(connectorConnections.revokedAt),
-          isNull(connectorConnections.ownerUserId),
-        ),
-      ),
-  ]);
-  const orgApps = connections.map((c) => c.label);
-  for (const c of candidates) {
-    c.can = summarizeGrants(
-      granted.filter((g) => g.agentId === c.agentId),
-      orgApps,
-    );
-  }
-  // Which computer each works on, said only when they span several (docs/adr/doug-0160-cross-machine-agent-channels.md).
-  const machineOf = await agentMachines(
-    db,
-    message.orgId,
-    candidates.map((c) => c.agentId),
-  ).catch(() => new Map<string, TeamMachine>());
-  if (new Set([...machineOf.values()].map((m) => m.id)).size >= 2) {
-    for (const c of candidates) {
-      const m = machineOf.get(c.agentId);
-      if (m) c.machine = machineWords(m);
-    }
-  }
-
   const [channel] = await db
     .select({ id: channels.id, name: channels.name, topic: channels.topic })
     .from(channels)
@@ -1140,6 +1103,94 @@ export async function routeMessage(
     // A personal workspace (ADR 0159): the person mostly talks to their agents, not to other people.
     isPersonalWorkspace(db, message.orgId),
   ]);
+  // The person's messages right before this one, here, each within the quiet period of the next and one the
+  // router decides on itself (`routable`): decided with it, as one message (their own jobs stopped as `continued`).
+  const run: typeof history = [];
+  for (const m of history) {
+    if (m.threadId !== message.threadId) continue;
+    if (!m.authorUserId || m.authorUserId !== message.authorUserId || !m.routable) break;
+    if ((run[0] ?? message).createdAt.getTime() - m.createdAt.getTime() > quietMs) break;
+    run.unshift(m);
+  }
+  // An agent's question to this person (its latest message in this conversation mentions them and asks something),
+  // recent, with nobody else speaking since: what they write next answers it, so it goes to that agent like a reply,
+  // whatever the scores. A short "pode sim" reads like an ok and would reach nobody.
+  const conversation = [...history.filter((m) => m.threadId === message.threadId), ...(root ? [root] : [])];
+  const lastOther = byAgent ? undefined : conversation.find((m) => m.authorUserId !== message.authorUserId);
+  const askedAgentId =
+    lastOther?.authorAgentId &&
+    candidates.some((a) => a.agentId === lastOther.authorAgentId) &&
+    message.authorUserId &&
+    lastOther.mentionedUserIds.includes(message.authorUserId) &&
+    hasQuestionMark(lastOther.body) &&
+    message.createdAt.getTime() - lastOther.createdAt.getTime() <= ASKED_REPLY_WINDOW_MS
+      ? lastOther.authorAgentId
+      : null;
+  // A message that @mentions people (and no agent) is for them: no reply rule gives it to an agent. Only an answer to
+  // an agent's own question to this person still goes to it, and not one that is nothing but the mentions.
+  const mentionsPeople = !byAgent && [...run, message].some((m) => m.mentionedUserIds.length > 0);
+  const onlyMentions =
+    mentionsPeople &&
+    !/[\p{L}\p{N}]/u.test([...run.map((m) => m.body), message.body].join(" ").replace(/@[\w.-]+/g, ""));
+  const answersAgent = onlyMentions ? null : askedAgentId;
+  // Decide before loading capabilities or asking a model. No fallback or reaction
+  // may take a message for people, even when it also names an agent in passing.
+  if (mentionsPeople && !answersAgent) return unrouted("for people");
+
+  // What each one can reach, by name ("Sentry"): a question about an app goes to who has it. A person's own
+  // connection is never named: the router's reason is read by the whole conversation.
+  const [granted, connections] = await Promise.all([
+    db
+      .select({ agentId: agentScopes.agentId, scope: agentScopes.scope, connectionLabel: connectorConnections.label })
+      .from(agentScopes)
+      .leftJoin(
+        connectorConnections,
+        and(
+          eq(connectorConnections.id, agentScopes.connectionId),
+          isNull(connectorConnections.revokedAt),
+          isNull(connectorConnections.ownerUserId),
+        ),
+      )
+      .where(
+        and(
+          eq(agentScopes.orgId, message.orgId),
+          inArray(
+            agentScopes.agentId,
+            candidates.map((c) => c.agentId),
+          ),
+        ),
+      ),
+    db
+      .select({ label: connectorConnections.label })
+      .from(connectorConnections)
+      .where(
+        and(
+          eq(connectorConnections.orgId, message.orgId),
+          isNull(connectorConnections.revokedAt),
+          isNull(connectorConnections.ownerUserId),
+        ),
+      ),
+  ]);
+  const orgApps = connections.map((c) => c.label);
+  for (const c of candidates) {
+    c.can = summarizeGrants(
+      granted.filter((g) => g.agentId === c.agentId),
+      orgApps,
+    );
+  }
+  // Which computer each works on, said only when they span several (docs/adr/doug-0160-cross-machine-agent-channels.md).
+  const machineOf = await agentMachines(
+    db,
+    message.orgId,
+    candidates.map((c) => c.agentId),
+  ).catch(() => new Map<string, TeamMachine>());
+  if (new Set([...machineOf.values()].map((m) => m.id)).size >= 2) {
+    for (const c of candidates) {
+      const m = machineOf.get(c.agentId);
+      if (m) c.machine = machineWords(m);
+    }
+  }
+
   if (byAgent) {
     // Bringing someone in: agents that already spoke here aren't new voices.
     const spoke = new Set(
@@ -1159,15 +1210,6 @@ export async function routeMessage(
             .where(eq(agents.id, message.authorAgentId))
         : [];
 
-  // The person's messages right before this one, here, each within the quiet period of the next and one the
-  // router decides on itself (`routable`): decided with it, as one message (their own jobs stopped as `continued`).
-  const run: typeof history = [];
-  for (const m of history) {
-    if (m.threadId !== message.threadId) continue;
-    if (!m.authorUserId || m.authorUserId !== message.authorUserId || !m.routable) break;
-    if ((run[0] ?? message).createdAt.getTime() - m.createdAt.getTime() > quietMs) break;
-    run.unshift(m);
-  }
   const before = history.filter((m) => !run.includes(m));
   const candidateIds = new Set(candidates.map((c) => c.agentId));
   const nameable: Nameable[] = [
@@ -1249,28 +1291,6 @@ export async function routeMessage(
     !history.some((m) => m.authorAgentId && m.authorAgentId !== root.authorAgentId)
       ? root.authorAgentId
       : null;
-  // An agent's question to this person (its latest message in this conversation mentions them and asks something),
-  // recent, with nobody else speaking since: what they write next answers it, so it goes to that agent like a reply,
-  // whatever the scores. A short "pode sim" reads like an ok and would reach nobody.
-  const conversation = [...history.filter((m) => m.threadId === message.threadId), ...(root ? [root] : [])];
-  const lastOther = byAgent ? undefined : conversation.find((m) => m.authorUserId !== message.authorUserId);
-  const askedAgentId =
-    lastOther?.authorAgentId &&
-    candidateIds.has(lastOther.authorAgentId) &&
-    message.authorUserId &&
-    lastOther.mentionedUserIds.includes(message.authorUserId) &&
-    hasQuestionMark(lastOther.body) &&
-    message.createdAt.getTime() - lastOther.createdAt.getTime() <= ASKED_REPLY_WINDOW_MS
-      ? lastOther.authorAgentId
-      : null;
-  // A message that @mentions people (and no agent) is for them: no reply rule gives it to an agent. Only an answer to
-  // an agent's own question to this person still goes to it, and not one that is nothing but the mentions.
-  const mentionsPeople = !byAgent && [...run, message].some((m) => m.mentionedUserIds.length > 0);
-  const onlyMentions =
-    mentionsPeople &&
-    !/[\p{L}\p{N}]/u.test([...run.map((m) => m.body), message.body].join(" ").replace(/@[\w.-]+/g, ""));
-  const answersAgent = onlyMentions ? null : askedAgentId;
-  const forPeople = mentionsPeople && !answersAgent;
   const repliedAgentId = mentionsPeople ? answersAgent : (quotedAgentId ?? rootAgentId ?? askedAgentId);
   if (repliedAgentId) continuityAgentId = repliedAgentId;
   const continuityHandle = candidates.find((c) => c.agentId === continuityAgentId)?.handle ?? null;
@@ -1677,7 +1697,7 @@ export async function routeMessage(
     only !== undefined &&
     !askedHere(only) &&
     (social || (followUp && !picked.includes(only) && (decided.needsAgent ?? 1) < NO_AGENT_NEED));
-  const selected = forPeople || heldBack ? [] : pick;
+  const selected = heldBack ? [] : pick;
   // R5 (ADR 0074, "A message for the agents always gets one"): a person's message the policy gave nobody, that
   // is for the agents, gets one: never one for a person, one already answered, or an ack ("valeu"). The agent it
   // speaks to, as the step's own pick. Else, unless people talk among themselves: the agent they talk with, the
@@ -1691,7 +1711,6 @@ export async function routeMessage(
   if (
     !byAgent &&
     !options.forSomeoneElse &&
-    !forPeople &&
     !heldBack &&
     !duplicate &&
     leadAgentId !== null &&
@@ -1800,11 +1819,10 @@ export async function routeMessage(
             !leadReason && fallback === "talk" ? "talking to" : !leadReason && fallback ? "best" : null,
             !leadReason && followUp && resumes && selected.length > 0 ? "last talked to" : null,
             duplicate ? "already answered by another agent" : null,
-            forPeople ? "for people" : heldBack ? "held back" : null,
+            heldBack ? "held back" : null,
             // Why nobody got it when no marker above says: the need score decided, or the hour's cap did.
             chosen.length === 0 &&
             !duplicate &&
-            !forPeople &&
             !heldBack &&
             decided.needsAgent !== undefined &&
             decided.needsAgent < needGateOf(policy, candidates.length === 1)
@@ -1933,7 +1951,7 @@ async function continuedSoon(
 /** `lines` (oldest first) cut to `ROUTER_SLICE`: each to its share, the oldest dropped past `chars` in all. */
 function sliced(first: RoutingLine | null, lines: RoutingLine[], chars = ROUTER_SLICE.chars): RoutingLine[] {
   const max = ROUTER_SLICE.charsPerMessage;
-  const cut = (l: RoutingLine) => (l.body.length > max ? { ...l, body: `${cutText(l.body, max - 1)}…` } : l);
+  const cut = (l: RoutingLine) => (l.body.length > max ? { ...l, body: cutMarked(l.body, max) } : l);
   const kept: RoutingLine[] = [];
   let total = 0;
   for (const l of lines.map(cut).reverse()) {

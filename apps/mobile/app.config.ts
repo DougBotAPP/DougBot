@@ -1,4 +1,5 @@
 import path from "node:path";
+import { APP_LINK_PATHS as APP_LINK_PATTERNS } from "@dougbot/client/lib/app-links";
 import type { ConfigContext, ExpoConfig } from "expo/config";
 import { androidFirebase } from "./scripts/android-firebase";
 
@@ -125,77 +126,8 @@ export const IOS_APP_SCHEMES = [
   "pinterest",
 ];
 
-/**
- * The website's pages that open the app on Android (its intent filters; `*` is any text), the same list the server
- * gives iOS (`APP_LINK_PATHS` in apps/server/src/app-links.ts, a test keeps them equal): what the app has a screen for
- * (`appLinkFromUrl`, src/features/links/app-links.ts). Settings sections are listed one by one: Android can't
- * leave a page out of a filter, and billing (Stripe returns there) must stay the website's. A change here reaches
- * phones only with a new build.
- */
-export const APP_LINK_PATTERNS = [
-  "/invite/*",
-  "/reset-password",
-  "/signup",
-  "/org/*/home",
-  "/org/*/dashboards",
-  "/org/*/dashboards/*",
-  "/org/*/review",
-  "/org/*/review/*",
-  "/org/*/c/*",
-  "/org/*/dm/*",
-  "/org/*/threads",
-  "/org/*/threads/*",
-  "/org/*/agents/*",
-  "/org/*/approvals",
-  "/org/*/proposals",
-  "/org/*/task-manager",
-  "/org/*/notifications",
-  "/org/*/issues",
-  "/org/*/issues/*",
-  "/org/*/calendar",
-  "/org/*/kanban",
-  "/org/*/kanban/*",
-  "/org/*/whatsapp",
-  "/org/*/media",
-  "/org/*/media/*",
-  "/org/*/portal",
-  "/org/*/ai",
-  "/org/*/routines",
-  "/org/*/search",
-  "/org/*/drive",
-  "/org/*/drive/*",
-  "/org/*/wiki",
-  "/org/*/wiki/*",
-  "/org/*/members",
-  "/org/*/settings",
-  "/org/*/settings/account",
-  "/org/*/settings/notifications",
-  "/org/*/settings/apps",
-  "/org/*/settings/integrations",
-  "/org/*/settings/general",
-  "/org/*/settings/members",
-  "/org/*/settings/invites",
-  "/org/*/settings/audit",
-  "/org/*/settings/access",
-  "/org/*/settings/connectors",
-  "/org/*/settings/skills",
-  "/org/*/settings/keys",
-  "/org/*/settings/storage",
-  "/org/*/settings/computers",
-  "/org/*/settings/devices",
-  "/org/*/settings/usage",
-  "/org/*/settings/import",
-  "/org/*/settings/media",
-  "/org/*/settings/voice",
-  "/org/*/settings/approvals",
-  "/org/*/settings/right_hand",
-  "/org/*/settings/roles",
-  "/org/*/settings/governance",
-  "/org/*/settings/vault",
-  "/org/*/settings/about",
-  "/org/*/settings/computers/*",
-  "/org/*/settings/devices/*",
-];
+export { APP_LINK_PATTERNS };
+
 // DougBot's EAS project on expo.dev (not a secret: it only names the project). Empty until the owner runs `eas init`
 // (TESTFLIGHT.md), which fills it in; `EAS_PROJECT_ID` in the environment wins.
 const DOUGBOT_EAS_PROJECT_ID = "da14fac0-0136-48a5-a4ab-f59280bf25d6";

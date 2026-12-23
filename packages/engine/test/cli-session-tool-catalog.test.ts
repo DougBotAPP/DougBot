@@ -10,6 +10,7 @@ import {
   drainOutbox,
   invokeToolForRun,
   postPersonMessage,
+  searchAnswer,
   searchTools,
   unwrapToolCall,
   withToolGroup,
@@ -58,7 +59,7 @@ test("the catalog: direct tools and the discovery tools; search ranks names firs
   expect(found.map((t) => t.name)).toContain("web_search");
   expect(searchTools(ALL, { queries: ["tool_call"] })).toEqual([]);
 
-  // Visual/browser, skill file/script, Drive read/import, and video QA tools stay direct.
+  // Visual/browser, skill file/script, and Drive read/import tools stay direct.
   for (const name of [
     "image_search",
     "browser_open",
@@ -71,10 +72,16 @@ test("the catalog: direct tools and the discovery tools; search ranks names firs
     "read_skill_file",
     "run_skill_script",
     "import_file",
-    "analyze_reference_video",
-    "check_video_edit",
   ]) {
     expect(DIRECT_TOOLS.has(name)).toBe(true);
+  }
+  const video = ["analyze_reference_video", "check_video_edit"].map((name) => tool(name, "Measure video."));
+  const catalog = catalogList(video).map((t) => t.name);
+  expect(catalog).toContain("tool_call");
+  for (const t of video) {
+    expect(catalog).not.toContain(t.name);
+    expect(searchTools(video, { query: t.name })).toEqual([{ ...t }]);
+    expect(describeTools(video, { name: t.name })).toEqual([{ ...t }]);
   }
   const extraCatalog = [
     ...ALL,
@@ -197,4 +204,29 @@ test("on: the bridge lists the catalog; tool_call runs the inner tool through th
 
   const loop = await invokeToolForRun(deps, id, { id: "c2", name: "tool_call", input: { name: "tool_call" } });
   expect(loop).toMatchObject({ result: { isError: true }, code: "tool.invalid_input" });
+});
+
+test("an incidental large search match stays discoverable without filling the transcript", () => {
+  const all = [
+    tool("video_list", "List videos."),
+    {
+      ...tool("video_review", "Review videos."),
+      inputSchema: {
+        type: "object",
+        properties: { timeline: { type: "string", minLength: 1, description: "step ".repeat(600) } },
+        required: ["timeline"],
+      },
+    },
+  ];
+  const matches = searchAnswer(all, { query: "video" }) as Record<string, unknown>[];
+  expect(matches[0]).toMatchObject({ name: "video_list", inputSchema: expect.any(Object) });
+  expect(matches[1]).toMatchObject({ name: "video_review", schemaHint: expect.stringContaining("tool_describe") });
+  expect(matches[1]?.inputSchema).toBeUndefined();
+  const exact = searchAnswer(all, { queries: ["video_list", "mcp__agentes__video_review"] }) as Record<
+    string,
+    unknown
+  >[];
+  expect(exact[1]?.inputSchema).toMatchObject({ required: ["timeline"] });
+  expect(exact[1]?.inputSchema).toBe(all[1]?.inputSchema);
+  expect(describeTools(all, { name: "video_review" })[0]?.inputSchema).toBe(all[1]?.inputSchema);
 });

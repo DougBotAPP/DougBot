@@ -1,15 +1,15 @@
 import { DOC_MAX_HEADING, DOC_SCHEMA_SPEC } from "@dougbot/live/document";
-import { isRichColor, isRichHref, RICH_MAX_LEVEL, type RichAlign, type RichList } from "@dougbot/live/rich";
 import {
   type DOMOutputSpec,
-  type Mark,
   type MarkType,
   type NodeType,
   type Node as PMNode,
   Schema,
   type TagParseRule,
 } from "prosemirror-model";
-import { cssColorHex } from "../rich/schema";
+import { alignOf, docParagraphAttrs, listItemAttrs, textMarks } from "../text-dom";
+
+export { docParagraphAttrs };
 
 /**
  * The document schema as ProseMirror's (ADR 0200): node and mark names and attributes come from `DOC_SCHEMA_SPEC` of
@@ -22,47 +22,7 @@ import { cssColorHex } from "../rich/schema";
 
 const spec = DOC_SCHEMA_SPEC;
 
-const ALIGN_OF: Record<string, RichAlign> = {
-  left: "left",
-  center: "center",
-  right: "right",
-  start: "left",
-  end: "right",
-};
-
-function alignOf(el: HTMLElement): RichAlign | null {
-  return ALIGN_OF[el.style.textAlign] ?? null;
-}
-
-const levelOf = (value: unknown) =>
-  typeof value === "number" ? Math.min(RICH_MAX_LEVEL, Math.max(0, Math.floor(value))) : 0;
-
-/** A paragraph's alignment as CSS, its list and level as the data attributes `document.css` draws them from. */
-export function docParagraphAttrs(attrs: { align?: unknown; level?: unknown; list?: unknown }): Record<string, string> {
-  const out: Record<string, string> = {};
-  if (attrs.align === "left" || attrs.align === "center" || attrs.align === "right") {
-    out.style = `text-align: ${attrs.align}`;
-  }
-  const level = levelOf(attrs.level);
-  if (level > 0) out["data-level"] = String(level);
-  if (attrs.list === "bullet" || attrs.list === "ordered") out["data-list"] = attrs.list;
-  return out;
-}
-
-/** A pasted list item: its list from the list around it, its level from how deep that list sits. */
-function listItemAttrs(el: HTMLElement): { list: RichList; level: number; align: RichAlign | null } {
-  let depth = 0;
-  let list: RichList = "bullet";
-  let first = true;
-  for (let up: HTMLElement | null = el; up; up = up.parentElement) {
-    if (up.tagName === "UL" || up.tagName === "OL") {
-      if (first) list = up.tagName === "OL" ? "ordered" : "bullet";
-      first = false;
-      depth++;
-    }
-  }
-  return { list, level: Math.min(RICH_MAX_LEVEL, Math.max(0, depth - 1)), align: alignOf(el) };
-}
+const { bold, italic, underline, strike, color, link } = textMarks(spec.marks, ["#000000", "#ffffff"]);
 
 /**
  * An element holds blocks of its own (a pasted `<li><p>…</p></li>`): it isn't one paragraph. A list inside an item
@@ -70,13 +30,6 @@ function listItemAttrs(el: HTMLElement): { list: RichList; level: number; align:
  */
 const holdsBlocks = (el: HTMLElement) =>
   [...el.children].some((c) => /^(P|DIV|H[1-6]|BLOCKQUOTE|PRE|TABLE|FIGURE)$/.test(c.tagName));
-
-/** Black, white and their near kin are the text's own color, not a mark: pasted text keeps the theme's color. */
-function meaningfulColor(value: string): string | null {
-  const hex = cssColorHex(value);
-  if (!hex) return null;
-  return hex === "#000000" || hex === "#ffffff" ? null : hex;
-}
 
 /** A heading's level on the page: the document's title is the page's `h1`, so a level 1 heading is an `h2`. */
 export const headingTag = (level: unknown) =>
@@ -89,13 +42,13 @@ const headingRules: TagParseRule[] = [
     priority: 60,
     getAttrs: (el) => {
       const level = Number((el as HTMLElement).dataset.level);
-      return level >= 1 && level <= DOC_MAX_HEADING ? { level, align: alignOf(el as HTMLElement) } : false;
+      return level >= 1 && level <= DOC_MAX_HEADING ? { level, align: alignOf(el) } : false;
     },
   },
   ...[1, 2, 3, 4, 5, 6].map(
     (n): TagParseRule => ({
       tag: `h${n}`,
-      getAttrs: (el) => ({ level: Math.min(DOC_MAX_HEADING, n), align: alignOf(el as HTMLElement) }),
+      getAttrs: (el) => ({ level: Math.min(DOC_MAX_HEADING, n), align: alignOf(el) }),
     }),
   ),
 ];
@@ -120,16 +73,16 @@ export const docSchema = new Schema({
     paragraph: {
       ...spec.nodes.paragraph,
       parseDOM: [
-        { tag: "li", getAttrs: (el) => (holdsBlocks(el as HTMLElement) ? false : listItemAttrs(el as HTMLElement)) },
+        { tag: "li", getAttrs: (el) => (holdsBlocks(el) ? false : listItemAttrs(el)) },
         {
           tag: "li > p, li > div",
           priority: 60,
-          getAttrs: (el) => listItemAttrs((el as HTMLElement).parentElement ?? (el as HTMLElement)),
+          getAttrs: (el) => listItemAttrs(el.parentElement ?? el),
         },
-        { tag: "p", getAttrs: (el) => ({ align: alignOf(el as HTMLElement) }) },
+        { tag: "p", getAttrs: (el) => ({ align: alignOf(el) }) },
         {
           tag: "div",
-          getAttrs: (el) => (holdsBlocks(el as HTMLElement) ? false : { align: alignOf(el as HTMLElement) }),
+          getAttrs: (el) => (holdsBlocks(el) ? false : { align: alignOf(el) }),
         },
       ],
       toDOM: (node: PMNode): DOMOutputSpec => ["p", docParagraphAttrs(node.attrs), 0],
@@ -232,71 +185,17 @@ export const docSchema = new Schema({
     },
   },
   marks: {
-    bold: {
-      ...spec.marks.bold,
-      parseDOM: [
-        { tag: "strong" },
-        // Google Docs wraps everything in <b style="font-weight:normal">.
-        { tag: "b", getAttrs: (el) => (el as HTMLElement).style.fontWeight !== "normal" && null },
-        { style: "font-weight", getAttrs: (value) => /^(bold(er)?|[6-9]\d\d)$/.test(value) && null },
-      ],
-      toDOM: (): DOMOutputSpec => ["strong", 0],
-    },
-    italic: {
-      ...spec.marks.italic,
-      parseDOM: [{ tag: "em" }, { tag: "i" }, { style: "font-style=italic" }],
-      toDOM: (): DOMOutputSpec => ["em", 0],
-    },
-    underline: {
-      ...spec.marks.underline,
-      parseDOM: [{ tag: "u" }, { style: "text-decoration", getAttrs: (v) => v.includes("underline") && null }],
-      toDOM: (): DOMOutputSpec => ["u", 0],
-    },
-    strike: {
-      ...spec.marks.strike,
-      parseDOM: [
-        { tag: "s" },
-        { tag: "del" },
-        { tag: "strike" },
-        { style: "text-decoration", getAttrs: (v) => v.includes("line-through") && null },
-      ],
-      toDOM: (): DOMOutputSpec => ["s", 0],
-    },
+    bold,
+    italic,
+    underline,
+    strike,
     code: {
       ...spec.marks.code,
       parseDOM: [{ tag: "code" }],
       toDOM: (): DOMOutputSpec => ["code", 0],
     },
-    color: {
-      ...spec.marks.color,
-      parseDOM: [
-        {
-          style: "color",
-          getAttrs: (value) => {
-            const color = meaningfulColor(value);
-            return color ? { color } : false;
-          },
-        },
-      ],
-      toDOM: (mark: Mark): DOMOutputSpec =>
-        isRichColor(mark.attrs.color) ? ["span", { style: `color: ${mark.attrs.color}` }, 0] : ["span", 0],
-    },
-    link: {
-      ...spec.marks.link,
-      parseDOM: [
-        {
-          tag: "a[href]",
-          getAttrs: (el) => {
-            const href = (el as HTMLElement).getAttribute("href");
-            return isRichHref(href) ? { href } : false;
-          },
-        },
-      ],
-      toDOM: (mark: Mark): DOMOutputSpec =>
-        isRichHref(mark.attrs.href)
-          ? ["a", { href: mark.attrs.href, rel: "noopener noreferrer nofollow", target: "_blank" }, 0]
-          : ["span", 0],
-    },
+    color,
+    link,
   },
 });
 

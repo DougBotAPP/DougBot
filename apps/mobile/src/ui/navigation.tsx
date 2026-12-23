@@ -133,27 +133,6 @@ function useScrollUnderBar(): NativeStackNavigationOptions {
 }
 
 /**
- * A tab's stack root: a clear bar whose title fades in on scroll; the large title is drawn by the screen
- * (`LargeTitleScreen`), not the native one, which stayed expanded over the list inside the system tabs.
- */
-export function useLargeTitleOptions(): NativeStackNavigationOptions {
-  const { colors } = useTheme();
-  return useMemo<NativeStackNavigationOptions>(
-    () => ({
-      headerShown: true,
-      headerTransparent: true,
-      headerStyle: { backgroundColor: "transparent" },
-      headerShadowVisible: false,
-      headerLargeTitleEnabled: false,
-      headerTitleStyle: { color: colors.ink, fontFamily: DB_FONTES.titulo700, fontWeight: "700" },
-      headerTintColor: colors.ink,
-      contentStyle: { backgroundColor: colors.bg },
-    }),
-    [colors],
-  );
-}
-
-/**
  * The stack inside a tab (Conversas, Portal, Decisões, Revisão, Ferramentas). The title is set here too so the first
  * frame already has it.
  */
@@ -171,33 +150,6 @@ const TAB_ROOT_OPTIONS: NativeStackNavigationOptions = {
   headerShown: false,
   contentStyle: { backgroundColor: "transparent" },
 };
-
-/**
- * The stack of Início: its root has no large title (the greeting over the sky is the large title). The
- * bar is clear over the sky; the title fades in once the greeting scrolls away, and what the bar becomes
- * once scrolled is drawn by the screen (`CoverBarBackdrop`) or, on iOS 26, by the system's scroll edge.
- */
-export function CoverTabStack({ title }: { title: string }) {
-  const { colors } = useTheme();
-  const options = useMemo<NativeStackNavigationOptions>(
-    () => ({
-      headerShown: true,
-      headerTransparent: true,
-      headerStyle: { backgroundColor: "transparent" },
-      headerShadowVisible: false,
-      headerLargeTitleEnabled: false,
-      headerTitleStyle: { color: colors.ink, fontFamily: DB_FONTES.titulo700, fontWeight: "700" },
-      headerTintColor: colors.ink,
-      contentStyle: { backgroundColor: colors.bg },
-    }),
-    [colors],
-  );
-  return (
-    <Stack screenOptions={options}>
-      <Stack.Screen name="index" options={{ title }} />
-    </Stack>
-  );
-}
 
 /**
  * A pushed screen (conversation, mission, agent, delete account): native bar, back chevron only, the

@@ -1,25 +1,24 @@
 import { type RateLimiter, VOICE_OUT_MAX_CHARS, type VoiceOut } from "@dougbot/adapters";
-import { inArray, schema } from "@dougbot/db";
-import type { DougColor } from "@dougbot/ui/brand/doug-colors";
+import type * as Central from "@dougbot/ui/doug-central";
+import type { DougCentralBriefing, DougCentralChapter } from "@dougbot/ui/doug-central";
 import { sha256 } from "./crypto";
 import {
   DOUG_CENTRAL_TIMEOUT_MS,
   type DougCentralDecision,
   type DougCentralDeps,
   type DougCentralOnly,
-  type DougCentralStanding,
   type DougCentralWorkspace,
   dougCentralLang,
   dougCentralMemberships,
   getDougCentralOverview,
-  standingOf,
   withinTime,
 } from "./doug-central";
 import { NotFoundError, TooManyError } from "./errors";
 import { cutText } from "./format";
 import { can } from "./organizations";
 import type { CardLang } from "./sector-cards/words";
-import { type TaskStatus, taskManager } from "./task-manager";
+import { readRefusal, workspaceStatus } from "./standing";
+import { centralTasks, type TaskStatus } from "./task-manager";
 
 /**
  * In progress, done, and the narrated round of Doug Central (docs/adr/doug-0212-doug-central.md §3, §7): what each
@@ -27,44 +26,14 @@ import { type TaskStatus, taskManager } from "./task-manager";
  * workspace that the apps read out with the server's voice when it has one, or show as text.
  */
 
-export interface DougCentralTask {
-  runId: string;
-  orgId: string;
-  agent: { id: string; name: string } | null;
-  /** What it works on (the long work's or the thread's title), never a message's words; null without one. */
-  label: string | null;
-  status: TaskStatus | "done" | "failed" | "canceled";
-  /** The routine behind it, for a routine's run. */
-  routine: string | null;
-  background: boolean;
-  /** A conversation only agents are in: nobody opens it. */
-  betweenAgents: boolean;
-  channelId: string;
-  threadId: string | null;
-  /** When it started (in progress) or ended (done). */
-  at: string;
-  /** The tool it uses now; null when idle or done. */
-  tool: string | null;
-}
+type CentralStatus = TaskStatus | "done" | "failed" | "canceled";
+export type DougCentralTask = Central.DougCentralTask<CentralStatus>;
+export type DougCentralWorkspaceActivity = Central.DougCentralWorkspaceActivity<CentralStatus>;
+export type DougCentralActivity = Central.DougCentralActivity<CentralStatus>;
+export type { DougCentralBriefing, DougCentralChapter } from "@dougbot/ui/doug-central";
 
-export interface DougCentralWorkspaceActivity {
-  orgId: string;
-  standing: DougCentralStanding;
-  state: "ok" | "unavailable";
-  inProgress: DougCentralTask[];
-  /** Ended in the last 24 hours, the latest first: done, failed or stopped. */
-  done: DougCentralTask[];
-  /** Work there the person may not see: how much, never what. */
-  hidden: number;
-}
+export { ACTIVITY_PER_WORKSPACE } from "./task-manager";
 
-export interface DougCentralActivity {
-  workspaces: DougCentralWorkspaceActivity[];
-  generatedAt: string;
-}
-
-/** Tasks shown per workspace and list. */
-export const ACTIVITY_PER_WORKSPACE = 20;
 const DAY_MS = 24 * 3600_000;
 
 /** Every workspace's work as its task manager shows this person; a suspended one isn't read. */
@@ -78,98 +47,22 @@ export async function getDougCentralActivity(
   const all = await dougCentralMemberships(deps, userId);
   const memberships = options.only ? all.filter((m) => m.orgId === options.only) : all;
   const timeoutMs = deps.timeoutMs ?? DOUG_CENTRAL_TIMEOUT_MS;
-  const read = await Promise.all(
-    memberships.map(async (m) => {
-      const standing = standingOf(m.standing);
-      if (standing === "suspended" || !can(m, "read")) return { orgId: m.orgId, standing, view: null, ok: true };
+  const since = new Date(now.getTime() - DAY_MS);
+  const workspaces = await Promise.all(
+    memberships.map(async (m): Promise<DougCentralWorkspaceActivity> => {
+      const orgId = m.orgId;
+      const standing = workspaceStatus(m.standing);
+      const empty = { inProgress: [], done: [], hidden: 0 };
+      if (readRefusal(m.standing) || !can(m, "read")) return { orgId, standing, state: "ok", ...empty };
       try {
-        const view = await withinTime(
-          taskManager(db, userId, m.orgId, { now, since: new Date(now.getTime() - DAY_MS) }),
-          timeoutMs,
-        );
-        return { orgId: m.orgId, standing, view, ok: true };
+        const view = await withinTime(centralTasks(db, userId, orgId, since), timeoutMs);
+        return { orgId, standing, state: "ok", ...view };
       } catch {
-        return { orgId: m.orgId, standing, view: null, ok: false };
+        return { orgId, standing, state: "unavailable", ...empty };
       }
     }),
   );
-  const agentIds = [
-    ...new Set(
-      read.flatMap((r) => [
-        ...(r.view?.tasks ?? []).map((t) => t.agentId),
-        ...(r.view?.ended ?? []).map((t) => t.agentId),
-      ]),
-    ),
-  ];
-  const names = new Map(
-    agentIds.length
-      ? (
-          await db
-            .select({ id: schema.agents.id, name: schema.agents.name })
-            .from(schema.agents)
-            .where(inArray(schema.agents.id, agentIds))
-        ).map((a) => [a.id, a.name])
-      : [],
-  );
-  const agentOf = (id: string) => (names.has(id) ? { id, name: names.get(id) ?? "" } : null);
-  return {
-    workspaces: read.map((r) => ({
-      orgId: r.orgId,
-      standing: r.standing,
-      state: r.ok ? "ok" : "unavailable",
-      inProgress: (r.view?.tasks ?? []).slice(0, ACTIVITY_PER_WORKSPACE).map((t) => ({
-        runId: t.runId,
-        orgId: r.orgId,
-        agent: agentOf(t.agentId),
-        label: t.label,
-        status: t.status,
-        routine: t.routine?.name ?? null,
-        background: t.background,
-        betweenAgents: t.betweenAgents,
-        channelId: t.channelId,
-        threadId: t.threadId,
-        at: t.startedAt ?? t.createdAt,
-        tool: t.now?.tool ?? null,
-      })),
-      done: (r.view?.ended ?? []).slice(0, ACTIVITY_PER_WORKSPACE).map((t) => ({
-        runId: t.runId,
-        orgId: r.orgId,
-        agent: agentOf(t.agentId),
-        label: t.label,
-        status: t.status,
-        routine: t.routine?.name ?? null,
-        background: t.background,
-        betweenAgents: t.betweenAgents,
-        channelId: t.channelId,
-        threadId: t.threadId,
-        at: t.finishedAt,
-        tool: null,
-      })),
-      hidden: r.view?.hidden.total ?? 0,
-    })),
-    generatedAt: now.toISOString(),
-  };
-}
-
-export interface DougCentralChapter {
-  orgId: string;
-  name: string;
-  color: DougColor;
-  standing: DougCentralStanding;
-  state: "ok" | "unavailable";
-  facts: { decisions: number; inProgress: number; done: number; unread: number };
-  /** What the chapter says, in the person's language: the transcript, and the words the audio speaks. */
-  text: string;
-  /** Its audio can be asked for (`GET …/doug-central/briefing/{orgId}/audio`). */
-  audio: boolean;
-}
-
-export interface DougCentralBriefing {
-  lang: CardLang;
-  chapters: DougCentralChapter[];
-  /** The server speaks: with none, the apps show the chapters' text instead. */
-  audioAvailable: boolean;
-  generatedAt: string;
+  return { workspaces, generatedAt: now.toISOString() };
 }
 
 const plural = (n: number, one: string, many: string) => (n === 1 ? one : many);
@@ -212,25 +105,25 @@ export function chapterText(
   const words = WORDS[lang];
   const last =
     w.lastMessage?.fromDoug && w.lastMessage.text ? words.said(cutText(w.lastMessage.text, LAST_SAID_CHARS)) : "";
-  const parts =
-    w.standing === "suspended"
-      ? [words.suspended(w.name)]
-      : w.standing === "deleting"
-        ? [words.deleting(w.name)]
-        : w.standing === "hold"
-          ? [words.hold(w.name), last]
-          : w.state === "unavailable"
-            ? [words.unavailable(w.name)]
-            : [
-                `${w.name}.`,
-                facts.decisions === 0
-                  ? words.noDecisions
-                  : facts.decisions === 1
-                    ? words.oneDecision(facts.top?.title ?? "")
-                    : words.decisions(facts.decisions, facts.top?.title ?? ""),
-                words.work(facts.inProgress, facts.done),
-                last,
-              ];
+  const chapters = {
+    suspended: () => [words.suspended(w.name)],
+    deleting: () => [words.deleting(w.name)],
+    hold: () => [words.hold(w.name), last],
+    active: () =>
+      w.state === "unavailable"
+        ? [words.unavailable(w.name)]
+        : [
+            `${w.name}.`,
+            facts.decisions === 0
+              ? words.noDecisions
+              : facts.decisions === 1
+                ? words.oneDecision(facts.top?.title ?? "")
+                : words.decisions(facts.decisions, facts.top?.title ?? ""),
+            words.work(facts.inProgress, facts.done),
+            last,
+          ],
+  };
+  const parts = chapters[w.standing]();
   return cutText(parts.filter(Boolean).join(" ").replace(/\s+/g, " ").trim(), VOICE_OUT_MAX_CHARS);
 }
 

@@ -1,5 +1,6 @@
 import { redactCommon } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, isNull, schema } from "@dougbot/db";
+import type { BlockChange, BlockState as BlockStateView } from "@dougbot/ui/blocks/contracts";
 import {
   ACTED_STATE,
   type BlockSpec,
@@ -62,24 +63,7 @@ const holdsSecret = (values: Record<string, unknown>) =>
   );
 const OPTION_CHARS = 200;
 
-export interface BlockChange {
-  /** The person who set it last. */
-  by: string;
-  name: string;
-  at: string;
-  /** Drawn by the server among this many options. */
-  drawn?: number;
-}
-
-/** A block's shared state, as the apps and the agent read it. */
-export interface BlockStateView {
-  id: string;
-  version: number;
-  state: Record<string, unknown>;
-  changes: Record<string, BlockChange>;
-  /** Goes up on every change: the newest one wins in an app. */
-  rev: number;
-}
+export type { BlockChange, BlockStateView };
 
 type Row = typeof blockStates.$inferSelect;
 

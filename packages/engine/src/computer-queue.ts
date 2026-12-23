@@ -1,5 +1,6 @@
 import type { PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, inArray, isNull, or, rowsOf, type SQL, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { managesAgentSql } from "./audience";
 import { TtlCache } from "./cache";
 import { NotFoundError } from "./errors";
@@ -213,11 +214,7 @@ export async function publishQueueChanged(pubsub: PubSub | undefined, orgId: str
  * What a turn on the computer is for, in structured words and never its content: answering a person, asked by
  * another agent, a routine's run, or long work (ADR 0121). The ids are null when the author is gone.
  */
-export type QueuePurpose =
-  | { kind: "person"; userId: string | null }
-  | { kind: "agent"; agentId: string | null }
-  | { kind: "routine" }
-  | { kind: "work" };
+export type QueuePurpose = AppApi.QueuePurpose;
 
 export interface QueueWhere {
   channelId: string;

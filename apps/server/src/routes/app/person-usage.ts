@@ -11,7 +11,7 @@ import {
   setPersonLimits,
 } from "@dougbot/engine";
 import { nanoUsdToUsd, usdToNanoUsd } from "@dougbot/providers";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import {
   type AppDeps,
   body,
@@ -21,7 +21,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 import { PromptCache } from "./plan-usage";
 
@@ -177,32 +177,27 @@ export function personUsageRoutes(deps: AppDeps) {
   const { db } = deps;
   const notices = { db, pubsub: deps.adapters.pubsub };
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/usage/people",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/usage/people",
+    {
       summary: "Each person's AI use in the period, their limit this month and what they do now (view_usage)",
       request: { params: OrgParams, query: Period },
       responses: { 200: json(PeopleUsage), ...errors },
-    }),
+    },
     async (c) =>
       c.json(await peopleUsage(db, c.get("user").id, c.req.valid("param").orgId, periodOf(c.req.valid("query"))), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/usage/people.csv",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/usage/people.csv",
+    {
       summary: "One row per person per day: requests, tokens, cost, a plan's API estimate, agents (view_usage)",
       request: { params: OrgParams, query: Period },
       responses: { 200: { description: "CSV", content: { "text/csv": { schema: z.string() } } }, ...errors },
-    }),
+    },
     async (c) => {
       const csv = await peopleUsageCsv(
         db,
@@ -218,47 +213,38 @@ export function personUsageRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/usage/people/{userId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/usage/people/{userId}",
+    {
       summary: "A person's month: limit, use per day by agent, agents, recent work, agents they created",
       description:
         "Anyone's with `view_usage`, in US$; one's own, in percentages. A DM's work is a count, never a title.",
       request: { params: OrgParams.extend({ userId: z.string().min(1) }), query: Period },
       responses: { 200: json(PersonUsage), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, userId } = c.req.valid("param");
       return c.json(await personUsageDetail(db, c.get("user").id, orgId, userId, periodOf(c.req.valid("query"))), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/usage/limits",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/usage/limits",
+    {
       summary: "The monthly AI limits per person: the default, per role and per person (view_usage)",
       request: { params: OrgParams },
       responses: { 200: json(Limits), ...errors },
-    }),
+    },
     async (c) => c.json(limitsView(await getPersonLimits(db, c.get("user").id, c.req.valid("param").orgId)), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/usage/limits",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/usage/limits",
+    {
       summary: "Saves the monthly AI limits per person (configure and view_usage); audited",
       request: { params: OrgParams, body: body(Limits) },
       responses: { 200: json(Limits), ...errors },
-    }),
+    },
     async (c) => {
       const input = c.req.valid("json");
       const saved = await setPersonLimits(db, c.get("user").id, c.req.valid("param").orgId, {
@@ -272,32 +258,26 @@ export function personUsageRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/usage/limits/request",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/usage/limits/request",
+    {
       summary: "“Pedir mais”: the caller, at their limit, asks who decides for more this month",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ requestedAt: z.string() })), ...errors },
-    }),
+    },
     async (c) => c.json(await requestMoreUsage(notices, c.get("user").id, c.req.valid("param").orgId), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/usage/people/{userId}/raise",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/usage/people/{userId}/raise",
+    {
       summary: "Raises a person's limit for this month only (configure and view_usage)",
       request: {
         params: OrgParams.extend({ userId: z.string().min(1) }),
         body: body(z.object({ limitUsd: z.number().positive().max(1_000_000) })),
       },
       responses: { ...noContent, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, userId } = c.req.valid("param");
       await raisePersonLimit(notices, c.get("user").id, orgId, userId, usdToNanoUsd(c.req.valid("json").limitUsd));
@@ -305,16 +285,13 @@ export function personUsageRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/usage/people/{userId}/refuse",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/usage/people/{userId}/refuse",
+    {
       summary: "Refuses a person's request for more this month (configure and view_usage)",
       request: { params: OrgParams.extend({ userId: z.string().min(1) }) },
       responses: { ...noContent, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, userId } = c.req.valid("param");
       await refuseMoreUsage(notices, c.get("user").id, orgId, userId);

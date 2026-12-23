@@ -5,7 +5,6 @@ import {
   type Box,
   containsPoint,
   descendantsOf,
-  type NoteColor,
   placeBoxes,
   pointsBounds,
   resolveEnd,
@@ -252,9 +251,6 @@ export function failureKey(code: string | undefined): string {
 }
 
 // ── Notes ─────────────────────────────────────────────────────────────────────────────────────────────────────────
-
-/** The note colors in the web's order. */
-export const NOTE_ORDER: readonly NoteColor[] = ["yellow", "pink", "blue", "green", "purple", "gray"];
 
 /** A note's words' size on the canvas (world units). */
 export const NOTE_TEXT = 16;

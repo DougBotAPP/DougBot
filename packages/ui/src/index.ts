@@ -37,7 +37,6 @@ export {
   addLiveAgent,
   agentMotion,
   agentReactionOf,
-  getGaze,
   playAgentReaction,
   REACTION_SECONDS,
   reactionPose,
@@ -62,7 +61,7 @@ export {
   type BrainAgentLook,
   drawBrain,
 } from "./brain/portrait.js";
-export { BRAND_MARK_URL, BRAND_NAME, brandName, PIXEL_ART, setClientProductName, subscribeBrand } from "./brand/doug";
+export { BRAND_NAME, brandName, PIXEL_ART, setClientProductName, subscribeBrand } from "./brand/doug";
 export {
   assignDougColors,
   DOUG_COLOR_HEX,
@@ -171,15 +170,7 @@ export {
   RadioGroup,
   Switch,
 } from "./components/Checkbox";
-export {
-  AttentionNote,
-  Chip,
-  ChipButton,
-  type ChipProps,
-  type ChipTone,
-  CountBadge,
-  CountChip,
-} from "./components/Chip";
+export { Chip, ChipButton, type ChipProps, type ChipTone, CountBadge, CountChip } from "./components/Chip";
 export { ChipField, type ChipFieldOption, type ChipFieldProps, type ChipFieldToken } from "./components/ChipField";
 export { CodeInput, type CodeInputProps } from "./components/CodeInput";
 export { codeAndBold } from "./components/CodeWords";
@@ -233,7 +224,6 @@ export {
   DougBye,
   DougCarry,
   DougCheer,
-  DougLost,
   DougNap,
   DougPeek,
   DougPlug,
@@ -422,14 +412,13 @@ export {
   RunStrip,
   type RunWho,
   SkyStrip,
-  STRIP_CELL,
   WorkSweep,
 } from "./components/RunPixels";
 export { SavedNote } from "./components/SavedNote";
 export { AgentSearching } from "./components/SearchPixels";
 export { SearchSelect, type SearchSelectLabels, type SearchSelectProps } from "./components/SearchSelect";
 export { SectorMark } from "./components/SectorMark";
-export { Segmented, type SegmentedOption, SplitButton } from "./components/Segmented";
+export { Segmented, type SegmentedOption } from "./components/Segmented";
 export { ChosenValue, SEARCH_FROM, Select, type SelectOption, type SelectProps } from "./components/Select";
 export { SelectSearchContext, type SelectSearchWords } from "./components/SelectSearchContext";
 export { SettingNote, SettingRow, SettingsMore, SettingsSection } from "./components/Settings";
@@ -615,7 +604,7 @@ export {
 } from "./recurrence";
 export { fold, matchesWords } from "./search";
 export { IDLE_MS, lastInputAt, onSight, type Sight, sight, WINDOW_VISIBILITY_EVENT, watchSight } from "./sight";
-export { pixelBurst, pixelConfetti, sparkTones } from "./sky/burst";
+export { pixelBurst, sparkTones } from "./sky/burst";
 export { ditherCells, ditherSvg, ditherTones, ditherUrl } from "./sky/dither";
 export {
   drawSprite,
@@ -661,7 +650,6 @@ export {
   cityOf,
   FALLBACK_ZONES,
   filterZones,
-  isEuropeanTimeZone,
   offsetLabel,
   offsetMinutes,
   parseOffsetQuery,

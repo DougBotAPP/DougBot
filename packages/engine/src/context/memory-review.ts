@@ -9,10 +9,12 @@ import { BudgetExceededError, ForbiddenError, NotFoundError, UsageCapExceededErr
 import { publishListChanged, publishMessageCreated } from "../events";
 import { checkGuardrailPause, formatGuardrailPauseMessage, GUARDRAIL_PAUSED_ERROR } from "../guardrails";
 import { isMemoryReviewLine } from "../learned-words";
+import { messagePosition, messagePositionOf } from "../message-place";
 import { insertMessage, messageView } from "../messages";
 import { can, getMembership, requirePermission } from "../organizations";
 import { enqueue } from "../outbox";
 import { isRightHand } from "../right-hand";
+import { inChannelRun, mainTimelineSql } from "../run-scope";
 import { replyThreadOf } from "../runs";
 import { saveReviewedSkill } from "./learned-skills";
 import { applyMemoryReview, type MemoryReviewChange } from "./memory-review-apply";
@@ -236,19 +238,22 @@ async function hasActiveRunInConversation(
   threadId: string | null,
   excludeRunId?: string,
 ): Promise<boolean> {
-  const rows = await db
-    .select({ id: agentRuns.id, threadRootId: agentRuns.threadRootId, triggerMessageId: agentRuns.triggerMessageId })
+  const main = inChannelRun(sql`${agentRuns}`);
+  const [active] = await db
+    .select({ id: agentRuns.id })
     .from(agentRuns)
     .where(
       and(
         eq(agentRuns.orgId, orgId),
         eq(agentRuns.agentId, agentId),
         eq(agentRuns.channelId, channelId),
+        threadId ? and(eq(agentRuns.threadRootId, threadId), sql`not ${main}`) : main,
         inArray(agentRuns.status, [...ACTIVE_RUN_STATUSES]),
         excludeRunId ? sql`${agentRuns.id} <> ${excludeRunId}::uuid` : undefined,
       ),
-    );
-  return rows.some((r) => replyThreadOf(r) === threadId);
+    )
+    .limit(1);
+  return !!active;
 }
 
 async function postOrHoldNotice(
@@ -336,6 +341,20 @@ export async function flushHeldNotices(
   return notices.length;
 }
 
+// Every message advances exactly one review cursor. An ordinary thread root
+// stays in the main chat, a browser panel root belongs to its own thread.
+function reviewMessagesSql(orgId: string, channelId: string, threadId: string | null) {
+  return and(
+    eq(messages.orgId, orgId),
+    eq(messages.channelId, channelId),
+    isNull(messages.deletedAt),
+    threadId
+      ? sql`(${messages.threadId} = ${threadId}::uuid or
+          (${messages.threadId} is null and ${messages.id} = ${threadId}::uuid and ${messages.meta}->>'panelSession' = 'true'))`
+      : mainTimelineSql(),
+  );
+}
+
 async function latestMessageIdInConversation(
   db: Executor,
   orgId: string,
@@ -345,14 +364,7 @@ async function latestMessageIdInConversation(
   const [row] = await db
     .select({ id: messages.id })
     .from(messages)
-    .where(
-      and(
-        eq(messages.orgId, orgId),
-        eq(messages.channelId, channelId),
-        threadId ? eq(messages.threadId, threadId) : isNull(messages.threadId),
-        isNull(messages.deletedAt),
-      ),
-    )
+    .where(reviewMessagesSql(orgId, channelId, threadId))
     .orderBy(desc(messages.createdAt), desc(messages.id))
     .limit(1);
   return row?.id ?? null;
@@ -393,7 +405,15 @@ export async function recordReviewTurn(
   deps: { db: Database; pubsub?: PubSub },
   run: Pick<
     typeof agentRuns.$inferSelect,
-    "id" | "orgId" | "agentId" | "channelId" | "threadRootId" | "triggerMessageId" | "status" | "background"
+    | "id"
+    | "orgId"
+    | "agentId"
+    | "channelId"
+    | "threadRootId"
+    | "triggerMessageId"
+    | "replyInThread"
+    | "status"
+    | "background"
   >,
   input: { memoryCommitted: boolean; skillCommitted?: boolean },
 ): Promise<boolean> {
@@ -565,34 +585,16 @@ async function loadConversationMessages(
   hasUntrusted: boolean;
   earlierSuggestions: string[];
 }> {
-  let afterAt: Date | null = null;
-  if (afterMessageId) {
-    const [cursor] = await db
-      .select({ createdAt: messages.createdAt })
-      .from(messages)
-      .where(and(eq(messages.orgId, orgId), eq(messages.id, afterMessageId)));
-    afterAt = cursor?.createdAt ?? null;
-  }
-  let beforeAt: Date | null = null;
-  if (beforeMessageId) {
-    const [bound] = await db
-      .select({ createdAt: messages.createdAt })
-      .from(messages)
-      .where(and(eq(messages.orgId, orgId), eq(messages.id, beforeMessageId)));
-    beforeAt = bound?.createdAt ?? null;
-  }
-
   const rows = await db
     .select()
     .from(messages)
     .where(
       and(
-        eq(messages.orgId, orgId),
-        eq(messages.channelId, channelId),
-        threadId ? eq(messages.threadId, threadId) : isNull(messages.threadId),
-        isNull(messages.deletedAt),
-        afterAt ? gt(messages.createdAt, afterAt) : undefined,
-        beforeAt ? lte(messages.createdAt, beforeAt) : undefined,
+        reviewMessagesSql(orgId, channelId, threadId),
+        afterMessageId
+          ? sql`${messagePosition} > ${messagePositionOf(orgId, channelId, afterMessageId, "start")}`
+          : undefined,
+        beforeMessageId ? sql`${messagePosition} < ${messagePositionOf(orgId, channelId, beforeMessageId)}` : undefined,
       ),
     )
     .orderBy(desc(messages.createdAt), desc(messages.id))
@@ -613,7 +615,6 @@ async function loadConversationMessages(
   let hasUntrusted = false;
 
   for (const m of rows) {
-    if (beforeMessageId && m.id === beforeMessageId) continue;
     const meta = (m.meta ?? null) as Record<string, unknown> | null;
     if (isMemoryReviewLine(meta)) {
       const sug = meta?.skillSuggestion as SkillSuggestionMeta | undefined;

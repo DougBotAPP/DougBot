@@ -147,11 +147,6 @@ export function liveAgentCount() {
   return agents.size;
 }
 
-/** The current gaze point (client coordinates), if a page set one. */
-export function getGaze() {
-  return gaze;
-}
-
 /** Where avatars inside `[data-gaze]` look (client coordinates), or null to let them wander. */
 export function setGaze(point: { x: number; y: number } | null) {
   gaze = point;

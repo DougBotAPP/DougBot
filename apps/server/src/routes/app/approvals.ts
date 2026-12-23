@@ -29,6 +29,7 @@ import {
   OrgParams,
   requireSession,
   security,
+  sessionRoutes,
 } from "./context";
 
 const tags = ["Approvals"];
@@ -276,14 +277,12 @@ const Refuse = Decision.extend({
 export function approvalRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/approvals",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/approvals",
+    {
       summary: "Approvals you can see (admins: all; others: their agents' and their channels')",
       request: {
         params: OrgParams,
@@ -295,35 +294,29 @@ export function approvalRoutes(deps: AppDeps) {
         }),
       },
       responses: { 200: json(z.object({ approvals: z.array(Approval) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ approvals: await listApprovals(db, c.get("user").id, orgId, c.req.valid("query")) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/approvals/{approvalId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/approvals/{approvalId}",
+    {
       summary: "One approval",
       request: { params: ApprovalParams },
       responses: { 200: json(Approval), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, approvalId } = c.req.valid("param");
       return c.json(await getApproval(db, c.get("user").id, orgId, approvalId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/approvals/decide",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/approvals/decide",
+    {
       summary: 'Decide several at once (a card\'s "Aprovar tudo"): exactly these ids, the ones you may decide',
       request: {
         params: OrgParams,
@@ -357,7 +350,7 @@ export function approvalRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const result = await decideApprovals(
@@ -376,16 +369,13 @@ export function approvalRoutes(deps: AppDeps) {
   );
 
   // A separate route ensures an older server can never silently ignore the precondition.
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/approvals/{approvalId}/approve-point",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/approvals/{approvalId}/approve-point",
+    {
       summary: "Approve a single unchanged personal pointer movement without clicking",
       request: { params: ApprovalParams, body: body(z.object({ pointVersion: PointVersion }).strict()) },
       responses: { 200: json(Approval), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, approvalId } = c.req.valid("param");
       const view = await decideApproval(
@@ -402,16 +392,13 @@ export function approvalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/approvals/{approvalId}/approve-click",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/approvals/{approvalId}/approve-click",
+    {
       summary: "Approve a single unchanged personal button click",
       request: { params: ApprovalParams, body: body(z.object({ clickVersion: PointVersion }).strict()) },
       responses: { 200: json(Approval), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, approvalId } = c.req.valid("param");
       const view = await decideApproval(
@@ -467,19 +454,16 @@ export function approvalRoutes(deps: AppDeps) {
     );
   }
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/approvals/{approvalId}/cancel",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/approvals/{approvalId}/cancel",
+    {
       summary:
         "Withdraw an action approved ahead before its time (or its request, still waiting): its routine's run won't do it",
       description:
         "Of those who see it (as on the approvals list), who may decide it and who manages its routine: 404 for anyone else. 409 `approval.not_ahead` for an action that runs once approved, `approval.not_cancelable` once it ran or ended.",
       request: { params: ApprovalParams },
       responses: { 200: json(Approval), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, approvalId } = c.req.valid("param");
       const view = await cancelAheadApproval({ db, pubsub: adapters.pubsub }, c.get("user").id, orgId, approvalId);
@@ -488,28 +472,22 @@ export function approvalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/me/approval-cover",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/me/approval-cover",
+    {
       summary: "Who approves for me, and whom I approve for (ADR 0139)",
       request: { params: OrgParams },
       responses: { 200: json(ApprovalCovers), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await getMyCovers(db, c.get("user").id, orgId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/me/approval-cover",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/me/approval-cover",
+    {
       summary: "Choose who approves for me",
       description:
         "One person of the workspace, never you (400 `approval_cover.self`, `approval_cover.not_member`), until `endsAt` (in the future: 400 `approval_cover.ends_past`) or null. They decide in your name what is asked of you personally, never their own requests, a mailbox's actions or access for good; merge, deploy and the like only with `risky`. They hear it in their inbox.",
@@ -525,7 +503,7 @@ export function approvalRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(ApprovalCovers), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const input = c.req.valid("json");
@@ -533,28 +511,22 @@ export function approvalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/me/right-hand-approvals",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/me/right-hand-approvals",
+    {
       summary: "Whether the right hand approves for me, and within what (ADR 0139)",
       request: { params: OrgParams },
       responses: { 200: json(RightHandApprovals), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await getRightHandApprovals(db, c.get("user").id, orgId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/me/right-hand-approvals",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/me/right-hand-approvals",
+    {
       summary: "Let the right hand approve for me",
       description:
         "It decides only cards another agent posted from your own request, of the kinds turned on, and approves or passes them to you. The budget per agent is from 0 to US$ 50 (400 `right_hand_approvals.budget`); guidance at most 2,000 characters. Turning it on ends a pause.",
@@ -571,7 +543,7 @@ export function approvalRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(RightHandApprovals), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const input = c.req.valid("json");
@@ -579,18 +551,15 @@ export function approvalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/right-hand-decisions/{decisionId}/undo",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/right-hand-decisions/{decisionId}/undo",
+    {
       summary: "Desfazer what the right hand approved for someone",
       description:
         "For 24 hours (409 `right_hand.undo_expired`), by the person it decided for or who manages agents: a new agent is archived, settings go back (409 `right_hand.changed_since` when they moved). Three undone in a week pause it.",
       request: { params: OrgParams.extend({ decisionId: z.uuid() }) },
       responses: { ...noContent, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, decisionId } = c.req.valid("param");
       await undoRightHandDecision({ db, pubsub: adapters.pubsub }, c.get("user").id, orgId, decisionId);
@@ -598,18 +567,15 @@ export function approvalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/approval-covers/{userId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/approval-covers/{userId}",
+    {
       summary: 'End someone\'s cover: theirs, the one you give them ("Não quero cobrir"), or any as an admin',
       description:
         "The covered person, the person covering them or who manages members (403 otherwise; 404 `approval_cover.not_found`). The covered person hears it when someone else ends it.",
       request: { params: OrgParams.extend({ userId: z.string().min(1) }) },
       responses: { ...noContent, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, userId } = c.req.valid("param");
       await endCover({ db, pubsub: adapters.pubsub }, c.get("user").id, orgId, userId);
@@ -617,32 +583,26 @@ export function approvalRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/approval-rules",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/approval-rules",
+    {
       summary: 'What the agent runs without asking ("Aprovar sempre"), oldest first',
       request: { params: AgentParams },
       responses: { 200: json(z.object({ rules: z.array(ApprovalRule) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json({ rules: await listApprovalRules(db, c.get("user").id, orgId, agentId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/agents/{agentId}/approval-rules/{ruleId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/agents/{agentId}/approval-rules/{ruleId}",
+    {
       summary: "The agent asks again for this kind (admins and the agent's owner)",
       request: { params: AgentParams.extend({ ruleId: z.uuid() }) },
       responses: { ...noContent, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId, ruleId } = c.req.valid("param");
       await removeApprovalRule(db, c.get("user").id, orgId, agentId, ruleId);

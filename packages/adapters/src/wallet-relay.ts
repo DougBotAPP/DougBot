@@ -156,6 +156,8 @@ export interface WalletRelayClient {
   ): Promise<{ url: string; headers: Record<string, string> }>;
   /** `GET services`, kept five minutes; null while the relay can't be reached. */
   services(): Promise<WalletRelayServices | null>;
+  /** Time left on the relay's registration deadline, including for callers that pace their own retries. */
+  registrationWaitMs?(): number;
   /** The wallet service's own routes through the relay's passthrough, for `createZimMediaOver`. */
   transport(): ZimMediaTransport;
   /**
@@ -179,6 +181,17 @@ export interface WalletRelayClient {
 const SERVICES_TTL_MS = 5 * 60_000;
 /** How long a relay that didn't answer (or a registration that failed, or an identity refused) is remembered. */
 export const WALLET_RELAY_AWAY_MS = 60_000;
+
+/** Retry-After on a relay refusal, in seconds or HTTP date form. Bound the timer as for registration. */
+export function walletRelayRetryAfterMs(res: Response, now = Date.now()) {
+  const raw = res.headers.get("retry-after")?.trim() ?? "";
+  const delay = /^\d+(?:\.\d+)?$/.test(raw)
+    ? Number(raw) * 1000
+    : /^[A-Z][a-z]{2}, .* GMT$/.test(raw)
+      ? Date.parse(raw) - now
+      : 0;
+  return Number.isFinite(delay) && delay > 0 ? Math.min(Math.ceil(delay), 2 * 3600_000) : 0;
+}
 
 /** Where the client says what happened to its identity: the server's log. */
 export interface WalletRelayLog {
@@ -224,12 +237,6 @@ export function createWalletRelayClient(o: {
       note: "Credits this server's workspaces bought before (a restore from a backup older than the first registration, for one) are under that other identity. To get them back, ask DougBot's operator to attach this server to it again: they check it is yours, then give <id>.<secret>, stored here with `main.ts wallet-relay-attach <id>.<secret>` (docs/adr/doug-0135-doug-wallet.md §5).",
     });
   };
-  /** A refusal's `retry-after`, in ms: how long to wait before asking again (at most two hours). */
-  const retryAfterMs = (res: Response) => {
-    const seconds = Number(res.headers.get("retry-after"));
-    return Number.isFinite(seconds) && seconds > 0 ? Math.min(seconds * 1000, 2 * 3600_000) : 0;
-  };
-
   const away = (why: string) => {
     answered = false;
     awayUntil = now() + WALLET_RELAY_AWAY_MS;
@@ -248,10 +255,12 @@ export function createWalletRelayClient(o: {
     answered = true;
     awayUntil = 0;
   };
-  /** Refuses at once while the relay was away less than a minute ago: nothing waits on it more than once a minute. */
+  const registrationWaitMs = () => Math.max(0, heldUntil - now());
+  /** An independently paced caller can retry an outage, but still honors the relay's deadline. */
   const guard = (evenIfAway = false) => {
-    if (now() < (evenIfAway ? heldUntil : awayUntil))
-      throw new WalletRelayUnreachableError("away less than a minute ago");
+    const wait = registrationWaitMs();
+    if (wait) throw new WalletRelayUnreachableError(`away until registration retry in ${wait} ms`);
+    if (!evenIfAway && now() < awayUntil) throw new WalletRelayUnreachableError("away less than a minute ago");
   };
   /** A stored identity this server can't use: said in the log, the wallet unavailable for a minute, then read again. */
   const identityTrouble = (error: WalletRelayIdentityError) => {
@@ -284,7 +293,8 @@ export function createWalletRelayClient(o: {
         const refused = await WalletRelayError.from(res);
         // A failed registration is kept a minute, as an answer that never came, or as long as the relay asks.
         away(`registration refused (${res.status} ${refused.code})`);
-        heldUntil = now() + retryAfterMs(res);
+        const at = now();
+        heldUntil = at + walletRelayRetryAfterMs(res, at);
         awayUntil = Math.max(awayUntil, heldUntil);
         throw refused;
       }
@@ -326,8 +336,13 @@ export function createWalletRelayClient(o: {
       }
       throw error;
     }
-    if (stored) identified = true;
-    return stored ?? (await register());
+    if (stored) {
+      identified = true;
+      return stored;
+    }
+    // A competing registration can finish while this caller is still reading the store.
+    guard(evenIfAway);
+    return register();
   }
 
   const authHeaders = (who: WalletRelayIdentity, org?: string): Record<string, string> => ({
@@ -434,6 +449,7 @@ export function createWalletRelayClient(o: {
     },
 
     services: readServices,
+    registrationWaitMs,
 
     transport(): ZimMediaTransport {
       return async (method, path, body, contentType, timeoutMs = 30_000) => {

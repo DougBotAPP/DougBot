@@ -13,7 +13,7 @@ import {
   readGithubImport,
   ValidationError,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { bodyLimit } from "hono/body-limit";
 import { apiError, errorResponse } from "../../http/errors";
 import { githubAppOf } from "../github-app";
@@ -27,7 +27,7 @@ import {
   OrgParams,
   requireSession,
   routineConnectorDeps,
-  security,
+  sessionRoutes,
 } from "./context";
 
 const tags = ["Agents"];
@@ -226,6 +226,7 @@ const ImportedSources = z
  */
 export function agentImportRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   app.use(
     "/organizations/:orgId/imports",
@@ -260,12 +261,9 @@ export function agentImportRoutes(deps: AppDeps) {
     },
   };
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/agent-imports/github",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/agent-imports/github",
+    {
       summary: "Read the files behind a GitHub link to import (nothing is saved)",
       description:
         "A file link reads that file. A folder link reads, relative to the folder: its Markdown/JSON/YAML, `agents/` (one level of folders), `skills/` (SKILL.md and other Markdown), `cron/jobs.json` and `memory/*.md` (newest first), up to 200 files and 8 MB (4 MB per file). A private repository (github.com answers 404) is read through the workspace's GitHub for who edits any agent: the GitHub App's token for it, else the GitHub connection's, never sent to the app. `github.repo_missing` says in `connection` how the GitHub connection fared (`none`, `refused`, `ok`) and in `app` whether the GitHub App is installed on some account for the workspace.",
@@ -288,7 +286,7 @@ export function agentImportRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(ImportedFiles), ...errors },
-    }),
+    },
     async (c) => {
       const result = await readGithubImport(
         { db: deps.db, fetch: deps.extras?.http, resolveHost: deps.extras?.resolveHost, github },
@@ -300,12 +298,9 @@ export function agentImportRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/imports",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/imports",
+    {
       summary: "Plan (dryRun) or apply an import (admins)",
       description: `Every item comes back as create, update (made by an earlier import of this package and changed), unchanged or skip with the reason. Applying never brings chat history; routines arrive active (with their next run) and skills on for the agents that had them. One apply creates or updates at most ${IMPORT_LIMITS.perApply} items (\`import.too_many_items\`): apply a big import in chunks of \`pick\`, in the plan's order; each call is safe to repeat.`,
       request: {
@@ -323,7 +318,7 @@ export function agentImportRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(ImportPlan), ...errors, 413: errorResponse("Over 32 MB") },
-    }),
+    },
     async (c) => {
       const blobs = deps.extras?.artifacts?.blobs;
       if (!blobs) throw new Error("storage is not configured on this server");
@@ -338,12 +333,9 @@ export function agentImportRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/imports/files",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/imports/files",
+    {
       summary: "Copy one of an imported agent's files into its folder in the Drive (admins)",
       description:
         "The file lands as `<agent's name>/<path>`, keeping the source's folders, made by the agent and seen by the whole workspace. A name the folder already has is never overwritten (`exists`). Files with keys or sign-ins are refused (`import.secret_file`). The Drive's limits apply: 50 MB a file, the workspace's storage and daily uploads (409).",
@@ -369,7 +361,7 @@ export function agentImportRoutes(deps: AppDeps) {
         413: errorResponse("The file is too large"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const artifacts = deps.extras?.artifacts;
       if (!artifacts) throw new Error("storage is not configured on this server");
@@ -394,36 +386,30 @@ export function agentImportRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/imports",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/imports",
+    {
       summary: "What this workspace brought from other apps (admins)",
       description:
         "One entry per source package, in the order they first came, with how many of each kind came. A channel that was here already isn't counted.",
       request: { params: OrgParams },
       responses: { 200: json(ImportedSources), ...errors },
-    }),
+    },
     async (c) => {
       const sources = await importedSources(deps.db, c.get("user").id, c.req.valid("param").orgId);
       return c.json({ sources }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/export",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/export",
+    {
       summary: "Download this workspace as an import bundle (admins)",
       description:
         "Agents, skills (SKILL.md), public channels with their agents, scheduled routines and the memory everyone can see. Never keys, connections, computers, runs, usage, audit or messages.",
       request: { params: OrgParams },
       responses: { 200: json(Bundle), ...errors },
-    }),
+    },
     async (c) => {
       const bundle = await exportBundle(deps.db, c.get("user").id, c.req.valid("param").orgId);
       const day = new Date().toISOString().slice(0, 10);

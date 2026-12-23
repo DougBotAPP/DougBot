@@ -8,6 +8,9 @@
  *   bun packages/engine/eval/instructions-ab.ts ab --model haiku --repeat 2 --concurrency 4 --out /tmp/ab-haiku.json
  *   bun packages/engine/eval/instructions-ab.ts ab --model sonnet --repeat 2 --only mencao-credito,never-email
  *
+ *   # The same turns at one reasoning effort (docs/adr/doug-0093-stable-cli-session.md):
+ *   bun packages/engine/eval/instructions-ab.ts ab --model opus --effort medium --repeat 3 --out /tmp/ab-medium.json
+ *
  *   # The system text and tool list of the full-featured profile, for apps/server/scripts/brain-floor.ts:
  *   bun packages/engine/eval/instructions-ab.ts floor-input --dir /tmp/floor
  *
@@ -135,7 +138,7 @@ const newStats = (): CliStats => ({
 let seq = 0;
 
 /** One agent turn on the `claude` CLI (`--json-schema`), as a `ModelResult`. Retries once when the CLI itself fails. */
-export function claudeAgent(model: string, stats: CliStats, cwd: string) {
+export function claudeAgent(model: string, stats: CliStats, cwd: string, effort?: string) {
   return async (request: ModelRequest): Promise<ModelResult> => {
     const out = laidOut(request);
     const system = [toolsText(out.tools), PROTOCOL, systemText(out.system)].filter(Boolean).join("\n\n");
@@ -154,6 +157,7 @@ export function claudeAgent(model: string, stats: CliStats, cwd: string) {
             "-p",
             "--model",
             model,
+            ...(effort ? ["--effort", effort] : []),
             "--no-session-persistence",
             "--output-format",
             "json",
@@ -266,14 +270,16 @@ async function ab() {
   const cases = INSTRUCTION_CASES.filter((c) => (!only || only.includes(c.id)) && (!areas || areas.includes(c.area)));
   const cwd = mkdtempSync(join(tmpdir(), "instructions-ab-"));
   const stats = newStats();
-  const agent = claudeAgent(model, stats, cwd);
+  const effort = arg("effort");
+  const agent = claudeAgent(model, stats, cwd, effort);
   const jobs = Array.from({ length: repeat }, (_, rep) => cases.map((c) => ({ c, rep: rep + 1 }))).flat();
   const started = Date.now();
   const results = await pool(jobs, concurrency, async ({ c, rep }) => {
+    const caseStarted = performance.now();
     try {
       const r = await runInstructionCase(c, agent);
       process.stdout.write(`${r.ok ? "PASS" : "FAIL"} ${model} #${rep} ${c.area}/${c.id} ${r.reasons.join("; ")}\n`);
-      return { ...r, rep };
+      return { ...r, rep, ms: Math.round(performance.now() - caseStarted) };
     } catch (e) {
       process.stdout.write(`ERROR ${model} #${rep} ${c.id}: ${(e as Error).message.slice(0, 300)}\n`);
       return {
@@ -306,6 +312,7 @@ async function ab() {
   const report = {
     label: arg("label") ?? "",
     model,
+    ...(effort ? { effort } : {}),
     repeat,
     at: new Date().toISOString(),
     wallMs: Date.now() - started,

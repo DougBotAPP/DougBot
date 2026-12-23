@@ -175,17 +175,6 @@ export async function detachWaits(db: Database, runId: string, waits: Detach[]):
   });
 }
 
-/** One wait: `detachWaits` with the interim result `interimText`. */
-export function detachWait(
-  db: Database,
-  run: Pick<AgentRun, "id">,
-  waitId: string,
-  interimText: string,
-  info: { kind: WaitKind; from: string },
-) {
-  return detachWaits(db, run.id, [{ waitId, text: interimText, ...info }]);
-}
-
 const MEANWHILE = "Meanwhile the person wrote; their message follows.";
 
 /** What the run reads now for a wait it stops waiting on, and who its late notice will be from. */

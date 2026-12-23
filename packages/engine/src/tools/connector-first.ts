@@ -188,8 +188,9 @@ export async function connectorFirst(
   tools: { usable: ToolDefinition[]; all: ToolDefinition[] },
 ): Promise<string | null> {
   if (input.code !== undefined || input.target === "file") return null;
-  const person = await ownerOnlyPerson(ctx);
-  const states = await connectorStates(ctx.db, ctx.orgId, catalog, { usable: tools.usable, listed: tools.all }, person);
+  const states = await connectorStates(ctx.db, ctx.orgId, catalog, { usable: tools.usable, listed: tools.all }, () =>
+    ownerOnlyPerson(ctx),
+  );
   const service = serviceAsked(input, states);
   if (!service || service.state === "soon" || service.state === "unavailable") return null;
   if (service.state === "own_numbers") return null;
@@ -254,8 +255,9 @@ export async function browserFirst(
 ): Promise<{ content: string; connectors: string[] } | null> {
   const ids = [...new Set(urls.flatMap(connectorsForUrl))];
   if (ids.length === 0) return null;
-  const person = await ownerOnlyPerson(ctx);
-  const states = await connectorStates(ctx.db, ctx.orgId, catalog, { usable: tools.usable, listed: tools.all }, person);
+  const states = await connectorStates(ctx.db, ctx.orgId, catalog, { usable: tools.usable, listed: tools.all }, () =>
+    ownerOnlyPerson(ctx),
+  );
   const found = states.filter(
     (s) => s.state !== "soon" && s.state !== "unavailable" && ids.some((id) => s.names.includes(id)),
   );

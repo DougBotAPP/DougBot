@@ -37,3 +37,26 @@ test("typed hidden columns: quoted names keep their spaces and commas", () => {
     invalid: ['"Bad"'],
   });
 });
+
+// 498d772369 and b4c2c7adba: SQL names must survive quoting without expanding access to other tables.
+test("every rule preserves its exact components and only plain legacy spellings can alias a table", () => {
+  const names = [...SAMPLES.filter(Boolean), "dbo", "ClientesNFSe", "users", " CPF ", "Nome do cliente", "José"];
+  for (const schema of names) {
+    for (const table of names) {
+      const pair = [schema, table];
+      const rule = identPath(pair);
+      expect(parseIdentPath(rule, 2)).toEqual(pair);
+      expect(app.parseIdentPath(rule, 3)).toEqual(["public", ...pair]);
+      const lower = pair.map((part) => part.toLowerCase());
+      const legacy = lower.every((p) => /^[a-z_][a-z0-9_$]*$/.test(p));
+      expect(tableRuleNames(schema, table)).toEqual([...new Set([rule, ...(legacy ? [lower.join(".")] : [])])]);
+      for (const column of names) {
+        const triple = [...pair, column];
+        const formatted = app.identPath(triple);
+        expect(parseIdentPath(formatted, 3)).toEqual(triple);
+        expect(app.hiddenColumnOf(formatted)).toBe(formatted);
+        expect(app.parseIdentPath(formatted, 2)).toBeNull();
+      }
+    }
+  }
+});

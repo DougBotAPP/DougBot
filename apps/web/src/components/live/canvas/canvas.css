@@ -310,16 +310,6 @@ html:not([data-pointer]) .cnv__plane:focus-visible {
 .cnv-file > * {
   pointer-events: none;
 }
-.cnv-file__plain {
-  display: flex;
-  align-items: center;
-  gap: var(--space-2);
-  height: 100%;
-  padding: var(--space-4);
-  border-radius: var(--radius-lg);
-  background: var(--raised);
-  box-shadow: var(--e1);
-}
 
 /* A picture on its way: the sky forming (ImageMaking's look), who asked and the prompt at the bottom. */
 .cnv-pending {
@@ -1394,7 +1384,6 @@ html:not([data-pointer]) .cnv-layer__pick:focus-visible {
   object-fit: cover;
   box-shadow: 0 0 0 1px var(--line2);
 }
-.cnv-insp__ai,
 .cnv-insp__acts {
   display: flex;
   flex-wrap: wrap;

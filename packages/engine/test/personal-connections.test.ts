@@ -712,17 +712,25 @@ describe("what others may know of it", () => {
     expect(team.label).toBe("Linear");
   });
 
-  test("what a run holds counts the team's and its person's own, never someone else's", async () => {
-    const { walter, bia } = await walterWithLinear();
+  test("d0c078caed: the catalog resolves personal connections for this caller alone", async () => {
+    const { walter, bia, mine } = await walterWithLinear();
     const catalog = { oauthApps: {} };
-    const linear = (person: string | null) =>
-      connectorStates(f.db, f.org.id, catalog, { usable: [], listed: [] }, person).then((all) =>
-        all.find((c) => c.names.includes("linear")),
-      );
-    // Held and not listed: nothing is said of it for Walter. For Bia it isn't connected at all.
-    expect(await linear(walter.id)).toBeUndefined();
-    expect((await linear(bia.id))?.state).not.toBeUndefined();
-    expect((await linear(null))?.state).not.toBeUndefined();
+    for (const person of [walter.id, bia.id, null, walter.id]) {
+      for (const listed of [[], [{ connectionId: mine.id }]]) {
+        const tools = { usable: [], listed };
+        const direct = await connectorStates(f.db, f.org.id, catalog, tools, person);
+        const lazy = await connectorStates(f.db, f.org.id, catalog, tools, async () => person);
+        expect(lazy).toEqual(direct);
+        const linear = lazy.find((c) => c.names.includes("linear"));
+        if (person === walter.id) {
+          if (listed.length) expect(linear).toMatchObject({ state: "not_given", connectionIds: [mine.id] });
+          else expect(linear).toBeUndefined();
+        } else {
+          expect(linear?.state).toBeDefined();
+          expect(linear?.connectionIds).toEqual([]);
+        }
+      }
+    }
   });
 
   test("an agent's 'Aprovar sempre' rules on a person's own connection are listed to that person only", async () => {
