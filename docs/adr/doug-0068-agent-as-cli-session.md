@@ -658,3 +658,18 @@ Measured with eight real messages to the right hand in a workspace it already an
 (medians; fresh + 0.1 × cache read + 1.25 × cache write + output): 167,327 effective tokens before, 77,844 after; 47.0 s
 before, 42.6 s after; 10 of 10 checks in every run. `packages/engine/test/shared-opening.test.ts` holds the opening to
 one text for an owner, a member, a channel and nobody.
+
+## Addendum 2026-12-23 (2): no listing nobody uses, and no answer written twice
+
+Read call by call against another agent product on the same plan and the same tasks, two more things spent the plan:
+
+- **Claude Code's own listing.** Every new session writes, uncached, the list of the skills and sub-agents that ship
+  with Claude Code. Those about its own terminal (keyboard shortcuts, status line, its settings, its schedules) mean
+  nothing to an agent in a chat: they are off for a session's work turns (`CLI_LISTING_SETTINGS` in the runner's
+  `brain.ts`), and the useful ones keep their name without the description. A turn with the person's own MCP servers and a delegated task
+  keep the whole list. The skills a workspace gives an agent are never touched.
+- **An answer held and written again.** A reply held back at the end of a turn was told "end your turn without any
+  text and it is posted as it is". Claude Code doesn't allow that ending: it asks for visible text, and the model wrote
+  the whole answer again, which went out joined to the first. The way out is now the silence word (`heldNudge`; also
+  what `pass` and `react` ask for), and with no judge, a reply that is the held one written again goes out alone
+  (`restatesHeld`). `packages/engine/test/kept-replies.test.ts` holds both.

@@ -325,6 +325,7 @@ import {
   type LearnSignal,
   localPathsCited,
   reportRunFailure,
+  restatesHeld,
   type TurnEndDecision,
   toolsNamed,
   triedCalls,
@@ -3563,12 +3564,14 @@ async function executeRunInner(
   /**
    * What a message of the run says when it held a reply back (`held`): `words` alone when they stand on their own, the
    * held reply with them, or the held reply alone when they add nothing ("nothing to add", "see above", no words).
-   * A judge error keeps both: nothing it wrote is lost.
+   * With no judge, or on its error, both go out so nothing it wrote is lost, but for a reply that is the held one
+   * written again (`restatesHeld`): people read it once.
    */
   const heldWords = async (words: string): Promise<string> => {
     const held = transcript?.held;
     if (!held) return words;
     if (!words) return held;
+    const unjudged = () => (restatesHeld(held, words) ? ("reply" as const) : ("both" as const));
     const read =
       deps.conductJudges !== false && judge
         ? await heldReplyRead(judge, {
@@ -3577,8 +3580,8 @@ async function executeRunInner(
             runId: run.id,
             held,
             reply: words,
-          }).catch(() => "both" as const)
-        : "both";
+          }).catch(unjudged)
+        : unjudged();
     return read === "reply" ? words : read === "held" ? held : `${held}\n\n${words}`;
   };
 

@@ -1023,6 +1023,37 @@ export const BRAIN_BUILTIN_TOOLS = [
   "Task",
   "Agent",
 ] as const;
+/**
+ * Claude Code's bundled skills and helper agents an agent here has no use for (doug-0068 addendum
+ * 2026-12-23 (2)): its listing of them goes whole into every new session's first message, out of the shared cache. What
+ * tunes the CLI itself is off; what helps with work stays, by name alone. An unknown name is ignored by the CLI.
+ */
+export const CLI_LISTING_SETTINGS = {
+  skillOverrides: {
+    ...Object.fromEntries(
+      [
+        "update-config",
+        "keybindings-help",
+        "fewer-permission-prompts",
+        "loop",
+        "schedule",
+        "workflow-authoring",
+        "plugin-authoring",
+        "claude-approvals",
+        "eval-builder",
+        "init",
+        "run",
+      ].map((name) => [name, "off"] as const),
+    ),
+    ...Object.fromEntries(
+      ["claude-api", "dataviz", "code-review", "simplify", "security-review"].map(
+        (name) => [name, "name-only"] as const,
+      ),
+    ),
+  },
+  deniedAgents: ["Agent(claude-code-guide)", "Agent(statusline-setup)"],
+} as const;
+
 /** A plan turn's own tools (ADR 0053 §3, 0109): reading, a shell our prompt tool keeps read-only, ToolSearch; no edits. */
 export const PLAN_BUILTIN_TOOLS = ["Bash", "Read", "Glob", "Grep", "ToolSearch"] as const;
 /** Claude Code's web tools, which ours replace on a brain turn. */
@@ -4026,21 +4057,33 @@ export class BrainManager {
       env.MCP_TOOL_TIMEOUT = String(PERMISSION_WAIT_MS + 5 * 60_000);
     }
     const settingsFile = path.join(dir, "settings.json");
+    const permissionSettings = claudePermissionSettings(
+      mode,
+      allow,
+      undefined,
+      // Every command reaches our prompt tool: plain reads pass there at once, secrets never.
+      {
+        promptReads: true,
+        ...(this.opts.runnerHome ? { runnerHome: this.opts.runnerHome } : {}),
+        ...(asks === "always" ? { asksFirst: true } : {}),
+      },
+    );
+    // The owner's own Claude Code (`personalMcp`) keeps its skills and agents as they set them.
+    const leanListing = mode === "work" && req.personalMcp !== true;
     const settings = delegated
       ? // The turn's rules are the worker's to apply: none of the CLI's own tools is left for them.
         { disableAllHooks: true, env: accountSettingsEnv(undefined, model) }
       : {
-          ...claudePermissionSettings(
-            mode,
-            allow,
-            undefined,
-            // Every command reaches our prompt tool: plain reads pass there at once, secrets never.
-            {
-              promptReads: true,
-              ...(this.opts.runnerHome ? { runnerHome: this.opts.runnerHome } : {}),
-              ...(asks === "always" ? { asksFirst: true } : {}),
-            },
-          ),
+          ...permissionSettings,
+          ...(leanListing
+            ? {
+                skillOverrides: CLI_LISTING_SETTINGS.skillOverrides,
+                permissions: {
+                  ...permissionSettings.permissions,
+                  deny: [...permissionSettings.permissions.deny, ...CLI_LISTING_SETTINGS.deniedAgents],
+                },
+              }
+            : {}),
           // With the owner's own settings loaded (`personalMcp`), theirs decide the computer's own sign-in.
           ...(ctx.accountHome
             ? { env: accountSettingsEnv(plan, model) }

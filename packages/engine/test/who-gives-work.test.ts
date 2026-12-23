@@ -142,6 +142,23 @@ describe("a reply that turns a request away", () => {
     "Falta só o valor da verba diária. Qual é?",
     "The order must come with an invoice.",
   ];
+  // A finished report says "not changed" of one thing and "out of the format" of another, far apart: no refusal.
+  test("a long report is not a refusal for two phrases about different things", () => {
+    const risks = Array.from({ length: 12 }, (_, i) => `| Médio | O módulo ${i + 1} soma sem arredondar o total. |`);
+    const report = [
+      "Corrigi os quatro erros e os testes passam.",
+      "## Riscos que ficaram (não alterei)",
+      ...risks,
+      "| Baixo | O valor sai fora do formato brasileiro. |",
+    ].join("\n");
+    expect(turnsAwayWhoAsked(report)).toBe(false);
+    // The same words in the same breath still are one.
+    expect(turnsAwayWhoAsked("Não alterei nada: o pedido veio fora do formato.")).toBe(true);
+  });
+  test.each(REFUSALS)("inside a long reply too: %s", (line) => {
+    const filler = "O resumo da semana segue abaixo, com os números de cada loja. ".repeat(20);
+    expect(turnsAwayWhoAsked(`${filler}${line} ${filler}`)).toBe(true);
+  });
   test.each(REFUSALS)("caught: %s", (line) => expect(turnsAwayWhoAsked(line)).toBe(true));
   test.each(ANSWERS)("not caught: %s", (line) => expect(turnsAwayWhoAsked(line)).toBe(false));
 

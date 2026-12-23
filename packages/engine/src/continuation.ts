@@ -15,7 +15,7 @@ import { asksGatedAction, INSTINCT_NUDGE, LEAVE_CRITERION } from "./instinct";
 import { askWithOptionalText, type Judge } from "./judge";
 import type { NoticeKind } from "./notices";
 import { notifyRunFailed } from "./notification-producers";
-import { ANSWER_NUDGE } from "./reply-policy";
+import { ANSWER_NUDGE, NO_REPLY } from "./reply-policy";
 import { goalForJudge, goalReminder, type RunGoal } from "./run-goal";
 import { readRunTools } from "./run-proof";
 import { deliverNoticeToRun } from "./run-resume";
@@ -125,9 +125,40 @@ export function withJudgeGap(nudge: string, gap: string) {
     : nudge;
 }
 
-/** An unposted reply can still go out if the next turn has nothing better to add. */
+/**
+ * An unposted reply can still go out if the next turn has nothing better to add. It says so with the silence word, never
+ * with an empty turn: Claude Code refuses to end a turn with no text and asks for one, and the model then wrote its whole
+ * answer again (docs/adr/doug-0068, addendum 2026-12-23 (2)).
+ */
 export const heldNudge = (nudge: string) =>
-  `Not posted yet: nobody has seen your reply above. ${nudge} If that reply already gives them what they asked, end your turn without any text and it is posted as it is; otherwise write the whole reply they will read.`;
+  `Not posted yet: nobody has seen your reply above. ${nudge} If that reply already gives them what they asked, answer with only ${NO_REPLY} and it is posted as it is: never write it again. Otherwise write the whole reply they will read.`;
+
+/** The words that carry what a text says: numbers and words of four letters or more, without case or accents. */
+const tellingWords = (text: string) =>
+  new Set(
+    (
+      text
+        .normalize("NFD")
+        .replace(/\p{M}/gu, "")
+        .toLowerCase()
+        .match(/[\p{L}\p{N}]+/gu) ?? []
+    ).filter((w) => w.length >= 4 || /\d/.test(w)),
+  );
+
+/** How much of the held reply's words the new one must carry to be that reply written again. */
+const RESTATED_SHARE = 0.6;
+/** A held reply with fewer telling words than this is too short to measure. */
+const RESTATED_MIN_WORDS = 12;
+
+/** Whether `reply` is `held` written again: both together would say everything twice. Read in code, with no judge. */
+export function restatesHeld(held: string, reply: string): boolean {
+  const before = tellingWords(held);
+  if (before.size < RESTATED_MIN_WORDS) return held.trim() === reply.trim();
+  const after = tellingWords(reply);
+  let kept = 0;
+  for (const w of before) if (after.has(w)) kept++;
+  return kept / before.size >= RESTATED_SHARE;
+}
 
 /** What a run posts after a reply it held back: its new words alone, both, or only the held ones. */
 export type HeldReplyRead = "reply" | "both" | "held";

@@ -1807,12 +1807,16 @@ test.if(posix)(
     expect(wargs[wargs.indexOf("--permission-mode") + 1]).toBe("acceptEdits");
     const wsettings = JSON.parse(readFileSync(wargs[wargs.indexOf("--settings") + 1] as string, "utf8")) as {
       permissions: { allow: string[]; ask: string[]; deny: string[] };
+      skillOverrides: Record<string, string>;
     };
     // Inline code reaches the prompt tool, where the server decides it (a mission's card, elsewhere ordinary work).
     expect(wsettings.permissions.deny).not.toContain("Bash(python3 -c*)");
     expect(wsettings.permissions.ask).toContain("Bash(python3 -c*)");
     expect(wsettings.permissions.deny).toContain("Bash(gh auth token*)");
     expect(wsettings.permissions.deny).not.toContain("Edit");
+    // Claude Code's own housekeeping skills and agents stay out of every session's first message (doug-0068).
+    expect(wsettings.skillOverrides).toMatchObject({ "update-config": "off", "code-review": "name-only" });
+    expect(wsettings.permissions.deny).toContain("Agent(statusline-setup)");
     expect(wsettings.permissions.allow).not.toContain("Bash(cat *)");
     // Every push reaches the prompt tool, even past the owner's allow rules, which reads where it goes.
     expect(wsettings.permissions.ask).toEqual([...PUSH_ASK_RULES, ...INLINE_CODE_DENY_RULES]);

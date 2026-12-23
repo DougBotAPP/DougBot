@@ -321,7 +321,7 @@ export function createPassToolSource(): ToolSource {
       }
       const reason = typeof input.reason === "string" ? cutText(input.reason.trim(), 300) : "";
       return {
-        content: "Passed: nothing is posted. End your turn now without any text.",
+        content: `Passed: nothing is posted. End your turn now with only ${NO_REPLY}.`,
         data: { passed: { reason } },
       };
     },
