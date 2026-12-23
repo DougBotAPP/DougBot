@@ -1,12 +1,16 @@
 import { isPaidReturn } from "@dougbot/client/lib/billing";
 import { createFileRoute } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
+import { useChannelsKept } from "@/chat/channel-keep-alive";
 import { agentPanelSearch, threadSearch } from "@/lib/open-param";
 import { AutoCall } from "@/live-voice/AutoCall";
 import { DmPage } from "@/pages/DmPage";
 import { requestRealtime } from "@/realtime/DeferredRealtimeProvider";
 
-/** Direct message with an agent (sidebar "Agentes"). */
+/**
+ * Direct message with an agent (sidebar "Agentes"). Inside the workspace its page is drawn by the kept conversations
+ * (`KeptChannels`, chat/channel-keep-alive.tsx), as a channel's; this route then draws only what goes over it.
+ */
 export const Route = createFileRoute("/org/$orgId/dm/agent/$agentId")({
   // As in a channel, a ready conversation can replace its skeleton immediately.
   pendingMinMs: 0,
@@ -31,6 +35,7 @@ export const Route = createFileRoute("/org/$orgId/dm/agent/$agentId")({
     const { agentId } = Route.useParams();
     const { m, call } = Route.useSearch();
     const navigate = Route.useNavigate();
+    const kept = useChannelsKept();
     // Held past the address: the call's own dialogs stay once `?call=` is dropped from it.
     const [callIn] = useState(() => call ?? null);
     useEffect(() => {
@@ -38,7 +43,7 @@ export const Route = createFileRoute("/org/$orgId/dm/agent/$agentId")({
     }, []);
     return (
       <>
-        <DmPage key={agentId} target={{ agentId }} focusMessageId={m} />
+        {kept ? null : <DmPage key={agentId} target={{ agentId }} focusMessageId={m} />}
         {callIn && (
           <AutoCall
             agentId={agentId}

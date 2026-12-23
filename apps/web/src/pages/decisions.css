@@ -401,7 +401,7 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
   .dc:is(.page, .dc--part) .dc-head {
     margin-bottom: 5px;
   }
-  .dc-row :is(.dc-row__act .ac-btn, .ac-btn.dc-row__act):has(.ac-btn__label) > svg {
+  .dc-row :is(.dc-row__act .ac-btn, .ac-btn.dc-row__act) > svg:is(.ac-btn__label ~ *, :has(~ .ac-btn__label)) {
     display: none;
   }
 }
@@ -422,7 +422,10 @@ html:not([data-pointer]) .dc-row__main:focus-visible {
   .dc:is(.page, .dc--part) .dc-row__meta {
     font-size: 12px;
   }
-  .dc:is(.page, .dc--part) .dc-row :is(.dc-row__act .ac-btn, .ac-btn.dc-row__act):has(.ac-btn__label) > svg {
+  .dc:is(.page, .dc--part)
+    .dc-row
+    :is(.dc-row__act .ac-btn, .ac-btn.dc-row__act)
+    > svg:is(.ac-btn__label ~ *, :has(~ .ac-btn__label)) {
     display: none;
   }
 }

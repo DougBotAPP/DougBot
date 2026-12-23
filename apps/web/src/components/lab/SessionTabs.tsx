@@ -8,6 +8,7 @@
  * click, the menu key) renames it for everyone in the conversation (addendum 2026-12-11), as F2 and a double click do,
  * and closes it. A server without sessions shows none of it.
  */
+
 import {
   type ConversationSession,
   SESSION_TITLE_MAX,
@@ -46,6 +47,7 @@ import {
 } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { onScreen } from "@/chat/on-screen";
 import { RenameField } from "@/components/RenameField";
 import { type DmTabs, tabSessions } from "@/hooks/useDmTabs";
 import { type MenuEntry, openContextMenu } from "@/lib/context-menu";
@@ -117,6 +119,8 @@ function BackgroundTab({ orgId, channelId }: { orgId: string; channelId: string 
 
 type TabProps = { channelId: string; name: string; parallel?: DmTabs };
 export function SessionTabs({ channelId, name, parallel }: TabProps) {
+  // Its place in the header, until the directory says what each tab is.
+  if (parallel?.partial) return <div className="lab-sessions" aria-busy="true" />;
   // A conversation's tabs are its own: another conversation starts from what it kept.
   return <SessionTabStrip key={channelId} channelId={channelId} name={name} parallel={parallel} />;
 }
@@ -458,7 +462,7 @@ function SessionTabStrip({ channelId, name, parallel }: TabProps) {
       : start.mutate(undefined, {
           onSuccess: ({ session }) => {
             if (session) keep(openSessionTab(openKeys, sessionRootKey(session, [session])));
-            document.querySelector<HTMLTextAreaElement>(".ac-composer textarea")?.focus();
+            onScreen(".ac-composer textarea")?.focus();
           },
           onError: failed,
         });

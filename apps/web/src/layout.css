@@ -247,8 +247,28 @@ html:has(.shell) body {
   overflow: visible;
   box-shadow: none;
 }
+/* The refresh bar's place over the shell (RefetchBar), always there: no box of its own in the row. */
+.refetch-bar {
+  position: absolute;
+  inset: 0 0 auto;
+  height: 0;
+}
 .shell__pages > .shell__main {
   height: auto;
+}
+/* A conversation kept while another is on screen (chat/channel-keep-alive.tsx): its box waits beside the sheet, the
+   size it had, and nothing in it is styled, laid out, drawn, focused or read out. Only properties that no element
+   inside inherits: `visibility` or `pointer-events` here would make every style in it again on the way back. */
+@supports (content-visibility: hidden) {
+  .shell__pages > [data-kept-away] {
+    content-visibility: hidden;
+    position: absolute;
+    top: 0;
+    left: -200%;
+    width: 100%;
+    height: 100%;
+    animation: none;
+  }
 }
 
 /* "The MacBook Air went offline": a thin neutral strip on top of the work area, one line, our attention
@@ -830,7 +850,9 @@ html[data-sidebar-resizing] .shell > .sidebar {
    panels, the wiki's and the calendar's) shows its thumb only while the pointer is on it or the keyboard moves through
    it. The scrollbar is still drawn, clear, so nothing moves when it shows. Through the token: Chrome repaints a
    scrollbar when its element's style changes, never for a `:hover` that only its pseudo-elements read. A list of
-   columns, not every box: a rule on every box would restyle a long chat's whole subtree on each hover. */
+   columns, not every box: a rule on every box would restyle a long chat's whole subtree on each hover. A caret in a
+   field moves through no list, and opening a conversation puts it in the composer: counted, the whole conversation was
+   restyled each time. */
 :is(
   .sidebar__scroll,
   .shell__main,
@@ -845,7 +867,7 @@ html[data-sidebar-resizing] .shell > .sidebar {
   .cal-agenda,
   .cal-week__scroll,
   .onb
-):not(:hover, :has(:focus-visible)) {
+):not(:hover, :has(:focus-visible:not(textarea, input, [contenteditable]))) {
   --scroll-thumb: transparent;
 }
 /* The kit's 8px scrollbar sits at the sidebar's edge, in room kept whether the list scrolls or not, and the 4px of the
@@ -1747,12 +1769,13 @@ html:not([data-pointer]) .member-row--add:focus-visible {
  */
 .ac-list__row:has(> .ac-avatar:first-child + .list-col > :nth-child(2)) {
   align-items: flex-start;
+  --row-rest: center;
 }
 .ac-list__row > .ac-avatar:first-child:has(+ .list-col > :nth-child(2)) {
   translate: 0 calc(11px - var(--cap-mid) - 50%);
 }
-.ac-list__row:has(> .ac-avatar:first-child + .list-col > :nth-child(2)) > :not(.ac-avatar, .list-col) {
-  align-self: center;
+.ac-list__row.ac-list__row > .ac-avatar:first-child + .list-col ~ :not(.ac-avatar, .list-col) {
+  align-self: var(--row-rest, auto);
 }
 
 /* Memory and proposals */
@@ -4038,8 +4061,8 @@ html:not([data-pointer]) .profile-trigger:focus-visible {
 }
 /* A list of workspaces: an action's 16 glyph ("Adicionar conta") in the middle of the marks' 20 column, so every name
    starts at one edge. */
-.ac-menu:has(.ac-menu__leading > .org-mark) .ac-menu__item > .ac-icon:first-child {
-  margin-inline: 2px;
+.ac-menu:has(.ac-menu__leading > .org-mark) {
+  --menu-glyph-in: 2px;
 }
 /* Your name and @ start beside your face, the name's capitals at its top, and what the face's height can't hold goes on
    under it at the menu's width: a face never owns a column, and a long name or @ wraps whole, never past the edge. */
@@ -6001,7 +6024,7 @@ html:not([data-pointer]) .catalog-tile:focus-visible {
 .cflow__title:has(> .ac-captop) {
   align-items: flex-start;
 }
-.cflow__title:has(> .ac-captop) > :first-child {
+.cflow__title > :first-child:is(.ac-captop, :has(~ .ac-captop)) {
   translate: none;
 }
 .cflow__steps {
@@ -9481,12 +9504,12 @@ a.machine-row__name:hover {
 .outage.ai-limit:has(> .ac-brand:first-child) > .ac-brand:first-child {
   translate: none;
 }
-.outage.ai-limit:has(> .ac-brand:first-child) > .outage__text > b {
+.outage.ai-limit > .ac-brand:first-child ~ .outage__text > b {
   display: block;
   margin-block-start: calc(var(--cap-top) - 11px);
 }
 @supports (top: 1lh) {
-  .outage.ai-limit:has(> .ac-brand:first-child) > .outage__text > b {
+  .outage.ai-limit > .ac-brand:first-child ~ .outage__text > b {
     margin-block-start: calc(var(--cap-top) - 0.5lh);
   }
 }
@@ -10455,11 +10478,11 @@ html:not([data-pointer]) .newag__addrow:focus-visible {
 .newag__role-head:has(> .ac-avatar) {
   align-items: flex-start;
 }
-.newag__role-head:has(> .ac-avatar) > .newag__role-name > b {
+.newag__role-head > .ac-avatar ~ .newag__role-name > b {
   margin-block-start: calc(var(--cap-top) - 13px);
 }
 @supports (top: 1lh) {
-  .newag__role-head:has(> .ac-avatar) > .newag__role-name > b {
+  .newag__role-head > .ac-avatar ~ .newag__role-name > b {
     margin-block-start: calc(var(--cap-top) - 0.5lh);
   }
 }
@@ -11707,7 +11730,7 @@ html:not([data-pointer]) .agp-cell:focus-visible {
   gap: 0;
   padding-top: 0;
 }
-.agp-work:has(> .ac-grouphead) > :not(.ac-grouphead, .agp-ficha__card) {
+.agp-work > :not(.ac-grouphead, .agp-ficha__card):is(.ac-grouphead ~ *, :has(~ .ac-grouphead)) {
   margin-top: 10px;
 }
 /* One line each: the key (24), its label, the value with its note after it on its line, then the chevron or a button.
@@ -13393,11 +13416,14 @@ html[data-menu-overlay] .shell {
 }
 .sidebar:not([data-rail="true"]) .sidebar__item:has(> .ac-avatar + .sidebar__item-text > .sidebar__item-role) {
   align-items: flex-start;
+  --row-rest: center;
 }
 .sidebar:not([data-rail="true"])
-  .sidebar__item:has(> .ac-avatar + .sidebar__item-text > .sidebar__item-role)
-  > :not(.ac-avatar, .sidebar__item-text) {
-  align-self: center;
+  .sidebar__item.sidebar__item
+  > .ac-avatar
+  + .sidebar__item-text
+  ~ :not(.ac-avatar, .sidebar__item-text) {
+  align-self: var(--row-rest, auto);
 }
 .sidebar:not([data-rail="true"]) .sidebar__item-text > .sidebar__item-label {
   line-height: 20px;
@@ -14704,10 +14730,10 @@ html:not([data-pointer]) .channel__latest-btn.ac-btn:focus-visible {
 }
 /* With their boxes gone, the name and the step stand over the bar's sky themselves, as its other pieces do (the
    bar's children); unpositioned, the sky would paint over them. */
-.ac-typing__agents:has(> .ac-typing__step) > * {
+.ac-typing__agents > :is(.ac-typing__step, .ac-typing__step ~ *, :has(~ .ac-typing__step)) {
   position: relative;
 }
-.ac-typing__agents:has(> .ac-typing__step) > b {
+.ac-typing__agents > b:is(.ac-typing__step ~ *, :has(~ .ac-typing__step)) {
   white-space: normal;
 }
 .ac-typing__step {
@@ -15426,28 +15452,12 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
 .settings-row__lead:has(> .settings-row__text > :nth-child(2)) > .settings-row__text {
   display: contents;
 }
-.settings-row__lead:has(> .settings-row__text > :nth-child(2)) > .settings-row__text > :first-child {
+.settings-row__lead.settings-row__lead > .settings-row__text > :first-child:not(:only-child) {
   grid-column: 2;
   grid-row: 1;
   align-self: center;
 }
-.settings-row__lead:has(> .settings-row__text > :nth-child(2)):has(
-    > .settings-row__icon:not(:has(> .ac-avatar, > .ac-brand, > .ac-rolemark))
-  )
-  > .settings-row__text
-  > :first-child {
-  margin-block-start: calc(var(--cap-top) - 9px);
-}
-@supports (top: 1lh) {
-  .settings-row__lead:has(> .settings-row__text > :nth-child(2)):has(
-      > .settings-row__icon:not(:has(> .ac-avatar, > .ac-brand, > .ac-rolemark))
-    )
-    > .settings-row__text
-    > :first-child {
-    margin-block-start: calc(var(--cap-top) - 0.5lh);
-  }
-}
-.settings-row__lead:has(> .settings-row__text > :nth-child(2)) > .settings-row__text > :nth-child(n + 2) {
+.settings-row__lead.settings-row__lead > .settings-row__text.settings-row__text > :nth-child(n + 2) {
   grid-column: 1 / -1;
 }
 /* An empty status node leaves no row and no gap in a MediaRow. */
@@ -15473,10 +15483,10 @@ html:not([data-pointer]) .ac-typing__see:focus-visible {
 }
 .settings-row--lead:has(> .settings-row__end > .ac-switch)
   > .settings-row__text:has(> .settings-row__status:not(:empty))
-  > :first-child,
+  > :first-child:where(.settings-row__label, .ac-hintline, .settings-tool),
 .settings-row--lead:not(.settings-row--open, :has(> .settings-row__end))
   > .settings-row__text:has(> .settings-row__status:not(:empty))
-  > :first-child {
+  > :first-child:where(.settings-row__label, .ac-hintline, .settings-tool) {
   flex: 1 1 24ch;
   max-width: max-content;
   min-width: 0;
@@ -15750,10 +15760,10 @@ html:not([data-pointer]) .app-icons__agent:focus-visible {
   }
   .settings-row--lead:has(> .settings-row__end > .ac-switch)
     > .settings-row__text:has(> .settings-row__status)
-    > :first-child,
+    > :first-child:where(.settings-row__label, .ac-hintline, .settings-tool),
   .settings-row--lead:not(.settings-row--open, :has(> .settings-row__end))
     > .settings-row__text:has(> .settings-row__status)
-    > :first-child {
+    > :first-child:where(.settings-row__label, .ac-hintline, .settings-tool) {
     flex: 1 1 24ch;
     max-width: max-content;
     min-width: 0;

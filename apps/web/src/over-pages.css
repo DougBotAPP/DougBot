@@ -36,11 +36,19 @@
     align-items: stretch;
     min-height: 0;
   }
-  .shell__main:not(.shell__main--chat) :has(.page-split) > * {
-    flex-shrink: 0;
-  }
-  .shell__main:not(.shell__main--chat) :has(.page-split) > :is(:has(.page-split), .page-split) {
+  /* Asked of the element itself and of its neighbours, not of what holds them: see test/has-cost.ts. */
+  .shell__main.shell__main:not(.shell__main--chat) * > :is(.page-split, :has(.page-split)) {
     flex: 1 1 auto;
+  }
+  .shell__main:not(.shell__main--chat)
+    *
+    > :where(:not(.page-split, :has(.page-split))):is(
+      .page-split ~ *,
+      :has(.page-split) ~ :where([class]),
+      :has(~ .page-split),
+      :has(~ * .page-split)
+    ) {
+    flex-shrink: 0;
   }
   /* The columns reach the work area's foot; a list under the split (Aprovações' missions) keeps the page's room
      there, or its edge is cut by the sheet's. */
@@ -143,7 +151,7 @@
   > .ac-msg:has(
     > .ac-msg__body > .ag-rcs:nth-last-child(1 of :not(.ac-msg__actions, .ac-visually-hidden)) > .ag-rc--talk:last-child
   )
-  + * {
+  + :where([class]) {
   --row-gap: var(--msg-part-gap);
 }
 .channel__messages > .ac-msg {

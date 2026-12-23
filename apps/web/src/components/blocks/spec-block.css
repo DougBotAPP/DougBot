@@ -646,7 +646,7 @@ html:not([data-pointer]) .spec-block__card:focus-visible {
   flex-wrap: wrap;
   align-items: flex-start;
 }
-.spec-block__row:has(> .spec-block__poster) > * {
+.spec-block__row > :is(.spec-block__poster, .spec-block__poster ~ *, :has(~ .spec-block__poster)) {
   flex: 1 1 240px;
 }
 .spec-block__row > .spec-block__poster {
@@ -1547,7 +1547,7 @@ html:not([data-pointer]) .spec-block__slide-hit:focus-visible {
   flex-wrap: wrap;
   align-items: flex-start;
 }
-.spec-block__row:has(> .spec-block__poster-wrap) > * {
+.spec-block__row > :is(.spec-block__poster-wrap, .spec-block__poster-wrap ~ *, :has(~ .spec-block__poster-wrap)) {
   flex: 1 1 240px;
 }
 .spec-block__row > .spec-block__poster-wrap {

@@ -98,6 +98,8 @@ export const walletCharges = pgTable(
     index("wallet_charges_unsent_index").on(t.wallet, t.service).where(sql`${t.sentAt} IS NULL`),
     // What a wallet was charged after a balance was read (§6).
     index("wallet_charges_sent_index").on(t.wallet, t.sentAt),
+    // A batch marked sent or refused, by its key: without it each one read the whole table.
+    index("wallet_charges_batch_index").on(t.batchId).where(sql`${t.batchId} IS NOT NULL`),
   ],
 );
 

@@ -155,8 +155,11 @@ test("on a phone the screen and its covers ship as one box, one block with its l
   // descenders, given back where the words reach under the button (a banner after them keeps its gap).
   const keys = `${body} > .dsk.is-control > .dsk-line`;
   expect(await ships(COMPUTER, `src/${COMPUTER}`, keys, PHONE)).toEqual(["min-height:0"]);
-  const words = `${body}:not(:has(> .cmp-banner)) > .dsk.is-control > .dsk-line > :last-child`;
-  expect(await ships(COMPUTER, `src/${COMPUTER}`, words, PHONE)).toEqual(["margin-bottom:-4px"]);
+  const free = `${body}:not(:has(> .cmp-banner))`;
+  expect(await ships(COMPUTER, `src/${COMPUTER}`, free, PHONE)).toEqual(["--words-end:-4px"]);
+  expect(await ships(COMPUTER, `src/${COMPUTER}`, `${keys} > :last-child`, PHONE)).toEqual([
+    "margin-bottom:var(--words-end,0)",
+  ]);
   // The phone's keyboard up: no share of the room over the box, at the sheet's top. The share glides there and back
   // unless less motion is asked: in control it rests at its share, under any bound a glide could aim at.
   const typing = await ships(
@@ -205,7 +208,11 @@ test("the window's wait with no bar to set its column ships each line in the mid
   expect(wait).toEqual(expect.arrayContaining(["text-align:center", "padding-inline-end:0"]));
   // The icon flows with the words, so it leads the first line wherever that line starts once centred.
   expect(await ships(COMPUTER, `src/${COMPUTER}`, `${none} > .ac-iconline`)).toContain("display:block");
-  const lead = await ships(COMPUTER, `src/${COMPUTER}`, `${none} > .ac-iconline > :first-child`);
+  const lead = await ships(
+    COMPUTER,
+    `src/${COMPUTER}`,
+    ".cmp-prep .setup-wait > .ac-iconline:not(.setup-progress--steps ~ *) > :first-child",
+  );
   expect(lead).toEqual(
     expect.arrayContaining([
       "margin-inline-end:8px",

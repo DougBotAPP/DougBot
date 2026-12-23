@@ -1,7 +1,7 @@
-import { type ConversationSession, type DmTab, keys } from "@dougbot/client";
+import { type ConversationSession, type DirectMessage, type DmTab, keys } from "@dougbot/client";
 import { latestTab } from "@dougbot/client/lib/dm-tabs";
 import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useSyncExternalStore } from "react";
 import { useApi } from "@/api/context";
 import { STORAGE_KEYS, sessionStore, storage } from "@/lib/storage";
 
@@ -15,6 +15,8 @@ export interface DmTabs {
   rename: (id: string, title: string) => Promise<void>;
   refresh: () => void;
   busy: boolean;
+  /** Known only from the list of DMs, its directory still on its way: which one is in front, not yet what each is. */
+  partial?: true;
 }
 
 // The original channel keeps its historical chains. Each new tab is a whole DM, addressed by channel id.
@@ -43,11 +45,41 @@ export function tabSessions(legacy: ConversationSession[], base: string, tabs: D
 const frontKey = (userId: string, orgId: string, base: string | undefined) =>
   `${STORAGE_KEYS.sessionTabs}.active.${userId}.${orgId}.${base}`;
 
-/** Puts a DM's tab in front before its page opens: a link that names that conversation (`/c/<channel>`). */
-export function frontDmTab(userId: string, orgId: string, base: string, id: string) {
-  const key = frontKey(userId, orgId, base);
+/** An agent's tabs as the list of DMs already here knows them, until the directory answers. */
+const listedTabs = (dm: DirectMessage | undefined): Directory | undefined =>
+  dm && {
+    tabs: [dm, ...(dm.tabs ?? [])].map((c) => ({
+      id: c.channelId,
+      startedAt: c.openedAt ?? c.lastMessage?.createdAt ?? "",
+      name: null,
+      title: null,
+      used: Boolean(c.lastMessage),
+      lastAt: c.lastMessage?.createdAt ?? null,
+    })),
+  };
+
+/** The tab picked in this window where the browser keeps no storage, and who is told when a front tab changes. */
+const picked = new Map<string, string>();
+const watchers = new Set<() => void>();
+const watchFront = (told: () => void) => {
+  watchers.add(told);
+  return () => void watchers.delete(told);
+};
+
+function setFront(key: string, id: string) {
   sessionStore.set(key, id);
   storage.set(key, id);
+  if (sessionStore.get(key) === id) picked.delete(key);
+  else picked.set(key, id);
+  for (const told of watchers) told();
+}
+
+/**
+ * Puts a DM's tab in front: a row or a link that names that conversation (`/c/<channel>`). Its page may already be
+ * there, kept hidden (chat/channel-keep-alive.tsx): it shows this tab when it comes back.
+ */
+export function frontDmTab(userId: string, orgId: string, base: string, id: string) {
+  setFront(frontKey(userId, orgId, base), id);
 }
 
 export function useDmTabs(
@@ -60,7 +92,6 @@ export function useDmTabs(
   const qc = useQueryClient();
   const key = keys.dmTabs(orgId, userId, base);
   const local = frontKey(userId, orgId, base);
-  const [picked, setPicked] = useState<{ local: string; id: string }>();
   const initialPost = useRef<{ id: string; body: string } | null>(null);
   const directory = useQuery({
     queryKey: key,
@@ -73,18 +104,21 @@ export function useDmTabs(
   });
   // This window's own choice; a window just opened goes to the conversation said to last, wherever that was (another
   // window, the desktop app, the phone), else, from a server that doesn't say when, to this browser's last choice.
-  const chosen = picked?.local === local ? picked.id : sessionStore.get(local);
-  const wanted = chosen ?? latestTab(directory.data?.tabs ?? [])?.id ?? storage.get(local);
+  const chosen = useSyncExternalStore(watchFront, () => sessionStore.get(local) ?? picked.get(local) ?? null);
+  // Until the directory answers, a round trip later, the list of DMs says which conversation is in front: its messages
+  // show at once. Never in the place of one picked here that the list doesn't have.
+  const listed = directory.isPending
+    ? listedTabs(qc.getQueryData<DirectMessage[]>(keys.dms(orgId))?.find((d) => d.channelId === base))
+    : undefined;
+  const partial = Boolean(listed && (!chosen || listed.tabs.some((t) => t.id === chosen)));
+  const known = directory.data ?? (partial ? listed : undefined);
+  const wanted = chosen ?? latestTab(known?.tabs ?? [])?.id ?? storage.get(local);
   const ready = Boolean(base && agentId && directory.data);
   // Kept for this window, so a message in another conversation never takes the screen from under the person.
   useEffect(() => {
     if (ready && base && !sessionStore.get(local)) sessionStore.set(local, wanted ?? base);
   }, [ready, base, local, wanted]);
-  const select = (id: string) => {
-    sessionStore.set(local, id);
-    storage.set(local, id);
-    setPicked({ local, id });
-  };
+  const select = (id: string) => setFront(local, id);
   const create = useMutation({
     mutationFn: async (initial?: string) => {
       if (!agentId) throw new Error("Missing agent");
@@ -101,12 +135,13 @@ export function useDmTabs(
       select(channelId);
     },
   });
-  if (base && agentId && api.dms.tabs && directory.isPending) return null;
+  if (base && agentId && api.dms.tabs && !known && directory.isPending) return null;
   if (!base || !agentId || !api.dms.tabs) return;
-  if (!directory.data?.tabs.some((t) => t.id === base))
+  if (!known?.tabs.some((t) => t.id === base))
     return { error: directory.error ?? new Error("Missing DM"), retry: () => void directory.refetch() };
-  const entries = directory.data.tabs;
+  const entries = known.tabs;
   return {
+    ...(partial && { partial }),
     entries,
     active: entries.find((t) => t.id === wanted)?.id ?? base,
     select,

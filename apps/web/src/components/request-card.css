@@ -677,11 +677,14 @@ html:not([data-pointer]) .rq__more:focus-visible {
    the end. One main button beside ghosts (Depois, or a waiting card's Lembrar depois and Concluído after it) grows into
    their row and they keep their place there; two main buttons keep their widths. */
 @media (max-width: 640px) {
-  .rq__foot:not(:has(> .ac-btn ~ .ac-btn)):not(:has(.ac-btn--ghost)) > .ac-btn {
+  .rq__foot.rq__foot > .ac-btn.ac-btn:not(.ac-btn--ghost, .ac-btn ~ *, :has(~ .ac-btn), :has(~ * .ac-btn--ghost)) {
     flex: 1 1 100%;
   }
-  .rq__foot:has(.ac-btn--ghost):not(:has(> .ac-btn:not(.ac-btn--ghost) ~ .ac-btn:not(.ac-btn--ghost)))
-    > .ac-btn:not(.ac-btn--ghost) {
+  .rq__foot.rq__foot
+    > .ac-btn.ac-btn:not(.ac-btn--ghost):is(.ac-btn--ghost ~ *, :has(~ .ac-btn--ghost), :has(~ * .ac-btn--ghost)):not(
+      .ac-btn:not(.ac-btn--ghost) ~ *,
+      :has(~ .ac-btn:not(.ac-btn--ghost))
+    ) {
     flex: 1 1 auto;
   }
   /* That button takes the room the time left's spring would: the time left still ends its line. */
