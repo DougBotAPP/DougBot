@@ -31,6 +31,12 @@ set of data (Chrome with no graphics card, so the GPU process's CPU stands for t
 5. **A poll slows down when it finds nothing**: the list of tasks asks every 3 s while there is one, and every 15 s
    while there is none (`taskManagerPoll`).
 6. **What the server reads often has its index**: the wallet's charges by batch (`wallet_charges_batch_index`).
+7. **The first screen comes in one go.** Its code was some 250 small files, found one import after another. What only
+   signed-in pages import of it is now three (`shell`, `sidebar`, `chat`, `apps/web/vite-first-screen.ts`), all its
+   files are asked for as index.html is read (`vite-route-preload.ts`), a direct conversation's messages leave as soon as
+   the boot says which it is, and a page whose code is here draws with no skeleton first (`lib/ready-lazy.ts`): React
+   holds a skeleton it has shown for 300 ms. Visitors' pages weigh what they did, and the build refuses files that
+   import each other.
 
 ## Consequences
 

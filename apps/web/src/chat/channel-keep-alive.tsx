@@ -7,7 +7,6 @@ import {
   Component,
   createContext,
   createRef,
-  lazy,
   memo,
   type ReactNode,
   Suspense,
@@ -18,6 +17,7 @@ import {
 } from "react";
 import { ChannelSkeleton } from "@/chat/ChannelSkeleton";
 import { KEPT_AWAY } from "@/chat/on-screen";
+import { readyLazy } from "@/lib/ready-lazy";
 
 /**
  * The last conversations opened stay mounted, out of sight, so going back to one is a switch and not a new page: its
@@ -45,9 +45,15 @@ export const DM_ROUTE_IDS = {
 export const KEPT_CHANNELS = 6;
 
 export const loadChannelPage = () => import("@/pages/ChannelPage");
-export const LazyChannelPage = lazy(() => loadChannelPage().then((m) => ({ default: m.ChannelPage })));
+export const LazyChannelPage = readyLazy(() => loadChannelPage().then((m) => ({ default: m.ChannelPage })));
 export const loadDmPage = () => import("@/pages/DmPage");
-export const LazyDmPage = lazy(() => loadDmPage().then((m) => ({ default: m.DmPage })));
+export const LazyDmPage = readyLazy(() => loadDmPage().then((m) => ({ default: m.DmPage })));
+
+/** The page's code of the conversation an address opens: on its way, or null when it is here or none opens. */
+export function conversationReady(pathname: string): Promise<void> | null {
+  const kind = /^\/org\/[^/]+\/(c|dm)\//.exec(pathname)?.[1];
+  return kind === "c" ? LazyChannelPage.ready() : kind === "dm" ? LazyDmPage.ready() : null;
+}
 
 /** A conversation in the pool, with what its address asked of it when it was last on screen. */
 export interface KeptChannel {
