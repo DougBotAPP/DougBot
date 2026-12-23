@@ -68,17 +68,26 @@ describe("Parar is immediate", () => {
     expect(cancels(state)).toHaveLength(1);
   });
 
-  test("Esc with an empty composer stops right away", async () => {
+  test("Esc never stops an agent: not from the page, not from the empty composer", async () => {
     const { state, ev } = await open();
     await ev({ type: "agent.run", ...ids, status: "running" });
     await settle(2);
     await esc();
     await settle(2);
-    expect(screen().queryByRole("dialog")).toBeNull();
+    const box = screen().getByRole("combobox", { name: /Mensagem para/ });
+    box.focus();
+    await act(async () => fireEvent.keyDown(box, { key: "Escape" }));
+    await settle(2);
+    expect(cancels(state)).toHaveLength(0);
+    // Its button still does, and offers no key.
+    const stop = screen().getByRole("button", { name: "Parar a Ada" });
+    expect(stop.getAttribute("title") ?? "").not.toContain("Esc");
+    await act(async () => fireEvent.click(stop));
+    await settle(2);
     expect(cancels(state)).toHaveLength(1);
   });
 
-  test("Esc that closes a card opened under the pointer stops nothing and goes no further; the next one stops", async () => {
+  test("Esc that closes a card opened under the pointer stops nothing and goes no further", async () => {
     const { state, ev } = await open();
     await ev({ type: "agent.run", ...ids, status: "running" });
     await settle(2);
@@ -104,9 +113,6 @@ describe("Parar is immediate", () => {
     } finally {
       window.removeEventListener("keydown", onKey);
     }
-    await act(async () => fireEvent.keyDown(box, { key: "Escape" }));
-    await settle(2);
-    expect(cancels(state)).toHaveLength(1);
   });
 
   test("Esc in the conversation's search stops nothing, the second one neither", async () => {
@@ -122,11 +128,6 @@ describe("Parar is immediate", () => {
     await act(async () => fireEvent.keyDown(search, { key: "Escape" }));
     await settle(2);
     expect(cancels(state)).toHaveLength(0);
-    // From the page itself, Esc still stops it.
-    search.blur();
-    await esc();
-    await settle(2);
-    expect(cancels(state)).toHaveLength(1);
   });
 
   test("Esc in a field of the agent's page in the panel stops nothing under it", async () => {

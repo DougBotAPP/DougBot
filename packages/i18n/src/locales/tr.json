@@ -27609,7 +27609,7 @@
     "refresh": "Yenile",
     "stop": "Durdur",
     "stopping": "Durduruluyor…",
-    "stopHint": "Görevi durdur · Esc",
+    "stopHint": "Görevi durdur",
     "confirmTitle": "{{name}} görevi durdurulsun mu?",
     "kept": "Şimdiye kadar yapılanlar korunur.",
     "continue": "Devam etsin",

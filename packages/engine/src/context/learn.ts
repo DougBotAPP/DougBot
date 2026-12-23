@@ -17,7 +17,7 @@ import {
 import { modelInfo } from "@dougbot/providers";
 import { recordAgentActions } from "../agent-actions";
 import { steeredByOthers } from "../authority";
-import { callLine, type LearnSignal, type RunCall, runCalls } from "../continuation";
+import { callLine, type LearnSignal, quotedOf, type RunCall, runCalls } from "../continuation";
 import { inSessionSql, sessionWindowOfRun } from "../conversation-sessions";
 import { UsageCapExceededError } from "../errors";
 import { cutMarked, cutText } from "../format";
@@ -622,7 +622,8 @@ export async function learnRun(
       `m${i + 1} ${isTrustedMessage(m) ? "" : "[untrusted] "}[${cutMarked(conversation.names.get(m.id) ?? "?", 200)}]: ${cutText(m.body, 1500)}`,
   );
   const steps = calls.map(
-    (c, i) => `s${i + 1} ${readsOutside(c) ? "[outside] " : ""}${callLine(c.name, c.input, c.result)}`,
+    (c, i) =>
+      `s${i + 1} ${readsOutside(c) ? "[outside] " : ""}${callLine(c.name, c.input, c.result, "", quotedOf(c.name, calls))}`,
   );
   const header = [
     cutMarked(`Agent: @${agent.handle} (${agent.role})`, 1000),

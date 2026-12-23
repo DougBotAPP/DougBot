@@ -9,7 +9,6 @@ import {
   enableCaches,
   FIRECRAWL_SCRAPE_NANO_USD,
   insertMessage,
-  PAGE_TOOLS,
   rightHandId,
   setAgentAccess,
   startOrJoinRun,
@@ -54,7 +53,7 @@ async function context(orgId = f.org.id, channelId = f.general.id, agentId = f.a
     threadRootId: message.id,
     triggerMessageId: message.id,
     runId: run.created.id,
-    loadedGroups: [PAGE_TOOLS],
+    loadedGroups: [],
   };
 }
 

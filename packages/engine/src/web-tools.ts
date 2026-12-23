@@ -19,15 +19,7 @@ import {
 import { fetchWebPicture } from "./live/web-pictures";
 import { assertPublicHttpsUrl, outboundFetch, privateServerAllowed, type ResolveHost } from "./net-guard";
 import { outboundRefusal } from "./outbound";
-import {
-  KEPT_PAGE_CHARS,
-  longPageText,
-  type PageHeading,
-  type PagePick,
-  pageHeadings,
-  pagePart,
-  picksPart,
-} from "./page-parts";
+import { longPageText, type PageHeading, type PagePick, pageHeadings, pagePart, picksPart } from "./page-parts";
 import { stepOutcomeOf } from "./step-outcome";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "./tools/types";
 import { withoutTrailingSlashes } from "./url-text";
@@ -48,14 +40,6 @@ export const WEB_USAGE_PROVIDER = "web";
  */
 export const WEB_SEARCH_TOOL = "web_search";
 export const WEB_FETCH_TOOL = "web_fetch";
-
-// A same-named tool supplied by another source is never a direct command target.
-const plainReaders = new WeakSet<ToolDefinition>();
-export function plainPageReader(tools: readonly ToolDefinition[]) {
-  const found = tools.filter((t) => t.name === WEB_FETCH_TOOL);
-  const reader = found[0];
-  return found.length === 1 && reader && plainReaders.has(reader) ? reader : null;
-}
 
 /**
  * A site's addresses, and several of its pages at once (docs/adr/doug-0113-firecrawl-local.md): Firecrawl's own map
@@ -519,24 +503,18 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
         ? "Read a public web page or file by its address (GET only): its text. A page that blocks a plain read or needs JavaScript is read again in a browser for you. When it still can't be read, try another source, a search, or your browser."
         : "Read a public web page or file by its address (GET only): its text. When a site blocks you or shows a captcha, try another source, a search, or your browser.";
 
-  const pageDescription = (scrapes: boolean) =>
-    `${fetchDescription(scrapes)} For quotes, find the specific condition in each source. Copy exact lines with the requested units.`;
-
   const fetchTool: ToolDefinition = {
     name: WEB_FETCH_TOOL,
     scope: "",
     external: true,
-    description: pageDescription(Boolean(deps.firecrawl)),
+    description: fetchDescription(Boolean(deps.firecrawl)),
     inputSchema: {
       type: "object",
       properties: {
         url: { type: "string", minLength: 1, maxLength: 2048, description: "Full address (https://…)." },
-        section: { type: "string", description: "Read a section by heading or number (for example 3.2)." },
-        find: {
-          type: "string",
-          description:
-            "For a specific fact, try a short distinctive term in the page's language on the first read. Returns matching lines with context.",
-        },
+        // How to use them is said by the answer that shows a long page's map (`longPageText`).
+        section: { type: "string" },
+        find: { type: "string" },
         lines: { type: "string", description: '"120-180"' },
       },
       required: ["url"],
@@ -552,10 +530,9 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       // A part of a page read moments ago is read from it: no second request, no second Firecrawl credit.
       const part = picksPart(pick);
       const kept = part ? readPages.get(ctx.orgId, asked) : null;
-      const measure = ctx.pageMeasurement?.(asked);
       if (kept) {
         return {
-          content: pageAnswer(kept, pick, measure),
+          content: pageAnswer(kept, pick),
           data: { url: kept.url, status: kept.status, kept: true, ...(kept.via ? { via: kept.via } : {}) },
         };
       }
@@ -574,7 +551,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
           data.kept = true;
           delete data.paidBy;
         } else readPages.set(ctx.orgId, [asked, read.url], read);
-        return { ...answer, content: pageAnswer(read, pick, measure), data };
+        return { ...answer, content: pageAnswer(read, pick), data };
       } finally {
         if (batch && !pending) {
           batch.delete(signal);
@@ -584,11 +561,10 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     },
   };
 
-  function pageAnswer(read: KeptPage, pick: PagePick, measure?: RegExp) {
+  /** A page as `web_fetch` answers it: whole when it fits, else its start and its map, or the part asked for. */
+  function pageAnswer(read: KeptPage, pick: PagePick): string {
     const page = { url: read.url, text: read.body, headings: read.headings, budget: MAX_PAGE_CHARS };
-    return picksPart(pick)
-      ? pagePart({ ...page, pick, requestedUnit: measure }, read).text
-      : longPageText({ ...page, extra: read.media, measure });
+    return picksPart(pick) ? pagePart({ ...page, pick }).text : longPageText({ ...page, extra: read.media });
   }
 
   /** One read of a page, its whole text kept in `data.read` for `execute` to answer from and keep. */
@@ -598,9 +574,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     await record(ctx, "fetch");
     // Never for an address the guard refused: Firecrawl would open it from its own network.
     const cloud =
-      !ctx.directPageReader && !(page.ok === false && page.guarded) && (!page.ok || thinPage(page.body))
-        ? await hostedFirecrawl(ctx)
-        : null;
+      !(page.ok === false && page.guarded) && (!page.ok || thinPage(page.body)) ? await hostedFirecrawl(ctx) : null;
     if (cloud) {
       const scraped = await scrape(cloud, page.ok ? page.url : asked, ctx);
       if (scraped.ok) {
@@ -1288,8 +1262,6 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
     },
   };
 
-  // When the wallet is usable, tools() returns its own definition instead of this one.
-  if (!deps.firecrawlLocal && !deps.firecrawl) plainReaders.add(fetchTool);
   return {
     name: "web",
     async tools(ctx) {
@@ -1297,7 +1269,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       const site = await scrapes(ctx);
       const fetching =
         site && !deps.firecrawlLocal && !deps.firecrawl
-          ? { ...fetchTool, description: pageDescription(true) }
+          ? { ...fetchTool, description: fetchDescription(true) }
           : fetchTool;
       return [search, fetching, ...(site ? [mapTool, crawlTool] : []), imageSearch];
     },
@@ -1341,6 +1313,7 @@ const pickOf = (input: Record<string, unknown>): PagePick => {
 
 /** How long a page read is kept for its parts, and how much this server keeps of them at once. */
 const KEPT_PAGE_MS = 15 * 60_000;
+const KEPT_PAGE_CHARS = 600_000;
 const KEPT_PAGES_CHARS = 12_000_000;
 // Bound the keys and metadata too, even for empty or one-character responses.
 const KEPT_ADDRESSES = 4096;

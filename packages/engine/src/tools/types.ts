@@ -54,8 +54,6 @@ export interface ToolContext {
    * behind `find_tools` / `use_tool`. Undefined or null: every tool is listed as is.
    */
   loadedGroups?: readonly string[] | null;
-  /** One unit requested on specific pages. Only selects excerpts after a permitted web read. */
-  pageMeasurement?: (url: string) => RegExp | undefined;
   /**
    * A background run (`agent_runs.background`, a routine's): `hand_off` is offered to it. What it may
    * do is the run policy's (`run-policy.ts`), read from who is behind the run, never from this flag.
@@ -63,8 +61,6 @@ export interface ToolContext {
   background?: boolean;
   /** A server-initiated read must still resolve to this same read and proceed without asking. */
   routineRead?: string;
-  /** A literal page request may run only on the free, built-in reader selected for this turn. */
-  directPageReader?: ToolDefinition["execute"];
   /**
    * The call runs because a person approved it (`executeApproved`): the computer runs its command even
    * when its command policy would hold it. Never set from a call's input.
@@ -83,6 +79,8 @@ export interface ToolOutput {
   /** Text the model sees as the tool result. */
   content: string;
   isError?: boolean;
+  /** This result holds outside text though the tool's results often don't (`readsOutside` on the tool: they always do). */
+  readOutside?: true;
   /** Pictures the model sees with the text (base64 PNG, JPEG, GIF or WebP): model brains only, never kept in steps. */
   images?: ToolImage[];
   /** Structured result kept in the run steps, not sent to the model. */
@@ -124,8 +122,6 @@ export interface ToolDefinition {
   scope: string;
   /** Org connector connection the scope belongs to; null/undefined for built-in tools. */
   connectionId?: string | null;
-  /** Listing hint for the built-in terminal when no target is available. The gateway still checks every call. */
-  noCommandTarget?: boolean;
   /**
    * A built-in tool the agent must also be allowed to call for this one to work (the desktop runs commands:
    * `run_code`). Without it the gateway neither lists nor runs this tool, and names that tool's scope.

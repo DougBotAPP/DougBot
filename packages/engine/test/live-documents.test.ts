@@ -5,6 +5,7 @@ import * as Y from "yjs";
 import {
   artifactFile,
   createArtifact,
+  createArtifactToolSource,
   createFileArtifact,
   createLiveFileToolSource,
   docxToDocument,
@@ -18,6 +19,7 @@ import {
   listAssets,
   liveSnapshotOf,
   openAsLive,
+  saveWholeDocument,
   type ToolContext,
   type ToolOutput,
   type ToolSource,
@@ -36,15 +38,23 @@ import { DOC_PICTURE, docxDocument, packageProblems, partsOf } from "./office-fi
 let f: Fixture;
 let docs: LiveDocs;
 let source: ToolSource | null = null;
+let files: ToolSource | null = null;
 const lazy: ToolSource = { name: "live-files", tools: async (ctx) => (source ? source.tools(ctx) : []) };
+const lazyFiles: ToolSource = { name: "artifacts", tools: async (ctx) => (files ? files.tools(ctx) : []) };
 
 beforeEach(async () => {
-  f = await setup({ toolSources: [lazy] });
+  f = await setup({ toolSources: [lazy, lazyFiles] });
   docs = liveDocsFor(f, "a");
   source = createLiveFileToolSource({ artifacts: f.artifactDeps, live: docs });
+  files = createArtifactToolSource({
+    ...f.artifactDeps,
+    rewriteDocument: (ctx, file, markdown) =>
+      saveWholeDocument({ artifacts: f.artifactDeps, live: docs }, ctx, file, markdown),
+  });
 });
 afterEach(async () => {
   source = null;
+  files = null;
   await docs.stop();
   await f.close();
 });
@@ -203,6 +213,30 @@ describe("agents read and change a document by block", () => {
     const bad = await call(run, "edit_document", { file: a.id, ops: [{ op: "replace", block: heading }] });
     expect(bad.isError).toBe(true);
     expect(bad.content).toContain("needs markdown");
+  });
+
+  test("a new document is corrected in one call: words quoted with their marks, or its whole new Markdown", async () => {
+    const a = await makeDocument("# Memo\n\nCrédito de **10%** sobre `US$ 18.400`, no contrato.");
+    const run = await runFor();
+    const marked = await call(run, "edit_document", {
+      file: a.id,
+      ops: [{ op: "replace_text", find: "Crédito de **10%** sobre `US$", replace: "Crédito de **25%** sobre `US$" }],
+    });
+    // The words span bold and plain text: what the document holds is what is compared.
+    expect(marked.isError).toBeFalsy();
+    expect(texts(await blocksOf(a.id))).toEqual(["Memo", "Crédito de 25% sobre US$ 18.400, no contrato."]);
+    // Only the figure changed, so the bold stays on it and nowhere else.
+    const [, line] = await blocksOf(a.id);
+    const bold = line?.type === "paragraph" ? line.runs.filter((r) => r.bold).map((r) => r.text) : [];
+    expect(bold.join("")).toBe("25%");
+
+    const whole = await call(run, "update_artifact", {
+      artifact_id: a.id,
+      note: "Corrigi o crédito",
+      markdown: "# Memo\n\nCrédito de **10%**.",
+    });
+    expect(whole.isError).toBeFalsy();
+    expect(texts(await blocksOf(a.id))).toEqual(["Memo", "Crédito de 10%."]);
   });
 
   test("a Drive picture goes in as the document's own; Markdown rewrites keep unchanged blocks", async () => {

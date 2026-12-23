@@ -1,4 +1,3 @@
-import { outboundUrlProblem, urlsIn } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gt, isNull, ne, or, schema } from "@dougbot/db";
 import type { Channel } from "./channels";
 import { inSessionSql, sessionWindowOfRun } from "./conversation-sessions";
@@ -6,10 +5,8 @@ import { isAgentOnlyDm } from "./dms";
 import { cutText } from "./format";
 import { tunedBar } from "./jev-tuning";
 import type { Judge } from "./judge";
-import { extractMeetingUrls } from "./meetings";
 import { postedBySql } from "./message-place";
 import type { Message } from "./messages";
-import { isPublicHostName } from "./net-guard";
 import { isPanelSession, mainTimelineSql } from "./run-scope";
 import type { AgentRun } from "./runs";
 import { previousThreadRun } from "./thread-previous-run";
@@ -20,6 +17,7 @@ import {
   queryNames,
   type ToolGroup,
   toolGroupKey,
+  type WORD_GROUPS,
 } from "./tools/directory";
 import { labelWords } from "./tools/tool-words";
 import type { ToolDefinition } from "./tools/types";
@@ -50,10 +48,9 @@ export interface ToolGroupChoice {
   /**
    * "judge", or why it fell back to the core tools and `keep` ("timeout", "error", "none"), or "small_talk": a
    * greeting or thanks, "chat_only" when the question limits its sources to the conversation, or "named_app"
-   * when a short lookup names an app whose entire group is already loaded. A direct reading of supplied
-   * pages with the built-in reader already in hand is "web_lookup".
+   * when a short lookup names an app whose entire group is already loaded.
    */
-  source: "desktop" | "judge" | "timeout" | "error" | "none" | "small_talk" | "chat_only" | "named_app" | "web_lookup";
+  source: "desktop" | "judge" | "timeout" | "error" | "none" | "small_talk" | "chat_only" | "named_app";
   /** Groups loaded without asking (`keptToolGroups`). */
   kept: string[];
 }
@@ -84,7 +81,12 @@ export function asksFromChatOnly(message: string) {
   );
 }
 
-function asksForWork(words: string) {
+/** A short request for an answer can leave unrelated authoring schemas in find_tools. This never narrows
+ * the available sources. The groups selected for the turn (including the previous turn's tools) still load. */
+export function asksForAnswer(message: string): boolean {
+  const text = unaddressed(message);
+  if (!text || text.length > 320 || /[\n@`]|https?:\/\//i.test(text)) return false;
+  const words = normalized(text);
   const action =
     /\b(?:envie|mande|publique|agende|crie|gere|edite|altere|atualize|apague|exclua|salve|instale|execute|acesse|abra|compre|aprove|pague|lembre|anote|delegue|encaminhe)\b/;
   const infinitive =
@@ -95,94 +97,8 @@ function asksForWork(words: string) {
     /\b(?:send|post|publish|schedule|create|generate|edit|delete|update|save|install|run|buy|approve|pay|remember|delegate|forward)\b/;
   const task =
     /\b(?:pode|poderia|consegue|vamos|faca|fazer|prepare|monte|produza|pesquise|procure|busque|anexe|baixe|revise|implemente|corrija|programe|configure|conecte|can you|could you|would you|make|prepare|build|download|attach|fix|implement|configure|connect)\b/;
-  return (
-    task.test(words) || action.test(words) || infinitive.test(words) || informal.test(words) || english.test(words)
-  );
-}
-
-/** Reading supplied public pages can start with the reader already in hand. Leave mixed work,
- * connected sources and requests without the built-in reader to the normal selection. */
-export function directPageLookup(message: string, tools: readonly ToolDefinition[]) {
-  if (message.length > 1600 || !/https?:\/\//i.test(message)) return false;
-  const text = unaddressed(message);
-  // Only ignore a greeting and a courtesy phrase at the start. Check the entire request below.
-  const instruction = text
-    .replace(/^(?:oi|ol[áa]|bom dia|boa (?:tarde|noite)|hi|hello|good (?:morning|afternoon|evening))[,!.]?\s+/i, "")
-    .replace(/^(?:(?:por favor|please),?|preciso do seguinte[.:])\s+/i, "");
-  if (!/^(?:(?:leia|consulte|read|check)\s+|use\s+(?:o\s+)?web_fetch\b)/i.test(instruction)) return false;
-  if (!urlsIn(text).length || !tools.some((t) => t.name === "web_fetch" && !t.connectionId && !t.scope)) return false;
-  // An invitation, possibly with a passcode, isn't a public document to fetch.
-  if (extractMeetingUrls(text).length) return false;
-  const words = normalized(text.replace(/https?:\/\/[^\s<>"'`]+/gi, " "))
-    .replace(/\s+/g, " ")
-    .replaceAll("’", "'");
-  if (
-    /\b(?:nao|sem|do not|don't|without|never) (?:use|usar|ler|leia|consultar|consulte|abrir|abra|acessar|acesse|fetch|read|reading|using|access|open|web_fetch)\b/.test(
-      words,
-    )
-  )
+  if (task.test(words) || action.test(words) || infinitive.test(words) || informal.test(words) || english.test(words))
     return false;
-  // A capacity question ("quantos bytes pode ter") is not an instruction. Keep the noun
-  // and every other verb for the checks below. RFC 5321's local-part is an address field.
-  const request = words
-    .replace(/\b(quant[oa]s \p{L}+ (?:no m(?:ax|in)imo )?)pode (?=ter\b)/gu, "$1")
-    .replace(/\b(?:nao |do not |don't )(\w+)\b/g, (whole, verb) => (asksForWork(verb) ? "" : whole));
-  // A file named in a document's example can be the subject of the question.
-  // Keep the name, paths, local qualifiers and any other work in the checks.
-  const sources = words
-    .replace(/\b(?:configuravel|configuraveis|configurable|local-part)\b/g, " ")
-    .replace(
-      /\b(no exemplo(?: de [\p{L} -]{1,60})? para o |in the example(?: of [\p{L} -]{1,60})? for the )(?:arquivo|file) (?=[\p{L}\d_-]+, (?:quais|qual|quant[oa]s|what|how|which)\b)/gu,
-      "$1",
-    );
-  return (
-    /[?？](?:$|\s)/.test(words) &&
-    !mentionsLocalTools(sources) &&
-    !/[@`$]|\b(?:chat|conversa|wiki|issues?|tarefas?|portal|gestao|cards?|quadros? (?:de projetos|do cliente|de tarefas)|boards?|cronograma|email|mail|calendario|calendar|agenda|drive|monitor|monitore|avise|notify|login|sign in|reuniao|reunioes|meetings?|calls?|chamadas?|transcri(?:cao|coes)|transcripts?|marcas?|brands?|planilhas?|spreadsheets?|slides?|artefatos?|artifacts?)\b/.test(
-      words,
-    ) &&
-    !asksForWork(request)
-  );
-}
-
-/** Only after directPageLookup. A standalone command followed by a question. Never infer a
- * target from the question or use urlsIn's normalized spelling as the actual address. */
-export function requestedPages(message: string): string[] | null {
-  if (message.length > 1600) return null;
-  const [command, rest, more] = message.split(/\r?\n/, 3);
-  if (!command || !rest || more !== undefined) return null;
-  const pt = "Use web_fetch para ler ";
-  const en = "Use web_fetch to read ";
-  const prefix = command.startsWith(pt) ? pt : command.startsWith(en) ? en : null;
-  if (!prefix) return null;
-  const words = normalized(rest);
-  if (
-    !/^(?:qual|quais|quant[oa]s?|como|what|which|how)\b[^?]+\?/.test(words) ||
-    /[/\\<>$@`]|[\p{Cf}\p{Cc}]|\b(?:se|quando|caso|desde|antes|depois|exceto|salvo|mas|nao|nunca|nem|espere|pare|aguarde|cancele|ignore|exemplo|corrigindo|esqueca|melhor|apenas se|condicao|futuro|aguardando|if|unless|when|before|after|except|but|not|never|don|stop|wait|cancel|example|instead|provided|actually|later|web_fetch)\b/u.test(
-      words,
-    )
-  )
-    return null;
-  const urls = command.slice(prefix.length).split(prefix === pt ? " e " : " and ");
-  if (urls.length > 2 || new Set(urlsIn(command)).size !== urls.length) return null;
-  for (const raw of urls) {
-    if (!/^https:\/\/[a-z0-9.-]+\/[a-zA-Z0-9._/-]*[a-zA-Z0-9]$/.test(raw)) return null;
-    const url = URL.parse(raw);
-    if (!url || url.href !== raw || !isPublicHostName(url.hostname) || outboundUrlProblem(raw, { privateText: [] }))
-      return null;
-    if (/\b(?:login|join|invite|reuniao|meet|reset|approve|unsubscribe|confirm|delete|token|password)\b/i.test(raw))
-      return null;
-  }
-  return urls;
-}
-
-/** A short request for an answer can leave unrelated authoring schemas in find_tools. This never narrows
- * the available sources. The groups selected for the turn (including the previous turn's tools) still load. */
-export function asksForAnswer(message: string): boolean {
-  const text = unaddressed(message);
-  if (!text || text.length > 320 || /[\n@`]|https?:\/\//i.test(text)) return false;
-  const words = normalized(text);
-  if (asksForWork(words)) return false;
   // A second sentence can specify a format. A second request, decision or follow-up needs the full list.
   const suffix = words.split(/[?？]/);
   if (suffix.length > 2) return false;
@@ -209,9 +125,8 @@ export function asksForAnswer(message: string): boolean {
 }
 
 /** Questions about the computer itself can require a command or a native skill even if phrased as a fact. */
-export const needsLocalTools = (message: string) => mentionsLocalTools(normalized(message));
-
-function mentionsLocalTools(text: string) {
+export function needsLocalTools(message: string): boolean {
+  const text = normalized(message);
   return (
     /[/\\`~]|(?:^|\s)\$\w|\w\.\w{2,}/.test(text) ||
     /\b(?:repos?|repositori\w*|repository|git\w*|codigos?|code|scripts?|branches|branch|commits?|deploy\w*|erros?|errors?|tests?|testes?|build\w*|bugs?|ci|pr|debug\w*)\b/.test(
@@ -416,6 +331,26 @@ export async function recentForJudge(
  */
 export const aboutStrategy = (message: string) =>
   /strat[eé]g|\bverbas?\b|or[cç]amento|budget|戦略|战略|전략/i.test(message);
+
+/**
+ * The tools the message's own words call for (`WORD_GROUPS`), with or without a judge: a yes to waiting cards, a
+ * purchase, a vote. Like `aboutStrategy`, a word too many costs a schema and a missed one a `use_tool`.
+ */
+export const wordGroups = (message: string): (keyof typeof WORD_GROUPS)[] => [
+  ...(/\b(?:aprov|desaprov|autoriz|apruebo|aprueba|approv|authori[sz]|go ahead|recus|refus|reject|rejeit)|\bn[aã]o me pe[cç]|\bpode (?:postar|mandar|enviar|publicar|fazer|seguir|ir|continuar)|\bum por um\b|one by one|承認|批准|승인/i.test(
+    message,
+  )
+    ? (["approvals"] as const)
+    : []),
+  ...(/\bcompr[aeoi]|\bpag(?:ar|ue|a|o|amento)\b|\bassin(?:ar|e|atura)\b|\breserv|\bencomend|\b(?:buy|purchas|pay|checkout|subscri|book(?:ing)?\b|order (?:me|a|the|some))|購入|购买|구매/i.test(
+    message,
+  )
+    ? (["purchases"] as const)
+    : []),
+  ...(/\benquete|\bvota[cçr]|\bencuesta|\bpolls?\b|\bvot(?:e|es|ing)\b|投票|투표/i.test(message)
+    ? (["polls"] as const)
+    : []),
+];
 
 /**
  * The groups a run keeps without asking the judge (ADR 0043, token-trim B1): those of the tools the agent's previous

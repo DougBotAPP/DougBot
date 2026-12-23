@@ -27067,7 +27067,7 @@
     "refresh": "刷新",
     "stop": "停止",
     "stopping": "正在停止…",
-    "stopHint": "停止任务 · Esc",
+    "stopHint": "停止任务",
     "confirmTitle": "停止 {{name}} 的任务？",
     "kept": "已完成的部分会保留。",
     "continue": "继续进行",

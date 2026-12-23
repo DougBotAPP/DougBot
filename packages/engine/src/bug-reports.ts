@@ -381,11 +381,6 @@ export async function androidApkUpdatedAt(
   return value;
 }
 
-/** Forgets the APK's date, for tests. */
-export function clearAndroidApkSeen() {
-  apkSeen = null;
-}
-
 /** How often a partner's "last seen" is written: the page asks who is on every 30 s, so a minute keeps it fresh. */
 const SEEN_EVERY_MS = 60_000;
 

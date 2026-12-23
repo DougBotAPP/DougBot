@@ -267,6 +267,10 @@ export function describeCapabilities(
     const loaded = new Set(tools.map((t) => t.name));
     if (!compact) means = turnMeans(names);
     lines.push(...toolGuidance(names, loaded, noComputer, compact));
+    if (compact && names.has("analyze_reference_video"))
+      lines.push("- Before editing to a reference, analyze_reference_video and inspect its frames.");
+    if (compact && names.has("check_video_edit"))
+      lines.push("- Before review, check_video_edit on the render. Fix every fix finding, render and check again.");
     const undoable = tools.filter((t) => UNDOABLE_TOOLS.has(t.name) && !isSensitive(t)).map((t) => q(t.name));
     if (undoable.length > 0) {
       lines.push(

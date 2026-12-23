@@ -822,6 +822,65 @@ describe("plans", () => {
     expect(checks).toBe(2);
   });
 
+  test("a pause on a surface that knows when its page is done ends there, in one call, and says so", async () => {
+    const judge = createFakeJudge(() => undefined);
+    const surface = fakeSurface(PAGES, "home");
+    const rests: number[] = [];
+    let looks = 0;
+    const observe = surface.observe.bind(surface);
+    surface.observe = async () => {
+      looks++;
+      return observe();
+    };
+    surface.rest = async (ms) => {
+      rests.push(ms);
+      return { observation: await observe(), stillAfterMs: ms === 2000 ? 540 : null };
+    };
+    const report = await runPlan({ judge, ...ids, surface, scope: "a" }, [
+      { do: "wait", seconds: 2 },
+      { do: "wait", seconds: 600 },
+    ]);
+    expect(rests).toEqual([2000, 30_000]);
+    expect(looks).toBe(0);
+    expect(surface.actions).toEqual([]);
+    const { summary } = formatPlanReport(report);
+    expect(summary).toContain("1. Waited 0.5 s: the page had nothing left to load.");
+    // One that ran whole says nothing more.
+    expect(summary).toContain("2. Waited.");
+  });
+
+  test("on any other surface a pause runs whole, then it is looked at", async () => {
+    const surface = fakeSurface(PAGES, "home");
+    await runPlan({ judge: createFakeJudge(() => undefined), ...ids, surface, scope: "a" }, [
+      { do: "wait", seconds: 2 },
+    ]);
+    expect(surface.actions).toEqual([{ kind: "pause", ms: 2000 }]);
+  });
+
+  test("a read right after a step uses that step's own look; a later one looks again", async () => {
+    const surface = fakeSurface(PAGES, "login");
+    let looks = 0;
+    const observe = surface.observe.bind(surface);
+    surface.observe = async () => {
+      looks++;
+      return observe();
+    };
+    const run = (now: () => number) =>
+      runPlan({ judge: createFakeJudge(() => undefined), ...ids, surface, scope: "a", now }, [
+        { do: "open", url: "https://app.acme.example/home" },
+        { do: "read" },
+      ]);
+    const report = await run(() => 0);
+    expect(looks).toBe(0);
+    expect(report.after?.url).toBe("https://app.acme.example/home");
+    let t = 0;
+    await run(() => {
+      t += 1000;
+      return t;
+    });
+    expect(looks).toBe(1);
+  });
+
   test("a read step at the end brings what the page says, with the page text kept apart", async () => {
     const judge = createFakeJudge((kind, id, _state, q) => {
       if (kind !== "screen_find") return undefined;

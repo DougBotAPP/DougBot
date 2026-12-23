@@ -1036,29 +1036,6 @@ export async function emitReadWholeConversation(
   }
 }
 
-export async function readWholeConversation(
-  deps: NotificationDeps,
-  orgId: string,
-  userId: string,
-  channelId: string,
-  at: Date,
-): Promise<number> {
-  const { where, doneAtExpr, readAtExpr } = readWholeConversationSql(orgId, userId, channelId, at, nowOf(deps));
-  const rows = await deps.db
-    .update(notifications)
-    .set({ doneAt: doneAtExpr, readAt: readAtExpr })
-    .where(where)
-    .returning();
-  await emitReadWholeConversation(
-    deps,
-    orgId,
-    userId,
-    channelId,
-    rows.map((r) => notificationView(r)),
-  );
-  return rows.length;
-}
-
 // ── Failures of one cause ─────────────────────────────────────────────────────
 
 /**

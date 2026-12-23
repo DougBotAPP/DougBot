@@ -1006,13 +1006,6 @@ export const teamMemorySql = () =>
 export const teamWideSql = () =>
   sql`(${teamMemorySql()} and ${contextItems.kind} in ('rule', 'preference') and ${contextItems.channelIds} = '{}')`;
 
-/** `teamWideSql` for an item in hand. */
-export const isTeamWide = (i: Pick<ContextItem, "agentId" | "createdByKind" | "kind" | "channelIds">) =>
-  !i.agentId &&
-  i.createdByKind === "person" &&
-  (i.kind === "rule" || i.kind === "preference") &&
-  i.channelIds.length === 0;
-
 /** "Memória do time": the current team memories a member may see (the channels they read). */
 export async function listTeamMemories(db: Database, actorId: string, orgId: string) {
   await requirePermission(db, actorId, orgId, "read");

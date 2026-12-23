@@ -9,7 +9,7 @@ import { portalNamesBlock } from "./approval-portal-names";
 import { canTalkTo, NO_PERSON, speakerFor } from "./audience";
 import { runAuthority, UUID } from "./authority";
 import { type BlockSpecReader, blockStateNotes } from "./block-state";
-import { isSandboxedBrain } from "./brains/types";
+import { isComputerBrain, isSandboxedBrain } from "./brains/types";
 import { caches, cachesEnabled, hasOrgResource } from "./cache";
 import { summarizeScopes } from "./capabilities";
 import { getChannelCached, getChannelMembersCached } from "./channel-cache";
@@ -316,14 +316,12 @@ export const MENTION_RULE =
   "Never write another agent's @handle in a reply: it wakes that agent. Ask it or hand it work with your tools for that; to credit or cite it, write its name without @.";
 
 /** `# Chat format` block in `system[0]` (docs/adr/doug-0098-agent-communication-policy.md). */
-export function chatFormatBlock(fixedPageAnswer = false): string {
+export function chatFormatBlock(): string {
   return [
     "# Chat format",
     "- Answer first, within the requested sources and format. For a single fact, give just that fact at the precision asked. No extra dates, comparisons or guesses. Say what's unknown. Check units and all limits (minimum >=, maximum <=).",
     "- Answer consecutive messages together. Apply the latest corrections and additions to ongoing work and acknowledge them briefly.",
-    fixedPageAnswer
-      ? "- Keep the requested output format. Include the requested evidence without extra suggestions."
-      : '- In chat replies, compared numbers (categories, periods, trends, shares) get a ```chart JSON block, e.g. {"type":"bar","title":"Conversion","unit":"%","labels":["a","b"],"series":[{"name":"Rate","values":[15,6.7]}]} (bar/line/pie/number; "value", optional "delta"; <=24 labels; state takeaway). Few rows: Markdown; more: Drive table.',
+    '- In chat replies, compared numbers (categories, periods, trends, shares) get a ```chart JSON block, e.g. {"type":"bar","title":"Conversion","unit":"%","labels":["a","b"],"series":[{"name":"Rate","values":[15,6.7]}]} (bar/line/pie/number; "value", optional "delta"; <=24 labels; state takeaway). Few rows: Markdown; more: Drive table.',
     '- Point to channels with # (#engineering), and to a message, paste its link (a memory search gives it). Answer the last message (`(current message)`). A bare @handle, "and?" or "e aí?" refers to the sender\'s prior message. Omit author prefixes and match length to the task (brief chat, thorough deliverables and research) unless asked otherwise.',
     `- ${MENTION_RULE}`,
   ]
@@ -920,8 +918,6 @@ export async function buildRunContext(
     mayPass?: boolean;
     /** Direct factual/chat answer turn: use the compact policy block preserving all security, approval and precision rules. */
     answerCompact?: boolean;
-    /** Read after capabilities, once the public reader has selected its measurement. */
-    fixedPageAnswer?: boolean;
     /** Computers' status (the machine hub): what the other agents' computers serve them (`rosterScopeNames`). */
     machines?: Pick<MachineCaller, "status"> | null;
     /** What tells whether an agent has an AI: with it, the agents listed get their state now (`teammatesNowPrompt`). */
@@ -1538,14 +1534,8 @@ export async function buildRunContext(
   const toolsText = await (typeof options.capabilities === "function"
     ? options.capabilities(computer === "none")
     : options.capabilities);
-  const fixedPageAnswer = options.fixedPageAnswer;
   const capabilities =
-    toolsText &&
-    options.toolsAvailable &&
-    !options.routine &&
-    !run.background &&
-    !options.answerCompact &&
-    !fixedPageAnswer
+    toolsText && options.toolsAvailable && !options.routine && !run.background && !options.answerCompact
       ? `${toolsText}\n${RICH_ANSWER_LINE}`
       : toolsText;
   // What became of the invitation emails this message asks after: the right hand answers from the rows, and its reply
@@ -1553,15 +1543,15 @@ export async function buildRunContext(
   const lostMail = isRightHand(agent) && requester ? await lostAskedAfter(db, run.orgId, requester, trigger.body) : [];
   // The right hand's own block (ADR 0137), in place of instructions: read live for the person behind the run.
   const rightHand =
-    computer && requester
+    // With nobody behind the run a CLI session reads the same block, so it opens on the text its other sessions cached.
+    computer && (requester || (isRightHand(agent) && isComputerBrain(agent.brain)))
       ? await rightHandPrompt(
           { db, ai: options.ai, workspaceComputer: options.workspaceComputer },
           {
             orgId: run.orgId,
             agent,
-            personId: requester,
+            personId: requester ?? null,
             inDm: channel.kind === "dm",
-            fixedPageAnswer,
             computer,
           },
         )
@@ -1660,7 +1650,7 @@ export async function buildRunContext(
             options.toolsAvailable
               ? `# Approvals\n${approvalsLine(effectiveLevel, personal)}`
               : "# Approvals\n- You can only write chat messages for now; you cannot run tools or take actions outside this conversation. Say so if asked.",
-            chatFormatBlock(fixedPageAnswer),
+            chatFormatBlock(),
             options.toolsAvailable && options.memoryReview?.active
               ? `# Memory review\n${MEMORY_REVIEW_TURN_LINE}\n${options.memoryReview.skillLearning === "automatic" ? SKILL_REVISION_TURN_LINE : TASK_RULE_TURN_LINE}`
               : "",
@@ -1699,6 +1689,7 @@ export async function buildRunContext(
             houseMaterialHere ? HOUSE_SECRECY : INSTRUCTIONS_PRIVATE,
             houseAway,
             whatsappDirections,
+            incidentAccountable ? RIGHT_HAND_INCIDENT_PROMPT : "",
           ]
             .filter(Boolean)
             .join("\n\n")

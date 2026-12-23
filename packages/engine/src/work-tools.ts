@@ -256,8 +256,9 @@ export function createWorkToolSource(deps: { pubsub?: PubSub }): ToolSource {
       if (!run) return every ? [move, update] : [];
       const out: ToolDefinition[] = [];
       if (every) out.push(move, update);
-      else if (run.workId) out.push(update);
-      else if (await workEligible(ctx.db, run)) out.push(move, update);
+      // Moved already, `work_in_background` stays listed and refuses: a tool list that changes mid-run makes the provider
+      // read the whole prompt again at full price.
+      else if (run.workId || (await workEligible(ctx.db, run))) out.push(move, update);
       if (!run.workId && (await liveWorksHere(ctx.db, run)).length > 0) out.push(steer, stop);
       return out;
     },

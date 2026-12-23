@@ -193,7 +193,6 @@ import { WORK_HOLD_LOW_MEM_QUIET_MS, WORK_HOLD_QUIET_MS, WorkHoldTracker } from 
 /** A session's process, by agent and session id: the key `reclaimIdle` spares last. */
 export const brainKey = (agentId: string, session: string) => `${agentId}:${session}`;
 
-export const BRAIN_IDLE_MS = 3 * 60_000;
 /** Default idle retention per profile when `brainIdleMinutes` is not manually set (`doug-0095` §3). */
 export const BRAIN_DEFAULT_IDLE_MS = 10 * 60_000;
 export const BRAIN_CODING_IDLE_MS = 45 * 60_000;
@@ -3937,6 +3936,11 @@ export class BrainManager {
         : base;
     // Every account connector turned off for the workspace: none loads (docs/adr/doug-0152-cli-mcps.md).
     if (cliMcp?.disableAllClaudeAi) env.ENABLE_CLAUDEAI_MCP_SERVERS = "false";
+    // The computer's own servers load beside our bridge, and Claude Code holds the first turn until each of them answers
+    // or refuses: seconds, for tools almost no turn calls. They go on connecting behind the turn and its ToolSearch
+    // waits for the one it needs; our bridge, which answers the permission prompts, is waited for whatever this says
+    // (docs/adr/doug-0152-cli-mcps.md, addendum of 2026-12-22).
+    if (!launch.strictMcp) env.CLAUDE_CODE_MCP_STARTUP_WAIT_MS ??= "0";
     const keyPlan = ctx.planKey ? planOf(ctx.planKey.provider) : undefined;
     const plan = keyPlan && planForTurn(keyPlan, req.model);
     if (plan && ctx.planKey) env[plan.claudeCode.tokenEnv] = ctx.planKey.key;

@@ -61,9 +61,13 @@ test("only a positive token window can schedule automatic compaction, and one re
       for (const lastUsedTokens of samples(contextWindow ?? 100)) {
         const state = { ...EMPTY_COMPACTION_STATE, contextWindow, lastUsedTokens };
         const canSchedule = (mode === "events" || mode === "handoff") && contextWindow !== null;
-        for (const chars of [0, 1, 4, 5, 21]) {
+        for (const chars of [0, 1, 4, 5, 21, 1600, 1640]) {
           const plan = planPreTurnCompaction(state, mode, " ".repeat(chars));
-          const eligible = canSchedule && (lastUsedTokens + Math.ceil(chars / 4)) * 5 >= 4 * (contextWindow ?? 0);
+          const input = Math.ceil(chars / 4);
+          // A turn of a twentieth of the window or more compacts in place earlier (72%), never by a new session.
+          const bulky = mode === "events" && input * 20 >= (contextWindow ?? 0);
+          const percent = bulky ? 72 : 80;
+          const eligible = canSchedule && (lastUsedTokens + input) * 100 >= percent * (contextWindow ?? 0);
           expect(plan.action).toBe(eligible ? (mode === "handoff" ? "rotate_handoff" : "compact_first") : "none");
         }
         let notified = false;

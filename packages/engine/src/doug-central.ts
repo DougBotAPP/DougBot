@@ -86,10 +86,6 @@ export async function dougCentralLang(db: Executor, userId: string): Promise<Car
   return cardLang((await personRow(db, userId))?.locale);
 }
 
-export async function dougCentralPrefs(db: Executor, userId: string): Promise<DougCentralPrefs> {
-  return dougCentralPrefsOf((await personRow(db, userId))?.dougCentral);
-}
-
 /** Merged in the database, so a choice made on another device in the meantime stays. */
 export async function saveDougCentralPrefs(
   db: Executor,

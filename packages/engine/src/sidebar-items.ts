@@ -191,11 +191,6 @@ async function defaultsOf(db: Database, orgId: string) {
   };
 }
 
-/** The person's section order in this workspace. */
-export async function mySidebarOrder(db: Database, orgId: string, userId: string): Promise<SidebarSection[]> {
-  return (await mySidebarOrderState(db, orgId, userId)).order;
-}
-
 /**
  * The person's section order and whether they saved one (`saved: false`: the mode's default, which an app may place
  * otherwise for a workspace's state, as a team with no clients' rooms showing its Time first; a saved order is theirs).

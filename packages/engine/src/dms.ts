@@ -7,6 +7,7 @@ import {
   inArray,
   isNull,
   ne,
+  or,
   rowsOf,
   type SQL,
   schema,
@@ -474,7 +475,13 @@ export async function listDms(
         eq(channels.orgId, orgId),
         eq(channels.kind, "dm"),
         isNull(channels.archivedAt),
-        only ? eq(channels.id, only) : here,
+        // One DM with an agent brings its tabs along, as the list does.
+        only
+          ? or(
+              eq(channels.id, only),
+              sql`(starts_with(${key}, (select o.dm_key from channels o where o.id = ${only}::uuid) || ${TAB_PART}) and ${here})`,
+            )
+          : here,
       ),
     );
   if (mine.length === 0) return [];
@@ -586,7 +593,9 @@ export async function listDms(
     })
     .sort((a, b) => b.sortAt.getTime() - a.sortAt.getTime());
   const plain = ({ sortAt: _s, dmKey: _k, ...dm }: (typeof rows)[number]): DmSummary => dm;
-  if (only || surface) return rows.map(plain);
+  if (surface) return rows.map(plain);
+  const asked = only ? rows.find((row) => row.channelId === only) : undefined;
+  if (only && (!asked || asked.dmKey.includes(TAB_PART))) return asked ? [plain(asked)] : [];
   const tabsOf = new Map<string, DmTabSummary[]>();
   for (const row of rows) {
     const [base = "", tab] = row.dmKey.split(TAB_PART);
@@ -595,7 +604,7 @@ export async function listDms(
     tabsOf.set(base, [...(tabsOf.get(base) ?? []), rest]);
   }
   return rows
-    .filter((row) => !row.dmKey.includes(TAB_PART))
+    .filter((row) => (only ? row === asked : !row.dmKey.includes(TAB_PART)))
     .map((row) => (row.with.type === "agent" ? { ...plain(row), tabs: tabsOf.get(row.dmKey) ?? [] } : plain(row)));
 }
 

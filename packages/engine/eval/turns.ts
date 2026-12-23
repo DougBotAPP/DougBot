@@ -115,7 +115,7 @@ export const TURNS: ScriptedTurn[] = [
     title: "A block-worthy answer",
     where: "channel",
     body: "quanto um cliente economiza no plano anual (R$ 290) contra o mensal (R$ 29)? quero brincar com os números",
-    listed: ["show_block", "start_poll"],
+    listed: ["show_block"],
     wants: ["show_block"],
   },
   {

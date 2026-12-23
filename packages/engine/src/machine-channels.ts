@@ -142,20 +142,6 @@ export function distinctMachines(byAgent: Map<string, TeamMachine>): (TeamMachin
   return [...out.values()].sort((a, b) => b.agentIds.length - a.agentIds.length || a.name.localeCompare(b.name));
 }
 
-/** The active agents of a conversation and the computer each works on. */
-export async function channelAgentMachines(db: Executor, orgId: string, channelId: string) {
-  const members = await db
-    .select({ agentId: channelMembers.agentId })
-    .from(channelMembers)
-    .innerJoin(agents, and(eq(agents.orgId, channelMembers.orgId), eq(agents.id, channelMembers.agentId)))
-    .where(and(eq(channelMembers.orgId, orgId), eq(channelMembers.channelId, channelId), isNull(agents.archivedAt)));
-  return agentMachines(
-    db,
-    orgId,
-    members.flatMap((m) => (m.agentId ? [m.agentId] : [])),
-  );
-}
-
 /**
  * Said to the agents of a conversation whose agents work on two or more computers: big work splits into independent
  * parts, one per computer, by `tell_agent`, and files cross between them through the Drive.

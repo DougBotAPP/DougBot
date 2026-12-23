@@ -8,7 +8,6 @@ import {
   type MeetingBridge,
   MeetingBridgeError,
   type MeetingFailureReason,
-  type MeetingFeedEvent,
   type MeetingParticipant,
   type MeetingPlatform,
   type MeetingSessionPlatform,

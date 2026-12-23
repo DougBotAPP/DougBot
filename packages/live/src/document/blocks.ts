@@ -64,11 +64,6 @@ function sameMarks(a: Marks, b: Marks): boolean {
   );
 }
 
-/** A run's marks, checked (its text left out). */
-export function docRunMarks(run: Partial<DocRun>): Marks {
-  return marksOf(run);
-}
-
 /**
  * Runs in canonical form: marks checked, empty runs dropped, line breaks never marked (a marked run is split around
  * them: ProseMirror's hard breaks carry no marks in the stored text) and neighbors with the same marks merged.

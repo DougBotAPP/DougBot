@@ -28480,7 +28480,7 @@
     "refresh": "Aggiorna",
     "stop": "Ferma",
     "stopping": "Arresto in corso…",
-    "stopHint": "Ferma l'attività · Esc",
+    "stopHint": "Ferma l'attività",
     "confirmTitle": "Fermare l'attività di {{name}}?",
     "kept": "Ciò che è stato fatto finora resta.",
     "continue": "Lascia continuare",

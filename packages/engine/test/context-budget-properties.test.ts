@@ -92,8 +92,8 @@ test("a reused call id cannot erase the latest result or an unrelated short one"
 
 // 192b5cf5f4, 3a2bef736f, f15f0ab05d. A cut result can shed its images, but expand still needs the original text.
 test("the reported size equals the model view rebuilt from the stored transcript after compaction", async () => {
-  for (const count of [8, 9, 11, 12, 16]) {
-    const run = Array.from({ length: count }, (_, i) => read(String(i), i * 2000, 2000, i === 0)).flat();
+  for (const count of [14, 16, 18, 20]) {
+    const run = Array.from({ length: count }, (_, i) => read(String(i), i * 4000, 4000, i === 0)).flat();
     const view = cutOldToolSteps(run, tools);
     const clipped = cutResultIds(view);
     expect(clipped.has("0")).toBe(true);

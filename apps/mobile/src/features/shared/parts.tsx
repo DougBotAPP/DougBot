@@ -56,12 +56,6 @@ export function MentionCount({ count, said }: { count: number; said?: string }) 
   );
 }
 
-/** Something unread and nothing for you (the web's dot on a column tile): a small dot in the ink, said as `said`. */
-export function UnreadDot({ said }: { said: string }) {
-  const c = useColors();
-  return <View accessible accessibilityLabel={said} style={[styles.unreadDot, { backgroundColor: c.ink }]} />;
-}
-
 /** The rounded square with an icon (channels, threads, missions, sheet actions). */
 export function Tile({ icon, size = 36, children }: { icon?: IconName; size?: number; children?: ReactNode }) {
   const c = useColors();

@@ -161,8 +161,6 @@ export function BoardDragProvider({ value, children }: { value: BoardDrag; child
   );
 }
 
-/** The board's drag, or null outside a board. */
-export const useBoardEngine = () => use(Ctx);
 const useEngine = () => {
   const engine = use(Ctx);
   if (!engine) throw new Error("BoardDrag: no board around");

@@ -3014,22 +3014,6 @@ export async function listArtifacts(
     .map((a) => view(a, actor.type === "person" && editableKind(a.kind)));
 }
 
-/** How many files a person sees per kind for `filters` (the kinds left out): the Drive's kind chips. */
-export async function countArtifacts(
-  db: Database,
-  actor: Extract<ArtifactActor, { type: "person" }>,
-  orgId: string,
-  filters: ArtifactFilters = {},
-): Promise<Partial<Record<ArtifactKind, number>>> {
-  const { where } = await artifactScope(db, actor, orgId, filters);
-  const rows = await db
-    .select({ kind: artifacts.kind, n: sql<number>`count(*)::int` })
-    .from(artifacts)
-    .where(where)
-    .groupBy(artifacts.kind);
-  return Object.fromEntries(rows.map((r) => [r.kind, r.n]));
-}
-
 /**
  * One page of Drive or chat files for a person (`GET …/artifacts`), sharing one `artifactScope` across the page,
  * its person facts and (on the first page) its per-kind counts. When the first unfiltered page already holds every

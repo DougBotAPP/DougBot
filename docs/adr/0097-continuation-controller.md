@@ -122,18 +122,12 @@ handled by `ANSWER_NUDGE` in `decideTurnEnd`; instead, `executor.ts` performs a 
 eligible backup with the original prompt, and fails immediately with `empty_reply` on a second consecutive empty turn.
 `ANSWER_NUDGE` stays scoped to turns that ran steps or emitted only `NO_REPLY` when directly addressed.
 
-## Addendum (2026-12-22) — Explicit JSON label lists
+## Addendum (2026-12-22) — The fallback review has one time limit
 
-When a person asks for one label per item from a closed list, a value outside that list or a mismatch with an explicit label count can trigger the same bounded revision as an arithmetic mismatch. The check reports only positions and counts. The agent checks meaning against the evidence. Secret handling, wakeups and progress limits keep precedence.
+When Jev can't answer, the workspace's small model reviews the turn's end, and the person waits for it. Its two tries
+(the second without the learning question) now share 6 seconds; before, each could take 12. Past the limit the
+controller follows its rules for a judge that failed. In 30 days of production, 240 of its 251 reviews took under 2.6
+seconds, one took 8.6, and the 10 that failed did so after the full 12. Jev, at about 0.2 seconds, keeps its own limit.
 
-The same revision covers a closed but malformed object when the person explicitly requires a JSON object or a closed list of labels in JSON. A syntax error never supplies text for the correction. The model rewrites the draft within the existing allowance.
-
-## Addendum (2026-12-22) — Review time for cited data
-
-For direct page lookups that return only verified passages and optional labels from the requested list, the language model reviewing the turn shares two seconds across attempts. Each built-in read must supply a quotation. A secret indicator, other work or an open handoff keeps the usual wait. Jev keeps its own timeout. On expiry the controller follows its existing judgment failure rules, including independent checks on the draft. This bounds the wait while retaining the opportunity for a semantic correction.
-
-Each read must contribute a distinct, complete passage. In a fully recognized JSON field declaration, “chaves” introduces field names. The credential check still covers the names, values and surrounding request. Missing or repeated top-level fields share the existing revision allowance. An explicit exact list also rules out extra fields.
-
-When two named fields require literal quotations with explicit beginnings and endings, a reciprocal match in the wrong fields shares the same correction as a label error. The model checks the evidence again. The controller never inserts page text into its instruction or swaps values itself.
-
-Within this time limit the LLM checks the full request, source attribution and label meanings using shorter verdict instructions. The evidence, answer choices, secret handling and optional questions stay the same. A truncated request or a quotation in place of a declared label list keeps the full review. Jev always receives its original questions.
+A draft held as `unbacked` was never posted, so its nudge now says that nobody has read it and asks for the complete
+answer again: a model that believed it was already read answered with only the missing part.

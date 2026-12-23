@@ -320,23 +320,3 @@ export async function delegateDougCentralDecisions(
   }
   return results;
 }
-
-/** One decision handed to its workspace's Doug (`delegateDougCentralDecisions` with one item). */
-export async function delegateDougCentralDecision(
-  deps: DougCentralActDeps,
-  userId: string,
-  input: {
-    orgId: string;
-    kind: DougCentralDecisionKind;
-    targetId: string;
-    instruction?: string;
-    clientId?: string | null;
-  },
-): Promise<DougCentralSendResult> {
-  const [result] = await delegateDougCentralDecisions(deps, userId, {
-    items: [{ orgId: input.orgId, kind: input.kind, targetId: input.targetId }],
-    instruction: input.instruction,
-    clientId: input.clientId,
-  });
-  return result as DougCentralSendResult;
-}

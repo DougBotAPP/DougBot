@@ -123,6 +123,14 @@ export const RONDA_JUDGE_DOWN = "ronda_judge_down";
  */
 export const RONDA_JUDGE_DOWN_HOLD_MS = 24 * 3_600_000;
 
+/**
+ * How often an ordinary change may start a ronda in a workspace with no judge at all (every agent on a plan, no key a
+ * small model could answer with; ADR 9004 addendum 2026-12-23). There every hour with any change was a whole run on
+ * the person's plan. What can't wait (the day's opening, an urgent change, a commitment due) still runs at once, and
+ * a slot held here spends no window: the next one reads its changes too.
+ */
+export const RONDA_NO_JUDGE_EVERY_MS = 4 * 3_600_000;
+
 /** The judge's bar for spending a run on what changed (§3): below it, the slot passes quietly. */
 export const RONDA_WORTH_THRESHOLD = 0.5;
 
@@ -838,16 +846,20 @@ export async function rondaGate(
       proactivity.level !== "conservative" &&
       (isRightHand(input.agent) || proactivity.level === "autonomous"));
   const worth =
-    forced || changes.count === 0 || !deps.judge
+    forced || changes.count === 0
       ? "worth"
-      : await worthARun(
-          deps.judge,
-          input,
-          changes,
-          sameScope ? previous.summary : "",
-          [review.text, commitments].filter(Boolean).join("\n"),
-          threshold,
-        );
+      : deps.judge
+        ? await worthARun(
+            deps.judge,
+            input,
+            changes,
+            sameScope ? previous.summary : "",
+            [review.text, commitments].filter(Boolean).join("\n"),
+            threshold,
+          )
+        : "absent";
+  const waitsForMore =
+    worth === "absent" && previous.at !== null && now.getTime() - previous.at.getTime() < RONDA_NO_JUDGE_EVERY_MS;
   const heldTooLong =
     worth === "down" &&
     now.getTime() - (await judgeDownSince(deps.db, input.routine.id, input.run.id, now)).getTime() >=
@@ -858,7 +870,7 @@ export async function rondaGate(
       ? RONDA_NOTHING
       : worth === "quiet"
         ? RONDA_QUIET
-        : worth === "down" && !heldTooLong
+        : waitsForMore || (worth === "down" && !heldTooLong)
           ? RONDA_JUDGE_DOWN
           : null;
   // Kept on the slot either way: the run reads it, and the next ronda's window starts at `until` (but after a judge
@@ -889,7 +901,7 @@ export async function rondaGate(
 
 /**
  * The judge's read (§3): is there something here this agent should act on or bring to the person? `down` when it was
- * asked and failed or gave no readable answer; `worth` when the workspace has no judge to ask (`absentJudge`).
+ * asked and failed or gave no readable answer; `absent` when the workspace has no judge to ask (`absentJudge`).
  */
 async function worthARun(
   judge: Judge,
@@ -901,7 +913,7 @@ async function worthARun(
   record: string,
   commitments: string,
   threshold = RONDA_WORTH_THRESHOLD,
-): Promise<"worth" | "quiet" | "down"> {
+): Promise<"worth" | "quiet" | "down" | "absent"> {
   try {
     const answers = await judge.ask({
       orgId: input.routine.orgId,
@@ -935,22 +947,19 @@ async function worthARun(
     if (answers.worth?.unread || typeof p !== "number" || !Number.isFinite(p)) return "down";
     return p >= threshold ? "worth" : "quiet";
   } catch (error) {
-    return absentJudge(error) ? "worth" : "down";
+    return absentJudge(error) ? "absent" : "down";
   }
 }
 
 /**
  * The workspace has no judge to ask at all (no Jev key now and no small model on its keys), as opposed to a judge that
- * failed: §3's rule for an absent judge holds, the run starts.
+ * failed: the run starts, at most every `RONDA_NO_JUDGE_EVERY_MS`.
  */
 const absentJudge = (error: unknown) => {
   if (judgeWasTried(error)) return false;
   const why = judgmentErrorOf(error);
   return why === "off" || why === "no_model";
 };
-
-/** Whether a routine row is a ronda (its target marked, ADR 9004 §1). */
-export const isRonda = (row: { target: unknown }) => isRondaTarget(row.target);
 
 export {
   isRondaTarget,

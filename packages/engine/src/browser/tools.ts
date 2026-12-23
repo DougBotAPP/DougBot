@@ -1719,7 +1719,7 @@ export function createBrowserToolSource(
   const buildDefinitions = (devices: boolean): ToolDefinition[] => [
     tool(
       "browser_do",
-      `${BROWSER_TOOL_INFO.browser_do.description} Write the whole task as \`steps\` in one call, from the \`open\` to the last click. Name targets in words (\`the Email field\`): each is found on the page as it is at that step, even one you haven't seen. \`expect\` is checked; the plan stops at the first step that fails and says what the page shows. Finish with \`read\` and \`find\` to report what it says. A form asking for a name, company, tax id, email, phone or address: vault_list (kind "contact"), one \`fill_contact\` step, then ask the person only for what is missing. ${changes}`,
+      `${BROWSER_TOOL_INFO.browser_do.description} Plan all \`steps\` at once from open through last click. Describe targets in words even on unseen pages. First failure (including expect) stops and shows the page. Finish with read + find. For contact fields (name, company, tax id, email, phone, address), vault_list (kind "contact"), then fill_contact once. Ask only for gaps. ${changes}`,
       {
         type: "object",
         properties: {

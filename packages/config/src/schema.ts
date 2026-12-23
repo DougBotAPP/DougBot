@@ -819,7 +819,7 @@ export const envVars = {
   EMBEDDINGS_PROVIDER: {
     schema: z.enum(["none", "voyage", "openai"]).default("none"),
     description:
-      "Vector embeddings for search, so a request finds what was written in other words or another language (ADR 0167). `none`: full-text search only. `voyage`: Voyage AI (needs `VOYAGE_API_KEY`). `openai`: any server with OpenAI's embeddings API at `EMBEDDINGS_URL`: DeepInfra, OpenAI, or one of your own such as the compose file's `embeddings` profile. Usage is recorded per organization (kind `embedding`). When the server can't answer, search goes on with words alone.",
+      "Vector embeddings for search, so a request finds what was written in other words or another language (ADR 0167). `none`: full-text search only. `voyage`: Voyage AI (needs `VOYAGE_API_KEY`). `openai`: any server with OpenAI's embeddings API at `EMBEDDINGS_URL`: DeepInfra, OpenAI, or one of your own such as the compose file's `embeddings-fast` profile. Usage is recorded per organization (kind `embedding`). When the server can't answer, search goes on with words alone.",
     section: "Search",
   },
   VOYAGE_API_KEY: {
@@ -831,7 +831,7 @@ export const envVars = {
   EMBEDDINGS_URL: {
     schema: z.url().optional(),
     description:
-      "With `EMBEDDINGS_PROVIDER=openai`: the base of the embeddings API, requests go to `/embeddings` under it. DeepInfra: `https://api.deepinfra.com/v1/openai`. The compose file's `embeddings` profile: `http://embeddings:8080/v1`. It may be on your own network: only this server calls it.",
+      "With `EMBEDDINGS_PROVIDER=openai`: the base of the embeddings API, requests go to `/embeddings` under it. DeepInfra: `https://api.deepinfra.com/v1/openai`. The compose file's `embeddings-fast` and `embeddings` profiles: `http://embeddings:8080/v1`. It may be on your own network: only this server calls it.",
     section: "Search",
     example: "https://api.deepinfra.com/v1/openai",
   },

@@ -1,11 +1,5 @@
 import { expect, test } from "bun:test";
-import {
-  createFeedbackToolSource,
-  createWebToolSource,
-  directPageLookup,
-  exposedToolName,
-  type ToolContext,
-} from "../src";
+import { createFeedbackToolSource, createWebToolSource, exposedToolName, type ToolContext } from "../src";
 import { SKILL_BLURB_MAX, skillBlurb } from "../src/context";
 import {
   apiToolSchema,
@@ -13,7 +7,6 @@ import {
   deferrableGroups,
   directoryRole,
   fullCompactSchema,
-  PAGE_TOOLS,
   presentTools,
   promptGroupLabel,
   shortGroupLabel,
@@ -32,47 +25,6 @@ test("79702f5f28 687497144c: long unbroken skill descriptions end on complete ch
       expect(Buffer.from(short).toString()).toBe(short);
       expect(short.length).toBeLessThanOrEqual(SKILL_BLURB_MAX);
       expect(short.length + (Array.from(full.slice(kept.length))[0]?.length ?? 0)).toBeGreaterThan(SKILL_BLURB_MAX);
-    }
-  }
-});
-
-test("87c4d98720: a polite introduction preserves direct reading and every reason to take the ordinary path", async () => {
-  const web = await createWebToolSource().tools({} as ToolContext);
-  const page = "https://www.postgresql.org/docs/current/limits.html";
-  const missing = web.filter((t) => t.name !== "web_fetch");
-  const introductions = [
-    "Por favor, ",
-    "Olá! ",
-    "Oi, ",
-    "Bom dia, por favor, ",
-    "Boa tarde! ",
-    "Boa noite. ",
-    "Preciso do seguinte. ",
-    "Preciso do seguinte:\n",
-    "Please ",
-    "Hi, ",
-    "Hello! Please ",
-    "Good morning, ",
-  ];
-  for (const read of ["Leia", "Consulte", "Check", "Read", "Use web_fetch para ler"]) {
-    const body = `${read} ${page} Qual o limite em bytes? Cite o texto.`;
-    for (const prefix of introductions) {
-      const request = `@dev ${prefix}${body}`;
-      expect(directPageLookup(request, web)).toBe(true);
-      expect(directPageLookup(request, missing)).toBe(false);
-      for (const action of [
-        " Crie um lembrete.",
-        " Send the answer.",
-        " Confira o terminal.",
-        " Não leia o site.",
-        " Consulte a wiki.",
-        " Compare com o Drive.",
-      ]) {
-        expect(directPageLookup(request + action, web)).toBe(false);
-      }
-      for (const extra of ["Não ", "Do not ", "Evite: ", "Salve o arquivo. ", "Bia disse: ", "@bia "]) {
-        expect(directPageLookup(prefix + extra + body, web)).toBe(false);
-      }
     }
   }
 });
@@ -117,12 +69,10 @@ test("0de58de528: feedback stays discoverable without adding the whole group des
     expect(group.label).toContain("feedback");
     expect(shortGroupLabel(group.label)).toBe("More");
     expect(promptGroupLabel(group.label)).toBe("More of the conversation");
-    for (const mode of [[], [PAGE_TOOLS]]) {
-      const shown = presentTools(selection, undefined, mode);
-      const role = directoryRole(shown.find((t) => t.name === "find_tools"));
-      expect(role?.tools).toEqual(selection);
-      expect(withoutDirectories(shown)).toEqual(selection);
-    }
+    const shown = presentTools(selection, undefined, []);
+    const role = directoryRole(shown.find((t) => t.name === "find_tools"));
+    expect(role?.tools).toEqual(selection);
+    expect(withoutDirectories(shown)).toEqual(selection);
   }
 });
 
@@ -151,7 +101,7 @@ test("587cc16f32: schema compression treats input examples and literal constrain
   }
 });
 
-test("778170d8d1: page questions retain complete discovery and approval guidance without unrelated tool previews", async () => {
+test("778170d8d1: a group left out of the list keeps complete discovery and approval guidance", async () => {
   const ctx = {} as ToolContext;
   const web = await createWebToolSource().tools(ctx);
   const feedback = await createFeedbackToolSource({ to: "feedback@example.com", version: "test" }).tools(ctx);
@@ -159,12 +109,12 @@ test("778170d8d1: page questions retain complete discovery and approval guidance
     [...web, ...feedback],
     [...feedback, ...web],
   ]) {
-    for (const groups of [[], [PAGE_TOOLS], [PAGE_TOOLS, "drive"]]) {
+    for (const groups of [[], ["drive"], ["drive", "crm"]]) {
       const shown = presentTools(granted, undefined, groups);
       const find = shown.find((t) => t.name === "find_tools");
       if (!find) throw Error("missing directory");
       expect(shown.map((t) => t.name)).toContain("web_fetch");
-      expect(find.description.includes(" Catalog:")).toBe(!groups.includes(PAGE_TOOLS));
+      expect(find.description).toContain(" Catalog:");
       expect(find.description).toContain("approval");
       expect(shown.find((t) => t.name === "use_tool")?.description).toContain("permissions");
       expect(

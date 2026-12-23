@@ -49,10 +49,6 @@ export type {
 
 export type DashboardRow = typeof schema.dashboards.$inferSelect;
 export type WidgetRow = typeof schema.dashboardWidgets.$inferSelect;
-export type WidgetUpdateRow = typeof schema.dashboardWidgetUpdates.$inferSelect;
-
-/** `home`: a person's own board on Home (one each, always private); `board`: any other. */
-export const DASHBOARD_KINDS: readonly DashboardKind[] = ["board", "home"];
 
 /** Who sees a board: every member, whoever holds one of its roles at the time (ADR 0085), or only its owner. */
 export const DASHBOARD_AUDIENCES: readonly DashboardAudience[] = ["workspace", "roles", "private"];
@@ -62,9 +58,6 @@ export const DASHBOARD_AUDIENCES: readonly DashboardAudience[] = ["workspace", "
  * (`editRoleIds`; its owner and admins too).
  */
 export const DASHBOARD_EDIT_POLICIES: readonly DashboardEditPolicy[] = ["viewers", "owner", "roles"];
-
-/** A home board's fixed tiles. */
-export type HomeTileKey = HomeTile["key"];
 
 /** Where a new home board puts "Waiting on you" and "Working now": first, and after the first two widgets. */
 export const DEFAULT_HOME_TILES: readonly HomeTile[] = [

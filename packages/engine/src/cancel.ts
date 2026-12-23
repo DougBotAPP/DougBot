@@ -102,9 +102,6 @@ export function holdRunsForRestart(on: boolean) {
   restartHold = on;
 }
 
-/** Whether a restart was announced for this process. */
-export const restartHeld = () => restartHold;
-
 /**
  * Called by a run between two turns: with a restart announced, its own abort goes with the shutdown reason, so the
  * run is checkpointed and handed back right there (`RunInterruptedError`). False when nothing is held.

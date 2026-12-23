@@ -1806,13 +1806,3 @@ export async function getApproval(db: Database, actorId: string, orgId: string, 
   if (!visible) throw new NotFoundError("Approval not found");
   return { ...visible, trail: visible.trail ?? [] };
 }
-
-/** Pending approvals per agent, for badges. */
-export async function pendingApprovalCounts(db: Database, orgId: string) {
-  return db
-    .select({ agentId: approvals.agentId, handle: agents.handle, pending: sql<number>`count(*)::int` })
-    .from(approvals)
-    .innerJoin(agents, eq(agents.id, approvals.agentId))
-    .where(and(eq(approvals.orgId, orgId), eq(approvals.status, "pending")))
-    .groupBy(approvals.agentId, agents.handle);
-}

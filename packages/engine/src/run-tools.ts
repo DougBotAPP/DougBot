@@ -879,6 +879,11 @@ async function allBridgeTools(
   if (!(authority?.kind === "routine" && authority.brief?.widget)) {
     const listed = ordered.map((t) => {
       const tool = brainToolOf(t);
+      // The conversation's id would make every conversation's tools differ, and they come before everything else the
+      // provider caches: the turn carries it instead (`computerPrompt`, doug-0068 addendum 2026-12-23).
+      if (run && !id.taskId && !answering && !asked && t.name === "run_code" && ctx.threadRootId) {
+        tool.description = tool.description.replaceAll(ctx.threadRootId, "<session-uuid>");
+      }
       if (upFront(t.name)) tool.upFront = true;
       const brief = answering && !asked && !t.connectionId && !isSensitive(t);
       return grouped(t, brief ? answerListing(tool) : tool);

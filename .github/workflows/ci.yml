@@ -359,6 +359,9 @@ jobs:
         packages/engine/test/dispatch.test.ts packages/engine/test/routine-firing.test.ts
         packages/engine/test/routine-events.test.ts packages/engine/test/approve-always.test.ts
         packages/engine/test/issues.test.ts packages/engine/test/kanban.test.ts packages/engine/test/standing.test.ts
+        packages/engine/test/artifact-audit-properties.test.ts
+        packages/engine/test/consultation-lifecycle-properties.test.ts
+        packages/engine/test/interrupt-ownership-properties.test.ts
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
       - *setup-bun

@@ -10,6 +10,7 @@ import {
   type Judge,
   RIGHT_HAND,
   RONDA_CRON,
+  RONDA_NO_JUDGE_EVERY_MS,
   RONDA_PROMPT,
   rondaChanges,
   setRonda,
@@ -348,6 +349,33 @@ test("new mail in the person's own mailboxes the agent reads is news; another pe
   expect(mine.text).not.toContain("Antigo");
   const bia = await addMember(f.db, f.org.id, "member", "bia");
   expect((await read(bia.id)).text).not.toContain("Contrato");
+});
+
+test("no judge at all: ordinary changes start a ronda every few hours, never each hour, and none is lost", async () => {
+  f = await setup({
+    judge: (kind) => {
+      if (kind === "ronda_worth") throw new Error("judge: no small model on this workspace's keys");
+      return undefined;
+    },
+  });
+  const { routineId } = await setRonda(deps(), f.owner.id, f.org.id, f.agent.id, "hourly", "UTC");
+  await said("o fornecedor confirmou a entrega de sexta");
+  const first = await fire(f, routineId ?? "", minutesFromNow(-3), "schedule");
+  await f.db.update(schema.routineRuns).set({ status: "silent" }).where(eq(schema.routineRuns.id, first.id));
+  await f.db.update(schema.agentRuns).set({ status: "done" }).where(eq(schema.agentRuns.orgId, f.org.id));
+  await said("a planilha de custos foi atualizada", new Date());
+  const held = await fire(f, routineId ?? "", minutesFromNow(-2), "schedule");
+  expect(held).toMatchObject({ status: "skipped", code: "ronda_judge_down" });
+  expect(await runs()).toHaveLength(1);
+  // Past the pause, the next slot reads what the held one saw.
+  const back = new Date(Date.now() - RONDA_NO_JUDGE_EVERY_MS - 60_000).toISOString();
+  await f.db
+    .update(schema.routineRuns)
+    .set({ event: { ...first.event, until: back } })
+    .where(eq(schema.routineRuns.id, first.id));
+  const next = await fire(f, routineId ?? "", minutesFromNow(-1), "schedule");
+  expect(next.status).not.toBe("skipped");
+  expect(JSON.stringify(next.event)).toContain("planilha de custos");
 });
 
 // ── A judge that fails, as the server chains it (Jev, then the workspace's small model) ─────────────────────────

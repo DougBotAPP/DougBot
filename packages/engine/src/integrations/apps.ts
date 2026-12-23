@@ -30,8 +30,6 @@ export const INTEGRATION_LIMITS = {
   webhookUrl: 2048,
 } as const;
 
-export type IntegrationColor = (typeof ROLE_COLORS)[number];
-
 export type IntegrationAppView = AppApi.IntegrationApp;
 
 export interface IntegrationDeps {

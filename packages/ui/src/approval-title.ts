@@ -22,7 +22,8 @@ const clipWords = (text: string, max: number) => {
   return `${base.replace(/[,:;.\-–—]+$/, "").trimEnd()}…`;
 };
 
-const capitalize = (text: string) => (text ? text.charAt(0).toLocaleUpperCase() + text.slice(1) : "");
+/** An agent's own title, never a translated line: those change case by language (`capitalize`, client/lib/format). */
+const upperFirst = (text: string) => (text ? text.charAt(0).toLocaleUpperCase() + text.slice(1) : "");
 
 const BARE_CODE_TITLES: readonly RegExp[] = [
   // English: "Run bash code", "Run python code with KEY", "Execute a shell script", "Run script x of the skill y"
@@ -69,7 +70,7 @@ export function stripCodeRunnerPrefix(text: string): string {
   }
   clean = clean.replace(/[.!?]+$/, "").trim();
   if (!clean || isCodeApprovalTitle(clean)) return "";
-  return capitalize(clean);
+  return upperFirst(clean);
 }
 
 /**

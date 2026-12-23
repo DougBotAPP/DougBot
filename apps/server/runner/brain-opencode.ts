@@ -160,7 +160,14 @@ export function opencodePermissions(
   profile: CommandProfile,
   held: string[] = [],
 ): Record<string, string | Record<string, string>> {
-  const always = { external_directory: "deny", question: "deny", execute: "deny" };
+  const always = {
+    external_directory: "deny",
+    question: "deny",
+    execute: "deny",
+    // The runner owns sessions and DougBot owns scheduling. Keep native subagent and worktree tools.
+    "automation_*": "deny",
+    "opencode_session_*": "deny",
+  };
   return profile === "plan"
     ? { "*": "allow", edit: "deny", bash: "deny", task: "deny", ...always }
     : {
@@ -398,6 +405,8 @@ function toolText(update: Record<string, unknown>, failed: boolean): string {
 
 /** One turn's `session/update`s → brain events, plus what the turn's end needs. */
 export class OpencodeTurnReader {
+  private lastContext = 0;
+  private contextWindow = 0;
   streamed = "";
   /** The text after the turn's last tool call: its answer (what came before was narration). */
   answer = "";
@@ -443,6 +452,12 @@ export class OpencodeTurnReader {
   update(update: unknown): CodexBrainEvent[] {
     if (!isRecord(update)) return [];
     switch (update.sessionUpdate) {
+      case "usage_update": {
+        // ACP reports current occupancy separately from the whole prompt's billable totals.
+        this.lastContext = num(update.used) || this.lastContext;
+        this.contextWindow = num(update.size) || this.contextWindow;
+        return [];
+      }
       case "agent_message_chunk": {
         const content = isRecord(update.content) ? update.content : {};
         this.step(str(update.messageId) || undefined);
@@ -523,6 +538,8 @@ export class OpencodeTurnReader {
         ...(model ? { model } : {}),
         ...(cacheRead ? { cacheRead } : {}),
         ...(cacheWrite ? { cacheWrite } : {}),
+        ...(this.lastContext ? { lastContextTokens: this.lastContext } : {}),
+        ...(this.contextWindow ? { contextWindow: this.contextWindow } : {}),
       },
     ];
   }

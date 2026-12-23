@@ -454,6 +454,3 @@ export async function queuePortalNoticesFor(db: Database, orgId: string, now: Da
 /** The window of an hour `at` belongs to: the notice one client's sends inside it become. */
 export const portalNoticeWindow = (at: Date) =>
   new Date(Math.floor(at.getTime() / PORTAL_NOTICE_GROUP_MS) * PORTAL_NOTICE_GROUP_MS);
-
-/** Where a client's notice for a window begins: the `at` of the window, for a test that reads the rows back. */
-export const portalNoticeWindowKey = (client: string, at: Date) => `${client}:${portalNoticeWindow(at).toISOString()}`;

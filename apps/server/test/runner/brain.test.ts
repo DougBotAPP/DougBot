@@ -4170,6 +4170,36 @@ test("docs/adr/doug-0152-cli-mcps.md: a work turn that asks loads the computer's
 });
 
 test.if(posix)(
+  "the first turn never waits for the computer's own servers, and waits as before where only our bridge loads",
+  async () => {
+    const wait = (s: ReturnType<typeof setup>) =>
+      (s.spawns() as unknown as { args: string[]; mcpStartupWait: string | null }[]).map((p) => [
+        p.args.includes("--permission-prompt-tool"),
+        p.mcpStartupWait,
+      ]);
+    const own = setup();
+    await own.turn(1, "ok", { cliMcp: { enabled: true, disabled: [] } });
+    // Our bridge answers the permission prompts, so Claude Code waits for that one whatever this says.
+    expect(wait(own)).toEqual([[true, "0"]]);
+    const ours = setup();
+    await ours.turn(1, "ok");
+    expect(wait(ours)).toEqual([[true, null]]);
+    const chat = setup();
+    await chat.turn(1, "ok", { permissions: { mode: "chat" }, cliMcp: { enabled: true, disabled: [] } });
+    expect(wait(chat)).toEqual([[false, null]]);
+    // A value the computer's owner set stays theirs.
+    process.env.CLAUDE_CODE_MCP_STARTUP_WAIT_MS = "750";
+    try {
+      const theirs = setup();
+      await theirs.turn(1, "ok", { cliMcp: { enabled: true, disabled: [] } });
+      expect(wait(theirs)).toEqual([[true, "750"]]);
+    } finally {
+      delete process.env.CLAUDE_CODE_MCP_STARTUP_WAIT_MS;
+    }
+  },
+);
+
+test.if(posix)(
   "live fastMode toggle (docs/adr/doug-0172-composer-slash-commands.md): applies on same Claude PID via apply_flag_settings",
   async () => {
     const controlFile = path.join(tempDir("claude-fast-"), "controls.jsonl");

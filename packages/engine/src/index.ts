@@ -263,6 +263,7 @@ export * from "./csv";
 export * from "./dashboards";
 export * from "./data-catalog";
 export * from "./data-foundation";
+export * from "./data-invariants";
 export * from "./databases/connections";
 export * from "./databases/guard";
 export * from "./databases/identifiers";

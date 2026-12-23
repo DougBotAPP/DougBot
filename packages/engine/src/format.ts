@@ -3,21 +3,6 @@ import { cutText, pgSafeText } from "@dougbot/tokens/text";
 
 export { cutText, pgSafeText };
 
-/** A closed object with a quoted first key can be a data delivery even if parsing fails. */
-export const isObjectDraft = (text: string) =>
-  text.trimEnd().endsWith("}") && /^\s*\{\s*"(?:[^"\\]|\\.)*"\s*:/.test(text);
-
-/** Whether the entire reply is a JSON object or array. */
-export function isJsonContainer(text: string) {
-  if (!/^\s*[[{]/.test(text)) return false;
-  try {
-    JSON.parse(text);
-    return true;
-  } catch {
-    return false;
-  }
-}
-
 /** `cutText` for text people read: a cut ends in "…", never passing for the whole. */
 export const cutMarked = (text: string, max: number) =>
   max < 1 ? "" : text.length > max ? `${cutText(text, max - 1)}…` : text;

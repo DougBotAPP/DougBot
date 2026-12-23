@@ -29176,7 +29176,7 @@
     "refresh": "Odśwież",
     "stop": "Zatrzymaj",
     "stopping": "Zatrzymuję…",
-    "stopHint": "Zatrzymaj zadanie · Esc",
+    "stopHint": "Zatrzymaj zadanie",
     "confirmTitle": "Zatrzymać zadanie: {{name}}?",
     "kept": "To, co już zrobione, zostaje.",
     "continue": "Kontynuuj",

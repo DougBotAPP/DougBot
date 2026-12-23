@@ -179,8 +179,9 @@ prompt) sets what the switch changes, each measured in `cli-session-lean.test.ts
   one line added, only for a person who may edit the agent (ADR 0085 addendum), audited as `agent.instructions_changed`
   with the text before and after, undone with `POST …/agents/{agentId}/instructions/undo`. No "## Learned" line is
   proposed for a CLI session's instructions (`proposeFromItem`).
-- **One model per agent**: "Automático" asks no judge; a CLI session thinks with the large tier at high effort every
-  turn (`CLI_SESSION_CHOICE`); stand-ins still take over only for a limit or a provider's error.
+- **One model per agent**: "Automático" asks no judge; a CLI session thinks with the large tier at one effort every turn
+  (`pinnedPlanChoice`, docs/adr/doug-0093-stable-cli-session.md); stand-ins still take over only for a limit or a
+  provider's error.
 - **Judges off except safety nets**: no model judge, tool-group judge, quick acknowledgement, status-line judge or
   media judge; the continuation verdict only on a reply that may ask for a secret (§5). The router still decides who
   answers in a channel. A CLI session's run measured in the tests makes no judge call.
@@ -627,3 +628,33 @@ say. Another server's tools and Claude Code's own are left alone.
 **Checked** against the real Claude Code 2.1.175 and 2.1.351 with a stand-in for the model's API that calls the unlisted
 name: the error is the reported one, `PreToolUse`, `PostToolUse` and `PostToolUseFailure` don't run, and the words of
 `PostToolBatch` are in the model's next request.
+
+## Addendum 2026-12-23: every session of an agent opens on the same text
+
+A person on a US$20 plan spent 92% of a five-hour window on the right hand alone. Measured on a real Claude Max plan,
+the opening was most of it: tools, then the system text, are what a provider caches, and one different line in either
+makes a new session write all of it again. An opening is now the same for every conversation of an agent:
+
+- **The listing carries no id of the conversation.** `run_code`'s description names `<session-uuid>`, and the turn
+  says what it stands for (`brains/prompt.ts`).
+- **What is a person's or a conversation's own is read at the start of the conversation**, never in the system text
+  (`opensConversation` in `cli-session/lean.ts`): who the agent talks to and what they may do, their computer, what
+  isn't set up, reminders, where it is. `CliSessionDelivered.opening` keeps it, so a brain that takes no conversation
+  apart, and one that compacted, get the same words again. Nothing of one person is ever in another's session.
+- **A right hand's run with nobody behind it** (a notice, another agent) reads the same block, with "Nobody" for the
+  person, on a computer brain.
+- **The clients' board** is two sections: the rule, and today's state, which a CLI session asks `portal_board` for.
+- **The right hand has one version of "# What you can do"**: a short question no longer swaps the catalog for a small
+  one and back.
+- **A section back to a version the session already holds is pointed at** ("Applies again"), not written again.
+  Only for the brains that report a compaction (`SAYS_COMPACTION`); the others are pointed at the system text alone.
+- **Small talk** (`isSmallTalk`) says so in the turn and gets one line, no tool call; it and a short question think at
+  low effort on Claude Code, which keeps the prompt cache.
+- **The handoff of a new session is lean** where the agent holds `history_search` and `history_read`.
+- **`CONVERSATION_SESSION_CAP` holds for every computer brain.** Codex and Antigravity compact at 80% of a window of
+  270k to 1M tokens, so a conversation reread past 80k was most of what they spent.
+
+Measured with eight real messages to the right hand in a workspace it already answered that hour, three runs each
+(medians; fresh + 0.1 × cache read + 1.25 × cache write + output): 167,327 effective tokens before, 77,844 after; 47.0 s
+before, 42.6 s after; 10 of 10 checks in every run. `packages/engine/test/shared-opening.test.ts` holds the opening to
+one text for an owner, a member, a channel and nobody.

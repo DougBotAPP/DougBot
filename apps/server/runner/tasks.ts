@@ -156,10 +156,6 @@ const TASK_ID = /^[a-zA-Z0-9-]{8,64}$/;
 const TASK_MODEL = /^[a-zA-Z0-9][\w.:/[\]-]{0,99}$/;
 const SESSION_ID = /^[a-zA-Z0-9-]{8,64}$/;
 
-/** The text Claude Code gets when the server resumes a task interrupted by the machine going away. */
-export const RESUME_NOTE =
-  "You were interrupted (the computer went offline). Look at your folder (git status when it is a git repository) and continue where you stopped.";
-
 interface Entry {
   taskId: string;
   agentId: string;

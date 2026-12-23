@@ -15,7 +15,7 @@ import {
   type ToolSource,
 } from "../src";
 import { pgSafeJson } from "../src/format";
-import { directoryQueries, EVERY_TOOL, PAGE_TOOLS, presentTools, resolveCall } from "../src/tools/directory";
+import { directoryQueries, EVERY_TOOL, presentTools, resolveCall } from "../src/tools/directory";
 import { type Fixture, setup } from "./fixtures";
 
 const prefixes = ["", "default_api:", "mcp__agentes__"];
@@ -34,7 +34,7 @@ test("3b13f42bf7: loaded and deferred page reads agree with the exact tool the g
     for (const sensitive of [false, true]) {
       const t = { ...reader, scope, sensitive };
       const all = new Map([[t.name, t]]);
-      for (const loaded of [[], [PAGE_TOOLS], [EVERY_TOOL], ["pages"]]) {
+      for (const loaded of [[], [EVERY_TOOL], ["pages"]]) {
         const shown = presentTools([t], undefined, loaded, undefined, true);
         for (const prefix of prefixes) {
           for (const key of keys) {
@@ -61,7 +61,7 @@ test("approval, unknown names, connector collisions and progress lines stay sequ
   const read = await webTools();
   const write: ToolDefinition = { ...read, name: "save", scope: "drive:write" };
   const collision = { ...write, name: "mcp__agentes__web_fetch", connectionId: "other" };
-  const shown = presentTools([read, write, collision], undefined, [PAGE_TOOLS], undefined, true);
+  const shown = presentTools([read, write, collision], undefined, [], undefined, true);
   for (const tool of ["save", "other_api:web_fetch", "web-fetch", "fetch", "WebFetch", "use_tool", ""]) {
     for (const key of keys) {
       expect(isParallelReadCall(shown, { name: "use_tool", input: { [key]: tool, arguments: args } })).toBe(false);
@@ -187,7 +187,7 @@ test("the same five distinct names reach discovery and recovery even when the fi
 test("only direct built-in reads skip other sources, with identical denials and validation errors", async () => {
   const f = await setup();
   try {
-    const ctx = { ...(await context(f)), loadedGroups: [PAGE_TOOLS] };
+    const ctx = { ...(await context(f)), loadedGroups: [] };
     const web = createWebToolSource();
     const issues = createIssueToolSource(f.artifactDeps);
     let lists = 0;
@@ -236,30 +236,10 @@ test("only direct built-in reads skip other sources, with identical denials and 
   }
 });
 
-test("quoted conditions and units are requested on every page reader, including wallet-backed scraping", async () => {
-  const wallet = {
-    usable: async () => true,
-    call: async (): Promise<never> => {
-      throw Error("listing must not spend");
-    },
-  };
-  for (const deps of [
-    {},
-    { wallet },
-    { firecrawlLocal: { url: "http://localhost" } },
-    { firecrawl: { url: "http://localhost" } },
-  ]) {
-    const tools = await createWebToolSource(deps).tools({} as ToolContext);
-    const reader = tools.find((t) => t.name === "web_fetch");
-    expect(reader?.description).toContain("find the specific condition in each source");
-    expect(reader?.description).toContain("Copy exact lines with the requested units");
-  }
-});
-
 test("an indirect web read retains real directory names and checks dynamic sources on every call", async () => {
   const f = await setup();
   try {
-    const ctx = { ...(await context(f)), loadedGroups: [PAGE_TOOLS] };
+    const ctx = { ...(await context(f)), loadedGroups: [] };
     const web = createWebToolSource();
     const issues = createIssueToolSource(f.artifactDeps);
     let lists = 0;

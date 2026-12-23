@@ -263,12 +263,6 @@ function AgentBody({
   return <canvas className="ac-avatar__canvas" ref={canvas} />;
 }
 
-/** An agent's monogram: the first letter of its name (a digit or symbol when the name starts with one). */
-export function agentMonogram(name: string): string {
-  const first = [...name.trim()][0];
-  return first ? first.toLocaleUpperCase() : "?";
-}
-
 /** The bot's own shell (IDENTIDADE.md §6), as a clip for a photo: a photo takes the same shape as the drawn bot. */
 function shellOf(bot: ReturnType<typeof botDoAgente>): string {
   if (bot.bot === "doug") return DougBot.QUADRO;

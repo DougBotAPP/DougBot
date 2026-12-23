@@ -25,10 +25,6 @@ export const BOX_FOLDERS_FILE = "folders";
 export const BOX_PINS_FILE = "pins.json";
 export const BOX_STATE_FILE = "state.json";
 
-/** What the runner inside gets in its stdin, one word a line; the end of the stream means `stop` too. */
-export const BOX_CONTROL_LINES = ["stop", "restart-when-idle"] as const;
-export type BoxControl = (typeof BOX_CONTROL_LINES)[number];
-
 // ── The network ─────────────────────────────────────────────────────────────
 
 /** What the box's network can't reach: the private networks of the computer and its router, a VPN's and the cloud's metadata. */

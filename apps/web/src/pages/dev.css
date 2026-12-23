@@ -671,9 +671,6 @@ button.dev-line__n:hover {
   caret-color: var(--vd-accent);
   overflow: hidden;
 }
-.dev-term__box .xterm-viewport {
-  background: none !important;
-}
 
 /* Foot */
 .dev-foot {

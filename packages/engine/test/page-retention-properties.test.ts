@@ -14,7 +14,7 @@ const page = (body: string, url = final) => ({ url, status: 200, body, headings:
 function readSection(pages: ReadPages, org: string, url: string, section: string) {
   const read = pages.get(org, url);
   if (!read) throw new Error(`Missing page for ${org} at ${url}`);
-  return pagePart({ url: read.url, text: read.body, headings: read.headings, pick: { section }, budget: 20_000 }, read);
+  return pagePart({ url: read.url, text: read.body, headings: read.headings, pick: { section }, budget: 20_000 });
 }
 
 test("7e77fd842e replacements and duplicate keys leave exactly the most recent bodies that fit", () => {
@@ -202,32 +202,5 @@ test("2b6736d6e3 930e9be913 b1c387f17b both redirect keys find the refreshed ASC
   for (const url of addresses) {
     const lines = await tool.execute({ url, lines: "1-20" }, ctx);
     expect(lines.content).not.toContain("bytes.");
-  }
-});
-
-test("e49711c28a 6be39435e4 a cached numbered section keeps its wrapped title and ambiguity local to the workspace", () => {
-  const pages = cache();
-  const title = "Long-term storage";
-  const first = "1. Long-\n   term storage";
-  const text = (next: string) => `${first}\n\n${"Original rule. ".repeat(60)}\n\n2. ${next}\n\nAnother rule.`;
-  for (const [org, next] of [
-    ["one", "Exceptions"],
-    ["two", title],
-  ] as const) {
-    pages.set(org, addresses, page(text(next)));
-  }
-  for (const url of addresses) {
-    for (const org of ["one", "two"]) {
-      const numbered = readSection(pages, org, url, "1");
-      expect(numbered.found).toBe(true);
-      expect(numbered.text).toContain(first);
-      expect(numbered.text).not.toContain("Another rule.");
-      const named = readSection(pages, org, url, title);
-      if (org === "one") expect(named).toEqual(numbered);
-      else {
-        expect(named.found).toBe(false);
-        expect(named.text).toContain(`2. ${title}`);
-      }
-    }
   }
 });

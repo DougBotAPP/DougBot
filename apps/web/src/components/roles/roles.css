@@ -798,14 +798,6 @@ html:not([data-pointer]) .roles-iconpick:focus-visible {
   opacity: 0.5;
 }
 
-/* A person's cargos as chips (Membros, the profile card). */
-.roles-chips {
-  display: flex;
-  flex-direction: row;
-  flex-wrap: wrap;
-  gap: 6px;
-  min-width: 0;
-}
 .roles-chip.ac-chip {
   height: 24px;
   gap: 6px;

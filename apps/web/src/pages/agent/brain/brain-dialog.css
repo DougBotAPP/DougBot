@@ -307,9 +307,6 @@ html:not([data-pointer]) .bd-line:focus-visible {
   font-size: 14.5px;
   line-height: 22px;
 }
-.bd-switch__k {
-  min-width: 0;
-}
 .bd-switch > .ac-switch {
   margin-top: 1px;
 }

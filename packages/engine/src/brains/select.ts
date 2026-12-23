@@ -21,7 +21,6 @@ import {
   isNotNull,
   type MachineAccountPolicy,
   ne,
-  or,
   rowsOf,
   schema,
   sql,
@@ -88,7 +87,7 @@ import type { AgentRun } from "../runs";
 import type { TurnFailureCause } from "../turn-failure";
 import { withheldConversation, workingsOpenInRun } from "../workings";
 import { accountUnavailable, brainSessionId, claudeCodeAvailability, cliMissingMessage, toolOff } from "./claude-code";
-import { compactionModeOf, loadBrainSession } from "./compaction";
+import { loadBrainSession } from "./compaction";
 import {
   type CustomFallbackHealth,
   effectiveFallbackMode,
@@ -1562,14 +1561,12 @@ export const CONVERSATION_SESSION_CAP = 80_000;
 export const conversationResumes = (size: number | null) => size === null || size < CONVERSATION_SESSION_CAP;
 
 /**
- * Whether a brain's conversations are held to `CONVERSATION_SESSION_CAP`: the ones the engine can't shrink (Claude
- * Code compacts on its own near its window, `native`; Cursor, OpenCode and Grok don't report it, `unsupported`).
- * Codex (`events`) and Antigravity (`handoff`) compact or rotate before a turn at 80% of the window (doug-0093 §5).
+ * Whether a brain's conversations are held to `CONVERSATION_SESSION_CAP`: every computer brain (doug-0068 addendum
+ * 2026-12-23). Codex and Antigravity were left out because they compact or rotate at 80% of their window
+ * (doug-0093 §5), but that window is 270k to 1M tokens: 84% of what Codex spent went to sessions past 80k, each
+ * reread whole once the provider's cache had gone. Their own compaction still holds inside one long run.
  */
-export const conversationCapped = (kind: BrainKind) => {
-  const mode = compactionModeOf(kind, Number.MAX_SAFE_INTEGER);
-  return kind !== "model" && (mode === "native" || mode === "unsupported");
-};
+export const conversationCapped = (kind: BrainKind) => kind !== "model";
 
 /** A routine's bound session its firing may resume: resumable (`boundSession`) and below the cap. */
 async function routineBinding(

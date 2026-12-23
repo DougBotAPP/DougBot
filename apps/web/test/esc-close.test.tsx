@@ -216,19 +216,22 @@ test("in the thread: its empty box closes it, with text the box keeps Esc", asyn
   expect(thread()).toBeNull();
 });
 
-test("the main composer: Esc stops the agent while one runs and leaves the thread open; with none it closes it", async () => {
+test("the main composer: Esc never stops the agent at work; with text it keeps the thread open, empty it closes it", async () => {
   const { state, running } = await openThread();
   await running();
   await settle(2);
   main().focus();
-  await esc(main());
-  await settle(2);
-  expect(cancels(state)).toHaveLength(1);
-  expect(thread()).toBeTruthy();
   await act(async () => fireEvent.change(main(), { target: { value: "oi" } }));
   await esc(main());
   await settle(2);
   expect(thread()).toBeTruthy();
+  await act(async () => fireEvent.change(main(), { target: { value: "" } }));
+  await esc(main());
+  await settle(2);
+  expect(thread()).toBeNull();
+  await esc(main());
+  await settle(2);
+  expect(cancels(state)).toHaveLength(0);
 });
 
 test("the main composer with no run going: Esc closes the thread and the focus stays in it", async () => {

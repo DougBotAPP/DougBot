@@ -2259,20 +2259,6 @@ html:not([data-pointer]) .ac-chip--button:focus-visible {
   overflow: hidden;
   text-overflow: ellipsis;
 }
-/* Small attention note: icon + text, no background */
-.ac-note-attention {
-  display: inline-flex;
-  align-items: center;
-  gap: var(--space-1);
-  font-size: 12px;
-  font-weight: 600;
-  color: var(--attention);
-  white-space: nowrap;
-}
-.ac-note-attention .ac-icon {
-  width: 14px;
-  height: 14px;
-}
 /* Counter badge */
 .ac-count {
   min-width: 20px;

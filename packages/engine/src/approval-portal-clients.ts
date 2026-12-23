@@ -1,5 +1,5 @@
 import { timingSafeEqual } from "node:crypto";
-import type { BlobStore, PortalClientColor, PortalStatus, PortalType } from "@dougbot/adapters";
+import type { BlobStore, PortalClientColor, PortalStatus } from "@dougbot/adapters";
 import { PORTAL_CLIENT_COLORS, StorageError } from "@dougbot/adapters";
 import type { Database, PortalPolicy } from "@dougbot/db";
 import { and, asc, desc, eq, inArray, isNull, schema, sql } from "@dougbot/db";
@@ -15,7 +15,6 @@ import { recordPostEvent } from "./portal-client-page";
 import { fireRoutineEvent } from "./routines";
 
 const { portalClientLinks, portalClients, portalPostFiles, portalPostNotes, portalPosts } = schema;
-const { issues } = schema;
 
 /**
  * The clients of the installation's approval portal (docs/adr/doug-0031-embedded-approval-portal.md): each one has a
@@ -378,137 +377,8 @@ export async function getPortalClient(db: Database, orgId: string, client: strin
 
 // ---------- the client's own page ----------
 
-/** A post as its client reads it: nothing of the team's own, only what they approve. */
-export interface ClientPortalPost {
-  id: string;
-  title: string;
-  type: PortalType;
-  status: PortalStatus;
-  caption: string;
-  version: number;
-  /** A video plays; pictures are a carousel or a single image. */
-  video: boolean;
-  /** Each file's id and kind, in order: `/p/api/<token>/files/<id>`. */
-  media: { id: string; kind: "video" | "image" | "file"; name: string }[];
-  /** A reel's cover, for the picture shown before it plays. */
-  cover: string | null;
-  /** What the client wrote on it, oldest first. */
-  notes: {
-    id: string;
-    atSeconds: number | null;
-    page: number | null;
-    x: number | null;
-    y: number | null;
-    text: string;
-    by: string | null;
-    at: string;
-    kind: "approve" | "adjust" | null;
-  }[];
-  scheduledFor: string | null;
-  publishedAt: string | null;
-  postUrl: string | null;
-  updatedAt: string;
-}
-
-export interface ClientPortalPage {
-  client: { client: string; name: string; logo: string | null };
-  /** What waits on the client: sent, seen, or its new version sent. */
-  waiting: ClientPortalPost[];
-  /** What the client already decided, and what went out. */
-  history: ClientPortalPost[];
-}
-
 /** The statuses that are the client's to decide (`sent`, `seen`, or its new version's `adjusted`). */
 const WAITING: readonly PortalStatus[] = ["sent", "seen", "adjusted"];
-
-export const portalWaitingOnClient = (status: string) => WAITING.includes(status as PortalStatus);
-
-/**
- * The client's page, read from its link's token: the posts waiting on it and the history. Nothing of the workspace is
- * named but its client's logo, and every file is read through the same token (`clientPortalFile`). Opening the page
- * marks the posts waiting on it `seen`, once.
- */
-export async function clientPortalPage(
-  db: Database,
-  clientRow: { orgId: string; client: string; name: string; logo: string | null },
-  markSeen: boolean,
-): Promise<ClientPortalPage> {
-  const posts = await db
-    .select()
-    .from(portalPosts)
-    .where(and(eq(portalPosts.orgId, clientRow.orgId), eq(portalPosts.client, clientRow.client), notArchivedSql))
-    .orderBy(desc(portalPosts.updatedAt));
-  const ids = posts.map((p) => p.id);
-  const files = ids.length
-    ? await db
-        .select()
-        .from(portalPostFiles)
-        .where(and(eq(portalPostFiles.orgId, clientRow.orgId), inArray(portalPostFiles.postId, ids)))
-        .orderBy(asc(portalPostFiles.version), asc(portalPostFiles.role), asc(portalPostFiles.position))
-    : [];
-  const notes = ids.length
-    ? await db
-        .select()
-        .from(portalPostNotes)
-        .where(and(eq(portalPostNotes.orgId, clientRow.orgId), inArray(portalPostNotes.postId, ids)))
-        .orderBy(asc(portalPostNotes.at))
-    : [];
-  const seen: string[] = [];
-  const postOf = (post: typeof portalPosts.$inferSelect): ClientPortalPost => {
-    const mine = files.filter((f) => f.postId === post.id && f.version === post.version);
-    // Opening the page marks a post waiting on the client as seen, once: the page reads it that way from then on.
-    const status = markSeen && post.status === "sent" ? "seen" : post.status;
-    if (status === "seen" && post.status === "sent") seen.push(post.id);
-    return {
-      id: post.id,
-      title: post.title,
-      type: post.type,
-      status,
-      caption: post.caption,
-      version: post.version,
-      video: post.video,
-      media: mine
-        .filter((f) => f.role === "media")
-        .map((f) => ({
-          id: f.id,
-          kind: f.contentType.startsWith("video/") ? "video" : f.contentType.startsWith("image/") ? "image" : "file",
-          name: f.name,
-        })),
-      cover: mine.find((f) => f.role === "cover")?.id ?? null,
-      notes: notes
-        .filter((n) => n.postId === post.id)
-        .map((n) => ({
-          id: n.id,
-          atSeconds: n.atSeconds,
-          page: n.page,
-          x: n.x,
-          y: n.y,
-          text: n.text,
-          by: n.by,
-          at: n.at.toISOString(),
-          kind: n.kind,
-        })),
-      scheduledFor: post.scheduledFor?.toISOString() ?? null,
-      publishedAt: post.publishedAt?.toISOString() ?? null,
-      postUrl: post.postUrl,
-      updatedAt: post.updatedAt.toISOString(),
-    };
-  };
-  const shown = posts.map(postOf);
-  if (markSeen && seen.length > 0) {
-    await db
-      .update(portalPosts)
-      .set({ status: "seen", seenAt: new Date(), updatedAt: new Date() })
-      .where(
-        and(eq(portalPosts.orgId, clientRow.orgId), inArray(portalPosts.id, seen), eq(portalPosts.status, "sent")),
-      );
-  }
-  return {
-    client: { client: clientRow.client, name: clientRow.name, logo: clientRow.logo },
-    waiting: shown.filter((p) => WAITING.includes(p.status)),
-    history: shown.filter((p) => !WAITING.includes(p.status)),
-  };
-}
 
 export interface ClientDecision {
   postId: string;
@@ -633,22 +503,6 @@ export async function clientDecision(
     },
   ).catch(() => 0);
   return { status, version };
-}
-
-/** A post's file by its id, for the workspace's own routes (the token's client reads it through `clientPortalFile`). */
-export async function portalFile(
-  deps: { db: Database; blobs: BlobStore },
-  orgId: string,
-  fileId: string,
-): Promise<{ body: Uint8Array; contentType: string; name: string } | null> {
-  const [row] = await deps.db
-    .select()
-    .from(portalPostFiles)
-    .where(and(eq(portalPostFiles.orgId, orgId), eq(portalPostFiles.id, fileId)));
-  if (!row) return null;
-  const object = await deps.blobs.get(row.blobKey);
-  if (!object) return null;
-  return { body: object.body, contentType: row.contentType, name: row.name };
 }
 
 /** A post's file for the client's own page: the token's client owns the post it belongs to, and nothing else. */

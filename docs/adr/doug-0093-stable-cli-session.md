@@ -29,9 +29,9 @@ Computer-brain sessions (Claude Code, Codex and ACP CLIs) lose continuity and pr
 
 For computer/plan brains (`brainOf(agent.brain) !== "model"`), per-turn tier switching by the "Automático" judge is
 disabled (amending doug-0052). When `brainModel` is `"auto"` (or legacy `"auto"` rows), the run resolves to a fixed
-model for the plan (`pinnedPlanModel(kind)` — `sonnet` on Claude Code, the account default on Codex; `CLI_SESSION_CHOICE`
-for agents with `cli_session` enabled) and a fixed default effort (`medium` when `brainEffort === "auto"`). Stand-in
-accounts continue to act only for plan usage limits and provider errors.
+model for the plan (`pinnedPlanModel(kind)`: `opus` on Claude Code, the account default on Codex) and a fixed effort
+(`pinnedPlanChoice(kind)`: `medium` on Claude Code, `high` elsewhere), each set by the addenda below. Stand-in accounts
+continue to act only for plan usage limits and provider errors.
 
 ### 2. Live model and effort setters without process restarts
 
@@ -124,8 +124,36 @@ accounts continue to act only for plan usage limits and provider errors.
 
 Running Claude Code through DougBot with `brainModel === "auto"` + `brainEffort === "auto"` previously pinned `sonnet` + `medium`, while explicit fixed flagship choices (e.g., selecting Fable 5.2 after `auto`) defaulted effort to `medium`. Together those caused visible reasoning and craftsmanship shortfalls relative to a direct Claude Code session.
 
-- **Automático parity default**: `PINNED_PLAN_CHOICE` now uses tier `large` and effort `high`, and `pinnedPlanModel("claude_code")` returns `"opus"` (matching direct flagship quality while preserving per-agent prompt cache stability).
+- **Automático parity default**: "Automático" now uses tier `large` and effort `high`, and `pinnedPlanModel("claude_code")` returns `"opus"` (matching direct flagship quality while preserving per-agent prompt cache stability). The effort on Claude Code changed again on 2026-12-22 (below).
 - **Fixed Claude Code effort default**: `fixedModelDefaultEffort("claude_code")` returns `"high"` when transitioning from `"auto"` effort to a fixed model in `modelInput()` and `BrainDialog` (`saveModel`), instead of falling back to `"medium"`. Other providers keep `"medium"`.
+
+## Addendum of 2026-12-22: "Automático" thinks at `medium` on Claude Code
+
+Most of what a person waits for is Claude writing: over 21 days, 682 answers of Opus took a median of 22.6 s, 15.5 s of
+it output, and 69% of an answer's tokens are thinking. The effort sets how much of that there is.
+
+The addendum of 2026-12-03 raised the effort to `high` to match a direct Claude Code session. Claude Code's own default
+is now `medium` for Opus 5.5 and later, Sonnet 5.5 and later, Fable 5.2 and Haiku 5.5, so matching it means `medium`.
+Two measurements on Opus 5.6 say nothing is lost:
+
+| | `low` | `medium` | `high` |
+|---|---:|---:|---:|
+| 30 requests of real kinds, three times each: time against `high` | ×0.74 | ×0.81 (0.75 to 0.88) | 1 |
+| the same: blind grade against `high`, 0 to 1 | +0.056 | +0.052 (−0.012 to +0.114) | 0 |
+| the same: tests the answer's code must pass | 6 of 6 | 6 of 6 | 6 of 6 |
+| 48 cases on the engine's own prompt and tools (`eval/routing.ts`), three times each | 135 of 144 | 135 of 144 | 135 of 144 |
+| the same: median time | 8.6 s | 8.8 s | 11.0 s |
+
+- `pinnedPlanChoice(kind)` replaces `CLI_SESSION_CHOICE` and `PINNED_PLAN_CHOICE`, which said the same thing twice:
+  `medium` on Claude Code and `high` on every other brain, which weren't measured.
+- `low` answered a little worse than `medium` on research (−0.085), so it stays for a short question alone
+  (`READ_ANSWER_EFFORT`).
+- An effort a person chose is never changed, nor what a fixed model starts with (`fixedModelDefaultEffort`): only Opus
+  was measured, and that choice is on the screen for the person to change. A run waiting on an approval ends with the
+  effort it began with.
+- A process warmed while a person types (docs/adr/doug-0095-idle-cli-sessions-and-process-cleanup.md) is asked for with
+  the turn's own model, effort and speed. "Automático" went to the computer unresolved, so the turn never matched it and
+  the process was thrown away.
 
 ## Optional ephemeral Codex threads
 
@@ -140,3 +168,8 @@ One-shot exec cannot keep a warm thread. Rebuilding context after eviction can c
 
 This controls local Codex thread persistence. It leaves DougBot history intact and makes no guarantee about
 account-side history or retention.
+
+## Addendum 2026-12-23: light turns think at low effort
+
+A greeting, thanks or a short question on "Automático" runs at low effort on Claude Code, the right hand's included.
+The model stays the session's. Changing effort between turns was measured to keep the prompt cache on Claude Code.

@@ -154,7 +154,8 @@ work in progress, nor a Parar.
   hopping Doug head beside three 4 px dots pulsing in turn (height 22 px): no border, no words (a screen reader hears
   "escrevendo"), no name, no clock, no Parar. An agent in its browser is the dots too; its browser card stays in its
   row.
-- Esc on the web and the agent's own panel still stop it.
+- The composer's stop button and the agent's own panel still stop it. Esc no longer does (2026-12-22, the owner's
+  request): a key people press to close things stopped agents by accident.
 
 With "Mostrar o que os agentes fizeram em cada resposta" on, the working line, the anchor's line with its steps and
 task, and the bar over the composer stay as before.

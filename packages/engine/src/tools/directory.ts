@@ -2,7 +2,6 @@ import type { MissingConnector } from "../connectors/listing";
 import { cutText } from "../format";
 import { oneLine } from "../mail/text";
 import { PASS_TOOL } from "../reply-policy";
-import { SANDBOX_SCOPE } from "../sandbox-scope";
 import type { JsonSchema } from "./json-schema";
 import { catalogWords, labelWords, toolWords, waysToSay } from "./tool-words";
 import type { ToolContext, ToolDefinition } from "./types";
@@ -444,18 +443,13 @@ export function presentTools(
     // A big connector's own tools stay behind its directory, and are found by `find_tools` too.
     const behind = tools.filter((t) => !taken.has(t.name));
     const groups = deferrableGroups(shown.flatMap((t) => directoryRole(t)?.tools ?? [t])).map((g) => g.label);
-    return [...shown, ...onDemandTools(behind, sensitive, shown, blocked, { every: groups })];
+    return [...shown, ...onDemandTools(behind, sensitive, shown, blocked, groups)];
   }
   if (loaded) {
     const keep = new Set(loaded);
-    const pages = keep.has(PAGE_TOOLS);
-    const answering = pages || keep.has(ANSWER_TOOLS);
+    const answering = keep.has(ANSWER_TOOLS);
     const now = new Set(
-      tools.filter(
-        (t) =>
-          keep.has(toolGroupKey(t)) ||
-          (isCore(t) && !(answering && canDeferForAnswer(t)) && !(pages && pageDeferredGroup(t))),
-      ),
+      tools.filter((t) => (isCore(t) && !(answering && canDeferForAnswer(t))) || keep.has(toolGroupKey(t))),
     );
     const later = tools.filter((t) => !now.has(t));
     // The core tool definitions form the provider's cached prefix across questions and actions.
@@ -463,7 +457,7 @@ export function presentTools(
     if (later.length === 0 && !keepDiscovery) return shown;
     const taken = new Set(shown.map((t) => t.name));
     if (taken.has(ON_DEMAND_FIND) || taken.has(ON_DEMAND_USE)) return [...shown, ...later];
-    return [...shown, ...onDemandTools(later, sensitive, shown, blocked, { pages })];
+    return [...shown, ...onDemandTools(later, sensitive, shown, blocked)];
   }
   return withDirectories(tools, sensitive, tools);
 }
@@ -531,6 +525,8 @@ export function toolGroupKey(tool: Pick<ToolDefinition, "scope" | "connectionId"
   if (tool.name && CALENDAR_TOOLS_BY_NAME.has(tool.name) && !tool.connectionId) return "calendar";
   if (tool.name && SETUP_TOOLS_BY_NAME.has(tool.name) && !tool.connectionId) return "setup";
   if (tool.name && DRIVE_TOOLS_BY_NAME.has(tool.name) && !tool.connectionId) return "drive";
+  const byWord = tool.name && !tool.connectionId ? WORD_GROUP_OF.get(tool.name) : undefined;
+  if (byWord) return byWord;
   const prefix = tool.scope.split(":")[0] ?? "";
   return prefix.startsWith("custom") ? `custom:${tool.connectionId ?? prefix}` : prefix;
 }
@@ -738,6 +734,16 @@ export const STRATEGY_TOOLS: ReadonlySet<string> = new Set(["set_strategy", "sho
 export const STRATEGY_GROUP = "strategy";
 
 /**
+ * What the person's own words call for (`wordGroups` in tool-loading.ts): a yes or no to waiting cards, a purchase, a
+ * vote. Named in every run (`DECIDED_IN_WORDS`, `PURCHASE_CHECK_LINE`, the group list) and loaded when the message is about
+ * one; `use_tool` runs them at any time. Their schemas in every run were 3,400 characters that few runs used.
+ */
+export const WORD_GROUPS = { approvals: "decide_approvals", purchases: "purchase_check", polls: "start_poll" } as const;
+const WORD_GROUP_OF: ReadonlyMap<string, string> = new Map(
+  Object.entries(WORD_GROUPS).map(([key, name]) => [name, key]),
+);
+
+/**
  * Built-in tools with no scope that go with the Drive's group, loaded when a run works on files: `request_signature`
  * (docs/adr/doug-0171-draw-to-sign.md), whose definition up front in every run would outweigh the DM's size ceiling.
  * What it is for stays named in every run (`turnMeans`, `signLine` in capabilities.ts), and `use_tool` runs it.
@@ -751,10 +757,9 @@ export const isCore = (tool: Pick<ToolDefinition, "name" | "scope" | "connection
  * A core tool whose definition is the same in every run of the agent (`ToolSpec.stable`, the cached start of the
  * tool list): not the on-demand pair (it names what isn't loaded) nor `pass` (only a run nobody called gets it).
  */
-export const isStableTool = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId" | "noCommandTarget">) =>
+export const isStableTool = (tool: Pick<ToolDefinition, "name" | "scope" | "connectionId">) =>
   isCore(tool) &&
   !canDeferForAnswer(tool) &&
-  !pageDeferredGroup(tool) &&
   tool.name !== ON_DEMAND_FIND &&
   tool.name !== ON_DEMAND_USE &&
   tool.name !== PASS_TOOL &&
@@ -763,44 +768,11 @@ export const isStableTool = (tool: Pick<ToolDefinition, "name" | "scope" | "conn
 
 /** Persist this choice with the loaded groups, so search, execution and a resumed turn agree on the list. */
 export const ANSWER_TOOLS = ":answer";
-/** Public page reads keep the reader and usable computation in hand. Other tools stay searchable. */
-export const PAGE_TOOLS = ":pages";
-const PORTAL_TOOLS = new Set([
-  "portal_board",
-  "portal_work",
-  "portal_card",
-  "portal_plan",
-  "portal_clients",
-  "portal_client_file",
-  "portal_archive",
-  "send_for_approval",
-  "send_new_version",
-  "edit_portal_post",
-  "delete_portal_post",
-]);
-const COMPUTER_FILES = new Set(["read_file", "write_file", "list_files"]);
-const MEETING_CONTROLS = new Set(["meeting_join", "meeting_leave", "meeting_read_live", "meeting_status"]);
-function pageDeferredGroup(t: Pick<ToolDefinition, "name" | "scope" | "connectionId" | "noCommandTarget">) {
-  if (t.connectionId) return;
-  if (t.scope === SANDBOX_SCOPE && (COMPUTER_FILES.has(t.name) || (t.name === "run_code" && t.noCommandTarget)))
-    return "sandbox";
-  if (t.scope === "drive:write" && t.name === "create_artifact") return "drive";
-  if (t.scope) return;
-  if (MEETING_CONTROLS.has(t.name)) return ":meetings";
-  if (t.name === "save_brand") return ":brand";
-  if (t.name === "generate_video") return ":video";
-  return PORTAL_TOOLS.has(t.name) ? PAGE_TOOLS : undefined;
-}
-
 /** How a group is named for the model and the judge ("Browser", "GitHub", a connector's label). */
 const GROUP_LABELS: Record<string, string> = {
-  [PAGE_TOOLS]: "Approval portal and project management",
-  ":meetings": "Meetings",
-  ":brand": "Brand settings",
-  ":video": "Video generation",
   [ANSWER_TOOLS]: "Conversation, team, memory, skills, media and review",
   [RARE_GROUP]:
-    "More of the conversation (reading a channel or message by link, stickers, your status, reply style, threads, adding agents to channels, the agents' directory, stopping or releasing delegated work, your usage, instruction changes, your own settings, commit credit, approvals in words, third-party approvals, purchases, app connections, run goals, product help, feedback on this app)",
+    "More of the conversation (reading a channel or message by link, stickers, your status, reply style, threads, adding agents to channels, the agents' directory, stopping or releasing delegated work, your usage, instruction changes, your own settings, commit credit, third-party approvals, app connections, run goals, product help, feedback on this app)",
   [REVIEW_GROUP]:
     "Video and design review (sending cuts and designs for review, timelines, video templates, briefs, finding or archiving reviews)",
   [PLACES_PEOPLE_GROUP]: "Places, companies and people (local places and maps, company owners and leads)",
@@ -811,6 +783,9 @@ const GROUP_LABELS: Record<string, string> = {
   [LOCAL_APPS_GROUP]: "Interactive web apps (create, edit, inspect and query app collections)",
   issues: "Issues",
   [STRATEGY_GROUP]: "Client strategies",
+  approvals: "Approvals in words",
+  purchases: "Purchases",
+  polls: "Polls",
   [KANBAN_GROUP]: "Boards (quadros: strategic schedules, CRM pipelines and action boards as lists of cards)",
   [MARKETPLACE_GROUP]: "Marketplace (publish bot or skill)",
   [CRM_GROUP]: "CRM (contacts, companies, and linking WhatsApp chats to contacts)",
@@ -839,7 +814,7 @@ export function deferrableGroups(tools: ToolDefinition[], includeDeferredCore = 
   for (const t of tools) {
     const core = isCore(t);
     if (core && !includeDeferredCore) continue;
-    const key = !core ? toolGroupKey(t) : (pageDeferredGroup(t) ?? ANSWER_TOOLS);
+    const key = core ? ANSWER_TOOLS : toolGroupKey(t);
     const group = groups.get(key) ?? {
       key,
       label:
@@ -918,11 +893,10 @@ function onDemandTools(
   sensitive: IsSensitive,
   loaded: ToolDefinition[],
   blocked: BlockedTools | undefined,
-  { every, pages }: { every?: string[]; pages?: boolean },
+  /** Every tool is listed already (`EVERY_TOOL`): the groups they are in, by name. */
+  every?: string[],
 ): ToolDefinition[] {
-  // A direct page read already lists the relevant tools and names every available group in the prompt.
-  // Build its search index only if requested. EVERY_TOOL already supplies the complete group list.
-  const groups = every || pages ? undefined : deferrableGroups(tools, true);
+  const groups = every ? undefined : deferrableGroups(tools, true);
   const label = "other";
   const catalogParts: string[] = [];
   let catalogChars = 0;
@@ -944,9 +918,7 @@ function onDemandTools(
     name: ON_DEMAND_FIND,
     description: every
       ? `Search all your tools${every.length ? ` (the conversation's and ${every.join(", ")})` : ""} by what you need to do; returns the best matches with their exact names, what each needs (input) and whether it asks a person's approval. Call one directly, or with \`${ON_DEMAND_USE}\`. It also tells which tools you aren't allowed to use yet and how to ask for them. Search before saying you can't do something.`
-      : pages
-        ? `Search by task (\`query\` or batch \`queries\`) before reporting missing access. Returns names, inputs, guidance, approval rules and how to request access. Run matches with \`${ON_DEMAND_USE}\`.`
-        : `Search on-demand and loaded tools by task (pass \`query\` or batch \`queries[]\`) before saying you can't do something. Returns names, inputs, guidance, approval rules and how to request missing access. Run any match (or any catalog tool directly) with \`${ON_DEMAND_USE}\`.${catalogHint}`,
+      : `Search on-demand and loaded tools by task (pass \`query\` or batch \`queries[]\`) before saying you can't do something. Returns names, inputs, guidance, approval rules and how to request missing access. Run any match (or any catalog tool directly) with \`${ON_DEMAND_USE}\`.${catalogHint}`,
     inputSchema: {
       type: "object",
       properties: {
@@ -1033,7 +1005,7 @@ function onDemandTools(
   };
   const use: ToolDefinition = {
     name: ON_DEMAND_USE,
-    description: `Run one of your tools by its exact name (from \`${ON_DEMAND_FIND}\`${pages ? "" : " or its Catalog"}), with its input in \`arguments\`. Approvals and permissions are the tool's own.`,
+    description: `Run one of your tools by its exact name (from \`${ON_DEMAND_FIND}\` or its Catalog), with its input in \`arguments\`. Approvals and permissions are the tool's own.`,
     inputSchema: {
       type: "object",
       properties: {

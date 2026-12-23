@@ -1044,6 +1044,3 @@ export async function agentMailAttachment(
   if (!file) throw new NotFoundError("Attachment not found", "agent_mail.attachment_not_found");
   return file;
 }
-
-/** Whether a mailbox row is an agent's own (the people's mailbox lists leave them out). */
-export const isAgentMailbox = (row: { via: string }) => row.via === AGENT_MAIL_VIA;

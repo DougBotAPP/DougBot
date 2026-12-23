@@ -1,4 +1,4 @@
-import { type Database, type Executor, eq, rowsOf, schema, sql } from "@dougbot/db";
+import { type Database, type Executor, eq, schema } from "@dougbot/db";
 import {
   endpointModelId,
   isAutoModel,
@@ -9,7 +9,7 @@ import {
   parseCustomModel,
 } from "@dougbot/providers";
 import type { Agent } from "./agents";
-import { agentBrainSummaries, brainModelOptions, brainOf, CLAUDE_CODE_MODELS } from "./brain-settings";
+import { agentBrainSummaries, brainOf, CLAUDE_CODE_MODELS } from "./brain-settings";
 import type { BrainPlan } from "./brains/select";
 import type { BrainKind } from "./brains/types";
 import { caches } from "./cache";
@@ -104,37 +104,33 @@ export const ANSWER_FAST_CHOICE: AutoChoice = {
 };
 
 /**
- * What a CLI session thinks with when its model is "Automático" (docs/adr/doug-0068-agent-as-cli-session.md §12): one
- * model for every turn of the agent, the large tier and high effort, so a session never changes its reasoning midway
- * nor splits its cache. Stand-ins still take over for a limit or a provider's error.
- */
-export const CLI_SESSION_CHOICE: AutoChoice = {
-  tier: "large",
-  effort: "high",
-  reason: "A CLI session thinks with one model: large tier, high effort.",
-  source: "kept",
-};
-
-/**
- * Fixed default model for a computer/plan brain when `brainModel === "auto"` (docs/adr/doug-0093-stable-cli-session.md,
- * amending doug-0052): preserves the session's prompt cache instead of switching tiers per turn while matching
- * direct flagship quality (`opus`).
+ * The model of a computer brain on "Automático" (docs/adr/doug-0093-stable-cli-session.md, amending doug-0052): one per
+ * agent, so a session keeps its prompt cache instead of switching tiers per turn; the flagship on Claude Code, the
+ * account's own default elsewhere.
  */
 export function pinnedPlanModel(kind: BrainKind): string | undefined {
   if (kind === "claude_code") return "opus";
   return undefined;
 }
 
-/** Fixed default effort for a computer/plan brain when `brainEffort === "auto"` (docs/adr/doug-0093-stable-cli-session.md). */
-export const PINNED_PLAN_EFFORT: AutoEffort = "high";
+/**
+ * The effort of a computer brain on "Automático" (doug-0093, addendum of 2026-12-22): Claude Code's own default, the
+ * level measured to answer as well as `high` in a fifth less time. The other brains keep `high` until they are measured.
+ */
+const pinnedPlanEffort = (kind: BrainKind): AutoEffort => (kind === "claude_code" ? "medium" : "high");
 
-/** Fixed choice applied to computer/plan brains on `auto` without calling the per-turn judge (doug-0093). */
-export const PINNED_PLAN_CHOICE: AutoChoice = {
-  tier: "large",
-  effort: PINNED_PLAN_EFFORT,
-  reason: "Plan brain keeps a fixed flagship model and high effort per agent to preserve prompt cache.",
-  source: "kept",
-};
+/**
+ * What a computer brain on "Automático" thinks with, the same on every turn and with no judge asked (doug-0093, and
+ * docs/adr/doug-0068-agent-as-cli-session.md §12 for a CLI session). Stand-ins still take over for a limit or a
+ * provider's error.
+ */
+export function pinnedPlanChoice(kind: BrainKind): AutoChoice {
+  const effort = pinnedPlanEffort(kind);
+  return { tier: "large", effort, reason: `A computer brain keeps one model and ${effort} effort.`, source: "kept" };
+}
+
+/** A short question a computer brain answers from its conversation, on "Automático": the same model, thinking less. */
+export const READ_ANSWER_EFFORT: AutoEffort = "low";
 
 /**
  * What the agent's previous run where it answers (the same thread, or the channel's main timeline) thought with under
@@ -453,9 +449,7 @@ export function autoApplied(
     return out;
   }
   if (isAutoModel(plan.model)) {
-    const pinned =
-      choice === PINNED_PLAN_CHOICE ||
-      ("source" in choice && choice.source === "kept" && choice.tier === PINNED_PLAN_CHOICE.tier);
+    const pinned = choice.source === "kept" && choice.tier === "large";
     const model = pinned ? pinnedPlanModel(plan.kind) : brainModelForTier(plan.kind, choice.tier);
     if (model) out.brainModel = model;
   }

@@ -47,7 +47,6 @@ export {
   disguisedSpans,
   foldDisguised,
   type HtmlHeading,
-  hasInvisible,
   htmlMediaTags,
   htmlToText,
   replaceDisguised,

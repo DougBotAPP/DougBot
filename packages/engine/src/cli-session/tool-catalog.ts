@@ -39,8 +39,7 @@ export const DIRECT_TOOLS: ReadonlySet<string> = new Set([
   "create_skill",
   "create_artifact",
   "import_file",
-  "analyze_reference_video",
-  "check_video_edit",
+  // Video QA (including the timeline schema) is discoverable by name in the capability guidance.
   "read_artifact",
   "create_issue",
   "update_issue",
@@ -326,7 +325,18 @@ export function searchAnswer(
   input: { queries?: unknown; query?: unknown; limit?: unknown },
   notes: readonly string[] = [],
 ): unknown {
+  // These results stay in the CLI transcript. Always give the best schema and explicit lookups;
+  // for a large incidental runner-up keep the name and say how to get its full definition.
   const found = searchTools(all, input);
+  const second = found[1];
+  if (
+    second?.inputSchema &&
+    JSON.stringify(second.inputSchema).length > 2_000 &&
+    !catalogQueriesOf(input).some((q) => bareName(q) === second.name)
+  ) {
+    delete second.inputSchema;
+    second.schemaHint = "Use tool_describe by name for the full input schema.";
+  }
   const groups = wholeGroups(all, input);
   const note = notes.filter(Boolean).join("\n\n");
   if (found.length > 0 && !note && Object.keys(groups).length === 0) return found;

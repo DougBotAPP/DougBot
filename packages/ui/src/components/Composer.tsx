@@ -148,16 +148,14 @@ export interface ComposerCommands {
   listLabel: string;
 }
 
-/** An agent is working here: with an empty box, send turns into stop (click or Esc stops right away). */
+/** An agent is working here: with an empty box, send turns into stop (a click stops right away; Esc never does). */
 export interface ComposerWorking {
   /** "Parar o Theo". */
   stopLabel: string;
-  /** The stop button's tooltip ("Parar o Theo · Esc"). */
-  stopText?: ReactNode;
   onStop: () => void;
   /**
    * The conversation's pane has the stop (the redesign's "Parar", docs/adr/doug-0055-redesign-vidro.md): the send
-   * button never turns into stop, so the box keeps its voice button while the agent works; Esc still stops.
+   * button never turns into stop, so the box keeps its voice button while the agent works.
    */
   stopInPane?: boolean;
 }
@@ -288,8 +286,6 @@ export interface ComposerProps {
   className?: string;
   /** Lets the parent focus the box or insert text (e.g. "Chamar um agente"). */
   textareaRef?: React.Ref<HTMLTextAreaElement>;
-  /** Esc in the box means something here (stopping an agent): a panel beside it doesn't close on it. */
-  keepsEsc?: boolean;
   /** "@" autocomplete (combobox pattern on the text box). */
   mentions?: ComposerMentions;
   /** "/" at the start of the box opens these commands (same combobox). */
@@ -723,7 +719,6 @@ export function Composer({
   id,
   className,
   textareaRef,
-  keepsEsc,
   mentions,
   commands,
   links,
@@ -1024,8 +1019,6 @@ export function Composer({
   const ready = hasDraft && !disabled && !sendBlocked && !recording;
   // An agent at work and nothing to send: the send button is the stop button.
   const stopMode = Boolean(working) && !working?.stopInPane && !disabled && !hasDraft && !recording;
-  // Esc in an empty box stops it whichever button the box shows.
-  const escStops = Boolean(working) && !disabled && !hasDraft && !recording;
   const [pressed, setPressed] = useState(false);
   // Each send pops the button where it is with a soft lime glow (docs/adr/doug-0060-animations.md): the count's parity
   // names the animation, so a send right after another plays it again.
@@ -1120,13 +1113,6 @@ export function Composer({
       e.stopPropagation();
       if (typed) setAsking(true);
       else removeTake();
-      return;
-    }
-    // Esc in an empty box while an agent works: stop it right away.
-    if (e.key === "Escape" && escStops) {
-      e.preventDefault();
-      e.stopPropagation();
-      stop();
       return;
     }
     // On-screen keyboards: Enter is a new line; the send button sends.
@@ -1355,7 +1341,6 @@ export function Composer({
       id={id}
       rows={1}
       aria-label={label}
-      data-esc-own={keepsEsc ? "" : undefined}
       placeholder={shownPlaceholder}
       value={value}
       disabled={disabled}
@@ -1412,9 +1397,7 @@ export function Composer({
   );
 
   const sendTitle = stopMode
-    ? typeof working?.stopText === "string"
-      ? working.stopText
-      : working?.stopLabel
+    ? working?.stopLabel
     : audio && voice
       ? voice.labels.send
       : sendText

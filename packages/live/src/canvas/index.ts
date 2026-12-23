@@ -26,7 +26,6 @@ export {
   addShape,
   arrange,
   arrange as arrangeShapes,
-  arrowEnds,
   defaultSize,
   deleteShapes,
   fillPending,
@@ -35,7 +34,6 @@ export {
   resizeShape,
   setCanvasBackground,
   setParent,
-  shapesById,
   shapeTextFragment,
   updateShape,
 } from "./ops";

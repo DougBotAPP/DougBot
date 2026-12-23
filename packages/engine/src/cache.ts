@@ -345,18 +345,6 @@ export function invalidateChannelLatest(orgId: string, channelId: string): void 
   caches.channelLatest.delete(`${orgId}:${channelId}`);
 }
 
-/** Evicts a channel's cached latest-message page when only `channelId` is known (e.g. from a channel pub/sub event). */
-export function invalidateChannelLatestByChannel(channelId: string): void {
-  const orgId = channelLatestOrg.get(channelId);
-  if (orgId) caches.channelLatest.delete(`${orgId}:${channelId}`);
-}
-
-/** Evicts a cached message row and (when known) its channel's latest-message page. */
-export function invalidateRecentMessage(orgId: string, messageId: string, channelId?: string): void {
-  caches.recentMessages.delete(`${orgId}:${messageId}`);
-  if (channelId) caches.channelLatest.delete(`${orgId}:${channelId}`);
-}
-
 /** Evicts a cached message row when only `channelId` + `messageId` are known (e.g. from a channel pub/sub event). */
 export function invalidateRecentMessageByChannel(channelId: string, messageId?: string): void {
   const orgId = channelLatestOrg.get(channelId);

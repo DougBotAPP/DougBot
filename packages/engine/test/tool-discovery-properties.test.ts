@@ -5,7 +5,6 @@ import {
   DISCOVERY_TOOLS,
   describeCapabilities,
   describeTools,
-  directPageLookup,
   discoveryTools,
   rankTools,
   searchTools,
@@ -610,64 +609,6 @@ test("a unique literal description or its first words ranks first when the agent
   expect(checked).toBeGreaterThan(all.length);
 });
 
-// 587cc16f32: URLs are data. Only an explicit reading question with a granted reader
-// can bypass group prediction. Even one additional action restores normal selection.
-test("a direct reading leaves mixed tasks, missing readers and connector homonyms alone", async () => {
-  const web = await createWebToolSource().tools({} as ToolContext);
-  const reader = web.find((t) => t.name === "web_fetch");
-  if (!reader) throw Error("missing reader");
-  const unavailable = [
-    web.filter((t) => t !== reader),
-    [{ ...reader, connectionId: "other" }],
-    [{ ...reader, scope: "custom:read" }],
-  ];
-  for (const address of [
-    "https://www.gnu.org/licenses/agpl-3.0.html",
-    "https://www.postgresql.org/docs/current/sql-update.html",
-    "https://www.rfc-editor.org/rfc/rfc9110.html#section-9",
-  ]) {
-    for (const read of ["Leia", "Consulte", "Read", "Check", "Use web_fetch to read", "Use o web_fetch para ler"]) {
-      const body = `@dev ${read} ${address}. What changed?`;
-      expect(directPageLookup(body, web)).toBe(true);
-      expect(directPageLookup(`${body} Qual a taxa de quadros por segundo dos clientes?`, web)).toBe(true);
-      for (const catalog of unavailable) expect(directPageLookup(body, catalog)).toBe(false);
-      for (const extra of [
-        " Create an issue.",
-        " Update the spreadsheet.",
-        " Envie o resultado.",
-        " Avise @bia.",
-        " Salve no Drive.",
-        " Check my calendar.",
-        " Compare com os arquivos do computador.",
-        " Read the meeting transcript.",
-        " Compare com a última reunião.",
-        " Check this against our brand.",
-        " Veja também a pasta local.",
-        " Confira o terminal.",
-        " Compare with the server logs.",
-        " Use a planilha anterior.",
-        " Compare com as chamadas de ontem.",
-        " Post the answer.",
-        " Abra uma tarefa.",
-        " Também consulte a wiki.",
-        " Use o arquivo local.",
-        " Consulte a Gestão.",
-        " Check the client portal.",
-        " E os cards do cronograma?",
-        " Não use web_fetch.",
-        " Não acesse o endereço.",
-        " Don’t open the site.",
-        " Without reading the site.",
-        " Don't fetch the page.",
-      ])
-        expect(directPageLookup(body + extra, web)).toBe(false);
-      expect(directPageLookup(body.replace(address, ""), web)).toBe(false);
-      expect(directPageLookup(body.replace("What changed?", ""), web)).toBe(false);
-      expect(directPageLookup(body.replace(read, "Do not read"), web)).toBe(false);
-    }
-  }
-});
-
 test("4ed2c214ea: X alone selects the app, while formulas, dimensions and other letters stay unrelated", () => {
   const x = all.filter((t) => t.name.startsWith("x_"));
   expect(x.length).toBeGreaterThan(0);
@@ -687,31 +628,5 @@ test("4ed2c214ea: X alone selects the app, while formulas, dimensions and other 
   for (const query of ["2 x 3", "x + y", "X = 0", "screen 800 x 600", "X-ray", "A", "B", "o", "e", "f", "y", "Z"]) {
     expect(toolWords(query)).not.toContain("x");
     expect(queryNames(query)("X")).toBe(false);
-  }
-});
-
-// 587cc16f32: asking for a configurable limit in public documentation isn't a request to configure a machine.
-test("a configurable value in a manual leaves local configuration and mixed tasks on the regular path", async () => {
-  const web = await createWebToolSource().tools({} as ToolContext);
-  for (const prefix of ["Leia", "Check", "Use web_fetch para consultar"]) {
-    for (const q of [
-      "Qual o mínimo configurável em dígitos?",
-      "Quais os limites configuráveis?",
-      "What is the configurable limit in digits?",
-    ]) {
-      const body = `${prefix} https://docs.python.org/3/library/stdtypes.html — ${q}`;
-      expect(directPageLookup(body, web)).toBe(true);
-      for (const local of [
-        "Compare com a configuração.",
-        "Check the config.",
-        "Check my configuration.",
-        "Configure it.",
-        "Use o terminal.",
-        "Salve o arquivo.",
-        "Veja o configurável local.",
-      ]) {
-        expect(directPageLookup(`${body} ${local}`, web)).toBe(false);
-      }
-    }
   }
 });

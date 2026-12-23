@@ -661,12 +661,12 @@ describe("a kept-alive computer brain after a grant (the Vega CRM case)", () => 
     expect(names(await runner.list(token2))).toEqual(
       expect.arrayContaining(["vega_crm_find_tools", "vega_crm_use_tool"]),
     );
-    // The same process still has `harness`: its search says the directory is listed, and how to run it if not.
+    // The same process still has `harness`: its search names the connector's own tools, inputs included, and how to
+    // run them from the list it has, with no second search inside the directory.
     const found = await runner.call(token2, "find_tools", { query: "Vega CRM" });
-    expect(found.ok && found.text).toStartWith(
-      `Already in your tool list for "Vega CRM": call them directly (if your list doesn't show them yet, use_tool runs them too).`,
-    );
-    expect(found.ok && found.text).toContain("- vega_crm_find_tools:");
+    expect(found.ok && found.text).toStartWith(`other tools for "Vega CRM" (call one with use_tool):`);
+    expect(found.ok && found.text).toContain("- vega_crm_buscar_atendimentos:");
+    expect(found.ok && found.text).not.toContain("portal_do_colaborador");
     // The call that failed then, as it was made: the directory's search through use_tool, by the name it had.
     const search = await runner.call(token2, "use_tool", {
       tool: "vega_find_tools",

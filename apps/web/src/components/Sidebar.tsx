@@ -558,8 +558,8 @@ export function Sidebar() {
   // A section's heading never ends what shows of the list without a row under it (Time, last, in a new workspace).
   const belowFold = useKeepWithNext(navRef, [channels.data, directs.length, shownAgents.length, groups.length, rail]);
 
-  // A tablet's open sidebar folds back on a new page, a width change, Esc (before the page sees it: Esc in a channel
-  // would stop an agent; an open menu closes first), a press outside it and focus leaving it (Tab past its end would
+  // A tablet's open sidebar folds back on a new page, a width change, Esc (an open menu
+  // closes first), a press outside it and focus leaving it (Tab past its end would
   // land on the page under it).
   const sideRef = useRef<HTMLElement>(null);
   // biome-ignore lint/correctness/useExhaustiveDependencies: a new page or width closes it

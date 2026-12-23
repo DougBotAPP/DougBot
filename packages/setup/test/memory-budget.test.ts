@@ -58,7 +58,7 @@ describe("memory limits fit the machine", () => {
   const unlimitedOk = new Set(["caddy", "tailscale", "backup"]);
 
   test("every long-running service but the proxies has a memory limit, Postgres included", () => {
-    const missing = limits({ COMPOSE_PROFILES: "tailscale,https,backup,speech,embeddings" })
+    const missing = limits({ COMPOSE_PROFILES: "tailscale,https,backup,speech,embeddings,embeddings-fast" })
       .filter((l) => l.mib === null && !unlimitedOk.has(l.name))
       .map((l) => l.name);
     expect(missing).toEqual([]);
@@ -89,6 +89,16 @@ describe("memory limits fit the machine", () => {
     const sum = limits(env).reduce((total, l) => total + (l.mib ?? 0), 0);
     expect(sum).toBeLessThanOrEqual(12 * 1024 - headroom(12 * 1024));
   });
+
+  for (const profile of ["embeddings", "embeddings-fast"]) {
+    test(`12 GiB with the ${profile} profile: its memory comes off the app's share`, () => {
+      const env = { COMPOSE_PROFILES: profile, ...memoryEntries(`COMPOSE_PROFILES=${profile}\n`, 12 * GiB) };
+      const each = limits(env);
+      expect(each.map((l) => l.name)).toContain(profile);
+      const sum = each.reduce((total, l) => total + (l.mib ?? 0), 0);
+      expect(sum).toBeLessThanOrEqual(12 * 1024 - headroom(12 * 1024));
+    });
+  }
 
   test("a limit the .env sets is never replaced, and still counts against the others", () => {
     const env = memoryEntries("DOUGBOT_MEMORY=6g\n", 12 * GiB);

@@ -341,9 +341,6 @@
   }
 }
 @media (max-width: 640px) {
-  .agp-cells {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .agp-cell + .agp-cell::before {
     top: -1px;
     right: 12px;
@@ -436,9 +433,6 @@
   }
 }
 @container agp-side (max-width: 640px) {
-  .agp-cells {
-    grid-template-columns: minmax(0, 1fr);
-  }
   .agp-cell + .agp-cell::before {
     top: -1px;
     right: 12px;

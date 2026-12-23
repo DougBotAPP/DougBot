@@ -233,6 +233,7 @@ import {
   type ServerBrowser,
   type SkillDeps,
   type StorageDeps,
+  saveWholeDocument,
   setLiveExporter,
   setWorkOrgCap,
   shareSavedFile,
@@ -1068,7 +1069,11 @@ export function buildEngine(o: EngineOptions) {
       }),
       // Runs nobody called by name may stay quiet (reply-policy.ts): listed only for them.
       createPassToolSource(),
-      createArtifactToolSource(artifacts),
+      createArtifactToolSource({
+        ...artifacts,
+        rewriteDocument: (ctx, file, markdown) =>
+          saveWholeDocument({ artifacts, live, web: { resolveHost: o.resolveHost } }, ctx, file, markdown),
+      }),
       // The approval portal's board and `send_for_approval` (ADR 9001): listed only with a portal.
       createPortalToolSource({
         portal: agentsPortal,

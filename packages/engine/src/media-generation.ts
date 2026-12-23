@@ -512,13 +512,6 @@ export async function driveMediaRef(
   return driveFileRef(deps, zim, orgId, { type: "person", userId }, artifactId);
 }
 
-/** The picture's type from its first bytes (the name can lie). */
-export function imageType(name: string, bytes: Uint8Array): string | null {
-  void name;
-  const type = mediaRefType(bytes);
-  return type?.kind === "image" ? type.contentType : null;
-}
-
 const ascii = (bytes: Uint8Array, from: number, to: number) => String.fromCharCode(...bytes.subarray(from, to));
 
 /**

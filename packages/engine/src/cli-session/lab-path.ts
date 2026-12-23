@@ -44,8 +44,6 @@ export function setLabPathServerDefault(mode: LabPathMode) {
   serverDefault = mode;
 }
 
-export const labPathServerDefault = () => serverDefault;
-
 /** Where this workspace lets its cheap API models run as OpenCode: its own choice, else the server's default. */
 export async function labPathModeOf(db: Pick<Database, "select">, orgId: string): Promise<LabPathMode> {
   const [row] = await db

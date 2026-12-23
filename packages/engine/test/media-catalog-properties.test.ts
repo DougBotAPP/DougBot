@@ -5,17 +5,12 @@ import {
   createMediaGenerationToolSource,
   createToolGateway,
   createWebToolSource,
-  directoryRole,
   EVERY_TOOL,
   forgetMediaCatalog,
   GENERATE_IMAGE_TOOL,
   GENERATE_VIDEO_TOOL,
   grantScopes,
-  isStableTool,
   mediaCatalog,
-  PAGE_TOOLS,
-  presentTools,
-  resolveDirectoryTool,
   searchAnswer,
   type ToolContext,
   type ToolListing,
@@ -36,7 +31,7 @@ afterAll(async () => {
 const media = [GENERATE_IMAGE_TOOL, GENERATE_VIDEO_TOOL];
 
 test("a deferred connector alone never repeats a search for an unknown name", async () => {
-  const ctx = { ...(await runContext(f)), loadedGroups: [PAGE_TOOLS] };
+  const ctx = { ...(await runContext(f)), loadedGroups: [] };
   for (const queries of [["missing_tool"], ["web_fetch", "another_tool"], ["unknown action"]]) {
     let lists = 0;
     const gateway = createToolGateway({
@@ -89,7 +84,7 @@ test("8472806ac4: finding exact tools keeps an unrelated cold wallet out of the 
     if (result.type !== "result" || result.output.isError) throw Error("missing search result");
     return result.output.content;
   };
-  for (const loaded of [[], [EVERY_TOOL], [PAGE_TOOLS], [ANSWER_TOOLS], null]) {
+  for (const loaded of [[], [EVERY_TOOL], [ANSWER_TOOLS], null]) {
     for (const prefix of ["", "default_api:", "mcp__agentes__"]) {
       const queries = ["web_fetch", "web_search"].map((n) => prefix + n);
       forgetMediaCatalog();
@@ -107,7 +102,7 @@ test("8472806ac4: finding exact tools keeps an unrelated cold wallet out of the 
     }
   }
   for (const query of ["generate_video", "generate_image", "generate image", "generate_images", "other_tool"]) {
-    for (const loaded of [[PAGE_TOOLS], null]) {
+    for (const loaded of [[], null]) {
       forgetMediaCatalog();
       const before = reads;
       const queries = ["web_fetch", query];
@@ -118,7 +113,7 @@ test("8472806ac4: finding exact tools keeps an unrelated cold wallet out of the 
     }
   }
   await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: toolDenyScope("web_fetch") }]);
-  for (const loaded of [[PAGE_TOOLS], null]) {
+  for (const loaded of [[], null]) {
     const before = reads;
     forgetMediaCatalog();
     const denied = await find(["web_fetch"], loaded, false);
@@ -222,30 +217,4 @@ test("ec329979b9: parallel catalog reads share one request only within the same 
     forgetMediaCatalog();
     expect((await mediaCatalog(offline, f.db)).models).toEqual(kept.models);
   }
-});
-
-test("video models stay available on page reads without including their price list in every turn", async () => {
-  const ctx = context();
-  const source = createMediaGenerationToolSource({
-    zimMedia: createFakeZimMedia(),
-    db: f.db,
-    artifacts: f.artifactDeps,
-  });
-  const granted = await source.tools(ctx);
-  const video = granted.find((t) => t.name === GENERATE_VIDEO_TOOL);
-  if (!video) throw Error("missing video tool");
-  expect(isStableTool(video)).toBe(false);
-  for (const tools of [[video], granted, [...granted].reverse()]) {
-    const shown = presentTools(tools, undefined, [PAGE_TOOLS]);
-    expect(shown.map((t) => t.name)).toEqual(["find_tools", "use_tool"]);
-    const role = directoryRole(shown[1]);
-    expect(role && resolveDirectoryTool(role, GENERATE_VIDEO_TOOL)).toBe(video);
-    for (const groups of [[], [ANSWER_TOOLS], [PAGE_TOOLS, ""]])
-      expect(presentTools(tools, undefined, groups)).toContain(video);
-  }
-  for (const copy of [
-    { ...video, connectionId: "other" },
-    { ...video, scope: "context:read" },
-  ])
-    expect(presentTools([copy], undefined, [PAGE_TOOLS])).toEqual([copy]);
 });

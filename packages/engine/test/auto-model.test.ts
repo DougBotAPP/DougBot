@@ -34,7 +34,7 @@ import {
   NEW_AGENT_DEFAULTS,
   needsAutoChoice,
   normalizeBrainModel,
-  PINNED_PLAN_CHOICE,
+  pinnedPlanChoice,
   pinnedPlanModel,
   postPersonMessage,
   updateAgent,
@@ -186,10 +186,18 @@ describe("one decision, mapped per brain", () => {
     expect(run.plan).toMatchObject({ kind: "claude_code", model: "opus", effort: "high", session: { id: "s" } });
     // The agent's own API model stays (its fallback answers with it).
     expect(run.agent.model).toBe("claude-sonnet-5-6");
-    // Fixed pinned default for Claude Code on Automático matches opus/high parity.
-    expect(PINNED_PLAN_CHOICE).toMatchObject({ tier: "large", effort: "high", source: "kept" });
+    // One model and one effort for every turn: Claude Code's flagship at its own default, `high` on the other brains.
     expect(pinnedPlanModel("claude_code")).toBe("opus");
-    expect(autoApplied(cc, plan, PINNED_PLAN_CHOICE, "anthropic")).toEqual({ brainModel: "opus", effort: "high" });
+    expect(autoApplied(cc, plan, pinnedPlanChoice("claude_code"), "anthropic")).toEqual({
+      brainModel: "opus",
+      effort: "medium",
+    });
+    for (const kind of ["codex", "antigravity", "grok", "opencode"] as const)
+      expect(
+        autoApplied({ ...cc, brain: kind }, { kind, model: AUTO_MODEL }, pinnedPlanChoice(kind), "openai"),
+      ).toEqual({
+        effort: "high",
+      });
 
     // Only the model on auto: the effort set by the person stays.
     const onlyModel = { ...cc, brainEffort: "max" };
@@ -809,7 +817,7 @@ describe("a floor under the judge (doug-0052, addendum 2026-11-24)", () => {
     expect(judge.calls.filter((c) => c.kind === "auto_model")).toHaveLength(1);
   });
 
-  test("Claude Code on Automático lowers effort to low for readAnswer turns and restores high on work without changing model", async () => {
+  test("Claude Code on Automático thinks less on a short question than on work, with the same model", async () => {
     f = await setup({ toolsOnDemand: true, reply: () => ({ chunks: ["Quinta."] }) });
     await cliAgent(f, {
       role: "Operations",
@@ -850,7 +858,7 @@ describe("a floor under the judge (doug-0052, addendum 2026-11-24)", () => {
 
     expect(seen).toEqual([
       { model: "opus", effort: "low", readAnswer: true },
-      { model: "opus", effort: "high", readAnswer: undefined },
+      { model: "opus", effort: "medium", readAnswer: undefined },
     ]);
   });
 });

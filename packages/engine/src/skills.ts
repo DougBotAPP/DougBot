@@ -185,9 +185,6 @@ export const SKILL_SCRIPTS: Record<string, string> = {
  */
 export type SkillFileStatus = "stored" | "script" | "ignored";
 
-/** Images the models read (what the Claude, OpenAI and Gemini APIs take). */
-export const MODEL_IMAGE_TYPES = new Set(["image/png", "image/jpeg", "image/gif", "image/webp"]);
-
 /** A file by its name: text the model reads, a script, or a binary (an image, a PDF, anything else). */
 export function classifyFile(path: string): { mime: string; kind: "text" | "script" | "binary" } {
   const ext = /\.([a-z0-9]+)$/i.exec(path)?.[1]?.toLowerCase() ?? "";
@@ -2245,22 +2242,6 @@ export async function listSkillRevisions(db: Database, orgId: string, skillId: s
     .from(skillRevisions)
     .where(and(eq(skillRevisions.orgId, orgId), eq(skillRevisions.skillId, skillId)))
     .orderBy(asc(skillRevisions.revision));
-}
-
-/** Reads the specific revision installed for an agent, or null when using `skills.body`. */
-export async function readSkillRevision(
-  db: Database,
-  orgId: string,
-  skillId: string,
-  revision: number,
-): Promise<SkillRevisionRow | null> {
-  const [row] = await db
-    .select()
-    .from(skillRevisions)
-    .where(
-      and(eq(skillRevisions.orgId, orgId), eq(skillRevisions.skillId, skillId), eq(skillRevisions.revision, revision)),
-    );
-  return row ?? null;
 }
 
 /**

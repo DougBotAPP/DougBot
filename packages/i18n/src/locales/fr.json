@@ -28471,7 +28471,7 @@
     "refresh": "Actualiser",
     "stop": "Arrêter",
     "stopping": "Arrêt…",
-    "stopHint": "Arrêter la tâche · Échap",
+    "stopHint": "Arrêter la tâche",
     "confirmTitle": "Arrêter la tâche de {{name}} ?",
     "confirmTitle_female": "Arrêter la tâche de {{name}} ?",
     "kept": "Ce qui est déjà fait est conservé.",

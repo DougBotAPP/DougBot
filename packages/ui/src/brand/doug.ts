@@ -5,11 +5,5 @@
  */
 export { BRAND_NAME, brandName, setClientProductName, subscribeBrand } from "@dougbot/i18n/brand";
 
-/**
- * The mark as a file, only for what can't run the identity's code (the browser tab's icon): `apps/web/public/favicon.svg`,
- * written from `dougbot-avatar.js` (the Doug close up). Every screen draws the mark by code (`DougMark`).
- */
-export const BRAND_MARK_URL = "/favicon.svg";
-
 /** The pixel skies, pixel agents and their dithered horizons: off in Doug, which draws glass instead. */
 export const PIXEL_ART = false;

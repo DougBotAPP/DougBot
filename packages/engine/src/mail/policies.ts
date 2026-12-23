@@ -254,12 +254,3 @@ export async function setAgentMail(
   const theirs = account.createdByUserId !== null && account.createdByUserId !== actorId;
   return { accountId, ...levelOf(new Set(scopes)), policy: theirs ? { ...DEFAULT_MAIL_POLICY } : policy };
 }
-
-/** Whether `connectionId` is one of the org's mailboxes (connected or not). */
-export async function isMailAccount(db: Database, orgId: string, connectionId: string) {
-  const [row] = await db
-    .select({ id: mailAccounts.id })
-    .from(mailAccounts)
-    .where(and(eq(mailAccounts.id, connectionId), eq(mailAccounts.orgId, orgId)));
-  return !!row;
-}

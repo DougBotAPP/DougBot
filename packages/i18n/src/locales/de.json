@@ -27676,7 +27676,7 @@
     "refresh": "Aktualisieren",
     "stop": "Stoppen",
     "stopping": "Wird gestoppt…",
-    "stopHint": "Aufgabe stoppen · Esc",
+    "stopHint": "Aufgabe stoppen",
     "confirmTitle": "Aufgabe von {{name}} stoppen?",
     "confirmTitle_female": "Aufgabe von {{name}} stoppen?",
     "kept": "Was bisher erledigt ist, bleibt erhalten.",

@@ -20,7 +20,6 @@ import type {
   PortalBoardMode,
   PortalCard,
   PortalCardInput,
-  PortalCardState,
   PortalClientColor,
   PortalColumn,
   PortalItemEdit,
@@ -593,43 +592,6 @@ export function usePortalCardThread(orgId: string) {
   return useMutation({
     mutationFn: (cardId: string) => portalOf(api).cardThread(orgId, cardId),
     meta: { silent: true },
-  });
-}
-
-/**
- * Moves a team card between To do and In production on a client's board. The board shows it there at once and puts
- * it back when the portal refuses; either way it is read again after.
- */
-export function useMovePortalCardState(orgId: string, client: string) {
-  const api = useApi();
-  const qc = useQueryClient();
-  const key = keys.portalBoard(orgId, client);
-  return useMutation({
-    mutationFn: (input: { cardId: string; state: PortalCardState }) =>
-      portalOf(api).updateCard(orgId, input.cardId, { state: input.state }),
-    meta: { silent: true },
-    onMutate: async (input) => {
-      await qc.cancelQueries({ queryKey: key });
-      const before = qc.getQueryData<PortalBoard>(key);
-      const card = before && [...before.cards.todo, ...before.cards.doing].find((c) => c.id === input.cardId);
-      if (before && card && card.state !== input.state) {
-        const without = (cards: PortalCard[]) => cards.filter((c) => c.id !== input.cardId);
-        const moved = { ...card, state: input.state };
-        qc.setQueryData<PortalBoard>(key, {
-          ...before,
-          cards: {
-            ...before.cards,
-            todo: input.state === "todo" ? [...without(before.cards.todo), moved] : without(before.cards.todo),
-            doing: input.state === "doing" ? [...without(before.cards.doing), moved] : without(before.cards.doing),
-          },
-        });
-      }
-      return { before };
-    },
-    onError: (_error, _input, context) => {
-      if (context?.before) qc.setQueryData(key, context.before);
-    },
-    onSettled: () => refreshPortal(qc, orgId),
   });
 }
 

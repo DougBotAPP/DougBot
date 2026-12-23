@@ -135,7 +135,7 @@ describe("Composer while an agent works", () => {
     );
   }
 
-  test("empty box: send becomes stop; a click or Esc stops right away", async () => {
+  test("empty box: send becomes stop; a click stops right away, Esc never does", async () => {
     let stops = 0;
     const sent: Array<[string, { interrupt?: boolean } | undefined]> = [];
     render(<Box working={{ stopLabel: "Parar o Theo", onStop: () => stops++ }} sent={sent} />);
@@ -145,7 +145,7 @@ describe("Composer while an agent works", () => {
     await act(async () => fireEvent.click(stop));
     expect(stops).toBe(1);
     await act(async () => fireEvent.keyDown(body().getByRole("textbox", { name: "Mensagem" }), { key: "Escape" }));
-    expect(stops).toBe(2);
+    expect(stops).toBe(1);
     expect(sent).toHaveLength(0);
   });
 

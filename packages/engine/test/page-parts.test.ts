@@ -1,6 +1,6 @@
 import { describe, expect, test } from "bun:test";
 import { htmlToText } from "@dougbot/adapters";
-import { longPageText, mapLines, markdownHeadings, pageHeadings, pagePart } from "../src/page-parts";
+import { longPageText, mapLines, markdownHeadings, type PageHeading, pageHeadings, pagePart } from "../src/page-parts";
 import { ReadPages } from "../src/web-tools";
 
 // ADR 0109, addendum 2026-12-09: a long page read in parts, its start and map first.
@@ -14,11 +14,17 @@ const filler = (n: number, tag: string) =>
 /** About 60,000 characters of text, the one fact in its last section. */
 const LONG_HTML = `<h1>Guide</h1>${filler(250, "intro")}<h2>Setup</h2>${filler(250, "setup")}<h2>Limits <a href="#limits">¶</a></h2><h3>Request size</h3>${filler(150, "limit")}<p>The largest request accepted is 7341 kilobytes.</p><h2>Changelog</h2>${filler(20, "log")}`;
 
+/** A page as `web_fetch` reads it: its text, and the headings its HTML placed. */
+function read(html: string) {
+  const tags: PageHeading[] = [];
+  const text = htmlToText(html, tags);
+  return { text, headings: pageHeadings(text, tags) };
+}
+
 describe("headings", () => {
   test("an HTML page's headings, at their lines of its text", () => {
-    const text = htmlToText(LONG_HTML);
+    const { text, headings: placed } = read(LONG_HTML);
     const lines = text.split("\n");
-    const placed = pageHeadings(text, LONG_HTML);
     expect(placed.map((h) => [h.level, h.title])).toEqual([
       [1, "Guide"],
       [2, "Setup"],
@@ -52,8 +58,7 @@ describe("headings", () => {
 });
 
 describe("a long page", () => {
-  const text = htmlToText(LONG_HTML);
-  const headings = pageHeadings(text, LONG_HTML);
+  const { text, headings } = read(LONG_HTML);
   const url = "https://docs.example.com/guide";
 
   test("a page that fits is given whole, exactly as before", () => {

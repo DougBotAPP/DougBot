@@ -14,7 +14,7 @@ function triedByController(events: WireBrainEvent[]) {
   const harness = events
     .map(parseBrainEvent)
     .flatMap((e) => (e?.type === "tool_call" && e.executed ? [callLine(e.name, e.input, e.executed)] : []));
-  return triedLines([], harness, "", []);
+  return triedLines([], harness, "");
 }
 
 // 8ebc1d6843: the controller saw no attempts when Claude Code did the work without our bridge.

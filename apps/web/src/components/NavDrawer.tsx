@@ -78,7 +78,7 @@ export function NavDrawerProvider({ children }: { children: ReactNode }) {
     if (!compact) setOpen(false);
   }, [compact]);
 
-  // Esc closes it, before the page sees the key (Esc in a channel would stop an agent). A menu or
+  // Esc closes it, before the page sees the key. A menu or
   // dialog opened from the drawer closes first.
   useEffect(() => {
     if (!open) return;

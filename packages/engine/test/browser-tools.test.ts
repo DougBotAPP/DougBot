@@ -332,6 +332,38 @@ test("on protocol 17 an action, its settling and the look after it are one round
   ]);
 });
 
+test("a pause and the look after it are one round trip; a short one is the page's to end, a long one is kept", async () => {
+  const b = await browserSetup();
+  b.s.status = { protocol: 17 };
+  await grantScopes(f.db, f.org.id, f.agent.id, [{ connectionId: null, scope: "browser:use" }]);
+  let took: unknown = 612;
+  b.s.respond = (r) =>
+    r.op === "browser.batch"
+      ? {
+          answers: r.commands.map((c, i) =>
+            c.command === "snapshot" ? page('- button "Save" [ref=e1]') : ok(i === 0 ? { result: took } : {}),
+          ),
+        }
+      : page('- button "Save" [ref=e1]');
+  const pause = async (seconds: number) => {
+    const before = b.calls.length;
+    const out = await b.call("browser_do", { steps: [{ do: "wait", seconds }] });
+    const sent = b.calls.slice(before);
+    expect(sent.map((c) => c.op)).toEqual(["browser.batch"]);
+    return { out, commands: (sent[0] as Extract<MachineRequest, { op: "browser.batch" }>).commands };
+  };
+  const short = await pause(2);
+  expect(short.commands.map((c) => c.command)).toEqual(["eval", "wait", "eval", "snapshot"]);
+  expect(short.commands[0]?.tolerate).toBe(true);
+  expect(short.out.content).toContain("Waited 0.6 s: the page had nothing left to load.");
+  // Whole: the page never rested, or the pause is about time itself.
+  took = null;
+  expect((await pause(2)).out.content).toContain("Waited.");
+  const long = await pause(20);
+  expect(long.commands[0]).toMatchObject({ command: "wait", args: ["20000"] });
+  expect(long.commands.map((c) => c.command)).toEqual(["wait", "wait", "eval", "snapshot"]);
+});
+
 test("a target in words is found by the judge on the page as it is, then remembered for the site", async () => {
   const judge = createFakeJudge((kind, id, _state, _q, request) => {
     if (kind !== "screen_target") return undefined;

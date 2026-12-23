@@ -20,7 +20,6 @@ import { getChannelCached } from "./context";
 import { currentSessionFilters } from "./conversation-sessions";
 import { isAgentOnlyDm } from "./dms";
 import { publishMessageCreated } from "./events";
-import { isJsonContainer, isObjectDraft } from "./format";
 import type { Judge, JudgeQuestion } from "./judge";
 import {
   AGENT_GIF_CATEGORIES,
@@ -103,7 +102,7 @@ export type AgentMediaSkip =
   | "media_reply"
   /** Its run already sent a GIF or a sticker with the agent's own tools (`send_gif`, `send_sticker`). */
   | "tool_media"
-  /** Too long, or code, structured data, a table or a chart. */
+  /** Too long, or code, a table or a chart. */
   | "dense"
   /** It ends asking something: the person answers first. */
   | "question"
@@ -193,16 +192,6 @@ const NOT_A_LIGHT_REPLY = [
 const CODE = /```|~~~/;
 /** A Markdown table's rule line (`| --- | :-: |`). */
 const TABLE_RULE = /^\s*\|?\s*:?-{3,}:?\s*(\|\s*:?-{3,}:?\s*)+\|?\s*$/m;
-/** A first row of named measurements, even with sources on subsequent lines. */
-const MEASUREMENT_ROW =
-  /^(?:[\p{L}_][\p{L}\p{N}\p{M}_]*[ \t]*=[ \t]*[+-]?\d+(?:[.,]\d+)?(?:[eE][+-]?\d+)?(?:[ \t]+|$)){2,}$/u;
-function structuredReply(text: string) {
-  return (
-    (text.includes("=") && MEASUREMENT_ROW.test(text.split(/\r?\n/, 1)[0]?.trimEnd() ?? "")) ||
-    isObjectDraft(text) ||
-    isJsonContainer(text)
-  );
-}
 /** Ends asking something (an emoji after the question mark still asks). */
 const ASKS = /[?？](?:\s|\p{Extended_Pictographic}|\p{Emoji_Modifier}|\u{FE0F}|\u{200D})*$/u;
 
@@ -210,8 +199,7 @@ const ASKS = /[?？](?:\s|\p{Extended_Pictographic}|\p{Emoji_Modifier}|\u{FE0F}|
 export function replyTextSkip(body: string): AgentMediaSkip | null {
   const text = body.trim();
   if (!text) return "not_reply";
-  if (text.length > MEDIA_REPLY_MAX_CHARS || CODE.test(text) || TABLE_RULE.test(text) || structuredReply(text))
-    return "dense";
+  if (text.length > MEDIA_REPLY_MAX_CHARS || CODE.test(text) || TABLE_RULE.test(text)) return "dense";
   if (ASKS.test(text)) return "question";
   return null;
 }

@@ -23,9 +23,6 @@ export function cleanOutside(text: string): string {
   return text.replace(BIDI_CONTROLS, "").replace(STRAY_TAGS, (_m, flag?: string) => flag ?? "");
 }
 
-/** Whether the text carries characters `cleanOutside` strips. */
-export const hasInvisible = (text: string) => cleanOutside(text) !== text;
-
 /**
  * Ignored when looking for a disguised marker: zero-width, joiners, bidi marks, soft hyphen, combining grapheme
  * joiner, Mongolian vowel separator, Hangul fillers, variation selectors and tag characters.
