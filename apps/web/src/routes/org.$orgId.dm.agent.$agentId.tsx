@@ -11,8 +11,9 @@ import { requestRealtime } from "@/realtime/DeferredRealtimeProvider";
  * Direct message with an agent (sidebar "Agentes"). Inside the workspace its page is drawn by the kept conversations
  * (`KeptChannels`, chat/channel-keep-alive.tsx), as a channel's; this route then draws only what goes over it.
  */
-type AgentDmSearch = { m?: string; paid?: true; call?: string } & ReturnType<typeof threadSearch> &
-  ReturnType<typeof agentPanelSearch>;
+type ThreadSearch = ReturnType<typeof threadSearch>;
+type AgentPanelSearch = ReturnType<typeof agentPanelSearch>;
+type AgentDmSearch = { m?: string; paid?: true; call?: string } & ThreadSearch & AgentPanelSearch;
 
 export const Route = createFileRoute("/org/$orgId/dm/agent/$agentId")({
   // As in a channel, a ready conversation can replace its skeleton immediately.

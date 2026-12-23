@@ -327,11 +327,11 @@ describe("the entries", () => {
       via: "composio",
       serverUrl: composioToolkitUrl("asana"),
     });
-    // Still Em breve: Composio has no toolkit for Mercado Pago, and would connect Vercel only with a pasted key.
-    for (const id of ["mercadopago", "vercel"]) {
-      expect(entry(withKey, id)).toMatchObject({ available: false, soon: true });
-      expect(entry(withKey, id)?.via).toBeUndefined();
-    }
+    // Still Em breve: Composio has no toolkit for Mercado Pago.
+    expect(entry(withKey, "mercadopago")).toMatchObject({ available: false, soon: true });
+    expect(entry(withKey, "mercadopago")?.via).toBeUndefined();
+    // Vercel is a native catalog connector now, no longer one of the Em breve one-click presets.
+    expect(entry(withKey, "vercel")).toMatchObject({ available: true, soon: false });
     // Each service once, and every entry has its mark.
     expect(new Set(withKey.map((e) => e.id)).size).toBe(withKey.length);
     expect(withKey.filter((e) => !e.iconUrl).map((e) => e.id)).toEqual([]);
