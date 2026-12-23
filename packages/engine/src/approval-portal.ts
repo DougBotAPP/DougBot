@@ -68,6 +68,7 @@ import {
 import { cardDayRefusal } from "./portal-list-weeks";
 import { tellNewVersionUp } from "./portal-loop";
 import { isPortalVideoName, unlinkCardIfConsumed, verifyPortalPost } from "./portal-send-verify";
+import { PROJECT_MANAGEMENT_OFF, projectManagementOn } from "./project-management";
 import { lineLocale, personBehindCall } from "./requester";
 import { reviewGate, reviewGateRefusal } from "./review-gate";
 import { replyThreadOf } from "./runs";
@@ -2479,6 +2480,15 @@ async function settled(portal: ApprovalPortal, job: PortalJob, waitMs = 20_000, 
   return last;
 }
 
+/** The tool, refused once Gestão is turned off in the middle of a turn that already listed it (doug-0228). */
+const whileOn = (tool: ToolDefinition): ToolDefinition => ({
+  ...tool,
+  execute: async (input, ctx) =>
+    (await projectManagementOn(ctx.db, ctx.orgId))
+      ? tool.execute(input, ctx)
+      : { content: PROJECT_MANAGEMENT_OFF, isError: true },
+});
+
 /**
  * The portal's tools for a run: listed only on a server with an approval portal. A routine gets the two that read,
  * its plan and card changes go to the run-policy table, and the sends need a person behind the run.
@@ -2495,7 +2505,7 @@ export function createPortalToolSource(deps: PortalToolDeps): ToolSource {
       // table to judge: refused to routines, but the right hand's own at "never" reach them (ADR 9005 §7). The
       // sends to a client stay with runs a person is behind.
       const reads = [boardTool(portal), workTool(portal)];
-      if (ctx.background) return [...reads, cardTool(deps, portal), planTool(portal)];
+      if (ctx.background) return [...reads, cardTool(deps, portal), planTool(portal)].map(whileOn);
       // An upload to the client's approval runs on a person's own ask in the chat, else it opens a card
       // (docs/adr/doug-0162-manual-client-approval-upload.md).
       const auth = ctx.triggerMessageId
@@ -2514,7 +2524,7 @@ export function createPortalToolSource(deps: PortalToolDeps): ToolSource {
         ...(deps.clients && (await portalEmbeddedOf(ctx.db as Database, deps.portal, ctx.orgId, true))
           ? [clientsTool(deps), clientFileTool(deps)]
           : []),
-      ];
+      ].map(whileOn);
     },
   };
 }

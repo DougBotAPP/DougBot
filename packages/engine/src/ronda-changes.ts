@@ -14,6 +14,7 @@ import { readableBody } from "./message-preview";
 import { can, getMembership } from "./organizations";
 import { notArchivedSql } from "./portal-archive";
 import { type ChatLine, conversationProgress, type SourceRef, sourceStamp } from "./proactive-source";
+import { projectManagementOn } from "./project-management";
 import { inboxTopic, rondaMail } from "./ronda-mail";
 import { isRoutineRoomKey } from "./routine-brief";
 import { readRefusal } from "./standing";
@@ -269,7 +270,7 @@ export async function rondaChanges(
           previousMeetings: input.previousMeetings,
         })
       : Promise.resolve(nothing),
-    watch("portal", "review") && (enabled("replies") || enabled("next"))
+    watch("portal", "review") && (enabled("replies") || enabled("next")) && (await projectManagementOn(db, orgId))
       ? portalChanges(db, {
           enabled,
           orgId,

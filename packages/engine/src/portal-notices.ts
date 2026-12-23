@@ -7,6 +7,7 @@ import { queueEmail } from "./email";
 import { can, getMembership } from "./organizations";
 import { enqueue } from "./outbox";
 import { notArchivedSql } from "./portal-archive";
+import { projectManagementOn } from "./project-management";
 import { STANDING_COLUMNS, workRefusal } from "./standing";
 import { gatewayOrNull, type WhatsAppAccountRow, type WhatsAppDeps } from "./whatsapp/accounts";
 import { deliverWhatsAppText, whatsappJidOf } from "./whatsapp/conversations";
@@ -275,6 +276,8 @@ export async function announcePortalPost(
   // doesn't open either, so a notice saying a post is there would ask for something the workspace refuses.
   const [standing] = await deps.db.select(STANDING_COLUMNS).from(organizations).where(eq(organizations.id, orgId));
   if (workRefusal(standing ?? undefined)) return { sent: 0, skipped: "closed" };
+  // Nor one whose Gestão is off: the page doesn't open, and turning it on queues what waits (doug-0228).
+  if (!(await projectManagementOn(deps.db, orgId))) return { sent: 0, skipped: "off" };
   const client = await clientOfPost(deps.db, orgId, clientId);
   if (!client) return { sent: 0, skipped: "client" };
   const url = await clientLinkUrl(deps.db, deps.publicUrl, deps.secret, client.id);

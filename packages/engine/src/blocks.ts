@@ -28,6 +28,7 @@ import { ASKS_NOTHING_REAL, asksNothingReal, TOLD_NOT_TO_ASK, toldNotToAsk } fro
 import type { Notice } from "./notices";
 import { can } from "./organizations";
 import { enqueue } from "./outbox";
+import { projectManagementOn } from "./project-management";
 import { deliverNoticeToRun } from "./run-resume";
 import { listsEveryTool } from "./tools/directory";
 import { onceInListing } from "./tools/listing-memo";
@@ -52,6 +53,10 @@ const DEFAULT_POLL_HOURS = 24;
 const MAX_POLL_HOURS = 7 * 24;
 /** What a block can send back: the person reads it before it goes. */
 export const BLOCK_REPLY_CHARS = 2000;
+
+/** The manual's line about the next-step panel, left out where the workspace has Gestão off (doug-0228). */
+const BLOCK_BOARD_LINE = `Copy, art and reel blocks: at awaiting_next_step_panel let the person confirm client, week and producer in Gestão. Never duplicate the card. Deliver to card=<id>.
+`;
 
 /**
  * The manual an agent writes blocks from: the parts and the formula language of `@dougbot/ui/blocks/spec` and
@@ -108,8 +113,7 @@ Use blocks for pitches, copy, ads and reels:
   - {"type":"outtakes","name":"bastidores","items":[{"id":"m1","artifactId":"uploaded raw video UUID","version":1,"sourceInMs":61200,"sourceOutMs":64800,"kind":"laugh|improv|slip|reaction|aside","label","heard":"what is heard or seen there","why"}]} inspect first, 0.5–60s, ≤5 videos. Use only if {bastidores_m1} is approved
   - {"type":"panorama","name":"panorama","artifactId":"uploaded photo UUID","slides":3,"ratio":"4:5|1:1|3:4","why"} photo ≥1.6:1, slides ≈ photo ratio / slide ratio
 Actions with {"label":"Aprovar e mandar pra Rosa","say":"...","primary":true} automatically append any inline slide/copy edits to say.
-Copy, art and reel blocks: at awaiting_next_step_panel let the person confirm client, week and producer in Gestão. Never duplicate the card. Deliver to card=<id>.
-format: brl (1200 is R$ 1.200), mil (12 is R$ 12 mil: the value is in thousands), pct, int. A chart takes unit ("R$", "%", "h").
+${BLOCK_BOARD_LINE}format: brl (1200 is R$ 1.200), mil (12 is R$ 12 mil: the value is in thousands), pct, int. A chart takes unit ("R$", "%", "h").
 
 value, set, when are formula strings: + - * / % ^, == != < > <= >=, && || !, a ? b : c, 'text', [lists], {label: 'A', value: x}, row.field, list[0]. Functions: min max abs round(x, digits) floor ceil sqrt clamp(x, lo, hi) sum avg count len map filter find sort reverse slice first last range join includes lower upper text number fmt(x, 'brl') if. List functions take a step: sum(items, x => x.price * x.qty), filter(lojas, l => l.cidade == cidade).
 
@@ -522,7 +526,10 @@ export function createBlockToolSource(deps: ArtifactDeps): ToolSource {
       const spec = input.spec;
       const html = str(input.html);
       const hasSpec = spec !== undefined && spec !== null;
-      if (!hasSpec && !html.trim()) return { content: BLOCK_MANUAL };
+      if (!hasSpec && !html.trim()) {
+        const board = await projectManagementOn(deps.db, ctx.orgId);
+        return { content: board ? BLOCK_MANUAL : BLOCK_MANUAL.replace(BLOCK_BOARD_LINE, "") };
+      }
       try {
         const actor = await actorOf(ctx, deps.db);
         const title = str(input.title);

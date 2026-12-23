@@ -16,6 +16,7 @@ import { insertMessage, type MessageView, messageView } from "../messages";
 import { can, getMembership } from "../organizations";
 import { enqueue } from "../outbox";
 import { initiativeFeedback } from "../proactivity";
+import { projectManagementOn } from "../project-management";
 import { personLocale } from "../requester";
 import { isRightHand, isRightHandId, rightHandReader } from "../right-hand";
 import type { RondaSources } from "../ronda-changes";
@@ -476,13 +477,13 @@ export async function runBlockAct(
  * it shows the person only what they may see, read as them.
  */
 export function createSectorCardToolSource(deps: SectorCardDeps): ToolSource {
-  const tool: ToolDefinition = {
+  const toolFor = (sectors: readonly Sector[]): ToolDefinition => ({
     name: SHOW_SECTOR_CARD_TOOL,
-    description: `Show the person a sector's card in your reply, with its live numbers and buttons: ${SECTORS.join(", ")} (calendar is their Google Calendar for today). Use it when they ask how a sector is ("how's WhatsApp?", "my agenda", "what needs me?") instead of describing it: the card is read live and its buttons act. One call per sector. Write at most one short line around it.`,
+    description: `Show the person a sector's card in your reply, with its live numbers and buttons: ${sectors.join(", ")} (calendar is their Google Calendar for today). Use it when they ask how a sector is ("how's WhatsApp?", "my agenda", "what needs me?") instead of describing it: the card is read live and its buttons act. One call per sector. Write at most one short line around it.`,
     scope: "",
     inputSchema: {
       type: "object",
-      properties: { sector: { type: "string", enum: [...SECTORS] } },
+      properties: { sector: { type: "string", enum: [...sectors] } },
       required: ["sector"],
       additionalProperties: false,
     },
@@ -491,7 +492,7 @@ export function createSectorCardToolSource(deps: SectorCardDeps): ToolSource {
       const person = await rightHandReader(ctx);
       if (!person) return { content: "Only in your private conversation with a person.", isError: true };
       const sector = input.sector;
-      if (!isSector(sector)) return { content: `sector is one of ${SECTORS.join(", ")}`, isError: true };
+      if (!isSector(sector)) return { content: `sector is one of ${sectors.join(", ")}`, isError: true };
       const q = await inputFor(deps, {
         orgId: ctx.orgId,
         agentId: ctx.agentId,
@@ -530,11 +531,14 @@ export function createSectorCardToolSource(deps: SectorCardDeps): ToolSource {
         data: { artifact: { id: a.id, version: a.version, title: a.title } },
       };
     },
-  };
+  });
   return {
     name: "sector-cards",
     tools: async (ctx) => {
-      return (await isRightHandId(ctx.db, ctx.orgId, ctx.agentId)) ? [tool] : [];
+      if (!(await isRightHandId(ctx.db, ctx.orgId, ctx.agentId))) return [];
+      // The board's card only where the workspace has Gestão on; called anyway, its reader has no portal to read.
+      const board = await projectManagementOn(ctx.db, ctx.orgId);
+      return [toolFor(board ? SECTORS : SECTORS.filter((s) => s !== "portal"))];
     },
   };
 }

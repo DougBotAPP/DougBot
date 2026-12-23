@@ -168,7 +168,7 @@ describe("the prompt", () => {
     expect(show.description.length).toBeLessThan(800);
     expect(show.description).toContain("Use it on your own whenever using something beats reading about it");
     expect(show.description).not.toContain("<ac-slider");
-    const manual = await show.execute({ title: "Planos" }, {} as ToolContext);
+    const manual = await show.execute({ title: "Planos" }, { orgId: f.org.id } as ToolContext);
     expect(manual.content).toBe(BLOCK_MANUAL);
     expect(manual.isError).toBeUndefined();
   });

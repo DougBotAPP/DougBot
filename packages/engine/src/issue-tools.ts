@@ -28,6 +28,7 @@ import {
 import { fileIdsOf, getMessage } from "./messages";
 import { can, getMembership, listMembers } from "./organizations";
 import { collectTaskAttachments, formatAttachmentLines } from "./portal-attachments";
+import { projectManagementOn } from "./project-management";
 import { chosenAudience, personBehindCall, visibleToField } from "./requester";
 import { isRightHand, rightHandReader } from "./right-hand";
 import { replyThreadOf } from "./runs";
@@ -130,14 +131,14 @@ async function handOverLine(deps: IssueDeps, ctx: ToolContext, i: IssueView, add
 
 async function describeIssue(deps: ArtifactDeps, ctx: ToolContext, i: IssueView) {
   const criteria = i.criteria.map((c, k) => `${k + 1}. [${c.done ? "x" : " "}] ${c.text}`).join("\n");
+  const portal = await portalOf(deps.db, deps.portal, ctx.orgId);
   const portalLine =
-    i.source.type === "portal"
+    i.source.type === "portal" && (await projectManagementOn(deps.db, ctx.orgId))
       ? (() => {
           const synced = (i.source.synced as { card?: { item?: string } } | undefined)?.card;
           return `Gestão de projetos: client ${i.source.client}, card ${i.source.cardId}${synced?.item ? `, item ${synced.item}` : ""}`;
         })()
       : "";
-  const portal = await portalOf(deps.db, deps.portal, ctx.orgId);
   const attachments = await collectTaskAttachments(deps.db, ctx.orgId, i, portal);
   return [
     await lineOf(deps, ctx, i),

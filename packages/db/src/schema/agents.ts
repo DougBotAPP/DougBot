@@ -777,6 +777,12 @@ export const organizationSettings = pgTable("organization_settings", {
    */
   instinctMode: boolean().notNull().default(true),
   /**
+   * Gestão de projetos (docs/adr/doug-0228-project-management-switch.md): the clients, the board and the client's Portal.
+   * Off, the workspace has none of it for people, agents, passes or clients, and nothing is deleted. On by default; read
+   * through `projectManagementOn`. A column of this instance's own (`EXTRA_COLUMNS`).
+   */
+  projectManagement: boolean().notNull().default(true),
+  /**
    * Replies on X that call DougBot (docs/adr/doug-0148-x-replies.md): the agent that answers a reply mentioning
    * DougBot's account on X, sent by the Chrome extension. Null: not set up. A column of this instance's own
    * (`EXTRA_COLUMNS`).

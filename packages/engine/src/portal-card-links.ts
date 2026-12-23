@@ -2,6 +2,7 @@ import type { ApprovalPortal, PortalCard } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gte, inArray, isNull, or, schema, sql } from "@dougbot/db";
 import { cachesEnabled, hasOrgResource } from "./cache";
 import { watchedFor } from "./notices";
+import { projectManagementOn } from "./project-management";
 import { untrustedBlock } from "./untrusted";
 
 const { agentRunSteps, issues, messages, portalCards, portalLists, videoReviews, videoReviewVersions } = schema;
@@ -325,7 +326,7 @@ export async function portalCardContextBlock(
   portal?: ApprovalPortal | null,
 ): Promise<string> {
   const refs = await findConversationPortalCards(db, orgId, ctx, { scope: "context" });
-  if (refs.length === 0) return "";
+  if (refs.length === 0 || !(await projectManagementOn(db, orgId))) return "";
   const blocks: string[] = [];
   const shownIds: string[] = [];
   for (const ref of refs.slice(0, 4)) {

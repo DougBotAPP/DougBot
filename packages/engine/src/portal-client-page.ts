@@ -9,6 +9,7 @@ import {
 import { and, asc, type Database, desc, eq, inArray, isNull, lt, schema, sql } from "@dougbot/db";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import { notArchivedSql } from "./portal-archive";
+import { projectManagementOnSql } from "./project-management";
 import { fireRoutineEvent } from "./routines";
 import { zip } from "./zip";
 
@@ -761,7 +762,8 @@ export async function sendForgottenMarks(deps: { db: Database; wake?: () => void
       by: sql<string | null>`max(${portalPostNotes.by})`,
     })
     .from(portalPostNotes)
-    .where(eq(portalPostNotes.draft, true))
+    // Drafts of a workspace whose Gestão is off wait for it to be on again.
+    .where(and(eq(portalPostNotes.draft, true), projectManagementOnSql(portalPostNotes.orgId)))
     .groupBy(portalPostNotes.orgId, portalPostNotes.postId)
     .having(lt(sql`max(${portalPostNotes.at})`, before));
   let sent = 0;
