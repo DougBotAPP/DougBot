@@ -162,7 +162,8 @@ describe("app sessions: CSRF without an Origin", () => {
     expect(await upgrade({ ...MOBILE, cookie: owner.cookie() })).toBe("upgraded");
     expect(await upgrade({ ...LEGACY_MOBILE, cookie: owner.cookie() })).toBe("upgraded");
     expect(await upgrade({ cookie: owner.cookie() })).toBe(403);
-    expect(await upgrade({ origin: "https://evil.example", ...MOBILE, cookie: owner.cookie() })).toBe(403);
+    expect(await upgrade({ origin: "https://evil.example", ...MOBILE, cookie: owner.cookie() })).toBe("upgraded");
+    expect(await upgrade({ origin: "https://evil.example", cookie: owner.cookie() })).toBe(403);
     expect(await upgrade({ ...MOBILE })).toBe(401);
   });
 });

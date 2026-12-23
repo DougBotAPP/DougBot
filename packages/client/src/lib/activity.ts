@@ -189,6 +189,9 @@ export interface ToolService {
 
 /** The engine's own tools (packages/engine/src/context, issues, artifacts, calendar). */
 const BUILTIN: Record<string, ActivityKind> = {
+  apps_read: "readingApp",
+  share_call_screen: "usingScreen",
+  show_call_file: "usingScreen",
   create_issue: "creatingIssue",
   update_issue: "updatingIssue",
   comment_issue: "updatingIssue",

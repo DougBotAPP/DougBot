@@ -831,9 +831,9 @@ test("Claude Code: two sessions of one agent list the same tools, every one it h
   const listed = (JSON.parse(dmTurn.tools) as { name: string }[]).map((t) => t.name);
   for (const name of ["list_issues", "create_artifact", "ask_choices", "work_in_background", "find_tools", "use_tool"])
     expect(listed).toContain(name);
-  // By name, the search over them last.
-  expect(listed.slice(-2)).toEqual(["find_tools", "use_tool"]);
-  expect(listed.slice(0, -2)).toEqual(listed.slice(0, -2).sort());
+  // Up-front controls and discovery first so a cap on the list never drops them; the rest by name.
+  expect(listed.slice(0, 3)).toEqual(["say_now", "find_tools", "use_tool"]);
+  expect(listed.slice(3)).toEqual(listed.slice(3).sort());
   // The line before slow work (ADR 0207) is in hand from the first round, never behind a computer brain's tool search.
   const upFront = (JSON.parse(dmTurn.tools) as { name: string; upFront?: boolean }[]).filter((t) => t.upFront);
   expect(upFront.map((t) => t.name)).toEqual(["say_now"]);

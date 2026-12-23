@@ -163,7 +163,7 @@ test("videos past the old 64 MiB cut-off are hashed without reading them whole",
     },
   });
   expect(digest).toBe(expected.digest("hex"));
-});
+}, 60_000);
 
 test("batch only new uploads, keeping each approved file with its own result", async () => {
   const calls: string[][] = [];

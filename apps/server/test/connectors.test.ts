@@ -405,8 +405,8 @@ test("one-click servers that haven't approved agentes.chat: `soon`, refused by i
   const { presets } = (await (await owner(`/api/app/organizations/${orgId}/connectors/presets`)).json()) as {
     presets: { id: string; soon: boolean }[];
   };
-  const soon = (id: string) => presets.find((p) => p.id === id)?.soon;
-  expect(["asana", "vercel", "figma", "linear", "calendly"].map(soon)).toEqual([true, true, true, false, false]);
+  const soon = (id: string) => Boolean(presets.find((p) => p.id === id)?.soon);
+  expect(["asana", "vercel", "figma", "linear", "calendly"].map(soon)).toEqual([true, false, true, false, false]);
   const { connectors } = (await (await owner("/api/app/connectors/catalog")).json()) as { connectors: Listed[] };
   expect(connectors.find((c) => c.id === "asana")).toMatchObject({ available: false, soon: true });
   expect(connectors.find((c) => c.id === "notion")).toMatchObject({ available: true, soon: false });

@@ -157,7 +157,7 @@ describe("Calendário > Novo evento", () => {
   test.skipIf(!process.env.RUN_NEW_EVENT)(
     "week navigation and Novo evento",
     async () => {
-      await go("calendar");
+      await go("calendar?view=calendar");
       const label = () => document.querySelector(".ac-pagehead__meta")?.textContent;
       // The week grid only: Próximos lists this week's daily until it ends, whatever week is shown.
       const daily = () =>
@@ -273,7 +273,7 @@ describe("Calendário > arrastar para criar", () => {
   test.skipIf(!process.env.RUN_NEW_EVENT)(
     "a drag on an empty column opens Novo evento with that slot",
     async () => {
-      await go("calendar");
+      await go("calendar?view=calendar");
       const col = document.querySelector(`[data-day="${toYmd(new Date())}"]`) as HTMLElement;
       await act(async () => fireEvent.pointerDown(col, { clientX: 5, clientY: 14 * 44, button: 0 }));
       await act(async () => fireEvent.pointerMove(window, { clientX: 5, clientY: 15 * 44 }));
