@@ -43,7 +43,7 @@ import {
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import type { RoleTab } from "@dougbot/client/lib/roles";
 import { settingsNav, settingsTabs } from "@dougbot/client/lib/settings-nav";
-import { DEV_SETTINGS, LIST_ENTRIES, SIMPLE_SETTINGS, showsAdvanced } from "@dougbot/client/lib/simple-mode";
+import { LIST_ENTRIES, showsAdvanced } from "@dougbot/client/lib/simple-mode";
 import { setSupportCameFrom } from "@dougbot/client/lib/support";
 import { parseAmount } from "@dougbot/client/lib/text";
 import { isPersonal, modeKey } from "@dougbot/client/lib/workspace-mode";
@@ -125,8 +125,10 @@ import { SeparateOperationCard } from "@/components/SeparateOperationCard";
 import { SkillsSection } from "@/components/Skills";
 import { StorageSection } from "@/components/StorageSettings";
 import { SupportSection } from "@/components/SupportSettings";
+import { SettingsFinder } from "@/components/settings/SettingsFinder";
 import { DeveloperSection, StartSection } from "@/components/settings/SettingsLists";
 import { SimpleModeCard } from "@/components/settings/SimpleModeCard";
+import { useSettingLanding } from "@/components/settings/setting-landing";
 import { TeamMemoryCard } from "@/components/TeamMemory";
 import { OpenPrefsButton, useLocalServerHere } from "@/components/ThisMac";
 import { WorkspaceUsageCapsCard } from "@/components/UsageCapsCard";
@@ -147,10 +149,12 @@ import { useToast } from "@/lib/toast";
 import { LiveVoiceCard } from "@/live-voice/LiveVoiceSettings";
 import { InvitesPage } from "./InvitesPage";
 import { MembersPage } from "./MembersPage";
+import { settingAnchor } from "./settings-index";
 import {
   isSettingsSection,
   SETTINGS_SECTIONS,
   type SettingsSection,
+  settingsEntryName,
   settingsNavEntry,
   settingsParts,
   settingsShort,
@@ -269,22 +273,13 @@ function Settings({
   }, [inAdvanced]);
   const strip = useRef<HTMLDivElement>(null);
   useCentreCurrent(strip, marked);
+  const page = useRef<HTMLDivElement>(null);
+  useSettingLanding(page, settingAnchor);
   const stripSides = useScrollSides(strip);
   // Read once as the settings open: pages inside them never change it.
   const [back] = useState(() => lastNonSettings(org.id));
   const sectionName = (id: SettingsSection) => t(settingsSectionNameKey(org, id));
-  // An entry's name in the list: a team's Workspace, People and Connectors hold more than the section they open on.
-  // In simple mode a team's four entries go by their own names (Account, Team, Connected apps, Usage and plan).
-  const entryName = (id: SettingsSection) =>
-    !personal && isPlaceEntry(id)
-      ? t(`places.settings.entry.${id}`)
-      : !personal && id === "general"
-        ? t("settings.group.org")
-        : !personal && id === "members"
-          ? t("settings.section.membersPersonal")
-          : !personal && id === "connectors"
-            ? t("access.kind.connectors")
-            : sectionName(id);
+  const entryName = (id: SettingsSection) => settingsEntryName(t, org, id);
   const navigate = useNavigate();
   const link = (s: (typeof visible)[number]) => (
     <li key={s.id}>
@@ -424,31 +419,33 @@ function Settings({
             </span>
           )}
         </div>
-        <div className="settings__groups" ref={strip} data-sides={stripSides}>
-          <div className="settings__group">
-            <ul>{nav.main.map(link)}</ul>
-          </div>
-          {personal && nav.advanced.length > 0 && (
+        <SettingsFinder>
+          <div className="settings__groups" ref={strip} data-sides={stripSides}>
             <div className="settings__group">
-              <ul>
-                <li>
-                  <button
-                    type="button"
-                    className="settings__link"
-                    aria-expanded={advanced}
-                    onClick={() => setOpened(!advanced)}
-                  >
-                    <Icon name={advanced ? "chevronDown" : "chevronRight"} size={18} />
-                    {t("settings.advanced")}
-                  </button>
-                </li>
-                {advanced && nav.advanced.map(link)}
-              </ul>
+              <ul>{nav.main.map(link)}</ul>
             </div>
-          )}
-        </div>
+            {personal && nav.advanced.length > 0 && (
+              <div className="settings__group">
+                <ul>
+                  <li>
+                    <button
+                      type="button"
+                      className="settings__link"
+                      aria-expanded={advanced}
+                      onClick={() => setOpened(!advanced)}
+                    >
+                      <Icon name={advanced ? "chevronDown" : "chevronRight"} size={18} />
+                      {t("settings.advanced")}
+                    </button>
+                  </li>
+                  {advanced && nav.advanced.map(link)}
+                </ul>
+              </div>
+            )}
+          </div>
+        </SettingsFinder>
       </nav>
-      <div className="settings__body" data-scroll-restoration-id="settings-section">
+      <div className="settings__body" ref={page} data-scroll-restoration-id="settings-section">
         {refused && <Alert tone="neutral">{t("settings.notOpen", { section: sectionName(refused) })}</Alert>}
         {tabs.length > 0 ? (
           <Tabs
@@ -473,9 +470,6 @@ function Settings({
     </div>
   );
 }
-
-const isPlaceEntry = (id: string): id is (typeof SIMPLE_SETTINGS)[number] | typeof DEV_SETTINGS =>
-  (SIMPLE_SETTINGS as readonly string[]).includes(id) || id === DEV_SETTINGS;
 
 /** A section that stands on another one's page under its own heading: Plan and billing on AI and usage. */
 function SettingsPart({ id, children }: { id: "billing"; children: ReactNode }) {
@@ -600,7 +594,7 @@ function GeneralSection() {
   // Personal (ADR 0159 §3): About you, the context first; the logo, which a personal workspace shows nowhere it
   // matters, stays a team's row (switching to team brings it back).
   const logoRow = !personal && (
-    <div className="settings-row ac-actrow">
+    <div className="settings-row ac-actrow" data-setting="org-logo">
       <div className="settings-row__text ac-actrow__text">
         <span className="settings-row__label">{t("orgLogo.label")}</span>
       </div>
@@ -637,7 +631,7 @@ function GeneralSection() {
     </div>
   );
   const zoneRow = (
-    <div className="settings-row ac-actrow">
+    <div className="settings-row ac-actrow" data-setting="org-timezone">
       <div className="settings-row__text ac-actrow__text">
         <span className="ac-hintline">
           <span className="settings-row__label">{t("settings.timezone")}</span>
@@ -682,7 +676,7 @@ function GeneralSection() {
   );
   // Who the workspace is for (ADR 0159 §4): the mode it is in now and, for who configures it, the switch to the other.
   const modeRow = (
-    <div className="settings-row ac-actrow">
+    <div className="settings-row ac-actrow" data-setting="org-mode">
       <div className="settings-row__text ac-actrow__text">
         <span className="ac-hintline">
           <span className="settings-row__label">{t("settings.mode.label")}</span>

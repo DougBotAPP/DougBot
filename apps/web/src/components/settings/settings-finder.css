@@ -1,0 +1,83 @@
+/* "Buscar configuração" over the settings' list, and what it finds. */
+.settings-find__field {
+  flex: none;
+}
+.settings-find__rest:not([hidden]) {
+  display: contents;
+}
+.settings-find__list {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space-1);
+}
+/* A row is as tall as its words: a long name or path wraps, the icon staying on the name's line. */
+.settings-find__row {
+  display: flex;
+  align-items: flex-start;
+  gap: var(--space-2);
+  min-height: var(--control-h-md);
+  box-sizing: border-box;
+  padding: var(--space-2) var(--space-3);
+  border-radius: var(--control-r-md);
+  color: var(--ink);
+  text-decoration: none;
+}
+.settings-find__row > .ac-icon {
+  flex: none;
+  margin-top: 1px;
+  color: var(--ink-muted);
+}
+.settings-find__text {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  overflow-wrap: anywhere;
+}
+.settings-find__title {
+  font-size: 14px;
+  line-height: 20px;
+}
+.settings-find__path {
+  color: var(--ink-muted);
+  font-size: 12px;
+  line-height: 16px;
+}
+.settings-find__row:hover {
+  background: color-mix(in srgb, var(--ink) 5%, transparent);
+}
+.settings-find__row[aria-selected="true"] {
+  background: color-mix(in srgb, var(--ink) 9%, transparent);
+}
+.settings-find__empty {
+  margin: 0;
+  padding: var(--space-2) var(--space-3);
+  color: var(--ink-muted);
+  font-size: 14px;
+  line-height: 20px;
+  overflow-wrap: anywhere;
+}
+
+/* The setting it led to lights up for a moment, its ring inside: a card cuts what its rows draw past it. The focus is for
+   the screen reader, the light is what is seen. */
+.settings__body [data-landed]:focus {
+  outline: none;
+}
+.settings__body [data-found] {
+  border-radius: var(--control-r-md);
+  box-shadow: inset 0 0 0 2px var(--accent-text);
+}
+@media (prefers-reduced-motion: no-preference) {
+  .settings__body [data-found] {
+    animation: setting-found 2.4s ease-out both;
+  }
+}
+@keyframes setting-found {
+  0%,
+  60% {
+    background-color: color-mix(in srgb, var(--accent-text) 14%, transparent);
+    box-shadow: inset 0 0 0 2px var(--accent-text);
+  }
+  100% {
+    box-shadow: inset 0 0 0 2px transparent;
+  }
+}
