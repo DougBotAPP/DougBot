@@ -1,9 +1,11 @@
 import type { Channel, DirectMessage } from "../api/types";
 import { hiddenDm } from "./audience";
+import { frontOf, unreadOf } from "./dm-tabs";
 
 /**
  * The conversations to load as soon as the app opens: unread ones first, then
- * the latest activity (channels I'm in and DMs), at most `count` channel ids.
+ * the latest activity (channels I'm in and DMs), at most `count` channel ids. A DM with an agent is the conversation
+ * its row opens (`frontOf`), not always the DM's own channel.
  */
 export function recentConversations(
   channels: readonly Channel[],
@@ -16,7 +18,8 @@ export function recentConversations(
       all.set(c.id, { at: c.lastMessage.createdAt, unread: c.muted ? 0 : (c.unreadCount ?? 0) });
   }
   for (const d of dms) {
-    if (d.lastMessage) all.set(d.channelId, { at: d.lastMessage.createdAt, unread: d.unread });
+    const front = frontOf(d);
+    if (front.lastMessage) all.set(front.channelId, { at: front.lastMessage.createdAt, unread: unreadOf(d) });
   }
   return [...all]
     .sort(([, a], [, b]) => Number(b.unread > 0) - Number(a.unread > 0) || b.at.localeCompare(a.at))

@@ -7,7 +7,7 @@ import { useQueryClient } from "@tanstack/react-query";
 import { createFileRoute, Outlet, redirect, useNavigate, useRouterState } from "@tanstack/react-router";
 import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { requireUserIn } from "@/app/guards";
-import { KeptChannels } from "@/chat/channel-keep-alive";
+import { conversationReady, KeptChannels } from "@/chat/channel-keep-alive";
 import { usePageTextSize } from "@/chat/page-text-size";
 import { ArtifactViewerProvider } from "@/components/artifacts/artifact-viewer-context";
 import { ConnectAiProvider } from "@/components/ConnectAiProvider";
@@ -30,6 +30,7 @@ import { useServerLocale } from "@/i18n";
 import { useAfterBoot } from "@/lib/after-boot";
 import { inDesktopApp } from "@/lib/desktop-env";
 import { inExtension } from "@/lib/extension-env";
+import { allReady, readyLazy } from "@/lib/ready-lazy";
 import { notePlace } from "@/lib/return-to";
 import { rememberNonSettings } from "@/lib/settings-return";
 import { rememberPlace, showWorkspace } from "@/lib/start";
@@ -45,11 +46,11 @@ const LIVE_FILE_PATH = /\/drive\/[^/]+\/?$/;
 const PRESENTING = /[?&]present=(true|1)(&|$)/;
 
 const LazySidebar = lazy(() => import("@/components/Sidebar").then((m) => ({ default: m.Sidebar })));
-const LazyLabSidebar = lazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.LabSidebar })));
+const LazyLabSidebar = readyLazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.LabSidebar })));
 /** DEV has its own list in the conversations' place (docs/adr/doug-0217-dev-area.md). */
 const DEV_PATH = /^\/org\/[^/]+\/dev\/?$/;
 const LazyDevSidebar = lazy(() => import("@/components/dev/DevSidebar").then((m) => ({ default: m.DevSidebar })));
-const LazyPageRail = lazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.PageRail })));
+const LazyPageRail = readyLazy(() => import("@/components/lab/LabShell").then((m) => ({ default: m.PageRail })));
 const LazyCommandMenu = lazy(() => import("@/components/CommandMenu").then((m) => ({ default: m.CommandMenu })));
 const LazyTabLinkBridge = lazy(() => import("@/components/PageBits").then((m) => ({ default: m.TabLinkBridge })));
 const LazyLeaveChannelDialog = lazy(() =>
@@ -155,7 +156,10 @@ export const Route = createFileRoute("/org/$orgId")({
         throw redirect({ to: "/onboarding" });
       return { me, membership };
     };
+    // The workspace's first screen draws whole, with no skeleton of a page whose code is arriving beside this answer.
+    const pages = allReady([conversationReady(location.pathname), LazyLabSidebar.ready(), LazyPageRail.ready()]);
     const me = requireUserIn(context, location.href, params.orgId);
+    if (pages) return Promise.all([me, pages]).then(([m]) => opened(m));
     return me instanceof Promise ? me.then(opened) : opened(me);
   },
   component: OrgLayout,

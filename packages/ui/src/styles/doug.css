@@ -2307,14 +2307,18 @@ img.ac-logo__mark {
   color: var(--db-texto-leve);
 }
 
-/* ── A bot alive and calm (docs/adr/doug-0084-avatar-motion.md). At rest it breathes: a slow rise of 2% from its
-   floor, once every 6.4 s, out of step with its neighbours (`--bot-fase`, from its name), never on the 18 px faces
-   of receipts and lines of text. A reply that just ended gives one small hop with its happy eyes. The Doug's logo,
+/* ── A bot alive and calm (docs/adr/doug-0084-avatar-motion.md). As it comes to rest it breathes once, a slow rise of
+   2% from its floor over 6.4 s, out of step with its neighbours (`--bot-fase`, from its name), then stands still until
+   the pointer is on it (doug-0223: breathing for good, eight faces had the whole window drawn 60 times a second with
+   nobody at work); never on the 18 px faces of receipts and lines of text. A reply that just ended gives one small hop with its happy eyes. The Doug's logo,
    which has no drawn state, bobs while he works like the other bots. The live kit (`.ac-bot--vivo`) moves itself. ── */
 @media (prefers-reduced-motion: no-preference) {
   .ac-avatar--bot:not(.ac-avatar--xs)[data-estado="ok"] > .ac-bot:not(.ac-bot--vivo) {
     transform-origin: 50% 90%;
-    animation: db-respira 6.4s ease-in-out var(--bot-fase, 0s) infinite;
+    animation: db-respira 6.4s ease-in-out var(--bot-fase, 0s) 1;
+  }
+  .ac-avatar--bot:not(.ac-avatar--xs)[data-estado="ok"]:hover > .ac-bot:not(.ac-bot--vivo) {
+    animation-iteration-count: infinite;
   }
   .ac-avatar--bot[data-estado="terminou"] > .ac-bot:not(.ac-bot--vivo) {
     transform-origin: 50% 90%;

@@ -4,6 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
+import { onScreen } from "@/chat/on-screen";
 import { DM_SIDE_NARROW_QUERY } from "@/hooks/useMembersColumn";
 import { narrowForDock } from "./dock-window";
 import {
@@ -163,7 +164,7 @@ describe("the DM's search is the channel's, held to the DM", () => {
       router.navigate({ to: "/org/$orgId/dm/person/$userId", params: { orgId: ORG_ID, userId: "u-joao" } }),
     );
     await settle(8);
-    const header = document.querySelector(".channel__header") as HTMLElement;
+    const header = onScreen(".channel__header") as HTMLElement;
     const box = headerSearchBox(header);
     await act(async () => fireEvent.change(box, { target: { value: "zebra" } }));
     await act(async () => fireEvent.keyDown(box, { key: "Enter" }));

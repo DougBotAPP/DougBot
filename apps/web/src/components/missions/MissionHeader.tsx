@@ -26,6 +26,7 @@ import { useNavigate } from "@tanstack/react-router";
 import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
+import { onScreen } from "@/chat/on-screen";
 import { ActorAvatar, AgentAvatar, AgentSpinner } from "@/components/AgentAvatar";
 import { NavToggle } from "@/components/NavDrawer";
 import { useOrg } from "@/components/org-context";
@@ -374,7 +375,7 @@ export function MissionDialogs({
 export function useCompactOnScroll(fold = 240, unfold = 48) {
   const [compact, setCompact] = useState(false);
   useEffect(() => {
-    const scroller = document.querySelector<HTMLElement>(".channel__messages");
+    const scroller = onScreen(".channel__messages");
     if (!scroller) return;
     let frame = 0;
     const read = () => {

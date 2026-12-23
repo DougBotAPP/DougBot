@@ -17,6 +17,7 @@ import { QueryClient } from "@tanstack/react-query";
 import { act, cleanup } from "@testing-library/react";
 import type { TFunction } from "i18next";
 import { requireUserIn } from "@/app/guards";
+import { onScreen } from "@/chat/on-screen";
 import { buildDirectory, createDirectoryStore, type Directory, type DirectoryInput } from "@/hooks/useDirectory";
 import {
   clearMarkdownCache,
@@ -245,7 +246,7 @@ describe("I6: conversation switch race freedom", () => {
       await settle(6);
       const last = path[2] as string;
       expect(screen().getByRole("heading", { level: 1, name: names[last] })).toBeTruthy();
-      const log = document.querySelector(".channel__messages")?.textContent ?? "";
+      const log = onScreen(".channel__messages")?.textContent ?? "";
       for (const id of ids)
         expect({ path, shows: id, on: log.includes(said[id] as string) }).toEqual({ path, shows: id, on: id === last });
       checked++;

@@ -116,3 +116,8 @@ read as glass on one screen and as a flat sticker on another.
   its own.
 
 `packages/ui/test/bot-material.test.tsx` holds it.
+
+## Addendum, 2026-12-23
+
+Amended by [doug-0223](doug-0223-quiet-at-rest.md): at rest a robot is still and breathes once, live drawing is for work
+alone, and what repeats moves on one beat of 100 ms.

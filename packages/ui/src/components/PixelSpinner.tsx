@@ -2,6 +2,7 @@ import { type CSSProperties, useEffect, useRef } from "react";
 import { bodyTones } from "../agent/engine.js";
 import { DOUG_OUTLINE_BOX, dougOutline, type OutlinePoint, outlineSlice } from "../brand/doug-outline";
 import { cx } from "../cx";
+import { BEAT_MS } from "../motion/beat";
 import { onSight, sight } from "../sight";
 import type { AgentColor } from "./AgentLook";
 
@@ -29,7 +30,6 @@ export const OUTLINE_LAP_MS = 1300;
 export const OUTLINE_TRAIL = [0.16, 0.29, 0.42] as const;
 /** Neutral ink: the head of the light, two fading stretches, then the rest of the outline. */
 const INK_ALPHA = [1, 0.62, 0.38, 0.2] as const;
-const TICK_MS = 33;
 
 /** Where the light's head is at `ms`, in laps (0–1). */
 export const outlinePhase = (ms: number) => (ms % OUTLINE_LAP_MS) / OUTLINE_LAP_MS;
@@ -42,52 +42,39 @@ const sightPaused = () => {
 };
 const now = () => (typeof performance === "object" ? performance.now() : Date.now());
 
-// One clock for every spinner on the page (not one timer each), throttled to 30 fps on rAF when visible.
+// One clock for every spinner on the page (not one timer each), on the page's beat (motion/beat.ts): the light steps with
+// every other loop, and between two steps nothing asks for a frame.
 const draws = new Set<(phase: number | null) => void>();
 let rafId = 0;
-let intervalId: ReturnType<typeof setInterval> | null = null;
-let lastTickAt = -Infinity;
+let timer: ReturnType<typeof setTimeout> | undefined;
 let followsSight = false;
 
-function tickClock() {
-  if (reduced() || sightPaused() || (typeof document !== "undefined" && document.hidden)) {
-    stopClock();
-    return;
-  }
-  for (const d of draws) d(outlinePhase(now()));
-}
+const mayRun = () => draws.size > 0 && !reduced() && !sightPaused();
 
 function stopClock() {
   if (rafId && typeof cancelAnimationFrame === "function") cancelAnimationFrame(rafId);
   rafId = 0;
-  if (intervalId) {
-    clearInterval(intervalId);
-    intervalId = null;
-  }
-  lastTickAt = -Infinity;
+  clearTimeout(timer);
+  timer = undefined;
 }
 
-function stepRaf(ts: number) {
+function step() {
   rafId = 0;
-  if (draws.size === 0 || reduced() || sightPaused()) {
-    lastTickAt = -Infinity;
-    return;
-  }
-  const hidden = typeof document !== "undefined" && document.hidden;
-  if (!hidden && ts - lastTickAt >= TICK_MS - 1) {
-    lastTickAt = ts;
-    for (const d of draws) d(outlinePhase(ts));
-  }
-  if (draws.size > 0 && !reduced() && !sightPaused()) rafId = requestAnimationFrame(stepRaf);
+  if (!mayRun()) return;
+  for (const d of draws) d(outlinePhase(now()));
+  wakeClock();
 }
 
 function wakeClock() {
-  if (draws.size === 0 || reduced() || sightPaused()) return;
-  if (typeof requestAnimationFrame === "function") {
-    if (!rafId) rafId = requestAnimationFrame(stepRaf);
-  } else if (!intervalId) {
-    intervalId = setInterval(tickClock, TICK_MS);
-  }
+  if (timer !== undefined || rafId || !mayRun()) return;
+  timer = setTimeout(
+    () => {
+      timer = undefined;
+      if (typeof requestAnimationFrame === "function") rafId = requestAnimationFrame(step);
+      else step();
+    },
+    BEAT_MS - (now() % BEAT_MS),
+  );
 }
 
 function join(draw: (phase: number | null) => void) {

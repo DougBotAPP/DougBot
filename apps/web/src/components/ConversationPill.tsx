@@ -37,6 +37,7 @@ import { useQuery } from "@tanstack/react-query";
 import { useNavigate } from "@tanstack/react-router";
 import { type ReactNode, useState } from "react";
 import { useTranslation } from "react-i18next";
+import { onScreen } from "@/chat/on-screen";
 import { DeliveryKitMenuItem } from "@/components/artifacts/DeliveryKit";
 import { useDirectory } from "@/hooks/useDirectory";
 import { useToast } from "@/lib/toast";
@@ -100,7 +101,7 @@ export function ConversationPill({
             start.mutate(undefined, {
               onSuccess: () => {
                 toast.show(t("places.session.started"), "info");
-                document.querySelector<HTMLTextAreaElement>(".ac-composer textarea")?.focus();
+                onScreen(".ac-composer textarea")?.focus();
               },
               onError: (e) => toast.show(errorText(t, e), "error"),
             })

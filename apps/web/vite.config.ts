@@ -6,6 +6,7 @@ import { tanstackRouter } from "@tanstack/router-plugin/vite";
 import react, { reactCompilerPreset } from "@vitejs/plugin-react";
 import { defineConfig } from "vite";
 import { bootStyles } from "./vite-boot-styles";
+import { firstScreenChunks, firstScreenOpens } from "./vite-first-screen";
 import { headOrder } from "./vite-head-order";
 import { htmlIntegrity } from "./vite-html-integrity";
 import { preloadLocale } from "./vite-locale-preload";
@@ -29,6 +30,7 @@ export default defineConfig({
     preloadLocale(),
     // The pages the address opens load beside the app, not after it (vite-route-preload.ts).
     preloadRoutes(),
+    firstScreenOpens(),
     // Doug: the first paint keeps its stylesheets and their order (vite-boot-styles.ts).
     bootStyles(),
     // What a new version brings, for the card an open tab shows after an update (vite-release-notes.ts).
@@ -167,6 +169,7 @@ export default defineConfig({
                 ),
               priority: 10,
             },
+            firstScreenChunks(fileURLToPath(new URL("./src", import.meta.url))),
           ],
         },
       },
