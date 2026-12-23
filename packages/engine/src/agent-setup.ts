@@ -17,7 +17,7 @@ import {
   brainModelLabel,
   brainOf,
   brainOptions,
-  CLAUDE_CODE_MODELS,
+  claudeCodeModels,
   defaultBrainModel,
   isBrainEffortSetting,
   isBrainKind,
@@ -159,7 +159,7 @@ function readSetup(input: AgentSetupInput): Setup {
 function modelFits(kind: BrainKind, model: string | null, plan: CodingPlan | undefined) {
   if (kind !== "claude_code" || model === null || isAutoModel(model)) return true;
   if (plan) return plan.claudeCode.models.some((m) => m.id === model || m.alias === model);
-  return CLAUDE_CODE_MODELS.some((o) => o.value === model) || model.startsWith("claude-");
+  return claudeCodeModels().some((o) => o.value === model) || model.startsWith("claude-");
 }
 
 const sameModel = (kind: BrainKind, a: string | null, b: string | null) =>

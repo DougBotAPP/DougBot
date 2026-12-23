@@ -1038,6 +1038,21 @@ export const envVars = {
     section: "Connectors",
     example: "https://dougbot.app",
   },
+  MODEL_FEED_URL: {
+    schema: z
+      .union([
+        z.literal("off"),
+        z
+          .url()
+          .refine((u) => u.startsWith("https://"), "must be an https URL")
+          .transform((u) => new URL(u).origin),
+      ])
+      .default("https://dougbot.app"),
+    description:
+      "The AI models' list over the internet (docs/adr/doug-0225-model-list-feed.md): every five minutes this server asks DougBot's site for a list newer than its own (`/api/model-feed/v1/models`), checks its signature with the Marketplace feed's key (`MARKETPLACE_FEED_PUBLIC_KEY`) and uses it at once, so a new model of a provider it already knows shows up with no update and no restart. The request carries only the number of the list in use. A server with `MARKETPLACE_FEED_SERVE=on` serves its own. Default: DougBot's own site with `NODE_ENV=production`; `off` otherwise. `off`: only the models this version came with.",
+    section: "Connectors",
+    example: "https://dougbot.app",
+  },
   MARKETPLACE_FEED_PUBLIC_KEY: {
     schema: z.string().min(40).optional(),
     description:

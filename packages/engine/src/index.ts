@@ -500,6 +500,7 @@ export * from "./mission-tools";
 export * from "./mission-worktree";
 export * from "./missions";
 export * from "./missions-engine";
+export * from "./model-feed";
 export { forgetSpentModels } from "./model-quota";
 export * from "./net-guard";
 export * from "./no-ai";

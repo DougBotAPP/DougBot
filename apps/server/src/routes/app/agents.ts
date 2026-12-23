@@ -96,6 +96,7 @@ import {
   publishAgentsChanged,
   publishMachineAgentsChanged,
   RONDA_SCHEDULES,
+  refreshModelFeed,
   refreshModelLists,
   removeAgentPhoto,
   removeCredentialCopies,
@@ -141,6 +142,7 @@ import type { Context } from "hono";
 import { bodyLimit } from "hono/body-limit";
 import { apiError, errorResponse } from "../../http/errors";
 import { imageFile } from "../../http/image-file";
+import { modelFeedSourceOf } from "../../model-feed";
 import {
   type AppDeps,
   aiStatusDeps,
@@ -649,7 +651,7 @@ export function agentRoutes(deps: AppDeps) {
       security,
       summary: "Read the model lists again now",
       description:
-        "\"Atualizar modelos\" (docs/adr/doug-0150-youtube-cards.md §5): the coding plans' public lists and OpenRouter's (while a workspace on this server uses it) read now instead of at their hour, then the same answer as `GET /models`. A list that doesn't answer keeps what it said. 429 past a few a minute per person.",
+        "\"Atualizar modelos\" (docs/adr/doug-0150-youtube-cards.md §5): the coding plans' public lists and OpenRouter's (while a workspace on this server uses it), and DougBot's own list (docs/adr/doug-0225-model-list-feed.md), read now instead of at their hour, then the same answer as `GET /models`. A list that doesn't answer keeps what it said. 429 past a few a minute per person.",
       responses: {
         200: json(
           z.object({
@@ -667,7 +669,8 @@ export function agentRoutes(deps: AppDeps) {
       if (!(await adapters.rateLimiter.consume(`models-refresh:${userId}`, MODELS_REFRESH_PER_PERSON)).allowed) {
         return apiError(c, 429, "rate_limited", "Slow down");
       }
-      await refreshModelLists(db, deps.extras?.http);
+      const feed = modelFeedSourceOf(deps.config, deps.extras?.http);
+      await Promise.all([refreshModelLists(db, deps.extras?.http), feed ? refreshModelFeed(db, feed) : null]);
       return c.json(await modelsView(userId), 200);
     },
   );

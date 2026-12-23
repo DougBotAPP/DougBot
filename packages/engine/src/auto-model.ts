@@ -9,7 +9,7 @@ import {
   parseCustomModel,
 } from "@dougbot/providers";
 import type { Agent } from "./agents";
-import { agentBrainSummaries, brainModelOptions, brainOf, CLAUDE_CODE_MODELS } from "./brain-settings";
+import { agentBrainSummaries, brainModelOptions, brainOf, claudeCodeModels } from "./brain-settings";
 import type { BrainPlan } from "./brains/select";
 import type { BrainKind } from "./brains/types";
 import { caches } from "./cache";
@@ -363,7 +363,7 @@ export const needsAutoChoice = (agent: AutoAgent, plan: Pick<BrainPlan, "kind" |
 export function brainModelForTier(kind: BrainKind, tier: ModelTier): string | undefined {
   if (kind === "claude_code") {
     const id = modelForTier("anthropic", tier);
-    return CLAUDE_CODE_MODELS.find((o) => o.modelId === id)?.value ?? "sonnet";
+    return claudeCodeModels().find((o) => o.modelId === id)?.value ?? "sonnet";
   }
   if (kind === "codex") return modelForTier("openai", tier) ?? undefined;
   return undefined;

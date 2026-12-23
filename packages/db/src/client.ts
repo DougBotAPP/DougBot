@@ -2989,6 +2989,14 @@ export const EXTRA_COLUMNS = [
     "last_error" text,
     CONSTRAINT "instance_marketplace_feed_one_row" CHECK ("id" = 1)
   )`,
+  // The newest model list read from DougBot's site (docs/adr/doug-0225-model-list-feed.md): no tenant's.
+  `CREATE TABLE IF NOT EXISTS "instance_model_feed" (
+    "id" integer PRIMARY KEY DEFAULT 1 NOT NULL,
+    "revision" integer NOT NULL,
+    "signed" jsonb NOT NULL,
+    "fetched_at" timestamp with time zone NOT NULL DEFAULT now(),
+    CONSTRAINT "instance_model_feed_one_row" CHECK ("id" = 1)
+  )`,
   `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "feed_key" text`,
   `ALTER TABLE "marketplace_listings" ADD COLUMN IF NOT EXISTS "feed_submission" jsonb`,
   // A bot's or skill's public link on the feed's site (docs/adr/doug-0151-marketplace-feed.md, addendum 2026-12-10).

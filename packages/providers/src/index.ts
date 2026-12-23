@@ -17,6 +17,7 @@ export * from "./custom";
 export * from "./embeddings";
 export * from "./gemini";
 export * from "./key-check";
+export * from "./model-feed";
 export * from "./muse";
 export * from "./openai";
 export * from "./opendesign";

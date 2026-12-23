@@ -27,6 +27,7 @@ import { previewLine, withSharedPreview } from "./http/shared-page";
 import { createPrecompressedStatic } from "./http/static-assets";
 import { createLogger, type Logger, loggedPath } from "./logger";
 import { marketplaceFeedSourceOf } from "./marketplace-feed";
+import { modelFeedRoutes } from "./model-feed";
 import { directPushSenders, relayServeSender } from "./push-senders";
 import { agentMailRelayRoutes } from "./routes/agent-mail-relay";
 import { accessRoutes } from "./routes/app/access";
@@ -597,6 +598,8 @@ export function createApp(options: AppOptions) {
           log,
         }),
       );
+      // And its model list (docs/adr/doug-0225-model-list-feed.md), signed with the same key.
+      api.route("/model-feed/v1", modelFeedRoutes({ signingKey: deps.config.MARKETPLACE_FEED_SIGNING_KEY }));
     }
     // Jev's courtesy week for other installations (docs/adr/doug-0105-jev-courtesy-relay.md), with this server's own
     // Jev key: each call checks the key is still there.
