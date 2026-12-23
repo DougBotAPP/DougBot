@@ -3,6 +3,7 @@ import type { DougCentralDecision, DougCentralOverview, DougCentralWorkspace } f
 import {
   approveNeedsConfirm,
   briefingSeconds,
+  centralFollowUps,
   clockOf,
   decisionPlace,
   delegateGroups,
@@ -82,6 +83,37 @@ describe("a Doug's pulse", () => {
 });
 
 describe("the triage", () => {
+  test("only active local memberships contribute follow-ups even when another account has the same ids", () => {
+    const item = {
+      id: "shared-id",
+      agentId: "agent",
+      agentName: "Rosa",
+      text: "A entrega vence hoje",
+      topic: "deadlines",
+      channelId: "dm",
+      messageId: "message",
+      status: "open",
+      until: null,
+      createdAt: "2026-12-18T10:00:00.000Z",
+    } as const;
+    const here = { ...ws({ orgId: "a", initiatives: [item] }), source: "here" };
+    const groups = centralFollowUps(
+      [
+        { ...here, source: "another", initiatives: [{ ...item, text: "private" }] },
+        here,
+        { ...here, orgId: "b", standing: "suspended" },
+        { ...here, orgId: "c", standing: "hold" },
+        { ...here, orgId: "d", state: "unavailable" },
+        { ...here, orgId: "lost" },
+        { ...ws({ orgId: "legacy" }), source: "here" },
+      ],
+      "here",
+      new Set(["a", "b", "c", "d", "legacy"]),
+    );
+    expect(groups).toEqual([{ orgId: "a", name: "a", color: "green", items: [item] }]);
+    expect(dougPulse(here)).toEqual({ kind: "followUps", count: 1 });
+  });
+
   test("counts decisions, work in progress, work done and workspaces that didn't answer", () => {
     const overview = {
       workspaces: [ws({ orgId: "a" }), ws({ orgId: "b", state: "unavailable" })],

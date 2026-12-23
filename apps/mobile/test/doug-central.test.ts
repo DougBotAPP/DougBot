@@ -23,6 +23,7 @@ import {
   dougHex,
   dougLogoXml,
   heroIndex,
+  initiativeHref,
   offerShown,
   placeTarget,
   shownInCentralChat,
@@ -202,6 +203,13 @@ describe("ways in and out", () => {
     expect(intent).toContain("centralFromUrl(path)");
   });
 
+  test("a follow-up opens its own workspace at the message, or the DM when it has no message yet", () => {
+    expect(initiativeHref("o2", { channelId: "c2", messageId: "m2" })).toBe(workspaceHref("o2", "/chat/c2?m=m2"));
+    expect(initiativeHref("o2", { channelId: "c2", messageId: null })).toBe(workspaceHref("o2", "/chat/c2"));
+    expect(initiativeHref("o2", { channelId: null, messageId: "m2" })).toBeNull();
+    expect(initiativeHref("o2", { channelId: "../chat", messageId: null })).toBeNull();
+  });
+
   test("another workspace's screen opens through /link, which switches to it first", () => {
     expect(workspaceHref("o2", "/chat/c1")).toBe("/link?org=o2&to=%2Fchat%2Fc1");
     expect(workspaceHref("o2", "//evil")).toBe("/link?org=o2&to=%2F");
@@ -345,6 +353,7 @@ describe("the look (docs/adr/doug-0057-redesign-vidro-celular.md)", () => {
   const files = [
     "DougCentralScreen.tsx",
     "Day.tsx",
+    "FollowUps.tsx",
     "Council.tsx",
     "ToolList.tsx",
     "DougMark.tsx",

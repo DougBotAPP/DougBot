@@ -109,6 +109,7 @@ import {
   refreshPlanModels,
   refreshTunedBars,
   releaseJobs,
+  remindInitiatives,
   remindPlannedTasks,
   renewGoogleMailWatches,
   resweepReclaimedCredits,
@@ -699,6 +700,7 @@ export function startWorkers(deps: WorkerDeps) {
   });
 
   every("taskReminders", WORKER_INTERVALS_MS.taskReminders, async () => {
+    await remindInitiatives({ db, pubsub: deps.pubsub });
     const sent = await remindPlannedTasks({ db, pubsub: deps.pubsub });
     if (sent > 0) log.info("task reminders sent", { sent });
   });

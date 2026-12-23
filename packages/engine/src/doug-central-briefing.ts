@@ -139,7 +139,7 @@ export async function getDougCentralBriefing(
   options: DougCentralOnly = {},
 ): Promise<DougCentralBriefing> {
   const [overview, activity, lang] = await Promise.all([
-    getDougCentralOverview(deps, userId, options),
+    getDougCentralOverview(deps, userId, { ...options, skipInitiatives: true }),
     getDougCentralActivity(deps, userId, options),
     dougCentralLang(deps.db, userId),
   ]);

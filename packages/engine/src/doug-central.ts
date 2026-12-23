@@ -2,12 +2,14 @@ import type { PortalItem, PortalProvider, PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, inArray, rowsOf, schema, sql } from "@dougbot/db";
 import { assignDougColors, type DougColor, isDougColor } from "@dougbot/ui/brand/doug-colors";
 import {
+  type CentralInitiative,
   compareDougCentralDecisions,
   type DougCentralDecision,
   type DougCentralOverview,
   type DougCentralPrefsView,
   type DougCentralRisk,
   type DougCentralWorkspace,
+  inDougCentral,
   shouldOfferDougCentral,
 } from "@dougbot/ui/doug-central";
 import { approvalActionTitle } from "./approval-action-title";
@@ -23,6 +25,7 @@ import { cutMarked } from "./format";
 import { readableWords } from "./message-preview";
 import { notificationCountsByOrg } from "./notifications";
 import { can, listMemberships, type Membership } from "./organizations";
+import { activeInitiatives } from "./proactivity";
 import { RIGHT_HAND } from "./right-hand";
 import { type CardLang, cardLang } from "./sector-cards/words";
 import { closedRefusal, readRefusal, workRefusal, workspaceStatus } from "./standing";
@@ -47,6 +50,9 @@ export type {
   DougCentralWorkspace,
 } from "@dougbot/ui/doug-central";
 export { workspaceStatus as standingOf };
+
+/** This server always says the person's follow-ups; the apps may be reading an older one. */
+type DougCentralFollowed = DougCentralWorkspace & { initiatives: CentralInitiative[] };
 
 export interface DougCentralDeps {
   db: Database;
@@ -382,8 +388,8 @@ async function workspacePulse(db: Database, userId: string, orgIds: string[]) {
 export async function getDougCentralOverview(
   deps: DougCentralDeps,
   userId: string,
-  options: DougCentralOnly = {},
-): Promise<DougCentralOverview> {
+  options: DougCentralOnly & { skipInitiatives?: boolean } = {},
+): Promise<DougCentralOverview & { workspaces: DougCentralFollowed[] }> {
   const { db } = deps;
   const now = deps.now?.() ?? new Date();
   const [all, person, counts] = await Promise.all([
@@ -407,21 +413,23 @@ export async function getDougCentralOverview(
     ),
     Promise.all(
       memberships.map(async (m) => {
-        if (workRefusal(m.standing) || !can(m, "read")) return { orgId: m.orgId, ok: true, list: [] };
-        try {
-          return {
-            orgId: m.orgId,
-            ok: true,
-            list: await withinTime(workspaceDecisions(deps, userId, m, lang), timeoutMs),
-          };
-        } catch {
-          return { orgId: m.orgId, ok: false, list: [] as DougCentralDecision[] };
-        }
+        const orgId = m.orgId;
+        if (workRefusal(m.standing) || !can(m, "read")) return { orgId, ok: true, list: [], initiatives: [] };
+        // These personal reminders never enter delegation, command routing or the spoken briefing.
+        const [list, initiatives] = await Promise.all([
+          withinTime(workspaceDecisions(deps, userId, m, lang), timeoutMs).catch(() => null),
+          options.skipInitiatives
+            ? []
+            : withinTime(activeInitiatives(db, orgId, userId, now), timeoutMs)
+                .then((items) => items.map(({ source: _, ...item }) => item).filter(inDougCentral))
+                .catch(() => null),
+        ]);
+        return { orgId, ok: list !== null && initiatives !== null, list: list ?? [], initiatives: initiatives ?? [] };
       }),
     ),
   ]);
   const decisionsOf = new Map(decided.map((d) => [d.orgId, d]));
-  const workspaces: DougCentralWorkspace[] = memberships.map((m) => {
+  const workspaces: DougCentralFollowed[] = memberships.map((m) => {
     const readableHere = !readRefusal(m.standing);
     const row = pulse.get(m.orgId);
     const doug =
@@ -448,6 +456,7 @@ export async function getDougCentralOverview(
       doug,
       activity: { working: row?.working ?? 0, open: row?.open ?? 0, dougWorking: row?.dougWorking ?? false },
       decisions: d?.list.length ?? 0,
+      initiatives: d?.initiatives ?? [],
       unread: readableHere ? (c?.unread ?? 0) : 0,
       waiting: readableHere ? (c?.waiting ?? 0) : 0,
       lastMessage:

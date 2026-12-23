@@ -4518,7 +4518,8 @@
       "keysPersonal": "Yapay zeka ve uygulamalar",
       "membersPersonal": "Kişiler",
       "governance": "Korkuluklar ve yönetişim",
-      "mcps": "CLI'ların MCP sunucuları"
+      "mcps": "CLI'ların MCP sunucuları",
+      "proactivity": "Proaktiflik"
     },
     "notOpen": "Bu çalışma alanındaki rolünüz {{section}} bölümünü açmıyor. Rolleri yöneten kişi sizin için açabilir.",
     "nav": "Ayarlar bölümleri",
@@ -4564,7 +4565,8 @@
       "membersPersonal": "Burada sizinle kimler var.",
       "rolesPersonal": "Buradaki her kişinin neler yapabileceği. Sahip her şeyi yapabilir.",
       "governance": "Ajanların ne yapabileceği, onları durduran bir düğme ve neyi denedikleri.",
-      "mcps": "Her CLI'ın bilgisayarda yüklediği MCP sunucuları ve nereden geldikleri. Burada kapatmak yalnızca DougBot turlarında geçerlidir."
+      "mcps": "Her CLI'ın bilgisayarda yüklediği MCP sunucuları ve nereden geldikleri. Burada kapatmak yalnızca DougBot turlarında geçerlidir.",
+      "proactivity": "Ajanların sizinle ne zaman sohbet başlatabileceğini seçin."
     },
     "support": {
       "title": "Desteğe ulaş",
@@ -30959,6 +30961,59 @@
       "write": "İlk görevi yukarıya, söylediğiniz gibi yazın.",
       "calendar": "Takviminizi bağladığınızda toplantılarınız burada görünür.",
       "connect": "Takvimi bağla"
+    }
+  },
+  "proactivity": {
+    "enabled": "Ajanların bana ulaşmasına izin ver",
+    "frequency": "{{name}} için kontrol sıklığı",
+    "follow": "Takipler",
+    "empty": "Şimdilik takip edilecek bir şey yok.",
+    "subjects": "Konular",
+    "alerts": "Uyarılar",
+    "sources": "Kaynaklar",
+    "startHour": "Başlangıç saati",
+    "endHour": "Bitiş saati",
+    "dailyLimit": "Günlük mesaj sınırı",
+    "allowUrgent": "Acil durumlarda bölünmeye izin ver",
+    "quietMeetings": "Toplantılarda sessize al",
+    "learning": "Yanıtlarımdan öğren",
+    "reset": "Öğrenmeyi sıfırla",
+    "resetHelp": "Ajanlar önerileri ayarlamak için önceki yanıtlarınızı kullanmayı bırakacak. Ayarlarınız korunacak.",
+    "topics": {
+      "deadlines": "Son tarihler ve teslimatlar",
+      "conflicts": "Takvim çakışmaları",
+      "replies": "Yanıtsız mesajlar",
+      "commitments": "Bekleyen taahhütler",
+      "blocked": "Engellenen işler",
+      "next": "Sonraki adımlar",
+      "opportunities": "İş fırsatları",
+      "ideas": "Fikirler ve öneriler"
+    },
+    "mode": {
+      "instant": "Hemen",
+      "digest": "Günlük özet",
+      "off": "Kapalı"
+    },
+    "status": {
+      "open": "Açık",
+      "paused": "Duraklatıldı",
+      "snoozed": "Ertelendi",
+      "digest": "Özette"
+    },
+    "until": "{{when}} tarihine ertelendi",
+    "resolve": "Çözüldü",
+    "snooze": "Ertele",
+    "accept": "Yararlı olarak işaretle",
+    "tomorrow": "Yarın saat 9’da",
+    "custom": "Tarih ve saat seç",
+    "future": "Önümüzdeki 365 gün içinde bir saat seçin.",
+    "stats": {
+      "sent": "Gönderilen",
+      "costPerAcceptance": "Kabul edilen öneri başına maliyet",
+      "accepted": "Kabul edilen",
+      "dismissed": "Kapatılan",
+      "ignored": "Yok sayılan",
+      "snoozed": "Ertelenen"
     }
   }
 }

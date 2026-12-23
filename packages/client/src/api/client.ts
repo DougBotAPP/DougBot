@@ -42,6 +42,7 @@ import type { DougCentralDayApi } from "../lib/doug-central-day";
 import type { DougCouncilApi } from "../lib/doug-council";
 import type { OnboardingStepId } from "../lib/onboarding";
 import type { PageAnnotation, PageRef, PageViewport } from "../lib/page-ref";
+import type { ProactivityApi } from "../lib/proactivity";
 import type { LegacyPrefsPatch, LodiPrefs, LodiPrefsPatch } from "../lib/right-hand-prefs";
 import type { Seat } from "../lib/seat";
 import type { TeamWeekAct } from "../lib/team-week";
@@ -2524,6 +2525,7 @@ export interface ApiClient {
   wallet?: WalletApi;
   /** The DEV area: a mission's code on its computer and its branch on GitHub (docs/adr/doug-0217-dev-area.md). */
   dev?: DevApi;
+  proactivity?: ProactivityApi;
   /**
    * Doug Central (docs/adr/doug-0212-doug-central.md): every workspace of the person's, through each one's Doug.
    * Optional: a client built before it has none; an older server answers 404.

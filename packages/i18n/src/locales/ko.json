@@ -4305,7 +4305,8 @@
       "keysPersonal": "AI와 앱",
       "membersPersonal": "사람",
       "governance": "가드레일과 거버넌스",
-      "mcps": "CLI의 MCP 서버"
+      "mcps": "CLI의 MCP 서버",
+      "proactivity": "선제적 제안"
     },
     "notOpen": "이 워크스페이스에서 내 역할로는 {{section}}을(를) 열 수 없어요. 역할을 관리하는 사람이 열어 줄 수 있어요.",
     "nav": "설정 섹션",
@@ -4351,7 +4352,8 @@
       "membersPersonal": "여기에 함께 있는 사람이에요.",
       "rolesPersonal": "여기 있는 사람마다 할 수 있는 일. 소유자는 모든 걸 할 수 있어요.",
       "governance": "에이전트가 할 수 있는 일, 멈추는 스위치, 에이전트가 시도한 일.",
-      "mcps": "각 CLI가 컴퓨터에서 불러오는 MCP 서버와 그 출처입니다. 여기서 끄면 DougBot의 턴에만 적용됩니다."
+      "mcps": "각 CLI가 컴퓨터에서 불러오는 MCP 서버와 그 출처입니다. 여기서 끄면 DougBot의 턴에만 적용됩니다.",
+      "proactivity": "에이전트가 먼저 대화를 시작할 수 있는 시간을 선택하세요."
     },
     "support": {
       "title": "지원팀에 연락",
@@ -30203,6 +30205,59 @@
       "write": "위에 첫 작업을 말하듯이 적어 보세요.",
       "calendar": "캘린더를 연결하면 회의가 여기에 표시돼요.",
       "connect": "캘린더 연결"
+    }
+  },
+  "proactivity": {
+    "enabled": "에이전트가 먼저 연락하도록 허용",
+    "frequency": "{{name}}의 확인 빈도",
+    "follow": "후속 조치",
+    "empty": "현재 확인할 항목이 없습니다.",
+    "subjects": "주제",
+    "alerts": "알림",
+    "sources": "출처",
+    "startHour": "시작 시간",
+    "endHour": "종료 시간",
+    "dailyLimit": "하루 메시지 한도",
+    "allowUrgent": "긴급 알림 허용",
+    "quietMeetings": "회의 중 알림 끄기",
+    "learning": "내 답변에서 학습",
+    "reset": "학습 초기화",
+    "resetHelp": "이전 답변을 제안 조정에 사용하지 않습니다. 설정은 그대로 유지됩니다.",
+    "topics": {
+      "deadlines": "기한 및 납품",
+      "conflicts": "일정 충돌",
+      "replies": "답장이 없는 메시지",
+      "commitments": "남은 약속",
+      "blocked": "막힌 작업",
+      "next": "다음 단계",
+      "opportunities": "사업 기회",
+      "ideas": "아이디어 및 제안"
+    },
+    "mode": {
+      "instant": "즉시",
+      "digest": "일일 요약",
+      "off": "끄기"
+    },
+    "status": {
+      "open": "대기 중",
+      "paused": "일시 중지됨",
+      "snoozed": "미룸",
+      "digest": "요약에 포함"
+    },
+    "until": "{{when}}까지 미룸",
+    "resolve": "해결됨",
+    "snooze": "미루기",
+    "accept": "도움이 됨으로 표시",
+    "tomorrow": "내일 오전 9시",
+    "custom": "날짜 및 시간 선택",
+    "future": "앞으로 365일 이내의 시간을 선택하세요.",
+    "stats": {
+      "sent": "전송됨",
+      "costPerAcceptance": "수락한 제안당 비용",
+      "accepted": "수락됨",
+      "dismissed": "닫음",
+      "ignored": "무시됨",
+      "snoozed": "미룸"
     }
   }
 }

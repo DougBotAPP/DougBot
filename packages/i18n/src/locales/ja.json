@@ -4310,7 +4310,8 @@
       "keysPersonal": "AIとアプリ",
       "membersPersonal": "メンバー",
       "governance": "ガードレールとガバナンス",
-      "mcps": "CLI の MCP サーバー"
+      "mcps": "CLI の MCP サーバー",
+      "proactivity": "先回りの提案"
     },
     "notOpen": "このワークスペースでのあなたのロールでは{{section}}を開けません。ロールを管理している人が開けるようにできます。",
     "nav": "設定のセクション",
@@ -4356,7 +4357,8 @@
       "membersPersonal": "ここで一緒にいる人。",
       "rolesPersonal": "ここで各メンバーができること。オーナーはすべてできます。",
       "governance": "エージェントにできること、止めるためのスイッチ、そしてエージェントが試みたこと。",
-      "mcps": "各 CLI がコンピューターで読み込む MCP サーバーと、その出どころ。ここでオフにしても DougBot のターンだけに効きます。"
+      "mcps": "各 CLI がコンピューターで読み込む MCP サーバーと、その出どころ。ここでオフにしても DougBot のターンだけに効きます。",
+      "proactivity": "エージェントから声をかけてほしいタイミングを選べます。"
     },
     "support": {
       "title": "サポートに連絡",
@@ -30210,6 +30212,59 @@
       "write": "上に最初のタスクを、話すとおりに書いてください。",
       "calendar": "カレンダーをつなぐと、会議がここに表示されます。",
       "connect": "カレンダーをつなぐ"
+    }
+  },
+  "proactivity": {
+    "enabled": "エージェントからの連絡を許可",
+    "frequency": "{{name}} の確認頻度",
+    "follow": "フォローアップ",
+    "empty": "現在フォロー中の項目はありません。",
+    "subjects": "トピック",
+    "alerts": "通知",
+    "sources": "情報源",
+    "startHour": "開始時刻",
+    "endHour": "終了時刻",
+    "dailyLimit": "1日あたりのメッセージ上限",
+    "allowUrgent": "緊急の割り込みを許可",
+    "quietMeetings": "会議中は通知をミュート",
+    "learning": "自分の回答から学習",
+    "reset": "学習をリセット",
+    "resetHelp": "過去の回答に基づく提案の調整を停止します。設定は保持されます。",
+    "topics": {
+      "deadlines": "期限と納品",
+      "conflicts": "予定の重複",
+      "replies": "未返信のメッセージ",
+      "commitments": "未完了の約束",
+      "blocked": "停滞中の作業",
+      "next": "次のステップ",
+      "opportunities": "ビジネスチャンス",
+      "ideas": "アイデアと提案"
+    },
+    "mode": {
+      "instant": "すぐに",
+      "digest": "毎日のまとめ",
+      "off": "オフ"
+    },
+    "status": {
+      "open": "対応待ち",
+      "paused": "一時停止中",
+      "snoozed": "延期済み",
+      "digest": "まとめに掲載"
+    },
+    "until": "{{when}} まで延期",
+    "resolve": "解決済み",
+    "snooze": "延期",
+    "accept": "役に立った",
+    "tomorrow": "明日の午前9時",
+    "custom": "日時を選択",
+    "future": "今から365日以内の日時を選択してください。",
+    "stats": {
+      "sent": "送信済み",
+      "costPerAcceptance": "採用された提案あたりの費用",
+      "accepted": "採用済み",
+      "dismissed": "却下済み",
+      "ignored": "無反応",
+      "snoozed": "延期済み"
     }
   }
 }

@@ -463,6 +463,7 @@ export function createHttpApi(options: TransportOptions & { dmSurface?: "chrome"
     media: lazyNamespace(loadFeatures, "media"),
     wallet: lazyNamespace(loadFeatures, "wallet"),
     dev: lazyNamespace(loadFeatures, "dev"),
+    proactivity: lazyNamespace(loadFeatures, "proactivity"),
     dougCentral: lazyNamespace(loadFeatures, "dougCentral", {
       audioUrl: (orgId) => `${base}/api/app/doug-central/briefing/${enc(orgId)}/audio`,
     }),

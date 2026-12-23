@@ -1,10 +1,17 @@
 import type { DougColor } from "./brand/doug-colors";
+import type { Initiative } from "./proactivity";
 
 /**
  * Doug Central's rules that the server and every app must apply the same way (docs/adr/doug-0212-doug-central.md):
  * which decision comes first, how urgent it reads, and when the app offers Doug Central. Pure, so the engine sorts and
  * offers with the very rule the apps use when they merge several servers' answers.
  */
+
+/** Paused and snoozed reminders stay in the person's settings until they are due again. */
+export type CentralInitiative = Initiative & { status: "open" | "digest" };
+export function inDougCentral(item: Initiative): item is CentralInitiative {
+  return item.status === "open" || item.status === "digest";
+}
 
 /** What waits on the person: an agent's approval, a proposed change, or a client's change request on the Portal. */
 export const DOUG_CENTRAL_DECISION_KINDS = ["approval", "proposal", "portal"] as const;
@@ -137,6 +144,8 @@ export interface DougCentralWorkspace {
   };
   /** Decisions waiting on this person there (as `decisions` lists them). */
   decisions: number;
+  /** Absent on servers before personal follow-ups. */
+  initiatives?: CentralInitiative[];
   unread: number;
   waiting: number;
   lastMessage: DougCentralLastMessage | null;

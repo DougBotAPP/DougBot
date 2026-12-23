@@ -1,6 +1,11 @@
 import { useDecideDougCentral, useDougCentralActivity } from "@dougbot/client";
 import type { DougCentralDecision, DougCentralTask, DougCentralWorkspace } from "@dougbot/client/lib/doug-central";
-import { approveNeedsConfirm, type DougCentralCounts, decisionPlace } from "@dougbot/client/lib/doug-central-view";
+import {
+  approveNeedsConfirm,
+  type CentralFollowUpGroup,
+  type DougCentralCounts,
+  decisionPlace,
+} from "@dougbot/client/lib/doug-central-view";
 import type { Href } from "expo-router";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
@@ -26,6 +31,7 @@ import { glassLook } from "@/ui/glass-look";
 import { router } from "@/ui/navigation";
 import { useErrorToast } from "../shared/hooks";
 import { DougFace, DougId } from "./DougMark";
+import { FollowUps } from "./FollowUps";
 import type { CentralLayout } from "./layout";
 import {
   delegableKeys,
@@ -64,6 +70,7 @@ function go(target: { href: string } | { web: string }) {
  * "Feitas" are each workspace's task manager, every task in its Doug's color.
  */
 export function Triage({
+  followUps,
   decisions,
   workspaces,
   counts,
@@ -72,6 +79,7 @@ export function Triage({
   layout,
   onTalk,
 }: {
+  followUps: CentralFollowUpGroup[];
   decisions: DougCentralDecision[];
   workspaces: DougCentralWorkspace[];
   counts: DougCentralCounts;
@@ -162,7 +170,9 @@ export function Triage({
       {tab !== "decisions" ? (
         <ActivityList tab={tab} workspaces={workspaces} />
       ) : decisions.length === 0 ? (
-        <CaughtUp working={counts.inProgress} onTab={onTab} />
+        followUps.length ? null : (
+          <CaughtUp working={counts.inProgress} onTab={onTab} />
+        )
       ) : selecting ? (
         <View style={styles.list}>
           {decisions.map((d) => (
@@ -219,6 +229,9 @@ export function Triage({
         </View>
       ) : null}
 
+      {tab === "decisions" && (!selecting || !decisions.length) && followUps.length > 0 ? (
+        <FollowUps groups={followUps} />
+      ) : null}
       <DecideSheet sheet={decideSheet} workspaces={workspaces} onClose={() => setDecideSheet(null)} />
       <DelegateSheet
         decisions={delegating}

@@ -4333,7 +4333,8 @@
       "keysPersonal": "AI dan aplikasi",
       "membersPersonal": "Orang",
       "governance": "Pembatas dan tata kelola",
-      "mcps": "Server MCP CLI"
+      "mcps": "Server MCP CLI",
+      "proactivity": "Proaktivitas"
     },
     "notOpen": "Peranmu di ruang kerja ini tidak membuka {{section}}. Orang yang mengelola peran bisa membukanya untukmu.",
     "nav": "Bagian pengaturan",
@@ -4379,7 +4380,8 @@
       "membersPersonal": "Siapa yang ada di sini bersamamu.",
       "rolesPersonal": "Apa yang bisa dilakukan setiap orang di sini. Pemilik bisa melakukan semuanya.",
       "governance": "Apa yang boleh dilakukan agen, satu tombol untuk menghentikannya, dan apa yang mereka coba.",
-      "mcps": "Server MCP yang dimuat setiap CLI di komputer, dan asalnya. Mematikannya di sini hanya berlaku di giliran DougBot."
+      "mcps": "Server MCP yang dimuat setiap CLI di komputer, dan asalnya. Mematikannya di sini hanya berlaku di giliran DougBot.",
+      "proactivity": "Pilih kapan agen boleh memulai percakapan dengan Anda."
     },
     "support": {
       "title": "Hubungi dukungan",
@@ -30313,6 +30315,59 @@
       "write": "Tulis tugas pertama di atas, seperti kamu mengucapkannya.",
       "calendar": "Rapatmu muncul di sini setelah kamu menghubungkan kalender.",
       "connect": "Hubungkan kalender"
+    }
+  },
+  "proactivity": {
+    "enabled": "Izinkan agen menghubungi saya",
+    "frequency": "Frekuensi pemeriksaan {{name}}",
+    "follow": "Tindak lanjut",
+    "empty": "Belum ada yang perlu ditindaklanjuti.",
+    "subjects": "Topik",
+    "alerts": "Peringatan",
+    "sources": "Sumber",
+    "startHour": "Waktu mulai",
+    "endHour": "Waktu selesai",
+    "dailyLimit": "Batas pesan harian",
+    "allowUrgent": "Izinkan gangguan mendesak",
+    "quietMeetings": "Bisukan selama rapat",
+    "learning": "Pelajari tanggapan saya",
+    "reset": "Atur ulang pembelajaran",
+    "resetHelp": "Agen akan berhenti menggunakan tanggapan sebelumnya untuk menyesuaikan saran. Pengaturan Anda tetap sama.",
+    "topics": {
+      "deadlines": "Tenggat dan pengiriman",
+      "conflicts": "Jadwal bentrok",
+      "replies": "Pesan belum dibalas",
+      "commitments": "Komitmen tertunda",
+      "blocked": "Pekerjaan terhambat",
+      "next": "Langkah berikutnya",
+      "opportunities": "Peluang bisnis",
+      "ideas": "Ide dan saran"
+    },
+    "mode": {
+      "instant": "Segera",
+      "digest": "Ringkasan harian",
+      "off": "Nonaktif"
+    },
+    "status": {
+      "open": "Terbuka",
+      "paused": "Dijeda",
+      "snoozed": "Ditunda",
+      "digest": "Dalam ringkasan"
+    },
+    "until": "Ditunda hingga {{when}}",
+    "resolve": "Selesai",
+    "snooze": "Tunda",
+    "accept": "Tandai bermanfaat",
+    "tomorrow": "Besok pukul 09.00",
+    "custom": "Pilih tanggal dan waktu",
+    "future": "Pilih waktu dalam 365 hari ke depan.",
+    "stats": {
+      "sent": "Terkirim",
+      "costPerAcceptance": "Biaya per saran yang diterima",
+      "accepted": "Diterima",
+      "dismissed": "Ditolak",
+      "ignored": "Diabaikan",
+      "snoozed": "Ditunda"
     }
   }
 }

@@ -570,6 +570,7 @@ export * from "./portal-task-apply";
 export * from "./portal-task-sync";
 export * from "./portal-thumbnails";
 export * from "./proactive-events";
+export { actOnInitiative, getProactivity, remindInitiatives, updateProactivity } from "./proactivity";
 export * from "./product-help";
 export * from "./profile";
 export * from "./promise-check";

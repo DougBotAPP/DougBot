@@ -3,7 +3,9 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 
 setupDom();
 
+import { keys } from "@dougbot/client";
 import { Menu } from "@dougbot/ui";
+import { DEFAULT_PROACTIVITY } from "@dougbot/ui/proactivity";
 import { act, cleanup, fireEvent, waitFor, within } from "@testing-library/react";
 import { DougCentralMenuItem, DougCentralSwitchRow } from "@/components/doug-central/SwitchEntry";
 import { createFakeApi, ORG_ID, seedState } from "./fake-api";
@@ -120,7 +122,102 @@ describe("Doug Central: the Dougs", () => {
   });
 });
 
+const openFollowUp = {
+  id: "entry",
+  agentName: "ROSA",
+  agentId: "rosa",
+  text: "O contrato vence hoje.",
+  topic: "deadlines",
+  channelId: "dm",
+  messageId: "message",
+  status: "open",
+  createdAt: inHours(-2),
+  until: null,
+} as const;
+
 describe("Doug Central: the triage", () => {
+  test("personal follow-ups use the overview, and open and act only in their original workspace", async () => {
+    const state = seedState();
+    const api = createFakeApi(state);
+    const workspaces = threeWorkspaces();
+    const open = openFollowUp;
+    const digest = {
+      ...open,
+      status: "digest",
+      text: `Acompanhe a proposta ${"x".repeat(150)}`,
+      channelId: null,
+      messageId: null,
+    } as const;
+    const fake = withDougCentral(api, state, {
+      workspaces: workspaces.map((w) => ({
+        ...w,
+        initiatives: w.orgId === ORG_ID ? [digest] : w.orgId === BETA_ID ? [open] : [],
+      })),
+    });
+    const calls: unknown[] = [];
+    api.proactivity = {
+      get: async (orgId) => {
+        calls.push(["get", orgId]);
+        throw new Error("Unneeded read");
+      },
+      update: async () => {
+        throw new Error("Unneeded update");
+      },
+      act: async (orgId, input) => {
+        calls.push([orgId, input]);
+        const workspace = fake.overview.workspaces.find((w) => w.orgId === orgId);
+        if (!workspace) throw new Error("Missing workspace");
+        workspace.initiatives = workspace.initiatives?.filter((item) => item.id !== input.id);
+        return {
+          items: [],
+          prefs: DEFAULT_PROACTIVITY,
+          stats: { sent: 0, accepted: 0, dismissed: 0, ignored: 0, snoozed: 0, costUsd: 0 },
+        };
+      },
+    };
+    await renderApp("/central", { api });
+    const section = await waitFor(() => screen().getByRole("region", { name: "Acompanhamentos" }));
+    const beta = within(within(section).getByRole("region", { name: "Beta Comunicação e Marketing Digital" }));
+    const acme = within(within(section).getByRole("region", { name: "Acme" }));
+    expect(beta.getByText("Rosa")).toBeTruthy();
+    expect(beta.getByText("Em aberto")).toBeTruthy();
+    expect(acme.getByText("No resumo")).toBeTruthy();
+    expect(screen().queryByText("Você está em dia.")).toBeNull();
+    await click(beta.getByText(open.text));
+    expect(beta.getByRole("link", { name: "Abrir a conversa" }).getAttribute("href")).toBe(
+      `/org/${BETA_ID}/dm/agent/rosa?m=message`,
+    );
+    expect(calls).toEqual([]);
+    await click(beta.getByRole("button", { name: "Resolvido" }));
+    await waitFor(() => expect(screen().queryByText(open.text)).toBeNull());
+    expect(calls).toEqual([[BETA_ID, { id: open.id, action: "resolve" }]]);
+    await click(acme.getByText(digest.text));
+    expect(acme.queryByRole("link")).toBeNull();
+    await click(acme.getByRole("button", { name: "Dispensar" }));
+    await waitFor(() => expect(screen().queryByText(digest.text)).toBeNull());
+    expect(calls).toEqual([
+      [BETA_ID, { id: open.id, action: "resolve" }],
+      [ORG_ID, { id: digest.id, action: "dismiss" }],
+    ]);
+    expect(screen().getByText("Você está em dia.")).toBeTruthy();
+  });
+
+  test("another person in the same workspace starts with their own overview, even while the old one is fresh", async () => {
+    const { state, fake, services } = await openCentral({
+      workspaces: [dougWorkspace({ orgId: ORG_ID, name: "Acme", initiatives: [openFollowUp] })],
+    });
+    expect(screen().getByText(openFollowUp.text)).toBeTruthy();
+    if (!state.me) throw new Error("Missing session");
+    fake.overview = { ...fake.overview, workspaces: [dougWorkspace({ orgId: ORG_ID, name: "Acme", initiatives: [] })] };
+    state.me = { ...state.me, user: { ...state.me.user, id: "another-user" } };
+    await act(async () => {
+      services.queryClient.setQueryData(keys.me, state.me);
+    });
+    await waitFor(() => expect(screen().getByText("Você está em dia.")).toBeTruthy());
+    expect(screen().queryByText(openFollowUp.text)).toBeNull();
+    expect(fake.calls.filter((c) => c.method === "overview")).toHaveLength(2);
+  });
+
   test("the most urgent decision leads; a row in the queue or the arrows bring another to the front", async () => {
     await openCentral({ decisions: threeDecisions() });
     expect(heroTitle()).toBe("Publicar o post de lançamento");

@@ -694,6 +694,8 @@ function compact<T extends object>(value: T): T {
 // ── Writing ───────────────────────────────────────────────────────────────────
 
 export interface NotifyInput {
+  /** Persist in the inbox without ringing a second time for the same proactive report. */
+  silent?: boolean;
   orgId: string;
   /** Recipients (people). Empty values, the actor and non-members are dropped. */
   userIds: Iterable<string | null | undefined>;
@@ -749,7 +751,7 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
     const snoozed = row.snoozedUntil && row.snoozedUntil.getTime() > nowOf(deps).getTime();
     // Three messages in a row are one ring; a conversation left unread rings again as it goes on.
     const rang = row.kind === "whatsapp_message" ? String(row.latest.rangAt) : null;
-    const rings = rang === null || rang === row.updatedAt.toISOString();
+    const rings = !input.silent && (rang === null || rang === row.updatedAt.toISOString());
     if (!snoozed)
       await publishUserEvent(deps.pubsub, input.orgId, userId, {
         type: "notification.upserted",
@@ -760,6 +762,7 @@ export async function notify(deps: NotificationDeps, input: NotifyInput): Promis
     // Their phone and browsers too (ADR 0035, 0071), through the outbox; never undoes the notification. A group pushes
     // once while unread: only the event that opened its row. A routine's alert comes back only with new words
     // (`notifyRoutineAlerts`) and its banner rings again then, so its phone does too (doug-0165, addendum 2026-12-11).
+    if (input.silent) continue;
     if (rang !== null) {
       if (rings) await enqueuePush(deps.db, row, nowOf(deps), prefs, `push.send:${row.id}:${rang}`).catch(() => false);
     } else if (row.count === 1) await enqueuePush(deps.db, row, nowOf(deps), prefs).catch(() => false);

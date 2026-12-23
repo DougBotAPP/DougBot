@@ -131,7 +131,7 @@ export async function suggestDougCentralRoute(
     throw new ValidationError(`At most ${DOUG_CENTRAL_BODY_MAX} characters`, "doug_central.body_too_long", {
       max: DOUG_CENTRAL_BODY_MAX,
     });
-  const overview = await getDougCentralOverview(deps, userId);
+  const overview = await getDougCentralOverview(deps, userId, { skipInitiatives: true });
   const open = overview.workspaces.filter((w) => w.canTalk);
   const orgIds = open.map((w) => w.orgId);
   const agents = orgIds.length

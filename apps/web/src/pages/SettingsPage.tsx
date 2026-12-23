@@ -116,6 +116,7 @@ import { NoticePrefsSection } from "@/components/NoticePrefs";
 import { useOrg } from "@/components/org-context";
 import { UsageTabs } from "@/components/PeopleUsage";
 import { ApiCard, CostBreakdownCard, PlanUsageCards, PromptCacheUsage } from "@/components/PlanUsage";
+import { ProactivitySection } from "@/components/ProactivitySection";
 import { OrgLogoDialog, OrgMark } from "@/components/ProfilePhoto";
 import { KeyMismatch, KeyRefused, KeySite, ProviderKeySelect } from "@/components/ProviderKey";
 import { PortalClientsSection } from "@/components/portal/PortalClientsSection";
@@ -343,6 +344,7 @@ function Settings({
       {current === "developer" && <DeveloperSection />}
       {current === "account" && <AccountSection />}
       {current === "notifications" && <NoticePrefsSection />}
+      {current === "proactivity" && <ProactivitySection />}
       {current === "download" && <AppsDownloadSection />}
       {current === "approvals" && <ApprovalsSection />}
       {current === "apps" && <AiAppsSection />}

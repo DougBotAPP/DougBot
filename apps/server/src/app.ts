@@ -110,6 +110,7 @@ import { notificationRoutes } from "./routes/app/notifications";
 import { personUsageRoutes } from "./routes/app/person-usage";
 import { planUsageRoutes } from "./routes/app/plan-usage";
 import { portalRoutes } from "./routes/app/portal";
+import { proactivityRoutes } from "./routes/app/proactivity";
 import { pushRoutes } from "./routes/app/push";
 import { questionRoutes } from "./routes/app/questions";
 import { realtimeTicketRoutes } from "./routes/app/realtime-ticket";
@@ -367,6 +368,7 @@ export function createApp(options: AppOptions) {
     mountApp(browserProfileRoutes(deps));
     mountApp(desktopRoutes(deps));
     mountApp(notificationRoutes(deps));
+    mountApp(proactivityRoutes(deps));
     mountApp(waitingRoutes(deps));
     mountApp(pushRoutes(deps));
     mountApp(secretRoutes(deps));

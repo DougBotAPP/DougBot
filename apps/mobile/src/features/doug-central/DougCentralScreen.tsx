@@ -1,4 +1,4 @@
-import { ApiError, useDougCentral, useDougCentralActivity } from "@dougbot/client";
+import { ApiError, useCentralFollowUps, useDougCentral, useDougCentralActivity } from "@dougbot/client";
 import { mergeDougCentralOverviews } from "@dougbot/client/lib/doug-central";
 import { dougCentralCounts } from "@dougbot/client/lib/doug-central-view";
 import { type ReactNode, useCallback, useEffect, useMemo, useRef, useState } from "react";
@@ -68,6 +68,7 @@ function AccountCentral({ ws }: { ws: string | null }) {
   );
   const workspaces = merged?.workspaces ?? [];
   const decisions = merged?.decisions ?? [];
+  const followUps = useCentralFollowUps(workspaces, HERE);
   const counts = dougCentralCounts(overview.data, activity.data);
   const chatting = chat ? (workspaces.find((w) => w.orgId === chat) ?? null) : null;
   const layout = centralLayout(width, height, workspaces.length, chatting !== null);
@@ -180,6 +181,7 @@ function AccountCentral({ ws }: { ws: string | null }) {
                   onActions={setActionsFor}
                 />
                 <Triage
+                  followUps={followUps}
                   decisions={decisions}
                   workspaces={workspaces}
                   counts={counts}

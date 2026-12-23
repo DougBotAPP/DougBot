@@ -6,6 +6,7 @@ import { creativeReviewPtBR } from "./creative-review";
 import { devAreaPtBR } from "./dev-area";
 import { impactReviewPtBR } from "./impact-review";
 import type { LocaleStrings } from "./plurals";
+import { proactivityPtBR } from "./proactivity";
 import { scrollTestPtBR } from "./scroll-test";
 import { strategyCardPtBR } from "./strategy-card";
 
@@ -5590,6 +5591,7 @@ export const ptBRRest = {
     },
   },
   /** The strategy's card in the chat (docs/adr/doug-0173-strategy-in-force.md). Loosely typed: see `ai-gov.ts`. */
+  proactivity: proactivityPtBR as LocaleStrings,
   strategyCard: strategyCardPtBR as LocaleStrings,
   devArea: devAreaPtBR as LocaleStrings,
   agenda: agendaPtBR as LocaleStrings,
@@ -19497,6 +19499,7 @@ export const ptBRRest = {
       org: "Workspace",
     },
     section: {
+      proactivity: "Proatividade",
       start: "Geral",
       developer: "Desenvolvedor",
       account: "Sua conta",
@@ -19535,6 +19538,7 @@ export const ptBRRest = {
     advanced: "Avançado",
     tab: { account: "Perfil" },
     sectionText: {
+      proactivity: "Escolha quando os agentes podem puxar conversa com você.",
       start: "O básico da empresa. O resto o Doug resolve se você pedir.",
       developer:
         "Os ajustes técnicos: conectores MCP, chaves, webhooks, computadores, ferramentas por agente e o histórico técnico.",

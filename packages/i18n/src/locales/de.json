@@ -4539,7 +4539,8 @@
       "keysPersonal": "KI und Apps",
       "membersPersonal": "Personen",
       "governance": "Leitplanken und Governance",
-      "mcps": "MCP-Server der CLIs"
+      "mcps": "MCP-Server der CLIs",
+      "proactivity": "Proaktivität"
     },
     "notOpen": "Deine Rolle in diesem Workspace öffnet {{section}} nicht. Wer die Rollen verwaltet, kann es für dich freigeben.",
     "nav": "Bereiche der Einstellungen",
@@ -4585,7 +4586,8 @@
       "membersPersonal": "Wer mit dir hier ist.",
       "rolesPersonal": "Was jede Person hier tun kann. Inhaber können alles.",
       "governance": "Was Agenten dürfen, ein Schalter, der sie stoppt, und was sie versucht haben.",
-      "mcps": "Die MCP-Server, die jede CLI auf einem Computer lädt, und woher sie kommen. Hier ausschalten gilt nur für die Durchgänge von DougBot."
+      "mcps": "Die MCP-Server, die jede CLI auf einem Computer lädt, und woher sie kommen. Hier ausschalten gilt nur für die Durchgänge von DougBot.",
+      "proactivity": "Lege fest, wann Agenten dich von sich aus ansprechen dürfen."
     },
     "support": {
       "title": "Support erreichen",
@@ -31028,6 +31030,59 @@
       "write": "Schreib deine erste Aufgabe oben hinein, so wie du sie sagen würdest.",
       "calendar": "Deine Termine erscheinen hier, sobald du deinen Kalender verbindest.",
       "connect": "Kalender verbinden"
+    }
+  },
+  "proactivity": {
+    "enabled": "Agenten dürfen mich ansprechen",
+    "frequency": "Prüfintervall von {{name}}",
+    "follow": "Nachverfolgung",
+    "empty": "Derzeit gibt es nichts nachzuverfolgen.",
+    "subjects": "Themen",
+    "alerts": "Hinweise",
+    "sources": "Quellen",
+    "startHour": "Beginn",
+    "endHour": "Ende",
+    "dailyLimit": "Nachrichten pro Tag",
+    "allowUrgent": "Dringende Unterbrechungen zulassen",
+    "quietMeetings": "In Besprechungen stummschalten",
+    "learning": "Aus meinen Antworten lernen",
+    "reset": "Gelerntes zurücksetzen",
+    "resetHelp": "Die Agenten verwenden deine bisherigen Antworten nicht mehr, um Vorschläge anzupassen. Deine Einstellungen bleiben erhalten.",
+    "topics": {
+      "deadlines": "Fristen und Lieferungen",
+      "conflicts": "Terminkonflikte",
+      "replies": "Unbeantwortete Nachrichten",
+      "commitments": "Offene Zusagen",
+      "blocked": "Blockierte Arbeit",
+      "next": "Nächste Schritte",
+      "opportunities": "Geschäftschancen",
+      "ideas": "Ideen und Vorschläge"
+    },
+    "mode": {
+      "instant": "Sofort",
+      "digest": "Tagesübersicht",
+      "off": "Aus"
+    },
+    "status": {
+      "open": "Offen",
+      "paused": "Pausiert",
+      "snoozed": "Verschoben",
+      "digest": "In der Übersicht"
+    },
+    "until": "Verschoben bis {{when}}",
+    "resolve": "Erledigt",
+    "snooze": "Verschieben",
+    "accept": "Als hilfreich markieren",
+    "tomorrow": "Morgen um 9 Uhr",
+    "custom": "Datum und Uhrzeit wählen",
+    "future": "Wähle einen Zeitpunkt in den nächsten 365 Tagen.",
+    "stats": {
+      "sent": "Gesendet",
+      "costPerAcceptance": "Kosten pro angenommenem Vorschlag",
+      "accepted": "Angenommen",
+      "dismissed": "Verworfen",
+      "ignored": "Ignoriert",
+      "snoozed": "Verschoben"
     }
   }
 }
