@@ -100,8 +100,8 @@ export async function noteWalletRecovery(db: Database, installation: WalletRelay
 export interface ReclaimDeps {
   db: Database;
   media: Pick<ZimMedia, "takeOver">;
-  /** Told a wallet's balance changed. */
-  forgetBalance?: (wallet: string) => void;
+  /** Told that the balances of wallets whose key starts with this changed. */
+  forgetBalances?: (prefix: string) => void;
   /** Told what the wallet service didn't take; it is tried again. */
   failed?: (error: unknown, from: string, to: string) => void;
   /** Reaches an installation's address: the public-address guard's own by default. */
@@ -168,13 +168,10 @@ export async function reclaimWalletRelayCredits(deps: ReclaimDeps, now = new Dat
     const proven = byKey.length === candidates.length || !(await holdsAddress(deps, mine)) ? byKey : candidates;
     let again = false;
     for (const { id } of proven) {
-      // What it still owes comes out of its wallets first: credits already spent never move.
-      const moved = (await owes(db, id, now))
-        ? null
-        : await succeed(deps, id, mine, now).catch((error) => {
-            deps.failed?.(error, id, mine.id);
-            return null;
-          });
+      const moved = await succeed(deps, id, mine, now, true).catch((error) => {
+        deps.failed?.(error, id, mine.id);
+        return null;
+      });
       if (moved?.credits) done.push(moved);
       again ||= moved === null;
     }
@@ -224,10 +221,9 @@ export async function reclaimByHand(
   const [mine] = await deps.db.select().from(installations).where(eq(installations.id, to)).limit(1);
   const [theirs] = await deps.db.select().from(installations).where(eq(installations.id, from)).limit(1);
   if (!mine?.firstOrgId || !theirs || (theirs.succeededBy && theirs.succeededBy !== to)) return "refused";
-  if (await owes(deps.db, from, now)) return "owing";
   // The one that receives stands on its own again, or the hourly look would take them straight back.
-  await deps.db.update(installations).set({ succeededBy: null, succeededAt: null }).where(eq(installations.id, to));
-  return succeed(deps, from, mine, now);
+  await unmark(deps.db, to);
+  return (await succeed(deps, from, mine, now)) ?? "owing";
 }
 
 /** Whether an installation's wallets have calls running or not yet charged: holds, charges to send, voice sessions. */
@@ -254,21 +250,55 @@ async function owes(db: Database, id: string, now: Date): Promise<boolean> {
   return Boolean(session);
 }
 
-/** The credits first, then the mark: a crash between them moves nothing twice (the service takes what is there). */
-async function succeed(deps: ReclaimDeps, from: string, to: WalletRelayInstallation, now: Date) {
-  const moved = await take(deps, from, to);
-  await deps.db
+/**
+ * Marks the older one, then moves its credits. The mark is taken only while it is still quiet (`unlessHeard`: the proof
+ * took a while, and it may have called meanwhile), so a call that comes later finds it marked, clears it and reads its
+ * balance anew. What it still owes comes out of its wallets first: credits already spent never move. Null: not now,
+ * and nothing is marked. A crash in between is finished by the hourly look.
+ */
+async function succeed(
+  deps: ReclaimDeps,
+  from: string,
+  to: WalletRelayInstallation,
+  now: Date,
+  unlessHeard = false,
+): Promise<ReclaimedCredits | null> {
+  const [marked] = await deps.db
     .update(installations)
     .set({ succeededBy: to.id, succeededAt: now })
-    .where(and(eq(installations.id, from), isNull(installations.succeededBy)));
-  return moved;
+    .where(
+      and(
+        eq(installations.id, from),
+        or(isNull(installations.succeededBy), eq(installations.succeededBy, to.id)),
+        unlessHeard
+          ? and(
+              isNull(installations.blockedAt),
+              lt(installations.lastSeenAt, to.createdAt),
+              lt(installations.lastSeenAt, new Date(now.getTime() - QUIET_MS)),
+            )
+          : undefined,
+      ),
+    )
+    .returning({ id: installations.id });
+  if (!marked) return null;
+  try {
+    if (!(await owes(deps.db, from, now))) return await take(deps, from, to);
+  } catch (error) {
+    await unmark(deps.db, from);
+    throw error;
+  }
+  await unmark(deps.db, from);
+  return null;
 }
+
+const unmark = (db: Database, id: string) =>
+  db.update(installations).set({ succeededBy: null, succeededAt: null }).where(eq(installations.id, id));
 
 async function take(deps: ReclaimDeps, from: string, to: WalletRelayInstallation): Promise<ReclaimedCredits> {
   if (!to.firstOrgId) throw new Error("an installation with no workspace has no wallet to receive credits");
   const wallet = relayWalletKey(to.id, to.firstOrgId);
   const { credits } = await deps.media.takeOver(wallet, walletKeyId(from));
-  if (credits) deps.forgetBalance?.(wallet);
+  if (credits) for (const prefix of [`r_${walletKeyId(from)}_`, wallet]) deps.forgetBalances?.(prefix);
   return { from, to: to.id, credits };
 }
 

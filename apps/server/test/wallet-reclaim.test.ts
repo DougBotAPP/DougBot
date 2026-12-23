@@ -235,6 +235,27 @@ describe("credits after a server is installed again", () => {
     expect(await look()).toMatchObject([{ credits: 3000 }]);
   });
 
+  test("one that calls while the address is being asked keeps its credits", async () => {
+    pair = await createWalletRelayPair();
+    const old = await install(HOME, [org(1)]);
+    pair.relay.media.credit(old.wallet(org(1)), 3000);
+    await quiet(old);
+    const fresh = await install(HOME, [org(2)]);
+    const slow = (async (input: string) => {
+      await pair.relay.app.request("/services", { headers: { authorization: `Bearer ${old.id}.${old.secret}` } });
+      return answeredBy(fresh)(input);
+    }) as unknown as typeof fetch;
+    const forgotten: string[] = [];
+    const watched = { ...deps(slow), forgetBalances: (prefix: string) => void forgotten.push(prefix) };
+    expect(await reclaimWalletRelayCredits(watched)).toEqual([]);
+    expect(balance(old.wallet(org(1)))).toBe(3000);
+    expect((await pair.relay.db.select().from(rows).where(eq(rows.id, old.id)))[0]?.succeededBy).toBeNull();
+    // Moved by hand, neither side's remembered balance stands in for the real one.
+    await reclaimByHand(watched, old.id, fresh.id);
+    expect(old.wallet(org(1))).toStartWith(forgotten[0] as string);
+    expect(forgotten[1]).toBe(fresh.wallet(org(2)));
+  });
+
   test("one heard from minutes ago isn't gone yet", async () => {
     pair = await createWalletRelayPair();
     const old = await install(HOME, [org(1)]);
