@@ -63,8 +63,8 @@ test("an agent's role sits under its name as a tag, one line, beside a face as t
     ["--row-rest", "center"],
   ]);
   const afterTwoLines =
-    '.sidebar:not([data-rail="true"]) .sidebar__item > .ac-avatar + .sidebar__item-text:has(> .sidebar__item-role) ~ :not(.ac-avatar, .sidebar__item-text)';
-  expect(value(afterTwoLines, "align-self")).toBe("center");
+    '.sidebar:not([data-rail="true"]) .sidebar__item.sidebar__item > .ac-avatar + .sidebar__item-text ~ :not(.ac-avatar, .sidebar__item-text)';
+  expect(value(afterTwoLines, "align-self")).toBe("var(--row-rest, auto)");
   expect(value(".sidebar__item", "align-items")).toBe("center");
   // The icons' rows: 32, their 16px icons 8 from the plate's edges.
   const item = '.sidebar:not([data-rail="true"]) .sidebar__item';
