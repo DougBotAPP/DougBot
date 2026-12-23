@@ -92,6 +92,7 @@
     "./media-grid": "./src/media-grid.ts",
     "./names": "./src/names.ts",
     "./plan-state": "./src/plan-state.ts",
+    "./proactivity": "./src/proactivity.ts",
     "./recurrence": "./src/recurrence.ts",
     "./search": "./src/search.ts",
     "./timezones": "./src/timezones.ts",

@@ -414,6 +414,7 @@ import { useArchiveChannelWithUndo } from "@/components/entity-menus";
 import { FeedbackOfferRow } from "@/components/FeedbackOffer";
 import { HiddenInstructionsLine } from "@/components/HiddenInstructionsLine";
 import { HouseAwayLine } from "@/components/HouseAwayLine";
+import { MessageInitiative } from "@/components/InitiativeActions";
 import { InPlaceProvider } from "@/components/InPlace";
 import { HandedTaskChips, IssueTakenLine, IssueWorkCard } from "@/components/IssueWork";
 import { ArrivalCard, useArrival } from "@/components/invite/Arrival";
@@ -7746,6 +7747,9 @@ const TimelineRow = memo(function TimelineRow({
               {/* Never folded away with the work: a warning the people read with the reply (ADR 0117, addendum). */}
               {m.author.type === "agent" && !m.local && <HiddenInstructionsLine message={m} />}
               {m.author.type === "agent" && !m.local && <HouseAwayLine message={m} />}
+              {m.author.type === "agent" && !m.local && typeof meta.proactiveId === "string" && (
+                <MessageInitiative orgId={org.id} message={m} />
+              )}
               {/* Its tools after its words and what it changed: the same place live, kept and saved. */}
               {keptShown && keptSteps && seenLive && look !== "none" ? (
                 <Suspense fallback={null}>

@@ -225,6 +225,22 @@ describe("zero-LLM ronda sensors, shared mailboxes and resilient window", () => 
     expect(changes.text).toContain("Liberar acesso ao ERP bloqueado");
     expect(changes.text).toContain("New email");
     expect(changes.text).toContain("Orçamento para 50 licenças");
+    expect(changes.signals?.[0]?.urgent).toBe(true);
+    expect(changes.signals?.map((s) => `${s.source}.${s.topic}`)).toEqual(
+      expect.arrayContaining([
+        "tasks.deadlines",
+        "tasks.blocked",
+        "kanban.deadlines",
+        "whatsapp.replies",
+        "mail.opportunities",
+        "calendar.next",
+        "portal.replies",
+        "portal.next",
+      ]),
+    );
+    expect(changes.signals?.filter((s) => s.text.includes(card1.id))).toHaveLength(1);
+    expect(changes.signals?.find((s) => s.text.includes("Maria Silva"))?.urgent).toBe(true);
+    expect(changes.signals?.find((s) => s.taskId === blockedTask.id)?.topic).toBe("blocked");
 
     // Source filtering: when watching only `portal`, other sectors are excluded
     const portalOnly = await rondaChanges(f.db, {
@@ -239,6 +255,25 @@ describe("zero-LLM ronda sensors, shared mailboxes and resilient window", () => 
     expect(portalOnly.text).toContain("Portal posts");
     expect(portalOnly.text).not.toContain("Kanban cards");
     expect(portalOnly.text).not.toContain("WhatsApp conversations");
+    expect(portalOnly.signals).toEqual(changes.signals?.filter((s) => s.source === "portal"));
+    await f.db.insert(schema.portalPostArchive).values({
+      orgId: f.org.id,
+      client: "aurora",
+      postId: postAdjust?.id ?? "",
+    });
+    const filtered = await rondaChanges(f.db, {
+      orgId: f.org.id,
+      agentId: f.agent.id,
+      personId: f.owner.id,
+      since,
+      now: checkNow,
+      allowedSources: ["whatsapp", "portal"],
+      disabledTopics: ["replies"],
+    });
+    expect(filtered.count).toBe(1);
+    expect(filtered.signals).toMatchObject([{ source: "portal", topic: "next" }]);
+    expect(JSON.stringify(filtered)).not.toContain("Carrossel de Natal");
+    expect(JSON.stringify(filtered)).not.toContain("Maria Silva");
   });
 
   test("resilient window keeps overdue/stale items visible after a failed or quiet ronda", async () => {

@@ -7,6 +7,7 @@ export type SettingsSection =
   | "developer"
   | "account"
   | "notifications"
+  | "proactivity"
   | "download"
   | "approvals"
   | "apps"
@@ -39,6 +40,7 @@ export const SETTINGS_SECTION_IDS: readonly SettingsSection[] = [
   "developer",
   "account",
   "notifications",
+  "proactivity",
   "download",
   "approvals",
   "apps",

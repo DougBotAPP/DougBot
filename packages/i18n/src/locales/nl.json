@@ -4542,7 +4542,8 @@
       "keysPersonal": "AI en apps",
       "membersPersonal": "Mensen",
       "governance": "Vangrails en governance",
-      "mcps": "MCP-servers van de CLI's"
+      "mcps": "MCP-servers van de CLI's",
+      "proactivity": "Proactiviteit"
     },
     "notOpen": "Je rol in deze werkruimte opent {{section}} niet. Wie de rollen beheert, kan het voor je openzetten.",
     "nav": "Onderdelen van de instellingen",
@@ -4588,7 +4589,8 @@
       "membersPersonal": "Wie hier met je is.",
       "rolesPersonal": "Wat ieder hier kan doen. Eigenaren kunnen alles.",
       "governance": "Wat agents mogen doen, één knop om ze te stoppen en wat ze probeerden.",
-      "mcps": "De MCP-servers die elke CLI op een computer laadt, en waar ze vandaan komen. Hier uitzetten geldt alleen voor de beurten van DougBot."
+      "mcps": "De MCP-servers die elke CLI op een computer laadt, en waar ze vandaan komen. Hier uitzetten geldt alleen voor de beurten van DougBot.",
+      "proactivity": "Kies wanneer agenten een gesprek met je mogen beginnen."
     },
     "support": {
       "title": "Support bereiken",
@@ -31031,6 +31033,59 @@
       "write": "Schrijf hierboven je eerste taak, zoals je het zou zeggen.",
       "calendar": "Je vergaderingen staan hier zodra je je agenda koppelt.",
       "connect": "Agenda koppelen"
+    }
+  },
+  "proactivity": {
+    "enabled": "Agenten mogen contact met me opnemen",
+    "frequency": "Hoe vaak {{name}} controleert",
+    "follow": "Opvolging",
+    "empty": "Er is nu niets om op te volgen.",
+    "subjects": "Onderwerpen",
+    "alerts": "Meldingen",
+    "sources": "Bronnen",
+    "startHour": "Begintijd",
+    "endHour": "Eindtijd",
+    "dailyLimit": "Berichten per dag",
+    "allowUrgent": "Dringende onderbrekingen toestaan",
+    "quietMeetings": "Dempen tijdens vergaderingen",
+    "learning": "Leren van mijn antwoorden",
+    "reset": "Leerproces opnieuw starten",
+    "resetHelp": "Agenten gebruiken je eerdere antwoorden niet meer om suggesties aan te passen. Je instellingen blijven behouden.",
+    "topics": {
+      "deadlines": "Deadlines en leveringen",
+      "conflicts": "Agendaconflicten",
+      "replies": "Onbeantwoorde berichten",
+      "commitments": "Openstaande afspraken",
+      "blocked": "Geblokkeerd werk",
+      "next": "Volgende stappen",
+      "opportunities": "Zakelijke kansen",
+      "ideas": "Ideeën en suggesties"
+    },
+    "mode": {
+      "instant": "Meteen",
+      "digest": "Dagoverzicht",
+      "off": "Uit"
+    },
+    "status": {
+      "open": "Openstaand",
+      "paused": "Gepauzeerd",
+      "snoozed": "Uitgesteld",
+      "digest": "In overzicht"
+    },
+    "until": "Uitgesteld tot {{when}}",
+    "resolve": "Opgelost",
+    "snooze": "Uitstellen",
+    "accept": "Als nuttig markeren",
+    "tomorrow": "Morgen om 9 uur",
+    "custom": "Datum en tijd kiezen",
+    "future": "Kies een tijdstip in de komende 365 dagen.",
+    "stats": {
+      "sent": "Verzonden",
+      "costPerAcceptance": "Kosten per geaccepteerde suggestie",
+      "accepted": "Geaccepteerd",
+      "dismissed": "Afgewezen",
+      "ignored": "Genegeerd",
+      "snoozed": "Uitgesteld"
     }
   }
 }

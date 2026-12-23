@@ -20,6 +20,8 @@ export const dougName = (w: Pick<DougCentralWorkspace, "doug"> | undefined, fall
 /** What a card says under its name (`dougPulse`). */
 export function pulseText(t: TFunction, pulse: DougPulse): string {
   switch (pulse.kind) {
+    case "followUps":
+      return `${t("proactivity.follow")} · ${pulse.count}`;
     case "decisions":
       return t("dougCentral.roster.pulse.decisions", { count: pulse.count });
     case "working":
