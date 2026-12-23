@@ -28518,7 +28518,7 @@
       "held": "In attesa di approvazione…",
       "said": "«{{text}}»",
       "elapsed": "Sta lavorando da {{time}}",
-      "opaque": "Questo modello non mostra i passaggi; sta ancora lavorando.",
+      "opaque": "Questo modello non mostra i passaggi. Sta ancora lavorando.",
       "show": "Mostra dettagli",
       "hide": "Nascondi dettagli"
     },

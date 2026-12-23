@@ -463,7 +463,7 @@ describe("live reasoning disclosure (doug-0226)", () => {
     expect(toggle.getAttribute("aria-expanded")).toBe("true");
     const panel = document.querySelector(".calm-reasoning") as HTMLElement;
     expect(panel.textContent).toContain("Trabalhando há");
-    expect(panel.textContent).toContain("Este modelo não mostra o passo a passo; ainda está trabalhando.");
+    expect(panel.textContent).toContain("Este modelo não mostra o passo a passo. Ainda está trabalhando.");
   });
 
   test("on a 390px phone the calm panel subtracts its line's indent, while desktop keeps 560px", async () => {

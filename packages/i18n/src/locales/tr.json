@@ -27643,7 +27643,7 @@
       "held": "Onay bekleniyor…",
       "said": "“{{text}}”",
       "elapsed": "{{time}} süredir çalışıyor",
-      "opaque": "Bu model adım adım göstermiyor; hâlâ çalışıyor.",
+      "opaque": "Bu model adım adım göstermiyor. Hâlâ çalışıyor.",
       "show": "Detayları göster",
       "hide": "Detayları gizle"
     },

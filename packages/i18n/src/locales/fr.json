@@ -28511,7 +28511,7 @@
       "held": "En attente d'approbation…",
       "said": "« {{text}} »",
       "elapsed": "Travaille depuis {{time}}",
-      "opaque": "Ce modèle n'affiche pas son raisonnement étape par étape ; il travaille toujours.",
+      "opaque": "Ce modèle n'affiche pas son raisonnement étape par étape. Il travaille toujours.",
       "show": "Afficher les détails",
       "hide": "Masquer les détails"
     },

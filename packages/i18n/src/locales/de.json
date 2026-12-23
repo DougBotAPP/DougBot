@@ -27712,7 +27712,7 @@
       "held": "Wartet auf Freigabe…",
       "said": "„{{text}}“",
       "elapsed": "Arbeitet seit {{time}}",
-      "opaque": "Dieses Modell zeigt keine Einzelschritte; es arbeitet weiter.",
+      "opaque": "Dieses Modell zeigt keine Einzelschritte. Es arbeitet weiter.",
       "show": "Details anzeigen",
       "hide": "Details ausblenden"
     },

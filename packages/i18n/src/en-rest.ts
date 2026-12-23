@@ -26658,7 +26658,7 @@ export const enRest = {
       /** How long the live run has been working (the expandable reasoning panel). */
       elapsed: "Working for {{time}}",
       /** Shown in the live panel when the model streams no reasoning text (opaque reasoning). */
-      opaque: "This model doesn't show its step by step; it's still working.",
+      opaque: "This model doesn't show its step by step. It's still working.",
       /** Toggle labels for the live reasoning panel. */
       show: "Show details",
       hide: "Hide details",

@@ -29218,7 +29218,7 @@
       "held": "Czeka na zatwierdzenie…",
       "said": "„{{text}}”",
       "elapsed": "Pracuje od {{time}}",
-      "opaque": "Ten model nie pokazuje kroków; nadal pracuje.",
+      "opaque": "Ten model nie pokazuje kroków. Nadal pracuje.",
       "show": "Pokaż szczegóły",
       "hide": "Ukryj szczegóły"
     },

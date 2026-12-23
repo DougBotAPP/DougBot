@@ -74100,7 +74100,7 @@
     "value": "Working for {{time}}"
   },
   "chat.wait.opaque": {
-    "value": "This model doesn't show its step by step; it's still working."
+    "value": "This model doesn't show its step by step. It's still working."
   },
   "chat.wait.show": {
     "value": "Show details"

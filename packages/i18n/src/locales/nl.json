@@ -27858,7 +27858,7 @@
       "held": "Wacht op goedkeuring…",
       "said": "‘{{text}}’",
       "elapsed": "Werkt al {{time}}",
-      "opaque": "Dit model toont geen stappen; het werkt nog steeds.",
+      "opaque": "Dit model toont geen stappen. Het werkt nog steeds.",
       "show": "Details tonen",
       "hide": "Details verbergen"
     },

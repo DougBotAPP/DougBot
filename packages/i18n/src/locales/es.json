@@ -28397,7 +28397,7 @@
       "held": "Esperando aprobación…",
       "said": "«{{text}}»",
       "elapsed": "Trabajando desde hace {{time}}",
-      "opaque": "Este modelo no muestra el paso a paso; sigue trabajando.",
+      "opaque": "Este modelo no muestra el paso a paso. Sigue trabajando.",
       "show": "Ver detalles",
       "hide": "Ocultar detalles"
     },
