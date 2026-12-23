@@ -219,7 +219,7 @@ const click = async (el: Element | null | undefined) => {
   await act(async () => fireEvent.click(el as Element));
   await real();
 };
-const mainText = () => document.querySelector("main")?.textContent ?? "";
+const mainText = () => shown("main")?.textContent ?? "";
 const navText = () => document.querySelector("nav")?.textContent ?? "";
 
 describe("a channel someone else makes while my app is open", () => {
