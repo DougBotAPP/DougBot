@@ -868,7 +868,7 @@ export const placesAgentsIn = (
  * Refuses unless `actorId` may put `agentId` in `channel` or take it out: the agent theirs or one they manage
  * (`managesAgent`: "Editar qualquer agente" where it reaches, ADR 0085 addendum of 2026-11-17), and `placesAgentsIn`.
  */
-async function requirePlacesAgent(
+export async function requirePlacesAgent(
   db: Database,
   membership: Membership,
   actorId: string,

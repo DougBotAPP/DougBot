@@ -1,5 +1,5 @@
 import type { MailAdapters } from "@dougbot/adapters";
-import type { Database } from "@dougbot/db";
+import { type Database, eq, schema } from "@dougbot/db";
 import { type MailAccountRow, mailProviders, orgMailAccounts, usableAccount } from "../mail/accounts";
 import type { ToolDefinition } from "../tools/types";
 import { CONNECTOR_CATALOG, type ConnectorCategory } from "./catalog";
@@ -266,9 +266,9 @@ export interface MissingConnector {
   /**
    * `unavailable`: this server can't connect it; `soon`: its vendor hasn't approved DougBot yet (a `soon`
    * preset); `not_connected`: the workspace hasn't; `not_given`: the agent lacks it; `needs_reconnect`: a mailbox or
-   * a Composio account of it stopped working.
+   * a Composio account of it stopped working; `own_numbers`: WhatsApp, where the workspace has numbers of its own.
    */
-  state: "unavailable" | "soon" | "not_connected" | "not_given" | "needs_reconnect";
+  state: "own_numbers" | "unavailable" | "soon" | "not_connected" | "not_given" | "needs_reconnect";
   /** The workspace's working connections and mailboxes of it. */
   connectionIds: string[];
 }
@@ -342,7 +342,15 @@ export async function connectorStates(
   tools: { usable: Tools; listed: Tools },
   person: string | null = null,
 ): Promise<ConnectorState[]> {
-  const [all, mailboxes] = await Promise.all([activeConnections(db, orgId), orgMailAccounts(db, orgId)]);
+  const [all, mailboxes, [ownNumber]] = await Promise.all([
+    activeConnections(db, orgId),
+    orgMailAccounts(db, orgId),
+    db
+      .select({ id: schema.whatsappAccounts.id })
+      .from(schema.whatsappAccounts)
+      .where(eq(schema.whatsappAccounts.orgId, orgId))
+      .limit(1),
+  ]);
   const connections = all.filter((c) => !c.ownerUserId || c.ownerUserId === person);
   const services = new Map<
     string,
@@ -407,6 +415,8 @@ export async function connectorStates(
     else if (s.reconnect) state = "needs_reconnect";
     // Connected, but no tool of it listed (server down, not reviewed yet): nothing says the agent lacks it.
     else if (s.held.length > 0) return [];
+    // The workspace's own numbers (docs/adr/doug-0001-whatsapp-numbers.md) are WhatsApp here, not the connector.
+    else if (ownNumber && s.names.has("whatsapp")) state = "own_numbers";
     else state = s.offered ? "not_connected" : s.soon ? "soon" : "unavailable";
     return [{ label: s.label, description: s.description, names: [...s.names], state, connectionIds: s.held }];
   });

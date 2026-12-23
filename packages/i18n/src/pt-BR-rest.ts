@@ -5528,6 +5528,7 @@ export const ptBRRest = {
       access: "o que pode fazer sozinha",
       report: "quando posta",
       brain: "a IA",
+      agent: "o agente que faz",
     },
     someFields: "alguns campos",
     someone: "alguém",
@@ -17622,6 +17623,7 @@ export const ptBRRest = {
       actTakeOver: "Assuma a tarefa que se repete antes de mudar o que ela pede ou o agente dela.",
       takeOverNoAccess: "Entre na conversa da tarefa que se repete antes de assumi-la.",
       agentNotInChannel: "Adicione o agente à conversa antes.",
+      actionOnCard: "Isso é aprovado no cartão do primeiro envio, não nos ajustes da tarefa que se repete.",
       webhookPaused: "Ligue a tarefa que se repete para testar.",
       continueExtraOff:
         "A janela deste plano acabou e o trabalho longo deste agente não usa o uso extra pago do plano. Ele retoma depois que o limite renovar.",

@@ -192,6 +192,7 @@ export async function connectorFirst(
   const states = await connectorStates(ctx.db, ctx.orgId, catalog, { usable: tools.usable, listed: tools.all }, person);
   const service = serviceAsked(input, states);
   if (!service || service.state === "soon" || service.state === "unavailable") return null;
+  if (service.state === "own_numbers") return null;
   if (await holdsKey(ctx, str(input.name))) return null;
   if (said && (await personSaid(ctx, said))) return null;
   const way = await wayIn(ctx, service, tools.usable, tools.all);

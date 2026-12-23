@@ -5641,6 +5641,7 @@ export const enRest = {
       access: "what it may do on its own",
       report: "when it posts",
       brain: "the AI",
+      agent: "the agent that does it",
     },
     someFields: "some fields",
     someone: "someone",
@@ -17681,6 +17682,7 @@ export const enRest = {
       actTakeOver: "Take the recurring task over before changing what it asks or its agent.",
       takeOverNoAccess: "Join the recurring task's conversation before taking it over.",
       agentNotInChannel: "Add the agent to the conversation first.",
+      actionOnCard: "This is approved on the first send's card, not in the settings of the recurring task.",
       webhookPaused: "Turn the recurring task on to test it.",
       continueExtraOff:
         "This plan's window is used up and this agent's long work doesn't use the plan's paid extra usage. It picks up after the reset.",
