@@ -21,7 +21,8 @@ import {
   type VideoCopies,
 } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gte, inArray, isNull, lte, or, schema, sql } from "@dougbot/db";
-import { sheetTag } from "@dougbot/ui/blocks/card-sheet";
+import { afterSheetTag } from "@dougbot/ui/blocks/card-sheet";
+import { cutWhole } from "@dougbot/ui/clip";
 import {
   getPortalClient,
   listPortalClients,
@@ -1300,7 +1301,7 @@ export function describedCard(
   if (!work.thread && !SPEAKS_OF_WORK.test(`${work.asked}\n${speaks}`)) return {};
   // Typed again by hand, a block's work loses the shape the person approved: the server puts the block itself there.
   const typed = pieces.find((piece) => piece.block && carriesWork(given, piece.text));
-  if (typed && !given.includes(sheetTag(typed.id))) {
+  if (typed && afterSheetTag(given, typed.id) === undefined) {
     return {
       refusal: `This work is a live block of this conversation, and the card shows it exactly as the person saw it (each scene, slide, caption and translation in its place) when the block itself goes on it. Call again with \`description_from: "${typed.ref}"\`, and in \`description\` only what the block doesn't have (folders, sources, who edits), or nothing. Only if your text is different on purpose, \`description_from: "none"\`.`,
     };
@@ -1548,11 +1549,14 @@ function cardTool(deps: PortalToolDeps, portal: ApprovalPortal): ToolDefinition 
             const { block } = made;
             carried = block.text.length;
             const before = cardId ? (await portal.cards()).find((c) => c.id === cardId) : undefined;
-            // The card's own briefing stays; the same work typed by hand before gives way to the block.
-            const kept = ownWords(before?.description ?? "", block.id);
-            fields.description = describedByBlock(block, given || (carriesWork(kept, block.text) ? "" : kept));
+            // Similar wording is no reason to erase a briefing. Only replace an exact, unmarked copy.
+            const previous = before?.description.trim() ?? "";
+            fields.description = describedByBlock(
+              block,
+              given || (previous === block.text ? "" : ownWords(previous, block.id)),
+            );
             if (block.caption && fields.caption === undefined && !before?.caption.trim()) {
-              fields.caption = block.caption.slice(0, 5000);
+              fields.caption = cutWhole(block.caption, 5000);
             }
           }
         }

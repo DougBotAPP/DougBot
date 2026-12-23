@@ -10,6 +10,7 @@ import { registerPage, resetPages } from "../../electron/main/windows";
 import { CHANNELS } from "../../electron/shared/commands";
 import {
   LEGACY_SHORTCUT_POINT,
+  LEGACY_SHORTCUT_QUICK,
   pointShortcutFromKey,
   SHORTCUT_POINT,
   SHORTCUT_QUICK,
@@ -236,6 +237,33 @@ describe("pointing shortcuts on this computer", () => {
     expect(() => shortcuts.save({ on: true, accelerator: "F8" })).toThrow("shortcut_save_failed");
     expect([...callbacks.keys()]).toEqual([SHORTCUT_QUICK, SHORTCUT_POINT]);
     expect(shortcuts.settings.accelerator).toBe(SHORTCUT_POINT);
+  });
+
+  test("e8aa3790b6: migrate both old defaults only before setup and preserve deliberate Alt choices", () => {
+    mkdirSync(appConfigDir(), { recursive: true });
+    shortcuts.uninstall();
+    for (const configured of [false, true]) {
+      for (const accelerator of [LEGACY_SHORTCUT_POINT, "F8", SHORTCUT_QUICK]) {
+        for (const quickAccelerator of [LEGACY_SHORTCUT_QUICK, "Alt+R", undefined]) {
+          writeFileSync(
+            join(appConfigDir(), "pointer-shortcuts.json"),
+            JSON.stringify({ configured, accelerator, quickAccelerator }),
+          );
+          shortcuts.load();
+          const saved = shortcuts.settings;
+          expect(saved.configured).toBe(configured);
+          expect(saved.accelerator).toBe(
+            !configured && accelerator === LEGACY_SHORTCUT_POINT ? SHORTCUT_POINT : accelerator,
+          );
+          expect(validPointShortcut(saved.quickAccelerator, saved.accelerator)).toBe(true);
+          if (quickAccelerator && (configured || quickAccelerator !== LEGACY_SHORTCUT_QUICK)) {
+            expect(saved.quickAccelerator).toBe(quickAccelerator);
+          } else {
+            expect(saved.quickAccelerator).not.toContain("Alt");
+          }
+        }
+      }
+    }
   });
 
   test("legacy Alt+Shift+Space migrates to new default while custom keys stay, and corrupted preferences use defaults", () => {

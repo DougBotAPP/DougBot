@@ -371,11 +371,17 @@ export async function afterClosing(deps: DeletionDeps, closed: Closed) {
   await stopOrgWork(deps, closed.orgId, new OrgDeletingError(null).message, "org_deleting");
 }
 
+// Keep PostgreSQL's microseconds. A Date can both miss the same deadline and match a different deletion.
+const closedWithAccount = (userId: string, dueAt: string) =>
+  sql<
+    boolean | null
+  >`${organizations.deletionRequestedBy} = ${userId} and ${organizations.deletionDueAt} = ${dueAt}::timestamptz`;
+
 /**
  * Restores a workspace being deleted: an owner, with no proof, since it destroys nothing. Only before its date
  * (`org.not_restorable` after), never while suspended. One waiting for its first plan comes back only while its owner
  * waits on no other (`org.create_unpaid`). The operator's deletion hold stays as it is. Its members are told. What
- * stopped while it was closed stays stopped, and its routines fire again at their next time. `account`: it closed with
+ * stopped while it was closed stays stopped, and its routines fire again at their next time. `accountDueAt`: it closed with
  * its member's account and comes back with it, whatever their role, nobody else to tell, and its feed event says so:
  * a plan that stopped renewing stays that way until the person turns it on (a billing service reads `via`).
  */
@@ -383,7 +389,7 @@ export async function restoreWorkspace(
   deps: DeletionDeps,
   actorId: string,
   orgId: string,
-  options: { account?: boolean } = {},
+  { accountDueAt }: { accountDueAt?: string } = {},
 ) {
   await deps.db.transaction(async (tx) => {
     // The plan rule below can't race a new workspace of theirs.
@@ -401,9 +407,11 @@ export async function restoreWorkspace(
         organizationMembers,
         and(eq(organizationMembers.orgId, organizations.id), eq(organizationMembers.userId, actorId)),
       )
-      .where(eq(organizations.id, orgId));
+      .where(and(eq(organizations.id, orgId), accountDueAt ? closedWithAccount(actorId, accountDueAt) : undefined));
+    // An owner may have restored or rescheduled it after the account came back.
+    if (!org && accountDueAt) return;
     if (!org) throw new NotFoundError("This workspace no longer exists");
-    if (org.role !== "owner" && !(options.account && org.role))
+    if (org.role !== "owner" && !(accountDueAt && org.role))
       throw new ForbiddenError("Only an owner can restore the workspace");
     const refusal = closedRefusal(org.standing);
     if (refusal instanceof OrgPausedError) throw refusal;
@@ -445,9 +453,9 @@ export async function restoreWorkspace(
       type: "organization.deletion_canceled",
       orgId,
       userId: actorId,
-      ...(options.account ? { data: { via: "account" } } : {}),
+      ...(accountDueAt ? { data: { via: "account" } } : {}),
     });
-    if (!deps.emails || options.account) return;
+    if (!deps.emails || accountDueAt) return;
     const url = workspaceUrl(deps.emails.publicUrl, orgId);
     const byName = await nameOf(tx, actorId);
     const mode = await modeStamp(tx, orgId);
@@ -1125,31 +1133,29 @@ export async function scheduleAccountDeletion(deps: DeletionDeps, userId: string
  * line, where its Restaurar says why. Plans that stopped renewing stay stopped: nothing charges until the person turns one on.
  */
 export async function restoreAccount(deps: DeletionDeps, userId: string) {
-  const { closed, mine } = await deps.db.transaction(async (tx) => {
+  const { accountDueAt, mine } = await deps.db.transaction(async (tx) => {
     await lockWorkspacesOf(tx, userId);
     const [account] = await tx
-      .select({ dueAt: users.deletionDueAt, inTime: sql<boolean>`${users.deletionDueAt} > statement_timestamp()` })
+      .select({ dueAt: sql<string | null>`${users.deletionDueAt}::text` })
       .from(users)
-      .where(eq(users.id, userId));
-    if (!account?.dueAt || !account.inTime) {
+      .where(and(eq(users.id, userId), sql`${users.deletionDueAt} > statement_timestamp()`));
+    if (!account?.dueAt) {
       throw new ConflictError("This account can't be restored anymore", "account.not_restorable");
     }
-    const closed = await tx
-      .select({ id: organizations.id })
-      .from(organizations)
-      .where(and(eq(organizations.deletionRequestedBy, userId), eq(organizations.deletionDueAt, account.dueAt)));
     await tx.update(users).set({ deletionDueAt: null, deletionRequestedAt: null }).where(eq(users.id, userId));
     await recordOperatorEvent(tx, { type: "user.deletion_canceled", userId });
     await enqueueAccountContact(tx, userId);
     const mine = await tx
-      .select({ orgId: organizationMembers.orgId })
+      .select({ orgId: organizationMembers.orgId, closed: closedWithAccount(userId, account.dueAt) })
       .from(organizationMembers)
+      .innerJoin(organizations, eq(organizationMembers.orgId, organizations.id))
       .where(eq(organizationMembers.userId, userId));
-    return { closed, mine };
+    return { accountDueAt: account.dueAt, mine };
   });
   for (const m of mine) await announceMembers(deps.pubsub, m.orgId);
-  for (const org of closed) {
-    await restoreWorkspace(deps, userId, org.id, { account: true }).catch((error) => {
+  for (const org of mine) {
+    if (!org.closed) continue;
+    await restoreWorkspace(deps, userId, org.orgId, { accountDueAt }).catch((error) => {
       if (!(error instanceof ForbiddenError || error instanceof ConflictError || error instanceof OrgPausedError))
         throw error;
     });

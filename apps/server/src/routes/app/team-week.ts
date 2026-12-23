@@ -6,7 +6,7 @@ import {
   type RoutineDeps,
   setLodiPrefs,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import {
   type AppDeps,
   body,
@@ -18,7 +18,7 @@ import {
   OrgParams,
   requireSession,
   routineConnectorDeps,
-  security,
+  sessionRoutes,
 } from "./context";
 
 const tags = ["Right hand"];
@@ -80,6 +80,7 @@ const TeamWeekAct = z
 export function teamWeekRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const routines: RoutineDeps = {
     db,
@@ -90,16 +91,13 @@ export function teamWeekRoutes(deps: AppDeps) {
     connectors: routineConnectorDeps(deps),
   };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/team-week",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/team-week",
+    {
       summary: "When my daily and weekly cards come, or that they are off",
       request: { params: OrgParams },
       responses: { 200: json(TeamWeekPrefs), ...errors },
-    }),
+    },
     async (c) =>
       c.json(
         { ...(await getLodiPrefs(db, c.req.valid("param").orgId, c.get("user").id)), switches: liveLodiSwitches() },
@@ -107,16 +105,13 @@ export function teamWeekRoutes(deps: AppDeps) {
       ),
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/team-week",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/team-week",
+    {
       summary: "Move my daily or weekly card, stop it or start it again",
       request: { params: OrgParams, body: body(TeamWeekSaved.partial()) },
       responses: { 200: json(TeamWeekPrefs), ...errors },
-    }),
+    },
     async (c) =>
       c.json(
         {
@@ -127,16 +122,13 @@ export function teamWeekRoutes(deps: AppDeps) {
       ),
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/team-week/{messageId}",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/team-week/{messageId}",
+    {
       summary: "Apply a row of my daily or weekly card, put that row away, or put the card away",
       request: { params: OrgParams.extend({ messageId: z.uuid() }), body: body(TeamWeekAct) },
       responses: { ...noContent, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
       await actOnTeamWeek(routines, c.get("user").id, orgId, messageId, c.req.valid("json"));

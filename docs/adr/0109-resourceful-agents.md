@@ -71,3 +71,12 @@ A second production case: asked to pull its owner's spend on one product from an
    Every right answer the old tool got past the cut came from another address the model found for the same text (Wikipedia's raw sections, the Go spec's source on GitHub), never from the page asked for. Codex sends about 13,000 tokens of its own instructions with each model call, which is why its tokens fall least.
 
    "Grounded" is a right answer whose fact was in what the tool returned; the old tool's right answers came from memory or from other pages the model opened. Before the change, a model sent for a fact past the cut read the same start again until its turns ran out. The weaker model sometimes searches once or twice more on a page whose answer is at its start (the 9 → 13 calls), with fewer tokens; wall time, read through busy public APIs, moved with their load and isn't a measure here. Gemini 4 Hydrogen ran out of its key's quota during the run and is not counted.
+
+## Addendum 2026-12-22 — A search on a page that finds nothing says what is near
+
+In 30 days of production, 133 of 309 `find` reads (43%) answered "nothing found", and the model spent another turn
+guessing new words. Two causes had a fix in the reader. A list of alternatives was only split at some separators: `;`,
+`|`, a line break, "or", "ou" and a comma outside a number now all separate them, and the answer says how many lines
+each one has. A phrase the page wraps over two or more lines is found at the line it starts on. When nothing matches,
+the answer still says so and adds up to five lines with the most of the words asked, verbatim and labelled as such, so
+the next step starts from the page's own wording.

@@ -784,23 +784,6 @@ export async function sendForgottenMarks(deps: { db: Database; wake?: () => void
   return sent;
 }
 
-/** The client's request on a post's version, every point of it, as the agent on the change reads it. */
-export async function clientRequestOf(db: Database, orgId: string, postId: string, version: number) {
-  return db
-    .select()
-    .from(portalPostNotes)
-    .where(
-      and(
-        eq(portalPostNotes.orgId, orgId),
-        eq(portalPostNotes.postId, postId),
-        eq(portalPostNotes.version, version),
-        eq(portalPostNotes.draft, false),
-        eq(portalPostNotes.kind, "adjust"),
-      ),
-    )
-    .orderBy(asc(portalPostNotes.at));
-}
-
 /**
  * A post's final files for the client to keep: the current version's one file as it is, or every file of a carousel in
  * one `.zip`, in the slides' order (docs/adr/doug-0105-client-portal-loop.md §4, Postados).

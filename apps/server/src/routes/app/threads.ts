@@ -30,6 +30,7 @@ import {
   OrgParams,
   requireSession,
   security,
+  sessionRoutes,
 } from "./context";
 import { MediaKind, PreviewMeta } from "./schemas";
 
@@ -162,19 +163,17 @@ const ThreadList = z.object({ threads: z.array(Thread), nextCursor: z.string().n
 export function threadRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const threads = (): ThreadDeps => ({ db, pubsub: adapters.pubsub });
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/threads",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/threads",
+    {
       summary: "Threads you can see, most recent activity first",
       request: { params: OrgParams, query: ListQuery.extend({ channelId: z.uuid().optional() }) },
       responses: { 200: json(ThreadList), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const list = await listThreads(db, c.get("user").id, { orgId, ...c.req.valid("query") });
@@ -182,16 +181,13 @@ export function threadRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/channels/{channelId}/threads",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/channels/{channelId}/threads",
+    {
       summary: 'A channel\'s threads (its "Threads (N)")',
       request: { params: ChannelParams, query: ListQuery.extend({ unreadOnly: z.stringbool().optional() }) },
       responses: { 200: json(ThreadList.extend({ readThrough: z.iso.datetime() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       const readThrough = new Date().toISOString();
@@ -200,19 +196,16 @@ export function threadRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/channels/{channelId}/threads/read",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/channels/{channelId}/threads/read",
+    {
       summary: "Mark the listed unread threads in this channel read through the time of the list",
       request: {
         params: ChannelParams,
         body: body(z.object({ ids: z.array(z.uuid()).min(1).max(100), through: z.iso.datetime() })),
       },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       await markChannelThreadsRead(threads(), c.get("user").id, orgId, channelId, c.req.valid("json"));
@@ -220,12 +213,9 @@ export function threadRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/threads",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/threads",
+    {
       summary: "Create a thread from a range of a conversation (the range is its context; nothing moves)",
       request: {
         params: OrgParams,
@@ -246,7 +236,7 @@ export function threadRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(Thread, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const thread = await createThreadFromRange(threads(), c.get("user").id, { orgId, ...c.req.valid("json") });
@@ -254,28 +244,22 @@ export function threadRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/threads/{threadId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/threads/{threadId}",
+    {
       summary: "One thread (any state)",
       request: { params: ThreadParams },
       responses: { 200: json(Thread), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, threadId } = c.req.valid("param");
       return c.json(await getThread(db, c.get("user").id, orgId, threadId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/threads/{threadId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/threads/{threadId}",
+    {
       summary: 'Rename a thread or change its range ("Ajustar trecho")',
       request: {
         params: ThreadParams,
@@ -289,23 +273,20 @@ export function threadRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Thread), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, threadId } = c.req.valid("param");
       return c.json(await updateThread(threads(), c.get("user").id, orgId, threadId, c.req.valid("json")), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/threads/{threadId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/threads/{threadId}",
+    {
       summary: "Undo a thread made from a range, while nobody replied in it",
       request: { params: ThreadParams },
       responses: { ...noContent, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, threadId } = c.req.valid("param");
       await deleteThread(threads(), c.get("user").id, orgId, threadId);
@@ -339,17 +320,14 @@ export function threadRoutes(deps: AppDeps) {
     );
   }
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/threads/{threadId}/read",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/threads/{threadId}/read",
+    {
       summary: "Mark a thread's replies read up to now",
       description: "Whoever reads the thread's channel. Your other devices hear `thread.read` on your own topic.",
       request: { params: ThreadParams, body: body(z.object({})) },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, threadId } = c.req.valid("param");
       await markThreadRead(threads(), c.get("user").id, orgId, threadId);
@@ -357,18 +335,15 @@ export function threadRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/unread-threads",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/unread-threads",
+    {
       summary: "How many threads you follow have a reply you haven't read, and how many wait on you (at most 100 each)",
       description:
         "`waiting`: a question for you, an approval you may decide or an unread mention of you, outside missions' threads.",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ count: z.number().int(), waiting: z.number().int() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -383,18 +358,15 @@ export function threadRoutes(deps: AppDeps) {
   const UnreadTask = z
     .object({ issueId: z.uuid(), unread: z.number().int(), mentions: z.number().int() })
     .openapi("UnreadTask");
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/unread-tasks",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/unread-tasks",
+    {
       summary: "Tasks whose conversation has a reply you haven't read, with the ones that mention you",
       description:
         "Only tasks you see. A reply counts when you follow the conversation or it mentions you, at most 100 each.",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ tasks: z.array(UnreadTask) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ tasks: await unreadTaskConversations(db, c.get("user").id, orgId) }, 200);
@@ -404,18 +376,15 @@ export function threadRoutes(deps: AppDeps) {
   const UnreadFile = z
     .object({ artifactId: z.uuid(), unread: z.number().int(), mentions: z.number().int() })
     .openapi("UnreadFile");
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/unread-files",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/unread-files",
+    {
       summary: "Live files whose conversation has a reply you haven't read, with the ones that mention you",
       description:
         "Only files you read (ADR 0199). A reply counts when you follow the conversation or it mentions you, at most 100 each.",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ files: z.array(UnreadFile) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ files: await unreadFileConversations(db, c.get("user").id, orgId) }, 200);

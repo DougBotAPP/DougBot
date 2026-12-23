@@ -1,6 +1,6 @@
 import { getInstinctMode, PURCHASE_LIMIT_MAX_CENTS, setInstinctMode } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { z } from "@hono/zod-openapi";
+import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Agents"];
 
@@ -21,28 +21,23 @@ const View = z
  */
 export function instinctRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/instinct",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/instinct",
+    {
       summary: "Whether this workspace is in instinct mode",
       description: "Needs `configure`.",
       request: { params: OrgParams },
       responses: { 200: json(View), ...errors },
-    }),
+    },
     async (c) => c.json(await getInstinctMode(deps.db, c.get("user").id, c.req.valid("param").orgId), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/instinct",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/instinct",
+    {
       summary: "Turn instinct mode on or off",
       description:
         "Owners and administrators (`administrator`). Takes effect on each agent's next run, with no restart. Approval cards are never lifted by it, but for the owner's purchase rule (`purchaseLimitCents`). Recorded in the audit log.",
@@ -56,7 +51,7 @@ export function instinctRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(View), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(await setInstinctMode(deps.db, c.get("user").id, orgId, c.req.valid("json")), 200);

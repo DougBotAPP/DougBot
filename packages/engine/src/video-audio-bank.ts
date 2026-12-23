@@ -31,8 +31,6 @@ export const AUDIO_BANK_SFX_CATEGORIES = [
   "comedy",
 ] as const;
 
-export type AudioBankSfxCategory = (typeof AUDIO_BANK_SFX_CATEGORIES)[number];
-
 /**
  * Mix levels a finished video meets: loudness and true peak by kind of video, the music bed under a voice, the click
  * of a lettering by style, and where an effect sits against its cut.

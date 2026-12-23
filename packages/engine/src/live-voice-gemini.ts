@@ -348,5 +348,3 @@ export function geminiSession(setup: GeminiSessionSetup, out: GeminiSessionOut) 
     cost: () => ({ tokens: { ...tokens }, costNanoUsd, reported }),
   };
 }
-
-export type GeminiSession = ReturnType<typeof geminiSession>;

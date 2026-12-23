@@ -23,7 +23,6 @@ const { accessReviewItems, accessReviews, agents, agentScopes, organizationSetti
 
 /** The cadences a workspace may pick, in months; 0 opens none on its own. */
 export const ACCESS_REVIEW_CADENCES = [0, 1, 3, 6, 12] as const;
-export type AccessReviewCadence = (typeof ACCESS_REVIEW_CADENCES)[number];
 export const DEFAULT_ACCESS_REVIEW_MONTHS = 3;
 export const ACCESS_REVIEW_BATCH_MAX = 500;
 export type AccessReviewStatus = schema.AccessReviewStatus;

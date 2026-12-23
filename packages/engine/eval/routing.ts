@@ -7,6 +7,7 @@
  *
  *   bun run eval:routing [--configs A,B,C] [--only id,id] [--kinds codigo,etapas] [--concurrency 3]
  *                        [--front gemini-3.8-flash-medium] [--repeat N]
+ *   bun run eval:routing --configs low,medium,high   # Opus at each reasoning effort
  *
  * Needs `claude` and `agy` signed in, and `TYPESAFE_API_KEY` for Jev. Bun's folder in `BUN_DIR` when it isn't on
  * the PATH (the agents run `bun test`). Writes `eval/out/routing-*.json`.
@@ -195,6 +196,7 @@ function summary(rows: Graded[]) {
     firstMedianS: (median(rows.map((r) => r.firstMs ?? Number.NaN)) ?? 0) / 1000,
     doneMedianS: (median(rows.map((r) => r.doneMs)) ?? 0) / 1000,
     costUsd: rows.reduce((s, r) => s + r.costUsd, 0),
+    outputMedian: median(rows.map((r) => r.steps.reduce((n, step) => n + (step.outputTokens ?? 0), 0))),
     grade: mean(rows.flatMap((r) => (r.grade === null ? [] : [r.grade]))),
     complete: mean(rows.flatMap((r) => (r.complete === null ? [] : [r.complete]))),
     testsPassed: tests.length ? `${tests.filter((r) => r.hidden === "pass").length}/${tests.length}` : "–",
@@ -215,7 +217,7 @@ for (const config of configs) {
   console.log(`\n${config} · ${CONFIG_NAMES[config]}`);
   for (const [kind, s] of Object.entries(table[config] ?? {})) {
     console.log(
-      `  ${kind.padEnd(10)} n=${String(s.n).padStart(2)} 1ª resposta ${s.firstMedianS.toFixed(1)}s · entrega ${s.doneMedianS.toFixed(1)}s · $${s.costUsd.toFixed(2)} · nota ${s.grade?.toFixed(2) ?? "–"}/4 · completo ${s.complete === null ? "–" : `${Math.round(s.complete * 100)}%`} · testes ${s.testsPassed}${s.failed ? ` · falhas ${s.failed}` : ""}`,
+      `  ${kind.padEnd(10)} n=${String(s.n).padStart(2)} 1ª resposta ${s.firstMedianS.toFixed(1)}s · entrega ${s.doneMedianS.toFixed(1)}s · $${s.costUsd.toFixed(2)} · ${Math.round(s.outputMedian ?? 0)} tokens escritos · nota ${s.grade?.toFixed(2) ?? "–"}/4 · completo ${s.complete === null ? "–" : `${Math.round(s.complete * 100)}%`} · testes ${s.testsPassed}${s.failed ? ` · falhas ${s.failed}` : ""}`,
     );
   }
 }

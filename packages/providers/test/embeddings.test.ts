@@ -144,6 +144,22 @@ describe("OpenAI-compatible embeddings (ADR 0167)", () => {
     expect([timedOut.retryable, timedOut.message.includes("could not reach")]).toEqual([true, true]);
   });
 
+  test("vectors of another known model are refused; a server with a name of its own for the model isn't", async () => {
+    const says = (served: string) =>
+      createOpenAIEmbeddings({
+        url: "https://embed.example.com/v1",
+        fetch: server(1024, () =>
+          Response.json({ model: served, data: [{ embedding: new Array<number>(1024).fill(1), index: 0 }] }),
+        ).fetch,
+      }).embed(["oi"], { apiKey: "", inputType: "document" });
+    const refused = await says("BAAI/bge-m3").catch((e: unknown) => e as ProviderError);
+    expect(refused).toBeInstanceOf(ProviderError);
+    expect(refused).toMatchObject({ retryable: false, message: expect.stringContaining("BAAI/bge-m3") });
+    for (const served of [QWEN, "qwen3-embedding", "toString"]) {
+      expect((await says(served)).vectors).toHaveLength(1);
+    }
+  });
+
   test("DeepInfra's models cost $0.01 per million tokens; granite, unknown and local-only models nothing", () => {
     for (const model of [QWEN, "Qwen/Qwen3-Embedding-8B", "BAAI/bge-m3"]) {
       expect(embeddingCostNanoUsd(model, 1_000_000)).toBe(usdToNanoUsd(0.01));

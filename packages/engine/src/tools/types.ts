@@ -79,6 +79,8 @@ export interface ToolOutput {
   /** Text the model sees as the tool result. */
   content: string;
   isError?: boolean;
+  /** This result holds outside text though the tool's results often don't (`readsOutside` on the tool: they always do). */
+  readOutside?: true;
   /** Pictures the model sees with the text (base64 PNG, JPEG, GIF or WebP): model brains only, never kept in steps. */
   images?: ToolImage[];
   /** Structured result kept in the run steps, not sent to the model. */
@@ -279,12 +281,17 @@ export interface ToolReload {
   problems: { connectionId: string; message: string }[];
 }
 
+/** Share one cold discovery with any subsequent search or call, without holding the model for its whole deadline. */
+export const PROMPT_LIST_GRACE_MS = 40;
+
 /** One listing that can tolerate cold servers. Omit for a complete catalog. */
 export interface ToolListing {
   /** Exact calls and descriptions wait for the servers of these tool names. */
   names?: readonly string[];
   /** Searches can skip a cold server only when every query names a specific app. */
   queries?: readonly string[];
+  /** A source that skips this tentative exact lookup needs the ordinary search if any name is unavailable. */
+  exactSearch?: { names: readonly string[]; deferred?: true };
   /** Set by a source when discovery must stay available even if it returned no tools. */
   deferred?: boolean;
   /** A pending personal account binds this session to its requester before its tools arrive (ADR 0099). */

@@ -308,9 +308,18 @@ export function replaceText(
         }
         // From the end, so the earlier positions stay put.
         for (const at of hits.reverse()) {
-          const marks = marksAt(delta, at);
-          text.delete(at, find.length);
-          if (replace) text.insert(at, replace, marks);
+          // Only what differs is written: the words both share keep their own bold, links and comments.
+          const was = plain.slice(at, at + find.length);
+          let head = 0;
+          while (head < was.length && head < replace.length && was[head] === replace[head]) head++;
+          let tail = 0;
+          const most = Math.min(was.length, replace.length) - head;
+          while (tail < most && was[was.length - 1 - tail] === replace[replace.length - 1 - tail]) tail++;
+          const gone = was.length - head - tail;
+          const put = replace.slice(head, replace.length - tail);
+          const marks = marksAt(delta, gone > 0 || head === 0 ? at + head : at + head - 1);
+          if (gone > 0) text.delete(at + head, gone);
+          if (put) text.insert(at + head, put, marks);
         }
         count += hits.length;
         if (!opts.all && count > 0) return;

@@ -26,7 +26,7 @@ import {
 import { DOUG_COLORS } from "@dougbot/ui/brand/doug-colors";
 import { DOUG_CENTRAL_DECISION_KINDS, DOUG_CENTRAL_RISKS } from "@dougbot/ui/doug-central";
 import { PROACTIVE_TOPICS } from "@dougbot/ui/proactivity";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
 import {
   type AppDeps,
@@ -36,7 +36,7 @@ import {
   json,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
   whatsappVoiceOut,
 } from "./context";
 
@@ -241,6 +241,7 @@ const Route = z
 export function dougCentralRoutes(deps: AppDeps) {
   const { db, config, adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/doug-central", requireSession(deps.auth));
   app.use("/doug-central/*", requireSession(deps.auth));
   const audioCache = createBriefingAudioCache();
@@ -265,53 +266,41 @@ export function dougCentralRoutes(deps: AppDeps) {
   });
   const voice = () => whatsappVoiceOut(config.ELEVENLABS_API_KEY, deps.extras?.wallet?.wallet);
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/doug-central",
-      tags,
-      security,
+  endpoints.get(
+    "/doug-central",
+    {
       summary: "Your workspaces, their Dougs, your pending decisions and personal follow-ups",
       description:
         "Each workspace is read on its own with your permissions there; a slow or failing one shows `state: unavailable` and the rest still answer. Decisions are the approvals and proposals you may decide and, in the workspace the Portal belongs to, a client's change requests, in one order (`compareDougCentralDecisions`).",
       responses: { 200: json(Overview), ...errors },
-    }),
+    },
     async (c) => c.json(await getDougCentralOverview(readDeps(), c.get("user").id), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/doug-central/activity",
-      tags,
-      security,
+  endpoints.get(
+    "/doug-central/activity",
+    {
       summary: "What each workspace's agents are on and finished in the last 24 hours",
       description: "As each workspace's task manager shows you (ADR 0128); work you may not see is only counted.",
       responses: { 200: json(Activity), ...errors },
-    }),
+    },
     async (c) => c.json(await getDougCentralActivity(readDeps(), c.get("user").id), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/doug-central/briefing",
-      tags,
-      security,
+  endpoints.get(
+    "/doug-central/briefing",
+    {
       summary: "The round: one chapter per workspace, to read or to hear",
       description:
         "Each chapter's `text` is its transcript. With `audio`, `GET /doug-central/briefing/{orgId}/audio` speaks it; with `audioAvailable: false` the server has no voice and the apps show the text.",
       responses: { 200: json(Briefing), ...errors },
-    }),
+    },
     async (c) => c.json(await getDougCentralBriefing({ ...readDeps(), voice: voice() }, c.get("user").id), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/doug-central/briefing/{orgId}/audio",
-      tags,
-      security,
+  endpoints.get(
+    "/doug-central/briefing/{orgId}/audio",
+    {
       summary: "One workspace's chapter of the round, spoken",
       description:
         "An MP3 in the server's voice, paid as that workspace's voice is (Doug Wallet's, docs/adr/doug-0135-doug-wallet.md §8.6). Kept a while, so playing it again is free; at most 40 new recordings an hour per person (429). 404 `doug_central.audio_unavailable`: no voice here, read `text` instead.",
@@ -324,7 +313,7 @@ export function dougCentralRoutes(deps: AppDeps) {
         429: errorResponse("Too many recordings for now"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const spoken = await dougCentralChapterAudio(
@@ -343,27 +332,21 @@ export function dougCentralRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/doug-central/route",
-      tags,
-      security,
+  endpoints.post(
+    "/doug-central/route",
+    {
       summary: "Which workspaces' Dougs a message seems meant for (Automático)",
       description:
         "Rules in code over what you already see (your workspaces' names, their agents, the decisions waiting on you); no model reads the message and nothing is sent. You confirm or change the choice, then send with `POST /doug-central/dispatch`.",
       request: { body: body(z.object({ text: z.string().min(1).max(DOUG_CENTRAL_BODY_MAX) })) },
       responses: { 200: json(Route), ...errors },
-    }),
+    },
     async (c) => c.json(await suggestDougCentralRoute(readDeps(), c.get("user").id, c.req.valid("json").text), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/doug-central/dispatch",
-      tags,
-      security,
+  endpoints.post(
+    "/doug-central/dispatch",
+    {
       summary: "Send one message to the Doug of each workspace you chose",
       description:
         "Posted in your conversation with each workspace's Doug as if typed there, one workspace at a time: each Doug reads only its own copy, and a workspace that refuses (not open, you may not post or talk to its Doug) fails alone. The answer has one result per workspace, in the order asked.",
@@ -377,7 +360,7 @@ export function dougCentralRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ results: z.array(SendResult) })), ...errors },
-    }),
+    },
     async (c) => {
       const input = c.req.valid("json");
       const results = await dispatchDougCentralMessage(actDeps(), c.get("user").id, input);
@@ -386,12 +369,9 @@ export function dougCentralRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/doug-central/decisions/decide",
-      tags,
-      security,
+  endpoints.post(
+    "/doug-central/decisions/decide",
+    {
       summary: "Approve, adjust or refuse one decision, in its own workspace",
       description:
         "An approval is decided as its card decides it (who may decide is checked again), never with Aprovar sempre (ADR 0173); `adjust` refuses it with your words for the agent and needs `reason`. A proposal is accepted (`approve`) or refused. A client's change on the Portal is answered there or handed to the Doug.",
@@ -410,7 +390,7 @@ export function dougCentralRoutes(deps: AppDeps) {
         200: json(z.object({ orgId: z.uuid(), kind: Kind, targetId: z.string(), status: z.string() })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const result = await decideDougCentralDecision(
         {
@@ -430,12 +410,9 @@ export function dougCentralRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/doug-central/decisions/delegate",
-      tags,
-      security,
+  endpoints.post(
+    "/doug-central/decisions/delegate",
+    {
       summary: "Hand decisions to each one's workspace Doug",
       description:
         "One message per workspace, in your conversation with its Doug, naming only that workspace's decisions and your direction. The Doug acts on them with your permissions there, never more. A decision that doesn't wait on you fails its workspace's message; the others go.",
@@ -452,7 +429,7 @@ export function dougCentralRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ results: z.array(SendResult) })), ...errors },
-    }),
+    },
     async (c) => {
       const results = await delegateDougCentralDecisions(actDeps(), c.get("user").id, c.req.valid("json"));
       deps.wakeWorkers?.();
@@ -460,31 +437,25 @@ export function dougCentralRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/doug-central/prefs",
-      tags,
-      security,
+  endpoints.put(
+    "/doug-central/prefs",
+    {
       summary: "Turn Doug Central on or off, say no to its offer, or open the apps in it",
       description: "Yours, across your workspaces and devices. Only the keys you send change.",
       request: { body: body(Prefs.partial()) },
       responses: { 200: json(Prefs), ...errors },
-    }),
+    },
     async (c) => c.json(await saveDougCentralPrefs(db, c.get("user").id, c.req.valid("json")), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/doug-central/colors/{orgId}",
-      tags,
-      security,
+  endpoints.put(
+    "/doug-central/colors/{orgId}",
+    {
       summary: "Choose the color of one workspace's Doug",
       description: "Stored as that workspace's `chatPrefs.dougColor`: yours alone, on every device.",
       request: { params: OrgParams, body: body(z.object({ color: Color })) },
       responses: { 200: json(z.object({ color: Color.nullable() })), ...errors },
-    }),
+    },
     async (c) => {
       const saved = await setDougCentralColor(
         db,
@@ -497,16 +468,13 @@ export function dougCentralRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/doug-central/colors/{orgId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/doug-central/colors/{orgId}",
+    {
       summary: "Give one workspace's Doug its default color back",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ color: Color.nullable() })), ...errors },
-    }),
+    },
     async (c) => {
       const saved = await setDougCentralColor(db, c.get("user").id, c.req.valid("param").orgId, null);
       if (!saved) return apiError(c, 404, "doug_central.not_member", "That workspace isn't one of yours");
@@ -514,23 +482,17 @@ export function dougCentralRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/doug-central/councils",
-      tags,
-      security,
+  endpoints.get(
+    "/doug-central/councils",
+    {
       summary: "My available advisors and recent private councils",
       responses: { 200: json(Board), ...errors },
-    }),
+    },
     async (c) => c.json(await getCouncilBoard(readDeps(), c.get("user").id), 200),
   );
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/doug-central/councils",
-      tags,
-      security,
+  endpoints.post(
+    "/doug-central/councils",
+    {
       summary: "Ask two or three agents for independent opinions and a recommendation in the background",
       request: {
         body: body(
@@ -544,7 +506,7 @@ export function dougCentralRoutes(deps: AppDeps) {
         ),
       },
       responses: { 202: json(Council), ...errors },
-    }),
+    },
     async (c) => {
       const userId = c.get("user").id;
       if (!(await adapters.rateLimiter.consume(`doug-council:${userId}`, { limit: 12, windowMs: 3600000 })).allowed) {
@@ -553,16 +515,13 @@ export function dougCentralRoutes(deps: AppDeps) {
       return c.json(await startCouncil(readDeps(), userId, c.req.valid("json")), 202);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/doug-central/councils/{id}/cancel",
-      tags,
-      security,
+  endpoints.post(
+    "/doug-central/councils/{id}/cancel",
+    {
       summary: "Cancel my pending council",
       request: { params: z.object({ id: z.uuid() }) },
       responses: { 200: json(Council), ...errors },
-    }),
+    },
     async (c) => c.json(await cancelCouncil(readDeps(), c.get("user").id, c.req.valid("param").id), 200),
   );
 

@@ -1,10 +1,11 @@
+import { AsyncLocalStorage } from "node:async_hooks";
 import { createHash } from "node:crypto";
 import { existsSync, readdirSync, readFileSync, renameSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { PGlite } from "@electric-sql/pglite";
 import { vector } from "@electric-sql/pglite-pgvector";
-import { sql } from "drizzle-orm";
+import { type Logger, sql } from "drizzle-orm";
 import { drizzle as drizzlePglite } from "drizzle-orm/pglite";
 import { drizzle as drizzlePostgres } from "drizzle-orm/postgres-js";
 import postgres from "postgres";
@@ -19,6 +20,23 @@ import {
 import { StatementCachePGlite } from "../src/pglite-statements";
 import * as schema from "../src/schema";
 import { tracingLogger } from "../src/trace";
+
+// pg_prepared_statements sees only the current connection. Observe the actual statements on every
+// connection used by the test, without recording parameter values or concurrent tests' queries.
+const capture = new AsyncLocalStorage<string[]>();
+const trace: Logger = tracingLogger;
+const testLogger: Logger = {
+  logQuery(statement, params) {
+    trace.logQuery(statement, params);
+    capture.getStore()?.push(statement);
+  },
+};
+
+export async function statementsDuring(run: () => Promise<unknown>): Promise<string[]> {
+  const statements: string[] = [];
+  await capture.run(statements, run);
+  return statements;
+}
 
 /**
  * Fresh database with all migrations applied, for tests.
@@ -35,7 +53,7 @@ export async function createTestDatabase(): Promise<{ db: Database; close: () =>
 
   // The built-in database's engine (`openPglite`): PGlite keeping its statements.
   const client = new StatementCachePGlite({ extensions: { vector }, loadDataDir: await migratedTemplate() });
-  const db = drizzlePglite(client, { schema, casing: "snake_case", logger: tracingLogger });
+  const db = drizzlePglite(client, { schema, casing: "snake_case", logger: testLogger });
   const opened = trackOpen();
   let closing: Promise<void> | undefined;
   return {
@@ -162,7 +180,7 @@ function connect(serverUrl: string, name: string) {
   const url = new URL(serverUrl);
   url.pathname = `/${name}`;
   const client = postgres(url.toString(), { max: 5, onnotice: () => {}, connection: { jit: "off" } });
-  const db = drizzlePostgres(client, { schema, casing: "snake_case", logger: tracingLogger });
+  const db = drizzlePostgres(client, { schema, casing: "snake_case", logger: testLogger });
   serializeDates(client);
   return { client, db };
 }

@@ -1,7 +1,10 @@
 import { afterEach, expect, test } from "bun:test";
+import { MACHINE_PROTOCOL_VERSION } from "@dougbot/adapters";
 import { and, eq, schema } from "@dougbot/db";
 import {
+  BRAIN_KINDS,
   CONVERSATION_SESSION_CAP,
+  conversationCapped,
   conversationResumes,
   createJobHandlers,
   decideApproval,
@@ -122,6 +125,54 @@ test("past the cap the next run starts a new session, handed the summary, the wo
     .where(and(eq(schema.agentCliSessions.orgId, f.org.id), eq(schema.agentCliSessions.agentId, f.agent.id)));
   expect(bound.map((b) => b.sessionId)).toContain(seen[1]?.session?.id ?? "none");
 });
+
+test("every computer brain is held to the cap: none may let a conversation grow with nobody watching", () => {
+  expect(BRAIN_KINDS.filter((kind) => !conversationCapped(kind))).toEqual(["model"]);
+});
+
+/** Codex, OpenCode, Antigravity and the rest say how full the session is once a turn (`lastContextTokens`), no more. */
+for (const kind of ["codex", "opencode", "antigravity", "cursor", "grok"] as const) {
+  test(`${kind}: the size it reports holds its conversation to the cap`, async () => {
+    f = await setup();
+    await cliAgent(f, { brain: kind });
+    let used = CONVERSATION_SESSION_CAP - 10_000;
+    const { brain, seen } = scriptedCli(() => [
+      {
+        type: "usage",
+        input: 9_000,
+        output: 5,
+        source: "plan",
+        model: "m",
+        lastContextTokens: used,
+        contextWindow: 1_000_000,
+      },
+      { type: "done", text: "ok" },
+    ]);
+    const executors = {
+      codex: { version: "0.163.0", loggedIn: true },
+      opencode: { version: "1.19.5", loggedIn: true },
+      antigravity: { version: "1.5.23", loggedIn: true },
+      cursor: { version: "2026.10.1", loggedIn: true },
+      grok: { version: "1.0.40", loggedIn: true },
+      detectedAt: new Date().toISOString(),
+    };
+    const handlers = createJobHandlers({
+      ...f.jobDeps,
+      brains: { [kind]: () => ({ ...brain, kind }) },
+      machines: { status: async (id) => statusOf(id, { protocol: MACHINE_PROTOCOL_VERSION, executors }) },
+    });
+    for (const text of ["@dev oi, tudo bem?", "@dev e o relatório?", "@dev e agora?"]) {
+      await post(f, text);
+      await drainOutbox(f.db, handlers);
+      if (seen.length === 2) used = 0;
+      else used = CONVERSATION_SESSION_CAP + 1_000;
+    }
+    expect(seen).toHaveLength(3);
+    expect(seen[1]?.session).toMatchObject({ id: seen[0]?.session?.id, resume: true });
+    expect(seen[2]?.session?.resume).toBe(false);
+    expect(seen[2]?.handoff).toContain(SESSION_CAP_NOTE);
+  });
+}
 
 test("an agent outside the CLI session mode is capped the same way", async () => {
   f = await setup();

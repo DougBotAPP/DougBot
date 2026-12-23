@@ -2,7 +2,7 @@ import type { PhoneReason, PubSub } from "@dougbot/adapters";
 import { and, type Database, type Executor, eq, gt, inArray, isNull, rowsOf, schema, sql } from "@dougbot/db";
 import { getAgentCached } from "./agents";
 import { accountablePerson, runAuthorityById } from "./authority";
-import { caches, cachesEnabled } from "./cache";
+import { caches } from "./cache";
 import {
   type ComputerDevice,
   type DeviceRule,
@@ -519,14 +519,9 @@ async function loadRoster(db: Executor, orgId: string): Promise<DeviceRoster> {
  * (`caches.deviceRoster`, a few seconds). Picking a device for an op reads `workspaceDevices` fresh instead.
  */
 export function deviceRoster(db: Executor, orgId: string): Promise<DeviceRoster> {
-  if (!cachesEnabled()) return loadRoster(db, orgId);
-  const key = `${orgId}:roster`;
-  const hit = caches.deviceRoster.get(key) as Promise<DeviceRoster> | undefined;
-  if (hit) return hit;
-  const loading = loadRoster(db, orgId);
-  caches.deviceRoster.set(key, loading);
-  loading.catch(() => caches.deviceRoster.delete(key));
-  return loading;
+  const load = () => loadRoster(db, orgId);
+  if ("rollback" in db) return load();
+  return caches.deviceRoster.getOrLoad(`${orgId}:roster`, load) as Promise<DeviceRoster>;
 }
 
 /** Whether the roster has a phone, and a device besides `machineId` (the agent's own computer). */

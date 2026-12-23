@@ -5,6 +5,7 @@
  * the provider's address: the app loads every GIF through the server (`media`), so a viewer's browser never talks
  * to it.
  */
+import { readCappedStream } from "./read-capped";
 import type { WalletRelayClient } from "./wallet-relay";
 
 export type GifRating = "g" | "pg";
@@ -230,31 +231,10 @@ function lru<V>(max: number, ttlMs: number, now: () => number) {
   };
 }
 
-/** The body, or null past `max` bytes (the read stops there). */
-async function readCapped(res: Response, max: number): Promise<ArrayBuffer | null> {
-  if (!res.body) return null;
-  const reader = res.body.getReader();
-  const chunks: Uint8Array[] = [];
-  let total = 0;
-  for (;;) {
-    const { done, value } = await reader.read();
-    if (done) break;
-    total += value.byteLength;
-    if (total > max) {
-      await reader.cancel().catch(() => undefined);
-      return null;
-    }
-    chunks.push(value);
-  }
-  if (total === 0) return null;
-  const body = new ArrayBuffer(total);
-  const out = new Uint8Array(body);
-  let at = 0;
-  for (const chunk of chunks) {
-    out.set(chunk, at);
-    at += chunk.byteLength;
-  }
-  return body;
+/** An empty response cannot be served as a GIF. */
+async function gifBody(res: Response) {
+  const bytes = await readCappedStream(res.body, GIF_FILE_MAX_BYTES);
+  return bytes?.length ? bytes.buffer : null;
 }
 
 /** How the server reaches GIPHY (tests pass a fake `fetch`). */
@@ -365,7 +345,7 @@ export function createGiphyGifs(options: GiphyOptions & { apiKey: string }): Gif
           await res.body?.cancel().catch(() => undefined);
           return null;
         }
-        const body = await readCapped(res, GIF_FILE_MAX_BYTES);
+        const body = await gifBody(res);
         return body ? { body, contentType: type } : null;
       }
       return null;
@@ -562,7 +542,7 @@ export function createRelayedGifs(options: {
       await res.body?.cancel().catch(() => undefined);
       return null;
     }
-    const body = await readCapped(res, GIF_FILE_MAX_BYTES).catch(() => null);
+    const body = await gifBody(res).catch(() => null);
     return body ? { body, contentType: type } : null;
   }
 

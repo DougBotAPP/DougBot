@@ -47,6 +47,7 @@ import {
   OrgParams,
   requireSession,
   security,
+  sessionRoutes,
 } from "./context";
 import { MarketplaceOrigin } from "./schemas";
 
@@ -482,6 +483,7 @@ const toImportedSkill = (s: {
 export function marketplaceRoutes(deps: AppDeps) {
   const { db } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
   const feedSource = marketplaceFeedSourceOf(deps.config, deps.extras?.marketplaceFeedFetch);
@@ -496,12 +498,9 @@ export function marketplaceRoutes(deps: AppDeps) {
     };
   };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/marketplace",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/marketplace",
+    {
       summary: "List marketplace bots, skills, editable agents, and permissions",
       request: {
         params: OrgParams,
@@ -513,7 +512,7 @@ export function marketplaceRoutes(deps: AppDeps) {
         }),
       },
       responses: { 200: json(MarketplaceCatalog), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const query = c.req.valid("query");
@@ -525,12 +524,9 @@ export function marketplaceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/marketplace/bots/{itemId}/import",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/marketplace/bots/{itemId}/import",
+    {
       summary: "Import a marketplace bot into the workspace with its knowledge and bundled skills",
       request: {
         params: ItemParams,
@@ -546,7 +542,7 @@ export function marketplaceRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(ImportMarketplaceBotResponse, "Imported"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, itemId } = c.req.valid("param");
       const input = c.req.valid("json");
@@ -581,12 +577,9 @@ export function marketplaceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/marketplace/operations/{itemId}/install",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/marketplace/operations/{itemId}/install",
+    {
       summary: "Install a marketplace operation: its whole team for one project, with routines and a sidebar category",
       request: {
         params: ItemParams,
@@ -599,7 +592,7 @@ export function marketplaceRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(InstallMarketplaceOperationResponse, "Installed"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, itemId } = c.req.valid("param");
       const input = c.req.valid("json");
@@ -614,12 +607,9 @@ export function marketplaceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/marketplace/skills/{itemId}/import",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/marketplace/skills/{itemId}/import",
+    {
       summary: "Install a marketplace skill and optionally enable it on selected editable agents",
       request: {
         params: ItemParams,
@@ -635,7 +625,7 @@ export function marketplaceRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(ImportMarketplaceSkillResponse, "Imported"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, itemId } = c.req.valid("param");
       const input = c.req.valid("json");
@@ -653,16 +643,13 @@ export function marketplaceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/marketplace/publish-preview/bot/{agentId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/marketplace/publish-preview/bot/{agentId}",
+    {
       summary: "Preview the filtered instructions, knowledge, and team skills of a bot before publishing",
       request: { params: AgentParams },
       responses: { 200: json(MarketplaceBotPublishPreview), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const preview = await previewBotPublish(db, c.get("user").id, orgId, agentId);
@@ -670,12 +657,9 @@ export function marketplaceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/marketplace/publish/bot",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/marketplace/publish/bot",
+    {
       summary: "Publish a workspace agent to the marketplace",
       request: {
         params: OrgParams,
@@ -693,7 +677,7 @@ export function marketplaceRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(MarketplaceListingSummary, "Published"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const listing = await publishBotToMarketplace(db, c.get("user").id, orgId, c.req.valid("json"));
@@ -701,12 +685,9 @@ export function marketplaceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/marketplace/publish/skill",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/marketplace/publish/skill",
+    {
       summary: "Publish a workspace team skill to the marketplace",
       request: {
         params: OrgParams,
@@ -724,7 +705,7 @@ export function marketplaceRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(MarketplaceListingSummary, "Published"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const listing = await publishSkillToMarketplace(db, c.get("user").id, orgId, c.req.valid("json"));
@@ -732,16 +713,13 @@ export function marketplaceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/marketplace/listings/{listingId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/marketplace/listings/{listingId}",
+    {
       summary: "Delete a workspace marketplace listing",
       request: { params: ListingParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, listingId } = c.req.valid("param");
       await deleteMarketplaceListing(db, c.get("user").id, orgId, listingId);
@@ -749,18 +727,15 @@ export function marketplaceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/marketplace/listings/{listingId}/feed",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/marketplace/listings/{listingId}/feed",
+    {
       summary: "Send a workspace listing to every DougBot server, through the Marketplace feed's review",
       description:
         "Its publisher or an agent manager (docs/adr/doug-0151-marketplace-feed.md). The listing goes to the feed's review queue; once a person there approves it, every server that reads the feed offers it, and its later versions follow it there by themselves. 400 `marketplace_feed.off` on a server that reads no feed.",
       request: { params: ListingParams },
       responses: { 200: json(MarketplaceFeedSubmission, "Where the submission stands"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, listingId } = c.req.valid("param");
       const sent = await submitListingToFeed({ db }, feedSource, c.get("user").id, orgId, listingId, new Date(), {
@@ -770,12 +745,9 @@ export function marketplaceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/marketplace/listings/{listingId}/versions",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/marketplace/listings/{listingId}/versions",
+    {
       summary: "Publish a new version of an existing marketplace listing and enqueue safe auto-sync",
       request: {
         params: ListingParams,
@@ -794,7 +766,7 @@ export function marketplaceRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(MarketplaceListingSummary, "Published new version"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, listingId } = c.req.valid("param");
       const listing = await publishMarketplaceListingVersion(
@@ -808,16 +780,13 @@ export function marketplaceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/marketplace/agents/{agentId}/sync",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/marketplace/agents/{agentId}/sync",
+    {
       summary: "Safely sync an installed agent with the latest Marketplace release using 3-way part hashes",
       request: { params: AgentParams },
       responses: { 200: json(MarketplaceAgentSyncResult), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const result = await syncMarketplaceAgent(marketplaceDeps(), c.get("user").id, orgId, agentId);
@@ -825,16 +794,13 @@ export function marketplaceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/marketplace/skills/{skillId}/sync",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/marketplace/skills/{skillId}/sync",
+    {
       summary: "Safely sync an installed skill with the latest Marketplace release using 3-way part hashes",
       request: { params: SkillParams },
       responses: { 200: json(MarketplaceSkillSyncResult), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, skillId } = c.req.valid("param");
       const result = await syncMarketplaceSkill(marketplaceDeps(), c.get("user").id, orgId, skillId);
@@ -842,16 +808,13 @@ export function marketplaceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/marketplace/sync",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/marketplace/sync",
+    {
       summary: "Safely sync all editable Marketplace agents and skills in the organization that have updates",
       request: { params: OrgParams },
       responses: { 200: json(MarketplaceOrgSyncResult), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const result = await syncOrgMarketplaceInstalls(marketplaceDeps(), c.get("user").id, orgId);
@@ -859,16 +822,13 @@ export function marketplaceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/marketplace/agents/{agentId}/auto-update",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/marketplace/agents/{agentId}/auto-update",
+    {
       summary: "Enable or disable automatic 3-way Marketplace updates on an installed agent",
       request: { params: AgentParams, body: body(AutoUpdateBody) },
       responses: { 200: json(z.object({ marketplace: MarketplaceOrigin.nullable() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const { autoUpdate } = c.req.valid("json");
@@ -877,16 +837,13 @@ export function marketplaceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/marketplace/skills/{skillId}/auto-update",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/marketplace/skills/{skillId}/auto-update",
+    {
       summary: "Enable or disable automatic 3-way Marketplace updates on an installed skill",
       request: { params: SkillParams, body: body(AutoUpdateBody) },
       responses: { 200: json(z.object({ marketplace: MarketplaceOrigin.nullable() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, skillId } = c.req.valid("param");
       const { autoUpdate } = c.req.valid("json");
@@ -1001,34 +958,28 @@ export function marketplaceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/marketplace/listings/{listingId}/share",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/marketplace/listings/{listingId}/share",
+    {
       summary: "Give a workspace listing its public link, or return the one it has",
       description:
         "Its publisher or an agent manager. Anyone with the link sees the listing and can add it to a workspace of theirs.",
       request: { params: ListingParams },
       responses: { 200: json(MarketplaceShare), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, listingId } = c.req.valid("param");
       return c.json(shareOf(await shareMarketplaceListing(shareDeps, c.get("user").id, orgId, listingId)), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/marketplace/listings/{listingId}/share",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/marketplace/listings/{listingId}/share",
+    {
       summary: "End a listing's public link",
       request: { params: ListingParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, listingId } = c.req.valid("param");
       await unshareMarketplaceListing(shareDeps, c.get("user").id, orgId, listingId);
@@ -1036,12 +987,9 @@ export function marketplaceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/marketplace/share",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/marketplace/share",
+    {
       summary: "Share a bot or a skill by link, publishing it inside the workspace first when needed",
       description:
         "The newest listing of it the person may change gets the link, published again first when the bot or skill changed since; with none, it is published with `org` visibility. Publishing's checks hold.",
@@ -1050,7 +998,7 @@ export function marketplaceRoutes(deps: AppDeps) {
         body: body(z.union([z.object({ agentId: z.uuid() }), z.object({ skillId: z.uuid() })])),
       },
       responses: { 200: json(MarketplaceShare), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json(
@@ -1060,12 +1008,9 @@ export function marketplaceRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/marketplace/shared/{shareId}/import",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/marketplace/shared/{shareId}/import",
+    {
       summary: "Add a shared bot or skill to this workspace",
       description:
         "The Marketplace's own import, reaching the listing through its link. A skill goes to the agents named.",
@@ -1093,7 +1038,7 @@ export function marketplaceRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, shareId } = c.req.valid("param");
       const added = await importSharedMarketplaceItem(

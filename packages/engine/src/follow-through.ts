@@ -13,6 +13,7 @@ import {
   schema,
   sql,
 } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { announceAgentStatus } from "./agent-status";
 import { agentsOnlyIn } from "./agent-work";
 import { managesAgent, managesAgentSql, REACH_COLUMNS } from "./audience";
@@ -613,44 +614,10 @@ export async function cancelFollowUp(
  * A return still to come (a `follow_up` line whose wake is queued), as one person sees it: the bar above the composer
  * ("Ada retorna às 00:32"), the lists' "retorno às 00:32", the thread's chip and the task manager's "Retornos".
  */
-export interface PendingReturn {
-  messageId: string;
-  agentId: string;
-  channelId: string;
-  channelKind: "channel" | "dm" | "task" | "file";
-  /** A channel's name; null for a DM or a task's conversation. */
-  channelName: string | null;
-  /** Null: the conversation's main timeline. */
-  threadId: string | null;
-  /** When it comes (ISO). */
-  at: string;
-  /** The agent's words for it, in the people's language (1 to 80 characters). */
-  about: string;
-  /** The run that set it, and its reply once posted: where "Ver a mensagem" lands. */
-  runId: string;
-  replyMessageId: string | null;
-  /**
-   * Its wake found what the agent asked there still unanswered, and it waits for the answer (ADR 0131 §1: `refs.held`).
-   * A wake that is only late (a queue backlog, a retry) isn't held.
-   */
-  held: boolean;
-  canCancel: boolean;
-}
+export type PendingReturn = AppApi.PendingReturn;
 
 /** A return canceled since a given time (the task manager's "Terminadas hoje"). */
-export interface CanceledReturn {
-  messageId: string;
-  agentId: string;
-  channelId: string;
-  channelKind: "channel" | "dm" | "task" | "file";
-  channelName: string | null;
-  threadId: string | null;
-  at: string;
-  about: string;
-  canceledAt: string;
-  /** A person, the agent itself, or null: its time found it couldn't come (the agent or the person left). */
-  canceledBy: { kind: "person"; userId: string; name: string } | { kind: "agent"; agentId: string } | null;
-}
+export type CanceledReturn = AppApi.CanceledReturn;
 
 /** A line is set at most a day ahead, and held at most a day past its time. */
 const RETURN_LIVES_MS = (2 * FOLLOW_UP_LIMITS.maxMinutes + 60) * 60_000;

@@ -211,18 +211,6 @@ html:not([data-pointer]) .reply-line__toggle:focus-visible {
   align-self: stretch;
 }
 
-/* The task a finished work closed, on the head's right: its words open it. */
-.reply-card__side-link {
-  padding: 0;
-  border: 0;
-  background: none;
-  color: inherit;
-  font: inherit;
-  cursor: pointer;
-}
-.reply-card__side-link:hover {
-  color: var(--ink2);
-}
 /* The agent's plan, opened by "Passos": ✓, the ring, an empty circle. */
 .reply-card__plan {
   display: flex;

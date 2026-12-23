@@ -1,4 +1,5 @@
 import { type Database, type Executor, eq, schema } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { caches } from "./cache";
@@ -41,13 +42,7 @@ export async function instinctModeOf(db: Executor, orgId: string): Promise<boole
   }) as Promise<boolean>;
 }
 
-export interface InstinctModeView {
-  on: boolean;
-  /** The owner's purchase rule's limit for one purchase, in cents; null: every purchase asks (`purchases.ts`). */
-  purchaseLimitCents: number | null;
-  /** Owners and administrators: the switch moves every agent of the workspace, a private one too. */
-  canEdit: boolean;
-}
+export type InstinctModeView = AppApi.InstinctMode;
 
 /** The switch as Configurações › Geral shows it: read by who configures the workspace. */
 export async function getInstinctMode(db: Database, userId: string, orgId: string): Promise<InstinctModeView> {

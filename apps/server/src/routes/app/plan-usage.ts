@@ -1,6 +1,6 @@
 import { agentPlanUsage, orgPlanUsage } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
-import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { z } from "@hono/zod-openapi";
+import { type AppDeps, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 import { AccountKind, PlanUsage, PlanWindow } from "./schemas";
 
 const tags = ["Usage"];
@@ -172,31 +172,26 @@ const AgentPlanUsage = z
 export function planUsageRoutes(deps: AppDeps) {
   const { db } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/usage/plans",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/usage/plans",
+    {
       summary: "Plan accounts by computer, each window split by agent, and the API per agent this month",
       request: { params: OrgParams },
       responses: { 200: json(OrgPlanUsage), ...errors },
-    }),
+    },
     async (c) => c.json(await orgPlanUsage(db, c.get("user").id, c.req.valid("param").orgId), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/usage",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/usage",
+    {
       summary: "An agent's month by account and day, and the account it thinks with now",
       request: { params: OrgParams.extend({ agentId: z.uuid() }) },
       responses: { 200: json(AgentPlanUsage), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json(await agentPlanUsage(db, c.get("user").id, orgId, agentId), 200);

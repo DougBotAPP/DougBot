@@ -46,7 +46,6 @@ export const PERSONAL_TEMPLATES = ["life", "health", "studies", "home", "travel"
 /** Every template: either list can be used in either mode, the mode only picks the one the gallery shows. */
 export const TEAM_TEMPLATES = [...BUSINESS_TEMPLATES, ...PERSONAL_TEMPLATES] as const;
 export type TeamTemplateId = (typeof TEAM_TEMPLATES)[number];
-export const isTeamTemplate = (v: unknown): v is TeamTemplateId => TEAM_TEMPLATES.includes(v as TeamTemplateId);
 type PersonalTemplateId = (typeof PERSONAL_TEMPLATES)[number];
 const isPersonalTemplate = (id: TeamTemplateId): id is PersonalTemplateId =>
   (PERSONAL_TEMPLATES as readonly string[]).includes(id);

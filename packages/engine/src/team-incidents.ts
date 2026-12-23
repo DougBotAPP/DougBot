@@ -381,6 +381,47 @@ function formatIncidentNoticeText(input: {
   return `${headerLines}\n\n${untrustedBlock("incident report", untrustedParts, 3500)}\n\n${directive}`;
 }
 
+/** What a failure only a person can put right asks of them, by its code: said by the server, with no turn of the Doug. */
+const PERSON_FIXES: readonly { codes: readonly string[]; pt: string; en: string }[] = [
+  {
+    codes: ["no_ai", "no_key", "missing_credential", "account_missing"],
+    pt: "Falta conectar uma IA.",
+    en: "It has no AI connected.",
+  },
+  {
+    codes: ["not_logged_in"],
+    pt: "A conta de IA precisa entrar de novo.",
+    en: "Its AI account needs to sign in again.",
+  },
+  {
+    codes: ["invalid_key", "provider_invalid_key", "credential_revoked", "credential_wrong_provider"],
+    pt: "A chave de IA não vale mais: troque por outra.",
+    en: "Its AI key no longer works: replace it.",
+  },
+  {
+    codes: ["no_credit", "provider_no_credit"],
+    pt: "O crédito da conta de IA acabou.",
+    en: "Its AI account is out of credit.",
+  },
+  { codes: ["budget_exceeded"], pt: "O orçamento de IA do mês acabou.", en: "This month's AI budget is used up." },
+  { codes: ["plan_limit"], pt: "O plano de IA chegou ao limite.", en: "Its AI plan reached its limit." },
+  {
+    codes: ["no_access", "provider_no_access", "model_unlisted", "model_refused"],
+    pt: "A conta de IA não tem acesso ao modelo escolhido.",
+    en: "Its AI account can't use the chosen model.",
+  },
+  { codes: ["disk_full"], pt: "O disco do computador está cheio.", en: "The computer's disk is full." },
+];
+
+function personFix(errorCode: string, pt: boolean): string {
+  const code = errorCode.replace(/^run\./, "");
+  const known = PERSON_FIXES.find((f) => f.codes.includes(code));
+  if (known) return pt ? known.pt : known.en;
+  return pt
+    ? "Só uma pessoa resolve: o motivo está na conversa."
+    : "Only a person can fix this: the conversation says why.";
+}
+
 function visibleIncidentLine(
   locale: ReturnType<typeof appLocale>,
   input: {
@@ -390,9 +431,12 @@ function visibleIncidentLine(
     routineName: string | null;
     link: string | null;
     cappedNote: boolean;
+    /** The code of a failure only a person can put right. */
+    personFixes: string | null;
   },
 ): string {
-  const pt = locale?.startsWith("pt");
+  const pt = locale?.startsWith("pt") === true;
+  const fix = input.personFixes ? `. ${personFix(input.personFixes, pt)}` : "";
   const who = `${input.targetName} (@${input.targetHandle})`;
   const linkSuffix = input.link ? ` · ${input.link}` : "";
   if (pt) {
@@ -405,7 +449,7 @@ function visibleIncidentLine(
             ? `falhou na rotina${input.routineName ? ` «${input.routineName}»` : ""}`
             : `falhou ao responder`;
     const budget = input.cappedNote ? " (limite horário de triagem automática atingido; aguardando revisão)" : "";
-    return `⚠ **${who}** ${what}${budget}${linkSuffix}`;
+    return `⚠ **${who}** ${what}${fix}${budget}${linkSuffix}`;
   }
   const what =
     input.kind === "stalled"
@@ -416,7 +460,7 @@ function visibleIncidentLine(
           ? `failed in routine${input.routineName ? ` «${input.routineName}»` : ""}`
           : "failed while answering";
   const budget = input.cappedNote ? " (hourly auto-triage limit reached; queued for review)" : "";
-  return `⚠ **${who}** ${what}${budget}${linkSuffix}`;
+  return `⚠ **${who}** ${what}${fix}${budget}${linkSuffix}`;
 }
 
 /**
@@ -640,7 +684,10 @@ export async function reportTeamIncident(
 
       const thread = await ensureIncidentsThread(tx, input.orgId, rightHand.id, accountableUserId);
       const mayRetry = !nonRetryable && retriesUsed < INCIDENT_RETRY_LIMIT;
-      const shouldWake = hourlyTurns < RIGHT_HAND_INCIDENT_TURNS_PER_HOUR;
+      const capped = hourlyTurns >= RIGHT_HAND_INCIDENT_TURNS_PER_HOUR;
+      // A sign-in, a key, a limit or a full disk: nothing for the Doug to diagnose, and an agent stopped by its plan
+      // would spend the Doug's. The line says what is needed; the notice waits for its next turn there.
+      const shouldWake = !capped && !nonRetryable;
 
       await tx.insert(teamIncidents).values({
         id: incidentId,
@@ -683,7 +730,8 @@ export async function reportTeamIncident(
           kind,
           routineName: input.routineName ?? null,
           link,
-          cappedNote: !shouldWake,
+          cappedNote: capped && !nonRetryable,
+          personFixes: nonRetryable ? errorCode : null,
         }),
         meta: {
           teamIncident: {
@@ -744,7 +792,7 @@ export async function reportTeamIncident(
       });
 
       return {
-        kind: shouldWake ? ("reported" as const) : ("budget_capped" as const),
+        kind: shouldWake || nonRetryable ? ("reported" as const) : ("budget_capped" as const),
         incidentId,
         channelId: thread.channelId,
         threadId: thread.threadId,

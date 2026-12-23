@@ -208,3 +208,32 @@ The API and worker health responses include a synthetic ranking check cached for
 require `secondBrain` to be `qmd`. A running server can report `portable` or `unavailable` independently of
 database readiness. Stage warnings contain no queries or row data. The separate upgrade test reads an old,
 unindexed decision and excludes a private match with both database drivers.
+
+## Addendum 2026-12-22: the query's vector without the wait
+
+Every run searches its memory before its model is called, so the vector's time is added to every answer. On DougBot's
+own server, over a week of 1,234 runs, that search took 1.0 s at the median and 2.4 s at the 90th percentile, most of
+the time a run spent getting ready. With the vector already kept it takes 0.05 to 0.1 s: the wait was the model, not
+the database.
+
+text-embeddings-inference on a CPU runs the 32-bit model and gains little from more threads. The compose file's
+`embeddings-fast` profile runs the maker's 8-bit file of the same model on llama.cpp. Medians on a Ryzen 9 9950X, for a
+query of 500 characters (the longest a run sends) with its instruction:
+
+| Threads | text-embeddings-inference | llama.cpp, 8 bits |
+| ---: | ---: | ---: |
+| 2 | 727 ms | 377 ms |
+| 8 | 459 ms | 120 ms |
+| 8, four queries at once | 1,555 ms | 456 ms |
+
+The two servers' vectors are interchangeable. Over 160 paragraphs of these records and 120 queries, the 8-bit vectors
+have a cosine similarity to the others of 0.9989 at the least; searching the old documents with the new queries, the
+first result is the same in 118 of 120, and the paragraph a query came from is first in 80 of 80, as before. So a server
+changes profile with no reindex, and the vectors keep the model's one name.
+
+1. The profile is new and `embeddings` stays: it runs the models llama.cpp's file isn't. Both answer at the same
+   address, so changing one for the other is one word in `COMPOSE_PROFILES`.
+2. A server that says it runs another model of `EMBEDDING_CATALOG` than the one asked for is refused
+   (`createOpenAIEmbeddings`): `embeddings-fast` with `EMBEDDING_MODEL=BAAI/bge-m3` leaves search on words, with the
+   reason in the error reports, and never stores one model's vectors under another's name.
+3. The model's file is one revision of the maker's repository, and the image is pinned by digest, for amd64 and arm64.

@@ -110,14 +110,6 @@ export async function triggerPerson(
   return m && ownTyped(m) && m.userId ? { id: m.userId, body: m.body } : null;
 }
 
-/** The message this run answers is the own words of the person it works for: what a rule or Push harder needs. */
-export async function askedInOwnWords(
-  ctx: Pick<ToolContext, "orgId" | "runId" | "triggerMessageId"> & { db: Executor },
-) {
-  const [author, person] = await Promise.all([triggerPerson(ctx), personBehindCall(ctx)]);
-  return author !== null && author.id === person;
-}
-
 /** The person's language for the lines written for them (a template's text, the weekly check's name). */
 export async function personLocale(db: Executor, userId: string | null, preferred?: string | null) {
   const [row] = userId ? await db.select({ locale: users.locale }).from(users).where(eq(users.id, userId)) : [];

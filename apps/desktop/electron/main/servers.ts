@@ -233,16 +233,6 @@ export const ownCookies = (origin: string, partition: string = partitionFor(orig
 
 // ───────────────────────────── the commands ─────────────────────────────
 
-/** The origin a page's address is on (`""` when it has none). */
-export function originOfPage(url: string | null): string {
-  if (!url) return "";
-  try {
-    return new URL(url).origin;
-  } catch {
-    return "";
-  }
-}
-
 /**
  * The welcome window, the popover or Preferences chose a server (the person confirmed it there): the window that shows
  * it comes forward, or one opens on it beside the others (docs/adr/doug-0156-desktop-multi-server-windows.md), on

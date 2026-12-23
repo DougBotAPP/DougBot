@@ -1,10 +1,67 @@
 import { afterEach, expect, test } from "bun:test";
 import { orgTopic } from "@dougbot/adapters";
 import { eq, schema } from "@dougbot/db";
+import {
+  addChannelMember,
+  buildRunContext,
+  createAgent,
+  createAgentRuns,
+  createOrganization,
+  enableCaches,
+  insertMessage,
+  peopleHere,
+} from "@dougbot/engine";
 import { browser, createTestServer, joinByInvitation, signUp, type TestServer } from "./harness";
 
 let t: TestServer;
-afterEach(() => t.close());
+afterEach(() => {
+  enableCaches(false);
+  return t.close();
+});
+
+test("07a9e29177 f9b9ef2d24: every rename updates both the author of an earlier message and the roster", async () => {
+  t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });
+  const person = browser(t);
+  await signUp(person, "bia@example.com");
+  const [user] = await t.db.select().from(schema.users).where(eq(schema.users.email, "bia@example.com"));
+  if (!user) throw Error("missing user");
+  const contexts: Array<() => Promise<string>> = [];
+  for (let i = 0; i < 2; i++) {
+    const {
+      organization: { id: orgId },
+      general: { id: channelId },
+    } = await createOrganization(t.db, user.id, { name: `Equipe ${i}` });
+    const agent = await createAgent(
+      t.db,
+      user.id,
+      orgId,
+      { name: "Dev", handle: "dev" },
+      { model: "claude-sonnet-5-5" },
+    );
+    await addChannelMember(t.db, user.id, orgId, channelId, { agentId: agent.id });
+    const m = await insertMessage(t.db, {
+      orgId,
+      channelId,
+      author: { type: "person", userId: user.id },
+      body: "@dev confira o relatório",
+    });
+    const [run] = await t.db.transaction((tx) => createAgentRuns(tx, m, [agent.id], "mention"));
+    if (!run) throw Error("missing run");
+    contexts.push(async () => {
+      const roster = await peopleHere(t.db, orgId);
+      const name = roster.find((p) => p.userId === user.id)?.name;
+      if (!name) throw Error("missing member");
+      const ctx = await buildRunContext(t.db, run, agent, { maxMessages: 10 });
+      expect(JSON.stringify(ctx.messages)).toContain(`[${name}]: @dev confira o relatório`);
+      return name;
+    });
+  }
+  enableCaches();
+  for (const name of ["bia", "Bia Souza", "Beatriz Ávila", "Bia Souza"]) {
+    if (name !== "bia") expect((await person("/api/auth/update-user", { json: { name } })).status).toBe(200);
+    for (const read of contexts) expect(await read()).toBe(name);
+  }
+});
 
 test("a sign-up whose name is its password makes no account", async () => {
   t = await createTestServer({ env: { ALLOW_SIGNUP: "true" } });

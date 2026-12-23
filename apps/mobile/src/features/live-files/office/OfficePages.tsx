@@ -89,18 +89,6 @@ export function DeckPage({ detail }: { detail: ArtifactDetail }) {
   );
 }
 
-/** A Word document's clean HTML (ADR 0198), for the file screen's isolated page. */
-export function useOfficeHtml(detail: ArtifactDetail | undefined, enabled: boolean) {
-  const orgId = useOrgId();
-  const preview = useOfficePreview(orgId, enabled && detail ? detail.id : null, detail?.shownVersion);
-  const html = preview.data?.kind === "document" ? preview.data.html : undefined;
-  return {
-    html,
-    failed: preview.isError || (preview.data !== undefined && html === undefined),
-    retry: () => void preview.refetch(),
-  };
-}
-
 /** A deck's slides as sketches draw them: pictures by their media name. */
 export function deckSketches(deck: DeckData): SketchSlide[] {
   return deck.slides

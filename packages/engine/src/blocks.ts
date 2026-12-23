@@ -1,5 +1,6 @@
 import { type PubSub, StorageError } from "@dougbot/adapters";
 import { and, count, type Database, type Executor, eq, inArray, isNotNull, isNull, lt, schema } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { type BlockSpec, type OpeningPick, parseBlockSpec, specActs, videoHooks } from "@dougbot/ui/blocks/spec";
 import { type ApprovalView, listApprovals } from "./approvals";
 import {
@@ -349,16 +350,7 @@ async function replyAsPerson(
  * A choice card's answer as the apps draw it (`choices.updated`); its questions are the artifact's content. A pick past
  * a question's last option is "Outra resposta": what was written is in `others`, at that question's place.
  */
-export interface ChoicesView {
-  id: string;
-  answer: {
-    userId: string;
-    picks: number[];
-    messageId: string | null;
-    at: string;
-    others?: (string | null)[];
-  } | null;
-}
+export type ChoicesView = AppApi.Choices;
 
 /**
  * A claim whose message was never posted (the process died between the two steps) stops holding the card after this:

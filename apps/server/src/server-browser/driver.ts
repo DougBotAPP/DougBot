@@ -5,6 +5,8 @@ import path from "node:path";
 import { pathToFileURL } from "node:url";
 import { type BrowserBatchCommand, exeName, findSidecar, type SidecarSources } from "@dougbot/adapters";
 import type { BrowserLink, BrowserReply, PageWork, ScreenImage, ServerBrowser } from "@dougbot/engine";
+import { captureDetails } from "@dougbot/tokens/browser-capture";
+import { jpegSize } from "@dougbot/tokens/images";
 import type { BrowserProxy } from "./proxy";
 
 /**
@@ -180,27 +182,6 @@ export function parseAnswer(stdout: string, stderr: string, exitCode: number | n
   return { success: false, data: null, error: why.slice(0, 2000) };
 }
 
-function jpegSize(bytes: Uint8Array): { width: number; height: number } | null {
-  if (bytes[0] !== 0xff || bytes[1] !== 0xd8) return null;
-  let i = 2;
-  while (i + 9 < bytes.length) {
-    if (bytes[i] !== 0xff) {
-      i++;
-      continue;
-    }
-    const marker = bytes[i + 1] as number;
-    const length = ((bytes[i + 2] as number) << 8) | (bytes[i + 3] as number);
-    if (marker >= 0xc0 && marker <= 0xcf && marker !== 0xc4 && marker !== 0xc8 && marker !== 0xcc) {
-      return {
-        height: ((bytes[i + 5] as number) << 8) | (bytes[i + 6] as number),
-        width: ((bytes[i + 7] as number) << 8) | (bytes[i + 8] as number),
-      };
-    }
-    i += 2 + length;
-  }
-  return null;
-}
-
 const STALE = /stale|unknown ref|ref\b.*\b(not found|no longer|invalid)|no element (for|matches) ref/i;
 const failure = (error: string): BrowserReply => ({
   ok: false,
@@ -318,26 +299,7 @@ export function createServerBrowser(options: ServerBrowserOptions): ServerBrowse
       // What Jev takes: each side 280 to 1568 pixels.
       if (!size || size.width < 280 || size.height < 280 || size.width > 1568 || size.height > 1568) return null;
       const sized = await run(session, "eval", ["[innerWidth, innerHeight]"], 5);
-      const inner = (sized.data as { result?: unknown } | null)?.result;
-      const viewport =
-        Array.isArray(inner) && typeof inner[0] === "number" && typeof inner[1] === "number"
-          ? { width: inner[0], height: inner[1] }
-          : size;
-      const annotations = (shot.data as { annotations?: unknown[] } | null)?.annotations ?? [];
-      const marks = annotations.flatMap((a) => {
-        const m = a as { ref?: string; number?: number; role?: string; name?: string; box?: Record<string, number> };
-        if (!m.ref || !m.box) return [];
-        return [
-          {
-            ref: m.ref.replace(/^@/, ""),
-            number: m.number ?? 0,
-            role: m.role ?? "",
-            ...(m.name ? { name: m.name } : {}),
-            box: { x: m.box.x ?? 0, y: m.box.y ?? 0, width: m.box.width ?? 0, height: m.box.height ?? 0 },
-          },
-        ];
-      });
-      return { data: Buffer.from(bytes).toString("base64"), width: size.width, height: size.height, viewport, marks };
+      return { data: Buffer.from(bytes).toString("base64"), ...captureDetails(size, shot.data, sized.data) };
     } catch (error) {
       options.log?.warn("server browser: capture failed", { error: String(error).slice(0, 200) });
       return null;

@@ -4,12 +4,22 @@ import {
   type DragEvent as ReactDragEvent,
   type KeyboardEvent as ReactKeyboardEvent,
   type PointerEvent as ReactPointerEvent,
-  type RefObject,
-  useEffect,
   useLayoutEffect,
-  useRef,
-  useState,
 } from "react";
+import {
+  animate,
+  bounce,
+  type CardGesture,
+  type DragContext,
+  dragInput,
+  EASE,
+  fly,
+  frame,
+  lift,
+  reduced,
+  useDragEngine,
+  withDropSpot,
+} from "@/lib/card-drag";
 import { awayAt, awayGroup, awayOf, lightAway } from "@/lib/drop-away";
 
 /**
@@ -95,132 +105,27 @@ type PickMove = Extract<Move, { kind: "pick" }>;
 /** What names a card on screen (`data-slot`): its item, with its group where an item shows in several. */
 const slotKey = (id: string, group: string, repeats?: boolean) => (repeats ? `${id}@${group}` : id);
 
-const HOLD_MS = 260;
-const MOUSE_SLOP = 5;
-const TOUCH_SLOP = 8;
 const FLIP_MS = 200;
-const EASE = "cubic-bezier(.2,.8,.2,1)";
-const LAND_EASE = "cubic-bezier(.2,.9,.25,1.15)";
-/** A dropped card the data never caught up with (a refused save) goes back to what the data says after this. */
-const HELD_MS = 4000;
 /** How close to an edge the board (sideways) or the page (up and down) starts scrolling under the card. */
 const EDGE = 60;
 const SCROLL_STEP = 12;
 /** A card leans up to this many degrees with its speed; a wide row much less, the same angle sweeps the page. */
 const CARD_LEAN = 6;
 const ROW_LEAN = 1.2;
-const DRAGGING = "issues-dragging";
-
-const reduced = () => typeof matchMedia === "function" && matchMedia("(prefers-reduced-motion: reduce)").matches;
-
-function animate(el: Element | null | undefined, frames: Keyframe[], options: KeyframeAnimationOptions) {
-  const target = el as HTMLElement | null | undefined;
-  return target && typeof target.animate === "function" ? target.animate(frames, options) : null;
-}
-
-const frame = (run: () => void) =>
-  typeof requestAnimationFrame === "function" ? requestAnimationFrame(run) : window.setTimeout(run, 16);
-const cancelFrame = (id: number) =>
-  typeof cancelAnimationFrame === "function" ? cancelAnimationFrame(id) : window.clearTimeout(id);
 
 interface Press {
   id: string;
   group: string;
   card: HTMLElement;
-  x: number;
-  y: number;
-  touch: boolean;
-  timer: number;
 }
 
-interface Gesture {
-  id: string;
+interface Gesture extends CardGesture {
   from: string;
-  fromIndex: number;
-  ghost: HTMLElement;
-  /** Where the pointer holds the card, from its corner. */
-  ox: number;
-  oy: number;
-  x: number;
-  y: number;
-  left0: number;
-  vx: number;
-  last: number;
-  row: boolean;
-  still: boolean;
-  raf: number;
   to: string;
-  index: number;
+  left0: number;
+  row: boolean;
   /** The place outside the board it is over (`to` is then `away:<where>`). */
   awayBox: HTMLElement | null;
-}
-
-/** The card's copy that follows the pointer (a list row inside a list of its own, so it keeps its grid). */
-function lift(card: HTMLElement, row: boolean) {
-  const rect = card.getBoundingClientRect();
-  const ghost = document.createElement("div");
-  ghost.className = "issue-ghost";
-  ghost.setAttribute("aria-hidden", "true");
-  ghost.inert = true;
-  ghost.style.width = `${rect.width}px`;
-  const clone = card.cloneNode(true) as HTMLElement;
-  // Canvases don't copy their pixels: each one is drawn again.
-  const from = card.querySelectorAll("canvas");
-  clone.querySelectorAll("canvas").forEach((canvas, i) => {
-    const source = from[i];
-    try {
-      if (source) canvas.getContext("2d")?.drawImage(source, 0, 0);
-    } catch {
-      return;
-    }
-  });
-  if (row) {
-    const list = document.createElement("ul");
-    list.className = "issue-list";
-    const item = document.createElement("li");
-    item.append(clone);
-    list.append(item);
-    ghost.append(list);
-  } else ghost.append(clone);
-  document.body.append(ghost);
-  return { ghost, rect };
-}
-
-/**
- * The copy flies to `to` and then `done` runs (at once without motion or a place to go). `into`: the place is smaller
- * than the card (a tab), so the copy shrinks into its middle and fades.
- */
-function fly(ghost: HTMLElement, to: DOMRect | undefined, ms: number, done: () => void, into = false) {
-  let finished = false;
-  const finish = () => {
-    if (finished) return;
-    finished = true;
-    done();
-  };
-  const flight =
-    to && !reduced()
-      ? animate(
-          ghost,
-          [
-            { transform: ghost.style.transform, opacity: 1 },
-            into
-              ? {
-                  // The copy turns about 30% 20% of itself (issues.css): that point goes to the place's middle.
-                  transform: `translate(${to.left + to.width / 2 - ghost.offsetWidth * 0.3}px, ${
-                    to.top + to.height / 2 - ghost.offsetHeight * 0.2
-                  }px) rotate(0deg) scale(.2)`,
-                  opacity: 0,
-                }
-              : { transform: `translate(${to.left}px, ${to.top}px) rotate(0deg) scale(1)`, opacity: 1 },
-          ],
-          { duration: ms, easing: LAND_EASE, fill: "forwards" },
-        )
-      : null;
-  if (!flight) return finish();
-  flight.onfinish = finish;
-  flight.oncancel = finish;
-  // A tab in the background runs no animation: the drop still lands.
-  window.setTimeout(finish, ms + 250);
 }
 
 /** A card that got done gives off a few pixels from its edges, in its agent's tones or the ink's. */
@@ -286,28 +191,12 @@ export function pixelBurst(el: HTMLElement, color: string | null) {
   frame(step);
 }
 
-interface EngineContext<T extends { id: string }> {
-  root: RefObject<HTMLDivElement | null>;
-  options: () => IssueDragOptions<T>;
-  move: () => Move | null;
-  setMove: (next: Move | null | ((m: Move | null) => Move | null)) => void;
-  say: (text: string) => void;
-}
-
 /** Everything that happens outside React's renders: the press, the copy, the page's listeners, the motion. */
-function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
-  let press: Press | null = null;
-  let gesture: Gesture | null = null;
+function createEngine<T extends { id: string }>(ctx: DragContext<IssueDragOptions<T>, Move>) {
   /** Where the cards were before the next render, to slide them from there. */
   let flip: Map<string, DOMRect> | null = null;
   /** What to do once the next render is on screen. */
   let after: (() => void) | null = null;
-  /** The click that ends a drag opens nothing; taken off when it comes, shortly after, or when the screen goes. */
-  let swallow: ((e: MouseEvent) => void) | null = null;
-  const unswallow = () => {
-    if (swallow) document.removeEventListener("click", swallow, true);
-    swallow = null;
-  };
 
   const groups = () => ctx.options().groups;
   const itemOf = (id: string) => {
@@ -335,28 +224,19 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
     const fromIndex = indexIn(p.group, p.id);
     if (!slot || !p.card.isConnected || fromIndex < 0) return;
     const row = slot.tagName === "LI";
-    const { ghost, rect } = lift(p.card, row);
+    const { gesture, rect } = lift(p.card, row ? "row" : "card", x, y);
     const g: Gesture = {
       id: p.id,
       from: p.group,
       fromIndex,
-      ghost,
-      ox: x - rect.left,
-      oy: y - rect.top,
-      x,
-      y,
-      left0: rect.left,
-      vx: 0,
-      last: row ? y : x,
+      ...gesture,
       row,
-      still: reduced(),
-      raf: 0,
+      left0: rect.left,
       to: p.group,
       index: fromIndex,
       awayBox: null,
     };
-    gesture = g;
-    document.body.classList.add(DRAGGING);
+    input.lift(g);
     const radius = getComputedStyle(p.card).borderRadius;
     ctx.setMove({
       kind: "drag",
@@ -373,7 +253,7 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
 
   /** A little weight: the card leans into the way it moves and settles when it stops. */
   function lean() {
-    const g = gesture;
+    const g = input.gesture;
     if (!g) return;
     const at = g.row ? g.y : g.x;
     g.vx = g.vx * 0.8 + (at - g.last) * 0.2;
@@ -387,7 +267,7 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
   }
 
   function tick() {
-    const g = gesture;
+    const g = input.gesture;
     if (!g) return;
     lean();
     // Over a place outside the board nothing scrolls: it stays under the pointer.
@@ -435,7 +315,7 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
 
   /** The group nearest the pointer, and the place in it: before the first card whose middle is below. */
   function place() {
-    const g = gesture;
+    const g = input.gesture;
     const el = ctx.root.current;
     if (!g || !el) return;
     if (ctx.options().away) {
@@ -480,20 +360,14 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
     ctx.setMove((m) => (m?.kind === "drag" && m.id === g.id ? { ...m, to, index } : m));
   }
 
-  function end(cancel: boolean) {
-    const g = gesture;
-    if (!g) return;
-    gesture = null;
-    cancelFrame(g.raf);
-    document.body.classList.remove(DRAGGING);
-    lightAway(null);
+  function end(g: Gesture, cancel: boolean) {
     if (cancel || (g.to === g.from && g.index === g.fromIndex)) return home(g);
     // Dropped on a place outside the board, it flies into that place.
     const away = awayOf(g.to) !== null;
     const spot = (
       away ? g.awayBox : ctx.root.current?.querySelector<HTMLElement>("[data-spot]")
     )?.getBoundingClientRect();
-    fly(g.ghost, spot, 220, () => commit(g, away ? undefined : spot), away);
+    fly(g.ghost, spot, away ? "away" : "card", 220, () => commit(g, away ? undefined : spot));
   }
 
   /** Back where it was: the others close the gap, the copy flies home, the card shows once it lands. */
@@ -506,7 +380,7 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
     }
     ctx.setMove({ kind: "home", id: g.id, from: g.from });
     after = () =>
-      fly(g.ghost, cardOf(g.id, g.from)?.getBoundingClientRect(), 260, () => {
+      fly(g.ghost, cardOf(g.id, g.from)?.getBoundingClientRect(), "card", 260, () => {
         g.ghost.remove();
         ctx.setMove((m) => (m?.kind === "home" && m.id === g.id ? null : m));
       });
@@ -532,10 +406,7 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
     const card = cardOf(id, to);
     card?.focus({ preventScroll: true });
     if (!card || reduced()) return;
-    animate(card, [{ transform: "scale(1.03)" }, { transform: "scale(.99)" }, { transform: "none" }], {
-      duration: 380,
-      easing: EASE,
-    });
+    bounce(card);
     if (result.changed && from !== to) for (const group of [from, to]) bump(group);
     if (result.burst !== undefined) pixelBurst(card, result.burst);
   }
@@ -601,151 +472,42 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
     if (item) ctx.say(ctx.options().words.canceled(item));
   }
 
+  const input = dragInput<Press, Gesture, PickMove>({
+    dragging: "issues-dragging",
+    start,
+    lean,
+    place,
+    end,
+    cancelPick,
+    step,
+    picked: () => {
+      const m = ctx.move();
+      return m?.kind === "pick" ? m : null;
+    },
+    pickedElement: (m) => cardOf(m.id, m.to),
+    onBoard: (target) => target instanceof Element && !!target.closest(".issues-boardwrap, .issues-groups"),
+    dropPick,
+    clearTarget: () => lightAway(null),
+  });
+
   return {
+    remember,
+    attach: input.attach,
+
     pointerDown(e: ReactPointerEvent<HTMLElement>, item: T, group: string) {
-      if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || ctx.move() || gesture) return;
+      if (e.button !== 0 || e.ctrlKey || e.metaKey || e.shiftKey || e.altKey || ctx.move() || input.gesture) return;
       if (e.target instanceof Element && e.target.closest("button, input, textarea, select")) return;
-      if (press) window.clearTimeout(press.timer);
-      const p: Press = {
-        id: item.id,
-        group,
-        card: e.currentTarget,
-        x: e.clientX,
-        y: e.clientY,
-        touch: e.pointerType === "touch",
-        timer: 0,
-      };
-      press = p;
-      // On a finger, a hold picks the card up; a quick swipe still scrolls the board.
-      if (p.touch)
-        p.timer = window.setTimeout(() => {
-          if (press !== p) return;
-          press = null;
-          navigator.vibrate?.(8);
-          start(p, p.x, p.y);
-        }, HOLD_MS);
+      input.pressAt(e, { id: item.id, group, card: e.currentTarget });
     },
 
     keyDown(e: ReactKeyboardEvent<HTMLElement>, item: T, group: string) {
       if (e.key !== " " || e.repeat || e.defaultPrevented || e.metaKey || e.ctrlKey || e.altKey) return;
-      if (ctx.move() || gesture) return;
+      if (ctx.move() || input.gesture) return;
       const fromIndex = indexIn(group, item.id);
       if (fromIndex < 0) return;
       e.preventDefault();
       ctx.setMove({ kind: "pick", id: item.id, from: group, fromIndex, to: group, index: fromIndex });
       ctx.say(ctx.options().words.picked(item));
-    },
-
-    /** The page's listeners while the screen is open; the returned function takes them off. */
-    attach() {
-      const onMove = (e: PointerEvent) => {
-        if (gesture) {
-          gesture.x = e.clientX;
-          gesture.y = e.clientY;
-          lean();
-          place();
-          return;
-        }
-        const p = press;
-        if (!p) return;
-        const distance = Math.hypot(e.clientX - p.x, e.clientY - p.y);
-        if (p.touch) {
-          if (distance > TOUCH_SLOP) {
-            window.clearTimeout(p.timer);
-            press = null;
-          }
-          return;
-        }
-        if (distance > MOUSE_SLOP) {
-          press = null;
-          start(p, e.clientX, e.clientY);
-        }
-      };
-      const onUp = () => {
-        if (press) window.clearTimeout(press.timer);
-        press = null;
-        if (!gesture) return;
-        end(false);
-        unswallow();
-        // Only the click that ends the drag, on the board or the list: a click elsewhere (the toast's Desfazer)
-        // goes through.
-        const stop = (e: MouseEvent) => {
-          const on = e.target instanceof Element && e.target.closest(".issues-boardwrap, .issues-groups");
-          unswallow();
-          if (!on) return;
-          e.preventDefault();
-          e.stopPropagation();
-        };
-        swallow = stop;
-        document.addEventListener("click", stop, true);
-        window.setTimeout(() => {
-          if (swallow === stop) unswallow();
-        }, 60);
-      };
-      const onCancel = () => {
-        if (press) window.clearTimeout(press.timer);
-        press = null;
-        if (gesture) end(true);
-      };
-      // A press anywhere but on the picked card puts it back.
-      const onDown = (e: PointerEvent) => {
-        const m = ctx.move();
-        if (m?.kind !== "pick") return;
-        if (!(e.target instanceof Node && cardOf(m.id, m.to)?.contains(e.target))) cancelPick(m, false);
-      };
-      const onKey = (e: KeyboardEvent) => {
-        if (gesture) {
-          if (e.key !== "Escape") return;
-          e.preventDefault();
-          e.stopPropagation();
-          return end(true);
-        }
-        const m = ctx.move();
-        if (m?.kind !== "pick") return;
-        if (e.key === "Tab") return cancelPick(m, false);
-        if (!["ArrowLeft", "ArrowRight", "ArrowUp", "ArrowDown", " ", "Enter", "Escape"].includes(e.key)) return;
-        e.preventDefault();
-        e.stopPropagation();
-        if (e.key === "Escape") cancelPick(m, true);
-        else if (e.key === " " || e.key === "Enter") dropPick(m);
-        else step(m, e.key);
-      };
-      // While a card is held, a finger moves it instead of the page, and a long press opens no menu.
-      const onTouch = (e: TouchEvent) => {
-        if (gesture) e.preventDefault();
-      };
-      const onMenu = (e: Event) => {
-        if (gesture || press?.touch) e.preventDefault();
-      };
-      document.addEventListener("pointermove", onMove);
-      document.addEventListener("pointerup", onUp);
-      document.addEventListener("pointercancel", onCancel);
-      document.addEventListener("pointerdown", onDown, true);
-      document.addEventListener("keydown", onKey, true);
-      document.addEventListener("touchmove", onTouch, { passive: false });
-      document.addEventListener("contextmenu", onMenu, true);
-      window.addEventListener("blur", onCancel);
-      return () => {
-        document.removeEventListener("pointermove", onMove);
-        document.removeEventListener("pointerup", onUp);
-        document.removeEventListener("pointercancel", onCancel);
-        document.removeEventListener("pointerdown", onDown, true);
-        document.removeEventListener("keydown", onKey, true);
-        document.removeEventListener("touchmove", onTouch);
-        document.removeEventListener("contextmenu", onMenu, true);
-        window.removeEventListener("blur", onCancel);
-        unswallow();
-        if (press) window.clearTimeout(press.timer);
-        press = null;
-        const g = gesture;
-        gesture = null;
-        if (g) {
-          cancelFrame(g.raf);
-          g.ghost.remove();
-          document.body.classList.remove(DRAGGING);
-          lightAway(null);
-        }
-      };
     },
 
     /** After each render, before it paints: the cards slide from where they were, and what waited for it runs. */
@@ -783,16 +545,6 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
         ctx.setMove((m) => (m === move ? null : m));
       }
     },
-
-    /** A drop the data never takes (a refused save) stops waiting. */
-    hold(move: Move | null) {
-      if (move?.kind !== "held") return;
-      const timer = window.setTimeout(() => {
-        remember();
-        ctx.setMove((m) => (m === move ? null : m));
-      }, HELD_MS);
-      return () => window.clearTimeout(timer);
-    },
   };
 }
 
@@ -801,30 +553,8 @@ function createEngine<T extends { id: string }>(ctx: EngineContext<T>) {
  * would land in, the props of a card (`card`), and the line a screen reader hears (`live`).
  */
 export function useIssueDrag<T extends { id: string }>(options: IssueDragOptions<T>) {
-  const root = useRef<HTMLDivElement>(null);
-  const [move, setMove] = useState<Move | null>(null);
-  const [live, setLive] = useState("");
-  const moveRef = useRef(move);
-  moveRef.current = move;
-  const optionsRef = useRef(options);
-  optionsRef.current = options;
-  const [engine] = useState(() =>
-    createEngine<T>({
-      root,
-      options: () => optionsRef.current,
-      move: () => moveRef.current,
-      // Known at once, before React renders it: two quick keys or a press right after a pick see the latest move.
-      setMove: (next) => {
-        const value = typeof next === "function" ? next(moveRef.current) : next;
-        moveRef.current = value;
-        setMove(value);
-      },
-      say: setLive,
-    }),
-  );
-  useEffect(() => engine.attach(), [engine]);
+  const { root, move, live, engine } = useDragEngine(options, createEngine<T>);
   useLayoutEffect(() => engine.settle(move));
-  useEffect(() => engine.hold(move), [engine, move]);
 
   const itemOf = (id: string) => {
     for (const g of options.groups) {
@@ -843,20 +573,8 @@ export function useIssueDrag<T extends { id: string }>(options: IssueDragOptions
     const taken = (i: T) => i.id === m.id && group === m.from;
     if (m.kind === "home") return items.map((i) => card(i, taken(i) ? "landing" : undefined));
     if (m.kind === "drag") {
-      const out: DragEntry<T>[] = [];
       const spot: DragEntry<T> = { kind: "spot", key: `spot:${m.to}:${m.index}`, style: m.style };
-      let k = 0;
-      for (const i of items) {
-        if (taken(i)) {
-          out.push(card(i, "hidden"));
-          continue;
-        }
-        if (m.to === group && k === m.index) out.push(spot);
-        out.push(card(i));
-        k++;
-      }
-      if (m.to === group && m.index >= k) out.push(spot);
-      return out;
+      return withDropSpot(items, taken, card, spot, m.to === group ? m.index : null);
     }
     // Picked or just dropped: the card shows where it goes.
     const item = itemOf(m.id) ?? (m.kind === "held" ? (m.item as T) : undefined);

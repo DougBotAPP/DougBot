@@ -7,7 +7,7 @@ import {
   removeAgentSecret,
   saveSecretRequestToVault,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import {
   type AppDeps,
   body,
@@ -17,7 +17,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 import { SecretToVaultInput, VaultItem, vaultCall, vaultDepsOf } from "./vault";
 
@@ -121,6 +121,7 @@ const AgentParams = OrgParams.extend({ agentId: z.uuid() });
 export function secretRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const sandbox = () => {
     const s = deps.extras?.sandbox;
@@ -128,28 +129,22 @@ export function secretRoutes(deps: AppDeps) {
     return s;
   };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/secret-requests/{requestId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/secret-requests/{requestId}",
+    {
       summary: "A secret an agent asked you for",
       request: { params: RequestParams },
       responses: { 200: json(SecretRequest), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, requestId } = c.req.valid("param");
       return c.json(await getSecretRequest(db, c.get("user").id, orgId, requestId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/secret-requests/{requestId}/deliver",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/secret-requests/{requestId}/deliver",
+    {
       summary:
         "Send the sealed secret to the agent's computer and optionally save it to the Vault; the agent continues",
       request: {
@@ -157,7 +152,7 @@ export function secretRoutes(deps: AppDeps) {
         body: body(z.object({ box: SecretBox, vault: SecretToVaultInput.optional() })),
       },
       responses: { 200: json(SecretRequest), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, requestId } = c.req.valid("param");
       const { box, vault } = c.req.valid("json");
@@ -174,16 +169,13 @@ export function secretRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/secret-requests/{requestId}/decline",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/secret-requests/{requestId}/decline",
+    {
       summary: "Decline an agent's secret request; the agent continues without it",
       request: { params: RequestParams },
       responses: { 200: json(SecretRequest), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, requestId } = c.req.valid("param");
       const view = await declineSecret(
@@ -197,18 +189,15 @@ export function secretRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/secret-requests/{requestId}/vault",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/secret-requests/{requestId}/vault",
+    {
       summary: "Save to the Vault what you just sent: a site's password as a login, a variable as a key",
       description:
         "Only the person the request was for (403), once it is delivered (409 `vault.request_not_delivered`). A file or a verification code is never saved (400 `vault.request_not_savable`). A team item takes `manage_credentials` (403 `vault.team_needs_permission`). Recorded in the audit log, never with the value (ADR 0144).",
       request: { params: RequestParams, body: body(SecretToVaultInput) },
       responses: { 200: json(VaultItem), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, requestId } = c.req.valid("param");
       const input = c.req.valid("json");
@@ -219,35 +208,29 @@ export function secretRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/secrets",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/secrets",
+    {
       summary: "Secrets on the agent's computers (names only; the agent's owner or an admin)",
       request: { params: AgentParams },
       responses: { 200: json(z.object({ secrets: z.array(AgentSecret) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json({ secrets: await listAgentSecrets(db, c.get("user").id, orgId, agentId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/agents/{agentId}/secrets/{name}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/agents/{agentId}/secrets/{name}",
+    {
       summary: "Remove a secret from the agent's computer (and the file holding it)",
       request: {
         params: AgentParams.extend({ name: z.string().regex(/^[A-Z][A-Z0-9_]{0,63}$/) }),
         query: z.object({ machineId: z.uuid().optional() }),
       },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId, name } = c.req.valid("param");
       const { machineId } = c.req.valid("query");

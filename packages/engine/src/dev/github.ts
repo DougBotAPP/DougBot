@@ -1,4 +1,5 @@
 import type { Database } from "@dougbot/db";
+import type { DevAct, DevGitHubMiss } from "@dougbot/ui/dev-pull";
 import { recordAudit } from "../audit";
 import { actingFor } from "../audit-chain";
 import { connectorScope } from "../connectors/catalog";
@@ -39,8 +40,7 @@ const ACTS = {
   merge: { tool: "merge_pull_request", scope: "pr.merge" },
   rerun: { tool: "actions_run_trigger", scope: "actions.run" },
   issues: { tool: "list_issues", scope: "issues.read" },
-} as const;
-export type DevAct = keyof typeof ACTS;
+} as const satisfies Record<DevAct, { tool: string; scope: string }>;
 
 const PERMISSIONS: Record<DevAct, AppPermissions[]> = {
   // Most first: an installation that hasn't accepted one of them answers for the rest.
@@ -67,7 +67,7 @@ const PERMISSIONS: Record<DevAct, AppPermissions[]> = {
   issues: [{ issues: "read", pull_requests: "read" }, { issues: "read" }],
 };
 
-export type DevGitHubMiss = "not_connected" | "repo_not_allowed" | "no_access" | "not_installed" | "unreachable";
+export type { DevAct, DevGitHubMiss } from "@dougbot/ui/dev-pull";
 
 /** GitHub can't be reached for this, with why as a word the apps explain. */
 export class DevGitHubError extends ConflictError {

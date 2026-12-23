@@ -27,9 +27,7 @@ export class TtlCache<V> {
   /** Secondary index by leading `<orgId>:` prefix so `deletePrefix` is O(keys in org) instead of O(max). */
   private readonly byPrefix = new Map<string, Set<string>>();
   /** Loads under way by key: a miss while one runs waits for it instead of reading the database again. */
-  private readonly loading = new Map<string, { cancelled: boolean; clearGeneration: number; value: Promise<V> }>();
-  /** Bumped only on `clear()`, so per-key/per-org invalidations never disrupt unrelated tenants' in-flight loads. */
-  private clearGeneration = 0;
+  private readonly loading = new Map<string, Promise<V>>();
   constructor(
     private readonly ttlMs: number,
     private readonly max = 5000,
@@ -60,7 +58,7 @@ export class TtlCache<V> {
     if (bucket.size === 0) this.byPrefix.delete(prefix);
   }
 
-  get(key: string): V | undefined {
+  private entry(key: string) {
     const e = this.entries.get(key);
     if (!e) return undefined;
     if (e.expires < Date.now()) {
@@ -72,10 +70,15 @@ export class TtlCache<V> {
       this.entries.delete(key);
       this.entries.set(key, e);
     }
-    return e.value;
+    return e;
+  }
+
+  get(key: string): V | undefined {
+    return this.entry(key)?.value;
   }
 
   set(key: string, value: V) {
+    this.loading.delete(key);
     const existed = this.entries.has(key);
     if (existed) {
       this.entries.delete(key);
@@ -118,54 +121,25 @@ export class TtlCache<V> {
   /** An invalidation, here only: another process's, which it already told everyone. */
   apply(op: CacheOp, key: string) {
     if (op === "clear") {
-      this.clearGeneration++;
       this.entries.clear();
       this.byPrefix.clear();
-      for (const load of this.loading.values()) load.cancelled = true;
       this.loading.clear();
       return;
     }
     if (op === "delete") {
       if (this.entries.delete(key)) this.indexRemove(key);
-      const running = this.loading.get(key);
-      if (running) {
-        running.cancelled = true;
-        this.loading.delete(key);
-      }
+      this.loading.delete(key);
       return;
     }
-    // `deletePrefix`: fast O(org keys) path when prefix starts with an indexed `<orgId>:` segment.
-    const rootPrefix = this.prefixOf(key);
-    if (rootPrefix && key.startsWith(rootPrefix)) {
-      const bucket = this.byPrefix.get(rootPrefix);
-      if (bucket) {
-        if (key === rootPrefix) {
-          for (const k of bucket) this.entries.delete(k);
-          this.byPrefix.delete(rootPrefix);
-        } else {
-          for (const k of bucket) {
-            if (k.startsWith(key)) {
-              this.entries.delete(k);
-              bucket.delete(k);
-            }
-          }
-          if (bucket.size === 0) this.byPrefix.delete(rootPrefix);
-        }
-      }
-    } else {
-      for (const k of this.entries.keys()) {
-        if (k.startsWith(key)) {
-          this.entries.delete(k);
-          this.indexRemove(k);
-        }
-      }
-    }
-    for (const [k, running] of this.loading) {
+    const root = this.prefixOf(key);
+    const candidates = root ? (this.byPrefix.get(root) ?? []) : this.entries.keys();
+    for (const k of candidates) {
       if (k.startsWith(key)) {
-        running.cancelled = true;
-        this.loading.delete(k);
+        this.entries.delete(k);
+        this.indexRemove(k);
       }
     }
+    for (const k of this.loading.keys()) if (k.startsWith(key)) this.loading.delete(k);
   }
 
   /**
@@ -176,29 +150,24 @@ export class TtlCache<V> {
    */
   async getOrLoad(key: string, load: () => Promise<V>, keep?: (value: V) => boolean): Promise<V> {
     if (!enabled) return load();
-    const hit = this.entries.get(key);
-    if (hit && hit.expires >= Date.now()) {
-      if (this.entries.size > this.max >> 1) {
-        this.entries.delete(key);
-        this.entries.set(key, hit);
-      }
-      return hit.value;
-    }
-    if (hit) {
-      this.entries.delete(key);
-      this.indexRemove(key);
-    }
+    const hit = this.entry(key);
+    if (hit) return hit.value;
     const running = this.loading.get(key);
-    if (running && !running.cancelled) {
-      const value = await running.value;
+    if (running) {
+      const value = await running;
       return (keep?.(value) ?? true) ? value : load();
     }
-    const startedClear = this.clearGeneration;
-    const mine = { cancelled: false, clearGeneration: startedClear, value: load() };
+    // Register before invoking user code. A write, including one in load or keep, retires this exact read.
+    const { promise: mine, resolve, reject } = Promise.withResolvers<V>();
     this.loading.set(key, mine);
     try {
-      const value = await mine.value;
-      if (!mine.cancelled && this.clearGeneration === startedClear && (keep?.(value) ?? true)) this.set(key, value);
+      resolve(load());
+    } catch (error) {
+      reject(error);
+    }
+    try {
+      const value = await mine;
+      if ((keep?.(value) ?? true) && this.loading.get(key) === mine) this.set(key, value);
       return value;
     } finally {
       if (this.loading.get(key) === mine) this.loading.delete(key);
@@ -375,18 +344,6 @@ export function rememberChannelLatestOrg(orgId: string, channelId: string): void
 /** Evicts a channel's cached latest-message page. */
 export function invalidateChannelLatest(orgId: string, channelId: string): void {
   caches.channelLatest.delete(`${orgId}:${channelId}`);
-}
-
-/** Evicts a channel's cached latest-message page when only `channelId` is known (e.g. from a channel pub/sub event). */
-export function invalidateChannelLatestByChannel(channelId: string): void {
-  const orgId = channelLatestOrg.get(channelId);
-  if (orgId) caches.channelLatest.delete(`${orgId}:${channelId}`);
-}
-
-/** Evicts a cached message row and (when known) its channel's latest-message page. */
-export function invalidateRecentMessage(orgId: string, messageId: string, channelId?: string): void {
-  caches.recentMessages.delete(`${orgId}:${messageId}`);
-  if (channelId) caches.channelLatest.delete(`${orgId}:${channelId}`);
 }
 
 /** Evicts a cached message row when only `channelId` + `messageId` are known (e.g. from a channel pub/sub event). */

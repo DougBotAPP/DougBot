@@ -18,6 +18,7 @@ import {
   listMachineLinks,
   MULTI_MACHINE_LEAD_LINE,
   multiMachinePrompt,
+  openDm,
   type RouterStrategy,
   type RoutingCandidate,
   resolveOrgMachine,
@@ -32,7 +33,7 @@ import {
   withListingMemo,
   workspaceMachineRoster,
 } from "../src";
-import { loadTeam } from "../src/team";
+import { loadTeam, TEAM_IN_PROMPT } from "../src/team";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { pairMachine, RUNNER } from "./machine-fixtures";
 
@@ -75,11 +76,11 @@ async function pcAndNotebook() {
   return { pc, notebook, builder, tester };
 }
 
-async function runOf(agentId: string, body: string): Promise<AgentRun> {
+async function runOf(agentId: string, body: string, channelId = f.general.id): Promise<AgentRun> {
   const { insertMessage } = await import("../src");
   const trigger = await insertMessage(f.db, {
     orgId: f.org.id,
-    channelId: f.general.id,
+    channelId,
     author: { type: "person", userId: f.owner.id },
     body,
   });
@@ -88,10 +89,10 @@ async function runOf(agentId: string, body: string): Promise<AgentRun> {
     .values({
       orgId: f.org.id,
       agentId,
-      channelId: f.general.id,
+      channelId,
       threadRootId: trigger.id,
       triggerMessageId: trigger.id,
-      trigger: "mention",
+      trigger: channelId === f.general.id ? "mention" : "dm",
       hop: 1,
       stretchId: trigger.id,
     })
@@ -213,6 +214,59 @@ test("the team, the channel's members and find_agent say which computer each age
   expect(onlineOnly).toContain("@builder");
   expect(onlineOnly).not.toContain("@tester");
 });
+
+test("269e02d27a e2c659ee57: a counted team looks up only the conversation's computers", async () => {
+  f = await setup();
+  const { db, org, agent, owner } = f;
+  const dm = await openDm(db, owner.id, org.id, { agentId: agent.id });
+  const direct = await runOf(agent.id, "Onde cada pessoa trabalha?", dm.id);
+  const read = (run: AgentRun) =>
+    countQueries(async () =>
+      systemText(
+        (
+          await buildRunContext(db, run, agent, {
+            maxMessages: 20,
+            toolsAvailable: true,
+            team: true,
+            ai: { gateway: f.gateway },
+          })
+        ).system,
+      ),
+    );
+  await read(direct);
+  const alone = await read(direct);
+  await pcAndNotebook();
+  const channel = await runOf(agent.id, "@dev confira os computadores");
+  let size = 2;
+  for (const n of [TEAM_IN_PROMPT, TEAM_IN_PROMPT + 1, TEAM_IN_PROMPT + 3]) {
+    while (size < n) {
+      const handle = `colega${++size}`;
+      await createAgent(
+        db,
+        owner.id,
+        org.id,
+        { name: handle, handle, credentialId: f.credential.id },
+        { model: agent.model },
+      );
+    }
+    const here = await read(channel);
+    expect(here.result).toContain("# Computers in this conversation");
+    expect(here.result).toContain('computer "PC"');
+    expect(here.result).toContain('computer "Notebook"');
+    const one = await read(direct);
+    expect(one.result).toContain("find_agent");
+    if (n === TEAM_IN_PROMPT) {
+      expect(one.result).toContain("@builder (Builds the app, computer: PC)");
+      expect(one.result).toContain("@tester (Runs the tests, computer: Notebook)");
+      expect(one.queries).toBeGreaterThan(alone.queries);
+    } else {
+      expect(one.result).toContain(`${n} other agents work in this organization.`);
+      expect(one.result).not.toContain("computer: PC");
+      expect(one.result).not.toContain("computer: Notebook");
+      expect(one.queries).toBe(alone.queries);
+    }
+  }
+}, 30000);
 
 test("a channel across two computers: each agent reads where the others work and how to split the work; the lead too", async () => {
   f = await setup();

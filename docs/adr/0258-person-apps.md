@@ -24,3 +24,8 @@ ADR 0031 §7 kept the person's real desktop behind opt-ins and custom helpers. M
 
 - Agents on connected desktop computers can automate native apps across macOS, Windows, and Linux without disrupting the user's mouse/keyboard, while DougBot's own UI and approvals remain unreachable.
 - Custom-drawn canvases without accessibility trees expose few or no refs; `apps_read` informs the agent when no controls are exposed.
+
+## Addendum (2026-12-22): every act in a person's app is approved
+
+Point 5 no longer describes the code. Each exact `apps_act` needs the owner's approval, whatever the control is called, so
+the list of costly words (`costlyElement`) had no caller left and is gone.

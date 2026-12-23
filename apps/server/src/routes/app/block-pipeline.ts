@@ -6,11 +6,11 @@ import {
   orchestrateBlockNextStep,
 } from "@dougbot/engine";
 import { CONTENT_KINDS, PIPELINE_ACTIONS, PIPELINE_STAGES } from "@dougbot/ui/blocks/pipeline";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import type { Context } from "hono";
 import { apiError, errorResponse } from "../../http/errors";
 import { BlockState } from "./artifacts";
-import { type AppDeps, body, createAppRouter, errors, json, requireSession, security } from "./context";
+import { type AppDeps, body, createAppRouter, errors, json, requireSession, sessionRoutes } from "./context";
 import { PORTAL_SENDS_PER_PERSON } from "./portal";
 
 const tags = ["Artifacts"];
@@ -232,6 +232,7 @@ const unavailable = errorResponse("The approval portal isn't available right now
  */
 export function blockPipelineRoutes(deps: AppDeps) {
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   const pipeline = (): ContentPipelineDeps => {
     const a = deps.extras?.artifacts;
@@ -257,12 +258,9 @@ export function blockPipelineRoutes(deps: AppDeps) {
       : apiError(c, 502, "portal.unavailable", "The approval portal isn't available right now");
   };
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/blocks/{artifactId}/pipeline/plan",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/blocks/{artifactId}/pipeline/plan",
+    {
       summary:
         "A content block's next step: its stage, what Jev suggests and the choices (agents, clients, weeks, files)",
       description:
@@ -277,7 +275,7 @@ export function blockPipelineRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Plan), ...errors, 429: limited, 502: unavailable },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const user = c.get("user");
@@ -290,12 +288,9 @@ export function blockPipelineRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/blocks/{artifactId}/pipeline/approve",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/blocks/{artifactId}/pipeline/approve",
+    {
       summary: "Approve a content block's work from one of its buttons: the block then waits on its next step",
       description:
         "Kept in the block's state for everyone (`block.state`, `_pipeline`), which the agents read too: they leave the next step to the panel.",
@@ -317,7 +312,7 @@ export function blockPipelineRoutes(deps: AppDeps) {
         429: limited,
         502: unavailable,
       },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const user = c.get("user");
@@ -330,12 +325,9 @@ export function blockPipelineRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/blocks/{artifactId}/pipeline/execute",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/blocks/{artifactId}/pipeline/execute",
+    {
       summary: "Do the next step a person confirmed for a content block, once per request",
       description:
         "A card in Gestão (with its producer), files on the card the work has, the client's approval, a hand-off in the conversation, or one card per chosen post. Gestão's steps need `assign_work`. The same `clientRequestId` answers what was done with `deduplicated: true`; another step still running is `409 pipeline.busy`.",
@@ -377,7 +369,7 @@ export function blockPipelineRoutes(deps: AppDeps) {
         429: limited,
         502: unavailable,
       },
-    }),
+    },
     async (c) => {
       const { orgId, artifactId } = c.req.valid("param");
       const user = c.get("user");

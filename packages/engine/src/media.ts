@@ -1,4 +1,5 @@
 import { and, count, type Database, type Executor, eq, gte, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { caches } from "./cache";
 
 /**
@@ -59,15 +60,7 @@ export type GifRating = (typeof GIF_RATINGS)[number];
 export const AGENT_MEDIA_LEVELS = ["never", "sometimes", "often"] as const;
 export type AgentMediaLevel = (typeof AGENT_MEDIA_LEVELS)[number];
 
-export interface GifMedia {
-  kind: "gif";
-  provider: "giphy";
-  id: string;
-  /** The provider's title (outside text: never read by a model without `untrustedBlock`). */
-  title: string;
-  width: number;
-  height: number;
-}
+export type GifMedia = AppApi.GifMedia;
 
 export interface StickerMedia {
   kind: "sticker";

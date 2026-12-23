@@ -99,66 +99,6 @@ export function pixelBurst(at: { x: number; y: number }, _tones?: readonly strin
   requestAnimationFrame(frame);
 }
 
-/** How long the confetti falls, in seconds. */
-const CONFETTI_SECONDS = 1.2;
-
-/**
- * Confetti from a point on screen, for a moment that ends something well (the invitations sent, ADR 0090): small
- * round-ended petals in the lime, the silver and the page's ink, thrown up and falling for about a second on a canvas
- * over the whole window, then removed.
- */
-export function pixelConfetti(at: { x: number; y: number }) {
-  if (typeof window === "undefined") return;
-  const W = window.innerWidth;
-  const H = window.innerHeight;
-  const o = overlay({ left: 0, top: 0, width: W, height: H });
-  if (!o) return;
-  const { canvas, ctx } = o;
-  const ink = getComputedStyle(document.documentElement).getPropertyValue("--ink").trim() || "#151514";
-  const tones = [...sparkTones(), ink];
-  // In pixels per second: thrown up and a little to the right, slowed by the air, pulled down.
-  const parts = Array.from({ length: 46 }, (_, i) => {
-    const a = -Math.PI / 2 + (Math.random() - 0.5) * 2.4;
-    const sp = (3 + Math.random() * 4.5) * 60;
-    return {
-      x: at.x,
-      y: at.y,
-      vx: Math.cos(a) * sp + 72,
-      vy: Math.sin(a) * sp,
-      color: tones[i % tones.length] ?? ink,
-      size: 4 + Math.random() * 3,
-      turn: Math.random() * Math.PI,
-      spin: (Math.random() - 0.5) * 12,
-    };
-  });
-  const start = performance.now();
-  let last = start;
-  const frame = (now: number) => {
-    const dt = Math.min(0.05, (now - last) / 1000);
-    const t = (now - start) / 1000;
-    last = now;
-    ctx.clearRect(0, 0, W, H);
-    ctx.globalAlpha = Math.max(0, 1 - t / (CONFETTI_SECONDS - 0.03));
-    const drag = 0.985 ** (dt * 60);
-    for (const p of parts) {
-      p.x += p.vx * dt;
-      p.y += p.vy * dt;
-      p.vy += 576 * dt;
-      p.vx *= drag;
-      p.turn += p.spin * dt;
-      // A petal turning in the air: as wide as it is long face-on, a sliver edge-on.
-      const w = Math.max(1, p.size * Math.abs(Math.cos(p.turn)));
-      ctx.fillStyle = p.color;
-      ctx.beginPath();
-      ctx.ellipse(p.x, p.y, w / 2, p.size / 2, p.turn * 0.3, 0, Math.PI * 2);
-      ctx.fill();
-    }
-    if (t < CONFETTI_SECONDS) requestAnimationFrame(frame);
-    else canvas.remove();
-  };
-  requestAnimationFrame(frame);
-}
-
 function context2d(canvas: HTMLCanvasElement): CanvasRenderingContext2D | null {
   try {
     return canvas.getContext("2d");

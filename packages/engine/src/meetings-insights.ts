@@ -1,10 +1,24 @@
 import { createHash } from "node:crypto";
 import { MEETING_TERMINAL_STATES, type MeetingSessionPlatform } from "@dougbot/adapters";
-import { and, type Database, desc, eq, inArray, schema, sql } from "@dougbot/db";
+import { and, type Database, desc, eq, inArray, or, schema, sql } from "@dougbot/db";
+import type {
+  MeetingBriefing,
+  MeetingFollowUpChannel,
+  MeetingFollowUpDraft,
+  MeetingHistoryAnswer,
+  MeetingHistoryCitation,
+  MeetingHistoryHit,
+  MeetingStructuredSummary,
+  MeetingSummaryActionItem,
+  MeetingSummaryDecision,
+  MeetingsInsights,
+  MeetingTalkShare,
+} from "@dougbot/ui/meeting-insights";
 import { recordAudit } from "./audit";
 import { actingFor } from "./audit-chain";
 import { requireChannelAccess } from "./channels";
 import { ForbiddenError, NotFoundError, ValidationError } from "./errors";
+import { cutText, pgSafeText } from "./format";
 import { createIssue } from "./issues";
 import {
   type MeetingDeps,
@@ -28,42 +42,22 @@ import { untrustedBlock } from "./untrusted";
  * asked for, the minutes are written by code from the transcript, so a summary always exists.
  */
 
+export type {
+  MeetingBriefing,
+  MeetingFollowUpChannel,
+  MeetingFollowUpDraft,
+  MeetingHistoryAnswer,
+  MeetingHistoryCitation,
+  MeetingHistoryHit,
+  MeetingStructuredSummary,
+  MeetingSummaryActionItem,
+  MeetingSummaryDecision,
+  MeetingsInsights,
+  MeetingTalkShare,
+} from "@dougbot/ui/meeting-insights";
+
 export const MEETING_SUMMARY_TEMPLATES = ["executive", "sales", "daily", "one_on_one"] as const;
 export type MeetingSummaryTemplateId = (typeof MEETING_SUMMARY_TEMPLATES)[number];
-
-export interface MeetingSummaryDecision {
-  id: string;
-  text: string;
-  quoteSeq: number | null;
-}
-
-export interface MeetingSummaryActionItem {
-  id: string;
-  title: string;
-  ownerHint: string | null;
-  dueHint: string | null;
-  quoteSeq: number | null;
-  issueId: string | null;
-  issueNumber: number | null;
-}
-
-export interface MeetingTalkShare {
-  speakerName: string;
-  segmentCount: number;
-  durationMs: number;
-  sharePct: number;
-}
-
-export interface MeetingStructuredSummary {
-  templateId: MeetingSummaryTemplateId;
-  generatedAt: string;
-  overview: string;
-  highlights: { label: string; value: string }[];
-  decisions: MeetingSummaryDecision[];
-  actionItems: MeetingSummaryActionItem[];
-  topics: string[];
-  talkShare: MeetingTalkShare[];
-}
 
 /** What each template asks the minutes to bring out, in the order the page shows it. */
 interface HighlightRule {
@@ -160,18 +154,9 @@ const STOPWORDS = new Set(
 
 const sha = (v: string) => createHash("sha256").update(v).digest("hex");
 const clean = (v: unknown, max: number) =>
-  typeof v === "string"
-    ? v
-        .replace(/\p{Cc}+/gu, " ")
-        .replace(/\s+/g, " ")
-        .trim()
-        .slice(0, max)
-    : "";
+  typeof v === "string" ? cutText(pgSafeText(v.replace(/[\p{Cc}\s]+/gu, " ").trim()), max) : "";
 const normalTitle = (v: string) =>
-  v
-    .toLowerCase()
-    .normalize("NFD")
-    .replace(/\p{M}/gu, "")
+  normalOf(v)
     .replace(/[^a-z0-9]+/g, " ")
     .trim();
 const itemId = (prefix: string, text: string) => `${prefix}-${sha(normalTitle(text)).slice(0, 12)}`;
@@ -236,8 +221,8 @@ export function meetingTalkShare(segments: readonly Pick<SegmentRow, "kind" | "s
 function sentenceWith(text: string, pattern: RegExp, max = 200): string {
   const sentences = text.split(/(?<=[.!?])\s+/);
   const hit = sentences.find((s) => pattern.test(s)) ?? text;
-  const out = clean(hit, max + 1);
-  return out.length > max ? `${out.slice(0, max - 1).trimEnd()}…` : out;
+  const out = clean(hit, max + 2);
+  return out.length > max ? `${cutText(out, max - 1).trimEnd()}…` : out;
 }
 
 function topicsOf(speech: readonly SegmentRow[], title: string): string[] {
@@ -631,7 +616,7 @@ async function quoteOf(db: Database, orgId: string, sessionId: string, seq: numb
         eq(schema.meetingSegments.seq, seq),
       ),
     );
-  if (!seg || seg.kind !== "speech") return null;
+  if (seg?.kind !== "speech") return null;
   return {
     seq,
     speaker: sanitizeMeetingParticipantName(seg.speakerName) || "Sem nome",
@@ -640,14 +625,6 @@ async function quoteOf(db: Database, orgId: string, sessionId: string, seq: numb
 }
 
 // ─── Follow-up ───────────────────────────────────────────────────────────────
-
-export type MeetingFollowUpChannel = "email" | "whatsapp";
-
-export interface MeetingFollowUpDraft {
-  channel: MeetingFollowUpChannel;
-  subject: string | null;
-  body: string;
-}
 
 /** A follow-up written by code from the minutes, in Portuguese, for an email or a WhatsApp message. */
 export function formatMeetingFollowUp(
@@ -693,7 +670,7 @@ export function formatMeetingFollowUp(
     "",
     "Abraços,",
   ].join("\n");
-  return { channel, subject: `Resumo e próximos passos: ${title}`.slice(0, 160), body };
+  return { channel, subject: cutText(`Resumo e próximos passos: ${title}`, 160), body };
 }
 
 /** A follow-up draft for a meeting the person reads: from its minutes (written first when there are none). */
@@ -741,7 +718,7 @@ export async function generateMeetingFollowUp(
     ].join("\n");
     const answer = await deps.completeSummary(orgId, system, prompt);
     const json = answer ? jsonObjectIn(answer) : null;
-    const body = typeof json?.body === "string" ? json.body.trim().slice(0, 8000) : "";
+    const body = typeof json?.body === "string" ? cutText(pgSafeText(json.body).trim(), 8000) : "";
     if (!body) return fallback;
     const subject = input.channel === "email" ? clean(json?.subject, 160) || fallback.subject : null;
     return { channel: input.channel, subject, body };
@@ -752,21 +729,6 @@ export async function generateMeetingFollowUp(
 }
 
 // ─── Pre-call briefing ───────────────────────────────────────────────────────
-
-export interface MeetingBriefing {
-  generatedAt: string;
-  relatedSessions: { id: string; title: string; endedAt: string | null; overview: string }[];
-  openActionItems: {
-    sessionId: string;
-    sessionTitle: string;
-    itemId: string;
-    title: string;
-    ownerHint: string | null;
-    dueHint: string | null;
-  }[];
-  recentDecisions: { sessionId: string; sessionTitle: string; text: string }[];
-  attendeeCount: number;
-}
 
 const MIN_KEYWORD = 4;
 const BRIEFING_SESSIONS = 3;
@@ -970,19 +932,6 @@ async function stillVisible(
 
 // ─── Search across meetings (phase 3) ────────────────────────────────────────
 
-export interface MeetingHistoryHit {
-  sessionId: string;
-  sessionTitle: string;
-  platform: MeetingSessionPlatform;
-  endedAt: string | null;
-  seq: number;
-  startMs: number;
-  endMs: number;
-  speakerName: string;
-  excerpt: string;
-  score: number;
-}
-
 export interface MeetingHistorySearchInput {
   query: string;
   platform?: MeetingSessionPlatform;
@@ -1025,15 +974,34 @@ export function meetingSearchTerms(query: string): string[] {
 
 /** A piece of a line around the first word asked for, with an ellipsis where it was cut. */
 function excerptAround(text: string, terms: readonly string[], max = 240): string {
-  const flat = clean(text, 4000);
+  const flat = clean(text, text.length);
   if (flat.length <= max) return flat;
-  // Normalized one character at a time, so an index in it is an index in the line.
-  const normal = [...flat].map((ch) => normalOf(ch).slice(0, 1) || ch).join("");
+  const normal = normalOf(flat);
   const at = terms.map((term) => normal.indexOf(term)).filter((i) => i >= 0);
-  const first = at.length ? Math.min(...at) : 0;
-  const start = Math.max(0, Math.min(first - Math.floor(max / 3), flat.length - max));
-  const piece = flat.slice(start, start + max).trim();
+  let first = at.length ? Math.min(...at) : 0;
+  // Decomposition can add letters or remove marks. UTF-16 offsets already agree for ordinary Latin text and emoji.
+  if (first && (normal.length !== flat.length || /\p{M}/u.test(flat))) {
+    let offset = 0;
+    for (const ch of flat) {
+      const size = normalOf(ch).length;
+      if (first < size) break;
+      first -= size;
+      offset += ch.length;
+    }
+    first = offset;
+  }
+  let start = Math.max(0, Math.min(first - Math.floor(max / 3), flat.length - max));
+  // Skip the split pair. Backing up can displace the final letter of the match.
+  if (/[\uDC00-\uDFFF]/.test(flat[start] ?? "")) start++;
+  const piece = cutText(flat.slice(start), max).trim();
   return `${start > 0 ? "…" : ""}${piece}${start + max < flat.length ? "…" : ""}`;
+}
+
+// Score the same leaf values as the SQL search, excluding the names of JSON fields.
+function summaryValues(value: unknown): string {
+  if (!value || typeof value !== "object")
+    return typeof value === "string" || typeof value === "number" ? String(value) : "";
+  return Object.values(value).map(summaryValues).join(" ");
 }
 
 const MAX_HITS_PER_SESSION = 3;
@@ -1069,15 +1037,16 @@ export async function searchMeetingHistory(
     const since = new Date(now.getTime() - Math.min(input.days, 3650) * DAY_MS);
     sessionWhere.push(sql`coalesce(${t.endedAt}, ${t.startedAt}, ${t.createdAt}) >= ${since.toISOString()}`);
   }
-  const has = (column: ReturnType<typeof sql>, term: string) => sql`${normalSql(column)} like ${`%${term}%`}`;
-  const anyOf = (column: ReturnType<typeof sql>) =>
-    terms.length
-      ? sql`(${sql.join(
-          terms.map((term) => has(column, term)),
-          sql` or `,
-        )})`
-      : sql`true`;
-  const speakerCond = speaker ? has(sql`${s.speakerName}`, speaker.replace(/[\\%_]/g, "")) : sql`true`;
+  const patterns = sql.join(
+    terms.map((term) => sql`${`%${term}%`}`),
+    sql`, `,
+  );
+  const anyOf = (column: ReturnType<typeof sql>) => sql`${normalSql(column)} like any(array[${patterns}]::text[])`;
+  const speakerCond = speaker
+    ? sql`${normalSql(sql`${s.speakerName}`)} like ${`%${speaker.replace(/[\\%_]/g, "\\$&")}%`}`
+    : sql`true`;
+  // Search the contents of the minutes. A JSON key such as "overview" was never spoken.
+  const values = sql`jsonb_path_query_array(${t.summaryJson}, 'strict $.** ? (@.type() == "string" || @.type() == "number")')::text`;
 
   // Lines that hold a word (or are said by the person asked for).
   const lineRows = await db
@@ -1116,7 +1085,7 @@ export async function searchMeetingHistory(
       ? await db
           .select()
           .from(t)
-          .where(and(...sessionWhere, sql`(${anyOf(sql`${t.title}`)} or ${anyOf(sql`${t.summaryJson}::text`)})`))
+          .where(and(...sessionWhere, sql`(${anyOf(sql`${t.title}`)} or ${anyOf(values)})`))
           .orderBy(desc(t.createdAt))
           .limit(200)
       : [];
@@ -1126,7 +1095,7 @@ export async function searchMeetingHistory(
     let cur = sessionScore.get(id);
     if (!cur) {
       const nt = normalOf(title);
-      const ns = summaryJson ? normalOf(JSON.stringify(summaryJson)) : "";
+      const ns = summaryJson ? normalOf(summaryValues(summaryJson)) : "";
       const matched = new Set<string>();
       let titleScore = 0;
       let summaryScore = 0;
@@ -1177,32 +1146,50 @@ export async function searchMeetingHistory(
       startMs: r.startMs,
       endMs: r.endMs,
       speakerName: sanitizeMeetingParticipantName(r.speakerName) || "Sem nome",
-      excerpt: excerptAround(r.text, terms),
+      excerpt: r.text,
       score,
     });
   }
 
   // A meeting found only by its title or minutes: the line its matching decision or step came from, else its first.
-  const onlyBySession = sessionRows.filter((row) => !seen.has(row.id));
-  for (const row of onlyBySession.slice(0, 30)) {
-    const summary = meetingSummaryOf(row.summaryJson);
-    const said = [
-      ...(summary?.decisions ?? []).map((d) => ({ text: d.text, seq: d.quoteSeq })),
-      ...(summary?.actionItems ?? []).map((a) => ({ text: a.title, seq: a.quoteSeq })),
-    ].find((x) => terms.some((term) => normalOf(x.text).includes(term)));
-    const [seg] = await db
-      .select()
-      .from(s)
-      .where(
-        and(
-          eq(s.orgId, orgId),
-          eq(s.sessionId, row.id),
-          eq(s.kind, "speech"),
-          said?.seq != null ? eq(s.seq, said.seq) : sql`true`,
-        ),
-      )
-      .orderBy(s.seq)
-      .limit(1);
+  const onlyBySession = sessionRows
+    .filter((row) => !seen.has(row.id))
+    .slice(0, 30)
+    .map((row) => {
+      const summary = meetingSummaryOf(row.summaryJson);
+      const said = [
+        ...(summary?.decisions ?? []).map((d) => ({ text: d.text, seq: d.quoteSeq })),
+        ...(summary?.actionItems ?? []).map((a) => ({ text: a.title, seq: a.quoteSeq })),
+      ].find((x) => terms.some((term) => normalOf(x.text).includes(term)));
+      return { row, said, summary };
+    });
+  const speech = onlyBySession.length
+    ? await db
+        .selectDistinctOn([s.sessionId], {
+          sessionId: s.sessionId,
+          seq: s.seq,
+          startMs: s.startMs,
+          endMs: s.endMs,
+          speakerName: s.speakerName,
+          text: s.text,
+        })
+        .from(s)
+        .where(
+          and(
+            eq(s.orgId, orgId),
+            eq(s.kind, "speech"),
+            or(
+              ...onlyBySession.map(({ row, said }) =>
+                and(eq(s.sessionId, row.id), said?.seq != null ? eq(s.seq, said.seq) : undefined),
+              ),
+            ),
+          ),
+        )
+        .orderBy(s.sessionId, s.seq)
+    : [];
+  const bySession = new Map(speech.map((seg) => [seg.sessionId, seg]));
+  for (const { row, said, summary } of onlyBySession) {
+    const seg = bySession.get(row.id);
     if (!seg) continue;
     const sess = scoreOfSession(row.id, row.title || row.urlLabel, row.summaryJson);
     hits.push({
@@ -1214,7 +1201,7 @@ export async function searchMeetingHistory(
       startMs: seg.startMs,
       endMs: seg.endMs,
       speakerName: sanitizeMeetingParticipantName(seg.speakerName) || "Sem nome",
-      excerpt: excerptAround(said?.text ?? summary?.overview ?? seg.text, terms),
+      excerpt: said?.text ?? summary?.overview ?? seg.text,
       score:
         sess.title +
         sess.summary +
@@ -1235,31 +1222,13 @@ export async function searchMeetingHistory(
     const n = perSession.get(hit.sessionId) ?? 0;
     if (n >= MAX_HITS_PER_SESSION) continue;
     perSession.set(hit.sessionId, n + 1);
-    out.push({ ...hit, score: Math.round(hit.score * 100) / 100 });
+    out.push({ ...hit, excerpt: excerptAround(hit.excerpt, terms), score: Math.round(hit.score * 100) / 100 });
     if (out.length >= limit) break;
   }
   return out;
 }
 
 // ─── Questions across meetings (phase 3) ─────────────────────────────────────
-
-export interface MeetingHistoryCitation {
-  index: number;
-  sessionId: string;
-  sessionTitle: string;
-  platform: MeetingSessionPlatform;
-  endedAt: string | null;
-  seq: number;
-  startMs: number;
-  speakerName: string;
-  excerpt: string;
-}
-
-export interface MeetingHistoryAnswer {
-  answer: string;
-  mode: "llm" | "extractive" | "empty";
-  citations: MeetingHistoryCitation[];
-}
 
 export const MEETING_HISTORY_EMPTY_ANSWER =
   "Não encontrei trechos relevantes nas reuniões que você tem acesso para responder a essa pergunta.";
@@ -1312,30 +1281,15 @@ export async function askMeetingsHistory(
   const terms = meetingSearchTerms(question);
   const sessionIds = [...new Set(hits.map((h) => h.sessionId))];
 
-  // The line before and after each one found, read only in the meetings the search already let through.
-  const wanted = new Set(hits.flatMap((h) => [h.seq - 1, h.seq + 1].map((seq) => `${h.sessionId}:${seq}`)));
-  const around = await deps.db
-    .select()
-    .from(schema.meetingSegments)
-    .where(
-      and(
-        eq(schema.meetingSegments.orgId, orgId),
-        inArray(schema.meetingSegments.sessionId, sessionIds),
-        eq(schema.meetingSegments.kind, "speech"),
-        inArray(schema.meetingSegments.seq, [...new Set(hits.flatMap((h) => [h.seq - 1, h.seq + 1]))]),
-      ),
-    );
-  const near = new Map(
-    around
-      .filter((seg) => wanted.has(`${seg.sessionId}:${seg.seq}`))
-      .map((seg) => [`${seg.sessionId}:${seg.seq}`, seg] as const),
-  );
   const summaries = await deps.db
     .select({ id: schema.meetingSessions.id, summaryJson: schema.meetingSessions.summaryJson })
     .from(schema.meetingSessions)
     .where(and(eq(schema.meetingSessions.orgId, orgId), inArray(schema.meetingSessions.id, sessionIds)));
   const titleOf = new Map(hits.map((h) => [h.sessionId, h.sessionTitle]));
-  const matches = (text: string) => terms.some((term) => normalOf(text).includes(term));
+  const matches = (text: string) => {
+    const normalized = normalOf(text);
+    return terms.some((term) => normalized.includes(term));
+  };
   const minutes = summaries.flatMap((r) => {
     const summary = meetingSummaryOf(r.summaryJson);
     if (!summary) return [];
@@ -1365,12 +1319,26 @@ export async function askMeetingsHistory(
   };
   if (!deps.completeSummary) return extractive();
 
+  const s = schema.meetingSegments;
+  const around = await deps.db
+    .select({ sessionId: s.sessionId, seq: s.seq, speakerName: s.speakerName, text: s.text })
+    .from(s)
+    .where(
+      and(
+        eq(s.orgId, orgId),
+        eq(s.kind, "speech"),
+        or(...hits.map((h) => and(eq(s.sessionId, h.sessionId), inArray(s.seq, [h.seq - 1, h.seq + 1])))),
+      ),
+    );
+  const near = new Map(around.map((seg) => [`${seg.sessionId}:${seg.seq}`, seg]));
+
   try {
     const excerpts = citations
       .map((c) => {
         const before = near.get(`${c.sessionId}:${c.seq - 1}`);
         const after = near.get(`${c.sessionId}:${c.seq + 1}`);
-        const name = (seg: SegmentRow) => sanitizeMeetingParticipantName(seg.speakerName) || "Sem nome";
+        const name = (seg: Pick<SegmentRow, "speakerName">) =>
+          sanitizeMeetingParticipantName(seg.speakerName) || "Sem nome";
         return [
           `[#${c.index}] Reunião "${c.sessionTitle}" (${day(c.endedAt)}), ${stamp(c.startMs)}, ${c.speakerName}: ${c.excerpt}`,
           before ? `   antes — ${name(before)}: ${clean(before.text, 300)}` : "",
@@ -1397,7 +1365,7 @@ export async function askMeetingsHistory(
       .filter((l) => l !== "")
       .join("\n");
     const answer = await deps.completeSummary(orgId, system, prompt);
-    const text = typeof answer === "string" ? answer.trim().slice(0, 4000) : "";
+    const text = typeof answer === "string" ? cutText(pgSafeText(answer).trim(), 4000) : "";
     if (!text) return extractive();
     return { answer: text, mode: "llm", citations };
   } catch (error) {
@@ -1411,38 +1379,6 @@ export async function askMeetingsHistory(
 export const MEETING_INSIGHT_RANGES = ["7d", "30d", "90d"] as const;
 export type MeetingInsightRange = (typeof MEETING_INSIGHT_RANGES)[number];
 const RANGE_DAYS: Record<MeetingInsightRange, number> = { "7d": 7, "30d": 30, "90d": 90 };
-
-export interface MeetingsInsights {
-  range: MeetingInsightRange;
-  totals: {
-    sessionsCount: number;
-    totalMinutes: number;
-    meetCount: number;
-    teamsCount: number;
-    decisionsCount: number;
-    openActionItemsCount: number;
-  };
-  topTopics: { topic: string; count: number }[];
-  recentDecisions: {
-    sessionId: string;
-    sessionTitle: string;
-    endedAt: string | null;
-    id: string;
-    text: string;
-    quoteSeq: number | null;
-  }[];
-  openActionItems: {
-    sessionId: string;
-    sessionTitle: string;
-    endedAt: string | null;
-    itemId: string;
-    title: string;
-    ownerHint: string | null;
-    dueHint: string | null;
-    quoteSeq: number | null;
-  }[];
-  topSpeakers: { speakerName: string; durationMs: number; sharePct: number; sessionsCount: number }[];
-}
 
 /**
  * The meetings of the last 7, 30 or 90 days in the conversations the person reads (`userVisibleChannels`): how many

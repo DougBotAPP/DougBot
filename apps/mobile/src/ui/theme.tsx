@@ -78,9 +78,6 @@ export const fonts = {
   text: DB_FONTES.texto400,
 } as const;
 
-/** Kept for the platform fallbacks some screens still read. */
-export const SYSTEM_MONO = Platform.select({ ios: "Menlo", default: "monospace" });
-
 const bezier = (c: readonly number[]) => c as unknown as [number, number, number, number];
 
 /**

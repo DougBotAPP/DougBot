@@ -36,7 +36,17 @@ import {
   WAITING_GROUP,
 } from "@dougbot/engine";
 import { createRoute, z } from "@hono/zod-openapi";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import {
+  type AppDeps,
+  body,
+  createAppRouter,
+  errors,
+  json,
+  OrgParams,
+  requireSession,
+  security,
+  sessionRoutes,
+} from "./context";
 
 const tags = ["Knowledge"];
 
@@ -541,18 +551,16 @@ async function proposalViews(db: Database, rows: (ProposalRow & { canDecide: boo
 export function memoryRoutes(deps: AppDeps) {
   const { db } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/memories",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/memories",
+    {
       summary: "What all the agents know: the current memories the viewer may see, newest first",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ memories: z.array(Memory) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { items, visible } = await listOrgMemoryRows(db, c.get("user").id, orgId);
@@ -560,12 +568,9 @@ export function memoryRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/memory-scorecard",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/memory-scorecard",
+    {
       summary:
         "One agent's memory over the last `days` (ADR 0167): how-to reuse cost, repeated preferences, corrections, what it opened, and the holdout's two arms (the agent's owner or who reviews memory)",
       request: {
@@ -590,7 +595,7 @@ export function memoryRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -603,17 +608,14 @@ export function memoryRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/team-memories",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/team-memories",
+    {
       summary:
         "Memória do time (ADR 0167): what people asked every agent to keep, newest first, where the viewer reads it",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ memories: z.array(Memory) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { items, visible } = await listTeamMemories(db, c.get("user").id, orgId);
@@ -621,17 +623,14 @@ export function memoryRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/strategies",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/strategies",
+    {
       summary:
         "Each client's strategy (docs/adr/doug-0173-strategy-in-force.md): the one in force and the ones before it, where the viewer reads it",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ strategies: z.array(Strategy) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -640,17 +639,14 @@ export function memoryRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/memories/{memoryId}/team",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/memories/{memoryId}/team",
+    {
       summary:
         "Tornar do time (ADR 0167): an agent's memory becomes the team's, and the copies agents kept of it are archived (who reviews memory)",
       request: { params: OrgParams.extend({ memoryId: z.uuid() }), body: body(z.object({})) },
       responses: { 200: json(Memory), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, memoryId } = c.req.valid("param");
       const row = await makeTeamMemory(db, c.get("user").id, orgId, memoryId);
@@ -659,12 +655,9 @@ export function memoryRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/memories",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/memories",
+    {
       summary: "What an agent knows: its notes and lessons (archived included, flagged)",
       description:
         "`about=me`: only what came from the viewer (saved from their messages, or written by them), " +
@@ -674,7 +667,7 @@ export function memoryRoutes(deps: AppDeps) {
         query: z.object({ about: z.enum(["me"]).optional() }),
       },
       responses: { 200: json(z.object({ memories: z.array(Memory) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const viewerId = c.get("user").id;
@@ -706,12 +699,9 @@ export function memoryRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/memories/{memoryId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/memories/{memoryId}",
+    {
       summary:
         "Edit (keeps history), pin or archive a memory (agent owner or admin; a rule people gave: its giver too), or confirm it (`confirmed`: trusted and verified, ADR 0167; also the person who said it)",
       request: {
@@ -734,7 +724,7 @@ export function memoryRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Memory), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, memoryId } = c.req.valid("param");
       const input = c.req.valid("json");
@@ -753,16 +743,13 @@ export function memoryRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/memories/{memoryId}/revert",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/memories/{memoryId}/revert",
+    {
       summary: "Undo a memory change made in conversation (forgotten → back, updated → previous, new → archived)",
       request: { params: OrgParams.extend({ memoryId: z.uuid() }), body: body(z.object({})) },
       responses: { 200: json(Memory), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, memoryId } = c.req.valid("param");
       const row = await revertMemoryChange(db, c.get("user").id, orgId, memoryId);
@@ -772,12 +759,9 @@ export function memoryRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/proposals",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/proposals",
+    {
       summary: "Proposed changes to agents' instructions, roles and access, or to the org context",
       request: {
         params: OrgParams,
@@ -795,7 +779,7 @@ export function memoryRoutes(deps: AppDeps) {
         }),
       },
       responses: { 200: json(z.object({ proposals: z.array(Proposal) })), ...errors },
-    }),
+    },
     async (c) => {
       const q = c.req.valid("query");
       const rows = await listProposals(db, c.get("user").id, c.req.valid("param").orgId, {
@@ -813,18 +797,15 @@ export function memoryRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/proposals/{proposalId}/ask",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/proposals/{proposalId}/ask",
+    {
       summary: 'Send a proposal you asked for and can\'t decide to whoever may ("Pedir a um admin")',
       description:
         "Only the person who asked for it (403 `proposal.not_requester`), once (409 `proposal.asked`), while it is open (409 `proposal.decided`) and only when they can't decide it themselves (409 `proposal.yours`). Each person who may decide it gets a waiting inbox entry (`change_request`).",
       request: { params: OrgParams.extend({ proposalId: z.uuid() }) },
       responses: { 200: json(Proposal), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, proposalId } = c.req.valid("param");
       const actorId = c.get("user").id;

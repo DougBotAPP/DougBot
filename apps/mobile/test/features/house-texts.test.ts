@@ -38,7 +38,7 @@ describe("the Doug team away, on the phone's team pickers", () => {
   });
 
   test("every place that makes a template's team says it asked for the basic one", () => {
-    for (const f of ["onboarding/OnboardingFlow.tsx", "right-hand/TeamCard.tsx", "onboarding/steps.tsx"])
+    for (const f of ["onboarding/OnboardingFlow.tsx", "right-hand/TeamCard.tsx"])
       expect(read(`features/${f}`)).toMatch(/basic: (chosen\.basic|choices\.find)/);
   });
 });

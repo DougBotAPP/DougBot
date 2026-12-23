@@ -2,7 +2,7 @@ import { isDeepStrictEqual } from "node:util";
 import type { PubSub } from "@dougbot/adapters";
 import { and, desc, type Executor, eq, schema, sql } from "@dougbot/db";
 import type { ArtifactContent, ArtifactDeps } from "../artifacts";
-import { ValidationError } from "../errors";
+import { ConflictError, ValidationError } from "../errors";
 import { publishListChanged } from "../events";
 import { syncAppCollections } from "./records";
 import { appHtmlHash, validateAppManifest, versionManifest } from "./scan";
@@ -70,6 +70,8 @@ export interface AppSyncOptions {
   security_report?: AppScanReport;
 }
 
+export type DraftRevision = { appId: string; rev: number };
+
 /** Called under the app lock. Keep the current release even after a rollback past the retention window. */
 export async function pruneRevisions(tx: Executor, orgId: string, appId: string) {
   await tx.execute(sql`delete from local_app_releases r where r.org_id=${orgId} and r.app_id=${appId}
@@ -89,6 +91,7 @@ export async function syncLocalAppInTransaction(
   sourceVersion: number,
   content: ArtifactContent,
   options: AppSyncOptions = {},
+  draft?: DraftRevision,
 ) {
   if (content.kind !== "html" && content.kind !== "block") return false;
   const [app] = await tx
@@ -96,7 +99,27 @@ export async function syncLocalAppInTransaction(
     .from(localApps)
     .where(and(eq(localApps.orgId, orgId), eq(localApps.artifactId, artifactId)))
     .for("update");
+  if (draft && app?.id !== draft.appId) throw new ConflictError("Draft no longer linked.", "local_app.rev_conflict");
   if (!app) return false;
+  if (draft) {
+    // The upload can finish after a subsequent edit. Link only the current revision under the
+    // app lock, without reading the whole page back or reinterpreting its capability markers.
+    const [linked] = await tx
+      .update(localAppVersions)
+      .set({ sourceVersion })
+      .where(
+        and(
+          eq(localAppVersions.orgId, orgId),
+          eq(localAppVersions.appId, app.id),
+          eq(localAppVersions.rev, draft.rev),
+          eq(localAppVersions.htmlSha256, appHtmlHash(content.html ?? "")),
+          sql`rev = (select max(rev) from local_app_versions where org_id=${orgId} and app_id=${app.id})`,
+        ),
+      )
+      .returning({ rev: localAppVersions.rev });
+    if (!linked) throw new ConflictError("Draft changed during upload.", "local_app.rev_conflict");
+    return false;
+  }
   const extracted = extractArtifactPage(content);
   if (!extracted) throw new ValidationError("A registered app requires HTML", "local_app.not_html");
   if (utf8Bytes(extracted.html) > LOCAL_APP_HTML_MAX_BYTES)

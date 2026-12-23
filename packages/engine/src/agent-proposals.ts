@@ -1,6 +1,7 @@
 import { isAccountKind, type PubSub } from "@dougbot/adapters";
 import { and, asc, type Database, eq, inArray, isNotNull, isNull, like, notInArray, schema, sql } from "@dougbot/db";
 import { AUTO_MODEL } from "@dougbot/providers";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { orgToolCatalog, setAgentAccess } from "./access";
 import { type Agent, createAgent, getAgent, HANDLE_PATTERN, NEW_AGENT_DEFAULTS, takenHandles } from "./agents";
 import { type AiStatusDeps, agentAiState } from "./ai-status";
@@ -57,16 +58,7 @@ export const AGENT_PROPOSAL_CARD = "agent_proposal";
  * The AI a proposed agent starts with (ADR 0081): an account of the person it is for that thinks for no agent,
  * else the workspace's model when it has a key, else none (connected after it is created).
  */
-export type SuggestedAi =
-  | {
-      kind: "account";
-      brain: "claude_code" | "codex" | "cursor" | "opencode" | "grok" | "antigravity" | "devin";
-      machineId: string;
-      accountId: string;
-      label: string;
-    }
-  | { kind: "model" }
-  | { kind: "none" };
+export type SuggestedAi = AppApi.SuggestedAi;
 
 /** What the agent proposes, as the create-agent screen takes it. */
 export interface AgentDraft {
@@ -105,13 +97,7 @@ export interface AgentDraft {
  * and the lines of the draft left out by key (`channel:<id>`, `app:<id>`, `mail:<id>`, `routine`, as the apps' lines
  * read). Only narrows: nothing the draft doesn't hold can be added this way.
  */
-export interface ProposalEdits {
-  name?: string;
-  handle?: string;
-  role?: string;
-  instructions?: string;
-  leave?: string[];
-}
+export type ProposalEdits = AppApi.ProposalEdits;
 
 /** The draft with a person's edits on it (see `ProposalEdits`). */
 export function editedDraft(draft: AgentDraft, edits: ProposalEdits): AgentDraft {
@@ -168,13 +154,7 @@ export interface ProposedRoutine {
 }
 
 /** What "Criar" on the card gave the agent of its draft (the rest waits for whoever may give it). */
-export interface ProposalApplied {
-  channelIds: string[];
-  connectionIds: string[];
-  mailAccountIds: string[];
-  /** Its computer, when the draft had one and it was given (absent on cards from before). */
-  machineIds?: string[];
-}
+export type ProposalApplied = AppApi.ProposalApplied;
 
 /** `superseded`: a newer card of the same agent, for the same handle in the same conversation, took its place. */
 export type AgentProposalState = "pending" | "creating" | "created" | "denied" | "superseded";

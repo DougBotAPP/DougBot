@@ -1880,7 +1880,6 @@ export const isBrainSpeed = (v: unknown): v is BrainSpeed =>
 
 /** Idle retention profile for persistent CLI sessions (`docs/adr/doug-0095-idle-cli-sessions-and-process-cleanup.md` §3). */
 export type BrainIdleTier = "default" | "coding";
-export const BRAIN_IDLE_TIERS: readonly BrainIdleTier[] = ["default", "coding"];
 export const isBrainIdleTier = (v: unknown): v is BrainIdleTier => v === "default" || v === "coding";
 export const brainIdleTierOf = (v: unknown): BrainIdleTier => (v === "coding" ? "coding" : "default");
 
@@ -5900,11 +5899,6 @@ export function parseServerFrame(raw: string): ServerFrame | null {
   }
   if (!SERVER_FRAME_TYPES.includes(f.type)) return null;
   return f as ServerFrame;
-}
-
-/** A pairing code as people type it: 8 letters/digits, dash optional, any case. */
-export function normalizePairingCode(code: string) {
-  return code.replace(/[\s-]/g, "").toUpperCase();
 }
 
 /**
