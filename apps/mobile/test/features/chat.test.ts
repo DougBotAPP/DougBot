@@ -1046,7 +1046,7 @@ describe("an agent's question (ask_user)", () => {
     });
     expect(hidesBody(asked)).toBe(true);
     expect(hidesBody({ ...asked, body: "Antes, uma pergunta." })).toBe(false);
-    // An agent's proposal of a new agent is its card (ADR 0081); a Connect card, with no card here, keeps its text.
+    // An agent's proposal of a new agent is its card (ADR 0081); a Connect card is its card too.
     const draft = { name: "Nina", handle: "nina", role: "", instructions: "x", appearance: null, channelIds: [] };
     const proposal = {
       kind: "agent_proposal",
@@ -1060,7 +1060,7 @@ describe("an agent's question (ask_user)", () => {
     );
     const connect = { kind: "connect_ai", forUserId: null, params: { agentIds: [], why: "x" } };
     expect(hidesBody(message({ id: "a2", author: { type: "agent", id: "dev" }, meta: { actionCard: connect } }))).toBe(
-      false,
+      true,
     );
     // A stretch's pause card says who stopped and why itself (ADR 0089).
     const paused = { kind: "stretch_paused", state: "paused", reason: "runs", limit: 50, agentIds: ["ada"] };

@@ -11,7 +11,7 @@ import type {
   RunConsultation,
   TypingWho,
 } from "@dougbot/client";
-import { agentProposalOf, costlyProposalOf, stretchCardOf } from "@dougbot/client/lib/action-cards";
+import { actionCardOf, agentProposalOf, costlyProposalOf, stretchCardOf } from "@dougbot/client/lib/action-cards";
 import {
   type ActivityEntry,
   barEntries,
@@ -473,6 +473,7 @@ export const hidesBody = (m: Message) =>
       stretchCardOf(m.meta) ||
       costlyProposalOf(m.meta) ||
       usagePauseCardOf(m.meta) ||
+      actionCardOf(m.meta)?.kind === "connect_ai" ||
       m.meta?.missionStart ||
       m.meta?.threadStart ||
       m.meta?.issueWork ||
