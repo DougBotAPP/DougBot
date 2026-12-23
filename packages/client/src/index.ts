@@ -8,6 +8,8 @@ import type { ApiClient } from "./api/client";
 import type { FetchLike } from "./api/http";
 import { createHttpApi } from "./api/http-client";
 
+export * from "./api/agenda-day";
+export * from "./api/agenda-queries";
 export * from "./api/boot-queries";
 export * from "./api/card-mail-query";
 export * from "./api/client";

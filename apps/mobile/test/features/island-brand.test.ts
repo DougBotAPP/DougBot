@@ -12,13 +12,16 @@ import {
 import { brandSpot } from "../../src/lib/brand-spot";
 
 describe("the top of the screen", () => {
-  test("the camera's island from a 59 inset, the notch from 44, else neither; Android never", () => {
-    expect(topKindOf("ios", 59)).toBe("camera");
-    expect(topKindOf("ios", 62)).toBe("camera");
-    expect(topKindOf("ios", 47)).toBe("notch");
-    expect(topKindOf("ios", 44)).toBe("notch");
-    expect(topKindOf("ios", 20)).toBe("plain");
-    expect(topKindOf("android", 59)).toBe("plain");
+  test("on every phone it drops from under the status bar: another app's Live Activity widens the camera's island, and no app can read by how much", () => {
+    for (const [os, inset] of [
+      ["ios", 59],
+      ["ios", 62],
+      ["ios", 47],
+      ["ios", 44],
+      ["ios", 20],
+      ["android", 59],
+    ] as const)
+      expect(topKindOf(os, inset)).toBe("plain");
   });
 });
 

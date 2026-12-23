@@ -24,7 +24,7 @@ const go = async (prepare?: (api: ReturnType<typeof createFakeApi>) => Promise<u
   const state = seedState();
   const api = createFakeApi(state);
   await prepare?.(api);
-  await renderApp(`/org/${ORG_ID}/calendar`, { api });
+  await renderApp(`/org/${ORG_ID}/calendar?view=calendar`, { api });
   await settle(8);
   return { state, api };
 };
@@ -97,7 +97,8 @@ describe("Calendário: views, moves and series", () => {
     await act(async () => fireEvent.keyDown(document.activeElement ?? document.body, { key: "Escape" }));
     await settle(3);
     expect(screen().queryByRole("region", { name: "Revisão trimestral" })).toBeNull();
-    expect(router.state.location.search).toEqual({});
+    // Still the calendar, not the Agenda's first page.
+    expect(router.state.location.search).toEqual({ view: "calendar" });
     expect(screen().getByRole("button", { name: "Revisão trimestral, 15:00–16:00" })).toBeTruthy();
   });
 
@@ -138,7 +139,7 @@ describe("Calendário: views, moves and series", () => {
     }
   });
 
-  test("views: Mês and Agenda; T goes back to today; arrows move the day", async () => {
+  test("views: Mês and Lista; T goes back to today; arrows move the day", async () => {
     await go();
     const range = () => document.querySelector(".ac-pagehead__meta")?.textContent ?? "";
     const thisWeek = range();
@@ -153,7 +154,7 @@ describe("Calendário: views, moves and series", () => {
     await settle(4);
     expect(document.querySelectorAll(".cal-month__cell")).toHaveLength(42);
     expect(range()).toBe(new Intl.DateTimeFormat("pt-BR", { month: "long", year: "numeric" }).format(today));
-    await click(screen().getByRole("radio", { name: "Agenda" }));
+    await click(screen().getByRole("radio", { name: "Lista" }));
     await settle(4);
     expect(document.querySelector(".cal-agenda, .cal-agenda__empty")).not.toBeNull();
   });
@@ -197,9 +198,9 @@ describe("Calendário: views, moves and series", () => {
     expect(names.length).toBe(rows.length + Number(/\d+/.exec(more.textContent ?? "")?.[0]));
   });
 
-  test("Agenda: a day's runs are rows among its events, no line of dots", async () => {
+  test("Lista: a day's runs are rows among its events, no line of dots", async () => {
     await go((api) => dailyRoutines(api, 2));
-    await click(screen().getByRole("radio", { name: "Agenda" }));
+    await click(screen().getByRole("radio", { name: "Lista" }));
     await settle(4);
     const agenda = document.querySelector(".cal-agenda") as HTMLElement;
     expect(agenda.querySelector(".ac-run-mark, .cal-marks")).toBeNull();

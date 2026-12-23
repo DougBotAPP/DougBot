@@ -1,3 +1,4 @@
+import { agendaPtBR } from "./agenda";
 import { agentFallbackPtBR } from "./agent-fallback";
 import { aiGovPtBR } from "./ai-gov";
 import { centralToolsPtBR } from "./central-tools";
@@ -5591,6 +5592,7 @@ export const ptBRRest = {
   /** The strategy's card in the chat (docs/adr/doug-0173-strategy-in-force.md). Loosely typed: see `ai-gov.ts`. */
   strategyCard: strategyCardPtBR as LocaleStrings,
   devArea: devAreaPtBR as LocaleStrings,
+  agenda: agendaPtBR as LocaleStrings,
   inlineProposal: {
     group: "Proposta de mudança de {{name}}",
     groupMany: "Proposta de mudança de {{name}} para {{count}} agentes",
@@ -6594,6 +6596,7 @@ export const ptBRRest = {
       answeredIn: "<b>{{name}}</b> respondeu em <b>{{label}}</b>",
       dm: "<b>{{name}}</b> mandou uma mensagem",
       question: "<b>{{name}}</b> fez uma pergunta",
+      taskReminder: "Sua tarefa é às {{time}}",
       issueAssigned: "<b>{{name}}</b> atribuiu uma tarefa a você",
       kanbanAssigned: "<b>{{name}}</b> atribuiu você a um cartão",
       issueComment_one: "<b>{{names}}</b> comentou numa tarefa que você segue",
@@ -12232,7 +12235,7 @@ export const ptBRRest = {
     today: "Hoje",
     nav: "Navegar no calendário",
     view: "Visualização",
-    views: { day: "Dia", week: "Semana", month: "Mês", agenda: "Agenda" },
+    views: { day: "Dia", week: "Semana", month: "Mês", agenda: "Lista" },
     businessDays: "Dias úteis",
     showPanel: "Mostrar painel",
     hidePanel: "Esconder painel",

@@ -26,7 +26,7 @@ export type NoticeCategory = (typeof NOTICE_CATEGORIES)[number];
 
 /** The kinds of each category. Anything waiting on the person is `waiting`, whatever its kind. */
 export const NOTICE_KINDS: Record<NoticeCategory, readonly NotificationKind[]> = {
-  waiting: ["approval", "agent_question", "browser_handoff", "secret_request", "join_request"],
+  waiting: ["approval", "agent_question", "browser_handoff", "secret_request", "join_request", "task_reminder"],
   replies: ["agent_reply", "run_failed"],
   mentions: ["mention", "dm"],
   // What people write to the person's numbers, where no agent answers (docs/adr/doug-0001-whatsapp-numbers.md).

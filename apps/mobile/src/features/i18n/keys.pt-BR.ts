@@ -1158,6 +1158,8 @@ export const featureKeysPtBR = {
       agent_question_other: "{{names}} perguntam",
       issue_assigned_one: "Tarefa para você",
       issue_assigned_other: "Tarefas para você",
+      task_reminder_one: "Sua tarefa está chegando",
+      task_reminder_other: "Suas tarefas estão chegando",
       kanban_assigned_one: "Cartão para você",
       kanban_assigned_other: "Cartões para você",
       issue_comment_one: "{{names}} comentou numa tarefa",

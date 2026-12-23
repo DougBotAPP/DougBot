@@ -777,7 +777,7 @@
     "value": "What agents do on their own, on time"
   },
   "shell.moreWhat.calendar": {
-    "value": "Meetings and deadlines"
+    "value": "Your day: tasks and meetings"
   },
   "shell.moreWhat.team": {
     "value": "Who's who: people, agents and their groups"
@@ -801,7 +801,7 @@
     "value": "Notes your agents can read"
   },
   "shell.moreWhat.calendarPersonal": {
-    "value": "Your appointments and deadlines"
+    "value": "Your day: tasks and appointments"
   },
   "shell.moreWhat.teamPersonal": {
     "value": "Your agents, and who else is here"
@@ -1137,7 +1137,7 @@
     "value": "Agent activity"
   },
   "shell.calendar": {
-    "value": "Calendar"
+    "value": "Agenda"
   },
   "shell.drive": {
     "value": "Drive"
@@ -2991,7 +2991,7 @@
     "value": "Files"
   },
   "places.tiles.calendar": {
-    "value": "Calendar"
+    "value": "Agenda"
   },
   "places.tiles.team": {
     "value": "Team"
@@ -37784,7 +37784,7 @@
     "value": "Month"
   },
   "calendar.views.agenda": {
-    "value": "Agenda"
+    "value": "List"
   },
   "calendar.businessDays": {
     "value": "Weekdays"
@@ -73801,5 +73801,299 @@
   },
   "connectors.descriptions.elevenlabs": {
     "value": "Voices, speech and voice agents, paid in ElevenLabs credits."
+  },
+  "agenda.view": {
+    "value": "What to show"
+  },
+  "agenda.views.today": {
+    "value": "Today"
+  },
+  "agenda.views.week": {
+    "value": "Week"
+  },
+  "agenda.views.calendar": {
+    "value": "Calendar"
+  },
+  "agenda.undo": {
+    "value": "Undo"
+  },
+  "agenda.head.free": {
+    "value": "<0>{{length}} free</0> until {{time}}"
+  },
+  "agenda.head.busy": {
+    "value": "Busy until {{time}}"
+  },
+  "agenda.head.rest": {
+    "value": "The rest of the day is yours"
+  },
+  "agenda.head.empty": {
+    "value": "The day is yours"
+  },
+  "agenda.head.week": {
+    "value": "Your week"
+  },
+  "agenda.head.done": {
+    "value": {
+      "one": "{{count}} done",
+      "other": "{{count}} done"
+    }
+  },
+  "agenda.head.left": {
+    "value": {
+      "one": "{{count}} to go",
+      "other": "{{count}} to go"
+    }
+  },
+  "agenda.head.clear": {
+    "value": "nothing pending"
+  },
+  "agenda.write.label": {
+    "value": "New task"
+  },
+  "agenda.write.example": {
+    "value": "Call the accountant at 4pm"
+  },
+  "agenda.write.add": {
+    "value": "Add"
+  },
+  "agenda.write.talk": {
+    "value": "Speak"
+  },
+  "agenda.write.listening": {
+    "value": "Stop listening"
+  },
+  "agenda.write.dayAt": {
+    "value": "{{day}} at {{time}}"
+  },
+  "agenda.write.noDay": {
+    "value": "No date"
+  },
+  "agenda.write.changeDay": {
+    "value": "Change to: {{day}}"
+  },
+  "agenda.write.past": {
+    "value": "That time has passed"
+  },
+  "agenda.write.clash": {
+    "value": "{{title}} is at that time"
+  },
+  "agenda.write.use": {
+    "value": "Use {{time}}"
+  },
+  "agenda.write.fits": {
+    "value": "Fits at {{time}}"
+  },
+  "agenda.write.agent": {
+    "value": "{{name}} does it"
+  },
+  "agenda.write.high": {
+    "value": "Important"
+  },
+  "agenda.write.drop": {
+    "value": "Not a detail: {{words}}"
+  },
+  "agenda.day.now": {
+    "value": "Now"
+  },
+  "agenda.day.until": {
+    "value": "until {{time}}"
+  },
+  "agenda.day.allDay": {
+    "value": "All day"
+  },
+  "agenda.day.others": {
+    "value": {
+      "one": "with {{count}} person",
+      "other": "with {{count}} people"
+    }
+  },
+  "agenda.day.join": {
+    "value": "Join"
+  },
+  "agenda.day.free": {
+    "value": "Free for {{length}}"
+  },
+  "agenda.day.freeRest": {
+    "value": "Free until the end of the day"
+  },
+  "agenda.day.drop": {
+    "value": "Drop at {{time}}"
+  },
+  "agenda.day.check": {
+    "value": "Mark as done: {{title}}"
+  },
+  "agenda.day.uncheck": {
+    "value": "Open again: {{title}}"
+  },
+  "agenda.day.done": {
+    "value": "Done"
+  },
+  "agenda.day.later": {
+    "value": "Later"
+  },
+  "agenda.day.pass": {
+    "value": "Hand over"
+  },
+  "agenda.day.nothingShort": {
+    "value": "Nothing short enough for now"
+  },
+  "agenda.day.nothing": {
+    "value": "Nothing pending now"
+  },
+  "agenda.day.next": {
+    "value": "Next: {{title}}, {{time}}"
+  },
+  "agenda.day.yesterday": {
+    "value": "was due yesterday"
+  },
+  "agenda.day.late": {
+    "value": {
+      "one": "{{count}} day late",
+      "other": "{{count}} days late"
+    }
+  },
+  "agenda.day.missed": {
+    "value": "was at {{time}}"
+  },
+  "agenda.day.due": {
+    "value": "due {{date}}"
+  },
+  "agenda.day.blocked": {
+    "value": "Blocked"
+  },
+  "agenda.task.when": {
+    "value": "When"
+  },
+  "agenda.task.tomorrow": {
+    "value": "Tomorrow"
+  },
+  "agenda.task.today": {
+    "value": "Today"
+  },
+  "agenda.task.noTime": {
+    "value": "No time"
+  },
+  "agenda.task.length": {
+    "value": "How long"
+  },
+  "agenda.task.who": {
+    "value": "Who does it"
+  },
+  "agenda.task.me": {
+    "value": "Me"
+  },
+  "agenda.task.others": {
+    "value": "Others"
+  },
+  "agenda.task.open": {
+    "value": "Open the task"
+  },
+  "agenda.task.noRepeat": {
+    "value": "Stop repeating"
+  },
+  "agenda.side.loose": {
+    "value": "No time"
+  },
+  "agenda.side.placed": {
+    "value": "Everything has a place in the day."
+  },
+  "agenda.side.fit": {
+    "value": "Fit into the day"
+  },
+  "agenda.side.undated": {
+    "value": "No date"
+  },
+  "agenda.side.team": {
+    "value": "Your team"
+  },
+  "agenda.side.free": {
+    "value": "Free now"
+  },
+  "agenda.side.review": {
+    "value": "See and approve"
+  },
+  "agenda.side.waiting_approval": {
+    "value": "Waits for your approval"
+  },
+  "agenda.side.waiting_input": {
+    "value": "Has a question for you"
+  },
+  "agenda.side.stalled": {
+    "value": "Stopped"
+  },
+  "agenda.side.queued": {
+    "value": "Hasn't started yet"
+  },
+  "agenda.side.more": {
+    "value": "and {{count}} more"
+  },
+  "agenda.side.all": {
+    "value": "See everyone"
+  },
+  "agenda.side.show": {
+    "value": "Show"
+  },
+  "agenda.side.hide": {
+    "value": "Hide"
+  },
+  "agenda.week.free": {
+    "value": "{{length}} free"
+  },
+  "agenda.week.full": {
+    "value": "full"
+  },
+  "agenda.week.noTime": {
+    "value": "no time"
+  },
+  "agenda.said.done": {
+    "value": "Done: {{title}}"
+  },
+  "agenda.said.atTime": {
+    "value": "{{title}}, at {{time}}"
+  },
+  "agenda.said.on": {
+    "value": "{{title}}. {{day}}"
+  },
+  "agenda.said.laterAt": {
+    "value": "Moved to {{time}}"
+  },
+  "agenda.said.later": {
+    "value": "Left for later"
+  },
+  "agenda.said.noTime": {
+    "value": "Left with no time"
+  },
+  "agenda.said.fitted": {
+    "value": {
+      "one": "{{count}} task fitted into your day",
+      "other": "{{count}} tasks fitted into your day"
+    }
+  },
+  "agenda.said.noRoom": {
+    "value": "Nothing else fits today"
+  },
+  "agenda.said.started": {
+    "value": "{{name}} started on “{{title}}”"
+  },
+  "agenda.said.notStarted": {
+    "value": "{{name}} couldn't start: {{why}}"
+  },
+  "agenda.said.added": {
+    "value": "{{title}}. {{when}}"
+  },
+  "agenda.said.noRepeat": {
+    "value": "It won't come back"
+  },
+  "agenda.empty.write": {
+    "value": "Write the first task above, the way you'd say it."
+  },
+  "agenda.empty.calendar": {
+    "value": "Your meetings show here once you connect your calendar."
+  },
+  "agenda.empty.connect": {
+    "value": "Connect the calendar"
+  },
+  "notifications.what.taskReminder": {
+    "value": "Your task is at {{time}}"
   }
 }

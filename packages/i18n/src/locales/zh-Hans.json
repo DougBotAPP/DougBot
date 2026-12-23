@@ -289,7 +289,7 @@
       "wiki": "团队知道的事，写给所有人看",
       "drive": "文件、报告和表格",
       "routines": "智能体按时自己完成的工作",
-      "calendar": "会议和截止日期",
+      "calendar": "你的一天：任务和会议",
       "team": "谁是谁：成员、智能体及其分组",
       "taskManager": "每个智能体现在在做什么，并停止需要停止的任务",
       "approvalsPersonal": "你的智能体请求你允许的事",
@@ -297,7 +297,7 @@
       "threadsPersonal": "另开的对话和专项任务",
       "issuesPersonal": "你和你的智能体的任务",
       "wikiPersonal": "你的智能体能读的笔记",
-      "calendarPersonal": "你的约会和截止日期",
+      "calendarPersonal": "你的一天：任务和约会",
       "teamPersonal": "你的智能体，以及这里的其他人",
       "taskManagerPersonal": "你的智能体现在在做什么，并停止需要停止的任务",
       "homePersonal": "你的一天：等着你的事和你的智能体正在做的事"
@@ -416,7 +416,7 @@
     "team": "团队",
     "kanban": "看板",
     "taskManager": "智能体活动",
-    "calendar": "日历",
+    "calendar": "日程",
     "drive": "Drive",
     "members": "成员",
     "channels": "频道",
@@ -4168,7 +4168,8 @@
       "usageLimitReached": "<b>{{name}}</b> 已达到 {{amount}} 的额度",
       "usageLimitRequest": "<b>{{name}}</b> 已达到 {{amount}} 的额度并申请增加",
       "usageLimitRaised": "<b>{{name}}</b> 提高了你本月的额度",
-      "usageLimitRefused": "<b>{{name}}</b> 拒绝了你增加使用的申请"
+      "usageLimitRefused": "<b>{{name}}</b> 拒绝了你增加使用的申请",
+      "taskReminder": "你的任务在 {{time}}"
     },
     "usageLimit": {
       "runs_other": "本月 {{count}} 次请求",
@@ -15268,7 +15269,7 @@
       "day": "日",
       "week": "周",
       "month": "月",
-      "agenda": "日程"
+      "agenda": "列表"
     },
     "businessDays": "工作日",
     "showPanel": "显示面板",
@@ -30101,6 +30102,118 @@
     },
     "start": {
       "hint": "打开时集中显示每个工作区的 Doug"
+    }
+  },
+  "agenda": {
+    "view": "显示内容",
+    "views": {
+      "today": "今天",
+      "week": "周",
+      "calendar": "日历"
+    },
+    "undo": "撤销",
+    "head": {
+      "free": "{{time}} 前<0>有 {{length}} 空闲</0>",
+      "busy": "{{time}} 前有安排",
+      "rest": "今天剩下的时间都是你的",
+      "empty": "今天都是你的",
+      "week": "你的一周",
+      "done_other": "已完成 {{count}} 项",
+      "left_other": "还剩 {{count}} 项",
+      "clear": "没有待办"
+    },
+    "write": {
+      "label": "新任务",
+      "example": "给会计打电话 16:00",
+      "add": "添加",
+      "talk": "说话",
+      "listening": "停止聆听",
+      "dayAt": "{{day}} {{time}}",
+      "noDay": "没有日期",
+      "changeDay": "改为：{{day}}",
+      "past": "这个时间已经过了",
+      "clash": "那个时间有 {{title}}",
+      "use": "使用 {{time}}",
+      "fits": "{{time}} 有空",
+      "agent": "由 {{name}} 来做",
+      "high": "重要",
+      "drop": "属于标题：{{words}}"
+    },
+    "day": {
+      "now": "现在",
+      "until": "到 {{time}}",
+      "allDay": "全天",
+      "others_other": "与 {{count}} 人",
+      "join": "加入",
+      "free": "空闲 {{length}}",
+      "freeRest": "到今天结束都空闲",
+      "drop": "放到 {{time}}",
+      "check": "标记为完成：{{title}}",
+      "uncheck": "重新打开：{{title}}",
+      "done": "完成",
+      "later": "稍后",
+      "pass": "交出去",
+      "nothingShort": "现在没有足够短的任务",
+      "nothing": "现在没有待办",
+      "next": "接下来：{{title}}，{{time}}",
+      "yesterday": "昨天到期",
+      "late_other": "已晚 {{count}} 天",
+      "missed": "原定 {{time}}",
+      "due": "截止 {{date}}",
+      "blocked": "受阻"
+    },
+    "task": {
+      "when": "什么时候",
+      "tomorrow": "明天",
+      "today": "今天",
+      "noTime": "没有时间",
+      "length": "多长时间",
+      "who": "谁来做",
+      "me": "我",
+      "others": "其他",
+      "open": "打开任务",
+      "noRepeat": "停止重复"
+    },
+    "side": {
+      "loose": "没有时间",
+      "placed": "一切都已排进今天。",
+      "fit": "排进今天",
+      "undated": "没有日期",
+      "team": "你的团队",
+      "free": "现在空闲",
+      "review": "查看并批准",
+      "waiting_approval": "等待你的批准",
+      "waiting_input": "有问题要问你",
+      "stalled": "已停下",
+      "queued": "尚未开始",
+      "more": "另有 {{count}} 项",
+      "all": "查看全部",
+      "show": "显示",
+      "hide": "隐藏"
+    },
+    "week": {
+      "free": "空闲 {{length}}",
+      "full": "已满",
+      "noTime": "没有时间"
+    },
+    "said": {
+      "done": "已完成：{{title}}",
+      "atTime": "{{title}}，{{time}}",
+      "on": "{{title}}。{{day}}",
+      "laterAt": "已移到 {{time}}",
+      "later": "留到以后",
+      "noTime": "已去掉时间",
+      "fitted_other": "已把 {{count}} 个任务排进你的今天",
+      "noRoom": "今天排不下了",
+      "started": "{{name}} 开始做“{{title}}”",
+      "notStarted": "{{name}} 无法开始：{{why}}",
+      "added": "{{title}}。{{when}}",
+      "noRepeat": "它不会再出现"
+    },
+    "empty": {
+      "write": "在上面写下第一个任务，就像你平时说话那样。",
+      "calendar": "连接日历后，你的会议会显示在这里。",
+      "connect": "连接日历"
     }
   }
 }

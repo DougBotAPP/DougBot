@@ -29,15 +29,18 @@ import { useQueryClient } from "@tanstack/react-query";
 import { BlurTargetView } from "expo-blur";
 import { useIsFocused, useScrollToTop } from "expo-router";
 import {
+  type ComponentProps,
   type ComponentRef,
   memo,
   type ReactNode,
+  startTransition,
   useCallback,
   useContext,
   useEffect,
   useMemo,
   useRef,
   useState,
+  useSyncExternalStore,
 } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -72,7 +75,7 @@ import {
   useConvoPreview,
   useTheme,
 } from "@/ui";
-import { AndroidBlurTargetProvider, useRegisterActiveTabBlurTarget } from "@/ui/android/BlurContext";
+import { AndroidBlurTargetProvider } from "@/ui/android/BlurContext";
 import { androidLiveBlurEnabled } from "@/ui/android/glass-android";
 import { liquidHere } from "@/ui/Glass";
 import { glassInk } from "@/ui/glass-look";
@@ -82,12 +85,14 @@ import { router } from "@/ui/navigation";
 import { PAGE_X } from "@/ui/rhythm";
 import { SearchField } from "@/ui/SearchField";
 import { Stage } from "@/ui/Stage";
+import { useSettledFocus } from "@/ui/settled-focus";
 import { useTextScale } from "@/ui/text-scale";
 import { useReducedMotion } from "@/ui/theme";
 import { HouseTextsNotice } from "../agents/HouseTexts";
 import { AiLimitNotices } from "../ai/AiLimitNotices";
 import { useCategoryMenus } from "../categories/menus";
 import { useFoldMenu } from "../chat/FoldPanels";
+import { warmConversation } from "../chat/warm";
 import { SetupNotice } from "../computer/SetupWait";
 import { HomeWidgets } from "../home/HomeWidgets";
 import { SectionLabel } from "../home/SectionLabel";
@@ -106,7 +111,7 @@ import { SectionErrorBoundary } from "../shared/SectionErrorBoundary";
 import { SheetHostProvider } from "../shared/SheetHost";
 import { useTabHeader } from "../shared/tabHeader";
 import { searchTabShown } from "../shell/places";
-import { TabScreen, TabTop, TitleRow, tabHeaderHeight, tabRootEnd } from "../shell/TabScreen";
+import { LendBlur, TabScreen, TabTop, TitleRow, tabHeaderHeight, tabRootEnd } from "../shell/TabScreen";
 import { useTabPlaces } from "../shell/useTabPlaces";
 import { usePresenceOf } from "../status/hooks";
 import { AndroidAppUpdateNotice } from "../updates/AndroidAppUpdateNotice";
@@ -209,10 +214,8 @@ function Home() {
   const { org } = useOrg();
   const personal = isPersonal(org);
   const hideGeneral = useHidesQuietGeneral();
-  const qc = useQueryClient();
-  const focused = useIsFocused();
-  // What the person chose to open when the app starts goes over Conversas, once (ADR 0108).
-  useOpenStart(focused);
+  // What rests while another screen covers the list; what must know at once is in `WhileOnShow`.
+  const focused = useSettledFocus();
   // The bar holds DougBot's signature alone: Buscar is one of the tools, "+" is in their "Mais".
   const header = useTabHeader();
   const places = useTabPlaces();
@@ -250,12 +253,6 @@ function Home() {
   const menus = useCategoryMenus(toggleMute);
   // The workspace's AI accounts at their limit, read once here for every row (one query, not one per row).
   const aiLimits = useAiLimits(orgId).data?.alerts ?? NO_LIMITS;
-
-  useEffect(() => {
-    if (!focused) return;
-    const timer = setInterval(() => void qc.invalidateQueries({ queryKey: keys.working(orgId) }), WORKING_POLL_MS);
-    return () => clearInterval(timer);
-  }, [focused, qc, orgId]);
 
   const outages = useMachineOutages();
   const offline = useMemo(() => waitingComputerByAgent(outages.outages), [outages.outages]);
@@ -315,6 +312,25 @@ function Home() {
   const openSector = unreadOnly ? null : openSectorOf(labTab, sectors);
   const openFolder = labTab && !unreadOnly ? (labMenus.folders.find((f) => f.id === labTab) ?? null) : null;
   const chosenTab = unreadOnly ? UNREAD_TAB : openSector ? sectorTab(openSector.id) : (openFolder?.id ?? ALL_TAB);
+  // A press answers in the chips and in the lists already drawn at once (`usePressedTab`); the rest of the screen
+  // follows in a transition.
+  const [pressed] = useState(createPressedTab);
+  const [picks, setPicks] = useState(0);
+  const pickTab = useCallback(
+    (k: string) => {
+      pressed.set(k);
+      startTransition(() => {
+        setLabTab(k === ALL_TAB ? null : k);
+        setPicks((n) => n + 1);
+      });
+    },
+    [pressed],
+  );
+  // biome-ignore lint/correctness/useExhaustiveDependencies: each press the screen caught up with, the same chip again too.
+  useEffect(() => {
+    // One pressed since is still on its way.
+    if (pressed.get() === chosenTab) pressed.set(null);
+  }, [picks, chosenTab, pressed]);
   const unreadCount = allRows.filter((r) => r.unread > 0).length;
   const showPinnedDoug = shouldShowPinnedDoug({
     hasPinnedRow: Boolean(pinnedRow),
@@ -390,6 +406,8 @@ function Home() {
   const failed = list.failed && list.rows.length === 0;
   // Agents already in the team fill the home (Agentes) instead of the invitation to create the first one.
   const empty = !list.loading && !failed && allRows.length === 0 && starters.length === 0 && !pinnedId;
+  // Android's home is one virtualized list (below); the tab's page isn't built beside it.
+  const androidList = Platform.OS === "android" && !failed && !empty && !list.loading && !org?.deletion;
   // One conversation's row: its long press (the lab's menu or the sections'), and swiped left Fixar no topo (or
   // Desafixar) and on a channel Silenciar (or Reativar), on panes.
   const rowMenus = lab ? labMenus : menus;
@@ -398,8 +416,8 @@ function Home() {
   rowMenusRef.current = rowMenus;
   const openRowMenu = useCallback((r: ConversationRow) => rowMenusRef.current.openRowMenu(r), []);
   const stableRowActions = useCallback((r: ConversationRow) => rowMenusRef.current.rowActionsOf(r), []);
-  // iOS's own menu is drawn with the row: it keeps the menus' own function, so its actions are never a step behind.
-  const holdActions = Platform.OS === "android" ? stableRowActions : rowMenus.rowActionsOf;
+  // iOS's own menu too: its actions are asked for as the row is held, so they are the moment's (`useHeldMenu`).
+  const holdActions = stableRowActions;
   const holdLabel = t("sidebarPins.pin");
   // Every visible row joins the shared mobile live-avatar budget (working agents first, capped at MOBILE_ALIVE_MAX).
   const rowOf = (r: ConversationRow, shown: boolean, pinned: boolean, divider = false) => {
@@ -451,10 +469,16 @@ function Home() {
   // as the kit's chips from the first day: Todas, Não lidas, the person's categories (held: Editar, Excluir) and the
   // round "+" that makes one, choosing its conversations as it is made (or from a conversation's long press, "Mover
   // para categoria").
-  const labRowsOf = (rows: readonly LabRow[], pinned: boolean, after: boolean) =>
-    rows.map((r, i) =>
+  // A chip shows its first screen of conversations at once and the rest right after, and stays drawn once seen.
+  const keptTabs = useKeptTabs(chosenTab);
+  let room = keptTabs.includes(chosenTab) ? Number.POSITIVE_INFINITY : FIRST_ROWS;
+  const labRowsOf = (rows: readonly LabRow[], pinned: boolean, after: boolean) => {
+    const now = rows.slice(0, room);
+    room -= now.length;
+    return now.map((r, i) =>
       rowOf(r.row, true, pinned && !(r.row.kind === "dm" && r.row.with.id === pinnedId), after || i > 0),
     );
+  };
   const unreadWords = unreadSectionWords(i18n.language);
   // Todas in parts as the person chose (the web's, docs/adr/doug-0045-simple-mode.md addendum 2026-12-18): "Fixadas",
   // then by category the person's categories, the team's sectors and "Outras conversas", or by kind Agentes, Pessoas
@@ -544,7 +568,8 @@ function Home() {
   const labReady = lab && !org?.deletion && !failed && !empty && !list.loading;
   const labChips = labReady ? (
     <View style={styles.chips}>
-      <Filters
+      <TabFilters
+        pressed={pressed}
         items={[
           { key: ALL_TAB, label: t("lab.all") },
           { key: UNREAD_TAB, label: t("lab.unread"), ...(unreadCount > 0 ? { count: unreadCount } : {}) },
@@ -557,7 +582,7 @@ function Home() {
           ...labMenus.folders.map((f) => ({ key: f.id, label: f.name })),
         ]}
         value={chosenTab}
-        onChange={(k) => setLabTab(k === ALL_TAB ? null : k)}
+        onChange={pickTab}
         onHold={{
           keys: [ALL_TAB, ...sectors.map((g) => sectorTab(g.id)), ...labMenus.folders.map((f) => f.id)],
           label: (k) => {
@@ -588,52 +613,53 @@ function Home() {
     </View>
   ) : undefined;
   const labNothing = !showPinnedDoug && (labList ? labList.pinned.length === 0 && labList.rest.length === 0 : false);
-  const labView = labList ? (
-    <>
-      {unreadSplit && unreadSplit.unread.length > 0 ? (
-        <View>
-          <View style={styles.unreadHead}>
-            <RNText
-              accessibilityRole="header"
-              maxFontSizeMultiplier={1.3}
-              style={[styles.unreadLabel, { color: ink.ink3 }]}
-            >
-              {unreadWords.unread.toUpperCase()}
-            </RNText>
-            <View style={[styles.unreadCountPill, { backgroundColor: unreadPillBg }]}>
-              <RNText maxFontSizeMultiplier={1.2} style={[styles.unreadCountText, { color: unreadPillInk }]}>
-                {String(unreadSplit.unread.length)}
+  const labView =
+    labList && !androidList ? (
+      <>
+        {unreadSplit && unreadSplit.unread.length > 0 ? (
+          <View>
+            <View style={styles.unreadHead}>
+              <RNText
+                accessibilityRole="header"
+                maxFontSizeMultiplier={1.3}
+                style={[styles.unreadLabel, { color: ink.ink3 }]}
+              >
+                {unreadWords.unread.toUpperCase()}
               </RNText>
+              <View style={[styles.unreadCountPill, { backgroundColor: unreadPillBg }]}>
+                <RNText maxFontSizeMultiplier={1.2} style={[styles.unreadCountText, { color: unreadPillInk }]}>
+                  {String(unreadSplit.unread.length)}
+                </RNText>
+              </View>
             </View>
+            {labRowsOf(unreadSplit.unread, false, false)}
+            {unreadSplit.pinned.length > 0 || unreadSplit.rest.length > 0 ? (
+              <SectionLabel text={unreadWords.all} />
+            ) : null}
+            {unreadSplit.pinned.length > 0 ? <View>{labRowsOf(unreadSplit.pinned, pins.chosen, false)}</View> : null}
+            {unreadSplit.rest.length > 0 ? (
+              <View>{labRowsOf(unreadSplit.rest, false, unreadSplit.pinned.length > 0)}</View>
+            ) : null}
           </View>
-          {labRowsOf(unreadSplit.unread, false, false)}
-          {unreadSplit.pinned.length > 0 || unreadSplit.rest.length > 0 ? (
-            <SectionLabel text={unreadWords.all} />
-          ) : null}
-          {unreadSplit.pinned.length > 0 ? <View>{labRowsOf(unreadSplit.pinned, pins.chosen, false)}</View> : null}
-          {unreadSplit.rest.length > 0 ? (
-            <View>{labRowsOf(unreadSplit.rest, false, unreadSplit.pinned.length > 0)}</View>
-          ) : null}
-        </View>
-      ) : parts ? (
-        <>{parts.map(partOf)}</>
-      ) : (
-        <>
-          {labList.pinned.length > 0 ? <View>{labRowsOf(labList.pinned, pins.chosen, false)}</View> : null}
-          {labList.rest.length > 0 ? <View>{labRowsOf(labList.rest, false, labList.pinned.length > 0)}</View> : null}
-        </>
-      )}
-      {labNothing && (openFolder || unreadOnly) ? (
-        <Text variant="small" tone="faint" style={styles.folderEmpty}>
-          {openFolder ? t("lab.folders.empty") : t("lab.noUnread")}
-        </Text>
-      ) : null}
-      {/* An empty category's way to fill it, as the web's: the screen that made it. */}
-      {labNothing && openFolder ? (
-        <SeeAllRow label={t("lab.folders.edit")} onPress={() => router.push(categoryHref({ id: openFolder.id }))} />
-      ) : null}
-    </>
-  ) : null;
+        ) : parts ? (
+          <>{parts.map(partOf)}</>
+        ) : (
+          <>
+            {labList.pinned.length > 0 ? <View>{labRowsOf(labList.pinned, pins.chosen, false)}</View> : null}
+            {labList.rest.length > 0 ? <View>{labRowsOf(labList.rest, false, labList.pinned.length > 0)}</View> : null}
+          </>
+        )}
+        {labNothing && (openFolder || unreadOnly) ? (
+          <Text variant="small" tone="faint" style={styles.folderEmpty}>
+            {openFolder ? t("lab.folders.empty") : t("lab.noUnread")}
+          </Text>
+        ) : null}
+        {/* An empty category's way to fill it, as the web's: the screen that made it. */}
+        {labNothing && openFolder ? (
+          <SeeAllRow label={t("lab.folders.edit")} onPress={() => router.push(categoryHref({ id: openFolder.id }))} />
+        ) : null}
+      </>
+    ) : null;
 
   useAndroidUpdateWatcher();
   const me = useMe();
@@ -666,7 +692,7 @@ function Home() {
     </SectionErrorBoundary>
   ) : undefined;
 
-  const tabScreen = (
+  const tabScreen = androidList ? null : (
     <TabScreen
       title={t("mobile.vidro.place.chats")}
       bare
@@ -775,7 +801,9 @@ function Home() {
               )}
             </>
           ) : labView ? (
-            labView
+            <KeptLists shown={chosenTab} kept={keptTabs} pressed={pressed}>
+              {labView}
+            </KeptLists>
           ) : (
             sections.map((s) => {
               const off = collapsed.includes(s.key);
@@ -836,7 +864,6 @@ function Home() {
   // chips, the notices, the Doug's card) in the list's header; the top bar and the tab bar's foot sit over it. Loading,
   // a failure, an empty workspace and one being deleted keep the tab's page. A search stays in this list (its results
   // in the header), so the field keeps the keyboard as the words come.
-  const androidList = Platform.OS === "android" && !failed && !empty && !list.loading && !org?.deletion;
   const safe = useSafeAreaInsets();
   const foot = useContext(TabFoot);
   const scrollY = useSharedValue(0);
@@ -844,7 +871,6 @@ function Home() {
   // A press on the tab already on show takes the list back to the top, as the tab's page does.
   useScrollToTop(listRef as never);
   const blurTargetRef = useRef<ComponentRef<typeof View>>(null);
-  useRegisterActiveTabBlurTarget(BLUR_TARGETS && androidList ? blurTargetRef : null, focused);
   const headIn = useEntranceStyle(0, focused);
   const bodyIn = useEntranceStyle(1, focused);
   const androidPull = useDougRefresh(
@@ -1148,6 +1174,7 @@ function Home() {
   );
   const androidBody = (
     <>
+      {BLUR_TARGETS ? <LendBlur target={blurTargetRef} /> : null}
       <Stage />
       <LivePause paused={!focused}>
         <ChatsRowEnvProvider org={org ?? null} orgId={orgId} dir={dir} allChannels={allChannels} aiLimits={aiLimits}>
@@ -1209,6 +1236,7 @@ function Home() {
   const notesShown = Boolean(showHero && heroModel && notesOpen);
   return (
     <View style={styles.root}>
+      <WhileOnShow orgId={orgId} />
       {/* Under the open release notes the page rests: its loops stop (its own reconnect banner too, one is enough) and
           a screen reader stays in the notes. */}
       <LivePause paused={notesShown}>
@@ -1217,7 +1245,21 @@ function Home() {
           accessibilityElementsHidden={notesShown}
           importantForAccessibility={notesShown ? "no-hide-descendants" : "auto"}
         >
-          {androidList ? androidHome : tabScreen}
+          {/* The rows read who is here, the clock and the channels from one place: each on its own, a dozen reads a row
+              was most of what drawing the list cost. */}
+          {androidList ? (
+            androidHome
+          ) : (
+            <ChatsRowEnvProvider
+              org={org ?? null}
+              orgId={orgId}
+              dir={dir}
+              allChannels={allChannels}
+              aiLimits={aiLimits}
+            >
+              {tabScreen}
+            </ChatsRowEnvProvider>
+          )}
         </View>
       </LivePause>
       {showHero && heroModel && notesOpen ? (
@@ -1234,8 +1276,112 @@ function Home() {
   );
 }
 
+/** Conversations drawn in the frame a chip is pressed: a tall phone's screen of them. */
+const FIRST_ROWS = 12;
+
+/** Lists kept drawn behind the one on show: the last chips the person was in. */
+const KEPT_TABS = 4;
+
+/**
+ * The chips whose whole list is drawn, the latest first. A chip pressed for the first time draws its first rows now and
+ * joins them right after, in a transition: the tap answers in the next frame however long the list is.
+ */
+function useKeptTabs(tab: string): readonly string[] {
+  const [kept, setKept] = useState<readonly string[]>([]);
+  useEffect(() => {
+    const frame = requestAnimationFrame(() =>
+      startTransition(() =>
+        setKept((k) => (k[0] === tab ? k : [tab, ...k.filter((x) => x !== tab)].slice(0, KEPT_TABS))),
+      ),
+    );
+    return () => cancelAnimationFrame(frame);
+  }, [tab]);
+  return kept;
+}
+
+/**
+ * The chosen chip's list, the ones seen before drawn out of sight as they were left: going back to Todas shows rows
+ * that already exist instead of making each again. A hidden one costs nothing meanwhile (its element is the same, its
+ * loops rest) and is brought up to date as it shows.
+ */
+function KeptLists({
+  shown,
+  kept,
+  pressed,
+  children,
+}: {
+  shown: string;
+  kept: readonly string[];
+  pressed: PressedTab;
+  children: ReactNode;
+}) {
+  const lists = useRef(new Map<string, ReactNode>());
+  lists.current.set(shown, children);
+  for (const tab of lists.current.keys()) if (tab !== shown && !kept.includes(tab)) lists.current.delete(tab);
+  const now = usePressedTab(pressed, shown);
+  const front = lists.current.has(now) ? now : shown;
+  return [...lists.current].map(([tab, list]) => (
+    <View key={tab} style={tab === front ? null : styles.away}>
+      <LivePause paused={tab !== front}>{list}</LivePause>
+    </View>
+  ));
+}
+
+/** The chip just pressed, until the screen has caught up with it: read by the two parts that answer the press. */
+type PressedTab = ReturnType<typeof createPressedTab>;
+function createPressedTab() {
+  let tab: string | null = null;
+  const listeners = new Set<() => void>();
+  return {
+    get: () => tab,
+    set: (next: string | null) => {
+      if (next === tab) return;
+      tab = next;
+      for (const l of listeners) l();
+    },
+    follow: (listener: () => void) => {
+      listeners.add(listener);
+      return () => {
+        listeners.delete(listener);
+      };
+    },
+  };
+}
+
+const usePressedTab = (pressed: PressedTab, chosen: string) =>
+  useSyncExternalStore(pressed.follow, pressed.get, pressed.get) ?? chosen;
+
+/** The chips, the one pressed lit in the frame of the press. */
+function TabFilters({
+  pressed,
+  value,
+  ...rest
+}: ComponentProps<typeof Filters> & { value: string; pressed: PressedTab }) {
+  return <Filters {...rest} value={usePressedTab(pressed, value)} />;
+}
+
+/**
+ * What follows the screen's focus at once, drawing nothing: the screen the person chose to open when the app starts
+ * goes over Conversas, once (ADR 0108), and who is working is asked again while the list shows. Read in the list
+ * itself, the focus drew every row again in the middle of opening a conversation.
+ */
+function WhileOnShow({ orgId }: { orgId: string }) {
+  const qc = useQueryClient();
+  const focused = useIsFocused();
+  useOpenStart(focused);
+  useEffect(() => {
+    if (!focused) return;
+    const timer = setInterval(() => void qc.invalidateQueries({ queryKey: keys.working(orgId) }), WORKING_POLL_MS);
+    return () => clearInterval(timer);
+  }, [focused, qc, orgId]);
+  // The first conversation opens as fast as the next ones.
+  useEffect(() => (focused ? warmConversation() : undefined), [focused]);
+  return null;
+}
+
 const styles = StyleSheet.create({
   root: { flex: 1 },
+  away: { display: "none" },
   folderEmpty: { paddingHorizontal: 22, paddingVertical: 8 },
   // Android's field under the large title: the page's sides, 8 under the title and 8 over what follows.
   searchUnder: { paddingHorizontal: PAGE_X, paddingTop: 8, paddingBottom: 8 },

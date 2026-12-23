@@ -169,7 +169,9 @@ const LIGHT: Record<GlassKind, GlassLook> = {
 };
 
 export const SIMPLE_LAYOUT = { buttonRadius: 6, cardRadius: 8, fieldRadius: 10, inset: 12 } as const;
-export const SIMPLE_ACCENT = { dark: "#C2CFDA", light: "#45535B" } as const;
+/** The brand's lime, as the web's simple mode (`--vd-accent`, `--lab-lime-bg` in apps/web/src/simple-mode.css). */
+export const SIMPLE_ACCENT = { dark: "#D2F780", light: "#496200" } as const;
+const SIMPLE_LIME = { dark: "#D2F780", light: "#C5F563", ink: "#15160F" } as const;
 
 const uniformRim = (edge: string) => rim(edge, edge, edge, edge);
 const flat = (solid: string, edge: string, ink: string) => ({
@@ -179,19 +181,19 @@ const flat = (solid: string, edge: string, ink: string) => ({
 export const SIMPLE_SURFACES: Record<Scheme, Record<GlassKind, GlassLook>> = {
   dark: {
     card: flat("#222427", "#FFFFFF14", DARK.card.ink),
-    own: flat("#343B44", "#FFFFFF14", DARK.own.ink),
+    own: flat("#2B2C26", "#FFFFFF14", DARK.own.ink),
     clear: flat("#25272A", "#FFFFFF14", DARK.clear.ink),
     plate: flat("#303338", "#FFFFFF14", DARK.plate.ink),
     well: flat("#1B1D1F", "#FFFFFF14", DARK.well.ink),
-    green: flat("#E3E6E9", "#E3E6E9", "#17191C"),
+    green: flat(SIMPLE_LIME.dark, SIMPLE_LIME.dark, SIMPLE_LIME.ink),
   },
   light: {
     card: flat("#F2F3F5", "#15191E17", LIGHT.card.ink),
-    own: flat("#E1E7EF", "#15191E17", LIGHT.own.ink),
+    own: flat("#EDEFDF", "#15191E17", LIGHT.own.ink),
     clear: flat("#F3F4F6", "#15191E17", LIGHT.clear.ink),
     plate: flat("#E2E5E9", "#15191E17", LIGHT.plate.ink),
     well: flat("#E9EBEF", "#15191E17", LIGHT.well.ink),
-    green: flat("#30343B", "#30343B", "#FFFFFF"),
+    green: flat(SIMPLE_LIME.light, SIMPLE_LIME.light, SIMPLE_LIME.ink),
   },
 };
 

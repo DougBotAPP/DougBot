@@ -126,6 +126,7 @@ export function subtitleOf(
       : l.title;
     return [origin ? say(origin) : "", title ?? l.text ?? ""].filter(Boolean).join(" · ");
   }
+  if (n.kind === "task_reminder") return [l.title, l.text].filter(Boolean).join(" · ");
   if (n.kind === "issue_assigned" || n.kind === "kanban_assigned") return l.title ?? l.text ?? "";
   // What lending its internet keeps out, said once under the line that says it lends.
   if (n.kind === "device.internet_shared") return say({ key: "devices.notice.internetSharedLine", values: {} });

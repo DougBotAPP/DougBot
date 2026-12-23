@@ -7,6 +7,22 @@ import { focusRim, glassLook } from "../../src/ui/glass-look";
 import { appColors, simpleColors, workspaceColors } from "../../src/ui/palette";
 
 describe("workspace appearance", () => {
+  test("simple mode's default color is the lime, the same as the web's simple mode", () => {
+    const css = readFileSync(join(import.meta.dir, "../../../web/src/simple-mode.css"), "utf8");
+    const webAccent = (light: boolean) => {
+      const block = css.split(light ? '[data-theme="light"] {' : "[data-simple-mode] {")[1] ?? "";
+      return block.match(/--vd-accent:\s*(#[0-9a-f]{6})/i)?.[1]?.toUpperCase();
+    };
+    for (const scheme of ["dark", "light"] as const) {
+      const colors = simpleColors(appColors(scheme), scheme);
+      expect(colors.focusColor).toBe(webAccent(scheme === "light"));
+      // The main action is lime with dark words, readable in both themes.
+      expect(colors.action.toUpperCase()).toMatch(/^#(D2F780|C5F563)$/);
+      expect(contrastRatio(colors.onAction, colors.action)).toBeGreaterThanOrEqual(4.5);
+      expect(contrastRatio(colors.focusColor, colors.bg)).toBeGreaterThanOrEqual(4.5);
+    }
+  });
+
   for (const scheme of ["dark", "light"] as const) {
     test(`${scheme} keeps the original defaults and ignores flat palettes on glass`, () => {
       const base = appColors(scheme);

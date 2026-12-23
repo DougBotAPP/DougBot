@@ -289,7 +289,7 @@
       "wiki": "チームの知識を全員向けにまとめたもの",
       "drive": "ファイル、レポート、表",
       "routines": "エージェントが時間どおりに自動で行うこと",
-      "calendar": "会議と締め切り",
+      "calendar": "今日のタスクと会議",
       "team": "誰が誰か：メンバー、エージェント、そのグループ",
       "taskManager": "各エージェントが今していることと、必要なものの停止",
       "approvalsPersonal": "あなたのエージェントからの許可のお願い",
@@ -297,7 +297,7 @@
       "threadsPersonal": "別の流れの会話とミッション",
       "issuesPersonal": "あなたとエージェントのタスク",
       "wikiPersonal": "エージェントが読めるメモ",
-      "calendarPersonal": "予定と締め切り",
+      "calendarPersonal": "今日のタスクと予定",
       "teamPersonal": "あなたのエージェントと、ここにいるほかの人",
       "taskManagerPersonal": "あなたのエージェントが今していることと、必要なものの停止",
       "homePersonal": "あなたの一日：待っていることとエージェントが今していること"
@@ -416,7 +416,7 @@
     "team": "チーム",
     "kanban": "ボード",
     "taskManager": "エージェントのアクティビティ",
-    "calendar": "カレンダー",
+    "calendar": "予定",
     "drive": "Drive",
     "members": "メンバー",
     "channels": "チャンネル",
@@ -4162,7 +4162,8 @@
       "usageLimitReached": "<b>{{name}}</b>さんが上限{{amount}}に達しました",
       "usageLimitRequest": "<b>{{name}}</b>さんが上限{{amount}}に達し、追加を求めています",
       "usageLimitRaised": "<b>{{name}}</b>さんが今月のあなたの上限を引き上げました",
-      "usageLimitRefused": "<b>{{name}}</b>さんが追加利用のリクエストを断りました"
+      "usageLimitRefused": "<b>{{name}}</b>さんが追加利用のリクエストを断りました",
+      "taskReminder": "タスクの時刻は{{time}}です"
     },
     "usageLimit": {
       "runs_other": "今月{{count}}件のリクエスト",
@@ -15182,7 +15183,7 @@
       "day": "日",
       "week": "週",
       "month": "月",
-      "agenda": "予定リスト"
+      "agenda": "リスト"
     },
     "businessDays": "平日",
     "showPanel": "パネルを表示",
@@ -29936,6 +29937,118 @@
     },
     "start": {
       "hint": "各ワークスペースの Doug をまとめて開きます"
+    }
+  },
+  "agenda": {
+    "view": "表示する内容",
+    "views": {
+      "today": "今日",
+      "week": "週",
+      "calendar": "カレンダー"
+    },
+    "undo": "元に戻す",
+    "head": {
+      "free": "{{time}}まで<0>{{length}}空き</0>",
+      "busy": "{{time}}まで予定あり",
+      "rest": "今日の残りは自由です",
+      "empty": "今日は自由です",
+      "week": "今週の予定",
+      "done_other": "{{count}}件完了",
+      "left_other": "残り{{count}}件",
+      "clear": "残っているものはありません"
+    },
+    "write": {
+      "label": "新しいタスク",
+      "example": "会計士に電話 16:00",
+      "add": "追加",
+      "talk": "話す",
+      "listening": "聞き取りを止める",
+      "dayAt": "{{day}} {{time}}",
+      "noDay": "日付なし",
+      "changeDay": "変更：{{day}}",
+      "past": "その時刻は過ぎています",
+      "clash": "その時刻には{{title}}があります",
+      "use": "{{time}}にする",
+      "fits": "{{time}}に入ります",
+      "agent": "{{name}}が担当",
+      "high": "重要",
+      "drop": "タイトルの一部：{{words}}"
+    },
+    "day": {
+      "now": "今",
+      "until": "{{time}}まで",
+      "allDay": "終日",
+      "others_other": "{{count}}人と",
+      "join": "参加",
+      "free": "{{length}}空き",
+      "freeRest": "今日の終わりまで空き",
+      "drop": "{{time}}に置く",
+      "check": "完了にする：{{title}}",
+      "uncheck": "もう一度開く：{{title}}",
+      "done": "完了",
+      "later": "あとで",
+      "pass": "任せる",
+      "nothingShort": "今できる短いものはありません",
+      "nothing": "今やることはありません",
+      "next": "次：{{title}}、{{time}}",
+      "yesterday": "昨日が期限",
+      "late_other": "{{count}}日遅れ",
+      "missed": "{{time}}の予定でした",
+      "due": "期限 {{date}}",
+      "blocked": "ブロック中"
+    },
+    "task": {
+      "when": "いつ",
+      "tomorrow": "明日",
+      "today": "今日",
+      "noTime": "時刻なし",
+      "length": "所要時間",
+      "who": "担当",
+      "me": "自分",
+      "others": "その他",
+      "open": "タスクを開く",
+      "noRepeat": "繰り返しをやめる"
+    },
+    "side": {
+      "loose": "時刻なし",
+      "placed": "すべて今日の予定に入っています。",
+      "fit": "今日に組み込む",
+      "undated": "日付なし",
+      "team": "あなたのチーム",
+      "free": "今は空いています",
+      "review": "見て承認",
+      "waiting_approval": "あなたの承認待ち",
+      "waiting_input": "あなたに質問があります",
+      "stalled": "止まっています",
+      "queued": "まだ始まっていません",
+      "more": "ほか{{count}}件",
+      "all": "全員を見る",
+      "show": "表示",
+      "hide": "隠す"
+    },
+    "week": {
+      "free": "{{length}}空き",
+      "full": "空きなし",
+      "noTime": "時刻なし"
+    },
+    "said": {
+      "done": "完了：{{title}}",
+      "atTime": "{{title}}、{{time}}",
+      "on": "{{title}}。{{day}}",
+      "laterAt": "{{time}}に移しました",
+      "later": "あとに回しました",
+      "noTime": "時刻なしにしました",
+      "fitted_other": "{{count}}件のタスクを今日に組み込みました",
+      "noRoom": "今日はもう入りません",
+      "started": "{{name}}が「{{title}}」を始めました",
+      "notStarted": "{{name}}は始められませんでした：{{why}}",
+      "added": "{{title}}。{{when}}",
+      "noRepeat": "もう繰り返されません"
+    },
+    "empty": {
+      "write": "上に最初のタスクを、話すとおりに書いてください。",
+      "calendar": "カレンダーをつなぐと、会議がここに表示されます。",
+      "connect": "カレンダーをつなぐ"
     }
   }
 }
