@@ -80,7 +80,7 @@ import {
   rightHandStandIn,
   thinkingAgent,
 } from "../right-hand";
-import { runOriginOf, withRoutineBrain } from "../routine-brain";
+import { runOriginOf, waitsForItsPlan, withRoutineBrain } from "../routine-brain";
 import { isPanelSession } from "../run-scope";
 import { runnerUpdateWay } from "../runner-update";
 import type { AgentRun } from "../runs";
@@ -362,6 +362,13 @@ export type RefusalScope = { scope: "account" } | { scope: ModelScope; resetsAt?
  * no active subscription on the key's workspace (`inactive`, kept on the model it refused like the others).
  */
 export type ModelScope = "model" | "region" | "off" | "inactive";
+
+/**
+ * A plan's limit that comes back by itself, the account's or one model's: never a region, a model switched off or no
+ * subscription, which only a person changes, so nothing is worth waiting for there.
+ */
+export const limitRenews = (u: { code: string; scope?: ModelScope }) =>
+  u.code === "plan_limit" && (u.scope === undefined || u.scope === "model");
 
 /**
  * A plan refused a model that needs its Global region for that, whatever the status it came with. Only those: the
@@ -806,6 +813,8 @@ export async function brainAccountFor(
     Partial<Pick<Agent, "ownerUserId" | "brainAccountPinned" | "fallbackMode" | "brainModel">>,
   kind: BrainKind,
   machineId: string | null,
+  /** Work nobody waits for (`ChainContext.waits`). */
+  waits = false,
 ): Promise<BrainAccount | undefined> {
   if (!machineId || machineId !== agent.machineId || kindOf(agent.brain) !== kind) return undefined;
   if (!agent.brainAccountId) return accountWithNonePicked(db, agent, kind, machineId).catch(() => undefined);
@@ -839,7 +848,7 @@ export async function brainAccountFor(
   if (effectiveFallbackMode(agent) !== "inherit") return own;
   // Kept to its owner since, who isn't this agent's: one that serves the agent thinks, if there is any.
   if (!accountServes(row, agent.ownerUserId)) return (await servingAccount(db, agent, kind, machineId)) ?? own;
-  const context = { agentOwner: agent.ownerUserId ?? null };
+  const context = { agentOwner: agent.ownerUserId ?? null, waits };
   return (await standInAccount(db, agent.orgId, kind, machineId, own, Date.now(), agent.brainModel, context)) ?? own;
 }
 
@@ -1023,7 +1032,7 @@ export async function standInAccount(
   now = Date.now(),
   /** The model its turns run (`handsOver`): one on Antigravity's other pool is judged by that pool alone. */
   model?: string | null,
-  context?: Pick<ChainContext, "origin" | "agentId" | "agentOwner">,
+  context?: Pick<ChainContext, "origin" | "agentId" | "agentOwner" | "waits">,
 ): Promise<BrainAccount | undefined> {
   if (!accountStandIns || kind === "model" || own.status !== "active") return undefined;
   const { machineAccounts } = schema;
@@ -1056,8 +1065,13 @@ export async function standInAccount(
   const key = (id: string) => limitKey(machineId, kind, id);
   const failed = (id: string) => Boolean(providerFailureHeld(accountFailureKey(machineId, kind, id), now));
   const usage = (r: (typeof rows)[number]) => r.usage as PlanUsage | null;
-  const mineViolates =
-    policyViolation(mine, { ...context, model: model ?? null }, usedPercentOf(usage(mine), now, kind, model)) !== null;
+  const violation = policyViolation(
+    mine,
+    { ...context, model: model ?? null },
+    usedPercentOf(usage(mine), now, kind, model),
+  );
+  const mineViolates = violation !== null;
+  if (context?.waits && !failed(own.id) && (!violation || violation === "ceiling")) return undefined;
   if (!handsOver(key(own.id), usage(mine), now, kind, model) && !failed(own.id) && !mineViolates) return undefined;
   const others = rows.filter(
     (r) =>
@@ -1189,6 +1203,8 @@ export interface ChainContext {
   /** Eligible reserves skipped at their limit still participate in the next wake-up, under their own model. */
   onLimited?: (id: string, model?: string | null) => void;
   origin?: AccountRunOrigin;
+  /** Work nobody waits for (`waitsForItsPlan`): the account's limit, or being near it, hands nothing over. */
+  waits?: boolean;
   agentId?: string;
   /**
    * Who owns the agent (null: nobody): only accounts that serve it stand in (`accountServes`), so a plan's owner's
@@ -1362,6 +1378,16 @@ export async function chainStandIn(
   // The account thinking now still has room and passes policy: stay on it.
   const thinking = rows.find((r) => r.id === account.id);
   if (thinking && !exclude?.has(thinking.id) && !past(thinking, kind, ownModel)) return undefined;
+  // Work nobody waits for stays through its plan's limit. An order written for this agent alone is still followed.
+  if (context?.waits && chain?.mode !== "custom" && thinking && !exclude?.has(thinking.id)) {
+    const refused = policyViolation(
+      thinking,
+      { origin: context.origin, agentId: context.agentId, model: ownModel },
+      usedPercentOf(thinking.usage as PlanUsage | null, now, kind, ownModel),
+    );
+    const down = providerFailureHeld(accountFailureKey(machineId, kind, thinking.id), now);
+    if (!down && (!refused || refused === "ceiling")) return undefined;
+  }
   const modelFor = (cand: Candidate) => {
     const candKind = cand.row.kind as BrainKind;
     return cand.stepModel ?? cand.row.standInModel ?? (candKind === kind ? ownModel : STAND_IN_MODELS[candKind]);
@@ -1887,6 +1913,7 @@ export async function resolveBrain(
   const agent = options.thinker ? thinker : await withRoutineBrain(deps.db, thinker, run);
   const contextOverridden = agent !== thinker;
   const origin = await runOriginOf(deps.db, run).catch(() => "chat" as AccountRunOrigin);
+  const waits = await waitsForItsPlan(deps.db, run, origin);
   const chain = readAgentBrainChain(agent.brainChain);
   const pinned = Boolean(agent.brainAccountPinned || chain?.mode === "pinned");
   let kind = brainFor(agent, run, mission);
@@ -1976,7 +2003,7 @@ export async function resolveBrain(
   let targetMachineId = mission?.session?.machineId ?? agent.machineId ?? null;
   const status =
     targetMachineId && deps.machines ? await deps.machines.status(targetMachineId).catch(() => null) : null;
-  let account = await brainAccountFor(deps.db, agent, kind, targetMachineId);
+  let account = await brainAccountFor(deps.db, agent, kind, targetMachineId, waits);
   if (
     !mission &&
     !contextOverridden &&
@@ -2014,7 +2041,7 @@ export async function resolveBrain(
           isRightHand(agent) ? { person } : undefined,
           undefined,
           model,
-          { origin, agentId: agent.id, chain, ...(isRightHand(agent) ? {} : { agentOwner: agent.ownerUserId }) },
+          { origin, waits, agentId: agent.id, chain, ...(isRightHand(agent) ? {} : { agentOwner: agent.ownerUserId }) },
         ).catch(() => undefined)
       : undefined;
   if (instead) {
@@ -2129,6 +2156,7 @@ export async function resolveBrain(
   const movesOn =
     unavailable?.code === "plan_limit" &&
     !unavailable.scope &&
+    !waits &&
     targetMachineId &&
     account &&
     !options.thinker &&
@@ -2189,6 +2217,7 @@ export async function resolveBrain(
   }
   if (
     unavailable &&
+    !(waits && limitRenews(unavailable)) &&
     fallbackMode === "inherit" &&
     isRightHand(agent) &&
     !mission &&

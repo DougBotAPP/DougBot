@@ -12,6 +12,7 @@ import {
   chainStandIn,
   computerBrainUnavailable,
   customFallbackHealth,
+  limitRenews,
   locksForRightHand,
   NO_AI_CODES,
   planThinksFor,
@@ -42,7 +43,13 @@ import {
 } from "./right-hand";
 import { orgKeyProviders, orgModelProvider, type RoutingSetup } from "./router";
 import { planSignInsOf } from "./router-plan";
-import { type RoutineBrainSetting, routineThinkerResolved, runOriginOf, withRoutineBrain } from "./routine-brain";
+import {
+  type RoutineBrainSetting,
+  routineThinkerResolved,
+  runOriginOf,
+  waitsForItsPlan,
+  withRoutineBrain,
+} from "./routine-brain";
 import type { AgentRun } from "./runs";
 
 /**
@@ -205,6 +212,7 @@ export async function agentAiState(
       : thinker;
   const contextOverridden = agent !== thinker;
   const origin = run ? await runOriginOf(deps.db, run).catch(() => "chat" as const) : background ? "routine" : "chat";
+  const waits = run ? await waitsForItsPlan(deps.db, run, origin) : background;
   const chain = readAgentBrainChain(agent.brainChain);
   const pinned = Boolean(agent.brainAccountPinned || chain?.mode === "pinned");
   const mission = run ? await missionTurnFor(deps.db, run).catch(() => null) : null;
@@ -264,7 +272,7 @@ export async function agentAiState(
   const machineId = mission?.session?.machineId ?? agent.machineId ?? null;
   const [status, initialOwn] = await Promise.all([
     machineId && deps.machines ? deps.machines.status(machineId).catch(() => null) : null,
-    brainAccountFor(deps.db, agent, effKind, machineId),
+    brainAccountFor(deps.db, agent, effKind, machineId, waits),
   ]);
   let own = initialOwn;
   let initialModel = brainModelFor(effKind, { brain: agent.brain, brainModel: agent.brainModel ?? null }, mission);
@@ -310,6 +318,7 @@ export async function agentAiState(
           initialModel,
           {
             origin,
+            waits,
             ...(agent.id ? { agentId: agent.id } : {}),
             ...(isRightHand(agent) ? {} : { agentOwner: agent.ownerUserId ?? null }),
             chain,
@@ -404,6 +413,8 @@ export async function agentAiState(
   // The right hand never waits for its plan (ADR 0137 §7): its background work has no AI while that plan can't think,
   // unless its run waits for the computer first (`computerBackSoon`): one in standby, which it wakes, or one gone less
   // than the outage grace (its runner dialing again). The codes left here are never `plan_hold` or `plan_unattended`.
+  // At its plan's limit, work nobody waits for starts and waits for the renewal, the right hand's too.
+  if (waits && limitRenews(unavailable)) return { state: "waiting" };
   const gone = status?.lastSeenAt ? Date.now() - Date.parse(status.lastSeenAt) : Number.POSITIVE_INFINITY;
   const backSoon = status?.standby || (unavailable.code === "machine_offline" && gone < TASK_OFFLINE_GRACE_MS);
   if (isRightHand(agent) && !backSoon) {

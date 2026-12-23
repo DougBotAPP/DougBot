@@ -166,6 +166,7 @@ import {
   customFallbackHealth,
   forgetModelLimit,
   forgetPlanLimit,
+  limitRenews,
   type ModelScope,
   NO_AI_CODES,
   noteAnswered,
@@ -520,7 +521,7 @@ import {
   thinkingAgent,
   withPersonalBrain,
 } from "./right-hand";
-import { runOriginOf, withRoutineBrain } from "./routine-brain";
+import { runOriginOf, waitsForItsPlan, withRoutineBrain } from "./routine-brain";
 import { isRoutineRoomKey, routineBriefOf } from "./routine-brief";
 import { missStaleRoutineRun, routineRunWaitingForComputer, routineRunWaitingForPlan } from "./routine-firing";
 import { closeRoutineRun, type RoutineRunEnd, recordRoutineReportMessage, routineFailureEnd } from "./routine-ledger";
@@ -5271,6 +5272,14 @@ async function executeRunInner(
   const triedThisClaim = new Set<string>();
   const blockedReserves = new Map<string, string | null | undefined>();
   let moveReason: "ceiling" | "limit" | "near" | "extra" | "provider" | undefined;
+  let waitsMemo: Promise<boolean> | undefined;
+  /** A routine's work with no order written for its agent alone: at the plan's limit it waits (`waitsForItsPlan`). */
+  const waitsHere = () => {
+    waitsMemo ??= runOriginOf(db, run)
+      .then((origin) => waitsForItsPlan(db, run, origin))
+      .catch(() => false);
+    return readAgentBrainChain(agent.brainChain)?.mode === "custom" ? Promise.resolve(false) : waitsMemo;
+  };
   /**
    * Moves the run to the next eligible account in the workspace's / owner's order (ADR 0041 §6, ADR doug-0003,
    * ADR doug-0094), in a fresh session there. Supports cross-brain failover in `use_order` when `allowCrossBrain`
@@ -5295,6 +5304,10 @@ async function executeRunInner(
     // A turn the plan cut after it worked moves only from where it was cut, told what it already did (`cut`, ADR
     // doug-0003 §2): a later look before a turn leaves it on its account.
     if (!options.cut && turnStaysOnItsComputer(t.interruptedTurn?.executed.length ?? 0, t.interruptedTurn?.cause))
+      return null;
+    // A routine's work waits for its own plan to renew, never on a backup one (ADR doug-0003, addendum 2026-12-23).
+    // Moved for another reason (its provider was down), it may still go back.
+    if (!t.accountMove && (cause === "limit" || cause === "usage_limit" || cause === "line") && (await waitsHere()))
       return null;
     const prev = t.accountMove;
     // A stand-in `resolveBrain` picked (`standsInFor`, ADR doug-0003) still has the agent's own account behind it.
@@ -6080,7 +6093,8 @@ async function executeRunInner(
       u.code !== "tools_not_locked" &&
       !u.queued &&
       !onlyThisComputer &&
-      !allStandInsRefused
+      !allStandInsRefused &&
+      !(limitRenews(u) && (await waitsHere()))
         ? await rightHandStandIn({ db, gateway: deps.gateway }, agent, thinksFor, u.code, {
             keyOnly: true,
             ...(t.keyStandInRefused ? { skipKey: true } : {}),
@@ -7041,6 +7055,7 @@ async function executeRunInner(
             plan.model,
             {
               origin: await runOriginOf(db, run).catch(() => "chat" as const),
+              waits: await waitsHere(),
               agentId: agent.id,
               ...(isRightHand(agent) ? {} : { agentOwner: agent.ownerUserId }),
               chain: waitChain,
