@@ -673,3 +673,10 @@ Read call by call against another agent product on the same plan and the same ta
   the whole answer again, which went out joined to the first. The way out is now the silence word (`heldNudge`; also
   what `pass` and `react` ask for), and with no judge, a reply that is the held one written again goes out alone
   (`restatesHeld`). `packages/engine/test/kept-replies.test.ts` holds both.
+
+## Addendum 2026-12-23 (3): only the files a person needs
+
+`DELIVERY_RULE` said to attach every file the agent made or changed. Asked for figures in the chat, an agent then also
+wrote a document that repeated its reply and uploaded its working script: about a third of the tokens it wrote, and the
+seconds they take. It now attaches what the person asked for or needs to have as a file; an answer that fits in the
+reply goes there alone, and working files stay on the computer. A file that was asked for is delivered as before.

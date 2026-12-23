@@ -25,10 +25,12 @@ export const ESSENTIAL_HEADING = "# Your memory (essential)";
 export const DELIVERY_HEADING = "# Delivering files";
 /**
  * Every CLI session's rule on files (doug-0068 addendum 2026-12-01), the lab's own: a file the agent makes on its
- * computer is delivered by attaching it, never by a path or by its content pasted in the reply.
+ * computer is delivered by attaching it, never by a path or by its content pasted in the reply. Only what the person
+ * asked for or needs as a file (addendum 2026-12-23 (3)): told to attach every file it made, an agent wrote a document
+ * that repeated its own reply and uploaded its scratch script, a third of what it wrote.
  */
 export const DELIVERY_RULE = `${DELIVERY_HEADING}
-Before your final answer, attach every file you made or changed with upload_file or save it with create_artifact. Never substitute a local path or pasted contents.`;
+Before your final answer, attach every file the person asked for or needs to have (what you made or changed for them) with upload_file, or save it with create_artifact. Never substitute a local path or pasted contents. An answer that fits in your reply goes in the reply alone: no document that repeats it. Your working scripts and notes stay on your computer unless they are what was asked for.`;
 
 const AVAILABLE_SKILLS_RE = /^Available skills/i;
 
