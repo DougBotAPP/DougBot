@@ -20,7 +20,8 @@ export function entryOf(html: string): string | null {
 }
 
 export interface VersionWatch {
-  check(): Promise<void>;
+  /** `quiet`: a newer version found by this check is only used on the next page change, with nothing said. */
+  check(quiet?: boolean): Promise<void>;
   readonly stale: boolean;
 }
 
@@ -29,7 +30,7 @@ export function createVersionWatch(options: {
   loaded: string | null;
   fetchHtml: () => Promise<string>;
   /** Once, when a new version is first seen. */
-  onStale: () => void;
+  onStale: (quiet: boolean) => void;
 }): VersionWatch {
   let stale = false;
   let inFlight: Promise<void> | null = null;
@@ -37,7 +38,7 @@ export function createVersionWatch(options: {
     get stale() {
       return stale;
     },
-    check() {
+    check(quiet = false) {
       if (stale || !options.loaded) return Promise.resolve();
       inFlight ??= options
         .fetchHtml()
@@ -45,7 +46,7 @@ export function createVersionWatch(options: {
           const current = entryOf(html);
           if (!current || current === options.loaded || stale) return;
           stale = true;
-          options.onStale();
+          options.onStale(quiet);
         })
         // Offline or a deploy in progress: the next check asks again.
         .catch(() => undefined)
@@ -77,7 +78,7 @@ export function startVersionWatch(watch: VersionWatch) {
   return watch;
 }
 
-export const checkAppVersion = () => current?.check() ?? Promise.resolve();
+export const checkAppVersion = (quiet = false) => current?.check(quiet) ?? Promise.resolve();
 
 /** A page's file missing again within this long is a crash, not a deploy. */
 const VERSION_RELOAD_MS = 60_000;
