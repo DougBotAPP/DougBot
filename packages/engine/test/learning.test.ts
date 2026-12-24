@@ -1296,6 +1296,45 @@ describe("learning guards", () => {
     expect(signal).toBe("access");
   });
 
+  test("a timed out follow-through judge is not asked again (no retry without learn)", async () => {
+    const cases: unknown[] = [
+      new ProviderError("request aborted", false),
+      Object.assign(new Error("The operation was aborted."), { name: "AbortError" }),
+      Object.assign(new Error("The operation timed out."), { name: "TimeoutError" }),
+      new Error("typesafe didn't answer"),
+    ];
+    for (const timeout of cases) {
+      const asked: string[][] = [];
+      const judge = {
+        ask: async (req: { questions: Record<string, unknown> }) => {
+          asked.push(Object.keys(req.questions));
+          throw timeout;
+        },
+      } as unknown as Parameters<typeof continuationVerdict>[0];
+      const failed: unknown[] = [];
+      const signals: string[] = [];
+      await expect(
+        continuationVerdict(judge, {
+          orgId: crypto.randomUUID(),
+          agentId: crypto.randomUUID(),
+          runId: crypto.randomUUID(),
+          request: "check the deploy status",
+          reply: "I couldn't check the deploy.",
+          means: [],
+          tried: [],
+          runKind: "conversation",
+          onLearn: (s) => {
+            signals.push(s);
+          },
+          onLearnFailed: (e) => failed.push(e),
+        }),
+      ).rejects.toThrow((timeout as Error).message);
+      expect(asked).toEqual([["verdict", "learn"]]);
+      expect(failed).toEqual([]);
+      expect(signals).toEqual([]);
+    }
+  });
+
   test("learning failures are reported with who thinks, never what was said, once per workspace and cause an hour", async () => {
     f = await setup();
     const errors = createFakeErrorReporter();

@@ -525,7 +525,7 @@ export async function searchForUser(
   deps: SearchDeps,
   userId: string,
   orgId: string,
-  input: { text: string; kinds?: SearchKind[]; limit?: number } & UserSearchFilters,
+  input: { text: string; kinds?: SearchKind[]; limit?: number; match?: "all" | "any" } & UserSearchFilters,
 ) {
   const membership = await requirePermission(deps.db, userId, orgId, "read");
   const { channelIds, reach, ...rest } = input;

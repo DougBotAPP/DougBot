@@ -177,6 +177,18 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 /** The tool that reopens what a history shows cut short (token-trim B9, `cutOldToolSteps`). */
 export const EXPAND_TOOL = "expand";
+/** The most items `search_context` can return in one call (`limit` in its schema). */
+const SEARCH_CONTEXT_MAX_RESULTS = 20;
+
+/** An approximate fallback (no result had every word) says so, keeps the requested limit, and says how to see more. */
+const approximateSearchNote = (limit: number, atLimit: boolean) =>
+  `Note: approximate search: no result matched every word; showing up to ${limit} matches for any word. Check them before relying on them.${
+    atLimit
+      ? limit < SEARCH_CONTEXT_MAX_RESULTS
+        ? ` More matches may exist: narrow the query or raise \`limit\` (maximum ${SEARCH_CONTEXT_MAX_RESULTS}) to see more.`
+        : ` More matches may exist: narrow the query to see more (limit is already at its maximum of ${SEARCH_CONTEXT_MAX_RESULTS}).`
+      : ""
+  }`;
 
 /** A call of the run whole, as `expand` returns it: its name, arguments and result (null: no such call). */
 function toolCallText(messages: ModelMessage[], id: string): string | null {
@@ -239,7 +251,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
               enum: ["message", "context_item", "issue", "file", "wiki", "action"],
             },
           },
-          limit: { type: "integer", minimum: 1, maximum: 20 },
+          limit: { type: "integer", minimum: 1, maximum: SEARCH_CONTEXT_MAX_RESULTS },
         },
         required: ["query"],
         additionalProperties: false,
@@ -264,21 +276,46 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         const kinds = Array.isArray(input.kinds) ? (input.kinds as never[]) : undefined;
         const limit = typeof input.limit === "number" ? input.limit : 8;
         const reachable = theirDm && !channels.includes(theirDm) ? [...channels, theirDm] : channels;
-        const [found, steps] = await Promise.all([
-          (reader
-            ? searchForUser(deps, reader, ctx.orgId, { text: str(input.query), kinds, limit, reach: channels })
-            : searchVisible(deps, {
+        const query = str(input.query);
+        const searchOnce = async (match?: "all" | "any") => {
+          const hits = reader
+            ? await searchForUser(deps, reader, ctx.orgId, {
+                text: query,
+                kinds,
+                limit,
+                reach: channels,
+                ...(match ? { match } : {}),
+              })
+            : await searchVisible(deps, {
                 orgId: ctx.orgId,
-                text: str(input.query),
+                text: query,
                 visibleChannelIds: reachable,
                 kinds,
                 limit,
-              })
-          ).then(async (found) => wikiHitsForAgent(ctx.db, await wikiActorOfCall(ctx), found)),
+                ...(match ? { match } : {}),
+              });
+          // Keep the raw count for the limit notice: a wiki hit the run may not read is filtered out below, and the
+          // caller shouldn't see the notice vanish (nor learn that restricted content exists).
+          const raw = hits.length;
+          const visible = await wikiHitsForAgent(ctx.db, await wikiActorOfCall(ctx), hits);
+          return { visible, raw };
+        };
+        let approximate = false;
+        let approximateAtLimit = false;
+        const searchFound = async () => {
+          const all = await searchOnce();
+          if (all.visible.length > 0) return all.visible;
+          const near = await searchOnce("any");
+          approximate = near.visible.length > 0;
+          approximateAtLimit = near.raw >= limit;
+          return near.visible;
+        };
+        const [found, steps] = await Promise.all([
+          searchFound(),
           // What it did for its owner is as private as what it keeps for them.
           kinds || !workingsOpen
             ? []
-            : ownPastSteps(ctx.db, ctx.orgId, ctx.agentId, ctx.runId, ownScope ?? channels, str(input.query), dm),
+            : ownPastSteps(ctx.db, ctx.orgId, ctx.agentId, ctx.runId, ownScope ?? channels, query, dm),
         ]);
         if (found.length === 0 && steps.length === 0) return { content: "No results." };
         const items = new Map(
@@ -363,9 +400,11 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         const own = shown.filter((l) => !l.inside).map((l) => neutralizeUntrusted(l.text));
         const outside = [...shown.filter((l) => l.inside).map((l) => l.text), ...steps];
         return {
-          content: [...own, ...(outside.length ? [untrustedBlock("workspace search", outside.join("\n"))] : [])].join(
-            "\n",
-          ),
+          content: [
+            ...(approximate ? [approximateSearchNote(limit, approximateAtLimit)] : []),
+            ...own,
+            ...(outside.length ? [untrustedBlock("workspace search", outside.join("\n"))] : []),
+          ].join("\n"),
           data: { hits: hits.length + steps.length },
         };
       },
@@ -588,7 +627,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
     {
       name: READ_CONVERSATION_TOOL,
       description:
-        "Read messages with who wrote them, where and their links: one message (`message`: its id or link) with those around it, or a channel's (`channel`: its name) or a thread's, the latest or `around` a time. Without them: this conversation.",
+        "Read messages with who wrote them, where, when and their message id: one message (`message`: its id or link) with those around it, or a channel's (`channel`: its name or id) or a thread's, the latest, `around` a time, or older with `before` (the id in the page's footer). Without them: this conversation.",
       scope: "context:read",
       inputSchema: {
         type: "object",
@@ -597,6 +636,12 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
           channel: { type: "string", maxLength: 100 },
           thread_id: { type: "string", maxLength: 36 },
           around: { type: "string", maxLength: 40, description: "ISO date-time" },
+          before: {
+            type: "string",
+            maxLength: 300,
+            description:
+              "Message id from this conversation to read older messages before it (the cursor in the page footer).",
+          },
           limit: { type: "integer", minimum: 1, maximum: CONVERSATION_MAX },
         },
         additionalProperties: false,
@@ -606,6 +651,14 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         if ([input.message, input.channel, input.thread_id].filter((v) => str(v).trim()).length > 1) {
           return { content: "Give only one of message, channel or thread_id.", isError: true };
         }
+        const beforeRaw = str(input.before).trim();
+        const beforeId = beforeRaw ? messageIdOf(beforeRaw, ctx.orgId) : null;
+        if (beforeRaw && !beforeId) return notFound;
+        if (beforeRaw && str(input.around).trim())
+          return { content: "Give only one of around or before.", isError: true };
+        if (beforeRaw && str(input.message)) {
+          return { content: "Give before with channel, thread_id or this conversation, not message.", isError: true };
+        }
         const limit = typeof input.limit === "number" ? Math.min(input.limit, CONVERSATION_MAX) : 20;
         const around = str(input.around) ? new Date(str(input.around)) : null;
         if (around && Number.isNaN(around.getTime())) return { content: "around: an ISO date-time.", isError: true };
@@ -613,29 +666,34 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         let place: { channelId: string; threadId: string | null } = { channelId: ctx.channelId, threadId: null };
         let pivot = around;
         let focus: string | null = null;
+        let focusDate: Date | null = null;
         if (str(input.message)) {
           const id = messageIdOf(str(input.message), ctx.orgId);
           const [m] = id ? await describeMessages(ctx.db, ctx.orgId, [id]) : [];
           if (!m) return notFound;
           // The message this conversation's agent message was sent because of, read by the person it answers.
           if (!allowed.includes(m.channelId)) {
-            return (await originReadable(ctx, m)) ? { content: conversationText([m], m.id) } : notFound;
+            return (await originReadable(ctx, m)) ? { content: conversationPage([m], m.id).content } : notFound;
           }
           place = { channelId: m.channelId, threadId: m.threadId };
           pivot = m.createdAt;
           focus = m.id;
+          focusDate = m.createdAt;
         } else if (str(input.channel)) {
-          const name = str(input.channel).trim().replace(/^#/, "").toLowerCase();
+          const raw = str(input.channel).trim();
+          const byId = UUID.test(raw);
+          const name = raw.replace(/^#/, "").toLowerCase();
           const [found] = await ctx.db
             .select({ id: schema.channels.id })
             .from(schema.channels)
             .where(
               and(
                 eq(schema.channels.orgId, ctx.orgId),
-                eq(schema.channels.name, name),
                 eq(schema.channels.kind, "channel"),
+                byId ? eq(schema.channels.id, raw.toLowerCase()) : eq(schema.channels.name, name),
               ),
-            );
+            )
+            .limit(1);
           if (!found || !allowed.includes(found.id)) return notFound;
           place = { channelId: found.id, threadId: null };
         } else if (str(input.thread_id)) {
@@ -672,38 +730,134 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
             ? inSessionSql(sessionWindow, place.channelId === ctx.channelId ? ctx.runId : undefined)
             : undefined,
         );
-        const window = (where: SQL | undefined, order: "asc" | "desc", n: number) =>
-          ctx.db
-            .select({ id: messages.id })
+        // In the agents' DM: only what was said for the same person. Filtered before any page/older-exists decision,
+        // so a notice never reveals that hidden messages exist.
+        const dm = await agentsDmReads(ctx.db, ctx.orgId, place.channelId, () => readerOfCall(ctx));
+        const olderThan = (at: Date, id: string) =>
+          sql`(${messages.createdAt} < ${at.toISOString()}::timestamptz or (${messages.createdAt} = ${at.toISOString()}::timestamptz and ${messages.id} < ${id}::uuid))`;
+        const newerThan = (at: Date, id: string) =>
+          sql`(${messages.createdAt} > ${at.toISOString()}::timestamptz or (${messages.createdAt} = ${at.toISOString()}::timestamptz and ${messages.id} > ${id}::uuid))`;
+        const fetchVisible = async (
+          where: SQL | undefined,
+          order: "asc" | "desc",
+          max: number,
+        ): Promise<{ id: string; createdAt: Date }[]> => {
+          if (max <= 0) return [];
+          const batch = dm ? Math.max(max * 3, 20) : max;
+          const out: { id: string; createdAt: Date }[] = [];
+          let cursor: { id: string; createdAt: Date } | null = null;
+          while (out.length < max) {
+            const keyset: SQL | undefined = cursor
+              ? order === "desc"
+                ? olderThan(cursor.createdAt, cursor.id)
+                : newerThan(cursor.createdAt, cursor.id)
+              : undefined;
+            const rows: { id: string; createdAt: Date }[] = await ctx.db
+              .select({ id: messages.id, createdAt: messages.createdAt })
+              .from(messages)
+              .where(and(scope, where, keyset))
+              .orderBy(
+                order === "desc" ? desc(messages.createdAt) : asc(messages.createdAt),
+                order === "desc" ? desc(messages.id) : asc(messages.id),
+              )
+              .limit(batch);
+            if (rows.length === 0) break;
+            if (dm) {
+              const ok = await Promise.all(rows.map((r) => dm.ofMessages([r.id])));
+              for (let i = 0; i < rows.length && out.length < max; i++) if (ok[i] === true) out.push(rows[i]!);
+            } else {
+              for (const r of rows) {
+                if (out.length >= max) break;
+                out.push(r);
+              }
+            }
+            if (rows.length < batch) break;
+            const last = rows[rows.length - 1]!;
+            cursor = { id: last.id, createdAt: last.createdAt };
+          }
+          return out;
+        };
+        const byTime = (a: DescribedMessage, b: DescribedMessage) =>
+          a.createdAt.getTime() - b.createdAt.getTime() || (a.id < b.id ? -1 : a.id > b.id ? 1 : 0);
+        const privateMark = (rows: DescribedMessage[]) =>
+          asker && place.channelId === asker.channelId
+            ? rows.map((m) => ({ ...m, where: privateFrom(asker.name) }))
+            : rows;
+        const olderVisibleThan = async (row: { id: string; createdAt: Date }) =>
+          (await fetchVisible(olderThan(row.createdAt, row.id), "desc", 1)).length > 0;
+        const buildPage = async (ordered: DescribedMessage[], focusId: string | null) => {
+          if (ordered.length === 0) return { content: "No messages there." };
+          let page = conversationPage(ordered, focusId, false);
+          let hasOlder = page.shown.length < ordered.length;
+          if (!hasOlder && page.shown.length > 0) {
+            const oldest = ordered.find((r) => r.id === page.shown[0]);
+            if (oldest) hasOlder = await olderVisibleThan(oldest);
+          }
+          if (hasOlder) page = conversationPage(ordered, focusId, true);
+          return { content: page.content };
+        };
+        if (focus || pivot) {
+          const found = new Map<string, { id: string; createdAt: Date }>();
+          if (pivot) {
+            const before = await fetchVisible(lte(messages.createdAt, pivot), "desc", Math.ceil(limit / 2));
+            const after = await fetchVisible(gt(messages.createdAt, pivot), "asc", Math.floor(limit / 2));
+            for (const r of [...before, ...after]) found.set(r.id, r);
+          }
+          if (focus && focusDate) {
+            const [inScope] = await ctx.db
+              .select({ id: messages.id })
+              .from(messages)
+              .where(and(scope, eq(messages.id, focus)))
+              .limit(1);
+            if (!inScope) return notFound;
+            if (dm && !(await dm.ofMessages([focus]))) return notFound;
+            if (!found.has(focus)) found.set(focus, { id: focus, createdAt: focusDate });
+          }
+          let rows = (await describeMessages(ctx.db, ctx.orgId, [...found.keys()])).sort(byTime);
+          if (dm) {
+            const ok = await Promise.all(rows.map((m) => dm.ofMessages([m.id])));
+            rows = rows.filter((_, i) => ok[i]);
+          }
+          if (focus && !rows.some((r) => r.id === focus)) return notFound;
+          return buildPage(privateMark(rows), focus);
+        }
+        let anchor: { id: string; createdAt: Date } | null = null;
+        if (beforeId) {
+          const [found] = await ctx.db
+            .select({ id: messages.id, createdAt: messages.createdAt })
             .from(messages)
-            .where(and(scope, where))
-            .orderBy(order === "asc" ? asc(messages.createdAt) : desc(messages.createdAt))
-            .limit(n);
-        const ids = pivot
-          ? [
-              ...(await window(lte(messages.createdAt, pivot), "desc", Math.ceil(limit / 2))),
-              ...(await window(gt(messages.createdAt, pivot), "asc", Math.floor(limit / 2))),
-            ]
-          : await window(undefined, "desc", limit);
+            .where(and(scope, eq(messages.id, beforeId)))
+            .limit(1);
+          if (!found) return notFound;
+          if (dm && !(await dm.ofMessages([found.id]))) return notFound;
+          anchor = found;
+        }
+        const newest = await fetchVisible(
+          anchor ? olderThan(anchor.createdAt, anchor.id) : undefined,
+          "desc",
+          limit + 1,
+        );
+        if (newest.length === 0) return { content: "No messages there." };
+        const beyond = newest.length > limit ? newest[limit] : undefined;
+        const pool = newest.slice(0, limit);
         let rows = (
           await describeMessages(
             ctx.db,
             ctx.orgId,
-            ids.map((r) => r.id),
+            pool.map((r) => r.id),
           )
-        ).sort((a, b) => a.createdAt.getTime() - b.createdAt.getTime());
-        // In the agents' DM: only what was said for the same person.
-        const dm = await agentsDmReads(ctx.db, ctx.orgId, place.channelId, () => readerOfCall(ctx));
+        ).sort(byTime);
         if (dm) {
-          const mine = await Promise.all(rows.map((m) => dm.ofMessages([m.id])));
-          rows = rows.filter((_, i) => mine[i]);
+          const ok = await Promise.all(rows.map((m) => dm.ofMessages([m.id])));
+          rows = rows.filter((_, i) => ok[i]);
         }
-        if (focus && !rows.some((r) => r.id === focus)) return notFound;
-        // The asker's own DM, read from elsewhere: each line says it is private.
-        if (asker && place.channelId === asker.channelId) {
-          rows = rows.map((m) => ({ ...m, where: privateFrom(asker.name) }));
+        rows = privateMark(rows);
+        const page = await buildPage(rows, null);
+        if (page.content !== "No messages there." && beyond && !page.content.includes("Older messages exist:")) {
+          const withOlder = conversationPage(rows, null, true);
+          return { content: withOlder.content };
         }
-        return rows.length ? { content: conversationText(rows, focus) } : { content: "No messages there." };
+        return page;
       },
     },
     {
@@ -1242,7 +1396,9 @@ export const READ_CONVERSATION_TOOL = "read_conversation";
 const CONVERSATION_MAX = 40;
 const CONVERSATION_MESSAGE_CHARS = 1500;
 const CONVERSATION_HEAD_SHARE = 0.65;
-const CONVERSATION_PAGE_CHARS = 15_500;
+/** Body budget: the whole page stays below context-budget.ts ENTRY_RESULT_CHARS (8,000) with wrapper and notice. */
+const CONVERSATION_PAGE_CHARS = 7_600;
+const CONVERSATION_ENTRY_LIMIT = 8_000;
 
 /**
  * Bounded head+tail cut for a long message in `read_conversation`
@@ -1268,29 +1424,50 @@ function cutConversationBody(body: string, messageId: string, limit = CONVERSATI
   return `${body.slice(0, head)}\n[${omitted} characters left out; use history_read with messageId "${messageId}" and offset ${head} to read them.]\n${body.slice(body.length - tail)}`;
 }
 
-/** `read_conversation`'s lines: who, where, when and the link above each text; `focus` marked, bounded page size. */
-function conversationText(rows: DescribedMessage[], focus: string | null) {
-  const rendered = rows.map((m) => {
-    const reply = m.threadId && m.threadId !== m.id ? ", in a thread" : "";
-    const at = `${m.createdAt.toISOString().slice(0, 16).replace("T", " ")} UTC`;
-    return {
-      id: m.id,
-      text: `${m.id === focus ? "→ " : ""}${m.who} in ${m.where}${reply}, ${at} ${m.link}\n${cutConversationBody(m.body, m.id)}`,
-    };
-  });
-  const kept: string[] = [];
+/** One message line: who, where, time to the second and its message id; `focus` marked, body bounded. */
+function conversationEntry(m: DescribedMessage, focus: string | null) {
+  const reply = m.threadId && m.threadId !== m.id ? ", in a thread" : "";
+  const at = `${m.createdAt.toISOString().slice(0, 19).replace("T", " ")} UTC`;
+  return {
+    id: m.id,
+    text: `${m.id === focus ? "→ " : ""}${m.who} in ${m.where}${reply}, ${at} id=${m.id}\n${cutConversationBody(m.body, m.id)}`,
+  };
+}
+
+const olderMessagesNotice = (id: string) =>
+  `\nOlder messages exist: call ${READ_CONVERSATION_TOOL} with before="${id}" (same channel or thread).`;
+
+/**
+ * A `read_conversation` page that fits whole below the entry-result cut, keeping the newest messages that fit without
+ * dropping a message in the middle. `shown` is the oldest-to-newest order actually rendered; `shown[0]` is the cursor.
+ */
+function conversationPage(rows: DescribedMessage[], focus: string | null, older = false) {
+  const rendered = rows.map((m) => conversationEntry(m, focus));
+  const kept: DescribedMessage[] = [];
+  const keptText: string[] = [];
   let used = 0;
   for (let i = rendered.length - 1; i >= 0; i--) {
     const entry = rendered[i];
-    if (!entry) continue;
-    const cost = entry.text.length + (kept.length > 0 ? 2 : 0);
-    if (kept.length > 0 && used + cost > CONVERSATION_PAGE_CHARS && entry.id !== focus) {
-      break;
-    }
-    kept.unshift(entry.text);
+    const row = rows[i];
+    if (!entry || !row) continue;
+    const cost = entry.text.length + (keptText.length > 0 ? 2 : 0);
+    if (keptText.length > 0 && used + cost > CONVERSATION_PAGE_CHARS) break;
+    kept.unshift(row);
+    keptText.unshift(entry.text);
     used += cost;
   }
-  return untrustedBlock("workspace messages", kept.join("\n\n"), 16_000);
+  let hasOlder = older;
+  let block = untrustedBlock("workspace messages", keptText.join("\n\n"), 16_000);
+  let notice = hasOlder && kept[0] ? olderMessagesNotice(kept[0].id) : "";
+  // Neutralisation of hostile-looking text can add a few bytes: drop the oldest shown message until the whole result fits.
+  while (kept.length > 1 && block.length + notice.length > CONVERSATION_ENTRY_LIMIT) {
+    kept.shift();
+    keptText.shift();
+    hasOlder = true;
+    block = untrustedBlock("workspace messages", keptText.join("\n\n"), 16_000);
+    notice = kept[0] ? olderMessagesNotice(kept[0].id) : "";
+  }
+  return { content: block + notice, shown: kept.map((m) => m.id) };
 }
 
 /**
