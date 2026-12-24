@@ -3681,6 +3681,10 @@ html:not([data-pointer]) .vd-tabbar.ac-tabbar .ac-tabbar__item:focus-visible {
 .vd-inl:has(> .vd-inl__see) {
   padding-inline-end: 4px;
 }
+/* The reasoning chevron is the line's last ink: its 14px glyph already carries 5px of air in its 24px button. */
+.vd-inl:has(> .vd-inl__expand):not(:has(> .vd-inl__see)) {
+  padding-inline-end: 1px;
+}
 .vd-inl--ask,
 .vd-inl:not(:has(> .vd-inl__faces)) {
   padding-inline-start: 12px;

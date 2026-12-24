@@ -699,6 +699,13 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
   max-height: 25dvh;
   overflow: auto;
 }
+/* The Stop's 44px target reaches past a 32/40px row; its 6px vertical room lives inside the strip so the strip never
+   scrolls by the few px the target overhangs the row. */
+.active-work-strip:has(.active-work-strip__row) {
+  padding-block: 6px;
+  margin-top: -6px;
+  margin-bottom: calc(var(--space-2) - 6px);
+}
 .active-work-strip__row.calm-work {
   flex: none;
   min-height: var(--control-h-md);

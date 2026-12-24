@@ -323,7 +323,8 @@ html:not([data-pointer]) .gdoc-action__line:focus-visible {
 .gdoc-action__line > svg {
   flex: none;
   /* The action's words are 19px high: the chevron stays on the first line's capitals' middle, as an `.ac-iconline`
-     lead does, also when the change's words wrap. */
+     lead does, also when the change's words wrap. Its own line is the words' 19px, not the button's inherited one. */
+  line-height: 19px;
   translate: 0 calc(9.5px - var(--cap-mid) - 50%);
   color: var(--faint);
   transition: transform 0.15s ease;
