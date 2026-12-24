@@ -1258,9 +1258,12 @@ function plainBlocks(body: string): Block[] {
 
 function textBlocks(chunk: string, out: Block[]) {
   let para: string[] = [];
+  let quoted: string[] = [];
   const flush = () => {
     if (para.length) out.push({ kind: "paragraph", inline: parseInline(para.join("\n")) });
     para = [];
+    if (quoted.length) out.push({ kind: "quote", inline: parseInline(quoted.join("\n").trim()) });
+    quoted = [];
   };
   const lines = chunk.split("\n");
   for (let n = 0; n < lines.length; n++) {
@@ -1308,9 +1311,13 @@ function textBlocks(chunk: string, out: Block[]) {
       flush();
       out.push({ kind: "bullet", inline: parseInline(bullet[2] ?? ""), ordinal: bullet[1] ?? null });
     } else if (quote) {
-      flush();
-      out.push({ kind: "quote", inline: parseInline(quote[1] ?? "") });
-    } else para.push(line);
+      // Lines quoted one after the other are one quote, on one plate, as on the web.
+      if (para.length) flush();
+      quoted.push(quote[1] ?? "");
+    } else {
+      if (quoted.length) flush();
+      para.push(line);
+    }
   }
   flush();
 }

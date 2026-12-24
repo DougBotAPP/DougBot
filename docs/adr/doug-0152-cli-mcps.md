@@ -94,3 +94,12 @@ now, first words after 3.1 s and 0.8 s, and a first prompt of 52,200 tokens and 
 connected yet aren't listed. With a server that takes four seconds and a question only its tool answers, the answer was
 right in all 12 sessions, six each way; the whole turn took 6.7 s before and 5.8 s now on Opus, 6.0 s and 8.0 s on
 Sonnet, the one case measured where waiting first was faster.
+
+## Addendum 2026-12-23: a tool of the person's own server that wanted a confirmation
+
+Codex asks before running a tool its server doesn't mark as only reading, unless its settings allow it. It asks by `mcpServer/elicitation/request`, which no screen of DougBot shows, and once that is refused it tells the model "user rejected MCP tool call": agents told people they had refused what nobody had asked them.
+
+- The runner still refuses it, and first tells the running turn what happened (`turn/steer`): the call didn't run, nobody rejected it, and what the person can do (connect the server to DougBot as a connector, which asks in the chat, or allow its tools with `default_tools_approval_mode`). `unaskedElicitation` and `unaskedToolCall` in `brain-codex-app.ts`; Claude Code's turns were told the same already.
+- Where Codex asks nothing (`never`) and fails the call itself, the model is told the same.
+- Nothing is allowed on its own: which of a person's own tools run unasked stays their choice, made in their settings.
+- DougBot's own bridge isn't touched by this: its tools reach the server's rules and the approval card.

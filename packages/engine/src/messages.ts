@@ -22,6 +22,7 @@ import { withoutStrayDirectives } from "@dougbot/ui/answer/cards";
 import { CHANNEL_REF } from "@dougbot/ui/channel-refs";
 import { clipWhole } from "@dougbot/ui/clip";
 import { plainLine } from "@dougbot/ui/markdown";
+import { withoutQuotes } from "@dougbot/ui/quote";
 import { type AgentActionView, actionView } from "./agent-actions";
 import { currentHandles } from "./agents";
 import { withDeletedArtifacts } from "./artifacts";
@@ -37,6 +38,7 @@ import {
 } from "./cache";
 import { resolveChannelLead } from "./channel-lead";
 import { postRefusal, requireChannelAccess } from "./channels";
+import { cleanGoogleFileRef, type OpenGoogleFileInput } from "./connectors/google-doc-ref";
 import { localDesktopCommand } from "./desktop/spoken-control";
 import { ConflictError, NotFoundError, ValidationError } from "./errors";
 import {
@@ -47,6 +49,7 @@ import {
   publishMessageCreated,
   publishUserEvent,
 } from "./events";
+import { withOwnFileLinks } from "./file-links";
 import { pictureSize } from "./image-size";
 import {
   appAuthorOf,
@@ -433,10 +436,13 @@ function decisionOf(strategy: string | undefined, authorUserId: string | null): 
   return decidedBy ? { decidedBy } : {};
 }
 
-/** `@handle` tokens in a message, lower-cased and de-duplicated. Emails (`a@b.c`) are not mentions. */
+/**
+ * `@handle` tokens in a message, lower-cased and de-duplicated. Emails (`a@b.c`) are not mentions, nor is a name inside
+ * a quote: whoever quotes a passage isn't calling who it names (docs/adr/doug-0232-quote-a-passage.md).
+ */
 export function parseMentionHandles(body: string): string[] {
   const found = new Set<string>();
-  for (const match of body.matchAll(/(^|[^\w@.])@([a-zA-Z0-9][a-zA-Z0-9_-]{1,31})(?![\w@-])/g)) {
+  for (const match of withoutQuotes(body).matchAll(/(^|[^\w@.])@([a-zA-Z0-9][a-zA-Z0-9_-]{1,31})(?![\w@-])/g)) {
     if (match[2]) found.add(match[2].toLowerCase());
   }
   return [...found];
@@ -781,7 +787,12 @@ export async function insertMessageWithRuns(
   /** A resend (same person and `clientId`): `message` is the one already written; nothing was written now. */
   duplicate: boolean;
 }> {
-  const body = await withNamedMentions(tx, input, input.body.trim());
+  const written = input.body.trim();
+  const body = await withNamedMentions(
+    tx,
+    input,
+    input.author.type === "agent" ? await withOwnFileLinks(tx, input.orgId, written) : written,
+  );
   // Files alone are a message (`meta.artifacts`), and so is a GIF or a sticker (`meta.media`, ADR 0091): the
   // text may be empty then.
   const attached = input.meta?.artifacts;
@@ -834,7 +845,7 @@ export async function insertMessageWithRuns(
   // `@todos` (any language's word, `mentionsEveryone`) from a person who may `mention_everyone`: every member of the
   // conversation is mentioned, but in a DM (plain text there). Never an agent's: one mentioning everyone would wake
   // every agent here, and they would answer each other.
-  const everyone = person && mentionsEveryone(body);
+  const everyone = person && mentionsEveryone(withoutQuotes(body));
   const startRuns = options.startRuns && speaker && !mediaOnly;
   const deliver = speaker && options.deliver !== false && !mediaOnly;
   // A quote reply's quoted message (`replyRefFor` wrote it, never the client).
@@ -1632,6 +1643,11 @@ export async function postPersonMessage(
      */
     page?: PageRefInput | null;
     /**
+     * The Google Docs, Sheets or Slides file currently open in the side panel beside the conversation:
+     * validated by `cleanGoogleFileRef`, stored as `meta.googleFile`.
+     */
+    googleFile?: OpenGoogleFileInput | null;
+    /**
      * An element or region pointed at on the person's screen from the desktop floating overlay:
      * checked and cut by `cleanScreenRef`, stored as `meta.screen`.
      */
@@ -1712,6 +1728,7 @@ export async function postPersonMessage(
   }
   const comment = input.comment && liveRef ? OPEN_COMMENT : null;
   const page = input.page ? cleanPageRef(input.page) : null;
+  const googleFile = input.googleFile ? cleanGoogleFileRef(input.googleFile) : null;
   const screen = input.screen ? cleanScreenRef(input.screen) : null;
   // Only what the person typed in DougBot's own apps can say it came from their browser.
   const fromBrowser = input.fromBrowser === true && (input.origin ?? "app") === "app";
@@ -1747,12 +1764,22 @@ export async function postPersonMessage(
       : null;
   const referencedIds = [...new Set([...(addressees?.referenced ?? []), ...(everyone?.referenced ?? [])])];
   const meta =
-    replyTo || files || media || referencedIds.length > 0 || everyone || liveRef || page || screen || fromBrowser
+    replyTo ||
+    files ||
+    media ||
+    referencedIds.length > 0 ||
+    everyone ||
+    liveRef ||
+    page ||
+    googleFile ||
+    screen ||
+    fromBrowser
       ? {
           ...(input.meta ?? {}),
           ...(liveRef ? { liveRef } : {}),
           ...(comment ? { comment } : {}),
           ...(page ? { page } : {}),
+          ...(googleFile ? { googleFile } : {}),
           ...(screen ? { screen } : {}),
           ...(fromBrowser ? { fromBrowser: true } : {}),
           ...(tabLink ? { tabLink } : {}),
@@ -1788,7 +1815,8 @@ export async function postPersonMessage(
             }
           : undefined,
     },
-    { startRuns: true, kind: channel.kind },
+    // Panel requests need their own trigger, even with a question or another run open.
+    { startRuns: true, kind: channel.kind, deliver: !input.meta?.googleDoc && !input.meta?.googleSlides },
   );
   if (duplicate) return resendView(deps, orgId, message);
   markRunsStarted(message.id);
@@ -2054,7 +2082,7 @@ export async function classifyEveryone(
   input: { orgId: string; channelId: string; userId: string; body: string },
   options: { timeoutMs?: number } = {},
 ): Promise<(AddresseeDecision & { shape: EveryoneShapeMeta }) | null> {
-  if (!mentionsEveryone(input.body)) return null;
+  if (!mentionsEveryone(withoutQuotes(input.body))) return null;
   const handles = `{${(await currentHandles(db, input.orgId, parseMentionHandles(input.body))).join(",")}}`;
   const inChannel = { channelId: sql`${input.channelId}::uuid` };
   const targets = rowsOf<{ id: string; handle: string; name: string; role: string | null }>(

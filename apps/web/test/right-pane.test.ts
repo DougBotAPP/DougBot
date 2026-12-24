@@ -25,6 +25,14 @@ describe("the docked right pane's width", () => {
     expect(paneLimits(400)).toEqual({ min: MIN_WIDTH, def: MIN_WIDTH, max: MIN_WIDTH });
   });
 
+  test("an editor's leave the conversation what it needs beside the sidebar, with no widest of their own", () => {
+    // 1440 with a 300 sidebar: all but 360 of conversation and the gap.
+    expect(paneLimits(1440, "editor", 1124)).toEqual({ min: 420, def: 662, max: 752 });
+    expect(paneLimits(3440, "editor", 3124)).toEqual({ min: 420, def: 1582, max: 2752 });
+    // A wide sidebar on a small window: the editor keeps the narrowest that reads.
+    expect(paneLimits(1280, "editor", 760)).toEqual({ min: 420, def: 420, max: 420 });
+  });
+
   test("a drag or a key lands inside them, in whole pixels; ← widens, since the edge is on the pane's left", () => {
     const limits = paneLimits(1440);
     expect(clampPane(100, limits)).toBe(MIN_WIDTH);

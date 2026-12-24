@@ -1076,6 +1076,7 @@
       "dm_other": "{{names}}이(가) 메시지를 보냈어요",
       "agent_question_other": "{{names}}이(가) 질문해요",
       "issue_assigned_other": "나에게 온 작업",
+      "task_reminder_other": "곧 할 작업이 있어요",
       "kanban_assigned_other": "나에게 배정된 카드",
       "issue_comment_other": "{{names}}이(가) 작업에 댓글을 남겼어요",
       "issue_status_other": "{{names}}이(가) 작업을 변경했어요",
@@ -1130,8 +1131,7 @@
       "plan_model_dropped_other": "{{model}} 모델이 {{plan}}에서 빠졌어요. {{names}}은(는) 당분간 {{runs}}을(를) 써요",
       "computer_disk_full_other": "컴퓨터 디스크가 거의 찼어요",
       "computer_no_chrome_other": "컴퓨터에 Google Chrome이 필요해요. google.com/chrome에서 받으세요",
-      "app_created_other": "AI 앱이 나를 위해 항목을 만들었어요",
-      "task_reminder_other": "곧 할 작업이 있어요"
+      "app_created_other": "AI 앱이 나를 위해 항목을 만들었어요"
     },
     "markRead": "읽음으로 표시",
     "markUnread": "안 읽음으로 표시",
@@ -1362,6 +1362,18 @@
     "downloaded": "파일을 저장했습니다",
     "downloadedAndroid": "다운로드에 저장했습니다",
     "downloadFailed": "파일을 다운로드하지 못했습니다.",
+    "notKept": "휴대폰에 바로 저장하지 못했어요",
+    "notKeptSub": "파일을 보관할 위치를 선택하세요.",
+    "downloadProblem": {
+      "signIn": "더 이상 접근 권한이 없어요. 다시 로그인하거나 접근 권한을 요청하세요.",
+      "gone": "파일이 서버에 더 이상 없어요.",
+      "server": "서버가 보내지 못했어요. 잠시 후 다시 시도해 주세요.",
+      "slow": "서버 응답이 너무 오래 걸렸어요. 다시 시도해 주세요.",
+      "offline": "연결이 끊겼어요. 인터넷을 확인하고 다시 시도해 주세요.",
+      "space": "휴대폰 저장 공간이 부족해요.",
+      "sheetOpen": "휴대폰에서 아직 다른 파일을 공유하고 있어요. 닫고 다시 시도해 주세요.",
+      "unknown": "휴대폰 응답: {{detail}}"
+    },
     "pageOf": "{{count}}페이지 중 {{index}}페이지",
     "savePhotos": "사진에 저장",
     "drive": "파일에서 보기",
@@ -1536,10 +1548,12 @@
     "more": "더 보기",
     "you": "나",
     "anyone": "누구나",
+    "anyChat": "모든 대화",
     "filter": {
       "type": "유형",
       "people": "사람",
-      "modified": "수정일"
+      "modified": "수정일",
+      "chat": "대화"
     },
     "when": {
       "any": "언제든지",
@@ -1555,8 +1569,6 @@
     },
     "suggested": "추천",
     "list": "파일",
-    "folder_other": "파일 {{count}}개가 있는 대화",
-    "moreFolders_other": "대화 {{count}}개 더",
     "menu": "{{name}} 옵션",
     "more2": "더 많은 옵션",
     "open": "열기",

@@ -1,6 +1,6 @@
 import { agendaPtBR } from "./agenda";
 import { agentFallbackPtBR } from "./agent-fallback";
-import { aiGovPtBR } from "./ai-gov";
+import { aiGovPtBR, type LooseWords } from "./ai-gov";
 import { centralToolsPtBR } from "./central-tools";
 import { creativeReviewPtBR } from "./creative-review";
 import { devAreaPtBR } from "./dev-area";
@@ -8,6 +8,7 @@ import { impactReviewPtBR } from "./impact-review";
 import type { LocaleStrings } from "./plurals";
 import { proactivityPtBR } from "./proactivity";
 import { scrollTestPtBR } from "./scroll-test";
+import { settingsFinderPtBR } from "./settings-finder";
 import { strategyCardPtBR } from "./strategy-card";
 
 export const ptBRRest = {
@@ -5011,6 +5012,16 @@ export const ptBRRest = {
     purchaseLimitExample: "Ex.: 200",
     purchaseLimitOff: "Toda compra pede",
   },
+  projectManagement: {
+    title: "Gestão de projetos",
+    help: "Desligada, ela sai do menu, os agentes param de usar e os links dos clientes param de abrir, e tudo volta quando você ligar.",
+    switch: "Clientes, peças e Portal do cliente",
+    failed: "Não deu para salvar. Tente de novo.",
+    offTitle: "A Gestão de projetos está desligada aqui",
+    offText: "Nada foi apagado. Ligue nas Configurações e tudo volta como estava.",
+    offViewer: "Quem cuida das configurações deste workspace pode ligar.",
+    openSettings: "Abrir Configurações",
+  },
   commonInstructions: {
     title: "Instruções comuns (todos os agentes)",
     shortTitle: "Instruções comuns",
@@ -5528,6 +5539,7 @@ export const ptBRRest = {
       access: "o que pode fazer sozinha",
       report: "quando posta",
       brain: "a IA",
+      agent: "o agente que faz",
     },
     someFields: "alguns campos",
     someone: "alguém",
@@ -5592,6 +5604,7 @@ export const ptBRRest = {
   },
   /** The strategy's card in the chat (docs/adr/doug-0173-strategy-in-force.md). Loosely typed: see `ai-gov.ts`. */
   proactivity: proactivityPtBR as LocaleStrings,
+  settingsFinder: settingsFinderPtBR as LocaleStrings,
   strategyCard: strategyCardPtBR as LocaleStrings,
   devArea: devAreaPtBR as LocaleStrings,
   agenda: agendaPtBR as LocaleStrings,
@@ -6277,8 +6290,40 @@ export const ptBRRest = {
       show: "Ver cada um",
     },
     /** "Aprovar sempre": the agent's next calls of this kind run without asking. */
+    /** "Always approve in this presentation": one Google Slides presentation's edits (doug-0234). Loosely typed: see `ai-gov.ts`. */
+    deckAlways: {
+      fileRuleOn: "Aprovar sempre neste arquivo",
+      fileRuleOff: "Voltar a pedir aprovação",
+      fileRuleAccount: "Conta do Google Sheets",
+      fileRuleHint: "Vale para todos os agentes que já podem editar este arquivo, incluindo imagens e exclusões.",
+      imageButton: "Aprovar sempre imagens",
+      imageNote:
+        "{{name}} pode importar imagens da internet nesta apresentação sem pedir. Apagar elementos continua pedindo aprovação.",
+      imageRule: "Inserir imagens da internet na apresentação",
+      imageOn: "{{name}} adiciona imagens da internet nesta apresentação sem pedir",
+      button: "Aprovar sempre nesta apresentação",
+      note: "{{name}} passa a mudar esta apresentação sem pedir, e só esta. Cada mudança continua aparecendo aqui, com o antes e o depois. Ainda pede: apagar slide ou elemento e imagem da internet. Para desligar: no painel da apresentação, ou em Ferramentas e acesso, na página do {{name}}.",
+      note_female:
+        "{{name}} passa a mudar esta apresentação sem pedir, e só esta. Cada mudança continua aparecendo aqui, com o antes e o depois. Ainda pede: apagar slide ou elemento e imagem da internet. Para desligar: no painel da apresentação, ou em Ferramentas e acesso, na página da {{name}}.",
+      repeat: "Pode mudar esta apresentação sem pedir aprovação.",
+      rule: "Mudar uma apresentação do Google",
+      ruleNamed: "Mudar a apresentação “{{title}}”",
+      outcome: "Aprovado sempre nesta apresentação",
+      on: "{{name}} muda esta apresentação sem pedir",
+      done: "{{name}} volta a pedir antes de mudar esta apresentação.",
+    },
     always: {
       button: "Aprovar sempre",
+      /** One Google Doc's edits by this agent, and nothing else. */
+      document: "Aprovar sempre neste documento",
+      noteDocument:
+        "{{name}} passa a mudar este documento sem pedir, e só este. Cada mudança continua aparecendo aqui, com o antes, o depois e Desfazer. Para desligar: no painel do documento, ou em Ferramentas e acesso, na página do {{name}}.",
+      noteDocument_female:
+        "{{name}} passa a mudar este documento sem pedir, e só este. Cada mudança continua aparecendo aqui, com o antes, o depois e Desfazer. Para desligar: no painel do documento, ou em Ferramentas e acesso, na página da {{name}}.",
+      repeatDocument: "Pode mudar este documento sem pedir aprovação.",
+      /** That rule in the agent's page and in Governance, with the document's title when the reader may know it. */
+      documentRule: "Mudar um documento do Google",
+      documentRuleNamed: "Mudar o documento “{{title}}”",
       /** The SQL tool's reads of one project only (anything else it runs still asks). */
       reads: "Aprovar sempre leituras",
       note: "Cobre {{actions}}, de agora em diante, com qualquer valor. Para desfazer: Ferramentas e acesso, na página do {{name}}.",
@@ -6375,6 +6420,8 @@ export const ptBRRest = {
     outcomeApprovedBy: "Aprovado por {{name}}",
     /** Um pedido da própria pessoa, que ela pode decidir por aprovar pelo cargo (ADR 0126). */
     requesterDecides: "Pedido por quem também aprova pelo cargo, por isso pode decidir",
+    /** Nobody was asked: "Aprovar sempre neste documento" let it in. */
+    outcomeByRule: "Aprovado sempre neste documento",
     outcomeApprovedByYou: "Aprovado por você",
     outcomeRefusedBy: "Recusado por {{name}}",
     outcomeRefusedByYou: "Recusado por você",
@@ -6396,6 +6443,222 @@ export const ptBRRest = {
       comment: "Comentário",
       message: "Mensagem",
       text: "Texto",
+    },
+    /** The Google Doc beside the conversation (doug-0233, step 2). */
+    googleDoc: {
+      passage: {
+        title: "Alterar trecho",
+        paste: "Cole aqui o trecho que você copiou",
+        asking: "Se o navegador pedir para ver o que você copiou, clique em Permitir. Ou cole o trecho abaixo.",
+        find: "Localizar trecho",
+        missing: "Não encontrei esse trecho no documento. Copie de novo ou cole abaixo.",
+        choose: "Escolha o trecho que quer alterar.",
+        more: "Ver mais resultados",
+        agent: "Escolher agente",
+        noEditor: "Nenhum agente desta conversa pode editar este documento.",
+      },
+      /** Vários arquivos abertos ao lado da conversa, um por aba, e um pedido esperando num deles. */
+      tabs: {
+        label: "Arquivos abertos",
+        pending: "Pedido de alteração pendente",
+        close: "Fechar {{title}}",
+        see: "Ver o que muda",
+        backToChat: "Voltar à conversa",
+        openBeside: "Aberto ao lado:",
+        openBesideDrop: "Não referenciar este arquivo nesta mensagem",
+        openBesideOpen: "Abrir {{title}} ao lado",
+      },
+      see: "Ver no documento",
+      undo: "Desfazer",
+      /** Os botões do painel: tomar o lugar da conversa e voltar a ficar ao lado dela. */
+      expand: "Expandir",
+      shrink: "Voltar ao lado da conversa",
+      label: "Documento: {{title}}",
+      account: "Pela conta {{account}}",
+      live: "Ao vivo · lido às {{time}}",
+      reading: "Abrindo o documento…",
+      truncated: "O documento é longo: o painel mostra só o começo. O resto está no Google Docs.",
+      empty: "O documento está vazio.",
+      state: {
+        pending: "Aguardando sua aprovação: o trecho em amarelo é o que vai mudar.",
+        applied: "Editado: o trecho em verde é o que o agente escreveu.",
+        changed_since:
+          "Editado, e depois alguém mudou o trecho que o agente escreveu. O verde marca a parte que continua igual.",
+        undone: "Esta edição foi desfeita.",
+        stale:
+          "Alguém mudou este trecho depois do pedido. Se você aprovar, nada será escrito: peça ao agente para propor de novo.",
+        not_written: "Nada foi escrito: alguém mudou este trecho enquanto o pedido esperava.",
+        open: "Documento aberto aqui ao lado. O que qualquer pessoa ou agente escrever nele aparece sozinho.",
+        closed: "Esta edição não foi feita.",
+      },
+      removed: "Texto apagado",
+      toExcerpt: "Ver o trecho",
+      /** No cartão de uma edição aprovada em que nada foi escrito. */
+      excerptChanged:
+        "Nada foi escrito: alguém mudou este trecho enquanto o pedido esperava. O agente lê de novo e propõe outra vez.",
+      documentMoving:
+        "Nada foi escrito: o documento não parou de mudar enquanto o agente tentava. Ele pode propor de novo.",
+      /** Um link do Google Docs numa mensagem, para abrir ao lado da conversa. */
+      kind: {
+        document: "Documento do Google Docs",
+        spreadsheets: "Planilha do Google",
+        presentation: "Apresentação do Google",
+      },
+      openIn: {
+        document: "Abrir no Google Docs",
+        spreadsheets: "Abrir no Google Planilhas",
+        presentation: "Abrir no Google Apresentações",
+      },
+      /** O editor do próprio Google no painel, e a nossa leitura do documento ao lado dele. */
+      editor: {
+        frame: "Editor do Google: {{title}}",
+        account: "Conta do Google que abre o arquivo",
+        /** O lugar dela na lista de contas do próprio Google, 1 a primeira. */
+        accountN: "Conta Google {{n}}",
+        reload: "Carregar o editor de novo",
+        help: "O Google pediu login ou não abriu? Escolha outra conta aqui, ou entre pelo Google e depois carregue de novo.",
+        signIn: "Entrar pelo Google",
+        signInHint: "Abre em outra aba. Depois de entrar, carregue o editor de novo aqui.",
+        pending: "Uma mudança espera sua aprovação.",
+        applied: "A mudança aprovada já está no documento.",
+        backToEditor: "Voltar ao editor do Google",
+        text: "Ver só o texto",
+        textHint: "Se o editor do Google não abrir: o texto do documento, lido pelo DougBot.",
+        seeChanges: "Ver alterações",
+        seeCard: "Ver o cartão",
+      },
+      /** "Alterações": o que foi pedido no documento nesta conversa e o que os agentes fizeram, ação por ação. */
+      /** One card with the changes of several agents to one document. */
+      round: {
+        title: "Mudanças em “{{title}}”",
+        lead: "Aprove tudo ou recuse só uma: cada mudança entra sozinha.",
+      },
+      changes: {
+        title: "Alterações",
+        close: "Fechar as alterações",
+        loading: "Reunindo o que foi feito…",
+        empty: "Nenhum pedido neste documento nesta conversa ainda. Peça uma mudança ao agente e ela aparece aqui.",
+        unread: "Não consegui ler o documento agora, então nada pode ser retirado. Tente de novo em instantes.",
+        noWords: "Pedido sem mensagem nesta conversa",
+        /** Uma ação feita, em uma linha; `was` e `now` são trechos curtos. */
+        did: {
+          replace: "Trocou “{{was}}” por “{{now}}”",
+          insert: "Incluiu “{{now}}”",
+          delete: "Tirou “{{was}}”",
+          format: "Mudou “{{was}}”: {{style}}",
+          restore: "Devolveu a formatação de “{{was}}”",
+          picture: "Colocou a imagem “{{name}}”",
+          pictureOut: "Tirou a imagem “{{name}}”",
+        },
+        /** A mesma ação enquanto espera, ou quando não foi feita. */
+        asks: {
+          replace: "Trocar “{{was}}” por “{{now}}”",
+          insert: "Incluir “{{now}}”",
+          delete: "Tirar “{{was}}”",
+          format: "Mudar “{{was}}”: {{style}}",
+          restore: "Devolver a formatação de “{{was}}”",
+          picture: "Colocar a imagem “{{name}}”",
+          pictureOut: "Tirar a imagem “{{name}}”",
+        },
+        state: {
+          waiting: "Aguardando aprovação",
+          done: "Feita",
+          redone: "Refeita",
+          withdrawn: "Retirada",
+          changed: "Alterada depois",
+          not_applied: "Não aplicada",
+        },
+        why: {
+          waiting: "O cartão na conversa espera sua decisão.",
+          withdrawn: "O trecho voltou ao que era antes desta ação.",
+          changed:
+            "Alguém mudou este trecho depois. Retirar apagaria o que a pessoa escreveu, então ele fica como está.",
+          not_applied: "Nada disso foi escrito no documento.",
+        },
+        redo: "Refazer",
+        note: "O que mudar?",
+        follow: "Ver nova alteração",
+        sent: "Pedido enviado",
+        withdraw: "Retirar",
+        withdrawAll: "Retirar as {{n}} juntas",
+        together: "Esta ação encosta em outra do mesmo pedido. Elas só saem juntas:",
+        withdrawn: "Ação retirada. O resto do documento ficou como estava.",
+        withdrawnAll: "{{n}} ações retiradas. O resto do documento ficou como estava.",
+        notYours: "Só quem podia aprovar esta edição pode retirar.",
+      },
+      /** "Aprovar sempre neste documento", no rodapé do painel, para quem pode desligar. */
+      rule: {
+        on: "{{name}} muda este documento sem pedir",
+        off: "Voltar a pedir",
+        done: "{{name}} volta a pedir antes de mudar este documento.",
+      },
+      link: {
+        hint: "Acompanhe o que você e o agente escrevem, sem sair da conversa.",
+        open: "Abrir ao lado",
+      },
+      /** Google Slides: where a change is and what it is when it isn't words (docs/adr/doug-0234-google-slides-edits.md). */
+      slides: {
+        see: "Ver na apresentação",
+        place: "Slide {{n}}",
+        notes: "anotações",
+        what: {
+          slide_added: "slide novo",
+          slide_removed: "slide retirado",
+          slide_moved: "slide mudou de lugar",
+          item_added: "elemento novo",
+          item_removed: "elemento retirado",
+          look: "mudança no visual",
+        },
+        empty: "Nenhum pedido nesta apresentação nesta conversa ainda. Peça uma mudança ao agente e ela aparece aqui.",
+        noWayBack:
+          "Esta não dá para retirar por aqui. O que havia antes está no histórico de versões do Google Apresentações.",
+      },
+      confirm: {
+        title: "Desfazer esta edição?",
+        lead: "Só o que o agente escreveu volta ao que era antes. O resto do documento fica como está. Confira o que muda:",
+        go: "Desfazer agora",
+        cancel: "Voltar",
+        loading: "Conferindo o que muda…",
+        done: "Edição desfeita.",
+      },
+    } as unknown as LooseWords,
+    /** What a call will change, before and after (a Google Doc's excerpt, docs/adr/doug-0233-google-docs-edits.md). */
+    preview: {
+      before: "Antes",
+      after: "Depois",
+      account: "Pela conta {{account}}",
+      open: "Abrir o documento",
+      nothing: "(nada)",
+      kind: {
+        replace: "Trocar",
+        insert: "Inserir",
+        delete: "Apagar",
+        format: "Formatar",
+        restore: "Voltar a formatação",
+        /** A Drive picture an edit puts in, or takes out. */
+        picture: "Colocar imagem",
+        pictureOut: "Tirar imagem",
+      },
+      format: {
+        bold: "negrito",
+        notBold: "sem negrito",
+        italic: "itálico",
+        notItalic: "sem itálico",
+        bullets: "lista com marcadores",
+        noBullets: "sem marcadores",
+        HEADING_1: "Título 1",
+        HEADING_2: "Título 2",
+        HEADING_3: "Título 3",
+        NORMAL_TEXT: "Texto normal",
+        START: "alinhado à esquerda",
+        CENTER: "centralizado",
+        END: "alinhado à direita",
+        JUSTIFIED: "justificado",
+        spaceBefore: "{{pt}} pt de espaço antes",
+        spaceAfter: "{{pt}} pt de espaço depois",
+        spaceBeforeStyle: "espaço antes como no estilo do documento",
+        spaceAfterStyle: "espaço depois como no estilo do documento",
+      },
     },
     warning: {
       production: "Vai para produção",
@@ -15237,6 +15500,7 @@ export const ptBRRest = {
       },
       google_docs: { "1": "Buscar e ler documentos", "2": "Criar e editar documentos" },
       google_sheets: { "1": "Ler planilhas", "2": "Adicionar linhas e atualizar células" },
+      google_slides: { "1": "Ler apresentações e ver os slides", "2": "Criar e alterar slides" },
       google_calendar: {
         "1": "Ver agendas, eventos e horários livres",
         ask: "Criar ou mudar eventos sempre pede sua autorização",
@@ -15452,6 +15716,7 @@ export const ptBRRest = {
       drive: "Arquivos e pastas do Google Drive: buscar, ler, criar e compartilhar.",
       google_docs: "Documentos do Google Docs, lidos e escritos como texto.",
       google_sheets: "Planilhas do Google Sheets: ler, adicionar linhas e atualizar células.",
+      google_slides: "Apresentações do Google Slides: ler, criar e alterar slides.",
       google_calendar: "Eventos, agendas e horários livres do Google Agenda.",
       onedrive: "Arquivos e pastas do OneDrive (Microsoft 365).",
       slack: "Canais, mensagens e threads do Slack.",
@@ -16049,6 +16314,13 @@ export const ptBRRest = {
       drive_comment: "Comentar no arquivo",
       drive_share_file: "Compartilhar arquivo",
       drive_trash_file: "Mover arquivo para a lixeira",
+      docs_read: "Ler documento do Google Docs",
+      docs_view: "Ver as páginas do Google Docs",
+      docs_edit: "Editar trecho do Google Docs",
+      docs_undo: "Desfazer edição no Google Docs",
+      slides_read: "Ler apresentação do Google",
+      slides_edit: "Mudar slides da apresentação do Google",
+      slides_undo: "Desfazer mudança na apresentação do Google",
       get_projects_in_team: "Listar os projetos de uma equipe",
       get_files_in_project: "Listar os arquivos de um projeto",
       get_file_nodes: "Ler partes de um arquivo",
@@ -17266,6 +17538,16 @@ export const ptBRRest = {
       unavailable: "Este serviço não conecta aqui.",
       /** A conexão está renovando o login neste instante (`connector.busy`): tentar de novo resolve. */
       busy: "Esta conexão está renovando o login. Tente de novo em instantes.",
+      /** Um documento do Google editado por trechos enquanto alguém escreve nele (doug-0233). */
+      excerptChanged: "Alguém mudou este trecho do documento depois da edição. Nada foi escrito.",
+      documentMoving: "O documento está mudando sem parar agora. Nada foi escrito: tente de novo em instantes.",
+      goesTogether: "Esta ação encosta em outra do mesmo pedido: elas só saem juntas. Nada foi mudado.",
+      googleDocNoAccount: "Conecte uma conta do Google Docs para abrir documentos aqui.",
+      googleDocNone: "Este pedido não tem um documento para abrir aqui.",
+      googleDocNoUndo: "Não dá para desfazer esta edição por aqui.",
+      googleDocNoEditor: "Nenhum agente desta conversa pode editar este documento.",
+      googleDocNotYours: "Só quem podia aprovar esta edição pode desfazê-la.",
+      googleDocUndone: "Esta edição já foi desfeita.",
       /** Pediram a IA do agente de um número do WhatsApp que ainda não tem agente (`whatsapp.no_agent`). */
       whatsappNoAgent: "Escolha primeiro o agente deste número.",
       /**
@@ -17626,6 +17908,7 @@ export const ptBRRest = {
       actTakeOver: "Assuma a tarefa que se repete antes de mudar o que ela pede ou o agente dela.",
       takeOverNoAccess: "Entre na conversa da tarefa que se repete antes de assumi-la.",
       agentNotInChannel: "Adicione o agente à conversa antes.",
+      actionOnCard: "Isso é aprovado no cartão do primeiro envio, não nos ajustes da tarefa que se repete.",
       webhookPaused: "Ligue a tarefa que se repete para testar.",
       continueExtraOff:
         "A janela deste plano acabou e o trabalho longo deste agente não usa o uso extra pago do plano. Ele retoma depois que o limite renovar.",
@@ -27211,6 +27494,8 @@ export const ptBRRest = {
       settings_proposal: "Propôs uma mudança para {{names}}",
       settings_request: "Pede uma mudança nas próprias configurações",
       approval_request: "Pedido de autorização: {{title}}",
+      approval_by_rule: "Aprovado sempre neste documento: {{title}}",
+      approval_by_deck_rule: "Aprovado sempre nesta apresentação: {{title}}",
       secret_request: "{{agent}} pediu uma chave: {{name}}",
       secret_requestAnon: "Pediu uma chave: {{name}}",
       browser_handoff: "Preciso de ajuda no meu navegador.",

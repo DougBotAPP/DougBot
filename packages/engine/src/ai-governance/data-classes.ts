@@ -27,6 +27,7 @@ const CONNECTOR_CLASSES: Record<string, DataClass[]> = {
   drive: ["files"],
   "google-docs": ["files"],
   "google-sheets": ["files"],
+  "google-slides": ["files"],
   onedrive: ["files"],
   dropbox: ["files"],
   notion: ["files"],

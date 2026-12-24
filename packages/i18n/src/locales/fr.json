@@ -334,6 +334,18 @@
       "auto": "Quand il y a quelque chose",
       "autoHint": "Apparaît quand quelque chose vous attend",
       "reset": "Rétablir par défaut",
+      "look": "Format",
+      "looks": {
+        "icons": "Icônes seules",
+        "names": "Icônes avec noms"
+      },
+      "side": "Emplacement",
+      "sides": {
+        "right": "Droite",
+        "left": "Gauche"
+      },
+      "whatsapp": "WhatsApp dans les conversations",
+      "whatsappHint": "Chaque numéro auquel vous répondez a sa propre section, et ses conversations non lues comptent dans Non lu",
       "tools": "Outils",
       "toolsTitle": "En haut",
       "order": "Ordre des sections",
@@ -570,6 +582,14 @@
     "working_other": "{{count}} agents au travail"
   },
   "channel": {
+    "passage": {
+      "title": "Citer un passage",
+      "hint": "Touchez ce que vous voulez citer",
+      "selected": "Texte sélectionné",
+      "quote": "Citer",
+      "remove": "Retirer la citation : {{text}}",
+      "removeShort": "Retirer la citation"
+    },
     "settingsNav": {
       "label": "Paramètres du canal",
       "overview": "Vue d’ensemble",
@@ -984,6 +1004,10 @@
     "new": "Nouveau",
     "show": "Afficher",
     "all": "Toutes",
+    "whatsapp": {
+      "all": "Voir toutes les conversations WhatsApp",
+      "hide": "Masquer WhatsApp des conversations"
+    },
     "unread": "Non lues",
     "noUnread": "Rien de non lu.",
     "pinned": "Épinglées",
@@ -9696,6 +9720,16 @@
     "purchaseLimitExample": "Ex. : 200",
     "purchaseLimitOff": "Chaque achat demande"
   },
+  "projectManagement": {
+    "title": "Gestion de projets",
+    "help": "Désactivée, elle quitte le menu, les agents cessent de l’utiliser et les liens des clients ne s’ouvrent plus, et tout revient quand vous la réactivez.",
+    "switch": "Clients, pièces et le Portail client",
+    "failed": "Impossible d’enregistrer. Réessayez.",
+    "offTitle": "La Gestion de projets est désactivée ici",
+    "offText": "Rien n’a été supprimé. Activez-la dans les Paramètres et tout est là où vous l’avez laissé.",
+    "offViewer": "La personne qui gère les paramètres de cet espace de travail peut l’activer.",
+    "openSettings": "Ouvrir les Paramètres"
+  },
   "commonInstructions": {
     "title": "Instructions communes (tous les agents)",
     "shortTitle": "Instructions communes",
@@ -10194,7 +10228,8 @@
       "active": "l'état",
       "access": "ce qu'elle peut faire seule",
       "report": "quand elle publie",
-      "brain": "l'IA"
+      "brain": "l'IA",
+      "agent": "l’agent qui s’en charge"
     },
     "someFields": "certains champs",
     "someone": "quelqu'un",
@@ -11400,7 +11435,12 @@
       "thisRoutine": "Cette routine",
       "noteRoutine": "{{routine}} fait {{actions}} toute seule à partir de maintenant, avec n'importe quelle valeur. En dehors de cette routine, l'approbation reste demandée. Pour annuler : les paramètres de la routine.",
       "doneRoutine": "Approuvé. {{routine}} ne demandera plus cela.",
-      "undoRoutine": "Pour l'annuler, allez dans les paramètres de la routine."
+      "undoRoutine": "Pour l'annuler, allez dans les paramètres de la routine.",
+      "document": "Toujours approuver dans ce document",
+      "noteDocument": "{{name}} modifie désormais ce document sans demander, et seulement celui-ci. Chaque modification s'affiche toujours ici, avec l'avant, l'après et Annuler. Pour l'arrêter : dans le panneau du document, ou dans Outils et accès, sur la page de {{name}}.",
+      "repeatDocument": "Peut modifier ce document sans demander d'approbation.",
+      "documentRule": "Modifier un document Google",
+      "documentRuleNamed": "Modifier le document « {{title}} »"
     },
     "email": {
       "from": "De",
@@ -11559,6 +11599,220 @@
         "pull_request_review_write": "Relire la PR #{{number}} dans {{repo}}",
         "actions_run_trigger": "Lancer {{method}} dans {{repo}}",
         "delete_repository": "Supprimer le dépôt {{repo}}"
+      }
+    },
+    "deckAlways": {
+      "button": "Toujours approuver dans cette présentation",
+      "note": "{{name}} modifie désormais cette présentation sans demander, et seulement celle-ci. Chaque modification s'affiche toujours ici, avec l'avant et l'après. Une demande reste nécessaire pour retirer une diapositive ou un élément, et pour les images d'internet. Pour l'arrêter : dans le panneau de la présentation, ou dans Outils et accès, sur la page de {{name}}.",
+      "repeat": "Peut modifier cette présentation sans demander d'approbation.",
+      "rule": "Modifier une présentation Google",
+      "ruleNamed": "Modifier la présentation « {{title}} »",
+      "outcome": "Toujours approuvé dans cette présentation",
+      "on": "{{name}} modifie cette présentation sans demander",
+      "done": "{{name}} demandera à nouveau avant de modifier cette présentation.",
+      "fileRuleOn": "Toujours approuver dans ce fichier",
+      "fileRuleOff": "Redemander une approbation",
+      "fileRuleAccount": "Compte Google Sheets",
+      "fileRuleHint": "Concerne tous les agents autorisés à modifier ce fichier, y compris les images et les suppressions.",
+      "imageButton": "Toujours approuver les images",
+      "imageNote": "{{name}} peut importer des images du Web dans cette présentation sans demander. La suppression exige toujours une approbation.",
+      "imageRule": "Insérer des images du Web dans la présentation",
+      "imageOn": "{{name}} ajoute des images du Web à cette présentation sans demander"
+    },
+    "outcomeByRule": "Toujours approuvé dans ce document",
+    "googleDoc": {
+      "tabs": {
+        "label": "Fichiers ouverts",
+        "pending": "Une demande vous attend",
+        "close": "Fermer {{title}}",
+        "see": "Voir les modifications",
+        "backToChat": "Revenir à la conversation",
+        "openBeside": "Ouvert à côté",
+        "openBesideDrop": "Ne pas mentionner ce fichier dans ce message",
+        "openBesideOpen": "Ouvrir {{title}} à côté"
+      },
+      "passage": {
+        "title": "Modifier un passage",
+        "paste": "Collez le passage copié ici",
+        "asking": "Si le navigateur demande à voir ce que vous avez copié, cliquez sur Autoriser. Ou collez le passage ci-dessous.",
+        "find": "Chercher le passage",
+        "missing": "Passage introuvable dans le document. Copiez-le à nouveau ou collez-le ci-dessous.",
+        "choose": "Choisissez le passage à modifier.",
+        "more": "Voir plus de résultats",
+        "agent": "Choisir un agent",
+        "noEditor": "Aucun agent de cette conversation ne peut modifier ce document."
+      },
+      "see": "Voir dans le document",
+      "undo": "Annuler la modification",
+      "expand": "Agrandir",
+      "shrink": "Revenir à côté de la conversation",
+      "label": "Document : {{title}}",
+      "account": "Avec le compte {{account}}",
+      "live": "En direct · lu à {{time}}",
+      "reading": "Ouverture du document…",
+      "truncated": "Le document est long : le panneau en montre le début. La suite est dans Google Docs.",
+      "empty": "Le document est vide.",
+      "state": {
+        "pending": "En attente de votre approbation : l'extrait en jaune est ce qui va changer.",
+        "applied": "Modifié : l'extrait en vert est ce que l'agent a écrit.",
+        "changed_since": "Modifié, puis quelqu'un a changé ce que l'agent avait écrit. La partie en vert est celle qui n'a pas bougé.",
+        "undone": "Cette modification a été annulée.",
+        "stale": "Quelqu'un a changé cet extrait après la demande. Approuver n'écrira rien : demandez à l'agent de le proposer à nouveau.",
+        "not_written": "Rien n'a été écrit : quelqu'un a changé cet extrait pendant que la demande attendait.",
+        "open": "Le document est ouvert ici, à côté. Ce qu'une personne ou un agent y écrit s'affiche tout seul.",
+        "closed": "Cette modification n'a pas été faite."
+      },
+      "removed": "Texte supprimé",
+      "toExcerpt": "Voir l'extrait",
+      "excerptChanged": "Rien n’a été écrit : quelqu’un a modifié ce passage pendant que la demande attendait. L’agent le relit et le propose à nouveau.",
+      "documentMoving": "Rien n’a été écrit : le document n’a pas cessé de changer pendant que l’agent essayait. Il peut le proposer à nouveau.",
+      "kind": {
+        "document": "Document Google Docs",
+        "spreadsheets": "Feuille de calcul Google Sheets",
+        "presentation": "Présentation Google Slides"
+      },
+      "openIn": {
+        "document": "Ouvrir dans Google Docs",
+        "spreadsheets": "Ouvrir dans Google Sheets",
+        "presentation": "Ouvrir dans Google Slides"
+      },
+      "editor": {
+        "frame": "Éditeur de Google : {{title}}",
+        "account": "Compte Google qui ouvre le fichier",
+        "accountN": "Compte Google {{n}}",
+        "reload": "Recharger l'éditeur",
+        "help": "Google vous a demandé de vous connecter, ou rien ne s'est ouvert ? Choisissez un autre compte ici, ou connectez-vous sur Google puis rechargez.",
+        "signIn": "Se connecter sur Google",
+        "signInHint": "S'ouvre dans un autre onglet. Une fois la connexion faite, rechargez l'éditeur ici.",
+        "pending": "Une modification attend votre approbation.",
+        "applied": "La modification approuvée est dans le document.",
+        "backToEditor": "Revenir à l'éditeur Google",
+        "text": "Voir seulement le texte",
+        "textHint": "Si l'éditeur Google ne s'ouvre pas : le texte du document, tel que DougBot le lit.",
+        "seeChanges": "Voir les modifications",
+        "seeCard": "Voir la carte"
+      },
+      "round": {
+        "title": "Modifications de « {{title}} »",
+        "lead": "Approuvez tout ou refusez-en une seule : chaque modification est appliquée séparément."
+      },
+      "changes": {
+        "title": "Modifications",
+        "close": "Fermer les modifications",
+        "loading": "Rassemblement de ce qui a été fait…",
+        "empty": "Rien n'a encore été demandé sur ce document dans cette conversation. Demandez une modification à l'agent et elle apparaîtra ici.",
+        "unread": "Le document est illisible pour le moment, donc rien ne peut être retiré. Réessayez dans un instant.",
+        "noWords": "Demande sans message dans cette conversation",
+        "did": {
+          "replace": "A remplacé « {{was}} » par « {{now}} »",
+          "insert": "A ajouté « {{now}} »",
+          "delete": "A supprimé « {{was}} »",
+          "format": "A changé la mise en forme de « {{was}} » : {{style}}",
+          "restore": "A rétabli la mise en forme de « {{was}} »",
+          "picture": "A inséré l’image « {{name}} »",
+          "pictureOut": "A retiré l’image « {{name}} »"
+        },
+        "asks": {
+          "replace": "Remplacer « {{was}} » par « {{now}} »",
+          "insert": "Ajouter « {{now}} »",
+          "delete": "Supprimer « {{was}} »",
+          "format": "Changer la mise en forme de « {{was}} » : {{style}}",
+          "restore": "Rétablir la mise en forme de « {{was}} »",
+          "picture": "Insérer l’image « {{name}} »",
+          "pictureOut": "Retirer l’image « {{name}} »"
+        },
+        "state": {
+          "waiting": "En attente d'approbation",
+          "done": "Faite",
+          "redone": "Refaite",
+          "withdrawn": "Retirée",
+          "changed": "Modifiée depuis",
+          "not_applied": "Non appliquée"
+        },
+        "why": {
+          "waiting": "Sa carte dans la conversation attend votre décision.",
+          "withdrawn": "Le passage est redevenu ce qu'il était avant cette action.",
+          "changed": "Quelqu'un a modifié ce passage depuis. Retirer l'action effacerait son texte, alors il reste tel quel.",
+          "not_applied": "Rien de tout cela n'a été écrit dans le document."
+        },
+        "redo": "Refaire",
+        "note": "Que faut-il changer ?",
+        "follow": "Voir la nouvelle modification",
+        "sent": "Demande envoyée",
+        "withdraw": "Retirer",
+        "withdrawAll": "Retirer les {{n}} ensemble",
+        "together": "Cette action en touche une autre de la même demande. Elles se retirent seulement ensemble :",
+        "withdrawn": "Action retirée. Le reste du document est resté tel quel.",
+        "withdrawnAll": "{{n}} actions retirées. Le reste du document est resté tel quel.",
+        "notYours": "Seules les personnes qui pouvaient approuver cette modification peuvent la retirer."
+      },
+      "rule": {
+        "on": "{{name}} modifie ce document sans demander",
+        "off": "Demander à nouveau",
+        "done": "{{name}} demandera à nouveau avant de modifier ce document."
+      },
+      "link": {
+        "hint": "Suivez ce que vous et l'agent écrivez, sans quitter la conversation.",
+        "open": "Ouvrir à côté"
+      },
+      "slides": {
+        "see": "Voir dans la présentation",
+        "place": "Diapositive {{n}}",
+        "notes": "commentaires du présentateur",
+        "what": {
+          "slide_added": "nouvelle diapositive",
+          "slide_removed": "diapositive retirée",
+          "slide_moved": "diapositive déplacée",
+          "item_added": "nouvel élément",
+          "item_removed": "élément retiré",
+          "look": "changement d'apparence"
+        },
+        "empty": "Rien n'a encore été demandé sur cette présentation dans cette conversation. Demandez une modification à l'agent et elle apparaîtra ici.",
+        "noWayBack": "Cette modification ne peut pas être annulée d'ici. Ce qu'il y avait avant se trouve dans l'historique des versions de Google Slides."
+      },
+      "confirm": {
+        "title": "Annuler cette modification ?",
+        "lead": "Seul ce que l'agent a écrit revient à son état d'avant. Le reste du document ne change pas. Vérifiez ce qui change :",
+        "go": "Annuler maintenant",
+        "cancel": "Retour",
+        "loading": "Vérification de ce qui change…",
+        "done": "Modification annulée."
+      }
+    },
+    "preview": {
+      "before": "Avant",
+      "after": "Après",
+      "account": "Avec {{account}}",
+      "open": "Ouvrir le document",
+      "nothing": "(rien)",
+      "kind": {
+        "replace": "Remplacer",
+        "insert": "Insérer",
+        "delete": "Supprimer",
+        "format": "Mettre en forme",
+        "restore": "Rétablir la mise en forme",
+        "picture": "Insérer une image",
+        "pictureOut": "Retirer l’image"
+      },
+      "format": {
+        "bold": "gras",
+        "notBold": "sans gras",
+        "italic": "italique",
+        "notItalic": "sans italique",
+        "bullets": "liste à puces",
+        "noBullets": "sans puces",
+        "HEADING_1": "Titre 1",
+        "HEADING_2": "Titre 2",
+        "HEADING_3": "Titre 3",
+        "NORMAL_TEXT": "Texte normal",
+        "START": "aligné à gauche",
+        "CENTER": "centré",
+        "END": "aligné à droite",
+        "JUSTIFIED": "justifié",
+        "spaceBefore": "{{pt}} pt d'espace avant",
+        "spaceAfter": "{{pt}} pt d'espace après",
+        "spaceBeforeStyle": "espace avant selon le style du document",
+        "spaceAfterStyle": "espace après selon le style du document"
       }
     }
   },
@@ -18782,6 +19036,10 @@
         "1": "Voir les voix, les agents et leurs conversations",
         "2": "Générer de la voix et configurer des agents vocaux",
         "ask": "La suppression d’un agent demande toujours votre autorisation"
+      },
+      "google_slides": {
+        "1": "Lire les présentations et voir leurs diapositives",
+        "2": "Créer et modifier des diapositives"
       }
     },
     "connectedList": "Connectés",
@@ -18965,7 +19223,8 @@
       "x": "Les posts de votre compte X : écrire, lire les mentions et chercher.",
       "threads": "Les posts et réponses de votre compte Threads.",
       "tiktok": "Votre profil et vos vidéos TikTok, et des vidéos envoyées à vos brouillons.",
-      "elevenlabs": "Voix, synthèse vocale et agents vocaux, payés en crédits ElevenLabs."
+      "elevenlabs": "Voix, synthèse vocale et agents vocaux, payés en crédits ElevenLabs.",
+      "google_slides": "Présentations Google Slides : lire, créer et modifier des diapositives."
     },
     "needsApp": "Ce serveur n'a pas encore d'app {{name}} : la personne qui l'administre en enregistre une chez {{name}} et définit ses variables (docs/social-apps-checklist.md)."
   },
@@ -19885,7 +20144,14 @@
       "get_post_status": "Voir l'état de l'envoi",
       "upload_draft": "Envoyer aux brouillons",
       "list_domains": "Voir les domaines",
-      "redeploy": "Relancer le déploiement"
+      "redeploy": "Relancer le déploiement",
+      "docs_read": "Lire un document Google",
+      "docs_view": "Voir les pages d'un document Google",
+      "docs_edit": "Modifier une partie d'un document Google",
+      "docs_undo": "Annuler une modification dans un document Google",
+      "slides_read": "Lire une présentation Google Slides",
+      "slides_edit": "Modifier une présentation Google Slides",
+      "slides_undo": "Annuler une modification dans Google Slides"
     }
   },
   "toolReview": {
@@ -20748,7 +21014,16 @@
       "headerAndKey": "La clé API est déjà envoyée dans Authorization. Effacez la clé, ou retirez cet en-tête.",
       "headersTooMany": "Un serveur accepte {{max}} en-têtes au plus. Retirez-en un pour en ajouter un autre.",
       "headersWithSignIn": "Ce serveur demande une connexion à un compte, et celle-ci ne peut pas encore transmettre d'en-têtes. Retirez les en-têtes pour vous connecter, ou connectez-le avec une clé API.",
-      "headersUnreadable": "Les en-têtes enregistrés n'ont pas pu être lus. Saisissez-les à nouveau ou retirez-les."
+      "headersUnreadable": "Les en-têtes enregistrés n'ont pas pu être lus. Saisissez-les à nouveau ou retirez-les.",
+      "excerptChanged": "Quelqu'un a changé cet extrait du document après la modification. Rien n'a été écrit.",
+      "documentMoving": "Le document n'arrête pas de changer en ce moment. Rien n'a été écrit : réessayez dans un instant.",
+      "goesTogether": "Cette action en touche une autre de la même demande : elles se retirent seulement ensemble. Rien n'a été modifié.",
+      "googleDocNoAccount": "Connectez un compte Google Docs pour ouvrir des documents ici.",
+      "googleDocNone": "Cette demande n'a aucun document à ouvrir ici.",
+      "googleDocNoUndo": "Cette modification ne peut pas être annulée d'ici.",
+      "googleDocNoEditor": "Aucun agent de cette conversation ne peut modifier ce document.",
+      "googleDocNotYours": "Seules les personnes qui pouvaient approuver cette modification peuvent l'annuler.",
+      "googleDocUndone": "Cette modification a déjà été annulée."
     },
     "wiki": {
       "githubNoNotes": "Aucune note Markdown dans ce lien.",
@@ -21071,6 +21346,7 @@
       "actTakeOver": "Reprenez la routine avant de modifier ses instructions ou son agent.",
       "takeOverNoAccess": "Rejoignez la conversation de la routine avant de la reprendre.",
       "agentNotInChannel": "Ajoutez d'abord l'agent à la conversation.",
+      "actionOnCard": "Cela s’approuve sur la carte du premier envoi, pas dans les réglages de la tâche répétée.",
       "webhookPaused": "Activez la routine pour la tester.",
       "continueExtraOff": "La fenêtre de cet abonnement est épuisée et le travail long de cet agent n'utilise pas l'usage supplémentaire payant de l'abonnement. Il reprendra après la réinitialisation.",
       "continueExtraUsedUp": "La fenêtre de cet abonnement est épuisée et son usage supplémentaire payant est épuisé ou indisponible. Il reprendra après la réinitialisation.",
@@ -29408,7 +29684,9 @@
       "interrupted": "Interrompu par un redémarrage du serveur. Redemandez pour continuer.",
       "step_limit": "Je n'avais plus d'étapes avant de terminer.",
       "stuck": "J'ai été bloqué et je me suis arrêté avant de terminer.",
-      "dev_bridge_posted": "Résumé de {{tool}} : « {{title}} »."
+      "dev_bridge_posted": "Résumé de {{tool}} : « {{title}} ».",
+      "approval_by_rule": "Toujours approuvé dans ce document : {{title}}",
+      "approval_by_deck_rule": "Toujours approuvé dans cette présentation : {{title}}"
     }
   },
   "contextMenu": {
@@ -31938,6 +32216,126 @@
       "dismissed": "Écartées",
       "ignored": "Ignorées",
       "snoozed": "Reportées"
+    }
+  },
+  "settingsFinder": {
+    "label": "Rechercher un paramètre",
+    "results": "Paramètres trouvés",
+    "count_one": "{{count}} paramètre trouvé",
+    "count_many": "{{count}} paramètres trouvés",
+    "count_other": "{{count}} paramètres trouvés",
+    "empty": "Aucun paramètre trouvé pour « {{query}} »",
+    "tools": "Outils dans la barre latérale",
+    "terms": {
+      "start": "préférences bases accueil",
+      "developer": "technique avancé développeur dev",
+      "account": "profil moi mon nom photo personnel utilisateur",
+      "notifications": "alertes avis notifications push téléphone son couper silence",
+      "proactivity": "initiative proposer interrompre",
+      "download": "installer télécharger application appli mac windows iphone android téléphone ordinateur",
+      "approvals": "approuver approbation autorisation déléguer vacances absence remplacer",
+      "apps": "connecter Claude cursor chatgpt Codex token mcp",
+      "support": "aide contact parler assistance",
+      "general": "entreprise société boîte espace nom logo",
+      "media": "gif gifs giphy sticker autocollant meme",
+      "voice": "audio voix parole appel téléphone micro",
+      "members": "personnes équipe collègues utilisateurs retirer membre",
+      "invites": "inviter invitation lien ajouter personnes rejoindre",
+      "roles": "permission permissions rôle accès admin administrateur",
+      "governance": "règles sécurité limites conformité garde-fous",
+      "usage": "dépense dépenser coût frais consommation crédits solde tokens budget forfait abonnement ia modèle",
+      "billing": "facture paiement payer carte abonnement prix forfait mensualité",
+      "connectors": "intégration intégrations gmail google drive agenda calendrier slack notion github connecter email mcp connecteur",
+      "integrations": "bot webhook api intégration",
+      "skills": "skill skills compétences capacités bibliothèque installer",
+      "vault": "mot de passe identifiants clés login coffre secrets",
+      "access": "permission permissions outils agents niveau",
+      "portal": "clients approuver publications lien",
+      "devices": "ordinateur pc machine mac windows serveur vps téléphone appairer connecter",
+      "mcps": "mcp cli serveur Claude Codex terminal",
+      "storage": "fichiers disque espace bucket s3 r2 cloud",
+      "import": "exporter migrer sauvegarde apporter emporter télécharger données",
+      "audit": "audit journal log logs historique qui a fait",
+      "companies": "demandes prospects leads contacts",
+      "about": "version licence mise à jour code source mentions légales",
+      "simpleMode": "léger effets animation visuel simple",
+      "palette": "couleur couleurs fond",
+      "accent": "couleur surbrillance accent",
+      "brand": "marque couleurs ton identité",
+      "devMode": "développeur dev options avancées technique webhooks logs mcp",
+      "logo": "logo image icône entreprise marque",
+      "orgName": "nom entreprise renommer",
+      "orgTimezone": "fuseau horaire heure horloge",
+      "actionCheck": "répéter doublon deux fois",
+      "approvalsLevel": "approuver approbations autorisation permission demander avant niveau jamais",
+      "orgMode": "personnel équipe",
+      "context": "à propos entreprise description activité contexte",
+      "commonInstructions": "règles prompt tous agents consignes",
+      "instinct": "autonomie seul achat acheter limite",
+      "memoryReview": "apprendre apprentissage mémoriser",
+      "channelLead": "répondre canal premier",
+      "tools": "masquer cacher menu barre latérale",
+      "projectManagement": "clients créations portail agence désactiver masquer",
+      "teamMemory": "mémoriser règles faits connaissances",
+      "separateOperation": "isoler séparer client données partager",
+      "telemetry": "confidentialité anonyme télémétrie statistiques données",
+      "deleteOrg": "supprimer effacer retirer fermer annuler",
+      "profile": "photo image avatar nom",
+      "email": "courriel mail email adresse connexion",
+      "timezone": "heure horloge",
+      "activity": "étapes détails technique",
+      "agentStyle": "simple technique langage ton",
+      "startPage": "accueil premier écran ouvrir",
+      "phone": "téléphone portable iphone android qr appairer",
+      "password": "mot de passe changer oublié connexion sécurité",
+      "theme": "sombre clair nuit mode apparence couleur",
+      "appIcon": "logo image",
+      "language": "langue traduction anglais portugais espagnol",
+      "sounds": "son bruit muet sonnerie volume",
+      "menuLook": "clic droit contexte",
+      "fullMessages": "voir plus replier entier",
+      "textSize": "police texte plus grand plus petit zoom accessibilité",
+      "openAt": "dernier non lu",
+      "legal": "conditions confidentialité politique",
+      "deleteAccount": "supprimer effacer fermer annuler réinitialiser recommencer",
+      "noticeWhere": "téléphone navigateur email push ordinateur",
+      "noticeWhat": "mentions tâches réponses réactions désactiver couper",
+      "proactivityOn": "désactiver arrêter",
+      "proactivityTopics": "sujets thèmes",
+      "proactivityAlerts": "calme horaires nuit urgent ne pas déranger",
+      "proactivitySources": "agenda calendrier email",
+      "cover": "déléguer vacances absence remplaçant",
+      "tokens": "token jeton api clé",
+      "gifs": "giphy image mème",
+      "gifRating": "adulte filtre",
+      "stickers": "sticker autocollant emoji",
+      "agentMedia": "gif sticker tout seul",
+      "liveVoice": "appel voix discuter parler gpt OpenAI",
+      "phoneLine": "téléphone numéro appeler appel twilio",
+      "voiceMessages": "audio enregistrer transcrire",
+      "pause": "arrêter urgence couper pause stop",
+      "aiSources": "payant gratuit abonnement api bloquer",
+      "dlp": "données personnelles rgpd cpf carte fuite confidentialité masquer",
+      "mandatory": "approuver autorisation toujours demander",
+      "domains": "site sites web bloquer autoriser url domaine",
+      "outbound": "email whatsapp destinataire envoyer",
+      "agentApprovals": "niveau pause approuver demander",
+      "alwaysRules": "toujours approuver autorisé",
+      "isolation": "séparer conteneur",
+      "dataCatalog": "données classification rgpd conservation",
+      "evidence": "iso 42001 rapport exporter audit",
+      "plans": "Claude chatgpt Gemini Codex compte abonnement connecter ia clé",
+      "slots": "réserve secours ordre deuxième compte",
+      "usageCaps": "dépense dépenser limite maximum plafond coût budget",
+      "keys": "api key clé OpenAI Anthropic OpenRouter Gemini token",
+      "houseAi": "réserve secours crédits",
+      "fixedIp": "ip proxy brésil adresse",
+      "spend": "dépense coût argent dollars frais",
+      "defaultBudget": "limite mois dépense coût",
+      "routing": "jev routeur qui répond",
+      "mcpServers": "serveur adresse",
+      "importIn": "importer migrer chatgpt Claude",
+      "exportOut": "sauvegarde télécharger copie données"
     }
   }
 }

@@ -94,6 +94,7 @@ export const SCREENS = [
   { name: "paineis", path: "/dashboards", like: "ferr" },
   { name: "rotinas", path: "/routines", like: "dec" },
   { name: "arquivos", path: "/drive", like: "rev" },
+  { name: "arquivos-pasta", path: "/drive?folder=00000000-0000-4000-8000-000000000952", like: "rev" },
   { name: "midia", path: "/media", like: "rev" },
   { name: "time", path: "/team", like: "lista" },
   { name: "agentes", path: "/agents", like: "lista" },

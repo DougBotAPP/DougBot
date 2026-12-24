@@ -17,13 +17,17 @@ import { approvalActionTitle } from "../approval-action-title";
 import { editedFields, editNote } from "../approval-drafts";
 import { grantCovering } from "../approval-grants";
 import {
+  approvedGoogleFileEdit,
+  approvedGoogleSheetEdit,
   COMMAND_RULE_TOOL,
   coveringRules,
   decidesAgentApprovals,
+  hasGoogleFileEditRuleForAction,
   MAX_OWN_ACTIONS,
   OWN_ACTION_NAME,
   type RememberedKind,
   rememberedKindOf,
+  ruleMaker,
   rulesApprover,
   SQL_READS,
   sqlReadsTarget,
@@ -134,9 +138,11 @@ import {
   approvalOrigin,
   DEFAULT_APPROVALS_LEVEL,
   effectiveApprovalsLevel,
+  isRoutineSend,
   opensPullRequest,
   opensPullRequestName,
   type PolicyDecision,
+  REFUSALS,
   takeWhy,
   toolKind,
   toolPolicy,
@@ -162,6 +168,7 @@ import type {
   ToolDefinition,
   ToolListing,
   ToolOutput,
+  ToolPreview,
   ToolReload,
   ToolSource,
 } from "./types";
@@ -279,7 +286,8 @@ export const highRisk = (tool: string, scope: string) =>
  *
  * - A mailbox's tools are never kept: a rule belongs to a connector's connection and theirs is the mail account, and
  *   whether a send asks is the mailbox's own setting, with its owner the one who decides.
- * - A tool that names one exact target per call (`rememberTarget`) is kept by that target alone.
+ * - A tool that names one exact target per call (`rememberTarget`) is kept by that target alone: a Google Doc's edits
+ *   by the document (docs/adr/doug-0233-google-docs-edits.md).
  * - Our tools whose job is asking (`asksByChoice`) are never kept: the agent chose to ask.
  * - A tool that runs one shell command on the agent's computer (`rememberCommand`) is kept by the command's kind
  *   (`commandKind`: `gh pr merge`), for that agent alone. Only a command with no kind (a script, a pipeline) is kept
@@ -294,12 +302,13 @@ export async function rememberKinds(
   authority: RunAuthority | null,
   level: ApprovalsLevel,
 ): Promise<RememberedKind[]> {
-  if (!authority || level !== "risky" || tool.scope.startsWith("mail:")) return [];
+  if (!authority || tool.scope.startsWith("mail:")) return [];
+  if (level !== "risky") return [];
   if (tool.rememberTarget) {
     const target = tool.rememberTarget(input);
-    return target ? [{ tool: tool.name, actions: [target] }] : [];
+    return target ? [{ tool: tool.rememberAs ?? tool.name, actions: [target] }] : [];
   }
-  if (asksByChoice(tool)) return [];
+  if (tool.preview || asksByChoice(tool)) return [];
   const kinds: RememberedKind[] = [];
   if (tool.rememberCommand && !tool.connectionId) {
     const command = tool.rememberCommand(input);
@@ -344,15 +353,29 @@ export const asksByChoice = (tool: Pick<ToolDefinition, "name" | "scope" | "conn
     : ASKING_TOOLS.has(tool.name);
 
 /**
+ * Why a tool that shows what it changes (`preview`: a Google Doc's text before and after,
+ * docs/adr/doug-0233-google-docs-edits.md) asks: a person applies the change from its card, or let that one target's
+ * changes in from one (`rememberTarget`). Not for an agent that never asks. Kept off the
+ * card's why, which is the agent's own.
+ */
+const PREVIEW_HOLD = "A person applies every change this tool previews.";
+
+/**
  * "Nunca perguntar" (`agents.approvals_level` = `never`, ADR 0173 as amended 2026-11-12): whether a call of this tool
  * runs without any card, on every run that has one (a person's, the agent's own, a routine's, one a routine's reading
  * feeds). Everything the agent may already use: merge, deploy, rollback, a tool that runs whatever its arguments say,
  * someone's mailbox, a command the computer holds, a workspace where every command asks. Only our tools whose job is
- * asking keep their card. It is the one place that says so: the call, the listing, a held command and the autonomy
+ * asking keep their card, and a routine's message to someone outside (`isRoutineSend`, which `decision` tells). It is the one place that says so: the call, the listing, a held command and the autonomy
  * brakes all read it. It lifts asking and nothing else: the policy's refusals, scopes, a tool turned off, the budget
  * and the tools' own checks all come before or apart from it. A call outside a run (a mission task's) has no level.
  */
-export function unaskedAtNever(level: ApprovalsLevel, tool: ToolDefinition, authority: RunAuthority | null): boolean {
+export function unaskedAtNever(
+  level: ApprovalsLevel,
+  tool: ToolDefinition,
+  authority: RunAuthority | null,
+  decision?: PolicyDecision,
+): boolean {
+  if (decision?.action === "approve" && isRoutineSend(tool)) return false;
   return level === "never" && authority !== null && !asksByChoice(tool);
 }
 
@@ -447,8 +470,8 @@ export function aheadRefusal(tool: ToolDefinition, input: Record<string, unknown
 
 /**
  * Built-in sends a person may approve ahead for a one-off task they set up (`schedule_once`,
- * docs/adr/doug-0153-one-off-scheduled-tasks.md): the exact message, to the exact recipient, for that one run. A
- * recurring routine's run still can't make them (`toolPolicy`): only `run_approved_action` of the approved call does.
+ * docs/adr/doug-0153-one-off-scheduled-tasks.md): the exact message, to the exact recipient, for that one run, which
+ * sends nothing else (`otherOneOffSend`). A recurring routine's run asks for its own at the time (`toolPolicy`).
  */
 export const ONE_OFF_AHEAD: ReadonlySet<string> = new Set(["whatsapp_send"]);
 
@@ -935,7 +958,7 @@ export function createToolGateway(deps: {
       .flatMap((t) => {
         const decision = policyFor(authority, t, level, decides, hand);
         if (decision.action !== "refuse") {
-          const listed = asListed(t, decision, unaskedAtNever(level, t, authority));
+          const listed = asListed(t, decision, unaskedAtNever(level, t, authority, decision));
           // The source's own words from the data catalog (docs/adr/doug-0152-data-foundation.md).
           const note = catalogToolNote(catalogEntryOf(catalog, t.connectionId));
           return [note ? { ...listed, description: `${listed.description}${note}` } : listed];
@@ -1003,7 +1026,9 @@ export function createToolGateway(deps: {
         : [],
     ]);
     const ask = usable.some((t) => t.name === REQUEST_PERMISSION_TOOL) ? REQUEST_PERMISSION_TOOL : null;
-    return { tools, ask, connectors };
+    // The workspace's own WhatsApp is no gap for an agent that has its tools here.
+    const hasNumbers = usable.some((t) => !t.connectionId && t.name === "whatsapp_conversations");
+    return { tools, ask, connectors: connectors.filter((c) => c.state !== "own_numbers" || !hasNumbers) };
   }
 
   /** Why connections have no tools now, only of the ones the agent holds something of. */
@@ -1402,6 +1427,13 @@ export function createToolGateway(deps: {
     return (await aheadFor(ctx, authority.brief, hash, level))?.status === "approved";
   }
 
+  /** Whether this is a WhatsApp send of a one-off task that has one to do: only the message approved ahead goes. */
+  async function otherOneOffSend(ctx: ToolContext, authority: RunAuthority | null, tool: ToolDefinition) {
+    if (authority?.kind !== "routine" || !authority.brief || !isRoutineSend(tool)) return false;
+    if (!UUID.test(authority.brief.routineId)) return false;
+    return (await oneOffTaskOf(ctx.db, ctx.orgId, authority.brief.routineId))?.recipient.kind === "whatsapp";
+  }
+
   /**
    * The workspace's guardrails for a one-off send approved ahead (docs/adr/doug-0153-one-off-scheduled-tasks.md),
    * checked as the person sets it up: the kill switch, the recipients it allows and DLP refuse it then, not silently
@@ -1585,8 +1617,8 @@ export function createToolGateway(deps: {
   /**
    * Whether a routine's run may do this call without a card (`routines.own_actions`, ADR 0053 §2 addendum of
    * 2026-11-03: setting the routine up approved its job, so it doesn't ask every run). Every action the call runs is one its creator
-   * allowed for the routine, the call could be approved ahead at all (`aheadRefusal`: a connected app's own action,
-   * nothing that runs whatever its input says, never merge, deploy, rollback and the like), and the creator still
+   * allowed for the routine, the call could be approved ahead at all (`aheadRefusal`: a connected app's own action or a
+   * WhatsApp send, nothing that runs whatever its input says, never merge, deploy, rollback and the like), and the creator still
    * decides this agent's approvals. Read fresh: a removed action or a creator who lost the right asks at once.
    */
   async function ownJobCovers(
@@ -1595,7 +1627,7 @@ export function createToolGateway(deps: {
     tool: ToolDefinition,
     input: Record<string, unknown>,
   ) {
-    if (!UUID.test(brief.routineId) || aheadRefusal(tool, input)) return false;
+    if (!UUID.test(brief.routineId) || (!isRoutineSend(tool) && aheadRefusal(tool, input))) return false;
     const names = tool.actions ? tool.actions(input) : [tool.name];
     if (!names?.length) return false;
     const row = await routineOf(ctx, brief);
@@ -1618,7 +1650,8 @@ export function createToolGateway(deps: {
     tool: ToolDefinition,
     input: Record<string, unknown>,
   ): Promise<RememberedKind | null> {
-    if (!UUID.test(brief.routineId) || tool.approvers || aheadRefusal(tool, input)) return null;
+    if (!UUID.test(brief.routineId) || tool.approvers) return null;
+    if (!isRoutineSend(tool) && aheadRefusal(tool, input)) return null;
     const names = tool.actions ? tool.actions(input) : [tool.name];
     if (!names?.length || !names.every((n) => OWN_ACTION_NAME.test(n))) return null;
     if ([tool.name, tool.scope, ...names].some(neverInRoutine)) return null;
@@ -1730,6 +1763,11 @@ export function createToolGateway(deps: {
       // Rules about the arguments again: a repository or recipient may have been removed while waiting.
       const check = await checkToolCall(tool, approval.params, ctx);
       if (!check.ok) return check.message;
+      if (approval.ruleId && tool.googleSheetEdit && tool.connectionId) {
+        const target = tool.googleSheetEdit(approval.params);
+        const rule = target && (await approvedGoogleSheetEdit(ctx.db, ctx.orgId, tool.connectionId, target));
+        if (!rule || rule.id !== approval.ruleId) return "The spreadsheet approval rule changed. Ask again.";
+      }
       if (
         check.data?.personalMachineId &&
         (approval.params.personalMachineId !== check.data.personalMachineId ||
@@ -1793,7 +1831,14 @@ export function createToolGateway(deps: {
     }
     await ctx.db
       .update(approvals)
-      .set({ result: { content: shown(output.shownContent ?? output.content), isError: output.isError === true } })
+      .set({
+        result: {
+          content: shown(output.shownContent ?? output.content),
+          isError: output.isError === true,
+          // Why it failed, so its card can say it in the reader's language.
+          ...(output.isError && typeof output.data?.code === "string" ? { code: output.data.code } : {}),
+        },
+      })
       .where(sql`${approvals.id} = ${approval.id}`);
     await recordToolRead(ctx, approval.tool, output, approval.params);
     await addRunStep(ctx.db, { id: ctx.runId, orgId: ctx.orgId }, "tool_result", {
@@ -1824,6 +1869,7 @@ export function createToolGateway(deps: {
           outcome,
           reason: outcome === "done" ? null : shown(output.shownContent ?? output.content),
           approvalId: approval.id,
+          approvalRules: approval.ruleId ? [approval.ruleId] : null,
           personalOf: tool.ownerUserId ?? null,
           data: catalogLineage(catalogEntryOf(await getDataCatalog(ctx.db, ctx.orgId), tool.connectionId)),
         });
@@ -2091,6 +2137,19 @@ export function createToolGateway(deps: {
         const content = `${unknownInDirectory ?? `Unknown tool ${call.name}`}${missing}`;
         return finish({ content, isError: true, data: unknown });
       }
+      // The panel starts its own run. Only the bounded docs_edit may act (doug-0233).
+      if (
+        authority?.kind === "person" &&
+        authority.docRequestId &&
+        authority.docRequestId === ctx.triggerMessageId &&
+        !(tool.connector?.tool === "docs_edit" && tool.preview && tool.rememberTarget) &&
+        !FIND_TOOLS.test(tool.name)
+      ) {
+        return finish(
+          { content: "This request allows only docs_edit on the supplied excerpt.", isError: true },
+          "refused",
+        );
+      }
       if (ctx.routineRead && ctx.routineRead !== routineRead) {
         return finish({ content: "Routine read changed. Check the current tools.", isError: true }, "refused");
       }
@@ -2127,13 +2186,17 @@ export function createToolGateway(deps: {
       const builtIn = isBuiltIn(tool);
       const decides = level === "risky" && (await creatorDecides(ctx, authority));
       // A call that only looks is judged as at the default level: an agent that always asks asks for changes.
-      const policyDecision = policyFor(
+      const byPolicy = policyFor(
         authority,
         tool,
         tool.looksOnly?.(call.input) ? DEFAULT_APPROVALS_LEVEL : level,
         decides,
         await rightHandRoutine(ctx, authority, level),
       );
+      const policyDecision: PolicyDecision =
+        byPolicy.action !== "refuse" && (await otherOneOffSend(ctx, authority, tool))
+          ? { action: "refuse", reason: REFUSALS.oneOffSend }
+          : byPolicy;
       // A one-off task's send its creator approved ahead for this very run goes the way an approved call goes (the
       // approval below is the one they gave); without that approval, it stays refused like any routine's.
       const oneOffAllowed =
@@ -2163,7 +2226,7 @@ export function createToolGateway(deps: {
       // A call that asks a person says why (shown on its card); the tool itself never sees it. It is
       // asked for last: a call refused for any other reason (its input, a repository outside the agent's
       // list) gets that reason first.
-      const never = unaskedAtNever(level, tool, authority);
+      const never = unaskedAtNever(level, tool, authority, decision);
       const wouldAsk = needsApproval(tool, decision) || asksWithWhy(tool, call.input);
       unasked = never && wouldAsk;
       let approves = wouldAsk && !never;
@@ -2310,7 +2373,23 @@ export function createToolGateway(deps: {
         personalMachineId && tool.name === "desktop_do"
           ? "Only the computer's owner can confirm this screen action on its card."
           : null;
-      const forced = dlpAsks ?? mandatoryAsks ?? catalogAsks ?? personalDesktop;
+      // A routine writing first to someone: each new person is one yes, never "always", since the number may come from
+      // what it read (docs/adr/doug-0004-whatsapp-bridge.md, addendum 2026-12-23).
+      const sends = isRoutineSend(tool) && fedByRoutine(authority);
+      const newChatAsks =
+        sends && decision.action === "approve" && check.data?.startsChat === true
+          ? "It starts a new conversation with this number: a person approves each one."
+          : null;
+      // The right hand's own routines send unasked at "never" (ADR 9005 §7), but only on the numbers it answers itself.
+      const lentNumberAsks =
+        sends && decision.action === "allow" && check.data?.creatorsNumber === true
+          ? "It goes out on a number that isn't the agent's own: a person approves it."
+          : null;
+      // A tool that previews what it changes asks with its card, unless "Aprovar sempre" on that very target or an
+      // agent that never asks lets it in: neither lifts the workspace's own holds.
+      const heldByWorkspace =
+        dlpAsks ?? mandatoryAsks ?? catalogAsks ?? personalDesktop ?? newChatAsks ?? lentNumberAsks;
+      const forced = heldByWorkspace ?? (tool.preview && !never ? PREVIEW_HOLD : null);
       // A speculative read never opens a card or consumes an approval. A normal call can ask in context.
       if (ctx.routineRead && (wouldAsk || forced || dlpFound)) {
         return finish({ content: "Routine read requires review. Use the normal tool flow.", isError: true }, "refused");
@@ -2325,7 +2404,7 @@ export function createToolGateway(deps: {
           why = taken.why ?? "";
           call = { ...call, input: taken.input };
         }
-        why = why ? `${why}\n\n${forced}` : forced;
+        if (forced !== PREVIEW_HOLD) why = why ? `${why}\n\n${forced}` : forced;
       }
       // A brain's own merge is refused with "ask with run_code and why": whether it may run alone is the computer's to
       // say, so that one command goes there first. Held after all, it asks with this why, whatever the computer offered.
@@ -2347,6 +2426,8 @@ export function createToolGateway(deps: {
           };
           return true;
         }
+        // A change shown before and after is let in by a rule on its target alone, never by a yes in words.
+        if (ruled.preview) return false;
         // A yes the person said in words in this conversation, for the next calls of a kind (approval-grants.ts).
         const granted = await grantCovering(ctx.db, { ...at, channelId: ctx.channelId }, ruled.name, kinds);
         if (granted) {
@@ -2356,9 +2437,10 @@ export function createToolGateway(deps: {
         }
         return false;
       };
-      const kinds = approves && !forced ? await rememberKinds(tool, call.input, authority, level) : [];
+      const kinds = approves && !heldByWorkspace ? await rememberKinds(tool, call.input, authority, level) : [];
       const remember = kinds[0] ?? null;
-      if (await coveredBy(kinds)) approves = false;
+      const byRule = await coveredBy(kinds);
+      if (byRule) approves = false;
       // The routine's own job: an action its creator allowed when they set it up runs like an allowed one, every run,
       // unless its agent always asks. The run its report woke does that job too, and so does the run a teammate's
       // answer to that job's question woke (`onOwnJob`, ADR 0053, addendum 2026-11-13): anything else that woke or
@@ -2427,7 +2509,27 @@ export function createToolGateway(deps: {
       if (ahead?.status === "refused") {
         return finish({ content: AHEAD_REFUSED, isError: true, data: { code: "approval.ahead_refused" } }, "refused");
       }
-      if (whyMissing && !approvedBy && !approvedByGrants && !ahead && !ownJob && !mergeAlone && !byStandingRule)
+      const sheetTarget =
+        approves && !heldByWorkspace && authority && level !== "always" ? tool.googleSheetEdit?.(call.input) : null;
+      const sheetRule =
+        sheetTarget && tool.connectionId
+          ? await approvedGoogleSheetEdit(ctx.db, ctx.orgId, tool.connectionId, sheetTarget)
+          : null;
+      const hasDocOrSlidesRule =
+        approves && !heldByWorkspace && authority && level !== "always" && remember
+          ? await hasGoogleFileEditRuleForAction(ctx.db, ctx.orgId, remember.actions[0])
+          : false;
+      if (
+        whyMissing &&
+        !sheetRule &&
+        !hasDocOrSlidesRule &&
+        !approvedBy &&
+        !approvedByGrants &&
+        !ahead &&
+        !ownJob &&
+        !mergeAlone &&
+        !byStandingRule
+      )
         return finish({ content: WHY_REFUSAL, isError: true, data: { code: "tool.why_missing" } });
       // Costly work nobody asked for directly (ADR 0131 §3): a person's go first, on every brain.
       const isPrompt = tool.name === PERMISSION_TOOL && builtIn;
@@ -2471,7 +2573,9 @@ export function createToolGateway(deps: {
       const prompt = tool.name === PERMISSION_TOOL && builtIn ? promptQuestion(call.input) : null;
       const targets = outside ? callTargets(call.input) : (prompt?.action?.targets ?? []);
       let teamReason: string | null = null;
-      if (outside || prompt?.action) {
+      // Not a call that shows a person what it changes (`preview`): editing one document several times is the work, and
+      // an edit made twice no longer finds its excerpt (docs/adr/doug-0233-google-docs-edits.md).
+      if ((outside && !tool.preview) || prompt?.action) {
         const seen = await checkTeamAction(ctx.db, ctx, {
           tool: prompt?.action?.tool ?? tool.name,
           targets,
@@ -2508,7 +2612,12 @@ export function createToolGateway(deps: {
         const [ran] = await ctx.db.select().from(approvals).where(eq(approvals.id, ahead.id));
         return { type: "result", output, ...(ran ? { ran } : {}) };
       }
-      const askPerson = async (why: string, remember: RememberedKind | null): Promise<InvokeResult> => {
+      const askPerson = async (
+        why: string,
+        remember: RememberedKind | null,
+        /** A rule already said yes: the same row and card, approved in the name of who made it, and it runs now. */
+        rule: string | null = null,
+      ): Promise<InvokeResult> => {
         const owner = await ownerOf(ctx);
         // A routine's request goes to the conversation it reports to, never its room; one asked by another
         // agent (ADR 0034) where the person is, not in the agents' DM.
@@ -2589,6 +2698,28 @@ export function createToolGateway(deps: {
         if (asked && !asked.ok) return finish({ content: asked.message, isError: true }, "refused");
         if (personalMachineId && !asked?.approvers?.personal)
           return finish({ content: "The computer's owner could not be verified.", isError: true }, "refused");
+        // What the call will change, read now from the same resolution its run makes: a call it can't show (an
+        // excerpt that isn't there once, a document changed since it was read) is refused before any card.
+        const cardChannelId = origin?.channelId ?? workOrigin?.channelId ?? ctx.channelId;
+        const previewed = tool.preview
+          ? await tool.preview(call.input, { ...ctx, cardChannelId }).catch(
+              (error): ToolPreview => ({
+                ok: false,
+                message: error instanceof Error ? error.message : String(error),
+              }),
+            )
+          : null;
+        if (previewed && !previewed.ok) {
+          return finish({ content: previewed.message, isError: true, data: previewed.data ?? {} }, "refused");
+        }
+        const fileRule =
+          !heldByWorkspace && authority && level !== "always" && previewed?.ok
+            ? await approvedGoogleFileEdit(ctx.db, ctx.orgId, tool.rememberAs, previewed.preview.target)
+            : sheetRule;
+        if (fileRule) {
+          rule = fileRule.id;
+          approvedBy = [rule];
+        }
         const described = tool.describe?.(call.input) ?? { title: `${tool.name}`, detail: canonicalJson(call.input) };
         const title =
           typeof pointLabel === "string"
@@ -2597,6 +2728,14 @@ export function createToolGateway(deps: {
               ? `Click once: ${clickLabel}`
               : described.title;
         const connectionId = tool.connectionId ?? null;
+        const granted = rule
+          ? {
+              status: "approved" as const,
+              ruleId: rule,
+              decidedByUserId: fileRule?.createdByUserId ?? (await ruleMaker(ctx.db, rule)),
+              decidedAt: now(),
+            }
+          : {};
         const [approval] = await ctx.db
           .insert(approvals)
           .values({
@@ -2604,7 +2743,7 @@ export function createToolGateway(deps: {
             runId: ctx.runId,
             missionId: tool.missionId ?? null,
             agentId: ctx.agentId,
-            channelId: origin?.channelId ?? workOrigin?.channelId ?? ctx.channelId,
+            channelId: cardChannelId,
             threadRootId:
               origin?.threadRootId ??
               (workOrigin ? (workOrigin.threadId ?? workOrigin.triggerMessageId) : ctx.threadRootId),
@@ -2624,12 +2763,14 @@ export function createToolGateway(deps: {
             approvers: asked?.approvers ?? null,
             requestedByUserId: authority ? (authority.personId ?? routineCreatorOf(authority)) : null,
             highRisk: highRisk(tool.name, tool.scope),
+            preview: previewed?.ok ? previewed.preview : null,
+            ...granted,
           })
           .onConflictDoNothing()
           .returning();
         if (approval) markOrgResource(ctx.orgId, "approvals");
         // The same call asked again (a retried job) finds the first request: no second one to count.
-        if (approval && tool.connector) {
+        if (approval && tool.connector && !rule) {
           const { orgId, agentId } = ctx;
           await countToolCall(ctx.db, { orgId, agentId, connector: tool.connector, approvalsAsked: 1 });
         }
@@ -2642,6 +2783,11 @@ export function createToolGateway(deps: {
               .where(and(eq(approvals.runId, ctx.runId), eq(approvals.toolUseId, call.toolUseId)))
           )[0];
         if (!row) throw new Error("approval insert returned nothing");
+        if (row.ruleId) {
+          const output = withRepo(await runAsApproved(ctx, row, call.toolUseId));
+          const [ran] = await ctx.db.select().from(approvals).where(eq(approvals.id, row.id));
+          return { type: "result", output, ran: ran ?? row, ...(autoApproved ? { autoApproved } : {}) };
+        }
         await record(ctx.db, step, "approval", { approvalId: row.id, toolUseId: call.toolUseId, title: row.title });
         await audit("pending", { reason: why || null, approvalId: row.id });
         return { type: "approval", approval: row };
@@ -2660,8 +2806,9 @@ export function createToolGateway(deps: {
           : keysAsk === null && ownJobBrief
             ? await routineKind(ctx, ownJobBrief, tool, call.input)
             : null;
-        return askPerson(why, forced ? null : (own ?? remember));
+        return askPerson(why, heldByWorkspace ? null : (own ?? remember));
       }
+      if (byRule && tool.preview) return askPerson(why, remember, (approvedBy as string[] | null)?.[0] ?? null);
       const runCtx: ToolContext = { ...ctx, toolUseId: call.toolUseId };
       // Our own tools only (`schedule_action`), never a connected server's.
       if (!tool.connectionId) runCtx.prepareAhead = (request) => prepareAhead(runCtx, authority, request);

@@ -17,9 +17,13 @@ export class PortalRequestError extends Error {
 
 export const portalBase = (token: string) => `/p/api/${encodeURIComponent(token)}`;
 
-export async function readPortal(token: string): Promise<ClientPortalData | "missing"> {
+export async function readPortal(token: string): Promise<ClientPortalData | "missing" | "paused"> {
   const res = await fetch(portalBase(token), { headers: { accept: "application/json" }, credentials: "omit" });
-  if (res.status === 404) return "missing";
+  if (res.status === 404) {
+    const body = (await res.json().catch(() => null)) as { error?: { code?: string } } | null;
+    // The team turned the whole thing off: the link itself is good and works again when they turn it on.
+    return body?.error?.code === "portal.paused" ? "paused" : "missing";
+  }
   if (!res.ok) throw new PortalRequestError(res.status, "failed", "The page couldn't be read");
   return (await res.json()) as ClientPortalData;
 }
@@ -99,8 +103,7 @@ export function portalActions(token: string, refresh: () => Promise<void>): Port
     mark: (id, input) => then(call(`${post(id)}/marks`, { method: "POST", body: markForm(input) })),
     unmark: (noteId) => then(call(`${base}/marks/${encodeURIComponent(noteId)}`, { method: "DELETE" })),
     send: (id) => then(call(`${post(id)}/send`, json({ by: by() }))),
-    request: (id, input) =>
-      then(call(`${post(id)}/request`, { method: "POST", body: markForm({ ...input, voice: null }) })),
+    request: (id, input) => then(call(`${post(id)}/request`, { method: "POST", body: markForm(input) })),
     approve: (id, version) => then(call(`${post(id)}/approve`, json({ version, by: by() }))),
     readNotices: (ids) => then(call(`${base}/notices/read`, json(ids === "all" ? { all: true } : { ids }))),
   };

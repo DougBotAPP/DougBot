@@ -19,6 +19,7 @@ import {
   setBlockState,
   showSectorCard,
 } from "../src";
+import { setNoticePref } from "../src/notice-prefs";
 import type { ToolContext } from "../src/tools/types";
 import { addMember, type Fixture, setup } from "./fixtures";
 
@@ -252,6 +253,24 @@ describe("the right hand's sector cards (docs/adr/doug-0020-doug-sector-cards.md
     // The same slot again, or the next one: nothing new, nothing posted.
     expect(await deliverSectorCards(w.deps, { ...input, opening: true })).toEqual([]);
     expect(await deliverSectorCards(w.deps, { ...input, opening: false })).toEqual([]);
+  });
+
+  test("with WhatsApp notices off, the digest leaves its messages out, but not what waits on a person", async () => {
+    const w = await workspace({ calendar: false });
+    const input = {
+      orgId: f.org.id,
+      agentId: w.hand,
+      personId: f.owner.id,
+      channelId: w.dm.id,
+      since: new Date(NOW.getTime() - 3_600_000),
+    };
+    await setNoticePref(f.db, f.org.id, f.owner.id, "whatsapp", false);
+    expect(await deliverSectorCards(w.deps, { ...input, opening: false })).toEqual([]);
+    expect(await deliverSectorCards(w.deps, { ...input, opening: true })).toEqual([]);
+    // The pill the person presses still counts them all.
+    expect(await sectorPills(w.deps, f.owner.id, f.org.id, w.hand)).toMatchObject([{ sector: "whatsapp", count: 4 }]);
+    await f.db.update(schema.whatsappChats).set({ needsPerson: true }).where(eq(schema.whatsappChats.id, w.chat.id));
+    expect(await deliverSectorCards(w.deps, { ...input, opening: false })).toEqual(["whatsapp"]);
   });
 
   test("during the day: a lead that arrived brings its card, one card per thing, at most six a day", async () => {

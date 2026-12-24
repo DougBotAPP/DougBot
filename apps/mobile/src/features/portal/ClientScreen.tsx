@@ -43,10 +43,11 @@ import { useOrgId, usePullRefresh } from "../shared/hooks";
 import { showActionSheet } from "../shared/PickerSheet";
 import { RetryLine } from "../shared/TeamSkyEmpty";
 import { GlassSegment } from "./glass-parts";
-import { usePortalRights, usePortalWords } from "./hooks";
+import { usePortalRights, usePortalTurnedOff, usePortalWords } from "./hooks";
 import { cardOfItem, glassBoardPaint, stageDot, toScheduleOf } from "./model";
 import { PlanBoard } from "./PlanBoard";
 import { PlanCalendar } from "./PlanCalendar";
+import { PortalTurnedOff } from "./PortalTurnedOff";
 import { ClientMark, openCard, PortalNotice } from "./parts";
 import { ScheduleSheet } from "./ScheduleSheet";
 import { PostCard, StageBoard } from "./StageBoard";
@@ -94,6 +95,7 @@ export function ClientScreen({ client, initialTab = "plan" }: { client: string; 
   const openSchedule = (start: PortalItem | null) => setScheduling({ open: true, start });
   const pull = usePullRefresh(() => Promise.all([board.refetch(), plan.refetch()]));
   const off = isPortalOff(board.error);
+  const turnedOff = usePortalTurnedOff();
   const posted = (board.data?.items.posted.length ?? 0) + (board.data?.cards.posted?.length ?? 0);
   const lists = extra === null;
   const shown = lists ? plan : board;
@@ -167,7 +169,9 @@ export function ClientScreen({ client, initialTab = "plan" }: { client: string; 
             />
           ) : null}
         </View>
-        {off ? (
+        {turnedOff ? (
+          <PortalTurnedOff />
+        ) : off ? (
           <EmptyState size="page" icon="check" title={w.off} subtitle={w.offText} />
         ) : shown.isLoading ? (
           <View style={styles.in}>

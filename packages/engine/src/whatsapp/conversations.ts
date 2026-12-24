@@ -20,6 +20,7 @@ import { ConflictError, NotFoundError, ValidationError } from "../errors";
 import { createCard } from "../kanban";
 import { notifyWhatsAppHandoff, resolveWhatsAppMessages, resolveWhatsAppNeedsPerson } from "../notification-producers";
 import { can, getMembership } from "../organizations";
+import { projectManagementOn } from "../project-management";
 import {
   accountToken,
   gatewayForAccount,
@@ -1752,6 +1753,7 @@ const PORTAL_WORK_ITEMS = 40;
 
 /** A client's own posts, from the workspace's tasks: what the portal has of them, whichever portal it is. */
 async function portalWorkOf(deps: Pick<WhatsAppDeps, "db">, orgId: string, client: string) {
+  if (!(await projectManagementOn(deps.db, orgId))) return [];
   const { issues } = schema;
   const rows = await deps.db
     .select({ id: issues.id, title: issues.title, status: issues.status, source: issues.source })

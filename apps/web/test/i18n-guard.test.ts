@@ -139,6 +139,8 @@ describe("Claude and ChatGPT, not their makers, in what a person reads", () => {
       ...leaves(en).map(([k, v]) => [`en ${k}`, v] as const),
       ...leaves(ptBR).map(([k, v]) => [`pt-BR ${k}`, v] as const),
     ]
+      // What a person types to find a setting, never shown: "openai" finds the keys.
+      .filter(([k]) => !k.includes(" settingsFinder.terms."))
       .filter(([, v]) => inCopy.test(String(v)))
       .map(([k]) => k);
     const legal = Object.entries(legalDocuments).flatMap(([kind, byLocale]) =>

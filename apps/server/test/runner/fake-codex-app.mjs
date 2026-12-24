@@ -10,7 +10,8 @@
 // refuses the steer as the real CLI does), "LIMIT" (usage limit), "CRASH"
 // (exits mid-turn), "APPROVE <command>" (asks the runner to approve the
 // command, answers with the decision), "APPROVE_FILE <path>" (the same for a
-// change of that file), "RATE" (the plan's windows moved:
+// change of that file), "MCP_ASK" (a tool of the computer's own server wants a confirmation; "MCP_FORM": its server a
+// form; "MCP_NEVER": the call fails unasked), answering with what it was told meanwhile, "RATE" (the plan's windows moved:
 // `account/rateLimits/updated`), "LEAK" (quotes $FAKE_SECRET in two deltas apart), "FAST_REFUSED" (a turn with
 // `serviceTier: "fast"` fails as the provider's refusal comes back); anything else answers "pong".
 // `account/rateLimits/read` answers the 5 hours at 12% and the week at 55%. `sandbox … echo MXC_OK` (Codex's MXC
@@ -340,6 +341,36 @@ function appServer() {
             },
           );
         }
+        const mcp = /\bMCP_(ASK|FORM|NEVER)\b/.exec(prompt)?.[1];
+        if (mcp) {
+          active.mcp = true;
+          const call = { type: "mcpToolCall", id: "t-own", server: "files", tool: "execute", arguments: {} };
+          const end = (error) => {
+            item("item/completed", { ...call, status: "failed", error: { message: error } });
+            // The next model request: it reads what came meanwhile.
+            setTimeout(() => {
+              message("m-mcp", `told: ${active.told ?? "nothing"}`, true);
+              usage(10, 0, 3);
+              complete("completed");
+            }, 60);
+          };
+          item("item/started", { ...call, status: "inProgress" });
+          if (mcp === "NEVER") return end("MCP tool call requires approval, but approval policy is never");
+          return askRunner(
+            "mcpServer/elicitation/request",
+            {
+              threadId: THREAD,
+              turnId: active.id,
+              serverName: "files",
+              mode: "form",
+              _meta: mcp === "ASK" ? { codex_approval_kind: "mcp_tool_call", tool_name: "execute" } : null,
+            },
+            (answer) => {
+              log({ elicitation: answer.error ?? answer.result, toldBefore: Boolean(active.told) });
+              end("user rejected MCP tool call");
+            },
+          );
+        }
         if (/\bRATE\b/.test(prompt)) {
           note("account/rateLimits/updated", {
             rateLimits: {
@@ -463,6 +494,9 @@ function appServer() {
           return fail(`expected active turn id \`${params.expectedTurnId}\` but found \`${active.id}\``);
         }
         ok({ turnId: active.id });
+        active.told = params.input.map((i) => i.text).join("\n");
+        // An MCP turn goes on: it says what it was told when its call ends.
+        if (active.mcp) return;
         // Read at its next model request: the input as a user message with our id.
         setTimeout(() => {
           const user = {

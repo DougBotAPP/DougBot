@@ -37,6 +37,7 @@ import {
   updateFolder,
 } from "./drive-folders";
 import type { ModelFile } from "./file-reader";
+import { fileLink, fileLinkLine } from "./message-links";
 import { personBehindCall } from "./requester";
 import { replyThreadOf } from "./runs";
 import { stepOutcomeOf } from "./step-outcome";
@@ -490,7 +491,12 @@ export function createArtifactToolSource(
             const filed = a.folderId ? `in "${paths.get(a.folderId) ?? "?"}"` : "in no folder";
             return `${a.id} "${a.title}" (${a.kind}, v${a.version}, ${when}) — from: ${here}; ${filed}; created by ${names.creator(a)}${draft}`;
           });
-          return { content: lines.join("\n") };
+          return {
+            content: [
+              `A file's link, if you write one (never another address): ${fileLink(ctx.orgId, "<its id>")}`,
+              ...lines,
+            ].join("\n"),
+          };
         } catch (error) {
           return failed(error);
         }
@@ -673,7 +679,7 @@ export function createArtifactToolSource(
           } else if (result.copied) from = "It came from another conversation: a copy was saved here.";
           if (result.copied) from += ` ${await fileReach(deps.db, ctx.orgId, a.id)}`;
           return {
-            content: `Shared "${a.title}" (${a.kind}) in this conversation as artifact ${a.id}; its card goes with your reply. ${from}`,
+            content: `Shared "${a.title}" (${a.kind}) in this conversation as artifact ${a.id}; its card goes with your reply. ${from}${result.copied ? "" : ` ${fileLinkLine(ctx.orgId, a.id)}`}`,
             data: { artifact: { id: a.id, version: a.version, title: a.title } },
           };
         } catch (error) {

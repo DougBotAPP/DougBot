@@ -1,7 +1,7 @@
 import type { TFunction } from "i18next";
 import type { Approval, ApprovalCoverView, ApprovalRule, CardDelegate } from "../api/types";
 import { serviceKey } from "./activity";
-import { aheadPhase, approvalAction, emailTitleWords, sqlReadsTarget } from "./approval-kind";
+import { aheadPhase, approvalAction, emailTitleWords, fileRuleOf, isSlidesEdit, sqlReadsTarget } from "./approval-kind";
 import { CODE_APPROVAL_TOOLS, codeApprovalAction, heldCommandKind, isCodeApprovalTitle } from "./approval-lead";
 import { humanize } from "./custom-tools";
 import { formatShortDate, formatTime, isUuid, lowerFirst, relativeDay } from "./format";
@@ -533,23 +533,27 @@ export function approveAlwaysWords(t: TFunction, approval: Pick<Approval, "appro
   if (kind.routineId) return kind.actions.map((name) => ownActionName(t, name)).join(", ");
   if (kind.tool === COMMAND_RULE_TOOL) return kind.actions.join(", ");
   if (kind.tool === BRANCH_PUSH) return kind.actions.map((target) => pushWords(t, target)).join(", ");
+  const file = fileRuleOf(kind.actions[0]);
+  if (file?.images) return t("approval.deckAlways.imageRule");
+  if (file) return t(file.kind === "document" ? "approval.always.documentRule" : "approval.deckAlways.rule");
   const tool = toolName(t, partsOf(kind.tool), kind.tool);
   if (sqlReadsTarget(kind.actions[0]) !== null) return tool;
   return kind.actions.length > 0 ? kind.actions.map((slug) => actionName(t, slug)).join(", ") : tool;
 }
 
 /**
- * "Aprovar sempre", "Aprovar sempre leituras" where only the SQL reads of one project would be covered, or "Sempre
- * nesta rotina" on a routine's card.
+ * "Aprovar sempre", "Aprovar sempre leituras" where only the SQL reads of one project would be covered, "Aprovar
+ * sempre neste documento" (or "nesta apresentação") for one Google file's edits, or "Sempre nesta rotina" on a
+ * routine's card.
  */
-export const approveAlwaysLabel = (t: TFunction, approval: Pick<Approval, "approveAlways">) =>
-  t(
-    approval.approveAlways?.routineId
-      ? "approval.always.routine"
-      : sqlReadsTarget(approval.approveAlways?.actions[0]) === null
-        ? "approval.always.button"
-        : "approval.always.reads",
-  );
+export function approveAlwaysLabel(t: TFunction, approval: Pick<Approval, "approveAlways">) {
+  if (approval.approveAlways?.routineId) return t("approval.always.routine");
+  const action = approval.approveAlways?.actions[0];
+  const file = fileRuleOf(action);
+  if (file?.images) return t("approval.deckAlways.imageButton");
+  if (file) return t(file.kind === "document" ? "approval.always.document" : "approval.deckAlways.button");
+  return t(sqlReadsTarget(action) === null ? "approval.always.button" : "approval.always.reads");
+}
 
 /** The name of the routine "Sempre nesta rotina" keeps a kind for; null on any other card. */
 export function alwaysRoutineName(t: TFunction, approval: Pick<Approval, "approveAlways" | "origin">) {
@@ -558,10 +562,17 @@ export function alwaysRoutineName(t: TFunction, approval: Pick<Approval, "approv
   return (origin?.kind === "routine" && origin.routineName) || t("approval.always.thisRoutine");
 }
 
-export function approvalGranted(t: TFunction, agentName: string) {
+export function approvalGranted(t: TFunction, agentName: string, approval?: Pick<Approval, "approveAlways">) {
+  const file = fileRuleOf(approval?.approveAlways?.actions[0])?.kind;
   return {
     title: t("approval.always.done", agentGrammar(agentName || t("channel.unknownAgent"))),
-    subtitle: t("approval.always.repeat"),
+    subtitle: t(
+      file === "document"
+        ? "approval.always.repeatDocument"
+        : file
+          ? "approval.deckAlways.repeat"
+          : "approval.always.repeat",
+    ),
     label: t("agentPage.tabs.access"),
   };
 }
@@ -578,6 +589,9 @@ export function approveAlwaysHint(
   const routine = alwaysRoutineName(t, { origin: null, ...approval });
   if (routine) return t("approval.always.noteRoutine", { routine, actions: approveAlwaysWords(t, approval) });
   const target = sqlReadsTarget(approval.approveAlways?.actions[0]);
+  if (fileRuleOf(approval.approveAlways?.actions[0])?.images)
+    return t("approval.deckAlways.imageNote", { name: agentName });
+  const file = fileRuleOf(approval.approveAlways?.actions[0])?.kind;
   const key =
     target !== null
       ? target
@@ -587,7 +601,11 @@ export function approveAlwaysHint(
         ? "approval.always.noteTarget"
         : approval.approveAlways?.tool === COMMAND_RULE_TOOL
           ? "approval.always.noteCommand"
-          : "approval.always.note";
+          : file === "document"
+            ? "approval.always.noteDocument"
+            : file
+              ? "approval.deckAlways.note"
+              : "approval.always.note";
   return t(key, { ...agentGrammar(agentName), actions: approveAlwaysWords(t, approval), target: target ?? "" });
 }
 
@@ -598,8 +616,19 @@ export const approvalRuleServer = (t: TFunction, rule: Pick<ApprovalRule, "serve
 /** A rule the agent runs without asking, in words: a push by its branch, its action, else the tool as labelled. */
 export function approvalRuleWords(
   t: TFunction,
-  rule: Pick<ApprovalRule, "tool" | "action" | "toolLabel"> & { connectionId?: string | null },
+  rule: Pick<ApprovalRule, "tool" | "action" | "toolLabel" | "document"> & { connectionId?: string | null },
 ) {
+  const fileInfo = fileRuleOf(rule.action);
+  if (fileInfo?.images) return t("approval.deckAlways.imageRule");
+  const file = fileInfo?.kind;
+  if (file === "presentation") {
+    return rule.document ? t("approval.deckAlways.ruleNamed", { title: rule.document }) : t("approval.deckAlways.rule");
+  }
+  if (file) {
+    return rule.document
+      ? t("approval.always.documentRuleNamed", { title: rule.document })
+      : t("approval.always.documentRule");
+  }
   const target = sqlReadsTarget(rule.action);
   if (target !== null) {
     const words = t("approval.always.readsRule", { tool: rule.toolLabel });
@@ -623,12 +652,15 @@ export function aheadEndLine(t: TFunction, a: Pick<Approval, "runAt" | "status" 
  */
 export function decisionOutcome(
   t: TFunction,
-  a: Pick<Approval, "status" | "decidedByUserId" | "decidedForUserId"> & Partial<Pick<Approval, "supersededById">>,
+  a: Pick<Approval, "status" | "decidedByUserId" | "decidedForUserId"> &
+    Partial<Pick<Approval, "supersededById" | "ruleId" | "preview">>,
   meId: string | null,
   nameOf: (userId: string) => string | undefined,
 ): string {
   if (a.status === "canceled" && a.supersededById) return t("approval.outcomeSuperseded");
   if (a.status === "expired" || a.status === "canceled") return t(`approvals.status.${a.status}`);
+  // Nobody was asked: the document's or the presentation's rule let it in.
+  if (a.ruleId) return t(isSlidesEdit(a) ? "approval.deckAlways.outcome" : "approval.outcomeByRule");
   const approved = a.status === "approved";
   const by = a.decidedByUserId;
   // Someone covering decided it (ADR 0139): "Aprovado por Bruno, cobrindo Ana".

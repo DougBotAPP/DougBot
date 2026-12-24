@@ -5,7 +5,7 @@ import { joinable } from "@dougbot/client/lib/channel-access";
 import { channelTitle } from "@dougbot/client/lib/channel-name";
 import { setDraftFor } from "@dougbot/client/lib/drafts";
 import { can, makesAgents } from "@dougbot/client/lib/permissions";
-import { settingsSectionNameKey } from "@dougbot/client/lib/personal-view";
+import { othersHere, settingsSectionNameKey } from "@dougbot/client/lib/personal-view";
 import { isRightHand } from "@dougbot/client/lib/right-hand";
 import { shownName } from "@dougbot/client/lib/shown-name";
 import { portalHere } from "@dougbot/client/lib/sidebar-items";
@@ -26,6 +26,7 @@ import { useHiddenTools, useHomeWidgetsOn, useMediaOn } from "@/components/Sideb
 import { useReviewWords } from "@/components/video-review/words";
 import { useDirectory } from "@/hooks/useDirectory";
 import { type ThemePreference, useTheme } from "@/lib/theme";
+import { settingsIndex } from "@/pages/settings-index";
 import { SETTINGS_SECTIONS } from "@/pages/settings-sections";
 
 import { isPaletteShortcut, openPalette } from "./shell-events";
@@ -348,6 +349,31 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
         onSelect: () => void navigate({ to: "/org/$orgId/settings/$section", params: { orgId, section: s.id } }),
       });
     }
+    // What each section holds, for a typed query ("time zone"): the settings' own search reads the same index.
+    for (const place of settingsIndex({
+      t,
+      org,
+      server,
+      others: dir.members.length > 0 ? othersHere(dir.members, me.user.id) : undefined,
+      hasPassword: me.user.hasPassword,
+    })) {
+      if (!place.setting) continue;
+      list.push({
+        key: `s:${place.key}`,
+        group: settingsGroup,
+        label: place.title,
+        sub: place.path,
+        keywords: place.terms,
+        mark: <Icon name={place.icon} size={16} />,
+        searchOnly: true,
+        onSelect: () =>
+          void navigate({
+            to: "/org/$orgId/settings/$section",
+            params: { orgId, section: place.section },
+            search: { tab: place.tab, setting: place.setting },
+          }),
+      });
+    }
     // The theme, changed right here (the one not in use now).
     const themes: [ThemePreference, string][] = [
       ["system", t("shell.themeSystem")],
@@ -420,6 +446,7 @@ export function CommandMenu({ initialOpen = false }: { initialOpen?: boolean } =
     dir.agents,
     dir.members,
     me.user.id,
+    me.user.hasPassword,
     me.organizations,
     org,
     server,

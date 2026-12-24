@@ -83,15 +83,18 @@ export async function appsCatalog(
     const entry =
       listing.find((e) => e.label.toLowerCase() === s.label.toLowerCase()) ??
       listing.find((e) => s.names.some((n) => slug(n) === slug(e.id)));
+    const ownNumbers = s.state === "own_numbers";
     return {
       id: entry?.id ?? slug(s.label),
       label: s.label,
       category: entry?.category ?? "email",
-      description: s.description,
-      state: s.state === "usable" || s.state === "not_given" ? "connected" : s.state,
+      description: ownNumbers
+        ? "The workspace's own WhatsApp numbers, on its WhatsApp page: used with the whatsapp_* tools, never through a connector."
+        : s.description,
+      state: s.state === "own_numbers" || s.state === "usable" || s.state === "not_given" ? "connected" : s.state,
       // The mailboxes Gmail and Outlook go through Composio too (ADR 0038), outside the listing.
       viaComposio: entry?.via === "composio" || MAILBOXES_VIA_COMPOSIO.has(slug(s.label)),
-      can: entry ? capabilities(entry) : [],
+      can: entry && !ownNumbers ? capabilities(entry) : [],
     };
   });
 }

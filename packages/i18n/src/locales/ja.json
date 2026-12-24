@@ -328,6 +328,18 @@
       "auto": "何かあるとき",
       "autoHint": "あなたを待っているものがあるときに表示されます",
       "reset": "デフォルトに戻す",
+      "look": "表示形式",
+      "looks": {
+        "icons": "アイコンのみ",
+        "names": "アイコンと名前"
+      },
+      "side": "位置",
+      "sides": {
+        "right": "右",
+        "left": "左"
+      },
+      "whatsapp": "会話内の WhatsApp",
+      "whatsappHint": "対応する番号ごとにセクションができ、未読の会話は未読に数えられます",
       "tools": "ツール",
       "toolsTitle": "上部",
       "order": "セクションの順序",
@@ -534,6 +546,14 @@
     "working_other": "{{count}}体のエージェントが作業中"
   },
   "channel": {
+    "passage": {
+      "title": "一部を引用",
+      "hint": "引用する部分をタップしてください",
+      "selected": "選択したテキスト",
+      "quote": "引用",
+      "remove": "引用を削除：{{text}}",
+      "removeShort": "引用を削除"
+    },
     "settingsNav": {
       "label": "チャンネル設定",
       "overview": "概要",
@@ -922,6 +942,10 @@
     "new": "新規",
     "show": "表示",
     "all": "すべて",
+    "whatsapp": {
+      "all": "WhatsApp の会話をすべて見る",
+      "hide": "会話から WhatsApp を非表示"
+    },
     "unread": "未読",
     "noUnread": "未読はありません。",
     "pinned": "ピン留め",
@@ -8945,6 +8969,16 @@
     "purchaseLimitExample": "例：200",
     "purchaseLimitOff": "すべての購入を確認"
   },
+  "projectManagement": {
+    "title": "プロジェクト管理",
+    "help": "オフにするとメニューから消え、エージェントは使わなくなり、クライアントのリンクも開かなくなります。オンに戻せばすべて元どおりになります。",
+    "switch": "クライアント、制作物、クライアントポータル",
+    "failed": "保存できませんでした。もう一度お試しください。",
+    "offTitle": "ここではプロジェクト管理がオフです",
+    "offText": "何も削除されていません。設定でオンにすれば、すべて元の場所に戻ります。",
+    "offViewer": "このワークスペースの設定を管理する人がオンにできます。",
+    "openSettings": "設定を開く"
+  },
   "commonInstructions": {
     "title": "共通の指示（すべてのエージェント）",
     "shortTitle": "共通の指示",
@@ -9427,7 +9461,8 @@
       "active": "状態",
       "access": "自分で行えること",
       "report": "投稿するタイミング",
-      "brain": "AI"
+      "brain": "AI",
+      "agent": "担当するエージェント"
     },
     "someFields": "一部の項目",
     "someone": "誰か",
@@ -10587,7 +10622,12 @@
       "thisRoutine": "このルーティン",
       "noteRoutine": "今後、{{routine}}は{{actions}}を値にかかわらず確認なしで実行します。このルーティン以外では引き続き確認します。取り消しはルーティンの設定から行えます。",
       "doneRoutine": "承認しました。{{routine}}は今後これを確認しません。",
-      "undoRoutine": "取り消すには、ルーティンの設定を開いてください。"
+      "undoRoutine": "取り消すには、ルーティンの設定を開いてください。",
+      "document": "このドキュメントでは常に承認",
+      "noteDocument": "今後、{{name}}はこのドキュメントだけを確認なしで変更します。変更のたびに、変更前、変更後、「元に戻す」がここに表示されます。オフにするには、ドキュメントのパネル、または{{name}}のページの「ツールとアクセス」へ。",
+      "repeatDocument": "承認を求めずにこのドキュメントを変更できます。",
+      "documentRule": "Googleドキュメントを変更",
+      "documentRuleNamed": "ドキュメント「{{title}}」を変更"
     },
     "email": {
       "from": "差出人",
@@ -10744,6 +10784,220 @@
         "pull_request_review_write": "{{repo}}のPR #{{number}}をレビュー",
         "actions_run_trigger": "{{repo}}で{{method}}を実行",
         "delete_repository": "リポジトリ{{repo}}を削除"
+      }
+    },
+    "deckAlways": {
+      "button": "このプレゼンテーションでは常に承認",
+      "note": "今後、{{name}}はこのプレゼンテーションだけを確認なしで変更します。変更のたびに、変更前と変更後がここに表示されます。スライドや要素の削除と、インターネット上の画像の追加は、引き続き確認します。オフにするには、プレゼンテーションのパネル、または{{name}}のページの「ツールとアクセス」へ。",
+      "repeat": "承認を求めずにこのプレゼンテーションを変更できます。",
+      "rule": "Googleプレゼンテーションを変更",
+      "ruleNamed": "プレゼンテーション「{{title}}」を変更",
+      "outcome": "このプレゼンテーションでは常に承認",
+      "on": "{{name}}はこのプレゼンテーションを確認なしで変更します",
+      "done": "{{name}}は今後、このプレゼンテーションを変更する前に確認します。",
+      "fileRuleOn": "このファイルでは常に承認",
+      "fileRuleOff": "再び承認を求める",
+      "fileRuleAccount": "Google スプレッドシートのアカウント",
+      "fileRuleHint": "編集権限のあるすべてのエージェントに適用されます。画像や削除も対象です。",
+      "imageButton": "画像を常に承認",
+      "imageNote": "{{name}} は確認なしでウェブ画像をこのプレゼンテーションに取り込めます。要素の削除には引き続き承認が必要です。",
+      "imageRule": "ウェブ画像をプレゼンテーションに挿入",
+      "imageOn": "{{name}} は確認なしでこのプレゼンテーションにウェブ画像を追加します"
+    },
+    "outcomeByRule": "このドキュメントでは常に承認",
+    "googleDoc": {
+      "tabs": {
+        "label": "開いているファイル",
+        "pending": "確認待ちのリクエストがあります",
+        "close": "{{title}}を閉じる",
+        "see": "変更を確認",
+        "backToChat": "会話に戻る",
+        "openBeside": "横に表示中",
+        "openBesideDrop": "このメッセージではこのファイルを参照しない",
+        "openBesideOpen": "{{title}} を横に開く"
+      },
+      "passage": {
+        "title": "選択箇所を編集",
+        "paste": "コピーした文章をここに貼り付けてください",
+        "asking": "コピーした内容の表示をブラウザが求めてきたら、「許可」をクリックしてください。または、下に貼り付けてください。",
+        "find": "文章を検索",
+        "missing": "この文書に該当する文章が見つかりません。もう一度コピーするか、下に貼り付けてください。",
+        "choose": "編集する箇所を選んでください。",
+        "more": "他の候補を表示",
+        "agent": "エージェントを選択",
+        "noEditor": "この会話には、この文書を編集できるエージェントがいません。"
+      },
+      "see": "ドキュメントで見る",
+      "undo": "元に戻す",
+      "expand": "拡大",
+      "shrink": "会話の横に戻す",
+      "label": "ドキュメント: {{title}}",
+      "account": "{{account}}のアカウントを使用",
+      "live": "ライブ · {{time}}に読み込み",
+      "reading": "ドキュメントを開いています…",
+      "truncated": "ドキュメントが長いため、パネルには最初の部分だけ表示しています。続きはGoogle Docsで見られます。",
+      "empty": "ドキュメントは空です。",
+      "state": {
+        "pending": "あなたの承認待ちです。黄色の部分が変わります。",
+        "applied": "編集済みです。緑色の部分はエージェントが書いたものです。",
+        "changed_since": "編集のあと、エージェントが書いた部分をだれかが変更しました。緑色はそのまま残っている部分です。",
+        "undone": "この編集は元に戻しました。",
+        "stale": "リクエストのあとで、だれかがこの部分を変更しました。承認しても何も書き込まれません。エージェントにもう一度提案を頼んでください。",
+        "not_written": "何も書き込みませんでした。承認を待つ間に、だれかがこの部分を変更しました。",
+        "open": "ドキュメントをこの横に開いています。人やエージェントが書いた内容は自動で表示されます。",
+        "closed": "この編集は行われませんでした。"
+      },
+      "removed": "削除されたテキスト",
+      "toExcerpt": "該当部分を見る",
+      "excerptChanged": "何も書き込まれませんでした。依頼を待っている間に、誰かがこの箇所を変更しました。エージェントが読み直して、もう一度提案します。",
+      "documentMoving": "何も書き込まれませんでした。エージェントが試している間、ドキュメントが変わり続けていました。もう一度提案できます。",
+      "kind": {
+        "document": "Google Docsのドキュメント",
+        "spreadsheets": "Google Sheetsのスプレッドシート",
+        "presentation": "Google Slidesのプレゼンテーション"
+      },
+      "openIn": {
+        "document": "Google Docsで開く",
+        "spreadsheets": "Google Sheetsで開く",
+        "presentation": "Google Slidesで開く"
+      },
+      "editor": {
+        "frame": "Googleのエディター: {{title}}",
+        "account": "ファイルを開くGoogleアカウント",
+        "accountN": "Googleアカウント {{n}}",
+        "reload": "エディターを読み込み直す",
+        "help": "Googleにログインを求められた、または開かなかった場合は、ここで別のアカウントを選ぶか、Googleにログインしてから読み込み直してください。",
+        "signIn": "Googleにログイン",
+        "signInHint": "別のタブで開きます。ログインしたら、ここでエディターを読み込み直してください。",
+        "pending": "あなたの承認を待っている変更があります。",
+        "applied": "承認した変更がドキュメントに入りました。",
+        "backToEditor": "Google エディタに戻る",
+        "text": "テキストだけを見る",
+        "textHint": "Google エディタが開かないとき：DougBot が読み取ったドキュメントのテキストです。",
+        "seeChanges": "変更を見る",
+        "seeCard": "カードを見る"
+      },
+      "round": {
+        "title": "「{{title}}」への変更",
+        "lead": "すべて承認することも、1件だけ却下することもできます。変更は1件ずつ反映されます。"
+      },
+      "changes": {
+        "title": "変更",
+        "close": "変更を閉じる",
+        "loading": "これまでの作業を集めています…",
+        "empty": "この会話では、このドキュメントへの依頼はまだありません。エージェントに変更を頼むと、ここに表示されます。",
+        "unread": "いまドキュメントを読み取れないため、取り消しはできません。少ししてからもう一度お試しください。",
+        "noWords": "この会話にメッセージのない依頼",
+        "did": {
+          "replace": "「{{was}}」を「{{now}}」に変更しました",
+          "insert": "「{{now}}」を追加しました",
+          "delete": "「{{was}}」を削除しました",
+          "format": "「{{was}}」の書式を変更しました：{{style}}",
+          "restore": "「{{was}}」の書式を元に戻しました",
+          "picture": "画像「{{name}}」を挿入しました",
+          "pictureOut": "画像「{{name}}」を取り除きました"
+        },
+        "asks": {
+          "replace": "「{{was}}」を「{{now}}」に変更",
+          "insert": "「{{now}}」を追加",
+          "delete": "「{{was}}」を削除",
+          "format": "「{{was}}」の書式を変更：{{style}}",
+          "restore": "「{{was}}」の書式を元に戻す",
+          "picture": "画像「{{name}}」を挿入する",
+          "pictureOut": "画像「{{name}}」を取り除く"
+        },
+        "state": {
+          "waiting": "承認待ち",
+          "done": "完了",
+          "redone": "やり直し済み",
+          "withdrawn": "取り消し済み",
+          "changed": "その後変更あり",
+          "not_applied": "未適用"
+        },
+        "why": {
+          "waiting": "会話内のカードがあなたの判断を待っています。",
+          "withdrawn": "この箇所は、この操作の前の状態に戻りました。",
+          "changed": "その後、だれかがこの箇所を変更しました。取り消すとその人の文章が消えるため、そのままにしています。",
+          "not_applied": "この内容はドキュメントに書き込まれていません。"
+        },
+        "redo": "やり直す",
+        "note": "何を変更しますか？",
+        "follow": "新しい変更を表示",
+        "sent": "依頼を送信しました",
+        "withdraw": "取り消す",
+        "withdrawAll": "{{n}} 件をまとめて取り消す",
+        "together": "この操作は同じ依頼の別の操作と接しています。取り消すときは一緒になります：",
+        "withdrawn": "操作を取り消しました。ドキュメントのほかの部分はそのままです。",
+        "withdrawnAll": "{{n}} 件の操作を取り消しました。ドキュメントのほかの部分はそのままです。",
+        "notYours": "取り消せるのは、この編集を承認できる人だけです。"
+      },
+      "rule": {
+        "on": "{{name}}はこのドキュメントを確認なしで変更します",
+        "off": "再び確認する",
+        "done": "{{name}}は今後、このドキュメントを変更する前に確認します。"
+      },
+      "link": {
+        "hint": "会話を離れずに、あなたとエージェントが書く内容を追えます。",
+        "open": "横に開く"
+      },
+      "slides": {
+        "see": "プレゼンテーションで見る",
+        "place": "スライド {{n}}",
+        "notes": "スピーカーノート",
+        "what": {
+          "slide_added": "新しいスライド",
+          "slide_removed": "スライドを削除",
+          "slide_moved": "スライドの移動",
+          "item_added": "新しい要素",
+          "item_removed": "要素を削除",
+          "look": "見た目の変更"
+        },
+        "empty": "この会話では、このプレゼンテーションへの依頼はまだありません。エージェントに変更を頼むと、ここに表示されます。",
+        "noWayBack": "この変更はここからは元に戻せません。以前の内容は Google スライドの版の履歴にあります。"
+      },
+      "confirm": {
+        "title": "この編集を元に戻しますか?",
+        "lead": "エージェントが書いた部分だけが元に戻ります。ほかの部分はそのままです。変わる内容を確認してください:",
+        "go": "今すぐ元に戻す",
+        "cancel": "戻る",
+        "loading": "変わる内容を確認しています…",
+        "done": "編集を元に戻しました。"
+      }
+    },
+    "preview": {
+      "before": "変更前",
+      "after": "変更後",
+      "account": "{{account}}を使用",
+      "open": "ドキュメントを開く",
+      "nothing": "(なし)",
+      "kind": {
+        "replace": "置き換え",
+        "insert": "挿入",
+        "delete": "削除",
+        "format": "書式の変更",
+        "restore": "書式を元に戻す",
+        "picture": "画像を挿入",
+        "pictureOut": "画像を取り除く"
+      },
+      "format": {
+        "bold": "太字",
+        "notBold": "太字なし",
+        "italic": "斜体",
+        "notItalic": "斜体なし",
+        "bullets": "箇条書き",
+        "noBullets": "箇条書きなし",
+        "HEADING_1": "見出し1",
+        "HEADING_2": "見出し2",
+        "HEADING_3": "見出し3",
+        "NORMAL_TEXT": "標準テキスト",
+        "START": "左揃え",
+        "CENTER": "中央揃え",
+        "END": "右揃え",
+        "JUSTIFIED": "両端揃え",
+        "spaceBefore": "前の間隔 {{pt}} pt",
+        "spaceAfter": "後の間隔 {{pt}} pt",
+        "spaceBeforeStyle": "前の間隔はドキュメントのスタイルどおり",
+        "spaceAfterStyle": "後の間隔はドキュメントのスタイルどおり"
       }
     }
   },
@@ -17579,6 +17833,10 @@
         "1": "音声、エージェント、その会話を確認する",
         "2": "音声を生成し、音声エージェントを設定する",
         "ask": "エージェントの削除には常に承認が必要です"
+      },
+      "google_slides": {
+        "1": "プレゼンテーションを読み、スライドを表示",
+        "2": "スライドの作成と変更"
       }
     },
     "connectedList": "接続済み",
@@ -17752,7 +18010,8 @@
       "x": "Xアカウントのポスト：投稿、メンションの確認、検索。",
       "threads": "Threadsアカウントの投稿と返信。",
       "tiktok": "TikTokのプロフィールと動画、下書きに送られた動画。",
-      "elevenlabs": "ElevenLabs のクレジットで支払う音声、読み上げ、音声エージェント。"
+      "elevenlabs": "ElevenLabs のクレジットで支払う音声、読み上げ、音声エージェント。",
+      "google_slides": "Google Slidesのプレゼンテーション：スライドの閲覧、作成、変更。"
     },
     "needsApp": "このサーバーにはまだ{{name}}のアプリがありません。運用者が{{name}}でアプリを登録し、変数を設定します（docs/social-apps-checklist.md）。"
   },
@@ -18672,7 +18931,14 @@
       "get_post_status": "アップロード状況を見る",
       "upload_draft": "下書きに送る",
       "list_domains": "ドメインを一覧表示",
-      "redeploy": "もう一度デプロイ"
+      "redeploy": "もう一度デプロイ",
+      "docs_read": "Googleドキュメントを読む",
+      "docs_view": "Googleドキュメントのページを見る",
+      "docs_edit": "Googleドキュメントの一部を編集",
+      "docs_undo": "Googleドキュメントの編集を元に戻す",
+      "slides_read": "Google スライドを読む",
+      "slides_edit": "Google スライドを編集",
+      "slides_undo": "Google スライドの編集を元に戻す"
     }
   },
   "toolReview": {
@@ -19475,7 +19741,16 @@
       "headerAndKey": "APIキーはすでにAuthorizationとして送信されます。キーを消すか、このヘッダーを削除してください。",
       "headersTooMany": "1つのサーバーに設定できるヘッダーは{{max}}個までです。追加するには、どれかを削除してください。",
       "headersWithSignIn": "このサーバーはログインを求めていますが、ログインではまだヘッダーを送れません。ヘッダーを削除してログインするか、APIキーで接続してください。",
-      "headersUnreadable": "保存済みのヘッダーを読み込めませんでした。もう一度入力するか、削除してください。"
+      "headersUnreadable": "保存済みのヘッダーを読み込めませんでした。もう一度入力するか、削除してください。",
+      "excerptChanged": "編集のあとで、だれかがドキュメントのこの部分を変更しました。何も書き込んでいません。",
+      "documentMoving": "今、ドキュメントが変わり続けています。何も書き込んでいません。少し待ってからもう一度試してください。",
+      "goesTogether": "この操作は同じ依頼の別の操作と接しているため、一緒にしか取り消せません。何も変更していません。",
+      "googleDocNoAccount": "ここでドキュメントを開くには、Google Docsのアカウントを連携してください。",
+      "googleDocNone": "このリクエストには、ここで開けるドキュメントがありません。",
+      "googleDocNoUndo": "この編集はここから元に戻せません。",
+      "googleDocNoEditor": "この会話には、このドキュメントを編集できるエージェントがいません。",
+      "googleDocNotYours": "この編集を元に戻せるのは、承認できた人だけです。",
+      "googleDocUndone": "この編集はすでに元に戻されています。"
     },
     "wiki": {
       "githubNoNotes": "このリンクにMarkdownノートはありません。",
@@ -19798,6 +20073,7 @@
       "actTakeOver": "指示やエージェントを変更する前に、ルーティンを引き継いでください。",
       "takeOverNoAccess": "引き継ぐ前に、ルーティンの会話に参加してください。",
       "agentNotInChannel": "先にエージェントを会話に追加してください。",
+      "actionOnCard": "これは繰り返しタスクの設定ではなく、初回送信のカードで承認します。",
       "webhookPaused": "テストするにはルーティンをオンにしてください。",
       "continueExtraOff": "このプランの利用枠を使い切りました。このエージェントの長い作業にはプランの有料の追加利用が使われません。リセット後に再開します。",
       "continueExtraUsedUp": "このプランの利用枠を使い切り、有料の追加利用も使い切ったか利用できません。リセット後に再開します。",
@@ -27818,7 +28094,9 @@
       "interrupted": "サーバーの再起動で中断されました。続けるにはもう一度依頼してください。",
       "step_limit": "完了する前にステップを使い切りました。",
       "stuck": "行き詰まったため、完了前に停止しました。",
-      "dev_bridge_posted": "{{tool}}から「{{title}}」の要約を取り込みました。"
+      "dev_bridge_posted": "{{tool}}から「{{title}}」の要約を取り込みました。",
+      "approval_by_rule": "このドキュメントでは常に承認: {{title}}",
+      "approval_by_deck_rule": "このプレゼンテーションでは常に承認: {{title}}"
     }
   },
   "contextMenu": {
@@ -30265,6 +30543,124 @@
       "dismissed": "却下済み",
       "ignored": "無反応",
       "snoozed": "延期済み"
+    }
+  },
+  "settingsFinder": {
+    "label": "設定を検索",
+    "results": "見つかった設定",
+    "count_other": "{{count}} 件の設定が見つかりました",
+    "empty": "「{{query}}」に一致する設定はありません",
+    "tools": "サイドバーのツール",
+    "terms": {
+      "start": "環境設定 基本 ホーム はじめ",
+      "developer": "技術 詳細 開発者 上級",
+      "account": "プロフィール 自分 私 名前 写真 個人 ユーザー",
+      "notifications": "通知 お知らせ プッシュ 携帯 音 ミュート 消音",
+      "proactivity": "自発 提案 割り込み 声かけ",
+      "download": "インストール ダウンロード アプリ mac windows iphone android スマホ パソコン",
+      "approvals": "承認 許可 代理 委任 休暇 不在 引き継ぎ",
+      "apps": "接続 Claude cursor chatgpt Codex トークン mcp",
+      "support": "ヘルプ サポート 問い合わせ 相談 連絡",
+      "general": "会社 企業 ワークスペース 名前 ロゴ",
+      "media": "gif giphy スタンプ ステッカー ミーム",
+      "voice": "音声 通話 電話 マイク 声",
+      "members": "メンバー チーム 同僚 ユーザー 削除 外す",
+      "invites": "招待 招待リンク 追加 参加",
+      "roles": "権限 ロール 役割 アクセス 管理者 admin",
+      "governance": "ルール セキュリティ 制限 コンプライアンス ガードレール",
+      "usage": "支出 費用 コスト 使用量 利用料 クレジット 残高 トークン 予算 プラン サブスク ai モデル",
+      "billing": "請求書 支払い 決済 カード サブスク 料金 プラン 月額",
+      "connectors": "連携 統合 gmail google drive カレンダー slack notion github 接続 メール mcp コネクタ",
+      "integrations": "bot webhook api 連携",
+      "skills": "skill スキル ライブラリ 能力 インストール",
+      "vault": "パスワード ログイン キー 認証情報 金庫 秘密",
+      "access": "権限 ツール エージェント レベル",
+      "portal": "クライアント 承認 投稿 リンク",
+      "devices": "パソコン マシン mac windows サーバー vps スマホ ペアリング 接続",
+      "mcps": "mcp cli サーバー Claude Codex ターミナル",
+      "storage": "ファイル ディスク 容量 bucket s3 r2 クラウド",
+      "import": "エクスポート 移行 バックアップ 持ち込み 持ち出し ダウンロード データ",
+      "audit": "監査 ログ 履歴 記録 誰が",
+      "companies": "リクエスト 問い合わせ 見込み客 連絡先",
+      "about": "バージョン ライセンス 更新 ソースコード 法的情報",
+      "simpleMode": "軽量 効果 アニメーション 見た目 シンプル",
+      "palette": "色 カラー 背景",
+      "accent": "色 ハイライト アクセント",
+      "brand": "ブランド 色 トーン アイデンティティ",
+      "devMode": "開発者 dev 詳細設定 技術 webhooks ログ mcp",
+      "logo": "ロゴ 画像 アイコン 会社 ブランド",
+      "orgName": "会社名 名称 変更",
+      "orgTimezone": "タイムゾーン 時刻 時計 時間",
+      "actionCheck": "繰り返し 重複 二回",
+      "approvalsLevel": "承認 許可 確認 事前 レベル しない",
+      "orgMode": "個人 チーム",
+      "context": "概要 会社 説明 事業 コンテキスト",
+      "commonInstructions": "ルール プロンプト 全員 全エージェント 指示",
+      "instinct": "自律 自分で 購入 買う 上限",
+      "memoryReview": "学習 覚える 記憶",
+      "channelLead": "返信 チャンネル 最初",
+      "tools": "非表示 隠す メニュー サイドバー",
+      "projectManagement": "クライアント 制作物 ポータル 代理店 オフ 非表示",
+      "teamMemory": "覚える ルール 事実 知識",
+      "separateOperation": "分離 クライアント データ 共有",
+      "telemetry": "プライバシー 匿名 テレメトリ 統計 データ",
+      "deleteOrg": "削除 消す 閉じる 解約 取り消し",
+      "profile": "写真 画像 アバター 名前",
+      "email": "メール アドレス ログイン",
+      "timezone": "時刻 時計",
+      "activity": "手順 詳細 技術",
+      "agentStyle": "シンプル 技術的 言葉 トーン",
+      "startPage": "ホーム 最初の画面 起動",
+      "phone": "電話 スマホ iphone android qr ペアリング",
+      "password": "パスワード 変更 忘れた ログイン サインイン セキュリティ",
+      "theme": "ダーク ライト 夜間 モード 外観 色",
+      "appIcon": "ロゴ 画像",
+      "language": "言語 翻訳 英語 ポルトガル語 スペイン語",
+      "sounds": "音 音量 ミュート 着信音 騒音",
+      "menuLook": "右クリック コンテキスト",
+      "fullMessages": "もっと見る 折りたたむ 全文",
+      "textSize": "文字 フォント 大きく 小さく ズーム アクセシビリティ",
+      "openAt": "最後 未読",
+      "legal": "利用規約 プライバシー ポリシー",
+      "deleteAccount": "削除 消す 閉じる 解約 リセット やり直し",
+      "noticeWhere": "スマホ ブラウザ メール プッシュ パソコン",
+      "noticeWhat": "メンション タスク 返信 リアクション オフ ミュート",
+      "proactivityOn": "オフ 停止",
+      "proactivityTopics": "話題 テーマ",
+      "proactivityAlerts": "静か 時間帯 夜 緊急 おやすみモード",
+      "proactivitySources": "カレンダー メール",
+      "cover": "代理 休暇 不在 委任",
+      "tokens": "トークン api キー",
+      "gifs": "giphy 画像 ミーム",
+      "gifRating": "成人向け フィルター",
+      "stickers": "スタンプ ステッカー 絵文字",
+      "agentMedia": "gif スタンプ 自分で",
+      "liveVoice": "通話 音声 会話 話す gpt OpenAI",
+      "phoneLine": "電話 番号 発信 通話 twilio",
+      "voiceMessages": "音声 録音 文字起こし",
+      "pause": "停止 緊急 オフ 一時停止",
+      "aiSources": "有料 無料 サブスク api ブロック",
+      "dlp": "個人情報 gdpr cpf カード 漏えい プライバシー マスク",
+      "mandatory": "承認 許可 常に 確認",
+      "domains": "サイト ウェブサイト ブロック 許可 url ドメイン",
+      "outbound": "メール whatsapp 宛先 送信",
+      "agentApprovals": "レベル 一時停止 承認 確認",
+      "alwaysRules": "常に承認 許可済み",
+      "isolation": "分離 コンテナ",
+      "dataCatalog": "データ 分類 gdpr 保持",
+      "evidence": "iso 42001 レポート エクスポート 監査",
+      "plans": "Claude chatgpt Gemini Codex アカウント サブスク 接続 ai キー",
+      "slots": "予備 バックアップ 順番 二つ目 アカウント",
+      "usageCaps": "支出 使いすぎ 上限 最大 限度 コスト 予算",
+      "keys": "api key キー OpenAI Anthropic OpenRouter Gemini トークン",
+      "houseAi": "予備 バックアップ クレジット",
+      "fixedIp": "ip プロキシ ブラジル アドレス",
+      "spend": "支出 費用 お金 ドル",
+      "defaultBudget": "上限 月 支出 コスト",
+      "routing": "jev ルーター 誰が返信",
+      "mcpServers": "サーバー アドレス",
+      "importIn": "移行 持ち込み chatgpt Claude",
+      "exportOut": "バックアップ ダウンロード コピー データ"
     }
   }
 }

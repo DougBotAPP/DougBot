@@ -1947,6 +1947,8 @@ export const EXTRA_COLUMNS = [
   `ALTER TABLE "organizations" ADD COLUMN IF NOT EXISTS "limit_connector_nano_usd" bigint`,
   // Instinct mode (docs/adr/doug-0080-instinct-mode.md): on by default, a workspace's owners may turn it off.
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "instinct_mode" boolean NOT NULL DEFAULT true`,
+  // Gestão de projetos per workspace, on by default (docs/adr/doug-0228-project-management-switch.md).
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "project_management" boolean NOT NULL DEFAULT true`,
   // Replies on X that call DougBot (docs/adr/doug-0148-x-replies.md): the workspace's X agent, null until set up.
   `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "x_replies_agent_id" uuid`,
   // The owner's purchase rule (docs/adr/doug-0080-instinct-mode.md): the limit of one purchase an agent makes alone, in
@@ -3533,6 +3535,55 @@ export const EXTRA_COLUMNS = [
      END,
      "name" = 'dm-' || left(replace(d."id"::text, '-', ''), 20)
    WHERE d."kind" = 'dm' AND d."dm_key" LIKE '%|x:desktop%'`,
+  // What a call will change, shown on its card before anyone decides, and the Google Docs edits an agent made, kept to
+  // undo them (docs/adr/doug-0233-google-docs-edits.md).
+  `ALTER TABLE "approvals" ADD COLUMN IF NOT EXISTS "preview" jsonb`,
+  `ALTER TABLE "approvals" ADD COLUMN IF NOT EXISTS "rule_id" uuid`,
+  `CREATE TABLE IF NOT EXISTS "google_doc_edits" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "connection_id" uuid NOT NULL,
+    "agent_id" uuid,
+    "run_id" uuid,
+    "document_id" text NOT NULL,
+    "tab_id" text,
+    "title" text NOT NULL,
+    "account" text,
+    "revision_before" text NOT NULL,
+    "revision_after" text NOT NULL,
+    "changes" jsonb NOT NULL,
+    "inverse" jsonb NOT NULL,
+    "undone_at" timestamp with time zone,
+    "undo_revision" text,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `ALTER TABLE "google_doc_edits" ADD COLUMN IF NOT EXISTS "settled" jsonb DEFAULT '[]'::jsonb NOT NULL`,
+  `CREATE INDEX IF NOT EXISTS "google_doc_edits_org_id_document_id_created_at_index" ON "google_doc_edits" ("org_id", "document_id", "created_at")`,
+  `CREATE TABLE IF NOT EXISTS "google_file_edit_rules" (
+    "id" uuid PRIMARY KEY DEFAULT gen_random_uuid(),
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "kind" text NOT NULL,
+    "file_id" text NOT NULL,
+    "created_by_user_id" text NOT NULL,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL,
+    UNIQUE ("org_id", "kind", "file_id")
+  )`,
+  // The Google Slides edits an agent made, kept the same way (docs/adr/doug-0234-google-slides-edits.md).
+  `CREATE TABLE IF NOT EXISTS "google_slide_edits" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "connection_id" uuid NOT NULL,
+    "agent_id" uuid,
+    "run_id" uuid,
+    "presentation_id" text NOT NULL,
+    "title" text NOT NULL,
+    "account" text,
+    "changes" jsonb NOT NULL,
+    "settled" jsonb DEFAULT '[]'::jsonb NOT NULL,
+    "redo_of" jsonb,
+    "created_at" timestamp with time zone DEFAULT now() NOT NULL
+  )`,
+  `CREATE INDEX IF NOT EXISTS "google_slide_edits_org_id_presentation_id_created_at_index" ON "google_slide_edits" ("org_id", "presentation_id", "created_at")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */

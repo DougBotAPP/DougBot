@@ -96,6 +96,7 @@ import { archiveReviewsForRemovedArtifacts, reopenReviewsForRestoredArtifacts } 
 export { tableToCsv };
 
 import { assertStorageRoom } from "./limits";
+import { fileLinkLine } from "./message-links";
 import { can, getMembership, requireActiveMembership } from "./organizations";
 import { runItselfReadOutside } from "./outside";
 import { markdownToPdf } from "./pdf";
@@ -2383,8 +2384,12 @@ export async function moveToSharedDrive(
 
 const SHARED_DRIVE_HINT = "To put it there: update_artifact with shared_drive: true.";
 
-/** Where a file is and who sees it, for an agent to tell people (what `withPersonFacts` shows them). */
+/** Where a file is, who sees it and its link, for an agent to tell people (what `withPersonFacts` shows them). */
 export async function fileReach(db: Database, orgId: string, artifactId: string, hint = SHARED_DRIVE_HINT) {
+  return `${await whoSeesFile(db, orgId, artifactId, hint)} ${fileLinkLine(orgId, artifactId)}`;
+}
+
+async function whoSeesFile(db: Database, orgId: string, artifactId: string, hint: string) {
   const [a] = await db
     .select({
       channelId: artifacts.channelId,
@@ -2592,28 +2597,34 @@ export async function storedFileOfArtifact(
 }
 
 /** An uploaded file's bytes as the actor reads it, for a connector that posts it elsewhere (ADR 0170). */
-export async function fileBytesOf(deps: ArtifactDeps, actor: ArtifactActor, orgId: string, artifactId: string) {
+export async function fileBytesOf(
+  deps: ArtifactDeps,
+  actor: ArtifactActor,
+  orgId: string,
+  artifactId: string,
+  version?: number,
+) {
   if (!UUID.test(artifactId)) throw new ValidationError(`${artifactId} isn't a Drive file's id`);
   const a = await readable(deps, actor, orgId, artifactId);
   if (a.kind !== "file") throw new ValidationError(`this artifact is a ${a.kind}, not an uploaded file`);
-  const v = await versionRow(deps.db, a);
+  const v = await versionRow(deps.db, a, version);
   const { body } = await readVersion(deps, a, v);
   const name = v.fileName ?? "file";
-  return { name, contentType: fileContentType(name, v.contentType), bytes: body };
+  return { name, contentType: fileContentType(name, v.contentType), bytes: body, version: v.version };
 }
 
 /**
  * An uploaded file's bytes by its id alone, with no reader: only for a link this server signed for a file an agent
  * could read when it made it (`openConnectorMedia`). Null when it is gone.
  */
-export async function fileBytesById(deps: ArtifactDeps, orgId: string, artifactId: string) {
+export async function fileBytesById(deps: ArtifactDeps, orgId: string, artifactId: string, version?: number) {
   if (!UUID.test(artifactId) || !UUID.test(orgId)) return null;
   const [a] = await deps.db
     .select()
     .from(artifacts)
     .where(and(eq(artifacts.orgId, orgId), eq(artifacts.id, artifactId), isNull(artifacts.deletedAt)));
   if (!a || a.kind !== "file") return null;
-  const v = await versionRow(deps.db, a);
+  const v = await versionRow(deps.db, a, version);
   const { body } = await readVersion(deps, a, v);
   const name = v.fileName ?? "file";
   return { name, contentType: fileContentType(name, v.contentType), bytes: body };
@@ -4807,20 +4818,41 @@ export async function artifactPicture(
   options: { version?: number; size: PictureSize },
 ): Promise<{ body: Uint8Array; contentType: string; filename: string; version: number }> {
   const a = await readable(deps, { type: "person", userId }, orgId, artifactId);
-  const v = await versionRow(deps.db, a, options.version);
+  return pictureOf(deps, a, await versionRow(deps.db, a, options.version), options.size);
+}
+
+/**
+ * `artifactPicture` of one version by its id alone, with no reader: only for who may see a request that shows that very
+ * picture (a Google Doc edit's card). Null when the file is gone.
+ */
+export async function pictureById(
+  deps: ArtifactDeps,
+  orgId: string,
+  artifactId: string,
+  options: { version: number; size: PictureSize },
+) {
+  if (!UUID.test(artifactId)) return null;
+  const [a] = await deps.db
+    .select()
+    .from(artifacts)
+    .where(and(eq(artifacts.orgId, orgId), eq(artifacts.id, artifactId), isNull(artifacts.deletedAt)));
+  return a ? pictureOf(deps, a, await versionRow(deps.db, a, options.version), options.size) : null;
+}
+
+async function pictureOf(deps: ArtifactDeps, a: ArtifactRow, v: VersionRow, size: PictureSize) {
   const filename = v.fileName ?? fileName(a, v.version, "bin");
   const contentType = fileContentType(filename, v.contentType);
   // Raster pictures only: anything else (SVG, HTML) is never served inline, only downloaded.
   if (a.kind !== "file" || !isRasterPicture(contentType))
     throw new ValidationError("Only uploaded pictures have a light copy", "artifact.not_picture");
-  const key = `${a.id}:${v.version}:${options.size}`;
+  const key = `${a.id}:${v.version}:${size}`;
   const hit = cachedPicture(key);
   if (hit) return { ...hit, filename, version: v.version };
   if (!picturesRedraw(contentType)) {
     const object = await readVersion(deps, a, v);
     return { body: object.body, contentType, filename, version: v.version };
   }
-  const sidecar = pictureKey(v.blobKey, options.size);
+  const sidecar = pictureKey(v.blobKey, size);
   const rendered = await loadOrMakePicture(key, async () => {
     const store = await deps.blobs.forConfig(a.orgId, v.storageConfigId);
     const stored = await store.get(sidecar).catch(() => null);
@@ -4828,7 +4860,7 @@ export async function artifactPicture(
     const object = await store.get(v.blobKey);
     if (!object) throw new NotFoundError("The stored file is missing");
     const original = { body: object.body, contentType };
-    const out = await renderPicture(original, options.size);
+    const out = await renderPicture(original, size);
     if (!out) return null;
     if (out !== original) {
       void store.put(sidecar, out.body, { contentType: out.contentType }).catch(() => undefined);

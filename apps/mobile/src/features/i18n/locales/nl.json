@@ -1114,6 +1114,8 @@
       "agent_question_other": "{{names}} hebben een vraag",
       "issue_assigned_one": "Een taak voor jou",
       "issue_assigned_other": "Taken voor jou",
+      "task_reminder_one": "Je taak komt eraan",
+      "task_reminder_other": "Je taken komen eraan",
       "kanban_assigned_one": "Een kaart voor jou",
       "kanban_assigned_other": "Kaarten voor jou",
       "issue_comment_one": "{{names}} reageerde op een taak",
@@ -1213,9 +1215,7 @@
       "computer_no_chrome_one": "Een computer heeft Google Chrome nodig. Download het op google.com/chrome",
       "computer_no_chrome_other": "Computers hebben Google Chrome nodig. Download het op google.com/chrome",
       "app_created_one": "Een AI-app heeft dingen voor je aangemaakt",
-      "app_created_other": "AI-apps hebben dingen voor je aangemaakt",
-      "task_reminder_one": "Je taak komt eraan",
-      "task_reminder_other": "Je taken komen eraan"
+      "app_created_other": "AI-apps hebben dingen voor je aangemaakt"
     },
     "markRead": "Markeren als gelezen",
     "markUnread": "Markeren als ongelezen",
@@ -1452,6 +1452,18 @@
     "downloaded": "Bestand bewaard",
     "downloadedAndroid": "Opgeslagen in Downloads",
     "downloadFailed": "Het bestand kon niet worden gedownload.",
+    "notKept": "Niet rechtstreeks op de telefoon kunnen opslaan",
+    "notKeptSub": "Kies waar je het bestand wilt bewaren.",
+    "downloadProblem": {
+      "signIn": "Je hebt er geen toegang meer toe. Log opnieuw in of vraag toegang.",
+      "gone": "Het bestand staat niet meer op de server.",
+      "server": "De server kon het niet verzenden. Probeer het zo opnieuw.",
+      "slow": "De server deed te lang over het antwoord. Probeer het opnieuw.",
+      "offline": "De verbinding is weggevallen. Controleer het internet en probeer het opnieuw.",
+      "space": "De telefoon heeft geen opslagruimte meer.",
+      "sheetOpen": "De telefoon deelt nog een ander bestand. Sluit dat en probeer het opnieuw.",
+      "unknown": "De telefoon antwoordde: {{detail}}"
+    },
     "pageOf": "Pagina {{index}} van {{count}}",
     "savePhotos": "Bewaren in Foto's",
     "drive": "Bekijken in Bestanden",
@@ -1633,10 +1645,12 @@
     "more": "Meer tonen",
     "you": "Jij",
     "anyone": "Iedereen",
+    "anyChat": "Alle gesprekken",
     "filter": {
       "type": "Type",
       "people": "Mensen",
-      "modified": "Gewijzigd"
+      "modified": "Gewijzigd",
+      "chat": "Gesprek"
     },
     "when": {
       "any": "Altijd",
@@ -1652,10 +1666,6 @@
     },
     "suggested": "Voorgesteld",
     "list": "Bestanden",
-    "folder_one": "gesprek met {{count}} bestand",
-    "folder_other": "gesprek met {{count}} bestanden",
-    "moreFolders_one": "Nog {{count}} gesprek",
-    "moreFolders_other": "Nog {{count}} gesprekken",
     "menu": "Opties voor {{name}}",
     "more2": "Meer opties",
     "open": "Openen",

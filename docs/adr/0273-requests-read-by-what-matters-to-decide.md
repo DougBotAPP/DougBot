@@ -106,3 +106,10 @@ lines. The site the server adds in brackets at the end of the why (for a notific
 why) is left out on the card, which names the site under its title (`secretPurpose` in
 `packages/client/src/lib/secret-requests.ts`). A code's boxes (`CodeInput`) keep the kit's radius in the glass instead of
 the one-line field's pill, which drew them as ovals.
+
+## Addendum (2026-12-24): once settled, a request leaves the conversation
+
+In calm chat an approval that was refused, or approved with its action done, is no longer drawn in the conversation
+(docs/adr/doug-0046-conversation-without-technique.md, addendum 2026-12-24). The folded form of point 3 above still
+holds for what stays: a request that expired, failed, is still running or is scheduled ahead, a card with another
+request still open, and every decided card when the person shows the agents' steps.

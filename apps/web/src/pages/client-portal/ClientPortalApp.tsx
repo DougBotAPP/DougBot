@@ -13,12 +13,22 @@ import {
   useVoiceRecorder,
   type VoiceTake,
 } from "@dougbot/ui";
-import { type ReactNode, type RefObject, useEffect, useMemo, useRef, useState } from "react";
+import {
+  type Dispatch,
+  type ReactNode,
+  type RefObject,
+  type SetStateAction,
+  useEffect,
+  useMemo,
+  useRef,
+  useState,
+} from "react";
 import { IG, IgActions, IgAvatar, IgCaption, IgGlyph, IgHead } from "@/components/instagram/InstagramPost";
 import { PortalRequestError } from "./api";
 import type {
   ClientPortalData,
   ClientPost,
+  MarkInput,
   PortalActions,
   PortalFiles,
   PostMark,
@@ -455,6 +465,15 @@ function Rows({ ctx, posts, onOpen }: { ctx: Ctx; posts: ClientPost[]; onOpen: (
 
 type Where = { page: number | null; x: number | null; y: number | null; atSeconds: number | null };
 
+/** What the client began to say and hasn't sent: it goes along from the request to a point of the art. */
+interface Said {
+  text: string;
+  voice: VoiceTake | null;
+  files: File[];
+  links: string[];
+}
+const NOTHING_SAID: Said = { text: "", voice: null, files: [], links: [] };
+
 function PostScreen({
   ctx,
   post,
@@ -474,6 +493,9 @@ function PostScreen({
     start.compose ? { page: 1, x: 0.58, y: 0.42, atSeconds: null } : null,
   );
   const [general, setGeneral] = useState(Boolean(start.general));
+  const [said, setSaid] = useState(NOTHING_SAID);
+  /** The point being marked belongs to the request the client began: what they said goes with it. */
+  const [saidGoes, setSaidGoes] = useState(false);
   const [busy, setBusy] = useState<"approve" | "send" | null>(null);
   const video = useRef<HTMLVideoElement | null>(null);
   const [time, setTime] = useState(0);
@@ -522,7 +544,10 @@ function PostScreen({
       setBusy(null);
     }
   };
-  const markVideoHere = () => {
+  const mark = (withSaid: boolean) => {
+    setGeneral(false);
+    setSaidGoes(withSaid);
+    if (!isVideo) return setMarking(true);
     const el = video.current;
     el?.pause();
     setCompose({ page: null, x: null, y: null, atSeconds: el ? Math.round(el.currentTime * 100) / 100 : 0 });
@@ -530,19 +555,25 @@ function PostScreen({
 
   const actionsRow = (post.can.approve || post.can.mark) && current && (
     <div className="cp-actions">
+      {compact && marking && (
+        <p className="cp-pinhint" role="status">
+          {w.tapPoint}
+        </p>
+      )}
+      {canMark && !marking && (isVideo || drafts.length > 0) && (
+        <Button icon={isVideo ? "edit" : "pin"} onClick={() => mark(false)}>
+          {isVideo ? w.markVideo : w.markAnother}
+        </Button>
+      )}
       <div className="cp-actions__row">
         {canMark &&
-          (isVideo ? (
-            <Button icon="edit" onClick={markVideoHere}>
-              {w.markVideo}
-            </Button>
-          ) : drafts.length > 0 && !marking ? (
-            <Button icon="pin" onClick={() => setMarking(true)}>
-              {w.markAnother}
+          (marking ? (
+            <Button icon="close" onClick={() => setMarking(false)}>
+              {w.cancel}
             </Button>
           ) : (
-            <Button icon={marking ? "close" : "pin"} aria-pressed={marking} onClick={() => setMarking((on) => !on)}>
-              {marking ? w.cancel : w.markHere}
+            <Button icon="edit" onClick={() => setGeneral(true)}>
+              {w.askChange}
             </Button>
           ))}
         {drafts.length > 0 ? (
@@ -558,11 +589,6 @@ function PostScreen({
         )}
       </div>
       {drafts.length > 0 && <p className="cp-quiet">{w.marksTogether}</p>}
-      {!compact && canMark && (
-        <Button variant="link" onClick={() => setGeneral(true)}>
-          {w.general}
-        </Button>
-      )}
     </div>
   );
 
@@ -613,7 +639,7 @@ function PostScreen({
               setCompose({ page, x, y, atSeconds: null });
             }}
           />
-          {marking && <p className="cp-pinhint">{w.tapPoint}</p>}
+          {!compact && marking && <p className="cp-pinhint">{w.tapPoint}</p>}
           {isVideo && (
             <Timeline
               marks={marks}
@@ -665,11 +691,6 @@ function PostScreen({
                 if (m.page) setPage(m.page);
               }}
             />
-          )}
-          {compact && canMark && (
-            <Button variant="link" className="cp-general" onClick={() => setGeneral(true)}>
-              {w.general}
-            </Button>
           )}
           <Caption w={w} caption={post.caption} />
           {post.versions.length > 1 && (
@@ -725,11 +746,25 @@ function PostScreen({
           post={post}
           media={media}
           where={compose}
+          start={saidGoes ? said : NOTHING_SAID}
+          onKept={() => {
+            if (saidGoes) setSaid(NOTHING_SAID);
+          }}
           onClose={() => setCompose(null)}
           onFailed={failed}
         />
       )}
-      {general && <GeneralSheet ctx={ctx} post={post} onClose={() => setGeneral(false)} onFailed={failed} />}
+      {general && (
+        <GeneralSheet
+          ctx={ctx}
+          post={post}
+          said={said}
+          onSaid={setSaid}
+          onMark={canMark ? () => mark(true) : undefined}
+          onClose={() => setGeneral(false)}
+          onFailed={failed}
+        />
+      )}
     </div>
   );
 }
@@ -931,7 +966,7 @@ function Timeline({
   );
 }
 
-function Voice({ src, seconds, wave, w }: { src: string; seconds: number; wave: number[]; w: Words }) {
+function Voice({ src, seconds, wave, w }: { src: string | undefined; seconds: number; wave: number[]; w: Words }) {
   const audio = useRef<HTMLAudioElement | null>(null);
   const [playing, setPlaying] = useState(false);
   const bars = wave.length ? wave : Array.from({ length: 24 }, () => 0.3);
@@ -1194,11 +1229,89 @@ const downsample = (peaks: number[], n: number) => {
   );
 };
 
+/** The page's microphone, the same on a marked point and on a general request. */
+function useNote(ctx: Ctx, onTake: (take: VoiceTake) => void) {
+  const wave = useRef<HTMLCanvasElement | null>(null);
+  const rec = useVoiceRecorder(
+    {
+      onTake,
+      onNotice: (notice) => {
+        if (notice === "blocked" || notice === "noMic" || notice === "failed") ctx.say(ctx.w.micBlocked);
+        else if (notice === "tooShort" || notice === "silent") ctx.say(ctx.w.emptyVoice);
+      },
+    },
+    wave,
+  );
+  return { rec, wave, recording: rec.phase !== "idle" };
+}
+
+function Recording({ note, w }: { note: ReturnType<typeof useNote>; w: Words }) {
+  return (
+    <>
+      <span className="cp-recording" role="status">
+        <span className="cp-recording__dot" aria-hidden />
+        <canvas ref={note.wave} className="cp-recording__wave" aria-hidden />
+        <span>{clock(note.rec.seconds)}</span>
+      </span>
+      <Button
+        variant="primary"
+        icon="stop"
+        iconOnly
+        aria-label={w.stopRecording}
+        onClick={() => void note.rec.send()}
+      />
+    </>
+  );
+}
+
+/** A recording not sent yet: to hear before it goes, or to delete. */
+function KeptVoice({ voice, onRemove, w }: { voice: VoiceTake; onRemove: () => void; w: Words }) {
+  const [src, setSrc] = useState<string>();
+  useEffect(() => {
+    const url = URL.createObjectURL(voice.blob);
+    setSrc(url);
+    return () => URL.revokeObjectURL(url);
+  }, [voice.blob]);
+  return (
+    // biome-ignore lint/a11y/useSemanticElements: a recording and its two buttons, not a form's fields
+    <div className="cp-voicekept" role="group" aria-label={w.voiceKept}>
+      <Voice src={src} seconds={voice.durationMs / 1000} wave={downsample(voice.peaks, 48)} w={w} />
+      <Button variant="ghost" size="sm" icon="trash" iconOnly aria-label={w.removeVoice} onClick={onRemove} />
+    </div>
+  );
+}
+
+const voiceInput = (voice: VoiceTake | null): MarkInput["voice"] =>
+  voice && {
+    blob: voice.blob,
+    fileName: voice.contentType.includes("mp4") ? "nota.m4a" : "nota.webm",
+    seconds: voice.durationMs / 1000,
+    wave: downsample(voice.peaks, 48),
+  };
+
+function Links({ links, onRemove, w }: { links: string[]; onRemove: (link: string) => void; w: Words }) {
+  return links.map((l) => (
+    <span key={l} className="cp-linkchip">
+      {l.replace(/^https?:\/\//, "")}
+      <Button
+        variant="ghost"
+        size="sm"
+        icon="close"
+        iconOnly
+        aria-label={w.removeFile(l)}
+        onClick={() => onRemove(l)}
+      />
+    </span>
+  ));
+}
+
 function MarkSheet({
   ctx,
   post,
   media,
   where,
+  start,
+  onKept,
   onClose,
   onFailed,
 }: {
@@ -1206,26 +1319,20 @@ function MarkSheet({
   post: ClientPost;
   media: PostMedia[];
   where: Where;
+  /** What the client had already said on the request this point belongs to. */
+  start: Said;
+  onKept: () => void;
   onClose: () => void;
   onFailed: (error: unknown) => void;
 }) {
   const { w } = ctx;
-  const [text, setText] = useState("");
-  const [files, setFiles] = useState<File[]>([]);
-  const [voice, setVoice] = useState<VoiceTake | null>(null);
+  const [text, setText] = useState(start.text);
+  const [files, setFiles] = useState(start.files);
+  const [voice, setVoice] = useState(start.voice);
+  const [links, setLinks] = useState(start.links);
   const [saving, setSaving] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
-  const wave = useRef<HTMLCanvasElement | null>(null);
-  const rec = useVoiceRecorder(
-    {
-      onTake: (take) => setVoice(take),
-      onNotice: (notice) => {
-        if (notice === "blocked" || notice === "noMic" || notice === "failed") ctx.say(w.micBlocked);
-      },
-    },
-    wave,
-  );
-  const recording = rec.phase !== "idle";
+  const note = useNote(ctx, setVoice);
   const slide = where.page ? media[where.page - 1] : media[0];
   const video = where.atSeconds !== null;
   const save = async () => {
@@ -1238,17 +1345,11 @@ function MarkSheet({
         y: where.y,
         atSeconds: where.atSeconds,
         text,
-        voice: voice
-          ? {
-              blob: voice.blob,
-              fileName: voice.contentType.includes("mp4") ? "nota.m4a" : "nota.webm",
-              seconds: voice.durationMs / 1000,
-              wave: downsample(voice.peaks, 48),
-            }
-          : null,
+        voice: voiceInput(voice),
         files,
-        links: [],
+        links,
       });
+      onKept();
       onClose();
     } catch (error) {
       onFailed(error);
@@ -1256,7 +1357,7 @@ function MarkSheet({
       setSaving(false);
     }
   };
-  const ready = Boolean(text.trim() || voice || files.length);
+  const ready = Boolean(text.trim() || voice || files.length || links.length);
   return (
     <Sheet
       title={w.markSheet}
@@ -1277,40 +1378,30 @@ function MarkSheet({
               e.currentTarget.value = "";
             }}
           />
-          {recording ? (
-            <span className="cp-recording" role="status">
-              <span className="cp-recording__dot" aria-hidden />
-              <canvas ref={wave} className="cp-recording__wave" aria-hidden />
-              <span>{clock(rec.seconds)}</span>
-            </span>
+          {note.recording ? (
+            <Recording note={note} w={w} />
           ) : (
-            <textarea
-              rows={1}
-              placeholder={video ? w.markPlaceholderVideo : w.markPlaceholder}
-              aria-label={video ? w.markPlaceholderVideo : w.markPlaceholder}
-              value={text}
-              onChange={(e) => setText(e.target.value)}
-            />
-          )}
-          {recording ? (
-            <Button
-              variant="primary"
-              icon="stop"
-              iconOnly
-              aria-label={w.stopRecording}
-              onClick={() => void rec.send()}
-            />
-          ) : ready ? (
-            <Button
-              variant="primary"
-              icon="send"
-              iconOnly
-              aria-label={w.save}
-              loading={saving}
-              onClick={() => void save()}
-            />
-          ) : (
-            <Button variant="primary" icon="mic" iconOnly aria-label={w.record} onClick={() => rec.begin()} />
+            <>
+              <textarea
+                rows={1}
+                placeholder={video ? w.markPlaceholderVideo : w.markPlaceholder}
+                aria-label={video ? w.markPlaceholderVideo : w.markPlaceholder}
+                value={text}
+                onChange={(e) => setText(e.target.value)}
+              />
+              {ready ? (
+                <Button
+                  variant="primary"
+                  icon="send"
+                  iconOnly
+                  aria-label={w.save}
+                  loading={saving}
+                  onClick={() => void save()}
+                />
+              ) : (
+                <Button variant="primary" icon="mic" iconOnly aria-label={w.record} onClick={() => note.rec.begin()} />
+              )}
+            </>
           )}
         </div>
       }
@@ -1334,23 +1425,9 @@ function MarkSheet({
             <small>{video ? w.momentOfVideo : w.pointOnImage}</small>
           </span>
         </div>
-        {voice && (
-          <div className="cp-voicekept">
-            <Icon name="mic" size={16} />
-            <span>
-              {w.voiceKept} · {clock(voice.durationMs / 1000)}
-            </span>
-            <Button
-              variant="ghost"
-              size="sm"
-              icon="trash"
-              iconOnly
-              aria-label={w.removeVoice}
-              onClick={() => setVoice(null)}
-            />
-          </div>
-        )}
+        {voice && <KeptVoice voice={voice} w={w} onRemove={() => setVoice(null)} />}
         <Chosen files={files} w={w} onRemove={(i) => setFiles((was) => was.filter((_, j) => j !== i))} />
+        <Links links={links} w={w} onRemove={(l) => setLinks((was) => was.filter((x) => x !== l))} />
         <p className="cp-quiet">{w.markHint}</p>
       </div>
     </Sheet>
@@ -1360,44 +1437,61 @@ function MarkSheet({
 function GeneralSheet({
   ctx,
   post,
+  said,
+  onSaid,
+  onMark,
   onClose,
   onFailed,
 }: {
   ctx: Ctx;
   post: ClientPost;
+  said: Said;
+  onSaid: Dispatch<SetStateAction<Said>>;
+  /** Marks where on the art or in the video, taking along what was said. */
+  onMark?: () => void;
   onClose: () => void;
   onFailed: (error: unknown) => void;
 }) {
   const { w } = ctx;
-  const [text, setText] = useState("");
-  const [files, setFiles] = useState<File[]>([]);
-  const [links, setLinks] = useState<string[]>([]);
+  const { text, voice, files, links } = said;
+  const add = (more: Partial<Said>) => {
+    onSaid((was) => ({ ...was, ...more }));
+    setProblem(null);
+  };
+  const note = useNote(ctx, (take) => add({ voice: take }));
   const [link, setLink] = useState("");
   const [problem, setProblem] = useState<string | null>(null);
   const [saving, setSaving] = useState(false);
   const picker = useRef<HTMLInputElement>(null);
+  const video = versionOf(post)?.media[0]?.kind === "video";
   const addLink = () => {
     const raw = link.trim();
     if (!raw) return;
     try {
       const url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
       if (!url.hostname.includes(".")) throw new Error("no host");
-      setLinks((was) => [...new Set([...was, url.toString()])].slice(0, 20));
+      add({ links: [...new Set([...links, url.toString()])].slice(0, 20) });
       setLink("");
-      setProblem(null);
     } catch {
       setProblem(w.badLink);
     }
   };
   const send = async () => {
-    if (!text.trim() && files.length === 0 && links.length === 0) {
+    if (!text.trim() && !voice && files.length === 0 && links.length === 0) {
       setProblem(w.emptyRequest);
       return;
     }
     setSaving(true);
     try {
-      await ctx.actions.request(post.id, { version: post.version, text, files, links });
+      await ctx.actions.request(post.id, {
+        version: post.version,
+        text,
+        voice: voiceInput(voice),
+        files,
+        links,
+      });
       ctx.say(w.sentToast);
+      onSaid(NOTHING_SAID);
       onClose();
     } catch (error) {
       onFailed(error);
@@ -1413,7 +1507,7 @@ function GeneralSheet({
       foot={
         <div className="cp-sheet__buttons">
           <Button onClick={onClose}>{w.cancel}</Button>
-          <Button variant="primary" icon="send" loading={saving} onClick={() => void send()}>
+          <Button variant="primary" icon="send" loading={saving} disabled={note.recording} onClick={() => void send()}>
             {w.sendRequest}
           </Button>
         </div>
@@ -1427,9 +1521,25 @@ function GeneralSheet({
             rows={5}
             placeholder={w.whatToChangeExample}
             value={text}
-            onChange={(e) => setText(e.target.value)}
+            onChange={(e) => add({ text: e.target.value })}
           />
         </label>
+        {note.recording ? (
+          <div className="cp-composer">
+            <Recording note={note} w={w} />
+          </div>
+        ) : voice ? (
+          <KeptVoice voice={voice} w={w} onRemove={() => add({ voice: null })} />
+        ) : (
+          <Button icon="mic" onClick={() => note.rec.begin()}>
+            {w.record}
+          </Button>
+        )}
+        {onMark && (
+          <Button icon={video ? "clock" : "pin"} disabled={note.recording} onClick={onMark}>
+            {video ? w.markMoment : w.markPoint}
+          </Button>
+        )}
         <button type="button" className="cp-drop" onClick={() => picker.current?.click()}>
           <Icon name="upload" size={20} />
           <strong>{w.addFiles}</strong>
@@ -1443,11 +1553,11 @@ function GeneralSheet({
           hidden
           onChange={(e) => {
             const chosen = [...(e.currentTarget.files ?? [])];
-            setFiles((was) => [...was, ...chosen].slice(0, 10));
+            add({ files: [...files, ...chosen].slice(0, 10) });
             e.currentTarget.value = "";
           }}
         />
-        <Chosen files={files} w={w} onRemove={(i) => setFiles((was) => was.filter((_, j) => j !== i))} />
+        <Chosen files={files} w={w} onRemove={(i) => add({ files: files.filter((_, j) => j !== i) })} />
         <div className="cp-field">
           <span>{w.links}</span>
           <span className="cp-linkrow">
@@ -1467,19 +1577,7 @@ function GeneralSheet({
               {w.add}
             </Button>
           </span>
-          {links.map((l) => (
-            <span key={l} className="cp-linkchip">
-              {l.replace(/^https?:\/\//, "")}
-              <Button
-                variant="ghost"
-                size="sm"
-                icon="close"
-                iconOnly
-                aria-label={w.removeFile(l)}
-                onClick={() => setLinks((was) => was.filter((x) => x !== l))}
-              />
-            </span>
-          ))}
+          <Links links={links} w={w} onRemove={(l) => add({ links: links.filter((x) => x !== l) })} />
         </div>
         {problem && (
           <p className="cp-problem" role="alert">

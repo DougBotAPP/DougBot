@@ -68,6 +68,7 @@ import {
   useDms,
   useFollowUps,
   useHeldPlaces,
+  useHiddenApprovals,
   useJoinChannel,
   useMarkChannelRead,
   useMarkThreadRead,
@@ -157,6 +158,7 @@ import { openPickOf } from "@dougbot/client/lib/file-pick";
 import { droppedLink, fileIcon, fitsUpload, formatBytes, MAX_UPLOAD_MB, previewKind } from "@dougbot/client/lib/files";
 import { forgottenAttachment } from "@dougbot/client/lib/forgotten-attachment";
 import { dayLabel, formatClock, formatFullDate, formatTime } from "@dougbot/client/lib/format";
+import { googleFileLinkOf, openGoogleFileOf } from "@dougbot/client/lib/google-docs-links";
 import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { handoffOf } from "@dougbot/client/lib/handoff";
 import { useHeldWhile } from "@dougbot/client/lib/hold";
@@ -300,6 +302,9 @@ import {
   type VoiceTake,
 } from "@dougbot/ui";
 import { answerRefs, withoutStrayDirectives } from "@dougbot/ui/answer/cards";
+import { clipWhole } from "@dougbot/ui/clip";
+import { plainLine } from "@dougbot/ui/markdown";
+import { insertQuotes, quotesIn, removeQuote, withoutQuotes } from "@dougbot/ui/quote";
 import type { VoiceFix } from "@dougbot/ui/voice-facts";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
 import { useNavigate, useRouter } from "@tanstack/react-router";
@@ -327,7 +332,7 @@ import {
   useState,
   useSyncExternalStore,
 } from "react";
-import { createPortal } from "react-dom";
+import { createPortal, flushSync } from "react-dom";
 import { Trans, useTranslation } from "react-i18next";
 import { useApi } from "@/api/context";
 import { useAttachRecall } from "@/chat/AttachRecall";
@@ -341,12 +346,14 @@ import { CaptionCombine, RevisionDetails, StandingOffer } from "@/chat/CopyCraft
 import { FactSource } from "@/chat/FactSource";
 import { ForgottenAttachment } from "@/chat/ForgottenAttachment";
 import { GenerationsInReply } from "@/chat/GenerationsInReply";
+import { GoogleDocCards, GoogleFileOpenBar, GoogleFileRefLine } from "@/chat/GoogleDocCards";
 import { LongDraftNotice } from "@/chat/LongDraftNotice";
 import { useConversationLook } from "@/chat/look";
 import { MessageBody } from "@/chat/MessageBody";
 import { useBrowserOffline } from "@/chat/offline";
 import { onScreen } from "@/chat/on-screen";
 import { OpenPickContext, PickedFiles } from "@/chat/PickedFiles";
+import { QuoteSelection } from "@/chat/QuoteSelection";
 import { ownLanding, readingLanding } from "@/chat/reading";
 // Doug: the text a failed run copies.
 import { failedRunDetails } from "@/chat/run-details";
@@ -412,6 +419,14 @@ import { DatePill, type DatePillHandle } from "@/components/DatePill";
 import { MenuEntries } from "@/components/DesktopMenus";
 import { useArchiveChannelWithUndo } from "@/components/entity-menus";
 import { FeedbackOfferRow } from "@/components/FeedbackOffer";
+import {
+  type DocTab,
+  GoogleDocPanelContext,
+  type GoogleFileTarget,
+  MOST_TABS,
+  panelKeyOf,
+  useGoogleDocPanel,
+} from "@/components/google-doc/google-doc-panel";
 import { HiddenInstructionsLine } from "@/components/HiddenInstructionsLine";
 import { HouseAwayLine } from "@/components/HouseAwayLine";
 import { MessageInitiative } from "@/components/InitiativeActions";
@@ -555,6 +570,9 @@ const LazyAgentSidebar = lazy(() =>
 );
 const LazyAgentTasksPanel = lazy(() =>
   import("@/components/tasks/AgentTasksPanel").then((m) => ({ default: m.AgentTasksPanel })),
+);
+const LazyGoogleDocTabs = lazy(() =>
+  import("@/components/google-doc/GoogleDocPanel").then((m) => ({ default: m.GoogleDocTabs })),
 );
 const LazyMembersColumn = lazy(() =>
   import("@/components/members/MembersColumn").then((m) => ({ default: m.MembersColumn })),
@@ -1304,6 +1322,31 @@ function ChannelView({
   const consultId = consult?.id ?? null;
   // A DM with an agent: its tasks (ADR 0128), from the pill in the header; one panel too, any other one closes it.
   const [tasksOpen, setTasksOpen] = useState(false);
+  // A thread in the panel opens files in its channel's preview.
+  const outerDocPanel = useGoogleDocPanel();
+  // Several files stay open, one tab each (`GoogleDocTabs`): the one in sight is `docPanel`.
+  const [docTabs, setDocTabs] = useState<{ files: DocTab[]; active: string } | null>(null);
+  const [docMinimized, setDocMinimized] = useState(false);
+  const [activeGoogleFile, setActiveGoogleFile] = useState<{
+    key: string;
+    url: string;
+    kind: "document" | "spreadsheets" | "presentation";
+    title: string;
+  } | null>(null);
+  const [dismissedGoogleFileKey, setDismissedGoogleFileKey] = useState<string | null>(null);
+  const docPanel = !docMinimized ? (docTabs?.files.find((f) => f.key === docTabs.active) ?? null) : null;
+  const closeDocTab = useCallback(
+    (key: string) =>
+      setDocTabs((now) => {
+        if (!now) return now;
+        const at = now.files.findIndex((f) => f.key === key);
+        const files = now.files.filter((f) => f.key !== key);
+        if (files.length === 0) return null;
+        const active = now.active === key ? (files[Math.min(at, files.length - 1)]?.key ?? "") : now.active;
+        return { files, active };
+      }),
+    [],
+  );
   useEffect(() => {
     if (panel || profile || searchOpen) setTasksOpen(false);
   }, [panel, profile, searchOpen]);
@@ -1439,6 +1482,21 @@ function ChannelView({
   );
   const channelSearch = useChannelSearch();
   const composer = useRef<HTMLTextAreaElement>(null);
+  /** The box had the focus since this conversation opened: its caret is where the person left it. */
+  const wroteHere = useRef(false);
+  // Where that caret was last. A selection made in a message while the box still has the focus (a hold on a phone)
+  // makes Chrome answer 0 for the box's own caret.
+  const caretHere = useRef(0);
+  useEffect(() => {
+    const keep = () => {
+      const box = composer.current;
+      if (!box || document.activeElement !== box) return;
+      const at = document.getSelection()?.anchorNode;
+      if (box.selectionEnd > 0 || !at || at.contains(box)) caretHere.current = box.selectionEnd;
+    };
+    document.addEventListener("selectionchange", keep);
+    return () => document.removeEventListener("selectionchange", keep);
+  }, []);
   // The live file beside its own conversation (ADR 0199): what is selected there rides on the next message, and its
   // buttons ("Pedir ao Atlas") put their words in this composer.
   const fileTalk = useFileTalk();
@@ -1517,7 +1575,7 @@ function ChannelView({
 
   /** Agents of this channel the text mentions (instant "pensando…" before the server answers). */
   const mentioned = (body: string) =>
-    tokenizeBody(body)
+    tokenizeBody(withoutQuotes(body))
       .flatMap((tok) => (tok.type === "mention" ? [dir.agentByHandle.get(tok.handle.toLowerCase())] : []))
       .filter((a): a is Agent => Boolean(a && canTalk(a) && channelAgents.some((c) => c.id === a.id)))
       .map((a) => a.id);
@@ -1787,6 +1845,12 @@ function ChannelView({
     () => (thread ? NO_MARKS : contextMarks(threadList, [...older, ...(channelMessages.data ?? [])], channel.id)),
     [thread, threadList, older, channelMessages.data, channel.id],
   );
+  // Approvals with nothing left to see or do leave the conversation (doug-0046, addendum 2026-12-24).
+  const hiddenApprovals = useHiddenApprovals(
+    org.id,
+    org,
+    thread ? (threadMessages.data ?? NO_MESSAGES) : (channelList?.visible ?? NO_MESSAGES),
+  );
   const timeline = useMemo(() => {
     if (thread) {
       // The thread's conversation. One made from a range: not its root (the channel's marker) nor the
@@ -1802,7 +1866,9 @@ function ChannelView({
       );
       const passed = supersededBrainNotices(list);
       return buildTimeline(
-        list.filter((m) => !passed.has(m.id) && !silentWorkAnchor(org, m)),
+        list.filter(
+          (m) => !passed.has(m.id) && !silentWorkAnchor(org, m) && (m.id === thread.id || !hiddenApprovals.has(m.id)),
+        ),
         [],
         [],
       );
@@ -1810,9 +1876,12 @@ function ChannelView({
     const visible = channelList?.visible ?? [];
     const passed = supersededBrainNotices(visible);
     const items = buildTimeline(
-      // A background work's own anchor with nothing left to say (`silentWorkAnchor`) is not a row, unless its thread
-      // line hangs from it.
-      visible.filter((m) => !passed.has(m.id) && !(silentWorkAnchor(org, m) && !threadLines.has(m.id))),
+      // A background work's own anchor with nothing left to say (`silentWorkAnchor`) or a settled approval is not a
+      // row, unless its thread line hangs from it.
+      visible.filter(
+        (m) =>
+          !passed.has(m.id) && ((!silentWorkAnchor(org, m) && !hiddenApprovals.has(m.id)) || threadLines.has(m.id)),
+      ),
       [],
       [],
     );
@@ -1822,7 +1891,7 @@ function ChannelView({
       threadsView?.byId.get(m.id)?.state === "closed" ||
       Boolean(channelList?.lines.has(m.id));
     return ungroupAfter(items, special);
-  }, [thread, channelList, channelMessages.data, threadMessages.data, threadsView, org, threadLines]);
+  }, [thread, channelList, channelMessages.data, threadMessages.data, threadsView, org, threadLines, hiddenApprovals]);
 
   // The agents' blocks (one per run, from "pensando" to its final message: `chat/run-slots.ts`), at the end. They
   // change when runs start or end, never on another of a run's events.
@@ -2538,8 +2607,38 @@ function ChannelView({
   const paneHoldsPage = Boolean(paneAgent && (isRightHand(paneAgent) || seesDetails(paneAgent)));
   const profileInPane = Boolean(paneHoldsPage && profile && profile.agentId === paneAgent?.id);
   const floatingProfile = profileInPane ? null : profile;
+  const openGoogleTarget = useMemo(() => {
+    const shown = !floatingProfile && !(tasksOpen && tasksAgentId) && !panel && !searchOpen ? docPanel : null;
+    if (!shown) return null;
+    if (activeGoogleFile && activeGoogleFile.key === shown.key) return activeGoogleFile;
+    const linked = shown.target.url ? googleFileLinkOf(shown.target.url) : null;
+    if (!linked) return null;
+    return {
+      key: shown.key,
+      url: linked.url,
+      kind: linked.kind,
+      title: shown.target.title || t(`approval.googleDoc.kind.${linked.kind}`),
+    };
+  }, [floatingProfile, tasksOpen, tasksAgentId, panel, searchOpen, docPanel, activeGoogleFile, t]);
+  useEffect(() => {
+    if (!openGoogleTarget || (dismissedGoogleFileKey && dismissedGoogleFileKey !== openGoogleTarget.key)) {
+      setDismissedGoogleFileKey(null);
+    }
+  }, [openGoogleTarget, dismissedGoogleFileKey]);
+  const activeOpenGoogleFile =
+    openGoogleTarget && dismissedGoogleFileKey !== openGoogleTarget.key ? openGoogleTarget : null;
+  const googleFileBar = activeOpenGoogleFile ? (
+    <GoogleFileOpenBar
+      file={activeOpenGoogleFile}
+      onDrop={() => {
+        setDismissedGoogleFileKey(activeOpenGoogleFile.key);
+        composer.current?.focus();
+      }}
+    />
+  ) : null;
   const panelDocked =
-    useDockPanels() && Boolean(floatingProfile || (tasksOpen && tasksAgentId) || (searchOpen && !panel));
+    useDockPanels() &&
+    Boolean(floatingProfile || (tasksOpen && tasksAgentId) || (searchOpen && !panel) || (docPanel && !panel));
   // Asked every 15 s: a pill beside the conversation (its work there comes live), not the page that follows every
   // task (3 s). Each ask reads the whole workspace's tasks, and an agent's DM is the screen most often left open.
   const taskView = useTaskManager(org.id, {
@@ -3082,6 +3181,21 @@ function ChannelView({
       highlightMessage(scroller.current, focusTarget);
       return;
     }
+    // An approval that left the conversation (`useHiddenApprovals`) opens in Aprovações, where it stays.
+    const left = hiddenApprovals.get(focusTarget);
+    if (left?.reading) return;
+    if (left) {
+      setFocusDone(true);
+      void navigateTo({
+        to: "/org/$orgId/approvals",
+        params: { orgId: org.id },
+        search: { open: left.approvalId },
+        // Opened by its link, the conversation isn't a step to come back through.
+        replace: !jumping.current,
+      });
+      jumping.current = false;
+      return;
+    }
     // A thread view holds all it can show: nothing to page in.
     if (thread || olderState === "done" || olderState === "error" || focusPages.current >= FOCUS_MAX_PAGES) {
       // A cached page refreshing may still bring it.
@@ -3110,7 +3224,7 @@ function ChannelView({
       focusPages.current += 1;
       loadOlder(FOCUS_PAGE);
     }
-  }, [found, focusDone, focusTarget, serverRead, olderState, older.length, messages.isFetching]);
+  }, [found, focusDone, focusTarget, serverRead, olderState, older.length, messages.isFetching, hiddenApprovals]);
   /** A quote was clicked: the original on screen, or paged in like `?m=`. */
   const jumpTo = (messageId: string) => {
     if (highlightMessage(scroller.current, messageId)) {
@@ -3496,6 +3610,17 @@ function ChannelView({
         meta.page = besidePage.page;
         dropBesidePage();
       }
+      if (activeOpenGoogleFile) {
+        const linked = googleFileLinkOf(activeOpenGoogleFile.url);
+        if (linked) {
+          meta.googleFile = {
+            url: linked.url,
+            kind: linked.kind,
+            documentId: linked.documentId,
+            title: activeOpenGoogleFile.title,
+          };
+        }
+      }
       // From the thread panel or page: the reply makes it a "Responder" thread (out of the channel's timeline).
       if (thread && chrome?.openThread) meta[OPEN_THREAD] = true;
       // "Parar e mandar" (⌘↵): the agent drops the step it is on and reads this now.
@@ -3807,6 +3932,24 @@ function ChannelView({
       setDraft((now) => (now.trim() ? `${now.replace(/\s+$/, "")}\n\n${text}` : text));
       composer.current?.focus();
     },
+    quotePassages: (passages) => {
+      const box = composer.current;
+      const draft = getDraft();
+      // A box nobody wrote in yet has its caret before the draft it opened with.
+      const caret =
+        box && wroteHere.current ? box.selectionEnd || Math.min(caretHere.current, draft.length) : draft.length;
+      const next = insertQuotes(draft, caret, passages);
+      // Drawn at once: the caret goes under the quote only once the box holds it.
+      flushSync(() => setDraft(next.value));
+      // The words are in the composer now: a selection left behind would offer them again.
+      document.getSelection()?.removeAllRanges();
+      if (!box) return;
+      box.setSelectionRange(next.start, next.end);
+      box.focus({ preventScroll: true });
+      wroteHere.current = true;
+      caretHere.current = next.end;
+      if (next.end === next.value.length) box.scrollTop = box.scrollHeight;
+    },
     followBottom: () => {
       if (stick.current && Date.now() >= autoScrollUntil.current) follow();
     },
@@ -3863,6 +4006,7 @@ function ChannelView({
       focusComposer: () => now().focusComposer(),
       fillComposer: (text) => now().fillComposer(text),
       addToComposer: takesDrop ? (text) => now().addToComposer(text) : undefined,
+      quotePassages: takesDrop ? (passages) => now().quotePassages(passages) : undefined,
       followBottom: () => now().followBottom(),
       letGo: () => now().letGo(),
       channelAgents,
@@ -3893,7 +4037,7 @@ function ChannelView({
     setSearchOpen(true);
   };
   // Anything open in the column's place: its toggle closes that and shows the column.
-  const paneOpen = Boolean(panel || floatingProfile || searchOpen || tasksOpen);
+  const paneOpen = Boolean(panel || floatingProfile || searchOpen || tasksOpen || docPanel);
   const toggleColumn = (column: { open: boolean; toggle: () => void }) => {
     if (!paneOpen) return column.toggle();
     if (profileKeeps()) return;
@@ -3901,6 +4045,7 @@ function ChannelView({
     setAgentPlace(null);
     setSearchOpen(false);
     setTasksOpen(false);
+    setDocMinimized(true);
     if (!column.open) column.toggle();
   };
   // Under the last message: the agents' quiet working line (ActivityBar draws it there).
@@ -3942,7 +4087,33 @@ function ChannelView({
           onClose: closeFromPane,
         }
       : undefined;
-  return (
+  const docShown = !floatingProfile && !(tasksOpen && tasksAgentId) && !panel && !searchOpen ? docPanel : null;
+  const docControl =
+    chrome?.panel && outerDocPanel
+      ? outerDocPanel
+      : {
+          current: docShown ? docShown.target : null,
+          open: (target: GoogleFileTarget, options?: { undo?: boolean }) => {
+            // An agent's page stands where the file would: left open, the file would load out of sight under it.
+            if (profileKeeps()) return;
+            if (floatingProfile) setAgentPlace(null);
+            setTasksOpen(false);
+            setSearchOpen(false);
+            setPanel(null);
+            setDocMinimized(false);
+            const at = Date.now();
+            const key = panelKeyOf(target) || `file-${at}`;
+            setDocTabs((now) => {
+              const file = { key, target, undo: Boolean(options?.undo), at };
+              const had = now?.files ?? [];
+              let files = had.some((f) => f.key === key) ? had.map((f) => (f.key === key ? file : f)) : [...had, file];
+              // The one opened longest ago goes, never the one in sight.
+              if (files.length > MOST_TABS) files = files.slice(-MOST_TABS);
+              return { files, active: key };
+            });
+          },
+        };
+  const page = (
     <SecondaryReadyContext.Provider value={secondaryReady}>
       {reviewId && <ProposalDialog asks={pendingAsks} id={reviewId} select={setReviewId} />}
       {prints.current && <PrintReview key={prints.current.id} request={prints.current} />}
@@ -3985,7 +4156,17 @@ function ChannelView({
                       className="channel__col"
                       onDragOver={takesDrop ? onConversationDragOver : undefined}
                       onDrop={takesDrop ? onConversationDrop : undefined}
+                      onFocus={(e) => {
+                        if (composer.current?.contains(e.target)) wroteHere.current = true;
+                      }}
                     >
+                      {docMinimized && docTabs && (
+                        <div className="gdoc-back">
+                          <Button size="sm" variant="ghost" icon="file" onClick={() => setDocMinimized(false)}>
+                            {t("approval.googleDoc.tabs.label")}
+                          </Button>
+                        </div>
+                      )}
                       {isMember && (
                         <ChannelPinnedBar
                           channelId={channel.id}
@@ -4209,6 +4390,9 @@ function ChannelView({
                               <LiveMemoryCards channelId={channel.id} />
                               <LiveNotices channelId={channel.id} />
                             </section>
+                            {actions.quotePassages && (
+                              <QuoteSelection view={root} list={scroller} onQuote={actions.quotePassages} />
+                            )}
                           </RowsProvider>
                           <ToLatest
                             shown={!adjustThreadId && !holding && (far || pillOn)}
@@ -4310,6 +4494,7 @@ function ChannelView({
                                 <div className="composer-line">
                                   <ChannelComposerDock
                                     bridgeRef={draftBridgeRef}
+                                    boxRef={composer}
                                     userId={me.user.id}
                                     orgId={org.id}
                                     channelId={channel.id}
@@ -4365,7 +4550,14 @@ function ChannelView({
                                       ) : null
                                     }
                                     aboutBar={aboutBar}
-                                    pageBar={pageBar}
+                                    pageBar={
+                                      pageBar || googleFileBar ? (
+                                        <>
+                                          {pageBar}
+                                          {googleFileBar}
+                                        </>
+                                      ) : null
+                                    }
                                     composerProps={{
                                       // Call button at the bar's end: live voice for reachable agents, person-to-person
                                       // audio room elsewhere; a thread talks in its channel's.
@@ -4623,6 +4815,27 @@ function ChannelView({
                     </div>
                     {/* A thread, the search's results or an agent's page floats over the conversation (`SidePanel`), one
                   at a time; the members column stays under it. */}
+                    {docTabs && (
+                      <Suspense fallback={null}>
+                        <LazyGoogleDocTabs
+                          files={docTabs.files}
+                          active={docTabs.active}
+                          channelId={channel.id}
+                          visible={Boolean(docShown)}
+                          onShowChat={() => setDocMinimized(true)}
+                          onActivate={(key) => {
+                            setDismissedGoogleFileKey(null);
+                            setDocTabs((now) => (now ? { ...now, active: key } : now));
+                          }}
+                          onCloseTab={closeDocTab}
+                          onClose={() => {
+                            setDocTabs(null);
+                            setActiveGoogleFile(null);
+                          }}
+                          onActiveFile={setActiveGoogleFile}
+                        />
+                      </Suspense>
+                    )}
                     {floatingProfile ? (
                       <Suspense fallback={null}>
                         <LazyAgentPanel
@@ -4701,7 +4914,7 @@ function ChannelView({
                           </Suspense>
                         )}
                       </SidePanel>
-                    ) : (
+                    ) : docShown ? null : (
                       side &&
                       dmAgent &&
                       dmSidebar.sheet && (
@@ -4825,6 +5038,7 @@ function ChannelView({
       </PushAskContext.Provider>
     </SecondaryReadyContext.Provider>
   );
+  return <GoogleDocPanelContext.Provider value={docControl}>{page}</GoogleDocPanelContext.Provider>;
 }
 
 /** Rows right after a thread marker or a closed thread's line keep their own header. */
@@ -4869,6 +5083,7 @@ const EMPTY_AGENTS: Agent[] = [];
 /** Isolates draft state from `ChannelView` so keystrokes only re-render the composer dock. */
 const ChannelComposerDock = memo(function ChannelComposerDock({
   bridgeRef,
+  boxRef,
   userId,
   orgId,
   channelId,
@@ -4893,6 +5108,7 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
   composerProps,
 }: {
   bridgeRef: RefObject<{ get: () => string; set: Dispatch<SetStateAction<string>> }>;
+  boxRef: RefObject<HTMLTextAreaElement | null>;
   userId: string;
   /** For the checks a draft gets before it leaves (`chat/SendChecks.tsx`). */
   orgId: string;
@@ -4939,7 +5155,7 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
     if (!draft.includes("@")) return EMPTY_AGENTS;
     return [
       ...new Set(
-        tokenizeBody(draft).flatMap((tok) =>
+        tokenizeBody(withoutQuotes(draft)).flatMap((tok) =>
           tok.type === "mention" ? [agentByHandle.get(tok.handle.toLowerCase())?.id] : [],
         ),
       ),
@@ -4948,9 +5164,36 @@ const ChannelComposerDock = memo(function ChannelComposerDock({
       .filter((a): a is Agent => Boolean(a));
   }, [draft, agentByHandle, agentById]);
   const pillAgents = dmAgent || dmPerson ? [] : draftAgents;
+  // Each passage quoted in the draft, with a way to take it out whole; the comments around it stay.
+  const quotes = useMemo(() => quotesIn(draft), [draft]);
   const pills =
-    pillAgents.length > 0 || missionReply ? (
+    pillAgents.length > 0 || missionReply || quotes.length > 0 ? (
       <>
+        {quotes.map((q, i) => {
+          const words = plainLine(q.text) || q.text;
+          return (
+            // biome-ignore lint/suspicious/noArrayIndexKey: the quotes of one draft, in order
+            <span key={i} className="ac-composer__pill composer-reply composer-passage">
+              <Icon name="quote" size={14} />
+              <span className="ac-composer__pill-text">{words}</span>
+              <button
+                type="button"
+                className="composer-reply__close"
+                aria-label={t("channel.passage.remove", { text: clipWhole(words, 60) })}
+                title={t("channel.passage.removeShort")}
+                onClick={() => {
+                  const next = removeQuote(draft, i);
+                  flushSync(() => setDraft(next.value));
+                  const box = boxRef.current;
+                  box?.setSelectionRange(next.start, next.end);
+                  box?.focus({ preventScroll: true });
+                }}
+              >
+                <Icon name="close" size={14} />
+              </button>
+            </span>
+          );
+        })}
         {missionReply && (
           <span className="ac-composer__pill composer-reply">
             <Icon name="message" size={14} />
@@ -5551,6 +5794,7 @@ const HELD_RECENT_MS = 12 * 60 * 60_000;
 /** Model names for the rows of "Ajustar trecho" (no usage line is shown there). */
 const NO_LABELS = new Map<string, string>();
 const NO_MARKS: ReadonlySet<string> = new Set();
+const NO_MESSAGES: MessageType[] = [];
 
 /** The live run as a message, while it has none (the block's header comes from the run): from when it started. */
 function liveMessageOf(r: LiveRun): MessageType {
@@ -6987,6 +7231,7 @@ const TimelineRow = memo(function TimelineRow({
   const alertRef = useMemo(() => messageAlertRef(m.meta), [m.meta]);
   const comment = useMemo(() => fileCommentOf(m.meta), [m.meta]);
   const page = useMemo(() => pageRefOf(m.meta), [m]);
+  const googleFile = useMemo(() => openGoogleFileOf(m.meta), [m]);
   const screen = useMemo(() => screenRefOf(m.meta), [m]);
   // A mission's cards (ADR 0029): the plan, a decision, a review; a report says where it ran.
   const missionPlan = m.author.type === "agent" ? missionPlanOf(meta) : null;
@@ -7310,7 +7555,7 @@ const TimelineRow = memo(function TimelineRow({
         bare={waiting || !bodyShown}
         cardHead={askOnly && bubbled}
         quote={
-          quoted || liveRef || alertRef || page || screen || (!calm && relay) ? (
+          quoted || liveRef || alertRef || page || googleFile || screen || (!calm && relay) ? (
             <>
               {quoted && <QuotedMessage reply={quoted} />}
               {!calm && relay && <RelayQuote relay={relay} />}
@@ -7320,6 +7565,7 @@ const TimelineRow = memo(function TimelineRow({
               )}
               {alertRef && <AlertRefLine alertRef={alertRef} />}
               {page && <PageRefLine page={page} />}
+              {googleFile && <GoogleFileRefLine file={googleFile} />}
               {screen && <ScreenRefLine screen={screen} />}
             </>
           ) : undefined
@@ -7606,6 +7852,7 @@ const TimelineRow = memo(function TimelineRow({
                 <AnswerSources sources={sources} words={{ sources: t("channel.answers.sources") }} />
               )}
               {bodyShown && <YouTubeCards orgId={org.id} body={body} />}
+              {bodyShown && <GoogleDocCards orgId={org.id} body={body} />}
               {choiceReply && (
                 <p className="choice-reply">
                   <Icon name="check" size={14} />

@@ -1076,6 +1076,7 @@
       "dm_other": "{{names}} 给你发了消息",
       "agent_question_other": "{{names}} 提问",
       "issue_assigned_other": "给你的任务",
+      "task_reminder_other": "你的任务快到时间了",
       "kanban_assigned_other": "分配给你的卡片",
       "issue_comment_other": "{{names}} 评论了一个任务",
       "issue_status_other": "{{names}} 更改了一个任务",
@@ -1130,8 +1131,7 @@
       "plan_model_dropped_other": "{{model}} 已从 {{plan}} 下架。{{names}} 暂时使用 {{runs}}",
       "computer_disk_full_other": "一台电脑的磁盘快满了",
       "computer_no_chrome_other": "电脑需要 Google Chrome。请在 google.com/chrome 下载",
-      "app_created_other": "一个 AI 应用为你创建了内容",
-      "task_reminder_other": "你的任务快到时间了"
+      "app_created_other": "一个 AI 应用为你创建了内容"
     },
     "markRead": "标为已读",
     "markUnread": "标为未读",
@@ -1362,6 +1362,18 @@
     "downloaded": "文件已保存",
     "downloadedAndroid": "已保存到“下载”",
     "downloadFailed": "无法下载文件。",
+    "notKept": "无法直接保存到手机",
+    "notKeptSub": "请选择文件保存位置。",
+    "downloadProblem": {
+      "signIn": "你已无权访问它。请重新登录或申请访问权限。",
+      "gone": "服务器上已没有该文件。",
+      "server": "服务器未能发送。请稍后重试。",
+      "slow": "服务器响应时间过长。请重试。",
+      "offline": "连接已中断。请检查网络后重试。",
+      "space": "手机存储空间不足。",
+      "sheetOpen": "手机仍在分享另一个文件。请关闭后重试。",
+      "unknown": "手机返回：{{detail}}"
+    },
     "pageOf": "第 {{index}} 页，共 {{count}} 页",
     "savePhotos": "保存到相册",
     "drive": "在文件中查看",
@@ -1536,10 +1548,12 @@
     "more": "显示更多",
     "you": "你",
     "anyone": "任何人",
+    "anyChat": "所有对话",
     "filter": {
       "type": "类型",
       "people": "人员",
-      "modified": "修改时间"
+      "modified": "修改时间",
+      "chat": "对话"
     },
     "when": {
       "any": "任何时间",
@@ -1555,8 +1569,6 @@
     },
     "suggested": "建议",
     "list": "文件",
-    "folder_other": "含 {{count}} 个文件的对话",
-    "moreFolders_other": "另外 {{count}} 个对话",
     "menu": "{{name}} 的选项",
     "more2": "更多选项",
     "open": "打开",

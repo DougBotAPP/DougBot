@@ -1,6 +1,7 @@
 import { and, type Executor, eq, inArray, notInArray, schema, sql } from "@dougbot/db";
 import type { PortalColumn } from "./approval-portal";
 import { assigneesOf } from "./issue-assignees";
+import { projectManagementOn } from "./project-management";
 
 const { agents, issues, organizationMembers, organizationSettings, users } = schema;
 
@@ -164,7 +165,7 @@ const LISTED = 8;
  */
 export async function portalDigest(db: Executor, orgId: string, zone: string): Promise<string> {
   const tasks = await portalOpenTasks(db, orgId);
-  if (tasks.length === 0) return "";
+  if (tasks.length === 0 || !(await projectManagementOn(db, orgId))) return "";
   const names = await portalAssigneeNames(db, orgId, tasks);
   const { day } = localDay(zone);
   const soon = shiftDay(day, 3);

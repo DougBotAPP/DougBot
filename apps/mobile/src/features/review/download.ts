@@ -1,13 +1,12 @@
 import { Directory, File, FileMode, Paths } from "expo-file-system";
 import * as MediaLibrary from "expo-media-library";
-import * as Sharing from "expo-sharing";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { Linking, Platform } from "react-native";
+import { Linking } from "react-native";
 import { appHeaders, readCookie } from "@/lib/auth";
 import { useToast } from "@/ui";
-import { canSaveToDevice, saveToDevice } from "../files/device-files";
 import { safeFileName } from "../files/logic";
+import { type LocalCopy, openShareSheet, useDownloadFailed, useKeepOnPhone } from "../files/saving";
 import { successHaptic } from "../shared/parts";
 import { replaceFileExtension, sniffImageFormat } from "./design-logic";
 
@@ -27,7 +26,7 @@ export type ReviewDownloadBusy = "download" | "zip" | "photos" | "share" | null;
  * Fetches an authenticated review asset into an isolated cache directory and, when requested, sniffs
  * the real image bytes so `.png`/`.jpg`/`.webp` extensions and MIME types always match the server response.
  */
-async function downloadToCache(target: ReviewDownloadTarget): Promise<{ uri: string; name: string; mime: string }> {
+async function downloadToCache(target: ReviewDownloadTarget): Promise<LocalCopy> {
   if (!target.url) throw new Error("missing download url");
   const dir = new Directory(Paths.cache, "reviews", safeFileName(target.cacheKey, "review"));
   dir.create({ intermediates: true, idempotent: true });
@@ -66,35 +65,24 @@ async function downloadToCache(target: ReviewDownloadTarget): Promise<{ uri: str
 export function useReviewDownload() {
   const { t } = useTranslation();
   const toast = useToast();
+  const keep = useKeepOnPhone();
+  const failed = useDownloadFailed();
   const [busy, setBusy] = useState<ReviewDownloadBusy>(null);
 
   const download = async (target: ReviewDownloadTarget, busyKey: "download" | "zip" = "download") => {
-    if (busy !== null || !target.url) return;
+    if (busy !== null) return;
     setBusy(busyKey);
     try {
-      const { uri, name, mime } = await downloadToCache(target);
-      if (canSaveToDevice()) {
-        const saved = await saveToDevice(uri, name, mime);
-        if (saved) {
-          successHaptic();
-          toast({
-            title: t(Platform.OS === "android" ? "mobile.files.downloadedAndroid" : "mobile.files.downloaded"),
-            icon: "download",
-          });
-        }
-      } else {
-        if (!(await Sharing.isAvailableAsync())) throw new Error("sharing unavailable");
-        await Sharing.shareAsync(uri, Platform.OS === "android" && mime ? { mimeType: mime, dialogTitle: name } : {});
-      }
-    } catch {
-      toast({ title: t("mobile.files.downloadFailed"), icon: "x" });
+      await keep(await downloadToCache(target), () => setBusy(null));
+    } catch (error) {
+      failed(error);
     } finally {
       setBusy(null);
     }
   };
 
   const saveToPhotos = async (target: ReviewDownloadTarget) => {
-    if (busy !== null || !target.url) return;
+    if (busy !== null) return;
     setBusy("photos");
     try {
       const perm = await MediaLibrary.requestPermissionsAsync(true, [target.mediaKind === "video" ? "video" : "photo"]);
@@ -119,12 +107,12 @@ export function useReviewDownload() {
   };
 
   const share = async (target: ReviewDownloadTarget) => {
-    if (busy !== null || !target.url) return;
+    if (busy !== null) return;
     setBusy("share");
     try {
-      if (!(await Sharing.isAvailableAsync())) throw new Error("sharing unavailable");
-      const { uri, name, mime } = await downloadToCache(target);
-      await Sharing.shareAsync(uri, Platform.OS === "android" && mime ? { mimeType: mime, dialogTitle: name } : {});
+      const copy = await downloadToCache(target);
+      setBusy(null);
+      await openShareSheet(copy);
     } catch {
       toast({ title: t("mobile.files.shareFailed"), icon: "x" });
     } finally {

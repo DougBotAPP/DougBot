@@ -15,14 +15,28 @@ export const MAX_WIDTH = 640;
 /** And never more than this share of the window, so the conversation keeps at least half of it. */
 const MAX_SHARE = 0.5;
 
+/** Whose width: every pane beside a conversation shares one, a file's editor (`editor`) keeps its own, wider. */
+export type PaneKind = "side" | "editor";
+/**
+ * An editor takes all but what the conversation needs to be used (`chat`, the same 360 google-doc.css keeps in the
+ * grid) and the gap between them. Its default is that file's too.
+ */
+const EDITOR = { min: 420, chat: 360, gap: 12, share: 0.46 };
+/** The sidebar and the page's margins, where the room beside them wasn't measured yet. */
+const SIDEBAR = 316;
+
 export interface PaneLimits {
   min: number;
   def: number;
   max: number;
 }
 
-/** The limits at this window's width. */
-export function paneLimits(viewport: number): PaneLimits {
+/** The limits at this window's width; `room`, what the conversation and an editor share, beside the sidebar. */
+export function paneLimits(viewport: number, kind: PaneKind = "side", room = viewport - SIDEBAR): PaneLimits {
+  if (kind === "editor") {
+    const max = Math.max(EDITOR.min, Math.floor(room) - EDITOR.chat - EDITOR.gap);
+    return { min: EDITOR.min, def: Math.min(max, Math.round(viewport * EDITOR.share)), max };
+  }
   const max = Math.max(MIN_WIDTH, Math.min(MAX_WIDTH, Math.floor(viewport * MAX_SHARE)));
   return { min: MIN_WIDTH, def: Math.min(DEFAULT_WIDTH, max), max };
 }
@@ -65,19 +79,23 @@ export function parsePaneWidth(value: string | null): number | null {
 }
 
 const EVENT = "dougbot:right-pane-width";
-let chosen: number | null = parsePaneWidth(storage.get(STORAGE_KEYS.rightPaneWidth));
+const KEY: Record<PaneKind, string> = { side: STORAGE_KEYS.rightPaneWidth, editor: STORAGE_KEYS.editorPaneWidth };
+const readKept = (kind: PaneKind) => parsePaneWidth(storage.get(KEY[kind]));
+const chosen: Record<PaneKind, number | null> = { side: readKept("side"), editor: readKept("editor") };
 
 /** Keeps a width the person chose, or forgets it (`null`, a double click on the edge: each pane's default again). */
-export function setPaneWidth(width: number | null) {
-  chosen = width === null ? null : Math.round(width);
-  if (chosen === null) storage.remove(STORAGE_KEYS.rightPaneWidth);
-  else storage.set(STORAGE_KEYS.rightPaneWidth, String(chosen));
+export function setPaneWidth(width: number | null, kind: PaneKind = "side") {
+  const px = width === null ? null : Math.round(width);
+  chosen[kind] = px;
+  if (px === null) storage.remove(KEY[kind]);
+  else storage.set(KEY[kind], String(px));
   window.dispatchEvent(new Event(EVENT));
 }
 
 /** As a page load finds it (the test harness starts a fresh app in the same process). */
 export function loadPaneWidth() {
-  chosen = parsePaneWidth(storage.get(STORAGE_KEYS.rightPaneWidth));
+  chosen.side = readKept("side");
+  chosen.editor = readKept("editor");
 }
 
 const subscribe = (cb: () => void) => {
@@ -89,11 +107,20 @@ const subscribe = (cb: () => void) => {
   };
 };
 
-/** The width the person chose, inside this window's limits; null while they chose none (each pane's own default). */
-export function chosenPaneWidth(): number | null {
-  return chosen === null ? null : clampPane(chosen, paneLimits(window.innerWidth));
+/**
+ * The width the person chose, inside this window's limits; null while they chose none (each pane's own default). An
+ * editor's is given as chosen: the grid holds it to the room there is, which the sidebar changes too.
+ */
+export function chosenPaneWidth(kind: PaneKind = "side"): number | null {
+  const px = chosen[kind];
+  if (px === null) return null;
+  return kind === "editor" ? Math.max(EDITOR.min, px) : clampPane(px, paneLimits(window.innerWidth, kind));
 }
 
-export function useRightPaneWidth(): number | null {
-  return useSyncExternalStore(subscribe, chosenPaneWidth, () => null);
+export function useRightPaneWidth(kind: PaneKind = "side"): number | null {
+  return useSyncExternalStore(
+    subscribe,
+    () => chosenPaneWidth(kind),
+    () => null,
+  );
 }

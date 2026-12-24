@@ -257,6 +257,7 @@ import { answerDirect, catalogBrain } from "./cli-session/tool-catalog";
 import { type CliSessionTurn, cliSessionTurn } from "./cli-session/turn-context";
 import { closingReplyOf, FINAL_REPLY_UNSAID } from "./closing-reply";
 import { kickRoomQueue, publishQueueChanged, roomGate, roomHead } from "./computer-queue";
+import { lockDocRounds } from "./connectors/google-doc-round";
 import {
   announceConsultationChange,
   answersHandOffs,
@@ -376,6 +377,7 @@ import {
 } from "./events";
 import { type Feedback, queueFeedback } from "./feedback";
 import type { PendingFeedbackOffer } from "./feedback-offers";
+import { withOwnFileLinks } from "./file-links";
 import { pickOnReply } from "./file-pick";
 import { comesBackHere, FOLLOW_UP_TOOL, wakesLater } from "./follow-through";
 import { cutMarked, cutText, hasQuestionMark, pgSafeJson } from "./format";
@@ -3378,7 +3380,8 @@ async function executeRunInner(
   const publishable = async (tx: Executor, threadId: string | null, words: string) => {
     // A line in the answer lines' shape that draws nothing is never kept (docs/adr/doug-0054-rich-answers.md): the
     // next turn would read it back and write it again. A reply of nothing else stays, read without it.
-    const body = withoutStrayDirectives(words) || words;
+    // A Google address made up from a file's id here is the file's own link (`withOwnFileLinks`).
+    const body = await withOwnFileLinks(tx, run.orgId, withoutStrayDirectives(words) || words);
     // The house's material is used, never handed over (docs/adr/doug-0063-protected-house-material.md).
     if (copiesHouseMaterial(body)) return withheldFor(body);
     // A card still waiting for a tap, or an email that didn't go: the reply never says it happened. Only a run that
@@ -9833,6 +9836,7 @@ async function executeRunInner(
         // Its cards are its next step: a reply held for its wording no longer stands in for an answer.
         delete t.heldWording;
         const posted = await db.transaction(async (tx) => {
+          await lockDocRounds(tx, waiting);
           const lead = takeover
             ? await takeover(tx)
             : said

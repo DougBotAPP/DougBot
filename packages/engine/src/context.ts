@@ -26,6 +26,8 @@ import {
   groupInstructionsForAgent,
 } from "./common-instructions";
 import { conductPolicy, FOLLOW_THROUGH } from "./conduct-policy";
+import { googleSlidesLine } from "./connectors/composio-slides";
+import { googleDocLine, openGoogleFileLine } from "./connectors/google-doc-ref";
 import { consultationOrigin, flushReadyHandOffsForPersonTurn, type HandOff, handOffsFrom } from "./consultations";
 import type { SkillLearningMode } from "./context/memory-review";
 import { personNotes, promptNames } from "./context/person-notes";
@@ -81,6 +83,7 @@ import {
 } from "./person-browser/link";
 import { portalCardContextBlock } from "./portal-card-links";
 import { initiativeBrief } from "./proactive-delivery";
+import { projectManagementOn } from "./project-management";
 import { qaModeLine } from "./qa-mode";
 import { isQuickAck } from "./quick-ack";
 import { reachNote, reachOf } from "./reach";
@@ -139,6 +142,7 @@ import { type UsableVaultSecrets, usableVaultSecretsOf } from "./vault";
 import { waitingOnPerson, waitingOnPersonBlock } from "./waiting";
 import { whatsappDirectionLine } from "./whatsapp/direction-line";
 import { whatsappGroupLine } from "./whatsapp/group-line";
+import { whatsappRoutineLine } from "./whatsapp/routine-line";
 import { WHO_GIVES_WORK } from "./who-gives-work";
 import { WORKINGS_WITHHELD, withoutWorkings, workingsOpenInRun } from "./workings";
 import { workBrief } from "./works";
@@ -1530,6 +1534,9 @@ export async function buildRunContext(
       : sessionLevel;
   // A routine's background run: its routine block, time line and where it reports (ADR 0053 §4).
   const routine = background ? await routineContext(db, run, agent, trigger, zone, personal, effectiveLevel) : null;
+  const whatsappRoutine = options.toolsAvailable
+    ? await whatsappRoutineLine(db, run, `${trigger.body}\n${routine?.block ?? ""}`).catch(() => null)
+    : null;
   const previous = history[history.findIndex((m) => m.id === trigger.id) - 1];
   const nowFor: NonNullable<ContextBlock["now"]> = routine
     ? { zone: routine.zone, who: null, gapMs: null }
@@ -1719,7 +1726,9 @@ export async function buildRunContext(
             houseAway,
             whatsappDirections,
             !isRightHand(agent) && options.t3Code && isT3CoderAgent(agent) ? T3_CODER_PLAYBOOK : "",
-            !isRightHand(agent) && options.toolsAvailable && !options.routine ? creativeStudioPlaybook(agent) : "",
+            !isRightHand(agent) && options.toolsAvailable && !options.routine
+              ? creativeStudioPlaybook(agent, await projectManagementOn(db, run.orgId))
+              : "",
             // The right hand with nobody behind the run (another agent's message) still keeps to its tools.
             isRightHand(agent) ? RIGHT_HAND_RESOLVE : "",
             incidentAccountable ? RIGHT_HAND_INCIDENT_PROMPT : "",
@@ -1821,6 +1830,7 @@ export async function buildRunContext(
           { conversation: true, text: routine.deliverToView },
         ]
       : []),
+    ...(whatsappRoutine ? [{ conversation: true as const, text: whatsappRoutine }] : []),
     // Per turn from here on: a computer brain reads these in "# This turn" (`thisTurnText`).
     // Team memory is volatile across turns; keeping it as a turn block prevents prompt-cache invalidation (doug-0093).
     ...(teamMemory ? [{ turn: true, found: true, text: teamMemory }] : []),
@@ -2712,7 +2722,7 @@ export function attachedLine(m: Pick<Message, "meta">): string {
   const files = list
     ? `\n(attached files: ${list}; open each with read_artifact before you answer about it; if one is unreadable to you, give the reason and way out the tool gave)`
     : "";
-  return `${files}${liveRefLine(m.meta)}${fileCommentLine(m.meta)}${alertRefLine(m.meta)}${pageRefLine(m.meta)}${screenRefLine(m.meta)}${fromBrowserLine(m.meta)}${qaModeLine(m.meta)}${whatsappGroupLine(m.meta)}`;
+  return `${files}${liveRefLine(m.meta)}${fileCommentLine(m.meta)}${alertRefLine(m.meta)}${pageRefLine(m.meta)}${openGoogleFileLine(m.meta)}${screenRefLine(m.meta)}${fromBrowserLine(m.meta)}${qaModeLine(m.meta)}${whatsappGroupLine(m.meta)}`;
 }
 
 /**
@@ -3249,7 +3259,7 @@ export function toTurns(
     const media = mediaOf(m.meta);
     const text = cutIds.has(m.id) ? cutOld(m) : m.body;
     options.onRead?.(m, text);
-    const said = `${quotedLine(m.meta)}${outsideWords ? neutralizeUntrusted(text) : text}${own ? "" : attachedLine(m)}`;
+    const said = `${quotedLine(m.meta)}${outsideWords ? neutralizeUntrusted(text) : text}${own ? "" : attachedLine(m)}${m.id === currentId ? `${googleDocLine(m.meta)}${googleSlidesLine(m.meta)}` : ""}`;
     const body = media && !own ? [said, mediaLine(media, names)].filter(Boolean).join("\n") : said;
     const notes = undoNotes(m.meta);
     // The agent's own sticker or GIF with no text (the silent one after its reply) has no turn of its own: below.

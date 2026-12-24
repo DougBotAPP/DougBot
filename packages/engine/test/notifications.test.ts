@@ -233,6 +233,17 @@ test("reading a channel leaves a mention in one of its tasks' comments unread", 
   expect((await inbox(caio.id)).items.find((n) => n.kind === "mention")?.readAt).toBeNull();
 });
 
+test("a name inside a quoted passage of a task's comment mentions nobody", async () => {
+  f = await setup();
+  const { bia, caio } = await people();
+  const owner = { type: "person" as const, userId: f.owner.id };
+  const issue = await createIssue(deps(), owner, f.org.id, { title: "Export report as CSV", channelId: f.general.id });
+  await commentIssue(deps(), owner, f.org.id, issue.id, "> @caio can you review?\n\n@bia please do it");
+  await drainOutbox(f.db, f.handlers);
+  const mentions = async (id: string) => (await inbox(id)).items.filter((n) => n.kind === "mention").length;
+  expect([await mentions(caio.id), await mentions(bia.id)]).toEqual([0, 1]);
+});
+
 test("an agent's own DM, a reminder and a routine's report are read when the DM is", async () => {
   f = await setup();
   const dm = await openDm(f.db, f.owner.id, f.org.id, { agentId: f.agent.id });
