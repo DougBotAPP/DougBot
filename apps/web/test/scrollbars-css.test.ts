@@ -77,6 +77,7 @@ const SIDEWAYS: Record<string, "strip" | "content"> = {
   ".wiki-doc .wiki-editor__bar": "strip",
   ".nac-band__path": "strip",
   ".ac-formatbar__row": "strip",
+  ".ac-composer__strip": "strip",
   ".cnv-dock": "strip",
   ".gdoc-tabs": "strip",
   ".sheet-tabs__strip": "strip",

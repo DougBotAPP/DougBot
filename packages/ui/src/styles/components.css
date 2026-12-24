@@ -8844,6 +8844,10 @@ html:not([data-pointer]) :is(.ac-composer__file-remove, .ac-composer__file-retry
   padding: var(--space-1);
   scroll-padding: var(--space-1);
   overflow-x: auto;
+  scrollbar-width: none;
+}
+.ac-composer__strip::-webkit-scrollbar {
+  display: none;
 }
 .ac-composer__strip .ac-composer__file {
   flex: none;

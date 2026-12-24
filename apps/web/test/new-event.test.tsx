@@ -321,7 +321,7 @@ describe("RecurrencePicker (interaction)", () => {
               locale="pt-BR"
               summary={ruleSentence(t, "pt-BR", rule, new Date(2026, 9, 15))}
             />
-            <output>{JSON.stringify(rule)}</output>
+            <output>{JSON.stringify(rule, null, 2)}</output>
           </>
         );
       }
