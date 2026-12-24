@@ -2476,6 +2476,7 @@ html:not([data-pointer]) .ac-select__trigger:focus-visible,
 /* A group of options or items under its heading keeps the list's rhythm (a select's, a dropdown's radio group, the
    composer's suggestions' listbox and its groups, the palette's list). */
 :is(.ac-menu--select, .ac-menu--dropdown) [role="group"]:not(.ac-menu__reactions),
+.ac-time__list > [role="listbox"],
 .ac-suggest > [role="listbox"],
 .ac-suggest > [role="listbox"] > [role="presentation"],
 .ac-palette__list,
