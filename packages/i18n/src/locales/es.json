@@ -4213,7 +4213,14 @@
       "jumpLabel": "Ir al mensaje de {{name}}",
       "threadIn": "hilo en #{{channel}}"
     },
-    "dm": "MD con {{name}}"
+    "dm": "MD con {{name}}",
+    "context": {
+      "show": "Ver contexto",
+      "hide": "Ocultar contexto",
+      "empty": "Es el único mensaje de la conversación.",
+      "unavailable": "El contexto de este mensaje no está disponible.",
+      "failed": "No se pudo cargar el contexto."
+    }
   },
   "safety": {
     "report": "Reportar",

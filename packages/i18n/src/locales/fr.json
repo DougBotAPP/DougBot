@@ -4217,7 +4217,14 @@
       "jumpLabel": "Aller au message de {{name}}",
       "threadIn": "fil dans #{{channel}}"
     },
-    "dm": "Message direct avec {{name}}"
+    "dm": "Message direct avec {{name}}",
+    "context": {
+      "show": "Afficher le contexte",
+      "hide": "Masquer le contexte",
+      "empty": "C’est le seul message de la discussion.",
+      "unavailable": "Le contexte de ce message est indisponible.",
+      "failed": "Impossible de charger le contexte."
+    }
   },
   "safety": {
     "report": "Signaler",

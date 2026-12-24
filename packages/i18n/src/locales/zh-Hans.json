@@ -3880,7 +3880,14 @@
       "jumpLabel": "前往 {{name}} 的消息",
       "threadIn": "#{{channel}} 中的话题"
     },
-    "dm": "与 {{name}} 的私信"
+    "dm": "与 {{name}} 的私信",
+    "context": {
+      "show": "查看上下文",
+      "hide": "隐藏上下文",
+      "empty": "这段对话只有这一条消息。",
+      "unavailable": "无法查看此消息的上下文。",
+      "failed": "无法加载上下文。"
+    }
   },
   "safety": {
     "report": "举报",

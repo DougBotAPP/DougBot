@@ -4427,7 +4427,14 @@
       "jumpLabel": "Przejdź do wiadomości od {{name}}",
       "threadIn": "wątek na #{{channel}}"
     },
-    "dm": "Wiadomość bezpośrednia z: {{name}}"
+    "dm": "Wiadomość bezpośrednia z: {{name}}",
+    "context": {
+      "show": "Pokaż kontekst",
+      "hide": "Ukryj kontekst",
+      "empty": "To jedyna wiadomość w tej rozmowie.",
+      "unavailable": "Kontekst tej wiadomości jest niedostępny.",
+      "failed": "Nie udało się wczytać kontekstu."
+    }
   },
   "safety": {
     "report": "Zgłoś",

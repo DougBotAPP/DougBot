@@ -4057,7 +4057,14 @@
       "jumpLabel": "{{name}} adlı kişinin mesajına git",
       "threadIn": "#{{channel}} kanalındaki ileti dizisi"
     },
-    "dm": "{{name}} ile DM"
+    "dm": "{{name}} ile DM",
+    "context": {
+      "show": "Bağlamı göster",
+      "hide": "Bağlamı gizle",
+      "empty": "Bu sohbette yalnızca bu mesaj var.",
+      "unavailable": "Bu mesajın bağlamı kullanılamıyor.",
+      "failed": "Bağlam yüklenemedi."
+    }
   },
   "safety": {
     "report": "Bildir",

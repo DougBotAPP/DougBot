@@ -3894,7 +3894,14 @@
       "jumpLabel": "Buka pesan dari {{name}}",
       "threadIn": "utas di #{{channel}}"
     },
-    "dm": "DM dengan {{name}}"
+    "dm": "DM dengan {{name}}",
+    "context": {
+      "show": "Lihat konteks",
+      "hide": "Sembunyikan konteks",
+      "empty": "Ini satu-satunya pesan dalam percakapan ini.",
+      "unavailable": "Konteks pesan ini tidak tersedia.",
+      "failed": "Konteks gagal dimuat."
+    }
   },
   "safety": {
     "report": "Laporkan",

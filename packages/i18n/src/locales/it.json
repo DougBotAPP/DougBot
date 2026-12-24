@@ -4235,7 +4235,14 @@
       "jumpLabel": "Vai al messaggio di {{name}}",
       "threadIn": "thread in #{{channel}}"
     },
-    "dm": "Messaggio diretto con {{name}}"
+    "dm": "Messaggio diretto con {{name}}",
+    "context": {
+      "show": "Mostra contesto",
+      "hide": "Nascondi contesto",
+      "empty": "È l’unico messaggio della conversazione.",
+      "unavailable": "Il contesto di questo messaggio non è disponibile.",
+      "failed": "Impossibile caricare il contesto."
+    }
   },
   "safety": {
     "report": "Segnala",

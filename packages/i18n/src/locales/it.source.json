@@ -1160,6 +1160,21 @@
     },
     "taskManager.conversation": {
       "value": "Conversation"
+    },
+    "searchPage.context.show": {
+      "value": "Show context"
+    },
+    "searchPage.context.hide": {
+      "value": "Hide context"
+    },
+    "searchPage.context.empty": {
+      "value": "This is the only message in the conversation."
+    },
+    "searchPage.context.unavailable": {
+      "value": "Context is unavailable for this message."
+    },
+    "searchPage.context.failed": {
+      "value": "Couldn’t load the context."
     }
   },
   "approval.deckAlways.button": {

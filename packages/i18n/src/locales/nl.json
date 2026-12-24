@@ -4081,7 +4081,14 @@
       "jumpLabel": "Ga naar het bericht van {{name}}",
       "threadIn": "thread in #{{channel}}"
     },
-    "dm": "DM met {{name}}"
+    "dm": "DM met {{name}}",
+    "context": {
+      "show": "Context tonen",
+      "hide": "Context verbergen",
+      "empty": "Dit is het enige bericht in het gesprek.",
+      "unavailable": "De context van dit bericht is niet beschikbaar.",
+      "failed": "Kan de context niet laden."
+    }
   },
   "safety": {
     "report": "Melden",

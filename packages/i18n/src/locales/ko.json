@@ -3869,7 +3869,14 @@
       "jumpLabel": "{{name}}님의 메시지로 이동",
       "threadIn": "#{{channel}}의 스레드"
     },
-    "dm": "{{name}}과(와)의 DM"
+    "dm": "{{name}}과(와)의 DM",
+    "context": {
+      "show": "앞뒤 메시지 보기",
+      "hide": "앞뒤 메시지 숨기기",
+      "empty": "이 대화에는 메시지가 하나뿐이에요.",
+      "unavailable": "이 메시지의 앞뒤 내용을 볼 수 없어요.",
+      "failed": "앞뒤 내용을 불러오지 못했어요."
+    }
   },
   "safety": {
     "report": "신고",

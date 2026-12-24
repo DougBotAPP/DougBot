@@ -4075,7 +4075,14 @@
       "jumpLabel": "Zur Nachricht von {{name}} springen",
       "threadIn": "Thread in #{{channel}}"
     },
-    "dm": "Direktnachricht mit {{name}}"
+    "dm": "Direktnachricht mit {{name}}",
+    "context": {
+      "show": "Kontext anzeigen",
+      "hide": "Kontext ausblenden",
+      "empty": "Dies ist die einzige Nachricht in dieser Unterhaltung.",
+      "unavailable": "Für diese Nachricht ist kein Kontext verfügbar.",
+      "failed": "Der Kontext konnte nicht geladen werden."
+    }
   },
   "safety": {
     "report": "Melden",
