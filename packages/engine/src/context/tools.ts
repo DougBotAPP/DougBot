@@ -177,6 +177,10 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 /** The tool that reopens what a history shows cut short (token-trim B9, `cutOldToolSteps`). */
 export const EXPAND_TOOL = "expand";
+/** An approximate fallback (no result had every word) returns fewer items and says so, so it stays a hint, not an answer. */
+const APPROXIMATE_SEARCH_RESULTS = 5;
+const APPROXIMATE_SEARCH_NOTE =
+  "Note: approximate search: no result matched every word; showing up to 5 matches for any word. Check them before relying on them.";
 
 /** A call of the run whole, as `expand` returns it: its name, arguments and result (null: no such call). */
 function toolCallText(messages: ModelMessage[], id: string): string | null {
@@ -265,12 +269,13 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         const limit = typeof input.limit === "number" ? input.limit : 8;
         const reachable = theirDm && !channels.includes(theirDm) ? [...channels, theirDm] : channels;
         const query = str(input.query);
-        const searchOnce = async (match?: "all" | "any") => {
+        const searchOnce = async (match?: "all" | "any", cap?: number) => {
+          const take = cap === undefined ? limit : Math.min(limit, cap);
           const hits = reader
             ? await searchForUser(deps, reader, ctx.orgId, {
                 text: query,
                 kinds,
-                limit,
+                limit: take,
                 reach: channels,
                 ...(match ? { match } : {}),
               })
@@ -279,15 +284,18 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
                 text: query,
                 visibleChannelIds: reachable,
                 kinds,
-                limit,
+                limit: take,
                 ...(match ? { match } : {}),
               });
           return wikiHitsForAgent(ctx.db, await wikiActorOfCall(ctx), hits);
         };
+        let approximate = false;
         const searchFound = async () => {
           const all = await searchOnce();
           if (all.length > 0) return all;
-          return searchOnce("any");
+          const near = await searchOnce("any", APPROXIMATE_SEARCH_RESULTS);
+          approximate = near.length > 0;
+          return near;
         };
         const [found, steps] = await Promise.all([
           searchFound(),
@@ -379,9 +387,11 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         const own = shown.filter((l) => !l.inside).map((l) => neutralizeUntrusted(l.text));
         const outside = [...shown.filter((l) => l.inside).map((l) => l.text), ...steps];
         return {
-          content: [...own, ...(outside.length ? [untrustedBlock("workspace search", outside.join("\n"))] : [])].join(
-            "\n",
-          ),
+          content: [
+            ...(approximate ? [APPROXIMATE_SEARCH_NOTE] : []),
+            ...own,
+            ...(outside.length ? [untrustedBlock("workspace search", outside.join("\n"))] : []),
+          ].join("\n"),
           data: { hits: hits.length + steps.length },
         };
       },

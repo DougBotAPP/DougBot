@@ -48,7 +48,9 @@ describe("search_context falls back to any word only when all words find nothing
     const found = await call("decisões tomadas no canal #general responsável", { limit: 20 });
     expect(found.content).not.toBe("No results.");
     expect(found.content).toContain("adotar PostgreSQL 18");
+    expect(found.content).toContain("Note: approximate search:");
     expect(found.data?.hits ?? 0).toBeGreaterThanOrEqual(1);
+    expect(found.data?.hits ?? 0).toBeLessThanOrEqual(5);
     // The same query with every word required returns nothing, proving the fallback is what found it.
     const all = await searchVisible(
       { db: f.db, search: f.search, gateway: f.gateway },
@@ -71,7 +73,42 @@ describe("search_context falls back to any word only when all words find nothing
       visibleChannelIds: [f.general.id],
     });
     expect(found.content).not.toBe("No results.");
+    expect(found.content).not.toContain("Note: approximate search:");
     expect(found.data?.hits).toBe(all.length);
+  });
+
+  test("the approximate fallback warns, returns at most five items and keeps the decisions on top", async () => {
+    f = await setup({ contextTools: true });
+    for (const decision of [
+      "Decisão: adotar PostgreSQL 18 como banco principal. Responsável: Carla.",
+      "Decisão: lançar o piloto em 15 de janeiro. Responsável: Bruno.",
+      "Decisão: manter o orçamento em 50 mil reais. Responsável: Carla.",
+      "Decisão: congelar novas integrações até março. Responsável: Diego.",
+      "Decisão: adotar revisão de segurança antes do deploy. Responsável: Bruno.",
+    ]) {
+      await post(f, f.general.id, decision);
+    }
+    for (let i = 0; i < 12; i++) {
+      await post(f, f.general.id, `Mensagem ${i} do canal: conversa de rotina sobre o projeto, sem decisão nova.`);
+    }
+    await drainOutbox(f.db, f.handlers);
+    const call = await searchTool(f);
+    const found = await call("decisões tomadas no canal #general responsável", { limit: 20 });
+    expect(found.content).toStartWith("Note: approximate search:");
+    expect(found.data?.hits).toBe(5);
+    for (const topic of [
+      "PostgreSQL 18",
+      "15 de janeiro",
+      "50 mil reais",
+      "novas integrações",
+      "revisão de segurança",
+    ]) {
+      expect(found.content).toContain(topic);
+    }
+    expect(await call("decisões do projeto", { limit: 3 })).toMatchObject({
+      content: expect.stringContaining("Note: approximate search:"),
+      data: { hits: 3 },
+    });
   });
 
   test("a query with genuinely no matching word still says No results.", async () => {
