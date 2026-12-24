@@ -21,6 +21,7 @@ import {
   getArtifact,
   grantScopes,
   listArtifacts,
+  listArtifactVersions,
   listDeletedArtifacts,
   NotFoundError,
   openFilePull,
@@ -201,6 +202,13 @@ describe("file artifacts", () => {
       note: "revisado",
     });
     expect(v2).toMatchObject({ version: 2, shownVersion: 2, content: { name: "relatorio-v2.pdf", size: 6 } });
+    await addFileVersion(f.artifactDeps, person(), f.org.id, a.id, { name: "capa.png", bytes: PNG });
+    const versions = await listArtifactVersions(f.artifactDeps, person(), f.org.id, a.id);
+    expect(versions.map((v) => v.file)).toEqual([
+      { contentType: "image/png", size: PNG.length },
+      { contentType: "application/pdf", size: 6 },
+      { contentType: "application/pdf", size: 6 },
+    ]);
     expect((await artifactFile(f.artifactDeps, f.owner.id, f.org.id, a.id, { version: 1 })).filename).toBe(
       "relatorio.pdf",
     );

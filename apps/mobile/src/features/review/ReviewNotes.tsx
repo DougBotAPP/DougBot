@@ -31,7 +31,7 @@ export function ReviewNotes({
 }: {
   reviewId: string;
   notes: VideoReviewNote[];
-  onSeek: (ms: number) => void;
+  onSeek: (note: VideoReviewNote) => void;
   /** A design piece (docs/adr/doug-0010-design-review.md): each pinned note's number, as the slide shows it. */
   pins?: Map<string, number>;
   /** A design piece: a tap takes the screen to the note's slide. */
@@ -55,7 +55,7 @@ function NoteRow({
 }: {
   reviewId: string;
   note: VideoReviewNote;
-  onSeek: (ms: number) => void;
+  onSeek: (note: VideoReviewNote) => void;
   pin?: number;
   onSlide?: (page: number) => void;
 }) {
@@ -86,7 +86,7 @@ function NoteRow({
     if (!goes) return;
     tapHaptic();
     if (design && n.page !== null) onSlide?.(n.page);
-    else if (n.atMs !== null) onSeek(n.atMs);
+    else if (n.atMs !== null) onSeek(n);
   };
   return (
     <Pressable

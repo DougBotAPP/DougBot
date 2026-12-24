@@ -206,3 +206,17 @@ test("a review's own address still opens the full page", async () => {
   expect(within(main).getByRole("heading", { name: "Vista Mar" })).toBeTruthy();
   expect(within(main).getByRole("button", { name: "Pedir mudanças" })).toBeTruthy();
 });
+
+test("the preview steps through this version alone, keeping resolved pins in the history", async () => {
+  const { main } = await go();
+  const dialog = await openVideo(main);
+  const video = screen().getByRole("dialog").querySelector("video") as HTMLVideoElement;
+  await click(dialog.getByRole("button", { name: "Próximo comentário" }));
+  expect(video.currentTime).toBe(31);
+  expect(dialog.getByText("Comentário 1 de 1")).toBeTruthy();
+  expect(dialog.getByRole("button", { name: "Comentário anterior" }).hasAttribute("disabled")).toBe(true);
+  await click(dialog.getByRole("button", { name: "Comentário 1 em 0:11" }));
+  expect(video.currentTime).toBe(11);
+  await click(dialog.getByRole("button", { name: "Próximo comentário" }));
+  expect(video.currentTime).toBe(31);
+});

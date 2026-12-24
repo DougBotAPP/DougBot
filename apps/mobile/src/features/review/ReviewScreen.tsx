@@ -1,4 +1,11 @@
-import { ApiError, useApi, useVideoReview, useVideoReviews, type VideoReview } from "@dougbot/client";
+import {
+  ApiError,
+  useApi,
+  useVideoReview,
+  useVideoReviews,
+  type VideoReview,
+  type VideoReviewNote,
+} from "@dougbot/client";
 import { useEffect, useRef, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { ActivityIndicator, Pressable, ScrollView, StyleSheet, View } from "react-native";
@@ -99,6 +106,7 @@ function Detail({ review }: { review: VideoReview }) {
   useEffect(() => {
     if (review.version !== newest.current) {
       newest.current = review.version;
+      startAt.current = 0;
       setVersion(review.version);
       setDraft(null);
     }
@@ -203,8 +211,8 @@ function Detail({ review }: { review: VideoReview }) {
       minute: "2-digit",
     });
 
-  const seek = (ms: number) => {
-    controls.current?.seek(ms);
+  const seek = (note: VideoReviewNote) => {
+    controls.current?.seekNote(note);
     scroll.current?.scrollTo({ y: 0, animated: true });
   };
 
@@ -264,7 +272,8 @@ function Detail({ review }: { review: VideoReview }) {
         ) : null}
         {file ? (
           <ReviewStage
-            key={`${file}:${hd}`}
+            key={`${file}:${version}:${hd}`}
+            version={version}
             uri={
               api.videoReviews?.videoUrl(orgId, review.id, version, { original: hd }) ??
               api.artifacts.fileUrl(orgId, file)

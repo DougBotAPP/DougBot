@@ -4933,6 +4933,7 @@ export interface TrashedArtifact extends Artifact {
 
 export interface ArtifactVersion {
   version: number;
+  file?: Pick<ArtifactFileContent, "contentType" | "size" | "width" | "height">;
   author: ArtifactAuthor;
   /** "Corrigi os números de março". */
   note: string | null;

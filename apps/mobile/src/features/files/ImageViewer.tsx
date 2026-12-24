@@ -1,6 +1,7 @@
 import { useArtifact, useMediaOverview } from "@dougbot/client";
 import { formatBytes } from "@dougbot/client/lib/files";
 import { keepWhole } from "@dougbot/client/lib/format";
+import { type PictureComparison, pictureShares, usePictureComparison } from "@dougbot/client/lib/picture-comparison";
 import { Image } from "expo-image";
 import { StatusBar } from "expo-status-bar";
 import { type ReactNode, useEffect, useRef, useState } from "react";
@@ -10,9 +11,11 @@ import {
   type NativeScrollEvent,
   type NativeSyntheticEvent,
   type ScrollViewInstance,
+  type StyleProp,
   StyleSheet,
   useWindowDimensions,
   View,
+  type ViewStyle,
 } from "react-native";
 import { ScrollView } from "react-native-gesture-handler";
 import Animated, { type SharedValue, useAnimatedStyle, useSharedValue, withTiming } from "react-native-reanimated";
@@ -23,6 +26,7 @@ import {
   type IconName,
   PressScale,
   SCREEN_X,
+  Segmented,
   Sheet,
   Text,
   ToastHost,
@@ -35,6 +39,7 @@ import { openNewMedia } from "../media-gen/nav";
 import { ModelLogo } from "../media-gen/parts";
 import { Face } from "../shared/Face";
 import { useColors, useDirectory, useOrgId } from "../shared/hooks";
+import { pickOne } from "../shared/PickerSheet";
 import { copyText, goBack } from "../shared/parts";
 import { savedAt, useFileActions, useSavedWhen } from "./actions";
 import { QrPreview, useApproveAct, usePictureQr } from "./DeliveryKit";
@@ -106,8 +111,12 @@ function Viewer({
   const [zoomed, setZoomed] = useState(false);
   const [chrome, setChrome] = useState(true);
   const drag = useSharedValue(0);
+  const [picked, setPicked] = useState<{ index: number; version: number | undefined } | null>(null);
   const current = files[index];
-  const detail = useArtifact(orgId, current?.id ?? null, current?.version).data;
+  const version = picked?.index === index ? picked.version : current?.version;
+  const detail = useArtifact(orgId, current?.id ?? null, version).data;
+  const pictures = usePictureComparison(orgId, detail, (version) => setPicked({ index, version }));
+  const comparing = pictures?.comparing;
   const actions = useFileActions(detail);
   const mediaOn = useMediaOn();
   const [details, setDetails] = useState(false);
@@ -118,6 +127,7 @@ function Viewer({
   const close = () => goBack();
   useAndroidBackDismiss(() => {
     if (details) setDetails(false);
+    else if (pictures?.comparing) pictures.select(String(pictures.shown));
     else close();
   });
   useEffect(() => {
@@ -169,35 +179,44 @@ function Viewer({
       <StatusBar style="light" hidden={!chrome} animated />
       <Animated.View style={[StyleSheet.absoluteFill, styles.black, backdrop]}>
         {/* The picture's own colors, blurred and dimmed behind it, as the web's `.lightbox__ground`. */}
-        {current ? <Ground id={current.id} version={current.version} /> : null}
+        {current ? <Ground id={current.id} version={version} /> : null}
       </Animated.View>
-      <ScrollView
-        ref={pager}
-        horizontal
-        pagingEnabled
-        scrollEnabled={!zoomed && files.length > 1}
-        showsHorizontalScrollIndicator={false}
-        contentOffset={{ x: first * width, y: 0 }}
-        onMomentumScrollEnd={onPage}
-        style={StyleSheet.absoluteFill}
-      >
-        {files.map((f, i) => (
-          <Page
-            key={`${f.id}@${f.version ?? ""}`}
-            id={f.id}
-            {...(f.version !== undefined ? { version: f.version } : {})}
-            width={width}
-            height={height}
-            drag={drag}
-            near={Math.abs(i - index) <= 1}
-            onZoomChange={setZoomed}
-            onTap={() => setChrome((v) => !v)}
-            onDismiss={close}
-          />
-        ))}
-      </ScrollView>
+      {!comparing && (
+        <ScrollView
+          ref={pager}
+          horizontal
+          pagingEnabled
+          scrollEnabled={!zoomed && files.length > 1}
+          showsHorizontalScrollIndicator={false}
+          contentOffset={{ x: index * width, y: 0 }}
+          onMomentumScrollEnd={onPage}
+          style={StyleSheet.absoluteFill}
+        >
+          {files.map((f, i) => {
+            const shown = picked?.index === i ? picked.version : f.version;
+            return (
+              <Page
+                key={`${f.id}@${shown ?? ""}`}
+                id={f.id}
+                {...(shown !== undefined ? { version: shown } : {})}
+                width={width}
+                height={height}
+                drag={drag}
+                near={Math.abs(i - index) <= 1}
+                onZoomChange={setZoomed}
+                onTap={() => setChrome((v) => !v)}
+                onDismiss={close}
+              />
+            );
+          })}
+        </ScrollView>
+      )}
 
-      <Chrome visible={chrome} drag={drag} style={[styles.top, { paddingTop: insets.top + 8 }]}>
+      <Chrome
+        visible={chrome}
+        drag={drag}
+        style={[styles.top, comparing && styles.inFlow, { paddingTop: insets.top + 8 }]}
+      >
         {/* Who sent it and when, beside the count and ×: the name wraps, never cut. The file's name is the screen
             reader's, as the web's dialog title. */}
         <View style={styles.who} accessible accessibilityLabel={[info?.name, author, sub].filter(Boolean).join(", ")}>
@@ -223,8 +242,10 @@ function Viewer({
         <Round icon="x" label={t("mobile.common.close")} onPress={close} />
       </Chrome>
 
+      {pictures?.comparing && <PicturePair key={pictures.id} pictures={pictures} />}
+
       {/* Gone while zoomed, as the swipe is: the fingers move the picture then. */}
-      {files.length > 1 ? (
+      {files.length > 1 && !comparing ? (
         <Chrome visible={chrome && !zoomed} drag={drag} style={[styles.sides, { top: height / 2 - ROUND / 2 }]}>
           {prev !== null ? (
             <View style={[styles.side, { left: insets.left + 12 }]}>
@@ -239,7 +260,30 @@ function Viewer({
         </Chrome>
       ) : null}
 
-      <Chrome visible={chrome} drag={drag} style={[styles.bottom, { paddingBottom: insets.bottom + 12 }]}>
+      <Chrome
+        visible={chrome}
+        drag={drag}
+        style={[styles.bottom, comparing && styles.inFlow, { paddingBottom: insets.bottom + 12 }]}
+      >
+        {pictures && (
+          <View style={styles.save}>
+            <Segmented
+              wide
+              value={pictures.value}
+              onChange={(v) => {
+                setZoomed(false);
+                pictures.select(v);
+              }}
+              items={[
+                ...pictures.pair.map(({ version }) => ({
+                  key: String(version),
+                  label: t("artifacts.imageVersion", { version }),
+                })),
+                { key: "compare", label: t("artifacts.compareImages") },
+              ]}
+            />
+          </View>
+        )}
         <View style={styles.bar} accessibilityRole="toolbar" accessibilityLabel={t("mediaGen.viewerActions")}>
           {makes.map((m) => (
             <Act key={m} icon={MAKE[m].icon} label={MAKE[m].label} disabled={!detail} onPress={() => make(m)} />
@@ -422,6 +466,105 @@ function Details({ detail, name }: { detail: NonNullable<ReturnType<typeof useAr
   );
 }
 
+function PicturePair({ pictures }: { pictures: PictureComparison }) {
+  const { t } = useTranslation();
+  const [loaded, setLoaded] = useState<Record<number, { width: number; height: number }>>({});
+  const shares = pictureShares(pictures.pair, loaded);
+  const choose = async () => {
+    const key = await pickOne({
+      title: t("artifacts.compareWith"),
+      value: String(pictures.peer.version),
+      options: pictures.others.map(({ version }) => ({
+        key: String(version),
+        label: t("artifacts.imageVersion", { version }),
+      })),
+    });
+    if (key) pictures.compare(Number(key));
+  };
+  return (
+    <View style={styles.pair}>
+      {pictures.pair.map(({ version }, i) => {
+        const label = t("artifacts.imageVersion", { version });
+        return (
+          <View key={version} style={styles.pane}>
+            <View style={[styles.print, styles.center]}>
+              <VersionImage
+                id={pictures.id}
+                version={version}
+                label={label}
+                size={shares[i]}
+                onSize={(width, height) => setLoaded((s) => ({ ...s, [version]: { width, height } }))}
+              />
+            </View>
+            <View style={styles.caption}>
+              {version === pictures.shown ? (
+                <View
+                  style={styles.chosen}
+                  accessible
+                  accessibilityLabel={`${t("artifacts.selectedVersion")}, ${label}`}
+                >
+                  <Icon name="check" size={16} color={WHITE} />
+                  <Text variant="footnote" style={{ color: WHITE }}>
+                    {label}
+                  </Text>
+                </View>
+              ) : pictures.others.length > 1 ? (
+                <Button
+                  variant="secondary"
+                  size="sm"
+                  label={label}
+                  hint={t("artifacts.compareWith")}
+                  onPress={() => void choose()}
+                />
+              ) : (
+                <Text variant="footnote" style={{ color: WHITE }}>
+                  {label}
+                </Text>
+              )}
+            </View>
+          </View>
+        );
+      })}
+    </View>
+  );
+}
+
+function VersionImage({
+  id,
+  version,
+  label,
+  size,
+  onSize,
+}: {
+  id: string;
+  version: number;
+  label: string;
+  size: ReturnType<typeof pictureShares>[number] | undefined;
+  onSize: (width: number, height: number) => void;
+}) {
+  const { t } = useTranslation();
+  const picture = useLightPicture(useOrgId(), id, version, "view");
+  const [failed, setFailed] = useState(false);
+  if (failed || picture.isError)
+    return (
+      <Text variant="footnote" style={{ color: WHITE }}>
+        {t("files.previewFailed")}
+      </Text>
+    );
+  if (!picture.source) return <ActivityIndicator color={WHITE} />;
+  return (
+    <Image
+      source={picture.source}
+      contentFit="contain"
+      style={size}
+      accessible
+      accessibilityLabel={label}
+      onLoad={({ source }) => onSize(source.width, source.height)}
+      onError={() => setFailed(picture.fail())}
+    />
+  );
+}
+
 function Page({
   id,
   version,
@@ -480,7 +623,7 @@ function Chrome({
 }: {
   visible: boolean;
   drag: SharedValue<number>;
-  style: object[];
+  style: StyleProp<ViewStyle>;
   children: ReactNode;
 }) {
   const shown = useSharedValue(1);
@@ -491,7 +634,7 @@ function Chrome({
     opacity: shown.value * (1 - Math.min(Math.abs(drag.value) / 80, 1)),
   }));
   return (
-    <Animated.View pointerEvents={visible ? "box-none" : "none"} style={[...style, anim]}>
+    <Animated.View pointerEvents={visible ? "box-none" : "none"} style={[style, anim]}>
       {children}
     </Animated.View>
   );
@@ -580,6 +723,12 @@ const styles = StyleSheet.create({
   bold: { fontWeight: "600" },
   round: { width: ROUND, height: ROUND, borderRadius: ROUND / 2 },
   center: { alignItems: "center", justifyContent: "center" },
+  inFlow: { position: "relative" },
+  pair: { flex: 1, flexDirection: "row", gap: 8, paddingHorizontal: SCREEN_X, paddingBottom: 8 },
+  pane: { flex: 1, gap: 8 },
+  print: { flex: 1 },
+  caption: { minHeight: 44, alignItems: "center", justifyContent: "center" },
+  chosen: { flexDirection: "row", gap: 4, alignItems: "center" },
   sides: { position: "absolute", left: 0, right: 0, height: ROUND },
   side: { position: "absolute", top: 0 },
   bottom: { position: "absolute", left: 0, right: 0, bottom: 0, paddingHorizontal: SCREEN_X, gap: 12 },
