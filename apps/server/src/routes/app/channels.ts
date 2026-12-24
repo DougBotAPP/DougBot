@@ -27,7 +27,7 @@ import {
   unpinMessage,
   updateChannel,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
 import { imageFile } from "../../http/image-file";
 import {
@@ -39,7 +39,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 import { Channel, ChannelCategory, Message } from "./schemas";
 
@@ -78,21 +78,19 @@ const Pin = z
 export function channelRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   app.use("/channel-icons/*", requireSession(deps.auth));
   const opts = { pubsub: adapters.pubsub };
   const icons = { db, blobs: adapters.platformBlobs, pubsub: adapters.pubsub };
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/channels/{channelId}/leave",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/channels/{channelId}/leave",
+    {
       summary: "Leave a channel",
       request: { params: ChannelParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -101,16 +99,13 @@ export function channelRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/channels/{channelId}/members/people/{userId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/channels/{channelId}/members/people/{userId}",
+    {
       summary: "Remove a person from a channel (creator or admin)",
       request: { params: ChannelParams.extend({ userId: z.string() }) },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, channelId, userId } = c.req.valid("param");
       await removeChannelMember(db, c.get("user").id, orgId, channelId, { userId }, opts);
@@ -118,16 +113,13 @@ export function channelRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/channels/{channelId}/members/agents/{agentId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/channels/{channelId}/members/agents/{agentId}",
+    {
       summary: "Remove an agent from a channel (creator or admin)",
       request: { params: ChannelParams.extend({ agentId: z.uuid() }) },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, channelId, agentId } = c.req.valid("param");
       await removeChannelMember(db, c.get("user").id, orgId, channelId, { agentId }, opts);
@@ -135,19 +127,16 @@ export function channelRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/channels/{channelId}/members/agents/{agentId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/channels/{channelId}/members/agents/{agentId}",
+    {
       summary: "Turn an agent's auto-reply in this channel on or off (creator, admin or the agent's owner)",
       request: {
         params: ChannelParams.extend({ agentId: z.uuid() }),
         body: body(z.object({ autoReply: z.boolean() })),
       },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, channelId, agentId } = c.req.valid("param");
       await setChannelAgentAutoReply(
@@ -163,16 +152,13 @@ export function channelRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/channels/{channelId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/channels/{channelId}",
+    {
       summary: "Archive a channel (creator or admin)",
       request: { params: ChannelParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       await archiveChannel(db, c.get("user").id, orgId, channelId, opts);
@@ -180,12 +166,9 @@ export function channelRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/channels/{channelId}/delete",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/channels/{channelId}/delete",
+    {
       summary: "Delete a channel for good (owners and admins; never #general)",
       description:
         "Archived and marked deleted at once, its name freed and its routines removed; its messages, threads, files and the agents' memory of it are purged right after.",
@@ -196,7 +179,7 @@ export function channelRoutes(deps: AppDeps) {
         ),
       },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       await deleteChannel(
@@ -210,12 +193,9 @@ export function channelRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/archived-channels",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/archived-channels",
+    {
       summary: "Archived channels the caller may bring back (their creator or who manages channels), the latest first",
       request: { params: OrgParams },
       responses: {
@@ -234,23 +214,20 @@ export function channelRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       return c.json({ channels: await listArchivedChannels(db, c.get("user").id, orgId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/channels/{channelId}/unarchive",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/channels/{channelId}/unarchive",
+    {
       summary: "Bring an archived channel back as it was (creator or admin): the undo after archiving",
       request: { params: ChannelParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       await unarchiveChannel(db, c.get("user").id, orgId, channelId, opts);
@@ -258,12 +235,9 @@ export function channelRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/channels/{channelId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/channels/{channelId}",
+    {
       summary: "Rename, change display name, topic or who may join (creator or admin)",
       request: {
         params: ChannelParams,
@@ -300,7 +274,7 @@ export function channelRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Channel), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       const r = await updateChannel(db, c.get("user").id, orgId, channelId, c.req.valid("json"), opts);
@@ -330,12 +304,9 @@ export function channelRoutes(deps: AppDeps) {
   );
 
   // The channel's photo, like a group's picture: whoever may rename it; the workspace logo's checks and storage.
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/channels/{channelId}/icon",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/channels/{channelId}/icon",
+    {
       summary:
         "Set the channel's photo (JPEG, PNG or WebP up to 2 MB; metadata is removed). Whoever may rename the channel.",
       request: {
@@ -356,7 +327,7 @@ export function channelRoutes(deps: AppDeps) {
         429: errorResponse("Too many photo changes"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       const limit = await adapters.rateLimiter.consume(`channel-icon:${channelId}`, { limit: 20, windowMs: 3600_000 });
@@ -365,16 +336,13 @@ export function channelRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/channels/{channelId}/icon",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/channels/{channelId}/icon",
+    {
       summary: "Remove the channel's photo (back to the #). Whoever may rename the channel.",
       request: { params: ChannelParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       await removeChannelIcon(icons, c.get("user").id, orgId, channelId);
@@ -395,19 +363,16 @@ export function channelRoutes(deps: AppDeps) {
     ),
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/channels/{channelId}/permissions",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/channels/{channelId}/permissions",
+    {
       summary: "The channel's exceptions to the workspace's keys, per role or person (ADR 0134; who manages it)",
       request: { params: ChannelParams },
       responses: {
         200: json(z.object({ keys: z.array(z.enum(CHANNEL_KEYS)), overrides: z.array(ChannelOverride) })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       const r = await listChannelOverrides(db, c.get("user").id, orgId, channelId);
@@ -415,12 +380,9 @@ export function channelRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/channels/{channelId}/permissions",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/channels/{channelId}/permissions",
+    {
       summary:
         "Set one exception of the channel (ADR 0134); empty allow and deny remove it (204). 403 `channel.permission_forbidden`: a key you don't hold here, a role or person not below you, or yourself",
       request: {
@@ -434,7 +396,7 @@ export function channelRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(ChannelOverride), 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       const row = await setChannelOverride(db, c.get("user").id, orgId, channelId, c.req.valid("json"), opts);
@@ -444,16 +406,13 @@ export function channelRoutes(deps: AppDeps) {
 
   // ── Sidebar categories (ADR 0080): the org's layout, the same for everyone ──
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/channel-categories",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/channel-categories",
+    {
       summary: "The sidebar's channel categories, in order",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ categories: z.array(ChannelCategory) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const rows = await listChannelCategories(db, c.get("user").id, orgId);
@@ -461,12 +420,9 @@ export function channelRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/channel-categories",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/channel-categories",
+    {
       summary: "Create a category at the end of the sidebar, optionally with channels (admins)",
       request: {
         params: OrgParams,
@@ -478,7 +434,7 @@ export function channelRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(ChannelCategory, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const r = await createChannelCategory(db, c.get("user").id, orgId, c.req.valid("json"), opts);
@@ -486,16 +442,13 @@ export function channelRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/channel-categories/{categoryId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/channel-categories/{categoryId}",
+    {
       summary: "Rename a category (admins)",
       request: { params: CategoryParams, body: body(z.object({ name: z.string().min(1).max(40) })) },
       responses: { 200: json(ChannelCategory), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, categoryId } = c.req.valid("param");
       const r = await renameChannelCategory(db, c.get("user").id, orgId, categoryId, c.req.valid("json"), opts);
@@ -503,16 +456,13 @@ export function channelRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/channel-categories/{categoryId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/channel-categories/{categoryId}",
+    {
       summary: "Delete a category; its channels go on top, with none (admins)",
       request: { params: CategoryParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, categoryId } = c.req.valid("param");
       await deleteChannelCategory(db, c.get("user").id, orgId, categoryId, opts);
@@ -520,19 +470,16 @@ export function channelRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/channel-categories/{categoryId}/place",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/channel-categories/{categoryId}/place",
+    {
       summary: "Move a category before another one, or to the end (admins)",
       request: {
         params: CategoryParams,
         body: body(z.object({ beforeCategoryId: z.uuid().nullable().openapi({ description: "Null: to the end." }) })),
       },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, categoryId } = c.req.valid("param");
       await placeChannelCategory(db, c.get("user").id, orgId, categoryId, c.req.valid("json"), opts);
@@ -540,12 +487,9 @@ export function channelRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/channels/{channelId}/place",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/channels/{channelId}/place",
+    {
       summary: "Put a channel in a category, before another channel or at its end (creator or admin)",
       request: {
         params: ChannelParams,
@@ -557,7 +501,7 @@ export function channelRoutes(deps: AppDeps) {
         ),
       },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       await placeChannel(db, c.get("user").id, orgId, channelId, c.req.valid("json"), opts);
@@ -565,12 +509,9 @@ export function channelRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/channels/{channelId}/roster",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/channels/{channelId}/roster",
+    {
       summary: "Channel members with names (people and agents)",
       request: { params: ChannelParams },
       responses: {
@@ -590,7 +531,7 @@ export function channelRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       await requireChannelAccess(db, c.get("user").id, orgId, channelId);
@@ -622,51 +563,42 @@ export function channelRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/channels/{channelId}/pins",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/channels/{channelId}/pins",
+    {
       summary: "Pinned messages of a channel or DM, newest pin first",
       request: { params: ChannelParams },
       responses: { 200: json(z.object({ pins: z.array(Pin) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, channelId } = c.req.valid("param");
       return c.json({ pins: await listPins(db, c.get("user").id, orgId, channelId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/channels/{channelId}/pins/{messageId}",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/channels/{channelId}/pins/{messageId}",
+    {
       summary: "Pin a message (anyone who can post here; pinning again keeps the first pin)",
       description:
         "Members of the channel or DM see `message.pinned`. At most 100 pins per conversation (`pins.limit`).",
       request: { params: PinParams },
       responses: { 200: json(Pin), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, channelId, messageId } = c.req.valid("param");
       return c.json(await pinMessage({ db, pubsub: opts.pubsub }, c.get("user").id, orgId, channelId, messageId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/channels/{channelId}/pins/{messageId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/channels/{channelId}/pins/{messageId}",
+    {
       summary: "Unpin a message (anyone who can post here)",
       description: "Members see `message.unpinned`. Not pinned: nothing changes.",
       request: { params: PinParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, channelId, messageId } = c.req.valid("param");
       await unpinMessage({ db, pubsub: opts.pubsub }, c.get("user").id, orgId, channelId, messageId);

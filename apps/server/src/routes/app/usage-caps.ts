@@ -7,8 +7,8 @@ import {
   setAgentUsageCaps,
   setUsageCaps,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
-import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, security } from "./context";
+import { z } from "@hono/zod-openapi";
+import { type AppDeps, body, createAppRouter, errors, json, OrgParams, requireSession, sessionRoutes } from "./context";
 
 const tags = ["Usage"];
 
@@ -106,60 +106,49 @@ const AgentParams = OrgParams.extend({ agentId: z.uuid() });
 export function usageCapsRoutes(deps: AppDeps) {
   const { db } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/usage/caps",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/usage/caps",
+    {
       summary: "Workspace and agent daily/monthly usage caps and current UTC progress",
       request: { params: OrgParams },
       responses: { 200: json(UsageCapsViewSchema), ...errors },
-    }),
+    },
     async (c) => c.json(await getUsageCapsView(db, c.get("user").id, c.req.valid("param").orgId), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/usage/caps",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/usage/caps",
+    {
       summary: "Configure workspace daily/monthly usage caps and enforcement mode",
       request: { params: OrgParams, body: body(SetUsageCapsBody) },
       responses: { 200: json(UsageCapsViewSchema), ...errors },
-    }),
+    },
     async (c) => c.json(await setUsageCaps(db, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json")), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/usage/caps",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/usage/caps",
+    {
       summary: "One agent's daily/monthly usage caps and current UTC progress",
       request: { params: AgentParams },
       responses: { 200: json(AgentUsageCapsViewSchema), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json(await getAgentUsageCapsView(db, c.get("user").id, orgId, agentId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/agents/{agentId}/usage/caps",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/agents/{agentId}/usage/caps",
+    {
       summary: "Configure an agent's daily/monthly usage caps",
       request: { params: AgentParams, body: body(CapLimitsSchema) },
       responses: { 200: json(AgentUsageCapsViewSchema), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json(await setAgentUsageCaps(db, c.get("user").id, orgId, agentId, c.req.valid("json")), 200);

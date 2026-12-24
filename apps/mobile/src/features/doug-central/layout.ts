@@ -9,8 +9,6 @@
 
 /** From this width the window is a tablet's (an iPad in portrait, an Android tablet). */
 export const TABLET_MIN = 768;
-/** An iPad lying down (or a large one standing): the widest page. */
-export const WIDE_MIN = 1024;
 /** From this width, lying down, a Doug's conversation sits beside the list. */
 export const SPLIT_MIN = 900;
 /** The page's widest column on a tablet. */

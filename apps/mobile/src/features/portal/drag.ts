@@ -177,10 +177,6 @@ export function pagedTo(scroll: number, dir: -1 | 1, step: number, count: number
   return Math.min(count - 1, Math.max(0, at + dir)) * step;
 }
 
-/** How long the finger rests at the board's side before it pages, and between pages while it stays. */
-export const PAGE_DWELL_MS = 300;
-export const PAGE_EVERY_MS = 1000;
-
 /**
  * Horizontal board edge auto-scroll velocity in content points per second while a finger rests near the left or
  * right edge of the viewport (`width`). Speed ramps quadratically deeper in the edge zone and scales inversely with

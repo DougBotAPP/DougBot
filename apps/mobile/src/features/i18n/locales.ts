@@ -34,11 +34,6 @@ export function loadFeatureLocale(code: AppLocale): LocaleStrings {
   return entry;
 }
 
-/** Whether `code` has already been parsed into memory in this process. */
-export function isFeatureLocaleLoaded(code: AppLocale): boolean {
-  return loaded[code] !== undefined;
-}
-
 /** The screens' strings per language, backed by lazy getters so unaccessed locales stay unparsed. */
 export const FEATURES = {} as Record<AppLocale, LocaleStrings>;
 for (const code of Object.keys(LOADERS) as AppLocale[]) {

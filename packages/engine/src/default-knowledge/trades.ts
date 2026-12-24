@@ -25,6 +25,20 @@ const HOW_TO_DELIVER = `## Como entregar (vale para todo o guia)
 /** Whole words, accents included (`\b` ends a word before "ê" in "apê"). */
 const word = (list: string) => new RegExp(`(?<![\\p{L}\\p{N}])(?:${list})(?![\\p{L}\\p{N}])`, "iu");
 
+/** A source file's path, a program run in a terminal, or a source folder. */
+const CODE_TALK =
+  /[\w-]\.(?:[cm]?[jt]sx?|py|rb|go|rs|java|kt|swift|cpp|cs|php|sh|sql|vue|svelte)\b|(?<![\w/])(?:src|tests?)\/|`(?:bun|npm|pnpm|yarn|npx|node|deno|pytest|python3?|cargo|go|make|git|docker)\s[^`]*`/i;
+
+/**
+ * The words without the lines that talk about code: "corrija o frete em `src/shipping.ts`" is a programmer's request,
+ * and a shop's guide would only cost it a step.
+ */
+const withoutCodeTalk = (text: string) =>
+  text
+    .split("\n")
+    .filter((line) => !CODE_TALK.test(line))
+    .join("\n");
+
 // ── Saúde ─────────────────────────────────────────────────────────────────────
 
 const HEALTH = word(
@@ -218,7 +232,7 @@ function trade(
     description,
     hint,
     standing: true,
-    matches: (text: string) => pattern.test(text),
+    matches: (text: string) => pattern.test(withoutCodeTalk(text)),
     body: `${body}\n${HOW_TO_DELIVER}`,
   };
 }

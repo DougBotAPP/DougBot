@@ -4,11 +4,6 @@ import { findChromeExecutable } from "../chrome-path";
 import { createServerBrowser, findAgentBrowser } from "./driver";
 import { type BrowserProxyOptions, startBrowserProxy } from "./proxy";
 
-/** Whether a Chrome is here for `agent-browser` to start, on any system (`chrome-path.ts`). */
-export function chromeFound(): boolean {
-  return findChromeExecutable() !== null;
-}
-
 /**
  * The Doug's browser on this server at boot (docs/adr/doug-0062-doug-server-browser.md), or null with the reason
  * logged: switched off, no `agent-browser`, or no Chrome.

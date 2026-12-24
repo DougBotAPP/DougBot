@@ -354,15 +354,6 @@ export async function feedReadSoon(db: Database, now = new Date()) {
     .onConflictDoUpdate({ target: state.id, set: { dueAt: now } });
 }
 
-/** What this server knows of the feed, for its people. */
-export async function marketplaceFeedState(db: Database) {
-  const [row] = await db.select().from(state).where(eq(state.id, 1));
-  return {
-    fetchedAt: row?.fetchedAt?.toISOString() ?? null,
-    lastError: row?.lastError ?? null,
-  };
-}
-
 async function askStatus(
   source: MarketplaceFeedSource,
   db: Database,

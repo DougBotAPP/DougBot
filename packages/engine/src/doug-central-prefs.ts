@@ -1,17 +1,11 @@
+import type { DougCentralPrefs } from "@dougbot/ui/doug-central";
+
 /**
  * The person's Doug Central choices (`users.doug_central`, docs/adr/doug-0212-doug-central.md), read without any of
  * Doug Central's reads: the right hand's prompt and `GET /me` read them on every turn and every open.
  */
 
-/** The person's Doug Central choices, across all their workspaces. */
-export interface DougCentralPrefs {
-  /** They turned Doug Central on. */
-  enabled: boolean;
-  /** They said no to the offer: the app never offers it again (they can still turn it on). */
-  offerDismissed: boolean;
-  /** The app opens in Doug Central (only while it is on). */
-  startHere: boolean;
-}
+export type { DougCentralPrefs } from "@dougbot/ui/doug-central";
 
 /** The stored choices, read safely: an unknown key or value is no choice. */
 export function dougCentralPrefsOf(stored: unknown): DougCentralPrefs {

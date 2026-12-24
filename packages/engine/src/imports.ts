@@ -1,6 +1,7 @@
 import type { BlobStoreResolver, PubSub } from "@dougbot/adapters";
 import { and, type Database, eq, inArray, isNull, like, or, schema, sql } from "@dougbot/db";
 import { isCustomModel, isKnownModel, isOpenRouterModel } from "@dougbot/providers";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { driveFolder, isIdHandle, isSecretFile } from "@dougbot/ui/names";
 import { createAgent, freeHandle, HANDLE_PATTERN, updateAgent } from "./agents";
 import { type AgentAppearance, setAgentAppearance, validateAppearance } from "./appearance";
@@ -37,28 +38,14 @@ export interface MigrationBundle {
   leftOut: { kind: string; label: string }[];
 }
 
-export interface BundleAgent {
-  key: string;
-  name: string;
-  handle: string;
-  role: string;
-  instructions: string;
-  model: string | null;
-  appearance: { color?: string; eyes?: string; accessory?: string };
-  skills: string[];
-}
+export type BundleAgent = AppApi.BundleAgent;
 
 export interface BundleSkill {
   key: string;
   markdown: string;
 }
 
-export interface BundleChannel {
-  key: string;
-  name: string;
-  topic: string;
-  agents: { key: string; autoReply: boolean }[];
-}
+export type BundleChannel = AppApi.BundleChannel;
 
 /** Our schedule rule as the client's `ApiRule` (the picker's `once`, nulls, the zone left out); checked here. */
 export type BundleRule = Omit<ScheduleRule, "freq" | "timezone" | "start" | "bySetPos"> & {
@@ -92,19 +79,7 @@ export interface BundleNote {
 export const IMPORT_KINDS = ["agent", "skill", "channel", "routine", "note"] as const;
 export type ImportItemKind = (typeof IMPORT_KINDS)[number];
 
-export type ImportSkipReason =
-  | "exists"
-  | "model_not_in_catalog"
-  | "invalid_skill"
-  | "schedule_unsupported"
-  | "schedule_in_past"
-  | "secret_like"
-  | "agent_not_picked"
-  | "channel_not_picked"
-  | "invalid"
-  | "failed"
-  /** A note on a created routine: its agent already had the most active routines, so it arrived paused. */
-  | "too_many_routines";
+export type ImportSkipReason = AppApi.ImportSkipReason;
 
 export interface ImportItemResult {
   kind: ImportItemKind;

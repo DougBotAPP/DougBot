@@ -125,6 +125,44 @@ export const SELF_REPORT_NOTICES: readonly NoticeKind[] = [
   "provider_retrying",
 ];
 
+/**
+ * Extracts all consultation IDs referenced by a `consult_reply` notice message's `meta`.
+ * Returns `null` when the message is NOT a `consult_reply` notice, or `{ ids, syntheticFailure }`.
+ */
+export function consultReplyMetaOf(
+  meta: Record<string, unknown> | null | undefined,
+): { ids: string[]; syntheticFailure: boolean } | null {
+  const notice = meta?.notice as { kind?: unknown; refs?: Record<string, unknown> } | undefined;
+  if (notice?.kind !== "consult_reply") return null;
+  const refs = notice.refs ?? {};
+  const syntheticFailure = refs.syntheticFailure === true || refs.syntheticFailure === "1";
+  const ids = new Set<string>();
+  if (Array.isArray(refs.consultationIds)) {
+    for (const id of refs.consultationIds) {
+      if (typeof id === "string" && id) ids.add(id);
+    }
+  } else if (typeof refs.consultationIds === "string" && refs.consultationIds) {
+    for (const id of refs.consultationIds.split(",")) {
+      const trimmed = id.trim();
+      if (trimmed) ids.add(trimmed);
+    }
+  }
+  if (typeof refs.consultationId === "string" && refs.consultationId) ids.add(refs.consultationId);
+  const direct = (meta?.consultation as { id?: unknown } | undefined)?.id;
+  if (typeof direct === "string" && direct) ids.add(direct);
+  return { ids: [...ids], syntheticFailure };
+}
+
+/** Only real replies count as consumed once the requester finishes (ADR doug-0090). */
+export function realReplyIds(meta: Record<string, unknown> | null | undefined) {
+  const reply = consultReplyMetaOf(meta);
+  return reply && !reply.syntheticFailure ? reply.ids : [];
+}
+
+/** A tell_agent note whose sender expects no answer (ADR doug-0090). */
+export const isHeadsUp = (meta: Record<string, unknown> | null | undefined) =>
+  (meta?.agentNote as { headsUp?: unknown } | undefined)?.headsUp === true;
+
 /** Agent-only or quiet, in SQL, on a message's `meta`: left out of previews, unread counts and thread activity. */
 export const quietNoticeSql = (meta: SQL): SQL =>
   sql`(${agentOnlyNoticeSql(meta)} or coalesce(${meta}->'notice'->>'kind', '') in (${sql.join(

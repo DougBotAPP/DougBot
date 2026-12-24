@@ -4,6 +4,7 @@ import {
   decodeEntities,
   disguisedSpans,
   foldDisguised,
+  type HtmlHeading,
   htmlToText,
   replaceSpans,
   withoutCode,
@@ -428,9 +429,10 @@ function inspect(html: string) {
 export function screenHtmlPage(
   url: string | null | undefined,
   html: string,
+  headings?: HtmlHeading[],
 ): { report: HiddenInstructions; html: string; text: string } {
   const found = inspect(html);
-  const read = screenPageText(url, htmlToText(found.html));
+  const read = screenPageText(url, htmlToText(found.html, headings));
   for (const k of read.report.kinds) found.kinds.add(k);
   const text = found.kinds.has("unicode_tags") ? withoutTagWriting(read.text) : read.text;
   return { report: reportOf(url, found.kinds), html: found.html, text };

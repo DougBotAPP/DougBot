@@ -18,11 +18,9 @@ import { router } from "@/ui/navigation";
 import { useSimpleMode } from "@/ui/simple-mode";
 import { ownSource } from "../review/media";
 import { useColors, useOrgId, useWhen } from "../shared/hooks";
-import { Tile } from "../shared/parts";
 import { usePersonPhoto } from "../shared/photo";
 import { usePortalWords } from "./hooks";
-import { CLIENT_COLOR, coverOf, fileKind, inApprovalLook, STATUS_LOOK, stageDot } from "./model";
-import type { PortalWords } from "./words";
+import { CLIENT_COLOR, fileKind, inApprovalLook, STATUS_LOOK, stageDot } from "./model";
 
 /** Opens a client's board, one card, or one post at the portal no card stands for. */
 export const openClient = (client: string) => router.push(`/portal/client/${encodeURIComponent(client)}`);
@@ -85,15 +83,6 @@ export function ClientMark({
   );
 }
 
-/** How many a group holds, at the end of its header's line. */
-export function HeaderCount({ count }: { count: number }) {
-  return (
-    <Text variant="footnote" tone="faint" style={styles.count}>
-      {String(count)}
-    </Text>
-  );
-}
-
 /** Where a piece of work is (ADR 9001 §8): the stage's word after a dot in its colour. Automatic: nobody types it. */
 export function StageChip({ stage }: { stage: PortalColumn }) {
   const w = usePortalWords();
@@ -121,41 +110,6 @@ export function StagePill({ stage, label }: { stage: PortalColumn; label?: strin
       <Text variant="caption" style={[styles.pillWord, { color: c.ink2 }]}>
         {label ?? (stage === "posted" ? w.status.published : w.columns[stage])}
       </Text>
-    </View>
-  );
-}
-
-/** A count's dot, in the stage it counts (the brand's colors). */
-const countDot = (key: "open" | "approval" | "adjusting", dark: boolean) =>
-  stageDot(key === "open" ? "doing" : key, dark);
-
-/**
- * A client's counts (`clientCounts`) as small chips: a dot in the stage's color, the number and its words. Only what
- * came back from the client (adjusting) takes the waiting tone.
- */
-export function CountChips({
-  w,
-  counts,
-}: {
-  w: PortalWords;
-  counts: readonly { key: "open" | "approval" | "adjusting"; count: number }[];
-}) {
-  const c = useColors();
-  const { scheme } = useTheme();
-  const words = { open: w.open, approval: w.inApproval, adjusting: w.inAdjust };
-  return (
-    <View style={styles.counts}>
-      {counts.map(({ key, count }) => {
-        const wait = key === "adjusting";
-        return (
-          <View key={key} style={[styles.count1, { backgroundColor: wait ? `${c.amber}22` : c.chip }]}>
-            <View style={[styles.pillDot, { backgroundColor: countDot(key, scheme === "dark") }]} />
-            <Text variant="caption" style={[styles.countWord, { color: wait ? c.amberInk : c.ink2 }]}>
-              {words[key](count)}
-            </Text>
-          </View>
-        );
-      })}
     </View>
   );
 }
@@ -201,26 +155,6 @@ export function InPortalApprovalBadge({ size = "sm", wide = false }: { size?: "s
       </RNText>
     </View>
   );
-}
-
-/** A row's picture: the card's first picture, a play tile for a video, else the type's tile. */
-export function CardCover({ files, size = 40 }: { files: readonly PortalCardFile[]; size?: number }) {
-  const api = useApi();
-  const orgId = useOrgId();
-  const c = useColors();
-  const cover = coverOf(files);
-  if (cover?.kind === "image") {
-    return (
-      <Image
-        source={ownSource(api.artifacts.fileUrl(orgId, cover.file.id))}
-        style={{ width: size, height: Math.round(size * 1.25), borderRadius: 6, backgroundColor: c.sunken }}
-        contentFit="cover"
-        recyclingKey={cover.file.id}
-        accessibilityIgnoresInvertColors
-      />
-    );
-  }
-  return <Tile icon={cover?.kind === "video" ? "play" : "image"} size={size} />;
 }
 
 /** Room a strip's tile takes: a portrait post (4:5), as feeds show them. */

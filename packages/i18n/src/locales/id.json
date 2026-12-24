@@ -2595,6 +2595,9 @@
       "noGemini": "Gemini Live tidak tersedia di sini.",
       "noGeminiKey": "Gemini Live butuh kunci Gemini di workspace ini.",
       "geminiApp": "Panggilan di sini memakai Gemini Live. Telepon dari web atau aplikasi desktop.",
+      "invalidApp": "Cukup sebutkan nama aplikasi tanpa membaca teks di layar.",
+      "invalidCommand": "Minta agen untuk menunjuk atau mengeklik, satu tindakan setiap kali.",
+      "pointerUnavailable": "Anda tidak dapat mengontrol penunjuk dalam panggilan ini.",
       "badLimit": "Batas berupa bilangan bulat kredit.",
       "agentForbidden": "Anda tidak dapat berbicara dengan agen ini di sini.",
       "tooManyAgents": "Satu panggilan maksimal dapat memiliki 5 agen."
@@ -9258,6 +9261,14 @@
       "connector": "Konektor"
     },
     "sign_document": {
+      "noSuggestion": "Aku tidak bisa membuat saran tanda tangan untuk nama ini. Gambar tanda tanganmu atau pilih gambar.",
+      "method": "Bagaimana kamu ingin menandatangani?",
+      "draw": "Gambar sendiri",
+      "upload": "Gambar",
+      "suggest": "Saran",
+      "choose": "Pilih gambar",
+      "invalidImage": "Gunakan PNG atau JPG maksimal 10 MB dengan tanda tangan yang terlihat jelas.",
+      "notice": "Dengan menandatangani, kamu mengizinkan DougBot menyertakan nama, alamat IP, tanggal, waktu, dan ID tanda tanganmu di PDF.",
       "title": "Tanda tangani {{name}}",
       "sign": "Tanda tangani",
       "decline": "Jangan tanda tangani",
@@ -9782,7 +9793,12 @@
       "pull_merged": "Me-merge pull request",
       "pull_updated": "Memperbarui branch pull request",
       "check_rerun": "Menjalankan ulang sebuah check",
-      "landed": "Memasukkan hasil kerja ke folder proyek"
+      "landed": "Memasukkan hasil kerja ke folder proyek",
+      "orca_linked": "Menautkan proyek ke Orca",
+      "bridge_started": "Memulai sesi di Orca atau T3 Code",
+      "bridge_sent": "Mengirim instruksi ke sesi Orca atau T3 Code",
+      "bridge_stopped": "Menghentikan sesi di Orca atau T3 Code",
+      "bridge_posted": "Mengirim ringkasan sesi ke percakapan"
     },
     "errors": {
       "notAllowed": "Hanya yang bekerja dengan agen ini yang melihat kodenya.",
@@ -9814,7 +9830,11 @@
       "notYourComputer": "Hanya yang menghubungkan komputer ini, atau administrator, yang bekerja di foldernya.",
       "notLocal": "Proyek ini tidak ada di foldermu.",
       "folderNotAllowed": "{{folder}} bukan proyek git di folder yang diizinkan untuk agen ini di {{computer}}.",
-      "folderOutdated": "{{computer}} perlu pembaruan DougBot untuk bekerja di foldermu."
+      "folderOutdated": "{{computer}} perlu pembaruan DougBot untuk bekerja di foldermu.",
+      "bridge": "Tindakan di Orca / T3 tidak bisa diselesaikan: {{why}}",
+      "sessionNotFound": "Sesi itu sudah tidak ada di folder misi ini.",
+      "commandsOff": "Perintah dinonaktifkan di komputer ini. Aktifkan Perintah di Preferensi.",
+      "t3AccountNotAllowed": "Kamu tidak punya akses ke akun AI misi ini di T3 Code."
     },
     "home": {
       "title": "Apa yang kita buat?",
@@ -9857,7 +9877,8 @@
         "test": "Menguji",
         "review": "Meninjau kode",
         "risks": "Mencari risiko",
-        "design": "Mengurus tampilan"
+        "design": "Mengurus tampilan",
+        "reproduce": "Mereproduksi bug dulu"
       },
       "delivers": "Yang diserahkan",
       "advice": "Pendapat",
@@ -9870,7 +9891,9 @@
       "addRisks": "Cari risiko",
       "addOther": "Agen lain",
       "newAgent": "Buat agen lain untuk membantu",
-      "does": "{{name}}: {{job}} ({{delivers}})"
+      "does": "{{name}}: {{job}} ({{delivers}})",
+      "addReproduce": "Reproduksi bug dulu",
+      "addReproduceRecording": "Kirim rekaman untuk mereproduksi bug dulu"
     },
     "links": {
       "title": "Koneksi",
@@ -9878,6 +9901,113 @@
       "connect": "Hubungkan {{name}}",
       "reconnect": "Hubungkan ulang {{name}}",
       "ask": "Admin yang menghubungkannya"
+    },
+    "bridge": {
+      "tab": "Orca & T3",
+      "title": "Orca dan T3 Code",
+      "subtitle": "Jalankan Orca dan T3 Code lewat MCP di folder branch yang sama.",
+      "refresh": "Muat ulang",
+      "checking": "Memeriksa komputer…",
+      "computer": "Di {{name}}",
+      "orca": "Orca",
+      "t3": "T3 Code (MCP)",
+      "toolState": {
+        "ready": "Siap",
+        "running": "Berjalan",
+        "standby": "Terpasang",
+        "not_installed": "Belum terpasang",
+        "not_running": "Belum dibuka",
+        "unreachable_boxed": "Runner terisolasi",
+        "system_mode": "Mode agen terisolasi",
+        "error": "Tidak tersedia"
+      },
+      "computerState": {
+        "no_computer": "Agen ini belum punya komputer.",
+        "offline": "{{name}} sedang offline.",
+        "outdated": "Perbarui aplikasi DougBot di {{name}} untuk memakai Orca dan T3 Code di tab DEV.",
+        "unreadable": "Daftar alat di {{name}} tidak bisa dibaca."
+      },
+      "orcaHint": {
+        "not_installed": "Pasang Orca di komputer ini untuk mengelola worktree dan agen lokal dari tab DEV.",
+        "not_running": "Untuk terhubung, buka Orca atau jalankan perintah orca serve di komputer ini.",
+        "unreachable_boxed": "Runner ini berjalan di lingkungan terisolasi dan tidak bisa terhubung ke Orca pribadimu.",
+        "system_mode": "Dalam mode sistem, tiap agen berjalan dengan akun pengguna terpisah sehingga tidak bisa mengakses Orca pribadimu.",
+        "pairerOnly": "Hanya orang yang menghubungkan komputer ini yang bisa memulai atau mengarahkan sesi Orca dari sini."
+      },
+      "t3Hint": {
+        "not_installed": "T3 Code akan terpasang otomatis saat pertama kali dijalankan.",
+        "standby": "Siap dijalankan lewat MCP saat kamu memulai thread.",
+        "accounts": "{{count}} akun AI disinkronkan",
+        "accounts_plural": "{{count}} akun AI disinkronkan"
+      },
+      "worktreeLinked": "Worktree tertaut ke Orca",
+      "worktreeUnlinked": "Belum tertaut ke Orca",
+      "projectLinked": "Proyek tertaut ke T3",
+      "projectUnlinked": "Proyek akan ditautkan ke T3 saat dijalankan",
+      "connectOrca": "Tautkan ke Orca",
+      "openOrca": "Buka di Orca",
+      "orcaConnected": "Repositori ditautkan ke Orca",
+      "orcaOpened": "Dibuka di Orca",
+      "startT3": "Mulai di T3 (MCP)",
+      "startT3Title": "Jalankan dengan T3 Code lewat MCP",
+      "startT3Placeholder": "Jelaskan apa yang perlu dibuat, diperbaiki, atau ditinjau oleh T3 Code di folder ini…",
+      "startT3Button": "Mulai thread di T3",
+      "t3Started": "Thread T3 Code dimulai",
+      "handoffBadge": "Dari Orca: {{title}}",
+      "clearHandoff": "Hapus tautan",
+      "sendToT3": "Kirim ke T3",
+      "startOrca": "Mulai di Orca",
+      "startOrcaPlaceholder": "Instruksi untuk agen Orca di folder ini…",
+      "startOrcaButton": "Jalankan di Orca",
+      "orcaStarted": "Agen Orca dijalankan",
+      "sessionsTitle": "Sesi di folder ini",
+      "noSessions": "Belum ada sesi Orca atau T3 Code di folder ini.",
+      "sessionState": {
+        "working": "Sedang bekerja",
+        "waiting": "Menunggu",
+        "idle": "Tidak aktif",
+        "done": "Selesai",
+        "failed": "Gagal",
+        "unknown": "Tidak diketahui"
+      },
+      "sessionKind": {
+        "thread": "Thread T3",
+        "agent": "Agen Orca",
+        "worker": "Worker Orca"
+      },
+      "read": "Baca",
+      "closeRead": "Tutup",
+      "steer": "Arahkan",
+      "steerPlaceholder": "Kirim instruksi lanjutan…",
+      "send": "Kirim",
+      "sent": "Instruksi terkirim",
+      "stop": "Hentikan",
+      "stopped": "Sesi dihentikan",
+      "bringToChat": "Kirim ke percakapan",
+      "broughtToChat": "Ringkasan dikirim ke percakapan misi",
+      "transcriptTitle": "Transkrip",
+      "transcriptTruncated": "Hanya bagian terbaru yang ditampilkan.",
+      "transcriptEmpty": "Belum ada keluaran yang direkam.",
+      "busyNotice": "{{tool}} sedang bekerja di folder ini ({{title}}). Hentikan sesi atau tunggu sampai selesai sebelum mengedit.",
+      "busyWorking": "{{tool}} sedang bekerja · {{title}}",
+      "busyWaiting": "{{tool}} menunggu jawaban · {{title}}",
+      "viewSession": "Lihat sesi",
+      "newThread": "Thread baru",
+      "newAgent": "Agen baru",
+      "agentLabel": "Agen",
+      "needsYou": "Menunggu jawabanmu",
+      "handoffDefaultPrompt": "Lanjutkan pekerjaan dari sesi ini dan periksa hasilnya.",
+      "handoffStillBusy": "{{tool}} masih bekerja di folder ini.",
+      "presets": {
+        "fixCheck": "Perbaiki check",
+        "fixCheckPrompt": "Cari tahu penyebab check gagal, atasi masalahnya, lalu periksa hasilnya.",
+        "reviewDiff": "Tinjau diff",
+        "reviewDiffPrompt": "Tinjau diff branch ini. Tunjukkan regresi dan risiko tanpa mengubah file.",
+        "runTests": "Jalankan tes",
+        "runTestsPrompt": "Jalankan tes yang relevan dan rangkum kegagalan jika ada.",
+        "reproduceBug": "Reproduksi bug",
+        "reproduceBugPrompt": "Reproduksi bug, lalu laporkan langkah-langkahnya dan kemungkinan penyebabnya."
+      }
     }
   },
   "inlineProposal": {
@@ -10995,6 +11125,7 @@
     "computerFilter": "Komputer",
     "allComputers": "Semua komputer",
     "primaryBadge": "Akun #1 · Utama",
+    "primaryShort": "Utama",
     "reserveBadge": "Cadangan #{{n}}",
     "isolatedBadge": "Terisolasi · Khusus",
     "pausedBadge": "Dijeda",
@@ -11004,6 +11135,18 @@
     "makePrimary": "Jadikan Akun #1",
     "roleLabel": "Peran akun",
     "roleQueue": "Antrean cadangan",
+    "unplaced": "Di luar antrean",
+    "joinQueue": "Tambahkan ke antrean",
+    "queueFull": "Antrean menampung 12 akun termasuk akun utama. Pisahkan atau jeda satu akun agar ada ruang.",
+    "signInNeeded": "Masuk lagi untuk memakai akun ini.",
+    "antigravityQuota": "Antigravity memiliki kuota terpisah untuk setiap grup model, terlepas dari aplikasi Gemini.",
+    "queueState": {
+      "active": "Berikutnya dalam antrean",
+      "ceiling": "Batas yang ditetapkan tercapai",
+      "near": "Mendekati batas",
+      "limited": "Mencapai batas",
+      "signed_out": "Sudah keluar"
+    },
     "roleIsolated": "Hanya terisolasi",
     "rolePaused": "Dijeda di sini",
     "ceilingLabel": "Batas pemakaian di aplikasi",
@@ -13377,7 +13520,7 @@
       "description": "Melihat proyek, deployment, log build, dan domainnya."
     },
     "vercel_deploys_write": {
-      "label": "Deploy",
+      "label": "Deploy ke Vercel",
       "description": "Mengulang deployment dan memasang deployment ke produksi. Masing-masing selalu meminta persetujuan."
     }
   },
@@ -19635,6 +19778,7 @@
     "approval": {
       "alwaysUnavailable": "Permintaan ini tidak bisa disetujui untuk seterusnya. Setujui yang ini saja.",
       "notEditable": "Permintaan ini tidak punya teks yang bisa Anda ubah.",
+      "pointChanged": "Target berubah atau sudah kedaluwarsa. Minta agen untuk menunjukkannya lagi.",
       "editsOnRefuse": "Penolakan tidak bisa mengubah pesan. Tulis di alasan apa yang perlu diubah.",
       "fieldNotEditable": "Bagian permintaan itu tidak bisa diubah.",
       "editInvalid": "Aplikasi tidak menerima teks itu. Periksa lalu coba lagi.",
@@ -19899,6 +20043,7 @@
       "connectionGone": "Koneksi GitHub yang membaca {{repo}} sudah tidak ada. Hubungkan GitHub lagi untuk memperbarui skill ini.",
       "linkHoldsSeveral": "Tautannya sekarang berisi beberapa skill. Pasang skill ini lagi dari foldernya sendiri.",
       "linkRenamed": "Tautannya sekarang berisi skill {{name}}.",
+      "nameMismatch": "Tautan mengarah ke skill lain. Periksa folder di tautan.",
       "noLink": "Hanya skill yang dipasang dari tautan yang diperbarui dari tautan itu.",
       "noPendingUpdate": "Tidak ada pembaruan skill ini yang menunggu.",
       "fileTooLarge": "{{name}} terlalu besar untuk .zip sebuah skill.",
@@ -21625,6 +21770,18 @@
       "title": "Eksekusi",
       "calls": "Panggilan model: {{n}}",
       "noCalls": "Tidak ada panggilan model dengan token.",
+      "newSession": "Sesi baru",
+      "resume": "Sesi dilanjutkan",
+      "route": {
+        "limit": "Beralih saat batas paket tercapai",
+        "ceiling": "Beralih saat batas DougBot tercapai",
+        "near": "Beralih saat mendekati batas",
+        "extra": "Beralih untuk menghindari biaya tambahan",
+        "provider": "Beralih setelah penyedia mengalami gangguan",
+        "reserve": "Akun cadangan",
+        "restart": "Dilanjutkan setelah dimulai ulang",
+        "afterWait": "Dilanjutkan setelah menunggu"
+      },
       "tools": "Alat: {{n}}",
       "noTools": "Tidak ada alat yang dipanggil.",
       "tool": "Alat",
@@ -22717,9 +22874,9 @@
       "title": "Atur ulang ruang kerja",
       "text": "Menghapus semua yang dibuat di dalamnya dan mulai lagi, dengan orang-orang yang sama."
     },
-    "goes": "Agen, percakapan, DM, file, tugas, rutinitas, dan memori",
+    "goes": "Doug dan agen lainnya, percakapan, DM, file, tugas, rutinitas, dan memori",
     "stays": "Orang, peran, undangan, akun AI, komputer, dan konektor",
-    "fresh": "Setelah itu ruang kerja terbuka seperti baru, dengan penyiapan awal",
+    "fresh": "Setelah itu penyiapan awal terbuka. Doug baru, tanpa riwayat, muncul setelah penyiapan selesai",
     "plan": "Paketnya tetap sama, tanpa tagihan baru",
     "now": "Terjadi seketika dan tidak bisa dibatalkan.",
     "title": "Atur ulang {{name}}?",
@@ -27652,13 +27809,16 @@
       "brain_interrupted": "{{brain}} berhenti sebelum selesai. Sudah dikerjakan, tidak diulang: {{tools}}.",
       "plan_limit_cut": "Aku berhenti di batas paket {{plan}}. Aku akan melanjutkan dari titik terakhir {{when}}, saat batasnya direset.",
       "plan_limit_cut_unknown": "Aku berhenti di batas paket {{plan}}. Aku akan melanjutkan dari titik terakhir begitu batasnya direset.",
+      "plan_ceiling_wait": "Akun {{plan}} mencapai batas {{percent}}% {{window}} yang ditetapkan di DougBot. Aku akan mencoba lagi {{when}}.",
+      "plan_ceiling_wait_unknown": "Akun {{plan}} mencapai batas {{percent}}% {{window}} yang ditetapkan di DougBot. Waktu reset belum dipastikan.",
       "plan_limit_wait": "Paket {{plan}} mencapai batasnya. Aku akan menjawab {{when}}, saat batasnya direset. Kalau dibuka lebih awal di {{plan}}, aku akan tahu dan langsung menjawab.",
       "plan_limit_wait_unknown": "Paket {{plan}} mencapai batasnya. Aku akan menjawab begitu batasnya direset.",
       "plan_account_moved": "Akun {{from}} mencapai batasnya. Aku lanjut dengan akun {{to}}.",
+      "plan_account_moved_ceiling": "Akun {{from}} mencapai batas yang ditetapkan di DougBot. Aku melanjutkan dengan {{to}}.",
       "plan_account_moved_line": "Akun {{from}} hampir mencapai batasnya. Saya lanjut dengan akun {{to}}.",
       "plan_account_moved_extra": "Akun {{from}} akan masuk ke penggunaan tambahan berbayar. Saya lanjut dengan akun {{to}}.",
       "plan_limit_all_wait": "Semua {{accounts}} akun {{plan}} mencapai batasnya. Aku akan menjawab {{when}}, saat akun pertama direset.",
-      "plan_limit_all_wait_unknown": "Semua {{accounts}} akun {{plan}} mencapai batasnya. Aku akan menjawab begitu salah satunya direset.",
+      "plan_limit_all_wait_unknown": "Semua {{accounts}} akun mencapai batasnya. Aku akan mencoba lagi begitu salah satunya tersedia.",
       "plan_model_limit_wait": "{{model}} mencapai batasnya sendiri di {{plan}}. Model lain di paket tetap berfungsi: ganti model {{agent}} atau tunggu sampai direset {{when}}.",
       "plan_model_limit_wait_unknown": "{{model}} mencapai batasnya sendiri di {{plan}}. Model lain di paket tetap berfungsi: ganti model {{agent}} atau tunggu sampai direset.",
       "plan_model_region_wait": "Model ini ({{model}}) butuh region Global yang dinyalakan di OpenCode (Settings › Privacy).",
@@ -27758,7 +27918,8 @@
       },
       "interrupted": "Terputus karena server dimulai ulang. Minta lagi untuk melanjutkan.",
       "step_limit": "Langkahku habis sebelum selesai.",
-      "stuck": "Aku macet dan berhenti sebelum selesai."
+      "stuck": "Aku macet dan berhenti sebelum selesai.",
+      "dev_bridge_posted": "Ringkasan dari {{tool}}: “{{title}}”."
     }
   },
   "contextMenu": {

@@ -130,117 +130,136 @@ function steerableBrain(reply: (messages: SteerMessage[]) => SteerReply) {
 const post = (fx: Fixture, body: string) =>
   postPersonMessage({ db: fx.db, pubsub: fx.pubsub }, fx.owner.id, fx.org.id, fx.general.id, { body });
 
-test("a message during a computer turn is handed to it live; read ones join it, unconfirmed ones go to the next turn", async () => {
-  f = await setup();
-  const fx = f;
-  await computerAgent(fx);
-  const events = fx.listen(fx.general.id);
-  const { brain, seen, handed, started, finish } = steerableBrain((messages) => ({
-    status: "accepted",
-    accepted: messages.map((m) => m.uuid),
-  }));
-  const handlers = createJobHandlers({
-    ...fx.jobDeps,
-    brains: { claude_code: () => brain },
-    machines: { status: async (id) => statusOf(id) },
-  });
-  await post(fx, "@dev roda os testes");
-  const drained = drainOutbox(fx.db, handlers);
-  await started.promise;
-  // The turn runs the tests (a tool): its answer is a result, which goes out as it is (ADR 0112 addendum of 2026-11-19).
-  const [atWork] = await fx.db.select().from(schema.agentRuns);
-  if (atWork) await addRunStep(fx.db, atWork, "tool_call", { toolUseId: "c-1", name: "Bash", input: {} });
+test.each([0, 200])(
+  "91e76c892b 50886491ce: a live read delayed by %i ms precedes the next turn's unconfirmed messages",
+  async (delay) => {
+    f = await setup();
+    const fx = f;
+    await computerAgent(fx);
+    const events = fx.listen(fx.general.id);
+    // A slow receipt must still arrive before a later turn reads what was returned to its inbox.
+    const publish = fx.pubsub.publish;
+    let firstRead = true;
+    fx.pubsub.publish = async (topic, event) => {
+      if (event.type === "agent.run.read" && firstRead) {
+        firstRead = false;
+        if (delay) await Bun.sleep(delay);
+      }
+      await publish(topic, event);
+    };
+    const { brain, seen, handed, started, finish } = steerableBrain((messages) => ({
+      status: "accepted",
+      accepted: messages.map((m) => m.uuid),
+    }));
+    const handlers = createJobHandlers({
+      ...fx.jobDeps,
+      brains: { claude_code: () => brain },
+      machines: { status: async (id) => statusOf(id) },
+    });
+    await post(fx, "@dev roda os testes");
+    const drained = drainOutbox(fx.db, handlers);
+    await started.promise;
+    // The turn runs the tests (a tool): its answer is a result, which goes out as it is (ADR 0112 addendum of 2026-11-19).
+    const [atWork] = await fx.db.select().from(schema.agentRuns);
+    if (atWork) await addRunStep(fx.db, atWork, "tool_call", { toolUseId: "c-1", name: "Bash", input: {} });
 
-  const first = await post(fx, "@dev e atualiza a doc");
-  const second = await post(fx, "@dev e o changelog");
-  // Each one went to the turn as it arrived, rendered like messages read between turns.
-  expect(handed).toHaveLength(2);
-  expect(handed[0]).toEqual([
-    { uuid: expect.any(String), text: expect.stringContaining("while you were working]: @dev e atualiza a doc") },
-  ]);
-  expect(handed[1]?.[0]?.text).toContain("@dev e o changelog");
-  const delivered = events.filter((e) => e.type === "agent.run.delivered");
-  expect(delivered.map((e) => e.messageIds)).toEqual([[first.id], [second.id]]);
-  // Nothing waits in the inbox while the turn has them.
-  const [running] = await fx.db.select().from(schema.agentRuns);
-  expect(running?.pendingMessageIds).toEqual([]);
+    const first = await post(fx, "@dev e atualiza a doc");
+    const second = await post(fx, "@dev e o changelog");
+    // Each one went to the turn as it arrived, rendered like messages read between turns.
+    expect(handed).toHaveLength(2);
+    expect(handed[0]).toEqual([
+      { uuid: expect.any(String), text: expect.stringContaining("while you were working]: @dev e atualiza a doc") },
+    ]);
+    expect(handed[1]?.[0]?.text).toContain("@dev e o changelog");
+    const delivered = events.filter((e) => e.type === "agent.run.delivered");
+    expect(delivered.map((e) => e.messageIds)).toEqual([[first.id], [second.id]]);
+    // Nothing waits in the inbox while the turn has them.
+    const [running] = await fx.db.select().from(schema.agentRuns);
+    expect(running?.pendingMessageIds).toEqual([]);
 
-  // The turn read only the first before it ended.
-  finish.open([{ type: "steer_read", uuids: [handed[0]?.[0]?.uuid ?? ""] }]);
-  await drained;
-  await drainOutbox(fx.db, handlers);
+    // The turn read only the first before it ended.
+    finish.open([{ type: "steer_read", uuids: [handed[0]?.[0]?.uuid ?? ""] }]);
+    await drained;
+    await drainOutbox(fx.db, handlers);
 
-  const read = events.filter((e) => e.type === "agent.run.read");
-  expect(read[0]?.messageIds).toEqual([first.id]);
-  // The unconfirmed one goes to the next turn's prompt (once), and is read then.
-  expect(seen).toHaveLength(2);
-  expect(seen[1]?.trigger).toContain("@dev e o changelog");
-  expect(seen[1]?.trigger).not.toContain("@dev e atualiza a doc");
-  expect(read.at(-1)?.messageIds).toEqual([second.id]);
-  const [run] = await fx.db.select().from(schema.agentRuns);
-  expect(run?.status).toBe("done");
-  expect(run?.pendingMessageIds).toEqual([]);
-  // Read mid-turn, it updates the task the judges hold the reply to (ADR 0112), not only the brain's prompt.
-  expect((run?.transcript as { request?: string } | null)?.request).toContain("e atualiza a doc");
-  const steps = await fx.db
-    .select()
-    .from(schema.agentRunSteps)
-    .where(eq(schema.agentRunSteps.runId, run?.id ?? ""));
-  expect(steps.some((s) => (s.data as { live?: boolean }).live === true)).toBe(true);
-  // The answer before the next turn, then the next turn's: one run, nothing lost.
-  const main = await listMessages(fx.db, fx.owner.id, fx.org.id, fx.general.id);
-  expect(main.map((m) => m.body)).toEqual([
-    "@dev roda os testes",
-    "@dev e atualiza a doc",
-    "@dev e o changelog",
-    "Feito.",
-    "Turn 2.",
-  ]);
-});
+    const read = events.filter((e) => e.type === "agent.run.read");
+    expect(read.map((event) => event.messageIds)).toEqual([[first.id], [second.id]]);
+    // The unconfirmed one goes to the next turn's prompt (once), and is read then.
+    expect(seen).toHaveLength(2);
+    expect(seen[1]?.trigger).toContain("@dev e o changelog");
+    expect(seen[1]?.trigger).not.toContain("@dev e atualiza a doc");
+    const [run] = await fx.db.select().from(schema.agentRuns);
+    expect(run?.status).toBe("done");
+    expect(run?.pendingMessageIds).toEqual([]);
+    // Read mid-turn, it updates the task the judges hold the reply to (ADR 0112), not only the brain's prompt.
+    expect((run?.transcript as { request?: string } | null)?.request).toContain("e atualiza a doc");
+    const steps = await fx.db
+      .select()
+      .from(schema.agentRunSteps)
+      .where(eq(schema.agentRunSteps.runId, run?.id ?? ""));
+    expect(steps.some((s) => (s.data as { live?: boolean }).live === true)).toBe(true);
+    // The answer before the next turn, then the next turn's: one run, nothing lost.
+    const main = await listMessages(fx.db, fx.owner.id, fx.org.id, fx.general.id);
+    expect(main.map((m) => m.body)).toEqual([
+      "@dev roda os testes",
+      "@dev e atualiza a doc",
+      "@dev e o changelog",
+      "Feito.",
+      "Turn 2.",
+    ]);
+  },
+);
 
-test("a burst before the first computer turn (ADR 0112): one turn whose prompt has all of it, as conversation lines", async () => {
-  // The window is measured from the message's own time, and a run claimed after it ends skips it: it has to outlast
-  // the claim on a loaded runner, or the follow-ups come after a turn already over.
-  f = await setup({ quietMs: 2000 });
-  const fx = f;
-  await computerAgent(fx);
-  const seen: BrainTurn[] = [];
-  const brain: Brain = {
-    kind: "claude_code",
-    async *run(turn: BrainTurn) {
-      seen.push({ ...turn, system: "", messages: [] });
-      yield { type: "done", text: "Bate: 42 nos dois." };
-    },
-  };
-  const handlers = createJobHandlers({
-    ...fx.jobDeps,
-    brains: { claude_code: () => brain },
-    machines: { status: async (id) => statusOf(id) },
-  });
-  await post(fx, "@dev oi");
-  const drained = drainOutbox(fx.db, handlers);
-  const start = Date.now();
-  for (;;) {
-    const status = (await fx.db.select().from(schema.agentRuns))[0]?.status;
-    if (status === "running") break;
-    if (status === "done") throw new Error("the run was claimed after its quiet window and answered alone");
-    if (Date.now() - start > 15000) throw new Error("the run never started");
-    await new Promise((r) => setTimeout(r, 5));
-  }
-  // No @ needed: the same person's follow-ups go to the agent still answering them (the floor).
-  await post(fx, "preciso de uma coisa");
-  await post(fx, "olha o relatório de ontem e me diz se bate com o quadro");
-  await drained;
-  await drainOutbox(fx.db, handlers);
-  expect(seen).toHaveLength(1);
-  expect(seen[0]?.trigger).toContain("@dev oi");
-  expect(seen[0]?.trigger).toContain("[ana]: preciso de uma coisa");
-  expect(seen[0]?.trigger).toContain("[ana]: olha o relatório de ontem");
-  expect(seen[0]?.trigger).not.toContain("while you were working");
-  const all = await fx.db.select().from(schema.agentRuns);
-  expect(all).toHaveLength(1);
-  expect(all[0]?.status).toBe("done");
-});
+test.each([1, 2, 4])(
+  "d5e5b6bcad bdd10a3d90: a burst of %i additions before the first turn reaches one prompt in order",
+  async (count) => {
+    f = await setup({ quietMs: 1 });
+    const fx = f;
+    await computerAgent(fx);
+    const seen: BrainTurn[] = [];
+    const brain: Brain = {
+      kind: "claude_code",
+      async *run(turn: BrainTurn) {
+        seen.push({ ...turn, system: "", messages: [] });
+        yield { type: "done", text: "Bate: 42 nos dois." };
+      },
+    };
+    let claimed = false;
+    const lines = Array.from({ length: count }, (_, i) => `confira também a entrega ${i + 1}`);
+    const handlers = createJobHandlers({
+      ...fx.jobDeps,
+      brains: { claude_code: () => brain },
+      machines: {
+        async status(id) {
+          // The worker has claimed the run but has not read its inbox. Wait for every
+          // follow-up to commit here, even when the claim outlasts the quiet window.
+          if (!claimed) {
+            claimed = true;
+            for (const line of lines) await post(fx, line);
+          }
+          return statusOf(id);
+        },
+      },
+    });
+    await post(fx, "@dev oi");
+    await drainOutbox(fx.db, handlers);
+    expect(seen).toHaveLength(1);
+    expect(seen[0]?.trigger).toContain("@dev oi");
+    const trigger = seen[0]?.trigger ?? "";
+    let at = trigger.indexOf("@dev oi");
+    for (const line of lines) {
+      const text = `[ana]: ${line}`;
+      const next = trigger.indexOf(text);
+      expect(next).toBeGreaterThan(at);
+      expect(trigger.lastIndexOf(text)).toBe(next);
+      at = next;
+    }
+    expect(seen[0]?.trigger).not.toContain("while you were working");
+    const all = await fx.db.select().from(schema.agentRuns);
+    expect(all).toHaveLength(1);
+    expect(all[0]?.status).toBe("done");
+  },
+);
 
 test("a message to a computer-brain run still starting answers at once: the send never waits for a live delivery", async () => {
   f = await setup();
@@ -803,6 +822,7 @@ test("turnStarted flushes startup-queued steers immediately while preserving urg
 
   let ready = false;
   const received: SteerMessage[][] = [];
+  const accepted = gate<SteerMessage[]>();
   const live = listenLiveSteering({ db: fx.db, pubsub: fx.pubsub, retryMs: 60_000 }, run, null, {
     take: () => takeInbox(fx.db, run.id),
     brain: () => "codex",
@@ -811,6 +831,7 @@ test("turnStarted flushes startup-queued steers immediately while preserving urg
   live.steerable(async (msgs) => {
     received.push(msgs);
     if (!ready) return { status: "no_turn", reason: "starting" };
+    accepted.open(msgs);
     return { status: "accepted", accepted: msgs.map((m) => m.uuid) };
   });
 
@@ -821,11 +842,9 @@ test("turnStarted flushes startup-queued steers immediately while preserving urg
   // As soon as turnStarted() fires (without waiting 60s retryMs), it flushes immediately with urgent preserved!
   ready = true;
   live.turnStarted();
-  await waitUntil(
-    () => received.some((batch) => batch.some((m) => m.urgent === true && m.text.includes("urgente no inicio"))),
-    1000,
-  );
-  const last = received.at(-1)?.[0];
+  // The rejected attempt already had the urgent flag. Only the accepted batch proves the flush ran.
+  const [last] = await accepted.promise;
+  expect(last?.text).toContain("urgente no inicio");
   expect(last?.urgent).toBe(true);
   expect(last?.text).toContain(STEER_NOTE_START);
   expect(last?.waitsForRunningTools).toBeUndefined();

@@ -5,6 +5,7 @@ import {
   defaultHold,
   type HoldControl,
   LEGACY_SHORTCUT_POINT,
+  LEGACY_SHORTCUT_QUICK,
   type PointerShortcutKind,
   type PointerShortcutSettings,
   type PointerShortcutUpdate,
@@ -58,13 +59,15 @@ export class PointerShortcuts {
       this.on = saved?.on !== false;
       this.configured = saved?.configured === true;
       this.holdToPoint = saved?.holdToPoint === true;
-      const rawPoint =
-        !this.configured && saved?.accelerator === LEGACY_SHORTCUT_POINT ? SHORTCUT_POINT : saved?.accelerator;
-      this.accelerator = validPointShortcut(rawPoint) ? rawPoint : SHORTCUT_POINT;
-      const defaultQuick = validPointShortcut(SHORTCUT_QUICK, this.accelerator) ? SHORTCUT_QUICK : FALLBACK_QUICK;
-      this.quickAccelerator = validPointShortcut(saved?.quickAccelerator, this.accelerator)
-        ? saved.quickAccelerator
-        : defaultQuick;
+      const restored = (value: unknown, legacy: string) => (!this.configured && value === legacy ? undefined : value);
+      const point = restored(saved?.accelerator, LEGACY_SHORTCUT_POINT);
+      const quick = restored(saved?.quickAccelerator, LEGACY_SHORTCUT_QUICK);
+      this.accelerator = validPointShortcut(point) ? point : SHORTCUT_POINT;
+      this.quickAccelerator = validPointShortcut(quick, this.accelerator)
+        ? quick
+        : this.accelerator === SHORTCUT_QUICK
+          ? FALLBACK_QUICK
+          : SHORTCUT_QUICK;
       this.holdControl = parseHold(saved?.holdControl);
       if (
         this.holdControl &&

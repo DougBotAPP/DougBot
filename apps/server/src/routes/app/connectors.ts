@@ -42,7 +42,7 @@ import {
   ValidationError,
   withComposio,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { sessionUser } from "../../auth";
 import { isExpectedError } from "../../http/errors";
 import { githubAccess } from "../github-app";
@@ -58,7 +58,7 @@ import {
   oauthFailedUrl,
   oauthFailure,
   requireSession,
-  security,
+  sessionRoutes,
   signInPage,
 } from "./context";
 
@@ -174,6 +174,7 @@ const Grant = z.object({ connectionId: z.uuid().nullable(), scope: z.string() })
 export function connectorRoutes(deps: AppDeps) {
   const { db, config, adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   // The OAuth callback is a browser navigation: from the web app it carries our session; from the phone app
   // (the system browser) it doesn't, and it only hands the code back to the app (see the callback).
@@ -195,19 +196,16 @@ export function connectorRoutes(deps: AppDeps) {
     composio,
   };
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/connectors/catalog",
-      tags,
-      security,
+  endpoints.get(
+    "/connectors/catalog",
+    {
       summary:
         "Connectors DougBot knows (ours and one-click MCP servers), their scopes and tools; plus built-in scopes",
       responses: {
         200: json(z.object({ connectors: z.array(CatalogEntry), builtinScopes: z.array(ScopeInfo) })),
         401: errors[401],
       },
-    }),
+    },
     (c) =>
       c.json(
         {
@@ -228,18 +226,15 @@ export function connectorRoutes(deps: AppDeps) {
       ),
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/connectors",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/connectors",
+    {
       summary: "Connected MCP servers (no secrets)",
       description:
         "The team's connections and the person's own personal ones. With `others=1`, for who manages connectors, also everyone else's personal ones, with only their service, name and person.",
       request: { params: OrgParams, query: OthersQuery },
       responses: { 200: json(z.object({ connections: z.array(Connection) })), ...errors },
-    }),
+    },
     async (c) => {
       const userId = c.get("user").id;
       const { orgId } = c.req.valid("param");
@@ -250,12 +245,9 @@ export function connectorRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/connectors",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/connectors",
+    {
       summary: "Connect with an API key (the team's by admins, a personal one by any member)",
       description:
         "Replaces an existing connection of the same connector and owner (the team, or the person with `personal`); agents keep their grants. A first connection is every agent's, whole (`connector:*`), a personal one its person's own agents'; sensitive tools still ask for approval.",
@@ -271,7 +263,7 @@ export function connectorRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(Connection, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const row = await createApiKeyConnection(
         connectorDeps,
@@ -283,12 +275,9 @@ export function connectorRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/connectors/{connectionId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/connectors/{connectionId}",
+    {
       summary: "Rename a connection, any kind, or move a personal one to the team",
       description:
         "`label`: 1 to 80 characters, and no other live connection of the workspace has it (409 `connector.label_taken`). Its tools keep their names, so grants and denials of single tools keep applying. The team's by who manages connectors, a personal one by its person. `personal: false` moves the person's own connection to the team, when they also manage connectors (409 when the team already has that catalog connector).",
@@ -297,7 +286,7 @@ export function connectorRoutes(deps: AppDeps) {
         body: body(z.object({ label: z.string().max(200).optional(), personal: z.literal(false).optional() })),
       },
       responses: { 200: json(Connection), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, connectionId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -309,18 +298,15 @@ export function connectorRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/connectors/{connectionId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/connectors/{connectionId}",
+    {
       summary: "Disconnect (agents lose its scopes)",
       description:
         "The team's by who manages connectors; a personal one by its person, or by who manages connectors. GitHub (ADR 0156): an account's connection in a workspace with GitHub App installations stays as GitHub through the app alone (`authType: github_app`, the same id, grants kept); disconnecting that removes the installations too, and uninstalls the app from their GitHub accounts.",
       request: { params: OrgParams.extend({ connectionId: z.uuid() }) },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, connectionId } = c.req.valid("param");
       const userId = c.get("user").id;
@@ -340,18 +326,15 @@ export function connectorRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/connectors/{connectionId}/agents/{agentId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/connectors/{connectionId}/agents/{agentId}",
+    {
       summary: "Take a connection off one agent",
       description:
         "Its person, who manages connectors or agents, or the agent's owner. Every grant the agent has on it goes; the connection stays. Someone else's personal connection reads as not found to anyone else.",
       request: { params: OrgParams.extend({ connectionId: z.uuid(), agentId: z.uuid() }) },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, connectionId, agentId } = c.req.valid("param");
       await takeConnectionOffAgent(db, c.get("user").id, orgId, connectionId, agentId);
@@ -359,12 +342,9 @@ export function connectorRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/connectors/{connector}/oauth/start",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/connectors/{connector}/oauth/start",
+    {
       summary:
         "Start connecting over OAuth (the team's by admins, a personal one by any member); open the returned URL",
       request: {
@@ -384,7 +364,7 @@ export function connectorRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(z.object({ authorizeUrl: z.string() })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, connector } = c.req.valid("param");
       const { authorizeUrl } = await startOAuth(connectorDeps, c.get("user").id, orgId, connector, c.req.valid("json"));
@@ -392,12 +372,9 @@ export function connectorRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/connectors/oauth/callback",
-      tags,
-      security,
+  endpoints.get(
+    "/connectors/oauth/callback",
+    {
       summary: "OAuth redirect target (browser navigation)",
       description:
         "Validates state and PKCE, stores the tokens encrypted, then redirects to the web app with `connected` and `outcome` (`connected`, `reconnected`, `same_account`). It lands back on the page that started it; a Reconectar that signed in to another account comes back with `connector_error=connector.other_account`, one whose account couldn't be checked with `connector.account_unknown` (try again), one for an account disconnected meanwhile with `connector.gone`. When the provider refuses this server's own OAuth app (its client id or secret is wrong, which is logged as an error), it comes back with `connector_error=misconfigured` and `connector`, the connector's id. Composio's return (ADR 0107) adds `status` and `connected_account_id`, which stands for the code: it must be the account the link made, and `status=failed` comes back as `connector.unfinished`.",
@@ -411,7 +388,7 @@ export function connectorRoutes(deps: AppDeps) {
         }),
       },
       responses: { 302: { description: "Back to the web app" }, ...errors },
-    }),
+    },
     async (c) => {
       const query = c.req.valid("query");
       // Composio's return: its account stands for the code, and a sign-in that failed there is an error.
@@ -473,12 +450,9 @@ export function connectorRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/connectors/oauth/complete",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/connectors/oauth/complete",
+    {
       summary: "Finish an OAuth connection the phone app, the desktop app or a pasted address started (admins)",
       description:
         'The phone app opened the authorize URL in the system browser (`returnTo: "app:dougbot"`, or "app:connectors" from its older builds), or the desktop app\'s window did (`returnTo: "desktop:"` + a path); the callback handed `state` and `code` back to the app, which sends them here with its own session. The state must be this person\'s and this organization\'s, unused and not expired. `returnTo`: the path a desktop authorization lands on. `connector.misconfigured` (500, with `provider`): the provider refused this server\'s own OAuth app, reported as an error.',
@@ -497,7 +471,7 @@ export function connectorRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const input = c.req.valid("json");
@@ -522,12 +496,9 @@ export function connectorRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/usage/composio",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/usage/composio",
+    {
       summary: "The workspace's Composio calls this month (UTC) and its cap (any member: calls, not money)",
       description:
         "Every Composio tool call counts before it is made (connectors and mailboxes, ADR 0107 §7). `limit` is `COMPOSIO_CALLS_PER_MONTH`, null with none; `month` is `YYYY-MM`.",
@@ -536,7 +507,7 @@ export function connectorRoutes(deps: AppDeps) {
         200: json(z.object({ calls: z.number().int(), limit: z.number().int().nullable(), month: z.string() })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const usage = await composioUsageOf(
         db,
@@ -569,33 +540,27 @@ export function connectorRoutes(deps: AppDeps) {
 
   // ── Agent permissions (layer 2) ───────────────────────────────────────────
   const AgentParams = OrgParams.extend({ agentId: z.uuid() });
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/scopes",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/scopes",
+    {
       summary: "What an agent may do",
       request: { params: AgentParams },
       responses: { 200: json(z.object({ scopes: z.array(Grant) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json({ scopes: await agentScopesFor(db, c.get("user").id, orgId, agentId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/agents/{agentId}/scopes",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/agents/{agentId}/scopes",
+    {
       summary: "Replace an agent's scopes (admins)",
       description: "Only scopes from the built-in list or the connected connectors' catalogs can be granted.",
       request: { params: AgentParams, body: body(z.object({ scopes: z.array(Grant).max(200) })) },
       responses: { 200: json(z.object({ scopes: z.array(Grant) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       await setAgentScopes(db, c.get("user").id, orgId, agentId, c.req.valid("json").scopes, connectorGrantValidator);

@@ -25,9 +25,16 @@ export async function prepareTempDir(
   const before = (options.now ?? Date.now()) - (options.maxAgeMs ?? STALE_TEMP_MS);
   const removed: string[] = [];
   for (const name of await readdir(dir)) {
-    if (name.startsWith("dougbot-")) continue;
+    // Upload spools use mkdtemp in this same namespace. Other managed folders keep their own lifetime.
+    const spool = /^dougbot-upload-(?:batch-)?[a-zA-Z0-9]{6}$/.test(name);
+    if (name.startsWith("dougbot-") && !spool) continue;
     const info = await lstat(join(dir, name)).catch(() => null);
     if (!info || info.mtimeMs >= before) continue;
+    if (spool) {
+      if (!info.isDirectory()) continue;
+      const files = await readdir(join(dir, name), { withFileTypes: true }).catch(() => null);
+      if (!files || files.some((f) => !f.isFile() || !/^file(?:-\d+)?$/.test(f.name))) continue;
+    }
     await rm(join(dir, name), { recursive: true, force: true });
     removed.push(name);
   }

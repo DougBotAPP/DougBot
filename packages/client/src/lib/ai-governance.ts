@@ -1,6 +1,6 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import type { QueryClient } from "@tanstack/react-query";
+import { useApiMutation, useApiQuery } from "../api/api-hooks";
 import type { ApiClient } from "../api/client";
-import { useApi } from "../api/context";
 import { ApiError } from "../api/http";
 import { keys } from "../api/keys";
 import type { AuditRow } from "../api/types";
@@ -137,97 +137,58 @@ const gov = (api: ApiClient) => {
   return api.aiGovernance;
 };
 
-export const useAiInventory = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({ queryKey: aiGovKeys.inventory(orgId), queryFn: () => gov(api).inventory(orgId), enabled });
-};
+export const useAiInventory = (orgId: string, enabled = true) =>
+  useApiQuery(aiGovKeys.inventory(orgId), (api) => gov(api).inventory(orgId), { enabled });
 
-export const useAiSystem = (orgId: string, agentId: string | null) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: aiGovKeys.system(orgId, agentId ?? ""),
-    queryFn: () => gov(api).system(orgId, agentId ?? ""),
+export const useAiSystem = (orgId: string, agentId: string | null) =>
+  useApiQuery(aiGovKeys.system(orgId, agentId ?? ""), (api) => gov(api).system(orgId, agentId ?? ""), {
     enabled: !!agentId,
   });
-};
 
-export const useAiQuestionnaire = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: aiGovKeys.questionnaire(orgId),
-    queryFn: () => gov(api).questionnaire(orgId),
+export const useAiQuestionnaire = (orgId: string, enabled = true) =>
+  useApiQuery(aiGovKeys.questionnaire(orgId), (api) => gov(api).questionnaire(orgId), {
     enabled,
     staleTime: Number.POSITIVE_INFINITY,
   });
-};
 
-export const useAssessAgent = (orgId: string) => {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+export const useAssessAgent = (orgId: string) =>
+  useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: { agentId: string; answers: Record<string, boolean>; reviewEveryDays?: number | null }) =>
       gov(api).assess(orgId, input.agentId, { answers: input.answers, reviewEveryDays: input.reviewEveryDays }),
     onSettled: () => qc.invalidateQueries({ queryKey: aiGovKeys.all(orgId) }),
-  });
-};
+  }));
 
-export const useAiOversight = (orgId: string, months = AI_GOV_MONTHS, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: aiGovKeys.oversight(orgId, months),
-    queryFn: () => gov(api).oversight(orgId, months),
-    enabled,
-  });
-};
+export const useAiOversight = (orgId: string, months = AI_GOV_MONTHS, enabled = true) =>
+  useApiQuery(aiGovKeys.oversight(orgId, months), (api) => gov(api).oversight(orgId, months), { enabled });
 
-export const useAiDataFlows = (orgId: string, months = AI_GOV_MONTHS, enabled = true) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: aiGovKeys.dataFlows(orgId, months),
-    queryFn: () => gov(api).dataFlows(orgId, months),
-    enabled,
-  });
-};
+export const useAiDataFlows = (orgId: string, months = AI_GOV_MONTHS, enabled = true) =>
+  useApiQuery(aiGovKeys.dataFlows(orgId, months), (api) => gov(api).dataFlows(orgId, months), { enabled });
 
-export const useAccessReviews = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({ queryKey: aiGovKeys.reviews(orgId), queryFn: () => gov(api).reviews(orgId), enabled });
-};
+export const useAccessReviews = (orgId: string, enabled = true) =>
+  useApiQuery(aiGovKeys.reviews(orgId), (api) => gov(api).reviews(orgId), { enabled });
 
-export const useAccessReview = (orgId: string, reviewId: string | null) => {
-  const api = useApi();
-  return useQuery({
-    queryKey: aiGovKeys.review(orgId, reviewId ?? ""),
-    queryFn: () => gov(api).review(orgId, reviewId ?? ""),
+export const useAccessReview = (orgId: string, reviewId: string | null) =>
+  useApiQuery(aiGovKeys.review(orgId, reviewId ?? ""), (api) => gov(api).review(orgId, reviewId ?? ""), {
     enabled: !!reviewId,
   });
-};
 
-export const useOpenAccessReview = (orgId: string) => {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+export const useOpenAccessReview = (orgId: string) =>
+  useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: () => gov(api).openReview(orgId),
     onSettled: () => qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId) }),
-  });
-};
+  }));
 
-export const useCloseAccessReview = (orgId: string) => {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+export const useCloseAccessReview = (orgId: string) =>
+  useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (reviewId: string) => gov(api).closeReview(orgId, reviewId),
     onSettled: (_data, _error, reviewId) => {
       void qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId) });
       if (reviewId) void qc.invalidateQueries({ queryKey: aiGovKeys.review(orgId, reviewId) });
     },
-  });
-};
+  }));
 
-export const useRefreshAccessReview = (orgId: string) => {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+export const useRefreshAccessReview = (orgId: string) =>
+  useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (reviewId: string) => gov(api).refreshReview(orgId, reviewId),
     onSuccess: (result, reviewId) => {
       qc.setQueryData<AccessReviewDetail>(aiGovKeys.review(orgId, reviewId), {
@@ -236,26 +197,20 @@ export const useRefreshAccessReview = (orgId: string) => {
       });
     },
     onSettled: () => qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId) }),
-  });
-};
+  }));
 
-export const useCancelAccessReview = (orgId: string) => {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+export const useCancelAccessReview = (orgId: string) =>
+  useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (reviewId: string) => gov(api).cancelReview(orgId, reviewId),
     onSettled: (_data, _error, reviewId) => {
       void qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId) });
       if (reviewId) void qc.invalidateQueries({ queryKey: aiGovKeys.review(orgId, reviewId) });
     },
-  });
-};
+  }));
 
 /** Keep or cut one grant: the review's line changes at once; a cut also changes the agent's reach. */
-export const useDecideAccessReviewItem = (orgId: string, reviewId: string) => {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+export const useDecideAccessReviewItem = (orgId: string, reviewId: string) =>
+  useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({ itemId, decision }: { itemId: string; decision: AccessReviewDecision }) =>
       gov(api).decide(orgId, itemId, decision),
     onSuccess: (item) =>
@@ -280,14 +235,11 @@ export const useDecideAccessReviewItem = (orgId: string, reviewId: string) => {
       void qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId) });
       if (input?.decision === "cut") void qc.invalidateQueries({ queryKey: aiGovKeys.inventory(orgId) });
     },
-  });
-};
+  }));
 
 /** Keep or cut several grants of an open review in one atomic batch. */
-export const useDecideAccessReviewBatch = (orgId: string, reviewId: string) => {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+export const useDecideAccessReviewBatch = (orgId: string, reviewId: string) =>
+  useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: { itemIds: string[]; decision: AccessReviewDecision }) =>
       gov(api).decideBatch(orgId, reviewId, input),
     onSuccess: (result) => {
@@ -300,47 +252,35 @@ export const useDecideAccessReviewBatch = (orgId: string, reviewId: string) => {
       void qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId) });
       if (input?.decision === "cut") void qc.invalidateQueries({ queryKey: aiGovKeys.inventory(orgId) });
     },
-  });
-};
+  }));
 
-export const useSetAccessReviewCadence = (orgId: string) => {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+export const useSetAccessReviewCadence = (orgId: string) =>
+  useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (everyMonths: number) => gov(api).setCadence(orgId, everyMonths),
     onSettled: () => qc.invalidateQueries({ queryKey: aiGovKeys.reviews(orgId) }),
-  });
-};
+  }));
 
-export const useAiIncidents = (orgId: string, enabled = true) => {
-  const api = useApi();
-  return useQuery({ queryKey: aiGovKeys.incidents(orgId), queryFn: () => gov(api).incidents(orgId), enabled });
-};
+export const useAiIncidents = (orgId: string, enabled = true) =>
+  useApiQuery(aiGovKeys.incidents(orgId), (api) => gov(api).incidents(orgId), { enabled });
 
-export const useFileAiIncident = (orgId: string) => {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+export const useFileAiIncident = (orgId: string) =>
+  useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: (input: AiIncidentInput & { title: string; severity: AiIncidentSeverity }) =>
       gov(api).fileIncident(orgId, input),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: aiGovKeys.incidents(orgId) });
       void qc.invalidateQueries({ queryKey: keys.dataFoundation(orgId) });
     },
-  });
-};
+  }));
 
-export const useUpdateAiIncident = (orgId: string) => {
-  const api = useApi();
-  const qc = useQueryClient();
-  return useMutation({
+export const useUpdateAiIncident = (orgId: string) =>
+  useApiMutation((api: ApiClient, qc: QueryClient) => ({
     mutationFn: ({ id, ...input }: AiIncidentInput & { id: string }) => gov(api).updateIncident(orgId, id, input),
     onSettled: () => {
       void qc.invalidateQueries({ queryKey: aiGovKeys.incidents(orgId) });
       void qc.invalidateQueries({ queryKey: keys.dataFoundation(orgId) });
     },
-  });
-};
+  }));
 
 /** A history line as the audit's row, so the card says it in the audit's own words (`auditSentence`). */
 export function historyRow(entry: AiHistoryEntry, agentId: string): AuditRow {

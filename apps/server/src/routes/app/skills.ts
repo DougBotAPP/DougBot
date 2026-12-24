@@ -36,7 +36,7 @@ import {
   ValidationError,
 } from "@dougbot/engine";
 import { SKILL_ZIP_BASE64_CHARS } from "@dougbot/tokens/skills";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import { apiError, errorResponse } from "../../http/errors";
 import { githubAppOf } from "../github-app";
 import {
@@ -48,7 +48,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 import { MarketplaceOrigin } from "./schemas";
 
@@ -236,6 +236,7 @@ const LINK_READS = { limit: 60, windowMs: 3600_000 };
 export function skillRoutes(deps: AppDeps) {
   const { db } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   // Private repositories are read with the workspace's GitHub: the GitHub App's token for the repository, else the
   // GitHub connection's. Tokens stay here.
@@ -267,18 +268,15 @@ export function skillRoutes(deps: AppDeps) {
     (await deps.adapters.rateLimiter.consume(`skill-link:${userId}`, LINK_READS)).allowed;
   const tooManyReads = "Too many skill links read. Try again later.";
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/skills",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/skills",
+    {
       summary: "The organization's skills",
       description:
         "The team's skills and the person's own personal ones. For who manages agents, also everyone else's personal skills, with only their name, person and agents.",
       request: { params: OrgParams },
       responses: { 200: json(z.object({ skills: z.array(SkillListItem) })), ...errors },
-    }),
+    },
     async (c) =>
       c.json({ skills: await listSkills(db, c.get("user").id, c.req.valid("param").orgId, { others: true }) }, 200),
   );
@@ -291,38 +289,29 @@ export function skillRoutes(deps: AppDeps) {
       }),
     })
     .openapi("SkillSettings");
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/skill-settings",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/skill-settings",
+    {
       summary: "The workspace's skill settings",
       request: { params: OrgParams },
       responses: { 200: json(SkillSettings), ...errors },
-    }),
+    },
     async (c) => c.json(await getSkillSettings(db, c.get("user").id, c.req.valid("param").orgId), 200),
   );
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/skill-settings",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/skill-settings",
+    {
       summary: "Change the workspace's skill settings (who manages agents)",
       request: { params: OrgParams, body: body(SkillSettings) },
       responses: { 200: json(SkillSettings), ...errors },
-    }),
+    },
     async (c) =>
       c.json(await setSkillSettings(db, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json")), 200),
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/skills",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/skills",
+    {
       summary: "Create a skill by hand: a SKILL.md text, or name + description + body",
       request: {
         params: OrgParams,
@@ -344,7 +333,7 @@ export function skillRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(SkillDetail, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const input = c.req.valid("json");
       const parsed =
@@ -367,12 +356,9 @@ export function skillRoutes(deps: AppDeps) {
     if (!hub) throw new ValidationError("Connected computers are not available on this server");
     return { ...skills(), hub };
   };
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/computer-skills",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/computer-skills",
+    {
       summary: "The skills the person's own computers already have, for Claude Code and Codex, read now",
       description:
         "Only the computers this person connected, the workspace's own left out. Each one that is on and new enough lists the skill folders its CLIs read; `personal` compares their names with the person's personal skills instead of the team's.",
@@ -385,7 +371,7 @@ export function skillRoutes(deps: AppDeps) {
         429: errorResponse("Too many looks"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const actor = c.get("user").id;
@@ -394,12 +380,9 @@ export function skillRoutes(deps: AppDeps) {
       return c.json(await computerSkills(computerDeps(), actor, orgId, { personal }), 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/computer-skills",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/computer-skills",
+    {
       summary: "Install skills from one of the person's own computers",
       description:
         "Only from a computer this person connected, while it is on. Every folder is read and checked before any skill is saved. 409 `machine.offline`.",
@@ -418,7 +401,7 @@ export function skillRoutes(deps: AppDeps) {
         429: errorResponse("Too many looks"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { machineId, folders, personal } = c.req.valid("json");
@@ -429,12 +412,9 @@ export function skillRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/skills/import",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/skills/import",
+    {
       summary:
         "Import a skill: a GitHub link (a skill's folder or a file in it, or a folder holding several to pick from) or a zip of the folder (base64)",
       description:
@@ -498,7 +478,7 @@ export function skillRoutes(deps: AppDeps) {
         429: errorResponse("Too many links read, or GitHub limiting this server"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const input = c.req.valid("json");
@@ -534,28 +514,22 @@ export function skillRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/skills/{skillId}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/skills/{skillId}",
+    {
       summary: "A skill with its body and files",
       request: { params: SkillParams },
       responses: { 200: json(SkillDetail), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, skillId } = c.req.valid("param");
       return c.json(await getSkill(db, c.get("user").id, orgId, skillId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/skills/{skillId}/files/{path}",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/skills/{skillId}/files/{path}",
+    {
       summary: "A stored text file of the skill (scripts and binaries are ignored: 404)",
       request: {
         params: SkillParams.extend({
@@ -573,7 +547,7 @@ export function skillRoutes(deps: AppDeps) {
         200: json(z.object({ path: z.string(), version: z.number(), mime: z.string(), content: z.string() })),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, skillId, path } = c.req.valid("param");
       const { version } = c.req.valid("query");
@@ -581,12 +555,9 @@ export function skillRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/skills/{skillId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/skills/{skillId}",
+    {
       summary: "Edit a skill (a new version), or toggle 'default for new agents'",
       request: {
         params: SkillParams,
@@ -609,7 +580,7 @@ export function skillRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(SkillDetail), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, skillId } = c.req.valid("param");
       const { locked, autoUpdate, agentsImprove, ...rest } = c.req.valid("json");
@@ -623,32 +594,26 @@ export function skillRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/skills/{skillId}/restore",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/skills/{skillId}/restore",
+    {
       summary: "Bring back a skill archived for disuse (or deleted), with its agents' assignments",
       request: { params: SkillParams },
       responses: { 200: json(SkillDetail), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, skillId } = c.req.valid("param");
       return c.json(await restoreSkill(db, c.get("user").id, orgId, skillId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/skills/{skillId}/revert",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/skills/{skillId}/revert",
+    {
       summary: "Undo an agent's last change to its own skill (who edits that agent, or who manages the team's skills)",
       request: { params: SkillParams },
       responses: { 200: json(SkillDetail), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, skillId } = c.req.valid("param");
       const actor = c.get("user").id;
@@ -657,12 +622,9 @@ export function skillRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/skills/{skillId}/reimport",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/skills/{skillId}/reimport",
+    {
       summary: "Import again from its URL (a new version); files that run wait for approval, as `…/update`",
       request: { params: SkillParams },
       responses: {
@@ -670,7 +632,7 @@ export function skillRoutes(deps: AppDeps) {
         429: errorResponse("Too many links read, or GitHub limiting this server"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, skillId } = c.req.valid("param");
       const actor = c.get("user").id;
@@ -696,12 +658,9 @@ export function skillRoutes(deps: AppDeps) {
     ...(r.status === "waiting" ? { scripts: r.scripts } : {}),
   });
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/skills/{skillId}/update",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/skills/{skillId}/update",
+    {
       summary: "Update it from its link: new text applies (undoable); files that run wait for approval",
       request: { params: SkillParams },
       responses: {
@@ -709,7 +668,7 @@ export function skillRoutes(deps: AppDeps) {
         429: errorResponse("Too many links read, or GitHub limiting this server"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, skillId } = c.req.valid("param");
       const actor = c.get("user").id;
@@ -718,12 +677,9 @@ export function skillRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/skills/{skillId}/update/approve",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/skills/{skillId}/update/approve",
+    {
       summary: "Apply the waiting update as it was shown (if its link changed since, it waits again)",
       request: { params: SkillParams },
       responses: {
@@ -731,7 +687,7 @@ export function skillRoutes(deps: AppDeps) {
         429: errorResponse("Too many links read, or GitHub limiting this server"),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, skillId } = c.req.valid("param");
       const actor = c.get("user").id;
@@ -740,64 +696,52 @@ export function skillRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/skills/{skillId}/update/dismiss",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/skills/{skillId}/update/dismiss",
+    {
       summary: "Refuse the waiting update (the same content isn't raised again)",
       request: { params: SkillParams },
       responses: { 200: json(SkillDetail), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, skillId } = c.req.valid("param");
       return c.json(await dismissSkillUpdate(skills(), c.get("user").id, orgId, skillId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/skills/{skillId}/update/reopen",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/skills/{skillId}/update/reopen",
+    {
       summary: "Undo keeping the skill as it is: the update it kept out waits again",
       request: { params: SkillParams },
       responses: { 200: json(SkillDetail), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, skillId } = c.req.valid("param");
       return c.json(await reopenSkillUpdate(skills(), c.get("user").id, orgId, skillId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/skills/{skillId}/update/undo",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/skills/{skillId}/update/undo",
+    {
       summary: "Back to the version before its last update from its link",
       request: { params: SkillParams },
       responses: { 200: json(SkillDetail), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, skillId } = c.req.valid("param");
       return c.json(await undoSkillUpdate(skills(), c.get("user").id, orgId, skillId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/skills/{skillId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/skills/{skillId}",
+    {
       summary: "Delete a skill (agents lose it; installing the same name again brings it back with its assignments)",
       request: { params: SkillParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, skillId } = c.req.valid("param");
       await deleteSkill(db, c.get("user").id, orgId, skillId);
@@ -807,12 +751,9 @@ export function skillRoutes(deps: AppDeps) {
 
   const AgentParams = OrgParams.extend({ agentId: z.uuid() });
   const AgentSkill = Skill.extend({ enabled: z.boolean() });
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/learned-skills",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/learned-skills",
+    {
       summary: "Skills the agent made from its own how-tos, archived ones too, newest first",
       request: { params: AgentParams },
       responses: {
@@ -830,41 +771,35 @@ export function skillRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json({ skills: await agentMadeSkills(db, c.get("user").id, orgId, agentId) }, 200);
     },
   );
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/agents/{agentId}/skills",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/agents/{agentId}/skills",
+    {
       summary: "The org's skills with whether this agent has each one on",
       request: { params: AgentParams },
       responses: { 200: json(z.object({ skills: z.array(AgentSkill) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       return c.json({ skills: await agentSkillList(db, c.get("user").id, orgId, agentId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "put",
-      path: "/organizations/{orgId}/agents/{agentId}/skills",
-      tags,
-      security,
+  endpoints.put(
+    "/organizations/{orgId}/agents/{agentId}/skills",
+    {
       summary: "Turn skills on or off for an agent (who edits it: its owner, who manages it, its editors)",
       request: {
         params: AgentParams,
         body: body(z.object({ skills: z.array(z.object({ skillId: z.uuid(), enabled: z.boolean() })).max(500) })),
       },
       responses: { 200: json(z.object({ skills: z.array(AgentSkill) })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, agentId } = c.req.valid("param");
       const list = await setAgentSkills(db, c.get("user").id, orgId, agentId, c.req.valid("json").skills);
@@ -943,32 +878,26 @@ export function skillRoutes(deps: AppDeps) {
     defaultForNewAgents: z.boolean().optional(),
   });
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/runs/{runId}/skill-draft",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/runs/{runId}/skill-draft",
+    {
       summary: "Preview a reusable skill drafted from a completed run's real tool steps",
       request: { params: RunParams },
       responses: { 200: json(RunSkillDraft), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, runId } = c.req.valid("param");
       return c.json(await draftRunSkill(db, c.get("user").id, orgId, runId), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/runs/{runId}/skill",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/runs/{runId}/skill",
+    {
       summary: "Save a completed run as a reusable skill",
       request: { params: RunParams, body: body(SaveRunSkillBody) },
       responses: { 201: json(SkillDetail, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, runId } = c.req.valid("param");
       const saved = await saveRunSkill(skills(), c.get("user").id, orgId, runId, c.req.valid("json"));

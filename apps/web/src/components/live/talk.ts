@@ -36,13 +36,6 @@ export const useFileTalk = () => useContext(FileTalkContext);
 
 export const LiveAskContext = createContext<((request?: LiveAskRequest) => void) | null>(null);
 
-/**
- * Asks in the open file's conversation (ADR 0199): it opens, its composer starts with the agent's @ and the words, and
- * the selection rides along. What "Pedir ao Atlas" and "Variações" call; null outside a file's page (or on a saved
- * version, which asks nothing).
- */
-export const useAskInConversation = () => useContext(LiveAskContext);
-
 /** Two selections are the same part of the file (the quote dropped for one stays dropped until it changes). */
 export const selectionKey = (s: LiveSelection | null | undefined) =>
   s ? JSON.stringify([s.label, s.sheet, s.range, s.slide, s.shapes, s.point, s.text, s.block]) : "";

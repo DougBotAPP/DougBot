@@ -75,6 +75,8 @@ export interface JudgeRequest {
   /** What the questions are about; message text goes in as written. */
   state: Record<string, unknown>;
   questions: Record<string, JudgeQuestion>;
+  /** Optional text fields reserved for the LLM branch. Only `questions` goes on the wire. */
+  llmOnly?: Record<string, Extract<JudgeQuestion, { type: "text" }>>;
   /**
    * Only a calibrated judge (Jev) may answer: the caller acts on the probabilities, and the
    * LLM fallback can't give real ones (it answers 1). Without Jev the request fails, and the
@@ -89,6 +91,8 @@ export interface JudgeRequest {
   images?: Record<string, JudgeImage>;
   /** Its own wait for Jev (ms), when the caller can wait longer or must wait less than the judge's default. */
   timeoutMs?: number;
+  /** Ends the language model's review (`createLlmJudge`), over every try of it. Jev has `timeoutMs`. */
+  llmSignal?: AbortSignal;
   /**
    * The message it decides on, and what each question is about by question id (an id, or a word of a list in the
    * code): kept with the judgment so what happened next can say whether it was right (docs/adr/doug-0135-jev-outcomes.md).
@@ -111,6 +115,16 @@ export interface Judge {
 
 /** Who a judge would have answer for the workspace now (`Judge.nameFor`, else its `name`). */
 export const judgeNameFor = (judge: Judge, orgId: string) => judge.nameFor?.(orgId) ?? judge.name;
+
+/** Re-select at each branch. A cold wallet may become ready during the call, or Jev may fail.
+ * Never mutate the questions an earlier attempt's log still holds. */
+export function askWithOptionalText(judge: Judge, request: JudgeRequest) {
+  if (!request.llmOnly) return judge.ask(request);
+  const questions = { ...request.questions };
+  if (judgeNameFor(judge, request.orgId) === "llm") Object.assign(questions, request.llmOnly);
+  else for (const id of Object.keys(request.llmOnly)) delete questions[id];
+  return judge.ask({ ...request, questions });
+}
 
 /** The model call a judge made, as an error report tags it (`judgeCallOf`). */
 export interface JudgeCallTags {
@@ -271,7 +285,9 @@ export function createLlmJudge(deps: {
     async ask(request) {
       if (request.calibrated) throw new Error("judge: a calibrated judge is required (no Jev)");
       if (judgeSeesImages(request)) throw new Error("judge: images and boxes need Jev");
+      request.llmSignal?.throwIfAborted();
       const model = await deps.resolveModel(request.orgId);
+      request.llmSignal?.throwIfAborted();
       if (!model) throw new Error("judge: no small model on this workspace's keys");
       const ids = Object.keys(request.questions);
       const properties: Record<string, unknown> = {};
@@ -291,6 +307,7 @@ export function createLlmJudge(deps: {
       const outputSchema = { type: "object", properties, required: ids, additionalProperties: false };
       const provider = modelInfo(model)?.provider ?? "unknown";
       const hasTextQuestion = Object.values(request.questions).some((q) => q.type === "text");
+      const timeout = AbortSignal.timeout(Math.max(request.timeoutMs ?? 0, deps.timeoutMs ?? LLM_JUDGE_TIMEOUT_MS));
       const result = await deps.gateway
         .complete({
           orgId: request.orgId,
@@ -301,7 +318,7 @@ export function createLlmJudge(deps: {
           // The questions are the same for every judgment of a kind: ahead of the state, they are a cached prefix.
           system: [{ text: `${LLM_SYSTEM}\n\nThe questions:\n${JSON.stringify(request.questions)}`, cache: true }],
           messages: [{ role: "user", content: JSON.stringify({ state: request.state }) }],
-          signal: AbortSignal.timeout(Math.max(request.timeoutMs ?? 0, deps.timeoutMs ?? LLM_JUDGE_TIMEOUT_MS)),
+          signal: request.llmSignal ? AbortSignal.any([request.llmSignal, timeout]) : timeout,
           // Thinking counts toward the cap: keep generous ceiling for reasoning models and text-gap answers.
           maxTokens: modelInfo(model)?.leastThinking === "off" ? (hasTextQuestion ? 1024 : 512) : 2048,
           effort: "none",
@@ -363,11 +380,11 @@ export function withJudgeFallback(
       // Read before asking: a failure (a 429, an outage) pauses the key on its way out.
       const there = primaryThere(request.orgId);
       try {
-        return await primary.ask(request);
+        return await askWithOptionalText(primary, request);
       } catch (error) {
         if (request.calibrated) throw error;
         try {
-          return await fallback.ask(request);
+          return await askWithOptionalText(fallback, request);
         } catch (late) {
           // Jev was there for this workspace and failed: the fallback's own error ("no small model") must not read as
           // a workspace with no judge at all (`judgeWasTried`); nor does Jev's pause after a failure (`JevOffError`

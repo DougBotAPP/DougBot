@@ -317,8 +317,8 @@ const toolRun = (steps: number): ModelMessage[] => [
 ];
 const withExpand = [{ name: "expand" }, { name: "read_log" }];
 
-test("large tool logs move the cut in pairs, with recent results and error evidence intact", () => {
-  const run = toolRun(7);
+test("large tool logs are cut sooner, with recent results and error evidence intact", () => {
+  const run = toolRun(11);
   for (const m of run) {
     if (typeof m.content !== "string")
       for (const block of m.content) {
@@ -327,21 +327,20 @@ test("large tool logs move the cut in pairs, with recent results and error evide
   }
   const before = JSON.stringify(run);
   const view = JSON.stringify(cutOldToolSteps(run, withExpand));
-  expect(view).toContain("expand toolu_0 reopens it whole");
-  for (const i of [1, 2, 3, 4, 5, 6]) expect(view).not.toContain(`expand toolu_${i} reopens it whole`);
-  expect(view.startsWith(JSON.stringify(cutOldToolSteps(run.slice(0, -2), withExpand)).slice(0, -1))).toBe(true);
+  for (const i of [0, 4, 5, 6, 7, 8]) expect(view).toContain(`expand toolu_${i} reopens it whole`);
+  for (const i of [1, 2, 3, 9, 10]) expect(view).not.toContain(`expand toolu_${i} reopens it whole`);
   expect(JSON.stringify(run)).toBe(before);
   expect(cutOldToolSteps(run, [])).toBe(run);
 });
 
 test("B12: old tool calls and results read cut, reopened by expand; the last steps, errors and answers whole", () => {
-  const steps = 14;
+  const steps = 21;
   const run = toolRun(steps);
   const cut = cutOldToolSteps(run, withExpand);
   const text = JSON.stringify(cut);
-  // The first eight steps cut (an anchor), the last six whole.
+  // The cut moved once, when what it takes out was as long as what has to be read again.
   for (let i = 0; i < steps; i++) {
-    const old = i < 8 && i !== 1 && i !== 2 && i !== 3;
+    const old = i < 17 && i !== 1 && i !== 2 && i !== 3;
     expect(text.includes(`expand toolu_${i} reopens it whole`), `step ${i}`).toBe(old);
   }
   expect(text).toContain("expand toolu_0 reopens the call");
@@ -354,16 +353,30 @@ test("B12: old tool calls and results read cut, reopened by expand; the last ste
   // Byte-stable: two builds of the same history give the same bytes, and the input is left as it was.
   expect(JSON.stringify(cutOldToolSteps(structuredClone(run), withExpand))).toBe(text);
   expect(JSON.stringify(run)).not.toContain("reopens it whole");
-  // The last KEEP_TOOL_STEPS are never cut, and the cut moves at anchors: few changes as the run grows.
+  // The last KEEP_TOOL_STEPS are never cut, and the cut moves only when it pays: few changes as the run grows, and
+  // what has to be read again never adds up to more than what was taken out.
   let moved = 0;
   for (let k = 1; k <= 30; k++) {
     const seen = cutOldToolSteps(toolRun(k), withExpand);
     const shown = JSON.stringify(seen);
     for (let i = k - KEEP_TOOL_STEPS; i < k; i++) if (i >= 0) expect(shown).not.toContain(`toolu_${i} reopens`);
     const before = JSON.stringify(cutOldToolSteps(toolRun(k - 1), withExpand));
-    if (k > 1 && !shown.startsWith(before.slice(0, -1))) moved++;
+    if (k > 1 && !shown.startsWith(before.slice(0, -1))) {
+      moved++;
+      let same = 0;
+      while (shown[same] === before[same]) same++;
+      const whole = JSON.stringify(toolRun(k)).length;
+      expect(shown.length - same).toBeLessThanOrEqual((whole - shown.length) * 1.2);
+    }
   }
-  expect(moved).toBeLessThanOrEqual(7);
+  expect(moved).toBeGreaterThan(0);
+  expect(moved).toBeLessThanOrEqual(3);
+  // A short run is never cut: what it takes out would not pay for reading the rest again.
+  expect(cutOldToolSteps(toolRun(8), withExpand)).toEqual(toolRun(8));
+  // A computer's session reads the conversation once, with no cache to lose: there the old steps go at once.
+  expect(JSON.stringify(cutOldToolSteps(toolRun(8), withExpand, { cold: true }))).toContain(
+    "expand toolu_0 reopens it",
+  );
   // Without expand, nothing is cut.
   expect(cutOldToolSteps(run, [{ name: "read_log" }])).toBe(run);
   const size = (m: ModelMessage[]) => JSON.stringify(m).length;
@@ -379,14 +392,14 @@ test("B12: old tool calls and results read cut, reopened by expand; the last ste
 });
 
 test("B12: a compaction that removes old results keeps every cut one's text whole for expand", async () => {
-  const run = toolRun(14);
+  const run = toolRun(21);
   // A screenshot on a cut result: the only part of it a compaction may still take.
   const shot = run[2]?.content;
   if (typeof shot !== "string" && shot?.[0]?.type === "tool_result")
     shot[0].images = [{ mediaType: "image/png", data: "A".repeat(200) }];
   const view = cutOldToolSteps(run, withExpand);
   const cut = cutResultIds(view);
-  expect([...cut].sort()).toEqual(["toolu_0", "toolu_4", "toolu_5", "toolu_6", "toolu_7"]);
+  expect(cut).toEqual(new Set([0, 4, 5, 6, 7, 8, 9, 10, 11, 12, 13, 14, 15, 16].map((i) => `toolu_${i}`)));
   const fitted = await fitContextWindow(null, {
     orgId: "org",
     model: "claude-sonnet-4-5",
@@ -412,7 +425,7 @@ test("B12: an agent that needs a cut tool result calls expand and reads it whole
   // Distinct pages. Repeating the same evidence would trigger synthesis before the cut (research-budget.test.ts).
   const log = (i: number) =>
     `log ${i}: ${Array.from({ length: 140 }, (_, n) => `falha no serviço ${i} porta ${8000 + n}`).join("\n")}`;
-  const reads = 9;
+  const reads = 14;
   f = await setup({
     contextTools: true,
     toolSources: [

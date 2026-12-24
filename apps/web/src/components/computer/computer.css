@@ -32,16 +32,6 @@
 .cmp-entry__row > .ac-btn {
   align-self: center;
 }
-.cmp-entry__t {
-  flex: 1 1 200px;
-  min-width: 0;
-  display: flex;
-  flex-direction: column;
-}
-.cmp-entry__t b {
-  font-size: 14px;
-  font-weight: 600;
-}
 .cmp-entry__line {
   display: flex;
   align-items: flex-start;

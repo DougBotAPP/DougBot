@@ -1,3 +1,4 @@
+import { setTimeout as delay } from "node:timers/promises";
 import {
   APPS_LIMITS,
   APPS_WAYLAND_OPT_IN,
@@ -24,6 +25,7 @@ import { canonicalJson, type JsonSchema } from "../tools/json-schema";
 import { accessWithNeeds, freshGrantedKeys, grantedScopeKeys, isAllowed } from "../tools/scopes";
 import type { ToolContext, ToolDefinition, ToolOutput, ToolSource } from "../tools/types";
 import { untrustedBlock } from "../untrusted";
+import { AppChanges } from "./app-changes";
 import { type AppGuide, exactVoiceControl, snapshotOf } from "./app-guide";
 import {
   approvedControl,
@@ -78,28 +80,6 @@ const ACTIONS = {
 type AppsAction = keyof typeof ACTIONS;
 const isAction = (v: unknown): v is AppsAction => typeof v === "string" && Object.hasOwn(ACTIONS, v);
 
-const LATIN_COSTLY = [
-  "send|pay|buy|purchase|checkout|check out|place order|publish|post|tweet|delete|remove|erase|trash|discard|submit",
-  "transfer|confirm|approve|merge|deploy|uninstall|format",
-  "enviar|pagar|comprar|publicar|postar|excluir|apagar|eliminar|borrar|remover|confirmar|aprovar|aprobar|transferir",
-  "envoyer|payer|acheter|publier|supprimer|effacer|confirmer|approuver",
-  "senden|absenden|bezahlen|zahlen|kaufen|veröffentlichen|löschen|entfernen|bestätigen|genehmigen|überweisen",
-  "invia|paga|acquista|compra|pubblica|elimina|cancella|conferma|approva",
-  "verzenden|versturen|betalen|kopen|publiceren|verwijderen|bevestigen|goedkeuren",
-  "kirim|bayar|beli|terbitkan|hapus|konfirmasi|setujui",
-  "gönder|öde|satın al|yayınla|sil|onayla",
-  "wyślij|zapłać|kup|opublikuj|usuń|potwierdź|zatwierdź",
-  "отправить|оплатить|купить|опубликовать|удалить|подтвердить|одобрить",
-];
-const CJK_COSTLY =
-  "送信|支払|購入|公開|投稿|削除|承認|보내기|전송|결제|구매|게시|삭제|승인|发送|付款|支付|购买|发布|删除|批准";
-const COSTLY_WORDS = new RegExp(`(?:^|[^\\p{L}])(?:${LATIN_COSTLY.join("|")})(?![\\p{L}])|${CJK_COSTLY}`, "iu");
-/**
- * A press that can send or delete: Enter (a message field's), Delete, and any shortcut with a modifier other than Shift
- * (Mail sends on cmd+shift+d, Finder trashes on cmd+delete, cmd+v pastes the person's clipboard). Plain keys (Tab,
- * Escape, arrows, letters) don't.
- */
-export const costlyElement = (name: string) => COSTLY_WORDS.test(name);
 export type PersonAppsUnavailable =
   | "server_disabled"
   | "no_machine"
@@ -549,6 +529,7 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
   const hub = deps.machines?.hub;
   const enabled = deps.enabled === true;
   /** Snapshot -> the app it read, so an action's answer can read that app again. */
+  const changes = new AppChanges();
   const snapshotApps = new Map<string, string>();
   const snapshotKey = (ctx: ToolContext, machineId: string, snapshot: string) =>
     `${ctx.orgId}:${ctx.agentId}:${ctx.runId}:${machineId}:${snapshot}`;
@@ -592,13 +573,20 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
     return status.ownerUserId === person ? status : { refused: OWNER_ONLY };
   }
 
+  // A dropped acknowledgement must not turn a fresh approval into a second send.
+  // Keep only a digest, never typed text or a key. Scope to the run and paired computer.
+  const unresolved = new TtlCache<true>(30 * 60_000, 1024);
+  const reads = new TtlCache<number>(30 * 60_000, 1024);
+  const pending = new Set<string>();
+  const uncertain =
+    "Delivery unknown. Inspect the app with apps_read and confirm the result before retrying. Never replay the previous action automatically.";
   /** Runs one command on the agent's computer, or says why it can't. */
   async function run(
     ctx: ToolContext,
     command: AppsCommand,
     args: string[],
     options: { text?: string; action?: Record<string, unknown>; machineId?: string } = {},
-  ): Promise<({ reply: AppsRunReply } & AppComputer) | { refused: string }> {
+  ): Promise<({ reply: AppsRunReply } & AppComputer) | { refused: string; uncertain?: true }> {
     const name =
       command === "list-apps" ? "apps_list" : command === "snapshot" || command === "find" ? "apps_read" : "apps_act";
     const status = await gate(ctx, name);
@@ -608,6 +596,23 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
     if (options.machineId && options.machineId !== status.machineId) return { refused: OWNER_ONLY };
     if (!hub) return { refused: "Connected computers are not available on this server." };
     const caller = hub;
+    const receiptKey =
+      name === "apps_act" && command !== "hover"
+        ? [
+            ctx.orgId,
+            ctx.agentId,
+            ctx.runId,
+            status.machineId,
+            status.ownerUserId,
+            options.action?.ref ? 0 : (reads.get(snapshotKey(ctx, status.machineId, str(options.action?.app))) ?? 0),
+            new Bun.CryptoHasher("sha256").update(JSON.stringify([command, args, options.text])).digest("hex"),
+          ].join(":")
+        : null;
+    if (receiptKey && unresolved.get(receiptKey)) return { refused: uncertain, uncertain: true };
+    if (receiptKey && pending.has(receiptKey))
+      return { refused: "This action is already pending. Wait for its result." };
+    if (receiptKey) pending.add(receiptKey);
+    let dispatched = false;
     try {
       const agent = await machineScope(caller, ctx, status.machineId);
       const { text } = options;
@@ -620,6 +625,7 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
           if (current.machineId !== status.machineId || current.ownerUserId !== status.ownerUserId)
             return { refused: OWNER_ONLY };
           if (current.wayland && command === "hover") return { refused: WAYLAND_GUIDE };
+          dispatched = true;
           const reply = await caller.call<"apps.run">(
             status.machineId,
             {
@@ -634,13 +640,25 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
             },
             { signal: ctx.signal, timeoutMs: RUN_MS },
           );
+          if (receiptKey && !reply.ok && reply.error.retry === "unsafe") unresolved.set(receiptKey, true);
           return { ...current, reply };
         },
         ctx.signal,
       );
     } catch (error) {
+      if (
+        receiptKey &&
+        dispatched &&
+        (!(error instanceof MachineRequestError) || error.code === "timeout" || error.code === "canceled") &&
+        !(error instanceof SandboxUnavailableError)
+      ) {
+        unresolved.set(receiptKey, true);
+        return { refused: uncertain, uncertain: true };
+      }
       if (error instanceof SandboxUnavailableError) return { refused: error.message };
       return { refused: explain(error, status.machineName) };
+    } finally {
+      if (receiptKey) pending.delete(receiptKey);
     }
   }
 
@@ -652,11 +670,16 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
     find: boolean,
     machineId?: string,
     guide?: string,
+    changesOnly = false,
   ): Promise<ToolOutput> {
     const done = await run(ctx, find ? "find" : "snapshot", ["--app", app, ...args], { machineId });
     if ("refused" in done) return { content: done.refused, isError: true };
     if (!done.reply.ok) return { content: failureText(done.reply.error, done.machineName), isError: true };
     const seen = appsText(done.reply.data);
+    if (!find && !guide && !args.includes("--root") && !ctx.controlLookup && seen.wholeTree && seen.text) {
+      const key = snapshotKey(ctx, done.machineId, app);
+      reads.set(key, (reads.get(key) ?? 0) + 1);
+    }
     if (ctx.controlLookup?.scroll) {
       const areas = [...seen.refs].filter(([, e]) => /^(?:ax)?scroll[ _-]?(?:area|pane|view)$/iu.test(e.role));
       const ref = areas.length === 1 ? areas[0]?.[0] : undefined;
@@ -740,6 +763,13 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
         content: `One matching control. No mouse movement or click. Only for an explicit request to show where: name the app and control in the approval reason, request apps_act point once, then stop.\n${screenBlock(control)}`,
       };
     }
+    const key = JSON.stringify([ctx.orgId, ctx.agentId, ctx.runId, done.ownerUserId, done.machineId, app]);
+    const text = changes.render(
+      key,
+      done.reply.data,
+      seen.text,
+      changesOnly && !find && !guide && !args.includes("--root") && seen.wholeTree,
+    );
     if (!seen.text) {
       return {
         content: find
@@ -748,7 +778,7 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
       };
     }
     const partial = seen.complete ? "" : "\nThis is only part of it: name a region with `root` to read inside it.";
-    return { content: `${app} on ${done.machineName}:${partial}\n${screenBlock(seen.text)}` };
+    return { content: `${app} on ${done.machineName}:${partial}\n${screenBlock(text)}` };
   }
 
   const tool = (
@@ -883,10 +913,26 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
                 },
               }
             : {}),
+          wait_for_button: {
+            type: "object",
+            description:
+              "Read only. Wait up to three seconds for one enabled button in the exact named window. Use a fresh read before deciding what to do. No click.",
+            properties: {
+              window: { type: "string", minLength: 1, maxLength: 200 },
+              name: { type: "string", minLength: 1, maxLength: 100 },
+            },
+            required: ["window", "name"],
+            additionalProperties: false,
+          },
           find: {
             type: "string",
             description: "Only the elements whose name, value or text has these words.",
             maxLength: 200,
+          },
+          changes_only: {
+            type: "boolean",
+            description:
+              "Opt in on consecutive whole app reads. Omit unchanged table rows after the first. Old refs expire. Omit this option to see all current refs.",
           },
           root: { type: "string", description: "A ref of a region (a list, a pane) to read inside.", maxLength: 60 },
         },
@@ -911,6 +957,67 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
         const guide = str(input.guide).trim();
         if (input.guide !== undefined && (!deps.guide || find || !guide || guide.length > 200))
           return { content: "Give one short control description in `guide`, without `find`.", isError: true };
+        if (input.wait_for_button !== undefined) {
+          const spec = input.wait_for_button;
+          if (
+            !isRecord(spec) ||
+            !str(spec.window).trim() ||
+            !str(spec.name).trim() ||
+            input.find !== undefined ||
+            input.root !== undefined ||
+            input.guide !== undefined ||
+            ctx.controlLookup ||
+            ctx.directVoiceCommand
+          )
+            return { content: "Give an exact window and button on a whole app read.", isError: true };
+          const signal = AbortSignal.any([AbortSignal.timeout(3000), ...(ctx.signal ? [ctx.signal] : [])]);
+          const stopped = { content: "Stopped waiting for the button. Nothing clicked.", isError: true };
+          const scoped = { ...ctx, signal };
+          let windowId: string | undefined;
+          for (let attempt = 0; attempt < 3; attempt++) {
+            if (signal.aborted) return stopped;
+            const res = await run(scoped, "snapshot", ["--app", app], { machineId });
+            if (signal.aborted) return stopped;
+            if ("refused" in res) return { content: res.refused, isError: true };
+            if (!res.reply.ok) return { content: failureText(res.reply.error, res.machineName), isError: true };
+            machineId = res.machineId;
+            const data = res.reply.data;
+            const seen = appsText(data);
+            if (
+              !seen.wholeTree ||
+              !isRecord(data) ||
+              !isRecord(data.window) ||
+              !str(data.window.id) ||
+              !isRecord(data.tree) ||
+              !str(data.tree.name) ||
+              !/^(ax)?window$/i.test(str(data.tree.role))
+            )
+              return { content: "Incomplete window read. The button may still be present.", isError: true };
+            if (data.tree.name !== spec.window || (windowId && windowId !== data.window.id))
+              return { content: "Window changed. Read the app again.", isError: true };
+            windowId = str(data.window.id);
+            const key = buttonKey(str(spec.name));
+            const ref = seen.buttons.get(key);
+            if (seen.buttons.has(key)) {
+              if (!ref || !snapshotOf(ref) || seen.disabledRefs.has(ref))
+                return { content: "Button ambiguous, disabled or unavailable. Nothing clicked.", isError: true };
+              const current = await gate(scoped, "apps_read");
+              if (signal.aborted) return stopped;
+              if ("refused" in current || current.machineId !== machineId || current.ownerUserId !== res.ownerUserId)
+                return { content: OWNER_ONLY, isError: true };
+              return {
+                content:
+                  "One enabled button found. Nothing clicked. Read the app for a current reference before acting.",
+                data: { buttonReady: true },
+              };
+            }
+            if (attempt < 2) await delay(400, undefined, { signal }).catch(() => {});
+          }
+          return {
+            content: "No matching button in three complete window reads. Nothing clicked.",
+            data: { buttonReady: false },
+          };
+        }
         if (find) return read(ctx, app, ["--text", find, "--limit", "40"], true, machineId);
         const root = str(input.root).trim();
         return read(
@@ -920,6 +1027,7 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
           false,
           machineId,
           guide,
+          input.changes_only === true,
         );
       },
     ),
@@ -931,20 +1039,35 @@ export function createPersonAppsToolSource(deps: PersonAppsToolDeps): ToolSource
         const shaped = actArgs(input);
         if (typeof shaped === "string") return { content: shaped, isError: true };
         const done = await run(ctx, shaped.command, shaped.args, { action: input, text: shaped.text });
-        if ("refused" in done) return { content: done.refused, isError: true };
-        if (!done.reply.ok) return { content: failureText(done.reply.error, done.machineName), isError: true };
+        if ("refused" in done)
+          return {
+            content: done.refused,
+            isError: true,
+            ...(done.uncertain ? { data: { appDelivery: "unknown" } } : {}),
+          };
+        if (!done.reply.ok)
+          return {
+            content: failureText(done.reply.error, done.machineName),
+            isError: true,
+            data: { appDelivery: done.reply.error.retry === "unsafe" ? "unknown" : "rejected" },
+          };
         if (input.do === "point")
           return { content: "Pointed without clicking. Let the owner take over now.", data: { desktopSent: "point" } };
         const snap = snapshotOf(str(input.ref).trim());
         const app = (snap && snapshotApps.get(snapshotKey(ctx, done.machineId, snap))) || str(input.app).trim();
-        const did = `Done: ${input.do}${app ? ` in ${app}` : ""}. Nothing proves it worked until you see it.`;
-        if (!app || input.do === "quit") return { content: did };
+        const info = done.reply.data;
+        const unverified =
+          isRecord(info) && isRecord(info.disposition) && info.disposition.delivery === "delivered_unverified";
+        const delivery = unverified ? "delivered_unverified" : "acknowledged";
+        const did = `${unverified ? "Sent" : "Done"}: ${input.do}${app ? ` in ${app}` : ""}. Nothing proves it worked until you see it.`;
+        if (!app || input.do === "quit") return { content: did, data: { appDelivery: delivery } };
         const after = await read(ctx, app, ["-i", "--compact"], false, done.machineId);
         return {
           content: `${did}\nThe app now:\n${after.content}`,
-          ...(["click", "open", "scroll"].includes(str(input.do)) && !after.isError
-            ? { data: { desktopSent: input.do } }
-            : {}),
+          data: {
+            appDelivery: delivery,
+            ...(["click", "open", "scroll"].includes(str(input.do)) && !after.isError ? { desktopSent: input.do } : {}),
+          },
         };
       },
       {

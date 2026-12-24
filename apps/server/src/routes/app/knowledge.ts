@@ -23,7 +23,7 @@ import {
   STANDING_WORK,
   searchForUser,
 } from "@dougbot/engine";
-import { createRoute, z } from "@hono/zod-openapi";
+import { z } from "@hono/zod-openapi";
 import {
   type AppDeps,
   body,
@@ -33,7 +33,7 @@ import {
   noContent,
   OrgParams,
   requireSession,
-  security,
+  sessionRoutes,
 } from "./context";
 import { MEDIA_KINDS, PreviewMeta } from "./schemas";
 
@@ -180,18 +180,16 @@ const Reactions = z.array(
 export function knowledgeRoutes(deps: AppDeps) {
   const { db, adapters } = deps;
   const app = createAppRouter(deps);
+  const endpoints = sessionRoutes(app, tags);
   app.use("/organizations/*", requireSession(deps.auth));
   // Queries are embedded when the deployment has embeddings (recorded as usage); else full-text.
   const searchDeps = { db, search: adapters.search, gateway: { embed: deps.extras?.embed ?? (async () => null) } };
   const ItemParams = OrgParams.extend({ itemId: z.uuid() });
   const MessageParams = OrgParams.extend({ messageId: z.uuid() });
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/search",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/search",
+    {
       summary: "Search what you can read (messages, summaries, facts, issues, files, the team's outside actions)",
       request: {
         params: OrgParams,
@@ -234,7 +232,7 @@ export function knowledgeRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const q = c.req.valid("query");
@@ -255,16 +253,13 @@ export function knowledgeRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/search/reindex",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/search/reindex",
+    {
       summary: "Rebuild the organization's search index (admins)",
       request: { params: OrgParams, body: body(z.object({})) },
       responses: { 202: { description: "Queued" }, ...errors },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       await requirePermission(db, c.get("user").id, orgId, "configure");
@@ -274,12 +269,9 @@ export function knowledgeRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/context-items",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/context-items",
+    {
       summary: "What the org and its agents know (filter by agent for its memory)",
       request: {
         params: OrgParams,
@@ -298,7 +290,7 @@ export function knowledgeRoutes(deps: AppDeps) {
         }),
       },
       responses: { 200: json(z.object({ items: z.array(Item) })), ...errors },
-    }),
+    },
     async (c) => {
       const q = c.req.valid("query");
       const kinds = q.kinds
@@ -319,12 +311,9 @@ export function knowledgeRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/context-items",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/context-items",
+    {
       summary: "Add a fact, decision, preference or note by hand",
       description:
         "Org-wide items need admins; an agent's notes need its owner or an admin. Credentials and permission rules are refused.",
@@ -341,19 +330,16 @@ export function knowledgeRoutes(deps: AppDeps) {
         ),
       },
       responses: { 201: json(Item, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const row = await addContextItemByPerson(db, c.get("user").id, c.req.valid("param").orgId, c.req.valid("json"));
       return c.json(toItem(row), 201);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "patch",
-      path: "/organizations/{orgId}/context-items/{itemId}",
-      tags,
-      security,
+  endpoints.patch(
+    "/organizations/{orgId}/context-items/{itemId}",
+    {
       summary: "Edit (new version), pin or archive an item",
       request: {
         params: ItemParams,
@@ -367,23 +353,20 @@ export function knowledgeRoutes(deps: AppDeps) {
         ),
       },
       responses: { 200: json(Item), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, itemId } = c.req.valid("param");
       return c.json(toItem(await editContextItem(db, c.get("user").id, orgId, itemId, c.req.valid("json"))), 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/context-items/{itemId}",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/context-items/{itemId}",
+    {
       summary: "Delete an item for good",
       request: { params: ItemParams },
       responses: { 204: noContent[204], ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, itemId } = c.req.valid("param");
       await deleteContextItem(db, c.get("user").id, orgId, itemId);
@@ -391,12 +374,9 @@ export function knowledgeRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/outcomes",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/outcomes",
+    {
       summary: "Observed outcomes of agent actions (admins; owners for their agent)",
       request: { params: OrgParams, query: z.object({ agentId: z.uuid().optional() }) },
       responses: {
@@ -419,7 +399,7 @@ export function knowledgeRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId } = c.req.valid("param");
       const { agentId } = c.req.valid("query");
@@ -478,32 +458,26 @@ export function knowledgeRoutes(deps: AppDeps) {
   );
 
   // ── Feedback on messages ──────────────────────────────────────────────────
-  app.openapi(
-    createRoute({
-      method: "get",
-      path: "/organizations/{orgId}/messages/{messageId}/reactions",
-      tags,
-      security,
+  endpoints.get(
+    "/organizations/{orgId}/messages/{messageId}/reactions",
+    {
       summary: "Reactions on a message",
       request: { params: MessageParams },
       responses: { 200: json(z.object({ reactions: Reactions })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
       return c.json({ reactions: await listMessageReactions(db, c.get("user").id, orgId, messageId) }, 200);
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/messages/{messageId}/reactions",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/messages/{messageId}/reactions",
+    {
       summary: "React (👍 `+1` / 👎 `-1` on an agent's reply are feedback for it)",
       request: { params: MessageParams, body: body(z.object({ reaction: z.string().min(1).max(32) })) },
       responses: { 200: json(z.object({ reactions: Reactions })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
       const reactions = await addReaction(
@@ -519,16 +493,13 @@ export function knowledgeRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "delete",
-      path: "/organizations/{orgId}/messages/{messageId}/reactions",
-      tags,
-      security,
+  endpoints.delete(
+    "/organizations/{orgId}/messages/{messageId}/reactions",
+    {
       summary: "Remove your reaction (everyone in the channel gets `message.reactions`)",
       request: { params: MessageParams, query: z.object({ reaction: z.string().min(1).max(32) }) },
       responses: { 200: json(z.object({ reactions: Reactions })), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
       const { reaction } = c.req.valid("query");
@@ -539,16 +510,13 @@ export function knowledgeRoutes(deps: AppDeps) {
     },
   );
 
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/messages/{messageId}/correction",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/messages/{messageId}/correction",
+    {
       summary: "Correct an agent's reply: it becomes a lesson for that agent",
       request: { params: MessageParams, body: body(z.object({ body: z.string().min(1).max(4000) })) },
       responses: { 201: json(Item, "Created"), ...errors },
-    }),
+    },
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
       const res = await correctAgentMessage(
@@ -567,12 +535,9 @@ export function knowledgeRoutes(deps: AppDeps) {
   );
 
   // "Faça assim daqui pra frente": a correction kept as a rule for this conversation or for one kind of work.
-  app.openapi(
-    createRoute({
-      method: "post",
-      path: "/organizations/{orgId}/messages/{messageId}/standing-correction",
-      tags,
-      security,
+  endpoints.post(
+    "/organizations/{orgId}/messages/{messageId}/standing-correction",
+    {
       summary: "Keep a correction of an agent's written work for this conversation or one kind of work",
       request: {
         params: MessageParams,
@@ -595,7 +560,7 @@ export function knowledgeRoutes(deps: AppDeps) {
         ),
         ...errors,
       },
-    }),
+    },
     async (c) => {
       const { orgId, messageId } = c.req.valid("param");
       const kept = await rememberCorrection(

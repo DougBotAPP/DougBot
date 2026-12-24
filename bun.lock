@@ -46,6 +46,9 @@
     "apps/extension": {
       "name": "@dougbot/extension",
       "version": "0.3.16",
+      "dependencies": {
+        "@dougbot/tokens": "workspace:*",
+      },
     },
     "apps/mobile": {
       "name": "@dougbot/mobile",

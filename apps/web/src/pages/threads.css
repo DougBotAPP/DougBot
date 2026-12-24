@@ -176,32 +176,6 @@ html:not([data-pointer]) .thread-row__name:focus-visible {
   justify-content: flex-end;
   min-width: 0;
 }
-/* A button, not a label: a small control of the ruler (32, r10), not a pill. */
-.thread-row__resolved {
-  display: inline-flex;
-  align-items: center;
-  gap: 6px;
-  height: var(--control-h-sm);
-  padding: 0 var(--control-px-sm);
-  border: 0;
-  border-radius: var(--control-r-sm);
-  background: transparent;
-  box-shadow: inset 0 0 0 1px var(--line2);
-  font: inherit;
-  font-size: 12px;
-  font-weight: 600;
-  white-space: nowrap;
-  color: var(--muted);
-  cursor: pointer;
-}
-.thread-row__resolved:hover {
-  background: var(--sunken);
-  color: var(--ink);
-}
-html:not([data-pointer]) .thread-row__resolved:focus-visible {
-  outline: none;
-  box-shadow: var(--focus-ring);
-}
 .thread-row__who {
   display: inline-flex;
   align-items: center;

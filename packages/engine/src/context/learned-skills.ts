@@ -1,5 +1,6 @@
 import type { BlobStoreResolver, PubSub } from "@dougbot/adapters";
 import { and, type Database, desc, eq, gt, inArray, isNull, lt, or, rowsOf, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { recordAgentActions } from "../agent-actions";
 import { markOrgResource } from "../cache";
 import { runCalls } from "../continuation";
@@ -1023,13 +1024,7 @@ export type ReviewedSkillInput =
       createdById?: string | null;
     };
 
-export interface SavedReviewedSkill {
-  action: "created" | "updated";
-  skillId: string;
-  slug: string;
-  name: string;
-  revision: number;
-}
+export type SavedReviewedSkill = AppApi.SkillEventMeta;
 
 /**
  * Saves a skill created or revised by the background reviewer or the Ask-first Save button

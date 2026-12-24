@@ -253,18 +253,6 @@ export interface WhatsAppGateway {
 
 export type WhatsAppFileKind = "image" | "video" | "audio" | "document";
 
-/**
- * How WhatsApp shows a file of this type: only what its apps draw as a picture or play as a video goes as one,
- * a recording goes as a voice message, and everything else as a document.
- */
-export function whatsappFileKind(mimeType: string, voice = false): WhatsAppFileKind {
-  const type = mimeType.split(";")[0]?.trim().toLowerCase() ?? "";
-  if (voice || type.startsWith("audio/")) return "audio";
-  if (type === "image/jpeg" || type === "image/png" || type === "image/webp") return "image";
-  if (type === "video/mp4") return "video";
-  return "document";
-}
-
 export interface WhatsAppFile {
   mimeType: string;
   bytes: Uint8Array;

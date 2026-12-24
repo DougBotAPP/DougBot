@@ -22,7 +22,12 @@ export function computerPrompt(turn: ComputerTurn, start = ""): string {
   const all = turn.thisTurn?.trim() ?? "";
   const found = turn.thisTurnFound?.trim() ?? "";
   const head = found && all.endsWith(found) ? all.slice(0, -found.length).trim() : all;
-  const now = [head, start.trim(), head === all ? "" : found].filter(Boolean).join("\n\n");
+  const session =
+    turn.threadRootId &&
+    turn.tools?.some((tool) => tool.name === "run_code" && tool.description.includes("--session-id"))
+      ? `For Claude Code in run_code, substitute ${turn.threadRootId} for <session-uuid>.`
+      : "";
+  const now = [head, start.trim(), session, head === all ? "" : found].filter(Boolean).join("\n\n");
   const body = conversationPrompt(turn);
   return now ? `${now}\n\n${body}` : body;
 }

@@ -105,3 +105,10 @@ is kept in `jev_judgments` as `u` (no `p`, so tuning never reads it as 0) beside
 judgment with nothing readable at all is a `bad_answer`. A new ronda with no slot that spent a window yet starts from the first judge-down slot's `since`,
 not a sliding day, so what it promised to read again stays in (still floored at a week by `rondaChanges`). A
 person's "Fazer uma ronda agora" still skips the judge.
+
+## Addendum 2026-12-23: with no judge, one look every four hours
+
+Without Jev nothing says whether what changed is worth a run, so every slot with a change woke the agent. With no
+judge a ronda now runs at most once every four hours (`RONDA_NO_JUDGE_EVERY_MS`); the changes of the slots between are
+read by the next one. The day's opening, an urgent change, a commitment due and a person's "Fazer uma ronda agora" are
+not held.

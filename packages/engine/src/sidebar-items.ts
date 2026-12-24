@@ -1,4 +1,5 @@
 import { and, type Database, eq, schema, sql } from "@dougbot/db";
+import type * as AppApi from "@dougbot/ui/app-api";
 import { ValidationError } from "./errors";
 import { requirePermission } from "./organizations";
 import { isPersonalWorkspace } from "./workspace-mode";
@@ -190,11 +191,6 @@ async function defaultsOf(db: Database, orgId: string) {
   };
 }
 
-/** The person's section order in this workspace. */
-export async function mySidebarOrder(db: Database, orgId: string, userId: string): Promise<SidebarSection[]> {
-  return (await mySidebarOrderState(db, orgId, userId)).order;
-}
-
 /**
  * The person's section order and whether they saved one (`saved: false`: the mode's default, which an app may place
  * otherwise for a workspace's state, as a team with no clients' rooms showing its Time first; a saved order is theirs).
@@ -358,11 +354,7 @@ function railOf(raw: unknown): string[] | null {
   );
 }
 
-export interface SidebarFolder {
-  id: string;
-  name: string;
-  items: string[];
-}
+export type SidebarFolder = AppApi.SidebarFolder;
 
 /** At most this many categories, names this long, conversations in one. */
 export const SIDEBAR_FOLDER_LIMIT = 20;

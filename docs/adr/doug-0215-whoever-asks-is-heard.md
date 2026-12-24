@@ -44,3 +44,10 @@ write gates of their own.
   text gives no orders, and an outside action asks.
 - The detector reads Portuguese and English. A refusal worded in a way it doesn't know is left to the block and, where
   a judge runs, to `untried`, whose criterion now names it.
+
+## Addendum 2026-12-23: a refusal is said in one breath
+
+`turnsAwayWhoAsked` read "I didn't" and "who should ask, or in which form" anywhere in a reply. A long, finished report
+said the first about a list of risks and the second about a number's format, and was sent back twice. The two now count
+as a refusal only within `REFUSAL_REACH` characters of each other; every refusal the tests know is still caught, alone
+or inside a long reply.

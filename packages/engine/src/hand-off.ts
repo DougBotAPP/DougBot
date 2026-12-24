@@ -12,6 +12,7 @@ import { hiddenHostsOf, mergeHiddenHosts } from "./hidden-instructions";
 import type { Judge } from "./judge";
 import type { GifMedia } from "./media";
 import type { AgentGifPoster } from "./media-tools";
+import { messageAt } from "./message-place";
 import {
   insertMessage,
   type Message,
@@ -90,7 +91,7 @@ const REPORT_LIST = {
 
 const REPORT_PROPERTY = {
   type: "object",
-  description: "Brief summary before the full message.",
+  description: "Summary preceding message.",
   properties: {
     metrics: {
       type: "array",
@@ -108,9 +109,9 @@ const REPORT_PROPERTY = {
         additionalProperties: false,
       },
     },
-    checked: { ...REPORT_LIST, description: "What you looked at and found, figure first." },
+    checked: { ...REPORT_LIST, description: "Checks and findings, figure first." },
     missing: { ...REPORT_LIST, description: "Still missing or pending." },
-    next: { ...REPORT_LIST, description: "What happens next, by whom." },
+    next: { ...REPORT_LIST, description: "Next actions and owners." },
     blocked: {
       type: "string",
       maxLength: REPORT_LINE,
@@ -159,7 +160,7 @@ const ALERTS_PROPERTY = {
       },
       ref: {
         type: "object",
-        description: "Typed reference to the real pending object (validated server-side).",
+        description: "Verified pending object.",
         properties: {
           kind: { type: "string", enum: [...ROUTINE_ALERT_REF_KINDS] },
           id: { type: "string", maxLength: 80 },
@@ -172,11 +173,11 @@ const ALERTS_PROPERTY = {
       card: {
         type: "object",
         description:
-          "Optional ready-to-decide visual card (`kind`: diff | conversation | budget | choices | checklist | release | access | media) with primary_action, secondary_action, where_label.",
+          "Decision card (`kind`: diff | conversation | budget | choices | checklist | release | access | media) with primary_action, secondary_action, where_label.",
       },
       executor_agent_id: {
         type: "string",
-        description: "Optional UUID of the specialist agent who will execute the person's decision.",
+        description: "UUID of the agent to execute their decision.",
       },
     },
     required: ["key", "title"],
@@ -360,7 +361,7 @@ const PROPOSALS_PROPERTY = {
       channel: { type: "string", enum: ["whatsapp", "email"] },
       to: { type: "string", maxLength: 200, description: "A name, number or address." },
       subject: { type: "string", maxLength: 200 },
-      body: { type: "string", maxLength: 1500, description: "The drafted reply." },
+      body: { type: "string", maxLength: 1500, description: "Draft reply." },
       account_id: { type: "string" },
       chat_id: { type: "string" },
       card_id: { type: "string" },
@@ -729,7 +730,7 @@ export async function deliverRoutineReport(
           },
           editedAt: new Date(),
         })
-        .where(and(eq(messages.orgId, run.orgId), eq(messages.id, today.id), eq(messages.createdAt, today.createdAt)))
+        .where(and(eq(messages.orgId, run.orgId), messageAt(today.id, today.createdAt)))
         .returning();
       if (message) {
         await enqueueIndex(tx, { orgId: run.orgId, kind: "message", sourceId: message.id });

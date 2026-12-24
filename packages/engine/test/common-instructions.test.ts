@@ -12,6 +12,7 @@ import {
   createOrganization,
   deleteAgentGroup,
   drainOutbox,
+  enableCaches,
   ForbiddenError,
   fitWhatsAppPrompt,
   getCommonInstructions,
@@ -30,6 +31,7 @@ import { addMember, type Fixture, setup } from "./fixtures";
 
 let f: Fixture | undefined;
 afterEach(async () => {
+  enableCaches(false);
   const current = f;
   f = undefined;
   await current?.close();
@@ -114,6 +116,7 @@ describe("common instructions across agents and channels", () => {
 
   test("cache invalidates on setCommonInstructions and group updates, and isolates across workspaces", async () => {
     f = await setup({ reply: () => ({ chunks: ["ok"] }) });
+    enableCaches();
     const { organization: otherOrg } = await createOrganization(f.db, f.owner.id, { name: "Other Org" });
 
     await setCommonInstructions(f.db, f.owner.id, f.org.id, "Org A rule v1");

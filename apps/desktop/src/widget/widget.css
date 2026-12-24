@@ -899,9 +899,6 @@ button.w-check:hover {
   color: var(--w-mut);
   overflow-wrap: anywhere;
 }
-.wt-scroll {
-  overflow-y: auto;
-}
 .wz--p .wz-rtitle,
 .wz--p .wz-cups {
   letter-spacing: -0.02em;

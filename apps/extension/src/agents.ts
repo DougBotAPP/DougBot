@@ -9,7 +9,7 @@ import {
   type ToPanelPort,
 } from "./settings";
 import { el, t } from "./setup";
-import { capture, devtools, finalStep, forgetTab, look, onPoint, perform, type TabAction } from "./tab-driver";
+import { capture, devtools, finalStep, forgetTab, listen, look, onPoint, perform, type TabAction } from "./tab-driver";
 
 /*
  * Agents acting in the person's tabs (docs/adr/doug-0079-person-browser.md), the panel's side.
@@ -20,18 +20,28 @@ import { capture, devtools, finalStep, forgetTab, look, onPoint, perform, type T
 
 export interface AgentCall {
   agent: { id: string; name: string };
-  op: "ask" | "look" | "act" | "capture" | "handoff" | "devtools";
+  op: "ask" | "look" | "act" | "capture" | "handoff" | "devtools" | "listen";
   action?: TabAction & { kind: string };
   /** `devtools`: only requests and console lines containing this; `bodies`: the answers of data requests too. */
   filter?: string;
   bodies?: boolean;
+  /** `listen`: the control (a voice message's play button) or the `<audio>` to hear. */
+  ref?: string;
   /** `handoff`: what the person should do before Continuar. */
   message?: string;
   settle?: boolean;
 }
 
 export type CallReply =
-  | { ok: true; allowed?: boolean; look?: unknown; image?: unknown; done?: boolean; devtools?: unknown }
+  | {
+      ok: true;
+      allowed?: boolean;
+      look?: unknown;
+      image?: unknown;
+      done?: boolean;
+      devtools?: unknown;
+      sound?: unknown;
+    }
   | { ok: false; error: string; code?: "stopped" | "refused" | "no_tab" | "busy" | "declined" };
 
 export type { AgentMode };
@@ -50,13 +60,18 @@ export function callOf(v: unknown): AgentCall | null {
     c.op !== "act" &&
     c.op !== "capture" &&
     c.op !== "handoff" &&
-    c.op !== "devtools"
+    c.op !== "devtools" &&
+    c.op !== "listen"
   )
     return null;
   const out: AgentCall = { agent: { id: agent.id, name: agent.name.slice(0, 80) }, op: c.op };
   if (c.op === "devtools") {
     if (typeof c.filter === "string" && c.filter.trim()) out.filter = c.filter.trim().slice(0, 200);
     out.bodies = c.bodies === true;
+  }
+  if (c.op === "listen") {
+    if (typeof c.ref !== "string" || !/^@?e\d+$/.test(c.ref)) return null;
+    out.ref = c.ref;
   }
   if (c.op === "handoff") {
     const message = typeof c.message === "string" ? c.message.trim().slice(0, 300) : "";
@@ -530,6 +545,7 @@ export function createAgents(deps: Deps) {
     working(call.agent.name, tabId);
     if (call.op === "look") return { ok: true, look: await look(tabId) };
     if (call.op === "capture") return { ok: true, image: await capture(tabId) };
+    if (call.op === "listen") return { ok: true, sound: await listen(tabId, call.ref ?? "") };
     if (call.op === "devtools") {
       return { ok: true, devtools: await devtools(tabId, { filter: call.filter, bodies: call.bodies }) };
     }

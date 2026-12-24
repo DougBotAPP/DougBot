@@ -112,12 +112,6 @@
   align-items: flex-start;
   gap: var(--space-2);
 }
-.search-hit__who {
-  display: flex;
-  align-items: baseline;
-  gap: var(--space-2);
-  min-width: 0;
-}
 
 /* ── The channel header's mini menu (SearchBox `compact`, Discord's): filters with their mark and an example, then
  * recent searches as their chips; after `de:`, who, agents and people apart. ── */

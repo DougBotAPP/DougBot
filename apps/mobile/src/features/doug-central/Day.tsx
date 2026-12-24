@@ -242,7 +242,9 @@ function TaskRow({
   const late = task.dueDate && task.dueDate < toYmd(today);
   const state = t(`issues.status.${task.status}`);
   const priority =
-    task.priority === "normal" ? null : `${t("issues.form.priority")} ${t(`issues.priorityLower.${task.priority}`)}`;
+    task.priority === "normal"
+      ? null
+      : t("common.joinSentences", { a: t("issues.form.priority"), b: t(`issues.priorityLower.${task.priority}`) });
   const date = task.dueDate ? dateOnly(task.dueDate) : null;
   const due = date
     ? formatShortDate(i18n.language, date.toISOString(), date.getFullYear() !== today.getFullYear())

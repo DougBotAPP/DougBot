@@ -173,9 +173,14 @@ export function createOpenAIEmbeddings(options: {
           );
         }
         const body = (await res.json()) as {
+          model?: string;
           data?: { embedding: number[]; index: number }[];
           usage?: { prompt_tokens?: number; total_tokens?: number };
         };
+        // Two models' vectors can't be compared: one stored under the other's name would only make search wrong.
+        if (body.model !== undefined && body.model !== model && Object.hasOwn(EMBEDDING_CATALOG, body.model)) {
+          throw new ProviderError(`the embeddings server runs ${body.model}, not ${model}`, false);
+        }
         const data = orderedEmbeddings(body.data, input.length);
         for (const { embedding } of data) {
           if (embedding.length > EMBEDDING_DIMENSIONS) {

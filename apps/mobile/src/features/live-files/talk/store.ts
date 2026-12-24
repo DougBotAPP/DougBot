@@ -31,12 +31,6 @@ export function dropTalkAbout(channelId: string): void {
   changed();
 }
 
-export const talkAboutOf = (channelId: string): LiveRef | null => abouts.get(channelId) ?? null;
-
-/** The quote over `channelId`'s composer, live. */
-export const useTalkAbout = (channelId: string): LiveRef | null =>
-  useSyncExternalStore(subscribe, () => talkAboutOf(channelId));
-
 /** The part of each file to show once its screen is in view, by file. */
 const reveals = new Map<string, { selection: LiveSelection; messageId?: string }>();
 

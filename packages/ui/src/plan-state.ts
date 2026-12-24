@@ -151,11 +151,11 @@ export const planFull = (usage: { windows: readonly PlanMeterWindow[] }, now = D
 function lastReset(windows: readonly PlanMeterWindow[]) {
   let last: PlanMeterWindow | undefined;
   let latest = 0;
-  for (const window of windows) {
-    const at = Date.parse(window.resetsAt ?? "");
-    if (!Number.isFinite(at)) return { ...window, resetsAt: undefined };
+  for (const row of windows) {
+    const at = Date.parse(row.resetsAt ?? "");
+    if (!Number.isFinite(at)) return { ...row, resetsAt: undefined };
     if (at > latest) {
-      last = window;
+      last = row;
       latest = at;
     }
   }

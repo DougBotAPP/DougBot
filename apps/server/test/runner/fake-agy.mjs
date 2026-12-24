@@ -373,6 +373,7 @@ if (args[0] === "acp" && !args.includes("--login")) {
       await tool(sid, "t1", "run_command", { CommandLine: "bun test" }, "3 pass\n", false);
     }
     await tool(sid, "t2", "mcp_agenteschat_agentes_post_message", {}, "ok", true);
+    update(sid, { sessionUpdate: "usage_update", used: 1270, size: 200000 });
     say(sid, "All good.\n");
     finish({ stopReason: "end_turn", usage });
   };
