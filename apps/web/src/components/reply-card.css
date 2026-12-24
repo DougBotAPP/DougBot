@@ -645,6 +645,13 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
 .vd-inl-list:has(> .calm-typing-wrap) {
   padding-left: calc(var(--name-face, 24px) + 8px);
 }
+/* On a phone the composer's 12px side padding leaves the Stop's 17px right side of its 44px target 5px off screen:
+   keep that 5px inside the list so the whole target stays on screen and still 1px clear of the toggle. */
+@media (max-width: 760px) {
+  .vd-inl-list:has(> .calm-typing-wrap) {
+    padding-right: 5px;
+  }
+}
 .calm-typing-wrap {
   position: relative;
   display: flex;
