@@ -139,6 +139,7 @@ import { type UsableVaultSecrets, usableVaultSecretsOf } from "./vault";
 import { waitingOnPerson, waitingOnPersonBlock } from "./waiting";
 import { whatsappDirectionLine } from "./whatsapp/direction-line";
 import { whatsappGroupLine } from "./whatsapp/group-line";
+import { whatsappRoutineLine } from "./whatsapp/routine-line";
 import { WHO_GIVES_WORK } from "./who-gives-work";
 import { WORKINGS_WITHHELD, withoutWorkings, workingsOpenInRun } from "./workings";
 import { workBrief } from "./works";
@@ -1521,6 +1522,9 @@ export async function buildRunContext(
       : sessionLevel;
   // A routine's background run: its routine block, time line and where it reports (ADR 0053 §4).
   const routine = background ? await routineContext(db, run, agent, trigger, zone, personal, effectiveLevel) : null;
+  const whatsappRoutine = options.toolsAvailable
+    ? await whatsappRoutineLine(db, run, `${trigger.body}\n${routine?.block ?? ""}`).catch(() => null)
+    : null;
   const previous = history[history.findIndex((m) => m.id === trigger.id) - 1];
   const nowFor: NonNullable<ContextBlock["now"]> = routine
     ? { zone: routine.zone, who: null, gapMs: null }
@@ -1814,6 +1818,7 @@ export async function buildRunContext(
           { conversation: true, text: routine.deliverToView },
         ]
       : []),
+    ...(whatsappRoutine ? [{ conversation: true as const, text: whatsappRoutine }] : []),
     // Per turn from here on: a computer brain reads these in "# This turn" (`thisTurnText`).
     // Team memory is volatile across turns; keeping it as a turn block prevents prompt-cache invalidation (doug-0093).
     ...(teamMemory ? [{ turn: true, found: true, text: teamMemory }] : []),

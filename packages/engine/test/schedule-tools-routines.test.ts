@@ -2,10 +2,12 @@ import { afterEach, describe, expect, test } from "bun:test";
 import { eq, schema } from "@dougbot/db";
 import {
   createAgent,
+  createRoutine,
   createScheduleToolSource,
   createWebhookEndpoint,
   getRoutineView,
   insertMessage,
+  openPersonAgentDm,
   type ToolContext,
   type ToolDefinition,
   undoAgentAction,
@@ -398,6 +400,35 @@ describe("schedule tools: routines", () => {
     expect(mail.content).not.toContain("MillionSend");
     const unknown = await call("create_routine", { prompt: "x", trigger: { type: "event", event: "email.received" } });
     expect(unknown.content).toContain("Say which event");
+  });
+
+  test("update_routine hands a routine to an agent outside its conversation, and Undo puts both back", async () => {
+    f = await setup();
+    const dm = await openPersonAgentDm(f.db, f.org.id, f.owner.id, f.agent.id);
+    const ctx = { ...(await runContext(f)), channelId: dm.id };
+    const other = await createAgent(
+      f.db,
+      f.owner.id,
+      f.org.id,
+      { name: "Ops", handle: "ops" },
+      { model: "claude-sonnet-5-5" },
+    );
+    const routine = await createRoutine({ db: f.db, pubsub: f.pubsub, context: f.context }, f.owner.id, f.org.id, {
+      name: "Resumo",
+      agentId: f.agent.id,
+      prompt: "Resuma o dia.",
+      target: { type: "conversation", channelId: dm.id, threadId: null },
+      trigger: { type: "schedule", phrase: "todo dia às 9h", timezone: "UTC" },
+    });
+    const call = await tools(f, ctx);
+    const moved = await call("update_routine", { id: routine.id, agent: "@ops" });
+    expect(moved.isError).toBeFalsy();
+    const row = await routineOf(routine.id);
+    expect(row.agentId).toBe(other.id);
+    expect(row.target).not.toMatchObject({ channelId: dm.id });
+    const receipt = (await receipts(ctx.runId)).find((r) => r.kind === "routine.updated");
+    await undoAgentAction({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, receipt?.id ?? "");
+    expect(await routineOf(routine.id)).toMatchObject({ agentId: f.agent.id, target: { channelId: dm.id } });
   });
 
   test("update_routine changes report and access; delete_routine has Undo; run_routine_now queues a run", async () => {

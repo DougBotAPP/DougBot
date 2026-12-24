@@ -155,10 +155,12 @@ describe("run policy table", () => {
     const r = routine("act");
     for (const name of reach) {
       expect(toolPolicy(r, builtIn(name), "never", false, true).action).toBe("allow");
-      // Not at another level, not any other agent's, not a run a routine's reading fed.
-      expect(toolPolicy(r, builtIn(name), "risky", false, true).action).toBe("refuse");
-      expect(toolPolicy(r, builtIn(name), "never", false, false).action).toBe("refuse");
-      expect(toolPolicy(reportWoke, builtIn(name), "never", false, true).action).toBe("refuse");
+      // Not at another level, not any other agent's, not a run a routine's reading fed: a WhatsApp message asks a
+      // person there (docs/adr/doug-0004-whatsapp-bridge.md, addendum 2026-12-23), the rest isn't theirs at all.
+      const others = name === "whatsapp_send" ? "approve" : "refuse";
+      expect(toolPolicy(r, builtIn(name), "risky", false, true).action).toBe(others);
+      expect(toolPolicy(r, builtIn(name), "never", false, false).action).toBe(others);
+      expect(toolPolicy(reportWoke, builtIn(name), "never", false, true).action).toBe(others);
     }
     // Still never: reminders, routines, secrets.
     for (const name of ["schedule_reminder", "create_routine", "request_secret"])

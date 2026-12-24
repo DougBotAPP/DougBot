@@ -356,6 +356,7 @@ const KNOWN = {
   "routine.take_over_no_access": "errors.routine.takeOverNoAccess",
   "routine.act_take_over": "errors.routine.actTakeOver",
   "routine.actions_need_approver": "errors.routine.actionsNeedApprover",
+  "routine.action_on_card": "errors.routine.actionOnCard",
   "routine.editor_only": "errors.routine.editorOnly",
   "routine.widget_fixed": "errors.routine.widgetFixed",
   "routine.agent_not_in_channel": "errors.routine.agentNotInChannel",

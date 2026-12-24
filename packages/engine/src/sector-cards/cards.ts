@@ -13,6 +13,7 @@ import { publishMessageCreated } from "../events";
 import type { Judge } from "../judge";
 import { OFFER_ACT_KINDS } from "../learned-words";
 import { insertMessage, type MessageView, messageView } from "../messages";
+import { noticeOn, readNoticePrefs } from "../notice-prefs";
 import { can, getMembership } from "../organizations";
 import { enqueue } from "../outbox";
 import { initiativeFeedback } from "../proactivity";
@@ -243,6 +244,8 @@ export async function deliverSectorCards(
     });
     if (!watched.length) return [];
     const q = await inputFor(deps, { ...input, withCalendar: input.opening && watched.includes("calendar") });
+    // It speaks on its own here, so it keeps to what the person lets reach them; a card they ask for shows it all.
+    q.whatsappQuiet = !noticeOn(await readNoticePrefs(deps.db, input.orgId, input.personId), "whatsapp_message", false);
     const day = sectorDay(q.now, q.zone);
     const shown = await shownToday(
       deps.db,

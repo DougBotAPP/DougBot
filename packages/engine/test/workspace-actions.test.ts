@@ -45,6 +45,7 @@ import {
   WORKSPACE_ACTION_TOOL,
   type WorkspaceActionCard,
 } from "../src";
+import { setNoticePref } from "../src/notice-prefs";
 import { addMember, type Fixture, setup } from "./fixtures";
 import { giveMail, gmailAccount, mailSetup } from "./mail-fixtures";
 
@@ -136,6 +137,33 @@ const MARKETING = {
   color: "rose",
   permissions: ["talk_to_agents", "assign_work", "manage_routines", "edit_wiki", "upload_files"],
 };
+
+describe("notifications already as they asked", () => {
+  test("it says so, with no card and no error; a card whose setting changed meanwhile just finishes", async () => {
+    f = await setup({ rightHand: true });
+    const deps = { db: f.db, pubsub: f.pubsub };
+    const off = { action: "set_notifications", input: { category: "whatsapp", on: false } };
+    const isOn = async () =>
+      (await noticePrefsView(f.db, f.org.id, f.owner.id)).categories.find((c) => c.id === "whatsapp")?.on;
+    // Relayed content asks with a card; before its click, they turn it off themselves.
+    const relayed = await lodiRun(f, f.owner.id, "desliga os avisos do WhatsApp", true);
+    await setNoticePref(f.db, f.org.id, f.owner.id, "whatsapp", true);
+    await act(f, relayed, off);
+    const posted = await lastCard(f);
+    if (!posted) throw new Error("no card");
+    await setNoticePref(f.db, f.org.id, f.owner.id, "whatsapp", false);
+    const card = await decideWorkspaceAction(deps, f.owner.id, f.org.id, posted.id, "apply");
+    expect(card.state).toBe("applied");
+    expect(await isOn()).toBe(false);
+
+    const bia = await addMember(f.db, f.org.id, "member", "bia");
+    await setNoticePref(f.db, f.org.id, bia.id, "whatsapp", false);
+    const again = await act(f, await lodiRun(f, bia.id, "desliga os avisos do WhatsApp"), off);
+    expect(again.isError).toBeFalsy();
+    expect(again.content).toContain("already off");
+    expect((await lastCard(f))?.id).toBe(posted.id);
+  });
+});
 
 describe("an agent's own settings", () => {
   test("a search or an unknown action about an agent points at its own tools; one about a channel doesn't", async () => {
