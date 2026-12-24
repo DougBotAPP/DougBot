@@ -90,6 +90,7 @@ export * from "./brains/select";
 export * from "./brains/session-metrics";
 export * from "./brains/types";
 export * from "./brakes";
+export * from "./browser/captcha-rules";
 export * from "./browser/handoff";
 export * from "./browser/live";
 export * from "./browser/profiles";

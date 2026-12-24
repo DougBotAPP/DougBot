@@ -3533,6 +3533,25 @@ export const EXTRA_COLUMNS = [
      END,
      "name" = 'dm-' || left(replace(d."id"::text, '-', ''), 20)
    WHERE d."kind" = 'dm' AND d."dm_key" LIKE '%|x:desktop%'`,
+  // Site checks solved on the sites an owner chose (docs/adr/doug-0221-captcha-on-chosen-sites.md): off by default, and
+  // each paid try with what it holds of the month.
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "captcha_solving" boolean NOT NULL DEFAULT false`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "captcha_sites" jsonb NOT NULL DEFAULT '[]'::jsonb`,
+  `ALTER TABLE "organization_settings" ADD COLUMN IF NOT EXISTS "captcha_month_nano_usd" bigint NOT NULL DEFAULT 2000000000`,
+  `CREATE TABLE IF NOT EXISTS "captcha_tries" (
+    "id" uuid PRIMARY KEY NOT NULL,
+    "org_id" uuid NOT NULL REFERENCES "organizations"("id") ON DELETE cascade,
+    "agent_id" uuid NOT NULL,
+    "run_id" uuid NOT NULL,
+    "kind" text NOT NULL,
+    "site" text NOT NULL,
+    "status" text NOT NULL DEFAULT 'held',
+    "cost_nano_usd" bigint NOT NULL,
+    "created_at" timestamp with time zone NOT NULL DEFAULT now(),
+    "ended_at" timestamp with time zone
+  )`,
+  `CREATE UNIQUE INDEX IF NOT EXISTS "captcha_tries_org_run" ON "captcha_tries" ("org_id", "run_id")`,
+  `CREATE INDEX IF NOT EXISTS "captcha_tries_org_created" ON "captcha_tries" ("org_id", "created_at")`,
 ];
 
 /** The advisory lock every process takes around its migrations (`DatabaseHandle.migrate`). */
