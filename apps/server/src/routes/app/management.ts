@@ -56,6 +56,8 @@ import {
   pickerModels,
   publishWorkspaceMode,
   queueInvitationEmail,
+  RAIL_LOOKS,
+  RAIL_SIDES,
   requirePermission,
   resendInvitation,
   retryRun,
@@ -1232,6 +1234,18 @@ export function managementRoutes(deps: AppDeps) {
           description:
             "Your pinned conversations in your own order, whatever their kind: `a:<agent id>`, `p:<user id>` or `c:<channel id>`, only of what `pins` holds. One with no place here stands before the others, agents then people then groups. Left out, what you saved stays.",
         }),
+      railLook: z.enum(RAIL_LOOKS).optional().openapi({
+        description:
+          "The rail of pages as icons alone, or each with its name under it and how many wait in it. Left out, what you saved stays.",
+      }),
+      railSide: z.enum(RAIL_SIDES).optional().openapi({
+        description:
+          "Where the rail of pages stands: right of the page, or at the window's left edge, before the conversations. Left out, what you saved stays.",
+      }),
+      whatsapp: z.boolean().optional().openapi({
+        description:
+          "Each WhatsApp number you are on as a part of your conversations, its unread ones among the unread. Left out, what you saved stays.",
+      }),
     })
     .openapi("SidebarView");
 

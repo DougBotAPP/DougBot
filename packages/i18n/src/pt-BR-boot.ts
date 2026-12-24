@@ -367,6 +367,15 @@ export const ptBRBoot = {
       auto: "Quando tiver algo",
       autoHint: "Aparece quando tiver algo esperando você",
       reset: "Restaurar o padrão",
+      /** How the rail of pages looks (RailSetup.tsx): its icons alone, or each with its name under it. */
+      look: "Formato",
+      looks: { icons: "Só ícones", names: "Ícones com nomes" },
+      /** Which side of the window the rail of pages stands on. */
+      side: "Posição do trilho",
+      sides: { right: "Direita", left: "Esquerda" },
+      /** The person's WhatsApp numbers as parts of the conversations (WhatsAppParts.tsx). */
+      whatsapp: "WhatsApp nas conversas",
+      whatsappHint: "Cada número que você atende vira uma seção, e o que não foi lido conta em Não lidas",
       tools: "Ferramentas",
       toolsTitle: "No topo",
       order: "Ordem das seções",
@@ -996,6 +1005,8 @@ export const ptBRBoot = {
     new: "Novo",
     show: "Mostrar",
     all: "Todas",
+    /** A WhatsApp number's part of the list: the way to all of its conversations, and out of the list. */
+    whatsapp: { all: "Ver todas as conversas do WhatsApp", hide: "Tirar o WhatsApp das conversas" },
     unread: "Não lidas",
     noUnread: "Nada por ler.",
     pinned: "Fixadas",

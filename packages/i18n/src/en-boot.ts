@@ -376,6 +376,15 @@ export const enBoot = {
       auto: "When there's something",
       autoHint: "Shows up when something waits for you",
       reset: "Reset to default",
+      /** How the rail of pages looks (RailSetup.tsx): its icons alone, or each with its name under it. */
+      look: "Look",
+      looks: { icons: "Icons only", names: "Icons with names" },
+      /** Which side of the window the rail of pages stands on. */
+      side: "Position",
+      sides: { right: "Right", left: "Left" },
+      /** The person's WhatsApp numbers as parts of the conversations (WhatsAppParts.tsx). */
+      whatsapp: "WhatsApp in conversations",
+      whatsappHint: "Each number you answer gets a section, and its unread conversations count in Unread",
       tools: "Tools",
       toolsTitle: "On top",
       order: "Section order",
@@ -1012,6 +1021,8 @@ export const enBoot = {
     new: "New",
     show: "Show",
     all: "All",
+    /** A WhatsApp number's part of the list: the way to all of its conversations, and out of the list. */
+    whatsapp: { all: "See all WhatsApp conversations", hide: "Hide WhatsApp from conversations" },
     unread: "Unread",
     noUnread: "Nothing unread.",
     pinned: "Pinned",

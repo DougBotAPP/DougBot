@@ -1,5 +1,13 @@
 import { EDGE_ROOM, TIP_GAP } from "@dougbot/ui";
-import { type CSSProperties, type RefObject, useEffect, useLayoutEffect, useRef, useState } from "react";
+import {
+  type CSSProperties,
+  type ReactNode,
+  type RefObject,
+  useEffect,
+  useLayoutEffect,
+  useRef,
+  useState,
+} from "react";
 import { createPortal } from "react-dom";
 
 /** The keys that move between a rail's faces: from the one at `at` of `count`. */
@@ -9,6 +17,15 @@ export const RAIL_KEYS: Record<string, (at: number, count: number) => number> = 
   Home: () => 0,
   End: (_, count) => count - 1,
 };
+
+/** A button's name under its icon, on the rail with names. Its accessible name is the button's own `aria-label`. */
+export function RailCaption({ children }: { children: ReactNode }) {
+  return (
+    <span className="lab-rail__name" aria-hidden="true">
+      {children}
+    </span>
+  );
+}
 
 /**
  * The page's name beside the rail while the pointer is on one of its buttons (or the keyboard's focus): a silver pill
@@ -41,6 +58,9 @@ export function RailLabel({
       // While a face is held (`side-drag.ts`) the label under it says what letting go does: no name beside it.
       if (document.body.classList.contains("lab-side-dragging")) return hide();
       if (!button || !nav.contains(button) || button.getAttribute("aria-expanded") === "true") return hide();
+      // Its name whole under its icon (`RailCaption`): said once. One the column cuts is told in full here.
+      const caption = button.querySelector<HTMLElement>(".lab-rail__name");
+      if (caption && caption.scrollWidth <= caption.clientWidth) return hide();
       const box = button.getBoundingClientRect();
       const label = button.dataset.railLabel ?? "";
       setTip(

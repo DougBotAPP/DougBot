@@ -15,6 +15,10 @@ export const openPalette = () => window.dispatchEvent(new Event("dougbot:palette
 export const isPaletteShortcut = (e: Pick<KeyboardEvent, "key" | "metaKey" | "ctrlKey" | "altKey" | "shiftKey">) =>
   (e.metaKey || e.ctrlKey) && !e.altKey && !e.shiftKey && e.key.toLowerCase() === "k";
 
+/** Opens the rail's "Personalizar a barra lateral" (`RailSetupHost`, org.$orgId.tsx). */
+export const RAIL_SETUP_EVENT = "dougbot:rail-setup";
+export const openRailSetup = () => void window.dispatchEvent(new Event(RAIL_SETUP_EVENT));
+
 /**
  * Who sits outside the new agent dialog's provider asks through this event: the Mac menu bar's New agent
  * (`MenuBarActions`), and Connect AI's "Criar um agente com este plano" (a `CustomEvent` whose `detail` is the request).

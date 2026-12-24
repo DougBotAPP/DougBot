@@ -1,4 +1,4 @@
-import type { WhatsAppOverview } from "../whatsapp/types";
+import type { WhatsAppAccount, WhatsAppOverview } from "../whatsapp/types";
 
 /*
  * Whether WhatsApp is in sight, one rule for every place that shows it (docs/adr/doug-0001-whatsapp-numbers.md): the
@@ -32,3 +32,10 @@ export function whatsappWaiting(overview: Overview): number {
   if (!whatsappShown(overview)) return 0;
   return (overview?.accounts ?? []).reduce((n, a) => n + (a.unreadCount ?? 0) + (a.needsPersonCount ?? 0), 0);
 }
+
+/**
+ * The numbers the person reads and answers ("Quem pode ler e responder"): never one shared from another workspace,
+ * whose conversations stay there.
+ */
+export const whatsappMine = (overview: Overview): WhatsAppAccount[] =>
+  overview?.on ? overview.accounts.filter((a) => a.mine && !a.shared) : [];

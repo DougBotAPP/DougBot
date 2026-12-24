@@ -1,5 +1,5 @@
 import { describe, expect, test } from "bun:test";
-import { whatsappQr, whatsappShown, whatsappUnread, whatsappWaiting } from "../src/lib/whatsapp-shown";
+import { whatsappMine, whatsappQr, whatsappShown, whatsappUnread, whatsappWaiting } from "../src/lib/whatsapp-shown";
 import type { WhatsAppAccount } from "../src/whatsapp/types";
 
 const account = (counts: Partial<Pick<WhatsAppAccount, "unreadCount" | "needsPersonCount">>) =>
@@ -35,6 +35,17 @@ describe("whatsappWaiting", () => {
     expect(whatsappWaiting({ on: false, manage: false, accounts: [account({ unreadCount: 3 })] })).toBe(0);
     expect(whatsappWaiting(null)).toBe(0);
   });
+});
+
+test("whatsappMine: the numbers the person answers, never one shared from another workspace", () => {
+  const accounts = [
+    { id: "mine", mine: true },
+    { id: "managed", mine: false, manage: true },
+    { id: "shared", mine: true, shared: true },
+  ] as WhatsAppAccount[];
+  expect(whatsappMine({ on: true, manage: true, accounts }).map((a) => a.id)).toEqual(["mine"]);
+  expect(whatsappMine({ on: false, manage: true, accounts })).toEqual([]);
+  expect(whatsappMine(undefined)).toEqual([]);
 });
 
 describe("whatsappQr (a number by QR code needs the server's gateway)", () => {

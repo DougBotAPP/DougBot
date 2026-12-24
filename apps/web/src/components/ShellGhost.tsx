@@ -5,14 +5,17 @@
  * thins into this, and the workspace takes its places without a jump (`ghostOnScreen`, `.shell[data-arrives]`). One
  * Doug per opening, not two, and nothing moves while it waits but three passes of the skeletons' sheen.
  */
-import { labShape, useMe } from "@dougbot/client/boot";
+import type { SidebarView } from "@dougbot/client";
+import { keys, labShape, useMe } from "@dougbot/client/boot";
 import { membershipIn } from "@dougbot/client/lib/guards";
 import { Skeleton, SkeletonGroup } from "@dougbot/ui/boot";
+import { useQueryClient } from "@tanstack/react-query";
 import { useParams } from "@tanstack/react-router";
 import { useEffect, useLayoutEffect } from "react";
 import { useTranslation } from "react-i18next";
 import { DesktopDragStrip } from "@/components/DesktopWindow";
 import { ConversationsGhost } from "@/components/lab/ConversationsGhost";
+import { railClass } from "@/components/lab/rail-class";
 import { inDesktopApp } from "@/lib/desktop-env";
 
 let ghostsOnScreen = 0;
@@ -37,6 +40,10 @@ function useLabShape() {
 export function ShellGhost() {
   const { t } = useTranslation();
   const lab = useLabShape();
+  // The rail where this computer last saw the person keep it, asking the server nothing.
+  const { orgId = "" } = useParams({ strict: false }) as { orgId?: string };
+  const view = useQueryClient().getQueryData<SidebarView>(keys.sidebarView(orgId));
+  const railLeft = view?.railSide === "left";
   // The lab's layout is keyed on `<html data-shape>` (org.$orgId.tsx sets it): set before this paints. Left in place
   // when it goes, for the workspace that follows to keep (removing it would paint one frame of the other shape).
   useLayoutEffect(() => {
@@ -73,6 +80,24 @@ export function ShellGhost() {
   }
 
   const desktop = inDesktopApp();
+  const rail = (
+    <div className={railClass(view)} aria-hidden="true">
+      <span className="lab-rail__group">
+        {RAIL_PAGES.map((id) => (
+          <span key={id} className="lab-rail__button">
+            <Skeleton shape="circle" width="var(--rail-icon)" height="var(--rail-icon)" />
+          </span>
+        ))}
+      </span>
+      <span className="lab-rail__group lab-rail__end">
+        {RAIL_END.map((id) => (
+          <span key={id} className="lab-rail__button">
+            <Skeleton shape="circle" width="var(--rail-icon)" height="var(--rail-icon)" />
+          </span>
+        ))}
+      </span>
+    </div>
+  );
   return (
     <>
       {desktop && (
@@ -88,6 +113,7 @@ export function ShellGhost() {
         </div>
       )}
       <SkeletonGroup label={t("sky.boot")} delayMs={0} className="shell shell-ghost">
+        {railLeft && rail}
         <div className="sidebar lab-side" aria-hidden="true">
           <span className="lab-side__top">
             <Skeleton shape="block" width={24} height={24} className="shell-ghost__mark" />
@@ -107,22 +133,7 @@ export function ShellGhost() {
             <Skeleton width={260} />
           </div>
         </div>
-        <div className="lab-rail" aria-hidden="true">
-          <span className="lab-rail__group">
-            {RAIL_PAGES.map((id) => (
-              <span key={id} className="lab-rail__button">
-                <Skeleton shape="circle" width="var(--rail-icon)" height="var(--rail-icon)" />
-              </span>
-            ))}
-          </span>
-          <span className="lab-rail__group lab-rail__end">
-            {RAIL_END.map((id) => (
-              <span key={id} className="lab-rail__button">
-                <Skeleton shape="circle" width="var(--rail-icon)" height="var(--rail-icon)" />
-              </span>
-            ))}
-          </span>
-        </div>
+        {!railLeft && rail}
       </SkeletonGroup>
     </>
   );
