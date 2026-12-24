@@ -177,10 +177,18 @@ const str = (v: unknown) => (typeof v === "string" ? v : "");
 
 /** The tool that reopens what a history shows cut short (token-trim B9, `cutOldToolSteps`). */
 export const EXPAND_TOOL = "expand";
-/** An approximate fallback (no result had every word) returns fewer items and says so, so it stays a hint, not an answer. */
-const APPROXIMATE_SEARCH_RESULTS = 5;
-const APPROXIMATE_SEARCH_NOTE =
-  "Note: approximate search: no result matched every word; showing up to 5 matches for any word. Check them before relying on them.";
+/** The most items `search_context` can return in one call (`limit` in its schema). */
+const SEARCH_CONTEXT_MAX_RESULTS = 20;
+
+/** An approximate fallback (no result had every word) says so, keeps the requested limit, and says how to see more. */
+const approximateSearchNote = (limit: number, atLimit: boolean) =>
+  `Note: approximate search: no result matched every word; showing up to ${limit} matches for any word. Check them before relying on them.${
+    atLimit
+      ? limit < SEARCH_CONTEXT_MAX_RESULTS
+        ? ` More matches may exist: narrow the query or raise \`limit\` (maximum ${SEARCH_CONTEXT_MAX_RESULTS}) to see more.`
+        : ` More matches may exist: narrow the query to see more (limit is already at its maximum of ${SEARCH_CONTEXT_MAX_RESULTS}).`
+      : ""
+  }`;
 
 /** A call of the run whole, as `expand` returns it: its name, arguments and result (null: no such call). */
 function toolCallText(messages: ModelMessage[], id: string): string | null {
@@ -243,7 +251,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
               enum: ["message", "context_item", "issue", "file", "wiki", "action"],
             },
           },
-          limit: { type: "integer", minimum: 1, maximum: 20 },
+          limit: { type: "integer", minimum: 1, maximum: SEARCH_CONTEXT_MAX_RESULTS },
         },
         required: ["query"],
         additionalProperties: false,
@@ -269,13 +277,12 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         const limit = typeof input.limit === "number" ? input.limit : 8;
         const reachable = theirDm && !channels.includes(theirDm) ? [...channels, theirDm] : channels;
         const query = str(input.query);
-        const searchOnce = async (match?: "all" | "any", cap?: number) => {
-          const take = cap === undefined ? limit : Math.min(limit, cap);
+        const searchOnce = async (match?: "all" | "any") => {
           const hits = reader
             ? await searchForUser(deps, reader, ctx.orgId, {
                 text: query,
                 kinds,
-                limit: take,
+                limit,
                 reach: channels,
                 ...(match ? { match } : {}),
               })
@@ -284,17 +291,19 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
                 text: query,
                 visibleChannelIds: reachable,
                 kinds,
-                limit: take,
+                limit,
                 ...(match ? { match } : {}),
               });
           return wikiHitsForAgent(ctx.db, await wikiActorOfCall(ctx), hits);
         };
         let approximate = false;
+        let approximateAtLimit = false;
         const searchFound = async () => {
           const all = await searchOnce();
           if (all.length > 0) return all;
-          const near = await searchOnce("any", APPROXIMATE_SEARCH_RESULTS);
+          const near = await searchOnce("any");
           approximate = near.length > 0;
+          approximateAtLimit = near.length >= limit;
           return near;
         };
         const [found, steps] = await Promise.all([
@@ -388,7 +397,7 @@ export function createContextToolSource(deps: ContextDeps): ToolSource {
         const outside = [...shown.filter((l) => l.inside).map((l) => l.text), ...steps];
         return {
           content: [
-            ...(approximate ? [APPROXIMATE_SEARCH_NOTE] : []),
+            ...(approximate ? [approximateSearchNote(limit, approximateAtLimit)] : []),
             ...own,
             ...(outside.length ? [untrustedBlock("workspace search", outside.join("\n"))] : []),
           ].join("\n"),

@@ -49,8 +49,9 @@ describe("search_context falls back to any word only when all words find nothing
     expect(found.content).not.toBe("No results.");
     expect(found.content).toContain("adotar PostgreSQL 18");
     expect(found.content).toContain("Note: approximate search:");
-    expect(found.data?.hits ?? 0).toBeGreaterThanOrEqual(1);
-    expect(found.data?.hits ?? 0).toBeLessThanOrEqual(5);
+    expect(found.content).toContain("showing up to 20 matches");
+    expect(found.content).not.toContain("More matches may exist");
+    expect(found.data?.hits).toBe(2);
     // The same query with every word required returns nothing, proving the fallback is what found it.
     const all = await searchVisible(
       { db: f.db, search: f.search, gateway: f.gateway },
@@ -77,34 +78,52 @@ describe("search_context falls back to any word only when all words find nothing
     expect(found.data?.hits).toBe(all.length);
   });
 
-  test("the approximate fallback warns, returns at most five items and keeps the decisions on top", async () => {
+  test("twelve decisions all show with limit 20, and a smaller or absent limit warns there may be more", async () => {
     f = await setup({ contextTools: true });
-    for (const decision of [
-      "Decisão: adotar PostgreSQL 18 como banco principal. Responsável: Carla.",
-      "Decisão: lançar o piloto em 15 de janeiro. Responsável: Bruno.",
-      "Decisão: manter o orçamento em 50 mil reais. Responsável: Carla.",
-      "Decisão: congelar novas integrações até março. Responsável: Diego.",
-      "Decisão: adotar revisão de segurança antes do deploy. Responsável: Bruno.",
-    ]) {
-      await post(f, f.general.id, decision);
+    const topics = [
+      "adotar PostgreSQL 18 como banco principal",
+      "lançar o piloto em 15 de janeiro",
+      "manter o orçamento em 50 mil reais",
+      "congelar novas integrações até março",
+      "adotar revisão de segurança antes do deploy",
+      "migrar o backup para outro provedor",
+      "abrir a loja de Recife em fevereiro",
+      "reduzir o prazo de suporte para 4 horas",
+      "unificar os relatórios financeiros",
+      "contratar dois plantonistas de fim de semana",
+      "publicar o catálogo em espanhol",
+      "encerrar o contrato do fornecedor antigo",
+    ];
+    for (const [i, topic] of topics.entries()) {
+      await post(f, f.general.id, `Decisão: ${topic}. Responsável: ${i % 2 ? "Bruno" : "Carla"}.`);
     }
     for (let i = 0; i < 12; i++) {
       await post(f, f.general.id, `Mensagem ${i} do canal: conversa de rotina sobre o projeto, sem decisão nova.`);
     }
     await drainOutbox(f.db, f.handlers);
     const call = await searchTool(f);
-    const found = await call("decisões tomadas no canal #general responsável", { limit: 20 });
-    expect(found.content).toStartWith("Note: approximate search:");
-    expect(found.data?.hits).toBe(5);
-    for (const topic of [
-      "PostgreSQL 18",
-      "15 de janeiro",
-      "50 mil reais",
-      "novas integrações",
-      "revisão de segurança",
-    ]) {
-      expect(found.content).toContain(topic);
-    }
+    const query = "decisões tomadas no canal #general responsável";
+
+    const twenty = await call(query, { limit: 20 });
+    expect(twenty.content).toStartWith("Note: approximate search:");
+    expect(twenty.content).toContain("showing up to 20 matches");
+    expect(twenty.content).toContain("More matches may exist: narrow the query to see more");
+    expect(twenty.content).toContain("maximum of 20");
+    expect(twenty.data?.hits).toBe(20);
+    for (const topic of topics) expect(twenty.content).toContain(topic);
+
+    const absent = await call(query);
+    expect(absent.content).toStartWith("Note: approximate search:");
+    expect(absent.content).toContain("showing up to 8 matches");
+    expect(absent.content).toContain("raise `limit` (maximum 20)");
+    expect(absent.data?.hits).toBe(8);
+
+    const smaller = await call(query, { limit: 3 });
+    expect(smaller.content).toStartWith("Note: approximate search:");
+    expect(smaller.content).toContain("showing up to 3 matches");
+    expect(smaller.content).toContain("More matches may exist: narrow the query or raise `limit` (maximum 20)");
+    expect(smaller.data?.hits).toBe(3);
+
     expect(await call("decisões do projeto", { limit: 3 })).toMatchObject({
       content: expect.stringContaining("Note: approximate search:"),
       data: { hits: 3 },
