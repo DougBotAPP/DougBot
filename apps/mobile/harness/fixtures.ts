@@ -153,8 +153,8 @@ export const PEOPLE = [
 // ── Conversations ────────────────────────────────────────────────────────────
 
 export const DM_DOUG = id(101);
-const DM_LEO = id(102);
-const DM_KIARA = id(103);
+const DM_LEO = id(191);
+const DM_KIARA = id(192);
 export const AURORA = id(201);
 export const VENTO = id(202);
 export const IPE = id(203);
