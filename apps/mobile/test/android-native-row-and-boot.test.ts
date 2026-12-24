@@ -49,6 +49,13 @@ describe("Build 44 native boot, font bundling, disk avatar cache, and zero-alloc
     clearAvatarBitmaps();
   });
 
+  test("a row's time is in the code face, as the rows drawn in JavaScript have it", () => {
+    const view = read(
+      "modules/android-chat-row/android/src/main/java/app/dougbot/androidchatrow/AndroidChatRowView.kt",
+    );
+    expect(view).toContain("timePaint.typeface = if (unread) fontMonoMedium else fontMono");
+  });
+
   test("app.config.ts bundles all 9 DB_FONTES TTF files via expo-font and fonts.ts resolves synchronously on Android", () => {
     const config = read("app.config.ts");
     expect(config).toContain('["expo-font", { fonts: NATIVE_FONTS }]');

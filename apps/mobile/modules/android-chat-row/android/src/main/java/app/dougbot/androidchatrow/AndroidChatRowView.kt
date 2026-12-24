@@ -55,6 +55,7 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
   private val fontBold = typefaceNamed(context, "Inter_700Bold.ttf", Typeface.DEFAULT_BOLD)
   private val fontManropeBold = typefaceNamed(context, "Manrope_700Bold.ttf", Typeface.DEFAULT_BOLD)
   private val fontManropeExtra = typefaceNamed(context, "Manrope_800ExtraBold.ttf", Typeface.DEFAULT_BOLD)
+  private val fontMono = typefaceNamed(context, "JetBrainsMono_400Regular.ttf", Typeface.MONOSPACE)
   private val fontMonoMedium = typefaceNamed(context, "JetBrainsMono_500Medium.ttf", Typeface.MONOSPACE)
 
   // State props
@@ -299,7 +300,8 @@ class AndroidChatRowView(context: Context, appContext: AppContext) : ExpoView(co
     titlePaint.textSize = dp((if (group) 17f else 16f) * convoScale)
     titlePaint.color = titleColor
 
-    timePaint.typeface = if (unread) fontSemiBold else fontRegular
+    // The code face, as every other row of the list has its time (ui-polish rule 48).
+    timePaint.typeface = if (unread) fontMonoMedium else fontMono
     timePaint.textSize = dp(12.5f * chromeScale)
     timePaint.color = timeColor
     timePaint.fontFeatureSettings = "tnum"
