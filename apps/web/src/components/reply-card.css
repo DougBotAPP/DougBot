@@ -794,6 +794,10 @@ html:not([data-pointer]) .reply-skill-btn:focus-visible {
     min-height: calc(var(--control-h-md) - 2px);
     gap: var(--space-1);
   }
+  /* The strip's words end 4px before the stop: the 44px target starts at that edge and ends at the row's right edge. */
+  .active-work-strip__row.calm-work > .stop-run-wrap > .stop-run::before {
+    inset: -6px -8px -6px -4px;
+  }
 }
 /* A stuck run the reader may stop: the same pixel stop as the bar's, on the quiet line. */
 .calm-typing .stop-run-wrap {

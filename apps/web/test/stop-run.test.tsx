@@ -4,7 +4,7 @@ import { setupDom } from "@dougbot/ui/testing/dom";
 setupDom();
 
 import { join } from "node:path";
-import type { LiveRun } from "@dougbot/client";
+import type { LiveRun, Message, WorkView } from "@dougbot/client";
 import { act, cleanup, fireEvent, within } from "@testing-library/react";
 import type { TFunction } from "i18next";
 import { useState } from "react";
@@ -13,7 +13,7 @@ import { runContext } from "@/components/StopRun";
 import { CalmTyping } from "@/components/WorkingLine";
 import { createI18n } from "@/i18n";
 import { requestAgentPanel } from "@/lib/agent-panel-ask";
-import { declarations, topLevel } from "./built-css";
+import { atRule, declarations, topLevel } from "./built-css";
 import { ADA_ID, ATLAS_ID, createFakeApi, ENG_ID, ORG_ID, seedLegacyState, seedState } from "./fake-api";
 import { headerSearchBox, renderApp, renderPage, screen, settle } from "./render";
 
@@ -52,7 +52,7 @@ describe("Parar is immediate", () => {
     // At work it has no row: its line under the last message speaks for it (docs/adr/doug-0055-redesign-vidro.md).
     const line = () => document.querySelector(".vd-inl") as HTMLElement;
     expect(line().querySelector(".vd-inl__text")?.textContent).toBe("Ada · Pensando");
-    expect(within(line()).queryByRole("button", { name: "Parar" })).toBeNull();
+    expect(within(line()).queryByRole("button", { name: /Parar/ })).toBeNull();
     await act(() => new Promise((r) => setTimeout(r, 2100)));
     await ev({ type: "agent.typing", ...ids });
     await settle(3);
@@ -323,6 +323,8 @@ describe("one Stop per run: the line never duplicates the composer's (doug-0226 
     const composerStop = document.querySelector(".ac-composer__stop") as HTMLElement | null;
     expect(lineStop).not.toBeNull();
     expect(composerStop).not.toBeNull();
+    expect(lineStop?.getAttribute("aria-label")).toBe("Parar a Ada");
+    expect(composerStop?.getAttribute("aria-label")).toBe("Parar o Atlas");
     await act(async () => fireEvent.click(lineStop as HTMLElement));
     await settle(2);
     const first = state.calls.filter((c) => c.method === "agents.cancelRun").map((c) => c.args[1]);
@@ -345,6 +347,111 @@ describe("one Stop per run: the line never duplicates the composer's (doug-0226 
     if (document.querySelector(".ac-composer__stop")) {
       expect(document.querySelectorAll(".calm-typing button.stop-run")).toHaveLength(0);
     }
+  });
+
+  const backgroundWork = (runId: string, title = "Pesquisa QA Stop"): WorkView => ({
+    id: "w-panel",
+    agentId: ADA_ID,
+    channelId: ENG_ID,
+    title,
+    status: "live",
+    state: "working",
+    how: "agent",
+    anchorMessageId: "anchor",
+    threadId: "anchor",
+    homeThreadId: null,
+    runId,
+    requestedByUserId: "u-walter",
+    startedAt: new Date(Date.now() - 4 * 60_000).toISOString(),
+    finishedAt: null,
+    nextUpdateAt: null,
+    estimateAt: null,
+    lastUpdate: null,
+    question: null,
+    plan: [],
+    issue: null,
+    resultMessageId: null,
+    queuePosition: null,
+    pausedUntil: null,
+    canceledByUserId: null,
+    errorCode: null,
+  });
+  const anchorMessage = (longWork: WorkView): Message =>
+    ({
+      id: "anchor",
+      channelId: ENG_ID,
+      threadId: null,
+      author: { type: "agent", id: ADA_ID },
+      body: "Vou cuidar disso.",
+      mentionedAgentIds: [],
+      agentRunId: null,
+      createdAt: new Date().toISOString(),
+      longWork,
+    }) as Message;
+
+  test("same run in the thread panel: its composer Stop is the only one, the channel strip hides its duplicate", async () => {
+    const state = seedState();
+    const org = state.me?.organizations[0];
+    if (org) org.showActivity = false;
+    state.messages = state.messages.filter((m) => m.channelId !== ENG_ID);
+    state.messages.push(anchorMessage(backgroundWork("r1")));
+    const { ev } = await openWithState(state, `/org/${ORG_ID}/c/${ENG_ID}?thread=anchor`);
+    await ev({
+      type: "agent.run",
+      runId: "r1",
+      agentId: ADA_ID,
+      threadId: "anchor",
+      status: "running",
+      startedAt: new Date(Date.now() - 5000).toISOString(),
+    });
+    await settle(5);
+    const strip = document.querySelector(".active-work-strip") as HTMLElement;
+    expect(strip).toBeTruthy();
+    expect(strip.querySelector(".stop-run")).toBeNull();
+    const stops = document.querySelectorAll(".ac-composer__stop, .stop-run");
+    expect(stops).toHaveLength(1);
+    const composerStop = document.querySelector(".ac-composer__stop") as HTMLButtonElement;
+    expect(composerStop.getAttribute("aria-label")).toBe("Parar a Ada");
+    await act(async () => fireEvent.click(composerStop));
+    await settle(2);
+    expect(state.calls.filter((c) => c.method === "agents.cancelRun").map((c) => c.args[1])).toEqual(["r1"]);
+  });
+
+  test("two different runs in channel strip and thread panel: both Stops stay and each cancels its own run", async () => {
+    const state = seedState();
+    const org = state.me?.organizations[0];
+    if (org) org.showActivity = false;
+    state.messages = state.messages.filter((m) => m.channelId !== ENG_ID);
+    state.messages.push(anchorMessage(backgroundWork("r1")));
+    const { ev } = await openWithState(state, `/org/${ORG_ID}/c/${ENG_ID}?thread=anchor`);
+    await ev({
+      type: "agent.run",
+      runId: "r1",
+      agentId: ADA_ID,
+      threadId: null,
+      status: "running",
+      startedAt: new Date(Date.now() - 6000).toISOString(),
+    });
+    await ev({
+      type: "agent.run",
+      runId: "r2",
+      agentId: ATLAS_ID,
+      threadId: "anchor",
+      status: "running",
+      startedAt: new Date(Date.now() - 4000).toISOString(),
+    });
+    await settle(5);
+    const stripStop = document.querySelector(".active-work-strip .stop-run") as HTMLButtonElement;
+    const panelStop = document.querySelector(".ac-composer__stop") as HTMLButtonElement;
+    expect(stripStop).toBeTruthy();
+    expect(panelStop).toBeTruthy();
+    expect(stripStop.getAttribute("aria-label")).toBe("Parar trabalho: Pesquisa QA Stop");
+    expect(panelStop.getAttribute("aria-label")).toBe("Parar o Atlas");
+    await act(async () => fireEvent.click(stripStop));
+    await settle(2);
+    await act(async () => fireEvent.click(panelStop));
+    await settle(2);
+    expect(state.calls.filter((c) => c.method === "agents.cancelRun").map((c) => c.args[1])).toEqual(["r1", "r2"]);
   });
 
   test("without a composer Stop, the line keeps the only Stop and shows Parando… while stopping", async () => {
@@ -379,7 +486,8 @@ describe("one Stop per run: the line never duplicates the composer's (doug-0226 
     await settle(2);
     const stop = document.querySelector(".calm-typing button.stop-run") as HTMLButtonElement;
     expect(stop).not.toBeNull();
-    expect(stop.getAttribute("aria-label")).toBe("Parar");
+    expect(stop.getAttribute("aria-label")).toBe("Parar a Ada");
+    expect(stop.getAttribute("title")).toBe("Parar a Ada");
     await act(async () => fireEvent.click(stop));
     expect(stops).toBe(1);
     await settle(2);
@@ -391,14 +499,13 @@ describe("one Stop per run: the line never duplicates the composer's (doug-0226 
 
   test("Stop is a gray glass circle with the red square and a 44px touch target", async () => {
     const ROOT = join(import.meta.dir, "../../..");
-    const css = topLevel(
-      (
-        await Promise.all([
-          Bun.file(join(ROOT, "apps/web/src/layout.css")).text(),
-          Bun.file(join(ROOT, "apps/web/src/components/reply-card.css")).text(),
-        ])
-      ).join("\n"),
-    );
+    const raw = (
+      await Promise.all([
+        Bun.file(join(ROOT, "apps/web/src/layout.css")).text(),
+        Bun.file(join(ROOT, "apps/web/src/components/reply-card.css")).text(),
+      ])
+    ).join("\n");
+    const css = topLevel(raw);
     const last = (selector: string, property: string) =>
       declarations(css, selector)
         .filter(([p]) => p === property)
@@ -409,5 +516,12 @@ describe("one Stop per run: the line never duplicates the composer's (doug-0226 
     expect(last(".stop-run::before", "inset")).toBe("calc((var(--stop-size) - var(--touch-target, 44px)) / 2)");
     expect(last(".calm-typing .stop-run", "--stop-size")).toBe("20px");
     expect(last(".ac-typing .stop-run", "--stop-size")).toBe("24px");
+    // The quiet line's target keeps 1px off the toggle's text and takes its 44px to the free right and vertically.
+    expect(last(".calm-typing .stop-run::before", "inset")).toBe("-12px -17px -12px -7px");
+    // At the narrow container the strip's stop uses its 4px gap to the left and the row's 8px right padding: 44px.
+    const narrow = atRule(raw, "@container (max-width: 460px)");
+    expect(
+      declarations(narrow, ".active-work-strip__row.calm-work > .stop-run-wrap > .stop-run::before").at(-1)?.[1],
+    ).toBe("-6px -8px -6px -4px");
   });
 });

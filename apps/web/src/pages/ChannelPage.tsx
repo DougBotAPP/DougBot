@@ -1225,6 +1225,33 @@ function ChannelView({
   });
   // The thread open in the panel beside the channel ("Responder", a thread's line); `reply`: to its composer.
   const [panel, setPanel] = useThreadPanel(!thread);
+  const openPanelId = panel?.id;
+  const panelInfo = useThreadInfo(org.id, openPanelId);
+  // The panel is another mounted conversation: its composer can show a Stop for a run of the thread while this
+  // channel's strip still lists the same run as background work. Include the run the panel composer stops in the
+  // context read by the strips/work lines, so one run never gets two Stops across the channel and its panel.
+  const panelStopKey = useStreamsStructural((s) =>
+    openPanelId
+      ? runsInChannel(s, channel.id)
+          .filter((r) => r.threadId === openPanelId && isStoppable(r))
+          .map((r) => r.runId)
+          .join(" ")
+      : "",
+  );
+  const panelStopTarget = panelStopKey
+    ? runsInChannel(live.get().streams, channel.id)
+        .filter((r) => r.threadId === openPanelId && isStoppable(r) && mayStop(r))
+        .at(-1)
+    : undefined;
+  const panelPageOpen = Boolean(
+    openPanelId &&
+      panelInfo.data &&
+      panelInfo.data.channelId === channel.id &&
+      panelInfo.data.state !== "archived" &&
+      !org.deletion &&
+      channel.can?.post !== false,
+  );
+  const panelStopRunId = panelPageOpen ? panelStopTarget?.runId : undefined;
   // "Responder" in a thread view: the next message from here answers this one (`meta.replyTo`).
   const [quote, setQuote] = useState<MessageType | null>(null);
   // Before the panel's Esc, whose close the bar holds back (`data-esc-layer`): spent here, it sees it taken.
@@ -4835,7 +4862,10 @@ function ChannelView({
       </PushAskContext.Provider>
     </SecondaryReadyContext.Provider>
   );
-  return <ComposerStopContext.Provider value={composerStopRunId}>{viewTree}</ComposerStopContext.Provider>;
+  const composerStopRunIds = [
+    ...new Set([composerStopRunId, panelStopRunId].filter((id): id is string => Boolean(id))),
+  ];
+  return <ComposerStopContext.Provider value={composerStopRunIds}>{viewTree}</ComposerStopContext.Provider>;
 }
 
 /** Rows right after a thread marker or a closed thread's line keep their own header. */

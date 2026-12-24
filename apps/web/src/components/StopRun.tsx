@@ -3,6 +3,7 @@ import { ApiError, continuedRunIdOf, keys, useContinuedRun, workingSinceOf } fro
 import { activityVerb, toolActivity } from "@dougbot/client/lib/activity";
 import { managesAgent } from "@dougbot/client/lib/audience";
 import { errorText } from "@dougbot/client/lib/errors";
+import { agentGrammar } from "@dougbot/client/lib/grammar";
 import { playSound } from "@dougbot/client/lib/sounds";
 import { PixelStop } from "@dougbot/ui";
 import { useMutation, useQueryClient } from "@tanstack/react-query";
@@ -19,8 +20,8 @@ import { useLiveSlice, useLiveStore } from "@/realtime/context";
 export const isStoppable = (r: LiveRun) =>
   !r.provisional && (r.status === "thinking" || r.status === "queued" || r.status === "running");
 
-/** The run whose stop the conversation's composer already shows (null/undefined: the composer has no stop here). */
-export const ComposerStopContext = createContext<string | undefined>(undefined);
+/** The runs whose stop the conversation's composer already shows (none when no composer has a stop here). */
+export const ComposerStopContext = createContext<readonly string[]>([]);
 
 /** What decides who may stop (or continue) a run: its agent and the message that started it. */
 type RunOwner = Pick<LiveRun, "agentId" | "channelId"> & {
@@ -183,12 +184,16 @@ export function StopButton({
   place?: string;
 }) {
   const { t } = useTranslation();
+  const { org } = useOrg();
+  const dir = useDirectory(org.id);
+  const agentName = dir.agentById.get(run.agentId)?.name ?? t("channel.unknownAgent");
+  const label = t("run.stopAgent", agentGrammar(agentName));
   return (
     <StopControl
       stopping={Boolean(run.stopping)}
-      label={t("run.stop")}
+      label={label}
       stoppingLabel={t("run.stopping")}
-      title={t("run.stopHint")}
+      title={label}
       onStop={() => onStop(run)}
       place={place}
     />

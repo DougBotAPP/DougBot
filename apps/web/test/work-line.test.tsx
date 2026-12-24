@@ -122,7 +122,7 @@ describe("long work in the chat (ADR doug-0101)", () => {
     expect(document.querySelector(".thread-line")).toBeNull();
     expect(within(busy).queryByRole("button", { name: "Abrir thread" })).toBeNull();
     expect(busy.querySelector(".work-chat-line__text")?.textContent).toBe("Revisei a lista.");
-    expect(within(busy).getByRole("button", { name: "Parar" })).toBeTruthy();
+    expect(within(busy).getByRole("button", { name: "Parar a Ada" })).toBeTruthy();
     expect(within(busy).getByRole("button", { name: "Abrir tarefa #131" }).textContent).toBe("#131");
 
     const strip = document.querySelector(".active-work-strip") as HTMLElement;
@@ -130,7 +130,7 @@ describe("long work in the chat (ADR doug-0101)", () => {
     expect(strip.textContent).toContain("Ada");
     expect(strip.textContent).toContain("Revisei a lista.");
     expect(within(strip).getByRole("button", { name: "Abrir tarefa #131" })).toBeTruthy();
-    expect(within(strip).getByRole("button", { name: "Parar" })).toBeTruthy();
+    expect(within(strip).getByRole("button", { name: "Parar a Ada" })).toBeTruthy();
   });
 
   test("when an approval card already lives in the origin chat, WorkApproval never duplicates it under the anchor", async () => {
@@ -231,7 +231,7 @@ describe("quiet work line with plan & completion (ADR doug-0101)", () => {
     expect(line.querySelector(".work-chat-line__meta")?.textContent).toBe("faltam ~8 min");
     expect(line.textContent).not.toContain("próximo update");
     expect(within(line).getByRole("button", { name: "Abrir tarefa #131" })).toBeTruthy();
-    expect(within(line).getByRole("button", { name: "Parar" })).toBeTruthy();
+    expect(within(line).getByRole("button", { name: "Parar a Ada" })).toBeTruthy();
     const fold = within(line).getByRole("button", { name: "Passos · 1 de 4" });
     await act(async () => fireEvent.click(fold));
     expect(line.querySelectorAll(".reply-card__plan-step")).toHaveLength(4);
@@ -253,7 +253,7 @@ describe("quiet work line with plan & completion (ADR doug-0101)", () => {
     );
     expect(line.querySelector(".work-chat-line__text")?.textContent).toBe("Pronto em 7 min");
     expect(document.querySelector(".active-work-strip")).toBeNull();
-    expect(within(line).queryByRole("button", { name: "Parar" })).toBeNull();
+    expect(within(line).queryByRole("button", { name: "Parar a Ada" })).toBeNull();
     expect(within(line).getByRole("button", { name: "Passos · 4" }).getAttribute("aria-expanded")).toBe("false");
     expect(within(line).getByRole("button", { name: "Abrir tarefa #131" })).toBeTruthy();
     expect(within(line).getByRole("button", { name: "Ver resultado" })).toBeTruthy();

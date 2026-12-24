@@ -8168,6 +8168,11 @@ html:not([data-pointer]) .msg-quote:focus-visible {
   position: absolute;
   inset: calc((var(--stop-size) - var(--touch-target, 44px)) / 2);
 }
+/* On the quiet line the stop has the agent's words on its left (8px gap) and free room on its right: the 44px target
+   keeps 1px clear of the words and takes the rest on the right, 44px tall. */
+.calm-typing .stop-run::before {
+  inset: -12px -17px -12px -7px;
+}
 .stop-run:hover:not(:disabled) {
   background: var(--dg-pill-hover, var(--vd-chosen, var(--raised)));
 }
