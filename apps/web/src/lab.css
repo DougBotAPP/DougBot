@@ -230,10 +230,6 @@ html[data-shape="lab"] :is(.shell, .lab-home__row, .memo__item) {
   }
 }
 /* Long lists draw only what is on screen. */
-html[data-shape="lab"] .lab-home__list > li {
-  content-visibility: auto;
-  contain-intrinsic-size: auto 60px;
-}
 html[data-shape="lab"] .lab-side__item {
   content-visibility: auto;
   contain-intrinsic-size: auto 40px;
