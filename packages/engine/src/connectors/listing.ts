@@ -117,7 +117,7 @@ export interface ConnectorListingEntry {
    */
   kind: "catalog" | "remote_mcp";
   category: ConnectorCategory;
-  /** How it connects. A one-click server takes a key too, except one marked `cloudOAuthOnly`, on the Cloud. */
+  /** How it connects. A one-click server takes a key too, except an `oauthOnly` one, and a `cloudOAuthOnly` one on the Cloud. */
   auth: ("oauth" | "api_key")[];
   /** Signs in with OAuth here: our OAuth app, the vendor's MCP OAuth, or Composio's. */
   oauthConfigured: boolean;
@@ -239,7 +239,9 @@ export function connectorListing(server: ServerCatalog): ConnectorListingEntry[]
       category: p.category,
       // A service through Composio signs in there; a vendor's own server takes a key too.
       auth:
-        way.via === "composio" || p.pasteBack || (p.cloudOAuthOnly && server.cloud) ? ["oauth"] : ["oauth", "api_key"],
+        way.via === "composio" || p.pasteBack || p.oauthOnly || (p.cloudOAuthOnly && server.cloud)
+          ? ["oauth"]
+          : ["oauth", "api_key"],
       oauthConfigured: true,
       ...way,
       ...brand(p.icon),
