@@ -13,7 +13,10 @@ import type { BrainTool } from "../brains/types";
 export const SEND_MESSAGE = "send_message";
 export const AWAIT_EVENT = "await_event";
 
-/** The two tools, listed when the run may ask other agents. */
+/**
+ * The two tools, listed when the run may ask other agents. Not up front: `ask_agent` and `tell_agent` are, and do the
+ * same (doug-0068 addendum 2026-12-24).
+ */
 export function delegationTools(all: readonly BrainTool[]): BrainTool[] {
   if (!all.some((t) => t.name === "ask_agent")) return [];
   return [
@@ -30,13 +33,11 @@ export function delegationTools(all: readonly BrainTool[]): BrainTool[] {
         },
         required: ["to", "text"],
       },
-      upFront: true,
     },
     {
       name: AWAIT_EVENT,
       description: "List open and answered requests to agents. End your turn to wait. Each answer wakes you.",
       inputSchema: { type: "object", properties: {} },
-      upFront: true,
     },
   ];
 }

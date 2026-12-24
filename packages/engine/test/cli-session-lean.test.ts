@@ -163,15 +163,37 @@ test("essential memory: the agent's own items whole, pinned first, only what thi
   await item({ content: "Só no DM: o número pessoal do dono.", channelIds: [crypto.randomUUID()] });
   await item({ content: "De uma pessoa.", scopeType: "person", scopeId: f.owner.id });
   await item({ content: "Arquivado.", status: "archived" });
-  const text = await essentialMemory(f.db, { orgId: f.org.id, agentId: f.agent.id, channelId: f.general.id });
+  const read = await essentialMemory(f.db, { orgId: f.org.id, agentId: f.agent.id, channelId: f.general.id });
+  const text = read?.text;
   expect(text?.startsWith(ESSENTIAL_HEADING)).toBe(true);
   const lines = (text ?? "").split("\n").filter((l) => l.startsWith("- "));
   expect(lines[0]).toContain("Prioridade");
   expect(text).toContain("nunca aos domingos.");
   for (const out of ["Só no DM", "De uma pessoa", "Arquivado"]) expect(text).not.toContain(out);
   expect(
-    (await essentialMemory(f.db, { orgId: f.org.id, agentId: f.agent.id, channelId: f.general.id }, 60)) ?? "",
+    (await essentialMemory(f.db, { orgId: f.org.id, agentId: f.agent.id, channelId: f.general.id }, 60))?.text ?? "",
   ).not.toContain("Cliente A");
+});
+
+test("essential memory keeps its order when an item is read again: the session isn't told the same memory twice", async () => {
+  f = await setup();
+  for (const [i, content] of ["Primeiro.", "Segundo.", "Terceiro."].entries())
+    await f.db.insert(schema.contextItems).values({
+      orgId: f.org.id,
+      kind: "fact",
+      scopeType: "agent",
+      scopeId: f.agent.id,
+      agentId: f.agent.id,
+      content,
+      createdAt: new Date(Date.UTC(2026, 11, 1 + i)),
+    } as never);
+  const read = () => essentialMemory(f.db, { orgId: f.org.id, agentId: f.agent.id, channelId: f.general.id });
+  const before = await read();
+  await f.db
+    .update(schema.contextItems)
+    .set({ useCount: 9, updatedAt: new Date() })
+    .where(eq(schema.contextItems.content, "Terceiro."));
+  expect(await read()).toEqual(before);
 });
 
 test("on: a turn reads a lean system, its essential memory, only the skills of its job, and no judge runs", async () => {
@@ -207,7 +229,9 @@ test("on: a turn reads a lean system, its essential memory, only the skills of i
   await drainOutbox(f.db, handlers);
   const turn = seen[0];
   expect(turn?.system.length).toBeLessThanOrEqual(SYSTEM_BUDGET);
-  expect(turn?.system).toContain("O dono prefere respostas em tópicos.");
+  // The memory opens the conversation: the system text stays the same for every session, whatever it learns.
+  expect(turn?.system).not.toContain("O dono prefere respostas em tópicos.");
+  expect(turn?.conversation).toContain("O dono prefere respostas em tópicos.");
   expect(turn?.system).not.toContain("# Available skills");
   // The lab's rule on files (doug-0068 addendum 2026-12-01): a file made on the computer is attached, never a path.
   expect(turn?.system).toContain("# Delivering files");
