@@ -14563,6 +14563,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "現地時刻を表示",
+    "hideLocalTime": "現地時刻を非表示",
+    "localTime": "あなたの時刻（{{zone}}）",
     "sleeps": {
       "title": "このコンピューターがスリープするとルーティンは止まります",
       "text": "常時稼働のサーバーなら、エージェントが昼も夜も働き続けます。",
@@ -15707,6 +15710,13 @@
       "endDate": "終了日",
       "endTime": "終了",
       "timeInvalid": "終了は開始より後にしてください。",
+      "timeGap": "この日には指定した時刻が存在しません。タイムゾーンを確認してください。",
+      "busy": "{{time}}まで予定があります。",
+      "useSlot": "{{start}}から{{end}}に変更",
+      "restore": "{{time}}に戻す",
+      "free": "この時間帯は空いています。",
+      "checking": "予定を確認中…",
+      "checkFailed": "予定を確認できませんでした。",
       "repeat": "繰り返し",
       "participants": "参加者",
       "participantsSearch": "人とエージェントを検索",

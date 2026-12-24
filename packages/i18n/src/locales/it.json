@@ -15650,6 +15650,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "Mostra ora locale",
+    "hideLocalTime": "Nascondi ora locale",
+    "localTime": "Il tuo orario ({{zone}})",
     "sleeps": {
       "title": "Le routine si fermano quando questo computer va in stop",
       "text": "Un server sempre acceso fa lavorare i tuoi agenti giorno e notte.",
@@ -16837,6 +16840,13 @@
       "endDate": "Data di fine",
       "endTime": "Fine",
       "timeInvalid": "La fine deve essere dopo l'inizio.",
+      "timeGap": "Quest’ora non esiste in questa data. Controlla il fuso orario.",
+      "busy": "Hai un impegno fino alle {{time}}.",
+      "useSlot": "Usa dalle {{start}} alle {{end}}",
+      "restore": "Torna alle {{time}}",
+      "free": "Questo orario è libero nella tua agenda.",
+      "checking": "Controllo della tua agenda…",
+      "checkFailed": "Impossibile controllare la tua agenda.",
       "repeat": "Si ripete",
       "participants": "Partecipanti",
       "participantsSearch": "Cerca persone e agenti",

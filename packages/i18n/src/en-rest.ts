@@ -10848,6 +10848,9 @@ export const enRest = {
     },
   },
   routines: {
+    showLocalTime: "Show local time",
+    hideLocalTime: "Hide local time",
+    localTime: "Your time ({{zone}})",
     /** Where the server runs inside a person's computer (`Instance.personalComputer`, docs/adr/doug-0154-start-here.md). */
     sleeps: {
       title: "Routines stop when this computer sleeps",
@@ -12636,6 +12639,13 @@ export const enRest = {
       endDate: "End date",
       endTime: "End",
       timeInvalid: "The end must be after the start.",
+      timeGap: "This time doesn’t exist on this date. Check the time zone.",
+      busy: "You have a commitment until {{time}}.",
+      useSlot: "Use {{start}} to {{end}}",
+      restore: "Back to {{time}}",
+      free: "This time is free on your calendar.",
+      checking: "Checking your calendar…",
+      checkFailed: "Couldn’t check your calendar.",
       repeat: "Repeats",
       participants: "Participants",
       participantsSearch: "Search people and agents",

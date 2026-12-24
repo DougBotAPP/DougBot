@@ -15196,6 +15196,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "Lokale tijd tonen",
+    "hideLocalTime": "Lokale tijd verbergen",
+    "localTime": "Jouw tijd ({{zone}})",
     "sleeps": {
       "title": "Routines stoppen als deze computer slaapt",
       "text": "Een server die altijd aan staat, laat je agents dag en nacht werken.",
@@ -16360,6 +16363,13 @@
       "endDate": "Einddatum",
       "endTime": "Einde",
       "timeInvalid": "Het einde moet na het begin liggen.",
+      "timeGap": "Dit tijdstip bestaat niet op deze datum. Controleer de tijdzone.",
+      "busy": "Je hebt een afspraak tot {{time}}.",
+      "useSlot": "{{start}} tot {{end}} gebruiken",
+      "restore": "Terug naar {{time}}",
+      "free": "Dit tijdvak is vrij in je agenda.",
+      "checking": "Je agenda wordt gecontroleerd…",
+      "checkFailed": "Je agenda kon niet worden gecontroleerd.",
       "repeat": "Herhalen",
       "participants": "Deelnemers",
       "participantsSearch": "Mensen en agents zoeken",

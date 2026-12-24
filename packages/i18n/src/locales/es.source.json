@@ -79,6 +79,27 @@
     "issues.now.stalledText": {
       "value": "Continue picks up where the agent stopped. Clear only takes it off this list, and the task stays on the board."
     },
+    "calendar.form.timeGap": {
+      "value": "This time doesn’t exist on this date. Check the time zone."
+    },
+    "calendar.form.busy": {
+      "value": "You have a commitment until {{time}}."
+    },
+    "calendar.form.useSlot": {
+      "value": "Use {{start}} to {{end}}"
+    },
+    "calendar.form.restore": {
+      "value": "Back to {{time}}"
+    },
+    "calendar.form.free": {
+      "value": "This time is free on your calendar."
+    },
+    "calendar.form.checking": {
+      "value": "Checking your calendar…"
+    },
+    "calendar.form.checkFailed": {
+      "value": "Couldn’t check your calendar."
+    },
     "calendar.views.agenda": {
       "value": "List"
     },
@@ -129,6 +150,15 @@
     },
     "agentPage.access.builtin": {
       "value": "Built into DougBot"
+    },
+    "routines.showLocalTime": {
+      "value": "Show local time"
+    },
+    "routines.hideLocalTime": {
+      "value": "Hide local time"
+    },
+    "routines.localTime": {
+      "value": "Your time ({{zone}})"
     },
     "routines.event.issue.created": {
       "value": "Task created in DougBot"

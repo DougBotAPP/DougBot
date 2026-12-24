@@ -16123,6 +16123,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "Pokaż czas lokalny",
+    "hideLocalTime": "Ukryj czas lokalny",
+    "localTime": "Twój czas ({{zone}})",
     "sleeps": {
       "title": "Rutyny zatrzymują się, gdy ten komputer śpi",
       "text": "Serwer, który jest zawsze włączony, pozwala agentom pracować dniem i nocą.",
@@ -17333,6 +17336,13 @@
       "endDate": "Data zakończenia",
       "endTime": "Koniec",
       "timeInvalid": "Koniec musi być po początku.",
+      "timeGap": "Ta godzina nie występuje w tym dniu. Sprawdź strefę czasową.",
+      "busy": "Masz zajęty czas do {{time}}.",
+      "useSlot": "Wybierz od {{start}} do {{end}}",
+      "restore": "Wróć do {{time}}",
+      "free": "Ten termin jest wolny w Twoim kalendarzu.",
+      "checking": "Sprawdzanie kalendarza…",
+      "checkFailed": "Nie udało się sprawdzić kalendarza.",
       "repeat": "Powtarzanie",
       "participants": "Uczestnicy",
       "participantsSearch": "Szukaj osób i agentów",

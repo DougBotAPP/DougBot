@@ -14652,6 +14652,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "显示本地时间",
+    "hideLocalTime": "隐藏本地时间",
+    "localTime": "你的时间（{{zone}}）",
     "sleeps": {
       "title": "这台电脑睡眠时，例行任务会停止",
       "text": "一台一直开着的服务器让你的智能体昼夜工作。",
@@ -15793,6 +15796,13 @@
       "endDate": "结束日期",
       "endTime": "结束",
       "timeInvalid": "结束时间必须晚于开始时间。",
+      "timeGap": "这一天没有这个时刻，请检查时区。",
+      "busy": "你有日程安排到 {{time}}。",
+      "useSlot": "使用 {{start}} 至 {{end}}",
+      "restore": "恢复到 {{time}}",
+      "free": "此时段没有安排。",
+      "checking": "正在检查日程…",
+      "checkFailed": "无法检查日程。",
       "repeat": "重复",
       "participants": "参与者",
       "participantsSearch": "搜索成员和智能体",

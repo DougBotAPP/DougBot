@@ -15054,6 +15054,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "Yerel saati göster",
+    "hideLocalTime": "Yerel saati gizle",
+    "localTime": "Saatiniz ({{zone}})",
     "sleeps": {
       "title": "Bu bilgisayar uykuya geçince rutinler durur",
       "text": "Hep açık bir sunucu, ajanlarını gece gündüz çalıştırır.",
@@ -16218,6 +16221,13 @@
       "endDate": "Bitiş tarihi",
       "endTime": "Bitiş",
       "timeInvalid": "Bitiş, başlangıçtan sonra olmalı.",
+      "timeGap": "Bu tarihte böyle bir saat yok. Saat dilimini kontrol edin.",
+      "busy": "{{time}} saatine kadar meşgulsünüz.",
+      "useSlot": "{{start}}–{{end}} aralığını kullan",
+      "restore": "{{time}} saatine dön",
+      "free": "Takviminizde bu aralık boş.",
+      "checking": "Takviminiz kontrol ediliyor…",
+      "checkFailed": "Takviminiz kontrol edilemedi.",
       "repeat": "Yinelenme",
       "participants": "Katılımcılar",
       "participantsSearch": "Kişi ve ajan ara",

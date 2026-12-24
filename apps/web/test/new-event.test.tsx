@@ -155,6 +155,81 @@ describe("TimeSelect (interaction)", () => {
 
 describe("Calendário > Novo evento", () => {
   test.skipIf(!process.env.RUN_NEW_EVENT)(
+    "accepting and undoing a free slot changes only the draft until save",
+    async () => {
+      const state = seedState();
+      const api = createFakeApi(state);
+      const today = toYmd(new Date());
+      const at = (time: string) => new Date(`${today}T${time}:00`).toISOString();
+      await api.calendar.create(ORG_ID, {
+        title: "Reunião",
+        start: at("08:45"),
+        end: at("09:20"),
+        recurrence: "none",
+        participants: [{ type: "person", id: "u-walter" }],
+      });
+      await go("calendar?view=calendar", api);
+      await click(screen().getByRole("button", { name: "Novo evento" }));
+      await settle(4);
+      const dialog = within(screen().getByRole("dialog", { name: "Novo evento" }));
+      await type(dialog.getByLabelText("Título"), "Revisão das capas");
+      const times = () =>
+        ["Início", "Fim"].map((name) => (dialog.getByRole("combobox", { name }) as HTMLInputElement).value);
+      const move = () => click(dialog.getByRole("button", { name: "Usar das 09:20 às 09:50" }));
+      expect(dialog.getByText("Você tem um compromisso até 09:20.")).toBeTruthy();
+      await move();
+      expect(times()).toEqual(["09:20", "09:50"]);
+      expect(dialog.getByText("Horário disponível na sua agenda.")).toBeTruthy();
+      await click(dialog.getByRole("button", { name: "Voltar para 09:00" }));
+      expect(times()).toEqual(["09:00", "09:30"]);
+      await move();
+      expect(state.calls.filter((c) => c.method === "calendar.create")).toHaveLength(1);
+      await click(dialog.getByRole("button", { name: "Criar evento" }));
+      await settle(4);
+      expect(state.calls.filter((c) => c.method === "calendar.create").at(-1)?.args[0]).toMatchObject({
+        start: at("09:20"),
+        end: at("09:50"),
+        title: "Revisão das capas",
+      });
+    },
+    20_000,
+  );
+
+  test.skipIf(!process.env.RUN_NEW_EVENT)(
+    "editing in the event's zone excludes itself and changes both dates across midnight",
+    async () => {
+      const state = seedState();
+      const api = createFakeApi(state);
+      const day = "2027-03-26";
+      const create = (title: string, start: string, end: string) =>
+        api.calendar.create(ORG_ID, {
+          title,
+          start,
+          end,
+          timezone: "Asia/Tokyo",
+          recurrence: "none",
+          participants: [{ type: "person", id: "u-walter" }],
+        });
+      const edited = await create("Revisão", "2027-03-26T14:30:00Z", "2027-03-26T14:55:00Z");
+      await create("Fim do dia", "2027-03-26T14:45:00Z", "2027-03-26T15:10:00Z");
+      await go(`calendar?open=${edited.id}&day=${day}`, api);
+      await click(within(screen().getByRole("region", { name: "Revisão" })).getByRole("button", { name: "Editar" }));
+      await settle(5);
+      const dialog = within(screen().getByRole("dialog", { name: "Editar evento" }));
+      expect((dialog.getByRole("combobox", { name: "Início" }) as HTMLInputElement).value).toBe("23:30");
+      await click(dialog.getByRole("button", { name: /Usar .*27.*00:10.*00:35/ }));
+      await settle(4);
+      await click(dialog.getByRole("button", { name: "Salvar" }));
+      await settle(4);
+      expect(state.calls.find((c) => c.method === "calendar.update")?.args[1]).toEqual({
+        start: "2027-03-26T15:10:00.000Z",
+        end: "2027-03-26T15:35:00.000Z",
+      });
+    },
+    20_000,
+  );
+
+  test.skipIf(!process.env.RUN_NEW_EVENT)(
     "week navigation and Novo evento",
     async () => {
       await go("calendar?view=calendar");

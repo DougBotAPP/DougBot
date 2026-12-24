@@ -10812,6 +10812,9 @@ export const ptBRRest = {
     },
   },
   routines: {
+    showLocalTime: "Ver hora local",
+    hideLocalTime: "Ocultar hora local",
+    localTime: "Seu fuso ({{zone}})",
     sleeps: {
       title: "Suas rotinas param quando este computador dorme",
       text: "Um servidor que não desliga mantém seus agentes trabalhando a qualquer hora.",
@@ -12620,6 +12623,13 @@ export const ptBRRest = {
       endDate: "Data de fim",
       endTime: "Fim",
       timeInvalid: "O fim precisa ser depois do início.",
+      timeGap: "Esse horário não existe nesse dia. Confira o fuso horário.",
+      busy: "Você tem um compromisso até {{time}}.",
+      useSlot: "Usar das {{start}} às {{end}}",
+      restore: "Voltar para {{time}}",
+      free: "Horário disponível na sua agenda.",
+      checking: "Conferindo sua agenda…",
+      checkFailed: "Não foi possível conferir sua agenda.",
       repeat: "Repetição",
       participants: "Participantes",
       participantsSearch: "Buscar pessoas e agentes",

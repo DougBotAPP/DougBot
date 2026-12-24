@@ -14558,6 +14558,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "현지 시간 보기",
+    "hideLocalTime": "현지 시간 숨기기",
+    "localTime": "내 시간 ({{zone}})",
     "sleeps": {
       "title": "이 컴퓨터가 잠자기 상태가 되면 루틴이 멈춰요",
       "text": "항상 켜져 있는 서버라면 에이전트가 밤낮으로 일해요.",
@@ -15702,6 +15705,13 @@
       "endDate": "종료 날짜",
       "endTime": "종료",
       "timeInvalid": "종료 시간은 시작 시간 이후여야 해요.",
+      "timeGap": "이 날짜에는 해당 시각이 없습니다. 시간대를 확인하세요.",
+      "busy": "{{time}}까지 일정이 있습니다.",
+      "useSlot": "{{start}}부터 {{end}}까지로 변경",
+      "restore": "{{time}}(으)로 되돌리기",
+      "free": "이 시간에는 일정이 없습니다.",
+      "checking": "일정 확인 중…",
+      "checkFailed": "일정을 확인하지 못했습니다.",
       "repeat": "반복",
       "participants": "참석자",
       "participantsSearch": "사람과 에이전트 검색",

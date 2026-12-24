@@ -15106,6 +15106,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "Ortszeit anzeigen",
+    "hideLocalTime": "Ortszeit ausblenden",
+    "localTime": "Deine Zeit ({{zone}})",
     "sleeps": {
       "title": "Routinen stoppen, wenn dieser Computer schläft",
       "text": "Ein Server, der immer an ist, lässt deine Agenten Tag und Nacht arbeiten.",
@@ -16273,6 +16276,13 @@
       "endDate": "Enddatum",
       "endTime": "Ende",
       "timeInvalid": "Das Ende muss nach dem Beginn liegen.",
+      "timeGap": "Diese Uhrzeit gibt es an diesem Tag nicht. Prüfe die Zeitzone.",
+      "busy": "Du hast bis {{time}} einen Termin.",
+      "useSlot": "{{start}} bis {{end}} übernehmen",
+      "restore": "Zurück zu {{time}}",
+      "free": "Dieser Zeitraum ist in deinem Kalender frei.",
+      "checking": "Dein Kalender wird geprüft…",
+      "checkFailed": "Dein Kalender konnte nicht geprüft werden.",
       "repeat": "Wiederholung",
       "participants": "Teilnehmende",
       "participantsSearch": "Personen und Agenten suchen",

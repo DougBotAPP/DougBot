@@ -15629,6 +15629,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "Voir l’heure locale",
+    "hideLocalTime": "Masquer l’heure locale",
+    "localTime": "Votre heure ({{zone}})",
     "sleeps": {
       "title": "Les routines s'arrêtent quand cet ordinateur se met en veille",
       "text": "Un serveur toujours allumé fait travailler vos agents jour et nuit.",
@@ -16819,6 +16822,13 @@
       "endDate": "Date de fin",
       "endTime": "Fin",
       "timeInvalid": "La fin doit être après le début.",
+      "timeGap": "Cette heure n’existe pas à cette date. Vérifiez le fuseau horaire.",
+      "busy": "Vous avez un engagement jusqu’à {{time}}.",
+      "useSlot": "Choisir de {{start}} à {{end}}",
+      "restore": "Revenir à {{time}}",
+      "free": "Ce créneau est libre dans votre agenda.",
+      "checking": "Vérification de votre agenda…",
+      "checkFailed": "Impossible de vérifier votre agenda.",
       "repeat": "Répétition",
       "participants": "Participants",
       "participantsSearch": "Rechercher des personnes et des agents",

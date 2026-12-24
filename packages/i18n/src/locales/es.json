@@ -15584,6 +15584,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "Ver hora local",
+    "hideLocalTime": "Ocultar hora local",
+    "localTime": "Tu hora ({{zone}})",
     "sleeps": {
       "title": "Las rutinas se detienen cuando esta computadora duerme",
       "text": "Un servidor siempre encendido mantiene a tus agentes trabajando día y noche.",
@@ -16774,6 +16777,13 @@
       "endDate": "Fecha de fin",
       "endTime": "Fin",
       "timeInvalid": "El fin debe ser posterior al inicio.",
+      "timeGap": "Esta hora no existe en esa fecha. Revisa la zona horaria.",
+      "busy": "Tienes un compromiso hasta las {{time}}.",
+      "useSlot": "Usar de {{start}} a {{end}}",
+      "restore": "Volver a las {{time}}",
+      "free": "Este horario está libre en tu agenda.",
+      "checking": "Consultando tu agenda…",
+      "checkFailed": "No se pudo consultar tu agenda.",
       "repeat": "Se repite",
       "participants": "Participantes",
       "participantsSearch": "Buscar personas y agentes",

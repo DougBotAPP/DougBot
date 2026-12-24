@@ -14661,6 +14661,9 @@
     }
   },
   "routines": {
+    "showLocalTime": "Tampilkan waktu lokal",
+    "hideLocalTime": "Sembunyikan waktu lokal",
+    "localTime": "Waktu Anda ({{zone}})",
     "sleeps": {
       "title": "Rutinitas berhenti saat komputer ini tidur",
       "text": "Server yang selalu menyala membuat agenmu bekerja siang dan malam.",
@@ -15805,6 +15808,13 @@
       "endDate": "Tanggal selesai",
       "endTime": "Selesai",
       "timeInvalid": "Waktu selesai harus setelah waktu mulai.",
+      "timeGap": "Waktu ini tidak ada pada tanggal tersebut. Periksa zona waktu.",
+      "busy": "Anda memiliki jadwal hingga {{time}}.",
+      "useSlot": "Gunakan {{start}} hingga {{end}}",
+      "restore": "Kembali ke {{time}}",
+      "free": "Waktu ini kosong di kalender Anda.",
+      "checking": "Memeriksa kalender Anda…",
+      "checkFailed": "Kalender Anda tidak dapat diperiksa.",
       "repeat": "Berulang",
       "participants": "Peserta",
       "participantsSearch": "Cari orang dan agen",
