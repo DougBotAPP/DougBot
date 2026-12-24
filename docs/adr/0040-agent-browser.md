@@ -271,6 +271,15 @@ A click on something that opens a new window (`window.open`: a "Continue with Go
 - The counter is attached once Chrome told of the targets it has and answered for each: a first command still waits for that.
 - The same click now takes 0.8 s.
 
+### 21. A read never comes back with nothing (2026-12-24)
+
+In 15 days of one server, `browser_read` was called 1,246 times in 282 runs. 83 reads asked for a part of the page by a selector that matched nothing, and got an error. 49 found the browser closed (idle, Stop, a restart), 45 of them in routines, and where it can be compared the agent went back to the very same page in 44 of 47: a turn spent on what the server already knew.
+
+- **A selector that matches nothing gives the page.** The answer says so on its first line and holds the whole page (or every control, when that was asked). After such a miss `agent-browser` knows none of the numbers it had given, so without the read the agent's next click failed too.
+- **A browser that closed goes back to the page it had** (`lastPageHere` in `packages/engine/src/browser/last-page.ts`): the last page this agent had open in this conversation within a day, in the browser it uses now, never one it only asked for nor one on another computer. The outbound check and the workspace's domain rules are asked again. The answer says that what was typed there and not sent is gone.
+- The server knows a closed browser by the runner's words (`BROWSER_NOT_OPEN` in `machine-protocol.ts`), which every version says and never change: no protocol bump.
+- Only reads. An action on a page that isn't there still fails and says so.
+
 ## Order
 
 First version: stages 0–7. Difficulty: **easy** (known pattern, little risk), **medium** (new pieces on known patterns).

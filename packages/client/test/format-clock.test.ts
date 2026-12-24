@@ -1,6 +1,6 @@
 import { expect, test } from "bun:test";
 import { LOCALE_CODES } from "@dougbot/i18n/locale";
-import { formatClock, formatFullDate, formatTime, nextLabel } from "../src/lib/format";
+import { formatClock, formatFullDate, formatTime, nextLabel, untilTime } from "../src/lib/format";
 
 const AT = "2026-11-14T23:43:00Z";
 
@@ -13,6 +13,17 @@ test("a gutter's clock drops only the day period: digits and their separator, ne
   }
   expect(formatTime("en-US", AT)).toMatch(/[AP]M$/);
   expect(formatClock("pt-BR", AT)).toBe(formatTime("pt-BR", AT));
+});
+
+test("a deadline up to a day away says tomorrow's word when it ends then, and only its hour today", () => {
+  const now = new Date(2026, 10, 14, 21, 10);
+  const today = new Date(2026, 10, 14, 23, 5).toISOString();
+  const tomorrow = new Date(2026, 10, 15, 21, 5).toISOString();
+  expect(untilTime("pt-BR", today, now)).toBe("23:05");
+  expect(untilTime("pt-BR", tomorrow, now)).toBe("amanhã, 21:05");
+  expect(untilTime("en-GB", tomorrow, now)).toBe("tomorrow, 21:05");
+  // Past midnight counts as tomorrow however close it is.
+  expect(untilTime("pt-BR", new Date(2026, 10, 15, 0, 5).toISOString(), now)).toBe("amanhã, 00:05");
 });
 
 test("a time made after the device changes time zone is in the new zone", () => {

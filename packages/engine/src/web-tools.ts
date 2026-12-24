@@ -11,12 +11,14 @@ import { cutMarked, cutText, stringsOf } from "./format";
 import {
   type HiddenInstructions,
   hiddenData,
+  ordersAnAgent,
   screenHtmlPage,
   screenMarkdownPage,
   screenPageText,
   screenRenderedPage,
 } from "./hidden-instructions";
 import { fetchWebPicture } from "./live/web-pictures";
+import { createSiteLook, type SiteLink } from "./nearest-page";
 import { assertPublicHttpsUrl, outboundFetch, privateServerAllowed, type ResolveHost } from "./net-guard";
 import { outboundRefusal } from "./outbound";
 import { longPageText, type PageHeading, type PagePick, pageHeadings, pagePart, picksPart } from "./page-parts";
@@ -301,6 +303,11 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
   const opening = new Map<string, Map<AbortSignal | undefined, Promise<ToolOutput>>>();
   // Only an intact direct GET can be validated. Truncation creates a different object, and eviction frees both.
   const validations = new WeakMap<KeptPage, { page: FetchedPage; type: string; digest: string; tag?: string }>();
+  const siteLook = createSiteLook({
+    fetch: deps.fetch ?? outboundFetch({ resolveHost: deps.resolveHost }),
+    resolveHost: deps.resolveHost,
+    lent: deps.lent,
+  });
   /** `open`, through the organization's lending computer first when one lends now. */
   const lentFirst = async (orgId: string, open: Fetch): Promise<Fetch> => {
     const lent = await deps.lent?.(orgId).catch(() => null);
@@ -540,7 +547,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
       const batch = key ? (opening.get(key) ?? new Map<AbortSignal | undefined, Promise<ToolOutput>>()) : null;
       const { signal } = ctx;
       const pending = batch?.get(signal);
-      const download = pending ?? readPage(asked, ctx);
+      const download = pending ?? openPage(asked, ctx);
       if (batch && !pending) opening.set(key, batch.set(signal, download));
       try {
         const answer = await download;
@@ -551,7 +558,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
           data.kept = true;
           delete data.paidBy;
         } else readPages.set(ctx.orgId, [asked, read.url], read);
-        return { ...answer, content: pageAnswer(read, pick), data };
+        return { ...answer, content: answer.content + pageAnswer(read, pick), data };
       } finally {
         if (batch && !pending) {
           batch.delete(signal);
@@ -565,6 +572,34 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
   function pageAnswer(read: KeptPage, pick: PagePick): string {
     const page = { url: read.url, text: read.body, headings: read.headings, budget: MAX_PAGE_CHARS };
     return picksPart(pick) ? pagePart({ ...page, pick }).text : longPageText({ ...page, extra: read.media });
+  }
+
+  /**
+   * `readPage`, and for an address the site has no page at, the page it was meant to be (`nearestPages`): read in the
+   * same call when the site's own lists leave no doubt which, else named with the nearest ones. One wrong address, and
+   * the agent still gets where it was going.
+   */
+  async function openPage(asked: string, ctx: ToolContext): Promise<ToolOutput> {
+    const answer = await readPage(asked, ctx);
+    if (!answer.data?.missing) return answer;
+    const { missing: _missing, ...data } = answer.data;
+    const { same, near } = await siteLook(new URL(asked), ctx.orgId, ctx.signal);
+    if (same) {
+      const page = await readPage(same.url, ctx);
+      if (page.data?.read) {
+        const at = (page.data.read as KeptPage).url;
+        return {
+          content: `There is no page at ${asked}: the site has it at ${at}, read here. Use that address from now on.\n\n`,
+          data: { ...page.data, asked },
+        };
+      }
+    }
+    if (near.length === 0) return { ...answer, data };
+    return {
+      ...answer,
+      content: `${answer.content} Pages the site does have, the nearest first:\n${near.map(nearLine).join("\n")}\nOpen the right one.`,
+      data: { ...data, near: near.length },
+    };
   }
 
   /** One read of a page, its whole text kept in `data.read` for `execute` to answer from and keep. */
@@ -592,9 +627,9 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
         };
       }
       if (scraped.billed) await recordAt(ctx, cloud, FIRECRAWL_SCRAPE_NANO_USD);
-      if (!page.ok) return { content: `${page.text} (${scraped.text})`, isError: true, data: { url: asked } };
+      if (!page.ok) return failedRead(asked, page, [scraped.text]);
     }
-    if (!page.ok) return { content: page.text, isError: true, data: { url: asked } };
+    if (!page.ok) return failedRead(asked, page);
     return {
       content: "",
       data: { url: page.url, status: page.status, ...hiddenData([page.hidden]), read: page },
@@ -695,7 +730,11 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
           text: `${at.host} answered ${res.status}${blockedPage(text) ? " with a captcha or a bot check" : ""}: it blocks this server. Try another source or a search, or open it in your browser if you have one: a page that needs a sign-in there (a social profile, a feed) is handed to the person at its sign-in step with browser_ask_person, never replaced by an older note about it.`,
         };
       }
-      if (!res.ok) return { ok: false, text: `${at.host} answered ${res.status} for ${at.pathname}.` };
+      if (!res.ok) {
+        const missing = res.status === 404 || res.status === 410;
+        const text = `${at.host} answered ${res.status} for ${at.pathname}.`;
+        return missing ? { ok: false, text, missing } : { ok: false, text };
+      }
       const media = markup ? extractPageMedia(markup.html, at.toString()) : [];
       const mediaBlock = media.length > 0 ? `\n\nMedia found on page:\n${media.map((u) => `- ${u}`).join("\n")}` : "";
       const page: FetchedPage = {
@@ -725,11 +764,7 @@ export function createWebToolSource(deps: WebToolDeps = {}): ToolSource {
             content: "",
             data: { url: page.url, status: page.status, ...hiddenData([page.hidden]), read: page },
           }
-        : {
-            content: why.length > 0 ? `${page.text} (${why.join("; ")})` : page.text,
-            isError: true,
-            data: { url: asked },
-          };
+        : failedRead(asked, page, why);
     const read = async () => {
       const page = await getPage(asked, ctx);
       await record(ctx, "fetch");
@@ -1285,7 +1320,8 @@ function publicTag(headers: Headers): string | undefined {
 }
 
 type FetchedPage = KeptPage & { ok: true; hidden: HiddenInstructions };
-type PageRead = FetchedPage | { ok: false; text: string; guarded?: true };
+/** `missing`: the site answered that it has no page there. */
+type PageRead = FetchedPage | { ok: false; text: string; guarded?: true; missing?: true };
 
 /** A page read whole, kept a while for its parts (ADR 0109, addendum 2026-12-09). */
 interface KeptPage {
@@ -1296,6 +1332,13 @@ interface KeptPage {
   media: string;
   via?: string;
 }
+
+/** A page that couldn't be read, with what else was tried; `missing` goes to `openPage` and never further. */
+const failedRead = (asked: string, page: Exclude<PageRead, FetchedPage>, why: string[] = []): ToolOutput => ({
+  content: why.length > 0 ? `${page.text} (${why.join("; ")})` : page.text,
+  isError: true,
+  data: { url: asked, ...(page.missing ? { missing: true } : {}) },
+});
 
 const scrapedRead = (page: { url: string; status: number; text: string }, via: string): KeptPage => ({
   url: page.url,
@@ -1495,6 +1538,9 @@ const strings = (v: unknown) =>
     .map((s) => s.trim())
     .filter(Boolean)
     .slice(0, 10);
+
+/** One of a site's pages: its address, and its link's words unless they talk to the agent instead of naming it. */
+const nearLine = ({ url, title }: SiteLink) => `- ${url}${title && !ordersAnAgent(title) ? ` (${title})` : ""}`;
 
 const oneLine = (v: unknown) => cutText(text(v).replace(/\s+/g, " ").trim(), 160);
 

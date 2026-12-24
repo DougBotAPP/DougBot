@@ -48,20 +48,22 @@ export type ActivatedSecret = {
 };
 
 const REQUEST_ID = /^[a-zA-Z0-9-]{8,64}$/;
-/** Keys of requests nobody answered (expired, canceled) are dropped after this. */
-const STALE_KEY_MS = 3600_000;
+/** Keys of requests nobody answered are dropped after this: past the day a request's card stays open. */
+const KEY_KEPT_MS = 25 * 3600_000;
+/** A box staged for delivery, and its key, wait this long for the server to say it was committed. */
+const STAGED_KEPT_MS = 7 * 24 * 3600_000;
 
 async function pruneKeys(keysDir: string) {
   const names = await readdir(keysDir).catch(() => [] as string[]);
   for (const name of names) {
     const file = path.join(keysDir, name);
     const st = await stat(file).catch(() => null);
-    if (!st || Date.now() - st.mtimeMs <= STALE_KEY_MS) continue;
+    if (!st || Date.now() - st.mtimeMs <= KEY_KEPT_MS) continue;
     const staged = path.join(path.dirname(keysDir), "staged", name);
     const stagedStat = await stat(staged).catch(() => null);
     // A committed delivery can wait for the machine to reconnect before the
     // outbox activates it. Keep its key while the staged box is recoverable.
-    if (stagedStat && Date.now() - stagedStat.mtimeMs <= 7 * 24 * STALE_KEY_MS) continue;
+    if (stagedStat && Date.now() - stagedStat.mtimeMs <= STAGED_KEPT_MS) continue;
     await rm(file, { force: true });
     if (stagedStat) await rm(staged, { force: true });
   }
@@ -258,8 +260,8 @@ async function handleSecretLocked(
       await pruneKeys(path.dirname(file));
       const pair = await generateSecretKeyPair();
       await writeFile(file, pair.privateKey, { mode: 0o600 });
-      // This runner keeps a site's password for its browser alone.
-      return { publicKey: pair.publicKey, sites: true };
+      // This runner keeps a site's password for its browser alone, and an unanswered request's key past a day.
+      return { publicKey: pair.publicKey, sites: true, keepsMs: KEY_KEPT_MS };
     }
     case "deliver": {
       if (!SECRET_NAME.test(String(req.name)) || isReservedSecretName(String(req.name))) {

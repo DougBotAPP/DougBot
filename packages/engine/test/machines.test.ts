@@ -2347,12 +2347,12 @@ describe("secrets for a connected machine (ADR 0027)", () => {
       "declined",
     );
 
-    // A second request nobody answers: closed after 15 minutes.
+    // A second request nobody answers: closed once its card's time is up (`secret-wait.test.ts` holds that time).
     await postPersonMessage({ db: f.db, pubsub: f.pubsub }, f.owner.id, f.org.id, f.general.id, {
       body: "@dev publica de novo",
     });
     await drainOutbox(f.db, f.handlers);
-    expect(await expireSecretRequests({ db: f.db, pubsub: f.pubsub }, new Date(Date.now() + 16 * 60_000))).toBe(1);
+    expect(await expireSecretRequests({ db: f.db, pubsub: f.pubsub }, new Date(Date.now() + 56 * 60_000))).toBe(1);
     await drainOutbox(f.db, f.handlers);
     const runs = await f.db.select().from(schema.agentRuns);
     expect(runs.every((r) => r.status === "done")).toBe(true);
@@ -2459,7 +2459,7 @@ describe("secrets for a connected machine (ADR 0027)", () => {
     });
     await drainOutbox(f.db, f.handlers);
     expect(await open()).toHaveLength(1);
-    expect(await expireSecretRequests({ db: f.db, pubsub: f.pubsub }, new Date(Date.now() + 16 * 60_000))).toBe(1);
+    expect(await expireSecretRequests({ db: f.db, pubsub: f.pubsub }, new Date(Date.now() + 56 * 60_000))).toBe(1);
     expect(await open()).toHaveLength(0);
   });
 

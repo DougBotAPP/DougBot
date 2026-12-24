@@ -21,6 +21,7 @@ import {
   isNull,
   lt,
   ne,
+  notInArray,
   or,
   queryTrace,
   schema,
@@ -325,6 +326,7 @@ import {
   hasUnrecoveredFailure,
   heldNudge,
   heldReplyRead,
+  isRelayedColleagueBlock,
   type LearnSignal,
   localPathsCited,
   reportRunFailure,
@@ -379,7 +381,7 @@ import { type Feedback, queueFeedback } from "./feedback";
 import type { PendingFeedbackOffer } from "./feedback-offers";
 import { withOwnFileLinks } from "./file-links";
 import { pickOnReply } from "./file-pick";
-import { comesBackHere, FOLLOW_UP_TOOL, wakesLater } from "./follow-through";
+import { comesBackHere, FOLLOW_UP_TOOL, keepPromise, wakesLater } from "./follow-through";
 import { cutMarked, cutText, hasQuestionMark, pgSafeJson } from "./format";
 import {
   forgetSpentFreeModel,
@@ -421,6 +423,7 @@ import {
 import { settleRunComments } from "./live/comments";
 import { carriesLiveFile } from "./live/tools";
 import { answerNoTurn, deliverLive, listenLiveSteering, renderSteered, type SteeredText } from "./live-steer";
+import { looseEndLeft, looseEndsSaid } from "./loose-ends";
 import {
   accountEverWorked,
   accountFailureCause,
@@ -542,7 +545,7 @@ import {
 } from "./run-inbox";
 import { keepRunPlan } from "./run-plan";
 import { type ProofMark, proofLines, runProof } from "./run-proof";
-import { deliverNoticeToRun } from "./run-resume";
+import { deliverNoticeToRun, type StoredTranscript } from "./run-resume";
 import {
   buildStageHandoffPacket,
   FINISH_STAGE_TOOL,
@@ -694,6 +697,7 @@ import {
   type TurnFailureCause,
 } from "./turn-failure";
 import { closeDoneTurnThread, closeEmptyTurnThread, openTurnThread } from "./turn-thread";
+import { liftersIn, untoldLifters } from "./unblock";
 import { claimsAnything, holdUnmadeClaims } from "./unmade-claims";
 import { neutralizeUntrusted } from "./untrusted";
 import { checkUsageCap, usageCapRunError } from "./usage-caps";
@@ -1118,6 +1122,8 @@ export interface Transcript {
   emptyRetried?: true;
   /** Replies read at startup or mid-turn. A checkpoint keeps them until this run finishes `done`. */
   consumedConsultationIds?: string[];
+  /** The teammates who can lift a block that came back to this run ("@ops"): it tells them (`untoldLifters`). */
+  unblock?: string[];
   /** A computer brain's own tool calls (not ours through the bridge), as the judge reads them (`callLine`): the last 20. */
   harnessTried?: string[];
   /** The last judged turn end: `waiting` holds a mission from going on by itself (`keepGoingBlocker`). */
@@ -4060,6 +4066,7 @@ async function executeRunInner(
       postedUpTo: context.messages.length,
       postedCount: 0,
       ...(context.drainedConsultationIds?.length ? { consumedConsultationIds: context.drainedConsultationIds } : {}),
+      ...(context.unblock?.length ? { unblock: context.unblock } : {}),
     };
     initialTranscriptPending = transcript;
   }
@@ -4223,21 +4230,24 @@ async function executeRunInner(
     for (const call of transcript.pending.calls) {
       let result = call.result;
       const mootText = moot[call.questionId ?? call.secretRequestId ?? call.waitId ?? call.approvalId ?? ""];
-      if (!result && call.secretRequestId) {
-        const [request] = await db.select().from(secretRequests).where(eq(secretRequests.id, call.secretRequestId));
-        if (request?.status === "delivered" || request?.status === "declined") {
-          byPerson = true;
-          // Only the person it was asked of can deliver or decline it.
-          deciders.add(await deciderName(db, request.requestedForUserId, null));
+      if (call.secretRequestId) {
+        // Set already: it stopped waiting on that one (`releaseSecretWaits`), whose card is still up.
+        if (!result) {
+          const [request] = await db.select().from(secretRequests).where(eq(secretRequests.id, call.secretRequestId));
+          if (request?.status === "delivered" || request?.status === "declined") {
+            byPerson = true;
+            // Only the person it was asked of can deliver or decline it.
+            deciders.add(await deciderName(db, request.requestedForUserId, null));
+          }
+          const savedVault =
+            request?.status === "delivered" && !request.removedAt
+              ? await savedVaultItemForRequest(db, request).catch(() => null)
+              : null;
+          result =
+            request?.status === "canceled" && mootText
+              ? { isError: false, content: mootText }
+              : { isError: false, ...secretResult(request, savedVault) };
         }
-        const savedVault =
-          request?.status === "delivered" && !request.removedAt
-            ? await savedVaultItemForRequest(db, request).catch(() => null)
-            : null;
-        result =
-          request?.status === "canceled" && mootText
-            ? { isError: false, content: mootText }
-            : { isError: false, ...secretResult(request, savedVault) };
         await addRunStep(db, run, "tool_result", {
           toolUseId: call.toolUseId,
           name: call.name,
@@ -4336,7 +4346,9 @@ async function executeRunInner(
     }
     if (blocks.length > 0) transcript.messages.push({ role: "user", content: blocks });
     if (bridgedLines.length > 0) {
-      resumeText = `What a person decided on your waiting call${bridgedLines.length > 1 ? "s" : ""}:\n${bridgedLines.join("\n")}`;
+      const calls = `your waiting call${bridgedLines.length > 1 ? "s" : ""}`;
+      // Nobody may have decided: a wait it stopped waiting on, another agent's answer.
+      resumeText = `${byPerson ? "What a person decided on" : "What came of"} ${calls}:\n${bridgedLines.join("\n")}`;
     }
     if (deciders.size > 0) {
       const who = [...deciders].join(" and ");
@@ -4535,6 +4547,8 @@ async function executeRunInner(
     widenRequest(t, read.map((m) => m.rawText).join("\n\n"));
     const replies = read.flatMap((m) => m.consultationIds ?? []);
     if (replies.length) t.consumedConsultationIds = [...new Set([...(t.consumedConsultationIds ?? []), ...replies])];
+    const lifters = read.flatMap((m) => m.unblock ?? []);
+    if (lifters.length) t.unblock = [...new Set([...(t.unblock ?? []), ...lifters])];
     const hosts = read.flatMap((m) => m.hidden ?? []);
     if (hosts.length > 0) t.hiddenInstructions = mergeHiddenHosts(t.hiddenInstructions, hosts);
     return text;
@@ -4945,7 +4959,7 @@ async function executeRunInner(
         : (t.harnessTried ?? []);
       return { ...evidence, personal, proof: proof ? proofLines(proof.items) : [] };
     };
-    return { evidence, gather, work };
+    return { evidence, gather, work, calls: calls?.calls ?? [] };
   };
   /**
    * The titles of the agent's own work running in the background in this conversation (ADR 0121), other than this
@@ -10417,7 +10431,7 @@ async function executeRunInner(
           )
         : "";
       // Help it asked for in this run and stopped waiting on (a person wrote meanwhile): only then a lookup.
-      const detachedIds = ((t as { detachedWaits?: { waitId: string }[] }).detachedWaits ?? []).map((d) => d.waitId);
+      const detachedIds = waitsLeft(t).map((d) => d.waitId);
       const openRequest =
         detachedIds.length > 0 &&
         !state.requestNudged &&
@@ -10479,11 +10493,31 @@ async function executeRunInner(
       const judgeHere = (noConductJudges ? (SECRET_WORDS.test(judged) ? judge : null) : judge) ?? null;
       // Instinct mode (docs/adr/doug-0080-instinct-mode.md): never for an agent set to always ask, nor between agents,
       // nor when conduct judges are off or in a pure CLI session.
-      const instinct =
-        !noConductJudges &&
-        !betweenAgents &&
-        cliApprovalsLevel(agent.approvalsLevel, agent.cliSession, agent.cliAccess) !== "always" &&
-        (await instinctModeOf(db, run.orgId).catch(() => false));
+      const settlesAlone =
+        !betweenAgents && cliApprovalsLevel(agent.approvalsLevel, agent.cliSession, agent.cliAccess) !== "always";
+      const instinctHere = () => instinctModeOf(db, run.orgId).catch(() => false);
+      const instinct = !noConductJudges && settlesAlone && (await instinctHere());
+      // Nobody judges this end (a CLI session, an install with no judge): what it leaves undone is read in code
+      // (docs/adr/doug-0235-loose-ends-read-in-code.md). Its words first: a reply that leaves nothing open costs nothing.
+      const planned = Boolean(runMeta.planMode || triggerMessage?.meta?.planMode);
+      const compacted = Boolean(runMeta.compaction || triggerMessage?.meta?.compaction);
+      const readInCode = !(deps.conductJudges === false || plan.missionId || planned || compacted);
+      const loose =
+        judgeHere || !readInCode
+          ? null
+          : async () => {
+              // A notice's words are the server's: nobody asked for an act in them.
+              const said = looseEndsSaid(judged, triggerMessage?.meta.notice ? "" : request).filter(
+                (kind) => kind !== "untried" || !isRelayedColleagueBlock(request),
+              );
+              if (said.length === 0) return null;
+              await judging.gather(judged);
+              return looseEndLeft(said, {
+                tried: judging.evidence.tried,
+                executed: t.executedCalls ?? 0,
+                instinct: said.includes("leave") && settlesAlone && (await instinctHere()),
+              });
+            };
       let turnGap = "";
       let decision = await decideTurnEnd({
         state,
@@ -10514,9 +10548,14 @@ async function executeRunInner(
         mission: Boolean(plan.missionId),
         // A mission's card already asking a person brings it back too.
         wakesLater: async () =>
-          (plan.missionId ? await missionAsksPerson(db, plan.missionId) : false) ||
-          wakesLater(db, run, (t as { detachedWaits?: { waitId: string }[] }).detachedWaits),
+          (plan.missionId ? await missionAsksPerson(db, plan.missionId) : false) || wakesLater(db, run, waitsLeft(t)),
         comesBack: () => comesBackHere(db, run),
+        untold: readInCode
+          ? untoldLifters([...liftersIn(triggerMessage?.meta), ...(t.unblock ?? [])], judging.calls, judged)
+          : [],
+        loose,
+        keepPromise: async (again) =>
+          !plan.missionId && (await keepPromise({ db, pubsub: deps.pubsub }, run, judged, again)),
         // With no judge, or a judgment that fails, instinct mode still reads the turn's end by code (`leaveByWords`).
         verdict:
           judgeHere || instinct
@@ -10603,6 +10642,7 @@ async function executeRunInner(
         untried: "untried",
         leave: "leave",
         turned_away: "turned_away",
+        unblock: "unblock",
         secret: "secret",
         unbacked: "unbacked",
         open_request: "open_request",
@@ -12257,12 +12297,16 @@ async function markAnswerOwed(db: Executor, runId: string, t: Pick<Transcript, "
     .where(eq(agentRuns.id, runId));
 }
 
+/** The waits a run stopped waiting on (`detachWaits`), kept on its stored transcript: their results come as notices. */
+const waitsLeft = (t: unknown) => (t as Pick<StoredTranscript, "detachedWaits"> | null)?.detachedWaits ?? [];
+
 /**
  * Whether a paused run still waits on something: an approval, a question, a secret (until activation queued
- * its resume job), or a mission's own wait without its answer.
+ * its resume job; not one it went on without), or a mission's own wait without its answer.
  */
 async function pauseOpen(db: Executor, runId: string, t: Pick<Transcript, "pending"> | null): Promise<boolean> {
   if (t?.pending?.calls.some((c) => c.waitId && !c.result)) return true;
+  const left = waitsLeft(t).flatMap((w) => (w.kind === "secret" ? [w.waitId] : []));
   const [stillPending, stillOpen, stillSecret] = await Promise.all([
     db
       .select({ id: approvals.id })
@@ -12287,6 +12331,7 @@ async function pauseOpen(db: Executor, runId: string, t: Pick<Transcript, "pendi
       .where(
         and(
           eq(secretRequests.runId, runId),
+          left.length > 0 ? notInArray(secretRequests.id, left) : undefined,
           or(
             eq(secretRequests.status, "pending"),
             // Delivery is committed before activation. Another wake-up must not tell the agent it has a

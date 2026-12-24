@@ -1399,6 +1399,21 @@ function alertsDetail(input: unknown): string {
   return alerts.map((a) => `- ${a.title}${a.text ? `: ${a.text}` : ""}`).join("\n");
 }
 
+/** A report's parts as plain lines: the record of a run that handed it off with no message to go above. */
+function reportDetail(input: unknown): string {
+  const report = routineReportParts(input);
+  if (!report) return "";
+  const numbers = (report.metrics ?? []).map((m) => `${m.label}: ${m.value}`);
+  return [report.headline, ...numbers, ...report.checked, ...report.missing, ...report.next, report.blocked]
+    .filter(Boolean)
+    .map((line) => `- ${line}`)
+    .join("\n");
+}
+
+/** What only goes with a message, refused without one. */
+const NEEDS_MESSAGE =
+  "`proposals`, `artifact_ids`, `report` and `wake_me` go with a `message`: hand off `alerts` alone, or add the message.";
+
 /** What became of the alerts, for the tool's result. */
 function alertsNote(alerts: RoutineAlert[] | undefined, filed: { raised: number; resolved: number } | null): string {
   if (alerts === undefined) return "";
@@ -1489,15 +1504,8 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
       const parsedArtifacts = routineArtifactIds(input.artifact_ids);
       if ("error" in parsedArtifacts) return { content: parsedArtifacts.error, isError: true };
       const artifactIds = parsedArtifacts.artifactIds;
-      if (
-        !text &&
-        (proposals.length > 0 || artifactIds.length > 0 || input.report !== undefined || input.wake_me === true)
-      )
-        return {
-          content:
-            "`proposals`, `artifact_ids`, `report` and `wake_me` go with a `message`: hand off `alerts` alone, or add the message.",
-          isError: true,
-        };
+      if (!text && (proposals.length > 0 || artifactIds.length > 0 || input.wake_me === true))
+        return { content: NEEDS_MESSAGE, isError: true };
       if (proposals.length > 0 && input.wake_me === true) {
         return {
           content:
@@ -1574,6 +1582,9 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
         if (!slot || slot.finishedAt || !["queued", "starting", "started"].includes(slot.status))
           return { refused: `Nothing was delivered: ${BLOCKED.stopped}. Finish now.` };
         if (slot.opening && !text) return { refused: "Include the morning briefing in message." };
+        // Its people wait to read this one, so its report needs the message it goes above.
+        if (!text && input.report !== undefined && (brief.report === "always" || brief.trigger === "manual"))
+          return { refused: NEEDS_MESSAGE };
         const block = await routineDeliveryBlock(tx, brief);
         if (block) {
           const unheard = (await blockRoutineRun(tx, brief, run.orgId, block))
@@ -1598,7 +1609,8 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
             tx,
             brief,
             run.orgId,
-            alertsDetail(alerts) || "Updated private follow-ups.",
+            [alertsDetail(alerts), reportDetail(input.report)].filter(Boolean).join("\n") ||
+              "Updated private follow-ups.",
           );
           if (!settled) return { refused: `Nothing was delivered: ${BLOCKED.stopped}. Finish now.` };
           await saveChecks();
@@ -1695,7 +1707,7 @@ export function createHandOffToolSource(deps: HandOffDeps): ToolSource {
       const alertNote = alertsNote(alerts, filed);
       if (handed.quiet)
         return {
-          content: `${alertNote} Nothing was posted in the chat. Finish your work now and end with a short record of what you checked (it is not posted): plain notes, no title or label.`,
+          content: `${alertNote} Nothing was posted in the chat.${!text && input.report !== undefined ? " `report` goes above a `message` and there was none, so say in your record what it said." : ""} Finish your work now and end with a short record of what you checked (it is not posted): plain notes, no title or label.`,
           data: { handedOff: { alerts: alerts?.length ?? 0 } },
         };
       await publishDelivery(deps.pubsub, handed.delivered);

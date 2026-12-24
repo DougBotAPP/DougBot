@@ -13,6 +13,7 @@ import { decisionNudge, FOLLOW_THROUGH_NUDGE, FOLLOW_THROUGH_NUDGE_DM, MISSION_A
 import { cutText, cutTextEnd } from "./format";
 import { asksGatedAction, INSTINCT_NUDGE, LEAVE_CRITERION } from "./instinct";
 import { askWithOptionalText, type Judge } from "./judge";
+import type { LooseEnd } from "./loose-ends";
 import type { NoticeKind } from "./notices";
 import { notifyRunFailed } from "./notification-producers";
 import { ANSWER_NUDGE, NO_REPLY } from "./reply-policy";
@@ -25,6 +26,7 @@ import { isSayNow } from "./say-now";
 import { standingErrorDetail } from "./standing";
 import { runStretchOf } from "./stretch";
 import { bareName, HAND_OVER_STEP } from "./tools/directory";
+import { unblockNudge } from "./unblock";
 import { neutralizeUntrusted, untrustedBlock } from "./untrusted";
 import { parseUsageCapRunError } from "./usage-caps";
 import { TURNED_AWAY_MAX, TURNED_AWAY_NUDGE, turnsAwayWhoAsked } from "./who-gives-work";
@@ -80,6 +82,8 @@ export interface ContinuationState {
   leaveNudged?: boolean;
   /** How many times it was sent back for turning a request away (`turnsAwayWhoAsked`, `TURNED_AWAY_MAX`). */
   turnedAway?: number;
+  /** What it was already sent back for in code (`TurnEnd.loose`, `TurnEnd.untold`): each once per run. */
+  coded?: (LooseEnd | "unblock")[];
 }
 
 /** `leave`: it only asked leave for what it could settle itself, judged in instinct mode alone (`instinct.ts`). */
@@ -112,7 +116,7 @@ const INSTINCT_ESCALATION =
 
 /** Conversation drafts while the agent continues. Only an ordinary progress report goes out now. */
 export function continuationDraft(rule: string) {
-  if (rule === "untried" || rule === "leave" || rule === "turned_away") return "hold";
+  if (rule === "untried" || rule === "leave" || rule === "turned_away" || rule === "unblock") return "hold";
   if (rule === "secret" || rule === "unbacked") return "discard";
   if (rule === "tool_names" || rule === "local_paths") return "rewrite";
   if (rule === "decision" || rule === "answer") return "empty";
@@ -856,7 +860,7 @@ export async function turnCalls(db: Database, run: { id: string; orgId: string }
     if (done.has(key)) repeated++;
     else if (call.result && !call.result.isError) done.add(key);
   }
-  return { repeated, proof, tried: (harness: string[] = [], reply = "") => triedLines(calls, harness, reply) };
+  return { calls, repeated, proof, tried: (harness: string[] = [], reply = "") => triedLines(calls, harness, reply) };
 }
 
 export interface RunCall {
@@ -959,6 +963,22 @@ export interface TurnEnd {
   wakesLater(): Promise<boolean>;
   /** Whatever run set it, something brings it back to this conversation (`comesBackHere`), read on a promise. */
   comesBack?(): Promise<boolean>;
+  /**
+   * The teammates who can lift a block that came back to this run and that it told nothing (`untoldLifters`,
+   * docs/adr/doug-0235-loose-ends-read-in-code.md): its reply leaves them to the person.
+   */
+  untold?: string[];
+  /**
+   * What the reply leaves undone, read in code where no judge reads it (docs/adr/doug-0235-loose-ends-read-in-code.md):
+   * a promise, a give-up with nothing tried, leave asked for what was just asked, an act no call did. Null for a reply
+   * that leaves nothing open.
+   */
+  loose?: (() => Promise<LooseEnd | null>) | null;
+  /**
+   * Sets the return a promise needs and nobody set (`keepPromise` in `follow-through.ts`): false when it is work to do
+   * now, or gives neither a time nor somebody's answer to wait for. `again`: it was sent back already, or can't be.
+   */
+  keepPromise?(again: boolean): Promise<boolean>;
   /** The judgment; null when the workspace has no judge. */
   verdict: (() => Promise<ContinuationVerdict>) | null;
   /** What an `untried` turn is reminded of (`untriedNudge`): its means and what it tried, filled by `verdict`. */
@@ -989,6 +1009,8 @@ export type TurnEndDecision = {
    * (ADR 0097 addendum 2026-11-20): kept on the run's `continuation` step, so the report tells it from the ceiling.
    */
   stalled?: boolean;
+  /** Read in code, with no judge (`TurnEnd.loose`, `TurnEnd.untold`). */
+  byCode?: true;
 };
 
 /**
@@ -1037,6 +1059,7 @@ const UNPOSTED = new Set([
   "ask_elsewhere",
   "leave",
   "turned_away",
+  "unblock",
   "failed_after_error",
 ]);
 
@@ -1079,6 +1102,11 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
   // with no judge (docs/adr/doug-0215-whoever-asks-is-heard.md).
   if (!t.outsider && (t.state.turnedAway ?? 0) < TURNED_AWAY_MAX && turnsAwayWhoAsked(t.judged))
     return { outcome: "continue", rule: "turned_away", nudge: TURNED_AWAY_NUDGE };
+  // What came back waits on a teammate nobody told: theirs to hear, not the person's to pass on.
+  if (t.untold?.length && goesOn && !t.state.coded?.includes("unblock"))
+    return { outcome: "continue", rule: "unblock", nudge: unblockNudge(t.untold), byCode: true };
+  const loose = t.loose ? await looseEnd(t, goesOn) : null;
+  if (loose) return loose;
   if (!t.verdict) return { outcome: "done", rule: "no_judge" };
   if (!canNudge && !t.state.askPending && (t.state.askNudged || t.kind !== "conversation"))
     return { outcome: "done", rule: "cap" };
@@ -1122,6 +1150,9 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
   // running here, whatever run set it): it rests on that, and a nudge would only post a second status.
   if (verdict === "continue" && t.kind === "conversation" && (await t.comesBack?.().catch(() => false)))
     return { outcome: "waiting", rule: "comes_back", verdict };
+  // It gave a time, or waits on somebody's answer, and set nothing to come back: the server sets it.
+  if (verdict === "continue" && t.kind === "conversation" && (await t.keepPromise?.(!goesOn).catch(() => false)))
+    return { outcome: "waiting", rule: "promise_kept", verdict };
   if (verdict === "continue") {
     if (goesOn)
       return {
@@ -1156,6 +1187,34 @@ async function answerTurnEnd(t: TurnEnd): Promise<TurnEndDecision> {
   return { outcome: "ask_card", rule: "ask_card", verdict };
 }
 
+/**
+ * What a reply leaves undone, read in code (docs/adr/doug-0235-loose-ends-read-in-code.md): a promise with a time, or
+ * waiting on somebody's answer, gets its return set; the rest sends the run back once to finish. Null when nothing is
+ * open, or it was sent back for the same already.
+ */
+async function looseEnd(t: TurnEnd, goesOn: boolean): Promise<TurnEndDecision | null> {
+  const kind = await t.loose?.().catch(() => null);
+  if (!kind) return null;
+  const again = t.state.coded?.includes(kind) === true || !goesOn;
+  if (kind === "promise") {
+    const here = t.kind === "conversation";
+    if (await t.wakesLater().catch(() => false)) return { outcome: "waiting", rule: "wakes_later", byCode: true };
+    if (here && (await t.comesBack?.().catch(() => false)))
+      return { outcome: "waiting", rule: "comes_back", byCode: true };
+    if (here && (await t.keepPromise?.(again).catch(() => false)))
+      return { outcome: "waiting", rule: "promise_kept", byCode: true };
+  }
+  if (again) return null;
+  const { means, tried } = t.evidence ?? { means: [], tried: [] };
+  const nudge = {
+    promise: () => (t.kind === "agents_dm" ? FOLLOW_THROUGH_NUDGE_DM : FOLLOW_THROUGH_NUDGE),
+    untried: () => untriedNudge(means, tried, 1, t.instinct === true),
+    unbacked: () => UNBACKED_NUDGE,
+    leave: () => INSTINCT_NUDGE,
+  }[kind]();
+  return { outcome: "continue", rule: kind, nudge, byCode: true };
+}
+
 /** Moves the state on for a `continue` decision (the ask nudge has its own once-flag). */
 export function advance(state: ContinuationState, d: TurnEndDecision, executed: number): ContinuationState {
   const { askPending: _, ...rest } = state;
@@ -1167,9 +1226,10 @@ export function advance(state: ContinuationState, d: TurnEndDecision, executed: 
   // A reply held for its wording answers no ask: one it was told to ask still becomes the question card.
   if (d.rule === "local_paths") return { ...state, pathsNudged: true };
   if (d.rule === "tool_names") return { ...state, toolsNudged: true };
-  if (d.rule === "leave") return { ...rest, leaveNudged: true, count: state.count + 1, executedAtNudge: executed };
-  const untried = d.rule === "untried" ? { untried: (state.untried ?? 0) + 1 } : {};
-  return { ...rest, ...untried, count: state.count + 1, executedAtNudge: executed };
+  const coded = d.byCode ? { coded: [...(state.coded ?? []), d.rule as LooseEnd | "unblock"] } : {};
+  const moved = { ...rest, ...coded, count: state.count + 1, executedAtNudge: executed };
+  if (d.rule === "leave") return { ...moved, leaveNudged: true };
+  return d.rule === "untried" ? { ...moved, untried: (state.untried ?? 0) + 1 } : moved;
 }
 
 /** Run errors the person already sees explained elsewhere, or that no one can act on. */

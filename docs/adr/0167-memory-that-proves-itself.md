@@ -237,3 +237,13 @@ changes profile with no reindex, and the vectors keep the model's one name.
    (`createOpenAIEmbeddings`): `embeddings-fast` with `EMBEDDING_MODEL=BAAI/bge-m3` leaves search on words, with the
    reason in the error reports, and never stores one model's vectors under another's name.
 3. The model's file is one revision of the maker's repository, and the image is pinned by digest, for amd64 and arm64.
+
+## Addendum 2026-12-24: what isn't the person's word is kept as the agent's own
+
+The addendum of 2026-11-25 refused a memory whose text the person neither wrote nor agreed to, in a run that had read outside content. A page, a file or a command's output is outside content, so a run that worked at all was one of these, and what the agent had found out by itself was refused with the rest: in 15 days of one server, 145 of 306 `remember` calls.
+
+1. **Refused as a rule, kept as a finding.** `neither` still refuses a rule (`NOT_VOUCHED`): only a person's words order from now on. Any other kind is kept as what it is, the agent's own unverified finding, with low trust, never a quote and never promoted. The answer says so.
+2. **The team's memory still takes only a person's words.** A finding saved `for: "team"` stays with the agent, and the answer says that too. What another agent relays as a person's words is refused as before.
+3. **An address nobody wrote** no longer refuses the whole memory, only an order to use it: see [0117](0117-injection-hardening.md), addendum of the same day.
+
+The same 306 calls, replayed: 42 are refused.

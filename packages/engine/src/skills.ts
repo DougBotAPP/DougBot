@@ -23,6 +23,7 @@ import { marketplaceOriginForSkill, marketplaceOriginForSkills } from "./marketp
 import type { MarketplaceOriginView } from "./marketplace/types";
 import { assertPublicHttpsUrl, type ResolveHost } from "./net-guard";
 import { can, type Membership, requirePermission } from "./organizations";
+import { skillWords } from "./skill-name";
 import { vaultPersonOfRun } from "./vault/access";
 import { workingsOpenFor } from "./workings";
 import { inflateZipEntry, listZip, type ZipListing } from "./zip";
@@ -2295,7 +2296,10 @@ export async function enabledSkills(db: Database, orgId: string, agentId: string
   }));
 }
 
-/** A skill this agent has on and the run may use (`usableInRun`), by name (for `load_skill` / `read_skill_file`). */
+/**
+ * A skill this agent has on and the run may use (`usableInRun`), by name (for `load_skill` / `read_skill_file`). With
+ * none of that exact name, the one whose name says the same words (`skillWords`); two that do are nobody's.
+ */
 export async function agentSkillByName(
   db: Database,
   orgId: string,
@@ -2303,6 +2307,33 @@ export async function agentSkillByName(
   name: string,
   runId?: string | null,
 ) {
+  const slug = name.trim().toLowerCase();
+  const exact = await agentSkillBySlug(db, orgId, agentId, slug, runId);
+  const words = skillWords(name);
+  if (exact || !words) return exact;
+  const on = await db
+    .select({ slug: skills.slug, name: skills.name })
+    .from(agentSkills)
+    .innerJoin(skills, eq(skills.id, agentSkills.skillId))
+    .where(
+      and(
+        eq(agentSkills.orgId, orgId),
+        eq(agentSkills.agentId, agentId),
+        eq(agentSkills.enabled, true),
+        eq(skills.orgId, orgId),
+        isNull(skills.deletedAt),
+      ),
+    );
+  // Its own exact name, only not for this run (its text away, someone's personal one): never another in its place.
+  if (on.some((s) => s.slug === slug)) return null;
+  const same = new Set(
+    on.filter((s) => skillWords(s.slug) === words || skillWords(s.name) === words).map((s) => s.slug),
+  );
+  const [one] = same;
+  return one && same.size === 1 ? agentSkillBySlug(db, orgId, agentId, one, runId) : null;
+}
+
+async function agentSkillBySlug(db: Database, orgId: string, agentId: string, slug: string, runId?: string | null) {
   const rows = await db
     .select({
       skill: skills,
@@ -2323,7 +2354,7 @@ export async function agentSkillByName(
         eq(agentSkills.agentId, agentId),
         eq(agentSkills.enabled, true),
         eq(skills.orgId, orgId),
-        eq(skills.slug, name.trim().toLowerCase()),
+        eq(skills.slug, slug),
         isNull(skills.deletedAt),
       ),
     );
