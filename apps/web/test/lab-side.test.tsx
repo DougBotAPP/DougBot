@@ -313,7 +313,7 @@ describe("the search, a glyph at the tabs' end", () => {
     expect(within(side()).queryByRole("searchbox")).toBeNull();
     await click(tab("Clientes"));
     await settle(2);
-    expect(listed()).toEqual(["Sony", "—", "Kiara", "Padaria Aurora"]);
+    expect(listed()).toEqual(["Sony", "—", "Padaria Aurora", "—", "Kiara"]);
     const glyph = within(side()).getByRole("button", { name: "Buscar" });
     expect(glyph.parentElement?.classList.contains("lab-side__tabs")).toBe(true);
     expect(glyph.parentElement?.lastElementChild).toBe(glyph);
@@ -345,7 +345,7 @@ describe("the search, a glyph at the tabs' end", () => {
     await settle(2);
     expect(within(side()).queryByRole("searchbox")).toBeNull();
     expect(tab("Clientes").getAttribute("aria-selected")).toBe("true");
-    expect(listed()).toEqual(["Sony", "—", "Kiara", "Padaria Aurora"]);
+    expect(listed()).toEqual(["Sony", "—", "Padaria Aurora", "—", "Kiara"]);
     const glyph = within(side()).getByRole("button", { name: "Buscar" });
     expect(document.activeElement).toBe(glyph);
     // Opened again it is empty: nothing narrows the list out of sight.
@@ -934,12 +934,14 @@ describe("the pinned faces, moved by hand and by their menu", () => {
 describe("a row: its face, its name and time, one line and its count", () => {
   test("no role tag, no pin mark, and a dot only on a person who is around", async () => {
     await go(scene({ pins: "none" }));
-    // An agent's name in capitals reads as a name, with nothing beside it but its time.
+    // An agent's name in capitals reads as a name, with nothing beside it but its line, count and time.
     const sony = row("Sony");
-    expect([...(sony.querySelector(".lab-side__row-top")?.children ?? [])].map((c) => c.className)).toEqual([
-      "lab-side__row-name",
+    expect([...(sony.querySelector(".lab-side__row-text")?.children ?? [])].map((c) => c.className)).toEqual([
+      "lab-side__row-said",
+      "ac-count lab-side__count",
       "lab-side__row-time",
     ]);
+    expect(sony.querySelector(".lab-side__row-said")?.firstElementChild?.className).toBe("lab-side__row-name");
     expect(side().querySelector(".lab-side__row-tag")).toBeNull();
     for (const a of all(".lab-side__row")) expect(a.querySelector(".ac-icon")).toBeNull();
     // An agent's bot shows its own state: no dot. A person's shows while they are around, never for being away.
@@ -961,7 +963,7 @@ describe("a row: its face, its name and time, one line and its count", () => {
 
   test("how much waits ends the line: in the accent when it calls me, quiet for a group that doesn't", async () => {
     await go(scene({ worst: true, pins: "none" }));
-    const count = (name: string) => row(name).querySelector(".lab-side__row-bottom > .lab-side__count");
+    const count = (name: string) => row(name).querySelector(".lab-side__row-text .lab-side__count");
     expect(row("Mark Antônio De Oliveira Filho").getAttribute("data-unread")).toBe("true");
     expect(count("Mark Antônio De Oliveira Filho")?.textContent).toBe("2");
     expect(count("Mark Antônio De Oliveira Filho")?.classList.contains("lab-side__count--quiet")).toBe(false);

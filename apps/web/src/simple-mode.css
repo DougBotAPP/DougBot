@@ -227,10 +227,6 @@ html[data-simple-mode] .settings-row__icon,
 html[data-simple-mode] .lab-head__brain:not(:hover) {
   background: var(--lab-theirs);
 }
-html[data-simple-mode] .lab-side :is(.lab-side__top, .lab-side__tabs) > .ac-btn--icon .ac-icon {
-  width: var(--control-icon-lg);
-  height: var(--control-icon-lg);
-}
 html[data-simple-mode][data-shape="lab"] .ac-seg__pill,
 html[data-simple-mode] .ac-tabbar__indicator {
   background: var(--lab-active);
@@ -245,6 +241,7 @@ html[data-simple-mode][data-shape="lab"] .ac-switch[data-state="checked"]:not(:d
 html[data-simple-mode] .lab-side {
   --side-doug-face: var(--side-face);
   --side-plate-r: var(--radius-sm);
+  --side-open: var(--lab-active);
   --side-gutter: var(--simple-gap);
 }
 html[data-simple-mode] .lab-side__doug[data-status="active"] {

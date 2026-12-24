@@ -200,7 +200,12 @@ A conversation's page (a WhatsApp number's, 8 December 2026)
 The conversations sidebar (the owner's pass of 8 December 2026, docs/adr/doug-0045-simple-mode.md addendum 2026-12-08)
 71. The sidebar has one edge on each side: the workspace's mark, the first tab's word and every face start on one
     line, and the header's last glyph, the tabs' last glyph and the rows' times end on another. Geometry rule
-    `sideedge`.
+    `sideedge`. Its glyphs ("+", the toggle, the search) are 20 in their 32 boxes, the search in ink at rest, and the one
+    plate at rest is what is open (a tab, a row), flat with no rim: a category's title stands on none. `apps/web/test/lab-glass-css.test.ts` holds it.
+71a. In a category the groups stand on top, a hairline, then the agents and the people together by their last message.
+    A group is a 32 face and two lines in 50, an agent or a person a 26 face and one line in 40, their words on one
+    edge. A category's line is never mixed by kind again. `apps/web/test/lab-sectors.test.tsx` and
+    `apps/web/test/lab-glass-css.test.ts` hold it.
 72. A face that stands for a conversation with no name beside it says the name on hover and on keyboard focus and
     carries its unread count on its corner. It says it once: what the rail's own label names (`data-rail-label`, a
     face or a rail button) carries `data-no-tip`, or the kit's tip says the name again over it. Where it is the

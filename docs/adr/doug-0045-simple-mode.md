@@ -623,3 +623,28 @@ moves agents, on the web (right click, the menu key, "…") and in the phone's l
 a conversation between groups. The controller is `apps/web/src/components/lab/part-drag.ts`, framework-free like the
 strip's `side-drag.ts`, which keeps the rows while the strip of faces shows; the rules of what each part takes are
 `partTakes` in `LabSidebar`. `apps/web/test/part-drag.test.ts` and `apps/web/test/lab-sectors.test.tsx` hold it.
+
+## Addendum 2026-12-24: groups on top, agents and people smaller under them
+
+The owner found the list too tall and its categories mixed: a group stood between two agents, every row as large as
+the next. Chosen among drawn directions, on the web and so in the desktop app, which loads the site:
+
+1. **Two halves in every category.** In a category, a sector and "Outras conversas" (and in a category's own tab) the
+   groups stand on top by their last message, then a hairline, then the agents and the people together by theirs; who
+   never spoke comes last. With only one of the two there is no hairline. "Fixadas" keeps the person's own order, and
+   a search, Não lidas, "Tipo" and "Não agrupar" keep theirs.
+2. **Smaller rows.** A group is a 32 face and two lines in a row of 50 (it was 44 in 60). An agent or a person is a 26
+   face and one line in a row of 40 (44 under a finger): the name, what was last said or the role in the room it
+   leaves, how much waits, the time. What was said goes when only a scrap of it would fit. A category's title is 32.
+3. **What stays.** The Doug's line, the pinned strip and the collapsed rail keep their faces. The words of every row
+   start on one edge, now the rows' own, no longer the Doug's, whose face is larger.
+
+This replaces the row sizes of the addenda of 2026-12-08 and 2026-12-18. The rule is `groupsFirst`
+(`packages/client/src/lib/lab-list.ts`), for the phone too when it follows. Held by
+`packages/client/test/lab-sectors.test.ts`, `apps/web/test/lab-sectors.test.tsx`, `lab-side.test.tsx` and
+`lab-glass-css.test.ts`.
+
+The line over the list grew with it (the owner, the same day: "a lupa de pesquisa tem que aumentar"): the search, "+" and
+the toggle are 20 in their 32 boxes, the search in ink at rest, the tabs' words are 13 in tabs of 28, and the open tab
+stands on a plate. A category's title lost its own and the open conversation its lit rim ("isso aqui não está clean":
+three boxes one over the other): the one plate at rest is what is open, flat. This replaces the small tabs of 29 November 2026.
