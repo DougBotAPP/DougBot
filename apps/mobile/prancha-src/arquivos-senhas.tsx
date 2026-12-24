@@ -202,6 +202,7 @@ function fakeApi(): ApiClient {
     roles: part({ list: async () => ({ roles: [] }) }),
     artifacts: part({
       page: async () => ({ artifacts: FILES, nextCursor: null }),
+      folders: async () => ({ folders: [], loose: FILES.length }),
       get: async (_o: string, id: string) => detail(id),
       download: async () => ({ url: `${origin()}/amostra/aurora.png` }),
     }),

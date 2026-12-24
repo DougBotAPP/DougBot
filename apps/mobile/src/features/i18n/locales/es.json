@@ -1152,6 +1152,9 @@
       "issue_assigned_one": "Una tarea para ti",
       "issue_assigned_many": "Tareas para ti",
       "issue_assigned_other": "Tareas para ti",
+      "task_reminder_one": "Se acerca tu tarea",
+      "task_reminder_many": "Se acercan tus tareas",
+      "task_reminder_other": "Se acercan tus tareas",
       "kanban_assigned_one": "Una tarjeta para ti",
       "kanban_assigned_many": "Tarjetas para ti",
       "kanban_assigned_other": "Tarjetas para ti",
@@ -1295,10 +1298,7 @@
       "computer_no_chrome_other": "Computadoras necesitan Google Chrome. Descárgalo en google.com/chrome",
       "app_created_one": "Una app de IA creó cosas para ti",
       "app_created_many": "Una app de IA creó cosas para ti",
-      "app_created_other": "Una app de IA creó cosas para ti",
-      "task_reminder_one": "Se acerca tu tarea",
-      "task_reminder_many": "Se acercan tus tareas",
-      "task_reminder_other": "Se acercan tus tareas"
+      "app_created_other": "Una app de IA creó cosas para ti"
     },
     "markRead": "Marcar como leído",
     "markUnread": "Marcar como no leído",
@@ -1726,10 +1726,12 @@
     "more": "Mostrar más",
     "you": "Tú",
     "anyone": "Cualquiera",
+    "anyChat": "Cualquier conversación",
     "filter": {
       "type": "Tipo",
       "people": "Personas",
-      "modified": "Modificado"
+      "modified": "Modificado",
+      "chat": "Conversación"
     },
     "when": {
       "any": "Cualquier fecha",
@@ -1745,12 +1747,6 @@
     },
     "suggested": "Sugeridos",
     "list": "Archivos",
-    "folder_one": "conversación con {{count}} archivo",
-    "folder_many": "conversación con {{count}} archivos",
-    "folder_other": "conversación con {{count}} archivos",
-    "moreFolders_one": "{{count}} conversación más",
-    "moreFolders_many": "{{count}} conversaciones más",
-    "moreFolders_other": "{{count}} conversaciones más",
     "menu": "Opciones de {{name}}",
     "more2": "Más opciones",
     "open": "Abrir",

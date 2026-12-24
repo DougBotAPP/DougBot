@@ -1076,6 +1076,7 @@
       "dm_other": "{{names}} mengirimimu pesan",
       "agent_question_other": "{{names}} bertanya",
       "issue_assigned_other": "Tugas untukmu",
+      "task_reminder_other": "Tugasmu sebentar lagi",
       "kanban_assigned_other": "Kartu untukmu",
       "issue_comment_other": "{{names}} mengomentari tugas",
       "issue_status_other": "{{names}} mengubah tugas",
@@ -1130,8 +1131,7 @@
       "plan_model_dropped_other": "{{model}} keluar dari {{plan}}. {{names}} memakai {{runs}} untuk sementara",
       "computer_disk_full_other": "Disk komputer hampir penuh",
       "computer_no_chrome_other": "Komputer memerlukan Google Chrome. Unduh di google.com/chrome",
-      "app_created_other": "Aplikasi AI membuat sesuatu untukmu",
-      "task_reminder_other": "Tugasmu sebentar lagi"
+      "app_created_other": "Aplikasi AI membuat sesuatu untukmu"
     },
     "markRead": "Tandai sudah dibaca",
     "markUnread": "Tandai belum dibaca",
@@ -1536,10 +1536,12 @@
     "more": "Tampilkan lainnya",
     "you": "Anda",
     "anyone": "Siapa saja",
+    "anyChat": "Semua percakapan",
     "filter": {
       "type": "Jenis",
       "people": "Orang",
-      "modified": "Diubah"
+      "modified": "Diubah",
+      "chat": "Percakapan"
     },
     "when": {
       "any": "Kapan saja",
@@ -1555,8 +1557,6 @@
     },
     "suggested": "Disarankan",
     "list": "File",
-    "folder_other": "percakapan dengan {{count}} file",
-    "moreFolders_other": "{{count}} percakapan lagi",
     "menu": "Opsi untuk {{name}}",
     "more2": "Opsi lainnya",
     "open": "Buka",

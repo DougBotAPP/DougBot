@@ -6048,6 +6048,7 @@
       "devices.cpus",
       "devices.os.android",
       "devices.os.ios",
+      "drive.filter.chat",
       "drive.filter.type",
       "drive.kind.diff",
       "drive.kind.document",

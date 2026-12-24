@@ -3986,6 +3986,9 @@
   "drive.anyone": {
     "value": "Anyone"
   },
+  "drive.anyChat": {
+    "value": "Any conversation"
+  },
   "drive.filter.type": {
     "value": "Type"
   },
@@ -3994,6 +3997,9 @@
   },
   "drive.filter.modified": {
     "value": "Modified"
+  },
+  "drive.filter.chat": {
+    "value": "Conversation"
   },
   "drive.when.any": {
     "value": "Any time"
@@ -4024,18 +4030,6 @@
   },
   "drive.list": {
     "value": "Files"
-  },
-  "drive.folder": {
-    "value": {
-      "one": "conversation with {{count}} file",
-      "other": "conversation with {{count}} files"
-    }
-  },
-  "drive.moreFolders": {
-    "value": {
-      "one": "{{count}} more conversation",
-      "other": "{{count}} more conversations"
-    }
   },
   "drive.menu": {
     "value": "Options for {{name}}"
